@@ -1,6 +1,7 @@
 // dense / MLA forward, graphs, logits, prefill / step / greedy APIs (MOD1 pure-move split of native/engine.cu, 2026-10-12)
 #include "engine_internal.h"
 #include "digest.h"
+#include "sampling.h"
 
 namespace carthage {
 
@@ -138,12 +139,12 @@ void Engine::linear(const Linear& L, const __half* x, __half* y, int S, bool rot
 void Engine::forward(int S, bool last_only, bool produce_logits) {
     LAUNCH_CHECK();
     head_argmax_ran_ = false;  // head() sets it when the fused head wrote argmax_
-    // An explicitly requested one-row fusion that its launcher refuses would silently measure the unfused path: say so
+    // An enabled one-row fusion that its launcher refuses would silently measure the unfused path: say so
     // once per engine and fusion (single-row passes only; prefill legitimately uses the multi-row kernels).
     auto refused = [&](const char* what, unsigned bit) {
         if (S != 1 || (warned_fallbacks_ & bit)) return;
         warned_fallbacks_ |= bit;
-        fprintf(stderr, "carthage: %s requested but refused for this model/shape; the unfused path runs\n", what);
+        fprintf(stderr, "carthage: %s is enabled but its launcher refused this model/shape; the unfused path runs\n", what);
     };
     const int H = cfg_.hidden, NH = cfg_.heads, KVH = cfg_.kv_heads, D = cfg_.head_dim, I = cfg_.intermediate;
     const float scale = cfg_.attn_scale > 0.f ? cfg_.attn_scale : (float)(1.0 / std::sqrt((double)D));
@@ -245,6 +246,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                 linear_q(L.q, qp_, S);
                 linear_q(L.k, kp_, S);
             }
+            if (!tri) refused("TRI1 fused q/k/v projection (bits / group / format)", 32u);
             if (!tri) linear_q(L.v, vp_, S);
             debug_half("q_projection", li, qp_, (size_t)S * L.q.n);
             debug_half("k_projection", li, kp_, (size_t)S * L.k.n);
@@ -466,9 +468,9 @@ void Engine::stage_rows(const std::vector<int32_t>& ids, const std::vector<int64
     int64_t* hp = host_rows_ + 2 * max_rows_;
     for (size_t i = 0; i < S; ++i) { hid[i] = ids[i]; hs[i] = slots[i]; hp[i] = pos[i]; }
     long_rows_ = S == 1 && pos[0] >= O19_MIN_POS;  // O19
-    CK(cudaMemcpyAsync(ids_, hid, S * 4, cudaMemcpyHostToDevice, st_));
-    CK(cudaMemcpyAsync(slot_, hs, S * 8, cudaMemcpyHostToDevice, st_));
-    CK(cudaMemcpyAsync(pos_, hp, S * 8, cudaMemcpyHostToDevice, st_));
+    // one copy of the three rows' first S entries (the ids row moves S * 8 bytes: its unused upper half is ignored)
+    const size_t pitch = (size_t)max_rows_ * 8;
+    CK(cudaMemcpy2DAsync(rows_dev_, pitch, host_rows_, pitch, S * 8, 3, cudaMemcpyHostToDevice, st_));
     if (embed_host_) {  // gather the tokens' embedding columns into [K/4, S] / [K/g, S]
         const size_t kw = (size_t)embed_.k / 4, kg = (size_t)embed_.k / embed_.group, V = embed_.n;
         for (size_t k = 0; k < kw; ++k)
@@ -533,8 +535,15 @@ void Engine::run_rows(int S, bool last_only) {
 }
 
 std::vector<float> Engine::logits_to_host(int R) {
+    std::vector<float> out;
+    logits_to_host(R, out);
+    return out;
+}
+
+void Engine::logits_to_host(int R, std::vector<float>& out) {
+    if (R < 1 || R > 2 * GRAPH_MAX_ROWS) throw std::runtime_error("logits_to_host: 1..16 rows");
     const size_t n = (size_t)R * cfg_.vocab;
-    std::vector<float> out(n);
+    out.resize(n);  // a caller-owned buffer is reused: no vocabulary-sized allocation per sampled token
     if (cfg_.logits_div != 1.f || cfg_.final_softcap > 0.f) {
         // Granite logits_scaling, Gemma 2 final soft-capping: fp32 on the device, as the Python engine applies them
         // (both keep the argmax, so the device-side greedy path skips them)
@@ -542,13 +551,11 @@ std::vector<float> Engine::logits_to_host(int R) {
         launch_final_logits(logits_, logits32_, n, cfg_.logits_div, cfg_.final_softcap, st_);
         CK(cudaMemcpyAsync(out.data(), logits32_, n * 4, cudaMemcpyDeviceToHost, st_));
         CK(cudaStreamSynchronize(st_));
-        return out;
+        return;
     }
-    if (R < 1 || R > 2 * GRAPH_MAX_ROWS) throw std::runtime_error("logits_to_host: 1..16 rows");
     CK(cudaMemcpyAsync(host_logits_, logits_, n * 2, cudaMemcpyDeviceToHost, st_));
     CK(cudaStreamSynchronize(st_));
     for (size_t i = 0; i < n; ++i) out[i] = __half2float(host_logits_[i]);
-    return out;
 }
 
 int32_t Engine::argmax_to_host() {
@@ -585,7 +592,23 @@ std::vector<float> Engine::prefill(int slot, const std::vector<int32_t>& ids, in
 
 int32_t Engine::prefill_greedy(int slot, const std::vector<int32_t>& ids, int chunk) {
     prefill_rows(slot, ids, chunk, true);
+    if (cfg_.logits_div != 1.f || cfg_.final_softcap > 0.f) {
+        // Exactly the historical argmax of the transformed fp32 logits: a saturating soft-cap can make distinct fp16
+        // logits equal after the transform, and that tie must resolve as before (lowest index of the capped values).
+        std::vector<float> lg;
+        logits_to_host(1, lg);
+        return argmax_greedy(lg.data(), (int)lg.size());
+    }
     return argmax_to_host();
+}
+
+void Engine::decode_logits(int slot, int32_t token, std::vector<float>& out) {
+    check_slot(slot);
+    if (lens_[slot] >= max_len_) throw std::runtime_error("context overflow");
+    stage_rows({token}, {slot}, {lens_[slot]});
+    run_rows(1, false);
+    lens_[slot] += 1;
+    logits_to_host(1, out);
 }
 
 void Engine::prefill_kv(int slot, const std::vector<int32_t>& ids, int chunk) {

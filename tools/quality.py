@@ -28,6 +28,7 @@ TOKENIZERS = {
     "qwen3": ROOT / "models" / "hf" / "Qwen3-0.6B",
 }
 THRESHOLDS = {"d_lm_nll_max": 0.05, "d_task_acc_min_pts": -2.0}
+LM_WINDOWS, LM_CONTEXT, LM_CONT = 120, 256, 16
 TASK_NAMES = ("arc", "hellaswag", "lambada")
 
 
@@ -50,7 +51,15 @@ def build_items(family: str, task_data: Path | None = None) -> None:
     require(tokenizer_dir / "tokenizer.json", f"{family} tokenizer")
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_dir, trust_remote_code=False, local_files_only=True)
     encode = lambda text: tokenizer(text, add_special_tokens=False)["input_ids"]  # noqa: E731
-    ids = encode(require(WT2, "WikiText-2 raw test text").read_text()[:300_000])
+    from tools.make_eval_items import documents
+    # LM windows (items v2): document-contained, drawn from the WHOLE test text (v1 used the first 300,000 characters
+    # and let windows straddle articles), with set A on even and set B on odd articles (document-disjoint), and 120
+    # windows per set instead of 30 (v1 scored only 480 continuation tokens per set).
+    docs = [encode(doc) for doc in documents(require(WT2, "WikiText-2 raw test text").read_text())]
+    lm_windows: dict[str, list[tuple[int, int]]] = {"A": [], "B": []}
+    for doc_id, doc in enumerate(docs):
+        for start in range(0, len(doc) - LM_CONTEXT - LM_CONT + 1, LM_CONTEXT + LM_CONT):  # non-overlapping
+            lm_windows["A" if doc_id % 2 == 0 else "B"].append((doc_id, start))
 
     tasks: dict[str, dict] = {}
     if task_data is not None:
@@ -59,7 +68,7 @@ def build_items(family: str, task_data: Path | None = None) -> None:
             tasks[key] = json.loads(require(task_data / filename, key).read_text())
 
     OUT.mkdir(parents=True, exist_ok=True)
-    for split, window_offset in (("A", 0), ("B", 30)):
+    for split in ("A", "B"):
         lines: list[tuple[list[int], list[int]]] = []
         metadata: list[tuple[str, int, int, int]] = []
         if tasks:
@@ -78,12 +87,19 @@ def build_items(family: str, task_data: Path | None = None) -> None:
                 cut = text.rstrip().rfind(" ")
                 lines.append((encode(text[:cut]), encode(text[cut:])))
                 metadata.append(("lambada", i, 0, 0))
-        for window in range(30):
-            start = (window_offset + window) * 600
-            if start + 272 > len(ids):
-                raise ValueError(f"WikiText token stream is too short for split {split}, window {window}")
-            lines.append((ids[start:start + 256], ids[start + 256:start + 272]))
+        candidates = lm_windows[split]
+        if len(candidates) < LM_WINDOWS:
+            raise ValueError(f"split {split}: {len(candidates)} document-contained windows < {LM_WINDOWS}")
+        chosen = [candidates[i * len(candidates) // LM_WINDOWS] for i in range(LM_WINDOWS)]  # evenly spaced
+        for window, (doc_id, start) in enumerate(chosen):
+            doc = docs[doc_id]
+            lines.append((doc[start:start + LM_CONTEXT], doc[start + LM_CONTEXT:start + LM_CONTEXT + LM_CONT]))
             metadata.append(("lm", window, 0, 0))
+        (OUT / f"items_{family}_{split}.manifest.json").write_text(json.dumps({
+            "items_version": 2, "lm_windows": LM_WINDOWS, "lm_context": LM_CONTEXT, "lm_continuation": LM_CONT,
+            "lm_documents": sorted({d for d, _ in chosen}), "lm_document_parity": "even" if split == "A" else "odd",
+            "tasks": {k: len(v[split]) for k, v in tasks.items()},
+            "task_data": str(task_data) if task_data else None}, indent=2) + "\n")
         item_path = OUT / f"items_{family}_{split}.txt"
         item_path.write_text("\n".join(" ".join(map(str, a)) + " | " + " ".join(map(str, b))
                                            for a, b in lines) + "\n")

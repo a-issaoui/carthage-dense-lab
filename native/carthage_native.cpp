@@ -73,7 +73,7 @@ static int test(const std::string& model, const std::string& oracle) {
     const cj::Value o = cj::parse(slurp(oracle + ".json"));
     const std::string blob = slurp(oracle + ".f32");
     const float* ref = (const float*)blob.data();
-    const int V = o["vocab"].i();
+    const int V = o["vocab"].i32();
     int failures = 0;
     for (int graphs = 0; graphs < 2; ++graphs) {
         Engine eng(model, 1, test_max_len(), 512, 0, expert_gpu_mb());
@@ -81,7 +81,7 @@ static int test(const std::string& model, const std::string& oracle) {
         for (size_t ci = 0; ci < o["cases"].arr.size(); ++ci) {
             const cj::Value& c = o["cases"][ci];
             std::vector<int32_t> prompt;
-            for (auto& t : c["prompt"].arr) prompt.push_back((int32_t)t.i());
+            for (auto& t : c["prompt"].arr) prompt.push_back(t.i32());
             eng.reset(0);
             std::vector<float> lg = eng.prefill(0, prompt, 16);
             const float* r = ref + (size_t)c["prefill_logits"].i() * V;
@@ -92,7 +92,7 @@ static int test(const std::string& model, const std::string& oracle) {
             size_t step_diff = 0;
             const auto& toks = c["tokens"].arr;
             for (size_t s = 0; s < toks.size(); ++s) {
-                if (tok != (int)toks[s].i()) { mismatch_at = (int)s; break; }
+                if (tok != toks[s].i32()) { mismatch_at = (int)s; break; }
                 if (s < c["step_logits"].arr.size()) {
                     std::vector<float> sl = eng.step({{0, {tok}}});
                     const float* rs = ref + (size_t)c["step_logits"][s].i() * V;
@@ -328,17 +328,22 @@ static int bench(const std::string& model, int pp, int tg) {
     eng.reset(0); eng.prefill(0, {prompt[0]});
     for (int i = 0; i < 8; ++i) eng.decode_greedy(0, prompt[1 + i]);
     double best_pp = 1e9, best_tg = 1e9;
+    std::vector<double> pp_s, tg_s;  // every repetition (the historical keys report the best; *_median the median)
     for (int rep = 0; rep < 3; ++rep) {
         eng.reset(0);
         auto t0 = now();
         eng.prefill(0, prompt);
-        best_pp = std::fmin(best_pp, sec(t0, now()));
+        pp_s.push_back(sec(t0, now()));
+        best_pp = std::fmin(best_pp, pp_s.back());
         eng.reset(0);
         eng.prefill(0, {prompt[0]});
         t0 = now();
         for (int i = 0; i < tg; ++i) eng.decode_greedy(0, prompt[1 + i % (pp - 1)]);
-        best_tg = std::fmin(best_tg, sec(t0, now()));
+        tg_s.push_back(sec(t0, now()));
+        best_tg = std::fmin(best_tg, tg_s.back());
     }
+    std::sort(pp_s.begin(), pp_s.end());
+    std::sort(tg_s.begin(), tg_s.end());
     if (getenv("CARTHAGE_MOE_PROF") && eng.config().num_experts) {  // one prefill, broken down
         for (double& v : eng.moe_prof_) v = 0;
         eng.reset(0);
@@ -364,8 +369,10 @@ static int bench(const std::string& model, int pp, int tg) {
                 "the rest %.1f (%.0f MoE sub-blocks/token)\n", tot, eng.moe_prof_[0] / tg, eng.moe_prof_[1] / tg,
                 tot - (eng.moe_prof_[0] + eng.moe_prof_[1]) / tg, eng.moe_prof_[3] / tg);
     }
-    printf("{\"pp%d_tok_s\": %.1f, \"tg%d_tok_s\": %.1f, \"weights_mb\": %.1f, \"vram_used_mb\": %.1f}\n", pp,
-           pp / best_pp, tg, tg / best_tg, eng.weight_bytes() / 1048576.0, eng.vram_bytes() / 1048576.0);
+    printf("{\"pp%d_tok_s\": %.1f, \"tg%d_tok_s\": %.1f, \"pp%d_tok_s_median\": %.1f, \"tg%d_tok_s_median\": %.1f, "
+           "\"statistic\": \"best of 3 (median fields: median of 3); decode starts at context 1\", "
+           "\"weights_mb\": %.1f, \"vram_used_mb\": %.1f}\n", pp, pp / best_pp, tg, tg / best_tg, pp, pp / pp_s[1],
+           tg, tg / tg_s[1], eng.weight_bytes() / 1048576.0, eng.vram_bytes() / 1048576.0);
     return 0;
 }
 
@@ -443,14 +450,14 @@ static int chunkcheck(const std::string& model, const std::string& oracle) {
     const cj::Value o = cj::parse(slurp(oracle + ".json"));
     const std::string blob = slurp(oracle + ".f32");
     const float* ref = (const float*)blob.data();
-    const int V = o["vocab"].i();
+    const int V = o["vocab"].i32();
     Engine eng(model, 1, test_max_len(), 512, 0, expert_gpu_mb());
     int agree = 0, n = 0;
     double kl_sum = 0, maxd = 0;
     for (size_t ci = 0; ci < o["cases"].arr.size(); ++ci) {
         const cj::Value& c = o["cases"][ci];
         std::vector<int32_t> prompt;
-        for (auto& t : c["prompt"].arr) prompt.push_back((int32_t)t.i());
+        for (auto& t : c["prompt"].arr) prompt.push_back(t.i32());
         eng.reset(0);
         const std::vector<float> lg = eng.prefill(0, prompt, 512);
         const float* r = ref + (size_t)c["prefill_logits"].i() * V;
@@ -481,7 +488,7 @@ static int chunkcheck(const std::string& model, const std::string& oracle) {
 static int lookup(const std::string& model, const std::string& pfile, int K, int ngram, int max_new) {
     const cj::Value P = cj::parse(slurp(pfile));
     std::vector<int32_t> eos;
-    for (auto& e : P["eos"].arr) eos.push_back((int32_t)e.i());
+    for (auto& e : P["eos"].arr) eos.push_back(e.i32());
     Engine eng(model, 1, test_max_len(), 512, 0, expert_gpu_mb());
     auto is_eos = [&](int32_t t) { return std::find(eos.begin(), eos.end(), t) != eos.end(); };
     using clk = std::chrono::steady_clock;
@@ -491,7 +498,7 @@ static int lookup(const std::string& model, const std::string& pfile, int K, int
     size_t prompt_index = 0;
     for (auto& pr : P["prompts"].arr) {
         std::vector<int32_t> ids;
-        for (auto& t : pr["ids"].arr) ids.push_back((int32_t)t.i());
+        for (auto& t : pr["ids"].arr) ids.push_back(t.i32());
         // plain greedy
         eng.reset(0);
         std::vector<float> lg = eng.prefill(0, ids);
@@ -567,7 +574,7 @@ static int draftspec(const std::string& model, const std::string& dmodel, const 
                      bool use_lookup, int max_new) {
     const cj::Value P = cj::parse(slurp(pfile));
     std::vector<int32_t> eos;
-    for (auto& e : P["eos"].arr) eos.push_back((int32_t)e.i());
+    for (auto& e : P["eos"].arr) eos.push_back(e.i32());
     Engine tgt(model, 1, test_max_len(), 512, 0, 0), dr(dmodel, 1, test_max_len(), 512, 0, 0);
     auto is_eos = [&](int32_t t) { return std::find(eos.begin(), eos.end(), t) != eos.end(); };
     using clk = std::chrono::steady_clock;
@@ -577,7 +584,7 @@ static int draftspec(const std::string& model, const std::string& dmodel, const 
     size_t prompt_index = 0;
     for (auto& pr : P["prompts"].arr) {
         std::vector<int32_t> ids;
-        for (auto& t : pr["ids"].arr) ids.push_back((int32_t)t.i());
+        for (auto& t : pr["ids"].arr) ids.push_back(t.i32());
         tgt.reset(0);
         std::vector<float> lg = tgt.prefill(0, ids);
         int32_t first = 0;
@@ -746,7 +753,7 @@ static int vprof(const std::string& model, int K, int iters, bool distinct, int 
 static int specfixed(const std::string& model, const std::string& dmodel, const std::string& pfile, int K, int max_new) {
     const cj::Value P = cj::parse(slurp(pfile));
     std::vector<int32_t> eos;
-    for (auto& e : P["eos"].arr) eos.push_back((int32_t)e.i());
+    for (auto& e : P["eos"].arr) eos.push_back(e.i32());
     Engine tgt(model, 1, test_max_len(), 512, 0, 0), dr(dmodel, 1, test_max_len(), 512, 0, 0);
     auto is_eos = [&](int32_t t) { return std::find(eos.begin(), eos.end(), t) != eos.end(); };
     using clk = std::chrono::steady_clock;
@@ -756,7 +763,7 @@ static int specfixed(const std::string& model, const std::string& dmodel, const 
     long n_tok = 0, passes = 0, identical = 0, n_prompts = 0;
     for (auto& pr : P["prompts"].arr) {
         std::vector<int32_t> ids;
-        for (auto& t : pr["ids"].arr) ids.push_back((int32_t)t.i());
+        for (auto& t : pr["ids"].arr) ids.push_back(t.i32());
         tgt.reset(0);
         std::vector<float> lg = tgt.prefill(0, ids);
         int32_t first = 0;
@@ -1009,6 +1016,7 @@ static int greedydump(const std::string& model, const std::string& out, const st
 // one token per user per pass via step_greedy; every pass timed (pass latency == per-user token latency); MoE timers.
 static int batchprof(const std::string& model, int B, int passes, const char* out) {
     const int LEN = getenv("CARTHAGE_CTX") ? atoi(getenv("CARTHAGE_CTX")) : 300;  // per-user context (default 300)
+    if (!getenv("CARTHAGE_CTX")) fprintf(stderr, "batchprof: CARTHAGE_CTX unset, using the default context 300\n");
     Engine eng(model, B, test_max_len(), 512, 0, expert_gpu_mb());
     std::vector<std::pair<int, int32_t>> batch;
     // CARTHAGE_BATCH_IDS=file: realistic per-user contexts - user s gets tokens [s*(LEN+1), s*(LEN+1)+LEN) of the file
@@ -1260,7 +1268,7 @@ static int prefillprof(const std::string& model, const std::string& lens, int re
         std::sort(ttft.begin(), ttft.end());
         printf("{\"S\": %d, \"chunk\": %d, \"prefill_ms_median\": %.4f, \"prefill_ms_min\": %.4f, "
                "\"ttft_ms_median\": %.4f, \"ttft_ms_min\": %.4f, \"reps\": %d, \"first_token\": %d}\n",
-               S, chunk, t[t.size() / 2], t[0], ttft[ttft.size() / 2], ttft[0], reps, first_token);
+               S, chunk, t[(t.size() - 1) / 2], t[0], ttft[(ttft.size() - 1) / 2], ttft[0], reps, first_token);
     }
     return 0;
 }
@@ -1333,12 +1341,20 @@ static int servesim(const std::string& model, const std::string& trace, int slot
     return 0;
 }
 
+// Profiling subcommands historically default to context 300, unlike decodebench's explicit context: keep the default
+// (scripts depend on it) but never silently - a profile at an unintended context is not the measured configuration.
+static int context_arg(int argc, char** argv, int i, const char* cmd) {
+    if (argc > i) return atoi(argv[i]);
+    fprintf(stderr, "%s: no context given, using the default 300 (pass it explicitly to profile another context)\n", cmd);
+    return 300;
+}
+
 int main(int argc, char** argv) {
     carthage::hwtune_apply(argv);  // HWT1b: L0 OpenMP settings for a direct run (one-shot re-exec)
     try {
         if (argc >= 4 && !strcmp(argv[1], "test")) return test(argv[2], argv[3]);
         if (argc >= 4 && !strcmp(argv[1], "chunkcheck")) return chunkcheck(argv[2], argv[3]);
-        if (argc >= 3 && !strcmp(argv[1], "rowcost")) return rowcost(argv[2], argc > 3 ? atoi(argv[3]) : 300);
+        if (argc >= 3 && !strcmp(argv[1], "rowcost")) return rowcost(argv[2], context_arg(argc, argv, 3, "rowcost"));
         if (argc >= 5 && !strcmp(argv[1], "routedump")) {  // routedump model ids.txt out.bin: 16-row decode-path passes
             Engine eng(argv[2], 1, test_max_len(), 512, 0, expert_gpu_mb());
             std::ifstream f(argv[3]);
@@ -1356,7 +1372,7 @@ int main(int argc, char** argv) {
         }
         if (argc >= 4 && !strcmp(argv[1], "vprof")) return vprof(argv[2], atoi(argv[3]), argc > 4 ? atoi(argv[4]) : 50,
                                                                 argc > 5 && !strcmp(argv[5], "distinct"),
-                                                                argc > 6 ? atoi(argv[6]) : 300);
+                                                                context_arg(argc, argv, 6, "vprof"));
         if (argc >= 5 && !strcmp(argv[1], "draftspec"))
             return draftspec(argv[2], argv[3], argv[4], argc > 5 ? atoi(argv[5]) : 8, argc > 6 ? atoi(argv[6]) != 0 : true,
                              argc > 7 ? atoi(argv[7]) : 256);

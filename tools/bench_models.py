@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tools.bench_stats import carthage_env, launch_env, warn_if_unlocked, paired_summary  # noqa: E402
+from tools.bench_stats import carthage_env, ensure_locked, gpu_telemetry, launch_env, paired_summary  # noqa: E402
 
 
 def capture(command: list[str], *, env: dict[str, str] | None = None) -> str:
@@ -92,7 +92,7 @@ def main() -> None:
                     help="benchmark an environment variant; repeat for paired A/B configurations")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
-    unlocked = warn_if_unlocked("bench_models")
+    unlocked = ensure_locked("bench_models")
     if args.runs < 1 or args.warmup < 0:
         ap.error("--runs must be positive and --warmup non-negative")
 
@@ -159,6 +159,7 @@ def main() -> None:
     for sequence, (model, (variant_name, variant_values)) in enumerate(order):
         command = command_for(model)
         child_env = launch_env(model, os.environ, variant_values)
+        telemetry_before = gpu_telemetry()
         raw = capture(command, env=child_env)
         result = json.loads(raw.splitlines()[-1])
         record = {
@@ -169,6 +170,8 @@ def main() -> None:
             "environment": variant_values,
             "effective_environment": carthage_env(child_env),
             "command": command,
+            "gpu_before": telemetry_before,
+            "gpu_after": gpu_telemetry(),
             "result": result,
         }
         records.append(record)

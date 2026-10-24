@@ -102,6 +102,8 @@ class Engine {
     // slot's current length. Returns fp32 logits [total rows, vocab] (decode / speculative verification).
     std::vector<float> step(const std::vector<std::pair<int, std::vector<int32_t>>>& batch);
     int decode_greedy(int slot, int32_t token);  // step one token, return argmax (on device, no logits copy)
+    // step one token and write its fp32 logits into out (resized once, then reused: the sampled-decode path)
+    void decode_logits(int slot, int32_t token, std::vector<float>& out);
     // speculative verification: tokens [last, d0..dK-1] in one pass (<= 16 rows) -> argmax after each row (on the
     // device; only the ids are copied). Advances the slot by toks.size(); the caller rolls back rejected positions.
     std::vector<int32_t> verify_greedy(int slot, const std::vector<int32_t>& toks);
@@ -184,6 +186,12 @@ class Engine {
     // set by forward(): the last pass's argmax_ was written by the fused head (callers skip launch_argmax only then)
     bool head_argmax_ran_ = false;
     unsigned warned_fallbacks_ = 0;  // forward(): bit per requested fusion already reported as refused
+    // MoE host routing scratch (moe_block / cpu_experts), reused across layers and tokens instead of reallocated
+    std::vector<int> moe_uni_, moe_mexp_, moe_prow_, moe_pwidx_, cx_uni_;
+    std::vector<float> cx_hf_, cx_wts_;
+    std::vector<const W4Cpu*> cx_ex_;
+    std::vector<const float*> cx_yg_;
+    std::vector<int64_t> cx_rows_;
     // PH1: non-final prefill chunks only contribute KV rows; their vocabulary logits are dead.  =0 is the A/B
     // escape hatch for exactness/performance comparison with the historical behavior.
     bool prefill_skip_intermediate_head_ = [] {
@@ -212,7 +220,8 @@ class Engine {
            *att_ = nullptr, *g_ = nullptr, *u_ = nullptr, *m_ = nullptr, *y_ = nullptr, *logits_ = nullptr;
     int32_t *qa_ = nullptr, *qasum_ = nullptr, *ids_ = nullptr, *argmax_ = nullptr;
     float* qxs_ = nullptr;
-    int64_t *slot_ = nullptr, *pos_ = nullptr;
+    int64_t *slot_ = nullptr, *pos_ = nullptr;  // views into rows_dev_ (as is ids_)
+    int64_t* rows_dev_ = nullptr;               // device [3][max_rows] 8-byte rows mirroring host_rows_
     int64_t* host_rows_ = nullptr;  // pinned staging: [3][max_rows] (ids as int64, slot, pos)
     // E2: embedding table in host RAM (untied W8 tables; CARTHAGE_EMBED_HOST=1): each pass gathers its tokens'
     // columns ([K/4, S] int32 codes, [K/g, S] fp16 scales) and runs the same kernel on them (V = S, ids 0..S-1)
@@ -326,6 +335,7 @@ class Engine {
     bool graph_eligible(int S, bool last_only) const;
     cudaGraphExec_t graph_for(int S);  // the captured graph of S rows (captures on first use)
     std::vector<float> logits_to_host(int R);
+    void logits_to_host(int R, std::vector<float>& out);
     void prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head);  // prefill / _greedy / _kv
     int32_t argmax_to_host();  // argmax of the last single-row pass (fused head result, else launch_argmax)
 };
