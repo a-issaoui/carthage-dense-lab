@@ -8,10 +8,11 @@ import hashlib
 import json
 import sys
 from dataclasses import dataclass
+import os
 from pathlib import Path
 
 
-NCU_ROOT = Path("/opt/nvidia/nsight-compute")
+NCU_ROOT = Path(os.environ.get("NCU_ROOT", "/opt/nvidia/nsight-compute"))  # system install; overridable
 METRICS = {
     "samples": "smsp__pcsamp_sample_count",
     "long_scoreboard": "smsp__pcsamp_warps_issue_stalled_long_scoreboard",

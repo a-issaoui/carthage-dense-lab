@@ -7,6 +7,7 @@
 #include <cuda_runtime.h>
 
 #include "../kernels/cpu_moe.h"
+#include "../kernels/carthage_qlinear_opts.h"
 #include <cstdint>
 #include <cstdio>
 #include <array>
@@ -92,6 +93,11 @@ class Engine {
     // Appends tokens to a slot in chunks of `chunk` rows; returns the fp32 logits of the last token.
     // chunk <= 16 uses only the row-wise kernels (bit-exact with the Python oracle's chunk=16 prefill).
     std::vector<float> prefill(int slot, const std::vector<int32_t>& ids, int chunk = 512);
+    // The same prefill, returning only argmax(logits of the last token) computed on the device (ties -> lowest index,
+    // NaN never selected): a 4-byte copy instead of the full-vocabulary logits (greedy time to first token).
+    int32_t prefill_greedy(int slot, const std::vector<int32_t>& ids, int chunk = 512);
+    // The same prefill without any vocabulary projection (KV rows only; e.g. a prompt piece followed by more rows).
+    void prefill_kv(int slot, const std::vector<int32_t>& ids, int chunk = 512);
     // One pass over rows of several slots: batch = [(slot, tokens)], each slot once, tokens appended at the
     // slot's current length. Returns fp32 logits [total rows, vocab] (decode / speculative verification).
     std::vector<float> step(const std::vector<std::pair<int, std::vector<int32_t>>>& batch);
@@ -105,6 +111,9 @@ class Engine {
     uint64_t logits_digest(int R, uint64_t h);
 
     bool use_graphs = true;
+    // Captures the one-row decode graph now (no kernel runs, no state changes) so the first request does not pay for
+    // capture and instantiation. Respects use_graphs / dump; a no-op for MoE models.
+    void warm_decode_graph();
     FILE* dump = nullptr;  // debug: hidden state [S, hidden] fp16 before every layer and after the last one
     size_t weight_bytes() const { return blob_bytes_; }
     void report_stream(FILE* f);  // profiling: when the expert stream started / ended relative to the pass
@@ -155,8 +164,6 @@ class Engine {
     //    0.6B x1.0036 CI [1.0034, 1.0040], tokens identical -> a SERVING CONFIG of qwen3-0.6b-native (as O19 for the
     //    3B), not a default (its extra buffers are outside the gate's fusion declarations). -2 ROPEFUSE was x0.935: removed.
     bool pair_silufuse_ = [] { const char* e = std::getenv("CARTHAGE_PAIR_SILUFUSE"); return e && e[0] == '1'; }();
-    // GP1 research switch: distinct one-row W4/NC2 gate+up kernel that preloads packed words before unpack/DP4A.
-    bool pair_prefetch_ = [] { const char* e = std::getenv("CARTHAGE_PAIR_PREFETCH"); return e && e[0] == '1'; }();
     // ORF1: O-projection + residual add + post-attention RMSNorm/quantise. Opt-in until the exactness and paired
     // latency gates are complete; supported only by the one-row W4/N=1024 launcher.
     bool o_resfuse_ = [] { const char* e = std::getenv("CARTHAGE_O_RESFUSE"); return e && e[0] == '1'; }();
@@ -165,11 +172,18 @@ class Engine {
     // SK1 research switch: inter-CTA split of the eight defined-order K slices for the fused residual GEMV.  The
     // separate epilogue replays the original t=0..7 FP32 reduction exactly.  Opt-in until reference/sanitizer/NCU and
     // paired latency gates pass.
-    bool res_splitk_ = [] { const char* e = std::getenv("CARTHAGE_RES_SPLITK"); return e && e[0] == '1'; }();
+    // Launch-policy options of the fused residual and head launchers (CARTHAGE_RES_BALANCED / _ILP / _SPLITK,
+    // CARTHAGE_HEAD_NC / _CHUNK_SPLIT / _ACTIVE_WARPS): snapshotted here once, so eager passes and captured graphs
+    // agree; an unsupported value throws at construction instead of silently dropping the fusion.
+    ResnormOpts res_opts_ = resnorm_opts_from_env();
+    HeadArgmaxOpts head_opts_ = head_argmax_opts_from_env();
     int* resfuse_cnt_ = nullptr;
     float* res_split_partial_ = nullptr;  // [8][hidden], only allocated for SK1
     // HA1: exact W4 head GEMV + argmax. Opt-in until byte-identity, sanitizer and paired latency gates pass.
     bool head_argmax_ = [] { const char* e = std::getenv("CARTHAGE_HEAD_ARGMAX"); return e && e[0] == '1'; }();
+    // set by forward(): the last pass's argmax_ was written by the fused head (callers skip launch_argmax only then)
+    bool head_argmax_ran_ = false;
+    unsigned warned_fallbacks_ = 0;  // forward(): bit per requested fusion already reported as refused
     // PH1: non-final prefill chunks only contribute KV rows; their vocabulary logits are dead.  =0 is the A/B
     // escape hatch for exactness/performance comparison with the historical behavior.
     bool prefill_skip_intermediate_head_ = [] {
@@ -209,6 +223,7 @@ class Engine {
     __half* emb_sc_dev_ = nullptr;
     uint16_t* emb_sc_stage_ = nullptr;
     int32_t* host_argmax_ = nullptr;
+    __half* host_logits_ = nullptr;  // pinned [16][vocab] fp16: logits_to_host copies here (no pageable D2H)
     float* am_pv_ = nullptr;  // per-engine argmax scratch (two-stage reduction)
     int* am_pi_ = nullptr;
     __half *mqa_ = nullptr, *mq_ = nullptr, *mkv_ = nullptr, *mc_ = nullptr;  // MLA activations
@@ -288,6 +303,7 @@ class Engine {
     cudaStream_t st_ = nullptr;
     cudaEvent_t staged_ = nullptr;  // the last host->device copy out of host_rows_ has finished (reuse guard)
     std::map<int, cudaGraphExec_t> graphs_;  // rows-per-pass -> captured decode/verify graph (logits for all rows)
+    std::map<int, bool> graph_head_argmax_;  // graph key -> whether its captured head wrote argmax_ (fused head)
     // Opt-in forensic trace (CARTHAGE_STAGE_DEBUG=path.jsonl). It synchronizes and copies each logical stage, so it is
     // strictly a correctness tool and automatically disables CUDA graphs. Normal execution pays only a null check.
     FILE* stage_debug_ = nullptr;
@@ -307,7 +323,11 @@ class Engine {
     void quantize(const __half* x, int S, int K, bool rot);
     void stage_rows(const std::vector<int32_t>& ids, const std::vector<int64_t>& slots, const std::vector<int64_t>& pos);
     void run_rows(int S, bool last_only);  // graph replay (S <= 8, logits for all rows) or eager forward
+    bool graph_eligible(int S, bool last_only) const;
+    cudaGraphExec_t graph_for(int S);  // the captured graph of S rows (captures on first use)
     std::vector<float> logits_to_host(int R);
+    void prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head);  // prefill / _greedy / _kv
+    int32_t argmax_to_host();  // argmax of the last single-row pass (fused head result, else launch_argmax)
 };
 
 }  // namespace carthage

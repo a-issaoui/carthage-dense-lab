@@ -64,3 +64,9 @@ def test_requires_complete_boundary(tmp_path):
     make_trace(db, [(100, 130, 7, 1, "gemv")])
     with pytest.raises(ValueError, match="no complete token"):
         analyze(load_kernels(db), "argmax_final_kernel")
+
+
+def test_default_boundary_prefers_fused_head():
+    from tools.analyze_nsys_gaps import default_boundary
+    assert default_boundary([{"name": "qgemv2_head_argmax_kernel<2, 8>"}, {"name": "x"}]) == "qgemv2_head_argmax"
+    assert default_boundary([{"name": "argmax_final_kernel"}]) == "argmax_final_kernel"

@@ -12,12 +12,15 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
 
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 OUT = ROOT / "reports" / "quality" / "suite"
 WT2 = ROOT / "data" / "wikitext2-test.raw"
 TOKENIZERS = {
@@ -94,11 +97,14 @@ def run(tag: str, cbin: Path, split: str) -> None:
     family = model_family(cbin)
     items = require(OUT / f"items_{family}_{split}.txt", f"{family} set-{split} items")
     scores = OUT / f"{tag}_{split}.scores.txt"
-    environment = dict(os.environ, OMP_PLACES="cores", OMP_PROC_BIND="close", CARTHAGE_MAX_LEN="512")
+    from tools.bench_stats import carthage_env, launch_env
+    # score the measured launch configuration of a known artifact (caller-set CARTHAGE_* values win)
+    environment = launch_env(cbin, os.environ, {})
+    environment.update(OMP_PLACES="cores", OMP_PROC_BIND="close", CARTHAGE_MAX_LEN="512")
     command = [str(executable), "llscore", str(cbin), str(items), str(scores)]
     proc = subprocess.run(command, cwd=ROOT, env=environment, capture_output=True, text=True, check=False)
     record = {"tag": tag, "cbin": str(cbin.resolve()), "split": split, "returncode": proc.returncode,
-              "command": command, "stderr_tail": proc.stderr[-1000:]}
+              "command": command, "environment": carthage_env(environment), "stderr_tail": proc.stderr[-1000:]}
     (OUT / f"{tag}_{split}.run.json").write_text(json.dumps(record, indent=2) + "\n")
     if proc.returncode:
         raise subprocess.CalledProcessError(proc.returncode, command, proc.stdout, proc.stderr)
@@ -120,8 +126,10 @@ def metrics(tag: str, split: str, cbin: str | Path | None = None, *, per_item: b
     lm: list[float] = []
     lambada: list[int] = []
     item_results: dict[tuple[str, int], int] = {}
-    for (task, index, _choice, label), (logprob, ntokens, greedy) in zip(metadata, score_rows):
-        logprob, ntokens, greedy = float(logprob), int(ntokens), int(greedy)
+    for (task, index, _choice, label), row in zip(metadata, score_rows):
+        if len(row) not in (3, 4):  # CARTHAGE_GATE_DIGEST=1 appends a logits digest column
+            raise ValueError(f"{tag}_{split}: score row with {len(row)} columns")
+        logprob, ntokens, greedy = float(row[0]), int(row[1]), int(row[2])
         if task == "lm":
             lm.append(-logprob / ntokens)
         elif task == "lambada":
@@ -173,8 +181,12 @@ def paired_delta(reference: str, candidate: str, split: str, *, samples: int = 2
                        "d_task_acc_ci": [float(np.percentile(boot_task, 2.5)),
                                           float(np.percentile(boot_task, 97.5))]})
     tolerance = 1e-12
-    output["passes_available_gates"] = output["d_lm_nll"] <= THRESHOLDS["d_lm_nll_max"] + tolerance and (
+    # The gate uses the bootstrap bound, not the point estimate: a small window set can pass on noise otherwise.
+    output["passes_point_estimate"] = output["d_lm_nll"] <= THRESHOLDS["d_lm_nll_max"] + tolerance and (
         "d_task_acc_pts" not in output or output["d_task_acc_pts"] >= THRESHOLDS["d_task_acc_min_pts"])
+    output["passes_available_gates"] = output["d_lm_nll_ci"][1] <= THRESHOLDS["d_lm_nll_max"] + tolerance and (
+        "d_task_acc_pts" not in output or output["d_task_acc_ci"][0] >= THRESHOLDS["d_task_acc_min_pts"])
+    output["gate_rule"] = "upper 95% CI of d_lm_nll and lower 95% CI of d_task_acc_pts"
     return output
 
 

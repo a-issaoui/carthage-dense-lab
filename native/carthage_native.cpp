@@ -6,6 +6,7 @@
 using carthage::fnv1a64;
 using carthage::gate_digest_on;
 #include "json.h"
+#include "sampling.h"
 #include "hwtune.h"
 
 #include <algorithm>
@@ -141,8 +142,8 @@ static void print_run(int rep, int prompt, const std::vector<double>& t, const s
     fflush(stdout);
 }
 
-static int argmax_host(const std::vector<float>& v) {
-    return (int)(std::max_element(v.begin(), v.end()) - v.begin());
+static int argmax_host(const std::vector<float>& v) {  // the device argmax rule (NaN never selected)
+    return carthage::argmax_greedy(v.data(), (int)v.size());
 }
 
 static std::string prompt_label(const cj::Value& prompt, size_t index) {
@@ -1239,7 +1240,7 @@ static int prefillprof(const std::string& model, const std::string& lens, int re
     for (int S : L) {
         std::vector<int32_t> p(ids.begin(), ids.begin() + S);
         std::vector<double> t, ttft;
-        int token_checksum = 0;
+        int first_token = -1;  // every repetition must produce the same greedy token (else -2 is reported)
         for (int r = 0; r <= reps; ++r) {
             eng.reset(0);
             CLI_CK(cudaDeviceSynchronize());
@@ -1247,7 +1248,8 @@ static int prefillprof(const std::string& model, const std::string& lens, int re
             const auto logits = eng.prefill(0, p, chunk);
             CLI_CK(cudaDeviceSynchronize());
             const auto t1 = std::chrono::steady_clock::now();
-            token_checksum ^= argmax_host(logits);
+            const int tok = argmax_host(logits);
+            first_token = first_token == -1 ? tok : (first_token == tok ? tok : -2);
             const auto t2 = std::chrono::steady_clock::now();
             if (r) {
                 t.push_back(std::chrono::duration<double, std::milli>(t1 - t0).count());
@@ -1257,8 +1259,8 @@ static int prefillprof(const std::string& model, const std::string& lens, int re
         std::sort(t.begin(), t.end());
         std::sort(ttft.begin(), ttft.end());
         printf("{\"S\": %d, \"chunk\": %d, \"prefill_ms_median\": %.4f, \"prefill_ms_min\": %.4f, "
-               "\"ttft_ms_median\": %.4f, \"ttft_ms_min\": %.4f, \"reps\": %d, \"token_checksum\": %d}\n",
-               S, chunk, t[t.size() / 2], t[0], ttft[ttft.size() / 2], ttft[0], reps, token_checksum);
+               "\"ttft_ms_median\": %.4f, \"ttft_ms_min\": %.4f, \"reps\": %d, \"first_token\": %d}\n",
+               S, chunk, t[t.size() / 2], t[0], ttft[ttft.size() / 2], ttft[0], reps, first_token);
     }
     return 0;
 }

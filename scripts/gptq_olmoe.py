@@ -31,18 +31,16 @@ sys.path.insert(0, ROOT)
 from runtime.qlinear import pack_w4  # noqa: E402
 
 MODEL = os.path.join(ROOT, "models", "OLMoE-1B-7B-0924-Instruct")
-TRAIN = os.path.join(ROOT, "benchmarks", "data", "wikitext2-train.raw")
-TRAIN_URL = "https://huggingface.co/datasets/Salesforce/wikitext/resolve/main/wikitext-2-raw-v1/train-00000-of-00001.parquet"
+# The repository's pinned local calibration corpus (document-disjoint from data/wikitext2-test.raw). No network
+# fallback: an unpinned download would make the calibration set, and therefore the artifact, unreproducible.
+TRAIN = os.path.join(ROOT, "data", "wikitext2-train.raw")
 
 
 def calibration_ids(tok, n_seq: int, seq_len: int):
     if not os.path.exists(TRAIN):
-        import urllib.request
-        import pyarrow.parquet as pq
-        pq_path = TRAIN.replace(".raw", ".parquet")
-        urllib.request.urlretrieve(TRAIN_URL, pq_path)
-        open(TRAIN, "w").write("".join(pq.read_table(pq_path).column("text").to_pylist()))
-    ids = tok(open(TRAIN).read(), add_special_tokens=False).input_ids
+        raise FileNotFoundError(f"calibration corpus {TRAIN} is missing (see data/*.json manifests)")
+    with open(TRAIN) as f:
+        ids = tok(f.read(), add_special_tokens=False).input_ids
     g = torch.Generator().manual_seed(0)
     if len(ids) <= seq_len:
         raise ValueError(f"calibration corpus has {len(ids)} tokens, need more than seq_len={seq_len}")

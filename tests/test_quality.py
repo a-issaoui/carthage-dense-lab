@@ -22,4 +22,15 @@ def test_metrics_and_paired_delta_use_retained_rows(tmp_path: Path, monkeypatch)
     assert quality.metrics("ref", "B")["lm_nll"] == 1.5
     delta = quality.paired_delta("ref", "cand", "B", samples=32, seed=7)
     assert np.isclose(delta["d_lm_nll"], 0.05)
-    assert delta["passes_available_gates"]
+    # the point estimate sits exactly on the 0.05 limit, but with two windows the bootstrap upper bound (0.1) does not:
+    # the gate must use the bound
+    assert delta["passes_point_estimate"]
+    assert not delta["passes_available_gates"]
+
+
+def test_metrics_accepts_digest_column(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(quality, "OUT", tmp_path)
+    (tmp_path / "items_qwen2_B.meta.json").write_text(json.dumps([["lm", 0, 0, 0]]))
+    (tmp_path / "d_B.run.json").write_text(json.dumps({"cbin": "qwen2.5-3b.cbin"}))
+    (tmp_path / "d_B.scores.txt").write_text("-10.0 10 0 0123456789abcdef\n")
+    assert quality.metrics("d", "B")["lm_nll"] == 1.0

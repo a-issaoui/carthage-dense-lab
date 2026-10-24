@@ -11,7 +11,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from runtime import native_dense  # noqa: E402
 
-CBIN = os.path.join(ROOT, "models", "cbin", "qwen2.5-1.5b-served.cbin")
+# the historical served artifact, else the standalone tree's artifact with the same W4 g64 + W8 v/down layout
+CBIN = next((p for p in (os.path.join(ROOT, "models", "cbin", n) for n in
+             ("qwen2.5-1.5b-served.cbin", "qwen2.5-1.5b-w4g64-v8-vdown-head8.cbin")) if os.path.exists(p)),
+            os.path.join(ROOT, "models", "cbin", "qwen2.5-1.5b-served.cbin"))
 # the certified engine binary (worktrees: CARTHAGE_NATIVE=<main tree>/build/carthage-native.c25-cert)
 NATIVE = os.environ.get("CARTHAGE_NATIVE", os.path.join(ROOT, "build", "carthage-native"))
 MAX_LEN = 1024
@@ -21,8 +24,11 @@ pytestmark = pytest.mark.skipif(not (native_dense.available() and os.path.exists
 
 def prompts():
     """The oracle prompt + 8 fixed ChatML prompts (tests/data/ec1_prompts.json, token ids)."""
-    with open(os.path.splitext(CBIN)[0] + ".json") as f:
-        ps = [c["prompt"] for c in json.load(f)["cases"]]
+    oracle = os.path.splitext(CBIN)[0] + ".json"  # absent for the standalone artifact: the fixed prompts remain
+    ps = []
+    if os.path.exists(oracle):
+        with open(oracle) as f:
+            ps = [c["prompt"] for c in json.load(f)["cases"]]
     with open(os.path.join(ROOT, "tests", "data", "ec1_prompts.json")) as f:
         ps += json.load(f)["prompts"]
     return ps

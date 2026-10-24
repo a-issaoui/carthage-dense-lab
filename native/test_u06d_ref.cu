@@ -226,7 +226,7 @@ static int test_pair_silufuse(std::mt19937& rng) {
     return bad;
 }
 
-static int test_o_resfuse(std::mt19937& rng) {
+static int test_o_resfuse(std::mt19937& rng, const ResnormOpts& ro = ResnormOpts()) {
     std::normal_distribution<float> nd(0.f, 1.f);
     std::uniform_int_distribution<uint32_t> ud;
     constexpr int N = 1024;
@@ -265,7 +265,7 @@ static int test_o_resfuse(std::mt19937& rng) {
                     auto fused = [&](cudaStream_t st) {
                         return launch_qlinear_resnorm_quant(4, aB, xsB, asB, dw, ds, of, bias, yB, 1, N, K, group,
                                                             xB, dn, hB, aB, xsB, asB, 1e-6f, rot, cnt,
-                                                            split_partial, st);
+                                                            split_partial, ro, st);
                     };
                     auto reset = [&](cudaStream_t st) {
                         CK(cudaMemcpyAsync(xB, dx0, N * 2, cudaMemcpyDeviceToDevice, st));
@@ -303,7 +303,7 @@ static int test_o_resfuse(std::mt19937& rng) {
                 }
     if (launch_qlinear_resnorm_quant(8, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 1, N,
                                      N, 64, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 1e-6f, false,
-                                     nullptr, nullptr, 0)) {
+                                     nullptr, nullptr, ResnormOpts(), 0)) {
         ++bad;
         printf("FAIL o_resfuse: refused W8 shape launched\n");
     }
@@ -320,40 +320,39 @@ int main() {
         printf("GP1 gate/up prefetch reference: %s\n", bad ? "FAIL" : "PASS");
         return bad ? 1 : 0;
     }
+    ResnormOpts sk1, ri2, rp3, rb2;
+    sk1.splitk = true;
+    ri2.ilp = 2;
+    rp3.ilp = 3;
+    rb2.balanced = 2;
     if (const char* only = getenv("CARTHAGE_TEST_SPLIT_ONLY"); only && only[0] == '1') {
-        setenv("CARTHAGE_RES_SPLITK", "1", 1);
-        const int bad = test_o_resfuse(rng);
-        unsetenv("CARTHAGE_RES_SPLITK");
+        const int bad = test_o_resfuse(rng, sk1);
         printf("SK1 split-K reference: %s\n", bad ? "FAIL" : "PASS");
         return bad ? 1 : 0;
     }
     if (const char* only = getenv("CARTHAGE_TEST_ILP_ONLY"); only && only[0] == '1') {
-        setenv("CARTHAGE_RES_ILP", "2", 1);
-        const int bad = test_o_resfuse(rng);
-        unsetenv("CARTHAGE_RES_ILP");
+        const int bad = test_o_resfuse(rng, ri2);
         printf("RI2 regular two-stream residual reference: %s\n", bad ? "FAIL" : "PASS");
         return bad ? 1 : 0;
     }
     if (const char* only = getenv("CARTHAGE_TEST_RP3_ONLY"); only && only[0] == '1') {
-        setenv("CARTHAGE_RES_ILP", "3", 1);
-        const int bad = test_o_resfuse(rng);
-        unsetenv("CARTHAGE_RES_ILP");
+        const int bad = test_o_resfuse(rng, rp3);
         printf("RP3 96-column 24-warp residual reference: %s\n", bad ? "FAIL" : "PASS");
         return bad ? 1 : 0;
     }
     int bad = test_nq_ilv(rng) + test_att_qfuse(rng) + test_pair_silufuse(rng);
-    setenv("CARTHAGE_RES_BALANCED", "2", 1);  // RB2 must match the same independent qlinear + NQ reference
-    bad += test_o_resfuse(rng);
-    unsetenv("CARTHAGE_RES_BALANCED");
-    setenv("CARTHAGE_RES_SPLITK", "1", 1);
-    bad += test_o_resfuse(rng);
-    unsetenv("CARTHAGE_RES_SPLITK");
-    setenv("CARTHAGE_RES_ILP", "2", 1);
-    bad += test_o_resfuse(rng);
-    unsetenv("CARTHAGE_RES_ILP");
-    setenv("CARTHAGE_RES_ILP", "3", 1);
-    bad += test_o_resfuse(rng);
-    unsetenv("CARTHAGE_RES_ILP");
+    bad += test_o_resfuse(rng, rb2);  // RB2 must match the same independent qlinear + NQ reference
+    bad += test_o_resfuse(rng, sk1);
+    bad += test_o_resfuse(rng, ri2);
+    bad += test_o_resfuse(rng, rp3);
+    // launch-policy env values are validated once: an unsupported value throws instead of silently dropping the fusion
+    for (const char* var : {"CARTHAGE_RES_ILP", "CARTHAGE_RES_BALANCED", "CARTHAGE_HEAD_NC"}) {
+        setenv(var, "7", 1);
+        bool threw = false;
+        try { (void)resnorm_opts_from_env(); (void)head_argmax_opts_from_env(); } catch (const std::runtime_error&) { threw = true; }
+        unsetenv(var);
+        if (!threw) { ++bad; printf("FAIL %s=7 accepted\n", var); }
+    }
     printf("U06d reference: %s\n", bad ? "FAIL" : "PASS");
     return bad ? 1 : 0;
 }
