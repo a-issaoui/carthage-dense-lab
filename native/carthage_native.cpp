@@ -1223,12 +1223,13 @@ static int llscore(const std::string& model, const std::string& items, const std
     return 0;
 }
 
-// prefillprof model S1,S2,... reps: prompt (prefill) time on the real path for each prompt length (placement via
+// prefillprof model S1,S2,... reps [chunk=512]: prompt (prefill) time on the real path for each prompt length (placement via
 // CARTHAGE_EXPERT_GPU_MB). Tokens from CARTHAGE_BATCH_IDS (or synthetic); the slot is reset between repetitions; the median of
 // reps timed runs after one warm-up is printed per length (and the minimum).
-static int prefillprof(const std::string& model, const std::string& lens, int reps) {
+static int prefillprof(const std::string& model, const std::string& lens, int reps, int chunk) {
     std::vector<int> L;
     { std::stringstream ss(lens); std::string t; while (std::getline(ss, t, ',')) L.push_back(atoi(t.c_str())); }
+    if (L.empty() || reps < 1 || chunk < 1) throw std::runtime_error("prefillprof: non-empty lengths, reps >= 1, chunk >= 1");
     const int Lmax = *std::max_element(L.begin(), L.end());
     Engine eng(model, 1, std::max(test_max_len(), Lmax + 8), 512, 0, expert_gpu_mb());
     std::vector<int32_t> ids;
@@ -1237,18 +1238,27 @@ static int prefillprof(const std::string& model, const std::string& lens, int re
     while ((int)ids.size() < Lmax) { seed = seed * 1103515245u + 12345u; ids.push_back((int32_t)(1000 + (seed >> 8) % 20000)); }
     for (int S : L) {
         std::vector<int32_t> p(ids.begin(), ids.begin() + S);
-        std::vector<double> t;
+        std::vector<double> t, ttft;
+        int token_checksum = 0;
         for (int r = 0; r <= reps; ++r) {
             eng.reset(0);
             CLI_CK(cudaDeviceSynchronize());
             const auto t0 = std::chrono::steady_clock::now();
-            eng.prefill(0, p);
+            const auto logits = eng.prefill(0, p, chunk);
             CLI_CK(cudaDeviceSynchronize());
-            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-            if (r) t.push_back(ms);
+            const auto t1 = std::chrono::steady_clock::now();
+            token_checksum ^= argmax_host(logits);
+            const auto t2 = std::chrono::steady_clock::now();
+            if (r) {
+                t.push_back(std::chrono::duration<double, std::milli>(t1 - t0).count());
+                ttft.push_back(std::chrono::duration<double, std::milli>(t2 - t0).count());
+            }
         }
         std::sort(t.begin(), t.end());
-        printf("{\"S\": %d, \"prefill_ms_median\": %.4f, \"prefill_ms_min\": %.4f, \"reps\": %d}\n", S, t[t.size() / 2], t[0], reps);
+        std::sort(ttft.begin(), ttft.end());
+        printf("{\"S\": %d, \"chunk\": %d, \"prefill_ms_median\": %.4f, \"prefill_ms_min\": %.4f, "
+               "\"ttft_ms_median\": %.4f, \"ttft_ms_min\": %.4f, \"reps\": %d, \"token_checksum\": %d}\n",
+               S, chunk, t[t.size() / 2], t[0], ttft[ttft.size() / 2], ttft[0], reps, token_checksum);
     }
     return 0;
 }
@@ -1352,7 +1362,8 @@ int main(int argc, char** argv) {
             return specfixed(argv[2], argv[3], argv[4], atoi(argv[5]), argc > 6 ? atoi(argv[6]) : 128);
         if (argc >= 5 && !strcmp(argv[1], "cpuexp")) return cpuexp(argv[2], argv[3], atoi(argv[4]), argc > 5 ? argv[5] : nullptr);
         if (argc >= 5 && !strcmp(argv[1], "batchprof")) return batchprof(argv[2], atoi(argv[3]), atoi(argv[4]), argc > 5 ? argv[5] : nullptr);
-        if (argc >= 5 && !strcmp(argv[1], "prefillprof")) return prefillprof(argv[2], argv[3], atoi(argv[4]));
+        if (argc >= 5 && !strcmp(argv[1], "prefillprof"))
+            return prefillprof(argv[2], argv[3], atoi(argv[4]), argc > 5 ? atoi(argv[5]) : 512);
         if (argc >= 6 && !strcmp(argv[1], "servesim")) return servesim(argv[2], argv[3], atoi(argv[4]), argv[5]);
         if (argc >= 5 && !strcmp(argv[1], "llscore")) return llscore(argv[2], argv[3], argv[4]);
         if (argc >= 4 && !strcmp(argv[1], "detgen")) return detgen(argv[2], argv[3], argc > 4 ? atoi(argv[4]) : 256);

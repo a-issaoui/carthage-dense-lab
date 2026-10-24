@@ -135,7 +135,7 @@ void Engine::linear(const Linear& L, const __half* x, __half* y, int S, bool rot
 // RoPE + KV write, per-row attention (window / soft-cap), x += o(att) (branch norm, residual scale), RMSNorm,
 // gate/up on one quantization, SiLU|GELU * up, x += down(m)] -> final norm -> lm_head. Rows are staged in
 // ids_/slot_/pos_. The Llama layout takes exactly the original sequence of kernels (bit-exact with the oracle).
-void Engine::forward(int S, bool last_only) {
+void Engine::forward(int S, bool last_only, bool produce_logits) {
     LAUNCH_CHECK();
     const int H = cfg_.hidden, NH = cfg_.heads, KVH = cfg_.kv_heads, D = cfg_.head_dim, I = cfg_.intermediate;
     const float scale = cfg_.attn_scale > 0.f ? cfg_.attn_scale : (float)(1.0 / std::sqrt((double)D));
@@ -371,6 +371,14 @@ void Engine::forward(int S, bool last_only) {
         branch_out(L.mlp_out_norm);
         debug_half("layer_output", li, x_, (size_t)S * H);
     }
+    // PH1: a non-final prefill chunk contributes KV rows but its vocabulary logits are dead.  In the accepted
+    // fused-down configuration the final residual/RMSNorm/A8 epilogue has already run above; deliberately leave it
+    // untouched.  Without that fusion, x_/h_ are scratch overwritten by the next chunk's embedding launch, so the
+    // pending final residual and final RMSNorm are dead as well.  MoE host work must still be joined before return.
+    if (!produce_logits) {
+        hg1_flush();
+        return;
+    }
     const __half* xl = last_only ? x_ + (size_t)(S - 1) * H : x_;
     const int R = last_only ? 1 : S;
     if (R != S) flush_add();  // the fused add covers only the norm's rows; every row of x_ gets its add
@@ -514,7 +522,12 @@ std::vector<float> Engine::prefill(int slot, const std::vector<int32_t>& ids, in
         std::vector<int64_t> sl(n, slot), pos(n);
         for (size_t i = 0; i < n; ++i) pos[i] = lens_[slot] + i;
         stage_rows(part, sl, pos);
-        forward((int)n, true);
+        const bool final_chunk = s + n == ids.size();
+        // Debug/dump modes define records through final_norm/logits for every forward call, so retain the old path.
+        // CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD=0 is the exact A/B escape hatch; default is the optimized path.
+        const bool produce_logits = final_chunk || dump || stage_debug_ || quant_dump_ ||
+                                    !prefill_skip_intermediate_head_;
+        forward((int)n, true, produce_logits);
         lens_[slot] += n;
     }
     return logits_to_host(1);

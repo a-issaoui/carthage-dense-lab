@@ -170,6 +170,12 @@ class Engine {
     float* res_split_partial_ = nullptr;  // [8][hidden], only allocated for SK1
     // HA1: exact W4 head GEMV + argmax. Opt-in until byte-identity, sanitizer and paired latency gates pass.
     bool head_argmax_ = [] { const char* e = std::getenv("CARTHAGE_HEAD_ARGMAX"); return e && e[0] == '1'; }();
+    // PH1: non-final prefill chunks only contribute KV rows; their vocabulary logits are dead.  =0 is the A/B
+    // escape hatch for exactness/performance comparison with the historical behavior.
+    bool prefill_skip_intermediate_head_ = [] {
+        const char* e = std::getenv("CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD");
+        return !(e && e[0] == '0');
+    }();
     int* head_argmax_cnt_ = nullptr;
     int32_t *qa2_ = nullptr, *qasum2_ = nullptr;
     float* qxs2_ = nullptr;
@@ -291,7 +297,7 @@ class Engine {
     uint64_t stage_debug_seq_ = 0;
     uint64_t quant_dump_seq_ = 0;
 
-    void forward(int S, bool last_only);  // rows already staged in ids_/slot_/pos_
+    void forward(int S, bool last_only, bool produce_logits = true);  // rows already staged in ids_/slot_/pos_
     void debug_half(const char* stage, int layer, const __half* x, size_t n);
     void debug_quant(const char* stage, uint32_t dump_stage, int layer, const int32_t* a, const float* xs,
                      const int32_t* asum, int S, int K);
