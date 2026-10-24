@@ -1,0 +1,220 @@
+{
+  "basis_note": "whole 64-channel group energy is invariant under the engine's Hadamard64",
+  "classification": "measured optimistic projection screen; not complete-model quality or CUDA speed",
+  "command": "research/sparsity/screen_ffn_blocks.py --report research/sparsity/results/l14_down_oracle_group64.json",
+  "cuda": "13.0",
+  "domains": {
+    "code": {
+      "activation_statistics": {
+        "element_abs_quantile_sample_count": 1048576,
+        "element_abs_quantiles_stride_sample": {
+          "0.25": 0.033658117055892944,
+          "0.5": 0.09532537311315536,
+          "0.75": 0.21520620584487915,
+          "0.9": 0.4273988604545593,
+          "0.99": 1.5162652730941772
+        },
+        "element_exact_zero_fraction": 0.0,
+        "energy_in_top_half_groups_mean": 0.843291163444519,
+        "energy_in_top_quarter_groups_mean": 0.6591965556144714,
+        "rows": 8192
+      },
+      "results": {
+        "0.0": {
+          "actual_groups_skipped": 0,
+          "actual_weight_byte_fraction_skipped": 0.0,
+          "cosine_mean": 0.9955451086646864,
+          "max_absolute_error": 0.6666125655174255,
+          "mean_activation_energy_skipped": 0.0,
+          "optimism": "oracle, zero routing/mask/irregular-access cost",
+          "relative_l2_p50": 0.09121368080377579,
+          "relative_l2_p99": 0.14312340319156647,
+          "requested_skip_fraction": 0.0,
+          "squared_error": 0.009175611145244525,
+          "squared_error_vs_dense_shipped_w4": 1.0
+        },
+        "0.1": {
+          "actual_groups_skipped": 5,
+          "actual_weight_byte_fraction_skipped": 0.1041666716337204,
+          "cosine_mean": 0.9813866208271964,
+          "max_absolute_error": 1.0738840103149414,
+          "mean_activation_energy_skipped": 0.01901482790708542,
+          "optimism": "oracle, zero routing/mask/irregular-access cost",
+          "relative_l2_p50": 0.19267180562019348,
+          "relative_l2_p99": 0.23423463106155396,
+          "requested_skip_fraction": 0.1,
+          "squared_error": 0.03640602729987859,
+          "squared_error_vs_dense_shipped_w4": 3.9676950912143725
+        },
+        "0.2": {
+          "actual_groups_skipped": 10,
+          "actual_weight_byte_fraction_skipped": 0.2083333432674408,
+          "cosine_mean": 0.9625798496140481,
+          "max_absolute_error": 1.2182188034057617,
+          "mean_activation_energy_skipped": 0.04502197355031967,
+          "optimism": "oracle, zero routing/mask/irregular-access cost",
+          "relative_l2_p50": 0.27188044786453247,
+          "relative_l2_p99": 0.3294568657875061,
+          "requested_skip_fraction": 0.2,
+          "squared_error": 0.07212410956483488,
+          "squared_error_vs_dense_shipped_w4": 7.860414791249615
+        },
+        "0.3": {
+          "actual_groups_skipped": 14,
+          "actual_weight_byte_fraction_skipped": 0.2916666865348816,
+          "cosine_mean": 0.9444743519035668,
+          "max_absolute_error": 1.5927859544754028,
+          "mean_activation_energy_skipped": 0.07044050097465515,
+          "optimism": "oracle, zero routing/mask/irregular-access cost",
+          "relative_l2_p50": 0.3299901485443115,
+          "relative_l2_p99": 0.3970927894115448,
+          "requested_skip_fraction": 0.3,
+          "squared_error": 0.10596375832801595,
+          "squared_error_vs_dense_shipped_w4": 11.548414231016551
+        },
+        "0.4": {
+          "actual_groups_skipped": 19,
+          "actual_weight_byte_fraction_skipped": 0.3958333432674408,
+          "cosine_mean": 0.9175082665337925,
+          "max_absolute_error": 1.8261570930480957,
+          "mean_activation_energy_skipped": 0.10887714475393295,
+          "optimism": "oracle, zero routing/mask/irregular-access cost",
+          "relative_l2_p50": 0.39984971284866333,
+          "relative_l2_p99": 0.4799349308013916,
+          "requested_skip_fraction": 0.4,
+          "squared_error": 0.1553300931448031,
+          "squared_error_vs_dense_shipped_w4": 16.92858281437815
+        },
+        "0.5": {
+          "actual_groups_skipped": 24,
+          "actual_weight_byte_fraction_skipped": 0.5,
+          "cosine_mean": 0.8847540441683337,
+          "max_absolute_error": 2.4399545192718506,
+          "mean_activation_energy_skipped": 0.15670885145664215,
+          "optimism": "oracle, zero routing/mask/irregular-access cost",
+          "relative_l2_p50": 0.4687327742576599,
+          "relative_l2_p99": 0.5579897165298462,
+          "requested_skip_fraction": 0.5,
+          "squared_error": 0.213636548547141,
+          "squared_error_vs_dense_shipped_w4": 23.28308656125463
+        }
+      }
+    },
+    "wt2test": {
+      "activation_statistics": {
+        "element_abs_quantile_sample_count": 1048576,
+        "element_abs_quantiles_stride_sample": {
+          "0.25": 0.031137017533183098,
+          "0.5": 0.08968627452850342,
+          "0.75": 0.20707747340202332,
+          "0.9": 0.41445598006248474,
+          "0.99": 1.509312629699707
+        },
+        "element_exact_zero_fraction": 0.0,
+        "energy_in_top_half_groups_mean": 0.8365204930305481,
+        "energy_in_top_quarter_groups_mean": 0.6460623741149902,
+        "rows": 8192
+      },
+      "results": {
+        "0.0": {
+          "actual_groups_skipped": 0,
+          "actual_weight_byte_fraction_skipped": 0.0,
+          "cosine_mean": 0.9981551608234069,
+          "max_absolute_error": 0.3762555718421936,
+          "mean_activation_energy_skipped": 0.0,
+          "optimism": "oracle, zero routing/mask/irregular-access cost",
+          "relative_l2_p50": 0.060525886714458466,
+          "relative_l2_p99": 0.07959003001451492,
+          "requested_skip_fraction": 0.0,
+          "squared_error": 0.0037017722023968552,
+          "squared_error_vs_dense_shipped_w4": 1.0
+        },
+        "0.1": {
+          "actual_groups_skipped": 5,
+          "actual_weight_byte_fraction_skipped": 0.1041666716337204,
+          "cosine_mean": 0.9831281274765764,
+          "max_absolute_error": 0.7411370277404785,
+          "mean_activation_energy_skipped": 0.020018354058265686,
+          "optimism": "oracle, zero routing/mask/irregular-access cost",
+          "relative_l2_p50": 0.18378107249736786,
+          "relative_l2_p99": 0.22522307932376862,
+          "requested_skip_fraction": 0.1,
+          "squared_error": 0.032841597137265525,
+          "squared_error_vs_dense_shipped_w4": 8.871857948471536
+        },
+        "0.2": {
+          "actual_groups_skipped": 10,
+          "actual_weight_byte_fraction_skipped": 0.2083333432674408,
+          "cosine_mean": 0.9632826348365965,
+          "max_absolute_error": 1.1913213729858398,
+          "mean_activation_energy_skipped": 0.0472291000187397,
+          "optimism": "oracle, zero routing/mask/irregular-access cost",
+          "relative_l2_p50": 0.27017325162887573,
+          "relative_l2_p99": 0.3274487555027008,
+          "requested_skip_fraction": 0.2,
+          "squared_error": 0.07074259343963923,
+          "squared_error_vs_dense_shipped_w4": 19.110466439246103
+        },
+        "0.3": {
+          "actual_groups_skipped": 14,
+          "actual_weight_byte_fraction_skipped": 0.2916666865348816,
+          "cosine_mean": 0.9442970405259702,
+          "max_absolute_error": 1.582883596420288,
+          "mean_activation_energy_skipped": 0.07372218370437622,
+          "optimism": "oracle, zero routing/mask/irregular-access cost",
+          "relative_l2_p50": 0.3314102590084076,
+          "relative_l2_p99": 0.39655601978302,
+          "requested_skip_fraction": 0.3,
+          "squared_error": 0.106413857957396,
+          "squared_error_vs_dense_shipped_w4": 28.74673322375003
+        },
+        "0.4": {
+          "actual_groups_skipped": 19,
+          "actual_weight_byte_fraction_skipped": 0.3958333432674408,
+          "cosine_mean": 0.9161431509714459,
+          "max_absolute_error": 1.9374125003814697,
+          "mean_activation_energy_skipped": 0.11371350288391113,
+          "optimism": "oracle, zero routing/mask/irregular-access cost",
+          "relative_l2_p50": 0.4038326144218445,
+          "relative_l2_p99": 0.4799918234348297,
+          "requested_skip_fraction": 0.4,
+          "squared_error": 0.15812997047010055,
+          "squared_error_vs_dense_shipped_w4": 42.717369363709956
+        },
+        "0.5": {
+          "actual_groups_skipped": 24,
+          "actual_weight_byte_fraction_skipped": 0.5,
+          "cosine_mean": 0.8818460393172455,
+          "max_absolute_error": 2.028339385986328,
+          "mean_activation_energy_skipped": 0.1634795367717743,
+          "optimism": "oracle, zero routing/mask/irregular-access cost",
+          "relative_l2_p50": 0.4750453233718872,
+          "relative_l2_p99": 0.5615943074226379,
+          "requested_skip_fraction": 0.5,
+          "squared_error": 0.21910026733414661,
+          "squared_error_vs_dense_shipped_w4": 59.18793900723597
+        }
+      }
+    }
+  },
+  "gate": {
+    "eligible_for_sparse_cuda": false,
+    "eligible_points": [],
+    "maximum_worst_domain_error_ratio": 1.5,
+    "minimum_skip_fraction": 0.25
+  },
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "group": 64,
+  "schema": "carthage.oracle_ffn_group_sparsity_screen.v1",
+  "shape": [
+    1024,
+    3072
+  ],
+  "shipped_cbin": "models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+  "shipped_cbin_sha256": "41058c0188807bd7ad3a73a88d2a595b9f136d261356a61d4a3204b800a6b9dd",
+  "shipped_w4_bpw": 4.5,
+  "tensor": "model.layers.14.mlp.down_proj",
+  "torch": "2.11.0+cu130",
+  "weight": "research/w3/artifacts/acts/L14_down/W_bf16.pt",
+  "weight_sha256": "d86e997afaa4d28c07f58d1df2eb9638d025a2e005ac0582bfad69203166004e"
+}

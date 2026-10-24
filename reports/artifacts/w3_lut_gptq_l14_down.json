@@ -1,0 +1,104 @@
+{
+  "act_order": true,
+  "artifact": {
+    "codebook": [
+      -127,
+      -80,
+      -45,
+      -15,
+      15,
+      45,
+      80,
+      127
+    ],
+    "k": 3072,
+    "n": 1024,
+    "path": "/home/anarchy/Dev/nvidia/research/w3_lut/gptq_l14_down_empirical.w3lut",
+    "serialized_bpw": 3.5002034505208335,
+    "serialized_bytes": 1376336,
+    "sha256": "b83ee17fc9c4897a3ec8576ca4943c5a4cf0f5981a24dc52554cf1b49529cfc0"
+  },
+  "base": "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+  "base_sha256": "cc172c26572135bd24ae15bd34c105d1f9e91c4e96f9cc148f364885c128ef34",
+  "basis": "Hadamard",
+  "calibration_manifest": "/home/anarchy/Dev/nvidia/research/mlp_g128/cal_wt/meta.json",
+  "checkpoint": "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/model.safetensors",
+  "checkpoint_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+  "classification": "measured full-Hessian projection screen; not complete-model quality or CUDA performance",
+  "codebook": [
+    -127,
+    -80,
+    -45,
+    -15,
+    15,
+    45,
+    80,
+    127
+  ],
+  "command": "tools/screen_w3_lut_gptq.py models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin research/mlp_g128/cal_wt/meta.json research/w3_lut/gptq_l14_down_empirical.w3lut --eval wt2=research/mlp_g128/eval_wt2/meta.json --eval source=research/mlp_g128/eval_source/meta.json --layer 14 --projection down --iterations 6 --damp 0.01 --report reports/artifacts/w3_lut_gptq_l14_down.json",
+  "cuda_version": "13.0",
+  "damp": 0.01,
+  "elapsed_seconds": 6.352097749710083,
+  "evaluation_manifests": {
+    "source": "/home/anarchy/Dev/nvidia/research/mlp_g128/eval_source/meta.json",
+    "wt2": "/home/anarchy/Dev/nvidia/research/mlp_g128/eval_wt2/meta.json"
+  },
+  "fit_seconds": 1.6483609676361084,
+  "gate": {
+    "credible_for_cuda": false,
+    "storage_le_3_75": true,
+    "worst_domain_error_le_1_5x_w4": false
+  },
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "iterations": 6,
+  "layer": 14,
+  "projection": "down",
+  "results": {
+    "source": {
+      "shipped_w4": {
+        "cosine_mean": 0.9950479525141418,
+        "max_absolute_error": 0.49960267543792725,
+        "reference_energy": 163253.998402028,
+        "relative_l2_p50": 0.09857255157123188,
+        "relative_l2_p99": 0.14878004599034877,
+        "relative_squared_error": 0.010140615647720497,
+        "squared_error": 1655.496050748542
+      },
+      "w3_lut_gptq": {
+        "cosine_mean": 0.9753372713457793,
+        "max_absolute_error": 1.2831611633300781,
+        "reference_energy": 163253.998402028,
+        "relative_l2_p50": 0.22347515067146395,
+        "relative_l2_p99": 0.31009536151162037,
+        "relative_squared_error": 0.05121857765274706,
+        "squared_error": 8361.637594275715,
+        "squared_error_vs_shipped_w4": 5.050835120080747
+      }
+    },
+    "wt2": {
+      "shipped_w4": {
+        "cosine_mean": 0.9983594976365566,
+        "max_absolute_error": 0.3001140356063843,
+        "reference_energy": 171189.7567252896,
+        "relative_l2_p50": 0.05616960547935751,
+        "relative_l2_p99": 0.0771211074081024,
+        "relative_squared_error": 0.003238571647282948,
+        "squared_error": 554.4102924357883
+      },
+      "w3_lut_gptq": {
+        "cosine_mean": 0.9908217824995518,
+        "max_absolute_error": 0.8712031841278076,
+        "reference_energy": 171189.7567252896,
+        "relative_l2_p50": 0.13269809021127793,
+        "relative_l2_p99": 0.1849448270113281,
+        "relative_squared_error": 0.018535587480522784,
+        "squared_error": 3173.1027115510187,
+        "squared_error_vs_shipped_w4": 5.7233834848376794
+      }
+    }
+  },
+  "schema": "carthage.w3_lut_gptq_screen.v1",
+  "seed": 20261020,
+  "torch_version": "2.11.0+cu130",
+  "worst_domain_error_ratio": 5.7233834848376794
+}

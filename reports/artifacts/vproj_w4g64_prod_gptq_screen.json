@@ -1,0 +1,282 @@
+{
+  "act_order": false,
+  "base": "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin",
+  "base_sha256": "2537717ca4363c414c6356dd2624e1d7f751d4cfce13c56811360fefb90066dd",
+  "calibration_dumps": "/home/anarchy/Dev/nvidia/research/head_calibration/wt_train",
+  "calibration_manifest_sha256": "9719a2891af0d3e9dd3cb5c388f038c7d5c2ecf8bcfe14e070a6ef2962bffe5f",
+  "checkpoint": "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/model.safetensors",
+  "checkpoint_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+  "command": "tools/calibrate_gptq_w4_vproj.py models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin research/head_calibration/wt_train models/gptq/qwen3-0.6b-vproj-w4g64-prod-gptq-screen.safetensors --eval wt2=research/vproj_calibration/wt2_eval --eval source=research/vproj_calibration/source_eval --layers 0,7,14,21,27 --report reports/artifacts/vproj_w4g64_prod_gptq_screen.json",
+  "cuda_version": "13.0",
+  "damp": 0.01,
+  "effective_bpw": 4.5,
+  "elapsed_seconds": 10.085875749588013,
+  "evaluation_dumps": {
+    "source": {
+      "manifest_sha256": "c29443d274e108617f8157c85bc212027e390470826f69f8dbdcefe93d2903ed",
+      "path": "/home/anarchy/Dev/nvidia/research/vproj_calibration/source_eval"
+    },
+    "wt2": {
+      "manifest_sha256": "f8f968324eaa6d7c291691674c65da536107539c1a12795f91b8f89b6da256b8",
+      "path": "/home/anarchy/Dev/nvidia/research/vproj_calibration/wt2_eval"
+    }
+  },
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "group": 64,
+  "layers": [
+    0,
+    7,
+    14,
+    21,
+    27
+  ],
+  "mse": false,
+  "output": "/home/anarchy/Dev/nvidia/models/gptq/qwen3-0.6b-vproj-w4g64-prod-gptq-screen.safetensors",
+  "output_sha256": "3bf768e4b29479df6da284d95a216134673070f52baa4158957c6412e522bd06",
+  "results": [
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9931617820984684,
+            "max_absolute_error": 0.12191914021968842,
+            "reference_energy": 21958.422187893295,
+            "relative_l2_p50": 0.11330095057470028,
+            "relative_l2_p99": 0.19359133032159725,
+            "relative_squared_error": 0.013636056684714922,
+            "squared_error": 299.42628966101483,
+            "squared_error_vs_serialized_w8_ratio": 281.1283698510668
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999752299627289,
+            "max_absolute_error": 0.00575869157910347,
+            "reference_energy": 21958.422187893295,
+            "relative_l2_p50": 0.0069006058122146035,
+            "relative_l2_p99": 0.008275951829165693,
+            "relative_squared_error": 4.850473359177122e-05,
+            "squared_error": 1.0650874183194023
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9980937349610031,
+            "max_absolute_error": 0.07949705421924591,
+            "reference_energy": 22657.974378109422,
+            "relative_l2_p50": 0.04039079511305965,
+            "relative_l2_p99": 0.12086661807630725,
+            "relative_squared_error": 0.004301344796875211,
+            "squared_error": 97.4597601990128,
+            "squared_error_vs_serialized_w8_ratio": 86.7919514925969
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999742888030596,
+            "max_absolute_error": 0.00575869157910347,
+            "reference_energy": 22657.974378109422,
+            "relative_l2_p50": 0.006838768228689604,
+            "relative_l2_p99": 0.009171000531620038,
+            "relative_squared_error": 4.955925892785235e-05,
+            "squared_error": 1.1229124189853692
+          }
+        }
+      },
+      "layer": 0
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9948930905666202,
+            "max_absolute_error": 0.3321157693862915,
+            "reference_energy": 243783.33573033314,
+            "relative_l2_p50": 0.1014794977708872,
+            "relative_l2_p99": 0.12289190926824095,
+            "relative_squared_error": 0.010189508920525914,
+            "squared_error": 2484.0324740997935,
+            "squared_error_vs_serialized_w8_ratio": 214.4740725142824
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999749556882307,
+            "max_absolute_error": 0.017952561378479004,
+            "reference_energy": 243783.33573033314,
+            "relative_l2_p50": 0.006962307794363097,
+            "relative_l2_p99": 0.009138719298521192,
+            "relative_squared_error": 4.750928073064574e-05,
+            "squared_error": 11.581970934665659
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9980485002161004,
+            "max_absolute_error": 0.20694461464881897,
+            "reference_energy": 249821.899202678,
+            "relative_l2_p50": 0.060937073868411885,
+            "relative_l2_p99": 0.08446575870761024,
+            "relative_squared_error": 0.003959849466584955,
+            "squared_error": 989.2571142989649,
+            "squared_error_vs_serialized_w8_ratio": 72.56674200765693
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999715960584581,
+            "max_absolute_error": 0.01919473707675934,
+            "reference_energy": 249821.899202678,
+            "relative_l2_p50": 0.007389179153217311,
+            "relative_l2_p99": 0.009419340531104256,
+            "relative_squared_error": 5.456837880591537e-05,
+            "squared_error": 13.63237602970494
+          }
+        }
+      },
+      "layer": 7
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9965241077588871,
+            "max_absolute_error": 0.5917556285858154,
+            "reference_energy": 2175269.037625992,
+            "relative_l2_p50": 0.08426769149961294,
+            "relative_l2_p99": 0.10705614958464046,
+            "relative_squared_error": 0.003170045680050289,
+            "squared_error": 6895.702215673426,
+            "squared_error_vs_serialized_w8_ratio": 148.9317517043521
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999777299235575,
+            "max_absolute_error": 0.06243133544921875,
+            "reference_energy": 2175269.037625992,
+            "relative_l2_p50": 0.0066539784228948256,
+            "relative_l2_p99": 0.008296483768949337,
+            "relative_squared_error": 2.1285223894654915e-05,
+            "squared_error": 46.30108849697977
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9984311466105282,
+            "max_absolute_error": 0.32509565353393555,
+            "reference_energy": 2122105.91707855,
+            "relative_l2_p50": 0.05584936076713187,
+            "relative_l2_p99": 0.07235933606626095,
+            "relative_squared_error": 0.0015490295817287081,
+            "squared_error": 3287.2048411162027,
+            "squared_error_vs_serialized_w8_ratio": 63.82777681934496
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999761935323477,
+            "max_absolute_error": 0.06660652160644531,
+            "reference_energy": 2122105.91707855,
+            "relative_l2_p50": 0.006890332538042841,
+            "relative_l2_p99": 0.008713884725268236,
+            "relative_squared_error": 2.4268894498910813e-05,
+            "squared_error": 51.50116461709371
+          }
+        }
+      },
+      "layer": 14
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9931044330587611,
+            "max_absolute_error": 3.257141590118408,
+            "reference_energy": 21419175.903247513,
+            "relative_l2_p50": 0.11326990467790904,
+            "relative_l2_p99": 0.1703443438612145,
+            "relative_squared_error": 0.012530810215989473,
+            "squared_error": 268399.62822648947,
+            "squared_error_vs_serialized_w8_ratio": 271.798218015929
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999749234411865,
+            "max_absolute_error": 0.1914663314819336,
+            "reference_energy": 21419175.903247513,
+            "relative_l2_p50": 0.006812570857100201,
+            "relative_l2_p99": 0.009041070209032158,
+            "relative_squared_error": 4.6103356774970064e-05,
+            "squared_error": 987.4959084932618
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9981923918239772,
+            "max_absolute_error": 2.259404182434082,
+            "reference_energy": 23748689.51561887,
+            "relative_l2_p50": 0.057298475538476376,
+            "relative_l2_p99": 0.08071428427143383,
+            "relative_squared_error": 0.0032195705881291887,
+            "squared_error": 76460.58227109854,
+            "squared_error_vs_serialized_w8_ratio": 69.83460324125252
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999740899656899,
+            "max_absolute_error": 0.21181917190551758,
+            "reference_energy": 23748689.51561887,
+            "relative_l2_p50": 0.006946418293193599,
+            "relative_l2_p99": 0.009250810178391154,
+            "relative_squared_error": 4.610279773491048e-05,
+            "squared_error": 1094.8810292077658
+          }
+        }
+      },
+      "layer": 21
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9920446992618963,
+            "max_absolute_error": 5.752093315124512,
+            "reference_energy": 47618603.16480885,
+            "relative_l2_p50": 0.12749156674327483,
+            "relative_l2_p99": 0.1493215189582181,
+            "relative_squared_error": 0.015613770089864464,
+            "squared_error": 743505.9218158177,
+            "squared_error_vs_serialized_w8_ratio": 206.73774798697232
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999592010281049,
+            "max_absolute_error": 0.32375049591064453,
+            "reference_energy": 47618603.16480885,
+            "relative_l2_p50": 0.008961195186794686,
+            "relative_l2_p99": 0.010652760054049755,
+            "relative_squared_error": 7.552452438849422e-05,
+            "squared_error": 3596.372356066634
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9975519978906959,
+            "max_absolute_error": 6.462894439697266,
+            "reference_energy": 61693156.757632546,
+            "relative_l2_p50": 0.06409235443251998,
+            "relative_l2_p99": 0.10202943627034576,
+            "relative_squared_error": 0.005376964412494059,
+            "squared_error": 331721.90838020755,
+            "squared_error_vs_serialized_w8_ratio": 83.38894226988417
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999640006572008,
+            "max_absolute_error": 0.35310304164886475,
+            "reference_energy": 61693156.757632546,
+            "relative_l2_p50": 0.008331754950591744,
+            "relative_l2_p99": 0.010237171322110165,
+            "relative_squared_error": 6.44805446157571e-05,
+            "squared_error": 3978.0083467974214
+          }
+        }
+      },
+      "layer": 27
+    }
+  ],
+  "schema": "carthage.gptq_w4_vproj.v1",
+  "seed": 20261019,
+  "serialized_bytes": 2949120,
+  "torch_version": "2.11.0+cu130"
+}

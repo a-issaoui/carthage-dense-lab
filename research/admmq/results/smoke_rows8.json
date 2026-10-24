@@ -1,0 +1,143 @@
+{
+  "artifact": {
+    "k": 3072,
+    "n": 8,
+    "path": "/home/anarchy/Dev/nvidia/research/admmq/results/smoke_rows8.w3a",
+    "payload_bpw": 3.5,
+    "payload_bytes": 10752,
+    "serialized_bpw": 3.5208333333333335,
+    "serialized_bytes": 10816,
+    "sha256": "fdea9f93b117aad145bc32929543015277cffee5fcefa1ffc1dfeb7452433e94"
+  },
+  "classification": "measured sampled-row projection distortion; not complete-model quality or CUDA speed",
+  "command": "research/admmq/screen_l14_down.py --rows 8 --iterations 25 --refresh-iteration 10 --mse-steps 12 --artifact research/admmq/results/smoke_rows8.w3a --report research/admmq/results/smoke_rows8.json",
+  "cuda": "13.0",
+  "domains": {
+    "code": {
+      "admmq_w3": {
+        "cosine_mean": 0.9890025031974858,
+        "max_absolute_error": 0.333730548620224,
+        "relative_l2_p50": 0.13523900508880615,
+        "relative_l2_p99": 0.34863296151161194,
+        "squared_error": 0.019385103498615983,
+        "squared_error_vs_shipped_w4": 2.020328490884199
+      },
+      "prior_full_hessian_gptq_w3": {
+        "cosine_mean": 0.9887466818455022,
+        "max_absolute_error": 0.32861441373825073,
+        "relative_l2_p50": 0.13778778910636902,
+        "relative_l2_p99": 0.34139886498451233,
+        "squared_error": 0.019635949138967528,
+        "squared_error_vs_shipped_w4": 2.0464717917983526
+      },
+      "shipped_w4": {
+        "cosine_mean": 0.9945006775068874,
+        "max_absolute_error": 0.3128325939178467,
+        "relative_l2_p50": 0.09367028623819351,
+        "relative_l2_p99": 0.255811870098114,
+        "squared_error": 0.009595025554548343
+      }
+    },
+    "wt2test": {
+      "admmq_w3": {
+        "cosine_mean": 0.9892953852206239,
+        "max_absolute_error": 0.404788613319397,
+        "relative_l2_p50": 0.13470876216888428,
+        "relative_l2_p99": 0.34825852513313293,
+        "squared_error": 0.01884039793076335,
+        "squared_error_vs_shipped_w4": 4.481926815921202
+      },
+      "prior_full_hessian_gptq_w3": {
+        "cosine_mean": 0.9888391683730814,
+        "max_absolute_error": 0.28600358963012695,
+        "relative_l2_p50": 0.13586626946926117,
+        "relative_l2_p99": 0.34530478715896606,
+        "squared_error": 0.019490402421096183,
+        "squared_error_vs_shipped_w4": 4.636555851167587
+      },
+      "shipped_w4": {
+        "cosine_mean": 0.9975773061407152,
+        "max_absolute_error": 0.16600149869918823,
+        "relative_l2_p50": 0.06335915625095367,
+        "relative_l2_p99": 0.16439160704612732,
+        "squared_error": 0.004203638012079175
+      }
+    }
+  },
+  "elapsed_seconds": 2.6750800609588623,
+  "gate": {
+    "calibration_error_le_1_5x_w4": false,
+    "eligible_for_full_projection": false,
+    "serialized_bpw_le_3_75": true,
+    "worst_heldout_error_le_1_5x_w4": false
+  },
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "history": [
+    {
+      "finite": true,
+      "hessian_objective": 0.04333418235182762,
+      "iteration": 1,
+      "primal_norm": 0.20793753862380981,
+      "refreshed": false,
+      "rho": 0.1
+    },
+    {
+      "finite": true,
+      "hessian_objective": 0.021810179576277733,
+      "iteration": 25,
+      "primal_norm": 0.008551385253667831,
+      "refreshed": true,
+      "rho": 0.9849732675807628
+    }
+  ],
+  "implementation_note": "paper equations and published hyperparameters; Carthage group-64 FP16 affine grid; one grid refresh; pair-swap omitted; not the authors' unreleased implementation",
+  "inputs": {
+    "prior_gptq_artifact": "research/w3/artifacts/phaseB/full_gptq_L14_down/full_gptq_w3_plus_hadamard_plus_act-order_plus_mse_range.w3a",
+    "prior_gptq_sha256": "e97f6c555d6a625a60fd088d05266c0dfb93ea7aa2dde77580f5c5533a558638",
+    "shipped_cbin": "models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+    "shipped_cbin_sha256": "41058c0188807bd7ad3a73a88d2a595b9f136d261356a61d4a3204b800a6b9dd",
+    "statistics": "research/w3/artifacts/acts/L14_down/calib_stats.pt",
+    "statistics_sha256": "450668b1268b4a32ea9663c6845510ec075f651997f47a346bf9db6bbd5045f1",
+    "weight": "research/w3/artifacts/acts/L14_down/W_bf16.pt",
+    "weight_sha256": "d86e997afaa4d28c07f58d1df2eb9638d025a2e005ac0582bfad69203166004e"
+  },
+  "objectives": {
+    "admmq_vs_prior_gptq_w3": 0.9939911049507828,
+    "admmq_vs_w4": 2.5386584250747037,
+    "admmq_w3": 0.021810179576277733,
+    "prior_full_hessian_gptq_w3": 0.021942026913166046,
+    "shipped_w4": 0.008591222576797009
+  },
+  "paper": "https://arxiv.org/abs/2605.11222",
+  "peak_quantizer_memory_bytes": 375648256,
+  "quantize_seconds": 0.8202886581420898,
+  "quantizer": {
+    "bits": 3,
+    "damp": 0.01,
+    "diagonal_preconditioning": true,
+    "gamma": 1.1,
+    "group": 64,
+    "iterations": 25,
+    "min_shrink": 0.8,
+    "mse_steps": 12,
+    "pair_swap": false,
+    "refresh_iteration": 10,
+    "rho0": 0.1
+  },
+  "schema": "carthage.admmq_sampled_projection_screen.v1",
+  "seed": 20261023,
+  "selected_rows": [
+    64,
+    192,
+    320,
+    448,
+    576,
+    704,
+    832,
+    960
+  ],
+  "serialization_maxabs": 0.0,
+  "shipped_w4_bpw": 4.5,
+  "torch": "2.11.0+cu130",
+  "worst_heldout_error_ratio": 4.481926815921202
+}

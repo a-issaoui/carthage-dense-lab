@@ -1,0 +1,467 @@
+// MoE: routing, CPU / GPU experts, shared expert, expert stream ring (MOD1 pure-move split of native/engine.cu, 2026-10-12)
+#include <gnu/libc-version.h>
+#include "engine_internal.h"
+
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+
+#include <atomic>
+
+namespace carthage {
+
+// Routed experts (+ the gated shared expert) of h [S, H] into y_, in <= 16-row sub-chunks; mirrors runtime/moe.py:
+// GPU layers run the grouped kernels on the resident slots (_run_grouped), CPU layers the shared CPU expert routine
+// (_cpu_forward); both accumulate in fp32 and round to fp16 once.
+void Engine::moe_block(const LayerW& L, const __half* h, int S) {
+    if (S >= moe_batch_min_) {
+        moe_block_batch(L, h, S);
+        return;
+    }
+    const int H = cfg_.hidden, E = cfg_.num_experts, k = cfg_.experts_per_tok, Ie = cfg_.moe_inter;
+    for (int s0 = 0; s0 < S; s0 += MOE_ROWS) {
+        const int M = std::min(MOE_ROWS, S - s0);
+        const __half* hs = h + (size_t)s0 * H;
+        __half* ys = y_ + (size_t)s0 * H;
+        if (!launch_moe_route(hs, L.router, M, E, H, k, cfg_.norm_topk, cfg_.routed_scale, probs_, ridx_, rw_, st_))
+            throw std::runtime_error("moe_route: unsupported sizes");
+        CK(cudaMemcpyAsync(host_ridx_, ridx_, (size_t)M * k * 4, cudaMemcpyDeviceToHost, st_));
+        CK(cudaMemcpyAsync(host_rw_, rw_, (size_t)M * k * 4, cudaMemcpyDeviceToHost, st_));
+        const bool on_gpu = L.gpu_slot0 >= 0;
+        __half* host_h = (__half*)host_moe_;
+        float* host_out = host_moe_ + MOE_ROWS * H;  // after the fp16 h region (MOE_ROWS * H halves)
+        if (!on_gpu) CK(cudaMemcpyAsync(host_h, hs, (size_t)M * H * 2, cudaMemcpyDeviceToHost, st_));
+        // HG1 (results/step5/PREREG_HG1.md): one row on a CPU-expert layer -> queue the hoisted shared expert, the GPU
+        // wait for this layer's experts and everything after it; the experts run at the next hg1_flush(), once the next
+        // layer's head is queued (same kernels, same order, same buffers; + wait_flag). CARTHAGE_HG1=0: today's path.
+        static const bool hg1 = [] {
+            const char* e = std::getenv("CARTHAGE_HG1");
+            if (e && !strcmp(e, "0")) return false;
+            int d = 0, wd = 0;  // FOUND_ISSUES E2 (corrected): this laptop's GPU REPORTS a run-time limit even with no
+            // display (PRIME offload), and turning HG1 off there changed the certified MoE path. HG1's spin lasts one
+            // layer's CPU-expert time (milliseconds), far below a watchdog's seconds: keep it, say so once.
+            if (cudaGetDevice(&d) == cudaSuccess && cudaDeviceGetAttribute(&wd, cudaDevAttrKernelExecTimeout, d) == cudaSuccess &&
+                wd)
+                fprintf(stderr, "HG1: this GPU reports a kernel run-time limit; the HG1 spin is bounded by one layer's "
+                                "CPU-expert time (CARTHAGE_HG1=0 turns it off)\n");
+            return true;
+        }();
+        if (hg1 && S == 1 && !on_gpu) {
+            if (!hg1_flag_) {  // first use (lazy: with CARTHAGE_HG1=0 nothing is allocated - the gate's check A)
+                CK(cudaHostAlloc((void**)&hg1_flag_, 64, cudaHostAllocMapped));  // flag + error word
+                hg1_flag_[0] = hg1_flag_[1] = 0;
+                CK(cudaHostGetDevicePointer((void**)&hg1_flag_dev_, hg1_flag_, 0));
+                CK(cudaEventCreateWithFlags(&hg1_ev_, cudaEventDisableTiming));
+            }
+            hg1_flush();  // the previous layer: its GPU tail is queued before this layer's D2H copies (buffer order)
+            CK(cudaEventRecord(hg1_ev_, st_));
+            // NE1: this layer's resident routed experts on the GPU (device routing), y back to the host before the wait
+            const int li = layer_index(L);
+            ne1_pending_ = ne1_ && ne1_layer_n_[li] > 0;
+            if (ne1_pending_) {
+                long long off[9];
+                for (int i = 0; i < 9; ++i) off[i] = (long long)raw_off_[i];
+                if (moe_sym_) off[4] = off[6] = off[8] = -1;
+                if (!launch_ne1_experts(hs, H, Ie, cfg_.moe_group, k, ne1_cache_, (long long)expert_raw_bytes_, off,
+                                        ne1_tab_ + (size_t)li * E, ridx_, ne1_a_, ne1_xs_, ne1_as_, ne1_g_, ne1_u_,
+                                        ne1_y_, st_))
+                    throw std::runtime_error("NE1: unsupported expert shapes");
+                CK(cudaMemcpyAsync(ne1_hy_, ne1_y_, (size_t)k * H * 4, cudaMemcpyDeviceToHost, st_));
+                CK(cudaEventRecord(ne1_ev_, st_));
+            }
+            if (L.sh_gate.n) shared_expert_compute(L, hs, M);
+            launch_wait_flag(hg1_flag_dev_, ++hg1_seq_, hg1_flag_dev_ + 1, st_);
+            CK(cudaMemcpyAsync(moe_out_, host_out, (size_t)M * H * 4, cudaMemcpyHostToDevice, st_));
+            launch_f32_to_f16(moe_out_, ys, (size_t)M * H, st_);
+            if (L.sh_gate.n) shared_expert_add(L, ys, M);
+            hg1_L_ = &L;
+            hg1_M_ = M;
+            continue;
+        }
+        hg1_flush();
+        auto t0 = std::chrono::steady_clock::now();
+        CK(cudaStreamSynchronize(st_));  // waits for everything queued before (attention, router)
+        auto t1 = std::chrono::steady_clock::now();
+        // MOE1: on CPU-expert layers the shared expert's compute is queued here, so the GPU runs it while the CPU
+        // experts run; it reads only hs and its own buffers (none touched by the CPU branch, f32_to_f16 or the H2D
+        // copy), and its add stays after f32_to_f16 below -> same values, same order of the add -> byte-identical
+        const bool hoist = !on_gpu && L.sh_gate.n;
+        if (hoist) shared_expert_compute(L, hs, M);
+        moe_prof_[0] += std::chrono::duration<double, std::milli>(t1 - t0).count();
+        moe_prof_[3] += 1;
+        if (route_dump) {  // cost-model routing statistics: [M, k, M*k expert ids] per MoE layer call, layers in order
+            const int32_t hdr[2] = {M, k};
+            fwrite(hdr, 4, 2, route_dump);
+            fwrite(host_ridx_, 4, (size_t)M * k, route_dump);
+        }
+        std::vector<int> uni;
+        for (int i = 0; i < M * k; ++i) uni.push_back(host_ridx_[i]);
+        std::sort(uni.begin(), uni.end());
+        uni.erase(std::unique(uni.begin(), uni.end()), uni.end());
+        if (on_gpu) {
+            std::vector<int> mexp, prow, pwidx;
+            int max_rows = 1;
+            for (int e : uni) {
+                int cnt = 0;
+                const int start = (int)prow.size();
+                for (int r = 0; r < M; ++r)
+                    for (int j = 0; j < k; ++j)
+                        if (host_ridx_[r * k + j] == e) { prow.push_back(r); pwidx.push_back(r * k + j); ++cnt; break; }
+                mexp.insert(mexp.end(), {L.gpu_slot0 + e, start, cnt});
+                max_rows = std::max(max_rows, cnt);
+            }
+            const int n_exp = (int)uni.size(), P = (int)prow.size();
+            int* hm = host_meta_;
+            std::copy(mexp.begin(), mexp.end(), hm);
+            std::copy(prow.begin(), prow.end(), hm + mexp.size());
+            std::copy(pwidx.begin(), pwidx.end(), hm + mexp.size() + P);
+            CK(cudaMemcpyAsync(meta_, hm, (mexp.size() + 2 * P) * 4, cudaMemcpyHostToDevice, st_));
+            quantize(hs, M, H, false);
+            launch_moe_gate_up(qa_, qxs_, qasum_, expert_buf_, cfg_.slot_bytes, cfg_.slot_offs, meta_, n_exp, max_rows,
+                               moe_h_, Ie, H, cfg_.moe_group, st_);
+            quantize(moe_h_, P, Ie, false);
+            launch_moe_down(qa_, qxs_, qasum_, expert_buf_, cfg_.slot_bytes, cfg_.slot_offs, meta_, n_exp, max_rows,
+                            moe_y_, H, Ie, cfg_.moe_group, st_);
+            CK(cudaMemsetAsync(moe_out_, 0, (size_t)M * H * 4, st_));
+            launch_moe_combine(moe_y_, rw_, meta_, n_exp, P, moe_out_, M, H, st_);
+        } else {
+            cpu_experts(L, M);
+            moe_prof_[1] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
+            CK(cudaMemcpyAsync(moe_out_, host_out, (size_t)M * H * 4, cudaMemcpyHostToDevice, st_));
+        }
+        launch_f32_to_f16(moe_out_, ys, (size_t)M * H, st_);
+        if (hoist) shared_expert_add(L, ys, M);
+        else if (L.sh_gate.n) shared_expert(L, hs, ys, M);
+    }
+}
+
+// CPU branch of moe_block: the routed experts of host_h's M rows into host_out (routing already on the host)
+void Engine::cpu_experts(const LayerW& L, int M) {
+    const int H = cfg_.hidden, k = cfg_.experts_per_tok;
+    const __half* host_h = (const __half*)host_moe_;
+    float* host_out = host_moe_ + MOE_ROWS * H;
+    std::vector<int> uni;
+    for (int i = 0; i < M * k; ++i) uni.push_back(host_ridx_[i]);
+    std::sort(uni.begin(), uni.end());
+    uni.erase(std::unique(uni.begin(), uni.end()), uni.end());
+    std::vector<float> hf((size_t)M * H);
+    for (size_t i = 0; i < hf.size(); ++i) hf[i] = __half2float(host_h[i]);
+    std::fill(host_out, host_out + (size_t)M * H, 0.f);
+    // CF1 (results/step5/PREREG_CF1.md): one row -> every routed expert in two OpenMP regions, bit-identical to
+    // the per-expert loop below (CARTHAGE_CF1=0 keeps the loop)
+    static const bool cf1 = [] { const char* e = std::getenv("CARTHAGE_CF1"); return !(e && !strcmp(e, "0")); }();
+    bool done = false;
+    if (cf1 && M == 1) {
+        std::vector<const W4Cpu*> ex;
+        std::vector<float> wts;
+        std::vector<const float*> yg;  // NE1: a resident expert's y_e from the GPU (same numerics), else computed here
+        const int* tab = ne1_pending_ ? ne1_tab_h_.data() + (size_t)layer_index(L) * cfg_.num_experts : nullptr;
+        for (int e : uni) {
+            int jj = 0;
+            for (int j = 0; j < k; ++j)
+                if (host_ridx_[j] == e) { wts.push_back(host_rw_[j]); jj = j; break; }
+            const auto& P = L.cpu_experts[e];
+            ex.insert(ex.end(), {&P[0], &P[1], &P[2]});
+            yg.push_back(tab && tab[e] >= 0 ? ne1_hy_ + (size_t)jj * H : nullptr);
+            ne1_hits_ += yg.back() != nullptr;
+        }
+        auto wait = [](void* ev) { CK(cudaEventSynchronize(*(cudaEvent_t*)ev)); };
+        done = tab ? cm_experts_accumulate_row_y(hf.data(), H, (int)uni.size(), ex.data(), wts.data(), yg.data(),
+                                                 host_out, wait, &ne1_ev_)
+                   : cm_experts_accumulate_row(hf.data(), H, (int)uni.size(), ex.data(), wts.data(), host_out);
+    }
+    ne1_pending_ = false;
+    if (!done)
+    for (int e : uni) {  // ascending experts, rows ascending (runtime/moe.py _cpu_forward)
+        std::vector<int64_t> rows;
+        std::vector<float> wts;
+        for (int r = 0; r < M; ++r)
+            for (int j = 0; j < k; ++j)
+                if (host_ridx_[r * k + j] == e) { rows.push_back(r); wts.push_back(host_rw_[r * k + j]); break; }
+        const auto& P = L.cpu_experts[e];
+        cm_expert_accumulate(hf.data(), H, rows.data(), (int64_t)rows.size(), wts.data(), P[0], P[1], P[2],
+                             host_out);
+    }
+}
+
+// HG1: run the pending one-row layer's CPU experts once its routing is on the host, then release the GPU's wait_flag
+void Engine::hg1_flush() {
+    if (!hg1_L_) return;
+    auto t0 = std::chrono::steady_clock::now();
+    CK(cudaEventSynchronize(hg1_ev_));  // the pending layer's router + D2H copies
+    auto t1 = std::chrono::steady_clock::now();
+    moe_prof_[0] += std::chrono::duration<double, std::milli>(t1 - t0).count();
+    moe_prof_[3] += 1;
+    if (route_dump) {
+        const int32_t hdr[2] = {hg1_M_, cfg_.experts_per_tok};
+        fwrite(hdr, 4, 2, route_dump);
+        fwrite(host_ridx_, 4, (size_t)hg1_M_ * cfg_.experts_per_tok, route_dump);
+    }
+    try {
+        static const bool inject = std::getenv("CARTHAGE_TEST_HG1_THROW") != nullptr;  // F1 test hook (read once)
+        if (inject) throw std::runtime_error("HG1 test: injected CPU-expert failure");
+        cpu_experts(*hg1_L_, hg1_M_);
+    } catch (...) {  // F1 (cloud review): never leave the GPU spinning in wait_flag - release it, then fail
+        std::atomic_thread_fence(std::memory_order_release);
+        *(volatile unsigned*)hg1_flag_ = hg1_seq_;
+        hg1_L_ = nullptr;
+        throw;
+    }
+    moe_prof_[1] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
+    std::atomic_thread_fence(std::memory_order_release);  // host_out before the flag (x86: stores in order)
+    *(volatile unsigned*)hg1_flag_ = hg1_seq_;
+    hg1_L_ = nullptr;
+    if (*(volatile unsigned*)(hg1_flag_ + 1) == 1) {  // diagnostic only: the GPU kept waiting, the output is intact
+        fprintf(stderr, "HG1: a GPU wait for CPU experts exceeded 10 s\n");
+        hg1_flag_[1] = 2;
+    }
+}
+
+// shared expert: SiLU(gate) * up -> down, scaled by sigmoid(h . w_gate) (Qwen2-MoE) or ungated (DeepSeek-V2),
+// added to y (M rows; M > 16 uses bexp_y_)
+void Engine::shared_expert(const LayerW& L, const __half* h, __half* y, int M) {
+    const int H = cfg_.hidden;
+    __half* sh = M <= MOE_ROWS ? moe_y16_ : bexp_y_;
+    quantize(h, M, H, cfg_.hadamard);
+    linear_q(L.sh_gate, g_, M);
+    linear_q(L.sh_up, u_, M);
+    launch_silu_mul(g_, u_, m_, (size_t)M * L.sh_gate.n, st_);
+    linear(L.sh_down, m_, sh, M, cfg_.hadamard);
+    if (!L.sh_router) { launch_add(y, sh, (size_t)M * H, st_); return; }
+    launch_gate_sigmoid(h, L.sh_router, M, H, sg_, st_);
+    launch_add_gated(y, sh, sg_, M, H, st_);
+}
+
+// MOE1 split of shared_expert: the identical launches in the identical order, the add deferred
+void Engine::shared_expert_compute(const LayerW& L, const __half* h, int M) {
+    const int H = cfg_.hidden;
+    __half* sh = M <= MOE_ROWS ? moe_y16_ : bexp_y_;
+    quantize(h, M, H, cfg_.hadamard);
+    linear_q(L.sh_gate, g_, M);
+    linear_q(L.sh_up, u_, M);
+    launch_silu_mul(g_, u_, m_, (size_t)M * L.sh_gate.n, st_);
+    linear(L.sh_down, m_, sh, M, cfg_.hadamard);
+    if (L.sh_router) launch_gate_sigmoid(h, L.sh_router, M, H, sg_, st_);
+}
+
+void Engine::shared_expert_add(const LayerW& L, __half* y, int M) {
+    const int H = cfg_.hidden;
+    __half* sh = M <= MOE_ROWS ? moe_y16_ : bexp_y_;
+    if (!L.sh_router) launch_add(y, sh, (size_t)M * H, st_);
+    else launch_add_gated(y, sh, sg_, M, H, st_);
+}
+
+// one expert on n gathered rows of h: gate / up (GEMM) -> SiLU * up -> down, weighted scatter-add into moe_out_
+void Engine::run_expert(const uint8_t* slot, const int* rows, const float* w, int n, const __half* h) {
+    const int H = cfg_.hidden, Ie = cfg_.moe_inter, g = cfg_.moe_group;
+    const long long* o = cfg_.slot_offs;
+    launch_gather_rows(h, rows, n, H, bh_, st_);
+    quantize(bh_, n, H, false);
+    launch_qlinear(4, qa_, qxs_, qasum_, (const uint32_t*)(slot + o[0]), (const __half*)(slot + o[1]),
+                   (const __half*)(slot + o[2]), nullptr, g_, n, Ie, H, g, st_);
+    launch_qlinear(4, qa_, qxs_, qasum_, (const uint32_t*)(slot + o[3]), (const __half*)(slot + o[4]),
+                   (const __half*)(slot + o[5]), nullptr, u_, n, Ie, H, g, st_);
+    launch_silu_mul(g_, u_, m_, (size_t)n * Ie, st_);
+    quantize(m_, n, Ie, false);
+    launch_qlinear(4, qa_, qxs_, qasum_, (const uint32_t*)(slot + o[6]), (const __half*)(slot + o[7]),
+                   (const __half*)(slot + o[8]), nullptr, bexp_y_, n, H, Ie, g, st_);
+    launch_scatter_add_weighted(moe_out_, bexp_y_, rows, w, n, H, st_);
+}
+
+// Prompt path (S >= moe_batch_min_ rows): route every row at once, then each touched expert once over all its rows on
+// the GPU. GPU layers read their resident slots; CPU layers stream each expert's CPU layout over PCIe (double buffered:
+// expert j+1 is copied while expert j computes) and convert it to the slot format on the GPU.
+void Engine::report_stream(FILE* f) {
+    if (!copy_t0_) return;
+    CK(cudaDeviceSynchronize());
+    float a = 0, b = 0;
+    CK(cudaEventElapsedTime(&a, pass_t0_, copy_t0_));
+    CK(cudaEventElapsedTime(&b, pass_t0_, copy_t1_));
+    fprintf(f, "  expert stream: %zu copies of %.2f MB, started at %.0f ms, last copy done at %.0f ms (%.2f GB/s over its "
+            "span)\n", jobs_.size(), expert_raw_bytes_ / 1048576.0, a, b,
+            jobs_.size() * expert_raw_bytes_ / 1e9 / ((b - a) / 1e3));
+}
+
+int Engine::layer_index(const LayerW& L) const { return (int)(&L - layers_.data()); }
+
+// queue every expert of every CPU MoE layer in execution order and start copying (the copy engine then runs ahead of
+// the compute, across attention and GPU-resident layers, as far as the ring allows)
+void Engine::ring_start() {
+    jobs_.clear();
+    next_issue_ = next_consume_ = 0;
+    if (!ring_n_) return;
+    for (int li = 0; li < cfg_.layers; ++li)
+        if (layers_[li].router && layers_[li].gpu_slot0 < 0)
+            for (int e = 0; e < cfg_.num_experts; ++e) jobs_.emplace_back(li, e);
+    for (int b = 0; b < ring_n_; ++b) CK(cudaEventRecord(ring_free_[b], st_));
+    if (moe_prof_on_) {
+        if (!copy_t0_) { CK(cudaEventCreate(&copy_t0_)); CK(cudaEventCreate(&copy_t1_)); CK(cudaEventCreate(&pass_t0_)); }
+        CK(cudaEventRecord(copy_t0_, cst_));
+        CK(cudaEventRecord(pass_t0_, st_));
+    }
+    ring_issue();
+}
+
+void Engine::ring_issue() {
+    while (next_issue_ < jobs_.size() && next_issue_ < next_consume_ + ring_n_) {
+        const size_t q = next_issue_++;
+        const int b = (int)(q % ring_n_);
+        const auto [li, e] = jobs_[q];
+        CK(cudaStreamWaitEvent(cst_, ring_free_[b], 0));
+        CK(cudaMemcpyAsync(ring_raw_ + (size_t)b * expert_raw_bytes_, layers_[li].cpu_raw + (size_t)e * expert_raw_bytes_,
+                           expert_raw_bytes_, cudaMemcpyHostToDevice, cst_));
+        CK(cudaEventRecord(ring_ready_[b], cst_));
+        if (moe_prof_on_ && next_issue_ == jobs_.size()) CK(cudaEventRecord(copy_t1_, cst_));
+    }
+}
+
+void Engine::moe_block_batch(const LayerW& L, const __half* h, int S) {
+    hg1_flush();  // F1: a pending one-row job never crosses a batched layer (no-op when nothing is pending)
+    const int H = cfg_.hidden, E = cfg_.num_experts, k = cfg_.experts_per_tok, Ie = cfg_.moe_inter, g = cfg_.moe_group;
+    if (!launch_moe_route(h, L.router, S, E, H, k, cfg_.norm_topk, cfg_.routed_scale, probs_, ridx_, rw_, st_))
+        throw std::runtime_error("moe_route: unsupported sizes");
+    CK(cudaMemcpyAsync(host_ridx_, ridx_, (size_t)S * k * 4, cudaMemcpyDeviceToHost, st_));
+    CK(cudaMemcpyAsync(host_rw_, rw_, (size_t)S * k * 4, cudaMemcpyDeviceToHost, st_));
+    auto t0 = std::chrono::steady_clock::now();
+    CK(cudaStreamSynchronize(st_));
+    moe_prof_[0] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    moe_prof_[3] += 1;
+    std::vector<int> start(E + 1, 0), fill(E, 0);
+    for (int i = 0; i < S * k; ++i) ++start[host_ridx_[i] + 1];
+    for (int e = 0; e < E; ++e) start[e + 1] += start[e];
+    for (int r = 0; r < S; ++r)  // rows ascending within each expert
+        for (int j = 0; j < k; ++j) {
+            const int e = host_ridx_[r * k + j], p = start[e] + fill[e]++;
+            host_brow_[p] = r;
+            host_bw_[p] = host_rw_[r * k + j];
+        }
+    CK(cudaMemcpyAsync(brow_, host_brow_, (size_t)S * k * 4, cudaMemcpyHostToDevice, st_));
+    CK(cudaMemcpyAsync(bw_, host_bw_, (size_t)S * k * 4, cudaMemcpyHostToDevice, st_));
+    CK(cudaMemsetAsync(moe_out_, 0, (size_t)S * H * 4, st_));
+    std::vector<int> used;
+    for (int e = 0; e < E; ++e) if (start[e + 1] > start[e]) used.push_back(e);
+    (void)used;
+    auto run = [&](const uint8_t* slot, int e) {
+        run_expert(slot, brow_ + start[e], bw_ + start[e], start[e + 1] - start[e], h);
+    };
+    cudaEvent_t pe[4] = {};
+    if (moe_prof_on_) {
+        for (auto& e : pe) CK(cudaEventCreate(&e));
+        CK(cudaEventRecord(pe[0], st_));
+    }
+    if (L.gpu_slot0 >= 0) {
+        for (int e : used) run(expert_buf_ + (size_t)(L.gpu_slot0 + e) * cfg_.slot_bytes, e);
+    } else {
+        // consume this layer's jobs in order: every expert of the layer was queued (routing was unknown then)
+        const long long* o = cfg_.slot_offs;
+        int conv = 0;
+        for (int e = 0; e < E; ++e) {
+            const size_t q = next_consume_++;
+            if (q >= jobs_.size() || jobs_[q] != std::make_pair(layer_index(L), e))
+                throw std::runtime_error("MoE stream out of order");
+            const int b = (int)(q % ring_n_);
+            if (start[e + 1] > start[e]) {
+                CK(cudaStreamWaitEvent(st_, ring_ready_[b], 0));
+                const uint8_t* raw = ring_raw_ + (size_t)b * expert_raw_bytes_;
+                uint8_t* slot = stage_slot_[conv ^= 1];
+                for (int p3 = 0; p3 < 3; ++p3) {  // CPU layout -> slot format (lossless)
+                    const int K = p3 < 2 ? H : Ie, N = p3 < 2 ? Ie : H;
+                    launch_cpu_to_gpu_w4(raw + raw_off_[p3], (const __half*)(raw + raw_off_[3 + 2 * p3]),
+                                         moe_sym_ ? nullptr : (const __half*)(raw + raw_off_[4 + 2 * p3]), N, K, K / g,
+                                         (int32_t*)(slot + o[3 * p3]), (__half*)(slot + o[3 * p3 + 1]),
+                                         (__half*)(slot + o[3 * p3 + 2]), st_);
+                }
+                CK(cudaEventRecord(ring_free_[b], st_));  // the raw slot is free once converted
+                run(slot, e);
+            } else {
+                CK(cudaStreamWaitEvent(st_, ring_ready_[b], 0));  // untouched: release after its copy landed
+                CK(cudaEventRecord(ring_free_[b], st_));
+            }
+            ring_issue();
+        }
+    }
+    if (moe_prof_on_) CK(cudaEventRecord(pe[1], st_));
+    launch_f32_to_f16(moe_out_, y_, (size_t)S * H, st_);
+    if (moe_prof_on_) CK(cudaEventRecord(pe[2], st_));
+    if (L.sh_gate.n) shared_expert(L, h, y_, S);
+    if (moe_prof_on_) {
+        CK(cudaEventRecord(pe[3], st_));
+        CK(cudaEventSynchronize(pe[3]));
+        float a = 0, b = 0;
+        CK(cudaEventElapsedTime(&a, pe[0], pe[1]));
+        CK(cudaEventElapsedTime(&b, pe[2], pe[3]));
+        moe_prof_[L.gpu_slot0 >= 0 ? 4 : 5] += a;
+        moe_prof_[6] += b;
+        for (auto& e : pe) cudaEventDestroy(e);
+    }
+}
+
+
+
+// NE1 cache: (layer, expert) blocks in the CPU layout, copied from the host experts. Placement: CARTHAGE_NE1_PLACEMENT
+// = a file of "layer expert" lines in priority order (MOE6's popularity lists), else whole layers from the last one
+// down (today's GPU-layer set). Any placement gives the same output (the cache only moves work to the GPU).
+void Engine::ne1_setup(double budget_mb) {
+    // FOUND_ISSUES B6: the GPU expf port (kernels/carthage_ne1.cu) was validated bit-for-bit against glibc 2.39's expf on
+    // all 2^32 inputs (test_ne1_expf); NE1's placement invariance (a resident expert == the CPU expert, bit for bit)
+    // holds only for that libm - on another glibc say so instead of silently diverging
+    if (strcmp(gnu_get_libc_version(), "2.39") != 0)
+        fprintf(stderr, "ne1 warning: glibc %s, the GPU expf port was validated against 2.39 - re-run native/test_ne1_expf "
+                        "before trusting NE1 placement invariance on this machine\n", gnu_get_libc_version());
+    const int E = cfg_.num_experts, k = cfg_.experts_per_tok, H = cfg_.hidden, I = cfg_.moe_inter;
+    const int NL = (int)layers_.size();
+    ne1_tab_h_.assign((size_t)NL * E, -1);
+    ne1_layer_n_.assign(NL, 0);
+    const long long nblk = (long long)(budget_mb * 1048576.0) / (long long)expert_raw_bytes_;
+    std::vector<std::pair<int, int>> want;
+    if (const char* pf = std::getenv("CARTHAGE_NE1_PLACEMENT")) {
+        std::ifstream f(pf);
+        if (!f) throw std::runtime_error(std::string("NE1 placement file: ") + pf);
+        int ln = 0;
+        for (std::string line; std::getline(f, line);) {  // exactly "layer expert" per non-empty line (Codex r2 #4)
+            ++ln;
+            if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
+            std::istringstream a(line);
+            int l, e;
+            std::string rest;
+            if (!(a >> l >> e) || (a >> rest))
+                throw std::runtime_error("NE1 placement: line " + std::to_string(ln) + " is not 'layer expert'");
+            if (l < 0 || l >= NL || !layers_[l].router || e < 0 || e >= E)
+                throw std::runtime_error("NE1 placement: bad pair " + std::to_string(l) + " " + std::to_string(e));
+            want.push_back({l, e});
+        }
+    } else {
+        for (int l = NL - 1; l >= 0; --l)
+            if (layers_[l].router)
+                for (int e = 0; e < E; ++e) want.push_back({l, e});
+    }
+    int n = 0;
+    for (auto [l, e] : want) {
+        if (n >= nblk) break;
+        if (ne1_tab_h_[(size_t)l * E + e] >= 0) continue;  // a duplicate line
+        ne1_tab_h_[(size_t)l * E + e] = n++;
+        ne1_layer_n_[l] += 1;
+    }
+    auto al = [](void** p, size_t b) { CK(cudaMalloc(p, std::max<size_t>(b, 256))); };
+    al((void**)&ne1_cache_, (size_t)n * expert_raw_bytes_);
+    for (int l = 0; l < NL; ++l)
+        for (int e = 0; e < E; ++e)
+            if (const int b = ne1_tab_h_[(size_t)l * E + e]; b >= 0)
+                CK(cudaMemcpy(ne1_cache_ + (size_t)b * expert_raw_bytes_, layers_[l].cpu_raw + (size_t)e * expert_raw_bytes_,
+                              expert_raw_bytes_, cudaMemcpyHostToDevice));
+    al((void**)&ne1_tab_, ne1_tab_h_.size() * 4);
+    CK(cudaMemcpy(ne1_tab_, ne1_tab_h_.data(), ne1_tab_h_.size() * 4, cudaMemcpyHostToDevice));
+    const size_t KM = (size_t)k * std::max(H, I);
+    al((void**)&ne1_a_, KM); al((void**)&ne1_xs_, KM / 64 * 4); al((void**)&ne1_as_, KM / 64 * 4);
+    al((void**)&ne1_g_, (size_t)k * I * 4); al((void**)&ne1_u_, (size_t)k * I * 4); al((void**)&ne1_y_, (size_t)k * H * 4);
+    CK(cudaHostAlloc((void**)&ne1_hy_, (size_t)k * H * 4, cudaHostAllocDefault));
+    CK(cudaEventCreateWithFlags(&ne1_ev_, cudaEventDisableTiming));
+    fprintf(stderr, "NE1: %d expert blocks (%.1f MiB) resident over %d layers\n", n, n * expert_raw_bytes_ / 1048576.0,
+            (int)std::count_if(ne1_layer_n_.begin(), ne1_layer_n_.end(), [](int c) { return c > 0; }));
+    if (n < nblk)  // FOUND_ISSUES #4: a placement file shorter than the budget leaves VRAM unused - never silently
+        fprintf(stderr, "ne1 warning: the placement lists %d distinct pairs, the budget holds %lld blocks - %lld blocks "
+                        "(%.1f MiB) of the expert budget stay unused\n", n, nblk, nblk - n,
+                (nblk - n) * expert_raw_bytes_ / 1048576.0);
+}
+
+}  // namespace carthage

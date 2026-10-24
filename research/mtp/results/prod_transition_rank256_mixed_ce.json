@@ -1,0 +1,181 @@
+{
+  "batch": 64,
+  "calibration_examples": 8160,
+  "calibrations": [
+    {
+      "manifest_sha256": "aaeaad24cfe16a6d2b93fd2f5583fa6487223ec32ce9458c37a1ff5267821f61",
+      "path": "research/mtp/prod_gu128/cal"
+    },
+    {
+      "manifest_sha256": "0feee035b31b19c0475816094eaec96faa7e1b1ef6c930868c84bb5c80519a96",
+      "path": "research/mtp/prod_gu128/cal_source"
+    }
+  ],
+  "classification": "optimistic teacher-forced one-step feasibility; not autoregressive acceptance or speed",
+  "command": "research/mtp/production_transition.py models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin research/mtp/prod_gu128/cal --cal-extra research/mtp/prod_gu128/cal_source --eval wt2=research/mtp/prod_gu128/eval_wt2 --eval source=research/mtp/prod_gu128/eval_source_disjoint --rank 256 --epochs 20 --batch 64 --lr 0.001 --mse-weight 0.1 --seed 20261020 --out research/mtp/results/prod_transition_rank256_mixed_ce.json",
+  "cuda": "13.0",
+  "elapsed_seconds": 65.19902801513672,
+  "epochs": 20,
+  "fp16_parameter_bytes": 1581056,
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "history": [
+    {
+      "cross_entropy": 6.375949754901961,
+      "epoch": 1,
+      "loss": 6.445732574836881,
+      "relative_mse": 0.6978283206621806
+    },
+    {
+      "cross_entropy": 4.083772637797337,
+      "epoch": 2,
+      "loss": 4.179638005237953,
+      "relative_mse": 0.9586535760000641
+    },
+    {
+      "cross_entropy": 3.447384172327378,
+      "epoch": 3,
+      "loss": 3.536851298575308,
+      "relative_mse": 0.894671210120706
+    },
+    {
+      "cross_entropy": 2.9640427103229596,
+      "epoch": 4,
+      "loss": 3.0483567854937386,
+      "relative_mse": 0.8431408683458964
+    },
+    {
+      "cross_entropy": 2.548387902390723,
+      "epoch": 5,
+      "loss": 2.626242894752353,
+      "relative_mse": 0.77854997994853
+    },
+    {
+      "cross_entropy": 2.167812650343951,
+      "epoch": 6,
+      "loss": 2.242056125753066,
+      "relative_mse": 0.7424347489487891
+    },
+    {
+      "cross_entropy": 1.8323257081648883,
+      "epoch": 7,
+      "loss": 1.9053481045891256,
+      "relative_mse": 0.730223893885519
+    },
+    {
+      "cross_entropy": 1.5107773458256442,
+      "epoch": 8,
+      "loss": 1.5845004437016506,
+      "relative_mse": 0.7372309544507195
+    },
+    {
+      "cross_entropy": 1.2215662591597614,
+      "epoch": 9,
+      "loss": 1.2982247927609611,
+      "relative_mse": 0.7665853198836832
+    },
+    {
+      "cross_entropy": 0.9924643133200851,
+      "epoch": 10,
+      "loss": 1.0732079290876202,
+      "relative_mse": 0.8074361011093738
+    },
+    {
+      "cross_entropy": 0.7736695724375108,
+      "epoch": 11,
+      "loss": 0.8580912346933403,
+      "relative_mse": 0.8442166248957316
+    },
+    {
+      "cross_entropy": 0.61585760864557,
+      "epoch": 12,
+      "loss": 0.7036392979762134,
+      "relative_mse": 0.8778168771781173
+    },
+    {
+      "cross_entropy": 0.4952769447775448,
+      "epoch": 13,
+      "loss": 0.5845772387934666,
+      "relative_mse": 0.8930029216934653
+    },
+    {
+      "cross_entropy": 0.4242353103908838,
+      "epoch": 14,
+      "loss": 0.5138878541834214,
+      "relative_mse": 0.8965254337179894
+    },
+    {
+      "cross_entropy": 0.3536023782748802,
+      "epoch": 15,
+      "loss": 0.4427704750322828,
+      "relative_mse": 0.8916809360186259
+    },
+    {
+      "cross_entropy": 0.30368560704530456,
+      "epoch": 16,
+      "loss": 0.3918189638969945,
+      "relative_mse": 0.8813335460775039
+    },
+    {
+      "cross_entropy": 0.2490976734488618,
+      "epoch": 17,
+      "loss": 0.33687084913253784,
+      "relative_mse": 0.8777317500581928
+    },
+    {
+      "cross_entropy": 0.2215647457861433,
+      "epoch": 18,
+      "loss": 0.30837800894297807,
+      "relative_mse": 0.8681326034022313
+    },
+    {
+      "cross_entropy": 0.2003595965750077,
+      "epoch": 19,
+      "loss": 0.2860911198690826,
+      "relative_mse": 0.8573152074626847
+    },
+    {
+      "cross_entropy": 0.17051577191142475,
+      "epoch": 20,
+      "loss": 0.25571546028642095,
+      "relative_mse": 0.851996851201151
+    }
+  ],
+  "limitations": [
+    "teacher-forced next-input tokens, not target-engine greedy rollouts",
+    "one-step only; no prefix acceptance measurement",
+    "proposal CUDA latency not implemented or measured"
+  ],
+  "lr": 0.001,
+  "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+  "model_sha256": "cc172c26572135bd24ae15bd34c105d1f9e91c4e96f9cc148f364885c128ef34",
+  "mse_weight": 0.1,
+  "parameters": 790528,
+  "python": "3.12.13",
+  "rank": 256,
+  "results": {
+    "source": {
+      "copy_current_hidden_top1_agreement": 0.046078432351350784,
+      "examples": 1020,
+      "hidden_cosine_mean": 0.5736892819404602,
+      "hidden_mse": 262.04644775390625,
+      "hidden_relative_l2_mean": 0.8917062282562256,
+      "manifest_sha256": "301e817831af70310841c8a9ed30f3b5e1d17494b0a907a33c01a0f0672bc5d0",
+      "top1_agree": 379,
+      "top1_agreement": 0.37156862020492554
+    },
+    "wt2": {
+      "copy_current_hidden_top1_agreement": 0.0784313753247261,
+      "examples": 1020,
+      "hidden_cosine_mean": 0.5421727895736694,
+      "hidden_mse": 275.9344177246094,
+      "hidden_relative_l2_mean": 0.9212373495101929,
+      "manifest_sha256": "b200aebc4ca3d38df554b864f1e4d68bb8f09a231cce879a147df598ed124f80",
+      "top1_agree": 296,
+      "top1_agreement": 0.29019609093666077
+    }
+  },
+  "schema": "carthage.production_token_transition.v1",
+  "seed": 20261020,
+  "surrogate_head_argmax_agreement_on_128_train_rows": 1.0,
+  "torch": "2.11.0+cu130"
+}

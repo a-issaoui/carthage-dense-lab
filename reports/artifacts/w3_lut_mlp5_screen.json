@@ -1,0 +1,2443 @@
+{
+  "activation_path": "native exact A8 codes * FP32 per-64 scales",
+  "aggregates": {
+    "empirical": {
+      "domains": {
+        "source": {
+          "reference_energy": 329159334.7558283,
+          "relative_squared_error": 0.014871691538459596,
+          "squared_error": 4895156.093493242,
+          "squared_error_vs_shipped_w4": 5.543853922079919
+        },
+        "wt2": {
+          "reference_energy": 364761054.3568503,
+          "relative_squared_error": 0.01478030324995275,
+          "squared_error": 5391278.997166746,
+          "squared_error_vs_shipped_w4": 20.64257588362555
+        }
+      },
+      "median_tensor_domain_error_ratio": 9.005181893271828,
+      "worst_domain_error_ratio": 20.64257588362555,
+      "worst_tensor_domain_error_ratio": 56.11296530127066
+    },
+    "gaussian": {
+      "domains": {
+        "source": {
+          "reference_energy": 329159334.7558283,
+          "relative_squared_error": 0.01481434265219412,
+          "squared_error": 4876279.172241109,
+          "squared_error_vs_shipped_w4": 5.522475463064172
+        },
+        "wt2": {
+          "reference_energy": 364761054.3568503,
+          "relative_squared_error": 0.014801884833256526,
+          "squared_error": 5399151.118247322,
+          "squared_error_vs_shipped_w4": 20.67271731330416
+        }
+      },
+      "median_tensor_domain_error_ratio": 9.001422449771873,
+      "worst_domain_error_ratio": 20.67271731330416,
+      "worst_tensor_domain_error_ratio": 56.54068776101129
+    },
+    "uniform": {
+      "domains": {
+        "source": {
+          "reference_energy": 329159334.7558283,
+          "relative_squared_error": 0.016395112022628874,
+          "squared_error": 5396604.166615804,
+          "squared_error_vs_shipped_w4": 6.111753048033249
+        },
+        "wt2": {
+          "reference_energy": 364761054.3568503,
+          "relative_squared_error": 0.016562197903374157,
+          "squared_error": 6041244.769701574,
+          "squared_error_vs_shipped_w4": 23.131218706295357
+        }
+      },
+      "median_tensor_domain_error_ratio": 9.838119460374694,
+      "worst_domain_error_ratio": 23.131218706295357,
+      "worst_tensor_domain_error_ratio": 62.36285480634715
+    }
+  },
+  "base": "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+  "base_sha256": "cc172c26572135bd24ae15bd34c105d1f9e91c4e96f9cc148f364885c128ef34",
+  "basis": "Hadamard-rotated",
+  "calibration_manifest": "/home/anarchy/Dev/nvidia/research/mlp_g128/cal_wt/meta.json",
+  "calibration_manifest_sha256": "663dc0f743fdc4291c7114629ce407cccd46bd5946822115f84a1d0167fed87c",
+  "checkpoint": "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/model.safetensors",
+  "checkpoint_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+  "classification": "measured offline projection screen; not complete-model quality or CUDA performance",
+  "codebook_training_layers": [
+    1,
+    8,
+    15,
+    22,
+    26
+  ],
+  "codebook_training_samples": 1500000,
+  "codebooks": {
+    "empirical": [
+      -127,
+      -80,
+      -45,
+      -15,
+      15,
+      45,
+      80,
+      127
+    ],
+    "gaussian": [
+      -127,
+      -79,
+      -45,
+      -14,
+      14,
+      45,
+      79,
+      127
+    ],
+    "uniform": [
+      -127,
+      -91,
+      -54,
+      -18,
+      18,
+      54,
+      91,
+      127
+    ]
+  },
+  "command": "tools/screen_w3_lut_mlp.py models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin research/mlp_g128/cal_wt/meta.json research/w3_lut/mlp5 --eval wt2=research/mlp_g128/eval_wt2/meta.json --eval source=research/mlp_g128/eval_source/meta.json --layers 0,7,14,21,27 --projections gate,up,down --codebook-layers 1,8,15,22,26 --samples 1500000 --iterations 6 --report reports/artifacts/w3_lut_mlp5_screen.json",
+  "cuda_version": "13.0",
+  "elapsed_seconds": 21.088454723358154,
+  "evaluation_layers": [
+    0,
+    7,
+    14,
+    21,
+    27
+  ],
+  "evaluation_manifests": {
+    "source": {
+      "path": "/home/anarchy/Dev/nvidia/research/mlp_g128/eval_source/meta.json",
+      "sha256": "3ed0bcc567dc4710cd6001286fa2b78dae1037f1a3a17af7e2f39fe9f4d025dc"
+    },
+    "wt2": {
+      "path": "/home/anarchy/Dev/nvidia/research/mlp_g128/eval_wt2/meta.json",
+      "sha256": "2d0a01e04d75a075f0742c752fdf48a651c86e99f9b82e7c18b19a2448040c91"
+    }
+  },
+  "gates": {
+    "empirical": {
+      "credible_for_cuda": false,
+      "storage_le_3_75": true,
+      "worst_domain_error_le_1_5x_w4": false,
+      "worst_tensor_error_le_2x_w4": false
+    },
+    "gaussian": {
+      "credible_for_cuda": false,
+      "storage_le_3_75": true,
+      "worst_domain_error_le_1_5x_w4": false,
+      "worst_tensor_error_le_2x_w4": false
+    },
+    "uniform": {
+      "credible_for_cuda": false,
+      "storage_le_3_75": true,
+      "worst_domain_error_le_1_5x_w4": false,
+      "worst_tensor_error_le_2x_w4": false
+    }
+  },
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "projections": [
+    "gate",
+    "up",
+    "down"
+  ],
+  "results": [
+    {
+      "K": 1024,
+      "N": 3072,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -80,
+            -45,
+            -15,
+            15,
+            45,
+            80,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l0_gate_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "6ad06b2ad3fbc9179c2c3679814435d0c8abea4eb62ad3d6bb04cc7c4522c6e5"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l0_gate_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "bff283671baecf41f5119f9a4ac16c692fa55a1eb673aeeec441c10b1c90c24c"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l0_gate_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "02d8071ce3342a6e5618d0c310a751cdda4a0b92a145cfa9b8b743c684781911"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.9956196007551625,
+            "max_absolute_error": 0.6938457489013672,
+            "reference_energy": 2451399.523464837,
+            "relative_l2_p50": 0.09056163812479351,
+            "relative_l2_p99": 0.12412922219826632,
+            "relative_squared_error": 0.00861867656614751,
+            "squared_error": 21127.819627151563,
+            "squared_error_vs_shipped_w4": 3.9971897713491638
+          },
+          "gaussian": {
+            "cosine_mean": 0.9955810663523152,
+            "max_absolute_error": 0.7242125272750854,
+            "reference_energy": 2451399.523464837,
+            "relative_l2_p50": 0.09171724550088585,
+            "relative_l2_p99": 0.1246164434532966,
+            "relative_squared_error": 0.008717587507568255,
+            "squared_error": 21370.28986181584,
+            "squared_error_vs_shipped_w4": 4.043062916754625
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9988528878311627,
+            "max_absolute_error": 0.33417487144470215,
+            "reference_energy": 2451399.523464837,
+            "relative_l2_p50": 0.047039170578287076,
+            "relative_l2_p99": 0.07067261728242942,
+            "relative_squared_error": 0.0021561839840389826,
+            "squared_error": 5285.668390975676
+          },
+          "uniform": {
+            "cosine_mean": 0.9951838848064654,
+            "max_absolute_error": 0.6872329711914062,
+            "reference_energy": 2451399.523464837,
+            "relative_l2_p50": 0.09522338366992925,
+            "relative_l2_p99": 0.12967439687181523,
+            "relative_squared_error": 0.009483945673020156,
+            "squared_error": 23248.939903408012,
+            "squared_error_vs_shipped_w4": 4.398486280959543
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9952549498993903,
+            "max_absolute_error": 0.5955159664154053,
+            "reference_energy": 2453405.380870105,
+            "relative_l2_p50": 0.0949942455765891,
+            "relative_l2_p99": 0.12559321344824415,
+            "relative_squared_error": 0.009093390967289202,
+            "squared_error": 22309.774329502936,
+            "squared_error_vs_shipped_w4": 9.062294021847734
+          },
+          "gaussian": {
+            "cosine_mean": 0.9952351850806735,
+            "max_absolute_error": 0.6280076503753662,
+            "reference_energy": 2453405.380870105,
+            "relative_l2_p50": 0.0954220224765675,
+            "relative_l2_p99": 0.12472324823826207,
+            "relative_squared_error": 0.009164753386222864,
+            "squared_error": 22484.855272106688,
+            "squared_error_vs_shipped_w4": 9.133412400548645
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9993981415755115,
+            "max_absolute_error": 0.2836684286594391,
+            "reference_energy": 2453405.380870105,
+            "relative_l2_p50": 0.027012222670638818,
+            "relative_l2_p99": 0.06411544326374531,
+            "relative_squared_error": 0.001003431465075675,
+            "squared_error": 2461.8241557510337
+          },
+          "uniform": {
+            "cosine_mean": 0.9947473997017369,
+            "max_absolute_error": 0.5976823568344116,
+            "reference_energy": 2453405.380870105,
+            "relative_l2_p50": 0.10049929171903463,
+            "relative_l2_p99": 0.12980735181927636,
+            "relative_squared_error": 0.010126438919102025,
+            "squared_error": 24844.259733177358,
+            "squared_error_vs_shipped_w4": 10.091809228185134
+          }
+        }
+      },
+      "layer": 0,
+      "max_error_ratio": {
+        "empirical": 9.062294021847734,
+        "gaussian": 9.133412400548645,
+        "uniform": 10.091809228185134
+      },
+      "projection": "gate"
+    },
+    {
+      "K": 1024,
+      "N": 3072,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -80,
+            -45,
+            -15,
+            15,
+            45,
+            80,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l0_up_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "d99413329013054f54539650495c3cdf8a2c799528b801fc1ab5c0d4b37a0ea4"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l0_up_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "23baf9811e16ca0aca1137880d14302a46e9e336023303740145c3a489e1cd20"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l0_up_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "19edd8e48ae574366f551fb2839c8493df747820c6db7f4113980bdd13a5c824"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.9824996350216679,
+            "max_absolute_error": 0.3078267276287079,
+            "reference_energy": 285039.79730319587,
+            "relative_l2_p50": 0.183550345133921,
+            "relative_l2_p99": 0.22604219112031565,
+            "relative_squared_error": 0.03295128296448383,
+            "squared_error": 9392.427017076723,
+            "squared_error_vs_shipped_w4": 3.652778517228673
+          },
+          "gaussian": {
+            "cosine_mean": 0.9823579748044722,
+            "max_absolute_error": 0.39064130187034607,
+            "reference_energy": 285039.79730319587,
+            "relative_l2_p50": 0.1845692727871292,
+            "relative_l2_p99": 0.22619130755238687,
+            "relative_squared_error": 0.033214620487828986,
+            "squared_error": 9467.48869135335,
+            "squared_error_vs_shipped_w4": 3.6819705110303147
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9953082670690492,
+            "max_absolute_error": 0.18557359278202057,
+            "reference_energy": 285039.79730319587,
+            "relative_l2_p50": 0.09357347191058252,
+            "relative_l2_p99": 0.12713489865600178,
+            "relative_squared_error": 0.009020881723068074,
+            "squared_error": 2571.310297839428
+          },
+          "uniform": {
+            "cosine_mean": 0.9807214171160012,
+            "max_absolute_error": 0.3242990970611572,
+            "reference_energy": 285039.79730319587,
+            "relative_l2_p50": 0.19335573405598597,
+            "relative_l2_p99": 0.23761878493174188,
+            "relative_squared_error": 0.03633140845270813,
+            "squared_error": 10355.897301099543,
+            "squared_error_vs_shipped_w4": 4.027478639898576
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9830737883457914,
+            "max_absolute_error": 0.33042559027671814,
+            "reference_energy": 326177.1571269173,
+            "relative_l2_p50": 0.18168235221590923,
+            "relative_l2_p99": 0.22857248225095964,
+            "relative_squared_error": 0.032582288588391434,
+            "squared_error": 10627.598264450316,
+            "squared_error_vs_shipped_w4": 8.559647210839623
+          },
+          "gaussian": {
+            "cosine_mean": 0.9830784916994162,
+            "max_absolute_error": 0.3295000493526459,
+            "reference_energy": 326177.1571269173,
+            "relative_l2_p50": 0.1818050879134525,
+            "relative_l2_p99": 0.22806327022903367,
+            "relative_squared_error": 0.032566442010936794,
+            "squared_error": 10622.42947286597,
+            "squared_error_vs_shipped_w4": 8.555484178763377
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9982782882871106,
+            "max_absolute_error": 0.146887868642807,
+            "reference_energy": 326177.1571269173,
+            "relative_l2_p50": 0.05367782696233675,
+            "relative_l2_p99": 0.08914079715336802,
+            "relative_squared_error": 0.003806499004670475,
+            "squared_error": 1241.5930239498557
+          },
+          "uniform": {
+            "cosine_mean": 0.9814847849193029,
+            "max_absolute_error": 0.36454975605010986,
+            "reference_energy": 326177.1571269173,
+            "relative_l2_p50": 0.18999190042376368,
+            "relative_l2_p99": 0.23656508872766283,
+            "relative_squared_error": 0.03566428501140965,
+            "squared_error": 11632.875095985724,
+            "squared_error_vs_shipped_w4": 9.369314156564995
+          }
+        }
+      },
+      "layer": 0,
+      "max_error_ratio": {
+        "empirical": 8.559647210839623,
+        "gaussian": 8.555484178763377,
+        "uniform": 9.369314156564995
+      },
+      "projection": "up"
+    },
+    {
+      "K": 3072,
+      "N": 1024,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -80,
+            -45,
+            -15,
+            15,
+            45,
+            80,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l0_down_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "20710a4d3a2547481e4a24f227a46d9623bec2efa123de827badc9e233a3ed4e"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l0_down_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "38b49b0bf82cff309551dc4a586afeb61bdc58350610612a46da00aa1939ae1a"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l0_down_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "573d5e90ab96515c7f0436ce3719ae51cdfd331e3b215662525266e5c15f37ec"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.9884655018686317,
+            "max_absolute_error": 0.19856411218643188,
+            "reference_energy": 16526.00658295366,
+            "relative_l2_p50": 0.15147410106904463,
+            "relative_l2_p99": 0.16926104974893252,
+            "relative_squared_error": 0.02300197074537556,
+            "squared_error": 380.13071995898406,
+            "squared_error_vs_shipped_w4": 2.6832085682611515
+          },
+          "gaussian": {
+            "cosine_mean": 0.9884741378482431,
+            "max_absolute_error": 0.20057275891304016,
+            "reference_energy": 16526.00658295366,
+            "relative_l2_p50": 0.15118773259610688,
+            "relative_l2_p99": 0.16809501483630063,
+            "relative_squared_error": 0.023001026469979164,
+            "squared_error": 380.1151148575671,
+            "squared_error_vs_shipped_w4": 2.683098417358759
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9959544828743674,
+            "max_absolute_error": 0.14840859174728394,
+            "reference_energy": 16526.00658295366,
+            "relative_l2_p50": 0.0902133285575408,
+            "relative_l2_p99": 0.12050042135162675,
+            "relative_squared_error": 0.00857256160309668,
+            "squared_error": 141.6702094855515
+          },
+          "uniform": {
+            "cosine_mean": 0.9872554127941839,
+            "max_absolute_error": 0.19513848423957825,
+            "reference_energy": 16526.00658295366,
+            "relative_l2_p50": 0.15935702563715456,
+            "relative_l2_p99": 0.18221352087960385,
+            "relative_squared_error": 0.025348155137163375,
+            "squared_error": 418.9037786624926,
+            "squared_error_vs_shipped_w4": 2.9568939029854064
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9884610453154892,
+            "max_absolute_error": 0.16581249237060547,
+            "reference_energy": 19536.05482325739,
+            "relative_l2_p50": 0.15052226012655534,
+            "relative_l2_p99": 0.17846367151623102,
+            "relative_squared_error": 0.022743085848627016,
+            "squared_error": 444.3101719888267,
+            "squared_error_vs_shipped_w4": 7.086294544561345
+          },
+          "gaussian": {
+            "cosine_mean": 0.9884329590131529,
+            "max_absolute_error": 0.15330970287322998,
+            "reference_energy": 19536.05482325739,
+            "relative_l2_p50": 0.15074725168900377,
+            "relative_l2_p99": 0.1761827071992783,
+            "relative_squared_error": 0.022834698575453602,
+            "squared_error": 446.09992324261896,
+            "squared_error_vs_shipped_w4": 7.114839253517927
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9985916926525533,
+            "max_absolute_error": 0.07832727581262589,
+            "reference_energy": 19536.05482325739,
+            "relative_l2_p50": 0.05028211311830559,
+            "relative_l2_p99": 0.08995488676777323,
+            "relative_squared_error": 0.003209446870379117,
+            "squared_error": 62.699930012058275
+          },
+          "uniform": {
+            "cosine_mean": 0.9874263980309479,
+            "max_absolute_error": 0.18455886840820312,
+            "reference_energy": 19536.05482325739,
+            "relative_l2_p50": 0.1575143325883279,
+            "relative_l2_p99": 0.17736825116990002,
+            "relative_squared_error": 0.024763466692337366,
+            "squared_error": 483.78044291541113,
+            "squared_error_vs_shipped_w4": 7.715805150378507
+          }
+        }
+      },
+      "layer": 0,
+      "max_error_ratio": {
+        "empirical": 7.086294544561345,
+        "gaussian": 7.114839253517927,
+        "uniform": 7.715805150378507
+      },
+      "projection": "down"
+    },
+    {
+      "K": 1024,
+      "N": 3072,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -80,
+            -45,
+            -15,
+            15,
+            45,
+            80,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l7_gate_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "d3ec51b85806912b279aefac6915a937f5cc1fb787dd4670f17fa1e102206242"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l7_gate_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "3c8eef865e0625fede1192e6cf544105d263ad5c60cfa1b38e46d041a158ffd5"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l7_gate_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "fe3b2655a2a1adac4e0717c9bd8b2c661fc47e13b148d65cb2ee99c7220d4ccd"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.9942976211896166,
+            "max_absolute_error": 1.4121654033660889,
+            "reference_energy": 7904577.287734756,
+            "relative_l2_p50": 0.10451752808872028,
+            "relative_l2_p99": 0.11928581050182636,
+            "relative_squared_error": 0.010863037615098506,
+            "squared_error": 85867.72040811599,
+            "squared_error_vs_shipped_w4": 3.3495593070331817
+          },
+          "gaussian": {
+            "cosine_mean": 0.9943493299069814,
+            "max_absolute_error": 1.5718724727630615,
+            "reference_energy": 7904577.287734756,
+            "relative_l2_p50": 0.10410657271093941,
+            "relative_l2_p99": 0.1191625733312044,
+            "relative_squared_error": 0.010777482232559471,
+            "squared_error": 85191.44127445447,
+            "squared_error_vs_shipped_w4": 3.32317876431536
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9983189152553678,
+            "max_absolute_error": 0.7425065040588379,
+            "reference_energy": 7904577.287734756,
+            "relative_l2_p50": 0.05627796965570357,
+            "relative_l2_p99": 0.06992973629255221,
+            "relative_squared_error": 0.0032431244290223563,
+            "squared_error": 25635.527702947868
+          },
+          "uniform": {
+            "cosine_mean": 0.9938009314937517,
+            "max_absolute_error": 1.275561809539795,
+            "reference_energy": 7904577.287734756,
+            "relative_l2_p50": 0.10873418672809526,
+            "relative_l2_p99": 0.12503578510453459,
+            "relative_squared_error": 0.011781944896503015,
+            "squared_error": 93131.29403424016,
+            "squared_error_vs_shipped_w4": 3.6328994321240695
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9945695734350011,
+            "max_absolute_error": 1.2090213298797607,
+            "reference_energy": 8295067.999644805,
+            "relative_l2_p50": 0.10237756140812063,
+            "relative_l2_p99": 0.11295843324415036,
+            "relative_squared_error": 0.01046392007745891,
+            "squared_error": 86798.9285853702,
+            "squared_error_vs_shipped_w4": 8.424945370913633
+          },
+          "gaussian": {
+            "cosine_mean": 0.9946162950363941,
+            "max_absolute_error": 1.1655757427215576,
+            "reference_energy": 8295067.999644805,
+            "relative_l2_p50": 0.10191207757187659,
+            "relative_l2_p99": 0.11275315546428306,
+            "relative_squared_error": 0.010374663246546694,
+            "squared_error": 86058.53710352056,
+            "squared_error_vs_shipped_w4": 8.35308091487328
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9993110847426578,
+            "max_absolute_error": 0.5186157822608948,
+            "reference_energy": 8295067.999644805,
+            "relative_l2_p50": 0.03407086962582159,
+            "relative_l2_p99": 0.053774914236179874,
+            "relative_squared_error": 0.001242016371237807,
+            "squared_error": 10302.610256089696
+          },
+          "uniform": {
+            "cosine_mean": 0.9940163868013769,
+            "max_absolute_error": 1.209983468055725,
+            "reference_energy": 8295067.999644805,
+            "relative_l2_p50": 0.10719472182002829,
+            "relative_l2_p99": 0.11804484807705562,
+            "relative_squared_error": 0.011526905210965664,
+            "squared_error": 95616.46255042023,
+            "squared_error_vs_shipped_w4": 9.280799736542782
+          }
+        }
+      },
+      "layer": 7,
+      "max_error_ratio": {
+        "empirical": 8.424945370913633,
+        "gaussian": 8.35308091487328,
+        "uniform": 9.280799736542782
+      },
+      "projection": "gate"
+    },
+    {
+      "K": 1024,
+      "N": 3072,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -80,
+            -45,
+            -15,
+            15,
+            45,
+            80,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l7_up_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "692406a98e932a96254c76dae367eff0df187b85fa6d5b1ee35af934005a6951"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l7_up_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "89497aefdbd08b72b66108d634f08b1a35679c562843de292d8c5cbbc1951341"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l7_up_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "02b044f59e43e1944bfc5065b6337cca5ed93fcb8bfb32b168c41090ece84f41"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.9832440192112699,
+            "max_absolute_error": 0.8267261981964111,
+            "reference_energy": 1388172.1202751475,
+            "relative_l2_p50": 0.17957204376678315,
+            "relative_l2_p99": 0.2115083734658653,
+            "relative_squared_error": 0.0319229255239556,
+            "squared_error": 44314.51520997506,
+            "squared_error_vs_shipped_w4": 3.040812829613971
+          },
+          "gaussian": {
+            "cosine_mean": 0.9833166567259468,
+            "max_absolute_error": 0.8144804239273071,
+            "reference_energy": 1388172.1202751475,
+            "relative_l2_p50": 0.1792766494067939,
+            "relative_l2_p99": 0.209139605858789,
+            "relative_squared_error": 0.03179929745536998,
+            "squared_error": 44142.898171881054,
+            "squared_error_vs_shipped_w4": 3.029036659012896
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9946677495609038,
+            "max_absolute_error": 0.5938820838928223,
+            "reference_energy": 1388172.1202751475,
+            "relative_l2_p50": 0.10284551110829901,
+            "relative_l2_p99": 0.11678335637551146,
+            "relative_squared_error": 0.010498155365915168,
+            "squared_error": 14573.246593280375
+          },
+          "uniform": {
+            "cosine_mean": 0.9815852163592353,
+            "max_absolute_error": 0.8733391761779785,
+            "reference_energy": 1388172.1202751475,
+            "relative_l2_p50": 0.1885196991219532,
+            "relative_l2_p99": 0.22270152134227336,
+            "relative_squared_error": 0.035099052391176284,
+            "squared_error": 48723.52597750767,
+            "squared_error_vs_shipped_w4": 3.3433542529894305
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9827475468046032,
+            "max_absolute_error": 0.8265751600265503,
+            "reference_energy": 1375787.5031995627,
+            "relative_l2_p50": 0.1821139109525755,
+            "relative_l2_p99": 0.2101392200794497,
+            "relative_squared_error": 0.03314210439569817,
+            "squared_error": 45596.49305733683,
+            "squared_error_vs_shipped_w4": 7.412093826720698
+          },
+          "gaussian": {
+            "cosine_mean": 0.9827381504001096,
+            "max_absolute_error": 0.889625072479248,
+            "reference_energy": 1375787.5031995627,
+            "relative_l2_p50": 0.18192813657814264,
+            "relative_l2_p99": 0.20976306504585934,
+            "relative_squared_error": 0.03315570517427262,
+            "squared_error": 45615.20483853335,
+            "squared_error_vs_shipped_w4": 7.415135584290062
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9976972809527069,
+            "max_absolute_error": 0.35907554626464844,
+            "reference_energy": 1375787.5031995627,
+            "relative_l2_p50": 0.06534299596741083,
+            "relative_l2_p99": 0.08760630314525256,
+            "relative_squared_error": 0.004471355216284559,
+            "squared_error": 6151.634628930474
+          },
+          "uniform": {
+            "cosine_mean": 0.9808185505098663,
+            "max_absolute_error": 0.8580995798110962,
+            "reference_energy": 1375787.5031995627,
+            "relative_l2_p50": 0.19276328711206292,
+            "relative_l2_p99": 0.2212882798379319,
+            "relative_squared_error": 0.03692576096845946,
+            "squared_error": 50802.00048654071,
+            "squared_error_vs_shipped_w4": 8.258292884890203
+          }
+        }
+      },
+      "layer": 7,
+      "max_error_ratio": {
+        "empirical": 7.412093826720698,
+        "gaussian": 7.415135584290062,
+        "uniform": 8.258292884890203
+      },
+      "projection": "up"
+    },
+    {
+      "K": 3072,
+      "N": 1024,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -80,
+            -45,
+            -15,
+            15,
+            45,
+            80,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l7_down_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "45e3a2b1bdc21a7295816edc75b0fdb960cdbd71a750983dd9f2d067fcb01083"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l7_down_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "6901dd7a9d71d55f2115b32c0d7bce4f974cdb86e12f0e6bec75e38d4534db81"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l7_down_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "f40a620d469adb709234849cc7b2890539ee6c3c0c84fa97b2cafabaca1874ad"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.98657767806435,
+            "max_absolute_error": 1.446749210357666,
+            "reference_energy": 84041.47009407282,
+            "relative_l2_p50": 0.1628654654167853,
+            "relative_l2_p99": 0.18336637392831603,
+            "relative_squared_error": 0.026909116420225192,
+            "squared_error": 2261.4817028882794,
+            "squared_error_vs_shipped_w4": 2.5708575014154103
+          },
+          "gaussian": {
+            "cosine_mean": 0.9865373839857057,
+            "max_absolute_error": 1.3406262397766113,
+            "reference_energy": 84041.47009407282,
+            "relative_l2_p50": 0.1634657783289144,
+            "relative_l2_p99": 0.18167888001365937,
+            "relative_squared_error": 0.02689602893315232,
+            "squared_error": 2260.381811234838,
+            "squared_error_vs_shipped_w4": 2.5696071421025835
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9943257329869084,
+            "max_absolute_error": 0.39338982105255127,
+            "reference_energy": 84041.47009407282,
+            "relative_l2_p50": 0.1050683206734348,
+            "relative_l2_p99": 0.15130034609332,
+            "relative_squared_error": 0.010466980921894785,
+            "squared_error": 879.6604641226513
+          },
+          "uniform": {
+            "cosine_mean": 0.9854814683785662,
+            "max_absolute_error": 2.40171480178833,
+            "reference_energy": 84041.47009407282,
+            "relative_l2_p50": 0.17007709013386596,
+            "relative_l2_p99": 0.1878544240718747,
+            "relative_squared_error": 0.02916475758639019,
+            "squared_error": 2451.0491024974945,
+            "squared_error_vs_shipped_w4": 2.786358148927498
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9857514589675702,
+            "max_absolute_error": 0.8340473175048828,
+            "reference_energy": 84265.5696255689,
+            "relative_l2_p50": 0.16927975785773983,
+            "relative_l2_p99": 0.1872938847055002,
+            "relative_squared_error": 0.028291188315769017,
+            "squared_error": 2383.973098812515,
+            "squared_error_vs_shipped_w4": 9.440329824564207
+          },
+          "gaussian": {
+            "cosine_mean": 0.985662684077397,
+            "max_absolute_error": 0.8407869338989258,
+            "reference_energy": 84265.5696255689,
+            "relative_l2_p50": 0.16936468927202233,
+            "relative_l2_p99": 0.1887477012158124,
+            "relative_squared_error": 0.028388917322900508,
+            "squared_error": 2392.2082892673916,
+            "squared_error_vs_shipped_w4": 9.472940475288773
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9983159332768992,
+            "max_absolute_error": 0.16759967803955078,
+            "reference_energy": 84265.5696255689,
+            "relative_l2_p50": 0.05725353113233826,
+            "relative_l2_p99": 0.08371474612036967,
+            "relative_squared_error": 0.002996843207972876,
+            "squared_error": 252.53069999835162
+          },
+          "uniform": {
+            "cosine_mean": 0.9843709398410283,
+            "max_absolute_error": 1.6102609634399414,
+            "reference_energy": 84265.5696255689,
+            "relative_l2_p50": 0.17603542386267376,
+            "relative_l2_p99": 0.1987882932036719,
+            "relative_squared_error": 0.03077955046675991,
+            "squared_error": 2593.656352900469,
+            "squared_error_vs_shipped_w4": 10.270657598927174
+          }
+        }
+      },
+      "layer": 7,
+      "max_error_ratio": {
+        "empirical": 9.440329824564207,
+        "gaussian": 9.472940475288773,
+        "uniform": 10.270657598927174
+      },
+      "projection": "down"
+    },
+    {
+      "K": 1024,
+      "N": 3072,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -80,
+            -45,
+            -15,
+            15,
+            45,
+            80,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l14_gate_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "a57a137b9daca32cf226d65082530e4b7bb2d53f4bc3b4b47d481cc9e83042a7"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l14_gate_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "c4917565676f3cd16e82edfe6c608d43cf083febc59c828c8b29027c52aad52b"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l14_gate_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "8141115a14188bc6e51705843c594d47166bf0657dec2986b45b4b0dc11f2012"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.9925195901887491,
+            "max_absolute_error": 1.1835190057754517,
+            "reference_energy": 3689630.2534026084,
+            "relative_l2_p50": 0.12251063487249368,
+            "relative_l2_p99": 0.1362377689048067,
+            "relative_squared_error": 0.015076221857735963,
+            "squared_error": 55625.68427331228,
+            "squared_error_vs_shipped_w4": 3.2532815875361725
+          },
+          "gaussian": {
+            "cosine_mean": 0.9925697771832347,
+            "max_absolute_error": 1.2384743690490723,
+            "reference_energy": 3689630.2534026084,
+            "relative_l2_p50": 0.12210089999074988,
+            "relative_l2_p99": 0.13624942179014776,
+            "relative_squared_error": 0.01498635850602876,
+            "squared_error": 55294.12173218123,
+            "squared_error_vs_shipped_w4": 3.233890072190879
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9977024064864963,
+            "max_absolute_error": 0.7057349681854248,
+            "reference_energy": 3689630.2534026084,
+            "relative_l2_p50": 0.06795179542304391,
+            "relative_l2_p99": 0.0833450864980965,
+            "relative_squared_error": 0.004634158295886624,
+            "squared_error": 17098.330647559967
+          },
+          "uniform": {
+            "cosine_mean": 0.9917031721561216,
+            "max_absolute_error": 1.44722318649292,
+            "reference_energy": 3689630.2534026084,
+            "relative_l2_p50": 0.12912495363071608,
+            "relative_l2_p99": 0.1413114309064313,
+            "relative_squared_error": 0.016685305060641573,
+            "squared_error": 61562.606338994796,
+            "squared_error_vs_shipped_w4": 3.600503909297142
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9932878921972588,
+            "max_absolute_error": 1.2784394025802612,
+            "reference_energy": 4189452.2651252225,
+            "relative_l2_p50": 0.11591061460691793,
+            "relative_l2_p99": 0.13122511017805122,
+            "relative_squared_error": 0.013566732515756273,
+            "squared_error": 56837.17826848313,
+            "squared_error_vs_shipped_w4": 8.562375754909876
+          },
+          "gaussian": {
+            "cosine_mean": 0.99330336303683,
+            "max_absolute_error": 1.2121434211730957,
+            "reference_energy": 4189452.2651252225,
+            "relative_l2_p50": 0.11565880606993181,
+            "relative_l2_p99": 0.1317219324417639,
+            "relative_squared_error": 0.013536304082498002,
+            "squared_error": 56709.69979984505,
+            "squared_error_vs_shipped_w4": 8.543171449165076
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9992120655369945,
+            "max_absolute_error": 0.5564686059951782,
+            "reference_energy": 4189452.2651252225,
+            "relative_l2_p50": 0.039287964139309975,
+            "relative_l2_p99": 0.05112824932569319,
+            "relative_squared_error": 0.001584458905342571,
+            "squared_error": 6638.014949985265
+          },
+          "uniform": {
+            "cosine_mean": 0.9925183395971544,
+            "max_absolute_error": 1.703167200088501,
+            "reference_energy": 4189452.2651252225,
+            "relative_l2_p50": 0.12202796228742988,
+            "relative_l2_p99": 0.13795448493048773,
+            "relative_squared_error": 0.015086074742644387,
+            "squared_error": 63202.39000241993,
+            "squared_error_vs_shipped_w4": 9.521278647099194
+          }
+        }
+      },
+      "layer": 14,
+      "max_error_ratio": {
+        "empirical": 8.562375754909876,
+        "gaussian": 8.543171449165076,
+        "uniform": 9.521278647099194
+      },
+      "projection": "gate"
+    },
+    {
+      "K": 1024,
+      "N": 3072,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -80,
+            -45,
+            -15,
+            15,
+            45,
+            80,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l14_up_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "0bb72276d78e7e2506e7322d240ce9706b707e30acde858a6974d58cfa79e59c"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l14_up_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "6a63efe045dbb8fe16ead6feec39e27922b6ab65e776eef6b0941787a8d36d2b"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l14_up_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "7a0d6d1609ce0956aaec921cba3922cc09cad54b15dbeda1170359917fc9f280"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.9863856961601414,
+            "max_absolute_error": 0.8049203753471375,
+            "reference_energy": 1494373.7670835354,
+            "relative_l2_p50": 0.16370162993988546,
+            "relative_l2_p99": 0.18262604967302867,
+            "relative_squared_error": 0.026881107885430956,
+            "squared_error": 40170.422454130385,
+            "squared_error_vs_shipped_w4": 3.0793953310493296
+          },
+          "gaussian": {
+            "cosine_mean": 0.9863055145251565,
+            "max_absolute_error": 0.8155449032783508,
+            "reference_energy": 1494373.7670835354,
+            "relative_l2_p50": 0.16402454705126934,
+            "relative_l2_p99": 0.18419599639956935,
+            "relative_squared_error": 0.0270300387009411,
+            "squared_error": 40392.980757939105,
+            "squared_error_vs_shipped_w4": 3.096456266926153
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9956563165760599,
+            "max_absolute_error": 0.49377012252807617,
+            "reference_energy": 1494373.7670835354,
+            "relative_l2_p50": 0.09366908277171075,
+            "relative_l2_p99": 0.10912857023953322,
+            "relative_squared_error": 0.00872934618507426,
+            "squared_error": 13044.905942765712
+          },
+          "uniform": {
+            "cosine_mean": 0.985026108159218,
+            "max_absolute_error": 0.8333651423454285,
+            "reference_energy": 1494373.7670835354,
+            "relative_l2_p50": 0.1710057297364632,
+            "relative_l2_p99": 0.19329117228954998,
+            "relative_squared_error": 0.029529857043285923,
+            "squared_error": 44128.64371121346,
+            "squared_error_vs_shipped_w4": 3.3828257485969684
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9864189052022994,
+            "max_absolute_error": 0.7812042236328125,
+            "reference_energy": 1566562.0769492537,
+            "relative_l2_p50": 0.16288124764829587,
+            "relative_l2_p99": 0.18738803862364864,
+            "relative_squared_error": 0.026922094441881848,
+            "squared_error": 42175.132184698385,
+            "squared_error_vs_shipped_w4": 7.729506339383444
+          },
+          "gaussian": {
+            "cosine_mean": 0.9862403640872799,
+            "max_absolute_error": 0.8574730157852173,
+            "reference_energy": 1566562.0769492537,
+            "relative_l2_p50": 0.16368121935811447,
+            "relative_l2_p99": 0.18911524285415593,
+            "relative_squared_error": 0.027262171930336677,
+            "squared_error": 42707.88468133587,
+            "squared_error_vs_shipped_w4": 7.827144771956652
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9982689779717475,
+            "max_absolute_error": 0.35274842381477356,
+            "reference_energy": 1566562.0769492537,
+            "relative_l2_p50": 0.0586329211302621,
+            "relative_l2_p99": 0.07212348020283152,
+            "relative_squared_error": 0.0034830289619801683,
+            "squared_error": 5456.381084754055
+          },
+          "uniform": {
+            "cosine_mean": 0.9847224958357401,
+            "max_absolute_error": 0.8032083511352539,
+            "reference_energy": 1566562.0769492537,
+            "relative_l2_p50": 0.17212053249416281,
+            "relative_l2_p99": 0.1993320063990823,
+            "relative_squared_error": 0.030272381154735663,
+            "squared_error": 47423.56429596215,
+            "squared_error_vs_shipped_w4": 8.691395186540522
+          }
+        }
+      },
+      "layer": 14,
+      "max_error_ratio": {
+        "empirical": 7.729506339383444,
+        "gaussian": 7.827144771956652,
+        "uniform": 8.691395186540522
+      },
+      "projection": "up"
+    },
+    {
+      "K": 3072,
+      "N": 1024,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -80,
+            -45,
+            -15,
+            15,
+            45,
+            80,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l14_down_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "82b2ed1dab99f1fdb7767ba44c05124911a88d7060b2187bee7d9f9cc85affb1"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l14_down_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "48dcaffbba000eb23264083c261d09c5d5062830fb2fcfbf9794a0cf76fc2c63"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l14_down_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "c3f9fbeb98fca33e5dd7ec8327e19f2c7376f4fe8a86505bb2a8abbc4ff0b542"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.9857412675628439,
+            "max_absolute_error": 1.3647313117980957,
+            "reference_energy": 163253.998402028,
+            "relative_l2_p50": 0.1686390759260436,
+            "relative_l2_p99": 0.18750966157215762,
+            "relative_squared_error": 0.028292697366437424,
+            "squared_error": 4618.895970649437,
+            "squared_error_vs_shipped_w4": 2.790037444402828
+          },
+          "gaussian": {
+            "cosine_mean": 0.9857080325600691,
+            "max_absolute_error": 1.2980140447616577,
+            "reference_energy": 163253.998402028,
+            "relative_l2_p50": 0.16853879211261674,
+            "relative_l2_p99": 0.18840312635595588,
+            "relative_squared_error": 0.02835026894848755,
+            "squared_error": 4628.294761613451,
+            "squared_error_vs_shipped_w4": 2.795714770518927
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9950479525141418,
+            "max_absolute_error": 0.49960267543792725,
+            "reference_energy": 163253.998402028,
+            "relative_l2_p50": 0.09857255157123188,
+            "relative_l2_p99": 0.14878004599034877,
+            "relative_squared_error": 0.010140615647720497,
+            "squared_error": 1655.496050748542
+          },
+          "uniform": {
+            "cosine_mean": 0.9843315145117231,
+            "max_absolute_error": 1.1720854043960571,
+            "reference_energy": 163253.998402028,
+            "relative_l2_p50": 0.17721527148295196,
+            "relative_l2_p99": 0.19748916652143023,
+            "relative_squared_error": 0.03117102255925416,
+            "squared_error": 5088.794067078057,
+            "squared_error_vs_shipped_w4": 3.0738787113246993
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9853224303806201,
+            "max_absolute_error": 0.8963568210601807,
+            "reference_energy": 171189.7567252896,
+            "relative_l2_p50": 0.17138113372250385,
+            "relative_l2_p99": 0.1907455740678818,
+            "relative_squared_error": 0.029114407014035115,
+            "squared_error": 4984.088253933736,
+            "squared_error_vs_shipped_w4": 8.989891280762961
+          },
+          "gaussian": {
+            "cosine_mean": 0.9853085668873973,
+            "max_absolute_error": 0.899101972579956,
+            "reference_energy": 171189.7567252896,
+            "relative_l2_p50": 0.17142275970147317,
+            "relative_l2_p99": 0.192283355000908,
+            "relative_squared_error": 0.029151751531047404,
+            "squared_error": 4990.481252716094,
+            "squared_error_vs_shipped_w4": 9.001422449771873
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9983594976365566,
+            "max_absolute_error": 0.3001140356063843,
+            "reference_energy": 171189.7567252896,
+            "relative_l2_p50": 0.05616960547935751,
+            "relative_l2_p99": 0.0771211074081024,
+            "relative_squared_error": 0.003238571647282948,
+            "squared_error": 554.4102924357883
+          },
+          "uniform": {
+            "cosine_mean": 0.9839455372421071,
+            "max_absolute_error": 1.2956628799438477,
+            "reference_energy": 171189.7567252896,
+            "relative_l2_p50": 0.17903773854218374,
+            "relative_l2_p99": 0.2030625694500482,
+            "relative_squared_error": 0.0318614547469521,
+            "squared_error": 5454.354687044553,
+            "squared_error_vs_shipped_w4": 9.838119460374694
+          }
+        }
+      },
+      "layer": 14,
+      "max_error_ratio": {
+        "empirical": 8.989891280762961,
+        "gaussian": 9.001422449771873,
+        "uniform": 9.838119460374694
+      },
+      "projection": "down"
+    },
+    {
+      "K": 1024,
+      "N": 3072,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -80,
+            -45,
+            -15,
+            15,
+            45,
+            80,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l21_gate_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "d95b3cd93af74881c8d2a6abb6a08d3f9b536c3decb3b08d4d8495683bdb58de"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l21_gate_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "c87d3e61eee569cc71d00284186cc35375d55cc664c827ac310d0a3e10159f2a"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l21_gate_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "6612881df5ffebd2937b53e6edc9793cac3d7ccf64d3e9691ae9cd7ed79351e3"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.99373551964527,
+            "max_absolute_error": 2.3195409774780273,
+            "reference_energy": 20992329.170866463,
+            "relative_l2_p50": 0.1119122030168749,
+            "relative_l2_p99": 0.12457454313359488,
+            "relative_squared_error": 0.012522749929967885,
+            "squared_error": 262881.6886543308,
+            "squared_error_vs_shipped_w4": 3.0873401371748357
+          },
+          "gaussian": {
+            "cosine_mean": 0.9936938387108967,
+            "max_absolute_error": 2.144115447998047,
+            "reference_energy": 20992329.170866463,
+            "relative_l2_p50": 0.1124447907702498,
+            "relative_l2_p99": 0.1257930476412484,
+            "relative_squared_error": 0.012611095636658852,
+            "squared_error": 264736.2708100204,
+            "squared_error_vs_shipped_w4": 3.109120756267243
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.997982271714136,
+            "max_absolute_error": 1.53102445602417,
+            "reference_energy": 20992329.170866463,
+            "relative_l2_p50": 0.0634444153385636,
+            "relative_l2_p99": 0.07620573723270169,
+            "relative_squared_error": 0.004056161411948347,
+            "squared_error": 85148.27552978619
+          },
+          "uniform": {
+            "cosine_mean": 0.9929967457428575,
+            "max_absolute_error": 2.4138646125793457,
+            "reference_energy": 20992329.170866463,
+            "relative_l2_p50": 0.11838904034551989,
+            "relative_l2_p99": 0.13146054732551357,
+            "relative_squared_error": 0.013960787084072623,
+            "squared_error": 293069.4379532335,
+            "squared_error_vs_shipped_w4": 3.4418716777266174
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9941633986309171,
+            "max_absolute_error": 2.0576095581054688,
+            "reference_energy": 18894614.06794913,
+            "relative_l2_p50": 0.10818219222574021,
+            "relative_l2_p99": 0.12387116578058191,
+            "relative_squared_error": 0.01165041390497279,
+            "squared_error": 220130.07446632904,
+            "squared_error_vs_shipped_w4": 10.291432677845444
+          },
+          "gaussian": {
+            "cosine_mean": 0.9941785764531232,
+            "max_absolute_error": 2.01558256149292,
+            "reference_energy": 18894614.06794913,
+            "relative_l2_p50": 0.10798589939737932,
+            "relative_l2_p99": 0.12351876714200341,
+            "relative_squared_error": 0.011627763651219074,
+            "squared_error": 219702.10666311148,
+            "squared_error_vs_shipped_w4": 10.27142449929112
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9994084615609609,
+            "max_absolute_error": 0.9591469764709473,
+            "reference_energy": 18894614.06794913,
+            "relative_l2_p50": 0.03187786867190764,
+            "relative_l2_p99": 0.05766171494727406,
+            "relative_squared_error": 0.0011320497611622966,
+            "squared_error": 21389.643342875584
+          },
+          "uniform": {
+            "cosine_mean": 0.9936472728732042,
+            "max_absolute_error": 2.2054247856140137,
+            "reference_energy": 18894614.06794913,
+            "relative_l2_p50": 0.11260908000760195,
+            "relative_l2_p99": 0.13019828983966236,
+            "relative_squared_error": 0.01264901895551767,
+            "squared_error": 238998.3315026794,
+            "squared_error_vs_shipped_w4": 11.173553839656911
+          }
+        }
+      },
+      "layer": 21,
+      "max_error_ratio": {
+        "empirical": 10.291432677845444,
+        "gaussian": 10.27142449929112,
+        "uniform": 11.173553839656911
+      },
+      "projection": "gate"
+    },
+    {
+      "K": 1024,
+      "N": 3072,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -80,
+            -45,
+            -15,
+            15,
+            45,
+            80,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l21_up_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "e380008af5a6d94805cd5dfe65247032feded9bcab6067251217a5d01906c73e"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l21_up_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "fa11b6a7f5443893d1f12cf33698f6b01cbf53fdd7fc5d1d29dd82dc9db358de"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l21_up_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "52093fb34cfb520c0712b6d563af4ee82d6d556e27f9e1836aa94670de66e0eb"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.9864861872047186,
+            "max_absolute_error": 2.4603490829467773,
+            "reference_energy": 11067717.040700532,
+            "relative_l2_p50": 0.1643875718455055,
+            "relative_l2_p99": 0.1827414262510777,
+            "relative_squared_error": 0.026657989087391733,
+            "squared_error": 295043.0800933343,
+            "squared_error_vs_shipped_w4": 2.92629096596925
+          },
+          "gaussian": {
+            "cosine_mean": 0.9863311732187867,
+            "max_absolute_error": 2.2163381576538086,
+            "reference_energy": 11067717.040700532,
+            "relative_l2_p50": 0.16556043762502712,
+            "relative_l2_p99": 0.18483805435721096,
+            "relative_squared_error": 0.026963288455794182,
+            "squared_error": 298422.0471155172,
+            "squared_error_vs_shipped_w4": 2.9598041758645435
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9954480860033073,
+            "max_absolute_error": 1.384896993637085,
+            "reference_energy": 11067717.040700532,
+            "relative_l2_p50": 0.09752721636069234,
+            "relative_l2_p99": 0.1115850490692983,
+            "relative_squared_error": 0.009109821749581911,
+            "squared_error": 100824.92941559205
+          },
+          "uniform": {
+            "cosine_mean": 0.985189508413896,
+            "max_absolute_error": 2.0881171226501465,
+            "reference_energy": 11067717.040700532,
+            "relative_l2_p50": 0.17186030587645246,
+            "relative_l2_p99": 0.1939705378519694,
+            "relative_squared_error": 0.029199994552561587,
+            "squared_error": 323177.2772977486,
+            "squared_error_vs_shipped_w4": 3.205331054243921
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9890761275892146,
+            "max_absolute_error": 1.8614616394042969,
+            "reference_energy": 11608855.326041603,
+            "relative_l2_p50": 0.14689581323744555,
+            "relative_l2_p99": 0.16794241372045396,
+            "relative_squared_error": 0.0214282374018497,
+            "squared_error": 248757.30789014677,
+            "squared_error_vs_shipped_w4": 9.005181893271828
+          },
+          "gaussian": {
+            "cosine_mean": 0.9890889749513008,
+            "max_absolute_error": 1.9328417778015137,
+            "reference_energy": 11608855.326041603,
+            "relative_l2_p50": 0.14667344013892397,
+            "relative_l2_p99": 0.16808512198076822,
+            "relative_squared_error": 0.021402794913815453,
+            "squared_error": 248461.94972742267,
+            "squared_error_vs_shipped_w4": 8.99448972908356
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9987858404056169,
+            "max_absolute_error": 0.7424663305282593,
+            "reference_energy": 11608855.326041603,
+            "relative_l2_p50": 0.046989159186992105,
+            "relative_l2_p99": 0.0743427388734527,
+            "relative_squared_error": 0.0023795452058397275,
+            "squared_error": 27623.796036369284
+          },
+          "uniform": {
+            "cosine_mean": 0.9882360009360127,
+            "max_absolute_error": 1.7846143245697021,
+            "reference_energy": 11608855.326041603,
+            "relative_l2_p50": 0.15248270959461718,
+            "relative_l2_p99": 0.17567389463800664,
+            "relative_squared_error": 0.02305972352418115,
+            "squared_error": 267696.9942507372,
+            "squared_error_vs_shipped_w4": 9.690811280907567
+          }
+        }
+      },
+      "layer": 21,
+      "max_error_ratio": {
+        "empirical": 9.005181893271828,
+        "gaussian": 8.99448972908356,
+        "uniform": 9.690811280907567
+      },
+      "projection": "up"
+    },
+    {
+      "K": 3072,
+      "N": 1024,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -80,
+            -45,
+            -15,
+            15,
+            45,
+            80,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l21_down_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "b518abd22e529cefb7eacbea0503713bdf02042eb48e24797e73bce57470c444"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l21_down_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "d8f2f60dc2f0151412b7650fedd1e80e3f643109fdcfcd1548cc5493b3ddb9db"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l21_down_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "5436e8836de7769de5a7334685ac6ae2814babe71d29aa5d8020541e56c8209a"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.9889064803719521,
+            "max_absolute_error": 4.034643173217773,
+            "reference_energy": 5678023.213408776,
+            "relative_l2_p50": 0.1480697858376382,
+            "relative_l2_p99": 0.17023693405729146,
+            "relative_squared_error": 0.022285692249794913,
+            "squared_error": 126538.67792121955,
+            "squared_error_vs_shipped_w4": 1.3560700343441374
+          },
+          "gaussian": {
+            "cosine_mean": 0.9888622199068777,
+            "max_absolute_error": 3.671225070953369,
+            "reference_energy": 5678023.213408776,
+            "relative_l2_p50": 0.14857311522987834,
+            "relative_l2_p99": 0.17169484085744208,
+            "relative_squared_error": 0.022352508340266343,
+            "squared_error": 126918.06123394555,
+            "squared_error_vs_shipped_w4": 1.3601357504585279
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9922890558373183,
+            "max_absolute_error": 3.383777141571045,
+            "reference_energy": 5678023.213408776,
+            "relative_l2_p50": 0.12543717767231038,
+            "relative_l2_p99": 0.18149000886754782,
+            "relative_squared_error": 0.016434027509923833,
+            "squared_error": 93312.78969114594
+          },
+          "uniform": {
+            "cosine_mean": 0.9878633657936007,
+            "max_absolute_error": 4.225508689880371,
+            "reference_energy": 5678023.213408776,
+            "relative_l2_p50": 0.1548321902316336,
+            "relative_l2_p99": 0.1776242677770177,
+            "relative_squared_error": 0.02433272589174355,
+            "squared_error": 138161.78245883263,
+            "squared_error_vs_shipped_w4": 1.4806307143547144
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9886385253048502,
+            "max_absolute_error": 4.039213180541992,
+            "reference_energy": 6724520.886453524,
+            "relative_l2_p50": 0.15074213789609045,
+            "relative_l2_p99": 0.17535773458018558,
+            "relative_squared_error": 0.022930551599536816,
+            "squared_error": 154196.9731689856,
+            "squared_error_vs_shipped_w4": 13.659041428200856
+          },
+          "gaussian": {
+            "cosine_mean": 0.9885031149024144,
+            "max_absolute_error": 4.046670913696289,
+            "reference_energy": 6724520.886453524,
+            "relative_l2_p50": 0.15188254085855368,
+            "relative_l2_p99": 0.17587131742811413,
+            "relative_squared_error": 0.02320412958764062,
+            "squared_error": 156036.65406406356,
+            "squared_error_vs_shipped_w4": 13.822003625474348
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9991393246455118,
+            "max_absolute_error": 1.8834877014160156,
+            "reference_energy": 6724520.886453524,
+            "relative_l2_p50": 0.039097100049552344,
+            "relative_l2_p99": 0.07205725671988247,
+            "relative_squared_error": 0.001678781905748798,
+            "squared_error": 11289.003989008044
+          },
+          "uniform": {
+            "cosine_mean": 0.987680267484393,
+            "max_absolute_error": 4.59185791015625,
+            "reference_energy": 6724520.886453524,
+            "relative_l2_p50": 0.15680072210110718,
+            "relative_l2_p99": 0.1793543480382158,
+            "relative_squared_error": 0.024931028473477165,
+            "squared_error": 167649.2216906647,
+            "squared_error_vs_shipped_w4": 14.850665466493108
+          }
+        }
+      },
+      "layer": 21,
+      "max_error_ratio": {
+        "empirical": 13.659041428200856,
+        "gaussian": 13.822003625474348,
+        "uniform": 14.850665466493108
+      },
+      "projection": "down"
+    },
+    {
+      "K": 1024,
+      "N": 3072,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -80,
+            -45,
+            -15,
+            15,
+            45,
+            80,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l27_gate_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "dc4e25bb8596d0b334d19faf131afa67a7127d850dbdd34c50cd4aea6e2a5ced"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l27_gate_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "538ac539ffe42047325c88010b8a5b4a96e49cde36febc2d75b93ce2d3122610"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l27_gate_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "fae873f0e861c09f308fec3e4ae737ce02ce93110550d52e4299827b94d40f37"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.9950707848765887,
+            "max_absolute_error": 52.23382568359375,
+            "reference_energy": 97112795.55977944,
+            "relative_l2_p50": 0.09782218178854299,
+            "relative_l2_p99": 0.14142748319756646,
+            "relative_squared_error": 0.01041204891604102,
+            "squared_error": 1011143.1777419145,
+            "squared_error_vs_shipped_w4": 4.605126374983739
+          },
+          "gaussian": {
+            "cosine_mean": 0.9952971183811314,
+            "max_absolute_error": 47.08746337890625,
+            "reference_energy": 97112795.55977944,
+            "relative_l2_p50": 0.09547563030483816,
+            "relative_l2_p99": 0.13560011551799991,
+            "relative_squared_error": 0.009756983936199087,
+            "squared_error": 947527.9862761539,
+            "squared_error_vs_shipped_w4": 4.315398864066003
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9988227285211906,
+            "max_absolute_error": 9.712383270263672,
+            "reference_energy": 97112795.55977944,
+            "relative_l2_p50": 0.047393987884592065,
+            "relative_l2_p99": 0.0714337923841968,
+            "relative_squared_error": 0.0022609692043636448,
+            "squared_error": 219569.0401103238
+          },
+          "uniform": {
+            "cosine_mean": 0.9944102970766835,
+            "max_absolute_error": 50.6121826171875,
+            "reference_energy": 97112795.55977944,
+            "relative_l2_p50": 0.10597312046951232,
+            "relative_l2_p99": 0.13922369363442952,
+            "relative_squared_error": 0.011666062641549662,
+            "squared_error": 1132923.9562963927,
+            "squared_error_vs_shipped_w4": 5.159761848606471
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9953629646333866,
+            "max_absolute_error": 53.6015625,
+            "reference_energy": 109464431.6739776,
+            "relative_l2_p50": 0.09963980626106866,
+            "relative_l2_p99": 0.12069471241762336,
+            "relative_squared_error": 0.01043882675078091,
+            "squared_error": 1142680.2376173465,
+            "squared_error_vs_shipped_w4": 19.503507751029677
+          },
+          "gaussian": {
+            "cosine_mean": 0.995474610303063,
+            "max_absolute_error": 48.30181884765625,
+            "reference_energy": 109464431.6739776,
+            "relative_l2_p50": 0.09895468327670832,
+            "relative_l2_p99": 0.1218783391350901,
+            "relative_squared_error": 0.010319839392057722,
+            "squared_error": 1129655.354018325,
+            "squared_error_vs_shipped_w4": 19.281196285523396
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9997290103929117,
+            "max_absolute_error": 6.473335266113281,
+            "reference_energy": 109464431.6739776,
+            "relative_l2_p50": 0.018428591133941404,
+            "relative_l2_p99": 0.05141934083355342,
+            "relative_squared_error": 0.0005352281694163348,
+            "squared_error": 58588.447381062484
+          },
+          "uniform": {
+            "cosine_mean": 0.9947807348216884,
+            "max_absolute_error": 51.73394775390625,
+            "reference_energy": 109464431.6739776,
+            "relative_l2_p50": 0.10703584822925219,
+            "relative_l2_p99": 0.13568664104667985,
+            "relative_squared_error": 0.011971100961071407,
+            "squared_error": 1310409.7632154885,
+            "squared_error_vs_shipped_w4": 22.36635073622128
+          }
+        }
+      },
+      "layer": 27,
+      "max_error_ratio": {
+        "empirical": 19.503507751029677,
+        "gaussian": 19.281196285523396,
+        "uniform": 22.36635073622128
+      },
+      "projection": "gate"
+    },
+    {
+      "K": 1024,
+      "N": 3072,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -80,
+            -45,
+            -15,
+            15,
+            45,
+            80,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l27_up_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "c9652abfd11724bafdd19a7f3fd5f8735a64a99068b77c2a21db38daabcc9b08"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l27_up_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "a016ca6f3054cac2ef1f06b383d5ddfbf8f4e319e9156a7e9b5bde00f8ce2dd1"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 1024,
+          "n": 3072,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l27_up_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "255aebb48436ca52d2925e16c6fe978ebe6c0c3c1331c4a1481a4f996da572ae"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.9868398449616507,
+            "max_absolute_error": 23.545928955078125,
+            "reference_energy": 36133972.63662106,
+            "relative_l2_p50": 0.15746904207930212,
+            "relative_l2_p99": 0.21918700679057038,
+            "relative_squared_error": 0.026170157707597223,
+            "squared_error": 945631.7625023758,
+            "squared_error_vs_shipped_w4": 4.458163485637745
+          },
+          "gaussian": {
+            "cosine_mean": 0.9869086974067613,
+            "max_absolute_error": 21.316482543945312,
+            "reference_energy": 36133972.63662106,
+            "relative_l2_p50": 0.15712073903895224,
+            "relative_l2_p99": 0.22195379213745037,
+            "relative_squared_error": 0.026086088697720826,
+            "squared_error": 942594.0151999142,
+            "squared_error_vs_shipped_w4": 4.44384208206455
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.996930836874526,
+            "max_absolute_error": 7.4374237060546875,
+            "reference_energy": 36133972.63662106,
+            "relative_l2_p50": 0.07801204157673192,
+            "relative_l2_p99": 0.10107291796936868,
+            "relative_squared_error": 0.005870165549537615,
+            "squared_error": 212112.4013394278
+          },
+          "uniform": {
+            "cosine_mean": 0.9858442161930725,
+            "max_absolute_error": 39.75701141357422,
+            "reference_energy": 36133972.63662106,
+            "relative_l2_p50": 0.16452669343382859,
+            "relative_l2_p99": 0.2216188535041462,
+            "relative_squared_error": 0.028324134463489296,
+            "squared_error": 1023463.4996596978,
+            "squared_error_vs_shipped_w4": 4.825099773501337
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9887183185201138,
+            "max_absolute_error": 23.99223518371582,
+            "reference_energy": 40739264.6322474,
+            "relative_l2_p50": 0.1498672827281572,
+            "relative_l2_p99": 0.19478810194267016,
+            "relative_squared_error": 0.021964314730486968,
+            "squared_error": 894810.0302712785,
+            "squared_error_vs_shipped_w4": 13.693426675624522
+          },
+          "gaussian": {
+            "cosine_mean": 0.9887005363125354,
+            "max_absolute_error": 21.72137451171875,
+            "reference_energy": 40739264.6322474,
+            "relative_l2_p50": 0.15054832330455226,
+            "relative_l2_p99": 0.19614363362252576,
+            "relative_squared_error": 0.021993043552083567,
+            "squared_error": 895980.4213368748,
+            "squared_error_vs_shipped_w4": 13.7113373647053
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9992864150553942,
+            "max_absolute_error": 5.900444030761719,
+            "reference_energy": 40739264.6322474,
+            "relative_l2_p50": 0.0345794768616837,
+            "relative_l2_p99": 0.06602275885519501,
+            "relative_squared_error": 0.0016040042606417385,
+            "squared_error": 65345.95404553612
+          },
+          "uniform": {
+            "cosine_mean": 0.9872319934074767,
+            "max_absolute_error": 40.71440124511719,
+            "reference_energy": 40739264.6322474,
+            "relative_l2_p50": 0.16040166294757058,
+            "relative_l2_p99": 0.20531968979601506,
+            "relative_squared_error": 0.025087739600066442,
+            "squared_error": 1022056.0625920194,
+            "squared_error_vs_shipped_w4": 15.640693865756447
+          }
+        }
+      },
+      "layer": 27,
+      "max_error_ratio": {
+        "empirical": 13.693426675624522,
+        "gaussian": 13.7113373647053,
+        "uniform": 15.640693865756447
+      },
+      "projection": "up"
+    },
+    {
+      "K": 3072,
+      "N": 1024,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -80,
+            -45,
+            -15,
+            15,
+            45,
+            80,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l27_down_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "2945286507daf35ddb5d36a1ad1454cc7ab42696121c069c71476596944b9ebc"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l27_down_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "ab66d85cd4b87544dab8be8682fe9a177850f84d91fb7b63b187e827cecf398f"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/mlp5/l27_down_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "e2d4ee82aa290133582e095baa91272c101335693bef9f94d85f512052799cf5"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.9880605561193079,
+            "max_absolute_error": 89.37109375,
+            "reference_energy": 140697482.9101089,
+            "relative_l2_p50": 0.15528622935362946,
+            "relative_l2_p99": 0.19118077798084082,
+            "relative_squared_error": 0.01414494821110846,
+            "squared_error": 1990158.609196808,
+            "squared_error_vs_shipped_w4": 21.83755604912342
+          },
+          "gaussian": {
+            "cosine_mean": 0.987784139229916,
+            "max_absolute_error": 88.37646484375,
+            "reference_energy": 140697482.9101089,
+            "relative_l2_p50": 0.15769207974609817,
+            "relative_l2_p99": 0.19278463990753308,
+            "relative_squared_error": 0.014449105537496171,
+            "squared_error": 2032952.7794282273,
+            "squared_error_vs_shipped_w4": 22.307126708811445
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.999251285509672,
+            "max_absolute_error": 4.24530029296875,
+            "reference_energy": 140697482.9101089,
+            "relative_l2_p50": 0.03473410172515591,
+            "relative_l2_p99": 0.07361822541161138,
+            "relative_squared_error": 0.0006477349470467072,
+            "squared_error": 91134.67664238438
+          },
+          "uniform": {
+            "cosine_mean": 0.9865049722138792,
+            "max_absolute_error": 53.84130859375,
+            "reference_energy": 140697482.9101089,
+            "relative_l2_p50": 0.16624340260724568,
+            "relative_l2_p99": 0.20351943249285354,
+            "relative_squared_error": 0.01561292009849714,
+            "squared_error": 2196698.558735197,
+            "squared_error_vs_shipped_w4": 24.103871760637478
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9878438765299506,
+            "max_absolute_error": 82.05517578125,
+            "reference_energy": 158847924.0060911,
+            "relative_l2_p50": 0.15334659217119773,
+            "relative_l2_p99": 0.1916019814218218,
+            "relative_squared_error": 0.015477362470559006,
+            "squared_error": 2458546.897538083,
+            "squared_error_vs_shipped_w4": 56.11296530127066
+          },
+          "gaussian": {
+            "cosine_mean": 0.9877991026150994,
+            "max_absolute_error": 81.72216796875,
+            "reference_energy": 158847924.0060911,
+            "relative_l2_p50": 0.15358400264757954,
+            "relative_l2_p99": 0.19414866316606624,
+            "relative_squared_error": 0.01559533904710708,
+            "squared_error": 2477287.2318040906,
+            "squared_error_vs_shipped_w4": 56.54068776101129
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.999762604769785,
+            "max_absolute_error": 4.612499237060547,
+            "reference_energy": 158847924.0060911,
+            "relative_l2_p50": 0.013551393873673894,
+            "relative_l2_p99": 0.07087791818317683,
+            "relative_squared_error": 0.00027582506801166194,
+            "squared_error": 43814.23944249138
+          },
+          "uniform": {
+            "cosine_mean": 0.9861516903038137,
+            "max_absolute_error": 50.23876953125,
+            "reference_energy": 158847924.0060911,
+            "relative_l2_p50": 0.16399505188666952,
+            "relative_l2_p99": 0.20230243287421792,
+            "relative_squared_error": 0.017201238668362102,
+            "squared_error": 2732381.0528026186,
+            "squared_error_vs_shipped_w4": 62.36285480634715
+          }
+        }
+      },
+      "layer": 27,
+      "max_error_ratio": {
+        "empirical": 56.11296530127066,
+        "gaussian": 56.54068776101129,
+        "uniform": 62.36285480634715
+      },
+      "projection": "down"
+    }
+  ],
+  "schema": "carthage.w3_lut_mlp_screen.v1",
+  "seed": 20261020,
+  "storage": {
+    "empirical": {
+      "effective_bpw": 3.5002034505208335,
+      "serialized_bytes": 20645040,
+      "weights": 47185920
+    },
+    "gaussian": {
+      "effective_bpw": 3.5002034505208335,
+      "serialized_bytes": 20645040,
+      "weights": 47185920
+    },
+    "uniform": {
+      "effective_bpw": 3.5002034505208335,
+      "serialized_bytes": 20645040,
+      "weights": 47185920
+    }
+  },
+  "torch_version": "2.11.0+cu130"
+}

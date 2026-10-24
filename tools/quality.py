@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Standalone held-out LM/task quality harness for native ``llscore``.
+
+The executable, tokenizers, raw WikiText text, generated items, scores and
+summaries all default below this repository. Optional task JSON is data, not an
+imported Python dependency. No sibling Carthage checkout is consulted.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "reports" / "quality" / "suite"
+WT2 = ROOT / "data" / "wikitext2-test.raw"
+TOKENIZERS = {
+    "qwen2": ROOT / "models" / "hf" / "Qwen2.5-1.5B-Instruct",
+    "qwen3": ROOT / "models" / "hf" / "Qwen3-0.6B",
+}
+THRESHOLDS = {"d_lm_nll_max": 0.05, "d_task_acc_min_pts": -2.0}
+TASK_NAMES = ("arc", "hellaswag", "lambada")
+
+
+def model_family(cbin: str | Path) -> str:
+    name = Path(cbin).name.lower()
+    return "qwen3" if "qwen3" in name else "qwen2"
+
+
+def require(path: Path, description: str) -> Path:
+    if not path.is_file():
+        raise FileNotFoundError(f"missing {description}: {path}")
+    return path
+
+
+def build_items(family: str, task_data: Path | None = None) -> None:
+    """Create deterministic set-A/set-B items using only local tokenizer/data files."""
+    from transformers import AutoTokenizer
+
+    tokenizer_dir = TOKENIZERS[family]
+    require(tokenizer_dir / "tokenizer.json", f"{family} tokenizer")
+    tokenizer = AutoTokenizer.from_pretrained(tokenizer_dir, trust_remote_code=False, local_files_only=True)
+    encode = lambda text: tokenizer(text, add_special_tokens=False)["input_ids"]  # noqa: E731
+    ids = encode(require(WT2, "WikiText-2 raw test text").read_text()[:300_000])
+
+    tasks: dict[str, dict] = {}
+    if task_data is not None:
+        for filename, key in (("arc_easy.json", "arc"), ("hellaswag.json", "hellaswag"),
+                              ("lambada.json", "lambada")):
+            tasks[key] = json.loads(require(task_data / filename, key).read_text())
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    for split, window_offset in (("A", 0), ("B", 30)):
+        lines: list[tuple[list[int], list[int]]] = []
+        metadata: list[tuple[str, int, int, int]] = []
+        if tasks:
+            for i, item in enumerate(tasks["arc"][split]):
+                context = encode(f"Question: {item['q']}\nAnswer:")
+                for j, choice in enumerate(item["choices"]):
+                    lines.append((context, encode(" " + choice)))
+                    metadata.append(("arc", i, j, item["label"]))
+            for i, item in enumerate(tasks["hellaswag"][split]):
+                context = encode(item["ctx"])
+                for j, choice in enumerate(item["choices"]):
+                    lines.append((context, encode(" " + choice)))
+                    metadata.append(("hellaswag", i, j, item["label"]))
+            for i, item in enumerate(tasks["lambada"][split]):
+                text = item["text"]
+                cut = text.rstrip().rfind(" ")
+                lines.append((encode(text[:cut]), encode(text[cut:])))
+                metadata.append(("lambada", i, 0, 0))
+        for window in range(30):
+            start = (window_offset + window) * 600
+            if start + 272 > len(ids):
+                raise ValueError(f"WikiText token stream is too short for split {split}, window {window}")
+            lines.append((ids[start:start + 256], ids[start + 256:start + 272]))
+            metadata.append(("lm", window, 0, 0))
+        item_path = OUT / f"items_{family}_{split}.txt"
+        item_path.write_text("\n".join(" ".join(map(str, a)) + " | " + " ".join(map(str, b))
+                                           for a, b in lines) + "\n")
+        (OUT / f"items_{family}_{split}.meta.json").write_text(json.dumps(metadata) + "\n")
+        print(f"{family} {split}: {len(lines)} sequences -> {item_path}")
+
+
+def run(tag: str, cbin: Path, split: str) -> None:
+    executable = require(ROOT / "build" / "carthage-native", "native executable")
+    require(cbin, "CBIN artifact")
+    family = model_family(cbin)
+    items = require(OUT / f"items_{family}_{split}.txt", f"{family} set-{split} items")
+    scores = OUT / f"{tag}_{split}.scores.txt"
+    environment = dict(os.environ, OMP_PLACES="cores", OMP_PROC_BIND="close", CARTHAGE_MAX_LEN="512")
+    command = [str(executable), "llscore", str(cbin), str(items), str(scores)]
+    proc = subprocess.run(command, cwd=ROOT, env=environment, capture_output=True, text=True, check=False)
+    record = {"tag": tag, "cbin": str(cbin.resolve()), "split": split, "returncode": proc.returncode,
+              "command": command, "stderr_tail": proc.stderr[-1000:]}
+    (OUT / f"{tag}_{split}.run.json").write_text(json.dumps(record, indent=2) + "\n")
+    if proc.returncode:
+        raise subprocess.CalledProcessError(proc.returncode, command, proc.stdout, proc.stderr)
+    metrics_path = OUT / f"{tag}_{split}.metrics.json"
+    metrics_path.write_text(json.dumps(metrics(tag, split, cbin), indent=2, sort_keys=True) + "\n")
+    print(metrics_path.read_text(), end="")
+
+
+def metrics(tag: str, split: str, cbin: str | Path | None = None, *, per_item: bool = False):
+    if cbin is None:
+        cbin = json.loads(require(OUT / f"{tag}_{split}.run.json", "run metadata").read_text())["cbin"]
+    family = model_family(cbin)
+    metadata = json.loads(require(OUT / f"items_{family}_{split}.meta.json", "item metadata").read_text())
+    score_rows = [line.split() for line in require(OUT / f"{tag}_{split}.scores.txt", "scores").read_text().splitlines()]
+    if len(score_rows) != len(metadata):
+        raise ValueError(f"{tag}_{split}: {len(score_rows)} scores for {len(metadata)} items")
+
+    choices: dict[tuple[str, int], list] = {}
+    lm: list[float] = []
+    lambada: list[int] = []
+    item_results: dict[tuple[str, int], int] = {}
+    for (task, index, _choice, label), (logprob, ntokens, greedy) in zip(metadata, score_rows):
+        logprob, ntokens, greedy = float(logprob), int(ntokens), int(greedy)
+        if task == "lm":
+            lm.append(-logprob / ntokens)
+        elif task == "lambada":
+            lambada.append(greedy)
+            item_results[(task, index)] = greedy
+        else:
+            choices.setdefault((task, index), [label, []])[1].append(logprob / max(ntokens, 1))
+    accuracies: dict[str, list[int]] = {}
+    for (task, index), (label, values) in choices.items():
+        correct = int(int(np.argmax(values)) == label)
+        accuracies.setdefault(task, []).append(correct)
+        item_results[(task, index)] = correct
+
+    result = {"lm_nll": float(np.mean(lm)), "lm_windows": len(lm)}
+    if choices or lambada:
+        result.update({"arc": float(np.mean(accuracies["arc"])),
+                       "hellaswag": float(np.mean(accuracies["hellaswag"])),
+                       "lambada": float(np.mean(lambada))})
+        result["task_acc"] = float(np.mean([result[name] for name in TASK_NAMES]))
+    if per_item:
+        return result, item_results, np.asarray(lm)
+    return result
+
+
+def paired_delta(reference: str, candidate: str, split: str, *, samples: int = 2000, seed: int = 0) -> dict:
+    ref, ref_items, ref_lm = metrics(reference, split, per_item=True)
+    cand, cand_items, cand_lm = metrics(candidate, split, per_item=True)
+    if len(ref_lm) != len(cand_lm):
+        raise ValueError("LM window counts differ")
+    rng = np.random.default_rng(seed)
+    boot_nll = []
+    for _ in range(samples):
+        indices = rng.integers(0, len(ref_lm), len(ref_lm))
+        boot_nll.append(float((cand_lm[indices] - ref_lm[indices]).mean()))
+    output = {"reference": reference, "candidate": candidate, "split": split,
+              "d_lm_nll": float(cand_lm.mean() - ref_lm.mean()),
+              "d_lm_nll_ci": [float(np.percentile(boot_nll, 2.5)), float(np.percentile(boot_nll, 97.5))]}
+    if "task_acc" in ref and "task_acc" in cand:
+        keys = sorted(set(ref_items) & set(cand_items))
+        grouped = {task: [(ref_items[key], cand_items[key]) for key in keys if key[0] == task]
+                   for task in TASK_NAMES}
+        observed = 100 * float(np.mean([np.mean([b - a for a, b in grouped[t]]) for t in TASK_NAMES]))
+        boot_task = []
+        for _ in range(samples):
+            boot_task.append(100 * float(np.mean([
+                np.mean([grouped[t][i][1] - grouped[t][i][0]
+                         for i in rng.integers(0, len(grouped[t]), len(grouped[t]))]) for t in TASK_NAMES])))
+        output.update({"d_task_acc_pts": observed,
+                       "d_task_acc_ci": [float(np.percentile(boot_task, 2.5)),
+                                          float(np.percentile(boot_task, 97.5))]})
+    tolerance = 1e-12
+    output["passes_available_gates"] = output["d_lm_nll"] <= THRESHOLDS["d_lm_nll_max"] + tolerance and (
+        "d_task_acc_pts" not in output or output["d_task_acc_pts"] >= THRESHOLDS["d_task_acc_min_pts"])
+    return output
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    items = sub.add_parser("items", help="build deterministic local evaluation items")
+    items.add_argument("family", choices=sorted(TOKENIZERS))
+    items.add_argument("--task-data", type=Path, help="directory with arc_easy/hellaswag/lambada JSON")
+    execute = sub.add_parser("run", help="execute native llscore and summarize")
+    execute.add_argument("tag")
+    execute.add_argument("cbin", type=Path)
+    execute.add_argument("split", choices=("A", "B"))
+    summary = sub.add_parser("summary", help="re-summarize retained scores")
+    summary.add_argument("tag")
+    summary.add_argument("split", choices=("A", "B"))
+    delta = sub.add_parser("delta", help="paired candidate-minus-reference quality delta")
+    delta.add_argument("reference")
+    delta.add_argument("candidate")
+    delta.add_argument("split", choices=("A", "B"))
+    delta.add_argument("--samples", type=int, default=2000)
+    args = parser.parse_args()
+
+    if args.command == "items":
+        build_items(args.family, args.task_data)
+    elif args.command == "run":
+        run(args.tag, args.cbin, args.split)
+    elif args.command == "summary":
+        print(json.dumps(metrics(args.tag, args.split), indent=2, sort_keys=True))
+    else:
+        print(json.dumps(paired_delta(args.reference, args.candidate, args.split, samples=args.samples),
+                         indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,1070 @@
+{
+ "created": "2026-10-17",
+ "devices": {
+  "cpus": [
+   {
+    "caches_bytes": {
+     "L1d": 32768,
+     "L1i": 32768,
+     "L2": 262144,
+     "L3": 12582912
+    },
+    "cores": 6,
+    "isa": {
+     "amx_tile": false,
+     "avx2": true,
+     "avx512_vnni": false,
+     "avx512f": false,
+     "avx_vnni": false,
+     "f16c": true,
+     "fma": true
+    },
+    "microcode": "0x100",
+    "model": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+    "numa_nodes": 1,
+    "threads": 12,
+    "threads_per_core": 2
+   }
+  ],
+  "gpus": [
+   {
+    "bus_width_bits": 128,
+    "cc": [
+     7,
+     5
+    ],
+    "integrated": false,
+    "isa": {
+     "bf16": false,
+     "dp4a": true,
+     "fp8": false,
+     "tensor_cores": false
+    },
+    "l2_bytes": 1048576,
+    "max_threads_per_sm": 1024,
+    "mem_clock_max_hz": 6001000000,
+    "name": "NVIDIA GeForce GTX 1650",
+    "pci": "0000:01:00",
+    "regs_per_sm": 65536,
+    "sm_clock_max_hz": 1785000000,
+    "smem_per_block_optin_bytes": 65536,
+    "smem_per_sm_bytes": 65536,
+    "sms": 14,
+    "tpcs": 7,
+    "tpcs_source": "arch-table: 2 SMs per TPC (Pascal..Blackwell)",
+    "uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a",
+    "vram_bytes": 3904372736,
+    "warp": 32
+   }
+  ]
+ },
+ "fingerprint": {
+  "conditions": {
+   "governor": "powersave",
+   "pcie_gen_current": [
+    "1"
+   ],
+   "pcie_width_current": [
+    "8"
+   ],
+   "power_limit_w": [
+    "[N/A]"
+   ],
+   "thermal_policy": "mode=gpu-active"
+  },
+  "identity": {
+   "cpu": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+   "gpus": [
+    {
+     "cc": [
+      7,
+      5
+     ],
+     "name": "NVIDIA GeForce GTX 1650",
+     "sms": 14,
+     "uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a",
+     "vram_bytes": 3904372736
+    }
+   ],
+   "pcie_max": [
+    [
+     "3",
+     "16"
+    ]
+   ],
+   "ram_gib": 31,
+   "vbios": [
+    "90.17.47.00.0A"
+   ]
+  },
+  "policy": {
+   "vram_cap_bytes": 3774873600,
+   "vram_cap_source": "watchdog:/home/anarchy/.local/bin/vram-watchdog.sh",
+   "vram_margin_bytes": 20971520,
+   "vram_margin_source": "legacy-policy:tools/cert_retest.py VRAM gate (+20 MiB)"
+  },
+  "software": {
+   "cpu_microcode": "0x100",
+   "cuda_runtime": 13020,
+   "driver": "610.57.04",
+   "kernel": "6.12.0-211.47.1.el10_2.x86_64"
+  }
+ },
+ "legacy": {
+  "attn_model_a2_constants": {
+   "data": {
+    "constants": {
+     "BW_gqa": 166974535180.76837,
+     "L_gqa_d128": 5.005928252481748e-07,
+     "L_gqa_d64": 4.5084338418891887e-07,
+     "L_mla": 3.972951115146599e-07,
+     "alpha_gqa": 0.14469637395139326,
+     "alpha_mla": 0.9480028778683914,
+     "beta": 0.10783302054222905,
+     "cfix_gqa": 7.056250555184195e-07,
+     "cfix_mla": 4.645253211260732e-05,
+     "t0_gqa": 3.971276636366638e-06,
+     "t0_mla": 5.000000000000002e-09
+    },
+    "max_abs_resid_pct": 9.220941953685946,
+    "n_points": 42,
+    "note": "A2: fitted on ENGINE traces of already-measured configurations only (calibration set); blind test on fresh models",
+    "occupancy": {
+     "gqa": 4,
+     "mla": 3
+    },
+    "points": [
+     "A1_C3@0_B3_ctx1024_B3",
+     "A1_C3@0_B4_ctx1024_B4",
+     "A1_DS@2_B1_ctx1536_B1",
+     "A1_DS@2_B3_ctx768_B3",
+     "A1_L1B@0_B2_ctx1024_B2",
+     "A1_L1B@0_B2_ctx1536_B2",
+     "A1_L1B@0_B6_ctx1024_B6",
+     "A1_Q3B@0_B1_ctx1536_B1",
+     "A1_Q3B@0_B1_ctx768_B1",
+     "A1_Q3B@0_B3_ctx1536_B3",
+     "A1_Q3B@0_B3_ctx768_B3",
+     "A1_Q3B@0_B8_ctx768_B8",
+     "C3@2_B1",
+     "C3@2_B4",
+     "C3@6_B2",
+     "D3B_B1",
+     "D3B_B8",
+     "DS@2_B1",
+     "DS@2_B4",
+     "V_D1_B3",
+     "V_D2_B2",
+     "V_D3_B6",
+     "V_N1_B12",
+     "V_N2_B6",
+     "V_N3_B4",
+     "V_Q1_B3",
+     "V_Q2_B2",
+     "V_Q3_B6",
+     "dense_Q3B@0_B4_ctx1024_B4",
+     "dense_Q3B@0_B4_ctx128_B4",
+     "dense_Q3B@0_B4_ctx2048_B4",
+     "dense_Q3B@0_B4_ctx300_B4",
+     "dense_Q3B@0_B4_ctx512_B4",
+     "dsv2_DS@2_B2_ctx1024_B2",
+     "dsv2_DS@2_B2_ctx128_B2",
+     "dsv2_DS@2_B2_ctx2048_B2",
+     "dsv2_DS@2_B2_ctx300_B2",
+     "dsv2_DS@2_B2_ctx512_B2",
+     "qwen_C3@0_B2_ctx1024_B2",
+     "qwen_C3@0_B2_ctx128_B2",
+     "qwen_C3@0_B2_ctx300_B2",
+     "qwen_C3@0_B2_ctx512_B2"
+    ],
+    "residuals_pct": {
+     "A1_C3@0_B3_ctx1024_B3": 7.7,
+     "A1_C3@0_B4_ctx1024_B4": 2.5,
+     "A1_DS@2_B1_ctx1536_B1": 2.4,
+     "A1_DS@2_B3_ctx768_B3": -6.6,
+     "A1_L1B@0_B2_ctx1024_B2": -0.9,
+     "A1_L1B@0_B2_ctx1536_B2": -2.1,
+     "A1_L1B@0_B6_ctx1024_B6": 1.2,
+     "A1_Q3B@0_B1_ctx1536_B1": 1.8,
+     "A1_Q3B@0_B1_ctx768_B1": 3.8,
+     "A1_Q3B@0_B3_ctx1536_B3": 1.3,
+     "A1_Q3B@0_B3_ctx768_B3": 2.8,
+     "A1_Q3B@0_B8_ctx768_B8": 0.0,
+     "C3@2_B1": -1.2,
+     "C3@2_B4": 1.3,
+     "C3@6_B2": -2.2,
+     "D3B_B1": 6.1,
+     "D3B_B8": -1.0,
+     "DS@2_B1": 9.2,
+     "DS@2_B4": -0.3,
+     "V_D1_B3": 0.7,
+     "V_D2_B2": 0.1,
+     "V_D3_B6": -4.7,
+     "V_N1_B12": -0.0,
+     "V_N2_B6": 0.2,
+     "V_N3_B4": 1.7,
+     "V_Q1_B3": 7.4,
+     "V_Q2_B2": -3.5,
+     "V_Q3_B6": 6.1,
+     "dense_Q3B@0_B4_ctx1024_B4": -3.3,
+     "dense_Q3B@0_B4_ctx128_B4": 1.2,
+     "dense_Q3B@0_B4_ctx2048_B4": -3.7,
+     "dense_Q3B@0_B4_ctx300_B4": -3.6,
+     "dense_Q3B@0_B4_ctx512_B4": -3.7,
+     "dsv2_DS@2_B2_ctx1024_B2": 0.4,
+     "dsv2_DS@2_B2_ctx128_B2": -1.0,
+     "dsv2_DS@2_B2_ctx2048_B2": 1.6,
+     "dsv2_DS@2_B2_ctx300_B2": -0.5,
+     "dsv2_DS@2_B2_ctx512_B2": -0.4,
+     "qwen_C3@0_B2_ctx1024_B2": -5.0,
+     "qwen_C3@0_B2_ctx128_B2": 0.1,
+     "qwen_C3@0_B2_ctx300_B2": -4.4,
+     "qwen_C3@0_B2_ctx512_B2": -8.7
+    },
+    "rms_log_resid": 0.03728270286594268,
+    "sms": 14
+   },
+   "provenance": "legacy-constant",
+   "scope": "certified-scenarios",
+   "sha256": "8703879d17ff5bd4999c2ca3f4a54ecd8fed9d760d928e2fcfdbbd4be60bba2b",
+   "source": "tools/attn_model_a2_constants.json",
+   "text": "{\n \"constants\": {\n  \"t0_gqa\": 3.971276636366638e-06,\n  \"L_gqa_d128\": 5.005928252481748e-07,\n  \"L_gqa_d64\": 4.5084338418891887e-07,\n  \"BW_gqa\": 166974535180.76837,\n  \"cfix_gqa\": 7.056250555184195e-07,\n  \"alpha_gqa\": 0.14469637395139326,\n  \"beta\": 0.10783302054222905,\n  \"t0_mla\": 5.000000000000002e-09,\n  \"L_mla\": 3.972951115146599e-07,\n  \"cfix_mla\": 4.645253211260732e-05,\n  \"alpha_mla\": 0.9480028778683914\n },\n \"occupancy\": {\n  \"gqa\": 4,\n  \"mla\": 3\n },\n \"sms\": 14,\n \"n_points\": 42,\n \"rms_log_resid\": 0.03728270286594268,\n \"max_abs_resid_pct\": 9.220941953685946,\n \"points\": [\n  \"A1_C3@0_B3_ctx1024_B3\",\n  \"A1_C3@0_B4_ctx1024_B4\",\n  \"A1_DS@2_B1_ctx1536_B1\",\n  \"A1_DS@2_B3_ctx768_B3\",\n  \"A1_L1B@0_B2_ctx1024_B2\",\n  \"A1_L1B@0_B2_ctx1536_B2\",\n  \"A1_L1B@0_B6_ctx1024_B6\",\n  \"A1_Q3B@0_B1_ctx1536_B1\",\n  \"A1_Q3B@0_B1_ctx768_B1\",\n  \"A1_Q3B@0_B3_ctx1536_B3\",\n  \"A1_Q3B@0_B3_ctx768_B3\",\n  \"A1_Q3B@0_B8_ctx768_B8\",\n  \"C3@2_B1\",\n  \"C3@2_B4\",\n  \"C3@6_B2\",\n  \"D3B_B1\",\n  \"D3B_B8\",\n  \"DS@2_B1\",\n  \"DS@2_B4\",\n  \"V_D1_B3\",\n  \"V_D2_B2\",\n  \"V_D3_B6\",\n  \"V_N1_B12\",\n  \"V_N2_B6\",\n  \"V_N3_B4\",\n  \"V_Q1_B3\",\n  \"V_Q2_B2\",\n  \"V_Q3_B6\",\n  \"dense_Q3B@0_B4_ctx1024_B4\",\n  \"dense_Q3B@0_B4_ctx128_B4\",\n  \"dense_Q3B@0_B4_ctx2048_B4\",\n  \"dense_Q3B@0_B4_ctx300_B4\",\n  \"dense_Q3B@0_B4_ctx512_B4\",\n  \"dsv2_DS@2_B2_ctx1024_B2\",\n  \"dsv2_DS@2_B2_ctx128_B2\",\n  \"dsv2_DS@2_B2_ctx2048_B2\",\n  \"dsv2_DS@2_B2_ctx300_B2\",\n  \"dsv2_DS@2_B2_ctx512_B2\",\n  \"qwen_C3@0_B2_ctx1024_B2\",\n  \"qwen_C3@0_B2_ctx128_B2\",\n  \"qwen_C3@0_B2_ctx300_B2\",\n  \"qwen_C3@0_B2_ctx512_B2\"\n ],\n \"residuals_pct\": {\n  \"A1_C3@0_B3_ctx1024_B3\": 7.7,\n  \"A1_C3@0_B4_ctx1024_B4\": 2.5,\n  \"A1_DS@2_B1_ctx1536_B1\": 2.4,\n  \"A1_DS@2_B3_ctx768_B3\": -6.6,\n  \"A1_L1B@0_B2_ctx1024_B2\": -0.9,\n  \"A1_L1B@0_B2_ctx1536_B2\": -2.1,\n  \"A1_L1B@0_B6_ctx1024_B6\": 1.2,\n  \"A1_Q3B@0_B1_ctx1536_B1\": 1.8,\n  \"A1_Q3B@0_B1_ctx768_B1\": 3.8,\n  \"A1_Q3B@0_B3_ctx1536_B3\": 1.3,\n  \"A1_Q3B@0_B3_ctx768_B3\": 2.8,\n  \"A1_Q3B@0_B8_ctx768_B8\": 0.0,\n  \"C3@2_B1\": -1.2,\n  \"C3@2_B4\": 1.3,\n  \"C3@6_B2\": -2.2,\n  \"D3B_B1\": 6.1,\n  \"D3B_B8\": -1.0,\n  \"DS@2_B1\": 9.2,\n  \"DS@2_B4\": -0.3,\n  \"V_D1_B3\": 0.7,\n  \"V_D2_B2\": 0.1,\n  \"V_D3_B6\": -4.7,\n  \"V_N1_B12\": -0.0,\n  \"V_N2_B6\": 0.2,\n  \"V_N3_B4\": 1.7,\n  \"V_Q1_B3\": 7.4,\n  \"V_Q2_B2\": -3.5,\n  \"V_Q3_B6\": 6.1,\n  \"dense_Q3B@0_B4_ctx1024_B4\": -3.3,\n  \"dense_Q3B@0_B4_ctx128_B4\": 1.2,\n  \"dense_Q3B@0_B4_ctx2048_B4\": -3.7,\n  \"dense_Q3B@0_B4_ctx300_B4\": -3.6,\n  \"dense_Q3B@0_B4_ctx512_B4\": -3.7,\n  \"dsv2_DS@2_B2_ctx1024_B2\": 0.4,\n  \"dsv2_DS@2_B2_ctx128_B2\": -1.0,\n  \"dsv2_DS@2_B2_ctx2048_B2\": 1.6,\n  \"dsv2_DS@2_B2_ctx300_B2\": -0.5,\n  \"dsv2_DS@2_B2_ctx512_B2\": -0.4,\n  \"qwen_C3@0_B2_ctx1024_B2\": -5.0,\n  \"qwen_C3@0_B2_ctx128_B2\": 0.1,\n  \"qwen_C3@0_B2_ctx300_B2\": -4.4,\n  \"qwen_C3@0_B2_ctx512_B2\": -8.7\n },\n \"note\": \"A2: fitted on ENGINE traces of already-measured configurations only (calibration set); blind test on fresh models\"\n}"
+  },
+  "attn_model_constants": {
+   "data": {
+    "constants": {
+     "BW_gqa": 170033291841.54462,
+     "BW_mla": 2083640330394.1042,
+     "L_gqa_d128": 5.613711992252334e-07,
+     "L_gqa_d64": 5.868595613459041e-07,
+     "L_mla": 7.02756908076012e-07,
+     "alpha_gqa": 0.1297402895930103,
+     "alpha_mla": 0.2896761784110749,
+     "cfix_gqa": 1.2603449385154335e-06,
+     "cfix_mla": 3.697490370204367e-05,
+     "t0": 3.7116055671284993e-06
+    },
+    "max_abs_resid_pct": 28.012723135786356,
+    "n_points": 150,
+    "note": "fitted on the isolated-kernel probe grid only (calibration); serving data never used",
+    "occupancy": {
+     "gqa": 4,
+     "mla": 3
+    },
+    "rms_log_resid": 0.07448331840362939,
+    "sms": 14,
+    "source": "results/closure/attention/probe_calibration.txt"
+   },
+   "provenance": "legacy-constant",
+   "scope": "certified-scenarios",
+   "sha256": "11e9b195582f18115aab738192e5e1e61a65f84884529805aed31bf3a13c1907",
+   "source": "tools/attn_model_constants.json",
+   "text": "{\n \"constants\": {\n  \"t0\": 3.7116055671284993e-06,\n  \"L_gqa_d128\": 5.613711992252334e-07,\n  \"L_gqa_d64\": 5.868595613459041e-07,\n  \"BW_gqa\": 170033291841.54462,\n  \"cfix_gqa\": 1.2603449385154335e-06,\n  \"L_mla\": 7.02756908076012e-07,\n  \"BW_mla\": 2083640330394.1042,\n  \"cfix_mla\": 3.697490370204367e-05,\n  \"alpha_gqa\": 0.1297402895930103,\n  \"alpha_mla\": 0.2896761784110749\n },\n \"occupancy\": {\n  \"gqa\": 4,\n  \"mla\": 3\n },\n \"sms\": 14,\n \"n_points\": 150,\n \"rms_log_resid\": 0.07448331840362939,\n \"max_abs_resid_pct\": 28.012723135786356,\n \"source\": \"results/closure/attention/probe_calibration.txt\",\n \"note\": \"fitted on the isolated-kernel probe grid only (calibration); serving data never used\"\n}"
+  },
+  "gemv_g2_constants": {
+   "data": {
+    "constants": {
+     "h": 1.1404397317200634,
+     "s_bw": 0.8870133447065071,
+     "s_chain4": 1.1127669438723886,
+     "s_chain8": 1.1709994324877133,
+     "s_fix": 1.0030392019104974,
+     "s_rate4": 0.7374968618579417,
+     "s_rate8": 0.8911097776321341
+    },
+    "max_abs_g2_pct": 21.065208044373087,
+    "n_launch_medians": 5880,
+    "note": "G2 calibration: per-launch medians of the dense engine traces (results/v4/pass_decomp) measured before G2",
+    "rms_log_g2": 0.06410585533376799,
+    "rms_log_v3": 0.11398475657438398
+   },
+   "provenance": "legacy-constant",
+   "scope": "certified-scenarios",
+   "sha256": "12364ede945fa2c1bf99312c68dab2cff81d131eabbf36777bab1bc1240db1fe",
+   "source": "tools/gemv_g2_constants.json",
+   "text": "{\n \"constants\": {\n  \"s_bw\": 0.8870133447065071,\n  \"s_fix\": 1.0030392019104974,\n  \"s_chain4\": 1.1127669438723886,\n  \"s_chain8\": 1.1709994324877133,\n  \"s_rate4\": 0.7374968618579417,\n  \"s_rate8\": 0.8911097776321341,\n  \"h\": 1.1404397317200634\n },\n \"n_launch_medians\": 5880,\n \"rms_log_v3\": 0.11398475657438398,\n \"rms_log_g2\": 0.06410585533376799,\n \"max_abs_g2_pct\": 21.065208044373087,\n \"note\": \"G2 calibration: per-launch medians of the dense engine traces (results/v4/pass_decomp) measured before G2\"\n}"
+  },
+  "gemv_g3_constants": {
+   "data": {
+    "constants": {
+     "h": 0.6966000186434258,
+     "s_bw": 0.9003105712324068,
+     "s_chain4": 0.6170975478186117,
+     "s_chain8": 1.0789762543026917,
+     "s_fix": 1.093539087031619,
+     "s_rate4": 0.8370000809290312,
+     "s_rate8": 0.9157452830208114
+    },
+    "n_launch_medians": 7344,
+    "n_traces": 36,
+    "note": "G3 calibration (in-sample): all dense engine traces before G3, launch residuals weighted by sqrt(time)",
+    "pass_level_range_g3": [
+     -7.601819442920165,
+     8.26420117653084
+    ],
+    "pass_level_rms_pct_g3": 4.401869270952912,
+    "pass_level_rms_pct_v3": 5.9381195144366155
+   },
+   "provenance": "legacy-constant",
+   "scope": "certified-scenarios",
+   "sha256": "a39bce8c378b52240e2eea411c6783d7ae9f89cd60c5e08d10211ab69e0eb861",
+   "source": "tools/gemv_g3_constants.json",
+   "text": "{\n \"constants\": {\n  \"s_bw\": 0.9003105712324068,\n  \"s_fix\": 1.093539087031619,\n  \"s_chain4\": 0.6170975478186117,\n  \"s_chain8\": 1.0789762543026917,\n  \"s_rate4\": 0.8370000809290312,\n  \"s_rate8\": 0.9157452830208114,\n  \"h\": 0.6966000186434258\n },\n \"n_launch_medians\": 7344,\n \"n_traces\": 36,\n \"pass_level_rms_pct_v3\": 5.9381195144366155,\n \"pass_level_rms_pct_g3\": 4.401869270952912,\n \"pass_level_range_g3\": [\n  -7.601819442920165,\n  8.26420117653084\n ],\n \"note\": \"G3 calibration (in-sample): all dense engine traces before G3, launch residuals weighted by sqrt(time)\"\n}"
+  },
+  "gemv_insitu_constants": {
+   "data": {
+    "max_abs_g1_pct": 24.995122285183392,
+    "n_groups": 259,
+    "note": "G1 calibration: per-(bits, N) qgemv2 group totals of all engine traces measured before G1",
+    "rms_log_g1": 0.08011627261281969,
+    "rms_log_v3": 0.10111265873566609,
+    "scalings": {
+     "s_bw": 0.9788815797681432,
+     "s_chain4": 0.774433131380134,
+     "s_chain8": 0.8082342011141465,
+     "s_fix": 1.3507607284035603,
+     "s_rate4": 1.0853341402191674,
+     "s_rate8": 1.0484188120518458
+    }
+   },
+   "provenance": "legacy-constant",
+   "scope": "certified-scenarios",
+   "sha256": "773e802f7893862cab4745d0c30010bd0d767fc1c257c934f8f861e0d5539e7b",
+   "source": "tools/gemv_insitu_constants.json",
+   "text": "{\n \"scalings\": {\n  \"s_bw\": 0.9788815797681432,\n  \"s_fix\": 1.3507607284035603,\n  \"s_chain4\": 0.774433131380134,\n  \"s_chain8\": 0.8082342011141465,\n  \"s_rate4\": 1.0853341402191674,\n  \"s_rate8\": 1.0484188120518458\n },\n \"n_groups\": 259,\n \"rms_log_v3\": 0.10111265873566609,\n \"rms_log_g1\": 0.08011627261281969,\n \"max_abs_g1_pct\": 24.995122285183392,\n \"note\": \"G1 calibration: per-(bits, N) qgemv2 group totals of all engine traces measured before G1\"\n}"
+  },
+  "gtx1650_i7-10750H": {
+   "data": {
+    "_doc": "Hardware profile (Phase 9 abstraction, 2026-10-02). Three layers kept separate: (1) HARDWARE - properties of this machine, measured by device probes or read from the system; (2) KERNEL - properties of a specific Carthage kernel ON THIS MACHINE (must be re-measured on any other hardware); (3) MODEL-EMPIRICAL - terms measured on particular models' traces (may not transfer across architectures, contexts or hardware). Every value below is specific to THIS machine: GTX 1650 4 GB laptop GPU + i7-10750H + single-channel DDR4-2933. The frozen cost models v2/v3 still read tools/hardware_gtx1650.json unchanged; this file documents the split and is the template for a second machine.",
+    "hardware": {
+     "cpu": {
+      "cores": 6,
+      "isa": "AVX2, FMA, F16C (no AVX-512, no VNNI)",
+      "model": "Intel Core i7-10750H (Comet Lake)",
+      "source": "lscpu",
+      "threads": 12
+     },
+     "cuda": {
+      "alloc_granularity": ">= 1 MiB rounds to 2 MiB multiples; small allocations pooled in 2 MiB chunks",
+      "context_mib": 53.9,
+      "source": "build/cuda_ctx_probe (results/serving/cuda_ctx_probe.txt)"
+     },
+     "dram": {
+      "config": "1 x 32 GiB DDR4 (rated 3200, configured 2933 MT/s), single channel",
+      "read_ceiling_gb_s": {
+       "1_thread": 18.3,
+       "2_3_threads": 20.7,
+       "6_threads": 19.5
+      },
+      "source": "dmidecode; build/readbw (results/econ/dram_read_ceiling.txt)",
+      "theoretical_gb_s": 23.5
+     },
+     "environment_controls": "OMP_PLACES=cores OMP_PROC_BIND=close, performance governor (restore powersave + EPP balance_performance), quiet machine",
+     "gpu": {
+      "model": "NVIDIA GeForce GTX 1650 (TU117, laptop)",
+      "sm_clock_max_mhz": 1785,
+      "sm_clock_under_load_mhz": 1768,
+      "sms": 14,
+      "source": "nvidia-smi; tools/gemv_probe.py (ncu); results/jitter",
+      "tensor_cores": false,
+      "vram_mib": 4096,
+      "vram_read_gb_s": 186.0
+     },
+     "pcie": {
+      "h2d_pinned_gb_s": 6.44,
+      "link": "gen3, running x8 (card capable of x16; LnkSta 'downgraded' - laptop wiring)",
+      "source": "nvidia-smi pcie.link.*, lspci LnkCap/LnkSta; results/qwen15moe.txt B2"
+     },
+     "power": {
+      "gpu_energy_counter": false,
+      "gpu_power_sampling": "nvidia-smi power.draw at 100 ms",
+      "rapl_zones": [
+       "package-0",
+       "core",
+       "uncore",
+       "dram"
+      ],
+      "wall_power": "not measured"
+     }
+    },
+    "kernel": {
+     "cpu_expert": {
+      "bw_bytes_s_by_group_sym": "tools/hardware_gtx1650.json 'cpu_v3'",
+      "co_limited": "compute from cache ~0.25 ms/expert == memory at ceiling ~0.25 ms; measured 0.33 ms (results/econ/cpu_expert_profile.md)",
+      "t_row_per_mac_s": "tools/hardware_gtx1650.json 'cpu_v3'"
+     },
+     "gemv": {
+      "provenance": "kernel",
+      "source": "tools/hardware_gtx1650.json 'gemv' (probe-derived templates, rates, chain term)"
+     },
+     "moe_handoff": {
+      "source": "tools/hardware_gtx1650.json 'moe_handoff' (build/handoff_probe)"
+     }
+    },
+    "machine_id": "laptop-gtx1650-i7-10750H",
+    "model_empirical": {
+     "attention_gqa": {
+      "source": "tools/hardware_gtx1650.json 'attention' (4 dense traces, ctx 300)"
+     },
+     "attention_mla": {
+      "source": "tools/hardware_gtx1650.json 'mla_attention' (MiniCPM3 trace; heads x latent transfer hypothesis)"
+     },
+     "deployment_tails": {
+      "dense_p95_over_p50": 1.002,
+      "moe_p95_over_p50": 1.15,
+      "source": "results/latency/report.md"
+     },
+     "other_per_layer": {
+      "source": "tools/hardware_gtx1650.json 'other_per_layer'"
+     },
+     "routing": {
+      "qwen15moe": "results/routing_qwen15moe_train.json (popularity p_e per layer; independent model validated on realistic users)"
+     }
+    },
+    "second_machine_checklist": [
+     "re-run every HARDWARE probe (readbw, cuda_ctx_probe, PCIe, nvidia-smi facts)",
+     "re-measure every KERNEL entry (gemv_probe + ncu, bwtest group/rows, handoff_probe)",
+     "re-trace MODEL-EMPIRICAL terms (vprof per-kernel classes) before trusting them",
+     "only then make blind predictions on the new machine"
+    ]
+   },
+   "provenance": "legacy-constant",
+   "scope": "certified-scenarios",
+   "sha256": "8f46dab4ffccf82ae6a29bf2f018cc2e4a49b09421b01a4c36877335d10741ee",
+   "source": "tools/hardware_profiles/gtx1650_i7-10750H.json",
+   "text": "{\n \"_doc\": \"Hardware profile (Phase 9 abstraction, 2026-10-02). Three layers kept separate: (1) HARDWARE - properties of this machine, measured by device probes or read from the system; (2) KERNEL - properties of a specific Carthage kernel ON THIS MACHINE (must be re-measured on any other hardware); (3) MODEL-EMPIRICAL - terms measured on particular models' traces (may not transfer across architectures, contexts or hardware). Every value below is specific to THIS machine: GTX 1650 4 GB laptop GPU + i7-10750H + single-channel DDR4-2933. The frozen cost models v2/v3 still read tools/hardware_gtx1650.json unchanged; this file documents the split and is the template for a second machine.\",\n \"machine_id\": \"laptop-gtx1650-i7-10750H\",\n \"hardware\": {\n  \"cpu\": {\n   \"model\": \"Intel Core i7-10750H (Comet Lake)\",\n   \"cores\": 6,\n   \"threads\": 12,\n   \"isa\": \"AVX2, FMA, F16C (no AVX-512, no VNNI)\",\n   \"source\": \"lscpu\"\n  },\n  \"dram\": {\n   \"config\": \"1 x 32 GiB DDR4 (rated 3200, configured 2933 MT/s), single channel\",\n   \"theoretical_gb_s\": 23.5,\n   \"read_ceiling_gb_s\": {\n    \"1_thread\": 18.3,\n    \"2_3_threads\": 20.7,\n    \"6_threads\": 19.5\n   },\n   \"source\": \"dmidecode; build/readbw (results/econ/dram_read_ceiling.txt)\"\n  },\n  \"gpu\": {\n   \"model\": \"NVIDIA GeForce GTX 1650 (TU117, laptop)\",\n   \"sms\": 14,\n   \"vram_mib\": 4096,\n   \"tensor_cores\": false,\n   \"vram_read_gb_s\": 186.0,\n   \"sm_clock_max_mhz\": 1785,\n   \"sm_clock_under_load_mhz\": 1768,\n   \"source\": \"nvidia-smi; tools/gemv_probe.py (ncu); results/jitter\"\n  },\n  \"pcie\": {\n   \"link\": \"gen3, running x8 (card capable of x16; LnkSta 'downgraded' - laptop wiring)\",\n   \"h2d_pinned_gb_s\": 6.44,\n   \"source\": \"nvidia-smi pcie.link.*, lspci LnkCap/LnkSta; results/qwen15moe.txt B2\"\n  },\n  \"power\": {\n   \"rapl_zones\": [\n    \"package-0\",\n    \"core\",\n    \"uncore\",\n    \"dram\"\n   ],\n   \"gpu_energy_counter\": false,\n   \"gpu_power_sampling\": \"nvidia-smi power.draw at 100 ms\",\n   \"wall_power\": \"not measured\"\n  },\n  \"cuda\": {\n   \"context_mib\": 53.9,\n   \"alloc_granularity\": \">= 1 MiB rounds to 2 MiB multiples; small allocations pooled in 2 MiB chunks\",\n   \"source\": \"build/cuda_ctx_probe (results/serving/cuda_ctx_probe.txt)\"\n  },\n  \"environment_controls\": \"OMP_PLACES=cores OMP_PROC_BIND=close, performance governor (restore powersave + EPP balance_performance), quiet machine\"\n },\n \"kernel\": {\n  \"gemv\": {\n   \"source\": \"tools/hardware_gtx1650.json 'gemv' (probe-derived templates, rates, chain term)\",\n   \"provenance\": \"kernel\"\n  },\n  \"cpu_expert\": {\n   \"bw_bytes_s_by_group_sym\": \"tools/hardware_gtx1650.json 'cpu_v3'\",\n   \"t_row_per_mac_s\": \"tools/hardware_gtx1650.json 'cpu_v3'\",\n   \"co_limited\": \"compute from cache ~0.25 ms/expert == memory at ceiling ~0.25 ms; measured 0.33 ms (results/econ/cpu_expert_profile.md)\"\n  },\n  \"moe_handoff\": {\n   \"source\": \"tools/hardware_gtx1650.json 'moe_handoff' (build/handoff_probe)\"\n  }\n },\n \"model_empirical\": {\n  \"attention_gqa\": {\n   \"source\": \"tools/hardware_gtx1650.json 'attention' (4 dense traces, ctx 300)\"\n  },\n  \"attention_mla\": {\n   \"source\": \"tools/hardware_gtx1650.json 'mla_attention' (MiniCPM3 trace; heads x latent transfer hypothesis)\"\n  },\n  \"other_per_layer\": {\n   \"source\": \"tools/hardware_gtx1650.json 'other_per_layer'\"\n  },\n  \"routing\": {\n   \"qwen15moe\": \"results/routing_qwen15moe_train.json (popularity p_e per layer; independent model validated on realistic users)\"\n  },\n  \"deployment_tails\": {\n   \"moe_p95_over_p50\": 1.15,\n   \"dense_p95_over_p50\": 1.002,\n   \"source\": \"results/latency/report.md\"\n  }\n },\n \"second_machine_checklist\": [\n  \"re-run every HARDWARE probe (readbw, cuda_ctx_probe, PCIe, nvidia-smi facts)\",\n  \"re-measure every KERNEL entry (gemv_probe + ncu, bwtest group/rows, handoff_probe)\",\n  \"re-trace MODEL-EMPIRICAL terms (vprof per-kernel classes) before trusting them\",\n  \"only then make blind predictions on the new machine\"\n ]\n}"
+  },
+  "hardware_gtx1650": {
+   "data": {
+    "attention": {
+     "calib_ctx": 300,
+     "ctx_exp": 0.0,
+     "provenance": "implementation-empirical (GQA decode_attention; nsys traces of 4 dense models at ctx 300)",
+     "source": "tools/vprof_analyze.py calib results/vprof <3 dense + smollm2>: attention/layer = t_lat + t_head_row * q_heads * K",
+     "t_head_row_s": 2.8026600087156726e-07,
+     "t_lat_s": 1.897659236402128e-05
+    },
+    "cpu": {
+     "dram_bw_bytes_s": 14060000000.0,
+     "provenance": "kernel",
+     "source": "build/bwtest 80 2048 1408 4 {0,1}, 2026-09-30: CPU experts alone 13.44-14.22 GB/s (median 14.06) - replaces the older 14.4 ledger value"
+    },
+    "cpu_v3": {
+     "bw_bytes_s": {
+      "128": {
+       "asym": 14040000000.0,
+       "sym": 14080000000.0
+      },
+      "64": {
+       "asym": 12710000000.0,
+       "sym": 13070000000.0
+      }
+     },
+     "provenance": "kernel",
+     "source": "build/bwtest (group, symmetric, rows parameters): results/bwtest_group_sym.txt (median of 3 per cell), results/bwtest_rows.txt (rows 1..16, least squares T(r) - T(1) = (r-1) t_row; additive hypothesis A of docs/COSTMODEL_V3.md; overlapped B rejected at r=2, -26%). t_row per multiply-accumulate of one expert (3 H I) so it scales to other shapes",
+     "t_row_per_mac_s": {
+      "128": 1.1133e-11,
+      "64": 1.1349e-11
+     }
+    },
+    "device": "GTX 1650 4 GB (TU117, 14 SMs), i7-10750H, 32 GB single-channel DDR4-2933, PCIe gen3 x8",
+    "gemv": {
+     "bw_bytes_s": 185900534010.6639,
+     "chain_s_per_k": {
+      "4": 1.4e-09,
+      "8": 2e-09
+     },
+     "chain_source": "v2: grid search on the 98 M=1 ncu (cold-cache) probe points, results/gemv_probe_all.points.txt: T = t_fixed + max(bytes/BW, chain*k); each block walks k serially, which dominates small grids (p90 24.5% -> 13.7%)",
+     "cols_per_block": 64,
+     "provenance": "kernel (bw_bytes_s: hardware-level DRAM->SM rate as seen by this kernel)",
+     "sms": 14,
+     "source": "tools/gemv_probe.py profile results/gemv_probe_ncu.csv results/gemv_probe_graph_times.txt orig results/gemv_probe_small_ncu.csv results/gemv_probe_small_graph_times.txt small: ncu instructions / DRAM bytes + CUDA-graph timings",
+     "t_fixed_s": 4.4e-06,
+     "templates": [
+      {
+       "bits": 4,
+       "blocks_per_sm": 4,
+       "inst_a": 0.038646881259619896,
+       "inst_b": 0.029800887605050667,
+       "max_rows": 1,
+       "rate_inst_s": 52038336940.196754
+      },
+      {
+       "bits": 4,
+       "blocks_per_sm": 4,
+       "inst_a": 0.07238022759738068,
+       "inst_b": 0.029800887605050667,
+       "max_rows": 2,
+       "rate_inst_s": 52038336940.196754
+      },
+      {
+       "bits": 4,
+       "blocks_per_sm": 4,
+       "inst_a": 0.07201640696325165,
+       "inst_b": 0.029800887605050667,
+       "max_rows": 4,
+       "rate_inst_s": 52038336940.196754
+      },
+      {
+       "bits": 4,
+       "blocks_per_sm": 3,
+       "inst_a": 0.07445136052067566,
+       "inst_b": 0.029800887605050667,
+       "max_rows": 8,
+       "rate_inst_s": 52928024305.4892
+      },
+      {
+       "bits": 4,
+       "blocks_per_sm": 2,
+       "inst_a": 0.10160332430193755,
+       "inst_b": 0.01694110010330478,
+       "max_rows": 16,
+       "rate_inst_s": 38579510650.87484
+      },
+      {
+       "bits": 8,
+       "blocks_per_sm": 4,
+       "inst_a": 0.0613721453437021,
+       "inst_b": 0.018061951645968466,
+       "max_rows": 1,
+       "rate_inst_s": 35222245426.97938
+      },
+      {
+       "bits": 8,
+       "blocks_per_sm": 3,
+       "inst_a": 0.09325237824356972,
+       "inst_b": 0.018061951645968466,
+       "max_rows": 2,
+       "rate_inst_s": 35222245426.97938
+      },
+      {
+       "bits": 8,
+       "blocks_per_sm": 3,
+       "inst_a": 0.10151323243806018,
+       "inst_b": 0.018061951645968466,
+       "max_rows": 4,
+       "rate_inst_s": 35222245426.97938
+      },
+      {
+       "bits": 8,
+       "blocks_per_sm": 2,
+       "inst_a": 0.10305236733181297,
+       "inst_b": 0.018061951645968466,
+       "max_rows": 8,
+       "rate_inst_s": 35222245426.97938
+      },
+      {
+       "bits": 8,
+       "blocks_per_sm": 2,
+       "inst_a": 0.11837545473062494,
+       "inst_b": 0.016975977335447628,
+       "max_rows": 16,
+       "rate_inst_s": 37032638646.22316
+      }
+     ]
+    },
+    "mla_attention": {
+     "provenance": "implementation-empirical (mla_attention_kernel; MiniCPM3 trace only, ctx 300)",
+     "source": "results/vprof_mla: per layer 7.50 us + 37.07 us*K; transfer HYPOTHESIS: per-row cost proportional to heads x (kv_lora_rank + qk_rope) (absorbed attention over the shared latent cache) -> 3.218 ps per head*dim per row",
+     "t_fixed_s": 7.5e-06,
+     "t_headdim_row_s": 3.218e-12
+    },
+    "moe_handoff": {
+     "cpu_layer_row_s": 2.44e-06,
+     "cpu_layer_s": 1.08e-05,
+     "gpu_layer_s": 8.5e-06,
+     "provenance": "hardware+implementation (probe of the engine's per-layer sequence)",
+     "source": "build/handoff_probe (native/handoff_probe.cu), results/handoff_probe.txt: GPU layer 8.4-8.8 us flat in M; CPU layer 10.8 us at M=1 -> 47.4 at M=16 (fp16 h down, fp32 out up)"
+    },
+    "other_per_layer": {
+     "provenance": "implementation-empirical (4 dense traces incl. smollm2-360m)",
+     "source": "tools/vprof_analyze.py calib: other/layer = t_fixed + t_elem * width + t_elem_row * width * K, width = hidden + intermediate (v2: the floor scales with width)",
+     "t_elem_row_s": 3.385845259355608e-10,
+     "t_elem_s": 1.1773016525580897e-09,
+     "t_fixed_s": 2.05460707727202e-05
+    },
+    "pass_fixed_s": 0.0,
+    "pcie": {
+     "h2d_bytes_s": 6440000000.0,
+     "provenance": "hardware",
+     "source": "results/qwen15moe.txt B2: pinned THP host memory"
+    },
+    "provenance_classes": {
+     "hardware": "device property measured by a probe (bandwidths, SM count, clocks)",
+     "implementation-empirical": "engine-level term measured on specific models' traces; NOT a hardware constant, may not transfer across architectures or context lengths",
+     "kernel": "property of one Carthage kernel on this device, from counters/timings of that kernel in isolation"
+    },
+    "vram_v3": {
+     "overhead_mib_gpu_layers": 413.1,
+     "overhead_mib_no_gpu_layers": 499.1,
+     "provenance": "implementation-empirical",
+     "source": "bench VRAM on qwen15moe-matched (calibration recipe): 0 layers 2026.1, 2 layers 2494.1, 4 layers 3048.1 MiB; slope 277.0 MiB/layer ~ slot_bytes x E (278.4); intercept for >0 layers 413.1"
+    }
+   },
+   "provenance": "legacy-constant",
+   "scope": "certified-scenarios",
+   "sha256": "2c7993c44c3cd93b1ace1492c170f5acaecd5b6defb012b8427edebe5bd7831e",
+   "source": "tools/hardware_gtx1650.json",
+   "text": "{\n \"device\": \"GTX 1650 4 GB (TU117, 14 SMs), i7-10750H, 32 GB single-channel DDR4-2933, PCIe gen3 x8\",\n \"gemv\": {\n  \"bw_bytes_s\": 185900534010.6639,\n  \"t_fixed_s\": 4.4e-06,\n  \"sms\": 14,\n  \"cols_per_block\": 64,\n  \"templates\": [\n   {\n    \"bits\": 4,\n    \"max_rows\": 1,\n    \"inst_a\": 0.038646881259619896,\n    \"inst_b\": 0.029800887605050667,\n    \"rate_inst_s\": 52038336940.196754,\n    \"blocks_per_sm\": 4\n   },\n   {\n    \"bits\": 4,\n    \"max_rows\": 2,\n    \"inst_a\": 0.07238022759738068,\n    \"inst_b\": 0.029800887605050667,\n    \"rate_inst_s\": 52038336940.196754,\n    \"blocks_per_sm\": 4\n   },\n   {\n    \"bits\": 4,\n    \"max_rows\": 4,\n    \"inst_a\": 0.07201640696325165,\n    \"inst_b\": 0.029800887605050667,\n    \"rate_inst_s\": 52038336940.196754,\n    \"blocks_per_sm\": 4\n   },\n   {\n    \"bits\": 4,\n    \"max_rows\": 8,\n    \"inst_a\": 0.07445136052067566,\n    \"inst_b\": 0.029800887605050667,\n    \"rate_inst_s\": 52928024305.4892,\n    \"blocks_per_sm\": 3\n   },\n   {\n    \"bits\": 4,\n    \"max_rows\": 16,\n    \"inst_a\": 0.10160332430193755,\n    \"inst_b\": 0.01694110010330478,\n    \"rate_inst_s\": 38579510650.87484,\n    \"blocks_per_sm\": 2\n   },\n   {\n    \"bits\": 8,\n    \"max_rows\": 1,\n    \"inst_a\": 0.0613721453437021,\n    \"inst_b\": 0.018061951645968466,\n    \"rate_inst_s\": 35222245426.97938,\n    \"blocks_per_sm\": 4\n   },\n   {\n    \"bits\": 8,\n    \"max_rows\": 2,\n    \"inst_a\": 0.09325237824356972,\n    \"inst_b\": 0.018061951645968466,\n    \"rate_inst_s\": 35222245426.97938,\n    \"blocks_per_sm\": 3\n   },\n   {\n    \"bits\": 8,\n    \"max_rows\": 4,\n    \"inst_a\": 0.10151323243806018,\n    \"inst_b\": 0.018061951645968466,\n    \"rate_inst_s\": 35222245426.97938,\n    \"blocks_per_sm\": 3\n   },\n   {\n    \"bits\": 8,\n    \"max_rows\": 8,\n    \"inst_a\": 0.10305236733181297,\n    \"inst_b\": 0.018061951645968466,\n    \"rate_inst_s\": 35222245426.97938,\n    \"blocks_per_sm\": 2\n   },\n   {\n    \"bits\": 8,\n    \"max_rows\": 16,\n    \"inst_a\": 0.11837545473062494,\n    \"inst_b\": 0.016975977335447628,\n    \"rate_inst_s\": 37032638646.22316,\n    \"blocks_per_sm\": 2\n   }\n  ],\n  \"source\": \"tools/gemv_probe.py profile results/gemv_probe_ncu.csv results/gemv_probe_graph_times.txt orig results/gemv_probe_small_ncu.csv results/gemv_probe_small_graph_times.txt small: ncu instructions / DRAM bytes + CUDA-graph timings\",\n  \"provenance\": \"kernel (bw_bytes_s: hardware-level DRAM->SM rate as seen by this kernel)\",\n  \"chain_s_per_k\": {\n   \"4\": 1.4e-09,\n   \"8\": 2e-09\n  },\n  \"chain_source\": \"v2: grid search on the 98 M=1 ncu (cold-cache) probe points, results/gemv_probe_all.points.txt: T = t_fixed + max(bytes/BW, chain*k); each block walks k serially, which dominates small grids (p90 24.5% -> 13.7%)\"\n },\n \"attention\": {\n  \"t_lat_s\": 1.897659236402128e-05,\n  \"t_head_row_s\": 2.8026600087156726e-07,\n  \"calib_ctx\": 300,\n  \"ctx_exp\": 0.0,\n  \"provenance\": \"implementation-empirical (GQA decode_attention; nsys traces of 4 dense models at ctx 300)\",\n  \"source\": \"tools/vprof_analyze.py calib results/vprof <3 dense + smollm2>: attention/layer = t_lat + t_head_row * q_heads * K\"\n },\n \"other_per_layer\": {\n  \"t_fixed_s\": 2.05460707727202e-05,\n  \"t_elem_s\": 1.1773016525580897e-09,\n  \"t_elem_row_s\": 3.385845259355608e-10,\n  \"provenance\": \"implementation-empirical (4 dense traces incl. smollm2-360m)\",\n  \"source\": \"tools/vprof_analyze.py calib: other/layer = t_fixed + t_elem * width + t_elem_row * width * K, width = hidden + intermediate (v2: the floor scales with width)\"\n },\n \"cpu\": {\n  \"dram_bw_bytes_s\": 14060000000.0,\n  \"provenance\": \"kernel\",\n  \"source\": \"build/bwtest 80 2048 1408 4 {0,1}, 2026-09-30: CPU experts alone 13.44-14.22 GB/s (median 14.06) - replaces the older 14.4 ledger value\"\n },\n \"pcie\": {\n  \"h2d_bytes_s\": 6440000000.0,\n  \"source\": \"results/qwen15moe.txt B2: pinned THP host memory\",\n  \"provenance\": \"hardware\"\n },\n \"pass_fixed_s\": 0.0,\n \"provenance_classes\": {\n  \"hardware\": \"device property measured by a probe (bandwidths, SM count, clocks)\",\n  \"kernel\": \"property of one Carthage kernel on this device, from counters/timings of that kernel in isolation\",\n  \"implementation-empirical\": \"engine-level term measured on specific models' traces; NOT a hardware constant, may not transfer across architectures or context lengths\"\n },\n \"mla_attention\": {\n  \"t_fixed_s\": 7.5e-06,\n  \"t_headdim_row_s\": 3.218e-12,\n  \"provenance\": \"implementation-empirical (mla_attention_kernel; MiniCPM3 trace only, ctx 300)\",\n  \"source\": \"results/vprof_mla: per layer 7.50 us + 37.07 us*K; transfer HYPOTHESIS: per-row cost proportional to heads x (kv_lora_rank + qk_rope) (absorbed attention over the shared latent cache) -> 3.218 ps per head*dim per row\"\n },\n \"moe_handoff\": {\n  \"gpu_layer_s\": 8.5e-06,\n  \"cpu_layer_s\": 1.08e-05,\n  \"cpu_layer_row_s\": 2.44e-06,\n  \"provenance\": \"hardware+implementation (probe of the engine's per-layer sequence)\",\n  \"source\": \"build/handoff_probe (native/handoff_probe.cu), results/handoff_probe.txt: GPU layer 8.4-8.8 us flat in M; CPU layer 10.8 us at M=1 -> 47.4 at M=16 (fp16 h down, fp32 out up)\"\n },\n \"cpu_v3\": {\n  \"bw_bytes_s\": {\n   \"64\": {\n    \"asym\": 12710000000.0,\n    \"sym\": 13070000000.0\n   },\n   \"128\": {\n    \"asym\": 14040000000.0,\n    \"sym\": 14080000000.0\n   }\n  },\n  \"t_row_per_mac_s\": {\n   \"64\": 1.1349e-11,\n   \"128\": 1.1133e-11\n  },\n  \"provenance\": \"kernel\",\n  \"source\": \"build/bwtest (group, symmetric, rows parameters): results/bwtest_group_sym.txt (median of 3 per cell), results/bwtest_rows.txt (rows 1..16, least squares T(r) - T(1) = (r-1) t_row; additive hypothesis A of docs/COSTMODEL_V3.md; overlapped B rejected at r=2, -26%). t_row per multiply-accumulate of one expert (3 H I) so it scales to other shapes\"\n },\n \"vram_v3\": {\n  \"overhead_mib_gpu_layers\": 413.1,\n  \"overhead_mib_no_gpu_layers\": 499.1,\n  \"provenance\": \"implementation-empirical\",\n  \"source\": \"bench VRAM on qwen15moe-matched (calibration recipe): 0 layers 2026.1, 2 layers 2494.1, 4 layers 3048.1 MiB; slope 277.0 MiB/layer ~ slot_bytes x E (278.4); intercept for >0 layers 413.1\"\n }\n}"
+  },
+  "hardware_gtx1650_v4": {
+   "data": {
+    "calibration_set": {
+     "cpu": "results/v4/cpu_cal (C3 / C3g64 n_gpu=2, B 1/2/4/8; matrix R 1/2/4/8)",
+     "routing": "results/v4/routing_qwen_p_train.json",
+     "traces": [
+      "C3@2_B1",
+      "C3@2_B4",
+      "C3@6_B2"
+     ]
+    },
+    "cpu_expert": {
+     "bw_eng_bytes_s": {
+      "128": 14088632754.498978,
+      "64": 13543333945.26918
+     },
+     "c0_s": {
+      "128": 0.00017584937499999986,
+      "64": 0.00020819812499999998
+     },
+     "c_row_s": 9.199078125000001e-05,
+     "mac_ref": 8650752,
+     "provenance": "kernel on the engine path: BW = logical bytes / engine moe_cpu timer at B=1 (exact bytes from route dumps); c0, c_row = compute line of the cpuexp rows matrix (R = 4, 8) on engine memory"
+    },
+    "handoff": {
+     "a_s": 2.060904202741722e-05,
+     "b_s": 3.5192634499759533e-06,
+     "points_s": {
+      "C3@2_B1": 1.910316666666685e-05,
+      "C3@2_B4": 3.0413894696969887e-05,
+      "C3@6_B2": 2.6387118518518702e-05
+     },
+     "provenance": "per CPU MoE layer: D2H + H2D copies + GPU idle of the CPU phase - engine moe_cpu timer"
+    },
+    "mla_attention": {
+     "provenance": "v3 MiniCPM3 trace (results/vprof_mla: 37.07 us per row / (40 heads x 288)); v3 stored 3.218e-12 s (units error x1000) - corrected; fixed term unchanged (transfer UNTESTED)",
+     "t_fixed_s": 7.5e-06,
+     "t_hd_s": 3.218e-09
+    },
+    "model": "cost model v4 constants (GTX 1650 / i7-10750H); v3 constants are read from tools/hardware_gtx1650.json unchanged",
+    "moe_gpu": {
+     "bw_bytes_s": 109870416981.79893,
+     "provenance": "grouped expert kernels: expected union bytes / traced kernel time (gate_up + down + combine) over the calibration traces"
+    },
+    "moe_other": {
+     "a_s": 6.350208081692476e-05,
+     "b_s": 3.4936571007355383e-06,
+     "points_s": {
+      "C3@2_B1": 6.296913865422635e-05,
+      "C3@2_B4": 7.371658103778213e-05,
+      "C3@6_B2": 6.779515116170789e-05
+     },
+     "provenance": "implementation-empirical: trace 'other' (small kernels + launch gaps) minus v3 dense other, per MoE layer, a + b (B - 1) over the calibration traces"
+    },
+    "sigma_rel": {
+     "attention": 0.15,
+     "gemv": 0.04,
+     "mla_extra": 0.3,
+     "moe_cpu": 0.06,
+     "moe_gpu": 0.15,
+     "moe_handoff": 0.3,
+     "other": 0.15,
+     "provenance": "ASSUMED from calibration evidence: moe_cpu = session drift of the engine rate (4-9%, results/v4/cpu_expert_findings.md); gemv = trace check +-3%; others = spread of the calibration points around the a + b (B - 1) lines and untested transfers (MLA fixed term)"
+    }
+   },
+   "provenance": "legacy-constant",
+   "scope": "certified-scenarios",
+   "sha256": "93f4d5d3777eb8aa35db1a7b50da61d645490c22ae5d75ffed5e505aecfd17dc",
+   "source": "tools/hardware_gtx1650_v4.json",
+   "text": "{\n \"model\": \"cost model v4 constants (GTX 1650 / i7-10750H); v3 constants are read from tools/hardware_gtx1650.json unchanged\",\n \"calibration_set\": {\n  \"cpu\": \"results/v4/cpu_cal (C3 / C3g64 n_gpu=2, B 1/2/4/8; matrix R 1/2/4/8)\",\n  \"traces\": [\n   \"C3@2_B1\",\n   \"C3@2_B4\",\n   \"C3@6_B2\"\n  ],\n  \"routing\": \"results/v4/routing_qwen_p_train.json\"\n },\n \"cpu_expert\": {\n  \"bw_eng_bytes_s\": {\n   \"128\": 14088632754.498978,\n   \"64\": 13543333945.26918\n  },\n  \"c0_s\": {\n   \"128\": 0.00017584937499999986,\n   \"64\": 0.00020819812499999998\n  },\n  \"c_row_s\": 9.199078125000001e-05,\n  \"mac_ref\": 8650752,\n  \"provenance\": \"kernel on the engine path: BW = logical bytes / engine moe_cpu timer at B=1 (exact bytes from route dumps); c0, c_row = compute line of the cpuexp rows matrix (R = 4, 8) on engine memory\"\n },\n \"mla_attention\": {\n  \"t_fixed_s\": 7.5e-06,\n  \"t_hd_s\": 3.218e-09,\n  \"provenance\": \"v3 MiniCPM3 trace (results/vprof_mla: 37.07 us per row / (40 heads x 288)); v3 stored 3.218e-12 s (units error x1000) - corrected; fixed term unchanged (transfer UNTESTED)\"\n },\n \"moe_other\": {\n  \"a_s\": 6.350208081692476e-05,\n  \"b_s\": 3.4936571007355383e-06,\n  \"points_s\": {\n   \"C3@2_B1\": 6.296913865422635e-05,\n   \"C3@2_B4\": 7.371658103778213e-05,\n   \"C3@6_B2\": 6.779515116170789e-05\n  },\n  \"provenance\": \"implementation-empirical: trace 'other' (small kernels + launch gaps) minus v3 dense other, per MoE layer, a + b (B - 1) over the calibration traces\"\n },\n \"moe_gpu\": {\n  \"bw_bytes_s\": 109870416981.79893,\n  \"provenance\": \"grouped expert kernels: expected union bytes / traced kernel time (gate_up + down + combine) over the calibration traces\"\n },\n \"handoff\": {\n  \"a_s\": 2.060904202741722e-05,\n  \"b_s\": 3.5192634499759533e-06,\n  \"points_s\": {\n   \"C3@2_B1\": 1.910316666666685e-05,\n   \"C3@2_B4\": 3.0413894696969887e-05,\n   \"C3@6_B2\": 2.6387118518518702e-05\n  },\n  \"provenance\": \"per CPU MoE layer: D2H + H2D copies + GPU idle of the CPU phase - engine moe_cpu timer\"\n },\n \"sigma_rel\": {\n  \"gemv\": 0.04,\n  \"attention\": 0.15,\n  \"other\": 0.15,\n  \"moe_gpu\": 0.15,\n  \"moe_handoff\": 0.3,\n  \"moe_cpu\": 0.06,\n  \"mla_extra\": 0.3,\n  \"provenance\": \"ASSUMED from calibration evidence: moe_cpu = session drift of the engine rate (4-9%, results/v4/cpu_expert_findings.md); gemv = trace check +-3%; others = spread of the calibration points around the a + b (B - 1) lines and untested transfers (MLA fixed term)\"\n }\n}"
+  },
+  "inventory_constants": {
+   "data": {
+    "gap_delta_us_per_sync": 25.04029506833184,
+    "gap_eps_us_per_launch": 0.3672319265368822,
+    "kinds": {
+     "act": {
+      "a_us": 1.5604229449529492,
+      "b_us_per_unit": 6.493418401736063e-05,
+      "geometry": "elem",
+      "n": 54,
+      "rms_rel": 0.083402909266922
+     },
+     "add": {
+      "a_us": 1.4747095616836337,
+      "b_us_per_unit": 3.505375423404066e-05,
+      "geometry": "elem",
+      "n": 54,
+      "rms_rel": 0.05243946534540764
+     },
+     "add_gated": {
+      "a_us": 1.6725534925033683,
+      "b_us_per_unit": 6.246635833437653e-05,
+      "geometry": "elem",
+      "n": 13,
+      "rms_rel": 0.018620989641146092
+     },
+     "argmax": {
+      "a_us": 3.8974322369013485,
+      "b_us_per_unit": 1.7838821976629832e-05,
+      "geometry": "elem",
+      "n": 54,
+      "rms_rel": 0.07701172762359185
+     },
+     "embed": {
+      "a_us": 3.031639340048422,
+      "b_us_per_unit": 0.0001770802584567938,
+      "geometry": "elem",
+      "n": 54,
+      "rms_rel": 0.24383670583309663
+     },
+     "f32_to_f16": {
+      "a_us": 1.059036297363397,
+      "b_us_per_unit": 3.1863062798765574e-05,
+      "geometry": "elem",
+      "n": 26,
+      "rms_rel": 0.027030274403214247
+     },
+     "gate_sigmoid": {
+      "a_us": 2.567879869363233,
+      "b_us_per_unit": 3.20540974785404e-05,
+      "geometry": "elem",
+      "n": 13,
+      "rms_rel": 0.01752104532168638
+     },
+     "norm": {
+      "a_us": 2.5490329170483954,
+      "b_us_per_unit": 0.0001274353408337943,
+      "geometry": "row",
+      "n": 54,
+      "rms_rel": 0.053346247070020794
+     },
+     "quantize": {
+      "a_us": 0.47095169697908273,
+      "b_us_per_unit": 0.002165524222724017,
+      "geometry": "row",
+      "n": 54,
+      "rms_rel": 0.1211071830513976
+     },
+     "quantize_rot": {
+      "a_us": 1.9590165840569356,
+      "b_us_per_unit": 0.0015365209561691371,
+      "geometry": "row",
+      "n": 23,
+      "rms_rel": 0.16426079896388576
+     },
+     "rope": {
+      "a_us": 2.1566242496548513,
+      "b_us_per_unit": 0.00013893871665554038,
+      "geometry": "row",
+      "n": 41,
+      "rms_rel": 0.0903609667958314
+     },
+     "route": {
+      "a_us": 0.0,
+      "b_us_per_unit": 9.762958587710164e-05,
+      "geometry": "row",
+      "n": 26,
+      "rms_rel": 0.12882930749157478
+     },
+     "scale": {
+      "a_us": 0.0,
+      "b_us_per_unit": 0.000711115632233786,
+      "geometry": "row",
+      "n": 1,
+      "rms_rel": 0.0
+     }
+    },
+    "n_traces": 54,
+    "note": "O2 calibration on the engine traces in results/v4/pass_decomp (all measured before O2)"
+   },
+   "provenance": "legacy-constant",
+   "scope": "certified-scenarios",
+   "sha256": "e2dea7ab09586673d066f51b9bf891840408c97bb05a4641b0da495d18c94c58",
+   "source": "tools/inventory_constants.json",
+   "text": "{\n \"kinds\": {\n  \"embed\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 3.031639340048422,\n   \"b_us_per_unit\": 0.0001770802584567938,\n   \"n\": 54,\n   \"rms_rel\": 0.24383670583309663\n  },\n  \"norm\": {\n   \"geometry\": \"row\",\n   \"a_us\": 2.5490329170483954,\n   \"b_us_per_unit\": 0.0001274353408337943,\n   \"n\": 54,\n   \"rms_rel\": 0.053346247070020794\n  },\n  \"quantize\": {\n   \"geometry\": \"row\",\n   \"a_us\": 0.47095169697908273,\n   \"b_us_per_unit\": 0.002165524222724017,\n   \"n\": 54,\n   \"rms_rel\": 0.1211071830513976\n  },\n  \"rope\": {\n   \"geometry\": \"row\",\n   \"a_us\": 2.1566242496548513,\n   \"b_us_per_unit\": 0.00013893871665554038,\n   \"n\": 41,\n   \"rms_rel\": 0.0903609667958314\n  },\n  \"add\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 1.4747095616836337,\n   \"b_us_per_unit\": 3.505375423404066e-05,\n   \"n\": 54,\n   \"rms_rel\": 0.05243946534540764\n  },\n  \"route\": {\n   \"geometry\": \"row\",\n   \"a_us\": 0.0,\n   \"b_us_per_unit\": 9.762958587710164e-05,\n   \"n\": 26,\n   \"rms_rel\": 0.12882930749157478\n  },\n  \"f32_to_f16\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 1.059036297363397,\n   \"b_us_per_unit\": 3.1863062798765574e-05,\n   \"n\": 26,\n   \"rms_rel\": 0.027030274403214247\n  },\n  \"act\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 1.5604229449529492,\n   \"b_us_per_unit\": 6.493418401736063e-05,\n   \"n\": 54,\n   \"rms_rel\": 0.083402909266922\n  },\n  \"gate_sigmoid\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 2.567879869363233,\n   \"b_us_per_unit\": 3.20540974785404e-05,\n   \"n\": 13,\n   \"rms_rel\": 0.01752104532168638\n  },\n  \"add_gated\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 1.6725534925033683,\n   \"b_us_per_unit\": 6.246635833437653e-05,\n   \"n\": 13,\n   \"rms_rel\": 0.018620989641146092\n  },\n  \"argmax\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 3.8974322369013485,\n   \"b_us_per_unit\": 1.7838821976629832e-05,\n   \"n\": 54,\n   \"rms_rel\": 0.07701172762359185\n  },\n  \"quantize_rot\": {\n   \"geometry\": \"row\",\n   \"a_us\": 1.9590165840569356,\n   \"b_us_per_unit\": 0.0015365209561691371,\n   \"n\": 23,\n   \"rms_rel\": 0.16426079896388576\n  },\n  \"scale\": {\n   \"geometry\": \"row\",\n   \"a_us\": 0.0,\n   \"b_us_per_unit\": 0.000711115632233786,\n   \"n\": 1,\n   \"rms_rel\": 0.0\n  }\n },\n \"gap_eps_us_per_launch\": 0.3672319265368822,\n \"gap_delta_us_per_sync\": 25.04029506833184,\n \"n_traces\": 54,\n \"note\": \"O2 calibration on the engine traces in results/v4/pass_decomp (all measured before O2)\"\n}"
+  },
+  "inventory_o3_constants": {
+   "data": {
+    "gap_delta_us_per_sync": 25.04029506833184,
+    "gap_eps_us_per_launch": 0.3672319265368822,
+    "kinds": {
+     "act": {
+      "a_us": 1.5604229449529492,
+      "b_us_per_unit": 6.493418401736063e-05,
+      "geometry": "elem",
+      "n": 54,
+      "rms_rel": 0.083402909266922
+     },
+     "add": {
+      "a_us": 1.4747095616836337,
+      "b_us_per_unit": 3.505375423404066e-05,
+      "geometry": "elem",
+      "n": 54,
+      "rms_rel": 0.05243946534540764
+     },
+     "add_gated": {
+      "a_us": 1.6725534925033683,
+      "b_us_per_unit": 6.246635833437653e-05,
+      "geometry": "elem",
+      "n": 13,
+      "rms_rel": 0.018620989641146092
+     },
+     "argmax": {
+      "a_us": 3.8974322369013485,
+      "b_us_per_unit": 1.7838821976629832e-05,
+      "geometry": "elem",
+      "n": 54,
+      "rms_rel": 0.07701172762359185
+     },
+     "embed": {
+      "a_us": 3.031639340048422,
+      "b_us_per_unit": 0.0001770802584567938,
+      "geometry": "elem",
+      "n": 54,
+      "rms_rel": 0.24383670583309663
+     },
+     "f32_to_f16": {
+      "a_us": 1.059036297363397,
+      "b_us_per_unit": 3.1863062798765574e-05,
+      "geometry": "elem",
+      "n": 26,
+      "rms_rel": 0.027030274403214247
+     },
+     "gate_sigmoid": {
+      "a_us": 2.567879869363233,
+      "b_us_per_unit": 3.20540974785404e-05,
+      "geometry": "elem",
+      "n": 13,
+      "rms_rel": 0.01752104532168638
+     },
+     "norm": {
+      "a_us": 2.5490329170483954,
+      "b_us_per_unit": 0.0001274353408337943,
+      "geometry": "row",
+      "n": 54,
+      "rms_rel": 0.053346247070020794
+     },
+     "quantize": {
+      "L_us": 2.1702036754272234,
+      "a_us": 2.643701131798457,
+      "beta_us_per_elem": 0.0002825769510338467,
+      "form": "a + max(L, beta * rows * width)",
+      "n": 65,
+      "rms_rel": 0.2648121847453873
+     },
+     "quantize_rot": {
+      "L_us": 6.560099793498973,
+      "a_us": 1.4499459862630504e-13,
+      "beta_us_per_elem": 0.00029785483328928107,
+      "form": "a + max(L, beta * rows * width)",
+      "n": 23,
+      "rms_rel": 0.18756945249842408
+     },
+     "rope": {
+      "a_us": 2.1566242496548513,
+      "b_us_per_unit": 0.00013893871665554038,
+      "geometry": "row",
+      "n": 41,
+      "rms_rel": 0.0903609667958314
+     },
+     "route": {
+      "a_us": 0.0,
+      "b_us_per_unit": 9.762958587710164e-05,
+      "geometry": "row",
+      "n": 26,
+      "rms_rel": 0.12882930749157478
+     },
+     "scale": {
+      "a_us": 0.0,
+      "b_us_per_unit": 0.000711115632233786,
+      "geometry": "row",
+      "n": 1,
+      "rms_rel": 0.0
+     }
+    },
+    "n_traces": 54,
+    "note": "O3: O2 + quantize kinds latency-or-transaction-bound; calibrated on all engine traces before O3"
+   },
+   "provenance": "legacy-constant",
+   "scope": "certified-scenarios",
+   "sha256": "a23d1dea0bf22fc008d7a662fa6ec01bec2db6faf30a5548bd949bff9bbc98a1",
+   "source": "tools/inventory_o3_constants.json",
+   "text": "{\n \"kinds\": {\n  \"embed\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 3.031639340048422,\n   \"b_us_per_unit\": 0.0001770802584567938,\n   \"n\": 54,\n   \"rms_rel\": 0.24383670583309663\n  },\n  \"norm\": {\n   \"geometry\": \"row\",\n   \"a_us\": 2.5490329170483954,\n   \"b_us_per_unit\": 0.0001274353408337943,\n   \"n\": 54,\n   \"rms_rel\": 0.053346247070020794\n  },\n  \"quantize\": {\n   \"form\": \"a + max(L, beta * rows * width)\",\n   \"a_us\": 2.643701131798457,\n   \"L_us\": 2.1702036754272234,\n   \"beta_us_per_elem\": 0.0002825769510338467,\n   \"n\": 65,\n   \"rms_rel\": 0.2648121847453873\n  },\n  \"rope\": {\n   \"geometry\": \"row\",\n   \"a_us\": 2.1566242496548513,\n   \"b_us_per_unit\": 0.00013893871665554038,\n   \"n\": 41,\n   \"rms_rel\": 0.0903609667958314\n  },\n  \"add\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 1.4747095616836337,\n   \"b_us_per_unit\": 3.505375423404066e-05,\n   \"n\": 54,\n   \"rms_rel\": 0.05243946534540764\n  },\n  \"route\": {\n   \"geometry\": \"row\",\n   \"a_us\": 0.0,\n   \"b_us_per_unit\": 9.762958587710164e-05,\n   \"n\": 26,\n   \"rms_rel\": 0.12882930749157478\n  },\n  \"f32_to_f16\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 1.059036297363397,\n   \"b_us_per_unit\": 3.1863062798765574e-05,\n   \"n\": 26,\n   \"rms_rel\": 0.027030274403214247\n  },\n  \"act\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 1.5604229449529492,\n   \"b_us_per_unit\": 6.493418401736063e-05,\n   \"n\": 54,\n   \"rms_rel\": 0.083402909266922\n  },\n  \"gate_sigmoid\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 2.567879869363233,\n   \"b_us_per_unit\": 3.20540974785404e-05,\n   \"n\": 13,\n   \"rms_rel\": 0.01752104532168638\n  },\n  \"add_gated\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 1.6725534925033683,\n   \"b_us_per_unit\": 6.246635833437653e-05,\n   \"n\": 13,\n   \"rms_rel\": 0.018620989641146092\n  },\n  \"argmax\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 3.8974322369013485,\n   \"b_us_per_unit\": 1.7838821976629832e-05,\n   \"n\": 54,\n   \"rms_rel\": 0.07701172762359185\n  },\n  \"quantize_rot\": {\n   \"form\": \"a + max(L, beta * rows * width)\",\n   \"a_us\": 1.4499459862630504e-13,\n   \"L_us\": 6.560099793498973,\n   \"beta_us_per_elem\": 0.00029785483328928107,\n   \"n\": 23,\n   \"rms_rel\": 0.18756945249842408\n  },\n  \"scale\": {\n   \"geometry\": \"row\",\n   \"a_us\": 0.0,\n   \"b_us_per_unit\": 0.000711115632233786,\n   \"n\": 1,\n   \"rms_rel\": 0.0\n  }\n },\n \"gap_eps_us_per_launch\": 0.3672319265368822,\n \"gap_delta_us_per_sync\": 25.04029506833184,\n \"n_traces\": 54,\n \"note\": \"O3: O2 + quantize kinds latency-or-transaction-bound; calibrated on all engine traces before O3\"\n}"
+  },
+  "inventory_o4_constants": {
+   "data": {
+    "gap_delta_us_per_sync": 25.04029506833184,
+    "gap_eps_us_per_launch": 0.3672319265368822,
+    "kinds": {
+     "act": {
+      "a_us": 1.5604229449529492,
+      "b_us_per_unit": 6.493418401736063e-05,
+      "geometry": "elem",
+      "n": 54,
+      "rms_rel": 0.083402909266922
+     },
+     "add": {
+      "a_us": 1.4747095616836337,
+      "b_us_per_unit": 3.505375423404066e-05,
+      "geometry": "elem",
+      "n": 54,
+      "rms_rel": 0.05243946534540764
+     },
+     "add_gated": {
+      "a_us": 1.6725534925033683,
+      "b_us_per_unit": 6.246635833437653e-05,
+      "geometry": "elem",
+      "n": 13,
+      "rms_rel": 0.018620989641146092
+     },
+     "argmax": {
+      "a_us": 3.8974322369013485,
+      "b_us_per_unit": 1.7838821976629832e-05,
+      "geometry": "elem",
+      "n": 54,
+      "rms_rel": 0.07701172762359185
+     },
+     "embed": {
+      "a_us": 3.031639340048422,
+      "b_us_per_unit": 0.0001770802584567938,
+      "geometry": "elem",
+      "n": 54,
+      "rms_rel": 0.24383670583309663
+     },
+     "f32_to_f16": {
+      "a_us": 1.059036297363397,
+      "b_us_per_unit": 3.1863062798765574e-05,
+      "geometry": "elem",
+      "n": 26,
+      "rms_rel": 0.027030274403214247
+     },
+     "gate_sigmoid": {
+      "a_us": 2.567879869363233,
+      "b_us_per_unit": 3.20540974785404e-05,
+      "geometry": "elem",
+      "n": 13,
+      "rms_rel": 0.01752104532168638
+     },
+     "norm": {
+      "a_us": 2.5490329170483954,
+      "b_us_per_unit": 0.0001274353408337943,
+      "geometry": "row",
+      "n": 54,
+      "rms_rel": 0.053346247070020794
+     },
+     "quantize": {
+      "a_us": 1.0846589746453383,
+      "b_us_per_k": 0.0015315753297332286,
+      "form": "a + b * K * ceil(B / 7)",
+      "max_rel": 0.23286368280928466,
+      "n_shapes": 32,
+      "rms_rel": 0.08545427952198406
+     },
+     "quantize_rot": {
+      "a_us": 1.7469276643951024,
+      "b_us_per_k": 0.0014299898860988575,
+      "form": "a + b * K * ceil(B / 7)",
+      "max_rel": 0.22782220355188107,
+      "n_shapes": 26,
+      "rms_rel": 0.08000706640962511
+     },
+     "rope": {
+      "a_us": 2.1566242496548513,
+      "b_us_per_unit": 0.00013893871665554038,
+      "geometry": "row",
+      "n": 41,
+      "rms_rel": 0.0903609667958314
+     },
+     "route": {
+      "a_us": 0.0,
+      "b_us_per_unit": 9.762958587710164e-05,
+      "geometry": "row",
+      "n": 26,
+      "rms_rel": 0.12882930749157478
+     },
+     "scale": {
+      "a_us": 0.0,
+      "b_us_per_unit": 0.000711115632233786,
+      "geometry": "row",
+      "n": 1,
+      "rms_rel": 0.0
+     }
+    },
+    "n_traces": 54,
+    "note": "O4: O2 + quantize per-launch mechanism (K-linear, TPC step); calibrated on per-launch medians before O4"
+   },
+   "provenance": "legacy-constant",
+   "scope": "certified-scenarios",
+   "sha256": "c64e15ea64c8c5f3dbe008dd99a867475a1d2a261268145043940d885d85adc5",
+   "source": "tools/inventory_o4_constants.json",
+   "text": "{\n \"kinds\": {\n  \"embed\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 3.031639340048422,\n   \"b_us_per_unit\": 0.0001770802584567938,\n   \"n\": 54,\n   \"rms_rel\": 0.24383670583309663\n  },\n  \"norm\": {\n   \"geometry\": \"row\",\n   \"a_us\": 2.5490329170483954,\n   \"b_us_per_unit\": 0.0001274353408337943,\n   \"n\": 54,\n   \"rms_rel\": 0.053346247070020794\n  },\n  \"quantize\": {\n   \"form\": \"a + b * K * ceil(B / 7)\",\n   \"a_us\": 1.0846589746453383,\n   \"b_us_per_k\": 0.0015315753297332286,\n   \"n_shapes\": 32,\n   \"rms_rel\": 0.08545427952198406,\n   \"max_rel\": 0.23286368280928466\n  },\n  \"rope\": {\n   \"geometry\": \"row\",\n   \"a_us\": 2.1566242496548513,\n   \"b_us_per_unit\": 0.00013893871665554038,\n   \"n\": 41,\n   \"rms_rel\": 0.0903609667958314\n  },\n  \"add\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 1.4747095616836337,\n   \"b_us_per_unit\": 3.505375423404066e-05,\n   \"n\": 54,\n   \"rms_rel\": 0.05243946534540764\n  },\n  \"route\": {\n   \"geometry\": \"row\",\n   \"a_us\": 0.0,\n   \"b_us_per_unit\": 9.762958587710164e-05,\n   \"n\": 26,\n   \"rms_rel\": 0.12882930749157478\n  },\n  \"f32_to_f16\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 1.059036297363397,\n   \"b_us_per_unit\": 3.1863062798765574e-05,\n   \"n\": 26,\n   \"rms_rel\": 0.027030274403214247\n  },\n  \"act\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 1.5604229449529492,\n   \"b_us_per_unit\": 6.493418401736063e-05,\n   \"n\": 54,\n   \"rms_rel\": 0.083402909266922\n  },\n  \"gate_sigmoid\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 2.567879869363233,\n   \"b_us_per_unit\": 3.20540974785404e-05,\n   \"n\": 13,\n   \"rms_rel\": 0.01752104532168638\n  },\n  \"add_gated\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 1.6725534925033683,\n   \"b_us_per_unit\": 6.246635833437653e-05,\n   \"n\": 13,\n   \"rms_rel\": 0.018620989641146092\n  },\n  \"argmax\": {\n   \"geometry\": \"elem\",\n   \"a_us\": 3.8974322369013485,\n   \"b_us_per_unit\": 1.7838821976629832e-05,\n   \"n\": 54,\n   \"rms_rel\": 0.07701172762359185\n  },\n  \"quantize_rot\": {\n   \"form\": \"a + b * K * ceil(B / 7)\",\n   \"a_us\": 1.7469276643951024,\n   \"b_us_per_k\": 0.0014299898860988575,\n   \"n_shapes\": 26,\n   \"rms_rel\": 0.08000706640962511,\n   \"max_rel\": 0.22782220355188107\n  },\n  \"scale\": {\n   \"geometry\": \"row\",\n   \"a_us\": 0.0,\n   \"b_us_per_unit\": 0.000711115632233786,\n   \"n\": 1,\n   \"rms_rel\": 0.0\n  }\n },\n \"gap_eps_us_per_launch\": 0.3672319265368822,\n \"gap_delta_us_per_sync\": 25.04029506833184,\n \"n_traces\": 54,\n \"note\": \"O4: O2 + quantize per-launch mechanism (K-linear, TPC step); calibrated on per-launch medians before O4\"\n}"
+  },
+  "p95_model_constants": {
+   "data": {
+    "constants": {
+     "kappa_c": 1.1298813037588136,
+     "kappa_g": 0.006002642671940508
+    },
+    "fixed_1.15_rule_rms_pct": 8.915012422018687,
+    "in_sample_p95_abs_pct": 3.305818803395186,
+    "in_sample_rms_pct": 1.592522506761465,
+    "n_cpu_path": 252,
+    "n_gpu_only": 102,
+    "n_runs": 354,
+    "note": "calibration = every retained run before the P1 blind test; p95 measured from raw per-pass samples"
+   },
+   "provenance": "legacy-constant",
+   "scope": "certified-scenarios",
+   "sha256": "51b6f6ee2f952bf4fcaa67c42c8db9957ed2989587c32360add12363caa58f2c",
+   "source": "tools/p95_model_constants.json",
+   "text": "{\n \"constants\": {\n  \"kappa_c\": 1.1298813037588136,\n  \"kappa_g\": 0.006002642671940508\n },\n \"n_runs\": 354,\n \"n_cpu_path\": 252,\n \"n_gpu_only\": 102,\n \"in_sample_rms_pct\": 1.592522506761465,\n \"in_sample_p95_abs_pct\": 3.305818803395186,\n \"fixed_1.15_rule_rms_pct\": 8.915012422018687,\n \"note\": \"calibration = every retained run before the P1 blind test; p95 measured from raw per-pass samples\"\n}"
+  }
+ },
+ "links": [
+  {
+   "from": "host.dram",
+   "gen_current": 1,
+   "gen_max": 3,
+   "kind": "pcie",
+   "to": "gpu0.vram",
+   "width_current": 8,
+   "width_max": 16
+  }
+ ],
+ "machine_id": "laptop-gtx1650-i7-10750H",
+ "measured": {},
+ "memory_tiers": [
+  {
+   "capacity_bytes": 3904372736,
+   "device": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a",
+   "id": "gpu0.vram",
+   "usable_bytes": 3753902080
+  },
+  {
+   "capacity_bytes": 33012322304,
+   "device": "cpu0",
+   "id": "host.dram",
+   "usable_bytes": 33012322304
+  }
+ ],
+ "policy": {
+  "placement": {
+   "_provenance": "legacy-policy",
+   "python_moe_vram_budget_mib": 3000,
+   "serve.olmoe-1b-7b.vram_budget_mib": 3000,
+   "serve.qwen2.5-7b-python.vram_budget_mib": 2600
+  },
+  "vram_cap_bytes": 3774873600,
+  "vram_cap_source": "watchdog:/home/anarchy/.local/bin/vram-watchdog.sh",
+  "vram_margin_bytes": 20971520,
+  "vram_margin_source": "legacy-policy:tools/cert_retest.py VRAM gate (+20 MiB)"
+ },
+ "profile_version": 2,
+ "provenance": {
+  "devices": "detected",
+  "links": "detected",
+  "memory_tiers": "detected",
+  "policy": "declared"
+ }
+}

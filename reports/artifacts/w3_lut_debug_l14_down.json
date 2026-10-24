@@ -1,0 +1,320 @@
+{
+  "activation_path": "native exact A8 codes * FP32 per-64 scales",
+  "aggregates": {
+    "empirical": {
+      "domains": {
+        "source": {
+          "reference_energy": 163253.998402028,
+          "relative_squared_error": 0.028632095677218694,
+          "squared_error": 4674.304101935373,
+          "squared_error_vs_shipped_w4": 2.823506646132958
+        },
+        "wt2": {
+          "reference_energy": 171189.7567252896,
+          "relative_squared_error": 0.029281552122352797,
+          "squared_error": 5012.701784364463,
+          "squared_error_vs_shipped_w4": 9.041502029735556
+        }
+      },
+      "median_tensor_domain_error_ratio": 9.041502029735556,
+      "worst_domain_error_ratio": 9.041502029735556,
+      "worst_tensor_domain_error_ratio": 9.041502029735556
+    },
+    "gaussian": {
+      "domains": {
+        "source": {
+          "reference_energy": 163253.998402028,
+          "relative_squared_error": 0.028675259521775187,
+          "squared_error": 4681.350772145624,
+          "squared_error_vs_shipped_w4": 2.8277631771026726
+        },
+        "wt2": {
+          "reference_energy": 171189.7567252896,
+          "relative_squared_error": 0.029458144411894645,
+          "squared_error": 5042.932575450694,
+          "squared_error_vs_shipped_w4": 9.096029861377016
+        }
+      },
+      "median_tensor_domain_error_ratio": 9.096029861377016,
+      "worst_domain_error_ratio": 9.096029861377016,
+      "worst_tensor_domain_error_ratio": 9.096029861377016
+    },
+    "uniform": {
+      "domains": {
+        "source": {
+          "reference_energy": 163253.998402028,
+          "relative_squared_error": 0.0317495705386592,
+          "squared_error": 5183.244337983344,
+          "squared_error_vs_shipped_w4": 3.1309312611405566
+        },
+        "wt2": {
+          "reference_energy": 171189.7567252896,
+          "relative_squared_error": 0.03241699152990895,
+          "squared_error": 5549.456893770886,
+          "squared_error_vs_shipped_w4": 10.009657052702757
+        }
+      },
+      "median_tensor_domain_error_ratio": 10.009657052702757,
+      "worst_domain_error_ratio": 10.009657052702757,
+      "worst_tensor_domain_error_ratio": 10.009657052702757
+    }
+  },
+  "base": "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+  "base_sha256": "cc172c26572135bd24ae15bd34c105d1f9e91c4e96f9cc148f364885c128ef34",
+  "basis": "Hadamard-rotated",
+  "calibration_manifest": "/home/anarchy/Dev/nvidia/research/mlp_g128/cal_wt/meta.json",
+  "calibration_manifest_sha256": "663dc0f743fdc4291c7114629ce407cccd46bd5946822115f84a1d0167fed87c",
+  "checkpoint": "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/model.safetensors",
+  "checkpoint_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+  "classification": "measured offline projection screen; not complete-model quality or CUDA performance",
+  "codebook_training_layers": [
+    1,
+    8
+  ],
+  "codebook_training_samples": 100000,
+  "codebooks": {
+    "empirical": [
+      -127,
+      -81,
+      -46,
+      -15,
+      14,
+      45,
+      80,
+      127
+    ],
+    "gaussian": [
+      -127,
+      -79,
+      -45,
+      -14,
+      14,
+      45,
+      79,
+      127
+    ],
+    "uniform": [
+      -127,
+      -91,
+      -54,
+      -18,
+      18,
+      54,
+      91,
+      127
+    ]
+  },
+  "command": "tools/screen_w3_lut_mlp.py models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin research/mlp_g128/cal_wt/meta.json research/w3_lut/debug_l14_down --eval wt2=research/mlp_g128/eval_wt2/meta.json --eval source=research/mlp_g128/eval_source/meta.json --layers 14 --projections down --codebook-layers 1,8 --samples 100000 --iterations 4 --report reports/artifacts/w3_lut_debug_l14_down.json",
+  "cuda_version": "13.0",
+  "elapsed_seconds": 5.892223596572876,
+  "evaluation_layers": [
+    14
+  ],
+  "evaluation_manifests": {
+    "source": {
+      "path": "/home/anarchy/Dev/nvidia/research/mlp_g128/eval_source/meta.json",
+      "sha256": "3ed0bcc567dc4710cd6001286fa2b78dae1037f1a3a17af7e2f39fe9f4d025dc"
+    },
+    "wt2": {
+      "path": "/home/anarchy/Dev/nvidia/research/mlp_g128/eval_wt2/meta.json",
+      "sha256": "2d0a01e04d75a075f0742c752fdf48a651c86e99f9b82e7c18b19a2448040c91"
+    }
+  },
+  "gates": {
+    "empirical": {
+      "credible_for_cuda": false,
+      "storage_le_3_75": true,
+      "worst_domain_error_le_1_5x_w4": false,
+      "worst_tensor_error_le_2x_w4": false
+    },
+    "gaussian": {
+      "credible_for_cuda": false,
+      "storage_le_3_75": true,
+      "worst_domain_error_le_1_5x_w4": false,
+      "worst_tensor_error_le_2x_w4": false
+    },
+    "uniform": {
+      "credible_for_cuda": false,
+      "storage_le_3_75": true,
+      "worst_domain_error_le_1_5x_w4": false,
+      "worst_tensor_error_le_2x_w4": false
+    }
+  },
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "projections": [
+    "down"
+  ],
+  "results": [
+    {
+      "K": 3072,
+      "N": 1024,
+      "artifacts": {
+        "empirical": {
+          "codebook": [
+            -127,
+            -81,
+            -46,
+            -15,
+            14,
+            45,
+            80,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/debug_l14_down/l14_down_empirical.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "980ac4b7eea322e67366be19603101f905d341c33be181afe60a372fcbb907b8"
+        },
+        "gaussian": {
+          "codebook": [
+            -127,
+            -79,
+            -45,
+            -14,
+            14,
+            45,
+            79,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/debug_l14_down/l14_down_gaussian.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "10da9b35df43e22b45a159559c2df7234152670c9641408a4562c7c0d962627f"
+        },
+        "uniform": {
+          "codebook": [
+            -127,
+            -91,
+            -54,
+            -18,
+            18,
+            54,
+            91,
+            127
+          ],
+          "k": 3072,
+          "n": 1024,
+          "path": "/home/anarchy/Dev/nvidia/research/w3_lut/debug_l14_down/l14_down_uniform.w3lut",
+          "serialized_bpw": 3.5002034505208335,
+          "serialized_bytes": 1376336,
+          "sha256": "af25c16ff3652192dbcb8740a38a72354190054c505ed6160098c697478d4697"
+        }
+      },
+      "evaluations": {
+        "source": {
+          "empirical": {
+            "cosine_mean": 0.9855636593420058,
+            "max_absolute_error": 1.189262866973877,
+            "reference_energy": 163253.998402028,
+            "relative_l2_p50": 0.17002308650410078,
+            "relative_l2_p99": 0.18736058057527938,
+            "relative_squared_error": 0.028632095677218694,
+            "squared_error": 4674.304101935373,
+            "squared_error_vs_shipped_w4": 2.823506646132958
+          },
+          "gaussian": {
+            "cosine_mean": 0.9855511002824642,
+            "max_absolute_error": 1.254823088645935,
+            "reference_energy": 163253.998402028,
+            "relative_l2_p50": 0.1698227574826261,
+            "relative_l2_p99": 0.18838328822847644,
+            "relative_squared_error": 0.028675259521775187,
+            "squared_error": 4681.350772145624,
+            "squared_error_vs_shipped_w4": 2.8277631771026726
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9950479525141418,
+            "max_absolute_error": 0.49960267543792725,
+            "reference_energy": 163253.998402028,
+            "relative_l2_p50": 0.09857255157123188,
+            "relative_l2_p99": 0.14878004599034877,
+            "relative_squared_error": 0.010140615647720497,
+            "squared_error": 1655.496050748542
+          },
+          "uniform": {
+            "cosine_mean": 0.9840521640144289,
+            "max_absolute_error": 1.1398191452026367,
+            "reference_energy": 163253.998402028,
+            "relative_l2_p50": 0.1788348698327692,
+            "relative_l2_p99": 0.19913201693902155,
+            "relative_squared_error": 0.0317495705386592,
+            "squared_error": 5183.244337983344,
+            "squared_error_vs_shipped_w4": 3.1309312611405566
+          }
+        },
+        "wt2": {
+          "empirical": {
+            "cosine_mean": 0.9852397687500343,
+            "max_absolute_error": 0.8286635875701904,
+            "reference_energy": 171189.7567252896,
+            "relative_l2_p50": 0.17135345680695324,
+            "relative_l2_p99": 0.1921627695515957,
+            "relative_squared_error": 0.029281552122352797,
+            "squared_error": 5012.701784364463,
+            "squared_error_vs_shipped_w4": 9.041502029735556
+          },
+          "gaussian": {
+            "cosine_mean": 0.9851535452762619,
+            "max_absolute_error": 0.8799130916595459,
+            "reference_energy": 171189.7567252896,
+            "relative_l2_p50": 0.17230812153197367,
+            "relative_l2_p99": 0.19343564128449955,
+            "relative_squared_error": 0.029458144411894645,
+            "squared_error": 5042.932575450694,
+            "squared_error_vs_shipped_w4": 9.096029861377016
+          },
+          "shipped_w4": {
+            "cosine_mean": 0.9983594976365566,
+            "max_absolute_error": 0.3001140356063843,
+            "reference_energy": 171189.7567252896,
+            "relative_l2_p50": 0.05616960547935751,
+            "relative_l2_p99": 0.0771211074081024,
+            "relative_squared_error": 0.003238571647282948,
+            "squared_error": 554.4102924357883
+          },
+          "uniform": {
+            "cosine_mean": 0.9836800508783199,
+            "max_absolute_error": 1.3572072982788086,
+            "reference_energy": 171189.7567252896,
+            "relative_l2_p50": 0.18046049436034725,
+            "relative_l2_p99": 0.20552436844431737,
+            "relative_squared_error": 0.03241699152990895,
+            "squared_error": 5549.456893770886,
+            "squared_error_vs_shipped_w4": 10.009657052702757
+          }
+        }
+      },
+      "layer": 14,
+      "max_error_ratio": {
+        "empirical": 9.041502029735556,
+        "gaussian": 9.096029861377016,
+        "uniform": 10.009657052702757
+      },
+      "projection": "down"
+    }
+  ],
+  "schema": "carthage.w3_lut_mlp_screen.v1",
+  "seed": 20261020,
+  "storage": {
+    "empirical": {
+      "effective_bpw": 3.5002034505208335,
+      "serialized_bytes": 1376336,
+      "weights": 3145728
+    },
+    "gaussian": {
+      "effective_bpw": 3.5002034505208335,
+      "serialized_bytes": 1376336,
+      "weights": 3145728
+    },
+    "uniform": {
+      "effective_bpw": 3.5002034505208335,
+      "serialized_bytes": 1376336,
+      "weights": 3145728
+    }
+  },
+  "torch_version": "2.11.0+cu130"
+}

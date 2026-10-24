@@ -1,0 +1,69 @@
+{
+  "classification": "exact S=1 target-greedy decode features; every dumped row was checked against production w1",
+  "command": "tools/make_greedy_feature_dumps.py --model models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin --items data/wikitext2-test-32x128.llscore --indices 16 --prompt-tokens 16 --sequence-tokens 32 --out research/mtp/eagle3/smoke_decode_eval",
+  "commands": [
+    [
+      "/home/anarchy/Dev/nvidia/build/carthage-native",
+      "greedydump",
+      "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+      "/home/anarchy/Dev/nvidia/research/mtp/eagle3/smoke_decode_eval/w0.bin",
+      "/home/anarchy/Dev/nvidia/research/mtp/eagle3/smoke_decode_eval/w0.tokens.txt",
+      "32,2086,18696,63679,295,315,8453,22698,374,429,315,330,39260,38261,330,320",
+      "16"
+    ]
+  ],
+  "config": {
+    "hidden": 1024,
+    "layers": 28,
+    "vocab": 151936
+  },
+  "determinism_checked": true,
+  "document_ids": [
+    11
+  ],
+  "dumps": [
+    {
+      "bytes": 950272,
+      "expected_bytes": 950272,
+      "path": "research/mtp/eagle3/smoke_decode_eval/w0.bin",
+      "residual_max": 367.5,
+      "residual_min": -127.875,
+      "sha256": "1c3915cbda44bb7c4754b26b967f7731f857f339a6617d51da88d463ab80701e",
+      "tokens_path": "research/mtp/eagle3/smoke_decode_eval/w0.tokens.txt",
+      "tokens_sha256": "c417b92e7cc571585c63d90d18c582d35f6500f2aeceb4a6752ea70a35088e2e"
+    }
+  ],
+  "generated_tokens": 17,
+  "indices": [
+    16
+  ],
+  "items": "/home/anarchy/Dev/nvidia/data/wikitext2-test-32x128.llscore",
+  "items_manifest": "/home/anarchy/Dev/nvidia/data/wikitext2-test-32x128.llscore.json",
+  "items_manifest_sha256": "e250f0972bb0f6dbef1c62d3f0c053e90192f7f7e7d278df5b87ed9b894e5750",
+  "items_sha256": "937174ee1a0f47f7d39bf6f13ab9d689d2b38452a220ac2de7439f154109a153",
+  "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+  "model_sha256": "cc172c26572135bd24ae15bd34c105d1f9e91c4e96f9cc148f364885c128ef34",
+  "native_executable": "build/carthage-native",
+  "native_executable_sha256": "78bc4ee3e61b0840b445ce0be37ec9b6d69d22eae3e97100203b5b5ba7da47c8",
+  "prompt_tokens": 16,
+  "prompts_sha256": "476f3de4eb8aa05d2c73137202de8e7bebd4e5d07bebb58b8623c9f3dbee2772",
+  "rows": 16,
+  "schema": "carthage.target_greedy_feature_dump.v2",
+  "sequences": [
+    {
+      "first_generated_token": 82,
+      "generated_tokens": 16,
+      "last_captured_target_token": 3267,
+      "prompt_tokens": 16,
+      "source_item_index": 16
+    }
+  ],
+  "w1_command": [
+    "/home/anarchy/Dev/nvidia/build/carthage-native",
+    "w1",
+    "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+    "/home/anarchy/Dev/nvidia/research/mtp/eagle3/smoke_decode_eval/prompts.txt",
+    "17",
+    "1"
+  ]
+}

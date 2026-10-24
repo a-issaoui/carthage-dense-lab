@@ -1,0 +1,534 @@
+// .cbin loader, placement, allocation (MOD1 pure-move split of native/engine.cu, 2026-10-12)
+#include "cpu_check.h"
+#include "engine_internal.h"
+
+int argmax_parts();  // native/ops.cu
+namespace carthage {
+
+Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, int device, double expert_gpu_mb)
+    : n_slots_(n_slots), max_len_(max_len), max_rows_(max_rows), lens_(n_slots, 0) {
+    CK(cudaSetDevice(device));
+    // ---- file: magic | u64 header_len | JSON | pad 256 | blobs
+    int fd = open(path.c_str(), O_RDONLY);
+    if (fd < 0) throw std::runtime_error("cannot open " + path);
+    struct stat sb;
+    if (fstat(fd, &sb) != 0) { close(fd); throw std::runtime_error("cannot stat " + path); }  // round-2 C11
+    const size_t fsize = sb.st_size;
+    void* map = mmap(nullptr, fsize, PROT_READ, MAP_PRIVATE, fd, 0);
+    close(fd);
+    if (map == MAP_FAILED) throw std::runtime_error("mmap failed");
+    // a failure anywhere below releases what was already mapped / allocated (the destructor never runs then)
+    struct MapGuard { void* p; size_t n; ~MapGuard() { if (p) munmap(p, n); } } map_guard{map, fsize};
+    struct Cleanup { Engine* e; bool armed; ~Cleanup() { if (armed) e->release(); } } cleanup{this, true};
+    const char* base = (const char*)map;
+    if (fsize < 16 || memcmp(base, "CBIN0001", 8) != 0) throw std::runtime_error("not a .cbin v1 file");
+    uint64_t hlen;
+    memcpy(&hlen, base + 8, 8);
+    if (hlen > fsize - 16) throw std::runtime_error("truncated .cbin header");
+    const cj::Value h = cj::parse(std::string(base + 16, hlen));
+    size_t blob_off = 16 + hlen;
+    blob_off += (256 - blob_off % 256) % 256;
+    if (blob_off > fsize) throw std::runtime_error("truncated .cbin file");
+    blob_bytes_ = fsize - blob_off;
+    const cj::Value& c = h["config"];
+    cfg_.model_type = c["model_type"].s();
+    cfg_.hidden = c["hidden"].i(); cfg_.heads = c["heads"].i(); cfg_.kv_heads = c["kv_heads"].i();
+    cfg_.head_dim = c["head_dim"].i(); cfg_.intermediate = c["intermediate"].i(); cfg_.layers = c["layers"].i();
+    cfg_.vocab = c["vocab"].i(); cfg_.eps = (float)c["eps"].d(); cfg_.tied = c["tied_embeddings"].tf();
+    if (n_slots_ < 1 || max_len_ < 1 || max_rows_ < 1 || cfg_.hidden < 64 || cfg_.hidden % 64 ||
+        cfg_.heads < 1 || cfg_.kv_heads < 1 || cfg_.head_dim < 1 || cfg_.intermediate < 64 ||
+        cfg_.intermediate % 64 || cfg_.layers < 1 || cfg_.vocab < 1 || !std::isfinite(cfg_.eps) || cfg_.eps <= 0.f)
+        throw std::runtime_error("invalid engine or dense-model dimensions");
+    if (cfg_.heads % cfg_.kv_heads || (long long)cfg_.heads * cfg_.head_dim > INT_MAX ||
+        (long long)cfg_.kv_heads * cfg_.head_dim > INT_MAX)
+        throw std::runtime_error("invalid attention dimensions");
+    for (auto& e : c["eos_token_ids"].arr) cfg_.eos.push_back((int)e.i());
+    static const char* kArchs[] = {"qwen2", "llama", "mistral", "qwen3", "gemma2", "gemma3_text", "phi3", "granite",
+                                   "olmo2", "minicpm3", "deepseek_v2", "qwen2_moe", "qwen3_moe", "olmoe", "mixtral"};
+    if (std::find_if(std::begin(kArchs), std::end(kArchs), [&](const char* a) { return cfg_.model_type == a; }) ==
+        std::end(kArchs))
+        throw std::runtime_error("native runtime: unsupported architecture " + cfg_.model_type);
+    // architecture options (absent in files written before they existed: Llama defaults)
+    auto num = [&](const char* k, float dflt) { return c.has(k) && c[k].kind == cj::Value::Num ? (float)c[k].d() : dflt; };
+    auto flag = [&](const char* k) { return c.has(k) && c[k].kind == cj::Value::Bool && c[k].tf(); };
+    cfg_.qk_norm = flag("qk_norm"); cfg_.qk_head_norm = flag("qk_head_norm"); cfg_.hadamard = flag("hadamard");
+    cfg_.gelu = c.has("act") && c["act"].s() == "gelu_tanh";
+    cfg_.embed_scale = num("embed_scale", 1.f); cfg_.residual_scale = num("residual_scale", 1.f);
+    cfg_.attn_scale = num("attn_scale", 0.f); cfg_.logits_div = num("logits_div", 1.f);
+    cfg_.attn_softcap = num("attn_softcap", 0.f); cfg_.final_softcap = num("final_softcap", 0.f);
+    if (c.has("windows")) for (auto& w : c["windows"].arr) cfg_.windows.push_back((int)w.i());
+    if (!cfg_.windows.empty() && (int)cfg_.windows.size() != cfg_.layers)
+        throw std::runtime_error("windows: one entry per layer required");
+    cfg_.kv_lora_rank = (int)num("kv_lora_rank", 0); cfg_.q_lora_rank = (int)num("q_lora_rank", 0);
+    cfg_.qk_nope = (int)num("qk_nope", 0); cfg_.qk_rope = (int)num("qk_rope", 0);
+    cfg_.v_head_dim = (int)num("v_head_dim", 0); cfg_.rope_interleave = flag("rope_interleave");
+    if (c.has("moe") && c["moe"].kind == cj::Value::Obj) {
+        const cj::Value& mo = c["moe"];
+        cfg_.num_experts = c["num_experts"].i(); cfg_.experts_per_tok = c["experts_per_tok"].i();
+        cfg_.norm_topk = flag("norm_topk_prob"); cfg_.routed_scale = num("routed_scale", 1.f);
+        cfg_.slot_bytes = mo["slot_bytes"].i(); cfg_.moe_inter = mo["inter"].i(); cfg_.moe_group = mo["group"].i();
+        // F1 / F2 (cloud review): the CPU expert kernels take group % 64 == 0, group <= 256 - refuse anything else at
+        // load, before any HG1 wait can be queued (it used to throw inside hg1_flush and hang the GPU)
+        if (cfg_.moe_group <= 0 || cfg_.moe_group % 64 || cfg_.moe_group > 256 || cfg_.hidden % cfg_.moe_group ||
+            cfg_.moe_inter % cfg_.moe_group)
+            throw std::runtime_error("MoE expert group " + std::to_string(cfg_.moe_group) + " unsupported (need % 64, <= 256, dividing hidden / inter)");
+        for (int i = 0; i < 9; ++i) cfg_.slot_offs[i] = mo["offs"].arr[i].i();
+        // F2: every W4 part of an expert slot (gate / up [H -> I], down [I -> H]: qweight, scales, offsets) lies in it
+        long long part_sz[9];
+        for (int p3 = 0; p3 < 3; ++p3) {
+            const long long K = p3 < 2 ? cfg_.hidden : cfg_.moe_inter, N = p3 < 2 ? cfg_.moe_inter : cfg_.hidden;
+            const long long sz[3] = {K * N / 2, K / cfg_.moe_group * N * 2, K / cfg_.moe_group * N * 2};
+            for (int f = 0; f < 3; ++f) {
+                part_sz[3 * p3 + f] = sz[f];
+                const long long o = cfg_.slot_offs[3 * p3 + f];  // no o + sz: a huge offset must not overflow (Codex 8b #1)
+                if (o < 0 || sz[f] > cfg_.slot_bytes || o > cfg_.slot_bytes - sz[f])
+                    throw std::runtime_error("MoE expert slot layout: part " + std::to_string(3 * p3 + f) + " outside the slot");
+            }
+        }
+        for (int a = 0; a < 9; ++a)  // and no two parts overlap (Codex 8b #2)
+            for (int b = a + 1; b < 9; ++b)
+                if (cfg_.slot_offs[a] < cfg_.slot_offs[b] + part_sz[b] && cfg_.slot_offs[b] < cfg_.slot_offs[a] + part_sz[a])
+                    throw std::runtime_error("MoE expert slot layout: parts " + std::to_string(a) + " and " + std::to_string(b) + " overlap");
+        for (auto& b : mo["bits"].arr)
+            if (b.i() != 4) throw std::runtime_error("native MoE: W4 experts only");
+    }
+    const bool mla = cfg_.kv_lora_rank > 0;
+    // ---- weights -> one device arena
+    const cj::Value& T = h["tensors"];
+    for (auto& [n, t] : T.obj) {  // every tensor must lie inside the file's blob
+        const long long o = t["offset"].i(), b = t["nbytes"].i(), blob = (long long)(fsize - blob_off);
+        if (o < 0 || b < 0 || o > blob || b > blob - o) throw std::runtime_error("tensor " + n + " lies outside the file");
+    }
+    // device arena: every tensor except MoE experts (those go to the expert buffer or to the CPU, below)
+    auto is_experts = [](const std::string& n) { return n.size() > 8 && n.compare(n.size() - 8, 8, ".experts") == 0; };
+    // E2 (exact): MoE models keep the untied embedding table in host RAM by default - the freed VRAM holds more
+    // experts (DeepSeek-V2-Lite: 204 MB -> 8th GPU expert layer, +3.4% decode, bit-exact); CARTHAGE_EMBED_HOST=0/1
+    {
+        const char* ev = std::getenv("CARTHAGE_EMBED_HOST");
+        embed_host_ = !cfg_.tied && (ev ? std::atoi(ev) != 0 : cfg_.num_experts > 0);
+    }
+    auto on_host = [&](const std::string& n) { return embed_host_ && (n == "embed.qweight" || n == "embed.scales"); };
+    std::map<std::string, size_t> dev_off;
+    size_t arena_bytes = 0;
+    for (auto& [n, t] : T.obj)
+        if (!is_experts(n) && !on_host(n)) {
+            const size_t bytes = (size_t)t["nbytes"].i();
+            if (bytes > std::numeric_limits<size_t>::max() - 255)
+                throw std::runtime_error("tensor " + n + " is too large to align");
+            const size_t aligned = (bytes + 255) / 256 * 256;
+            if (aligned > std::numeric_limits<size_t>::max() - arena_bytes)
+                throw std::runtime_error("device tensor arena size overflow");
+            dev_off[n] = arena_bytes;
+            arena_bytes += aligned;
+        }
+    blob_bytes_ = arena_bytes;
+    CK(cudaMalloc(&arena_, std::max<size_t>(arena_bytes, 256)));
+    for (auto& [n, off] : dev_off)
+        CK(cudaMemcpy((char*)arena_ + off, base + blob_off + T[n]["offset"].i(), T[n]["nbytes"].i(), cudaMemcpyHostToDevice));
+    auto ptr = [&](const std::string& n) -> const void* {
+        auto it = dev_off.find(n);
+        return it == dev_off.end() ? nullptr : (const char*)arena_ + it->second;
+    };
+    auto host_ptr = [&](const std::string& n) -> const uint8_t* {
+        return T.has(n) ? (const uint8_t*)(base + blob_off + T[n]["offset"].i()) : nullptr;
+    };
+    auto lin = [&](const std::string& n) {
+        if (!h["linears"].has(n)) return Linear{};
+        const cj::Value& m = h["linears"][n];
+        Linear L;
+        L.bits = m["bits"].i(); L.group = m["group"].i(); L.n = m["n"].i(); L.k = m["k"].i();
+        L.qw = (const uint32_t*)ptr(n + ".qweight");
+        L.qh = (const uint32_t*)ptr(n + ".qhigh");
+        L.scales = (const __half*)ptr(n + ".scales");
+        L.offsets = (const __half*)ptr(n + ".offsets");
+        L.bias = (const __half*)ptr(n + ".bias");
+        // EC5 / 5.2d: the bit width selects the kernel, so an unsupported one must not silently run another format
+        const bool hb = L.bits == 5 || L.bits == 6;
+        if (L.bits != 4 && L.bits != 8 && !hb)
+            throw std::runtime_error(n + ": unsupported bits " + std::to_string(L.bits) + " (4, 5, 6, 8)");
+        // presence from the file's tensor table: a host-resident embedding (E2) is not in the device arena
+        if (!T.has(n + ".qweight") || !T.has(n + ".scales") || hb != T.has(n + ".qhigh"))
+            throw std::runtime_error(n + ": missing qweight / scales, or qhigh present iff bits 5 / 6 violated");
+        // every tensor's size is checked (no out-of-bounds reads; F2: W4 / W8 too, and K % group - the kernels drop tails)
+        if (L.n < 1 || L.k < 1 || L.group < 64 || L.group % 64 || L.k % L.group)
+            throw std::runtime_error(n + ": needs group % 64 == 0 and K % group == 0");
+        const size_t N = L.n, K = L.k;
+        auto need = [&](const std::string& t, size_t bytes) {
+            if ((size_t)T[n + t]["nbytes"].i() != bytes)
+                throw std::runtime_error(n + t + ": " + std::to_string(T[n + t]["nbytes"].i()) + " bytes, expected " + std::to_string(bytes));
+        };
+        need(".qweight", K * N * (hb ? 4 : L.bits) / 8);
+        need(".scales", K / L.group * N * 2);
+        if (T.has(n + ".offsets")) need(".offsets", K / L.group * N * 2);
+        if (T.has(n + ".bias")) need(".bias", N * 2);
+        if (hb) {  // offsets are part of the W5 / W6 format
+            if (!L.offsets || L.n % 4) throw std::runtime_error(n + ": W5 / W6 needs offsets and N % 4 == 0");
+            need(".qhigh", K / 64 * (L.bits == 6 ? 4 : 2) * N * 4);
+        } else if (L.bits == 4 && L.n % 4) {
+            // Offset-less W4 is the signed symmetric format: unsigned code q stores q_signed + 8 and the kernels
+            // reconstruct offset = -8 * scale. Asymmetric W4 continues to carry an explicit offsets tensor.
+            throw std::runtime_error(n + ": W4 needs N % 4 == 0");
+        }
+        return L;
+    };
+    lm_head_ = lin("lm_head");
+    embed_ = cfg_.tied ? lm_head_ : lin("embed");
+    if (embed_.bits != 8 && !(embed_.qh && !embed_host_))
+        throw std::runtime_error("embedding lookup needs a W8 table (or a device-resident W5 / W6 one)");
+    if (embed_host_) {  // host copies of the table (the mapping is released below)
+        const uint8_t* q = host_ptr("embed.qweight");
+        const uint8_t* s = host_ptr("embed.scales");
+        emb_qw_host_.assign((const int32_t*)q, (const int32_t*)q + (size_t)embed_.k / 4 * embed_.n);
+        emb_sc_host_.assign((const uint16_t*)s, (const uint16_t*)s + (size_t)embed_.k / embed_.group * embed_.n);
+    }
+    final_norm_ = (const __half*)ptr("final_norm");
+    rope_cos_ = (const __half*)ptr("rope_cos");
+    rope_sin_ = (const __half*)ptr("rope_sin");
+    rope_len_ = T["rope_cos"]["shape"][0].i();
+    rope_cos_l_ = (const __half*)ptr("rope_cos_local");
+    rope_sin_l_ = (const __half*)ptr("rope_sin_local");
+    if (max_len_ > rope_len_) throw std::runtime_error("max_len exceeds the stored RoPE table");
+    for (int i = 0; i < cfg_.layers; ++i) {
+        const std::string p = "layers." + std::to_string(i);
+        LayerW L;
+        L.in_norm = (const __half*)ptr(p + ".in_norm");
+        L.post_norm = (const __half*)ptr(p + ".post_norm");
+        L.attn_out_norm = (const __half*)ptr(p + ".attn_out_norm");
+        L.mlp_out_norm = (const __half*)ptr(p + ".mlp_out_norm");
+        L.q_norm = (const __half*)ptr(p + ".q_norm");
+        L.k_norm = (const __half*)ptr(p + ".k_norm");
+        if (mla) {
+            if (cfg_.q_lora_rank) { L.q_a = lin(p + ".q_a"); L.q_b = lin(p + ".q_b"); }
+            else L.q = lin(p + ".q");
+            L.kv_a = lin(p + ".kv_a");
+            L.q_a_norm = (const __half*)ptr(p + ".q_a_norm");
+            L.kv_a_norm = (const __half*)ptr(p + ".kv_a_norm");
+            L.w_uk = (const __half*)ptr(p + ".w_uk");
+            L.w_uv = (const __half*)ptr(p + ".w_uv");
+        } else {
+            L.q = lin(p + ".q"); L.k = lin(p + ".k"); L.v = lin(p + ".v");
+        }
+        L.o = lin(p + ".o");
+        L.gate = lin(p + ".gate"); L.up = lin(p + ".up"); L.down = lin(p + ".down");  // absent in MoE layers
+        L.router = (const __half*)ptr(p + ".router");
+        L.sh_gate = lin(p + ".sh_gate"); L.sh_up = lin(p + ".sh_up"); L.sh_down = lin(p + ".sh_down");
+        L.sh_router = (const __half*)ptr(p + ".sh_router");
+        layers_.push_back(L);
+    }
+    // The byte-size checks in lin() make each individual packed tensor safe.  These semantic checks additionally
+    // prove that model-declared matrix shapes fit the statically planned activation buffers.  Without them a damaged
+    // header could make a valid-size qweight write beyond qp_/kp_/g_ even though its blob stayed inside the file.
+    auto expect_linear = [](const Linear& L, const std::string& name, int n, int k) {
+        if (L.n != n || L.k != k)
+            throw std::runtime_error(name + ": shape " + std::to_string(L.n) + "x" + std::to_string(L.k) +
+                                     ", expected " + std::to_string(n) + "x" + std::to_string(k));
+    };
+    auto expect_tensor = [&](const std::string& name, size_t bytes, const char* dtype) {
+        if (!T.has(name) || (size_t)T[name]["nbytes"].i() != bytes || T[name]["dtype"].s() != dtype)
+            throw std::runtime_error(name + ": missing or invalid size/dtype");
+    };
+    expect_linear(lm_head_, "lm_head", cfg_.vocab, cfg_.hidden);
+    expect_linear(embed_, "embed", cfg_.vocab, cfg_.hidden);
+    expect_tensor("final_norm", (size_t)cfg_.hidden * 2, "f16");
+    // Standard GQA rotates the full attention head.  MLA rotates only qk_rope; MiniCPM3 in particular has
+    // head_dim=96 but qk_rope=32, so validating every architecture against head_dim rejects a valid artifact.
+    const int rope_dim = mla ? cfg_.qk_rope : cfg_.head_dim;
+    if (rope_dim < 2 || rope_dim % 2)
+        throw std::runtime_error("invalid rotary dimension " + std::to_string(rope_dim));
+    expect_tensor("rope_cos", (size_t)rope_len_ * rope_dim * 2, "f16");
+    expect_tensor("rope_sin", (size_t)rope_len_ * rope_dim * 2, "f16");
+    if (rope_cos_l_ || rope_sin_l_) {
+        expect_tensor("rope_cos_local", (size_t)rope_len_ * cfg_.head_dim * 2, "f16");
+        expect_tensor("rope_sin_local", (size_t)rope_len_ * cfg_.head_dim * 2, "f16");
+    }
+    if (!mla) {
+        const int qn = cfg_.heads * cfg_.head_dim, kvn_out = cfg_.kv_heads * cfg_.head_dim;
+        for (int i = 0; i < cfg_.layers; ++i) {
+            const std::string p = "layers." + std::to_string(i);
+            const LayerW& L = layers_[i];
+            expect_linear(L.q, p + ".q", qn, cfg_.hidden);
+            expect_linear(L.k, p + ".k", kvn_out, cfg_.hidden);
+            expect_linear(L.v, p + ".v", kvn_out, cfg_.hidden);
+            expect_linear(L.o, p + ".o", cfg_.hidden, qn);
+            if (!L.router) {
+                expect_linear(L.gate, p + ".gate", cfg_.intermediate, cfg_.hidden);
+                expect_linear(L.up, p + ".up", cfg_.intermediate, cfg_.hidden);
+                expect_linear(L.down, p + ".down", cfg_.hidden, cfg_.intermediate);
+            }
+            for (const char* suffix : {".in_norm", ".post_norm", ".attn_out_norm", ".mlp_out_norm"})
+                if (T.has(p + suffix)) expect_tensor(p + suffix, (size_t)cfg_.hidden * 2, "f16");
+            if (L.q_norm || L.k_norm) {
+                const size_t qke = cfg_.qk_head_norm ? (size_t)cfg_.head_dim : (size_t)qn;
+                const size_t kke = cfg_.qk_head_norm ? (size_t)cfg_.head_dim : (size_t)kvn_out;
+                expect_tensor(p + ".q_norm", qke * 2, "f16");
+                expect_tensor(p + ".k_norm", kke * 2, "f16");
+            }
+            if (L.router) expect_tensor(p + ".router", (size_t)cfg_.num_experts * cfg_.hidden * 2, "f16");
+        }
+    }
+    // ---- MoE experts: the last layers that fit expert_gpu_mb keep all experts in VRAM (slot format, grouped kernels);
+    // the others are converted to the CPU kernel's layout (runtime/moe.py _place_cpu does the same)
+    if (cfg_.num_experts) {
+        require_cpu_isa("MoE engine (CPU experts)");  // FOUND_ISSUES E1
+        const int E = cfg_.num_experts, Hd = cfg_.hidden, Ie = cfg_.moe_inter, g = cfg_.moe_group;
+        std::vector<int> moe;
+        for (int i = 0; i < cfg_.layers; ++i) if (layers_[i].router) moe.push_back(i);
+        const long long per_layer = (long long)E * cfg_.slot_bytes;
+        ne1_ = [] { const char* e = std::getenv("CARTHAGE_NE1"); return e && e[0] == '1'; }();
+        // NE1: no whole GPU layers - every layer keeps host experts; the VRAM budget becomes the NE1 cache (below)
+        const int n_gpu = ne1_ ? 0 : (int)std::min<long long>(moe.size(), (long long)(expert_gpu_mb * 1048576.0) / per_layer);
+        if (n_gpu) CK(cudaMalloc(&expert_buf_, (size_t)n_gpu * per_layer));
+        const long long* o = cfg_.slot_offs;
+        for (int li : moe) {  // F2: each layer's expert blob is exactly E slots
+            const std::string en = "layers." + std::to_string(li) + ".experts";
+            if (!T.has(en) || T[en]["nbytes"].i() != per_layer)
+                throw std::runtime_error(en + ": missing, or size != num_experts * slot_bytes");
+        }
+        // symmetric quantization (every offset == -8 * scale, e.g. GPTQ sym): the CPU layout drops the offsets
+        // (the kernel recomputes them exactly) - fewer bytes per decoded token, same bits
+        moe_sym_ = std::getenv("CARTHAGE_MOE_STORE_OFFSETS") == nullptr;
+        for (size_t j = 0; j < moe.size() && moe_sym_; ++j) {
+            const uint8_t* ex = host_ptr("layers." + std::to_string(moe[j]) + ".experts");
+            for (int e = 0; ex && e < E && moe_sym_; ++e)
+                for (int p3 = 0; p3 < 3 && moe_sym_; ++p3) {
+                    const int64_t n = (int64_t)(p3 < 2 ? Hd / g : Ie / g) * (p3 < 2 ? Ie : Hd);
+                    const uint8_t* sl = ex + (size_t)e * cfg_.slot_bytes;
+                    moe_sym_ = cm_offsets_symmetric((const uint16_t*)(sl + o[3 * p3 + 1]),
+                                                    (const uint16_t*)(sl + o[3 * p3 + 2]), n);
+                }
+        }
+        {  // CPU layout of one expert (fp16 scales / offsets, offsets absent when symmetric):
+           // [gate w | up w | down w | gate s | gate o | up s | up o | down s | down o]
+            const size_t wb = (size_t)Ie * Hd / 2, s_gu = (size_t)Ie * (Hd / g) * 2, s_d = (size_t)Hd * (Ie / g) * 2;
+            const size_t o_gu = moe_sym_ ? 0 : s_gu, o_d = moe_sym_ ? 0 : s_d;
+            raw_off_[0] = 0; raw_off_[1] = wb; raw_off_[2] = 2 * wb;
+            raw_off_[3] = 3 * wb; raw_off_[4] = raw_off_[3] + s_gu; raw_off_[5] = raw_off_[4] + o_gu;
+            raw_off_[6] = raw_off_[5] + s_gu; raw_off_[7] = raw_off_[6] + o_gu; raw_off_[8] = raw_off_[7] + s_d;
+            expert_raw_bytes_ = (raw_off_[8] + o_d + 255) / 256 * 256;
+        }
+        for (size_t j = 0; j < moe.size(); ++j) {
+            LayerW& L = layers_[moe[j]];
+            const uint8_t* ex = host_ptr("layers." + std::to_string(moe[j]) + ".experts");
+            if (!ex) throw std::runtime_error("MoE layer without experts");
+            if ((int)j >= (int)moe.size() - n_gpu) {
+                L.gpu_slot0 = ((int)j - ((int)moe.size() - n_gpu)) * E;
+                CK(cudaMemcpy(expert_buf_ + (size_t)L.gpu_slot0 * cfg_.slot_bytes, ex, per_layer, cudaMemcpyHostToDevice));
+                continue;
+            }
+            // 2 MB-aligned, transparent huge pages (the AVX2 kernel streams ~GBs: 4 KB pages cost ~25% of CPU-expert
+            // time in TLB misses), then page-locked in place with cudaHostRegister so prompts DMA it directly
+            const size_t bytes = ((size_t)E * expert_raw_bytes_ + (2u << 20) - 1) / (2u << 20) * (2u << 20);
+            void* mem = nullptr;
+            if (posix_memalign(&mem, 2u << 20, bytes)) throw std::runtime_error("out of host memory for experts");
+            madvise(mem, bytes, MADV_HUGEPAGE);
+            memset(mem, 0, bytes);  // fault the pages in now (as huge pages where possible)
+            if (const cudaError_t re = cudaHostRegister(mem, bytes, cudaHostRegisterDefault); re != cudaSuccess) {
+                free(mem);  // round-2 C5: GBs of host RAM leaked per failed load before
+                throw std::runtime_error(std::string("cudaHostRegister (expert block): ") + cudaGetErrorString(re));
+            }
+            uint8_t* blk = (uint8_t*)mem;
+            cpu_pinned_.push_back(blk);
+            L.cpu_raw = blk;
+            for (int e = 0; e < E; ++e) {
+                const uint8_t* sl = ex + (size_t)e * cfg_.slot_bytes;
+                uint8_t* raw = blk + (size_t)e * expert_raw_bytes_;
+                std::array<W4Cpu, 3> P;
+                for (int p3 = 0; p3 < 3; ++p3) {  // gate [H -> Ie], up [H -> Ie], down [Ie -> H]
+                    const int64_t K = p3 < 2 ? Hd : Ie, N = p3 < 2 ? Ie : Hd;
+                    uint8_t* w = raw + raw_off_[p3];
+                    uint16_t* sc = (uint16_t*)(raw + raw_off_[3 + 2 * p3]);
+                    uint16_t* of = moe_sym_ ? nullptr : (uint16_t*)(raw + raw_off_[4 + 2 * p3]);
+                    cm_to_cpu_layout((const int32_t*)(sl + o[3 * p3]), (const uint16_t*)(sl + o[3 * p3 + 1]),
+                                     (const uint16_t*)(sl + o[3 * p3 + 2]), K, N, g, w, sc, of);
+                    P[p3] = W4Cpu{w, sc, of, N, K, g};
+                }
+                L.cpu_experts.push_back(P);
+            }
+        }
+        if (ne1_) ne1_setup(expert_gpu_mb);
+    }
+    munmap(map, fsize);
+    map_guard.p = nullptr;
+    // ---- KV cache + activations (static plan)
+    // MLA: one latent cache per layer [NS, L, kv_lora_rank + qk_rope], no V cache
+    const size_t kvn = mla ? (size_t)n_slots_ * max_len_ * (cfg_.kv_lora_rank + cfg_.qk_rope)
+                           : (size_t)n_slots_ * cfg_.kv_heads * max_len_ * cfg_.head_dim;
+    for (int i = 0; i < cfg_.layers; ++i) {
+        __half *k, *v = nullptr;
+        CK(cudaMalloc(&k, kvn * 2)); CK(cudaMemset(k, 0, kvn * 2));
+        if (!mla) { CK(cudaMalloc(&v, kvn * 2)); CK(cudaMemset(v, 0, kvn * 2)); }
+        kc_.push_back(k); vc_.push_back(v);
+    }
+    size_t iw = std::max((size_t)cfg_.intermediate, (size_t)cfg_.moe_inter);  // round-2 C1: the widest MLP any layer runs
+    for (const auto& L : layers_) iw = std::max(iw, (size_t)L.sh_gate.n);  // (shared expert can exceed intermediate)
+    const size_t R = max_rows_, H = cfg_.hidden, Iw = iw;
+    const size_t QO = std::max((size_t)cfg_.heads * cfg_.head_dim, (size_t)cfg_.heads * cfg_.v_head_dim);
+    const size_t KO = (size_t)cfg_.kv_heads * cfg_.head_dim;
+    const size_t Kmax = std::max(std::max(H, Iw), QO);
+    auto al = [](void** p, size_t n) { CK(cudaMalloc(p, n)); };
+    al((void**)&x_, R * H * 2); al((void**)&h_, R * H * 2); al((void**)&y_, R * H * 2);
+    al((void**)&qp_, R * QO * 2); al((void**)&kp_, R * KO * 2); al((void**)&vp_, R * KO * 2);
+    al((void**)&q_, R * QO * 2); al((void**)&att_, R * QO * 2);
+    al((void**)&g_, R * Iw * 2); al((void**)&u_, R * Iw * 2); al((void**)&m_, R * Iw * 2);
+    al((void**)&logits_, (size_t)GRAPH_MAX_ROWS * 2 * cfg_.vocab * 2);  // up to 16 rows of logits
+    // F9: the MoE grouped path also quantises up to MOE_ROWS * k rows of width moe_inter into this scratch
+    const size_t QN = std::max(R * Kmax, (size_t)MOE_ROWS * cfg_.experts_per_tok * cfg_.moe_inter);
+    al((void**)&qa_, QN); al((void**)&qxs_, QN / 64 * 4); al((void**)&qasum_, QN / 64 * 4);
+    al((void**)&ids_, R * 4); al((void**)&slot_, R * 8); al((void**)&pos_, R * 8); al((void**)&argmax_, 64 * 4);
+    al((void**)&am_pv_, 64 * argmax_parts() * 4); al((void**)&am_pi_, 64 * argmax_parts() * 4);  // [64 rows][ARGMAX_P]
+    if (embed_host_) {
+        const size_t kw = (size_t)embed_.k / 4, kg = (size_t)embed_.k / embed_.group;
+        al((void**)&emb_qw_dev_, R * kw * 4); al((void**)&emb_sc_dev_, R * kg * 2); al((void**)&emb_iota_, R * 4);
+        std::vector<int32_t> io(R);
+        for (int i = 0; i < R; ++i) io[i] = i;
+        CK(cudaMemcpy(emb_iota_, io.data(), R * 4, cudaMemcpyHostToDevice));
+        CK(cudaMallocHost(&emb_qw_stage_, R * kw * 4));
+        CK(cudaMallocHost(&emb_sc_stage_, R * kg * 2));
+    }
+    if (mla) {
+        al((void**)&mqa_, R * std::max(cfg_.q_lora_rank, 1) * 2);
+        al((void**)&mq_, R * cfg_.heads * (cfg_.qk_nope + cfg_.qk_rope) * 2);
+        al((void**)&mkv_, R * (cfg_.kv_lora_rank + cfg_.qk_rope) * 2);
+        al((void**)&mc_, R * cfg_.kv_lora_rank * 2);
+    }
+    if (cfg_.num_experts) {  // MoE scratch, sized for one <= 16-row sub-chunk
+        cm_default_threads();
+        const int E = cfg_.num_experts, k = cfg_.experts_per_tok, Pm = MOE_ROWS * k;
+        al((void**)&probs_, (size_t)MOE_ROWS * E * 4); al((void**)&ridx_, Pm * 4); al((void**)&rw_, Pm * 4);
+        al((void**)&meta_, (size_t)(3 * E + 2 * Pm) * 4); al((void**)&moe_h_, (size_t)Pm * cfg_.moe_inter * 2);
+        al((void**)&moe_y_, (size_t)Pm * H * 4); al((void**)&moe_out_, (size_t)MOE_ROWS * H * 4);
+        al((void**)&moe_y16_, (size_t)MOE_ROWS * H * 2); al((void**)&sg_, R * 4);  // shared-expert gates: up to R rows (batched path)
+        CK(cudaMallocHost(&host_meta_, (size_t)(3 * E + 2 * Pm) * 4));
+        CK(cudaMallocHost(&host_rw_, Pm * 4)); CK(cudaMallocHost(&host_ridx_, Pm * 4));
+        CK(cudaMallocHost(&host_moe_, (size_t)MOE_ROWS * H * 4 * 2));  // [h (fp16) | out (fp32)]
+        // batched (prompt) path: routing for up to R rows, per-expert row lists, gathered rows, staging slots
+        moe_prof_on_ = getenv("CARTHAGE_MOE_PROF") != nullptr;
+        const char* bm = getenv("CARTHAGE_MOE_BATCH_MIN");
+        if (bm) moe_batch_min_ = atoi(bm);
+        CK(cudaFree(probs_)); CK(cudaFree(ridx_)); CK(cudaFree(rw_)); CK(cudaFree(moe_out_));
+        CK(cudaFreeHost(host_rw_)); CK(cudaFreeHost(host_ridx_));
+        probs_ = nullptr; ridx_ = nullptr; rw_ = nullptr; moe_out_ = nullptr;  // round-2 C4: release() must not free again
+        host_rw_ = nullptr; host_ridx_ = nullptr;
+        al((void**)&probs_, R * E * 4); al((void**)&ridx_, R * k * 4); al((void**)&rw_, R * k * 4);
+        al((void**)&moe_out_, R * H * 4);
+        CK(cudaMallocHost(&host_rw_, R * k * 4)); CK(cudaMallocHost(&host_ridx_, R * k * 4));
+        al((void**)&brow_, R * k * 4); al((void**)&bw_, R * k * 4);
+        CK(cudaMallocHost(&host_brow_, R * k * 4)); CK(cudaMallocHost(&host_bw_, R * k * 4));
+        al((void**)&bh_, R * H * 2); al((void**)&bexp_y_, R * H * 2);
+        CK(cudaStreamCreateWithFlags(&cst_, cudaStreamNonBlocking));
+        if (cfg_.moe_inter % 128 || H % 128)
+            throw std::runtime_error("native MoE prompt path: hidden / expert width must be multiples of 128");
+        const char* rn = getenv("CARTHAGE_MOE_RING");
+        if (rn) ring_n_ = std::max(2, atoi(rn));
+        bool any_cpu = false;
+        for (auto& L : layers_) any_cpu |= L.router && L.gpu_slot0 < 0;
+        if (!any_cpu) ring_n_ = 0;
+        if (ring_n_) al((void**)&ring_raw_, (size_t)ring_n_ * expert_raw_bytes_);
+        ring_ready_.resize(ring_n_); ring_free_.resize(ring_n_);
+        for (int i = 0; i < ring_n_; ++i) {
+            CK(cudaEventCreateWithFlags(&ring_ready_[i], cudaEventDisableTiming));
+            CK(cudaEventCreateWithFlags(&ring_free_[i], cudaEventDisableTiming));
+        }
+        for (int i = 0; i < 2; ++i) al((void**)&stage_slot_[i], (size_t)cfg_.slot_bytes);
+    }
+    CK(cudaMallocHost(&host_rows_, 3 * R * 8));
+    CK(cudaMallocHost(&host_argmax_, 64 * 4));
+    CK(cudaStreamCreateWithFlags(&st_, cudaStreamNonBlocking));
+    CK(cudaEventCreateWithFlags(&staged_, cudaEventDisableTiming));
+    CK(cudaEventRecord(staged_, st_));
+    if (const char* p = std::getenv("CARTHAGE_STAGE_DEBUG")) {
+        stage_debug_ = fopen(p, "w");
+        if (!stage_debug_) throw std::runtime_error(std::string("cannot open CARTHAGE_STAGE_DEBUG output ") + p);
+        use_graphs = false;  // host copies and synchronisation are illegal during graph capture
+        const int written = fprintf(stage_debug_,
+                "{\"record\":\"config\",\"trace_version\":2,\"model_type\":\"%s\",\"layers\":%d,"
+                "\"hidden\":%d,\"intermediate\":%d,\"vocab\":%d,\"max_rows\":%d,"
+                "\"fuse_nq\":%s,\"f2a\":%s,\"f2b\":%s,\"f2c\":%s,\"kv1\":%s,"
+                "\"nq1\":%s,\"nq_ilv\":%s,\"att_qfuse\":%s,\"pair_silufuse\":%s,\"pair_prefetch\":%s,"
+                "\"o_resfuse\":%s,\"d_resfuse\":%s,\"res_splitk\":%s,\"head_argmax\":%s}\n",
+                cfg_.model_type.c_str(), cfg_.layers, cfg_.hidden, cfg_.intermediate, cfg_.vocab, max_rows_,
+                fuse_nq_ ? "true" : "false", f2a_ ? "true" : "false", f2b_ ? "true" : "false",
+                f2c_ ? "true" : "false", kv1_ ? "true" : "false", nq1_ ? "true" : "false",
+                nq_ilv_ ? "true" : "false", att_qfuse_ ? "true" : "false", pair_silufuse_ ? "true" : "false",
+                pair_prefetch_ ? "true" : "false",
+                o_resfuse_ ? "true" : "false", d_resfuse_ ? "true" : "false", res_splitk_ ? "true" : "false",
+                head_argmax_ ? "true" : "false");
+        if (written < 0 || fflush(stage_debug_) != 0)
+            throw std::runtime_error("failed to write stage-debug config record");
+    }
+    if (const char* p = std::getenv("CARTHAGE_QUANT_DUMP")) {
+        quant_dump_ = fopen(p, "wb");
+        if (!quant_dump_) throw std::runtime_error(std::string("cannot open CARTHAGE_QUANT_DUMP output ") + p);
+        use_graphs = false;  // exact device-to-host records synchronize after each selected quantizer stage
+    }
+    // O19 scratch LAST and only when on: the default path keeps its exact allocation trace
+    if (o19_) al((void**)&o19_part_, (size_t)o19_part_floats(cfg_.heads, max_len_, cfg_.head_dim) * 4);
+    if (o20_ && cfg_.kv_lora_rank) al((void**)&o20_scratch_, (size_t)o20_scratch_floats(max_len_) * 4);  // O20, last
+    if (pair_silufuse_ && !cfg_.num_experts && cfg_.intermediate % 64 == 0) {  // U06d-3, last: one row of [I] + tickets
+        const size_t I = (size_t)cfg_.intermediate;
+        al((void**)&qa2_, I); al((void**)&qxs2_, I / 64 * 4); al((void**)&qasum2_, I / 64 * 4); al((void**)&silu_cnt_, I / 64 * 4);
+        CK(cudaMemset(silu_cnt_, 0, I / 64 * 4));
+        CK(cudaDeviceSynchronize());  // zeroed before the first launch on st_ (a non-blocking stream)
+    }
+    if ((o_resfuse_ || d_resfuse_) && !cfg_.num_experts) {
+        al((void**)&resfuse_cnt_, 4);
+        CK(cudaMemset(resfuse_cnt_, 0, 4));
+        if (res_splitk_ && cfg_.hidden == 1024) al((void**)&res_split_partial_, (size_t)8 * cfg_.hidden * 4);
+        CK(cudaDeviceSynchronize());
+    }
+    if (head_argmax_) {
+        al((void**)&head_argmax_cnt_, 4);
+        CK(cudaMemset(head_argmax_cnt_, 0, 4));
+        CK(cudaDeviceSynchronize());
+    }
+    cleanup.armed = false;
+}
+
+Engine::~Engine() { release(); }
+
+void Engine::release() {
+    if (hg1_flag_) *(volatile unsigned*)hg1_flag_ = hg1_seq_;  // F1: a queued wait_flag must not block the frees below
+    for (auto& g : graphs_) cudaGraphExecDestroy(g.second);
+    for (auto* p : kc_) cudaFree(p);
+    for (auto* p : vc_) cudaFree(p);
+    for (void* p : {(void*)x_, (void*)h_, (void*)y_, (void*)qp_, (void*)kp_, (void*)vp_, (void*)q_, (void*)att_,
+                    (void*)g_, (void*)u_, (void*)m_, (void*)logits_, (void*)logits32_, (void*)qa_, (void*)qxs_, (void*)qasum_,
+                    (void*)ids_, (void*)slot_, (void*)pos_, (void*)argmax_, (void*)am_pv_, (void*)am_pi_, (void*)mqa_, (void*)mq_, (void*)mkv_,
+                    (void*)mc_, (void*)expert_buf_, (void*)probs_, (void*)ridx_, (void*)rw_, (void*)meta_, (void*)moe_h_,
+                    (void*)moe_y_, (void*)moe_out_, (void*)moe_y16_, (void*)sg_, arena_, (void*)emb_qw_dev_,
+                    (void*)emb_sc_dev_, (void*)emb_iota_, (void*)o19_part_, (void*)o20_scratch_,
+                    (void*)qa2_, (void*)qxs2_, (void*)qasum2_, (void*)silu_cnt_, (void*)resfuse_cnt_,
+                    (void*)res_split_partial_, (void*)head_argmax_cnt_})
+        if (p) cudaFree(p);
+    for (void* p : {(void*)host_meta_, (void*)host_rw_, (void*)host_ridx_, (void*)host_moe_, (void*)hg1_flag_, (void*)host_brow_,
+                    (void*)host_bw_, (void*)emb_qw_stage_, (void*)emb_sc_stage_})
+        if (p) cudaFreeHost(p);
+    for (void* p : cpu_pinned_) { cudaHostUnregister(p); free(p); }
+    for (void* p : {(void*)brow_, (void*)bw_, (void*)bh_, (void*)bexp_y_, (void*)ring_raw_, (void*)stage_slot_[0],
+                    (void*)stage_slot_[1]})
+        if (p) cudaFree(p);
+    for (auto e : ring_ready_) cudaEventDestroy(e);
+    for (auto e : ring_free_) cudaEventDestroy(e);
+    if (cst_) cudaStreamDestroy(cst_);
+    if (host_rows_) cudaFreeHost(host_rows_);
+    if (host_argmax_) cudaFreeHost(host_argmax_);
+    if (staged_) cudaEventDestroy(staged_);
+    if (hg1_ev_) cudaEventDestroy(hg1_ev_);
+    for (void* p : {(void*)ne1_cache_, (void*)ne1_tab_, (void*)ne1_a_, (void*)ne1_xs_, (void*)ne1_as_, (void*)ne1_g_,
+                    (void*)ne1_u_, (void*)ne1_y_})
+        if (p) cudaFree(p);
+    if (ne1_hy_) cudaFreeHost(ne1_hy_);
+    if (ne1_) fprintf(stderr, "NE1: %lld routed experts served from the cache\n", ne1_hits_);
+    if (ne1_ev_) cudaEventDestroy(ne1_ev_);
+    if (st_) cudaStreamDestroy(st_);
+    if (stage_debug_) { fclose(stage_debug_); stage_debug_ = nullptr; }
+    if (quant_dump_) { fclose(quant_dump_); quant_dump_ = nullptr; }
+}
+
+size_t Engine::vram_bytes() const {
+    size_t f, t;
+    CK(cudaMemGetInfo(&f, &t));
+    return t - f;
+}
+
+}  // namespace carthage

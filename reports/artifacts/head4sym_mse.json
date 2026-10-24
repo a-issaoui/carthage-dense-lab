@@ -1,0 +1,39 @@
+{
+  "base": "models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin",
+  "base_sha256": "2537717ca4363c414c6356dd2624e1d7f751d4cfce13c56811360fefb90066dd",
+  "checkpoint": "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/model.safetensors",
+  "checkpoint_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+  "command": "tools/make_symmetric_w4_head.py models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin models/cbin/qwen3-0.6b-gptq-had-v8-head4sym-mse.cbin --method mse --report reports/artifacts/head4sym_mse.json",
+  "effective_bpw": 4.25,
+  "elapsed_seconds": 16.898459434509277,
+  "group": 64,
+  "max_absolute_weight_error": 0.0386962890625,
+  "metadata_bytes": 4861952,
+  "method": "mse",
+  "output": "models/cbin/qwen3-0.6b-gptq-had-v8-head4sym-mse.cbin",
+  "output_bytes": 508999680,
+  "output_sha256": "5080bc392651181af372c9f3e39dd1a54eea8b0a42a540bdcc2217cd401b0629",
+  "payload_bytes": 77791232,
+  "ratio_group_counts": {
+    "0.76": 552,
+    "0.8": 22692,
+    "0.84": 144056,
+    "0.87": 329417,
+    "0.9": 437452,
+    "0.92": 411669,
+    "0.94": 387188,
+    "0.96": 308341,
+    "0.98": 214164,
+    "1.0": 175445
+  },
+  "relative_squared_weight_error": 0.008953487501659117,
+  "schema": "carthage.symmetric_w4_head.v1",
+  "seed": 20261019,
+  "serialized_head_bytes": 82653184,
+  "shape": [
+    151936,
+    1024
+  ],
+  "squared_weight_error": 1187.9649551110342,
+  "torch_version": "2.11.0+cu130"
+}

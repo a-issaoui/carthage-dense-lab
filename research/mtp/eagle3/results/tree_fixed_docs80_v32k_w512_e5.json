@@ -1,0 +1,318 @@
+{
+  "checkpoint": "research/mtp/eagle3/results/chain_docs80_v32k_w512_e5.pt",
+  "checkpoint_sha256": "93b886ac3928856e8051db3e5e5e5491255ff0853ac9044af7d349889c5e956a",
+  "classification": "offline acceptance measured; zero-draft-cost ceiling calculated; no tree CUDA runtime",
+  "limitations": [
+    "same trained proposer and held-out rollouts as the source chain screen",
+    "only verifier-node allocation changes; tree attention latency is not implemented or measured",
+    "the saved proposer was trained for a three-token chain, not retrained for branch diversity"
+  ],
+  "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+  "model_sha256": "cc172c26572135bd24ae15bd34c105d1f9e91c4e96f9cc148f364885c128ef34",
+  "results": {
+    "source": {
+      "r2_chain1": {
+        "accepted_draft_prefix_histogram": [
+          1264,
+          248
+        ],
+        "accepted_drafts_mean": 0.16402116417884827,
+        "emitted_tokens_per_pass": 1.1640211641788483,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 336.9091647406218,
+        "verify_ms_measured": 3.455,
+        "verify_rows": 2
+      },
+      "r4_chain_1_1_1": {
+        "accepted_draft_prefix_histogram": [
+          1264,
+          155,
+          39,
+          54
+        ],
+        "accepted_drafts_mean": 0.26124337315559387,
+        "emitted_tokens_per_pass": 1.2612433731555939,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 306.79722042218293,
+        "verify_ms_measured": 4.111,
+        "verify_rows": 4
+      },
+      "r4_root2_then_top1": {
+        "accepted_draft_prefix_histogram": [
+          1140,
+          279,
+          93,
+          0
+        ],
+        "accepted_drafts_mean": 0.3075396716594696,
+        "emitted_tokens_per_pass": 1.3075396716594696,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 318.05878658707604,
+        "verify_ms_measured": 4.111,
+        "verify_rows": 4
+      },
+      "r4_root3": {
+        "accepted_draft_prefix_histogram": [
+          1057,
+          455,
+          0,
+          0
+        ],
+        "accepted_drafts_mean": 0.30092594027519226,
+        "emitted_tokens_per_pass": 1.3009259402751923,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 316.4499976344423,
+        "verify_ms_measured": 4.111,
+        "verify_rows": 4
+      },
+      "r4_top1_then_depth2_top2": {
+        "accepted_draft_prefix_histogram": [
+          1264,
+          142,
+          106,
+          0
+        ],
+        "accepted_drafts_mean": 0.2341269850730896,
+        "emitted_tokens_per_pass": 1.2341269850730896,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 300.2011639681561,
+        "verify_ms_measured": 4.111,
+        "verify_rows": 4
+      },
+      "r8_binary_plus_deepest": {
+        "accepted_draft_prefix_histogram": [
+          1140,
+          234,
+          84,
+          54,
+          0,
+          0,
+          0,
+          0
+        ],
+        "accepted_drafts_mean": 0.3730158805847168,
+        "emitted_tokens_per_pass": 1.3730158805847168,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 253.32396320751232,
+        "verify_ms_measured": 5.42,
+        "verify_rows": 8
+      },
+      "r8_root3_each_top1_plus_deepest": {
+        "accepted_draft_prefix_histogram": [
+          1057,
+          323,
+          78,
+          54,
+          0,
+          0,
+          0,
+          0
+        ],
+        "accepted_drafts_mean": 0.42394179105758667,
+        "emitted_tokens_per_pass": 1.4239417910575867,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 262.71988764900124,
+        "verify_ms_measured": 5.42,
+        "verify_rows": 8
+      },
+      "r8_root7": {
+        "accepted_draft_prefix_histogram": [
+          916,
+          596,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "accepted_drafts_mean": 0.3941798806190491,
+        "emitted_tokens_per_pass": 1.394179880619049,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 257.2287602618172,
+        "verify_ms_measured": 5.42,
+        "verify_rows": 8
+      },
+      "r8_top1_depth2_top3_each_top1": {
+        "accepted_draft_prefix_histogram": [
+          1264,
+          111,
+          62,
+          75,
+          0,
+          0,
+          0,
+          0
+        ],
+        "accepted_drafts_mean": 0.30423280596733093,
+        "emitted_tokens_per_pass": 1.304232805967331,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 240.63335903456291,
+        "verify_ms_measured": 5.42,
+        "verify_rows": 8
+      }
+    },
+    "wt2": {
+      "r2_chain1": {
+        "accepted_draft_prefix_histogram": [
+          1170,
+          342
+        ],
+        "accepted_drafts_mean": 0.2261904776096344,
+        "emitted_tokens_per_pass": 1.2261904776096344,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 354.90317731103744,
+        "verify_ms_measured": 3.455,
+        "verify_rows": 2
+      },
+      "r4_chain_1_1_1": {
+        "accepted_draft_prefix_histogram": [
+          1170,
+          228,
+          71,
+          43
+        ],
+        "accepted_drafts_mean": 0.33002644777297974,
+        "emitted_tokens_per_pass": 1.3300264477729797,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 323.52869077425925,
+        "verify_ms_measured": 4.111,
+        "verify_rows": 4
+      },
+      "r4_root2_then_top1": {
+        "accepted_draft_prefix_histogram": [
+          1092,
+          306,
+          114,
+          0
+        ],
+        "accepted_drafts_mean": 0.3531745970249176,
+        "emitted_tokens_per_pass": 1.3531745970249176,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 329.15947385670586,
+        "verify_ms_measured": 4.111,
+        "verify_rows": 4
+      },
+      "r4_root3": {
+        "accepted_draft_prefix_histogram": [
+          1051,
+          461,
+          0,
+          0
+        ],
+        "accepted_drafts_mean": 0.30489417910575867,
+        "emitted_tokens_per_pass": 1.3048941791057587,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 317.4152710060226,
+        "verify_ms_measured": 4.111,
+        "verify_rows": 4
+      },
+      "r4_top1_then_depth2_top2": {
+        "accepted_draft_prefix_histogram": [
+          1170,
+          217,
+          125,
+          0
+        ],
+        "accepted_drafts_mean": 0.30886244773864746,
+        "emitted_tokens_per_pass": 1.3088624477386475,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 318.38055162701227,
+        "verify_ms_measured": 4.111,
+        "verify_rows": 4
+      },
+      "r8_binary_plus_deepest": {
+        "accepted_draft_prefix_histogram": [
+          1092,
+          269,
+          108,
+          43,
+          0,
+          0,
+          0,
+          0
+        ],
+        "accepted_drafts_mean": 0.40608465671539307,
+        "emitted_tokens_per_pass": 1.406084656715393,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 259.42521341612417,
+        "verify_ms_measured": 5.42,
+        "verify_rows": 8
+      },
+      "r8_root3_each_top1_plus_deepest": {
+        "accepted_draft_prefix_histogram": [
+          1051,
+          307,
+          111,
+          43,
+          0,
+          0,
+          0,
+          0
+        ],
+        "accepted_drafts_mean": 0.43518519401550293,
+        "emitted_tokens_per_pass": 1.435185194015503,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 264.7943162390227,
+        "verify_ms_measured": 5.42,
+        "verify_rows": 8
+      },
+      "r8_root7": {
+        "accepted_draft_prefix_histogram": [
+          993,
+          519,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "accepted_drafts_mean": 0.3432539701461792,
+        "emitted_tokens_per_pass": 1.3432539701461792,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 247.83283582032826,
+        "verify_ms_measured": 5.42,
+        "verify_rows": 8
+      },
+      "r8_top1_depth2_top3_each_top1": {
+        "accepted_draft_prefix_histogram": [
+          1170,
+          212,
+          83,
+          47,
+          0,
+          0,
+          0,
+          0
+        ],
+        "accepted_drafts_mean": 0.3432539701461792,
+        "emitted_tokens_per_pass": 1.3432539701461792,
+        "examples": 1512,
+        "tok_s_zero_draft_cost_ceiling": 247.83283582032826,
+        "verify_ms_measured": 5.42,
+        "verify_rows": 8
+      }
+    }
+  },
+  "schema": "carthage.eagle3_style_fixed_tree_screen.v1",
+  "source_report": "research/mtp/eagle3/results/chain_docs80_v32k_w512_e5.json",
+  "source_report_sha256": "e4317dcdb06666d5e8f02c8b58228d3ef0dc998fbcbc00ab7b08c446bcc55d2e",
+  "topologies": {
+    "r2_chain1": "one root candidate",
+    "r4_chain_1_1_1": "one child at each of three depths; exact saved-chain replay",
+    "r4_root2_then_top1": "two root candidates and one child below the top root candidate",
+    "r4_root3": "three root candidates; maximum accepted draft depth one",
+    "r4_top1_then_depth2_top2": "top root candidate and two candidates at depth two",
+    "r8_binary_plus_deepest": "two roots, two children per root, one top-path grandchild",
+    "r8_root3_each_top1_plus_deepest": "three roots, one child each, one top-path grandchild",
+    "r8_root7": "seven root candidates; maximum accepted draft depth one",
+    "r8_top1_depth2_top3_each_top1": "one root, three children, one grandchild per child"
+  },
+  "verifier_ms": {
+    "2": 3.455,
+    "4": 4.111,
+    "8": 5.42
+  },
+  "verifier_rowcost": "reports/performance/speculation/final_gu128all_rowcost_ctx128_20261021.txt"
+}

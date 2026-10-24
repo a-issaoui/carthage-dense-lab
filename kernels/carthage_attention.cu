@@ -1,0 +1,737 @@
+// Decode / speculative-verify / batched GQA attention over a multi-sequence FP16 KV cache, any head_dim that is a
+// multiple of 32 and <= 256. Slots and positions are read from device memory, so the launch is CUDA-graph capturable.
+//
+//   q      [M, H, D]              fp16, one row per new token (already written to the cache)
+//   k, v   [NS, KVH, Tmax, D]     fp16, NS sequence slots (contiguous per layer)
+//   slot   [M] int64              cache slot (sequence) of each row
+//   pos    [M] int64              position of each row's token; row i attends to t in [0, pos[i]] of its slot
+//   out    [M, H, D]              fp16
+//   window > 0: sliding-window attention, row i attends to t in [pos[i] - window + 1, pos[i]] (Mistral, Gemma local)
+//   softcap > 0: scores become softcap * tanh(score / softcap) (Gemma 2); 0 / 0 is plain causal attention
+// Rows of one sequence (e.g. a speculative verification) simply carry consecutive positions of the same slot.
+// Grid = (H, M) blocks, 8 warps each. Warp w handles t = w, w+8, ... with an online softmax; warps merge in shared memory.
+#include <cuda_runtime.h>
+#include <cuda_fp16.h>
+#include <stdint.h>
+#include <math.h>
+#include <string.h>
+#include <type_traits>
+
+#include "carthage_quant_chunk.cuh"  // U06d-1 (decode_attention_kv1_quant_kernel only)
+
+#define ATT_WARPS 8
+#define ATT_MAX_D 256
+
+// KV1 (2026-10-15): with PERM the cache row stores dim d at (d % 32) * EPL + d / 32 (written by the rope_kv*_kv1
+// kernels), so lane l's EPL values (dims l, l + 32, ...) are contiguous and arrive in one vector load. Same values in the
+// same registers, same arithmetic and order -> byte-identical outputs; only the load instructions change.
+template <int EPL, bool PERM>
+__device__ __forceinline__ void kv_load(__half (&o)[EPL], const __half* __restrict__ row, int lane, bool ok) {
+    if constexpr (EPL == 2 || EPL == 4 || EPL == 8) {
+        using V = typename std::conditional<EPL == 2, unsigned, typename std::conditional<EPL == 4, uint2, uint4>::type>::type;
+        V x;
+        if (ok) x = reinterpret_cast<const V*>(row)[lane];
+        else memset(&x, 0, sizeof x);
+        memcpy(o, &x, sizeof x);
+    } else {
+#pragma unroll
+        for (int e = 0; e < EPL; ++e) o[e] = ok ? row[lane * EPL + e] : __float2half(0.f);
+    }
+}
+
+template <int EPL, int U, bool PERM>  // elements per lane = D / 32; U = positions per warp iteration (1 = A1's loop)
+__device__ __forceinline__ void decode_attention_body(
+    const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out, int H, int KVH,
+    int Tmax, float scale, int window, float softcap) {
+    constexpr int D = EPL * 32;
+    const int h = blockIdx.x, qi = blockIdx.y;
+    const int kvh = h / (H / KVH);
+    const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
+    const int T = (int)min((int64_t)Tmax, pos[qi] + 1);
+    const int t0 = window > 0 ? max(0, (int)pos[qi] - window + 1) : 0;
+    const size_t base = ((size_t)slot[qi] * KVH + kvh) * Tmax * D;
+    q += (size_t)qi * H * D;
+    out += (size_t)qi * H * D;
+
+    float qr[EPL], acc[EPL];
+#pragma unroll
+    for (int e = 0; e < EPL; ++e) {
+        qr[e] = __half2float(q[(size_t)h * D + lane + 32 * e]) * scale;
+        acc[e] = 0.f;
+    }
+    float m = -INFINITY, l = 0.f;
+    const __half* kb = k + base;
+    const __half* vb = v + base;
+
+    if constexpr (U == 1) {
+        // step 5.2c attention (2026-10-09): the next position's K / V row is loaded one iteration ahead, so its DRAM latency
+        // overlaps this position's dot product and softmax update (the loop waited on its own loads; 0.6B at 512 context:
+        // attention 25.7% of a token at ~32% of DRAM bandwidth). Same values, same arithmetic, same order.
+        __half kc[EPL], vc[EPL];
+        {
+            const int t = t0 + warp;
+if constexpr (PERM) {
+                kv_load<EPL, true>(kc, kb + (size_t)t * D, lane, t < T); kv_load<EPL, true>(vc, vb + (size_t)t * D, lane, t < T);
+} else {
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) {
+                kc[e] = t < T ? kb[(size_t)t * D + lane + 32 * e] : __float2half(0.f);
+                vc[e] = t < T ? vb[(size_t)t * D + lane + 32 * e] : __float2half(0.f);
+            }
+}
+        }
+        for (int t = t0 + warp; t < T; t += ATT_WARPS) {
+            const int tn = t + ATT_WARPS;
+            __half kn[EPL], vn[EPL];
+if constexpr (PERM) {
+                kv_load<EPL, true>(kn, kb + (size_t)tn * D, lane, tn < T); kv_load<EPL, true>(vn, vb + (size_t)tn * D, lane, tn < T);
+} else {
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) {
+                kn[e] = tn < T ? kb[(size_t)tn * D + lane + 32 * e] : __float2half(0.f);
+                vn[e] = tn < T ? vb[(size_t)tn * D + lane + 32 * e] : __float2half(0.f);
+            }
+}
+            float s = 0.f;
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) s += qr[e] * __half2float(kc[e]);
+#pragma unroll
+            for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffff, s, o);
+            if (softcap > 0.f) s = softcap * tanhf(s / softcap);
+            const float m_new = fmaxf(m, s);
+            const float corr = __expf(m - m_new);  // exp(-inf) = 0 on the first step
+            const float p = __expf(s - m_new);
+            l = l * corr + p;
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) acc[e] = acc[e] * corr + p * __half2float(vc[e]);
+            m = m_new;
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) { kc[e] = kn[e]; vc[e] = vn[e]; }
+        }
+
+    } else {
+        // step 5.2c A1c (2026-10-10): single-row launches only (the launcher picks U > 1 when M == 1). Each warp takes
+        // a GROUP of U positions t, t+8, ..., t+8(U-1) per iteration: their scores (dot product + shuffle tree) are
+        // independent and computed together, the online-softmax updates then run one by one in the original order; the
+        // next group's K / V rows are loaded before this group's arithmetic. Same positions, arithmetic and order. On
+        // multi-row grids the extra registers cost a block per SM (A1b: rows=4 / 8 -0.5%), so M > 1 keeps U = 1.
+        __half kc[U][EPL], vc[U][EPL];
+#pragma unroll
+        for (int j = 0; j < U; ++j) {
+            const int t = t0 + warp + ATT_WARPS * j;
+if constexpr (PERM) {
+                kv_load<EPL, true>(kc[j], kb + (size_t)t * D, lane, t < T); kv_load<EPL, true>(vc[j], vb + (size_t)t * D, lane, t < T);
+} else {
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) {
+                kc[j][e] = t < T ? kb[(size_t)t * D + lane + 32 * e] : __float2half(0.f);
+                vc[j][e] = t < T ? vb[(size_t)t * D + lane + 32 * e] : __float2half(0.f);
+            }
+}
+        }
+        for (int t = t0 + warp; t < T; t += ATT_WARPS * U) {
+            __half kn[U][EPL], vn[U][EPL];
+#pragma unroll
+            for (int j = 0; j < U; ++j) {
+                const int tn = t + ATT_WARPS * (U + j);
+if constexpr (PERM) {
+                    kv_load<EPL, true>(kn[j], kb + (size_t)tn * D, lane, tn < T); kv_load<EPL, true>(vn[j], vb + (size_t)tn * D, lane, tn < T);
+} else {
+#pragma unroll
+                for (int e = 0; e < EPL; ++e) {
+                    kn[j][e] = tn < T ? kb[(size_t)tn * D + lane + 32 * e] : __float2half(0.f);
+                    vn[j][e] = tn < T ? vb[(size_t)tn * D + lane + 32 * e] : __float2half(0.f);
+                }
+}
+            }
+            float sj[U];
+#pragma unroll
+            for (int j = 0; j < U; ++j) {
+                float s = 0.f;
+#pragma unroll
+                for (int e = 0; e < EPL; ++e) s += qr[e] * __half2float(kc[j][e]);
+                sj[j] = s;
+            }
+#pragma unroll
+            for (int o = 16; o > 0; o >>= 1)
+#pragma unroll
+                for (int j = 0; j < U; ++j) sj[j] += __shfl_xor_sync(0xffffffff, sj[j], o);
+#pragma unroll
+            for (int j = 0; j < U; ++j) {
+                if (t + ATT_WARPS * j >= T) break;  // warp-uniform: t depends only on the warp
+                float s = sj[j];
+                if (softcap > 0.f) s = softcap * tanhf(s / softcap);
+                const float m_new = fmaxf(m, s);
+                const float corr = __expf(m - m_new);  // exp(-inf) = 0 on the first step
+                const float p = __expf(s - m_new);
+                l = l * corr + p;
+#pragma unroll
+                for (int e = 0; e < EPL; ++e) acc[e] = acc[e] * corr + p * __half2float(vc[j][e]);
+                m = m_new;
+            }
+#pragma unroll
+            for (int j = 0; j < U; ++j)
+#pragma unroll
+                for (int e = 0; e < EPL; ++e) { kc[j][e] = kn[j][e]; vc[j][e] = vn[j][e]; }
+        }
+
+    }
+
+    __shared__ float s_m[ATT_WARPS], s_l[ATT_WARPS];
+    __shared__ float s_acc[ATT_WARPS][ATT_MAX_D];
+    if (lane == 0) { s_m[warp] = m; s_l[warp] = l; }
+#pragma unroll
+    for (int e = 0; e < EPL; ++e) s_acc[warp][lane + 32 * e] = acc[e];
+    __syncthreads();
+
+    // merge: every thread handles output dims d = tid, tid + 256, ...
+    float gm = -INFINITY;
+#pragma unroll
+    for (int w = 0; w < ATT_WARPS; ++w) gm = fmaxf(gm, s_m[w]);
+    float gl = 0.f;
+#pragma unroll
+    for (int w = 0; w < ATT_WARPS; ++w) gl += (s_l[w] > 0.f) ? s_l[w] * __expf(s_m[w] - gm) : 0.f;
+    for (int d = threadIdx.x; d < D; d += blockDim.x) {
+        float o = 0.f;
+#pragma unroll
+        for (int w = 0; w < ATT_WARPS; ++w)
+            if (s_l[w] > 0.f) o += s_acc[w][d] * __expf(s_m[w] - gm);
+        out[(size_t)h * D + d] = __float2half(o / gl);
+    }
+}
+
+template <int EPL, int U>
+__global__ void __launch_bounds__(32 * ATT_WARPS) decode_attention_kernel(
+    const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out, int H, int KVH,
+    int Tmax, float scale, int window, float softcap) {
+    decode_attention_body<EPL, U, false>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap);
+}
+template <int EPL, int U>
+__global__ void __launch_bounds__(32 * ATT_WARPS) decode_attention_kv1_kernel(
+    const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out, int H, int KVH,
+    int Tmax, float scale, int window, float softcap) {
+    decode_attention_body<EPL, U, true>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap);
+}
+
+// step 5.2c PF2 / PA1 (2026-10-11): PREFILL attention with row tiles. The prefill path ran decode_attention_kernel
+// with one block per (head, row), so every row re-read its whole K / V prefix (0.6B: 36% of a 512-token prefill, 69% at
+// 2048; results/step5/pf2/RESULT.md). Here one block takes (head h, a tile of PA_ROWS rows): warp w walks positions
+// w, w+8, ... ONCE, loading each K / V row once (next one prefetched, as A1), and feeds it to every row of the tile
+// whose context contains it. Per row the positions, order and arithmetic are decode_attention_kernel's M > 1 path
+// (U = 1: same dot product, shuffle tree, softcap, online softmax, warp merge) -> byte-identical (tier 1). Rows of the
+// tile that belong to another sequence than the first pending row are done in a further round of the same loop.
+// No sliding window (a row's warp-to-position map depends on its window start): the launcher refuses window > 0
+// (the kernel keeps the window argument only for an identical signature).
+#define PA_ROWS 8
+template <int EPL, bool PERM>
+__device__ __forceinline__ void prefill_attention_body(
+    const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out, int H, int KVH,
+    int Tmax, float scale, int window, float softcap) {
+    // decode_attention_kernel's exact signature and grid (H, M) - the gate's trace differs only by the kernel symbol
+    // (declared --replace); block y = r0 works for rows r0 .. r0 + 7, the other 7 of every 8 blocks exit at once
+    constexpr int D = EPL * 32;
+    const int h = blockIdx.x, r0 = blockIdx.y, M = gridDim.y;
+    if (r0 % PA_ROWS) return;
+    const int nr = min(PA_ROWS, M - r0);
+    const int kvh = h / (H / KVH);
+    const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
+    __shared__ float s_m[ATT_WARPS], s_l[ATT_WARPS];
+    __shared__ float s_acc[ATT_WARPS][ATT_MAX_D];
+    unsigned pending = (1u << nr) - 1;
+    while (pending) {
+        const int first = __ffs(pending) - 1;
+        const int64_t sl = slot[r0 + first];
+        unsigned act = 0;
+        int Tw = 0;
+        int Tr[PA_ROWS];
+#pragma unroll
+        for (int r = 0; r < PA_ROWS; ++r) {
+            Tr[r] = 0;
+            if (((pending >> r) & 1u) && slot[r0 + r] == sl) {
+                act |= 1u << r;
+                Tr[r] = (int)min((int64_t)Tmax, pos[r0 + r] + 1);
+                Tw = max(Tw, Tr[r]);
+            }
+        }
+        pending &= ~act;
+        const size_t base = ((size_t)sl * KVH + kvh) * Tmax * D;
+        const __half* kb = k + base;
+        const __half* vb = v + base;
+        float qr[PA_ROWS][EPL], acc[PA_ROWS][EPL], m[PA_ROWS], l[PA_ROWS];
+#pragma unroll
+        for (int r = 0; r < PA_ROWS; ++r) {
+            m[r] = -INFINITY; l[r] = 0.f;
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) {
+                qr[r][e] = ((act >> r) & 1u) ? __half2float(q[((size_t)(r0 + r) * H + h) * D + lane + 32 * e]) * scale : 0.f;
+                acc[r][e] = 0.f;
+            }
+        }
+        __half kc[EPL], vc[EPL];
+        {
+            const int t = warp;
+if constexpr (PERM) {
+                kv_load<EPL, true>(kc, kb + (size_t)t * D, lane, t < Tw); kv_load<EPL, true>(vc, vb + (size_t)t * D, lane, t < Tw);
+} else {
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) {
+                kc[e] = t < Tw ? kb[(size_t)t * D + lane + 32 * e] : __float2half(0.f);
+                vc[e] = t < Tw ? vb[(size_t)t * D + lane + 32 * e] : __float2half(0.f);
+            }
+}
+        }
+        for (int t = warp; t < Tw; t += ATT_WARPS) {
+            const int tn = t + ATT_WARPS;
+            __half kn[EPL], vn[EPL];
+if constexpr (PERM) {
+                kv_load<EPL, true>(kn, kb + (size_t)tn * D, lane, tn < Tw); kv_load<EPL, true>(vn, vb + (size_t)tn * D, lane, tn < Tw);
+} else {
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) {
+                kn[e] = tn < Tw ? kb[(size_t)tn * D + lane + 32 * e] : __float2half(0.f);
+                vn[e] = tn < Tw ? vb[(size_t)tn * D + lane + 32 * e] : __float2half(0.f);
+            }
+}
+#pragma unroll
+            for (int r = 0; r < PA_ROWS; ++r) {
+                if (!((act >> r) & 1u) || t >= Tr[r]) continue;  // warp-uniform
+                float s = 0.f;
+#pragma unroll
+                for (int e = 0; e < EPL; ++e) s += qr[r][e] * __half2float(kc[e]);
+#pragma unroll
+                for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffff, s, o);
+                if (softcap > 0.f) s = softcap * tanhf(s / softcap);
+                const float m_new = fmaxf(m[r], s);
+                const float corr = __expf(m[r] - m_new);
+                const float p = __expf(s - m_new);
+                l[r] = l[r] * corr + p;
+#pragma unroll
+                for (int e = 0; e < EPL; ++e) acc[r][e] = acc[r][e] * corr + p * __half2float(vc[e]);
+                m[r] = m_new;
+            }
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) { kc[e] = kn[e]; vc[e] = vn[e]; }
+        }
+#pragma unroll
+        for (int r = 0; r < PA_ROWS; ++r) {
+            if (!((act >> r) & 1u)) continue;  // block-uniform
+            __syncthreads();  // the previous row's merge has read the buffers
+            if (lane == 0) { s_m[warp] = m[r]; s_l[warp] = l[r]; }
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) s_acc[warp][lane + 32 * e] = acc[r][e];
+            __syncthreads();
+            float gm = -INFINITY;
+#pragma unroll
+            for (int w = 0; w < ATT_WARPS; ++w) gm = fmaxf(gm, s_m[w]);
+            float gl = 0.f;
+#pragma unroll
+            for (int w = 0; w < ATT_WARPS; ++w) gl += (s_l[w] > 0.f) ? s_l[w] * __expf(s_m[w] - gm) : 0.f;
+            for (int d = threadIdx.x; d < D; d += blockDim.x) {
+                float o = 0.f;
+#pragma unroll
+                for (int w = 0; w < ATT_WARPS; ++w)
+                    if (s_l[w] > 0.f) o += s_acc[w][d] * __expf(s_m[w] - gm);
+                out[((size_t)(r0 + r) * H + h) * D + d] = __float2half(o / gl);
+            }
+        }
+        __syncthreads();
+    }
+}
+
+template <int EPL>
+__global__ void __launch_bounds__(32 * ATT_WARPS) prefill_attention_kernel(
+    const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out, int H, int KVH,
+    int Tmax, float scale, int window, float softcap) {
+    prefill_attention_body<EPL, false>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap);
+}
+template <int EPL>
+__global__ void __launch_bounds__(32 * ATT_WARPS) prefill_attention_kv1_kernel(
+    const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out, int H, int KVH,
+    int Tmax, float scale, int window, float softcap) {
+    prefill_attention_body<EPL, true>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap);
+}
+
+// PA1 launcher: passes of more than 16 rows (prefill chunks) without a sliding window; false otherwise (the caller
+// keeps launch_decode_attention_ext). Decode / verify passes (<= 16 rows) never reach it.
+bool launch_prefill_attention(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                              const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
+                              int window, float softcap, cudaStream_t st) {
+    if (M <= 16 || window > 0) return false;
+    dim3 grid(H, M), block(32 * ATT_WARPS);
+    switch (D) {
+#define A(E) prefill_attention_kernel<E><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap); return true;
+        case 32: A(1) case 64: A(2) case 96: A(3) case 128: A(4) case 160: A(5) case 192: A(6) case 256: A(8)
+#undef A
+        default: return false;
+    }
+}
+
+bool launch_decode_attention_ext(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                 const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
+                                 int window, float softcap, cudaStream_t st) {
+    dim3 grid(H, M), block(32 * ATT_WARPS);
+    switch (D) {  // M == 1: grouped scores (A1c); M > 1: A1's loop (U = 1)
+#define A(E) if (M == 1) decode_attention_kernel<E, (E <= 4 ? 4 : 2)><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap); \
+             else decode_attention_kernel<E, 1><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap); \
+             return true;
+        case 32: A(1) case 64: A(2) case 96: A(3) case 128: A(4) case 160: A(5) case 192: A(6) case 256: A(8)
+#undef A
+        default: return false;
+    }
+}
+
+// O18b (results/step5/PREREG_O18B.md): the M <= R rows of ONE slot (a BPTS verification) in one block per head. Each
+// warp loads a K / V row once and updates every row's own online-softmax state; per row the positions (t = w, w+8, ...
+// < its T), the dot product + shuffle tree, the update and the warp merge are decode_attention_body's U = 1 path ->
+// byte-identical outputs (tests/test_o18b_ref). Requires window == 0 (t0 = 0 for every row) and slot[r] == slot[0]
+// (the caller guarantees it). Same signature and grid (H, M) as decode_attention_kernel; blocks with blockIdx.y > 0
+// exit at once, so the trace differs from today's only by the kernel symbol.
+template <int EPL, int R>
+__global__ void __launch_bounds__(32 * ATT_WARPS) decode_attention_rows_kernel(
+    const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out, int H, int KVH,
+    int Tmax, float scale, int window, float softcap) {
+    if (blockIdx.y > 0) return;
+    constexpr int D = EPL * 32;
+    const int M = (int)gridDim.y;
+    const int h = blockIdx.x;
+    const int kvh = h / (H / KVH);
+    const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
+    int T[R], Tmx = 0;
+#pragma unroll
+    for (int r = 0; r < R; ++r) { T[r] = r < M ? (int)min((int64_t)Tmax, pos[r] + 1) : 0; Tmx = max(Tmx, T[r]); }
+    const size_t base = ((size_t)slot[0] * KVH + kvh) * Tmax * D;
+    float qr[R][EPL], acc[R][EPL], m[R], l[R];
+#pragma unroll
+    for (int r = 0; r < R; ++r) {
+        m[r] = -INFINITY; l[r] = 0.f;
+#pragma unroll
+        for (int e = 0; e < EPL; ++e) {
+            qr[r][e] = r < M ? __half2float(q[(size_t)r * H * D + (size_t)h * D + lane + 32 * e]) * scale : 0.f;
+            acc[r][e] = 0.f;
+        }
+    }
+    const __half* kb = k + base;
+    const __half* vb = v + base;
+    // PF positions of this warp in flight (a register ring): one position ahead left the loop load-LATENCY bound
+    // (~18x its byte floor at 576); only WHEN the loads are issued changes. Two positions (t, t + 8) per iteration and
+    // every row's scores first: 2 R independent dot + shuffle chains, then the updates - per row in position order
+    // (t before t + 8), with decode_attention_body's arithmetic.
+    constexpr int PF = 4, U = 2;
+    __half kc[PF][EPL], vc[PF][EPL];
+#pragma unroll
+    for (int j = 0; j < PF; ++j) {
+        const int t = warp + ATT_WARPS * j;
+#pragma unroll
+        for (int e = 0; e < EPL; ++e) {
+            kc[j][e] = t < Tmx ? kb[(size_t)t * D + lane + 32 * e] : __float2half(0.f);
+            vc[j][e] = t < Tmx ? vb[(size_t)t * D + lane + 32 * e] : __float2half(0.f);
+        }
+    }
+    for (int t = warp; t < Tmx; t += ATT_WARPS * U) {
+        __half kn[U][EPL], vn[U][EPL];
+#pragma unroll
+        for (int u = 0; u < U; ++u) {
+            const int tn = t + ATT_WARPS * (PF + u);
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) {
+                kn[u][e] = tn < Tmx ? kb[(size_t)tn * D + lane + 32 * e] : __float2half(0.f);
+                vn[u][e] = tn < Tmx ? vb[(size_t)tn * D + lane + 32 * e] : __float2half(0.f);
+            }
+        }
+        float sr[U][R];
+#pragma unroll
+        for (int u = 0; u < U; ++u)
+#pragma unroll
+            for (int r = 0; r < R; ++r) {
+                float s = 0.f;
+#pragma unroll
+                for (int e = 0; e < EPL; ++e) s += qr[r][e] * __half2float(kc[u][e]);
+                sr[u][r] = s;
+            }
+#pragma unroll
+        for (int o = 16; o > 0; o >>= 1)
+#pragma unroll
+            for (int u = 0; u < U; ++u)
+#pragma unroll
+                for (int r = 0; r < R; ++r) sr[u][r] += __shfl_xor_sync(0xffffffff, sr[u][r], o);
+#pragma unroll
+        for (int u = 0; u < U; ++u) {
+            const int tu = t + ATT_WARPS * u;
+#pragma unroll
+            for (int r = 0; r < R; ++r) {
+                if (tu >= T[r]) continue;  // warp-uniform
+                float s = sr[u][r];
+                if (softcap > 0.f) s = softcap * tanhf(s / softcap);
+                const float m_new = fmaxf(m[r], s);
+                const float corr = __expf(m[r] - m_new);  // exp(-inf) = 0 on the first step
+                const float p = __expf(s - m_new);
+                l[r] = l[r] * corr + p;
+#pragma unroll
+                for (int e = 0; e < EPL; ++e) acc[r][e] = acc[r][e] * corr + p * __half2float(vc[u][e]);
+                m[r] = m_new;
+            }
+        }
+#pragma unroll
+        for (int jj = 0; jj < PF - U; ++jj)
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) { kc[jj][e] = kc[jj + U][e]; vc[jj][e] = vc[jj + U][e]; }
+#pragma unroll
+        for (int u = 0; u < U; ++u)
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) { kc[PF - U + u][e] = kn[u][e]; vc[PF - U + u][e] = vn[u][e]; }
+    }
+    __shared__ float s_m[ATT_WARPS], s_l[ATT_WARPS];
+    __shared__ float s_acc[ATT_WARPS][ATT_MAX_D];
+#pragma unroll
+    for (int r = 0; r < R; ++r) {  // per row: decode_attention_body's merge, rows one after another
+        if (r >= M) break;
+        __syncthreads();  // the previous row's merge has finished reading the shared buffers
+        if (lane == 0) { s_m[warp] = m[r]; s_l[warp] = l[r]; }
+#pragma unroll
+        for (int e = 0; e < EPL; ++e) s_acc[warp][lane + 32 * e] = acc[r][e];
+        __syncthreads();
+        float gm = -INFINITY;
+#pragma unroll
+        for (int w = 0; w < ATT_WARPS; ++w) gm = fmaxf(gm, s_m[w]);
+        float gl = 0.f;
+#pragma unroll
+        for (int w = 0; w < ATT_WARPS; ++w) gl += (s_l[w] > 0.f) ? s_l[w] * __expf(s_m[w] - gm) : 0.f;
+        __half* o_r = out + (size_t)r * H * D;
+        for (int d = threadIdx.x; d < D; d += blockDim.x) {
+            float o = 0.f;
+#pragma unroll
+            for (int w = 0; w < ATT_WARPS; ++w)
+                if (s_l[w] > 0.f) o += s_acc[w][d] * __expf(s_m[w] - gm);
+            o_r[(size_t)h * D + d] = __float2half(o / gl);
+        }
+    }
+}
+
+// O18b launcher: M rows of one slot, window 0 -> decode_attention_rows_kernel; false (nothing launched) otherwise, so
+// the caller falls back to launch_decode_attention.
+bool launch_decode_attention_rows(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                  const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
+                                  cudaStream_t st) {
+    if (M < 1 || M > 4) return false;
+    dim3 grid(H, M), block(32 * ATT_WARPS);
+    switch (D) {
+        case 64: decode_attention_rows_kernel<2, 4><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, 0, 0.f); return true;
+        case 128: decode_attention_rows_kernel<4, 4><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, 0, 0.f); return true;
+        default: return false;
+    }
+}
+
+bool launch_decode_attention(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                             const int64_t* pos, __half* out,
+                             int M, int H, int KVH, int Tmax, int D, float scale, cudaStream_t st) {
+    return launch_decode_attention_ext(q, k, v, slot, pos, out, M, H, KVH, Tmax, D, scale, 0, 0.f, st);
+}
+
+// KV1 launchers: the same grids and arguments as launch_prefill_attention / launch_decode_attention_ext, for a cache
+// written by launch_rope_kv_kv1 / launch_rope_kv_norm_kv1 (permuted rows). The native engine uses these when kv1_ is on.
+bool launch_prefill_attention_kv1(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                  const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
+                                  int window, float softcap, cudaStream_t st) {
+    if (M <= 16 || window > 0) return false;
+    dim3 grid(H, M), block(32 * ATT_WARPS);
+    switch (D) {
+#define A(E) prefill_attention_kv1_kernel<E><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap); return true;
+        case 32: A(1) case 64: A(2) case 96: A(3) case 128: A(4) case 160: A(5) case 192: A(6) case 256: A(8)
+#undef A
+        default: return false;
+    }
+}
+
+bool launch_decode_attention_kv1(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                 const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
+                                 int window, float softcap, cudaStream_t st) {
+    dim3 grid(H, M), block(32 * ATT_WARPS);
+    switch (D) {
+#define A(E) if (M == 1) decode_attention_kv1_kernel<E, (E <= 4 ? 4 : 2)><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap); \
+             else decode_attention_kv1_kernel<E, 1><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap); \
+             return true;
+        case 32: A(1) case 64: A(2) case 96: A(3) case 128: A(4) case 160: A(5) case 192: A(6) case 256: A(8)
+#undef A
+        default: return false;
+    }
+}
+
+// U06d-1 (results/step5/PREREG_U06D.md, opt-in CARTHAGE_ATT_QFUSE=1 in native/engine_forward.cu): single-row decode
+// attention + the o_proj activation quantisation that follows it (quantize_warp_kernel, launch_quantize_per_token_rot)
+// in ONE launch - a new symbol; decode_attention_kv1_kernel is untouched. The attention is decode_attention_body<EPL, U,
+// true> exactly as decode_attention_kv1_kernel<EPL, U> runs it (out written as before). Block h writes out dims
+// h D .. h D + D - 1 of its row = exactly chunks h D / 64 .. (h + 1) D / 64 - 1 of the [H D] activation (D % 64 == 0:
+// no chunk straddles two blocks), so after the block barrier warp j < D / 64 quantises chunk h D / 64 + j of row qi
+// with quantize_chunk_vals_x (the copy of quantize_chunk_vals: quantize_chunk_warp's code on the same two fp16 values
+// per lane). The values are re-read from out with ld.global.cg (L2): the barrier orders the block's global writes, and
+// .cg keeps the compiler from a non-coherent (.nc) load of data this kernel wrote. Byte-identical out / a / xs / asum
+// vs attention + quantize_warp is TESTED (native/test_u06d_ref.cu). u06d.md item 1: saves the 1.8 us node + 0.27 us gap
+// for ~0.4 us of tail, x 28 layers (~46 us / 0.6B token predicted).
+template <int EPL, int U, bool ROT>
+__global__ void __launch_bounds__(32 * ATT_WARPS) decode_attention_kv1_quant_kernel(
+    const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out,
+    int32_t* __restrict__ a, float* __restrict__ xs, int32_t* __restrict__ asum, int H, int KVH, int Tmax, float scale,
+    int window, float softcap) {
+    decode_attention_body<EPL, U, true>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap);
+    __syncthreads();  // this block's out dims are written and visible to the block
+    constexpr int d = EPL * 32, cph = d / QCHUNK;  // chunks per head
+    static_assert(d % QCHUNK == 0, "U06d-1: a head must own whole chunks");
+    const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31, qi = blockIdx.y, K = H * d;
+    if (warp < cph) {
+        const int c = blockIdx.x * cph + warp;
+        const __half2 h2 = __ldcg(reinterpret_cast<const __half2*>(out + (size_t)qi * K + c * QCHUNK) + lane);
+        quantize_chunk_vals_x<ROT>(__low2float(h2), __high2float(h2), a, xs, asum, K, qi, c, lane);
+    }
+}
+
+// U06d-1 launcher: launch_decode_attention_kv1's M == 1 kernel (U = 4 at D = 128) + the quantiser of out as
+// launch_quantize_per_token_rot(out, a, xs, asum, 1, H * D, rot) writes it. Only M == 1 and D == 128 (the 0.6B / 1.5B /
+// 3B dense decode shape); false = not launched, the caller runs the two-launch path.
+bool launch_decode_attention_kv1_quant(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                       const int64_t* pos, __half* out, int32_t* a, float* xs, int32_t* asum, int M,
+                                       int H, int KVH, int Tmax, int D, float scale, int window, float softcap, bool rot,
+                                       cudaStream_t st) {
+    if (M != 1 || D != 128) return false;
+    dim3 grid(H, M), block(32 * ATT_WARPS);
+    if (rot) decode_attention_kv1_quant_kernel<4, 4, true><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, window, softcap);
+    else decode_attention_kv1_quant_kernel<4, 4, false><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, window, softcap);
+    return true;
+}
+
+// O19 (results/step5/PREREG_O19.md): LONG-context single-row decode attention for the dense engine's KV1 cache - blocks
+// (kv head, 64-position part) of 4 warps serve the G query heads of their kv head (each K / V row read once), a merge
+// kernel combines the parts. NOT byte-identical to decode_attention_kv1 (summation order; ~1e-5): opt-in, used only at
+// positions >= O19_MIN_POS where it wins (3B x1.25 at 1k, x1.40 at 1.9k in a 28-launch graph). Grid sized from Tmax
+// (parts past the position exit), so it is graph-capturable.
+#define O19_CH 64
+#define O19_W 4
+
+template <int EPL, int G>
+__global__ void __launch_bounds__(32 * O19_W) o19_part_kernel(const __half* __restrict__ q, const __half* __restrict__ k,
+    const __half* __restrict__ v, const int64_t* __restrict__ slot, const int64_t* __restrict__ pos,
+    float* __restrict__ part, int KVH, int Tmax, float scale) {
+    constexpr int D = EPL * 32;
+    const int kvh = blockIdx.x, pi = blockIdx.y, P = gridDim.y;
+    const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
+    const int T = (int)min((int64_t)Tmax, pos[0] + 1);
+    const int t0 = pi * O19_CH;
+    float* pb = part + ((size_t)kvh * G * P + pi) * (D + 2);  // head g at + g * P * (D + 2)
+    if (t0 >= T) {  // empty part
+        if (threadIdx.x < G) { float* pm = pb + (size_t)threadIdx.x * P * (D + 2); pm[0] = -INFINITY; pm[1] = 0.f; }
+        return;
+    }
+    const __half* kb = k + ((size_t)slot[0] * KVH + kvh) * Tmax * D;
+    const __half* vb = v + ((size_t)slot[0] * KVH + kvh) * Tmax * D;
+    float qr[G][EPL], acc[G][EPL], m[G], l[G];
+#pragma unroll
+    for (int g = 0; g < G; ++g) {
+        m[g] = -INFINITY; l[g] = 0.f;
+#pragma unroll
+        for (int e = 0; e < EPL; ++e) {  // the KV1 row stores dim d at (d % 32) * EPL + d / 32: lane's values = dims lane + 32 e
+            qr[g][e] = __half2float(q[(size_t)(kvh * G + g) * D + lane + 32 * e]) * scale;
+            acc[g][e] = 0.f;
+        }
+    }
+    const int t_end = min(T, t0 + O19_CH);
+    __half kc[EPL], vc[EPL];
+    int t = t0 + warp;
+    kv_load<EPL, true>(kc, kb + (size_t)t * D, lane, t < t_end); kv_load<EPL, true>(vc, vb + (size_t)t * D, lane, t < t_end);
+    for (; t < t_end; t += O19_W) {
+        const int tn = t + O19_W;
+        __half kn[EPL], vn[EPL];
+        kv_load<EPL, true>(kn, kb + (size_t)tn * D, lane, tn < t_end); kv_load<EPL, true>(vn, vb + (size_t)tn * D, lane, tn < t_end);
+        float s[G];
+#pragma unroll
+        for (int g = 0; g < G; ++g) {
+            float a = 0.f;
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) a += qr[g][e] * __half2float(kc[e]);
+            s[g] = a;
+        }
+#pragma unroll
+        for (int o = 16; o > 0; o >>= 1)
+#pragma unroll
+            for (int g = 0; g < G; ++g) s[g] += __shfl_xor_sync(0xffffffff, s[g], o);
+#pragma unroll
+        for (int g = 0; g < G; ++g) {
+            const float mn = fmaxf(m[g], s[g]), c = __expf(m[g] - mn), p = __expf(s[g] - mn);
+            l[g] = l[g] * c + p;
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) acc[g][e] = acc[g][e] * c + p * __half2float(vc[e]);
+            m[g] = mn;
+        }
+#pragma unroll
+        for (int e = 0; e < EPL; ++e) { kc[e] = kn[e]; vc[e] = vn[e]; }
+    }
+    __shared__ float s_m[O19_W][G], s_l[O19_W][G], s_acc[O19_W][G][D];
+#pragma unroll
+    for (int g = 0; g < G; ++g) {
+        if (lane == 0) { s_m[warp][g] = m[g]; s_l[warp][g] = l[g]; }
+#pragma unroll
+        for (int e = 0; e < EPL; ++e) s_acc[warp][g][lane + 32 * e] = acc[g][e];
+    }
+    __syncthreads();
+    for (int i = threadIdx.x; i < G * D; i += blockDim.x) {
+        const int g = i / D, d = i % D;
+        float gm = -INFINITY;
+#pragma unroll
+        for (int w = 0; w < O19_W; ++w) gm = fmaxf(gm, s_m[w][g]);
+        float gl = 0.f, o = 0.f;
+#pragma unroll
+        for (int w = 0; w < O19_W; ++w)
+            if (s_l[w][g] > 0.f) { const float f = __expf(s_m[w][g] - gm); gl += s_l[w][g] * f; o += s_acc[w][g][d] * f; }
+        float* pm = pb + (size_t)g * P * (D + 2);
+        pm[2 + d] = o;
+        if (d == 0) { pm[0] = gm; pm[1] = gl; }
+    }
+}
+
+__global__ void o19_merge_kernel(const float* __restrict__ part, __half* __restrict__ out, int D, int P,
+                                 const int64_t* __restrict__ pos) {
+    const int h = blockIdx.x;
+    const int Pu = min(P, (int)((pos[0] + 1 + O19_CH - 1) / O19_CH));  // only the used parts
+    const float* ph = part + (size_t)h * P * (D + 2);
+    float gm = -INFINITY;
+    for (int p = 0; p < Pu; ++p) if (ph[(size_t)p * (D + 2) + 1] > 0.f) gm = fmaxf(gm, ph[(size_t)p * (D + 2)]);
+    float gl = 0.f;
+    for (int p = 0; p < Pu; ++p) { const float lp = ph[(size_t)p * (D + 2) + 1]; if (lp > 0.f) gl += lp * __expf(ph[(size_t)p * (D + 2)] - gm); }
+    for (int d = threadIdx.x; d < D; d += blockDim.x) {
+        float o = 0.f;
+        for (int p = 0; p < Pu; ++p) { const float* pp = ph + (size_t)p * (D + 2); if (pp[1] > 0.f) o += pp[2 + d] * __expf(pp[0] - gm); }
+        out[(size_t)h * D + d] = __float2half(o / gl);
+    }
+}
+
+
+template <int EPL, int G>
+static void o19_run(const __half* q, const __half* k, const __half* v, const int64_t* slot, const int64_t* pos, float* part,
+                    __half* out, int H, int KVH, int Tmax, float scale, cudaStream_t st) {
+    const int P = (Tmax + O19_CH - 1) / O19_CH;
+    o19_part_kernel<EPL, G><<<dim3(KVH, P), 32 * O19_W, 0, st>>>(q, k, v, slot, pos, part, KVH, Tmax, scale);
+    o19_merge_kernel<<<H, 128, 0, st>>>(part, out, EPL * 32, P, pos);
+}
+int o19_part_floats(int H, int Tmax, int D) { return H * ((Tmax + O19_CH - 1) / O19_CH) * (D + 2); }
+bool launch_decode_attention_split_kv1(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                       const int64_t* pos, float* part, __half* out, int M, int H, int KVH, int Tmax,
+                                       int D, float scale, int window, float softcap, cudaStream_t st) {
+    // probe 2026-10-16: x1.05-1.08 at 3k for G = 6 / 8 (1.5B / 3B); x0.98 at G = 2 (0.6B: 8 kv heads already fill the GPU)
+    if (M != 1 || window > 0 || softcap > 0.f || D != 128 || H % KVH || H / KVH < 4) return false;
+    switch (H / KVH) {
+        case 1: o19_run<4, 1>(q, k, v, slot, pos, part, out, H, KVH, Tmax, scale, st); return true;
+        case 2: o19_run<4, 2>(q, k, v, slot, pos, part, out, H, KVH, Tmax, scale, st); return true;
+        case 3: o19_run<4, 3>(q, k, v, slot, pos, part, out, H, KVH, Tmax, scale, st); return true;
+        case 4: o19_run<4, 4>(q, k, v, slot, pos, part, out, H, KVH, Tmax, scale, st); return true;
+        case 6: o19_run<4, 6>(q, k, v, slot, pos, part, out, H, KVH, Tmax, scale, st); return true;
+        case 7: o19_run<4, 7>(q, k, v, slot, pos, part, out, H, KVH, Tmax, scale, st); return true;
+        case 8: o19_run<4, 8>(q, k, v, slot, pos, part, out, H, KVH, Tmax, scale, st); return true;
+        default: return false;
+    }
+}

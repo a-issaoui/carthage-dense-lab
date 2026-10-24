@@ -1,0 +1,57 @@
+...sssssssssssssssssssssssF....F........................................ [ 35%]
+........................................................................ [ 71%]
+..........................................................               [100%]
+=================================== FAILURES ===================================
+_____________________ test_native_mla_bit_exact[minicpm3] ______________________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-2592/test_native_mla_bit_exact_mini0')
+arch = 'minicpm3'
+
+    @pytest.mark.parametrize("arch", ["minicpm3", "deepseek_v2_dense"])
+    def test_native_mla_bit_exact(tmp_path, arch):
+        if not os.path.exists(EXE):
+            pytest.skip("native build missing (make native)")
+        run = lambda *a: subprocess.run([sys.executable, *a], capture_output=True, text=True, cwd=ROOT, timeout=900)  # noqa: E731
+        r = run("tools/make_tiny.py", arch, "--out-dir", str(tmp_path))
+        assert r.returncode == 0, r.stderr[-2000:]
+        model, out = str(tmp_path / arch), str(tmp_path / "m")
+        for tool, extra in (("tools/convert.py", [out + ".cbin"]), ("tools/make_oracle.py", [out, "--no-graph"])):
+            r = run(tool, model, *extra, "--bits", "8", "--max-len", "1024")
+            assert r.returncode == 0, r.stderr[-2000:]
+        p = subprocess.run([EXE, "test", out + ".cbin", out], capture_output=True, text=True, timeout=900)
+>       assert p.returncode == 0 and "all cases bit-exact" in p.stdout, p.stdout[-2000:] + p.stderr[-1000:]
+E       AssertionError: error: rope_cos: missing or invalid size/dtype
+E         
+E       assert (1 == 0)
+E        +  where 1 = CompletedProcess(args=['/home/anarchy/Dev/nvidia/build/carthage-native', 'test', '/tmp/pytest-of-anarchy/pytest-2592/t...est_native_mla_bit_exact_mini0/m'], returncode=1, stdout='', stderr='error: rope_cos: missing or invalid size/dtype\n').returncode
+
+tests/test_native_mla.py:25: AssertionError
+_____________________ test_semantic_linear_shape_rejected ______________________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-2592/test_semantic_linear_shape_rej0')
+
+    def test_semantic_linear_shape_rejected(tmp_path):
+        """A tensor can be byte-safe yet overflow a statically sized activation if its declared N is corrupt."""
+        bad = tmp_path / "bad-shape.cbin"
+        data = bytearray(open(MODEL, "rb").read())
+        hlen = int.from_bytes(data[8:16], "little")
+        header = json.loads(data[16:16 + hlen])
+        original = header["linears"]["layers.0.q"]["n"]
+        assert original >= 1000
+        header["linears"]["layers.0.q"]["n"] = original + 1
+        encoded = json.dumps(header).encode()
+        # json.dumps is also what the converter uses.  2048 -> 2049 preserves length, so blob offsets remain untouched.
+        assert len(encoded) == hlen
+        data[16:16 + hlen] = encoded
+        bad.write_bytes(data)
+        r = run("bench", str(bad), "16", "4")
+        assert r.returncode > 0, r.returncode
+>       assert "layers.0.q: shape" in r.stderr
+E       AssertionError: assert 'layers.0.q: shape' in 'error: layers.0.q.qweight: 1048576 bytes, expected 1049088\n'
+E        +  where 'error: layers.0.q.qweight: 1048576 bytes, expected 1049088\n' = CompletedProcess(args=['/home/anarchy/Dev/nvidia/build/carthage-native', 'bench', '/tmp/pytest-of-anarchy/pytest-2592/...hape.cbin', '16', '4'], returncode=1, stdout='', stderr='error: layers.0.q.qweight: 1048576 bytes, expected 1049088\n').stderr
+
+tests/test_native_validation.py:69: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_native_mla.py::test_native_mla_bit_exact[minicpm3] - Assert...
+FAILED tests/test_native_validation.py::test_semantic_linear_shape_rejected
+2 failed, 177 passed, 23 skipped in 45.64s

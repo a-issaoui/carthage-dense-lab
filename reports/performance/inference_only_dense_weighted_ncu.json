@@ -1,0 +1,128 @@
+{
+  "baseline": {
+    "measured_tok_s": 359.5828838547285,
+    "measured_wall_ms": 2.781
+  },
+  "categories": [
+    {
+      "achieved_occupancy_pct": 84.37,
+      "compute_throughput_pct": 19.9,
+      "dram_throughput_pct": 74.78,
+      "instances": 560,
+      "invocations": 28,
+      "ncu_duration_us": 27.56,
+      "nsys_total_ns": 14188224,
+      "nsys_us_per_token": 709.4112,
+      "role": "gate_up"
+    },
+    {
+      "achieved_occupancy_pct": 98.68,
+      "compute_throughput_pct": 26.03,
+      "dram_throughput_pct": 94.21,
+      "instances": 20,
+      "invocations": 1,
+      "ncu_duration_us": 449.18,
+      "nsys_total_ns": 8928128,
+      "nsys_us_per_token": 446.4064,
+      "role": "head"
+    },
+    {
+      "achieved_occupancy_pct": 87.6,
+      "compute_throughput_pct": 23.18,
+      "dram_throughput_pct": 81.43,
+      "instances": 260,
+      "invocations": 13,
+      "ncu_duration_us": 19.09,
+      "nsys_total_ns": 4339072,
+      "nsys_us_per_token": 216.9536,
+      "role": "qkv_w4_v"
+    },
+    {
+      "achieved_occupancy_pct": 84.78,
+      "compute_throughput_pct": 21.44,
+      "dram_throughput_pct": 80.63,
+      "instances": 300,
+      "invocations": 15,
+      "ncu_duration_us": 22.26,
+      "nsys_total_ns": 5976128,
+      "nsys_us_per_token": 298.8064,
+      "role": "qkv_w8_v"
+    },
+    {
+      "achieved_occupancy_pct": 55.98,
+      "compute_throughput_pct": 16.07,
+      "dram_throughput_pct": 68.52,
+      "instances": 20,
+      "invocations": 1,
+      "ncu_duration_us": 17.92,
+      "nsys_total_ns": 313312,
+      "nsys_us_per_token": 15.6656,
+      "role": "residual_plain"
+    },
+    {
+      "achieved_occupancy_pct": 55.56,
+      "compute_throughput_pct": 14.91,
+      "dram_throughput_pct": 62.06,
+      "instances": 1100,
+      "invocations": 55,
+      "ncu_duration_us": 15.99,
+      "nsys_total_ns": 15500929,
+      "nsys_us_per_token": 775.0464499999999,
+      "role": "residual_rotated"
+    }
+  ],
+  "inputs": {
+    "ncu_csv": "profiles/inference_only/final06b_qgemv_production_basic_ctx128.details.csv",
+    "ncu_sha256": "1af18968c3c26777982edc13f550bd19b2c13c9c661728b207e67fc8b1256698",
+    "nsys_csv": "profiles/inference_only/final06b_production_nsys_ctx128.kernels.csv",
+    "nsys_iterations": 20,
+    "nsys_sha256": "34bdf7df18c1c75bd4d4d8fe169a147cb776886c0b6336f133d4f9582339e5d1"
+  },
+  "interpretation": "NCU supplies per-role utilization and Nsys supplies production time weights. Target projections assume fixed bytes/work and inverse scaling up to the target; they are optimistic estimates, not measured throughput.",
+  "measured_nsys_body_dense_us_per_token": 2015.8832499999999,
+  "measured_nsys_dense_us_per_token": 2462.28965,
+  "measured_nsys_gpu_kernel_us_per_token": 2835.8944500000002,
+  "ncu_nsys_time_weighted_body_dram_pct": 71.42370512528441,
+  "ncu_nsys_time_weighted_dense_dram_pct": 75.5547982581984,
+  "schema": "carthage.dense_ncu_weighted.v1",
+  "target_projections": [
+    {
+      "claim_type": "estimated",
+      "estimated_tok_s": 400.025946617898,
+      "estimated_wall_ms": 2.4998378441566267,
+      "modeled_dense_us": 2181.1274941566267,
+      "modeled_saved_us": 281.1621558433735,
+      "target_dram_pct": 83.0
+    },
+    {
+      "claim_type": "estimated",
+      "estimated_tok_s": 406.6659251483508,
+      "estimated_wall_ms": 2.459020877235294,
+      "modeled_dense_us": 2140.310527235294,
+      "modeled_saved_us": 321.97912276470606,
+      "target_dram_pct": 85.0
+    },
+    {
+      "claim_type": "estimated",
+      "estimated_tok_s": 422.8481619565727,
+      "estimated_wall_ms": 2.364915092388889,
+      "modeled_dense_us": 2046.204742388889,
+      "modeled_saved_us": 416.08490761111125,
+      "target_dram_pct": 90.0
+    },
+    {
+      "claim_type": "estimated",
+      "estimated_tok_s": 439.17378169897967,
+      "estimated_wall_ms": 2.2770029579894735,
+      "modeled_dense_us": 1958.2926079894735,
+      "modeled_saved_us": 503.9970420105267,
+      "target_dram_pct": 95.0
+    }
+  ],
+  "throughput_goal": {
+    "claim_type": "estimated",
+    "required_common_dram_target_pct": 82.99224216672795,
+    "required_saving_us": 281.0000000000001,
+    "tok_s": 400.0
+  }
+}

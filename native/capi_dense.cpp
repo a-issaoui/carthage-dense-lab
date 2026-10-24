@@ -1,0 +1,375 @@
+// C ABI of the fast dense engine for the server (ctypes; results/step5/PREREG_EC1.md): no PyTorch in the serving hot
+// path. Greedy decoding issues exactly the certified `carthage-native session` G sequence (argmax_host(prefill), then
+// decode_greedy) so its tokens are those of the certified engine; sampling runs on the CPU (native/sampling.h).
+// EC1 v1 (results/step5/PREREG_EC1V1.md): opt-in cross-request PROMPT reuse (cdense_set_reuse); off = exactly v0.
+#include "engine.h"
+#include <cuda_runtime.h>
+#include "sampling.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <exception>
+#include <memory>
+#include <stdexcept>
+#include <vector>
+
+int gemv_max_rows();  // kernels/carthage_qlinear.cu GEMV_MAXM (global, like the kernel)
+
+namespace {
+constexpr int FRESH_CHUNK = 512;  // the certified session's prefill chunk
+const int GEMV_ROWS = gemv_max_rows();  // a pass of <= GEMV_MAXM rows takes the row-wise kernels (different reduction order)
+
+// prefill chunk: 512 = the certified session (GEMM prefill); CARTHAGE_DENSE_PREFILL_CHUNK=16 = row-wise kernels only,
+// bit-exact with the Python oracle (diagnostic: PREREG_EC1 Amendment 2)
+int prefill_chunk() {
+    const char* e = std::getenv("CARTHAGE_DENSE_PREFILL_CHUNK");
+    const int c = e ? std::atoi(e) : FRESH_CHUNK;
+    return c >= 1 && c <= FRESH_CHUNK ? c : FRESH_CHUNK;
+}
+// HWT2c: VRAM for whole GPU expert layers (MoE models; the same variable and default as carthage-native's CLI). Was a
+// hard-coded 0, so a served MoE model kept every expert on the CPU whatever its measured config said.
+double expert_gpu_mb() {
+    const char* e = std::getenv("CARTHAGE_EXPERT_GPU_MB");
+    const double v = e ? std::atof(e) : 0.0;
+    return v > 0.0 ? v : 0.0;
+}
+double now_ms() {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+void set_err(char* err, int errlen, const char* m) {
+    if (err && errlen > 0) { strncpy(err, m, errlen - 1); err[errlen - 1] = 0; }
+}
+
+struct Dense {
+    carthage::Engine eng;
+    int align = 0;                 // EC1 v1 reuse alignment: 0 off, else 64 / 512
+    std::vector<int32_t> prev;     // the previous successful request's prompt ids (bounded by max_len)
+    bool valid = false;            // prev's KV is in slot 0 (positions [0, prev.size()))
+    bool unsafe_tail = false;      // TEST ONLY (mutant): skip the kernel-class rule
+    std::unique_ptr<carthage::Engine> draft;  // DD1P (results/step5/PREREG_DD1P.md): draft model for greedy speculation
+    int draft_k = 0;               // drafted tokens per verification pass (0 = plain decoding)
+    long long d_passes = 0, d_drafted = 0, d_accepted = 0;  // T3: proof the draft actually ran (cdense_draft_counts)
+    bool dpr = false;              // DPR (results/step5/PREREG_DPR.md): keep the draft's KV across requests
+    std::vector<int32_t> dprev;    // DPR: the tokens in the draft's cache, in order (empty = nothing reusable)
+    bool dc1 = true;               // DC1 (results/step5/PREREG_DC1.md): catch-up merged into the first draft step
+    Dense(const char* path, int max_len) : eng(path, 1, max_len, FRESH_CHUNK, 0, expert_gpu_mb()) {}
+};
+
+// Kernel class of row r in a FRESH prefill of n rows chunked at absolute multiples of FRESH_CHUNK: true = GEMM (its
+// chunk has > GEMV_ROWS rows).
+bool fresh_gemm(int r, int n) {
+    const int c0 = r / FRESH_CHUNK * FRESH_CHUNK;
+    return std::min(n, c0 + FRESH_CHUNK) - c0 > GEMV_ROWS;
+}
+
+// Reuse boundary k for prompt p (n ids), or 0: the largest multiple of align with k <= LCP(prev, p), k < n, such that
+// prefilling [k, n) in pieces cut at absolute multiples of FRESH_CHUNK gives EVERY row the same kernel class as a fresh
+// prefill (PREREG_EC1V1: the re-prefilled rows never change GEMM <-> GEMV).
+int reuse_k(const Dense& d, const int32_t* p, int n) {
+    // F6: the reuse rule assumes fresh prefills cut at FRESH_CHUNK; another diagnostic chunk = no reuse (bitwise identity)
+    if (!d.align || !d.valid || prefill_chunk() != FRESH_CHUNK) return 0;
+    int lcp = 0;
+    const int lim = std::min<int>((int)d.prev.size(), n - 1);  // at least one new row
+    while (lcp < lim && d.prev[lcp] == p[lcp]) ++lcp;
+    for (int k = lcp / d.align * d.align; k > 0; k -= d.align) {
+        if (d.unsafe_tail) return k;
+        bool ok = true;
+        for (int s = k; s < n && ok;) {  // pieces [s, e) cut at absolute FRESH_CHUNK boundaries
+            const int e = std::min(n, (s / FRESH_CHUNK + 1) * FRESH_CHUNK);
+            const bool gemm = e - s > GEMV_ROWS;
+            for (int r = s; r < e && ok; ++r) ok = fresh_gemm(r, n) == gemm;
+            s = e;
+        }
+        if (ok) return k;
+    }
+    return 0;
+}
+
+// Prefill of prompt p into slot 0 -> logits of the next token; reuses [0, k) when allowed. *k_out = rows reused.
+std::vector<float> prepare(Dense& d, const int32_t* p, int n, int* k_out) {
+    const int k = reuse_k(d, p, n);
+    *k_out = k;
+    d.valid = false;  // until this request finishes successfully
+    if (!k) {
+        d.eng.reset(0);
+        return d.eng.prefill(0, std::vector<int32_t>(p, p + n), prefill_chunk());  // = v0
+    }
+    d.eng.rollback(0, k);  // engine.h: keep the first k positions
+    if (d.eng.seq_len(0) != k) throw std::runtime_error("reuse: rollback did not leave k positions");
+    std::vector<float> lg;
+    for (int s = k; s < n;) {  // pieces cut at absolute FRESH_CHUNK boundaries
+        const int e = std::min(n, (s / FRESH_CHUNK + 1) * FRESH_CHUNK);
+        lg = d.eng.prefill(0, std::vector<int32_t>(p + s, p + e), FRESH_CHUNK);
+        s = e;
+    }
+    return lg;
+}
+
+void commit(Dense& d, const int32_t* p, int n) {
+    d.prev.assign(p, p + n);
+    d.valid = d.align != 0;
+}
+
+void check_args(Dense& d, const int32_t* prompt, int n, int max_new) {
+    if (n <= 0 || !prompt || max_new < 0) throw std::invalid_argument("bad arguments");
+    if ((long long)n + max_new > d.eng.max_len()) throw std::invalid_argument("prompt + max_new exceeds max_len");
+    const int V = d.eng.config().vocab;
+    for (int i = 0; i < n; ++i)
+        if (prompt[i] < 0 || prompt[i] >= V) throw std::invalid_argument("prompt token out of range");
+}
+}  // namespace
+
+extern "C" {
+
+// ABI version: runtime/native_dense.py refuses a library whose version differs (Codex EC1 plan #12). 2: EC1 v1 reuse.
+int cdense_abi_version() { return 5; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6])
+
+// v0: one slot, dense models only (no expert placement knob; Codex EC1 plan #15). err: NUL-terminated, may be null.
+void* cdense_create(const char* path, int max_len, char* err, int errlen) {
+    try {
+        if (!path) throw std::invalid_argument("null path");
+        if (max_len < 2) throw std::invalid_argument("max_len >= 2");
+        return new Dense(path, max_len);
+    } catch (const std::exception& e) {
+        set_err(err, errlen, e.what());
+        return nullptr;
+    }
+}
+
+void cdense_destroy(void* e) { delete (Dense*)e; }
+
+// T3: cumulative draft-model speculation counters since creation: out[0] passes, out[1] drafted, out[2] accepted
+int cdense_draft_counts(void* e, long long* out) {
+    if (!e || !out) return -1;
+    const Dense& d = *(Dense*)e;
+    out[0] = d.d_passes; out[1] = d.d_drafted; out[2] = d.d_accepted;
+    return 0;
+}
+
+int cdense_vocab(void* e) { return e ? ((Dense*)e)->eng.config().vocab : -1; }
+
+// DD1P: attach a draft model (path, loaded once; null = keep the loaded one) and set K (0..8; 0 = plain decoding).
+// Greedy requests then run exact draft-model speculation: the target verifies [cur, d_1..d_K] in one pass and keeps the
+// longest agreeing prefix, so the tokens are plain greedy's (verified by tests/test_dense_draft.py). Sampled requests
+// always decode plainly. Returns 0, or -1 with err.
+int cdense_set_draft(void* e, const char* draft_path, int k, char* err, int errlen) {
+    try {
+        if (!e || k < 0 || k > 8) throw std::invalid_argument("bad arguments (k in 0..8)");
+        Dense& d = *(Dense*)e;
+        if (draft_path) {
+            auto dr = std::make_unique<carthage::Engine>(draft_path, 1, d.eng.max_len(), FRESH_CHUNK, 0, 0.0);
+            if (dr->config().vocab != d.eng.config().vocab) throw std::invalid_argument("draft vocab != target vocab");
+            d.draft = std::move(dr);
+            d.dprev.clear();
+        }
+        if (k > 0 && !d.draft) throw std::invalid_argument("no draft model loaded");
+        d.draft_k = k;
+        return 0;
+    } catch (const std::exception& ex) {
+        set_err(err, errlen, ex.what());
+        return -1;
+    }
+}
+
+// DPR: on != 0 keeps the draft model's KV cache across requests - the next greedy speculative request rolls the draft
+// back to the longest common prefix of its prompt and the draft's cached tokens and prefills only the rest. Exact by
+// construction: draft numerics never reach the output (the target verifies every token). The kept cache always equals
+// the draft's real contents: an exception once the draft is touched clears it; a callback stop, an argument error
+// (before the draft is touched) or a sampled request leave draft and record consistent, so they keep it. Returns 0, or -1.
+int cdense_set_draft_reuse(void* e, int on) {
+    if (!e) return -1;
+    Dense& d = *(Dense*)e;
+    d.dpr = on != 0;
+    d.dprev.clear();
+    return 0;
+}
+
+// DC1: on != 0 (default) merges the draft's one-token catch-up after a fully accepted pass into its first draft step
+// (one 2-row draft call instead of two 1-row calls); 0 = DD1P's classic loop. Draft-only: tokens unchanged. Returns 0 / -1.
+int cdense_set_draft_merge(void* e, int on) {
+    if (!e) return -1;
+    ((Dense*)e)->dc1 = on != 0;
+    return 0;
+}
+
+// compute capability of the current device as major * 10 + minor (EC1 v1 build / GPU lock, PREREG Amendment 1 #9), or -1
+int cdense_device_cc() {
+    int dev = 0, ma = 0, mi = 0;
+    if (cudaGetDevice(&dev) != cudaSuccess || cudaDeviceGetAttribute(&ma, cudaDevAttrComputeCapabilityMajor, dev) != cudaSuccess ||
+        cudaDeviceGetAttribute(&mi, cudaDevAttrComputeCapabilityMinor, dev) != cudaSuccess)
+        return -1;
+    return ma * 10 + mi;
+}
+
+// EC1 v1: prompt reuse alignment 0 (off, default) / 64 / 512; unsafe_tail != 0 is the TEST-ONLY mutant. Any change
+// invalidates the cached prompt. Returns 0, or -1 for an unsupported value.
+int cdense_set_reuse(void* e, int align, int unsafe_tail) {
+    if (!e || (align != 0 && align != 64 && align != 512)) return -1;
+    Dense& d = *(Dense*)e;
+    d.align = align;
+    d.unsafe_tail = unsafe_tail != 0;
+    d.valid = false;
+    return 0;
+}
+
+// fp32 logits of the token after ids (slot 0, reset first, no reuse, prompt cache invalidated): logprobs / divergence
+// analysis. out holds >= vocab floats. Returns vocab or -1 (message in err).
+int cdense_prefill_logits(void* e, const int32_t* ids, int n, float* out, int cap, char* err, int errlen) {
+    try {
+        if (!e || !ids || n <= 0 || !out) throw std::invalid_argument("bad arguments");
+        Dense& d = *(Dense*)e;
+        d.valid = false;
+        const int V = d.eng.config().vocab;
+        if (cap < V) throw std::invalid_argument("out smaller than the vocabulary");
+        if (n > d.eng.max_len()) throw std::invalid_argument("prompt exceeds max_len");
+        for (int i = 0; i < n; ++i)
+            if (ids[i] < 0 || ids[i] >= V) throw std::invalid_argument("token out of range");
+        d.eng.reset(0);
+        const std::vector<float> lg = d.eng.prefill(0, std::vector<int32_t>(ids, ids + n), prefill_chunk());
+        std::copy(lg.begin(), lg.end(), out);
+        return V;
+    } catch (const std::exception& ex) {
+        set_err(err, errlen, ex.what());
+        return -1;
+    }
+}
+
+// Generates up to max_new tokens after the prompt in slot 0. Each token goes to cb(token, user) as soon as it exists;
+// cb returns nonzero to continue, 0 to stop. A token in stop_ids ends generation and is not passed to cb.
+// Returns the tokens passed to cb (>= 0) or -1 on error (message in err). stats (>= 7 doubles since ABI 5, may be null):
+// [0] prefill_ms (prompt -> first token), [1] decode_ms (the rest), [2] finish: 0 length, 1 stop token, 2 cb stop,
+// 3 context full, [3] tokens emitted, [4] prompt rows reused (EC1 v1), [5] prompt rows, [6] draft prompt rows reused
+// (DPR; >= 7 doubles since ABI 5).
+// EC1 v1: only a request that ends with finish 0 / 1 / 3 leaves its prompt reusable; a cb stop, an error or an
+// exception invalidates it (PREREG_EC1V1 Amendment 1 #10).
+int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int32_t* stop_ids, int n_stop,
+                  float temperature, float top_p, unsigned long long seed, int (*cb)(int32_t, void*), void* user,
+                  double* stats, char* err, int errlen) {
+    Dense* dp = (Dense*)e;
+    try {
+        if (!dp || n_stop < 0 || (n_stop > 0 && !stop_ids) || (max_new > 0 && !cb)) throw std::invalid_argument("bad arguments");
+        Dense& d = *dp;
+        check_args(d, prompt, n, max_new);
+        if (!std::isfinite(temperature) || !std::isfinite(top_p)) throw std::invalid_argument("non-finite temperature / top_p");
+        if (temperature > 0.f && !(top_p > 0.f && top_p <= 1.f)) throw std::invalid_argument("top_p in (0, 1]");
+        const int V = d.eng.config().vocab;
+        auto is_stop = [&](int32_t t) { for (int i = 0; i < n_stop; ++i) if (stop_ids[i] == t) return true; return false; };
+        const bool greedy = temperature <= 0.f;
+        carthage::Rng rng(seed);
+        double finish = 0;
+        int emitted = 0, k = 0;
+        const double t0 = now_ms();
+        std::vector<float> lg = prepare(d, prompt, n, &k);
+        int32_t cur = greedy ? (int32_t)(std::max_element(lg.begin(), lg.end()) - lg.begin())  // = argmax_host
+                             : carthage::sample_token(lg.data(), V, temperature, top_p, rng);
+        const double t1 = now_ms();
+        // DD1P: greedy + a draft -> verified tokens queue up in `pending` (all but the last already in the target's cache);
+        // each still passes the stop / callback / max_new checks below exactly as a plainly decoded token would
+        const bool spec = greedy && d.draft && d.draft_k > 0;
+        std::vector<int32_t> fed(prompt, prompt + n);  // tokens in the target's cache, in order (the draft catches up on them)
+        std::deque<int32_t> pending;
+        int dk = 0;  // DPR: draft rows reused
+        if (spec) {
+            carthage::Engine& dr = *d.draft;
+            const int lim = d.dpr ? std::min<int>((int)d.dprev.size(), n) : 0;
+            while (dk < lim && d.dprev[dk] == prompt[dk]) ++dk;
+            d.dprev.clear();  // until this request leaves the draft in a known state
+            if (dk) {
+                dr.rollback(0, dk);
+                if (dr.seq_len(0) != dk) throw std::runtime_error("DPR: draft rollback did not leave the prefix");
+            } else {
+                dr.reset(0);
+            }
+            if (dk < n) dr.prefill(0, std::vector<int32_t>(prompt + dk, prompt + n));
+        }
+        while (emitted < max_new) {
+            if (is_stop(cur)) { finish = 1; break; }
+            ++emitted;
+            if (!cb(cur, user)) { finish = 2; break; }
+            if (emitted >= max_new) break;
+            if (spec && !pending.empty()) { cur = pending.front(); pending.pop_front(); continue; }  // already verified
+            if (d.eng.seq_len(0) + 1 > d.eng.max_len()) { finish = 3; break; }
+            const int L = d.eng.seq_len(0);
+            const int K = spec ? std::min({d.draft_k, max_new - emitted - 1, d.eng.max_len() - L - 1}) : 0;
+            if (K > 0) {
+                carthage::Engine& dr = *d.draft;
+                // DC1: exactly one token behind (the last pass was fully accepted) -> feed [fed[L-1], cur] in ONE 2-row
+                // call; its second row's argmax is the first draft token
+                const bool merge = d.dc1 && dr.seq_len(0) == L - 1;
+                const int target = L - (merge ? 1 : 0);
+                while (dr.seq_len(0) < target) {  // catch-up on accepted tokens the draft has not processed (<= 16 rows a pass)
+                    const int c = std::min(16, target - dr.seq_len(0));
+                    dr.verify_greedy(0, std::vector<int32_t>(fed.begin() + dr.seq_len(0), fed.begin() + dr.seq_len(0) + c));
+                }
+                std::vector<int32_t> rows{cur};
+                if (merge) rows.push_back(dr.verify_greedy(0, {fed[L - 1], cur})[1]);
+                for (int j = merge ? 1 : 0; j < K; ++j) rows.push_back(dr.decode_greedy(0, rows.back()));
+                const std::vector<int32_t> a = d.eng.verify_greedy(0, rows);
+                int acc = 0;
+                while (acc < K && rows[acc + 1] == a[acc] && !is_stop(a[acc])) ++acc;
+                d.d_passes += 1; d.d_drafted += K; d.d_accepted += acc;
+                d.eng.rollback(0, L + 1 + acc);
+                dr.rollback(0, std::min(dr.seq_len(0), L + 1 + acc));
+                fed.push_back(cur);
+                for (int j = 0; j < acc; ++j) fed.push_back(a[j]);
+                for (int j = 1; j <= acc; ++j) pending.push_back(a[j]);
+                cur = a[0];
+                continue;
+            }
+            if (spec) fed.push_back(cur);
+            if (greedy) {
+                cur = d.eng.decode_greedy(0, cur);  // = session G
+            } else {
+                lg = d.eng.step({{0, {cur}}});
+                cur = carthage::sample_token(lg.data(), V, temperature, top_p, rng);
+            }
+        }
+        if (finish != 2) commit(d, prompt, n);
+        if (spec && d.dpr) {  // the draft's cache = a prefix of fed (every rollback is to <= fed.size(); clamped anyway)
+            if (d.draft->seq_len(0) > (int)fed.size()) d.draft->rollback(0, (int)fed.size());
+            d.dprev.assign(fed.begin(), fed.begin() + d.draft->seq_len(0));
+        }
+        if (stats) {
+            stats[0] = t1 - t0; stats[1] = now_ms() - t1; stats[2] = finish; stats[3] = emitted; stats[4] = k; stats[5] = n;
+            stats[6] = dk;
+        }
+        return emitted;
+    } catch (const std::exception& ex) {
+        if (dp) dp->valid = false;
+        set_err(err, errlen, ex.what());
+        return -1;
+    }
+}
+
+// TEST ONLY (EC1 v1 acceptance 1): the same prompt preparation as cdense_stream (reuse included), then `steps` greedy
+// tokens decoded through step() (logits copied each step). Writes tokens[steps] and logits[steps + 1][vocab] (prefill
+// logits first). Returns rows reused (>= 0) or -1. A successful call leaves its prompt reusable, as a stream would.
+int cdense_debug_generate(void* e, const int32_t* prompt, int n, int steps, int32_t* tokens, float* logits,
+                          char* err, int errlen) {
+    Dense* dp = (Dense*)e;
+    try {
+        if (!dp || steps < 0 || !tokens || !logits) throw std::invalid_argument("bad arguments");
+        Dense& d = *dp;
+        check_args(d, prompt, n, steps);
+        const size_t V = d.eng.config().vocab;
+        int k = 0;
+        std::vector<float> lg = prepare(d, prompt, n, &k);
+        for (int i = 0; i <= steps; ++i) {
+            std::copy(lg.begin(), lg.end(), logits + (size_t)i * V);
+            if (i == steps) break;
+            tokens[i] = (int32_t)(std::max_element(lg.begin(), lg.end()) - lg.begin());
+            lg = d.eng.step({{0, {tokens[i]}}});
+        }
+        commit(d, prompt, n);
+        return k;
+    } catch (const std::exception& ex) {
+        if (dp) dp->valid = false;
+        set_err(err, errlen, ex.what());
+        return -1;
+    }
+}
+}

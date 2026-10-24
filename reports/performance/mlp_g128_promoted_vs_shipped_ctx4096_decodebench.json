@@ -1,0 +1,322 @@
+{
+  "complete": true,
+  "metadata": {
+    "cwd": "/home/anarchy/Dev/nvidia",
+    "decode_tokens": 128,
+    "environment": {
+      "CARTHAGE_D_RESFUSE": "1",
+      "CARTHAGE_GPU_LOCK_HELD": "299720",
+      "CARTHAGE_HEAD_ACTIVE_WARPS": "0",
+      "CARTHAGE_HEAD_ARGMAX": "1",
+      "CARTHAGE_HEAD_NC": "2",
+      "CARTHAGE_O_RESFUSE": "1",
+      "CARTHAGE_PAIR_SILUFUSE": "1"
+    },
+    "gpu": {
+      "command": [
+        "nvidia-smi",
+        "--query-gpu=name,driver_version,memory.total,clocks.mem",
+        "--format=csv,noheader,nounits"
+      ],
+      "output": "NVIDIA GeForce GTX 1650, 610.57.04, 4096, 6000",
+      "returncode": 0
+    },
+    "host": "localhost.localdomain",
+    "inner_reps": 3,
+    "mode": "decodebench",
+    "native_sha256": "6f5eadff1e338ff28c86c0d790aa569206636825f84d281e33361f8576e38d0a",
+    "platform": "Linux-6.12.0-211.47.1.el10_2.x86_64-x86_64-with-glibc2.39",
+    "prompt_tokens": 4096,
+    "runs_per_model": 5,
+    "seed": 20261020,
+    "timestamp_utc": "2026-10-20T10:47:48.774109+00:00",
+    "variants": [
+      {
+        "environment": {},
+        "name": "base"
+      }
+    ]
+  },
+  "records": [
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+        "4096",
+        "128",
+        "3"
+      ],
+      "environment": {},
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+      "result": {
+        "context": 4096,
+        "reps": 3,
+        "tg128_tok_s": 172.013,
+        "token_ms_median": 5.806945,
+        "token_ms_p95": 5.885929,
+        "tokens": 128,
+        "vram_used_mb": 1138.0,
+        "weights_mb": 471.7
+      },
+      "sequence": 0,
+      "variant": "base"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+        "4096",
+        "128",
+        "3"
+      ],
+      "environment": {},
+      "model": "models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+      "result": {
+        "context": 4096,
+        "reps": 3,
+        "tg128_tok_s": 158.078,
+        "token_ms_median": 6.329789,
+        "token_ms_p95": 6.388726,
+        "tokens": 128,
+        "vram_used_mb": 1074.0,
+        "weights_mb": 406.5
+      },
+      "sequence": 1,
+      "variant": "base"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+        "4096",
+        "128",
+        "3"
+      ],
+      "environment": {},
+      "model": "models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+      "result": {
+        "context": 4096,
+        "reps": 3,
+        "tg128_tok_s": 157.769,
+        "token_ms_median": 6.330437,
+        "token_ms_p95": 6.422373,
+        "tokens": 128,
+        "vram_used_mb": 1074.0,
+        "weights_mb": 406.5
+      },
+      "sequence": 2,
+      "variant": "base"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+        "4096",
+        "128",
+        "3"
+      ],
+      "environment": {},
+      "model": "models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+      "result": {
+        "context": 4096,
+        "reps": 3,
+        "tg128_tok_s": 157.779,
+        "token_ms_median": 6.338852,
+        "token_ms_p95": 6.415926,
+        "tokens": 128,
+        "vram_used_mb": 1074.0,
+        "weights_mb": 406.5
+      },
+      "sequence": 3,
+      "variant": "base"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+        "4096",
+        "128",
+        "3"
+      ],
+      "environment": {},
+      "model": "models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+      "result": {
+        "context": 4096,
+        "reps": 3,
+        "tg128_tok_s": 157.707,
+        "token_ms_median": 6.336477,
+        "token_ms_p95": 6.422189,
+        "tokens": 128,
+        "vram_used_mb": 1074.0,
+        "weights_mb": 406.5
+      },
+      "sequence": 4,
+      "variant": "base"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+        "4096",
+        "128",
+        "3"
+      ],
+      "environment": {},
+      "model": "models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+      "result": {
+        "context": 4096,
+        "reps": 3,
+        "tg128_tok_s": 157.689,
+        "token_ms_median": 6.343935,
+        "token_ms_p95": 6.410686,
+        "tokens": 128,
+        "vram_used_mb": 1074.0,
+        "weights_mb": 406.5
+      },
+      "sequence": 5,
+      "variant": "base"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+        "4096",
+        "128",
+        "3"
+      ],
+      "environment": {},
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+      "result": {
+        "context": 4096,
+        "reps": 3,
+        "tg128_tok_s": 171.019,
+        "token_ms_median": 5.849264,
+        "token_ms_p95": 5.901739,
+        "tokens": 128,
+        "vram_used_mb": 1138.0,
+        "weights_mb": 471.7
+      },
+      "sequence": 6,
+      "variant": "base"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+        "4096",
+        "128",
+        "3"
+      ],
+      "environment": {},
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+      "result": {
+        "context": 4096,
+        "reps": 3,
+        "tg128_tok_s": 170.723,
+        "token_ms_median": 5.853841,
+        "token_ms_p95": 5.922456,
+        "tokens": 128,
+        "vram_used_mb": 1138.0,
+        "weights_mb": 471.7
+      },
+      "sequence": 7,
+      "variant": "base"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+        "4096",
+        "128",
+        "3"
+      ],
+      "environment": {},
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+      "result": {
+        "context": 4096,
+        "reps": 3,
+        "tg128_tok_s": 170.888,
+        "token_ms_median": 5.854977,
+        "token_ms_p95": 5.917253,
+        "tokens": 128,
+        "vram_used_mb": 1138.0,
+        "weights_mb": 471.7
+      },
+      "sequence": 8,
+      "variant": "base"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+        "4096",
+        "128",
+        "3"
+      ],
+      "environment": {},
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+      "result": {
+        "context": 4096,
+        "reps": 3,
+        "tg128_tok_s": 170.763,
+        "token_ms_median": 5.856433,
+        "token_ms_p95": 5.918708,
+        "tokens": 128,
+        "vram_used_mb": 1138.0,
+        "weights_mb": 471.7
+      },
+      "sequence": 9,
+      "variant": "base"
+    }
+  ],
+  "summaries": [
+    {
+      "decode_tok_s_max": 158.078,
+      "decode_tok_s_mean": 157.8044,
+      "decode_tok_s_median": 157.769,
+      "decode_tok_s_min": 157.689,
+      "environment": {},
+      "model": "models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+      "raw_decode_tok_s": [
+        158.078,
+        157.769,
+        157.779,
+        157.707,
+        157.689
+      ],
+      "runs": 5,
+      "variant": "base",
+      "vram_used_mb": 1074.0,
+      "weights_mb": 406.5
+    },
+    {
+      "decode_tok_s_max": 172.013,
+      "decode_tok_s_mean": 171.08120000000002,
+      "decode_tok_s_median": 170.888,
+      "decode_tok_s_min": 170.723,
+      "environment": {},
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+      "raw_decode_tok_s": [
+        172.013,
+        171.019,
+        170.723,
+        170.888,
+        170.763
+      ],
+      "runs": 5,
+      "variant": "base",
+      "vram_used_mb": 1138.0,
+      "weights_mb": 471.7
+    }
+  ]
+}

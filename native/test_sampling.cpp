@@ -1,0 +1,105 @@
+// CPU tests of native/sampling.h (results/step5/PREREG_EC1.md acceptance 4). Exit 0 iff every check passes.
+#include "sampling.h"
+
+#include <cmath>
+#include <cstdio>
+#include <vector>
+
+using namespace carthage;
+static int fails = 0;
+#define CHECK(c, msg) do { if (!(c)) { printf("FAIL %s\n", msg); ++fails; } else printf("ok   %s\n", msg); } while (0)
+
+int main() {
+    // 5-way known distribution: logits = log(p)
+    const std::vector<double> P = {0.4, 0.3, 0.15, 0.1, 0.05};
+    std::vector<float> l;
+    for (double p : P) l.push_back((float)std::log(p));
+    const int V = (int)l.size();
+
+    {  // same seed -> same sequence; different seed -> different sequence
+        Rng a(7), b(7), c(8);
+        std::vector<int> x, y, z;
+        for (int i = 0; i < 200; ++i) {
+            x.push_back(sample_token(l.data(), V, 1.f, 1.f, a));
+            y.push_back(sample_token(l.data(), V, 1.f, 1.f, b));
+            z.push_back(sample_token(l.data(), V, 1.f, 1.f, c));
+        }
+        CHECK(x == y, "fixed seed reproduces the sequence");
+        CHECK(x != z, "a different seed changes the sequence");
+    }
+    {  // greedy, tiny temperature, tiny top_p -> argmax
+        Rng r(1);
+        bool ok = true;
+        for (int i = 0; i < 100; ++i) ok &= sample_token(l.data(), V, 0.f, 1.f, r) == 0;
+        CHECK(ok, "temperature 0 = argmax");
+        ok = true;
+        for (int i = 0; i < 100; ++i) ok &= sample_token(l.data(), V, 1e-3f, 1.f, r) == 0;
+        CHECK(ok, "temperature -> 0 = argmax");
+        ok = true;
+        for (int i = 0; i < 100; ++i) ok &= sample_token(l.data(), V, 1.f, 1e-6f, r) == 0;
+        CHECK(ok, "top_p -> 0 = argmax");
+    }
+    {  // frequencies within 3 sigma over 20k draws (T 1, top_p 1)
+        Rng r(42);
+        const int N = 20000;
+        std::vector<int> cnt(V, 0);
+        for (int i = 0; i < N; ++i) ++cnt[sample_token(l.data(), V, 1.f, 1.f, r)];
+        bool ok = true;
+        for (int i = 0; i < V; ++i) {
+            const double sd = std::sqrt(N * P[i] * (1 - P[i]));
+            ok &= std::fabs(cnt[i] - N * P[i]) <= 3 * sd;
+        }
+        CHECK(ok, "empirical frequencies within 3 sigma (20k draws)");
+    }
+    {  // top-p cut: 0.4 + 0.3 = 0.7 >= 0.65 -> {0, 1}, renormalised 4/7, 3/7
+        const Nucleus d = nucleus(l.data(), V, 1.f, 0.65f);
+        CHECK(d.id.size() == 2 && d.id[0] == 0 && d.id[1] == 1, "top_p 0.65 keeps tokens {0, 1}");
+        CHECK(d.id.size() == 2 && std::fabs(d.p[0] - 4.0 / 7) < 1e-6 && std::fabs(d.p[1] - 3.0 / 7) < 1e-6,
+              "top_p nucleus renormalised");
+        const Nucleus e = nucleus(l.data(), V, 1.f, 0.39f);  // below the top mass 0.4 (exactly 0.4 is float-rounding dependent)
+        CHECK(e.id.size() == 1 && e.id[0] == 0, "top_p below the top mass keeps one token");
+        const Nucleus f = nucleus(l.data(), V, 1.f, 0.99f);
+        CHECK(f.id.size() == 5, "top_p 0.99 keeps all five");
+        Rng r(3);
+        const int N = 20000;
+        int c1 = 0, other = 0;
+        for (int i = 0; i < N; ++i) {
+            const int t = sample_token(l.data(), V, 1.f, 0.65f, r);
+            c1 += t == 1;
+            other += t > 1;
+        }
+        const double sd = std::sqrt(N * (3.0 / 7) * (4.0 / 7));
+        CHECK(other == 0 && std::fabs(c1 - N * 3.0 / 7) <= 3 * sd, "top_p 0.65 draws only {0, 1}, at 4:3");
+    }
+    {  // ties: lower id first; argmax = first maximum
+        const std::vector<float> t = {1.f, 3.f, 3.f, 0.f};
+        CHECK(argmax_logits(t.data(), 4) == 1, "argmax = first maximum");
+        const Nucleus d = nucleus(t.data(), 4, 1.f, 0.3f);
+        CHECK(d.id.size() == 1 && d.id[0] == 1, "nucleus tie broken by the lower id");
+    }
+    {  // temperature scaling: T 2 flattens 0.4 / 0.05 towards sqrt ratio
+        const Nucleus d = nucleus(l.data(), V, 2.f, 1.f);
+        CHECK(std::fabs(d.p[0] / d.p[4] - std::sqrt(0.4 / 0.05)) < 1e-4, "temperature 2 = sqrt of the odds");
+    }
+    {  // bad inputs rejected
+        std::vector<float> bad = l;
+        bad[2] = NAN;
+        bool threw = false;
+        try { nucleus(bad.data(), V, 1.f, 1.f); } catch (const std::invalid_argument&) { threw = true; }
+        CHECK(threw, "NaN logit rejected");
+        bad[2] = INFINITY;
+        threw = false;
+        try { nucleus(bad.data(), V, 1.f, 1.f); } catch (const std::invalid_argument&) { threw = true; }
+        CHECK(threw, "inf logit rejected");
+        threw = false;
+        try { nucleus(l.data(), V, 1.f, 0.f); } catch (const std::invalid_argument&) { threw = true; }
+        CHECK(threw, "top_p 0 rejected");
+    }
+    {  // large vocabulary: partial selection widens past 1024 when the mass is flat
+        std::vector<float> flat(150000, 0.f);
+        const Nucleus d = nucleus(flat.data(), (int)flat.size(), 1.f, 0.5f);
+        CHECK(d.id.size() == 75000, "flat 150k vocab, top_p 0.5 keeps 75000 (selection widened)");
+    }
+    printf("%s (%d failed)\n", fails ? "SAMPLING TEST FAIL" : "SAMPLING TEST PASS", fails);
+    return fails ? 1 : 0;
+}

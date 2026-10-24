@@ -1,0 +1,114 @@
+{
+  "architecture": {
+    "bandwidth_gb_s_assumption": 182.5,
+    "candidate_sha256": "2e33e3a1a3008e327c7d881e9e187aa56ad2ca5d9626a90f6176b614815c2541",
+    "candidate_vocab": 256,
+    "depths": [
+      7,
+      14,
+      28
+    ],
+    "draft_ms_bandwidth_floor": 0.0018226849315068493,
+    "drafts": 3,
+    "estimated_streamed_bytes": 332640.0,
+    "heads": 4,
+    "trainable_parameters": 371712,
+    "width": 64
+  },
+  "calibrations": [
+    {
+      "manifest_sha256": "451d6a6beaf7f9b63e254e47c7fe59e3ebb6f37e18623a20a24e011f3f4fa830",
+      "path": "research/mtp/eagle3/smoke_decode"
+    }
+  ],
+  "classification": "offline acceptance measured; draft latency estimated; no CUDA proposer implemented",
+  "command": "research/mtp/eagle3_chain_screen.py models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin research/mtp/eagle3/smoke_decode --eval smoke=research/mtp/eagle3/smoke_decode_eval --depths 7,14,28 --drafts 3 --candidate-vocab 256 --width 64 --heads 4 --epochs 1 --batch 8 --debug-rows 8 --rowcost reports/performance/speculation/final_gu128all_rowcost_20261020.txt --out research/mtp/eagle3/results/decode_chain_smoke.json",
+  "cuda": "13.0",
+  "debug_alignment": {
+    "calibration": {
+      "current_argmax_mismatches": 0,
+      "future_argmax_mismatches": 0,
+      "rows": 8
+    },
+    "smoke": {
+      "current_argmax_mismatches": 0,
+      "future_argmax_mismatches": 0,
+      "rows": 8
+    }
+  },
+  "evaluations": {
+    "smoke": {
+      "manifest_sha256": "d6d82dc814dd122f2cb67fa5627ae5253e831dd517cb51cd348f4dcad51c32a5",
+      "path": "research/mtp/eagle3/smoke_decode_eval"
+    }
+  },
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "limitations": [
+    "architecture is EAGLE-3-style, not an exact reproduction of the published recipe",
+    "draft latency is an optimistic bandwidth-floor estimate, not a CUDA measurement",
+    "fixed compact vocabulary is calibration-derived; out-of-vocabulary targets force rejection",
+    "full exact decode quality is preserved only after a future exact verifier integration"
+  ],
+  "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+  "model_sha256": "cc172c26572135bd24ae15bd34c105d1f9e91c4e96f9cc148f364885c128ef34",
+  "python": "3.12.13",
+  "results": {
+    "smoke": {
+      "accepted_draft_prefix_histogram": [
+        13,
+        0,
+        0,
+        0
+      ],
+      "accepted_drafts_mean": 0.0,
+      "all_drafts_accepted": 0.0,
+      "candidate_coverage_all": 0.1794871836900711,
+      "candidate_coverage_by_position": [
+        0.1538461595773697,
+        0.23076923191547394,
+        0.1538461595773697
+      ],
+      "emitted_tokens_per_pass": 1.0,
+      "examples": 13,
+      "independent_accuracy_by_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "speed": {
+        "classification": "estimated lower-bound draft latency plus measured verifier latency",
+        "draft_ms_estimated_per_autoregressive_step": 0.0018226849315068493,
+        "tok_s_estimated": 216.85068358227159,
+        "tok_s_zero_draft_cost_ceiling": 217.10811984368215,
+        "total_ms_estimated": 4.61146805479452,
+        "verify_ms_measured": 4.606
+      }
+    }
+  },
+  "rowcost": {
+    "path": "reports/performance/speculation/final_gu128all_rowcost_20261020.txt",
+    "sha256": "6f9af798b7c463717ccb811817775fd011c785c6e1e95238eca9c9d060d2922e",
+    "verify_ms": 4.606
+  },
+  "schema": "carthage.eagle3_style_chain_screen.v1",
+  "seed": 20261021,
+  "torch": "2.11.0+cu130",
+  "training": {
+    "batch": 8,
+    "elapsed_seconds": 1.376455307006836,
+    "epochs": 1,
+    "examples": 13,
+    "history": [
+      {
+        "epoch": 1,
+        "loss": 16.50093254676232,
+        "relative_mse": 1.000778051523062,
+        "rollout_ce": 10.444340045635517,
+        "teacher_ce": 11.228723526000977
+      }
+    ],
+    "lr": 0.0003,
+    "mse_weight": 0.05,
+    "rollout_weight": 0.5
+  }
+}

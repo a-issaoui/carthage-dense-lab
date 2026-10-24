@@ -1,0 +1,18 @@
+==PROF== Connected to process 2290109 (/home/anarchy/Dev/nvidia/build/bench_dram_bw)
+==PROF== Profiling "copy_uint4_kernel": 0%....50%....100% - 6 passes
+device=NVIDIA GeForce GTX 1650 cc=7.5 sms=14 memory_mib=3723 bus_bits=128 memory_clock_khz=6001000
+payload_mib=256 grid=56 block=256 iterations=12 median_ms=3.181472 p95_ms=4.585472 aggregate_gbps=168.749 nominal_gbps=192.032 pct_nominal=87.88 first=0x5a5a5a5a
+@json {"device":"NVIDIA GeForce GTX 1650","cc":"7.5","sms":14,"memory_mib":3723,"payload_mib":256,"grid":56,"block":256,"iterations":12,"median_ms":3.181472063,"p95_ms":4.585472107,"aggregate_gbps":168.749215,"nominal_gbps":192.032000,"pct_nominal":87.875570}
+==PROF== Disconnected from process 2290109
+[2290109] bench_dram_bw@127.0.0.1
+  copy_uint4_kernel(const uint4 *, uint4 *, unsigned long) (56, 1, 1)x(256, 1, 1), Context 1, Stream 7, Device 0, CC 7.5
+    Section: Command line profiler metrics
+    -------------------------------------------------- --------------- ------------
+    Metric Name                                            Metric Unit Metric Value
+    -------------------------------------------------- --------------- ------------
+    dram__bytes.sum.per_second                                 Gbyte/s       171.67
+    dram__throughput.avg.pct_of_peak_sustained_elapsed               %        89.67
+    launch__registers_per_thread                       register/thread           16
+    sm__throughput.avg.pct_of_peak_sustained_elapsed                 %         3.17
+    -------------------------------------------------- --------------- ------------
+

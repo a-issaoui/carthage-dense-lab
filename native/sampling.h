@@ -1,0 +1,88 @@
+// CPU token sampler for the native dense serving path (results/step5/PREREG_EC1.md). The same definitions as the BPTS
+// sampler (native/engine_bpts.cu nucleus() + the splitmix64-seeded xorshift stream) - copied, not shared, so EC1 v0
+// changes no certified engine source; de-duplicate when engine_bpts.cu is next touched.
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <stdexcept>
+#include <vector>
+
+namespace carthage {
+
+// The smallest set of most likely tokens whose mass reaches top_p (at least one), renormalised. Ties broken by the
+// lower token id. Candidates by partial selection (top 1024, widened only if they do not reach top_p).
+struct Nucleus {
+    std::vector<int> id;
+    std::vector<double> p;
+};
+
+inline Nucleus nucleus(const float* l, int V, float T, float top_p) {
+    if (V <= 0 || !(T > 0.f) || !(top_p > 0.f)) throw std::invalid_argument("nucleus: V > 0, T > 0, top_p > 0");
+    for (int i = 0; i < V; ++i)
+        if (!std::isfinite(l[i])) throw std::invalid_argument("nucleus: non-finite logit");
+    const float mx = *std::max_element(l, l + V);
+    std::vector<float> e(V);
+    double z = 0;
+    for (int i = 0; i < V; ++i) { e[i] = std::exp((l[i] - mx) / T); z += e[i]; }
+    std::vector<int> idx(V);
+    for (int i = 0; i < V; ++i) idx[i] = i;
+    auto better = [&](int a, int b) { return e[a] > e[b] || (e[a] == e[b] && a < b); };
+    Nucleus d;
+    if (top_p >= 1.f) {
+        d.id = idx;
+        d.p.resize(V);
+        for (int i = 0; i < V; ++i) d.p[i] = e[i] / z;
+        return d;
+    }
+    for (size_t m = std::min<size_t>(V, 1024);; m = std::min<size_t>(V, m * 8)) {
+        std::partial_sort(idx.begin(), idx.begin() + m, idx.end(), better);
+        double keep = 0;
+        size_t n = 0;
+        while (n < m && (keep < top_p * z || n == 0)) keep += e[idx[n++]];
+        if (keep >= top_p * z || m == (size_t)V) {
+            for (size_t i = 0; i < n; ++i) {
+                d.id.push_back(idx[i]);
+                d.p.push_back(e[idx[i]] / keep);
+            }
+            return d;
+        }
+    }
+}
+
+// Seeded uniform stream: splitmix64 of the seed (consecutive small seeds would otherwise give correlated first draws),
+// then xorshift64.
+class Rng {
+public:
+    explicit Rng(uint64_t seed) {
+        uint64_t r = seed + 0x9E3779B97F4A7C15ull;
+        r = (r ^ (r >> 30)) * 0xBF58476D1CE4E5B9ull;
+        r = (r ^ (r >> 27)) * 0x94D049BB133111EBull;
+        r ^= r >> 31;
+        s_ = r ? r : 0x9E3779B97F4A7C15ull;
+    }
+    double uniform() {
+        s_ ^= s_ << 13; s_ ^= s_ >> 7; s_ ^= s_ << 17;
+        return (s_ >> 11) * (1.0 / 9007199254740992.0);
+    }
+
+private:
+    uint64_t s_;
+};
+
+inline int argmax_logits(const float* l, int V) {  // exactly argmax_host (carthage_native.cpp): std::max_element
+    return (int)(std::max_element(l, l + V) - l);
+}
+
+// temperature <= 0: greedy (argmax); else one draw from the nucleus.
+inline int sample_token(const float* l, int V, float temperature, float top_p, Rng& rng) {
+    if (temperature <= 0.f) return argmax_logits(l, V);
+    const Nucleus d = nucleus(l, V, temperature, top_p);
+    double r = rng.uniform();
+    for (size_t i = 0; i < d.id.size(); ++i) { r -= d.p[i]; if (r <= 0 && d.p[i] > 0) return d.id[i]; }  // F8: never zero mass
+    for (size_t i = d.id.size(); i-- > 0;) if (d.p[i] > 0) return d.id[i];  // rounding left r > 0
+    return d.id.back();
+}
+
+}  // namespace carthage

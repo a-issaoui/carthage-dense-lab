@@ -1,0 +1,131 @@
+{
+  "meta": {
+    "date": "2026-10-19 00:15:17",
+    "seed": 0,
+    "calibration_tokens": 262144,
+    "heldout_rows": 40960,
+    "activation_quantizer": "shipped carthage_qlinear CUDA extension",
+    "gptq_source": [
+      {
+        "path": "/home/anarchy/Dev/gpu/scripts/gptq_v2.py",
+        "sha256": "72f3f0d9092324cd5d98927a816c09786a39a38c7865fa60d2e2090f699690a5"
+      },
+      {
+        "path": "/home/anarchy/Dev/gpu/scripts/gptq_olmoe.py",
+        "sha256": "43bbfd2ca1ac566c9dbb2725d059ee2c3ed55a2eb8bc519be1e28e3ff2ed76d8"
+      }
+    ],
+    "jobs": [
+      {
+        "name": "full GPTQ W3",
+        "basis": "plain",
+        "seconds": 1.0519864559173584,
+        "artifact": {
+          "path": "/home/anarchy/Dev/nvidia/artifacts/phaseB/full_gptq_L14_down/full_gptq_w3.w3a",
+          "n": 1024,
+          "k": 3072,
+          "payload_bytes": 1376256,
+          "serialized_bytes": 1376320,
+          "payload_bpw": 3.5,
+          "serialized_bpw": 3.5001627604166665,
+          "sha256": "cbf4e053ec648ae0c94682c397251e66c16cf30d83c6fc8d126d7c92d2ffa569"
+        }
+      },
+      {
+        "name": "full GPTQ W3 + act-order + MSE range",
+        "basis": "plain",
+        "seconds": 1.1340324878692627,
+        "artifact": {
+          "path": "/home/anarchy/Dev/nvidia/artifacts/phaseB/full_gptq_L14_down/full_gptq_w3_plus_act-order_plus_mse_range.w3a",
+          "n": 1024,
+          "k": 3072,
+          "payload_bytes": 1376256,
+          "serialized_bytes": 1376320,
+          "payload_bpw": 3.5,
+          "serialized_bpw": 3.5001627604166665,
+          "sha256": "3c6ffc52f20d6a5ef44e7ac0c061e1d7f402c094db101bfe6fe10901ee7b5af8"
+        }
+      },
+      {
+        "name": "full GPTQ W3 + Hadamard + act-order + MSE range",
+        "basis": "rot",
+        "seconds": 1.0450823307037354,
+        "artifact": {
+          "path": "/home/anarchy/Dev/nvidia/artifacts/phaseB/full_gptq_L14_down/full_gptq_w3_plus_hadamard_plus_act-order_plus_mse_range.w3a",
+          "n": 1024,
+          "k": 3072,
+          "payload_bytes": 1376256,
+          "serialized_bytes": 1376320,
+          "payload_bpw": 3.5,
+          "serialized_bpw": 3.5001627604166665,
+          "sha256": "e97f6c555d6a625a60fd088d05266c0dfb93ea7aa2dde77580f5c5533a558638"
+        }
+      }
+    ],
+    "mixed_format": {
+      "w4_block_fraction": 0.23421223958333334,
+      "w4_blocks": 11512,
+      "total_blocks": 49152,
+      "serialized_bytes_calculated": 1474560,
+      "bpw": 3.75,
+      "mask_bpw": 0.015625
+    }
+  },
+  "results": [
+    {
+      "name": "full GPTQ W3",
+      "basis": "plain",
+      "bpw": 3.5001627604166665,
+      "max_abs": 1.2603213787078857,
+      "cos_mean": 0.9866888280720225,
+      "rel_p50": 0.1663040816783905,
+      "rel_p99": 0.2083323746919632,
+      "energy": 0.027384836416472335,
+      "energy_vs_w4_shipped": 4.551144818254956
+    },
+    {
+      "name": "full GPTQ W3 + act-order + MSE range",
+      "basis": "plain",
+      "bpw": 3.5001627604166665,
+      "max_abs": 1.1378308534622192,
+      "cos_mean": 0.9892920639927407,
+      "rel_p50": 0.14682409167289734,
+      "rel_p99": 0.18455258011817932,
+      "energy": 0.0213838963872257,
+      "energy_vs_w4_shipped": 3.553835697856612
+    },
+    {
+      "name": "full GPTQ W3 + Hadamard + act-order + MSE range",
+      "basis": "rot",
+      "bpw": 3.5001627604166665,
+      "max_abs": 0.873131275177002,
+      "cos_mean": 0.9915267024183422,
+      "rel_p50": 0.1295749843120575,
+      "rel_p99": 0.16923388838768005,
+      "energy": 0.016907607658993483,
+      "energy_vs_w4_shipped": 2.8099116538826645
+    },
+    {
+      "name": "mixed full-GPTQ W3 / shipped-W4 Hadamard blocks",
+      "basis": "rot",
+      "bpw": 3.75,
+      "max_abs": 0.7801408767700195,
+      "cos_mean": 0.9910898419076055,
+      "rel_p50": 0.13340377807617188,
+      "rel_p99": 0.1630570888519287,
+      "energy": 0.01790665397033053,
+      "energy_vs_w4_shipped": 2.9759453074670756
+    },
+    {
+      "name": "shipped GPTQ+Hadamard W4",
+      "basis": "rot",
+      "bpw": 4.5,
+      "max_abs": 0.7801408767700195,
+      "cos_mean": 0.9971079568294806,
+      "rel_p50": 0.07048904895782471,
+      "rel_p99": 0.12580446898937225,
+      "energy": 0.006017131405405924,
+      "energy_vs_w4_shipped": 1.0
+    }
+  ]
+}

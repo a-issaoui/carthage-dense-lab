@@ -1,0 +1,600 @@
+// dense / MLA forward, graphs, logits, prefill / step / greedy APIs (MOD1 pure-move split of native/engine.cu, 2026-10-12)
+#include "engine_internal.h"
+#include "digest.h"
+
+namespace carthage {
+
+void Engine::debug_half(const char* stage, int layer, const __half* x, size_t n) {
+    if (!stage_debug_) return;
+    LAUNCH_CHECK();
+    hg1_flush();
+    std::vector<__half> host(n);
+    CK(cudaMemcpyAsync(host.data(), x, n * sizeof(__half), cudaMemcpyDeviceToHost, st_));
+    CK(cudaStreamSynchronize(st_));
+    uint64_t hash = 1469598103934665603ull;
+    const uint8_t* raw = reinterpret_cast<const uint8_t*>(host.data());
+    for (size_t i = 0; i < n * sizeof(__half); ++i) { hash ^= raw[i]; hash *= 1099511628211ull; }
+    size_t finite = 0, nan = 0, inf = 0;
+    double sum = 0.0, l2 = 0.0;
+    float lo = INFINITY, hi = -INFINITY;
+    for (__half h : host) {
+        const float v = __half2float(h);
+        if (std::isnan(v)) { ++nan; continue; }
+        if (!std::isfinite(v)) { ++inf; continue; }
+        ++finite; sum += v; l2 += (double)v * v; lo = std::min(lo, v); hi = std::max(hi, v);
+    }
+    const int written = fprintf(stage_debug_,
+            "{\"record\":\"tensor\",\"seq\":%llu,\"layer\":%d,\"stage\":\"%s\",\"dtype\":\"f16\","
+            "\"count\":%zu,\"finite\":%zu,\"nan\":%zu,\"inf\":%zu,\"min\":%.9g,\"max\":%.9g,"
+            "\"mean\":%.12g,\"l2\":%.12g,\"fnv64\":\"%016llx\"}\n",
+            (unsigned long long)stage_debug_seq_++, layer, stage, n, finite, nan, inf,
+            finite ? lo : 0.f, finite ? hi : 0.f, finite ? sum / finite : 0.0, std::sqrt(l2),
+            (unsigned long long)hash);
+    if (written < 0 || fflush(stage_debug_) != 0) throw std::runtime_error("failed to write stage-debug tensor record");
+    if (nan || inf) throw std::runtime_error(std::string("non-finite values after stage ") + stage);
+}
+
+void Engine::debug_quant(const char* stage, uint32_t dump_stage, int layer, const int32_t* a, const float* xs,
+                         const int32_t* asum, int S, int K) {
+    constexpr int CHUNK = 64;
+    const bool write_dump = quant_dump_ && dump_stage != 0;
+    if (!stage_debug_ && !write_dump) return;
+    if (!stage || S < 1 || K < CHUNK || K % CHUNK || dump_stage > 2)
+        throw std::runtime_error("invalid quantized-stage dump shape");
+    LAUNCH_CHECK();
+    hg1_flush();
+    const size_t code_bytes = (size_t)S * K;
+    const size_t nchunks = code_bytes / CHUNK;
+    std::vector<int8_t> codes(code_bytes);
+    std::vector<float> scales(nchunks);
+    std::vector<int32_t> sums(nchunks);
+    CK(cudaMemcpyAsync(codes.data(), a, code_bytes, cudaMemcpyDeviceToHost, st_));
+    CK(cudaMemcpyAsync(scales.data(), xs, nchunks * sizeof(float), cudaMemcpyDeviceToHost, st_));
+    CK(cudaMemcpyAsync(sums.data(), asum, nchunks * sizeof(int32_t), cudaMemcpyDeviceToHost, st_));
+    CK(cudaStreamSynchronize(st_));
+    size_t bad_sums = 0, bad_scales = 0, zero_scales = 0;
+    int code_lo = 127, code_hi = -128;
+    float scale_lo = INFINITY, scale_hi = -INFINITY;
+    for (int8_t q : codes) { code_lo = std::min(code_lo, (int)q); code_hi = std::max(code_hi, (int)q); }
+    for (size_t c = 0; c < nchunks; ++c) {
+        int32_t sum = 0;
+        for (int j = 0; j < CHUNK; ++j) sum += codes[c * CHUNK + j];
+        bad_sums += sum != sums[c];
+        bad_scales += !std::isfinite(scales[c]) || scales[c] < 0.f;
+        zero_scales += scales[c] == 0.f;
+        if (std::isfinite(scales[c])) {
+            scale_lo = std::min(scale_lo, scales[c]);
+            scale_hi = std::max(scale_hi, scales[c]);
+        }
+    }
+    auto hash_bytes = [](const void* p, size_t n) {
+        uint64_t h = 1469598103934665603ull;
+        const uint8_t* q = static_cast<const uint8_t*>(p);
+        for (size_t i = 0; i < n; ++i) { h ^= q[i]; h *= 1099511628211ull; }
+        return h;
+    };
+    if (stage_debug_) {
+        const int written = fprintf(stage_debug_,
+                "{\"record\":\"quant\",\"seq\":%llu,\"layer\":%d,\"stage\":\"%s\","
+                "\"dtype\":\"i8_per64\",\"rows\":%d,\"width\":%d,\"code_count\":%zu,"
+                "\"chunk_count\":%zu,\"code_min\":%d,\"code_max\":%d,\"scale_min\":%.9g,"
+                "\"scale_max\":%.9g,\"zero_scales\":%zu,\"bad_scales\":%zu,\"sum_mismatches\":%zu,"
+                "\"codes_fnv64\":\"%016llx\",\"scales_fnv64\":\"%016llx\",\"sums_fnv64\":\"%016llx\"}\n",
+                (unsigned long long)stage_debug_seq_++, layer, stage, S, K, code_bytes, nchunks, code_lo, code_hi,
+                nchunks && std::isfinite(scale_lo) ? scale_lo : 0.f,
+                nchunks && std::isfinite(scale_hi) ? scale_hi : 0.f, zero_scales, bad_scales, bad_sums,
+                (unsigned long long)hash_bytes(codes.data(), codes.size()),
+                (unsigned long long)hash_bytes(scales.data(), scales.size() * sizeof(float)),
+                (unsigned long long)hash_bytes(sums.data(), sums.size() * sizeof(int32_t)));
+        if (written < 0 || fflush(stage_debug_) != 0)
+            throw std::runtime_error("failed to write stage-debug quant record");
+    }
+    if (bad_sums || bad_scales)
+        throw std::runtime_error(std::string("corrupt quantized state after stage ") + stage);
+    if (!write_dump) return;
+    // Little-endian v1 record: magic, version, sequence, stage (1=MLP input, 2=down input), signed layer bits,
+    // rows, K, chunks/row, code bytes, scale/sum count; then int8 codes, fp32 scales, and int32 sums.
+    const uint32_t hdr[10] = {0x51443841u, 1u, (uint32_t)quant_dump_seq_++, dump_stage, (uint32_t)layer,
+                              (uint32_t)S, (uint32_t)K, (uint32_t)(K / CHUNK), (uint32_t)code_bytes,
+                              (uint32_t)nchunks};
+    if (fwrite(hdr, sizeof(uint32_t), 10, quant_dump_) != 10 ||
+        fwrite(codes.data(), 1, code_bytes, quant_dump_) != code_bytes ||
+        fwrite(scales.data(), sizeof(float), nchunks, quant_dump_) != nchunks ||
+        fwrite(sums.data(), sizeof(int32_t), nchunks, quant_dump_) != nchunks)
+        throw std::runtime_error("failed to write quantized-stage record");
+    if (fflush(quant_dump_) != 0) throw std::runtime_error("failed to flush quantized-stage record");
+}
+
+void Engine::rollback(int slot, int n) {
+    if (slot < 0 || slot >= n_slots_ || n < 0 || n > lens_[slot]) throw std::runtime_error("bad rollback");
+    lens_[slot] = n;
+}
+
+// rot: block-Hadamard rotation of the input (Hadamard-quantized models: every layer linear; never the head)
+void Engine::quantize(const __half* x, int S, int K, bool rot) {
+    launch_quantize_per_token_rot(x, qa_, qxs_, qasum_, S, K, rot, st_);
+}
+
+void Engine::linear_q(const Linear& L, __half* y, int S) { linear_q(L, y, S, qa_, qxs_, qasum_); }
+
+// U06d-3: the same GEMV on another quantised activation buffer (qa2_ / qxs2_ / qasum2_)
+void Engine::linear_q(const Linear& L, __half* y, int S, const int32_t* a, const float* xs, const int32_t* asum) {
+    if (L.qh) {  // 5.2d: W5 / W6
+        launch_qlinear_hb(L.bits, a, xs, asum, L.qw, L.qh, L.scales, L.offsets, L.bias, y, S, L.n, L.k, L.group, st_);
+        return;
+    }
+    launch_qlinear(L.bits, a, xs, asum, L.qw, L.scales, L.offsets, L.bias, y, S, L.n, L.k, L.group, st_);
+}
+
+void Engine::linear(const Linear& L, const __half* x, __half* y, int S, bool rot) {
+    quantize(x, S, L.k, rot);
+    linear_q(L, y, S);
+}
+
+// Mirrors CarthageEngine._forward (rows path): embed -> per layer [RMSNorm, q/k/v on one quantization, (q/k norm),
+// RoPE + KV write, per-row attention (window / soft-cap), x += o(att) (branch norm, residual scale), RMSNorm,
+// gate/up on one quantization, SiLU|GELU * up, x += down(m)] -> final norm -> lm_head. Rows are staged in
+// ids_/slot_/pos_. The Llama layout takes exactly the original sequence of kernels (bit-exact with the oracle).
+void Engine::forward(int S, bool last_only) {
+    LAUNCH_CHECK();
+    const int H = cfg_.hidden, NH = cfg_.heads, KVH = cfg_.kv_heads, D = cfg_.head_dim, I = cfg_.intermediate;
+    const float scale = cfg_.attn_scale > 0.f ? cfg_.attn_scale : (float)(1.0 / std::sqrt((double)D));
+    if (cfg_.num_experts && S >= moe_batch_min_) ring_start();  // prompt pass: start streaming CPU-layer experts now
+    if (embed_host_)  // the pass's gathered columns (stage_rows): same kernel, same values, V = S
+        launch_embed_w8(emb_qw_dev_, emb_sc_dev_, emb_iota_, x_, S, H, S, embed_.group, st_);
+    else
+        embed_.qh ? launch_embed_hb(embed_.bits, embed_.qw, embed_.qh, embed_.scales, embed_.offsets, ids_, x_, S, H,
+                                    embed_.n, embed_.group, st_)
+                  : launch_embed_w8((const int32_t*)embed_.qw, embed_.scales, ids_, x_, S, H, embed_.n, embed_.group, st_);
+    if (cfg_.embed_scale != 1.f)  // the Python engine multiplies by the scale as an fp16 tensor
+        launch_scale(x_, __half2float(__float2half(cfg_.embed_scale)), (size_t)S * H, st_);
+    debug_half("embedding", -1, x_, (size_t)S * H);
+    auto dump_x = [&] {
+        if (!dump) return;
+        hg1_flush();
+        std::vector<__half> hb((size_t)S * H);
+        CK(cudaMemcpyAsync(hb.data(), x_, hb.size() * 2, cudaMemcpyDeviceToHost, st_));
+        CK(cudaStreamSynchronize(st_));
+        if (fwrite(hb.data(), 2, hb.size(), dump) != hb.size())
+            throw std::runtime_error("failed to write hidden-state dump");
+    };
+    // F2b: a plain residual add (no output norm, no residual scale) is left PENDING and done by the next
+    // norm + quantise launch (add_rms_norm_quant_kernel) when that launch covers the same rows; flush_add() runs it
+    // as its own launch wherever anything else reads x_ first. Off under the hidden-state dump (it reads x_).
+    bool add_pending = false;
+    auto flush_add = [&] {
+        if (add_pending) launch_add(x_, y_, (size_t)S * H, st_);
+        add_pending = false;
+    };
+    auto branch_out = [&](const __half* norm) {  // y_ -> optional output norm, residual scale, x_ += y_
+        if (norm) launch_rms_norm(y_, norm, y_, S, H, cfg_.eps, st_);
+        if (cfg_.residual_scale != 1.f) launch_scale(y_, cfg_.residual_scale, (size_t)S * H, st_);
+        if (f2b_ && fuse_nq_ && !dump && !stage_debug_ && !norm && cfg_.residual_scale == 1.f) add_pending = true;
+        else launch_add(x_, y_, (size_t)S * H, st_);
+    };
+    auto norm_quant = [&](const __half* w, bool rot) {  // x_ (+ pending y_) -> RMSNorm h_ + quantise, all S rows
+        if (add_pending) {
+            if (!(nq1_ && ((nq_ilv_ && launch_add_rms_norm_quant_ilv(x_, y_, w, h_, qa_, qxs_, qasum_, S, H, cfg_.eps, rot, st_)) ||  // U06d-5
+                           launch_add_rms_norm_quant_nq1(x_, y_, w, h_, qa_, qxs_, qasum_, S, H, cfg_.eps, rot, st_))))
+                launch_add_rms_norm_quant(x_, y_, w, h_, qa_, qxs_, qasum_, S, H, cfg_.eps, rot, st_);
+        }
+        else launch_rms_norm_quant(x_, w, h_, qa_, qxs_, qasum_, S, H, cfg_.eps, rot, st_);
+        add_pending = false;
+    };
+    bool layer_q_ready = false, final_q_ready = false;
+    for (int li = 0; li < cfg_.layers; ++li) {
+        const LayerW& L = layers_[li];
+        const int window = cfg_.windows.empty() ? 0 : cfg_.windows[li];
+        const bool local = window && rope_cos_l_;
+        dump_x();
+        debug_half("layer_input", li, x_, (size_t)S * H);
+        const __half* hin = layer_q_ready ? h_ : x_;  // DRF1 may have prepared this layer's input
+        bool oq_done = false;    // U06d-1: the attention launch also quantised att_ for o_proj
+        bool qdone = layer_q_ready;  // step 5.2b-2 / DRF1: input quantisation is ready
+        layer_q_ready = false;
+        if (!qdone && L.in_norm && fuse_nq_ && !cfg_.kv_lora_rank) {
+            norm_quant(L.in_norm, cfg_.hadamard);
+            hin = h_;
+            qdone = true;
+        } else if (!qdone && (flush_add(), L.in_norm)) {
+            launch_rms_norm(x_, L.in_norm, h_, S, H, cfg_.eps, st_);
+            hin = h_;
+        }
+        if (cfg_.kv_lora_rank) {  // MLA (runtime/engine.py _mla, kernels/carthage_mla.cu)
+            const int R = cfg_.kv_lora_rank, DR = cfg_.qk_rope;
+            quantize(hin, S, H, cfg_.hadamard);  // q_a and kv_a share the attention input's quantization
+            if (cfg_.q_lora_rank) linear_q(L.q_a, mqa_, S);
+            else linear_q(L.q, mq_, S);
+            linear_q(L.kv_a, mkv_, S);
+            if (cfg_.q_lora_rank) {
+                launch_rms_norm(mqa_, L.q_a_norm, mqa_, S, cfg_.q_lora_rank, MLA_NORM_EPS, st_);
+                linear(L.q_b, mqa_, mq_, S, cfg_.hadamard);
+            }
+            CK(cudaMemcpy2DAsync(mc_, (size_t)R * 2, mkv_, (size_t)(R + DR) * 2, (size_t)R * 2, S,
+                                 cudaMemcpyDeviceToDevice, st_));
+            launch_rms_norm(mc_, L.kv_a_norm, mc_, S, R, MLA_NORM_EPS, st_);
+            launch_mla_cache_write(mc_, mkv_, rope_cos_, rope_sin_, slot_, pos_, kc_[li], S, R, DR, max_len_,
+                                   cfg_.rope_interleave, st_);
+            if (!(o20_ && long_rows_ && o20_scratch_ &&  // O20: long-context single row
+                  launch_mla_attention_o20(mq_, rope_cos_, rope_sin_, kc_[li], L.w_uk, L.w_uv, slot_, pos_, att_, o20_scratch_,
+                                           S, NH, cfg_.qk_nope, DR, cfg_.v_head_dim, R, max_len_, scale, cfg_.rope_interleave, st_)) &&
+                !launch_mla_attention(mq_, rope_cos_, rope_sin_, kc_[li], L.w_uk, L.w_uv, slot_, pos_, att_, S, NH,
+                                      cfg_.qk_nope, DR, cfg_.v_head_dim, R, max_len_, scale, cfg_.rope_interleave, st_))
+                throw std::runtime_error("MLA: unsupported sizes");
+        } else {
+            if (!qdone) quantize(hin, S, H, cfg_.hadamard);
+            debug_quant("attention_input_quant", 0, li, qa_, qxs_, qasum_, S, H);
+            // step 5.2c M1: Q and K in one launch where they share bits / group (same activation, same per-column math)
+            const bool tri = !L.q.qh && !L.k.qh && !L.v.qh &&  // TRI1: q + k + v in one M = 1 launch (byte-identical)
+                             launch_qlinear_tri(L.q.bits, L.k.bits, L.v.bits, qa_, qxs_, qasum_, L.q.qw, L.q.scales, L.q.offsets,
+                                                L.q.bias, qp_, L.q.n, L.k.qw, L.k.scales, L.k.offsets, L.k.bias, kp_, L.k.n,
+                                                L.v.qw, L.v.scales, L.v.offsets, L.v.bias, vp_, L.v.n, S, L.q.k, L.k.k, L.v.k,
+                                                L.q.group, L.k.group, L.v.group, st_);
+            if (!tri && !launch_qlinear_pair(L.q.bits, L.k.bits, qa_, qxs_, qasum_, L.q.qw, L.q.scales,
+                                                       L.q.offsets, L.q.bias, qp_, L.q.n, L.k.qw, L.k.scales,
+                                                       L.k.offsets, L.k.bias, kp_, L.k.n, S, L.q.k, L.k.k, L.q.group,
+                                                       L.k.group, st_)) {
+                linear_q(L.q, qp_, S);
+                linear_q(L.k, kp_, S);
+            }
+            if (!tri) linear_q(L.v, vp_, S);
+            debug_half("q_projection", li, qp_, (size_t)S * L.q.n);
+            debug_half("k_projection", li, kp_, (size_t)S * L.k.n);
+            debug_half("v_projection", li, vp_, (size_t)S * L.v.n);
+            if (cfg_.qk_head_norm && !cfg_.qk_norm && f2c_ && D <= 256) {  // F2c: per-head q / k norm in the RoPE launch (Codex: qk_norm wins)
+                (kv1_ ? launch_rope_kv_norm_kv1 : launch_rope_kv_norm)(qp_, kp_, vp_, L.q_norm, L.k_norm, cfg_.eps, local ? rope_cos_l_ : rope_cos_,
+                                    local ? rope_sin_l_ : rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], S, NH, KVH, D,
+                                    max_len_, st_);
+            } else {
+                if (cfg_.qk_norm) {            // over the whole projection
+                    launch_rms_norm(qp_, L.q_norm, qp_, S, NH * D, cfg_.eps, st_);
+                    launch_rms_norm(kp_, L.k_norm, kp_, S, KVH * D, cfg_.eps, st_);
+                } else if (cfg_.qk_head_norm) {  // over each head
+                    launch_rms_norm(qp_, L.q_norm, qp_, S * NH, D, cfg_.eps, st_);
+                    launch_rms_norm(kp_, L.k_norm, kp_, S * KVH, D, cfg_.eps, st_);
+                }
+                (kv1_ ? launch_rope_kv_kv1 : launch_rope_kv)(qp_, kp_, vp_, local ? rope_cos_l_ : rope_cos_, local ? rope_sin_l_ : rope_sin_, slot_,
+                               pos_, q_, kc_[li], vc_[li], S, NH, KVH, D, max_len_, st_);
+            }
+            if (!(pa1_ && (kv1_ ? launch_prefill_attention_kv1 : launch_prefill_attention)(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
+                                                   scale, window, cfg_.attn_softcap, st_)) &&
+                !(o19_ && long_rows_ && kv1_ &&  // O19: long-context single row (split parts + merge)
+                  launch_decode_attention_split_kv1(q_, kc_[li], vc_[li], slot_, pos_, o19_part_, att_, S, NH, KVH, max_len_,
+                                                    D, scale, window, cfg_.attn_softcap, st_)) &&
+                // U06d-1: single row, KV1 cache, o_proj reads exactly the [NH D] attention output -> attention + its
+                // quantiser in one launch (att_ still written); else the attention here and the quantiser in linear()
+                !(att_qfuse_ && kv1_ && S == 1 && L.o.k == NH * D &&
+                  (oq_done = launch_decode_attention_kv1_quant(q_, kc_[li], vc_[li], slot_, pos_, att_, qa_, qxs_, qasum_, S, NH,
+                                                               KVH, max_len_, D, scale, window, cfg_.attn_softcap,
+                                                               cfg_.hadamard, st_))) &&
+                !(kv1_ ? launch_decode_attention_kv1 : launch_decode_attention_ext)(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D, scale,
+                                             window, cfg_.attn_softcap, st_))
+                throw std::runtime_error("unsupported head_dim");
+        }
+        debug_half("attention", li, att_, (size_t)S * L.o.k);
+        if (oq_done) debug_quant("attention_output_quant", 0, li, qa_, qxs_, qasum_, S, L.o.k);
+        // ORF1: the fused O GEMV may overwrite qa_ only after its last-block ticket proves every GEMV block has
+        // finished reading the attention quantisation. Its tail also performs the residual add and prepares the MLP
+        // quantisation, replacing branch_out + norm_quant below.
+        const bool o_res_done = o_resfuse_ && oq_done && S == 1 && !L.o.qh && L.post_norm && !L.router &&
+                                !L.attn_out_norm && cfg_.residual_scale == 1.f && fuse_nq_ && f2b_ &&
+                                launch_qlinear_resnorm_quant(L.o.bits, qa_, qxs_, qasum_, L.o.qw, L.o.scales,
+                                                             L.o.offsets, L.o.bias, y_, S, L.o.n, L.o.k, L.o.group,
+                                                             x_, L.post_norm, h_, qa_, qxs_, qasum_, cfg_.eps,
+                                                             cfg_.hadamard, resfuse_cnt_, res_split_partial_, st_);
+        if (!o_res_done) {
+            if (oq_done) linear_q(L.o, y_, S);  // U06d-1: qa_ / qxs_ / qasum_ already hold quantize(att_)
+            else {
+                linear(L.o, att_, y_, S, cfg_.hadamard);
+                debug_quant("attention_output_quant", 0, li, qa_, qxs_, qasum_, S, L.o.k);
+            }
+        }
+        debug_half("attention_projection", li, y_, (size_t)S * H);
+        if (!o_res_done) branch_out(L.attn_out_norm);
+        debug_half("attention_residual", li, x_, (size_t)S * H);
+        const __half* hm = o_res_done ? h_ : x_;
+        bool mq = o_res_done;
+        if (!o_res_done && L.post_norm && fuse_nq_ && !L.router) {
+            norm_quant(L.post_norm, cfg_.hadamard);
+            hm = h_;
+            mq = true;
+        } else if (!o_res_done && (flush_add(), L.post_norm)) {
+            launch_rms_norm(x_, L.post_norm, h_, S, H, cfg_.eps, st_);
+            hm = h_;
+        }
+        if (L.router) {  // MoE layer (runtime/engine.py: x = x + experts(h) [+ gated shared expert])
+            moe_block(L, hm, S);
+            launch_add(x_, y_, (size_t)S * H, st_);
+            continue;
+        }
+        if (!mq) quantize(hm, S, H, cfg_.hadamard);
+        debug_quant("mlp_input_quant", 1, li, qa_, qxs_, qasum_, S, H);
+        // step 5.2c M1: gate and up in one launch (same activation, same per-column math); CARTHAGE_GEMV_PAIR=qk
+        // keeps them separate (diagnostic attribution of the two merges)
+        static const bool gu_pair = [] { const char* e = std::getenv("CARTHAGE_GEMV_PAIR"); return !(e && !strcmp(e, "qk")); }();
+        // U06d-3 (PREREG_U06E): one row -> gate + up + silu_mul_quant in ONE launch (quantised into qa2_: the pair still
+        // reads qa_ while it runs), then the down GEMV on qa2_; else the pair + F2a below
+        if (pair_silufuse_ && silu_cnt_ && gu_pair && S == 1 && !cfg_.gelu && f2a_ && I % 64 == 0 && L.gate.n == I &&
+            L.up.n == I && L.down.k == I &&
+            launch_qlinear_pair_silu_quant(L.gate.bits, L.up.bits, qa_, qxs_, qasum_, L.gate.qw, L.gate.scales,
+                                           L.gate.offsets, L.gate.bias, g_, L.gate.n, L.up.qw, L.up.scales, L.up.offsets,
+                                           L.up.bias, u_, L.up.n, S, L.gate.k, L.up.k, L.gate.group, L.up.group, m_, qa2_,
+                                           qxs2_, qasum2_, silu_cnt_, cfg_.hadamard, st_)) {
+            debug_half("mlp_gate", li, g_, (size_t)S * I);
+            debug_half("mlp_up", li, u_, (size_t)S * I);
+            debug_half("mlp_activation", li, m_, (size_t)S * I);
+            debug_quant("mlp_activation_quant", 2, li, qa2_, qxs2_, qasum2_, S, I);
+            const __half* next_norm = li + 1 < cfg_.layers ? layers_[li + 1].in_norm : final_norm_;
+            const bool d_res_done = d_resfuse_ && next_norm && !L.down.qh && !L.mlp_out_norm &&
+                                    cfg_.residual_scale == 1.f && fuse_nq_ && f2b_ &&
+                                    launch_qlinear_resnorm_quant(L.down.bits, qa2_, qxs2_, qasum2_, L.down.qw,
+                                                                 L.down.scales, L.down.offsets, L.down.bias, y_, S,
+                                                                 L.down.n, L.down.k, L.down.group, x_, next_norm, h_,
+                                                                 qa_, qxs_, qasum_, cfg_.eps,
+                                                                 li + 1 < cfg_.layers ? cfg_.hadamard : false,
+                                                                 resfuse_cnt_, res_split_partial_, st_);
+            if (!d_res_done) linear_q(L.down, y_, S, qa2_, qxs2_, qasum2_);
+            debug_half("mlp_down", li, y_, (size_t)S * H);
+            if (!d_res_done) branch_out(L.mlp_out_norm);
+            else if (li + 1 < cfg_.layers) layer_q_ready = true;
+            else final_q_ready = true;
+            debug_half("layer_output", li, x_, (size_t)S * H);
+            continue;
+        }
+        if (!gu_pair || !launch_qlinear_pair(L.gate.bits, L.up.bits, qa_, qxs_, qasum_, L.gate.qw,
+                                                       L.gate.scales, L.gate.offsets, L.gate.bias, g_, L.gate.n,
+                                                       L.up.qw, L.up.scales, L.up.offsets, L.up.bias, u_, L.up.n, S,
+                                                       L.gate.k, L.up.k, L.gate.group, L.up.group, st_)) {
+            linear_q(L.gate, g_, S);
+            linear_q(L.up, u_, S);
+        }
+        debug_half("mlp_gate", li, g_, (size_t)S * I);
+        debug_half("mlp_up", li, u_, (size_t)S * I);
+        if (!cfg_.gelu && f2a_ && I % 64 == 0) {  // F2a: silu_mul + quantise in one launch, then the down GEMV
+            launch_silu_mul_quant(g_, u_, m_, qa_, qxs_, qasum_, S, I, cfg_.hadamard, st_);
+            debug_half("mlp_activation", li, m_, (size_t)S * I);
+            debug_quant("mlp_activation_quant", 2, li, qa_, qxs_, qasum_, S, I);
+            linear_q(L.down, y_, S);
+        } else {
+            if (cfg_.gelu) launch_gelu_mul(g_, u_, m_, (size_t)S * I, st_);
+            else launch_silu_mul(g_, u_, m_, (size_t)S * I, st_);
+            debug_half("mlp_activation", li, m_, (size_t)S * I);
+            if (quant_dump_) {
+                quantize(m_, S, I, cfg_.hadamard);
+                debug_quant("mlp_activation_quant", 2, li, qa_, qxs_, qasum_, S, I);
+                linear_q(L.down, y_, S);
+            } else {
+                linear(L.down, m_, y_, S, cfg_.hadamard);
+            }
+        }
+        debug_half("mlp_down", li, y_, (size_t)S * H);
+        branch_out(L.mlp_out_norm);
+        debug_half("layer_output", li, x_, (size_t)S * H);
+    }
+    const __half* xl = last_only ? x_ + (size_t)(S - 1) * H : x_;
+    const int R = last_only ? 1 : S;
+    if (R != S) flush_add();  // the fused add covers only the norm's rows; every row of x_ gets its add
+    dump_x();
+    auto head = [&] {
+        if (head_argmax_ && R == 1 && !lm_head_.qh &&
+            launch_qlinear_head_argmax(lm_head_.bits, qa_, qxs_, qasum_, lm_head_.qw, lm_head_.scales,
+                                        lm_head_.offsets, lm_head_.bias, logits_, lm_head_.n, lm_head_.k,
+                                        lm_head_.group, am_pv_, am_pi_, argmax_, head_argmax_cnt_, st_))
+            return;
+        linear_q(lm_head_, logits_, R);
+    };
+    if (final_q_ready) {
+        debug_half("final_norm", cfg_.layers, h_, (size_t)R * H);
+        debug_quant("final_norm_quant", 0, cfg_.layers, qa_, qxs_, qasum_, R, H);
+        head();
+    } else if (fuse_nq_) {
+        if (add_pending) norm_quant(final_norm_, false);  // R == S here (flushed above otherwise), xl == x_
+        else launch_rms_norm_quant(xl, final_norm_, h_, qa_, qxs_, qasum_, R, H, cfg_.eps, false, st_);
+        debug_half("final_norm", cfg_.layers, h_, (size_t)R * H);
+        debug_quant("final_norm_quant", 0, cfg_.layers, qa_, qxs_, qasum_, R, H);
+        head();
+    } else {
+        launch_rms_norm(xl, final_norm_, h_, R, H, cfg_.eps, st_);
+        debug_half("final_norm", cfg_.layers, h_, (size_t)R * H);
+        quantize(h_, R, H, false);
+        debug_quant("final_norm_quant", 0, cfg_.layers, qa_, qxs_, qasum_, R, H);
+        linear_q(lm_head_, logits_, R);
+    }
+    debug_half("logits", cfg_.layers, logits_, (size_t)R * cfg_.vocab);
+    hg1_flush();  // HG1: no pending CPU-expert job crosses a forward() call
+}
+
+
+void Engine::stage_rows(const std::vector<int32_t>& ids, const std::vector<int64_t>& slots,
+                        const std::vector<int64_t>& pos) {
+    const size_t S = ids.size();
+    if (S == 0 || (int)S > max_rows_) throw std::runtime_error("rows per pass out of range");
+    if (slots.size() != S || pos.size() != S) throw std::runtime_error("row metadata length mismatch");
+    for (size_t i = 0; i < S; ++i) {
+        const int32_t id = ids[i];
+        if (id < 0 || id >= cfg_.vocab) throw std::runtime_error("token id out of range");
+        if (slots[i] < 0 || slots[i] >= n_slots_) throw std::runtime_error("row slot out of range");
+        if (pos[i] < 0 || pos[i] >= max_len_) throw std::runtime_error("row position out of range");
+    }
+    if (stage_debug_) {
+        auto hash_bytes = [](const void* p, size_t n) {
+            uint64_t h = 1469598103934665603ull;
+            const uint8_t* q = static_cast<const uint8_t*>(p);
+            for (size_t i = 0; i < n; ++i) { h ^= q[i]; h *= 1099511628211ull; }
+            return h;
+        };
+        const int written = fprintf(stage_debug_,
+                "{\"record\":\"rows\",\"seq\":%llu,\"count\":%zu,\"position_min\":%lld,"
+                "\"position_max\":%lld,\"ids_fnv64\":\"%016llx\",\"slots_fnv64\":\"%016llx\","
+                "\"positions_fnv64\":\"%016llx\"}\n",
+                (unsigned long long)stage_debug_seq_++, S, (long long)*std::min_element(pos.begin(), pos.end()),
+                (long long)*std::max_element(pos.begin(), pos.end()),
+                (unsigned long long)hash_bytes(ids.data(), S * sizeof(ids[0])),
+                (unsigned long long)hash_bytes(slots.data(), S * sizeof(slots[0])),
+                (unsigned long long)hash_bytes(pos.data(), S * sizeof(pos[0])));
+        if (written < 0 || fflush(stage_debug_) != 0) throw std::runtime_error("failed to write stage-debug row record");
+    }
+    // the previous pass's async copies may still be reading the pinned staging buffer: wait before overwriting it
+    CK(cudaEventSynchronize(staged_));
+    int32_t* hid = (int32_t*)host_rows_;
+    int64_t* hs = host_rows_ + max_rows_;
+    int64_t* hp = host_rows_ + 2 * max_rows_;
+    for (size_t i = 0; i < S; ++i) { hid[i] = ids[i]; hs[i] = slots[i]; hp[i] = pos[i]; }
+    long_rows_ = S == 1 && pos[0] >= O19_MIN_POS;  // O19
+    CK(cudaMemcpyAsync(ids_, hid, S * 4, cudaMemcpyHostToDevice, st_));
+    CK(cudaMemcpyAsync(slot_, hs, S * 8, cudaMemcpyHostToDevice, st_));
+    CK(cudaMemcpyAsync(pos_, hp, S * 8, cudaMemcpyHostToDevice, st_));
+    if (embed_host_) {  // gather the tokens' embedding columns into [K/4, S] / [K/g, S]
+        const size_t kw = (size_t)embed_.k / 4, kg = (size_t)embed_.k / embed_.group, V = embed_.n;
+        for (size_t k = 0; k < kw; ++k)
+            for (size_t i = 0; i < S; ++i) emb_qw_stage_[k * S + i] = emb_qw_host_[k * V + (size_t)ids[i]];
+        for (size_t g = 0; g < kg; ++g)
+            for (size_t i = 0; i < S; ++i) emb_sc_stage_[g * S + i] = emb_sc_host_[g * V + (size_t)ids[i]];
+        CK(cudaMemcpyAsync(emb_qw_dev_, emb_qw_stage_, kw * S * 4, cudaMemcpyHostToDevice, st_));
+        CK(cudaMemcpyAsync(emb_sc_dev_, emb_sc_stage_, kg * S * 2, cudaMemcpyHostToDevice, st_));
+    }
+    CK(cudaEventRecord(staged_, st_));
+}
+
+void Engine::run_rows(int S, bool last_only) {
+    if (!use_graphs || last_only || S > GRAPH_MAX_ROWS || cfg_.num_experts) {  // MoE routing syncs with the host
+        forward(S, last_only);
+        return;
+    }
+    // O19: the attention kernel depends on the context length class -> one graph per (rows, long-context)
+    const int key = 2 * S + (o19_ && long_rows_ ? 1 : 0);
+    auto it = graphs_.find(key);
+    if (it == graphs_.end()) {  // capture once per key; kernels read rows from device buffers
+        cudaGraph_t g;
+        CK(cudaStreamBeginCapture(st_, cudaStreamCaptureModeThreadLocal));
+        try {
+            forward(S, false);
+        } catch (...) {  // round-2 C6: never leave the stream in capture mode (every later call would fail)
+            cudaGraph_t bad = nullptr;
+            cudaStreamEndCapture(st_, &bad);
+            if (bad) cudaGraphDestroy(bad);
+            cudaGetLastError();
+            throw;
+        }
+        CK(cudaStreamEndCapture(st_, &g));
+        cudaGraphExec_t ex;
+        CK(cudaGraphInstantiate(&ex, g, nullptr, nullptr, 0));
+        cudaGraphDestroy(g);
+        it = graphs_.emplace(key, ex).first;
+    }
+    CK(cudaGraphLaunch(it->second, st_));
+}
+
+std::vector<float> Engine::logits_to_host(int R) {
+    const size_t n = (size_t)R * cfg_.vocab;
+    std::vector<float> out(n);
+    if (cfg_.logits_div != 1.f || cfg_.final_softcap > 0.f) {
+        // Granite logits_scaling, Gemma 2 final soft-capping: fp32 on the device, as the Python engine applies them
+        // (both keep the argmax, so the device-side greedy path skips them)
+        if (!logits32_) CK(cudaMalloc(&logits32_, (size_t)GRAPH_MAX_ROWS * 2 * cfg_.vocab * 4));
+        launch_final_logits(logits_, logits32_, n, cfg_.logits_div, cfg_.final_softcap, st_);
+        CK(cudaMemcpyAsync(out.data(), logits32_, n * 4, cudaMemcpyDeviceToHost, st_));
+        CK(cudaStreamSynchronize(st_));
+        return out;
+    }
+    std::vector<__half> hbuf(n);
+    CK(cudaMemcpyAsync(hbuf.data(), logits_, n * 2, cudaMemcpyDeviceToHost, st_));
+    CK(cudaStreamSynchronize(st_));
+    for (size_t i = 0; i < n; ++i) out[i] = __half2float(hbuf[i]);
+    return out;
+}
+
+std::vector<float> Engine::prefill(int slot, const std::vector<int32_t>& ids, int chunk) {
+    if (slot < 0 || slot >= n_slots_ || ids.empty()) throw std::runtime_error("bad prefill");
+    if (lens_[slot] + (int)ids.size() > max_len_) throw std::runtime_error("context overflow");
+    chunk = std::min(chunk, max_rows_);
+    for (size_t s = 0; s < ids.size(); s += chunk) {
+        const size_t n = std::min((size_t)chunk, ids.size() - s);
+        std::vector<int32_t> part(ids.begin() + s, ids.begin() + s + n);
+        std::vector<int64_t> sl(n, slot), pos(n);
+        for (size_t i = 0; i < n; ++i) pos[i] = lens_[slot] + i;
+        stage_rows(part, sl, pos);
+        forward((int)n, true);
+        lens_[slot] += n;
+    }
+    return logits_to_host(1);
+}
+
+std::vector<float> Engine::step(const std::vector<std::pair<int, std::vector<int32_t>>>& batch) {
+    std::vector<int32_t> ids;
+    std::vector<int64_t> sl, pos;
+    std::vector<bool> seen(n_slots_, false);
+    for (auto& [slot, toks] : batch) {
+        if (slot < 0 || slot >= n_slots_ || seen[slot] || toks.empty()) throw std::runtime_error("bad step batch");
+        if (lens_[slot] + (int)toks.size() > max_len_) throw std::runtime_error("context overflow");
+        seen[slot] = true;
+        for (size_t i = 0; i < toks.size(); ++i) { ids.push_back(toks[i]); sl.push_back(slot); pos.push_back(lens_[slot] + i); }
+    }
+    if ((int)ids.size() > 2 * GRAPH_MAX_ROWS) throw std::runtime_error("step supports at most 16 rows");
+    stage_rows(ids, sl, pos);
+    run_rows((int)ids.size(), false);
+    for (auto& [slot, toks] : batch) lens_[slot] += toks.size();
+    return logits_to_host((int)ids.size());
+}
+
+std::vector<int32_t> Engine::step_greedy(const std::vector<std::pair<int, int32_t>>& batch) {
+    // serving decode: one token per slot, argmax on the device (no full-logits copy), B token ids back
+    std::vector<int32_t> ids;
+    std::vector<int64_t> sl, pos;
+    std::vector<bool> seen(n_slots_, false);
+    for (auto& [slot, tok] : batch) {
+        if (slot < 0 || slot >= n_slots_ || seen[slot]) throw std::runtime_error("bad step_greedy batch");
+        seen[slot] = true;
+        if (lens_[slot] + 1 > max_len_) throw std::runtime_error("context overflow");
+        ids.push_back(tok); sl.push_back(slot); pos.push_back(lens_[slot]);
+    }
+    const int R = (int)ids.size();
+    if (R < 1 || R > 2 * GRAPH_MAX_ROWS) throw std::runtime_error("step_greedy: 1..16 rows");
+    stage_rows(ids, sl, pos);
+    run_rows(R, false);
+    if (!(head_argmax_ && R == 1 && lm_head_.bits == 4 && !lm_head_.qh && (cfg_.vocab + 63) / 64 <= 4096))
+        launch_argmax(logits_, R, cfg_.vocab, argmax_, am_pv_, am_pi_, st_);
+    CK(cudaMemcpyAsync(host_argmax_, argmax_, R * 4, cudaMemcpyDeviceToHost, st_));
+    CK(cudaStreamSynchronize(st_));
+    for (auto& [slot, tok] : batch) lens_[slot] += 1;
+    return std::vector<int32_t>(host_argmax_, host_argmax_ + R);
+}
+
+uint64_t Engine::logits_digest(int R, uint64_t h) {
+    std::vector<__half> lg((size_t)R * cfg_.vocab);
+    CK(cudaMemcpyAsync(lg.data(), logits_, lg.size() * 2, cudaMemcpyDeviceToHost, st_));
+    CK(cudaStreamSynchronize(st_));
+    return fnv1a64(lg.data(), lg.size() * 2, h);
+}
+
+std::vector<int32_t> Engine::verify_greedy(int slot, const std::vector<int32_t>& toks) {
+    check_slot(slot);
+    const int R = (int)toks.size();
+    if (R < 1 || R > 2 * GRAPH_MAX_ROWS) throw std::runtime_error("verify_greedy: 1..16 rows");
+    if (lens_[slot] + R > max_len_) throw std::runtime_error("context overflow");
+    std::vector<int64_t> sl(R, slot), pos(R);
+    for (int i = 0; i < R; ++i) pos[i] = lens_[slot] + i;
+    stage_rows(toks, sl, pos);
+    run_rows(R, false);
+    if (!(head_argmax_ && R == 1 && lm_head_.bits == 4 && !lm_head_.qh && (cfg_.vocab + 63) / 64 <= 4096))
+        launch_argmax(logits_, R, cfg_.vocab, argmax_, am_pv_, am_pi_, st_);
+    CK(cudaMemcpyAsync(host_argmax_, argmax_, R * 4, cudaMemcpyDeviceToHost, st_));
+    CK(cudaStreamSynchronize(st_));
+    lens_[slot] += R;
+    return std::vector<int32_t>(host_argmax_, host_argmax_ + R);
+}
+
+int Engine::decode_greedy(int slot, int32_t token) {
+    check_slot(slot);
+    if (lens_[slot] >= max_len_) throw std::runtime_error("context overflow");
+    stage_rows({token}, {slot}, {lens_[slot]});
+    run_rows(1, false);
+    if (!(head_argmax_ && lm_head_.bits == 4 && !lm_head_.qh && (cfg_.vocab + 63) / 64 <= 4096))
+        launch_argmax(logits_, 1, cfg_.vocab, argmax_, am_pv_, am_pi_, st_);
+    CK(cudaMemcpyAsync(host_argmax_, argmax_, 4, cudaMemcpyDeviceToHost, st_));
+    CK(cudaStreamSynchronize(st_));
+    lens_[slot] += 1;
+    return host_argmax_[0];
+}
+
+}  // namespace carthage

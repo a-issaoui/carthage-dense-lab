@@ -1,0 +1,24 @@
+Local standalone reproduction: 2026-10-19
+GPU: NVIDIA GeForce GTX 1650 (TU117, SM 7.5)
+Model: models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin
+Model SHA256: 2537717ca4363c414c6356dd2624e1d7f751d4cfce13c56811360fefb90066dd
+Inputs: data/wikitext2-test-32x128.llscore, first 3 document-contained windows
+Dump manifest: research/head_pruning/dumps/meta.json
+
+Command: python3 tools/measuring_lock.py run -- ./build/lh1b_bench
+LM head full K=1024: 482.5 us (96% of 188 GB/s) | prefix K=832: 405.4 us (93%) | room 77.0 us (16.0% of the head)
+rule: room < 60 us -> drop LH1b: continue
+
+Command: python3 tools/measuring_lock.py run -- ./build/lh1b_proto models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin research/head_pruning/dumps 12
+GP 12 (prefix 768 of 1024 inputs): positions 768, argmax mismatches 0 | head+argmax median 492.0 us (p90 493.2) | pruned median 562.8 us (p10 477.5, p90 598.0) | saved median -70.8 us | survivors median 24339 p90 87152 max 143301
+rule: identical at all positions AND saved median >= 30 us -> DROP
+
+Command: python3 tools/measuring_lock.py run -- ./build/lh1b_proto models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin research/head_pruning/dumps 13
+GP 13 (prefix 832 of 1024 inputs): positions 768, argmax mismatches 0 | head+argmax median 492.0 us (p90 493.2) | pruned median 499.7 us (p10 480.0, p90 555.3) | saved median -7.7 us | survivors median 2522 p90 24558 max 100666
+rule: identical at all positions AND saved median >= 30 us -> DROP
+
+Command: python3 tools/measuring_lock.py run -- ./build/lh1b_proto models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin research/head_pruning/dumps 14
+GP 14 (prefix 896 of 1024 inputs): positions 768, argmax mismatches 0 | head+argmax median 492.1 us (p90 493.2) | pruned median 496.6 us (p10 495.4, p90 507.7) | saved median -4.4 us | survivors median 80 p90 2102 max 20467
+rule: identical at all positions AND saved median >= 30 us -> DROP
+
+Conclusion: the exact pruning math is correct, but all tested real-state implementations lose latency. GP14 leaves only 80 median survivors yet remains 4.4 us slower because the mandatory prefix, bound, and scattered-tail work already consume the saved traffic.

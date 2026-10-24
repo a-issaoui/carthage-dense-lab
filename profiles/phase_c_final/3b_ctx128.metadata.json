@@ -1,0 +1,40 @@
+{
+  "command": [
+    "nsys",
+    "profile",
+    "--force-overwrite=true",
+    "--capture-range=cudaProfilerApi",
+    "--trace=cuda,nvtx,osrt",
+    "--cuda-graph-trace=node",
+    "--sample=none",
+    "--output",
+    "/home/anarchy/Dev/nvidia/profiles/phase_c_final/3b_ctx128",
+    "/home/anarchy/Dev/nvidia/build/carthage-native",
+    "decodeprof",
+    "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-w4g64-head8-rtn.cbin",
+    "128",
+    "16"
+  ],
+  "context": 128,
+  "cwd": "/home/anarchy/Dev/nvidia",
+  "environment": {
+    "CARTHAGE_GPU_LOCK_HELD": "1302600"
+  },
+  "executable": "build/carthage-native",
+  "executable_sha256": "22bff6daa702f0b42a01645d072848077c23f9a06cdffd8bf72df827655f8ce2",
+  "host": "localhost.localdomain",
+  "iterations": 16,
+  "kernel_filter": null,
+  "launch_count": null,
+  "launch_skip": null,
+  "mode": "decodeprof",
+  "model": "models/cbin/qwen2.5-3b-w4g64-head8-rtn.cbin",
+  "model_sha256": "7f072407966dc7cabd8950d582672d4bbe3b409fc1e445d4b43d2cd33fc857ba",
+  "platform": "Linux-6.12.0-211.47.1.el10_2.x86_64-x86_64-with-glibc2.39",
+  "returncode": 143,
+  "rows": 1,
+  "section_set": null,
+  "timestamp_utc": "2026-10-21T18:40:23.878142+00:00",
+  "tool": "nsys",
+  "tool_version": "NVIDIA Nsight Systems version 2025.6.3.343-256337165561v0"
+}

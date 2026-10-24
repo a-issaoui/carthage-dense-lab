@@ -1,0 +1,86 @@
+{
+  "activation_and_head_path": "production CUDA rms_norm + quantize_per_token + serialized qlinear",
+  "chunk": 16,
+  "classification": "measured one-step agreement; not autoregressive acceptance",
+  "cuda_version": "13.0",
+  "debug": {
+    "source": {
+      "native_last_row_argmax_matches": 4,
+      "native_last_row_max_logit_abs": 0.0,
+      "native_last_row_unequal_logits": 0,
+      "native_last_rows": 4,
+      "rows": 1024
+    },
+    "wt2": {
+      "native_last_row_argmax_matches": 4,
+      "native_last_row_max_logit_abs": 0.0,
+      "native_last_row_unequal_logits": 0,
+      "native_last_rows": 4,
+      "rows": 1024
+    }
+  },
+  "depth_semantics": "depth d is the residual stream after d transformer layers; depth 28 is final",
+  "depths": [
+    8,
+    24,
+    28
+  ],
+  "evaluations": {
+    "source": {
+      "manifest_sha256": "20e22561399af2305c2ed5e67e577014181d206652cbade9d2eaaf030b74e895",
+      "path": "/home/anarchy/Dev/nvidia/research/early_exit/v4wide13_source"
+    },
+    "wt2": {
+      "manifest_sha256": "295c274b93cfed92e93052d995fdea0738a87720fe1ce661d54fea1c7bb4b519",
+      "path": "/home/anarchy/Dev/nvidia/research/early_exit/v4wide13_wt2"
+    }
+  },
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13.cbin",
+  "model_sha256": "f1e3bbb77a9de79b98bd2bea29ad2fe33b8055dd909f140d920f8a36837e1e7b",
+  "python": "3.12.13",
+  "results": {
+    "source": [
+      {
+        "depth": 8,
+        "rows": 1024,
+        "top1_agree": 22,
+        "top1_agreement": 0.021484375
+      },
+      {
+        "depth": 24,
+        "rows": 1024,
+        "top1_agree": 628,
+        "top1_agreement": 0.61328125
+      },
+      {
+        "depth": 28,
+        "rows": 1024,
+        "top1_agree": 1024,
+        "top1_agreement": 1.0
+      }
+    ],
+    "wt2": [
+      {
+        "depth": 8,
+        "rows": 1024,
+        "top1_agree": 71,
+        "top1_agreement": 0.0693359375
+      },
+      {
+        "depth": 24,
+        "rows": 1024,
+        "top1_agree": 538,
+        "top1_agreement": 0.525390625
+      },
+      {
+        "depth": 28,
+        "rows": 1024,
+        "top1_agree": 1024,
+        "top1_agreement": 1.0
+      }
+    ]
+  },
+  "schema": "carthage.early_exit_screen.v1",
+  "torch_version": "2.11.0+cu130"
+}

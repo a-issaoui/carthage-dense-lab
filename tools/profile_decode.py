@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Reproducible Nsight Systems/Compute wrapper for one-token decode profiles."""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import platform
+import shlex
+import subprocess
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while block := stream.read(8 << 20):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def report_model_path(model: Path) -> str:
+    """Use stable repo-relative paths, but retain absolute paths for external read-only artifacts."""
+    try:
+        return str(model.relative_to(ROOT))
+    except ValueError:
+        return str(model)
+
+
+def run(command: list[str], *, stdout: Path | None = None, allowed_returncodes: tuple[int, ...] = (0,)) -> int:
+    print("+", shlex.join(command), flush=True)
+    child_env = dict(os.environ, PYTHONNOUSERSITE="1")
+    if stdout is None:
+        proc = subprocess.run(command, cwd=ROOT, check=False, env=child_env)
+    else:
+        with stdout.open("w") as f:
+            proc = subprocess.run(command, cwd=ROOT, check=False, text=True, stdout=f,
+                                  stderr=subprocess.STDOUT, env=child_env)
+    if proc.returncode not in allowed_returncodes:
+        raise subprocess.CalledProcessError(proc.returncode, command)
+    return proc.returncode
+
+
+def version(exe: str) -> str:
+    p = subprocess.run([exe, "--version"], cwd=ROOT, text=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True)
+    return p.stdout.strip()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("model", type=Path)
+    ap.add_argument("--tool", choices=("nsys", "ncu"), required=True)
+    ap.add_argument("--name", required=True, help="output basename below profiles/")
+    ap.add_argument("--iterations", type=int, default=20)
+    ap.add_argument("--mode", choices=("vprof", "decodeprof"), default="vprof")
+    ap.add_argument("--rows", type=int, default=1, help="verification rows for vprof (1..16)")
+    ap.add_argument("--context", type=int, default=300, help="actual starting context for either profiling mode")
+    ap.add_argument("--kernel", help="NCU regex, e.g. regex:qgemv2_kernel.*")
+    ap.add_argument("--launch-skip", type=int, default=0,
+                    help="NCU only: skip this many matching kernel launches before collecting")
+    ap.add_argument("--launch-count", type=int,
+                    help="NCU only: profile at most this many matching launches (recommended for graph-heavy decode)")
+    ap.add_argument("--set", dest="section_set", default="basic", choices=("basic", "detailed", "full"))
+    ap.add_argument("--section", action="append", default=[],
+                    help="NCU section identifier to add; repeat for multiple sections")
+    ap.add_argument("--metrics", help="NCU comma-separated explicit metrics to add to the selected set")
+    args = ap.parse_args()
+    if not 1 <= args.rows <= 16:
+        ap.error("--rows must be in 1..16")
+    if args.launch_skip < 0 or (args.launch_count is not None and args.launch_count < 1):
+        ap.error("--launch-skip must be nonnegative and --launch-count must be positive")
+    if args.tool != "ncu" and (args.launch_skip or args.launch_count is not None or args.metrics or args.section):
+        ap.error("--launch-skip/--launch-count/--metrics/--section apply only to --tool ncu")
+
+    model = (ROOT / args.model).resolve() if not args.model.is_absolute() else args.model.resolve()
+    exe = ROOT / "build/carthage-native"
+    out = ROOT / "profiles" / args.name
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if args.mode == "vprof":
+        target = [str(exe), "vprof", str(model), str(args.rows), str(args.iterations), "same", str(args.context)]
+    else:
+        target = [str(exe), "decodeprof", str(model), str(args.context), str(args.iterations)]
+    if args.tool == "nsys":
+        command = ["nsys", "profile", "--force-overwrite=true", "--capture-range=cudaProfilerApi",
+                   "--capture-range-end=stop",
+                   "--trace=cuda,nvtx,osrt", "--cuda-graph-trace=node", "--sample=none",
+                   "--output", str(out), *target]
+        # Keep the target's post-capture JSON.  With capture-range-end=stop the
+        # application continues after cudaProfilerStop(), so vprof/decodeprof
+        # can publish the wall time from the exact profiled session.
+        log = Path(str(out) + ".log")
+        returncode = run(command, stdout=log, allowed_returncodes=(0, 143))
+        report = Path(str(out) + ".nsys-rep")
+        if not report.is_file() or report.stat().st_size == 0:
+            raise RuntimeError(f"nsys returned {returncode} without a valid report: {report}")
+        run(["nsys", "stats", "--force-export=true", "--report", "cuda_gpu_kern_sum", "--format", "csv",
+             str(out) + ".nsys-rep"],
+            stdout=Path(str(out) + ".kernels.csv"))
+        kernel_csv = Path(str(out) + ".kernels.csv").read_text()
+        if "qgemv" not in kernel_csv:
+            raise RuntimeError("Nsight report omitted CUDA graph nodes (no qgemv kernel in summary)")
+    else:
+        command = ["ncu", "--force-overwrite", "--profile-from-start", "off", "--graph-profiling", "node",
+                   "--replay-mode", "kernel", "--set", args.section_set, "--import-source", "yes",
+                   "--export", str(out)]
+        for section in args.section:
+            command += ["--section", section]
+        if args.kernel:
+            command += ["--kernel-name-base", "demangled", "--kernel-name", args.kernel]
+        if args.launch_skip:
+            command += ["--launch-skip", str(args.launch_skip)]
+        if args.launch_count is not None:
+            command += ["--launch-count", str(args.launch_count)]
+        if args.metrics:
+            command += ["--metrics", args.metrics]
+        command += target
+        log = Path(str(out) + ".log")
+        returncode = run(command, stdout=log)
+        report = Path(str(out) + ".ncu-rep")
+        log_text = log.read_text()
+        if "No kernels were profiled" in log_text or not report.is_file() or report.stat().st_size == 0:
+            raise RuntimeError(f"NCU did not produce a valid kernel report; inspect {log}")
+        run(["ncu", "--import", str(report), "--page", "details", "--print-summary", "per-kernel", "--csv"],
+            stdout=Path(str(out) + ".details.csv"))
+
+    metadata = {
+        "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "cwd": str(ROOT),
+        "host": platform.node(),
+        "platform": platform.platform(),
+        "model": report_model_path(model),
+        "model_sha256": sha256(model),
+        "executable": report_model_path(exe),
+        "executable_sha256": sha256(exe),
+        "tool": args.tool,
+        "mode": args.mode,
+        "rows": args.rows if args.mode == "vprof" else 1,
+        "context": args.context,
+        "iterations": args.iterations,
+        "section_set": args.section_set if args.tool == "ncu" else None,
+        "sections": args.section if args.tool == "ncu" else None,
+        "kernel_filter": args.kernel if args.tool == "ncu" else None,
+        "launch_skip": args.launch_skip if args.tool == "ncu" else None,
+        "launch_count": args.launch_count if args.tool == "ncu" else None,
+        "metrics": args.metrics if args.tool == "ncu" else None,
+        "tool_version": version(args.tool),
+        "command": command,
+        "returncode": returncode,
+        "environment": {k: v for k, v in sorted(os.environ.items()) if k.startswith("CARTHAGE_")},
+    }
+    Path(str(out) + ".metadata.json").write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n")
+
+
+if __name__ == "__main__":
+    main()

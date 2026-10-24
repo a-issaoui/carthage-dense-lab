@@ -1,0 +1,94 @@
+{
+ "_doc": "Hardware profile (Phase 9 abstraction, 2026-10-02). Three layers kept separate: (1) HARDWARE - properties of this machine, measured by device probes or read from the system; (2) KERNEL - properties of a specific Carthage kernel ON THIS MACHINE (must be re-measured on any other hardware); (3) MODEL-EMPIRICAL - terms measured on particular models' traces (may not transfer across architectures, contexts or hardware). Every value below is specific to THIS machine: GTX 1650 4 GB laptop GPU + i7-10750H + single-channel DDR4-2933. The frozen cost models v2/v3 still read tools/hardware_gtx1650.json unchanged; this file documents the split and is the template for a second machine.",
+ "machine_id": "laptop-gtx1650-i7-10750H",
+ "hardware": {
+  "cpu": {
+   "model": "Intel Core i7-10750H (Comet Lake)",
+   "cores": 6,
+   "threads": 12,
+   "isa": "AVX2, FMA, F16C (no AVX-512, no VNNI)",
+   "source": "lscpu"
+  },
+  "dram": {
+   "config": "1 x 32 GiB DDR4 (rated 3200, configured 2933 MT/s), single channel",
+   "theoretical_gb_s": 23.5,
+   "read_ceiling_gb_s": {
+    "1_thread": 18.3,
+    "2_3_threads": 20.7,
+    "6_threads": 19.5
+   },
+   "source": "dmidecode; build/readbw (results/econ/dram_read_ceiling.txt)"
+  },
+  "gpu": {
+   "model": "NVIDIA GeForce GTX 1650 (TU117, laptop)",
+   "sms": 14,
+   "vram_mib": 4096,
+   "tensor_cores": false,
+   "vram_read_gb_s": 186.0,
+   "sm_clock_max_mhz": 1785,
+   "sm_clock_under_load_mhz": 1768,
+   "source": "nvidia-smi; tools/gemv_probe.py (ncu); results/jitter"
+  },
+  "pcie": {
+   "link": "gen3, running x8 (card capable of x16; LnkSta 'downgraded' - laptop wiring)",
+   "h2d_pinned_gb_s": 6.44,
+   "source": "nvidia-smi pcie.link.*, lspci LnkCap/LnkSta; results/qwen15moe.txt B2"
+  },
+  "power": {
+   "rapl_zones": [
+    "package-0",
+    "core",
+    "uncore",
+    "dram"
+   ],
+   "gpu_energy_counter": false,
+   "gpu_power_sampling": "nvidia-smi power.draw at 100 ms",
+   "wall_power": "not measured"
+  },
+  "cuda": {
+   "context_mib": 53.9,
+   "alloc_granularity": ">= 1 MiB rounds to 2 MiB multiples; small allocations pooled in 2 MiB chunks",
+   "source": "build/cuda_ctx_probe (results/serving/cuda_ctx_probe.txt)"
+  },
+  "environment_controls": "OMP_PLACES=cores OMP_PROC_BIND=close, performance governor (restore powersave + EPP balance_performance), quiet machine"
+ },
+ "kernel": {
+  "gemv": {
+   "source": "tools/hardware_gtx1650.json 'gemv' (probe-derived templates, rates, chain term)",
+   "provenance": "kernel"
+  },
+  "cpu_expert": {
+   "bw_bytes_s_by_group_sym": "tools/hardware_gtx1650.json 'cpu_v3'",
+   "t_row_per_mac_s": "tools/hardware_gtx1650.json 'cpu_v3'",
+   "co_limited": "compute from cache ~0.25 ms/expert == memory at ceiling ~0.25 ms; measured 0.33 ms (results/econ/cpu_expert_profile.md)"
+  },
+  "moe_handoff": {
+   "source": "tools/hardware_gtx1650.json 'moe_handoff' (build/handoff_probe)"
+  }
+ },
+ "model_empirical": {
+  "attention_gqa": {
+   "source": "tools/hardware_gtx1650.json 'attention' (4 dense traces, ctx 300)"
+  },
+  "attention_mla": {
+   "source": "tools/hardware_gtx1650.json 'mla_attention' (MiniCPM3 trace; heads x latent transfer hypothesis)"
+  },
+  "other_per_layer": {
+   "source": "tools/hardware_gtx1650.json 'other_per_layer'"
+  },
+  "routing": {
+   "qwen15moe": "results/routing_qwen15moe_train.json (popularity p_e per layer; independent model validated on realistic users)"
+  },
+  "deployment_tails": {
+   "moe_p95_over_p50": 1.15,
+   "dense_p95_over_p50": 1.002,
+   "source": "results/latency/report.md"
+  }
+ },
+ "second_machine_checklist": [
+  "re-run every HARDWARE probe (readbw, cuda_ctx_probe, PCIe, nvidia-smi facts)",
+  "re-measure every KERNEL entry (gemv_probe + ncu, bwtest group/rows, handoff_probe)",
+  "re-trace MODEL-EMPIRICAL terms (vprof per-kernel classes) before trusting them",
+  "only then make blind predictions on the new machine"
+ ]
+}

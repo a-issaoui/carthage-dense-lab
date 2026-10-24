@@ -1,0 +1,59 @@
+{
+  "batch": 64,
+  "calibration": "research/mtp/prod_gu128/cal",
+  "calibration_examples": 4080,
+  "calibration_manifest_sha256": "aaeaad24cfe16a6d2b93fd2f5583fa6487223ec32ce9458c37a1ff5267821f61",
+  "classification": "optimistic teacher-forced one-step feasibility; not autoregressive acceptance or speed",
+  "command": "research/mtp/production_transition.py models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin research/mtp/prod_gu128/cal --eval wt2=research/mtp/prod_gu128/eval_wt2 --eval source=research/mtp/prod_gu128/eval_source --rank 32 --epochs 1 --batch 64 --seed 20261020 --out research/mtp/results/prod_transition_smoke.json",
+  "cuda": "13.0",
+  "elapsed_seconds": 3.911180257797241,
+  "epochs": 1,
+  "fp16_parameter_bytes": 204800,
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "history": [
+    {
+      "cross_entropy": 7.499001916249593,
+      "epoch": 1,
+      "loss": 7.548444362715179,
+      "relative_mse": 0.4944243503551857
+    }
+  ],
+  "limitations": [
+    "teacher-forced next-input tokens, not target-engine greedy rollouts",
+    "one-step only; no prefix acceptance measurement",
+    "proposal CUDA latency not implemented or measured"
+  ],
+  "lr": 0.001,
+  "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+  "model_sha256": "cc172c26572135bd24ae15bd34c105d1f9e91c4e96f9cc148f364885c128ef34",
+  "mse_weight": 0.1,
+  "parameters": 102400,
+  "python": "3.12.13",
+  "rank": 32,
+  "results": {
+    "source": {
+      "copy_current_hidden_top1_agreement": 0.038235295563936234,
+      "examples": 1020,
+      "hidden_cosine_mean": 0.7669159173965454,
+      "hidden_mse": 167.30372619628906,
+      "hidden_relative_l2_mean": 0.7140404582023621,
+      "manifest_sha256": "29a661a0bd24d055cd49f0c78b2144aaddc0795cab68742db858ef985de65489",
+      "top1_agree": 46,
+      "top1_agreement": 0.045098040252923965
+    },
+    "wt2": {
+      "copy_current_hidden_top1_agreement": 0.0784313753247261,
+      "examples": 1020,
+      "hidden_cosine_mean": 0.7606097459793091,
+      "hidden_mse": 177.68772888183594,
+      "hidden_relative_l2_mean": 0.7204358577728271,
+      "manifest_sha256": "b200aebc4ca3d38df554b864f1e4d68bb8f09a231cce879a147df598ed124f80",
+      "top1_agree": 180,
+      "top1_agreement": 0.1764705926179886
+    }
+  },
+  "schema": "carthage.production_token_transition.v1",
+  "seed": 20261020,
+  "surrogate_head_argmax_agreement_on_128_train_rows": 1.0,
+  "torch": "2.11.0+cu130"
+}

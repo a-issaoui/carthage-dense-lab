@@ -1,0 +1,78 @@
+{
+  "artifact": "research/qtip/artifacts/l14_down_qtip3_scale090.pt",
+  "artifact_sha256": "cefbd587980ec891f0139d84f5d06bf0412d1f2bfd8ac71438833ac58b1b3cf5",
+  "calibration_tokens": 262144,
+  "classification": "measured projection distortion; no SM75 kernel or complete-model quality claim",
+  "cuda": "13.0",
+  "domains": {
+    "code": {
+      "qtip3": {
+        "cosine_mean": 0.9941867664377909,
+        "reference_energy": 1448358.3225938235,
+        "relative_l2_p50": 0.10764788091182709,
+        "relative_l2_p99": 0.13767758011817932,
+        "squared_error": 16865.289408188266,
+        "squared_error_vs_shipped_w4": 1.269061820402607
+      },
+      "shipped_w4": {
+        "cosine_mean": 0.9955451086646864,
+        "reference_energy": 1448358.3225938235,
+        "relative_l2_p50": 0.09121368080377579,
+        "relative_l2_p99": 0.14312340319156647,
+        "squared_error": 13289.572767099551
+      }
+    },
+    "wt2test": {
+      "qtip3": {
+        "cosine_mean": 0.994519812144481,
+        "reference_energy": 1225781.8795535516,
+        "relative_l2_p50": 0.10447196662425995,
+        "relative_l2_p99": 0.13418728113174438,
+        "squared_error": 13465.187125770479,
+        "squared_error_vs_shipped_w4": 2.9674916549584163
+      },
+      "shipped_w4": {
+        "cosine_mean": 0.9981551608234069,
+        "reference_energy": 1225781.8795535516,
+        "relative_l2_p50": 0.060525886714458466,
+        "relative_l2_p99": 0.07959003001451492,
+        "squared_error": 4537.565287933107
+      }
+    }
+  },
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "logical_trellis_bpw": 3.0,
+  "quantize_seconds": 113.73693633079529,
+  "quantizer": {
+    "K": 3,
+    "L": 16,
+    "V": 2,
+    "damp": 0.01,
+    "decode_mode": "quantlut_sym",
+    "scale_override": 0.9,
+    "td_x": 16,
+    "td_y": 16,
+    "tlut_bits": 9
+  },
+  "runtime_gate": {
+    "reason": "upstream kernels target FP16 MMA tile decoding; no TU117 DP4A kernel is provided",
+    "sm75_kernel_available": false
+  },
+  "schema": "carthage.qtip3_distortion_screen.v1",
+  "seed": 20261021,
+  "serialization_max_abs": 0.0,
+  "serialized_bpw_file": 3.0338770548502603,
+  "serialized_bytes": 1192969,
+  "shape": [
+    1024,
+    3072
+  ],
+  "tensor": "model.layers.14.mlp.down_proj",
+  "torch": "2.11.0+cu130",
+  "upstream": {
+    "checkout": "research/vendor/qtip_upstream",
+    "commit": "e90c6688c8dfae326a3a81b5eb032db7c6680ec0",
+    "license": "GPL-3.0",
+    "url": "https://github.com/Cornell-RelaxML/qtip"
+  }
+}

@@ -1,0 +1,30 @@
+...F....                                                                 [100%]
+=================================== FAILURES ===================================
+_____________________ test_semantic_linear_shape_rejected ______________________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-2591/test_semantic_linear_shape_rej0')
+
+    def test_semantic_linear_shape_rejected(tmp_path):
+        """A tensor can be byte-safe yet overflow a statically sized activation if its declared N is corrupt."""
+        bad = tmp_path / "bad-shape.cbin"
+        data = bytearray(open(MODEL, "rb").read())
+        hlen = int.from_bytes(data[8:16], "little")
+        header = json.loads(data[16:16 + hlen])
+        original = header["linears"]["layers.0.q"]["n"]
+        assert original >= 1000
+        header["linears"]["layers.0.q"]["n"] = original + 1
+        encoded = json.dumps(header).encode()
+        # json.dumps is also what the converter uses.  2048 -> 2049 preserves length, so blob offsets remain untouched.
+        assert len(encoded) == hlen
+        data[16:16 + hlen] = encoded
+        bad.write_bytes(data)
+        r = run("bench", str(bad), "16", "4")
+        assert r.returncode > 0, r.returncode
+>       assert "layers.0.q: shape" in r.stderr
+E       AssertionError: assert 'layers.0.q: shape' in 'error: layers.0.q.qweight: 1048576 bytes, expected 1049088\n'
+E        +  where 'error: layers.0.q.qweight: 1048576 bytes, expected 1049088\n' = CompletedProcess(args=['/home/anarchy/Dev/nvidia/build/carthage-native', 'bench', '/tmp/pytest-of-anarchy/pytest-2591/...hape.cbin', '16', '4'], returncode=1, stdout='', stderr='error: layers.0.q.qweight: 1048576 bytes, expected 1049088\n').stderr
+
+tests/test_native_validation.py:69: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_native_validation.py::test_semantic_linear_shape_rejected
+1 failed, 7 passed in 6.55s

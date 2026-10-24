@@ -1,0 +1,339 @@
+// PyTorch bindings for group-quantized DP4A linear layers (see carthage_qlinear.cu for the math).
+#include <torch/extension.h>
+#include <c10/cuda/CUDAGuard.h>
+#include <c10/cuda/CUDAStream.h>
+#include <c10/cuda/CUDAException.h>
+#include <cuda_fp16.h>
+
+void launch_quantize_per_token_rot(const __half* x, int32_t* a, float* xs, int32_t* asum, int M, int K, bool rot,
+                                   cudaStream_t st);
+void launch_qlinear(int bits, const int32_t* a, const float* xs, const int32_t* asum, const uint32_t* qw,
+                    const __half* scales, const __half* offsets, const __half* bias, __half* y,
+                    int M, int N, int K, int group, cudaStream_t st);
+
+bool launch_decode_attention_ext(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                 const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
+                                 int window, float softcap, cudaStream_t st);
+
+#define CHECK_CUDA_CONTIG(t, dt) \
+    TORCH_CHECK((t).is_cuda(), #t " must be a CUDA tensor"); \
+    TORCH_CHECK((t).is_contiguous(), #t " must be contiguous"); \
+    TORCH_CHECK((t).scalar_type() == (dt), #t " has wrong dtype")
+
+// x: [..., K] fp16  ->  (a [M, K/4] int32, xs [M, K/64] fp32 per-chunk scales, asum [M, K/64] int32)
+// rotate: 64-wide block Hadamard of the input first (models quantized with gptq_dense.py --hadamard)
+std::vector<torch::Tensor> quantize_per_token(torch::Tensor x, bool rotate) {
+    CHECK_CUDA_CONTIG(x, torch::kHalf);
+    const int64_t K = x.size(-1);
+    TORCH_CHECK(K % 64 == 0, "K must be a multiple of 64, got ", K);
+    const int64_t M = x.numel() / K;
+    const at::cuda::CUDAGuard guard(x.device());
+    auto opt = x.options();
+    auto a = torch::empty({M, K / 4}, opt.dtype(torch::kInt32));
+    auto xs = torch::empty({M, K / 64}, opt.dtype(torch::kFloat32));
+    auto asum = torch::empty({M, K / 64}, opt.dtype(torch::kInt32));
+    if (M > 0) {
+        launch_quantize_per_token_rot(reinterpret_cast<const __half*>(x.data_ptr<at::Half>()), a.data_ptr<int32_t>(),
+                                  xs.data_ptr<float>(), asum.data_ptr<int32_t>(), (int)M, (int)K,
+                                  rotate, at::cuda::getCurrentCUDAStream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    return {a, xs, asum};
+}
+
+// Quantized linear on pre-quantized activations. qweight: [K/8, N] (bits=4) or [K/4, N] (bits=8) int32.
+torch::Tensor qlinear_q(torch::Tensor a, torch::Tensor xs, torch::Tensor asum, torch::Tensor qweight,
+                        torch::Tensor scales, c10::optional<torch::Tensor> offsets, c10::optional<torch::Tensor> bias,
+                        int64_t bits, int64_t group) {
+    TORCH_CHECK(bits == 4 || bits == 8, "bits must be 4 or 8");
+    CHECK_CUDA_CONTIG(a, torch::kInt32);
+    CHECK_CUDA_CONTIG(xs, torch::kFloat32);
+    CHECK_CUDA_CONTIG(asum, torch::kInt32);
+    CHECK_CUDA_CONTIG(qweight, torch::kInt32);
+    CHECK_CUDA_CONTIG(scales, torch::kHalf);
+    TORCH_CHECK(a.dim() == 2 && qweight.dim() == 2 && scales.dim() == 2, "a, qweight, scales must be 2-D");
+    const int64_t M = a.size(0), K = a.size(1) * 4, N = qweight.size(1);
+    TORCH_CHECK(group > 0 && group % 64 == 0 && K % group == 0, "group must be a multiple of 64 dividing K=", K);
+    TORCH_CHECK(qweight.size(0) == K / (bits == 4 ? 8 : 4), "qweight rows ", qweight.size(0), " do not match K=", K);
+    TORCH_CHECK(scales.size(0) == K / group && scales.size(1) == N, "scales must be [K/group, N]");
+    TORCH_CHECK(xs.dim() == 2 && xs.size(0) == M && xs.size(1) == K / 64 && asum.size(0) == M &&
+                asum.size(1) == K / 64, "xs/asum must be [M, K/64]");
+    const __half* off_ptr = nullptr;
+    if (offsets.has_value()) {
+        CHECK_CUDA_CONTIG(*offsets, torch::kHalf);
+        TORCH_CHECK(offsets->sizes() == scales.sizes(), "offsets must match scales shape");
+        off_ptr = reinterpret_cast<const __half*>(offsets->data_ptr<at::Half>());
+    }
+    const __half* bias_ptr = nullptr;
+    if (bias.has_value()) {
+        CHECK_CUDA_CONTIG(*bias, torch::kHalf);
+        TORCH_CHECK(bias->numel() == N, "bias must have N elements");
+        bias_ptr = reinterpret_cast<const __half*>(bias->data_ptr<at::Half>());
+    }
+    for (auto* t : {&xs, &asum, &qweight, &scales})
+        TORCH_CHECK(t->device() == a.device(), "all tensors must be on the same device");
+    if (offsets.has_value()) TORCH_CHECK(offsets->device() == a.device(), "all tensors must be on the same device");
+    if (bias.has_value()) TORCH_CHECK(bias->device() == a.device(), "all tensors must be on the same device");
+    const at::cuda::CUDAGuard guard(a.device());
+    auto y = torch::empty({M, N}, a.options().dtype(torch::kHalf));
+    if (M > 0) {
+        launch_qlinear((int)bits, a.data_ptr<int32_t>(), xs.data_ptr<float>(), asum.data_ptr<int32_t>(),
+                       reinterpret_cast<const uint32_t*>(qweight.data_ptr<int32_t>()),
+                       reinterpret_cast<const __half*>(scales.data_ptr<at::Half>()), off_ptr, bias_ptr,
+                       reinterpret_cast<__half*>(y.data_ptr<at::Half>()), (int)M, (int)N, (int)K, (int)group,
+                       at::cuda::getCurrentCUDAStream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    return y;
+}
+
+// Convenience: fp16 x [..., K] -> fp16 y [..., N]
+torch::Tensor qlinear(torch::Tensor x, torch::Tensor qweight, torch::Tensor scales, c10::optional<torch::Tensor> offsets,
+                      c10::optional<torch::Tensor> bias, int64_t bits, int64_t group, bool rotate) {
+    auto sizes = x.sizes().vec();
+    auto q = quantize_per_token(x.contiguous(), rotate);
+    auto y = qlinear_q(q[0], q[1], q[2], qweight, scales, offsets, bias, bits, group);
+    sizes.back() = qweight.size(1);
+    return y.view(sizes);
+}
+
+// q [H, D] or [M, H, D], k/v cache [KVH, Tmax, D], pos [1] int64 (position of the first query token) -> out like q
+// q [M,H,D] (or [H,D]), k/v [NS,KVH,T,D] (or [KVH,T,D] = one slot), slot/pos [M] int64 (device)
+// window > 0: sliding-window attention; softcap > 0: tanh soft-capping of the scores (see carthage_attention.cu)
+torch::Tensor decode_attention(torch::Tensor q, torch::Tensor k, torch::Tensor v, torch::Tensor slot, torch::Tensor pos,
+                               double scale, int64_t window, double softcap) {
+    CHECK_CUDA_CONTIG(q, torch::kHalf);
+    CHECK_CUDA_CONTIG(k, torch::kHalf);
+    CHECK_CUDA_CONTIG(v, torch::kHalf);
+    CHECK_CUDA_CONTIG(slot, torch::kInt64);
+    CHECK_CUDA_CONTIG(pos, torch::kInt64);
+    TORCH_CHECK((q.dim() == 2 || q.dim() == 3) && (k.dim() == 3 || k.dim() == 4) && v.sizes() == k.sizes(),
+                "expected q [H,D] or [M,H,D], k/v [NS,KVH,T,D] or [KVH,T,D]");
+    const int64_t M = q.dim() == 3 ? q.size(0) : 1, H = q.size(-2), D = q.size(-1);
+    const int64_t KVH = k.size(-3), Tmax = k.size(-2);
+    TORCH_CHECK(M >= 1 && M <= 65535, "M out of range");
+    TORCH_CHECK(k.size(-1) == D, "head_dim mismatch");
+    TORCH_CHECK(KVH > 0 && H % KVH == 0, "num_heads must be a multiple of num_kv_heads");
+    TORCH_CHECK(slot.numel() == M && pos.numel() == M, "slot and pos must hold one entry per query row");
+    // slot values are not range-checked here (that would need a device sync); the engine owns them
+    const at::cuda::CUDAGuard guard(q.device());
+    auto out = torch::empty_like(q);
+    bool ok = launch_decode_attention_ext(reinterpret_cast<const __half*>(q.data_ptr<at::Half>()),
+                                      reinterpret_cast<const __half*>(k.data_ptr<at::Half>()),
+                                      reinterpret_cast<const __half*>(v.data_ptr<at::Half>()), slot.data_ptr<int64_t>(),
+                                      pos.data_ptr<int64_t>(), reinterpret_cast<__half*>(out.data_ptr<at::Half>()),
+                                      (int)M, (int)H, (int)KVH, (int)Tmax, (int)D, (float)scale, (int)window,
+                                      (float)softcap, at::cuda::getCurrentCUDAStream());
+    TORCH_CHECK(ok, "unsupported head_dim ", D, " (supported: 32, 64, 96, 128, 160, 192, 256)");
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    return out;
+}
+
+void launch_moe_gate_up(const int32_t* a, const float* xs, const int32_t* asum, const uint8_t* buf, long long stride,
+                        const long long* offs, const int* meta, int n_exp, int max_rows, __half* H, int N, int K,
+                        int group, cudaStream_t st);
+void launch_moe_down(const int32_t* a, const float* xs, const int32_t* asum, const uint8_t* buf, long long stride,
+                     const long long* offs, const int* meta, int n_exp, int max_rows, float* Y, int N, int K,
+                     int group, cudaStream_t st);
+void launch_moe_combine(const float* Y, const float* w, const int* meta, int n_exp, int P, float* out, int M, int N,
+                        cudaStream_t st);
+
+static void check_moe_common(const torch::Tensor& a, const torch::Tensor& xs, const torch::Tensor& asum,
+                             const torch::Tensor& buf, const torch::Tensor& meta, const std::vector<int64_t>& offs,
+                             int64_t n_exp, int64_t max_rows, int64_t K, int64_t group) {
+    CHECK_CUDA_CONTIG(a, torch::kInt32);
+    CHECK_CUDA_CONTIG(xs, torch::kFloat32);
+    CHECK_CUDA_CONTIG(asum, torch::kInt32);
+    CHECK_CUDA_CONTIG(buf, torch::kUInt8);
+    CHECK_CUDA_CONTIG(meta, torch::kInt32);
+    TORCH_CHECK(offs.size() == 9, "offs must hold 9 byte offsets (gate/up/down x qweight/scales/offsets)");
+    TORCH_CHECK(n_exp >= 1 && n_exp <= 65535 && max_rows >= 1 && max_rows <= 16, "n_exp / max_rows out of range");
+    TORCH_CHECK(group > 0 && K % group == 0 && group % 64 == 0 && a.size(1) == K / 4 && xs.size(1) == K / 64, "bad K / group");
+    TORCH_CHECK(buf.dim() == 2, "buf must be [slots, slot_bytes]");
+    for (auto o : offs) TORCH_CHECK(o >= 0 && o % 4 == 0 && o < buf.size(1), "bad slot offset");
+}
+
+// a/xs/asum: quantized activations of the pass's M rows; returns H [P, N] fp16 (P = routed (expert, row) pairs)
+torch::Tensor moe_gate_up(torch::Tensor a, torch::Tensor xs, torch::Tensor asum, torch::Tensor buf,
+                          std::vector<int64_t> offs, torch::Tensor meta, int64_t n_exp, int64_t P, int64_t max_rows,
+                          int64_t N, int64_t K, int64_t group) {
+    check_moe_common(a, xs, asum, buf, meta, offs, n_exp, max_rows, K, group);
+    TORCH_CHECK(meta.numel() == n_exp * 3 + 2 * P, "meta size mismatch");
+    const at::cuda::CUDAGuard guard(a.device());
+    auto H = torch::empty({P, N}, a.options().dtype(torch::kHalf));
+    launch_moe_gate_up(a.data_ptr<int32_t>(), xs.data_ptr<float>(), asum.data_ptr<int32_t>(), buf.data_ptr<uint8_t>(),
+                       buf.size(1), reinterpret_cast<const long long*>(offs.data()), meta.data_ptr<int>(), (int)n_exp,
+                       (int)max_rows, reinterpret_cast<__half*>(H.data_ptr<at::Half>()), (int)N, (int)K, (int)group,
+                       at::cuda::getCurrentCUDAStream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    return H;
+}
+
+// a/xs/asum: quantized H [P, K]; returns Y [P, N] fp32
+torch::Tensor moe_down(torch::Tensor a, torch::Tensor xs, torch::Tensor asum, torch::Tensor buf,
+                       std::vector<int64_t> offs, torch::Tensor meta, int64_t n_exp, int64_t P, int64_t max_rows,
+                       int64_t N, int64_t K, int64_t group) {
+    check_moe_common(a, xs, asum, buf, meta, offs, n_exp, max_rows, K, group);
+    TORCH_CHECK(a.size(0) == P, "down input must have one row per pair");
+    const at::cuda::CUDAGuard guard(a.device());
+    auto Y = torch::empty({P, N}, a.options().dtype(torch::kFloat32));
+    launch_moe_down(a.data_ptr<int32_t>(), xs.data_ptr<float>(), asum.data_ptr<int32_t>(), buf.data_ptr<uint8_t>(),
+                    buf.size(1), reinterpret_cast<const long long*>(offs.data()), meta.data_ptr<int>(), (int)n_exp,
+                    (int)max_rows, Y.data_ptr<float>(), (int)N, (int)K, (int)group, at::cuda::getCurrentCUDAStream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    return Y;
+}
+
+// out [M, N] fp32, in place: per row, adds its pairs (ascending expert) of w[pair_widx] * Y[pair]
+void moe_combine(torch::Tensor Y, torch::Tensor w, torch::Tensor meta, int64_t n_exp, torch::Tensor out) {
+    CHECK_CUDA_CONTIG(Y, torch::kFloat32);
+    CHECK_CUDA_CONTIG(w, torch::kFloat32);
+    CHECK_CUDA_CONTIG(meta, torch::kInt32);
+    CHECK_CUDA_CONTIG(out, torch::kFloat32);
+    for (auto* t : {&w, &meta, &out}) TORCH_CHECK(t->device() == Y.device(), "all tensors must be on the same device");
+    const int64_t P = Y.size(0), N = Y.size(1), M = out.size(0);
+    TORCH_CHECK(meta.numel() == n_exp * 3 + 2 * P && M >= 1 && M <= 65535 && out.size(1) == N, "meta / out mismatch");
+    const at::cuda::CUDAGuard guard(Y.device());
+    launch_moe_combine(Y.data_ptr<float>(), w.data_ptr<float>(), meta.data_ptr<int>(), (int)n_exp, (int)P,
+                       out.data_ptr<float>(), (int)M, (int)N, at::cuda::getCurrentCUDAStream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+void launch_rms_norm(const __half* x, const __half* w, __half* y, int M, int K, float eps, cudaStream_t st);
+
+// x [..., K] fp16, w [K] fp16 -> fp16, one block per row (row results independent of the row count)
+torch::Tensor rms_norm(torch::Tensor x, torch::Tensor w, double eps) {
+    CHECK_CUDA_CONTIG(x, torch::kHalf);
+    CHECK_CUDA_CONTIG(w, torch::kHalf);
+    TORCH_CHECK(x.dim() >= 1 && x.size(-1) > 0, "rms_norm: empty last dimension");
+    const int64_t K = x.size(-1), M = x.numel() / K;
+    TORCH_CHECK(w.numel() == K && M <= 2147483647, "w must have K entries");
+    const at::cuda::CUDAGuard guard(x.device());
+    auto y = torch::empty_like(x);
+    if (M > 0) {
+        launch_rms_norm(reinterpret_cast<const __half*>(x.data_ptr<at::Half>()),
+                        reinterpret_cast<const __half*>(w.data_ptr<at::Half>()),
+                        reinterpret_cast<__half*>(y.data_ptr<at::Half>()), (int)M, (int)K, (float)eps,
+                        at::cuda::getCurrentCUDAStream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    return y;
+}
+
+void launch_mla_cache_write(const __half* c, const __half* kv, const __half* cosT, const __half* sinT,
+                            const int64_t* slot, const int64_t* pos, __half* cache, int M, int R, int DR, int Tmax,
+                            bool interleave, cudaStream_t st);
+bool launch_mla_attention(const __half* q, const __half* cosT, const __half* sinT, const __half* cache,
+                          const __half* w_uk, const __half* w_uv, const int64_t* slot, const int64_t* pos, __half* out,
+                          int M, int H, int DN, int DR, int DV, int R, int Tmax, float scale, bool interleave,
+                          cudaStream_t st);
+
+#define HP(t) reinterpret_cast<const __half*>(t.data_ptr<at::Half>())
+
+// c [M, R] normed latent, kv [M, R + DR] (raw rope key at column R), cos/sin [L, DR], slot/pos [M], cache [NS, T, R + DR]
+void mla_cache_write(torch::Tensor c, torch::Tensor kv, torch::Tensor cos, torch::Tensor sin, torch::Tensor slot,
+                     torch::Tensor pos, torch::Tensor cache, bool interleave) {
+    CHECK_CUDA_CONTIG(c, torch::kHalf);
+    CHECK_CUDA_CONTIG(kv, torch::kHalf);
+    CHECK_CUDA_CONTIG(cos, torch::kHalf);
+    CHECK_CUDA_CONTIG(sin, torch::kHalf);
+    CHECK_CUDA_CONTIG(cache, torch::kHalf);
+    CHECK_CUDA_CONTIG(slot, torch::kInt64);
+    CHECK_CUDA_CONTIG(pos, torch::kInt64);
+    const int64_t M = c.size(0), R = c.size(1), DR = cos.size(1);
+    TORCH_CHECK(kv.size(0) == M && kv.size(1) == R + DR && cache.dim() == 3 && cache.size(2) == R + DR &&
+                slot.numel() == M && pos.numel() == M && DR <= 64 && (!interleave || DR % 2 == 0),
+                "mla_cache_write: shape mismatch (interleaved RoPE needs an even DR)");
+    const at::cuda::CUDAGuard guard(c.device());
+    launch_mla_cache_write(HP(c), HP(kv), HP(cos), HP(sin), slot.data_ptr<int64_t>(), pos.data_ptr<int64_t>(),
+                           reinterpret_cast<__half*>(cache.data_ptr<at::Half>()), (int)M, (int)R, (int)DR,
+                           (int)cache.size(1), interleave, at::cuda::getCurrentCUDAStream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+// q [M, H, DN + DR], w_uk [H, DN, R], w_uv [H, DV, R] -> out [M, H, DV]
+torch::Tensor mla_attention(torch::Tensor q, torch::Tensor cos, torch::Tensor sin, torch::Tensor cache,
+                            torch::Tensor w_uk, torch::Tensor w_uv, torch::Tensor slot, torch::Tensor pos,
+                            double scale, bool interleave) {
+    CHECK_CUDA_CONTIG(q, torch::kHalf);
+    CHECK_CUDA_CONTIG(cos, torch::kHalf);
+    CHECK_CUDA_CONTIG(sin, torch::kHalf);
+    CHECK_CUDA_CONTIG(cache, torch::kHalf);
+    CHECK_CUDA_CONTIG(w_uk, torch::kHalf);
+    CHECK_CUDA_CONTIG(w_uv, torch::kHalf);
+    CHECK_CUDA_CONTIG(slot, torch::kInt64);
+    CHECK_CUDA_CONTIG(pos, torch::kInt64);
+    const int64_t M = q.size(0), H = q.size(1), DR = cos.size(1), DN = w_uk.size(1), R = w_uk.size(2);
+    const int64_t DV = w_uv.size(1);
+    TORCH_CHECK(q.dim() == 3 && q.size(2) == DN + DR && w_uk.size(0) == H && w_uv.size(0) == H &&
+                w_uv.size(2) == R && cache.size(2) == R + DR && slot.numel() == M && pos.numel() == M,
+                "mla_attention: shape mismatch");
+    const at::cuda::CUDAGuard guard(q.device());
+    auto out = torch::empty({M, H, DV}, q.options());
+    const bool ok = launch_mla_attention(HP(q), HP(cos), HP(sin), HP(cache), HP(w_uk), HP(w_uv),
+                                         slot.data_ptr<int64_t>(), pos.data_ptr<int64_t>(),
+                                         reinterpret_cast<__half*>(out.data_ptr<at::Half>()), (int)M, (int)H, (int)DN,
+                                         (int)DR, (int)DV, (int)R, (int)cache.size(1), (float)scale, interleave,
+                                         at::cuda::getCurrentCUDAStream());
+    TORCH_CHECK(ok, "mla_attention: unsupported sizes (R in 64..512 powers of 2, DR 32 or 64, DN <= 256)");
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    return out;
+}
+
+bool launch_moe_route(const __half* h, const __half* router, int M, int E, int H, int k, bool norm, float scale,
+                      float* probs, int* idx, float* w, cudaStream_t st);
+void launch_gate_sigmoid(const __half* h, const __half* g, int M, int H, float* out, cudaStream_t st);
+
+// h [M, H] fp16, router [E, H] fp16 -> (probs [M, E] f32, idx [M, k] int32, w [M, k] f32)
+std::vector<torch::Tensor> moe_route(torch::Tensor h, torch::Tensor router, int64_t k, bool norm, double scale) {
+    CHECK_CUDA_CONTIG(h, torch::kHalf);
+    CHECK_CUDA_CONTIG(router, torch::kHalf);
+    const int64_t M = h.size(0), H = h.size(1), E = router.size(0);
+    TORCH_CHECK(router.size(1) == H, "router shape");
+    const at::cuda::CUDAGuard guard(h.device());
+    auto f = h.options().dtype(torch::kFloat32);
+    auto probs = torch::empty({M, E}, f), w = torch::empty({M, k}, f);
+    auto idx = torch::empty({M, k}, h.options().dtype(torch::kInt32));
+    TORCH_CHECK(launch_moe_route(HP(h), HP(router), (int)M, (int)E, (int)H, (int)k, norm, (float)scale,
+                                 probs.data_ptr<float>(),
+                                 idx.data_ptr<int>(), w.data_ptr<float>(), at::cuda::getCurrentCUDAStream()),
+                "moe_route: E <= 512 and k <= E");
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    return {probs, idx, w};
+}
+
+// sigmoid(h . g) per row: h [M, H] fp16, g [H] (or [1, H]) fp16 -> [M] f32
+torch::Tensor gate_sigmoid(torch::Tensor h, torch::Tensor g) {
+    CHECK_CUDA_CONTIG(h, torch::kHalf);
+    CHECK_CUDA_CONTIG(g, torch::kHalf);
+    TORCH_CHECK(g.numel() == h.size(1), "gate shape");
+    const at::cuda::CUDAGuard guard(h.device());
+    auto out = torch::empty({h.size(0)}, h.options().dtype(torch::kFloat32));
+    launch_gate_sigmoid(HP(h), HP(g), (int)h.size(0), (int)h.size(1), out.data_ptr<float>(),
+                        at::cuda::getCurrentCUDAStream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    return out;
+}
+
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+    m.def("moe_route", &moe_route, "MoE routing: fp32 logits, softmax, top-k (ties -> lowest index), optional renorm");
+    m.def("gate_sigmoid", &gate_sigmoid, "sigmoid(h . g) per row (shared-expert gate)");
+    m.def("mla_cache_write", &mla_cache_write, "MLA: write normed latent + rotated rope key at (slot, pos)");
+    m.def("mla_attention", &mla_attention, "MLA attention over the latent cache, absorbed kv_b (graph-safe)");
+    m.def("rms_norm", &rms_norm, "RMSNorm (fp16), one block per row: batch-invariant", py::arg("x"), py::arg("w"),
+          py::arg("eps"));
+    m.def("moe_gate_up", &moe_gate_up, "Grouped W4 expert gate/up GEMV with SiLU*up (decode / verify)");
+    m.def("moe_down", &moe_down, "Grouped W4 expert down GEMV (decode / verify)");
+    m.def("moe_combine", &moe_combine, "Deterministic weighted combine of expert outputs per row (fp32, in place)");
+    m.def("decode_attention", &decode_attention, "Per-row (slot, position) GQA attention over an FP16 KV cache (graph-safe)",
+          py::arg("q"), py::arg("k"), py::arg("v"), py::arg("slot"), py::arg("pos"), py::arg("scale"),
+          py::arg("window") = 0, py::arg("softcap") = 0.0);
+    m.def("quantize_per_token", &quantize_per_token, "Dynamic INT8 quantization, one scale per 64-wide chunk", py::arg("x"),
+          py::arg("rotate") = false);
+    m.def("qlinear_q", &qlinear_q, "Group-quantized DP4A linear on pre-quantized activations",
+          py::arg("a"), py::arg("xs"), py::arg("asum"), py::arg("qweight"), py::arg("scales"),
+          py::arg("offsets") = py::none(), py::arg("bias") = py::none(), py::arg("bits") = 4, py::arg("group") = 128);
+    m.def("qlinear", &qlinear, "Group-quantized DP4A linear (fp16 in / fp16 out)",
+          py::arg("x"), py::arg("qweight"), py::arg("scales"), py::arg("offsets") = py::none(),
+          py::arg("bias") = py::none(), py::arg("bits") = 4, py::arg("group") = 128, py::arg("rotate") = false);
+}

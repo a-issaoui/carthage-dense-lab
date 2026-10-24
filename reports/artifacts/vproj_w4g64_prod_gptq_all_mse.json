@@ -1,0 +1,1914 @@
+{
+  "act_order": false,
+  "activation_path": "production CUDA rms_norm + quantize_per_token",
+  "base": "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin",
+  "base_sha256": "2537717ca4363c414c6356dd2624e1d7f751d4cfce13c56811360fefb90066dd",
+  "calibration_dumps": "/home/anarchy/Dev/nvidia/research/head_calibration/wt_train",
+  "calibration_manifest_sha256": "9719a2891af0d3e9dd3cb5c388f038c7d5c2ecf8bcfe14e070a6ef2962bffe5f",
+  "checkpoint": "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/model.safetensors",
+  "checkpoint_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+  "command": "tools/calibrate_gptq_w4_vproj.py models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin research/head_calibration/wt_train models/gptq/qwen3-0.6b-vproj-w4g64-prod-gptq-all-mse.safetensors --eval wt2=research/vproj_calibration/wt2_eval --eval source=research/vproj_calibration/source_eval --layers all --mse --report reports/artifacts/vproj_w4g64_prod_gptq_all_mse.json",
+  "cuda_version": "13.0",
+  "damp": 0.01,
+  "effective_bpw": 4.5,
+  "elapsed_seconds": 22.700981378555298,
+  "evaluation_dumps": {
+    "source": {
+      "manifest_sha256": "c29443d274e108617f8157c85bc212027e390470826f69f8dbdcefe93d2903ed",
+      "path": "/home/anarchy/Dev/nvidia/research/vproj_calibration/source_eval"
+    },
+    "wt2": {
+      "manifest_sha256": "f8f968324eaa6d7c291691674c65da536107539c1a12795f91b8f89b6da256b8",
+      "path": "/home/anarchy/Dev/nvidia/research/vproj_calibration/wt2_eval"
+    }
+  },
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "group": 64,
+  "layers": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27
+  ],
+  "mse": true,
+  "output": "/home/anarchy/Dev/nvidia/models/gptq/qwen3-0.6b-vproj-w4g64-prod-gptq-all-mse.safetensors",
+  "output_sha256": "fb39fe2b7b5129cf03a4200b1a84017138cfdb25795b9ae0d2c1ff4352060680",
+  "results": [
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9936510306433775,
+            "max_absolute_error": 0.11341467499732971,
+            "reference_energy": 21958.415046717462,
+            "relative_l2_p50": 0.10820263649235756,
+            "relative_l2_p99": 0.18658090200354707,
+            "relative_squared_error": 0.012455948128205033,
+            "squared_error": 273.5128787995096,
+            "squared_error_vs_serialized_w8_ratio": 256.79837533600835
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999752304865979,
+            "max_absolute_error": 0.00575869157910347,
+            "reference_energy": 21958.415046717462,
+            "relative_l2_p50": 0.006900605891983286,
+            "relative_l2_p99": 0.008275949515564495,
+            "relative_squared_error": 4.850477777325119e-05,
+            "squared_error": 1.0650880420938456
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9987877325038426,
+            "max_absolute_error": 0.2636837959289551,
+            "reference_energy": 292946.8055429887,
+            "relative_l2_p50": 0.052516570206733316,
+            "relative_l2_p99": 0.07425008000562722,
+            "relative_squared_error": 0.0023218221398243694,
+            "squared_error": 680.1703789005354
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9982400448061526,
+            "max_absolute_error": 0.07999608665704727,
+            "reference_energy": 22657.975162446703,
+            "relative_l2_p50": 0.03806843428157674,
+            "relative_l2_p99": 0.1145693304375278,
+            "relative_squared_error": 0.0039325218598288665,
+            "squared_error": 89.10298262578118,
+            "squared_error_vs_serialized_w8_ratio": 79.34988184239027
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999742956715636,
+            "max_absolute_error": 0.00575869157910347,
+            "reference_energy": 22657.975162446703,
+            "relative_l2_p50": 0.006838770882111197,
+            "relative_l2_p99": 0.009171000531620038,
+            "relative_squared_error": 4.955926547741923e-05,
+            "squared_error": 1.1229126062564672
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9994499700260349,
+            "max_absolute_error": 0.2420501708984375,
+            "reference_energy": 276222.50947547844,
+            "relative_l2_p50": 0.02076930971018317,
+            "relative_l2_p99": 0.06558904147896633,
+            "relative_squared_error": 0.0007771219339688224,
+            "squared_error": 214.6585707693052
+          }
+        }
+      },
+      "layer": 0
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9960558781749569,
+            "max_absolute_error": 0.060207292437553406,
+            "reference_energy": 10725.989739269666,
+            "relative_l2_p50": 0.08921528145707319,
+            "relative_l2_p99": 0.11511462027799232,
+            "relative_squared_error": 0.007792256035041573,
+            "squared_error": 83.57965827761804,
+            "squared_error_vs_serialized_w8_ratio": 206.2497318210668
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999803956015967,
+            "max_absolute_error": 0.0033270567655563354,
+            "reference_energy": 10725.989739269666,
+            "relative_l2_p50": 0.006214001886811119,
+            "relative_l2_p99": 0.007501030801281891,
+            "relative_squared_error": 3.77806844461829e-05,
+            "squared_error": 0.4052352337123428
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9983584690489806,
+            "max_absolute_error": 0.1333429515361786,
+            "reference_energy": 58596.26518867061,
+            "relative_l2_p50": 0.05455853149523403,
+            "relative_l2_p99": 0.09651652183584268,
+            "relative_squared_error": 0.003172910425371148,
+            "squared_error": 185.92070070494546
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9986065426492132,
+            "max_absolute_error": 0.04467250406742096,
+            "reference_energy": 11310.052833739344,
+            "relative_l2_p50": 0.04661667254005404,
+            "relative_l2_p99": 0.0856214782143654,
+            "relative_squared_error": 0.003007643250956119,
+            "squared_error": 34.01660407335327,
+            "squared_error_vs_serialized_w8_ratio": 72.97514080510193
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999788023415022,
+            "max_absolute_error": 0.003960773348808289,
+            "reference_energy": 11310.052833739344,
+            "relative_l2_p50": 0.006456140577495727,
+            "relative_l2_p99": 0.007783335590568101,
+            "relative_squared_error": 4.121462758103846e-05,
+            "squared_error": 0.4661396154644358
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9994231344317086,
+            "max_absolute_error": 0.09625649452209473,
+            "reference_energy": 61975.259239340536,
+            "relative_l2_p50": 0.03319884634659548,
+            "relative_l2_p99": 0.0551418963559398,
+            "relative_squared_error": 0.001231943812774081,
+            "squared_error": 76.35003716497528
+          }
+        }
+      },
+      "layer": 1
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9954206314869225,
+            "max_absolute_error": 0.10357621312141418,
+            "reference_energy": 18939.292871899175,
+            "relative_l2_p50": 0.09435656233696105,
+            "relative_l2_p99": 0.1249624950456224,
+            "relative_squared_error": 0.008869882615299167,
+            "squared_error": 167.98930459051792,
+            "squared_error_vs_serialized_w8_ratio": 209.57960690999678
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999781446531415,
+            "max_absolute_error": 0.010890483856201172,
+            "reference_energy": 18939.292871899175,
+            "relative_l2_p50": 0.006487384821576591,
+            "relative_l2_p99": 0.007997319324003098,
+            "relative_squared_error": 4.232226000456383e-05,
+            "squared_error": 0.8015536772270994
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.997763539897278,
+            "max_absolute_error": 0.20717847347259521,
+            "reference_energy": 102075.8435683561,
+            "relative_l2_p50": 0.06485682484611568,
+            "relative_l2_p99": 0.10105607837533938,
+            "relative_squared_error": 0.004104750512892579,
+            "squared_error": 418.9958712411523
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9984949572826736,
+            "max_absolute_error": 0.06315302848815918,
+            "reference_energy": 18817.393279574208,
+            "relative_l2_p50": 0.051011032197924376,
+            "relative_l2_p99": 0.08613195904145415,
+            "relative_squared_error": 0.0031543168198742387,
+            "squared_error": 59.356020127949385,
+            "squared_error_vs_serialized_w8_ratio": 67.64256649845062
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999754579621367,
+            "max_absolute_error": 0.009424448013305664,
+            "reference_energy": 18817.393279574208,
+            "relative_l2_p50": 0.006824153357671909,
+            "relative_l2_p99": 0.009453357842560722,
+            "relative_squared_error": 4.6632128009904675e-05,
+            "squared_error": 0.8774950922258244
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9994349720655009,
+            "max_absolute_error": 0.14941449463367462,
+            "reference_energy": 111037.70532535142,
+            "relative_l2_p50": 0.033784707720466385,
+            "relative_l2_p99": 0.050312826859545155,
+            "relative_squared_error": 0.0012164182007639783,
+            "squared_error": 135.06828572882478
+          }
+        }
+      },
+      "layer": 2
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9949390524998307,
+            "max_absolute_error": 0.24575436115264893,
+            "reference_energy": 130100.9800016295,
+            "relative_l2_p50": 0.10030865667687308,
+            "relative_l2_p99": 0.12332581586458036,
+            "relative_squared_error": 0.009840088086041992,
+            "squared_error": 1280.2051032964218,
+            "squared_error_vs_serialized_w8_ratio": 205.91460341678444
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999748693080619,
+            "max_absolute_error": 0.016591981053352356,
+            "reference_energy": 130100.9800016295,
+            "relative_l2_p50": 0.006931322816467022,
+            "relative_l2_p99": 0.008467097388213355,
+            "relative_squared_error": 4.778722792246559e-05,
+            "squared_error": 6.217165184274007
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9983236080734059,
+            "max_absolute_error": 0.44887542724609375,
+            "reference_energy": 972281.3004172137,
+            "relative_l2_p50": 0.055783002142212906,
+            "relative_l2_p99": 0.07873885520283508,
+            "relative_squared_error": 0.0030947743731809343,
+            "squared_error": 3008.991252054226
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9980874375323765,
+            "max_absolute_error": 0.21872366964817047,
+            "reference_energy": 145583.78455313624,
+            "relative_l2_p50": 0.05713367010183879,
+            "relative_l2_p99": 0.09761540640748412,
+            "relative_squared_error": 0.0039280504315488355,
+            "squared_error": 571.8604477404594,
+            "squared_error_vs_serialized_w8_ratio": 77.60583285611119
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999733720324002,
+            "max_absolute_error": 0.016439884901046753,
+            "reference_energy": 145583.78455313624,
+            "relative_l2_p50": 0.007179145258403309,
+            "relative_l2_p99": 0.009145153025912347,
+            "relative_squared_error": 5.0615402051438904e-05,
+            "squared_error": 7.368781787327052
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9993082733708434,
+            "max_absolute_error": 0.4595203399658203,
+            "reference_energy": 936451.80143124,
+            "relative_l2_p50": 0.03256414583649067,
+            "relative_l2_p99": 0.057885072502172834,
+            "relative_squared_error": 0.0012102894942740937,
+            "squared_error": 1133.3777771662794
+          }
+        }
+      },
+      "layer": 3
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9951451460365206,
+            "max_absolute_error": 0.21482539176940918,
+            "reference_energy": 137836.58623516382,
+            "relative_l2_p50": 0.09843590816152041,
+            "relative_l2_p99": 0.12285366702883872,
+            "relative_squared_error": 0.009522100313697122,
+            "squared_error": 1312.493801028794,
+            "squared_error_vs_serialized_w8_ratio": 185.2656248627844
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999731024727225,
+            "max_absolute_error": 0.014137327671051025,
+            "reference_energy": 137836.58623516382,
+            "relative_l2_p50": 0.007191753787478985,
+            "relative_l2_p99": 0.009068255125621906,
+            "relative_squared_error": 5.1397016153156296e-05,
+            "squared_error": 7.084389249224635
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9981544573092833,
+            "max_absolute_error": 0.5784397125244141,
+            "reference_energy": 899833.4679006108,
+            "relative_l2_p50": 0.05843461725169609,
+            "relative_l2_p99": 0.08064062748118668,
+            "relative_squared_error": 0.0034138325442201137,
+            "squared_error": 3071.88077709755
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9982460271567106,
+            "max_absolute_error": 0.22776557505130768,
+            "reference_energy": 146779.0722472873,
+            "relative_l2_p50": 0.05515255791073437,
+            "relative_l2_p99": 0.09259538096301359,
+            "relative_squared_error": 0.0036533571963528726,
+            "squared_error": 536.2363798686252,
+            "squared_error_vs_serialized_w8_ratio": 66.70344686086447
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.999971384066157,
+            "max_absolute_error": 0.016426369547843933,
+            "reference_energy": 146779.0722472873,
+            "relative_l2_p50": 0.0073742114551311,
+            "relative_l2_p99": 0.009280068772782214,
+            "relative_squared_error": 5.47701410989052e-05,
+            "squared_error": 8.039110497350325
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9993491438217461,
+            "max_absolute_error": 0.3613162040710449,
+            "reference_energy": 858050.9348538416,
+            "relative_l2_p50": 0.03252437243832914,
+            "relative_l2_p99": 0.053437882909843276,
+            "relative_squared_error": 0.0012204091711101152,
+            "squared_error": 1047.1732301752363
+          }
+        }
+      },
+      "layer": 4
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9951969239627942,
+            "max_absolute_error": 0.26019901037216187,
+            "reference_energy": 197941.0433877369,
+            "relative_l2_p50": 0.09908235457649528,
+            "relative_l2_p99": 0.1167607433945031,
+            "relative_squared_error": 0.009474523889563644,
+            "squared_error": 1875.397144302267,
+            "squared_error_vs_serialized_w8_ratio": 182.30209431169092
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999722944339737,
+            "max_absolute_error": 0.019728034734725952,
+            "reference_energy": 197941.0433877369,
+            "relative_l2_p50": 0.007156045746137901,
+            "relative_l2_p99": 0.009987909414416291,
+            "relative_squared_error": 5.1971558118057495e-05,
+            "squared_error": 10.287304440374708
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9980835472233593,
+            "max_absolute_error": 0.7804324626922607,
+            "reference_energy": 1331097.5836567066,
+            "relative_l2_p50": 0.05968971818585957,
+            "relative_l2_p99": 0.08655821889874689,
+            "relative_squared_error": 0.003638950806303615,
+            "squared_error": 4843.798625316366
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9983718351577409,
+            "max_absolute_error": 0.17852351069450378,
+            "reference_energy": 209911.33835686947,
+            "relative_l2_p50": 0.05435229530094158,
+            "relative_l2_p99": 0.08443743327813533,
+            "relative_squared_error": 0.003412652544941125,
+            "squared_error": 716.3544630555682,
+            "squared_error_vs_serialized_w8_ratio": 55.329149797414395
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999665544019081,
+            "max_absolute_error": 0.019361495971679688,
+            "reference_energy": 209911.33835686947,
+            "relative_l2_p50": 0.00791814976123409,
+            "relative_l2_p99": 0.011224878999997686,
+            "relative_squared_error": 6.167910689819786e-05,
+            "squared_error": 12.947143877657133
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9993171496898867,
+            "max_absolute_error": 0.4498331546783447,
+            "reference_energy": 1344457.8583864141,
+            "relative_l2_p50": 0.03295398487235547,
+            "relative_l2_p99": 0.05633548409894702,
+            "relative_squared_error": 0.0012227371779585333,
+            "squared_error": 1643.9186076475776
+          }
+        }
+      },
+      "layer": 5
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9952239030972123,
+            "max_absolute_error": 0.21439608931541443,
+            "reference_energy": 122797.84915093161,
+            "relative_l2_p50": 0.09781943306558749,
+            "relative_l2_p99": 0.12020094145536632,
+            "relative_squared_error": 0.009366166506491469,
+            "squared_error": 1150.1451017866475,
+            "squared_error_vs_serialized_w8_ratio": 204.4478268681243
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999757057521492,
+            "max_absolute_error": 0.014086246490478516,
+            "reference_energy": 122797.84915093161,
+            "relative_l2_p50": 0.006781655184855903,
+            "relative_l2_p99": 0.008769231518528342,
+            "relative_squared_error": 4.5812013020480576e-05,
+            "squared_error": 5.625616664189488
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9982167119742371,
+            "max_absolute_error": 0.7584874629974365,
+            "reference_energy": 1003101.887431593,
+            "relative_l2_p50": 0.057392977753774665,
+            "relative_l2_p99": 0.07948467362019619,
+            "relative_squared_error": 0.00325940131503896,
+            "squared_error": 3269.5116110125973
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9982138680643402,
+            "max_absolute_error": 0.1699712872505188,
+            "reference_energy": 123967.18139850567,
+            "relative_l2_p50": 0.057341274720956154,
+            "relative_l2_p99": 0.08805283973212645,
+            "relative_squared_error": 0.0036341727570445587,
+            "squared_error": 450.51815340605026,
+            "squared_error_vs_serialized_w8_ratio": 68.18608285834465
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999719106126577,
+            "max_absolute_error": 0.014728978276252747,
+            "reference_energy": 123967.18139850567,
+            "relative_l2_p50": 0.007341341305179956,
+            "relative_l2_p99": 0.009276507308776731,
+            "relative_squared_error": 5.329786673028991e-05,
+            "squared_error": 6.6071863131072295
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9993898117681965,
+            "max_absolute_error": 0.5655533671379089,
+            "reference_energy": 992032.3597707816,
+            "relative_l2_p50": 0.03122851648637877,
+            "relative_l2_p99": 0.04682283374211962,
+            "relative_squared_error": 0.0010797572598103945,
+            "squared_error": 1071.1541424293387
+          }
+        }
+      },
+      "layer": 6
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9952289327047765,
+            "max_absolute_error": 0.30021917819976807,
+            "reference_energy": 243783.30082940974,
+            "relative_l2_p50": 0.09753734792917526,
+            "relative_l2_p99": 0.11833596015617827,
+            "relative_squared_error": 0.009386691258218796,
+            "squared_error": 2288.3185787951434,
+            "squared_error_vs_serialized_w8_ratio": 197.57593574850745
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999749570270069,
+            "max_absolute_error": 0.017952561378479004,
+            "reference_energy": 243783.30082940974,
+            "relative_l2_p50": 0.006962307794363097,
+            "relative_l2_p99": 0.009138719298521192,
+            "relative_squared_error": 4.7509284076817064e-05,
+            "squared_error": 11.58197009228858
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.997973183169961,
+            "max_absolute_error": 0.6979854106903076,
+            "reference_energy": 1568116.0284775654,
+            "relative_l2_p50": 0.06214477850217173,
+            "relative_l2_p99": 0.08370574757697173,
+            "relative_squared_error": 0.003854274401173346,
+            "squared_error": 6043.949466630694
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9981974983820692,
+            "max_absolute_error": 0.20802175998687744,
+            "reference_energy": 249821.89595061293,
+            "relative_l2_p50": 0.05866200778252054,
+            "relative_l2_p99": 0.0803735449943188,
+            "relative_squared_error": 0.0036342388608809877,
+            "squared_error": 907.9124425626842,
+            "squared_error_vs_serialized_w8_ratio": 66.599725692845
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999715958838351,
+            "max_absolute_error": 0.01919473707675934,
+            "reference_energy": 249821.89595061293,
+            "relative_l2_p50": 0.0073891808531781535,
+            "relative_l2_p99": 0.00941934176165089,
+            "relative_squared_error": 5.456837581647013e-05,
+            "squared_error": 13.632375105416145
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9993361093802378,
+            "max_absolute_error": 0.4438028335571289,
+            "reference_energy": 1672455.3428000042,
+            "relative_l2_p50": 0.033393553823218944,
+            "relative_l2_p99": 0.051564624917389876,
+            "relative_squared_error": 0.0012017059327703626,
+            "squared_error": 2009.7995077362557
+          }
+        }
+      },
+      "layer": 7
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9957837386755273,
+            "max_absolute_error": 0.33971524238586426,
+            "reference_energy": 458144.60860432097,
+            "relative_l2_p50": 0.09369367343371918,
+            "relative_l2_p99": 0.11238943637487815,
+            "relative_squared_error": 0.005288614925236307,
+            "squared_error": 2422.9504149813583,
+            "squared_error_vs_serialized_w8_ratio": 192.40044623515172
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999783572275192,
+            "max_absolute_error": 0.02203923463821411,
+            "reference_energy": 458144.60860432097,
+            "relative_l2_p50": 0.0066073536905546515,
+            "relative_l2_p99": 0.00781895698322783,
+            "relative_squared_error": 2.74875398094065e-05,
+            "squared_error": 12.593268167476232
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9980887774145231,
+            "max_absolute_error": 0.6145114898681641,
+            "reference_energy": 1758921.8055867702,
+            "relative_l2_p50": 0.06028808940473289,
+            "relative_l2_p99": 0.08016700803355191,
+            "relative_squared_error": 0.0036236128716813547,
+            "squared_error": 6373.65169500523
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9984203804051504,
+            "max_absolute_error": 0.23077483475208282,
+            "reference_energy": 488834.0440686253,
+            "relative_l2_p50": 0.05575969518248168,
+            "relative_l2_p99": 0.0781115727216032,
+            "relative_squared_error": 0.00209813048887551,
+            "squared_error": 1025.6376118606975,
+            "squared_error_vs_serialized_w8_ratio": 67.54807024624596
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999766547116451,
+            "max_absolute_error": 0.025682251900434494,
+            "reference_energy": 488834.0440686253,
+            "relative_l2_p50": 0.00683705036019948,
+            "relative_l2_p99": 0.00878822388767759,
+            "relative_squared_error": 3.106129429348302e-05,
+            "squared_error": 15.18381810348902
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.999233812734019,
+            "max_absolute_error": 0.4200723171234131,
+            "reference_energy": 1805389.7327879847,
+            "relative_l2_p50": 0.03613128072600448,
+            "relative_l2_p99": 0.052824752285786876,
+            "relative_squared_error": 0.0013596453576233283,
+            "squared_error": 2454.6897688860045
+          }
+        }
+      },
+      "layer": 8
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.995682742795907,
+            "max_absolute_error": 0.42720597982406616,
+            "reference_energy": 485952.70614664943,
+            "relative_l2_p50": 0.09276310716672584,
+            "relative_l2_p99": 0.11203524040676512,
+            "relative_squared_error": 0.008508784495246573,
+            "squared_error": 4134.8668514837245,
+            "squared_error_vs_serialized_w8_ratio": 174.16315722423278
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999746333924122,
+            "max_absolute_error": 0.033200159668922424,
+            "reference_energy": 485952.70614664943,
+            "relative_l2_p50": 0.007033914703391346,
+            "relative_l2_p99": 0.008717094075288609,
+            "relative_squared_error": 4.885524947329488e-05,
+            "squared_error": 23.741340691017317
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9984993890975602,
+            "max_absolute_error": 1.0190775394439697,
+            "reference_energy": 4152851.920902369,
+            "relative_l2_p50": 0.053166705870721996,
+            "relative_l2_p99": 0.07490829771366257,
+            "relative_squared_error": 0.002838671463954839,
+            "squared_error": 11788.582241895594
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9982471669791266,
+            "max_absolute_error": 0.2706986665725708,
+            "reference_energy": 482587.32426457055,
+            "relative_l2_p50": 0.05856217548993901,
+            "relative_l2_p99": 0.07554611454370816,
+            "relative_squared_error": 0.0034539009348363604,
+            "squared_error": 1666.8088104175781,
+            "squared_error_vs_serialized_w8_ratio": 61.56094972329202
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999709267867729,
+            "max_absolute_error": 0.03055638074874878,
+            "reference_energy": 482587.32426457055,
+            "relative_l2_p50": 0.007541332486974608,
+            "relative_l2_p99": 0.009461828436916007,
+            "relative_squared_error": 5.610538743084974e-05,
+            "squared_error": 27.07574879708084
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9994090974796563,
+            "max_absolute_error": 0.6714946627616882,
+            "reference_energy": 3974104.0945679573,
+            "relative_l2_p50": 0.03224899960397741,
+            "relative_l2_p99": 0.04477057384554616,
+            "relative_squared_error": 0.001058123159232771,
+            "squared_error": 4205.091579664138
+          }
+        }
+      },
+      "layer": 9
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9959335211897269,
+            "max_absolute_error": 0.40900564193725586,
+            "reference_energy": 449152.7841000493,
+            "relative_l2_p50": 0.09092952650331063,
+            "relative_l2_p99": 0.10815945187185345,
+            "relative_squared_error": 0.007757427373296428,
+            "squared_error": 3484.270102170023,
+            "squared_error_vs_serialized_w8_ratio": 163.0783930982269
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999745132518001,
+            "max_absolute_error": 0.02679377794265747,
+            "reference_energy": 449152.7841000493,
+            "relative_l2_p50": 0.007089147809310279,
+            "relative_l2_p99": 0.008721084755008877,
+            "relative_squared_error": 4.756870132160244e-05,
+            "squared_error": 21.36561463462143
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9984965449548326,
+            "max_absolute_error": 0.860936164855957,
+            "reference_energy": 3092366.9791065427,
+            "relative_l2_p50": 0.05461049804595637,
+            "relative_l2_p99": 0.07154797822396998,
+            "relative_squared_error": 0.0029514513437316234,
+            "squared_error": 9126.970675795306
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9985207349527627,
+            "max_absolute_error": 0.274203360080719,
+            "reference_energy": 483096.5922942114,
+            "relative_l2_p50": 0.05405558486013755,
+            "relative_l2_p99": 0.07103185915318855,
+            "relative_squared_error": 0.002859692627332767,
+            "squared_error": 1381.5077632733398,
+            "squared_error_vs_serialized_w8_ratio": 56.791115026264244
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999734035809524,
+            "max_absolute_error": 0.02903461456298828,
+            "reference_energy": 483096.5922942114,
+            "relative_l2_p50": 0.007200513472411057,
+            "relative_l2_p99": 0.009102715761701742,
+            "relative_squared_error": 5.0354577930196334e-05,
+            "squared_error": 24.326125004491153
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9994605306419544,
+            "max_absolute_error": 0.48791539669036865,
+            "reference_energy": 3154858.691392198,
+            "relative_l2_p50": 0.03150636201258628,
+            "relative_l2_p99": 0.044402373912308356,
+            "relative_squared_error": 0.0010106619677235328,
+            "squared_error": 3188.495692932129
+          }
+        }
+      },
+      "layer": 10
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.99655723356409,
+            "max_absolute_error": 0.4890623092651367,
+            "reference_energy": 908597.597021657,
+            "relative_l2_p50": 0.08292462439097824,
+            "relative_l2_p99": 0.10402493274867272,
+            "relative_squared_error": 0.006004813068426466,
+            "squared_error": 5455.95872453653,
+            "squared_error_vs_serialized_w8_ratio": 150.5642142822802
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999772539595142,
+            "max_absolute_error": 0.03763103485107422,
+            "reference_energy": 908597.597021657,
+            "relative_l2_p50": 0.00667754839298095,
+            "relative_l2_p99": 0.008279102178117934,
+            "relative_squared_error": 3.9882073552806825e-05,
+            "squared_error": 36.23675619432126
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9988937011221424,
+            "max_absolute_error": 1.3012723922729492,
+            "reference_energy": 8465016.026769135,
+            "relative_l2_p50": 0.04556258745173283,
+            "relative_l2_p99": 0.05993385233253907,
+            "relative_squared_error": 0.0020445217737745966,
+            "squared_error": 17306.90958208042
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9987882368150167,
+            "max_absolute_error": 0.31720808148384094,
+            "reference_energy": 933196.0062198583,
+            "relative_l2_p50": 0.048302017620660276,
+            "relative_l2_p99": 0.06521481283053508,
+            "relative_squared_error": 0.0021399073393931845,
+            "squared_error": 1996.9529828022826,
+            "squared_error_vs_serialized_w8_ratio": 50.47136374228608
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999760563368909,
+            "max_absolute_error": 0.038036465644836426,
+            "reference_energy": 933196.0062198583,
+            "relative_l2_p50": 0.006873344100269844,
+            "relative_l2_p99": 0.008432189264496221,
+            "relative_squared_error": 4.239844499387522e-05,
+            "squared_error": 39.5660595382167
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9995695562101901,
+            "max_absolute_error": 0.869518518447876,
+            "reference_energy": 8289354.076649525,
+            "relative_l2_p50": 0.02641989141833634,
+            "relative_l2_p99": 0.03717001092027649,
+            "relative_squared_error": 0.0007154141424526553,
+            "squared_error": 5930.321138232643
+          }
+        }
+      },
+      "layer": 11
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.996780379966367,
+            "max_absolute_error": 0.47809386253356934,
+            "reference_energy": 1985072.334646508,
+            "relative_l2_p50": 0.08011915072631925,
+            "relative_l2_p99": 0.10603013096807887,
+            "relative_squared_error": 0.002496401624001786,
+            "squared_error": 4955.53779997256,
+            "squared_error_vs_serialized_w8_ratio": 153.62251355100642
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999802149250172,
+            "max_absolute_error": 0.05211925506591797,
+            "reference_energy": 1985072.334646508,
+            "relative_l2_p50": 0.006273371045736255,
+            "relative_l2_p99": 0.007803734487794219,
+            "relative_squared_error": 1.6250232900745502e-05,
+            "squared_error": 32.25788776283237
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9985510874539614,
+            "max_absolute_error": 1.156869649887085,
+            "reference_energy": 5318004.385831672,
+            "relative_l2_p50": 0.05232027674766246,
+            "relative_l2_p99": 0.07024034043866012,
+            "relative_squared_error": 0.0027429232642486906,
+            "squared_error": 14586.877949274263
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9987479621777311,
+            "max_absolute_error": 0.31450438499450684,
+            "reference_energy": 1911459.4757357785,
+            "relative_l2_p50": 0.049713046630897297,
+            "relative_l2_p99": 0.06754331236886238,
+            "relative_squared_error": 0.0010970707145242242,
+            "squared_error": 2097.0062128295494,
+            "squared_error_vs_serialized_w8_ratio": 60.60927919995265
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999802031670697,
+            "max_absolute_error": 0.049017906188964844,
+            "reference_energy": 1911459.4757357785,
+            "relative_l2_p50": 0.006271397339090658,
+            "relative_l2_p99": 0.00796608914868676,
+            "relative_squared_error": 1.8100705519115978e-05,
+            "squared_error": 34.59876508201714
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9994375267997384,
+            "max_absolute_error": 0.7222080230712891,
+            "reference_energy": 5492795.3533329815,
+            "relative_l2_p50": 0.030727576708887667,
+            "relative_l2_p99": 0.04136134900471117,
+            "relative_squared_error": 0.0009643058885316315,
+            "squared_error": 5296.7349037181775
+          }
+        }
+      },
+      "layer": 12
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9968891364405863,
+            "max_absolute_error": 0.4952443838119507,
+            "reference_energy": 2084257.0934188983,
+            "relative_l2_p50": 0.08015484577199891,
+            "relative_l2_p99": 0.0966810736131951,
+            "relative_squared_error": 0.0026121813140259037,
+            "squared_error": 5444.457433054788,
+            "squared_error_vs_serialized_w8_ratio": 141.6860097946146
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999789440771565,
+            "max_absolute_error": 0.04946756362915039,
+            "reference_energy": 2084257.0934188983,
+            "relative_l2_p50": 0.006471559528558917,
+            "relative_l2_p99": 0.008245547007164336,
+            "relative_squared_error": 1.843640962020508e-05,
+            "squared_error": 38.426217528088856
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.998702384356875,
+            "max_absolute_error": 1.1702780723571777,
+            "reference_energy": 6275834.067138784,
+            "relative_l2_p50": 0.04896415714535036,
+            "relative_l2_p99": 0.06497004031314,
+            "relative_squared_error": 0.0023759916956816395,
+            "squared_error": 14911.329626997678
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9987728645210154,
+            "max_absolute_error": 0.3463895320892334,
+            "reference_energy": 2020936.740867074,
+            "relative_l2_p50": 0.04947865580427996,
+            "relative_l2_p99": 0.06403081914850774,
+            "relative_squared_error": 0.001157022273030396,
+            "squared_error": 2338.2688215686626,
+            "squared_error_vs_serialized_w8_ratio": 53.21810423716978
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999776419717818,
+            "max_absolute_error": 0.04624676704406738,
+            "reference_energy": 2020936.740867074,
+            "relative_l2_p50": 0.00663651406065955,
+            "relative_l2_p99": 0.008525958867693143,
+            "relative_squared_error": 2.1741140343407472e-05,
+            "squared_error": 43.93746930833956
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.999460312363226,
+            "max_absolute_error": 0.7448596358299255,
+            "reference_energy": 6544733.766959531,
+            "relative_l2_p50": 0.029008781330383773,
+            "relative_l2_p99": 0.03974766561239852,
+            "relative_squared_error": 0.0008607416924307644,
+            "squared_error": 5633.325219081518
+          }
+        }
+      },
+      "layer": 13
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9967321931617334,
+            "max_absolute_error": 0.5107187032699585,
+            "reference_energy": 2175269.0437387684,
+            "relative_l2_p50": 0.08107741293506887,
+            "relative_l2_p99": 0.10314024851149325,
+            "relative_squared_error": 0.002946757982464473,
+            "squared_error": 6409.991418645077,
+            "squared_error_vs_serialized_w8_ratio": 138.44150020236242
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999777290504426,
+            "max_absolute_error": 0.062430381774902344,
+            "reference_energy": 2175269.0437387684,
+            "relative_l2_p50": 0.0066539787175242775,
+            "relative_l2_p99": 0.008296490953826799,
+            "relative_squared_error": 2.128522139789835e-05,
+            "squared_error": 46.301083195974314
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9986177608370781,
+            "max_absolute_error": 1.9305152893066406,
+            "reference_energy": 7617737.745981745,
+            "relative_l2_p50": 0.050727711539295284,
+            "relative_l2_p99": 0.06819920026495398,
+            "relative_squared_error": 0.0025438215892046347,
+            "squared_error": 19378.165739127417
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9985349315684289,
+            "max_absolute_error": 0.3537147045135498,
+            "reference_energy": 2122105.9028399424,
+            "relative_l2_p50": 0.05383184098181083,
+            "relative_l2_p99": 0.06953258400767214,
+            "relative_squared_error": 0.0014378953794212494,
+            "squared_error": 3051.366272336112,
+            "squared_error_vs_serialized_w8_ratio": 59.24848202501533
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999761950457469,
+            "max_absolute_error": 0.06660652160644531,
+            "reference_energy": 2122105.9028399424,
+            "relative_l2_p50": 0.006890331291265198,
+            "relative_l2_p99": 0.0087138848072733,
+            "relative_squared_error": 2.4268898210998135e-05,
+            "squared_error": 51.50117214898086
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9993983672466129,
+            "max_absolute_error": 0.8019067645072937,
+            "reference_energy": 7698202.375211638,
+            "relative_l2_p50": 0.030658019077782366,
+            "relative_l2_p99": 0.045699788308053504,
+            "relative_squared_error": 0.0009654843105420137,
+            "squared_error": 7432.493612644101
+          }
+        }
+      },
+      "layer": 14
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9960083010373637,
+            "max_absolute_error": 0.8394403457641602,
+            "reference_energy": 1506974.618242915,
+            "relative_l2_p50": 0.08903065356530511,
+            "relative_l2_p99": 0.11089833435699212,
+            "relative_squared_error": 0.007865388519853253,
+            "squared_error": 11852.940862038064,
+            "squared_error_vs_serialized_w8_ratio": 149.1315653560954
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999727592221461,
+            "max_absolute_error": 0.05262589454650879,
+            "reference_energy": 1506974.618242915,
+            "relative_l2_p50": 0.00730130163126908,
+            "relative_l2_p99": 0.008642909764873261,
+            "relative_squared_error": 5.27412724534362e-05,
+            "squared_error": 79.47975892116258
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9985822038725019,
+            "max_absolute_error": 1.5377826690673828,
+            "reference_energy": 14139888.736791058,
+            "relative_l2_p50": 0.052401420982589014,
+            "relative_l2_p99": 0.06555763660865357,
+            "relative_squared_error": 0.002651232022315307,
+            "squared_error": 37488.125810955986
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9982619219808839,
+            "max_absolute_error": 0.4602994918823242,
+            "reference_energy": 1605912.0273964694,
+            "relative_l2_p50": 0.05868322361227911,
+            "relative_l2_p99": 0.07050334348398628,
+            "relative_squared_error": 0.0034490204815781334,
+            "squared_error": 5538.823474103087,
+            "squared_error_vs_serialized_w8_ratio": 61.49137292206391
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999710147385485,
+            "max_absolute_error": 0.05273711681365967,
+            "reference_energy": 1605912.0273964694,
+            "relative_l2_p50": 0.007542252859320761,
+            "relative_l2_p99": 0.009067990474415389,
+            "relative_squared_error": 5.6089501952567074e-05,
+            "squared_error": 90.07480579630521
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9994179392233491,
+            "max_absolute_error": 1.2179880142211914,
+            "reference_energy": 13998619.5622685,
+            "relative_l2_p50": 0.030772836699619343,
+            "relative_l2_p99": 0.04338438612565795,
+            "relative_squared_error": 0.0009872058418488418,
+            "squared_error": 13819.51900969094
+          }
+        }
+      },
+      "layer": 15
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.996519926993642,
+            "max_absolute_error": 0.7324390411376953,
+            "reference_energy": 2079099.537136959,
+            "relative_l2_p50": 0.08359751611546146,
+            "relative_l2_p99": 0.10270194108154145,
+            "relative_squared_error": 0.006887964350569811,
+            "squared_error": 14320.763493085567,
+            "squared_error_vs_serialized_w8_ratio": 137.20634100682727
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999743475345895,
+            "max_absolute_error": 0.06453007459640503,
+            "reference_energy": 2079099.537136959,
+            "relative_l2_p50": 0.007032987271310005,
+            "relative_l2_p99": 0.009275357352012624,
+            "relative_squared_error": 5.020150162175866e-05,
+            "squared_error": 104.37391878537872
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.998683639743831,
+            "max_absolute_error": 1.9568424224853516,
+            "reference_energy": 20904593.995473072,
+            "relative_l2_p50": 0.049747293358580885,
+            "relative_l2_p99": 0.06483126968637964,
+            "relative_squared_error": 0.002432417364867906,
+            "squared_error": 50848.697440102056
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9986543759587221,
+            "max_absolute_error": 0.45522522926330566,
+            "reference_energy": 2202252.768985369,
+            "relative_l2_p50": 0.05115941604387621,
+            "relative_l2_p99": 0.06563753857506106,
+            "relative_squared_error": 0.0026540004007407337,
+            "squared_error": 5844.7797314195595,
+            "squared_error_vs_serialized_w8_ratio": 47.428344484956526
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999713510042056,
+            "max_absolute_error": 0.06662905216217041,
+            "reference_energy": 2202252.768985369,
+            "relative_l2_p50": 0.007380021327861598,
+            "relative_l2_p99": 0.009741569629101436,
+            "relative_squared_error": 5.595810753172163e-05,
+            "squared_error": 123.23389725891498
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9995048277196474,
+            "max_absolute_error": 1.2407560348510742,
+            "reference_energy": 21844097.308150604,
+            "relative_l2_p50": 0.027759563768720186,
+            "relative_l2_p99": 0.03945868640938019,
+            "relative_squared_error": 0.0008055006269132375,
+            "squared_error": 17595.434076069076
+          }
+        }
+      },
+      "layer": 16
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9953051192569546,
+            "max_absolute_error": 1.465536117553711,
+            "reference_energy": 5030251.757111436,
+            "relative_l2_p50": 0.09646687982477195,
+            "relative_l2_p99": 0.12368283900642708,
+            "relative_squared_error": 0.009290328756034213,
+            "squared_error": 46732.692549184,
+            "squared_error_vs_serialized_w8_ratio": 155.60510107912737
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.999969236087054,
+            "max_absolute_error": 0.11806416511535645,
+            "reference_energy": 5030251.757111436,
+            "relative_l2_p50": 0.0077205198421472655,
+            "relative_l2_p99": 0.009814158336181851,
+            "relative_squared_error": 5.970452569745739e-05,
+            "squared_error": 300.3287952971399
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9985201620147564,
+            "max_absolute_error": 3.148552894592285,
+            "reference_energy": 48427803.10946038,
+            "relative_l2_p50": 0.05294238139806717,
+            "relative_l2_p99": 0.06899889109414835,
+            "relative_squared_error": 0.0027410893003446055,
+            "squared_error": 132744.93294253707
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9984270167769864,
+            "max_absolute_error": 0.7920212149620056,
+            "reference_energy": 5008919.570763169,
+            "relative_l2_p50": 0.05524402153987354,
+            "relative_l2_p99": 0.07302380779033506,
+            "relative_squared_error": 0.0030682217202377643,
+            "squared_error": 15368.475821939574,
+            "squared_error_vs_serialized_w8_ratio": 47.05160437259664
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999663257040083,
+            "max_absolute_error": 0.10181009769439697,
+            "reference_energy": 5008919.570763169,
+            "relative_l2_p50": 0.008118629808298175,
+            "relative_l2_p99": 0.010091289745421561,
+            "relative_squared_error": 6.520971518719837e-05,
+            "squared_error": 326.6302186050501
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9995007220422849,
+            "max_absolute_error": 1.6020560264587402,
+            "reference_energy": 49338931.462725535,
+            "relative_l2_p50": 0.027724185657765976,
+            "relative_l2_p99": 0.03931958639034066,
+            "relative_squared_error": 0.0007911098735664014,
+            "squared_error": 39032.51583137814
+          }
+        }
+      },
+      "layer": 17
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9949075221666135,
+            "max_absolute_error": 1.451469898223877,
+            "reference_energy": 4698129.124513546,
+            "relative_l2_p50": 0.10160732898652276,
+            "relative_l2_p99": 0.12832336744892991,
+            "relative_squared_error": 0.010127977127485662,
+            "squared_error": 47582.54431504743,
+            "squared_error_vs_serialized_w8_ratio": 177.2961091343918
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999708263203502,
+            "max_absolute_error": 0.12021195888519287,
+            "reference_energy": 4698129.124513546,
+            "relative_l2_p50": 0.00749440546473475,
+            "relative_l2_p99": 0.009689445613457158,
+            "relative_squared_error": 5.712464405977786e-05,
+            "squared_error": 268.3789539847121
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9984068865887821,
+            "max_absolute_error": 4.182826995849609,
+            "reference_energy": 54605133.834075525,
+            "relative_l2_p50": 0.055259859132864325,
+            "relative_l2_p99": 0.07284407565604216,
+            "relative_squared_error": 0.0029610508639003118,
+            "squared_error": 161688.57871278148
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9985798226553015,
+            "max_absolute_error": 0.6917630434036255,
+            "reference_energy": 4905667.016692856,
+            "relative_l2_p50": 0.05187259439813356,
+            "relative_l2_p99": 0.07096531849322604,
+            "relative_squared_error": 0.002756563024461704,
+            "squared_error": 13522.780308536885,
+            "squared_error_vs_serialized_w8_ratio": 44.83765598077774
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999687295639887,
+            "max_absolute_error": 0.10760307312011719,
+            "reference_energy": 4905667.016692856,
+            "relative_l2_p50": 0.007764868990896491,
+            "relative_l2_p99": 0.010165461573421856,
+            "relative_squared_error": 6.147874959483753e-05,
+            "squared_error": 301.5942741149138
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.999545133090578,
+            "max_absolute_error": 1.9366614818572998,
+            "reference_energy": 56426354.17491792,
+            "relative_l2_p50": 0.025739718285715425,
+            "relative_l2_p99": 0.0373496449075431,
+            "relative_squared_error": 0.0006892161025529832,
+            "squared_error": 38889.95190571118
+          }
+        }
+      },
+      "layer": 18
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.994144273630809,
+            "max_absolute_error": 1.5704317092895508,
+            "reference_energy": 7597856.388112912,
+            "relative_l2_p50": 0.1065584666177011,
+            "relative_l2_p99": 0.14573233295536864,
+            "relative_squared_error": 0.011271917239571027,
+            "squared_error": 85642.4084049548,
+            "squared_error_vs_serialized_w8_ratio": 197.55472369754804
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999706885428168,
+            "max_absolute_error": 0.13667619228363037,
+            "reference_energy": 7597856.388112912,
+            "relative_l2_p50": 0.007515502890615585,
+            "relative_l2_p99": 0.009740509932032125,
+            "relative_squared_error": 5.705718916054919e-05,
+            "squared_error": 433.51232915124547
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9981095740804449,
+            "max_absolute_error": 5.241034507751465,
+            "reference_energy": 89932175.46477607,
+            "relative_l2_p50": 0.06014815714037614,
+            "relative_l2_p99": 0.08167662604853518,
+            "relative_squared_error": 0.0035255113181328506,
+            "squared_error": 317056.90246537747
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9984761047526263,
+            "max_absolute_error": 1.043950080871582,
+            "reference_energy": 8298324.946593616,
+            "relative_l2_p50": 0.05401272682769981,
+            "relative_l2_p99": 0.0723768152872534,
+            "relative_squared_error": 0.002962415948845915,
+            "squared_error": 24583.090170494856,
+            "squared_error_vs_serialized_w8_ratio": 47.89333268447689
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999683942296542,
+            "max_absolute_error": 0.16941022872924805,
+            "reference_energy": 8298324.946593616,
+            "relative_l2_p50": 0.007879061106028217,
+            "relative_l2_p99": 0.009947471128545349,
+            "relative_squared_error": 6.185445411290179e-05,
+            "squared_error": 513.288359623023
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9994898973382078,
+            "max_absolute_error": 2.3362045288085938,
+            "reference_energy": 91758588.17082521,
+            "relative_l2_p50": 0.02769638619616891,
+            "relative_l2_p99": 0.038228849957822095,
+            "relative_squared_error": 0.0007888756640154204,
+            "squared_error": 72386.11717237724
+          }
+        }
+      },
+      "layer": 19
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9933665345888585,
+            "max_absolute_error": 2.012552499771118,
+            "reference_energy": 10259301.351103574,
+            "relative_l2_p50": 0.1129657966109773,
+            "relative_l2_p99": 0.15792145635634597,
+            "relative_squared_error": 0.012386535786488906,
+            "squared_error": 127077.20332981841,
+            "squared_error_vs_serialized_w8_ratio": 210.33451947315302
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999689077376388,
+            "max_absolute_error": 0.1363500952720642,
+            "reference_energy": 10259301.351103574,
+            "relative_l2_p50": 0.007777633255121495,
+            "relative_l2_p99": 0.010508834266694784,
+            "relative_squared_error": 5.88896954124067e-05,
+            "squared_error": 604.167131710582
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9978890963247977,
+            "max_absolute_error": 6.774135589599609,
+            "reference_energy": 105974154.0514729,
+            "relative_l2_p50": 0.06459306528152643,
+            "relative_l2_p99": 0.08531089531818639,
+            "relative_squared_error": 0.004097136756623733,
+            "squared_error": 434190.60181639553
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.998421897937078,
+            "max_absolute_error": 1.097914218902588,
+            "reference_energy": 11705354.946921991,
+            "relative_l2_p50": 0.05450645705090454,
+            "relative_l2_p99": 0.07594346970276564,
+            "relative_squared_error": 0.0029774536460194603,
+            "squared_error": 34852.151764664806,
+            "squared_error_vs_serialized_w8_ratio": 50.335445851132214
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999685164075345,
+            "max_absolute_error": 0.1342095583677292,
+            "reference_energy": 11705354.946921991,
+            "relative_l2_p50": 0.007716400402768622,
+            "relative_l2_p99": 0.010290585330281533,
+            "relative_squared_error": 5.915222554748638e-05,
+            "squared_error": 692.3977959337151
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9995031186263077,
+            "max_absolute_error": 2.594442367553711,
+            "reference_energy": 105773847.75845096,
+            "relative_l2_p50": 0.029528212083583288,
+            "relative_l2_p99": 0.03950642370411176,
+            "relative_squared_error": 0.0008821758345111618,
+            "squared_error": 93311.13241576805
+          }
+        }
+      },
+      "layer": 20
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9936722476850264,
+            "max_absolute_error": 3.385387420654297,
+            "reference_energy": 21419163.41809999,
+            "relative_l2_p50": 0.10776582457649742,
+            "relative_l2_p99": 0.16397954347429003,
+            "relative_squared_error": 0.011390874920586623,
+            "squared_error": 243983.01139918162,
+            "squared_error_vs_serialized_w8_ratio": 247.07240945684802
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999749236158095,
+            "max_absolute_error": 0.1914663314819336,
+            "reference_energy": 21419163.41809999,
+            "relative_l2_p50": 0.006812569281881309,
+            "relative_l2_p99": 0.0090410694688364,
+            "relative_squared_error": 4.610338704199214e-05,
+            "squared_error": 987.495981180343
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9970009817043319,
+            "max_absolute_error": 7.396554470062256,
+            "reference_energy": 143646274.23892984,
+            "relative_l2_p50": 0.07752355247004605,
+            "relative_l2_p99": 0.10348957571413653,
+            "relative_squared_error": 0.00583083004419362,
+            "squared_error": 837577.011568828
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.998307753005065,
+            "max_absolute_error": 2.4489247798919678,
+            "reference_energy": 23748684.874834538,
+            "relative_l2_p50": 0.05544187807031019,
+            "relative_l2_p99": 0.07840292600795963,
+            "relative_squared_error": 0.00301057934389003,
+            "squared_error": 71497.30012873044,
+            "squared_error_vs_serialized_w8_ratio": 65.3014636735106
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999740903149359,
+            "max_absolute_error": 0.21181964874267578,
+            "reference_energy": 23748684.874834538,
+            "relative_l2_p50": 0.006946419575879933,
+            "relative_l2_p99": 0.009250809149976308,
+            "relative_squared_error": 4.610278506071626e-05,
+            "squared_error": 1094.8805142591798
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.999316735251341,
+            "max_absolute_error": 3.649465799331665,
+            "reference_energy": 147614016.11558905,
+            "relative_l2_p50": 0.034142555436921095,
+            "relative_l2_p99": 0.05167282466912555,
+            "relative_squared_error": 0.0012159537144224382,
+            "squared_error": 179491.81119656414
+          }
+        }
+      },
+      "layer": 21
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9928735115681775,
+            "max_absolute_error": 3.3530256748199463,
+            "reference_energy": 24546601.541474003,
+            "relative_l2_p50": 0.11613445517609283,
+            "relative_l2_p99": 0.1666924078459006,
+            "relative_squared_error": 0.012650322281618635,
+            "squared_error": 310522.4204181229,
+            "squared_error_vs_serialized_w8_ratio": 252.46739447421058
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999724425724708,
+            "max_absolute_error": 0.20411968231201172,
+            "reference_energy": 24546601.541474003,
+            "relative_l2_p50": 0.007220738287561759,
+            "relative_l2_p99": 0.010032849751582583,
+            "relative_squared_error": 5.010675658915971e-05,
+            "squared_error": 1229.9505885297303
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9970612564939074,
+            "max_absolute_error": 7.724217414855957,
+            "reference_energy": 177200097.22284448,
+            "relative_l2_p50": 0.07670971097300495,
+            "relative_l2_p99": 0.10110301977479949,
+            "relative_squared_error": 0.00574067872254741,
+            "squared_error": 1017248.8277605156
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9983792590792291,
+            "max_absolute_error": 2.352174758911133,
+            "reference_energy": 28355767.019242913,
+            "relative_l2_p50": 0.05415829276102756,
+            "relative_l2_p99": 0.0803960605771041,
+            "relative_squared_error": 0.002962544551758123,
+            "squared_error": 84005.22309378076,
+            "squared_error_vs_serialized_w8_ratio": 61.67210434091642
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999729249393567,
+            "max_absolute_error": 0.2061532735824585,
+            "reference_energy": 28355767.019242913,
+            "relative_l2_p50": 0.007147707101944579,
+            "relative_l2_p99": 0.00974627134278515,
+            "relative_squared_error": 4.803702716841818e-05,
+            "squared_error": 1362.126750684708
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9993201142642647,
+            "max_absolute_error": 4.1559906005859375,
+            "reference_energy": 163802468.17476416,
+            "relative_l2_p50": 0.03273371587443157,
+            "relative_l2_p99": 0.059758683015827194,
+            "relative_squared_error": 0.0012022760736035039,
+            "squared_error": 196935.78828371834
+          }
+        }
+      },
+      "layer": 22
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9932421403354965,
+            "max_absolute_error": 3.508432388305664,
+            "reference_energy": 29138550.434774123,
+            "relative_l2_p50": 0.11569415008941661,
+            "relative_l2_p99": 0.15844432147164178,
+            "relative_squared_error": 0.012104322926102879,
+            "squared_error": 352702.42406104144,
+            "squared_error_vs_serialized_w8_ratio": 253.2581771948782
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999737716862,
+            "max_absolute_error": 0.267153263092041,
+            "reference_energy": 29138550.434774123,
+            "relative_l2_p50": 0.0070616215165892685,
+            "relative_l2_p99": 0.009349689802888837,
+            "relative_squared_error": 4.779440119238003e-05,
+            "squared_error": 1392.659569643994
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9977036630734801,
+            "max_absolute_error": 8.90826416015625,
+            "reference_energy": 245169548.09576982,
+            "relative_l2_p50": 0.06645949235598388,
+            "relative_l2_p99": 0.09375020435693339,
+            "relative_squared_error": 0.004397710742041725,
+            "squared_error": 1078184.7552822824
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9983532857731916,
+            "max_absolute_error": 3.045952796936035,
+            "reference_energy": 32644060.72681726,
+            "relative_l2_p50": 0.05434090811924046,
+            "relative_l2_p99": 0.07882008453660617,
+            "relative_squared_error": 0.003052559693754745,
+            "squared_error": 99647.9440151646,
+            "squared_error_vs_serialized_w8_ratio": 65.04913902774715
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999730548588559,
+            "max_absolute_error": 0.2856893539428711,
+            "reference_energy": 32644060.72681726,
+            "relative_l2_p50": 0.007223897526450671,
+            "relative_l2_p99": 0.009376411643914619,
+            "relative_squared_error": 4.692698073148448e-05,
+            "squared_error": 1531.8872087247628
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9994315787334926,
+            "max_absolute_error": 5.37379264831543,
+            "reference_energy": 221899399.1068296,
+            "relative_l2_p50": 0.02850810840863182,
+            "relative_l2_p99": 0.05556796133724089,
+            "relative_squared_error": 0.0009828977812243976,
+            "squared_error": 218104.4270371299
+          }
+        }
+      },
+      "layer": 23
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9936662727850489,
+            "max_absolute_error": 5.115062713623047,
+            "reference_energy": 49869888.23536588,
+            "relative_l2_p50": 0.10936349330755152,
+            "relative_l2_p99": 0.1544037752109472,
+            "relative_squared_error": 0.010885134710883336,
+            "squared_error": 542840.4514586537,
+            "squared_error_vs_serialized_w8_ratio": 253.98000503376574
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999759170459583,
+            "max_absolute_error": 0.3792228698730469,
+            "reference_energy": 49869888.23536588,
+            "relative_l2_p50": 0.006702388733983813,
+            "relative_l2_p99": 0.008927014306075643,
+            "relative_squared_error": 4.2858234881270265e-05,
+            "squared_error": 2137.3353834940076
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9979903633357026,
+            "max_absolute_error": 12.108987808227539,
+            "reference_energy": 526387826.49013686,
+            "relative_l2_p50": 0.06077246152606655,
+            "relative_l2_p99": 0.0927093613483825,
+            "relative_squared_error": 0.0037366450218918185,
+            "squared_error": 1966924.4514388242
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9982864967896603,
+            "max_absolute_error": 3.470104217529297,
+            "reference_energy": 55240261.82005257,
+            "relative_l2_p50": 0.054950185405081814,
+            "relative_l2_p99": 0.0818628096809761,
+            "relative_squared_error": 0.003163469166841142,
+            "squared_error": 174750.86503596825,
+            "squared_error_vs_serialized_w8_ratio": 73.24240020103547
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999748271657154,
+            "max_absolute_error": 0.3088512420654297,
+            "reference_energy": 55240261.82005257,
+            "relative_l2_p50": 0.006878254205876461,
+            "relative_l2_p99": 0.008980871473229261,
+            "relative_squared_error": 4.3191773592318974e-05,
+            "squared_error": 2385.924881712133
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9994100087787956,
+            "max_absolute_error": 7.390033721923828,
+            "reference_energy": 449674932.0163573,
+            "relative_l2_p50": 0.027564383085780943,
+            "relative_l2_p99": 0.05914176112982134,
+            "relative_squared_error": 0.0009738498105437754,
+            "squared_error": 437915.8473504146
+          }
+        }
+      },
+      "layer": 24
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9935930535430089,
+            "max_absolute_error": 6.752507209777832,
+            "reference_energy": 75421069.65682933,
+            "relative_l2_p50": 0.11111126346803986,
+            "relative_l2_p99": 0.16046442928907306,
+            "relative_squared_error": 0.010421480330088212,
+            "squared_error": 785999.1939028597,
+            "squared_error_vs_serialized_w8_ratio": 248.13559097108921
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999756682664156,
+            "max_absolute_error": 0.4111309051513672,
+            "reference_energy": 75421069.65682933,
+            "relative_l2_p50": 0.0068146540646802384,
+            "relative_l2_p99": 0.008901659398385749,
+            "relative_squared_error": 4.1999135590760295e-05,
+            "squared_error": 3167.6197309173517
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9976895044674166,
+            "max_absolute_error": 13.432413101196289,
+            "reference_energy": 564406601.3149033,
+            "relative_l2_p50": 0.06562341908471225,
+            "relative_l2_p99": 0.10025602520696468,
+            "relative_squared_error": 0.004365045210642672,
+            "squared_error": 2463660.3319247267
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9981616857112385,
+            "max_absolute_error": 5.3433380126953125,
+            "reference_energy": 90017259.4081932,
+            "relative_l2_p50": 0.05759699746691169,
+            "relative_l2_p99": 0.0895132100663598,
+            "relative_squared_error": 0.0033314920923283985,
+            "squared_error": 299891.7878914698,
+            "squared_error_vs_serialized_w8_ratio": 82.10926165618363
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999749637208879,
+            "max_absolute_error": 0.49434471130371094,
+            "reference_energy": 90017259.4081932,
+            "relative_l2_p50": 0.006721680861742476,
+            "relative_l2_p99": 0.00919123083768993,
+            "relative_squared_error": 4.057388929251813e-05,
+            "squared_error": 3652.350317643917
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9993942296714522,
+            "max_absolute_error": 8.937519073486328,
+            "reference_energy": 517717909.0321493,
+            "relative_l2_p50": 0.02917168199348856,
+            "relative_l2_p99": 0.06305897348700888,
+            "relative_squared_error": 0.0011263766492638902,
+            "squared_error": 583145.3636395398
+          }
+        }
+      },
+      "layer": 25
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9933144633541815,
+            "max_absolute_error": 5.334963798522949,
+            "reference_energy": 73958831.49520256,
+            "relative_l2_p50": 0.11250146117287557,
+            "relative_l2_p99": 0.16544666773414615,
+            "relative_squared_error": 0.01070274889176972,
+            "squared_error": 791562.8018218627,
+            "squared_error_vs_serialized_w8_ratio": 241.8641017224152
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999739789636806,
+            "max_absolute_error": 0.5004904866218567,
+            "reference_energy": 73958831.49520256,
+            "relative_l2_p50": 0.006967749397158143,
+            "relative_l2_p99": 0.009478023794556057,
+            "relative_squared_error": 4.425108486770455e-05,
+            "squared_error": 3272.7585292104686
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9971226876950823,
+            "max_absolute_error": 10.120962142944336,
+            "reference_energy": 416328484.29474914,
+            "relative_l2_p50": 0.07560596395788627,
+            "relative_l2_p99": 0.10429301838151889,
+            "relative_squared_error": 0.00562156767836543,
+            "squared_error": 2340418.7508942313
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9981823690468445,
+            "max_absolute_error": 5.821011543273926,
+            "reference_energy": 96093911.34489876,
+            "relative_l2_p50": 0.05730432856474366,
+            "relative_l2_p99": 0.08417048678318195,
+            "relative_squared_error": 0.0033894162288251547,
+            "squared_error": 325702.2626036855,
+            "squared_error_vs_serialized_w8_ratio": 84.00925068716631
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.999975957965944,
+            "max_absolute_error": 0.47300148010253906,
+            "reference_energy": 96093911.34489876,
+            "relative_l2_p50": 0.006641837254142585,
+            "relative_l2_p99": 0.008794731846946326,
+            "relative_squared_error": 4.034575003467968e-05,
+            "squared_error": 3876.9809269759553
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9991611881996505,
+            "max_absolute_error": 9.063091278076172,
+            "reference_energy": 407984841.0597774,
+            "relative_l2_p50": 0.036367412825324325,
+            "relative_l2_p99": 0.07307544354105397,
+            "relative_squared_error": 0.0017437470547625848,
+            "squared_error": 711422.3649857681
+          }
+        }
+      },
+      "layer": 26
+    },
+    {
+      "calibration_rows": 4096,
+      "evaluations": {
+        "source": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9926699178176932,
+            "max_absolute_error": 5.137392044067383,
+            "reference_energy": 47618607.751231894,
+            "relative_l2_p50": 0.12157436549386288,
+            "relative_l2_p99": 0.13934674631818414,
+            "relative_squared_error": 0.014229824429723854,
+            "squared_error": 677604.4278879173,
+            "squared_error_vs_serialized_w8_ratio": 188.41328774816535
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.9999591993982904,
+            "max_absolute_error": 0.32375001907348633,
+            "reference_energy": 47618607.751231894,
+            "relative_l2_p50": 0.008961198010432263,
+            "relative_l2_p99": 0.010652764357568897,
+            "relative_squared_error": 7.552452695769286e-05,
+            "squared_error": 3596.372824795715
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9981230249977671,
+            "max_absolute_error": 10.863765716552734,
+            "reference_energy": 384802961.3563769,
+            "relative_l2_p50": 0.061434401150979395,
+            "relative_l2_p99": 0.08055242122212897,
+            "relative_squared_error": 0.0036719202497613058,
+            "squared_error": 1412965.7859725975
+          }
+        },
+        "wt2": {
+          "candidate_w4_vs_bf16": {
+            "cosine_mean": 0.9977321708574891,
+            "max_absolute_error": 4.897713661193848,
+            "reference_energy": 61693156.5654176,
+            "relative_l2_p50": 0.061143937238768514,
+            "relative_l2_p99": 0.09825106641089947,
+            "relative_squared_error": 0.004959099468387155,
+            "squared_error": 305942.499926688,
+            "squared_error_vs_serialized_w8_ratio": 76.90846390888802
+          },
+          "production_w8_vs_bf16": {
+            "cosine_mean": 0.999964001995977,
+            "max_absolute_error": 0.35310304164886475,
+            "reference_energy": 61693156.5654176,
+            "relative_l2_p50": 0.008331756484665335,
+            "relative_l2_p99": 0.010237170804518195,
+            "relative_squared_error": 6.448054240508698e-05,
+            "squared_error": 3978.00819802008
+          },
+          "shipped_q_proj_w4_vs_bf16": {
+            "cosine_mean": 0.9994608417036943,
+            "max_absolute_error": 10.491227149963379,
+            "reference_energy": 441178576.13528633,
+            "relative_l2_p50": 0.028320223775756083,
+            "relative_l2_p99": 0.06441906902274123,
+            "relative_squared_error": 0.001175535797835873,
+            "squared_error": 518621.2094852883
+          }
+        }
+      },
+      "layer": 27
+    }
+  ],
+  "schema": "carthage.gptq_w4_vproj.v1",
+  "seed": 20261019,
+  "serialized_bytes": 16515072,
+  "torch_version": "2.11.0+cu130"
+}

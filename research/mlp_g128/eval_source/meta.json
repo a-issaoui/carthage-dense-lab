@@ -1,0 +1,56 @@
+{
+  "command": "tools/make_mlp_quant_dumps.py models/cbin/qwen3-0.6b-head-w4g256-v4wide13.cbin research/vproj_calibration/source_eval/meta.json research/mlp_g128/eval_source",
+  "files": [
+    {
+      "bytes": 33065984,
+      "path": "research/mlp_g128/eval_source/q0.a8dq",
+      "payload_rows": 14336,
+      "records": 896,
+      "rows": 256,
+      "rows_per_stage_layer": 256,
+      "sha256": "1e53b7e15390af9d06fc805fbc58ed4c4897c75e53ca78eb12e41ff84c1da585",
+      "source_dump": "research/vproj_calibration/source_eval/w0.bin"
+    },
+    {
+      "bytes": 33065984,
+      "path": "research/mlp_g128/eval_source/q1.a8dq",
+      "payload_rows": 14336,
+      "records": 896,
+      "rows": 256,
+      "rows_per_stage_layer": 256,
+      "sha256": "01d58a9a15afb3ce272b68d8045fca8db892ed58068392ed37711fee12e9b53a",
+      "source_dump": "research/vproj_calibration/source_eval/w1.bin"
+    },
+    {
+      "bytes": 33065984,
+      "path": "research/mlp_g128/eval_source/q2.a8dq",
+      "payload_rows": 14336,
+      "records": 896,
+      "rows": 256,
+      "rows_per_stage_layer": 256,
+      "sha256": "5164fc936b953d624dfd7e956d5ade633302c39d0de96ac4d6c978912abff791",
+      "source_dump": "research/vproj_calibration/source_eval/w2.bin"
+    },
+    {
+      "bytes": 33065984,
+      "path": "research/mlp_g128/eval_source/q3.a8dq",
+      "payload_rows": 14336,
+      "records": 896,
+      "rows": 256,
+      "rows_per_stage_layer": 256,
+      "sha256": "00d1cd4b174cdb9cb82bae6ccb9284a3e64d0c03a5c69d9385b089f0b2666c1a",
+      "source_dump": "research/vproj_calibration/source_eval/w3.bin"
+    }
+  ],
+  "layers": 28,
+  "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13.cbin",
+  "model_sha256": "f1e3bbb77a9de79b98bd2bea29ad2fe33b8055dd909f140d920f8a36837e1e7b",
+  "rows": 1024,
+  "schema": "carthage.mlp_a8_dump.v1",
+  "source_manifest": "research/vproj_calibration/source_eval/meta.json",
+  "source_manifest_sha256": "c29443d274e108617f8157c85bc212027e390470826f69f8dbdcefe93d2903ed",
+  "stages": {
+    "1": "mlp_input",
+    "2": "down_input"
+  }
+}

@@ -1,0 +1,48 @@
+{
+ "profile_key": "53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1",
+ "entries": [
+  {
+   "engine": "carthage",
+   "env": {
+    "OMP_NUM_THREADS": "10",
+    "OMP_WAIT_POLICY": "ACTIVE",
+    "OMP_PROC_BIND": "close",
+    "OMP_PLACES": "threads"
+   },
+   "keys": {
+    "profile_key": "53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1",
+    "stage": "moe-cpu-experts",
+    "kernel_digest": "626fc34226b7e987",
+    "compiler": "GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)",
+    "omp_runtime": "libgomp.so.1.0.0"
+   },
+   "provenance": "confirmed-e2e",
+   "evidence": "results/step5/PREREG_OMP2.md",
+   "date": "2026-10-17T20:44:19",
+   "models": [
+    "qwen15moe-matched",
+    "dsv2lite-kva8"
+   ]
+  },
+  {
+   "engine": "carthage-bpts",
+   "env": {
+    "OMP_NUM_THREADS": "10",
+    "OMP_WAIT_POLICY": "ACTIVE"
+   },
+   "keys": {
+    "profile_key": "53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1",
+    "stage": "bpts-residual",
+    "kernel_digest": "c41d4b73252e2f23",
+    "compiler": "GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)",
+    "omp_runtime": "libgomp.so.1.0.0"
+   },
+   "provenance": "confirmed-e2e",
+   "evidence": "results/step5/PREREG_OMP1R.md",
+   "date": "2026-10-17T20:44:19",
+   "models": [
+    "qwen2.5-7b-bpts-gptq-had"
+   ]
+  }
+ ]
+}

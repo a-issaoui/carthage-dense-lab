@@ -1,0 +1,103 @@
+{
+  "complete": true,
+  "metadata": {
+    "cwd": "/home/anarchy/Dev/nvidia",
+    "decode_tokens": 128,
+    "environment": {
+      "CARTHAGE_O19": "1",
+      "CARTHAGE_PAIR_SILUFUSE": "1"
+    },
+    "gpu": {
+      "command": [
+        "nvidia-smi",
+        "--query-gpu=name,driver_version,memory.total,clocks.mem",
+        "--format=csv,noheader,nounits"
+      ],
+      "output": "NVIDIA GeForce GTX 1650, 610.57.04, 4096, 405",
+      "returncode": 0
+    },
+    "host": "localhost.localdomain",
+    "inner_reps": 3,
+    "mode": "decodebench",
+    "native_sha256": "ef8b539a3978f88f1efe26cb71d611cbdea6d94359d0556a2ac90db829c3658c",
+    "platform": "Linux-6.12.0-211.47.1.el10_2.x86_64-x86_64-with-glibc2.39",
+    "prompt_tokens": 1024,
+    "runs_per_model": 1,
+    "seed": 20261019,
+    "timestamp_utc": "2026-10-19T13:38:56.403585+00:00"
+  },
+  "records": [
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+        "1024",
+        "128",
+        "3"
+      ],
+      "model": "models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+      "result": {
+        "context": 1024,
+        "reps": 3,
+        "tg128_tok_s": 250.789,
+        "token_ms_median": 3.984082,
+        "token_ms_p95": 4.019622,
+        "tokens": 128,
+        "vram_used_mb": 740.0,
+        "weights_mb": 406.5
+      },
+      "sequence": 0
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin",
+        "1024",
+        "128",
+        "3"
+      ],
+      "model": "models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin",
+      "result": {
+        "context": 1024,
+        "reps": 3,
+        "tg128_tok_s": 277.873,
+        "token_ms_median": 3.594671,
+        "token_ms_p95": 3.633023,
+        "tokens": 128,
+        "vram_used_mb": 822.0,
+        "weights_mb": 490.0
+      },
+      "sequence": 1
+    }
+  ],
+  "summaries": [
+    {
+      "decode_tok_s_max": 250.789,
+      "decode_tok_s_mean": 250.789,
+      "decode_tok_s_median": 250.789,
+      "decode_tok_s_min": 250.789,
+      "model": "models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+      "raw_decode_tok_s": [
+        250.789
+      ],
+      "runs": 1,
+      "vram_used_mb": 740.0,
+      "weights_mb": 406.5
+    },
+    {
+      "decode_tok_s_max": 277.873,
+      "decode_tok_s_mean": 277.873,
+      "decode_tok_s_median": 277.873,
+      "decode_tok_s_min": 277.873,
+      "model": "models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin",
+      "raw_decode_tok_s": [
+        277.873
+      ],
+      "runs": 1,
+      "vram_used_mb": 822.0,
+      "weights_mb": 490.0
+    }
+  ]
+}

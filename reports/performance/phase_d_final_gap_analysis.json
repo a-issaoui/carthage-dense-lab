@@ -1,0 +1,190 @@
+{
+  "boundary": "argmax_final_kernel",
+  "complete_tokens": 20,
+  "covered_timeline": {
+    "inter_token_gap_fraction": 0.014273728364564347,
+    "inter_token_gap_us": 878.304,
+    "kernel_fraction": 0.955144407528154,
+    "kernel_us": 58772.812,
+    "total_us": 61532.907,
+    "within_gap_fraction": 0.030581864107281653,
+    "within_gap_us": 1881.791
+  },
+  "inter_token_gap": {
+    "count": 19,
+    "max_us": 60.352,
+    "mean_us": 46.22652631578947,
+    "median_us": 46.112,
+    "p95_us": 52.83519999999998,
+    "sum_us": 878.304
+  },
+  "kernel_duration": {
+    "count": 5140,
+    "max_us": 439.904,
+    "mean_us": 11.434399221789883,
+    "median_us": 10.272,
+    "p95_us": 22.528,
+    "sum_us": 58772.812
+  },
+  "kernels_per_token": [
+    257,
+    257,
+    257,
+    257,
+    257,
+    257,
+    257,
+    257,
+    257,
+    257,
+    257,
+    257,
+    257,
+    257,
+    257,
+    257,
+    257,
+    257,
+    257,
+    257
+  ],
+  "schema": "carthage.nsys_gap_analysis.v1",
+  "source": "/home/anarchy/Dev/nvidia/profiles/phase_d/final_current_decode.sqlite",
+  "streams": [
+    13
+  ],
+  "token_cycle_start_to_start": {
+    "count": 19,
+    "max_us": 3091.388,
+    "mean_us": 3078.7932105263158,
+    "median_us": 3080.508,
+    "p95_us": 3087.4136000000003,
+    "sum_us": 58497.071
+  },
+  "token_kernel_sum": {
+    "count": 20,
+    "max_us": 2945.915,
+    "mean_us": 2938.6406,
+    "median_us": 2940.1885,
+    "p95_us": 2945.5198,
+    "sum_us": 58772.812
+  },
+  "token_span": {
+    "count": 20,
+    "max_us": 3040.86,
+    "mean_us": 3032.73015,
+    "median_us": 3034.316,
+    "p95_us": 3039.36945,
+    "sum_us": 60654.603
+  },
+  "token_within_gap_sum": {
+    "count": 20,
+    "max_us": 97.408,
+    "mean_us": 94.08955,
+    "median_us": 94.384,
+    "p95_us": 95.82719999999999,
+    "sum_us": 1881.791
+  },
+  "top_within_token_edges": [
+    {
+      "count": 1120,
+      "edge": "qgemv2_kernel -> add_rms_norm_quant_ilv_kernel",
+      "max_us": 0.608,
+      "mean_us": 0.3172857142857143,
+      "sum_us": 355.36
+    },
+    {
+      "count": 560,
+      "edge": "decode_attention_kv1_quant_kernel -> qgemv2_kernel",
+      "max_us": 1.152,
+      "mean_us": 0.6284,
+      "sum_us": 351.904
+    },
+    {
+      "count": 560,
+      "edge": "qgemv2_tri_kernel -> rope_kv_norm_kv1_kernel",
+      "max_us": 0.992,
+      "mean_us": 0.36622857142857146,
+      "sum_us": 205.088
+    },
+    {
+      "count": 560,
+      "edge": "rope_kv_norm_kv1_kernel -> decode_attention_kv1_quant_kernel",
+      "max_us": 0.736,
+      "mean_us": 0.3598857142857143,
+      "sum_us": 201.536
+    },
+    {
+      "count": 560,
+      "edge": "add_rms_norm_quant_ilv_kernel -> qgemv2_pair_kernel",
+      "max_us": 0.608,
+      "mean_us": 0.32948392857142855,
+      "sum_us": 184.511
+    },
+    {
+      "count": 560,
+      "edge": "silu_mul_quant_kernel -> qgemv2_kernel",
+      "max_us": 0.576,
+      "mean_us": 0.3278285714285714,
+      "sum_us": 183.584
+    },
+    {
+      "count": 540,
+      "edge": "add_rms_norm_quant_ilv_kernel -> qgemv2_tri_kernel",
+      "max_us": 0.608,
+      "mean_us": 0.3394962962962963,
+      "sum_us": 183.328
+    },
+    {
+      "count": 560,
+      "edge": "qgemv2_pair_kernel -> silu_mul_quant_kernel",
+      "max_us": 0.704,
+      "mean_us": 0.31542857142857145,
+      "sum_us": 176.64
+    },
+    {
+      "count": 20,
+      "edge": "argmax_partial_kernel -> argmax_final_kernel",
+      "max_us": 0.672,
+      "mean_us": 0.5728,
+      "sum_us": 11.456
+    },
+    {
+      "count": 20,
+      "edge": "qgemv2_kernel -> argmax_partial_kernel",
+      "max_us": 0.64,
+      "mean_us": 0.56,
+      "sum_us": 11.2
+    },
+    {
+      "count": 20,
+      "edge": "add_rms_norm_quant_ilv_kernel -> qgemv2_kernel",
+      "max_us": 0.512,
+      "mean_us": 0.4704,
+      "sum_us": 9.408
+    },
+    {
+      "count": 20,
+      "edge": "embed_w8_kernel -> rms_norm_quant_kernel",
+      "max_us": 0.224,
+      "mean_us": 0.1968,
+      "sum_us": 3.936
+    },
+    {
+      "count": 20,
+      "edge": "rms_norm_quant_kernel -> qgemv2_tri_kernel",
+      "max_us": 0.224,
+      "mean_us": 0.192,
+      "sum_us": 3.84
+    }
+  ],
+  "trailing_incomplete_kernels": 0,
+  "within_token_gap": {
+    "count": 5120,
+    "max_us": 1.152,
+    "mean_us": 0.3675373046875,
+    "median_us": 0.416,
+    "p95_us": 0.736,
+    "sum_us": 1881.791
+  }
+}

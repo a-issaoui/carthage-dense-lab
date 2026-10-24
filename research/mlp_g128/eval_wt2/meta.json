@@ -1,0 +1,56 @@
+{
+  "command": "tools/make_mlp_quant_dumps.py models/cbin/qwen3-0.6b-head-w4g256-v4wide13.cbin research/vproj_calibration/wt2_eval/meta.json research/mlp_g128/eval_wt2",
+  "files": [
+    {
+      "bytes": 33065984,
+      "path": "research/mlp_g128/eval_wt2/q0.a8dq",
+      "payload_rows": 14336,
+      "records": 896,
+      "rows": 256,
+      "rows_per_stage_layer": 256,
+      "sha256": "2a76a5bf2dc52e9f4ebca25a0d3a274e849c331d48737608f0871666c240347a",
+      "source_dump": "research/vproj_calibration/wt2_eval/w0.bin"
+    },
+    {
+      "bytes": 33065984,
+      "path": "research/mlp_g128/eval_wt2/q1.a8dq",
+      "payload_rows": 14336,
+      "records": 896,
+      "rows": 256,
+      "rows_per_stage_layer": 256,
+      "sha256": "62986034f3ae5c1dcf08a82f15e71d1bdc39d09ca5cfd8c89d84619e37d7db65",
+      "source_dump": "research/vproj_calibration/wt2_eval/w1.bin"
+    },
+    {
+      "bytes": 33065984,
+      "path": "research/mlp_g128/eval_wt2/q2.a8dq",
+      "payload_rows": 14336,
+      "records": 896,
+      "rows": 256,
+      "rows_per_stage_layer": 256,
+      "sha256": "3821fcaa3a5e6221704305330f6957623f201fb66a48e21de07abb96e564b9f8",
+      "source_dump": "research/vproj_calibration/wt2_eval/w2.bin"
+    },
+    {
+      "bytes": 33065984,
+      "path": "research/mlp_g128/eval_wt2/q3.a8dq",
+      "payload_rows": 14336,
+      "records": 896,
+      "rows": 256,
+      "rows_per_stage_layer": 256,
+      "sha256": "1131b75fd25ce662f1cf722b60f7b2b4da541617b4f27add1dd54fd90be56e4a",
+      "source_dump": "research/vproj_calibration/wt2_eval/w3.bin"
+    }
+  ],
+  "layers": 28,
+  "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13.cbin",
+  "model_sha256": "f1e3bbb77a9de79b98bd2bea29ad2fe33b8055dd909f140d920f8a36837e1e7b",
+  "rows": 1024,
+  "schema": "carthage.mlp_a8_dump.v1",
+  "source_manifest": "research/vproj_calibration/wt2_eval/meta.json",
+  "source_manifest_sha256": "f8f968324eaa6d7c291691674c65da536107539c1a12795f91b8f89b6da256b8",
+  "stages": {
+    "1": "mlp_input",
+    "2": "down_input"
+  }
+}

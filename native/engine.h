@@ -1,0 +1,307 @@
+// Native Carthage engine (docs/NATIVE_RUNTIME.md, step N1): dense Qwen2-family models fully resident on the GPU,
+// no PyTorch. The forward pass reproduces runtime/engine.py operation for operation (same kernels, same fp16
+// rounding order), so the Python engine is an exact oracle for the row-wise path.
+#pragma once
+#include <cstdlib>
+#include <cuda_fp16.h>
+#include <cuda_runtime.h>
+
+#include "../kernels/cpu_moe.h"
+#include <cstdint>
+#include <cstdio>
+#include <array>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace carthage {
+
+struct Linear {
+    int bits = 0, group = 0, n = 0, k = 0;
+    const uint32_t* qw = nullptr;
+    const uint32_t* qh = nullptr;  // W5 / W6 only: the high-bit plane (kernels/carthage_qlinear_hb.cu)
+    const __half* scales = nullptr;
+    const __half* offsets = nullptr;
+    const __half* bias = nullptr;
+};
+
+struct LayerW {
+    // in_norm: before attention; post_norm: before the MLP; *_out_norm: on the branch outputs (Gemma, OLMo 2);
+    // q_norm / k_norm: over the whole projection (OLMo 2) or each head (Qwen3, Gemma 3). Absent = nullptr.
+    const __half *in_norm = nullptr, *post_norm = nullptr, *attn_out_norm = nullptr, *mlp_out_norm = nullptr;
+    const __half *q_norm = nullptr, *k_norm = nullptr;
+    Linear q, k, v, o, gate, up, down;
+    // MLA (kv_lora_rank > 0): q_a -> q_a_norm -> q_b (or q), kv_a -> kv_a_norm; kv_b absorbed as w_uk / w_uv
+    Linear q_a, q_b, kv_a;
+    const __half *q_a_norm = nullptr, *kv_a_norm = nullptr, *w_uk = nullptr, *w_uv = nullptr;
+    // MoE (router set): experts on the GPU (gpu_slot0 = first slot in the expert buffer) or on the CPU (cpu_experts:
+    // per expert gate / up / down in the CPU kernel layout); optional sigmoid-gated shared expert
+    const __half* router = nullptr;
+    int gpu_slot0 = -1;
+    std::vector<std::array<W4Cpu, 3>> cpu_experts;
+    const uint8_t* cpu_raw = nullptr;  // pinned: the CPU-layout experts back to back (streamed to the GPU for batches)
+    Linear sh_gate, sh_up, sh_down;
+    const __half* sh_router = nullptr;
+};
+
+struct Config {
+    std::string model_type;
+    int hidden = 0, heads = 0, kv_heads = 0, head_dim = 0, intermediate = 0, layers = 0, vocab = 0;
+    float eps = 1e-6f;
+    bool tied = false;
+    std::vector<int> eos;
+    // architecture options (runtime/engine.py ModelConfig); defaults = Llama / Qwen2
+    bool qk_norm = false, qk_head_norm = false;
+    bool gelu = false;                 // GELU-tanh gate (Gemma) instead of SiLU
+    bool hadamard = false;             // weights quantized as W R: layer inputs block-Hadamard rotated
+    float embed_scale = 1.f, residual_scale = 1.f, attn_scale = 0.f;  // attn_scale 0: 1/sqrt(head_dim)
+    float logits_div = 1.f, attn_softcap = 0.f, final_softcap = 0.f;
+    std::vector<int> windows;          // per-layer sliding window (0 = full)
+    int kv_lora_rank = 0, q_lora_rank = 0, qk_nope = 0, qk_rope = 0, v_head_dim = 0;  // MLA (0 = standard attention)
+    bool rope_interleave = false;
+    // MoE: experts per layer, routed per token, top-k renormalization, expert slot layout (runtime/moe.py)
+    int num_experts = 0, experts_per_tok = 0, moe_inter = 0, moe_group = 0;
+    bool norm_topk = false;
+    float routed_scale = 1.f;  // DeepSeek routed_scaling_factor
+    long long slot_bytes = 0, slot_offs[9] = {};
+};
+
+class Engine {
+  public:
+    // n_slots sequences of max_len tokens each; max_rows = largest pass (prefill chunk)
+    // expert_gpu_mb: MoE experts of the last layers that fit this budget stay in VRAM, the others run on the CPU
+    // (the Python engine's expert_policy "cpu" with the same expert_cache_mb places them identically)
+    Engine(const std::string& cbin_path, int n_slots = 1, int max_len = 4096, int max_rows = 512, int device = 0,
+           double expert_gpu_mb = 0);
+    ~Engine();
+    Engine(const Engine&) = delete;
+    Engine& operator=(const Engine&) = delete;
+
+    const Config& config() const { return cfg_; }
+    const std::vector<LayerW>& layers() const { return layers_; }  // read-only (probes: cpuexp)
+    int n_slots() const { return n_slots_; }
+    int max_len() const { return max_len_; }
+    void check_slot(int slot) const {
+        if (slot < 0 || slot >= n_slots_) throw std::runtime_error("slot out of range");
+    }
+    int seq_len(int slot) const { check_slot(slot); return lens_[slot]; }
+    void reset(int slot) { check_slot(slot); lens_[slot] = 0; }
+    void rollback(int slot, int n);  // keep the first n positions
+
+    // Appends tokens to a slot in chunks of `chunk` rows; returns the fp32 logits of the last token.
+    // chunk <= 16 uses only the row-wise kernels (bit-exact with the Python oracle's chunk=16 prefill).
+    std::vector<float> prefill(int slot, const std::vector<int32_t>& ids, int chunk = 512);
+    // One pass over rows of several slots: batch = [(slot, tokens)], each slot once, tokens appended at the
+    // slot's current length. Returns fp32 logits [total rows, vocab] (decode / speculative verification).
+    std::vector<float> step(const std::vector<std::pair<int, std::vector<int32_t>>>& batch);
+    int decode_greedy(int slot, int32_t token);  // step one token, return argmax (on device, no logits copy)
+    // speculative verification: tokens [last, d0..dK-1] in one pass (<= 16 rows) -> argmax after each row (on the
+    // device; only the ids are copied). Advances the slot by toks.size(); the caller rolls back rejected positions.
+    std::vector<int32_t> verify_greedy(int slot, const std::vector<int32_t>& toks);
+    // serving decode: one token for each (slot, token) pair in one pass; device argmax, returns one id per row
+    std::vector<int32_t> step_greedy(const std::vector<std::pair<int, int32_t>>& batch);
+    // G1 (gate v3, CARTHAGE_GATE_DIGEST=1 only): fold the last pass's fp16 logits of R rows into h (native/digest.h)
+    uint64_t logits_digest(int R, uint64_t h);
+
+    bool use_graphs = true;
+    FILE* dump = nullptr;  // debug: hidden state [S, hidden] fp16 before every layer and after the last one
+    size_t weight_bytes() const { return blob_bytes_; }
+    void report_stream(FILE* f);  // profiling: when the expert stream started / ended relative to the pass
+    size_t vram_bytes() const;
+
+  private:
+    // step 5.2b-2: RMSNorm + activation quantisation fused into one launch (bit-identical); CARTHAGE_FUSE_NQ=0 disables
+    bool fuse_nq_ = [] { const char* e = std::getenv("CARTHAGE_FUSE_NQ"); return !(e && e[0] == '0'); }();
+    // step 5.2c F2 small-op fusions (bit-identical, tested in native/test_gemv_ref.cu): a = silu_mul + quantise,
+    // b = residual add + the next norm + quantise, c = per-head q / k norm + RoPE. CARTHAGE_F2 = letters to enable
+    // (default "abc"; "0" none) - diagnostic attribution only
+    const char* f2_ = [] { const char* e = std::getenv("CARTHAGE_F2"); return e ? e : "abc"; }();
+    bool f2a_ = strchr(f2_, 'a'), f2b_ = strchr(f2_, 'b'), f2c_ = strchr(f2_, 'c');
+    // step 5.2c PA1: prefill passes (> 16 rows, no sliding window) run attention with row tiles - each K / V row loaded
+    // once per tile, per-row arithmetic unchanged (bit-identical, native/test_prefill_attn.cu); CARTHAGE_PA1=0 disables
+    bool pa1_ = [] { const char* e = std::getenv("CARTHAGE_PA1"); return !(e && e[0] == '0'); }();
+    // O19 (results/step5/PREREG_O19.md): long-context single-row decode attention (split parts + merge; NOT
+    // byte-identical) at positions >= O19_MIN_POS; opt-in (CARTHAGE_O19=1). long_rows_ is set by stage_rows.
+    static constexpr int O19_MIN_POS = 1024;
+    bool o19_ = [] { const char* e = std::getenv("CARTHAGE_O19"); return e && e[0] == '1'; }();
+    bool long_rows_ = false;
+    float* o19_part_ = nullptr;
+    // O20 (results/step5/PREREG_O20.md): long-context MLA decode attention (DeepSeek-V2-Lite shape), positions >= 1,024
+    // (long_rows_); opt-in CARTHAGE_O20=1, NOT byte-identical; scratch allocated last, only when on
+    bool o20_ = [] { const char* e = std::getenv("CARTHAGE_O20"); return e && e[0] == '1'; }();
+    float* o20_scratch_ = nullptr;
+    // KV1 (2026-10-15): the dense KV cache stores each row permuted so a lane's dims are contiguous (one vector load per
+    // row in attention); same values and arithmetic (bit-identical, native/test_kv1_ref.cu); CARTHAGE_KV1=0 disables.
+    // Every writer (rope_kv*) and reader (decode / prefill attention) of kc_ / vc_ in forward() follows this flag.
+    bool kv1_ = [] { const char* e = std::getenv("CARTHAGE_KV1"); return !(e && e[0] == '0'); }();
+    // NQ1 (2026-10-15): add + RMSNorm + quantise with registers / shared memory instead of global re-reads (bit-identical,
+    // native/test_nq1_ref.cu); CARTHAGE_NQ1=0 disables
+    bool nq1_ = [] { const char* e = std::getenv("CARTHAGE_NQ1"); return !(e && e[0] == '0'); }();
+    // U06d (results/step5/PREREG_U06D.md, 2026-10-18): byte-identical latency cuts (native/test_u06d_ref.cu).
+    // -5 CARTHAGE_NQ_ILV: NQ1 with each warp's chunk quantisations interleaved (needs nq1_);
+    // -1 CARTHAGE_ATT_QFUSE: single-row decode attention + o_proj's activation quantiser in one launch (D 128)
+    // U06d ADOPTED 2026-10-18 (PREREG_U06D, quiet re-run): -5 x1.0025 CI [1.0019, 1.0029], -1 x1.0115 CI [1.0113, 1.0126]
+    // on the 0.6B, tokens identical every trial -> default ON (bit-identical by construction); =0 disables each.
+    // -6 ROPE_EARLY was x0.9999 (no gain) and is removed.
+    bool nq_ilv_ = [] { const char* e = std::getenv("CARTHAGE_NQ_ILV"); return !(e && e[0] == '0'); }();
+    bool att_qfuse_ = [] {  // off under CARTHAGE_QUANT=row (the per-row quantiser A/B: the fused one is the warp path)
+        const char* e = std::getenv("CARTHAGE_ATT_QFUSE"), *qm = std::getenv("CARTHAGE_QUANT");
+        return !(e && e[0] == '0') && !(qm && !strcmp(qm, "row"));
+    }();
+    // U06e (results/step5/PREREG_U06E.md, 2026-10-18): byte-identical, OPT-IN (native/test_u06d_ref.cu).
+    // -3 CARTHAGE_PAIR_SILUFUSE=1: silu_mul_quant folded into the gate + up pair GEMV (M == 1); the down GEMV reads
+    //    qa2_ / qxs2_ / qasum2_ (allocated LAST and only when on: the default allocation trace is unchanged). A/B on the
+    //    0.6B x1.0036 CI [1.0034, 1.0040], tokens identical -> a SERVING CONFIG of qwen3-0.6b-native (as O19 for the
+    //    3B), not a default (its extra buffers are outside the gate's fusion declarations). -2 ROPEFUSE was x0.935: removed.
+    bool pair_silufuse_ = [] { const char* e = std::getenv("CARTHAGE_PAIR_SILUFUSE"); return e && e[0] == '1'; }();
+    // GP1 research switch: distinct one-row W4/NC2 gate+up kernel that preloads packed words before unpack/DP4A.
+    bool pair_prefetch_ = [] { const char* e = std::getenv("CARTHAGE_PAIR_PREFETCH"); return e && e[0] == '1'; }();
+    // ORF1: O-projection + residual add + post-attention RMSNorm/quantise. Opt-in until the exactness and paired
+    // latency gates are complete; supported only by the one-row W4/N=1024 launcher.
+    bool o_resfuse_ = [] { const char* e = std::getenv("CARTHAGE_O_RESFUSE"); return e && e[0] == '1'; }();
+    // DRF1: down projection + residual add + the next layer's input norm/quantise (or final norm on the last layer).
+    bool d_resfuse_ = [] { const char* e = std::getenv("CARTHAGE_D_RESFUSE"); return e && e[0] == '1'; }();
+    // SK1 research switch: inter-CTA split of the eight defined-order K slices for the fused residual GEMV.  The
+    // separate epilogue replays the original t=0..7 FP32 reduction exactly.  Opt-in until reference/sanitizer/NCU and
+    // paired latency gates pass.
+    bool res_splitk_ = [] { const char* e = std::getenv("CARTHAGE_RES_SPLITK"); return e && e[0] == '1'; }();
+    int* resfuse_cnt_ = nullptr;
+    float* res_split_partial_ = nullptr;  // [8][hidden], only allocated for SK1
+    // HA1: exact W4 head GEMV + argmax. Opt-in until byte-identity, sanitizer and paired latency gates pass.
+    bool head_argmax_ = [] { const char* e = std::getenv("CARTHAGE_HEAD_ARGMAX"); return e && e[0] == '1'; }();
+    int* head_argmax_cnt_ = nullptr;
+    int32_t *qa2_ = nullptr, *qasum2_ = nullptr;
+    float* qxs2_ = nullptr;
+    int* silu_cnt_ = nullptr;
+    Config cfg_;
+    void release();  // frees every device / pinned resource (destructor, or a constructor that throws)
+    int n_slots_, max_len_, max_rows_;
+    std::vector<int> lens_;
+    // weights
+    void* arena_ = nullptr;
+    size_t blob_bytes_ = 0;
+    Linear lm_head_, embed_;
+    const __half *final_norm_ = nullptr, *rope_cos_ = nullptr, *rope_sin_ = nullptr;
+    int rope_len_ = 0;
+    std::vector<LayerW> layers_;
+    // KV cache: per layer [NS, KVH, L, D]
+    std::vector<__half*> kc_, vc_;
+    // activations
+    __half *x_ = nullptr, *h_ = nullptr, *qp_ = nullptr, *kp_ = nullptr, *vp_ = nullptr, *q_ = nullptr,
+           *att_ = nullptr, *g_ = nullptr, *u_ = nullptr, *m_ = nullptr, *y_ = nullptr, *logits_ = nullptr;
+    int32_t *qa_ = nullptr, *qasum_ = nullptr, *ids_ = nullptr, *argmax_ = nullptr;
+    float* qxs_ = nullptr;
+    int64_t *slot_ = nullptr, *pos_ = nullptr;
+    int64_t* host_rows_ = nullptr;  // pinned staging: [3][max_rows] (ids as int64, slot, pos)
+    // E2: embedding table in host RAM (untied W8 tables; CARTHAGE_EMBED_HOST=1): each pass gathers its tokens'
+    // columns ([K/4, S] int32 codes, [K/g, S] fp16 scales) and runs the same kernel on them (V = S, ids 0..S-1)
+    bool embed_host_ = false;
+    std::vector<int32_t> emb_qw_host_;
+    std::vector<uint16_t> emb_sc_host_;
+    int32_t *emb_qw_dev_ = nullptr, *emb_iota_ = nullptr, *emb_qw_stage_ = nullptr;
+    __half* emb_sc_dev_ = nullptr;
+    uint16_t* emb_sc_stage_ = nullptr;
+    int32_t* host_argmax_ = nullptr;
+    float* am_pv_ = nullptr;  // per-engine argmax scratch (two-stage reduction)
+    int* am_pi_ = nullptr;
+    __half *mqa_ = nullptr, *mq_ = nullptr, *mkv_ = nullptr, *mc_ = nullptr;  // MLA activations
+    // MoE
+    uint8_t* expert_buf_ = nullptr;                                  // GPU layers' experts, slot format
+    std::vector<void*> cpu_pinned_;                                  // CPU layers' experts (pinned CPU layout)
+    size_t expert_raw_bytes_ = 0;                                    // one expert in the CPU layout
+    size_t raw_off_[9] = {};                                         // gate/up/down w, s, o inside it
+    bool moe_sym_ = false;                                           // offsets not stored (= -8 * scale)
+    int moe_batch_min_ = 48;                                         // rows from which prompts take the GPU path
+    cudaStream_t cst_ = nullptr;                                     // expert streaming
+    // streaming ring (prompt path): CPU-layer experts are copied in execution order, continuously across layers, into
+    // ring_n_ slots; each layer consumes its experts in order (untouched ones just release their slot)
+    int ring_n_ = 32;
+    uint8_t* ring_raw_ = nullptr;
+    std::vector<cudaEvent_t> ring_ready_, ring_free_;
+    std::vector<std::pair<int, int>> jobs_;  // (layer, expert) in execution order for the current pass
+    size_t next_issue_ = 0, next_consume_ = 0;
+    uint8_t* stage_slot_[2] = {};           // slot-format conversion targets (alternating)
+    void ring_start();                      // plan and start this pass's expert stream (S >= moe_batch_min_)
+    void ring_issue();                      // issue copies while ring slots are free
+    int layer_index(const LayerW& L) const;
+    int *brow_ = nullptr, *host_brow_ = nullptr;
+    float *bw_ = nullptr, *host_bw_ = nullptr;
+    __half *bh_ = nullptr, *bexp_y_ = nullptr;
+    void moe_block_batch(const LayerW& L, const __half* h, int S);
+    void run_expert(const uint8_t* slot, const int* rows, const float* w, int n, const __half* h);
+    void shared_expert(const LayerW& L, const __half* h, __half* y, int M);
+    // MOE1: the same work split in two - compute (into moe_y16_ / bexp_y_, sg_) and the add into y
+    void shared_expert_compute(const LayerW& L, const __half* h, int M);
+    void shared_expert_add(const LayerW& L, __half* y, int M);
+    float *probs_ = nullptr, *rw_ = nullptr, *moe_y_ = nullptr, *moe_out_ = nullptr, *sg_ = nullptr;
+    int *ridx_ = nullptr, *meta_ = nullptr;
+    __half *moe_h_ = nullptr, *moe_y16_ = nullptr, *sh_g_ = nullptr, *sh_u_ = nullptr, *sh_m_ = nullptr;
+    int32_t *mqa2_ = nullptr, *mqasum2_ = nullptr;
+    float* mqxs2_ = nullptr;
+    int* host_meta_ = nullptr;
+    float *host_rw_ = nullptr, *host_moe_ = nullptr;
+    int* host_ridx_ = nullptr;
+    void moe_block(const LayerW& L, const __half* h, int S);  // y_ = routed experts (+ shared expert) of h
+    // HG1 (results/step5/PREREG_HG1.md): a one-row CPU-expert layer's experts run only after the next layer's head is
+    // queued; the GPU waits for them in wait_flag on a mapped flag. hg1_flush() runs the pending job (and must precede
+    // every host sync inside forward()); forward() flushes before it returns, so no job crosses a forward() call.
+    void cpu_experts(const LayerW& L, int M);  // CPU branch of moe_block on host_h -> host_out (routing on the host)
+    void hg1_flush();
+    const LayerW* hg1_L_ = nullptr;
+    int hg1_M_ = 0;
+    unsigned *hg1_flag_ = nullptr, *hg1_flag_dev_ = nullptr;  // [0] flag, [1] timeout error word
+    unsigned hg1_seq_ = 0;
+    cudaEvent_t hg1_ev_ = nullptr;
+    // NE1 (results/step5/PREREG_MOE6R.md, CARTHAGE_NE1=1): every MoE layer is a CPU layer (host copies of all
+    // experts); a VRAM cache of (layer, expert) blocks in the CPU layout serves one-row (HG1) decode through the
+    // exact NE1 kernels (kernels/carthage_ne1.cu) -> the output does not depend on the placement
+    bool ne1_ = false;
+    uint8_t* ne1_cache_ = nullptr;          // blocks of expert_raw_bytes_
+    int* ne1_tab_ = nullptr;                // device [layers][E] -> block or -1
+    std::vector<int> ne1_tab_h_;            // host copy
+    std::vector<int> ne1_layer_n_;          // resident experts per layer
+    int8_t* ne1_a_ = nullptr;
+    float *ne1_xs_ = nullptr, *ne1_as_ = nullptr, *ne1_g_ = nullptr, *ne1_u_ = nullptr, *ne1_y_ = nullptr;
+    float* ne1_hy_ = nullptr;               // pinned [k][H]: the resident experts' y of the pending row
+    cudaEvent_t ne1_ev_ = nullptr;          // after the D2H of ne1_hy_
+    bool ne1_pending_ = false;
+    long long ne1_hits_ = 0;                // routed experts served from the cache (reported at release)              // the pending HG1 job has GPU experts (wait ne1_ev_ before its combine)
+    void ne1_setup(double budget_mb);
+  public:
+    // CARTHAGE_MOE_PROF: ms in [routing sync wait, CPU experts, -, calls, batched GPU-layer experts, batched streamed
+    // (CPU-layer) experts incl. PCIe, batched shared experts]; the batched entries are timed with CUDA events (profiling
+    // only: each adds a sync)
+    FILE* route_dump = nullptr;  // if set: decode/verify-path MoE routing (top-k expert ids) is appended here
+    double moe_prof_[8] = {};
+    bool moe_prof_on_ = false;
+    cudaEvent_t copy_t0_ = nullptr, copy_t1_ = nullptr, pass_t0_ = nullptr;  // profiling: expert stream span
+  private:
+    const __half *rope_cos_l_ = nullptr, *rope_sin_l_ = nullptr;  // sliding-window layers' RoPE (Gemma 3)
+    float* logits32_ = nullptr;         // fp32 logits after logits_scaling / final soft-capping
+    cudaStream_t st_ = nullptr;
+    cudaEvent_t staged_ = nullptr;  // the last host->device copy out of host_rows_ has finished (reuse guard)
+    std::map<int, cudaGraphExec_t> graphs_;  // rows-per-pass -> captured decode/verify graph (logits for all rows)
+    // Opt-in forensic trace (CARTHAGE_STAGE_DEBUG=path.jsonl). It synchronizes and copies each logical stage, so it is
+    // strictly a correctness tool and automatically disables CUDA graphs. Normal execution pays only a null check.
+    FILE* stage_debug_ = nullptr;
+    // Debug/calibration only: exact A8 codes, scales and sums at selected MLP boundaries.
+    // It is opened only by CARTHAGE_QUANT_DUMP (normally through the qdump CLI).
+    FILE* quant_dump_ = nullptr;
+    uint64_t stage_debug_seq_ = 0;
+    uint64_t quant_dump_seq_ = 0;
+
+    void forward(int S, bool last_only);  // rows already staged in ids_/slot_/pos_
+    void debug_half(const char* stage, int layer, const __half* x, size_t n);
+    void debug_quant(const char* stage, uint32_t dump_stage, int layer, const int32_t* a, const float* xs,
+                     const int32_t* asum, int S, int K);
+    void linear(const Linear& L, const __half* x, __half* y, int S, bool rot);  // quantize + GEMV/GEMM
+    void linear_q(const Linear& L, __half* y, int S);                   // on the already-quantized qa_/qxs_/qasum_
+    void linear_q(const Linear& L, __half* y, int S, const int32_t* a, const float* xs, const int32_t* asum);  // U06d-3
+    void quantize(const __half* x, int S, int K, bool rot);
+    void stage_rows(const std::vector<int32_t>& ids, const std::vector<int64_t>& slots, const std::vector<int64_t>& pos);
+    void run_rows(int S, bool last_only);  // graph replay (S <= 8, logits for all rows) or eager forward
+    std::vector<float> logits_to_host(int R);
+};
+
+}  // namespace carthage

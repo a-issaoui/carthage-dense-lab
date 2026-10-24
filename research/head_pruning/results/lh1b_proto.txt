@@ -1,0 +1,12 @@
+GP 13 (prefix 832 of 1024 inputs): positions 768, argmax mismatches 0 | head+argmax median 492.5 us (p90 493.6) | pruned median 490.8 us (p10 480.3, p90 539.6) | saved median 1.8 us | survivors median 1091 p90 13196 max 86969
+rule: identical at all positions AND saved median >= 30 us -> DROP 
+GP 12 (prefix 768 of 1024 inputs): positions 768, argmax mismatches 0 | head+argmax median 492.4 us (p90 493.4) | pruned median 538.9 us (p10 473.5, p90 592.9) | saved median -46.4 us | survivors median 11522 p90 62527 max 142071
+rule: identical at all positions AND saved median >= 30 us -> DROP 
+GP 14 (prefix 896 of 1024 inputs): positions 768, argmax mismatches 0 | head+argmax median 492.2 us (p90 493.2) | pruned median 495.2 us (p10 493.7, p90 500.7) | saved median -3.0 us | survivors median 58 p90 1030 max 12821
+rule: identical at all positions AND saved median >= 30 us -> DROP 
+
+VERDICT (2026-10-11, rule written before the run): DROP. The exact bound is sound - argmax identical to the engine's
+head + argmax at all 768 real positions for every prefix (GP 12 / 13 / 14) - but the pruned path saves 1.8 us at the
+median (GP 13; p90 +46 us slower), -46 us (GP 12), -3 us (GP 14), against the >= 30 us bar. The 78-86 us of prefix
+room (lh1b_bench.txt) is eaten by the prefix kernel's extra writes (partials + P, ~3 MB), the per-row bound pass and
+the survivor tails (median 1,091 rows, p90 13,196 - scattered 4-byte words in 32-byte sectors). LH1 closed.

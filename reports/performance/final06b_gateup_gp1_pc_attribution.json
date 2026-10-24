@@ -1,0 +1,455 @@
+{
+  "buckets": {
+    "fused_epilogue_coordination": {
+      "barrier": 21,
+      "barrier_pct": 41.1764705882353,
+      "lg_throttle": 0,
+      "lg_throttle_pct": 0.0,
+      "long_scoreboard": 4,
+      "long_scoreboard_pct": 2.6143790849673203,
+      "samples": 47,
+      "samples_pct": 12.46684350132626
+    },
+    "gemv_body": {
+      "barrier": 30,
+      "barrier_pct": 58.8235294117647,
+      "lg_throttle": 77,
+      "lg_throttle_pct": 100.0,
+      "long_scoreboard": 149,
+      "long_scoreboard_pct": 97.38562091503267,
+      "samples": 330,
+      "samples_pct": 87.53315649867373
+    }
+  },
+  "fallback": "gemv_body",
+  "input": {
+    "path": "profiles/inference_only/final06b_gateup_gp1_candidate_source_ctx128.ncu-rep",
+    "sha256": "288c3e13da68a35f9d8920ed68e0c907b8c205765d1592e026e7eb8d2113ce23"
+  },
+  "kernel": "qgemv2_pair_silu_quant_prefetch_kernel",
+  "regions": [
+    {
+      "first": 1718,
+      "last": 1741,
+      "name": "fused_epilogue_coordination"
+    }
+  ],
+  "schema": "carthage.ncu_pc_attribution.v1",
+  "source_suffix": "kernels/carthage_qlinear.cu",
+  "top_pcs": {
+    "barrier": [
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 604,
+        "pc": "0x100052ce0f0",
+        "samples": 30,
+        "sass": "@P2  BRA 0x100052ce7c0"
+      },
+      {
+        "bucket": "fused_epilogue_coordination",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 1727,
+        "pc": "0x100052ce9d0",
+        "samples": 14,
+        "sass": "LDS.U R2, [RZ]"
+      },
+      {
+        "bucket": "fused_epilogue_coordination",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 1721,
+        "pc": "0x100052ce840",
+        "samples": 7,
+        "sass": "@P0  BRA 0x100052ce9b0"
+      }
+    ],
+    "lg_throttle": [
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 530,
+        "pc": "0x100052cd4b0",
+        "samples": 12,
+        "sass": "LDG.E.128.CONSTANT.SYS R12, [R40+-0x20]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 530,
+        "pc": "0x100052cdaa0",
+        "samples": 8,
+        "sass": "LDG.E.128.CONSTANT.SYS R24, [R40+0x10]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 527,
+        "pc": "0x100052cd550",
+        "samples": 7,
+        "sass": "@!P2 LDG.E.CONSTANT.SYS R57, [R18+0x80]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 533,
+        "pc": "0x100052cdb00",
+        "samples": 6,
+        "sass": "LDG.E.CONSTANT.SYS R15, [R42]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 527,
+        "pc": "0x100052cd510",
+        "samples": 5,
+        "sass": "@!P2 LDG.E.CONSTANT.SYS R27, [R22+0x80]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 527,
+        "pc": "0x100052cd540",
+        "samples": 5,
+        "sass": "@!P0 LDG.E.CONSTANT.SYS R26, [R18]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 527,
+        "pc": "0x100052cd850",
+        "samples": 5,
+        "sass": "@!P0 LDG.E.CONSTANT.SYS R0, [R52]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 527,
+        "pc": "0x100052cd8f0",
+        "samples": 5,
+        "sass": "@!P0 LDG.E.CONSTANT.SYS R49, [R58]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 527,
+        "pc": "0x100052cd8e0",
+        "samples": 4,
+        "sass": "@!P2 LDG.E.CONSTANT.SYS R48, [R54+0x80]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 530,
+        "pc": "0x100052cd890",
+        "samples": 3,
+        "sass": "LDG.E.128.CONSTANT.SYS R16, [R40+-0x10]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 527,
+        "pc": "0x100052cd8b0",
+        "samples": 3,
+        "sass": "@!P0 LDG.E.CONSTANT.SYS R47, [R54]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 527,
+        "pc": "0x100052cd910",
+        "samples": 3,
+        "sass": "@!P0 LDG.E.CONSTANT.SYS R51, [R22]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 534,
+        "pc": "0x100052cdac0",
+        "samples": 3,
+        "sass": "LDG.E.CONSTANT.SYS R12, [R4]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 527,
+        "pc": "0x100052cd4e0",
+        "samples": 2,
+        "sass": "@!P0 LDG.E.CONSTANT.SYS R60, [R22]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 530,
+        "pc": "0x100052cd990",
+        "samples": 2,
+        "sass": "LDG.E.128.CONSTANT.SYS R20, [R40]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 506,
+        "pc": "0x100052cd120",
+        "samples": 1,
+        "sass": "@!P0 LDG.E.U16.CONSTANT.SYS R14, [R4]"
+      }
+    ],
+    "long_scoreboard": [
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 541,
+        "pc": "0x100052cd9a0",
+        "samples": 39,
+        "sass": "LOP3.LUT R59, R60, 0xf0f0f0f, RZ, 0xc0, !PT"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 360,
+        "pc": "0x100052cda30",
+        "samples": 33,
+        "sass": "LOP3.LUT R12, R26, 0xf0f0f0f, RZ, 0xc0, !PT"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 534,
+        "pc": "0x100052cdf50",
+        "samples": 28,
+        "sass": "I2F R12, R12"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 506,
+        "pc": "0x100052cd1d0",
+        "samples": 19,
+        "sass": "HADD2.F32 R35, R4.H0_H0, -RZ.H0_H0"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/usr/local/cuda-13.2/targets/x86_64-linux/include/sm_61_intrinsics.hpp",
+        "line": 81,
+        "pc": "0x100052cdeb0",
+        "samples": 7,
+        "sass": "IDP.4A.S8.S8 R13, R24, R53, R13"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 506,
+        "pc": "0x100052cd180",
+        "samples": 6,
+        "sass": "@!P0 HADD2.F32 R31, R14.H0_H0, -RZ.H0_H0"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/usr/local/cuda-13.2/targets/x86_64-linux/include/cuda_fp16.hpp",
+        "line": 778,
+        "pc": "0x100052cef80",
+        "samples": 5,
+        "sass": "HADD2.F32 R12, R8.H0_H0, -RZ.H0_H0"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 527,
+        "pc": "0x100052cd610",
+        "samples": 3,
+        "sass": "IMAD.WIDE.U32 R18, R6, R23, R16"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 530,
+        "pc": "0x100052cd990",
+        "samples": 3,
+        "sass": "LDG.E.128.CONSTANT.SYS R20, [R40]"
+      },
+      {
+        "bucket": "fused_epilogue_coordination",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 1735,
+        "pc": "0x100052ceaf0",
+        "samples": 3,
+        "sass": "HADD2.F32 R8, R2.H0_H0, -RZ.H0_H0"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/usr/local/cuda-13.2/targets/x86_64-linux/include/cuda_fp16.hpp",
+        "line": 778,
+        "pc": "0x100052ced80",
+        "samples": 3,
+        "sass": "HADD2.F32 R12, R12.H0_H0, -RZ.H0_H0"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 541,
+        "pc": "0x100052cd9b0",
+        "samples": 1,
+        "sass": "LOP3.LUT R61, R27, 0xf0f0f0f, RZ, 0xc0, !PT"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 510,
+        "pc": "0x100052cde50",
+        "samples": 1,
+        "sass": "IADD3 R4, P4, R4, 0x4, RZ"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 510,
+        "pc": "0x100052cde70",
+        "samples": 1,
+        "sass": "IADD3 R42, P5, R42, 0x4, RZ"
+      },
+      {
+        "bucket": "fused_epilogue_coordination",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 1737,
+        "pc": "0x100052cecd0",
+        "samples": 1,
+        "sass": "HADD2.F32 R9, R9.H0_H0, -RZ.H0_H0"
+      }
+    ],
+    "samples": [
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 541,
+        "pc": "0x100052cd9a0",
+        "samples": 39,
+        "sass": "LOP3.LUT R59, R60, 0xf0f0f0f, RZ, 0xc0, !PT"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 360,
+        "pc": "0x100052cda30",
+        "samples": 33,
+        "sass": "LOP3.LUT R12, R26, 0xf0f0f0f, RZ, 0xc0, !PT"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 604,
+        "pc": "0x100052ce0f0",
+        "samples": 30,
+        "sass": "@P2  BRA 0x100052ce7c0"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 534,
+        "pc": "0x100052cdf50",
+        "samples": 28,
+        "sass": "I2F R12, R12"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 506,
+        "pc": "0x100052cd1d0",
+        "samples": 19,
+        "sass": "HADD2.F32 R35, R4.H0_H0, -RZ.H0_H0"
+      },
+      {
+        "bucket": "fused_epilogue_coordination",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 1727,
+        "pc": "0x100052ce9d0",
+        "samples": 14,
+        "sass": "LDS.U R2, [RZ]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 530,
+        "pc": "0x100052cd4b0",
+        "samples": 12,
+        "sass": "LDG.E.128.CONSTANT.SYS R12, [R40+-0x20]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 1702,
+        "pc": "0x100052ccc00",
+        "samples": 10,
+        "sass": "IMAD.MOV.U32 R1, RZ, RZ, c[0x0][0x28]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 530,
+        "pc": "0x100052cdaa0",
+        "samples": 9,
+        "sass": "LDG.E.128.CONSTANT.SYS R24, [R40+0x10]"
+      },
+      {
+        "bucket": "fused_epilogue_coordination",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 1718,
+        "pc": "0x100052ce7f0",
+        "samples": 8,
+        "sass": "ERRBAR"
+      },
+      {
+        "bucket": "fused_epilogue_coordination",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 1721,
+        "pc": "0x100052ce840",
+        "samples": 8,
+        "sass": "@P0  BRA 0x100052ce9b0"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 527,
+        "pc": "0x100052cd550",
+        "samples": 7,
+        "sass": "@!P2 LDG.E.CONSTANT.SYS R57, [R18+0x80]"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/usr/local/cuda-13.2/targets/x86_64-linux/include/sm_61_intrinsics.hpp",
+        "line": 81,
+        "pc": "0x100052cdeb0",
+        "samples": 7,
+        "sass": "IDP.4A.S8.S8 R13, R24, R53, R13"
+      },
+      {
+        "bucket": "fused_epilogue_coordination",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 1728,
+        "pc": "0x100052cea10",
+        "samples": 7,
+        "sass": "ERRBAR"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 506,
+        "pc": "0x100052cd180",
+        "samples": 6,
+        "sass": "@!P0 HADD2.F32 R31, R14.H0_H0, -RZ.H0_H0"
+      },
+      {
+        "bucket": "gemv_body",
+        "file": "/home/anarchy/Dev/nvidia/kernels/carthage_qlinear.cu",
+        "line": 527,
+        "pc": "0x100052cd540",
+        "samples": 6,
+        "sass": "@!P0 LDG.E.CONSTANT.SYS R26, [R18]"
+      }
+    ]
+  },
+  "totals": {
+    "barrier": 51,
+    "lg_throttle": 77,
+    "long_scoreboard": 153,
+    "samples": 377
+  }
+}

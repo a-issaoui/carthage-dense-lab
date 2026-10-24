@@ -1,0 +1,10 @@
+POWER: tuned=m3-balanced EPP=performance (run: compute-sanitizer --tool memcheck --error-exitcode 99 ./build/test_gemv_ref)
+========= COMPUTE-SANITIZER
+TRI1/TRI2 fused vs separate: 0 / 2 cases differ
+HA2/HA3 head GEMV+argmax NC2/NC4 vs plain: 0 / 80 cases mismatch
+contraction-order-sensitive outputs: 5332 / 5695488 (test power; must be > 0)
+gemv reference: 0 / 608 cases mismatch
+quantizer hash 440ab5a24e08a570
+fused norm+quantise vs unfused: 0 mismatching buffers / 96
+F2 fused vs unfused: 0 mismatching buffers / 770
+========= ERROR SUMMARY: 0 errors

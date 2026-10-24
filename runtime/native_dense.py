@@ -1,0 +1,227 @@
+"""ctypes binding of the fast dense engine (build/libcarthage_dense.so, results/step5/PREREG_EC1.md): no PyTorch involved.
+
+    eng = NativeDense("models/cbin/qwen2.5-1.5b-served.cbin")
+    n, stats = eng.stream(prompt_ids, max_new=128, stop_ids={151645}, on_token=lambda t: True)
+"""
+import ctypes
+import json
+import os
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LIB = os.environ.get("CARTHAGE_DENSE_LIB", os.path.join(ROOT, "build", "libcarthage_dense.so"))  # override: mutant tests
+# OpenMP settings (MoE CPU experts; unused by dense models) from the machine's tuning entry, else L0 (HWT1b,
+# docs/HWTUNE.md); caller-set OMP_* win. OpenMP reads them when the library is loaded, so _load() applies them first - for the
+# model being created (entries can be scoped per model, HWT2 item 1); a later model / engine in the same process keeps them.
+from runtime.hw import apply_omp, undo_omp  # noqa: E402
+
+_TOKEN_CB = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int32, ctypes.c_void_p)
+_lib = None
+FINISH = {0: "length", 1: "stop", 2: "callback", 3: "context"}
+ABI_VERSION = 5
+
+
+def _load(model=None):
+    global _lib
+    if _lib is None:
+        added = apply_omp("carthage", LIB, model)
+        try:
+            return _load_lib()
+        except BaseException:
+            undo_omp(added)
+            raise
+    apply_omp("carthage", LIB, model)  # already loaded: only the stderr note if another model / engine comes later
+    return _lib
+
+
+def _load_lib():
+    global _lib
+    if _lib is None:
+        if "CARTHAGE_DENSE_LIB" not in os.environ:  # a mutant-test override is unstamped by design
+            from runtime.lib_stamp import require_current
+            require_current(LIB)
+        lib = ctypes.CDLL(LIB)
+        lib.cdense_abi_version.restype = ctypes.c_int
+        lib.cdense_abi_version.argtypes = []
+        if lib.cdense_abi_version() != ABI_VERSION:  # never cache a rejected library (Codex EC1 code r1 #1)
+            raise RuntimeError(f"{LIB}: ABI version {lib.cdense_abi_version()} != {ABI_VERSION} (rebuild)")
+        _lib = lib
+        _lib.cdense_create.restype = ctypes.c_void_p
+        _lib.cdense_create.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+        _lib.cdense_destroy.argtypes = [ctypes.c_void_p]
+        _lib.cdense_draft_counts.restype = ctypes.c_int
+        _lib.cdense_draft_counts.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_longlong)]
+        _lib.cdense_vocab.restype = ctypes.c_int
+        _lib.cdense_vocab.argtypes = [ctypes.c_void_p]
+        _lib.cdense_device_cc.restype = ctypes.c_int
+        _lib.cdense_device_cc.argtypes = []
+        _lib.cdense_set_reuse.restype = ctypes.c_int
+        _lib.cdense_set_reuse.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+        _lib.cdense_set_draft.restype = ctypes.c_int
+        _lib.cdense_set_draft.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+        _lib.cdense_set_draft_reuse.restype = ctypes.c_int
+        _lib.cdense_set_draft_reuse.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        _lib.cdense_set_draft_merge.restype = ctypes.c_int
+        _lib.cdense_set_draft_merge.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        _lib.cdense_debug_generate.restype = ctypes.c_int
+        _lib.cdense_debug_generate.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_int,
+                                               ctypes.POINTER(ctypes.c_int32), ctypes.POINTER(ctypes.c_float),
+                                               ctypes.c_char_p, ctypes.c_int]
+        _lib.cdense_prefill_logits.restype = ctypes.c_int
+        _lib.cdense_prefill_logits.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int,
+                                               ctypes.POINTER(ctypes.c_float), ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+        _lib.cdense_stream.restype = ctypes.c_int
+        _lib.cdense_stream.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_int,
+                                       ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_float, ctypes.c_float,
+                                       ctypes.c_ulonglong, _TOKEN_CB, ctypes.c_void_p, ctypes.POINTER(ctypes.c_double),
+                                       ctypes.c_char_p, ctypes.c_int]
+    return _lib
+
+
+def available() -> bool:
+    return os.path.exists(LIB)
+
+
+# EC1 v1 build / GPU lock (results/step5/PREREG_EC1V1.md Amendment 1 #9): 64-row prompt reuse is exact only where the
+# exactness suite passed - the library's loaded-code hash + the GPU compute capability recorded by
+# tools/ec1v1_validate.py. Anything else (mismatch, missing record, identity unavailable) falls back to 512-row reuse,
+# which is exact by construction (identical prefill partition).
+VALIDATED = os.path.join(ROOT, "results", "step5", "ec1v1", "validated_identity.json")
+
+
+def current_identity() -> Dict[str, object]:
+    import sys
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import loaded_hash
+    return {"lib_loaded_hash": loaded_hash.loaded_hash(LIB), "device_cc": int(_load().cdense_device_cc())}
+
+
+def effective_reuse(requested: int, identity_fn=current_identity, validated_path: str = VALIDATED) -> Tuple[int, str]:
+    """(alignment to use, reason). Only a request for 64 is ever changed, and only downwards to 512."""
+    if requested != 64:
+        return requested, "as requested"
+    try:
+        with open(validated_path) as f:
+            ok = json.load(f)
+        cur = identity_fn()
+    except Exception as e:  # unavailable identity or record: never the unvalidated path
+        return 512, f"64-row reuse not validated here ({type(e).__name__}: {e}) -> 512"
+    if cur.get("lib_loaded_hash") != ok.get("lib_loaded_hash") or cur.get("device_cc") != ok.get("device_cc"):
+        return 512, f"64-row reuse validated for {ok.get('lib_loaded_hash', '?')[:12]} / sm_{ok.get('device_cc')}, " \
+                    f"this is {str(cur.get('lib_loaded_hash'))[:12]} / sm_{cur.get('device_cc')} -> 512"
+    return 64, "validated build + GPU"
+
+
+class NativeDense:
+    def __init__(self, cbin: str, max_len: int = 2048):
+        self._lib = lib = _load(cbin)
+        err = ctypes.create_string_buffer(512)
+        self._h = lib.cdense_create(cbin.encode(), max_len, err, 512)
+        if not self._h:
+            raise RuntimeError(f"native dense engine: {err.value.decode()}")
+        self.max_len = max_len
+        self.vocab = lib.cdense_vocab(self._h)
+
+    def draft_counts(self) -> Tuple[int, int, int]:
+        """(passes, drafted, accepted) of draft-model speculation since creation (T3: proves the draft ran)."""
+        out = (ctypes.c_longlong * 3)()
+        if self._lib.cdense_draft_counts(self._h, out) != 0:
+            raise RuntimeError("draft_counts failed")
+        return int(out[0]), int(out[1]), int(out[2])
+
+    def stream(self, ids: List[int], max_new: int, stop_ids: Iterable[int] = (), temperature: float = 0.0,
+               top_p: float = 1.0, seed: int = 0,
+               on_token: Callable[[int], bool] = lambda t: True) -> Tuple[int, Dict[str, object]]:
+        """Generates up to max_new tokens (greedy = the certified session sequence when temperature <= 0), calling
+        on_token(token) for each; on_token returns False to stop. A stop id ends generation and is not passed on.
+        Returns (tokens passed to on_token, stats)."""
+        if self._h is None:
+            raise RuntimeError("engine closed")
+        arr = (ctypes.c_int32 * len(ids))(*ids)
+        stops = list(stop_ids)
+        sarr = (ctypes.c_int32 * max(1, len(stops)))(*stops)
+        stats = (ctypes.c_double * 7)()
+        err = ctypes.create_string_buffer(512)
+        failure: List[BaseException] = []
+
+        def cb(tok, _user):
+            try:
+                return 1 if on_token(int(tok)) else 0
+            except BaseException as e:  # never let a Python exception unwind through C++
+                failure.append(e)
+                return 0
+        cfn = _TOKEN_CB(cb)
+        n = self._lib.cdense_stream(self._h, arr, len(ids), max_new, sarr, len(stops), temperature, top_p, seed or 0, cfn,
+                               None, stats, err, 512)
+        if failure:
+            raise failure[0]
+        if n < 0:
+            raise RuntimeError(f"native dense engine: {err.value.decode()}")
+        return n, {"prefill_ms": stats[0], "decode_ms": stats[1], "finish": FINISH.get(int(stats[2]), "?"),
+                   "emitted": int(stats[3]), "reused": int(stats[4]), "prompt": int(stats[5]),
+                   "draft_reused": int(stats[6])}
+
+    def set_reuse(self, align: int, unsafe_tail: bool = False) -> None:
+        """EC1 v1 prompt reuse, RAW: 0 off (default, = v0), 64 or 512 - no build / GPU lock (tests, validation).
+        unsafe_tail is the TEST-ONLY mutant. Serving uses set_reuse_locked()."""
+        if self._lib.cdense_set_reuse(self._h, int(align), 1 if unsafe_tail else 0) != 0:
+            raise ValueError(f"unsupported reuse alignment {align}")
+
+    def set_draft(self, draft_cbin: Optional[str], k: int) -> None:
+        """DD1P: attach a draft model (loaded once; None keeps the loaded one) and set K (0 = plain decoding). Greedy
+        streams then use exact draft-model speculation (same tokens as plain greedy); sampled streams decode plainly."""
+        err = ctypes.create_string_buffer(512)
+        if self._lib.cdense_set_draft(self._h, draft_cbin.encode() if draft_cbin else None, k, err, 512) != 0:
+            raise RuntimeError(f"native dense engine: set_draft: {err.value.decode()}")
+
+    def set_draft_reuse(self, on: bool) -> None:
+        """DPR (results/step5/PREREG_DPR.md): keep the draft's KV across requests (rolled back to the longest common
+        prefix with the next prompt). Exact: draft numerics never reach the output. Any call drops the kept cache."""
+        if self._lib.cdense_set_draft_reuse(self._h, 1 if on else 0) != 0:
+            raise RuntimeError("native dense engine: set_draft_reuse failed")
+
+    def set_draft_merge(self, on: bool) -> None:
+        """DC1 (results/step5/PREREG_DC1.md): merge the draft's catch-up into its first step (default on); off = DD1P's
+        classic loop. Draft-only: the tokens are the same either way."""
+        if self._lib.cdense_set_draft_merge(self._h, 1 if on else 0) != 0:
+            raise RuntimeError("native dense engine: set_draft_merge failed")
+
+    def set_reuse_locked(self, requested: int) -> Tuple[int, str]:
+        """Serving: the requested alignment through the build / GPU lock (64 -> 512 unless validated here)."""
+        align, why = effective_reuse(int(requested))
+        self.set_reuse(align)
+        return align, why
+
+    def debug_generate(self, ids: List[int], steps: int):
+        """TEST ONLY: prepare the prompt exactly as stream() does (reuse included), then `steps` greedy tokens through
+        step(). Returns (rows reused, tokens, logits bytes of [steps + 1][vocab] fp32)."""
+        arr = (ctypes.c_int32 * len(ids))(*ids)
+        toks = (ctypes.c_int32 * max(1, steps))()
+        lg = (ctypes.c_float * ((steps + 1) * self.vocab))()
+        err = ctypes.create_string_buffer(512)
+        k = self._lib.cdense_debug_generate(self._h, arr, len(ids), steps, toks, lg, err, 512)
+        if k < 0:
+            raise RuntimeError(f"native dense engine: {err.value.decode()}")
+        return k, list(toks)[:steps], bytes(lg)
+
+    def prefill_logits(self, ids: List[int]) -> List[float]:
+        """fp32 logits of the token after ids (fresh sequence)."""
+        if self._h is None:
+            raise RuntimeError("engine closed")
+        arr = (ctypes.c_int32 * len(ids))(*ids)
+        out = (ctypes.c_float * self.vocab)()
+        err = ctypes.create_string_buffer(512)
+        if self._lib.cdense_prefill_logits(self._h, arr, len(ids), out, self.vocab, err, 512) < 0:
+            raise RuntimeError(f"native dense engine: {err.value.decode()}")
+        return list(out)
+
+    def close(self):
+        if self._h is not None:
+            self._lib.cdense_destroy(self._h)
+            self._h = None
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass

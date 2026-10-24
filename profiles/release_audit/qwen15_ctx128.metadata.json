@@ -1,0 +1,33 @@
+{
+  "command": [
+    "nsys",
+    "profile",
+    "--force-overwrite=true",
+    "--capture-range=cudaProfilerApi",
+    "--trace=cuda,nvtx,osrt",
+    "--cuda-graph-trace=node",
+    "--sample=none",
+    "--output",
+    "/home/anarchy/Dev/nvidia/profiles/release_audit/qwen15_ctx128",
+    "/home/anarchy/Dev/nvidia/build/carthage-native",
+    "decodeprof",
+    "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-w4g64-v8-vdown-head8.cbin",
+    "128",
+    "16"
+  ],
+  "context": 128,
+  "cwd": "/home/anarchy/Dev/nvidia",
+  "environment": {},
+  "host": "localhost.localdomain",
+  "kernel_filter": null,
+  "launch_count": null,
+  "launch_skip": null,
+  "mode": "decodeprof",
+  "model": "models/cbin/qwen2.5-1.5b-w4g64-v8-vdown-head8.cbin",
+  "platform": "Linux-6.12.0-211.47.1.el10_2.x86_64-x86_64-with-glibc2.39",
+  "returncode": 143,
+  "rows": 1,
+  "timestamp_utc": "2026-10-20T15:42:05.468029+00:00",
+  "tool": "nsys",
+  "tool_version": "NVIDIA Nsight Systems version 2025.6.3.343-256337165561v0"
+}

@@ -1,0 +1,259 @@
+{
+  "meta": {
+    "date": "2026-10-19 00:17:17",
+    "seed": 20261019,
+    "rows_per_domain": 256,
+    "torch": "2.11.0+cu130",
+    "cuda": "13.0",
+    "device": "NVIDIA GeForce GTX 1650"
+  },
+  "summary": {
+    "checks": 14,
+    "passed": 14,
+    "failed": 0,
+    "failures": []
+  },
+  "checks": [
+    {
+      "stage": "input.weight_matches_checkpoint_bf16",
+      "pass": true,
+      "shape": [
+        1024,
+        3072
+      ],
+      "checkpoint_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+      "saved_sha256": "d86e997afaa4d28c07f58d1df2eb9638d025a2e005ac0582bfad69203166004e"
+    },
+    {
+      "stage": "input.manifest_shape_and_count",
+      "pass": true,
+      "manifest": {
+        "layer": 14,
+        "proj": "mlp.down_proj",
+        "K": 3072,
+        "N": 1024,
+        "seq_len": 512,
+        "calib_seqs": {
+          "prose": 128,
+          "code": 128,
+          "math": 128,
+          "multi": 128
+        },
+        "calib_tokens": 262144,
+        "eval_seqs": {
+          "prose": 16,
+          "code": 16,
+          "math": 16,
+          "multi": 16,
+          "wt2test": 16
+        },
+        "seed": 0,
+        "model": "/home/anarchy/Dev/gpu/models/Qwen3-0.6B",
+        "reference": "BF16 weights, fp32 compute"
+      }
+    },
+    {
+      "stage": "input.document_disjoint_splits",
+      "pass": true,
+      "domains": {
+        "prose": {
+          "calib_docs": 569,
+          "eval_docs": 60,
+          "overlap": 0,
+          "rule_mismatches": 0
+        },
+        "code": {
+          "calib_docs": 5428,
+          "eval_docs": 572,
+          "overlap": 0,
+          "rule_mismatches": 0
+        },
+        "math": {
+          "calib_docs": 6721,
+          "eval_docs": 752,
+          "overlap": 0,
+          "rule_mismatches": 0
+        },
+        "multi": {
+          "calib_docs": 549,
+          "eval_docs": 51,
+          "overlap": 0,
+          "rule_mismatches": 0
+        }
+      }
+    },
+    {
+      "stage": "calibration.covariance_internal_consistency",
+      "pass": true,
+      "dtype": "torch.float64",
+      "construction": "FP32 x.T@x, then FP64 accumulation",
+      "diag_max_abs": 1.867761834084547e-07,
+      "diag_max_rel": 1.435410215286873e-07,
+      "symmetry_max_abs": 0.0,
+      "tokens": 262144
+    },
+    {
+      "stage": "transform.hadamard_dense_vs_butterfly",
+      "pass": true,
+      "max_abs": 7.450580596923828e-09,
+      "relative_l2": 2.210468030838797e-09,
+      "roundtrip_max_abs": 1.043081283569336e-07,
+      "values": 3145728
+    },
+    {
+      "stage": "transform.production_rotated_quantizer_vs_independent_math",
+      "pass": true,
+      "activation_values": 786432,
+      "q_mismatches": 1,
+      "sum_mismatches": 1,
+      "scale_bit_mismatches": 550,
+      "scale_max_abs": 1.862645149230957e-09
+    },
+    {
+      "stage": "format.all_artifacts_physical_and_deterministic",
+      "pass": true,
+      "artifacts": {
+        "asym_rtn": {
+          "sha256": "9b8fdba5bf2372d9f205028dfde9df9010fe7e231bb1efa51c9bcd7643f0b64d",
+          "physical_bytes": 1376320,
+          "expected_bytes": 1376320,
+          "serialized_bpw": 3.5001627604166665,
+          "codes_min": 0,
+          "codes_max": 7,
+          "deterministic_rewrite": true
+        },
+        "asym_had_rtn": {
+          "sha256": "d28f8cf9cf00c094d5e87d4f795739c40f85681f88f8cd54439bdef26928239b",
+          "physical_bytes": 1376320,
+          "expected_bytes": 1376320,
+          "serialized_bpw": 3.5001627604166665,
+          "codes_min": 0,
+          "codes_max": 7,
+          "deterministic_rewrite": true
+        },
+        "asym_cal_diag": {
+          "sha256": "c2485d1d8321c061a7de24df8929805022ad883266794ab8d8cdddfd928d5e31",
+          "physical_bytes": 1376320,
+          "expected_bytes": 1376320,
+          "serialized_bpw": 3.5001627604166665,
+          "codes_min": 0,
+          "codes_max": 7,
+          "deterministic_rewrite": true
+        },
+        "asym_cal_had": {
+          "sha256": "3da3171785e3cb04116765bc313815292bb97d23071b11b038376e95e43515cb",
+          "physical_bytes": 1376320,
+          "expected_bytes": 1376320,
+          "serialized_bpw": 3.5001627604166665,
+          "codes_min": 0,
+          "codes_max": 7,
+          "deterministic_rewrite": true
+        },
+        "asym_local_gptq": {
+          "sha256": "9e0d0dadec2fdef08f3cb346c967a1dfe26c0838893776be032b25026176570e",
+          "physical_bytes": 1376320,
+          "expected_bytes": 1376320,
+          "serialized_bpw": 3.5001627604166665,
+          "codes_min": 0,
+          "codes_max": 7,
+          "deterministic_rewrite": true
+        }
+      }
+    },
+    {
+      "stage": "quantizer.real_rtn_exact_reproduction",
+      "pass": true,
+      "code_mismatches": 0,
+      "scale_bit_mismatches": 0,
+      "offset_bit_mismatches": 0
+    },
+    {
+      "stage": "format.real_packing_scalar_decode_100k",
+      "pass": true,
+      "sampled_codes": 100000,
+      "mismatches": 0
+    },
+    {
+      "stage": "optimizer.calibrated_grid_exact_reproduction_and_improvement",
+      "pass": true,
+      "rtn_diagonal_objective": 7.912070342226782,
+      "calibrated_diagonal_objective": 5.31924120436936,
+      "ratio": 0.6722944784730399,
+      "code_mismatches": 0
+    },
+    {
+      "stage": "optimizer.local_gptq_real_slice_replay_and_objective",
+      "pass": true,
+      "replayed_codes": 576,
+      "code_mismatches": 0,
+      "calibrated_local_cov_objective": 5.308527091704393,
+      "gptq_local_cov_objective": 5.063962824956296,
+      "ratio": 0.9539299201975863,
+      "scope": "within each serialized group only; cross-group covariance is not compensated"
+    },
+    {
+      "stage": "mixed.block_selection_and_byte_budget",
+      "pass": true,
+      "budget_bytes": 1474560,
+      "w4_block_fraction": 0.23421223958333334,
+      "w4_blocks": 11512,
+      "total_blocks": 49152,
+      "serialized_bytes_calculated": 1474560,
+      "bpw": 3.75,
+      "mask_bpw": 0.015625,
+      "mixed_finite": true
+    },
+    {
+      "stage": "activation.saved_fp16_to_python_artifact_exact",
+      "pass": true,
+      "shapes": {
+        "down": {
+          "q_mismatches": 0,
+          "sum_mismatches": 0,
+          "scale_bit_mismatches": 0,
+          "values": 24576
+        },
+        "gate": {
+          "q_mismatches": 0,
+          "sum_mismatches": 0,
+          "scale_bit_mismatches": 0,
+          "values": 8192
+        },
+        "up": {
+          "q_mismatches": 0,
+          "sum_mismatches": 0,
+          "scale_bit_mismatches": 0,
+          "values": 8192
+        },
+        "q": {
+          "q_mismatches": 0,
+          "sum_mismatches": 0,
+          "scale_bit_mismatches": 0,
+          "values": 8192
+        },
+        "k": {
+          "q_mismatches": 0,
+          "sum_mismatches": 0,
+          "scale_bit_mismatches": 0,
+          "values": 8192
+        },
+        "o": {
+          "q_mismatches": 0,
+          "sum_mismatches": 0,
+          "scale_bit_mismatches": 0,
+          "values": 16384
+        }
+      }
+    },
+    {
+      "stage": "metrics.sampled_real_heldout_ordering",
+      "pass": true,
+      "rows": 1280,
+      "aggregate_energy": {
+        "rtn": 0.0477397612840675,
+        "cal": 0.031853237453870975,
+        "gptq": 0.03037417770554624
+      }
+    }
+  ]
+}

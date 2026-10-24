@@ -1,0 +1,62 @@
+{
+  "bad_quant_records": 0,
+  "comparison": {
+    "config_equal": true,
+    "mismatches": 0,
+    "path": "reports/debug/release_audit/qwen3b_trace2.jsonl",
+    "record_count_equal": true
+  },
+  "config": {
+    "att_qfuse": true,
+    "d_resfuse": false,
+    "f2a": true,
+    "f2b": true,
+    "f2c": true,
+    "fuse_nq": true,
+    "head_argmax": false,
+    "hidden": 2048,
+    "intermediate": 11008,
+    "kv1": true,
+    "layers": 36,
+    "max_rows": 512,
+    "model_type": "qwen2",
+    "nq1": true,
+    "nq_ilv": true,
+    "o_resfuse": false,
+    "pair_silufuse": false,
+    "record": "config",
+    "trace_version": 2,
+    "vocab": 151936
+  },
+  "errors": [],
+  "nonfinite_records": 0,
+  "quant_records": 145,
+  "quant_stage_counts": {
+    "attention_input_quant": 36,
+    "attention_output_quant": 36,
+    "final_norm_quant": 1,
+    "mlp_activation_quant": 36,
+    "mlp_input_quant": 36
+  },
+  "records": 581,
+  "row_records": 1,
+  "stage_counts": {
+    "attention": 36,
+    "attention_projection": 36,
+    "attention_residual": 36,
+    "embedding": 1,
+    "final_norm": 1,
+    "k_projection": 36,
+    "layer_input": 36,
+    "layer_output": 36,
+    "logits": 1,
+    "mlp_activation": 36,
+    "mlp_down": 36,
+    "mlp_gate": 36,
+    "mlp_up": 36,
+    "q_projection": 36,
+    "v_projection": 36
+  },
+  "tensor_records": 435,
+  "trace": "reports/debug/release_audit/qwen3b_trace1.jsonl"
+}

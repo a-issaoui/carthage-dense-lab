@@ -1,0 +1,58 @@
+{
+  "complete": true,
+  "metadata": {
+    "cwd": "/home/anarchy/Dev/nvidia",
+    "decode_tokens": 32,
+    "environment": {},
+    "gpu": {
+      "command": [
+        "nvidia-smi",
+        "--query-gpu=name,driver_version,memory.total,clocks.mem",
+        "--format=csv,noheader,nounits"
+      ],
+      "output": "NVIDIA GeForce GTX 1650, 610.57.04, 4096, 405",
+      "returncode": 0
+    },
+    "host": "localhost.localdomain",
+    "native_sha256": "7add06ee20ab09fd3e54a346cd74d83129714b9f2f81d7f850c267062c6d15ee",
+    "platform": "Linux-6.12.0-211.47.1.el10_2.x86_64-x86_64-with-glibc2.39",
+    "prompt_tokens": 128,
+    "runs_per_model": 1,
+    "seed": 20261019,
+    "timestamp_utc": "2026-10-19T05:27:05.944299+00:00"
+  },
+  "records": [
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "bench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+        "128",
+        "32"
+      ],
+      "model": "models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+      "result": {
+        "pp128_tok_s": 3528.9,
+        "tg32_tok_s": 316.6,
+        "vram_used_mb": 530.0,
+        "weights_mb": 406.5
+      },
+      "sequence": 0
+    }
+  ],
+  "summaries": [
+    {
+      "decode_tok_s_max": 316.6,
+      "decode_tok_s_mean": 316.6,
+      "decode_tok_s_median": 316.6,
+      "decode_tok_s_min": 316.6,
+      "model": "models/cbin/qwen3-0.6b-gptq-had-v8.cbin",
+      "raw_decode_tok_s": [
+        316.6
+      ],
+      "runs": 1,
+      "vram_used_mb": 530.0,
+      "weights_mb": 406.5
+    }
+  ]
+}

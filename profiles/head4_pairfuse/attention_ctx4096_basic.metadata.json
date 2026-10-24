@@ -1,0 +1,38 @@
+{
+  "command": [
+    "ncu",
+    "--force-overwrite",
+    "--profile-from-start",
+    "off",
+    "--graph-profiling",
+    "node",
+    "--replay-mode",
+    "kernel",
+    "--set",
+    "basic",
+    "--export",
+    "/home/anarchy/Dev/nvidia/profiles/head4_pairfuse/attention_ctx4096_basic",
+    "--kernel-name-base",
+    "demangled",
+    "--kernel-name",
+    "regex:decode_attention_kv1_quant_kernel.*",
+    "/home/anarchy/Dev/nvidia/build/carthage-native",
+    "decodeprof",
+    "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin",
+    "4096",
+    "1"
+  ],
+  "context": 4096,
+  "cwd": "/home/anarchy/Dev/nvidia",
+  "environment": {
+    "CARTHAGE_PAIR_SILUFUSE": "1"
+  },
+  "host": "localhost.localdomain",
+  "mode": "decodeprof",
+  "model": "models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin",
+  "platform": "Linux-6.12.0-211.47.1.el10_2.x86_64-x86_64-with-glibc2.39",
+  "returncode": 0,
+  "timestamp_utc": "2026-10-19T13:52:48.639676+00:00",
+  "tool": "ncu",
+  "tool_version": "NVIDIA (R) Nsight Compute Command Line Profiler\nCopyright (c) 2018-2026 NVIDIA Corporation\nVersion 2026.1.0.0 (build 37166530) (public-release)"
+}

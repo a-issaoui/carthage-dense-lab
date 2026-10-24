@@ -1,0 +1,211 @@
+"""Guard against rebuilding binaries while they are being measured (2026-10-04: a `make` during gate v2 mixed two
+binaries into one run) AND against a second GPU job (B18, 2026-10-14). Gate v2 and bench/phase3/run.py hold the lock
+while they execute build/ binaries; the Makefile refuses to rebuild them while a LIVE process holds it (stale entries of
+dead PIDs are ignored and removed).
+
+B18: the lock is EXCLUSIVE and MACHINE-WIDE (one GPU): an flock on LOCKDIR/gpu.lock, so a second holder is REFUSED
+(not merely registered), and it lives outside the repo, so a git worktree's copy of this tool sees the main tree's
+measurements (the old build/.measuring was per checkout). Children of a holder inherit CARTHAGE_GPU_LOCK_HELD and nest
+(a chain holding the lock runs run.py / gate_v2, which take it again) - the variable names the holder's PID, and
+nesting is honoured only while that PID is a live ancestor holding the lock.
+
+  python3 tools/measuring_lock.py check            exit 1 (with the holders) if a live measurement holds the lock
+  python3 tools/measuring_lock.py run -- CMD ...   take the lock atomically, run CMD, release; exit 75 if busy
+"""
+import contextlib
+import fcntl
+import os
+import subprocess
+import time
+import sys
+from pathlib import Path
+
+# Outside the repo (so every git worktree sees the same lock) and user-owned. NOT host-wide across users: Codex MK1 r1 #1
+# (a second user) was first answered with a world-writable /tmp dir, which r2 showed opens symlink / umask / sticky-bit
+# attacks (r2 #1 #2 #4 #5); this machine has ONE user, so a private directory is the safer choice (documented limit).
+LOCKDIR = Path(os.environ.get("CARTHAGE_LOCKDIR", Path.home() / ".cache" / "carthage" / "measuring"))
+HELD = "CARTHAGE_GPU_LOCK_HELD"
+BUSY = 75  # EX_TEMPFAIL
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def _ancestors(pid=None):
+    """PIDs of this process's ancestors (via /proc/<pid>/stat)."""
+    out, p = [], os.getppid() if pid is None else pid
+    while p > 1:
+        out.append(p)
+        try:
+            p = int(Path(f"/proc/{p}/stat").read_text().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            break
+    return out
+
+
+def _nested():
+    """True iff CARTHAGE_GPU_LOCK_HELD names a LIVE ANCESTOR that holds the lock (Codex MK1 r1 #2: a boolean env var
+    survives in a detached child after its holder exited). KNOWN LIMIT (Codex MK1 r2 #3): a nested child that enters
+    while its ancestor lives and then OUTLIVES it keeps running without the flock; no nested user detaches (chains run
+    run.py / gate_v2 in the foreground), and handing the locked fd down breaks with Python's default close_fds."""
+    try:
+        pid = int(os.environ.get(HELD, ""))
+    except ValueError:
+        return False
+    return pid in _ancestors() and _alive(pid) and (LOCKDIR / str(pid)).exists()
+
+
+def holders():
+    out = []
+    for f in LOCKDIR.glob("*") if LOCKDIR.exists() else []:
+        try:
+            pid = int(f.name)
+        except ValueError:
+            continue
+        if _alive(pid):
+            out.append((pid, f.read_text().strip()))
+        else:
+            f.unlink(missing_ok=True)
+    return out
+
+
+class Busy(RuntimeError):
+    pass
+
+
+def power_state():
+    """BW1 2026-10-16: the CPU energy preference changes DRAM bandwidth by 20-25% (HWP down-clocks memory-stalled cores
+    under balance_performance) and is NOT part of the hwprofile key - so every GPU job logs it and warns off-standard.
+    Standard (docs/MACHINE_CONFIG.md): EPP 'performance' on every CPU."""
+    try:
+        epps = sorted({p.read_text().strip() for p in Path("/sys/devices/system/cpu").glob("cpu[0-9]*/cpufreq/energy_performance_preference")})
+    except OSError:
+        epps = []
+    try:
+        prof = Path("/etc/tuned/active_profile").read_text().strip()
+    except OSError:
+        prof = "unknown"
+    return prof, epps
+
+
+def log_power(what):
+    prof, epps = power_state()
+    msg = f"POWER: tuned={prof} EPP={','.join(epps) or 'unknown'} ({what})"
+    if epps != ["performance"]:
+        msg += " - WARNING: not the standard EPP 'performance' (DRAM bandwidth ~20-25% lower; docs/MACHINE_CONFIG.md)"
+    print(msg, file=sys.stderr, flush=True)
+
+
+def _descends_from(pid, root):
+    """pid is root or one of its descendants (/proc parent chain)."""
+    for _ in range(64):
+        if pid == root:
+            return True
+        try:
+            pid = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            return False
+        if pid <= 1:
+            return False
+    return False
+
+
+def _watch_foreign(what, stop, seen):
+    """2026-10-18: another project's cron used the GPU during a timing run (seo-sensei weekly refresh, 06:17-06:24) and
+    nothing noticed - the lock only orders OUR jobs. While the lock is held, every GPU compute process that is not the
+    holder or its descendant is reported at once (stderr + LOCKDIR/contamination.log): such a run is contaminated."""
+    import threading  # noqa: F401 - documented dependency of the caller
+    me = os.getpid()
+    while not stop.wait(2.0):
+        try:
+            out = subprocess.run(["nvidia-smi", "--query-compute-apps=pid", "--format=csv,noheader,nounits"],
+                                 capture_output=True, text=True, timeout=10).stdout.split()
+        except Exception:  # noqa: BLE001 - no nvidia-smi: nothing to watch
+            return
+        for p in out:
+            if p.isdigit() and int(p) not in seen and not _descends_from(int(p), me):
+                seen.add(int(p))
+                try:
+                    cmd = Path(f"/proc/{p}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")[:200]
+                except OSError:
+                    cmd = "?"
+                msg = f"GPU CONTAMINATION: foreign compute process pid {p} ({cmd}) while the lock is held by: {what}"
+                print(msg, file=sys.stderr, flush=True)
+                with open(LOCKDIR / "contamination.log", "a") as f:
+                    f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+
+
+@contextlib.contextmanager
+def measuring(what):
+    """Hold the machine-wide GPU lock for the block. Nested inside a holder (CARTHAGE_GPU_LOCK_HELD=1): register only.
+    Raises Busy (a RuntimeError) when another live process holds it."""
+    LOCKDIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = None
+    if not _nested():
+        fd = os.open(LOCKDIR / "gpu.lock", os.O_CREAT | os.O_RDONLY | os.O_NOFOLLOW, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            os.close(fd)
+            raise Busy("GPU BUSY: " + ("; ".join(f"pid {p} ({w})" for p, w in holders()) or "lock held")) from None
+    f = LOCKDIR / str(os.getpid())
+    prev = os.environ.get(HELD)
+    stop, seen, th = None, set(), None
+    try:  # everything after the flock: always released (Codex MK1 r1 #5)
+        f.write_text(what)
+        if fd is not None:
+            log_power(what)  # top-level holder only (nested jobs share the state)
+            os.environ[HELD] = str(os.getpid())  # children nest while THIS process holds it
+            import threading
+            stop = threading.Event()
+            th = threading.Thread(target=_watch_foreign, args=(what, stop, seen), daemon=True)
+            th.start()
+        yield
+    finally:
+        if th is not None:
+            stop.set()
+            th.join(timeout=15)
+            if seen:
+                print(f"GPU CONTAMINATION SUMMARY: {len(seen)} foreign compute process(es) ran during: {what} - "
+                      f"treat its timings as contaminated ({LOCKDIR / 'contamination.log'})", file=sys.stderr, flush=True)
+        if prev is None:
+            os.environ.pop(HELD, None)
+        else:
+            os.environ[HELD] = prev
+        f.unlink(missing_ok=True)
+        if fd is not None:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["check"]:
+        h = holders()
+        if not h and not _nested() and (LOCKDIR / "gpu.lock").exists():  # round-2 K8: the check-then-act window
+            fd = os.open(LOCKDIR / "gpu.lock", os.O_RDONLY | os.O_NOFOLLOW)
+            try:
+                # Build checks are readers: parallel Make targets may check concurrently. Measurements take LOCK_EX,
+                # so a shared nonblocking lock still refuses every real measurement without build-vs-build false hits.
+                fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            except BlockingIOError:
+                h = [("?", "lock held (holder not yet registered)")]
+            finally:
+                os.close(fd)
+        if h:
+            sys.exit("REFUSING TO REBUILD: a measurement is using build/ binaries: " +
+                     "; ".join(f"pid {p} ({w})" for p, w in h) + ". Wait, or build to a separate path.")
+    elif len(sys.argv) > 3 and sys.argv[1] == "run" and sys.argv[2] == "--":
+        try:
+            with measuring("run: " + " ".join(sys.argv[3:])[:200]):
+                sys.exit(subprocess.call(sys.argv[3:]))
+        except Busy as e:
+            print(e, file=sys.stderr)
+            sys.exit(BUSY)
+    else:
+        sys.exit(__doc__)

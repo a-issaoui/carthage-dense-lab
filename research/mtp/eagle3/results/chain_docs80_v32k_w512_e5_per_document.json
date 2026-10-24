@@ -1,0 +1,47 @@
+{
+  "schema": "carthage.eagle3_style_chain_per_document.v1",
+  "classification": "measured checkpoint inference on held-out document-distinct target-greedy captures",
+  "checkpoint": "research/mtp/eagle3/results/chain_docs80_v32k_w512_e5.pt",
+  "checkpoint_sha256": "93b886ac3928856e8051db3e5e5e5491255ff0853ac9044af7d349889c5e956a",
+  "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+  "model_sha256": "cc172c26572135bd24ae15bd34c105d1f9e91c4e96f9cc148f364885c128ef34",
+  "drafts": 3,
+  "results": {
+    "source": {
+      "manifest_sha256": "c637856e48851eac969bff4052a097571bb342849a22d2b6e9a71a186d72100d",
+      "pooled_emitted_tokens_per_pass": 1.2612433862433863,
+      "minimum_document_emitted_tokens_per_pass": 1.0052910052910053,
+      "maximum_document_emitted_tokens_per_pass": 1.8624338624338623,
+      "documents": [
+        {"document_id": 74, "examples": 189, "histogram": [170, 19, 0, 0], "emitted_tokens_per_pass": 1.1005291005291005},
+        {"document_id": 75, "examples": 189, "histogram": [167, 22, 0, 0], "emitted_tokens_per_pass": 1.1164021164021163},
+        {"document_id": 78, "examples": 189, "histogram": [107, 31, 21, 30], "emitted_tokens_per_pass": 1.8624338624338623},
+        {"document_id": 79, "examples": 189, "histogram": [184, 5, 0, 0], "emitted_tokens_per_pass": 1.0264550264550265},
+        {"document_id": 81, "examples": 189, "histogram": [140, 30, 8, 11], "emitted_tokens_per_pass": 1.417989417989418},
+        {"document_id": 83, "examples": 189, "histogram": [123, 43, 10, 13], "emitted_tokens_per_pass": 1.5396825396825395},
+        {"document_id": 84, "examples": 189, "histogram": [188, 1, 0, 0], "emitted_tokens_per_pass": 1.0052910052910053},
+        {"document_id": 87, "examples": 189, "histogram": [185, 4, 0, 0], "emitted_tokens_per_pass": 1.0211640211640212}
+      ]
+    },
+    "wt2": {
+      "manifest_sha256": "9f93afbb55c75b5040b949ace9542a10ad2d07b180a0b3aa3132223e36c8ed8a",
+      "pooled_emitted_tokens_per_pass": 1.330026455026455,
+      "minimum_document_emitted_tokens_per_pass": 1.0,
+      "maximum_document_emitted_tokens_per_pass": 1.798941798941799,
+      "documents": [
+        {"document_id": 40, "examples": 189, "histogram": [115, 27, 17, 30], "emitted_tokens_per_pass": 1.798941798941799},
+        {"document_id": 41, "examples": 189, "histogram": [142, 24, 16, 7], "emitted_tokens_per_pass": 1.4074074074074074},
+        {"document_id": 42, "examples": 189, "histogram": [152, 35, 2, 0], "emitted_tokens_per_pass": 1.2063492063492063},
+        {"document_id": 44, "examples": 189, "histogram": [137, 36, 16, 0], "emitted_tokens_per_pass": 1.3597883597883598},
+        {"document_id": 45, "examples": 189, "histogram": [152, 32, 5, 0], "emitted_tokens_per_pass": 1.2222222222222223},
+        {"document_id": 46, "examples": 189, "histogram": [189, 0, 0, 0], "emitted_tokens_per_pass": 1.0},
+        {"document_id": 48, "examples": 189, "histogram": [143, 39, 7, 0], "emitted_tokens_per_pass": 1.2804232804232805},
+        {"document_id": 49, "examples": 189, "histogram": [140, 35, 8, 6], "emitted_tokens_per_pass": 1.3650793650793651}
+      ]
+    }
+  },
+  "limitations": [
+    "Only eight held-out documents are present per domain.",
+    "Positions within each document are serially correlated; pooled position-level confidence intervals are not treated as independent-sample intervals."
+  ]
+}

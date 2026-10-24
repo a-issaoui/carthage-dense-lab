@@ -1,0 +1,233 @@
+"""Correctness tests for the group-quantized DP4A linear kernel against an exact float reference."""
+import pytest
+import torch.nn.functional as F
+import torch
+
+pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+
+import carthage_qlinear  # noqa: E402
+from runtime.qlinear import (CarthageQLinear, dequantize_weight, pack_w4, quantize_weight,  # noqa: E402
+                             unpack_w4)
+
+
+def ref_quant_act(x):
+    """Mirrors the kernels: one scale per 64-wide chunk, q = rn(x * (127 / amax)), scale = amax / 127.
+    Returns (dequantized activations, int values, per-chunk scales)."""
+    xf = x.float()
+    M, K = xf.shape
+    xc = xf.view(M, K // 64, 64)
+    amax = xc.abs().amax(-1, keepdim=True).clamp(min=1e-8)
+    inv = (127.0 / amax.double()).float()  # correctly-rounded like the kernel's IEEE fp32 division
+    q = torch.clamp(torch.round(xc * inv), -127, 127)
+    return (q * (amax / 127.0)).view(M, K), q.view(M, K), (amax / 127.0).view(M, K // 64)
+
+
+def reference(x, qw, scales, offsets, bias, bits, group):
+    xd, _, _ = ref_quant_act(x)
+    w = dequantize_weight(qw, scales, offsets, bits, group)
+    y = xd @ w
+    if bias is not None:
+        y = y + bias.float()
+    return y
+
+
+def test_w4_pack_roundtrip():
+    q = torch.randint(0, 16, (256, 40))
+    assert torch.equal(unpack_w4(pack_w4(q)), q)
+
+
+@pytest.mark.parametrize("M", [1, 130])
+def test_symmetric_w4_without_offsets_matches_reference(M):
+    """No-offset W4 has one meaning in decode (GEMV), prefill (GEMM), and the Python simulator.
+
+    Codes are biased signed nibbles: stored 0..15 represents -8..7. This catches the historical split where the
+    CPU path used -8*scale, the GPU used zero, and the native loader rejected the format.
+    """
+    torch.manual_seed(4100 + M)
+    K, N, group = 1024, 256, 64
+    q = torch.randint(0, 16, (K, N), dtype=torch.int32)
+    qw = pack_w4(q).cuda()
+    scales = (torch.rand(K // group, N) * 0.01 + 0.0005).half().cuda()
+    x = torch.randn(M, K, device="cuda").half()
+    got = carthage_qlinear.qlinear(x, qw, scales, None, None, 4, group).float()
+    ref = reference(x, qw, scales, None, None, 4, group)
+    tol = 2e-3 * ref.abs().max().item() + 1e-3
+    assert (got - ref).abs().max().item() <= tol
+
+
+def test_symmetric_w4_cpu_layout_matches_reference():
+    import carthage_cpu
+    from runtime.qlinear import to_cpu_layout
+    torch.manual_seed(4200)
+    M, K, N, group = 7, 1024, 128, 64
+    q = torch.randint(0, 16, (K, N), dtype=torch.int32)
+    qw = pack_w4(q)
+    scales = (torch.rand(K // group, N) * 0.01 + 0.0005).half()
+    w_c, s_c, o_c = to_cpu_layout(qw, scales, None, 4)
+    assert o_c.numel() == 0
+    x = torch.randn(M, K)
+    a, xs = carthage_cpu.quantize_per_token(x)
+    got = carthage_cpu.qlinear(a, xs, w_c, s_c, o_c, None, group)
+    xd = (a.float().view(M, K // 64, 64) * xs[:, :, None]).view(M, K)
+    ref = xd @ dequantize_weight(qw, scales, None, 4, group)
+    assert (got - ref).abs().max().item() <= 1e-3 * ref.abs().max().item() + 1e-4
+
+
+@pytest.mark.parametrize("bits", [4, 8])
+@pytest.mark.parametrize("M", [1, 3, 8, 9, 64, 130])
+@pytest.mark.parametrize("K,N,group", [(896, 896, 128), (896, 4864, 128), (4864, 896, 128), (256, 72, 64)])
+@pytest.mark.parametrize("use_bias", [False, True])
+def test_qlinear_matches_reference(bits, M, K, N, group, use_bias):
+    torch.manual_seed(M * 7 + K + N)
+    W = torch.randn(N, K, device="cuda") * 0.05
+    x = (torch.randn(M, K, device="cuda") * 2).half()
+    bias = (torch.randn(N, device="cuda") * 0.1).half() if use_bias else None
+    qw, s, off = quantize_weight(W, bits, group)
+    y = carthage_qlinear.qlinear(x, qw, s, off, bias, bits, group).float()
+    y_ref = reference(x, qw, s, off, bias, bits, group)
+    err = (y - y_ref).abs().max().item()
+    tol = 2e-3 * y_ref.abs().max().item() + 1e-3  # fp16 output rounding + fp32 summation order
+    assert err <= tol, f"max err {err} > tol {tol}"
+
+
+@pytest.mark.parametrize("bits", [4, 8])
+def test_qlinear_rows_are_independent_of_row_count(bits):
+    """Exact speculation needs one reduction order for every row count: row i of an M-row pass must equal the
+    same row computed alone, bit for bit, across every GEMV template (1, 2, 4, 8, 16 rows)."""
+    torch.manual_seed(bits)
+    K, N, group = 896, 4864, 128
+    qw, s, off = quantize_weight(torch.randn(N, K, device="cuda") * 0.05, bits, group)
+    x = (torch.randn(16, K, device="cuda") * 2).half()
+    alone = torch.cat([carthage_qlinear.qlinear(x[i:i + 1], qw, s, off, None, bits, group) for i in range(16)])
+    for M in range(2, 17):
+        assert torch.equal(carthage_qlinear.qlinear(x[:M], qw, s, off, None, bits, group), alone[:M]), f"M={M}"
+
+
+@pytest.mark.parametrize("bits,max_rel", [(8, 0.02), (4, 0.15)])
+def test_quantization_error_is_bounded(bits, max_rel):
+    """End-to-end vs the unquantized fp32 product: catches wrong scales/offsets, not just kernel/ref agreement."""
+    torch.manual_seed(0)
+    lin = torch.nn.Linear(896, 512, bias=False).cuda()
+    x = torch.randn(4, 896, device="cuda").half()
+    q = CarthageQLinear.from_linear(lin, bits=bits, group=128)
+    y = q(x).float()
+    y_true = x.float() @ lin.weight.float().t()
+    rel = ((y - y_true).norm() / y_true.norm()).item()
+    assert rel < max_rel, f"relative error {rel:.4f}"
+
+
+def test_rejects_bad_shapes():
+    x = torch.randn(2, 100, device="cuda").half()  # K not a multiple of 64
+    qw, s, off = quantize_weight(torch.randn(64, 128, device="cuda"), 4, 128)
+    with pytest.raises(RuntimeError):
+        carthage_qlinear.qlinear(x, qw, s, off, None, 4, 128)
+    x2 = torch.randn(2, 256, device="cuda").half()  # K mismatch with weight
+    with pytest.raises(RuntimeError):
+        carthage_qlinear.qlinear(x2, qw, s, off, None, 4, 128)
+    with pytest.raises(RuntimeError):
+        carthage_qlinear.qlinear(torch.randn(2, 128, device="cuda").half(), qw.t().contiguous(), s, off, None, 4, 128)
+
+
+@pytest.mark.parametrize("H,KVH,D", [(14, 2, 64), (12, 2, 128), (28, 4, 128), (16, 16, 32), (8, 1, 256)])
+@pytest.mark.parametrize("T", [1, 5, 8, 9, 300])
+def test_decode_attention_matches_sdpa(H, KVH, D, T):
+    torch.manual_seed(T + D)
+    Tmax = 512
+    q = torch.randn(H, D, device="cuda").half()
+    k = torch.randn(KVH, Tmax, D, device="cuda").half()
+    v = torch.randn(KVH, Tmax, D, device="cuda").half()
+    pos = torch.tensor([T - 1], device="cuda", dtype=torch.int64)
+    slot = torch.zeros(1, device="cuda", dtype=torch.int64)
+    out = carthage_qlinear.decode_attention(q, k, v, slot, pos, D ** -0.5).float()
+    ref = torch.nn.functional.scaled_dot_product_attention(
+        q.float()[None, :, None], k[:, :T].float()[None], v[:, :T].float()[None], enable_gqa=True)[0, :, 0]
+    assert (out - ref).abs().max().item() < 5e-3
+
+
+@pytest.mark.parametrize("M", [2, 5, 9])
+@pytest.mark.parametrize("H,KVH,D", [(14, 2, 64), (12, 2, 128)])
+def test_multi_query_attention_is_causal(M, H, KVH, D):
+    torch.manual_seed(M)
+    Tmax, pos = 256, 37
+    q = torch.randn(M, H, D, device="cuda").half()
+    k = torch.randn(KVH, Tmax, D, device="cuda").half()
+    v = torch.randn(KVH, Tmax, D, device="cuda").half()
+    rows = torch.arange(M, device="cuda")
+    out = carthage_qlinear.decode_attention(q, k, v, rows * 0, pos + rows, D ** -0.5).float()
+    for i in range(M):
+        T = pos + i + 1
+        ref = torch.nn.functional.scaled_dot_product_attention(
+            q[i].float()[None, :, None], k[:, :T].float()[None], v[:, :T].float()[None], enable_gqa=True)[0, :, 0]
+        assert (out[i] - ref).abs().max().item() < 5e-3
+
+
+@pytest.mark.parametrize("H,KVH,D", [(14, 2, 64), (12, 2, 128)])
+def test_batched_attention_per_row_slot_and_position(H, KVH, D):
+    """Rows from different sequences (slots) at different positions in one launch, incl. two rows of one slot."""
+    torch.manual_seed(D)
+    NS, Tmax = 4, 128
+    k = torch.randn(NS, KVH, Tmax, D, device="cuda").half()
+    v = torch.randn(NS, KVH, Tmax, D, device="cuda").half()
+    slots, positions = [2, 0, 3, 3, 1], [0, 57, 99, 100, 127]
+    q = torch.randn(len(slots), H, D, device="cuda").half()
+    out = carthage_qlinear.decode_attention(q, k, v, torch.tensor(slots, device="cuda"),
+                                            torch.tensor(positions, device="cuda"), D ** -0.5).float()
+    for i, (s, p) in enumerate(zip(slots, positions)):
+        ref = torch.nn.functional.scaled_dot_product_attention(
+            q[i].float()[None, :, None], k[s, :, :p + 1].float()[None], v[s, :, :p + 1].float()[None],
+            enable_gqa=True)[0, :, 0]
+        assert (out[i] - ref).abs().max().item() < 5e-3
+
+
+def _gptq_pack_rows(q):  # q [K, N] in 0..15 -> [K/8, N] int32, row 8i+j at bits 4j
+    K, N = q.shape
+    v = torch.zeros(K // 8, N, dtype=torch.int64)
+    for j in range(8):
+        v |= q[j::8].to(torch.int64) << (4 * j)
+    return (v - (v >= 2**31).to(torch.int64) * 2**32).to(torch.int32)
+
+
+def _gptq_pack_cols(z):  # z [G, N] in 0..15 -> [G, N/8] int32, column 8c+j at bits 4j
+    G, N = z.shape
+    v = torch.zeros(G, N // 8, dtype=torch.int64)
+    for j in range(8):
+        v |= z[:, j::8].to(torch.int64) << (4 * j)
+    return (v - (v >= 2**31).to(torch.int64) * 2**32).to(torch.int32)
+
+
+def test_gptq_repack_is_exact():
+    from runtime.qlinear import repack_gptq
+    torch.manual_seed(0)
+    K, N, g = 256, 72, 128
+    q = torch.randint(0, 16, (K, N))
+    zs = torch.randint(0, 15, (K // g, N))            # stored zeros (v1 format: effective zero = stored + 1)
+    scales = (torch.rand(K // g, N) * 0.02 + 0.001).half()
+    qw, s, off = repack_gptq(_gptq_pack_rows(q), _gptq_pack_cols(zs), scales)
+    w = dequantize_weight(qw, s, off, 4, g)
+    ref = scales.float().repeat_interleave(g, 0) * (q.float() - (zs.float() + 1).repeat_interleave(g, 0))
+    assert (w - ref).abs().max().item() < 1e-4  # offsets are stored in fp16
+    x = torch.randn(3, K).half().cuda()
+    y = carthage_qlinear.qlinear(x, qw.cuda(), s.cuda(), off.cuda(), None, 4, g).float()
+    assert torch.allclose(y, reference(x, qw.cuda(), s.cuda(), off.cuda(), None, 4, g), atol=2e-3, rtol=2e-3)
+
+
+@pytest.mark.parametrize("M", [1, 3, 7, 16])
+@pytest.mark.parametrize("K,N,use_bias", [(896, 4864, False), (3584, 512, True), (256, 72, True)])
+def test_cpu_qlinear_matches_reference(M, K, N, use_bias):
+    import carthage_cpu
+    from runtime.qlinear import to_cpu_layout
+    torch.manual_seed(M + K + N)
+    W = torch.randn(N, K) * 0.05
+    qw, s, off = quantize_weight(W, 4, 128)
+    w_c, s_c, o_c = to_cpu_layout(qw, s, off, 4)
+    x = torch.randn(M, K) * 2
+    bias = torch.randn(N) * 0.1 if use_bias else None
+    a, xs = carthage_cpu.quantize_per_token(x)
+    y = carthage_cpu.qlinear(a, xs, w_c, s_c, o_c, bias, 128)
+    xd = (a.float().view(M, K // 64, 64) * xs[:, :, None]).view(M, K)
+    ref = xd @ dequantize_weight(qw, s, off, 4, 128) + (bias if use_bias else 0)
+    assert (y - ref).abs().max().item() <= 1e-3 * ref.abs().max().item() + 1e-4
+    # and it agrees with the GPU kernel on the same weights
+    y_gpu = carthage_qlinear.qlinear(x.half().cuda(), qw.cuda(), s.cuda(), off.cuda(),
+                                     bias.half().cuda() if use_bias else None, 4, 128).float().cpu()
+    assert F.cosine_similarity(y.flatten(), y_gpu.flatten(), dim=0) > 0.999

@@ -1,0 +1,17 @@
+mkdir -p build
+g++ -O3 -mavx2 -mfma -mf16c -fopenmp -ffp-contract=off -fPIC -std=c++17 -c kernels/cpu_moe.cpp -o build/cpu_moe_pic.o
+mkdir -p build
+/usr/local/cuda-13.2/bin/nvcc -O2 -arch=sm_75 -o build/cudaprops tools/hwprofile/cudaprops.cu
+mkdir -p build
+mkdir -p build
+mkdir -p build
+STAMP_NVCC="/usr/local/cuda-13.2/bin/nvcc" STAMP_CXX="g++" python3 tools/src_stamp.py begin build/libcarthage_dense.so native/capi_dense.cpp native/sampling.h native/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_norm.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_ne1.cu build/cpu_moe_pic.o kernels/carthage_quant_chunk.cuh kernels/cpu_moe.h kernels/w3c_gemv.h native/cpu_check.h native/digest.h native/engine.h native/engine_internal.h native/hwprofile.h native/hwtune.h native/json.h build/.engine_hdrs Makefile
+/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -gencode arch=compute_75,code=sm_75 -DCARTHAGE_DEBUG_LAUNCH -Xcompiler -fopenmp -o build/carthage-native-debug native/carthage_native.cpp native/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu \
+	kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_norm.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_ne1.cu build/cpu_moe_pic.o -lgomp
+STAMP_NVCC="/usr/local/cuda-13.2/bin/nvcc" STAMP_CXX="g++" python3 tools/src_stamp.py begin build/carthage-native native/carthage_native.cpp native/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_norm.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_ne1.cu build/cpu_moe_pic.o kernels/carthage_quant_chunk.cuh kernels/cpu_moe.h kernels/w3c_gemv.h native/cpu_check.h native/digest.h native/engine.h native/engine_internal.h native/hwprofile.h native/hwtune.h native/json.h native/sampling.h build/.engine_hdrs Makefile
+/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -gencode arch=compute_75,code=sm_75 -shared -Xcompiler -fPIC,-fopenmp -o build/libcarthage_dense.so native/capi_dense.cpp native/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu \
+	kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_norm.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_ne1.cu build/cpu_moe_pic.o -lgomp
+/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -gencode arch=compute_75,code=sm_75 -Xcompiler -fopenmp -o build/carthage-native native/carthage_native.cpp native/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu \
+	kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_norm.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_ne1.cu build/cpu_moe_pic.o -lgomp
+python3 tools/src_stamp.py commit build/libcarthage_dense.so
+python3 tools/src_stamp.py commit build/carthage-native

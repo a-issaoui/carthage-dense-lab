@@ -1,0 +1,164 @@
+# Standalone Carthage dense W4A8 runtime.
+# The CUDA architecture is detected from the one installed GPU; override with
+# `make CUDA_ARCH=sm_75` for cross-builds.
+CUDA_PATH ?= $(patsubst %/bin/nvcc,%,$(realpath $(shell command -v nvcc)))
+GPU_CCS := $(sort $(shell nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null))
+CUDA_ARCH ?= $(if $(filter 1,$(words $(GPU_CCS))),sm_$(subst .,,$(GPU_CCS)),)
+NVCC := $(CUDA_PATH)/bin/nvcc
+CXX ?= g++
+
+NATIVE_NVCC := $(NVCC) -O3 -lineinfo -std=c++17 -gencode arch=compute_$(subst sm_,,$(CUDA_ARCH)),code=$(CUDA_ARCH)
+W3_NVCC := $(NVCC) -O3 -lineinfo -std=c++17 -arch=$(CUDA_ARCH)
+MODEL_KERNELS := kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu \
+	kernels/carthage_attention.cu kernels/carthage_norm.cu kernels/carthage_moe.cu kernels/carthage_mla.cu
+NE1_KERNELS := kernels/carthage_ne1.cu
+ENGINE_SRCS := native/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu
+ENGINE_HDRS := $(sort $(shell find native kernels -name '*.h' -o -name '*.cuh'))
+ENGINE_HDR_LIST := $(shell mkdir -p build && echo '$(ENGINE_HDRS)' > build/.engine_hdrs.new && \
+	(cmp -s build/.engine_hdrs.new build/.engine_hdrs || mv build/.engine_hdrs.new build/.engine_hdrs); \
+	rm -f build/.engine_hdrs.new; echo build/.engine_hdrs)
+ENGINE_DEPS := $(ENGINE_HDRS) $(ENGINE_HDR_LIST) Makefile
+
+.PHONY: all native debug format-benchmarks head-pruning tests test check-arch clean python-ext bandwidth-bench
+
+all: native
+
+native: build/cudaprops build/carthage-native build/libcarthage_dense.so
+
+debug: build/carthage-native-debug
+
+check-arch:
+	@test -n "$(CUDA_ARCH)" || { echo "CUDA_ARCH unknown: installed GPUs report '$(GPU_CCS)'; set CUDA_ARCH=sm_XY" >&2; exit 1; }
+	@test -x "$(NVCC)" || { echo "nvcc not found; set CUDA_PATH" >&2; exit 1; }
+
+build/cpu_moe_pic.o: kernels/cpu_moe.cpp kernels/cpu_moe.h Makefile
+	mkdir -p build
+	$(CXX) -O3 -mavx2 -mfma -mf16c -fopenmp -ffp-contract=off -fPIC -std=c++17 -c $< -o $@
+
+# Used by the Python hardware-profile resolver before it loads the C ABI.
+build/cudaprops: tools/hwprofile/cudaprops.cu | check-arch
+	mkdir -p build
+	$(NVCC) -O2 -arch=$(CUDA_ARCH) -o $@ $<
+
+build/carthage-native: native/carthage_native.cpp $(ENGINE_SRCS) $(MODEL_KERNELS) $(NE1_KERNELS) \
+	build/cpu_moe_pic.o $(ENGINE_DEPS) | check-arch
+	@python3 tools/measuring_lock.py check
+	mkdir -p build
+	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^
+	$(NATIVE_NVCC) -Xcompiler -fopenmp -o $@ native/carthage_native.cpp $(ENGINE_SRCS) \
+		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp
+	python3 tools/src_stamp.py commit $@
+
+# Forensic build: checks the CUDA launch status at every logical forward-stage
+# boundary. Run with CUDA_LAUNCH_BLOCKING=1 and CARTHAGE_STAGE_DEBUG=<jsonl> to
+# attribute asynchronous faults and validate every FP16 and A8 DP4A boundary.
+build/carthage-native-debug: native/carthage_native.cpp $(ENGINE_SRCS) $(MODEL_KERNELS) $(NE1_KERNELS) \
+	build/cpu_moe_pic.o $(ENGINE_DEPS) | check-arch
+	@python3 tools/measuring_lock.py check
+	mkdir -p build
+	$(NATIVE_NVCC) -DCARTHAGE_DEBUG_LAUNCH -Xcompiler -fopenmp -o $@ native/carthage_native.cpp $(ENGINE_SRCS) \
+		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp
+
+build/libcarthage_dense.so: native/capi_dense.cpp native/sampling.h $(ENGINE_SRCS) $(MODEL_KERNELS) \
+	$(NE1_KERNELS) build/cpu_moe_pic.o $(ENGINE_DEPS) | check-arch
+	@python3 tools/measuring_lock.py check
+	mkdir -p build
+	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^
+	$(NATIVE_NVCC) -shared -Xcompiler -fPIC,-fopenmp -o $@ native/capi_dense.cpp $(ENGINE_SRCS) \
+		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp
+	python3 tools/src_stamp.py commit $@
+
+build/test_sampling: native/test_sampling.cpp native/sampling.h
+	mkdir -p build
+	$(CXX) -O2 -std=c++17 -o $@ native/test_sampling.cpp
+
+build/test_gemv_ref: native/test_gemv_ref.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu \
+	kernels/carthage_moe.cu native/ops.cu | check-arch
+	mkdir -p build
+	$(NVCC) -O3 -arch=$(CUDA_ARCH) -Xcompiler -ffp-contract=off -o $@ $^
+
+build/test_nq1_ref: native/test_nq1_ref.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu \
+	kernels/carthage_moe.cu native/ops.cu native/engine_internal.h | check-arch
+	mkdir -p build
+	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_nq1_ref.cu \
+		kernels/carthage_qlinear.cu kernels/carthage_norm.cu kernels/carthage_moe.cu native/ops.cu
+
+build/test_kv1_ref: native/test_kv1_ref.cu native/ops.cu kernels/carthage_attention.cu \
+	native/engine_internal.h | check-arch
+	mkdir -p build
+	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_kv1_ref.cu \
+		native/ops.cu kernels/carthage_attention.cu
+
+build/test_u06d_ref: native/test_u06d_ref.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu \
+	kernels/carthage_attention.cu kernels/carthage_quant_chunk.cuh native/ops.cu native/engine_internal.h | check-arch
+	mkdir -p build
+	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_u06d_ref.cu \
+		kernels/carthage_qlinear.cu kernels/carthage_norm.cu kernels/carthage_attention.cu native/ops.cu
+
+build/test_hb_ref: native/test_hb_ref.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu | check-arch
+	mkdir -p build
+	$(W3_NVCC) -Xcompiler -ffp-contract=off -Xptxas -v -o $@ $^ 2> build/test_hb_ref.ptxas.txt || \
+		(cat build/test_hb_ref.ptxas.txt; false)
+
+build/w3c_gemv.o: kernels/w3c_gemv.cu kernels/w3c_gemv.h | check-arch
+	mkdir -p build
+	$(W3_NVCC) -Xptxas -v -c $< -o $@ 2> build/w3c_gemv.ptxas.txt || \
+		(cat build/w3c_gemv.ptxas.txt; false)
+
+build/carthage_qlinear_bench.o: kernels/carthage_qlinear.cu | check-arch
+	mkdir -p build
+	$(W3_NVCC) -c $< -o $@
+
+build/bench_w3c: bench/bench_w3c.cu build/w3c_gemv.o build/carthage_qlinear_bench.o
+	$(W3_NVCC) $^ -o $@
+
+build/bench_w3a_real: bench/bench_w3a_real.cu build/w3c_gemv.o build/carthage_qlinear_bench.o
+	$(W3_NVCC) $^ -o $@
+
+build/bench_dram_bw: bench/bench_dram_bw.cu | check-arch
+	mkdir -p build
+	$(W3_NVCC) -Xptxas -v -o $@ $< 2> build/bench_dram_bw.ptxas.txt || \
+		(cat build/bench_dram_bw.ptxas.txt; false)
+
+bandwidth-bench: build/bench_dram_bw
+	python3 tools/measuring_lock.py run -- ./build/bench_dram_bw 256 100
+
+# Exact vocabulary-head pruning falsifier and real-hidden-state prototype.
+# These remain standalone experiments: they do not alter the production path.
+build/lh1b_bench: research/head_pruning/lh1b_bench.cu kernels/carthage_qlinear.cu | check-arch
+	mkdir -p build
+	$(W3_NVCC) -Xptxas -v -o $@ $^ 2> build/lh1b_bench.ptxas.txt || \
+		(cat build/lh1b_bench.ptxas.txt; false)
+
+build/lh1b_proto: research/head_pruning/lh1b_proto.cu native/ops.cu | check-arch
+	mkdir -p build
+	$(W3_NVCC) -Xptxas -v -o $@ $^ 2> build/lh1b_proto.ptxas.txt || \
+		(cat build/lh1b_proto.ptxas.txt; false)
+
+head-pruning: build/lh1b_bench build/lh1b_proto
+
+format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
+
+tests: build/test_sampling build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
+	build/test_hb_ref build/bench_w3c build/bench_w3a_real
+
+test: tests
+	./build/test_sampling
+	python3 tools/measuring_lock.py run -- ./build/test_gemv_ref
+	python3 tools/measuring_lock.py run -- ./build/test_nq1_ref
+	python3 tools/measuring_lock.py run -- ./build/test_kv1_ref
+	python3 tools/measuring_lock.py run -- ./build/test_u06d_ref
+	python3 tools/measuring_lock.py run -- ./build/test_hb_ref
+	python3 tools/measuring_lock.py run -- ./build/bench_w3c 1 1
+	python3 tools/measuring_lock.py run -- ./build/bench_w3a_real research/w3/artifacts/phaseB/real_l14 1 1
+	python3 -m pytest -q tests/test_standalone.py
+	python3 -m pytest -q tests/test_asym_format.py tests/test_phaseb_stages.py
+	python3 -m pytest -q tests/test_spec_prompt_schema.py
+	python3 -m pytest -q tests/test_speculation_gate.py tests/test_make_greedy_feature_dumps.py \
+		tests/test_eagle3_chain_screen.py
+
+python-ext:
+	python3 setup.py build_ext --inplace
+
+clean:
+	find build -mindepth 1 -maxdepth 1 -type f -delete 2>/dev/null || true

@@ -1,0 +1,6 @@
+mkdir -p build
+/usr/local/cuda-13.2/bin/nvcc -O3 -std=c++17 -arch=sm_75 -Inative -o build/test_nq1_ref native/test_nq1_ref.cu \
+	kernels/carthage_qlinear.cu kernels/carthage_norm.cu kernels/carthage_moe.cu native/ops.cu
+mkdir -p build
+/usr/local/cuda-13.2/bin/nvcc -O3 -std=c++17 -arch=sm_75 -Inative -o build/test_kv1_ref native/test_kv1_ref.cu \
+	native/ops.cu kernels/carthage_attention.cu
