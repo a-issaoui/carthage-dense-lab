@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Thermally interleaved A/B benchmark for skipping dead intermediate prefill heads.
 
-The accepted decode configuration is applied before every engine process starts.
-This tool measures prompt prefill/TTFT only; it intentionally reports no decode
-throughput claim.  Every native JSON row and environment is retained in the output.
+The accepted launch configuration of a known artifact is applied before every engine
+process starts (caller-set CARTHAGE_* values win).  This tool measures prompt
+prefill/TTFT only; it intentionally reports no decode throughput claim.  One
+discarded warm-up process precedes the timed rounds; every round runs both arms in
+a shuffled order and the summary reports the per-round paired ratio with a
+bootstrap CI.  The run re-executes itself under tools/measuring_lock.py.  Every
+native JSON row, environment and per-process GPU telemetry is retained.
 """
 
 from __future__ import annotations
@@ -24,10 +28,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from runtime.production_config import QWEN3_06B_ACCEPTED_ENV  # noqa: E402
+from tools.bench_stats import carthage_env, ensure_locked, gpu_telemetry, launch_env, paired_summary  # noqa: E402
 
 DEFAULT_MODEL = ROOT / "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin"
-ACCEPTED_ENV = dict(QWEN3_06B_ACCEPTED_ENV)
 
 
 def capture(command: list[str], *, env: dict[str, str] | None = None, check: bool = True) -> str:
@@ -72,6 +75,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.runs < 1 or args.inner_reps < 1 or args.chunk < 1:
         parser.error("--runs, --inner-reps, and --chunk must be positive")
+    unlocked = ensure_locked("bench_prefill_head_skip")
 
     exe = ROOT / "build/carthage-native"
     model = args.model if args.model.is_absolute() else ROOT / args.model
@@ -93,7 +97,8 @@ def main() -> None:
         "runs": args.runs,
         "inner_reps": args.inner_reps,
         "seed": args.seed,
-        "accepted_environment": ACCEPTED_ENV,
+        "measuring_lock_held": not unlocked,
+        "launch_environment": carthage_env(launch_env(model, os.environ, {})),
         "gpu": capture(
             [
                 "nvidia-smi",
@@ -108,13 +113,14 @@ def main() -> None:
 
     variants = [("historical", "0"), ("skip_intermediate_head", "1")]
     rng = random.Random(args.seed)
+    command = [str(exe), "prefillprof", str(model), args.lengths, str(args.inner_reps), str(args.chunk)]
+    report["warmup_output"] = capture(command, env=launch_env(model, os.environ, {}))  # discarded: clocks / caches
     for round_index in range(args.runs):
         order = variants.copy()
         rng.shuffle(order)
         for sequence_in_round, (name, enabled) in enumerate(order):
-            env = dict(os.environ)
-            env.update(ACCEPTED_ENV)
-            env["CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD"] = enabled
+            env = launch_env(model, os.environ, {"CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD": enabled})
+            telemetry_before = gpu_telemetry()
             command = [
                 str(exe),
                 "prefillprof",
@@ -131,8 +137,10 @@ def main() -> None:
                 "round": round_index,
                 "sequence_in_round": sequence_in_round,
                 "variant": name,
-                "environment": {**ACCEPTED_ENV, "CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD": enabled},
+                "environment": carthage_env(env),
                 "command": command,
+                "gpu_before": telemetry_before,
+                "gpu_after": gpu_telemetry(),
                 "results": rows,
                 "raw_output": raw,
             }
@@ -165,6 +173,11 @@ def main() -> None:
             }
         old = by_variant["historical"]["prefill_ms_median"]
         new = by_variant["skip_intermediate_head"]["prefill_ms_median"]
+        per_round = {(r["round"], r["variant"]): float(x["prefill_ms_median"])
+                     for r in report["records"] for x in r["results"] if int(x["S"]) == length}
+        paired = paired_summary([per_round[(i, "historical")] for i in range(args.runs)],
+                                [per_round[(i, "skip_intermediate_head")] for i in range(args.runs)],
+                                higher_is_better=False, seed=args.seed)
         report["summaries"].append(
             {
                 "S": length,
@@ -172,6 +185,7 @@ def main() -> None:
                 "variants": by_variant,
                 "prefill_speedup": old / new,
                 "prefill_time_reduction_percent": 100.0 * (old - new) / old,
+                "paired_prefill_ms_ratio": paired,
             }
         )
 
@@ -183,7 +197,8 @@ def main() -> None:
         new = row["variants"]["skip_intermediate_head"]["prefill_ms_median"]
         print(
             f"S={row['S']:4d}  {old:9.3f} -> {new:9.3f} ms  "
-            f"{row['prefill_speedup']:.4f}x ({row['prefill_time_reduction_percent']:+.2f}%)"
+            f"{row['prefill_speedup']:.4f}x ({row['prefill_time_reduction_percent']:+.2f}%)  paired time ratio "
+            f"{row['paired_prefill_ms_ratio']['ratio_median']:.4f} CI95 {row['paired_prefill_ms_ratio']['ratio_ci95']}"
         )
 
 

@@ -81,18 +81,60 @@ private:
     uint64_t s_;
 };
 
-inline int argmax_logits(const float* l, int V) {  // exactly argmax_host (carthage_native.cpp): std::max_element
-    return (int)(std::max_element(l, l + V) - l);
+inline int argmax_logits(const float* l, int V) {  // = argmax_host (carthage_native.cpp) = the device argmax rule
+    return argmax_greedy(l, V);
 }
 
-// temperature <= 0: greedy (argmax); else one draw from the nucleus.
-inline int sample_token(const float* l, int V, float temperature, float top_p, Rng& rng) {
+// Reusable buffers for sample_token: a served sampled stream calls it once per token, and the allocating form
+// allocated (and, for top_p >= 1, filled) several vocabulary-sized arrays every time.
+struct SampleWorkspace {
+    std::vector<float> e;
+    std::vector<int> idx;
+    std::vector<double> p;
+};
+
+// temperature <= 0: greedy (argmax); else one draw from the nucleus. Bit-for-bit the same draws as the definition
+// nucleus() + walk (native/test_sampling.cpp compares both): the same float exp terms, the same double z / keep sums
+// and divisions, the same candidate order.
+inline int sample_token(const float* l, int V, float temperature, float top_p, Rng& rng, SampleWorkspace& w) {
     if (temperature <= 0.f) return argmax_logits(l, V);
-    const Nucleus d = nucleus(l, V, temperature, top_p);
+    const float T = temperature;
+    if (V <= 0 || !(T > 0.f) || !(top_p > 0.f)) throw std::invalid_argument("nucleus: V > 0, T > 0, top_p > 0");
+    for (int i = 0; i < V; ++i)
+        if (!std::isfinite(l[i])) throw std::invalid_argument("nucleus: non-finite logit");
+    const float mx = *std::max_element(l, l + V);
+    w.e.resize(V);
+    double z = 0;
+    for (int i = 0; i < V; ++i) { w.e[i] = std::exp((l[i] - mx) / T); z += w.e[i]; }
+    const std::vector<float>& e = w.e;
     double r = rng.uniform();
-    for (size_t i = 0; i < d.id.size(); ++i) { r -= d.p[i]; if (r <= 0 && d.p[i] > 0) return d.id[i]; }  // F8: never zero mass
-    for (size_t i = d.id.size(); i-- > 0;) if (d.p[i] > 0) return d.id[i];  // rounding left r > 0
-    return d.id.back();
+    if (top_p >= 1.f) {  // every token in id order, p = e / z (no index / probability arrays needed)
+        for (int i = 0; i < V; ++i) { const double pi = e[i] / z; r -= pi; if (r <= 0 && pi > 0) return i; }
+        for (int i = V; i-- > 0;) if (e[i] / z > 0) return i;
+        return V - 1;
+    }
+    w.idx.resize(V);
+    for (int i = 0; i < V; ++i) w.idx[i] = i;
+    auto better = [&](int a, int b) { return e[a] > e[b] || (e[a] == e[b] && a < b); };
+    size_t n = 0;
+    double keep = 0;
+    for (size_t m = std::min<size_t>(V, 1024);; m = std::min<size_t>(V, m * 8)) {
+        std::partial_sort(w.idx.begin(), w.idx.begin() + m, w.idx.end(), better);
+        keep = 0;
+        n = 0;
+        while (n < m && (keep < top_p * z || n == 0)) keep += e[w.idx[n++]];
+        if (keep >= top_p * z || m == (size_t)V) break;
+    }
+    w.p.resize(n);
+    for (size_t i = 0; i < n; ++i) w.p[i] = e[w.idx[i]] / keep;
+    for (size_t i = 0; i < n; ++i) { r -= w.p[i]; if (r <= 0 && w.p[i] > 0) return w.idx[i]; }  // F8: never zero mass
+    for (size_t i = n; i-- > 0;) if (w.p[i] > 0) return w.idx[i];  // rounding left r > 0
+    return w.idx[n - 1];
+}
+
+inline int sample_token(const float* l, int V, float temperature, float top_p, Rng& rng) {
+    SampleWorkspace w;
+    return sample_token(l, V, temperature, top_p, rng, w);
 }
 
 }  // namespace carthage

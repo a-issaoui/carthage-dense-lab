@@ -270,11 +270,29 @@ def analyze(ncu_path: Path, nsys_path: Path, iterations: int, baseline_ms: float
     }
 
 
+def resolve_iterations(nsys_csv: Path, explicit: int | None) -> int:
+    """The Nsys run's token count from its tools/profile_decode.py sidecar (<name>.metadata.json next to
+    <name>.kernels.csv); an explicit value must agree with it. Hand-typed counts were the only source before."""
+    sidecar = Path(str(nsys_csv).removesuffix(".kernels.csv") + ".metadata.json")
+    recorded = None
+    if sidecar.is_file():
+        meta = json.loads(sidecar.read_text())
+        if meta.get("tool") != "nsys":
+            raise ValueError(f"{sidecar} describes a {meta.get('tool')} run, not the Nsys timeline")
+        recorded = int(meta["iterations"])
+    if explicit is not None and recorded is not None and explicit != recorded:
+        raise ValueError(f"--iterations {explicit} disagrees with {sidecar} ({recorded})")
+    if explicit is None and recorded is None:
+        raise ValueError("--iterations is required when no profile_decode metadata sidecar exists")
+    return explicit if explicit is not None else recorded
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--ncu", required=True, type=Path)
     parser.add_argument("--nsys", required=True, type=Path)
-    parser.add_argument("--iterations", required=True, type=int)
+    parser.add_argument("--iterations", type=int,
+                        help="profiled tokens of the Nsys run; default: read from the profile_decode metadata sidecar")
     baseline = parser.add_mutually_exclusive_group(required=True)
     baseline.add_argument("--baseline-ms", type=float)
     baseline.add_argument("--wall-log", type=Path)
@@ -286,7 +304,11 @@ def main() -> None:
                         help="dense role held at measured time while other roles scale; repeat as needed")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
-    result = analyze(args.ncu, args.nsys, args.iterations, args.baseline_ms,
+    try:
+        iterations = resolve_iterations(args.nsys, args.iterations)
+    except ValueError as exc:
+        parser.error(str(exc))
+    result = analyze(args.ncu, args.nsys, iterations, args.baseline_ms,
                      [float(value) for value in args.targets.split(",")], args.goal, args.wall_log,
                      args.reference_ms, set(args.freeze_role))
     args.out.parent.mkdir(parents=True, exist_ok=True)

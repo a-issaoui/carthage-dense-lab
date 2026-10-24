@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tools.bench_stats import carthage_env, launch_env, warn_if_unlocked  # noqa: E402
+from tools.bench_stats import carthage_env, ensure_locked, launch_env  # noqa: E402
 
 _REGEX_CHARS = set(".*+?[]()|^$\\")
 
@@ -88,7 +88,7 @@ def main() -> None:
                     help="NCU section identifier to add; repeat for multiple sections")
     ap.add_argument("--metrics", help="NCU comma-separated explicit metrics to add to the selected set")
     args = ap.parse_args()
-    unlocked = warn_if_unlocked("profile_decode")
+    unlocked = ensure_locked("profile_decode")
     if not 1 <= args.rows <= 16:
         ap.error("--rows must be in 1..16")
     if args.context < 1:

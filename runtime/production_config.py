@@ -17,6 +17,8 @@ QWEN3_06B_ACCEPTED_ENV = {
     "CARTHAGE_O_RESFUSE": "1",
     "CARTHAGE_D_RESFUSE": "1",
     "CARTHAGE_HEAD_ARGMAX": "1",
+    # The next two equal the engine defaults; they are listed so the measured configuration is explicit and an
+    # inherited shell value cannot silently select a research head kernel (setdefault keeps caller values, though).
     "CARTHAGE_HEAD_NC": "2",
     "CARTHAGE_HEAD_ACTIVE_WARPS": "0",
 }

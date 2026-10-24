@@ -145,30 +145,95 @@ so the fixed hazard was never cross-CTA.
 The S=1 decode graph contains the same kernels in the same order. The only device-side difference is the
 `part[8]` shared-memory layout, and the A/B measurement agrees.
 
-Not re-run here: Compute Sanitizer `memcheck`/`initcheck`/`synccheck` on the changed host paths. The kernels are
-unchanged except for shared-memory alignment, and the existing PH1 logs cover them. The task-suite quality gate
-also remains unrun: ARC-Easy/HellaSwag data exist only in the read-only `/home/anarchy/Dev/gpu` tree, and LAMBADA
-is absent locally.
+Sanitizers and the task suite: see §5 and §7 (second pass).
 
-## 5. Known remaining items (not changed, by decision)
+## 5. Second pass: previously deferred items (2026-10-25)
 
-- Sampled (temperature > 0) decoding still copies full logits per token and allocates sampler vectors (~1.2–3.6 MB)
-  per token. Sampling happens on the host by design; changing it is a performance candidate needing measurement, not
-  a bug fix.
-- Per-token staging still issues three small H2D copies. That is a decode micro-optimization candidate, unmeasured.
-- The CLI subcommands `vprof`/`rowcost`/`batchprof` keep their context-300 default (recorded in their output).
-  `profile_decode.py` now requires `--context` explicitly.
-- `quality.py` LM windows ignore article boundaries and use the first 300,000 characters; split A was also used for
-  screening decisions. These are methodology notes for promoting future artifacts, not code defects.
+Every item that the first pass left open was resolved or explicitly closed with a reason.
 
-## 6. Reproduction
+| Item | Resolution | Evidence |
+|---|---|---|
+| Sampled decoding allocated ~1.2–3.6 MB of sampler arrays and a new vocabulary-sized logits vector per token | `SampleWorkspace` + `Engine::decode_logits` reuse caller-owned buffers; the top_p ≥ 1 path no longer materializes id/probability arrays | `native/test_sampling.cpp`: 2,400 randomized draws (ties, T, top_p) identical to the `nucleus()` definition |
+| Per-token staging issued three H2D copies | ids/slot/pos share one device block mirroring the pinned host rows; one `cudaMemcpy2DAsync` | paired decode A/B vs `99e6e8c`: ctx 128 **×1.0017 CI [1.0015, 1.0018]** (7/7 rounds), ctx 1,024 ×1.0008 CI [1.0006, 1.0012]; `reports/performance/staging_copy_decode_ab.json` |
+| Greedy prefill for soft-capped / scaled-logit models could resolve saturated ties differently from the historical fp32 host argmax | `prefill_greedy` keeps the historical fp32 path when `final_softcap`/`logits_div` is active | code path |
+| `std::max_element`-based `argmax_logits` (greedy sampler) | now the device rule (`argmax_greedy`) | `test_sampling` NaN case |
+| JSON `(int)….i()` narrowing in the CLI and hardware profile | `i32()` everywhere an int is stored | build |
+| MoE: misleading "slot layout" error for non-W4 experts | the bits check now runs first | `tests/test_native_moe.py` |
+| MoE host routing allocated vectors per layer per token | reused member scratch (`moe_*`, `cx_*`) | `tests/test_native_moe.py` (below) |
+| **No native MoE test existed** | `tests/test_native_moe.py`: tiny OLMoE / Qwen3-MoE / Mixtral, W4, both expert placements, with/without graphs | 3/3 bit-exact. The first attempt "failed" only because CPU experts (fp32 activations) were compared with a GPU-expert oracle. The Python `cpu` policy still keeps layers in VRAM unless `--expert-cache-mb 0`. With matching placements, every case is bit-exact. |
+| `bench` CLI mode reported best-of-3 only | adds `*_median` fields and a `statistic` note (old keys kept) | — |
+| CLI `vprof`/`rowcost`/`batchprof` silent context-300 default | default kept for script compatibility, but now announced on stderr | — |
+| `prefillprof` median convention differed from `decodebench` | both nearest-rank lower median | — |
+| `bench_prefill_head_skip.py`: per-arm medians, no warm-up, hard-coded qwen3 flags | warm-up process, `launch_env`, per-round paired ratio + CI, per-process GPU telemetry | — |
+| Drivers did not take the GPU lock themselves; telemetry once per session | `ensure_locked()` re-executes under `measuring_lock` (opt-out `CARTHAGE_BENCH_NO_LOCK=1`); `gpu_telemetry()` before/after every timed process | — |
+| `analyze_dense_ncu.py --iterations` typed by hand | read from the Nsys `profile_decode` sidecar; a disagreeing explicit value is an error | tests |
+| `analyze_nsys_gaps.py` counted a leading fragment as a token | a first segment whose kernel count differs from all others is dropped and reported | tests |
+| `make_eval_items.py` windows overlapped (stride = continuation) | default stride = context + continuation (`--stride` to reproduce the retained sets) | — |
+| `quality.py` LM windows: first 300,000 characters only, straddled articles, 30 windows (480 scored tokens) per set, set A reused for screening | items v2: document-contained, whole test text, A = even / B = odd articles (document-disjoint), 120 windows per set; v1 files retained as `items_qwen3_{A,B}.v1.*` | `reports/quality/suite/items_qwen3_*.manifest.json` |
+| **Task-suite gate never run** (data only in the read-only historical tree) | `tools/fetch_task_data.py` pins upstream commits (ARC-Easy test, HellaSwag validation, LAMBADA-OpenAI en). It applies lm-eval preprocessing and makes 500 + 500 disjoint items per task (seeded). | `reports/quality/task_data_manifest.json` (URLs + SHA-256) |
+| Fusion warning wording ("requested" for default-on TRI1) | "enabled but its launcher refused" | — |
+
+### Task-suite result (first run of the gate)
+
+Shipped `qwen3-0.6b-gptq-had-v8.cbin` vs the accepted artifact, native `llscore` with the accepted flags, items v2.
+There are 500 ARC-Easy, 500 HellaSwag and 500 LAMBADA items plus 120 LM windows per set. The paired bootstrap uses
+4,000 samples. Raw scores: `reports/quality/suite/{shipped_v2,accepted_v2}_{A,B}.*`; deltas:
+`delta_shipped_v2_accepted_v2_{A,B}.json`.
+
+| Set | ARC-Easy | HellaSwag | LAMBADA | Task mean | Δ points (95% CI) | Δ LM NLL nats (95% CI) |
+|---|---|---|---|---|---|---|
+| A | 52.0 → 49.4 | 44.4 → 45.0 | 39.6 → 37.6 | 45.33 → 44.00 | **−1.33** [−2.73, +0.07] | +0.032 [+0.011, +0.052] |
+| B | 56.6 → 52.2 | 44.8 → 45.0 | 38.4 → 38.6 | 46.60 → 45.27 | **−1.33** [−2.53, 0.00] | +0.025 [+0.005, +0.045] |
+
+Verdict:
+
+- **Point estimate:** the accepted artifact is inside the −2-point task gate and the 0.05-nat LM gate on both sets.
+- **At 95% confidence:** the gate is **not passed**. The task CI lower bounds (−2.73, −2.53) cross −2. On set A the LM
+  upper bound (0.052) also crosses 0.05.
+- **ARC-Easy** carries the loss (−2.6 and −4.4 points).
+
+This is reported as "passes the point-estimate gate, unconfirmed at 95%", not as a pass. The decode speed result is
+unaffected. Resolving it needs more items (the CI half-width is ~1.3 points at 1,500 items per set).
+
+The measuring lock reported foreign GPU processes during this run: these were this session's own concurrent test
+processes. Quality scores are deterministic and timing-independent, so they are unaffected; no timing from that
+window is used.
+
+### Closed without a code change (with reason)
+
+- **Load-time `cudaMemset` + `cudaDeviceSynchronize`.** These are correct: `st_` is a non-blocking stream, so the
+  device-wide sync is what orders them before first use. They run once at load.
+- **Python oracle (`runtime/engine.py`) host syncs.** The oracle defines the reference semantics; changing it would
+  invalidate every bit-exactness test. It is not a serving path.
+- **A draft engine inherits the target's accepted flags.** Every flag is byte-identical by construction; a shape a
+  fusion cannot serve now prints the one-time refusal note.
+- **`vprof` sizes KV for `CARTHAGE_MAX_LEN` (default 1024) while `decodebench` sizes it for context + tokens + 8.**
+  The attention grid is `(heads, rows)`; `max_len` only changes the slot stride, not the work. This is not a
+  profiling discrepancy.
+
+## 7. Second-pass verification
+
+| Check | Result | Raw path |
+|---|---|---|
+| Compute Sanitizer on the accepted fused config (`decodebench <accepted> 600 3 1`: 600-token two-chunk prefill + decode) | memcheck 0 errors, initcheck 0 errors, synccheck 0 errors, racecheck 0 hazards | `reports/debug/claude_audit/{memcheck,initcheck,synccheck,racecheck}_accepted_pass2.log` |
+| `make test CUDA_ARCH=sm_75` | PASS | `reports/tests/claude_audit/make_test_pass2.log` |
+| Full `pytest` | **307 passed, 2 skipped** (both skips by design: graph capture of the reference-math check only fits small models; one draft model is enough) | `reports/tests/claude_audit/pytest_pass2_final.{log,xml}` |
+| Previously silently skipped suites now running | `test_native_dense.py` (11, 1.5B C ABI), `test_engine.py` (10: it needed a `make_engine` fixture and `serve.generation` that are absent here, plus `models/hf/` resolution), `test_native_moe.py` (new, 3) | same |
+| Decode A/B for the second-pass host changes vs `99e6e8c` | ctx 128 ×1.0017, ctx 1,024 ×1.0008 (both CIs above 1) | `reports/performance/staging_copy_decode_ab.json` |
+
+## 8. Reproduction
 
 ```bash
 git checkout claude/full-audit
 make -j6 native CUDA_ARCH=sm_75
 make test CUDA_ARCH=sm_75
-python3 -m pytest -q
-python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_native_dense.py tests/test_audit_fixes.py
+python3 tools/measuring_lock.py run -- python3 -m pytest -q
+python3 tools/fetch_task_data.py && python3 tools/quality.py items qwen3 --task-data data/tasks
+for s in A B; do
+  python3 tools/quality.py run shipped_v2 models/cbin/qwen3-0.6b-gptq-had-v8.cbin $s
+  python3 tools/quality.py run accepted_v2 models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin $s
+  python3 tools/quality.py delta shipped_v2 accepted_v2 $s --samples 4000
+done
 CARTHAGE_PAIR_SILUFUSE=1 CARTHAGE_O_RESFUSE=1 CARTHAGE_D_RESFUSE=1 CARTHAGE_HEAD_ARGMAX=1 \
   compute-sanitizer --tool racecheck --racecheck-report all build/carthage-native decodebench \
   models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin 3 3 1

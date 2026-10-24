@@ -19,13 +19,30 @@ def local(model_id: str) -> str:
     return resolve_model_path(model_id)
 
 
+def _complete_safetensors(path: str) -> bool:
+    """A safetensors file is complete when it is at least as long as its header says (8-byte length + JSON header +
+    the end offset of its last tensor). The server module that provided this check is not part of the standalone
+    tree; importing it made every case here skip silently."""
+    import json
+    import os
+    import struct
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as f:
+            (n,) = struct.unpack("<Q", f.read(8))
+            header = json.loads(f.read(n))
+    except (OSError, ValueError, struct.error):
+        return False
+    end = max((v["data_offsets"][1] for k, v in header.items() if k != "__metadata__"), default=0)
+    return size >= 8 + n + end
+
+
 def cached(model_id: str) -> bool:
     """Every weight shard present and complete (a partial / in-progress download must not count)."""
     try:
         import json
         import os
         from runtime.engine import resolve_model_path
-        from serve.generation import _complete_safetensors
         p = resolve_model_path(model_id)
         idx = os.path.join(p, "model.safetensors.index.json")
         if os.path.exists(idx):

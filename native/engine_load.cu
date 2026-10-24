@@ -77,6 +77,10 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         if (cfg_.moe_group <= 0 || cfg_.moe_group % 64 || cfg_.moe_group > 256 || cfg_.hidden % cfg_.moe_group ||
             cfg_.moe_inter % cfg_.moe_group)
             throw std::runtime_error("MoE expert group " + std::to_string(cfg_.moe_group) + " unsupported (need % 64, <= 256, dividing hidden / inter)");
+        // the layout checks below use W4 part sizes: refuse other expert formats first, with the real reason
+        for (auto& b : mo["bits"].arr)
+            if (b.i() != 4) throw std::runtime_error("native MoE: W4 experts only");
+        if (mo["offs"].arr.size() != 9) throw std::runtime_error("MoE expert slot layout: 9 part offsets required");
         for (int i = 0; i < 9; ++i) cfg_.slot_offs[i] = mo["offs"].arr[i].i();
         // F2: every W4 part of an expert slot (gate / up [H -> I], down [I -> H]: qweight, scales, offsets) lies in it
         long long part_sz[9];
@@ -94,8 +98,6 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             for (int b = a + 1; b < 9; ++b)
                 if (cfg_.slot_offs[a] < cfg_.slot_offs[b] + part_sz[b] && cfg_.slot_offs[b] < cfg_.slot_offs[a] + part_sz[a])
                     throw std::runtime_error("MoE expert slot layout: parts " + std::to_string(a) + " and " + std::to_string(b) + " overlap");
-        for (auto& b : mo["bits"].arr)
-            if (b.i() != 4) throw std::runtime_error("native MoE: W4 experts only");
     }
     const bool mla = cfg_.kv_lora_rank > 0;
     if (!mla) {  // the attention kernels and the KV1 permutation support exactly these head sizes: refuse at load,
@@ -429,7 +431,11 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     // F9: the MoE grouped path also quantises up to MOE_ROWS * k rows of width moe_inter into this scratch
     const size_t QN = std::max(R * Kmax, (size_t)MOE_ROWS * cfg_.experts_per_tok * cfg_.moe_inter);
     al((void**)&qa_, QN); al((void**)&qxs_, QN / 64 * 4); al((void**)&qasum_, QN / 64 * 4);
-    al((void**)&ids_, R * 4); al((void**)&slot_, R * 8); al((void**)&pos_, R * 8); al((void**)&argmax_, 64 * 4);
+    // ids / slot / pos share one allocation laid out exactly like the pinned host_rows_ ([3][R] 8-byte rows; ids
+    // occupy the first 4 bytes of each 8): stage_rows then needs one 2-D copy per pass instead of three.
+    al((void**)&rows_dev_, 3 * R * 8);
+    ids_ = (int32_t*)rows_dev_; slot_ = rows_dev_ + R; pos_ = rows_dev_ + 2 * R;
+    al((void**)&argmax_, 64 * 4);
     al((void**)&am_pv_, 64 * argmax_parts() * 4); al((void**)&am_pi_, 64 * argmax_parts() * 4);  // [64 rows][ARGMAX_P]
     if (embed_host_) {
         const size_t kw = (size_t)embed_.k / 4, kg = (size_t)embed_.k / embed_.group;
@@ -486,6 +492,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         for (int i = 0; i < 2; ++i) al((void**)&stage_slot_[i], (size_t)cfg_.slot_bytes);
     }
     CK(cudaMallocHost(&host_rows_, 3 * R * 8));
+    memset(host_rows_, 0, 3 * R * 8);  // the staging copy moves whole 8-byte ids slots: never uninitialized bytes
     CK(cudaMallocHost(&host_argmax_, 64 * 4));
     CK(cudaMallocHost(&host_logits_, (size_t)GRAPH_MAX_ROWS * 2 * cfg_.vocab * 2));
     CK(cudaStreamCreateWithFlags(&st_, cudaStreamNonBlocking));
@@ -548,7 +555,7 @@ void Engine::release() {
     for (auto* p : vc_) cudaFree(p);
     for (void* p : {(void*)x_, (void*)h_, (void*)y_, (void*)qp_, (void*)kp_, (void*)vp_, (void*)q_, (void*)att_,
                     (void*)g_, (void*)u_, (void*)m_, (void*)logits_, (void*)logits32_, (void*)qa_, (void*)qxs_, (void*)qasum_,
-                    (void*)ids_, (void*)slot_, (void*)pos_, (void*)argmax_, (void*)am_pv_, (void*)am_pi_, (void*)mqa_, (void*)mq_, (void*)mkv_,
+                    (void*)rows_dev_, (void*)argmax_, (void*)am_pv_, (void*)am_pi_, (void*)mqa_, (void*)mq_, (void*)mkv_,
                     (void*)mc_, (void*)expert_buf_, (void*)probs_, (void*)ridx_, (void*)rw_, (void*)meta_, (void*)moe_h_,
                     (void*)moe_y_, (void*)moe_out_, (void*)moe_y16_, (void*)sg_, arena_, (void*)emb_qw_dev_,
                     (void*)emb_sc_dev_, (void*)emb_iota_, (void*)o19_part_, (void*)o20_scratch_,

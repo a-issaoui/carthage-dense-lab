@@ -9,7 +9,39 @@ using namespace carthage;
 static int fails = 0;
 #define CHECK(c, msg) do { if (!(c)) { printf("FAIL %s\n", msg); ++fails; } else printf("ok   %s\n", msg); } while (0)
 
+// The definition the workspace sampler must reproduce draw for draw: nucleus() + the original walk.
+static int sample_reference(const float* l, int V, float temperature, float top_p, Rng& rng) {
+    if (temperature <= 0.f) return argmax_greedy(l, V);
+    const Nucleus d = nucleus(l, V, temperature, top_p);
+    double r = rng.uniform();
+    for (size_t i = 0; i < d.id.size(); ++i) { r -= d.p[i]; if (r <= 0 && d.p[i] > 0) return d.id[i]; }
+    for (size_t i = d.id.size(); i-- > 0;) if (d.p[i] > 0) return d.id[i];
+    return d.id.back();
+}
+
 int main() {
+    {  // workspace sampler == definition, draw for draw, over random vocabularies / temperatures / top_p
+        std::vector<float> lg;
+        uint64_t s = 99;
+        auto next = [&] { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return s; };
+        SampleWorkspace w;
+        bool same = true;
+        int draws = 0;
+        for (int trial = 0; trial < 60; ++trial) {
+            const int V = 1 + (int)(next() % 5000);
+            lg.resize(V);
+            for (auto& x : lg) x = (float)((int64_t)(next() % 20001) - 10000) / 997.f;
+            if (trial % 7 == 0) for (int i = 0; i < V; i += 3) lg[i] = lg[0];  // many exact ties
+            const float T = trial % 5 == 0 ? 0.f : 0.05f + (float)(next() % 300) / 100.f;
+            const float tp = trial % 3 == 0 ? 1.f : 0.01f + (float)(next() % 99) / 100.f;
+            Rng a(trial), b(trial);
+            for (int k = 0; k < 40; ++k, ++draws)
+                same &= sample_token(lg.data(), V, T, tp, a, w) == sample_reference(lg.data(), V, T, tp, b);
+        }
+        CHECK(same && draws == 2400, "workspace sampler reproduces nucleus() draws exactly (2400 draws)");
+        const float nanrow[3] = {NAN, 1.f, 2.f};
+        CHECK(argmax_logits(nanrow, 3) == 2, "greedy argmax never selects NaN (device rule)");
+    }
     // 5-way known distribution: logits = log(p)
     const std::vector<double> P = {0.4, 0.3, 0.15, 0.1, 0.05};
     std::vector<float> l;

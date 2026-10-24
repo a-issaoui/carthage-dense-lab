@@ -99,6 +99,11 @@ def analyze(kernels: list[dict], boundary: str, allow_overlap: bool = False) -> 
     tokens, incomplete = split_tokens(kernels, boundary)
     if not tokens:
         raise ValueError(f"no complete token ending in {boundary!r}")
+    # A trace that starts mid-token makes the first "token" a fragment (or a fragment plus unrelated kernels). Every
+    # decode token runs the same graph, so a first segment whose kernel count differs from all later ones is dropped.
+    leading_dropped = 0
+    if len(tokens) > 1 and len({len(t) for t in tokens[1:]}) == 1 and len(tokens[0]) != len(tokens[1]):
+        leading_dropped = len(tokens.pop(0))
 
     within_gaps: list[int] = []
     inter_token_gaps: list[int] = []
@@ -166,6 +171,7 @@ def analyze(kernels: list[dict], boundary: str, allow_overlap: bool = False) -> 
         "boundary": boundary,
         "streams": streams,
         "complete_tokens": len(tokens),
+        "leading_kernels_dropped": leading_dropped,
         "trailing_incomplete_kernels": len(incomplete),
         "kernels_per_token": [len(t) for t in tokens],
         "kernel_duration": stats_ns(kernel_durations),

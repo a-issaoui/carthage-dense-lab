@@ -42,6 +42,33 @@ def warn_if_unlocked(tool: str) -> bool:
     return True
 
 
+def ensure_locked(tool: str) -> bool:
+    """Re-execute the current command under tools/measuring_lock.py unless it already holds the lock.
+
+    Returns False when it holds the lock. CARTHAGE_BENCH_NO_LOCK=1 opts out (then warns and returns True)."""
+    if os.environ.get("CARTHAGE_GPU_LOCK_HELD"):
+        return False
+    if os.environ.get("CARTHAGE_BENCH_NO_LOCK") == "1":
+        return warn_if_unlocked(tool)
+    lock = str(ROOT / "tools" / "measuring_lock.py")
+    os.execv(sys.executable, [sys.executable, lock, "run", "--", sys.executable, *sys.argv])
+    raise AssertionError("unreachable")
+
+
+_TELEMETRY = "temperature.gpu,clocks.sm,clocks.mem,power.draw,clocks_throttle_reasons.active,pstate"
+
+
+def gpu_telemetry() -> dict:
+    """GPU thermal / clock state at one instant (recorded next to every timed process)."""
+    import subprocess
+    proc = subprocess.run(["nvidia-smi", f"--query-gpu={_TELEMETRY}", "--format=csv,noheader,nounits"],
+                          capture_output=True, text=True, check=False)
+    if proc.returncode or not proc.stdout.strip():
+        return {"error": (proc.stderr or proc.stdout).strip()[:200]}
+    values = [v.strip() for v in proc.stdout.strip().splitlines()[0].split(",")]
+    return dict(zip(_TELEMETRY.split(","), values))
+
+
 def carthage_env(env: Mapping[str, str]) -> dict[str, str]:
     return {k: v for k, v in sorted(env.items()) if k.startswith("CARTHAGE_")}
 

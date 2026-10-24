@@ -70,3 +70,20 @@ def test_default_boundary_prefers_fused_head():
     from tools.analyze_nsys_gaps import default_boundary
     assert default_boundary([{"name": "qgemv2_head_argmax_kernel<2, 8>"}, {"name": "x"}]) == "qgemv2_head_argmax"
     assert default_boundary([{"name": "argmax_final_kernel"}]) == "argmax_final_kernel"
+
+
+def test_leading_fragment_is_dropped(tmp_path):
+    db = tmp_path / "lead.sqlite"
+    make_trace(db, [
+        (90, 95, 7, 3, "tail_of_previous_token"),
+        (96, 99, 7, 2, "argmax_final_kernel"),
+        (100, 120, 7, 1, "gemv"),
+        (121, 122, 7, 4, "norm"),
+        (125, 135, 7, 2, "argmax_final_kernel"),
+        (150, 180, 7, 1, "gemv"),
+        (181, 182, 7, 4, "norm"),
+        (183, 193, 7, 2, "argmax_final_kernel"),
+    ])
+    report = analyze(load_kernels(db), "argmax_final_kernel")
+    assert report["complete_tokens"] == 2 and report["leading_kernels_dropped"] == 2
+    assert report["kernels_per_token"] == [3, 3]

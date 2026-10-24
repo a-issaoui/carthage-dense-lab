@@ -138,7 +138,12 @@ than compared across unrelated sessions.
 This passes the available +15% short-context throughput, WikiText-2, second-domain,
 and 3,400 MiB VRAM gates. It is not a claim of identical or better quality: both
 measured perplexities degrade slightly but remain within their specified limits.
-The task-suite quality gate has not been run.
+The task-suite gate (500 ARC-Easy, HellaSwag and LAMBADA items per set, pinned
+upstream data) was first run on 2026-10-25: task accuracy changed by **-1.33
+points** on both held-out sets (gate: no worse than -2), but the 95% paired
+bootstrap lower bounds (-2.73, -2.53) cross -2, and ARC-Easy alone loses 2.6-4.4
+points. It is therefore inside the gate on the point estimate and **unconfirmed
+at 95% confidence**; see [the audit](reports/CLAUDE_FULL_REPO_AUDIT.md).
 
 ### Standalone engine delivered
 
@@ -253,8 +258,8 @@ rounding boundary.
 
 Current validation evidence includes:
 
-- latest Python suite: **281 passed, 23 skipped**
-  (`reports/tests/claude_audit/pytest_final.xml`; audit fixes in
+- latest Python suite: **307 passed, 2 skipped** (both skips by design)
+  (`reports/tests/claude_audit/pytest_pass2_final.xml`; audit fixes in
   [the repository audit](reports/CLAUDE_FULL_REPO_AUDIT.md));
 - complete `make test CUDA_ARCH=sm_75`: **PASS**, including the native CUDA
   reference binaries and their selected Python suites;
@@ -572,7 +577,8 @@ Therefore:
 - **500 tok/s has not been achieved.**
 - The accepted model is quality-gated on two perplexity datasets, not proven
   identical or better than shipped W4.
-- The task-suite gate remains unrun.
+- The task-suite gate passes on the point estimate (-1.33 points) but is
+  unconfirmed at 95% confidence (lower bounds -2.73 / -2.53; ARC-Easy -2.6 / -4.4).
 - The 3B RTN model has no held-out quality validation.
 - No tested W3 representation preserves W4-level projection quality.
 - Long-context speedup falls below the +15% target.
@@ -742,8 +748,9 @@ python3 tools/quality.py run q15_reference models/cbin/reference.cbin B
 python3 tools/quality.py run q15_candidate models/cbin/candidate.cbin B
 python3 tools/quality.py delta q15_reference q15_candidate B
 
-# Full task suite when fixed subset JSON is available locally:
-python3 tools/quality.py items qwen2 --task-data data/quality
+# Full task suite from pinned upstream revisions (data/tasks/manifest.json):
+python3 tools/fetch_task_data.py
+python3 tools/quality.py items qwen3 --task-data data/tasks
 ```
 
 The tool uses only repository-relative defaults. Generated items, native score

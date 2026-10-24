@@ -61,6 +61,7 @@ struct Dense {
     bool dpr = false;              // DPR (results/step5/PREREG_DPR.md): keep the draft's KV across requests
     std::vector<int32_t> dprev;    // DPR: the tokens in the draft's cache, in order (empty = nothing reusable)
     bool dc1 = true;               // DC1 (results/step5/PREREG_DC1.md): catch-up merged into the first draft step
+    carthage::SampleWorkspace sample_ws;  // sampled streams: per-token sampler buffers, reused
     Dense(const char* path, int max_len) : eng(path, 1, max_len, FRESH_CHUNK, 0, expert_gpu_mb()) {}
 };
 
@@ -280,12 +281,13 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
         const double t0 = now_ms();
         int32_t cur = 0;
         std::vector<float> lg = prepare(d, prompt, n, &k, greedy, &cur);  // greedy: device argmax into cur
-        if (!greedy) cur = carthage::sample_token(lg.data(), V, temperature, top_p, rng);
+        if (!greedy) cur = carthage::sample_token(lg.data(), V, temperature, top_p, rng, d.sample_ws);
         const double t1 = now_ms();
         // DD1P: greedy + a draft -> verified tokens queue up in `pending` (all but the last already in the target's cache);
         // each still passes the stop / callback / max_new checks below exactly as a plainly decoded token would
         const bool spec = greedy && d.draft && d.draft_k > 0;
-        std::vector<int32_t> fed(prompt, prompt + n);  // tokens in the target's cache, in order (the draft catches up on them)
+        std::vector<int32_t> fed;  // tokens in the target's cache, in order (the draft catches up on them; spec only)
+        if (spec) fed.assign(prompt, prompt + n);
         std::deque<int32_t> pending;
         int dk = 0;  // DPR: draft rows reused
         if (spec) {
@@ -339,8 +341,8 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
             if (greedy) {
                 cur = d.eng.decode_greedy(0, cur);  // = session G
             } else {
-                lg = d.eng.step({{0, {cur}}});
-                cur = carthage::sample_token(lg.data(), V, temperature, top_p, rng);
+                d.eng.decode_logits(0, cur, lg);  // the same pass as step(), into the reused buffer
+                cur = carthage::sample_token(lg.data(), V, temperature, top_p, rng, d.sample_ws);
             }
         }
         if (finish != 2) commit(d, prompt, n);

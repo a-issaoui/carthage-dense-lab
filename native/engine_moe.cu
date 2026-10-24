@@ -94,12 +94,15 @@ void Engine::moe_block(const LayerW& L, const __half* h, int S) {
             fwrite(hdr, 4, 2, route_dump);
             fwrite(host_ridx_, 4, (size_t)M * k, route_dump);
         }
-        std::vector<int> uni;
-        for (int i = 0; i < M * k; ++i) uni.push_back(host_ridx_[i]);
+        std::vector<int>& uni = moe_uni_;  // per-call scratch, capacity reused (no per-layer allocations)
+        uni.assign(host_ridx_, host_ridx_ + M * k);
         std::sort(uni.begin(), uni.end());
         uni.erase(std::unique(uni.begin(), uni.end()), uni.end());
         if (on_gpu) {
-            std::vector<int> mexp, prow, pwidx;
+            std::vector<int>& mexp = moe_mexp_;
+            std::vector<int>& prow = moe_prow_;
+            std::vector<int>& pwidx = moe_pwidx_;
+            mexp.clear(); prow.clear(); pwidx.clear();
             int max_rows = 1;
             for (int e : uni) {
                 int cnt = 0;
@@ -140,11 +143,12 @@ void Engine::cpu_experts(const LayerW& L, int M) {
     const int H = cfg_.hidden, k = cfg_.experts_per_tok;
     const __half* host_h = (const __half*)host_moe_;
     float* host_out = host_moe_ + MOE_ROWS * H;
-    std::vector<int> uni;
-    for (int i = 0; i < M * k; ++i) uni.push_back(host_ridx_[i]);
+    std::vector<int>& uni = cx_uni_;  // cpu_experts' own scratch (moe_block's moe_uni_ is a separate buffer)
+    uni.assign(host_ridx_, host_ridx_ + M * k);
     std::sort(uni.begin(), uni.end());
     uni.erase(std::unique(uni.begin(), uni.end()), uni.end());
-    std::vector<float> hf((size_t)M * H);
+    std::vector<float>& hf = cx_hf_;
+    hf.resize((size_t)M * H);
     for (size_t i = 0; i < hf.size(); ++i) hf[i] = __half2float(host_h[i]);
     std::fill(host_out, host_out + (size_t)M * H, 0.f);
     // CF1 (results/step5/PREREG_CF1.md): one row -> every routed expert in two OpenMP regions, bit-identical to
@@ -152,9 +156,10 @@ void Engine::cpu_experts(const LayerW& L, int M) {
     static const bool cf1 = [] { const char* e = std::getenv("CARTHAGE_CF1"); return !(e && !strcmp(e, "0")); }();
     bool done = false;
     if (cf1 && M == 1) {
-        std::vector<const W4Cpu*> ex;
-        std::vector<float> wts;
-        std::vector<const float*> yg;  // NE1: a resident expert's y_e from the GPU (same numerics), else computed here
+        std::vector<const W4Cpu*>& ex = cx_ex_;
+        std::vector<float>& wts = cx_wts_;
+        std::vector<const float*>& yg = cx_yg_;  // NE1: a resident expert's y_e from the GPU (same numerics), else here
+        ex.clear(); wts.clear(); yg.clear();
         const int* tab = ne1_pending_ ? ne1_tab_h_.data() + (size_t)layer_index(L) * cfg_.num_experts : nullptr;
         for (int e : uni) {
             int jj = 0;
@@ -173,8 +178,9 @@ void Engine::cpu_experts(const LayerW& L, int M) {
     ne1_pending_ = false;
     if (!done)
     for (int e : uni) {  // ascending experts, rows ascending (runtime/moe.py _cpu_forward)
-        std::vector<int64_t> rows;
-        std::vector<float> wts;
+        std::vector<int64_t>& rows = cx_rows_;
+        std::vector<float>& wts = cx_wts_;
+        rows.clear(); wts.clear();
         for (int r = 0; r < M; ++r)
             for (int j = 0; j < k; ++j)
                 if (host_ridx_[r * k + j] == e) { rows.push_back(r); wts.push_back(host_rw_[r * k + j]); break; }

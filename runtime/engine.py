@@ -368,7 +368,11 @@ def resolve_model_path(model: str) -> str:
     if os.path.isdir(model):
         return model
     from huggingface_hub import snapshot_download
-    local = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models", model.split("/")[-1])
+    models_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models")
+    name = model.split("/")[-1]
+    # the standalone tree keeps checkpoints in models/hf/<name>; models/<name> is the historical location
+    local = next((d for d in (os.path.join(models_dir, name), os.path.join(models_dir, "hf", name))
+                  if os.path.isfile(os.path.join(d, "config.json"))), os.path.join(models_dir, name))
     if os.path.isfile(os.path.join(local, "config.json")):
         # identity check (Codex EC1 code r1 #4): when the cache still holds this repo's config.json, the local copy
         # must carry the same one - a models/<name> of another org's same-named repo is not taken

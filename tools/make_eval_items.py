@@ -28,17 +28,21 @@ def main() -> None:
     ap.add_argument("--context", type=int, default=128)
     ap.add_argument("--continuation", type=int, default=128)
     ap.add_argument("--items", type=int, default=32)
+    ap.add_argument("--stride", type=int, default=None,
+                    help="window step in tokens; default context + continuation (non-overlapping windows). The "
+                         "retained data/*.llscore sets used stride = continuation, so neighbouring items shared text")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
-    if min(args.context, args.continuation, args.items) < 1:
-        ap.error("context, continuation, and items must be positive")
+    stride = args.stride if args.stride is not None else args.context + args.continuation
+    if min(args.context, args.continuation, args.items, stride) < 1:
+        ap.error("context, continuation, items and stride must be positive")
 
     tokenizer = AutoTokenizer.from_pretrained(args.tokenizer, local_files_only=True)
     candidates: list[tuple[list[int], list[int], int]] = []
     for doc_id, doc in enumerate(documents(args.text.read_text())):
         ids = tokenizer.encode(doc, add_special_tokens=False)
         width = args.context + args.continuation
-        for start in range(0, len(ids) - width + 1, args.continuation):
+        for start in range(0, len(ids) - width + 1, stride):
             ctx = ids[start:start + args.context]
             cont = ids[start + args.context:start + width]
             candidates.append((ctx, cont, doc_id))
@@ -59,6 +63,7 @@ def main() -> None:
         "tokenizer": str(args.tokenizer.resolve()),
         "context_tokens": args.context,
         "continuation_tokens": args.continuation,
+        "stride_tokens": stride,
         "items": len(rows),
         "candidate_windows": len(candidates),
         "selection": "evenly_spaced_in_document_order",
