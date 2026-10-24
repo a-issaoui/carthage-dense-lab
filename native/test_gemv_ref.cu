@@ -15,6 +15,7 @@
 #include <cstring>
 #include <random>
 #include <vector>
+#include "../kernels/carthage_qlinear_opts.h"
 
 void launch_quantize_per_token(const __half* x, int32_t* a, float* xs, int32_t* asum, int M, int K, cudaStream_t st);
 void launch_quantize_per_token_rot(const __half* x, int32_t* a, float* xs, int32_t* asum, int M, int K, bool rot, cudaStream_t st);
@@ -48,7 +49,7 @@ bool launch_qlinear_tri(int bits1, int bits2, int bits3, const int32_t* a, const
 bool launch_qlinear_head_argmax(int bits, const int32_t* a, const float* xs, const int32_t* asum,
                                 const uint32_t* qw, const __half* scales, const __half* offsets,
                                 const __half* bias, __half* y, int N, int K, int group, float* pv, int* pi,
-                                int32_t* out, int* ticket, cudaStream_t st);
+                                int32_t* out, int* ticket, const HeadArgmaxOpts& opts, cudaStream_t st);
 
 #define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { printf("%s: %s\n", #x, cudaGetErrorString(e_)); exit(2); } } while (0)
 
@@ -288,16 +289,12 @@ static int head_argmax_vs_plain(std::mt19937& rng) {
                 CK(cudaMemcpy(plain.data(), w.dy, N * sizeof(__half), cudaMemcpyDeviceToHost));
                 float* pv = dalloc<float>(blocks); int* pi = dalloc<int>(blocks);
                 int32_t* out = dalloc<int32_t>(1); int* ticket = dalloc<int>(1);
-                char ncbuf[8]; snprintf(ncbuf, sizeof ncbuf, "%d", NC); setenv("CARTHAGE_HEAD_NC", ncbuf, 1);
-                if (mode == 0) {
-                    setenv("CARTHAGE_HEAD_CHUNK_SPLIT", "1", 1);
-                    unsetenv("CARTHAGE_HEAD_ACTIVE_WARPS");
-                } else {
-                    unsetenv("CARTHAGE_HEAD_CHUNK_SPLIT");
-                    setenv("CARTHAGE_HEAD_ACTIVE_WARPS", "1", 1);
-                }
+                HeadArgmaxOpts ho;
+                ho.nc = NC;
+                ho.chunk_split = mode == 0;
+                ho.active_warps = mode != 0;
                 if (!launch_qlinear_head_argmax(4, da, dxs, das, w.dqw, w.dsc, w.dof, w.dbi, w.dy, N, K, G,
-                                                pv, pi, out, ticket, 0)) {
+                                                pv, pi, out, ticket, ho, 0)) {
                     printf("  HA1 launch refused NC=%d N=%d G=%d offs=%d\n", NC, N, G, offs);
                     ++bad;
                 }
@@ -319,9 +316,6 @@ static int head_argmax_vs_plain(std::mt19937& rng) {
                                 (void*)ticket}) cudaFree(p);
                 free_mat(w);
             }
-    unsetenv("CARTHAGE_HEAD_NC");
-    unsetenv("CARTHAGE_HEAD_CHUNK_SPLIT");
-    unsetenv("CARTHAGE_HEAD_ACTIVE_WARPS");
     printf("HA2/HA3 head GEMV+argmax NC2/NC4 vs plain: %d / %d cases mismatch\n", bad, cases);
     return bad;
 }

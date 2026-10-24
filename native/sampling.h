@@ -11,6 +11,16 @@
 
 namespace carthage {
 
+// Host greedy argmax with the device kernels' exact rule (native/ops.cu argmax, fused head argmax): the first index of
+// the largest value; NaN and -inf are never selected; a row with no finite-or-+inf value returns 0.
+inline int32_t argmax_greedy(const float* l, int V) {
+    float best = -3.402823466e38f;
+    int32_t bi = 0;
+    for (int i = 0; i < V; ++i)
+        if (l[i] > best) { best = l[i]; bi = i; }
+    return bi;
+}
+
 // The smallest set of most likely tokens whose mass reaches top_p (at least one), renormalised. Ties broken by the
 // lower token id. Candidates by partial selection (top 1024, widened only if they do not reach top_p).
 struct Nucleus {

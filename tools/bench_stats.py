@@ -1,0 +1,85 @@
+"""Shared helpers for paired, thermally interleaved benchmark drivers.
+
+* ``launch_env`` builds a child environment that always carries the measured launch configuration of a known
+  artifact (runtime/production_config.py) before any explicit A/B variant values, so a driver can never silently
+  benchmark the raw-default (non-fused) path of an accepted artifact.
+* ``paired_summary`` compares a candidate with a baseline round by round.  Each complete interleaved round yields one
+  candidate/baseline ratio; the summary is the median ratio and a percentile bootstrap CI over rounds, which removes
+  slow thermal drift between rounds instead of letting it leak into a comparison of per-arm medians.
+"""
+
+from __future__ import annotations
+
+import os
+import random
+import statistics
+import sys
+from pathlib import Path
+from typing import Mapping, Sequence
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from runtime.production_config import accepted_environment  # noqa: E402
+
+
+def launch_env(model: str | Path, base: Mapping[str, str], variant: Mapping[str, str]) -> dict[str, str]:
+    """Child environment: base, then the artifact's accepted launch flags (unless base sets them), then variant."""
+    env = dict(base)
+    for key, value in accepted_environment(model).items():
+        env.setdefault(key, value)
+    env.update(variant)
+    return env
+
+
+def warn_if_unlocked(tool: str) -> bool:
+    """Timing without tools/measuring_lock.py is neither rebuild-safe nor watched for foreign GPU processes."""
+    if os.environ.get("CARTHAGE_GPU_LOCK_HELD"):
+        return False
+    print(f"{tool}: WARNING not running under `python3 tools/measuring_lock.py run -- ...`; results are not protected "
+          "against rebuilds or concurrent GPU jobs", file=sys.stderr, flush=True)
+    return True
+
+
+def carthage_env(env: Mapping[str, str]) -> dict[str, str]:
+    return {k: v for k, v in sorted(env.items()) if k.startswith("CARTHAGE_")}
+
+
+def bootstrap_ci(values: Sequence[float], *, reps: int = 10000, seed: int = 0, level: float = 0.95) -> tuple[float, float]:
+    """Percentile bootstrap CI of the median."""
+    if not values:
+        raise ValueError("bootstrap_ci: no values")
+    rng = random.Random(seed)
+    n = len(values)
+    meds = sorted(statistics.median(rng.choice(values) for _ in range(n)) for _ in range(reps))
+    lo = meds[int((1.0 - level) / 2 * reps)]
+    hi = meds[min(reps - 1, int((1.0 + level) / 2 * reps))]
+    return lo, hi
+
+
+def paired_summary(baseline: Sequence[float], candidate: Sequence[float], *, higher_is_better: bool,
+                   seed: int = 0) -> dict:
+    """Per-round candidate/baseline ratios (same round index = same thermal window)."""
+    if len(baseline) != len(candidate) or not baseline:
+        raise ValueError("paired_summary: one baseline and one candidate value per round required")
+    ratios = [c / b for b, c in zip(baseline, candidate)]
+    lo, hi = bootstrap_ci(ratios, seed=seed)
+    return {
+        "rounds": len(ratios),
+        "ratio_definition": "candidate / baseline per round",
+        "higher_is_better": higher_is_better,
+        "ratio_median": statistics.median(ratios),
+        "ratio_ci95": [lo, hi],
+        "ratios": ratios,
+        "candidate_wins": sum((r > 1.0) == higher_is_better and r != 1.0 for r in ratios),
+    }
+
+
+def quantile(values: Sequence[float], q: float) -> float:
+    """Nearest-rank quantile (the same definition as carthage-native decodebench)."""
+    v = sorted(values)
+    if not v:
+        raise ValueError("quantile: no values")
+    import math
+    return v[min(len(v) - 1, max(0, math.ceil(q * len(v)) - 1))]

@@ -3,9 +3,11 @@
     eng = NativeDense("models/cbin/qwen2.5-1.5b-served.cbin")
     n, stats = eng.stream(prompt_ids, max_new=128, stop_ids={151645}, on_token=lambda t: True)
 """
+import contextlib
 import ctypes
 import json
 import os
+import threading
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -112,8 +114,23 @@ def effective_reuse(requested: int, identity_fn=current_identity, validated_path
     return 64, "validated build + GPU"
 
 
+_INT32_MAX = 2**31 - 1
+
+
 class NativeDense:
     def __init__(self, cbin: str, max_len: int = 2048):
+        # The engine snapshots its launch-policy flags at construction: apply the measured configuration of a known
+        # artifact first (caller-set variables win, so explicit A/B runs keep control).
+        from runtime.production_config import apply_accepted_environment
+        self.launch_env = apply_accepted_environment(cbin)
+        if not isinstance(max_len, int) or not 2 <= max_len <= _INT32_MAX:
+            raise ValueError("max_len must be an int in [2, 2**31)")
+        # One call at a time: the C ABI handle is not thread-safe. Re-entrant so an on_token callback (same thread,
+        # inside cdense_stream) reaches _session() and gets an error instead of a deadlock; close() is deferred.
+        self._lock = threading.RLock()
+        self._busy = False
+        self._close_pending = False
+        self._h = None
         self._lib = lib = _load(cbin)
         err = ctypes.create_string_buffer(512)
         self._h = lib.cdense_create(cbin.encode(), max_len, err, 512)
@@ -122,10 +139,40 @@ class NativeDense:
         self.max_len = max_len
         self.vocab = lib.cdense_vocab(self._h)
 
+    @staticmethod
+    def _ids(ids: Iterable[int], what: str):
+        """ctypes silently wraps out-of-range ints (2**32 + 5 -> 5, an in-vocabulary token): reject anything that is
+        not an int32 here. Vocabulary bounds stay with the C ABI (RuntimeError, the existing contract)."""
+        vals = [int(t) for t in ids]
+        for t in vals:
+            if not -_INT32_MAX - 1 <= t <= _INT32_MAX:
+                raise ValueError(f"{what} {t} is not representable as int32")
+        return vals
+
+    @contextlib.contextmanager
+    def _session(self):
+        with self._lock:
+            if self._busy:
+                raise RuntimeError("engine busy: NativeDense methods cannot be called from inside on_token "
+                                   "(close() there is deferred until the stream returns)")
+            if self._h is None:
+                raise RuntimeError("engine closed")
+            self._busy = True
+            try:
+                yield
+            finally:
+                self._busy = False
+                if self._close_pending:
+                    self._close_now()
+
+    def _call(self, fn: str, *args):
+        with self._session():
+            return getattr(self._lib, fn)(self._h, *args)
+
     def draft_counts(self) -> Tuple[int, int, int]:
         """(passes, drafted, accepted) of draft-model speculation since creation (T3: proves the draft ran)."""
         out = (ctypes.c_longlong * 3)()
-        if self._lib.cdense_draft_counts(self._h, out) != 0:
+        if self._call("cdense_draft_counts", out) != 0:
             raise RuntimeError("draft_counts failed")
         return int(out[0]), int(out[1]), int(out[2])
 
@@ -135,10 +182,11 @@ class NativeDense:
         """Generates up to max_new tokens (greedy = the certified session sequence when temperature <= 0), calling
         on_token(token) for each; on_token returns False to stop. A stop id ends generation and is not passed on.
         Returns (tokens passed to on_token, stats)."""
-        if self._h is None:
-            raise RuntimeError("engine closed")
+        ids = self._ids(ids, "token id")
+        stops = self._ids(stop_ids, "stop id")
+        if not isinstance(max_new, int) or not 0 <= max_new <= self.max_len:
+            raise ValueError(f"max_new must be an int in [0, {self.max_len}]")
         arr = (ctypes.c_int32 * len(ids))(*ids)
-        stops = list(stop_ids)
         sarr = (ctypes.c_int32 * max(1, len(stops)))(*stops)
         stats = (ctypes.c_double * 7)()
         err = ctypes.create_string_buffer(512)
@@ -151,8 +199,9 @@ class NativeDense:
                 failure.append(e)
                 return 0
         cfn = _TOKEN_CB(cb)
-        n = self._lib.cdense_stream(self._h, arr, len(ids), max_new, sarr, len(stops), temperature, top_p, seed or 0, cfn,
-                               None, stats, err, 512)
+        with self._session():
+            n = self._lib.cdense_stream(self._h, arr, len(ids), max_new, sarr, len(stops), temperature, top_p,
+                                        seed or 0, cfn, None, stats, err, 512)
         if failure:
             raise failure[0]
         if n < 0:
@@ -164,26 +213,26 @@ class NativeDense:
     def set_reuse(self, align: int, unsafe_tail: bool = False) -> None:
         """EC1 v1 prompt reuse, RAW: 0 off (default, = v0), 64 or 512 - no build / GPU lock (tests, validation).
         unsafe_tail is the TEST-ONLY mutant. Serving uses set_reuse_locked()."""
-        if self._lib.cdense_set_reuse(self._h, int(align), 1 if unsafe_tail else 0) != 0:
+        if self._call("cdense_set_reuse", int(align), 1 if unsafe_tail else 0) != 0:
             raise ValueError(f"unsupported reuse alignment {align}")
 
     def set_draft(self, draft_cbin: Optional[str], k: int) -> None:
         """DD1P: attach a draft model (loaded once; None keeps the loaded one) and set K (0 = plain decoding). Greedy
         streams then use exact draft-model speculation (same tokens as plain greedy); sampled streams decode plainly."""
         err = ctypes.create_string_buffer(512)
-        if self._lib.cdense_set_draft(self._h, draft_cbin.encode() if draft_cbin else None, k, err, 512) != 0:
+        if self._call("cdense_set_draft", draft_cbin.encode() if draft_cbin else None, k, err, 512) != 0:
             raise RuntimeError(f"native dense engine: set_draft: {err.value.decode()}")
 
     def set_draft_reuse(self, on: bool) -> None:
         """DPR (results/step5/PREREG_DPR.md): keep the draft's KV across requests (rolled back to the longest common
         prefix with the next prompt). Exact: draft numerics never reach the output. Any call drops the kept cache."""
-        if self._lib.cdense_set_draft_reuse(self._h, 1 if on else 0) != 0:
+        if self._call("cdense_set_draft_reuse", 1 if on else 0) != 0:
             raise RuntimeError("native dense engine: set_draft_reuse failed")
 
     def set_draft_merge(self, on: bool) -> None:
         """DC1 (results/step5/PREREG_DC1.md): merge the draft's catch-up into its first step (default on); off = DD1P's
         classic loop. Draft-only: the tokens are the same either way."""
-        if self._lib.cdense_set_draft_merge(self._h, 1 if on else 0) != 0:
+        if self._call("cdense_set_draft_merge", 1 if on else 0) != 0:
             raise RuntimeError("native dense engine: set_draft_merge failed")
 
     def set_reuse_locked(self, requested: int) -> Tuple[int, str]:
@@ -195,27 +244,43 @@ class NativeDense:
     def debug_generate(self, ids: List[int], steps: int):
         """TEST ONLY: prepare the prompt exactly as stream() does (reuse included), then `steps` greedy tokens through
         step(). Returns (rows reused, tokens, logits bytes of [steps + 1][vocab] fp32)."""
+        ids = self._ids(ids, "token id")
+        if not isinstance(steps, int) or not 0 <= steps <= self.max_len:
+            raise ValueError(f"steps must be an int in [0, {self.max_len}]")
         arr = (ctypes.c_int32 * len(ids))(*ids)
         toks = (ctypes.c_int32 * max(1, steps))()
         lg = (ctypes.c_float * ((steps + 1) * self.vocab))()
         err = ctypes.create_string_buffer(512)
-        k = self._lib.cdense_debug_generate(self._h, arr, len(ids), steps, toks, lg, err, 512)
+        with self._session():
+            k = self._lib.cdense_debug_generate(self._h, arr, len(ids), steps, toks, lg, err, 512)
         if k < 0:
             raise RuntimeError(f"native dense engine: {err.value.decode()}")
         return k, list(toks)[:steps], bytes(lg)
 
     def prefill_logits(self, ids: List[int]) -> List[float]:
         """fp32 logits of the token after ids (fresh sequence)."""
-        if self._h is None:
-            raise RuntimeError("engine closed")
+        ids = self._ids(ids, "token id")
         arr = (ctypes.c_int32 * len(ids))(*ids)
         out = (ctypes.c_float * self.vocab)()
         err = ctypes.create_string_buffer(512)
-        if self._lib.cdense_prefill_logits(self._h, arr, len(ids), out, self.vocab, err, 512) < 0:
+        with self._session():
+            rc = self._lib.cdense_prefill_logits(self._h, arr, len(ids), out, self.vocab, err, 512)
+        if rc < 0:
             raise RuntimeError(f"native dense engine: {err.value.decode()}")
         return list(out)
 
     def close(self):
+        lock = getattr(self, "_lock", None)
+        if lock is None:  # constructor failed before the handle existed
+            return
+        with lock:
+            if self._busy:  # called from on_token (or __del__) during a call on this thread: never free mid-call
+                self._close_pending = True
+                return
+            self._close_now()
+
+    def _close_now(self):
+        self._close_pending = False
         if self._h is not None:
             self._lib.cdense_destroy(self._h)
             self._h = None

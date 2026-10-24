@@ -51,11 +51,23 @@ def canonical(name: str) -> str:
 
 
 def role(name: str) -> str | None:
+    """Dense qGEMV role of a kernel name, or None for non-qGEMV kernels.
+
+    Every qgemv* kernel must map to a role: read_nsys rejects an unmapped one instead of silently dropping its time
+    (raw-default traces use the unfused pair/plain kernels; research variants have their own roles)."""
     name = canonical(name)
+    if "qgemv2_head_argmax_largegroup_kernel" in name:
+        return "head_ha2"
     if "qgemv2_head_argmax_kernel" in name:
         return "head"
+    if "qgemv2_pair_silu_quant_prefetch_kernel" in name:
+        return "gate_up_prefetch"
     if "qgemv2_pair_silu_quant_kernel" in name:
         return "gate_up"
+    if "qgemv2_resnorm_splitk" in name:
+        return "residual_splitk"
+    if "qgemv2_resnorm_ilp3_kernel" in name:
+        return "residual_ilp3"
     if "qgemv2_resnorm_quant_kernel<1," in name:
         return "residual_rotated"
     if "qgemv2_resnorm_quant_kernel<0," in name:
@@ -64,6 +76,10 @@ def role(name: str) -> str | None:
         return "qkv_w4_v"
     if "qgemv2_tri_kernel<8>" in name:
         return "qkv_w8_v"
+    if "qgemv2_pair_kernel" in name:
+        return "pair_unfused"
+    if "qgemv" in name:
+        return "qgemv_other"
     return None
 
 
@@ -113,13 +129,10 @@ def read_nsys(path: Path, iterations: int) -> tuple[dict[str, dict], float]:
         found = role(row["Name"])
         if found is None:
             continue
-        if found in out:
-            raise ValueError(f"duplicate Nsys role {found}")
-        out[found] = {
-            "instances": int(row["Instances"]),
-            "nsys_total_ns": ns,
-            "nsys_us_per_token": ns / iterations / 1000.0,
-        }
+        item = out.setdefault(found, {"instances": 0, "nsys_total_ns": 0, "nsys_us_per_token": 0.0})
+        item["instances"] += int(row["Instances"])
+        item["nsys_total_ns"] += ns
+        item["nsys_us_per_token"] += ns / iterations / 1000.0
     return out, total_ns / iterations / 1000.0
 
 

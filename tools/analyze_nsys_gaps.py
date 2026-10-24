@@ -63,6 +63,13 @@ def load_kernels(db: Path) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def default_boundary(kernels: list[dict]) -> str:
+    """The last kernel of a decode token: the fused W4 head+argmax (HEAD_ARGMAX=1), else the separate argmax."""
+    if any("qgemv2_head_argmax" in k["name"] for k in kernels):
+        return "qgemv2_head_argmax"
+    return "argmax_final_kernel"
+
+
 def split_tokens(kernels: list[dict], boundary: str) -> tuple[list[list[dict]], list[dict]]:
     complete: list[list[dict]] = []
     prefix: list[dict] = []
@@ -76,7 +83,7 @@ def split_tokens(kernels: list[dict], boundary: str) -> tuple[list[list[dict]], 
             seen_boundary = True
     if current:
         if seen_boundary:
-            prefix = current  # trailing incomplete token
+            prefix = current  # trailing incomplete token (kernels after the last boundary)
         else:
             prefix = kernels  # no usable boundary at all
             complete = []
@@ -184,11 +191,14 @@ def analyze(kernels: list[dict], boundary: str, allow_overlap: bool = False) -> 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("sqlite", type=Path, help="Nsight Systems SQLite export")
-    ap.add_argument("--boundary", default="argmax_final_kernel")
+    ap.add_argument("--boundary", default=None,
+                    help="kernel-name substring ending each token (default: the fused head-argmax kernel when present "
+                         "- the accepted configuration - else argmax_final_kernel)")
     ap.add_argument("--allow-overlap", action="store_true")
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()
-    report = analyze(load_kernels(args.sqlite), args.boundary, args.allow_overlap)
+    kernels = load_kernels(args.sqlite)
+    report = analyze(kernels, args.boundary or default_boundary(kernels), args.allow_overlap)
     report["source"] = str(args.sqlite.resolve())
     encoded = json.dumps(report, indent=2, sort_keys=True) + "\n"
     if args.out:

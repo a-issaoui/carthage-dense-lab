@@ -86,7 +86,7 @@ __device__ __forceinline__ void rope_kv_norm_body(__half* qp, __half* kp, const 
         }
 #pragma unroll
         for (int o = 16; o > 0; o >>= 1) sm += __shfl_xor_sync(0xffffffff, sm, o);
-        __shared__ float part[8];
+        __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour (racecheck)
         if ((threadIdx.x & 31) == 0) part[threadIdx.x >> 5] = sm;
         __syncthreads();
         float tot = 0.f;

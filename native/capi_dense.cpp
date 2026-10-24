@@ -25,10 +25,15 @@ const int GEMV_ROWS = gemv_max_rows();  // a pass of <= GEMV_MAXM rows takes the
 
 // prefill chunk: 512 = the certified session (GEMM prefill); CARTHAGE_DENSE_PREFILL_CHUNK=16 = row-wise kernels only,
 // bit-exact with the Python oracle (diagnostic: PREREG_EC1 Amendment 2)
+// Read once per process (like the engine's other launch policy): a per-request getenv could race with a Python
+// thread writing os.environ while a ctypes call has released the GIL.
 int prefill_chunk() {
-    const char* e = std::getenv("CARTHAGE_DENSE_PREFILL_CHUNK");
-    const int c = e ? std::atoi(e) : FRESH_CHUNK;
-    return c >= 1 && c <= FRESH_CHUNK ? c : FRESH_CHUNK;
+    static const int chunk = [] {
+        const char* e = std::getenv("CARTHAGE_DENSE_PREFILL_CHUNK");
+        const int c = e ? std::atoi(e) : FRESH_CHUNK;
+        return c >= 1 && c <= FRESH_CHUNK ? c : FRESH_CHUNK;
+    }();
+    return chunk;
 }
 // HWT2c: VRAM for whole GPU expert layers (MoE models; the same variable and default as carthage-native's CLI). Was a
 // hard-coded 0, so a served MoE model kept every expert on the CPU whatever its measured config said.
@@ -89,24 +94,32 @@ int reuse_k(const Dense& d, const int32_t* p, int n) {
     return 0;
 }
 
-// Prefill of prompt p into slot 0 -> logits of the next token; reuses [0, k) when allowed. *k_out = rows reused.
-std::vector<float> prepare(Dense& d, const int32_t* p, int n, int* k_out) {
+// Prefill of prompt p into slot 0; reuses [0, k) when allowed. *k_out = rows reused. Greedy requests get the next
+// token from the device argmax (*tok; 4-byte copy) and an empty vector; sampled requests get the last row's logits.
+// Only the final piece projects the vocabulary: earlier pieces' logits were always discarded.
+std::vector<float> prepare(Dense& d, const int32_t* p, int n, int* k_out, bool greedy, int32_t* tok) {
     const int k = reuse_k(d, p, n);
     *k_out = k;
     d.valid = false;  // until this request finishes successfully
+    auto last = [&](const std::vector<int32_t>& ids, int chunk) {
+        if (!greedy) return d.eng.prefill(0, ids, chunk);
+        *tok = d.eng.prefill_greedy(0, ids, chunk);
+        return std::vector<float>();
+    };
     if (!k) {
         d.eng.reset(0);
-        return d.eng.prefill(0, std::vector<int32_t>(p, p + n), prefill_chunk());  // = v0
+        return last(std::vector<int32_t>(p, p + n), prefill_chunk());  // = v0
     }
     d.eng.rollback(0, k);  // engine.h: keep the first k positions
     if (d.eng.seq_len(0) != k) throw std::runtime_error("reuse: rollback did not leave k positions");
-    std::vector<float> lg;
     for (int s = k; s < n;) {  // pieces cut at absolute FRESH_CHUNK boundaries
         const int e = std::min(n, (s / FRESH_CHUNK + 1) * FRESH_CHUNK);
-        lg = d.eng.prefill(0, std::vector<int32_t>(p + s, p + e), FRESH_CHUNK);
+        const std::vector<int32_t> piece(p + s, p + e);
+        if (e == n) return last(piece, FRESH_CHUNK);
+        d.eng.prefill_kv(0, piece, FRESH_CHUNK);
         s = e;
     }
-    return lg;
+    throw std::logic_error("prepare: no final piece");  // unreachable: reuse_k returns k < n
 }
 
 void commit(Dense& d, const int32_t* p, int n) {
@@ -133,7 +146,9 @@ void* cdense_create(const char* path, int max_len, char* err, int errlen) {
     try {
         if (!path) throw std::invalid_argument("null path");
         if (max_len < 2) throw std::invalid_argument("max_len >= 2");
-        return new Dense(path, max_len);
+        auto d = std::make_unique<Dense>(path, max_len);
+        d->eng.warm_decode_graph();  // first-request TTFT: no lazy capture on the request path
+        return d.release();
     } catch (const std::exception& e) {
         set_err(err, errlen, e.what());
         return nullptr;
@@ -263,9 +278,9 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
         double finish = 0;
         int emitted = 0, k = 0;
         const double t0 = now_ms();
-        std::vector<float> lg = prepare(d, prompt, n, &k);
-        int32_t cur = greedy ? (int32_t)(std::max_element(lg.begin(), lg.end()) - lg.begin())  // = argmax_host
-                             : carthage::sample_token(lg.data(), V, temperature, top_p, rng);
+        int32_t cur = 0;
+        std::vector<float> lg = prepare(d, prompt, n, &k, greedy, &cur);  // greedy: device argmax into cur
+        if (!greedy) cur = carthage::sample_token(lg.data(), V, temperature, top_p, rng);
         const double t1 = now_ms();
         // DD1P: greedy + a draft -> verified tokens queue up in `pending` (all but the last already in the target's cache);
         // each still passes the stop / callback / max_new checks below exactly as a plainly decoded token would
@@ -357,11 +372,12 @@ int cdense_debug_generate(void* e, const int32_t* prompt, int n, int steps, int3
         check_args(d, prompt, n, steps);
         const size_t V = d.eng.config().vocab;
         int k = 0;
-        std::vector<float> lg = prepare(d, prompt, n, &k);
+        int32_t unused = 0;
+        std::vector<float> lg = prepare(d, prompt, n, &k, false, &unused);
         for (int i = 0; i <= steps; ++i) {
             std::copy(lg.begin(), lg.end(), logits + (size_t)i * V);
             if (i == steps) break;
-            tokens[i] = (int32_t)(std::max_element(lg.begin(), lg.end()) - lg.begin());
+            tokens[i] = carthage::argmax_greedy(lg.data(), (int)lg.size());
             lg = d.eng.step({{0, {tokens[i]}}});
         }
         commit(d, prompt, n);

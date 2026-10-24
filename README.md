@@ -253,8 +253,9 @@ rounding boundary.
 
 Current validation evidence includes:
 
-- latest Python suite: **259 passed, 23 skipped**
-  (`reports/tests/prefill_head_skip_final_pytest.xml`);
+- latest Python suite: **281 passed, 23 skipped**
+  (`reports/tests/claude_audit/pytest_final.xml`; audit fixes in
+  [the repository audit](reports/CLAUDE_FULL_REPO_AUDIT.md));
 - complete `make test CUDA_ARCH=sm_75`: **PASS**, including the native CUDA
   reference binaries and their selected Python suites;
 - W4/W8 defined-order GEMV: 0/608 mismatches;
@@ -267,17 +268,19 @@ Current validation evidence includes:
   exercised low-level paths; and
 - end-to-end `memcheck`: zero errors on the tested 0.6B, 1.5B, and 3B models.
 
-#### Known limitation: accepted fused residual racecheck warnings
+#### Resolved: accepted fused residual racecheck report
 
-The raw source defaults leave the residual fusions disabled. The accepted
-359.6 tok/s serving configuration enables them, so this is a property of the
-accepted measured kernel, not of every bare `carthage-native` launch and not
-only of research candidates. `racecheck` warns about the documented
-last-arriving-block reduction protocol despite its `__threadfence`, atomic ticket,
-and coherent consumer loads. Reference equality and the other sanitizers support
-the implementation, but the warning is not suppressed or relabelled as a clean
-racecheck result. No finite test campaign is described as proving the engine
-"perfect."
+The raw source defaults leave the residual fusions disabled; the accepted
+359.6 tok/s configuration enables them. Earlier racecheck runs reported hazards
+in `qgemv2_resnorm_quant_kernel`, previously attributed to the last-arriving-block
+ticket protocol. The 2026-10-24 audit showed they were a shared-memory artifact:
+the compiler widened the read of `part[8]` into an aligned 128-bit load that also
+covered the last bytes of the neighbouring `sy[]` array. Aligning `part` to 16 bytes
+removes the overlap, and the accepted fused configuration now reports 0 racecheck
+hazards. The inter-CTA ticket protocol (global memory, outside racecheck's scope)
+is argued valid under the PTX memory model in
+[the audit report](reports/CLAUDE_FULL_REPO_AUDIT.md). No finite test campaign is
+described as proving the engine "perfect."
 
 The latest rejected residual research paths add 0/180 reference differences
 each. RI2 uses 16 CTAs/8 warps and two regular output streams per lane; RP3 uses

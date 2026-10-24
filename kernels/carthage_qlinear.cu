@@ -20,6 +20,7 @@
 #include <stdint.h>
 #include <stdexcept>
 #include <string>
+#include "carthage_qlinear_opts.h"
 
 #define QCHUNK 64  // asum granularity; group must be a multiple of this
 
@@ -189,7 +190,7 @@ __global__ void rms_norm_quant_kernel(const __half* __restrict__ x, const __half
     }
 #pragma unroll
     for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffff, s, o);
-    __shared__ float part[8];
+    __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour (racecheck)
     if ((threadIdx.x & 31) == 0) part[threadIdx.x >> 5] = s;
     __syncthreads();
     float tot = 0.f;
@@ -224,7 +225,7 @@ __global__ void add_rms_norm_quant_kernel(__half* __restrict__ x, const __half* 
     }
 #pragma unroll
     for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffff, s, o);
-    __shared__ float part[8];
+    __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour (racecheck)
     if ((threadIdx.x & 31) == 0) part[threadIdx.x >> 5] = s;
     __syncthreads();
     float tot = 0.f;
@@ -298,7 +299,7 @@ __global__ void __launch_bounds__(256) add_rms_norm_quant_reg_kernel(__half* __r
     }
 #pragma unroll
     for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffff, s, o);
-    __shared__ float part[8];
+    __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour (racecheck)
     if ((threadIdx.x & 31) == 0) part[threadIdx.x >> 5] = s;
     __syncthreads();
     float tot = 0.f;
@@ -829,17 +830,14 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_head_argmax_largegroup_ke
 bool launch_qlinear_head_argmax(int bits, const int32_t* a, const float* xs, const int32_t* asum,
                                 const uint32_t* qw, const __half* scales, const __half* offsets,
                                 const __half* bias, __half* y, int N, int K, int group, float* pv, int* pi,
-                                int32_t* out, int* ticket, cudaStream_t st) {
-    const char* nc_env = std::getenv("CARTHAGE_HEAD_NC");
-    const int nc = nc_env && std::atoi(nc_env) == 4 ? 4 : 2;
+                                int32_t* out, int* ticket, const HeadArgmaxOpts& opts, cudaStream_t st) {
+    const int nc = opts.nc == 4 ? 4 : 2;
     const int blocks = (N + 32 * nc - 1) / (32 * nc);
     // Engine argmax scratch has 64 * 64 = 4096 entries. Other formats and larger vocabularies retain launch_argmax.
     if (bits != 4 || K % group || group % QCHUNK || blocks < 1 || blocks > 4096 || !pv || !pi || !out || !ticket)
         return false;
-    const char* cs_env = std::getenv("CARTHAGE_HEAD_CHUNK_SPLIT");
-    const bool chunk_split = cs_env && cs_env[0] == '1';  // HA2 research path: group-256/512 regress badly
-    const char* aw_env = std::getenv("CARTHAGE_HEAD_ACTIVE_WARPS");
-    const bool active_warps = aw_env && aw_env[0] == '1';
+    const bool chunk_split = opts.chunk_split;  // HA2 research path: group-256/512 regress badly
+    const bool active_warps = opts.active_warps;
     if (chunk_split && nc == 2 && K == 1024 && group >= 256)
         qgemv2_head_argmax_largegroup_kernel<<<blocks, dim3(32, GEMV_KS), 0, st>>>(a, xs, asum, qw, scales, offsets,
                                                                                   bias, y, N, group, pv, pi, out,
@@ -1077,7 +1075,7 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_resnorm_quant_kernel(
 
     const int tid = threadIdx.y * blockDim.x + threadIdx.x;
     __shared__ __half sy[N];
-    __shared__ float part[8];
+    __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour (racecheck)
     __half xv[NPT], wv[NPT];
     float ss = 0.f;
 #pragma unroll
@@ -1187,7 +1185,7 @@ __global__ void __launch_bounds__(32 * 24, 1) qgemv2_resnorm_ilp3_kernel(
     const int tid = threadIdx.y * blockDim.x + threadIdx.x;
     const bool epi = tid < 256;
     __shared__ __half sy[N];
-    __shared__ float part[8];
+    __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour (racecheck)
     __half xv[NPT], wv[NPT];
     float ss = 0.f;
     if (epi) {
@@ -1277,7 +1275,7 @@ __global__ void __launch_bounds__(256) qgemv2_resnorm_splitk_epilogue(
     constexpr int N = 1024, NPT = 4;
     const int tid = threadIdx.x;
     __shared__ __half sy[N];
-    __shared__ float part[8];
+    __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour (racecheck)
     __half xv[NPT], wv[NPT];
     float ss = 0.f;
 #pragma unroll
@@ -1326,19 +1324,16 @@ bool launch_qlinear_resnorm_quant(int bits, const int32_t* a, const float* xs, c
                                   const uint32_t* qw, const __half* scales, const __half* offsets,
                                   const __half* bias, __half* y, int M, int N, int K, int group, __half* x,
                                   const __half* nw, __half* h, int32_t* ao, float* xso, int32_t* aso,
-                                  float eps, bool rot, int* ticket, float* split_partial, cudaStream_t st) {
+                                  float eps, bool rot, int* ticket, float* split_partial, const ResnormOpts& opts,
+                                  cudaStream_t st) {
     static const int sms = checked_device_sms();
     if (bits != 4 || M != 1 || N != 1024 || K % group || group % QCHUNK || !nw || !ticket || gemv_variant() < 2 ||
         (N + 63) / 64 >= 2 * sms)
         return false;
-    const char* rb_env = std::getenv("CARTHAGE_RES_BALANCED");
-    const int balanced = rb_env ? std::atoi(rb_env) : 0;
-    if (balanced < 0 || balanced > 2) return false;
-    const char* ilp_env = std::getenv("CARTHAGE_RES_ILP");
-    const int ilp = ilp_env ? std::atoi(ilp_env) : 0;
-    if (ilp != 0 && ilp != 2 && ilp != 3) return false;
-    const char* sk_env = std::getenv("CARTHAGE_RES_SPLITK");
-    const bool splitk = split_partial && sk_env && sk_env[0] == '1';
+    const int balanced = opts.balanced, ilp = opts.ilp;
+    if (balanced < 0 || balanced > 2 || (ilp != 0 && ilp != 2 && ilp != 3))
+        throw std::runtime_error("launch_qlinear_resnorm_quant: invalid ResnormOpts");
+    const bool splitk = split_partial && opts.splitk;
     if (splitk) {
         qgemv2_resnorm_splitk_kernel<<<dim3(32, 2), dim3(32, 4), 0, st>>>(
             a, xs, asum, qw, scales, offsets, split_partial, K, group);

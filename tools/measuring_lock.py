@@ -1,6 +1,6 @@
 """Guard against rebuilding binaries while they are being measured (2026-10-04: a `make` during gate v2 mixed two
-binaries into one run) AND against a second GPU job (B18, 2026-10-14). Gate v2 and bench/phase3/run.py hold the lock
-while they execute build/ binaries; the Makefile refuses to rebuild them while a LIVE process holds it (stale entries of
+binaries into one run) AND against a second GPU job (B18, 2026-10-14). Benchmark drivers run under
+`measuring_lock.py run -- ...` (the Makefile's `test` target does this for every GPU binary); the Makefile refuses to rebuild them while a LIVE process holds it (stale entries of
 dead PIDs are ignored and removed).
 
 B18: the lock is EXCLUSIVE and MACHINE-WIDE (one GPU): an flock on LOCKDIR/gpu.lock, so a second holder is REFUSED
@@ -125,7 +125,9 @@ def _watch_foreign(what, stop, seen):
         try:
             out = subprocess.run(["nvidia-smi", "--query-compute-apps=pid", "--format=csv,noheader,nounits"],
                                  capture_output=True, text=True, timeout=10).stdout.split()
-        except Exception:  # noqa: BLE001 - no nvidia-smi: nothing to watch
+        except Exception as exc:  # noqa: BLE001 - no nvidia-smi: say so, a silent stop would read as "clean"
+            print(f"measuring_lock: GPU contamination watch disabled ({type(exc).__name__}: {exc})",
+                  file=sys.stderr, flush=True)
             return
         for p in out:
             if p.isdigit() and int(p) not in seen and not _descends_from(int(p), me):
