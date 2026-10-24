@@ -89,7 +89,7 @@ Consequently:
 - 400 tok/s therefore needs a residual-path or byte-count lever. Every bounded
   residual candidate (RB1/RB2, SK1, RI2, RP3, GP1) and the residual-to-consumer
   megakernel failed a locked gate, so no measured or preregistered path to
-  400 tok/s remains (README "Evidence-backed stopping conclusion");
+  400 tok/s remains (README "Limits and research summary"; detail in docs/RESEARCH_LOG.md);
 - 500 tok/s requires 2.000 ms/token, a 28.1% reduction, and is not credible for
   generic R=1 execution with the current representation;
 - 500 tok/s is not a model-independent goal: throughput necessarily scales with
