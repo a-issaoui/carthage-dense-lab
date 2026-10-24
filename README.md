@@ -113,6 +113,10 @@ slower than production. Neither reached paired timing. A local vectorized DRAM
 copy sustains 173.02 GB/s (90.1% of the clock-derived 192.03 GB/s bus rate), so
 the failure is not explained by an external 159 GB/s ceiling. See
 [the final residual ILP audit](reports/RESIDUAL_ILP_FINAL_AUDIT.md).
+The prompt path now omits vocabulary projections whose logits were discarded
+between prefill chunks. It is bit-identical at the final logits/greedy boundary,
+but the production 512-row chunk gains only +0.17% at 4K and is classified as
+performance-neutral; see [the prefill report](reports/PREFILL_INTERMEDIATE_HEAD_REPORT.md).
 
 ## Achievements and current research status
 
@@ -249,8 +253,8 @@ rounding boundary.
 
 Current validation evidence includes:
 
-- latest Python suite: **255 passed, 23 skipped**
-  (`reports/tests/final_residual_ilp_pytest.xml`);
+- latest Python suite: **259 passed, 23 skipped**
+  (`reports/tests/prefill_head_skip_final_pytest.xml`);
 - complete `make test CUDA_ARCH=sm_75`: **PASS**, including the native CUDA
   reference binaries and their selected Python suites;
 - W4/W8 defined-order GEMV: 0/608 mismatches;
@@ -263,10 +267,12 @@ Current validation evidence includes:
   exercised low-level paths; and
 - end-to-end `memcheck`: zero errors on the tested 0.6B, 1.5B, and 3B models.
 
-#### Known limitation: fused residual racecheck warnings
+#### Known limitation: accepted fused residual racecheck warnings
 
-This is a property of the accepted production kernel, not only of research
-candidates. `racecheck` warns about the documented
+The raw source defaults leave the residual fusions disabled. The accepted
+359.6 tok/s serving configuration enables them, so this is a property of the
+accepted measured kernel, not of every bare `carthage-native` launch and not
+only of research candidates. `racecheck` warns about the documented
 last-arriving-block reduction protocol despite its `__threadfence`, atomic ticket,
 and coherent consumer loads. Reference equality and the other sanitizers support
 the implementation, but the warning is not suppressed or relabelled as a clean
@@ -743,20 +749,49 @@ rows, commands, metrics, and comparison results live under
 
 ## Run and benchmark
 
+The CBIN stores weights, not launch policy. The accepted Qwen3-0.6B result used
+the following flags, which are read once by the `Engine` constructor:
+
+```bash
+export CARTHAGE_PAIR_SILUFUSE=1
+export CARTHAGE_O_RESFUSE=1
+export CARTHAGE_D_RESFUSE=1
+export CARTHAGE_HEAD_ARGMAX=1
+export CARTHAGE_HEAD_NC=2
+export CARTHAGE_HEAD_ACTIVE_WARPS=0
+```
+
+A bare native command uses conservative source defaults and is therefore not a
+reproduction of the 359.6 tok/s configuration:
+
 ```bash
 ./build/carthage-native bench /absolute/path/model.cbin 128 256
 ```
 
-The direct executable applies conservative OpenMP settings before startup. The
-Python API is:
+For interactive use, the checked-in wrapper recognizes the accepted artifact
+and applies its measured flags before creating the engine:
+
+```bash
+./tools/chat.py
+# Use --raw-runtime only for a deliberate source-default comparison.
+```
+
+The direct executable applies conservative OpenMP settings before startup. For
+direct Python use, apply the named configuration before construction:
 
 ```python
 from runtime.native_dense import NativeDense
+from runtime.production_config import apply_accepted_environment
 
-engine = NativeDense("/absolute/path/model.cbin", max_len=4096)
+model = "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin"
+apply_accepted_environment(model)
+engine = NativeDense(model, max_len=4096)
 tokens, stats = engine.stream([1, 2, 3], 128, on_token=print)
 engine.close()
 ```
+
+Explicit caller-set values override the named configuration for controlled A/B
+tests. They must still be set before `NativeDense`/`Engine` construction.
 
 Run `./build/carthage-native` without arguments for all native CLI modes.
 

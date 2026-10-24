@@ -11,12 +11,13 @@ prototype. Later steps: N2 native tokenizer, N3 fused kernels, N4 CPU layers for
    table (also the tied head); RoPE is computed at load. mmap'd, copied once to one cudaMalloc arena (no allocator
    at run time, VRAM budget checked at load).
 2. **Kernels** (reuse the measured ones as plain CUDA): per-64-chunk INT8 activation quantizer, DP4A GEMV
-   (M <= 16, row-invariant) and tiled GEMM (prefill), per-row (slot, pos) decode attention, row-invariant RMSNorm,
-   grouped MoE kernels later. New: embedding gather (W8 dequant), RoPE + KV write (fused), SiLU·up, residual add,
-   argmax. Prefill attention: first version = the per-row attention kernel (O(S·T)), a tiled causal kernel later.
+   (M <= 16, row-invariant) and tiled GEMM (M > 16 prefill), per-row decode attention plus the default PA1 tiled
+   causal prefill-attention path when its shape/window guards pass, row-invariant RMSNorm, grouped MoE kernels later.
+   New: embedding gather (W8 dequant), RoPE + KV write (fused), SiLU·up, residual add, argmax.
 3. **Executor**: static buffer plan per step shape; the whole decode step (and each verify width <= 8) captured as
    one CUDA graph with device-resident token/slot/position buffers (same design as the prototype, minus Python).
-   Multi-slot KV [slots, KVH, L, D] fp16 from the start (batching + speculation need it).
+   Multi-slot KV [slots, KVH, L, D] fp16 from the start (batching + speculation need it). Prefill is eager and is
+   not captured into a graph.
 4. **API**: implement the existing C ABI in include/carthage.h (load, prefill, decode, verify/rollback, generate)
    + a CLI (`carthage run model.cbin --prompt-ids ...`). Tokenizer is N2; N1 tests work on token ids from the
    prototype. The Python server later calls the C ABI through ctypes (no torch in the server process).
@@ -42,5 +43,20 @@ had run (fixed with an event guard).
 | Qwen2.5-1.5B W4 g64 + W8 v/down | **109** | 100.5 | 107 | 1017 | 439 | 1262 MB |
 | Qwen2.5-3B GPTQ | **68.6** | 59.3 | 61.1 | 515 | 208 | 1874 MB |
 Decode now beats llama.cpp on all three at better (0.5B/1.5B) or equal-ish (3B) accuracy; the gain over the Python
-prototype is pure orchestration (same kernels). Prefill still uses the per-row attention kernel (tiled causal kernel
-pending) and matches the prototype.
+prototype is pure orchestration (same kernels). This table is the historical N1 checkpoint, not the current
+Qwen3-0.6B performance record. The current runtime defaults to PA1 tiled causal attention for supported prefill
+shapes and falls back to the per-row kernel for windows or unsupported shapes.
+
+## Current prefill control flow (2026-10-24)
+
+- `Engine::prefill` partitions prompts into chunks (512 rows by default) and calls `forward(n, last_only=true)`
+  eagerly; prefill does not use the decode graph.
+- `qgemm2` handles linear projections when `M > 16`; `qgemv2` handles `M <= 16`. Chunk-16 and large-chunk paths
+  have different floating-point association and are not claimed bit-identical.
+- Only the last row of a chunk is normalized/projected by the vocabulary head, but historically every chunk still
+  produced one vocabulary result. Non-final chunks now pass `produce_logits=false`, omitting that discarded
+  projection.
+- The accepted fused-down epilogue is not changed. Stage debugging and quant dumps force `produce_logits=true` on
+  every chunk. `hg1_flush()` still joins any pending host-expert work before an early return.
+- `CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD=0` restores the historical path for A/B tests. Production chunk-512
+  timing is essentially neutral (+0.17% at 4K); see `reports/PREFILL_INTERMEDIATE_HEAD_REPORT.md`.
