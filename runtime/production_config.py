@@ -38,15 +38,19 @@ QWEN3_06B_ACCEPTED_ENV = {
     "CARTHAGE_O_RESFUSE": "1",
     "CARTHAGE_D_RESFUSE": "1",
     "CARTHAGE_HEAD_ARGMAX": "1",
-    "CARTHAGE_TRW1": "1",  # 2026-10-25: x1.014 at context 128 / 1K (reports/performance/trw1_decode_ctx*.json)
+    "CARTHAGE_TRW1": "1",  # 2026-10-25: x1.011 at context 128 / 1K (reports/performance/trw1_final_decode_ctx*.json)
 }
+# The recommended artifact only (its quality gates include KV8V): INT8-V cache for engines created with max_len >= 2048,
+# else FP16 (reports/CLAUDE_DECODE_PROFILE.md section 4.14). Measurement tools pin it to FP16 unless told otherwise
+# (tools/bench_stats.launch_env).
+QWEN3_06B_RECOMMENDED_ENV = {**QWEN3_06B_ACCEPTED_ENV, "CARTHAGE_KV8V": "auto"}
 
 # header SHA-256 -> measured configuration
 ARTIFACT_CONFIGS = {
     "96276c193f6ff32857861b3e3cb501515c11d3276c1e8b480c9ecdf076cf2cd8": {
         "name": QWEN3_06B_ACCEPTED_ARTIFACT,
         "file_sha256": "d96a9ab98c0a51caab958323dad4689ee6747cd928f5a5ca31d3a937941b7755",
-        "env": QWEN3_06B_ACCEPTED_ENV,
+        "env": QWEN3_06B_RECOMMENDED_ENV,
         "gpu_cc": "7.5",
         "gpu_name": "GTX 1650",
         "evidence": "reports/CLAUDE_QUALITY_AUDIT.md",

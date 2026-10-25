@@ -413,9 +413,10 @@ static int decodebench(const std::string& model, int context, int tg, int reps) 
         return v[std::min(i, v.size() - 1)];
     };
     printf("{\"context\": %d, \"tokens\": %d, \"reps\": %d, \"tg%d_tok_s\": %.3f, "
-           "\"token_ms_median\": %.6f, \"token_ms_p95\": %.6f, \"weights_mb\": %.1f, \"vram_used_mb\": %.1f}\n",
+           "\"token_ms_median\": %.6f, \"token_ms_p95\": %.6f, \"weights_mb\": %.1f, \"vram_used_mb\": %.1f, "
+           "\"kv_cache\": \"%s\"}\n",
            context, tg, reps, tg, quantile(run_tok_s, 0.5), quantile(token_ms, 0.5), quantile(token_ms, 0.95),
-           eng.weight_bytes() / 1048576.0, eng.vram_bytes() / 1048576.0);
+           eng.weight_bytes() / 1048576.0, eng.vram_bytes() / 1048576.0, eng.kv_cache_format());
     return 0;
 }
 

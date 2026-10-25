@@ -457,6 +457,37 @@ Output is identical (6/6). The draft accepts 1.6 - 1.9 tokens per round, and eac
 target step, so speculation cannot pay with this draft. Training-free n-gram lookup had already measured 1.01 tokens
 per pass (`reports/INFERENCE_ONLY_ROADMAP.md`), and trained proposers are outside the inference-only scope.
 
+### 4.14 Cache selection: CARTHAGE_KV8V=auto (accepted)
+
+KV8V passes every quality gate but loses up to 1.8% below about 1K tokens and wins from 2K (sections 4.6, 4.10). The
+format is fixed when the engine is created, so the configuration of the recommended Qwen3-0.6B artifact (safe13, whose
+gates include KV8V; the speed and quality artifacts were not gated with it) now sets
+`CARTHAGE_KV8V=auto`. The engine then uses KV8V when it is created with `max_len >= 2048` and the model supports the
+INT8 cache, and FP16 otherwise. An explicit `0` or `1`, or `CARTHAGE_KV8=1`, wins. The engine logs the resolved cache at
+load, and `decodebench` reports it (`kv_cache`).
+
+Alternatives considered, with an outside panel of eight models (seven chose this option, one chose KV8V everywhere):
+KV8V everywhere costs short-context-only deployments 1.8% for nothing; a hybrid cache (FP16 rows below a position, INT8
+above) touches every reader and needs new gates for a smaller long-context gain than KV8V.
+
+- The rule is scoped to the artifacts whose gates it passed (`runtime/production_config.py`, keyed by header hash and
+  GPU). Other models keep the FP16 default.
+- Measurement tools (`tools/bench_stats.launch_env`: benchmarks, quality, GSM8K, long-context gate) resolve an inherited
+  `auto` to `0`, so their baselines stay comparable with the recorded evidence. A cache is measured only when named.
+- Known cost: a deployment created with a large `max_len` that only serves short conversations pays up to 1.8%. The
+  Python API's default `max_len` is 2,048, so it gets KV8V. `CARTHAGE_KV8V=0` restores FP16.
+
+Paired, safe13, 5 rounds (`reports/performance/kv8v_auto_ctx*.json`; decodebench creates the engine with
+`max_len = context + 136`):
+
+| Context | max_len | Resolved cache | auto vs FP16 |
+| ---: | ---: | --- | --- |
+| 1,024 | 1,160 | FP16 | x1.000 [0.999, 1.001] |
+| 4,096 | 4,232 | KV8V | x1.131 [1.125, 1.132] |
+
+Tests: `tests/test_kv8v_auto.py` (both sides of the threshold, both override directions, an invalid value, the tools'
+pinning).
+
 ## 5. Next lever (not done)
 
 - KV8V at short context: DT1 is 0.9 us per layer slower than the FP16 per-row kernel at context 128, and the INT8 V
