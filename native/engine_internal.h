@@ -72,6 +72,8 @@ void launch_rope_kv8(__half* qp, __half* kp, const __half* vp, const __half* qn,
                      const __half* cosT, const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
                      void* kc, void* vc, __half* ksc, __half* vsc, int S, int H, int KVH, int D, int L,
                      cudaStream_t st);
+void launch_kv8_sim(__half* kc, __half* vc, const int64_t* slot, const int64_t* pos, int S, int KVH, int D, int L,
+                    int mode, cudaStream_t st);
 bool launch_decode_attention_kv8(const __half* q, const void* k, const void* v, const __half* ksc, const __half* vsc,
                                  const int64_t* slot, const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax,
                                  int D, float scale, int window, float softcap, cudaStream_t st);

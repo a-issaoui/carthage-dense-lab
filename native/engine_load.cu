@@ -417,6 +417,8 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             throw std::runtime_error("CARTHAGE_KV8=1 needs dense attention without sliding windows, head_dim 64 / 128, "
                                      "the KV1 layout and CARTHAGE_O19 off");
     }
+    if (kv8_sim_ && (kv8_ || mla || !kv1_ || (cfg_.head_dim != 64 && cfg_.head_dim != 128)))
+        throw std::runtime_error("CARTHAGE_KV8_SIM needs the FP16 KV1 cache (CARTHAGE_KV8 off), no MLA, head_dim 64 / 128");
     const size_t kv_elem = kv8_ ? 1 : 2;  // bytes per cached value
     for (int i = 0; i < cfg_.layers; ++i) {
         __half *k, *v = nullptr;

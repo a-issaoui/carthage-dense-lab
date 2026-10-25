@@ -275,6 +275,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                 (kv1_ ? launch_rope_kv_kv1 : launch_rope_kv)(qp_, kp_, vp_, local ? rope_cos_l_ : rope_cos_, local ? rope_sin_l_ : rope_sin_, slot_,
                                pos_, q_, kc_[li], vc_[li], S, NH, KVH, D, max_len_, st_);
             }
+            if (kv8_sim_) launch_kv8_sim(kc_[li], vc_[li], slot_, pos_, S, KVH, D, max_len_, kv8_sim_, st_);
             if (kv8_) {  // INT8 cache readers: PA2 for prompt chunks, fused decode + quantiser, else per-row
                 const bool done =
                     (pa2_ && launch_prefill_attention_pa2_kv8(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH,
