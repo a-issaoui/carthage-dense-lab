@@ -134,7 +134,7 @@ last row.
   opt-in candidate ([decode profile §4](reports/CLAUDE_DECODE_PROFILE.md)). Rounding K or V alone costs nothing
   (§4.5): `CARTHAGE_KV8V=1` keeps K in FP16 and stores only V as INT8. It passes every quality gate, including GSM8K
   (+1.0), and decodes ×1.05 / ×1.14 at 2K / 4K with 9% less VRAM at 4K; ×1.00 at 1K and ×0.98 at 128 (§4.6–4.7,
-  §4.10).
+  §4.10). In batched serving (4 users) both INT8 caches now run level with FP16 (§4.11).
   MLA models keep one latent cache per layer.
 - Activation buffers are planned statically from `max_rows` and the model's widest projection. Nothing is allocated
   per token on the decode path; the sampler and logits buffers are reused.
