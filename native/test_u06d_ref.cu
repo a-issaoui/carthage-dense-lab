@@ -16,6 +16,7 @@
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <random>
@@ -229,14 +230,16 @@ static int test_pair_silufuse(std::mt19937& rng) {
 static int test_o_resfuse(std::mt19937& rng) {
     std::normal_distribution<float> nd(0.f, 1.f);
     std::uniform_int_distribution<uint32_t> ud;
-    constexpr int N = 1024;
     int bad = 0, cases = 0;
+    for (int N : {1024, 1536, 2048})  // 1024 W4: the production kernel; others / W8: ORF1-G
+    for (int bits : {4, 8})
     for (int K : {1024, 2048, 3072})
         for (int group : {64, 128})
             for (int var = 0; var < 3; ++var)
                 for (int rot = 0; rot < 2; ++rot) {
+                    if (bits == 8 && var == 1) continue;  // W8 is symmetric: no offsets (var 2 = bias only below)
                     const int ng = K / group;
-                    std::vector<uint32_t> hw((size_t)K / 8 * N);
+                    std::vector<uint32_t> hw((size_t)K / (bits == 4 ? 8 : 4) * N);
                     for (auto& v : hw) v = ud(rng);
                     std::vector<__half> hs((size_t)ng * N), ho((size_t)ng * N), hb(N), hin(K), hx(N), hn(N);
                     for (auto& v : hs) v = __float2half(0.003f * (1.f + 0.2f * nd(rng)));
@@ -247,9 +250,11 @@ static int test_o_resfuse(std::mt19937& rng) {
                     for (auto& v : hn) v = __float2half(1.f + 0.2f * nd(rng));
                     uint32_t* dw = up(hw);
                     __half *ds = up(hs), *dof = up(ho), *db = up(hb), *di = up(hin), *dx0 = up(hx), *dn = up(hn);
-                    const __half* of = var ? dof : nullptr;
+                    const __half* of = var && bits == 4 ? dof : nullptr;
                     const __half* bias = var == 2 ? db : nullptr;
-                    const size_t qn = (size_t)K / 4, cn = (size_t)K / 64;
+                    // the fused tail writes N-wide output quantisation over the K-wide input buffers (as the engine's
+                    // qa_ / qxs_ / qasum_, sized for the widest projection): size them for max(K, N)
+                    const size_t qn = (size_t)std::max(K, N) / 4, cn = (size_t)std::max(K, N) / 64;
                     std::vector<int32_t> zq(qn), zc(cn), zot((size_t)N / 4), zoc((size_t)N / 64);
                     std::vector<float> zf(cn), zof((size_t)N / 64);
                     int32_t *aA = up(zq), *aB = up(zq), *asA = up(zc), *asB = up(zc), *aoA = up(zot);
@@ -259,10 +264,10 @@ static int test_o_resfuse(std::mt19937& rng) {
                     std::vector<__half> zy(N);
                     __half *yA = up(zy), *yB = up(zy), *xA = up(hx), *xB = up(hx), *hA = up(zy), *hB = up(zy);
                     int32_t* cnt = up(std::vector<int32_t>{0});
-                    launch_qlinear(4, aA, xsA, asA, dw, ds, of, bias, yA, 1, N, K, group, 0);
+                    launch_qlinear(bits, aA, xsA, asA, dw, ds, of, bias, yA, 1, N, K, group, 0);
                     const bool ref = launch_add_rms_norm_quant_ilv(xA, yA, dn, hA, aoA, xoA, asA, 1, N, 1e-6f, rot, 0);
                     auto fused = [&](cudaStream_t st) {
-                        return launch_qlinear_resnorm_quant(4, aB, xsB, asB, dw, ds, of, bias, yB, 1, N, K, group,
+                        return launch_qlinear_resnorm_quant(bits, aB, xsB, asB, dw, ds, of, bias, yB, 1, N, K, group,
                                                             xB, dn, hB, aB, xsB, asB, 1e-6f, rot, cnt, st);
                     };
                     auto reset = [&](cudaStream_t st) {
@@ -276,8 +281,8 @@ static int test_o_resfuse(std::mt19937& rng) {
                                         same(aoA, aB, (size_t)N / 4) && same(xoA, xsB, (size_t)N / 64) &&
                                         same(asA, asB, (size_t)N / 64);
                         if (!ok && ++bad <= 10)
-                            printf("FAIL o_resfuse %s K %d group %d var %d rot %d (ref %d counter0 %d)\n",
-                                   what, K, group, var, rot, ref, zero);
+                            printf("FAIL o_resfuse %s N %d W%d K %d group %d var %d rot %d (ref %d counter0 %d)\n",
+                                   what, N, bits, K, group, var, rot, ref, zero);
                         ++cases;
                     };
                     if (!fused(0)) { ++bad; printf("FAIL o_resfuse K %d refused\n", K); }
@@ -298,11 +303,22 @@ static int test_o_resfuse(std::mt19937& rng) {
                     release({dw, ds, dof, db, di, dx0, dn, aA, aB, asA, asB, aoA, xsA, xsB, xoA,
                              yA, yB, xA, xB, hA, hB, cnt});
                 }
-    if (launch_qlinear_resnorm_quant(8, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 1, N,
-                                     N, 64, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 1e-6f, false,
-                                     nullptr, 0)) {
+    // refusals: missing norm weight / ticket, N not a multiple of 64, N > 4096, W6
+    int dummy = 0;
+    if (launch_qlinear_resnorm_quant(8, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 1, 1024,
+                                     1024, 64, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 1e-6f, false,
+                                     &dummy, 0) ||
+        launch_qlinear_resnorm_quant(4, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 1, 1000,
+                                     1024, 64, nullptr, (const __half*)&dummy, nullptr, nullptr, nullptr, nullptr, 1e-6f,
+                                     false, &dummy, 0) ||
+        launch_qlinear_resnorm_quant(4, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 1, 4160,
+                                     1024, 64, nullptr, (const __half*)&dummy, nullptr, nullptr, nullptr, nullptr, 1e-6f,
+                                     false, &dummy, 0) ||
+        launch_qlinear_resnorm_quant(6, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 1, 1536,
+                                     1024, 64, nullptr, (const __half*)&dummy, nullptr, nullptr, nullptr, nullptr, 1e-6f,
+                                     false, &dummy, 0)) {
         ++bad;
-        printf("FAIL o_resfuse: refused W8 shape launched\n");
+        printf("FAIL o_resfuse: an unsupported launch was accepted\n");
     }
     printf("ORF1 O_RESFUSE vs qlinear + NQ_ILV: %d / %d cases differ\n", bad, cases);
     return bad;
