@@ -4,8 +4,9 @@ A CBIN stores weights, not launch-policy flags. Apply a configuration before an 
 native constructor snapshots these values.
 
 An artifact is identified by the SHA-256 of its header (magic, length and JSON: config, tensor table, recorded recipe)
-when the file exists, so a renamed copy keeps its configuration and a different file with the same name does not inherit
-it. The bare-name match remains only for callers that pass a name without a file (tests, reports). A configuration is
+when the file exists, so a renamed copy keeps its configuration and a file with a different header but the same name does
+not inherit it. The weight bytes are not hashed (that would read ~0.5 GB at every engine start): two files with identical
+headers share a configuration, which is harmless because every configured flag is a byte-identical fusion. The bare-name match remains only for callers that pass a name without a file (tests, reports). A configuration is
 applied only on the GPU it was measured on (compute capability and name substring): the flags are byte-identical
 fusions, so elsewhere they would be correct but of unmeasured speed.
 
@@ -75,9 +76,11 @@ def header_sha256(path: str | Path) -> str | None:
 
 @lru_cache(maxsize=1)
 def current_gpu() -> tuple[str, str] | None:
-    """(name, compute capability) of GPU 0 via nvidia-smi, or None when unavailable."""
+    """(name, compute capability) of the GPU the engine uses (device 0 of CUDA_VISIBLE_DEVICES, which may be an index
+    or a UUID), via nvidia-smi; None when unavailable (the flags are then applied: they are exact fusions)."""
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",")[0].strip() or "0"
     try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=name,compute_cap", "--format=csv,noheader", "-i", "0"],
+        out = subprocess.run(["nvidia-smi", "--query-gpu=name,compute_cap", "--format=csv,noheader", "-i", visible],
                              capture_output=True, text=True, timeout=10, check=True).stdout.strip()
         name, cc = (x.strip() for x in out.split(",", 1))
         return name, cc
@@ -99,7 +102,7 @@ def accepted_environment(model: str | Path) -> dict[str, str]:
     if entry is None:
         return {}
     gpu = current_gpu()
-    if gpu is not None and (gpu[1] != entry["gpu_cc"] or entry["gpu_name"] not in gpu[0]):
+    if gpu is not None and (gpu[1] != entry["gpu_cc"] or not gpu[0].endswith(entry["gpu_name"])):  # not "... Ti"
         print(f"production_config: {entry['name']} was measured on {entry['gpu_name']} (sm {entry['gpu_cc']}), this is "
               f"{gpu[0]} (sm {gpu[1]}): its launch flags are not applied", file=sys.stderr)
         return {}
