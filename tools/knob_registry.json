@@ -1,0 +1,307 @@
+{
+  "_doc": "Every environment variable the engine, its C ABI / CLI and runtime/ read. tools/knob_inventory.py check fails on an unregistered or stale entry; report regenerates docs/KNOBS.md. Concept adapted from the historical tree's tools/knob_inventory.py (HWT2a).",
+  "classes": {
+    "accepted": "opt-in fusion that is part of a measured artifact configuration (runtime/production_config.py)",
+    "production": "default-on exact kernel or fusion; =0 disables it for A/B attribution only",
+    "candidate": "opt-in path awaiting its quality or performance gate",
+    "research": "opt-in research path kept for reproduction; not byte-identical or not a measured win",
+    "moe": "MoE expert placement / CPU-expert scheduling",
+    "serving": "deployment setting of the C ABI, CLI or wrapper",
+    "debug": "forensic tracing, dumps or diagnostics; synchronizes, never for timing",
+    "test": "test-only hook",
+    "cli": "benchmark CLI input",
+    "external": "standard variable of a third-party runtime"
+  },
+  "knobs": {
+    "CARTHAGE_PAIR_SILUFUSE": {
+      "class": "accepted",
+      "default": "0",
+      "doc": "gate/up pair GEMV + SiLU*up + quantization in one launch (1 row)"
+    },
+    "CARTHAGE_O_RESFUSE": {
+      "class": "accepted",
+      "default": "0",
+      "doc": "O projection + residual + post-attention RMSNorm + quantization (1 row, W4, N = 1024)"
+    },
+    "CARTHAGE_D_RESFUSE": {
+      "class": "accepted",
+      "default": "0",
+      "doc": "down projection + residual + next norm + quantization (needs PAIR_SILUFUSE)"
+    },
+    "CARTHAGE_HEAD_ARGMAX": {
+      "class": "accepted",
+      "default": "0",
+      "doc": "W4 vocabulary head GEMV + greedy argmax (1 row)"
+    },
+    "CARTHAGE_FUSE_NQ": {
+      "class": "production",
+      "default": "1",
+      "doc": "RMSNorm + activation quantization in one launch"
+    },
+    "CARTHAGE_F2": {
+      "class": "production",
+      "default": "abc",
+      "doc": "small fusions: a = silu_mul+quant, b = residual add + next norm, c = q/k norm + RoPE; 0 = none"
+    },
+    "CARTHAGE_PA1": {
+      "class": "production",
+      "default": "1",
+      "doc": "row-tiled prefill attention (> 16 rows, no window)"
+    },
+    "CARTHAGE_KV1": {
+      "class": "production",
+      "default": "1",
+      "doc": "permuted KV-cache row layout (one vector load per lane)"
+    },
+    "CARTHAGE_NQ1": {
+      "class": "production",
+      "default": "1",
+      "doc": "register add + RMSNorm + quantize kernel"
+    },
+    "CARTHAGE_NQ_ILV": {
+      "class": "production",
+      "default": "1",
+      "doc": "NQ1 with interleaved chunk quantizations"
+    },
+    "CARTHAGE_ATT_QFUSE": {
+      "class": "production",
+      "default": "1",
+      "doc": "one-row decode attention + O-projection quantizer in one launch"
+    },
+    "CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD": {
+      "class": "production",
+      "default": "1",
+      "doc": "skip the discarded vocabulary head of non-final prefill chunks"
+    },
+    "CARTHAGE_TRI1": {
+      "class": "production",
+      "default": "1",
+      "doc": "q + k + v projections in one launch"
+    },
+    "CARTHAGE_QGEMM2": {
+      "class": "production",
+      "default": "1",
+      "doc": "128x64-tile prefill GEMM (else the original qgemm)"
+    },
+    "CARTHAGE_GEMV_NC1": {
+      "class": "production",
+      "default": "1",
+      "doc": "one column per thread for narrow one/two-row GEMVs"
+    },
+    "CARTHAGE_GEMV_PAIR": {
+      "class": "production",
+      "default": "pair",
+      "doc": "two projections per launch; 0 = off in the launchers, qk = keep gate/up separate"
+    },
+    "CARTHAGE_GEMV": {
+      "class": "production",
+      "default": "2",
+      "doc": "GEMV generation: 1 = original one-column kernel (disables pair/fused paths), 2 = default, 4 = NC4 for 4 < M <= 8"
+    },
+    "CARTHAGE_QUANT": {
+      "class": "production",
+      "default": "warp",
+      "doc": "activation quantizer: warp (default) or row (A/B only; disables ATT_QFUSE)"
+    },
+    "CARTHAGE_PA2": {
+      "class": "production",
+      "default": "1",
+      "doc": "tiled (flash) causal prefill attention for single-slot prompt chunks, tier 2; 0 = PA1 (reports/CLAUDE_PREFILL_TTFT_PROFILE.md)"
+    },
+    "CARTHAGE_O19": {
+      "class": "research",
+      "default": "0",
+      "doc": "split long-context decode attention (G >= 4, pos >= 1024); not byte-identical"
+    },
+    "CARTHAGE_O20": {
+      "class": "research",
+      "default": "0",
+      "doc": "MLA long-context decode attention; not byte-identical"
+    },
+    "CARTHAGE_KV8_SIM": {
+      "class": "research",
+      "default": "0",
+      "doc": "k / v / kv: round the new K and / or V rows of the FP16 cache through KV8's quantiser in place (attributes KV8's quality loss to K or V); needs CARTHAGE_KV8 off"
+    },
+    "CARTHAGE_EXPERT_GPU_MB": {
+      "class": "moe",
+      "default": "0",
+      "doc": "VRAM budget for whole GPU expert layers"
+    },
+    "CARTHAGE_EMBED_HOST": {
+      "class": "moe",
+      "default": "untied && MoE",
+      "doc": "keep an untied embedding table in host RAM"
+    },
+    "CARTHAGE_HG1": {
+      "class": "moe",
+      "default": "1",
+      "doc": "overlap one-row CPU experts with the next GPU work"
+    },
+    "CARTHAGE_CF1": {
+      "class": "moe",
+      "default": "1",
+      "doc": "one-row CPU experts in two OpenMP regions"
+    },
+    "CARTHAGE_NE1": {
+      "class": "moe",
+      "default": "0",
+      "doc": "per-expert GPU cache instead of whole GPU layers"
+    },
+    "CARTHAGE_NE1_PLACEMENT": {
+      "class": "moe",
+      "default": "",
+      "doc": "NE1 placement file"
+    },
+    "CARTHAGE_MOE_BATCH_MIN": {
+      "class": "moe",
+      "default": "48",
+      "doc": "rows from which the batched MoE prompt path is used"
+    },
+    "CARTHAGE_MOE_RING": {
+      "class": "moe",
+      "default": "32",
+      "doc": "expert streaming ring size (prompt path)"
+    },
+    "CARTHAGE_MOE_STORE_OFFSETS": {
+      "class": "moe",
+      "default": "",
+      "doc": "keep W4 offsets in the CPU expert layout even when symmetric"
+    },
+    "CARTHAGE_DENSE_PREFILL_CHUNK": {
+      "class": "serving",
+      "default": "512",
+      "doc": "C ABI prefill chunk (16 = row-wise kernels only)"
+    },
+    "CARTHAGE_DENSE_LIB": {
+      "class": "serving",
+      "default": "build/libcarthage_dense.so",
+      "doc": "library path override for runtime/native_dense.py (mutant tests)"
+    },
+    "CARTHAGE_HWTUNE": {
+      "class": "serving",
+      "default": "",
+      "doc": "CLI OpenMP tuning entry override"
+    },
+    "CARTHAGE_OMP_REEXEC": {
+      "class": "serving",
+      "default": "",
+      "doc": "CLI internal: re-exec guard after applying OpenMP settings"
+    },
+    "CARTHAGE_FORCE_IR": {
+      "class": "serving",
+      "default": "0",
+      "doc": "Python reference engine: route a natively supported architecture through the IR path"
+    },
+    "CARTHAGE_STAGE_DEBUG": {
+      "class": "debug",
+      "default": "",
+      "doc": "per-stage FP16 / quantization trace (JSONL path)"
+    },
+    "CARTHAGE_QUANT_DUMP": {
+      "class": "debug",
+      "default": "",
+      "doc": "binary dump of MLP activation quantizations"
+    },
+    "CARTHAGE_GATE_DIGEST": {
+      "class": "debug",
+      "default": "0",
+      "doc": "logits digest records in session / llscore output"
+    },
+    "CARTHAGE_MOE_PROF": {
+      "class": "debug",
+      "default": "",
+      "doc": "MoE timing breakdown (adds synchronization)"
+    },
+    "CARTHAGE_ROUTE_DUMP": {
+      "class": "debug",
+      "default": "",
+      "doc": "MoE routing dump path"
+    },
+    "CARTHAGE_PASS_DETAIL": {
+      "class": "debug",
+      "default": "",
+      "doc": "batchprof per-pass detail"
+    },
+    "CARTHAGE_VPROF_BLOCKS": {
+      "class": "debug",
+      "default": "",
+      "doc": "vprof block selection"
+    },
+    "CARTHAGE_VPROF_PASSES_OUT": {
+      "class": "debug",
+      "default": "",
+      "doc": "vprof per-pass output path"
+    },
+    "CARTHAGE_TEST_HG1_THROW": {
+      "class": "test",
+      "default": "",
+      "doc": "inject an HG1 CPU-expert failure"
+    },
+    "CARTHAGE_TEST_ISA_MISSING": {
+      "class": "test",
+      "default": "",
+      "doc": "force the CPU-ISA refusal path"
+    },
+    "CARTHAGE_HWTUNE_EXE": {
+      "class": "test",
+      "default": "",
+      "doc": "hwtune test executable override"
+    },
+    "CARTHAGE_BATCH_IDS": {
+      "class": "cli",
+      "default": "",
+      "doc": "token-id file for batch / detgen / prefillprof inputs"
+    },
+    "CARTHAGE_CTX": {
+      "class": "cli",
+      "default": "300",
+      "doc": "batchprof per-user context"
+    },
+    "CARTHAGE_MAX_LEN": {
+      "class": "cli",
+      "default": "1024",
+      "doc": "CLI engine max_len for test / bench modes"
+    },
+    "CPUEXP_GAP_US": {
+      "class": "cli",
+      "default": "",
+      "doc": "cpuexp benchmark gap"
+    },
+    "CPUEXP_NE": {
+      "class": "cli",
+      "default": "",
+      "doc": "cpuexp benchmark expert count"
+    },
+    "CPUEXP_ROWS": {
+      "class": "cli",
+      "default": "",
+      "doc": "cpuexp benchmark rows"
+    },
+    "OMP_NUM_THREADS": {
+      "class": "external",
+      "default": "OpenMP",
+      "doc": "CPU expert thread count"
+    },
+    "CARTHAGE_KV8": {
+      "class": "candidate",
+      "default": "0",
+      "doc": "INT8 KV cache, one fp16 scale per 32 stored values (tier 2): decode x0.98 at ctx 128, x1.04 at 1K, x1.13 at 2K, x1.27 at 4K, -18% VRAM at 4K; passes NLL / task / perplexity / long-context gates but FAILS GSM8K (-3.4 pts, CI [-6.4, -0.4]); see reports/CLAUDE_DECODE_PROFILE.md sections 4 and 4.7"
+    },
+    "CARTHAGE_KV8V": {
+      "class": "candidate",
+      "default": "0",
+      "doc": "INT8 V cache with fp16 K (tier 2; exclusive with CARTHAGE_KV8): passes every quality gate incl. GSM8K (+1.0); decode x1.05 / x1.13 at 2K / 4K, x0.98-0.99 at 128-1K, -9% VRAM at 4K; saves a quarter of the cache bytes (KV8: half); see reports/CLAUDE_DECODE_PROFILE.md sections 4.6-4.7"
+    },
+    "CARTHAGE_AS1": {
+      "class": "production",
+      "default": "1",
+      "doc": "split long-context one-row decode attention (pos >= 1024), byte-identical; 0 disables"
+    },
+    "CARTHAGE_DT1": {
+      "class": "candidate",
+      "default": "1",
+      "doc": "tiled GQA one-row decode attention for the KV8 cache (active only with CARTHAGE_KV8=1; tier 2, gated with KV8); 0 -> the per-position KV8 kernel"
+    }
+  }
+}

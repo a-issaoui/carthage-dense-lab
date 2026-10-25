@@ -1,0 +1,945 @@
+{
+  "complete": true,
+  "metadata": {
+    "cwd": "/home/anarchy/Dev/nvidia",
+    "decode_start_context": 2048,
+    "decode_tokens": 128,
+    "environment": {
+      "CARTHAGE_GPU_LOCK_HELD": "3856039"
+    },
+    "gpu": {
+      "command": [
+        "nvidia-smi",
+        "--query-gpu=name,driver_version,memory.total,clocks.mem",
+        "--format=csv,noheader,nounits"
+      ],
+      "output": "NVIDIA GeForce GTX 1650, 610.57.04, 4096, 6000",
+      "returncode": 0
+    },
+    "host": "localhost.localdomain",
+    "inner_reps": 3,
+    "measuring_lock_held": true,
+    "mode": "decodebench",
+    "native_sha256": "a7fb3a4b81616eda2b793c8bf863872e75bcb0f197ba05aaebdb44a16bd6fdbd",
+    "paired": [
+      {
+        "baseline": "fp16",
+        "candidate": "kv8v",
+        "candidate_wins": 0,
+        "higher_is_better": true,
+        "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "ratio_ci95": [
+          0.9884781526179209,
+          0.9916557944065778
+        ],
+        "ratio_definition": "candidate / baseline per round",
+        "ratio_median": 0.9910320822384051,
+        "ratios": [
+          0.9884781526179209,
+          0.9911833267001844,
+          0.9905247695104533,
+          0.9916557944065778,
+          0.9910320822384051
+        ],
+        "rounds": 5
+      },
+      {
+        "baseline": "fp16",
+        "candidate": "kv8",
+        "candidate_wins": 5,
+        "higher_is_better": true,
+        "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "ratio_ci95": [
+          1.0822925480448082,
+          1.0867464101219726
+        ],
+        "ratio_definition": "candidate / baseline per round",
+        "ratio_median": 1.085023432613975,
+        "ratios": [
+          1.0822925480448082,
+          1.085023432613975,
+          1.084274769510453,
+          1.0867464101219726,
+          1.0852520805325514
+        ],
+        "rounds": 5
+      }
+    ],
+    "platform": "Linux-6.12.0-211.47.1.el10_2.x86_64-x86_64-with-glibc2.39",
+    "prompt_tokens": 2048,
+    "runs_per_model": 5,
+    "seed": 20261019,
+    "timestamp_utc": "2026-10-25T15:52:35.627678+00:00",
+    "variants": [
+      {
+        "environment": {
+          "CARTHAGE_KV8": "0"
+        },
+        "name": "fp16"
+      },
+      {
+        "environment": {
+          "CARTHAGE_KV8V": "1"
+        },
+        "name": "kv8v"
+      },
+      {
+        "environment": {
+          "CARTHAGE_KV8": "1"
+        },
+        "name": "kv8"
+      }
+    ],
+    "warmup_processes": 1,
+    "warmup_results": [
+      {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 247.342,
+        "token_ms_median": 4.037773,
+        "token_ms_p95": 4.083158,
+        "tokens": 128,
+        "vram_used_mb": 920.1,
+        "weights_mb": 474.5
+      }
+    ]
+  },
+  "records": [
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "2048",
+        "128",
+        "3"
+      ],
+      "effective_environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_GPU_LOCK_HELD": "3856039",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_KV8": "0",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1"
+      },
+      "environment": {
+        "CARTHAGE_KV8": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "32.16",
+        "pstate": "P0",
+        "temperature.gpu": "58"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "43.22",
+        "pstate": "P0",
+        "temperature.gpu": "58"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "result": {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 247.009,
+        "token_ms_median": 4.046641,
+        "token_ms_p95": 4.086782,
+        "tokens": 128,
+        "vram_used_mb": 920.1,
+        "weights_mb": 474.5
+      },
+      "round": 0,
+      "sequence": 0,
+      "variant": "fp16"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "2048",
+        "128",
+        "3"
+      ],
+      "effective_environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_GPU_LOCK_HELD": "3856039",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_KV8V": "1",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1"
+      },
+      "environment": {
+        "CARTHAGE_KV8V": "1"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "26.57",
+        "pstate": "P0",
+        "temperature.gpu": "58"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "32.16",
+        "pstate": "P0",
+        "temperature.gpu": "58"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "result": {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 244.163,
+        "token_ms_median": 4.093985,
+        "token_ms_p95": 4.117111,
+        "tokens": 128,
+        "vram_used_mb": 868.1,
+        "weights_mb": 474.5
+      },
+      "round": 0,
+      "sequence": 1,
+      "variant": "kv8v"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "2048",
+        "128",
+        "3"
+      ],
+      "effective_environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_GPU_LOCK_HELD": "3856039",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_KV8": "1",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1"
+      },
+      "environment": {
+        "CARTHAGE_KV8": "1"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "32.78",
+        "pstate": "P0",
+        "temperature.gpu": "59"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "26.57",
+        "pstate": "P0",
+        "temperature.gpu": "58"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "result": {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 267.336,
+        "token_ms_median": 3.740771,
+        "token_ms_p95": 3.754532,
+        "tokens": 128,
+        "vram_used_mb": 816.1,
+        "weights_mb": 474.5
+      },
+      "round": 0,
+      "sequence": 2,
+      "variant": "kv8"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "2048",
+        "128",
+        "3"
+      ],
+      "effective_environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_GPU_LOCK_HELD": "3856039",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_KV8V": "1",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1"
+      },
+      "environment": {
+        "CARTHAGE_KV8V": "1"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "26.87",
+        "pstate": "P0",
+        "temperature.gpu": "59"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "32.78",
+        "pstate": "P0",
+        "temperature.gpu": "58"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "result": {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 244.067,
+        "token_ms_median": 4.096391,
+        "token_ms_p95": 4.117557,
+        "tokens": 128,
+        "vram_used_mb": 868.1,
+        "weights_mb": 474.5
+      },
+      "round": 1,
+      "sequence": 3,
+      "variant": "kv8v"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "2048",
+        "128",
+        "3"
+      ],
+      "effective_environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_GPU_LOCK_HELD": "3856039",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_KV8": "0",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1"
+      },
+      "environment": {
+        "CARTHAGE_KV8": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "33.27",
+        "pstate": "P0",
+        "temperature.gpu": "59"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "26.87",
+        "pstate": "P0",
+        "temperature.gpu": "58"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "result": {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 246.238,
+        "token_ms_median": 4.054065,
+        "token_ms_p95": 4.100058,
+        "tokens": 128,
+        "vram_used_mb": 920.1,
+        "weights_mb": 474.5
+      },
+      "round": 1,
+      "sequence": 4,
+      "variant": "fp16"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "2048",
+        "128",
+        "3"
+      ],
+      "effective_environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_GPU_LOCK_HELD": "3856039",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_KV8": "1",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1"
+      },
+      "environment": {
+        "CARTHAGE_KV8": "1"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "35.74",
+        "pstate": "P0",
+        "temperature.gpu": "59"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "33.27",
+        "pstate": "P0",
+        "temperature.gpu": "59"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "result": {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 267.174,
+        "token_ms_median": 3.741083,
+        "token_ms_p95": 3.75804,
+        "tokens": 128,
+        "vram_used_mb": 816.1,
+        "weights_mb": 474.5
+      },
+      "round": 1,
+      "sequence": 5,
+      "variant": "kv8"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "2048",
+        "128",
+        "3"
+      ],
+      "effective_environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_GPU_LOCK_HELD": "3856039",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_KV8": "1",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1"
+      },
+      "environment": {
+        "CARTHAGE_KV8": "1"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "39.32",
+        "pstate": "P0",
+        "temperature.gpu": "59"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "35.74",
+        "pstate": "P0",
+        "temperature.gpu": "59"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "result": {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 267.2,
+        "token_ms_median": 3.740676,
+        "token_ms_p95": 3.757731,
+        "tokens": 128,
+        "vram_used_mb": 816.1,
+        "weights_mb": 474.5
+      },
+      "round": 2,
+      "sequence": 6,
+      "variant": "kv8"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "2048",
+        "128",
+        "3"
+      ],
+      "effective_environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_GPU_LOCK_HELD": "3856039",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_KV8V": "1",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1"
+      },
+      "environment": {
+        "CARTHAGE_KV8V": "1"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "35.05",
+        "pstate": "P0",
+        "temperature.gpu": "59"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "23.18",
+        "pstate": "P0",
+        "temperature.gpu": "59"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "result": {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 244.097,
+        "token_ms_median": 4.095222,
+        "token_ms_p95": 4.120421,
+        "tokens": 128,
+        "vram_used_mb": 868.1,
+        "weights_mb": 474.5
+      },
+      "round": 2,
+      "sequence": 7,
+      "variant": "kv8v"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "2048",
+        "128",
+        "3"
+      ],
+      "effective_environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_GPU_LOCK_HELD": "3856039",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_KV8": "0",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1"
+      },
+      "environment": {
+        "CARTHAGE_KV8": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "40.95",
+        "pstate": "P0",
+        "temperature.gpu": "60"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "35.05",
+        "pstate": "P0",
+        "temperature.gpu": "59"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "result": {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 246.432,
+        "token_ms_median": 4.052413,
+        "token_ms_p95": 4.101948,
+        "tokens": 128,
+        "vram_used_mb": 920.1,
+        "weights_mb": 474.5
+      },
+      "round": 2,
+      "sequence": 8,
+      "variant": "fp16"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "2048",
+        "128",
+        "3"
+      ],
+      "effective_environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_GPU_LOCK_HELD": "3856039",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_KV8": "0",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1"
+      },
+      "environment": {
+        "CARTHAGE_KV8": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "22.84",
+        "pstate": "P0",
+        "temperature.gpu": "60"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "22.86",
+        "pstate": "P0",
+        "temperature.gpu": "59"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "result": {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 246.039,
+        "token_ms_median": 4.054138,
+        "token_ms_p95": 4.102724,
+        "tokens": 128,
+        "vram_used_mb": 920.1,
+        "weights_mb": 474.5
+      },
+      "round": 3,
+      "sequence": 9,
+      "variant": "fp16"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "2048",
+        "128",
+        "3"
+      ],
+      "effective_environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_GPU_LOCK_HELD": "3856039",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_KV8V": "1",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1"
+      },
+      "environment": {
+        "CARTHAGE_KV8V": "1"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "44.35",
+        "pstate": "P0",
+        "temperature.gpu": "60"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "22.84",
+        "pstate": "P0",
+        "temperature.gpu": "59"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "result": {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 243.986,
+        "token_ms_median": 4.097368,
+        "token_ms_p95": 4.121559,
+        "tokens": 128,
+        "vram_used_mb": 868.1,
+        "weights_mb": 474.5
+      },
+      "round": 3,
+      "sequence": 10,
+      "variant": "kv8v"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "2048",
+        "128",
+        "3"
+      ],
+      "effective_environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_GPU_LOCK_HELD": "3856039",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_KV8": "1",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1"
+      },
+      "environment": {
+        "CARTHAGE_KV8": "1"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "24.12",
+        "pstate": "P0",
+        "temperature.gpu": "60"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "23.33",
+        "pstate": "P0",
+        "temperature.gpu": "59"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "result": {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 267.382,
+        "token_ms_median": 3.73907,
+        "token_ms_p95": 3.754782,
+        "tokens": 128,
+        "vram_used_mb": 816.1,
+        "weights_mb": 474.5
+      },
+      "round": 3,
+      "sequence": 11,
+      "variant": "kv8"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "2048",
+        "128",
+        "3"
+      ],
+      "effective_environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_GPU_LOCK_HELD": "3856039",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_KV8": "1",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1"
+      },
+      "environment": {
+        "CARTHAGE_KV8": "1"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "27.98",
+        "pstate": "P0",
+        "temperature.gpu": "60"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "24.12",
+        "pstate": "P0",
+        "temperature.gpu": "60"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "result": {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 267.201,
+        "token_ms_median": 3.740517,
+        "token_ms_p95": 3.758242,
+        "tokens": 128,
+        "vram_used_mb": 816.1,
+        "weights_mb": 474.5
+      },
+      "round": 4,
+      "sequence": 12,
+      "variant": "kv8"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "2048",
+        "128",
+        "3"
+      ],
+      "effective_environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_GPU_LOCK_HELD": "3856039",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_KV8": "0",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1"
+      },
+      "environment": {
+        "CARTHAGE_KV8": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "37.38",
+        "pstate": "P0",
+        "temperature.gpu": "60"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "27.98",
+        "pstate": "P0",
+        "temperature.gpu": "60"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "result": {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 246.211,
+        "token_ms_median": 4.052821,
+        "token_ms_p95": 4.104045,
+        "tokens": 128,
+        "vram_used_mb": 920.1,
+        "weights_mb": 474.5
+      },
+      "round": 4,
+      "sequence": 13,
+      "variant": "fp16"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+        "2048",
+        "128",
+        "3"
+      ],
+      "effective_environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_GPU_LOCK_HELD": "3856039",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_KV8V": "1",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1"
+      },
+      "environment": {
+        "CARTHAGE_KV8V": "1"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "39.83",
+        "pstate": "P0",
+        "temperature.gpu": "60"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "22.58",
+        "pstate": "P0",
+        "temperature.gpu": "60"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "result": {
+        "context": 2048,
+        "reps": 3,
+        "tg128_tok_s": 244.003,
+        "token_ms_median": 4.096846,
+        "token_ms_p95": 4.124822,
+        "tokens": 128,
+        "vram_used_mb": 868.1,
+        "weights_mb": 474.5
+      },
+      "round": 4,
+      "sequence": 14,
+      "variant": "kv8v"
+    }
+  ],
+  "summaries": [
+    {
+      "decode_tok_s_max": 247.009,
+      "decode_tok_s_mean": 246.38580000000002,
+      "decode_tok_s_median": 246.238,
+      "decode_tok_s_min": 246.039,
+      "environment": {
+        "CARTHAGE_KV8": "0"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "raw_decode_tok_s": [
+        247.009,
+        246.238,
+        246.432,
+        246.039,
+        246.211
+      ],
+      "runs": 5,
+      "token_ms_median_of_runs": 4.052821,
+      "token_ms_p95_max_of_runs": 4.104045,
+      "variant": "fp16",
+      "vram_used_mb": 920.1,
+      "weights_mb": 474.5
+    },
+    {
+      "decode_tok_s_max": 244.163,
+      "decode_tok_s_mean": 244.0632,
+      "decode_tok_s_median": 244.067,
+      "decode_tok_s_min": 243.986,
+      "environment": {
+        "CARTHAGE_KV8V": "1"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "raw_decode_tok_s": [
+        244.163,
+        244.067,
+        244.097,
+        243.986,
+        244.003
+      ],
+      "runs": 5,
+      "token_ms_median_of_runs": 4.096391,
+      "token_ms_p95_max_of_runs": 4.124822,
+      "variant": "kv8v",
+      "vram_used_mb": 868.1,
+      "weights_mb": 474.5
+    },
+    {
+      "decode_tok_s_max": 267.382,
+      "decode_tok_s_mean": 267.2586,
+      "decode_tok_s_median": 267.201,
+      "decode_tok_s_min": 267.174,
+      "environment": {
+        "CARTHAGE_KV8": "1"
+      },
+      "model": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "raw_decode_tok_s": [
+        267.336,
+        267.174,
+        267.2,
+        267.382,
+        267.201
+      ],
+      "runs": 5,
+      "token_ms_median_of_runs": 3.740676,
+      "token_ms_p95_max_of_runs": 3.758242,
+      "variant": "kv8",
+      "vram_used_mb": 816.1,
+      "weights_mb": 474.5
+    }
+  ]
+}

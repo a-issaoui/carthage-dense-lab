@@ -1,6 +1,7 @@
 // dense / MLA forward, graphs, logits, prefill / step / greedy APIs (MOD1 pure-move split of native/engine.cu, 2026-10-12)
 #include "engine_internal.h"
 #include "digest.h"
+#include "sampling.h"
 
 namespace carthage {
 
@@ -135,8 +136,16 @@ void Engine::linear(const Linear& L, const __half* x, __half* y, int S, bool rot
 // RoPE + KV write, per-row attention (window / soft-cap), x += o(att) (branch norm, residual scale), RMSNorm,
 // gate/up on one quantization, SiLU|GELU * up, x += down(m)] -> final norm -> lm_head. Rows are staged in
 // ids_/slot_/pos_. The Llama layout takes exactly the original sequence of kernels (bit-exact with the oracle).
-void Engine::forward(int S, bool last_only) {
+void Engine::forward(int S, bool last_only, bool produce_logits) {
     LAUNCH_CHECK();
+    head_argmax_ran_ = false;  // head() sets it when the fused head wrote argmax_
+    // An enabled one-row fusion that its launcher refuses would silently measure the unfused path: say so
+    // once per engine and fusion (single-row passes only; prefill legitimately uses the multi-row kernels).
+    auto refused = [&](const char* what, unsigned bit) {
+        if (S != 1 || (warned_fallbacks_ & bit)) return;
+        warned_fallbacks_ |= bit;
+        fprintf(stderr, "carthage: %s is enabled but its launcher refused this model/shape; the unfused path runs\n", what);
+    };
     const int H = cfg_.hidden, NH = cfg_.heads, KVH = cfg_.kv_heads, D = cfg_.head_dim, I = cfg_.intermediate;
     const float scale = cfg_.attn_scale > 0.f ? cfg_.attn_scale : (float)(1.0 / std::sqrt((double)D));
     if (cfg_.num_experts && S >= moe_batch_min_) ring_start();  // prompt pass: start streaming CPU-layer experts now
@@ -237,11 +246,16 @@ void Engine::forward(int S, bool last_only) {
                 linear_q(L.q, qp_, S);
                 linear_q(L.k, kp_, S);
             }
+            if (!tri) refused("TRI1 fused q/k/v projection (bits / group / format)", 32u);
             if (!tri) linear_q(L.v, vp_, S);
             debug_half("q_projection", li, qp_, (size_t)S * L.q.n);
             debug_half("k_projection", li, kp_, (size_t)S * L.k.n);
             debug_half("v_projection", li, vp_, (size_t)S * L.v.n);
-            if (cfg_.qk_head_norm && !cfg_.qk_norm && f2c_ && D <= 256) {  // F2c: per-head q / k norm in the RoPE launch (Codex: qk_norm wins)
+            if (kv8_ && cfg_.qk_head_norm && !cfg_.qk_norm) {  // KV8: per-head q / k norm + RoPE + INT8 cache write
+                launch_rope_kv8(qp_, kp_, vp_, L.q_norm, L.k_norm, cfg_.eps, local ? rope_cos_l_ : rope_cos_,
+                                local ? rope_sin_l_ : rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], ks_[li], vs_[li], S,
+                                NH, KVH, D, max_len_, !kv8v_, st_);
+            } else if (cfg_.qk_head_norm && !cfg_.qk_norm && f2c_ && D <= 256) {  // F2c: per-head q / k norm in the RoPE launch (Codex: qk_norm wins)
                 (kv1_ ? launch_rope_kv_norm_kv1 : launch_rope_kv_norm)(qp_, kp_, vp_, L.q_norm, L.k_norm, cfg_.eps, local ? rope_cos_l_ : rope_cos_,
                                     local ? rope_sin_l_ : rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], S, NH, KVH, D,
                                     max_len_, st_);
@@ -253,14 +267,46 @@ void Engine::forward(int S, bool last_only) {
                     launch_rms_norm(qp_, L.q_norm, qp_, S * NH, D, cfg_.eps, st_);
                     launch_rms_norm(kp_, L.k_norm, kp_, S * KVH, D, cfg_.eps, st_);
                 }
+                if (kv8_)
+                    launch_rope_kv8(qp_, kp_, vp_, nullptr, nullptr, cfg_.eps, local ? rope_cos_l_ : rope_cos_,
+                                    local ? rope_sin_l_ : rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], ks_[li],
+                                    vs_[li], S, NH, KVH, D, max_len_, !kv8v_, st_);
+                else
                 (kv1_ ? launch_rope_kv_kv1 : launch_rope_kv)(qp_, kp_, vp_, local ? rope_cos_l_ : rope_cos_, local ? rope_sin_l_ : rope_sin_, slot_,
                                pos_, q_, kc_[li], vc_[li], S, NH, KVH, D, max_len_, st_);
             }
-            if (!(pa1_ && (kv1_ ? launch_prefill_attention_kv1 : launch_prefill_attention)(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
+            if (kv8_sim_) launch_kv8_sim(kc_[li], vc_[li], slot_, pos_, S, KVH, D, max_len_, kv8_sim_, st_);
+            if (kv8_) {  // INT8 cache readers: PA2 for prompt chunks, fused decode + quantiser, else per-row
+                const bool done =
+                    (pa2_ && launch_prefill_attention_pa2_kv8(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH,
+                                                     KVH, max_len_, D, scale, window, cfg_.attn_softcap,
+                                                     rows_contiguous_, !kv8v_, st_)) ||
+                    (dt1_ && att_qfuse_ && S == 1 && L.o.k == NH * D &&
+                     (oq_done = launch_decode_attention_dt1_quant(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_,
+                                                                  att_, qa_, qxs_, qasum_, S, NH, KVH, max_len_, D,
+                                                                  scale, window, cfg_.attn_softcap, cfg_.hadamard,
+                                                                  !kv8v_, true, long_rows_ ? dt1_parts_long_ : dt1_parts_short_,
+                                                                  dt1_scr_, dt1_cnt_, st_))) ||
+                    (att_qfuse_ && S == 1 && L.o.k == NH * D &&
+                     (oq_done = launch_decode_attention_kv8_quant(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_,
+                                                                  att_, qa_, qxs_, qasum_, S, NH, KVH, max_len_, D,
+                                                                  scale, window, cfg_.attn_softcap, cfg_.hadamard,
+                                                                  !kv8v_, st_))) ||
+                    launch_decode_attention_kv8(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH, KVH,
+                                                max_len_, D, scale, window, cfg_.attn_softcap, !kv8v_, st_);
+                if (!done) throw std::runtime_error("KV8: unsupported attention shape");
+            } else if (!(pa2_ && launch_prefill_attention_pa2(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
+                                                       scale, window, cfg_.attn_softcap, kv1_, rows_contiguous_, st_)) &&
+                !(pa1_ && (kv1_ ? launch_prefill_attention_kv1 : launch_prefill_attention)(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
                                                    scale, window, cfg_.attn_softcap, st_)) &&
                 !(o19_ && long_rows_ && kv1_ &&  // O19: long-context single row (split parts + merge)
                   launch_decode_attention_split_kv1(q_, kc_[li], vc_[li], slot_, pos_, o19_part_, att_, S, NH, KVH, max_len_,
                                                     D, scale, window, cfg_.attn_softcap, st_)) &&
+                // AS1: the same fused attention + quantiser, each head split over AS1_PARTS blocks (long context)
+                !(as1_ && long_rows_ && att_qfuse_ && kv1_ && S == 1 && L.o.k == NH * D &&
+                  (oq_done = launch_decode_attention_as1_quant(q_, kc_[li], vc_[li], slot_, pos_, att_, qa_, qxs_, qasum_,
+                                                               S, NH, KVH, max_len_, D, scale, window, cfg_.attn_softcap,
+                                                               cfg_.hadamard, AS1_PARTS, as1_scr_, as1_cnt_, st_))) &&
                 // U06d-1: single row, KV1 cache, o_proj reads exactly the [NH D] attention output -> attention + its
                 // quantiser in one launch (att_ still written); else the attention here and the quantiser in linear()
                 !(att_qfuse_ && kv1_ && S == 1 && L.o.k == NH * D &&
@@ -281,7 +327,8 @@ void Engine::forward(int S, bool last_only) {
                                 launch_qlinear_resnorm_quant(L.o.bits, qa_, qxs_, qasum_, L.o.qw, L.o.scales,
                                                              L.o.offsets, L.o.bias, y_, S, L.o.n, L.o.k, L.o.group,
                                                              x_, L.post_norm, h_, qa_, qxs_, qasum_, cfg_.eps,
-                                                             cfg_.hadamard, resfuse_cnt_, res_split_partial_, st_);
+                                                             cfg_.hadamard, resfuse_cnt_, st_);
+        if (o_resfuse_ && !o_res_done) refused("CARTHAGE_O_RESFUSE", 1u);
         if (!o_res_done) {
             if (oq_done) linear_q(L.o, y_, S);  // U06d-1: qa_ / qxs_ / qasum_ already hold quantize(att_)
             else {
@@ -332,7 +379,8 @@ void Engine::forward(int S, bool last_only) {
                                                                  L.down.n, L.down.k, L.down.group, x_, next_norm, h_,
                                                                  qa_, qxs_, qasum_, cfg_.eps,
                                                                  li + 1 < cfg_.layers ? cfg_.hadamard : false,
-                                                                 resfuse_cnt_, res_split_partial_, st_);
+                                                                 resfuse_cnt_, st_);
+            if (d_resfuse_ && !d_res_done) refused("CARTHAGE_D_RESFUSE", 2u);
             if (!d_res_done) linear_q(L.down, y_, S, qa2_, qxs2_, qasum2_);
             debug_half("mlp_down", li, y_, (size_t)S * H);
             if (!d_res_done) branch_out(L.mlp_out_norm);
@@ -341,6 +389,8 @@ void Engine::forward(int S, bool last_only) {
             debug_half("layer_output", li, x_, (size_t)S * H);
             continue;
         }
+        if (pair_silufuse_) refused("CARTHAGE_PAIR_SILUFUSE", 4u);
+        if (d_resfuse_) refused("CARTHAGE_D_RESFUSE (reachable only through the CARTHAGE_PAIR_SILUFUSE path)", 16u);
         if (!gu_pair || !launch_qlinear_pair(L.gate.bits, L.up.bits, qa_, qxs_, qasum_, L.gate.qw,
                                                        L.gate.scales, L.gate.offsets, L.gate.bias, g_, L.gate.n,
                                                        L.up.qw, L.up.scales, L.up.offsets, L.up.bias, u_, L.up.n, S,
@@ -371,6 +421,15 @@ void Engine::forward(int S, bool last_only) {
         branch_out(L.mlp_out_norm);
         debug_half("layer_output", li, x_, (size_t)S * H);
     }
+    // PH1: a non-final prefill chunk contributes KV rows but its vocabulary logits are dead.  In the accepted
+    // fused-down configuration the final residual/RMSNorm/A8 epilogue has already run above; deliberately leave it
+    // untouched.  Without that fusion, x_/h_ are scratch overwritten by the next chunk's embedding launch, so the
+    // pending final residual and final RMSNorm are dead as well.  MoE host work must still be joined before return.
+    if (!produce_logits) {
+        hg1_flush();
+        CK(cudaPeekAtLastError());  // release builds too: a rejected launch configuration is not reported by a sync
+        return;
+    }
     const __half* xl = last_only ? x_ + (size_t)(S - 1) * H : x_;
     const int R = last_only ? 1 : S;
     if (R != S) flush_add();  // the fused add covers only the norm's rows; every row of x_ gets its add
@@ -379,8 +438,11 @@ void Engine::forward(int S, bool last_only) {
         if (head_argmax_ && R == 1 && !lm_head_.qh &&
             launch_qlinear_head_argmax(lm_head_.bits, qa_, qxs_, qasum_, lm_head_.qw, lm_head_.scales,
                                         lm_head_.offsets, lm_head_.bias, logits_, lm_head_.n, lm_head_.k,
-                                        lm_head_.group, am_pv_, am_pi_, argmax_, head_argmax_cnt_, st_))
+                                        lm_head_.group, am_pv_, am_pi_, argmax_, head_argmax_cnt_, st_)) {
+            head_argmax_ran_ = true;
             return;
+        }
+        if (head_argmax_ && R == 1) refused("CARTHAGE_HEAD_ARGMAX", 8u);
         linear_q(lm_head_, logits_, R);
     };
     if (final_q_ready) {
@@ -398,10 +460,11 @@ void Engine::forward(int S, bool last_only) {
         debug_half("final_norm", cfg_.layers, h_, (size_t)R * H);
         quantize(h_, R, H, false);
         debug_quant("final_norm_quant", 0, cfg_.layers, qa_, qxs_, qasum_, R, H);
-        linear_q(lm_head_, logits_, R);
+        head();
     }
     debug_half("logits", cfg_.layers, logits_, (size_t)R * cfg_.vocab);
     hg1_flush();  // HG1: no pending CPU-expert job crosses a forward() call
+    CK(cudaPeekAtLastError());  // release builds too: a rejected launch configuration is not reported by a sync
 }
 
 
@@ -441,9 +504,11 @@ void Engine::stage_rows(const std::vector<int32_t>& ids, const std::vector<int64
     int64_t* hp = host_rows_ + 2 * max_rows_;
     for (size_t i = 0; i < S; ++i) { hid[i] = ids[i]; hs[i] = slots[i]; hp[i] = pos[i]; }
     long_rows_ = S == 1 && pos[0] >= O19_MIN_POS;  // O19
-    CK(cudaMemcpyAsync(ids_, hid, S * 4, cudaMemcpyHostToDevice, st_));
-    CK(cudaMemcpyAsync(slot_, hs, S * 8, cudaMemcpyHostToDevice, st_));
-    CK(cudaMemcpyAsync(pos_, hp, S * 8, cudaMemcpyHostToDevice, st_));
+    rows_contiguous_ = true;  // PA2's precondition
+    for (size_t i = 1; i < S && rows_contiguous_; ++i) rows_contiguous_ = slots[i] == slots[0] && pos[i] == pos[0] + (int64_t)i;
+    // one copy of the three rows' first S entries (the ids row moves S * 8 bytes: its unused upper half is ignored)
+    const size_t pitch = (size_t)max_rows_ * 8;
+    CK(cudaMemcpy2DAsync(rows_dev_, pitch, host_rows_, pitch, S * 8, 3, cudaMemcpyHostToDevice, st_));
     if (embed_host_) {  // gather the tokens' embedding columns into [K/4, S] / [K/g, S]
         const size_t kw = (size_t)embed_.k / 4, kg = (size_t)embed_.k / embed_.group, V = embed_.n;
         for (size_t k = 0; k < kw; ++k)
@@ -456,13 +521,14 @@ void Engine::stage_rows(const std::vector<int32_t>& ids, const std::vector<int64
     CK(cudaEventRecord(staged_, st_));
 }
 
-void Engine::run_rows(int S, bool last_only) {
-    if (!use_graphs || last_only || S > GRAPH_MAX_ROWS || cfg_.num_experts) {  // MoE routing syncs with the host
-        forward(S, last_only);
-        return;
-    }
-    // O19: the attention kernel depends on the context length class -> one graph per (rows, long-context)
-    const int key = 2 * S + (o19_ && long_rows_ ? 1 : 0);
+bool Engine::graph_eligible(int S, bool last_only) const {
+    // MoE routing and the hidden-state dump both synchronize with the host, which a stream capture forbids
+    return use_graphs && !dump && !last_only && S <= GRAPH_MAX_ROWS && !cfg_.num_experts;
+}
+
+cudaGraphExec_t Engine::graph_for(int S) {
+    // O19 / O20: the attention kernel depends on the context length class -> one graph per (rows, long-context)
+    const int key = 2 * S + ((o19_ || o20_ || as1_ || (kv8_ && dt1_)) && long_rows_ ? 1 : 0);
     auto it = graphs_.find(key);
     if (it == graphs_.end()) {  // capture once per key; kernels read rows from device buffers
         cudaGraph_t g;
@@ -478,16 +544,44 @@ void Engine::run_rows(int S, bool last_only) {
         }
         CK(cudaStreamEndCapture(st_, &g));
         cudaGraphExec_t ex;
-        CK(cudaGraphInstantiate(&ex, g, nullptr, nullptr, 0));
+        const cudaError_t ie = cudaGraphInstantiate(&ex, g, nullptr, nullptr, 0);
         cudaGraphDestroy(g);
+        CK(ie);
         it = graphs_.emplace(key, ex).first;
+        graph_head_argmax_[key] = head_argmax_ran_;  // capture ran forward() on the host; replays do not
     }
-    CK(cudaGraphLaunch(it->second, st_));
+    head_argmax_ran_ = graph_head_argmax_.at(key);
+    return it->second;
+}
+
+void Engine::warm_decode_graph() {
+    // Capture records launches without executing them, so this touches no KV row or slot state: it only moves the
+    // one-row (short-context) decode graph's capture + instantiation out of the first request.
+    if (!graph_eligible(1, false)) return;
+    const bool saved = long_rows_;
+    long_rows_ = false;
+    try { graph_for(1); } catch (...) { long_rows_ = saved; throw; }
+    long_rows_ = saved;
+}
+
+void Engine::run_rows(int S, bool last_only) {
+    if (!graph_eligible(S, last_only)) {
+        forward(S, last_only);
+        return;
+    }
+    CK(cudaGraphLaunch(graph_for(S), st_));
 }
 
 std::vector<float> Engine::logits_to_host(int R) {
+    std::vector<float> out;
+    logits_to_host(R, out);
+    return out;
+}
+
+void Engine::logits_to_host(int R, std::vector<float>& out) {
+    if (R < 1 || R > 2 * GRAPH_MAX_ROWS) throw std::runtime_error("logits_to_host: 1..16 rows");
     const size_t n = (size_t)R * cfg_.vocab;
-    std::vector<float> out(n);
+    out.resize(n);  // a caller-owned buffer is reused: no vocabulary-sized allocation per sampled token
     if (cfg_.logits_div != 1.f || cfg_.final_softcap > 0.f) {
         // Granite logits_scaling, Gemma 2 final soft-capping: fp32 on the device, as the Python engine applies them
         // (both keep the argmax, so the device-side greedy path skips them)
@@ -495,18 +589,23 @@ std::vector<float> Engine::logits_to_host(int R) {
         launch_final_logits(logits_, logits32_, n, cfg_.logits_div, cfg_.final_softcap, st_);
         CK(cudaMemcpyAsync(out.data(), logits32_, n * 4, cudaMemcpyDeviceToHost, st_));
         CK(cudaStreamSynchronize(st_));
-        return out;
+        return;
     }
-    std::vector<__half> hbuf(n);
-    CK(cudaMemcpyAsync(hbuf.data(), logits_, n * 2, cudaMemcpyDeviceToHost, st_));
+    CK(cudaMemcpyAsync(host_logits_, logits_, n * 2, cudaMemcpyDeviceToHost, st_));
     CK(cudaStreamSynchronize(st_));
-    for (size_t i = 0; i < n; ++i) out[i] = __half2float(hbuf[i]);
-    return out;
+    for (size_t i = 0; i < n; ++i) out[i] = __half2float(host_logits_[i]);
 }
 
-std::vector<float> Engine::prefill(int slot, const std::vector<int32_t>& ids, int chunk) {
-    if (slot < 0 || slot >= n_slots_ || ids.empty()) throw std::runtime_error("bad prefill");
-    if (lens_[slot] + (int)ids.size() > max_len_) throw std::runtime_error("context overflow");
+int32_t Engine::argmax_to_host() {
+    if (!head_argmax_ran_) launch_argmax(logits_, 1, cfg_.vocab, argmax_, am_pv_, am_pi_, st_);
+    CK(cudaMemcpyAsync(host_argmax_, argmax_, 4, cudaMemcpyDeviceToHost, st_));
+    CK(cudaStreamSynchronize(st_));
+    return host_argmax_[0];
+}
+
+void Engine::prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head) {
+    if (slot < 0 || slot >= n_slots_ || ids.empty() || chunk < 1) throw std::runtime_error("bad prefill");
+    if (lens_[slot] + (long long)ids.size() > max_len_) throw std::runtime_error("context overflow");
     chunk = std::min(chunk, max_rows_);
     for (size_t s = 0; s < ids.size(); s += chunk) {
         const size_t n = std::min((size_t)chunk, ids.size() - s);
@@ -514,10 +613,44 @@ std::vector<float> Engine::prefill(int slot, const std::vector<int32_t>& ids, in
         std::vector<int64_t> sl(n, slot), pos(n);
         for (size_t i = 0; i < n; ++i) pos[i] = lens_[slot] + i;
         stage_rows(part, sl, pos);
-        forward((int)n, true);
+        const bool final_chunk = s + n == ids.size();
+        // Debug/dump modes define records through final_norm/logits for every forward call, so retain the old path.
+        // CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD=0 is the exact A/B escape hatch; default is the optimized path.
+        const bool produce_logits = (final_chunk && final_head) || dump || stage_debug_ || quant_dump_ ||
+                                    !prefill_skip_intermediate_head_;
+        forward((int)n, true, produce_logits);
         lens_[slot] += n;
     }
+}
+
+std::vector<float> Engine::prefill(int slot, const std::vector<int32_t>& ids, int chunk) {
+    prefill_rows(slot, ids, chunk, true);
     return logits_to_host(1);
+}
+
+int32_t Engine::prefill_greedy(int slot, const std::vector<int32_t>& ids, int chunk) {
+    prefill_rows(slot, ids, chunk, true);
+    if (cfg_.logits_div != 1.f || cfg_.final_softcap > 0.f) {
+        // Exactly the historical argmax of the transformed fp32 logits: a saturating soft-cap can make distinct fp16
+        // logits equal after the transform, and that tie must resolve as before (lowest index of the capped values).
+        std::vector<float> lg;
+        logits_to_host(1, lg);
+        return argmax_greedy(lg.data(), (int)lg.size());
+    }
+    return argmax_to_host();
+}
+
+void Engine::decode_logits(int slot, int32_t token, std::vector<float>& out) {
+    check_slot(slot);
+    if (lens_[slot] >= max_len_) throw std::runtime_error("context overflow");
+    stage_rows({token}, {slot}, {lens_[slot]});
+    run_rows(1, false);
+    lens_[slot] += 1;
+    logits_to_host(1, out);
+}
+
+void Engine::prefill_kv(int slot, const std::vector<int32_t>& ids, int chunk) {
+    prefill_rows(slot, ids, chunk, false);
 }
 
 std::vector<float> Engine::step(const std::vector<std::pair<int, std::vector<int32_t>>>& batch) {
@@ -552,7 +685,7 @@ std::vector<int32_t> Engine::step_greedy(const std::vector<std::pair<int, int32_
     if (R < 1 || R > 2 * GRAPH_MAX_ROWS) throw std::runtime_error("step_greedy: 1..16 rows");
     stage_rows(ids, sl, pos);
     run_rows(R, false);
-    if (!(head_argmax_ && R == 1 && lm_head_.bits == 4 && !lm_head_.qh && (cfg_.vocab + 63) / 64 <= 4096))
+    if (!head_argmax_ran_)
         launch_argmax(logits_, R, cfg_.vocab, argmax_, am_pv_, am_pi_, st_);
     CK(cudaMemcpyAsync(host_argmax_, argmax_, R * 4, cudaMemcpyDeviceToHost, st_));
     CK(cudaStreamSynchronize(st_));
@@ -576,7 +709,7 @@ std::vector<int32_t> Engine::verify_greedy(int slot, const std::vector<int32_t>&
     for (int i = 0; i < R; ++i) pos[i] = lens_[slot] + i;
     stage_rows(toks, sl, pos);
     run_rows(R, false);
-    if (!(head_argmax_ && R == 1 && lm_head_.bits == 4 && !lm_head_.qh && (cfg_.vocab + 63) / 64 <= 4096))
+    if (!head_argmax_ran_)
         launch_argmax(logits_, R, cfg_.vocab, argmax_, am_pv_, am_pi_, st_);
     CK(cudaMemcpyAsync(host_argmax_, argmax_, R * 4, cudaMemcpyDeviceToHost, st_));
     CK(cudaStreamSynchronize(st_));
@@ -589,12 +722,9 @@ int Engine::decode_greedy(int slot, int32_t token) {
     if (lens_[slot] >= max_len_) throw std::runtime_error("context overflow");
     stage_rows({token}, {slot}, {lens_[slot]});
     run_rows(1, false);
-    if (!(head_argmax_ && lm_head_.bits == 4 && !lm_head_.qh && (cfg_.vocab + 63) / 64 <= 4096))
-        launch_argmax(logits_, 1, cfg_.vocab, argmax_, am_pv_, am_pi_, st_);
-    CK(cudaMemcpyAsync(host_argmax_, argmax_, 4, cudaMemcpyDeviceToHost, st_));
-    CK(cudaStreamSynchronize(st_));
+    const int32_t tok = argmax_to_host();
     lens_[slot] += 1;
-    return host_argmax_[0];
+    return tok;
 }
 
 }  // namespace carthage

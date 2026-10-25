@@ -31,14 +31,14 @@ struct HwProfile {
         ss << f.rdbuf();
         const cj::Value v = cj::Parser(ss.str()).parse();
         HwProfile p;
-        p.version = (int)v["profile_version"].i();
+        p.version = v["profile_version"].i32();
         if (p.version != 2) throw std::runtime_error("hwprofile: unsupported profile_version");
         for (const auto& g : v["devices"]["gpus"].arr) {
             GpuFacts x;
             x.uuid = g["uuid"].s(); x.name = g["name"].s();
-            x.cc_major = (int)g["cc"][0].i(); x.cc_minor = (int)g["cc"][1].i();
-            x.sms = (int)g["sms"].i(); x.warp = (int)g["warp"].i();
-            x.max_threads_per_sm = (int)g["max_threads_per_sm"].i(); x.regs_per_sm = (int)g["regs_per_sm"].i();
+            x.cc_major = g["cc"][0].i32(); x.cc_minor = g["cc"][1].i32();
+            x.sms = g["sms"].i32(); x.warp = g["warp"].i32();
+            x.max_threads_per_sm = g["max_threads_per_sm"].i32(); x.regs_per_sm = g["regs_per_sm"].i32();
             x.smem_per_sm_bytes = g["smem_per_sm_bytes"].i(); x.l2_bytes = g["l2_bytes"].i(); x.vram_bytes = g["vram_bytes"].i();
             const cj::Value& isa = g["isa"];
             x.dp4a = isa["dp4a"].tf(); x.tensor_cores = isa["tensor_cores"].tf(); x.bf16 = isa["bf16"].tf(); x.fp8 = isa["fp8"].tf();

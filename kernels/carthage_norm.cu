@@ -21,7 +21,7 @@ __global__ void __launch_bounds__(256) rms_norm_kernel(const __half* __restrict_
     }
 #pragma unroll
     for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffff, s, o);
-    __shared__ float part[8];
+    __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour (racecheck)
     if ((threadIdx.x & 31) == 0) part[threadIdx.x >> 5] = s;
     __syncthreads();
     float tot = 0.f;
@@ -74,7 +74,7 @@ __global__ void __launch_bounds__(256) add_rms_norm_quant_ilv_kernel(__half* __r
     }
 #pragma unroll
     for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffff, s, o);
-    __shared__ float part[8];
+    __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour (racecheck)
     if ((threadIdx.x & 31) == 0) part[threadIdx.x >> 5] = s;
     __syncthreads();
     float tot = 0.f;

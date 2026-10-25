@@ -11,10 +11,24 @@ import os
 import platform
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools.bench_stats import carthage_env, ensure_locked, launch_env  # noqa: E402
+
+_REGEX_CHARS = set(".*+?[]()|^$\\")
+
+
+def kernel_filter_error(kernel: str | None) -> str | None:
+    """NCU matches --kernel-name exactly unless it starts with regex:; a bare pattern silently matches nothing."""
+    if kernel and not kernel.startswith("regex:") and _REGEX_CHARS & set(kernel):
+        return f"--kernel {kernel!r} contains regex characters but lacks the 'regex:' prefix (NCU would match exactly)"
+    return None
 
 
 def sha256(path: Path) -> str:
@@ -33,9 +47,10 @@ def report_model_path(model: Path) -> str:
         return str(model)
 
 
-def run(command: list[str], *, stdout: Path | None = None, allowed_returncodes: tuple[int, ...] = (0,)) -> int:
+def run(command: list[str], *, stdout: Path | None = None, allowed_returncodes: tuple[int, ...] = (0,),
+        env: dict[str, str] | None = None) -> int:
     print("+", shlex.join(command), flush=True)
-    child_env = dict(os.environ, PYTHONNOUSERSITE="1")
+    child_env = dict(os.environ if env is None else env, PYTHONNOUSERSITE="1")
     if stdout is None:
         proc = subprocess.run(command, cwd=ROOT, check=False, env=child_env)
     else:
@@ -61,7 +76,8 @@ def main() -> None:
     ap.add_argument("--iterations", type=int, default=20)
     ap.add_argument("--mode", choices=("vprof", "decodeprof"), default="vprof")
     ap.add_argument("--rows", type=int, default=1, help="verification rows for vprof (1..16)")
-    ap.add_argument("--context", type=int, default=300, help="actual starting context for either profiling mode")
+    ap.add_argument("--context", type=int, required=True,
+                    help="actual starting context for either profiling mode (no hidden default)")
     ap.add_argument("--kernel", help="NCU regex, e.g. regex:qgemv2_kernel.*")
     ap.add_argument("--launch-skip", type=int, default=0,
                     help="NCU only: skip this many matching kernel launches before collecting")
@@ -72,8 +88,13 @@ def main() -> None:
                     help="NCU section identifier to add; repeat for multiple sections")
     ap.add_argument("--metrics", help="NCU comma-separated explicit metrics to add to the selected set")
     args = ap.parse_args()
+    unlocked = ensure_locked("profile_decode")
     if not 1 <= args.rows <= 16:
         ap.error("--rows must be in 1..16")
+    if args.context < 1:
+        ap.error("--context must be positive")
+    if (msg := kernel_filter_error(args.kernel)):
+        ap.error(msg)
     if args.launch_skip < 0 or (args.launch_count is not None and args.launch_count < 1):
         ap.error("--launch-skip must be nonnegative and --launch-count must be positive")
     if args.tool != "ncu" and (args.launch_skip or args.launch_count is not None or args.metrics or args.section):
@@ -83,6 +104,8 @@ def main() -> None:
     exe = ROOT / "build/carthage-native"
     out = ROOT / "profiles" / args.name
     out.parent.mkdir(parents=True, exist_ok=True)
+    # profile exactly the launch configuration that is benchmarked (accepted flags of a known artifact)
+    target_env = launch_env(model, os.environ, {})
     if args.mode == "vprof":
         target = [str(exe), "vprof", str(model), str(args.rows), str(args.iterations), "same", str(args.context)]
     else:
@@ -96,7 +119,7 @@ def main() -> None:
         # application continues after cudaProfilerStop(), so vprof/decodeprof
         # can publish the wall time from the exact profiled session.
         log = Path(str(out) + ".log")
-        returncode = run(command, stdout=log, allowed_returncodes=(0, 143))
+        returncode = run(command, stdout=log, allowed_returncodes=(0, 143), env=target_env)
         report = Path(str(out) + ".nsys-rep")
         if not report.is_file() or report.stat().st_size == 0:
             raise RuntimeError(f"nsys returned {returncode} without a valid report: {report}")
@@ -122,7 +145,7 @@ def main() -> None:
             command += ["--metrics", args.metrics]
         command += target
         log = Path(str(out) + ".log")
-        returncode = run(command, stdout=log)
+        returncode = run(command, stdout=log, env=target_env)
         report = Path(str(out) + ".ncu-rep")
         log_text = log.read_text()
         if "No kernels were profiled" in log_text or not report.is_file() or report.stat().st_size == 0:
@@ -140,6 +163,7 @@ def main() -> None:
         "executable": report_model_path(exe),
         "executable_sha256": sha256(exe),
         "tool": args.tool,
+        "measuring_lock_held": not unlocked,
         "mode": args.mode,
         "rows": args.rows if args.mode == "vprof" else 1,
         "context": args.context,
@@ -153,7 +177,7 @@ def main() -> None:
         "tool_version": version(args.tool),
         "command": command,
         "returncode": returncode,
-        "environment": {k: v for k, v in sorted(os.environ.items()) if k.startswith("CARTHAGE_")},
+        "environment": carthage_env(target_env),
     }
     Path(str(out) + ".metadata.json").write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n")
 

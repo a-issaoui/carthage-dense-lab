@@ -1,0 +1,174 @@
+POWER: tuned=m3-balanced EPP=performance (run: env CARTHAGE_PA2=1 ncu --kernel-name regex:prefill_flash --launch-skip 20 --launch-count 1 --set detailed --section WarpStateStats --section SourceCounters build/carthage-native prefillprof models/cbi)
+==PROF== Connected to process 3146919 (/home/anarchy/Dev/nvidia/build/carthage-native)
+==PROF== Profiling "prefill_flash_kernel": 0%....50%....100% - 20 passes
+{"S": 2048, "chunk": 512, "prefill_ms_median": 903.5055, "prefill_ms_min": 903.5055, "ttft_ms_median": 903.6962, "ttft_ms_min": 903.6962, "reps": 1, "first_token": 198}
+==PROF== Disconnected from process 3146919
+[3146919] carthage-native@127.0.0.1
+  void <unnamed>::prefill_flash_kernel<128, 1>(const __half *, const __half *, const __half *, const long *, const long *, __half *, int, int, int, int, float, float) (8, 16, 1)x(256, 1, 1), Context 1, Stream 13, Device 0, CC 7.5
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ----------- ------------
+    Metric Name             Metric Unit Metric Value
+    ----------------------- ----------- ------------
+    DRAM Frequency                  Ghz         5.99
+    SM Frequency                    Ghz         1.51
+    Elapsed Cycles                cycle    2,494,969
+    Memory Throughput                 %        45.95
+    DRAM Throughput                   %         4.35
+    Duration                         ms         1.65
+    L1/TEX Cache Throughput           %        69.35
+    L2 Cache Throughput               %         3.68
+    SM Active Cycles              cycle 2,206,365.64
+    Compute (SM) Throughput           %        45.95
+    ----------------------- ----------- ------------
+
+    OPT   This workload exhibits low compute throughput and memory bandwidth utilization relative to the peak           
+          performance of this device. Achieved compute throughput and/or memory bandwidth below 60.0% of peak           
+          typically indicate latency issues. Look at Scheduler Statistics and Warp State Statistics for potential       
+          reasons.                                                                                                      
+
+    Section: GPU Speed Of Light Roofline Chart (Overview)
+    INF   The ratio of peak float (FP32) to double (FP64) performance on this device is 32:1. The workload achieved 26% 
+          of this device's FP32 peak performance and 0% of its FP64 peak performance. See the Profiling Guide           
+          (https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html#roofline) for more details on roofline      
+          analysis.                                                                                                     
+
+    Section: Compute Workload Analysis
+    -------------------- ----------- ------------
+    Metric Name          Metric Unit Metric Value
+    -------------------- ----------- ------------
+    Executed Ipc Active   inst/cycle         1.33
+    Executed Ipc Elapsed  inst/cycle         1.17
+    Issue Slots Busy               %        29.23
+    Issued Ipc Active     inst/cycle         1.33
+    SM Busy                        %        31.20
+    -------------------- ----------- ------------
+
+    INF   FMA is the highest-utilized pipeline (31.2%) based on elapsed cycles in the workload, taking into account the 
+          rates of its different instructions. It executes 32-bit floating point (FADD, FMUL, FMAD, ...) and integer    
+          (IMUL, IMAD) operations. It is well-utilized, but should not be a bottleneck.                                 
+
+    Section: Memory Workload Analysis
+    --------------------------------------- ----------- ------------
+    Metric Name                             Metric Unit Metric Value
+    --------------------------------------- ----------- ------------
+    Local Memory Spilling Requests                                 0
+    Local Memory Spilling Request Overhead            %            0
+    L2 Sector Promotion Misses                        %         0.00
+    Shared Memory Spilling Requests                                0
+    Shared Memory Spilling Request Overhead           %            0
+    Memory Throughput                           Gbyte/s         8.35
+    Mem Busy                                          %        34.67
+    Max Bandwidth                                     %        45.95
+    L1/TEX Hit Rate                                   %         5.01
+    L2 Hit Rate                                       %        48.18
+    Mem Pipes Busy                                    %        45.95
+    --------------------------------------- ----------- ------------
+
+    Section: Warp State Statistics
+    ---------------------------------------- ----------- ------------
+    Metric Name                              Metric Unit Metric Value
+    ---------------------------------------- ----------- ------------
+    Warp Cycles Per Issued Instruction             cycle         6.01
+    Warp Cycles Per Executed Instruction           cycle         6.01
+    Avg. Active Threads Per Warp                                   32
+    Avg. Not Predicated Off Threads Per Warp                    31.47
+    ---------------------------------------- ----------- ------------
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   256
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                    128
+    Registers Per Thread             register/thread             129
+    Shared Memory Configuration Size           Kbyte           65.54
+    Driver Shared Memory Per Block        byte/block               0
+    Dynamic Shared Memory Per Block      Kbyte/block           65.54
+    Static Shared Memory Per Block        byte/block               0
+    # SMs                                         SM              14
+    Stack Size                                                 1,024
+    Threads                                   thread          32,768
+    # TPCs                                                         7
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                9.14
+    -------------------------------- --------------- ---------------
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           16
+    Block Limit Registers                 block            1
+    Block Limit Shared Mem                block            1
+    Block Limit Warps                     block            4
+    Theoretical Active Warps per SM        warp            8
+    Theoretical Occupancy                     %           25
+    Achieved Occupancy                        %        24.91
+    Achieved Active Warps Per SM           warp         7.97
+    ------------------------------- ----------- ------------
+
+    OPT   Est. Local Speedup: 75%                                                                                       
+          The 2.00 theoretical warps per scheduler this kernel can issue according to its occupancy are below the       
+          hardware maximum of 8. This kernel's theoretical occupancy (25.0%) is limited by the number of required       
+          registers, and the required amount of shared memory.                                                          
+
+    Section: GPU and Memory Workload Distribution
+    -------------------------- ----------- ------------
+    Metric Name                Metric Unit Metric Value
+    -------------------------- ----------- ------------
+    Average DRAM Active Cycles       cycle      431,543
+    Total DRAM Elapsed Cycles        cycle   39,651,328
+    Average L1 Active Cycles         cycle 2,206,365.64
+    Total L1 Elapsed Cycles          cycle   35,067,960
+    Average L2 Active Cycles         cycle 1,417,061.50
+    Total L2 Elapsed Cycles          cycle   19,026,624
+    Average SM Active Cycles         cycle 2,206,365.64
+    Total SM Elapsed Cycles          cycle   35,067,960
+    Average SMSP Active Cycles       cycle 2,213,194.70
+    Total SMSP Elapsed Cycles        cycle  140,271,840
+    -------------------------- ----------- ------------
+
+    OPT   Est. Speedup: 10.08%                                                                                          
+          One or more SMs have a much higher number of active cycles than the average number of active cycles. Maximum  
+          instance value is 11.44% above the average, while the minimum instance value is 3.79% below the average.      
+    ----- --------------------------------------------------------------------------------------------------------------
+    OPT   Est. Speedup: 10.42%                                                                                          
+          One or more SMSPs have a much higher number of active cycles than the average number of active cycles.        
+          Maximum instance value is 11.79% above the average, while the minimum instance value is 4.24% below the       
+          average.                                                                                                      
+    ----- --------------------------------------------------------------------------------------------------------------
+    OPT   Est. Speedup: 10.08%                                                                                          
+          One or more L1 Slices have a much higher number of active cycles than the average number of active cycles.    
+          Maximum instance value is 11.44% above the average, while the minimum instance value is 3.79% below the       
+          average.                                                                                                      
+
+    Section: Source Counters
+    ------------------------- ----------- ------------
+    Metric Name               Metric Unit Metric Value
+    ------------------------- ----------- ------------
+    Branch Instructions Ratio           %         0.01
+    Branch Instructions              inst      525,824
+    Branch Efficiency                   %          100
+    Avg. Divergent Branches      branches            0
+    ------------------------- ----------- ------------
+
+    OPT   Est. Speedup: 18.43%                                                                                          
+          This workload has uncoalesced shared accesses resulting in a total of 1851392 excessive wavefronts (21% of    
+          the total 8847360 wavefronts). Check the L1 Wavefronts Shared Excessive table for the primary source          
+          locations. The CUDA Best Practices Guide                                                                      
+           (https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#shared-memory-in-matrix-multiplication-c
+          -ab) has an example on optimizing shared memory accesses.                                                     
+
+Traceback (most recent call last):
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap>", line 1176, in exec_module
+  File "<frozen site>", line 635, in <module>
+  File "<frozen site>", line 621, in main
+  File "<frozen site>", line 364, in addusersitepackages
+  File "<frozen site>", line 247, in addsitedir
+  File "<frozen site>", line 190, in addpackage
+LookupError: unknown encoding: utf-8-sig

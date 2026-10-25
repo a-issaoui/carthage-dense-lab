@@ -1,0 +1,21 @@
+................................F
+=================================== FAILURES ===================================
+_____________ test_unsupported_head_dim_rejected_before_allocation _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-2682/test_unsupported_head_dim_reje0')
+
+    @needs_small
+    def test_unsupported_head_dim_rejected_before_allocation(tmp_path):
+        def hd(h):
+            h["config"]["head_dim"] = 80
+>       assert "unsupported head_dim 80" in load_error(mutated(tmp_path, hd))
+E       AssertionError: assert 'unsupported head_dim 80' in 'error: rope_cos: missing or invalid size/dtype\n'
+E        +  where 'error: rope_cos: missing or invalid size/dtype\n' = load_error('/tmp/pytest-of-anarchy/pytest-2682/test_unsupported_head_dim_reje0/mutated.cbin')
+E        +    where '/tmp/pytest-of-anarchy/pytest-2682/test_unsupported_head_dim_reje0/mutated.cbin' = mutated(PosixPath('/tmp/pytest-of-anarchy/pytest-2682/test_unsupported_head_dim_reje0'), <function test_unsupported_head_dim_rejected_before_allocation.<locals>.hd at 0x7fbf18c07600>)
+
+tests/test_audit_fixes.py:121: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_audit_fixes.py::test_unsupported_head_dim_rejected_before_allocation
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 32 passed in 5.86s
+pytest_rc=1

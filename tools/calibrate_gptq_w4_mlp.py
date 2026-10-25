@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Fit group-128 W4 MLP tensors from the exact A8 values consumed by the CUDA engine."""
+"""Fit GPTQ MLP tensors (W4 by default; --bits 5 / 6 for tools/make_hb_cbin.py) from the exact A8 values consumed by
+the CUDA engine. W4 output is packed (qweight); W5 / W6 output is raw codes (qcodes [K, N] uint8)."""
 from __future__ import annotations
 
 import argparse
@@ -89,6 +90,7 @@ def main() -> None:
     ap.add_argument("--layers", default="14")
     ap.add_argument("--projections", default="gate,up,down")
     ap.add_argument("--group", type=int, default=128)
+    ap.add_argument("--bits", type=int, default=4, choices=(4, 5, 6))
     ap.add_argument("--damp", type=float, default=0.01)
     ap.add_argument("--act-order", action="store_true")
     ap.add_argument("--mse", action="store_true")
@@ -139,12 +141,18 @@ def main() -> None:
                 W = sf.get_slice(hf_key)[:].cuda().float()
                 Wr = rotate_weight(W, rotate)
                 H = xc.t() @ xc / xc.shape[0]
-                q, s, o = gptq_v2.gptq(Wr, H, args.group, bits=4, act_order=args.act_order, mse=args.mse,
+                q, s, o = gptq_v2.gptq(Wr, H, args.group, bits=args.bits, act_order=args.act_order, mse=args.mse,
                                        block=128, damp=args.damp, name=f"layer {layer} {projection}")
-                packed = pack_w4(q.t().contiguous().cpu())
-                roundtrip = unpack_w4(packed).to(torch.uint8)
-                if not torch.equal(roundtrip, q.t().contiguous().cpu().to(torch.uint8)):
-                    raise RuntimeError(f"W4 pack roundtrip failed for layer {layer} {projection}")
+                codes = q.t().contiguous().cpu().to(torch.uint8)
+                if args.bits == 4:
+                    packed = pack_w4(q.t().contiguous().cpu())
+                    roundtrip = unpack_w4(packed).to(torch.uint8)
+                    if not torch.equal(roundtrip, codes):
+                        raise RuntimeError(f"W4 pack roundtrip failed for layer {layer} {projection}")
+                else:
+                    if int(codes.max()) >= 2 ** args.bits:
+                        raise RuntimeError(f"W{args.bits} code out of range for layer {layer} {projection}")
+                    roundtrip = codes
                 q_serialized = roundtrip.cuda().t().float()
                 W4 = q_serialized * s.float().t().repeat_interleave(args.group, 1) + o.float().t().repeat_interleave(args.group, 1)
 
@@ -166,7 +174,10 @@ def main() -> None:
                     row["evaluations"][domain] = {"candidate_group128_vs_bf16": candidate,
                                                    "shipped_group64_vs_bf16": production}
                 key = f"model.layers.{layer}.mlp.{HF_NAMES[projection]}"
-                outputs[key + ".qweight"] = packed
+                if args.bits == 4:
+                    outputs[key + ".qweight"] = packed
+                else:
+                    outputs[key + ".qcodes"] = codes
                 outputs[key + ".scales"] = s.cpu()
                 outputs[key + ".offsets"] = o.cpu()
                 results.append(row)
@@ -174,7 +185,7 @@ def main() -> None:
                 del W, Wr, H, q, s, o, W4, pw, ps, po, Wprod
                 torch.cuda.empty_cache()
 
-    metadata = {"format": "carthage.gptq_w4_mlp.v1", "bits": "4", "group": str(args.group),
+    metadata = {"format": "carthage.gptq_w4_mlp.v1", "bits": str(args.bits), "group": str(args.group),
                 "layers": ",".join(map(str, layers)), "projections": ",".join(projections),
                 "act_order": str(args.act_order).lower(), "mse": str(args.mse).lower(), "damp": str(args.damp),
                 "seed": str(args.seed), "base_sha256": sha256(args.base),
@@ -190,7 +201,7 @@ def main() -> None:
         "calibration_manifest": str(args.calibration_manifest),
         "calibration_manifest_sha256": metadata["calibration_manifest_sha256"],
         "evaluation_manifests": {k: {"path": str(v[0]), "sha256": sha256(v[0])} for k, v in evaluations.items()},
-        "layers": layers, "projections": projections, "group": args.group, "act_order": args.act_order,
+        "layers": layers, "projections": projections, "group": args.group, "bits": args.bits, "act_order": args.act_order,
         "mse": args.mse, "damp": args.damp, "output": str(args.out), "output_sha256": sha256(args.out),
         "serialized_bytes": serialized, "weights": weights, "effective_bpw": 8.0 * serialized / weights,
         "activation_path": "native exact A8 codes * fp32 per-64 scales", "results": results,

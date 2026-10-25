@@ -189,7 +189,7 @@ __global__ void rms_norm_quant_kernel(const __half* __restrict__ x, const __half
     }
 #pragma unroll
     for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffff, s, o);
-    __shared__ float part[8];
+    __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour (racecheck)
     if ((threadIdx.x & 31) == 0) part[threadIdx.x >> 5] = s;
     __syncthreads();
     float tot = 0.f;
@@ -224,7 +224,7 @@ __global__ void add_rms_norm_quant_kernel(__half* __restrict__ x, const __half* 
     }
 #pragma unroll
     for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffff, s, o);
-    __shared__ float part[8];
+    __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour (racecheck)
     if ((threadIdx.x & 31) == 0) part[threadIdx.x >> 5] = s;
     __syncthreads();
     float tot = 0.f;
@@ -298,7 +298,7 @@ __global__ void __launch_bounds__(256) add_rms_norm_quant_reg_kernel(__half* __r
     }
 #pragma unroll
     for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffff, s, o);
-    __shared__ float part[8];
+    __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour (racecheck)
     if ((threadIdx.x & 31) == 0) part[threadIdx.x >> 5] = s;
     __syncthreads();
     float tot = 0.f;
@@ -452,7 +452,7 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv_kernel(
 // interleave the rows' instructions (a full 8-row tile was 8 basic blocks). Each row's arithmetic is unchanged.
 // The body works on column block bx of one matrix: qgemv2_kernel passes blockIdx.x, qgemv2_pair_kernel (M1) the
 // block's index inside the matrix it serves.
-template <int BITS, int MM, int NC, bool FULL, int KS = GEMV_KS, bool PREFETCH_W4 = false>
+template <int BITS, int MM, int NC, bool FULL, int KS = GEMV_KS>
 __device__ __forceinline__ void qgemv2_body(
     const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
     const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
@@ -510,84 +510,47 @@ __device__ __forceinline__ void qgemv2_body(
             for (int c = 0; c < chunks_per_group; ++c) {
                 const int w0 = g * words_per_group + c * WPC;
                 const int ch = g * chunks_per_group + c;
-                // GP1 research path: the gate/up SourceCounters capture attributes 98.4% of long-scoreboard and
-                // 100% of LG-throttle samples to this GEMV body.  Separate the coalesced packed-weight loads from
-                // their unpack/DP4A consumers to increase load-to-use distance without changing integer or FP32
-                // association.  This is instantiated only by a distinct opt-in kernel below; all existing bodies
-                // retain the original branch and SASS contract.
-                if constexpr (PREFETCH_W4) {
-                    static_assert(BITS == 4 && MM == 1 && NC == 2 && KS == GEMV_KS,
-                                  "GP1 is the one-row W4 NC2 gate/up experiment");
-                    uint32_t raw[NC][WPC];
+                int32_t wq[NC][16];
 #pragma unroll
-                    for (int j = 0; j < WPC; ++j)
-#pragma unroll
-                        for (int i = 0; i < NC; ++i) {
-                            const int col = base + 32 * i;
-                            raw[i][j] = col < N ? qw[(size_t)(w0 + j) * N + col] : 0u;
-                        }
-                    const int4* ap = reinterpret_cast<const int4*>(a + (size_t)ch * 16);
-                    const int4 a0 = ap[0], a1 = ap[1], a2 = ap[2], a3 = ap[3];
-                    const int32_t av[16] = {a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w,
-                                            a2.x, a2.y, a2.z, a2.w, a3.x, a3.y, a3.z, a3.w};
-                    const float xsv = xs[ch];
-                    const float as = (float)asum[ch];
+                for (int j = 0; j < WPC; ++j)
 #pragma unroll
                     for (int i = 0; i < NC; ++i) {
-                        int isum = 0;
-#pragma unroll
-                        for (int j = 0; j < WPC; ++j) {
-                            int32_t lo, hi;
-                            w4_unpack(raw[i][j], lo, hi);
-                            isum = __dp4a(av[2 * j], lo, isum);
-                            isum = __dp4a(av[2 * j + 1], hi, isum);
-                        }
-                        acc[i][0] = __fmaf_rn(xsv,
-                                              __fmaf_rn(sc[i], (float)isum, __fmul_rn(of[i], as)), acc[i][0]);
+                        const int col = base + 32 * i;
+                        const uint32_t x = col < N ? qw[(size_t)(w0 + j) * N + col] : 0u;
+                        if (BITS == 4) w4_unpack(x, wq[i][2 * j], wq[i][2 * j + 1]);
+                        else wq[i][j] = (int32_t)x;
                     }
-                } else {
-                    int32_t wq[NC][16];
 #pragma unroll
-                    for (int j = 0; j < WPC; ++j)
+                for (int m = 0; m < MM; ++m) {
+                    if (MM == 1 || FULL || m < M) {
+                    // step 5.2c (O19): two explicit paths - one pointer that may be shared OR global forced
+                    // GENERIC loads (SASS: 32 LD in the 8-row build); same values, same arithmetic. MM >= 8
+                    // only: diagnostic A/B 2026-10-05 gained 2.5% at 8 rows / 6% at 16 but cost 2.6% at 4
+                    int4 a0, a1, a2, a3;
+                    if (MM < 8) {
+                        const int4* ap = stage ? &s_act[ty][m][c * 4]
+                                               : reinterpret_cast<const int4*>(a + (size_t)m * kwords + (size_t)ch * 16);
+                        a0 = ap[0]; a1 = ap[1]; a2 = ap[2]; a3 = ap[3];
+                    } else if (stage) {
+                        a0 = s_act[ty][m][c * 4]; a1 = s_act[ty][m][c * 4 + 1];
+                        a2 = s_act[ty][m][c * 4 + 2]; a3 = s_act[ty][m][c * 4 + 3];
+                    } else {
+                        const int4* gp = reinterpret_cast<const int4*>(a + (size_t)m * kwords + (size_t)ch * 16);
+                        a0 = gp[0]; a1 = gp[1]; a2 = gp[2]; a3 = gp[3];
+                    }
+                        const int32_t av[16] = {a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w,
+                                                a2.x, a2.y, a2.z, a2.w, a3.x, a3.y, a3.z, a3.w};
+                        const float xsv = stage ? s_xs[ty][m][c] : xs[(size_t)m * nchunks + ch];
+                        const float as = stage ? s_as[ty][m][c] : (float)asum[(size_t)m * nchunks + ch];
 #pragma unroll
                         for (int i = 0; i < NC; ++i) {
-                            const int col = base + 32 * i;
-                            const uint32_t x = col < N ? qw[(size_t)(w0 + j) * N + col] : 0u;
-                            if (BITS == 4) w4_unpack(x, wq[i][2 * j], wq[i][2 * j + 1]);
-                            else wq[i][j] = (int32_t)x;
-                        }
+                            int isum = 0;
 #pragma unroll
-                    for (int m = 0; m < MM; ++m) {
-                        if (MM == 1 || FULL || m < M) {
-                        // step 5.2c (O19): two explicit paths - one pointer that may be shared OR global forced
-                        // GENERIC loads (SASS: 32 LD in the 8-row build); same values, same arithmetic. MM >= 8
-                        // only: diagnostic A/B 2026-10-05 gained 2.5% at 8 rows / 6% at 16 but cost 2.6% at 4
-                        int4 a0, a1, a2, a3;
-                        if (MM < 8) {
-                            const int4* ap = stage ? &s_act[ty][m][c * 4]
-                                                   : reinterpret_cast<const int4*>(a + (size_t)m * kwords + (size_t)ch * 16);
-                            a0 = ap[0]; a1 = ap[1]; a2 = ap[2]; a3 = ap[3];
-                        } else if (stage) {
-                            a0 = s_act[ty][m][c * 4]; a1 = s_act[ty][m][c * 4 + 1];
-                            a2 = s_act[ty][m][c * 4 + 2]; a3 = s_act[ty][m][c * 4 + 3];
-                        } else {
-                            const int4* gp = reinterpret_cast<const int4*>(a + (size_t)m * kwords + (size_t)ch * 16);
-                            a0 = gp[0]; a1 = gp[1]; a2 = gp[2]; a3 = gp[3];
-                        }
-                            const int32_t av[16] = {a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w,
-                                                    a2.x, a2.y, a2.z, a2.w, a3.x, a3.y, a3.z, a3.w};
-                            const float xsv = stage ? s_xs[ty][m][c] : xs[(size_t)m * nchunks + ch];
-                            const float as = stage ? s_as[ty][m][c] : (float)asum[(size_t)m * nchunks + ch];
-#pragma unroll
-                            for (int i = 0; i < NC; ++i) {
-                                int isum = 0;
-#pragma unroll
-                                for (int j = 0; j < 16; ++j) isum = __dp4a(av[j], wq[i][j], isum);
-                            // contraction pinned explicitly (step 5.2b-3, gate run 3): left to the compiler, NC=1
-                            // fused sc*isum and rounded of*as while NC=2 did the opposite, so offset (GPTQ) models
-                            // differed by one rounding. This is the form every NC=2 instantiation compiled to.
-                                acc[i][m] = __fmaf_rn(xsv, __fmaf_rn(sc[i], (float)isum, __fmul_rn(of[i], as)), acc[i][m]);
-                            }
+                            for (int j = 0; j < 16; ++j) isum = __dp4a(av[j], wq[i][j], isum);
+                        // contraction pinned explicitly (step 5.2b-3, gate run 3): left to the compiler, NC=1
+                        // fused sc*isum and rounded of*as while NC=2 did the opposite, so offset (GPTQ) models
+                        // differed by one rounding. This is the form every NC=2 instantiation compiled to.
+                            acc[i][m] = __fmaf_rn(xsv, __fmaf_rn(sc[i], (float)isum, __fmul_rn(of[i], as)), acc[i][m]);
                         }
                     }
                 }
@@ -634,13 +597,13 @@ __device__ __forceinline__ void head_am_take(float& bv, int& bi, float v, int i)
     if (v > bv || (v == bv && i < bi)) { bv = v; bi = i; }
 }
 
-template <int NC, int KS = GEMV_KS>
+template <int NC, int KS = GEMV_KS, int BITS = 4>
 __global__ void __launch_bounds__(32 * KS) qgemv2_head_argmax_kernel(
     const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
     const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
     const __half* __restrict__ bias, __half* __restrict__ y, int N, int K, int group,
     float* __restrict__ pv, int* __restrict__ pi, int32_t* __restrict__ out, int* __restrict__ ticket) {
-    qgemv2_body<4, 1, NC, false, KS>(a, xs, asum, qw, scales, offsets, bias, y, 1, N, K, group, blockIdx.x);
+    qgemv2_body<BITS, 1, NC, false, KS>(a, xs, asum, qw, scales, offsets, bias, y, 1, N, K, group, blockIdx.x);
 
     const int lane = threadIdx.x, warp = threadIdx.y, tid = warp * 32 + lane;
     if (warp == 0) {
@@ -704,340 +667,30 @@ __global__ void __launch_bounds__(32 * KS) qgemv2_head_argmax_kernel(
     }
 }
 
-// HA2: group >= 256 leaves at most four of qgemv2_body's eight group-assigned warps active. The head has K=1024,
-// hence exactly 16 independent 64-value chunks. Spread those chunks over all eight warps, retain each chunk's inner
-// (scale * integer dot + offset * activation sum), then have warp 0 replay the ORIGINAL arithmetic order: FMA chunks
-// within a group, followed by the eight-way group reduction (inactive group lanes contribute +0). This restores load
-// parallelism while remaining byte-identical to qgemv2_body, rather than silently changing its fp32 association.
-__global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_head_argmax_largegroup_kernel(
-    const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
-    const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
-    const __half* __restrict__ bias, __half* __restrict__ y, int N, int group,
-    float* __restrict__ pv, int* __restrict__ pi, int32_t* __restrict__ out, int* __restrict__ ticket) {
-    constexpr int NC = 2, K = 1024, NCH = K / QCHUNK;
-    const int lane = threadIdx.x, warp = threadIdx.y, tid = warp * 32 + lane;
-    const int base = (int)blockIdx.x * 32 * NC + lane;
-    const int cpg = group / QCHUNK, ngroups = K / group;
-    __shared__ float inner[NCH][32 * NC];
-
-    for (int ch = warp; ch < NCH; ch += GEMV_KS) {
-        const int g = ch / cpg;
-        const int4* ap = reinterpret_cast<const int4*>(a + ch * 16);
-        const int4 a0 = ap[0], a1 = ap[1], a2 = ap[2], a3 = ap[3];
-        const int32_t av[16] = {a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w,
-                                a2.x, a2.y, a2.z, a2.w, a3.x, a3.y, a3.z, a3.w};
-#pragma unroll
-        for (int i = 0; i < NC; ++i) {
-            const int col = base + 32 * i;
-            float z = 0.f;
-            if (col < N) {
-                const float s = __half2float(scales[(size_t)g * N + col]);
-                const float off = qweight_offset<4>(offsets, (size_t)g * N + col, s);
-                int isum = 0;
-#pragma unroll
-                for (int j = 0; j < 8; ++j) {
-                    int32_t lo, hi;
-                    w4_unpack(qw[(size_t)(ch * 8 + j) * N + col], lo, hi);
-                    isum = __dp4a(av[2 * j], lo, isum);
-                    isum = __dp4a(av[2 * j + 1], hi, isum);
-                }
-                z = __fmaf_rn(s, (float)isum, __fmul_rn(off, (float)asum[ch]));
-            }
-            inner[ch][lane + 32 * i] = z;
-        }
-    }
-    __syncthreads();
-
-    if (warp == 0) {
-#pragma unroll
-        for (int i = 0; i < NC; ++i) {
-            const int col = base + 32 * i;
-            if (col >= N) continue;
-            float v = 0.f;
-#pragma unroll
-            for (int t = 0; t < GEMV_KS; ++t) {
-                float acc = 0.f;
-                if (t < ngroups) {
-#pragma unroll
-                    for (int c = 0; c < NCH; ++c)
-                        if (c / cpg == t) acc = __fmaf_rn(xs[c], inner[c][lane + 32 * i], acc);
-                }
-                v += acc;
-            }
-            if (bias) v += __half2float(bias[col]);
-            y[col] = __float2half(v);
-        }
-    }
-    __syncthreads();
-
-    if (warp == 0) {
-        float best = -FLT_MAX;
-        int bi = INT_MAX;
-#pragma unroll
-        for (int i = 0; i < NC; ++i) {
-            const int col = base + 32 * i;
-            if (col < N) head_am_take(best, bi, __half2float(y[col]), col);
-        }
-#pragma unroll
-        for (int o = 16; o > 0; o >>= 1) {
-            const float ov = __shfl_down_sync(0xffffffff, best, o);
-            const int oi = __shfl_down_sync(0xffffffff, bi, o);
-            head_am_take(best, bi, ov, oi);
-        }
-        if (lane == 0) { pv[blockIdx.x] = best; pi[blockIdx.x] = bi; }
-    }
-    __syncthreads();
-
-    __shared__ int s_last;
-    if (tid == 0) {
-        __threadfence();
-        const bool last = atomicAdd(ticket, 1) == gridDim.x - 1;
-        if (last) atomicExch(ticket, 0);
-        s_last = last;
-    }
-    __syncthreads();
-    if (!s_last) return;
-    __threadfence();
-
-    float best = -FLT_MAX;
-    int bi = INT_MAX;
-    for (int p = tid; p < (int)gridDim.x; p += 32 * GEMV_KS)
-        head_am_take(best, bi, __ldcg(pv + p), __ldcg(pi + p));
-#pragma unroll
-    for (int o = 16; o > 0; o >>= 1) {
-        const float ov = __shfl_down_sync(0xffffffff, best, o);
-        const int oi = __shfl_down_sync(0xffffffff, bi, o);
-        head_am_take(best, bi, ov, oi);
-    }
-    __shared__ float warp_v[GEMV_KS];
-    __shared__ int warp_i[GEMV_KS];
-    if (lane == 0) { warp_v[warp] = best; warp_i[warp] = bi; }
-    __syncthreads();
-    if (warp == 0) {
-        best = lane < GEMV_KS ? warp_v[lane] : -FLT_MAX;
-        bi = lane < GEMV_KS ? warp_i[lane] : INT_MAX;
-#pragma unroll
-        for (int o = 16; o > 0; o >>= 1) {
-            const float ov = __shfl_down_sync(0xffffffff, best, o);
-            const int oi = __shfl_down_sync(0xffffffff, bi, o);
-            head_am_take(best, bi, ov, oi);
-        }
-        if (lane == 0) out[0] = bi;
-    }
-}
-
 bool launch_qlinear_head_argmax(int bits, const int32_t* a, const float* xs, const int32_t* asum,
                                 const uint32_t* qw, const __half* scales, const __half* offsets,
                                 const __half* bias, __half* y, int N, int K, int group, float* pv, int* pi,
                                 int32_t* out, int* ticket, cudaStream_t st) {
-    const char* nc_env = std::getenv("CARTHAGE_HEAD_NC");
-    const int nc = nc_env && std::atoi(nc_env) == 4 ? 4 : 2;
+    // NC = 2; per column the arithmetic is pinned identical to every NC of launch_qlinear (native/test_gemv_ref.cu,
+    // W4 and W8), so the fp16 logits are byte-identical to the unfused head.
+    constexpr int nc = 2;
     const int blocks = (N + 32 * nc - 1) / (32 * nc);
     // Engine argmax scratch has 64 * 64 = 4096 entries. Other formats and larger vocabularies retain launch_argmax.
-    if (bits != 4 || K % group || group % QCHUNK || blocks < 1 || blocks > 4096 || !pv || !pi || !out || !ticket)
+    if ((bits != 4 && bits != 8) || group <= 0 || K % group || group % QCHUNK || blocks < 1 || blocks > 4096 || !pv ||
+        !pi || !out || !ticket)
         return false;
-    const char* cs_env = std::getenv("CARTHAGE_HEAD_CHUNK_SPLIT");
-    const bool chunk_split = cs_env && cs_env[0] == '1';  // HA2 research path: group-256/512 regress badly
-    const char* aw_env = std::getenv("CARTHAGE_HEAD_ACTIVE_WARPS");
-    const bool active_warps = aw_env && aw_env[0] == '1';
-    if (chunk_split && nc == 2 && K == 1024 && group >= 256)
-        qgemv2_head_argmax_largegroup_kernel<<<blocks, dim3(32, GEMV_KS), 0, st>>>(a, xs, asum, qw, scales, offsets,
-                                                                                  bias, y, N, group, pv, pi, out,
-                                                                                  ticket);
-    // HA3 research path: the ordinary group-split body assigns one warp to each group. For K=1024 and group >= 256,
-    // 8-warps/block schedules 4, 6, or 7 warps that only write +0 into the reduction. Launching exactly ngroups warps
-    // removes those empty warps without changing group ownership or any useful warp's FMA sequence. Keep this opt-in:
-    // fewer resident warps can reduce latency hiding even though the arithmetic and serialized format are unchanged.
-    else if (active_warps && K == 1024 && group == 256) {
-        if (nc == 4)
-            qgemv2_head_argmax_kernel<4, 4><<<blocks, dim3(32, 4), 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y,
-                                                                           N, K, group, pv, pi, out, ticket);
-        else
-            qgemv2_head_argmax_kernel<2, 4><<<blocks, dim3(32, 4), 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y,
-                                                                           N, K, group, pv, pi, out, ticket);
-    } else if (active_warps && K == 1024 && group == 512) {
-        if (nc == 4)
-            qgemv2_head_argmax_kernel<4, 2><<<blocks, dim3(32, 2), 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y,
-                                                                           N, K, group, pv, pi, out, ticket);
-        else
-            qgemv2_head_argmax_kernel<2, 2><<<blocks, dim3(32, 2), 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y,
-                                                                           N, K, group, pv, pi, out, ticket);
-    } else if (active_warps && K == 1024 && group == 1024) {
-        if (nc == 4)
-            qgemv2_head_argmax_kernel<4, 1><<<blocks, dim3(32, 1), 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y,
-                                                                           N, K, group, pv, pi, out, ticket);
-        else
-            qgemv2_head_argmax_kernel<2, 1><<<blocks, dim3(32, 1), 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y,
-                                                                           N, K, group, pv, pi, out, ticket);
-    }
-    else if (nc == 4)
-        qgemv2_head_argmax_kernel<4><<<blocks, dim3(32, GEMV_KS), 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y,
-                                                                          N, K, group, pv, pi, out, ticket);
+    if (bits == 4)
+        qgemv2_head_argmax_kernel<nc, GEMV_KS, 4><<<blocks, dim3(32, GEMV_KS), 0, st>>>(a, xs, asum, qw, scales, offsets,
+                                                                                    bias, y, N, K, group, pv, pi, out,
+                                                                                    ticket);
     else
-        qgemv2_head_argmax_kernel<2><<<blocks, dim3(32, GEMV_KS), 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y,
-                                                                          N, K, group, pv, pi, out, ticket);
+        qgemv2_head_argmax_kernel<nc, GEMV_KS, 8><<<blocks, dim3(32, GEMV_KS), 0, st>>>(a, xs, asum, qw, scales, offsets,
+                                                                                    bias, y, N, K, group, pv, pi, out,
+                                                                                    ticket);
     return true;
 }
 
 static int gemv_variant();
-
-// Phase-D research switch.  The production default remains the existing automatic
-// NC rule.  CARTHAGE_PAIR_NC=1 or 2 forces the column count only for pair kernels,
-// allowing a clean A/B of more blocks/lower register live-ranges versus the NC=2
-// production geometry.  Invalid values deliberately fall back to auto.
-static int pair_nc_override() {
-    static const int value = [] {
-        const char* e = std::getenv("CARTHAGE_PAIR_NC");
-        if (!e) return 0;
-        const int v = std::atoi(e);
-        return v == 1 || v == 2 ? v : 0;
-    }();
-    return value;
-}
-
-// RB1: the N=1024 residual projections otherwise launch 32 equal 32-column blocks on 14 SMs (14 + 14 + a four-block
-// tail). This mapping launches exactly 28 blocks: every block owns 32 primary columns and four or five of the final
-// 128 columns. Each individual column uses qgemv2_body's exact split-K arithmetic and reduction order; only ownership
-// changes. The two complete 14-block waves remove the severe final-wave underfill without reducing useful threads in
-// the first two waves.
-__device__ __forceinline__ void qgemv_balanced1024_body(
-    const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
-    const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
-    const __half* __restrict__ bias, __half* __restrict__ y, int K, int group, int bx) {
-    constexpr int N = 1024;
-    const int lane = threadIdx.x, ty = threadIdx.y;
-    const int extra_n = bx < 16 ? 5 : 4;
-    const int col[2] = {bx * 32 + lane, 896 + (bx < 16 ? bx * 5 : 80 + (bx - 16) * 4) + lane};
-    const bool active[2] = {true, lane < extra_n};
-    const int ngroups = K / group, words_per_group = group / 8, chunks_per_group = group / QCHUNK;
-    float acc[2] = {0.f, 0.f};
-
-    for (int g = ty; g < ngroups; g += GEMV_KS) {
-        float sc[2], of[2];
-#pragma unroll
-        for (int i = 0; i < 2; ++i) {
-            sc[i] = active[i] ? __half2float(scales[(size_t)g * N + col[i]]) : 0.f;
-            of[i] = active[i] ? qweight_offset<4>(offsets, (size_t)g * N + col[i], sc[i]) : 0.f;
-        }
-        for (int c = 0; c < chunks_per_group; ++c) {
-            const int w0 = g * words_per_group + c * 8;
-            const int ch = g * chunks_per_group + c;
-            int32_t wq[2][16];
-#pragma unroll
-            for (int j = 0; j < 8; ++j)
-#pragma unroll
-                for (int i = 0; i < 2; ++i) {
-                    const uint32_t w = active[i] ? qw[(size_t)(w0 + j) * N + col[i]] : 0u;
-                    w4_unpack(w, wq[i][2 * j], wq[i][2 * j + 1]);
-                }
-            const int4* ap = reinterpret_cast<const int4*>(a + (size_t)ch * 16);
-            const int4 a0 = ap[0], a1 = ap[1], a2 = ap[2], a3 = ap[3];
-            const int32_t av[16] = {a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w,
-                                    a2.x, a2.y, a2.z, a2.w, a3.x, a3.y, a3.z, a3.w};
-#pragma unroll
-            for (int i = 0; i < 2; ++i) {
-                int isum = 0;
-#pragma unroll
-                for (int j = 0; j < 16; ++j) isum = __dp4a(av[j], wq[i][j], isum);
-                acc[i] = __fmaf_rn(xs[ch], __fmaf_rn(sc[i], (float)isum,
-                                        __fmul_rn(of[i], (float)asum[ch])), acc[i]);
-            }
-        }
-    }
-
-    __shared__ float red[GEMV_KS][2][32];
-#pragma unroll
-    for (int i = 0; i < 2; ++i) red[ty][i][lane] = acc[i];
-    __syncthreads();
-    if (ty == 0) {
-#pragma unroll
-        for (int i = 0; i < 2; ++i) {
-            if (!active[i]) continue;
-            float v = 0.f;
-#pragma unroll
-            for (int t = 0; t < GEMV_KS; ++t) v += red[t][i][lane];
-            if (bias) v += __half2float(bias[col[i]]);
-            y[col[i]] = __float2half(v);
-        }
-    }
-}
-
-// RB2: retain RB1's exact 28-block ownership, but process the primary and optional tail columns serially.  RB1 kept
-// two complete unpack arrays live and made every lane execute the second DP4A chain on zero operands.  Here the tail
-// path is lane-predicated and starts only after the primary unpack values are dead, allowing ptxas to reuse registers.
-// The FMA tree of each individual output column remains identical to qgemv2_body.
-__device__ __forceinline__ void qgemv_balanced1024_seq_body(
-    const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
-    const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
-    const __half* __restrict__ bias, __half* __restrict__ y, int K, int group, int bx) {
-    constexpr int N = 1024;
-    const int lane = threadIdx.x, ty = threadIdx.y;
-    const int extra_n = bx < 16 ? 5 : 4;
-    const int col0 = bx * 32 + lane;
-    const int col1 = 896 + (bx < 16 ? bx * 5 : 80 + (bx - 16) * 4) + lane;
-    const bool tail = lane < extra_n;
-    const int ngroups = K / group, words_per_group = group / 8, chunks_per_group = group / QCHUNK;
-    float acc0 = 0.f, acc1 = 0.f;
-
-    for (int g = ty; g < ngroups; g += GEMV_KS) {
-        const float sc0 = __half2float(scales[(size_t)g * N + col0]);
-        const float of0 = qweight_offset<4>(offsets, (size_t)g * N + col0, sc0);
-        float sc1 = 0.f, of1 = 0.f;
-        if (tail) {
-            sc1 = __half2float(scales[(size_t)g * N + col1]);
-            of1 = qweight_offset<4>(offsets, (size_t)g * N + col1, sc1);
-        }
-        for (int c = 0; c < chunks_per_group; ++c) {
-            const int w0 = g * words_per_group + c * 8;
-            const int ch = g * chunks_per_group + c;
-            const int4* ap = reinterpret_cast<const int4*>(a + (size_t)ch * 16);
-            const int4 a0 = ap[0], a1 = ap[1], a2 = ap[2], a3 = ap[3];
-            const int32_t av[16] = {a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w,
-                                    a2.x, a2.y, a2.z, a2.w, a3.x, a3.y, a3.z, a3.w};
-            {
-                int32_t wq[16];
-#pragma unroll
-                for (int j = 0; j < 8; ++j)
-                    w4_unpack(qw[(size_t)(w0 + j) * N + col0], wq[2 * j], wq[2 * j + 1]);
-                int isum = 0;
-#pragma unroll
-                for (int j = 0; j < 16; ++j) isum = __dp4a(av[j], wq[j], isum);
-                acc0 = __fmaf_rn(xs[ch], __fmaf_rn(sc0, (float)isum,
-                                       __fmul_rn(of0, (float)asum[ch])), acc0);
-            }
-            if (tail) {
-                int32_t wq[16];
-#pragma unroll
-                for (int j = 0; j < 8; ++j)
-                    w4_unpack(qw[(size_t)(w0 + j) * N + col1], wq[2 * j], wq[2 * j + 1]);
-                int isum = 0;
-#pragma unroll
-                for (int j = 0; j < 16; ++j) isum = __dp4a(av[j], wq[j], isum);
-                acc1 = __fmaf_rn(xs[ch], __fmaf_rn(sc1, (float)isum,
-                                       __fmul_rn(of1, (float)asum[ch])), acc1);
-            }
-        }
-    }
-
-    __shared__ float red[GEMV_KS][2][32];
-    red[ty][0][lane] = acc0;
-    red[ty][1][lane] = acc1;
-    __syncthreads();
-    if (ty == 0) {
-        float v0 = 0.f;
-#pragma unroll
-        for (int t = 0; t < GEMV_KS; ++t) v0 += red[t][0][lane];
-        if (bias) v0 += __half2float(bias[col0]);
-        y[col0] = __float2half(v0);
-        if (tail) {
-            float v1 = 0.f;
-#pragma unroll
-            for (int t = 0; t < GEMV_KS; ++t) v1 += red[t][1][lane];
-            if (bias) v1 += __half2float(bias[col1]);
-            y[col1] = __float2half(v1);
-        }
-    }
-}
 
 // ORF1: one-row W4 O projection followed by the residual add, RMSNorm and activation quantisation required by the
 // MLP. Every GEMV block first completes qgemv2_body<4,1,1>. A self-resetting last-block ticket establishes that all
@@ -1045,7 +698,7 @@ __device__ __forceinline__ void qgemv_balanced1024_seq_body(
 // activation buffers with the next projection's quantisation. The tail is the K=1024 arithmetic of
 // add_rms_norm_quant_reg_kernel, including its reduction order and fp16 roundings. This is deliberately a new symbol:
 // the certified standalone qgemv2 and norm kernels remain unchanged for A/B tests.
-template <bool ROT, int BALANCED = 0>
+template <bool ROT>
 __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_resnorm_quant_kernel(
     const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
     const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
@@ -1053,13 +706,7 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_resnorm_quant_kernel(
     const __half* __restrict__ nw, __half* __restrict__ h, int32_t* __restrict__ ao, float* __restrict__ xso,
     int32_t* __restrict__ aso, float eps, int* __restrict__ ticket) {
     constexpr int N = 1024, NPT = 4;
-    // RI2 is a regular, two-output-column ILP experiment. Unlike RB1/RB2 it does not merely redistribute the
-    // 128-column tail: every lane owns two independent packed-weight streams, while each output retains the exact
-    // eight-slice accumulation/reduction order. Its 16-CTA grid is selected only by CARTHAGE_RES_ILP=2.
-    if (BALANCED == 3) qgemv2_body<4, 1, 2, false>(a, xs, asum, qw, scales, offsets, bias, y, 1, N, K, group, blockIdx.x);
-    else if (BALANCED == 1) qgemv_balanced1024_body(a, xs, asum, qw, scales, offsets, bias, y, K, group, blockIdx.x);
-    else if (BALANCED == 2) qgemv_balanced1024_seq_body(a, xs, asum, qw, scales, offsets, bias, y, K, group, blockIdx.x);
-    else qgemv2_body<4, 1, 1, false>(a, xs, asum, qw, scales, offsets, bias, y, 1, N, K, group, blockIdx.x);
+    qgemv2_body<4, 1, 1, false>(a, xs, asum, qw, scales, offsets, bias, y, 1, N, K, group, blockIdx.x);
 
     // Every writer fences before its block votes. The last atomic arrival therefore observes all GEMV stores and all
     // GEMV input reads have completed before ao/xso/aso are allowed to alias a/xs/asum.
@@ -1077,7 +724,7 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_resnorm_quant_kernel(
 
     const int tid = threadIdx.y * blockDim.x + threadIdx.x;
     __shared__ __half sy[N];
-    __shared__ float part[8];
+    __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour (racecheck)
     __half xv[NPT], wv[NPT];
     float ss = 0.f;
 #pragma unroll
@@ -1118,60 +765,20 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_resnorm_quant_kernel(
     }
 }
 
-// RP3: the realizable form of the proposed 96-column / 24-warp residual kernel.  Three independent eight-warp
-// groups compute adjacent 32-column tiles inside one CTA.  The K-slice and FP32 reduction order for every output is
-// identical to qgemv2_body.  ceil(1024/96) is 11 CTAs (not 14), so this tests additional in-CTA latency hiding while
-// explicitly accepting that only 11 of TU117's 14 SMs receive a block.  The existing fused epilogue is executed by
-// the first eight warps of the last-arriving CTA; every warp still participates in each block-wide barrier.
-template <bool ROT>
-__global__ void __launch_bounds__(32 * 24, 1) qgemv2_resnorm_ilp3_kernel(
+// ORF1-G (2026-10-25): the same fusion for other hidden sizes and W8 weights (Qwen2.5-1.5B: N 1536, W8 down; 3B: N
+// 2048). A distinct symbol so the N = 1024 W4 kernel above keeps its SASS. GEMV: qgemv2_body<BITS, 1, NC> with
+// launch_qlinear's own NC rule (per column the arithmetic is identical for every NC). Tail: add_rms_norm_quant_ilv_kernel's
+// arithmetic for K = N, including its NPT choice (4 / 8 / 16 for N <= 1024 / 2048 / 4096) and k < N guards, so every
+// thread's fp32 sum of squares and the 8-way partial sum are in the same order; quantisation is the NQ1 chunk loop
+// (quantize_chunk_vals, byte-identical to ILV's grouped issue). Byte identity vs qlinear + NQ_ILV: native/test_u06d_ref.cu.
+template <bool ROT, int NPT, int BITS, int NC>
+__global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_resnorm_quant_gen_kernel(
     const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
     const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
-    const __half* __restrict__ bias, __half* __restrict__ y, int K, int group, __half* __restrict__ x,
+    const __half* __restrict__ bias, __half* __restrict__ y, int N, int K, int group, __half* __restrict__ x,
     const __half* __restrict__ nw, __half* __restrict__ h, int32_t* __restrict__ ao, float* __restrict__ xso,
     int32_t* __restrict__ aso, float eps, int* __restrict__ ticket) {
-    constexpr int N = 1024, NPT = 4;
-    const int lane = threadIdx.x;
-    const int tile = threadIdx.y / GEMV_KS;
-    const int ks = threadIdx.y % GEMV_KS;
-    const int col = blockIdx.x * 96 + tile * 32 + lane;
-    const int ngroups = K / group, words_per_group = group / 8, chunks_per_group = group / QCHUNK;
-    float acc = 0.f;
-    for (int g = ks; g < ngroups; g += GEMV_KS) {
-        const float sc = col < N ? __half2float(scales[(size_t)g * N + col]) : 0.f;
-        const float of = col < N ? qweight_offset<4>(offsets, (size_t)g * N + col, sc) : 0.f;
-        for (int c = 0; c < chunks_per_group; ++c) {
-            const int w0 = g * words_per_group + c * 8;
-            const int ch = g * chunks_per_group + c;
-            int32_t wq[16];
-#pragma unroll
-            for (int j = 0; j < 8; ++j) {
-                const uint32_t packed = col < N ? qw[(size_t)(w0 + j) * N + col] : 0u;
-                w4_unpack(packed, wq[2 * j], wq[2 * j + 1]);
-            }
-            const int4* ap = reinterpret_cast<const int4*>(a + (size_t)ch * 16);
-            const int4 a0 = ap[0], a1 = ap[1], a2 = ap[2], a3 = ap[3];
-            const int32_t av[16] = {a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w,
-                                    a2.x, a2.y, a2.z, a2.w, a3.x, a3.y, a3.z, a3.w};
-            int isum = 0;
-#pragma unroll
-            for (int j = 0; j < 16; ++j) isum = __dp4a(av[j], wq[j], isum);
-            acc = __fmaf_rn(xs[ch], __fmaf_rn(sc, (float)isum,
-                                   __fmul_rn(of, (float)asum[ch])), acc);
-        }
-    }
-
-    __shared__ float red[3][GEMV_KS][32];
-    red[tile][ks][lane] = acc;
-    __syncthreads();
-    if (ks == 0 && col < N) {
-        float v = 0.f;
-#pragma unroll
-        for (int t = 0; t < GEMV_KS; ++t) v += red[tile][t][lane];
-        if (bias) v += __half2float(bias[col]);
-        y[col] = __float2half(v);
-    }
-
+    qgemv2_body<BITS, 1, NC, false>(a, xs, asum, qw, scales, offsets, bias, y, 1, N, K, group, blockIdx.x);
     __threadfence();
     __syncthreads();
     __shared__ int s_last;
@@ -1185,119 +792,26 @@ __global__ void __launch_bounds__(32 * 24, 1) qgemv2_resnorm_ilp3_kernel(
     __threadfence();
 
     const int tid = threadIdx.y * blockDim.x + threadIdx.x;
-    const bool epi = tid < 256;
-    __shared__ __half sy[N];
-    __shared__ float part[8];
+    __shared__ __half sy[NPT * 256];
+    __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour (racecheck)
     __half xv[NPT], wv[NPT];
     float ss = 0.f;
-    if (epi) {
 #pragma unroll
-        for (int i = 0; i < NPT; ++i) {
-            const int n = tid + 256 * i;
+    for (int i = 0; i < NPT; ++i) {
+        const int n = tid + 256 * i;
+        if (n < N) {
             xv[i] = __float2half(__half2float(x[n]) + __half2float(__ldcg(y + n)));
             wv[i] = nw[n];
         }
+    }
 #pragma unroll
-        for (int i = 0; i < NPT; ++i) {
-            const int n = tid + 256 * i;
+    for (int i = 0; i < NPT; ++i) {
+        const int n = tid + 256 * i;
+        if (n < N) {
             x[n] = xv[i];
             const float v = __half2float(xv[i]);
             ss += v * v;
         }
-#pragma unroll
-        for (int o = 16; o > 0; o >>= 1) ss += __shfl_xor_sync(0xffffffff, ss, o);
-        if ((tid & 31) == 0) part[tid >> 5] = ss;
-    }
-    __syncthreads();
-    if (epi) {
-        float tot = 0.f;
-#pragma unroll
-        for (int i = 0; i < 8; ++i) tot += part[i];
-        const float rinv = rsqrtf(tot / (float)N + eps);
-#pragma unroll
-        for (int i = 0; i < NPT; ++i) {
-            const int n = tid + 256 * i;
-            const __half z = __hmul(__float2half(__half2float(xv[i]) * rinv), wv[i]);
-            h[n] = z;
-            sy[n] = z;
-        }
-    }
-    __syncthreads();
-    if (epi) {
-        for (int c = (tid >> 5); c < N / QCHUNK; c += 8) {
-            const int qlane = tid & 31;
-            const __half2 z = reinterpret_cast<const __half2*>(sy + c * QCHUNK)[qlane];
-            quantize_chunk_vals<ROT>(__low2float(z), __high2float(z), ao, xso, aso, N, 0, c, qlane);
-        }
-    }
-}
-
-// SK1: split the eight existing, defined-order K slices across two 128-thread CTAs per 32 output columns.  Each
-// partial is exactly the acc value that the corresponding warp writes to qgemv2_body's shared reduction.  The
-// epilogue below reloads those FP32 values and adds t=0..7 in the same order, so this is byte-identical rather than a
-// new floating-point association.  The 64-CTA grid is a research response to the 32-CTA residual kernel's measured
-// SM-cycle imbalance and long-scoreboard stalls on 14-SM TU117.
-__global__ void __launch_bounds__(32 * 4) qgemv2_resnorm_splitk_kernel(
-    const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
-    const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
-    float* __restrict__ partial, int K, int group) {
-    constexpr int N = 1024;
-    const int col = blockIdx.x * 32 + threadIdx.x;
-    const int t = blockIdx.y * 4 + threadIdx.y;
-    const int ngroups = K / group, words_per_group = group / 8, chunks_per_group = group / QCHUNK;
-    float acc = 0.f;
-    for (int g = t; g < ngroups; g += GEMV_KS) {
-        const float sc = __half2float(scales[(size_t)g * N + col]);
-        const float of = qweight_offset<4>(offsets, (size_t)g * N + col, sc);
-        for (int c = 0; c < chunks_per_group; ++c) {
-            const int w0 = g * words_per_group + c * 8;
-            const int ch = g * chunks_per_group + c;
-            int32_t wq[16];
-#pragma unroll
-            for (int j = 0; j < 8; ++j)
-                w4_unpack(qw[(size_t)(w0 + j) * N + col], wq[2 * j], wq[2 * j + 1]);
-            const int4* ap = reinterpret_cast<const int4*>(a + (size_t)ch * 16);
-            const int4 a0 = ap[0], a1 = ap[1], a2 = ap[2], a3 = ap[3];
-            const int32_t av[16] = {a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w,
-                                    a2.x, a2.y, a2.z, a2.w, a3.x, a3.y, a3.z, a3.w};
-            int isum = 0;
-#pragma unroll
-            for (int j = 0; j < 16; ++j) isum = __dp4a(av[j], wq[j], isum);
-            acc = __fmaf_rn(xs[ch], __fmaf_rn(sc, (float)isum, __fmul_rn(of, (float)asum[ch])), acc);
-        }
-    }
-    partial[(size_t)t * N + col] = acc;
-}
-
-template <bool ROT>
-__global__ void __launch_bounds__(256) qgemv2_resnorm_splitk_epilogue(
-    const float* __restrict__ partial, const __half* __restrict__ bias, __half* __restrict__ y,
-    __half* __restrict__ x, const __half* __restrict__ nw, __half* __restrict__ h,
-    int32_t* __restrict__ ao, float* __restrict__ xso, int32_t* __restrict__ aso, float eps) {
-    constexpr int N = 1024, NPT = 4;
-    const int tid = threadIdx.x;
-    __shared__ __half sy[N];
-    __shared__ float part[8];
-    __half xv[NPT], wv[NPT];
-    float ss = 0.f;
-#pragma unroll
-    for (int i = 0; i < NPT; ++i) {
-        const int n = tid + 256 * i;
-        float v = 0.f;
-#pragma unroll
-        for (int t = 0; t < GEMV_KS; ++t) v += partial[(size_t)t * N + n];
-        if (bias) v += __half2float(bias[n]);
-        const __half yh = __float2half(v);
-        y[n] = yh;
-        xv[i] = __float2half(__half2float(x[n]) + __half2float(yh));
-        wv[i] = nw[n];
-    }
-#pragma unroll
-    for (int i = 0; i < NPT; ++i) {
-        const int n = tid + 256 * i;
-        x[n] = xv[i];
-        const float v = __half2float(xv[i]);
-        ss += v * v;
     }
 #pragma unroll
     for (int o = 16; o > 0; o >>= 1) ss += __shfl_xor_sync(0xffffffff, ss, o);
@@ -1310,9 +824,11 @@ __global__ void __launch_bounds__(256) qgemv2_resnorm_splitk_epilogue(
 #pragma unroll
     for (int i = 0; i < NPT; ++i) {
         const int n = tid + 256 * i;
-        const __half z = __hmul(__float2half(__half2float(xv[i]) * rinv), wv[i]);
-        h[n] = z;
-        sy[n] = z;
+        if (n < N) {
+            const __half z = __hmul(__float2half(__half2float(xv[i]) * rinv), wv[i]);
+            h[n] = z;
+            sy[n] = z;
+        }
     }
     __syncthreads();
     for (int c = (tid >> 5); c < N / QCHUNK; c += 8) {
@@ -1326,75 +842,32 @@ bool launch_qlinear_resnorm_quant(int bits, const int32_t* a, const float* xs, c
                                   const uint32_t* qw, const __half* scales, const __half* offsets,
                                   const __half* bias, __half* y, int M, int N, int K, int group, __half* x,
                                   const __half* nw, __half* h, int32_t* ao, float* xso, int32_t* aso,
-                                  float eps, bool rot, int* ticket, float* split_partial, cudaStream_t st) {
+                                  float eps, bool rot, int* ticket, cudaStream_t st) {
     static const int sms = checked_device_sms();
-    if (bits != 4 || M != 1 || N != 1024 || K % group || group % QCHUNK || !nw || !ticket || gemv_variant() < 2 ||
-        (N + 63) / 64 >= 2 * sms)
-        return false;
-    const char* rb_env = std::getenv("CARTHAGE_RES_BALANCED");
-    const int balanced = rb_env ? std::atoi(rb_env) : 0;
-    if (balanced < 0 || balanced > 2) return false;
-    const char* ilp_env = std::getenv("CARTHAGE_RES_ILP");
-    const int ilp = ilp_env ? std::atoi(ilp_env) : 0;
-    if (ilp != 0 && ilp != 2 && ilp != 3) return false;
-    const char* sk_env = std::getenv("CARTHAGE_RES_SPLITK");
-    const bool splitk = split_partial && sk_env && sk_env[0] == '1';
-    if (splitk) {
-        qgemv2_resnorm_splitk_kernel<<<dim3(32, 2), dim3(32, 4), 0, st>>>(
-            a, xs, asum, qw, scales, offsets, split_partial, K, group);
-        if (rot)
-            qgemv2_resnorm_splitk_epilogue<true><<<1, 256, 0, st>>>(
-                split_partial, bias, y, x, nw, h, ao, xso, aso, eps);
-        else
-            qgemv2_resnorm_splitk_epilogue<false><<<1, 256, 0, st>>>(
-                split_partial, bias, y, x, nw, h, ao, xso, aso, eps);
+    if (M != 1 || group <= 0 || K % group || group % QCHUNK || !nw || !ticket || gemv_variant() < 2) return false;
+    if (bits != 4 || N != 1024 || (N + 63) / 64 >= 2 * sms) {  // ORF1-G: other hidden sizes / W8
+        if ((bits != 4 && bits != 8) || N < QCHUNK || N % QCHUNK || N > 4096) return false;
+        static const bool nc1_on = [] { const char* e = std::getenv("CARTHAGE_GEMV_NC1"); return !(e && !strcmp(e, "0")); }();
+        const int nc = nc1_on && (N + 63) / 64 < 2 * sms ? 1 : 2;  // launch_qlinear's M == 1 rule
+        const dim3 gblock(32, GEMV_KS), ggrid((N + 32 * nc - 1) / (32 * nc));
+#define RG(R, P, B, C) qgemv2_resnorm_quant_gen_kernel<R, P, B, C><<<ggrid, gblock, 0, st>>>(a, xs, asum, qw, scales, \
+            offsets, bias, y, N, K, group, x, nw, h, ao, xso, aso, eps, ticket)
+#define RGN(P) { if (bits == 4) { if (nc == 1) { if (rot) RG(true, P, 4, 1); else RG(false, P, 4, 1); } \
+                                  else { if (rot) RG(true, P, 4, 2); else RG(false, P, 4, 2); } } \
+                 else { if (nc == 1) { if (rot) RG(true, P, 8, 1); else RG(false, P, 8, 1); } \
+                        else { if (rot) RG(true, P, 8, 2); else RG(false, P, 8, 2); } } }
+        if (N <= 1024) RGN(4) else if (N <= 2048) RGN(8) else RGN(16)
+#undef RGN
+#undef RG
         return true;
     }
-    if (ilp == 3) {
-        const dim3 ilp3_block(32, 24), ilp3_grid((N + 95) / 96);
-        if (rot)
-            qgemv2_resnorm_ilp3_kernel<true><<<ilp3_grid, ilp3_block, 0, st>>>(
-                a, xs, asum, qw, scales, offsets, bias, y, K, group, x, nw, h, ao, xso, aso, eps, ticket);
-        else
-            qgemv2_resnorm_ilp3_kernel<false><<<ilp3_grid, ilp3_block, 0, st>>>(
-                a, xs, asum, qw, scales, offsets, bias, y, K, group, x, nw, h, ao, xso, aso, eps, ticket);
-        return true;
-    }
-    const dim3 block(32, GEMV_KS);
-    const dim3 grid(ilp == 2 ? (N + 63) / 64 : (balanced ? 28 : (N + 31) / 32));
-    if (ilp == 2) {
-        if (rot)
-            qgemv2_resnorm_quant_kernel<true, 3><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y,
-                                                                          K, group, x, nw, h, ao, xso, aso, eps,
-                                                                          ticket);
-        else
-            qgemv2_resnorm_quant_kernel<false, 3><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y,
-                                                                           K, group, x, nw, h, ao, xso, aso, eps,
-                                                                           ticket);
-    } else if (balanced == 2) {
-        if (rot)
-            qgemv2_resnorm_quant_kernel<true, 2><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y,
-                                                                          K, group, x, nw, h, ao, xso, aso, eps,
-                                                                          ticket);
-        else
-            qgemv2_resnorm_quant_kernel<false, 2><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y,
-                                                                           K, group, x, nw, h, ao, xso, aso, eps,
-                                                                           ticket);
-    } else if (balanced == 1) {
-        if (rot)
-            qgemv2_resnorm_quant_kernel<true, 1><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y,
-                                                                          K, group, x, nw, h, ao, xso, aso, eps,
-                                                                          ticket);
-        else
-            qgemv2_resnorm_quant_kernel<false, 1><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y,
-                                                                           K, group, x, nw, h, ao, xso, aso, eps,
-                                                                           ticket);
-    } else if (rot)
-        qgemv2_resnorm_quant_kernel<true, 0><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, K,
-                                                                     group, x, nw, h, ao, xso, aso, eps, ticket);
+    const dim3 block(32, GEMV_KS), grid((N + 31) / 32);
+    if (rot)
+        qgemv2_resnorm_quant_kernel<true><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, K, group,
+                                                                  x, nw, h, ao, xso, aso, eps, ticket);
     else
-        qgemv2_resnorm_quant_kernel<false, 0><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, K,
-                                                                      group, x, nw, h, ao, xso, aso, eps, ticket);
+        qgemv2_resnorm_quant_kernel<false><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, K, group,
+                                                                   x, nw, h, ao, xso, aso, eps, ticket);
     return true;
 }
 
@@ -1760,7 +1233,6 @@ bool launch_qlinear_pair(int bits1, int bits2, const int32_t* a, const float* xs
     static const int sms = checked_device_sms();
     static const bool nc1_on = [] { const char* e = std::getenv("CARTHAGE_GEMV_NC1"); return !(e && !strcmp(e, "0")); }();
     if (nc1_on && nc == 2 && M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1;
-    if (M <= 2 && pair_nc_override()) nc = pair_nc_override();
     const int cb = 32 * nc;
     dim3 block(32, GEMV_KS), grid((N1 + cb - 1) / cb + (N2 + cb - 1) / cb);
 #define QP(B, MMV, NCV, F) qgemv2_pair_kernel<B, MMV, NCV, F><<<grid, block, 0, st>>>(a, xs, asum, qw1, sc1, of1, b1, y1, M, N1, K, group, qw2, sc2, of2, b2, y2, N2)
@@ -1836,53 +1308,6 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_pair_silu_quant_kernel(
     }
 }
 
-// GP1: a distinct gate/up symbol using the packed-W4 preload body above.  The fused ticket, SiLU, output
-// quantisation, launch geometry, and numerical association are intentionally identical to U06d-3.  Keeping a
-// separate symbol makes NCU and A/B disambiguation mechanical and leaves the accepted production kernel intact.
-template <int NC, bool ROT>
-__global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_pair_silu_quant_prefetch_kernel(
-    const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
-    const uint32_t* __restrict__ qw1, const __half* __restrict__ sc1, const __half* __restrict__ of1,
-    const __half* __restrict__ b1, __half* __restrict__ y1, int N1, int K, int group,
-    const uint32_t* __restrict__ qw2, const __half* __restrict__ sc2, const __half* __restrict__ of2,
-    const __half* __restrict__ b2, __half* __restrict__ y2, int N2, __half* __restrict__ m, int32_t* __restrict__ a2,
-    float* __restrict__ xs2, int32_t* __restrict__ asum2, int* __restrict__ cnt) {
-    static_assert(NC == 2, "GP1 is restricted to the production one-row NC2 gate/up shape");
-    constexpr int BPC = QCHUNK / (32 * NC);
-    const int nb1 = (N1 + 32 * NC - 1) / (32 * NC);
-    const bool two = (int)blockIdx.x >= nb1;
-    const int bx = two ? (int)blockIdx.x - nb1 : (int)blockIdx.x;
-    qgemv2_body<4, 1, NC, false, GEMV_KS, true>(
-        a, xs, asum, two ? qw2 : qw1, two ? sc2 : sc1, two ? of2 : of1, two ? b2 : b1,
-        two ? y2 : y1, 1, two ? N2 : N1, K, group, bx);
-    __shared__ int s_last;
-    __threadfence();
-    __syncthreads();
-    const int c = bx / BPC;
-    if (threadIdx.x == 0 && threadIdx.y == 0) {
-        const bool last = atomicAdd(&cnt[c], 1) == 2 * BPC - 1;
-        if (last) atomicExch(&cnt[c], 0);
-        s_last = last;
-    }
-    __syncthreads();
-    if (!s_last) return;
-    __threadfence();
-    if (threadIdx.y == 0) {
-        const int lane = threadIdx.x, I = N1;
-        float v[2];
-#pragma unroll
-        for (int j = 0; j < 2; ++j) {
-            const size_t i = (size_t)c * QCHUNK + 2 * lane + j;
-            const float x = __half2float(__ldcg(y1 + i));
-            const __half s = __float2half(x / (1.0f + expf(-x)));
-            const __half o = __float2half(__half2float(s) * __half2float(__ldcg(y2 + i)));
-            m[i] = o;
-            v[j] = __half2float(o);
-        }
-        quantize_chunk_vals<ROT>(v[0], v[1], a2, xs2, asum2, I, 0, c, lane);
-    }
-}
-
 // U06d-3 launcher: launch_qlinear_pair's M == 1 selection (same NC rule) with N1 == N2 == I, I % 64 == 0, then the
 // fused silu_mul_quant of [I] into a2 / xs2 / asum2 (cnt: I / 64 zeroed ints, left zeroed). false = nothing launched
 // (the caller runs pair + silu_mul_quant): M != 1, any launch_qlinear_pair refusal, N1 != N2, I % 64, or an NC the
@@ -1902,22 +1327,9 @@ bool launch_qlinear_pair_silu_quant(int bits1, int bits2, const int32_t* a, cons
     static const int sms = checked_device_sms();
     static const bool nc1_on = [] { const char* e = std::getenv("CARTHAGE_GEMV_NC1"); return !(e && !strcmp(e, "0")); }();
     if (nc1_on && nc == 2 && M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1;
-    if (pair_nc_override()) nc = pair_nc_override();
     if (nc != 1 && nc != 2) return false;
     const int cb = 32 * nc;
     dim3 block(32, GEMV_KS), grid((N1 + cb - 1) / cb + (N2 + cb - 1) / cb);
-    static const bool prefetch = [] {
-        const char* e = std::getenv("CARTHAGE_PAIR_PREFETCH");
-        return e && e[0] == '1';
-    }();
-    if (prefetch && bits == 4 && nc == 2) {
-#define QSP(R) qgemv2_pair_silu_quant_prefetch_kernel<2, R><<<grid, block, 0, st>>>( \
-        a, xs, asum, qw1, sc1, of1, b1, y1, N1, K, group, qw2, sc2, of2, b2, y2, N2, \
-        m, a2, xs2, asum2, cnt)
-        if (rot) QSP(true); else QSP(false);
-#undef QSP
-        return true;
-    }
 #define QS(B, NCV, R) qgemv2_pair_silu_quant_kernel<B, NCV, R><<<grid, block, 0, st>>>(a, xs, asum, qw1, sc1, of1, b1, y1, N1, K, group, \
                           qw2, sc2, of2, b2, y2, N2, m, a2, xs2, asum2, cnt)
     if (bits == 4) { if (nc == 1) { if (rot) QS(4, 1, true); else QS(4, 1, false); } else { if (rot) QS(4, 2, true); else QS(4, 2, false); } }

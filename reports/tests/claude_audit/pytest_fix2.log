@@ -1,0 +1,93 @@
+....................................FF..............ssssssssssss........ [ 23%]
+.......sssssssssss...................................................... [ 47%]
+........................................................................ [ 71%]
+........................................................................ [ 95%]
+...............                                                          [100%]
+=================================== FAILURES ===================================
+_ test_wrapper_greedy_first_token_matches_full_logits_argmax_and_applies_flags _
+
+    @needs_lib
+    def test_wrapper_greedy_first_token_matches_full_logits_argmax_and_applies_flags():
+        """Greedy streams now take the first token from the device argmax (4-byte copy) instead of copying and scanning
+        the full logits; it must equal argmax(prefill_logits) - including a multi-chunk prompt."""
+        code = f"""
+    import json, numpy as np
+    from runtime.native_dense import NativeDense
+    e = NativeDense({str(ACCEPTED)!r}, max_len=1536)
+    out = {{"env": e.launch_env}}
+    for n in (17, 700):
+        ids = {prompt(700)!r}[:n]
+        toks = []
+        e.stream(ids, max_new=1, on_token=lambda t: toks.append(t) or True)
+        out[str(n)] = [toks[0], int(np.argmax(np.asarray(e.prefill_logits(ids), dtype=np.float32)))]
+    print(json.dumps(out))
+    """
+        proc = wrapper_child(code)
+>       assert proc.returncode == 0, proc.stderr[-2000:]
+E       AssertionError: hwtune: carthage qwen3-0.6b-head-w4g256-v4wide13-gu128all: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model qwen3-0.6b-head-w4g256-v4wide13-gu128all) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '626fc34226b7e987', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+E         Traceback (most recent call last):
+E           File "<string>", line 4, in <module>
+E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 129, in __init__
+E             self._lib = lib = _load(cbin)
+E                               ^^^^^^^^^^^
+E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 30, in _load
+E             return _load_lib()
+E                    ^^^^^^^^^^^
+E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 43, in _load_lib
+E             require_current(LIB)
+E           File "/home/anarchy/Dev/nvidia/runtime/lib_stamp.py", line 15, in require_current
+E             raise RuntimeError(f"{lib}: {msg} - rebuild it with make (the served library must be the stamped build)")
+E         RuntimeError: /home/anarchy/Dev/nvidia/build/libcarthage_dense.so: source changed since the build: native/capi_dense.cpp, native/engine.h, native/engine_forward.cu - rebuild it with make (the served library must be the stamped build)
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/usr/bin/python3', '-c', '\nimport json, numpy as np\nfrom runtime.native_dense import NativeD...pp, native/engine.h, native/engine_forward.cu - rebuild it with make (the served library must be the stamped build)\n').returncode
+
+tests/test_audit_fixes.py:161: AssertionError
+__________________ test_wrapper_rejects_ids_ctypes_would_wrap __________________
+
+    @needs_lib
+    def test_wrapper_rejects_ids_ctypes_would_wrap():
+        code = f"""
+    from runtime.native_dense import NativeDense
+    e = NativeDense({str(ACCEPTED)!r}, max_len=64)
+    for bad in ([2**32 + 5], [-1], [e.vocab]):
+        try:
+            e.stream(bad, max_new=1)
+        except ValueError:
+            continue
+        raise SystemExit("accepted " + repr(bad))
+    try:
+        e.stream([1, 2], max_new=1, stop_ids=[2**32 + 5])
+    except ValueError:
+        pass
+    else:
+        raise SystemExit("accepted a wrapping stop id")
+    e.close(); e.close()
+    print("ok")
+    """
+        proc = wrapper_child(code)
+>       assert proc.returncode == 0 and proc.stdout.strip().endswith("ok"), proc.stdout + proc.stderr[-2000:]
+E       AssertionError: hwtune: carthage qwen3-0.6b-head-w4g256-v4wide13-gu128all: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model qwen3-0.6b-head-w4g256-v4wide13-gu128all) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '626fc34226b7e987', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+E         Traceback (most recent call last):
+E           File "<string>", line 3, in <module>
+E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 129, in __init__
+E             self._lib = lib = _load(cbin)
+E                               ^^^^^^^^^^^
+E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 30, in _load
+E             return _load_lib()
+E                    ^^^^^^^^^^^
+E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 43, in _load_lib
+E             require_current(LIB)
+E           File "/home/anarchy/Dev/nvidia/runtime/lib_stamp.py", line 15, in require_current
+E             raise RuntimeError(f"{lib}: {msg} - rebuild it with make (the served library must be the stamped build)")
+E         RuntimeError: /home/anarchy/Dev/nvidia/build/libcarthage_dense.so: source changed since the build: native/capi_dense.cpp, native/engine.h, native/engine_forward.cu - rebuild it with make (the served library must be the stamped build)
+E         
+E       assert (1 == 0)
+E        +  where 1 = CompletedProcess(args=['/usr/bin/python3', '-c', '\nfrom runtime.native_dense import NativeDense\ne = NativeDense(\'/h...pp, native/engine.h, native/engine_forward.cu - rebuild it with make (the served library must be the stamped build)\n').returncode
+
+tests/test_audit_fixes.py:189: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_audit_fixes.py::test_wrapper_greedy_first_token_matches_full_logits_argmax_and_applies_flags
+FAILED tests/test_audit_fixes.py::test_wrapper_rejects_ids_ctypes_would_wrap
+2 failed, 278 passed, 23 skipped in 53.06s
+pytest_rc=1

@@ -1,5 +1,6 @@
 // Minimal JSON reader for the .cbin header (objects, arrays, strings, numbers, true/false/null). No dependencies.
 #pragma once
+#include <climits>
 #include <cstdlib>
 #include <map>
 #include <memory>
@@ -28,7 +29,18 @@ struct Value {
     }
     bool has(const std::string& k) const { return kind == Obj && obj.count(k); }
     double d() const { if (kind != Num) throw std::runtime_error("json: not a number"); return num; }
-    long long i() const { return (long long)d(); }
+    // integers must be finite, integral and exactly representable (|v| <= 2^53): a cast of nan / inf / 1e300 is UB
+    long long i() const {
+        const double v = d();
+        if (!(v >= -9007199254740992.0 && v <= 9007199254740992.0) || v != (double)(long long)v)
+            throw std::runtime_error("json: not an exact integer");
+        return (long long)v;
+    }
+    int i32() const {  // checked narrowing for int-typed fields (a silent wrap could pass later consistency checks)
+        const long long v = i();
+        if (v < INT_MIN || v > INT_MAX) throw std::runtime_error("json: integer out of int range");
+        return (int)v;
+    }
     const std::string& s() const { if (kind != Str) throw std::runtime_error("json: not a string"); return str; }
     bool tf() const { if (kind != Bool) throw std::runtime_error("json: not a bool"); return b; }
 };

@@ -62,3 +62,26 @@ def test_production_normalization_scales_relative_not_absolute_saving():
     saved_us = 300.0
     fraction = saved_us / (profile_ms * 1000.0)
     assert reference_ms * (1.0 - fraction) == pytest.approx(2.43)
+
+
+def test_role_maps_every_qgemv_variant():
+    assert role("void qgemv2_pair_kernel<4, 1, 2, false>(...)") == "pair_unfused"
+    assert role("void qgemv2_head_argmax_largegroup_kernel(...)") == "head_ha2"
+    assert role("void qgemv2_resnorm_ilp3_kernel<true>(...)") == "residual_ilp3"
+    assert role("void qgemv2_resnorm_splitk_kernel(...)") == "residual_splitk"
+    assert role("void qgemv2_pair_silu_quant_prefetch_kernel<2, true>(...)") == "gate_up_prefetch"
+    assert role("void qgemv2_kernel<4, 1, 2>(...)") == "qgemv_other"
+
+
+def test_iterations_come_from_the_nsys_sidecar(tmp_path):
+    import json as _json
+    from tools.analyze_dense_ncu import resolve_iterations
+    csv = tmp_path / "run.kernels.csv"
+    csv.write_text("")
+    with pytest.raises(ValueError, match="required"):
+        resolve_iterations(csv, None)
+    assert resolve_iterations(csv, 5) == 5
+    (tmp_path / "run.metadata.json").write_text(_json.dumps({"tool": "nsys", "iterations": 20}))
+    assert resolve_iterations(csv, None) == 20
+    with pytest.raises(ValueError, match="disagrees"):
+        resolve_iterations(csv, 1)

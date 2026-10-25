@@ -189,6 +189,15 @@ Environment recorded in `reports/debug/mlp_g128/environment_versions.txt`:
 Core commands:
 
 ```bash
+# The CBIN does not embed launch policy. Set the accepted runtime flags before
+# constructing Engine; bare source defaults are a different, slower configuration.
+export CARTHAGE_PAIR_SILUFUSE=1
+export CARTHAGE_O_RESFUSE=1
+export CARTHAGE_D_RESFUSE=1
+export CARTHAGE_HEAD_ARGMAX=1
+export CARTHAGE_HEAD_NC=2
+export CARTHAGE_HEAD_ACTIVE_WARPS=0
+
 # Exact MLP calibration artifact
 python3 tools/calibrate_gptq_w4_mlp.py \
   models/cbin/qwen3-0.6b-head-w4g256-v4wide13.cbin \
