@@ -224,6 +224,10 @@ class Engine {
     // DRF1: down projection + residual add + the next layer's input norm/quantise (or final norm on the last layer).
     bool d_resfuse_ = env_flag("CARTHAGE_D_RESFUSE", false);
     int* resfuse_cnt_ = nullptr;
+    // TRW1: q/k/v GEMV + the attention cache writer (per-head norm, RoPE, KV1 / KV8 / KV8V row) in one launch,
+    // byte-identical (native/test_trw1_ref.cu). trw_cnt_: H + 2 KVH self-resetting per-head tickets.
+    bool trw1_ = env_flag("CARTHAGE_TRW1", false);
+    int* trw_cnt_ = nullptr;
     // HA1: exact W4 head GEMV + argmax. Opt-in until byte-identity, sanitizer and paired latency gates pass.
     bool head_argmax_ = env_flag("CARTHAGE_HEAD_ARGMAX", false);
     // set by forward(): the last pass's argmax_ was written by the fused head (callers skip launch_argmax only then)
