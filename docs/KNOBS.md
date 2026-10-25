@@ -10,6 +10,7 @@ opt-in fusion that is part of a measured artifact configuration (runtime/product
 | --- | --- | --- | --- |
 | `CARTHAGE_D_RESFUSE` | `0` | down projection + residual + next norm + quantization (needs PAIR_SILUFUSE) | `native/engine.h` |
 | `CARTHAGE_HEAD_ARGMAX` | `0` | W4 vocabulary head GEMV + greedy argmax (1 row) | `native/engine.h` |
+| `CARTHAGE_KV8V` | `0` | INT8 V cache with fp16 K (tier 2; exclusive with CARTHAGE_KV8): 0 / 1, or auto = KV8V when the engine's max_len >= 2048 (the Qwen3-0.6B artifacts' configuration; measurement tools pin it to 0). Passes every quality gate incl. GSM8K (+1.0); decode x1.05 / x1.14 at 2K / 4K, x0.98-1.00 at 128-1K, -9% VRAM at 4K; see reports/CLAUDE_DECODE_PROFILE.md sections 4.6-4.14 | `native/engine.h` |
 | `CARTHAGE_O_RESFUSE` | `0` | O projection + residual + post-attention RMSNorm + quantization (1 row, W4, N = 1024) | `native/engine.h` |
 | `CARTHAGE_PAIR_SILUFUSE` | `0` | gate/up pair GEMV + SiLU*up + quantization in one launch (1 row) | `native/engine.h` |
 | `CARTHAGE_TRW1` | `0` | q/k/v GEMV + per-head q/k norm, RoPE and KV-cache row write (FP16 KV1, KV8, KV8V) in one launch (1 row, byte-identical) | `native/engine.h` |
@@ -45,7 +46,6 @@ opt-in path awaiting its quality or performance gate
 | --- | --- | --- | --- |
 | `CARTHAGE_DT1` | `1` | tiled GQA one-row decode attention for the KV8 cache (active only with CARTHAGE_KV8=1; tier 2, gated with KV8); 0 -> the per-position KV8 kernel | `native/engine.h` |
 | `CARTHAGE_KV8` | `0` | INT8 KV cache, one fp16 scale per 32 stored values (tier 2): decode x0.98 at ctx 128, x1.04 at 1K, x1.13 at 2K, x1.27 at 4K, -18% VRAM at 4K; passes NLL / task / perplexity / long-context gates but FAILS GSM8K (-3.4 pts, CI [-6.4, -0.4]); see reports/CLAUDE_DECODE_PROFILE.md sections 4 and 4.7 | `native/engine.h` |
-| `CARTHAGE_KV8V` | `0` | INT8 V cache with fp16 K (tier 2; exclusive with CARTHAGE_KV8): passes every quality gate incl. GSM8K (+1.0); decode x1.05 / x1.13 at 2K / 4K, x0.98-0.99 at 128-1K, -9% VRAM at 4K; saves a quarter of the cache bytes (KV8: half); see reports/CLAUDE_DECODE_PROFILE.md sections 4.6-4.7 | `native/engine.h` |
 
 ## research
 

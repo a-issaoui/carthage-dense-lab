@@ -93,6 +93,7 @@ class Engine {
     const std::vector<LayerW>& layers() const { return layers_; }  // read-only (probes: cpuexp)
     int n_slots() const { return n_slots_; }
     int max_len() const { return max_len_; }
+    const char* kv_cache_format() const { return kv8v_ ? "kv8v" : kv8_ ? "kv8" : "fp16"; }  // resolved at load
     void check_slot(int slot) const {
         if (slot < 0 || slot >= n_slots_) throw std::runtime_error("slot out of range");
     }
@@ -162,8 +163,15 @@ class Engine {
     bool kv8_ = env_flag("CARTHAGE_KV8", false);
     // KV8V (CARTHAGE_KV8V=1, tier 2): only V is INT8, K stays fp16 (no K scales). Rounding K and V together cost GSM8K
     // points, either alone did not (reports/CLAUDE_DECODE_PROFILE.md section 4.5). At load it sets kv8_ too, so every
-    // KV8 path is taken with k8 = !kv8v_.
-    bool kv8v_ = env_flag("CARTHAGE_KV8V", false);
+    // KV8 path is taken with k8 = !kv8v_. CARTHAGE_KV8V=auto (the Qwen3-0.6B artifacts' configuration) resolves at load:
+    // KV8V when max_len >= KV8V_AUTO_MIN_LEN and the model supports the INT8 cache, else FP16 (section 4.14).
+    static constexpr int KV8V_AUTO_MIN_LEN = 2048;
+    int kv8v_mode_ = [] {  // 0 off, 1 on, 2 auto
+        const char* e = std::getenv("CARTHAGE_KV8V");
+        if (e && !std::strcmp(e, "auto")) return 2;
+        return env_flag("CARTHAGE_KV8V", false) ? 1 : 0;
+    }();
+    bool kv8v_ = kv8v_mode_ == 1;
     std::vector<__half*> ks_, vs_;  // KV8 scales per layer: [NS, KVH, L]
     // KV8 simulation (research, CARTHAGE_KV8_SIM = 0 / k / v / kv): the FP16 cache with the new K and / or V rows rounded
     // through KV8's quantiser in place (launch_kv8_sim) - attributes KV8's quality loss to K or V. Needs KV1, KV8 off.
