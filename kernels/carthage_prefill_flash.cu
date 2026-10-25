@@ -47,7 +47,8 @@ template <int D> __host__ __device__ constexpr size_t pa2_smem_bytes() {
 template <int D>
 __device__ __forceinline__ int kswz(int c, int d) { return c * D + (d ^ (c & 31)); }
 
-template <int D, bool PERM, bool Q8 = false>
+// Q8: a KV8 cache (INT8 V), K8: its K is INT8 too (false: KV8V, fp16 K rows)
+template <int D, bool PERM, bool Q8 = false, bool K8 = Q8>
 __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
     const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
     const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out, int M, int H, int KVH,
@@ -102,25 +103,30 @@ __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
     // conversion and the shared-memory stores are the single-buffered loop's -> byte-identical output.
     constexpr int NLD = PA2_BK * D / 4 / (32 * PA2_WARPS);  // 4-element K / V loads per thread per tile
     static_assert(PA2_BK * D / 4 % (32 * PA2_WARPS) == 0, "whole loads per thread");
-    using Raw = typename std::conditional<Q8, uint32_t, uint2>::type;
-    Raw kraw[NLD], vraw[NLD];
+    using KRaw = typename std::conditional<K8, uint32_t, uint2>::type;
+    using VRaw = typename std::conditional<Q8, uint32_t, uint2>::type;
+    KRaw kraw[NLD];
+    VRaw vraw[NLD];
     float ksr[NLD], vsr[NLD];  // Q8: the rows' scales
     auto fetch = [&](int t0) {
 #pragma unroll
         for (int n = 0; n < NLD; ++n) {
             const int i = tid + 32 * PA2_WARPS * n;
             const int c = i / (D / 4), j = (i % (D / 4)) * 4, t = t0 + c;
-            memset(&kraw[n], 0, sizeof(Raw));
-            memset(&vraw[n], 0, sizeof(Raw));
+            memset(&kraw[n], 0, sizeof(KRaw));
+            memset(&vraw[n], 0, sizeof(VRaw));
             ksr[n] = 0.f; vsr[n] = 0.f;
             if (t <= tmax) {
-                if constexpr (Q8) {
+                if constexpr (K8) {
                     kraw[n] = *reinterpret_cast<const uint32_t*>(kb8 + (size_t)t * D + j);
-                    vraw[n] = *reinterpret_cast<const uint32_t*>(vb8 + (size_t)t * D + j);
                     ksr[n] = __half2float(ksc[(sbase + t) * (D / KV8_GROUP) + j / KV8_GROUP]);
-                    vsr[n] = __half2float(vsc[(sbase + t) * (D / KV8_GROUP) + j / KV8_GROUP]);
                 } else {
                     kraw[n] = *reinterpret_cast<const uint2*>(kb + (size_t)t * D + j);
+                }
+                if constexpr (Q8) {
+                    vraw[n] = *reinterpret_cast<const uint32_t*>(vb8 + (size_t)t * D + j);
+                    vsr[n] = __half2float(vsc[(sbase + t) * (D / KV8_GROUP) + j / KV8_GROUP]);
+                } else {
                     vraw[n] = *reinterpret_cast<const uint2*>(vb + (size_t)t * D + j);
                 }
             }
@@ -137,17 +143,20 @@ __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
             const int i = tid + 32 * PA2_WARPS * n;
             const int c = i / (D / 4), j = (i % (D / 4)) * 4;
             __half kh[4], vh[4];
-            if constexpr (Q8) {  // 4 int8 codes per load, dequantised with the row's scale
-                int8_t kc8[4], vc8[4];
+            if constexpr (K8) {  // 4 int8 codes per load, dequantised with the group's scale
+                int8_t kc8[4];
                 memcpy(kc8, &kraw[n], 4);
-                memcpy(vc8, &vraw[n], 4);
 #pragma unroll
-                for (int e = 0; e < 4; ++e) {
-                    kh[e] = __float2half((float)kc8[e] * ksr[n]);
-                    vh[e] = __float2half((float)vc8[e] * vsr[n]);
-                }
+                for (int e = 0; e < 4; ++e) kh[e] = __float2half((float)kc8[e] * ksr[n]);
             } else {
                 memcpy(kh, &kraw[n], 8);
+            }
+            if constexpr (Q8) {
+                int8_t vc8[4];
+                memcpy(vc8, &vraw[n], 4);
+#pragma unroll
+                for (int e = 0; e < 4; ++e) vh[e] = __float2half((float)vc8[e] * vsr[n]);
+            } else {
                 memcpy(vh, &vraw[n], 8);
             }
 #pragma unroll
@@ -249,13 +258,13 @@ __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
     }
 }
 
-template <int D, bool PERM, bool Q8 = false>
+template <int D, bool PERM, bool Q8 = false, bool K8 = Q8>
 bool launch_pa2(const __half* q, const __half* k, const __half* v, const int64_t* slot, const int64_t* pos,
                 __half* out, int M, int H, int KVH, int Tmax, float scale, float softcap, cudaStream_t st,
                 const __half* ksc = nullptr, const __half* vsc = nullptr) {
     constexpr size_t bytes = pa2_smem_bytes<D>();
     static_assert(bytes <= 64 * 1024, "PA2 tile exceeds sm_75 shared memory");
-    static const bool attr_ok = cudaFuncSetAttribute(prefill_flash_kernel<D, PERM, Q8>,
+    static const bool attr_ok = cudaFuncSetAttribute(prefill_flash_kernel<D, PERM, Q8, K8>,
                                                      cudaFuncAttributeMaxDynamicSharedMemorySize, (int)bytes) ==
                                 cudaSuccess;
     if (!attr_ok) {
@@ -264,7 +273,7 @@ bool launch_pa2(const __half* q, const __half* k, const __half* v, const int64_t
     }
     const int RB = PA2_VEC / (H / KVH);
     const dim3 grid(KVH, (M + RB - 1) / RB);
-    prefill_flash_kernel<D, PERM, Q8><<<grid, 32 * PA2_WARPS, bytes, st>>>(q, k, v, slot, pos, out, M, H, KVH,
+    prefill_flash_kernel<D, PERM, Q8, K8><<<grid, 32 * PA2_WARPS, bytes, st>>>(q, k, v, slot, pos, out, M, H, KVH,
                                                                            Tmax, scale, softcap, ksc, vsc);
     return true;
 }
@@ -286,17 +295,20 @@ bool launch_prefill_attention_pa2(const __half* q, const __half* k, const __half
     }
 }
 
-// KV8 variant (INT8 cache, kernels/carthage_kv8.cu): same contract and requirements, KV1 layout only.
+// KV8 variant (INT8 cache, kernels/carthage_kv8.cu): same contract and requirements, KV1 layout only. k8 = false: KV8V
+// (fp16 K, INT8 V).
 bool launch_prefill_attention_pa2_kv8(const __half* q, const void* k, const void* v, const __half* ksc,
                                       const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out, int M,
                                       int H, int KVH, int Tmax, int D, float scale, int window, float softcap,
-                                      bool contiguous, cudaStream_t st) {
+                                      bool contiguous, bool k8, cudaStream_t st) {
     if (M <= 16 || window > 0 || !contiguous || KVH < 1 || H % KVH || PA2_VEC % (H / KVH)) return false;
     const __half* kh = static_cast<const __half*>(k);
     const __half* vh = static_cast<const __half*>(v);
     switch (D) {
-        case 64: return launch_pa2<64, true, true>(q, kh, vh, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st, ksc, vsc);
-        case 128: return launch_pa2<128, true, true>(q, kh, vh, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st, ksc, vsc);
+        case 64: return k8 ? launch_pa2<64, true, true, true>(q, kh, vh, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st, ksc, vsc)
+                           : launch_pa2<64, true, true, false>(q, kh, vh, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st, ksc, vsc);
+        case 128: return k8 ? launch_pa2<128, true, true, true>(q, kh, vh, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st, ksc, vsc)
+                            : launch_pa2<128, true, true, false>(q, kh, vh, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st, ksc, vsc);
         default: return false;
     }
 }

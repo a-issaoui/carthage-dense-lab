@@ -65,8 +65,10 @@ static Cache make_cache(int KVH, bool q8, std::mt19937& rng) {
     return c;
 }
 
-// fp64 reference over the exact cache values (KV8: code * scale in fp64, not the fp16-rounded copy)
-static std::vector<double> reference(const Cache& c, bool q8, const std::vector<__half>& q, int H, int T, float scale) {
+// fp64 reference over the exact cache values (KV8: code * scale in fp64, not the fp16-rounded copy; KV8V: k8 = false,
+// K is the fp16 copy)
+static std::vector<double> reference(const Cache& c, bool k8, bool v8, const std::vector<__half>& q, int H, int T,
+                                     float scale) {
     const int G = H / c.KVH;
     std::vector<double> out((size_t)H * D);
     std::vector<double> s(T);
@@ -77,7 +79,7 @@ static std::vector<double> reference(const Cache& c, bool q8, const std::vector<
             double a = 0;
             for (int d = 0; d < D; ++d) {
                 const size_t i = (rb + t) * D + phys(d);
-                const double kv = q8 ? (double)c.k8[i] * __half2float(c.ks[(rb + t) * (D / KV8_GROUP) + phys(d) / KV8_GROUP])
+                const double kv = k8 ? (double)c.k8[i] * __half2float(c.ks[(rb + t) * (D / KV8_GROUP) + phys(d) / KV8_GROUP])
                                      : __half2float(c.k[i]);
                 a += (double)__half2float(q[(size_t)h * D + d]) * (double)scale * kv;
             }
@@ -90,7 +92,7 @@ static std::vector<double> reference(const Cache& c, bool q8, const std::vector<
             double o = 0;
             for (int t = 0; t < T; ++t) {
                 const size_t i = (rb + t) * D + phys(d);
-                o += s[t] * (q8 ? (double)c.v8[i] * __half2float(c.vs[(rb + t) * (D / KV8_GROUP) + phys(d) / KV8_GROUP])
+                o += s[t] * (v8 ? (double)c.v8[i] * __half2float(c.vs[(rb + t) * (D / KV8_GROUP) + phys(d) / KV8_GROUP])
                                 : __half2float(c.v[i]));
             }
             out[(size_t)h * D + d] = o / z;
@@ -150,12 +152,17 @@ static int bench(int H, int KVH) {
         const float ta = time([&] { launch_decode_attention_as1_quant(dq, dk, dv, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, 2, scr, cnt, 0); });
         printf("T %d  prod %.1f us  as1 %.1f us", T, tp, ta);
         for (int P : {2, 4, 6, 8, 12, 16, 24, 32}) {
-            const float t = time([&] { launch_decode_attention_dt1_quant(dq, dk, dv, nullptr, nullptr, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, false, P, scr, cnt, 0); });
+            const float t = time([&] { launch_decode_attention_dt1_quant(dq, dk, dv, nullptr, nullptr, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, false, false, P, scr, cnt, 0); });
             printf("  dt1/P%d %.1f", P, t);
         }
-        printf("\n   kv8: prod %.1f us", time([&] { launch_decode_attention_kv8_quant(dq, dk8, dv8, dks, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, 0); }));
+        printf("\n   kv8: prod %.1f us", time([&] { launch_decode_attention_kv8_quant(dq, dk8, dv8, dks, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, true, 0); }));
         for (int P : {1, 2, 4, 8, 16, 32}) {
-            const float t = time([&] { launch_decode_attention_dt1_quant(dq, dk8, dv8, dks, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, true, P, scr, cnt, 0); });
+            const float t = time([&] { launch_decode_attention_dt1_quant(dq, dk8, dv8, dks, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, true, true, P, scr, cnt, 0); });
+            printf("  dt1/P%d %.1f", P, t);
+        }
+        printf("\n   kv8v: prod %.1f us", time([&] { launch_decode_attention_kv8_quant(dq, dk, dv8, nullptr, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, false, 0); }));
+        for (int P : {1, 2, 4, 8, 16, 32}) {
+            const float t = time([&] { launch_decode_attention_dt1_quant(dq, dk, dv8, nullptr, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, false, true, P, scr, cnt, 0); });
             printf("  dt1/P%d %.1f", P, t);
         }
         printf("\n");
@@ -170,9 +177,10 @@ int main(int argc, char** argv) {
     std::normal_distribution<float> nd(0.f, 1.f);
     int bad = 0, cases = 0;
     double worst_ratio = 0;
-    for (int q8 = 0; q8 < 2; ++q8)
+    for (int mode = 0; mode < 3; ++mode)  // 0: fp16 cache, 1: KV8, 2: KV8V (fp16 K = the dequantised copy, INT8 V)
         for (auto hk : std::vector<std::pair<int, int>>{{16, 8}, {16, 16}, {16, 4}, {12, 2}, {14, 2}, {16, 2}}) {
             const int H = hk.first, KVH = hk.second, K = H * D;
+            const bool q8 = mode > 0, k8 = mode == 1;
             const Cache c = make_cache(KVH, q8, rng);
             __half *dk = up(c.k), *dv = up(c.v);
             int8_t *dk8 = q8 ? up(c.k8) : nullptr, *dv8 = q8 ? up(c.v8) : nullptr;
@@ -183,7 +191,7 @@ int main(int argc, char** argv) {
                     std::vector<__half> q((size_t)K);
                     for (auto& x : q) x = __float2half(nd(rng) * qs);
                     const float scale = 0.0883883f;
-                    const auto ref = reference(c, q8, q, H, T, scale);
+                    const auto ref = reference(c, k8, q8, q, H, T, scale);
                     double rmax = 0;
                     for (double x : ref) rmax = std::max(rmax, std::fabs(x));
                     __half* dq = up(q);
@@ -196,7 +204,7 @@ int main(int argc, char** argv) {
                     float* scr = up(std::vector<float>((size_t)dt1_scratch_floats(H, 16)));
                     int* cnt = up(std::vector<int>((size_t)KVH, 0));
                     // the production kernel's error (fp16 cache; KV8: its fused kv8 kernel)
-                    if (q8) launch_decode_attention_kv8_quant(dq, dk8, dv8, dks, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, scale, 0, 0.f, false, 0);
+                    if (q8) launch_decode_attention_kv8_quant(dq, k8 ? (void*)dk8 : (void*)dk, dv8, k8 ? dks : nullptr, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, scale, 0, 0.f, false, k8, 0);
                     else launch_decode_attention_kv1_quant(dq, dk, dv, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, scale, 0, 0.f, false, 0);
                     CK(cudaDeviceSynchronize());
                     const double ep = max_err(down(o, (size_t)K), ref);
@@ -205,8 +213,8 @@ int main(int argc, char** argv) {
                         for (int P : {1, 4, 8, 16})
                             for (int rep = 0; rep < 2; ++rep) {
                                 CK(cudaMemset(o, 0, (size_t)K * 2));
-                                if (!launch_decode_attention_dt1_quant(dq, q8 ? (void*)dk8 : (void*)dk, q8 ? (void*)dv8 : (void*)dv, dks, dvs, ds, dp, o,
-                                                                       a, xs, as, 1, H, KVH, Tmax, D, scale, 0, 0.f, rot, q8, P, scr, cnt, 0)) {
+                                if (!launch_decode_attention_dt1_quant(dq, k8 ? (void*)dk8 : (void*)dk, q8 ? (void*)dv8 : (void*)dv, k8 ? dks : nullptr, dvs, ds, dp, o,
+                                                                       a, xs, as, 1, H, KVH, Tmax, D, scale, 0, 0.f, rot, k8, q8, P, scr, cnt, 0)) {
                                     printf("refused H %d KVH %d\n", H, KVH); return 1;
                                 }
                                 CK(cudaDeviceSynchronize());
@@ -220,8 +228,8 @@ int main(int argc, char** argv) {
                                 ++cases;
                                 worst_ratio = std::max(worst_ratio, e / std::max(ep, 1e-12));
                                 if (!(e <= tol) || !qsame) {
-                                    printf("FAIL q8 %d H %d KVH %d T %d qs %.1f rot %d P %d rep %d: err %.3g prod %.3g tol %.3g quant %s\n",
-                                           q8, H, KVH, T, qs, rot, P, rep, e, ep, tol, qsame ? "same" : "DIFFERS");
+                                    printf("FAIL mode %d H %d KVH %d T %d qs %.1f rot %d P %d rep %d: err %.3g prod %.3g tol %.3g quant %s\n",
+                                           mode, H, KVH, T, qs, rot, P, rep, e, ep, tol, qsame ? "same" : "DIFFERS");
                                     ++bad;
                                 }
                             }

@@ -288,6 +288,11 @@
       "default": "0",
       "doc": "INT8 KV cache, one fp16 scale per 32 stored values (tier 2): decode x0.98 at ctx 128, x1.00 at 1K, x1.08 at 2K, x1.23 at 4K, -18% VRAM at 4K; passes NLL / task / perplexity / long-context gates but FAILS GSM8K (-3.4 pts, CI [-6.4, -0.4]); see reports/CLAUDE_DECODE_PROFILE.md"
     },
+    "CARTHAGE_KV8V": {
+      "class": "candidate",
+      "default": "0",
+      "doc": "INT8 V cache with fp16 K (tier 2; exclusive with CARTHAGE_KV8): passes every quality gate incl. GSM8K (+1.0); decode x1.09 at 4K, x0.96-0.99 at 128-2K, -9% VRAM at 4K; saves a quarter of the cache bytes (KV8: half); see reports/CLAUDE_DECODE_PROFILE.md section 4.6"
+    },
     "CARTHAGE_AS1": {
       "class": "production",
       "default": "1",

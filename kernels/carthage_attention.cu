@@ -62,7 +62,9 @@ __device__ __forceinline__ void kv8_load(__half (&o)[EPL], const int8_t* __restr
     for (int e = 0; e < EPL; ++e) o[e] = __float2half((float)c[e] * s);
 }
 
-template <int EPL, int U, bool PERM, bool Q8 = false>  // elements per lane = D / 32; U = positions per warp iteration
+// elements per lane = D / 32; U = positions per warp iteration; Q8: a KV8 cache (INT8 V), K8: its K is INT8 too (false:
+// KV8V, fp16 K rows in the same KV1 layout)
+template <int EPL, int U, bool PERM, bool Q8 = false, bool K8 = Q8>
 __device__ __forceinline__ void decode_attention_body(
     const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
     const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out, int H, int KVH,
@@ -95,7 +97,8 @@ __device__ __forceinline__ void decode_attention_body(
     auto load8 = [&](__half (&ko)[EPL], __half (&vo)[EPL], int t, bool ok) {
         const int tt = ok ? t : 0;
         const size_t si = (sbase + tt) * (D / KV8_GROUP) + lane * EPL / KV8_GROUP;
-        kv8_load<EPL>(ko, kb8 + (size_t)tt * D, ok ? ksc[si] : __float2half(0.f), lane, ok);
+        if constexpr (K8) kv8_load<EPL>(ko, kb8 + (size_t)tt * D, ok ? ksc[si] : __float2half(0.f), lane, ok);
+        else kv_load<EPL, true>(ko, kb + (size_t)tt * D, lane, ok);
         kv8_load<EPL>(vo, vb8 + (size_t)tt * D, ok ? vsc[si] : __float2half(0.f), lane, ok);
     };
     (void)load8;
@@ -787,20 +790,20 @@ bool launch_decode_attention_as1_quant(const __half* q, const __half* k, const _
 }
 
 // KV8 decode attention: decode_attention_kv1_kernel / decode_attention_kv1_quant_kernel on an INT8 cache (kv8_load).
-template <int EPL, int U>
+template <int EPL, int U, bool K8>
 __global__ void __launch_bounds__(32 * ATT_WARPS) decode_attention_kv8_kernel(
     const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
     const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out, int H, int KVH,
     int Tmax, float scale, int window, float softcap, const __half* __restrict__ ksc, const __half* __restrict__ vsc) {
-    decode_attention_body<EPL, U, true, true>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap, ksc, vsc);
+    decode_attention_body<EPL, U, true, true, K8>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap, ksc, vsc);
 }
-template <int EPL, int U, bool ROT>
+template <int EPL, int U, bool ROT, bool K8>
 __global__ void __launch_bounds__(32 * ATT_WARPS) decode_attention_kv8_quant_kernel(
     const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
     const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out,
     int32_t* __restrict__ a, float* __restrict__ xs, int32_t* __restrict__ asum, int H, int KVH, int Tmax, float scale,
     int window, float softcap, const __half* __restrict__ ksc, const __half* __restrict__ vsc) {
-    decode_attention_body<EPL, U, true, true>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap, ksc, vsc);
+    decode_attention_body<EPL, U, true, true, K8>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap, ksc, vsc);
     __syncthreads();
     constexpr int d = EPL * 32, cph = d / QCHUNK;
     static_assert(d % QCHUNK == 0, "a head must own whole chunks");
@@ -814,16 +817,17 @@ __global__ void __launch_bounds__(32 * ATT_WARPS) decode_attention_kv8_quant_ker
 
 bool launch_decode_attention_kv8(const __half* q, const void* k, const void* v, const __half* ksc, const __half* vsc,
                                  const int64_t* slot, const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax,
-                                 int D, float scale, int window, float softcap, cudaStream_t st) {
+                                 int D, float scale, int window, float softcap, bool k8, cudaStream_t st) {
     const __half* kh = static_cast<const __half*>(k);
     const __half* vh = static_cast<const __half*>(v);
     dim3 grid(H, M), block(32 * ATT_WARPS);
     switch (D) {
-#define A(E) if (M == 1) decode_attention_kv8_kernel<E, (E <= 4 ? 4 : 2)><<<grid, block, 0, st>>>(q, kh, vh, slot, pos, out, H, KVH, Tmax, scale, window, softcap, ksc, vsc); \
-             else decode_attention_kv8_kernel<E, 1><<<grid, block, 0, st>>>(q, kh, vh, slot, pos, out, H, KVH, Tmax, scale, window, softcap, ksc, vsc); \
-             return true;
+#define A2(E, K8) if (M == 1) decode_attention_kv8_kernel<E, (E <= 4 ? 4 : 2), K8><<<grid, block, 0, st>>>(q, kh, vh, slot, pos, out, H, KVH, Tmax, scale, window, softcap, ksc, vsc); \
+                  else decode_attention_kv8_kernel<E, 1, K8><<<grid, block, 0, st>>>(q, kh, vh, slot, pos, out, H, KVH, Tmax, scale, window, softcap, ksc, vsc);
+#define A(E) if (k8) { A2(E, true) } else { A2(E, false) } return true;
         case 64: A(2) case 128: A(4)
 #undef A
+#undef A2
         default: return false;
     }
 }
@@ -831,13 +835,15 @@ bool launch_decode_attention_kv8(const __half* q, const void* k, const void* v, 
 bool launch_decode_attention_kv8_quant(const __half* q, const void* k, const void* v, const __half* ksc,
                                        const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
                                        int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,
-                                       float scale, int window, float softcap, bool rot, cudaStream_t st) {
+                                       float scale, int window, float softcap, bool rot, bool k8, cudaStream_t st) {
     if (M != 1 || D != 128) return false;
     const __half* kh = static_cast<const __half*>(k);
     const __half* vh = static_cast<const __half*>(v);
     dim3 grid(H, M), block(32 * ATT_WARPS);
-    if (rot) decode_attention_kv8_quant_kernel<4, 4, true><<<grid, block, 0, st>>>(q, kh, vh, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, window, softcap, ksc, vsc);
-    else decode_attention_kv8_quant_kernel<4, 4, false><<<grid, block, 0, st>>>(q, kh, vh, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, window, softcap, ksc, vsc);
+#define Q(R, K8) decode_attention_kv8_quant_kernel<4, 4, R, K8><<<grid, block, 0, st>>>(q, kh, vh, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, window, softcap, ksc, vsc)
+    if (rot) { if (k8) Q(true, true); else Q(true, false); }
+    else { if (k8) Q(false, true); else Q(false, false); }
+#undef Q
     return true;
 }
 

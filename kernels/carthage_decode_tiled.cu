@@ -13,7 +13,7 @@
 //     the parts in part order, writes out and quantises the heads' chunks as decode_attention_kv1_quant_kernel does.
 // The summation order differs from the production kernel: TIER 2 (numerical change). Accuracy is measured against
 // an fp64 reference next to the production kernel's own error (native/test_dt1_ref.cu); the model-level gate is the
-// long-context decode NLL (tools/longctx_gate.py). Q8 = the KV8 INT8 cache (codes + one fp16 scale per KV8_GROUP
+// long-context decode NLL (tools/longctx_gate.py). K8 / V8 = KV8 INT8 K / V rows (codes + one fp16 scale per KV8_GROUP
 // stored elements: a score thread's 32-element quarter and a V thread's 8 elements each lie in one group).
 //
 // KV1 layout: physical index j of a cache row holds dim d with j = (d % 32) * 4 + d / 32 (D = 128). q is loaded in
@@ -34,14 +34,14 @@ constexpr int DT_D = 128, DT_BK = 64, DT_NT = 256;
 
 __device__ __forceinline__ int dt_dim(int j) { return (j >> 2) + 32 * (j & 3); }
 
-template <int G, bool Q8>
+template <int G>
 struct DtSmem {
     float q[G][DT_D];          // physical order, pre-scaled
     float sp[4][G][DT_BK];     // partial scores per dim quarter
-    float pr[G][DT_BK];        // tile probabilities (Q8: times the V scale)
+    float pr[G][DT_BK];        // tile probabilities
     float m[2][G];             // running max, double-buffered by tile parity
     float wmax[G][2], wsum[G][2];
-    float ksc[DT_BK][DT_D / KV8_GROUP];  // Q8: K scales of the tile
+    float ksc[DT_BK][DT_D / KV8_GROUP];  // K8: K scales of the tile
     union alignas(16) {
         __half k[DT_BK * DT_D];                  // fp16 K tile
         int8_t k8[DT_BK * DT_D];                 // INT8 K tile
@@ -62,20 +62,21 @@ __device__ __forceinline__ void dt_h8(const uint4& x, float* f) {
     for (int i = 0; i < 4; ++i) { const float2 v = __half22float2(h[i]); f[2 * i] = v.x; f[2 * i + 1] = v.y; }
 }
 
-template <int G, bool Q8, bool ROT>
+template <int G, bool K8, bool V8, bool ROT>
 __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
     const __half* __restrict__ q, const void* __restrict__ kv_k, const void* __restrict__ kv_v,
     const __half* __restrict__ ksc, const __half* __restrict__ vsc, const int64_t* __restrict__ slot,
     const int64_t* __restrict__ pos, __half* __restrict__ out, int32_t* __restrict__ a, float* __restrict__ xs,
     int32_t* __restrict__ asum, int H, int KVH, int Tmax, float scale, int P, float* __restrict__ scr,
     int* __restrict__ cnt) {
-    constexpr int RB = Q8 ? DT_D : 2 * DT_D;            // bytes per cache row
-    constexpr int CPR = RB / 16;                        // 16-byte chunks per row (16 fp16, 8 int8)
+    constexpr int RBK = K8 ? DT_D : 2 * DT_D;           // bytes per K / V cache row
+    constexpr int RBV = V8 ? DT_D : 2 * DT_D;
+    constexpr int CPR = RBK / 16;                       // 16-byte chunks per K row (16 fp16, 8 int8)
     constexpr int KLD = DT_BK * CPR / DT_NT;            // K chunks loaded per thread per tile (4 fp16, 2 int8)
     constexpr int NE = (G * DT_BK + DT_NT - 1) / DT_NT; // softmax entries per thread
-    static_assert(DT_NT == DT_BK * (DT_D / KV8_GROUP) && 32 * 4 == DT_D && KV8_GROUP == 32, "DT1 Q8 scale mapping");
-    using VT = typename std::conditional<Q8, uint2, uint4>::type;
-    __shared__ __align__(16) DtSmem<G, Q8> s;
+    static_assert(DT_NT == DT_BK * (DT_D / KV8_GROUP) && 32 * 4 == DT_D && KV8_GROUP == 32, "DT1 KV8 scale mapping");
+    using VT = typename std::conditional<V8, uint2, uint4>::type;
+    __shared__ __align__(16) DtSmem<G> s;
 
     const int kvh = blockIdx.x / P, part = blockIdx.x % P;
     const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
@@ -83,8 +84,8 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
     const int ntiles = (T + DT_BK - 1) / DT_BK;
     const int tb = (int)((int64_t)ntiles * part / P), te = (int)((int64_t)ntiles * (part + 1) / P);
     const size_t rbase = ((size_t)slot[0] * KVH + kvh) * Tmax;
-    const uint8_t* kb = reinterpret_cast<const uint8_t*>(kv_k) + rbase * RB;
-    const uint8_t* vb = reinterpret_cast<const uint8_t*>(kv_v) + rbase * RB;
+    const uint8_t* kb = reinterpret_cast<const uint8_t*>(kv_k) + rbase * RBK;
+    const uint8_t* vb = reinterpret_cast<const uint8_t*>(kv_v) + rbase * RBV;
 
     for (int i = tid; i < G * DT_D; i += DT_NT) {
         const int g = i / DT_D, j = i % DT_D;
@@ -109,9 +110,9 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
 #pragma unroll
         for (int i = 0; i < KLD; ++i) {
             const int c = tid + DT_NT * i, t = c / CPR, p = tt * DT_BK + t;
-            kn[i] = p < T ? *reinterpret_cast<const uint4*>(kb + (size_t)p * RB + (c % CPR) * 16) : make_uint4(0, 0, 0, 0);
+            kn[i] = p < T ? *reinterpret_cast<const uint4*>(kb + (size_t)p * RBK + (c % CPR) * 16) : make_uint4(0, 0, 0, 0);
         }
-        if (Q8) {  // DT_NT == DT_BK * (DT_D / KV8_GROUP): one scale per thread
+        if (K8) {  // DT_NT == DT_BK * (DT_D / KV8_GROUP): one scale per thread
             const int t = tid / (DT_D / KV8_GROUP), g = tid % (DT_D / KV8_GROUP);
             knsc = tt * DT_BK + t < T ? ksc[(rbase + tt * DT_BK + t) * (DT_D / KV8_GROUP) + g] : __float2half(0.f);
         }
@@ -121,8 +122,8 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
         for (int i = 0; i < 4; ++i) {
             const int p = tt * DT_BK + vr + 16 * i;
             if (p < T) {
-                vn[i] = *reinterpret_cast<const VT*>(vb + (size_t)p * RB + dg * sizeof(VT));
-                if (Q8) vnsc[i] = vsc[(rbase + p) * (DT_D / KV8_GROUP) + 8 * dg / KV8_GROUP];
+                vn[i] = *reinterpret_cast<const VT*>(vb + (size_t)p * RBV + dg * sizeof(VT));
+                if (V8) vnsc[i] = vsc[(rbase + p) * (DT_D / KV8_GROUP) + 8 * dg / KV8_GROUP];
             } else {
                 memset(&vn[i], 0, sizeof(VT));
                 vnsc[i] = __float2half(0.f);
@@ -137,9 +138,9 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
 #pragma unroll
         for (int i = 0; i < KLD; ++i) {
             const int c = tid + DT_NT * i, t = c / CPR, ch = (c % CPR) ^ (t & 7);
-            reinterpret_cast<uint4*>(Q8 ? (void*)s.u.k8 : (void*)s.u.k)[t * CPR + ch] = kn[i];
+            reinterpret_cast<uint4*>(K8 ? (void*)s.u.k8 : (void*)s.u.k)[t * CPR + ch] = kn[i];
         }
-        if (Q8) s.ksc[tid / (DT_D / KV8_GROUP)][tid % (DT_D / KV8_GROUP)] = knsc;
+        if (K8) s.ksc[tid / (DT_D / KV8_GROUP)][tid % (DT_D / KV8_GROUP)] = knsc;
         VT vc[4];
         __half vcsc[4];
 #pragma unroll
@@ -149,7 +150,7 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
 
         {   // scores: thread (st, sq) over physical elements 32 sq .. 32 sq + 31 for every head
             float kf[32];
-            if constexpr (Q8) {
+            if constexpr (K8) {
 #pragma unroll
                 for (int i = 0; i < 2; ++i) {
                     const uint4 x = reinterpret_cast<const uint4*>(s.u.k8)[st * CPR + ((2 * sq + i) ^ (st & 7))];
@@ -173,7 +174,7 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
                     acc_s = fmaf(qq.z, kf[4 * i + 2], acc_s);
                     acc_s = fmaf(qq.w, kf[4 * i + 3], acc_s);
                 }
-                s.sp[sq][g][st] = Q8 ? acc_s * __half2float(s.ksc[st][sq]) : acc_s;  // Q8: quarter sq = group sq
+                s.sp[sq][g][st] = K8 ? acc_s * __half2float(s.ksc[st][sq]) : acc_s;  // K8: quarter sq = group sq
             }
         }
         __syncthreads();  // B2: partial scores visible
@@ -225,12 +226,12 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
         for (int i = 0; i < 4; ++i) {
             const int t = vr + 16 * i;
             float vf[8];
-            if constexpr (Q8) { dt_i8x4(vc[i].x, vf); dt_i8x4(vc[i].y, vf + 4); }
+            if constexpr (V8) { dt_i8x4(vc[i].x, vf); dt_i8x4(vc[i].y, vf + 4); }
             else dt_h8(vc[i], vf);
-            const float vs = Q8 ? __half2float(vcsc[i]) : 1.f;
+            const float vs = V8 ? __half2float(vcsc[i]) : 1.f;
 #pragma unroll
             for (int g = 0; g < G; ++g) {
-                const float p = Q8 ? s.pr[g][t] * vs : s.pr[g][t];
+                const float p = V8 ? s.pr[g][t] * vs : s.pr[g][t];
 #pragma unroll
                 for (int e = 0; e < 8; ++e) acc[g][e] = fmaf(p, vf[e], acc[g][e]);
             }
@@ -319,12 +320,12 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
     }
 }
 
-template <int G, bool Q8>
+template <int G, bool K8, bool V8>
 bool dt1_launch(const __half* q, const void* k, const void* v, const __half* ksc, const __half* vsc, const int64_t* slot,
                 const int64_t* pos, __half* out, int32_t* a, float* xs, int32_t* asum, int H, int KVH, int Tmax,
                 float scale, bool rot, int P, float* scr, int* cnt, cudaStream_t st) {
-    if (rot) decode_tiled_quant_kernel<G, Q8, true><<<KVH * P, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, P, scr, cnt);
-    else decode_tiled_quant_kernel<G, Q8, false><<<KVH * P, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, P, scr, cnt);
+    if (rot) decode_tiled_quant_kernel<G, K8, V8, true><<<KVH * P, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, P, scr, cnt);
+    else decode_tiled_quant_kernel<G, K8, V8, false><<<KVH * P, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, P, scr, cnt);
     return true;
 }
 
@@ -333,21 +334,22 @@ bool dt1_launch(const __half* q, const void* k, const void* v, const __half* ksc
 int dt1_scratch_floats(int H, int P) { return H * P * (2 + DT_D); }
 
 // One decode row, D = 128, no window / softcap, G in {1, 2, 4, 6, 7, 8}; P parts per KV head (grid KVH x P).
-// Q8: ksc / vsc are the KV8 scale arrays [NS, KVH, Tmax, D / KV8_GROUP]. false = not launched (the caller keeps its
-// own path).
+// k8 / v8: K / V are KV8 INT8 rows with the scale arrays ksc / vsc [NS, KVH, Tmax, D / KV8_GROUP] (KV8: both, KV8V:
+// v8 only), else fp16 rows. false = not launched (the caller keeps its own path).
 bool launch_decode_attention_dt1_quant(const __half* q, const void* k, const void* v, const __half* ksc,
                                        const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
                                        int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,
-                                       float scale, int window, float softcap, bool rot, bool q8, int P, float* scr,
-                                       int* cnt, cudaStream_t st) {
+                                       float scale, int window, float softcap, bool rot, bool k8, bool v8, int P,
+                                       float* scr, int* cnt, cudaStream_t st) {
     if (M != 1 || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || P < 1 || KVH < 1 || H % KVH) return false;
-    if (q8 && (!ksc || !vsc)) return false;
+    if ((k8 && !ksc) || (v8 && !vsc) || (k8 && !v8)) return false;
+#define DT1_L(GG, K8, V8) dt1_launch<GG, K8, V8>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, rot, P, scr, cnt, st)
 #define DT1_G(GG) \
-    case GG: return q8 ? dt1_launch<GG, true>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, rot, P, scr, cnt, st) \
-                       : dt1_launch<GG, false>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, rot, P, scr, cnt, st);
+    case GG: return k8 ? DT1_L(GG, true, true) : v8 ? DT1_L(GG, false, true) : DT1_L(GG, false, false);
     switch (H / KVH) {
         DT1_G(1) DT1_G(2) DT1_G(4) DT1_G(6) DT1_G(7) DT1_G(8)
         default: return false;
     }
 #undef DT1_G
+#undef DT1_L
 }

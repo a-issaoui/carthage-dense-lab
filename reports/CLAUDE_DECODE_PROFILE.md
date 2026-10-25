@@ -232,9 +232,47 @@ instead of half. Estimated from the isolated kernels at 4K (DT1-KV8 65 us vs AS1
 bandwidth-bound), this is about x1.1 decode at 4K and little below 2K. That is an estimate, not a measurement; the
 format is not built.
 
+### 4.6 KV8V: INT8 V, fp16 K (built, candidate)
+
+`CARTHAGE_KV8V=1` (exclusive with `CARTHAGE_KV8`) keeps K rows fp16 in the KV1 layout, written exactly as the fp16
+writer writes them, and stores V as KV8 codes with group-32 scales. Every KV8 reader takes a `k8` flag: the writer, the
+per-row and fused decode kernels, PA2 and DT1 (template `<G, K8, V8>`). Tests:
+- `test_kv8_ref`: 0/144. The KV8V writer's K rows match the fp16 writer bit for bit; its V codes and scales match KV8.
+  The readers match the fp16 kernels on the dequantised values.
+- `test_dt1_ref`: 0/2,688 in fp16, KV8 and KV8V modes against an fp64 reference.
+- memcheck clean on both. An independent review approved the change with no correctness findings.
+
+Quality (safe13, against fp16):
+
+| Gate | Result | Pass |
+| --- | --- | --- |
+| Perplexity WikiText-2 / source | 24.661 (+0.06%) / 11.3144 (+0.005%), byte-identical to `KV8_SIM=v` | yes |
+| Set A: LM NLL / tasks | -0.0008 [-0.0034, +0.0018] / +0.00 [-0.60, +0.53] pts | yes |
+| Set B: LM NLL / tasks | +0.0023 [-0.0006, +0.0052] / +0.27 [-0.33, +0.87] pts | yes |
+| Long context WikiText-2 / source | dNLL +0.0007 [-0.0001, +0.0015] / +0.0001 [-0.0005, +0.0008]; greedy agreement 97.9% / 99.0% | yes |
+| GSM8K set C | 34.4% vs 33.4%: +1.0 [-1.2, +3.2] | yes |
+
+Decode speed, paired (`reports/performance/kv8v_decode_ctx*.json`, same runs as KV8 for comparison):
+
+| Context | KV8V / fp16 | KV8 / fp16 | VRAM fp16 / KV8V / KV8 |
+| ---: | --- | --- | --- |
+| 128 | x0.976 [0.976, 0.977] | x0.982 | 620 / 606 / 598 MiB |
+| 1,024 | x0.964 [0.964, 0.964] | x1.009 | 808 / 752 / 696 MiB |
+| 2,048 | x0.991 [0.989, 0.992] | x1.085 | 920 / 868 / 816 MiB |
+| 4,096 | x1.086 [1.081, 1.087] | x1.251 | 1,144 / 1,040 / 936 MiB |
+
+Why it loses below about 2.5K: nsys at 1.1K context shows AS1 on the fp16 cache at 31.6 us per layer, against
+33.8 us for DT1 with fp16 K and INT8 V; the KV8 writer adds about 1 us. DT1 reads an fp16 K tile no faster than AS1
+does. The INT8 V only pays once the cache is large, and the cache format is fixed at allocation, so the engine cannot
+switch formats by context.
+
+**Decision: KV8V is the quality-safe INT8 option, class `candidate`, not a default.** It is the one to use for long
+contexts (above about 3K) or when VRAM is short. KV8 remains faster but fails GSM8K.
+
 ## 5. Next lever (not done)
 
 - The remaining short-context KV8 cost (2%) could be removed by fusing the cache writer into the q/k/v GEMV's tail.
+- KV8V would win from 1K up if DT1 read an fp16 K tile as fast as AS1 does (33.8 vs 31.6 us at 1.1K).
 - On the fp16 cache, AS1 already runs at about 85% of DRAM bandwidth in isolation; the remaining long-context lever
   there is fewer bytes per position, which is what KV8 provides.
 

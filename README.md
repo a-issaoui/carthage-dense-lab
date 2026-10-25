@@ -130,7 +130,10 @@ last row.
 - The KV cache is FP16, per layer `[slots, kv_heads, max_len, head_dim]`, in the permuted `KV1` row layout (each
   lane's dims contiguous). An INT8 cache (`CARTHAGE_KV8=1`, one scale per 32 values, read by the tiled DT1 decode
   kernel) decodes 23% faster and uses 18% less VRAM at a 4K context, but it costs 3.4 GSM8K points, so it stays an
-  opt-in candidate ([decode profile §4](reports/CLAUDE_DECODE_PROFILE.md)). MLA models keep one latent cache per layer.
+  opt-in candidate ([decode profile §4](reports/CLAUDE_DECODE_PROFILE.md)). Rounding K or V alone costs nothing
+  (§4.5): `CARTHAGE_KV8V=1` keeps K in FP16 and stores only V as INT8. It passes every quality gate, including GSM8K
+  (+1.0), and decodes 8.6% faster with 9% less VRAM at 4K, but it is 1-4% slower below 2K (§4.6).
+  MLA models keep one latent cache per layer.
 - Activation buffers are planned statically from `max_rows` and the model's widest projection. Nothing is allocated
   per token on the decode path; the sampler and logits buffers are reused.
 - Token ids, slots and positions reach the kernels through device buffers (one H2D copy per pass), so one captured
@@ -170,6 +173,7 @@ without being registered there.
 | `CARTHAGE_AS1` | 1 | split long-context decode attention; `0` disables |
 | `CARTHAGE_FUSE_NQ`, `CARTHAGE_NQ1`, `CARTHAGE_NQ_ILV`, `CARTHAGE_ATT_QFUSE`, `CARTHAGE_KV1`, `CARTHAGE_PA1`, `CARTHAGE_TRI1`, `CARTHAGE_QGEMM2`, `CARTHAGE_GEMV_NC1`, `CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD` | 1 | exact production kernels; `0` disables one for A/B attribution |
 | `CARTHAGE_KV8` | 0 | INT8 KV cache + DT1 decode attention: ×1.08 / ×1.23 decode at 2K / 4K, ×0.98 at 128; fails the GSM8K gate (candidate) |
+| `CARTHAGE_KV8V` | 0 | INT8 V only, FP16 K: passes all quality gates; ×1.09 decode at 4K, ×0.96–0.99 at 128–2K (candidate, for long context) |
 | `CARTHAGE_O19`, `CARTHAGE_O20` | 0 | research paths (not byte-identical) |
 | `CARTHAGE_EXPERT_GPU_MB`, `CARTHAGE_HG1`, `CARTHAGE_NE1`, `CARTHAGE_MOE_*` | model-dependent | MoE placement and scheduling |
 | `CARTHAGE_STAGE_DEBUG`, `CARTHAGE_QUANT_DUMP`, `CARTHAGE_GATE_DIGEST` | off | forensic tracing; disables graphs; never for timing |
@@ -324,7 +328,7 @@ needs its own quality evaluation and its own measured flag choice. The file form
   - AS1 vs the production decode kernel (0/384, with graph replay);
   - KV1 layout; norm/quantization;
   - PA2 vs an FP64 reference (same error as PA1);
-  - the KV8 writer/readers (0/54).
+  - the KV8 / KV8V writer and readers (0/144), DT1 against an FP64 reference in all three cache modes (0/2,688).
 - **Model-level**: bit-exact against the Python reference engine on tiny Llama/MLA/MoE checkpoints (MoE with GPU and
   CPU experts); greedy streaming through the C ABI against the certified session path on a 1.5B checkpoint;
   prompt-reuse exactness; eager versus graph decode.
