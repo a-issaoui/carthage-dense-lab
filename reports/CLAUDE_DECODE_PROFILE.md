@@ -140,7 +140,7 @@ the old KV8 kernel and 1.6x fp16 AS1 at 4K: KV8 is no longer instruction-bound.
 
 The part count is set at load from the SM count: short = max(1, SMs / (2 KVH)) below position 1,024 (one part,
 so no merge; a short context is latency-bound) and long = max(1, 4 SMs / KVH) <= 32 from it. On the GTX 1650 with
-Qwen3-0.6B these are 1 and 7.
+Qwen3-0.6B these are 1 and 7. (Section 4.7 replaced the long rule with one full wave of resident blocks: P = 3.)
 
 ### 4.2 KV8 scale groups: one scale per 32 stored values
 
@@ -261,18 +261,58 @@ Decode speed, paired (`reports/performance/kv8v_decode_ctx*.json`, same runs as 
 | 2,048 | x0.991 [0.989, 0.992] | x1.085 | 920 / 868 / 816 MiB |
 | 4,096 | x1.086 [1.081, 1.087] | x1.251 | 1,144 / 1,040 / 936 MiB |
 
-Why it loses below about 2.5K: nsys at 1.1K context shows AS1 on the fp16 cache at 31.6 us per layer, against
-33.8 us for DT1 with fp16 K and INT8 V; the KV8 writer adds about 1 us. DT1 reads an fp16 K tile no faster than AS1
-does. The INT8 V only pays once the cache is large, and the cache format is fixed at allocation, so the engine cannot
-switch formats by context.
+Why it lost below about 2.5K: nsys at 1.1K context showed AS1 on the fp16 cache at 31.6 us per layer, against
+33.8 us for DT1 with fp16 K and INT8 V; the KV8 writer adds about 1 us. The cache format is fixed at allocation, so
+the engine cannot switch formats by context. Section 4.7 fixes most of the gap.
 
-**Decision: KV8V is the quality-safe INT8 option, class `candidate`, not a default.** It is the one to use for long
-contexts (above about 3K) or when VRAM is short. KV8 remains faster but fails GSM8K.
+**Decision: KV8V is the quality-safe INT8 option, class `candidate`, not a default.** KV8 remains faster but fails
+GSM8K.
+
+### 4.7 DT1 part count: one full wave
+
+Nsight Compute on DT1 (KV8V, P = 7 at 1.1K): long-scoreboard 25% and barrier 18% of stalls, 128 registers per thread
+-> 2 resident blocks of 256 threads per SM, 2.29 waves. The long part count `4 SMs / KVH` assumed 4 blocks per SM; the
+last wave ran mostly idle. Isolated kernel, H 16 / KVH 8 (`test_dt1_ref bench`, `DT1_BENCH_P` filter):
+
+| Context | KV8V P = 3 | KV8V P = 7 (old) | KV8 P = 3 | KV8 P = 7 (old) | AS1 fp16 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.1K | 31.1 us | 34.4 us | 29.3 us | 28.9 us | 41.7 us |
+| 2.1K | 49.4 us | 56.2 us | 38.4 us | 42.8 us | 55.9 us |
+| 4.1K | 88.0 us | 94.6 us | 67.3 us | 69.7 us | 105.1 us |
+
+H 14 / KVH 2 and H 16 / KVH 2 (G = 7 / 8, one resident block per SM) peak at P = 7 = 14 SMs / 2, and P = 8 (a 15th
+block) costs 25 - 40%. Rule now: `long = blocks per SM * SMs / KVH`, blocks per SM from
+`cudaOccupancyMaxActiveBlocksPerMultiprocessor` on the exact instantiation (`dt1_blocks_per_sm`). GTX 1650,
+Qwen3-0.6B: P = 3. The KV8 writer also stages the normalised K row in shared memory instead of re-reading it from
+global (bit-identical, 3.91 -> 3.80 us per layer).
+
+Tried and dropped:
+- an AS1 variant with INT8 V (byte-identical to the per-row KV8V kernel, 0/768): 48 us at 1.1K. One warp per
+  position moves too few bytes per load with INT8 rows.
+- `__launch_bounds__(256, 3)`: 80 registers with 120 - 224 bytes of spills, 2 - 3x slower.
+- quantising V before the norm in an idle warp: the writer got slower (3.91 -> 4.48 us); the norm's barrier then
+  waits for the whole V chain.
+
+Fewer parts change DT1's summation order, so the decode-path gates were rerun for KV8V at P = 3: long context
+WikiText-2 dNLL +0.00005 [-0.00069, +0.00082], source -0.00020 [-0.00087, +0.00044], greedy agreement 97.95% /
+99.05% (pass); GSM8K C 34.4%, +1.0 [-1.2, +3.2] (pass). DT1's fp64 test: 0/2,688.
+
+Decode speed, paired, final code (`reports/performance/kv8v_wave_decode_ctx*.json`):
+
+| Context | KV8V / fp16 | KV8 / fp16 | VRAM fp16 / KV8V / KV8 |
+| ---: | --- | --- | --- |
+| 128 | x0.977 [0.976, 0.978] | x0.983 [0.982, 0.984] | 620 / 606 / 598 MiB |
+| 1,024 | x0.995 [0.993, 0.995] | x1.044 [1.043, 1.046] | 808 / 752 / 696 MiB |
+| 2,048 | x1.047 [1.046, 1.047] | x1.128 [1.128, 1.129] | 920 / 868 / 816 MiB |
+| 4,096 | x1.132 [1.131, 1.133] | x1.269 [1.268, 1.271] | 1,144 / 1,040 / 936 MiB |
+
+KV8V now breaks even at 1K and wins from there. The remaining 2.3% at 128 is the KV8 writer (+1.0 us per layer
+against the fp16 writer's 2.8 us; the exact division and group-max shuffle) and single-part DT1 (+0.7 us).
 
 ## 5. Next lever (not done)
 
 - The remaining short-context KV8 cost (2%) could be removed by fusing the cache writer into the q/k/v GEMV's tail.
-- KV8V would win from 1K up if DT1 read an fp16 K tile as fast as AS1 does (33.8 vs 31.6 us at 1.1K).
+- KV8V's last 2.3% at short context: a writer fused into the q/k/v GEMV's tail, as for KV8.
 - On the fp16 cache, AS1 already runs at about 85% of DRAM bandwidth in isolation; the remaining long-context lever
   there is fewer bytes per position, which is what KV8 provides.
 
