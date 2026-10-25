@@ -7,6 +7,7 @@
 // Hadamard on / off, repeated launches (self-resetting tickets).
 //   build/test_dt1_ref              accuracy test
 //   build/test_dt1_ref bench H KVH  kernel times vs the production kernel / AS1 at T = 1K, 2K, 4K
+//                                   (DT1_BENCH_T / DT1_BENCH_P: comma lists of contexts / part counts)
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 
@@ -131,6 +132,12 @@ static int bench(int H, int KVH) {
     std::vector<int> Ts;
     if (tl) for (const char* p = tl; *p;) { Ts.push_back(atoi(p)); while (*p && *p != ',') ++p; if (*p) ++p; }
     else Ts = {1024, 2048, 4096};
+    const char* pl = getenv("DT1_BENCH_P");  // optional: only these part counts (e.g. for ncu)
+    auto pon = [&](int P) {
+        if (!pl) return true;
+        for (const char* p = pl; *p;) { if (atoi(p) == P) return true; while (*p && *p != ',') ++p; if (*p) ++p; }
+        return false;
+    };
     for (int T : Ts) {
         int64_t* dp = up(std::vector<int64_t>{T - 1});
         auto time = [&](auto&& f) {
@@ -152,16 +159,19 @@ static int bench(int H, int KVH) {
         const float ta = time([&] { launch_decode_attention_as1_quant(dq, dk, dv, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, 2, scr, cnt, 0); });
         printf("T %d  prod %.1f us  as1 %.1f us", T, tp, ta);
         for (int P : {2, 4, 6, 8, 12, 16, 24, 32}) {
+            if (!pon(P)) continue;
             const float t = time([&] { launch_decode_attention_dt1_quant(dq, dk, dv, nullptr, nullptr, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, false, false, P, scr, cnt, 0); });
             printf("  dt1/P%d %.1f", P, t);
         }
         printf("\n   kv8: prod %.1f us", time([&] { launch_decode_attention_kv8_quant(dq, dk8, dv8, dks, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, true, 0); }));
-        for (int P : {1, 2, 4, 8, 16, 32}) {
+        for (int P : {1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 32}) {
+            if (!pon(P)) continue;
             const float t = time([&] { launch_decode_attention_dt1_quant(dq, dk8, dv8, dks, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, true, true, P, scr, cnt, 0); });
             printf("  dt1/P%d %.1f", P, t);
         }
         printf("\n   kv8v: prod %.1f us", time([&] { launch_decode_attention_kv8_quant(dq, dk, dv8, nullptr, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, false, 0); }));
-        for (int P : {1, 2, 4, 8, 16, 32}) {
+        for (int P : {1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 32}) {
+            if (!pon(P)) continue;
             const float t = time([&] { launch_decode_attention_dt1_quant(dq, dk, dv8, nullptr, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, false, true, P, scr, cnt, 0); });
             printf("  dt1/P%d %.1f", P, t);
         }

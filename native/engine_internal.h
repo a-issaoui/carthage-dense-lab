@@ -62,6 +62,7 @@ bool launch_decode_attention_as1_quant(const __half* q, const __half* k, const _
 // DT1 (kernels/carthage_decode_tiled.cu): tiled GQA long-context decode attention + o-proj quantiser, tier 2;
 // fp16, KV8 (k8 = v8 = true) or KV8V (v8 only) cache, scales ksc / vsc; scratch dt1_scratch_floats(H, P) floats + KVH ints; false = not launched
 int dt1_scratch_floats(int H, int P);
+int dt1_blocks_per_sm(int H, int KVH, bool rot, bool k8, bool v8);
 bool launch_decode_attention_dt1_quant(const __half* q, const void* k, const void* v, const __half* ksc,
                                        const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
                                        int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,

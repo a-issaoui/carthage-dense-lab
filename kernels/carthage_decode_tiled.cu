@@ -333,6 +333,27 @@ bool dt1_launch(const __half* q, const void* k, const void* v, const __half* ksc
 
 int dt1_scratch_floats(int H, int P) { return H * P * (2 + DT_D); }
 
+// Resident DT1 blocks per SM for the kernel launch_decode_attention_dt1_quant would run (0 = no such kernel). The long
+// part count fills exactly one wave: P = blocks per SM * SMs / KVH (test_dt1_ref bench, GTX 1650: 2 blocks of the G = 2
+// kernels per SM -> P = 3 for 8 KV heads; 1 block of G = 7 / 8 -> P = 7 for 2 KV heads; a second, partial wave costs
+// 10 - 15%).
+int dt1_blocks_per_sm(int H, int KVH, bool rot, bool k8, bool v8) {
+    if (KVH < 1 || H % KVH || (k8 && !v8)) return 0;
+    int n = 0;
+#define DT1_O(GG, K8, V8) \
+    (rot ? cudaOccupancyMaxActiveBlocksPerMultiprocessor(&n, decode_tiled_quant_kernel<GG, K8, V8, true>, DT_NT, 0) \
+         : cudaOccupancyMaxActiveBlocksPerMultiprocessor(&n, decode_tiled_quant_kernel<GG, K8, V8, false>, DT_NT, 0))
+#define DT1_G(GG) \
+    case GG: if ((k8 ? DT1_O(GG, true, true) : v8 ? DT1_O(GG, false, true) : DT1_O(GG, false, false)) != cudaSuccess) n = 0; break;
+    switch (H / KVH) {
+        DT1_G(1) DT1_G(2) DT1_G(4) DT1_G(6) DT1_G(7) DT1_G(8)
+        default: return 0;
+    }
+#undef DT1_G
+#undef DT1_O
+    return n;
+}
+
 // One decode row, D = 128, no window / softcap, G in {1, 2, 4, 6, 7, 8}; P parts per KV head (grid KVH x P).
 // k8 / v8: K / V are KV8 INT8 rows with the scale arrays ksc / vsc [NS, KVH, Tmax, D / KV8_GROUP] (KV8: both, KV8V:
 // v8 only), else fp16 rows. false = not launched (the caller keeps its own path).

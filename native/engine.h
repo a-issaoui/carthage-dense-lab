@@ -177,8 +177,8 @@ class Engine {
     }();
     // DT1 (kernels/carthage_decode_tiled.cu): the one-row KV8 decode reader - tiled GQA attention + o-proj quantiser,
     // one block per (KV head, part): dt1_parts_short_ parts below O19_MIN_POS, dt1_parts_long_ from it (the long_rows_
-    // graph class). Set at load from the SM count: short = max(1, SMs / (2 KVH)) (one part = no merge; a short context
-    // is latency-bound), long = max(1, 4 SMs / KVH) <= 32 (GTX 1650, Qwen3-0.6B: 1 and 7; test_dt1_ref bench).
+    // graph class). Set at load: short = max(1, SMs / (2 KVH)) (one part = no merge; a short context is latency-bound),
+    // long = one wave, resident blocks per SM * SMs / KVH <= 32 (GTX 1650, Qwen3-0.6B: 1 and 3; test_dt1_ref bench).
     // Tier 2 like KV8 itself; active only with CARTHAGE_KV8=1; =0 -> decode_attention_kv8_quant.
     int dt1_parts_short_ = 1, dt1_parts_long_ = 8;
     bool dt1_ = env_flag("CARTHAGE_DT1", true);

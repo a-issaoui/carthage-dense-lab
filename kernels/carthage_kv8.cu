@@ -68,6 +68,11 @@ __global__ void __launch_bounds__(256) rope_kv8_kernel(__half* qp, __half* kp, c
     const bool is_q = head < H;
     const int h = is_q ? head : head - H;
     __half* xr = is_q ? qp + ((size_t)s * H + h) * D : kp + ((size_t)s * KVH + h) * D;
+    const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31, n = D >> 5;
+    const int64_t p = pos[s];
+    const size_t r = ((size_t)slot[s] * KVH + h) * L + p;  // KV blocks: the cache row
+    float y[8];
+    __shared__ __half xs[128];  // NORM: the normalised row, for the K warp (no global round trip)
     if constexpr (NORM) {  // rope_kv_norm_body's per-head RMSNorm, verbatim (256 threads)
         const __half* w = is_q ? qn : kn;
         float sm = 0.f;
@@ -83,13 +88,15 @@ __global__ void __launch_bounds__(256) rope_kv8_kernel(__half* qp, __half* kp, c
         float tot = 0.f;
 #pragma unroll
         for (int i = 0; i < 8; ++i) tot += part[i];
-        const float r = rsqrtf(tot / (float)D + eps);
-        for (int k = threadIdx.x; k < D; k += 256)
-            xr[k] = __hmul(__float2half(__half2float(xr[k]) * r), w[k]);
+        const float rn = rsqrtf(tot / (float)D + eps);
+        for (int k = threadIdx.x; k < D; k += 256) {
+            const __half v = __hmul(__float2half(__half2float(xr[k]) * rn), w[k]);
+            xr[k] = v;
+            xs[k] = v;
+        }
         __syncthreads();
     }
     const int half = D / 2;
-    const int64_t p = pos[s];
     const __half* cr = cosT + p * D;
     const __half* sr = sinT + p * D;
     if (is_q) {  // block-uniform
@@ -103,40 +110,43 @@ __global__ void __launch_bounds__(256) rope_kv8_kernel(__half* qp, __half* kp, c
         return;
     }
     // KV block: warp 0 ropes + quantises the K row in registers - lane l holds dims l + 32 i and, D % 64 == 0, their
-    // RoPE partners d +- D / 2 = l + 32 (i +- n / 2) too - while warp 1 quantises the V row; no shared round trip and
-    // no barrier after the norm. The K values are the rope loop's fp16 expressions above, element for element.
-    const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31, n = D >> 5;
+    // RoPE partners d +- D / 2 = l + 32 (i +- n / 2) too - while warp 1 quantises the V row. The K values are the rope
+    // loop's fp16 expressions above, element for element. (Quantising V before the norm, in a warp without norm work,
+    // measured slower: the norm's barrier then waits for the whole V chain.)
     if (warp > 1) return;
-    const size_t r = ((size_t)slot[s] * KVH + h) * L + p;
-    float y[8];
-    if (warp == 0) {
-        __half xk[8];
-#pragma unroll
-        for (int i = 0; i < 8; ++i)
-            if (i < n) xk[i] = xr[lane + 32 * i];
-#pragma unroll
-        for (int i = 0; i < 8; ++i)
-            if (i < n) {
-                const int d = lane + 32 * i;
-                const __half rot = d < half ? __hneg(xk[i + n / 2]) : xk[i - n / 2];
-                const __half a = __float2half(__half2float(xk[i]) * __half2float(cr[d]));
-                const __half b = __float2half(__half2float(rot) * __half2float(sr[d]));
-                y[i] = __half2float(__float2half(__half2float(a) + __half2float(b)));
-            }
-        if (k8) {
-            quant_vals_warp(y, D, static_cast<int8_t*>(kc) + r * D, ksc + r * (D / KV8_GROUP));
-        } else {  // KV8V: the fp16 K row, stored as rope_kv_kv1 stores it
-            __half* kr = static_cast<__half*>(kc) + r * D;
-#pragma unroll
-            for (int i = 0; i < 8; ++i)
-                if (i < n) kr[kv1_col(lane + 32 * i, D)] = __float2half(y[i]);
-        }
-    } else {
+    if (warp == 1) {
         const __half* vr = vp + ((size_t)s * KVH + h) * D;
 #pragma unroll
         for (int i = 0; i < 8; ++i)
             if (i < n) y[i] = __half2float(vr[lane + 32 * i]);
         quant_vals_warp(y, D, vc + r * D, vsc + r * (D / KV8_GROUP));
+        return;
+    }
+    __half xk[8];
+#pragma unroll
+    for (int i = 0; i < 8; ++i)
+        if (i < n) xk[i] = NORM ? xs[lane + 32 * i] : xr[lane + 32 * i];
+#pragma unroll
+    for (int i = 0; i < 8; ++i)
+        if (i < n) {
+            const int d = lane + 32 * i;
+            const __half rot = d < half ? __hneg(xk[i + n / 2]) : xk[i - n / 2];
+            const __half a = __float2half(__half2float(xk[i]) * __half2float(cr[d]));
+            const __half b = __float2half(__half2float(rot) * __half2float(sr[d]));
+            y[i] = __half2float(__float2half(__half2float(a) + __half2float(b)));
+        }
+    if (k8) {
+        quant_vals_warp(y, D, static_cast<int8_t*>(kc) + r * D, ksc + r * (D / KV8_GROUP));
+    } else {  // KV8V: the fp16 K row, stored as rope_kv_kv1 stores it (lane l's dims are stored n l .. n l + n - 1)
+        __half* kr = static_cast<__half*>(kc) + r * D;
+        if (n == 4) {
+            __half2 v2[2] = {__floats2half2_rn(y[0], y[1]), __floats2half2_rn(y[2], y[3])};
+            reinterpret_cast<uint2*>(kr)[lane] = *reinterpret_cast<const uint2*>(v2);
+        } else {
+#pragma unroll
+            for (int i = 0; i < 8; ++i)
+                if (i < n) kr[kv1_col(lane + 32 * i, D)] = __float2half(y[i]);
+        }
     }
 }
 
