@@ -48,3 +48,9 @@ def test_configuration_is_not_applied_on_another_gpu(monkeypatch):
     import runtime.production_config as pc
     monkeypatch.setattr(pc, "current_gpu", lambda: ("NVIDIA GeForce RTX 3060", "8.6"))
     assert accepted_environment(QWEN3_06B_ACCEPTED_ARTIFACT) == {}
+
+
+def test_variant_gpu_names_do_not_match(monkeypatch):
+    import runtime.production_config as pc
+    monkeypatch.setattr(pc, "current_gpu", lambda: ("NVIDIA GeForce GTX 1650 Ti", "7.5"))
+    assert accepted_environment(QWEN3_06B_ACCEPTED_ARTIFACT) == {}

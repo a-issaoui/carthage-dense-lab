@@ -277,9 +277,9 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
             }
             if (kv8_) {  // INT8 cache readers: PA2 for prompt chunks, fused decode + quantiser, else per-row
                 const bool done =
-                    launch_prefill_attention_pa2_kv8(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH,
+                    (pa2_ && launch_prefill_attention_pa2_kv8(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH,
                                                      KVH, max_len_, D, scale, window, cfg_.attn_softcap,
-                                                     rows_contiguous_, st_) ||
+                                                     rows_contiguous_, st_)) ||
                     (att_qfuse_ && S == 1 && L.o.k == NH * D &&
                      (oq_done = launch_decode_attention_kv8_quant(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_,
                                                                   att_, qa_, qxs_, qasum_, S, NH, KVH, max_len_, D,

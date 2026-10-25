@@ -238,3 +238,21 @@ CARTHAGE_PAIR_SILUFUSE=1 CARTHAGE_O_RESFUSE=1 CARTHAGE_D_RESFUSE=1 CARTHAGE_HEAD
   compute-sanitizer --tool racecheck --racecheck-report all build/carthage-native decodebench \
   models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin 3 3 1
 ```
+
+## 9. Third round (2026-10-25): the five weaknesses
+
+Each item is detailed in its own report; the historical tree was read only, and anything taken from it was copied with
+provenance (PROVENANCE.md).
+
+| Weakness | Outcome | Evidence |
+| --- | --- | --- |
+| 1. Prompt processing | PA2 tiled prefill attention, default: ×1.14 (128) to ×2.60 (4,096 tokens) paired; 4K TTFT 4.9 s → 1.9 s; quality inside every gate | `CLAUDE_PREFILL_TTFT_PROFILE.md` |
+| 2. Long-context decode | AS1 exact split, default: ×1.015 / ×1.029 / ×1.043 at 1K / 2K / 4K; INT8 KV built and tested exact around the quantiser but slower (issue-bound kernel), kept as research; wider splits rejected | `CLAUDE_DECODE_PROFILE.md` |
+| 3. Quality bought with speed | Ablation located the loss in all-layer g128 gate/up; `gu128safe13` recommended: passes every gate (the previous artifact fails the task CI gate) at −0.6% speed; task suite, GSM8K (pinned 500-item set) and CI-based gates added | `CLAUDE_QUALITY_AUDIT.md` |
+| 4. Portability | Head argmax W8, fused residual for any hidden ≤ 4096 / W8 (byte-identical); per-model paired A/B on 1.5B / 3B (no fusion clears +1%); configs keyed by header SHA-256 + GPU | `CLAUDE_DECODE_PROFILE.md` §5 |
+| 5. Complexity | Closed research kernels removed from the production file (1,963 → 1,285 lines before new work), strict 0/1 flags, knob registry + `docs/KNOBS.md` enforced by a test, falsified variants not kept | `docs/KNOBS.md`, `tools/knob_inventory.py` |
+
+Final verification: `make test` PASS (all reference suites incl. PA2 0/6, KV8 0/54, AS1 0/384, ORF1 0/900, HA1 0/30);
+pytest 309 passed, 2 skipped; Compute Sanitizer clean on the PA2, AS1 and KV8 paths; an independent review found no
+correctness defects (three low findings fixed: PA2=0 under KV8, GPU selection via CUDA_VISIBLE_DEVICES and exact name
+match, header-hash docstring).
