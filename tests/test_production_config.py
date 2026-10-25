@@ -7,7 +7,9 @@ from runtime.production_config import (
 
 
 def test_known_artifact_has_measured_runtime_configuration():
+    from runtime.production_config import QWEN3_06B_SPEED_ARTIFACT
     assert accepted_environment(QWEN3_06B_ACCEPTED_ARTIFACT) == QWEN3_06B_ACCEPTED_ENV
+    assert accepted_environment(QWEN3_06B_SPEED_ARTIFACT) == QWEN3_06B_ACCEPTED_ENV
 
 
 def test_unknown_artifact_does_not_inherit_model_specific_flags():

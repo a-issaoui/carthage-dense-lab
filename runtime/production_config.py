@@ -24,7 +24,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import MutableMapping
 
-QWEN3_06B_ACCEPTED_ARTIFACT = "qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin"
+# Recommended Qwen3-0.6B artifact since 2026-10-25 (reports/CLAUDE_QUALITY_AUDIT.md): group-128 gate/up in 13
+# layers instead of all 28 - every quality gate passes (the all-layer version fails the task-accuracy CI gate) at
+# -0.6% decode speed. The all-layer artifact remains configured as the maximum-speed option.
+QWEN3_06B_ACCEPTED_ARTIFACT = "qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin"
+QWEN3_06B_SPEED_ARTIFACT = "qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin"
 QWEN3_06B_ACCEPTED_ENV = {
     "CARTHAGE_PAIR_SILUFUSE": "1",
     "CARTHAGE_O_RESFUSE": "1",
@@ -34,8 +38,16 @@ QWEN3_06B_ACCEPTED_ENV = {
 
 # header SHA-256 -> measured configuration
 ARTIFACT_CONFIGS = {
-    "18473533fa2df6a6ef0a75b7d846cce37f8c222144e7ef378e3209d0f90e512d": {
+    "96276c193f6ff32857861b3e3cb501515c11d3276c1e8b480c9ecdf076cf2cd8": {
         "name": QWEN3_06B_ACCEPTED_ARTIFACT,
+        "file_sha256": "d96a9ab98c0a51caab958323dad4689ee6747cd928f5a5ca31d3a937941b7755",
+        "env": QWEN3_06B_ACCEPTED_ENV,
+        "gpu_cc": "7.5",
+        "gpu_name": "GTX 1650",
+        "evidence": "reports/CLAUDE_QUALITY_AUDIT.md",
+    },
+    "18473533fa2df6a6ef0a75b7d846cce37f8c222144e7ef378e3209d0f90e512d": {
+        "name": QWEN3_06B_SPEED_ARTIFACT,
         "file_sha256": "cc172c26572135bd24ae15bd34c105d1f9e91c4e96f9cc148f364885c128ef34",
         "env": QWEN3_06B_ACCEPTED_ENV,
         "gpu_cc": "7.5",
