@@ -206,6 +206,32 @@ Before the register writer and the SM-derived part count, nsys at 128 tokens sho
 and +2.1 us for attention (`profiles/dt1/`). Those two changes halved the end-to-end short-context loss (x0.959 ->
 x0.980).
 
+### 4.5 Which half costs the GSM8K points: K or V
+
+`CARTHAGE_KV8_SIM=k|v|kv` (research knob) keeps the FP16 cache and readers but rounds each new K and / or V row through
+KV8's quantiser in place: same groups, fp16 scales and codes as the KV8 writer, checked bit for bit in
+`native/test_kv8_ref.cu`. Its WikiText-2 perplexity with K and V rounded is 24.8213, against 24.821 for the real KV8
+cache. GSM8K set C, paired against safe13 fp16 (33.4%):
+
+| Rounded | Accuracy | vs fp16 (paired 95% CI) | Answers lost / gained |
+| --- | ---: | --- | ---: |
+| V only | 34.0% | +0.6 [-1.6, +2.8] | 14 / 17 |
+| K only | 34.6% | +1.2 [-2.0, +4.4] | 29 / 35 |
+| K and V (simulated) | 31.2% | -2.2 [-5.2, +0.8] | 37 / 26 |
+| K and V (real KV8 + DT1, section 4.4) | 30.0% | -3.4 [-6.4, -0.4] | 39 / 22 |
+
+- Neither half alone costs accuracy. K rounding flips twice as many answers as V rounding, but in both directions.
+- Together the flips turn net negative. K+V simulated is below K only by -3.4 [-6.2, -0.6].
+- The real cache is not significantly worse than its simulation: -1.2 [-3.2, +0.8]. DT1's arithmetic is not implicated;
+  the loss is the quantisation of both tensors.
+- The true K+V effect is about -2 to -3 points, right at the -3.0 threshold. The single-run point estimate of -3.4 is
+  what fails.
+
+Consequence: the safe INT8 format is **fp16 K + INT8 V** (fewest flips, +0.6). It saves a quarter of the cache bytes
+instead of half. Estimated from the isolated kernels at 4K (DT1-KV8 65 us vs AS1 fp16 105 us per layer, both
+bandwidth-bound), this is about x1.1 decode at 4K and little below 2K. That is an estimate, not a measurement; the
+format is not built.
+
 ## 5. Next lever (not done)
 
 - The remaining short-context KV8 cost (2%) could be removed by fusing the cache writer into the q/k/v GEMV's tail.
