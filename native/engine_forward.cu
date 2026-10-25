@@ -234,24 +234,42 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
             if (!qdone) quantize(hin, S, H, cfg_.hadamard);
             debug_quant("attention_input_quant", 0, li, qa_, qxs_, qasum_, S, H);
             // step 5.2c M1: Q and K in one launch where they share bits / group (same activation, same per-column math)
-            const bool tri = !L.q.qh && !L.k.qh && !L.v.qh &&  // TRI1: q + k + v in one M = 1 launch (byte-identical)
+            // TRW1: tri + the cache writer below in one launch, where the writer would be one of the fused ones
+            // (per-head q / k norm or none; KV1 FP16, KV8 or KV8V cache). Not under stage debug: q / k are normalised
+            // in place before the projection records would be written.
+            const bool head_norm = cfg_.qk_head_norm && !cfg_.qk_norm && (kv8_ || f2c_);
+            const bool trw = trw1_ && trw_cnt_ && !stage_debug_ && S == 1 && !L.q.qh && !L.k.qh && !L.v.qh &&
+                             (head_norm || (!cfg_.qk_head_norm && !cfg_.qk_norm)) && (kv8_ || kv1_) &&
+                             launch_qlinear_tri_rope(L.q.bits, L.k.bits, L.v.bits, qa_, qxs_, qasum_, L.q.qw, L.q.scales,
+                                                     L.q.offsets, L.q.bias, qp_, L.q.n, L.k.qw, L.k.scales, L.k.offsets,
+                                                     L.k.bias, kp_, L.k.n, L.v.qw, L.v.scales, L.v.offsets, L.v.bias,
+                                                     vp_, L.v.n, S, L.q.k, L.k.k, L.v.k, L.q.group, L.k.group,
+                                                     L.v.group, head_norm ? L.q_norm : nullptr,
+                                                     head_norm ? L.k_norm : nullptr, cfg_.eps,
+                                                     local ? rope_cos_l_ : rope_cos_, local ? rope_sin_l_ : rope_sin_,
+                                                     slot_, pos_, q_, kc_[li], vc_[li], kv8_ ? ks_[li] : nullptr,
+                                                     kv8_ ? vs_[li] : nullptr, NH, KVH, D, max_len_,
+                                                     !kv8_ ? 0 : kv8v_ ? 2 : 1, trw_cnt_, st_);
+            if (trw1_ && !trw) refused("CARTHAGE_TRW1", 64u);
+            const bool tri = !trw && !L.q.qh && !L.k.qh && !L.v.qh &&  // TRI1: q + k + v in one M = 1 launch (byte-identical)
                              launch_qlinear_tri(L.q.bits, L.k.bits, L.v.bits, qa_, qxs_, qasum_, L.q.qw, L.q.scales, L.q.offsets,
                                                 L.q.bias, qp_, L.q.n, L.k.qw, L.k.scales, L.k.offsets, L.k.bias, kp_, L.k.n,
                                                 L.v.qw, L.v.scales, L.v.offsets, L.v.bias, vp_, L.v.n, S, L.q.k, L.k.k, L.v.k,
                                                 L.q.group, L.k.group, L.v.group, st_);
-            if (!tri && !launch_qlinear_pair(L.q.bits, L.k.bits, qa_, qxs_, qasum_, L.q.qw, L.q.scales,
+            if (!trw && !tri && !launch_qlinear_pair(L.q.bits, L.k.bits, qa_, qxs_, qasum_, L.q.qw, L.q.scales,
                                                        L.q.offsets, L.q.bias, qp_, L.q.n, L.k.qw, L.k.scales,
                                                        L.k.offsets, L.k.bias, kp_, L.k.n, S, L.q.k, L.k.k, L.q.group,
                                                        L.k.group, st_)) {
                 linear_q(L.q, qp_, S);
                 linear_q(L.k, kp_, S);
             }
-            if (!tri) refused("TRI1 fused q/k/v projection (bits / group / format)", 32u);
-            if (!tri) linear_q(L.v, vp_, S);
+            if (!trw && !tri) refused("TRI1 fused q/k/v projection (bits / group / format)", 32u);
+            if (!trw && !tri) linear_q(L.v, vp_, S);
             debug_half("q_projection", li, qp_, (size_t)S * L.q.n);
             debug_half("k_projection", li, kp_, (size_t)S * L.k.n);
             debug_half("v_projection", li, vp_, (size_t)S * L.v.n);
-            if (kv8_ && cfg_.qk_head_norm && !cfg_.qk_norm) {  // KV8: per-head q / k norm + RoPE + INT8 cache write
+            if (trw) {
+            } else if (kv8_ && cfg_.qk_head_norm && !cfg_.qk_norm) {  // KV8: per-head q / k norm + RoPE + INT8 cache write
                 launch_rope_kv8(qp_, kp_, vp_, L.q_norm, L.k_norm, cfg_.eps, local ? rope_cos_l_ : rope_cos_,
                                 local ? rope_sin_l_ : rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], ks_[li], vs_[li], S,
                                 NH, KVH, D, max_len_, !kv8v_, st_);

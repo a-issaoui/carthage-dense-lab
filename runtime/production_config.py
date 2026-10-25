@@ -38,6 +38,7 @@ QWEN3_06B_ACCEPTED_ENV = {
     "CARTHAGE_O_RESFUSE": "1",
     "CARTHAGE_D_RESFUSE": "1",
     "CARTHAGE_HEAD_ARGMAX": "1",
+    "CARTHAGE_TRW1": "1",  # 2026-10-25: x1.014 at context 128 / 1K (reports/performance/trw1_decode_ctx*.json)
 }
 
 # header SHA-256 -> measured configuration

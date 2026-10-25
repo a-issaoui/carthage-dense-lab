@@ -12,6 +12,7 @@ opt-in fusion that is part of a measured artifact configuration (runtime/product
 | `CARTHAGE_HEAD_ARGMAX` | `0` | W4 vocabulary head GEMV + greedy argmax (1 row) | `native/engine.h` |
 | `CARTHAGE_O_RESFUSE` | `0` | O projection + residual + post-attention RMSNorm + quantization (1 row, W4, N = 1024) | `native/engine.h` |
 | `CARTHAGE_PAIR_SILUFUSE` | `0` | gate/up pair GEMV + SiLU*up + quantization in one launch (1 row) | `native/engine.h` |
+| `CARTHAGE_TRW1` | `0` | q/k/v GEMV + per-head q/k norm, RoPE and KV-cache row write (FP16 KV1, KV8, KV8V) in one launch (1 row, byte-identical) | `native/engine.h` |
 
 ## production
 
