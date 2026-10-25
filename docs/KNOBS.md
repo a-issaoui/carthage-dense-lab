@@ -19,6 +19,7 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
+| `CARTHAGE_AS1` | `1` | split long-context one-row decode attention (pos >= 1024), byte-identical; 0 disables | `native/engine.h` |
 | `CARTHAGE_ATT_QFUSE` | `1` | one-row decode attention + O-projection quantizer in one launch | `native/engine.h` |
 | `CARTHAGE_F2` | `abc` | small fusions: a = silu_mul+quant, b = residual add + next norm, c = q/k norm + RoPE; 0 = none | `native/engine.h` |
 | `CARTHAGE_FUSE_NQ` | `1` | RMSNorm + activation quantization in one launch | `native/engine.h` |
@@ -41,6 +42,7 @@ opt-in research path kept for reproduction; not byte-identical or not a measured
 
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
+| `CARTHAGE_KV8` | `0` | INT8 KV cache (per token/head scales), tier 2: -22% VRAM at 4K but slower decode (instruction-bound kernel); see reports/CLAUDE_DECODE_PROFILE.md | `native/engine.h` |
 | `CARTHAGE_O19` | `0` | split long-context decode attention (G >= 4, pos >= 1024); not byte-identical | `native/engine.h` |
 | `CARTHAGE_O20` | `0` | MLA long-context decode attention; not byte-identical | `native/engine.h` |
 

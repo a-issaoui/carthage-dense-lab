@@ -277,6 +277,16 @@
       "class": "external",
       "default": "OpenMP",
       "doc": "CPU expert thread count"
+    },
+    "CARTHAGE_KV8": {
+      "class": "research",
+      "default": "0",
+      "doc": "INT8 KV cache (per token/head scales), tier 2: -22% VRAM at 4K but slower decode (instruction-bound kernel); see reports/CLAUDE_DECODE_PROFILE.md"
+    },
+    "CARTHAGE_AS1": {
+      "class": "production",
+      "default": "1",
+      "doc": "split long-context one-row decode attention (pos >= 1024), byte-identical; 0 disables"
     }
   }
 }

@@ -410,11 +410,26 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     // MLA: one latent cache per layer [NS, L, kv_lora_rank + qk_rope], no V cache
     const size_t kvn = mla ? (size_t)n_slots_ * max_len_ * (cfg_.kv_lora_rank + cfg_.qk_rope)
                            : (size_t)n_slots_ * cfg_.kv_heads * max_len_ * cfg_.head_dim;
+    if (kv8_) {  // refuse what the INT8 cache does not cover, before allocating it
+        bool windows = false;
+        for (int w : cfg_.windows) windows |= w > 0;
+        if (mla || windows || !kv1_ || o19_ || (cfg_.head_dim != 64 && cfg_.head_dim != 128))
+            throw std::runtime_error("CARTHAGE_KV8=1 needs dense attention without sliding windows, head_dim 64 / 128, "
+                                     "the KV1 layout and CARTHAGE_O19 off");
+    }
+    const size_t kv_elem = kv8_ ? 1 : 2;  // bytes per cached value
     for (int i = 0; i < cfg_.layers; ++i) {
         __half *k, *v = nullptr;
-        CK(cudaMalloc(&k, kvn * 2)); CK(cudaMemset(k, 0, kvn * 2));
-        if (!mla) { CK(cudaMalloc(&v, kvn * 2)); CK(cudaMemset(v, 0, kvn * 2)); }
+        CK(cudaMalloc(&k, kvn * kv_elem)); CK(cudaMemset(k, 0, kvn * kv_elem));
+        if (!mla) { CK(cudaMalloc(&v, kvn * kv_elem)); CK(cudaMemset(v, 0, kvn * kv_elem)); }
         kc_.push_back(k); vc_.push_back(v);
+        if (kv8_) {
+            const size_t ns = kvn / cfg_.head_dim;  // one scale per (slot, kv head, position)
+            __half *a, *b;
+            CK(cudaMalloc(&a, ns * 2)); CK(cudaMemset(a, 0, ns * 2));
+            CK(cudaMalloc(&b, ns * 2)); CK(cudaMemset(b, 0, ns * 2));
+            ks_.push_back(a); vs_.push_back(b);
+        }
     }
     size_t iw = std::max((size_t)cfg_.intermediate, (size_t)cfg_.moe_inter);  // round-2 C1: the widest MLP any layer runs
     for (const auto& L : layers_) iw = std::max(iw, (size_t)L.sh_gate.n);  // (shared expert can exceed intermediate)
@@ -537,6 +552,12 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         CK(cudaMemset(resfuse_cnt_, 0, 4));
         CK(cudaDeviceSynchronize());
     }
+    if (as1_ && !mla) {  // AS1 scratch: per-warp states of every head + self-resetting per-head tickets
+        al((void**)&as1_scr_, (size_t)as1_scratch_floats(cfg_.heads) * 4);
+        al((void**)&as1_cnt_, (size_t)cfg_.heads * 4);
+        CK(cudaMemset(as1_cnt_, 0, (size_t)cfg_.heads * 4));
+        CK(cudaDeviceSynchronize());
+    }
     if (head_argmax_) {
         al((void**)&head_argmax_cnt_, 4);
         CK(cudaMemset(head_argmax_cnt_, 0, 4));
@@ -552,13 +573,15 @@ void Engine::release() {
     for (auto& g : graphs_) cudaGraphExecDestroy(g.second);
     for (auto* p : kc_) cudaFree(p);
     for (auto* p : vc_) cudaFree(p);
+    for (auto* p : ks_) cudaFree(p);
+    for (auto* p : vs_) cudaFree(p);
     for (void* p : {(void*)x_, (void*)h_, (void*)y_, (void*)qp_, (void*)kp_, (void*)vp_, (void*)q_, (void*)att_,
                     (void*)g_, (void*)u_, (void*)m_, (void*)logits_, (void*)logits32_, (void*)qa_, (void*)qxs_, (void*)qasum_,
                     (void*)rows_dev_, (void*)argmax_, (void*)am_pv_, (void*)am_pi_, (void*)mqa_, (void*)mq_, (void*)mkv_,
                     (void*)mc_, (void*)expert_buf_, (void*)probs_, (void*)ridx_, (void*)rw_, (void*)meta_, (void*)moe_h_,
                     (void*)moe_y_, (void*)moe_out_, (void*)moe_y16_, (void*)sg_, arena_, (void*)emb_qw_dev_,
                     (void*)emb_sc_dev_, (void*)emb_iota_, (void*)o19_part_, (void*)o20_scratch_,
-                    (void*)qa2_, (void*)qxs2_, (void*)qasum2_, (void*)silu_cnt_, (void*)resfuse_cnt_,
+                    (void*)qa2_, (void*)qxs2_, (void*)qasum2_, (void*)silu_cnt_, (void*)resfuse_cnt_, (void*)as1_scr_, (void*)as1_cnt_,
                     (void*)head_argmax_cnt_})
         if (p) cudaFree(p);
     for (void* p : {(void*)host_meta_, (void*)host_rw_, (void*)host_ridx_, (void*)host_moe_, (void*)hg1_flag_, (void*)host_brow_,
