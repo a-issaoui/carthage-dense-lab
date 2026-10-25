@@ -309,10 +309,43 @@ Decode speed, paired, final code (`reports/performance/kv8v_wave_decode_ctx*.jso
 KV8V now breaks even at 1K and wins from there. The remaining 2.3% at 128 is the KV8 writer (+1.0 us per layer
 against the fp16 writer's 2.8 us; the exact division and group-max shuffle) and single-part DT1 (+0.7 us).
 
+### 4.8 Short-context decode: where the time goes (measured, nothing changed)
+
+Context 128, safe13, fp16 cache, nsys: 2,712 us of GPU time per token, and the graph adds about 40 us of gaps. Per
+kernel, Nsight Compute (isolated, cold L2) against a plain streaming read of the same bytes on this GPU (24 rotating
+buffers, back to back: 1.2 MB 8.2 us, 1.8 MB 11.3 us, 2.4 MB 14.6 us; about 1.7 us fixed plus about 190 GB/s):
+
+| Kernel (calls per token) | Bytes | Time (ncu) | Throughput | In graph (nsys) | Stream floor |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| head + argmax (1) | 80.3 MB | 448 us | 179 GB/s, 94% of peak | 444 us | at the floor |
+| q/k/v fused, `tri<8>` / `tri<4>` (15 / 13) | 2.87 / 2.38 MB | 22.1 / 19.0 us | 130 / 125 GB/s | 19.1 / 16.0 us | about 17 / 14.6 us |
+| gate/up + SiLU (28) | 3.4 - 3.6 MB | 28.4 us | 122 GB/s | 25.0 us | about 20.5 us |
+| o-proj + residual + norm (28) | 1.20 MB | 14.1 us | 85 GB/s | 13.2 us avg (both) | about 8.3 us |
+| down-proj + residual + norm (28) | 1.79 MB | 18.1 us | 99 GB/s | | about 11.3 us |
+
+The marginal bandwidth between shapes is 145 - 160 GB/s, so the inner loop streams well. The loss is per launch. The
+o/down kernel (32 blocks of 32 columns for N = 1,024) runs 55% of warps active with 59% of stalls on long scoreboard,
+so it is latency-bound for lack of warps. Gate/up runs 85% active, 52% long scoreboard and 11% LSU throttle.
+
+Tried, reverted:
+- GP1, a register prefetch of the next chunk's weight words and the next group's scales and offsets in the one-row
+  GEMV body. It was byte-identical (all GEMV references 0 mismatches), but slower: gate/up 25.0 -> 29.1 us,
+  q/k/v 19.1 -> 20.4 / 16.0 -> 17.8 us, o/down 13.2 -> 13.1 us. More loads per warp feed an LSU queue that is
+  already throttling.
+- KV8 writer with named barriers, so the V warp skips the norm's barriers and runs alongside it. It was bit-identical
+  (0/144, racecheck and synccheck clean), but no faster: KV8V 3.80 -> 3.90 us, KV8 4.43 -> 4.92 us. ncu: the same
+  instruction count as the fp16 writer (30.6K vs 30.2K); the gap is latency (long scoreboard 29% vs 22%).
+
+The open lever is the o/down GEMV's parallelism, about 3.5 us above the stream floor on each of 56 launches, roughly
+6% of a token. More warps per output column means a finer split over K, which changes the fp32 summation order of
+every o-proj and down-proj: tier 2, the full gate suite.
+
 ## 5. Next lever (not done)
 
 - The remaining short-context KV8 cost (2%) could be removed by fusing the cache writer into the q/k/v GEMV's tail.
-- KV8V's last 2.3% at short context: a writer fused into the q/k/v GEMV's tail, as for KV8.
+- KV8V's last 2.3% at short context: a writer fused into the q/k/v GEMV's tail, as for KV8. Reordering the writer
+  alone did not help (section 4.8).
+- Short-context decode: the o/down GEMV's warp count (section 4.8), about 6% of a token, tier 2.
 - On the fp16 cache, AS1 already runs at about 85% of DRAM bandwidth in isolation; the remaining long-context lever
   there is fewer bytes per position, which is what KV8 provides.
 
