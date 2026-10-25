@@ -83,11 +83,47 @@ def extract(text):
         return None
 
 
+EXT = ROOT / "data/quality/gsm8k_ext.json"
+EXT_REV = "740312add88f781978c0658806c59bc2815b9866"  # openai/gsm8k dataset commit
+EXT_URL = "https://huggingface.co/datasets/openai/gsm8k/resolve/{rev}/main/{split}-00000-of-00001.parquet"
+
+
+def build_ext(n=500, seed=20261025):
+    """Set C: n further test items from a pinned dataset commit, disjoint from the pinned A / B items, same prompt
+    format (the same 4 train shots). Added 2026-10-25: 100 paired items give +-9 point CIs, too wide to rank recipes.
+    Verifies that the pinned A / B prompts are reproduced exactly from this commit before writing anything."""
+    import io
+    import urllib.request
+    import pyarrow.parquet as pq
+    tables = {}
+    for split in ("train", "test"):
+        with urllib.request.urlopen(EXT_URL.format(rev=EXT_REV, split=split), timeout=120) as r:
+            tables[split] = pq.read_table(io.BytesIO(r.read())).to_pylist()
+    shots = "".join(f"Question: {tables['train'][i]['question']}\nAnswer: {clean(tables['train'][i]['answer'])}\n\n"
+                    for i in range(N_SHOTS))
+    pinned = json.loads(DATA.read_bytes())
+    for it in pinned["A"] + pinned["B"]:
+        t = tables["test"][it["i"]]
+        if shots + f"Question: {t['question']}\nAnswer:" != it["prompt"] or gold(t["answer"]) != it["gold"]:
+            sys.exit(f"dataset commit does not reproduce pinned item {it['i']}")
+    used = {it["i"] for it in pinned["A"] + pinned["B"]}
+    rest = [i for i in range(len(tables["test"])) if i not in used]
+    idx = sorted(np.random.default_rng(seed).choice(len(rest), n, replace=False).tolist())
+    items = [{"i": rest[j], "prompt": shots + f"Question: {tables['test'][rest[j]]['question']}\nAnswer:",
+              "gold": gold(tables["test"][rest[j]]["answer"])} for j in idx]
+    data = (json.dumps({"C": items, "source": f"openai/gsm8k@{EXT_REV} main", "seed": seed}, indent=1, sort_keys=True)
+            + "\n").encode()
+    EXT.write_bytes(data)
+    EXT.with_suffix(".sha256").write_text(hashlib.sha256(data).hexdigest() + "\n")
+    print(f"pinned {n} extension items (set C) -> {EXT}")
+
+
 def run(tag, cbin, S):
     from transformers import AutoTokenizer
-    raw = DATA.read_bytes()  # read ONCE: the verified bytes are the ones used (Codex 45 #3)
+    src = EXT if S == "C" else DATA
+    raw = src.read_bytes()  # read ONCE: the verified bytes are the ones used (Codex 45 #3)
     sha = hashlib.sha256(raw).hexdigest()
-    if sha != DATA.with_suffix(".sha256").read_text().strip():
+    if sha != src.with_suffix(".sha256").read_text().strip():
         sys.exit("gsm8k items changed since pinning")
     items = json.loads(raw)[S]
     tok = AutoTokenizer.from_pretrained(quality.TOKENIZERS[quality.model_family(cbin)], local_files_only=True)
@@ -141,6 +177,8 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "build":
         build()
+    elif cmd == "build-ext":
+        build_ext()
     elif cmd == "run":
         run(*sys.argv[2:5])
     elif cmd == "delta":

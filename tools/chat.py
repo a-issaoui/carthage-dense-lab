@@ -15,7 +15,7 @@ from runtime.native_dense import NativeDense  # noqa: E402
 from runtime.production_config import apply_accepted_environment  # noqa: E402
 
 
-DEFAULT_MODEL = ROOT / "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin"
+DEFAULT_MODEL = ROOT / "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin"
 DEFAULT_TOKENIZER = ROOT / "models/hf/Qwen3-0.6B"
 IM_END_TOKEN = 151645
 
