@@ -2,10 +2,12 @@
 //
 // At long context the decode step is dominated by reading the FP16 KV cache: Qwen3-0.6B reads 16.8 MB of K+V per layer
 // per token at a 4,096 context (NCU: exactly one pass, the GQA second read already hits L2), more than its weights.
-// KV8 stores each cache row (one position of one kv head) as int8 codes with one fp16 scale for K and one for V:
-//   code = clamp(rint(y / s), -127, 127),  s = fp16(absmax(row) / 127)   (symmetric, per token and head)
-// in the KV1-permuted row layout (dim d at (d % 32) * (D / 32) + d / 32), so a lane's codes are contiguous. Readers
-// (decode_attention_kv8*, PA2's tile loader) dequantise code * s to fp16 and keep their fp16/fp32 arithmetic.
+// KV8 stores each cache row (one position of one kv head) as int8 codes in the KV1-permuted row layout (dim d at
+// (d % 32) * (D / 32) + d / 32), with one fp16 scale per KV8_GROUP = 32 consecutive stored elements (carthage_kv8.cuh):
+//   code = clamp(rint(y / s), -127, 127),  s = fp16(absmax(group) / 127)   (symmetric, per token, head and group)
+// One scale per whole row (the first version) cost 0.028 nats and 1.1 task points on Qwen3-0.6B (reports/
+// CLAUDE_DECODE_PROFILE.md); groups of 32 stored values bound the step by the group's own absmax instead of the row's.
+// Readers (decode_attention_kv8*, PA2's tile loader, DT1) dequantise with the group's scale.
 //
 // The writers below repeat rope_kv_body / rope_kv_norm_body (native/ops.cu) exactly - same fp16 expressions and, for
 // the norm, the same 256-thread reduction order - so q (written to qo) and the pre-quantisation K / V values are
@@ -15,30 +17,43 @@
 #include <cuda_fp16.h>
 #include <stdint.h>
 
+#include <stdexcept>
+
+#include "carthage_kv8.cuh"
+
 namespace {
 
 __device__ __forceinline__ int kv1_col(int d, int D) { return (d & 31) * (D >> 5) + (d >> 5); }
 
-// quantises one row held in shared memory (fp32 values, D <= 256) into the int8 cache row + its fp16 scale
-__device__ __forceinline__ void quant_row(const float* vals, int D, int8_t* row, __half* scale_out) {
-    __shared__ float wmax[8];
+// quantises one row (D <= 256, D % 32 == 0) held by one warp: lane l holds dims l + 32 i (i < n = D / 32), i.e. the
+// stored elements n l .. n l + n - 1 of the KV1 row, so stored group g = j / KV8_GROUP is lanes g LPG .. g LPG + LPG - 1
+// (LPG = KV8_GROUP / n): per group s = fp16(absmax / 127), code = clamp(rint(x / s), -127, 127). At D = 128 lane l's
+// codes are the contiguous bytes 4 l .. 4 l + 3 of the row: one 32-bit store.
+__device__ __forceinline__ void quant_vals_warp(const float (&x)[8], int D, int8_t* row, __half* scale_out) {
+    const int lane = threadIdx.x & 31, n = D >> 5;
     float m = 0.f;
-    for (int d = threadIdx.x; d < D; d += blockDim.x) m = fmaxf(m, fabsf(vals[d]));
 #pragma unroll
-    for (int o = 16; o > 0; o >>= 1) m = fmaxf(m, __shfl_xor_sync(0xffffffffu, m, o));
-    if ((threadIdx.x & 31) == 0) wmax[threadIdx.x >> 5] = m;
-    __syncthreads();
-    float amax = 0.f;
-    for (int w = 0; w < (int)(blockDim.x >> 5); ++w) amax = fmaxf(amax, wmax[w]);
-    const __half sh = __float2half(amax / 127.f);
+    for (int i = 0; i < 8; ++i)
+        if (i < n) m = fmaxf(m, fabsf(x[i]));
+    const int lpg = KV8_GROUP / n;  // lanes per scale group
+#pragma unroll
+    for (int o = 16; o > 0; o >>= 1)
+        if (o < lpg) m = fmaxf(m, __shfl_xor_sync(0xffffffffu, m, o));
+    const __half sh = __float2half(m / 127.f);
     const float s = __half2float(sh);
-    for (int d = threadIdx.x; d < D; d += blockDim.x) {
-        int c = 0;
-        if (s > 0.f) c = max(-127, min(127, __float2int_rn(vals[d] / s)));
-        row[kv1_col(d, D)] = (int8_t)c;
+    int c[8];
+#pragma unroll
+    for (int i = 0; i < 8; ++i)
+        if (i < n) c[i] = s > 0.f ? max(-127, min(127, __float2int_rn(x[i] / s))) : 0;
+    if (n == 4) {
+        reinterpret_cast<uint32_t*>(row)[lane] = (uint32_t)(c[0] & 255) | (uint32_t)(c[1] & 255) << 8 |
+                                                 (uint32_t)(c[2] & 255) << 16 | (uint32_t)(c[3] & 255) << 24;
+    } else {
+#pragma unroll
+        for (int i = 0; i < 8; ++i)
+            if (i < n) row[kv1_col(lane + 32 * i, D)] = (int8_t)c[i];
     }
-    if (threadIdx.x == 0) *scale_out = sh;
-    __syncthreads();  // wmax / vals may be reused by the caller
+    if (lane % lpg == 0) scale_out[lane / lpg] = sh;
 }
 
 template <bool NORM>
@@ -75,23 +90,45 @@ __global__ void __launch_bounds__(256) rope_kv8_kernel(__half* qp, __half* kp, c
     const int64_t p = pos[s];
     const __half* cr = cosT + p * D;
     const __half* sr = sinT + p * D;
-    __shared__ float rowv[256];
-    for (int d = threadIdx.x; d < D; d += blockDim.x) {
-        const __half x = xr[d];
-        const __half rot = d < half ? __hneg(xr[d + half]) : xr[d - half];
-        const __half a = __float2half(__half2float(x) * __half2float(cr[d]));
-        const __half b = __float2half(__half2float(rot) * __half2float(sr[d]));
-        const __half y = __float2half(__half2float(a) + __half2float(b));
-        if (is_q) qo[((size_t)s * H + h) * D + d] = y;
-        else rowv[d] = __half2float(y);
+    if (is_q) {  // block-uniform
+        for (int d = threadIdx.x; d < D; d += blockDim.x) {
+            const __half x = xr[d];
+            const __half rot = d < half ? __hneg(xr[d + half]) : xr[d - half];
+            const __half a = __float2half(__half2float(x) * __half2float(cr[d]));
+            const __half b = __float2half(__half2float(rot) * __half2float(sr[d]));
+            qo[((size_t)s * H + h) * D + d] = __float2half(__half2float(a) + __half2float(b));
+        }
+        return;
     }
-    if (is_q) return;  // block-uniform
-    __syncthreads();
+    // KV block: warp 0 ropes + quantises the K row in registers - lane l holds dims l + 32 i and, D % 64 == 0, their
+    // RoPE partners d +- D / 2 = l + 32 (i +- n / 2) too - while warp 1 quantises the V row; no shared round trip and
+    // no barrier after the norm. The K values are the rope loop's fp16 expressions above, element for element.
+    const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31, n = D >> 5;
+    if (warp > 1) return;
     const size_t r = ((size_t)slot[s] * KVH + h) * L + p;
-    quant_row(rowv, D, kc + r * D, ksc + r);
-    for (int d = threadIdx.x; d < D; d += blockDim.x) rowv[d] = __half2float(vp[((size_t)s * KVH + h) * D + d]);
-    __syncthreads();
-    quant_row(rowv, D, vc + r * D, vsc + r);
+    float y[8];
+    if (warp == 0) {
+        __half xk[8];
+#pragma unroll
+        for (int i = 0; i < 8; ++i)
+            if (i < n) xk[i] = xr[lane + 32 * i];
+#pragma unroll
+        for (int i = 0; i < 8; ++i)
+            if (i < n) {
+                const int d = lane + 32 * i;
+                const __half rot = d < half ? __hneg(xk[i + n / 2]) : xk[i - n / 2];
+                const __half a = __float2half(__half2float(xk[i]) * __half2float(cr[d]));
+                const __half b = __float2half(__half2float(rot) * __half2float(sr[d]));
+                y[i] = __half2float(__float2half(__half2float(a) + __half2float(b)));
+            }
+        quant_vals_warp(y, D, kc + r * D, ksc + r * (D / KV8_GROUP));
+    } else {
+        const __half* vr = vp + ((size_t)s * KVH + h) * D;
+#pragma unroll
+        for (int i = 0; i < 8; ++i)
+            if (i < n) y[i] = __half2float(vr[lane + 32 * i]);
+        quant_vals_warp(y, D, vc + r * D, vsc + r * (D / KV8_GROUP));
+    }
 }
 
 }  // namespace
@@ -101,6 +138,7 @@ void launch_rope_kv8(__half* qp, __half* kp, const __half* vp, const __half* qn,
                      const __half* cosT, const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
                      void* kc, void* vc, __half* ksc, __half* vsc, int S, int H, int KVH, int D, int L,
                      cudaStream_t st) {
+    if (D != 64 && D != 128) throw std::runtime_error("launch_rope_kv8: head_dim must be 64 or 128");
     const dim3 grid(S, H + KVH);
     if (qn && kn)
         rope_kv8_kernel<true><<<grid, 256, 0, st>>>(qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo,

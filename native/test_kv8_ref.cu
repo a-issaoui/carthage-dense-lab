@@ -21,18 +21,23 @@ template <class T> static T* up(const std::vector<T>& h) { T* p; CK(cudaMalloc(&
 template <class T> static std::vector<T> down(const T* d, size_t n) { std::vector<T> h(n); CK(cudaMemcpy(h.data(), d, n * sizeof(T), cudaMemcpyDeviceToHost)); return h; }
 template <class T> static bool same(const std::vector<T>& a, const std::vector<T>& b) { return a.size() == b.size() && !memcmp(a.data(), b.data(), a.size() * sizeof(T)); }
 
-// CPU reference quantiser of one logical row (dims in natural order) -> codes in KV1 order + fp16 scale
+// CPU reference quantiser of one logical row (dims in natural order) -> codes in KV1 order + D / KV8_GROUP fp16 scales,
+// one per KV8_GROUP consecutive STORED (permuted) elements
 static void quant_ref(const float* x, int D, int8_t* row, __half* sc) {
-    float amax = 0.f;
-    for (int d = 0; d < D; ++d) amax = std::max(amax, std::fabs(x[d]));
-    const __half sh = __float2half(amax / 127.f);
-    const float s = __half2float(sh);
-    for (int d = 0; d < D; ++d) {
-        int c = 0;
-        if (s > 0.f) c = std::max(-127, std::min(127, (int)std::nearbyint(x[d] / s)));
-        row[(d % 32) * (D / 32) + d / 32] = (int8_t)c;
+    std::vector<float> st(D);
+    for (int d = 0; d < D; ++d) st[(d % 32) * (D / 32) + d / 32] = x[d];
+    for (int g = 0; g < D / KV8_GROUP; ++g) {
+        float amax = 0.f;
+        for (int j = g * KV8_GROUP; j < (g + 1) * KV8_GROUP; ++j) amax = std::max(amax, std::fabs(st[j]));
+        const __half sh = __float2half(amax / 127.f);
+        const float s = __half2float(sh);
+        for (int j = g * KV8_GROUP; j < (g + 1) * KV8_GROUP; ++j) {
+            int c = 0;
+            if (s > 0.f) c = std::max(-127, std::min(127, (int)std::nearbyint(st[j] / s)));
+            row[j] = (int8_t)c;
+        }
+        sc[g] = sh;
     }
-    *sc = sh;
 }
 
 int main() {
@@ -60,7 +65,8 @@ int main() {
                 for (int i = 0; i < M; ++i) ps[i] = p0 + i;
                 std::vector<__half> zc(cn), zq((size_t)M * H * D);
                 std::vector<int8_t> z8(cn);
-                std::vector<__half> zs(rows);
+                const int NG = D / KV8_GROUP;
+                std::vector<__half> zs(rows * NG);
                 __half *kc16 = up(zc), *vc16 = up(zc), *qo16 = up(zq), *qo8 = up(zq), *ks = up(zs), *vs = up(zs);
                 int8_t *kc8 = up(z8), *vc8 = up(z8);
                 __half *qpA = up(qp), *kpA = up(kp), *qpB = up(qp), *kpB = up(kp), *dvp = up(vp);
@@ -76,7 +82,7 @@ int main() {
                 {   // codes / scales vs the CPU quantiser on the fp16 writer's rows
                     const auto k16 = down(kc16, cn), v16 = down(vc16, cn);
                     const auto k8 = down(kc8, cn), v8 = down(vc8, cn);
-                    const auto kss = down(ks, rows), vss = down(vs, rows);
+                    const auto kss = down(ks, rows * NG), vss = down(vs, rows * NG);
                     int wrong = 0;
                     for (int i = 0; i < M; ++i)
                         for (int h = 0; h < KVH; ++h) {
@@ -86,11 +92,11 @@ int main() {
                                 std::vector<float> x(D);
                                 for (int d = 0; d < D; ++d) x[d] = __half2float(src[r * D + (d % 32) * E + d / 32]);
                                 std::vector<int8_t> row(D);
-                                __half sc;
-                                quant_ref(x.data(), D, row.data(), &sc);
+                                std::vector<__half> sc(NG);
+                                quant_ref(x.data(), D, row.data(), sc.data());
                                 const auto& got = which ? v8 : k8;
                                 const auto& gs = which ? vss : kss;
-                                if (memcmp(row.data(), got.data() + r * D, D) || memcmp(&sc, &gs[r], 2)) ++wrong;
+                                if (memcmp(row.data(), got.data() + r * D, D) || memcmp(sc.data(), &gs[r * NG], 2 * NG)) ++wrong;
                             }
                         }
                     if (wrong) { printf("FAIL codes D %d H %d KVH %d norm %d: %d rows\n", D, H, KVH, norm, wrong); ++bad; }
@@ -101,13 +107,13 @@ int main() {
 
                 // ---- readers: random int8 cache + scales vs the fp16 kernels on its dequantisation ------------
                 std::vector<int8_t> c8k(cn), c8v(cn);
-                std::vector<__half> sk(rows), sv(rows), dk(cn), dv(cn);
+                std::vector<__half> sk(rows * NG), sv(rows * NG), dk(cn), dv(cn);
                 for (size_t i = 0; i < cn; ++i) { c8k[i] = (int8_t)((int)(rng() % 255) - 127); c8v[i] = (int8_t)((int)(rng() % 255) - 127); }
-                for (size_t r = 0; r < rows; ++r) { sk[r] = __float2half(0.002f + 0.03f * (rng() % 1000) / 1000.f); sv[r] = __float2half(0.002f + 0.03f * (rng() % 1000) / 1000.f); }
+                for (size_t r = 0; r < rows * NG; ++r) { sk[r] = __float2half(0.002f + 0.03f * (rng() % 1000) / 1000.f); sv[r] = __float2half(0.002f + 0.03f * (rng() % 1000) / 1000.f); }
                 for (size_t r = 0; r < rows; ++r)
                     for (int j = 0; j < D; ++j) {
-                        dk[r * D + j] = __float2half((float)c8k[r * D + j] * __half2float(sk[r]));
-                        dv[r * D + j] = __float2half((float)c8v[r * D + j] * __half2float(sv[r]));
+                        dk[r * D + j] = __float2half((float)c8k[r * D + j] * __half2float(sk[r * NG + j / KV8_GROUP]));
+                        dv[r * D + j] = __float2half((float)c8v[r * D + j] * __half2float(sv[r * NG + j / KV8_GROUP]));
                     }
                 int8_t *gk8 = up(c8k), *gv8 = up(c8v);
                 __half *gsk = up(sk), *gsv = up(sv), *gdk = up(dk), *gdv = up(dv);

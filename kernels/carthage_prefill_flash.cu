@@ -25,6 +25,9 @@
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
+#include <type_traits>
+
+#include "carthage_kv8.cuh"
 
 namespace {
 
@@ -68,7 +71,7 @@ __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
     const __half* vb = v + base;
     const int8_t* kb8 = reinterpret_cast<const int8_t*>(k) + base;  // KV8: byte rows, per-position scales
     const int8_t* vb8 = reinterpret_cast<const int8_t*>(v) + base;
-    const size_t sbase = ((size_t)sl * KVH + kvh) * Tmax;
+    const size_t sbase = ((size_t)sl * KVH + kvh) * Tmax;  // KV8: row index of position 0
 
     // Q^T tile (q's fp16 values, unscaled); consecutive threads take consecutive vectors (conflict-free transposed
     // stores). Vectors of rows past the pass are zero and never written back.
@@ -94,38 +97,58 @@ __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
         for (int j = 0; j < 2 * DP; ++j) acc[i][j] = 0.f;
     }
 
+    // PA2b (2026-10-25): the next tile's K / V words are fetched into registers right after the current tile is staged,
+    // so their DRAM latency overlaps this tile's arithmetic (one block per SM: nothing else hides it). The words, their
+    // conversion and the shared-memory stores are the single-buffered loop's -> byte-identical output.
+    constexpr int NLD = PA2_BK * D / 4 / (32 * PA2_WARPS);  // 4-element K / V loads per thread per tile
+    static_assert(PA2_BK * D / 4 % (32 * PA2_WARPS) == 0, "whole loads per thread");
+    using Raw = typename std::conditional<Q8, uint32_t, uint2>::type;
+    Raw kraw[NLD], vraw[NLD];
+    float ksr[NLD], vsr[NLD];  // Q8: the rows' scales
+    auto fetch = [&](int t0) {
+#pragma unroll
+        for (int n = 0; n < NLD; ++n) {
+            const int i = tid + 32 * PA2_WARPS * n;
+            const int c = i / (D / 4), j = (i % (D / 4)) * 4, t = t0 + c;
+            memset(&kraw[n], 0, sizeof(Raw));
+            memset(&vraw[n], 0, sizeof(Raw));
+            ksr[n] = 0.f; vsr[n] = 0.f;
+            if (t <= tmax) {
+                if constexpr (Q8) {
+                    kraw[n] = *reinterpret_cast<const uint32_t*>(kb8 + (size_t)t * D + j);
+                    vraw[n] = *reinterpret_cast<const uint32_t*>(vb8 + (size_t)t * D + j);
+                    ksr[n] = __half2float(ksc[(sbase + t) * (D / KV8_GROUP) + j / KV8_GROUP]);
+                    vsr[n] = __half2float(vsc[(sbase + t) * (D / KV8_GROUP) + j / KV8_GROUP]);
+                } else {
+                    kraw[n] = *reinterpret_cast<const uint2*>(kb + (size_t)t * D + j);
+                    vraw[n] = *reinterpret_cast<const uint2*>(vb + (size_t)t * D + j);
+                }
+            }
+        }
+    };
+    fetch(0);
+
     for (int t0 = 0; t0 <= tmax; t0 += PA2_BK) {
         __syncthreads();  // previous tile's P / V readers are done (and Qh is complete on the first pass)
-        // K / V rows t0 .. t0 + 63 -> shared, 4 halves (8 bytes) per load. With KV1 and EPL == 4 the halves at storage
-        // index j = 4 m hold dims m, m + 32, m + 64, m + 96, so consecutive lanes write consecutive banks.
-        for (int i = tid; i < PA2_BK * D / 4; i += blockDim.x) {
-            const int c = i / (D / 4), j = (i % (D / 4)) * 4, t = t0 + c;
+        // K / V rows t0 .. t0 + 63 -> shared, 4 elements per load. With KV1 and EPL == 4 the halves at storage index
+        // j = 4 m hold dims m, m + 32, m + 64, m + 96, so consecutive lanes write consecutive banks.
+#pragma unroll
+        for (int n = 0; n < NLD; ++n) {
+            const int i = tid + 32 * PA2_WARPS * n;
+            const int c = i / (D / 4), j = (i % (D / 4)) * 4;
             __half kh[4], vh[4];
             if constexpr (Q8) {  // 4 int8 codes per load, dequantised with the row's scale
-                uint32_t kraw = 0u, vraw = 0u;
-                float ks = 0.f, vs = 0.f;
-                if (t <= tmax) {
-                    kraw = *reinterpret_cast<const uint32_t*>(kb8 + (size_t)t * D + j);
-                    vraw = *reinterpret_cast<const uint32_t*>(vb8 + (size_t)t * D + j);
-                    ks = __half2float(ksc[sbase + t]);
-                    vs = __half2float(vsc[sbase + t]);
-                }
                 int8_t kc8[4], vc8[4];
-                memcpy(kc8, &kraw, 4);
-                memcpy(vc8, &vraw, 4);
+                memcpy(kc8, &kraw[n], 4);
+                memcpy(vc8, &vraw[n], 4);
 #pragma unroll
                 for (int e = 0; e < 4; ++e) {
-                    kh[e] = __float2half((float)kc8[e] * ks);
-                    vh[e] = __float2half((float)vc8[e] * vs);
+                    kh[e] = __float2half((float)kc8[e] * ksr[n]);
+                    vh[e] = __float2half((float)vc8[e] * vsr[n]);
                 }
             } else {
-                uint2 kraw = make_uint2(0u, 0u), vraw = make_uint2(0u, 0u);
-                if (t <= tmax) {
-                    kraw = *reinterpret_cast<const uint2*>(kb + (size_t)t * D + j);
-                    vraw = *reinterpret_cast<const uint2*>(vb + (size_t)t * D + j);
-                }
-                memcpy(kh, &kraw, 8);
-                memcpy(vh, &vraw, 8);
+                memcpy(kh, &kraw[n], 8);
+                memcpy(vh, &vraw[n], 8);
             }
 #pragma unroll
             for (int e = 0; e < 4; ++e) {
@@ -136,6 +159,7 @@ __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
             }
         }
         __syncthreads();
+        if (t0 + PA2_BK <= tmax) fetch(t0 + PA2_BK);
 
         // scores of the warp's 8 vectors against key columns lane and lane + 32
         float s0[PA2_VPW], s1[PA2_VPW];

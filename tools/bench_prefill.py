@@ -9,6 +9,9 @@ caller sets them; per-process GPU telemetry, hashes and raw rows are retained.
 
     python3 tools/bench_prefill.py models/cbin/MODEL.cbin --variant pa1:CARTHAGE_PA2=0 --variant pa2:CARTHAGE_PA2=1 \\
         --lengths 128,512,1024,2048,4096 --runs 5 --out reports/performance/pa2_prefill_ab.json
+
+A variant value BINARY=PATH runs that carthage-native build instead of build/carthage-native (A/B of a code change
+with no runtime flag, e.g. a build of the previous commit); its SHA-256 is recorded.
 """
 
 from __future__ import annotations
@@ -46,8 +49,8 @@ def parse_variant(spec: str) -> tuple[str, dict[str, str]]:
     values = {}
     for item in filter(None, assignments.split(",")):
         key, eq, value = item.partition("=")
-        if not eq or not key.startswith("CARTHAGE_"):
-            raise ValueError(f"bad variant assignment {item!r}; only CARTHAGE_*=... is allowed")
+        if not eq or not (key.startswith("CARTHAGE_") or key == "BINARY"):
+            raise ValueError(f"bad variant assignment {item!r}; only CARTHAGE_*=... or BINARY=... is allowed")
         values[key] = value
     return name, values
 
@@ -79,9 +82,12 @@ def main() -> None:
     command = [str(exe), "prefillprof", str(model), args.lengths, str(args.inner_reps), str(args.chunk)]
 
     def run(values: dict[str, str]) -> tuple[list[dict], dict, dict]:
+        values = dict(values)
+        binary = values.pop("BINARY", None)
         env = launch_env(model, os.environ, values)
         before = gpu_telemetry()
-        out = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout
+        cmd = [str(Path(binary).resolve()), *command[1:]] if binary else command
+        out = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout
         rows = [json.loads(line) for line in out.splitlines() if line.startswith("{")]
         if [r["S"] for r in rows] != lengths:
             raise RuntimeError(f"unexpected prefillprof output:\n{out}")
@@ -91,7 +97,9 @@ def main() -> None:
         "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(), "command": command,
         "model_sha256": sha256(model), "native_sha256": sha256(exe), "runs": args.runs, "seed": args.seed,
         "measuring_lock_held": not unlocked,
-        "variants": [{"name": n, "environment": carthage_env(launch_env(model, os.environ, v))} for n, v in variants],
+        "variants": [{"name": n, "environment": carthage_env(launch_env(model, os.environ, v)),
+                      "binary_sha256": sha256(Path(v["BINARY"]).resolve()) if "BINARY" in v else None}
+                     for n, v in variants],
         "method": "rounds of shuffled variants, one prefillprof process each (median of inner reps after one warm-up "
                   "rep); prefill_ms includes the final logits D2H; ttft adds the host greedy argmax"},
         "warmup": run(variants[0][1])[0], "records": [], "summary": {}, "complete": False}

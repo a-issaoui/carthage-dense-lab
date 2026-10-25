@@ -2,6 +2,7 @@
 #pragma once
 #include "engine.h"
 #include "json.h"
+#include "../kernels/carthage_kv8.cuh"
 
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -58,6 +59,14 @@ bool launch_decode_attention_as1_quant(const __half* q, const __half* k, const _
                                        const int64_t* pos, __half* out, int32_t* a, float* xs, int32_t* asum, int M,
                                        int H, int KVH, int Tmax, int D, float scale, int window, float softcap,
                                        bool rot, int parts, float* scr, int* cnt, cudaStream_t st);
+// DT1 (kernels/carthage_decode_tiled.cu): tiled GQA long-context decode attention + o-proj quantiser, tier 2;
+// fp16 or KV8 cache (q8, scales ksc / vsc); scratch dt1_scratch_floats(H, P) floats + KVH ints; false = not launched
+int dt1_scratch_floats(int H, int P);
+bool launch_decode_attention_dt1_quant(const __half* q, const void* k, const void* v, const __half* ksc,
+                                       const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
+                                       int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,
+                                       float scale, int window, float softcap, bool rot, bool q8, int P, float* scr,
+                                       int* cnt, cudaStream_t st);
 // KV8 (kernels/carthage_kv8.cu, carthage_attention.cu, carthage_prefill_flash.cu): INT8 KV cache, tier 2
 void launch_rope_kv8(__half* qp, __half* kp, const __half* vp, const __half* qn, const __half* kn, float eps,
                      const __half* cosT, const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
