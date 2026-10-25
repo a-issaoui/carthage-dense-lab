@@ -2,7 +2,6 @@
 #pragma once
 #include "engine.h"
 #include "json.h"
-#include "../kernels/carthage_qlinear_opts.h"
 
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -26,13 +25,12 @@ void launch_qlinear(int bits, const int32_t* a, const float* xs, const int32_t* 
 bool launch_qlinear_head_argmax(int bits, const int32_t* a, const float* xs, const int32_t* asum,
                                 const uint32_t* qw, const __half* scales, const __half* offsets,
                                 const __half* bias, __half* y, int N, int K, int group, float* pv, int* pi,
-                                int32_t* out, int* ticket, const HeadArgmaxOpts& opts, cudaStream_t st);
+                                int32_t* out, int* ticket, cudaStream_t st);
 bool launch_qlinear_resnorm_quant(int bits, const int32_t* a, const float* xs, const int32_t* asum,
                                   const uint32_t* qw, const __half* scales, const __half* offsets,
                                   const __half* bias, __half* y, int M, int N, int K, int group, __half* x,
                                   const __half* nw, __half* h, int32_t* ao, float* xso, int32_t* aso,
-                                  float eps, bool rot, int* ticket, float* split_partial, const ResnormOpts& opts,
-                                  cudaStream_t st);
+                                  float eps, bool rot, int* ticket, cudaStream_t st);
 bool launch_qlinear_tri(int bits1, int bits2, int bits3, const int32_t* a, const float* xs, const int32_t* asum,
                         const uint32_t* qw1, const __half* sc1, const __half* of1, const __half* b1, __half* y1, int N1,
                         const uint32_t* qw2, const __half* sc2, const __half* of2, const __half* b2, __half* y2, int N2,
@@ -50,6 +48,10 @@ bool launch_qlinear_pair_silu_quant(int bits1, int bits2, const int32_t* a, cons
                                     const __half* b2, __half* y2, int N2, int M, int K1, int K2, int group1, int group2,
                                     __half* m, int32_t* a2, float* xs2, int32_t* asum2, int* cnt, bool rot,
                                     cudaStream_t st);
+// PA2 (kernels/carthage_prefill_flash.cu): tiled causal prefill attention, tier 2; false = not launched
+bool launch_prefill_attention_pa2(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                  const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
+                                  int window, float softcap, bool kv1, bool contiguous, cudaStream_t st);
 bool launch_decode_attention(const __half* q, const __half* k, const __half* v, const int64_t* slot,
                              const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
                              cudaStream_t st);

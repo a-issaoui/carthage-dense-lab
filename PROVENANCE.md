@@ -35,3 +35,12 @@ point belong to this standalone repository.
 
 All 82 copied source/configuration files other than this explicit `setup.py`
 link fix matched their production counterparts byte for byte at verification.
+
+## Later imports from the historical tree (read-only source, copied with adaptation)
+
+- 2026-10-25: `tools/gsm8k_eval.py` (generative GSM8K quality check) and its pinned item file
+  `benchmarks/data/quality/gsm8k.json` → `data/quality/gsm8k.json` (byte-identical, SHA-256
+  `0ce620c8fee6139b9b5eb7aa059dc9975700802c780326ab08189f1c96ded81c`). Adapted to local tokenizers, the accepted
+  launch flags and `reports/quality/suite/`.
+- 2026-10-25: the environment-knob registry concept of `tools/knob_inventory.py` (HWT2a) was re-implemented for this
+  layout as `tools/knob_inventory.py` + `tools/knob_registry.json` (not a copy).

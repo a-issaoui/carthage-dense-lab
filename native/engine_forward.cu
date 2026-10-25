@@ -266,7 +266,9 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                 (kv1_ ? launch_rope_kv_kv1 : launch_rope_kv)(qp_, kp_, vp_, local ? rope_cos_l_ : rope_cos_, local ? rope_sin_l_ : rope_sin_, slot_,
                                pos_, q_, kc_[li], vc_[li], S, NH, KVH, D, max_len_, st_);
             }
-            if (!(pa1_ && (kv1_ ? launch_prefill_attention_kv1 : launch_prefill_attention)(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
+            if (!(pa2_ && launch_prefill_attention_pa2(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
+                                                       scale, window, cfg_.attn_softcap, kv1_, rows_contiguous_, st_)) &&
+                !(pa1_ && (kv1_ ? launch_prefill_attention_kv1 : launch_prefill_attention)(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
                                                    scale, window, cfg_.attn_softcap, st_)) &&
                 !(o19_ && long_rows_ && kv1_ &&  // O19: long-context single row (split parts + merge)
                   launch_decode_attention_split_kv1(q_, kc_[li], vc_[li], slot_, pos_, o19_part_, att_, S, NH, KVH, max_len_,
@@ -291,7 +293,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                                 launch_qlinear_resnorm_quant(L.o.bits, qa_, qxs_, qasum_, L.o.qw, L.o.scales,
                                                              L.o.offsets, L.o.bias, y_, S, L.o.n, L.o.k, L.o.group,
                                                              x_, L.post_norm, h_, qa_, qxs_, qasum_, cfg_.eps,
-                                                             cfg_.hadamard, resfuse_cnt_, res_split_partial_, res_opts_, st_);
+                                                             cfg_.hadamard, resfuse_cnt_, st_);
         if (o_resfuse_ && !o_res_done) refused("CARTHAGE_O_RESFUSE", 1u);
         if (!o_res_done) {
             if (oq_done) linear_q(L.o, y_, S);  // U06d-1: qa_ / qxs_ / qasum_ already hold quantize(att_)
@@ -343,7 +345,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                                                                  L.down.n, L.down.k, L.down.group, x_, next_norm, h_,
                                                                  qa_, qxs_, qasum_, cfg_.eps,
                                                                  li + 1 < cfg_.layers ? cfg_.hadamard : false,
-                                                                 resfuse_cnt_, res_split_partial_, res_opts_, st_);
+                                                                 resfuse_cnt_, st_);
             if (d_resfuse_ && !d_res_done) refused("CARTHAGE_D_RESFUSE", 2u);
             if (!d_res_done) linear_q(L.down, y_, S, qa2_, qxs2_, qasum2_);
             debug_half("mlp_down", li, y_, (size_t)S * H);
@@ -402,7 +404,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
         if (head_argmax_ && R == 1 && !lm_head_.qh &&
             launch_qlinear_head_argmax(lm_head_.bits, qa_, qxs_, qasum_, lm_head_.qw, lm_head_.scales,
                                         lm_head_.offsets, lm_head_.bias, logits_, lm_head_.n, lm_head_.k,
-                                        lm_head_.group, am_pv_, am_pi_, argmax_, head_argmax_cnt_, head_opts_, st_)) {
+                                        lm_head_.group, am_pv_, am_pi_, argmax_, head_argmax_cnt_, st_)) {
             head_argmax_ran_ = true;
             return;
         }
@@ -468,6 +470,8 @@ void Engine::stage_rows(const std::vector<int32_t>& ids, const std::vector<int64
     int64_t* hp = host_rows_ + 2 * max_rows_;
     for (size_t i = 0; i < S; ++i) { hid[i] = ids[i]; hs[i] = slots[i]; hp[i] = pos[i]; }
     long_rows_ = S == 1 && pos[0] >= O19_MIN_POS;  // O19
+    rows_contiguous_ = true;  // PA2's precondition
+    for (size_t i = 1; i < S && rows_contiguous_; ++i) rows_contiguous_ = slots[i] == slots[0] && pos[i] == pos[0] + (int64_t)i;
     // one copy of the three rows' first S entries (the ids row moves S * 8 bytes: its unused upper half is ignored)
     const size_t pitch = (size_t)max_rows_ * 8;
     CK(cudaMemcpy2DAsync(rows_dev_, pitch, host_rows_, pitch, S * 8, 3, cudaMemcpyHostToDevice, st_));

@@ -15,7 +15,6 @@
 #include <cstring>
 #include <random>
 #include <vector>
-#include "../kernels/carthage_qlinear_opts.h"
 
 void launch_quantize_per_token(const __half* x, int32_t* a, float* xs, int32_t* asum, int M, int K, cudaStream_t st);
 void launch_quantize_per_token_rot(const __half* x, int32_t* a, float* xs, int32_t* asum, int M, int K, bool rot, cudaStream_t st);
@@ -49,7 +48,7 @@ bool launch_qlinear_tri(int bits1, int bits2, int bits3, const int32_t* a, const
 bool launch_qlinear_head_argmax(int bits, const int32_t* a, const float* xs, const int32_t* asum,
                                 const uint32_t* qw, const __half* scales, const __half* offsets,
                                 const __half* bias, __half* y, int N, int K, int group, float* pv, int* pi,
-                                int32_t* out, int* ticket, const HeadArgmaxOpts& opts, cudaStream_t st);
+                                int32_t* out, int* ticket, cudaStream_t st);
 
 #define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { printf("%s: %s\n", #x, cudaGetErrorString(e_)); exit(2); } } while (0)
 
@@ -258,8 +257,7 @@ static int tri_vs_separate(std::mt19937& rng) {
 // ragged last 64-column block and more than 64 block winners (the old standalone reducer's partition count).
 static int head_argmax_vs_plain(std::mt19937& rng) {
     int bad = 0, cases = 0;
-    for (int mode : {0, 1})
-      for (int NC : {2, 4})
+    constexpr int NC = 2;  // the production head kernel (the HA2/HA3/NC4 research variants were removed)
         for (int N : {1519, 4097})
           for (int G : {64, 128, 256, 512, 1024})
             for (int offs : {0, 1}) {
@@ -289,12 +287,8 @@ static int head_argmax_vs_plain(std::mt19937& rng) {
                 CK(cudaMemcpy(plain.data(), w.dy, N * sizeof(__half), cudaMemcpyDeviceToHost));
                 float* pv = dalloc<float>(blocks); int* pi = dalloc<int>(blocks);
                 int32_t* out = dalloc<int32_t>(1); int* ticket = dalloc<int>(1);
-                HeadArgmaxOpts ho;
-                ho.nc = NC;
-                ho.chunk_split = mode == 0;
-                ho.active_warps = mode != 0;
                 if (!launch_qlinear_head_argmax(4, da, dxs, das, w.dqw, w.dsc, w.dof, w.dbi, w.dy, N, K, G,
-                                                pv, pi, out, ticket, ho, 0)) {
+                                                pv, pi, out, ticket, 0)) {
                     printf("  HA1 launch refused NC=%d N=%d G=%d offs=%d\n", NC, N, G, offs);
                     ++bad;
                 }
@@ -307,8 +301,8 @@ static int head_argmax_vs_plain(std::mt19937& rng) {
                 for (int n = 1; n < N; ++n)
                     if (__half2float(plain[n]) > __half2float(plain[ref])) ref = n;
                 if (plain != fused || got != ref || tk != 0) {
-                    printf("  HA%d mismatch NC=%d N=%d G=%d offs=%d logits=%d argmax=%d/%d ticket=%d\n",
-                           mode == 0 ? 2 : 3, NC, N, G, offs, plain != fused, got, ref, tk);
+                    printf("  HA1 mismatch NC=%d N=%d G=%d offs=%d logits=%d argmax=%d/%d ticket=%d\n",
+                           NC, N, G, offs, plain != fused, got, ref, tk);
                     ++bad;
                 }
                 ++cases;
@@ -316,7 +310,7 @@ static int head_argmax_vs_plain(std::mt19937& rng) {
                                 (void*)ticket}) cudaFree(p);
                 free_mat(w);
             }
-    printf("HA2/HA3 head GEMV+argmax NC2/NC4 vs plain: %d / %d cases mismatch\n", bad, cases);
+    printf("HA1 head GEMV+argmax vs plain: %d / %d cases mismatch\n", bad, cases);
     return bad;
 }
 
