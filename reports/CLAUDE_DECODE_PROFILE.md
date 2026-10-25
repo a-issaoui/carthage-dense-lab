@@ -395,13 +395,73 @@ KV8V stays opt-in. The fusion took the separate writer's cost away from both cac
 shrank from 2.3% to 1.8%. What remains is attention: at context 128 the FP16 per-row kernel fused with the O quantiser
 takes 8.8 us per layer, DT1 on KV8V 11.2 us; the per-row INT8-V kernel is slower still (14.2 us).
 
+### 4.11 KD1: the per-row INT8 reader keeps its prefetch (byte-identical)
+
+The per-row decode kernel loads the next positions' rows one iteration ahead. On an INT8 cache, `kv8_load` converted
+the codes right after loading them, so the warp waited on that load at once and the prefetch was lost. At context 128
+the KV8V per-row kernel took 14.2 us against 8.8 us for its FP16 twin. ncu: 38% more instructions (267K vs 194K) at
+the same issue rate.
+
+- The row is now loaded raw (codes in one register, plus the scale) and converted when it is used.
+- The conversion is packed: `fp16(float(c) * s)` equals `__hmul2(c, s)`, because the product of an int8 code and an
+  fp16 scale has at most 18 significant bits and is exact in fp32. The codes become halves with the
+  `0x6400 | (byte ^ 0x80)` - 1152 trick.
+- Equality was checked exhaustively: all 256 codes x all 65,536 fp16 scales, 0 bit differences, NaN and inf included.
+  `native/test_kv8_ref.cu` passes (0/144; memcheck and racecheck clean), and 700 greedy tokens and their features are
+  identical through the per-row path for KV8 and KV8V.
+
+Single-user decode reads INT8 caches with DT1, so the per-row kernel (now 11.5 us at context 128, still above DT1's
+9.7 us) does not change it. It is the reader for multi-row passes. Batched serving, 4 users, `batchprof`, ms per
+pass (`reports/performance/kd1_batchprof_b4.txt`):
+
+| Cache | Context | Before | After |
+| --- | ---: | ---: | ---: |
+| FP16 | 1,000 | 7.04 | 7.04 (not affected) |
+| KV8V | 512 | 5.79 | 5.45 (x1.062) |
+| KV8V | 1,000 | 7.71 | 7.11 (x1.085) |
+| KV8 | 1,000 | 8.59 | 7.01 (x1.225) |
+
+The INT8 caches were slower than FP16 in batched serving; now they are level with it.
+
+What did not help, single-user KV8V at context 128 (paired, against FP16 + TRW1 at x0.982):
+
+- More DT1 parts at short context: 2 / 3 / 4 parts measured x0.958 / x0.964 / x0.959 (1 part: x0.982). The merge costs more
+  than the extra blocks give.
+- 32-bit scale addressing in the per-row kernel: no gain, reverted.
+
+The remaining single-user gap is about 43 us of GPU time per token: DT1 vs the FP16 per-row kernel (+0.9 us per layer)
+and the INT8 V tails (about 0.5 us per layer). KV8V stays opt-in.
+
+### 4.12 Moving the o/down tail's quantisation into the next kernel: bounded, not built
+
+The fused o/down tail's quantisation stage measures 0.68 us (down) and 0.7 - 1.0 us (o) per launch: the kernel with the
+stage cut, against the full kernel, in a graph. Hidden completely behind the consumer's first weight loads, that is at
+most about 0.7 us x 56 launches = 39 us per token (1.4%). Hiding it needs every consumer block (about 100 - 180 per
+launch) to repeat the 16-chunk quantisation itself while its weight loads are in flight, which means prefetching the
+first group's weights in the shared GEMV body that every production GEMV uses. The realistic gain is below the +1% gate,
+so it was not built.
+
+### 4.13 Draft-model speculation: exact, half speed
+
+The existing exact draft-model mode (`carthage-native draftspec`) with the Qwen2.5-0.5B draft (343 MB against the
+target's 497 MB) on `data/spec_code_test.json` (6 coding prompts, 256 tokens each;
+`reports/performance/speculation/draftspec_qwen25_05b_code_20261026.txt`):
+
+| K max | Prompt lookup | Plain | Speculative | Ratio |
+| ---: | --- | ---: | ---: | ---: |
+| 2 | off / on | 372 tok/s | 195 / 205 tok/s | x0.52 / x0.55 |
+| 4 | off / on | 372 tok/s | 188 / 198 tok/s | x0.50 / x0.53 |
+| 8 | off / on | 372 tok/s | 187 / 197 tok/s | x0.50 / x0.53 |
+
+Output is identical (6/6). The draft accepts 1.6 - 1.9 tokens per round, and each draft step costs about 70% of a
+target step, so speculation cannot pay with this draft. Training-free n-gram lookup had already measured 1.01 tokens
+per pass (`reports/INFERENCE_ONLY_ROADMAP.md`), and trained proposers are outside the inference-only scope.
+
 ## 5. Next lever (not done)
 
-- KV8V at short context: a faster INT8-V short-context reader. The per-row INT8-V kernel (14.2 us vs 8.8 us FP16 at
-  context 128) pays a scale load and a dequantisation per row and lane; DT1 (11.2 us) is tuned for long rows. This is
-  what stands between KV8V and the default.
-- Short-context decode: the o/down fused tail (about 1.6 / 1.5 us per launch after ORF1-ILV) could move its
-  quantisation into the consumer GEMV's prologue, behind that kernel's first weight loads.
+- KV8V at short context: DT1 is 0.9 us per layer slower than the FP16 per-row kernel at context 128, and the INT8 V
+  tails add about 0.5 us. Neither has a known fix; a hybrid cache (FP16 rows below a position, INT8 above) would make
+  short contexts identical to FP16, but it needs a reader that spans both formats.
 - On the fp16 cache, AS1 already runs at about 85% of DRAM bandwidth in isolation; the remaining long-context lever
   there is fewer bytes per position, which is what KV8 provides.
 
@@ -423,5 +483,7 @@ Paired per-fusion A/B at context 128, 5 rounds (`reports/performance/fusion_ab_*
 | pair + SiLU + fused down | ×0.9921 | ×0.9956 |
 | all four | ×0.9940 | ×0.9977 |
 
-None clears the +1% gate, so these artifacts run the engine defaults by measured decision. Launch configurations are
+None clears the +1% gate, so these artifacts run the engine defaults by measured decision. TRW1 (section 4.10),
+measured the same way (`reports/performance/trw1_larger_ctx*.json`): x1.002 / x1.003 on Qwen2.5-1.5B and x1.002 /
+x1.004 on 3B at context 128 / 1K; with the other four fusions x1.000 - x1.005. Below the gate: unchanged. Launch configurations are
 now keyed by CBIN header SHA-256 and GPU, not by file name (`runtime/production_config.py`).
