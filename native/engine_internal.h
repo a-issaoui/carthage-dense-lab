@@ -60,31 +60,32 @@ bool launch_decode_attention_as1_quant(const __half* q, const __half* k, const _
                                        int H, int KVH, int Tmax, int D, float scale, int window, float softcap,
                                        bool rot, int parts, float* scr, int* cnt, cudaStream_t st);
 // DT1 (kernels/carthage_decode_tiled.cu): tiled GQA long-context decode attention + o-proj quantiser, tier 2;
-// fp16 or KV8 cache (q8, scales ksc / vsc); scratch dt1_scratch_floats(H, P) floats + KVH ints; false = not launched
+// fp16, KV8 (k8 = v8 = true) or KV8V (v8 only) cache, scales ksc / vsc; scratch dt1_scratch_floats(H, P) floats + KVH ints; false = not launched
 int dt1_scratch_floats(int H, int P);
 bool launch_decode_attention_dt1_quant(const __half* q, const void* k, const void* v, const __half* ksc,
                                        const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
                                        int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,
-                                       float scale, int window, float softcap, bool rot, bool q8, int P, float* scr,
-                                       int* cnt, cudaStream_t st);
-// KV8 (kernels/carthage_kv8.cu, carthage_attention.cu, carthage_prefill_flash.cu): INT8 KV cache, tier 2
+                                       float scale, int window, float softcap, bool rot, bool k8, bool v8, int P,
+                                       float* scr, int* cnt, cudaStream_t st);
+// KV8 (kernels/carthage_kv8.cu, carthage_attention.cu, carthage_prefill_flash.cu): INT8 KV cache, tier 2. k8 = false:
+// KV8V - INT8 V, fp16 K rows (KV1 layout, no K scales)
 void launch_rope_kv8(__half* qp, __half* kp, const __half* vp, const __half* qn, const __half* kn, float eps,
                      const __half* cosT, const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
-                     void* kc, void* vc, __half* ksc, __half* vsc, int S, int H, int KVH, int D, int L,
+                     void* kc, void* vc, __half* ksc, __half* vsc, int S, int H, int KVH, int D, int L, bool k8,
                      cudaStream_t st);
 void launch_kv8_sim(__half* kc, __half* vc, const int64_t* slot, const int64_t* pos, int S, int KVH, int D, int L,
                     int mode, cudaStream_t st);
 bool launch_decode_attention_kv8(const __half* q, const void* k, const void* v, const __half* ksc, const __half* vsc,
                                  const int64_t* slot, const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax,
-                                 int D, float scale, int window, float softcap, cudaStream_t st);
+                                 int D, float scale, int window, float softcap, bool k8, cudaStream_t st);
 bool launch_decode_attention_kv8_quant(const __half* q, const void* k, const void* v, const __half* ksc,
                                        const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
                                        int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,
-                                       float scale, int window, float softcap, bool rot, cudaStream_t st);
+                                       float scale, int window, float softcap, bool rot, bool k8, cudaStream_t st);
 bool launch_prefill_attention_pa2_kv8(const __half* q, const void* k, const void* v, const __half* ksc,
                                       const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out, int M,
                                       int H, int KVH, int Tmax, int D, float scale, int window, float softcap,
-                                      bool contiguous, cudaStream_t st);
+                                      bool contiguous, bool k8, cudaStream_t st);
 bool launch_decode_attention(const __half* q, const __half* k, const __half* v, const int64_t* slot,
                              const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
                              cudaStream_t st);

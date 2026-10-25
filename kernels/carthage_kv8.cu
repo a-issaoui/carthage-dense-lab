@@ -8,6 +8,8 @@
 // One scale per whole row (the first version) cost 0.028 nats and 1.1 task points on Qwen3-0.6B (reports/
 // CLAUDE_DECODE_PROFILE.md); groups of 32 stored values bound the step by the group's own absmax instead of the row's.
 // Readers (decode_attention_kv8*, PA2's tile loader, DT1) dequantise with the group's scale.
+// KV8V (CARTHAGE_KV8V=1, k8 = false): only V is INT8; K rows stay fp16 in the KV1 layout, written exactly as
+// rope_kv_kv1 writes them. Rounding K and V together cost GSM8K points, either alone did not (CARTHAGE_KV8_SIM).
 //
 // The writers below repeat rope_kv_body / rope_kv_norm_body (native/ops.cu) exactly - same fp16 expressions and, for
 // the norm, the same 256-thread reduction order - so q (written to qo) and the pre-quantisation K / V values are
@@ -60,8 +62,8 @@ template <bool NORM>
 __global__ void __launch_bounds__(256) rope_kv8_kernel(__half* qp, __half* kp, const __half* vp, const __half* qn,
                                                        const __half* kn, float eps, const __half* cosT,
                                                        const __half* sinT, const int64_t* slot, const int64_t* pos,
-                                                       __half* qo, int8_t* kc, int8_t* vc, __half* ksc, __half* vsc,
-                                                       int H, int KVH, int D, int L) {
+                                                       __half* qo, void* kc, int8_t* vc, __half* ksc, __half* vsc,
+                                                       int H, int KVH, int D, int L, bool k8) {
     const int s = blockIdx.x, head = blockIdx.y;  // head in [0, H + KVH)
     const bool is_q = head < H;
     const int h = is_q ? head : head - H;
@@ -121,7 +123,14 @@ __global__ void __launch_bounds__(256) rope_kv8_kernel(__half* qp, __half* kp, c
                 const __half b = __float2half(__half2float(rot) * __half2float(sr[d]));
                 y[i] = __half2float(__float2half(__half2float(a) + __half2float(b)));
             }
-        quant_vals_warp(y, D, kc + r * D, ksc + r * (D / KV8_GROUP));
+        if (k8) {
+            quant_vals_warp(y, D, static_cast<int8_t*>(kc) + r * D, ksc + r * (D / KV8_GROUP));
+        } else {  // KV8V: the fp16 K row, stored as rope_kv_kv1 stores it
+            __half* kr = static_cast<__half*>(kc) + r * D;
+#pragma unroll
+            for (int i = 0; i < 8; ++i)
+                if (i < n) kr[kv1_col(lane + 32 * i, D)] = __float2half(y[i]);
+        }
     } else {
         const __half* vr = vp + ((size_t)s * KVH + h) * D;
 #pragma unroll
@@ -166,16 +175,14 @@ void launch_kv8_sim(__half* kc, __half* vc, const int64_t* slot, const int64_t* 
 // RoPE (+ optional per-head q / k RMSNorm) + INT8 KV-cache write. qn / kn == nullptr: no norm (rope_kv semantics).
 void launch_rope_kv8(__half* qp, __half* kp, const __half* vp, const __half* qn, const __half* kn, float eps,
                      const __half* cosT, const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
-                     void* kc, void* vc, __half* ksc, __half* vsc, int S, int H, int KVH, int D, int L,
+                     void* kc, void* vc, __half* ksc, __half* vsc, int S, int H, int KVH, int D, int L, bool k8,
                      cudaStream_t st) {
     if (D != 64 && D != 128) throw std::runtime_error("launch_rope_kv8: head_dim must be 64 or 128");
     const dim3 grid(S, H + KVH);
     if (qn && kn)
-        rope_kv8_kernel<true><<<grid, 256, 0, st>>>(qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo,
-                                                    static_cast<int8_t*>(kc), static_cast<int8_t*>(vc), ksc, vsc, H,
-                                                    KVH, D, L);
+        rope_kv8_kernel<true><<<grid, 256, 0, st>>>(qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo, kc,
+                                                    static_cast<int8_t*>(vc), ksc, vsc, H, KVH, D, L, k8);
     else
-        rope_kv8_kernel<false><<<grid, 256, 0, st>>>(qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo,
-                                                     static_cast<int8_t*>(kc), static_cast<int8_t*>(vc), ksc, vsc, H,
-                                                     KVH, D, L);
+        rope_kv8_kernel<false><<<grid, 256, 0, st>>>(qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo, kc,
+                                                     static_cast<int8_t*>(vc), ksc, vsc, H, KVH, D, L, k8);
 }

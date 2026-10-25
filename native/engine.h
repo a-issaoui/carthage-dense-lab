@@ -160,6 +160,10 @@ class Engine {
     // halves the cache bytes read per decoded token at long context. Tier 2, opt-in CARTHAGE_KV8=1; needs KV1, dense
     // attention without sliding windows, head_dim 64 / 128 and O19 off (refused at load otherwise).
     bool kv8_ = env_flag("CARTHAGE_KV8", false);
+    // KV8V (CARTHAGE_KV8V=1, tier 2): only V is INT8, K stays fp16 (no K scales). Rounding K and V together cost GSM8K
+    // points, either alone did not (reports/CLAUDE_DECODE_PROFILE.md section 4.5). At load it sets kv8_ too, so every
+    // KV8 path is taken with k8 = !kv8v_.
+    bool kv8v_ = env_flag("CARTHAGE_KV8V", false);
     std::vector<__half*> ks_, vs_;  // KV8 scales per layer: [NS, KVH, L]
     // KV8 simulation (research, CARTHAGE_KV8_SIM = 0 / k / v / kv): the FP16 cache with the new K and / or V rows rounded
     // through KV8's quantiser in place (launch_kv8_sim) - attributes KV8's quality loss to K or V. Needs KV1, KV8 off.

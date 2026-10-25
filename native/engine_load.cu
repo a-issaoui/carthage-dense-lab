@@ -410,25 +410,29 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     // MLA: one latent cache per layer [NS, L, kv_lora_rank + qk_rope], no V cache
     const size_t kvn = mla ? (size_t)n_slots_ * max_len_ * (cfg_.kv_lora_rank + cfg_.qk_rope)
                            : (size_t)n_slots_ * cfg_.kv_heads * max_len_ * cfg_.head_dim;
+    if (kv8v_) {
+        if (kv8_) throw std::runtime_error("CARTHAGE_KV8=1 and CARTHAGE_KV8V=1 are exclusive");
+        kv8_ = true;
+    }
     if (kv8_) {  // refuse what the INT8 cache does not cover, before allocating it
         bool windows = false;
         for (int w : cfg_.windows) windows |= w > 0;
         if (mla || windows || !kv1_ || o19_ || (cfg_.head_dim != 64 && cfg_.head_dim != 128))
-            throw std::runtime_error("CARTHAGE_KV8=1 needs dense attention without sliding windows, head_dim 64 / 128, "
+            throw std::runtime_error("CARTHAGE_KV8=1 / CARTHAGE_KV8V=1 need dense attention without sliding windows, head_dim 64 / 128, "
                                      "the KV1 layout and CARTHAGE_O19 off");
     }
     if (kv8_sim_ && (kv8_ || mla || !kv1_ || (cfg_.head_dim != 64 && cfg_.head_dim != 128)))
         throw std::runtime_error("CARTHAGE_KV8_SIM needs the FP16 KV1 cache (CARTHAGE_KV8 off), no MLA, head_dim 64 / 128");
-    const size_t kv_elem = kv8_ ? 1 : 2;  // bytes per cached value
+    const size_t k_elem = kv8_ && !kv8v_ ? 1 : 2, v_elem = kv8_ ? 1 : 2;  // bytes per cached value
     for (int i = 0; i < cfg_.layers; ++i) {
         __half *k, *v = nullptr;
-        CK(cudaMalloc(&k, kvn * kv_elem)); CK(cudaMemset(k, 0, kvn * kv_elem));
-        if (!mla) { CK(cudaMalloc(&v, kvn * kv_elem)); CK(cudaMemset(v, 0, kvn * kv_elem)); }
+        CK(cudaMalloc(&k, kvn * k_elem)); CK(cudaMemset(k, 0, kvn * k_elem));
+        if (!mla) { CK(cudaMalloc(&v, kvn * v_elem)); CK(cudaMemset(v, 0, kvn * v_elem)); }
         kc_.push_back(k); vc_.push_back(v);
         if (kv8_) {
             const size_t ns = kvn / KV8_GROUP;  // one scale per KV8_GROUP stored values of a (slot, kv head, position) row
-            __half *a, *b;
-            CK(cudaMalloc(&a, ns * 2)); CK(cudaMemset(a, 0, ns * 2));
+            __half *a = nullptr, *b;
+            if (!kv8v_) { CK(cudaMalloc(&a, ns * 2)); CK(cudaMemset(a, 0, ns * 2)); }
             CK(cudaMalloc(&b, ns * 2)); CK(cudaMemset(b, 0, ns * 2));
             ks_.push_back(a); vs_.push_back(b);
         }

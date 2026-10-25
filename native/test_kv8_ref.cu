@@ -75,7 +75,7 @@ int main() {
                 if (norm) launch_rope_kv_norm_kv1(qpA, kpA, dvp, dqn, dkn, 1e-6f, dcs, dsn, dsl, dps, qo16, kc16, vc16, M, H, KVH, D, Tmax, 0);
                 else launch_rope_kv_kv1(qpA, kpA, dvp, dcs, dsn, dsl, dps, qo16, kc16, vc16, M, H, KVH, D, Tmax, 0);
                 launch_rope_kv8(qpB, kpB, dvp, norm ? dqn : nullptr, norm ? dkn : nullptr, 1e-6f, dcs, dsn, dsl, dps, qo8,
-                                kc8, vc8, ks, vs, M, H, KVH, D, Tmax, 0);
+                                kc8, vc8, ks, vs, M, H, KVH, D, Tmax, true, 0);
                 CK(cudaDeviceSynchronize());
                 ++cases;
                 if (!same(down(qo16, zq.size()), down(qo8, zq.size()))) { printf("FAIL q D %d H %d KVH %d norm %d\n", D, H, KVH, norm); ++bad; }
@@ -100,6 +100,19 @@ int main() {
                             }
                         }
                     if (wrong) { printf("FAIL codes D %d H %d KVH %d norm %d: %d rows\n", D, H, KVH, norm, wrong); ++bad; }
+                    {   // KV8V writer (k8 = false): the fp16 writer's K rows bit for bit, the KV8 writer's V codes / scales
+                        __half *qpC = up(qp), *kpC = up(kp), *qoC = up(zq), *kcC = up(zc), *vsC = up(zs);
+                        int8_t* vcC = up(z8);
+                        launch_rope_kv8(qpC, kpC, dvp, norm ? dqn : nullptr, norm ? dkn : nullptr, 1e-6f, dcs, dsn, dsl, dps,
+                                        qoC, kcC, vcC, nullptr, vsC, M, H, KVH, D, Tmax, false, 0);
+                        CK(cudaDeviceSynchronize());
+                        ++cases;
+                        if (!same(down(qoC, zq.size()), down(qo16, zq.size())) || !same(down(kcC, cn), k16) ||
+                            !same(down(vcC, cn), v8) || !same(down(vsC, rows * NG), vss)) {
+                            printf("FAIL kv8v writer D %d H %d KVH %d norm %d\n", D, H, KVH, norm); ++bad;
+                        }
+                        for (void* p : {(void*)qpC, (void*)kpC, (void*)qoC, (void*)kcC, (void*)vsC, (void*)vcC}) cudaFree(p);
+                    }
                     // KV8_SIM: the fp16 cache rounded in place must be exactly fp16(code * scale) of the KV8 writer on
                     // the selected tensor(s), and untouched elsewhere
                     for (int mode = 1; mode <= 3; ++mode) {
@@ -137,7 +150,10 @@ int main() {
                     }
                 int8_t *gk8 = up(c8k), *gv8 = up(c8v);
                 __half *gsk = up(sk), *gsv = up(sv), *gdk = up(dk), *gdv = up(dv);
+                for (int k8 = 0; k8 < 2; ++k8)  // k8 = 0: KV8V (fp16 K = the dequantised K rows, no K scales)
                 for (int MM : {1, 5, 40}) {
+                    const void* rk = k8 ? (const void*)gk8 : (const void*)gdk;
+                    const __half* rks = k8 ? gsk : nullptr;
                     std::vector<__half> q((size_t)MM * H * D), z((size_t)MM * H * D);
                     for (auto& x : q) x = __float2half(nd(rng));
                     std::vector<int64_t> s2(MM, 1), p2(MM);
@@ -148,13 +164,13 @@ int main() {
                     ++cases;
                     if (MM <= 16) {
                         launch_decode_attention_kv1(dq, gdk, gdv, ds, dp, oA, MM, H, KVH, Tmax, D, scale, 0, 0.f, 0);
-                        launch_decode_attention_kv8(dq, gk8, gv8, gsk, gsv, ds, dp, oB, MM, H, KVH, Tmax, D, scale, 0, 0.f, 0);
+                        launch_decode_attention_kv8(dq, rk, gv8, rks, gsv, ds, dp, oB, MM, H, KVH, Tmax, D, scale, 0, 0.f, k8, 0);
                     } else {
                         launch_prefill_attention_pa2(dq, gdk, gdv, ds, dp, oA, MM, H, KVH, Tmax, D, scale, 0, 0.f, true, true, 0);
-                        launch_prefill_attention_pa2_kv8(dq, gk8, gv8, gsk, gsv, ds, dp, oB, MM, H, KVH, Tmax, D, scale, 0, 0.f, true, 0);
+                        launch_prefill_attention_pa2_kv8(dq, rk, gv8, rks, gsv, ds, dp, oB, MM, H, KVH, Tmax, D, scale, 0, 0.f, true, k8, 0);
                     }
                     CK(cudaDeviceSynchronize());
-                    if (!same(down(oA, z.size()), down(oB, z.size()))) { printf("FAIL reader M %d D %d H %d KVH %d\n", MM, D, H, KVH); ++bad; }
+                    if (!same(down(oA, z.size()), down(oB, z.size()))) { printf("FAIL reader k8 %d M %d D %d H %d KVH %d\n", k8, MM, D, H, KVH); ++bad; }
                     if (MM == 1 && D == 128) {  // the fused o-proj quantiser variant
                         ++cases;
                         const int K = H * D;
@@ -163,11 +179,11 @@ int main() {
                         int32_t *aA = up(za), *aB = up(za), *sA = up(zs2), *sB = up(zs2);
                         float *xA = up(zx), *xB = up(zx);
                         launch_decode_attention_kv1_quant(dq, gdk, gdv, ds, dp, oA, aA, xA, sA, 1, H, KVH, Tmax, D, scale, 0, 0.f, true, 0);
-                        launch_decode_attention_kv8_quant(dq, gk8, gv8, gsk, gsv, ds, dp, oB, aB, xB, sB, 1, H, KVH, Tmax, D, scale, 0, 0.f, true, 0);
+                        launch_decode_attention_kv8_quant(dq, rk, gv8, rks, gsv, ds, dp, oB, aB, xB, sB, 1, H, KVH, Tmax, D, scale, 0, 0.f, true, k8, 0);
                         CK(cudaDeviceSynchronize());
                         if (!same(down(oA, z.size()), down(oB, z.size())) || !same(down(aA, za.size()), down(aB, za.size())) ||
                             !same(down(xA, zx.size()), down(xB, zx.size())) || !same(down(sA, zs2.size()), down(sB, zs2.size()))) {
-                            printf("FAIL fused quant reader H %d KVH %d\n", H, KVH); ++bad;
+                            printf("FAIL fused quant reader k8 %d H %d KVH %d\n", k8, H, KVH); ++bad;
                         }
                         for (void* p : {(void*)aA, (void*)aB, (void*)sA, (void*)sB, (void*)xA, (void*)xB}) cudaFree(p);
                     }
