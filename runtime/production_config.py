@@ -30,6 +30,9 @@ from typing import MutableMapping
 # -0.6% decode speed. The all-layer artifact remains configured as the maximum-speed option.
 QWEN3_06B_ACCEPTED_ARTIFACT = "qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin"
 QWEN3_06B_SPEED_ARTIFACT = "qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin"
+# Quality option (2026-10-25, reports/CLAUDE_QUALITY_AUDIT.md section 5): safe13 with W6 GPTQ down projections - every
+# gate passes against shipped (GSM8K +1.0, source perplexity -0.06%) at -6% decode speed vs safe13 (+12% vs shipped).
+QWEN3_06B_QUALITY_ARTIFACT = "qwen3-0.6b-head-w4g256-v4wide13-gu128safe13-down6.cbin"
 QWEN3_06B_ACCEPTED_ENV = {
     "CARTHAGE_PAIR_SILUFUSE": "1",
     "CARTHAGE_O_RESFUSE": "1",
@@ -54,6 +57,14 @@ ARTIFACT_CONFIGS = {
         "gpu_cc": "7.5",
         "gpu_name": "GTX 1650",
         "evidence": "reports/W4_GROUP128_BODY_REPORT.md",
+    },
+    "af2ba46d6b094bcc87a45670d92df162c048532daaebf4c38efaa2074139cfe5": {
+        "name": QWEN3_06B_QUALITY_ARTIFACT,
+        "file_sha256": "cec41835c6d101befb10654246e12999d0941b177d46aa9fd4b3f5502d13636f",
+        "env": QWEN3_06B_ACCEPTED_ENV,
+        "gpu_cc": "7.5",
+        "gpu_name": "GTX 1650",
+        "evidence": "reports/CLAUDE_QUALITY_AUDIT.md",
     },
 }
 
