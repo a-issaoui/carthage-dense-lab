@@ -131,7 +131,37 @@ __global__ void __launch_bounds__(256) rope_kv8_kernel(__half* qp, __half* kp, c
     }
 }
 
+// KV8 simulation (research, CARTHAGE_KV8_SIM): rounds the just-written rows of the FP16 KV1 cache through KV8's
+// quantiser in place - same groups, same fp16 scale, same codes - so K-only / V-only / both can be gated separately
+// with the FP16 readers. Warp 0: the K row (mode & 1), warp 1: the V row (mode & 2). Lane l holds stored elements
+// n l .. n l + n - 1, as in quant_vals_warp. The dequantised value code * s is rounded to fp16 (KV8 readers keep it
+// in fp32: a relative difference of at most 2^-11, far below the quantisation step).
+__global__ void __launch_bounds__(64) kv8_sim_kernel(__half* kc, __half* vc, const int64_t* slot, const int64_t* pos,
+                                                     int KVH, int D, int L, int mode) {
+    const int s = blockIdx.x, h = blockIdx.y, warp = threadIdx.x >> 5, lane = threadIdx.x & 31, n = D >> 5;
+    if (!(mode & (1 << warp))) return;
+    __half* row = (warp == 0 ? kc : vc) + (((size_t)slot[s] * KVH + h) * L + pos[s]) * D + lane * n;
+    float x[8], m = 0.f;
+#pragma unroll
+    for (int i = 0; i < 8; ++i)
+        if (i < n) m = fmaxf(m, fabsf(x[i] = __half2float(row[i])));
+    const int lpg = KV8_GROUP / n;
+#pragma unroll
+    for (int o = 16; o > 0; o >>= 1)
+        if (o < lpg) m = fmaxf(m, __shfl_xor_sync(0xffffffffu, m, o));
+    const float sc = __half2float(__float2half(m / 127.f));
+#pragma unroll
+    for (int i = 0; i < 8; ++i)
+        if (i < n) row[i] = __float2half(sc > 0.f ? (float)max(-127, min(127, __float2int_rn(x[i] / sc))) * sc : 0.f);
+}
+
 }  // namespace
+
+void launch_kv8_sim(__half* kc, __half* vc, const int64_t* slot, const int64_t* pos, int S, int KVH, int D, int L,
+                    int mode, cudaStream_t st) {
+    if (D != 64 && D != 128) throw std::runtime_error("launch_kv8_sim: head_dim must be 64 or 128");
+    kv8_sim_kernel<<<dim3(S, KVH), 64, 0, st>>>(kc, vc, slot, pos, KVH, D, L, mode);
+}
 
 // RoPE (+ optional per-head q / k RMSNorm) + INT8 KV-cache write. qn / kn == nullptr: no norm (rope_kv semantics).
 void launch_rope_kv8(__half* qp, __half* kp, const __half* vp, const __half* qn, const __half* kn, float eps,

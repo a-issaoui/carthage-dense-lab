@@ -161,6 +161,16 @@ class Engine {
     // attention without sliding windows, head_dim 64 / 128 and O19 off (refused at load otherwise).
     bool kv8_ = env_flag("CARTHAGE_KV8", false);
     std::vector<__half*> ks_, vs_;  // KV8 scales per layer: [NS, KVH, L]
+    // KV8 simulation (research, CARTHAGE_KV8_SIM = 0 / k / v / kv): the FP16 cache with the new K and / or V rows rounded
+    // through KV8's quantiser in place (launch_kv8_sim) - attributes KV8's quality loss to K or V. Needs KV1, KV8 off.
+    int kv8_sim_ = [] {
+        const char* e = std::getenv("CARTHAGE_KV8_SIM");
+        if (!e || !*e || !std::strcmp(e, "0")) return 0;
+        if (!std::strcmp(e, "k")) return 1;
+        if (!std::strcmp(e, "v")) return 2;
+        if (!std::strcmp(e, "kv")) return 3;
+        throw std::runtime_error(std::string("CARTHAGE_KV8_SIM='") + e + "': expected 0, k, v or kv");
+    }();
     // DT1 (kernels/carthage_decode_tiled.cu): the one-row KV8 decode reader - tiled GQA attention + o-proj quantiser,
     // one block per (KV head, part): dt1_parts_short_ parts below O19_MIN_POS, dt1_parts_long_ from it (the long_rows_
     // graph class). Set at load from the SM count: short = max(1, SMs / (2 KVH)) (one part = no merge; a short context

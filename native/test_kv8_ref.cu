@@ -100,6 +100,26 @@ int main() {
                             }
                         }
                     if (wrong) { printf("FAIL codes D %d H %d KVH %d norm %d: %d rows\n", D, H, KVH, norm, wrong); ++bad; }
+                    // KV8_SIM: the fp16 cache rounded in place must be exactly fp16(code * scale) of the KV8 writer on
+                    // the selected tensor(s), and untouched elsewhere
+                    for (int mode = 1; mode <= 3; ++mode) {
+                        __half *sk = up(k16), *sv = up(v16);
+                        launch_kv8_sim(sk, sv, dsl, dps, M, KVH, D, Tmax, mode, 0);
+                        CK(cudaDeviceSynchronize());
+                        auto ek = k16, ev = v16;
+                        for (int i = 0; i < M; ++i)
+                            for (int h = 0; h < KVH; ++h) {
+                                const size_t r = ((size_t)1 * KVH + h) * Tmax + ps[i];
+                                for (int j = 0; j < D; ++j) {
+                                    if (mode & 1) ek[r * D + j] = __float2half((float)k8[r * D + j] * __half2float(kss[r * NG + j / KV8_GROUP]));
+                                    if (mode & 2) ev[r * D + j] = __float2half((float)v8[r * D + j] * __half2float(vss[r * NG + j / KV8_GROUP]));
+                                }
+                            }
+                        ++cases;
+                        if (!same(down(sk, cn), ek) || !same(down(sv, cn), ev)) { printf("FAIL kv8 sim mode %d D %d H %d KVH %d norm %d\n", mode, D, H, KVH, norm); ++bad; }
+                        cudaFree(sk);
+                        cudaFree(sv);
+                    }
                 }
                 for (void* p : {(void*)kc16, (void*)vc16, (void*)qo16, (void*)qo8, (void*)ks, (void*)vs, (void*)kc8,
                                 (void*)vc8, (void*)qpA, (void*)kpA, (void*)qpB, (void*)kpB, (void*)dvp, (void*)dcs,
