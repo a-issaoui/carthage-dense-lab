@@ -340,12 +340,68 @@ The open lever is the o/down GEMV's parallelism, about 3.5 us above the stream f
 6% of a token. More warps per output column means a finer split over K, which changes the fp32 summation order of
 every o-proj and down-proj: tier 2, the full gate suite.
 
+### 4.9 The o/down GEMV split: measured, not a win; the fused tail was the real excess
+
+Section 4.8 attributed the o/down kernel's 3.5 us above the stream floor to its warp count. A byte-identical split was
+built to test that (SK1, not kept): extra warps computed each chunk's term u = fma(sc, isum, of * as) into shared
+memory, then the original 8 per-column chains folded them in their original order, so y stayed byte for byte the same
+(0/6,300 against the reference, 6 configurations). Isolated, in a CUDA graph, 24 rotating weight sets (K 2,048 / 3,072
+are o / down):
+
+| Kernel | o | down |
+| --- | ---: | ---: |
+| ORF1 (production) | 12.6 us | 14.7 us |
+| SK1, 1 part x 16 warps | 16.7 us | 21.5 us |
+| SK1, 2 parts x 8 warps | 16.1 us | 20.8 us |
+| SK1, 4 parts x 8 warps | 16.5 us | 21.7 us |
+| plain qgemv2, no tail | 10.4 us | 12.8 us |
+
+Every split was slower. With 32 column blocks on 14 SMs, any extra warps or parts need more blocks than fit in one
+wave (ncu: SM active 51% of elapsed cycles), and the straggler wave costs more than the extra parallelism saves. The
+plain GEMV is only about 1.2 us above the stream floor and already bandwidth-bound at the margin. The excess was the
+tail: 2.2 / 1.8 us for the last block's residual, RMSNorm and quantisation.
+
+Kept (ORF1-ILV, byte-identical, default): the tail's quantisation loop issued each warp's two chunks together, as NQ_ILV
+does (`resnorm_tail_quant`), instead of one after the other. Paired, 4 alternations: o 11.27 -> 11.01 us, down 14.68 ->
+14.40 us (0/900 against qlinear + NQ_ILV; memcheck, racecheck, synccheck clean).
+
+### 4.10 TRW1: the cache writer fused into the q/k/v GEMV (accepted)
+
+`CARTHAGE_TRW1=1` runs TRI1's q/k/v GEMV and then, per head, a self-resetting last-block ticket elects one block to run
+the writer's code for that head: the per-head q / k RMSNorm (rope_kv_norm_body's 256-thread order), RoPE, and the cache
+row (FP16 KV1, KV8 or KV8V). The FP16 V copy needs no ticket: each V block writes its own columns. With an INT8 V the V
+blocks are scheduled first so their quantising tails overlap the q / k GEMV (KV8V x1.010 at context 128; for the FP16
+cache, V first measured x0.996, so it keeps q, k, v order). It removes one launch per layer.
+
+Byte identity: `native/test_trw1_ref.cu`, 0/1,080 against tri + the separate writer (three cache modes, norm on / off,
+W4 / W8 V, three shapes including D = 64, positions in a row, graph replay; counters back at 0); memcheck, racecheck and
+synccheck clean. End to end, 700 greedy tokens and their hidden-state features are byte-identical with and without TRW1
+for the FP16, KV8 and KV8V caches.
+
+Paired decode, safe13, 5 rounds (`reports/performance/trw1_final_decode_ctx*.json`; the KV ratios are per round against
+the new FP16 configuration):
+
+| Context | TRW1 vs before | KV8V vs FP16 + TRW1 | KV8 vs FP16 + TRW1 |
+| ---: | --- | --- | --- |
+| 128 | x1.011 [1.011, 1.012] | x0.982 | x0.978 |
+| 1,024 | x1.011 [1.010, 1.011] | x0.997 | x1.037 |
+| 2,048 | x1.005 [1.002, 1.006] | x1.049 | x1.124 |
+| 4,096 | x1.004 [1.002, 1.004] | x1.137 | x1.269 |
+
+TRW1 also measured x1.010 on the gu128all speed artifact and x1.011 on the down6 quality artifact at context 128
+(`trw1_artifacts_ctx128.json`). It joins the Qwen3-0.6B artifacts' configuration (`runtime/production_config.py`).
+
+KV8V stays opt-in. The fusion took the separate writer's cost away from both caches, so KV8V's short-context gap only
+shrank from 2.3% to 1.8%. What remains is attention: at context 128 the FP16 per-row kernel fused with the O quantiser
+takes 8.8 us per layer, DT1 on KV8V 11.2 us; the per-row INT8-V kernel is slower still (14.2 us).
+
 ## 5. Next lever (not done)
 
-- The remaining short-context KV8 cost (2%) could be removed by fusing the cache writer into the q/k/v GEMV's tail.
-- KV8V's last 2.3% at short context: a writer fused into the q/k/v GEMV's tail, as for KV8. Reordering the writer
-  alone did not help (section 4.8).
-- Short-context decode: the o/down GEMV's warp count (section 4.8), about 6% of a token, tier 2.
+- KV8V at short context: a faster INT8-V short-context reader. The per-row INT8-V kernel (14.2 us vs 8.8 us FP16 at
+  context 128) pays a scale load and a dequantisation per row and lane; DT1 (11.2 us) is tuned for long rows. This is
+  what stands between KV8V and the default.
+- Short-context decode: the o/down fused tail (about 1.6 / 1.5 us per launch after ORF1-ILV) could move its
+  quantisation into the consumer GEMV's prologue, behind that kernel's first weight loads.
 - On the fp16 cache, AS1 already runs at about 85% of DRAM bandwidth in isolation; the remaining long-context lever
   there is fewer bytes per position, which is what KV8 provides.
 
