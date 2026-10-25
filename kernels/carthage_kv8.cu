@@ -25,39 +25,6 @@
 
 namespace {
 
-__device__ __forceinline__ int kv1_col(int d, int D) { return (d & 31) * (D >> 5) + (d >> 5); }
-
-// quantises one row (D <= 256, D % 32 == 0) held by one warp: lane l holds dims l + 32 i (i < n = D / 32), i.e. the
-// stored elements n l .. n l + n - 1 of the KV1 row, so stored group g = j / KV8_GROUP is lanes g LPG .. g LPG + LPG - 1
-// (LPG = KV8_GROUP / n): per group s = fp16(absmax / 127), code = clamp(rint(x / s), -127, 127). At D = 128 lane l's
-// codes are the contiguous bytes 4 l .. 4 l + 3 of the row: one 32-bit store.
-__device__ __forceinline__ void quant_vals_warp(const float (&x)[8], int D, int8_t* row, __half* scale_out) {
-    const int lane = threadIdx.x & 31, n = D >> 5;
-    float m = 0.f;
-#pragma unroll
-    for (int i = 0; i < 8; ++i)
-        if (i < n) m = fmaxf(m, fabsf(x[i]));
-    const int lpg = KV8_GROUP / n;  // lanes per scale group
-#pragma unroll
-    for (int o = 16; o > 0; o >>= 1)
-        if (o < lpg) m = fmaxf(m, __shfl_xor_sync(0xffffffffu, m, o));
-    const __half sh = __float2half(m / 127.f);
-    const float s = __half2float(sh);
-    int c[8];
-#pragma unroll
-    for (int i = 0; i < 8; ++i)
-        if (i < n) c[i] = s > 0.f ? max(-127, min(127, __float2int_rn(x[i] / s))) : 0;
-    if (n == 4) {
-        reinterpret_cast<uint32_t*>(row)[lane] = (uint32_t)(c[0] & 255) | (uint32_t)(c[1] & 255) << 8 |
-                                                 (uint32_t)(c[2] & 255) << 16 | (uint32_t)(c[3] & 255) << 24;
-    } else {
-#pragma unroll
-        for (int i = 0; i < 8; ++i)
-            if (i < n) row[kv1_col(lane + 32 * i, D)] = (int8_t)c[i];
-    }
-    if (lane % lpg == 0) scale_out[lane / lpg] = sh;
-}
-
 template <bool NORM>
 __global__ void __launch_bounds__(256) rope_kv8_kernel(__half* qp, __half* kp, const __half* vp, const __half* qn,
                                                        const __half* kn, float eps, const __half* cosT,

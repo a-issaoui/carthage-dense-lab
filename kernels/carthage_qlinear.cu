@@ -22,6 +22,8 @@
 #include <string>
 
 #define QCHUNK 64  // asum granularity; group must be a multiple of this
+#include "carthage_kv8.cuh"  // TRW1: the KV8 writer row helpers
+#include "carthage_quant_chunk.cuh"  // the fused GEMV tails issue their chunks as NQ_ILV does (resnorm_tail_quant)
 
 static int checked_device_sms() {
     int device = 0, sms = 0;
@@ -690,6 +692,34 @@ bool launch_qlinear_head_argmax(int bits, const int32_t* a, const float* xs, con
     return true;
 }
 
+// ORF1-ILV (2026-10-25): the fused GEMV tails' chunk loop `for (c = warp; c < N / QCHUNK; c += 8)` with a warp's chunks
+// issued together, exactly as add_rms_norm_quant_ilv_kernel issues them (quantize_chunks_vals_ilv: each chunk runs
+// quantize_chunk_vals' operations in order; byte identity TESTED in native/test_u06d_ref.cu). The loop was serial:
+// at N = 1024 each warp quantised its two chunks one after the other on the single tail block.
+template <bool ROT, int NPT>
+__device__ __forceinline__ void resnorm_tail_quant(const __half* sy, int32_t* __restrict__ ao, float* __restrict__ xso,
+                                                   int32_t* __restrict__ aso, int N, int tid) {
+    constexpr int nw = NPT / 2, nj = nw < 4 ? nw : 4;
+    const int lane = tid & 31, warp = tid >> 5, nchunks = N / QCHUNK;
+#pragma unroll
+    for (int g = 0; g < nw; g += nj) {
+        if (warp + 8 * g >= nchunks) break;  // warp-uniform
+        float v0[nj], v1[nj];
+        int c[nj];
+        bool ok[nj];
+#pragma unroll
+        for (int j = 0; j < nj; ++j) {
+            c[j] = warp + 8 * (g + j);
+            ok[j] = c[j] < nchunks;
+            __half2 h2 = __float2half2_rn(0.f);
+            if (ok[j]) h2 = reinterpret_cast<const __half2*>(sy + c[j] * QCHUNK)[lane];
+            v0[j] = __low2float(h2);
+            v1[j] = __high2float(h2);
+        }
+        quantize_chunks_vals_ilv<ROT, nj>(v0, v1, c, ok, ao, xso, aso, N, 0, lane);
+    }
+}
+
 static int gemv_variant();
 
 // ORF1: one-row W4 O projection followed by the residual add, RMSNorm and activation quantisation required by the
@@ -758,11 +788,7 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_resnorm_quant_kernel(
         sy[n] = z;
     }
     __syncthreads();
-    for (int c = (tid >> 5); c < N / QCHUNK; c += 8) {
-        const int lane = tid & 31;
-        const __half2 z = reinterpret_cast<const __half2*>(sy + c * QCHUNK)[lane];
-        quantize_chunk_vals<ROT>(__low2float(z), __high2float(z), ao, xso, aso, N, 0, c, lane);
-    }
+    resnorm_tail_quant<ROT, NPT>(sy, ao, xso, aso, N, tid);
 }
 
 // ORF1-G (2026-10-25): the same fusion for other hidden sizes and W8 weights (Qwen2.5-1.5B: N 1536, W8 down; 3B: N
@@ -831,11 +857,7 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_resnorm_quant_gen_kernel(
         }
     }
     __syncthreads();
-    for (int c = (tid >> 5); c < N / QCHUNK; c += 8) {
-        const int lane = tid & 31;
-        const __half2 z = reinterpret_cast<const __half2*>(sy + c * QCHUNK)[lane];
-        quantize_chunk_vals<ROT>(__low2float(z), __high2float(z), ao, xso, aso, N, 0, c, lane);
-    }
+    resnorm_tail_quant<ROT, NPT>(sy, ao, xso, aso, N, tid);
 }
 
 bool launch_qlinear_resnorm_quant(int bits, const int32_t* a, const float* xs, const int32_t* asum,
@@ -1376,5 +1398,161 @@ bool launch_qlinear_tri(int bits1, int bits2, int bits3, const int32_t* a, const
     else
         qgemv2_tri_kernel<8><<<grid, block, 0, st>>>(a, xs, asum, qw1, sc1, of1, b1, y1, N1, qw2, sc2, of2, b2,
                                                      y2, N2, qw3, sc3, of3, b3, y3, N3, K1, g1);
+    return true;
+}
+
+// TRW1 (2026-10-25): TRI1 plus the attention cache writer that used to follow it as its own launch (rope_kv_norm_kv1 /
+// rope_kv_kv1 for the FP16 KV1 cache, rope_kv8 for KV8 / KV8V). Every block first runs exactly qgemv2_tri_kernel's
+// GEMV. Then, per head, a self-resetting ticket (cnt: H q heads, KVH k heads, KVH v heads) elects the head's last block,
+// which reads the head's y back through L2 and runs the writer's code for that head:
+//   q / k: the per-head RMSNorm (rope_kv_norm_body's 256-thread order; NORM) written back in place, then RoPE; q goes
+//          to qo, k to the cache row (fp16 KV1 layout, or rope_kv8's warp-0 INT8 quantisation for KV8);
+//   v:     KV8 / KV8V: rope_kv8's warp-1 INT8 quantisation. The FP16 cache needs no ticket: each V block copies its
+//          own 32 columns into the KV1 row.
+// Same values, same expressions as the separate writer; byte identity TESTED in native/test_kv8_ref.cu. KM: 0 FP16
+// KV1 cache, 1 KV8 (INT8 K and V), 2 KV8V (fp16 K, INT8 V). One row (M = 1). vfirst: blocks [0, nb3) are V's.
+template <int B3, bool NORM, int KM>
+__global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_tri_rope_kernel(
+    const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
+    const uint32_t* __restrict__ qw1, const __half* __restrict__ sc1, const __half* __restrict__ of1,
+    const __half* __restrict__ b1, __half* __restrict__ y1, int N1,
+    const uint32_t* __restrict__ qw2, const __half* __restrict__ sc2, const __half* __restrict__ of2,
+    const __half* __restrict__ b2, __half* __restrict__ y2, int N2,
+    const uint32_t* __restrict__ qw3, const __half* __restrict__ sc3, const __half* __restrict__ of3,
+    const __half* __restrict__ b3, __half* __restrict__ y3, int N3, int K, int group,
+    const __half* __restrict__ qn, const __half* __restrict__ kn, float eps, const __half* __restrict__ cosT,
+    const __half* __restrict__ sinT, const int64_t* __restrict__ slot, const int64_t* __restrict__ pos,
+    __half* __restrict__ qo, void* __restrict__ kc, void* __restrict__ vc, __half* __restrict__ ksc,
+    __half* __restrict__ vsc, int H, int KVH, int D, int L, int* __restrict__ cnt, int vfirst) {
+    const int nb1 = (N1 + 63) / 64, nb2 = (N2 + 63) / 64, nb3 = (N3 + 31) / 32;
+    const int bx = !vfirst ? (int)blockIdx.x : (int)blockIdx.x < nb3 ? blockIdx.x + nb1 + nb2 : blockIdx.x - nb3;
+    const int seg = bx < nb1 ? 0 : bx < nb1 + nb2 ? 1 : 2;  // q, k, v
+    const int lb = seg == 0 ? bx : seg == 1 ? bx - nb1 : bx - nb1 - nb2;
+    if (seg == 0) qgemv2_body<4, 1, 2, false>(a, xs, asum, qw1, sc1, of1, b1, y1, 1, N1, K, group, lb);
+    else if (seg == 1) qgemv2_body<4, 1, 2, false>(a, xs, asum, qw2, sc2, of2, b2, y2, 1, N2, K, group, lb);
+    else qgemv2_body<B3, 1, 1, false>(a, xs, asum, qw3, sc3, of3, b3, y3, 1, N3, K, group, lb);
+
+    const int cols = seg == 2 ? 32 : 64, head = lb * cols / D, lane = threadIdx.x;
+    const int64_t p = pos[0];
+    const size_t r = ((size_t)slot[0] * KVH + head) * L + p;  // k / v: the cache row
+    if (KM == 0 && seg == 2) {  // FP16 V: this block's columns, each read back by the thread that wrote it
+        if (threadIdx.y == 0) {
+            const int c = lb * 32 + lane;
+            static_cast<__half*>(vc)[r * D + kv1_col(c - head * D, D)] = y3[c];
+        }
+        return;
+    }
+    __shared__ int s_last;
+    __threadfence();  // this block's y stores are device-visible before its ticket
+    __syncthreads();
+    if (threadIdx.x == 0 && threadIdx.y == 0) {
+        int* t = cnt + (seg == 0 ? head : seg == 1 ? H + head : H + KVH + head);
+        const bool last = atomicAdd(t, 1) == D / cols - 1;
+        if (last) atomicExch(t, 0);  // self-reset: the launch leaves every counter at 0
+        s_last = last;
+    }
+    __syncthreads();
+    if (!s_last) return;
+    __threadfence();  // acquire: the head's other blocks' y columns are read after the ticket
+    const int n = D >> 5;
+    if (seg == 2) {  // KV8 / KV8V V row: rope_kv8_kernel's warp 1
+        if (threadIdx.y != 0) return;
+        float v[8];
+#pragma unroll
+        for (int i = 0; i < 8; ++i)
+            if (i < n) v[i] = __half2float(__ldcg(y3 + (size_t)head * D + lane + 32 * i));
+        quant_vals_warp(v, D, static_cast<int8_t*>(vc) + r * D, vsc + r * (D / KV8_GROUP));
+        return;
+    }
+    const bool is_q = seg == 0;
+    const int tid = threadIdx.y * 32 + lane;
+    __half* xr = (is_q ? y1 : y2) + (size_t)head * D;
+    __shared__ __half xh[256];  // the head row after the norm
+    if (NORM) {  // rope_kv_norm_body's per-head RMSNorm (256 threads), written back in place as it does
+        const __half* w = is_q ? qn : kn;
+        float sm = 0.f;
+        for (int k = tid; k < D; k += 256) {
+            const float v = __half2float(__ldcg(xr + k));
+            sm += v * v;
+        }
+#pragma unroll
+        for (int o = 16; o > 0; o >>= 1) sm += __shfl_xor_sync(0xffffffff, sm, o);
+        __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour
+        if (lane == 0) part[threadIdx.y] = sm;
+        __syncthreads();
+        float tot = 0.f;
+#pragma unroll
+        for (int i = 0; i < 8; ++i) tot += part[i];
+        const float rn = rsqrtf(tot / (float)D + eps);
+        for (int k = tid; k < D; k += 256) {
+            const __half v = __hmul(__float2half(__half2float(__ldcg(xr + k)) * rn), w[k]);
+            xr[k] = v;
+            xh[k] = v;
+        }
+    } else {
+        for (int k = tid; k < D; k += 256) xh[k] = __ldcg(xr + k);
+    }
+    __syncthreads();
+    const int half = D / 2;
+    const __half* cr = cosT + p * D;
+    const __half* sr = sinT + p * D;
+    if (KM == 1 && !is_q) {  // KV8 K row: rope_kv8_kernel's warp 0 (rope in registers, then quantise)
+        if (threadIdx.y != 0) return;
+        float v[8];
+#pragma unroll
+        for (int i = 0; i < 8; ++i)
+            if (i < n) {
+                const int d = lane + 32 * i;
+                const __half rot = d < half ? __hneg(xh[d + half]) : xh[d - half];
+                const __half a0 = __float2half(__half2float(xh[d]) * __half2float(cr[d]));
+                const __half b0 = __float2half(__half2float(rot) * __half2float(sr[d]));
+                v[i] = __half2float(__float2half(__half2float(a0) + __half2float(b0)));
+            }
+        quant_vals_warp(v, D, static_cast<int8_t*>(kc) + r * D, ksc + r * (D / KV8_GROUP));
+        return;
+    }
+    for (int d = tid; d < D; d += 256) {  // rope_kv_norm_body's RoPE loop
+        const __half x = xh[d];
+        const __half rot = d < half ? __hneg(xh[d + half]) : xh[d - half];
+        const __half a0 = __float2half(__half2float(x) * __half2float(cr[d]));
+        const __half b0 = __float2half(__half2float(rot) * __half2float(sr[d]));
+        const __half y = __float2half(__half2float(a0) + __half2float(b0));
+        if (is_q) qo[(size_t)head * D + d] = y;
+        else static_cast<__half*>(kc)[r * D + kv1_col(d, D)] = y;
+    }
+}
+
+// TRW1 launcher: launch_qlinear_tri's rule plus N1 = H D, N2 = N3 = KVH D, D % 64 == 0, D <= 256 (KV8 / KV8V: D 64 or
+// 128, as launch_rope_kv8), both or neither norm weight. kmode: 0 FP16 KV1 cache, 1 KV8, 2 KV8V. cnt: H + 2 KVH zeroed ints, left zeroed. false = nothing
+// launched (the caller runs tri + the writer).
+bool launch_qlinear_tri_rope(int bits1, int bits2, int bits3, const int32_t* a, const float* xs, const int32_t* asum,
+                             const uint32_t* qw1, const __half* sc1, const __half* of1, const __half* b1, __half* y1,
+                             int N1, const uint32_t* qw2, const __half* sc2, const __half* of2, const __half* b2,
+                             __half* y2, int N2, const uint32_t* qw3, const __half* sc3, const __half* of3,
+                             const __half* b3, __half* y3, int N3, int M, int K1, int K2, int K3, int g1, int g2, int g3,
+                             const __half* qn, const __half* kn, float eps, const __half* cosT, const __half* sinT,
+                             const int64_t* slot, const int64_t* pos, __half* qo, void* kc, void* vc, __half* ksc,
+                             __half* vsc, int H, int KVH, int D, int L, int kmode, int* cnt, cudaStream_t st) {
+    static const bool on = [] { const char* e = std::getenv("CARTHAGE_TRI1"); return !(e && !strcmp(e, "0")); }();
+    static const int sms = checked_device_sms();
+    if (!on || M != 1 || gemv_variant() != 2 || bits1 != 4 || bits2 != 4 || (bits3 != 4 && bits3 != 8) ||
+        K1 != K2 || K1 != K3 || g1 != g2 || g1 != g3) return false;
+    if ((N1 + N2 + 63) / 64 < 2 * sms || (N3 + 63) / 64 >= 2 * sms) return false;
+    if (!cnt || D <= 0 || D % 64 || D > 256 || N1 != H * D || N2 != KVH * D || N3 != KVH * D || !qn != !kn ||
+        kmode < 0 || kmode > 2 || (kmode && (!vsc || (kmode == 1 && !ksc) || (D != 64 && D != 128))))
+        return false;
+    const dim3 block(32, GEMV_KS), grid((N1 + 63) / 64 + (N2 + 63) / 64 + (N3 + 31) / 32);
+    // INT8 V: the V blocks run first, so their quantising tails overlap the q / k GEMV instead of ending the launch
+    // (KV8V at context 128: x1.010 paired); the FP16 V copy has no tail and keeps q, k, v order (V first: x0.996)
+    const int vfirst = kmode != 0;
+#define TRW(B, NM, KMD) qgemv2_tri_rope_kernel<B, NM, KMD><<<grid, block, 0, st>>>(a, xs, asum, qw1, sc1, of1, b1, y1, \
+        N1, qw2, sc2, of2, b2, y2, N2, qw3, sc3, of3, b3, y3, N3, K1, g1, qn, kn, eps, cosT, sinT, slot, pos, qo, kc, vc, \
+        ksc, vsc, H, KVH, D, L, cnt, vfirst)
+#define TRWK(B, NM) { if (kmode == 0) TRW(B, NM, 0); else if (kmode == 1) TRW(B, NM, 1); else TRW(B, NM, 2); }
+#define TRWN(B) { if (qn) TRWK(B, true) else TRWK(B, false) }
+    if (bits3 == 4) TRWN(4) else TRWN(8)
+#undef TRWN
+#undef TRWK
+#undef TRW
     return true;
 }
