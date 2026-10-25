@@ -32,9 +32,9 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     blob_bytes_ = fsize - blob_off;
     const cj::Value& c = h["config"];
     cfg_.model_type = c["model_type"].s();
-    cfg_.hidden = c["hidden"].i(); cfg_.heads = c["heads"].i(); cfg_.kv_heads = c["kv_heads"].i();
-    cfg_.head_dim = c["head_dim"].i(); cfg_.intermediate = c["intermediate"].i(); cfg_.layers = c["layers"].i();
-    cfg_.vocab = c["vocab"].i(); cfg_.eps = (float)c["eps"].d(); cfg_.tied = c["tied_embeddings"].tf();
+    cfg_.hidden = c["hidden"].i32(); cfg_.heads = c["heads"].i32(); cfg_.kv_heads = c["kv_heads"].i32();
+    cfg_.head_dim = c["head_dim"].i32(); cfg_.intermediate = c["intermediate"].i32(); cfg_.layers = c["layers"].i32();
+    cfg_.vocab = c["vocab"].i32(); cfg_.eps = (float)c["eps"].d(); cfg_.tied = c["tied_embeddings"].tf();
     if (n_slots_ < 1 || max_len_ < 1 || max_rows_ < 1 || cfg_.hidden < 64 || cfg_.hidden % 64 ||
         cfg_.heads < 1 || cfg_.kv_heads < 1 || cfg_.head_dim < 1 || cfg_.intermediate < 64 ||
         cfg_.intermediate % 64 || cfg_.layers < 1 || cfg_.vocab < 1 || !std::isfinite(cfg_.eps) || cfg_.eps <= 0.f)
@@ -42,7 +42,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     if (cfg_.heads % cfg_.kv_heads || (long long)cfg_.heads * cfg_.head_dim > INT_MAX ||
         (long long)cfg_.kv_heads * cfg_.head_dim > INT_MAX)
         throw std::runtime_error("invalid attention dimensions");
-    for (auto& e : c["eos_token_ids"].arr) cfg_.eos.push_back((int)e.i());
+    for (auto& e : c["eos_token_ids"].arr) cfg_.eos.push_back(e.i32());
     static const char* kArchs[] = {"qwen2", "llama", "mistral", "qwen3", "gemma2", "gemma3_text", "phi3", "granite",
                                    "olmo2", "minicpm3", "deepseek_v2", "qwen2_moe", "qwen3_moe", "olmoe", "mixtral"};
     if (std::find_if(std::begin(kArchs), std::end(kArchs), [&](const char* a) { return cfg_.model_type == a; }) ==
@@ -56,7 +56,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     cfg_.embed_scale = num("embed_scale", 1.f); cfg_.residual_scale = num("residual_scale", 1.f);
     cfg_.attn_scale = num("attn_scale", 0.f); cfg_.logits_div = num("logits_div", 1.f);
     cfg_.attn_softcap = num("attn_softcap", 0.f); cfg_.final_softcap = num("final_softcap", 0.f);
-    if (c.has("windows")) for (auto& w : c["windows"].arr) cfg_.windows.push_back((int)w.i());
+    if (c.has("windows")) for (auto& w : c["windows"].arr) cfg_.windows.push_back(w.i32());
     if (!cfg_.windows.empty() && (int)cfg_.windows.size() != cfg_.layers)
         throw std::runtime_error("windows: one entry per layer required");
     cfg_.kv_lora_rank = (int)num("kv_lora_rank", 0); cfg_.q_lora_rank = (int)num("q_lora_rank", 0);
@@ -64,14 +64,23 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     cfg_.v_head_dim = (int)num("v_head_dim", 0); cfg_.rope_interleave = flag("rope_interleave");
     if (c.has("moe") && c["moe"].kind == cj::Value::Obj) {
         const cj::Value& mo = c["moe"];
-        cfg_.num_experts = c["num_experts"].i(); cfg_.experts_per_tok = c["experts_per_tok"].i();
+        cfg_.num_experts = c["num_experts"].i32(); cfg_.experts_per_tok = c["experts_per_tok"].i32();
         cfg_.norm_topk = flag("norm_topk_prob"); cfg_.routed_scale = num("routed_scale", 1.f);
-        cfg_.slot_bytes = mo["slot_bytes"].i(); cfg_.moe_inter = mo["inter"].i(); cfg_.moe_group = mo["group"].i();
+        cfg_.slot_bytes = mo["slot_bytes"].i(); cfg_.moe_inter = mo["inter"].i32(); cfg_.moe_group = mo["group"].i32();
+        // a zero-width expert would pass every layout check below and then divide by zero in the VRAM placement
+        if (cfg_.num_experts < 1 || cfg_.experts_per_tok < 1 || cfg_.experts_per_tok > cfg_.num_experts ||
+            cfg_.moe_inter < 64 || cfg_.slot_bytes <= 0)
+            throw std::runtime_error("MoE config: need num_experts >= 1, 1 <= experts_per_tok <= num_experts, "
+                                     "inter >= 64, slot_bytes > 0");
         // F1 / F2 (cloud review): the CPU expert kernels take group % 64 == 0, group <= 256 - refuse anything else at
         // load, before any HG1 wait can be queued (it used to throw inside hg1_flush and hang the GPU)
         if (cfg_.moe_group <= 0 || cfg_.moe_group % 64 || cfg_.moe_group > 256 || cfg_.hidden % cfg_.moe_group ||
             cfg_.moe_inter % cfg_.moe_group)
             throw std::runtime_error("MoE expert group " + std::to_string(cfg_.moe_group) + " unsupported (need % 64, <= 256, dividing hidden / inter)");
+        // the layout checks below use W4 part sizes: refuse other expert formats first, with the real reason
+        for (auto& b : mo["bits"].arr)
+            if (b.i() != 4) throw std::runtime_error("native MoE: W4 experts only");
+        if (mo["offs"].arr.size() != 9) throw std::runtime_error("MoE expert slot layout: 9 part offsets required");
         for (int i = 0; i < 9; ++i) cfg_.slot_offs[i] = mo["offs"].arr[i].i();
         // F2: every W4 part of an expert slot (gate / up [H -> I], down [I -> H]: qweight, scales, offsets) lies in it
         long long part_sz[9];
@@ -89,15 +98,21 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             for (int b = a + 1; b < 9; ++b)
                 if (cfg_.slot_offs[a] < cfg_.slot_offs[b] + part_sz[b] && cfg_.slot_offs[b] < cfg_.slot_offs[a] + part_sz[a])
                     throw std::runtime_error("MoE expert slot layout: parts " + std::to_string(a) + " and " + std::to_string(b) + " overlap");
-        for (auto& b : mo["bits"].arr)
-            if (b.i() != 4) throw std::runtime_error("native MoE: W4 experts only");
     }
     const bool mla = cfg_.kv_lora_rank > 0;
+    if (!mla) {  // the attention kernels and the KV1 permutation support exactly these head sizes: refuse at load,
+                 // not at the first forward after the KV cache was allocated
+        static const int kHeadDims[] = {32, 64, 96, 128, 160, 192, 256};
+        if (std::find(std::begin(kHeadDims), std::end(kHeadDims), cfg_.head_dim) == std::end(kHeadDims))
+            throw std::runtime_error("unsupported head_dim " + std::to_string(cfg_.head_dim));
+    }
     // ---- weights -> one device arena
     const cj::Value& T = h["tensors"];
     for (auto& [n, t] : T.obj) {  // every tensor must lie inside the file's blob
         const long long o = t["offset"].i(), b = t["nbytes"].i(), blob = (long long)(fsize - blob_off);
         if (o < 0 || b < 0 || o > blob || b > blob - o) throw std::runtime_error("tensor " + n + " lies outside the file");
+        if (o % 256)  // the writer aligns every blob; host-side typed reads (embed / experts) rely on it
+            throw std::runtime_error("tensor " + n + " offset is not 256-byte aligned");
     }
     // device arena: every tensor except MoE experts (those go to the expert buffer or to the CPU, below)
     auto is_experts = [](const std::string& n) { return n.size() > 8 && n.compare(n.size() - 8, 8, ".experts") == 0; };
@@ -136,7 +151,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         if (!h["linears"].has(n)) return Linear{};
         const cj::Value& m = h["linears"][n];
         Linear L;
-        L.bits = m["bits"].i(); L.group = m["group"].i(); L.n = m["n"].i(); L.k = m["k"].i();
+        L.bits = m["bits"].i32(); L.group = m["group"].i32(); L.n = m["n"].i32(); L.k = m["k"].i32();
         L.qw = (const uint32_t*)ptr(n + ".qweight");
         L.qh = (const uint32_t*)ptr(n + ".qhigh");
         L.scales = (const __half*)ptr(n + ".scales");
@@ -184,7 +199,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     final_norm_ = (const __half*)ptr("final_norm");
     rope_cos_ = (const __half*)ptr("rope_cos");
     rope_sin_ = (const __half*)ptr("rope_sin");
-    rope_len_ = T["rope_cos"]["shape"][0].i();
+    rope_len_ = T["rope_cos"]["shape"][0].i32();
     rope_cos_l_ = (const __half*)ptr("rope_cos_local");
     rope_sin_l_ = (const __half*)ptr("rope_sin_local");
     if (max_len_ > rope_len_) throw std::runtime_error("max_len exceeds the stored RoPE table");
@@ -241,6 +256,46 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         expect_tensor("rope_cos_local", (size_t)rope_len_ * cfg_.head_dim * 2, "f16");
         expect_tensor("rope_sin_local", (size_t)rope_len_ * cfg_.head_dim * 2, "f16");
     }
+    // Shapes the static activation plan relies on beyond the dense q/k/v/o/MLP set: MoE shared experts and MLA.
+    for (int i = 0; i < cfg_.layers; ++i) {
+        const std::string p = "layers." + std::to_string(i);
+        const LayerW& L = layers_[i];
+        if (L.sh_gate.n || L.sh_up.n || L.sh_down.n) {  // g_ / u_ / m_ are sized from sh_gate.n (or wider)
+            if (!L.router) throw std::runtime_error(p + ": shared expert without a router");
+            const int si = L.sh_gate.n;
+            expect_linear(L.sh_gate, p + ".sh_gate", si, cfg_.hidden);
+            expect_linear(L.sh_up, p + ".sh_up", si, cfg_.hidden);
+            expect_linear(L.sh_down, p + ".sh_down", cfg_.hidden, si);
+            if (L.sh_router) expect_tensor(p + ".sh_router", (size_t)cfg_.hidden * 2, "f16");
+        }
+        if (mla && L.router) expect_tensor(p + ".router", (size_t)cfg_.num_experts * cfg_.hidden * 2, "f16");
+        if (mla && !L.router) {
+            expect_linear(L.gate, p + ".gate", cfg_.intermediate, cfg_.hidden);
+            expect_linear(L.up, p + ".up", cfg_.intermediate, cfg_.hidden);
+            expect_linear(L.down, p + ".down", cfg_.hidden, cfg_.intermediate);
+        }
+    }
+    if (mla) {
+        const int R = cfg_.kv_lora_rank, DR = cfg_.qk_rope, DN = cfg_.qk_nope, DV = cfg_.v_head_dim, NH = cfg_.heads;
+        if (DN < 1 || DV < 1 || cfg_.q_lora_rank < 0)
+            throw std::runtime_error("MLA: invalid qk_nope / v_head_dim / q_lora_rank");
+        for (int i = 0; i < cfg_.layers; ++i) {
+            const std::string p = "layers." + std::to_string(i);
+            const LayerW& L = layers_[i];
+            if (cfg_.q_lora_rank) {
+                expect_linear(L.q_a, p + ".q_a", cfg_.q_lora_rank, cfg_.hidden);
+                expect_linear(L.q_b, p + ".q_b", NH * (DN + DR), cfg_.q_lora_rank);
+                expect_tensor(p + ".q_a_norm", (size_t)cfg_.q_lora_rank * 2, "f16");
+            } else {
+                expect_linear(L.q, p + ".q", NH * (DN + DR), cfg_.hidden);
+            }
+            expect_linear(L.kv_a, p + ".kv_a", R + DR, cfg_.hidden);
+            expect_linear(L.o, p + ".o", cfg_.hidden, NH * DV);
+            expect_tensor(p + ".kv_a_norm", (size_t)R * 2, "f16");
+            expect_tensor(p + ".w_uk", (size_t)NH * DN * R * 2, "f16");
+            expect_tensor(p + ".w_uv", (size_t)NH * DV * R * 2, "f16");
+        }
+    }
     if (!mla) {
         const int qn = cfg_.heads * cfg_.head_dim, kvn_out = cfg_.kv_heads * cfg_.head_dim;
         for (int i = 0; i < cfg_.layers; ++i) {
@@ -257,6 +312,8 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             }
             for (const char* suffix : {".in_norm", ".post_norm", ".attn_out_norm", ".mlp_out_norm"})
                 if (T.has(p + suffix)) expect_tensor(p + suffix, (size_t)cfg_.hidden * 2, "f16");
+            if ((cfg_.qk_norm || cfg_.qk_head_norm) && !(L.q_norm && L.k_norm))  // forward() would read a null weight
+                throw std::runtime_error(p + ": qk_norm / qk_head_norm set but q_norm / k_norm missing");
             if (L.q_norm || L.k_norm) {
                 const size_t qke = cfg_.qk_head_norm ? (size_t)cfg_.head_dim : (size_t)qn;
                 const size_t kke = cfg_.qk_head_norm ? (size_t)cfg_.head_dim : (size_t)kvn_out;
@@ -274,7 +331,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         std::vector<int> moe;
         for (int i = 0; i < cfg_.layers; ++i) if (layers_[i].router) moe.push_back(i);
         const long long per_layer = (long long)E * cfg_.slot_bytes;
-        ne1_ = [] { const char* e = std::getenv("CARTHAGE_NE1"); return e && e[0] == '1'; }();
+        ne1_ = env_flag("CARTHAGE_NE1", false);
         // NE1: no whole GPU layers - every layer keeps host experts; the VRAM budget becomes the NE1 cache (below)
         const int n_gpu = ne1_ ? 0 : (int)std::min<long long>(moe.size(), (long long)(expert_gpu_mb * 1048576.0) / per_layer);
         if (n_gpu) CK(cudaMalloc(&expert_buf_, (size_t)n_gpu * per_layer));
@@ -353,11 +410,32 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     // MLA: one latent cache per layer [NS, L, kv_lora_rank + qk_rope], no V cache
     const size_t kvn = mla ? (size_t)n_slots_ * max_len_ * (cfg_.kv_lora_rank + cfg_.qk_rope)
                            : (size_t)n_slots_ * cfg_.kv_heads * max_len_ * cfg_.head_dim;
+    if (kv8v_) {
+        if (kv8_) throw std::runtime_error("CARTHAGE_KV8=1 and CARTHAGE_KV8V=1 are exclusive");
+        kv8_ = true;
+    }
+    if (kv8_) {  // refuse what the INT8 cache does not cover, before allocating it
+        bool windows = false;
+        for (int w : cfg_.windows) windows |= w > 0;
+        if (mla || windows || !kv1_ || o19_ || (cfg_.head_dim != 64 && cfg_.head_dim != 128))
+            throw std::runtime_error("CARTHAGE_KV8=1 / CARTHAGE_KV8V=1 need dense attention without sliding windows, head_dim 64 / 128, "
+                                     "the KV1 layout and CARTHAGE_O19 off");
+    }
+    if (kv8_sim_ && (kv8_ || mla || !kv1_ || (cfg_.head_dim != 64 && cfg_.head_dim != 128)))
+        throw std::runtime_error("CARTHAGE_KV8_SIM needs the FP16 KV1 cache (CARTHAGE_KV8 off), no MLA, head_dim 64 / 128");
+    const size_t k_elem = kv8_ && !kv8v_ ? 1 : 2, v_elem = kv8_ ? 1 : 2;  // bytes per cached value
     for (int i = 0; i < cfg_.layers; ++i) {
         __half *k, *v = nullptr;
-        CK(cudaMalloc(&k, kvn * 2)); CK(cudaMemset(k, 0, kvn * 2));
-        if (!mla) { CK(cudaMalloc(&v, kvn * 2)); CK(cudaMemset(v, 0, kvn * 2)); }
+        CK(cudaMalloc(&k, kvn * k_elem)); CK(cudaMemset(k, 0, kvn * k_elem));
+        if (!mla) { CK(cudaMalloc(&v, kvn * v_elem)); CK(cudaMemset(v, 0, kvn * v_elem)); }
         kc_.push_back(k); vc_.push_back(v);
+        if (kv8_) {
+            const size_t ns = kvn / KV8_GROUP;  // one scale per KV8_GROUP stored values of a (slot, kv head, position) row
+            __half *a = nullptr, *b;
+            if (!kv8v_) { CK(cudaMalloc(&a, ns * 2)); CK(cudaMemset(a, 0, ns * 2)); }
+            CK(cudaMalloc(&b, ns * 2)); CK(cudaMemset(b, 0, ns * 2));
+            ks_.push_back(a); vs_.push_back(b);
+        }
     }
     size_t iw = std::max((size_t)cfg_.intermediate, (size_t)cfg_.moe_inter);  // round-2 C1: the widest MLP any layer runs
     for (const auto& L : layers_) iw = std::max(iw, (size_t)L.sh_gate.n);  // (shared expert can exceed intermediate)
@@ -374,7 +452,11 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     // F9: the MoE grouped path also quantises up to MOE_ROWS * k rows of width moe_inter into this scratch
     const size_t QN = std::max(R * Kmax, (size_t)MOE_ROWS * cfg_.experts_per_tok * cfg_.moe_inter);
     al((void**)&qa_, QN); al((void**)&qxs_, QN / 64 * 4); al((void**)&qasum_, QN / 64 * 4);
-    al((void**)&ids_, R * 4); al((void**)&slot_, R * 8); al((void**)&pos_, R * 8); al((void**)&argmax_, 64 * 4);
+    // ids / slot / pos share one allocation laid out exactly like the pinned host_rows_ ([3][R] 8-byte rows; ids
+    // occupy the first 4 bytes of each 8): stage_rows then needs one 2-D copy per pass instead of three.
+    al((void**)&rows_dev_, 3 * R * 8);
+    ids_ = (int32_t*)rows_dev_; slot_ = rows_dev_ + R; pos_ = rows_dev_ + 2 * R;
+    al((void**)&argmax_, 64 * 4);
     al((void**)&am_pv_, 64 * argmax_parts() * 4); al((void**)&am_pi_, 64 * argmax_parts() * 4);  // [64 rows][ARGMAX_P]
     if (embed_host_) {
         const size_t kw = (size_t)embed_.k / 4, kg = (size_t)embed_.k / embed_.group;
@@ -394,21 +476,20 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     if (cfg_.num_experts) {  // MoE scratch, sized for one <= 16-row sub-chunk
         cm_default_threads();
         const int E = cfg_.num_experts, k = cfg_.experts_per_tok, Pm = MOE_ROWS * k;
-        al((void**)&probs_, (size_t)MOE_ROWS * E * 4); al((void**)&ridx_, Pm * 4); al((void**)&rw_, Pm * 4);
         al((void**)&meta_, (size_t)(3 * E + 2 * Pm) * 4); al((void**)&moe_h_, (size_t)Pm * cfg_.moe_inter * 2);
-        al((void**)&moe_y_, (size_t)Pm * H * 4); al((void**)&moe_out_, (size_t)MOE_ROWS * H * 4);
+        al((void**)&moe_y_, (size_t)Pm * H * 4);
         al((void**)&moe_y16_, (size_t)MOE_ROWS * H * 2); al((void**)&sg_, R * 4);  // shared-expert gates: up to R rows (batched path)
         CK(cudaMallocHost(&host_meta_, (size_t)(3 * E + 2 * Pm) * 4));
-        CK(cudaMallocHost(&host_rw_, Pm * 4)); CK(cudaMallocHost(&host_ridx_, Pm * 4));
         CK(cudaMallocHost(&host_moe_, (size_t)MOE_ROWS * H * 4 * 2));  // [h (fp16) | out (fp32)]
         // batched (prompt) path: routing for up to R rows, per-expert row lists, gathered rows, staging slots
         moe_prof_on_ = getenv("CARTHAGE_MOE_PROF") != nullptr;
         const char* bm = getenv("CARTHAGE_MOE_BATCH_MIN");
-        if (bm) moe_batch_min_ = atoi(bm);
-        CK(cudaFree(probs_)); CK(cudaFree(ridx_)); CK(cudaFree(rw_)); CK(cudaFree(moe_out_));
-        CK(cudaFreeHost(host_rw_)); CK(cudaFreeHost(host_ridx_));
-        probs_ = nullptr; ridx_ = nullptr; rw_ = nullptr; moe_out_ = nullptr;  // round-2 C4: release() must not free again
-        host_rw_ = nullptr; host_ridx_ = nullptr;
+        if (bm) {
+            char* end = nullptr;
+            const long v = std::strtol(bm, &end, 10);
+            if (end == bm || *end || v < 1 || v > INT_MAX) throw std::runtime_error("CARTHAGE_MOE_BATCH_MIN must be >= 1");
+            moe_batch_min_ = (int)v;
+        }
         al((void**)&probs_, R * E * 4); al((void**)&ridx_, R * k * 4); al((void**)&rw_, R * k * 4);
         al((void**)&moe_out_, R * H * 4);
         CK(cudaMallocHost(&host_rw_, R * k * 4)); CK(cudaMallocHost(&host_ridx_, R * k * 4));
@@ -432,7 +513,9 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         for (int i = 0; i < 2; ++i) al((void**)&stage_slot_[i], (size_t)cfg_.slot_bytes);
     }
     CK(cudaMallocHost(&host_rows_, 3 * R * 8));
+    memset(host_rows_, 0, 3 * R * 8);  // the staging copy moves whole 8-byte ids slots: never uninitialized bytes
     CK(cudaMallocHost(&host_argmax_, 64 * 4));
+    CK(cudaMallocHost(&host_logits_, (size_t)GRAPH_MAX_ROWS * 2 * cfg_.vocab * 2));
     CK(cudaStreamCreateWithFlags(&st_, cudaStreamNonBlocking));
     CK(cudaEventCreateWithFlags(&staged_, cudaEventDisableTiming));
     CK(cudaEventRecord(staged_, st_));
@@ -445,14 +528,14 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
                 "\"hidden\":%d,\"intermediate\":%d,\"vocab\":%d,\"max_rows\":%d,"
                 "\"fuse_nq\":%s,\"f2a\":%s,\"f2b\":%s,\"f2c\":%s,\"kv1\":%s,"
                 "\"nq1\":%s,\"nq_ilv\":%s,\"att_qfuse\":%s,\"pair_silufuse\":%s,\"pair_prefetch\":%s,"
-                "\"o_resfuse\":%s,\"d_resfuse\":%s,\"res_splitk\":%s,\"head_argmax\":%s}\n",
+                "\"o_resfuse\":%s,\"d_resfuse\":%s,\"res_splitk\":%s,\"head_argmax\":%s,\"pa2\":%s}\n",
                 cfg_.model_type.c_str(), cfg_.layers, cfg_.hidden, cfg_.intermediate, cfg_.vocab, max_rows_,
                 fuse_nq_ ? "true" : "false", f2a_ ? "true" : "false", f2b_ ? "true" : "false",
                 f2c_ ? "true" : "false", kv1_ ? "true" : "false", nq1_ ? "true" : "false",
                 nq_ilv_ ? "true" : "false", att_qfuse_ ? "true" : "false", pair_silufuse_ ? "true" : "false",
-                pair_prefetch_ ? "true" : "false",
-                o_resfuse_ ? "true" : "false", d_resfuse_ ? "true" : "false", res_splitk_ ? "true" : "false",
-                head_argmax_ ? "true" : "false");
+                "false",  // pair_prefetch / res_splitk: removed research paths, kept as constant keys (trace v2 schema)
+                o_resfuse_ ? "true" : "false", d_resfuse_ ? "true" : "false", "false",
+                head_argmax_ ? "true" : "false", pa2_ ? "true" : "false");
         if (written < 0 || fflush(stage_debug_) != 0)
             throw std::runtime_error("failed to write stage-debug config record");
     }
@@ -473,7 +556,25 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     if ((o_resfuse_ || d_resfuse_) && !cfg_.num_experts) {
         al((void**)&resfuse_cnt_, 4);
         CK(cudaMemset(resfuse_cnt_, 0, 4));
-        if (res_splitk_ && cfg_.hidden == 1024) al((void**)&res_split_partial_, (size_t)8 * cfg_.hidden * 4);
+        CK(cudaDeviceSynchronize());
+    }
+    if (as1_ && !mla) {  // AS1 scratch: per-warp states of every head + self-resetting per-head tickets
+        al((void**)&as1_scr_, (size_t)as1_scratch_floats(cfg_.heads) * 4);
+        al((void**)&as1_cnt_, (size_t)cfg_.heads * 4);
+        CK(cudaMemset(as1_cnt_, 0, (size_t)cfg_.heads * 4));
+        CK(cudaDeviceSynchronize());
+    }
+    if (kv8_ && dt1_) {  // DT1 scratch: per-part states of every head + self-resetting per-KV-head tickets
+        int dev = 0, sms = 0;
+        CK(cudaGetDevice(&dev));
+        CK(cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev));
+        dt1_parts_short_ = std::max(1, sms / (2 * cfg_.kv_heads));
+        // one full wave of resident blocks (dt1_blocks_per_sm); a partial second wave cost 10 - 15%
+        const int bps = dt1_blocks_per_sm(cfg_.heads, cfg_.kv_heads, cfg_.hadamard, !kv8v_, true);
+        dt1_parts_long_ = std::min(32, std::max(1, std::max(1, bps) * sms / cfg_.kv_heads));
+        al((void**)&dt1_scr_, (size_t)dt1_scratch_floats(cfg_.heads, std::max(dt1_parts_short_, dt1_parts_long_)) * 4);
+        al((void**)&dt1_cnt_, (size_t)cfg_.kv_heads * 4);
+        CK(cudaMemset(dt1_cnt_, 0, (size_t)cfg_.kv_heads * 4));
         CK(cudaDeviceSynchronize());
     }
     if (head_argmax_) {
@@ -491,14 +592,17 @@ void Engine::release() {
     for (auto& g : graphs_) cudaGraphExecDestroy(g.second);
     for (auto* p : kc_) cudaFree(p);
     for (auto* p : vc_) cudaFree(p);
+    for (auto* p : ks_) cudaFree(p);
+    for (auto* p : vs_) cudaFree(p);
     for (void* p : {(void*)x_, (void*)h_, (void*)y_, (void*)qp_, (void*)kp_, (void*)vp_, (void*)q_, (void*)att_,
                     (void*)g_, (void*)u_, (void*)m_, (void*)logits_, (void*)logits32_, (void*)qa_, (void*)qxs_, (void*)qasum_,
-                    (void*)ids_, (void*)slot_, (void*)pos_, (void*)argmax_, (void*)am_pv_, (void*)am_pi_, (void*)mqa_, (void*)mq_, (void*)mkv_,
+                    (void*)rows_dev_, (void*)argmax_, (void*)am_pv_, (void*)am_pi_, (void*)mqa_, (void*)mq_, (void*)mkv_,
                     (void*)mc_, (void*)expert_buf_, (void*)probs_, (void*)ridx_, (void*)rw_, (void*)meta_, (void*)moe_h_,
                     (void*)moe_y_, (void*)moe_out_, (void*)moe_y16_, (void*)sg_, arena_, (void*)emb_qw_dev_,
                     (void*)emb_sc_dev_, (void*)emb_iota_, (void*)o19_part_, (void*)o20_scratch_,
-                    (void*)qa2_, (void*)qxs2_, (void*)qasum2_, (void*)silu_cnt_, (void*)resfuse_cnt_,
-                    (void*)res_split_partial_, (void*)head_argmax_cnt_})
+                    (void*)qa2_, (void*)qxs2_, (void*)qasum2_, (void*)silu_cnt_, (void*)resfuse_cnt_, (void*)as1_scr_, (void*)as1_cnt_,
+                    (void*)dt1_scr_, (void*)dt1_cnt_,
+                    (void*)head_argmax_cnt_})
         if (p) cudaFree(p);
     for (void* p : {(void*)host_meta_, (void*)host_rw_, (void*)host_ridx_, (void*)host_moe_, (void*)hg1_flag_, (void*)host_brow_,
                     (void*)host_bw_, (void*)emb_qw_stage_, (void*)emb_sc_stage_})
@@ -512,6 +616,7 @@ void Engine::release() {
     if (cst_) cudaStreamDestroy(cst_);
     if (host_rows_) cudaFreeHost(host_rows_);
     if (host_argmax_) cudaFreeHost(host_argmax_);
+    if (host_logits_) cudaFreeHost(host_logits_);
     if (staged_) cudaEventDestroy(staged_);
     if (hg1_ev_) cudaEventDestroy(hg1_ev_);
     for (void* p : {(void*)ne1_cache_, (void*)ne1_tab_, (void*)ne1_a_, (void*)ne1_xs_, (void*)ne1_as_, (void*)ne1_g_,

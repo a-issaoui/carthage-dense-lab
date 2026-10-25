@@ -1,4 +1,4 @@
-"""Group-quantized DP4A linear layer (W4 or W8 weights, per-token INT8 activations).
+"""Group-quantized DP4A linear layer (W4 or W8 weights; INT8 activations with one FP32 scale per 64-element chunk).
 
 Weight representation (see kernels/carthage_qlinear.cu):
     w[k, n] = scales[g, n] * q[k, n] + offsets[g, n],   g = k // group

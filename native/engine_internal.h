@@ -2,6 +2,7 @@
 #pragma once
 #include "engine.h"
 #include "json.h"
+#include "../kernels/carthage_kv8.cuh"
 
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -30,7 +31,7 @@ bool launch_qlinear_resnorm_quant(int bits, const int32_t* a, const float* xs, c
                                   const uint32_t* qw, const __half* scales, const __half* offsets,
                                   const __half* bias, __half* y, int M, int N, int K, int group, __half* x,
                                   const __half* nw, __half* h, int32_t* ao, float* xso, int32_t* aso,
-                                  float eps, bool rot, int* ticket, float* split_partial, cudaStream_t st);
+                                  float eps, bool rot, int* ticket, cudaStream_t st);
 bool launch_qlinear_tri(int bits1, int bits2, int bits3, const int32_t* a, const float* xs, const int32_t* asum,
                         const uint32_t* qw1, const __half* sc1, const __half* of1, const __half* b1, __half* y1, int N1,
                         const uint32_t* qw2, const __half* sc2, const __half* of2, const __half* b2, __half* y2, int N2,
@@ -48,6 +49,44 @@ bool launch_qlinear_pair_silu_quant(int bits1, int bits2, const int32_t* a, cons
                                     const __half* b2, __half* y2, int N2, int M, int K1, int K2, int group1, int group2,
                                     __half* m, int32_t* a2, float* xs2, int32_t* asum2, int* cnt, bool rot,
                                     cudaStream_t st);
+// PA2 (kernels/carthage_prefill_flash.cu): tiled causal prefill attention, tier 2; false = not launched
+bool launch_prefill_attention_pa2(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                  const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
+                                  int window, float softcap, bool kv1, bool contiguous, cudaStream_t st);
+// AS1 (kernels/carthage_attention.cu): split long-context decode attention + o-proj quantiser, byte-identical
+int as1_scratch_floats(int H);
+bool launch_decode_attention_as1_quant(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                       const int64_t* pos, __half* out, int32_t* a, float* xs, int32_t* asum, int M,
+                                       int H, int KVH, int Tmax, int D, float scale, int window, float softcap,
+                                       bool rot, int parts, float* scr, int* cnt, cudaStream_t st);
+// DT1 (kernels/carthage_decode_tiled.cu): tiled GQA long-context decode attention + o-proj quantiser, tier 2;
+// fp16, KV8 (k8 = v8 = true) or KV8V (v8 only) cache, scales ksc / vsc; scratch dt1_scratch_floats(H, P) floats + KVH ints; false = not launched
+int dt1_scratch_floats(int H, int P);
+int dt1_blocks_per_sm(int H, int KVH, bool rot, bool k8, bool v8);
+bool launch_decode_attention_dt1_quant(const __half* q, const void* k, const void* v, const __half* ksc,
+                                       const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
+                                       int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,
+                                       float scale, int window, float softcap, bool rot, bool k8, bool v8, int P,
+                                       float* scr, int* cnt, cudaStream_t st);
+// KV8 (kernels/carthage_kv8.cu, carthage_attention.cu, carthage_prefill_flash.cu): INT8 KV cache, tier 2. k8 = false:
+// KV8V - INT8 V, fp16 K rows (KV1 layout, no K scales)
+void launch_rope_kv8(__half* qp, __half* kp, const __half* vp, const __half* qn, const __half* kn, float eps,
+                     const __half* cosT, const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
+                     void* kc, void* vc, __half* ksc, __half* vsc, int S, int H, int KVH, int D, int L, bool k8,
+                     cudaStream_t st);
+void launch_kv8_sim(__half* kc, __half* vc, const int64_t* slot, const int64_t* pos, int S, int KVH, int D, int L,
+                    int mode, cudaStream_t st);
+bool launch_decode_attention_kv8(const __half* q, const void* k, const void* v, const __half* ksc, const __half* vsc,
+                                 const int64_t* slot, const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax,
+                                 int D, float scale, int window, float softcap, bool k8, cudaStream_t st);
+bool launch_decode_attention_kv8_quant(const __half* q, const void* k, const void* v, const __half* ksc,
+                                       const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
+                                       int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,
+                                       float scale, int window, float softcap, bool rot, bool k8, cudaStream_t st);
+bool launch_prefill_attention_pa2_kv8(const __half* q, const void* k, const void* v, const __half* ksc,
+                                      const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out, int M,
+                                      int H, int KVH, int Tmax, int D, float scale, int window, float softcap,
+                                      bool contiguous, bool k8, cudaStream_t st);
 bool launch_decode_attention(const __half* q, const __half* k, const __half* v, const int64_t* slot,
                              const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
                              cudaStream_t st);

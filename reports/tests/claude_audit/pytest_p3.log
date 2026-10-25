@@ -1,0 +1,41 @@
+..........................F..F............................s...s......... [ 23%]
+........................................................................ [ 46%]
+........................................................................ [ 69%]
+........................................................................ [ 93%]
+.....................                                                    [100%]
+=================================== FAILURES ===================================
+_ test_flag_values_other_than_0_or_1_are_rejected_at_construction[CARTHAGE_O_RESFUSE-10] _
+
+var = 'CARTHAGE_O_RESFUSE', value = '10'
+
+    @needs_engine
+    @pytest.mark.parametrize("var,value", [("CARTHAGE_O_RESFUSE", "10"), ("CARTHAGE_PA1", "yes"), ("CARTHAGE_PA2", "2"),
+                                           ("CARTHAGE_HEAD_ARGMAX", "true")])
+    def test_flag_values_other_than_0_or_1_are_rejected_at_construction(var, value):
+        """Flags used to be parsed by their first character ("10" switched a path on); now only 0 / 1 are accepted."""
+        proc = subprocess.run([str(EXE), "decodebench", str(ACCEPTED), "8", "2", "1"], capture_output=True, text=True,
+>                             env=clean_env(**ACCEPTED_FLAGS, **{var: value}), cwd=ROOT, timeout=300)
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: test_audit_fixes.clean_env() got multiple values for keyword argument 'CARTHAGE_O_RESFUSE'
+
+tests/test_audit_fixes.py:72: TypeError
+_ test_flag_values_other_than_0_or_1_are_rejected_at_construction[CARTHAGE_HEAD_ARGMAX-true] _
+
+var = 'CARTHAGE_HEAD_ARGMAX', value = 'true'
+
+    @needs_engine
+    @pytest.mark.parametrize("var,value", [("CARTHAGE_O_RESFUSE", "10"), ("CARTHAGE_PA1", "yes"), ("CARTHAGE_PA2", "2"),
+                                           ("CARTHAGE_HEAD_ARGMAX", "true")])
+    def test_flag_values_other_than_0_or_1_are_rejected_at_construction(var, value):
+        """Flags used to be parsed by their first character ("10" switched a path on); now only 0 / 1 are accepted."""
+        proc = subprocess.run([str(EXE), "decodebench", str(ACCEPTED), "8", "2", "1"], capture_output=True, text=True,
+>                             env=clean_env(**ACCEPTED_FLAGS, **{var: value}), cwd=ROOT, timeout=300)
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: test_audit_fixes.clean_env() got multiple values for keyword argument 'CARTHAGE_HEAD_ARGMAX'
+
+tests/test_audit_fixes.py:72: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_audit_fixes.py::test_flag_values_other_than_0_or_1_are_rejected_at_construction[CARTHAGE_O_RESFUSE-10]
+FAILED tests/test_audit_fixes.py::test_flag_values_other_than_0_or_1_are_rejected_at_construction[CARTHAGE_HEAD_ARGMAX-true]
+2 failed, 305 passed, 2 skipped in 239.01s (0:03:59)
+pytest_rc=1

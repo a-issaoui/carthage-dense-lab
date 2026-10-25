@@ -1,0 +1,596 @@
+{
+  "complete": true,
+  "metadata": {
+    "accepted_environment": {
+      "CARTHAGE_D_RESFUSE": "1",
+      "CARTHAGE_HEAD_ACTIVE_WARPS": "0",
+      "CARTHAGE_HEAD_ARGMAX": "1",
+      "CARTHAGE_HEAD_NC": "2",
+      "CARTHAGE_O_RESFUSE": "1",
+      "CARTHAGE_PAIR_SILUFUSE": "1"
+    },
+    "chunk": 128,
+    "git_sha": "4a9ee653a5c96b95683fde86f25e0a8999c51969",
+    "gpu": "NVIDIA GeForce GTX 1650, 610.57.04, 4096, 6000, 61, 21.38",
+    "host": "localhost.localdomain",
+    "inner_reps": 1,
+    "lengths": "512,1024,2048,4096",
+    "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+    "model_sha256": "cc172c26572135bd24ae15bd34c105d1f9e91c4e96f9cc148f364885c128ef34",
+    "native_sha256": "f32c212b34190a1dfebd01e0c459a8c0285ae152377ab20ba02fe3940fc1a026",
+    "platform": "Linux-6.12.0-211.47.1.el10_2.x86_64-x86_64-with-glibc2.39",
+    "runs": 3,
+    "seed": 20261024,
+    "timestamp_utc": "2026-10-24T12:18:09.627596+00:00"
+  },
+  "records": [
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "prefillprof",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+        "512,1024,2048,4096",
+        "1",
+        "128"
+      ],
+      "environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_HEAD_ACTIVE_WARPS": "0",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_HEAD_NC": "2",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1",
+        "CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD": "1"
+      },
+      "raw_output": "{\"S\": 512, \"chunk\": 128, \"prefill_ms_median\": 190.6012, \"prefill_ms_min\": 190.6012, \"ttft_ms_median\": 190.7898, \"ttft_ms_min\": 190.7898, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 1024, \"chunk\": 128, \"prefill_ms_median\": 516.9937, \"prefill_ms_min\": 516.9937, \"ttft_ms_median\": 517.1878, \"ttft_ms_min\": 517.1878, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 2048, \"chunk\": 128, \"prefill_ms_median\": 1562.3036, \"prefill_ms_min\": 1562.3036, \"ttft_ms_median\": 1562.4913, \"ttft_ms_min\": 1562.4913, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 4096, \"chunk\": 128, \"prefill_ms_median\": 5264.2799, \"prefill_ms_min\": 5264.2799, \"ttft_ms_median\": 5264.4709, \"ttft_ms_min\": 5264.4709, \"reps\": 1, \"token_checksum\": 0}",
+      "results": [
+        {
+          "S": 512,
+          "chunk": 128,
+          "prefill_ms_median": 190.6012,
+          "prefill_ms_min": 190.6012,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 190.7898,
+          "ttft_ms_min": 190.7898
+        },
+        {
+          "S": 1024,
+          "chunk": 128,
+          "prefill_ms_median": 516.9937,
+          "prefill_ms_min": 516.9937,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 517.1878,
+          "ttft_ms_min": 517.1878
+        },
+        {
+          "S": 2048,
+          "chunk": 128,
+          "prefill_ms_median": 1562.3036,
+          "prefill_ms_min": 1562.3036,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 1562.4913,
+          "ttft_ms_min": 1562.4913
+        },
+        {
+          "S": 4096,
+          "chunk": 128,
+          "prefill_ms_median": 5264.2799,
+          "prefill_ms_min": 5264.2799,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 5264.4709,
+          "ttft_ms_min": 5264.4709
+        }
+      ],
+      "round": 0,
+      "sequence_in_round": 0,
+      "variant": "skip_intermediate_head"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "prefillprof",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+        "512,1024,2048,4096",
+        "1",
+        "128"
+      ],
+      "environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_HEAD_ACTIVE_WARPS": "0",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_HEAD_NC": "2",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1",
+        "CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD": "0"
+      },
+      "raw_output": "{\"S\": 512, \"chunk\": 128, \"prefill_ms_median\": 192.7242, \"prefill_ms_min\": 192.7242, \"ttft_ms_median\": 192.9148, \"ttft_ms_min\": 192.9148, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 1024, \"chunk\": 128, \"prefill_ms_median\": 519.8961, \"prefill_ms_min\": 519.8961, \"ttft_ms_median\": 520.0837, \"ttft_ms_min\": 520.0837, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 2048, \"chunk\": 128, \"prefill_ms_median\": 1570.8438, \"prefill_ms_min\": 1570.8438, \"ttft_ms_median\": 1571.0967, \"ttft_ms_min\": 1571.0967, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 4096, \"chunk\": 128, \"prefill_ms_median\": 5283.5266, \"prefill_ms_min\": 5283.5266, \"ttft_ms_median\": 5283.7104, \"ttft_ms_min\": 5283.7104, \"reps\": 1, \"token_checksum\": 0}",
+      "results": [
+        {
+          "S": 512,
+          "chunk": 128,
+          "prefill_ms_median": 192.7242,
+          "prefill_ms_min": 192.7242,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 192.9148,
+          "ttft_ms_min": 192.9148
+        },
+        {
+          "S": 1024,
+          "chunk": 128,
+          "prefill_ms_median": 519.8961,
+          "prefill_ms_min": 519.8961,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 520.0837,
+          "ttft_ms_min": 520.0837
+        },
+        {
+          "S": 2048,
+          "chunk": 128,
+          "prefill_ms_median": 1570.8438,
+          "prefill_ms_min": 1570.8438,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 1571.0967,
+          "ttft_ms_min": 1571.0967
+        },
+        {
+          "S": 4096,
+          "chunk": 128,
+          "prefill_ms_median": 5283.5266,
+          "prefill_ms_min": 5283.5266,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 5283.7104,
+          "ttft_ms_min": 5283.7104
+        }
+      ],
+      "round": 0,
+      "sequence_in_round": 1,
+      "variant": "historical"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "prefillprof",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+        "512,1024,2048,4096",
+        "1",
+        "128"
+      ],
+      "environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_HEAD_ACTIVE_WARPS": "0",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_HEAD_NC": "2",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1",
+        "CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD": "1"
+      },
+      "raw_output": "{\"S\": 512, \"chunk\": 128, \"prefill_ms_median\": 191.1747, \"prefill_ms_min\": 191.1747, \"ttft_ms_median\": 191.3613, \"ttft_ms_min\": 191.3613, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 1024, \"chunk\": 128, \"prefill_ms_median\": 516.8225, \"prefill_ms_min\": 516.8225, \"ttft_ms_median\": 517.0078, \"ttft_ms_min\": 517.0078, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 2048, \"chunk\": 128, \"prefill_ms_median\": 1564.6371, \"prefill_ms_min\": 1564.6371, \"ttft_ms_median\": 1564.8231, \"ttft_ms_min\": 1564.8231, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 4096, \"chunk\": 128, \"prefill_ms_median\": 5272.0511, \"prefill_ms_min\": 5272.0511, \"ttft_ms_median\": 5272.2770, \"ttft_ms_min\": 5272.2770, \"reps\": 1, \"token_checksum\": 0}",
+      "results": [
+        {
+          "S": 512,
+          "chunk": 128,
+          "prefill_ms_median": 191.1747,
+          "prefill_ms_min": 191.1747,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 191.3613,
+          "ttft_ms_min": 191.3613
+        },
+        {
+          "S": 1024,
+          "chunk": 128,
+          "prefill_ms_median": 516.8225,
+          "prefill_ms_min": 516.8225,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 517.0078,
+          "ttft_ms_min": 517.0078
+        },
+        {
+          "S": 2048,
+          "chunk": 128,
+          "prefill_ms_median": 1564.6371,
+          "prefill_ms_min": 1564.6371,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 1564.8231,
+          "ttft_ms_min": 1564.8231
+        },
+        {
+          "S": 4096,
+          "chunk": 128,
+          "prefill_ms_median": 5272.0511,
+          "prefill_ms_min": 5272.0511,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 5272.277,
+          "ttft_ms_min": 5272.277
+        }
+      ],
+      "round": 1,
+      "sequence_in_round": 0,
+      "variant": "skip_intermediate_head"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "prefillprof",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+        "512,1024,2048,4096",
+        "1",
+        "128"
+      ],
+      "environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_HEAD_ACTIVE_WARPS": "0",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_HEAD_NC": "2",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1",
+        "CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD": "0"
+      },
+      "raw_output": "{\"S\": 512, \"chunk\": 128, \"prefill_ms_median\": 192.8256, \"prefill_ms_min\": 192.8256, \"ttft_ms_median\": 193.0098, \"ttft_ms_min\": 193.0098, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 1024, \"chunk\": 128, \"prefill_ms_median\": 520.6556, \"prefill_ms_min\": 520.6556, \"ttft_ms_median\": 520.8412, \"ttft_ms_min\": 520.8412, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 2048, \"chunk\": 128, \"prefill_ms_median\": 1574.0094, \"prefill_ms_min\": 1574.0094, \"ttft_ms_median\": 1574.1972, \"ttft_ms_min\": 1574.1972, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 4096, \"chunk\": 128, \"prefill_ms_median\": 5289.5525, \"prefill_ms_min\": 5289.5525, \"ttft_ms_median\": 5289.7391, \"ttft_ms_min\": 5289.7391, \"reps\": 1, \"token_checksum\": 0}",
+      "results": [
+        {
+          "S": 512,
+          "chunk": 128,
+          "prefill_ms_median": 192.8256,
+          "prefill_ms_min": 192.8256,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 193.0098,
+          "ttft_ms_min": 193.0098
+        },
+        {
+          "S": 1024,
+          "chunk": 128,
+          "prefill_ms_median": 520.6556,
+          "prefill_ms_min": 520.6556,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 520.8412,
+          "ttft_ms_min": 520.8412
+        },
+        {
+          "S": 2048,
+          "chunk": 128,
+          "prefill_ms_median": 1574.0094,
+          "prefill_ms_min": 1574.0094,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 1574.1972,
+          "ttft_ms_min": 1574.1972
+        },
+        {
+          "S": 4096,
+          "chunk": 128,
+          "prefill_ms_median": 5289.5525,
+          "prefill_ms_min": 5289.5525,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 5289.7391,
+          "ttft_ms_min": 5289.7391
+        }
+      ],
+      "round": 1,
+      "sequence_in_round": 1,
+      "variant": "historical"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "prefillprof",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+        "512,1024,2048,4096",
+        "1",
+        "128"
+      ],
+      "environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_HEAD_ACTIVE_WARPS": "0",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_HEAD_NC": "2",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1",
+        "CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD": "0"
+      },
+      "raw_output": "{\"S\": 512, \"chunk\": 128, \"prefill_ms_median\": 192.8321, \"prefill_ms_min\": 192.8321, \"ttft_ms_median\": 193.0166, \"ttft_ms_min\": 193.0166, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 1024, \"chunk\": 128, \"prefill_ms_median\": 520.6682, \"prefill_ms_min\": 520.6682, \"ttft_ms_median\": 520.8539, \"ttft_ms_min\": 520.8539, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 2048, \"chunk\": 128, \"prefill_ms_median\": 1574.0190, \"prefill_ms_min\": 1574.0190, \"ttft_ms_median\": 1574.2058, \"ttft_ms_min\": 1574.2058, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 4096, \"chunk\": 128, \"prefill_ms_median\": 5291.6604, \"prefill_ms_min\": 5291.6604, \"ttft_ms_median\": 5291.8505, \"ttft_ms_min\": 5291.8505, \"reps\": 1, \"token_checksum\": 0}",
+      "results": [
+        {
+          "S": 512,
+          "chunk": 128,
+          "prefill_ms_median": 192.8321,
+          "prefill_ms_min": 192.8321,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 193.0166,
+          "ttft_ms_min": 193.0166
+        },
+        {
+          "S": 1024,
+          "chunk": 128,
+          "prefill_ms_median": 520.6682,
+          "prefill_ms_min": 520.6682,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 520.8539,
+          "ttft_ms_min": 520.8539
+        },
+        {
+          "S": 2048,
+          "chunk": 128,
+          "prefill_ms_median": 1574.019,
+          "prefill_ms_min": 1574.019,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 1574.2058,
+          "ttft_ms_min": 1574.2058
+        },
+        {
+          "S": 4096,
+          "chunk": 128,
+          "prefill_ms_median": 5291.6604,
+          "prefill_ms_min": 5291.6604,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 5291.8505,
+          "ttft_ms_min": 5291.8505
+        }
+      ],
+      "round": 2,
+      "sequence_in_round": 0,
+      "variant": "historical"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "prefillprof",
+        "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin",
+        "512,1024,2048,4096",
+        "1",
+        "128"
+      ],
+      "environment": {
+        "CARTHAGE_D_RESFUSE": "1",
+        "CARTHAGE_HEAD_ACTIVE_WARPS": "0",
+        "CARTHAGE_HEAD_ARGMAX": "1",
+        "CARTHAGE_HEAD_NC": "2",
+        "CARTHAGE_O_RESFUSE": "1",
+        "CARTHAGE_PAIR_SILUFUSE": "1",
+        "CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD": "1"
+      },
+      "raw_output": "{\"S\": 512, \"chunk\": 128, \"prefill_ms_median\": 191.3710, \"prefill_ms_min\": 191.3710, \"ttft_ms_median\": 191.5552, \"ttft_ms_min\": 191.5552, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 1024, \"chunk\": 128, \"prefill_ms_median\": 517.7221, \"prefill_ms_min\": 517.7221, \"ttft_ms_median\": 517.9090, \"ttft_ms_min\": 517.9090, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 2048, \"chunk\": 128, \"prefill_ms_median\": 1567.9143, \"prefill_ms_min\": 1567.9143, \"ttft_ms_median\": 1568.1004, \"ttft_ms_min\": 1568.1004, \"reps\": 1, \"token_checksum\": 0}\n{\"S\": 4096, \"chunk\": 128, \"prefill_ms_median\": 5276.3362, \"prefill_ms_min\": 5276.3362, \"ttft_ms_median\": 5276.5233, \"ttft_ms_min\": 5276.5233, \"reps\": 1, \"token_checksum\": 0}",
+      "results": [
+        {
+          "S": 512,
+          "chunk": 128,
+          "prefill_ms_median": 191.371,
+          "prefill_ms_min": 191.371,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 191.5552,
+          "ttft_ms_min": 191.5552
+        },
+        {
+          "S": 1024,
+          "chunk": 128,
+          "prefill_ms_median": 517.7221,
+          "prefill_ms_min": 517.7221,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 517.909,
+          "ttft_ms_min": 517.909
+        },
+        {
+          "S": 2048,
+          "chunk": 128,
+          "prefill_ms_median": 1567.9143,
+          "prefill_ms_min": 1567.9143,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 1568.1004,
+          "ttft_ms_min": 1568.1004
+        },
+        {
+          "S": 4096,
+          "chunk": 128,
+          "prefill_ms_median": 5276.3362,
+          "prefill_ms_min": 5276.3362,
+          "reps": 1,
+          "token_checksum": 0,
+          "ttft_ms_median": 5276.5233,
+          "ttft_ms_min": 5276.5233
+        }
+      ],
+      "round": 2,
+      "sequence_in_round": 1,
+      "variant": "skip_intermediate_head"
+    }
+  ],
+  "summaries": [
+    {
+      "S": 512,
+      "chunk": 128,
+      "prefill_speedup": 1.0086355569016194,
+      "prefill_time_reduction_percent": 0.8561622523150489,
+      "variants": {
+        "historical": {
+          "prefill_ms_max": 192.8321,
+          "prefill_ms_median": 192.8256,
+          "prefill_ms_min": 192.7242,
+          "prefill_tok_s_median": 2655.249095555777,
+          "raw_prefill_ms": [
+            192.7242,
+            192.8256,
+            192.8321
+          ],
+          "raw_ttft_ms": [
+            192.9148,
+            193.0098,
+            193.0166
+          ],
+          "runs": 3,
+          "ttft_ms_median": 193.0098
+        },
+        "skip_intermediate_head": {
+          "prefill_ms_max": 191.371,
+          "prefill_ms_median": 191.1747,
+          "prefill_ms_min": 190.6012,
+          "prefill_tok_s_median": 2678.178650208422,
+          "raw_prefill_ms": [
+            190.6012,
+            191.1747,
+            191.371
+          ],
+          "raw_ttft_ms": [
+            190.7898,
+            191.3613,
+            191.5552
+          ],
+          "runs": 3,
+          "ttft_ms_median": 191.3613
+        }
+      }
+    },
+    {
+      "S": 1024,
+      "chunk": 128,
+      "prefill_speedup": 1.0070830650354154,
+      "prefill_time_reduction_percent": 0.7033248081841547,
+      "variants": {
+        "historical": {
+          "prefill_ms_max": 520.6682,
+          "prefill_ms_median": 520.6556,
+          "prefill_ms_min": 519.8961,
+          "prefill_tok_s_median": 1966.7511498963997,
+          "raw_prefill_ms": [
+            519.8961,
+            520.6556,
+            520.6682
+          ],
+          "raw_ttft_ms": [
+            520.0837,
+            520.8412,
+            520.8539
+          ],
+          "runs": 3,
+          "ttft_ms_median": 520.8412
+        },
+        "skip_intermediate_head": {
+          "prefill_ms_max": 517.7221,
+          "prefill_ms_median": 516.9937,
+          "prefill_ms_min": 516.8225,
+          "prefill_tok_s_median": 1980.681776199594,
+          "raw_prefill_ms": [
+            516.9937,
+            516.8225,
+            517.7221
+          ],
+          "raw_ttft_ms": [
+            517.1878,
+            517.0078,
+            517.909
+          ],
+          "runs": 3,
+          "ttft_ms_median": 517.1878
+        }
+      }
+    },
+    {
+      "S": 2048,
+      "chunk": 128,
+      "prefill_speedup": 1.0059900791052443,
+      "prefill_time_reduction_percent": 0.5954411708087637,
+      "variants": {
+        "historical": {
+          "prefill_ms_max": 1574.019,
+          "prefill_ms_median": 1574.0094,
+          "prefill_ms_min": 1570.8438,
+          "prefill_tok_s_median": 1301.135812784854,
+          "raw_prefill_ms": [
+            1570.8438,
+            1574.0094,
+            1574.019
+          ],
+          "raw_ttft_ms": [
+            1571.0967,
+            1574.1972,
+            1574.2058
+          ],
+          "runs": 3,
+          "ttft_ms_median": 1574.1972
+        },
+        "skip_intermediate_head": {
+          "prefill_ms_max": 1567.9143,
+          "prefill_ms_median": 1564.6371,
+          "prefill_ms_min": 1562.3036,
+          "prefill_tok_s_median": 1308.9297192301015,
+          "raw_prefill_ms": [
+            1562.3036,
+            1564.6371,
+            1567.9143
+          ],
+          "raw_ttft_ms": [
+            1562.4913,
+            1564.8231,
+            1568.1004
+          ],
+          "runs": 3,
+          "ttft_ms_median": 1564.8231
+        }
+      }
+    },
+    {
+      "S": 4096,
+      "chunk": 128,
+      "prefill_speedup": 1.0033196567461191,
+      "prefill_time_reduction_percent": 0.3308673087184616,
+      "variants": {
+        "historical": {
+          "prefill_ms_max": 5291.6604,
+          "prefill_ms_median": 5289.5525,
+          "prefill_ms_min": 5283.5266,
+          "prefill_tok_s_median": 774.3566209050766,
+          "raw_prefill_ms": [
+            5283.5266,
+            5289.5525,
+            5291.6604
+          ],
+          "raw_ttft_ms": [
+            5283.7104,
+            5289.7391,
+            5291.8505
+          ],
+          "runs": 3,
+          "ttft_ms_median": 5289.7391
+        },
+        "skip_intermediate_head": {
+          "prefill_ms_max": 5276.3362,
+          "prefill_ms_median": 5272.0511,
+          "prefill_ms_min": 5264.2799,
+          "prefill_tok_s_median": 776.9272190855662,
+          "raw_prefill_ms": [
+            5264.2799,
+            5272.0511,
+            5276.3362
+          ],
+          "raw_ttft_ms": [
+            5264.4709,
+            5272.277,
+            5276.5233
+          ],
+          "runs": 3,
+          "ttft_ms_median": 5272.277
+        }
+      }
+    }
+  ]
+}

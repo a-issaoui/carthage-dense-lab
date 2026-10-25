@@ -3,6 +3,7 @@
 // rounding order), so the Python engine is an exact oracle for the row-wise path.
 #pragma once
 #include <cstdlib>
+#include <cstring>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 
@@ -16,6 +17,16 @@
 #include <vector>
 
 namespace carthage {
+
+// An on/off launch flag: unset -> def; exactly "1" / "0" -> on / off; anything else throws at engine construction
+// (a value such as "10" or "yes" used to switch a path on or off by its first character).
+inline bool env_flag(const char* name, bool def) {
+    const char* e = std::getenv(name);
+    if (!e || !*e) return def;
+    if (!std::strcmp(e, "1")) return true;
+    if (!std::strcmp(e, "0")) return false;
+    throw std::runtime_error(std::string(name) + "='" + e + "': expected 0 or 1");
+}
 
 struct Linear {
     int bits = 0, group = 0, n = 0, k = 0;
@@ -92,10 +103,17 @@ class Engine {
     // Appends tokens to a slot in chunks of `chunk` rows; returns the fp32 logits of the last token.
     // chunk <= 16 uses only the row-wise kernels (bit-exact with the Python oracle's chunk=16 prefill).
     std::vector<float> prefill(int slot, const std::vector<int32_t>& ids, int chunk = 512);
+    // The same prefill, returning only argmax(logits of the last token) computed on the device (ties -> lowest index,
+    // NaN never selected): a 4-byte copy instead of the full-vocabulary logits (greedy time to first token).
+    int32_t prefill_greedy(int slot, const std::vector<int32_t>& ids, int chunk = 512);
+    // The same prefill without any vocabulary projection (KV rows only; e.g. a prompt piece followed by more rows).
+    void prefill_kv(int slot, const std::vector<int32_t>& ids, int chunk = 512);
     // One pass over rows of several slots: batch = [(slot, tokens)], each slot once, tokens appended at the
     // slot's current length. Returns fp32 logits [total rows, vocab] (decode / speculative verification).
     std::vector<float> step(const std::vector<std::pair<int, std::vector<int32_t>>>& batch);
     int decode_greedy(int slot, int32_t token);  // step one token, return argmax (on device, no logits copy)
+    // step one token and write its fp32 logits into out (resized once, then reused: the sampled-decode path)
+    void decode_logits(int slot, int32_t token, std::vector<float>& out);
     // speculative verification: tokens [last, d0..dK-1] in one pass (<= 16 rows) -> argmax after each row (on the
     // device; only the ids are copied). Advances the slot by toks.size(); the caller rolls back rejected positions.
     std::vector<int32_t> verify_greedy(int slot, const std::vector<int32_t>& toks);
@@ -105,6 +123,9 @@ class Engine {
     uint64_t logits_digest(int R, uint64_t h);
 
     bool use_graphs = true;
+    // Captures the one-row decode graph now (no kernel runs, no state changes) so the first request does not pay for
+    // capture and instantiation. Respects use_graphs / dump; a no-op for MoE models.
+    void warm_decode_graph();
     FILE* dump = nullptr;  // debug: hidden state [S, hidden] fp16 before every layer and after the last one
     size_t weight_bytes() const { return blob_bytes_; }
     void report_stream(FILE* f);  // profiling: when the expert stream started / ended relative to the pass
@@ -112,7 +133,7 @@ class Engine {
 
   private:
     // step 5.2b-2: RMSNorm + activation quantisation fused into one launch (bit-identical); CARTHAGE_FUSE_NQ=0 disables
-    bool fuse_nq_ = [] { const char* e = std::getenv("CARTHAGE_FUSE_NQ"); return !(e && e[0] == '0'); }();
+    bool fuse_nq_ = env_flag("CARTHAGE_FUSE_NQ", true);
     // step 5.2c F2 small-op fusions (bit-identical, tested in native/test_gemv_ref.cu): a = silu_mul + quantise,
     // b = residual add + the next norm + quantise, c = per-head q / k norm + RoPE. CARTHAGE_F2 = letters to enable
     // (default "abc"; "0" none) - diagnostic attribution only
@@ -120,56 +141,103 @@ class Engine {
     bool f2a_ = strchr(f2_, 'a'), f2b_ = strchr(f2_, 'b'), f2c_ = strchr(f2_, 'c');
     // step 5.2c PA1: prefill passes (> 16 rows, no sliding window) run attention with row tiles - each K / V row loaded
     // once per tile, per-row arithmetic unchanged (bit-identical, native/test_prefill_attn.cu); CARTHAGE_PA1=0 disables
-    bool pa1_ = [] { const char* e = std::getenv("CARTHAGE_PA1"); return !(e && e[0] == '0'); }();
+    bool pa1_ = env_flag("CARTHAGE_PA1", true);
+    // PA2 (kernels/carthage_prefill_flash.cu): tiled causal prefill attention for single-slot prompt chunks; tier 2
+    // (different FP32 association from PA1, position-determined). Default since 2026-10-25: x1.14 .. x2.60 prefill
+    // at 128 .. 4,096 tokens, quality deltas inside every gate (reports/CLAUDE_PREFILL_TTFT_PROFILE.md); =0 -> PA1
+    bool pa2_ = env_flag("CARTHAGE_PA2", true);
+    bool rows_contiguous_ = false;  // stage_rows: every row is one slot at consecutive positions (prefill chunks)
+    // AS1 (kernels/carthage_attention.cu): one-row decode attention + o-proj quantiser with each head split over
+    // AS1_PARTS blocks at positions >= O19_MIN_POS (the long_rows_ graph class); byte-identical to the default kernel
+    // (native/test_as1_ref.cu), more blocks on the 14 SMs. Default since 2026-10-25: paired decode x1.0145 / x1.0291 /
+    // x1.0426 at context 1,024 / 2,048 / 4,096 (P = 2; P = 4 measured equal at 4K and lower at 1K); =0 disables.
+    static constexpr int AS1_PARTS = 2;
+    bool as1_ = env_flag("CARTHAGE_AS1", true);
+    float* as1_scr_ = nullptr;
+    int* as1_cnt_ = nullptr;
+    // KV8 (kernels/carthage_kv8.cu): INT8 KV cache with one fp16 scale per 32 stored values of a (slot, kv head,
+    // position) row (KV8_GROUP) for K and for V;
+    // halves the cache bytes read per decoded token at long context. Tier 2, opt-in CARTHAGE_KV8=1; needs KV1, dense
+    // attention without sliding windows, head_dim 64 / 128 and O19 off (refused at load otherwise).
+    bool kv8_ = env_flag("CARTHAGE_KV8", false);
+    // KV8V (CARTHAGE_KV8V=1, tier 2): only V is INT8, K stays fp16 (no K scales). Rounding K and V together cost GSM8K
+    // points, either alone did not (reports/CLAUDE_DECODE_PROFILE.md section 4.5). At load it sets kv8_ too, so every
+    // KV8 path is taken with k8 = !kv8v_.
+    bool kv8v_ = env_flag("CARTHAGE_KV8V", false);
+    std::vector<__half*> ks_, vs_;  // KV8 scales per layer: [NS, KVH, L]
+    // KV8 simulation (research, CARTHAGE_KV8_SIM = 0 / k / v / kv): the FP16 cache with the new K and / or V rows rounded
+    // through KV8's quantiser in place (launch_kv8_sim) - attributes KV8's quality loss to K or V. Needs KV1, KV8 off.
+    int kv8_sim_ = [] {
+        const char* e = std::getenv("CARTHAGE_KV8_SIM");
+        if (!e || !*e || !std::strcmp(e, "0")) return 0;
+        if (!std::strcmp(e, "k")) return 1;
+        if (!std::strcmp(e, "v")) return 2;
+        if (!std::strcmp(e, "kv")) return 3;
+        throw std::runtime_error(std::string("CARTHAGE_KV8_SIM='") + e + "': expected 0, k, v or kv");
+    }();
+    // DT1 (kernels/carthage_decode_tiled.cu): the one-row KV8 decode reader - tiled GQA attention + o-proj quantiser,
+    // one block per (KV head, part): dt1_parts_short_ parts below O19_MIN_POS, dt1_parts_long_ from it (the long_rows_
+    // graph class). Set at load: short = max(1, SMs / (2 KVH)) (one part = no merge; a short context is latency-bound),
+    // long = one wave, resident blocks per SM * SMs / KVH <= 32 (GTX 1650, Qwen3-0.6B: 1 and 3; test_dt1_ref bench).
+    // Tier 2 like KV8 itself; active only with CARTHAGE_KV8=1; =0 -> decode_attention_kv8_quant.
+    int dt1_parts_short_ = 1, dt1_parts_long_ = 8;
+    bool dt1_ = env_flag("CARTHAGE_DT1", true);
+    float* dt1_scr_ = nullptr;
+    int* dt1_cnt_ = nullptr;
     // O19 (results/step5/PREREG_O19.md): long-context single-row decode attention (split parts + merge; NOT
     // byte-identical) at positions >= O19_MIN_POS; opt-in (CARTHAGE_O19=1). long_rows_ is set by stage_rows.
     static constexpr int O19_MIN_POS = 1024;
-    bool o19_ = [] { const char* e = std::getenv("CARTHAGE_O19"); return e && e[0] == '1'; }();
+    bool o19_ = env_flag("CARTHAGE_O19", false);
     bool long_rows_ = false;
     float* o19_part_ = nullptr;
     // O20 (results/step5/PREREG_O20.md): long-context MLA decode attention (DeepSeek-V2-Lite shape), positions >= 1,024
     // (long_rows_); opt-in CARTHAGE_O20=1, NOT byte-identical; scratch allocated last, only when on
-    bool o20_ = [] { const char* e = std::getenv("CARTHAGE_O20"); return e && e[0] == '1'; }();
+    bool o20_ = env_flag("CARTHAGE_O20", false);
     float* o20_scratch_ = nullptr;
     // KV1 (2026-10-15): the dense KV cache stores each row permuted so a lane's dims are contiguous (one vector load per
     // row in attention); same values and arithmetic (bit-identical, native/test_kv1_ref.cu); CARTHAGE_KV1=0 disables.
     // Every writer (rope_kv*) and reader (decode / prefill attention) of kc_ / vc_ in forward() follows this flag.
-    bool kv1_ = [] { const char* e = std::getenv("CARTHAGE_KV1"); return !(e && e[0] == '0'); }();
+    bool kv1_ = env_flag("CARTHAGE_KV1", true);
     // NQ1 (2026-10-15): add + RMSNorm + quantise with registers / shared memory instead of global re-reads (bit-identical,
     // native/test_nq1_ref.cu); CARTHAGE_NQ1=0 disables
-    bool nq1_ = [] { const char* e = std::getenv("CARTHAGE_NQ1"); return !(e && e[0] == '0'); }();
+    bool nq1_ = env_flag("CARTHAGE_NQ1", true);
     // U06d (results/step5/PREREG_U06D.md, 2026-10-18): byte-identical latency cuts (native/test_u06d_ref.cu).
     // -5 CARTHAGE_NQ_ILV: NQ1 with each warp's chunk quantisations interleaved (needs nq1_);
     // -1 CARTHAGE_ATT_QFUSE: single-row decode attention + o_proj's activation quantiser in one launch (D 128)
     // U06d ADOPTED 2026-10-18 (PREREG_U06D, quiet re-run): -5 x1.0025 CI [1.0019, 1.0029], -1 x1.0115 CI [1.0113, 1.0126]
     // on the 0.6B, tokens identical every trial -> default ON (bit-identical by construction); =0 disables each.
     // -6 ROPE_EARLY was x0.9999 (no gain) and is removed.
-    bool nq_ilv_ = [] { const char* e = std::getenv("CARTHAGE_NQ_ILV"); return !(e && e[0] == '0'); }();
+    bool nq_ilv_ = env_flag("CARTHAGE_NQ_ILV", true);
     bool att_qfuse_ = [] {  // off under CARTHAGE_QUANT=row (the per-row quantiser A/B: the fused one is the warp path)
-        const char* e = std::getenv("CARTHAGE_ATT_QFUSE"), *qm = std::getenv("CARTHAGE_QUANT");
-        return !(e && e[0] == '0') && !(qm && !strcmp(qm, "row"));
+        const char* qm = std::getenv("CARTHAGE_QUANT");
+        return env_flag("CARTHAGE_ATT_QFUSE", true) && !(qm && !strcmp(qm, "row"));
     }();
     // U06e (results/step5/PREREG_U06E.md, 2026-10-18): byte-identical, OPT-IN (native/test_u06d_ref.cu).
     // -3 CARTHAGE_PAIR_SILUFUSE=1: silu_mul_quant folded into the gate + up pair GEMV (M == 1); the down GEMV reads
     //    qa2_ / qxs2_ / qasum2_ (allocated LAST and only when on: the default allocation trace is unchanged). A/B on the
     //    0.6B x1.0036 CI [1.0034, 1.0040], tokens identical -> a SERVING CONFIG of qwen3-0.6b-native (as O19 for the
     //    3B), not a default (its extra buffers are outside the gate's fusion declarations). -2 ROPEFUSE was x0.935: removed.
-    bool pair_silufuse_ = [] { const char* e = std::getenv("CARTHAGE_PAIR_SILUFUSE"); return e && e[0] == '1'; }();
-    // GP1 research switch: distinct one-row W4/NC2 gate+up kernel that preloads packed words before unpack/DP4A.
-    bool pair_prefetch_ = [] { const char* e = std::getenv("CARTHAGE_PAIR_PREFETCH"); return e && e[0] == '1'; }();
+    bool pair_silufuse_ = env_flag("CARTHAGE_PAIR_SILUFUSE", false);
     // ORF1: O-projection + residual add + post-attention RMSNorm/quantise. Opt-in until the exactness and paired
     // latency gates are complete; supported only by the one-row W4/N=1024 launcher.
-    bool o_resfuse_ = [] { const char* e = std::getenv("CARTHAGE_O_RESFUSE"); return e && e[0] == '1'; }();
+    bool o_resfuse_ = env_flag("CARTHAGE_O_RESFUSE", false);
     // DRF1: down projection + residual add + the next layer's input norm/quantise (or final norm on the last layer).
-    bool d_resfuse_ = [] { const char* e = std::getenv("CARTHAGE_D_RESFUSE"); return e && e[0] == '1'; }();
-    // SK1 research switch: inter-CTA split of the eight defined-order K slices for the fused residual GEMV.  The
-    // separate epilogue replays the original t=0..7 FP32 reduction exactly.  Opt-in until reference/sanitizer/NCU and
-    // paired latency gates pass.
-    bool res_splitk_ = [] { const char* e = std::getenv("CARTHAGE_RES_SPLITK"); return e && e[0] == '1'; }();
+    bool d_resfuse_ = env_flag("CARTHAGE_D_RESFUSE", false);
     int* resfuse_cnt_ = nullptr;
-    float* res_split_partial_ = nullptr;  // [8][hidden], only allocated for SK1
     // HA1: exact W4 head GEMV + argmax. Opt-in until byte-identity, sanitizer and paired latency gates pass.
-    bool head_argmax_ = [] { const char* e = std::getenv("CARTHAGE_HEAD_ARGMAX"); return e && e[0] == '1'; }();
+    bool head_argmax_ = env_flag("CARTHAGE_HEAD_ARGMAX", false);
+    // set by forward(): the last pass's argmax_ was written by the fused head (callers skip launch_argmax only then)
+    bool head_argmax_ran_ = false;
+    unsigned warned_fallbacks_ = 0;  // forward(): bit per requested fusion already reported as refused
+    // MoE host routing scratch (moe_block / cpu_experts), reused across layers and tokens instead of reallocated
+    std::vector<int> moe_uni_, moe_mexp_, moe_prow_, moe_pwidx_, cx_uni_;
+    std::vector<float> cx_hf_, cx_wts_;
+    std::vector<const W4Cpu*> cx_ex_;
+    std::vector<const float*> cx_yg_;
+    std::vector<int64_t> cx_rows_;
+    // PH1: non-final prefill chunks only contribute KV rows; their vocabulary logits are dead.  =0 is the A/B
+    // escape hatch for exactness/performance comparison with the historical behavior.
+    bool prefill_skip_intermediate_head_ = env_flag("CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD", true);
     int* head_argmax_cnt_ = nullptr;
     int32_t *qa2_ = nullptr, *qasum2_ = nullptr;
     float* qxs2_ = nullptr;
@@ -192,7 +260,8 @@ class Engine {
            *att_ = nullptr, *g_ = nullptr, *u_ = nullptr, *m_ = nullptr, *y_ = nullptr, *logits_ = nullptr;
     int32_t *qa_ = nullptr, *qasum_ = nullptr, *ids_ = nullptr, *argmax_ = nullptr;
     float* qxs_ = nullptr;
-    int64_t *slot_ = nullptr, *pos_ = nullptr;
+    int64_t *slot_ = nullptr, *pos_ = nullptr;  // views into rows_dev_ (as is ids_)
+    int64_t* rows_dev_ = nullptr;               // device [3][max_rows] 8-byte rows mirroring host_rows_
     int64_t* host_rows_ = nullptr;  // pinned staging: [3][max_rows] (ids as int64, slot, pos)
     // E2: embedding table in host RAM (untied W8 tables; CARTHAGE_EMBED_HOST=1): each pass gathers its tokens'
     // columns ([K/4, S] int32 codes, [K/g, S] fp16 scales) and runs the same kernel on them (V = S, ids 0..S-1)
@@ -203,6 +272,7 @@ class Engine {
     __half* emb_sc_dev_ = nullptr;
     uint16_t* emb_sc_stage_ = nullptr;
     int32_t* host_argmax_ = nullptr;
+    __half* host_logits_ = nullptr;  // pinned [16][vocab] fp16: logits_to_host copies here (no pageable D2H)
     float* am_pv_ = nullptr;  // per-engine argmax scratch (two-stage reduction)
     int* am_pi_ = nullptr;
     __half *mqa_ = nullptr, *mq_ = nullptr, *mkv_ = nullptr, *mc_ = nullptr;  // MLA activations
@@ -282,6 +352,7 @@ class Engine {
     cudaStream_t st_ = nullptr;
     cudaEvent_t staged_ = nullptr;  // the last host->device copy out of host_rows_ has finished (reuse guard)
     std::map<int, cudaGraphExec_t> graphs_;  // rows-per-pass -> captured decode/verify graph (logits for all rows)
+    std::map<int, bool> graph_head_argmax_;  // graph key -> whether its captured head wrote argmax_ (fused head)
     // Opt-in forensic trace (CARTHAGE_STAGE_DEBUG=path.jsonl). It synchronizes and copies each logical stage, so it is
     // strictly a correctness tool and automatically disables CUDA graphs. Normal execution pays only a null check.
     FILE* stage_debug_ = nullptr;
@@ -291,7 +362,7 @@ class Engine {
     uint64_t stage_debug_seq_ = 0;
     uint64_t quant_dump_seq_ = 0;
 
-    void forward(int S, bool last_only);  // rows already staged in ids_/slot_/pos_
+    void forward(int S, bool last_only, bool produce_logits = true);  // rows already staged in ids_/slot_/pos_
     void debug_half(const char* stage, int layer, const __half* x, size_t n);
     void debug_quant(const char* stage, uint32_t dump_stage, int layer, const int32_t* a, const float* xs,
                      const int32_t* asum, int S, int K);
@@ -301,7 +372,12 @@ class Engine {
     void quantize(const __half* x, int S, int K, bool rot);
     void stage_rows(const std::vector<int32_t>& ids, const std::vector<int64_t>& slots, const std::vector<int64_t>& pos);
     void run_rows(int S, bool last_only);  // graph replay (S <= 8, logits for all rows) or eager forward
+    bool graph_eligible(int S, bool last_only) const;
+    cudaGraphExec_t graph_for(int S);  // the captured graph of S rows (captures on first use)
     std::vector<float> logits_to_host(int R);
+    void logits_to_host(int R, std::vector<float>& out);
+    void prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head);  // prefill / _greedy / _kv
+    int32_t argmax_to_host();  // argmax of the last single-row pass (fused head result, else launch_argmax)
 };
 
 }  // namespace carthage

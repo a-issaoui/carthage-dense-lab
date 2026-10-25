@@ -67,29 +67,33 @@ is preserved as a negative result rather than promoted.
 ## Current physical boundary
 
 For the accepted Qwen3-0.6B artifact, the measured short-context time is
-2.781 ms/token (359.6 tok/s).  Nsys attributes 95.51% of the covered timeline
-to kernels and only 4.49% to within/inter-token gaps.  NCU shows the important
-dense kernels at roughly 83--97% of DRAM throughput while using much less SM
-compute.  The executed linear stream is 329.817 MB/token.
+2.781 ms/token (359.6 tok/s). Nsys attributes 95.51% of the covered timeline
+to kernels and only 4.49% to within/inter-token gaps. The executed linear
+stream is 329.817 MB/token.
+
+The matched NCU/Nsys audit (reports/DENSE_WEIGHTED_NCU_400.md) found the dense
+qGEMVs at 75.43% time-weighted DRAM overall and 71.38% excluding the
+vocabulary head; the head itself is at roughly 94--97%. The fused W4 residual
+O/down projection is the main limiter at roughly 62--69% DRAM. (An earlier
+version of this paragraph quoted 83--97% for "the important dense kernels";
+that figure described only the head and pair kernels and is superseded.)
 
 Consequently:
 
 - eliminating every measured graph gap is only a calculated upper bound of
   about 376.5 tok/s, before accounting for the impossibility of eliminating all
   dependencies;
-- the tested gate/up launch-geometry change improved end-to-end throughput by
-  only 0.513%;
-- 400 tok/s remains unmeasured, but the matched NCU/Nsys dense-kernel audit
-  identifies a credible quality-neutral kernel path: body qGEMVs are 71.38%
-  time-weighted DRAM, and a production-normalized common 83.83% target estimates
-  400 tok/s; the first exact split-K implementation failed its 80% NCU gate;
+- every non-residual dense family at 95% DRAM models 389.3 tok/s, and even an
+  impossible 100% for those families with residual/head frozen models
+  396.5 tok/s;
+- 400 tok/s therefore needs a residual-path or byte-count lever. Every bounded
+  residual candidate (RB1/RB2, SK1, RI2, RP3, GP1) and the residual-to-consumer
+  megakernel failed a locked gate, so no measured or preregistered path to
+  400 tok/s remains (README "Limits and research summary"; detail in docs/RESEARCH_LOG.md);
 - 500 tok/s requires 2.000 ms/token, a 28.1% reduction, and is not credible for
   generic R=1 execution with the current representation;
 - 500 tok/s is not a model-independent goal: throughput necessarily scales with
   the serialized bytes and dimensions of each dense model.
 
-The live program therefore optimizes the generic engine without claiming an
-unmeasured result.  The first target is the fused residual/body qGEMV family,
-followed by bounded scheduling/fusion experiments, calibration-only W4
-composition, and fixed-rate post-training block/vector formats that first match
-W4 quality offline.
+The live program optimizes the generic engine without claiming an unmeasured
+result. The 2026-10-24 audit (reports/CLAUDE_FULL_REPO_AUDIT.md) lists the open items.
