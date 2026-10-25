@@ -64,14 +64,14 @@ def test_accepted_flags_match_unfused_tokens():
 
 
 @needs_engine
-@pytest.mark.parametrize("var", ["CARTHAGE_RES_ILP", "CARTHAGE_RES_BALANCED", "CARTHAGE_HEAD_NC",
-                                 "CARTHAGE_RES_SPLITK", "CARTHAGE_HEAD_ACTIVE_WARPS"])
-def test_invalid_launch_policy_value_is_rejected_at_construction(var):
-    """These used to be re-read per launch; an unsupported value silently disabled the fused residual kernel."""
+@pytest.mark.parametrize("var,value", [("CARTHAGE_O_RESFUSE", "10"), ("CARTHAGE_PA1", "yes"), ("CARTHAGE_PA2", "2"),
+                                       ("CARTHAGE_HEAD_ARGMAX", "true")])
+def test_flag_values_other_than_0_or_1_are_rejected_at_construction(var, value):
+    """Flags used to be parsed by their first character ("10" switched a path on); now only 0 / 1 are accepted."""
     proc = subprocess.run([str(EXE), "decodebench", str(ACCEPTED), "8", "2", "1"], capture_output=True, text=True,
-                          env=clean_env(**ACCEPTED_FLAGS, **{var: "7"}), cwd=ROOT, timeout=300)
+                          env=clean_env(**{**ACCEPTED_FLAGS, var: value}), cwd=ROOT, timeout=300)
     assert proc.returncode > 0
-    assert var in proc.stderr and "not a supported value" in proc.stderr
+    assert var in proc.stderr and "expected 0 or 1" in proc.stderr
 
 
 # ---- loader validation on a header-mutated copy of a real artifact ----------------------------------------------

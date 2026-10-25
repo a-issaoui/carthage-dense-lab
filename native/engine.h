@@ -3,11 +3,11 @@
 // rounding order), so the Python engine is an exact oracle for the row-wise path.
 #pragma once
 #include <cstdlib>
+#include <cstring>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 
 #include "../kernels/cpu_moe.h"
-#include "../kernels/carthage_qlinear_opts.h"
 #include <cstdint>
 #include <cstdio>
 #include <array>
@@ -17,6 +17,16 @@
 #include <vector>
 
 namespace carthage {
+
+// An on/off launch flag: unset -> def; exactly "1" / "0" -> on / off; anything else throws at engine construction
+// (a value such as "10" or "yes" used to switch a path on or off by its first character).
+inline bool env_flag(const char* name, bool def) {
+    const char* e = std::getenv(name);
+    if (!e || !*e) return def;
+    if (!std::strcmp(e, "1")) return true;
+    if (!std::strcmp(e, "0")) return false;
+    throw std::runtime_error(std::string(name) + "='" + e + "': expected 0 or 1");
+}
 
 struct Linear {
     int bits = 0, group = 0, n = 0, k = 0;
@@ -123,7 +133,7 @@ class Engine {
 
   private:
     // step 5.2b-2: RMSNorm + activation quantisation fused into one launch (bit-identical); CARTHAGE_FUSE_NQ=0 disables
-    bool fuse_nq_ = [] { const char* e = std::getenv("CARTHAGE_FUSE_NQ"); return !(e && e[0] == '0'); }();
+    bool fuse_nq_ = env_flag("CARTHAGE_FUSE_NQ", true);
     // step 5.2c F2 small-op fusions (bit-identical, tested in native/test_gemv_ref.cu): a = silu_mul + quantise,
     // b = residual add + the next norm + quantise, c = per-head q / k norm + RoPE. CARTHAGE_F2 = letters to enable
     // (default "abc"; "0" none) - diagnostic attribution only
@@ -131,58 +141,54 @@ class Engine {
     bool f2a_ = strchr(f2_, 'a'), f2b_ = strchr(f2_, 'b'), f2c_ = strchr(f2_, 'c');
     // step 5.2c PA1: prefill passes (> 16 rows, no sliding window) run attention with row tiles - each K / V row loaded
     // once per tile, per-row arithmetic unchanged (bit-identical, native/test_prefill_attn.cu); CARTHAGE_PA1=0 disables
-    bool pa1_ = [] { const char* e = std::getenv("CARTHAGE_PA1"); return !(e && e[0] == '0'); }();
+    bool pa1_ = env_flag("CARTHAGE_PA1", true);
+    // PA2 (kernels/carthage_prefill_flash.cu): tiled causal prefill attention for single-slot prompt chunks; tier 2
+    // (different FP32 association from PA1, position-determined). Default since 2026-10-25: x1.14 .. x2.60 prefill
+    // at 128 .. 4,096 tokens, quality deltas inside every gate (reports/CLAUDE_PREFILL_TTFT_PROFILE.md); =0 -> PA1
+    bool pa2_ = env_flag("CARTHAGE_PA2", true);
+    bool rows_contiguous_ = false;  // stage_rows: every row is one slot at consecutive positions (prefill chunks)
     // O19 (results/step5/PREREG_O19.md): long-context single-row decode attention (split parts + merge; NOT
     // byte-identical) at positions >= O19_MIN_POS; opt-in (CARTHAGE_O19=1). long_rows_ is set by stage_rows.
     static constexpr int O19_MIN_POS = 1024;
-    bool o19_ = [] { const char* e = std::getenv("CARTHAGE_O19"); return e && e[0] == '1'; }();
+    bool o19_ = env_flag("CARTHAGE_O19", false);
     bool long_rows_ = false;
     float* o19_part_ = nullptr;
     // O20 (results/step5/PREREG_O20.md): long-context MLA decode attention (DeepSeek-V2-Lite shape), positions >= 1,024
     // (long_rows_); opt-in CARTHAGE_O20=1, NOT byte-identical; scratch allocated last, only when on
-    bool o20_ = [] { const char* e = std::getenv("CARTHAGE_O20"); return e && e[0] == '1'; }();
+    bool o20_ = env_flag("CARTHAGE_O20", false);
     float* o20_scratch_ = nullptr;
     // KV1 (2026-10-15): the dense KV cache stores each row permuted so a lane's dims are contiguous (one vector load per
     // row in attention); same values and arithmetic (bit-identical, native/test_kv1_ref.cu); CARTHAGE_KV1=0 disables.
     // Every writer (rope_kv*) and reader (decode / prefill attention) of kc_ / vc_ in forward() follows this flag.
-    bool kv1_ = [] { const char* e = std::getenv("CARTHAGE_KV1"); return !(e && e[0] == '0'); }();
+    bool kv1_ = env_flag("CARTHAGE_KV1", true);
     // NQ1 (2026-10-15): add + RMSNorm + quantise with registers / shared memory instead of global re-reads (bit-identical,
     // native/test_nq1_ref.cu); CARTHAGE_NQ1=0 disables
-    bool nq1_ = [] { const char* e = std::getenv("CARTHAGE_NQ1"); return !(e && e[0] == '0'); }();
+    bool nq1_ = env_flag("CARTHAGE_NQ1", true);
     // U06d (results/step5/PREREG_U06D.md, 2026-10-18): byte-identical latency cuts (native/test_u06d_ref.cu).
     // -5 CARTHAGE_NQ_ILV: NQ1 with each warp's chunk quantisations interleaved (needs nq1_);
     // -1 CARTHAGE_ATT_QFUSE: single-row decode attention + o_proj's activation quantiser in one launch (D 128)
     // U06d ADOPTED 2026-10-18 (PREREG_U06D, quiet re-run): -5 x1.0025 CI [1.0019, 1.0029], -1 x1.0115 CI [1.0113, 1.0126]
     // on the 0.6B, tokens identical every trial -> default ON (bit-identical by construction); =0 disables each.
     // -6 ROPE_EARLY was x0.9999 (no gain) and is removed.
-    bool nq_ilv_ = [] { const char* e = std::getenv("CARTHAGE_NQ_ILV"); return !(e && e[0] == '0'); }();
+    bool nq_ilv_ = env_flag("CARTHAGE_NQ_ILV", true);
     bool att_qfuse_ = [] {  // off under CARTHAGE_QUANT=row (the per-row quantiser A/B: the fused one is the warp path)
-        const char* e = std::getenv("CARTHAGE_ATT_QFUSE"), *qm = std::getenv("CARTHAGE_QUANT");
-        return !(e && e[0] == '0') && !(qm && !strcmp(qm, "row"));
+        const char* qm = std::getenv("CARTHAGE_QUANT");
+        return env_flag("CARTHAGE_ATT_QFUSE", true) && !(qm && !strcmp(qm, "row"));
     }();
     // U06e (results/step5/PREREG_U06E.md, 2026-10-18): byte-identical, OPT-IN (native/test_u06d_ref.cu).
     // -3 CARTHAGE_PAIR_SILUFUSE=1: silu_mul_quant folded into the gate + up pair GEMV (M == 1); the down GEMV reads
     //    qa2_ / qxs2_ / qasum2_ (allocated LAST and only when on: the default allocation trace is unchanged). A/B on the
     //    0.6B x1.0036 CI [1.0034, 1.0040], tokens identical -> a SERVING CONFIG of qwen3-0.6b-native (as O19 for the
     //    3B), not a default (its extra buffers are outside the gate's fusion declarations). -2 ROPEFUSE was x0.935: removed.
-    bool pair_silufuse_ = [] { const char* e = std::getenv("CARTHAGE_PAIR_SILUFUSE"); return e && e[0] == '1'; }();
+    bool pair_silufuse_ = env_flag("CARTHAGE_PAIR_SILUFUSE", false);
     // ORF1: O-projection + residual add + post-attention RMSNorm/quantise. Opt-in until the exactness and paired
     // latency gates are complete; supported only by the one-row W4/N=1024 launcher.
-    bool o_resfuse_ = [] { const char* e = std::getenv("CARTHAGE_O_RESFUSE"); return e && e[0] == '1'; }();
+    bool o_resfuse_ = env_flag("CARTHAGE_O_RESFUSE", false);
     // DRF1: down projection + residual add + the next layer's input norm/quantise (or final norm on the last layer).
-    bool d_resfuse_ = [] { const char* e = std::getenv("CARTHAGE_D_RESFUSE"); return e && e[0] == '1'; }();
-    // SK1 research switch: inter-CTA split of the eight defined-order K slices for the fused residual GEMV.  The
-    // separate epilogue replays the original t=0..7 FP32 reduction exactly.  Opt-in until reference/sanitizer/NCU and
-    // paired latency gates pass.
-    // Launch-policy options of the fused residual and head launchers (CARTHAGE_RES_BALANCED / _ILP / _SPLITK,
-    // CARTHAGE_HEAD_NC / _CHUNK_SPLIT / _ACTIVE_WARPS): snapshotted here once, so eager passes and captured graphs
-    // agree; an unsupported value throws at construction instead of silently dropping the fusion.
-    ResnormOpts res_opts_ = resnorm_opts_from_env();
-    HeadArgmaxOpts head_opts_ = head_argmax_opts_from_env();
+    bool d_resfuse_ = env_flag("CARTHAGE_D_RESFUSE", false);
     int* resfuse_cnt_ = nullptr;
-    float* res_split_partial_ = nullptr;  // [8][hidden], only allocated for SK1
     // HA1: exact W4 head GEMV + argmax. Opt-in until byte-identity, sanitizer and paired latency gates pass.
-    bool head_argmax_ = [] { const char* e = std::getenv("CARTHAGE_HEAD_ARGMAX"); return e && e[0] == '1'; }();
+    bool head_argmax_ = env_flag("CARTHAGE_HEAD_ARGMAX", false);
     // set by forward(): the last pass's argmax_ was written by the fused head (callers skip launch_argmax only then)
     bool head_argmax_ran_ = false;
     unsigned warned_fallbacks_ = 0;  // forward(): bit per requested fusion already reported as refused
@@ -194,10 +200,7 @@ class Engine {
     std::vector<int64_t> cx_rows_;
     // PH1: non-final prefill chunks only contribute KV rows; their vocabulary logits are dead.  =0 is the A/B
     // escape hatch for exactness/performance comparison with the historical behavior.
-    bool prefill_skip_intermediate_head_ = [] {
-        const char* e = std::getenv("CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD");
-        return !(e && e[0] == '0');
-    }();
+    bool prefill_skip_intermediate_head_ = env_flag("CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD", true);
     int* head_argmax_cnt_ = nullptr;
     int32_t *qa2_ = nullptr, *qasum2_ = nullptr;
     float* qxs2_ = nullptr;

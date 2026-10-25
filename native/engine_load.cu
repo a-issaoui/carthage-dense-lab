@@ -331,7 +331,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         std::vector<int> moe;
         for (int i = 0; i < cfg_.layers; ++i) if (layers_[i].router) moe.push_back(i);
         const long long per_layer = (long long)E * cfg_.slot_bytes;
-        ne1_ = [] { const char* e = std::getenv("CARTHAGE_NE1"); return e && e[0] == '1'; }();
+        ne1_ = env_flag("CARTHAGE_NE1", false);
         // NE1: no whole GPU layers - every layer keeps host experts; the VRAM budget becomes the NE1 cache (below)
         const int n_gpu = ne1_ ? 0 : (int)std::min<long long>(moe.size(), (long long)(expert_gpu_mb * 1048576.0) / per_layer);
         if (n_gpu) CK(cudaMalloc(&expert_buf_, (size_t)n_gpu * per_layer));
@@ -507,14 +507,14 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
                 "\"hidden\":%d,\"intermediate\":%d,\"vocab\":%d,\"max_rows\":%d,"
                 "\"fuse_nq\":%s,\"f2a\":%s,\"f2b\":%s,\"f2c\":%s,\"kv1\":%s,"
                 "\"nq1\":%s,\"nq_ilv\":%s,\"att_qfuse\":%s,\"pair_silufuse\":%s,\"pair_prefetch\":%s,"
-                "\"o_resfuse\":%s,\"d_resfuse\":%s,\"res_splitk\":%s,\"head_argmax\":%s}\n",
+                "\"o_resfuse\":%s,\"d_resfuse\":%s,\"res_splitk\":%s,\"head_argmax\":%s,\"pa2\":%s}\n",
                 cfg_.model_type.c_str(), cfg_.layers, cfg_.hidden, cfg_.intermediate, cfg_.vocab, max_rows_,
                 fuse_nq_ ? "true" : "false", f2a_ ? "true" : "false", f2b_ ? "true" : "false",
                 f2c_ ? "true" : "false", kv1_ ? "true" : "false", nq1_ ? "true" : "false",
                 nq_ilv_ ? "true" : "false", att_qfuse_ ? "true" : "false", pair_silufuse_ ? "true" : "false",
-                [] { const char* e = std::getenv("CARTHAGE_PAIR_PREFETCH"); return e && e[0] == '1'; }() ? "true" : "false",
-                o_resfuse_ ? "true" : "false", d_resfuse_ ? "true" : "false", res_opts_.splitk ? "true" : "false",
-                head_argmax_ ? "true" : "false");
+                "false",  // pair_prefetch / res_splitk: removed research paths, kept as constant keys (trace v2 schema)
+                o_resfuse_ ? "true" : "false", d_resfuse_ ? "true" : "false", "false",
+                head_argmax_ ? "true" : "false", pa2_ ? "true" : "false");
         if (written < 0 || fflush(stage_debug_) != 0)
             throw std::runtime_error("failed to write stage-debug config record");
     }
@@ -535,7 +535,6 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     if ((o_resfuse_ || d_resfuse_) && !cfg_.num_experts) {
         al((void**)&resfuse_cnt_, 4);
         CK(cudaMemset(resfuse_cnt_, 0, 4));
-        if (res_opts_.splitk && cfg_.hidden == 1024) al((void**)&res_split_partial_, (size_t)8 * cfg_.hidden * 4);
         CK(cudaDeviceSynchronize());
     }
     if (head_argmax_) {
@@ -560,7 +559,7 @@ void Engine::release() {
                     (void*)moe_y_, (void*)moe_out_, (void*)moe_y16_, (void*)sg_, arena_, (void*)emb_qw_dev_,
                     (void*)emb_sc_dev_, (void*)emb_iota_, (void*)o19_part_, (void*)o20_scratch_,
                     (void*)qa2_, (void*)qxs2_, (void*)qasum2_, (void*)silu_cnt_, (void*)resfuse_cnt_,
-                    (void*)res_split_partial_, (void*)head_argmax_cnt_})
+                    (void*)head_argmax_cnt_})
         if (p) cudaFree(p);
     for (void* p : {(void*)host_meta_, (void*)host_rw_, (void*)host_ridx_, (void*)host_moe_, (void*)hg1_flag_, (void*)host_brow_,
                     (void*)host_bw_, (void*)emb_qw_stage_, (void*)emb_sc_stage_})

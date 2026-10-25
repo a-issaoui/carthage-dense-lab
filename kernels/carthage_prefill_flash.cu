@@ -1,0 +1,238 @@
+// PA2: tiled ("flash") causal prefill attention for the GTX 1650 (sm_75, no tensor cores), opt-in CARTHAGE_PA2=1.
+//
+// PA1 (kernels/carthage_attention.cu) walks positions one at a time per warp and pays a 32-lane shuffle reduction plus
+// an online-softmax update for every (row, position) pair, and serves one query head per block. At a 4,096-token prompt
+// it was 85% of all prefill kernel time (profiles/claude/prefill4096). PA2 instead treats attention as two tiled matrix
+// products on the FP32 CUDA cores:
+//
+//   block   = (kv head, tile of RB = 64 / G prompt rows); all G query heads of the kv head share every K / V tile, so
+//             the block owns 64 query vectors (vec = g * RB + row)
+//   tile    = 64 key positions starting at an absolute multiple of 64
+//   smem    = Q^T [D][64] fp16 (an exact copy of q), K [64][D] fp32 with an XOR swizzle, V [64][D] fp16; P^T [64][68] fp32
+//             reuses the K space once the scores are done  -> 64 KB dynamic shared memory at D = 128
+//   warp w  = query vectors 8w .. 8w + 7. Q.K^T: lane scores key columns lane and lane + 32 (one 128-bit Q load feeds
+//             16 FMAs). P.V: lane owns output dims 2 lane + 64 j + {0, 1} (half2 V loads, broadcast P loads)
+//   softmax = online, once per 64-position tile per vector
+//
+// Numerical contract (tier 2, NOT byte-identical to PA1): a vector's arithmetic depends only on its own position and the
+// cache contents. Positions beyond a row are masked to -inf, which leaves its running max, sum and accumulator
+// bit-unchanged, so a row's output is independent of the chunk it was prefilled in and of the other rows of its block
+// (prompt-reuse exactness is preserved), but it differs from PA1 / the decode kernel by FP32 association and by applying
+// the softmax scale to each finished dot product instead of to q. Launcher requirements: rows are one slot at
+// consecutive positions (prefill), no sliding window, D in {64, 128}, H % KVH == 0, 64 % G == 0.
+#include <cuda_runtime.h>
+#include <cuda_fp16.h>
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
+namespace {
+
+constexpr int PA2_VEC = 64;  // query vectors per block
+constexpr int PA2_BK = 64;   // key positions per tile
+constexpr int PA2_WARPS = 8;
+constexpr int PA2_VPW = PA2_VEC / PA2_WARPS;  // vectors per warp (8)
+constexpr int PT_LD = PA2_VEC + 4;            // P^T row stride (floats): conflict-free 128-bit stores
+// floats of the K-tile region, which P^T reuses after the scores: large enough for both
+template <int D> __host__ __device__ constexpr int ks_floats() { return PA2_BK * (D > PT_LD ? D : PT_LD); }
+template <int D> __host__ __device__ constexpr size_t pa2_smem_bytes() {
+    return (size_t)D * PA2_VEC * 2 + (size_t)ks_floats<D>() * 4 + (size_t)PA2_BK * D * 2;
+}
+
+// K tile element (c, d) lives at c * D + (d ^ (c & 31)): lanes reading one d for 32 consecutive c, or one c for 32
+// consecutive d, touch 32 distinct banks (d < D and the xor only flips the low 5 bits, so the index stays in the row).
+template <int D>
+__device__ __forceinline__ int kswz(int c, int d) { return c * D + (d ^ (c & 31)); }
+
+template <int D, bool PERM>
+__global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
+    const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out, int M, int H, int KVH,
+    int Tmax, float scale, float softcap) {
+    constexpr int EPL = D / 32;   // KV1 permutation: storage index j holds dim (j % EPL) * 32 + j / EPL
+    constexpr int DP = D / 64;    // half2 output pairs per lane
+    extern __shared__ __align__(16) unsigned char smem_raw[];
+    __half* Qh = reinterpret_cast<__half*>(smem_raw);                        // [D][PA2_VEC]
+    float* Ks = reinterpret_cast<float*>(smem_raw + (size_t)D * PA2_VEC * 2);  // [PA2_BK][D] swizzled / P^T
+    __half* Vh = reinterpret_cast<__half*>(Ks + ks_floats<D>());             // [PA2_BK][D]
+
+    const int G = H / KVH, RB = PA2_VEC / G;
+    const int kvh = blockIdx.x, row0 = blockIdx.y * RB;
+    const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
+    const int rows = min(RB, M - row0);
+    const int64_t p0 = pos[0], sl = slot[0];
+    const size_t base = ((size_t)sl * KVH + kvh) * Tmax * D;
+    const __half* kb = k + base;
+    const __half* vb = v + base;
+
+    // Q^T tile (q's fp16 values, unscaled); consecutive threads take consecutive vectors (conflict-free transposed
+    // stores). Vectors of rows past the pass are zero and never written back.
+    for (int i = tid; i < PA2_VEC * D; i += blockDim.x) {
+        const int vec = i % PA2_VEC, d = i / PA2_VEC;
+        const int g = vec / RB, r = vec % RB;
+        Qh[d * PA2_VEC + vec] = r < rows ? q[((size_t)(row0 + r) * H + kvh * G + g) * D + d] : __float2half(0.f);
+    }
+
+    int vpos[PA2_VPW];
+#pragma unroll
+    for (int i = 0; i < PA2_VPW; ++i) {
+        const int vec = warp * PA2_VPW + i, r = vec % RB;
+        vpos[i] = r < rows ? (int)(p0 + row0 + r) : -1;  // -1: padding vector (every score masked)
+    }
+    const int tmax = (int)(p0 + row0 + rows - 1);  // last position any row of the tile attends to
+
+    float m[PA2_VPW], l[PA2_VPW], acc[PA2_VPW][2 * DP];
+#pragma unroll
+    for (int i = 0; i < PA2_VPW; ++i) {
+        m[i] = -INFINITY; l[i] = 0.f;
+#pragma unroll
+        for (int j = 0; j < 2 * DP; ++j) acc[i][j] = 0.f;
+    }
+
+    for (int t0 = 0; t0 <= tmax; t0 += PA2_BK) {
+        __syncthreads();  // previous tile's P / V readers are done (and Qh is complete on the first pass)
+        // K / V rows t0 .. t0 + 63 -> shared, 4 halves (8 bytes) per load. With KV1 and EPL == 4 the halves at storage
+        // index j = 4 m hold dims m, m + 32, m + 64, m + 96, so consecutive lanes write consecutive banks.
+        for (int i = tid; i < PA2_BK * D / 4; i += blockDim.x) {
+            const int c = i / (D / 4), j = (i % (D / 4)) * 4, t = t0 + c;
+            uint2 kraw = make_uint2(0u, 0u), vraw = make_uint2(0u, 0u);
+            if (t <= tmax) {
+                kraw = *reinterpret_cast<const uint2*>(kb + (size_t)t * D + j);
+                vraw = *reinterpret_cast<const uint2*>(vb + (size_t)t * D + j);
+            }
+            __half kh[4], vh[4];
+            memcpy(kh, &kraw, 8);
+            memcpy(vh, &vraw, 8);
+#pragma unroll
+            for (int e = 0; e < 4; ++e) {
+                const int je = j + e;
+                const int d = PERM ? (je % EPL) * 32 + je / EPL : je;
+                Ks[kswz<D>(c, d)] = __half2float(kh[e]);
+                Vh[c * D + d] = vh[e];
+            }
+        }
+        __syncthreads();
+
+        // scores of the warp's 8 vectors against key columns lane and lane + 32
+        float s0[PA2_VPW], s1[PA2_VPW];
+#pragma unroll
+        for (int i = 0; i < PA2_VPW; ++i) { s0[i] = 0.f; s1[i] = 0.f; }
+        const __half* qcol = Qh + warp * PA2_VPW;
+#pragma unroll 4
+        for (int d = 0; d < D; ++d) {
+            const float k0 = Ks[kswz<D>(lane, d)], k1 = Ks[kswz<D>(lane + 32, d)];
+            const uint4 qraw = *reinterpret_cast<const uint4*>(qcol + d * PA2_VEC);
+            __half2 qh2[4];
+            memcpy(qh2, &qraw, 16);
+#pragma unroll
+            for (int u = 0; u < 4; ++u) {
+                const float2 qf = __half22float2(qh2[u]);
+                s0[2 * u] += qf.x * k0; s0[2 * u + 1] += qf.y * k0;
+                s1[2 * u] += qf.x * k1; s1[2 * u + 1] += qf.y * k1;
+            }
+        }
+
+        // online softmax update, once per tile per vector
+        const int ta = t0 + lane, tb = t0 + lane + 32;
+        float pa[PA2_VPW], pb[PA2_VPW];
+#pragma unroll
+        for (int i = 0; i < PA2_VPW; ++i) {
+            float xa = s0[i] * scale, xb = s1[i] * scale;
+            if (softcap > 0.f) { xa = softcap * tanhf(xa / softcap); xb = softcap * tanhf(xb / softcap); }
+            if (ta > vpos[i]) xa = -INFINITY;
+            if (tb > vpos[i]) xb = -INFINITY;
+            float mt = fmaxf(xa, xb);
+#pragma unroll
+            for (int o = 16; o > 0; o >>= 1) mt = fmaxf(mt, __shfl_xor_sync(0xffffffffu, mt, o));
+            const float m_new = fmaxf(m[i], mt);
+            // m_new == -inf only for a padding vector (no valid position at all): keep it inert
+            const float corr = m_new == -INFINITY ? 1.f : __expf(m[i] - m_new);
+            pa[i] = xa == -INFINITY ? 0.f : __expf(xa - m_new);
+            pb[i] = xb == -INFINITY ? 0.f : __expf(xb - m_new);
+            float ps = pa[i] + pb[i];
+#pragma unroll
+            for (int o = 16; o > 0; o >>= 1) ps += __shfl_xor_sync(0xffffffffu, ps, o);
+            l[i] = l[i] * corr + ps;
+            m[i] = m_new;
+#pragma unroll
+            for (int j = 0; j < 2 * DP; ++j) acc[i][j] *= corr;
+        }
+
+        // P^T [64][PT_LD] in the K space (every warp has finished reading K); rows padded so the two 128-bit stores of
+        // a lane's 8 values hit distinct banks
+        float* Pt = Ks;
+        __syncthreads();
+        *reinterpret_cast<float4*>(Pt + lane * PT_LD + warp * PA2_VPW) = make_float4(pa[0], pa[1], pa[2], pa[3]);
+        *reinterpret_cast<float4*>(Pt + lane * PT_LD + warp * PA2_VPW + 4) = make_float4(pa[4], pa[5], pa[6], pa[7]);
+        *reinterpret_cast<float4*>(Pt + (lane + 32) * PT_LD + warp * PA2_VPW) = make_float4(pb[0], pb[1], pb[2], pb[3]);
+        *reinterpret_cast<float4*>(Pt + (lane + 32) * PT_LD + warp * PA2_VPW + 4) = make_float4(pb[4], pb[5], pb[6], pb[7]);
+        __syncthreads();
+
+        // acc += P . V; lane's dims 2 lane + 64 j + {0, 1}
+#pragma unroll 4
+        for (int c = 0; c < PA2_BK; ++c) {
+            const float4 p4a = *reinterpret_cast<const float4*>(Pt + c * PT_LD + warp * PA2_VPW);
+            const float4 p4b = *reinterpret_cast<const float4*>(Pt + c * PT_LD + warp * PA2_VPW + 4);
+            const float pc[PA2_VPW] = {p4a.x, p4a.y, p4a.z, p4a.w, p4b.x, p4b.y, p4b.z, p4b.w};
+            float2 vv[DP];
+#pragma unroll
+            for (int j = 0; j < DP; ++j)
+                vv[j] = __half22float2(*reinterpret_cast<const __half2*>(Vh + c * D + 2 * lane + 64 * j));
+#pragma unroll
+            for (int i = 0; i < PA2_VPW; ++i)
+#pragma unroll
+                for (int j = 0; j < DP; ++j) {
+                    acc[i][2 * j] += pc[i] * vv[j].x;
+                    acc[i][2 * j + 1] += pc[i] * vv[j].y;
+                }
+        }
+    }
+
+#pragma unroll
+    for (int i = 0; i < PA2_VPW; ++i) {
+        if (vpos[i] < 0) continue;
+        const int vec = warp * PA2_VPW + i, g = vec / RB, r = vec % RB;
+        __half* o = out + ((size_t)(row0 + r) * H + kvh * G + g) * D;
+        const float inv = 1.f / l[i];
+#pragma unroll
+        for (int j = 0; j < DP; ++j)
+            *reinterpret_cast<__half2*>(o + 2 * lane + 64 * j) =
+                __floats2half2_rn(acc[i][2 * j] * inv, acc[i][2 * j + 1] * inv);
+    }
+}
+
+template <int D, bool PERM>
+bool launch_pa2(const __half* q, const __half* k, const __half* v, const int64_t* slot, const int64_t* pos,
+                __half* out, int M, int H, int KVH, int Tmax, float scale, float softcap, cudaStream_t st) {
+    constexpr size_t bytes = pa2_smem_bytes<D>();
+    static_assert(bytes <= 64 * 1024, "PA2 tile exceeds sm_75 shared memory");
+    static const bool attr_ok = cudaFuncSetAttribute(prefill_flash_kernel<D, PERM>,
+                                                     cudaFuncAttributeMaxDynamicSharedMemorySize, (int)bytes) ==
+                                cudaSuccess;
+    if (!attr_ok) {
+        cudaGetLastError();
+        return false;
+    }
+    const int RB = PA2_VEC / (H / KVH);
+    const dim3 grid(KVH, (M + RB - 1) / RB);
+    prefill_flash_kernel<D, PERM><<<grid, 32 * PA2_WARPS, bytes, st>>>(q, k, v, slot, pos, out, M, H, KVH, Tmax,
+                                                                       scale, softcap);
+    return true;
+}
+
+}  // namespace
+
+// false = not launched (the caller keeps PA1 / the per-row kernel). contiguous: the host guarantees every row is the
+// same slot with positions pos[0] + i (Engine::stage_rows checks it).
+bool launch_prefill_attention_pa2(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                  const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
+                                  int window, float softcap, bool kv1, bool contiguous, cudaStream_t st) {
+    if (M <= 16 || window > 0 || !contiguous || KVH < 1 || H % KVH || PA2_VEC % (H / KVH)) return false;
+    switch (D) {
+        case 64: return kv1 ? launch_pa2<64, true>(q, k, v, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st)
+                            : launch_pa2<64, false>(q, k, v, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st);
+        case 128: return kv1 ? launch_pa2<128, true>(q, k, v, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st)
+                             : launch_pa2<128, false>(q, k, v, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st);
+        default: return false;  // other head sizes keep PA1
+    }
+}
