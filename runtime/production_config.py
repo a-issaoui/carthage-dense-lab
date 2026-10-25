@@ -1,15 +1,28 @@
-"""Named runtime environments for measured Carthage artifacts.
+"""Measured launch configurations of specific artifacts on specific GPUs.
 
-CBIN stores weights, not launch-policy flags.  Apply a configuration before an
-Engine/NativeDense constructor: the native constructor snapshots these values.
+A CBIN stores weights, not launch-policy flags. Apply a configuration before an Engine / NativeDense constructor: the
+native constructor snapshots these values.
+
+An artifact is identified by the SHA-256 of its header (magic, length and JSON: config, tensor table, recorded recipe)
+when the file exists, so a renamed copy keeps its configuration and a different file with the same name does not inherit
+it. The bare-name match remains only for callers that pass a name without a file (tests, reports). A configuration is
+applied only on the GPU it was measured on (compute capability and name substring): the flags are byte-identical
+fusions, so elsewhere they would be correct but of unmeasured speed.
+
+Per-model decisions without an entry are deliberate and measured: on Qwen2.5-1.5B and 3B no opt-in fusion clears the
++1% paired gate (reports/performance/fusion_ab_*.json), so those artifacts run the engine defaults.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
+import struct
+import subprocess
+import sys
+from functools import lru_cache
 from pathlib import Path
 from typing import MutableMapping
-
 
 QWEN3_06B_ACCEPTED_ARTIFACT = "qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin"
 QWEN3_06B_ACCEPTED_ENV = {
@@ -19,12 +32,66 @@ QWEN3_06B_ACCEPTED_ENV = {
     "CARTHAGE_HEAD_ARGMAX": "1",
 }
 
+# header SHA-256 -> measured configuration
+ARTIFACT_CONFIGS = {
+    "18473533fa2df6a6ef0a75b7d846cce37f8c222144e7ef378e3209d0f90e512d": {
+        "name": QWEN3_06B_ACCEPTED_ARTIFACT,
+        "file_sha256": "cc172c26572135bd24ae15bd34c105d1f9e91c4e96f9cc148f364885c128ef34",
+        "env": QWEN3_06B_ACCEPTED_ENV,
+        "gpu_cc": "7.5",
+        "gpu_name": "GTX 1650",
+        "evidence": "reports/W4_GROUP128_BODY_REPORT.md",
+    },
+}
+
+
+def header_sha256(path: str | Path) -> str | None:
+    """SHA-256 of a CBIN's magic + header (None if the file is absent or not a CBIN)."""
+    try:
+        with open(path, "rb") as f:
+            magic = f.read(8)
+            if magic != b"CBIN0001":
+                return None
+            raw = f.read(8)
+            (n,) = struct.unpack("<Q", raw)
+            if n > (64 << 20):
+                return None
+            return hashlib.sha256(magic + raw + f.read(n)).hexdigest()
+    except (OSError, struct.error):
+        return None
+
+
+@lru_cache(maxsize=1)
+def current_gpu() -> tuple[str, str] | None:
+    """(name, compute capability) of GPU 0 via nvidia-smi, or None when unavailable."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=name,compute_cap", "--format=csv,noheader", "-i", "0"],
+                             capture_output=True, text=True, timeout=10, check=True).stdout.strip()
+        name, cc = (x.strip() for x in out.split(",", 1))
+        return name, cc
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def _entry(model: str | Path) -> dict | None:
+    if os.path.isfile(model):
+        digest = header_sha256(model)
+        return ARTIFACT_CONFIGS.get(digest) if digest else None
+    name = Path(model).name
+    return next((e for e in ARTIFACT_CONFIGS.values() if e["name"] == name), None)
+
 
 def accepted_environment(model: str | Path) -> dict[str, str]:
-    """Return the measured launch configuration for a known artifact."""
-    if Path(model).name == QWEN3_06B_ACCEPTED_ARTIFACT:
-        return dict(QWEN3_06B_ACCEPTED_ENV)
-    return {}
+    """The measured launch configuration of a known artifact on the GPU it was measured on, else {}."""
+    entry = _entry(model)
+    if entry is None:
+        return {}
+    gpu = current_gpu()
+    if gpu is not None and (gpu[1] != entry["gpu_cc"] or entry["gpu_name"] not in gpu[0]):
+        print(f"production_config: {entry['name']} was measured on {entry['gpu_name']} (sm {entry['gpu_cc']}), this is "
+              f"{gpu[0]} (sm {gpu[1]}): its launch flags are not applied", file=sys.stderr)
+        return {}
+    return dict(entry["env"])
 
 
 def apply_accepted_environment(

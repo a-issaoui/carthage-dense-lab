@@ -597,13 +597,13 @@ __device__ __forceinline__ void head_am_take(float& bv, int& bi, float v, int i)
     if (v > bv || (v == bv && i < bi)) { bv = v; bi = i; }
 }
 
-template <int NC, int KS = GEMV_KS>
+template <int NC, int KS = GEMV_KS, int BITS = 4>
 __global__ void __launch_bounds__(32 * KS) qgemv2_head_argmax_kernel(
     const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
     const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
     const __half* __restrict__ bias, __half* __restrict__ y, int N, int K, int group,
     float* __restrict__ pv, int* __restrict__ pi, int32_t* __restrict__ out, int* __restrict__ ticket) {
-    qgemv2_body<4, 1, NC, false, KS>(a, xs, asum, qw, scales, offsets, bias, y, 1, N, K, group, blockIdx.x);
+    qgemv2_body<BITS, 1, NC, false, KS>(a, xs, asum, qw, scales, offsets, bias, y, 1, N, K, group, blockIdx.x);
 
     const int lane = threadIdx.x, warp = threadIdx.y, tid = warp * 32 + lane;
     if (warp == 0) {
@@ -671,14 +671,22 @@ bool launch_qlinear_head_argmax(int bits, const int32_t* a, const float* xs, con
                                 const uint32_t* qw, const __half* scales, const __half* offsets,
                                 const __half* bias, __half* y, int N, int K, int group, float* pv, int* pi,
                                 int32_t* out, int* ticket, cudaStream_t st) {
+    // NC = 2; per column the arithmetic is pinned identical to every NC of launch_qlinear (native/test_gemv_ref.cu,
+    // W4 and W8), so the fp16 logits are byte-identical to the unfused head.
     constexpr int nc = 2;
     const int blocks = (N + 32 * nc - 1) / (32 * nc);
     // Engine argmax scratch has 64 * 64 = 4096 entries. Other formats and larger vocabularies retain launch_argmax.
-    if (bits != 4 || group <= 0 || K % group || group % QCHUNK || blocks < 1 || blocks > 4096 || !pv || !pi || !out ||
-        !ticket)
+    if ((bits != 4 && bits != 8) || group <= 0 || K % group || group % QCHUNK || blocks < 1 || blocks > 4096 || !pv ||
+        !pi || !out || !ticket)
         return false;
-    qgemv2_head_argmax_kernel<nc><<<blocks, dim3(32, GEMV_KS), 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, N,
-                                                                       K, group, pv, pi, out, ticket);
+    if (bits == 4)
+        qgemv2_head_argmax_kernel<nc, GEMV_KS, 4><<<blocks, dim3(32, GEMV_KS), 0, st>>>(a, xs, asum, qw, scales, offsets,
+                                                                                    bias, y, N, K, group, pv, pi, out,
+                                                                                    ticket);
+    else
+        qgemv2_head_argmax_kernel<nc, GEMV_KS, 8><<<blocks, dim3(32, GEMV_KS), 0, st>>>(a, xs, asum, qw, scales, offsets,
+                                                                                    bias, y, N, K, group, pv, pi, out,
+                                                                                    ticket);
     return true;
 }
 
@@ -757,15 +765,102 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_resnorm_quant_kernel(
     }
 }
 
+// ORF1-G (2026-10-25): the same fusion for other hidden sizes and W8 weights (Qwen2.5-1.5B: N 1536, W8 down; 3B: N
+// 2048). A distinct symbol so the N = 1024 W4 kernel above keeps its SASS. GEMV: qgemv2_body<BITS, 1, NC> with
+// launch_qlinear's own NC rule (per column the arithmetic is identical for every NC). Tail: add_rms_norm_quant_ilv_kernel's
+// arithmetic for K = N, including its NPT choice (4 / 8 / 16 for N <= 1024 / 2048 / 4096) and k < N guards, so every
+// thread's fp32 sum of squares and the 8-way partial sum are in the same order; quantisation is the NQ1 chunk loop
+// (quantize_chunk_vals, byte-identical to ILV's grouped issue). Byte identity vs qlinear + NQ_ILV: native/test_u06d_ref.cu.
+template <bool ROT, int NPT, int BITS, int NC>
+__global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_resnorm_quant_gen_kernel(
+    const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
+    const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
+    const __half* __restrict__ bias, __half* __restrict__ y, int N, int K, int group, __half* __restrict__ x,
+    const __half* __restrict__ nw, __half* __restrict__ h, int32_t* __restrict__ ao, float* __restrict__ xso,
+    int32_t* __restrict__ aso, float eps, int* __restrict__ ticket) {
+    qgemv2_body<BITS, 1, NC, false>(a, xs, asum, qw, scales, offsets, bias, y, 1, N, K, group, blockIdx.x);
+    __threadfence();
+    __syncthreads();
+    __shared__ int s_last;
+    if (threadIdx.x == 0 && threadIdx.y == 0) {
+        const bool last = atomicAdd(ticket, 1) == gridDim.x - 1;
+        if (last) atomicExch(ticket, 0);
+        s_last = last;
+    }
+    __syncthreads();
+    if (!s_last) return;
+    __threadfence();
+
+    const int tid = threadIdx.y * blockDim.x + threadIdx.x;
+    __shared__ __half sy[NPT * 256];
+    __shared__ __align__(16) float part[8];  // 16B: the vectorized LDS.128 must not over-read a neighbour (racecheck)
+    __half xv[NPT], wv[NPT];
+    float ss = 0.f;
+#pragma unroll
+    for (int i = 0; i < NPT; ++i) {
+        const int n = tid + 256 * i;
+        if (n < N) {
+            xv[i] = __float2half(__half2float(x[n]) + __half2float(__ldcg(y + n)));
+            wv[i] = nw[n];
+        }
+    }
+#pragma unroll
+    for (int i = 0; i < NPT; ++i) {
+        const int n = tid + 256 * i;
+        if (n < N) {
+            x[n] = xv[i];
+            const float v = __half2float(xv[i]);
+            ss += v * v;
+        }
+    }
+#pragma unroll
+    for (int o = 16; o > 0; o >>= 1) ss += __shfl_xor_sync(0xffffffff, ss, o);
+    if ((tid & 31) == 0) part[tid >> 5] = ss;
+    __syncthreads();
+    float tot = 0.f;
+#pragma unroll
+    for (int i = 0; i < 8; ++i) tot += part[i];
+    const float rinv = rsqrtf(tot / (float)N + eps);
+#pragma unroll
+    for (int i = 0; i < NPT; ++i) {
+        const int n = tid + 256 * i;
+        if (n < N) {
+            const __half z = __hmul(__float2half(__half2float(xv[i]) * rinv), wv[i]);
+            h[n] = z;
+            sy[n] = z;
+        }
+    }
+    __syncthreads();
+    for (int c = (tid >> 5); c < N / QCHUNK; c += 8) {
+        const int lane = tid & 31;
+        const __half2 z = reinterpret_cast<const __half2*>(sy + c * QCHUNK)[lane];
+        quantize_chunk_vals<ROT>(__low2float(z), __high2float(z), ao, xso, aso, N, 0, c, lane);
+    }
+}
+
 bool launch_qlinear_resnorm_quant(int bits, const int32_t* a, const float* xs, const int32_t* asum,
                                   const uint32_t* qw, const __half* scales, const __half* offsets,
                                   const __half* bias, __half* y, int M, int N, int K, int group, __half* x,
                                   const __half* nw, __half* h, int32_t* ao, float* xso, int32_t* aso,
                                   float eps, bool rot, int* ticket, cudaStream_t st) {
     static const int sms = checked_device_sms();
-    if (bits != 4 || M != 1 || N != 1024 || group <= 0 || K % group || group % QCHUNK || !nw || !ticket ||
-        gemv_variant() < 2 || (N + 63) / 64 >= 2 * sms)
-        return false;
+    if (M != 1 || group <= 0 || K % group || group % QCHUNK || !nw || !ticket || gemv_variant() < 2) return false;
+    if (bits != 4 || N != 1024 || (N + 63) / 64 >= 2 * sms) {  // ORF1-G: other hidden sizes / W8
+        if ((bits != 4 && bits != 8) || N < QCHUNK || N % QCHUNK || N > 4096) return false;
+        static const bool nc1_on = [] { const char* e = std::getenv("CARTHAGE_GEMV_NC1"); return !(e && !strcmp(e, "0")); }();
+        const int nc = nc1_on && (N + 63) / 64 < 2 * sms ? 1 : 2;  // launch_qlinear's M == 1 rule
+        const dim3 gblock(32, GEMV_KS), ggrid((N + 32 * nc - 1) / (32 * nc));
+#define RG(R, P, B, C) qgemv2_resnorm_quant_gen_kernel<R, P, B, C><<<ggrid, gblock, 0, st>>>(a, xs, asum, qw, scales, \
+            offsets, bias, y, N, K, group, x, nw, h, ao, xso, aso, eps, ticket)
+#define RGN(P) { if (bits == 4) { if (nc == 1) { if (rot) RG(true, P, 4, 1); else RG(false, P, 4, 1); } \
+                                  else { if (rot) RG(true, P, 4, 2); else RG(false, P, 4, 2); } } \
+                 else { if (nc == 1) { if (rot) RG(true, P, 8, 1); else RG(false, P, 8, 1); } \
+                        else { if (rot) RG(true, P, 8, 2); else RG(false, P, 8, 2); } } }
+        if (N <= 1024) RGN(4) else if (N <= 2048) RGN(8) else RGN(16)
+#undef RGN
+#undef RG
+        return true;
+    }
     const dim3 block(32, GEMV_KS), grid((N + 31) / 32);
     if (rot)
         qgemv2_resnorm_quant_kernel<true><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, K, group,

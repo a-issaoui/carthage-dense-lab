@@ -258,6 +258,7 @@ static int tri_vs_separate(std::mt19937& rng) {
 static int head_argmax_vs_plain(std::mt19937& rng) {
     int bad = 0, cases = 0;
     constexpr int NC = 2;  // the production head kernel (the HA2/HA3/NC4 research variants were removed)
+      for (int bits : {4, 8})
         for (int N : {1519, 4097})
           for (int G : {64, 128, 256, 512, 1024})
             for (int offs : {0, 1}) {
@@ -280,14 +281,15 @@ static int head_argmax_vs_plain(std::mt19937& rng) {
                     asum[c] = s; xs[c] = uf(rng);
                 }
                 int32_t *da = dev(a), *das = dev(asum); float* dxs = dev(xs);
-                Mat w = gen_mat(rng, 4, M, N, K, G, offs, true);
-                launch_qlinear(4, da, dxs, das, w.dqw, w.dsc, w.dof, w.dbi, w.dy, M, N, K, G, 0);
+                if (bits == 8 && offs) continue;  // W8 is symmetric (no offsets)
+                Mat w = gen_mat(rng, bits, M, N, K, G, offs, true);
+                launch_qlinear(bits, da, dxs, das, w.dqw, w.dsc, w.dof, w.dbi, w.dy, M, N, K, G, 0);
                 CK(cudaDeviceSynchronize());
                 std::vector<__half> plain(N), fused(N);
                 CK(cudaMemcpy(plain.data(), w.dy, N * sizeof(__half), cudaMemcpyDeviceToHost));
                 float* pv = dalloc<float>(blocks); int* pi = dalloc<int>(blocks);
                 int32_t* out = dalloc<int32_t>(1); int* ticket = dalloc<int>(1);
-                if (!launch_qlinear_head_argmax(4, da, dxs, das, w.dqw, w.dsc, w.dof, w.dbi, w.dy, N, K, G,
+                if (!launch_qlinear_head_argmax(bits, da, dxs, das, w.dqw, w.dsc, w.dof, w.dbi, w.dy, N, K, G,
                                                 pv, pi, out, ticket, 0)) {
                     printf("  HA1 launch refused NC=%d N=%d G=%d offs=%d\n", NC, N, G, offs);
                     ++bad;
@@ -301,8 +303,8 @@ static int head_argmax_vs_plain(std::mt19937& rng) {
                 for (int n = 1; n < N; ++n)
                     if (__half2float(plain[n]) > __half2float(plain[ref])) ref = n;
                 if (plain != fused || got != ref || tk != 0) {
-                    printf("  HA1 mismatch NC=%d N=%d G=%d offs=%d logits=%d argmax=%d/%d ticket=%d\n",
-                           NC, N, G, offs, plain != fused, got, ref, tk);
+                    printf("  HA1 mismatch W%d NC=%d N=%d G=%d offs=%d logits=%d argmax=%d/%d ticket=%d\n",
+                           bits, NC, N, G, offs, plain != fused, got, ref, tk);
                     ++bad;
                 }
                 ++cases;
@@ -310,7 +312,7 @@ static int head_argmax_vs_plain(std::mt19937& rng) {
                                 (void*)ticket}) cudaFree(p);
                 free_mat(w);
             }
-    printf("HA1 head GEMV+argmax vs plain: %d / %d cases mismatch\n", bad, cases);
+    printf("HA1 head GEMV+argmax (W4, W8) vs plain: %d / %d cases mismatch\n", bad, cases);
     return bad;
 }
 
