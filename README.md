@@ -134,7 +134,9 @@ last row.
   opt-in candidate ([decode profile §4](reports/CLAUDE_DECODE_PROFILE.md)). Rounding K or V alone costs nothing
   (§4.5): `CARTHAGE_KV8V=1` keeps K in FP16 and stores only V as INT8. It passes every quality gate, including GSM8K
   (+1.0), and decodes ×1.05 / ×1.14 at 2K / 4K with 9% less VRAM at 4K; ×1.00 at 1K and ×0.98 at 128 (§4.6–4.7,
-  §4.10). In batched serving (4 users) both INT8 caches now run level with FP16 (§4.11).
+  §4.10). In batched serving (4 users) both INT8 caches now run level with FP16 (§4.11). The Qwen3-0.6B artifacts'
+  configuration (the recommended artifact only, whose gates include KV8V) sets `CARTHAGE_KV8V=auto`: an engine created with `max_len` ≥ 2,048 uses KV8V, a shorter one FP16;
+  the engine logs its choice (§4.14).
   MLA models keep one latent cache per layer.
 - Activation buffers are planned statically from `max_rows` and the model's widest projection. Nothing is allocated
   per token on the decode path; the sampler and logits buffers are reused.
@@ -175,14 +177,14 @@ without being registered there.
 | `CARTHAGE_AS1` | 1 | split long-context decode attention; `0` disables |
 | `CARTHAGE_FUSE_NQ`, `CARTHAGE_NQ1`, `CARTHAGE_NQ_ILV`, `CARTHAGE_ATT_QFUSE`, `CARTHAGE_KV1`, `CARTHAGE_PA1`, `CARTHAGE_TRI1`, `CARTHAGE_QGEMM2`, `CARTHAGE_GEMV_NC1`, `CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD` | 1 | exact production kernels; `0` disables one for A/B attribution |
 | `CARTHAGE_KV8` | 0 | INT8 KV cache + DT1 decode attention: ×1.12 / ×1.27 decode at 2K / 4K, ×0.98 at 128; fails the GSM8K gate (candidate) |
-| `CARTHAGE_KV8V` | 0 | INT8 V only, FP16 K: passes all quality gates; ×1.05 / ×1.14 decode at 2K / 4K, ×0.98–1.00 at 128–1K (candidate, for long context) |
+| `CARTHAGE_KV8V` | 0 | INT8 V only, FP16 K: passes all quality gates; ×1.05 / ×1.14 decode at 2K / 4K, ×0.98–1.00 at 128–1K. `auto` (set by the Qwen3-0.6B configuration) = KV8V when `max_len` ≥ 2,048 |
 | `CARTHAGE_O19`, `CARTHAGE_O20` | 0 | research paths (not byte-identical) |
 | `CARTHAGE_EXPERT_GPU_MB`, `CARTHAGE_HG1`, `CARTHAGE_NE1`, `CARTHAGE_MOE_*` | model-dependent | MoE placement and scheduling |
 | `CARTHAGE_STAGE_DEBUG`, `CARTHAGE_QUANT_DUMP`, `CARTHAGE_GATE_DIGEST` | off | forensic tracing; disables graphs; never for timing |
 
 [runtime/production_config.py](runtime/production_config.py) holds the measured configurations, keyed by the
 artifact's header SHA-256 and the GPU they were measured on: a renamed copy keeps its flags, and another GPU does not
-get them. The Qwen3-0.6B configuration:
+get them. The Qwen3-0.6B configuration (the recommended artifact adds `CARTHAGE_KV8V=auto`):
 
 ```bash
 export CARTHAGE_PAIR_SILUFUSE=1 CARTHAGE_O_RESFUSE=1 CARTHAGE_D_RESFUSE=1 CARTHAGE_HEAD_ARGMAX=1 CARTHAGE_TRW1=1

@@ -25,10 +25,16 @@ from runtime.production_config import accepted_environment  # noqa: E402
 
 
 def launch_env(model: str | Path, base: Mapping[str, str], variant: Mapping[str, str]) -> dict[str, str]:
-    """Child environment: base, then the artifact's accepted launch flags (unless base sets them), then variant."""
+    """Child environment: base, then the artifact's accepted launch flags (unless base sets them), then variant.
+
+    Measurements pin the KV cache: an inherited CARTHAGE_KV8V=auto (the artifact's serving policy, resolved from
+    max_len at engine load) becomes the explicit FP16 cache, so baselines stay comparable with the recorded evidence and
+    a cache format is measured only when the base environment or a variant names it."""
     env = dict(base)
     for key, value in accepted_environment(model).items():
         env.setdefault(key, value)
+    if env.get("CARTHAGE_KV8V") == "auto" and "CARTHAGE_KV8V" not in base:
+        env["CARTHAGE_KV8V"] = "0"
     env.update(variant)
     return env
 
