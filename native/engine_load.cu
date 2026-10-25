@@ -558,6 +558,11 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         CK(cudaMemset(resfuse_cnt_, 0, 4));
         CK(cudaDeviceSynchronize());
     }
+    if (trw1_ && !mla) {
+        al((void**)&trw_cnt_, (size_t)(cfg_.heads + 2 * cfg_.kv_heads) * 4);
+        CK(cudaMemset(trw_cnt_, 0, (size_t)(cfg_.heads + 2 * cfg_.kv_heads) * 4));
+        CK(cudaDeviceSynchronize());
+    }
     if (as1_ && !mla) {  // AS1 scratch: per-warp states of every head + self-resetting per-head tickets
         al((void**)&as1_scr_, (size_t)as1_scratch_floats(cfg_.heads) * 4);
         al((void**)&as1_cnt_, (size_t)cfg_.heads * 4);
@@ -600,7 +605,7 @@ void Engine::release() {
                     (void*)mc_, (void*)expert_buf_, (void*)probs_, (void*)ridx_, (void*)rw_, (void*)meta_, (void*)moe_h_,
                     (void*)moe_y_, (void*)moe_out_, (void*)moe_y16_, (void*)sg_, arena_, (void*)emb_qw_dev_,
                     (void*)emb_sc_dev_, (void*)emb_iota_, (void*)o19_part_, (void*)o20_scratch_,
-                    (void*)qa2_, (void*)qxs2_, (void*)qasum2_, (void*)silu_cnt_, (void*)resfuse_cnt_, (void*)as1_scr_, (void*)as1_cnt_,
+                    (void*)qa2_, (void*)qxs2_, (void*)qasum2_, (void*)silu_cnt_, (void*)resfuse_cnt_, (void*)trw_cnt_, (void*)as1_scr_, (void*)as1_cnt_,
                     (void*)dt1_scr_, (void*)dt1_cnt_,
                     (void*)head_argmax_cnt_})
         if (p) cudaFree(p);

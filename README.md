@@ -93,7 +93,8 @@ slots) through the model:
    - RMSNorm fused with activation quantization (INT8 codes, per-64 FP32 scales and code sums);
      Hadamard-rotated models rotate inside the same launch;
    - **Q/K/V** in one launch (`TRI1/TRI2`, a W4 or W8 V), else a Q/K pair plus V;
-   - per-head q/k norm (Qwen3) fused with **RoPE and the KV-cache write**;
+   - per-head q/k norm (Qwen3) fused with **RoPE and the KV-cache write**; with `CARTHAGE_TRW1=1` a one-row pass
+     runs that writer inside the Q/K/V launch, per head, as soon as the head's columns are done;
    - **attention**, chosen by pass shape:
      - one row: a per-row decode kernel fused with the O projection's quantizer, split across 2 blocks per head
        from position 1,024 (`AS1`);
@@ -132,7 +133,8 @@ last row.
   kernel) decodes 27% faster and uses 18% less VRAM at a 4K context, but it costs 3.4 GSM8K points, so it stays an
   opt-in candidate ([decode profile §4](reports/CLAUDE_DECODE_PROFILE.md)). Rounding K or V alone costs nothing
   (§4.5): `CARTHAGE_KV8V=1` keeps K in FP16 and stores only V as INT8. It passes every quality gate, including GSM8K
-  (+1.0), and decodes ×1.05 / ×1.13 at 2K / 4K with 9% less VRAM at 4K; ×0.99 at 1K and ×0.98 at 128 (§4.6–4.7).
+  (+1.0), and decodes ×1.05 / ×1.14 at 2K / 4K with 9% less VRAM at 4K; ×1.00 at 1K and ×0.98 at 128 (§4.6–4.7,
+  §4.10).
   MLA models keep one latent cache per layer.
 - Activation buffers are planned statically from `max_rows` and the model's widest projection. Nothing is allocated
   per token on the decode path; the sampler and logits buffers are reused.
@@ -168,12 +170,12 @@ without being registered there.
 
 | Flag | Default | Role |
 | --- | --- | --- |
-| `CARTHAGE_PAIR_SILUFUSE`, `CARTHAGE_O_RESFUSE`, `CARTHAGE_D_RESFUSE`, `CARTHAGE_HEAD_ARGMAX` | 0 | opt-in exact fusions; the Qwen3-0.6B artifacts' measured configuration sets all four |
+| `CARTHAGE_PAIR_SILUFUSE`, `CARTHAGE_O_RESFUSE`, `CARTHAGE_D_RESFUSE`, `CARTHAGE_HEAD_ARGMAX`, `CARTHAGE_TRW1` | 0 | opt-in exact fusions; the Qwen3-0.6B artifacts' measured configuration sets all five |
 | `CARTHAGE_PA2` | 1 | tiled prefill attention; `0` = PA1 |
 | `CARTHAGE_AS1` | 1 | split long-context decode attention; `0` disables |
 | `CARTHAGE_FUSE_NQ`, `CARTHAGE_NQ1`, `CARTHAGE_NQ_ILV`, `CARTHAGE_ATT_QFUSE`, `CARTHAGE_KV1`, `CARTHAGE_PA1`, `CARTHAGE_TRI1`, `CARTHAGE_QGEMM2`, `CARTHAGE_GEMV_NC1`, `CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD` | 1 | exact production kernels; `0` disables one for A/B attribution |
-| `CARTHAGE_KV8` | 0 | INT8 KV cache + DT1 decode attention: ×1.13 / ×1.27 decode at 2K / 4K, ×0.98 at 128; fails the GSM8K gate (candidate) |
-| `CARTHAGE_KV8V` | 0 | INT8 V only, FP16 K: passes all quality gates; ×1.05 / ×1.13 decode at 2K / 4K, ×0.98–0.99 at 128–1K (candidate, for long context) |
+| `CARTHAGE_KV8` | 0 | INT8 KV cache + DT1 decode attention: ×1.12 / ×1.27 decode at 2K / 4K, ×0.98 at 128; fails the GSM8K gate (candidate) |
+| `CARTHAGE_KV8V` | 0 | INT8 V only, FP16 K: passes all quality gates; ×1.05 / ×1.14 decode at 2K / 4K, ×0.98–1.00 at 128–1K (candidate, for long context) |
 | `CARTHAGE_O19`, `CARTHAGE_O20` | 0 | research paths (not byte-identical) |
 | `CARTHAGE_EXPERT_GPU_MB`, `CARTHAGE_HG1`, `CARTHAGE_NE1`, `CARTHAGE_MOE_*` | model-dependent | MoE placement and scheduling |
 | `CARTHAGE_STAGE_DEBUG`, `CARTHAGE_QUANT_DUMP`, `CARTHAGE_GATE_DIGEST` | off | forensic tracing; disables graphs; never for timing |
@@ -183,7 +185,7 @@ artifact's header SHA-256 and the GPU they were measured on: a renamed copy keep
 get them. The Qwen3-0.6B configuration:
 
 ```bash
-export CARTHAGE_PAIR_SILUFUSE=1 CARTHAGE_O_RESFUSE=1 CARTHAGE_D_RESFUSE=1 CARTHAGE_HEAD_ARGMAX=1
+export CARTHAGE_PAIR_SILUFUSE=1 CARTHAGE_O_RESFUSE=1 CARTHAGE_D_RESFUSE=1 CARTHAGE_HEAD_ARGMAX=1 CARTHAGE_TRW1=1
 ```
 
 Every fusion accepts any supported shape: the head works with W4 or W8, and the fused residual with hidden sizes up to
@@ -328,7 +330,8 @@ needs its own quality evaluation and its own measured flag choice. The file form
   - AS1 vs the production decode kernel (0/384, with graph replay);
   - KV1 layout; norm/quantization;
   - PA2 vs an FP64 reference (same error as PA1);
-  - the KV8 / KV8V writer and readers (0/144), DT1 against an FP64 reference in all three cache modes (0/2,688).
+  - the KV8 / KV8V writer and readers (0/144), DT1 against an FP64 reference in all three cache modes (0/2,688);
+  - TRW1 (Q/K/V + cache writer) against TRI1 + the separate writer in all three cache modes (0/1,080).
 - **Model-level**: bit-exact against the Python reference engine on tiny Llama/MLA/MoE checkpoints (MoE with GPU and
   CPU experts); greedy streaming through the C ABI against the certified session path on a 1.5B checkpoint;
   prompt-reuse exactness; eager versus graph decode.
