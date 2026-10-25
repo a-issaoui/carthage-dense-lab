@@ -20,13 +20,17 @@ Recommended artifact: `models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.c
 | --- | --- | --- |
 | Decode, short context | **357.4 tok/s** vs 305.0 tok/s shipped (+17.2%) | `decodebench`, context 128, 256 tokens, 5 interleaved process pairs ([raw](reports/performance/quality_ladder_speed.json)) |
 | Decode at real context | 297.9 / 177.0 tok/s at context 1,024 / 4,096 (shipped 259.8 / 163.6) | same method ([raw](reports/performance/safe13_vs_shipped_ctx1024.json)) |
-| Prompt processing | 4,072 tok/s at 128 tokens, 4,454 at 512, 3,866 at 1,024, 3,041 at 2,048, 2,139 at 4,096; TTFT 31.6 ms … 1.92 s | `prefillprof`, 512-row chunks, median of 5 ([raw](reports/performance/safe13_prefill.jsonl)) |
+| Prompt processing | 4,072 tok/s at 128 tokens, 4,454 at 512, 3,866 at 1,024, 3,041 at 2,048, 2,139 at 4,096; TTFT 31.6 ms … 1.92 s; PA2b then cut 1–4% (4K: 1.84 s) | `prefillprof`, 512-row chunks, median of 5 ([raw](reports/performance/safe13_prefill.jsonl), [PA2b A/B](reports/performance/pa2b_prefill_ab.json)) |
 | Peak VRAM | 638 MiB at context 128 (808 / 1,144 MiB at 1,024 / 4,096; shipped 570 MiB) | `decodebench` |
 | Quality vs shipped | WikiText-2 ppl **+1.01%**, source/code **+1.77%**, task accuracy −0.53 / −0.07 points (CIs inside the −2 gate), GSM8K −0.6 points (500 items) | [quality audit](reports/CLAUDE_QUALITY_AUDIT.md) |
 
 The earlier headline artifact `…-gu128all.cbin` decodes 0.6% faster (359.5 tok/s in the same paired run; 359.6 tok/s
 in its original legacy-mode measurement). However, it fails the task-accuracy gate judged on its 95% CI (−1.80 / −1.60
 points, lower bounds −3.20 / −2.87), so it remains configured only as the maximum-speed option.
+
+A **quality option** is configured too: `…-gu128safe13-down6.cbin`, the recommended artifact with W6 down projections.
+It is level with or above shipped on every gate (GSM8K +1.0 points, source perplexity −0.06%) and decodes at
+341.6 tok/s: 6% slower than the recommended artifact, 12% faster than shipped ([quality audit §5](reports/CLAUDE_QUALITY_AUDIT.md)).
 
 Under the project's inference-only, defined-order constraints, 400 tok/s short-context decode has no surviving measured
 candidate and 500 tok/s is closed for the tested representations; see [Limits](#limits-and-research-summary).
@@ -124,8 +128,9 @@ last row.
 
 - One device arena holds every weight tensor (256-byte aligned), copied once at load from the memory-mapped `.cbin`.
 - The KV cache is FP16, per layer `[slots, kv_heads, max_len, head_dim]`, in the permuted `KV1` row layout (each
-  lane's dims contiguous). An INT8 cache (`CARTHAGE_KV8=1`) exists as research: it saves 22% of VRAM at a 4K context
-  but decodes more slowly. MLA models keep one latent cache per layer.
+  lane's dims contiguous). An INT8 cache (`CARTHAGE_KV8=1`, one scale per 32 values, read by the tiled DT1 decode
+  kernel) decodes 23% faster and uses 18% less VRAM at a 4K context, but it costs 3.4 GSM8K points, so it stays an
+  opt-in candidate ([decode profile §4](reports/CLAUDE_DECODE_PROFILE.md)). MLA models keep one latent cache per layer.
 - Activation buffers are planned statically from `max_rows` and the model's widest projection. Nothing is allocated
   per token on the decode path; the sampler and logits buffers are reused.
 - Token ids, slots and positions reach the kernels through device buffers (one H2D copy per pass), so one captured
@@ -164,7 +169,8 @@ without being registered there.
 | `CARTHAGE_PA2` | 1 | tiled prefill attention; `0` = PA1 |
 | `CARTHAGE_AS1` | 1 | split long-context decode attention; `0` disables |
 | `CARTHAGE_FUSE_NQ`, `CARTHAGE_NQ1`, `CARTHAGE_NQ_ILV`, `CARTHAGE_ATT_QFUSE`, `CARTHAGE_KV1`, `CARTHAGE_PA1`, `CARTHAGE_TRI1`, `CARTHAGE_QGEMM2`, `CARTHAGE_GEMV_NC1`, `CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD` | 1 | exact production kernels; `0` disables one for A/B attribution |
-| `CARTHAGE_KV8`, `CARTHAGE_O19`, `CARTHAGE_O20` | 0 | research paths (not byte-identical) |
+| `CARTHAGE_KV8` | 0 | INT8 KV cache + DT1 decode attention: ×1.08 / ×1.23 decode at 2K / 4K, ×0.98 at 128; fails the GSM8K gate (candidate) |
+| `CARTHAGE_O19`, `CARTHAGE_O20` | 0 | research paths (not byte-identical) |
 | `CARTHAGE_EXPERT_GPU_MB`, `CARTHAGE_HG1`, `CARTHAGE_NE1`, `CARTHAGE_MOE_*` | model-dependent | MoE placement and scheduling |
 | `CARTHAGE_STAGE_DEBUG`, `CARTHAGE_QUANT_DUMP`, `CARTHAGE_GATE_DIGEST` | off | forensic tracing; disables graphs; never for timing |
 
@@ -198,8 +204,9 @@ At short context decode is memory-bound. The vocabulary head runs at ~95–97% o
 O/down projections, the main limiter, run at ~62–69%. Graph gaps are 4.5% of the timeline
 ([weighted NCU/Nsys audit](reports/DENSE_WEIGHTED_NCU_400.md)).
 
-At long context attention dominates. It reads the KV cache only once, so it is instruction-bound, not
-bandwidth-bound. AS1 (exact split) adds ×1.015 / ×1.029 / ×1.043 at context 1K / 2K / 4K
+At long context attention dominates. AS1 (exact split) adds ×1.015 / ×1.029 / ×1.043 at context 1K / 2K / 4K, and in
+isolation it then reads the FP16 cache at about 85% of DRAM bandwidth, so the remaining lever is fewer bytes. The INT8
+cache with the tiled DT1 kernel provides that (4K: 219.5 vs 177.6 tok/s), but it fails the GSM8K gate and is opt-in
 ([decode profile](reports/CLAUDE_DECODE_PROFILE.md)).
 
 ### Prompt processing and time to first token
@@ -219,7 +226,8 @@ once per 64-key tile. It replaced PA1, which was 85% of a 4K-token prefill. Pair
 PA2 is a tier-2 change. Its error against an FP64 reference equals PA1's, it is deterministic, and a row's output does
 not depend on how the prompt is chunked (prompt reuse stays exact). Its quality deltas vs PA1 are +0.0006 / +0.0029
 NLL and −0.20 / −0.33 task points, inside every gate ([prefill report](reports/CLAUDE_PREFILL_TTFT_PROFILE.md)). TTFT
-here is GPU prefill plus logits transfer; it excludes tokenization and model load.
+here is GPU prefill plus logits transfer; it excludes tokenization and model load. PA2b (a register prefetch of the
+next K/V tile, byte-identical) then cut prefill time by 1.0 / 1.7 / 2.7 / 3.9% at 512 / 1K / 2K / 4K tokens.
 
 ### Larger models
 
@@ -274,6 +282,7 @@ its header (`recipe_5_2d`). Rebuilding the last two steps from the files here re
 | 2 | → `qwen3-0.6b-head-w4g256-v4wide13.cbin`: W4 V in layers 1, 2, 4, 5, 8, 10, 12, 13, 14, 21, 22, 25, 26 | `tools/calibrate_gptq_w4_vproj.py --layers all --mse` (`vproj_w4g64_prod_gptq_all_mse.json`) |
 | 3a | → `…-v4wide13-gu128safe13.cbin` (**recommended**): W4 g128 gate/up in layers 2, 3, 5, 6, 7, 12, 15, 19–23, 25 | `tools/calibrate_gptq_w4_mlp.py --group 128 --mse` (`mlp_w4g128_prod_gptq_all_mse.json`) |
 | 3b | → `…-v4wide13-gu128all.cbin` (max speed): W4 g128 gate/up in all layers | same calibration file |
+| 4 | 3a → `…-gu128safe13-down6.cbin` (quality option): W6 GPTQ down projections | `tools/calibrate_gptq_w4_mlp.py --bits 6 --group 64 --projections down --mse` ([command](reports/CLAUDE_QUALITY_AUDIT.md)) |
 
 ```bash
 python3 tools/make_hb_cbin.py models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin \
@@ -355,11 +364,13 @@ reasons, not for durations.
   1.718 ms at the nominal bus rate, against 2.80 ms measured. Every bounded attempt on the residual kernels (the
   remaining lever) failed its gate, and so did every sub-4-bit representation and every exact zero-weight
   speculation source tried.
-- **Long-context decode** is limited by the per-position instruction chain of decode attention, not by bytes. INT8 KV
-  halved the bytes but slowed it, and wider splits did not help. The next lever is a lane-per-position or tiled decode
-  attention (tier 2, needing a long-context quality gate).
-- **Prefill attention** is now ~60% of a 4K-token prefill; PA2 runs at 25% occupancy because of its 64 KB tile.
-- **Quality**: W5/W6 bit reallocation is the next quality lever. It trades bytes for quality and is unmeasured here.
+- **Long-context decode**: on the FP16 cache, AS1 is near the bandwidth floor. The tiled DT1 kernel makes an INT8
+  cache fast (+23% at 4K) and passes the NLL, task, perplexity and new long-context gates
+  ([tools/longctx_gate.py](tools/longctx_gate.py)), but loses 3.4 GSM8K points. Next: FP16 K with INT8 V, or FP16
+  attention-sink positions.
+- **Prefill attention** is ~60% of a 4K-token prefill. PA2 runs one block per SM; PA2b now overlaps its tile loads.
+- **Quality**: W6 down projections are the measured quality option. W5 down failed the task gate, and a W6 head
+  improved perplexity but not tasks or GSM8K.
 
 Every rejected candidate, with numbers and raw evidence, is in [docs/RESEARCH_LOG.md](docs/RESEARCH_LOG.md) and the
 2026-10 audit reports:
