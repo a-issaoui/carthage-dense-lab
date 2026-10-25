@@ -147,6 +147,19 @@ class Engine {
     // at 128 .. 4,096 tokens, quality deltas inside every gate (reports/CLAUDE_PREFILL_TTFT_PROFILE.md); =0 -> PA1
     bool pa2_ = env_flag("CARTHAGE_PA2", true);
     bool rows_contiguous_ = false;  // stage_rows: every row is one slot at consecutive positions (prefill chunks)
+    // AS1 (kernels/carthage_attention.cu): one-row decode attention + o-proj quantiser with each head split over
+    // AS1_PARTS blocks at positions >= O19_MIN_POS (the long_rows_ graph class); byte-identical to the default kernel
+    // (native/test_as1_ref.cu), more blocks on the 14 SMs. Default since 2026-10-25: paired decode x1.0145 / x1.0291 /
+    // x1.0426 at context 1,024 / 2,048 / 4,096 (P = 2; P = 4 measured equal at 4K and lower at 1K); =0 disables.
+    static constexpr int AS1_PARTS = 2;
+    bool as1_ = env_flag("CARTHAGE_AS1", true);
+    float* as1_scr_ = nullptr;
+    int* as1_cnt_ = nullptr;
+    // KV8 (kernels/carthage_kv8.cu): INT8 KV cache with one fp16 scale per (slot, kv head, position) for K and for V;
+    // halves the cache bytes read per decoded token at long context. Tier 2, opt-in CARTHAGE_KV8=1; needs KV1, dense
+    // attention without sliding windows, head_dim 64 / 128 and O19 off (refused at load otherwise).
+    bool kv8_ = env_flag("CARTHAGE_KV8", false);
+    std::vector<__half*> ks_, vs_;  // KV8 scales per layer: [NS, KVH, L]
     // O19 (results/step5/PREREG_O19.md): long-context single-row decode attention (split parts + merge; NOT
     // byte-identical) at positions >= O19_MIN_POS; opt-in (CARTHAGE_O19=1). long_rows_ is set by stage_rows.
     static constexpr int O19_MIN_POS = 1024;

@@ -251,7 +251,11 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
             debug_half("q_projection", li, qp_, (size_t)S * L.q.n);
             debug_half("k_projection", li, kp_, (size_t)S * L.k.n);
             debug_half("v_projection", li, vp_, (size_t)S * L.v.n);
-            if (cfg_.qk_head_norm && !cfg_.qk_norm && f2c_ && D <= 256) {  // F2c: per-head q / k norm in the RoPE launch (Codex: qk_norm wins)
+            if (kv8_ && cfg_.qk_head_norm && !cfg_.qk_norm) {  // KV8: per-head q / k norm + RoPE + INT8 cache write
+                launch_rope_kv8(qp_, kp_, vp_, L.q_norm, L.k_norm, cfg_.eps, local ? rope_cos_l_ : rope_cos_,
+                                local ? rope_sin_l_ : rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], ks_[li], vs_[li], S,
+                                NH, KVH, D, max_len_, st_);
+            } else if (cfg_.qk_head_norm && !cfg_.qk_norm && f2c_ && D <= 256) {  // F2c: per-head q / k norm in the RoPE launch (Codex: qk_norm wins)
                 (kv1_ ? launch_rope_kv_norm_kv1 : launch_rope_kv_norm)(qp_, kp_, vp_, L.q_norm, L.k_norm, cfg_.eps, local ? rope_cos_l_ : rope_cos_,
                                     local ? rope_sin_l_ : rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], S, NH, KVH, D,
                                     max_len_, st_);
@@ -263,16 +267,39 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                     launch_rms_norm(qp_, L.q_norm, qp_, S * NH, D, cfg_.eps, st_);
                     launch_rms_norm(kp_, L.k_norm, kp_, S * KVH, D, cfg_.eps, st_);
                 }
+                if (kv8_)
+                    launch_rope_kv8(qp_, kp_, vp_, nullptr, nullptr, cfg_.eps, local ? rope_cos_l_ : rope_cos_,
+                                    local ? rope_sin_l_ : rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], ks_[li],
+                                    vs_[li], S, NH, KVH, D, max_len_, st_);
+                else
                 (kv1_ ? launch_rope_kv_kv1 : launch_rope_kv)(qp_, kp_, vp_, local ? rope_cos_l_ : rope_cos_, local ? rope_sin_l_ : rope_sin_, slot_,
                                pos_, q_, kc_[li], vc_[li], S, NH, KVH, D, max_len_, st_);
             }
-            if (!(pa2_ && launch_prefill_attention_pa2(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
+            if (kv8_) {  // INT8 cache readers: PA2 for prompt chunks, fused decode + quantiser, else per-row
+                const bool done =
+                    launch_prefill_attention_pa2_kv8(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH,
+                                                     KVH, max_len_, D, scale, window, cfg_.attn_softcap,
+                                                     rows_contiguous_, st_) ||
+                    (att_qfuse_ && S == 1 && L.o.k == NH * D &&
+                     (oq_done = launch_decode_attention_kv8_quant(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_,
+                                                                  att_, qa_, qxs_, qasum_, S, NH, KVH, max_len_, D,
+                                                                  scale, window, cfg_.attn_softcap, cfg_.hadamard,
+                                                                  st_))) ||
+                    launch_decode_attention_kv8(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH, KVH,
+                                                max_len_, D, scale, window, cfg_.attn_softcap, st_);
+                if (!done) throw std::runtime_error("KV8: unsupported attention shape");
+            } else if (!(pa2_ && launch_prefill_attention_pa2(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
                                                        scale, window, cfg_.attn_softcap, kv1_, rows_contiguous_, st_)) &&
                 !(pa1_ && (kv1_ ? launch_prefill_attention_kv1 : launch_prefill_attention)(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
                                                    scale, window, cfg_.attn_softcap, st_)) &&
                 !(o19_ && long_rows_ && kv1_ &&  // O19: long-context single row (split parts + merge)
                   launch_decode_attention_split_kv1(q_, kc_[li], vc_[li], slot_, pos_, o19_part_, att_, S, NH, KVH, max_len_,
                                                     D, scale, window, cfg_.attn_softcap, st_)) &&
+                // AS1: the same fused attention + quantiser, each head split over AS1_PARTS blocks (long context)
+                !(as1_ && long_rows_ && att_qfuse_ && kv1_ && S == 1 && L.o.k == NH * D &&
+                  (oq_done = launch_decode_attention_as1_quant(q_, kc_[li], vc_[li], slot_, pos_, att_, qa_, qxs_, qasum_,
+                                                               S, NH, KVH, max_len_, D, scale, window, cfg_.attn_softcap,
+                                                               cfg_.hadamard, AS1_PARTS, as1_scr_, as1_cnt_, st_))) &&
                 // U06d-1: single row, KV1 cache, o_proj reads exactly the [NH D] attention output -> attention + its
                 // quantiser in one launch (att_ still written); else the attention here and the quantiser in linear()
                 !(att_qfuse_ && kv1_ && S == 1 && L.o.k == NH * D &&
@@ -494,7 +521,7 @@ bool Engine::graph_eligible(int S, bool last_only) const {
 
 cudaGraphExec_t Engine::graph_for(int S) {
     // O19 / O20: the attention kernel depends on the context length class -> one graph per (rows, long-context)
-    const int key = 2 * S + ((o19_ || o20_) && long_rows_ ? 1 : 0);
+    const int key = 2 * S + ((o19_ || o20_ || as1_) && long_rows_ ? 1 : 0);
     auto it = graphs_.find(key);
     if (it == graphs_.end()) {  // capture once per key; kernels read rows from device buffers
         cudaGraph_t g;

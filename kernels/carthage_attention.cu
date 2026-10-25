@@ -15,6 +15,7 @@
 #include <stdint.h>
 #include <math.h>
 #include <string.h>
+#include <stdlib.h>
 #include <type_traits>
 
 #include "carthage_quant_chunk.cuh"  // U06d-1 (decode_attention_kv1_quant_kernel only)
@@ -39,11 +40,34 @@ __device__ __forceinline__ void kv_load(__half (&o)[EPL], const __half* __restri
     }
 }
 
-template <int EPL, int U, bool PERM>  // elements per lane = D / 32; U = positions per warp iteration (1 = A1's loop)
+// KV8 (kernels/carthage_kv8.cu): an INT8 cache stores the KV1-permuted row as int8 codes with one fp16 scale per
+// (slot, kv head, position); lane l's EPL codes are contiguous. Dequantised to fp16 here, so every kernel body keeps
+// its fp16 arithmetic. Tier 2 (quantised cache), opt-in CARTHAGE_KV8=1.
+template <int EPL>
+__device__ __forceinline__ void kv8_load(__half (&o)[EPL], const int8_t* __restrict__ row, __half sc, int lane, bool ok) {
+    int8_t c[EPL];
+    if constexpr (EPL == 4) {
+        const uint32_t x = ok ? reinterpret_cast<const uint32_t*>(row)[lane] : 0u;
+        memcpy(c, &x, 4);
+    } else if constexpr (EPL == 2) {
+        const uint16_t x = ok ? reinterpret_cast<const uint16_t*>(row)[lane] : (uint16_t)0;
+        memcpy(c, &x, 2);
+    } else {
+#pragma unroll
+        for (int e = 0; e < EPL; ++e) c[e] = ok ? row[lane * EPL + e] : (int8_t)0;
+    }
+    const float s = __half2float(sc);
+#pragma unroll
+    for (int e = 0; e < EPL; ++e) o[e] = __float2half((float)c[e] * s);
+}
+
+template <int EPL, int U, bool PERM, bool Q8 = false>  // elements per lane = D / 32; U = positions per warp iteration
 __device__ __forceinline__ void decode_attention_body(
     const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
     const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out, int H, int KVH,
-    int Tmax, float scale, int window, float softcap) {
+    int Tmax, float scale, int window, float softcap, const __half* __restrict__ ksc = nullptr,
+    const __half* __restrict__ vsc = nullptr) {
+    static_assert(!Q8 || PERM, "KV8 caches use the KV1 layout");
     constexpr int D = EPL * 32;
     const int h = blockIdx.x, qi = blockIdx.y;
     const int kvh = h / (H / KVH);
@@ -63,6 +87,16 @@ __device__ __forceinline__ void decode_attention_body(
     float m = -INFINITY, l = 0.f;
     const __half* kb = k + base;
     const __half* vb = v + base;
+    // KV8: byte rows (same element offsets) and per-position scales
+    const int8_t* kb8 = reinterpret_cast<const int8_t*>(k) + base;
+    const int8_t* vb8 = reinterpret_cast<const int8_t*>(v) + base;
+    const size_t sbase = ((size_t)slot[qi] * KVH + kvh) * Tmax;
+    auto load8 = [&](__half (&ko)[EPL], __half (&vo)[EPL], int t, bool ok) {
+        const int tt = ok ? t : 0;
+        kv8_load<EPL>(ko, kb8 + (size_t)tt * D, ok ? ksc[sbase + tt] : __float2half(0.f), lane, ok);
+        kv8_load<EPL>(vo, vb8 + (size_t)tt * D, ok ? vsc[sbase + tt] : __float2half(0.f), lane, ok);
+    };
+    (void)load8;
 
     if constexpr (U == 1) {
         // step 5.2c attention (2026-10-09): the next position's K / V row is loaded one iteration ahead, so its DRAM latency
@@ -71,7 +105,9 @@ __device__ __forceinline__ void decode_attention_body(
         __half kc[EPL], vc[EPL];
         {
             const int t = t0 + warp;
-if constexpr (PERM) {
+if constexpr (Q8) {
+                load8(kc, vc, t, t < T);
+} else if constexpr (PERM) {
                 kv_load<EPL, true>(kc, kb + (size_t)t * D, lane, t < T); kv_load<EPL, true>(vc, vb + (size_t)t * D, lane, t < T);
 } else {
 #pragma unroll
@@ -84,7 +120,9 @@ if constexpr (PERM) {
         for (int t = t0 + warp; t < T; t += ATT_WARPS) {
             const int tn = t + ATT_WARPS;
             __half kn[EPL], vn[EPL];
-if constexpr (PERM) {
+if constexpr (Q8) {
+                load8(kn, vn, tn, tn < T);
+} else if constexpr (PERM) {
                 kv_load<EPL, true>(kn, kb + (size_t)tn * D, lane, tn < T); kv_load<EPL, true>(vn, vb + (size_t)tn * D, lane, tn < T);
 } else {
 #pragma unroll
@@ -120,7 +158,9 @@ if constexpr (PERM) {
 #pragma unroll
         for (int j = 0; j < U; ++j) {
             const int t = t0 + warp + ATT_WARPS * j;
-if constexpr (PERM) {
+if constexpr (Q8) {
+                load8(kc[j], vc[j], t, t < T);
+} else if constexpr (PERM) {
                 kv_load<EPL, true>(kc[j], kb + (size_t)t * D, lane, t < T); kv_load<EPL, true>(vc[j], vb + (size_t)t * D, lane, t < T);
 } else {
 #pragma unroll
@@ -135,7 +175,9 @@ if constexpr (PERM) {
 #pragma unroll
             for (int j = 0; j < U; ++j) {
                 const int tn = t + ATT_WARPS * (U + j);
-if constexpr (PERM) {
+if constexpr (Q8) {
+                    load8(kn[j], vn[j], tn, tn < T);
+} else if constexpr (PERM) {
                     kv_load<EPL, true>(kn[j], kb + (size_t)tn * D, lane, tn < T); kv_load<EPL, true>(vn[j], vb + (size_t)tn * D, lane, tn < T);
 } else {
 #pragma unroll
@@ -603,6 +645,197 @@ bool launch_decode_attention_kv1_quant(const __half* q, const __half* k, const _
     dim3 grid(H, M), block(32 * ATT_WARPS);
     if (rot) decode_attention_kv1_quant_kernel<4, 4, true><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, window, softcap);
     else decode_attention_kv1_quant_kernel<4, 4, false><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, window, softcap);
+    return true;
+}
+
+// AS1 (U06H in the historical tree, adopted 2026-10-25): long-context one-row decode attention + the o-proj quantiser
+// with each head split over P blocks of 8 / P warps. A warp's positions depend only on its GLOBAL warp index
+// w = part * (8 / P) + local warp (t = w, w + 8, ... in groups of U), so every warp's (m, l, acc) is exactly
+// decode_attention_body's; the per-warp states go to scratch [H][8][2 + D] and the LAST block of the head (self-
+// resetting ticket, fence + coherent loads) runs the original merge in warp order 0..7, writes out and quantises the
+// head's chunks as decode_attention_kv1_quant_kernel does -> byte-identical out / a / xs / asum (native/test_as1_ref.cu).
+// More blocks only: 16 heads x P on 14 SMs instead of 16 blocks. Measured kernel time x0.86-0.90 at T 1-4K.
+template <int P, bool ROT, int NW = ATT_WARPS>  // NW > 8 (tier 2) measured slower at 1-4K: not instantiated
+__global__ void __launch_bounds__(32 * (NW / P)) decode_attention_as1_quant_kernel(
+    const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out,
+    int32_t* __restrict__ a, float* __restrict__ xs, int32_t* __restrict__ asum, int H, int KVH, int Tmax, float scale,
+    float* __restrict__ scr, int* __restrict__ cnt) {
+    constexpr int EPL = 4, U = 4, D = EPL * 32, WPB = NW / P;
+    const int h = blockIdx.x / P, part = blockIdx.x % P, qi = 0;
+    const int kvh = h / (H / KVH);
+    const int lane = threadIdx.x & 31, warp = part * WPB + (threadIdx.x >> 5);  // the GLOBAL warp index (0 .. NW - 1)
+    const int T = (int)min((int64_t)Tmax, pos[qi] + 1);
+    const int t0 = 0;
+    const size_t base = ((size_t)slot[qi] * KVH + kvh) * Tmax * D;
+    float qr[EPL], acc[EPL];
+#pragma unroll
+    for (int e = 0; e < EPL; ++e) {
+        qr[e] = __half2float(q[(size_t)h * D + lane + 32 * e]) * scale;
+        acc[e] = 0.f;
+    }
+    float m = -INFINITY, l = 0.f;
+    const __half* kb = k + base;
+    const __half* vb = v + base;
+    // decode_attention_body's U > 1 path with KV1 loads, verbatim but for the warp index (no window / softcap)
+    __half kc[U][EPL], vc[U][EPL];
+#pragma unroll
+    for (int j = 0; j < U; ++j) {
+        const int t = t0 + warp + NW * j;
+        kv_load<EPL, true>(kc[j], kb + (size_t)t * D, lane, t < T);
+        kv_load<EPL, true>(vc[j], vb + (size_t)t * D, lane, t < T);
+    }
+    for (int t = t0 + warp; t < T; t += NW * U) {
+        __half kn[U][EPL], vn[U][EPL];
+#pragma unroll
+        for (int j = 0; j < U; ++j) {
+            const int tn = t + NW * (U + j);
+            kv_load<EPL, true>(kn[j], kb + (size_t)tn * D, lane, tn < T);
+            kv_load<EPL, true>(vn[j], vb + (size_t)tn * D, lane, tn < T);
+        }
+        float sj[U];
+#pragma unroll
+        for (int j = 0; j < U; ++j) {
+            float s = 0.f;
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) s += qr[e] * __half2float(kc[j][e]);
+            sj[j] = s;
+        }
+#pragma unroll
+        for (int o = 16; o > 0; o >>= 1)
+#pragma unroll
+            for (int j = 0; j < U; ++j) sj[j] += __shfl_xor_sync(0xffffffff, sj[j], o);
+#pragma unroll
+        for (int j = 0; j < U; ++j) {
+            if (t + NW * j >= T) break;  // warp-uniform
+            const float s = sj[j];
+            const float m_new = fmaxf(m, s);
+            const float corr = __expf(m - m_new);
+            const float p = __expf(s - m_new);
+            l = l * corr + p;
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) acc[e] = acc[e] * corr + p * __half2float(vc[j][e]);
+            m = m_new;
+        }
+#pragma unroll
+        for (int j = 0; j < U; ++j)
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) { kc[j][e] = kn[j][e]; vc[j][e] = vn[j][e]; }
+    }
+    float* sw = scr + ((size_t)h * NW + warp) * (2 + D);
+    if (lane == 0) { sw[0] = m; sw[1] = l; }
+#pragma unroll
+    for (int e = 0; e < EPL; ++e) sw[2 + lane + 32 * e] = acc[e];
+    __shared__ int s_last;
+    __threadfence();
+    __syncthreads();
+    if (threadIdx.x == 0) {
+        const bool last = atomicAdd(&cnt[h], 1) == P - 1;
+        if (last) atomicExch(&cnt[h], 0);
+        s_last = last;
+    }
+    __syncthreads();
+    if (!s_last) return;
+    __threadfence();  // acquire: the other parts' scratch is read after the ticket
+    const float* sh = scr + (size_t)h * NW * (2 + D);
+    float gm = -INFINITY;
+#pragma unroll
+    for (int w = 0; w < NW; ++w) gm = fmaxf(gm, __ldcg(sh + w * (2 + D)));
+    float gl = 0.f;
+#pragma unroll
+    for (int w = 0; w < NW; ++w) {
+        const float lw = __ldcg(sh + w * (2 + D) + 1);
+        gl += (lw > 0.f) ? lw * __expf(__ldcg(sh + w * (2 + D)) - gm) : 0.f;
+    }
+    for (int d = threadIdx.x; d < D; d += blockDim.x) {
+        float o = 0.f;
+#pragma unroll
+        for (int w = 0; w < NW; ++w)
+            if (__ldcg(sh + w * (2 + D) + 1) > 0.f) o += __ldcg(sh + w * (2 + D) + 2 + d) * __expf(__ldcg(sh + w * (2 + D)) - gm);
+        out[(size_t)h * D + d] = __float2half(o / gl);
+    }
+    __syncthreads();  // this block's out dims are written and visible to the block
+    constexpr int cph = D / QCHUNK;
+    const int wl = threadIdx.x >> 5, K = H * D;
+    if (wl < cph) {
+        const int c = h * cph + wl;
+        const __half2 h2 = __ldcg(reinterpret_cast<const __half2*>(out + c * QCHUNK) + lane);
+        quantize_chunk_vals_x<ROT>(__low2float(h2), __high2float(h2), a, xs, asum, K, qi, c, lane);
+    }
+}
+
+int as1_scratch_floats(int H) { return H * ATT_WARPS * (2 + 128); }
+
+// false = not launched (the caller keeps decode_attention_kv1_quant): M == 1, D == 128, no window / softcap.
+bool launch_decode_attention_as1_quant(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                       const int64_t* pos, __half* out, int32_t* a, float* xs, int32_t* asum, int M,
+                                       int H, int KVH, int Tmax, int D, float scale, int window, float softcap,
+                                       bool rot, int parts, float* scr, int* cnt, cudaStream_t st) {
+    if (M != 1 || D != 128 || window > 0 || softcap > 0.f || !scr || !cnt) return false;
+    if (parts == 2) {
+        if (rot) decode_attention_as1_quant_kernel<2, true><<<H * 2, 32 * (ATT_WARPS / 2), 0, st>>>(q, k, v, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, scr, cnt);
+        else decode_attention_as1_quant_kernel<2, false><<<H * 2, 32 * (ATT_WARPS / 2), 0, st>>>(q, k, v, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, scr, cnt);
+    } else if (parts == 4) {
+        if (rot) decode_attention_as1_quant_kernel<4, true><<<H * 4, 32 * (ATT_WARPS / 4), 0, st>>>(q, k, v, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, scr, cnt);
+        else decode_attention_as1_quant_kernel<4, false><<<H * 4, 32 * (ATT_WARPS / 4), 0, st>>>(q, k, v, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, scr, cnt);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+// KV8 decode attention: decode_attention_kv1_kernel / decode_attention_kv1_quant_kernel on an INT8 cache (kv8_load).
+template <int EPL, int U>
+__global__ void __launch_bounds__(32 * ATT_WARPS) decode_attention_kv8_kernel(
+    const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out, int H, int KVH,
+    int Tmax, float scale, int window, float softcap, const __half* __restrict__ ksc, const __half* __restrict__ vsc) {
+    decode_attention_body<EPL, U, true, true>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap, ksc, vsc);
+}
+template <int EPL, int U, bool ROT>
+__global__ void __launch_bounds__(32 * ATT_WARPS) decode_attention_kv8_quant_kernel(
+    const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out,
+    int32_t* __restrict__ a, float* __restrict__ xs, int32_t* __restrict__ asum, int H, int KVH, int Tmax, float scale,
+    int window, float softcap, const __half* __restrict__ ksc, const __half* __restrict__ vsc) {
+    decode_attention_body<EPL, U, true, true>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, window, softcap, ksc, vsc);
+    __syncthreads();
+    constexpr int d = EPL * 32, cph = d / QCHUNK;
+    static_assert(d % QCHUNK == 0, "a head must own whole chunks");
+    const int warp = threadIdx.x >> 5, lane = threadIdx.x & 31, qi = blockIdx.y, K = H * d;
+    if (warp < cph) {
+        const int c = blockIdx.x * cph + warp;
+        const __half2 h2 = __ldcg(reinterpret_cast<const __half2*>(out + (size_t)qi * K + c * QCHUNK) + lane);
+        quantize_chunk_vals_x<ROT>(__low2float(h2), __high2float(h2), a, xs, asum, K, qi, c, lane);
+    }
+}
+
+bool launch_decode_attention_kv8(const __half* q, const void* k, const void* v, const __half* ksc, const __half* vsc,
+                                 const int64_t* slot, const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax,
+                                 int D, float scale, int window, float softcap, cudaStream_t st) {
+    const __half* kh = static_cast<const __half*>(k);
+    const __half* vh = static_cast<const __half*>(v);
+    dim3 grid(H, M), block(32 * ATT_WARPS);
+    switch (D) {
+#define A(E) if (M == 1) decode_attention_kv8_kernel<E, (E <= 4 ? 4 : 2)><<<grid, block, 0, st>>>(q, kh, vh, slot, pos, out, H, KVH, Tmax, scale, window, softcap, ksc, vsc); \
+             else decode_attention_kv8_kernel<E, 1><<<grid, block, 0, st>>>(q, kh, vh, slot, pos, out, H, KVH, Tmax, scale, window, softcap, ksc, vsc); \
+             return true;
+        case 64: A(2) case 128: A(4)
+#undef A
+        default: return false;
+    }
+}
+
+bool launch_decode_attention_kv8_quant(const __half* q, const void* k, const void* v, const __half* ksc,
+                                       const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
+                                       int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,
+                                       float scale, int window, float softcap, bool rot, cudaStream_t st) {
+    if (M != 1 || D != 128) return false;
+    const __half* kh = static_cast<const __half*>(k);
+    const __half* vh = static_cast<const __half*>(v);
+    dim3 grid(H, M), block(32 * ATT_WARPS);
+    if (rot) decode_attention_kv8_quant_kernel<4, 4, true><<<grid, block, 0, st>>>(q, kh, vh, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, window, softcap, ksc, vsc);
+    else decode_attention_kv8_quant_kernel<4, 4, false><<<grid, block, 0, st>>>(q, kh, vh, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, window, softcap, ksc, vsc);
     return true;
 }
 
