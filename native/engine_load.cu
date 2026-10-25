@@ -410,6 +410,17 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     // MLA: one latent cache per layer [NS, L, kv_lora_rank + qk_rope], no V cache
     const size_t kvn = mla ? (size_t)n_slots_ * max_len_ * (cfg_.kv_lora_rank + cfg_.qk_rope)
                            : (size_t)n_slots_ * cfg_.kv_heads * max_len_ * cfg_.head_dim;
+    if (kv8v_mode_ == 2) {  // auto: KV8V for long-context engines the INT8 cache supports; an explicit CARTHAGE_KV8=1 wins
+        bool windows = false;
+        for (int w : cfg_.windows) windows |= w > 0;
+        // the KV8 refusal below, plus CARTHAGE_KV8_SIM (which needs the FP16 cache)
+        const bool supported = !mla && !windows && kv1_ && !o19_ && !kv8_sim_ &&
+                               (cfg_.head_dim == 64 || cfg_.head_dim == 128);
+        kv8v_ = !kv8_ && supported && max_len_ >= KV8V_AUTO_MIN_LEN;
+        fprintf(stderr, "carthage: CARTHAGE_KV8V=auto -> %s cache (max_len %d, threshold %d%s)\n",
+                kv8v_ ? "KV8V" : kv8_ ? "KV8" : "FP16", max_len_, KV8V_AUTO_MIN_LEN,
+                supported ? "" : ", INT8 cache not supported by this model / configuration");
+    }
     if (kv8v_) {
         if (kv8_) throw std::runtime_error("CARTHAGE_KV8=1 and CARTHAGE_KV8V=1 are exclusive");
         kv8_ = true;

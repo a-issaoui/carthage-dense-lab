@@ -53,11 +53,12 @@ def problems(registry: dict, found: dict[str, set[str]]) -> list[str]:
         if entry.get("class") not in classes:
             out.append(f"{name}: unknown class {entry.get('class')!r}")
     sys.path.insert(0, str(ROOT))
-    from runtime.production_config import QWEN3_06B_ACCEPTED_ENV
+    from runtime.production_config import ARTIFACT_CONFIGS
+    configured = {name for entry in ARTIFACT_CONFIGS.values() for name in entry["env"]}  # any artifact's configuration
     for name, entry in sorted(knobs.items()):
-        if entry.get("class") == "accepted" and name not in QWEN3_06B_ACCEPTED_ENV:
+        if entry.get("class") == "accepted" and name not in configured:
             out.append(f"{name}: class 'accepted' but absent from runtime/production_config.py")
-    for name in QWEN3_06B_ACCEPTED_ENV:
+    for name in sorted(configured):
         if name not in knobs:
             out.append(f"{name}: in the accepted configuration but not registered")
     return out
