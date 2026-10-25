@@ -100,10 +100,34 @@ shuffled arms. Each process reports the median of 3 reps; each round yields one 
 After PA2, attention is 1,140 ms of a 4,096-token prefill (Nsys, `profiles/claude/prefill4096_pa2.*`, was 4,007 ms).
 The quantized GEMMs now account for 29% of prefill.
 
-## 6. What remains (estimated, not done)
+## 6. PA2b: register prefetch of the next tile (adopted, byte-identical)
 
-- PA2 runs at ~26% occupancy because its 64 KB tile allows one block per SM. A 2-blocks-per-SM variant (fp16 K, or
-  32-key tiles with smaller Q) is the next kernel lever; it is unmeasured.
+PA2 runs one 64 KB block per SM, so nothing hid the load phase of each tile: every block stalled on DRAM between its
+two barriers. Rather than a 2-blocks-per-SM rewrite (which needs a smaller tile and changes the arithmetic), PA2b
+fetches the next tile's K / V words into registers right after the current tile is staged, so their latency overlaps
+the current tile's two matrix products. The words, their conversion and the shared-memory stores are unchanged.
+
+- Byte-identical to PA2: a harness compiling the previous and the new kernel into one binary compared 180 cases
+  (D 64 / 128, G 1 / 2 / 4 / 6, plain / KV1 / KV8 caches, M 17 / 100 / 600, offsets, softcap): 0 differ.
+  `make test` (`test_prefill_flash`, `test_kv8_ref`) passes.
+- Registers: up to 251 per thread (KV8, D = 128), no spills; still one block per SM.
+- Paired prefill A/B against a build of the previous commit (`tools/bench_prefill.py`, variant `BINARY=`; raw data
+  `reports/performance/pa2b_prefill_ab.json`, 5 rounds):
+
+  | Prompt tokens | PA2 | PA2b | Time ratio (95% CI) |
+  | ---: | ---: | ---: | --- |
+  | 512 | 114.9 ms | 113.8 ms | 0.9905 [0.9900, 0.9969] |
+  | 1,024 | 265.5 ms | 261.0 ms | 0.9826 [0.9812, 0.9842] |
+  | 2,048 | 671.8 ms | 653.6 ms | 0.9729 [0.9718, 0.9734] |
+  | 4,096 | 1,909.1 ms | 1,835.4 ms | 0.9614 [0.9612, 0.9614] |
+
+  Tier 1 (no numerical change), so no quality gate applies; it is the only PA2 code path, with no flag.
+
+## 7. What remains (estimated, not done)
+
+- PA2 still runs one block per SM (64 KB of shared memory). A 2-blocks-per-SM variant needs a 32 KB tile (fp16 K,
+  32-key tiles or Q in registers); with PA2b the load latency it would hide is already mostly overlapped, so the
+  remaining gain is the second block's issue slots, estimated at a few percent of attention time.
 - The prefill GEMMs (`qgemm2`) were measured by the historical tree at 66–70% of the empirical DP4A peak, so little
   headroom remains there.
-- TTFT at 4K is now ~1.9 s: about 0.55 s GEMM, 1.14 s attention, and 0.2 s other kernels.
+- TTFT at 4K is now ~1.84 s (PA2b): before PA2b it was about 0.55 s GEMM, 1.14 s attention and 0.2 s other kernels.

@@ -424,7 +424,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         if (!mla) { CK(cudaMalloc(&v, kvn * kv_elem)); CK(cudaMemset(v, 0, kvn * kv_elem)); }
         kc_.push_back(k); vc_.push_back(v);
         if (kv8_) {
-            const size_t ns = kvn / cfg_.head_dim;  // one scale per (slot, kv head, position)
+            const size_t ns = kvn / KV8_GROUP;  // one scale per KV8_GROUP stored values of a (slot, kv head, position) row
             __half *a, *b;
             CK(cudaMalloc(&a, ns * 2)); CK(cudaMemset(a, 0, ns * 2));
             CK(cudaMalloc(&b, ns * 2)); CK(cudaMemset(b, 0, ns * 2));
@@ -558,6 +558,17 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         CK(cudaMemset(as1_cnt_, 0, (size_t)cfg_.heads * 4));
         CK(cudaDeviceSynchronize());
     }
+    if (kv8_ && dt1_) {  // DT1 scratch: per-part states of every head + self-resetting per-KV-head tickets
+        int dev = 0, sms = 0;
+        CK(cudaGetDevice(&dev));
+        CK(cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev));
+        dt1_parts_short_ = std::max(1, sms / (2 * cfg_.kv_heads));
+        dt1_parts_long_ = std::min(32, std::max(1, 4 * sms / cfg_.kv_heads));
+        al((void**)&dt1_scr_, (size_t)dt1_scratch_floats(cfg_.heads, std::max(dt1_parts_short_, dt1_parts_long_)) * 4);
+        al((void**)&dt1_cnt_, (size_t)cfg_.kv_heads * 4);
+        CK(cudaMemset(dt1_cnt_, 0, (size_t)cfg_.kv_heads * 4));
+        CK(cudaDeviceSynchronize());
+    }
     if (head_argmax_) {
         al((void**)&head_argmax_cnt_, 4);
         CK(cudaMemset(head_argmax_cnt_, 0, 4));
@@ -582,6 +593,7 @@ void Engine::release() {
                     (void*)moe_y_, (void*)moe_out_, (void*)moe_y16_, (void*)sg_, arena_, (void*)emb_qw_dev_,
                     (void*)emb_sc_dev_, (void*)emb_iota_, (void*)o19_part_, (void*)o20_scratch_,
                     (void*)qa2_, (void*)qxs2_, (void*)qasum2_, (void*)silu_cnt_, (void*)resfuse_cnt_, (void*)as1_scr_, (void*)as1_cnt_,
+                    (void*)dt1_scr_, (void*)dt1_cnt_,
                     (void*)head_argmax_cnt_})
         if (p) cudaFree(p);
     for (void* p : {(void*)host_meta_, (void*)host_rw_, (void*)host_ridx_, (void*)host_moe_, (void*)hg1_flag_, (void*)host_brow_,

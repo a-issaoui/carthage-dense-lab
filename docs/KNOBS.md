@@ -36,13 +36,21 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | `CARTHAGE_QUANT` | `warp` | activation quantizer: warp (default) or row (A/B only; disables ATT_QFUSE) | `kernels/carthage_qlinear.cu`, `native/engine.h` |
 | `CARTHAGE_TRI1` | `1` | q + k + v projections in one launch | `kernels/carthage_qlinear.cu` |
 
+## candidate
+
+opt-in path awaiting its quality or performance gate
+
+| Variable | Default | Meaning | Read in |
+| --- | --- | --- | --- |
+| `CARTHAGE_DT1` | `1` | tiled GQA one-row decode attention for the KV8 cache (active only with CARTHAGE_KV8=1; tier 2, gated with KV8); 0 -> the per-position KV8 kernel | `native/engine.h` |
+| `CARTHAGE_KV8` | `0` | INT8 KV cache, one fp16 scale per 32 stored values (tier 2): decode x0.98 at ctx 128, x1.00 at 1K, x1.08 at 2K, x1.23 at 4K, -18% VRAM at 4K; passes NLL / task / perplexity / long-context gates but FAILS GSM8K (-3.4 pts, CI [-6.4, -0.4]); see reports/CLAUDE_DECODE_PROFILE.md | `native/engine.h` |
+
 ## research
 
 opt-in research path kept for reproduction; not byte-identical or not a measured win
 
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
-| `CARTHAGE_KV8` | `0` | INT8 KV cache (per token/head scales), tier 2: -22% VRAM at 4K but slower decode (instruction-bound kernel); see reports/CLAUDE_DECODE_PROFILE.md | `native/engine.h` |
 | `CARTHAGE_O19` | `0` | split long-context decode attention (G >= 4, pos >= 1024); not byte-identical | `native/engine.h` |
 | `CARTHAGE_O20` | `0` | MLA long-context decode attention; not byte-identical | `native/engine.h` |
 

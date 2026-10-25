@@ -280,6 +280,12 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                     (pa2_ && launch_prefill_attention_pa2_kv8(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH,
                                                      KVH, max_len_, D, scale, window, cfg_.attn_softcap,
                                                      rows_contiguous_, st_)) ||
+                    (dt1_ && att_qfuse_ && S == 1 && L.o.k == NH * D &&
+                     (oq_done = launch_decode_attention_dt1_quant(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_,
+                                                                  att_, qa_, qxs_, qasum_, S, NH, KVH, max_len_, D,
+                                                                  scale, window, cfg_.attn_softcap, cfg_.hadamard,
+                                                                  true, long_rows_ ? dt1_parts_long_ : dt1_parts_short_,
+                                                                  dt1_scr_, dt1_cnt_, st_))) ||
                     (att_qfuse_ && S == 1 && L.o.k == NH * D &&
                      (oq_done = launch_decode_attention_kv8_quant(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_,
                                                                   att_, qa_, qxs_, qasum_, S, NH, KVH, max_len_, D,
@@ -521,7 +527,7 @@ bool Engine::graph_eligible(int S, bool last_only) const {
 
 cudaGraphExec_t Engine::graph_for(int S) {
     // O19 / O20: the attention kernel depends on the context length class -> one graph per (rows, long-context)
-    const int key = 2 * S + ((o19_ || o20_ || as1_) && long_rows_ ? 1 : 0);
+    const int key = 2 * S + ((o19_ || o20_ || as1_ || (kv8_ && dt1_)) && long_rows_ ? 1 : 0);
     auto it = graphs_.find(key);
     if (it == graphs_.end()) {  // capture once per key; kernels read rows from device buffers
         cudaGraph_t g;

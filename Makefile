@@ -11,6 +11,7 @@ NATIVE_NVCC := $(NVCC) -O3 -lineinfo -std=c++17 -gencode arch=compute_$(subst sm
 W3_NVCC := $(NVCC) -O3 -lineinfo -std=c++17 -arch=$(CUDA_ARCH)
 MODEL_KERNELS := kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu \
 	kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu \
+	kernels/carthage_decode_tiled.cu \
 	kernels/carthage_moe.cu \
 	kernels/carthage_mla.cu
 NE1_KERNELS := kernels/carthage_ne1.cu
@@ -113,6 +114,12 @@ build/test_as1_ref: native/test_as1_ref.cu kernels/carthage_attention.cu native/
 	mkdir -p build
 	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_as1_ref.cu kernels/carthage_attention.cu
 
+build/test_dt1_ref: native/test_dt1_ref.cu kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu native/ops.cu \
+	native/engine_internal.h | check-arch
+	mkdir -p build
+	$(NVCC) -O3 -lineinfo -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_dt1_ref.cu \
+		kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu native/ops.cu
+
 build/test_hb_ref: native/test_hb_ref.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu | check-arch
 	mkdir -p build
 	$(W3_NVCC) -Xcompiler -ffp-contract=off -Xptxas -v -o $@ $^ 2> build/test_hb_ref.ptxas.txt || \
@@ -158,7 +165,7 @@ head-pruning: build/lh1b_bench build/lh1b_proto
 format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 
 tests: build/test_sampling build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
-	build/test_prefill_flash build/test_kv8_ref build/test_as1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real
+	build/test_prefill_flash build/test_kv8_ref build/test_as1_ref build/test_dt1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real
 
 test: tests
 	./build/test_sampling
@@ -169,6 +176,7 @@ test: tests
 	python3 tools/measuring_lock.py run -- ./build/test_prefill_flash
 	python3 tools/measuring_lock.py run -- ./build/test_kv8_ref
 	python3 tools/measuring_lock.py run -- ./build/test_as1_ref
+	python3 tools/measuring_lock.py run -- ./build/test_dt1_ref
 	python3 tools/measuring_lock.py run -- ./build/test_hb_ref
 	python3 tools/measuring_lock.py run -- ./build/bench_w3c 1 1
 	python3 tools/measuring_lock.py run -- ./build/bench_w3a_real research/w3/artifacts/phaseB/real_l14 1 1

@@ -1,0 +1,237 @@
+// DT1 (kernels/carthage_decode_tiled.cu): tiled GQA long-context decode attention + o-proj quantiser. Tier 2 (the
+// summation order differs), so the attention output is checked against an fp64 reference, with the production kernel's
+// own error as the yardstick:
+//   max |dt1 - ref| <= max(2 * max |prod - ref|, 2^-10 * max |ref|)   (fp16 output rounding is 2^-11 relative)
+// and the fused quantiser must be byte-identical to launch_quantize_per_token_rot applied to DT1's own output.
+// Covers fp16 and KV8 caches, contexts 64-4K (partial last tiles, parts without tiles), GQA 1/2/4/6/7/8, P 1/4/8/16,
+// Hadamard on / off, repeated launches (self-resetting tickets).
+//   build/test_dt1_ref              accuracy test
+//   build/test_dt1_ref bench H KVH  kernel times vs the production kernel / AS1 at T = 1K, 2K, 4K
+#include <cuda_fp16.h>
+#include <cuda_runtime.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <random>
+#include <vector>
+
+#include "engine_internal.h"
+
+#undef CK
+#define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { printf("CUDA %s line %d\n", cudaGetErrorString(e_), __LINE__); exit(1); } } while (0)
+template <class T> static T* up(const std::vector<T>& h) { T* p; CK(cudaMalloc(&p, h.size() * sizeof(T) + 16)); CK(cudaMemcpy(p, h.data(), h.size() * sizeof(T), cudaMemcpyHostToDevice)); return p; }
+template <class T> static std::vector<T> down(const T* d, size_t n) { std::vector<T> h(n); CK(cudaMemcpy(h.data(), d, n * sizeof(T), cudaMemcpyDeviceToHost)); return h; }
+template <class T> static bool same(const std::vector<T>& a, const std::vector<T>& b) { return a.size() == b.size() && !memcmp(a.data(), b.data(), a.size() * sizeof(T)); }
+
+constexpr int D = 128, NS = 2, Tmax = 4200;
+static int phys(int d) { return (d % 32) * 4 + d / 32; }
+
+struct Cache {
+    int KVH;
+    std::vector<__half> k, v;         // fp16 cache (KV1 layout) or the dequantised KV8 cache
+    std::vector<int8_t> k8, v8;       // KV8 codes (KV1 layout)
+    std::vector<__half> ks, vs;       // KV8 scales [NS, KVH, Tmax, D / KV8_GROUP]
+};
+
+static Cache make_cache(int KVH, bool q8, std::mt19937& rng) {
+    std::normal_distribution<float> nd(0.f, 1.f);
+    Cache c;
+    c.KVH = KVH;
+    const size_t n = (size_t)NS * KVH * Tmax * D, ns = (size_t)NS * KVH * Tmax;
+    c.k.resize(n); c.v.resize(n);
+    if (!q8) {
+        for (auto& x : c.k) x = __float2half(nd(rng));
+        for (auto& x : c.v) x = __float2half(nd(rng));
+        return c;
+    }
+    constexpr int NG = D / KV8_GROUP;
+    c.k8.resize(n); c.v8.resize(n); c.ks.resize(ns * NG); c.vs.resize(ns * NG);
+    std::uniform_int_distribution<int> code(-127, 127);
+    for (size_t g = 0; g < ns * NG; ++g) {
+        c.ks[g] = __float2half(0.02f + 0.01f * std::fabs(nd(rng)));
+        c.vs[g] = __float2half(0.02f + 0.01f * std::fabs(nd(rng)));
+    }
+    for (size_t r = 0; r < ns; ++r)
+        for (int j = 0; j < D; ++j) {
+            const size_t i = r * D + j;
+            c.k8[i] = (int8_t)code(rng);
+            c.v8[i] = (int8_t)code(rng);
+            c.k[i] = __float2half((float)c.k8[i] * __half2float(c.ks[r * NG + j / KV8_GROUP]));
+            c.v[i] = __float2half((float)c.v8[i] * __half2float(c.vs[r * NG + j / KV8_GROUP]));
+        }
+    return c;
+}
+
+// fp64 reference over the exact cache values (KV8: code * scale in fp64, not the fp16-rounded copy)
+static std::vector<double> reference(const Cache& c, bool q8, const std::vector<__half>& q, int H, int T, float scale) {
+    const int G = H / c.KVH;
+    std::vector<double> out((size_t)H * D);
+    std::vector<double> s(T);
+    for (int h = 0; h < H; ++h) {
+        const size_t rb = ((size_t)1 * c.KVH + h / G) * Tmax;
+        double mx = -1e300;
+        for (int t = 0; t < T; ++t) {
+            double a = 0;
+            for (int d = 0; d < D; ++d) {
+                const size_t i = (rb + t) * D + phys(d);
+                const double kv = q8 ? (double)c.k8[i] * __half2float(c.ks[(rb + t) * (D / KV8_GROUP) + phys(d) / KV8_GROUP])
+                                     : __half2float(c.k[i]);
+                a += (double)__half2float(q[(size_t)h * D + d]) * (double)scale * kv;
+            }
+            s[t] = a;
+            mx = std::max(mx, a);
+        }
+        double z = 0;
+        for (int t = 0; t < T; ++t) z += (s[t] = std::exp(s[t] - mx));
+        for (int d = 0; d < D; ++d) {
+            double o = 0;
+            for (int t = 0; t < T; ++t) {
+                const size_t i = (rb + t) * D + phys(d);
+                o += s[t] * (q8 ? (double)c.v8[i] * __half2float(c.vs[(rb + t) * (D / KV8_GROUP) + phys(d) / KV8_GROUP])
+                                : __half2float(c.v[i]));
+            }
+            out[(size_t)h * D + d] = o / z;
+        }
+    }
+    return out;
+}
+
+static double max_err(const std::vector<__half>& o, const std::vector<double>& r) {
+    double e = 0;
+    for (size_t i = 0; i < o.size(); ++i) e = std::max(e, std::fabs((double)__half2float(o[i]) - r[i]));
+    return e;
+}
+
+static int bench(int H, int KVH) {
+    std::mt19937 rng(7);
+    const Cache c = make_cache(KVH, false, rng);
+    std::normal_distribution<float> nd(0.f, 1.f);
+    std::vector<__half> q((size_t)H * D);
+    for (auto& x : q) x = __float2half(nd(rng) * 1.5f);
+    __half *dk = up(c.k), *dv = up(c.v), *dq = up(q), *o = up(std::vector<__half>((size_t)H * D));
+    std::vector<int8_t> k8((size_t)NS * KVH * Tmax * D, 3);
+    std::vector<__half> s8((size_t)NS * KVH * Tmax * (D / KV8_GROUP), __float2half(0.01f));
+    int8_t *dk8 = up(k8), *dv8 = up(k8);
+    __half *dks = up(s8), *dvs = up(s8);
+    int32_t* a = up(std::vector<int32_t>((size_t)H * D));
+    int32_t* as = up(std::vector<int32_t>((size_t)H * D / 64));
+    float* xs = up(std::vector<float>((size_t)H * D / 64));
+    float* scr = up(std::vector<float>((size_t)dt1_scratch_floats(H, 32) + as1_scratch_floats(H)));
+    int* cnt = up(std::vector<int>(64, 0));
+    std::vector<int64_t> sl{1};
+    int64_t* ds = up(sl);
+    cudaEvent_t e0, e1;
+    CK(cudaEventCreate(&e0)); CK(cudaEventCreate(&e1));
+    const char* tl = getenv("DT1_BENCH_T");
+    std::vector<int> Ts;
+    if (tl) for (const char* p = tl; *p;) { Ts.push_back(atoi(p)); while (*p && *p != ',') ++p; if (*p) ++p; }
+    else Ts = {1024, 2048, 4096};
+    for (int T : Ts) {
+        int64_t* dp = up(std::vector<int64_t>{T - 1});
+        auto time = [&](auto&& f) {
+            for (int i = 0; i < 20; ++i) f();
+            std::vector<float> ms;
+            for (int r = 0; r < 7; ++r) {
+                CK(cudaEventRecord(e0));
+                for (int i = 0; i < 50; ++i) f();
+                CK(cudaEventRecord(e1));
+                CK(cudaEventSynchronize(e1));
+                float m; CK(cudaEventElapsedTime(&m, e0, e1));
+                ms.push_back(m * 1000.f / 50);
+            }
+            std::sort(ms.begin(), ms.end());
+            return ms[3];
+        };
+        const float sc = 0.0883883f;
+        const float tp = time([&] { launch_decode_attention_kv1_quant(dq, dk, dv, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, 0); });
+        const float ta = time([&] { launch_decode_attention_as1_quant(dq, dk, dv, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, 2, scr, cnt, 0); });
+        printf("T %d  prod %.1f us  as1 %.1f us", T, tp, ta);
+        for (int P : {2, 4, 6, 8, 12, 16, 24, 32}) {
+            const float t = time([&] { launch_decode_attention_dt1_quant(dq, dk, dv, nullptr, nullptr, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, false, P, scr, cnt, 0); });
+            printf("  dt1/P%d %.1f", P, t);
+        }
+        printf("\n   kv8: prod %.1f us", time([&] { launch_decode_attention_kv8_quant(dq, dk8, dv8, dks, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, 0); }));
+        for (int P : {1, 2, 4, 8, 16, 32}) {
+            const float t = time([&] { launch_decode_attention_dt1_quant(dq, dk8, dv8, dks, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, sc, 0, 0.f, true, true, P, scr, cnt, 0); });
+            printf("  dt1/P%d %.1f", P, t);
+        }
+        printf("\n");
+        CK(cudaGetLastError());
+    }
+    return 0;
+}
+
+int main(int argc, char** argv) {
+    if (argc >= 4 && !strcmp(argv[1], "bench")) return bench(atoi(argv[2]), atoi(argv[3]));
+    std::mt19937 rng(1027);
+    std::normal_distribution<float> nd(0.f, 1.f);
+    int bad = 0, cases = 0;
+    double worst_ratio = 0;
+    for (int q8 = 0; q8 < 2; ++q8)
+        for (auto hk : std::vector<std::pair<int, int>>{{16, 8}, {16, 16}, {16, 4}, {12, 2}, {14, 2}, {16, 2}}) {
+            const int H = hk.first, KVH = hk.second, K = H * D;
+            const Cache c = make_cache(KVH, q8, rng);
+            __half *dk = up(c.k), *dv = up(c.v);
+            int8_t *dk8 = q8 ? up(c.k8) : nullptr, *dv8 = q8 ? up(c.v8) : nullptr;
+            __half *dks = q8 ? up(c.ks) : nullptr, *dvs = q8 ? up(c.vs) : nullptr;
+            for (int T : {64, 100, 1024, 1531, 4096}) {
+                if (T > 1600 && hk.second != 8 && hk.second != 2) continue;  // keep the fp64 reference affordable
+                for (float qs : {1.5f, 6.f}) {  // 6: peaky softmax
+                    std::vector<__half> q((size_t)K);
+                    for (auto& x : q) x = __float2half(nd(rng) * qs);
+                    const float scale = 0.0883883f;
+                    const auto ref = reference(c, q8, q, H, T, scale);
+                    double rmax = 0;
+                    for (double x : ref) rmax = std::max(rmax, std::fabs(x));
+                    __half* dq = up(q);
+                    int64_t *ds = up(std::vector<int64_t>{1}), *dp = up(std::vector<int64_t>{T - 1});
+                    __half* o = up(std::vector<__half>((size_t)K));
+                    int32_t *a = up(std::vector<int32_t>((size_t)K)), *as = up(std::vector<int32_t>((size_t)K / 64));
+                    float* xs = up(std::vector<float>((size_t)K / 64));
+                    int32_t *a2 = up(std::vector<int32_t>((size_t)K)), *as2 = up(std::vector<int32_t>((size_t)K / 64));
+                    float* xs2 = up(std::vector<float>((size_t)K / 64));
+                    float* scr = up(std::vector<float>((size_t)dt1_scratch_floats(H, 16)));
+                    int* cnt = up(std::vector<int>((size_t)KVH, 0));
+                    // the production kernel's error (fp16 cache; KV8: its fused kv8 kernel)
+                    if (q8) launch_decode_attention_kv8_quant(dq, dk8, dv8, dks, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, scale, 0, 0.f, false, 0);
+                    else launch_decode_attention_kv1_quant(dq, dk, dv, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, scale, 0, 0.f, false, 0);
+                    CK(cudaDeviceSynchronize());
+                    const double ep = max_err(down(o, (size_t)K), ref);
+                    const double tol = std::max(2 * ep, rmax / 1024);
+                    for (int rot = 0; rot < 2; ++rot)
+                        for (int P : {1, 4, 8, 16})
+                            for (int rep = 0; rep < 2; ++rep) {
+                                CK(cudaMemset(o, 0, (size_t)K * 2));
+                                if (!launch_decode_attention_dt1_quant(dq, q8 ? (void*)dk8 : (void*)dk, q8 ? (void*)dv8 : (void*)dv, dks, dvs, ds, dp, o,
+                                                                       a, xs, as, 1, H, KVH, Tmax, D, scale, 0, 0.f, rot, q8, P, scr, cnt, 0)) {
+                                    printf("refused H %d KVH %d\n", H, KVH); return 1;
+                                }
+                                CK(cudaDeviceSynchronize());
+                                const auto od = down(o, (size_t)K);
+                                const double e = max_err(od, ref);
+                                launch_quantize_per_token_rot(o, a2, xs2, as2, 1, K, rot, 0);
+                                CK(cudaDeviceSynchronize());
+                                const bool qsame = same(down(a, (size_t)K), down(a2, (size_t)K)) &&
+                                                   same(down(xs, (size_t)K / 64), down(xs2, (size_t)K / 64)) &&
+                                                   same(down(as, (size_t)K / 64), down(as2, (size_t)K / 64));
+                                ++cases;
+                                worst_ratio = std::max(worst_ratio, e / std::max(ep, 1e-12));
+                                if (!(e <= tol) || !qsame) {
+                                    printf("FAIL q8 %d H %d KVH %d T %d qs %.1f rot %d P %d rep %d: err %.3g prod %.3g tol %.3g quant %s\n",
+                                           q8, H, KVH, T, qs, rot, P, rep, e, ep, tol, qsame ? "same" : "DIFFERS");
+                                    ++bad;
+                                }
+                            }
+                    for (void* p : {(void*)dq, (void*)ds, (void*)dp, (void*)o, (void*)a, (void*)as, (void*)xs, (void*)a2,
+                                    (void*)as2, (void*)xs2, (void*)scr, (void*)cnt}) CK(cudaFree(p));
+                }
+            }
+            for (void* p : {(void*)dk, (void*)dv, (void*)dk8, (void*)dv8, (void*)dks, (void*)dvs}) if (p) CK(cudaFree(p));
+        }
+    printf("DT1 vs fp64 reference: %d / %d cases outside tolerance (worst dt1 / production error ratio %.2f)\n", bad, cases,
+           worst_ratio);
+    return bad ? 1 : 0;
+}

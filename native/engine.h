@@ -155,11 +155,21 @@ class Engine {
     bool as1_ = env_flag("CARTHAGE_AS1", true);
     float* as1_scr_ = nullptr;
     int* as1_cnt_ = nullptr;
-    // KV8 (kernels/carthage_kv8.cu): INT8 KV cache with one fp16 scale per (slot, kv head, position) for K and for V;
+    // KV8 (kernels/carthage_kv8.cu): INT8 KV cache with one fp16 scale per 32 stored values of a (slot, kv head,
+    // position) row (KV8_GROUP) for K and for V;
     // halves the cache bytes read per decoded token at long context. Tier 2, opt-in CARTHAGE_KV8=1; needs KV1, dense
     // attention without sliding windows, head_dim 64 / 128 and O19 off (refused at load otherwise).
     bool kv8_ = env_flag("CARTHAGE_KV8", false);
     std::vector<__half*> ks_, vs_;  // KV8 scales per layer: [NS, KVH, L]
+    // DT1 (kernels/carthage_decode_tiled.cu): the one-row KV8 decode reader - tiled GQA attention + o-proj quantiser,
+    // one block per (KV head, part): dt1_parts_short_ parts below O19_MIN_POS, dt1_parts_long_ from it (the long_rows_
+    // graph class). Set at load from the SM count: short = max(1, SMs / (2 KVH)) (one part = no merge; a short context
+    // is latency-bound), long = max(1, 4 SMs / KVH) <= 32 (GTX 1650, Qwen3-0.6B: 1 and 7; test_dt1_ref bench).
+    // Tier 2 like KV8 itself; active only with CARTHAGE_KV8=1; =0 -> decode_attention_kv8_quant.
+    int dt1_parts_short_ = 1, dt1_parts_long_ = 8;
+    bool dt1_ = env_flag("CARTHAGE_DT1", true);
+    float* dt1_scr_ = nullptr;
+    int* dt1_cnt_ = nullptr;
     // O19 (results/step5/PREREG_O19.md): long-context single-row decode attention (split parts + merge; NOT
     // byte-identical) at positions >= O19_MIN_POS; opt-in (CARTHAGE_O19=1). long_rows_ is set by stage_rows.
     static constexpr int O19_MIN_POS = 1024;

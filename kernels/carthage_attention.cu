@@ -19,6 +19,7 @@
 #include <type_traits>
 
 #include "carthage_quant_chunk.cuh"  // U06d-1 (decode_attention_kv1_quant_kernel only)
+#include "carthage_kv8.cuh"
 
 #define ATT_WARPS 8
 #define ATT_MAX_D 256
@@ -41,7 +42,7 @@ __device__ __forceinline__ void kv_load(__half (&o)[EPL], const __half* __restri
 }
 
 // KV8 (kernels/carthage_kv8.cu): an INT8 cache stores the KV1-permuted row as int8 codes with one fp16 scale per
-// (slot, kv head, position); lane l's EPL codes are contiguous. Dequantised to fp16 here, so every kernel body keeps
+// KV8_GROUP stored elements; lane l's EPL codes are contiguous and inside one group (l EPL / KV8_GROUP). Dequantised to fp16 here, so every kernel body keeps
 // its fp16 arithmetic. Tier 2 (quantised cache), opt-in CARTHAGE_KV8=1.
 template <int EPL>
 __device__ __forceinline__ void kv8_load(__half (&o)[EPL], const int8_t* __restrict__ row, __half sc, int lane, bool ok) {
@@ -93,8 +94,9 @@ __device__ __forceinline__ void decode_attention_body(
     const size_t sbase = ((size_t)slot[qi] * KVH + kvh) * Tmax;
     auto load8 = [&](__half (&ko)[EPL], __half (&vo)[EPL], int t, bool ok) {
         const int tt = ok ? t : 0;
-        kv8_load<EPL>(ko, kb8 + (size_t)tt * D, ok ? ksc[sbase + tt] : __float2half(0.f), lane, ok);
-        kv8_load<EPL>(vo, vb8 + (size_t)tt * D, ok ? vsc[sbase + tt] : __float2half(0.f), lane, ok);
+        const size_t si = (sbase + tt) * (D / KV8_GROUP) + lane * EPL / KV8_GROUP;
+        kv8_load<EPL>(ko, kb8 + (size_t)tt * D, ok ? ksc[si] : __float2half(0.f), lane, ok);
+        kv8_load<EPL>(vo, vb8 + (size_t)tt * D, ok ? vsc[si] : __float2half(0.f), lane, ok);
     };
     (void)load8;
 

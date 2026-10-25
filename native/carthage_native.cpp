@@ -209,13 +209,14 @@ static int harness(const std::string& mode, const std::string& model, const std:
 //                                "B n k" + k lines of ids   k prompts in slots 0..k-1, n greedy steps of all slots.
 // Output per command: one JSON line {"t": [...], "tok": [...]} (B: t per step, tok step-major), "READY" after load.
 // tfscore (diagnostic, from ../gpu-mla; MOE6R quality bar): teacher-forced one-row DECODE-path scoring of stdin windows
-static int tfscore(const std::string& model, int pre) {
-    Engine eng(model, 1, 2048, 512, 0, expert_gpu_mb());
+static int tfscore(const std::string& model, int pre, int max_len) {
+    Engine eng(model, 1, max_len, 512, 0, expert_gpu_mb());
     for (std::string line; std::getline(std::cin, line);) {
         std::istringstream a(line);
         std::vector<int32_t> ids;
         for (int32_t t; a >> t;) ids.push_back(t);
         if ((int)ids.size() <= pre + 1) throw std::runtime_error("tfscore: window too short");
+        if ((int)ids.size() > max_len) throw std::runtime_error("tfscore: window longer than max_len");
         eng.reset(0);
         std::vector<float> lg = eng.prefill(0, std::vector<int32_t>(ids.begin(), ids.begin() + pre));
         const int V = eng.config().vocab;
@@ -1412,7 +1413,7 @@ int main(int argc, char** argv) {
             (void)eng.prefill(0, ids, 16);
             return 0;
         }
-        if (argc >= 4 && !strcmp(argv[1], "tfscore")) return tfscore(argv[2], atoi(argv[3]));
+        if (argc >= 4 && !strcmp(argv[1], "tfscore")) return tfscore(argv[2], atoi(argv[3]), argc > 4 ? atoi(argv[4]) : 2048);
         if (argc >= 5 && !strcmp(argv[1], "session")) return session(argv[2], atoi(argv[3]), atoi(argv[4]));
         if (argc >= 6 && (!strcmp(argv[1], "w1") || !strcmp(argv[1], "w2")))
             return harness(argv[1], argv[2], argv[3], atoi(argv[4]), atoi(argv[5]));

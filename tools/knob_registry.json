@@ -279,14 +279,19 @@
       "doc": "CPU expert thread count"
     },
     "CARTHAGE_KV8": {
-      "class": "research",
+      "class": "candidate",
       "default": "0",
-      "doc": "INT8 KV cache (per token/head scales), tier 2: -22% VRAM at 4K but slower decode (instruction-bound kernel); see reports/CLAUDE_DECODE_PROFILE.md"
+      "doc": "INT8 KV cache, one fp16 scale per 32 stored values (tier 2): decode x0.98 at ctx 128, x1.00 at 1K, x1.08 at 2K, x1.23 at 4K, -18% VRAM at 4K; passes NLL / task / perplexity / long-context gates but FAILS GSM8K (-3.4 pts, CI [-6.4, -0.4]); see reports/CLAUDE_DECODE_PROFILE.md"
     },
     "CARTHAGE_AS1": {
       "class": "production",
       "default": "1",
       "doc": "split long-context one-row decode attention (pos >= 1024), byte-identical; 0 disables"
+    },
+    "CARTHAGE_DT1": {
+      "class": "candidate",
+      "default": "1",
+      "doc": "tiled GQA one-row decode attention for the KV8 cache (active only with CARTHAGE_KV8=1; tier 2, gated with KV8); 0 -> the per-position KV8 kernel"
     }
   }
 }

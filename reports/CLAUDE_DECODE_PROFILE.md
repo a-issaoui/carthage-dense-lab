@@ -78,7 +78,7 @@ The same kernel with positions strided over 16 or 32 warps (a different summatio
 More parallelism does not help, and the code was removed. The historical tree's O19 (64-position GQA parts) was also
 slower on this model, where a KV head serves G = 2 query heads.
 
-### KV8 (INT8 KV cache): kept as research, not a speed path
+### KV8 v1 (INT8 KV cache, per-position kernel, one scale per row): superseded by section 4
 
 - Motivation (calculated): at 4K the decode step reads about 470 MB of K+V per token, more than the 330 MB of weights.
 - Precondition (measured, `transformers` on the real checkpoint): Qwen3-0.6B K rows have absmax/RMS of median 7.6 and
@@ -107,18 +107,112 @@ slower on this model, where a KV head serves G = 2 query heads.
   (1,138 → 918 MiB at a 4K context), which may matter for capacity. The quality gate was not run because the candidate
   failed the latency gate first.
 
-## 4. Next lever (not done)
+## 4. DT1 tiled decode attention and group-scale KV8: fast at long context, fails the GSM8K gate
 
-Long-context decode needs fewer instructions per position. Two candidates:
+### 4.1 DT1 (`kernels/carthage_decode_tiled.cu`)
 
-- lane-per-position scoring: each lane computes whole dot products against q held in registers or shared memory,
-  without a shuffle tree per position, as the historical O18a draft kernel did;
-- a tiled decode in PA2's style, with softmax once per tile.
+One block per (KV head, part of the context). It serves all G query heads of the KV head from one read of each row:
 
-Either is tier 2 and would need a long-context quality gate (items with 2K–4K contexts). An INT8 cache could pay off once
-the per-position instruction cost is lower.
+- K tiles of 64 positions in swizzled shared memory, scored lane-per-position (thread = position x dim quarter, the
+  four quarter sums added in a fixed order), so there is no per-position shuffle tree;
+- softmax once per tile, one accumulator rescale per tile;
+- V read from global into registers, the next tile's K / V prefetched;
+- the last part's block merges the parts (AS1's ticket protocol) and runs the fused o-proj quantiser;
+- KV8 codes are expanded with PRMT + FADD (exact) instead of I2F.
 
-## 5. Larger models (portability)
+Tier 2 (summation order). `native/test_dt1_ref.cu`: 1,792 cases (fp16 and KV8 caches, G 1 / 2 / 4 / 6 / 7 / 8,
+T 64 - 4,096, P 1 / 4 / 8 / 16, peaky softmax) are within max(2 x production error, 2^-10 |ref|) of an fp64 reference;
+the worst DT1 / production error ratio is 1.00. The fused quantiser output is byte-identical to the standalone
+quantiser applied to DT1's output.
+
+Isolated kernel, Qwen3-0.6B shape (us per layer, `build/test_dt1_ref bench 16 8`):
+
+| Context | fp16 production | fp16 AS1 | fp16 DT1 (best P) | KV8 old kernel | KV8 DT1 (best P) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 128 | 10.2 | 10.4 | 13.3 | 15.9 | 8.3 (P 1) |
+| 512 | 18.5 | 18.4 | 22.4 | 34.7 | 16.4 (P 1) |
+| 1,024 | 40.3 | 38.7 | 42.9 | 80.6 | 26.8 (P 4) |
+| 4,096 | 110.1 | 105.1 | 106.8 | 234.3 | 65.1 (P 8) |
+
+On the fp16 cache DT1 only ties AS1. In isolation AS1 already moves about 160 GB/s at 4K, close to this card's
+bandwidth (the 132 us of section 2 was an NCU-replay figure), so fp16 keeps AS1. On the INT8 cache DT1 is 3.6x
+the old KV8 kernel and 1.6x fp16 AS1 at 4K: KV8 is no longer instruction-bound.
+
+The part count is set at load from the SM count: short = max(1, SMs / (2 KVH)) below position 1,024 (one part,
+so no merge; a short context is latency-bound) and long = max(1, 4 SMs / KVH) <= 32 from it. On the GTX 1650 with
+Qwen3-0.6B these are 1 and 7.
+
+### 4.2 KV8 scale groups: one scale per 32 stored values
+
+The first KV8 (one scale per row) failed the quality gate once it was fast enough to matter. Against safe13 on the
+fp16 cache:
+
+| KV8 scales | Set | dNLL (95% CI) | d task points (95% CI) | WikiText-2 ppl | Source ppl |
+| --- | --- | --- | --- | ---: | ---: |
+| per row | A | +0.0279 [+0.0072, +0.0495] | -1.13 [-2.33, +0.13] | 25.098 (+1.83%) | 11.682 (+3.26%) |
+| per row | B | +0.0128 [-0.0045, +0.0308] | -1.93 [-3.27, -0.60] | | |
+| **per 32 values** | A | +0.0021 [-0.0077, +0.0129] | +0.07 [-0.73, +0.87] | 24.821 (+0.71%) | 11.373 (+0.52%) |
+| **per 32 values** | B | -0.0038 [-0.0143, +0.0062] | -0.27 [-1.13, +0.60] | | |
+
+(fp16 cache: WikiText-2 24.647, source 11.314.) Qwen3-0.6B's K rows have outlier dims (absmax / RMS median 7.6), so
+one row-wide step was too coarse. A group is 32 consecutive stored (KV1-permuted) values, which is exactly one
+32-byte slice of every reader's access, so each DT1 score quarter, DT1 V group, decode lane and PA2 tile word uses
+one scale. The cost is 8 more bytes per 128-byte row. The writer computes the group max over 8 lanes with shuffles.
+Its codes equal a CPU reference quantiser byte for byte (`native/test_kv8_ref.cu`, 0/54), and every reader is
+byte-identical to its fp16 twin on the dequantised cache.
+
+Long-context decode gate (`tools/longctx_gate.py`, new): 64 windows of 4,096 tokens per corpus; 3,584 prefilled, then
+512 one-row teacher-forced decode steps; paired per-window mean NLL vs the fp16 cache; gate: CI upper bound <= +0.05.
+
+| Corpus | dNLL (95% CI) | Greedy agreement | Gate |
+| --- | --- | ---: | --- |
+| WikiText-2 test | +0.0022 [-0.0006, +0.0051] | 95.4% | pass |
+| repository source | +0.0052 [+0.0033, +0.0073] | 97.3% | pass |
+
+The writer was also reworked: warp 0 ropes and quantises the K row in registers (a lane holds both RoPE partners at
+D = 128) while warp 1 quantises V, with no shared-memory round trip. The codes are unchanged (same test).
+
+### 4.3 End-to-end decode, safe13, paired, 5 rounds (`reports/performance/kv8g_decode_ctx*.json`)
+
+| Context | fp16 cache | KV8 + DT1 | Ratio (95% CI) | VRAM fp16 / KV8 |
+| ---: | ---: | ---: | --- | --- |
+| 128 | 363.4 tok/s | 356.1 tok/s | x0.980 [0.979, 0.981] | 620 / 598 MiB |
+| 1,024 | 297.8 tok/s | 299.0 tok/s | x1.004 [1.004, 1.005] | 808 / 696 MiB |
+| 2,048 | 245.4 tok/s | 264.5 tok/s | x1.077 [1.075, 1.081] | 920 / 816 MiB |
+| 4,096 | 177.6 tok/s | 219.5 tok/s | x1.235 [1.230, 1.235] | 1,144 / 936 MiB |
+
+All four rows are the final configuration (group-32 scales, register writer, SM-derived part count).
+
+### 4.4 Generative gate: GSM8K fails
+
+GSM8K set C (500 pinned problems, 4-shot greedy generation, `tools/gsm8k_eval.py`), one-row decode through DT1:
+
+| Cache | Accuracy | vs safe13 fp16 (paired 95% CI) | Gate (>= -3 pts) |
+| --- | ---: | --- | --- |
+| fp16 (safe13) | 33.4% | - | - |
+| KV8 group-32 + DT1 | 30.0% | -3.4 [-6.4, -0.4] | **fail** |
+
+The NLL-type gates move by 0.002 - 0.005 nats, but 3 - 5% of greedy tokens change at long context (section 4.2), and
+in a multi-step generated answer those flips compound into wrong answers.
+
+**Decision: KV8 is not recommended and stays opt-in (`CARTHAGE_KV8=1`, knob class `candidate`).** DT1 remains as its
+reader, since DT1 is what made it fast. Next steps to recover the GSM8K points (not done):
+
+- keep K in fp16 and quantise only V (K errors move the softmax; about half the byte saving);
+- keep the first positions (the attention sink) in fp16;
+- or groups of 16.
+
+Before the register writer and the SM-derived part count, nsys at 128 tokens showed +2.1 us per layer for the writer
+and +2.1 us for attention (`profiles/dt1/`). Those two changes halved the end-to-end short-context loss (x0.959 ->
+x0.980).
+
+## 5. Next lever (not done)
+
+- The remaining short-context KV8 cost (2%) could be removed by fusing the cache writer into the q/k/v GEMV's tail.
+- On the fp16 cache, AS1 already runs at about 85% of DRAM bandwidth in isolation; the remaining long-context lever
+  there is fewer bytes per position, which is what KV8 provides.
+
+## 6. Larger models (portability)
 
 The fusions were generalized:
 
