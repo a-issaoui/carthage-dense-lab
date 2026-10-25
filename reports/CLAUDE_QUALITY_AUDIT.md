@@ -7,6 +7,9 @@ every artifact and the current default kernels (PA2 prefill, AS1). Raw scores ar
 
 ## Decision
 
+**Update (section 5): a quality option is now registered too**, `...-gu128safe13-down6.cbin` (W6 down projections):
+level with or above shipped on every gate, 12% faster than shipped, 6% slower than safe13.
+
 **The recommended Qwen3-0.6B artifact is now `qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin`**
 (SHA-256 `d96a9ab9…7755`). It passes every quality gate, including the task-accuracy gate judged on its 95% CI.
 The previous accepted artifact, `…-gu128all.cbin`, fails that gate. The change costs 0.6% of decode speed
@@ -83,13 +86,72 @@ deciding measurement. On it, every artifact is inside the gate.
   calibrator it slightly *raised* layer-14 projection error (gate 1.285 → 1.292, up 1.302 → 1.307, down 1.611 →
   1.631 × W4). The V calibration screen also chose MSE without act-order. Not repeated.
 - **Group-128 down projections**: previously rejected (source/code +3.58%).
-- **W5/W6 reallocation** (the historical r52d result: W6 V/down/k plus a W6 head at 411 MB/token gave half the loss
-  of had-v8): it spends bytes, so it is a different speed/quality point. Unmeasured here and left as the next quality
-  lever.
+- **W5/W6 reallocation**: measured in section 5.
 - **PA2 prefill** (engine change, not artifact): Δ NLL +0.0006 / +0.0029 and Δ task −0.20 / −0.33 vs PA1, all inside
   the gates (`reports/CLAUDE_PREFILL_TTFT_PROFILE.md`).
 
-## 5. Reproducing the recommended artifact
+## 5. Spending bits for quality: W5 / W6 down projections and a W6 head (measured 2026-10-25)
+
+The calibrator `tools/calibrate_gptq_w4_mlp.py` gained `--bits 5 / 6`: the same GPTQ with MSE scale search on the
+engine's native A8 activations (`research/mlp_g128/cal_wt`), written as raw codes for `tools/make_hb_cbin.py`'s
+W5 / W6 format. On the held-out dumps, the down-projection output error falls to a median of 0.084 (WikiText) /
+0.074 (source) of the current W4's squared error at W6, and to 0.34 / 0.30 at W5
+(`reports/quality/w{5,6}_down_calibration.json`). The W6 head is round-to-nearest, asymmetric, group 64, from the fp
+embedding (the source model is tied; the head's input is not Hadamard-rotated, so no rotation applies). Every
+artifact is gu128safe13 plus the change:
+
+| Artifact | Decode ctx 128 (paired vs safe13) | WikiText-2 ppl vs shipped | Source ppl vs shipped | dNLL vs shipped A / B | d task pts vs shipped A / B (95% CI) |
+| --- | --- | ---: | ---: | --- | --- |
+| shipped `gptq-had-v8` | 305.0 tok/s | 24.401 | 11.118 | - | - |
+| safe13 (recommended) | 363.4 tok/s | +1.01% | +1.77% | +0.022 / +0.017 | -0.53 / -0.07 |
+| + W5 down | 349.1 (x0.961) | +0.47% | +1.01% | +0.024 / +0.002 | -0.40 / **-1.47 [-2.87, -0.13]** |
+| + W6 down | 341.6 (x0.940) | +0.40% | -0.06% | +0.013 / +0.009 | -0.27 / -0.40 |
+| + W6 down + W6 head | 314.2 (x0.865) | **-0.26%** | **-2.30%** | +0.002 / -0.005 | -0.13 / -0.87 [-2.14, +0.47] |
+
+Speeds are one interleaved 5-round run with the same launch flags for all four
+(`reports/performance/hb_artifacts_decode_ctx128.json`).
+
+Reading:
+
+- **W5 down** is rejected: it fails the task gate on set B and its NLL gain over safe13 is not consistent across sets.
+- **W6 down** passes every gate. Against safe13 it improves the LM NLL on both sets (-0.009 / -0.008, CIs touching 0)
+  and the source perplexity by 1.8 points, for 6% decode speed. The task suite does not resolve the difference.
+- **W6 down + W6 head** beats the shipped artifact on both perplexity sets, and on LM NLL it ties shipped while being 3%
+  faster than shipped (314 vs 305 tok/s). Against safe13 its NLL gain is clear on both sets (-0.020 / -0.022, CIs below
+  0). But its set-B task CI lower bound (-2.14) misses the -2 gate by 0.14, so under the declared rule it fails.
+
+GSM8K set C (500 problems, 4-shot greedy generation; gate >= -3 points on the paired CI):
+
+| Artifact | Accuracy | vs shipped (95% CI) | vs safe13 (95% CI) |
+| --- | ---: | --- | --- |
+| shipped | 34.0% | - | - |
+| safe13 | 33.4% | -0.6 [-4.2, +3.0] | - |
+| + W6 down | **35.0%** | +1.0 [-2.6, +4.8] | +1.6 [-2.0, +5.0] |
+| + W6 down + W6 head | 32.2% | -1.8 [-5.4, +1.6] | -1.2 [-4.8, +2.4] |
+
+**Decision.** `qwen3-0.6b-head-w4g256-v4wide13-gu128safe13-down6.cbin` (file SHA-256 `cec41835...636f`) is
+registered as the **quality option** in `runtime/production_config.py`. It passes every gate against shipped, and on
+generation, source perplexity and NLL it is level with or better than shipped, while decoding 12% faster than shipped
+(341.6 vs 305 tok/s). safe13 stays the recommended default: the extra quality is inside the noise of every task gate
+and costs 6% of decode speed. The W6 head's perplexity gain does not carry into tasks or generation, so it is not
+taken. W5 down is rejected.
+
+Rebuild (reproduces the file byte for byte):
+
+```bash
+python3 tools/calibrate_gptq_w4_mlp.py models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin \
+  research/mlp_g128/cal_wt/meta.json models/gptq/qwen3-0.6b-mlp-w6g64-down-gptq-mse.safetensors \
+  --layers $(seq -s, 0 27) --projections down --group 64 --bits 6 --mse \
+  --eval wt2=research/mlp_g128/eval_wt2/meta.json --eval src=research/mlp_g128/eval_source/meta.json
+python3 tools/make_hb_cbin.py models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin \
+  models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13-down6.cbin --recipe '{"down":"d6"}' \
+  --files d6=models/gptq/qwen3-0.6b-mlp-w6g64-down-gptq-mse.safetensors
+```
+
+The GPTQ file used has SHA-256 `aaeffc64...9084`. GPU GPTQ is not guaranteed bit-reproducible across runs; the build
+step from that file is.
+
+## 6. Reproducing the recommended artifact
 
 Its header records `recipe_5_2d`. Rebuilding it reproduces the file byte for byte (SHA-256 `d96a9ab9…7755`):
 

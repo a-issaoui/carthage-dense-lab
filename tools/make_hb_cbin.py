@@ -167,7 +167,9 @@ def main():
                 wm = json.load(open(idx + ".index.json"))["weight_map"]
                 idx = os.path.join(src, wm["model.embed_tokens.weight"])
             W = safe_open(idx, "pt").get_tensor("model.embed_tokens.weight").float()
-            if not h["config"].get("tied_embeddings"):
+            # the fp head is the embedding table when the SOURCE model is tied (tie_embeddings), even if the base .cbin
+            # stores a separately quantised lm_head (tied_embeddings false: its own W4 head linear, replaced here)
+            if not (h["config"].get("tied_embeddings") or h["config"].get("tie_embeddings")):
                 raise SystemExit("head RTN re-quantisation implemented for tied models only; use an external head file")
             q, s, o = rtn_codes(W, hb)
             replaced["lm_head"] = (hb, q, s, o, 64)
