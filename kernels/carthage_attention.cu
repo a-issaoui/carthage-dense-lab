@@ -62,6 +62,41 @@ __device__ __forceinline__ void kv8_load(__half (&o)[EPL], const int8_t* __restr
     for (int e = 0; e < EPL; ++e) o[e] = __float2half((float)c[e] * s);
 }
 
+// KD1 (2026-10-26): kv8_load in two halves for the per-row decode kernel's prefetch. kv8_load converts right after its
+// load, so the warp waited on the next position's row at once and the one-iteration-ahead prefetch (FP16 path) was lost
+// (KV8V, context 128: 14.2 us vs 8.8 us FP16). kv8_raw only loads (codes in one register, EPL <= 4); kv8_deq runs
+// kv8_load's conversion, same bytes and expression, when the row is used.
+template <int EPL>
+__device__ __forceinline__ uint32_t kv8_raw(const int8_t* __restrict__ row, int lane, bool ok) {
+    static_assert(EPL == 2 || EPL == 4, "one register of codes per lane");
+    if constexpr (EPL == 4) return ok ? reinterpret_cast<const uint32_t*>(row)[lane] : 0u;
+    else return ok ? (uint32_t)reinterpret_cast<const uint16_t*>(row)[lane] : 0u;
+}
+// kv8_deq computes kv8_load's fp16(float(c) * s) in packed half arithmetic. Exact equality: |c| <= 127 and s is fp16,
+// so float(c) * s has at most 7 + 11 significant bits and is exact in fp32; fp16(that) is then the single
+// round-to-nearest-even of the exact product, which is what __hmul2 returns. The codes become halves without a
+// conversion: byte b = c + 128 (x ^ 0x80) under the exponent byte 0x64 is the half 1024 + b, and 1024 + b - 1152 = c
+// exactly (integers below 2048 are exact in fp16).
+template <int EPL>
+__device__ __forceinline__ void kv8_deq(__half (&o)[EPL], uint32_t x, __half sc) {
+    const uint32_t u = x ^ 0x80808080u;
+    const __half2 s2 = __half2half2(sc), bias = __float2half2_rn(1152.f);
+    uint32_t w[2] = {__byte_perm(u, 0x64646464u, 0x4140), __byte_perm(u, 0x64646464u, 0x4342)};  // bytes 0,1 | 2,3
+#pragma unroll
+    for (int i = 0; i < EPL / 2; ++i) {
+        __half2 h;
+        memcpy(&h, &w[i], 4);
+        h = __hmul2(__hsub2(h, bias), s2);
+        o[2 * i] = __low2half(h);
+        o[2 * i + 1] = __high2half(h);
+    }
+}
+template <int EPL>
+struct Kv8Raw {  // one position's row for one lane, loaded but not converted
+    uint32_t kw, vw;
+    __half ks, vs, kh[EPL];  // kh: the fp16 K values of a KV8V cache
+};
+
 // elements per lane = D / 32; U = positions per warp iteration; Q8: a KV8 cache (INT8 V), K8: its K is INT8 too (false:
 // KV8V, fp16 K rows in the same KV1 layout)
 template <int EPL, int U, bool PERM, bool Q8 = false, bool K8 = Q8>
@@ -94,24 +129,44 @@ __device__ __forceinline__ void decode_attention_body(
     const int8_t* kb8 = reinterpret_cast<const int8_t*>(k) + base;
     const int8_t* vb8 = reinterpret_cast<const int8_t*>(v) + base;
     const size_t sbase = ((size_t)slot[qi] * KVH + kvh) * Tmax;
-    auto load8 = [&](__half (&ko)[EPL], __half (&vo)[EPL], int t, bool ok) {
+    auto raw8 = [&](Kv8Raw<EPL>& r, int t, bool ok) {  // KD1: the loads of kv8_load / kv_load, no conversion
+      if constexpr (Q8) {
         const int tt = ok ? t : 0;
         const size_t si = (sbase + tt) * (D / KV8_GROUP) + lane * EPL / KV8_GROUP;
-        if constexpr (K8) kv8_load<EPL>(ko, kb8 + (size_t)tt * D, ok ? ksc[si] : __float2half(0.f), lane, ok);
-        else kv_load<EPL, true>(ko, kb + (size_t)tt * D, lane, ok);
-        kv8_load<EPL>(vo, vb8 + (size_t)tt * D, ok ? vsc[si] : __float2half(0.f), lane, ok);
+        if constexpr (K8) {
+            r.kw = kv8_raw<EPL>(kb8 + (size_t)tt * D, lane, ok);
+            r.ks = ok ? ksc[si] : __float2half(0.f);
+        } else {
+            kv_load<EPL, true>(r.kh, kb + (size_t)tt * D, lane, ok);
+        }
+        r.vw = kv8_raw<EPL>(vb8 + (size_t)tt * D, lane, ok);
+        r.vs = ok ? vsc[si] : __float2half(0.f);
+      }
     };
-    (void)load8;
+    auto deq8 = [&](const Kv8Raw<EPL>& r, __half (&ko)[EPL], __half (&vo)[EPL]) {
+      if constexpr (Q8) {
+        if constexpr (K8) kv8_deq<EPL>(ko, r.kw, r.ks);
+        else {
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) ko[e] = r.kh[e];
+        }
+        kv8_deq<EPL>(vo, r.vw, r.vs);
+      }
+    };
+    (void)raw8;
+    (void)deq8;
 
     if constexpr (U == 1) {
         // step 5.2c attention (2026-10-09): the next position's K / V row is loaded one iteration ahead, so its DRAM latency
         // overlaps this position's dot product and softmax update (the loop waited on its own loads; 0.6B at 512 context:
         // attention 25.7% of a token at ~32% of DRAM bandwidth). Same values, same arithmetic, same order.
         __half kc[EPL], vc[EPL];
+        Kv8Raw<EPL> rc, rn;  // KD1 (Q8): this / the next position's undecoded row
+        (void)rc; (void)rn;
         {
             const int t = t0 + warp;
 if constexpr (Q8) {
-                load8(kc, vc, t, t < T);
+                raw8(rc, t, t < T);
 } else if constexpr (PERM) {
                 kv_load<EPL, true>(kc, kb + (size_t)t * D, lane, t < T); kv_load<EPL, true>(vc, vb + (size_t)t * D, lane, t < T);
 } else {
@@ -126,7 +181,8 @@ if constexpr (Q8) {
             const int tn = t + ATT_WARPS;
             __half kn[EPL], vn[EPL];
 if constexpr (Q8) {
-                load8(kn, vn, tn, tn < T);
+                raw8(rn, tn, tn < T);
+                deq8(rc, kc, vc);
 } else if constexpr (PERM) {
                 kv_load<EPL, true>(kn, kb + (size_t)tn * D, lane, tn < T); kv_load<EPL, true>(vn, vb + (size_t)tn * D, lane, tn < T);
 } else {
@@ -149,8 +205,11 @@ if constexpr (Q8) {
 #pragma unroll
             for (int e = 0; e < EPL; ++e) acc[e] = acc[e] * corr + p * __half2float(vc[e]);
             m = m_new;
+            if constexpr (Q8) rc = rn;
+            else {
 #pragma unroll
-            for (int e = 0; e < EPL; ++e) { kc[e] = kn[e]; vc[e] = vn[e]; }
+                for (int e = 0; e < EPL; ++e) { kc[e] = kn[e]; vc[e] = vn[e]; }
+            }
         }
 
     } else {
@@ -160,11 +219,13 @@ if constexpr (Q8) {
         // next group's K / V rows are loaded before this group's arithmetic. Same positions, arithmetic and order. On
         // multi-row grids the extra registers cost a block per SM (A1b: rows=4 / 8 -0.5%), so M > 1 keeps U = 1.
         __half kc[U][EPL], vc[U][EPL];
+        Kv8Raw<EPL> rc[U];  // KD1 (Q8): this group's undecoded rows
+        (void)rc;
 #pragma unroll
         for (int j = 0; j < U; ++j) {
             const int t = t0 + warp + ATT_WARPS * j;
 if constexpr (Q8) {
-                load8(kc[j], vc[j], t, t < T);
+                raw8(rc[j], t, t < T);
 } else if constexpr (PERM) {
                 kv_load<EPL, true>(kc[j], kb + (size_t)t * D, lane, t < T); kv_load<EPL, true>(vc[j], vb + (size_t)t * D, lane, t < T);
 } else {
@@ -177,11 +238,13 @@ if constexpr (Q8) {
         }
         for (int t = t0 + warp; t < T; t += ATT_WARPS * U) {
             __half kn[U][EPL], vn[U][EPL];
+            Kv8Raw<EPL> rn[U];
+            (void)rn;
 #pragma unroll
             for (int j = 0; j < U; ++j) {
                 const int tn = t + ATT_WARPS * (U + j);
 if constexpr (Q8) {
-                    load8(kn[j], vn[j], tn, tn < T);
+                    raw8(rn[j], tn, tn < T);
 } else if constexpr (PERM) {
                     kv_load<EPL, true>(kn[j], kb + (size_t)tn * D, lane, tn < T); kv_load<EPL, true>(vn[j], vb + (size_t)tn * D, lane, tn < T);
 } else {
@@ -191,6 +254,10 @@ if constexpr (Q8) {
                     vn[j][e] = tn < T ? vb[(size_t)tn * D + lane + 32 * e] : __float2half(0.f);
                 }
 }
+            }
+            if constexpr (Q8) {
+#pragma unroll
+                for (int j = 0; j < U; ++j) deq8(rc[j], kc[j], vc[j]);
             }
             float sj[U];
 #pragma unroll
@@ -217,10 +284,15 @@ if constexpr (Q8) {
                 for (int e = 0; e < EPL; ++e) acc[e] = acc[e] * corr + p * __half2float(vc[j][e]);
                 m = m_new;
             }
+            if constexpr (Q8) {
 #pragma unroll
-            for (int j = 0; j < U; ++j)
+                for (int j = 0; j < U; ++j) rc[j] = rn[j];
+            } else {
 #pragma unroll
-                for (int e = 0; e < EPL; ++e) { kc[j][e] = kn[j][e]; vc[j][e] = vn[j][e]; }
+                for (int j = 0; j < U; ++j)
+#pragma unroll
+                    for (int e = 0; e < EPL; ++e) { kc[j][e] = kn[j][e]; vc[j][e] = vn[j][e]; }
+            }
         }
 
     }

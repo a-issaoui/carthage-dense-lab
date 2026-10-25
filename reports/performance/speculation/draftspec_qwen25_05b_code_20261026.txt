@@ -1,0 +1,15 @@
+# carthage-native draftspec <safe13> qwen2.5-0.5b-draft.cbin data/spec_code_test.json KMAX LOOKUP 256
+# env: CARTHAGE_PAIR_SILUFUSE=1 CARTHAGE_O_RESFUSE=1 CARTHAGE_D_RESFUSE=1 CARTHAGE_HEAD_ARGMAX=1 CARTHAGE_TRW1=1; GTX 1650, 2026-10-26
+kmax=2 lookup=0: {"plain_tok_s": 371.8, "spec_tok_s": 194.9, "speedup": 0.52, "identical": 6, "prompts": 6}
+kmax=2 lookup=1: {"plain_tok_s": 372.3, "spec_tok_s": 204.7, "speedup": 0.55, "identical": 6, "prompts": 6}
+kmax=4 lookup=0: {"plain_tok_s": 372.4, "spec_tok_s": 187.9, "speedup": 0.50, "identical": 6, "prompts": 6}
+kmax=4 lookup=1: {"plain_tok_s": 372.5, "spec_tok_s": 198.0, "speedup": 0.53, "identical": 6, "prompts": 6}
+kmax=8 lookup=0: {"plain_tok_s": 372.3, "spec_tok_s": 186.9, "speedup": 0.50, "identical": 6, "prompts": 6}
+kmax=8 lookup=1: {"plain_tok_s": 372.5, "spec_tok_s": 197.1, "speedup": 0.53, "identical": 6, "prompts": 6}
+# per prompt, kmax=4 lookup=0 (rerun):
+Write a Python function that returns all prime n plain  256 tok  369.5 tok/s | spec  183.5 tok/s (1.80 tok/round, 0% lookup rounds) x0.50 identical
+Write a Python function to reverse a singly link plain  256 tok  372.6 tok/s | spec  182.9 tok/s (1.58 tok/round, 0% lookup rounds) x0.49 identical
+Write a Python function that flattens a nested l plain  256 tok  373.2 tok/s | spec  193.6 tok/s (1.62 tok/round, 0% lookup rounds) x0.52 identical
+Implement a Python Queue class using two stacks. plain  256 tok  373.7 tok/s | spec  187.1 tok/s (1.77 tok/round, 0% lookup rounds) x0.50 identical
+Write a Python function that validates balanced  plain  256 tok  373.3 tok/s | spec  189.9 tok/s (1.67 tok/round, 0% lookup rounds) x0.51 identical
+Write a Python function that computes the transp plain  256 tok  372.7 tok/s | spec  191.4 tok/s (1.86 tok/round, 0% lookup rounds) x0.51 identical
