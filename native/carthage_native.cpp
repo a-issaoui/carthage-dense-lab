@@ -1219,11 +1219,15 @@ static int llscore(const std::string& model, const std::string& items, const std
     if (!fin) throw std::runtime_error("cannot open " + items);  // before the output is truncated
     Engine eng(model, 1, test_max_len(), 512, 0, expert_gpu_mb());
     const int V = eng.config().vocab;
-    FILE* f = checked_fopen(out, "w");
+    const std::string tmp = out + ".tmp";  // round-2: a malformed line part-way never truncates an earlier output
+    FILE* f = checked_fopen(tmp, "w");
     std::string line;
     while (std::getline(fin, line)) {
         const size_t bar = line.find('|');
-        if (bar == std::string::npos) continue;
+        if (bar == std::string::npos) {
+            if (line.find_first_not_of(" \t\r") == std::string::npos) continue;  // blank line
+            throw std::runtime_error("llscore: item line without \"|\"");
+        }
         std::vector<int32_t> ctx, cont;
         { std::istringstream a(line.substr(0, bar)); ctx = parse_ids(a, "llscore context"); }
         { std::istringstream b(line.substr(bar + 1)); cont = parse_ids(b, "llscore continuation"); }
@@ -1257,6 +1261,7 @@ static int llscore(const std::string& model, const std::string& items, const std
         else fprintf(f, "%.6f %zu %d\n", lp, cont.size(), all_greedy);
     }
     checked_fclose(f, "llscore output");
+    if (std::rename(tmp.c_str(), out.c_str()) != 0) throw std::runtime_error("llscore: cannot rename " + tmp + " to " + out);
     return 0;
 }
 
@@ -1336,9 +1341,10 @@ static int servesim(const std::string& model, const std::string& trace, int slot
     }
     // admission is in file order, so arrivals must be sorted; prompt[:-1] is prefilled and out_len tokens are decoded
     for (size_t i = 0; i < R.size(); ++i)
-        if (R[i].plen < 2 || R[i].olen < 1 || !(R[i].arr >= (i ? R[i - 1].arr : 0.0)))
+        if (R[i].plen < 2 || R[i].olen < 1 || R[i].plen > (1 << 20) || R[i].olen > (1 << 20) ||  // round-2: no int overflow
+            !(R[i].arr >= (i ? R[i - 1].arr : 0.0)))
             throw std::runtime_error("servesim: trace line " + std::to_string(i + 1) +
-                                     ": need prompt_len >= 2, out_len >= 1, arrival_ms >= 0 and non-decreasing");
+                                     ": need 2 <= prompt_len <= 2^20, 1 <= out_len <= 2^20, arrival_ms >= 0 and non-decreasing");
     int maxp = 0;
     for (auto& r : R) maxp = std::max(maxp, r.plen + r.olen);
     Engine eng(model, slots, std::max(test_max_len(), maxp + 8), 512, 0, expert_gpu_mb());
