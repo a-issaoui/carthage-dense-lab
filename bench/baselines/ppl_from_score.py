@@ -7,6 +7,11 @@ import sys
 
 from common import manifest
 
+from pathlib import Path
+
+meta = Path(sys.argv[1]).parent / "run.json"  # round-2 H3: a rejected run (over cap, foreign job) gives no perplexity
+if not meta.exists() or json.loads(meta.read_text()).get("rc") != 0:
+    raise SystemExit(f"{meta}: missing or not an accepted run (rc != 0)")
 rows = [json.loads(l) for l in open(sys.argv[1]) if '"kind": "score"' in l]
 cell, out = sys.argv[2], sys.argv[3]
 man = manifest(cell)

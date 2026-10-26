@@ -46,12 +46,15 @@ def main():
                 if rs:
                     res["speed"][f"{key}|n{n}"] = {"engine": eng, "workload": f"w2 n={n}", "tag": tag,
                                                    "agg": st.median(r["agg"] for r in rs), "n": len(rs),
-                                                   "peak_vram_mib": meta.get("peak_vram_total_mib")}
+                                                   "peak_vram_mib": meta.get("peak_vram_total_mib"),
+                                                   "converged": all(w["converged"] for w in rows(d, "warmup")
+                                                                    if w.get("n") == n)}
     for p in sorted((OUT / "ppl").glob("*.json")):
         r = json.loads(p.read_text())
         v = r.get("band_ppl", r["harness_ppl"])
         pct = 100 * (v / ref - 1)
-        res["ppl"][p.stem] = {"ppl": v, "pct_vs_fp32": pct, "band": band(pct), "validated": r.get("validated")}
+        ok = r.get("validated") is True  # round-2 H4: an unvalidated measurement is shown, never banded
+        res["ppl"][p.stem] = {"ppl": v, "pct_vs_fp32": pct, "band": band(pct) if ok else None, "validated": ok}
     for p in sorted((OUT / "gsm8k").glob("*.json")):
         res["gsm8k"][p.stem] = json.loads(p.read_text())
     (OUT / "results.json").write_text(json.dumps(res, indent=1) + "\n")
@@ -62,7 +65,8 @@ def main():
                   f"[{v['decode_range'][0]:.1f}-{v['decode_range'][1]:.1f}] TTFT {v['ttft_ms']:7.1f} ms "
                   f"peak {v['peak_vram_mib']} MiB {v.get('kv_cache') or ''}{'' if v['converged'] else ' UNSTABLE'}")
         else:
-            print(f"{v['engine']:24s} {v['workload']:12s} aggregate {v['agg']:7.1f} tok/s peak {v['peak_vram_mib']} MiB")
+            print(f"{v['engine']:24s} {v['workload']:12s} aggregate {v['agg']:7.1f} tok/s peak {v['peak_vram_mib']} MiB"
+                  f"{'' if v['converged'] else ' UNSTABLE'}")
     for k, v in res["ppl"].items():
         print(f"ppl {k:24s} {v['ppl']:.4f} ({v['pct_vs_fp32']:+.2f}%, {v['band']}){'' if v['validated'] else ' NOT VALIDATED'}")
 

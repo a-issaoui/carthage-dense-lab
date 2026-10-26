@@ -123,13 +123,22 @@ def session_of(pid):
         return None
 
 
-def watch_foreign(sid, stop, seen):
-    """Every second, record GPU compute processes outside the driver's session (sid): a foreign job during the run."""
-    while not stop.wait(1.0):
+def watch_foreign(sid, stop, seen, own):
+    """From the start and then every second, record GPU compute processes outside the driver's session (sid): a
+    foreign job during the run. Processes inside it go to own, so the 100 ms apps.csv can be reconciled after."""
+    while True:
         for pid in gpu_busy():
             s = session_of(pid.strip())
-            if s is not None and s != sid:
-                seen.add(pid.strip())
+            if s is not None:
+                (own if s == sid else seen).add(pid.strip())
+        if stop.wait(1.0):
+            return
+
+
+def unattributed(apps_csv, own, seen):
+    """GPU processes apps.csv sampled that the watcher never attributed (a job shorter than its 1 s poll): fail closed."""
+    pids = {l.split(",")[1].strip() for l in open(apps_csv) if l.count(",") >= 2 and l.split(",")[1].strip().isdigit()}
+    return sorted(pids - own - seen)
 
 
 def declared_cap():
@@ -180,6 +189,8 @@ def main():
     key = {"carthage": "max_len", "llamacpp": "ctx_per_slot", "vllm": "max_model_len"}.get(adapter)
     if key:
         cfg.setdefault(key, need)
+        if not isinstance(cfg[key], int) or cfg[key] < need:  # round-2 H6: a shorter limit truncates the prompt
+            sys.exit(f"run.py REFUSED: {key}={cfg[key]!r} is below the {need} positions {workload} needs")
     meta = {"engine": engine, "cell": cell, "workload": workload, "tag": tag, "cfg": cfg, "runs": runs,
             "model": model, "argv": sys.argv, "start": time.time()}
     meta["identity"] = engine_identity(py, cfg, engine)
@@ -211,11 +222,17 @@ def main():
     t0 = time.time()
     # the driver leads its own session, so a timeout kills its engine processes too (llama-server, vLLM workers),
     # and a GPU process outside that session during the run is a foreign job
-    d = subprocess.Popen([py, str(HERE / "driver.py"), adapter, model, json.dumps(cfg), str(REF / cell / "manifest.json"),
-                          workload, str(out / "driver.jsonl"), runs], cwd=HERE, stdout=open(out / "driver.log", "w"),
-                         stderr=subprocess.STDOUT, start_new_session=True)
-    stop, foreign = threading.Event(), set()
-    watcher = threading.Thread(target=watch_foreign, args=(d.pid, stop, foreign), daemon=True)
+    try:
+        d = subprocess.Popen([py, str(HERE / "driver.py"), adapter, model, json.dumps(cfg),
+                              str(REF / cell / "manifest.json"), workload, str(out / "driver.jsonl"), runs], cwd=HERE,
+                             stdout=open(out / "driver.log", "w"), stderr=subprocess.STDOUT, start_new_session=True)
+    except OSError:  # round-2 H9: the monitors must not outlive a driver that never started
+        for s in (gpu, apps):
+            s.terminate()
+            s.wait(10)
+        raise
+    stop, foreign, own = threading.Event(), set(), set()
+    watcher = threading.Thread(target=watch_foreign, args=(d.pid, stop, foreign, own), daemon=True)
     watcher.start()
     try:
         rc = d.wait(timeout=900 if workload == "tune" else 7200)
@@ -246,6 +263,8 @@ def main():
     meta["peak_vram_over_idle_mib"] = (max(used) - meta["idle_vram_mib"]) if used else None
     meta["over_cap"] = bool(used) and max(used) > cap
     meta["foreign_gpu_pids"] = sorted(foreign)
+    meta["unattributed_gpu_pids"] = unattributed(out / "apps.csv", own, foreign)
+    foreign = foreign or meta["unattributed_gpu_pids"]
     if meta["over_cap"]:
         meta["rc_driver"], meta["rc"] = rc, "OOM_OVER_CAP"  # A1: the row is rejected
     elif not used or not gpu_ok:  # no VRAM samples: the cap was not enforced, so the row cannot be accepted

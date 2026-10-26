@@ -18,7 +18,7 @@ import tempfile
 
 import numpy as np
 
-from common import CHUNK, FIRST, N_CHUNKS, WIKI, manifest
+from common import CHUNK, FIRST, N_CHUNKS, WIKI, file_sha, manifest
 
 
 def main():
@@ -64,7 +64,9 @@ def main_scored(cmd, tmp, gguf, cell, out, man):
                 clipped += q == 0
                 nll.append(-(hdr[i, 1] + hdr[i, 0] * q))
     ppl = math.exp(float(np.mean(nll)))
-    res = {"cell": cell, "gguf": gguf, "cmd": cmd, "native_ppl": native_ppl, "harness_ppl": ppl,
+    # round-2 H7: the number is bound to the bytes that produced it, not to paths that can be replaced
+    res = {"cell": cell, "gguf": gguf, "gguf_sha256": file_sha(gguf), "scorer_sha256": file_sha(cmd[0]), "cmd": cmd,
+           "native_ppl": native_ppl, "harness_ppl": ppl,
            "scored": len(nll), "token_mismatch_chunks": mism, "clipped_targets": int(clipped),
            "n_ctx": int(n_ctx), "n_chunk": int(n_chunk), "validated": not mism and len(nll) == N_CHUNKS * (CHUNK - 1 - FIRST),
            "ref_ppl": man["ppl"], "band_ppl": native_ppl, "nll": [float(v) for v in nll]}
