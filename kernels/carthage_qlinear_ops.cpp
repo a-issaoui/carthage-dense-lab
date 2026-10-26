@@ -177,6 +177,7 @@ torch::Tensor moe_down(torch::Tensor a, torch::Tensor xs, torch::Tensor asum, to
                        int64_t N, int64_t K, int64_t group) {
     check_moe_common(a, xs, asum, buf, meta, offs, n_exp, max_rows, K, group);
     TORCH_CHECK(a.size(0) == P, "down input must have one row per pair");
+    TORCH_CHECK(meta.numel() == n_exp * 3 + 2 * P, "meta size mismatch");  // red-team 15.2: as in moe_gate_up
     const at::cuda::CUDAGuard guard(a.device());
     auto Y = torch::empty({P, N}, a.options().dtype(torch::kFloat32));
     launch_moe_down(a.data_ptr<int32_t>(), xs.data_ptr<float>(), asum.data_ptr<int32_t>(), buf.data_ptr<uint8_t>(),
@@ -195,6 +196,8 @@ void moe_combine(torch::Tensor Y, torch::Tensor w, torch::Tensor meta, int64_t n
     for (auto* t : {&w, &meta, &out}) TORCH_CHECK(t->device() == Y.device(), "all tensors must be on the same device");
     const int64_t P = Y.size(0), N = Y.size(1), M = out.size(0);
     TORCH_CHECK(meta.numel() == n_exp * 3 + 2 * P && M >= 1 && M <= 65535 && out.size(1) == N, "meta / out mismatch");
+    // red-team 15.8: every pair reads its own routing weight w[pair_widx] (the indices are device-side, unchecked)
+    TORCH_CHECK(w.numel() >= P, "w must hold a routing weight per pair");
     const at::cuda::CUDAGuard guard(Y.device());
     launch_moe_combine(Y.data_ptr<float>(), w.data_ptr<float>(), meta.data_ptr<int>(), (int)n_exp, (int)P,
                        out.data_ptr<float>(), (int)M, (int)N, at::cuda::getCurrentCUDAStream());
@@ -242,6 +245,7 @@ void mla_cache_write(torch::Tensor c, torch::Tensor kv, torch::Tensor cos, torch
     CHECK_CUDA_CONTIG(cache, torch::kHalf);
     CHECK_CUDA_CONTIG(slot, torch::kInt64);
     CHECK_CUDA_CONTIG(pos, torch::kInt64);
+    TORCH_CHECK(cos.dim() == 2 && sin.sizes() == cos.sizes(), "cos/sin must be the same [L, DR] table");  // 15.7
     const int64_t M = c.size(0), R = c.size(1), DR = cos.size(1);
     TORCH_CHECK(kv.size(0) == M && kv.size(1) == R + DR && cache.dim() == 3 && cache.size(2) == R + DR &&
                 slot.numel() == M && pos.numel() == M && DR <= 64 && (!interleave || DR % 2 == 0),
@@ -265,6 +269,7 @@ torch::Tensor mla_attention(torch::Tensor q, torch::Tensor cos, torch::Tensor si
     CHECK_CUDA_CONTIG(w_uv, torch::kHalf);
     CHECK_CUDA_CONTIG(slot, torch::kInt64);
     CHECK_CUDA_CONTIG(pos, torch::kInt64);
+    TORCH_CHECK(cos.dim() == 2 && sin.sizes() == cos.sizes(), "cos/sin must be the same [L, DR] table");
     const int64_t M = q.size(0), H = q.size(1), DR = cos.size(1), DN = w_uk.size(1), R = w_uk.size(2);
     const int64_t DV = w_uv.size(1);
     TORCH_CHECK(q.dim() == 3 && q.size(2) == DN + DR && w_uk.size(0) == H && w_uv.size(0) == H &&
@@ -292,6 +297,8 @@ std::vector<torch::Tensor> moe_route(torch::Tensor h, torch::Tensor router, int6
     CHECK_CUDA_CONTIG(router, torch::kHalf);
     const int64_t M = h.size(0), H = h.size(1), E = router.size(0);
     TORCH_CHECK(router.size(1) == H, "router shape");
+    // red-team 15.15: the launcher's own limits, checked before the [M, E] outputs are allocated
+    TORCH_CHECK(E <= 512 && k >= 1 && k <= E, "moe_route: E <= 512 and 1 <= k <= E");
     const at::cuda::CUDAGuard guard(h.device());
     auto f = h.options().dtype(torch::kFloat32);
     auto probs = torch::empty({M, E}, f), w = torch::empty({M, k}, f);
