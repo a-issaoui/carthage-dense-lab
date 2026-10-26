@@ -70,3 +70,33 @@ def test_llama_perplexity_logits_file_is_removed_after_a_failed_run(tmp_path, mo
     with pytest.raises(SystemExit, match="rc=3"):
         score_llamacpp.main()
     assert list(tmpdir.iterdir()) == []
+
+
+def test_unattributed_gpu_pids_fail_closed(tmp_path):
+    csv = tmp_path / "apps.csv"
+    csv.write_text("2026/10/26 05:00:00.000, 101, 500\n2026/10/26 05:00:00.100, 202, 20\nNo running processes found\n")
+    assert run.unattributed(csv, own={"101"}, seen=set()) == ["202"]
+    assert run.unattributed(csv, own={"101"}, seen={"202"}) == []
+
+
+def test_watch_foreign_polls_before_its_first_wait(monkeypatch):
+    import threading
+    monkeypatch.setattr(run, "gpu_busy", lambda: [str(os.getpid())])
+    stop, seen, own = threading.Event(), set(), set()
+    stop.set()  # already stopped: only the immediate poll runs
+    run.watch_foreign(run.session_of(os.getpid()), stop, seen, own)
+    assert own == {str(os.getpid())} and seen == set()
+
+
+def test_ppl_from_score_refuses_a_run_that_was_not_accepted(tmp_path):
+    d = tmp_path / "r1"
+    d.mkdir()
+    (d / "driver.jsonl").write_text("")
+    script = ROOT / "bench/baselines/ppl_from_score.py"
+    for meta in (None, '{"rc": "OOM_OVER_CAP"}'):
+        if meta:
+            (d / "run.json").write_text(meta)
+        r = subprocess.run([sys.executable, str(script), str(d / "driver.jsonl"), "qwen3-0.6b", str(tmp_path / "o.json")],
+                           cwd=script.parent, capture_output=True, text=True)
+        assert r.returncode != 0 and "not an accepted run" in r.stderr
+    assert not (tmp_path / "o.json").exists()

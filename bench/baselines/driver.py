@@ -70,7 +70,7 @@ def main():
 
 
 def run(ad, adapter_name, cfg, man, workload, out, runs):
-    f = open(out, "a")
+    f = open(out, "w")  # round-2 H1: an interrupted earlier run left no run.json; its rows are not this run's
 
     def emit(**kw):
         kw.update(workload=workload, adapter=adapter_name, cfg=cfg, wall=time.time())

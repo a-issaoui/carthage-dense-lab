@@ -19,6 +19,15 @@ harness; nothing in that tree is modified or imported at run time.
 | `engines.py` | `bench/phase3/engines.py` | the engines and artifacts of this comparison |
 | `gsm8k.py`, `analyze.py` | new | GSM8K through every engine; result tables |
 
+Guards added after the 2026-10-26 Codex red-team (`reports/redteam/2026-10-26.md`, tests in
+`tests/test_baselines_harness.py`): the driver runs in its own session and the whole session is killed after every
+run; a GPU process outside that session, or one in `apps.csv` that the watcher never attributed, rejects the row
+(`FOREIGN_GPU_PROCESS`); no VRAM samples reject it (`MONITOR_FAIL`); `VRAM_KILL_MB` must be declared and within the
+machine cap; a configured context limit below the workload's need is refused; artifact hashes are keyed by inode and
+ctime and recorded in perplexity outputs with the scorer's hash; perplexity comes only from an accepted score run, and
+an unvalidated one is shown without a band; `make_reference.py verify` also checks the smoke, W2 and long windows.
+Every engine passed its smoke run (`runs/*/qwen3-0.6b/smoke/s1`) before its timed rows.
+
 The reference was re-verified on this checkout (`make_reference.py verify`): same checkpoint files, same token stream,
 perplexity 19.449896 against the stored 19.449894 (max |dNLL| 6.7e-5).
 

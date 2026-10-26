@@ -12,7 +12,7 @@ import os
 import subprocess
 import sys
 
-from common import FIRST, ROOT, manifest
+from common import FIRST, ROOT, file_sha, manifest
 
 
 def main():
@@ -24,8 +24,11 @@ def main():
         for x in man["chunks"]:
             f.write(" ".join(map(str, x[:FIRST + 1])) + "|" + " ".join(map(str, x[FIRST + 1:])) + "\n")
     res_path = out + ".llscore.txt"
-    r = subprocess.run([str(ROOT / "build/carthage-native"), "llscore", cbin, items, res_path], env=env,
-                       capture_output=True, text=True)
+    try:
+        r = subprocess.run([str(ROOT / "build/carthage-native"), "llscore", cbin, items, res_path], env=env,
+                           capture_output=True, text=True)
+    finally:
+        os.remove(items)  # round-2 H10: also when llscore fails
     if r.returncode:
         raise SystemExit(f"llscore failed: {r.stderr[-800:]}")
     lp, n = 0.0, 0
@@ -37,10 +40,10 @@ def main():
         per.append(float(v))
         counts.append(int(k))
     ppl = math.exp(-lp / n)
-    res = {"cell": cell, "cbin": cbin, "harness_ppl": ppl, "scored": n, "ref_ppl": man["ppl"], "chunk_logprob": per,
+    res = {"cell": cell, "cbin": cbin, "cbin_sha256": file_sha(cbin),  # round-2 H7, as in score_llamacpp
+           "scorer_sha256": file_sha(ROOT / "build/carthage-native"), "harness_ppl": ppl, "scored": n, "ref_ppl": man["ppl"], "chunk_logprob": per,
            "validated": counts == [255] * 40}
     json.dump(res, open(out, "w"))
-    os.remove(items)
     print(f"{cell}: carthage {ppl:.4f} over {n}; reference {man['ppl']:.4f} -> {100 * (ppl / man['ppl'] - 1):+.2f}%")
 
 
