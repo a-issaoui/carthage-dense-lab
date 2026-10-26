@@ -1,0 +1,68 @@
+{
+ "engine": "vllm",
+ "cell": "qwen3-0.6b",
+ "workload": "tune",
+ "tag": "t2",
+ "cfg": {
+  "dtype": "float16",
+  "gpu_memory_utilization": 0.75,
+  "attention_backend": "TRITON_ATTN",
+  "max_model_len": 1024
+ },
+ "runs": "3",
+ "model": "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B",
+ "argv": [
+  "run.py",
+  "vllm",
+  "qwen3-0.6b",
+  "tune",
+  "t2",
+  "{\"gpu_memory_utilization\":0.75,\"attention_backend\":\"TRITON_ATTN\"}"
+ ],
+ "start": 1792969697.1387835,
+ "identity": {
+  "python": "/home/anarchy/Dev/nvidia/third_party/vllm-0.32/bin/python",
+  "python_sha256": "92747de3ba7d9636765a2643bdaf1ac569a7c1df4edef68e315bd0fb567d5107",
+  "pip_freeze": "agent-detector==2.0.0\naiohappyeyeballs==2.7.1\naiohttp==3.14.5\naiosignal==1.4.0\nannotated-doc==0.0.5\nannotated-types==0.8.0\nanthropic==2.3.0\nanyio==4.15.1\napache-tvm-ffi==0.1.11\nastor==0.8.1\nattrs==26.1.0\nblake3==1.0.11\ncachetools==7.2.5\ncbor2==6.1.5\ncertifi==2026.10.23\ncffi==2.1.1\ncharset-normalizer==3.5.2\nclick==8.5.0\ncloudpickle==3.1.2\ncompressed-tensors==0.17.0\ncryptography==50.0.2\ncuda-bindings==13.4.4\ncuda-core==1.2.2\ncuda-pathfinder==1.8.4\ncuda-python==13.4.4\ncuda-tile==1.7.0\ncuda-toolkit==13.0.3.0\ndepyf==0.20.0\ndetect-installer==0.2.1\ndill==0.4.1\ndnspython==2.9.0\ndocstring-parser==0.18.0\neinops==0.8.2\nemail-validator==2.3.0\nfastapi==0.136.3\nfastapi-cli==0.0.32\nfastapi-cloud-cli==0.26.0\nfastar==0.12.0\nfastsafetensors==0.5.0\nfilelock==4.2.4\nflashinfer-python==0.7.0.post1\nfrozenlist==1.8.0\nfsspec==2026.9.0\ngoogleapis-common-protos==1.76.0\ngrpcio==1.84.1\nh11==0.16.0\nhf-xet==1.7.0\nhttpcore==1.0.9\nhttpcore2==2.16.0\nhttptools==0.9.0\nhttpx==0.28.1\nhttpx2==2.16.0\nhuggingface-hub==2.3.0\nhumming-kernels==0.1.17\nidna==3.20\nijson==3.6.0\ninstanttensor==0.2.2\ninteregular==0.3.3\njinja2==3.1.6\njiter==0.18.0\njmespath==1.1.0\njsonschema==4.26.0\njsonschema-specifications==2025.9.1\nlark==1.2.2\nllguidance==1.7.6\nllvmlite==0.47.0\nlm-format-enforcer==0.11.3\nloguru==0.7.3\nmarkdown-it-py==4.2.0\nmarkupsafe==3.0.4\nmcp==2.3.0\nmcp-types==2.3.0\nmdurl==0.1.2\nmistral-common==1.12.0\nml-dtypes==0.6.0\nmodel-hosting-container-standards==0.1.16\nmpmath==1.3.0\nmsgspec==0.22.0\nmultidict==7.2.1\nnccl-extensions==0.1.0\nnccl4py==0.6.0\nnetworkx==3.7\nninja==1.13.2\nnumba==0.65.0\nnumpy==2.3.5\nnvidia-cublas==13.1.1.3\nnvidia-cuda-cccl==13.3.4.3.1\nnvidia-cuda-crt==13.4.92\nnvidia-cuda-cupti==13.0.85\nnvidia-cuda-nvcc==13.4.92\nnvidia-cuda-nvrtc==13.0.88\nnvidia-cuda-runtime==13.0.96\nnvidia-cudnn-cu13==9.20.0.48\nnvidia-cudnn-frontend==1.31.0\nnvidia-cufft==12.0.0.61\nnvidia-cufile==1.15.1.6\nnvidia-curand==10.4.0.35\nnvidia-cusolver==12.0.4.66\nnvidia-cusparse==12.6.3.3\nnvidia-cusparselt-cu13==0.8.1\nnvidia-cutlass-dsl==4.8.0\nnvidia-cutlass-dsl-libs-base==4.8.0\nnvidia-cutlass-dsl-libs-core==4.8.0\nnvidia-cutlass-dsl-libs-cu12==4.8.0\nnvidia-cutlass-dsl-libs-cu13==4.8.0\nnvidia-ml-py==13.615.71\nnvidia-nccl-cu13==2.29.7\nnvidia-nvjitlink==13.4.92\nnvidia-nvshmem-cu13==3.4.5\nnvidia-nvtx==13.0.85\nnvidia-nvvm==13.4.92\nnvtx==0.2.15\nopenai==3.37.0\nopencv-python-headless==5.0.0.93\nopentelemetry-api==1.45.1\nopentelemetry-exporter-http-transport==0.66b1\nopentelemetry-exporter-otlp==1.45.1\nopentelemetry-exporter-otlp-common==0.66b1\nopentelemetry-exporter-otlp-proto-common==1.45.1\nopentelemetry-exporter-otlp-proto-grpc==1.45.1\nopentelemetry-exporter-otlp-proto-http==1.45.1\nopentelemetry-proto==1.45.1\nopentelemetry-sdk==1.45.1\nopentelemetry-semantic-conventions==0.66b1\nopentelemetry-semantic-conventions-ai==0.5.1\noss-harmony==0.0.11\noutlines-core==0.2.14\npackaging==26.3\npartial-json-parser==0.2.1.1.post7\npillow==13.0.0\nprometheus-client==0.26.0\nprometheus-fastapi-instrumentator==8.1.0\npropcache==0.5.4\nprotobuf==7.36.2\npsutil==7.2.2\npy-cpuinfo==9.0.0\npybase64==1.5.1\npycountry==26.2.16\npycparser==3.12\npydantic==2.14.1\npydantic-core==2.50.1\npydantic-extra-types==2.11.1\npydantic-settings==2.16.1\npygments==2.21.0\npyjwt==2.15.1\npynvvideocodec==2.0.4\npython-dotenv==1.2.4\npython-json-logger==4.2.0\npython-multipart==0.0.32\npyyaml==6.0.3\npyzmq==27.2.0\nquack-kernels==0.6.5\nreferencing==0.37.0\nregex==2026.9.29\nrequests==2.34.2\nrich==15.0.0\nrich-toolkit==0.20.6\nrignore==0.8.1\nrpds-py==2026.9.1\nsafetensors==0.8.0\nsentencepiece==0.2.2\nsentry-sdk==2.73.0\nsetproctitle==1.3.8\nsetuptools==80.10.2\nshellingham==1.5.4\nsix==1.17.0\nsniffio==1.3.1\nsse-starlette==3.6.0\nstarlette==1.10.0\nsupervisor==4.3.0\nsympy==1.14.0\ntabulate==0.10.0\ntiktoken==0.14.0\ntilelang==0.1.12\ntokenizers==0.23.3\ntokenspeed-mla==0.2.15\ntokenspeed-triton==3.9.10.post20261008\ntorch==2.13.0\ntorch-c-dlpack-ext==0.1.5\ntorchaudio==2.11.0\ntorchcodec==0.17.0\ntorchvision==0.28.0\ntqdm==4.70.1\ntransformers==5.19.0\ntriton==3.7.1\ntruststore==0.10.5\ntyper==0.27.3\ntyping-extensions==4.16.0\ntyping-inspection==0.4.4\nurllib3==2.8.0\nuvicorn==0.54.0\nuvloop==0.23.0\nvllm==0.32.0\nwatchfiles==1.3.0\nwebsockets==17.3\nxgrammar==0.2.8\nyarl==1.25.1\nz3-solver==4.15.4.0"
+ },
+ "artifact_sha256": {
+  "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/.gitattributes": "34448b82c17d60fec9b65b1f093c115ddbaadc04beb1b0140b6bfed2e012a930",
+  "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/LICENSE": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+  "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/README.md": "1ab64a26fcb3b461423b89a433a8c858f1bf8d4086f979cbb3ff878d47cf20e9",
+  "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/config.json": "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd",
+  "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/generation_config.json": "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
+  "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/merges.txt": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+  "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/model.safetensors": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+  "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+  "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/tokenizer_config.json": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+  "/home/anarchy/Dev/nvidia/models/hf/Qwen3-0.6B/vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+ },
+ "reference_manifest_sha256": "6dd169be112d8c1f15308fd2880bd510087326c710fb9c66ef7eae05bd462060",
+ "system": {
+  "driver": "610.57.04",
+  "kernel": "6.12.0-211.47.1.el10_2.x86_64",
+  "governor": "powersave",
+  "gpu_clocks": "1785 MHz, 6001 MHz, [N/A]",
+  "ac": "1",
+  "epp": "performance",
+  "cap_mib": 3400.0,
+  "cap_declared": "3400",
+  "env": {
+   "VRAM_KILL_MB": "3400",
+   "CARTHAGE_GPU_LOCK_HELD": "65129"
+  }
+ },
+ "cooldown": {
+  "waited_s": 0.0,
+  "cpu_c": 59.0,
+  "gpu_c": 51.0
+ },
+ "idle_vram_mib": 20,
+ "thermalctl_before": "mode=gpu-active cap=3400MHz cpu=59.0C gpu=52C gpuP=20.4W rapl=30/35W prochot=off ac=1 updated=1792969696",
+ "rc": 0,
+ "seconds": 57.0,
+ "thermalctl_after": "mode=gpu-active cap=3400MHz cpu=66.0C gpu=53C gpuP=20.4W rapl=30/35W prochot=off ac=1 updated=1792969753",
+ "peak_vram_total_mib": 2671,
+ "peak_vram_over_idle_mib": 2651,
+ "over_cap": false
+}

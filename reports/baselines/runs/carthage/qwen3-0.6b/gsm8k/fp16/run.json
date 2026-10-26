@@ -1,0 +1,69 @@
+{
+ "engine": "carthage",
+ "cell": "qwen3-0.6b",
+ "workload": "gsm8k:../../reports/baselines/gsm8k_C_ids.json",
+ "tag": "fp16",
+ "cfg": {
+  "env": {
+   "CARTHAGE_PAIR_SILUFUSE": "1",
+   "CARTHAGE_O_RESFUSE": "1",
+   "CARTHAGE_D_RESFUSE": "1",
+   "CARTHAGE_HEAD_ARGMAX": "1",
+   "CARTHAGE_TRW1": "1",
+   "CARTHAGE_KV8V": "0"
+  },
+  "max_len": 2048
+ },
+ "runs": "1",
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+ "argv": [
+  "run.py",
+  "carthage",
+  "qwen3-0.6b",
+  "gsm8k:../../reports/baselines/gsm8k_C_ids.json",
+  "fp16",
+  "{\"env\":{\"CARTHAGE_KV8V\":\"0\"}}",
+  "1"
+ ],
+ "start": 1792973291.1881268,
+ "identity": {
+  "python": "/usr/bin/python3",
+  "python_sha256": "92747de3ba7d9636765a2643bdaf1ac569a7c1df4edef68e315bd0fb567d5107",
+  "carthage_bin": "build/carthage-native",
+  "carthage_bin_sha256": "bdc577670fc69ed1823c88604bd1bb5f864a787c226772489bb149ffe14c488c",
+  "git": "a1deae097423c36272cd600bea840157e25fbeaf",
+  "git_status": "M .gitignore"
+ },
+ "artifact_sha256": {
+  "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin": "d96a9ab98c0a51caab958323dad4689ee6747cd928f5a5ca31d3a937941b7755"
+ },
+ "reference_manifest_sha256": "6dd169be112d8c1f15308fd2880bd510087326c710fb9c66ef7eae05bd462060",
+ "system": {
+  "driver": "610.57.04",
+  "kernel": "6.12.0-211.47.1.el10_2.x86_64",
+  "governor": "powersave",
+  "gpu_clocks": "1785 MHz, 6001 MHz, [N/A]",
+  "ac": "1",
+  "epp": "performance",
+  "cap_mib": 3400.0,
+  "cap_declared": "3400",
+  "env": {
+   "VRAM_KILL_MB": "3400",
+   "CARTHAGE_GPU_LOCK_HELD": "115772"
+  }
+ },
+ "cooldown": {
+  "waited_s": 20.1,
+  "cpu_c": 61.0,
+  "gpu_c": 55.0
+ },
+ "idle_vram_mib": 20,
+ "thermalctl_before": "mode=gpu-active cap=3400MHz cpu=61.0C gpu=56C gpuP=6.1W rapl=30/35W prochot=off ac=1 updated=1792973310",
+ "rc": 0,
+ "seconds": 448.4,
+ "kv_cache": "fp16",
+ "thermalctl_after": "mode=gpu-active cap=3400MHz cpu=74.0C gpu=70C gpuP=49.9W rapl=30/35W prochot=off ac=1 updated=1792973759",
+ "peak_vram_total_mib": 807,
+ "peak_vram_over_idle_mib": 787,
+ "over_cap": false
+}
