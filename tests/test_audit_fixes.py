@@ -139,7 +139,7 @@ def test_router_without_moe_config_rejected(tmp_path):
     def router(h):
         t = h["tensors"]["layers.0.in_norm"]
         h["tensors"]["layers.0.router"] = {"offset": t["offset"], "nbytes": 0, "dtype": "f16", "shape": [0, 1024]}
-    assert "layers.0.router: router without an MoE config" in load_error(mutated(tmp_path, router))
+    assert "layers.0: router without an MoE config" in load_error(mutated(tmp_path, router))
 
 
 @needs_small
