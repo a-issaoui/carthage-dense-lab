@@ -30,8 +30,10 @@ const int GEMV_ROWS = gemv_max_rows();  // a pass of <= GEMV_MAXM rows takes the
 int prefill_chunk() {
     static const int chunk = [] {
         const char* e = std::getenv("CARTHAGE_DENSE_PREFILL_CHUNK");
-        const int c = e ? std::atoi(e) : FRESH_CHUNK;
-        return c >= 1 && c <= FRESH_CHUNK ? c : FRESH_CHUNK;
+        if (!e) return FRESH_CHUNK;
+        char* end = nullptr;  // strtol, not atoi: an out-of-range atoi is undefined; trailing garbage is not a value
+        const long c = std::strtol(e, &end, 10);
+        return end != e && !*end && c >= 1 && c <= FRESH_CHUNK ? (int)c : FRESH_CHUNK;
     }();
     return chunk;
 }

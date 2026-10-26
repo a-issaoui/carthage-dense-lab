@@ -130,6 +130,67 @@ def test_non_integer_or_out_of_range_config_rejected(tmp_path, value):
     assert "not an exact integer" in err or "out of int range" in err
 
 
+# red-team 2026-10-26 (findings 02.1 / 02.2 / 02.3 / 02.5 / 02.6 / 02.10): malformed headers and launch values
+
+@needs_small
+def test_router_without_moe_config_rejected(tmp_path):
+    """A 0-byte router passed its size check (num_experts * hidden * 2 == 0) and marked a dense layer as MoE, whose
+    buffers were never allocated."""
+    def router(h):
+        t = h["tensors"]["layers.0.in_norm"]
+        h["tensors"]["layers.0.router"] = {"offset": t["offset"], "nbytes": 0, "dtype": "f16", "shape": [0, 1024]}
+    assert "layers.0.router: router without an MoE config" in load_error(mutated(tmp_path, router))
+
+
+@needs_small
+@pytest.mark.parametrize("value", [1.5, 1e10])
+def test_non_integer_mla_dimension_rejected(tmp_path, value):
+    def bad(h):
+        h["config"]["kv_lora_rank"] = value  # was truncated through float -> int (1e10: undefined)
+    err = load_error(mutated(tmp_path, bad))
+    assert "not an exact integer" in err or "out of int range" in err
+
+
+@needs_small
+@pytest.mark.parametrize("key", ["v_head_dim", "qk_rope"])
+def test_negative_attention_width_rejected(tmp_path, key):
+    def bad(h):
+        h["config"][key] = -1  # (size_t)heads * -1 wrapped the activation sizes
+    assert "invalid MLA / v_head_dim dimensions" in load_error(mutated(tmp_path, bad))
+
+
+@needs_small
+@pytest.mark.parametrize("key,value,msg", [("logits_div", 0, "logits_div must be > 0"),
+                                           ("final_softcap", -1.0, "softcaps >= 0"),
+                                           ("embed_scale", float("nan"), "not a finite float"),
+                                           ("residual_scale", 1e300, "not a finite float")])
+def test_out_of_domain_float_options_rejected(tmp_path, key, value, msg):
+    def bad(h):
+        h["config"][key] = value
+    assert msg in load_error(mutated(tmp_path, bad))
+
+
+@needs_small
+def test_moe_slot_overflow_rejected(tmp_path):
+    """num_experts * slot_bytes = 2^30 * 2^34 wrapped to 0 and the expert placement divided by it (SIGFPE)."""
+    def moe(h):
+        c = h["config"]
+        c["num_experts"], c["experts_per_tok"] = 2**30, 1
+        c["moe"] = {"slot_bytes": 2**34, "inter": 64, "group": 64, "bits": [4],
+                    "offs": [0, 32768, 34816, 36864, 69632, 71680, 73728, 106496, 108544]}
+    assert "num_experts * slot_bytes exceeds the file" in load_error(mutated(tmp_path, moe))
+
+
+@needs_small
+@pytest.mark.parametrize("env,msg", [({"CARTHAGE_EXPERT_GPU_MB": "inf"}, "expert_gpu_mb must be in"),
+                                     ({"CARTHAGE_EMBED_HOST": "yes"}, "expected 0 or 1")])
+def test_bad_launch_values_rejected(env, msg):
+    proc = subprocess.run([str(EXE), "decodebench", str(SMALL), "8", "2", "1"], capture_output=True, text=True,
+                          env=clean_env(CARTHAGE_MAX_LEN="512", **env), cwd=ROOT, timeout=300)
+    assert proc.returncode > 0, proc.returncode
+    assert msg in proc.stderr, proc.stderr[-1500:]
+
+
 # ---- C ABI / Python wrapper -------------------------------------------------------------------------------------
 
 needs_lib = pytest.mark.skipif(not (LIB.is_file() and ACCEPTED.is_file()), reason="library/model unavailable")
