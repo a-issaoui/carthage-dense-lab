@@ -1265,8 +1265,15 @@ static int llscore(const std::string& model, const std::string& items, const std
 // reps timed runs after one warm-up is printed per length (and the minimum).
 static int prefillprof(const std::string& model, const std::string& lens, int reps, int chunk) {
     std::vector<int> L;
-    { std::stringstream ss(lens); std::string t; while (std::getline(ss, t, ',')) L.push_back(atoi(t.c_str())); }
-    if (L.empty() || reps < 1 || chunk < 1 || *std::min_element(L.begin(), L.end()) < 1)
+    std::stringstream ss(lens);
+    for (std::string t; std::getline(ss, t, ',');) {
+        std::istringstream a(t);
+        int v = 0;
+        if (!(a >> v) || !(a >> std::ws).eof()) v = 0;  // "16junk" / outside int: invalid (atoi took a prefix, or UB)
+        L.push_back(v);
+    }
+    if (L.empty() || reps < 1 || chunk < 1 || *std::min_element(L.begin(), L.end()) < 1 ||
+        *std::max_element(L.begin(), L.end()) > INT_MAX - 8)
         throw std::runtime_error("prefillprof: non-empty lengths >= 1, reps >= 1, chunk >= 1");
     const int Lmax = *std::max_element(L.begin(), L.end());
     Engine eng(model, 1, std::max(test_max_len(), Lmax + 8), 512, 0, expert_gpu_mb());
@@ -1312,7 +1319,21 @@ static int prefillprof(const std::string& model, const std::string& lens, int re
 static int servesim(const std::string& model, const std::string& trace, int slots, const std::string& out) {
     struct Req { double arr; int plen, olen, slot = -1, done = 0; double admit = -1, first = -1, fin = -1; int32_t next = 0; };
     std::vector<Req> R;
-    { std::ifstream f(trace); double a; int pl, ol; while (f >> a >> pl >> ol) { Req r; r.arr = a; r.plen = pl; r.olen = ol; R.push_back(r); } }
+    {
+        std::ifstream f(trace);
+        if (!f) throw std::runtime_error("cannot open " + trace);
+        size_t n = 0;
+        for (std::string line; std::getline(f, line);) {  // a malformed line used to end the trace silently
+            std::istringstream l(line);
+            Req r;
+            ++n;
+            if ((l >> std::ws).eof()) continue;
+            if (!(l >> r.arr >> r.plen >> r.olen) || !(l >> std::ws).eof())
+                throw std::runtime_error("servesim: trace line " + std::to_string(n) + " is not \"arrival_ms prompt_len out_len\"");
+            R.push_back(r);
+        }
+        if (R.empty()) throw std::runtime_error("servesim: empty trace " + trace);
+    }
     // admission is in file order, so arrivals must be sorted; prompt[:-1] is prefilled and out_len tokens are decoded
     for (size_t i = 0; i < R.size(); ++i)
         if (R[i].plen < 2 || R[i].olen < 1 || !(R[i].arr >= (i ? R[i - 1].arr : 0.0)))

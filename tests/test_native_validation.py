@@ -129,18 +129,19 @@ def test_session_batch_digest_covers_the_logits():
     assert a == session_b_digest([[1, 2, 3], [4, 5, 6, 7]])
 
 
-@pytest.mark.parametrize("lens", ["-1", "0", "16,-4", "x"])
+@pytest.mark.parametrize("lens", ["-1", "0", "16,-4", "x", "16junk", "99999999999", "2147483647"])
 def test_prefillprof_nonpositive_length_rejected(lens):
     r = run("prefillprof", MODEL, lens, "1")
     assert r.returncode > 0 and "lengths >= 1" in r.stderr, r.stderr[-800:]
 
 
-@pytest.mark.parametrize("trace", ["0 0 4\n", "0 8 0\n", "100 8 4\n0 8 4\n", "-1 8 4\n"])
+@pytest.mark.parametrize("trace", ["0 0 4\n", "0 8 0\n", "100 8 4\n0 8 4\n", "-1 8 4\n", "0 8 4\njunk\n100 8 4\n",
+                                   "0 8 4 9\n", "0 8\n", "\n"])
 def test_servesim_invalid_trace_rejected(tmp_path, trace):
     t = tmp_path / "trace.txt"
     t.write_text(trace)
     r = run("servesim", MODEL, str(t), "2", str(tmp_path / "out.txt"))
-    assert r.returncode > 0 and "servesim: trace line" in r.stderr, r.stderr[-800:]
+    assert r.returncode > 0 and "servesim: " in r.stderr, r.stderr[-800:]
 
 
 def test_batchprof_zero_passes_rejected():
