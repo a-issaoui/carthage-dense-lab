@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import random
 import statistics
@@ -39,9 +40,16 @@ def launch_env(model: str | Path, base: Mapping[str, str], variant: Mapping[str,
     return env
 
 
+def _lock_held() -> bool:
+    """This process or a live ancestor holds the lock (a bare inherited CARTHAGE_GPU_LOCK_HELD can be stale: a detached
+    child outliving its holder, or a value set by hand)."""
+    from tools.measuring_lock import HELD, _nested
+    return os.environ.get(HELD) == str(os.getpid()) or _nested()
+
+
 def warn_if_unlocked(tool: str) -> bool:
     """Timing without tools/measuring_lock.py is neither rebuild-safe nor watched for foreign GPU processes."""
-    if os.environ.get("CARTHAGE_GPU_LOCK_HELD"):
+    if _lock_held():
         return False
     print(f"{tool}: WARNING not running under `python3 tools/measuring_lock.py run -- ...`; results are not protected "
           "against rebuilds or concurrent GPU jobs", file=sys.stderr, flush=True)
@@ -52,7 +60,7 @@ def ensure_locked(tool: str) -> bool:
     """Re-execute the current command under tools/measuring_lock.py unless it already holds the lock.
 
     Returns False when it holds the lock. CARTHAGE_BENCH_NO_LOCK=1 opts out (then warns and returns True)."""
-    if os.environ.get("CARTHAGE_GPU_LOCK_HELD"):
+    if _lock_held():
         return False
     if os.environ.get("CARTHAGE_BENCH_NO_LOCK") == "1":
         return warn_if_unlocked(tool)
@@ -67,8 +75,11 @@ _TELEMETRY = "temperature.gpu,clocks.sm,clocks.mem,power.draw,clocks_throttle_re
 def gpu_telemetry() -> dict:
     """GPU thermal / clock state at one instant (recorded next to every timed process)."""
     import subprocess
-    proc = subprocess.run(["nvidia-smi", f"--query-gpu={_TELEMETRY}", "--format=csv,noheader,nounits"],
-                          capture_output=True, text=True, check=False)
+    try:
+        proc = subprocess.run(["nvidia-smi", f"--query-gpu={_TELEMETRY}", "--format=csv,noheader,nounits"],
+                              capture_output=True, text=True, check=False, timeout=10)
+    except (OSError, subprocess.SubprocessError) as exc:  # absent or wedged driver: an error record, never a hang
+        return {"error": f"{type(exc).__name__}: {exc}"[:200]}
     if proc.returncode or not proc.stdout.strip():
         return {"error": (proc.stderr or proc.stdout).strip()[:200]}
     values = [v.strip() for v in proc.stdout.strip().splitlines()[0].split(",")]
@@ -96,6 +107,8 @@ def paired_summary(baseline: Sequence[float], candidate: Sequence[float], *, hig
     """Per-round candidate/baseline ratios (same round index = same thermal window)."""
     if len(baseline) != len(candidate) or not baseline:
         raise ValueError("paired_summary: one baseline and one candidate value per round required")
+    if not all(math.isfinite(v) and v > 0 for v in (*baseline, *candidate)):  # a NaN ratio would count as a win
+        raise ValueError("paired_summary: every measurement must be finite and positive")
     ratios = [c / b for b, c in zip(baseline, candidate)]
     lo, hi = bootstrap_ci(ratios, seed=seed)
     return {
@@ -114,5 +127,4 @@ def quantile(values: Sequence[float], q: float) -> float:
     v = sorted(values)
     if not v:
         raise ValueError("quantile: no values")
-    import math
     return v[min(len(v) - 1, max(0, math.ceil(q * len(v)) - 1))]
