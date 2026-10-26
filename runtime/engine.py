@@ -842,6 +842,12 @@ class CarthageEngine:
                 cpu_set = {x for j, x in enumerate(order) if int((j + 1) * n_cpu / max(1, len(order))) >
                            int(j * n_cpu / max(1, len(order)))}
                 stream_set -= cpu_set
+                # red-team 14.1: CPU layers and the streaming slots carry dense projections only. An MoE layer on the
+                # CPU, or as the slots' template, crashed the load; a streamed MoE layer's shared expert was dropped.
+                moe = {x for x in stream_set | cpu_set if cfg.num_experts and cfg.moe_layers[x]}
+                if moe & cpu_set or (stream_set and (min(stream_set) in moe or (moe and cfg.shared_expert))):
+                    raise NotImplementedError("mixture-of-experts layers cannot be CPU-computed or PCIe-streamed "
+                                              "here; raise vram_budget_mb or set cpu_share=0")
             if cpu_set and i in cpu_set:
                 L.cpu = {}
                 for a in Layer.LINEARS:
@@ -1521,7 +1527,8 @@ class CarthageEngine:
     def generate(self, ids: List[int], max_new_tokens: int = 128, temperature: float = 0.0, top_p: float = 1.0,
                  top_k: int = 0, repetition_penalty: float = 1.0, stop_ids: Optional[set] = None,
                  seed: Optional[int] = None) -> Iterator[int]:
-        """Fresh sequence: prefill ids, then yield sampled tokens until a stop id or max_new_tokens."""
+        """Fresh sequence: prefill ids, then yield sampled tokens until a stop id or max_new_tokens.
+        seed=None samples with torch's fixed default generator seed: unseeded sampling is reproducible by design."""
         stop_ids = set(self.cfg.eos_token_ids) if stop_ids is None else stop_ids
         gen = torch.Generator(device=self.device)
         if seed is not None:
