@@ -665,7 +665,8 @@ __global__ void __launch_bounds__(32 * KS) qgemv2_head_argmax_kernel(
             const int oi = __shfl_down_sync(0xffffffff, bi, o);
             head_am_take(best, bi, ov, oi);
         }
-        if (lane == 0) out[0] = bi;
+        // no finite logit (all -inf / NaN): id 0, as launch_argmax (round-2 C7), never INT_MAX
+        if (lane == 0) out[0] = bi == INT_MAX ? 0 : bi;
     }
 }
 
