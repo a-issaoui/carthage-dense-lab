@@ -120,6 +120,8 @@ def main() -> None:
     rows_per_dump = int(manifest["rows"])
     if (ROOT / manifest["model"]).resolve() != args.base:  # a relative path is ROOT-relative, as the CLI paths
         raise SystemExit("dump manifest was produced by a different base model")
+    if manifest.get("model_sha256") != sha256(args.base):  # round-2: a base rebuilt in place, as the mlp / vproj calibrators
+        raise SystemExit("dump manifest was produced by a different base model (model_sha256)")
     states = []
     for entry in manifest["dumps"]:
         p = ROOT / entry["path"]

@@ -308,7 +308,7 @@ def test_commit_path_rejects_paths_that_skip_or_leave_the_tree():
     KV (computed with node 1 as its parent) at the position after node 0."""
     for path in ([0, 2], [0, 1, 1], [0, 4], [0, 1, 4], [0, 3, 2]):  # chain 0 -> 1 -> 2, branch 0 -> 3 -> 4
         eng = _bare_engine(_tree=(10, 5, [7, 8, 9, 10, 11], [-1, 0, 1, 0, 3]))
-        with pytest.raises(AssertionError, match="root-to-node"):
+        with pytest.raises(ValueError, match="root-to-node"):
             eng.commit_path(path)
 
 
