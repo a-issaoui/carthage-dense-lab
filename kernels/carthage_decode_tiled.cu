@@ -67,8 +67,8 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
     const __half* __restrict__ q, const void* __restrict__ kv_k, const void* __restrict__ kv_v,
     const __half* __restrict__ ksc, const __half* __restrict__ vsc, const int64_t* __restrict__ slot,
     const int64_t* __restrict__ pos, __half* __restrict__ out, int32_t* __restrict__ a, float* __restrict__ xs,
-    int32_t* __restrict__ asum, int H, int KVH, int Tmax, float scale, int P, float* __restrict__ scr,
-    int* __restrict__ cnt) {
+    int32_t* __restrict__ asum, int H, int KVH, int Tmax, float scale, int PG, int PSHORT, int PLONG, int MINPOS,
+    float* __restrict__ scr, int* __restrict__ cnt) {
     constexpr int RBK = K8 ? DT_D : 2 * DT_D;           // bytes per K / V cache row
     constexpr int RBV = V8 ? DT_D : 2 * DT_D;
     constexpr int CPR = RBK / 16;                       // 16-byte chunks per K row (16 fp16, 8 int8)
@@ -78,7 +78,20 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
     using VT = typename std::conditional<V8, uint2, uint4>::type;
     __shared__ __align__(16) DtSmem<G> s;
 
-    const int kvh = blockIdx.x / P, part = blockIdx.x % P;
+    // DT1R: row blockIdx.y of a multi-row pass runs exactly the one-row computation of that row (its own position,
+    // part count, scratch and tickets), so a row's result does not depend on how many rows share the pass
+    {
+        const int r = blockIdx.y;
+        q += (size_t)r * H * DT_D;
+        out += (size_t)r * H * DT_D;
+        slot += r;
+        pos += r;
+        scr += (size_t)r * H * PG * (2 + DT_D);
+        cnt += (size_t)r * KVH;
+    }
+    const int P = pos[0] >= MINPOS ? PLONG : PSHORT;  // one row: PSHORT = PLONG = PG
+    const int kvh = blockIdx.x / PG, part = blockIdx.x % PG;
+    if (part >= P) return;  // block-uniform
     const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
     const int T = (int)min((int64_t)Tmax, pos[0] + 1);
     const int ntiles = (T + DT_BK - 1) / DT_BK;
@@ -262,6 +275,7 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
             for (int w = 0; w < DT_NT / 32; ++w) o += s.u.red[w][g][j];
             out[(size_t)(kvh * G + g) * DT_D + dt_dim(j)] = __float2half(o / s.wsum[g][0]);
         }
+        if (!a) return;  // DT1R: the o-proj quantises the rows itself
         __syncthreads();
         for (int c = warp; c < G * cph; c += DT_NT / 32) {
             const int ch = kvh * G * cph + c;
@@ -312,6 +326,7 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
         }
         out[(size_t)(kvh * G + g) * DT_D + dt_dim(j)] = __float2half(o / gl);
     }
+    if (!a) return;
     __syncthreads();  // this block's out heads are written and visible to the block
     for (int c = warp; c < G * cph; c += DT_NT / 32) {
         const int ch = kvh * G * cph + c;
@@ -323,9 +338,11 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
 template <int G, bool K8, bool V8>
 bool dt1_launch(const __half* q, const void* k, const void* v, const __half* ksc, const __half* vsc, const int64_t* slot,
                 const int64_t* pos, __half* out, int32_t* a, float* xs, int32_t* asum, int H, int KVH, int Tmax,
-                float scale, bool rot, int P, float* scr, int* cnt, cudaStream_t st) {
-    if (rot) decode_tiled_quant_kernel<G, K8, V8, true><<<KVH * P, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, P, scr, cnt);
-    else decode_tiled_quant_kernel<G, K8, V8, false><<<KVH * P, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, P, scr, cnt);
+                float scale, bool rot, int M, int PS, int PL, int MINPOS, float* scr, int* cnt, cudaStream_t st) {
+    const int PG = PS > PL ? PS : PL;
+    const dim3 grid(KVH * PG, M);
+    if (rot) decode_tiled_quant_kernel<G, K8, V8, true><<<grid, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, PG, PS, PL, MINPOS, scr, cnt);
+    else decode_tiled_quant_kernel<G, K8, V8, false><<<grid, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, PG, PS, PL, MINPOS, scr, cnt);
     return true;
 }
 
@@ -364,7 +381,30 @@ bool launch_decode_attention_dt1_quant(const __half* q, const void* k, const voi
                                        float* scr, int* cnt, cudaStream_t st) {
     if (M != 1 || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || P < 1 || KVH < 1 || H % KVH) return false;
     if ((k8 && !ksc) || (v8 && !vsc) || (k8 && !v8)) return false;
-#define DT1_L(GG, K8, V8) dt1_launch<GG, K8, V8>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, rot, P, scr, cnt, st)
+#define DT1_L(GG, K8, V8) dt1_launch<GG, K8, V8>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, rot, 1, P, P, 0, scr, cnt, st)
+#define DT1_G(GG) \
+    case GG: return k8 ? DT1_L(GG, true, true) : v8 ? DT1_L(GG, false, true) : DT1_L(GG, false, false);
+    switch (H / KVH) {
+        DT1_G(1) DT1_G(2) DT1_G(4) DT1_G(6) DT1_G(7) DT1_G(8)
+        default: return false;
+    }
+#undef DT1_G
+#undef DT1_L
+}
+
+// DT1R: M >= 2 rows (the caller sizes scr / cnt for them) of decode attention, each row bit-identical to the one-row DT1 at its own
+// position: P = PL parts at positions >= MINPOS, else PS (the one-row launch's long_rows_ rule). Writes out only (the
+// o-proj quantises). Scratch dt1_scratch_floats(H, max(PS, PL)) floats + KVH ints per row; false = not launched.
+bool launch_decode_attention_dt1_rows(const __half* q, const void* k, const void* v, const __half* ksc,
+                                      const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out, int M,
+                                      int H, int KVH, int Tmax, int D, float scale, int window, float softcap, bool rot,
+                                      bool k8, bool v8, int PS, int PL, int MINPOS, float* scr, int* cnt,
+                                      cudaStream_t st) {
+    if (M < 2 || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || PS < 1 || PL < 1 ||
+        KVH < 1 || H % KVH)
+        return false;
+    if ((k8 && !ksc) || (v8 && !vsc) || (k8 && !v8)) return false;
+#define DT1_L(GG, K8, V8) dt1_launch<GG, K8, V8>(q, k, v, ksc, vsc, slot, pos, out, nullptr, nullptr, nullptr, H, KVH, Tmax, scale, rot, M, PS, PL, MINPOS, scr, cnt, st)
 #define DT1_G(GG) \
     case GG: return k8 ? DT1_L(GG, true, true) : v8 ? DT1_L(GG, false, true) : DT1_L(GG, false, false);
     switch (H / KVH) {
