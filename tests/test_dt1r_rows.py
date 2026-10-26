@@ -1,0 +1,34 @@
+"""DT1R: with an INT8 KV cache (KV8V / KV8), a decode row's logits do not depend on how many rows share its pass.
+
+Before DT1R, one-row decode used DT1 and multi-row passes (speculative verify, batches) the per-row KV8 reader, so a
+K-row step differed from K one-row steps (argmax 15 / 16 on Qwen3-0.6B). `carthage-native detcheck` compares the axes
+in one process: every one except the prefill chunk path (a fixed configuration, class B) must be bit-identical.
+"""
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+EXE = ROOT / "build/carthage-native"
+MODEL = ROOT / "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin"
+needs_engine = pytest.mark.skipif(not (EXE.is_file() and MODEL.is_file()), reason="native engine/model unavailable")
+EXACT = {"1_same_process_repeat", "3_batch_size_K_rows_vs_1_row", "4_batched_4_prompts",
+         "4_batched_4_prompts_reversed_order", "6_slot_mirrored_other_slots_busy", "7_other_rows_longer_contexts",
+         "5b_eager_vs_graph"}
+
+
+@needs_engine
+@pytest.mark.parametrize("cache, max_len", [("CARTHAGE_KV8V", "2304"), ("CARTHAGE_KV8V", "4096"), ("CARTHAGE_KV8", "2304")])
+def test_int8_cache_rows_are_independent_of_the_pass(tmp_path, cache, max_len):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("CARTHAGE_")}
+    env.update(CARTHAGE_PAIR_SILUFUSE="1", CARTHAGE_O_RESFUSE="1", CARTHAGE_D_RESFUSE="1", CARTHAGE_HEAD_ARGMAX="1",
+               CARTHAGE_TRW1="1", CARTHAGE_MAX_LEN=max_len, **{cache: "1"})
+    r = subprocess.run([str(EXE), "detcheck", str(MODEL), str(tmp_path / "ref.bin"), "4"], capture_output=True,
+                       text=True, env=env, cwd=ROOT, timeout=600)
+    assert r.returncode == 0, r.stderr[-800:]
+    axes = {a["axis"]: a for a in map(json.loads, (l for l in r.stdout.splitlines() if l.startswith('{"axis"')))}
+    assert EXACT <= set(axes), sorted(axes)
+    assert [a for a in EXACT if not axes[a]["identical"]] == []
