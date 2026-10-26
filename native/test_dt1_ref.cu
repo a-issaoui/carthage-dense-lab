@@ -243,6 +243,13 @@ static int rows_vs_one(std::mt19937& rng) {
             for (void* p : {(void*)dq, (void*)ds, (void*)dp, (void*)o, (void*)o1, (void*)a, (void*)as, (void*)xs}) CK(cudaFree(p));
             for (void* p : {(void*)dk, (void*)dv, (void*)dk8, (void*)dv8, (void*)dks, (void*)dvs}) if (p) CK(cudaFree(p));
         }
+    // more rows than the per-row scratch / tickets are sized for: refused, not launched (Codex DT1R #1)
+    if (launch_decode_attention_dt1_rows(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                         DT1R_MAX_ROWS + 1, 16, 8, Tmax, D, 1.f, 0, 0.f, false, false, false, 1, 1, 1024,
+                                         (float*)1, (int*)1, 0)) {
+        printf("FAIL DT1R accepted %d rows\n", DT1R_MAX_ROWS + 1);
+        ++bad;
+    }
     printf("DT1R rows vs one-row DT1: %d / %d rows differ\n", bad, cases);
     return bad;
 }

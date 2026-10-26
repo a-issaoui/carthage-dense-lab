@@ -4,6 +4,8 @@
 // 32-byte slice of every reader's row access (DT1 score quarter, DT1 V group, decode lane, PA2 tile word).
 #pragma once
 constexpr int KV8_GROUP = 32;
+// DT1R (carthage_decode_tiled.cu): the most decode rows one multi-row DT1 launch serves (scratch / tickets per row)
+constexpr int DT1R_MAX_ROWS = 16;
 
 #ifdef __CUDACC__  // engine_internal.h includes this header from host-only translation units too
 #include <cuda_runtime.h>
