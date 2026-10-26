@@ -68,8 +68,10 @@ def tensor_from_cbin(mm: mmap.mmap, header: dict, blob: int, name: str) -> torch
     return torch.from_numpy(a)
 
 
-def checked_manifest(path: Path) -> dict:
+def checked_manifest(path: Path, base_sha256: str) -> dict:
     m = json.loads((path / "meta.json").read_text())
+    if m.get("model_sha256") != base_sha256:  # layer inputs of another (same-shaped) model fit the wrong activations
+        raise RuntimeError(f"{path}: dumps were produced by a different model than the base")
     if int(m["rows"]) % 16:
         raise RuntimeError(f"{path}: rows must be divisible by native dump chunk 16")
     for e in m["dumps"]:
@@ -191,7 +193,8 @@ def main() -> None:
     layers = list(range(nl)) if args.layers == "all" else [int(x) for x in args.layers.split(",") if x]
     if not layers or len(set(layers)) != len(layers) or min(layers) < 0 or max(layers) >= nl:
         raise SystemExit(f"bad --layers {args.layers!r}")
-    cal_manifest = checked_manifest(args.calibration_dumps)
+    base_sha256 = sha256(args.base)
+    cal_manifest = checked_manifest(args.calibration_dumps, base_sha256)
     eval_dirs = {}
     for spec in args.eval:
         name, sep, directory = spec.partition("=")
@@ -199,7 +202,7 @@ def main() -> None:
             raise SystemExit(f"bad --eval {spec!r}; expected NAME=DIR")
         p = Path(directory)
         p = (ROOT / p).resolve() if not p.is_absolute() else p.resolve()
-        eval_dirs[name] = (p, checked_manifest(p))
+        eval_dirs[name] = (p, checked_manifest(p, base_sha256))
 
     tensors, results = {}, []
     with safe_open(str(args.checkpoint), framework="pt", device="cpu") as sf:
@@ -221,7 +224,8 @@ def main() -> None:
             lm = header["linears"][f"layers.{li}.v"]
             qw8 = tensor_from_cbin(mm, header, blob, f"layers.{li}.v.qweight").cuda()
             sc8 = tensor_from_cbin(mm, header, blob, f"layers.{li}.v.scales").cuda()
-            W8 = dequantize_weight(qw8, sc8, None, int(lm["bits"]), int(lm["group"])).t().contiguous()
+            of8 = tensor_from_cbin(mm, header, blob, f"layers.{li}.v.offsets").cuda() if lm.get("has_offsets") else None
+            W8 = dequantize_weight(qw8, sc8, of8, int(lm["bits"]), int(lm["group"])).t().contiguous()
             # A same-input, already-shipped W4 projection is a more useful local-error yardstick than W8 alone.
             qkey = f"model.layers.{li}.self_attn.q_proj.weight"
             Wq_ref = rotate_weight(sf.get_slice(qkey)[:].cuda().float(), bool(cfg.get("hadamard")))
@@ -247,12 +251,12 @@ def main() -> None:
             tensors[key + ".offsets"] = o.cpu()
             results.append(layer_result)
             emit("layer", **layer_result)
-            del xc, H, W, Wr, q, s, o, W4, qw8, sc8, W8, Wq_ref, qpw, qsc, qof, Wq_prod
+            del xc, H, W, Wr, q, s, o, W4, qw8, sc8, of8, W8, Wq_ref, qpw, qsc, qof, Wq_prod
             torch.cuda.empty_cache()
 
     metadata = {"format": "carthage.gptq_w4_vproj.v1", "bits": "4", "group": str(args.group),
                 "act_order": str(args.act_order).lower(), "mse": str(args.mse).lower(), "damp": str(args.damp),
-                "base_sha256": sha256(args.base), "calibration_manifest_sha256": sha256(args.calibration_dumps / "meta.json"),
+                "base_sha256": base_sha256, "calibration_manifest_sha256": sha256(args.calibration_dumps / "meta.json"),
                 "checkpoint_sha256": sha256(args.checkpoint), "seed": str(args.seed), "layers": ",".join(map(str, layers))}
     save_file(tensors, str(args.out), metadata=metadata)
     serialized = sum(t.numel() * t.element_size() for t in tensors.values())

@@ -46,10 +46,12 @@ def geometric_tokens(alpha: float, drafts: int) -> float:
 
 
 def alpha_for_tokens(tokens: float, drafts: int) -> float | None:
-    if drafts < 1 or not math.isfinite(tokens) or tokens < 1:
+    if drafts < 1 or not math.isfinite(tokens) or tokens <= 0:
         raise ValueError("invalid token requirement")
     if tokens > drafts + 1:
         return None
+    if tokens <= 1:  # the always-emitted target token already suffices
+        return 0.0
     lo, hi = 0.0, 1.0
     for _ in range(80):
         mid = (lo + hi) * 0.5
