@@ -1,0 +1,60 @@
+# Frozen quality gates
+
+Frozen 2026-10-26 (ROADMAP rule 5). Every numerics-changing candidate and every tier claim is judged by these gates
+exactly as written. A change to a dataset, slice, scorer or threshold is a dated amendment at the end of this file
+and re-runs every row it affects. Thresholds are on the bootstrap CI bound unless stated; bootstraps use 10,000
+resamples, seed 0, paired by item / window / chunk.
+
+## 1. Datasets (all local, never fetched at gate time)
+
+| Gate | File | SHA-256 | Revision / source |
+| --- | --- | --- | --- |
+| Prose LM text | `data/wikitext2-test.raw` | `bbf94c53a05abe9ee670d3b6343608095822c85e26de37c70b24fc571964574a` | WikiText-2 raw test |
+| Prose llscore 128 x 128 | `data/wikitext2-test-128x128.llscore` | `ec0a5ac49073b4c5197758aadf54202c549a42d36b38608ce2b5e9b5b91a56ce` | from the text above |
+| Code LM text | `data/carthage-source-eval.raw` | `ef301bfb8c669e9718e6d26ef6ab97e8d4ae8d2fa4a732b9e8c3bf93bcaa3f5c` | `tools/make_source_corpus.py` |
+| Code llscore 32 x 128 | `data/carthage-source-32x128.llscore` | `0edc064ebc6344fd994d8496d42520855573ba7f08f8565a22f231d2ae5be19c` | from the text above |
+| Tasks: ARC-Easy | `data/tasks/arc_easy.json` | `8976a6a062b5fbf0b4492479059fe1adc3c4027fda0003ac1f04b9a019feb5fc` | `data/tasks/manifest.json` |
+| Tasks: HellaSwag | `data/tasks/hellaswag.json` | `f9af7fb7e003776c6180742c47e7a0a15cc65807eeabedbfa301b617c63e101d` | same |
+| Tasks: LAMBADA | `data/tasks/lambada.json` | `a3054641a90c76989ef8bd7b3ffbd6ce7808145bd051065dfce97931b2f26e02` | same |
+| Task manifest | `data/tasks/manifest.json` | `1f2c876ea9d2c487d4ec1c63f53c7286cdc5b97791ecbe0c53aa78b2d2956f15` | |
+| GSM8K set C (500) | `data/quality/gsm8k_ext.json` | `cfbb50885ef379bede0cd3b8fd0dbf15642122a1b5838b4714e21713e5b4f7ff` | `openai/gsm8k` main, seed 20261025 (`tools/gsm8k_eval.py build_ext`) |
+| Baseline fp32 reference | `reports/baselines/reference/qwen3-0.6b/manifest.json` | recorded per run (`reference_manifest_sha256`) | `bench/baselines/make_reference.py` |
+
+Tokenizers: the model's own `tokenizer.json` under `models/hf/`; its SHA-256 is recorded by the gate runs.
+
+## 2. Gates for a candidate against the current default (same model)
+
+| Gate | Tool | Slices | Pass rule |
+| --- | --- | --- | --- |
+| G1 LM NLL (prose) | `tools/quality.py` | set A while searching, set B confirms the final candidate (document-disjoint; 120 windows x 256 context x 16 continuation tokens per set) | upper 95% CI of Δ mean NLL ≤ +0.05 nats |
+| G2 Tasks | `tools/quality.py` | ARC-Easy + HellaSwag + LAMBADA, sets A / B as above | lower 95% CI of Δ accuracy ≥ −2.0 points |
+| G3 Perplexity (prose, code) | llscore 128 x 128 prose, 32 x 128 code | whole files | reported; Δ ppl ≤ +2.0% prose and ≤ +2.5% code for a C4 candidate (the accepted artifact's values: +1.01% / +1.77% vs shipped) |
+| G4 Long context | `tools/longctx_gate.py` | items in `reports/quality/longctx/items.json`, both corpora | upper 95% CI of Δ per-window mean NLL ≤ +0.05 nats on each corpus |
+| G5 GSM8K | `tools/gsm8k_eval.py` / `bench/baselines/gsm8k.py` | set C, 500 items, 4-shot, greedy, 256 tokens, `gsm8k_eval.extract` | point estimate ≥ −3.0 points **and** lower 95% CI ≥ −5.0 points |
+
+Noise floor: the same artifact run twice gives Δ = 0 on G1-G5 (deterministic engine); a candidate within the CI
+rules above is "level". GSM8K never decides on fewer than 500 items.
+
+## 3. Tier claims against llama.cpp (ROADMAP section 0)
+
+Same tokens: the baseline harness (`bench/baselines`, 40 x 512 WikiText-2 chunks, second half scored).
+
+- **Perplexity:** paired per-chunk bootstrap of Δ mean NLL (Carthage − llama.cpp tier). The tier is "at or below"
+  when the upper 95% CI ≤ +0.005 nats (≈ +0.5% perplexity, the non-inferiority margin).
+- **GSM8K:** set C through both engines; Δ accuracy (Carthage − tier) lower 95% CI ≥ −3.0 points.
+- **Tasks:** both engines through G2's items once an adapter exists for llama.cpp; until then the claim states
+  "tasks not compared".
+- A missed gate means the tier is not claimed; the row is still reported.
+
+## 4. Speed matrix for "faster" (ROADMAP section 0)
+
+Single-user greedy decode after 128 / 512 / 2,048 / 4,096-token prompts (128 generated tokens), TTFT at the same
+lengths, closed batches of 4 and 8 users, sampled decode at 512 (temperature 0.7, top-p 0.9), and under load
+(ROADMAP P8). Each cell WIN by the Phase 3 classes (outside ±3% with non-overlapping ranges) against the matched
+tier; any TIE or LOSS cell is reported and blocks "faster" for that tier.
+
+## Amendments
+
+| Date | Change | Rows re-run |
+| --- | --- | --- |
+| 2026-10-26 | Frozen. G5 adds the CI condition (lower bound ≥ −5.0) to the earlier point rule (≥ −3.0). Tier rules (section 3) are new. | Phase 1 Q2 re-checks the accepted artifacts under G5 |
