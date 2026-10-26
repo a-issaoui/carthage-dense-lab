@@ -228,6 +228,10 @@ def main():
         ap.error("--head needs --stream")
     if a.head and a.layers:
         ap.error("--head with --layers would fit the head to states propagated through only part of the model")
+    if a.sequential and a.stream:  # stream_layers propagates each layer's full-precision output (non-sequential)
+        ap.error("--sequential is not implemented for --stream")
+    if a.sequential and a.layers_per_pass != 1:  # a pass collects all its Hessians before quantising any of its layers
+        ap.error("--sequential needs --layers-per-pass 1")
     from transformers import AutoModelForCausalLM, AutoTokenizer
     path = resolve_model_path(a.model)
     tok = AutoTokenizer.from_pretrained(path, trust_remote_code=needs_remote_code(path))
@@ -316,7 +320,8 @@ def main():
         del H
         torch.cuda.empty_cache()
         log(f"layers {l0}-{l1 - 1}: quantized ({n_done} matrices so far)")
-    dst = a.out or os.path.join(ROOT, "models", "gptq", f"{a.model.split('/')[-1]}-w4g{a.group}.safetensors")
+    width = f"w{a.bits}g{a.group}" + "".join(f"-{k}{v}" for k, v in sorted(a.bits_map.items()))  # e.g. w4g64-down6
+    dst = a.out or os.path.join(ROOT, "models", "gptq", f"{a.model.split('/')[-1]}-{width}.safetensors")
     os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)
     save_file(out, dst, metadata={"bits": str(a.bits), "act_order": str(int(a.act_order)), "mse": str(int(a.mse)), "sequential": str(int(a.sequential)), "bits_map": json.dumps(a.bits_map), "nseq": str(a.nseq), "group": str(a.group), "source": a.model, "w8": a.w8,
                                   "hadamard": "64" if a.hadamard else "0"})
