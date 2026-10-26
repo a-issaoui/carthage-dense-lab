@@ -21,6 +21,9 @@ ENGINE_HDR_LIST := $(shell mkdir -p build && echo '$(ENGINE_HDRS)' > build/.engi
 	(cmp -s build/.engine_hdrs.new build/.engine_hdrs || mv build/.engine_hdrs.new build/.engine_hdrs); \
 	rm -f build/.engine_hdrs.new; echo build/.engine_hdrs)
 ENGINE_DEPS := $(ENGINE_HDRS) $(ENGINE_HDR_LIST) Makefile
+# headers the kernel .cu files include (qlinear / attention / prefill_flash / kv8 / decode_tiled / norm): every target
+# compiling one of them lists these, or an edited header leaves a stale test binary
+KERNEL_CUH := kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh
 
 .PHONY: all native debug format-benchmarks head-pruning tests test check-arch clean python-ext bandwidth-bench
 
@@ -80,60 +83,60 @@ build/test_json: native/test_json.cpp native/json.h
 	$(CXX) -O2 -std=c++17 -o $@ native/test_json.cpp
 
 build/test_gemv_ref: native/test_gemv_ref.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu \
-	kernels/carthage_moe.cu native/ops.cu | check-arch
+	kernels/carthage_moe.cu native/ops.cu $(KERNEL_CUH) | check-arch
 	mkdir -p build
-	$(NVCC) -O3 -arch=$(CUDA_ARCH) -Xcompiler -ffp-contract=off -o $@ $^
+	$(NVCC) -O3 -arch=$(CUDA_ARCH) -Xcompiler -ffp-contract=off -o $@ $(filter %.cu,$^)
 
 build/test_nq1_ref: native/test_nq1_ref.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu \
-	kernels/carthage_moe.cu kernels/carthage_quant_chunk.cuh native/ops.cu native/engine_internal.h | check-arch
+	kernels/carthage_moe.cu $(KERNEL_CUH) native/ops.cu native/engine_internal.h | check-arch
 	mkdir -p build
 	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_nq1_ref.cu \
 		kernels/carthage_qlinear.cu kernels/carthage_norm.cu kernels/carthage_moe.cu native/ops.cu
 
 build/test_kv1_ref: native/test_kv1_ref.cu native/ops.cu kernels/carthage_attention.cu \
-	native/engine_internal.h | check-arch
+	$(KERNEL_CUH) native/engine_internal.h | check-arch
 	mkdir -p build
 	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_kv1_ref.cu \
 		native/ops.cu kernels/carthage_attention.cu
 
 build/test_u06d_ref: native/test_u06d_ref.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu \
-	kernels/carthage_attention.cu kernels/carthage_quant_chunk.cuh native/ops.cu native/engine_internal.h | check-arch
+	kernels/carthage_attention.cu $(KERNEL_CUH) native/ops.cu native/engine_internal.h | check-arch
 	mkdir -p build
 	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_u06d_ref.cu \
 		kernels/carthage_qlinear.cu kernels/carthage_norm.cu kernels/carthage_attention.cu native/ops.cu
 
 build/test_prefill_flash: native/test_prefill_flash.cu kernels/carthage_prefill_flash.cu kernels/carthage_attention.cu \
-	kernels/carthage_quant_chunk.cuh | check-arch
+	$(KERNEL_CUH) | check-arch
 	mkdir -p build
 	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -o $@ native/test_prefill_flash.cu kernels/carthage_prefill_flash.cu \
 		kernels/carthage_attention.cu
 
 build/test_kv8_ref: native/test_kv8_ref.cu native/ops.cu kernels/carthage_attention.cu kernels/carthage_kv8.cu \
-	kernels/carthage_prefill_flash.cu native/engine_internal.h | check-arch
+	kernels/carthage_prefill_flash.cu $(KERNEL_CUH) native/engine_internal.h | check-arch
 	mkdir -p build
 	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_kv8_ref.cu native/ops.cu \
 		kernels/carthage_attention.cu kernels/carthage_kv8.cu kernels/carthage_prefill_flash.cu
 
 build/test_trw1_ref: native/test_trw1_ref.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu kernels/carthage_kv8.cu \
-	kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh native/ops.cu native/engine_internal.h | check-arch
+	$(KERNEL_CUH) native/ops.cu native/engine_internal.h | check-arch
 	mkdir -p build
 	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_trw1_ref.cu \
 		kernels/carthage_qlinear.cu kernels/carthage_norm.cu kernels/carthage_kv8.cu native/ops.cu
 
-build/test_as1_ref: native/test_as1_ref.cu kernels/carthage_attention.cu native/engine_internal.h | check-arch
+build/test_as1_ref: native/test_as1_ref.cu kernels/carthage_attention.cu $(KERNEL_CUH) native/engine_internal.h | check-arch
 	mkdir -p build
 	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_as1_ref.cu kernels/carthage_attention.cu
 
 build/test_dt1_ref: native/test_dt1_ref.cu kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu \
-	kernels/carthage_quant_chunk.cuh native/ops.cu \
+	kernels/carthage_norm.cu $(KERNEL_CUH) native/ops.cu \
 	native/engine_internal.h | check-arch
 	mkdir -p build
 	$(NVCC) -O3 -lineinfo -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_dt1_ref.cu \
 		kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu native/ops.cu
 
-build/test_hb_ref: native/test_hb_ref.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu | check-arch
+build/test_hb_ref: native/test_hb_ref.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu $(KERNEL_CUH) | check-arch
 	mkdir -p build
-	$(W3_NVCC) -Xcompiler -ffp-contract=off -Xptxas -v -o $@ $^ 2> build/test_hb_ref.ptxas.txt || \
+	$(W3_NVCC) -Xcompiler -ffp-contract=off -Xptxas -v -o $@ $(filter %.cu,$^) 2> build/test_hb_ref.ptxas.txt || \
 		(cat build/test_hb_ref.ptxas.txt; false)
 
 build/w3c_gemv.o: kernels/w3c_gemv.cu kernels/w3c_gemv.h | check-arch
@@ -141,7 +144,7 @@ build/w3c_gemv.o: kernels/w3c_gemv.cu kernels/w3c_gemv.h | check-arch
 	$(W3_NVCC) -Xptxas -v -c $< -o $@ 2> build/w3c_gemv.ptxas.txt || \
 		(cat build/w3c_gemv.ptxas.txt; false)
 
-build/carthage_qlinear_bench.o: kernels/carthage_qlinear.cu | check-arch
+build/carthage_qlinear_bench.o: kernels/carthage_qlinear.cu $(KERNEL_CUH) | check-arch
 	mkdir -p build
 	$(W3_NVCC) -c $< -o $@
 
@@ -161,14 +164,14 @@ bandwidth-bench: build/bench_dram_bw
 
 # Exact vocabulary-head pruning falsifier and real-hidden-state prototype.
 # These remain standalone experiments: they do not alter the production path.
-build/lh1b_bench: research/head_pruning/lh1b_bench.cu kernels/carthage_qlinear.cu | check-arch
+build/lh1b_bench: research/head_pruning/lh1b_bench.cu kernels/carthage_qlinear.cu $(KERNEL_CUH) | check-arch
 	mkdir -p build
-	$(W3_NVCC) -Xptxas -v -o $@ $^ 2> build/lh1b_bench.ptxas.txt || \
+	$(W3_NVCC) -Xptxas -v -o $@ $(filter %.cu,$^) 2> build/lh1b_bench.ptxas.txt || \
 		(cat build/lh1b_bench.ptxas.txt; false)
 
-build/lh1b_proto: research/head_pruning/lh1b_proto.cu native/ops.cu | check-arch
+build/lh1b_proto: research/head_pruning/lh1b_proto.cu native/ops.cu kernels/carthage_qlinear.cu $(KERNEL_CUH) | check-arch
 	mkdir -p build
-	$(W3_NVCC) -Xptxas -v -o $@ $^ 2> build/lh1b_proto.ptxas.txt || \
+	$(W3_NVCC) -Xptxas -v -o $@ research/head_pruning/lh1b_proto.cu native/ops.cu 2> build/lh1b_proto.ptxas.txt || \
 		(cat build/lh1b_proto.ptxas.txt; false)
 
 head-pruning: build/lh1b_bench build/lh1b_proto
@@ -192,7 +195,10 @@ test: tests
 	python3 tools/measuring_lock.py run -- ./build/test_trw1_ref
 	python3 tools/measuring_lock.py run -- ./build/test_hb_ref
 	python3 tools/measuring_lock.py run -- ./build/bench_w3c 1 1
-	python3 tools/measuring_lock.py run -- ./build/bench_w3a_real research/w3/artifacts/phaseB/real_l14 1 1
+	@# the real-layer dump is a local, git-ignored artifact (research/w3/.gitignore): skipped, not failed, without it
+	if [ -d research/w3/artifacts/phaseB/real_l14 ]; then \
+		python3 tools/measuring_lock.py run -- ./build/bench_w3a_real research/w3/artifacts/phaseB/real_l14 1 1; \
+	else echo "SKIP bench_w3a_real: research/w3/artifacts/phaseB/real_l14 not present"; fi
 	python3 -m pytest -q tests/test_standalone.py
 	python3 -m pytest -q tests/test_asym_format.py tests/test_phaseb_stages.py
 	python3 -m pytest -q tests/test_spec_prompt_schema.py
@@ -203,4 +209,4 @@ python-ext:
 	python3 setup.py build_ext --inplace
 
 clean:
-	find build -mindepth 1 -maxdepth 1 -type f -delete 2>/dev/null || true
+	[ ! -d build ] || find build -mindepth 1 -maxdepth 1 -type f -delete

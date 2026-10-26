@@ -49,6 +49,7 @@ bool launch_qlinear_head_argmax(int bits, const int32_t* a, const float* xs, con
                                 const uint32_t* qw, const __half* scales, const __half* offsets,
                                 const __half* bias, __half* y, int N, int K, int group, float* pv, int* pi,
                                 int32_t* out, int* ticket, cudaStream_t st);
+void launch_argmax(const __half* logits, int R, int V, int32_t* out, float* pv, int* pi, cudaStream_t st);
 
 #define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { printf("%s: %s\n", #x, cudaGetErrorString(e_)); exit(2); } } while (0)
 
@@ -316,6 +317,39 @@ static int head_argmax_vs_plain(std::mt19937& rng) {
     return bad;
 }
 
+// A row with no finite logit (-inf / NaN bias) must give launch_argmax's in-range id, never INT_MAX (round-2 C7).
+static int head_argmax_nonfinite() {
+    std::mt19937 rng(7);  // its own stream: the main sequence (and the quantizer hash) is unchanged
+    constexpr int bits = 4, N = 4097, K = 1024, G = 64, blocks = (N + 63) / 64;
+    int bad = 0;
+    for (const __half fill : {__float2half(-INFINITY), __float2half(NAN)}) {
+        std::vector<int32_t> a(K / 4, 0), asum(K / QC, 0);
+        std::vector<float> xs(K / QC, 0.01f);
+        int32_t *da = dev(a), *das = dev(asum); float* dxs = dev(xs);
+        Mat w = gen_mat(rng, bits, 1, N, K, G, true, true);
+        std::vector<__half> nb(N, fill);
+        CK(cudaMemcpy(w.dbi, nb.data(), N * sizeof(__half), cudaMemcpyHostToDevice));
+        float* pv = dalloc<float>(64 * 64); int* pi = dalloc<int>(64 * 64);
+        int32_t* out = dalloc<int32_t>(2); int* ticket = dalloc<int>(1);
+        if (!launch_qlinear_head_argmax(bits, da, dxs, das, w.dqw, w.dsc, w.dof, w.dbi, w.dy, N, K, G, pv, pi, out,
+                                        ticket, 0)) { printf("  HA1 launch refused (non-finite)\n"); ++bad; }
+        launch_argmax(w.dy, 1, N, out + 1, pv, pi, 0);
+        CK(cudaDeviceSynchronize());
+        int32_t got[2] = {-1, -1};
+        CK(cudaMemcpy(got, out, sizeof(got), cudaMemcpyDeviceToHost));
+        if (got[0] != got[1] || got[0] < 0 || got[0] >= N) {
+            printf("  HA1 non-finite row (%s): fused %d, launch_argmax %d (blocks %d)\n",
+                   std::isnan(__half2float(fill)) ? "NaN" : "-inf", got[0], got[1], blocks);
+            ++bad;
+        }
+        for (void* p : {(void*)da, (void*)das, (void*)dxs, (void*)pv, (void*)pi, (void*)out, (void*)ticket})
+            cudaFree(p);
+        free_mat(w);
+    }
+    printf("HA1 non-finite logits: %d / 2 cases differ from launch_argmax\n", bad);
+    return bad;
+}
+
 // fused RMSNorm + quantise vs the two-kernel path (Codex 30 #6): all four buffers (y, a, xs, asum) byte-identical
 static int fused_vs_unfused(std::mt19937& rng) {
     int bad = 0;
@@ -500,6 +534,7 @@ int main() {
     }
     const int habad = head_argmax_vs_plain(rng);
     if (habad) return 7;
+    if (head_argmax_nonfinite()) return 9;
     // activation quantiser: hash of its outputs (compared across CARTHAGE_QUANT settings by the pytest driver)
     const int M = 4, K = 2048;
     std::normal_distribution<float> nd(0.f, 1.f);
