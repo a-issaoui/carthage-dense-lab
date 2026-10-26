@@ -25,7 +25,7 @@ bool launch_decode_attention_ext(const __half* q, const __half* k, const __half*
 std::vector<torch::Tensor> quantize_per_token(torch::Tensor x, bool rotate) {
     CHECK_CUDA_CONTIG(x, torch::kHalf);
     const int64_t K = x.size(-1);
-    TORCH_CHECK(K % 64 == 0, "K must be a multiple of 64, got ", K);
+    TORCH_CHECK(K > 0 && K % 64 == 0, "K must be a positive multiple of 64, got ", K);
     const int64_t M = x.numel() / K;
     const at::cuda::CUDAGuard guard(x.device());
     auto opt = x.options();
@@ -56,7 +56,7 @@ torch::Tensor qlinear_q(torch::Tensor a, torch::Tensor xs, torch::Tensor asum, t
     TORCH_CHECK(group > 0 && group % 64 == 0 && K % group == 0, "group must be a multiple of 64 dividing K=", K);
     TORCH_CHECK(qweight.size(0) == K / (bits == 4 ? 8 : 4), "qweight rows ", qweight.size(0), " do not match K=", K);
     TORCH_CHECK(scales.size(0) == K / group && scales.size(1) == N, "scales must be [K/group, N]");
-    TORCH_CHECK(xs.dim() == 2 && xs.size(0) == M && xs.size(1) == K / 64 && asum.size(0) == M &&
+    TORCH_CHECK(xs.dim() == 2 && xs.size(0) == M && xs.size(1) == K / 64 && asum.dim() == 2 && asum.size(0) == M &&
                 asum.size(1) == K / 64, "xs/asum must be [M, K/64]");
     const __half* off_ptr = nullptr;
     if (offsets.has_value()) {
@@ -115,6 +115,8 @@ torch::Tensor decode_attention(torch::Tensor q, torch::Tensor k, torch::Tensor v
     TORCH_CHECK(k.size(-1) == D, "head_dim mismatch");
     TORCH_CHECK(KVH > 0 && H % KVH == 0, "num_heads must be a multiple of num_kv_heads");
     TORCH_CHECK(slot.numel() == M && pos.numel() == M, "slot and pos must hold one entry per query row");
+    for (auto* t : {&k, &v, &slot, &pos})
+        TORCH_CHECK(t->device() == q.device(), "all tensors must be on the same device");
     // slot values are not range-checked here (that would need a device sync); the engine owns them
     const at::cuda::CUDAGuard guard(q.device());
     auto out = torch::empty_like(q);
