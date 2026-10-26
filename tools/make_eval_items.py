@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 
@@ -36,7 +37,8 @@ def main() -> None:
     stride = args.stride if args.stride is not None else args.context + args.continuation
     if min(args.context, args.continuation, args.items, stride) < 1:
         ap.error("context, continuation, items and stride must be positive")
-    if args.out.resolve() == args.text.resolve():  # writing the items would truncate the source corpus
+    if args.out.resolve() == args.text.resolve() or (args.out.exists() and args.text.exists() and os.path.samefile(
+            args.out, args.text)):  # writing the items would truncate the source corpus (a hard link to it included)
         ap.error("--out must not be the --text corpus")
 
     tokenizer = AutoTokenizer.from_pretrained(args.tokenizer, local_files_only=True)

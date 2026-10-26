@@ -60,10 +60,11 @@ def render_prompt(
         return tokenizer.apply_chat_template(messages, **options)
 
 
-def stream_delta(shown: str, text: str) -> tuple[str, str]:
+def stream_delta(shown: str, text: str, final: bool = False) -> tuple[str, str]:
     """(text to print now, new shown text) for the decoded text so far. A trailing U+FFFD is a UTF-8 sequence split
-    across tokens that the next token completes: printing it would leave the replacement character on screen."""
-    stable = text.rstrip("\ufffd")
+    across tokens that the next token completes: printing it would leave the replacement character on screen. With
+    final=True (generation ended, no token will complete it) the held-back suffix is flushed as decoded."""
+    stable = text if final else text.rstrip("\ufffd")
     return (stable[len(shown):] if stable.startswith(shown) else ""), stable
 
 
@@ -164,6 +165,7 @@ def main() -> int:
                 skip_special_tokens=True,
                 clean_up_tokenization_spaces=False,
             )
+            print(stream_delta(displayed[0], answer, final=True)[0], end="", flush=True)  # display == stored answer
             messages.append({"role": "assistant", "content": answer})
 
             decode_tokens = max(0, int(stats["emitted"]) - 1)

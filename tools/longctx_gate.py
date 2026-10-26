@@ -42,18 +42,20 @@ def items(window: int, score: int, max_windows: int) -> None:
     from transformers import AutoTokenizer
 
     tok = AutoTokenizer.from_pretrained(TOKENIZER, trust_remote_code=False, local_files_only=True)
-    OUT.mkdir(parents=True, exist_ok=True)
     manifest = {"window": window, "score": score, "tokenizer": str(TOKENIZER.relative_to(ROOT)), "corpora": {}}
+    staged = {}  # every corpus is validated before any file is written: a failure leaves the old item set whole
     for name, path in CORPORA.items():
         ids = tok(path.read_text(encoding="utf-8"), add_special_tokens=False)["input_ids"]
         rows = [ids[i:i + window] for i in range(0, len(ids) - window + 1, window)][:max_windows]
         if not rows:
             raise SystemExit(f"{name}: {len(ids)} tokens hold no full window of {window}")
-        text = "".join(" ".join(map(str, r)) + "\n" for r in rows)
-        (OUT / f"items_{name}.txt").write_text(text)
+        staged[name] = text = "".join(" ".join(map(str, r)) + "\n" for r in rows)
         manifest["corpora"][name] = {"source": str(path.relative_to(ROOT)), "tokens": len(ids), "windows": len(rows),
                                      "sha256": hashlib.sha256(text.encode()).hexdigest()}
         print(f"{name}: {len(ids)} tokens -> {len(rows)} windows of {window}")
+    OUT.mkdir(parents=True, exist_ok=True)
+    for name, text in staged.items():
+        (OUT / f"items_{name}.txt").write_text(text)
     (OUT / "items.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 
