@@ -75,6 +75,10 @@ build/test_sampling: native/test_sampling.cpp native/sampling.h
 	mkdir -p build
 	$(CXX) -O2 -std=c++17 -o $@ native/test_sampling.cpp
 
+build/test_json: native/test_json.cpp native/json.h
+	mkdir -p build
+	$(CXX) -O2 -std=c++17 -o $@ native/test_json.cpp
+
 build/test_gemv_ref: native/test_gemv_ref.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu \
 	kernels/carthage_moe.cu native/ops.cu | check-arch
 	mkdir -p build
@@ -171,11 +175,12 @@ head-pruning: build/lh1b_bench build/lh1b_proto
 
 format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 
-tests: build/test_sampling build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
+tests: build/test_sampling build/test_json build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
 	build/test_prefill_flash build/test_kv8_ref build/test_as1_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real
 
 test: tests
 	./build/test_sampling
+	./build/test_json
 	python3 tools/measuring_lock.py run -- ./build/test_gemv_ref
 	python3 tools/measuring_lock.py run -- ./build/test_nq1_ref
 	python3 tools/measuring_lock.py run -- ./build/test_kv1_ref
