@@ -489,7 +489,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
 void Engine::stage_rows(const std::vector<int32_t>& ids, const std::vector<int64_t>& slots,
                         const std::vector<int64_t>& pos) {
     const size_t S = ids.size();
-    if (S == 0 || (int)S > max_rows_) throw std::runtime_error("rows per pass out of range");
+    if (S == 0 || S > (size_t)max_rows_) throw std::runtime_error("rows per pass out of range");
     if (slots.size() != S || pos.size() != S) throw std::runtime_error("row metadata length mismatch");
     for (size_t i = 0; i < S; ++i) {
         const int32_t id = ids[i];
@@ -624,6 +624,9 @@ int32_t Engine::argmax_to_host() {
 void Engine::prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head) {
     if (slot < 0 || slot >= n_slots_ || ids.empty() || chunk < 1) throw std::runtime_error("bad prefill");
     if (lens_[slot] + (long long)ids.size() > max_len_) throw std::runtime_error("context overflow");
+    // every id before the first chunk: a bad id in a later chunk must not leave earlier chunks committed (lens_)
+    for (const int32_t id : ids)
+        if (id < 0 || id >= cfg_.vocab) throw std::runtime_error("token id out of range");
     chunk = std::min(chunk, max_rows_);
     for (size_t s = 0; s < ids.size(); s += chunk) {
         const size_t n = std::min((size_t)chunk, ids.size() - s);

@@ -9,6 +9,7 @@ imported Python dependency. No sibling Carthage checkout is consulted.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -33,8 +34,24 @@ TASK_NAMES = ("arc", "hellaswag", "lambada")
 
 
 def model_family(cbin: str | Path) -> str:
-    name = Path(cbin).name.lower()
-    return "qwen3" if "qwen3" in name else "qwen2"
+    """Tokenizer family: the CBIN header's model_type (a file name need not name its model, e.g. phase-d-*.cbin);
+    the file name only for a path that does not exist (summaries of runs whose artifact was removed)."""
+    path = Path(cbin)
+    if path.is_file():
+        with path.open("rb") as f:
+            if f.read(8) != b"CBIN0001":
+                raise ValueError(f"{path}: not a CBIN")
+            family = json.loads(f.read(int.from_bytes(f.read(8), "little")))["config"].get("model_type")
+    else:
+        name = path.name.lower()
+        family = "qwen3" if "qwen3" in name else "qwen2" if "qwen2" in name else None
+    if family not in TOKENIZERS:
+        raise ValueError(f"{path}: unsupported model family {family!r} (supported: {', '.join(sorted(TOKENIZERS))})")
+    return family
+
+
+def file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def require(path: Path, description: str) -> Path:
@@ -120,7 +137,8 @@ def run(tag: str, cbin: Path, split: str) -> None:
     command = [str(executable), "llscore", str(cbin), str(items), str(scores)]
     proc = subprocess.run(command, cwd=ROOT, env=environment, capture_output=True, text=True, check=False)
     record = {"tag": tag, "cbin": str(cbin.resolve()), "split": split, "returncode": proc.returncode,
-              "command": command, "environment": carthage_env(environment), "stderr_tail": proc.stderr[-1000:]}
+              "items_sha256": file_sha256(items),
+              "meta_sha256": file_sha256(OUT / f"items_{family}_{split}.meta.json"), "command": command, "environment": carthage_env(environment), "stderr_tail": proc.stderr[-1000:]}
     (OUT / f"{tag}_{split}.run.json").write_text(json.dumps(record, indent=2) + "\n")
     if proc.returncode:
         raise subprocess.CalledProcessError(proc.returncode, command, proc.stdout, proc.stderr)
@@ -130,10 +148,16 @@ def run(tag: str, cbin: Path, split: str) -> None:
 
 
 def metrics(tag: str, split: str, cbin: str | Path | None = None, *, per_item: bool = False):
+    run_path = OUT / f"{tag}_{split}.run.json"
+    record = json.loads(run_path.read_text()) if run_path.is_file() else {}
     if cbin is None:
-        cbin = json.loads(require(OUT / f"{tag}_{split}.run.json", "run metadata").read_text())["cbin"]
+        cbin = json.loads(require(run_path, "run metadata").read_text())["cbin"]
     family = model_family(cbin)
-    metadata = json.loads(require(OUT / f"items_{family}_{split}.meta.json", "item metadata").read_text())
+    meta_path = require(OUT / f"items_{family}_{split}.meta.json", "item metadata")
+    # scores are paired with the CURRENT item metadata: refuse items rebuilt since the run (older records lack the hash)
+    if record.get("meta_sha256") not in (None, file_sha256(meta_path)):
+        raise ValueError(f"{tag}_{split}: item metadata changed since the run")
+    metadata = json.loads(meta_path.read_text())
     score_rows = [line.split() for line in require(OUT / f"{tag}_{split}.scores.txt", "scores").read_text().splitlines()]
     if len(score_rows) != len(metadata):
         raise ValueError(f"{tag}_{split}: {len(score_rows)} scores for {len(metadata)} items")
@@ -175,6 +199,10 @@ def paired_delta(reference: str, candidate: str, split: str, *, samples: int = 2
     cand, cand_items, cand_lm = metrics(candidate, split, per_item=True)
     if len(ref_lm) != len(cand_lm):
         raise ValueError("LM window counts differ")
+    hashes = [json.loads(require(OUT / f"{tag}_{split}.run.json", "run metadata").read_text()).get("items_sha256")
+              for tag in (reference, candidate)]
+    if None not in hashes and hashes[0] != hashes[1]:  # the same row counts do not make the same items
+        raise ValueError("reference and candidate were scored on different item files")
     rng = np.random.default_rng(seed)
     boot_nll = []
     for _ in range(samples):

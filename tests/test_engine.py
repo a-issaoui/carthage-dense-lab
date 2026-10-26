@@ -270,3 +270,58 @@ def test_cpu_layers_match_resident(model_id, make_engine, cpu_share):
     eng.prefill(ids[:40])
     lg = eng.decode(ids[40]).float().cpu()
     assert F.cosine_similarity(lg, ref[40], dim=0).item() > 0.9
+
+
+def test_streamed_layers_keep_the_fallback_group(model_id, make_engine):
+    """Red-team 14.3: a linear whose input width the requested group does not divide is quantized with group 64
+    (lin()), but the streaming slots were built with the requested group, so every streamed pass failed the kernel's
+    group check. Group 512 does not divide Qwen2.5-1.5B's intermediate width 8960 (down_proj falls back to 64)."""
+    from transformers import AutoConfig
+    c = AutoConfig.from_pretrained(local(model_id), local_files_only=True)
+    if c.intermediate_size % 512 == 0 and c.hidden_size % 512 == 0:
+        pytest.skip("every projection width is a multiple of 512: no fallback group")
+    ids = list(range(100, 132))
+    t = torch.tensor(ids, device="cuda")
+    res = make_engine(model_id, bits=4, group=512, max_len=128, use_cuda_graph=False)
+    with torch.inference_mode():
+        ref = res._forward(t, 0).float().cpu()
+    res.__dict__.clear()
+    torch.cuda.empty_cache()
+    st = make_engine(model_id, bits=4, group=512, max_len=128,
+                     vram_budget_mb=torch.cuda.memory_allocated() / 2**20 + 450)
+    assert st.streamed
+    with torch.inference_mode():
+        out = st._forward(t, 0).float().cpu()
+    assert torch.equal(out, ref)
+
+
+def _bare_engine(**state):
+    """An engine object with only the bookkeeping the argument checks below touch (no model is loaded)."""
+    from runtime.engine import CarthageEngine
+    eng = CarthageEngine.__new__(CarthageEngine)
+    eng.__dict__.update(state)
+    return eng
+
+
+def test_commit_path_rejects_paths_that_skip_or_leave_the_tree():
+    """Red-team 14.6: commit_path checked only index bounds; committing [0, 2] of the chain 0 -> 1 -> 2 kept node 2's
+    KV (computed with node 1 as its parent) at the position after node 0."""
+    for path in ([0, 2], [0, 1, 1], [0, 4], [0, 1, 4], [0, 3, 2]):  # chain 0 -> 1 -> 2, branch 0 -> 3 -> 4
+        eng = _bare_engine(_tree=(10, 5, [7, 8, 9, 10, 11], [-1, 0, 1, 0, 3]))
+        with pytest.raises(ValueError, match="root-to-node"):
+            eng.commit_path(path)
+
+
+def test_prefill_cached_rejects_an_empty_prompt():
+    """Red-team 14.8: [] computed a reusable prefix of -1 and failed inside rollback() instead of 'empty prompt'."""
+    eng = _bare_engine(slot=0, tokens=[[1, 2]], lens=[2])
+    with pytest.raises(ValueError, match="empty prompt"):
+        eng.prefill_cached([])
+
+
+@pytest.mark.parametrize("k", [0, -1])
+def test_draft_chain_rejects_non_positive_k(k):
+    """Red-team 14.9: k = 0 reached CUDA-graph capture of an empty chain (torch.stack([])); k < 0 shrank seq_len."""
+    eng = _bare_engine(use_cuda_graph=True, streamed=[], max_len=128)
+    with pytest.raises(ValueError, match="k must be >= 1"):
+        eng.draft_chain(1, k)

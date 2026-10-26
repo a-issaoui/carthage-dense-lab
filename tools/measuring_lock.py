@@ -121,10 +121,13 @@ def _watch_foreign(what, stop, seen):
     holder or its descendant is reported at once (stderr + LOCKDIR/contamination.log): such a run is contaminated."""
     import threading  # noqa: F401 - documented dependency of the caller
     me = os.getpid()
-    while not stop.wait(2.0):
+    while True:  # probe first, then every 2 s: a run shorter than one interval is watched too
         try:
-            out = subprocess.run(["nvidia-smi", "--query-compute-apps=pid", "--format=csv,noheader,nounits"],
-                                 capture_output=True, text=True, timeout=10).stdout.split()
+            proc = subprocess.run(["nvidia-smi", "--query-compute-apps=pid", "--format=csv,noheader,nounits"],
+                                  capture_output=True, text=True, timeout=10)
+            if proc.returncode:  # a driver failure prints nothing on stdout: that is not "no compute processes"
+                raise RuntimeError(f"nvidia-smi exit {proc.returncode}: {(proc.stderr or proc.stdout).strip()[:200]}")
+            out = proc.stdout.split()
         except Exception as exc:  # noqa: BLE001 - no nvidia-smi: say so, a silent stop would read as "clean"
             print(f"measuring_lock: GPU contamination watch disabled ({type(exc).__name__}: {exc})",
                   file=sys.stderr, flush=True)
@@ -140,6 +143,8 @@ def _watch_foreign(what, stop, seen):
                 print(msg, file=sys.stderr, flush=True)
                 with open(LOCKDIR / "contamination.log", "a") as f:
                     f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+        if stop.wait(2.0):
+            return
 
 
 @contextlib.contextmanager
@@ -188,15 +193,16 @@ def measuring(what):
 if __name__ == "__main__":
     if sys.argv[1:] == ["check"]:
         h = holders()
-        if not h and not _nested() and (LOCKDIR / "gpu.lock").exists():  # round-2 K8: the check-then-act window
+        if not _nested() and (LOCKDIR / "gpu.lock").exists():  # round-2 K8: the check-then-act window
             fd = os.open(LOCKDIR / "gpu.lock", os.O_RDONLY | os.O_NOFOLLOW)
             try:
                 # Build checks are readers: parallel Make targets may check concurrently. Measurements take LOCK_EX,
                 # so a shared nonblocking lock still refuses every real measurement without build-vs-build false hits.
                 fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
                 fcntl.flock(fd, fcntl.LOCK_UN)
+                h = []  # free flock: no measurement runs, so a marker is a dead holder's whose PID was reused
             except BlockingIOError:
-                h = [("?", "lock held (holder not yet registered)")]
+                h = h or [("?", "lock held (holder not yet registered)")]
             finally:
                 os.close(fd)
         if h:

@@ -111,12 +111,13 @@ def build(model, recipe: dict, gptq, rotate: bool, aq: bool, gptq_bits: int = 4,
                     raise SystemExit(f"no GPTQ file for spec {spec}")
                 if f"{key}.qcodes" in f.keys():  # 5.2d variant files: uint8 codes [K, N], w = s * q + off
                     q = f.get_tensor(f"{key}.qcodes").float()
-                    g = 64
+                    g = int((f.metadata() or {}).get("group", "64"))  # tools/calibrate_gptq_w4_mlp.py defaults to 128
                     w_eff = (q * f.get_tensor(f"{key}.scales").float().repeat_interleave(g, 0)
                              + f.get_tensor(f"{key}.offsets").float().repeat_interleave(g, 0)).t()
                 elif f"{key}.qweight" in f.keys():
                     w_eff = dequantize_weight(f.get_tensor(f"{key}.qweight"), f.get_tensor(f"{key}.scales"),
-                                              f.get_tensor(f"{key}.offsets"), gptq_bits, 64).t().to(dev)
+                                              f.get_tensor(f"{key}.offsets"), gptq_bits,
+                                              int((f.metadata() or {}).get("group", "64"))).t().to(dev)
                 else:
                     raise SystemExit(f"no GPTQ weights for {key} in spec {spec}")
             elif spec.startswith("w") and spec.endswith("rtn"):
@@ -130,8 +131,11 @@ def build(model, recipe: dict, gptq, rotate: bool, aq: bool, gptq_bits: int = 4,
     # tied embedding + head: ONE W8 copy in the engine (lookup and head read the same matrix), so one spec, "head"
     hs = recipe.get("head", "w8")
     if hs != "fp":
+        hbits = hs[1:-3] if hs.endswith("rtn") else hs[1:]  # "w6" == "w6rtn": the head is always RTN
+        if not (hs.startswith("w") and hbits.isdigit()):
+            raise SystemExit(f"unknown head spec {hs} (fp, w8, w6, w5, w4rtn, ...)")
         emb = model.model.embed_tokens.weight
-        q = torch.cat([rtn(emb.data[i:i + 16384].float(), int(hs[1:])) for i in range(0, emb.shape[0], 16384)])
+        q = torch.cat([rtn(emb.data[i:i + 16384].float(), int(hbits)) for i in range(0, emb.shape[0], 16384)])
         emb.data.copy_(q)
         assert model.lm_head.weight.data_ptr() == emb.data_ptr(), "head must stay tied to the embedding"
     return model

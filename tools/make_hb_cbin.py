@@ -101,10 +101,13 @@ def main():
                 continue
             f = files[spec]
             key = f"model.layers.{i}.{path}"
-            meta_bits = int(f.metadata().get("bits", "4"))
-            bm = json.loads(f.metadata().get("bits_map", "{}"))
+            md = f.metadata() or {}  # a safetensors file may carry no metadata at all
+            meta_bits = int(md.get("bits", "4"))
+            bm = json.loads(md.get("bits_map", "{}"))
             bits = bm.get(p, meta_bits)
-            group = int(f.metadata().get("group", "64"))
+            group = int(md.get("group", "64"))
+            if bits not in (4, 5, 6):
+                raise SystemExit(f"{key}: unsupported bits {bits} (4, 5, 6)")
             s, o = f.get_tensor(f"{key}.scales"), f.get_tensor(f"{key}.offsets")
             if f"{key}.qcodes" in f.keys():
                 q = f.get_tensor(f"{key}.qcodes")  # [K, N] uint8
@@ -118,6 +121,9 @@ def main():
                                  f"codes {tuple(q.shape)} at group {group}")
             if int(q.max()) >= 2 ** bits:
                 raise SystemExit(f"{key}: code {int(q.max())} exceeds {bits} bits")
+            base_lin = linears.get(f"layers.{i}.{p}")  # a same-named tensor of another model must not resize it
+            if base_lin is None or tuple(q.shape) != (base_lin["k"], base_lin["n"]):
+                raise SystemExit(f"{key}: codes {tuple(q.shape)} do not match the base linear [k, n]")
             replaced[f"layers.{i}.{p}"] = (bits, q, s, o, group)
     # PREREG_SH6: "sh_rtn": BITS re-quantises the MoE shared expert (sh_gate / sh_up / sh_down of every layer) by RTN,
     # group 64, asymmetric, from the fp checkpoint --source (rtn_codes, the head rule). Unrotated bases only: the fp
@@ -126,6 +132,8 @@ def main():
         if h["config"].get("hadamard"):
             raise SystemExit("sh_rtn: base is rotated (hadamard) - RTN from the fp checkpoint would be in the wrong basis")
         sb = int(recipe["sh_rtn"])
+        if sb not in (4, 5, 6):
+            raise SystemExit(f"sh_rtn: unsupported bits {sb} (4, 5, 6)")
         wm = json.load(open(os.path.join(a.source, "model.safetensors.index.json")))["weight_map"]
         opened = {}
         for i in range(h["config"]["layers"]):
@@ -161,6 +169,8 @@ def main():
             replaced["lm_head"] = (bits, q, s, o, group)
         else:
             hb = int(head_spec[1:])
+            if hb not in (4, 5, 6):
+                raise SystemExit(f"head {head_spec!r}: unsupported bits {hb} (4, 5, 6)")
             src = a.source
             idx = os.path.join(src, "model.safetensors")
             if not os.path.exists(idx):  # sharded checkpoint (e.g. Qwen2.5-3B): shard holding the embedding
@@ -171,6 +181,10 @@ def main():
             # stores a separately quantised lm_head (tied_embeddings false: its own W4 head linear, replaced here)
             if not (h["config"].get("tied_embeddings") or h["config"].get("tie_embeddings")):
                 raise SystemExit("head RTN re-quantisation implemented for tied models only; use an external head file")
+            if not json.load(open(os.path.join(src, "config.json"))).get("tie_word_embeddings"):
+                raise SystemExit(f"{src}: source is not tied - its embedding table is not the head")
+            if tuple(W.shape) != (linears["lm_head"]["n"], linears["lm_head"]["k"]):
+                raise SystemExit(f"source embedding {tuple(W.shape)} does not match the base head [n, k]")
             q, s, o = rtn_codes(W, hb)
             replaced["lm_head"] = (hb, q, s, o, 64)
     for name, t in h["tensors"].items():

@@ -63,6 +63,23 @@ static void checked_fclose(FILE* f, const char* what) {
     if (fclose(f) != 0) throw std::runtime_error(std::string("failed to close ") + what);
 }
 
+// One line of whitespace-separated token ids; anything else on it (an id out of int32 range, a stray word) is an error,
+// not the end of the list (`1 999999999999999999 2` used to become the prompt {1}).
+static std::vector<int32_t> parse_ids(std::istream& a, const char* what) {
+    std::vector<int32_t> ids;
+    for (int32_t t; !(a >> std::ws).eof(); ids.push_back(t))
+        if (!(a >> t)) throw std::runtime_error(std::string(what) + ": not a list of int32 token ids");
+    return ids;
+}
+
+// Logits row `off` of an oracle's .f32 blob of V-float rows; the blob must hold all of it (a negative or past-the-end
+// offset, or a truncated .f32, read outside the buffer).
+static const float* oracle_row(const std::string& blob, int V, const cj::Value& off) {
+    const long long r = off.i();
+    if (V < 1 || r < 0 || (size_t)r >= blob.size() / 4 / V) throw std::runtime_error("oracle: logits row outside the .f32");
+    return (const float*)blob.data() + (size_t)r * V;
+}
+
 static int argmax(const std::vector<float>& v, size_t off, int V) {
     int b = 0;
     for (int i = 1; i < V; ++i) if (v[off + i] > v[off + b]) b = i;
@@ -72,7 +89,6 @@ static int argmax(const std::vector<float>& v, size_t off, int V) {
 static int test(const std::string& model, const std::string& oracle) {
     const cj::Value o = cj::parse(slurp(oracle + ".json"));
     const std::string blob = slurp(oracle + ".f32");
-    const float* ref = (const float*)blob.data();
     const int V = o["vocab"].i32();
     int failures = 0;
     for (int graphs = 0; graphs < 2; ++graphs) {
@@ -84,7 +100,8 @@ static int test(const std::string& model, const std::string& oracle) {
             for (auto& t : c["prompt"].arr) prompt.push_back(t.i32());
             eng.reset(0);
             std::vector<float> lg = eng.prefill(0, prompt, 16);
-            const float* r = ref + (size_t)c["prefill_logits"].i() * V;
+            if (lg.size() != (size_t)V) throw std::runtime_error("oracle vocab != model vocab");
+            const float* r = oracle_row(blob, V, c["prefill_logits"]);
             size_t diff = 0;
             float maxd = 0;
             for (int i = 0; i < V; ++i) if (lg[i] != r[i]) { ++diff; maxd = std::fmax(maxd, std::fabs(lg[i] - r[i])); }
@@ -95,7 +112,7 @@ static int test(const std::string& model, const std::string& oracle) {
                 if (tok != toks[s].i32()) { mismatch_at = (int)s; break; }
                 if (s < c["step_logits"].arr.size()) {
                     std::vector<float> sl = eng.step({{0, {tok}}});
-                    const float* rs = ref + (size_t)c["step_logits"][s].i() * V;
+                    const float* rs = oracle_row(blob, V, c["step_logits"][s]);
                     for (int i = 0; i < V; ++i) step_diff += sl[i] != rs[i];
                     tok = argmax(sl, 0, V);
                 } else {
@@ -125,8 +142,7 @@ static std::vector<std::vector<int32_t>> read_prompts(const std::string& path) {
     std::vector<std::vector<int32_t>> ps;
     for (std::string line; std::getline(fin, line);) {
         std::istringstream a(line);
-        std::vector<int32_t> ids;
-        for (int32_t t; a >> t;) ids.push_back(t);
+        std::vector<int32_t> ids = parse_ids(a, path.c_str());
         if (!ids.empty()) ps.push_back(ids);
     }
     if (ps.empty()) throw std::runtime_error("no prompts in " + path);
@@ -244,7 +260,7 @@ static int session(const std::string& model, int n_slots, int max_len) {
     Engine eng(model, n_slots, max_len, 512, 0, expert_gpu_mb());
     auto now = [] { return std::chrono::steady_clock::now(); };
     auto sec = [](auto a, auto b) { return std::chrono::duration<double>(b - a).count(); };
-    auto ids_of = [](std::istringstream& a) { std::vector<int32_t> v; for (int32_t t; a >> t;) v.push_back(t); return v; };
+    auto ids_of = [](std::istringstream& a) { return parse_ids(a, "session"); };
     printf("READY\n");
     fflush(stdout);
     for (std::string line; std::getline(std::cin, line);) {
@@ -287,13 +303,18 @@ static int session(const std::string& model, int n_slots, int max_len) {
             }
             const auto t0 = now();
             std::vector<int32_t> last(k);
-            for (int s = 0; s < k; ++s) last[s] = argmax_host(eng.prefill(s, ps[s]));
+            for (int s = 0; s < k; ++s) {
+                const std::vector<float> lg = eng.prefill(s, ps[s]);
+                if (gate_digest_on()) dig = fnv1a64(lg.data(), lg.size() * 4, dig);  // as G: every prefill row, in slot order
+                last[s] = argmax_host(lg);
+            }
             t.push_back(sec(t0, now()));
             tok.insert(tok.end(), last.begin(), last.end());
             for (int i = 1; i < n; ++i) {
                 std::vector<std::pair<int, int32_t>> b;
                 for (int s = 0; s < k; ++s) b.push_back({s, last[s]});
                 last = eng.step_greedy(b);
+                if (gate_digest_on()) dig = eng.logits_digest(k, dig);  // and every decode pass's k rows
                 t.push_back(sec(t0, now()));
                 tok.insert(tok.end(), last.begin(), last.end());
             }
@@ -451,7 +472,6 @@ static int decodeprof(const std::string& model, int context, int tg) {
 static int chunkcheck(const std::string& model, const std::string& oracle) {
     const cj::Value o = cj::parse(slurp(oracle + ".json"));
     const std::string blob = slurp(oracle + ".f32");
-    const float* ref = (const float*)blob.data();
     const int V = o["vocab"].i32();
     Engine eng(model, 1, test_max_len(), 512, 0, expert_gpu_mb());
     int agree = 0, n = 0;
@@ -462,7 +482,8 @@ static int chunkcheck(const std::string& model, const std::string& oracle) {
         for (auto& t : c["prompt"].arr) prompt.push_back(t.i32());
         eng.reset(0);
         const std::vector<float> lg = eng.prefill(0, prompt, 512);
-        const float* r = ref + (size_t)c["prefill_logits"].i() * V;
+        if (lg.size() != (size_t)V) throw std::runtime_error("oracle vocab != model vocab");
+        const float* r = oracle_row(blob, V, c["prefill_logits"]);
         int a = 0, b = 0;
         double mr = -1e30, mo = -1e30, zr = 0, zo = 0, kl = 0;
         for (int i = 0; i < V; ++i) {
@@ -762,7 +783,7 @@ static int specfixed(const std::string& model, const std::string& dmodel, const 
     auto ms = [](clk::time_point a) { return std::chrono::duration<double, std::milli>(clk::now() - a).count(); };
     std::vector<long> hist(K + 1, 0);
     double t_plain = 0, t_spec = 0, t_draft = 0, t_verify = 0;
-    long n_tok = 0, passes = 0, identical = 0, n_prompts = 0;
+    long n_tok = 0, n_dec = 0, passes = 0, identical = 0, n_prompts = 0;  // n_dec: tokens after the first (the timed ones)
     for (auto& pr : P["prompts"].arr) {
         std::vector<int32_t> ids;
         for (auto& t : pr["ids"].arr) ids.push_back(t.i32());
@@ -814,13 +835,14 @@ static int specfixed(const std::string& model, const std::string& dmodel, const 
         const bool same = out == plain;
         identical += same; ++n_prompts;
         t_plain += tp; t_spec += ts; t_draft += p_draft; t_verify += p_verify; n_tok += (long)out.size(); passes += p_passes;
+        n_dec += (long)out.size() - 1;  // both timers start after the first token (as lookup / draftspec count)
         printf("{\"prompt\": %ld, \"tokens\": %zu, \"plain_ms\": %.2f, \"spec_ms\": %.2f, \"passes\": %ld, \"accepted\": %ld, "
                "\"draft_ms\": %.2f, \"verify_ms\": %.2f, \"identical\": %s}\n", n_prompts - 1, out.size(), tp, ts, p_passes,
                p_acc, p_draft, p_verify, same ? "true" : "false");
     }
     printf("{\"summary\": true, \"K\": %d, \"prompts\": %ld, \"identical\": %ld, \"tokens\": %ld, \"plain_tok_s\": %.2f, "
            "\"spec_tok_s\": %.2f, \"speedup\": %.3f, \"passes\": %ld, \"draft_ms_per_pass\": %.3f, \"verify_ms_per_pass\": %.3f, "
-           "\"hist\": [", K, n_prompts, identical, n_tok, n_tok / t_plain * 1e3, n_tok / t_spec * 1e3, t_plain / t_spec,
+           "\"hist\": [", K, n_prompts, identical, n_tok, n_dec / t_plain * 1e3, n_dec / t_spec * 1e3, t_plain / t_spec,
            passes, t_draft / passes, t_verify / passes);
     for (int i = 0; i <= K; ++i) printf("%s%ld", i ? ", " : "", hist[i]);
     printf("]}\n");
@@ -1017,6 +1039,7 @@ static int greedydump(const std::string& model, const std::string& out, const st
 // batchprof model B passes [out.txt]: serving decode with B concurrent users (distinct prompts, ctx CARTHAGE_CTX each, default 300),
 // one token per user per pass via step_greedy; every pass timed (pass latency == per-user token latency); MoE timers.
 static int batchprof(const std::string& model, int B, int passes, const char* out) {
+    if (passes < 1) throw std::runtime_error("batchprof: passes >= 1");
     const int LEN = getenv("CARTHAGE_CTX") ? atoi(getenv("CARTHAGE_CTX")) : 300;  // per-user context (default 300)
     if (!getenv("CARTHAGE_CTX")) fprintf(stderr, "batchprof: CARTHAGE_CTX unset, using the default context 300\n");
     Engine eng(model, B, test_max_len(), 512, 0, expert_gpu_mb());
@@ -1192,17 +1215,24 @@ static int cpuexp(const std::string& model, const std::string& mode, int passes,
 // row scores the next continuation token. Output per line: sum log-prob, number of tokens, 1 if every continuation token
 // is the greedy argmax (exact-match) else 0.
 static int llscore(const std::string& model, const std::string& items, const std::string& out) {
+    std::ifstream fin(items);
+    if (!fin) throw std::runtime_error("cannot open " + items);  // before the output is truncated
     Engine eng(model, 1, test_max_len(), 512, 0, expert_gpu_mb());
     const int V = eng.config().vocab;
-    std::ifstream fin(items);
-    FILE* f = checked_fopen(out, "w");
+    const std::string tmp = out + ".tmp";  // round-2: a malformed line part-way never truncates an earlier output
+    FILE* f = checked_fopen(tmp, "w");
     std::string line;
     while (std::getline(fin, line)) {
         const size_t bar = line.find('|');
-        if (bar == std::string::npos) continue;
+        if (bar == std::string::npos) {
+            if (line.find_first_not_of(" \t\r") == std::string::npos) continue;  // blank line
+            throw std::runtime_error("llscore: item line without \"|\"");
+        }
         std::vector<int32_t> ctx, cont;
-        { std::istringstream a(line.substr(0, bar)); for (int32_t t; a >> t;) ctx.push_back(t); }
-        { std::istringstream b(line.substr(bar + 1)); for (int32_t t; b >> t;) cont.push_back(t); }
+        { std::istringstream a(line.substr(0, bar)); ctx = parse_ids(a, "llscore context"); }
+        { std::istringstream b(line.substr(bar + 1)); cont = parse_ids(b, "llscore continuation"); }
+        for (int32_t t : cont)  // the last one only indexes the scored row: the engine's token check never sees it
+            if (t < 0 || t >= V) throw std::runtime_error("llscore: continuation token id out of range");
         if (ctx.empty() || cont.empty()) { fprintf(f, "nan 0 0\n"); continue; }
         eng.reset(0);
         if (ctx.size() > 1) eng.prefill(0, std::vector<int32_t>(ctx.begin(), ctx.end() - 1));
@@ -1230,7 +1260,8 @@ static int llscore(const std::string& model, const std::string& items, const std
         if (gate_digest_on()) fprintf(f, "%.6f %zu %d %016llx\n", lp, cont.size(), all_greedy, (unsigned long long)dig);
         else fprintf(f, "%.6f %zu %d\n", lp, cont.size(), all_greedy);
     }
-    fclose(f);
+    checked_fclose(f, "llscore output");
+    if (std::rename(tmp.c_str(), out.c_str()) != 0) throw std::runtime_error("llscore: cannot rename " + tmp + " to " + out);
     return 0;
 }
 
@@ -1239,8 +1270,16 @@ static int llscore(const std::string& model, const std::string& items, const std
 // reps timed runs after one warm-up is printed per length (and the minimum).
 static int prefillprof(const std::string& model, const std::string& lens, int reps, int chunk) {
     std::vector<int> L;
-    { std::stringstream ss(lens); std::string t; while (std::getline(ss, t, ',')) L.push_back(atoi(t.c_str())); }
-    if (L.empty() || reps < 1 || chunk < 1) throw std::runtime_error("prefillprof: non-empty lengths, reps >= 1, chunk >= 1");
+    std::stringstream ss(lens);
+    for (std::string t; std::getline(ss, t, ',');) {
+        std::istringstream a(t);
+        int v = 0;
+        if (!(a >> v) || !(a >> std::ws).eof()) v = 0;  // "16junk" / outside int: invalid (atoi took a prefix, or UB)
+        L.push_back(v);
+    }
+    if (L.empty() || reps < 1 || chunk < 1 || *std::min_element(L.begin(), L.end()) < 1 ||
+        *std::max_element(L.begin(), L.end()) > INT_MAX - 8)
+        throw std::runtime_error("prefillprof: non-empty lengths >= 1, reps >= 1, chunk >= 1");
     const int Lmax = *std::max_element(L.begin(), L.end());
     Engine eng(model, 1, std::max(test_max_len(), Lmax + 8), 512, 0, expert_gpu_mb());
     std::vector<int32_t> ids;
@@ -1285,7 +1324,27 @@ static int prefillprof(const std::string& model, const std::string& lens, int re
 static int servesim(const std::string& model, const std::string& trace, int slots, const std::string& out) {
     struct Req { double arr; int plen, olen, slot = -1, done = 0; double admit = -1, first = -1, fin = -1; int32_t next = 0; };
     std::vector<Req> R;
-    { std::ifstream f(trace); double a; int pl, ol; while (f >> a >> pl >> ol) { Req r; r.arr = a; r.plen = pl; r.olen = ol; R.push_back(r); } }
+    {
+        std::ifstream f(trace);
+        if (!f) throw std::runtime_error("cannot open " + trace);
+        size_t n = 0;
+        for (std::string line; std::getline(f, line);) {  // a malformed line used to end the trace silently
+            std::istringstream l(line);
+            Req r;
+            ++n;
+            if ((l >> std::ws).eof()) continue;
+            if (!(l >> r.arr >> r.plen >> r.olen) || !(l >> std::ws).eof())
+                throw std::runtime_error("servesim: trace line " + std::to_string(n) + " is not \"arrival_ms prompt_len out_len\"");
+            R.push_back(r);
+        }
+        if (R.empty()) throw std::runtime_error("servesim: empty trace " + trace);
+    }
+    // admission is in file order, so arrivals must be sorted; prompt[:-1] is prefilled and out_len tokens are decoded
+    for (size_t i = 0; i < R.size(); ++i)
+        if (R[i].plen < 2 || R[i].olen < 1 || R[i].plen > (1 << 20) || R[i].olen > (1 << 20) ||  // round-2: no int overflow
+            !(R[i].arr >= (i ? R[i - 1].arr : 0.0)))
+            throw std::runtime_error("servesim: trace line " + std::to_string(i + 1) +
+                                     ": need 2 <= prompt_len <= 2^20, 1 <= out_len <= 2^20, arrival_ms >= 0 and non-decreasing");
     int maxp = 0;
     for (auto& r : R) maxp = std::max(maxp, r.plen + r.olen);
     Engine eng(model, slots, std::max(test_max_len(), maxp + 8), 512, 0, expert_gpu_mb());

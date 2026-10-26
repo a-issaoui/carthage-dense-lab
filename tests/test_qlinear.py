@@ -231,3 +231,56 @@ def test_cpu_qlinear_matches_reference(M, K, N, use_bias):
     y_gpu = carthage_qlinear.qlinear(x.half().cuda(), qw.cuda(), s.cuda(), off.cuda(),
                                      bias.half().cuda() if use_bias else None, 4, 128).float().cpu()
     assert F.cosine_similarity(y.flatten(), y_gpu.flatten(), dim=0) > 0.999
+
+
+def test_cpu_to_cpu_layout_rejects_misshaped_scales():
+    """Red-team 15.1: scales / offsets were read as [K/group, N] without a shape check (an out-of-bounds host read
+    for an undersized tensor)."""
+    import carthage_cpu
+    qw = torch.zeros(1024 // 8, 256, dtype=torch.int32)
+    good = torch.ones(8, 256, dtype=torch.float16)
+    for s, o in ((torch.ones(1, dtype=torch.float16),) * 2, (good, torch.ones(1, dtype=torch.float16)),
+                 (good.t().contiguous(),) * 2, (good, torch.empty(0, dtype=torch.float16))):
+        with pytest.raises(RuntimeError, match="scales/offsets"):
+            carthage_cpu.to_cpu_layout(qw, s, o, 128)
+    with pytest.raises(RuntimeError, match="qweight"):
+        carthage_cpu.to_cpu_layout(qw.flatten(), good, good, 128)
+    carthage_cpu.to_cpu_layout(qw, good, -8 * good, 128, True)  # the valid shape still converts
+
+
+def test_qlinear_bindings_reject_degenerate_shapes():
+    """Red-team 15.12: K = 0 passed K % 64 == 0 and divided by zero (SIGFPE). 15.14: a 3-D asum passed the [M, K/64]
+    check and the kernel's flat stride read row 0's extra value as row 1's sum."""
+    with pytest.raises(RuntimeError, match="positive multiple of 64"):
+        carthage_qlinear.quantize_per_token(torch.empty(1, 0, dtype=torch.half, device="cuda"), False)
+    a = torch.zeros(2, 16, dtype=torch.int32, device="cuda")
+    xs = torch.ones(2, 1, device="cuda")
+    qw = torch.zeros(8, 8, dtype=torch.int32, device="cuda")
+    sc = torch.ones(1, 8, dtype=torch.half, device="cuda")
+    with pytest.raises(RuntimeError, match="xs/asum"):
+        carthage_qlinear.qlinear_q(a, xs, torch.zeros(2, 1, 2, dtype=torch.int32, device="cuda"), qw, sc, None, None, 4, 64)
+    carthage_qlinear.qlinear_q(a, xs, torch.zeros(2, 1, dtype=torch.int32, device="cuda"), qw, sc, None, None, 4, 64)
+
+
+def test_moe_and_mla_bindings_reject_short_operands():
+    """Red-team 15.2 / 15.8: moe_down did not check meta's length, moe_combine not w's; 15.7: mla_cache_write /
+    mla_attention never checked sin; 15.15: moe_route allocated its [M, E] outputs before rejecting E / k."""
+    i32 = dict(dtype=torch.int32, device="cuda")
+    a, xs, asum = torch.zeros(1, 16, **i32), torch.ones(1, 1, device="cuda"), torch.zeros(1, 1, **i32)
+    buf, offs = torch.zeros(1, 64, dtype=torch.uint8, device="cuda"), [0] * 9
+    with pytest.raises(RuntimeError, match="meta size"):
+        carthage_qlinear.moe_down(a, xs, asum, buf, offs, torch.zeros(0, **i32), 8, 1, 1, 64, 64, 64)
+    with pytest.raises(RuntimeError, match="routing weight"):
+        carthage_qlinear.moe_combine(torch.zeros(1, 8, device="cuda"), torch.zeros(0, device="cuda"),
+                                     torch.zeros(5, **i32), 1, torch.zeros(1, 8, device="cuda"))
+    hh = lambda *s: torch.zeros(*s, dtype=torch.half, device="cuda")  # noqa: E731
+    l64 = lambda n: torch.zeros(n, dtype=torch.long, device="cuda")  # noqa: E731
+    with pytest.raises(RuntimeError, match="cos/sin"):
+        carthage_qlinear.mla_cache_write(hh(1, 64), hh(1, 96), hh(16, 32), hh(1), l64(1), l64(1), hh(1, 16, 96), False)
+    with pytest.raises(RuntimeError, match="cos/sin"):
+        carthage_qlinear.mla_attention(hh(1, 2, 96), hh(16, 32), hh(1), hh(1, 16, 96), hh(2, 64, 64), hh(2, 64, 64),
+                                       l64(1), l64(1), 0.1, False)
+    for E, k in ((513, 1), (4, 0), (4, 5)):
+        with pytest.raises(RuntimeError, match="1 <= k <= E"):
+            carthage_qlinear.moe_route(hh(2, 8), hh(E, 8), k, False, 1.0)
+    assert carthage_qlinear.moe_route(torch.randn(2, 8, device="cuda").half(), hh(4, 8), 2, True, 1.0)[1].shape == (2, 2)

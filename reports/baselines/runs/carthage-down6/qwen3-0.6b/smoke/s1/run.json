@@ -1,0 +1,70 @@
+{
+ "engine": "carthage-down6",
+ "cell": "qwen3-0.6b",
+ "workload": "smoke",
+ "tag": "s1",
+ "cfg": {
+  "env": {
+   "CARTHAGE_PAIR_SILUFUSE": "1",
+   "CARTHAGE_O_RESFUSE": "1",
+   "CARTHAGE_D_RESFUSE": "1",
+   "CARTHAGE_HEAD_ARGMAX": "1",
+   "CARTHAGE_TRW1": "1"
+  },
+  "max_len": 1024
+ },
+ "runs": "3",
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13-down6.cbin",
+ "argv": [
+  "run.py",
+  "carthage-down6",
+  "qwen3-0.6b",
+  "smoke",
+  "s1",
+  "{}"
+ ],
+ "start": 1792980982.466218,
+ "identity": {
+  "python": "/usr/bin/python3",
+  "python_sha256": "92747de3ba7d9636765a2643bdaf1ac569a7c1df4edef68e315bd0fb567d5107",
+  "carthage_bin": "build/carthage-native",
+  "carthage_bin_sha256": "bdc577670fc69ed1823c88604bd1bb5f864a787c226772489bb149ffe14c488c",
+  "git": "a1deae097423c36272cd600bea840157e25fbeaf",
+  "git_status": "M .gitignore"
+ },
+ "artifact_sha256": {
+  "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13-down6.cbin": "cec41835c6d101befb10654246e12999d0941b177d46aa9fd4b3f5502d13636f"
+ },
+ "reference_manifest_sha256": "6dd169be112d8c1f15308fd2880bd510087326c710fb9c66ef7eae05bd462060",
+ "system": {
+  "driver": "610.57.04",
+  "kernel": "6.12.0-211.47.1.el10_2.x86_64",
+  "governor": "powersave",
+  "gpu_clocks": "1785 MHz, 6001 MHz, [N/A]",
+  "ac": "1",
+  "epp": "performance",
+  "cap_mib": 3400.0,
+  "cap_judged_mib": 3400.0,
+  "cap_declared": "3400",
+  "env": {
+   "VRAM_KILL_MB": "3400",
+   "CARTHAGE_GPU_LOCK_HELD": "285593"
+  }
+ },
+ "cooldown": {
+  "waited_s": 0.0,
+  "cpu_c": 67.0,
+  "gpu_c": 50.0
+ },
+ "idle_vram_mib": 20,
+ "thermalctl_before": "mode=gpu-active cap=3400MHz cpu=67.0C gpu=50C gpuP=9.1W rapl=30/35W prochot=off ac=1 updated=1792980983",
+ "rc": 0,
+ "seconds": 0.9,
+ "kv_cache": "fp16",
+ "thermalctl_after": "mode=gpu-active cap=3400MHz cpu=62.0C gpu=50C gpuP=9.0W rapl=30/35W prochot=off ac=1 updated=1792980984",
+ "peak_vram_total_mib": 715,
+ "peak_vram_over_idle_mib": 695,
+ "over_cap": false,
+ "foreign_gpu_pids": [],
+ "smoke_verdict": "driver.jsonl: PASS  GEN ref-nll 0.819 (limit 1.864)  consumed=256"
+}

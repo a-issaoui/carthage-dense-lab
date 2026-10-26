@@ -1,0 +1,116 @@
+# Carthage vs llama.cpp vs vLLM: Qwen3-0.6B on a GTX 1650
+
+Measured 2026-10-25/26 with `bench/baselines` (the Phase 3 harness from the historical repository, copied and
+hardened here). Everything below comes from the run directories under `reports/baselines/runs`, the perplexity files
+under `reports/baselines/ppl`, `gsm8k/results*.json` and `tier_claims.json`; `python3 bench/baselines/analyze.py`
+reprints the speed and perplexity rows. Hardware: GTX 1650 (sm_75, 4 GB), VRAM cap 3,400 MiB (rows above it are
+rejected), measuring lock held, cool-down between runs.
+
+## Engines and artifacts
+
+| Row | Engine | Weights | File MB | KV cache |
+| --- | --- | --- | --- | --- |
+| `carthage` | Carthage (recommended `gu128safe13`) | mixed W4/W8, INT8 activations | 498 | fp16; `kv8v` = INT8 V (the `CARTHAGE_KV8V=auto` choice at ≥ 2,048) |
+| `carthage-down6` | Carthage quality option | W6 down projections | 520 | fp16 |
+| `carthage-all5h6` | r52d recipe | W5 everywhere, W6 head | 434 | fp16 |
+| `carthage-v6d6k6h6` | r52d recipe | W6 v/down/k, W6 head | 415 | fp16 |
+| `carthage-all6h6` | r52d recipe | W6 everywhere, W6 head | 489 | fp16 |
+| `llamacpp-q4km` / `q5km` / `q8_0` | llama.cpp (pinned build) | GGUF K-quants | 397 / 444 / — | fp16 |
+| `vllm` | vLLM 0.32 (0.30 for W1 cross-check) | fp16 | — | fp16 |
+
+The fp32 reference (`reference/qwen3-0.6b`) runs the HF checkpoint in fp32: perplexity 19.4499 on the 40 × 512
+WikiText-2 chunks (second half of each chunk scored, 10,200 tokens).
+
+## Speed (decode tok/s, greedy, 128 generated tokens; ranges are min-max over runs)
+
+| Row | 512 prompt | 2,048 | 4,096 | TTFT 512 | 4 users | 8 users | Peak MiB (W1) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| carthage | **333.1** | 246.1 (kv8v **259.6**) | 178.4 (kv8v **202.6**) | 111 ms | **742** | **1,000** | 695 |
+| carthage-down6 | 313.5 | 234.4 | 172.0 | 113 ms | 725 | 979 | 715 |
+| carthage-all5h6 | 252.6 | — | — | 115 ms | — | — | 637 |
+| carthage-v6d6k6h6 | 271.6 | — | — | 114 ms | — | — | 615 |
+| carthage-all6h6 | 236.1 | — | — | 117 ms | — | — | 689 |
+| llamacpp-q4km | 152.1 | 109.8 | 80.1 | 526 ms | 248 | 292 | 595 |
+| llamacpp-q5km | 148.0 | 107.8 | 79.3 | 527 ms | — | — | 641 |
+| llamacpp-q8_0 | 120.0 | 92.9 | 70.7 | 532 ms | — | — | 827 |
+| vllm | 84.1 | 46.3 | 28.9 | 1,506 ms | 15.7 | 29.3 | 2,671 |
+
+- Every Carthage row is faster than every llama.cpp row at 512 tokens: 2.2x Q4_K_M for the default, 1.7x Q5_K_M for
+  `all5h6`, 2.0x Q8_0 for `all6h6`. TTFT is 4.7x lower than llama.cpp.
+- The 333 tok/s here against Phase 3's 192 is the artifact, not the harness: Phase 3 measured the older
+  `gptq-had-v8` artifact; the historical tree had already reached 313 on this one.
+- vLLM batching on sm_75: one sequence runs at 9.7 ms/step, two or more at about 240 ms/step, which is why its
+  4/8-user aggregate is below its single-user rate. That is a vLLM slow path on this GPU, not a harness fault; an
+  `enforce_eager` probe is still to be run, so the vLLM batch rows are reported but not used for any claim.
+- The r52d tiers (`all5h6`, `v6d6k6h6`, `all6h6`) were measured at W1 only; the long-context and batch cells are open.
+
+## Quality
+
+### Perplexity (harness tokens; llama.cpp rows use llama-perplexity's own figure on the same chunks)
+
+| Row | ppl | vs fp32 |
+| --- | --- | --- |
+| vllm (fp16) | 19.4500 | +0.00% |
+| llamacpp-q8_0 | 19.4075 | −0.22% |
+| carthage-all6h6 | 19.5286 | **+0.40%** |
+| carthage-all5h6 | 19.6687 | **+1.13%** |
+| carthage-v6d6k6h6 | 19.8670 | +2.14% |
+| llamacpp-q5km | 19.9381 | +2.51% |
+| carthage-down6 | 20.0643 | +3.16% |
+| carthage | 20.2075 | +3.90% (kv8v +3.97%) |
+| llamacpp-q4km | 20.2872 | +4.30% |
+
+fp16 vs bf16: the checkpoint is bf16, sm_75 has no bf16 arithmetic, and the fp16 vLLM row lands on the fp32
+reference to four digits, so fp16 compute is the right base on this GPU and costs nothing measurable.
+
+### GSM8K (set C, 500 items, 4-shot, greedy, 256 tokens; Δ and 95% paired bootstrap CI)
+
+| Row | Accuracy | vs vLLM fp16 | vs Carthage default |
+| --- | --- | --- | --- |
+| vllm r2 (in cap, 2,317 MiB) | 41.4% | — | |
+| llamacpp-q8_0 | 41.0% | −0.4 [−2.8, +1.8] | +6.6 [+2.4, +10.8] |
+| llamacpp-q5km | 41.0% | −0.4 [−4.0, +3.2] | +6.6 [+2.6, +10.6] |
+| carthage-all5h6 | 39.6% | −1.8 [−5.6, +2.0] | **+5.2 [+1.2, +9.4]** |
+| carthage-all6h6 | 39.0% | −2.4 [−5.4, +0.6] | **+4.6 [+0.6, +8.6]** |
+| carthage-v6d6k6h6 | 38.4% | −3.0 [−7.0, +1.0] | +4.0 [−0.2, +8.2] |
+| carthage-down6 | 35.0% | −6.4 [−10.2, −2.4] | +0.6 [−3.0, +4.2] |
+| llamacpp-q4km | 35.0% | −6.4 [−10.8, −2.4] | +0.6 [−3.6, +5.0] |
+| carthage (default) | 34.4% | −7.0 [−10.8, −3.2] | |
+| carthage fp16 activations | 33.4% | −8.0 [−12.0, −4.0] | |
+
+vLLM r1 (41.4%) went over the cap (3,709 MiB at gpu util 0.75) and is rejected; r2 at util 0.65 stayed at 2,317 MiB
+and produced the same 207 / 500 answers.
+
+### Tier claims against llama.cpp (docs/GATES.md section 3, `tier_claims.json`)
+
+Perplexity: paired per-chunk bootstrap of Δ mean NLL (Carthage − llama.cpp); a tier is "at or below" when the upper
+CI is ≤ +0.005 nats. The llama.cpp per-token NLL comes from its KL-divergence base file, whose harness perplexity is
+about 0.8% *lower* than llama-perplexity's own, so this comparison leans toward llama.cpp. GSM8K: lower CI of Δ
+≥ −3.0 points.
+
+| Carthage | llama.cpp | Δ NLL [95% CI] | ppl rule | Δ GSM8K [95% CI] | GSM8K rule |
+| --- | --- | --- | --- | --- | --- |
+| carthage | Q4_K_M | +0.0045 [−0.0098, +0.0182] | not met | −0.6 [−5.0, +3.6] | not met |
+| carthage-down6 | Q4_K_M | −0.0026 [−0.0161, +0.0103] | not met | +0.0 [−4.0, +4.2] | not met |
+| carthage-all5h6 | Q5_K_M | −0.0053 [−0.0141, +0.0032] | **met** | −1.4 [−5.4, +2.4] | not met |
+| carthage-v6d6k6h6 | Q5_K_M | +0.0047 [−0.0051, +0.0153] | not met | −2.6 [−6.6, +1.6] | not met |
+| carthage-all6h6 | Q5_K_M | −0.0125 [−0.0208, −0.0045] | **met** | −2.0 [−5.4, +1.4] | not met |
+| carthage-all6h6 | Q8_0 | +0.0148 [+0.0093, +0.0205] | not met (worse) | −2.0 [−5.0, +1.0] | not met |
+
+What this supports, and no more:
+
+- **No tier is claimed yet.** Every pair misses the GSM8K rule. Except `all6h6` vs Q8_0 the misses are
+  *unresolved*, not losses: with 500 items the paired CI is about ±4 points wide, so the lower bound clears −3 only
+  when Carthage leads by roughly +1.3 points. The gate was frozen before these results and is not being relaxed
+  after them; a larger preregistered GSM8K set (ROADMAP Q2) is the honest way to resolve it.
+- `all5h6` is at or below Q5_K_M on perplexity and is 1.7x faster. `all6h6` is too, and it is 1.6x faster.
+- `all6h6` is measurably worse than Q8_0 on perplexity (+0.015 nats); Carthage has no Q8_0-quality tier yet.
+- The default (`carthage`) is level with Q4_K_M within the CIs on both perplexity and GSM8K, at 2.2x the speed.
+- Against its own default, `all5h6` gains +5.2 GSM8K points (CI excludes 0) and cuts the perplexity gap from
+  +3.9% to +1.1%, for −24% single-user speed. That makes it the strongest candidate for a quality tier; promoting it
+  needs the GATES section 2 run (G1-G4 against the default) and the missing speed cells.
+
+## Reproducing
+
+`bench/baselines/README.md` has the commands; `campaign.sh`, `gsm8k_rest.sh`, `down6.sh` and `tiers.sh` are the
+exact sequences used. `python3 bench/baselines/gsm8k.py score OUT RUN...` rescoring and `analyze.py` need no GPU.

@@ -84,8 +84,12 @@ std::vector<torch::Tensor> cpu_to_cpu_layout(torch::Tensor qweight, torch::Tenso
     CHECK_CPU_CONTIG(qweight, torch::kInt32);
     CHECK_CPU_CONTIG(scales, torch::kFloat16);
     CHECK_CPU_CONTIG(offsets, torch::kFloat16);
-    TORCH_CHECK(group > 0 && (qweight.size(0) * 8) % group == 0, "group must be positive and divide K");
+    TORCH_CHECK(qweight.dim() == 2 && group > 0 && (qweight.size(0) * 8) % group == 0,
+                "qweight must be [K/8, N] and group must be positive and divide K");
     const int64_t K = qweight.size(0) * 8, N = qweight.size(1), G = K / group;
+    // both are read as G * N fp16 values (red-team 15.1: an undersized tensor was read past its end)
+    TORCH_CHECK(scales.dim() == 2 && scales.size(0) == G && scales.size(1) == N && offsets.sizes() == scales.sizes(),
+                "scales/offsets must be [K/group, N]");
     const uint16_t* of = (const uint16_t*)offsets.data_ptr<at::Half>();
     TORCH_CHECK(!symmetric || cm_offsets_symmetric((const uint16_t*)scales.data_ptr<at::Half>(), of, G * N),
                 "offsets are not -8 * scale");
