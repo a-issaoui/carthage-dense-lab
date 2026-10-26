@@ -108,6 +108,16 @@ def test_llscore_malformed_ids_rejected(tmp_path, line):
     assert r.returncode > 0 and "not a list of int32 token ids" in r.stderr, r.stderr[-800:]
 
 
+
+@pytest.mark.parametrize("bad", ["1 2 x | 4", "1 2 3"])  # bad ids part-way, a line without the "|" separator
+def test_llscore_malformed_line_keeps_existing_output(tmp_path, bad):
+    items, out = tmp_path / "items.txt", tmp_path / "out.txt"
+    items.write_text("1 2 3 | 4 5\n\n" + bad + "\n")
+    out.write_text("previous results\n")
+    r = run("llscore", MODEL, str(items), str(out))
+    assert r.returncode > 0, r.stderr[-800:]
+    assert out.read_text() == "previous results\n"  # round-2: the output is written to a temporary file, then renamed
+
 def test_session_malformed_prompt_rejected():
     r = subprocess.run([EXE, "session", MODEL, "1", "512"], input="G 2 1 2 99999999999 3\n", capture_output=True,
                        text=True, timeout=300)
