@@ -231,3 +231,32 @@ def test_cpu_qlinear_matches_reference(M, K, N, use_bias):
     y_gpu = carthage_qlinear.qlinear(x.half().cuda(), qw.cuda(), s.cuda(), off.cuda(),
                                      bias.half().cuda() if use_bias else None, 4, 128).float().cpu()
     assert F.cosine_similarity(y.flatten(), y_gpu.flatten(), dim=0) > 0.999
+
+
+def test_cpu_to_cpu_layout_rejects_misshaped_scales():
+    """Red-team 15.1: scales / offsets were read as [K/group, N] without a shape check (an out-of-bounds host read
+    for an undersized tensor)."""
+    import carthage_cpu
+    qw = torch.zeros(1024 // 8, 256, dtype=torch.int32)
+    good = torch.ones(8, 256, dtype=torch.float16)
+    for s, o in ((torch.ones(1, dtype=torch.float16),) * 2, (good, torch.ones(1, dtype=torch.float16)),
+                 (good.t().contiguous(),) * 2, (good, torch.empty(0, dtype=torch.float16))):
+        with pytest.raises(RuntimeError, match="scales/offsets"):
+            carthage_cpu.to_cpu_layout(qw, s, o, 128)
+    with pytest.raises(RuntimeError, match="qweight"):
+        carthage_cpu.to_cpu_layout(qw.flatten(), good, good, 128)
+    carthage_cpu.to_cpu_layout(qw, good, -8 * good, 128, True)  # the valid shape still converts
+
+
+def test_qlinear_bindings_reject_degenerate_shapes():
+    """Red-team 15.12: K = 0 passed K % 64 == 0 and divided by zero (SIGFPE). 15.14: a 3-D asum passed the [M, K/64]
+    check and the kernel's flat stride read row 0's extra value as row 1's sum."""
+    with pytest.raises(RuntimeError, match="positive multiple of 64"):
+        carthage_qlinear.quantize_per_token(torch.empty(1, 0, dtype=torch.half, device="cuda"), False)
+    a = torch.zeros(2, 16, dtype=torch.int32, device="cuda")
+    xs = torch.ones(2, 1, device="cuda")
+    qw = torch.zeros(8, 8, dtype=torch.int32, device="cuda")
+    sc = torch.ones(1, 8, dtype=torch.half, device="cuda")
+    with pytest.raises(RuntimeError, match="xs/asum"):
+        carthage_qlinear.qlinear_q(a, xs, torch.zeros(2, 1, 2, dtype=torch.int32, device="cuda"), qw, sc, None, None, 4, 64)
+    carthage_qlinear.qlinear_q(a, xs, torch.zeros(2, 1, dtype=torch.int32, device="cuda"), qw, sc, None, None, 4, 64)
