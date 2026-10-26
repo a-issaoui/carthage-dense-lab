@@ -1,0 +1,42 @@
+"""Baseline engine registry: interpreter, adapter, artifact, fixed config.
+
+Adapted 2026-10-26 from the historical tree's bench/phase3/engines.py (/home/anarchy/Dev/gpu @ deea3db). Current
+builds live in third_party/ (gitignored); the historical installs under /home/anarchy/engines are run read-only as
+the dated rows they were in Phase 3. Each GGUF quantisation is a separate engine id so every row names its artifact.
+"""
+import sys
+
+from common import ROOT, THIRD
+
+sys.path.insert(0, str(ROOT))
+from runtime.production_config import (QWEN3_06B_ACCEPTED_ENV, QWEN3_06B_QUALITY_ARTIFACT,  # noqa: E402
+                                       QWEN3_06B_RECOMMENDED_ENV)
+
+OLD = "/home/anarchy/engines"
+HF = str(ROOT / "models/hf/Qwen3-0.6B")  # vLLM: the original checkpoint (bf16 weights), served in fp16 on sm_75
+CBIN = str(ROOT / "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin")
+CBIN_DOWN6 = str(ROOT / "models/cbin" / QWEN3_06B_QUALITY_ARTIFACT)  # the quality option: W6 down projections
+GGUF = {
+    "q4km": "/models/carthage-archive/gguf/Qwen3-0.6B-Q4_K_M.gguf",  # Qwen's official file (Phase 3's artifact)
+    "q5km": "/models/gpu/gguf/Qwen3-0.6B-Q5_K_M.gguf",
+    "q8_0": str(THIRD / "models/Qwen3-0.6B-Q8_0.gguf"),          # converted here: convert_hf_to_gguf --outtype q8_0
+}
+LLAMA_NEW = str(THIRD / "llama.cpp/build/bin")
+LLAMA_OLD = OLD + "/llama.cpp/build/bin"
+PY = "/usr/bin/python3"
+
+ENGINES = {
+    # id: python interpreter, adapter, model path, fixed config
+    "carthage": (PY, "carthage", CBIN, {"env": dict(QWEN3_06B_RECOMMENDED_ENV)}),
+    "carthage-down6": (PY, "carthage", CBIN_DOWN6, {"env": dict(QWEN3_06B_ACCEPTED_ENV)}),  # its configured flags (FP16 cache)
+    "vllm": (str(THIRD / "vllm-0.32/bin/python"), "vllm", HF, {"dtype": "float16"}),
+    "vllm-0.30": (OLD + "/vllm/bin/python", "vllm", HF, {"dtype": "float16"}),
+}
+# the 2026-10-19 W5 / W6 recipes (historical r52d finalists, never through the full gates here): standard fusion flags,
+# which fall back per tensor where a format has no fused kernel
+for r in ("all5h6", "all6h6", "v6d6k6h6"):
+    ENGINES[f"carthage-{r}"] = (PY, "carthage", str(ROOT / f"models/cbin/qwen3-0.6b-r52d-{r}.cbin"),
+                                {"env": dict(QWEN3_06B_ACCEPTED_ENV)})
+for q, path in GGUF.items():
+    ENGINES[f"llamacpp-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_NEW, "gguf": path})
+    ENGINES[f"llamacpp-oct02-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_OLD, "gguf": path})
