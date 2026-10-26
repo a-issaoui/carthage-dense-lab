@@ -842,6 +842,12 @@ class CarthageEngine:
                 cpu_set = {x for j, x in enumerate(order) if int((j + 1) * n_cpu / max(1, len(order))) >
                            int(j * n_cpu / max(1, len(order)))}
                 stream_set -= cpu_set
+                # red-team 14.1: CPU layers and the streaming slots carry dense projections only. An MoE layer on the
+                # CPU, or as the slots' template, crashed the load; a streamed MoE layer's shared expert was dropped.
+                moe = {x for x in stream_set | cpu_set if cfg.num_experts and cfg.moe_layers[x]}
+                if moe & cpu_set or (stream_set and (min(stream_set) in moe or (moe and cfg.shared_expert))):
+                    raise NotImplementedError("mixture-of-experts layers cannot be CPU-computed or PCIe-streamed "
+                                              "here; raise vram_budget_mb or set cpu_share=0")
             if cpu_set and i in cpu_set:
                 L.cpu = {}
                 for a in Layer.LINEARS:
@@ -885,7 +891,7 @@ class CarthageEngine:
             for a in Layer.LINEARS:
                 parts = {f: (tmpl[(a, f)].to(self.device) if (a, f) in tmpl else None) for f in QLinear.TENSORS}
                 bits = 4 if self.gptq else self.bits_overrides.get(a, self.bits)
-                group = self._gptq_group(tmpl, a) if self.gptq else self.group
+                group = self._stored_group(tmpl, a, bits)  # a GPTQ group, or lin()'s fallback 64 (red-team 14.3)
                 setattr(S, a, QLinear.from_parts(parts["qweight"], parts["scales"], parts["offsets"], parts["bias"],
                                                  bits, group))
             self.slots.append(S)
@@ -895,8 +901,9 @@ class CarthageEngine:
         for e in self.slot_free:
             e.record()
 
-    def _gptq_group(self, host: Dict, a: str) -> int:
-        K = host[(a, "qweight")].shape[0] * 8
+    def _stored_group(self, host: Dict, a: str, bits: int) -> int:
+        """The group the layer's weights were quantized with: K / scale rows (qweight holds 32 / bits values per row)."""
+        K = host[(a, "qweight")].shape[0] * (32 // bits)
         return K // host[(a, "scales")].shape[0]
 
     def _prefetch(self, k: int):
@@ -1270,6 +1277,8 @@ class CarthageEngine:
     def prefill_cached(self, ids: List[int], chunk: int = 512) -> torch.Tensor:
         """Like reset() + prefill(ids), but keeps the KV of the longest prefix the active slot already holds
         (prefix cache). At least the last token is recomputed, to produce its logits. Sets self.reused."""
+        if not ids:  # before n = -1 reaches rollback()
+            raise ValueError("empty prompt")
         n = min(self.cached_prefix(ids), len(ids) - 1)
         self.rollback(n)
         self.reused = n
@@ -1327,7 +1336,7 @@ class CarthageEngine:
                 anc[i] = anc[p]
             anc[i, i] = True
         start = self.seq_len
-        self._tree = (start, n, list(ids))
+        self._tree = (start, n, list(ids), list(parents))
         dev = self.device
         return self._forward(torch.tensor(ids, dtype=torch.long, device=dev), start,
                              tree_pos=torch.tensor([start + d for d in depth], device=dev), tree_mask=anc.to(dev))
@@ -1335,8 +1344,10 @@ class CarthageEngine:
     def commit_path(self, path: List[int]):
         """Keeps the root-to-leaf node indices `path` (starting with 0) from the last verify_tree: moves their KV
         entries to consecutive positions and discards every other node."""
-        start, n, ids = self._tree
-        assert path and path[0] == 0 and all(0 <= i < n for i in path)
+        start, n, ids, parents = self._tree
+        # a root-to-node chain of the verified tree: any other path would keep KV computed under different ancestors
+        assert path and path[0] == 0 and all(0 <= i < n for i in path) and \
+            all(parents[c] == p for p, c in zip(path, path[1:])), "commit_path: not a root-to-node path of the tree"
         src = torch.tensor([start + i for i in path], device=self.device)
         if any(i != d for d, i in enumerate(path)):
             for kc, vc in zip(self.k_cache, self.v_cache):
@@ -1460,6 +1471,8 @@ class CarthageEngine:
         """Greedy-decodes k tokens starting from `token` (appended at seq_len) in ONE CUDA-graph launch: each step's
         argmax is fed to the next step on the device, so there is a single host sync. Returns (tokens, runner-ups)
         and advances seq_len by k (the k-th proposal itself is not consumed, exactly like k decode() calls)."""
+        if k < 1:  # the graph path cannot capture an empty chain
+            raise ValueError(f"draft_chain: k must be >= 1, got {k}")
         if self.seq_len + k > self.max_len:
             raise ValueError("context overflow")
         if not self.use_cuda_graph or self.streamed:
@@ -1514,7 +1527,8 @@ class CarthageEngine:
     def generate(self, ids: List[int], max_new_tokens: int = 128, temperature: float = 0.0, top_p: float = 1.0,
                  top_k: int = 0, repetition_penalty: float = 1.0, stop_ids: Optional[set] = None,
                  seed: Optional[int] = None) -> Iterator[int]:
-        """Fresh sequence: prefill ids, then yield sampled tokens until a stop id or max_new_tokens."""
+        """Fresh sequence: prefill ids, then yield sampled tokens until a stop id or max_new_tokens.
+        seed=None samples with torch's fixed default generator seed: unseeded sampling is reproducible by design."""
         stop_ids = set(self.cfg.eos_token_ids) if stop_ids is None else stop_ids
         gen = torch.Generator(device=self.device)
         if seed is not None:
