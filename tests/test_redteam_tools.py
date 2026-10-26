@@ -295,3 +295,131 @@ def test_optional_capture_survives_a_missing_command():
     from tools.bench_models import optional_capture
     out = optional_capture(["/nonexistent/nvidia-smi"])
     assert out["returncode"] is None and "FileNotFoundError" in out["output"]
+
+
+# ---- round 2: hard links, unbounded headers, mid-run item changes, one-sided hashes, staged writes ------------------
+
+def test_inspect_refuses_a_hard_link_to_an_input(tmp_path):
+    model = _w5_cbin(tmp_path / "m.cbin", True)
+    before = model.read_bytes()
+    os.link(model, tmp_path / "alias.json")  # resolve() differs, the inode is the model's
+    proc = subprocess.run([sys.executable, str(ROOT / "tools/inspect_cbin.py"), str(model), "--out",
+                           str(tmp_path / "alias.json")], capture_output=True, text=True)
+    assert proc.returncode == 2 and model.read_bytes() == before
+
+
+def test_make_eval_items_refuses_a_hard_link_to_its_corpus(tmp_path):
+    pytest.importorskip("transformers")
+    text = tmp_path / "corpus.txt"
+    text.write_text("corpus\n")
+    os.link(text, tmp_path / "items.txt")
+    proc = subprocess.run([sys.executable, str(ROOT / "tools/make_eval_items.py"), "--text", str(text),
+                           "--out", str(tmp_path / "items.txt")], capture_output=True, text=True)
+    assert proc.returncode == 2 and text.read_text() == "corpus\n"
+
+
+def test_model_family_rejects_an_unbounded_header_length(tmp_path):
+    from tools import quality
+    bad = tmp_path / "qwen3.cbin"
+    bad.write_bytes(b"CBIN0001" + struct.pack("<Q", 2 ** 64 - 1) + b"{}")
+    with pytest.raises(ValueError, match="extends beyond the file"):
+        quality.model_family(bad)
+
+
+def test_quality_run_rejects_items_changed_while_llscore_ran(tmp_path, monkeypatch):
+    from tools import quality
+    monkeypatch.setattr(quality, "OUT", tmp_path)
+    monkeypatch.setattr(quality, "ROOT", tmp_path)
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "carthage-native").write_text("")
+    cbin = write_cbin(tmp_path / "m.cbin", {"config": {"model_type": "qwen3"}, "linears": {}}, {})
+    items = tmp_path / "items_qwen3_A.txt"
+    items.write_text("1 | 2\n")
+    (tmp_path / "items_qwen3_A.meta.json").write_text(json.dumps([["lm", 0, 0, 0]]))
+
+    def llscore(*a, **kw):  # the items are rebuilt while the scorer reads them
+        items.write_text("3 | 4\n")
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+    monkeypatch.setattr(quality.subprocess, "run", llscore)
+    with pytest.raises(RuntimeError, match="changed while llscore ran"):
+        quality.run("t", cbin, "A")
+    assert not (tmp_path / "t_A.run.json").exists()
+
+
+def test_quality_delta_refuses_a_hash_on_one_side_only(tmp_path, monkeypatch):
+    from tools import quality
+    monkeypatch.setattr(quality, "OUT", tmp_path)
+    (tmp_path / "items_qwen2_B.meta.json").write_text(json.dumps([["lm", 0, 0, 0], ["lm", 1, 0, 0]]))
+    for tag in ("ref", "cand"):
+        (tmp_path / f"{tag}_B.scores.txt").write_text("-1.0 1 0\n-2.0 1 0\n")
+        (tmp_path / f"{tag}_B.run.json").write_text(json.dumps({"cbin": "qwen2.5-3b.cbin"}))
+    quality.paired_delta("ref", "cand", "B", samples=10)  # neither side hashed (the retained reports/ runs): paired
+    (tmp_path / "cand_B.run.json").write_text(json.dumps({"cbin": "qwen2.5-3b.cbin", "items_sha256": "aaa"}))
+    with pytest.raises(ValueError, match="ref_B has no items_sha256.*quality.py run ref"):
+        quality.paired_delta("ref", "cand", "B", samples=10)
+
+
+def test_longctx_items_writes_nothing_when_a_later_corpus_fails(tmp_path, monkeypatch):
+    import tools.longctx_gate as gate
+    fake = types.ModuleType("transformers")
+    tok = lambda text, add_special_tokens: {"input_ids": list(range(len(text)))}  # noqa: E731
+    fake.AutoTokenizer = types.SimpleNamespace(from_pretrained=lambda *a, **kw: tok)
+    monkeypatch.setitem(sys.modules, "transformers", fake)
+    (tmp_path / "long.raw").write_text("x" * 64)
+    (tmp_path / "short.raw").write_text("x" * 4)
+    monkeypatch.setattr(gate, "ROOT", tmp_path)
+    monkeypatch.setattr(gate, "TOKENIZER", tmp_path / "tok")
+    monkeypatch.setattr(gate, "CORPORA", {"wt2": tmp_path / "long.raw", "src": tmp_path / "short.raw"})
+    monkeypatch.setattr(gate, "OUT", tmp_path / "out")
+    with pytest.raises(SystemExit, match="src"):
+        gate.items(16, 8, 4)
+    assert not (tmp_path / "out").exists()
+
+
+def test_bench_prefill_creates_the_output_dir_before_the_warmup(tmp_path, monkeypatch):
+    import tools.bench_prefill as bp
+    out = tmp_path / "new" / "ab.json"
+
+    class Ran(Exception):
+        pass
+
+    def warmup(*a, **kw):
+        assert out.parent.is_dir()
+        raise Ran
+    for name, value in (("ensure_locked", lambda tool: False), ("sha256", lambda path: "0"),
+                        ("gpu_telemetry", lambda: {}), ("launch_env", lambda model, base, variant: dict(variant))):
+        monkeypatch.setattr(bp, name, value)
+    monkeypatch.setattr(bp.subprocess, "run", warmup)
+    monkeypatch.setattr(sys, "argv", ["bench_prefill.py", str(tmp_path / "m.cbin"), "--variant", "a:",
+                                      "--variant", "b:", "--out", str(out)])
+    with pytest.raises(Ran):
+        bp.main()
+
+
+def test_bench_prefill_checkpoint_never_truncates_the_previous_one(tmp_path):
+    from tools.bench_prefill import write_json
+    out = tmp_path / "ab.json"
+    write_json(out, {"records": [1]})
+    with pytest.raises(TypeError):
+        write_json(out, {"records": [object()]})  # fails mid-serialisation
+    assert json.loads(out.read_text()) == {"records": [1]} and [p.name for p in tmp_path.iterdir()] == ["ab.json"]
+
+
+def test_chat_flushes_a_held_back_suffix_when_generation_ends():
+    from tools.chat import stream_delta
+    shown, out = "", []
+    for text in ("ok", "ok�"):  # generation stops on a token that leaves an incomplete sequence
+        delta, shown = stream_delta(shown, text)
+        out.append(delta)
+    out.append(stream_delta(shown, "ok�", final=True)[0])
+    assert "".join(out) == "ok�"  # what is displayed is what the conversation stores
+
+
+def test_recipe_sim_rejects_a_zero_bit_head(monkeypatch):
+    pytest.importorskip("torch")
+    monkeypatch.setitem(sys.modules, "common", types.ModuleType("common"))  # bench/phase3/common is not retained
+    sim = _import_tool("recipe_sim")
+    assert sim.head_bits("w6") == sim.head_bits("w6rtn") == 6 and sim.head_bits("w8") == 8
+    for spec in ("w0", "w0rtn", "w7", "w", "x8"):
+        with pytest.raises(SystemExit, match="unknown head spec"):
+            sim.head_bits(spec)

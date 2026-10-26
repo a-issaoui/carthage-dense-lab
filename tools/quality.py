@@ -41,7 +41,10 @@ def model_family(cbin: str | Path) -> str:
         with path.open("rb") as f:
             if f.read(8) != b"CBIN0001":
                 raise ValueError(f"{path}: not a CBIN")
-            family = json.loads(f.read(int.from_bytes(f.read(8), "little")))["config"].get("model_type")
+            hlen = int.from_bytes(f.read(8), "little")
+            if hlen > path.stat().st_size - 16:  # a corrupt length must not become a huge read
+                raise ValueError(f"{path}: CBIN header length {hlen} extends beyond the file")
+            family = json.loads(f.read(hlen))["config"].get("model_type")
     else:
         name = path.name.lower()
         family = "qwen3" if "qwen3" in name else "qwen2" if "qwen2" in name else None
@@ -135,10 +138,14 @@ def run(tag: str, cbin: Path, split: str) -> None:
     environment = launch_env(cbin, os.environ, {})
     environment.update(OMP_PLACES="cores", OMP_PROC_BIND="close", CARTHAGE_MAX_LEN="512")
     command = [str(executable), "llscore", str(cbin), str(items), str(scores)]
+    meta = OUT / f"items_{family}_{split}.meta.json"
+    items_sha256, meta_sha256 = file_sha256(items), file_sha256(meta)  # what llscore reads, hashed before it runs
     proc = subprocess.run(command, cwd=ROOT, env=environment, capture_output=True, text=True, check=False)
+    if (file_sha256(items), file_sha256(meta)) != (items_sha256, meta_sha256):
+        raise RuntimeError(f"{items.name} or {meta.name} changed while llscore ran; rerun: quality.py run {tag} ...")
     record = {"tag": tag, "cbin": str(cbin.resolve()), "split": split, "returncode": proc.returncode,
-              "items_sha256": file_sha256(items),
-              "meta_sha256": file_sha256(OUT / f"items_{family}_{split}.meta.json"), "command": command, "environment": carthage_env(environment), "stderr_tail": proc.stderr[-1000:]}
+              "items_sha256": items_sha256,
+              "meta_sha256": meta_sha256, "command": command, "environment": carthage_env(environment), "stderr_tail": proc.stderr[-1000:]}
     (OUT / f"{tag}_{split}.run.json").write_text(json.dumps(record, indent=2) + "\n")
     if proc.returncode:
         raise subprocess.CalledProcessError(proc.returncode, command, proc.stdout, proc.stderr)
@@ -199,10 +206,17 @@ def paired_delta(reference: str, candidate: str, split: str, *, samples: int = 2
     cand, cand_items, cand_lm = metrics(candidate, split, per_item=True)
     if len(ref_lm) != len(cand_lm):
         raise ValueError("LM window counts differ")
-    hashes = [json.loads(require(OUT / f"{tag}_{split}.run.json", "run metadata").read_text()).get("items_sha256")
-              for tag in (reference, candidate)]
-    if None not in hashes and hashes[0] != hashes[1]:  # the same row counts do not make the same items
-        raise ValueError("reference and candidate were scored on different item files")
+    records = [json.loads(require(OUT / f"{tag}_{split}.run.json", "run metadata").read_text())
+               for tag in (reference, candidate)]
+    for field in ("items_sha256", "meta_sha256"):
+        hashes = [r.get(field) for r in records]
+        # older records (all retained reports/ runs) carry neither hash; one hash alone cannot be compared
+        if (hashes[0] is None) != (hashes[1] is None):
+            missing = (reference, candidate)[hashes.index(None)]
+            raise ValueError(f"{missing}_{split} has no {field} to compare with; regenerate it with "
+                             f"quality.py run {missing} CBIN {split}")
+        if hashes[0] != hashes[1]:  # the same row counts do not make the same items
+            raise ValueError("reference and candidate were scored on different item files")
     rng = np.random.default_rng(seed)
     boot_nll = []
     for _ in range(samples):
