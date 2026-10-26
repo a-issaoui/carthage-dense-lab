@@ -181,6 +181,72 @@ static int bench(int H, int KVH) {
     return 0;
 }
 
+// DT1R: every row of a multi-row launch is byte-identical to a one-row launch at that row's slot and position, with
+// rows mixed across MINPOS (short / long part counts in one launch), the same slot in several rows, and a repeat
+// (self-resetting tickets).
+static int rows_vs_one(std::mt19937& rng) {
+    std::normal_distribution<float> nd(0.f, 1.f);
+    const int MINPOS = 1024;
+    const std::vector<int64_t> slots{0, 1, 0, 1, 0, 1}, poss{100, 1500, 1023, 1024, 4000, 63};
+    const int M = (int)slots.size();
+    int bad = 0, cases = 0;
+    for (int mode = 0; mode < 3; ++mode)
+        for (auto hk : std::vector<std::pair<int, int>>{{16, 8}, {16, 2}}) {
+            const int H = hk.first, KVH = hk.second, K = H * D;
+            const bool q8 = mode > 0, k8 = mode == 1;
+            const Cache c = make_cache(KVH, q8, rng);
+            __half *dk = up(c.k), *dv = up(c.v);
+            int8_t *dk8 = q8 ? up(c.k8) : nullptr, *dv8 = q8 ? up(c.v8) : nullptr;
+            __half *dks = q8 ? up(c.ks) : nullptr, *dvs = q8 ? up(c.vs) : nullptr;
+            const void* kk = k8 ? (void*)dk8 : (void*)dk;
+            const void* vv = q8 ? (void*)dv8 : (void*)dv;
+            std::vector<__half> q((size_t)M * K);
+            for (auto& x : q) x = __float2half(nd(rng) * 3.f);
+            __half* dq = up(q);
+            int64_t *ds = up(slots), *dp = up(poss);
+            __half* o = up(std::vector<__half>((size_t)M * K));
+            __half* o1 = up(std::vector<__half>((size_t)K));
+            int32_t *a = up(std::vector<int32_t>((size_t)K)), *as = up(std::vector<int32_t>((size_t)K / 64));
+            float* xs = up(std::vector<float>((size_t)K / 64));
+            for (auto pp : std::vector<std::pair<int, int>>{{1, 7}, {2, 3}, {4, 4}}) {
+                const int PS = pp.first, PL = pp.second, PG = std::max(PS, PL);
+                float* scr = up(std::vector<float>((size_t)M * dt1_scratch_floats(H, PG)));
+                int* cnt = up(std::vector<int>((size_t)M * KVH, 0));
+                for (int rep = 0; rep < 2; ++rep) {
+                    CK(cudaMemset(o, 0, (size_t)M * K * 2));
+                    if (!launch_decode_attention_dt1_rows(dq, kk, vv, k8 ? dks : nullptr, dvs, ds, dp, o, M, H, KVH, Tmax,
+                                                          D, 0.0883883f, 0, 0.f, false, k8, q8, PS, PL, MINPOS, scr, cnt, 0)) {
+                        printf("DT1R refused H %d KVH %d\n", H, KVH);
+                        return 1;
+                    }
+                    CK(cudaDeviceSynchronize());
+                    const auto om = down(o, (size_t)M * K);
+                    for (int r = 0; r < M; ++r) {
+                        const int P = poss[r] >= MINPOS ? PL : PS;
+                        CK(cudaMemset(o1, 0, (size_t)K * 2));
+                        launch_decode_attention_dt1_quant(dq + (size_t)r * K, kk, vv, k8 ? dks : nullptr, dvs, ds + r, dp + r,
+                                                          o1, a, xs, as, 1, H, KVH, Tmax, D, 0.0883883f, 0, 0.f, false, k8,
+                                                          q8, P, scr, cnt, 0);
+                        CK(cudaDeviceSynchronize());
+                        const auto one = down(o1, (size_t)K);
+                        ++cases;
+                        if (memcmp(one.data(), om.data() + (size_t)r * K, (size_t)K * 2)) {
+                            printf("FAIL DT1R mode %d H %d KVH %d PS %d PL %d rep %d row %d (slot %lld pos %lld)\n", mode, H,
+                                   KVH, PS, PL, rep, r, (long long)slots[r], (long long)poss[r]);
+                            ++bad;
+                        }
+                    }
+                }
+                CK(cudaFree(scr));
+                CK(cudaFree(cnt));
+            }
+            for (void* p : {(void*)dq, (void*)ds, (void*)dp, (void*)o, (void*)o1, (void*)a, (void*)as, (void*)xs}) CK(cudaFree(p));
+            for (void* p : {(void*)dk, (void*)dv, (void*)dk8, (void*)dv8, (void*)dks, (void*)dvs}) if (p) CK(cudaFree(p));
+        }
+    printf("DT1R rows vs one-row DT1: %d / %d rows differ\n", bad, cases);
+    return bad;
+}
+
 int main(int argc, char** argv) {
     if (argc >= 4 && !strcmp(argv[1], "bench")) return bench(atoi(argv[2]), atoi(argv[3]));
     std::mt19937 rng(1027);
@@ -249,6 +315,7 @@ int main(int argc, char** argv) {
             }
             for (void* p : {(void*)dk, (void*)dv, (void*)dk8, (void*)dv8, (void*)dks, (void*)dvs}) if (p) CK(cudaFree(p));
         }
+    bad += rows_vs_one(rng);
     printf("DT1 vs fp64 reference: %d / %d cases outside tolerance (worst dt1 / production error ratio %.2f)\n", bad, cases,
            worst_ratio);
     return bad ? 1 : 0;
