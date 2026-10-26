@@ -101,6 +101,8 @@ def main() -> None:
     args = ap.parse_args()
     if args.group < 64 or args.group > 1024 or args.group % 64 or 1024 % args.group:
         raise SystemExit("head calibration needs a multiple-of-64 group in [64,1024] dividing hidden=1024")
+    if args.chunk_rows <= 0:  # no chunk would run: the uninitialised output tensors would be written
+        raise SystemExit("--chunk-rows must be positive")
     for attr in ("base", "dumps", "checkpoint", "out"):
         p = getattr(args, attr)
         setattr(args, attr, (ROOT / p).resolve() if not p.is_absolute() else p.resolve())
@@ -116,7 +118,7 @@ def main() -> None:
     hidden, vocab = int(cfg["hidden"]), int(cfg["vocab"])
     manifest = json.loads((args.dumps / "meta.json").read_text())
     rows_per_dump = int(manifest["rows"])
-    if Path(manifest["model"]).resolve() != args.base:
+    if (ROOT / manifest["model"]).resolve() != args.base:  # a relative path is ROOT-relative, as the CLI paths
         raise SystemExit("dump manifest was produced by a different base model")
     states = []
     for entry in manifest["dumps"]:
