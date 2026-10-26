@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import os
 import struct
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -13,17 +14,21 @@ ALIGN = 256
 
 
 def inspect(path: Path) -> dict:
-    size = path.stat().st_size
-    with path.open("rb") as f:
-        if f.read(8) != b"CBIN0001":
-            raise ValueError("bad magic")
-        raw = f.read(8)
-        if len(raw) != 8:
-            raise ValueError("truncated header length")
-        hlen = struct.unpack("<Q", raw)[0]
-        if hlen > size - 16:
-            raise ValueError("header extends beyond file")
-        header = json.loads(f.read(hlen))
+    with path.open("rb") as f:  # one open: the header, size and digest all describe the same file
+        return _inspect(path, f)
+
+
+def _inspect(path: Path, f) -> dict:
+    size = os.fstat(f.fileno()).st_size
+    if f.read(8) != b"CBIN0001":
+        raise ValueError("bad magic")
+    raw = f.read(8)
+    if len(raw) != 8:
+        raise ValueError("truncated header length")
+    hlen = struct.unpack("<Q", raw)[0]
+    if hlen > size - 16:
+        raise ValueError("header extends beyond file")
+    header = json.loads(f.read(hlen))
     blob0 = (16 + hlen + ALIGN - 1) // ALIGN * ALIGN
     if blob0 > size:
         raise ValueError("blob base extends beyond file")
@@ -62,7 +67,7 @@ def inspect(path: Path) -> dict:
         expected = {f"{name}.qweight": low_bytes, f"{name}.scales": k // group * n * 2}
         if bits in (5, 6):
             expected[f"{name}.qhigh"] = weights * (bits - 4) // 8
-        if m.get("has_offsets"):
+        if m.get("has_offsets") or bits in (5, 6) or f"{name}.offsets" in tensors:  # W5 / W6: offsets are the format
             expected[f"{name}.offsets"] = k // group * n * 2
         if m.get("has_bias"):
             expected[f"{name}.bias"] = n * 2
@@ -93,9 +98,9 @@ def inspect(path: Path) -> dict:
             "effective_bpw": bpw_sum[bits] / weights_sum[bits],
         }
     digest = hashlib.sha256()
-    with path.open("rb") as f:
-        while chunk := f.read(8 << 20):
-            digest.update(chunk)
+    f.seek(0)
+    while chunk := f.read(8 << 20):
+        digest.update(chunk)
     return {
         "path": str(path),
         "sha256": digest.hexdigest(),
@@ -119,6 +124,8 @@ def main() -> None:
     ap.add_argument("files", nargs="+", type=Path)
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()
+    if args.out and any(args.out.resolve() == p.resolve() for p in args.files):  # never write the report over a model
+        ap.error(f"--out {args.out} is one of the inspected files")
     reports = []
     failed = False
     for path in args.files:

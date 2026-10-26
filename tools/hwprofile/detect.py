@@ -20,8 +20,14 @@ SMI_FIELDS = ["index", "uuid", "name", "driver_version", "vbios_version", "power
               "pcie.link.width.max", "memory.total"]
 
 
+TIMEOUT_S = 60  # red-team 15.18: a wedged driver query must fail resolution, not hang it
+
+
 def _run(cmd):
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"{cmd[0]} timed out after {TIMEOUT_S} s") from None
     if r.returncode:
         raise RuntimeError(f"{cmd[0]} failed: {r.stderr.strip()[:200]}")
     return r.stdout

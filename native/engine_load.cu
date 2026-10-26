@@ -2,11 +2,15 @@
 #include "cpu_check.h"
 #include "engine_internal.h"
 
+#include <cfloat>
+
 int argmax_parts();  // native/ops.cu
 namespace carthage {
 
 Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, int device, double expert_gpu_mb)
     : n_slots_(n_slots), max_len_(max_len), max_rows_(max_rows), lens_(n_slots, 0) {
+    // NaN / inf / a huge budget would reach a double -> long long cast (undefined) in the expert placement below
+    if (!(expert_gpu_mb >= 0.0 && expert_gpu_mb <= 1e12)) throw std::runtime_error("expert_gpu_mb must be in [0, 1e12]");
     CK(cudaSetDevice(device));
     // ---- file: magic | u64 header_len | JSON | pad 256 | blobs
     int fd = open(path.c_str(), O_RDONLY);
@@ -49,19 +53,33 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         std::end(kArchs))
         throw std::runtime_error("native runtime: unsupported architecture " + cfg_.model_type);
     // architecture options (absent in files written before they existed: Llama defaults)
-    auto num = [&](const char* k, float dflt) { return c.has(k) && c[k].kind == cj::Value::Num ? (float)c[k].d() : dflt; };
+    auto num = [&](const char* k, float dflt) {
+        if (!c.has(k) || c[k].kind != cj::Value::Num) return dflt;
+        const double v = c[k].d();  // finite and float-representable (nan / 1e300 would reach every logit)
+        if (!(std::fabs(v) <= FLT_MAX)) throw std::runtime_error(std::string("config ") + k + ": not a finite float");
+        return (float)v;
+    };
+    // integer options: exact and in int range (a double -> int cast of 1.5 truncates, of 1e10 is undefined)
+    auto inum = [&](const char* k) { return c.has(k) && c[k].kind == cj::Value::Num ? c[k].i32() : 0; };
     auto flag = [&](const char* k) { return c.has(k) && c[k].kind == cj::Value::Bool && c[k].tf(); };
     cfg_.qk_norm = flag("qk_norm"); cfg_.qk_head_norm = flag("qk_head_norm"); cfg_.hadamard = flag("hadamard");
     cfg_.gelu = c.has("act") && c["act"].s() == "gelu_tanh";
     cfg_.embed_scale = num("embed_scale", 1.f); cfg_.residual_scale = num("residual_scale", 1.f);
     cfg_.attn_scale = num("attn_scale", 0.f); cfg_.logits_div = num("logits_div", 1.f);
     cfg_.attn_softcap = num("attn_softcap", 0.f); cfg_.final_softcap = num("final_softcap", 0.f);
+    if (!(cfg_.logits_div > 0.f) || cfg_.attn_scale < 0.f || cfg_.attn_softcap < 0.f || cfg_.final_softcap < 0.f)
+        throw std::runtime_error("config: logits_div must be > 0, attn_scale / softcaps >= 0");  // logits_div 0: inf logits
     if (c.has("windows")) for (auto& w : c["windows"].arr) cfg_.windows.push_back(w.i32());
     if (!cfg_.windows.empty() && (int)cfg_.windows.size() != cfg_.layers)
         throw std::runtime_error("windows: one entry per layer required");
-    cfg_.kv_lora_rank = (int)num("kv_lora_rank", 0); cfg_.q_lora_rank = (int)num("q_lora_rank", 0);
-    cfg_.qk_nope = (int)num("qk_nope", 0); cfg_.qk_rope = (int)num("qk_rope", 0);
-    cfg_.v_head_dim = (int)num("v_head_dim", 0); cfg_.rope_interleave = flag("rope_interleave");
+    cfg_.kv_lora_rank = inum("kv_lora_rank"); cfg_.q_lora_rank = inum("q_lora_rank");
+    cfg_.qk_nope = inum("qk_nope"); cfg_.qk_rope = inum("qk_rope");
+    cfg_.v_head_dim = inum("v_head_dim"); cfg_.rope_interleave = flag("rope_interleave");
+    // every per-row width the static plan multiplies by a row count fits an int, so no allocation size wraps size_t
+    if (cfg_.kv_lora_rank < 0 || cfg_.q_lora_rank < 0 || cfg_.qk_nope < 0 || cfg_.qk_rope < 0 || cfg_.v_head_dim < 0 ||
+        (long long)cfg_.heads * ((long long)cfg_.qk_nope + cfg_.qk_rope) > INT_MAX ||
+        (long long)cfg_.heads * cfg_.v_head_dim > INT_MAX || (long long)cfg_.kv_lora_rank + cfg_.qk_rope > INT_MAX)
+        throw std::runtime_error("invalid MLA / v_head_dim dimensions");
     if (c.has("moe") && c["moe"].kind == cj::Value::Obj) {
         const cj::Value& mo = c["moe"];
         cfg_.num_experts = c["num_experts"].i32(); cfg_.experts_per_tok = c["experts_per_tok"].i32();
@@ -72,6 +90,9 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             cfg_.moe_inter < 64 || cfg_.slot_bytes <= 0)
             throw std::runtime_error("MoE config: need num_experts >= 1, 1 <= experts_per_tok <= num_experts, "
                                      "inter >= 64, slot_bytes > 0");
+        // each MoE layer's E slots lie in the file, so num_experts * slot_bytes cannot overflow (it was a / 0 below)
+        if (cfg_.slot_bytes > (long long)(fsize - blob_off) / cfg_.num_experts)
+            throw std::runtime_error("MoE config: num_experts * slot_bytes exceeds the file");
         // F1 / F2 (cloud review): the CPU expert kernels take group % 64 == 0, group <= 256 - refuse anything else at
         // load, before any HG1 wait can be queued (it used to throw inside hg1_flush and hang the GPU)
         if (cfg_.moe_group <= 0 || cfg_.moe_group % 64 || cfg_.moe_group > 256 || cfg_.hidden % cfg_.moe_group ||
@@ -119,8 +140,8 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     // E2 (exact): MoE models keep the untied embedding table in host RAM by default - the freed VRAM holds more
     // experts (DeepSeek-V2-Lite: 204 MB -> 8th GPU expert layer, +3.4% decode, bit-exact); CARTHAGE_EMBED_HOST=0/1
     {
-        const char* ev = std::getenv("CARTHAGE_EMBED_HOST");
-        embed_host_ = !cfg_.tied && (ev ? std::atoi(ev) != 0 : cfg_.num_experts > 0);
+        const bool eh = env_flag("CARTHAGE_EMBED_HOST", cfg_.num_experts > 0);  // validated for tied models too
+        embed_host_ = !cfg_.tied && eh;
     }
     auto on_host = [&](const std::string& n) { return embed_host_ && (n == "embed.qweight" || n == "embed.scales"); };
     std::map<std::string, size_t> dev_off;
@@ -172,7 +193,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             if ((size_t)T[n + t]["nbytes"].i() != bytes)
                 throw std::runtime_error(n + t + ": " + std::to_string(T[n + t]["nbytes"].i()) + " bytes, expected " + std::to_string(bytes));
         };
-        need(".qweight", K * N * (hb ? 4 : L.bits) / 8);
+        need(".qweight", K / 8 * N * (hb ? 4 : L.bits));  // K % 64 == 0: exact, and K * N * 8 could wrap size_t
         need(".scales", K / L.group * N * 2);
         if (T.has(n + ".offsets")) need(".offsets", K / L.group * N * 2);
         if (T.has(n + ".bias")) need(".bias", N * 2);
@@ -260,6 +281,8 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     for (int i = 0; i < cfg_.layers; ++i) {
         const std::string p = "layers." + std::to_string(i);
         const LayerW& L = layers_[i];
+        // a router marks an MoE layer, whose buffers exist only with an MoE config (a 0-byte router passed the size check)
+        if (L.router && !cfg_.num_experts) throw std::runtime_error(p + ": router without an MoE config");
         if (L.sh_gate.n || L.sh_up.n || L.sh_down.n) {  // g_ / u_ / m_ are sized from sh_gate.n (or wider)
             if (!L.router) throw std::runtime_error(p + ": shared expert without a router");
             const int si = L.sh_gate.n;
@@ -408,8 +431,11 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     map_guard.p = nullptr;
     // ---- KV cache + activations (static plan)
     // MLA: one latent cache per layer [NS, L, kv_lora_rank + qk_rope], no V cache
-    const size_t kvn = mla ? (size_t)n_slots_ * max_len_ * (cfg_.kv_lora_rank + cfg_.qk_rope)
-                           : (size_t)n_slots_ * cfg_.kv_heads * max_len_ * cfg_.head_dim;
+    const size_t kv_rows = (size_t)n_slots_ * max_len_;
+    const size_t kv_w = mla ? (size_t)cfg_.kv_lora_rank + cfg_.qk_rope : (size_t)cfg_.kv_heads * cfg_.head_dim;
+    if (kv_rows > std::numeric_limits<size_t>::max() / 2 / kv_w)  // the byte sizes below (<= 2 bytes per value)
+        throw std::runtime_error("KV cache size overflows size_t");
+    const size_t kvn = kv_rows * kv_w;
     if (kv8v_mode_ == 2) {  // auto: KV8V for long-context engines the INT8 cache supports; an explicit CARTHAGE_KV8=1 wins
         bool windows = false;
         for (int w : cfg_.windows) windows |= w > 0;
@@ -627,6 +653,7 @@ void Engine::release() {
     for (void* p : {(void*)brow_, (void*)bw_, (void*)bh_, (void*)bexp_y_, (void*)ring_raw_, (void*)stage_slot_[0],
                     (void*)stage_slot_[1]})
         if (p) cudaFree(p);
+    for (auto e : {copy_t0_, copy_t1_, pass_t0_}) if (e) cudaEventDestroy(e);  // CARTHAGE_MOE_PROF events
     for (auto e : ring_ready_) cudaEventDestroy(e);
     for (auto e : ring_free_) cudaEventDestroy(e);
     if (cst_) cudaStreamDestroy(cst_);

@@ -103,6 +103,7 @@ def main() -> None:
         "method": "rounds of shuffled variants, one prefillprof process each (median of inner reps after one warm-up "
                   "rep); prefill_ms includes the final logits D2H; ttft adds the host greedy argmax"},
         "warmup": run(variants[0][1])[0], "records": [], "summary": {}, "complete": False}
+    args.out.parent.mkdir(parents=True, exist_ok=True)  # before any measurement: an unwritable path fails first
     rng = random.Random(args.seed)
     for rnd in range(args.runs):
         order = list(variants)
@@ -111,6 +112,7 @@ def main() -> None:
             rows, before, after = run(values)
             report["records"].append({"round": rnd, "variant": name, "rows": rows, "gpu_before": before,
                                       "gpu_after": after})
+            args.out.write_text(json.dumps(report, indent=2) + "\n")  # checkpoint ("complete": false)
             print(json.dumps({"round": rnd, "variant": name,
                               "prefill_ms": {r["S"]: r["prefill_ms_median"] for r in rows}}), flush=True)
     base = variants[0][0]
