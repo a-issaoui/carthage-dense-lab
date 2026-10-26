@@ -63,10 +63,15 @@ def main() -> None:
     ap.add_argument("out", type=Path)
     ap.add_argument("--limit", type=int, default=0, help="capture only the first N windows (debug only)")
     args = ap.parse_args()
+    if args.limit < 0:
+        raise SystemExit("--limit must be >= 0")
     model = (ROOT / args.model).resolve() if not args.model.is_absolute() else args.model.resolve()
     source = (ROOT / args.source_manifest).resolve() if not args.source_manifest.is_absolute() else args.source_manifest.resolve()
     out = (ROOT / args.out).resolve() if not args.out.is_absolute() else args.out.resolve()
     exe = ROOT / "build/carthage-native"
+
+    def rel(p: Path) -> str:  # consumers read ROOT / path, which keeps an absolute (out-of-tree) path as is
+        return str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else str(p)
     src = json.loads(source.read_text())
     if src.get("commands") is None or src.get("dumps") is None:
         raise SystemExit("source manifest lacks commands/dumps")
@@ -86,7 +91,7 @@ def main() -> None:
         subprocess.run(command, cwd=ROOT, check=True)
         checked = validate(target, 28, expected_rows)
         entry = {
-            "path": str(target.relative_to(ROOT)), "bytes": target.stat().st_size, "sha256": sha256(target),
+            "path": rel(target), "bytes": target.stat().st_size, "sha256": sha256(target),
             "source_dump": old_dump["path"], "rows": expected_rows, **checked,
         }
         outputs.append(entry)
@@ -94,8 +99,8 @@ def main() -> None:
         print("@json " + json.dumps({"stage": "window", "index": index, **entry}, sort_keys=True), flush=True)
     manifest = {
         "schema": "carthage.mlp_a8_dump.v1", "command": " ".join(shlex.quote(x) for x in __import__("sys").argv),
-        "model": str(model.relative_to(ROOT)), "model_sha256": sha256(model),
-        "source_manifest": str(source.relative_to(ROOT)), "source_manifest_sha256": sha256(source),
+        "model": rel(model), "model_sha256": sha256(model),
+        "source_manifest": rel(source), "source_manifest_sha256": sha256(source),
         "rows": total_rows, "layers": 28, "stages": {"1": "mlp_input", "2": "down_input"},
         "files": outputs,
     }

@@ -32,10 +32,12 @@ STAGES = {"gate": 1, "up": 1, "down": 2}
 HF_NAMES = {"gate": "gate_proj", "up": "up_proj", "down": "down_proj"}
 
 
-def checked_manifest(path: Path) -> dict:
+def checked_manifest(path: Path, base_sha256: str) -> dict:
     manifest = json.loads(path.read_text())
     if manifest.get("schema") != "carthage.mlp_a8_dump.v1":
         raise RuntimeError(f"{path}: wrong schema")
+    if manifest.get("model_sha256") != base_sha256:  # A8 inputs of another model would fit the wrong activations
+        raise RuntimeError(f"{path}: dumps were captured from a different model than the base")
     for entry in manifest["files"]:
         p = ROOT / entry["path"]
         if p.stat().st_size != entry["bytes"] or sha256(p) != entry["sha256"]:
@@ -104,14 +106,17 @@ def main() -> None:
         raise SystemExit("controlled MLP experiment supports group 64/128/256")
     layers = [int(v) for v in args.layers.split(",") if v]
     projections = [v for v in args.projections.split(",") if v]
-    if not layers or any(v < 0 or v >= 28 for v in layers) or any(v not in STAGES for v in projections):
+    if (not layers or any(v < 0 or v >= 28 for v in layers) or not projections
+            or any(v not in STAGES for v in projections)
+            or len(set(layers)) != len(layers) or len(set(projections)) != len(projections)):  # duplicates: bpw counts
         raise SystemExit("bad layers/projections")
     torch.manual_seed(args.seed)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     report_path = args.report or args.out.with_suffix(args.out.suffix + ".json")
     report_path = (ROOT / report_path).resolve() if not report_path.is_absolute() else report_path.resolve()
     report_path.parent.mkdir(parents=True, exist_ok=True)
-    calibration = checked_manifest(args.calibration_manifest)
+    base_sha256 = sha256(args.base)
+    calibration = checked_manifest(args.calibration_manifest, base_sha256)
     evaluations = {}
     for item in args.eval:
         name, sep, value = item.partition("=")
@@ -119,7 +124,7 @@ def main() -> None:
             raise SystemExit(f"bad --eval {item!r}")
         p = Path(value)
         p = (ROOT / p).resolve() if not p.is_absolute() else p.resolve()
-        evaluations[name] = (p, checked_manifest(p))
+        evaluations[name] = (p, checked_manifest(p, base_sha256))
 
     cbin_file, mm, header, blob = open_cbin(args.base)
     rotate = bool(header["config"].get("hadamard"))
@@ -171,8 +176,8 @@ def main() -> None:
                     candidate = quality(xe, Wr, W4)
                     production = quality(xe, Wr, Wprod)
                     candidate["squared_error_vs_shipped_w4_ratio"] = candidate["squared_error"] / max(production["squared_error"], 1e-30)
-                    row["evaluations"][domain] = {"candidate_group128_vs_bf16": candidate,
-                                                   "shipped_group64_vs_bf16": production}
+                    row["evaluations"][domain] = {f"candidate_group{args.group}_vs_bf16": candidate,
+                                                   f"shipped_group{int(lm['group'])}_vs_bf16": production}
                 key = f"model.layers.{layer}.mlp.{HF_NAMES[projection]}"
                 if args.bits == 4:
                     outputs[key + ".qweight"] = packed
@@ -188,7 +193,7 @@ def main() -> None:
     metadata = {"format": "carthage.gptq_w4_mlp.v1", "bits": str(args.bits), "group": str(args.group),
                 "layers": ",".join(map(str, layers)), "projections": ",".join(projections),
                 "act_order": str(args.act_order).lower(), "mse": str(args.mse).lower(), "damp": str(args.damp),
-                "seed": str(args.seed), "base_sha256": sha256(args.base),
+                "seed": str(args.seed), "base_sha256": base_sha256,
                 "calibration_manifest_sha256": sha256(args.calibration_manifest),
                 "checkpoint_sha256": sha256(args.checkpoint)}
     save_file(outputs, str(args.out), metadata=metadata)
