@@ -44,8 +44,11 @@ def capture(command: list[str], *, env: dict[str, str] | None = None) -> str:
 
 def optional_capture(command: list[str]) -> dict:
     """Capture diagnostic metadata without invalidating completed measurements."""
-    proc = subprocess.run(command, cwd=ROOT, check=False, text=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    try:
+        proc = subprocess.run(command, cwd=ROOT, check=False, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    except OSError as exc:  # e.g. no nvidia-smi: diagnostic metadata, not a reason to measure nothing
+        return {"command": command, "returncode": None, "output": f"{type(exc).__name__}: {exc}"}
     return {"command": command, "returncode": proc.returncode, "output": proc.stdout.strip()}
 
 
