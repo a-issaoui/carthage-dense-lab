@@ -1,5 +1,6 @@
 // Minimal JSON reader for the .cbin header (objects, arrays, strings, numbers, true/false/null). No dependencies.
 #pragma once
+#include <cctype>
 #include <climits>
 #include <cstdlib>
 #include <map>
@@ -53,6 +54,7 @@ class Parser {
   private:
     const std::string& t_;
     size_t p_ = 0;
+    int depth_ = 0;  // open objects / arrays: a deeply nested header must fail, not exhaust the stack
     [[noreturn]] void fail(const char* m) { throw std::runtime_error(std::string("json: ") + m + " at " + std::to_string(p_)); }
     void ws() { while (p_ < t_.size() && (t_[p_] == ' ' || t_[p_] == '\n' || t_[p_] == '\t' || t_[p_] == '\r')) ++p_; }
     char peek() { ws(); if (p_ >= t_.size()) fail("unexpected end"); return t_[p_]; }
@@ -60,24 +62,26 @@ class Parser {
     Value value() {
         char c = peek();
         Value v;
+        if ((c == '{' || c == '[') && ++depth_ > 64) fail("nesting too deep");
         if (c == '{') {
             v.kind = Value::Obj; ++p_;
-            if (peek() == '}') { ++p_; return v; }
+            if (peek() == '}') { ++p_; --depth_; return v; }
             for (;;) {
                 std::string k = string();
                 expect(':');
-                v.obj.emplace(std::move(k), value());
+                // a repeated key is ambiguous (Python's json keeps the last value, this reader kept the first)
+                if (!v.obj.emplace(std::move(k), value()).second) fail("duplicate key");
                 if (peek() == ',') { ++p_; continue; }
-                expect('}'); return v;
+                expect('}'); --depth_; return v;
             }
         }
         if (c == '[') {
             v.kind = Value::Arr; ++p_;
-            if (peek() == ']') { ++p_; return v; }
+            if (peek() == ']') { ++p_; --depth_; return v; }
             for (;;) {
                 v.arr.push_back(value());
                 if (peek() == ',') { ++p_; continue; }
-                expect(']'); return v;
+                expect(']'); --depth_; return v;
             }
         }
         if (c == '"') { v.kind = Value::Str; v.str = string(); return v; }
@@ -104,7 +108,12 @@ class Parser {
                     case 'b': out += '\b'; break; case 'f': out += '\f'; break;
                     case 'u': {  // \uXXXX (BMP only; the header is ASCII)
                         if (p_ + 4 > t_.size()) fail("bad \\u");
-                        unsigned cp = std::stoul(t_.substr(p_, 4), nullptr, 16); p_ += 4;
+                        unsigned cp = 0;  // exactly four hex digits (stoul took a prefix, a sign or blanks)
+                        for (int j = 0; j < 4; ++j, ++p_) {
+                            const char x = t_[p_];
+                            if (!std::isxdigit((unsigned char)x)) fail("bad \\u");
+                            cp = cp * 16 + (x <= '9' ? x - '0' : (x | 0x20) - 'a' + 10);
+                        }
                         if (cp < 0x80) out += (char)cp;
                         else if (cp < 0x800) { out += (char)(0xC0 | (cp >> 6)); out += (char)(0x80 | (cp & 0x3F)); }
                         else { out += (char)(0xE0 | (cp >> 12)); out += (char)(0x80 | ((cp >> 6) & 0x3F)); out += (char)(0x80 | (cp & 0x3F)); }
