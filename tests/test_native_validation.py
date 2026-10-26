@@ -81,3 +81,84 @@ def test_semantic_linear_shape_rejected(tmp_path):
     r = run("bench", str(bad), "16", "4")
     assert r.returncode > 0, r.returncode
     assert "layers.0.q: shape" in r.stderr
+
+
+# ---- red-team 2026-10-26 (findings 04.x): CLI inputs ------------------------------------------------------------
+
+def test_llscore_missing_input_keeps_existing_output(tmp_path):
+    out = tmp_path / "out.txt"
+    out.write_text("previous results\n")
+    r = run("llscore", MODEL, str(tmp_path / "missing.txt"), str(out))
+    assert r.returncode > 0 and "cannot open" in r.stderr, r.stderr[-800:]
+    assert out.read_text() == "previous results\n"  # used to be truncated before the input was checked
+
+
+def test_llscore_out_of_range_continuation_rejected(tmp_path):
+    items = tmp_path / "items.txt"
+    items.write_text("1 2 3 | 4 999999999\n")  # the last continuation id is only scored, never fed to the engine
+    r = run("llscore", MODEL, str(items), str(tmp_path / "out.txt"))
+    assert r.returncode > 0 and "continuation token id out of range" in r.stderr, r.stderr[-800:]
+
+
+@pytest.mark.parametrize("line", ["1 999999999999999999 2 | 4", "1 2 x | 4", "1 2 | 4 -"])
+def test_llscore_malformed_ids_rejected(tmp_path, line):
+    items = tmp_path / "items.txt"
+    items.write_text(line + "\n")
+    r = run("llscore", MODEL, str(items), str(tmp_path / "out.txt"))
+    assert r.returncode > 0 and "not a list of int32 token ids" in r.stderr, r.stderr[-800:]
+
+
+def test_session_malformed_prompt_rejected():
+    r = subprocess.run([EXE, "session", MODEL, "1", "512"], input="G 2 1 2 99999999999 3\n", capture_output=True,
+                       text=True, timeout=300)
+    assert r.returncode > 0 and "not a list of int32 token ids" in r.stderr, r.stderr[-800:]
+
+
+def session_b_digest(prompts):
+    cmd = f"B 3 {len(prompts)}\n" + "".join(" ".join(map(str, p)) + "\n" for p in prompts)
+    r = subprocess.run([EXE, "session", MODEL, str(len(prompts)), "512"], input=cmd, capture_output=True, text=True,
+                       timeout=300, env=dict(os.environ, CARTHAGE_GATE_DIGEST="1"))
+    assert r.returncode == 0, r.stderr[-800:]
+    return next(json.loads(l)["logits_fnv64"] for l in r.stdout.splitlines() if "logits_fnv64" in l)
+
+
+def test_session_batch_digest_covers_the_logits():
+    a = session_b_digest([[1, 2, 3], [4, 5, 6, 7]])
+    b = session_b_digest([[1, 2, 3], [4, 5, 6, 8]])
+    assert a != "cbf29ce484222325" and a != b  # was always the FNV offset basis
+    assert a == session_b_digest([[1, 2, 3], [4, 5, 6, 7]])
+
+
+@pytest.mark.parametrize("lens", ["-1", "0", "16,-4", "x"])
+def test_prefillprof_nonpositive_length_rejected(lens):
+    r = run("prefillprof", MODEL, lens, "1")
+    assert r.returncode > 0 and "lengths >= 1" in r.stderr, r.stderr[-800:]
+
+
+@pytest.mark.parametrize("trace", ["0 0 4\n", "0 8 0\n", "100 8 4\n0 8 4\n", "-1 8 4\n"])
+def test_servesim_invalid_trace_rejected(tmp_path, trace):
+    t = tmp_path / "trace.txt"
+    t.write_text(trace)
+    r = run("servesim", MODEL, str(t), "2", str(tmp_path / "out.txt"))
+    assert r.returncode > 0 and "servesim: trace line" in r.stderr, r.stderr[-800:]
+
+
+def test_batchprof_zero_passes_rejected():
+    r = run("batchprof", MODEL, "2", "0")
+    assert r.returncode > 0 and "passes >= 1" in r.stderr, r.stderr[-800:]
+
+
+ORACLE = os.path.join(ROOT, "models", "cbin", "qwen3-0.6b-gptq-had")
+
+
+@pytest.mark.skipif(not os.path.exists(ORACLE + ".json"), reason="needs the qwen3-0.6b-gptq-had oracle")
+@pytest.mark.parametrize("offset", [-1, 10**9])
+def test_oracle_row_outside_blob_rejected(tmp_path, offset):
+    with open(ORACLE + ".json") as f:
+        o = json.load(f)
+    o["cases"] = o["cases"][:1]
+    o["cases"][0]["prefill_logits"] = offset
+    (tmp_path / "o.json").write_text(json.dumps(o))
+    (tmp_path / "o.f32").write_bytes(b"\0" * (4 * o["vocab"]))  # one row only
+    r = run("test", ORACLE + ".cbin", str(tmp_path / "o"))
+    assert r.returncode > 0 and "logits row outside" in r.stderr, r.stderr[-800:]
