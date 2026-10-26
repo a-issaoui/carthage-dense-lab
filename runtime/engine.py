@@ -1346,8 +1346,9 @@ class CarthageEngine:
         entries to consecutive positions and discards every other node."""
         start, n, ids, parents = self._tree
         # a root-to-node chain of the verified tree: any other path would keep KV computed under different ancestors
-        assert path and path[0] == 0 and all(0 <= i < n for i in path) and \
-            all(parents[c] == p for p, c in zip(path, path[1:])), "commit_path: not a root-to-node path of the tree"
+        if not (path and path[0] == 0 and all(0 <= i < n for i in path) and
+                all(parents[c] == p for p, c in zip(path, path[1:]))):  # round-2: not an assert, `python -O` drops those
+            raise ValueError("commit_path: not a root-to-node path of the tree")
         src = torch.tensor([start + i for i in path], device=self.device)
         if any(i != d for d, i in enumerate(path)):
             for kc, vc in zip(self.k_cache, self.v_cache):

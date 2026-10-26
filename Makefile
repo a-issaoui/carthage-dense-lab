@@ -202,6 +202,7 @@ test: tests
 	python3 -m pytest -q tests/test_standalone.py
 	python3 -m pytest -q tests/test_asym_format.py tests/test_phaseb_stages.py
 	python3 -m pytest -q tests/test_spec_prompt_schema.py
+	python3 -m pytest -q tests/test_redteam_tools.py tests/test_baselines_harness.py
 	python3 -m pytest -q tests/test_speculation_gate.py tests/test_make_greedy_feature_dumps.py \
 		tests/test_eagle3_chain_screen.py
 
