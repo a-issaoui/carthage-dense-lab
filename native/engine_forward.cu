@@ -310,6 +310,12 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                                                                   att_, qa_, qxs_, qasum_, S, NH, KVH, max_len_, D,
                                                                   scale, window, cfg_.attn_softcap, cfg_.hadamard,
                                                                   !kv8v_, st_))) ||
+                    // DT1R: 2 - 16 decode rows (speculative verify, batches), each bit-identical to one-row DT1
+                    (dt1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS && L.o.k == NH * D &&
+                     launch_decode_attention_dt1_rows(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH,
+                                                      KVH, max_len_, D, scale, window, cfg_.attn_softcap, cfg_.hadamard,
+                                                      !kv8v_, true, dt1_parts_short_, dt1_parts_long_, O19_MIN_POS,
+                                                      dt1_scr_, dt1_cnt_, st_)) ||
                     launch_decode_attention_kv8(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH, KVH,
                                                 max_len_, D, scale, window, cfg_.attn_softcap, !kv8v_, st_);
                 if (!done) throw std::runtime_error("KV8: unsupported attention shape");
