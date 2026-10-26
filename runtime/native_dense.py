@@ -6,6 +6,7 @@
 import contextlib
 import ctypes
 import json
+import operator
 import os
 import threading
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
@@ -19,21 +20,22 @@ from runtime.hw import apply_omp, undo_omp  # noqa: E402
 
 _TOKEN_CB = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int32, ctypes.c_void_p)
 _lib = None
+_LOAD_LOCK = threading.Lock()  # concurrent first constructors: one loads, the others wait for the configured library
 FINISH = {0: "length", 1: "stop", 2: "callback", 3: "context"}
 ABI_VERSION = 5
 
 
 def _load(model=None):
-    global _lib
-    if _lib is None:
-        added = apply_omp("carthage", LIB, model)
-        try:
-            return _load_lib()
-        except BaseException:
-            undo_omp(added)
-            raise
-    apply_omp("carthage", LIB, model)  # already loaded: only the stderr note if another model / engine comes later
-    return _lib
+    with _LOAD_LOCK:
+        if _lib is None:
+            added = apply_omp("carthage", LIB, model)
+            try:
+                return _load_lib()
+            except BaseException:
+                undo_omp(added)
+                raise
+        apply_omp("carthage", LIB, model)  # already loaded: only the stderr note if another model / engine comes later
+        return _lib
 
 
 def _load_lib():
@@ -47,36 +49,36 @@ def _load_lib():
         lib.cdense_abi_version.argtypes = []
         if lib.cdense_abi_version() != ABI_VERSION:  # never cache a rejected library (Codex EC1 code r1 #1)
             raise RuntimeError(f"{LIB}: ABI version {lib.cdense_abi_version()} != {ABI_VERSION} (rebuild)")
-        _lib = lib
-        _lib.cdense_create.restype = ctypes.c_void_p
-        _lib.cdense_create.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
-        _lib.cdense_destroy.argtypes = [ctypes.c_void_p]
-        _lib.cdense_draft_counts.restype = ctypes.c_int
-        _lib.cdense_draft_counts.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_longlong)]
-        _lib.cdense_vocab.restype = ctypes.c_int
-        _lib.cdense_vocab.argtypes = [ctypes.c_void_p]
-        _lib.cdense_device_cc.restype = ctypes.c_int
-        _lib.cdense_device_cc.argtypes = []
-        _lib.cdense_set_reuse.restype = ctypes.c_int
-        _lib.cdense_set_reuse.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
-        _lib.cdense_set_draft.restype = ctypes.c_int
-        _lib.cdense_set_draft.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
-        _lib.cdense_set_draft_reuse.restype = ctypes.c_int
-        _lib.cdense_set_draft_reuse.argtypes = [ctypes.c_void_p, ctypes.c_int]
-        _lib.cdense_set_draft_merge.restype = ctypes.c_int
-        _lib.cdense_set_draft_merge.argtypes = [ctypes.c_void_p, ctypes.c_int]
-        _lib.cdense_debug_generate.restype = ctypes.c_int
-        _lib.cdense_debug_generate.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_int,
-                                               ctypes.POINTER(ctypes.c_int32), ctypes.POINTER(ctypes.c_float),
-                                               ctypes.c_char_p, ctypes.c_int]
-        _lib.cdense_prefill_logits.restype = ctypes.c_int
-        _lib.cdense_prefill_logits.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int,
-                                               ctypes.POINTER(ctypes.c_float), ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
-        _lib.cdense_stream.restype = ctypes.c_int
-        _lib.cdense_stream.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_int,
-                                       ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_float, ctypes.c_float,
-                                       ctypes.c_ulonglong, _TOKEN_CB, ctypes.c_void_p, ctypes.POINTER(ctypes.c_double),
-                                       ctypes.c_char_p, ctypes.c_int]
+        lib.cdense_create.restype = ctypes.c_void_p
+        lib.cdense_create.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+        lib.cdense_destroy.argtypes = [ctypes.c_void_p]
+        lib.cdense_draft_counts.restype = ctypes.c_int
+        lib.cdense_draft_counts.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_longlong)]
+        lib.cdense_vocab.restype = ctypes.c_int
+        lib.cdense_vocab.argtypes = [ctypes.c_void_p]
+        lib.cdense_device_cc.restype = ctypes.c_int
+        lib.cdense_device_cc.argtypes = []
+        lib.cdense_set_reuse.restype = ctypes.c_int
+        lib.cdense_set_reuse.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+        lib.cdense_set_draft.restype = ctypes.c_int
+        lib.cdense_set_draft.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+        lib.cdense_set_draft_reuse.restype = ctypes.c_int
+        lib.cdense_set_draft_reuse.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.cdense_set_draft_merge.restype = ctypes.c_int
+        lib.cdense_set_draft_merge.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.cdense_debug_generate.restype = ctypes.c_int
+        lib.cdense_debug_generate.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_int,
+                                              ctypes.POINTER(ctypes.c_int32), ctypes.POINTER(ctypes.c_float),
+                                              ctypes.c_char_p, ctypes.c_int]
+        lib.cdense_prefill_logits.restype = ctypes.c_int
+        lib.cdense_prefill_logits.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int,
+                                              ctypes.POINTER(ctypes.c_float), ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+        lib.cdense_stream.restype = ctypes.c_int
+        lib.cdense_stream.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_int,
+                                      ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_float, ctypes.c_float,
+                                      ctypes.c_ulonglong, _TOKEN_CB, ctypes.c_void_p, ctypes.POINTER(ctypes.c_double),
+                                      ctypes.c_char_p, ctypes.c_int]
+        _lib = lib  # published only fully configured: a default c_int restype would truncate the 64-bit handle
     return _lib
 
 
@@ -105,6 +107,8 @@ def effective_reuse(requested: int, identity_fn=current_identity, validated_path
     try:
         with open(validated_path) as f:
             ok = json.load(f)
+        if not isinstance(ok, dict) or not isinstance(ok.get("lib_loaded_hash"), str):  # e.g. [] or a null hash
+            raise ValueError(f"malformed record {validated_path}")
         cur = identity_fn()
     except Exception as e:  # unavailable identity or record: never the unvalidated path
         return 512, f"64-row reuse not validated here ({type(e).__name__}: {e}) -> 512"
@@ -142,8 +146,12 @@ class NativeDense:
     @staticmethod
     def _ids(ids: Iterable[int], what: str):
         """ctypes silently wraps out-of-range ints (2**32 + 5 -> 5, an in-vocabulary token): reject anything that is
-        not an int32 here. Vocabulary bounds stay with the C ABI (RuntimeError, the existing contract)."""
-        vals = [int(t) for t in ids]
+        not an int32 here. Vocabulary bounds stay with the C ABI (RuntimeError, the existing contract). Integers only:
+        int() would turn 1.9 or "7" into another token."""
+        try:
+            vals = [operator.index(t) for t in ids]
+        except TypeError as e:
+            raise ValueError(f"{what}s must be integers ({e})") from None
         for t in vals:
             if not -_INT32_MAX - 1 <= t <= _INT32_MAX:
                 raise ValueError(f"{what} {t} is not representable as int32")
