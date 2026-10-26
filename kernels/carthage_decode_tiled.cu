@@ -392,7 +392,7 @@ bool launch_decode_attention_dt1_quant(const __half* q, const void* k, const voi
 #undef DT1_L
 }
 
-// DT1R: M >= 2 rows (the caller sizes scr / cnt for them) of decode attention, each row bit-identical to the one-row DT1 at its own
+// DT1R: M rows (2 <= M <= DT1R_MAX_ROWS) of decode attention, each row bit-identical to the one-row DT1 at its own
 // position: P = PL parts at positions >= MINPOS, else PS (the one-row launch's long_rows_ rule). Writes out only (the
 // o-proj quantises). Scratch dt1_scratch_floats(H, max(PS, PL)) floats + KVH ints per row; false = not launched.
 bool launch_decode_attention_dt1_rows(const __half* q, const void* k, const void* v, const __half* ksc,
@@ -400,7 +400,7 @@ bool launch_decode_attention_dt1_rows(const __half* q, const void* k, const void
                                       int H, int KVH, int Tmax, int D, float scale, int window, float softcap, bool rot,
                                       bool k8, bool v8, int PS, int PL, int MINPOS, float* scr, int* cnt,
                                       cudaStream_t st) {
-    if (M < 2 || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || PS < 1 || PL < 1 ||
+    if (M < 2 || M > DT1R_MAX_ROWS || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || PS < 1 || PL < 1 ||
         KVH < 1 || H % KVH)
         return false;
     if ((k8 && !ksc) || (v8 && !vsc) || (k8 && !v8)) return false;
