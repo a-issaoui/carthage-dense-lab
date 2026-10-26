@@ -47,6 +47,8 @@ def items(window: int, score: int, max_windows: int) -> None:
     for name, path in CORPORA.items():
         ids = tok(path.read_text(encoding="utf-8"), add_special_tokens=False)["input_ids"]
         rows = [ids[i:i + window] for i in range(0, len(ids) - window + 1, window)][:max_windows]
+        if not rows:
+            raise SystemExit(f"{name}: {len(ids)} tokens hold no full window of {window}")
         text = "".join(" ".join(map(str, r)) + "\n" for r in rows)
         (OUT / f"items_{name}.txt").write_text(text)
         manifest["corpora"][name] = {"source": str(path.relative_to(ROOT)), "tokens": len(ids), "windows": len(rows),
@@ -57,7 +59,10 @@ def items(window: int, score: int, max_windows: int) -> None:
 
 def run(tag: str, cbin: Path, overrides: list[str]) -> None:
     from tools.bench_stats import carthage_env, ensure_locked, launch_env
+    from tools.quality import model_family
 
+    if model_family(cbin) != "qwen3":  # the items are Qwen3 token ids (TOKENIZER)
+        raise SystemExit(f"{cbin}: the long-context items are tokenized for Qwen3 only")
     ensure_locked("longctx_gate.py")
     manifest = json.loads((OUT / "items.json").read_text())
     window, score = manifest["window"], manifest["score"]
@@ -71,7 +76,11 @@ def run(tag: str, cbin: Path, overrides: list[str]) -> None:
         if proc.returncode:
             raise RuntimeError(f"tfscore failed ({proc.returncode}): {proc.stderr[-800:]}")
         rows = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
-        record["corpora"][name] = {"nll": [r["nll"] for r in rows], "argmax": [r["argmax"] for r in rows]}
+        want = manifest["corpora"][name]["windows"]
+        if len(rows) != want or any(len(r["nll"]) != score or len(r["argmax"]) != score for r in rows):
+            raise RuntimeError(f"tfscore {name}: {len(rows)} windows (expected {want} x {score} scored tokens)")
+        record["corpora"][name] = {"nll": [r["nll"] for r in rows], "argmax": [r["argmax"] for r in rows],
+                                   "items_sha256": hashlib.sha256(lines.encode()).hexdigest()}
         print(f"{tag} {name}: {len(rows)} windows, mean NLL {np.mean([np.mean(r['nll']) for r in rows]):.5f}")
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / f"{tag}.json").write_text(json.dumps(record) + "\n")
@@ -84,6 +93,9 @@ def delta(ref: str, cand: str, samples: int = 4000, seed: int = 0) -> dict:
     result = {"reference": ref, "candidate": cand, "threshold_d_nll_max": D_NLL_MAX, "corpora": {}}
     passes = True
     for name in a:
+        ha, hb = a[name].get("items_sha256"), b[name].get("items_sha256")  # older records carry no hash
+        if (ha and hb and ha != hb) or len(a[name]["nll"]) != len(b[name]["nll"]):
+            raise ValueError(f"{name}: reference and candidate scored different windows")
         ra = np.array([np.mean(x) for x in a[name]["nll"]])
         rb = np.array([np.mean(x) for x in b[name]["nll"]])
         d = rb - ra
@@ -119,8 +131,8 @@ def main() -> None:
     p.add_argument("cand")
     args = ap.parse_args()
     if args.cmd == "items":
-        if not 0 < args.score < args.window:
-            ap.error("need 0 < --score < --window")
+        if not 0 < args.score < args.window or args.max_windows <= 0:
+            ap.error("need 0 < --score < --window and --max-windows > 0")
         items(args.window, args.score, args.max_windows)
     elif args.cmd == "run":
         run(args.tag, args.cbin, args.env)

@@ -51,7 +51,9 @@ def gold(ans):
 
 def build():
     import datasets
-    ds = datasets.load_dataset("openai/gsm8k", "main")
+    if DATA.exists():  # the pinned items are the measurement's identity: never regenerate them in place
+        sys.exit(f"{DATA} is already pinned; move it away to re-pin")
+    ds = datasets.load_dataset("openai/gsm8k", "main", revision=EXT_REV)
     shots = "".join(f"Question: {ds['train'][i]['question']}\nAnswer: {clean(ds['train'][i]['answer'])}\n\n"
                     for i in range(N_SHOTS))
     idx = np.random.default_rng(0).choice(len(ds["test"]), N_ITEMS, replace=False)
