@@ -34,6 +34,9 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     blob_off += (256 - blob_off % 256) % 256;
     if (blob_off > fsize) throw std::runtime_error("truncated .cbin file");
     blob_bytes_ = fsize - blob_off;
+    // docs/FORMAT.md: format 1 is the only layout this reader knows; a later one is refused, not misread
+    if (!h.has("format") || h["format"].kind != cj::Value::Num || h["format"].i() != 1)
+        throw std::runtime_error(".cbin header: format must be 1 (docs/FORMAT.md)");
     const cj::Value& c = h["config"];
     cfg_.model_type = c["model_type"].s();
     cfg_.hidden = c["hidden"].i32(); cfg_.heads = c["heads"].i32(); cfg_.kv_heads = c["kv_heads"].i32();
@@ -129,12 +132,30 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     }
     // ---- weights -> one device arena
     const cj::Value& T = h["tensors"];
+    std::vector<std::pair<long long, long long>> spans;
     for (auto& [n, t] : T.obj) {  // every tensor must lie inside the file's blob
         const long long o = t["offset"].i(), b = t["nbytes"].i(), blob = (long long)(fsize - blob_off);
         if (o < 0 || b < 0 || o > blob || b > blob - o) throw std::runtime_error("tensor " + n + " lies outside the file");
         if (o % 256)  // the writer aligns every blob; host-side typed reads (embed / experts) rely on it
             throw std::runtime_error("tensor " + n + " offset is not 256-byte aligned");
+        // V3 fuzzer: the declared dtype and shape describe exactly nbytes (a header edited in one field is refused)
+        const std::string dt = t["dtype"].s();
+        const long long es = dt == "f16" ? 2 : dt == "f32" || dt == "i32" ? 4 : dt == "u8" || dt == "i8" ? 1 : 0;
+        if (!es) throw std::runtime_error("tensor " + n + ": unsupported dtype " + dt);
+        if (t["shape"].kind != cj::Value::Arr || t["shape"].arr.empty())
+            throw std::runtime_error("tensor " + n + ": shape must be a non-empty list");
+        long long elems = 1;
+        for (auto& d : t["shape"].arr) {
+            const long long v = d.i();
+            if (v < 1 || elems > b / v) throw std::runtime_error("tensor " + n + ": shape does not match its size");
+            elems *= v;
+        }
+        if (b % es || elems != b / es) throw std::runtime_error("tensor " + n + ": shape x dtype is not nbytes");
+        spans.push_back({o, b});
     }
+    std::sort(spans.begin(), spans.end());
+    for (size_t i = 1; i < spans.size(); ++i)  // V3 fuzzer: a shifted offset reading part of a neighbour
+        if (spans[i - 1].first + spans[i - 1].second > spans[i].first) throw std::runtime_error("tensors overlap");
     // device arena: every tensor except MoE experts (those go to the expert buffer or to the CPU, below)
     auto is_experts = [](const std::string& n) { return n.size() > 8 && n.compare(n.size() - 8, 8, ".experts") == 0; };
     // E2 (exact): MoE models keep the untied embedding table in host RAM by default - the freed VRAM holds more
@@ -192,6 +213,9 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         auto need = [&](const std::string& t, size_t bytes) {
             if ((size_t)T[n + t]["nbytes"].i() != bytes)
                 throw std::runtime_error(n + t + ": " + std::to_string(T[n + t]["nbytes"].i()) + " bytes, expected " + std::to_string(bytes));
+            // V3 fuzzer: packed codes are i32 words, scales / offsets / bias f16 (same-width f32 / i32 would load)
+            const char* dt = t == ".qweight" || t == ".qhigh" ? "i32" : "f16";
+            if (T[n + t]["dtype"].s() != dt) throw std::runtime_error(n + t + ": dtype must be " + dt);
         };
         need(".qweight", K / 8 * N * (hb ? 4 : L.bits));  // K % 64 == 0: exact, and K * N * 8 could wrap size_t
         need(".scales", K / L.group * N * 2);
