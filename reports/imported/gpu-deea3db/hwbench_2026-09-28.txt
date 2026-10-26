@@ -1,0 +1,66 @@
+Hardware ceilings — 2026-09-28 02:41
+GPU power limit 50.00 W; RAM 1 DIMM(s) at 2933 MT/s
+
+area       measurement                                measured unit       ceiling     %  ceiling from
+RAM        read, all threads                              14.5 GB/s          23.5    62  1 DIMM(s) x DDR4-2933 x 8 B
+RAM        read, 1 thread                                 13.9 GB/s          23.5    59  
+RAM        write (streaming stores)                       18.3 GB/s          23.5    78  
+RAM        copy (read + write)                            15.2 GB/s          23.5    65  
+RAM        latency (random, 1 GiB)                       147.1 ns                        
+CPU cache  L3 read, all threads                          259.3 GB/s                      
+CPU cache  L2 read, all threads                          278.3 GB/s                      
+CPU cache  L1 read, all threads                          932.9 GB/s                      
+CPU        fp32 FMA (AVX2), all threads                  646.0 GFLOP/s      671.8    96  6 cores x 32 FLOP/cycle x 3499 MHz
+CPU        fp32 FMA (AVX2), 1 thread                     115.0 GFLOP/s                   
+CPU        int8 dot (llama.cpp style)                   1970.0 GOP/s                     
+CPU        pshufb lookups (BPTS style)                  1030.0 G/s                       
+VRAM       read (kernel)                                 188.1 GB/s         192.0    98  128-bit x 12002 MT/s
+VRAM       write (kernel)                                176.7 GB/s         192.0    92  
+VRAM       copy D2D (read + write)                       174.8 GB/s         192.0    91  
+GPU cache  L2 read (512 KiB)                            1079.8 GB/s                      
+GPU        fp32 FMA                                     2486.0 GFLOP/s     3198.7    78  14 SMs x 64 lanes x 2 x 1.78 GHz
+GPU        fp16 half2 FMA                               6150.0 GFLOP/s     6397.4    96  2x fp32
+GPU        int8 DP4A                                   12698.0 GOP/s      12794.9    99  64 DP4A/SM/clk x 8 ops
+PCIe       host -> GPU (pinned)                            6.4 GB/s           7.9    81  gen3 x8 after 128b/130b
+PCIe       GPU -> host (pinned)                            6.4 GB/s           7.9    82  
+PCIe       both directions at once (sum)                  11.0 GB/s          15.8    70  full duplex
+PCIe       host -> GPU (pageable)                          5.9 GB/s           7.9    75  
+PCIe       kernel reads pinned host (zero-copy)            6.4 GB/s           7.9    81  
+Launch     kernel, back-to-back on a stream                1.9 us                        
+Launch     kernel inside a CUDA graph                      0.6 us                        
+
+raw output:
+CPU	12 threads
+read	L1 (16 KiB/thread)	1 thread 170.1 GB/s	12 threads 932.9 GB/s
+read	L2 (256 KiB/thread)	1 thread 75.9 GB/s	12 threads 278.3 GB/s
+read	L3 (8 MiB total)	1 thread 44.8 GB/s	12 threads 259.3 GB/s
+read	DRAM (2 GiB)	1 thread 14.8 GB/s	12 threads 14.8 GB/s
+dram	read  1 threads	13.9 GB/s
+dram	read  2 threads	12.6 GB/s
+dram	read  6 threads	15.4 GB/s
+dram	read 12 threads	14.5 GB/s
+dram	write (store) 12 threads	7.9 GB/s
+dram	write (streaming) 12 threads	18.3 GB/s
+dram	copy (read+write) 12 threads	15.2 GB/s
+latency	L2-sized (256 KiB)	7.0 ns
+latency	L3-sized (8 MiB)	55.9 ns
+latency	DRAM (1 GiB)	147.1 ns
+compute	fp32 FMA AVX2	1 thread 115 GFLOP/s (2659 MHz)	12 threads 646 GFLOP/s (3499 MHz)
+compute	int8 dot (maddubs+madd)	1 thread 234 GOP/s	12 threads 1970 GOP/s
+compute	pshufb 16-entry lookups	1 thread 210 G/s	12 threads 1030 G/s
+GPU	NVIDIA GeForce GTX 1650, 14 SMs, L2 1024 KiB, bus 128 bit, max SM clock 1515 MHz, mem clock 6001 MHz
+vram	read (kernel)	188.1 GB/s
+vram	write (kernel)	176.7 GB/s
+vram	copy D2D (read+write)	174.8 GB/s
+l2	read 512 KiB x400	1079.8 GB/s
+compute	fp32 FMA	2486 GFLOP/s
+compute	fp16 half2 FMA	6150 GFLOP/s
+compute	int8 DP4A	12698 GOP/s
+pcie	H2D pinned	6.40 GB/s
+pcie	D2H pinned	6.44 GB/s
+pcie	H2D pageable	5.92 GB/s
+pcie	H2D + D2H at once (sum)	11.03 GB/s
+pcie	zero-copy kernel read of pinned host	6.38 GB/s
+launch	kernel back-to-back (stream)	1.85 us/kernel
+launch	kernel inside a CUDA graph	0.55 us/kernel
+launch	single kernel, GPU-side time	2.05 us
