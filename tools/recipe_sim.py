@@ -35,6 +35,7 @@ from runtime.qlinear import dequantize_weight, hadamard_rotate  # noqa: E402
 PROJ = {"q": "self_attn.q_proj", "k": "self_attn.k_proj", "v": "self_attn.v_proj", "o": "self_attn.o_proj",
         "gate": "mlp.gate_proj", "up": "mlp.up_proj", "down": "mlp.down_proj"}
 DEV_START, DEV_N = 32768, 64
+RTN_BITS = (3, 4, 5, 6, 8)  # the w8 / w6 / w5 / w4 / w3 specs
 
 
 def rtn(W: torch.Tensor, bits: int, group: int = 64, sym: bool = None) -> torch.Tensor:
@@ -83,6 +84,14 @@ class SimLinear(nn.Module):
         return y.to(dt)
 
 
+def head_bits(hs: str) -> int:
+    """RTN bit width of a head spec: "w6" == "w6rtn" (the head is always RTN), a width the linears support."""
+    hbits = hs[1:-3] if hs.endswith("rtn") else hs[1:]
+    if not (hs.startswith("w") and hbits in tuple(map(str, RTN_BITS))):
+        raise SystemExit(f"unknown head spec {hs} (fp, w8, w6, w5, w4rtn, w3)")
+    return int(hbits)
+
+
 def spec_for(recipe: dict, layer: int, proj: str) -> str:
     for key in (f"{layer}.{proj}", f"{layer}.*", proj, "*"):
         if key in recipe:
@@ -120,7 +129,7 @@ def build(model, recipe: dict, gptq, rotate: bool, aq: bool, gptq_bits: int = 4,
                                               int((f.metadata() or {}).get("group", "64"))).t().to(dev)
                 else:
                     raise SystemExit(f"no GPTQ weights for {key} in spec {spec}")
-            elif spec.startswith("w") and spec.endswith("rtn"):
+            elif spec.startswith("w") and spec.endswith("rtn") and spec[1:-3] in tuple(map(str, RTN_BITS)):
                 w_eff = rtn(Wr, int(spec[1:-3]))
             elif spec in ("w8", "w6", "w5", "w4", "w3"):
                 w_eff = rtn(Wr, int(spec[1:]))
@@ -131,11 +140,9 @@ def build(model, recipe: dict, gptq, rotate: bool, aq: bool, gptq_bits: int = 4,
     # tied embedding + head: ONE W8 copy in the engine (lookup and head read the same matrix), so one spec, "head"
     hs = recipe.get("head", "w8")
     if hs != "fp":
-        hbits = hs[1:-3] if hs.endswith("rtn") else hs[1:]  # "w6" == "w6rtn": the head is always RTN
-        if not (hs.startswith("w") and hbits.isdigit()):
-            raise SystemExit(f"unknown head spec {hs} (fp, w8, w6, w5, w4rtn, ...)")
+        hbits = head_bits(hs)
         emb = model.model.embed_tokens.weight
-        q = torch.cat([rtn(emb.data[i:i + 16384].float(), int(hbits)) for i in range(0, emb.shape[0], 16384)])
+        q = torch.cat([rtn(emb.data[i:i + 16384].float(), hbits) for i in range(0, emb.shape[0], 16384)])
         emb.data.copy_(q)
         assert model.lm_head.weight.data_ptr() == emb.data_ptr(), "head must stay tied to the embedding"
     return model

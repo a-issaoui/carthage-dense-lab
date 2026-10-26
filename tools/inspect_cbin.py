@@ -124,7 +124,9 @@ def main() -> None:
     ap.add_argument("files", nargs="+", type=Path)
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()
-    if args.out and any(args.out.resolve() == p.resolve() for p in args.files):  # never write the report over a model
+    if args.out and any(args.out.resolve() == p.resolve() or (args.out.exists() and p.exists()
+                                                               and os.path.samefile(args.out, p))
+                        for p in args.files):  # never write the report over a model (a hard link to one included)
         ap.error(f"--out {args.out} is one of the inspected files")
     reports = []
     failed = False
