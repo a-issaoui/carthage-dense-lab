@@ -42,6 +42,16 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def write_json(path: Path, obj: dict) -> None:
+    """Atomic replace: an interrupted checkpoint leaves the previous one, never a truncated file."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(json.dumps(obj, indent=2) + "\n")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def parse_variant(spec: str) -> tuple[str, dict[str, str]]:
     name, sep, assignments = spec.partition(":")
     if not sep or not name:
@@ -93,6 +103,7 @@ def main() -> None:
             raise RuntimeError(f"unexpected prefillprof output:\n{out}")
         return rows, before, gpu_telemetry()
 
+    args.out.parent.mkdir(parents=True, exist_ok=True)  # before any measurement: an unwritable path fails first
     report = {"metadata": {
         "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(), "command": command,
         "model_sha256": sha256(model), "native_sha256": sha256(exe), "runs": args.runs, "seed": args.seed,
@@ -103,7 +114,6 @@ def main() -> None:
         "method": "rounds of shuffled variants, one prefillprof process each (median of inner reps after one warm-up "
                   "rep); prefill_ms includes the final logits D2H; ttft adds the host greedy argmax"},
         "warmup": run(variants[0][1])[0], "records": [], "summary": {}, "complete": False}
-    args.out.parent.mkdir(parents=True, exist_ok=True)  # before any measurement: an unwritable path fails first
     rng = random.Random(args.seed)
     for rnd in range(args.runs):
         order = list(variants)
@@ -112,7 +122,7 @@ def main() -> None:
             rows, before, after = run(values)
             report["records"].append({"round": rnd, "variant": name, "rows": rows, "gpu_before": before,
                                       "gpu_after": after})
-            args.out.write_text(json.dumps(report, indent=2) + "\n")  # checkpoint ("complete": false)
+            write_json(args.out, report)  # checkpoint ("complete": false)
             print(json.dumps({"round": rnd, "variant": name,
                               "prefill_ms": {r["S"]: r["prefill_ms_median"] for r in rows}}), flush=True)
     base = variants[0][0]
@@ -129,8 +139,7 @@ def main() -> None:
                                                         higher_is_better=False, seed=args.seed)
         report["summary"][str(S)] = entry
     report["complete"] = True
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(report, indent=2) + "\n")
+    write_json(args.out, report)
     for S in lengths:
         e = report["summary"][str(S)]
         line = "  ".join(f"{n} {e['median_ms'][n]:9.1f} ms" for n, _ in variants)
