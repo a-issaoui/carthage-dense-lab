@@ -3,7 +3,7 @@
 # (a commit during a measurement must not perturb it): test_baselines_harness is left out, its import runs build/cudaprops.
 # Install: ln -sf ../../scripts/pre-commit .git/hooks/pre-commit . Bypass only knowingly: git commit --no-verify.
 cd "$(git rev-parse --show-toplevel)" || exit 1
-FAST="tests/test_standalone.py tests/test_redteam_tools.py tests/test_release_gate.py tests/test_run_suite.py tests/test_lint_rules.py tests/test_cbin_sim.py tests/test_bpw.py tests/test_tier_claims.py"
+FAST="tests/test_standalone.py tests/test_redteam_tools.py tests/test_release_gate.py tests/test_run_suite.py tests/test_lint_rules.py tests/test_cbin_sim.py tests/test_bpw.py tests/test_tier_claims.py tests/test_patch_w8.py"
 # no GPU visible, no inherited pytest options (--collect-only would pass without running), no autoloaded plugins
 out=$(env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS CUDA_VISIBLE_DEVICES= PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
       timeout 300 python3 -m pytest -q -x -p no:cacheprovider $FAST 2>&1) || { echo "$out" | tail -15; echo "pre-commit: fast tests FAILED - commit blocked"; exit 1; }
