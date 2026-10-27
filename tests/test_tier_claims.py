@@ -1,4 +1,5 @@
 """bench/baselines/tier_claims.py and score_llamacpp.py: the gate on unrounded CIs, the unclipped NLL (CPU only)."""
+import json
 import math
 import sys
 from pathlib import Path
@@ -28,6 +29,15 @@ def test_a_pass_only_with_the_unclipped_nll_is_provisional():
     gsm = (1.0, [-2.0, 4.0], 619)
     r = tc.claim("c", "l", (-0.011, [-0.024, 0.002]), gsm, gsm, (-0.003, [-0.016, 0.010]))
     assert r["ppl_pass"] and not r["ppl_pass_clipped"] and r["status"] == "provisional"
+    args = ("c", "l", (-0.011, [-0.024, 0.002]), gsm, gsm, (-0.003, [-0.016, 0.010]))
+    assert tc.claim(*args, held=(-0.002, [-0.015, 0.0093]))["status"] == "not claimed (held-out miss)"
+    assert tc.claim(*args, held=(-0.01, [-0.02, 0.004]))["status"] == "claimed"
+
+
+def test_the_held_out_text_never_rescues_or_sinks_a_pair_decided_on_the_test_text():
+    gsm, ok, bad = (1.0, [-2.0, 4.0], 619), (-0.02, [-0.03, -0.01]), (0.0, [-0.01, 0.02])
+    assert tc.claim("c", "l", ok, gsm, gsm, ok, held=bad)["status"] == "claimed"
+    assert tc.claim("c", "l", bad, gsm, gsm, bad, held=ok)["status"] == "not claimed"
 
 
 def test_running_estimates_give_the_per_chunk_nll():
@@ -37,3 +47,32 @@ def test_running_estimates_give_the_per_chunk_nll():
     assert sl.running_chunk_nll(log, 3) == pytest.approx(nll, abs=1e-3)
     with pytest.raises(SystemExit, match="expected chunks 1..4"):
         sl.running_chunk_nll(log, 4)
+
+
+def _ppl(d, name, cell, validated=True):
+    d.mkdir(exist_ok=True)
+    (d / f"{name}.json").write_text(json.dumps({"cell": cell, "validated": validated, "nll": [2.0] * 40 * 255,
+                                                "chunk_nll": [2.0] * 40, "chunk_logprob": [-510.0] * 40,
+                                                "scored": 40 * 255}))
+
+
+def test_scores_from_another_cell_or_unvalidated_are_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(tc, "OUT", tmp_path)
+    _ppl(tmp_path / "ppl_wt2val", "a", "qwen3-0.6b")  # a test-text score filed as held-out
+    _ppl(tmp_path / "ppl", "b", "qwen3-0.6b", validated=False)
+    _ppl(tmp_path / "ppl", "c", "qwen3-0.6b")
+    with pytest.raises(SystemExit, match="want 'qwen3-0.6b-wt2val'"):
+        tc.chunk_nll("a", ppl="ppl_wt2val")
+    with pytest.raises(SystemExit, match="validated False"):
+        tc.chunk_nll("b")
+    assert tc.chunk_nll("c").tolist() == [2.0] * 40
+
+
+def test_llama_scoring_refuses_a_text_other_than_the_references(tmp_path, monkeypatch):
+    t = tmp_path / "t.raw"
+    t.write_text("changed")
+    monkeypatch.setattr(sl, "manifest", lambda cell: {"wikitext_sha256": "0" * 64})
+    monkeypatch.setattr(sl, "text_of", lambda cell: (t, "0" * 64))
+    monkeypatch.setattr(sys, "argv", ["score_llamacpp.py", "bin", "x.gguf", "cell", str(tmp_path / "o.json")])
+    with pytest.raises(SystemExit, match="not the text of cell"):
+        sl.main()

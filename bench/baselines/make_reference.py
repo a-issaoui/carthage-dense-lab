@@ -21,7 +21,7 @@ import numpy as np
 import torch
 import transformers
 
-from common import (CHUNK, FIRST, LONG, MODELS, N_CHUNKS, REF, SMOKE, W1, W2, WIKI_SHA, bos_of, chunks, file_sha, ids_sha,
+from common import (CHUNK, FIRST, LONG, MODELS, N_CHUNKS, REF, SMOKE, W1, W2, bos_of, chunks, file_sha, ids_sha, text_of,
                     stream, tokenizer, window)
 
 
@@ -71,7 +71,7 @@ def build(cell):
     out = REF / cell
     out.mkdir(parents=True, exist_ok=True)
     tok = tokenizer(cell)
-    ids = stream(tok)
+    ids = stream(tok, cell)
     bos = bos_of(tok)
     ch = chunks(ids, bos)
     smoke = window(ids, *SMOKE, bos)
@@ -97,7 +97,7 @@ def build(cell):
         "cell": cell, "source": src, "source_files_sha256": files, "dtype": MODELS[cell][1],
         "env": {"transformers": transformers.__version__, "torch": torch.__version__, "threads": 12,
                 "deterministic": True, "device": "cpu"},
-        "wikitext_sha256": WIKI_SHA, "stream_len": len(ids), "stream_sha256": ids_sha(ids), "bos": bos,
+        "wikitext_sha256": text_of(cell)[1], "stream_len": len(ids), "stream_sha256": ids_sha(ids), "bos": bos,
         "ppl": ppl, "scored_tokens": len(scored), "scored_ids_sha256": ids_sha(scored),
         "chunks": ch, "smoke": smoke, "smoke_greedy8": s_greedy[:8], "smoke_greedy32": s_greedy,
         "smoke_greedy32_ref_nll": g_nll, "smoke_argmax": s_am.tolist(),
@@ -117,7 +117,7 @@ def verify(cell):
     if bad:
         raise SystemExit(f"checkpoint files differ from the reference's: {bad}")
     tok = tokenizer(cell)
-    ids = stream(tok)
+    ids = stream(tok, cell)
     if ids_sha(ids) != man["stream_sha256"]:
         raise SystemExit("token stream differs from the reference's (tokenizer version?)")
     bos = bos_of(tok)
@@ -145,7 +145,7 @@ VERIFY_TOL = 1e-3
 def add_long(cell):
     man = json.loads((REF / cell / "manifest.json").read_text())
     tok = tokenizer(cell)
-    ids = stream(tok)
+    ids = stream(tok, cell)
     if ids_sha(ids) != man["stream_sha256"]:
         raise SystemExit("token stream differs from the reference's")
     bos = bos_of(tok)
