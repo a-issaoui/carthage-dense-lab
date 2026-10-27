@@ -152,11 +152,6 @@ Ported from the historical tree with provenance lines, dense paths only.
   reader (`native/engine_forward.cu`, the `kv8_` branch), so speculative or batched output under `CARTHAGE_KV8V=auto`
   may differ from single-row greedy. Decide and document the contract (or add a multi-row DT1 with the same
   per-row summation order) before S6 and P1.
-- **V3. Format robustness (phase 0, before the first served or newly written artifact):**
-  `gpu:tests/test_loader_refusal.py`, extended into a mutation fuzzer (truncation, bit flips in header sizes, groups,
-  offsets, integer overflow in shape products), plus a written format specification: version field, mandatory-
-  feature list (unknown mandatory features are refused), alignment and endianness, a payload checksum, golden
-  files, and old-reader / new-writer compatibility tests.
 - **V4. Family correctness:** `gpu:tools/family_check.py`, `same_weights_check.py`, `tests/test_families.py`,
   `test_tiny_archs.py`, `test_rope_scaling.py`: every dense family matches transformers at W8 on prefill and decode
   before it gets a quality row (separates wiring errors from quantization error).
@@ -167,7 +162,9 @@ Ported from the historical tree with provenance lines, dense paths only.
 - **V6. Profiling:** `gpu:tools/launch_histogram.py`, `prefill_histogram.py`, `gpu:bench/step5/dg1.py` (per-kernel
   time, DRAM bytes, L2 hit rate, gap classes, any batch size and context).
 - **V7. Coverage map** (`gpu:docs/COVERAGE_MAP.md` format, dense paths only), automated Compute Sanitizer target,
-  per-file test runner (`gpu:tools/run_suite.py`), pre-commit hook (`gpu:scripts/pre-commit`).
+  per-file test runner (`gpu:tools/run_suite.py`), pre-commit hook (`gpu:scripts/pre-commit`); the legacy
+  `carthage_dp4a` / `carthage_qlinear` binding checks (device-side index ranges, device equality, overlapping views,
+  zero head dim, int64 products; carried from the 2026-10-26 red-team).
 
 ## 4. Track Q — quality
 
@@ -343,7 +340,7 @@ DP4A path kept for single-row decode.
 
 | Phase | Items | Exit criterion |
 | --- | --- | --- |
-| 0 | finish the baseline report (incl. the W5 / W6 tier rows and ISO1 bits per weight); `docs/GATES.md`; V1, V2, V3, V7, minimal V5; S1; Q1 | gate, determinism matrix and loader fuzzer in CI; gates frozen; both budgets written; the KV8V multi-row contract decided |
+| 0 | finish the baseline report (incl. the W5 / W6 tier rows and ISO1 bits per weight); `docs/GATES.md`; V1, V2, V7, minimal V5; S1; Q1 (V3 closed) | gate, determinism matrix and loader fuzzer in CI; gates frozen; both budgets written; the KV8V multi-row contract decided |
 | 1 | Q2 tiers for Qwen3-0.6B; S2; S6 lookup | C5 / C6 rows in the baseline table; lookup measured and shipped opt-in |
 | 2 | P1, P2, P7 (single-slot hardening), M0 | single-slot OpenAI server passing hardening; Qwen2.5-1.5B / 3B rows at ≤ Q4_K_M quality |
 | 3 | P3, P4, P6, P8; S5 | continuous batching measured against llama-server and vLLM under load |
@@ -378,3 +375,4 @@ Phases 0-1 are mostly GPU time (gates take hours); engineering for the next phas
 | 2026-10-26 | Baseline results (`reports/baselines/RESULTS.md`): no tier claim met under GATES section 3. At 500 GSM8K items the paired CI is about ±4 points, so the −3 lower-bound rule is unresolved for level engines; Q2 needs a larger preregistered GSM8K set to decide tiers. r52d `all5h6` (+1.13% ppl, +5.2 GSM8K vs default, 1.7x llama.cpp Q5_K_M) is the lead quality-tier candidate | baseline campaign |
 | 2026-10-26 | V2 KV8V multi-row contract decided and implemented: DT1R makes INT8-cache decode rows bit-identical across row count, batch composition and order (`reports/determinism/2026-10-26-dt1r.md`); KV8V batched decode +18-38% at 2K-4K context; G4 passes. The remaining V2 axes (separate processes, thread counts, staggered joins) stay open | `detcheck`, `longctx_gate` |
 | 2026-10-26 | V3 started: loader mutation fuzzer (`tests/test_loader_fuzz.py`, ~250 cases, in `make test`) and `docs/FORMAT.md`. The fuzzer found no crash, hang or memory fault; it found 32 silently accepted corruptions (tensor dtype / shape unchecked, overlapping tensors), now refused. Open: payload checksum, `requires` feature list, golden files | fuzzer, Codex |
+| 2026-10-27 | V3 closed: optional `blob_sha256` payload checksum (`carthage-native verify`, `tools/cbin_checksum.py`; every writer seals its output), `requires` list (any entry refused by name by a format-1 reader), golden file `tests/golden/v1/qwen3-tiny.cbin` with recorded reader outputs and a byte-exact writer rebuild (`tests/test_format_golden.py`, in `make test`). Existing artifacts carry no checksum and are reported unverified, not rejected (their SHA-256 values are cited by earlier reports). The legacy `carthage_dp4a` / `carthage_qlinear` binding checks carried into V3 on 2026-10-26 were not done here and move to V7 | `docs/FORMAT.md`, `reports/redteam/2026-10-27-v3.md` |
