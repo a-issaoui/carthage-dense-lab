@@ -4,6 +4,9 @@
 #include <c10/cuda/CUDAException.h>
 #include <cuda_runtime.h>
 #include <cuda_fp16.h>
+#include <climits>
+#include <cstdlib>
+#include <cstring>
 
 // Forward declarations for INT8
 void launch_dp4a_gemv_coalesced(const int32_t* A, const int32_t* B, float* C, int N, int K_packed, float alpha, cudaStream_t stream);
@@ -47,6 +50,35 @@ void launch_dequant_embed_int4(const uint8_t* packed_table, const half* scale, c
 // Forward declaration for Asymmetric INT2 -> W4 Decompression
 void launch_decompress_int2_to_w4(const uint32_t* in_int2, uint32_t* out_w4, int num_int2_words, cudaStream_t stream);
 
+// V7 (red-team 2026-10-26): the launchers take int sizes and these kernels index with int (e.g. B[k * N + col],
+// ((b * KV_H + kv_h) * T_max) * D), so every size and every size product they index with must fit an int before the
+// cast. Callers check the factors first, so a product of two checked sizes cannot overflow int64.
+static void check_int(int64_t v, const char* what) {
+    TORCH_CHECK(v >= 0 && v <= INT_MAX, what, " = ", v, " exceeds INT_MAX (the kernel indexes with int)");
+}
+
+// V7: an out argument must not share a byte with an input (both are contiguous here, so the byte range is exact)
+static void check_no_overlap(const torch::Tensor& out, const torch::Tensor& in, const char* out_name, const char* in_name) {
+    if (out.numel() == 0 || in.numel() == 0) return;
+    const uintptr_t o0 = (uintptr_t)out.data_ptr(), o1 = o0 + out.numel() * out.element_size();
+    const uintptr_t i0 = (uintptr_t)in.data_ptr(), i1 = i0 + in.numel() * in.element_size();
+    TORCH_CHECK(o1 <= i0 || i1 <= o0, out_name, " must not overlap ", in_name);
+}
+
+// V7: device-side indices (cache positions, block tables, token ids) are owned by the engine and are NOT range-checked
+// by default: that needs a device -> host copy and a sync on the hot path. CARTHAGE_CHECK_INDICES=1 (read once) turns
+// the check on for debugging.
+static bool check_indices_on() {
+    static const bool on = [] { const char* e = std::getenv("CARTHAGE_CHECK_INDICES"); return e && !strcmp(e, "1"); }();
+    return on;
+}
+
+static void check_index_range(const torch::Tensor& t, int64_t lo, int64_t hi, const char* name) {
+    if (!check_indices_on() || t.numel() == 0) return;
+    const int64_t mn = t.min().item<int64_t>(), mx = t.max().item<int64_t>();
+    TORCH_CHECK(mn >= lo && mx < hi, name, " values [", mn, ", ", mx, "] outside [", lo, ", ", hi, ")");
+}
+
 // Validates packed operands: A [M, K/4] int32 activations, B [K/words_per_a_word..., N] int32 weights,
 // where one int32 of B covers `k_per_word` values of K (INT8: 4, W4: 8, W2: 16).
 static void check_linear(const torch::Tensor& A, const torch::Tensor& B, int k_per_word, int max_m = -1) {
@@ -55,14 +87,25 @@ static void check_linear(const torch::Tensor& A, const torch::Tensor& B, int k_p
     TORCH_CHECK(A.scalar_type() == torch::kInt32 && B.scalar_type() == torch::kInt32, "A and B must be int32 (packed)");
     TORCH_CHECK(A.dim() == 2 && B.dim() == 2, "A must be [M, K/4] and B must be [K/k_per_word, N]");
     TORCH_CHECK(A.is_contiguous() && B.is_contiguous(), "A and B must be contiguous");
+    check_int(A.size(1), "K/4");  // V7: before the int64 products below (a zero-storage [0, 2**61] overflowed them)
+    check_int(B.size(0), "K/k_per_word");
     TORCH_CHECK(A.size(1) * 4 == B.size(0) * k_per_word, "K mismatch: A covers ", A.size(1) * 4, " values, B covers ",
                 B.size(0) * k_per_word);
     TORCH_CHECK(max_m < 0 || A.size(0) <= max_m, "this kernel supports at most ", max_m, " rows, got ", A.size(0));
+    // V7: a zero M or N launched a zero-block grid; K == 0 produced an all-zero product
+    TORCH_CHECK(A.size(0) > 0 && A.size(1) > 0 && B.size(1) > 0, "M, K and N must be positive, got M = ", A.size(0),
+                ", K/4 = ", A.size(1), ", N = ", B.size(1));
+    check_int(A.size(0), "M");
+    check_int(B.size(1), "N");
+    check_int(A.numel(), "M * K/4");
+    check_int(B.numel(), "K/k_per_word * N");
+    check_int(A.size(0) * B.size(1), "M * N");
 }
 
-static void check_alpha(const torch::Tensor& alpha) {
+static void check_alpha(const torch::Tensor& alpha, const torch::Tensor& A) {
     TORCH_CHECK(alpha.is_cuda() && alpha.scalar_type() == torch::kFloat32 && alpha.numel() >= 1,
                 "alpha must be a CUDA float32 tensor");
+    TORCH_CHECK(alpha.device() == A.device(), "alpha must be on the device of A");  // V7
 }
 
 // Red-team 15.3-15.5: every operand a kernel dereferences is a contiguous CUDA tensor of the expected dtype on the
@@ -79,6 +122,10 @@ static void check_decode_q(const torch::Tensor& Q, int64_t KV_H) {
     TORCH_CHECK(Q.dim() == 4 && Q.size(2) == 1, "Q must be [B, H, 1, D]");
     TORCH_CHECK(Q.size(3) % 32 == 0 && Q.size(3) <= 1024, "head_dim must be a multiple of 32 and <= 1024, got ", Q.size(3));
     TORCH_CHECK(KV_H > 0 && Q.size(1) % KV_H == 0, "num_heads ", Q.size(1), " must be a multiple of kv_heads ", KV_H);
+    // V7: head_dim 0 passed the multiple-of-32 check (a zero-thread block); B or H 0 a zero-block grid
+    TORCH_CHECK(Q.size(0) > 0 && Q.size(1) > 0 && Q.size(3) > 0, "batch, num_heads and head_dim must be positive, got Q ",
+                Q.sizes());
+    check_int(Q.numel(), "Q numel");
 }
 
 // K/V [B, KV_H, T_max, D] fp16 (or uint8 [.., D / 2] packed INT4, with fp16 scales [B, KV_H, T_max])
@@ -89,6 +136,9 @@ static void check_decode_kv(const torch::Tensor& Q, const torch::Tensor& K, cons
     TORCH_CHECK(K.dim() == 4 && V.sizes() == K.sizes() && K.size(0) == Q.size(0) &&
                 K.size(3) == (int4 ? Q.size(3) / 2 : Q.size(3)), "K/V must be [B, KV_H, T_max, D", int4 ? "/2]" : "]");
     check_decode_q(Q, K.size(1));
+    TORCH_CHECK(K.size(2) > 0, "T_max must be positive (an empty cache)");  // V7 Codex round 2
+    check_int(K.size(2), "T_max");
+    check_int(K.numel(), "K numel (B * KV_H * T_max * D)");  // V7: the kernel's K/V offsets are int
 }
 
 // Red-team 15.4: paged pools [blocks, page_size, KV_H, D / 2] uint8 with one fp16 scale per (block, slot, head),
@@ -103,11 +153,23 @@ static void check_paged(const torch::Tensor& Q, const torch::Tensor& K_pool, con
     check_operand(V_scale_pool, Q, torch::kHalf, "V_scale_pool");
     check_operand(block_table, Q, torch::kInt32, "block_table");
     TORCH_CHECK(page_size > 0, "page_size must be positive");
+    check_int(page_size, "page_size");
     TORCH_CHECK(block_table.dim() == 2 && block_table.size(0) == Q.size(0), "block_table must be [B, max_blocks]");
     TORCH_CHECK(V_pool.sizes() == K_pool.sizes() && V_scale_pool.sizes() == K_scale_pool.sizes() &&
                 K_pool.numel() == K_scale_pool.numel() * (Q.size(3) / 2) &&
                 K_scale_pool.numel() % (page_size * KV_H) == 0,
                 "pools must be [blocks, page_size, KV_H, D / 2] with one scale per (block, slot, head)");
+    check_int(block_table.numel(), "block_table numel");
+    check_int(K_pool.numel(), "K_pool numel");  // V7: token_slot_idx * D / 2 is an int
+    TORCH_CHECK(K_pool.numel() > 0 && K_scale_pool.numel() > 0, "pools must not be empty");  // V7 Codex round 2
+}
+
+// V7 (opt-in, see check_index_range): the blocks the first T_curr positions use must be physical blocks of the pools
+static void check_paged_indices(const torch::Tensor& block_table, const torch::Tensor& K_scale_pool, int64_t T_curr,
+                                int64_t page_size, int64_t KV_H) {
+    if (!check_indices_on() || T_curr <= 0) return;
+    const int64_t used = (T_curr + page_size - 1) / page_size;
+    check_index_range(block_table.narrow(1, 0, used), 0, K_scale_pool.numel() / (page_size * KV_H), "block_table");
 }
 
 // INT8 Python Wrappers
@@ -129,7 +191,7 @@ torch::Tensor dp4a_linear_forward(torch::Tensor A, torch::Tensor B, float alpha)
 
 torch::Tensor dp4a_linear_gpu_scale(torch::Tensor A, torch::Tensor B, torch::Tensor alpha_tensor) {
     check_linear(A, B, 4);
-    check_alpha(alpha_tensor);
+    check_alpha(alpha_tensor, A);
     int M = A.size(0), K_packed = A.size(1), N = B.size(1);
     auto C = torch::empty({M, N}, torch::dtype(torch::kFloat32).device(A.device()));
     const c10::cuda::CUDAGuard guard(A.device());
@@ -169,7 +231,7 @@ torch::Tensor dp4a_w4a8_linear_forward(torch::Tensor A, torch::Tensor B_w4, floa
 
 torch::Tensor dp4a_w4a8_linear_gpu_scale(torch::Tensor A, torch::Tensor B_w4, torch::Tensor alpha_tensor) {
     check_linear(A, B_w4, 8);
-    check_alpha(alpha_tensor);
+    check_alpha(alpha_tensor, A);
     int M = A.size(0);
     int K_packed_w4 = B_w4.size(0);
     int N = B_w4.size(1);
@@ -212,7 +274,7 @@ torch::Tensor dp4a_w2a8_linear_forward(torch::Tensor A, torch::Tensor B_w2, floa
 
 torch::Tensor dp4a_w2a8_linear_gpu_scale(torch::Tensor A, torch::Tensor B_w2, torch::Tensor alpha_tensor) {
     check_linear(A, B_w2, 16, 16);
-    check_alpha(alpha_tensor);
+    check_alpha(alpha_tensor, A);
     int M = A.size(0);
     int K_packed_w2 = B_w2.size(0);
     int N = B_w2.size(1);
@@ -235,10 +297,14 @@ torch::Tensor dp4a_w2a8_linear_gpu_scale(torch::Tensor A, torch::Tensor B_w2, to
 // Fused RMSNorm + Dynamic Quantizer Wrapper
 std::tuple<torch::Tensor, torch::Tensor> fused_rms_norm_quant(torch::Tensor X, torch::Tensor Weight, double eps) {
     TORCH_CHECK(X.is_cuda() && Weight.is_cuda(), "Tensors must be CUDA");
+    TORCH_CHECK(X.device() == Weight.device(), "X and Weight must be on the same device");  // V7
+    TORCH_CHECK(X.is_contiguous() && Weight.is_contiguous(), "X and Weight must be contiguous");
     TORCH_CHECK(X.dim() == 2, "X must be 2D [M, D]");
+    TORCH_CHECK(X.size(0) > 0 && X.size(1) > 0, "M and D must be positive, got X ", X.sizes());  // V7: zero-block grid
+    check_int(X.numel(), "M * D");
     int M = X.size(0);
     int D = X.size(1);
-    TORCH_CHECK(Weight.size(0) == D, "Weight must match dimension D");
+    TORCH_CHECK(Weight.dim() == 1 && Weight.size(0) == D, "Weight must match dimension D");
     TORCH_CHECK(D % 4 == 0, "D must be divisible by 4");
     TORCH_CHECK(D <= 12224, "D must be <= 12224 (kernel stages D floats in 48 KB of shared memory), got ", D);
 
@@ -274,6 +340,9 @@ torch::Tensor fast_rms_norm(torch::Tensor X, torch::Tensor Weight, double eps) {
     TORCH_CHECK(X.dim() >= 1 && Weight.dim() == 1 && Weight.numel() > 0 && X.size(-1) == Weight.size(0),
                 "Weight must be [D] with D > 0 the last dimension of X");  // red-team 15.11: D == 0 divided by zero
     TORCH_CHECK(X.is_contiguous() && Weight.is_contiguous(), "X and Weight must be contiguous");
+    TORCH_CHECK(X.device() == Weight.device(), "X and Weight must be on the same device");  // V7
+    TORCH_CHECK(X.numel() > 0, "X must not be empty (M == 0 launched a zero-block grid)");  // V7
+    check_int(X.numel(), "X numel");
     auto orig_shape = X.sizes().vec();
     int D = Weight.size(0);
     int M = X.numel() / D;
@@ -305,6 +374,10 @@ torch::Tensor fast_rms_norm(torch::Tensor X, torch::Tensor Weight, double eps) {
 std::tuple<torch::Tensor, torch::Tensor> fused_swiglu_quant(torch::Tensor Gate, torch::Tensor Up) {
     TORCH_CHECK(Gate.is_cuda() && Up.is_cuda(), "Tensors must be CUDA");
     TORCH_CHECK(Gate.dim() == 2 && Up.dim() == 2, "Tensors must be 2D [M, D]");
+    TORCH_CHECK(Gate.device() == Up.device(), "Gate and Up must be on the same device");  // V7
+    TORCH_CHECK(Gate.is_contiguous() && Up.is_contiguous(), "Gate and Up must be contiguous");
+    TORCH_CHECK(Gate.size(0) > 0 && Gate.size(1) > 0, "M and D must be positive, got Gate ", Gate.sizes());  // V7
+    check_int(Gate.numel(), "M * D");
     int M = Gate.size(0);
     int D = Gate.size(1);
     TORCH_CHECK(Up.size(0) == M && Up.size(1) == D, "Up must match Gate shape");
@@ -365,6 +438,8 @@ torch::Tensor decode_attention_gqa_gpu_pos(torch::Tensor Q, torch::Tensor K, tor
     check_decode_kv(Q, K, V, false);
     check_operand(cache_position, Q, torch::kInt64, "cache_position");  // its value is device-side: not range-checked
     TORCH_CHECK(cache_position.numel() >= 1, "cache_position must hold the current position");
+    // the kernel reads cache_position[0] and attends to [0, cache_position[0]] (opt-in check)
+    check_index_range(cache_position.view(-1).narrow(0, 0, 1), -1, K.size(2), "cache_position");
     int B = Q.size(0);
     int H = Q.size(1);
     int D = Q.size(3);
@@ -425,6 +500,7 @@ torch::Tensor decode_attention_int4_kv_gpu_pos(torch::Tensor Q, torch::Tensor K_
                 "K_scale/V_scale must hold one scale per (B, KV_H, T_max) row");
     check_operand(cache_position, Q, torch::kInt64, "cache_position");  // its value is device-side: not range-checked
     TORCH_CHECK(cache_position.numel() >= 1, "cache_position must hold the current position");
+    check_index_range(cache_position.view(-1).narrow(0, 0, 1), -1, K_packed.size(2), "cache_position");  // opt-in
     int B = Q.size(0);
     int H = Q.size(1);
     int D = Q.size(3);
@@ -454,6 +530,7 @@ torch::Tensor decompress_int2_to_w4(torch::Tensor in_int2) {
     TORCH_CHECK(in_int2.dtype() == torch::kInt32, "in_int2 must be int32");
     TORCH_CHECK(in_int2.is_contiguous(), "in_int2 must be contiguous");
     int64_t num_int2_words = in_int2.numel();
+    check_int(num_int2_words * 2, "2 * in_int2 numel");  // V7: out_w4[idx * 2 + 1] is an int index
     auto out_w4 = torch::empty({num_int2_words * 2}, in_int2.options());
     if (num_int2_words == 0) return out_w4;  // a zero-block launch is an invalid configuration
     const c10::cuda::CUDAGuard guard(in_int2.device());
@@ -474,7 +551,9 @@ void decompress_int2_to_w4_out(torch::Tensor in_int2, torch::Tensor out_w4) {
     TORCH_CHECK(out_w4.numel() >= in_int2.numel() * 2, "out_w4 buffer too small");
     TORCH_CHECK(in_int2.device() == out_w4.device() && in_int2.is_contiguous() && out_w4.is_contiguous(),
                 "tensors must be contiguous and on the same device");
+    check_no_overlap(out_w4, in_int2, "out_w4", "in_int2");  // V7: the kernel reads in_int2 while writing out_w4
     int64_t num_int2_words = in_int2.numel();
+    check_int(num_int2_words * 2, "2 * in_int2 numel");
     if (num_int2_words == 0) return;  // a zero-block launch is an invalid configuration
     const c10::cuda::CUDAGuard guard(in_int2.device());
     cudaStream_t stream = c10::cuda::getCurrentCUDAStream().stream();
@@ -500,9 +579,14 @@ torch::Tensor dequant_embed_int4(torch::Tensor packed_table, torch::Tensor scale
 
     int64_t N = token_ids.numel();
     int64_t D = scale.numel();
-    // the table is [V, D / 2] packed INT4; token ids are NOT range-checked (that needs a device sync)
-    TORCH_CHECK(D > 0 && D % 2 == 0 && packed_table.dim() == 2 && packed_table.size(1) * 2 == D,
+    // the table is [V, D / 2] packed INT4; token ids are range-checked only with CARTHAGE_CHECK_INDICES=1 (device sync)
+    TORCH_CHECK(D > 0 && D % 2 == 0 && packed_table.dim() == 2 && packed_table.size(1) == D / 2,
                 "packed_table must be [V, D / 2] for an even D = scale.numel()");
+    TORCH_CHECK(packed_table.size(0) > 0, "packed_table must hold at least one row");  // V7 Codex round 2
+    TORCH_CHECK(N > 0, "token_ids must not be empty (N == 0 launched a zero-block grid)");  // V7
+    check_int(N, "N");
+    check_int(N * D, "N * D");  // V7: out[token_idx * D + d] is an int index
+    check_index_range(token_ids, 0, packed_table.size(0), "token_ids");  // opt-in
     auto out = torch::empty({N, D}, torch::dtype(torch::kHalf).device(packed_table.device()));
     const c10::cuda::CUDAGuard guard(packed_table.device());
     cudaStream_t stream = c10::cuda::getCurrentCUDAStream().stream();
@@ -529,6 +613,7 @@ torch::Tensor decode_paged_attention_int4_kv(
     int B = Q.size(0);
     int H = Q.size(1);
     int D = Q.size(3);
+    check_int(kv_heads < 0 ? 0 : kv_heads, "kv_heads");  // V7: cast to int below
     int KV_H;
     if (kv_heads > 0) {
         KV_H = (int)kv_heads;
@@ -542,6 +627,8 @@ torch::Tensor decode_paged_attention_int4_kv(
     check_paged(Q, K_pool, K_scale_pool, V_pool, V_scale_pool, block_table, page_size, KV_H);
     int max_blocks = block_table.size(1);
     TORCH_CHECK(T_curr >= 0 && T_curr <= (int64_t)max_blocks * page_size, "T_curr ", T_curr, " exceeds the block table");
+    check_int(T_curr, "T_curr");  // V7: max_blocks * page_size may exceed INT_MAX
+    check_paged_indices(block_table, K_scale_pool, T_curr, page_size, KV_H);  // opt-in
 
     auto out = torch::empty({B, H, 1, D}, Q.options());
     const c10::cuda::CUDAGuard guard(Q.device());
@@ -571,6 +658,7 @@ torch::Tensor decode_paged_attention_int4_kv_gpu_pos(
     int B = Q.size(0);
     int H = Q.size(1);
     int D = Q.size(3);
+    check_int(kv_heads < 0 ? 0 : kv_heads, "kv_heads");  // V7: cast to int below
     int KV_H;
     if (kv_heads > 0) {
         KV_H = (int)kv_heads;
@@ -585,6 +673,11 @@ torch::Tensor decode_paged_attention_int4_kv_gpu_pos(
     int max_blocks = block_table.size(1);
     check_operand(cache_position, Q, torch::kInt64, "cache_position");  // its value is device-side: not range-checked
     TORCH_CHECK(cache_position.numel() >= 1, "cache_position must hold the current position");
+    if (check_indices_on()) {  // opt-in: the kernel attends to [0, cache_position[0]] through the block table
+        auto pos0 = cache_position.view(-1).narrow(0, 0, 1);
+        check_index_range(pos0, -1, (int64_t)max_blocks * page_size, "cache_position");
+        check_paged_indices(block_table, K_scale_pool, pos0.item<int64_t>() + 1, page_size, KV_H);
+    }
 
     auto out = torch::empty({B, H, 1, D}, Q.options());
     const c10::cuda::CUDAGuard guard(Q.device());
