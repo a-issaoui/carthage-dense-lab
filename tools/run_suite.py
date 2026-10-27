@@ -31,6 +31,8 @@ def counts(tail):
 def main():
     a = sys.argv[1:]
     extra = a[a.index("--") + 1:] if "--" in a else []
+    if any(x in ("--collect-only", "--co") for x in extra):
+        raise SystemExit("run_suite: --collect-only runs no test; the suite would report success")
     out = Path(a[0]) if a and a[0] != "--" else ROOT / "build/suite"
     out.mkdir(parents=True, exist_ok=True)
     summary, bad = {}, []
@@ -45,7 +47,9 @@ def main():
         except subprocess.TimeoutExpired as e:
             text = lambda b: b.decode(errors="replace") if isinstance(b, bytes) else (b or "")  # bytes in 3.12
             log, rc, tail = f"{text(e.stdout)}{text(e.stderr)}\nTIMEOUT after {TIMEOUT} s\n", "timeout", "timeout"
-        (out / f"{f.replace('/', '__')}.log").write_text(log)
+        lp = out / f"{f}.log"  # mirrors tests/: nested files cannot collide
+        lp.parent.mkdir(parents=True, exist_ok=True)
+        lp.write_text(log)
         c = counts(tail)
         summary[f] = {"rc": rc, **c}
         if rc not in (0, 5) or c.get("failed") or c.get("error"):  # 5 = no tests collected

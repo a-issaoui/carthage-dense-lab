@@ -57,3 +57,19 @@ def test_nested_files_run_and_inherited_pytest_options_do_not_hide_failures(tmp_
     (tmp_path / "tests/sub/test_bad.py").write_text("def test_bad():\n    assert False\n")
     code, s = suite(tmp_path, monkeypatch, {"test_a.py": "def test_ok():\n    pass\n"})
     assert code == 1 and s["bad_files"] == ["sub/test_bad.py"]
+
+
+def test_collect_only_is_refused(tmp_path, monkeypatch):
+    (tmp_path / "tests").mkdir()
+    monkeypatch.setattr(rs, "ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["run_suite.py", str(tmp_path / "out"), "--", "--co"])
+    with pytest.raises(SystemExit, match="collect-only"):
+        rs.main()
+
+
+def test_logs_of_nested_and_flat_names_do_not_collide(tmp_path, monkeypatch):
+    (tmp_path / "tests/sub").mkdir(parents=True)
+    (tmp_path / "tests/sub/test_x.py").write_text("def test_n():\n    assert False, 'nested'\n")
+    code, s = suite(tmp_path, monkeypatch, {"test_x.py": "def test_f():\n    assert False, 'flat'\n"})
+    assert "nested" in (tmp_path / "out/sub/test_x.py.log").read_text()
+    assert "flat" in (tmp_path / "out/test_x.py.log").read_text() and code == 1
