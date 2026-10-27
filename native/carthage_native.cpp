@@ -882,8 +882,12 @@ static int detcheck(const std::string& model, const std::string& out, int K) {
             auto ib = std::max_element(b.begin() + (size_t)r * V, b.begin() + (size_t)(r + 1) * V) - b.begin();
             am += ia == ib;
         }
-        printf("{\"axis\": \"%s\", \"identical\": %s, \"max_abs_diff\": %.6g, \"differing\": %ld, \"of\": %zu, \"argmax_agree\": \"%d/%d\"}\n",
-               axis, nd ? "false" : "true", mx, nd, a.size(), am, rows);
+        // identical = the same bytes (-0 vs +0 and NaN payloads count); variant_fnv64 = digest of the variant's logits,
+        // so a class-B axis can be shown to reproduce bit-exactly across processes (tools/determinism_matrix.py)
+        const bool same = a.size() == b.size() && !memcmp(a.data(), b.data(), a.size() * sizeof(float));
+        printf("{\"axis\": \"%s\", \"identical\": %s, \"max_abs_diff\": %.6g, \"differing\": %ld, \"of\": %zu, \"argmax_agree\": \"%d/%d\", \"variant_fnv64\": \"%016llx\"}\n",
+               axis, same ? "true" : "false", mx, nd, a.size(), am, rows,
+               (unsigned long long)fnv1a64(b.data(), b.size() * sizeof(float)));
     };
     // reference: each prompt alone, prefill (default chunk) then one K-row step
     auto alone = [&](int s, int chunk) {
@@ -991,6 +995,99 @@ static int detgen(const std::string& model, const std::string& out, int N) {
     FILE* f = checked_fopen(out, "w");
     for (auto& t : toks) { for (size_t i = 0; i < t.size(); ++i) fprintf(f, "%s%d", i ? " " : "", t[i]); fprintf(f, "\n"); }
     if (gate_digest_on()) fprintf(f, "logits_fnv64 %016llx\n", (unsigned long long)dig);
+    fclose(f);
+    return 0;
+}
+
+// detjoin model out.txt [N=128]: ROADMAP V2 staggered joins. Four users with the detgen prompts; reference = each user
+// alone in its slot; staggered = user s joins the running batch at step 8 s (its prompt prefilled between two decode
+// steps, as a server admits it) and user 1 leaves 40 steps after joining. Every user's greedy tokens (serving path,
+// step_greedy) and fp32 logits per row (step) must equal its alone run. Prints one {"axis"...} line per check;
+// "differing" counts mismatched tokens plus users whose logits bytes differ.
+static int detjoin(const std::string& model, const std::string& out, int N) {
+    const int NS = 4, LEN = 240, LEAVE = 40;
+    if (N < LEAVE + 1) throw std::runtime_error("detjoin: N must exceed 40");
+    Engine eng(model, NS, test_max_len(), 512, 0, expert_gpu_mb());
+    const int V = eng.config().vocab;
+    std::vector<int32_t> ids;
+    if (const char* fp = getenv("CARTHAGE_BATCH_IDS")) { std::ifstream fin(fp); for (int32_t t; fin >> t;) ids.push_back(t); }
+    std::vector<std::vector<int32_t>> P(NS);
+    unsigned seed = 7;
+    for (int s = 0; s < NS; ++s)
+        for (int i = 0; i < LEN; ++i) {
+            seed = seed * 1103515245u + 12345u;
+            P[s].push_back(ids.size() >= (size_t)NS * (LEN + 1) ? ids[(size_t)s * (LEN + 1) + i] : (int32_t)(1000 + (seed >> 8) % 20000));
+        }
+    const int join[NS] = {0, 8, 16, 24};
+    auto quota = [&](int s) { return s == 1 ? LEAVE : N; };  // tokens user s generates
+    // greedy: tokens per user; logits: fp32 rows per user (one per generated token)
+    auto run = [&](bool logits, bool staggered, std::vector<std::vector<int32_t>>& toks, std::vector<std::vector<float>>& lg) {
+        toks.assign(NS, {});
+        lg.assign(NS, {});
+        std::vector<int32_t> last(NS);
+        auto admit = [&](int s) {
+            eng.reset(s);
+            eng.prefill_kv(s, std::vector<int32_t>(P[s].begin(), P[s].end() - 1));
+            last[s] = P[s].back();
+        };
+        // staggered: one shared clock; alone: each user on its own, the others' slots empty
+        for (int solo = staggered ? -1 : 0; solo < (staggered ? 0 : NS); ++solo) {
+            std::vector<bool> live(NS, false);
+            for (int t = 0;; ++t) {
+                for (int s = 0; s < NS; ++s)
+                    if ((staggered ? join[s] == t : (s == solo && t == 0))) { admit(s); live[s] = true; }
+                std::vector<int> rows;
+                for (int s = 0; s < NS; ++s) if (live[s]) rows.push_back(s);
+                if (rows.empty()) {
+                    if (!staggered || t > join[NS - 1]) break;
+                    continue;
+                }
+                if (logits) {
+                    std::vector<std::pair<int, std::vector<int32_t>>> b;
+                    for (int s : rows) b.push_back({s, {last[s]}});
+                    auto l = eng.step(b);
+                    for (size_t r = 0; r < rows.size(); ++r) {
+                        const int s = rows[r];
+                        const float* row = l.data() + r * V;
+                        lg[s].insert(lg[s].end(), row, row + V);
+                        last[s] = (int32_t)(std::max_element(row, row + V) - row);
+                        toks[s].push_back(last[s]);
+                    }
+                } else {
+                    std::vector<std::pair<int, int32_t>> b;
+                    for (int s : rows) b.push_back({s, last[s]});
+                    auto nx = eng.step_greedy(b);
+                    for (size_t r = 0; r < rows.size(); ++r) { last[rows[r]] = nx[r]; toks[rows[r]].push_back(nx[r]); }
+                }
+                for (int s : rows) if ((int)toks[s].size() >= quota(s)) live[s] = false;
+            }
+        }
+    };
+    FILE* f = checked_fopen(out, "w");
+    for (bool logits : {false, true}) {
+        std::vector<std::vector<int32_t>> ta, ts;
+        std::vector<std::vector<float>> la, ls;
+        run(logits, false, ta, la);
+        run(logits, true, ts, ls);
+        long nd = 0;
+        int first = -1;
+        for (int s = 0; s < NS; ++s) {
+            for (size_t i = 0; i < ta[s].size(); ++i)
+                if (i >= ts[s].size() || ta[s][i] != ts[s][i]) { if (first < 0) first = (int)i; ++nd; }
+            if (la[s].size() != ls[s].size() || memcmp(la[s].data(), ls[s].data(), la[s].size() * sizeof(float)))
+                ++nd;  // logits: bytes, not values (-0 vs +0 counts)
+            for (size_t i = 0; i < ts[s].size(); ++i) fprintf(f, "%s%d", i ? " " : "", ts[s][i]);
+            fprintf(f, "\n");
+        }
+        // variant_fnv64: the staggered run's logits (or tokens), so processes can be compared with each other too
+        uint64_t dig = 0xcbf29ce484222325ull;
+        for (int s = 0; s < NS; ++s)
+            dig = logits ? fnv1a64(ls[s].data(), ls[s].size() * sizeof(float), dig)
+                         : fnv1a64(ts[s].data(), ts[s].size() * sizeof(int32_t), dig);
+        printf("{\"axis\": \"%s\", \"identical\": %s, \"differing\": %ld, \"first_token_divergence\": %d, \"variant_fnv64\": \"%016llx\"}\n",
+               logits ? "8_staggered_joins_logits" : "8_staggered_joins_greedy_tokens", nd ? "false" : "true", nd, first,
+               (unsigned long long)dig);
+    }
     fclose(f);
     return 0;
 }
@@ -1483,6 +1580,7 @@ int main(int argc, char** argv) {
         if (argc >= 4 && !strcmp(argv[1], "detgen")) return detgen(argv[2], argv[3], argc > 4 ? atoi(argv[4]) : 256);
         if (argc >= 7 && !strcmp(argv[1], "greedydump"))
             return greedydump(argv[2], argv[3], argv[4], argv[5], atoi(argv[6]));
+        if (argc >= 4 && !strcmp(argv[1], "detjoin")) return detjoin(argv[2], argv[3], argc > 4 ? atoi(argv[4]) : 128);
         if (argc >= 4 && !strcmp(argv[1], "detcheck")) return detcheck(argv[2], argv[3], argc > 4 ? atoi(argv[4]) : 4);
         if (argc >= 4 && !strcmp(argv[1], "lookup"))
             return lookup(argv[2], argv[3], argc > 4 ? atoi(argv[4]) : 8, argc > 5 ? atoi(argv[5]) : 3,
