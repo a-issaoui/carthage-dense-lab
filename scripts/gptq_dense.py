@@ -108,20 +108,24 @@ def quantize_layers(layers, H: dict, a, out: dict) -> int:
             name = f"model.layers.{li}.{MOD[m]}"
             bits = a.bits_map.get(m, a.bits)
             if bits != 4 or a.act_order or a.mse:  # step 5.2d variant (scripts/gptq_v2.py)
-                q, s, o = _v2.gptq(W, Hm.clone(), a.group, bits, a.act_order, a.mse, name=f"layer {li} {MOD[m]}")
-                q, s, o = q[None], s[None], o[None]
-                out[name + ".qcodes"] = q[0].t().contiguous().cpu()  # [K, N] uint8 codes, w = s * q + off
+                # W8: the engine's symmetric format (int8 codes, no offsets: tools/patch_w8_cbin.py writes them)
+                q, s, o = _v2.gptq(W, Hm.clone(), a.group, bits, a.act_order, a.mse, name=f"layer {li} {MOD[m]}",
+                                   sym=bits == 8)
+                q, s, o = q[None], s[None], (None if o is None else o[None])
+                out[name + ".qcodes"] = q[0].t().contiguous().cpu()  # [K, N] codes, w = s * q (+ off)
             else:
                 q, s, o = _g.gptq_batched(W[None], Hm[None].clone(), a.group, name=f"layer {li} {MOD[m]}")
             del Hm
             if bits == 4:
                 out[name + ".qweight"] = pack_w4(q[0].t().contiguous()).cpu()
             out[name + ".scales"] = s[0].cpu()
-            out[name + ".offsets"] = o[0].cpu()
+            if o is not None:
+                out[name + ".offsets"] = o[0].cpu()
             if a.sequential:  # later layers calibrate on this layer's QUANTISED output: write W_deq (unrotated) back
                 g = a.group
-                wq = (q[0].float() * s[0].float().repeat_interleave(g, 0).t().to(q.device)
-                      + o[0].float().repeat_interleave(g, 0).t().to(q.device))  # [N, K] in the rotated basis
+                wq = q[0].float() * s[0].float().repeat_interleave(g, 0).t().to(q.device)  # [N, K], rotated basis
+                if o is not None:
+                    wq = wq + o[0].float().repeat_interleave(g, 0).t().to(q.device)
                 if a.hadamard:
                     R = _hadamard64().to(wq.device)
                     wq = (wq.view(wq.shape[0], -1, 64) @ R).view_as(wq)  # R symmetric orthonormal: W R R = W
@@ -186,16 +190,23 @@ def stream_layers(model, layers, embed, seqs, skip, a, out: dict, materialize) -
                 Hh += x.t() @ x
         qs, ss, os_ = [], [], []
         for r0 in range(0, Wh.shape[0], a.head_chunk):  # output rows are independent in GPTQ: chunks fit the GPU
-            Q, sc, of = _g.gptq_batched(Wh[r0:r0 + a.head_chunk].float().cuda()[None], Hh[None].clone(), a.group,
-                                       name=f"{name} rows {r0}")
-            qs.append(Q[0].cpu()); ss.append(sc[0].cpu()); os_.append(of[0].cpu())
-            del Q, sc, of
+            Wc = Wh[r0:r0 + a.head_chunk].float().cuda()
+            if a.bits == 8:  # the engine's symmetric W8 head (tools/patch_w8_cbin.py)
+                Q, sc, _ = _v2.gptq(Wc, Hh.clone(), a.group, 8, name=f"{name} rows {r0}", sym=True)
+                qs.append(Q.cpu()); ss.append(sc.cpu())
+            else:
+                Q, sc, of = _g.gptq_batched(Wc[None], Hh[None].clone(), a.group, name=f"{name} rows {r0}")
+                qs.append(Q[0].cpu()); ss.append(sc[0].cpu()); os_.append(of[0].cpu())
+            del Q, sc, Wc
             torch.cuda.empty_cache()
-        out[name + ".qweight"] = pack_w4(torch.cat(qs).t().contiguous())  # [K/8, V]
+        if a.bits == 8:
+            out[name + ".qcodes"] = torch.cat(qs).t().contiguous()  # [K, V] int8
+        else:
+            out[name + ".qweight"] = pack_w4(torch.cat(qs).t().contiguous())  # [K/8, V]
+            out[name + ".offsets"] = torch.cat(os_, 1)
         out[name + ".scales"] = torch.cat(ss, 1)
-        out[name + ".offsets"] = torch.cat(os_, 1)
         n += 1
-        log(f"{name}: quantized (GPTQ W4 head, {Wh.shape[0]} rows)")
+        log(f"{name}: quantized (GPTQ W{8 if a.bits == 8 else 4} head, {Wh.shape[0]} rows)")
     return n
 
 
@@ -211,13 +222,13 @@ def main():
     ap.add_argument("--hadamard", action="store_true",
                     help="quantize W R (64-wide block Hadamard along the inputs); the runtime rotates activations")
     ap.add_argument("--allow-bias", action="store_true", help="keep going past biased linears (BPTS converter)")
-    ap.add_argument("--head", action="store_true", help="also GPTQ the output head at W4 (--stream only; engine --head-bits 4)")
+    ap.add_argument("--head", action="store_true", help="also GPTQ the output head at W4, or W8 with --bits 8 (--stream only)")
     ap.add_argument("--head-chunk", type=int, default=16384, help="head rows per GPU chunk")
     ap.add_argument("--gpu-max-k", type=int, default=8192, help="GPTQ solves for wider inputs run on the CPU")
     ap.add_argument("--stream", action="store_true",
                     help="one decoder layer on the GPU at a time (models whose fp16 layers do not fit, ~1.5B+)")
     ap.add_argument("--layers", type=int, default=0, help="stop after this many layers (diagnostics; --stream)")
-    ap.add_argument("--bits", type=int, default=4, help="code width (5.2d: 5 / 6 write .qcodes only)")
+    ap.add_argument("--bits", type=int, default=4, help="code width (5.2d: 5 / 6 write .qcodes only; 8: symmetric int8 .qcodes + .scales)")
     ap.add_argument("--bits-map", default="", help="per-projection code width, e.g. down=6,gate=5 (5.2d)")
     ap.add_argument("--act-order", action="store_true", help="act-order with static groups (scripts/gptq_v2.py)")
     ap.add_argument("--sequential", action="store_true",

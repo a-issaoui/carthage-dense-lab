@@ -376,6 +376,36 @@
    "kv_cache": "fp16",
    "converged": true
   },
+  "carthage-w8gh|w1|r1": {
+   "engine": "carthage-w8gh",
+   "workload": "w1",
+   "tag": "r1",
+   "decode": 221.1984777364603,
+   "decode_range": [
+    221.1087472013204,
+    221.29522176569196
+   ],
+   "ttft_ms": 111.986,
+   "n": 9,
+   "peak_vram_mib": 801,
+   "kv_cache": "fp16",
+   "converged": true
+  },
+  "carthage-w8gh|wlong:4096|r1": {
+   "engine": "carthage-w8gh",
+   "workload": "wlong:4096",
+   "tag": "r1",
+   "decode": 141.6960007140586,
+   "decode_range": [
+    141.67750629739785,
+    141.7315804745218
+   ],
+   "ttft_ms": 1826.17,
+   "n": 3,
+   "peak_vram_mib": 1249,
+   "kv_cache": "fp16",
+   "converged": true
+  },
   "llamacpp-oct02-q4km|w1|r1": {
    "engine": "llamacpp-oct02-q4km",
    "workload": "w1",
@@ -654,10 +684,34 @@
    "band": "Q1",
    "validated": true
   },
+  "carthage-w8": {
+   "ppl": 19.49141080241911,
+   "pct_vs_fp32": 0.21345372605985347,
+   "band": "Q1",
+   "validated": true
+  },
+  "carthage-w8g": {
+   "ppl": 19.458248629344414,
+   "pct_vs_fp32": 0.042953194796924166,
+   "band": "Q1",
+   "validated": true
+  },
+  "carthage-w8gh": {
+   "ppl": 19.444312655040065,
+   "pct_vs_fp32": -0.028697448157211092,
+   "band": "Q1",
+   "validated": true
+  },
   "carthage": {
    "ppl": 20.20753985084629,
    "pct_vs_fp32": 3.895371160560668,
    "band": "Q2",
+   "validated": true
+  },
+  "llamacpp-f16": {
+   "ppl": 19.4579,
+   "pct_vs_fp32": 0.04116074626518973,
+   "band": "Q1",
    "validated": true
   },
   "llamacpp-q4km": {

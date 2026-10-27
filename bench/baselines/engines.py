@@ -37,6 +37,16 @@ ENGINES = {
 for r in ("all5h6", "all6h6", "v6d6k6h6"):
     ENGINES[f"carthage-{r}"] = (PY, "carthage", str(ROOT / f"models/cbin/qwen3-0.6b-r52d-{r}.cbin"),
                                 {"env": dict(QWEN3_06B_ACCEPTED_ENV)})
+# Q2 Q8_0-class candidate (2026-10-27): every linear and the head W8 g128 symmetric, Hadamard-rotated, round to nearest
+ENGINES["carthage-w8"] = (PY, "carthage", str(ROOT / "models/cbin/qwen3-0.6b-w8g128-had.cbin"),
+                          {"env": dict(QWEN3_06B_ACCEPTED_ENV)})
+# the same with layer 2's down projection (the attention-sink token's massive activation) GPTQ-calibrated at W8
+# (tools/patch_w8_cbin.py --only layers.2.down; same bytes)
+ENGINES["carthage-w8g"] = (PY, "carthage", str(ROOT / "models/cbin/qwen3-0.6b-w8g128-had-gptq2d.cbin"),
+                           {"env": dict(QWEN3_06B_ACCEPTED_ENV)})
+# and the tied head / embedding table GPTQ-calibrated at W8 too (--only layers.2.down,lm_head)
+ENGINES["carthage-w8gh"] = (PY, "carthage", str(ROOT / "models/cbin/qwen3-0.6b-w8g128-had-gptq2dh.cbin"),
+                            {"env": dict(QWEN3_06B_ACCEPTED_ENV)})
 for q, path in GGUF.items():
     ENGINES[f"llamacpp-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_NEW, "gguf": path})
     ENGINES[f"llamacpp-oct02-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_OLD, "gguf": path})
