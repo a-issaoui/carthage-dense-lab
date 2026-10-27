@@ -44,7 +44,7 @@ def _inspect(path: Path, f) -> dict:
             errors.append(f"{name}: offset {off} is not {ALIGN}-byte aligned")
         spans.append((off, off + nbytes, name))
     spans.sort()
-    for (_, end, left), (start, _, right) in zip(spans, spans[1:]):
+    for (_, end, left), (start, _, right) in zip(spans, spans[1:], strict=False):
         if end > start:
             errors.append(f"overlap: {left} ends {end}, {right} starts {start}")
 

@@ -68,7 +68,7 @@ def analyze(report_path: Path, source_suffix: str, regions: list[Region], fallba
     if len(report) != 1 or len(report[0]) != 1:
         raise RuntimeError("expected a report containing exactly one range and one kernel action")
     action = report[0][0]
-    buckets: dict[str, dict[str, int]] = {
+    buckets: dict[str, dict[str, float]] = {  # sample counts, then their percentages
         region.name: {label: 0 for label in METRICS} for region in regions
     }
     buckets[fallback] = {label: 0 for label in METRICS}

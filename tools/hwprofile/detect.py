@@ -41,7 +41,7 @@ def gpus():
     out = _run(["nvidia-smi", "--query-gpu=" + ",".join(SMI_FIELDS), "--format=csv,noheader,nounits"])
     for line in out.strip().split("\n"):
         vals = [v.strip() for v in line.split(",")]
-        row = dict(zip(SMI_FIELDS, vals))
+        row = dict(zip(SMI_FIELDS, vals, strict=True))
         smi[row["uuid"]] = row  # matched by UUID, never by index (index order can differ: R9)
     devs = []
     for d in props["devices"]:
@@ -86,10 +86,18 @@ def tensor_cores(name, cc):
     raise RuntimeError(f"sm_75 device {name!r}: tensor-core presence unknown; add it to detect.TU_NO_TC / TU_TC")
 
 
+def _field(pattern: str, text: str, what: str) -> str:
+    """The first group of a required /proc field; a missing one is named (not an AttributeError on None)."""
+    m = re.search(pattern, text, re.M)
+    if m is None:
+        raise RuntimeError(f"{what} not found")
+    return m.group(1)
+
+
 def cpus():
     info = Path("/proc/cpuinfo").read_text()
-    flags = set(re.search(r"^flags\s*:\s*(.*)$", info, re.M).group(1).split())
-    model = re.search(r"^model name\s*:\s*(.*)$", info, re.M).group(1).strip()
+    flags = set(_field(r"^flags\s*:\s*(.*)$", info, "/proc/cpuinfo flags").split())
+    model = _field(r"^model name\s*:\s*(.*)$", info, "/proc/cpuinfo model name").strip()
     micro = re.search(r"^microcode\s*:\s*(.*)$", info, re.M)
     lscpu = {e["field"].rstrip(":"): e["data"] for e in json.loads(_run(["lscpu", "-J"]))["lscpu"]}
     nodes = sorted(p.name for p in Path("/sys/devices/system/node").glob("node[0-9]*"))
@@ -109,8 +117,7 @@ def cpus():
 
 
 def ram_bytes():
-    m = re.search(r"^MemTotal:\s+(\d+) kB", Path("/proc/meminfo").read_text(), re.M)
-    return int(m.group(1)) * 1024
+    return int(_field(r"^MemTotal:\s+(\d+) kB", Path("/proc/meminfo").read_text(), "/proc/meminfo MemTotal")) * 1024
 
 
 def governor():

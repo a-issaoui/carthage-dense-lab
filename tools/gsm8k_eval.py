@@ -143,7 +143,7 @@ def run(tag, cbin, S):
     if r.returncode or len(outs) != len(items):
         sys.exit(f"session failed: rc={r.returncode}, {len(outs)} / {len(items)} results, {r.stderr[-300:]}")
     res = []
-    for it, o in zip(items, outs):
+    for it, o in zip(items, outs, strict=True):
         text = tok.decode(o["tok"], skip_special_tokens=False)  # keep '<|...|>' so extraction stops there (Codex 45 #1)
         pred = extract(text)
         res.append({"i": it["i"], "gold": it["gold"], "pred": pred,
@@ -181,9 +181,9 @@ if __name__ == "__main__":
         build()
     elif cmd == "build-ext":
         build_ext()
-    elif cmd == "run":
-        run(*sys.argv[2:5])
-    elif cmd == "delta":
-        delta(*sys.argv[2:5])
+    elif cmd == "run" and len(sys.argv) == 5:
+        run(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif cmd == "delta" and len(sys.argv) == 5:
+        delta(sys.argv[2], sys.argv[3], sys.argv[4])
     else:
         sys.exit(__doc__)

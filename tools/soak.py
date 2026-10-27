@@ -133,8 +133,11 @@ def run(tag, secs):
         raise SystemExit("build/ changed after the gate check")
     p = subprocess.Popen([str(EXE), "session", str(MODEL), "1", "1024"], env=env, stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, text=True)
+    stdin, stdout = p.stdin, p.stdout
+    if stdin is None or stdout is None:  # PIPE always creates both
+        raise SystemExit("session has no pipes")
     lines, stop, samples = queue.Queue(), threading.Event(), []
-    threading.Thread(target=lambda: [lines.put(l) for l in p.stdout] + [lines.put("")], daemon=True).start()
+    threading.Thread(target=lambda: [lines.put(l) for l in stdout] + [lines.put("")], daemon=True).start()
     t0 = time.monotonic()
 
     def sampler():  # between probes too: an allocation freed before the reply would escape a per-generation probe;
@@ -148,7 +151,7 @@ def run(tag, secs):
             line = lines.get(timeout=REPLY_TIMEOUT)
         except queue.Empty:
             p.kill()
-            raise SystemExit(f"session gave no reply within {REPLY_TIMEOUT} s")
+            raise SystemExit(f"session gave no reply within {REPLY_TIMEOUT} s") from None
         if not line:
             raise SystemExit(f"session ended early (rc {p.wait()})")
         return line
@@ -159,23 +162,24 @@ def run(tag, secs):
         samples.clear()  # load-time samples are not part of the run
         while time.monotonic() - t0 < secs:
             a = time.monotonic()
-            p.stdin.write(f"G {G} " + " ".join(P[i % NPROMPT]) + "\n")
-            p.stdin.flush()
+            stdin.write(f"G {G} " + " ".join(P[i % NPROMPT]) + "\n")
+            stdin.flush()
             t = json.loads(reply()).get("t")
             lat = time.monotonic() - a
             if (not isinstance(t, list) or len(t) != G or
                     not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in t) or
-                    any(b <= a_ for a_, b in zip(t, t[1:]))):
-                raise SystemExit(f"invalid timestamps ({len(t)}, want {G} finite and strictly increasing)")
+                    any(b <= a_ for a_, b in zip(t, t[1:], strict=False))):
+                got = len(t) if isinstance(t, list) else type(t).__name__  # len() of a non-list would raise here
+                raise SystemExit(f"invalid timestamps ({got}, want {G} finite and strictly increasing)")
             rows.append({"i": i, "wall_s": a - t0, "tok_s": (G - FROM) / (t[-1] - t[FROM - 1]), "latency_s": lat,
                          "prompt": i % NPROMPT, **probe(p.pid)})
             i += 1
         elapsed = time.monotonic() - t0
-        p.stdin.close()
+        stdin.close()
         try:
             rc = p.wait(timeout=60)
         except subprocess.TimeoutExpired:
-            raise SystemExit("session did not exit within 60 s of EOF")
+            raise SystemExit("session did not exit within 60 s of EOF") from None
         if rc != 0:
             raise SystemExit(f"session rc {rc}")
     finally:

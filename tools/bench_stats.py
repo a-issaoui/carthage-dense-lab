@@ -83,7 +83,7 @@ def gpu_telemetry() -> dict:
     if proc.returncode or not proc.stdout.strip():
         return {"error": (proc.stderr or proc.stdout).strip()[:200]}
     values = [v.strip() for v in proc.stdout.strip().splitlines()[0].split(",")]
-    return dict(zip(_TELEMETRY.split(","), values))
+    return dict(zip(_TELEMETRY.split(","), values, strict=True))
 
 
 def carthage_env(env: Mapping[str, str]) -> dict[str, str]:
@@ -109,7 +109,7 @@ def paired_summary(baseline: Sequence[float], candidate: Sequence[float], *, hig
         raise ValueError("paired_summary: one baseline and one candidate value per round required")
     if not all(math.isfinite(v) and v > 0 for v in (*baseline, *candidate)):  # a NaN ratio would count as a win
         raise ValueError("paired_summary: every measurement must be finite and positive")
-    ratios = [c / b for b, c in zip(baseline, candidate)]
+    ratios = [c / b for b, c in zip(baseline, candidate, strict=True)]
     lo, hi = bootstrap_ci(ratios, seed=seed)
     return {
         "rounds": len(ratios),

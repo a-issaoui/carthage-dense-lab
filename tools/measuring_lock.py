@@ -174,7 +174,7 @@ def measuring(what):
             th.start()
         yield
     finally:
-        if th is not None:
+        if th is not None and stop is not None:  # created together
             stop.set()
             th.join(timeout=15)
             if seen:

@@ -164,8 +164,9 @@ class CarthageQLinear(nn.Module):
         self.in_features, self.out_features, self.bits, self.group = in_features, out_features, bits, group
         rows = in_features // (8 if bits == 4 else 4)
         self.register_buffer("qweight", torch.empty(rows, out_features, dtype=torch.int32))
-        self.register_buffer("scales", torch.empty(in_features // group, out_features, dtype=torch.float16))
-        self.register_buffer("offsets", torch.empty_like(self.scales) if has_offsets else None)
+        scales = torch.empty(in_features // group, out_features, dtype=torch.float16)
+        self.register_buffer("scales", scales)
+        self.register_buffer("offsets", torch.empty_like(scales) if has_offsets else None)
         self.register_buffer("bias", torch.empty(out_features, dtype=torch.float16) if bias else None)
 
     @classmethod
@@ -175,7 +176,7 @@ class CarthageQLinear(nn.Module):
         dev = linear.weight.device
         layer.qweight = qw.to(dev)
         layer.scales = s.to(dev)
-        layer.offsets = off.to(dev) if off is not None else None
+        layer.register_buffer("offsets", off.to(dev) if off is not None else None)  # replaces the empty buffer
         if linear.bias is not None:
             layer.bias = linear.bias.data.half().to(dev)
         return layer

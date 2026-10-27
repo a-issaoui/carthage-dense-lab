@@ -11,7 +11,7 @@ import math
 import os
 import time
 from dataclasses import dataclass, field
-from typing import Dict, Iterator, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Set, Tuple, Union, cast
 
 import torch
 import torch.nn.functional as F
@@ -19,6 +19,9 @@ from safetensors import safe_open
 
 import carthage_qlinear
 from runtime.qlinear import dequantize_weight, hadamard_rotate, quantize_weight, repack_gptq, to_cpu_layout
+
+if TYPE_CHECKING:  # runtime.moe imports this module
+    from runtime.moe import ExpertStore
 
 # Test hook: when True, every projection runs fp32 math on dequantized weights instead of the INT8 kernels,
 # removing activation-rounding noise so KV-cache / RoPE / attention indexing can be checked exactly.
@@ -114,6 +117,8 @@ def rope_frequencies(c: dict, head_dim: int, theta: float, scaling: Optional[dic
         factor = c["max_position_embeddings"] / orig if ("original_max_position_embeddings" in c or
                                                          "original_max_position_embeddings" in scaling) \
             else scaling.get("factor")
+        if factor is None:  # math.log(None) below would raise a bare TypeError
+            raise ValueError("longrope rope_scaling has no factor and no original_max_position_embeddings")
         att = scaling.get("attention_factor")
         if att is None:
             att = 1.0 if factor <= 1.0 else math.sqrt(1 + math.log(factor) / math.log(orig))
@@ -330,9 +335,14 @@ class ModelConfig:
                 and not self.kv_lora_rank and not any(self.mamba_layers))
 
 
-def handles_get_cpu(where: Dict[str, object], handles: Dict[str, object], name: str) -> torch.Tensor:
-    """where: canonical name -> file, or -> (file, name in the file) for renamed checkpoints (Mamba's backbone.*)."""
-    f, real = where[name] if isinstance(where[name], tuple) else (where[name], name)
+# canonical tensor name -> file, or -> (file, name in the file) for renamed checkpoints (Mamba's backbone.*)
+Where = Dict[str, Union[str, Tuple[str, str]]]
+
+
+def handles_get_cpu(where: Where, handles: Dict[str, Any], name: str) -> torch.Tensor:
+    """Loads `name` through the per-file safetensors handles (opened on first use)."""
+    w = where[name]
+    f, real = w if isinstance(w, tuple) else (w, name)
     if f not in handles:
         handles[f] = safe_open(f, "pt", device="cpu")
     return handles[f].get_tensor(real)
@@ -381,7 +391,7 @@ def resolve_model_path(model: str) -> str:
         except Exception:
             snap = None
         cached = os.path.join(snap, "config.json") if snap else None
-        if not (cached and os.path.isfile(cached)):
+        if snap is None or cached is None or not os.path.isfile(cached):
             return local
         with open(cached, "rb") as a, open(os.path.join(local, "config.json"), "rb") as b:
             return local if a.read() == b.read() else snap
@@ -409,7 +419,9 @@ class QLinear:
         parts = [quantize_weight(weight[i:i + chunk_rows], bits, group) for i in range(0, weight.shape[0], chunk_rows)]
         self.qweight = torch.cat([p[0] for p in parts], 1).contiguous()
         self.scales = torch.cat([p[1] for p in parts], 1).contiguous()
-        self.offsets = torch.cat([p[2] for p in parts], 1).contiguous() if parts[0][2] is not None else None
+        # the offsets exist for every chunk or for none (they depend on bits only)
+        self.offsets = (torch.cat(cast(List[torch.Tensor], [p[2] for p in parts]), 1).contiguous()
+                        if parts[0][2] is not None else None)
         del parts
         self.bias = bias.half().contiguous() if bias is not None else None
         self.bits, self.group, self.n = bits, group, weight.shape[0]
@@ -522,7 +534,7 @@ class CarthageEngine:
                  interleave: bool = True, cpu_share: float = 0.0, cpu_max_rows: int = 16,
                  bits_overrides: Optional[Dict[str, int]] = None, n_slots: int = 1,
                  expert_cache_mb: Optional[float] = None, expert_policy: str = "lru",
-                 expert_weights: Optional[str] = None, hadamard_sites: Optional[set] = None):
+                 expert_weights: Optional[str] = None, hadamard_sites: Optional[Set[str]] = None):
         """vram_budget_mb: if set, layers that do not fit are kept in pinned host RAM and streamed over PCIe
         through two GPU staging buffers each forward pass (needed for models larger than the GPU)."""
         t0 = time.perf_counter()
@@ -545,7 +557,7 @@ class CarthageEngine:
             use_cuda_graph = False
             self.k_cache = [torch.zeros(n_slots, max_len, cfg.kv_lora_rank + cfg.qk_rope, dtype=torch.float16,
                                         device=device) for _ in range(cfg.layers)]
-            self.v_cache = [None] * cfg.layers
+            self.v_cache: List[Optional[torch.Tensor]] = [None] * cfg.layers  # MLA: the latent is in k_cache
         else:
             self.k_cache = [torch.zeros(n_slots, cfg.kv_heads, max_len, cfg.head_dim, dtype=torch.float16,
                                         device=device) for _ in range(cfg.layers)]
@@ -558,11 +570,11 @@ class CarthageEngine:
                       for m in cfg.mamba_layers]  # Mamba-2: the same numbers viewed as [heads, head_dim, state]
         if any(cfg.mamba_layers):  # _mamba keeps per-slot state across passes and zeroes it at start 0: a captured
             use_cuda_graph = False  # graph would bake start = 0 (state reset every replay) and one slot into the replay
-        self.experts = None
+        self.experts: Optional["ExpertStore"] = None
         self.expert_weights = expert_weights  # optional safetensors of pre-quantized experts (scripts/gptq_olmoe.py)
         # block-Hadamard rotation per activation site (RTN weights stored as W R, the quantizer rotates the inputs):
         # "attn" (q/k/v, q_a/kv_a), "mlp" (gate/up), "q_b", "o", "down"; a Hadamard GPTQ file implies all of them
-        bad = set(hadamard_sites or ()) - set(ROT_SITES)
+        bad: Set[str] = set(hadamard_sites or ()) - set(ROT_SITES)
         if bad:
             raise ValueError(f"unknown hadamard sites {sorted(bad)}; choose from {ROT_SITES}")
         self.rot_sites = set(hadamard_sites or ())
@@ -576,8 +588,10 @@ class CarthageEngine:
                 from runtime import hw  # P4-1b: placement default from the hardware profile (legacy 4 GB value here)
                 budget = self.vram_budget if self.vram_budget is not None else \
                     hw.placement("python_moe_vram_budget_mib", hw.vram_usable_mib) * 2**20
-                expert_cache_mb = max(0, budget - torch.cuda.memory_allocated() - 400 * 2**20) / 2**20  # hw-ok: workspace estimate (runtime constant)
-            self.experts.finalize(int(expert_cache_mb * 2**20), expert_policy)
+                cache_mb = float(max(0, budget - torch.cuda.memory_allocated() - 400 * 2**20) / 2**20)  # hw-ok: workspace estimate (runtime constant)
+            else:
+                cache_mb = expert_cache_mb
+            self.experts.finalize(int(cache_mb * 2**20), expert_policy)
         def rope_tables(theta: float, scaling: Optional[dict]):
             if cfg.no_rope:  # cos = 1, sin = 0: the rotation is the identity
                 return (torch.ones(max_len, cfg.head_dim, dtype=torch.float16, device=device),
@@ -603,8 +617,14 @@ class CarthageEngine:
         self._graph_pool = None
         self.load_seconds = time.perf_counter() - t0
 
+    def _store(self) -> "ExpertStore":
+        """The MoE expert store; only MoE models have one."""
+        if self.experts is None:
+            raise RuntimeError("this model has no MoE expert store")
+        return self.experts
+
     # ------------------------------------------------------------------ loading
-    def _tensors(self) -> Dict[str, str]:
+    def _tensors(self) -> Where:
         idx = os.path.join(self.path, "model.safetensors.index.json")
         if os.path.exists(idx):
             wm = {k: os.path.join(self.path, v) for k, v in json.load(open(idx))["weight_map"].items()}
@@ -616,7 +636,7 @@ class CarthageEngine:
 
     def _load(self, cfg: ModelConfig):
         where = self._tensors()
-        handles: Dict[str, object] = {}
+        handles: Dict[str, Any] = {}
 
         def get(name: str) -> torch.Tensor:
             return handles_get_cpu(where, handles, name).to(self.device)
@@ -658,10 +678,11 @@ class CarthageEngine:
             in_layer = prefix.startswith("model.layers.") and ROT_SITE_OF.get(prefix.rsplit(".", 1)[-1]) in self.rot_sites
             b = get(prefix + ".bias") if bias else None
             if use_preq and preq is not None and prefix + ".qweight" in preq_keys:  # GPTQ-calibrated experts / linears
-                parts = [preq.get_tensor(prefix + f).to(self.device) for f in (".qweight", ".scales", ".offsets")]
+                qw, sc, of = (preq.get_tensor(prefix + f).to(self.device) for f in (".qweight", ".scales", ".offsets"))
                 # the source model's bias (Qwen2 q/k/v): a block-Hadamard rotation acts on the input side (x R)(W R)^T
                 # = x W^T, so the output bias is unchanged
-                out = QLinear.from_parts(*parts, b, 4, preq_group)
+                assert preq_group is not None  # set together with preq
+                out = QLinear.from_parts(qw, sc, of, b, 4, preq_group)
                 out.rot = in_layer
                 return out
             if cfg.qk_permute and (prefix + ".qweight" in where or (use_preq and preq is not None and
@@ -717,7 +738,7 @@ class CarthageEngine:
             if cfg.mamba_layers and cfg.mamba_layers[i] and cfg.model_type in ("mamba", "mamba2"):  # norm + mixer
                 m = p + "mixer."
                 L.in_norm, L.post_norm = norm(p + "input_layernorm.weight"), None
-                f32 = lambda n: get(m + n).float()  # noqa: E731
+                f32 = lambda n: get(m + n).float()  # noqa: E731, B023
                 L.ssm = {"in_proj": lin(m + "in_proj"), "out_proj": lin(m + "out_proj"),
                          "conv_w": f32("conv1d.weight")[:, 0], "conv_b": f32("conv1d.bias"),
                          "A": -torch.exp(f32("A_log")), "D": f32("D")}
@@ -735,7 +756,7 @@ class CarthageEngine:
                 L.in_norm, L.post_norm = norm(p + "input_layernorm.weight"), norm(p + "pre_ff_layernorm.weight")
                 if cfg.mamba_layers[i]:
                     m = p + "mamba."
-                    f32 = lambda n: get(m + n).float()  # noqa: E731
+                    f32 = lambda n: get(m + n).float()  # noqa: E731, B023
                     L.ssm = {"in_proj": lin(m + "in_proj"), "out_proj": lin(m + "out_proj"), "x_proj": lin(m + "x_proj"),
                              "conv_w": f32("conv1d.weight")[:, 0], "conv_b": f32("conv1d.bias"),
                              "dt_w": f32("dt_proj.weight"), "dt_b": f32("dt_proj.bias"),
@@ -792,11 +813,11 @@ class CarthageEngine:
                 mix = cfg.model_type == "mixtral"  # block_sparse_moe, experts w1 (gate) / w3 (up) / w2 (down)
                 m = p + "block_sparse_moe." if mix else ffn
                 L.router = get(m + ("router.weight" if cfg.model_type == "jamba" else "gate.weight")).half()
-                self.experts.routers[i] = L.router
+                self._store().routers[i] = L.router
                 L.gate = L.up = L.down = None
                 names = {"gate": "w1", "up": "w3", "down": "w2"} if mix else {n: n + "_proj" for n in ("gate", "up", "down")}
                 for e in range(cfg.num_experts):
-                    self.experts.add(i, e, {n: lin(f"{m}experts.{e}.{w}") for n, w in names.items()})
+                    self._store().add(i, e, {n: lin(f"{m}experts.{e}.{w}") for n, w in names.items()})
                 if cfg.shared_expert:  # resident on the GPU next to the router
                     ds = cfg.model_type == "deepseek_v2"  # shared_experts (plural), no gate
                     sh = m + ("shared_experts." if ds else "shared_expert.")
@@ -948,7 +969,9 @@ class CarthageEngine:
         and h carry across passes (fp32); a sequence starting at 0 starts from zero state."""
         cfg, P = self.cfg, L.ssm
         I, N, R = cfg.ssm_inner, cfg.ssm_state, cfg.ssm_dt_rank
-        conv, hs = self.conv_state[li][self.slot], self.ssm_h[li][self.slot]
+        cs, sh = self.conv_state[li], self.ssm_h[li]
+        assert cs is not None and sh is not None  # allocated for every Mamba layer
+        conv, hs = cs[self.slot], sh[self.slot]
         if start == 0:
             conv.zero_()
             hs.zero_()
@@ -1059,6 +1082,7 @@ class CarthageEngine:
         if self.embed_cpu is not None:
             x = self.embed_cpu.index_select(0, ids.cpu()).to(self.device, non_blocking=True)
         else:
+            assert self.embed_table is not None  # None only when the table lives on the CPU (embed_cpu)
             x = self.embed_table.embed(ids)
         if self.embed_scale is not None:  # Gemma: sqrt(hidden) in the activation dtype; Granite: embedding_multiplier
             x = x * self.embed_scale
@@ -1100,8 +1124,8 @@ class CarthageEngine:
             if self._capture_hidden is not None:
                 self._capture_hidden.append(x)
             if exit_at is not None and li >= exit_at:
-                self.experts.prefetch_skipped(li, self.layers, x)
-                A = self.experts.exit_adapter.get(exit_at)  # learned map to the last layer's residual stream
+                self._store().prefetch_skipped(li, self.layers, x)
+                A = self._store().exit_adapter.get(exit_at)  # learned map to the last layer's residual stream
                 if A is not None:
                     x = x + (x.float() @ A).half()
                 break
@@ -1113,7 +1137,7 @@ class CarthageEngine:
                 torch.cuda.current_stream().wait_event(self.slot_ready[slot])
                 L = self.slots[slot]
             window = cfg.windows[li] if cfg.windows else 0
-            lcos, lsin = (cos_l, sin_l) if (cos_l is not None and window) else (cos, sin)
+            lcos, lsin = (cos_l, sin_l) if (cos_l is not None and sin_l is not None and window) else (cos, sin)
             h = rms_norm(x, norms.in_norm, cfg.eps) if norms.in_norm is not None else x
             if L.ssm is not None:  # Mamba mixer; Jamba follows it with an MLP / MoE, pure Mamba has none
                 x = x + self._mamba(L, h, li, start)
@@ -1121,7 +1145,7 @@ class CarthageEngine:
                     continue
                 h = rms_norm(x, norms.post_norm, cfg.eps)
                 if norms.router is not None:
-                    x = x + self.experts.forward(li, norms.router, h)
+                    x = x + self._store().forward(li, norms.router, h)
                 else:
                     a = None if REFERENCE_MATH else carthage_qlinear.quantize_per_token(h, "mlp" in self.rot_sites)
                     x = x + L.down(F.silu(_proj(L.gate, h, a)) * _proj(L.up, h, a))
@@ -1147,12 +1171,15 @@ class CarthageEngine:
                 pass
             elif rows is not None:
                 kc, vc = self.k_cache[li], self.v_cache[li]
+                assert vc is not None  # only MLA (kv_lora_rank, handled above) has no V cache
                 kc.permute(0, 2, 1, 3).index_put_((row_slot, positions), k)  # [NS, L, KVH, D] view
                 vc.permute(0, 2, 1, 3).index_put_((row_slot, positions), v)
                 att = carthage_qlinear.decode_attention(q.view(S, H, D), kc, vc, row_slot, positions,
                                                         self.scale, window, cfg.attn_softcap).view(S, H * D)
             else:
-                kc, vc = self.k_cache[li][self.slot], self.v_cache[li][self.slot]
+                vl = self.v_cache[li]
+                assert vl is not None  # only MLA (handled above) has no V cache
+                kc, vc = self.k_cache[li][self.slot], vl[self.slot]
                 kc[:, start:start + S] = k.transpose(0, 1)
                 vc[:, start:start + S] = v.transpose(0, 1)
                 T = start + S
@@ -1176,7 +1203,7 @@ class CarthageEngine:
             elif norms.router is not None:  # MoE layer
                 x = x + L.o(att)
                 h = rms_norm(x, norms.post_norm, cfg.eps)
-                y = self.experts.forward(li, norms.router, h)
+                y = self._store().forward(li, norms.router, h)
                 if L.sh_gate is not None:  # Qwen2-MoE shared expert: sigmoid(h . w_gate) * mlp(h)
                     a = None if REFERENCE_MATH else carthage_qlinear.quantize_per_token(h, "mlp" in self.rot_sites)
                     sh = L.sh_down(F.silu(_proj(L.sh_gate, h, a)) * _proj(L.sh_up, h, a))
@@ -1267,7 +1294,7 @@ class CarthageEngine:
         if len(have) != self.lens[s]:
             return 0
         n = 0
-        for a, b in zip(have, ids):
+        for a, b in zip(have, ids, strict=False):
             if a != b:
                 break
             n += 1
@@ -1297,6 +1324,7 @@ class CarthageEngine:
             logits = self._forward(t[s:s + chunk], self.seq_len, last_only=True)
             self.lens[self.slot] += min(chunk, len(ids) - s)
         self.tokens[self.slot].extend(ids)
+        assert logits is not None  # ids is not empty: the loop ran
         return logits[-1]
 
     @torch.inference_mode()
@@ -1344,14 +1372,17 @@ class CarthageEngine:
     def commit_path(self, path: List[int]):
         """Keeps the root-to-leaf node indices `path` (starting with 0) from the last verify_tree: moves their KV
         entries to consecutive positions and discards every other node."""
+        if self._tree is None:
+            raise ValueError("commit_path: no verify_tree pass to commit")
         start, n, ids, parents = self._tree
         # a root-to-node chain of the verified tree: any other path would keep KV computed under different ancestors
         if not (path and path[0] == 0 and all(0 <= i < n for i in path) and
-                all(parents[c] == p for p, c in zip(path, path[1:]))):  # round-2: not an assert, `python -O` drops those
+                all(parents[c] == p for p, c in zip(path, path[1:], strict=False))):  # round-2: not an assert, `python -O` drops those
             raise ValueError("commit_path: not a root-to-node path of the tree")
         src = torch.tensor([start + i for i in path], device=self.device)
         if any(i != d for d, i in enumerate(path)):
-            for kc, vc in zip(self.k_cache, self.v_cache):
+            for kc, vc in zip(self.k_cache, self.v_cache, strict=True):
+                assert vc is not None  # verify_tree refuses MLA, the only layout without a V cache
                 kc, vc = kc[self.slot], vc[self.slot]
                 kc[:, start:start + len(path)] = kc.index_select(1, src)
                 vc[:, start:start + len(path)] = vc.index_select(1, src)
@@ -1437,10 +1468,17 @@ class CarthageEngine:
     def _scratch_kv(self, n: int):
         """Graph warm-up really executes and writes KV at slot 0, positions [max_len - n, max_len). Those rows may
         belong to a live sequence (graphs are captured lazily, mid-serving), so save them for _restore_kv."""
-        return [(k[0, :, -n:].clone(), v[0, :, -n:].clone()) for k, v in zip(self.k_cache, self.v_cache)]
+        if self.cfg.kv_lora_rank:  # MLA runs eager (no graphs) and its cache is [slots, T, R], not [slots, KVH, T, D]
+            raise NotImplementedError("graph warm-up KV save: MLA has no decode graphs")
+        saved = []
+        for k, v in zip(self.k_cache, self.v_cache, strict=True):
+            assert v is not None  # only MLA has no V cache
+            saved.append((k[0, :, -n:].clone(), v[0, :, -n:].clone()))
+        return saved
 
     def _restore_kv(self, saved, n: int):
-        for (ks, vs), k, v in zip(saved, self.k_cache, self.v_cache):
+        for (ks, vs), k, v in zip(saved, self.k_cache, self.v_cache, strict=True):
+            assert v is not None  # _scratch_kv refuses MLA, the only layout without a V cache
             k[0, :, -n:] = ks
             v[0, :, -n:] = vs
 

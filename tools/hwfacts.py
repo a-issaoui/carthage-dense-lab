@@ -82,7 +82,7 @@ def legacy_json(path):
     rec_path = calibration_path(p.stem)
     if not rec_path.exists():
         raise hwprofile.ProfileError(f"no {p.stem} constants for this machine: no legacy block (laptop only, M1) and no "
-                                     f"calibration record {rec_path} - run python3 -m hwprofile.calibrate on this machine")
+                                     f"calibration record {rec_path} - calibrate this machine (gpu:tools/hwprofile/calibrate.py, not carried here)")
     from hwprofile.tuning import machine_key
     rec = json.loads(rec_path.read_text())
     if rec.get("profile_key") != machine_key(profile()) or rec.get("stem") != p.stem:
@@ -125,11 +125,11 @@ def vram_cap_mib():
     cap = profile().policy("vram_cap_bytes")
     if cap is None:
         raise hwprofile.ProfileError("no VRAM cap declared on this machine")
-    return cap / 2**20
+    return float(cap) / 2**20
 
 
 def vram_margin_mib():
-    return profile().policy("vram_margin_bytes") / 2**20
+    return float(profile().policy("vram_margin_bytes")) / 2**20
 
 
 def require_fitted_sms(fitted, what):

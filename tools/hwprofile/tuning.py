@@ -27,7 +27,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import ProfileError, digest, resolve
+from . import digest, resolve
 
 ROOT = Path(__file__).resolve().parents[2]
 STORE = ROOT / "tools/hardware_profiles/tuning"
@@ -201,7 +201,7 @@ if __name__ == "__main__":
     ap.add_argument("--models")
     a = ap.parse_args()
     if a.cmd == "show" and not a.rest and not a.models:
-        print(json.dumps(dict(zip(("env", "source", "reason"), resolve_env(a.engine, binary=a.binary, model=a.model))),
+        print(json.dumps(dict(zip(("env", "source", "reason"), resolve_env(a.engine, binary=a.binary, model=a.model), strict=True)),
                          indent=1))
     elif a.cmd == "record" and len(a.rest) == 2 and not a.model:
         record(a.engine, json.loads(a.rest[0]), a.rest[1], binary=a.binary,

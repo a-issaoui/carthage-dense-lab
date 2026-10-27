@@ -9,7 +9,6 @@ import os
 import struct
 import sys
 
-import numpy as np
 import torch
 from safetensors import safe_open
 
@@ -40,7 +39,8 @@ def sha256(path):
 
 def cbin_header(path):
     with open(path, "rb") as f:
-        assert f.read(8) == b"CBIN0001"
+        if f.read(8) != b"CBIN0001":  # not an assert: python -O would skip the read
+            raise SystemExit("not a CBIN0001 file")
         n = struct.unpack("<Q", f.read(8))[0]
         h = json.loads(f.read(n))
     return h, (16 + n + 255) // 256 * 256
@@ -84,7 +84,7 @@ def captured_inputs(m=8, seq_len=64):
     ids = tok(text, add_special_tokens=False, return_tensors="pt")["input_ids"][:, :seq_len]
     model = AutoModelForCausalLM.from_pretrained(paths.BF16_MODEL, torch_dtype=torch.bfloat16)
     model.model.layers = model.model.layers[:15]
-    model = model.cuda().eval()
+    model = model.cuda().eval()  # pyright: ignore[reportCallIssue] - transformers types its decorated cuda()/to() as unbound
     got = {}
     mods = {"down": "mlp.down_proj", "gate": "mlp.gate_proj", "up": "mlp.up_proj",
             "q": "self_attn.q_proj", "k": "self_attn.k_proj", "o": "self_attn.o_proj"}

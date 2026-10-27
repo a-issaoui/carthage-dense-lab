@@ -60,7 +60,7 @@ def test_gpu_memory_reports_unknown_when_nvidia_smi_fails(monkeypatch, rc, stdou
     """Red-team 15.19: a failing nvidia-smi prints its error on stdout; that line was unpacked as CSV (ValueError)."""
     def fake_run(cmd, **kw):
         if rc is None:
-            raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+            raise subprocess.TimeoutExpired(cmd, kw.get("timeout") or 0.0)
         return subprocess.CompletedProcess(cmd, rc, stdout, "")
     monkeypatch.setattr(subprocess, "run", fake_run)
     assert hw.gpu_memory() == (0, 0, "unknown")

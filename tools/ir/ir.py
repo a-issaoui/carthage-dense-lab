@@ -350,7 +350,7 @@ def validate(core):
         for r in e["body"]:
             if isinstance(r, dict):
                 ranges = sorted((x["start"], x["end"]) for x in r["repeat"])
-                if ranges and (ranges[0][0] != 0 or any(a[1] != b[0] for a, b in zip(ranges, ranges[1:]))):
+                if ranges and (ranges[0][0] != 0 or any(a[1] != b[0] for a, b in zip(ranges, ranges[1:], strict=False))):
                     raise ValueError(f"{ep}: repeat ranges do not tile the layers")
                 if "dims" in core and ranges and ranges[-1][1] != core["dims"]["layers"]:
                     raise ValueError(f"{ep}: repeat ranges cover {ranges[-1][1]} layers, dims say {core['dims']['layers']}")

@@ -146,7 +146,7 @@ def freeze(tag):
         os.link(part, report)
     except FileExistsError:
         shutil.rmtree(tmp, ignore_errors=True)
-        raise SystemExit(f"{report} was created concurrently: a release is frozen once")
+        raise SystemExit(f"{report} was created concurrently: a release is frozen once") from None
     finally:
         os.unlink(part)
     try:
@@ -154,7 +154,7 @@ def freeze(tag):
     except OSError:
         shutil.rmtree(tmp, ignore_errors=True)
         report.unlink()  # ours: the link above succeeded
-        raise SystemExit(f"{dst} was created concurrently: a release is frozen once")
+        raise SystemExit(f"{dst} was created concurrently: a release is frozen once") from None
     record_gated(f"freeze {tag}", man["commit"], {b: kernels_digest(h) for b, h in man["kernels"].items()},
                  man["files"])
     print(f"froze {tag} at {man['commit'][:12]}: {len(man['kernels']['carthage-native'])} kernels -> {dst.relative_to(ROOT)}")
@@ -257,7 +257,7 @@ def outputs(exe, tmp):
     items.write_text("".join(ITEMS.read_text().splitlines(keepends=True)[:8]))
     for c, flags in CONFIGS.items():
         env = clean_env(flags, 2304)
-        o = lambda ext: str(tmp / f"{c}.{ext}")  # noqa: E731
+        o = lambda ext: str(tmp / f"{c}.{ext}")  # noqa: E731, B023
         run(f"detcheck/{c}", ["detcheck", str(MODEL), o("bin"), "4"], env, [o("bin")])
         run(f"detgen/{c}", ["detgen", str(MODEL), o("gen"), "256"], env, [o("gen")])
         run(f"detjoin/{c}", ["detjoin", str(MODEL), o("join"), "128"], env, [o("join")])

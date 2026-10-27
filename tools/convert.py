@@ -27,7 +27,7 @@ import torch
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cbin_checksum import seal  # noqa: E402
-from runtime.engine import ROT_SITES, SUPPORTED_ARCHS, CarthageEngine, Layer, QLinear, ir_lowering  # noqa: E402
+from runtime.engine import ROT_SITES, SUPPORTED_ARCHS, CarthageEngine, QLinear, ir_lowering  # noqa: E402
 
 ALIGN = 256
 DTYPES = {torch.int32: "i32", torch.float16: "f16", torch.float32: "f32", torch.uint8: "u8", torch.int8: "i8"}
@@ -70,9 +70,13 @@ def main():
         add(f"{name}.bias", ql.bias)
 
     cfg = eng.cfg
+    if eng.lm_head is None:  # the reference engine always builds a head; a .cbin needs one
+        raise SystemExit("model has no LM head")
     add_linear("lm_head", eng.lm_head, cfg.hidden)
     tied = eng.embed_table is eng.lm_head
     if not tied:
+        if eng.embed_table is None:  # embed_cpu: the table was left on the host
+            raise SystemExit("the embedding was loaded to the CPU (embed_cpu); load it on the GPU to convert")
         add_linear("embed", eng.embed_table, cfg.hidden)
     add("final_norm", eng.final_norm)
     add("rope_cos", eng.rope_cos)  # the engine's exact fp16 tables: CUDA cosf may differ from torch in the last bit
@@ -110,6 +114,8 @@ def main():
                 add_linear(f"{p}.{n}", getattr(L, n), k_in)
         if L.router is not None:  # MoE layer: router, all experts as [E, slot_bytes] in the store's slot format
             add(f"{p}.router", L.router)
+            if st is None:  # MoE layers exist only with an expert store
+                raise SystemExit(f"{p}: MoE layer without an expert store")
             tensors[f"{p}.experts"] = torch.stack([st.host[(i, e)] for e in range(cfg.num_experts)]).contiguous()
             if L.sh_gate is not None:
                 for n in ("gate", "up", "down"):

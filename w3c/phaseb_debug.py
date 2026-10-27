@@ -13,7 +13,6 @@ import argparse
 import hashlib
 import json
 import os
-import struct
 import sys
 import tempfile
 import time
@@ -64,7 +63,8 @@ def read_raw(path: str, magic: bytes, dtype: np.dtype):
         assert fields[0] == magic and fields[1] == 1
         b0, b1, b2 = fields[-3:]
         raw = f.read(b0)
-        assert len(raw) == b0 and not b1 and not b2 and not f.read(1)
+        if len(raw) != b0 or b1 or b2 or f.read(1):  # truncated, extra sections or trailing bytes
+            raise ValueError(f"{path}: unexpected dump layout")
     return fields, np.frombuffer(raw, dtype=dtype).copy()
 
 

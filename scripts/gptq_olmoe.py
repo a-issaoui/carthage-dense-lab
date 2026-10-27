@@ -16,7 +16,6 @@ Calibration: WikiText-2 *train* (the perplexity benchmark uses the test split), 
 """
 import argparse
 import json
-import math
 import os
 import sys
 import time
@@ -81,7 +80,7 @@ def _inv_chol_upper(h: torch.Tensor, d: float, name: str = "") -> torch.Tensor:
         try:
             L = torch.linalg.cholesky(x)
             return torch.linalg.cholesky(torch.cholesky_inverse(L), upper=True).to(h.dtype)
-        except torch.linalg.LinAlgError:
+        except torch.linalg.LinAlgError:  # pyright: ignore[reportPrivateImportUsage] - public (torch docs), not re-exported by the stubs
             if x.dtype != torch.float64:
                 print(f"  Hessian {name} K={h.shape[0]} (dampening {d:.3g}): not positive-definite in fp32, retrying in "
                       "fp64", flush=True)
@@ -161,7 +160,7 @@ def main():
     out, t0 = {}, time.time()
     for l in range(L):
         p = f"model.layers.{l}."
-        get = lambda n: W(p + n).half()  # noqa: E731
+        get = lambda n: W(p + n).half()  # noqa: E731, B023
         wq, wk, wv, wo = (get(f"self_attn.{n}_proj.weight") for n in "qkvo")
         qn, kn = get("self_attn.q_norm.weight"), get("self_attn.k_norm.weight")
         n1, n2, router = get("input_layernorm.weight"), get("post_attention_layernorm.weight"), get("mlp.gate.weight")

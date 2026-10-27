@@ -42,9 +42,22 @@ path), Python 3.12 for the tools.
 
 ```bash
 make -j4 native CUDA_ARCH=sm_75     # build/carthage-native, build/libcarthage_dense.so, build/cudaprops
-make test CUDA_ARCH=sm_75           # native defined-order reference binaries + selected Python suites
+make test CUDA_ARCH=sm_75           # make lint, then native defined-order reference binaries + selected Python suites
+make lint                           # static analysis only (no GPU)
 python3 -m pytest -q                # full Python suite (GPU tests take tools/measuring_lock.py themselves)
+ln -sf ../../scripts/pre-commit .git/hooks/pre-commit   # fast tests + static analysis before each commit
 ```
+
+Static analysis (`make lint`, ~4 min, most of it clang-tidy on torch's headers; the pre-commit hook runs the parts the staged files touch) needs ruff, pyright,
+clang-tidy, cppcheck, [Bear](https://github.com/rizsotto/Bear) and the GCC ASan / UBSan runtimes
+(`libasan`, `libubsan`):
+
+- Python (`runtime/ tools/ tests/ bench/ scripts/ w3c/`; not `research/`): `ruff check` with pyflakes, bugbear and
+  pylint errors (`ruff.toml`), and pyright in basic mode (`pyrightconfig.json`; any error or warning fails). Both
+  are at zero; a suppression needs the verified reason on its line.
+- C++: every host and nvcc compile has `-Wall -Wextra -Wshadow=local` as errors; clang-tidy (`clang-analyzer-*`,
+  `bugprone-*`; `.clang-tidy`) and cppcheck on the host C++ through a `compile_commands.json` that Bear records
+  from host-only compiles; `test_sampling` and `test_json` rebuilt and run under ASan + UBSan.
 
 The CUDA architecture is auto-detected when exactly one GPU is installed; `CUDA_ARCH` overrides it.
 

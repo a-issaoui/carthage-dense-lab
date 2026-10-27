@@ -6,12 +6,13 @@ activation ranges still need one real model per family.
 """
 import argparse
 import os
+from typing import Any
 
 import torch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOKENIZER = "HuggingFaceTB/SmolLM2-360M-Instruct"  # 49k vocab: a small embedding
-COMMON = dict(vocab_size=49152, hidden_size=256, intermediate_size=512, num_hidden_layers=3, num_attention_heads=4,
+COMMON: dict[str, Any] = dict(vocab_size=49152, hidden_size=256, intermediate_size=512, num_hidden_layers=3, num_attention_heads=4,
               num_key_value_heads=2, max_position_embeddings=1024, rms_norm_eps=1e-5, tie_word_embeddings=False,
               initializer_range=0.1)  # larger than the 0.02 default so the logits are peaked, not near-uniform;
 # eps 1e-5, not the 1e-6 class default: a norm that silently uses the wrong one then shows up
@@ -65,7 +66,10 @@ def config(arch: str):
     if arch == "deepseek_v2_lite_shape":  # DeepSeek-V2-Lite's per-layer shapes (no q_lora, latent 512, rope 64, 64 experts,
         # top-6, expert width 1408, 2 shared experts) at hidden 1024 / 3 layers: exercises the kernels' real-size paths
         return t.DeepseekV2Config(**{**COMMON, "hidden_size": 1024, "intermediate_size": 2816, "num_attention_heads": 16,
-                                     "num_key_value_heads": 16}, q_lora_rank=None, kv_lora_rank=512,
+                                     "num_key_value_heads": 16},
+                                  # V2-Lite has no q LoRA: None is valid, the annotation says int
+                                  q_lora_rank=None,  # pyright: ignore[reportArgumentType]
+                                  kv_lora_rank=512,
                                   qk_nope_head_dim=128, qk_rope_head_dim=64, v_head_dim=128, n_routed_experts=64,
                                   n_shared_experts=2, num_experts_per_tok=6, moe_intermediate_size=1408,
                                   first_k_dense_replace=1, topk_method="greedy", routed_scaling_factor=1.0)

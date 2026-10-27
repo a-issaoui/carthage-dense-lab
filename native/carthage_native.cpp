@@ -549,12 +549,11 @@ static int lookup(const std::string& model, const std::string& pfile, int K, int
         t0 = clk::now();
         while ((int)spec.size() < max_new && !is_eos(spec.back())) {
             std::vector<int32_t> draft;
-            const int K = kcur;
             const int L = (int)ctx.size();
             for (int s = L - ngram - 1; s >= 0 && draft.empty(); --s) {  // most recent earlier match of the last n-gram
                 bool m = true;
                 for (int j = 0; j < ngram && m; ++j) m = ctx[s + j] == ctx[L - ngram + j];
-                if (m) for (int j = s + ngram; j < L && (int)draft.size() < K; ++j) draft.push_back(ctx[j]);
+                if (m) for (int j = s + ngram; j < L && (int)draft.size() < kcur; ++j) draft.push_back(ctx[j]);
             }
             const int room = max_new - (int)spec.size();
             if ((int)draft.size() > room - 1) draft.resize(std::max(0, room - 1));
@@ -743,6 +742,7 @@ static int vprof(const std::string& model, int K, int iters, bool distinct, int 
             eng.rollback(0, base);
         }
         fclose(f);
+        if (eng.route_dump) checked_fclose(eng.route_dump, "route dump");
         return 0;
     }
     if (const char* nb = getenv("CARTHAGE_VPROF_BLOCKS")) {  // jitter study: per-block times within one process
@@ -765,7 +765,7 @@ static int vprof(const std::string& model, int K, int iters, bool distinct, int 
     CLI_CK(cudaDeviceSynchronize());
     const double t = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / iters;
     CLI_CK(cudaProfilerStop());
-    if (eng.route_dump) fclose(eng.route_dump);
+    if (eng.route_dump) checked_fclose(eng.route_dump, "route dump");
     if (eng.moe_prof_[3] > n0)  // MoE: host-timed routing-sync wait and CPU expert time per pass (engine moe_prof_)
         printf("{\"K\": %d, \"ms\": %.4f, \"moe_sync_wait_ms\": %.4f, \"moe_cpu_ms\": %.4f, \"moe_layers\": %.1f}\n", K,
                t, (eng.moe_prof_[0] - w0) / iters, (eng.moe_prof_[1] - c0) / iters, (eng.moe_prof_[3] - n0) / iters);
@@ -1074,7 +1074,7 @@ static int detjoin(const std::string& model, const std::string& out, int N) {
         for (int s = 0; s < NS; ++s) {
             for (size_t i = 0; i < ta[s].size(); ++i)
                 if (i >= ts[s].size() || ta[s][i] != ts[s][i]) { if (first < 0) first = (int)i; ++nd; }
-            if (la[s].size() != ls[s].size() || memcmp(la[s].data(), ls[s].data(), la[s].size() * sizeof(float)))
+            if (la[s].size() != ls[s].size() || memcmp(la[s].data(), ls[s].data(), la[s].size() * sizeof(float)) != 0)
                 ++nd;  // logits: bytes, not values (-0 vs +0 counts)
             for (size_t i = 0; i < ts[s].size(); ++i) fprintf(f, "%s%d", i ? " " : "", ts[s][i]);
             fprintf(f, "\n");
@@ -1141,7 +1141,8 @@ static int greedydump(const std::string& model, const std::string& out, const st
 // one token per user per pass via step_greedy; every pass timed (pass latency == per-user token latency); MoE timers.
 static int batchprof(const std::string& model, int B, int passes, const char* out) {
     if (passes < 1) throw std::runtime_error("batchprof: passes >= 1");
-    const int LEN = getenv("CARTHAGE_CTX") ? atoi(getenv("CARTHAGE_CTX")) : 300;  // per-user context (default 300)
+    const char* LEN_env = getenv("CARTHAGE_CTX");
+    const int LEN = LEN_env ? atoi(LEN_env) : 300;  // per-user context (default 300)
     if (!getenv("CARTHAGE_CTX")) fprintf(stderr, "batchprof: CARTHAGE_CTX unset, using the default context 300\n");
     Engine eng(model, B, test_max_len(), 512, 0, expert_gpu_mb());
     std::vector<std::pair<int, int32_t>> batch;
@@ -1185,7 +1186,7 @@ static int batchprof(const std::string& model, int B, int passes, const char* ou
     }
     const double t_end = std::chrono::duration<double, std::milli>(std::chrono::system_clock::now().time_since_epoch()).count();
     if (f) fclose(f);
-    if (eng.route_dump) fclose(eng.route_dump);
+    if (eng.route_dump) checked_fclose(eng.route_dump, "route dump");
     fprintf(stderr, "{\"window_epoch_ms\": [%.1f, %.1f]}\n", t_start, t_end);
     printf("{\"B\": %d, \"max_len\": %d, \"pass_ms_mean\": %.4f, \"tok_s\": %.2f, \"moe_cpu_ms\": %.4f, \"moe_sync_wait_ms\": %.4f, "
            "\"vram_used_mib\": %.1f}\n", B, test_max_len(), tot / passes, B * 1000.0 * passes / tot, (eng.moe_prof_[1] - c0) / passes,
@@ -1204,17 +1205,21 @@ static int batchprof(const std::string& model, int B, int passes, const char* ou
 // env CPUEXP_NE (80), CPUEXP_ROWS (1), CPUEXP_GAP_US (0: sleep after each layer call in replay - idle CPU between
 // layers as in the engine). Every pass timed (sum of expert calls only); logical bytes counted from W4Cpu shapes.
 static int cpuexp(const std::string& model, const std::string& mode, int passes, const char* route) {
+    if (passes < 1) throw std::runtime_error("cpuexp: passes >= 1");  // the median and means below need one pass
     Engine eng(model, 1, test_max_len(), 512, 0, expert_gpu_mb());
     const auto& cfg = eng.config();
     const int H = cfg.hidden, k = cfg.experts_per_tok;
     const auto& Ls = eng.layers();
     std::vector<int> moe;
     for (size_t i = 0; i < Ls.size(); ++i) if (Ls[i].router) moe.push_back((int)i);
-    auto lin_bytes = [](const W4Cpu& L) { return (double)L.N * L.K / 2 + (double)L.N * (L.K / L.group) * 2 * (L.o ? 2 : 1); };
+    auto lin_bytes = [](const W4Cpu& L) { return (double)L.N * L.K / 2 + (double)L.N * (L.K / L.group) * 2 * (L.o ? 2 : 1); };  // NOLINT(bugprone-integer-division): whole groups
     auto ex_bytes = [&](const std::array<W4Cpu, 3>& P) { return lin_bytes(P[0]) + lin_bytes(P[1]) + lin_bytes(P[2]); };
-    const int NE = getenv("CPUEXP_NE") ? atoi(getenv("CPUEXP_NE")) : 80;
-    const int R = getenv("CPUEXP_ROWS") ? atoi(getenv("CPUEXP_ROWS")) : 1;
-    const int gap_us = getenv("CPUEXP_GAP_US") ? atoi(getenv("CPUEXP_GAP_US")) : 0;
+    const char* NE_env = getenv("CPUEXP_NE");
+    const int NE = NE_env ? atoi(NE_env) : 80;
+    const char* R_env = getenv("CPUEXP_ROWS");
+    const int R = R_env ? atoi(R_env) : 1;
+    const char* gap_us_env = getenv("CPUEXP_GAP_US");
+    const int gap_us = gap_us_env ? atoi(gap_us_env) : 0;
     std::vector<float> h((size_t)16 * H), out((size_t)16 * H);
     unsigned seed = 7;
     for (auto& v : h) { seed = seed * 1103515245u + 12345u; v = ((seed >> 9) % 2001 - 1000) * 1e-4f; }
@@ -1301,11 +1306,13 @@ static int cpuexp(const std::string& model, const std::string& mode, int passes,
     fprintf(stderr, "{\"window_epoch_ms\": [%.1f, %.1f]}\n", t_start, t_end);
     double tm = 0, tb = 0;
     for (size_t i = 0; i < ms.size(); ++i) { tm += ms[i]; tb += bytes[i]; }
-    std::vector<double> sm = ms;
+    std::vector<double> sm = ms;  // one entry per pass, passes >= 1
     std::sort(sm.begin(), sm.end());
+    // cppcheck-suppress containerOutOfBounds
+    const double med = sm[sm.size() / 2];
     printf("{\"mode\": \"%s\", \"passes\": %d, \"expert_ms_mean\": %.4f, \"expert_ms_median\": %.4f, \"bytes_per_pass\": %.0f, "
            "\"gb_s\": %.3f, \"rows\": %d, \"ne\": %d, \"gap_us\": %d, \"group\": %d, \"sym\": %d}\n", mode.c_str(), passes, tm / passes,
-           sm[sm.size() / 2], tb / passes, tb / tm / 1e6, mode == "replay" ? -1 : R, mode == "replay" ? -1 : (int)fixed_ex.size(),
+           med, tb / passes, tb / tm / 1e6, mode == "replay" ? -1 : R, mode == "replay" ? -1 : (int)fixed_ex.size(),
            gap_us, cfg.moe_group, fixed_ex.empty() ? -1 : (fixed_ex[0][0].o ? 0 : 1));
     return 0;
 }
@@ -1354,6 +1361,7 @@ static int llscore(const std::string& model, const std::string& items, const std
                 double se = 0;
                 for (int v = 0; v < V; ++v) se += std::exp((double)row[v] - mx);
                 const int32_t tgt = cont[c0 + r];
+                // cppcheck-suppress invalidFunctionArg ; se >= 1: the argmax term is exp(0)
                 lp += (double)row[tgt] - mx - std::log(se);
                 if (am != tgt) all_greedy = 0;
             }
@@ -1560,7 +1568,7 @@ int main(int argc, char** argv) {
                 eng.prefill(0, std::vector<int32_t>(ids.begin() + s0, ids.begin() + s0 + win), 16);
                 eng.rollback(0, 0);
             }
-            fclose(eng.route_dump);
+            checked_fclose(eng.route_dump, "route dump");
             return 0;
         }
         if (argc >= 4 && !strcmp(argv[1], "vprof")) return vprof(argv[2], atoi(argv[3]), argc > 4 ? atoi(argv[4]) : 50,

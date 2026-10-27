@@ -73,7 +73,7 @@ def main() -> None:
     comparison = None
     if args.compare:
         other_config, other = load(args.compare)
-        mismatch = [i for i, (a, b) in enumerate(zip(all_rows, other)) if a != b]
+        mismatch = [i for i, (a, b) in enumerate(zip(all_rows, other, strict=False)) if a != b]
         if config != other_config or len(all_rows) != len(other) or mismatch:
             errors.append(f"comparison differs: {len(mismatch)} aligned record mismatches")
         comparison = {"path": str(args.compare), "mismatches": len(mismatch),

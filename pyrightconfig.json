@@ -1,0 +1,14 @@
+{
+  "include": ["runtime", "tools", "tests", "bench", "scripts", "w3c", "setup.py"],
+  "exclude": ["research", "reports", "third_party", "models", "build", "profiles", "releases", "data", "**/__pycache__"],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "basic",
+  "reportMissingModuleSource": "none",
+  "executionEnvironments": [
+    {"root": "w3c", "extraPaths": ["w3c", "."]},
+    {"root": "tools", "extraPaths": [".", "tools", "scripts", "research/w3/w3c"]},
+    {"root": "tests", "extraPaths": [".", "tools", "tests", "scripts", "research/w3/w3c", "bench/baselines"]},
+    {"root": "bench", "extraPaths": [".", "tools", "bench/baselines"]},
+    {"root": ".", "extraPaths": [".", "tools", "scripts"]}
+  ]
+}

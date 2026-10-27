@@ -16,6 +16,7 @@ import importlib.util
 import os
 import sys
 import time
+from typing import Callable, Optional
 
 import torch
 from safetensors.torch import save_file
@@ -26,6 +27,8 @@ from runtime.engine import needs_remote_code, resolve_model_path  # noqa: E402
 from runtime.qlinear import pack_w4  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("gptq_olmoe", os.path.join(ROOT, "scripts", "gptq_olmoe.py"))
+if _spec is None or _spec.loader is None:
+    raise ImportError("scripts/gptq_olmoe.py not found")
 _g = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_g)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -247,7 +250,7 @@ def main():
     # only the decoder layers, final norm and rotary tables go to the GPU: the embedding table (e.g. 128k x 2048 =
     # 0.5 GB for Llama 3.2) stays in RAM and the passes feed embeddings; the head is never reached
     dt = torch.bfloat16 if a.dtype == "bf16" else torch.float16
-    materialize = None
+    materialize: Optional[Callable[[str, str], None]] = None  # set in streaming mode
     if a.stream:  # lazily: the model skeleton on "meta", weights loaded from the checkpoint as each part is needed
         import json as _json
         from accelerate import init_empty_weights
@@ -260,7 +263,7 @@ def main():
                  else {k: "model.safetensors" for k in safe_open(os.path.join(path, "model.safetensors"), "pt").keys()})
         handles = {}
 
-        def materialize(prefix: str, device: str):
+        def _materialize(prefix: str, device: str) -> None:
             for name, _ in list(model.named_parameters()):
                 if name.startswith(prefix) and name in where:
                     f = os.path.join(path, where[name])
@@ -270,6 +273,7 @@ def main():
             for name, b in list(model.named_buffers()):  # per-layer rotary tables (MiniCPM3) go along
                 if name.startswith(prefix) and b.device.type != "meta":
                     set_module_tensor_to_device(model, name, device, value=b)
+        materialize = _materialize
         materialize("model.embed_tokens.", "cpu")
         materialize("model.norm.", "cuda")
     else:

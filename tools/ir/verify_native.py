@@ -27,17 +27,21 @@ def hf_greedy(src, ids):
 def native(cbin, ids):
     p = subprocess.Popen([str(ROOT / "build/carthage-native"), "session", cbin, "4", "512"], stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, text=True)
-    assert p.stdout.readline().strip() == "READY"
+    stdin, stdout = p.stdin, p.stdout
+    if stdin is None or stdout is None:  # PIPE always creates both
+        raise SystemExit("carthage session has no pipes")
+    if stdout.readline().strip() != "READY":  # not an assert: python -O would skip the read
+        raise SystemExit("carthage session failed to start")
     single = []
     for x in ids:
-        p.stdin.write(f"G {N} {' '.join(map(str, x))}\n")
-        p.stdin.flush()
-        single.append(json.loads(p.stdout.readline())["tok"])
-    p.stdin.write(f"B {N} {len(ids)}\n" + "".join(" ".join(map(str, x)) + "\n" for x in ids))
-    p.stdin.flush()
-    tok = json.loads(p.stdout.readline())["tok"]  # step-major
+        stdin.write(f"G {N} {' '.join(map(str, x))}\n")
+        stdin.flush()
+        single.append(json.loads(stdout.readline())["tok"])
+    stdin.write(f"B {N} {len(ids)}\n" + "".join(" ".join(map(str, x)) + "\n" for x in ids))
+    stdin.flush()
+    tok = json.loads(stdout.readline())["tok"]  # step-major
     batch = [[tok[s * len(ids) + i] for s in range(N)] for i in range(len(ids))]
-    p.stdin.close()
+    stdin.close()
     p.wait()
     return single, batch
 
@@ -55,7 +59,7 @@ def main():
             n += 1
         return n
     rows = [{"prompt": p, "agree_with_hf": agree(s, r), "slot_identical": s == b, "native": tk.decode(s),
-             "hf": tk.decode(r)} for p, s, b, r in zip(PROMPTS, single, batch, ref)]
+             "hf": tk.decode(r)} for p, s, b, r in zip(PROMPTS, single, batch, ref, strict=True)]
     th_file = sys.argv[4] if len(sys.argv) > 4 else ROOT / "results/step4/ernie_verify_thresholds.json"
     th = json.loads(Path(th_file).read_text())["greedy_prefix_vs_hf_fp32"]
     res = {"rows": rows, "multi_slot_exact": all(r["slot_identical"] for r in rows),

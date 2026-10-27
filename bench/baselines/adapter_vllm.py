@@ -13,8 +13,9 @@ class Adapter:
     def __init__(self, model, cfg):
         if cfg.get("attention_backend"):
             os.environ["VLLM_ATTENTION_BACKEND"] = cfg["attention_backend"]
-        import vllm
-        from vllm import LLM, SamplingParams
+        # vllm lives in the opponent's own environment (third_party/vllm-*), not in this checker's
+        import vllm  # pyright: ignore[reportMissingImports]
+        from vllm import LLM, SamplingParams  # pyright: ignore[reportMissingImports]
         self.vllm, self.SP = vllm, SamplingParams
         kw = dict(model=model, dtype=cfg.get("dtype", "float16"), enforce_eager=cfg.get("enforce_eager", False),
                   gpu_memory_utilization=cfg.get("gpu_memory_utilization", 0.80),
