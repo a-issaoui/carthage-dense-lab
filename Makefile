@@ -201,8 +201,10 @@ test: tests
 	else echo "SKIP bench_w3a_real: research/w3/artifacts/phaseB/real_l14 not present"; fi
 	python3 -m pytest -q tests/test_standalone.py
 	python3 -m pytest -q tests/test_asym_format.py tests/test_phaseb_stages.py
-	python3 -m pytest -q tests/test_spec_prompt_schema.py
-	python3 -m pytest -q tests/test_redteam_tools.py tests/test_baselines_harness.py tests/test_dt1r_rows.py tests/test_loader_fuzz.py tests/test_format_golden.py
+	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_spec_prompt_schema.py
+	@# GPU test files under the measuring lock (no concurrent GPU job can perturb them)
+	python3 -m pytest -q tests/test_redteam_tools.py tests/test_baselines_harness.py
+	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_dt1r_rows.py tests/test_loader_fuzz.py tests/test_format_golden.py tests/test_determinism_join.py
 	python3 -m pytest -q tests/test_speculation_gate.py tests/test_make_greedy_feature_dumps.py \
 		tests/test_eagle3_chain_screen.py
 

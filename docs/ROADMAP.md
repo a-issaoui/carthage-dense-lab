@@ -146,12 +146,6 @@ Ported from the historical tree with provenance lines, dense paths only.
 - **V1. Release gate:** `gpu:tools/gate_v2.py` core + `precheck.py` + `fast_check.py`, rebuilt around a frozen
   release binary and the rule 4 checks; `gpu:tools/kernel_hashes.py` (+ tests) so a binary whose kernels changed
   since the last gate cannot be timed.
-- **V2. Determinism matrix** (`gpu:tools/determinism_matrix.py`): same process / separate processes / batch size /
-  batch order / staggered joins / prefill chunking / graph vs eager, per KV format. First finding to test: with
-  INT8 caches, single-row decode uses DT1 while multi-row passes (speculative verify, batches) use the per-row
-  reader (`native/engine_forward.cu`, the `kv8_` branch), so speculative or batched output under `CARTHAGE_KV8V=auto`
-  may differ from single-row greedy. Decide and document the contract (or add a multi-row DT1 with the same
-  per-row summation order) before S6 and P1.
 - **V4. Family correctness:** `gpu:tools/family_check.py`, `same_weights_check.py`, `tests/test_families.py`,
   `test_tiny_archs.py`, `test_rope_scaling.py`: every dense family matches transformers at W8 on prefill and decode
   before it gets a quality row (separates wiring errors from quantization error).
@@ -340,7 +334,7 @@ DP4A path kept for single-row decode.
 
 | Phase | Items | Exit criterion |
 | --- | --- | --- |
-| 0 | finish the baseline report (incl. the W5 / W6 tier rows and ISO1 bits per weight); `docs/GATES.md`; V1, V2, V7, minimal V5; S1; Q1 (V3 closed) | gate, determinism matrix and loader fuzzer in CI; gates frozen; both budgets written; the KV8V multi-row contract decided |
+| 0 | finish the baseline report (incl. the W5 / W6 tier rows and ISO1 bits per weight); `docs/GATES.md`; V1, V7, minimal V5; S1; Q1 (V2, V3 closed) | gate, determinism matrix and loader fuzzer in CI; gates frozen; both budgets written; the KV8V multi-row contract decided |
 | 1 | Q2 tiers for Qwen3-0.6B; S2; S6 lookup | C5 / C6 rows in the baseline table; lookup measured and shipped opt-in |
 | 2 | P1, P2, P7 (single-slot hardening), M0 | single-slot OpenAI server passing hardening; Qwen2.5-1.5B / 3B rows at ≤ Q4_K_M quality |
 | 3 | P3, P4, P6, P8; S5 | continuous batching measured against llama-server and vLLM under load |
@@ -376,3 +370,4 @@ Phases 0-1 are mostly GPU time (gates take hours); engineering for the next phas
 | 2026-10-26 | V2 KV8V multi-row contract decided and implemented: DT1R makes INT8-cache decode rows bit-identical across row count, batch composition and order (`reports/determinism/2026-10-26-dt1r.md`); KV8V batched decode +18-38% at 2K-4K context; G4 passes. The remaining V2 axes (separate processes, thread counts, staggered joins) stay open | `detcheck`, `longctx_gate` |
 | 2026-10-26 | V3 started: loader mutation fuzzer (`tests/test_loader_fuzz.py`, ~250 cases, in `make test`) and `docs/FORMAT.md`. The fuzzer found no crash, hang or memory fault; it found 32 silently accepted corruptions (tensor dtype / shape unchecked, overlapping tensors), now refused. Open: payload checksum, `requires` feature list, golden files | fuzzer, Codex |
 | 2026-10-27 | V3 closed: optional `blob_sha256` payload checksum (`carthage-native verify`, `tools/cbin_checksum.py`; every writer seals its output), `requires` list (any entry refused by name by a format-1 reader), golden file `tests/golden/v1/qwen3-tiny.cbin` with recorded reader outputs and a byte-exact writer rebuild (`tests/test_format_golden.py`, in `make test`). Existing artifacts carry no checksum and are reported unverified, not rejected (their SHA-256 values are cited by earlier reports). The legacy `carthage_dp4a` / `carthage_qlinear` binding checks carried into V3 on 2026-10-26 were not done here and move to V7 | `docs/FORMAT.md`, `reports/redteam/2026-10-27-v3.md` |
+| 2026-10-27 | V2 closed: `carthage-native detjoin` (staggered joins and an early leave vs each user alone, greedy tokens and fp32 logits) and `tools/determinism_matrix.py` (separate processes: restart, max_len 2,304 -> 4,096, OMP threads 1, unbound threads; per FP16 / KV8V / KV8 cache). Every axis class A except the prefill chunk path (class B, reproduces itself) | `reports/determinism/2026-10-27-matrix.md` |
