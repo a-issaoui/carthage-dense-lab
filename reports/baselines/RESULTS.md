@@ -127,32 +127,66 @@ Set D is every GSM8K test item not in A, B or C, preregistered before any run on
 ### Tier claims against llama.cpp (docs/GATES.md section 3, `tier_claims.json`)
 
 Perplexity: paired per-chunk bootstrap of Δ mean NLL (Carthage − llama.cpp); a tier is "at or below" when the upper
-CI is ≤ +0.005 nats. The llama.cpp per-token NLL comes from its KL-divergence base file, whose harness perplexity is
-about 0.8% *lower* than llama-perplexity's own, so this comparison leans toward llama.cpp. GSM8K: lower CI of Δ
-≥ −3.0 points, decided on set D alone; set C is shown for reference and is never pooled. `python3
-bench/baselines/tier_claims.py` recomputes the table (no GPU).
+CI is ≤ +0.005 nats. llama.cpp's per-chunk NLL is its own unclipped estimate (amendment 2026-10-27b, below); the
+clipped column is the method the verdicts were first published with. GSM8K: lower CI of Δ ≥ −3.0 points, decided on
+set D alone; set C is shown for reference and is never pooled. `python3 bench/baselines/tier_claims.py` recomputes
+the table (no GPU).
 
-| Carthage | llama.cpp | Δ NLL [95% CI] | ppl rule | Δ GSM8K D [95% CI] | GSM8K rule | Δ GSM8K C (descriptive) | Tier |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| carthage | Q4_K_M | +0.0045 [−0.0098, +0.0182] | not met | +2.1 [−1.6, +6.0] | **met** | −0.6 [−5.0, +3.6] | not claimed |
-| carthage-down6 | Q4_K_M | −0.0026 [−0.0161, +0.0103] | not met | +1.0 [−2.7, +4.7] | **met** | +0.0 [−4.0, +4.2] | not claimed |
-| carthage-all5h6 | Q5_K_M | −0.0053 [−0.0141, +0.0032] | **met** | −0.2 [−3.7, +3.4] | not met | −1.4 [−5.4, +2.4] | not claimed |
-| carthage-v6d6k6h6 | Q5_K_M | +0.0047 [−0.0051, +0.0153] | not met | −1.0 [−4.8, +2.7] | not met | −2.6 [−6.6, +1.6] | not claimed |
-| carthage-all6h6 | Q5_K_M | −0.0125 [−0.0208, −0.0045] | **met** | +1.1 [−2.1, +4.4] | **met** | −2.0 [−5.4, +1.4] | **claimed** |
-| carthage-all6h6 | Q8_0 | +0.0148 [+0.0093, +0.0205] | not met (worse) | −0.2 [−2.7, +2.4] | **met** | −2.0 [−5.0, +1.0] | not claimed |
+| Carthage | llama.cpp | Δ NLL unclipped [95% CI] | Δ NLL clipped (as first published) | Δ GSM8K D [95% CI] | Δ GSM8K C (descriptive) | Tier |
+| --- | --- | --- | --- | --- | --- | --- |
+| carthage | Q4_K_M | −0.0039 [−0.0178, +0.0093] | +0.0045 [−0.0098, +0.0182] | **+2.1 [−1.6, +6.0]** | −0.6 [−5.0, +3.6] | not claimed (ppl) |
+| carthage-down6 | Q4_K_M | **−0.0110 [−0.0243, +0.0019]** | −0.0026 [−0.0161, +0.0103] | **+1.0 [−2.7, +4.7]** | +0.0 [−4.0, +4.2] | not claimed (held-out miss) |
+| carthage-all5h6 | Q5_K_M | **−0.0136 [−0.0210, −0.0065]** | **−0.0053 [−0.0141, +0.0032]** | −0.2 [−3.7, +3.4] | −1.4 [−5.4, +2.4] | not claimed (GSM8K) |
+| carthage-v6d6k6h6 | Q5_K_M | −0.0036 [−0.0122, +0.0055] | +0.0047 [−0.0051, +0.0153] | −1.0 [−4.8, +2.7] | −2.6 [−6.6, +1.6] | not claimed |
+| carthage-all6h6 | Q5_K_M | **−0.0208 [−0.0276, −0.0142]** | **−0.0125 [−0.0208, −0.0045]** | **+1.1 [−2.1, +4.4]** | −2.0 [−5.4, +1.4] | **claimed** |
+| carthage-all6h6 | Q8_0 | +0.0062 [+0.0023, +0.0103] | +0.0148 [+0.0093, +0.0205] | **−0.2 [−2.7, +2.4]** | −2.0 [−5.0, +1.0] | not claimed (ppl, worse) |
+
+Bold = that rule met.
+
+**The clipping defect (amendment 2026-10-27b).** llama.cpp's per-token NLL here came from its `--kl-divergence-base`
+file, which stores log-probabilities as uint16 in a 16-nat window; the 27-34 targets below the window are clipped, so
+the mean runs low. Measured after the set-D results: the F16 GGUF reads 19.2915 (−0.82% vs the fp32 reference)
+through the clipped values and 19.4579 (+0.04%) through llama-perplexity's own estimate, a bias of about 8.5 mnats
+toward llama.cpp, larger than the 5-mnat threshold. The fix takes per-chunk NLL from llama-perplexity's running
+estimates (checked against its final value; the per-token file is byte-identical on rescoring). Since it was found
+after the results and moves every pair toward Carthage, the verdicts published with the clipped values stand as the
+record, and the one verdict it flips, `down6` vs Q4_K_M, was provisional until the same rule ran on the
+preregistered held-out text. It **missed there** and is not claimed (below).
+
+### Held-out perplexity (WikiText-2 validation, amendment 2026-10-27b)
+
+Same chunking, scoring and bootstrap on the first 40 × 512 tokens of the validation split (`ppl_wt2val/`, cell
+`qwen3-0.6b-wt2val`; fp32 reference 16.3436, reproduced exactly). Decisive only for `down6` vs Q4_K_M; descriptive for
+the rest.
+
+| Carthage | llama.cpp | Δ NLL unclipped [95% CI] | Δ NLL clipped |
+| --- | --- | --- | --- |
+| carthage | Q4_K_M | +0.0082 [−0.0038, +0.0196] | +0.0121 |
+| carthage-down6 | Q4_K_M | −0.0023 [−0.0149, +0.0093] (miss) | +0.0016 |
+| carthage-all5h6 | Q5_K_M | **−0.0144 [−0.0221, −0.0064]** | −0.0097 |
+| carthage-v6d6k6h6 | Q5_K_M | **−0.0117 [−0.0199, −0.0042]** | −0.0071 |
+| carthage-all6h6 | Q5_K_M | **−0.0243 [−0.0313, −0.0172]** | −0.0197 |
+| carthage-all6h6 | Q8_0 | +0.0043 [+0.0007, +0.0081] | +0.0087 |
+
+Perplexity vs the fp32 reference here: Q8_0 +0.09%, all6h6 +0.52%, all5h6 +1.52%, v6d6k6h6 +1.79%, Q5_K_M +2.99%,
+down6 +4.53%, Q4_K_M +4.77%, default +5.63%. The clipping bias is smaller on this text (about 4 mnats).
 
 What this supports, and no more:
 
-- **One tier is claimed: `all6h6` is at or below Q5_K_M** on both perplexity (CI excludes 0 in Carthage's favour)
-  and GSM8K, at 1.6x Q5_K_M's single-user decode at 512 tokens (236.1 vs 148.0 tok/s), 1.9x at 4,096 (148.0 vs
-  79.3) and a 4.5x lower TTFT at 512 (117 vs 527 ms). It does so at 6.50 matmul bpw against Q5_K_M's 5.88, so it is
-  not an iso-bits win; it is a quality-and-speed tier.
-- `all5h6` (5.76 bpw, below Q5_K_M's 5.88) meets the perplexity rule but misses GSM8K by 0.7 points of CI
-  (Δ −0.2): unresolved, not a loss, and per the amendment it is not retried on more items.
-- The default and `down6` meet the GSM8K rule against Q4_K_M but not the perplexity rule (both deltas are within
-  ±0.005 of zero with CIs about ±0.014 wide): level with Q4_K_M, not shown at or below it.
-- `all6h6` stays measurably worse than Q8_0 on perplexity (+0.015 nats) although level on GSM8K; Carthage still has
-  no Q8_0-quality tier.
+- **One tier is claimed: `all6h6` is at or below Q5_K_M** on both perplexity (CI excludes 0 in Carthage's favour,
+  under either NLL) and GSM8K, at 1.6x Q5_K_M's single-user decode at 512 tokens (236.1 vs 148.0 tok/s), 1.9x at
+  4,096 (148.0 vs 79.3) and a 4.5x lower TTFT at 512 (117 vs 527 ms). It does so at 6.50 matmul bpw against
+  Q5_K_M's 5.88, so it is not an iso-bits win; it is a quality-and-speed tier.
+- `all6h6`'s perplexity lead over Q5_K_M holds on the held-out text (−0.024 nats, CI excludes 0).
+- `down6` vs Q4_K_M: not claimed. It met both rules on the test text only after the clipping fix and then missed
+  the preregistered held-out check (upper CI +0.0093). It is level with Q4_K_M at 4.76 matmul bpw against 5.24 and
+  2.1x the decode speed at 512 tokens (313.5 vs 152.1 tok/s), which is a speed claim, not a quality tier.
+- `all5h6` (5.76 bpw, below Q5_K_M's 5.88) meets the perplexity rule under either NLL but misses GSM8K by 0.7 points
+  of CI (Δ −0.2): unresolved, not a loss, and per the amendment it is not retried on more items.
+- The default meets the GSM8K rule against Q4_K_M; on perplexity it is level (−0.0039 test, +0.0082 held-out, CIs
+  about ±0.013), not shown below.
+- `all6h6` stays measurably worse than Q8_0 on perplexity (+0.006 nats unclipped, +0.015 clipped) although level on
+  GSM8K; Carthage still has no Q8_0-quality tier.
 - C and D disagree in direction for the Q4_K_M pairs (C −0.6, D +2.1) by less than either CI's half-width; that is
   the sampling noise the larger confirmatory set was chosen to cut.
 
