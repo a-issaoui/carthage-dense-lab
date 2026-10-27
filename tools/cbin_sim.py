@@ -124,7 +124,9 @@ def build(cb, fp=(), layers=None, device="cuda"):
             setattr(parent, path.split(".")[-1], SimLinear(w, rot, aq))
     emb = model.model.embed_tokens.weight
     head = emb.data.clone() if hit("head") else cb.weight("lm_head")
-    emb.data.copy_(emb.data.half().float() if hit("embed") else cb.weight("embed"))  # fp16 source, like the others
+    # a W8 head of a tied model is also the lookup table (tools/convert.py writes embed.* only beside a non-W8 head)
+    table = "embed" if "embed" in cb.h["linears"] else "lm_head"
+    emb.data.copy_(emb.data.half().float() if hit("embed") else cb.weight(table))  # fp16 source, like the others
     model.lm_head = None  # the head is applied in score() with its own quantised input
     model.to(device)  # pyright: ignore[reportArgumentType] - transformers types its decorated to() as unbound
     return model, head.half().to(device), aq

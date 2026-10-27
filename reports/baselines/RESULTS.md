@@ -190,6 +190,39 @@ What this supports, and no more:
 - C and D disagree in direction for the Q4_K_M pairs (C −0.6, D +2.1) by less than either CI's half-width; that is
   the sampling noise the larger confirmatory set was chosen to cut.
 
+## Q8_0-class candidate: all-W8 (2026-10-28, not claimed)
+
+`carthage-w8gh` (`models/cbin/qwen3-0.6b-w8g128-had-gptq2dh.cbin`): every linear and the tied head symmetric W8,
+group 128, Hadamard-rotated; 8.125 matmul bpw against Q8_0's 8.50. Built with `tools/convert.py --bits 8 --group 128
+--head-bits 8 --hadamard`, then two tensors re-quantized with GPTQ at the same format and size
+(`scripts/gptq_dense.py --stream --head --bits 8 --group 128 --w8 "" --hadamard`, WikiText-2 train calibration;
+`tools/patch_w8_cbin.py --only layers.2.down,lm_head`).
+
+How the two tensors were chosen (`tools/cbin_sim.py` on the Q1 items, WikiText-2 test windows): the round-to-nearest
+W8 artifact lost 2.2 mnats to fp16, and restoring **layer 2's down projection alone** recovered all of it. Its input
+carries Qwen3's attention-sink activation (one token per window at about 2,600, against a median token peak of 1.7);
+W8 rounding there is costly in proportion, and GPTQ, whose Hessian that token dominates, removes it. GPTQ on every
+matrix was *worse* (21.027 vs 21.000 native on the Q1 items): it fixes layer 2 and costs elsewhere, so only layer 2
+is taken from it. The head (0.6 mnats in the budget) was added after the layer-2-only artifact missed the test-text
+rule by 0.3 mnats; the validation text had already been looked at for the earlier W8 variants, so neither text is
+untouched for this artifact. GSM8K set D was.
+
+| | Test ppl (vs fp32) | Δ NLL vs Q8_0, test [95% CI] | Δ NLL vs Q8_0, validation | Δ GSM8K D vs Q8_0 | Decode 512 / 4,096 | TTFT 512 |
+| --- | --- | --- | --- | --- | --- | --- |
+| W8 round-to-nearest | +0.21% | +0.0043 [+0.0021, +0.0067] | +0.0034 [+0.0005, +0.0064] | — | — | — |
+| + layer 2 down GPTQ | +0.04% | +0.0026 [−0.0001, +0.0053] | +0.0010 [−0.0014, +0.0035] | — | — | — |
+| **+ head GPTQ (`w8gh`)** | **−0.03%** | **+0.0019 [−0.0006, +0.0043]** | **+0.0001 [−0.0023, +0.0026]** | −1.1 [−3.6, +1.3] | 221.2 / 141.7 tok/s | 112 ms |
+| llamacpp-q8_0 | −0.22% | | | | 120.0 / 70.7 tok/s | 532 ms |
+
+- **Not claimed as a Q8_0 tier:** it meets the perplexity rule on both texts but misses the GSM8K rule (lower CI
+  −3.6; Δ −1.1, so unresolved, not a loss). Per the set-D amendment it is not retried on more items.
+- Its perplexity is at the fp32 reference on the test text and level with llama.cpp's own F16 GGUF (Δ −0.0007
+  [−0.0025, +0.0011]): W8 here is effectively lossless, at 1.84x Q8_0's decode (2.0x at 4,096 tokens) and 4.8x
+  lower TTFT.
+- The smoke row (`smoke/s2`) has the reference's first 8 greedy tokens (8 / 8) but is rejected by the harness's
+  fail-closed guard: the engine's GPU process ran for less than the watcher's 1 s poll and stayed unattributed.
+- The finding transfers in part: on the W4 production artifact, layer 2's down holds 1.5 of the 49.7 mnats.
+
 ## Reproducing
 
 `bench/baselines/README.md` has the commands; `campaign.sh`, `gsm8k_rest.sh`, `down6.sh`, `tiers.sh` and

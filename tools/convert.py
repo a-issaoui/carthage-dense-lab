@@ -43,11 +43,13 @@ def main():
     ap.add_argument("--bits-overrides", default=None, help='JSON, e.g. {"v": 8, "down": 8}')
     ap.add_argument("--max-len", type=int, default=8192, help="positions covered by the stored RoPE tables")
     ap.add_argument("--prequant", default=None, help="pre-quantized W4 linears (e.g. scripts/gptq_dense.py output)")
+    ap.add_argument("--hadamard", action="store_true",
+                    help="block-Hadamard rotate every layer linear (W R; the runtime rotates their inputs)")
     a = ap.parse_args()
     eng = CarthageEngine(a.model, bits=a.bits, group=a.group, head_bits=a.head_bits, max_len=a.max_len,
                          use_cuda_graph=False,
                          bits_overrides=json.loads(a.bits_overrides) if a.bits_overrides else None,
-                         expert_weights=a.prequant)
+                         expert_weights=a.prequant, hadamard_sites=set(ROT_SITES) if a.hadamard else None)
     if eng.streamed or eng.cpu_layers:
         raise SystemExit("N1 converter supports fully resident models only")
     st = eng.experts  # MoE: every expert's flat slot buffer (runtime/moe.py layout) from the store's host copies
