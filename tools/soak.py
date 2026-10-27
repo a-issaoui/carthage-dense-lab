@@ -133,14 +133,15 @@ def run(tag, secs):
         raise SystemExit("build/ changed after the gate check")
     p = subprocess.Popen([str(EXE), "session", str(MODEL), "1", "1024"], env=env, stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, text=True)
-    lines, stop, peak = queue.Queue(), threading.Event(), [0]
+    lines, stop, samples = queue.Queue(), threading.Event(), []
     threading.Thread(target=lambda: [lines.put(l) for l in p.stdout] + [lines.put("")], daemon=True).start()
+    t0 = time.monotonic()
 
-    def sampler():  # between probes too: an allocation freed before the reply would escape a per-generation probe
-        while not stop.wait(SAMPLE_S):
-            v = session_vram(p.pid)
-            peak[0] = max(peak[0], v or 0)
-    threading.Thread(target=sampler, daemon=True).start()
+    def sampler():  # between probes too: an allocation freed before the reply would escape a per-generation probe;
+        while not stop.wait(SAMPLE_S):  # one living < SAMPLE_S can still escape (polling; no engine high-water mark)
+            samples.append([time.monotonic() - t0, session_vram(p.pid)])  # None = a failed sample: the run FAILs
+    sam = threading.Thread(target=sampler, daemon=True)
+    sam.start()
 
     def reply():
         try:
@@ -155,29 +156,38 @@ def run(tag, secs):
         if reply().strip() != "READY":
             raise SystemExit("session failed to start")
         rows, t0, i = [], time.monotonic(), 0
+        samples.clear()  # load-time samples are not part of the run
         while time.monotonic() - t0 < secs:
             a = time.monotonic()
             p.stdin.write(f"G {G} " + " ".join(P[i % NPROMPT]) + "\n")
             p.stdin.flush()
-            t = json.loads(reply())["t"]
+            t = json.loads(reply()).get("t")
             lat = time.monotonic() - a
-            if len(t) != G or not all(math.isfinite(x) for x in t) or any(b <= a_ for a_, b in zip(t, t[1:])):
+            if (not isinstance(t, list) or len(t) != G or
+                    not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in t) or
+                    any(b <= a_ for a_, b in zip(t, t[1:]))):
                 raise SystemExit(f"invalid timestamps ({len(t)}, want {G} finite and strictly increasing)")
             rows.append({"i": i, "wall_s": a - t0, "tok_s": (G - FROM) / (t[-1] - t[FROM - 1]), "latency_s": lat,
                          "prompt": i % NPROMPT, **probe(p.pid)})
             i += 1
         elapsed = time.monotonic() - t0
         p.stdin.close()
-        if p.wait(timeout=60) != 0:
-            raise SystemExit(f"session rc {p.returncode}")
+        try:
+            rc = p.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            raise SystemExit("session did not exit within 60 s of EOF")
+        if rc != 0:
+            raise SystemExit(f"session rc {rc}")
     finally:
         stop.set()
+        sam.join()  # its last sample is in before the record is written
         if p.poll() is None:
             p.kill()
+            p.wait()
     if {b: bsha(ROOT / "build" / b) for b in BINS} != built:
         raise SystemExit("build/ changed during the run: not recorded")
     OUT.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"tag": tag, "secs": secs, "elapsed_s": elapsed, "peak_vram_mib": peak[0],
+    out.write_text(json.dumps({"tag": tag, "secs": secs, "elapsed_s": elapsed, "vram_samples": samples,
                                "binaries_sha256": built, "fingerprint": fp,
                                "env": {k: env[k] for k in sorted(env) if k.startswith(("CARTHAGE_", "OMP_", "GOMP_"))},
                                "start": start, "end": probe(), "rows": rows}, indent=1) + "\n")
@@ -190,12 +200,13 @@ def acf(x, lag):
     return sum((x[i] - m) * (x[i + lag] - m) for i in range(len(x) - lag)) / d if d else 0.0
 
 
-def analyze_rows(rows, elapsed_s=None, peak_vram_mib=0):
+def analyze_rows(rows, elapsed_s=None, samples=()):
+    """samples: [[wall s, session MiB | None]] taken every SAMPLE_S between the per-generation probes."""
     x = [r["tok_s"] for r in rows]
     n = len(x)
     if n < MIN_GEN:
         return {"n": n, "verdict": "FAIL", "why": [f"only {n} generations (< {MIN_GEN})"]}
-    if elapsed_s is None or elapsed_s < SECS:
+    if not (isinstance(elapsed_s, (int, float)) and math.isfinite(elapsed_s) and elapsed_s >= SECS):
         return {"n": n, "verdict": "FAIL", "why": [f"ran {elapsed_s} s (< {SECS})"]}
     if not all(math.isfinite(v) and v > 0 for v in x):
         return {"n": n, "verdict": "FAIL", "why": ["non-positive or non-finite decode rates"]}
@@ -213,18 +224,23 @@ def analyze_rows(rows, elapsed_s=None, peak_vram_mib=0):
     bs = sorted(st.fmean(boot(last)) / st.fmean(boot(first)) for _ in range(10000))
     lo, hi = bs[249], bs[9749]
     vram = [r["vram_mib"] for r in rows]
-    growth = max(vram[f:]) - vram[f - 1]  # any later sample above the end of warm-up, not only the last
+    warm = rows[f - 1]["wall_s"] + rows[f - 1]["latency_s"]  # end of the warm-up fifth
+    later = vram[f:] + [m for w, m in samples if w > warm and m is not None]
+    growth = max(later) - vram[f - 1]  # any later sample above the end of warm-up, not only the last
+    peak = max(vram + [m for _, m in samples if m is not None])
     lat = sorted(r["latency_s"] for r in rows)
     why = []
     if hi < DRIFT_FLOOR:
         why.append(f"decode slows down: R CI upper {hi:.3f} < {DRIFT_FLOOR}")
     if growth > 0:
         why.append(f"VRAM grew {growth} MiB after warm-up")
-    if max(vram + [peak_vram_mib]) > VRAM_CAP:
-        why.append(f"VRAM {max(vram + [peak_vram_mib])} MiB > cap {VRAM_CAP}")
+    if peak > VRAM_CAP:
+        why.append(f"VRAM {peak} MiB > cap {VRAM_CAP}")
+    if any(m is None for _, m in samples):
+        why.append(f"{sum(m is None for _, m in samples)} VRAM sample(s) failed: the run was not fully observed")
     return {"n": n, "median_tok_s": st.median(x), "cv": st.pstdev(x) / st.fmean(x), "block_len": b,
             "R_last_over_first": st.fmean(last) / st.fmean(first), "R_ci95": [lo, hi],
-            "vram_mib": [min(vram), max(vram)], "peak_vram_sampled_mib": peak_vram_mib, "vram_growth_after_warmup_mib": growth,
+            "vram_mib": [min(vram), max(vram)], "vram_peak_mib": peak, "vram_samples": len(samples), "vram_growth_after_warmup_mib": growth,
             "latency_p50_s": lat[n // 2], "latency_p95_s": lat[min(n - 1, int(0.95 * n))],
             "temp_c": [min(r["temp_c"] for r in rows), max(r["temp_c"] for r in rows)],
             "sm_mhz": [min(r["sm_mhz"] for r in rows), max(r["sm_mhz"] for r in rows)],
@@ -233,7 +249,7 @@ def analyze_rows(rows, elapsed_s=None, peak_vram_mib=0):
 
 def analyze(tag):
     rec = json.loads((OUT / f"{tag}.json").read_text())
-    res = analyze_rows(rec["rows"], rec.get("elapsed_s"), rec.get("peak_vram_mib", 0))
+    res = analyze_rows(rec["rows"], rec.get("elapsed_s"), rec.get("vram_samples", []))
     (OUT / f"{tag}.analysis.json").write_text(json.dumps(res, indent=1) + "\n")
     print(json.dumps(res, indent=1))
     return 0 if res["verdict"] == "PASS" else 1
