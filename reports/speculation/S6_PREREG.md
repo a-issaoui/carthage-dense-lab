@@ -16,3 +16,12 @@ Expectations stated now (SP1 on the older F2 engine, 0.6B: 2.19 / 2.08 / 1.31 / 
    speedups at or a little below SP1's (code_edit 1.7-2.3x).
 A result outside these is recorded as a miss with its size. Shipping (opt-in only, per request) needs 1 and no
 slowdown below 0.95x on any prompt; a default needs the ROADMAP's representative mix, p95 gate and confirmation.
+
+## Amendment 2026-10-27 (after the first run, before the corrected one)
+
+The workload named above was the wrong file: SP1 ran Qwen3 on `prompts_qwen3.json` (the same texts with the empty
+`<think></think>` block of non-thinking mode), which was not imported; only the Qwen2.5 file was. Without the block
+Qwen3 starts in thinking mode and its answers copy far less of the prompt. That run is kept as a deviation
+(`s6/deviation_qwen25prompts_run*.txt`: 1.09x aggregate, 15 / 15 identical) and is not the S6 result. The corrected
+workload is `s6/prompts_qwen3.json`, rebuilt by `s6/make_prompts_qwen3.py` from SP1's imported texts with this repo's
+tokenizer. Settings, expectations and shipping rule unchanged.
