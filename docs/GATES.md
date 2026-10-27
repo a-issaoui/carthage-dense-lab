@@ -17,6 +17,7 @@ resamples, seed 0, paired by item / window / chunk.
 | Tasks: HellaSwag | `data/tasks/hellaswag.json` | `f9af7fb7e003776c6180742c47e7a0a15cc65807eeabedbfa301b617c63e101d` | same |
 | Tasks: LAMBADA | `data/tasks/lambada.json` | `a3054641a90c76989ef8bd7b3ffbd6ce7808145bd051065dfce97931b2f26e02` | same |
 | Task manifest | `data/tasks/manifest.json` | `1f2c876ea9d2c487d4ec1c63f53c7286cdc5b97791ecbe0c53aa78b2d2956f15` | |
+| GSM8K set D (619, amendment 2026-10-27) | `data/quality/gsm8k_d.json` | `dcca9704d40d887a3a120ac43a73749a33524be6878e275fe44c75ab1e19af76` | same commit: every test item not in A, B or C (`tools/gsm8k_eval.py build-d`) |
 | GSM8K set C (500) | `data/quality/gsm8k_ext.json` | `cfbb50885ef379bede0cd3b8fd0dbf15642122a1b5838b4714e21713e5b4f7ff` | `openai/gsm8k` main, seed 20261025 (`tools/gsm8k_eval.py build_ext`) |
 | Baseline fp32 reference | `reports/baselines/reference/qwen3-0.6b/manifest.json` | recorded per run (`reference_manifest_sha256`) | `bench/baselines/make_reference.py` |
 
@@ -58,3 +59,4 @@ tier; any TIE or LOSS cell is reported and blocks "faster" for that tier.
 | Date | Change | Rows re-run |
 | --- | --- | --- |
 | 2026-10-26 | Frozen. G5 adds the CI condition (lower bound ≥ −5.0) to the earlier point rule (≥ −3.0). Tier rules (section 3) are new. | Phase 1 Q2 re-checks the accepted artifacts under G5 |
+| 2026-10-27 | **Tier GSM8K rule (section 3) is decided on set D**, written before any run on D: D = the 619 GSM8K test items of the pinned commit not in A, B or C (SHA-256 above), same prompts, scorer, 256 greedy tokens and paired 10,000-resample bootstrap; the rule is unchanged (lower 95% CI of Δ accuracy ≥ −3.0 points). Each Carthage-vs-llama.cpp pair is decided on D alone: set C's results (already seen) are never pooled with D and stay descriptive; no further GSM8K items or retries are added after D is seen; a pair that misses on D is not claimed and its numbers are reported. Pairs: carthage and carthage-down6 vs Q4_K_M; all5h6, v6d6k6h6 and all6h6 vs Q5_K_M; all6h6 vs Q8_0. Each claim is per pair (no joint "all tiers" claim). Chosen with an outside review panel (pooling C would be optional stopping; train items risk contamination effects pairing does not cancel). | the six pairs on D |
