@@ -25,7 +25,7 @@ ENGINE_DEPS := $(ENGINE_HDRS) $(ENGINE_HDR_LIST) Makefile
 # compiling one of them lists these, or an edited header leaves a stale test binary
 KERNEL_CUH := kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh
 
-.PHONY: all native debug format-benchmarks head-pruning tests test check-arch clean python-ext bandwidth-bench
+.PHONY: all native debug format-benchmarks head-pruning tests test check-arch clean python-ext sanitize bandwidth-bench
 
 all: native
 
@@ -111,6 +111,10 @@ build/test_prefill_flash: native/test_prefill_flash.cu kernels/carthage_prefill_
 	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -o $@ native/test_prefill_flash.cu kernels/carthage_prefill_flash.cu \
 		kernels/carthage_attention.cu
 
+build/test_prefill_attn: native/test_prefill_attn.cu kernels/carthage_attention.cu $(KERNEL_CUH) | check-arch
+	mkdir -p build
+	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -o $@ native/test_prefill_attn.cu kernels/carthage_attention.cu
+
 build/test_kv8_ref: native/test_kv8_ref.cu native/ops.cu kernels/carthage_attention.cu kernels/carthage_kv8.cu \
 	kernels/carthage_prefill_flash.cu $(KERNEL_CUH) native/engine_internal.h | check-arch
 	mkdir -p build
@@ -179,7 +183,7 @@ head-pruning: build/lh1b_bench build/lh1b_proto
 format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 
 tests: build/test_sampling build/test_json build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
-	build/test_prefill_flash build/test_kv8_ref build/test_as1_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real
+	build/test_prefill_flash build/test_prefill_attn build/test_kv8_ref build/test_as1_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real
 
 test: tests
 	./build/test_sampling
@@ -189,6 +193,7 @@ test: tests
 	python3 tools/measuring_lock.py run -- ./build/test_kv1_ref
 	python3 tools/measuring_lock.py run -- ./build/test_u06d_ref
 	python3 tools/measuring_lock.py run -- ./build/test_prefill_flash
+	python3 tools/measuring_lock.py run -- ./build/test_prefill_attn
 	python3 tools/measuring_lock.py run -- ./build/test_kv8_ref
 	python3 tools/measuring_lock.py run -- ./build/test_as1_ref
 	python3 tools/measuring_lock.py run -- ./build/test_dt1_ref
@@ -203,10 +208,18 @@ test: tests
 	python3 -m pytest -q tests/test_asym_format.py tests/test_phaseb_stages.py
 	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_spec_prompt_schema.py
 	@# GPU test files under the measuring lock (no concurrent GPU job can perturb them)
-	python3 -m pytest -q tests/test_redteam_tools.py tests/test_baselines_harness.py
-	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_dt1r_rows.py tests/test_loader_fuzz.py tests/test_format_golden.py tests/test_determinism_join.py
+	python3 -m pytest -q tests/test_redteam_tools.py tests/test_release_gate.py tests/test_run_suite.py
+	@# importing bench/baselines/run.py runs build/cudaprops (a CUDA context)
+	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_baselines_harness.py
+	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_dt1r_rows.py tests/test_loader_fuzz.py tests/test_format_golden.py tests/test_determinism_join.py \
+		tests/test_gemv_nc_exact.py tests/test_native_dense_tiny.py
 	python3 -m pytest -q tests/test_speculation_gate.py tests/test_make_greedy_feature_dumps.py \
 		tests/test_eagle3_chain_screen.py
+
+# Compute Sanitizer (memcheck, initcheck, racecheck, synccheck) on build/carthage-native: golden model + production
+# prefill (ROADMAP V7; also part of `release_gate.py check --sanitize`). Hours under racecheck: not in `make test`.
+sanitize: native
+	python3 tools/measuring_lock.py run -- python3 tools/release_gate.py sanitize
 
 python-ext:
 	python3 setup.py build_ext --inplace

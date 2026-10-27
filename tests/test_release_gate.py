@@ -18,8 +18,8 @@ def test_kernel_diff_names_changed_missing_and_new():
     assert rg.kernel_diff({"a": "1", "b": "2"}, {"a": "9", "c": "3"}) == ["CHANGED a", "MISSING b", "NEW c"]
 
 
-@pytest.mark.skipif(not EXE.is_file(), reason="native build missing")
 def test_sass_hashes_cover_the_engine_and_are_stable():
+    assert EXE.is_file(), "native build missing (ROADMAP rule 8: fail, not skip)"
     h = rg.sass_hashes(EXE)
     assert len(h) > 50 and all(len(v) == 64 for v in h.values())
     assert any("decode" in k for k in h)

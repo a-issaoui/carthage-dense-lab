@@ -521,7 +521,8 @@ int main() {
                         ++cases;
                         bad_cases += bad > 0;
                     }
-    if (!(gv && std::atoi(gv) < 2) && tri_vs_separate(rng)) return 8;
+    // TRI1 / TRI2 run only on the default GEMV=2 path (launch_qlinear_tri refuses others; the engine then launches separately)
+    if (!(gv && std::atoi(gv) != 2) && tri_vs_separate(rng)) return 8;
     // the pair must refuse what it cannot run as one launch (Codex M1 #2): different K, bits or group
     if (launch_qlinear_pair(4, 4, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 64, nullptr,
                             nullptr, nullptr, nullptr, nullptr, 64, 1, 1024, 2048, 128, 128, 0) ||
