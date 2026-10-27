@@ -36,6 +36,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -273,6 +274,20 @@ def outputs(exe, tmp):
     return res
 
 
+def run_group(argv, env, timeout):
+    """subprocess.run in its own process group, killed whole on timeout: compute-sanitizer's target is a child of it
+    and would otherwise keep the GPU after the sanitizer itself is killed."""
+    p = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         start_new_session=True)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
+        raise
+    return subprocess.CompletedProcess(argv, p.returncode, out, err)
+
+
 def sanitize(exe, tmp):
     """Compute Sanitizer on the candidate: {tool/case: 'clean' | error text}. racecheck and synccheck run ~100x slower
     than memcheck, so they take a 256-token prompt (still > 16 rows: GEMM prefill, several attention tiles)."""
@@ -290,8 +305,7 @@ def sanitize(exe, tmp):
         for case, (argv, max_len) in cases.items():
             env = clean_env(RECOMMENDED, max_len)
             try:
-                r = subprocess.run(["compute-sanitizer", f"--tool={tool}", "--error-exitcode=99", *argv], env=env,
-                                   capture_output=True, text=True, timeout=7200)
+                r = run_group(["compute-sanitizer", f"--tool={tool}", "--error-exitcode=99", *argv], env, 7200)
             except (subprocess.TimeoutExpired, OSError) as e:  # a hang or a missing compute-sanitizer is not clean
                 res[f"{tool}/{case}"] = f"not run: {type(e).__name__}: {e}"[:400]
                 print(f"sanitize {tool} {case}: {res[f'{tool}/{case}']}", flush=True)
