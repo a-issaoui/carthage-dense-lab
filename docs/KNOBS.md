@@ -44,7 +44,7 @@ opt-in path awaiting its quality or performance gate
 
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
-| `CARTHAGE_DT1` | `1` | tiled GQA decode attention for the INT8 caches (KV8 / KV8V; tier 2, gated with KV8): one row, and (DT1R) 2 - 16 decode rows with each row bit-identical to its one-row result; 0 -> the per-position KV8 kernel | `native/engine.h` |
+| `CARTHAGE_DT1` | `1` | tiled GQA one-row decode attention for the KV8 cache (active only with CARTHAGE_KV8=1; tier 2, gated with KV8); 0 -> the per-position KV8 kernel | `native/engine.h` |
 | `CARTHAGE_KV8` | `0` | INT8 KV cache, one fp16 scale per 32 stored values (tier 2): decode x0.98 at ctx 128, x1.04 at 1K, x1.13 at 2K, x1.27 at 4K, -18% VRAM at 4K; passes NLL / task / perplexity / long-context gates but FAILS GSM8K (-3.4 pts, CI [-6.4, -0.4]); see reports/CLAUDE_DECODE_PROFILE.md sections 4 and 4.7 | `native/engine.h` |
 
 ## research
@@ -91,6 +91,7 @@ forensic tracing, dumps or diagnostics; synchronizes, never for timing
 
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
+| `CARTHAGE_CHECK_INDICES` | `0` | 1 = the legacy carthage_dp4a / carthage_qlinear bindings range-check device index tensors (slot, pos, token ids, block table) with a device sync per call; the engine owns these values | `kernels/carthage_dp4a_ops.cpp`, `kernels/carthage_qlinear_ops.cpp` |
 | `CARTHAGE_GATE_DIGEST` | `0` | logits digest records in session / llscore output | `native/digest.h` |
 | `CARTHAGE_MOE_PROF` | `` | MoE timing breakdown (adds synchronization) | `native/carthage_native.cpp`, `native/engine_load.cu` |
 | `CARTHAGE_PASS_DETAIL` | `` | batchprof per-pass detail | `native/carthage_native.cpp` |
