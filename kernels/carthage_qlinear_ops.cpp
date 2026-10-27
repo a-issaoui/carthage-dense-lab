@@ -157,10 +157,10 @@ torch::Tensor decode_attention(torch::Tensor q, torch::Tensor k, torch::Tensor v
     // V7: head_dim 0 / H 0 (H % KVH == 0 holds) / an empty cache
     TORCH_CHECK(H > 0 && D > 0 && Tmax > 0, "num_heads, head_dim and Tmax must be positive, got H=", H, ", D=", D,
                 ", Tmax=", Tmax);
-    TORCH_CHECK(k.dim() == 3 || k.size(0) > 0, "k/v must hold at least one slot (NS > 0)");  // V7 Codex round 2
     check_int(H, "H");
     check_int(KVH, "KVH");
     check_int(Tmax, "Tmax");
+    TORCH_CHECK(k.dim() == 3 || k.size(0) > 0, "k/v must hold at least one slot (NS > 0)");  // V7 Codex round 2
     check_int(D, "D");
     TORCH_CHECK(slot.numel() == M && pos.numel() == M, "slot and pos must hold one entry per query row");
     for (auto* t : {&k, &v, &slot, &pos})
