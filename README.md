@@ -48,13 +48,13 @@ python3 -m pytest -q                # full Python suite (GPU tests take tools/me
 ln -sf ../../scripts/pre-commit .git/hooks/pre-commit   # fast tests + static analysis before each commit
 ```
 
-Static analysis (`make lint`, ~80 s; the pre-commit hook runs the parts the staged files touch) needs ruff, pyright,
+Static analysis (`make lint`, ~4 min, most of it clang-tidy on torch's headers; the pre-commit hook runs the parts the staged files touch) needs ruff, pyright,
 clang-tidy, cppcheck, [Bear](https://github.com/rizsotto/Bear) and the GCC ASan / UBSan runtimes
 (`libasan`, `libubsan`):
 
 - Python (`runtime/ tools/ tests/ bench/ scripts/ w3c/`; not `research/`): `ruff check` with pyflakes, bugbear and
-  pylint errors (`ruff.toml`), and pyright in basic mode against a committed baseline (`tools/pyright_check.py`: any
-  error not in `tools/pyright_baseline.json` fails).
+  pylint errors (`ruff.toml`), and pyright in basic mode (`pyrightconfig.json`; any error or warning fails). Both
+  are at zero; a suppression needs the verified reason on its line.
 - C++: every host and nvcc compile has `-Wall -Wextra -Wshadow=local` as errors; clang-tidy (`clang-analyzer-*`,
   `bugprone-*`; `.clang-tidy`) and cppcheck on the host C++ through a `compile_commands.json` that Bear records
   from host-only compiles; `test_sampling` and `test_json` rebuilt and run under ASan + UBSan.

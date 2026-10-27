@@ -15,6 +15,7 @@ import os
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 OBJ_SRC = {"build/cpu_moe_pic.o": ["kernels/cpu_moe.cpp"], "build/cpu_residual_pic.o": ["native/cpu_residual.cpp"],
@@ -100,7 +101,7 @@ if __name__ == "__main__":
                 srcs.append(f)
         if not srcs:
             sys.exit("src_stamp begin BIN SOURCES...: no sources (the Makefile passes $^)")
-        d = tree(srcs)
+        d: dict[str, Any] = tree(srcs)
         d["__sources__"] = sorted(srcs)
         d["__compilers__"] = compilers()
         d["__toolchain__"] = toolchain(d["__compilers__"])

@@ -9,7 +9,7 @@ import json
 import operator
 import os
 import threading
-from typing import Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB = os.environ.get("CARTHAGE_DENSE_LIB", os.path.join(ROOT, "build", "libcarthage_dense.so"))  # override: mutant tests
@@ -186,7 +186,7 @@ class NativeDense:
 
     def stream(self, ids: List[int], max_new: int, stop_ids: Iterable[int] = (), temperature: float = 0.0,
                top_p: float = 1.0, seed: int = 0,
-               on_token: Callable[[int], bool] = lambda t: True) -> Tuple[int, Dict[str, object]]:
+               on_token: Callable[[int], bool] = lambda t: True) -> Tuple[int, Dict[str, Any]]:
         """Generates up to max_new tokens (greedy = the certified session sequence when temperature <= 0), calling
         on_token(token) for each; on_token returns False to stop. A stop id ends generation and is not passed on.
         Returns (tokens passed to on_token, stats)."""

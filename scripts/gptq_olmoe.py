@@ -80,7 +80,7 @@ def _inv_chol_upper(h: torch.Tensor, d: float, name: str = "") -> torch.Tensor:
         try:
             L = torch.linalg.cholesky(x)
             return torch.linalg.cholesky(torch.cholesky_inverse(L), upper=True).to(h.dtype)
-        except torch.linalg.LinAlgError:
+        except torch.linalg.LinAlgError:  # pyright: ignore[reportPrivateImportUsage] - public (torch docs), not re-exported by the stubs
             if x.dtype != torch.float64:
                 print(f"  Hessian {name} K={h.shape[0]} (dampening {d:.3g}): not positive-definite in fp32, retrying in "
                       "fp64", flush=True)

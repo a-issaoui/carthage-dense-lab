@@ -4,6 +4,7 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
+from typing import Any
 
 import pytest
 import torch.nn.functional as F
@@ -225,6 +226,7 @@ def test_cpu_qlinear_matches_reference(M, K, N, use_bias):
     torch.manual_seed(M + K + N)
     W = torch.randn(N, K) * 0.05
     qw, s, off = quantize_weight(W, 4, 128)
+    assert off is not None  # W4 asymmetric: offsets always present
     w_c, s_c, o_c = to_cpu_layout(qw, s, off, 4)
     x = torch.randn(M, K) * 2
     bias = torch.randn(N) * 0.1 if use_bias else None
@@ -235,7 +237,7 @@ def test_cpu_qlinear_matches_reference(M, K, N, use_bias):
     assert (y - ref).abs().max().item() <= 1e-3 * ref.abs().max().item() + 1e-4
     # and it agrees with the GPU kernel on the same weights
     y_gpu = carthage_qlinear.qlinear(x.half().cuda(), qw.cuda(), s.cuda(), off.cuda(),
-                                     bias.half().cuda() if use_bias else None, 4, 128).float().cpu()
+                                     bias.half().cuda() if bias is not None else None, 4, 128).float().cpu()
     assert F.cosine_similarity(y.flatten(), y_gpu.flatten(), dim=0) > 0.999
 
 
@@ -271,7 +273,7 @@ def test_qlinear_bindings_reject_degenerate_shapes():
 def test_moe_and_mla_bindings_reject_short_operands():
     """Red-team 15.2 / 15.8: moe_down did not check meta's length, moe_combine not w's; 15.7: mla_cache_write /
     mla_attention never checked sin; 15.15: moe_route allocated its [M, E] outputs before rejecting E / k."""
-    i32 = dict(dtype=torch.int32, device="cuda")
+    i32: dict[str, Any] = dict(dtype=torch.int32, device="cuda")
     a, xs, asum = torch.zeros(1, 16, **i32), torch.ones(1, 1, device="cuda"), torch.zeros(1, 1, **i32)
     buf, offs = torch.zeros(1, 64, dtype=torch.uint8, device="cuda"), [0] * 9
     with pytest.raises(RuntimeError, match="meta size"):
@@ -294,7 +296,7 @@ def test_moe_and_mla_bindings_reject_short_operands():
 
 def test_qlinear_q_rejects_zero_k_and_n_but_keeps_empty_m():
     """V7: K == 0 passed every shape check (group divides 0); N == 0 launched a zero-block grid."""
-    i32 = dict(dtype=torch.int32, device="cuda")
+    i32: dict[str, Any] = dict(dtype=torch.int32, device="cuda")
     hh = lambda *s: torch.zeros(*s, dtype=torch.half, device="cuda")  # noqa: E731
     with pytest.raises(RuntimeError, match="K and N must be positive"):
         carthage_qlinear.qlinear_q(torch.zeros(2, 0, **i32), torch.ones(2, 0, device="cuda"), torch.zeros(2, 0, **i32),
@@ -321,7 +323,7 @@ def test_decode_attention_rejects_zero_sizes_and_sizes_beyond_int():
 
 def test_in_place_bindings_reject_overlapping_outputs():
     """V7: moe_combine accumulates into out and mla_cache_write writes cache while reading their inputs."""
-    i32 = dict(dtype=torch.int32, device="cuda")
+    i32: dict[str, Any] = dict(dtype=torch.int32, device="cuda")
     Y = torch.zeros(1, 8, device="cuda")
     with pytest.raises(RuntimeError, match="out must not overlap Y"):
         carthage_qlinear.moe_combine(Y, torch.zeros(1, device="cuda"), torch.zeros(5, **i32), 1, Y)
@@ -344,7 +346,7 @@ def test_bindings_reject_operands_on_another_device():
         carthage_qlinear.moe_route(hh(2, 8), hh(4, 8, device=other), 2, False, 1.0)
     with pytest.raises(RuntimeError, match="same device"):
         carthage_qlinear.gate_sigmoid(hh(2, 8), hh(8, device=other))
-    i32 = dict(dtype=torch.int32, device="cuda")
+    i32: dict[str, Any] = dict(dtype=torch.int32, device="cuda")
     with pytest.raises(RuntimeError, match="same device"):
         carthage_qlinear.moe_down(torch.zeros(1, 16, **i32), torch.ones(1, 1, device=other), torch.zeros(1, 1, **i32),
                                   torch.zeros(1, 64, dtype=torch.uint8, device="cuda"), [0] * 9,
@@ -381,7 +383,7 @@ def test_codex_round1_degenerate_and_overflowing_sizes():
     """V7 Codex round 1: K = a.size(1) * 4 overflowed for a zero-storage a; check_moe_common accepted K == 0;
     moe_combine P == N == 0 (and n_exp < 1 matching meta's length); mla_cache_write R == 0; moe_route H == 0;
     gate_sigmoid h = [1, 0] or 1-D."""
-    i32 = dict(dtype=torch.int32, device="cuda")
+    i32: dict[str, Any] = dict(dtype=torch.int32, device="cuda")
     hh = lambda *s: torch.zeros(*s, dtype=torch.half, device="cuda")  # noqa: E731
     l64 = torch.zeros(1, dtype=torch.long, device="cuda")
     with pytest.raises(RuntimeError, match="K/4 = 4611686018427387904 exceeds INT_MAX"):
@@ -407,7 +409,7 @@ def test_codex_round1_degenerate_and_overflowing_sizes():
 def test_codex_round2_empty_caches_and_pair_lists():
     """V7 Codex round 2: a 4-D cache with NS == 0, an mla cache with NS or T == 0, moe_gate_up / moe_down with
     P == 0 or N == 0 (runtime/moe.py always passes P >= n_exp >= 1)."""
-    i32 = dict(dtype=torch.int32, device="cuda")
+    i32: dict[str, Any] = dict(dtype=torch.int32, device="cuda")
     hh = lambda *s: torch.zeros(*s, dtype=torch.half, device="cuda")  # noqa: E731
     l64 = torch.zeros(1, dtype=torch.long, device="cuda")
     k = hh(0, 2, 8, 64)

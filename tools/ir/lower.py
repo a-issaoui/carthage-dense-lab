@@ -73,12 +73,15 @@ def lower(core):
     src = core.get("source", {})
     main = {"nodes": core["nodes"]}
     emb, logits, fnorm = _one(main, "embed"), _one(main, "logits"), _one(main, "norm.rms") or _one(main, "norm.layer")
+    if emb is None or logits is None:
+        raise LoweringError("the graph has no embed or no logits node")
     tied = bool(core["values"]["head.w"].get("alias_of"))
     attn = [(_one(sg, "attention"), _one(sg, "mla.attention"), _one(sg, "rope")) for sg in kinds]
     ssm = [_one(sg, "ssm.update") for sg in kinds]
     routes = [_one(sg, "moe.route") for sg in kinds]
     d = _graph_dims(core, kinds, attn)
     any_attn = next((a for a in attn if a[0] or a[1]), None)
+    att0 = (any_attn[1] or any_attn[0]) if any_attn else None  # the first attention node (MLA or standard)
     mla = any(a[1] for a in attn)
     # ---- RoPE: the model-level base (non-local rope nodes), the local base (Gemma 3 sliding layers), scaling
     ropes = [a[2] for a in attn if a[2]] + [a[1] for a in attn if a[1]]
@@ -102,6 +105,8 @@ def lower(core):
             for a, _, r in attn:
                 if not a:
                     continue
+                if r is None:
+                    raise LoweringError("interleaved RoPE lowering: an attention layer has no rope node")
                 D = a["attrs"]["head_dim"]
                 if r["attrs"]["rotary_dim"] != D or D % 2:
                     raise LoweringError("interleaved RoPE lowering needs full-width rotary and an even head_dim")
@@ -160,7 +165,7 @@ def lower(core):
         "qk_head_norm": bool(qn) and bool(qn[0]["attrs"].get("per_head")),
         "norm_offset": bool(norm0.get("plus_one")), "norm_layout": _layout(kinds[0]) if not s0 or any_attn else "pre",
         "act": act, "embed_scale": emb["attrs"]["scale"], "residual_scale": residual_scale,
-        "attn_scale": (any_attn[1] or any_attn[0])["attrs"]["scale"] if any_attn else None,
+        "attn_scale": att0["attrs"]["scale"] if att0 else None,
         "logits_div": logits["attrs"]["divisor"],
         "attn_softcap": a0.get("softcap", 0.0), "final_softcap": logits["attrs"]["softcap"],
         "windows": tuple((a[0]["attrs"]["window"] if a[0] else 0) for a in attn) if any(a[0] for a in attn) else
@@ -173,7 +178,7 @@ def lower(core):
         "ssm_groups": 0, "ssm_dt_limit": (0.0, float("inf")), "no_rope": False,
     }
     if mla:
-        m = any_attn[1]["attrs"]
+        m = next(a[1] for a in attn if a[1])["attrs"]  # the first MLA node: the first attention layer may not be MLA
         cfg.update(kv_lora_rank=m["kv_rank"], q_lora_rank=m["q_rank"], qk_nope=m["nope"], qk_rope=m["rope"],
                    v_head_dim=m["v_dim"])
     if s0:

@@ -155,7 +155,8 @@ def read(path: str) -> AsymW3:
         expect_m = k // GROUP * n * 2
         assert (qbytes, sbytes, obytes) == (expect_q, expect_m, expect_m)
         qraw, sraw, oraw = f.read(qbytes), f.read(sbytes), f.read(obytes)
-        assert len(qraw) == qbytes and len(sraw) == sbytes and len(oraw) == obytes and not f.read(1)
+        if not (len(qraw) == qbytes and len(sraw) == sbytes and len(oraw) == obytes) or f.read(1):  # truncated / trailing
+            raise ValueError(f"{path}: payload sizes do not match the header")
     packed = np.frombuffer(qraw, dtype="<u4").reshape(k // GROUP * WORDS_PER_GROUP, n)
     codes = unpack_codes(packed, n, k)
     scales = torch.from_numpy(np.frombuffer(sraw, dtype="<f2").copy().reshape(k // GROUP, n))

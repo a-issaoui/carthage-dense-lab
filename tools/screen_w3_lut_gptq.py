@@ -57,7 +57,8 @@ def main() -> None:
     torch.manual_seed(args.seed)
     args.artifact.parent.mkdir(parents=True, exist_ok=True)
     args.report.parent.mkdir(parents=True, exist_ok=True)
-    calibration = checked_manifest(args.calibration_manifest)
+    base_sha256 = sha256(args.base)  # calibration and held-out dumps must come from the base model
+    calibration = checked_manifest(args.calibration_manifest, base_sha256)
     evaluations = {}
     for item in args.eval:
         name, sep, value = item.partition("=")
@@ -65,7 +66,7 @@ def main() -> None:
             raise SystemExit(f"bad --eval {item!r}")
         path = Path(value)
         path = (ROOT / path).resolve() if not path.is_absolute() else path.resolve()
-        evaluations[name] = (path, checked_manifest(path))
+        evaluations[name] = (path, checked_manifest(path, base_sha256))
 
     cbin_file, mm, header, blob = open_cbin(args.base)
     rotate = bool(header["config"].get("hadamard"))

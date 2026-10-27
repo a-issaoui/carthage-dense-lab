@@ -38,15 +38,17 @@ def session_tokens(ps, n):
     """Certified reference: `carthage-native session` G (greedy), one process for all prompts."""
     p = subprocess.Popen([NATIVE, "session", CBIN, "1", str(MAX_LEN)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, text=True)
-    assert p.stdout.readline().strip() == "READY"
+    stdin, stdout = p.stdin, p.stdout
+    assert stdin is not None and stdout is not None
+    assert stdout.readline().strip() == "READY"
     out = []
     for ids in ps:
-        p.stdin.write(f"G {n} " + " ".join(map(str, ids)) + "\n")
-        p.stdin.flush()
-        while "tok" not in (r := json.loads(p.stdout.readline())):  # the gate sets CARTHAGE_GATE_DIGEST=1: each request
+        stdin.write(f"G {n} " + " ".join(map(str, ids)) + "\n")
+        stdin.flush()
+        while "tok" not in (r := json.loads(stdout.readline())):  # the gate sets CARTHAGE_GATE_DIGEST=1: each request
             pass                                                      # then also prints a {"logits_fnv64"} line (#54)
         out.append(r["tok"])
-    p.stdin.close()
+    stdin.close()
     p.wait(60)
     return out
 

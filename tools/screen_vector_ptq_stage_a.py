@@ -173,7 +173,8 @@ def main() -> None:
                 and np.array_equal(artifact.codebook, loaded.codebook)
                 and np.array_equal(artifact.scales, loaded.scales)
                 and ((artifact.offsets is None and loaded.offsets is None)
-                     or np.array_equal(artifact.offsets, loaded.offsets))):
+                     or (artifact.offsets is not None and loaded.offsets is not None
+                         and np.array_equal(artifact.offsets, loaded.offsets)))):
             raise RuntimeError(f"serialized round trip differs for {name}")
         cpu_numpy = torch.from_numpy(loaded.dequantize_numpy())
         cpu_torch = loaded.dequantize("cpu")
