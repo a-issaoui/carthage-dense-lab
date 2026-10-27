@@ -11,7 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "build/carthage-native"
 MODEL = ROOT / "models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin"
 PROMPTS = ROOT / "data/spec_code_test.json"
-pytestmark = pytest.mark.skipif(not all(x.exists() for x in (EXE, MODEL, PROMPTS)), reason="native GPU assets unavailable")
+
+
+@pytest.fixture(autouse=True)
+def _inputs():  # ROADMAP rule 8: a `make test` file fails, not skips, when its inputs are missing
+    missing = [str(p) for p in (EXE, MODEL, PROMPTS) if not p.exists()]
+    assert not missing, f"missing: {missing}"
 
 
 def test_lookup_accepts_text_label_schema():

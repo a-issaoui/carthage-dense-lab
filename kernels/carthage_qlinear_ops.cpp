@@ -4,6 +4,9 @@
 #include <c10/cuda/CUDAStream.h>
 #include <c10/cuda/CUDAException.h>
 #include <cuda_fp16.h>
+#include <climits>
+#include <cstdlib>
+#include <cstring>
 
 void launch_quantize_per_token_rot(const __half* x, int32_t* a, float* xs, int32_t* asum, int M, int K, bool rot,
                                    cudaStream_t st);
@@ -20,6 +23,34 @@ bool launch_decode_attention_ext(const __half* q, const __half* k, const __half*
     TORCH_CHECK((t).is_contiguous(), #t " must be contiguous"); \
     TORCH_CHECK((t).scalar_type() == (dt), #t " has wrong dtype")
 
+// V7 (red-team 2026-10-26): the launchers take int sizes. These kernels form their offsets in size_t, so only the sizes
+// themselves (not their products) must fit an int before the cast.
+static void check_int(int64_t v, const char* what) {
+    TORCH_CHECK(v >= 0 && v <= INT_MAX, what, " = ", v, " exceeds INT_MAX (the launcher takes an int)");
+}
+
+// V7: an out / in-place argument must not share a byte with an input (all are contiguous, so the byte range is exact)
+static void check_no_overlap(const torch::Tensor& out, const torch::Tensor& in, const char* out_name, const char* in_name) {
+    if (out.numel() == 0 || in.numel() == 0) return;
+    const uintptr_t o0 = (uintptr_t)out.data_ptr(), o1 = o0 + out.numel() * out.element_size();
+    const uintptr_t i0 = (uintptr_t)in.data_ptr(), i1 = i0 + in.numel() * in.element_size();
+    TORCH_CHECK(o1 <= i0 || i1 <= o0, out_name, " must not overlap ", in_name);
+}
+
+// V7: device-side indices (slot / pos) are owned by the engine and are NOT range-checked by default: that needs a
+// device -> host copy and a sync on the hot path (and breaks CUDA-graph capture). CARTHAGE_CHECK_INDICES=1 (read once)
+// turns the check on for debugging.
+static bool check_indices_on() {
+    static const bool on = [] { const char* e = std::getenv("CARTHAGE_CHECK_INDICES"); return e && !strcmp(e, "1"); }();
+    return on;
+}
+
+static void check_index_range(const torch::Tensor& t, int64_t lo, int64_t hi, const char* name) {
+    if (!check_indices_on() || t.numel() == 0) return;
+    const int64_t mn = t.min().item<int64_t>(), mx = t.max().item<int64_t>();
+    TORCH_CHECK(mn >= lo && mx < hi, name, " values [", mn, ", ", mx, "] outside [", lo, ", ", hi, ")");
+}
+
 // x: [..., K] fp16  ->  (a [M, K/4] int32, xs [M, K/64] fp32 per-chunk scales, asum [M, K/64] int32)
 // rotate: 64-wide block Hadamard of the input first (models quantized with gptq_dense.py --hadamard)
 std::vector<torch::Tensor> quantize_per_token(torch::Tensor x, bool rotate) {
@@ -27,6 +58,8 @@ std::vector<torch::Tensor> quantize_per_token(torch::Tensor x, bool rotate) {
     const int64_t K = x.size(-1);
     TORCH_CHECK(K > 0 && K % 64 == 0, "K must be a positive multiple of 64, got ", K);
     const int64_t M = x.numel() / K;
+    check_int(K, "K");
+    check_int(M, "M");
     const at::cuda::CUDAGuard guard(x.device());
     auto opt = x.options();
     auto a = torch::empty({M, K / 4}, opt.dtype(torch::kInt32));
@@ -52,7 +85,14 @@ torch::Tensor qlinear_q(torch::Tensor a, torch::Tensor xs, torch::Tensor asum, t
     CHECK_CUDA_CONTIG(qweight, torch::kInt32);
     CHECK_CUDA_CONTIG(scales, torch::kHalf);
     TORCH_CHECK(a.dim() == 2 && qweight.dim() == 2 && scales.dim() == 2, "a, qweight, scales must be 2-D");
+    check_int(a.size(1), "K/4");  // V7: before K = a.size(1) * 4 (a zero-storage [0, 2**62] overflowed int64)
     const int64_t M = a.size(0), K = a.size(1) * 4, N = qweight.size(1);
+    // V7: K == 0 passed every shape check; N == 0 launched a zero-block grid (M == 0 still returns an empty result)
+    TORCH_CHECK(K > 0 && N > 0, "K and N must be positive, got K=", K, ", N=", N);
+    check_int(M, "M");
+    check_int(K, "K");
+    check_int(N, "N");
+    check_int(group, "group");
     TORCH_CHECK(group > 0 && group % 64 == 0 && K % group == 0, "group must be a multiple of 64 dividing K=", K);
     TORCH_CHECK(qweight.size(0) == K / (bits == 4 ? 8 : 4), "qweight rows ", qweight.size(0), " do not match K=", K);
     TORCH_CHECK(scales.size(0) == K / group && scales.size(1) == N, "scales must be [K/group, N]");
@@ -114,10 +154,20 @@ torch::Tensor decode_attention(torch::Tensor q, torch::Tensor k, torch::Tensor v
     TORCH_CHECK(M >= 1 && M <= 65535, "M out of range");
     TORCH_CHECK(k.size(-1) == D, "head_dim mismatch");
     TORCH_CHECK(KVH > 0 && H % KVH == 0, "num_heads must be a multiple of num_kv_heads");
+    // V7: head_dim 0 / H 0 (H % KVH == 0 holds) / an empty cache
+    TORCH_CHECK(H > 0 && D > 0 && Tmax > 0, "num_heads, head_dim and Tmax must be positive, got H=", H, ", D=", D,
+                ", Tmax=", Tmax);
+    check_int(H, "H");
+    check_int(KVH, "KVH");
+    check_int(Tmax, "Tmax");
+    TORCH_CHECK(k.dim() == 3 || k.size(0) > 0, "k/v must hold at least one slot (NS > 0)");  // V7 Codex round 2
+    check_int(D, "D");
     TORCH_CHECK(slot.numel() == M && pos.numel() == M, "slot and pos must hold one entry per query row");
     for (auto* t : {&k, &v, &slot, &pos})
         TORCH_CHECK(t->device() == q.device(), "all tensors must be on the same device");
-    // slot values are not range-checked here (that would need a device sync); the engine owns them
+    // slot / pos values are device-side and owned by the engine: range-checked only with CARTHAGE_CHECK_INDICES=1
+    check_index_range(slot, 0, k.dim() == 4 ? k.size(0) : 1, "slot");
+    check_index_range(pos, 0, Tmax, "pos");
     const at::cuda::CUDAGuard guard(q.device());
     auto out = torch::empty_like(q);
     bool ok = launch_decode_attention_ext(reinterpret_cast<const __half*>(q.data_ptr<at::Half>()),
@@ -148,8 +198,13 @@ static void check_moe_common(const torch::Tensor& a, const torch::Tensor& xs, co
     CHECK_CUDA_CONTIG(asum, torch::kInt32);
     CHECK_CUDA_CONTIG(buf, torch::kUInt8);
     CHECK_CUDA_CONTIG(meta, torch::kInt32);
+    for (auto* t : {&xs, &asum, &buf, &meta})  // V7
+        TORCH_CHECK(t->device() == a.device(), "all tensors must be on the same device");
     TORCH_CHECK(offs.size() == 9, "offs must hold 9 byte offsets (gate/up/down x qweight/scales/offsets)");
     TORCH_CHECK(n_exp >= 1 && n_exp <= 65535 && max_rows >= 1 && max_rows <= 16, "n_exp / max_rows out of range");
+    TORCH_CHECK(K > 0, "K must be positive, got K=", K);  // V7: K == 0 passed every divisibility check
+    check_int(K, "K");
+    check_int(group, "group");
     TORCH_CHECK(group > 0 && K % group == 0 && group % 64 == 0 && a.size(1) == K / 4 && xs.size(1) == K / 64, "bad K / group");
     TORCH_CHECK(buf.dim() == 2, "buf must be [slots, slot_bytes]");
     for (auto o : offs) TORCH_CHECK(o >= 0 && o % 4 == 0 && o < buf.size(1), "bad slot offset");
@@ -160,6 +215,10 @@ torch::Tensor moe_gate_up(torch::Tensor a, torch::Tensor xs, torch::Tensor asum,
                           std::vector<int64_t> offs, torch::Tensor meta, int64_t n_exp, int64_t P, int64_t max_rows,
                           int64_t N, int64_t K, int64_t group) {
     check_moe_common(a, xs, asum, buf, meta, offs, n_exp, max_rows, K, group);
+    // V7 Codex round 2: N == 0 launched a zero-block grid; P == 0 cannot come from runtime/moe.py (P >= n_exp >= 1)
+    TORCH_CHECK(P > 0 && N > 0, "P and N must be positive, got P=", P, ", N=", N);
+    check_int(P, "P");  // V7: cast to int for the launcher
+    check_int(N, "N");
     TORCH_CHECK(meta.numel() == n_exp * 3 + 2 * P, "meta size mismatch");
     const at::cuda::CUDAGuard guard(a.device());
     auto H = torch::empty({P, N}, a.options().dtype(torch::kHalf));
@@ -177,6 +236,9 @@ torch::Tensor moe_down(torch::Tensor a, torch::Tensor xs, torch::Tensor asum, to
                        int64_t N, int64_t K, int64_t group) {
     check_moe_common(a, xs, asum, buf, meta, offs, n_exp, max_rows, K, group);
     TORCH_CHECK(a.size(0) == P, "down input must have one row per pair");
+    TORCH_CHECK(P > 0 && N > 0, "P and N must be positive, got P=", P, ", N=", N);  // V7 Codex round 2
+    check_int(P, "P");  // V7: cast to int for the launcher
+    check_int(N, "N");
     TORCH_CHECK(meta.numel() == n_exp * 3 + 2 * P, "meta size mismatch");  // red-team 15.2: as in moe_gate_up
     const at::cuda::CUDAGuard guard(a.device());
     auto Y = torch::empty({P, N}, a.options().dtype(torch::kFloat32));
@@ -194,7 +256,16 @@ void moe_combine(torch::Tensor Y, torch::Tensor w, torch::Tensor meta, int64_t n
     CHECK_CUDA_CONTIG(meta, torch::kInt32);
     CHECK_CUDA_CONTIG(out, torch::kFloat32);
     for (auto* t : {&w, &meta, &out}) TORCH_CHECK(t->device() == Y.device(), "all tensors must be on the same device");
+    check_no_overlap(out, Y, "out", "Y");  // V7: out is accumulated in place while Y / w / meta are read
+    check_no_overlap(out, w, "out", "w");
+    check_no_overlap(out, meta, "out", "meta");
+    TORCH_CHECK(Y.dim() == 2 && out.dim() == 2, "Y and out must be 2-D");
     const int64_t P = Y.size(0), N = Y.size(1), M = out.size(0);
+    // V7: P == 0 / N == 0 launched a zero-block grid; n_exp < 1 could still match meta's length
+    TORCH_CHECK(P > 0 && N > 0 && n_exp >= 1, "P, N and n_exp must be positive, got P=", P, ", N=", N, ", n_exp=", n_exp);
+    check_int(P, "P");
+    check_int(N, "N");
+    check_int(n_exp, "n_exp");
     TORCH_CHECK(meta.numel() == n_exp * 3 + 2 * P && M >= 1 && M <= 65535 && out.size(1) == N, "meta / out mismatch");
     // red-team 15.8: every pair reads its own routing weight w[pair_widx] (the indices are device-side, unchecked)
     TORCH_CHECK(w.numel() >= P, "w must hold a routing weight per pair");
@@ -210,7 +281,9 @@ void launch_rms_norm(const __half* x, const __half* w, __half* y, int M, int K, 
 torch::Tensor rms_norm(torch::Tensor x, torch::Tensor w, double eps) {
     CHECK_CUDA_CONTIG(x, torch::kHalf);
     CHECK_CUDA_CONTIG(w, torch::kHalf);
+    TORCH_CHECK(w.device() == x.device(), "all tensors must be on the same device");  // V7
     TORCH_CHECK(x.dim() >= 1 && x.size(-1) > 0, "rms_norm: empty last dimension");
+    check_int(x.size(-1), "K");
     const int64_t K = x.size(-1), M = x.numel() / K;
     TORCH_CHECK(w.numel() == K && M <= 2147483647, "w must have K entries");
     const at::cuda::CUDAGuard guard(x.device());
@@ -246,10 +319,24 @@ void mla_cache_write(torch::Tensor c, torch::Tensor kv, torch::Tensor cos, torch
     CHECK_CUDA_CONTIG(slot, torch::kInt64);
     CHECK_CUDA_CONTIG(pos, torch::kInt64);
     TORCH_CHECK(cos.dim() == 2 && sin.sizes() == cos.sizes(), "cos/sin must be the same [L, DR] table");  // 15.7
+    TORCH_CHECK(c.dim() == 2, "c must be [M, R]");
     const int64_t M = c.size(0), R = c.size(1), DR = cos.size(1);
+    // V7: M == 0 launched a zero-block grid; R == 0 / DR == 0 reached the kernel
+    TORCH_CHECK(M > 0 && R > 0 && DR > 0, "mla_cache_write: M, R and DR must be positive, got M=", M, ", R=", R, ", DR=", DR);
+    check_int(M, "M");
+    check_int(R, "R");
+    check_int(DR, "DR");
     TORCH_CHECK(kv.size(0) == M && kv.size(1) == R + DR && cache.dim() == 3 && cache.size(2) == R + DR &&
                 slot.numel() == M && pos.numel() == M && DR <= 64 && (!interleave || DR % 2 == 0),
                 "mla_cache_write: shape mismatch (interleaved RoPE needs an even DR)");
+    TORCH_CHECK(cache.size(0) > 0 && cache.size(1) > 0, "mla_cache_write: cache must be [NS, T, R + DR] with NS, T > 0");  // V7
+    check_int(cache.size(1), "Tmax");
+    for (auto* t : {&kv, &cos, &sin, &slot, &pos, &cache})  // V7
+        TORCH_CHECK(t->device() == c.device(), "all tensors must be on the same device");
+    for (auto* t : {&c, &kv, &cos, &sin, &slot, &pos})  // V7: cache is written in place
+        check_no_overlap(cache, *t, "cache", "an input");
+    check_index_range(slot, 0, cache.size(0), "slot");  // opt-in (CARTHAGE_CHECK_INDICES=1)
+    check_index_range(pos, 0, std::min(cache.size(1), cos.size(0)), "pos");
     const at::cuda::CUDAGuard guard(c.device());
     launch_mla_cache_write(HP(c), HP(kv), HP(cos), HP(sin), slot.data_ptr<int64_t>(), pos.data_ptr<int64_t>(),
                            reinterpret_cast<__half*>(cache.data_ptr<at::Half>()), (int)M, (int)R, (int)DR,
@@ -275,6 +362,10 @@ torch::Tensor mla_attention(torch::Tensor q, torch::Tensor cos, torch::Tensor si
     TORCH_CHECK(q.dim() == 3 && q.size(2) == DN + DR && w_uk.size(0) == H && w_uv.size(0) == H &&
                 w_uv.size(2) == R && cache.size(2) == R + DR && slot.numel() == M && pos.numel() == M,
                 "mla_attention: shape mismatch");
+    for (auto* t : {&cos, &sin, &cache, &w_uk, &w_uv, &slot, &pos})  // V7
+        TORCH_CHECK(t->device() == q.device(), "all tensors must be on the same device");
+    check_index_range(slot, 0, cache.size(0), "slot");  // opt-in (CARTHAGE_CHECK_INDICES=1)
+    check_index_range(pos, 0, std::min(cache.size(1), cos.size(0)), "pos");
     const at::cuda::CUDAGuard guard(q.device());
     auto out = torch::empty({M, H, DV}, q.options());
     const bool ok = launch_mla_attention(HP(q), HP(cos), HP(sin), HP(cache), HP(w_uk), HP(w_uv),
@@ -295,8 +386,14 @@ void launch_gate_sigmoid(const __half* h, const __half* g, int M, int H, float* 
 std::vector<torch::Tensor> moe_route(torch::Tensor h, torch::Tensor router, int64_t k, bool norm, double scale) {
     CHECK_CUDA_CONTIG(h, torch::kHalf);
     CHECK_CUDA_CONTIG(router, torch::kHalf);
+    TORCH_CHECK(h.dim() == 2 && router.dim() == 2, "h must be [M, H] and router [E, H]");
     const int64_t M = h.size(0), H = h.size(1), E = router.size(0);
     TORCH_CHECK(router.size(1) == H, "router shape");
+    // V7: M == 0 launched a zero-block grid; H == 0 reached the kernel
+    TORCH_CHECK(M > 0 && H > 0, "moe_route: M and H must be positive, got M=", M, ", H=", H);
+    check_int(M, "M");
+    check_int(H, "H");
+    TORCH_CHECK(router.device() == h.device(), "all tensors must be on the same device");  // V7
     // red-team 15.15: the launcher's own limits, checked before the [M, E] outputs are allocated
     TORCH_CHECK(E <= 512 && k >= 1 && k <= E, "moe_route: E <= 512 and 1 <= k <= E");
     const at::cuda::CUDAGuard guard(h.device());
@@ -315,7 +412,13 @@ std::vector<torch::Tensor> moe_route(torch::Tensor h, torch::Tensor router, int6
 torch::Tensor gate_sigmoid(torch::Tensor h, torch::Tensor g) {
     CHECK_CUDA_CONTIG(h, torch::kHalf);
     CHECK_CUDA_CONTIG(g, torch::kHalf);
+    // V7: h must be 2-D with a positive width (h = [1, 0] reached the kernel; M == 0 a zero-block grid)
+    TORCH_CHECK(h.dim() == 2 && h.size(0) > 0 && h.size(1) > 0, "gate_sigmoid: h must be [M, H] with M, H > 0, got ",
+                h.sizes());
+    check_int(h.size(0), "M");
+    check_int(h.size(1), "H");
     TORCH_CHECK(g.numel() == h.size(1), "gate shape");
+    TORCH_CHECK(g.device() == h.device(), "all tensors must be on the same device");  // V7
     const at::cuda::CUDAGuard guard(h.device());
     auto out = torch::empty({h.size(0)}, h.options().dtype(torch::kFloat32));
     launch_gate_sigmoid(HP(h), HP(g), (int)h.size(0), (int)h.size(1), out.data_ptr<float>(),

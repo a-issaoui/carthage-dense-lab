@@ -152,10 +152,6 @@ Ported from the historical tree with provenance lines, dense paths only.
   PASS / BLOCK / ABSTAIN) for releases, R3 and H.
 - **V6. Profiling:** `gpu:tools/launch_histogram.py`, `prefill_histogram.py`, `gpu:bench/step5/dg1.py` (per-kernel
   time, DRAM bytes, L2 hit rate, gap classes, any batch size and context).
-- **V7. Coverage map** (`gpu:docs/COVERAGE_MAP.md` format, dense paths only), automated Compute Sanitizer target,
-  per-file test runner (`gpu:tools/run_suite.py`), pre-commit hook (`gpu:scripts/pre-commit`); the legacy
-  `carthage_dp4a` / `carthage_qlinear` binding checks (device-side index ranges, device equality, overlapping views,
-  zero head dim, int64 products; carried from the 2026-10-26 red-team).
 
 ## 4. Track Q — quality
 
@@ -331,7 +327,7 @@ DP4A path kept for single-row decode.
 
 | Phase | Items | Exit criterion |
 | --- | --- | --- |
-| 0 | finish the baseline report (incl. the W5 / W6 tier rows and ISO1 bits per weight); `docs/GATES.md`; V7, minimal V5; S1; Q1 (V1, V2, V3 closed) | gate, determinism matrix and loader fuzzer in CI; gates frozen; both budgets written; the KV8V multi-row contract decided |
+| 0 | finish the baseline report (incl. the W5 / W6 tier rows and ISO1 bits per weight); `docs/GATES.md`; minimal V5; S1; Q1 (V1, V2, V3, V7 closed) | gate, determinism matrix and loader fuzzer in CI; gates frozen; both budgets written; the KV8V multi-row contract decided |
 | 1 | Q2 tiers for Qwen3-0.6B; S2; S6 lookup | C5 / C6 rows in the baseline table; lookup measured and shipped opt-in |
 | 2 | P1, P2, P7 (single-slot hardening), M0 | single-slot OpenAI server passing hardening; Qwen2.5-1.5B / 3B rows at ≤ Q4_K_M quality |
 | 3 | P3, P4, P6, P8; S5 | continuous batching measured against llama-server and vLLM under load |
@@ -369,3 +365,4 @@ Phases 0-1 are mostly GPU time (gates take hours); engineering for the next phas
 | 2026-10-27 | V3 closed: optional `blob_sha256` payload checksum (`carthage-native verify`, `tools/cbin_checksum.py`; every writer seals its output), `requires` list (any entry refused by name by a format-1 reader), golden file `tests/golden/v1/qwen3-tiny.cbin` with recorded reader outputs and a byte-exact writer rebuild (`tests/test_format_golden.py`, in `make test`). Existing artifacts carry no checksum and are reported unverified, not rejected (their SHA-256 values are cited by earlier reports). The legacy `carthage_dp4a` / `carthage_qlinear` binding checks carried into V3 on 2026-10-26 were not done here and move to V7 | `docs/FORMAT.md`, `reports/redteam/2026-10-27.md` |
 | 2026-10-27 | V2 closed: `carthage-native detjoin` (staggered joins and an early leave vs each user alone, greedy tokens and fp32 logits) and `tools/determinism_matrix.py` (separate processes: restart, max_len 2,304 -> 4,096, OMP threads 1, unbound threads; per FP16 / KV8V / KV8 cache). Every axis class A except the prefill chunk path (class B, reproduces itself) | `reports/determinism/2026-10-27-matrix.md` |
 | 2026-10-27 | V1 closed: `tools/release_gate.py` (freeze a commit's binaries as release r1, manifest committed in `reports/release/`; `check` = 28 byte-identical outputs across default / recommended FP16 / KV8V / KV8 incl. detcheck, detgen, detjoin, llscore, 4K tfscore and the golden model, SASS hash of every kernel, Compute Sanitizer memcheck / initcheck / racecheck / synccheck); `bench/baselines/run.py` refuses to time a Carthage build not byte-identical to a gated one. Positive control PASS (`check-r1-1215986dda78.json`); negative control (RMSNorm eps x1.001) FAIL with 20 of 28 outputs and 145 kernels per binary differing (`check-r1-92d9e5db65ce.json`; the golden model's 8 outputs do not move under that perturbation). racecheck on a 2,048-token prefill exceeds 2 h: racecheck / synccheck use 256 tokens | `reports/release/`, `reports/redteam/2026-10-27.md` |
+| 2026-10-27 | V7 closed: `docs/COVERAGE_MAP.md` (guarantee x test, open gaps listed); `tools/run_suite.py` (one pytest process per file) and `scripts/pre-commit` (fast tests, no GPU visible); `make sanitize`; `make test` files fail instead of skip on missing inputs; newly in `make test`: PA1 reference (0 / 432 differ), the GEMV setting sweep that `test_gemv_ref.cu` cited but did not exist (it found the test binary running TRI1 / TRI2 cases under `CARTHAGE_GEMV=4`, which the launcher refuses by design: test fixed, no engine change), dense tiny Llama / Llama-bias native = Python oracle bit-exactly at W4 / W8; the legacy binding checks (devices, sizes, int ranges, overlaps; opt-in `CARTHAGE_CHECK_INDICES`). Full suite: 49 files, all passing after registering the new knob and rebuilding (the first run's 3 failing files: the unregistered knob and a library stale after a Makefile edit) | `reports/redteam/2026-10-27.md` |

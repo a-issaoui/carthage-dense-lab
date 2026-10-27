@@ -162,7 +162,7 @@ def test_inspect_refuses_to_write_its_report_over_an_input(tmp_path):
 
 
 def test_make_hb_rejects_codes_of_another_shape_from_a_metadata_free_file(tmp_path):
-    torch = pytest.importorskip("torch")
+    import torch
     from safetensors.torch import save_file
     n, k = 64, 64
     lin = {"bits": 4, "group": 64, "n": n, "k": k, "has_offsets": True, "has_bias": False}
@@ -283,7 +283,7 @@ def test_speculation_alpha_is_zero_when_one_token_per_pass_suffices():
 
 
 def test_make_eval_items_refuses_to_overwrite_its_corpus(tmp_path):
-    pytest.importorskip("transformers")
+    import transformers  # noqa: F401 - required (ROADMAP rule 8: fail, not skip)
     text = tmp_path / "corpus.txt"
     text.write_text("corpus\n")
     proc = subprocess.run([sys.executable, str(ROOT / "tools/make_eval_items.py"), "--text", str(text),
@@ -309,7 +309,7 @@ def test_inspect_refuses_a_hard_link_to_an_input(tmp_path):
 
 
 def test_make_eval_items_refuses_a_hard_link_to_its_corpus(tmp_path):
-    pytest.importorskip("transformers")
+    import transformers  # noqa: F401 - required (ROADMAP rule 8: fail, not skip)
     text = tmp_path / "corpus.txt"
     text.write_text("corpus\n")
     os.link(text, tmp_path / "items.txt")
@@ -416,7 +416,7 @@ def test_chat_flushes_a_held_back_suffix_when_generation_ends():
 
 
 def test_recipe_sim_rejects_a_zero_bit_head(monkeypatch):
-    pytest.importorskip("torch")
+    import torch  # noqa: F401 - required (ROADMAP rule 8: fail, not skip)
     monkeypatch.setitem(sys.modules, "common", types.ModuleType("common"))  # bench/phase3/common is not retained
     sim = _import_tool("recipe_sim")
     assert sim.head_bits("w6") == sim.head_bits("w6rtn") == 6 and sim.head_bits("w8") == 8
