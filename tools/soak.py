@@ -20,6 +20,7 @@ Thresholds (written before the first run, docs/GATES.md style; a FAIL is reporte
 import argparse
 import hashlib
 import json
+import math
 import os
 import random
 import statistics as st
@@ -38,11 +39,15 @@ RECOMMENDED = {"CARTHAGE_PAIR_SILUFUSE": "1", "CARTHAGE_O_RESFUSE": "1", "CARTHA
                "CARTHAGE_HEAD_ARGMAX": "1", "CARTHAGE_TRW1": "1"}
 SECS, G, CTX, FROM, NPROMPT = 600, 128, 512, 21, 10
 MIN_GEN, DRIFT_FLOOR, VRAM_CAP = 25, 0.97, 3400
+REPLY_TIMEOUT, SAMPLE_S = 120, 1.0  # a generation answers within REPLY_TIMEOUT s; VRAM is also sampled every SAMPLE_S
 SMI = "clocks.sm,temperature.gpu,power.draw,memory.used,clocks_throttle_reasons.active"
 
 
 def sh(argv):
-    r = subprocess.run(argv, capture_output=True, text=True)
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):  # a host without nvcc records an empty field
+        return ""
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
@@ -85,12 +90,16 @@ def probe(pid=None):
     r = {"sm_mhz": int(f[0]), "temp_c": int(f[1]), "power_w": float(f[2]), "gpu_vram_mib": int(f[3]), "throttle": f[4],
          "thermal": read("/run/thermalctl.status")}
     if pid is not None:
-        apps = sh(["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader,nounits"])
-        mine = [int(l.split(",")[1]) for l in apps.splitlines() if l.split(",")[0].strip() == str(pid)]
-        if len(mine) != 1:
-            raise SystemExit(f"session pid {pid} not in nvidia-smi compute apps: {apps!r}")
-        r["vram_mib"] = mine[0]
+        r["vram_mib"] = session_vram(pid)
+        if r["vram_mib"] is None:
+            raise SystemExit(f"session pid {pid} not in nvidia-smi compute apps")
     return r
+
+
+def session_vram(pid):
+    apps = sh(["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader,nounits"])
+    mine = [int(l.split(",")[1]) for l in apps.splitlines() if l.split(",")[0].strip() == str(pid)]
+    return mine[0] if len(mine) == 1 else None
 
 
 def prompts():
@@ -111,37 +120,67 @@ def run(tag, secs):
     why = gated()  # a timing of a build that was never gated is not recorded (ROADMAP V1)
     if why:
         raise SystemExit(f"refusing to time an ungated build: {why}")
+    import queue
+    import threading
     import serving_env as SE
+    from release_gate import BINS, sha as bsha
+    built = {b: bsha(ROOT / "build" / b) for b in BINS}  # the gated bytes; re-checked before launch and at the end
     env = {k: v for k, v in os.environ.items() if not k.startswith("CARTHAGE_") or k == "CARTHAGE_GPU_LOCK_HELD"}
     env = {**SE.without_omp(env), **SE.omp(MODEL), **RECOMMENDED}
     fp, P = fingerprint(), prompts()
     start = probe()
+    if {b: bsha(ROOT / "build" / b) for b in BINS} != built:
+        raise SystemExit("build/ changed after the gate check")
     p = subprocess.Popen([str(EXE), "session", str(MODEL), "1", "1024"], env=env, stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, text=True)
-    if p.stdout.readline().strip() != "READY":
-        raise SystemExit("session failed to start")
-    rows, t0, i = [], time.monotonic(), 0
-    while time.monotonic() - t0 < secs:
-        a = time.monotonic()
-        p.stdin.write(f"G {G} " + " ".join(P[i % NPROMPT]) + "\n")
-        p.stdin.flush()
-        line = p.stdout.readline()
+    lines, stop, peak = queue.Queue(), threading.Event(), [0]
+    threading.Thread(target=lambda: [lines.put(l) for l in p.stdout] + [lines.put("")], daemon=True).start()
+
+    def sampler():  # between probes too: an allocation freed before the reply would escape a per-generation probe
+        while not stop.wait(SAMPLE_S):
+            v = session_vram(p.pid)
+            peak[0] = max(peak[0], v or 0)
+    threading.Thread(target=sampler, daemon=True).start()
+
+    def reply():
+        try:
+            line = lines.get(timeout=REPLY_TIMEOUT)
+        except queue.Empty:
+            p.kill()
+            raise SystemExit(f"session gave no reply within {REPLY_TIMEOUT} s")
         if not line:
             raise SystemExit(f"session ended early (rc {p.wait()})")
-        t = json.loads(line)["t"]
-        lat = time.monotonic() - a
-        if len(t) != G:
-            raise SystemExit(f"{len(t)} timestamps, want {G}")
-        rows.append({"i": i, "wall_s": a - t0, "tok_s": (G - FROM) / (t[-1] - t[FROM - 1]), "latency_s": lat,
-                     "prompt": i % NPROMPT, **probe(p.pid)})
-        i += 1
-    p.stdin.close()
-    if p.wait(timeout=60) != 0:
-        raise SystemExit(f"session rc {p.returncode}")
+        return line
+    try:
+        if reply().strip() != "READY":
+            raise SystemExit("session failed to start")
+        rows, t0, i = [], time.monotonic(), 0
+        while time.monotonic() - t0 < secs:
+            a = time.monotonic()
+            p.stdin.write(f"G {G} " + " ".join(P[i % NPROMPT]) + "\n")
+            p.stdin.flush()
+            t = json.loads(reply())["t"]
+            lat = time.monotonic() - a
+            if len(t) != G or not all(math.isfinite(x) for x in t) or any(b <= a_ for a_, b in zip(t, t[1:])):
+                raise SystemExit(f"invalid timestamps ({len(t)}, want {G} finite and strictly increasing)")
+            rows.append({"i": i, "wall_s": a - t0, "tok_s": (G - FROM) / (t[-1] - t[FROM - 1]), "latency_s": lat,
+                         "prompt": i % NPROMPT, **probe(p.pid)})
+            i += 1
+        elapsed = time.monotonic() - t0
+        p.stdin.close()
+        if p.wait(timeout=60) != 0:
+            raise SystemExit(f"session rc {p.returncode}")
+    finally:
+        stop.set()
+        if p.poll() is None:
+            p.kill()
+    if {b: bsha(ROOT / "build" / b) for b in BINS} != built:
+        raise SystemExit("build/ changed during the run: not recorded")
     OUT.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"tag": tag, "secs": secs, "fingerprint": fp, "env": {k: env[k] for k in sorted(env)
-                               if k.startswith(("CARTHAGE_", "OMP_", "GOMP_"))}, "start": start, "end": probe(),
-                               "rows": rows}, indent=1) + "\n")
+    out.write_text(json.dumps({"tag": tag, "secs": secs, "elapsed_s": elapsed, "peak_vram_mib": peak[0],
+                               "binaries_sha256": built, "fingerprint": fp,
+                               "env": {k: env[k] for k in sorted(env) if k.startswith(("CARTHAGE_", "OMP_", "GOMP_"))},
+                               "start": start, "end": probe(), "rows": rows}, indent=1) + "\n")
     print(f"{tag}: {len(rows)} generations, median {st.median(r['tok_s'] for r in rows):.2f} tok/s -> {out}")
 
 
@@ -151,11 +190,15 @@ def acf(x, lag):
     return sum((x[i] - m) * (x[i + lag] - m) for i in range(len(x) - lag)) / d if d else 0.0
 
 
-def analyze_rows(rows):
+def analyze_rows(rows, elapsed_s=None, peak_vram_mib=0):
     x = [r["tok_s"] for r in rows]
     n = len(x)
     if n < MIN_GEN:
         return {"n": n, "verdict": "FAIL", "why": [f"only {n} generations (< {MIN_GEN})"]}
+    if elapsed_s is None or elapsed_s < SECS:
+        return {"n": n, "verdict": "FAIL", "why": [f"ran {elapsed_s} s (< {SECS})"]}
+    if not all(math.isfinite(v) and v > 0 for v in x):
+        return {"n": n, "verdict": "FAIL", "why": ["non-positive or non-finite decode rates"]}
     f, cap = n // 5, max(1, n // 10)
     b = next((lag for lag in range(1, cap + 1) if acf(x, lag) < 0.2), cap)  # block length: autocorrelation < 0.2
     first, last = x[:f], x[-f:]
@@ -170,18 +213,18 @@ def analyze_rows(rows):
     bs = sorted(st.fmean(boot(last)) / st.fmean(boot(first)) for _ in range(10000))
     lo, hi = bs[249], bs[9749]
     vram = [r["vram_mib"] for r in rows]
-    growth = vram[-1] - vram[f - 1]
+    growth = max(vram[f:]) - vram[f - 1]  # any later sample above the end of warm-up, not only the last
     lat = sorted(r["latency_s"] for r in rows)
     why = []
     if hi < DRIFT_FLOOR:
         why.append(f"decode slows down: R CI upper {hi:.3f} < {DRIFT_FLOOR}")
     if growth > 0:
         why.append(f"VRAM grew {growth} MiB after warm-up")
-    if max(vram) > VRAM_CAP:
-        why.append(f"VRAM {max(vram)} MiB > cap {VRAM_CAP}")
+    if max(vram + [peak_vram_mib]) > VRAM_CAP:
+        why.append(f"VRAM {max(vram + [peak_vram_mib])} MiB > cap {VRAM_CAP}")
     return {"n": n, "median_tok_s": st.median(x), "cv": st.pstdev(x) / st.fmean(x), "block_len": b,
             "R_last_over_first": st.fmean(last) / st.fmean(first), "R_ci95": [lo, hi],
-            "vram_mib": [min(vram), max(vram)], "vram_growth_after_warmup_mib": growth,
+            "vram_mib": [min(vram), max(vram)], "peak_vram_sampled_mib": peak_vram_mib, "vram_growth_after_warmup_mib": growth,
             "latency_p50_s": lat[n // 2], "latency_p95_s": lat[min(n - 1, int(0.95 * n))],
             "temp_c": [min(r["temp_c"] for r in rows), max(r["temp_c"] for r in rows)],
             "sm_mhz": [min(r["sm_mhz"] for r in rows), max(r["sm_mhz"] for r in rows)],
@@ -190,7 +233,7 @@ def analyze_rows(rows):
 
 def analyze(tag):
     rec = json.loads((OUT / f"{tag}.json").read_text())
-    res = analyze_rows(rec["rows"])
+    res = analyze_rows(rec["rows"], rec.get("elapsed_s"), rec.get("peak_vram_mib", 0))
     (OUT / f"{tag}.analysis.json").write_text(json.dumps(res, indent=1) + "\n")
     print(json.dumps(res, indent=1))
     return 0 if res["verdict"] == "PASS" else 1

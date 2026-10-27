@@ -15,31 +15,51 @@ def rows(n=60, rate=lambda i: 200.0, vram=lambda i: 900, noise=1.0, seed=1):
 
 
 def test_a_steady_run_passes():
-    r = soak.analyze_rows(rows())
+    r = soak.analyze_rows(rows(), 600)
     assert r["verdict"] == "PASS" and r["why"] == [] and 0.98 < r["R_last_over_first"] < 1.02
 
 
 def test_a_slowing_run_fails():
-    r = soak.analyze_rows(rows(rate=lambda i: 200.0 - 0.5 * i))  # -15% by the end
+    r = soak.analyze_rows(rows(rate=lambda i: 200.0 - 0.5 * i), 600)  # -15% by the end
     assert r["verdict"] == "FAIL" and "slows down" in r["why"][0]
 
 
 def test_vram_growth_after_warm_up_fails_but_warm_up_does_not():
-    assert soak.analyze_rows(rows(vram=lambda i: 900 if i > 3 else 800))["verdict"] == "PASS"
-    r = soak.analyze_rows(rows(vram=lambda i: 900 + (i > 40)))
+    assert soak.analyze_rows(rows(vram=lambda i: 900 if i > 3 else 800), 600)["verdict"] == "PASS"
+    r = soak.analyze_rows(rows(vram=lambda i: 900 + (i > 40)), 600)
     assert r["verdict"] == "FAIL" and "VRAM grew 1 MiB" in r["why"][0]
 
 
 def test_vram_over_the_cap_fails():
-    r = soak.analyze_rows(rows(vram=lambda i: 3401))
+    r = soak.analyze_rows(rows(vram=lambda i: 3401), 600)
     assert r["verdict"] == "FAIL" and any("cap" in w for w in r["why"])
 
 
 def test_too_few_generations_fail():
-    assert soak.analyze_rows(rows(n=24))["verdict"] == "FAIL"
+    assert soak.analyze_rows(rows(n=24), 600)["verdict"] == "FAIL"
 
 
 def test_fingerprint_names_what_timing_depends_on():
     fp = soak.fingerprint()
     assert {"gpu", "driver", "nvcc", "kernel", "cpu", "tuned", "epp", "thermal_mode", "commit", "binary_sha256",
             "model_sha256"} <= set(fp)
+
+
+def test_a_transient_vram_rise_fails():
+    r = soak.analyze_rows(rows(n=25, vram=lambda i: 1000 if i == 10 else 900), 600)
+    assert r["verdict"] == "FAIL" and "VRAM grew 100 MiB" in r["why"][0]
+
+
+def test_a_peak_over_the_cap_between_probes_fails():
+    r = soak.analyze_rows(rows(), 600, peak_vram_mib=3500)
+    assert r["verdict"] == "FAIL" and any("cap" in w for w in r["why"])
+
+
+def test_a_short_or_invalid_run_fails():
+    assert "ran 30" in soak.analyze_rows(rows(), 30)["why"][0]
+    assert "ran None" in soak.analyze_rows(rows(), None)["why"][0]
+    assert "non-positive" in soak.analyze_rows(rows(rate=lambda i: -5.0, noise=0), 600)["why"][0]
+
+
+def test_sh_survives_a_missing_tool():
+    assert soak.sh(["no-such-tool-xyz"]) == ""
