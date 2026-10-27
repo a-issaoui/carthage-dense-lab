@@ -17,7 +17,16 @@ RUNS = ROOT / "reports/baselines/runs"
 THIRD = ROOT / "third_party"
 
 # cell id -> source checkpoint, reference dtype (protocol section 2: the original bf16 weights computed in fp32)
-MODELS = {"qwen3-0.6b": (str(ROOT / "models/hf/Qwen3-0.6B"), "float32")}
+MODELS = {"qwen3-0.6b": (str(ROOT / "models/hf/Qwen3-0.6B"), "float32"),
+          "qwen3-0.6b-wt2val": (str(ROOT / "models/hf/Qwen3-0.6B"), "float32")}
+# cell id -> its text (default WikiText-2 test). wt2val: the held-out WikiText-2 validation split of GATES amendment
+# 2026-10-27b (perplexity only; ggml-org/ci wikitext-2-raw-v1.zip wiki.valid.raw with blank lines dropped)
+TEXTS = {"qwen3-0.6b-wt2val": (ROOT / "data/wikitext2-valid.raw",
+                               "8ef749789ca0693435d20b3f81d5638c19edcebc5a68586dcf09bdf47ef9542f")}
+
+
+def text_of(cell):
+    return TEXTS.get(cell, (WIKI, WIKI_SHA))
 
 N_CHUNKS, CHUNK, FIRST = 40, 512, 256          # llama-perplexity -c 512 semantics
 SMOKE = (20480, 256)
@@ -53,10 +62,11 @@ def bos_of(tok):
     return probe[0] if tok.bos_token_id is not None and probe and probe[0] == tok.bos_token_id else None
 
 
-def stream(tok):
-    text = WIKI.read_bytes()
-    if sha(text) != WIKI_SHA:
-        raise SystemExit("wikitext file hash mismatch")
+def stream(tok, cell="qwen3-0.6b"):
+    path, want = text_of(cell)
+    text = path.read_bytes()
+    if sha(text) != want:
+        raise SystemExit(f"{path}: text file hash mismatch")
     return tok.encode(text.decode())
 
 

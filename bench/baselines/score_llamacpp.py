@@ -20,7 +20,7 @@ import tempfile
 
 import numpy as np
 
-from common import CHUNK, FIRST, N_CHUNKS, WIKI, file_sha, manifest
+from common import CHUNK, FIRST, N_CHUNKS, file_sha, manifest, text_of
 
 
 def running_chunk_nll(log, n_chunk):
@@ -38,9 +38,12 @@ def main():
     bindir, gguf, cell, out = sys.argv[1:5]
     extra = sys.argv[5:]
     man = manifest(cell)
+    text, want = text_of(cell)
+    if file_sha(text) != want or man["wikitext_sha256"] != want:  # the text llama-perplexity reads is the reference's
+        raise SystemExit(f"{text}: not the text of cell {cell}'s reference")
     # about 3.1 GB of uint16 logits (151,936-token vocabulary): the system temp directory, deleted on every exit
     tmp = os.path.join(tempfile.gettempdir(), f"carthage_kl_{cell}_{os.getpid()}.bin")
-    cmd = [os.path.join(bindir, "llama-perplexity"), "-m", gguf, "-f", str(WIKI), "-c", str(CHUNK), "--chunks",
+    cmd = [os.path.join(bindir, "llama-perplexity"), "-m", gguf, "-f", str(text), "-c", str(CHUNK), "--chunks",
            str(N_CHUNKS), "-b", "512", "--kl-divergence-base", tmp] + (extra or ["-ngl", "99"])
     try:
         main_scored(cmd, tmp, gguf, cell, out, man)
