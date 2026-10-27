@@ -108,36 +108,56 @@ reference to four digits, so fp16 compute is the right base on this GPU and cost
 vLLM r1 (41.4%) went over the cap (3,709 MiB at gpu util 0.75) and is rejected; r2 at util 0.65 stayed at 2,317 MiB
 and produced the same 207 / 500 answers.
 
+### GSM8K set D (619 items, the confirmatory set; same protocol; Δ = Carthage − llama.cpp)
+
+Set D is every GSM8K test item not in A, B or C, preregistered before any run on it (docs/GATES.md amendment
+2026-10-27). Runs tagged `d1`; `bench/baselines/gsm8k_d.sh` is the exact sequence.
+
+| Row | Accuracy (D) |
+| --- | --- |
+| llamacpp-q8_0 | 38.8% (240 / 619) |
+| carthage-all6h6 | 38.6% (239) |
+| llamacpp-q5km | 37.5% (232) |
+| carthage-all5h6 | 37.3% (231) |
+| carthage-v6d6k6h6 | 36.5% (226) |
+| carthage (default) | 34.2% (212) |
+| carthage-down6 | 33.1% (205) |
+| llamacpp-q4km | 32.1% (199) |
+
 ### Tier claims against llama.cpp (docs/GATES.md section 3, `tier_claims.json`)
 
 Perplexity: paired per-chunk bootstrap of Δ mean NLL (Carthage − llama.cpp); a tier is "at or below" when the upper
 CI is ≤ +0.005 nats. The llama.cpp per-token NLL comes from its KL-divergence base file, whose harness perplexity is
 about 0.8% *lower* than llama-perplexity's own, so this comparison leans toward llama.cpp. GSM8K: lower CI of Δ
-≥ −3.0 points.
+≥ −3.0 points, decided on set D alone; set C is shown for reference and is never pooled. `python3
+bench/baselines/tier_claims.py` recomputes the table (no GPU).
 
-| Carthage | llama.cpp | Δ NLL [95% CI] | ppl rule | Δ GSM8K [95% CI] | GSM8K rule |
-| --- | --- | --- | --- | --- | --- |
-| carthage | Q4_K_M | +0.0045 [−0.0098, +0.0182] | not met | −0.6 [−5.0, +3.6] | not met |
-| carthage-down6 | Q4_K_M | −0.0026 [−0.0161, +0.0103] | not met | +0.0 [−4.0, +4.2] | not met |
-| carthage-all5h6 | Q5_K_M | −0.0053 [−0.0141, +0.0032] | **met** | −1.4 [−5.4, +2.4] | not met |
-| carthage-v6d6k6h6 | Q5_K_M | +0.0047 [−0.0051, +0.0153] | not met | −2.6 [−6.6, +1.6] | not met |
-| carthage-all6h6 | Q5_K_M | −0.0125 [−0.0208, −0.0045] | **met** | −2.0 [−5.4, +1.4] | not met |
-| carthage-all6h6 | Q8_0 | +0.0148 [+0.0093, +0.0205] | not met (worse) | −2.0 [−5.0, +1.0] | not met |
+| Carthage | llama.cpp | Δ NLL [95% CI] | ppl rule | Δ GSM8K D [95% CI] | GSM8K rule | Δ GSM8K C (descriptive) | Tier |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| carthage | Q4_K_M | +0.0045 [−0.0098, +0.0182] | not met | +2.1 [−1.6, +6.0] | **met** | −0.6 [−5.0, +3.6] | not claimed |
+| carthage-down6 | Q4_K_M | −0.0026 [−0.0161, +0.0103] | not met | +1.0 [−2.7, +4.7] | **met** | +0.0 [−4.0, +4.2] | not claimed |
+| carthage-all5h6 | Q5_K_M | −0.0053 [−0.0141, +0.0032] | **met** | −0.2 [−3.7, +3.4] | not met | −1.4 [−5.4, +2.4] | not claimed |
+| carthage-v6d6k6h6 | Q5_K_M | +0.0047 [−0.0051, +0.0153] | not met | −1.0 [−4.8, +2.7] | not met | −2.6 [−6.6, +1.6] | not claimed |
+| carthage-all6h6 | Q5_K_M | −0.0125 [−0.0208, −0.0045] | **met** | +1.1 [−2.1, +4.4] | **met** | −2.0 [−5.4, +1.4] | **claimed** |
+| carthage-all6h6 | Q8_0 | +0.0148 [+0.0093, +0.0205] | not met (worse) | −0.2 [−2.7, +2.4] | **met** | −2.0 [−5.0, +1.0] | not claimed |
 
 What this supports, and no more:
 
-- **No tier is claimed yet.** Every pair misses the GSM8K rule. Except `all6h6` vs Q8_0 the misses are
-  *unresolved*, not losses: with 500 items the paired CI is about ±4 points wide, so the lower bound clears −3 only
-  when Carthage leads by roughly +1.3 points. The gate was frozen before these results and is not being relaxed
-  after them; a larger preregistered GSM8K set (ROADMAP Q2) is the honest way to resolve it.
-- `all5h6` is at or below Q5_K_M on perplexity and is 1.7x faster. `all6h6` is too, and it is 1.6x faster.
-- `all6h6` is measurably worse than Q8_0 on perplexity (+0.015 nats); Carthage has no Q8_0-quality tier yet.
-- The default (`carthage`) is level with Q4_K_M within the CIs on both perplexity and GSM8K, at 2.2x the speed.
-- Against its own default, `all5h6` gains +5.2 GSM8K points (CI excludes 0) and cuts the perplexity gap from
-  +3.9% to +1.1%, for −24% single-user speed. That makes it the strongest candidate for a quality tier; promoting it
-  needs the GATES section 2 run (G1-G4 against the default) and the missing speed cells.
+- **One tier is claimed: `all6h6` is at or below Q5_K_M** on both perplexity (CI excludes 0 in Carthage's favour)
+  and GSM8K, at 1.6x Q5_K_M's single-user decode at 512 tokens (236.1 vs 148.0 tok/s), 1.9x at 4,096 (148.0 vs
+  79.3) and a 4.5x lower TTFT at 512 (117 vs 527 ms). It does so at 6.50 matmul bpw against Q5_K_M's 5.88, so it is
+  not an iso-bits win; it is a quality-and-speed tier.
+- `all5h6` (5.76 bpw, below Q5_K_M's 5.88) meets the perplexity rule but misses GSM8K by 0.7 points of CI
+  (Δ −0.2): unresolved, not a loss, and per the amendment it is not retried on more items.
+- The default and `down6` meet the GSM8K rule against Q4_K_M but not the perplexity rule (both deltas are within
+  ±0.005 of zero with CIs about ±0.014 wide): level with Q4_K_M, not shown at or below it.
+- `all6h6` stays measurably worse than Q8_0 on perplexity (+0.015 nats) although level on GSM8K; Carthage still has
+  no Q8_0-quality tier.
+- C and D disagree in direction for the Q4_K_M pairs (C −0.6, D +2.1) by less than either CI's half-width; that is
+  the sampling noise the larger confirmatory set was chosen to cut.
 
 ## Reproducing
 
-`bench/baselines/README.md` has the commands; `campaign.sh`, `gsm8k_rest.sh`, `down6.sh` and `tiers.sh` are the
-exact sequences used. `python3 bench/baselines/gsm8k.py score OUT RUN...` rescoring and `analyze.py` need no GPU.
+`bench/baselines/README.md` has the commands; `campaign.sh`, `gsm8k_rest.sh`, `down6.sh`, `tiers.sh` and
+`gsm8k_d.sh` are the exact sequences used. `python3 bench/baselines/gsm8k.py score [--set D] OUT RUN...` rescoring,
+`tier_claims.py` and `analyze.py` need no GPU.

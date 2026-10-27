@@ -1,9 +1,10 @@
 """GSM8K through every engine with the same token-id prompts and the same scorer (tools/gsm8k_eval.py's pinned set C:
 500 problems, 4-shot chain of thought, exact numeric match).
 
-  python3 bench/baselines/gsm8k.py prep                  tokenize the pinned prompts -> reports/baselines/gsm8k_C_ids.json
-  python3 bench/baselines/gsm8k.py score OUT.json RUN_DIR [...]   accuracy of driver gsm8k rows; paired delta vs the
-                                                                  first run (bootstrap 95% CI) -> OUT.json
+  python3 bench/baselines/gsm8k.py prep [SET]            tokenize the pinned prompts -> reports/baselines/gsm8k_SET_ids.json
+  python3 bench/baselines/gsm8k.py score [--set SET] OUT.json RUN_DIR [...]   accuracy of driver gsm8k rows; paired
+                                                                  delta vs the first run (bootstrap 95% CI) -> OUT.json
+SET: C (default, 500 items) or D (the 619 remaining test items, docs/GATES.md amendment 2026-10-27).
 
 Every engine generates exactly 256 tokens greedily with EOS ignored (driver.py gsm8k:FILE); the text is decoded with
 special tokens kept and cut at the first stop marker by gsm8k_eval.extract, so a generation that ends at EOS is scored
@@ -23,7 +24,16 @@ from tools import gsm8k_eval  # noqa: E402
 
 from common import MODELS  # noqa: E402
 
-IDS = ROOT / "reports/baselines/gsm8k_C_ids.json"
+SETS = {"C": gsm8k_eval.EXT, "D": gsm8k_eval.EXT_D}
+
+
+def ids_path(s: str) -> Path:
+    return ROOT / f"reports/baselines/gsm8k_{s}_ids.json"
+
+
+def meta_path(s: str) -> Path:
+    """prep's record: which items an ids file tokenizes and the ids file's own hash (scored runs must match both)."""
+    return ROOT / f"reports/baselines/gsm8k_{s}_ids.meta.json"
 
 
 def tok():
@@ -31,16 +41,18 @@ def tok():
     return AutoTokenizer.from_pretrained(MODELS["qwen3-0.6b"][0], local_files_only=True)
 
 
-def items():
-    raw = gsm8k_eval.EXT.read_bytes()
+def items(s: str = "C"):
+    if s not in SETS:
+        raise SystemExit(f"unknown set {s!r} (C or D)")
+    raw = SETS[s].read_bytes()
     sha = hashlib.sha256(raw).hexdigest()
-    if sha != gsm8k_eval.EXT.with_suffix(".sha256").read_text().strip():
+    if sha != SETS[s].with_suffix(".sha256").read_text().strip():
         raise SystemExit("gsm8k items changed since pinning")
-    return json.loads(raw)["C"], sha
+    return json.loads(raw)[s], sha
 
 
-def prep():
-    its, sha = items()
+def prep(s: str = "C", out: Path | None = None):
+    its, sha = items(s)
     t = tok()
     ids = []
     for it in its:
@@ -48,12 +60,25 @@ def prep():
         if t.decode(x, skip_special_tokens=True) != it["prompt"]:
             raise SystemExit(f"token round-trip failed for item {it['i']}")
         ids.append(x)
-    IDS.write_text(json.dumps(ids))
-    print(f"{len(ids)} prompts ({min(map(len, ids))} - {max(map(len, ids))} tokens), items sha {sha[:12]} -> {IDS}")
+    data = json.dumps(ids)
+    if out is not None:  # a check run: compare without writing the pinned files
+        out.write_text(data)
+        return
+    ids_path(s).write_text(data)
+    meta_path(s).write_text(json.dumps({"set": s, "items_sha256": sha,
+                                        "ids_sha256": hashlib.sha256(data.encode()).hexdigest()}, indent=1) + "\n")
+    print(f"{len(ids)} prompts ({min(map(len, ids))} - {max(map(len, ids))} tokens), items sha {sha[:12]} -> {ids_path(s)}")
 
 
-def results(run_dir):
-    its, sha = items()
+def results(run_dir, s: str = "C"):
+    its, sha = items(s)
+    # the run must have generated from this set's prompts: its input file is this set's ids file, unchanged since prep
+    wl = json.loads((Path(run_dir) / "run.json").read_text())["workload"]
+    if not wl.startswith("gsm8k:") or (HERE / wl.split(":", 1)[1]).resolve() != ids_path(s).resolve():
+        raise SystemExit(f"{run_dir}: generated from {wl!r}, not set {s}'s ids file")
+    meta = json.loads(meta_path(s).read_text())
+    if meta["items_sha256"] != sha or hashlib.sha256(ids_path(s).read_bytes()).hexdigest() != meta["ids_sha256"]:
+        raise SystemExit(f"set {s}: ids file or items changed since prep")
     rows = {r["item"]: r["tok"] for r in map(json.loads, open(Path(run_dir) / "driver.jsonl")) if r.get("kind") == "gsm8k"}
     if sorted(rows) != list(range(len(its))):
         raise SystemExit(f"{run_dir}: {len(rows)} / {len(its)} items")
@@ -65,12 +90,12 @@ def results(run_dir):
     return np.array(out, dtype=float), sha
 
 
-def score(dirs, n_boot=10000, seed=0):
-    base, _ = results(dirs[0])
+def score(dirs, n_boot=10000, seed=0, s: str = "C"):
+    base, _ = results(dirs[0], s)
     summary = []
     for d in dirs:
-        c, sha = results(d)
-        row = {"run": str(d), "acc": float(c.mean()), "correct": int(c.sum()), "n": len(c), "items_sha256": sha}
+        c, sha = results(d, s)
+        row = {"run": str(d), "set": s, "acc": float(c.mean()), "correct": int(c.sum()), "n": len(c), "items_sha256": sha}
         if d != dirs[0]:
             diff = c - base
             rng = np.random.default_rng(seed)
@@ -84,9 +109,13 @@ def score(dirs, n_boot=10000, seed=0):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "prep":
-        prep()
-    elif sys.argv[1] == "score":
-        Path(sys.argv[2]).write_text(json.dumps(score(sys.argv[3:]), indent=1) + "\n")
+    a = sys.argv[1:]
+    if a[:1] == ["prep"] and len(a) <= 2:
+        prep(a[1] if len(a) == 2 else "C")
+    elif a[:1] == ["score"] and len(a) >= 3:
+        st = "C"
+        if a[1] == "--set":
+            st, a = a[2], a[:1] + a[3:]
+        Path(a[1]).write_text(json.dumps(score(a[2:], s=st), indent=1) + "\n")
     else:
         raise SystemExit(__doc__)

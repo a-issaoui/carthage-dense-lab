@@ -90,6 +90,51 @@ EXT_REV = "740312add88f781978c0658806c59bc2815b9866"  # openai/gsm8k dataset com
 EXT_URL = "https://huggingface.co/datasets/openai/gsm8k/resolve/{rev}/main/{split}-00000-of-00001.parquet"
 
 
+EXT_D = ROOT / "data/quality/gsm8k_d.json"
+C_SHA256 = "cfbb50885ef379bede0cd3b8fd0dbf15642122a1b5838b4714e21713e5b4f7ff"  # docs/GATES.md section 1
+
+
+def _pinned_test_tables():
+    """train / test rows of the pinned dataset commit, the shot prefix, and the A / B check (shared by C and D)."""
+    import io
+    import urllib.request
+    import pyarrow.parquet as pq
+    tables = {}
+    for split in ("train", "test"):
+        with urllib.request.urlopen(EXT_URL.format(rev=EXT_REV, split=split), timeout=120) as r:
+            tables[split] = pq.read_table(io.BytesIO(r.read())).to_pylist()
+    shots = "".join(f"Question: {tables['train'][i]['question']}\nAnswer: {clean(tables['train'][i]['answer'])}\n\n"
+                    for i in range(N_SHOTS))
+    pinned = json.loads(DATA.read_bytes())
+    for it in pinned["A"] + pinned["B"]:
+        t = tables["test"][it["i"]]
+        if shots + f"Question: {t['question']}\nAnswer:" != it["prompt"] or gold(t["answer"]) != it["gold"]:
+            sys.exit(f"dataset commit does not reproduce pinned item {it['i']}")
+    return tables, shots, {it["i"] for it in pinned["A"] + pinned["B"]}
+
+
+def build_d():
+    """Set D (docs/GATES.md amendment 2026-10-27): every GSM8K test item of the pinned commit not in A, B or C (619),
+    same prompt format. Confirmatory only: decided on D alone, never pooled with C (C's results were already seen)."""
+    raw = EXT.read_bytes()  # C exactly as frozen (docs/GATES.md): another valid subset would change D
+    if hashlib.sha256(raw).hexdigest() != C_SHA256:
+        raise SystemExit("set C differs from its frozen SHA-256: D is defined against the frozen C only")
+    tables, shots, used = _pinned_test_tables()
+    c = json.loads(raw)["C"]
+    for it in c:  # C must be reproduced by this commit too
+        t = tables["test"][it["i"]]
+        if shots + f"Question: {t['question']}\nAnswer:" != it["prompt"] or gold(t["answer"]) != it["gold"]:
+            sys.exit(f"dataset commit does not reproduce set C item {it['i']}")
+    used |= {it["i"] for it in c}
+    items = [{"i": i, "prompt": shots + f"Question: {tables['test'][i]['question']}\nAnswer:",
+              "gold": gold(tables["test"][i]["answer"])} for i in range(len(tables["test"])) if i not in used]
+    data = (json.dumps({"D": items, "source": f"openai/gsm8k@{EXT_REV} main", "rule": "test items not in A, B or C"},
+                       indent=1, sort_keys=True) + "\n").encode()
+    EXT_D.write_bytes(data)
+    EXT_D.with_suffix(".sha256").write_text(hashlib.sha256(data).hexdigest() + "\n")
+    print(f"pinned {len(items)} items (set D) -> {EXT_D}")
+
+
 def build_ext(n=500, seed=20261025):
     """Set C: n further test items from a pinned dataset commit, disjoint from the pinned A / B items, same prompt
     format (the same 4 train shots). Added 2026-10-25: 100 paired items give +-9 point CIs, too wide to rank recipes.
@@ -181,6 +226,8 @@ if __name__ == "__main__":
         build()
     elif cmd == "build-ext":
         build_ext()
+    elif cmd == "build-d":
+        build_d()
     elif cmd == "run" and len(sys.argv) == 5:
         run(sys.argv[2], sys.argv[3], sys.argv[4])
     elif cmd == "delta" and len(sys.argv) == 5:
