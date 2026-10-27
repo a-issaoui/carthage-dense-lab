@@ -46,8 +46,9 @@ def test_gemv_matches_defined_order_reference(extra):
 
 
 def test_quantizer_instantiations_identical():
-    hashes = {q: [l for l in ref(**({"CARTHAGE_QUANT": q} if q else {})).stdout.split("\n") if l.startswith("quantizer hash")]
-              for q in ("", "row")}
+    runs = {q: ref(**({"CARTHAGE_QUANT": q} if q else {})) for q in ("", "row")}
+    assert all(r.returncode == 0 for r in runs.values()), {q: r.stdout[-1000:] for q, r in runs.items()}
+    hashes = {q: [l for l in r.stdout.split("\n") if l.startswith("quantizer hash")] for q, r in runs.items()}
     assert hashes[""] and hashes[""] == hashes["row"], hashes
 
 

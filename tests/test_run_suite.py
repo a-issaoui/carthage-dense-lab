@@ -17,7 +17,7 @@ def test_counts_read_every_outcome():
 
 
 def suite(tmp_path, monkeypatch, tests, timeout=60):
-    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests").mkdir(exist_ok=True)
     for name, body in tests.items():
         (tmp_path / "tests" / name).write_text(body)
     monkeypatch.setattr(rs, "ROOT", tmp_path)
@@ -49,3 +49,11 @@ def test_a_collection_error_and_a_hang_fail_the_suite(tmp_path, monkeypatch):
 def test_a_clean_suite_passes(tmp_path, monkeypatch):
     code, s = suite(tmp_path, monkeypatch, {"test_a.py": "def test_ok():\n    pass\n"})
     assert code == 0 and s["bad_files"] == []
+
+
+def test_nested_files_run_and_inherited_pytest_options_do_not_hide_failures(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTEST_ADDOPTS", "--collect-only")
+    (tmp_path / "tests/sub").mkdir(parents=True)
+    (tmp_path / "tests/sub/test_bad.py").write_text("def test_bad():\n    assert False\n")
+    code, s = suite(tmp_path, monkeypatch, {"test_a.py": "def test_ok():\n    pass\n"})
+    assert code == 1 and s["bad_files"] == ["sub/test_bad.py"]

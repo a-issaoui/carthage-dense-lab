@@ -208,8 +208,9 @@ test: tests
 	python3 -m pytest -q tests/test_asym_format.py tests/test_phaseb_stages.py
 	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_spec_prompt_schema.py
 	@# GPU test files under the measuring lock (no concurrent GPU job can perturb them)
-	python3 -m pytest -q tests/test_redteam_tools.py tests/test_baselines_harness.py \
-		tests/test_release_gate.py tests/test_run_suite.py
+	python3 -m pytest -q tests/test_redteam_tools.py tests/test_release_gate.py tests/test_run_suite.py
+	@# importing bench/baselines/run.py runs build/cudaprops (a CUDA context)
+	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_baselines_harness.py
 	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_dt1r_rows.py tests/test_loader_fuzz.py tests/test_format_golden.py tests/test_determinism_join.py \
 		tests/test_gemv_nc_exact.py tests/test_native_dense_tiny.py
 	python3 -m pytest -q tests/test_speculation_gate.py tests/test_make_greedy_feature_dumps.py \
