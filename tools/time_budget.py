@@ -39,18 +39,26 @@ def run(d):
                     print(f"  report refused: {(rep.stdout + rep.stderr).strip()[-300:]}", flush=True)
 
 
-def label(kernel):
+def label(kernel, grid=None, head_grid=None):
     if kernel in GROUP:
         return GROUP[kernel]
-    if "attention" in kernel:
+    if "attention" in kernel or kernel.startswith("decode_"):
         return "attention"
     if kernel.startswith("qgemv") or kernel.startswith("qgemm"):
-        return kernel  # unfused multi-row paths keep their kernel name
-    return "other (norm, embed, quantise, argmax)"
+        if head_grid is not None and grid == head_grid:
+            return GROUP["qgemv2_head_argmax_kernel"]  # B > 1: the head runs unfused, one block per 64 vocab rows
+        return f"{kernel} (B > 1, unfused)"
+    return "other (norm, rope + KV write, embed, quantise, argmax)"
 
 
 def report(d):
-    rows, infeasible, shares, same = [], [], {}, set()
+    rows, infeasible, shares, drams, same = [], [], {}, {}, set()
+    heads = {g["grid"] for c in CTXS for b in BATCHES if Path(cell(d, b, c) + ".launches.json").exists()
+             for g in json.loads(Path(cell(d, b, c) + ".launches.json").read_text())["groups"]
+             if g["kernel"] == "qgemv2_head_argmax_kernel"}
+    if len(heads) > 1:
+        sys.exit(f"refused: the fused head ran with different grids {sorted(heads)}")
+    head_grid = next(iter(heads), None)
     for c in CTXS:
         for b in BATCHES:
             out = cell(d, b, c)
@@ -65,10 +73,13 @@ def report(d):
                                     sort_keys=True))
                 kv = "KV8V" if r["capture"]["env"].get("CARTHAGE_KV8V") == "auto" and c + 64 >= 2048 else "FP16"
                 busy = r["busy_us"]
-                gs = {}
+                gs, gd = {}, {}
                 for g in r["groups"]:
-                    gs[label(g["kernel"])] = gs.get(label(g["kernel"]), 0.0) + g["us"]
+                    k = label(g["kernel"], g.get("grid"), head_grid)
+                    gs[k] = gs.get(k, 0.0) + g["us"]
+                    gd[k] = gd.get(k, 0.0) + g["us"] * g["dram_pct"]
                 shares[(b, c)] = {k: 100 * v / busy for k, v in gs.items()}
+                drams[(b, c)] = {k: gd[k] / v for k, v in gs.items() if v > 0}  # time-weighted over the group
                 rows.append((b, c, kv, r["wall_us"], busy, b / (r["wall_us"] * 1e-6),
                              100 * r["dram_bytes"] / (busy * 1e-6) / (188.0 * 1e9), len(r["launches"]),
                              r["capture"]["binary_sha256"][:12]))
@@ -99,6 +110,11 @@ def report(d):
     print("| --- | --- | " + " | ".join("---" for _ in keys) + " |")
     for (b, c), v in sorted(shares.items(), key=lambda kv: (kv[0][1], kv[0][0])):
         print(f"| {b} | {c} | " + " | ".join(f"{v.get(k, 0):.1f}" for k in keys) + " |")
+    print("\n## DRAM % of the 188 GB/s by kernel group (time-weighted; - = group absent)\n")
+    print("| batch | context | " + " | ".join(keys) + " |")
+    print("| --- | --- | " + " | ".join("---" for _ in keys) + " |")
+    for (b, c), v in sorted(drams.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+        print(f"| {b} | {c} | " + " | ".join(f"{v[k]:.0f}" if k in v else "-" for k in keys) + " |")
 
 
 if __name__ == "__main__":

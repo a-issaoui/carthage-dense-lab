@@ -58,3 +58,13 @@ def test_a_multi_row_decode_gemm_is_not_prefill():
     ("void ns::k<(int)2>(float)", "k")])
 def test_ncu_kernel_names_match_the_nsys_short_names(full, short):
     assert lh._kname(full) == short
+
+
+def test_time_budget_labels_attention_and_the_unfused_head():
+    import time_budget as tb
+    assert tb.label("decode_tiled_quant_kernel") == "attention"
+    assert tb.label("decode_attention_kv1_kernel") == "attention"
+    assert tb.label("qgemv2_kernel", 2374, 2374) == tb.GROUP["qgemv2_head_argmax_kernel"]
+    assert tb.label("qgemv2_kernel", 16, 2374) == "qgemv2_kernel (B > 1, unfused)"
+    assert tb.label("qgemv2_resnorm_quant_kernel", 32, 2374) == tb.GROUP["qgemv2_resnorm_quant_kernel"]
+    assert tb.label("rope_kv8_kernel").startswith("other")
