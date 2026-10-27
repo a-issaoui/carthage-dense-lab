@@ -14,13 +14,17 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "build/carthage-native"
 MODEL = ROOT / "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin"
-needs_engine = pytest.mark.skipif(not (EXE.is_file() and MODEL.is_file()), reason="native engine/model unavailable")
 EXACT = {"1_same_process_repeat", "3_batch_size_K_rows_vs_1_row", "4_batched_4_prompts",
          "4_batched_4_prompts_reversed_order", "6_slot_mirrored_other_slots_busy", "7_other_rows_longer_contexts",
          "5b_eager_vs_graph"}
 
 
-@needs_engine
+@pytest.fixture(autouse=True)
+def _inputs():  # ROADMAP rule 8: a `make test` file fails, not skips, when its inputs are missing
+    missing = [str(p) for p in (EXE, MODEL) if not p.exists()]
+    assert not missing, f"missing: {missing}"
+
+
 @pytest.mark.parametrize("cache, max_len", [("CARTHAGE_KV8V", "2304"), ("CARTHAGE_KV8V", "4096"), ("CARTHAGE_KV8", "2304")])
 def test_int8_cache_rows_are_independent_of_the_pass(tmp_path, cache, max_len):
     env = {k: v for k, v in os.environ.items() if not k.startswith("CARTHAGE_")}

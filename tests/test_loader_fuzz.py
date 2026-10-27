@@ -19,8 +19,13 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "build/carthage-native"
 MODEL = ROOT / "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin"
-pytestmark = pytest.mark.skipif(not (EXE.is_file() and MODEL.is_file()), reason="native engine/model unavailable")
 FAULTS = ("illegal memory access", "misaligned address", "unspecified launch failure", "illegal instruction")
+
+
+@pytest.fixture(autouse=True)
+def _inputs():  # ROADMAP rule 8: a `make test` file fails, not skips, when its inputs are missing
+    missing = [str(p) for p in (EXE, MODEL) if not p.exists()]
+    assert not missing, f"missing: {missing}"
 
 
 def read_header(path):
