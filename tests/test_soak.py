@@ -10,7 +10,7 @@ import soak  # noqa: E402
 
 def rows(n=60, rate=lambda i: 200.0, vram=lambda i: 900, noise=1.0, seed=1):
     rng = random.Random(seed)
-    return [{"tok_s": rate(i) + rng.gauss(0, noise), "vram_mib": vram(i), "latency_s": 0.7, "temp_c": 60,
+    return [{"tok_s": rate(i) + rng.gauss(0, noise), "vram_mib": vram(i), "latency_s": 0.7, "wall_s": 10.0 * i, "temp_c": 60,
              "sm_mhz": 1785, "throttle": "0x0"} for i in range(n)]
 
 
@@ -51,13 +51,25 @@ def test_a_transient_vram_rise_fails():
 
 
 def test_a_peak_over_the_cap_between_probes_fails():
-    r = soak.analyze_rows(rows(), 600, peak_vram_mib=3500)
+    r = soak.analyze_rows(rows(), 600, [[300.0, 3500]])
     assert r["verdict"] == "FAIL" and any("cap" in w for w in r["why"])
+
+
+def test_a_rise_seen_only_by_the_sampler_after_warm_up_fails_but_one_during_warm_up_does_not():
+    assert soak.analyze_rows(rows(), 600, [[5.0, 1000]])["verdict"] == "PASS"  # warm-up: rows 0..11 end at 110.7 s
+    r = soak.analyze_rows(rows(), 600, [[300.0, 1000]])
+    assert r["verdict"] == "FAIL" and "VRAM grew 100 MiB" in r["why"][0]
+
+
+def test_a_failed_vram_sample_fails_the_run():
+    r = soak.analyze_rows(rows(), 600, [[300.0, None]])
+    assert r["verdict"] == "FAIL" and "not fully observed" in r["why"][0]
 
 
 def test_a_short_or_invalid_run_fails():
     assert "ran 30" in soak.analyze_rows(rows(), 30)["why"][0]
     assert "ran None" in soak.analyze_rows(rows(), None)["why"][0]
+    assert "ran nan" in soak.analyze_rows(rows(), float("nan"))["why"][0]
     assert "non-positive" in soak.analyze_rows(rows(rate=lambda i: -5.0, noise=0), 600)["why"][0]
 
 
