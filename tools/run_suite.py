@@ -8,6 +8,7 @@ Writes OUT_DIR/<file>.log per file and OUT_DIR/summary.json (default build/suite
 or error, was killed, or timed out. Skips are counted and listed, not failed: `make test` is the no-skip set.
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -20,7 +21,7 @@ TIMEOUT = 3600
 
 
 def files():
-    return sorted(p.name for p in (ROOT / "tests").glob("test_*.py"))
+    return sorted(str(p.relative_to(ROOT / "tests")) for p in (ROOT / "tests").rglob("test_*.py"))  # as `pytest tests/`
 
 
 def counts(tail):
@@ -37,13 +38,14 @@ def main():
     for f in files():
         argv = [sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", f"tests/{f}", *extra]
         try:
-            r = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=TIMEOUT)
+            env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}  # --collect-only would pass everything
+            r = subprocess.run(argv, cwd=ROOT, env=env, capture_output=True, text=True, timeout=TIMEOUT)
             log, rc = r.stdout + r.stderr, r.returncode
             tail = (r.stdout.strip().splitlines() or [""])[-1]
         except subprocess.TimeoutExpired as e:
             text = lambda b: b.decode(errors="replace") if isinstance(b, bytes) else (b or "")  # bytes in 3.12
             log, rc, tail = f"{text(e.stdout)}{text(e.stderr)}\nTIMEOUT after {TIMEOUT} s\n", "timeout", "timeout"
-        (out / f"{f}.log").write_text(log)
+        (out / f"{f.replace('/', '__')}.log").write_text(log)
         c = counts(tail)
         summary[f] = {"rc": rc, **c}
         if rc not in (0, 5) or c.get("failed") or c.get("error"):  # 5 = no tests collected

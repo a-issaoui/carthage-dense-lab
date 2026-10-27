@@ -9,7 +9,7 @@ listed gap, not an assumption.
 - "pytest" = only in the full suite, `python3 tools/measuring_lock.py run -- python3 tools/run_suite.py` (one pytest
   process per file; skips there are counted, not failed).
 - "release" = `tools/release_gate.py check` or `tools/determinism_matrix.py`, run per release, not per commit.
-- "hook" = `scripts/pre-commit` (fast, opens no CUDA context; install: `ln -sf ../../scripts/pre-commit
+- "hook" = `scripts/pre-commit` (fast; runs with no GPU visible and no inherited pytest options; install: `ln -sf ../../scripts/pre-commit
   .git/hooks/pre-commit`).
 
 Production artifact: `qwen3-0.6b-head-w4g256-v4wide13-gu128safe13` (P06). Recommended flags: PAIR_SILUFUSE,
@@ -76,7 +76,7 @@ O_RESFUSE, D_RESFUSE, HEAD_ARGMAX, TRW1.
 | fused flags = unfused tokens | `test_audit_fixes.py`, `test_u06_flags_engine.py` (pytest) |
 | `KV8V=auto` selection | `test_kv8v_auto.py` (pytest) |
 | prefill head skip keeps the digest | `test_prefill_skip.py` (pytest) |
-| legacy `carthage_dp4a` / `carthage_qlinear` bindings refuse bad arguments | `test_dp4a_ops.py`, `test_qlinear.py` (pytest) |
+| legacy `carthage_dp4a` / `carthage_qlinear` bindings refuse bad arguments (devices, sizes, int ranges, overlaps, opt-in index ranges) | `test_dp4a_ops.py`, `test_qlinear.py` (pytest; the device-equality cases need two GPUs and skip on this machine) |
 
 ## 6. C API, sampling, serving
 
