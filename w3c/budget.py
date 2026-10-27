@@ -16,7 +16,8 @@ import struct
 
 def read_header(path):
     with open(path, "rb") as f:
-        assert f.read(8) == b"CBIN0001", "not a CBIN0001 file"
+        if f.read(8) != b"CBIN0001":  # not an assert: python -O would skip the read
+            raise SystemExit("not a CBIN0001 file")
         n = struct.unpack("<Q", f.read(8))[0]
         return json.loads(f.read(n))
 

@@ -5,7 +5,8 @@ CPU / RAM / PCIe link / GPU must keep working without hand edits. Nothing machin
 
 ## What exists (tools/hwprofile, docs/phase4/DESIGN.md §2)
 - detect.py: GPU (cc, SMs, VRAM, L2), CPU (model, cores, threads, caches, ISA), RAM, PCIe gen/width, governor, thermal.
-- probe.py --quick / --full [2026-10-18: --full runs readbw / cuda_ctx_probe / bwtest / handoff_probe (tools/hwprofile/fullprobe.py) and hwprofile.calibrate refits every constant file into this machine's store - FOUND_ISSUES M2]: hwbench (DRAM / PCIe / VRAM / compute / launch), dram_read_vs_threads (build/readbw),
+- probe.py --quick / --full (NOT CARRIED into this tree, 2026-10-27: hwbench, fullprobe.py and hwprofile.calibrate
+  were removed because their inputs never came over; `python3 -m hwprofile.probe` refuses) [2026-10-18: --full runs readbw / cuda_ctx_probe / bwtest / handoff_probe (tools/hwprofile/fullprobe.py) and hwprofile.calibrate refits every constant file into this machine's store - FOUND_ISSUES M2]: hwbench (DRAM / PCIe / VRAM / compute / launch), dram_read_vs_threads (build/readbw),
   cpu_expert_kernel, cpu_gpu_handoff -> "measured" records with provenance and conditions.
 - resolve(): the profile whose identity + software + policy key matches the detected machine; a changed machine or
   changed calibration conditions -> refused (stale), never silently reused.

@@ -61,44 +61,43 @@ def quantize_rows(w: torch.Tensor, method: str, group: int, fmt: str = "symmetri
     rows, k = w.shape
     wg = w.float().view(rows, k // group, group)
     lo, hi = wg.amin(-1), wg.amax(-1)
+    # one trial per candidate ratio: (squared error, scale, offset or None, codes); metadata is rounded to fp16 before
+    # the codes are derived, so the CPU simulation and CUDA see these exact values
     if fmt == "symmetric":
         base = torch.maximum(hi.clamp_min(0) / 7.0, (-lo).clamp_min(0) / 8.0).clamp_min(1e-8)
-    else:
-        center, half_range = (hi + lo) * 0.5, (hi - lo) * 0.5
-    candidates = RATIOS if method == "mse" else RATIOS[:1]
-    best_err = None
-    best_scale = None
-    best_q = None
-    best_idx = torch.zeros_like(lo, dtype=torch.uint8)
-    for ri, ratio in enumerate(candidates):
-        # Round metadata before deriving codes: CPU simulation and CUDA see these exact FP16 values.
-        if fmt == "symmetric":
+
+        def trial_sym(ratio):
             scale = (base * ratio).half().float().clamp_min(2 ** -24)
-            offset = None
             q = torch.round(wg / scale.unsqueeze(-1)).clamp(-8, 7)
             rec = q * scale.unsqueeze(-1)
-        else:
+            return ((rec - wg) ** 2).sum(-1), scale, None, q
+        trial = trial_sym
+    else:
+        center, half_range = (hi + lo) * 0.5, (hi - lo) * 0.5
+
+        def trial_asym(ratio):
             low = (center - half_range * ratio).half().float()
             high = center + half_range * ratio
             scale = ((high - low) / 15.0).half().float().clamp_min(2 ** -24)
-            offset = low
-            q = torch.round((wg - offset.unsqueeze(-1)) / scale.unsqueeze(-1)).clamp(0, 15)
-            rec = q * scale.unsqueeze(-1) + offset.unsqueeze(-1)
-        err = ((rec - wg) ** 2).sum(-1)
-        if best_err is None:
-            best_err, best_scale, best_q = err, scale, q
-            best_offset = offset
-        else:
-            better = err < best_err
-            best_err = torch.where(better, err, best_err)
-            best_scale = torch.where(better, scale, best_scale)
-            best_q = torch.where(better.unsqueeze(-1), q, best_q)
-            if fmt == "asymmetric":
-                best_offset = torch.where(better, offset, best_offset)
-            best_idx = torch.where(better, torch.full_like(best_idx, ri), best_idx)
+            q = torch.round((wg - low.unsqueeze(-1)) / scale.unsqueeze(-1)).clamp(0, 15)
+            rec = q * scale.unsqueeze(-1) + low.unsqueeze(-1)
+            return ((rec - wg) ** 2).sum(-1), scale, low, q
+        trial = trial_asym
+    candidates = RATIOS if method == "mse" else RATIOS[:1]
+    best_err, best_scale, best_offset, best_q = trial(candidates[0])
+    best_idx = torch.zeros_like(lo, dtype=torch.uint8)
+    for ri, ratio in enumerate(candidates[1:], start=1):
+        err, scale, offset, q = trial(ratio)
+        better = err < best_err
+        best_err = torch.where(better, err, best_err)
+        best_scale = torch.where(better, scale, best_scale)
+        best_q = torch.where(better.unsqueeze(-1), q, best_q)
+        if offset is not None and best_offset is not None:  # asymmetric
+            best_offset = torch.where(better, offset, best_offset)
+        best_idx = torch.where(better, torch.full_like(best_idx, ri), best_idx)
     stored = best_q + 8 if fmt == "symmetric" else best_q
     codes = stored.to(torch.int32).view(rows, k).t().contiguous()
-    offsets = best_offset.half().t().contiguous() if fmt == "asymmetric" else None
+    offsets = best_offset.half().t().contiguous() if best_offset is not None else None
     return codes, best_scale.half().t().contiguous(), offsets, best_err, best_idx
 
 

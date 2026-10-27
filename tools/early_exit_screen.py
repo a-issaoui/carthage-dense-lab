@@ -83,6 +83,7 @@ def main() -> None:
                if lm.get("has_offsets") else None)
     norm = cbin.tensor_from_cbin(mm, header, blob, "final_norm").cuda().contiguous()
 
+    model_sha256 = cbin.sha256(args.model)  # each --eval dump set must come from this model
     domains = {}
     for spec in args.eval:
         name, sep, raw_dir = spec.partition("=")
@@ -90,7 +91,7 @@ def main() -> None:
             ap.error(f"bad --eval {spec!r}")
         directory = Path(raw_dir)
         directory = (ROOT / directory).resolve() if not directory.is_absolute() else directory.resolve()
-        manifest = cbin.checked_manifest(directory)
+        manifest = cbin.checked_manifest(directory, model_sha256)
         if Path(manifest["model"]).resolve() != args.model:
             raise RuntimeError(f"{directory}: dump model does not match --model")
         domains[name] = (directory, manifest)

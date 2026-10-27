@@ -90,11 +90,11 @@ def run(ad, adapter_name, cfg, man, workload, out, runs):
                 raise SystemExit(f"score returned {len(lp['logprob'])} positions for {len(x)} tokens")
             nll = -sum(lp["logprob"]) / len(lp["logprob"])
             am = lp.get("argmax")
-            top1 = sum(a == b for a, b in zip(am, man["smoke_argmax"])) / len(am) if am else None
+            top1 = sum(a == b for a, b in zip(am, man["smoke_argmax"], strict=True)) / len(am) if am else None
             res.update(nll=nll, ref_nll=man["smoke_mean_nll"], top1_agree=top1)
         t, toks = ad.gen(x, 32)
         check_len(toks, 32, "smoke")
-        res.update(greedy=toks, greedy8_match=sum(a == b for a, b in zip(toks[:8], man["smoke_greedy8"])),
+        res.update(greedy=toks, greedy8_match=sum(a == b for a, b in zip(toks[:8], man["smoke_greedy8"], strict=False)),
                    consumed=ad.consumed(x) if hasattr(ad, "consumed") else None)
         emit(**res)
     elif workload == "score":
@@ -121,11 +121,11 @@ def run(ad, adapter_name, cfg, man, workload, out, runs):
     elif workload in ("w2", "w2n4"):
         for n in ((4,) if workload == "w2n4" else (4, 8)):
             ps = man["w2"][:n]
-            warm, conv = steady(lambda: ad.batch(ps, TG)[0], lambda ts: agg_rate(ts, n))
+            warm, conv = steady(lambda: ad.batch(ps, TG)[0], lambda ts: agg_rate(ts, n))  # noqa: B023
             emit(kind="warmup", n=n, values=warm, converged=conv)
             for r in range(runs):
                 times, toks = ad.batch(ps, TG)
-                for q, ts in zip(toks, times):
+                for q, ts in zip(toks, times, strict=True):
                     check_len(q, TG, "w2", ts)
                 done = sorted(ts[-1] for ts in times)
                 # decode phase (step 3, Codex 23 #6 / 24 #1): from the moment EVERY request has its first token (all

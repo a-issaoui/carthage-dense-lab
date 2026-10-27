@@ -38,6 +38,7 @@ inline Nucleus nucleus(const float* l, int V, float T, float top_p) {
     for (int i = 0; i < V; ++i) { e[i] = std::exp((l[i] - mx) / T); z += e[i]; }
     std::vector<int> idx(V);
     for (int i = 0; i < V; ++i) idx[i] = i;
+    // cppcheck-suppress arrayIndexThenCheck ; a < b is the tie-break, not a bounds check
     auto better = [&](int a, int b) { return e[a] > e[b] || (e[a] == e[b] && a < b); };
     Nucleus d;
     if (top_p >= 1.f) {
@@ -115,6 +116,7 @@ inline int sample_token(const float* l, int V, float temperature, float top_p, R
     }
     w.idx.resize(V);
     for (int i = 0; i < V; ++i) w.idx[i] = i;
+    // cppcheck-suppress arrayIndexThenCheck ; a < b is the tie-break, not a bounds check
     auto better = [&](int a, int b) { return e[a] > e[b] || (e[a] == e[b] && a < b); };
     size_t n = 0;
     double keep = 0;

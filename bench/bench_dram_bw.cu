@@ -82,7 +82,7 @@ int main(int argc, char** argv) {
 
     unsigned int first = 0;
     CK(cudaMemcpy(&first, dst, sizeof(first), cudaMemcpyDeviceToHost));
-    std::printf("device=%s cc=%d.%d sms=%d memory_mib=%zu bus_bits=%d memory_clock_khz=%d\n",
+    std::printf("device=%s cc=%d.%d sms=%d memory_mib=%llu bus_bits=%d memory_clock_khz=%d\n",
                 prop.name, prop.major, prop.minor, prop.multiProcessorCount,
                 prop.totalGlobalMem / (1024ull * 1024ull), memory_bus_width,
                 memory_clock_khz);
@@ -91,7 +91,7 @@ int main(int argc, char** argv) {
                 mib, blocks, threads, iters, med_ms, p95_ms, gbps, nominal,
                 100.0 * gbps / nominal, first);
     std::printf("@json {\"device\":\"%s\",\"cc\":\"%d.%d\",\"sms\":%d,"
-                "\"memory_mib\":%zu,\"payload_mib\":%zu,\"grid\":%d,\"block\":%d,"
+                "\"memory_mib\":%llu,\"payload_mib\":%zu,\"grid\":%d,\"block\":%d,"
                 "\"iterations\":%d,\"median_ms\":%.9f,\"p95_ms\":%.9f,"
                 "\"aggregate_gbps\":%.6f,\"nominal_gbps\":%.6f,\"pct_nominal\":%.6f}\n",
                 prop.name, prop.major, prop.minor, prop.multiProcessorCount,

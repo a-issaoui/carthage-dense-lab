@@ -101,7 +101,7 @@ def decode_steps(names):
     """[(start, end)] index ranges of decode steps: from one embed launch to the next (the last one to the end);
     steps containing prefill kernels dropped."""
     st_ = [i for i, n in enumerate(names) if n.startswith("embed")]
-    bounds = list(zip(st_, st_[1:] + [len(names)]))
+    bounds = list(zip(st_, st_[1:] + [len(names)], strict=True))
     return [(a, b) for a, b in bounds if not any(n.startswith(PREFILL) for n in names[a:b])]
 
 
@@ -122,9 +122,9 @@ def nsys_step(path):
     # step wall = embed start to the next step's embed start (host gaps between graphs count); the last timed step has
     # no successor and is left out of the wall median
     starts = [rows[a][0] for a, _ in steps]
-    walls = [(n - c) / 1e3 for c, n in zip(starts, starts[1:])]
+    walls = [(n - c) / 1e3 for c, n in zip(starts, starts[1:], strict=False)]
     a, b = steps[-1]
-    return {"names": [n for n, *_ in shape[-1]], "us": [st.median(c) for c in zip(*per)],
+    return {"names": [n for n, *_ in shape[-1]], "us": [st.median(c) for c in zip(*per, strict=True)],
             "grid": [rows[i][3] for i in range(a, b)], "block": [rows[i][4] for i in range(a, b)],
             "regs": [rows[i][5] for i in range(a, b)], "steps": len(steps), "wall_us": st.median(walls)}
 
@@ -233,7 +233,7 @@ def report(out):
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["capture"] and len(a) in (4, 5):
-        capture(*a[1:])
+        capture(a[1], a[2], a[3], *(Path(m) for m in a[4:]))
     elif a[:1] == ["report"] and len(a) == 2:
         report(a[1])
     else:

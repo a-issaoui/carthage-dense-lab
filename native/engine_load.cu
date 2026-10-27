@@ -538,7 +538,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         const size_t kw = (size_t)embed_.k / 4, kg = (size_t)embed_.k / embed_.group;
         al((void**)&emb_qw_dev_, R * kw * 4); al((void**)&emb_sc_dev_, R * kg * 2); al((void**)&emb_iota_, R * 4);
         std::vector<int32_t> io(R);
-        for (int i = 0; i < R; ++i) io[i] = i;
+        for (size_t i = 0; i < R; ++i) io[i] = (int32_t)i;
         CK(cudaMemcpy(emb_iota_, io.data(), R * 4, cudaMemcpyHostToDevice));
         CK(cudaMallocHost(&emb_qw_stage_, R * kw * 4));
         CK(cudaMallocHost(&emb_sc_stage_, R * kg * 2));

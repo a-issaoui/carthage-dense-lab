@@ -6,7 +6,7 @@ Recipe JSON: {"<proj>" | "<layer>.<proj>" | "*": "keep" | "NAME" (a --files entr
 "w6" | "w5"}. Most specific key wins. "keep" copies the base linear byte for byte (e.g. the engine's W8 V).
 A W5 / W6 linear is stored as a W4 qweight of the low 4 bits + "qhigh" [K/64 * HW, N] int32 (the high bits; layout in
 kernels/carthage_qlinear_hb.cu) + scales / offsets. The head "w6" / "w5" is round-to-nearest, asymmetric, group 64, of
-the source model's fp embedding (tied models: the same table serves the lookup), as tools/recipe_sim.py simulates it.
+the source model's fp embedding (tied models: the same table serves the lookup), as gpu:tools/recipe_sim.py simulated it.
 
     python3 tools/make_hb_cbin.py BASE.cbin OUT.cbin --files a5=models/gptq/...safetensors --recipe '{"*":"a5","head":"w6"}'
 """
@@ -46,7 +46,7 @@ def pack_high(q: torch.Tensor, bits: int) -> torch.Tensor:
 
 
 def rtn_codes(W: torch.Tensor, bits: int, group: int = 64):
-    """W [N, K] fp -> (codes [K, N] uint8, scales [K/g, N] fp16, offsets [K/g, N] fp16), as recipe_sim.rtn."""
+    """W [N, K] fp -> (codes [K, N] uint8, scales [K/g, N] fp16, offsets [K/g, N] fp16), as gpu:tools/recipe_sim.py's rtn."""
     N, K = W.shape
     L = 2 ** bits - 1
     Wg = W.float().t().reshape(K // group, group, N)
@@ -191,7 +191,7 @@ def main():
                 raise SystemExit(f"source embedding {tuple(W.shape)} does not match the base head [n, k]")
             q, s, o = rtn_codes(W, hb)
             replaced["lm_head"] = (hb, q, s, o, 64)
-    for name, t in h["tensors"].items():
+    for name in h["tensors"]:
         lname = name.rsplit(".", 1)[0]
         if lname in replaced:
             if name.endswith(".qweight"):  # write the replacement linear once, at the position of its qweight

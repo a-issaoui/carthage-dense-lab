@@ -38,15 +38,17 @@ def session_tokens(ps, n):
     """Certified reference: `carthage-native session` G (greedy), one process for all prompts."""
     p = subprocess.Popen([NATIVE, "session", CBIN, "1", str(MAX_LEN)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, text=True)
-    assert p.stdout.readline().strip() == "READY"
+    stdin, stdout = p.stdin, p.stdout
+    assert stdin is not None and stdout is not None
+    assert stdout.readline().strip() == "READY"
     out = []
     for ids in ps:
-        p.stdin.write(f"G {n} " + " ".join(map(str, ids)) + "\n")
-        p.stdin.flush()
-        while "tok" not in (r := json.loads(p.stdout.readline())):  # the gate sets CARTHAGE_GATE_DIGEST=1: each request
+        stdin.write(f"G {n} " + " ".join(map(str, ids)) + "\n")
+        stdin.flush()
+        while "tok" not in (r := json.loads(stdout.readline())):  # the gate sets CARTHAGE_GATE_DIGEST=1: each request
             pass                                                      # then also prints a {"logits_fnv64"} line (#54)
         out.append(r["tok"])
-    p.stdin.close()
+    stdin.close()
     p.wait(60)
     return out
 
@@ -77,9 +79,9 @@ def test_greedy_equals_certified_session(eng, ref64):
     """Acceptance 1: tokens identical to the certified session, every prompt, 64 tokens, 3 repeated calls."""
     ps, ref = prompts(), ref64
     for _ in range(3):
-        for ids, r in zip(ps, ref):
+        for ids, r in zip(ps, ref, strict=True):
             got, st = gen(eng, ids, 64)
-            assert got == r, f"first difference at {next(i for i, (a, b) in enumerate(zip(got, r)) if a != b)}"
+            assert got == r, f"first difference at {next((i for i, (a, b) in enumerate(zip(got, r, strict=False)) if a != b), min(len(got), len(r)))}"
             assert st["finish"] == "length"
 
 
@@ -141,7 +143,7 @@ def test_sampled_path_near_greedy(eng):
     for ids in prompts()[:4]:
         g, _ = gen(eng, ids, 32)
         s, _ = gen(eng, ids, 32, temperature=1e-4, top_p=1.0, seed=1)
-        assert s == g, f"sampled path diverged from greedy at {next(i for i, (a, b) in enumerate(zip(s, g)) if a != b)}"
+        assert s == g, f"sampled path diverged from greedy at {next((i for i, (a, b) in enumerate(zip(s, g, strict=False)) if a != b), min(len(s), len(g)))}"
 
 
 def test_sampling_seeded(eng):

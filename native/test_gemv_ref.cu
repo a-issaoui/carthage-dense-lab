@@ -438,7 +438,7 @@ static int f2_vs_unfused(std::mt19937& rng, int* nbufs) {
                 if (K == 65536 && M > 1) continue;
                 std::vector<__half> g((size_t)M * K), u(g.size());
                 for (size_t i = 0; i < g.size(); ++i) {
-                    if (K == 65536) { const uint16_t b = (uint16_t)i; memcpy(&g[i], &b, 2); }
+                    if (K == 65536) { __half_raw b; b.x = (uint16_t)i; g[i] = b; }
                     else g[i] = __float2half(nd(rng) * 3.f);
                     u[i] = __float2half(nd(rng));
                 }

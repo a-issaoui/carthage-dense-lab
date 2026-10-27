@@ -134,7 +134,7 @@ def test_malformed_checksum_field_is_refused(tmp_path, value):
     assert r.returncode != 0 and "blob_sha256 must be 64 lowercase hex digits" in r.stderr, r.stderr[-300:]
 
 
-def raw_cbin(path, blob, header=None, header_len=None):
+def raw_cbin(path, blob, header: dict | None = None, header_len=None):
     """A minimal file: header JSON (a filler key makes it exactly header_len bytes), aligned blob."""
     header = header or {"format": 1}
     if header_len is not None:

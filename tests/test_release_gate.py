@@ -132,15 +132,15 @@ def test_gated_accepts_only_recorded_binaries(tmp_path, monkeypatch):
     for b in rg.BINS:
         (build / b).write_bytes(b"x " + b.encode())
     files = lambda: {b: rg.sha(build / b) for b in rg.BINS}
-    assert "no gated build" in rg.gated(build)
+    assert "no gated build" in (rg.gated(build) or "")
     rg.record_gated("freeze r0", "c0", {}, files())
     assert rg.gated(build) is None
     (build / "carthage-native").write_bytes(b"same kernels, other host code")
-    assert "match no gated build" in rg.gated(build)
+    assert "match no gated build" in (rg.gated(build) or "")
     rg.record_gated("check vs r0", "c1", {}, files())
     assert rg.gated(build) is None and len(json.loads((tmp_path / "gated.json").read_text())) == 2
     (build / "libcarthage_dense.so").unlink()  # one binary alone never matches
-    assert "missing" in rg.gated(build)
+    assert "missing" in (rg.gated(build) or "")
 
 
 def test_gated_ignores_rows_without_file_hashes(tmp_path, monkeypatch):
@@ -150,7 +150,7 @@ def test_gated_ignores_rows_without_file_hashes(tmp_path, monkeypatch):
     for b in rg.BINS:
         (build / b).write_bytes(b"x")
     (tmp_path / "gated.json").write_text(json.dumps([{"how": "old", "kernels": {}}]))
-    assert "match no gated build" in rg.gated(build)
+    assert "match no gated build" in (rg.gated(build) or "")
 
 
 def long_window(tmp_path, monkeypatch, n):

@@ -306,7 +306,7 @@ bool launch_mla_attention(const __half* q, const __half* cosT, const __half* sin
                           int M, int H, int DN, int DR, int DV, int R, int Tmax, float scale, bool interleave,
                           cudaStream_t st);
 
-#define HP(t) reinterpret_cast<const __half*>(t.data_ptr<at::Half>())
+#define HP(t) reinterpret_cast<const __half*>((t).data_ptr<at::Half>())
 
 // c [M, R] normed latent, kv [M, R + DR] (raw rope key at column R), cos/sin [L, DR], slot/pos [M], cache [NS, T, R + DR]
 void mla_cache_write(torch::Tensor c, torch::Tensor kv, torch::Tensor cos, torch::Tensor sin, torch::Tensor slot,

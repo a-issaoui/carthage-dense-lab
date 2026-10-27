@@ -46,7 +46,7 @@ def main() -> None:
     cfg = header["config"]
     nl, hidden, vocab = int(cfg["layers"]), int(cfg["hidden"]), int(cfg["vocab"])
     layers = list(range(nl)) if args.layers == "all" else [int(x) for x in args.layers.split(",")]
-    manifest = vcal.checked_manifest(args.dumps)
+    manifest = vcal.checked_manifest(args.dumps, vcal.sha256(args.model))  # the dumps must come from this model
     results = []
     for layer in layers:
         x = vcal.layer_states(args.dumps, manifest, layer, hidden, vocab).cuda().contiguous()

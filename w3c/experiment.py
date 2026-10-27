@@ -78,6 +78,8 @@ def main():
     for score in ("weight", "random"):
         for fr in FRACTIONS[1:]:
             c = Q.build_correction(W, W3, ex2, fr, "int8", score)
+            if c is None:  # round(fr * K) == 0: no column to correct at this width
+                raise SystemExit(f"fraction {fr} selects no column of K {W.shape[1]}")
             We = W3.clone()
             We[:, c.idx] += c.R
             add(f"w3_sym +{fr:.1%} int8 [{score} score]", f"control_{score}", "plain", We,

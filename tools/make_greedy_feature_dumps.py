@@ -199,7 +199,7 @@ def main() -> None:
             raise RuntimeError("target-greedy generation was not deterministic across fresh processes")
 
     commands, dumps, sequences = [], [], []
-    for local_index, (source_index, prompt, continuation) in enumerate(zip(indices, prompts, continuations)):
+    for local_index, (source_index, prompt, continuation) in enumerate(zip(indices, prompts, continuations, strict=True)):
         if len(continuation) != generated + 1 or any(token >= vocab for token in continuation):
             raise RuntimeError("native continuation length/vocabulary validation failed")
         target = out / f"w{local_index}.bin"
@@ -213,7 +213,7 @@ def main() -> None:
             (out / f"w{local_index}.stderr.txt").write_text(completed.stderr)
         captured_tokens = [int(value) for value in token_target.read_text().split()]
         if captured_tokens != continuation:
-            mismatch = next((i for i, (left, right) in enumerate(zip(captured_tokens, continuation))
+            mismatch = next((i for i, (left, right) in enumerate(zip(captured_tokens, continuation, strict=False))
                              if left != right), min(len(captured_tokens), len(continuation)))
             raise RuntimeError(f"greedydump diverged from production w1 at generated token {mismatch}")
         validation = validate_dump(target, generated, config)

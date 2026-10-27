@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Literal, overload
 
 import numpy as np
 
@@ -154,12 +155,18 @@ def run(tag: str, cbin: Path, split: str) -> None:
     print(metrics_path.read_text(), end="")
 
 
+@overload
+def metrics(tag: str, split: str, cbin: str | Path | None = None, *,
+            per_item: Literal[False] = False) -> dict[str, float]: ...
+@overload
+def metrics(tag: str, split: str, cbin: str | Path | None = None, *,
+            per_item: Literal[True]) -> tuple[dict[str, float], dict[tuple[str, int], int], np.ndarray]: ...
 def metrics(tag: str, split: str, cbin: str | Path | None = None, *, per_item: bool = False):
+    """Aggregates of a scored run; per_item also returns each task item's correctness and the LM window NLLs."""
     run_path = OUT / f"{tag}_{split}.run.json"
     record = json.loads(run_path.read_text()) if run_path.is_file() else {}
-    if cbin is None:
-        cbin = json.loads(require(run_path, "run metadata").read_text())["cbin"]
-    family = model_family(cbin)
+    src: str | Path = cbin if cbin is not None else json.loads(require(run_path, "run metadata").read_text())["cbin"]
+    family = model_family(src)
     meta_path = require(OUT / f"items_{family}_{split}.meta.json", "item metadata")
     # scores are paired with the CURRENT item metadata: refuse items rebuilt since the run (older records lack the hash)
     if record.get("meta_sha256") not in (None, file_sha256(meta_path)):
@@ -173,7 +180,7 @@ def metrics(tag: str, split: str, cbin: str | Path | None = None, *, per_item: b
     lm: list[float] = []
     lambada: list[int] = []
     item_results: dict[tuple[str, int], int] = {}
-    for (task, index, _choice, label), row in zip(metadata, score_rows):
+    for (task, index, _choice, label), row in zip(metadata, score_rows, strict=True):
         if len(row) not in (3, 4):  # CARTHAGE_GATE_DIGEST=1 appends a logits digest column
             raise ValueError(f"{tag}_{split}: score row with {len(row)} columns")
         logprob, ntokens, greedy = float(row[0]), int(row[1]), int(row[2])
@@ -190,7 +197,7 @@ def metrics(tag: str, split: str, cbin: str | Path | None = None, *, per_item: b
         accuracies.setdefault(task, []).append(correct)
         item_results[(task, index)] = correct
 
-    result = {"lm_nll": float(np.mean(lm)), "lm_windows": len(lm)}
+    result: dict[str, float] = {"lm_nll": float(np.mean(lm)), "lm_windows": len(lm)}
     if choices or lambada:
         result.update({"arc": float(np.mean(accuracies["arc"])),
                        "hellaswag": float(np.mean(accuracies["hellaswag"])),
