@@ -18,6 +18,7 @@ harness; nothing in that tree is modified or imported at run time.
 | `reports/baselines/reference/qwen3-0.6b/{manifest,reference}.*` | `results/phase3/reference/qwen3-0.6b/` | the LONG passages added |
 | `engines.py` | `bench/phase3/engines.py` | the engines and artifacts of this comparison |
 | `gsm8k.py`, `analyze.py` | new | GSM8K through every engine; result tables |
+| `tier_claims.py` | new | the GATES section 3 tier table (`reports/baselines/tier_claims.json`) |
 
 Guards added after the 2026-10-26 Codex red-team (`reports/redteam/2026-10-26.md`, tests in
 `tests/test_baselines_harness.py`): the driver runs in its own session and the whole session is killed after every
@@ -74,7 +75,8 @@ python3 run.py ENGINE qwen3-0.6b w1 TAG 'CONFIG_JSON' 3     # also wlong:2048, w
 python3 score_llamacpp.py ../../third_party/llama.cpp/build/bin GGUF qwen3-0.6b ../../reports/baselines/ppl/NAME.json -ngl 99
 python3 score_carthage.py CBIN qwen3-0.6b ../../reports/baselines/ppl/carthage.json KEY=VALUE ...
 python3 run.py vllm qwen3-0.6b score TAG '{}' && python3 ppl_from_score.py RUN/driver.jsonl qwen3-0.6b ../../reports/baselines/ppl/vllm.json
-python3 gsm8k.py score OUT.json RUN_DIR [RUN_DIR ...]
+python3 gsm8k.py score OUT.json RUN_DIR [RUN_DIR ...]         # --set D for the confirmatory set (gsm8k_d.sh runs it)
+python3 tier_claims.py
 python3 analyze.py
 ```
 
