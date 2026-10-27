@@ -33,6 +33,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from runtime.qlinear import pack_w4, unpack_w4  # noqa: E402
 
+sys.path.insert(0, str(ROOT / "tools"))
+from cbin_checksum import seal  # noqa: E402
+
 ALIGN = 256
 RATIOS = (1.0, 0.98, 0.96, 0.94, 0.92, 0.90, 0.87, 0.84, 0.80, 0.76)
 
@@ -245,6 +248,7 @@ def main() -> None:
         fo.truncate(out_blob0 + offset)
         fo.flush()
         os.fsync(fo.fileno())
+    seal(str(tmp))  # the base header's checksum describes the base blob
     os.replace(tmp, args.out)
     mm.close()
     fb.close()

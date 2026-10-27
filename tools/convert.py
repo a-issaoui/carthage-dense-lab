@@ -25,6 +25,8 @@ import sys
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cbin_checksum import seal  # noqa: E402
 from runtime.engine import ROT_SITES, SUPPORTED_ARCHS, CarthageEngine, Layer, QLinear, ir_lowering  # noqa: E402
 
 ALIGN = 256
@@ -150,6 +152,7 @@ def main():
             f.seek(base + table[name]["offset"])
             f.write(t.view(torch.uint8).numpy().tobytes() if t.dtype != torch.uint8 else t.numpy().tobytes())
         f.truncate(base + off)
+    seal(a.out + ".tmp")
     os.replace(a.out + ".tmp", a.out)
     print(f"wrote {a.out}: {len(tensors)} tensors, {off / 2**20:.1f} MB of blobs, header {len(header)} B")
 

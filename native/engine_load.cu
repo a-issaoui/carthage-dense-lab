@@ -37,6 +37,21 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     // docs/FORMAT.md: format 1 is the only layout this reader knows; a later one is refused, not misread
     if (!h.has("format") || h["format"].kind != cj::Value::Num || h["format"].i() != 1)
         throw std::runtime_error(".cbin header: format must be 1 (docs/FORMAT.md)");
+    // mandatory features beyond the format-1 baseline: this reader implements none, so every listed one is refused by
+    // name instead of being ignored and misread
+    if (h.has("requires")) {
+        if (h["requires"].kind != cj::Value::Arr) throw std::runtime_error(".cbin header: requires must be a list");
+        for (auto& r : h["requires"].arr)
+            throw std::runtime_error(".cbin header: unsupported required feature " +
+                                     (r.kind == cj::Value::Str ? "'" + r.str + "'" : std::string("(not a string)")));
+    }
+    // the payload checksum is checked by `carthage-native verify`, not on this start path; its form is checked here
+    if (h.has("blob_sha256")) {
+        const cj::Value& s = h["blob_sha256"];
+        if (s.kind != cj::Value::Str || s.str.size() != 64 ||
+            s.str.find_first_not_of("0123456789abcdef") != std::string::npos)
+            throw std::runtime_error(".cbin header: blob_sha256 must be 64 lowercase hex digits");
+    }
     const cj::Value& c = h["config"];
     cfg_.model_type = c["model_type"].s();
     cfg_.hidden = c["hidden"].i32(); cfg_.heads = c["heads"].i32(); cfg_.kv_heads = c["kv_heads"].i32();

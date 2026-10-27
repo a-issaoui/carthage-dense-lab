@@ -23,6 +23,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from runtime.qlinear import pack_w4  # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cbin_checksum import seal  # noqa: E402
+
+
 ALIGN = 256
 PROJ = {"q": "self_attn.q_proj", "k": "self_attn.k_proj", "v": "self_attn.v_proj", "o": "self_attn.o_proj",
         "gate": "mlp.gate_proj", "up": "mlp.up_proj", "down": "mlp.down_proj"}
@@ -224,6 +228,7 @@ def main():
             fo.seek(base + table[name]["offset"])
             fo.write(b)
         fo.truncate(base + off)
+    seal(a.out + ".tmp")  # the base header's checksum describes the base blob
     os.replace(a.out + ".tmp", a.out)
     wbytes = sum(t["nbytes"] for n, t in table.items() if n.split(".")[-1] in ("qweight", "qhigh", "scales", "offsets"))
     print(f"wrote {a.out}: {len(table)} tensors, {off / 2**20:.1f} MB blobs, linear weight bytes {wbytes / 1e6:.1f} MB")
