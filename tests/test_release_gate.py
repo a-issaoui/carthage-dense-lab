@@ -55,23 +55,49 @@ def test_freeze_refuses_unsafe_tags(tag):
         rg.freeze(tag)
 
 
-def test_release_refuses_a_modified_frozen_binary(tmp_path, monkeypatch):
-    monkeypatch.setattr(rg, "RELEASES", tmp_path)
-    d = tmp_path / "r0"
-    d.mkdir()
+def fake_release(tmp_path, monkeypatch):
+    monkeypatch.setattr(rg, "RELEASES", tmp_path / "releases")
+    monkeypatch.setattr(rg, "REPORTS", tmp_path / "reports")
+    monkeypatch.setattr(rg, "ROOT", tmp_path)
+    d = tmp_path / "releases/r0"
+    d.mkdir(parents=True)
+    (tmp_path / "reports").mkdir()
     for b in rg.BINS:
         (d / b).write_bytes(b"binary " + b.encode())
-    (d / "manifest.json").write_text(json.dumps({"files": {b: rg.sha(d / b) for b in rg.BINS}, "kernels": {},
-                                                 "frozen": "2026-10-27T00:00:00"}))
+    man = json.dumps({"files": {b: rg.sha(d / b) for b in rg.BINS}, "kernels": {}, "frozen": "2026-10-27T00:00:00"})
+    (d / "manifest.json").write_text(man)
+    (tmp_path / "reports/r0.json").write_text(man)
+    return d
+
+
+def test_release_refuses_a_modified_frozen_binary(tmp_path, monkeypatch):
+    d = fake_release(tmp_path, monkeypatch)
     rg.release("r0")
     (d / "carthage-native").write_bytes(b"tampered")
     with pytest.raises(SystemExit, match="modified"):
         rg.release("r0")
 
 
+def test_release_refuses_a_rewritten_local_manifest(tmp_path, monkeypatch):
+    d = fake_release(tmp_path, monkeypatch)
+    (d / "carthage-native").write_bytes(b"tampered")
+    m = json.loads((d / "manifest.json").read_text())
+    m["files"]["carthage-native"] = rg.sha(d / "carthage-native")
+    (d / "manifest.json").write_text(json.dumps(m))
+    with pytest.raises(SystemExit, match="committed"):
+        rg.release("r0")
+
+
+def test_freeze_refuses_a_tag_with_a_committed_manifest(tmp_path, monkeypatch):
+    fake_release(tmp_path, monkeypatch)
+    import shutil
+    shutil.rmtree(tmp_path / "releases/r0")  # a fresh checkout: releases/ is not committed
+    with pytest.raises(SystemExit, match="frozen once"):
+        rg.freeze("r0")
+
+
 def test_freeze_refuses_an_existing_tag(tmp_path, monkeypatch):
-    monkeypatch.setattr(rg, "RELEASES", tmp_path)
-    (tmp_path / "r0").mkdir()
+    fake_release(tmp_path, monkeypatch)
     with pytest.raises(SystemExit, match="frozen once"):
         rg.freeze("r0")
 
@@ -100,3 +126,5 @@ def test_gated_accepts_only_recorded_kernel_sets(tmp_path, monkeypatch):
     assert "match no gated build" in rg.gated(build)
     rg.record_gated("check vs r0", "c1", {b: rg.kernels_digest(h) for b, h in kernels.items()})
     assert rg.gated(build) is None and len(json.loads((tmp_path / "gated.json").read_text())) == 2
+    (build / "libcarthage_dense.so").unlink()  # one binary alone never matches
+    assert "missing" in rg.gated(build)
