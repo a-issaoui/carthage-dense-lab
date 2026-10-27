@@ -24,6 +24,7 @@ then pass the quality gates (docs/GATES.md) instead, which this tool does not ru
     python3 tools/release_gate.py freeze TAG                  # releases/TAG/ (local, not committed) + reports/release/TAG.json
     python3 tools/measuring_lock.py run -- python3 tools/release_gate.py check TAG [--sanitize]
     python3 tools/release_gate.py kernels [TAG]               # build/'s kernels vs the release (rc 1 if any differ)
+    python3 tools/measuring_lock.py run -- python3 tools/release_gate.py sanitize [--tool T ...]   # `make sanitize`
 
 A freeze and every PASS append the build's kernel digests to reports/release/gated.json; `gated()` is what the
 baseline harness (bench/baselines/run.py) checks before timing Carthage.
@@ -288,14 +289,14 @@ def run_group(argv, env, timeout):
     return subprocess.CompletedProcess(argv, p.returncode, out, err)
 
 
-def sanitize(exe, tmp):
+def sanitize(exe, tmp, tools=SANITIZERS):
     """Compute Sanitizer on the candidate: {tool/case: 'clean' | error text}. racecheck and synccheck run ~100x slower
     than memcheck, so they take a 256-token prompt (still > 16 rows: GEMM prefill, several attention tiles)."""
     res = {}
     first = (LONG / "items_wt2.txt").read_text().splitlines()[0].split()
     if len(first) < 2048 + 8:
         raise SystemExit(f"{LONG / 'items_wt2.txt'}: the first window has {len(first)} tokens, the sanitizer needs 2,056")
-    for tool in SANITIZERS:
+    for tool in tools:
         n = 2048 if tool in ("memcheck", "initcheck") else 256
         long_ids = tmp / f"long_ids_{n}.txt"
         long_ids.write_text(" ".join(first[:n]) + " | " + " ".join(first[n:n + 8]) + "\n")
@@ -361,6 +362,8 @@ def main():
     p.add_argument("--sanitize", action="store_true")
     p.add_argument("--candidate", type=Path, default=ROOT / "build", help="directory holding the candidate's binaries")
     sub.add_parser("kernels").add_argument("tag", nargs="?")
+    p = sub.add_parser("sanitize", help="Compute Sanitizer on build/carthage-native alone (no release needed)")
+    p.add_argument("--tool", action="append", choices=SANITIZERS, help="repeatable; default: all four")
     a = ap.parse_args()
     if a.cmd == "freeze":
         freeze(a.tag)
@@ -372,6 +375,10 @@ def main():
         return 1 if kd else 0
     if not os.environ.get("CARTHAGE_GPU_LOCK_HELD"):
         raise SystemExit("run under the measuring lock: python3 tools/measuring_lock.py run -- ...")
+    if a.cmd == "sanitize":
+        with tempfile.TemporaryDirectory() as t:
+            res = sanitize(ROOT / "build/carthage-native", Path(t), tuple(a.tool or SANITIZERS))
+        return 0 if all(v == "clean" for v in res.values()) else 1
     return check(a.tag, a.sanitize, a.candidate.resolve())
 
 
