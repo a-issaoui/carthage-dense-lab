@@ -22,6 +22,7 @@ All multi-byte values in the header prefix and the blob are little-endian. `L` m
 {"format": 1, "source": "...", "config": {...},
  "linears": {name: {"bits", "group", "n", "k", "has_offsets", "has_bias"}},
  "tensors": {name: {"offset", "nbytes", "dtype", "shape"}},
+ "blob_sha256": "<64 hex>", "requires": [],      (both optional)
  ...optional provenance blocks (ir, recipe_*), ignored by the runtime}
 ```
 
@@ -31,6 +32,17 @@ All multi-byte values in the header prefix and the blob are little-endian. `L` m
   `hidden` and `intermediate` multiples of 64, `heads % kv_heads == 0`, a supported `head_dim` (32, 64, 96, 128,
   160, 192 or 256), a supported `model_type`, and finite float options. When `windows` is present it has one entry per layer. `moe_layers`, `bos_token_id` and `eos_token_ids` are
   for the Python side and are only compared, never used as an index.
+- **`blob_sha256`** (optional): the SHA-256, lowercase hex, of every byte from the start of the blob region to the end
+  of the file. The loader checks only its form (a malformed value is refused); `carthage-native verify FILE` (no GPU,
+  no Python) and `python3 tools/cbin_checksum.py verify FILE` recompute it: exit 0 match, 1 mismatch, 2 absent. It is
+  not checked on the serving start path (hashing a 0.6B file takes about a second). Every writer seals its output
+  with `tools/cbin_checksum.py`'s `seal()`, which recomputes it from the bytes on disk, so a header copied from a base
+  file never carries the base's checksum. Files written before this field existed have none and are reported
+  unverified, not rejected.
+- **`requires`** (optional): a list of named features a reader must implement to read the file correctly. A format-1
+  reader implements none beyond the baseline this page describes, so it refuses any listed entry by name
+  (`unsupported required feature 'x'`); an empty list or no key loads. A writer that adds a feature an old reader would
+  silently misread lists it here; a feature an old reader can ignore goes in an optional key, which readers ignore.
 - **`tensors`**: `offset` is relative to the start of the blob region.
 - **`linears`**: one entry per quantised matrix (`n` outputs, `k` inputs). Its tensors are
   `{name}.qweight`, `.scales`, and optionally `.offsets`, `.bias` and (W5 / W6) `.qhigh`.
@@ -54,12 +66,20 @@ All multi-byte values in the header prefix and the blob are little-endian. `L` m
 The JSON reader (`native/json.h`) caps nesting at 64, rejects duplicate keys and malformed `\u` escapes, and reads
 integers exactly (a 1.5 or a value outside int range is an error, not a truncation).
 
-## Not in version 1 (ROADMAP V3, open)
+## Golden file and compatibility tests
 
-- **Payload checksum**: nothing detects a weight byte that changed inside a well-formed file. Planned: a
-  `"blob_sha256"` header field checked at load time (or by a separate verify command, so the multi-second hash is off
-  the serving start path).
-- **Mandatory-feature list**: features are inferred from the config and tensor names. Planned: a `"requires"` list
-  the reader checks against what it implements, so an unknown feature is refused by name.
-- **Golden files and compatibility tests**: a small committed file per format revision, with old-reader / new-writer
-  tests. The fuzzer covers corruption, not compatibility.
+`tests/golden/v1/qwen3-tiny.cbin` (310 KB) is a tiny seeded Qwen3-style model (vocab 512, hidden 128, 2 layers,
+head_dim 64; random weights) written by `tools/make_golden.py` through `tools/convert.py` (W4 g64, W8 V) and
+`tools/make_hb_cbin.py` (W6 tied head, the qhigh layout). `expected.json` records the file's SHA-256 and what the
+native reader computes on it (llscore lines with logits digests, 16 greedy steps for 4 users with the logits digest)
+under the defaults, the recommended launch flags and the INT8-V cache, per GPU architecture. `tests/test_format_golden.py`
+checks that
+
+- today's reader reproduces those outputs bit-exactly on the committed file (old file, new reader);
+- today's writers rebuild the committed bytes exactly (a writer change that alters format-1 bytes fails here: bump the
+  format or re-record with a written reason);
+- the checksum tools agree and catch one changed bit; an unknown optional key is ignored; `requires` entries and a
+  malformed checksum are refused.
+
+A new format revision adds `tests/golden/v2/` and keeps v1, so the v2 reader is still tested on v1 files. The outputs
+are recorded on the GTX 1650 (sm_75); another architecture needs its own recorded row (ROADMAP H).
