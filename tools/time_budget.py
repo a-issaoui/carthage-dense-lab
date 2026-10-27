@@ -62,7 +62,8 @@ def report(d):
                     sys.exit(f"{lj}: holds B {cap['B']} ctx {cap['ctx']}, not this cell")
                 same.add(json.dumps([cap["binary_sha256"], cap["model_sha256"],
                                      {k: v for k, v in cap["env"].items() if k not in ("CARTHAGE_CTX", "CARTHAGE_MAX_LEN")}],
-                                    sort_keys=True))                kv = "KV8V" if r["capture"]["env"].get("CARTHAGE_KV8V") == "auto" and c + 64 >= 2048 else "FP16"
+                                    sort_keys=True))
+                kv = "KV8V" if r["capture"]["env"].get("CARTHAGE_KV8V") == "auto" and c + 64 >= 2048 else "FP16"
                 busy = r["busy_us"]
                 gs = {}
                 for g in r["groups"]:
