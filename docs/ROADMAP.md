@@ -201,11 +201,6 @@ L2 1,080 GB/s; fp32 FMA 2.49 TFLOPS, half2 6.15; DP4A 9.74 TOPS sustained; graph
   (`GRAPH_MAX_ROWS` is 8 though the GEMV supports 16; watch the +17% step at the MM=4 -> 8 tile change), (c) a
   batched fused head + argmax (head at 38% DRAM at 16 rows), (d) attention fusion last (batched attention already at
   87% DRAM). Targets quoted against the per-context KV byte ceiling; KV8V matters most at batch ≥ 4 and ≥ 1K.
-- **S6. Prompt-lookup speculation now, opt-in:** the `lookup` CLI mode exists; measure it on the imported workload
-  (`reports/imported/gpu-deea3db/sp1/`: historical 0.6B code edit x2.19, quote x2.08, JSON x1.31, summarise x1.11,
-  chat x1.00 with 45/45 exact). Ship per request, opt-in, after V2 settles the KV8V exactness contract. It
-  becomes a default only after a preregistered representative workload mix (chat included), the exactness
-  contract, a p95 latency gate and a confirmation session all pass.
 - **S7. Fewer bytes:** via Q4.
 
 ## 6. Track P — serving
@@ -366,3 +361,4 @@ Phases 0-1 are mostly GPU time (gates take hours); engineering for the next phas
 | 2026-10-27 | Static analysis added at the user's direction (zero warnings, zero analyzer issues is a standing rule): `make lint` (ruff F / E9 / bugbear / pylint errors; pyright basic with errors and warnings at zero (510 fixed, the baseline deleted; four tools crashed on a changed signature, six asserts consumed input under `python -O`, four tools that could not run here removed); an AST rule against side-effecting asserts; `-Wall -Wextra -Wshadow=local -Werror` on every host and nvcc compile; clang-tidy + cppcheck on every tracked host `.cpp` (incl. the PyTorch bindings) via a Bear-recorded `compile_commands.json`; ASan + UBSan CPU tests), run by `make test` and the pre-commit hook | `reports/redteam/2026-10-27.md`, `README.md` |
 | 2026-10-27 | Q1 closed: `tools/cbin_sim.py` (the artifact's own weights in a PyTorch emulation of the engine; validated at -0.010% vs native `llscore`, limit 0.5%). P06 loses +5.10% perplexity to fp16 (49.7 mnats / token): LM head 22.8%, down 21.3%, up 21.1%, o / k 9.7% each, gate / v ~7%, q 5.9%, activations 2.4%, embedding 0.6%; the 13 g128 gate / up layers 15.7%, the 13 W4 V layers 3.9%. `dequantize_weight` now refuses W5 / W6 (it read them as W8 bytes) | `reports/quality/Q1_ERROR_BUDGET.md` |
 | 2026-10-27 | Baseline report finished: ISO1 bits per weight (`tools/bpw.py`, one definition for `.cbin` and GGUF: the default streams 4.47 bpw per decode step vs Q4_K_M's 5.24, measured from Qwen's file, not the nominal ~4.85) and the W5 / W6 tiers' batch and long-context cells (`bench/baselines/tiers_cells.sh`; every tier ahead of every llama.cpp cell). Phase 0's items are done; its exit criterion's "in CI" is met by `make test` + the pre-commit hook, not a CI runner (no GPU runner exists) | `reports/baselines/RESULTS.md` |
+| 2026-10-27 | S6 closed: prompt lookup shipped opt-in per request through the C ABI (`cdense_set_lookup`, `NativeDense.stream(lookup=-8)`), exact (token-identical to plain greedy, tested at stops, budgets and the context limit). P06: quote 2.19x, code edit 2.03-2.09x, JSON 1.25x, summarise 1.10x, chat 0.99x; TTFT unchanged | `reports/speculation/S6_RESULT.md` |
