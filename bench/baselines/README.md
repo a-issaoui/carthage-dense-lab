@@ -27,6 +27,10 @@ machine cap; a configured context limit below the workload's need is refused; ar
 ctime and recorded in perplexity outputs with the scorer's hash; perplexity comes only from an accepted score run, and
 an unvalidated one is shown without a band; `make_reference.py verify` also checks the smoke, W2 and long windows.
 Every engine passed its smoke run (`runs/*/qwen3-0.6b/smoke/s1`) before its timed rows.
+From 2026-10-27 (ROADMAP V1) a Carthage row is refused unless the kernels of `build/carthage-native` and
+`build/libcarthage_dense.so` match a gated build in `reports/release/gated.json` (a frozen release, or a candidate
+that passed `tools/release_gate.py check`); `BASELINE_UNGATED=1` times it anyway and `run.json` records
+`release_gate` with the reason.
 
 The reference was re-verified on this checkout (`make_reference.py verify`): same checkpoint files, same token stream,
 perplexity 19.449896 against the stored 19.449894 (max |dNLL| 6.7e-5).
