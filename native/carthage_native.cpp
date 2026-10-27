@@ -6,6 +6,7 @@
 using carthage::fnv1a64;
 using carthage::gate_digest_on;
 #include "json.h"
+#include "sha256.h"
 #include "sampling.h"
 #include "hwtune.h"
 
@@ -19,7 +20,10 @@ using carthage::gate_digest_on;
 #include <iostream>
 #include <sstream>
 #include <thread>
+#include <fcntl.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <cuda_profiler_api.h>
 
@@ -1402,6 +1406,36 @@ static int servesim(const std::string& model, const std::string& trace, int slot
     return 0;
 }
 
+// verify model.cbin: recompute the SHA-256 of the blob region (docs/FORMAT.md) and compare it with the header's
+// blob_sha256. rc 0 match, 1 mismatch, 2 the file carries no checksum. Reads the file only (no GPU).
+static int verify(const std::string& path) {
+    int fd = open(path.c_str(), O_RDONLY);
+    if (fd < 0) throw std::runtime_error("cannot open " + path);
+    struct stat sb;
+    if (fstat(fd, &sb) != 0) { close(fd); throw std::runtime_error("cannot stat " + path); }
+    const size_t fsize = sb.st_size;
+    void* map = fsize ? mmap(nullptr, fsize, PROT_READ, MAP_PRIVATE, fd, 0) : MAP_FAILED;
+    close(fd);
+    if (map == MAP_FAILED) throw std::runtime_error("mmap failed");
+    struct MapGuard { void* p; size_t n; ~MapGuard() { munmap(p, n); } } guard{map, fsize};
+    const char* base = (const char*)map;
+    if (fsize < 16 || memcmp(base, "CBIN0001", 8) != 0) throw std::runtime_error("not a .cbin v1 file");
+    uint64_t hlen;
+    memcpy(&hlen, base + 8, 8);
+    if (hlen > fsize - 16) throw std::runtime_error("truncated .cbin header");
+    const cj::Value h = cj::parse(std::string(base + 16, hlen));
+    size_t blob_off = 16 + hlen;
+    blob_off += (256 - blob_off % 256) % 256;
+    if (blob_off > fsize) throw std::runtime_error("truncated .cbin file");
+    if (!h.has("blob_sha256")) { printf("%s: no blob_sha256 (unverified)\n", path.c_str()); return 2; }
+    const std::string want = h["blob_sha256"].s();
+    carthage::Sha256 sha;
+    sha.update(base + blob_off, fsize - blob_off);
+    const std::string got = sha.hex();
+    printf("%s: blob_sha256 %s %s\n", path.c_str(), got.c_str(), got == want ? "ok" : ("MISMATCH, header " + want).c_str());
+    return got == want ? 0 : 1;
+}
+
 // Profiling subcommands historically default to context 300, unlike decodebench's explicit context: keep the default
 // (scripts depend on it) but never silently - a profile at an unintended context is not the measured configuration.
 static int context_arg(int argc, char** argv, int i, const char* cmd) {
@@ -1413,6 +1447,7 @@ static int context_arg(int argc, char** argv, int i, const char* cmd) {
 int main(int argc, char** argv) {
     carthage::hwtune_apply(argv);  // HWT1b: L0 OpenMP settings for a direct run (one-shot re-exec)
     try {
+        if (argc >= 3 && !strcmp(argv[1], "verify")) return verify(argv[2]);
         if (argc >= 4 && !strcmp(argv[1], "test")) return test(argv[2], argv[3]);
         if (argc >= 4 && !strcmp(argv[1], "chunkcheck")) return chunkcheck(argv[2], argv[3]);
         if (argc >= 3 && !strcmp(argv[1], "rowcost")) return rowcost(argv[2], context_arg(argc, argv, 3, "rowcost"));
@@ -1483,7 +1518,7 @@ int main(int argc, char** argv) {
             return decodebench(argv[2], atoi(argv[3]), atoi(argv[4]), argc > 5 ? atoi(argv[5]) : 5);
         if (argc >= 5 && !strcmp(argv[1], "decodeprof"))
             return decodeprof(argv[2], atoi(argv[3]), atoi(argv[4]));
-        fprintf(stderr, "usage: %s test model.cbin oracle_prefix | bench model.cbin [pp] [tg]\n", argv[0]);
+        fprintf(stderr, "usage: %s verify model.cbin | test model.cbin oracle_prefix | bench model.cbin [pp] [tg]\n", argv[0]);
         return 2;
     } catch (const std::exception& e) {
         fprintf(stderr, "error: %s\n", e.what());
