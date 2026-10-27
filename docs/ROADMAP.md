@@ -143,9 +143,6 @@ modes in `gpu:docs/FOUND_ISSUES.md` and `gpu:docs/reviews/`):
 
 Ported from the historical tree with provenance lines, dense paths only.
 
-- **V1. Release gate:** `gpu:tools/gate_v2.py` core + `precheck.py` + `fast_check.py`, rebuilt around a frozen
-  release binary and the rule 4 checks; `gpu:tools/kernel_hashes.py` (+ tests) so a binary whose kernels changed
-  since the last gate cannot be timed.
 - **V4. Family correctness:** `gpu:tools/family_check.py`, `same_weights_check.py`, `tests/test_families.py`,
   `test_tiny_archs.py`, `test_rope_scaling.py`: every dense family matches transformers at W8 on prefill and decode
   before it gets a quality row (separates wiring errors from quantization error).
@@ -334,7 +331,7 @@ DP4A path kept for single-row decode.
 
 | Phase | Items | Exit criterion |
 | --- | --- | --- |
-| 0 | finish the baseline report (incl. the W5 / W6 tier rows and ISO1 bits per weight); `docs/GATES.md`; V1, V7, minimal V5; S1; Q1 (V2, V3 closed) | gate, determinism matrix and loader fuzzer in CI; gates frozen; both budgets written; the KV8V multi-row contract decided |
+| 0 | finish the baseline report (incl. the W5 / W6 tier rows and ISO1 bits per weight); `docs/GATES.md`; V7, minimal V5; S1; Q1 (V1, V2, V3 closed) | gate, determinism matrix and loader fuzzer in CI; gates frozen; both budgets written; the KV8V multi-row contract decided |
 | 1 | Q2 tiers for Qwen3-0.6B; S2; S6 lookup | C5 / C6 rows in the baseline table; lookup measured and shipped opt-in |
 | 2 | P1, P2, P7 (single-slot hardening), M0 | single-slot OpenAI server passing hardening; Qwen2.5-1.5B / 3B rows at ≤ Q4_K_M quality |
 | 3 | P3, P4, P6, P8; S5 | continuous batching measured against llama-server and vLLM under load |
@@ -371,3 +368,4 @@ Phases 0-1 are mostly GPU time (gates take hours); engineering for the next phas
 | 2026-10-26 | V3 started: loader mutation fuzzer (`tests/test_loader_fuzz.py`, ~250 cases, in `make test`) and `docs/FORMAT.md`. The fuzzer found no crash, hang or memory fault; it found 32 silently accepted corruptions (tensor dtype / shape unchecked, overlapping tensors), now refused. Open: payload checksum, `requires` feature list, golden files | fuzzer, Codex |
 | 2026-10-27 | V3 closed: optional `blob_sha256` payload checksum (`carthage-native verify`, `tools/cbin_checksum.py`; every writer seals its output), `requires` list (any entry refused by name by a format-1 reader), golden file `tests/golden/v1/qwen3-tiny.cbin` with recorded reader outputs and a byte-exact writer rebuild (`tests/test_format_golden.py`, in `make test`). Existing artifacts carry no checksum and are reported unverified, not rejected (their SHA-256 values are cited by earlier reports). The legacy `carthage_dp4a` / `carthage_qlinear` binding checks carried into V3 on 2026-10-26 were not done here and move to V7 | `docs/FORMAT.md`, `reports/redteam/2026-10-27.md` |
 | 2026-10-27 | V2 closed: `carthage-native detjoin` (staggered joins and an early leave vs each user alone, greedy tokens and fp32 logits) and `tools/determinism_matrix.py` (separate processes: restart, max_len 2,304 -> 4,096, OMP threads 1, unbound threads; per FP16 / KV8V / KV8 cache). Every axis class A except the prefill chunk path (class B, reproduces itself) | `reports/determinism/2026-10-27-matrix.md` |
+| 2026-10-27 | V1 closed: `tools/release_gate.py` (freeze a commit's binaries as release r1, manifest committed in `reports/release/`; `check` = 28 byte-identical outputs across default / recommended FP16 / KV8V / KV8 incl. detcheck, detgen, detjoin, llscore, 4K tfscore and the golden model, SASS hash of every kernel, Compute Sanitizer memcheck / initcheck / racecheck / synccheck); `bench/baselines/run.py` refuses to time a Carthage build not byte-identical to a gated one. Positive control PASS (`check-r1-1215986dda78.json`); negative control (RMSNorm eps x1.001) FAIL with 20 of 28 outputs and 145 kernels per binary differing (`check-r1-92d9e5db65ce.json`; the golden model's 8 outputs do not move under that perturbation). racecheck on a 2,048-token prefill exceeds 2 h: racecheck / synccheck use 256 tokens | `reports/release/`, `reports/redteam/2026-10-27.md` |
