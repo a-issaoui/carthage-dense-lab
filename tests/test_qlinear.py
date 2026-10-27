@@ -1,4 +1,10 @@
 """Correctness tests for the group-quantized DP4A linear kernel against an exact float reference."""
+import os
+import subprocess
+import sys
+import textwrap
+from pathlib import Path
+
 import pytest
 import torch.nn.functional as F
 import torch
@@ -284,3 +290,136 @@ def test_moe_and_mla_bindings_reject_short_operands():
         with pytest.raises(RuntimeError, match="1 <= k <= E"):
             carthage_qlinear.moe_route(hh(2, 8), hh(E, 8), k, False, 1.0)
     assert carthage_qlinear.moe_route(torch.randn(2, 8, device="cuda").half(), hh(4, 8), 2, True, 1.0)[1].shape == (2, 2)
+
+
+def test_qlinear_q_rejects_zero_k_and_n_but_keeps_empty_m():
+    """V7: K == 0 passed every shape check (group divides 0); N == 0 launched a zero-block grid."""
+    i32 = dict(dtype=torch.int32, device="cuda")
+    hh = lambda *s: torch.zeros(*s, dtype=torch.half, device="cuda")  # noqa: E731
+    with pytest.raises(RuntimeError, match="K and N must be positive"):
+        carthage_qlinear.qlinear_q(torch.zeros(2, 0, **i32), torch.ones(2, 0, device="cuda"), torch.zeros(2, 0, **i32),
+                                   torch.zeros(0, 8, **i32), hh(0, 8), None, None, 4, 64)
+    with pytest.raises(RuntimeError, match="K and N must be positive"):
+        carthage_qlinear.qlinear_q(torch.zeros(2, 16, **i32), torch.ones(2, 1, device="cuda"), torch.zeros(2, 1, **i32),
+                                   torch.zeros(8, 0, **i32), hh(1, 0), None, None, 4, 64)
+    y = carthage_qlinear.qlinear_q(torch.zeros(0, 16, **i32), torch.ones(0, 1, device="cuda"), torch.zeros(0, 1, **i32),
+                                   torch.zeros(8, 8, **i32), hh(1, 8), None, None, 4, 64)
+    assert y.shape == (0, 8)
+
+
+def test_decode_attention_rejects_zero_sizes_and_sizes_beyond_int():
+    """V7: head_dim 0, H == 0 (H % KVH == 0 holds) and an empty cache reached the launch; Tmax is cast to int."""
+    hh = lambda *s: torch.zeros(*s, dtype=torch.half, device="cuda")  # noqa: E731
+    l64 = torch.zeros(1, dtype=torch.long, device="cuda")
+    for q, k in ((hh(2, 0), hh(2, 8, 0)), (hh(0, 32), hh(1, 8, 32)), (hh(2, 32), hh(2, 0, 32))):
+        with pytest.raises(RuntimeError, match="must be positive"):
+            carthage_qlinear.decode_attention(q, k, k, l64, l64, 0.125)
+    big = hh(0, 1, 2**31, 32)  # no storage: NS == 0
+    with pytest.raises(RuntimeError, match="Tmax = 2147483648 exceeds INT_MAX"):
+        carthage_qlinear.decode_attention(hh(1, 32), big, big, l64, l64, 0.125)
+
+
+def test_in_place_bindings_reject_overlapping_outputs():
+    """V7: moe_combine accumulates into out and mla_cache_write writes cache while reading their inputs."""
+    i32 = dict(dtype=torch.int32, device="cuda")
+    Y = torch.zeros(1, 8, device="cuda")
+    with pytest.raises(RuntimeError, match="out must not overlap Y"):
+        carthage_qlinear.moe_combine(Y, torch.zeros(1, device="cuda"), torch.zeros(5, **i32), 1, Y)
+    hh = lambda *s: torch.zeros(*s, dtype=torch.half, device="cuda")  # noqa: E731
+    l64 = torch.zeros(1, dtype=torch.long, device="cuda")
+    cache = hh(1, 16, 96)
+    c = cache.view(-1)[:64].view(1, 64)  # the latent aliases the cache's first row
+    with pytest.raises(RuntimeError, match="cache must not overlap"):
+        carthage_qlinear.mla_cache_write(c, hh(1, 96), hh(16, 32), hh(16, 32), l64, l64, cache, False)
+
+
+@pytest.mark.skipif(torch.cuda.device_count() < 2, reason="device-equality checks need two CUDA devices")
+def test_bindings_reject_operands_on_another_device():
+    """V7: rms_norm, moe_route, gate_sigmoid and the MoE / MLA bindings never compared devices."""
+    hh = lambda *s, device="cuda": torch.zeros(*s, dtype=torch.half, device=device)  # noqa: E731
+    other = "cuda:1"
+    with pytest.raises(RuntimeError, match="same device"):
+        carthage_qlinear.rms_norm(hh(2, 64), hh(64, device=other), 1e-6)
+    with pytest.raises(RuntimeError, match="same device"):
+        carthage_qlinear.moe_route(hh(2, 8), hh(4, 8, device=other), 2, False, 1.0)
+    with pytest.raises(RuntimeError, match="same device"):
+        carthage_qlinear.gate_sigmoid(hh(2, 8), hh(8, device=other))
+    i32 = dict(dtype=torch.int32, device="cuda")
+    with pytest.raises(RuntimeError, match="same device"):
+        carthage_qlinear.moe_down(torch.zeros(1, 16, **i32), torch.ones(1, 1, device=other), torch.zeros(1, 1, **i32),
+                                  torch.zeros(1, 64, dtype=torch.uint8, device="cuda"), [0] * 9,
+                                  torch.zeros(5, **i32), 1, 1, 1, 64, 64, 64)
+    l64 = torch.zeros(1, dtype=torch.long, device="cuda")
+    with pytest.raises(RuntimeError, match="same device"):
+        carthage_qlinear.mla_cache_write(hh(1, 64), hh(1, 96), hh(16, 32), hh(16, 32), l64, l64,
+                                         hh(1, 16, 96, device=other), False)
+
+
+INDEX_CHECKS = """
+import pytest, torch, carthage_qlinear
+q, k = torch.zeros(1, 2, 64, dtype=torch.half, device="cuda"), torch.zeros(2, 2, 16, 64, dtype=torch.half, device="cuda")
+t = lambda v: torch.tensor([v], device="cuda")
+with pytest.raises(RuntimeError, match="slot values"):
+    carthage_qlinear.decode_attention(q, k, k, t(2), t(0), 0.125)
+with pytest.raises(RuntimeError, match="pos values"):
+    carthage_qlinear.decode_attention(q, k, k, t(1), t(16), 0.125)
+carthage_qlinear.decode_attention(q, k, k, t(1), t(15), 0.125)
+torch.cuda.synchronize()
+print("INDEX_CHECKS_OK")
+"""
+
+
+def test_opt_in_index_checks():
+    """V7: CARTHAGE_CHECK_INDICES=1 (read once per process, hence the subprocess) range-checks slot / pos; off by
+    default (the engine owns them, and the check would sync the hot path)."""
+    r = subprocess.run([sys.executable, "-c", textwrap.dedent(INDEX_CHECKS)], cwd=Path(__file__).resolve().parents[1],
+                       env=dict(os.environ, CARTHAGE_CHECK_INDICES="1"), capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0 and "INDEX_CHECKS_OK" in r.stdout, r.stdout + r.stderr
+
+
+def test_codex_round1_degenerate_and_overflowing_sizes():
+    """V7 Codex round 1: K = a.size(1) * 4 overflowed for a zero-storage a; check_moe_common accepted K == 0;
+    moe_combine P == N == 0 (and n_exp < 1 matching meta's length); mla_cache_write R == 0; moe_route H == 0;
+    gate_sigmoid h = [1, 0] or 1-D."""
+    i32 = dict(dtype=torch.int32, device="cuda")
+    hh = lambda *s: torch.zeros(*s, dtype=torch.half, device="cuda")  # noqa: E731
+    l64 = torch.zeros(1, dtype=torch.long, device="cuda")
+    with pytest.raises(RuntimeError, match="K/4 = 4611686018427387904 exceeds INT_MAX"):
+        carthage_qlinear.qlinear_q(torch.empty((0, 2**62), **i32), torch.ones(0, 1, device="cuda"),
+                                   torch.zeros(0, 1, **i32), torch.zeros(8, 8, **i32), hh(1, 8), None, None, 4, 64)
+    with pytest.raises(RuntimeError, match="K must be positive"):
+        carthage_qlinear.moe_down(torch.zeros(1, 0, **i32), torch.ones(1, 0, device="cuda"), torch.zeros(1, 0, **i32),
+                                  torch.zeros(1, 64, dtype=torch.uint8, device="cuda"), [0] * 9,
+                                  torch.zeros(5, **i32), 1, 1, 1, 64, 0, 64)
+    for Y, meta, n_exp, out in ((torch.zeros(0, 0, device="cuda"), torch.zeros(3, **i32), 1, torch.zeros(1, 0, device="cuda")),
+                                (torch.zeros(2, 8, device="cuda"), torch.zeros(1, **i32), -1, torch.zeros(1, 8, device="cuda"))):
+        with pytest.raises(RuntimeError, match="P, N and n_exp must be positive"):
+            carthage_qlinear.moe_combine(Y, torch.zeros(2, device="cuda"), meta, n_exp, out)
+    with pytest.raises(RuntimeError, match="M, R and DR must be positive"):
+        carthage_qlinear.mla_cache_write(hh(1, 0), hh(1, 32), hh(16, 32), hh(16, 32), l64, l64, hh(1, 16, 32), False)
+    with pytest.raises(RuntimeError, match="M and H must be positive"):
+        carthage_qlinear.moe_route(hh(2, 0), hh(4, 0), 2, False, 1.0)
+    for h in (hh(1, 0), hh(8)):
+        with pytest.raises(RuntimeError, match="gate_sigmoid: h must be"):
+            carthage_qlinear.gate_sigmoid(h, hh(0 if h.dim() == 2 else 8))
+
+
+def test_codex_round2_empty_caches_and_pair_lists():
+    """V7 Codex round 2: a 4-D cache with NS == 0, an mla cache with NS or T == 0, moe_gate_up / moe_down with
+    P == 0 or N == 0 (runtime/moe.py always passes P >= n_exp >= 1)."""
+    i32 = dict(dtype=torch.int32, device="cuda")
+    hh = lambda *s: torch.zeros(*s, dtype=torch.half, device="cuda")  # noqa: E731
+    l64 = torch.zeros(1, dtype=torch.long, device="cuda")
+    k = hh(0, 2, 8, 64)
+    with pytest.raises(RuntimeError, match="at least one slot"):
+        carthage_qlinear.decode_attention(hh(2, 64), k, k, l64, l64, 0.125)
+    for cache in (hh(0, 16, 96), hh(1, 0, 96)):
+        with pytest.raises(RuntimeError, match="NS, T > 0"):
+            carthage_qlinear.mla_cache_write(hh(1, 64), hh(1, 96), hh(16, 32), hh(16, 32), l64, l64, cache, False)
+    a, xs, asum = torch.zeros(1, 16, **i32), torch.ones(1, 1, device="cuda"), torch.zeros(1, 1, **i32)
+    buf = torch.zeros(1, 64, dtype=torch.uint8, device="cuda")
+    for P, N in ((0, 64), (1, 0)):
+        with pytest.raises(RuntimeError, match="P and N must be positive"):
+            carthage_qlinear.moe_gate_up(a, xs, asum, buf, [0] * 9, torch.zeros(3 + 2 * P, **i32), 1, P, 1, N, 64, 64)
+    with pytest.raises(RuntimeError, match="P and N must be positive"):
+        carthage_qlinear.moe_down(a, xs, asum, buf, [0] * 9, torch.zeros(5, **i32), 1, 1, 1, 0, 64, 64)
