@@ -194,6 +194,13 @@ def main():
     meta = {"engine": engine, "cell": cell, "workload": workload, "tag": tag, "cfg": cfg, "runs": runs,
             "model": model, "argv": sys.argv, "start": time.time()}
     meta["identity"] = engine_identity(py, cfg, engine)
+    if adapter == "carthage":  # ROADMAP V1: a Carthage build whose kernels changed since the last gate is not timed
+        sys.path.insert(0, str(ROOT / "tools"))
+        import release_gate
+        why = release_gate.gated()
+        if why and os.environ.get("BASELINE_UNGATED") != "1":
+            sys.exit(f"run.py REFUSED: {why} (BASELINE_UNGATED=1 times it anyway, labelled ungated)")
+        meta["release_gate"] = why or "gated"
     meta["artifact_sha256"] = artifact_identity(cfg.get("gguf", model))
     meta["reference_manifest_sha256"] = file_sha(REF / cell / "manifest.json")
     meta["system"] = {"driver": sh("nvidia-smi --query-gpu=driver_version --format=csv,noheader"),
