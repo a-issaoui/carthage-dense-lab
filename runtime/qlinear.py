@@ -120,7 +120,9 @@ def repack_gptq(qweight: torch.Tensor, qzeros: torch.Tensor, scales: torch.Tenso
 
 def dequantize_weight(qweight: torch.Tensor, scales: torch.Tensor, offsets: Optional[torch.Tensor],
                       bits: int, group: int) -> torch.Tensor:
-    """Returns the effective fp32 weight [K, N] the kernel computes with."""
+    """Returns the effective fp32 weight [K, N] the kernel computes with (W4 and W8 layouts only)."""
+    if bits not in (4, 8):  # W5 / W6 have their own packing: reading them as W8 bytes gives wrong weights silently
+        raise ValueError(f"dequantize_weight: W{bits} is not a W4 / W8 layout")
     if bits == 4:
         q = unpack_w4(qweight).float()
     else:
