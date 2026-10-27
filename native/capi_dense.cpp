@@ -63,6 +63,9 @@ struct Dense {
     bool dpr = false;              // DPR (results/step5/PREREG_DPR.md): keep the draft's KV across requests
     std::vector<int32_t> dprev;    // DPR: the tokens in the draft's cache, in order (empty = nothing reusable)
     bool dc1 = true;               // DC1 (results/step5/PREREG_DC1.md): catch-up merged into the first draft step
+    int lookup_k = 0;              // S6: prompt-lookup drafts per pass (0 off; -K adaptive up to K, as `lookup`)
+    int lookup_ngram = 3;          // S6: n-gram matched against the context
+    long long l_passes = 0, l_proposed = 0, l_accepted = 0;  // S6: lookup verify passes / drafted / accepted tokens
     carthage::SampleWorkspace sample_ws;  // sampled streams: per-token sampler buffers, reused
     Dense(const char* path, int max_len) : eng(path, 1, max_len, FRESH_CHUNK, 0, expert_gpu_mb()) {}
 };
@@ -142,7 +145,7 @@ void check_args(Dense& d, const int32_t* prompt, int n, int max_new) {
 extern "C" {
 
 // ABI version: runtime/native_dense.py refuses a library whose version differs (Codex EC1 plan #12). 2: EC1 v1 reuse.
-int cdense_abi_version() { return 5; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6])
+int cdense_abi_version() { return 6; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts)
 
 // v0: one slot, dense models only (no expert placement knob; Codex EC1 plan #15). err: NUL-terminated, may be null.
 void* cdense_create(const char* path, int max_len, char* err, int errlen) {
@@ -178,6 +181,7 @@ int cdense_set_draft(void* e, const char* draft_path, int k, char* err, int errl
     try {
         if (!e || k < 0 || k > 8) throw std::invalid_argument("bad arguments (k in 0..8)");
         Dense& d = *(Dense*)e;
+        if (k > 0 && d.lookup_k != 0) throw std::invalid_argument("prompt lookup is on: one drafter at a time");  // before any load
         if (draft_path) {
             auto dr = std::make_unique<carthage::Engine>(draft_path, 1, d.eng.max_len(), FRESH_CHUNK, 0, 0.0);
             if (dr->config().vocab != d.eng.config().vocab) throw std::invalid_argument("draft vocab != target vocab");
@@ -211,6 +215,34 @@ int cdense_set_draft_reuse(void* e, int on) {
 int cdense_set_draft_merge(void* e, int on) {
     if (!e) return -1;
     ((Dense*)e)->dc1 = on != 0;
+    return 0;
+}
+
+// S6 (reports/speculation/S6_PREREG.md): exact prompt-lookup speculation for greedy requests. k: 0 off, 1..8 drafts
+// per pass, -1..-8 adaptive up to |k| (start 4 or |k|, double after a fully accepted draft, accepted + 1 after a
+// rejection: the `carthage-native lookup` rule). The draft is the k tokens that followed the most recent earlier
+// occurrence of the context's last `ngram` tokens; the target verifies [cur, drafts] in one pass and keeps the longest
+// agreeing prefix, so the tokens are plain greedy's. No match: a plain decode step. Sampled requests decode plainly.
+// Not with a draft model (one drafter at a time). Returns 0, or -1 with err.
+int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen) {
+    try {
+        if (!e || k < -8 || k > 8 || ngram < 1 || ngram > 8) throw std::invalid_argument("bad arguments (k in -8..8, ngram in 1..8)");
+        Dense& d = *(Dense*)e;
+        if (k != 0 && d.draft_k > 0) throw std::invalid_argument("draft-model speculation is on: one drafter at a time");
+        d.lookup_k = k;
+        d.lookup_ngram = ngram;
+        return 0;
+    } catch (const std::exception& ex) {
+        set_err(err, errlen, ex.what());
+        return -1;
+    }
+}
+
+// S6: cumulative lookup counters since creation: out[0] verify passes, out[1] drafted, out[2] accepted tokens
+int cdense_lookup_counts(void* e, long long* out) {
+    if (!e || !out) return -1;
+    const Dense& d = *(Dense*)e;
+    out[0] = d.l_passes; out[1] = d.l_proposed; out[2] = d.l_accepted;
     return 0;
 }
 
@@ -291,6 +323,12 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
         std::vector<int32_t> fed;  // tokens in the target's cache, in order (the draft catches up on them; spec only)
         if (spec) fed.assign(prompt, prompt + n);
         std::deque<int32_t> pending;
+        // S6: greedy + lookup -> drafts from the context; ctx = the tokens in the target's cache, then cur
+        const bool look = greedy && !spec && d.lookup_k != 0;
+        const int lk_max = d.lookup_k < 0 ? -d.lookup_k : d.lookup_k;
+        int lk_cur = d.lookup_k < 0 ? std::min(4, lk_max) : lk_max;
+        std::vector<int32_t> ctx;
+        if (look) ctx.assign(prompt, prompt + n);
         int dk = 0;  // DPR: draft rows reused
         if (spec) {
             carthage::Engine& dr = *d.draft;
@@ -310,7 +348,7 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
             ++emitted;
             if (!cb(cur, user)) { finish = 2; break; }
             if (emitted >= max_new) break;
-            if (spec && !pending.empty()) { cur = pending.front(); pending.pop_front(); continue; }  // already verified
+            if ((spec || look) && !pending.empty()) { cur = pending.front(); pending.pop_front(); continue; }  // already verified
             if (d.eng.seq_len(0) + 1 > d.eng.max_len()) { finish = 3; break; }
             const int L = d.eng.seq_len(0);
             const int K = spec ? std::min({d.draft_k, max_new - emitted - 1, d.eng.max_len() - L - 1}) : 0;
@@ -338,6 +376,31 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                 for (int j = 1; j <= acc; ++j) pending.push_back(a[j]);
                 cur = a[0];
                 continue;
+            }
+            if (look) {
+                ctx.push_back(cur);  // cur enters the cache with this pass
+                const int room = std::min(max_new - emitted - 1, d.eng.max_len() - L - 1);
+                const int want = std::min(lk_cur, room), ng = d.lookup_ngram, C = (int)ctx.size();
+                std::vector<int32_t> draft;
+                for (int s0 = C - ng - 1; s0 >= 0 && draft.empty() && want > 0; --s0) {  // most recent earlier match
+                    bool m = true;
+                    for (int j = 0; j < ng && m; ++j) m = ctx[s0 + j] == ctx[C - ng + j];
+                    if (m) for (int j = s0 + ng; j < C && (int)draft.size() < want; ++j) draft.push_back(ctx[j]);
+                }
+                if (!draft.empty()) {
+                    std::vector<int32_t> rows{cur};
+                    rows.insert(rows.end(), draft.begin(), draft.end());
+                    const std::vector<int32_t> a = d.eng.verify_greedy(0, rows);
+                    int acc = 0;
+                    while (acc < (int)draft.size() && draft[acc] == a[acc] && !is_stop(a[acc])) ++acc;
+                    d.l_passes += 1; d.l_proposed += (long long)draft.size(); d.l_accepted += acc;
+                    if (d.lookup_k < 0) lk_cur = acc == (int)draft.size() ? std::min(lk_max, 2 * lk_cur) : std::max(1, acc + 1);
+                    d.eng.rollback(0, L + 1 + acc);
+                    for (int j = 0; j < acc; ++j) ctx.push_back(a[j]);
+                    for (int j = 1; j <= acc; ++j) pending.push_back(a[j]);
+                    cur = a[0];
+                    continue;
+                }
             }
             if (spec) fed.push_back(cur);
             if (greedy) {
