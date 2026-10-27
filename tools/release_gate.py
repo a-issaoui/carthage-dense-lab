@@ -109,7 +109,7 @@ def freeze(tag):
     if not re.fullmatch(r"[A-Za-z0-9._-]+", tag):
         raise SystemExit("tag: letters, digits, '.', '_', '-' only")
     dst = RELEASES / tag
-    if dst.exists() or (REPORTS / f"{tag}.json").exists():  # the committed manifest outlives an ignored releases/
+    if dst.exists() or (REPORTS / f"{tag}.json").exists() or committed_manifest(tag) is not None:
         raise SystemExit(f"release {tag} exists (releases/ or reports/release/): a release is frozen once")
     if git("status", "--porcelain"):  # untracked files too: a stray source or header could be in the build
         raise SystemExit("refusing to freeze from a tree with uncommitted or untracked files (the release must be a commit)")
@@ -129,24 +129,47 @@ def freeze(tag):
     if man["kernels"]["carthage-native"] != man["kernels"]["libcarthage_dense.so"]:
         shutil.rmtree(tmp, ignore_errors=True)
         raise SystemExit("carthage-native and libcarthage_dense.so carry different kernels: the gate runs the executable only")
-    (tmp / "manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True) + "\n")
+    text = json.dumps(man, indent=1, sort_keys=True) + "\n"
+    (tmp / "manifest.json").write_text(text)
+    # publish the report first, complete and exclusively (a link fails if the name exists), then the release directory:
+    # a crash leaves either nothing or a report without releases/TAG, which `release` refuses and the user can remove
+    REPORTS.mkdir(parents=True, exist_ok=True)
+    report = REPORTS / f"{tag}.json"
+    fd, part = tempfile.mkstemp(prefix=f".{tag}.", dir=REPORTS)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
     try:
-        os.rename(tmp, dst)  # atomic; fails if another freeze of the same tag got there first
+        os.link(part, report)
+    except FileExistsError:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise SystemExit(f"{report} was created concurrently: a release is frozen once")
+    finally:
+        os.unlink(part)
+    try:
+        os.rename(tmp, dst)  # atomic
     except OSError:
         shutil.rmtree(tmp, ignore_errors=True)
+        report.unlink()  # ours: the link above succeeded
         raise SystemExit(f"{dst} was created concurrently: a release is frozen once")
-    REPORTS.mkdir(parents=True, exist_ok=True)
-    (REPORTS / f"{tag}.json").write_text(json.dumps(man, indent=1, sort_keys=True) + "\n")
-    record_gated(f"freeze {tag}", man["commit"], {b: kernels_digest(h) for b, h in man["kernels"].items()})
+    record_gated(f"freeze {tag}", man["commit"], {b: kernels_digest(h) for b, h in man["kernels"].items()},
+                 man["files"])
     print(f"froze {tag} at {man['commit'][:12]}: {len(man['kernels']['carthage-native'])} kernels -> {dst.relative_to(ROOT)}")
+
+
+def committed_manifest(tag):
+    """reports/release/TAG.json as committed at HEAD (not the working tree, which an edit could make agree), or None."""
+    r = subprocess.run(["git", "show", f"HEAD:reports/release/{tag}.json"], cwd=ROOT, capture_output=True, text=True)
+    return json.loads(r.stdout) if r.returncode == 0 else None
 
 
 def release(tag):
     d = RELEASES / tag
     man = json.loads((d / "manifest.json").read_text())
-    committed = REPORTS / f"{tag}.json"
-    if not committed.exists() or json.loads(committed.read_text()) != man:
-        raise SystemExit(f"{d / 'manifest.json'} differs from the committed {committed.relative_to(ROOT)}: not the frozen release")
+    if committed_manifest(tag) != man:
+        raise SystemExit(f"{d / 'manifest.json'} differs from reports/release/{tag}.json as committed at HEAD "
+                         "(commit the report after a freeze): not the frozen release")
     for b in BINS:
         if sha(d / b) != man["files"][b]:
             raise SystemExit(f"{d / b} does not match its manifest: the frozen release was modified")
@@ -161,14 +184,16 @@ def kernels_digest(hashes):
 GATED = REPORTS / "gated.json"
 
 
-def record_gated(how, commit, digests):
-    """Append a gated build (a frozen release, or a candidate that PASSED against one) to reports/release/gated.json."""
+def record_gated(how, commit, digests, files):
+    """Append a gated build (a frozen release, or a candidate that PASSED against one) to reports/release/gated.json:
+    its kernel digests and the SHA-256 of both binaries (host code changes outputs too)."""
     import fcntl
     REPORTS.mkdir(parents=True, exist_ok=True)
     with open(REPORTS / ".gated.lock", "w") as lk:  # serialise the read-modify-write of concurrent freezes / checks
         fcntl.flock(lk, fcntl.LOCK_EX)
         rows = json.loads(GATED.read_text()) if GATED.exists() else []
-        rows.append({"how": how, "commit": commit, "when": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "kernels": digests})
+        rows.append({"how": how, "commit": commit, "when": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "kernels": digests,
+                     "sha256": files})
         fd, tmp = tempfile.mkstemp(prefix=".gated.", dir=REPORTS)
         with os.fdopen(fd, "w") as f:
             f.write(json.dumps(rows, indent=1) + "\n")
@@ -176,18 +201,18 @@ def record_gated(how, commit, digests):
 
 
 def gated(build=ROOT / "build"):
-    """None if every engine binary in `build` has the kernels of a gated build, else the reason it may not be timed
-    (ROADMAP V1: a binary whose kernels changed since the last gate cannot be timed)."""
+    """None if the engine binaries in `build` are byte-identical to a gated build's, else the reason they may not be
+    timed (ROADMAP V1: a binary whose kernels changed since the last gate cannot be timed; host code is held too)."""
     rows = json.loads(GATED.read_text()) if GATED.exists() else []
     if not rows:
         return "no gated build recorded (reports/release/gated.json)"
     missing = [b for b in BINS if not (build / b).exists()]
     if missing:
         return f"missing in {build}: {', '.join(missing)}"
-    now = {b: kernels_digest(sass_hashes(build / b)) for b in BINS}
-    if any(all(r["kernels"].get(b) == d for b, d in now.items()) for r in rows):
+    now = {b: sha(build / b) for b in BINS}
+    if any(all(r.get("sha256", {}).get(b) == d for b, d in now.items()) for r in rows):
         return None
-    return f"the kernels of {', '.join(sorted(now))} match no gated build: run tools/release_gate.py check"
+    return f"{', '.join(sorted(now))} in {build} match no gated build: run tools/release_gate.py check"
 
 
 def kernel_diff(pinned, now):
@@ -253,6 +278,8 @@ def sanitize(exe, tmp):
     than memcheck, so they take a 256-token prompt (still > 16 rows: GEMM prefill, several attention tiles)."""
     res = {}
     first = (LONG / "items_wt2.txt").read_text().splitlines()[0].split()
+    if len(first) < 2048 + 8:
+        raise SystemExit(f"{LONG / 'items_wt2.txt'}: the first window has {len(first)} tokens, the sanitizer needs 2,056")
     for tool in SANITIZERS:
         n = 2048 if tool in ("memcheck", "initcheck") else 256
         long_ids = tmp / f"long_ids_{n}.txt"
@@ -265,9 +292,9 @@ def sanitize(exe, tmp):
             try:
                 r = subprocess.run(["compute-sanitizer", f"--tool={tool}", "--error-exitcode=99", *argv], env=env,
                                    capture_output=True, text=True, timeout=7200)
-            except subprocess.TimeoutExpired:
-                res[f"{tool}/{case}"] = "timeout after 7200 s"
-                print(f"sanitize {tool} {case}: timeout", flush=True)
+            except (subprocess.TimeoutExpired, OSError) as e:  # a hang or a missing compute-sanitizer is not clean
+                res[f"{tool}/{case}"] = f"not run: {type(e).__name__}: {e}"[:400]
+                print(f"sanitize {tool} {case}: {res[f'{tool}/{case}']}", flush=True)
                 continue
             summary = [l for l in (r.stdout + r.stderr).splitlines() if "ERROR SUMMARY" in l or "RACECHECK SUMMARY" in l]
             ok = r.returncode == 0 and bool(summary) and all(re.search(r"SUMMARY: 0 ", l) for l in summary)
@@ -279,6 +306,7 @@ def sanitize(exe, tmp):
 def check(tag, do_sanitize, build=ROOT / "build"):
     d, man = release(tag)
     cand = build / "carthage-native"
+    cand_sha = {b: sha(build / b) for b in BINS}
     now = {b: sass_hashes(build / b) for b in BINS}
     kd = [f"{b}: {line}" for b in BINS for line in kernel_diff(man["kernels"][b], now[b])]
     # the outputs come from the executable; the library is gated through its kernels, which must be the executable's
@@ -290,10 +318,12 @@ def check(tag, do_sanitize, build=ROOT / "build"):
         ref, got = outputs(d / "carthage-native", ref_dir), outputs(cand, cand_dir)
         san = sanitize(cand, cand_dir) if do_sanitize else {}
     diffs = sorted(k for k in ref if ref[k] != got.get(k))
-    verdict = "PASS" if not diffs and lib_same and all(v == "clean" for v in san.values()) else "FAIL"
+    unchanged = cand_sha == {b: sha(build / b) for b in BINS}  # a rebuild during the run would gate untested bytes
+    verdict = "PASS" if not diffs and lib_same and unchanged and all(v == "clean" for v in san.values()) else "FAIL"
     rep = {"release": tag, "release_commit": man["commit"], "candidate_commit": git("rev-parse", "HEAD"),
            "candidate_dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
-           "candidate": str(build), "candidate_sha256": {b: sha(build / b) for b in BINS}, "kernels_changed": kd, "library_kernels_equal_executable": lib_same, "checks": len(ref), "differing": diffs,
+           "candidate": str(build), "candidate_sha256": cand_sha,
+           "candidate_unchanged_during_run": unchanged, "kernels_changed": kd, "library_kernels_equal_executable": lib_same, "checks": len(ref), "differing": diffs,
            "sanitizer": san or "not run", "verdict": verdict,
            "note": "byte-identical tier; a FAIL with differing outputs means the candidate changes numerics and needs "
                    "the docs/GATES.md quality gates"}
@@ -302,7 +332,7 @@ def check(tag, do_sanitize, build=ROOT / "build"):
     out.write_text(json.dumps(rep, indent=1) + "\n")
     if verdict == "PASS":
         record_gated(f"check vs {tag}", rep["candidate_commit"] + ("+dirty" if rep["candidate_dirty"] else ""),
-                     {b: kernels_digest(h) for b, h in now.items()})
+                     {b: kernels_digest(h) for b, h in now.items()}, cand_sha)
     print(json.dumps({k: rep[k] for k in ("release", "kernels_changed", "checks", "differing", "verdict")}, indent=1))
     print(f"-> {out.relative_to(ROOT)}")
     return 0 if verdict == "PASS" else 1

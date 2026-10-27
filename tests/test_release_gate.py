@@ -67,6 +67,8 @@ def fake_release(tmp_path, monkeypatch):
     man = json.dumps({"files": {b: rg.sha(d / b) for b in rg.BINS}, "kernels": {}, "frozen": "2026-10-27T00:00:00"})
     (d / "manifest.json").write_text(man)
     (tmp_path / "reports/r0.json").write_text(man)
+    committed = {"r0": json.loads(man)}  # what `git show HEAD:` would return
+    monkeypatch.setattr(rg, "committed_manifest", lambda tag: committed.get(tag))
     return d
 
 
@@ -88,10 +90,22 @@ def test_release_refuses_a_rewritten_local_manifest(tmp_path, monkeypatch):
         rg.release("r0")
 
 
+def test_release_ignores_the_working_tree_report(tmp_path, monkeypatch):
+    d = fake_release(tmp_path, monkeypatch)
+    (d / "carthage-native").write_bytes(b"tampered")
+    m = json.loads((d / "manifest.json").read_text())
+    m["files"]["carthage-native"] = rg.sha(d / "carthage-native")
+    for f in (d / "manifest.json", tmp_path / "reports/r0.json"):  # an uncommitted edit of both copies
+        f.write_text(json.dumps(m))
+    with pytest.raises(SystemExit, match="committed"):
+        rg.release("r0")
+
+
 def test_freeze_refuses_a_tag_with_a_committed_manifest(tmp_path, monkeypatch):
     fake_release(tmp_path, monkeypatch)
     import shutil
     shutil.rmtree(tmp_path / "releases/r0")  # a fresh checkout: releases/ is not committed
+    (tmp_path / "reports/r0.json").unlink()
     with pytest.raises(SystemExit, match="frozen once"):
         rg.freeze("r0")
 
@@ -110,21 +124,52 @@ def test_latest_tag_is_the_last_frozen(tmp_path, monkeypatch):
     assert rg.latest_tag() == "a"
 
 
-def test_gated_accepts_only_recorded_kernel_sets(tmp_path, monkeypatch):
+def test_gated_accepts_only_recorded_binaries(tmp_path, monkeypatch):
     monkeypatch.setattr(rg, "REPORTS", tmp_path)
     monkeypatch.setattr(rg, "GATED", tmp_path / "gated.json")
     build = tmp_path / "build"
     build.mkdir()
     for b in rg.BINS:
-        (build / b).write_bytes(b"x")
-    kernels = {"carthage-native": {"k1": "a"}, "libcarthage_dense.so": {"k1": "a", "k2": "b"}}
-    monkeypatch.setattr(rg, "sass_hashes", lambda p: dict(kernels[Path(p).name]))
+        (build / b).write_bytes(b"x " + b.encode())
+    files = lambda: {b: rg.sha(build / b) for b in rg.BINS}
     assert "no gated build" in rg.gated(build)
-    rg.record_gated("freeze r0", "c0", {b: rg.kernels_digest(h) for b, h in kernels.items()})
+    rg.record_gated("freeze r0", "c0", {}, files())
     assert rg.gated(build) is None
-    kernels["libcarthage_dense.so"]["k2"] = "changed"  # the served library's kernels changed since the gate
+    (build / "carthage-native").write_bytes(b"same kernels, other host code")
     assert "match no gated build" in rg.gated(build)
-    rg.record_gated("check vs r0", "c1", {b: rg.kernels_digest(h) for b, h in kernels.items()})
+    rg.record_gated("check vs r0", "c1", {}, files())
     assert rg.gated(build) is None and len(json.loads((tmp_path / "gated.json").read_text())) == 2
     (build / "libcarthage_dense.so").unlink()  # one binary alone never matches
     assert "missing" in rg.gated(build)
+
+
+def test_gated_ignores_rows_without_file_hashes(tmp_path, monkeypatch):
+    monkeypatch.setattr(rg, "GATED", tmp_path / "gated.json")
+    build = tmp_path / "build"
+    build.mkdir()
+    for b in rg.BINS:
+        (build / b).write_bytes(b"x")
+    (tmp_path / "gated.json").write_text(json.dumps([{"how": "old", "kernels": {}}]))
+    assert "match no gated build" in rg.gated(build)
+
+
+def long_window(tmp_path, monkeypatch, n):
+    monkeypatch.setattr(rg, "LONG", tmp_path)
+    (tmp_path / "items_wt2.txt").write_text(" ".join(["7"] * n) + "\n")
+
+
+def test_sanitize_refuses_a_short_window(tmp_path, monkeypatch):
+    long_window(tmp_path, monkeypatch, 2055)
+    with pytest.raises(SystemExit, match="2,056"):
+        rg.sanitize(Path("exe"), tmp_path)
+
+
+def test_sanitize_records_a_missing_or_hung_tool_as_not_clean(tmp_path, monkeypatch):
+    long_window(tmp_path, monkeypatch, 2056)
+    errors = iter([FileNotFoundError("compute-sanitizer"), rg.subprocess.TimeoutExpired("cs", 7200)] * 8)
+
+    def boom(*a, **k):
+        raise next(errors)
+    monkeypatch.setattr(rg.subprocess, "run", boom)
+    res = rg.sanitize(Path("exe"), tmp_path)
+    assert len(res) == 2 * len(rg.SANITIZERS) and all(v.startswith("not run") for v in res.values())
