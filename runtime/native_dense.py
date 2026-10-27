@@ -22,7 +22,7 @@ _TOKEN_CB = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int32, ctypes.c_void_p)
 _lib = None
 _LOAD_LOCK = threading.Lock()  # concurrent first constructors: one loads, the others wait for the configured library
 FINISH = {0: "length", 1: "stop", 2: "callback", 3: "context"}
-ABI_VERSION = 5
+ABI_VERSION = 6
 
 
 def _load(model=None):
@@ -66,6 +66,10 @@ def _load_lib():
         lib.cdense_set_draft_reuse.argtypes = [ctypes.c_void_p, ctypes.c_int]
         lib.cdense_set_draft_merge.restype = ctypes.c_int
         lib.cdense_set_draft_merge.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.cdense_set_lookup.restype = ctypes.c_int
+        lib.cdense_set_lookup.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+        lib.cdense_lookup_counts.restype = ctypes.c_int
+        lib.cdense_lookup_counts.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_longlong)]
         lib.cdense_debug_generate.restype = ctypes.c_int
         lib.cdense_debug_generate.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_int,
                                               ctypes.POINTER(ctypes.c_int32), ctypes.POINTER(ctypes.c_float),
@@ -135,6 +139,7 @@ class NativeDense:
         self._busy = False
         self._close_pending = False
         self._h = None
+        self._lookup, self._lookup_ngram = 0, 3  # S6: off (the C ABI default)
         self._lib = lib = _load(cbin)
         err = ctypes.create_string_buffer(512)
         self._h = lib.cdense_create(cbin.encode(), max_len, err, 512)
@@ -186,10 +191,12 @@ class NativeDense:
 
     def stream(self, ids: List[int], max_new: int, stop_ids: Iterable[int] = (), temperature: float = 0.0,
                top_p: float = 1.0, seed: int = 0,
-               on_token: Callable[[int], bool] = lambda t: True) -> Tuple[int, Dict[str, Any]]:
+               on_token: Callable[[int], bool] = lambda t: True,
+               lookup: Optional[int] = None) -> Tuple[int, Dict[str, Any]]:
         """Generates up to max_new tokens (greedy = the certified session sequence when temperature <= 0), calling
         on_token(token) for each; on_token returns False to stop. A stop id ends generation and is not passed on.
-        Returns (tokens passed to on_token, stats)."""
+        lookup (S6, opt-in per request): prompt-lookup drafts for this request only (see set_lookup; None keeps the
+        engine's setting). Returns (tokens passed to on_token, stats)."""
         ids = self._ids(ids, "token id")
         stops = self._ids(stop_ids, "stop id")
         if not isinstance(max_new, int) or not 0 <= max_new <= self.max_len:
@@ -208,8 +215,18 @@ class NativeDense:
                 return 0
         cfn = _TOKEN_CB(cb)
         with self._session():
-            n = self._lib.cdense_stream(self._h, arr, len(ids), max_new, sarr, len(stops), temperature, top_p,
-                                        seed or 0, cfn, None, stats, err, 512)
+            prev = None
+            if lookup is not None:
+                if not isinstance(lookup, int) or isinstance(lookup, bool) or not -8 <= lookup <= 8:
+                    raise ValueError(f"lookup must be an int in [-8, 8], got {lookup!r}")
+                prev = (self._lookup, self._lookup_ngram)
+                self._set_lookup_raw(lookup, self._lookup_ngram)
+            try:
+                n = self._lib.cdense_stream(self._h, arr, len(ids), max_new, sarr, len(stops), temperature, top_p,
+                                            seed or 0, cfn, None, stats, err, 512)
+            finally:
+                if prev is not None:  # per request: the engine's own setting comes back, whatever happened
+                    self._set_lookup_raw(*prev)
         if failure:
             raise failure[0]
         if n < 0:
@@ -230,6 +247,29 @@ class NativeDense:
         err = ctypes.create_string_buffer(512)
         if self._call("cdense_set_draft", draft_cbin.encode() if draft_cbin else None, k, err, 512) != 0:
             raise RuntimeError(f"native dense engine: set_draft: {err.value.decode()}")
+
+    def set_lookup(self, k: int, ngram: int = 3) -> None:
+        """S6: exact prompt-lookup speculation for greedy streams (same tokens as plain greedy), opt-in. k: 0 off,
+        1..8 drafts per pass, -1..-8 adaptive up to |k| (the measured setting is -8, ngram 3). Not with a draft model."""
+        for name, v, lo, hi in (("k", k, -8, 8), ("ngram", ngram, 1, 8)):
+            if not isinstance(v, int) or isinstance(v, bool) or not lo <= v <= hi:
+                raise ValueError(f"set_lookup: {name} must be an int in [{lo}, {hi}], got {v!r}")
+        with self._session():
+            self._set_lookup_raw(k, ngram)
+
+    def _set_lookup_raw(self, k: int, ngram: int) -> None:
+        """set_lookup inside an open session (stream's per-request toggle)."""
+        err = ctypes.create_string_buffer(512)
+        if self._lib.cdense_set_lookup(self._h, int(k), int(ngram), err, 512) != 0:
+            raise ValueError(f"native dense engine: set_lookup: {err.value.decode()}")
+        self._lookup, self._lookup_ngram = int(k), int(ngram)
+
+    def lookup_counts(self) -> Tuple[int, int, int]:
+        """(verify passes, drafted, accepted) of prompt-lookup speculation since creation."""
+        out = (ctypes.c_longlong * 3)()
+        if self._call("cdense_lookup_counts", out) != 0:
+            raise RuntimeError("lookup_counts failed")
+        return int(out[0]), int(out[1]), int(out[2])
 
     def set_draft_reuse(self, on: bool) -> None:
         """DPR (results/step5/PREREG_DPR.md): keep the draft's KV across requests (rolled back to the longest common
