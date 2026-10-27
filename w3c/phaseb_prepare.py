@@ -9,7 +9,6 @@ import os
 import struct
 import sys
 
-import numpy as np
 import torch
 from safetensors import safe_open
 

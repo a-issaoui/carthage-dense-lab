@@ -6,9 +6,13 @@ GPU_CCS := $(sort $(shell nvidia-smi --query-gpu=compute_cap --format=csv,nohead
 CUDA_ARCH ?= $(if $(filter 1,$(words $(GPU_CCS))),sm_$(subst .,,$(GPU_CCS)),)
 NVCC := $(CUDA_PATH)/bin/nvcc
 CXX ?= g++
+# Warnings are errors for every host compile and every nvcc compile (`make lint` adds clang-tidy and cppcheck).
+# -Wshadow=local: a local hiding another local or a parameter (one hid lookup()'s K).
+HOST_WARN := -Wall -Wextra -Wshadow=local -Werror
+NVCC_WARN := -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings
 
-NATIVE_NVCC := $(NVCC) -O3 -lineinfo -std=c++17 -gencode arch=compute_$(subst sm_,,$(CUDA_ARCH)),code=$(CUDA_ARCH)
-W3_NVCC := $(NVCC) -O3 -lineinfo -std=c++17 -arch=$(CUDA_ARCH)
+NATIVE_NVCC := $(NVCC) -O3 -lineinfo -std=c++17 $(NVCC_WARN) -gencode arch=compute_$(subst sm_,,$(CUDA_ARCH)),code=$(CUDA_ARCH)
+W3_NVCC := $(NVCC) -O3 -lineinfo -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH)
 MODEL_KERNELS := kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu \
 	kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu \
 	kernels/carthage_decode_tiled.cu \
@@ -25,7 +29,8 @@ ENGINE_DEPS := $(ENGINE_HDRS) $(ENGINE_HDR_LIST) Makefile
 # compiling one of them lists these, or an edited header leaves a stale test binary
 KERNEL_CUH := kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh
 
-.PHONY: all native debug format-benchmarks head-pruning tests test check-arch clean python-ext sanitize bandwidth-bench
+.PHONY: all native debug format-benchmarks head-pruning tests test check-arch clean python-ext sanitize bandwidth-bench \
+	lint lint-py lint-cpp lint-syntax asan
 
 all: native
 
@@ -39,12 +44,12 @@ check-arch:
 
 build/cpu_moe_pic.o: kernels/cpu_moe.cpp kernels/cpu_moe.h Makefile
 	mkdir -p build
-	$(CXX) -O3 -mavx2 -mfma -mf16c -fopenmp -ffp-contract=off -fPIC -std=c++17 -c $< -o $@
+	$(CXX) -O3 $(HOST_WARN) -mavx2 -mfma -mf16c -fopenmp -ffp-contract=off -fPIC -std=c++17 -c $< -o $@
 
 # Used by the Python hardware-profile resolver before it loads the C ABI.
 build/cudaprops: tools/hwprofile/cudaprops.cu | check-arch
 	mkdir -p build
-	$(NVCC) -O2 -arch=$(CUDA_ARCH) -o $@ $<
+	$(NVCC) -O2 $(NVCC_WARN) -arch=$(CUDA_ARCH) -o $@ $<
 
 build/carthage-native: native/carthage_native.cpp $(ENGINE_SRCS) $(MODEL_KERNELS) $(NE1_KERNELS) \
 	build/cpu_moe_pic.o $(ENGINE_DEPS) | check-arch
@@ -76,66 +81,66 @@ build/libcarthage_dense.so: native/capi_dense.cpp native/sampling.h $(ENGINE_SRC
 
 build/test_sampling: native/test_sampling.cpp native/sampling.h
 	mkdir -p build
-	$(CXX) -O2 -std=c++17 -o $@ native/test_sampling.cpp
+	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/test_sampling.cpp
 
 build/test_json: native/test_json.cpp native/json.h
 	mkdir -p build
-	$(CXX) -O2 -std=c++17 -o $@ native/test_json.cpp
+	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/test_json.cpp
 
 build/test_gemv_ref: native/test_gemv_ref.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu \
 	kernels/carthage_moe.cu native/ops.cu $(KERNEL_CUH) | check-arch
 	mkdir -p build
-	$(NVCC) -O3 -arch=$(CUDA_ARCH) -Xcompiler -ffp-contract=off -o $@ $(filter %.cu,$^)
+	$(NVCC) -O3 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Xcompiler -ffp-contract=off -o $@ $(filter %.cu,$^)
 
 build/test_nq1_ref: native/test_nq1_ref.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu \
 	kernels/carthage_moe.cu $(KERNEL_CUH) native/ops.cu native/engine_internal.h | check-arch
 	mkdir -p build
-	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_nq1_ref.cu \
+	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -o $@ native/test_nq1_ref.cu \
 		kernels/carthage_qlinear.cu kernels/carthage_norm.cu kernels/carthage_moe.cu native/ops.cu
 
 build/test_kv1_ref: native/test_kv1_ref.cu native/ops.cu kernels/carthage_attention.cu \
 	$(KERNEL_CUH) native/engine_internal.h | check-arch
 	mkdir -p build
-	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_kv1_ref.cu \
+	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -o $@ native/test_kv1_ref.cu \
 		native/ops.cu kernels/carthage_attention.cu
 
 build/test_u06d_ref: native/test_u06d_ref.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu \
 	kernels/carthage_attention.cu $(KERNEL_CUH) native/ops.cu native/engine_internal.h | check-arch
 	mkdir -p build
-	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_u06d_ref.cu \
+	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -o $@ native/test_u06d_ref.cu \
 		kernels/carthage_qlinear.cu kernels/carthage_norm.cu kernels/carthage_attention.cu native/ops.cu
 
 build/test_prefill_flash: native/test_prefill_flash.cu kernels/carthage_prefill_flash.cu kernels/carthage_attention.cu \
 	$(KERNEL_CUH) | check-arch
 	mkdir -p build
-	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -o $@ native/test_prefill_flash.cu kernels/carthage_prefill_flash.cu \
+	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -o $@ native/test_prefill_flash.cu kernels/carthage_prefill_flash.cu \
 		kernels/carthage_attention.cu
 
 build/test_prefill_attn: native/test_prefill_attn.cu kernels/carthage_attention.cu $(KERNEL_CUH) | check-arch
 	mkdir -p build
-	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -o $@ native/test_prefill_attn.cu kernels/carthage_attention.cu
+	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -o $@ native/test_prefill_attn.cu kernels/carthage_attention.cu
 
 build/test_kv8_ref: native/test_kv8_ref.cu native/ops.cu kernels/carthage_attention.cu kernels/carthage_kv8.cu \
 	kernels/carthage_prefill_flash.cu $(KERNEL_CUH) native/engine_internal.h | check-arch
 	mkdir -p build
-	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_kv8_ref.cu native/ops.cu \
+	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -o $@ native/test_kv8_ref.cu native/ops.cu \
 		kernels/carthage_attention.cu kernels/carthage_kv8.cu kernels/carthage_prefill_flash.cu
 
 build/test_trw1_ref: native/test_trw1_ref.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu kernels/carthage_kv8.cu \
 	$(KERNEL_CUH) native/ops.cu native/engine_internal.h | check-arch
 	mkdir -p build
-	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_trw1_ref.cu \
+	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -o $@ native/test_trw1_ref.cu \
 		kernels/carthage_qlinear.cu kernels/carthage_norm.cu kernels/carthage_kv8.cu native/ops.cu
 
 build/test_as1_ref: native/test_as1_ref.cu kernels/carthage_attention.cu $(KERNEL_CUH) native/engine_internal.h | check-arch
 	mkdir -p build
-	$(NVCC) -O3 -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_as1_ref.cu kernels/carthage_attention.cu
+	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -o $@ native/test_as1_ref.cu kernels/carthage_attention.cu
 
 build/test_dt1_ref: native/test_dt1_ref.cu kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu \
 	kernels/carthage_norm.cu $(KERNEL_CUH) native/ops.cu \
 	native/engine_internal.h | check-arch
 	mkdir -p build
-	$(NVCC) -O3 -lineinfo -std=c++17 -arch=$(CUDA_ARCH) -Inative -o $@ native/test_dt1_ref.cu \
+	$(NVCC) -O3 -lineinfo -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -o $@ native/test_dt1_ref.cu \
 		kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu native/ops.cu
 
 build/test_hb_ref: native/test_hb_ref.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu $(KERNEL_CUH) | check-arch
@@ -185,7 +190,7 @@ format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 tests: build/test_sampling build/test_json build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
 	build/test_prefill_flash build/test_prefill_attn build/test_kv8_ref build/test_as1_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real
 
-test: tests
+test: lint tests
 	./build/test_sampling
 	./build/test_json
 	python3 tools/measuring_lock.py run -- ./build/test_gemv_ref
@@ -208,7 +213,7 @@ test: tests
 	python3 -m pytest -q tests/test_asym_format.py tests/test_phaseb_stages.py
 	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_spec_prompt_schema.py
 	@# GPU test files under the measuring lock (no concurrent GPU job can perturb them)
-	python3 -m pytest -q tests/test_redteam_tools.py tests/test_release_gate.py tests/test_run_suite.py
+	python3 -m pytest -q tests/test_redteam_tools.py tests/test_release_gate.py tests/test_run_suite.py tests/test_pyright_check.py
 	@# importing bench/baselines/run.py runs build/cudaprops (a CUDA context)
 	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_baselines_harness.py
 	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_dt1r_rows.py tests/test_loader_fuzz.py tests/test_format_golden.py tests/test_determinism_join.py \
@@ -220,6 +225,57 @@ test: tests
 # prefill (ROADMAP V7; also part of `release_gate.py check --sanitize`). Hours under racecheck: not in `make test`.
 sanitize: native
 	python3 tools/measuring_lock.py run -- python3 tools/release_gate.py sanitize
+
+# Static analysis (also run by scripts/pre-commit): ruff + pyright against its committed baseline for the Python
+# tooling; clang-tidy + cppcheck on the host C++ (compile_commands.json is recorded by Bear from host-only syntax
+# checks: nvcc's flags are not clang's); the CPU-only C++ tests under ASan + UBSan.
+# every tracked host .cpp outside research/: a new file cannot be skipped; the PyTorch bindings also get torch's headers
+LINT_CXX := $(shell git ls-files '*.cpp' ':!:research/*')
+# installed headers outside the repo that cppcheck must not report (torch, the Python headers); computed, not a pattern
+LINT_EXT_ROOTS = $(shell python3 -c "import os, sysconfig, torch; print(os.path.dirname(torch.__file__), sysconfig.get_paths()['include'], '/usr/include')" 2>/dev/null)
+TORCH_EXT_CXX := kernels/carthage_cpu.cpp kernels/carthage_dp4a_ops.cpp kernels/carthage_qlinear_ops.cpp
+LINT_FLAGS := -std=c++17 -fsyntax-only $(HOST_WARN) -fopenmp -mavx2 -mfma -mf16c -ffp-contract=off -fPIC \
+	-isystem $(CUDA_PATH)/include -Inative
+CPPCHECK := cppcheck --project=compile_commands.json --enable=warning,portability --inline-suppr -j4 --quiet \
+	--error-exitcode=1 -D__GNUC__=14 -D__x86_64__ --suppress=missingIncludeSystem '--suppress=*:$(CUDA_PATH)/*' \
+	$(foreach d,$(LINT_EXT_ROOTS),'--suppress=*:$(d)/*') \
+	--suppress=normalCheckLevelMaxBranches --suppress=dangerousTypeCast --suppress=invalidPointerCast
+ASAN_FLAGS := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all $(HOST_WARN) -std=c++17
+ASAN_TESTS := build/asan/test_sampling build/asan/test_json
+
+lint: lint-py lint-cpp asan
+
+lint-py:
+	ruff check
+	python3 tools/pyright_check.py
+
+# the compile commands Bear records: each LINT_CXX file with the host warnings as errors (so a warning the nvcc
+# build would reject fails here too); regenerated on every run (a CUDA_PATH or torch change must not reuse old paths)
+lint-syntax:
+	@torch_inc="$$(python3 -c "from torch.utils.cpp_extension import include_paths; import sysconfig; \
+		print(' '.join('-isystem ' + p for p in include_paths() + [sysconfig.get_paths()['include']]))")" || exit 1; \
+	for f in $(LINT_CXX); do \
+		case " $(TORCH_EXT_CXX) " in *" $$f "*) extra="-DTORCH_API_INCLUDE_EXTENSION_H -DTORCH_EXTENSION_NAME=lint $$torch_inc";; \
+			*) extra="";; esac; \
+		$(CXX) $(LINT_FLAGS) $$extra $$f || exit 1; done
+
+lint-cpp:
+	@bad="$$(git ls-files -z '*.cpp' ':!:research/*' | tr '\0' '\n' | LC_ALL=C grep -v '^[A-Za-z0-9_./-]*$$')"; \
+		[ -z "$$bad" ] || { echo "lint-cpp: file names outside [A-Za-z0-9_./-] are refused: $$bad" >&2; exit 1; }
+	rm -f compile_commands.json
+	bear --output compile_commands.json -- $(MAKE) -s lint-syntax
+	@test "$$(python3 -c "import json; print(len(json.load(open('compile_commands.json'))))")" = "$(words $(LINT_CXX))" || \
+		{ echo "compile_commands.json does not hold all $(words $(LINT_CXX)) files" >&2; exit 1; }
+	printf '%s\n' $(LINT_CXX) | xargs -P 4 -n 1 clang-tidy -p . --quiet --extra-arg=-Wno-unknown-warning-option
+	$(CPPCHECK)
+
+build/asan/%: native/%.cpp native/sampling.h native/json.h Makefile
+	mkdir -p build/asan
+	$(CXX) $(ASAN_FLAGS) -o $@ $<
+
+asan: $(ASAN_TESTS)
+	for t in $(ASAN_TESTS); do ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $$t > $$t.log 2>&1 \
+		|| { cat $$t.log; echo "FAIL $$t under ASan/UBSan"; exit 1; }; echo "ok $$t under ASan/UBSan"; done
 
 python-ext:
 	python3 setup.py build_ext --inplace

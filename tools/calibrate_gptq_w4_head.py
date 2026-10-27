@@ -10,10 +10,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 import mmap
-import os
 import shlex
 import struct
 import sys

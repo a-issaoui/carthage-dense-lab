@@ -191,7 +191,7 @@ def main():
                 raise SystemExit(f"source embedding {tuple(W.shape)} does not match the base head [n, k]")
             q, s, o = rtn_codes(W, hb)
             replaced["lm_head"] = (hb, q, s, o, 64)
-    for name, t in h["tensors"].items():
+    for name in h["tensors"]:
         lname = name.rsplit(".", 1)[0]
         if lname in replaced:
             if name.endswith(".qweight"):  # write the replacement linear once, at the position of its qweight

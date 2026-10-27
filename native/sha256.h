@@ -58,7 +58,8 @@ private:
             0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
             0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
         uint32_t w[64];
-        for (int i = 0; i < 16; ++i)
+        for (int i = 0; i < 16; ++i)  // p is a whole 64-byte block (cppcheck follows update(&one, 1) into here)
+            // cppcheck-suppress objectIndex
             w[i] = (uint32_t)p[4 * i] << 24 | (uint32_t)p[4 * i + 1] << 16 | (uint32_t)p[4 * i + 2] << 8 | p[4 * i + 3];
         for (int i = 16; i < 64; ++i) {
             const uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
@@ -75,7 +76,7 @@ private:
     }
     uint32_t h_[8];
     uint64_t len_;
-    uint8_t buf_[64];
+    uint8_t buf_[64] = {};
     size_t fill_;
 };
 

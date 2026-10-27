@@ -717,7 +717,7 @@ class CarthageEngine:
             if cfg.mamba_layers and cfg.mamba_layers[i] and cfg.model_type in ("mamba", "mamba2"):  # norm + mixer
                 m = p + "mixer."
                 L.in_norm, L.post_norm = norm(p + "input_layernorm.weight"), None
-                f32 = lambda n: get(m + n).float()  # noqa: E731
+                f32 = lambda n: get(m + n).float()  # noqa: E731, B023
                 L.ssm = {"in_proj": lin(m + "in_proj"), "out_proj": lin(m + "out_proj"),
                          "conv_w": f32("conv1d.weight")[:, 0], "conv_b": f32("conv1d.bias"),
                          "A": -torch.exp(f32("A_log")), "D": f32("D")}
@@ -735,7 +735,7 @@ class CarthageEngine:
                 L.in_norm, L.post_norm = norm(p + "input_layernorm.weight"), norm(p + "pre_ff_layernorm.weight")
                 if cfg.mamba_layers[i]:
                     m = p + "mamba."
-                    f32 = lambda n: get(m + n).float()  # noqa: E731
+                    f32 = lambda n: get(m + n).float()  # noqa: E731, B023
                     L.ssm = {"in_proj": lin(m + "in_proj"), "out_proj": lin(m + "out_proj"), "x_proj": lin(m + "x_proj"),
                              "conv_w": f32("conv1d.weight")[:, 0], "conv_b": f32("conv1d.bias"),
                              "dt_w": f32("dt_proj.weight"), "dt_b": f32("dt_proj.bias"),
@@ -1267,7 +1267,7 @@ class CarthageEngine:
         if len(have) != self.lens[s]:
             return 0
         n = 0
-        for a, b in zip(have, ids):
+        for a, b in zip(have, ids, strict=False):
             if a != b:
                 break
             n += 1
@@ -1347,11 +1347,11 @@ class CarthageEngine:
         start, n, ids, parents = self._tree
         # a root-to-node chain of the verified tree: any other path would keep KV computed under different ancestors
         if not (path and path[0] == 0 and all(0 <= i < n for i in path) and
-                all(parents[c] == p for p, c in zip(path, path[1:]))):  # round-2: not an assert, `python -O` drops those
+                all(parents[c] == p for p, c in zip(path, path[1:], strict=False))):  # round-2: not an assert, `python -O` drops those
             raise ValueError("commit_path: not a root-to-node path of the tree")
         src = torch.tensor([start + i for i in path], device=self.device)
         if any(i != d for d, i in enumerate(path)):
-            for kc, vc in zip(self.k_cache, self.v_cache):
+            for kc, vc in zip(self.k_cache, self.v_cache, strict=True):
                 kc, vc = kc[self.slot], vc[self.slot]
                 kc[:, start:start + len(path)] = kc.index_select(1, src)
                 vc[:, start:start + len(path)] = vc.index_select(1, src)
@@ -1437,10 +1437,10 @@ class CarthageEngine:
     def _scratch_kv(self, n: int):
         """Graph warm-up really executes and writes KV at slot 0, positions [max_len - n, max_len). Those rows may
         belong to a live sequence (graphs are captured lazily, mid-serving), so save them for _restore_kv."""
-        return [(k[0, :, -n:].clone(), v[0, :, -n:].clone()) for k, v in zip(self.k_cache, self.v_cache)]
+        return [(k[0, :, -n:].clone(), v[0, :, -n:].clone()) for k, v in zip(self.k_cache, self.v_cache, strict=True)]
 
     def _restore_kv(self, saved, n: int):
-        for (ks, vs), k, v in zip(saved, self.k_cache, self.v_cache):
+        for (ks, vs), k, v in zip(saved, self.k_cache, self.v_cache, strict=True):
             k[0, :, -n:] = ks
             v[0, :, -n:] = vs
 

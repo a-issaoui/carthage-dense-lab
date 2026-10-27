@@ -27,7 +27,7 @@ import torch
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cbin_checksum import seal  # noqa: E402
-from runtime.engine import ROT_SITES, SUPPORTED_ARCHS, CarthageEngine, Layer, QLinear, ir_lowering  # noqa: E402
+from runtime.engine import ROT_SITES, SUPPORTED_ARCHS, CarthageEngine, QLinear, ir_lowering  # noqa: E402
 
 ALIGN = 256
 DTYPES = {torch.int32: "i32", torch.float16: "f16", torch.float32: "f32", torch.uint8: "u8", torch.int8: "i8"}

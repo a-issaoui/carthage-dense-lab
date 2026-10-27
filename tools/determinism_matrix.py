@@ -52,7 +52,7 @@ def run(out):
         for v, extra in VARIANTS.items():
             for tag in (v, v + "_again"):
                 env = env_for(cache, extra)
-                p = lambda ext: str(out / f"{cache}.{tag}.{ext}")  # noqa: E731
+                p = lambda ext: str(out / f"{cache}.{tag}.{ext}")  # noqa: E731, B023
                 for argv, log in ((["detcheck", str(MODEL), p("bin"), "4"], "detcheck.txt"),
                                   (["detgen", str(MODEL), p("gen.txt"), "256"], "detgen.log"),
                                   (["detjoin", str(MODEL), p("join.txt"), "128"], "detjoin.txt")):
@@ -96,12 +96,12 @@ def report(out):
          "tokens; every process's in-process axes.", ""]
     tags = [t for v in VARIANTS for t in (v, v + "_again")]
     for cache in CACHES:
-        f = lambda t, ext: out / f"{cache}.{t}.{ext}"  # noqa: E731
+        f = lambda t, ext: out / f"{cache}.{t}.{ext}"  # noqa: E731, B023
         missing = [str(f(t, e)) for t in tags for e in ("bin", "gen.txt", "join.txt", "detcheck.txt", "detjoin.txt")
                    if not f(t, e).exists()]
         if missing:
             raise SystemExit(f"{cache}: missing outputs, rerun `run`: {missing[:3]}")
-        same = lambda a, b: all(same_bytes(f(a, e), f(b, e)) for e in ("bin", "gen.txt", "join.txt"))  # noqa: E731
+        same = lambda a, b: all(same_bytes(f(a, e), f(b, e)) for e in ("bin", "gen.txt", "join.txt"))  # noqa: E731, B023
         rows = [("process restart (identical configuration)", "A" if same("ref", "ref_again") else "D")]
         for v, label in LABELS.items():
             # a variant that does not reproduce itself is D even if one of its runs matches the reference

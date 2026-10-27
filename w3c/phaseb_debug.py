@@ -13,7 +13,6 @@ import argparse
 import hashlib
 import json
 import os
-import struct
 import sys
 import tempfile
 import time

@@ -14,6 +14,7 @@ static std::string esc(const std::string& s) {  // JSON string escaping
 }
 
 int main(int argc, char** argv) {
+    if (argc != 2) { fprintf(stderr, "usage: %s PROFILE.json\n", argv[0]); return 2; }
     const auto p = carthage::HwProfile::load(argv[1]);
     printf("{\"gpus\":[");
     for (size_t i = 0; i < p.gpus.size(); ++i) {

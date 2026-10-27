@@ -178,7 +178,7 @@ def test_batched_attention_per_row_slot_and_position(H, KVH, D):
     q = torch.randn(len(slots), H, D, device="cuda").half()
     out = carthage_qlinear.decode_attention(q, k, v, torch.tensor(slots, device="cuda"),
                                             torch.tensor(positions, device="cuda"), D ** -0.5).float()
-    for i, (s, p) in enumerate(zip(slots, positions)):
+    for i, (s, p) in enumerate(zip(slots, positions, strict=True)):
         ref = torch.nn.functional.scaled_dot_product_attention(
             q[i].float()[None, :, None], k[s, :, :p + 1].float()[None], v[s, :, :p + 1].float()[None],
             enable_gqa=True)[0, :, 0]

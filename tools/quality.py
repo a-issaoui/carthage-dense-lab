@@ -173,7 +173,7 @@ def metrics(tag: str, split: str, cbin: str | Path | None = None, *, per_item: b
     lm: list[float] = []
     lambada: list[int] = []
     item_results: dict[tuple[str, int], int] = {}
-    for (task, index, _choice, label), row in zip(metadata, score_rows):
+    for (task, index, _choice, label), row in zip(metadata, score_rows, strict=True):
         if len(row) not in (3, 4):  # CARTHAGE_GATE_DIGEST=1 appends a logits digest column
             raise ValueError(f"{tag}_{split}: score row with {len(row)} columns")
         logprob, ntokens, greedy = float(row[0]), int(row[1]), int(row[2])

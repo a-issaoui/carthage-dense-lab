@@ -7,7 +7,6 @@ band of a perplexity (Phase 3 PROTOCOL.md section 5): Q1 <= +3%, Q2 <= +8%, Q3 a
 """
 import json
 import statistics as st
-from pathlib import Path
 
 from common import REF, ROOT, RUNS
 
@@ -59,7 +58,7 @@ def main():
         res["gsm8k"][p.stem] = json.loads(p.read_text())
     (OUT / "results.json").write_text(json.dumps(res, indent=1) + "\n")
     print(f"fp32 reference perplexity {ref:.4f}")
-    for k, v in sorted(res["speed"].items()):
+    for _, v in sorted(res["speed"].items()):
         if "decode" in v:
             print(f"{v['engine']:24s} {v['workload']:12s} decode {v['decode']:7.1f} tok/s "
                   f"[{v['decode_range'][0]:.1f}-{v['decode_range'][1]:.1f}] TTFT {v['ttft_ms']:7.1f} ms "

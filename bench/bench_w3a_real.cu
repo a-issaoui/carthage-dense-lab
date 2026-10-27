@@ -180,8 +180,8 @@ int main(int argc,char**argv){
     cudaStream_t st; CK(cudaStreamCreateWithFlags(&st,cudaStreamNonBlocking)); int failures=0;
     for(const char* tag:tags){
         Weights w3=load_weights(root+"/"+tag+".w3a","W3ASYM1\0"),w4=load_weights(root+"/"+tag+".w4r","W4REAL1\0"); Acts x=load_acts(root+"/"+tag+".act"); Inputs xin=load_inputs(root+"/"+tag+".xf16");
-        const int N=w3.h.n,K=w3.h.k,M=x.h.aux,nch=K/64; if(w4.h.n!=N||w4.h.k!=K||x.h.n!=N||x.h.k!=K){fprintf(stderr,"shape mismatch %s\n",tag);return 2;}
-        if(xin.h.n!=N||xin.h.k!=K||xin.h.aux!=M||xin.x.size()!=(size_t)M*K){fprintf(stderr,"input shape mismatch %s\n",tag);return 2;}
+        const int N=w3.h.n,K=w3.h.k,M=x.h.aux,nch=K/64; if((int)w4.h.n!=N||(int)w4.h.k!=K||(int)x.h.n!=N||(int)x.h.k!=K){fprintf(stderr,"shape mismatch %s\n",tag);return 2;}
+        if((int)xin.h.n!=N||(int)xin.h.k!=K||(int)xin.h.aux!=M||xin.x.size()!=(size_t)M*K){fprintf(stderr,"input shape mismatch %s\n",tag);return 2;}
         std::ifstream pf(root+"/"+tag+".w3py",std::ios::binary); std::vector<float> py(M*N); pf.read((char*)py.data(),py.size()*4); if(!pf){fprintf(stderr,"missing python output\n");return 2;}
         const double b3=w3.h.b0+w3.h.b1+w3.h.b2,b4=w4.h.b0+w4.h.b1+w4.h.b2;
         const int copies=std::max(2,(int)std::ceil(48e6/b3));

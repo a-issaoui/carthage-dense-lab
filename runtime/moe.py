@@ -70,7 +70,7 @@ class ExpertStore:
             self.slot_bytes = off
             self.qmeta = [(lins[n].bits, lins[n].group, lins[n].offsets is not None) for n in NAMES]
         flat = torch.zeros(self.slot_bytes, dtype=torch.uint8, device=parts[0].device)
-        for (off, shape, dtype), t in zip(self.layout, parts):
+        for (off, shape, dtype), t in zip(self.layout, parts, strict=True):
             assert t.shape == shape and t.dtype == dtype, "all experts must share one shape"
             b = t.contiguous().view(torch.uint8).flatten()
             flat[off:off + b.numel()] = b
@@ -291,7 +291,7 @@ class ExpertStore:
             self.lru.move_to_end(s)
             torch.cuda.current_stream().wait_event(self.ready[s])
         self.stats["draft_choices"] += sum(len(r) for r in ideal)
-        self.stats["draft_agree"] += sum(len(set(a) & set(b)) for a, b in zip(ideal, idx_l))
+        self.stats["draft_agree"] += sum(len(set(a) & set(b)) for a, b in zip(ideal, idx_l, strict=False))
         if layer == 0:
             self.stats["draft_steps"] += 1
         if self.draft_prefetch:
@@ -306,7 +306,7 @@ class ExpertStore:
         M, kk = h.shape[0], w.shape[1]
         meta_exp, pair_row, pair_widx = [], [], []
         max_rows = 1
-        for e, s in zip(union, slots):  # union is ascending: pairs come out expert-major, ascending
+        for e, s in zip(union, slots, strict=True):  # union is ascending: pairs come out expert-major, ascending
             rows = [(r, idx_l[r].index(e)) for r in range(M) if e in idx_l[r]]
             meta_exp += [s, len(pair_row), len(rows)]
             pair_row += [r for r, _ in rows]
@@ -339,7 +339,7 @@ class ExpertStore:
         if out is None:
             out = torch.zeros_like(h, dtype=torch.float32)
         wmat = torch.zeros(M, self.E, device=h.device).scatter_(1, idx, w)  # [M, E] combine weights
-        for e, s in zip(union, slots):
+        for e, s in zip(union, slots, strict=True):
             rows = [r for r in range(M) if e in idx_l[r]]
             g, u, d = self.slots[s]
             if len(rows) == M:

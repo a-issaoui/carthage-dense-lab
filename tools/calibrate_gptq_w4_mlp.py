@@ -4,9 +4,7 @@ the CUDA engine. W4 output is packed (qweight); W5 / W6 output is raw codes (qco
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import mmap
 import shlex
 import struct
 import sys

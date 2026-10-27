@@ -117,12 +117,12 @@ def lower(core):
         if a and {k: a["attrs"][k] for k in ("heads", "kv_heads", "head_dim", "softcap", "scale", "fused_qkv")} != \
                 {k: a0[k] for k in ("heads", "kv_heads", "head_dim", "softcap", "scale", "fused_qkv")}:
             raise LoweringError("non-uniform attention layers are not expressible in the legacy config")
-    sg0 = next(sg for sg, a in zip(kinds, attn) if a[0] or a[1]) if any_attn else kinds[0]
+    sg0 = next(sg for sg, a in zip(kinds, attn, strict=True) if a[0] or a[1]) if any_attn else kinds[0]
     _check_uniform(kinds, attn)
     lin = {n["outputs"][0].split(".")[1]: n for n in _nodes(sg0, "linear")}
     qn = [n for n in _nodes(sg0, "norm.rms") if n["outputs"][0].split(".")[1] == "q_norm"]
     qkinds = {tuple(bool(n["attrs"].get("per_head")) for n in _nodes(sg, "norm.rms")
-                    if n["outputs"][0].split(".")[1] == "q_norm") for sg, a in zip(kinds, attn) if a[0]}
+                    if n["outputs"][0].split(".")[1] == "q_norm") for sg, a in zip(kinds, attn, strict=True) if a[0]}
     if len(qkinds) > 1:
         raise LoweringError("non-uniform q/k normalisation across layers is not expressible in the legacy config")
     norm0 = (_nodes(kinds[0], "norm.rms") or _nodes(kinds[0], "norm.layer") or [fnorm])[0]["attrs"]
@@ -211,7 +211,7 @@ def _check_uniform(kinds, attn):
         for key, v in (("norms", frozenset(norms)), ("acts", frozenset(acts)), ("scales", frozenset(scales))):
             if v and seen.setdefault(key, v) != v:
                 raise LoweringError(f"layer {i}: non-uniform {key}")
-    lays = {_layout(sg) for sg, a in zip(kinds, attn) if a[0] or a[1]}
+    lays = {_layout(sg) for sg, a in zip(kinds, attn, strict=True) if a[0] or a[1]}
     if len(lays) > 1:
         raise LoweringError(f"non-uniform branch layout {lays}")
 
