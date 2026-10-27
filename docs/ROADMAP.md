@@ -57,7 +57,7 @@ Measured on the GTX 1650 with Qwen3-0.6B, baseline harness, 2026-10-26
 | Time to first token, 512 tokens | **111 ms** | 526 ms | 527 ms | 532 ms | 1,506 ms |
 | 8 users, closed batch (aggregate tok/s) | **1,000** | 292 | — | — | under investigation |
 | WikiText-2 perplexity vs fp32 | +3.90% | +4.30% | **+2.51%** | **−0.22%** | +0.00% |
-| Bits per weight (executed bytes) | to be added (ISO1, phase 0) | ~4.85 | ~5.7 | 8.5 | 16 |
+| Bits per weight (executed bytes, `tools/bpw.py`) | **4.47** | 5.24 | 5.88 | 8.50 | 16 |
 
 Higher-precision Carthage recipes already exist as artifacts but were never gated here
 (`gpu:results/step5/r52d/native_test_finalists.jsonl`, same 40 x 512 protocol and fp32 reference):
@@ -322,7 +322,7 @@ DP4A path kept for single-row decode.
 
 | Phase | Items | Exit criterion |
 | --- | --- | --- |
-| 0 | finish the baseline report (incl. the W5 / W6 tier rows and ISO1 bits per weight); `docs/GATES.md` (V1, V2, V3, V7, minimal V5, S1, Q1 closed) | gate, determinism matrix and loader fuzzer in CI; gates frozen; both budgets written; the KV8V multi-row contract decided |
+| 0 | done 2026-10-27: V1, V2, V3, V7, minimal V5, S1, Q1, the baseline report (W5 / W6 tier rows, ISO1 bits per weight), `docs/GATES.md` | gate, determinism matrix and loader fuzzer in CI; gates frozen; both budgets written; the KV8V multi-row contract decided |
 | 1 | Q2 tiers for Qwen3-0.6B; S2; S6 lookup | C5 / C6 rows in the baseline table; lookup measured and shipped opt-in |
 | 2 | P1, P2, P7 (single-slot hardening), M0 | single-slot OpenAI server passing hardening; Qwen2.5-1.5B / 3B rows at ≤ Q4_K_M quality |
 | 3 | P3, P4, P6, P8; S5 | continuous batching measured against llama-server and vLLM under load |
@@ -365,3 +365,4 @@ Phases 0-1 are mostly GPU time (gates take hours); engineering for the next phas
 | 2026-10-27 | S1 closed: `tools/launch_histogram.py` (V6 port: nsys timeline + ncu DRAM bytes per launch of a gated build, decode steps split at the embedding launch) and `tools/time_budget.py`. P06 recommended config: B 1 / 128 = 2,734 us/step (366 tok/s, 71% of 188 GB/s, host gaps 2.7%), o / down the least efficient fused GEMV (64%); B > 1 GEMVs fall to 25-43% DRAM (S5); attention 49-79% of busy time at >= 1K with B >= 4, already 73-92% DRAM (S3: bytes, not kernels); B 16 x 4K out of memory | `reports/performance/S1_TIME_BUDGET.md` |
 | 2026-10-27 | Static analysis added at the user's direction (zero warnings, zero analyzer issues is a standing rule): `make lint` (ruff F / E9 / bugbear / pylint errors; pyright basic with errors and warnings at zero (510 fixed, the baseline deleted; four tools crashed on a changed signature, six asserts consumed input under `python -O`, four tools that could not run here removed); an AST rule against side-effecting asserts; `-Wall -Wextra -Wshadow=local -Werror` on every host and nvcc compile; clang-tidy + cppcheck on every tracked host `.cpp` (incl. the PyTorch bindings) via a Bear-recorded `compile_commands.json`; ASan + UBSan CPU tests), run by `make test` and the pre-commit hook | `reports/redteam/2026-10-27.md`, `README.md` |
 | 2026-10-27 | Q1 closed: `tools/cbin_sim.py` (the artifact's own weights in a PyTorch emulation of the engine; validated at -0.010% vs native `llscore`, limit 0.5%). P06 loses +5.10% perplexity to fp16 (49.7 mnats / token): LM head 22.8%, down 21.3%, up 21.1%, o / k 9.7% each, gate / v ~7%, q 5.9%, activations 2.4%, embedding 0.6%; the 13 g128 gate / up layers 15.7%, the 13 W4 V layers 3.9%. `dequantize_weight` now refuses W5 / W6 (it read them as W8 bytes) | `reports/quality/Q1_ERROR_BUDGET.md` |
+| 2026-10-27 | Baseline report finished: ISO1 bits per weight (`tools/bpw.py`, one definition for `.cbin` and GGUF: the default streams 4.47 bpw per decode step vs Q4_K_M's 5.24, measured from Qwen's file, not the nominal ~4.85) and the W5 / W6 tiers' batch and long-context cells (`bench/baselines/tiers_cells.sh`; every tier ahead of every llama.cpp cell). Phase 0's items are done; its exit criterion's "in CI" is met by `make test` + the pre-commit hook, not a CI runner (no GPU runner exists) | `reports/baselines/RESULTS.md` |
