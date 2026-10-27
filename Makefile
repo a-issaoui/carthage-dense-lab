@@ -217,7 +217,7 @@ test: lint tests
 	@# importing bench/baselines/run.py runs build/cudaprops (a CUDA context)
 	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_baselines_harness.py
 	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_dt1r_rows.py tests/test_loader_fuzz.py tests/test_format_golden.py tests/test_determinism_join.py \
-		tests/test_gemv_nc_exact.py tests/test_native_dense_tiny.py
+		tests/test_gemv_nc_exact.py tests/test_native_dense_tiny.py tests/test_dense_lookup.py
 	python3 -m pytest -q tests/test_speculation_gate.py tests/test_make_greedy_feature_dumps.py \
 		tests/test_eagle3_chain_screen.py
 
