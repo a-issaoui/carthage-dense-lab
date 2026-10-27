@@ -74,7 +74,8 @@ def main():
     tok = AutoTokenizer.from_pretrained(paths.BF16_MODEL)
     model = AutoModelForCausalLM.from_pretrained(paths.BF16_MODEL, torch_dtype=torch.bfloat16)
     model.model.layers = model.model.layers[: a.layer + 1]  # nothing after the hooked layer is needed
-    model = model.float().cuda().eval()  # BF16 weights, fp32 compute = the quality reference
+    # BF16 weights, fp32 compute = the quality reference
+    model = model.float().cuda().eval()  # pyright: ignore[reportCallIssue] - transformers types its decorated cuda()/to() as unbound
     mod = model.model.layers[a.layer].get_submodule(PROJ[a.proj])
     K = mod.in_features
 

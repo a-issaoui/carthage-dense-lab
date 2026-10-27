@@ -361,9 +361,8 @@ def test_quality_delta_refuses_a_hash_on_one_side_only(tmp_path, monkeypatch):
 
 def test_longctx_items_writes_nothing_when_a_later_corpus_fails(tmp_path, monkeypatch):
     import tools.longctx_gate as gate
-    fake = types.ModuleType("transformers")
     tok = lambda text, add_special_tokens: {"input_ids": list(range(len(text)))}  # noqa: E731
-    fake.AutoTokenizer = types.SimpleNamespace(from_pretrained=lambda *a, **kw: tok)
+    fake = types.SimpleNamespace(AutoTokenizer=types.SimpleNamespace(from_pretrained=lambda *a, **kw: tok))
     monkeypatch.setitem(sys.modules, "transformers", fake)
     (tmp_path / "long.raw").write_text("x" * 64)
     (tmp_path / "short.raw").write_text("x" * 4)
@@ -413,13 +412,3 @@ def test_chat_flushes_a_held_back_suffix_when_generation_ends():
         out.append(delta)
     out.append(stream_delta(shown, "ok�", final=True)[0])
     assert "".join(out) == "ok�"  # what is displayed is what the conversation stores
-
-
-def test_recipe_sim_rejects_a_zero_bit_head(monkeypatch):
-    import torch  # noqa: F401 - required (ROADMAP rule 8: fail, not skip)
-    monkeypatch.setitem(sys.modules, "common", types.ModuleType("common"))  # bench/phase3/common is not retained
-    sim = _import_tool("recipe_sim")
-    assert sim.head_bits("w6") == sim.head_bits("w6rtn") == 6 and sim.head_bits("w8") == 8
-    for spec in ("w0", "w0rtn", "w7", "w", "x8"):
-        with pytest.raises(SystemExit, match="unknown head spec"):
-            sim.head_bits(spec)

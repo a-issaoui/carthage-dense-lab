@@ -213,7 +213,7 @@ test: lint tests
 	python3 -m pytest -q tests/test_asym_format.py tests/test_phaseb_stages.py
 	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_spec_prompt_schema.py
 	@# GPU test files under the measuring lock (no concurrent GPU job can perturb them)
-	python3 -m pytest -q tests/test_redteam_tools.py tests/test_release_gate.py tests/test_run_suite.py tests/test_pyright_check.py
+	python3 -m pytest -q tests/test_redteam_tools.py tests/test_release_gate.py tests/test_run_suite.py tests/test_lint_rules.py
 	@# importing bench/baselines/run.py runs build/cudaprops (a CUDA context)
 	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_baselines_harness.py
 	python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_dt1r_rows.py tests/test_loader_fuzz.py tests/test_format_golden.py tests/test_determinism_join.py \
@@ -226,7 +226,7 @@ test: lint tests
 sanitize: native
 	python3 tools/measuring_lock.py run -- python3 tools/release_gate.py sanitize
 
-# Static analysis (also run by scripts/pre-commit): ruff + pyright against its committed baseline for the Python
+# Static analysis (also run by scripts/pre-commit), all at zero: ruff + pyright (errors and warnings) for the Python
 # tooling; clang-tidy + cppcheck on the host C++ (compile_commands.json is recorded by Bear from host-only syntax
 # checks: nvcc's flags are not clang's); the CPU-only C++ tests under ASan + UBSan.
 # every tracked host .cpp outside research/: a new file cannot be skipped; the PyTorch bindings also get torch's headers
@@ -247,7 +247,7 @@ lint: lint-py lint-cpp asan
 
 lint-py:
 	ruff check
-	python3 tools/pyright_check.py
+	pyright --warnings
 
 # the compile commands Bear records: each LINT_CXX file with the host warnings as errors (so a warning the nvcc
 # build would reject fails here too); regenerated on every run (a CUDA_PATH or torch change must not reuse old paths)

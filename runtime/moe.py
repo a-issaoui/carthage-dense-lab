@@ -21,10 +21,13 @@ Counters in `stats` (expert uses, cache hits, demand misses, prefetches and how 
 the bytes-per-token analysis; `trace`, when set to a list, records every layer's routing.
 """
 from collections import OrderedDict
-from typing import Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple, cast
 
 import torch
 import torch.nn.functional as F
+
+if TYPE_CHECKING:  # runtime.engine imports this module lazily
+    from runtime.engine import QLinear
 
 NAMES = ("gate", "up", "down")
 ALIGN = 256
@@ -35,8 +38,8 @@ class ExpertStore:
         self.cfg, self.device = cfg, device
         self.L, self.E, self.k = cfg.layers, cfg.num_experts, cfg.experts_per_tok
         self.host: Dict[Tuple[int, int], torch.Tensor] = {}   # (layer, expert) -> flat pinned uint8 buffer
-        self.layout: Optional[List[Tuple[int, torch.Size, torch.dtype]]] = None  # per packed tensor: offset/shape/dtype
-        self.qmeta: Optional[List[Tuple[int, int]]] = None      # per projection: (bits, group)
+        self.layout: List[Tuple[int, torch.Size, torch.dtype]] = []  # per packed tensor: offset/shape/dtype (set by the first add)
+        self.qmeta: List[Tuple[int, int, bool]] = []  # per projection: (bits, group, has offsets)
         self.slot_bytes = 0
         self.routers: List[Optional[torch.Tensor]] = [None] * cfg.layers
         self.trace: Optional[list] = None
@@ -54,7 +57,7 @@ class ExpertStore:
                           draft_steps=0, draft_agree=0, draft_choices=0)
 
     # ------------------------------------------------------------------ loading
-    def add(self, layer: int, expert: int, lins: Dict[str, "object"]):
+    def add(self, layer: int, expert: int, lins: Dict[str, "QLinear"]):
         """Packs one expert's quantized projections (QLinear on the GPU) into a pinned host buffer."""
         parts = []
         for n in NAMES:
@@ -62,8 +65,8 @@ class ExpertStore:
             assert q.bias is None
             # symmetric W8 has no offsets: a 1-element placeholder keeps the 9-tensor slot layout
             parts += [q.qweight, q.scales, q.offsets if q.offsets is not None else q.scales.new_zeros(1)]
-        if self.layout is None:
-            self.layout, off = [], 0
+        if not self.layout:
+            off = 0
             for t in parts:
                 self.layout.append((off, t.shape, t.dtype))
                 off += -(-t.numel() * t.element_size() // ALIGN) * ALIGN
@@ -233,10 +236,11 @@ class ExpertStore:
         if not self.draft_prefetch:
             return
         for li in range(first, self.L):
-            if self.routers[li] is None:  # dense layer
+            router = self.routers[li]
+            if router is None:  # dense layer
                 continue
             h = rms_norm(x, layers[li].post_norm, self.cfg.eps)
-            _, idx = torch.topk(self._probs(self.routers[li], h), self.k, dim=-1)
+            _, idx = torch.topk(self._probs(router, h), self.k, dim=-1)
             self.prefetch(li, sorted(set(idx.flatten().tolist())), set())
 
     @staticmethod
@@ -263,14 +267,15 @@ class ExpertStore:
         if layer == 0:
             self.stats["passes"] += 1
         out = None
+        nxt = self.routers[layer + 1] if layer + 1 < self.L else None  # the next layer may be dense (Qwen3-MoE)
         for i in range(0, len(union), self.n_slots):
             chunk = union[i:i + self.n_slots]
             slots = self.ensure(layer, chunk)
-            if i == 0 and len(union) <= self.n_slots and self.policy == "lookahead" and layer + 1 < self.L \
-                    and self.routers[layer + 1] is not None:  # the next layer may be dense (Qwen3-MoE)
-                _, nidx = self.route(self.routers[layer + 1], h)
+            if i == 0 and len(union) <= self.n_slots and self.policy == "lookahead" and nxt is not None:
+                _, nidx = self.route(nxt, h)
                 self.prefetch(layer + 1, sorted(set(nidx.flatten().tolist())), set(slots))
             out = self._run(h, w, idx, idx_l, chunk, slots, out)
+        assert out is not None  # every token routes to k >= 1 experts: union is not empty
         return out.half()
 
     def _restricted_forward(self, layer: int, router: torch.Tensor, h: torch.Tensor) -> torch.Tensor:
@@ -347,11 +352,11 @@ class ExpertStore:
             else:
                 ri = torch.tensor(rows, device=h.device)
                 hs = h.index_select(0, ri)
-                aa = None if ref else tuple(t.index_select(0, ri) for t in a)
+                aa = None if ref else tuple(t.index_select(0, ri) for t in cast(tuple, a))  # a is set when not ref
             if ref:
                 y = d.ref(F.silu(g.ref(hs)) * u.ref(hs))
             else:
-                y = d(F.silu(g.q(*aa)) * u.q(*aa))
+                y = d(F.silu(g.q(*cast(tuple, aa))) * u.q(*cast(tuple, aa)))  # aa is set when not ref
             we = wmat[:, e] if ri is None else wmat[:, e].index_select(0, ri)
             if ri is None:
                 out += y.float() * we[:, None]

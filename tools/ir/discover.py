@@ -78,7 +78,7 @@ def check_source(name, conv):
         import hashlib
         import importlib.util
         spec = importlib.util.find_spec("transformers")
-        if spec is None:
+        if spec is None or spec.origin is None:
             raise DiscoveryError(f"{name}: transformers is not installed, so the convention source cannot be verified "
                                  "(set CARTHAGE_IR_SKIP_SOURCE_CHECK=1 to proceed unverified)")
         f = Path(spec.origin).parent / conv["source_file"].split("transformers/", 1)[1]

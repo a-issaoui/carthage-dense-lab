@@ -18,6 +18,7 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 PROFILE_VERSION = 2
 ROOT = Path(__file__).resolve().parents[2]
@@ -53,7 +54,7 @@ class Profile:
                     raise ProfileError(f"{source}: execution fact '{k}' has no provenance")
 
     # --- execution facts: must exist (R4: no conservative defaults for execution)
-    def require(self, *path):
+    def require(self, *path) -> Any:  # a JSON value: dict, list, number or string
         node = self.data
         for k in path:
             present = (isinstance(node, dict) and k in node) or \
@@ -66,7 +67,7 @@ class Profile:
     def gpu(self, index=0) -> dict:
         return self.require("devices", "gpus", index)
 
-    def policy(self, key):
+    def policy(self, key) -> Any:
         return self.require("policy", key)
 
     # --- legacy constants, exact copies (S7): only for the frozen certified scenarios

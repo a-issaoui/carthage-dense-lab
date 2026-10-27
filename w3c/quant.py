@@ -142,7 +142,8 @@ _W4_SLOT = [0, 2, 4, 6, 1, 3, 5, 7]  # nibble slot of k-offset 0..7 (runtime/qli
 
 def load_cbin_linear(path: str, name: str):
     with open(path, "rb") as f:
-        assert f.read(8) == b"CBIN0001"
+        if f.read(8) != b"CBIN0001":  # not an assert: python -O would skip the read
+            raise SystemExit("not a CBIN0001 file")
         n = struct.unpack("<Q", f.read(8))[0]
         h = json.loads(f.read(n))
         meta, ten = h["linears"][name], h["tensors"]

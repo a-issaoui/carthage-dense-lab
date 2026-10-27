@@ -34,8 +34,8 @@ def test_candidate_vocabulary_contains_all_calibration_tokens() -> None:
 
 
 def test_document_disjoint_uses_underlying_corpus_not_item_file() -> None:
-    calibration = [(None, {"_source_text_sha256": "corpus", "document_ids": [1, 2]})]
-    evaluations = {"heldout": (None, {"_source_text_sha256": "corpus", "document_ids": [3, 4]})}
+    calibration = [(Path("calibration"), {"_source_text_sha256": "corpus", "document_ids": [1, 2]})]
+    evaluations = {"heldout": (Path("heldout"), {"_source_text_sha256": "corpus", "document_ids": [3, 4]})}
     assert_document_disjoint(calibration, evaluations)
     evaluations["heldout"][1]["document_ids"] = [2, 4]
     with pytest.raises(RuntimeError, match="document overlap"):

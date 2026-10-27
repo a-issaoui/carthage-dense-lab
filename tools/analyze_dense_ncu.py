@@ -282,9 +282,11 @@ def resolve_iterations(nsys_csv: Path, explicit: int | None) -> int:
         recorded = int(meta["iterations"])
     if explicit is not None and recorded is not None and explicit != recorded:
         raise ValueError(f"--iterations {explicit} disagrees with {sidecar} ({recorded})")
-    if explicit is None and recorded is None:
+    if explicit is not None:
+        return explicit
+    if recorded is None:
         raise ValueError("--iterations is required when no profile_decode metadata sidecar exists")
-    return explicit if explicit is not None else recorded
+    return recorded
 
 
 def main() -> None:

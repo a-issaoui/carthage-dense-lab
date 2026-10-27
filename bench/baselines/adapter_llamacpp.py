@@ -102,13 +102,16 @@ class Adapter:
         out[idx] = (times, toks, final)
 
     def _run(self, prompts, n):
-        out = [None] * len(prompts)
+        out: list = [None] * len(prompts)  # (tokens, times, final event) per request, filled by its thread
         t0 = time.perf_counter()
         th = [threading.Thread(target=self._stream, args=(p, n, t0, out, i)) for i, p in enumerate(prompts)]
         for t in th:
             t.start()
         for t in th:
             t.join()
+        failed = [i for i, o in enumerate(out) if o is None]  # a stream thread raised: its traceback is above
+        if failed:
+            raise SystemExit(f"llama-server stream failed for request(s) {failed}")
         self.last_timings = [o[2].get("timings") if o[2] else None for o in out]
         return [o[0] for o in out], [o[1] for o in out], [o[2] for o in out]
 

@@ -3,7 +3,7 @@
 # (a commit during a measurement must not perturb it): test_baselines_harness is left out, its import runs build/cudaprops.
 # Install: ln -sf ../../scripts/pre-commit .git/hooks/pre-commit . Bypass only knowingly: git commit --no-verify.
 cd "$(git rev-parse --show-toplevel)" || exit 1
-FAST="tests/test_standalone.py tests/test_redteam_tools.py tests/test_release_gate.py tests/test_run_suite.py tests/test_pyright_check.py"
+FAST="tests/test_standalone.py tests/test_redteam_tools.py tests/test_release_gate.py tests/test_run_suite.py tests/test_lint_rules.py"
 # no GPU visible, no inherited pytest options (--collect-only would pass without running), no autoloaded plugins
 out=$(env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS CUDA_VISIBLE_DEVICES= PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
       timeout 300 python3 -m pytest -q -x -p no:cacheprovider $FAST 2>&1) || { echo "$out" | tail -15; echo "pre-commit: fast tests FAILED - commit blocked"; exit 1; }
@@ -19,8 +19,8 @@ if [ ${#kept[@]} -gt 0 ]; then
 fi
 has() { printf '%s\n' "${staged[@]}" | grep -qE "$1"; }
 out=$(ruff check 2>&1) || { echo "$out" | tail -20; echo "pre-commit: ruff FAILED - commit blocked"; exit 1; }
-if has '\.py$|^pyrightconfig\.json$|^tools/pyright_baseline\.json$|^ruff\.toml$'; then
-    out=$(timeout 300 python3 tools/pyright_check.py 2>&1) || { echo "$out" | tail -20; echo "pre-commit: pyright FAILED - commit blocked"; exit 1; }
+if has '\.py$|^pyrightconfig\.json$|^ruff\.toml$'; then
+    out=$(timeout 300 pyright --warnings 2>&1) || { echo "$out" | tail -20; echo "pre-commit: pyright FAILED - commit blocked"; exit 1; }
 fi
 if has '\.(c|cc|cpp|h|hpp|cu|cuh)$|^\.clang-tidy$|^Makefile$'; then
     out=$(timeout 900 make -s lint-cpp asan 2>&1) || { echo "$out" | grep -vE "warnings generated" | tail -25; echo "pre-commit: C++ lint FAILED - commit blocked"; exit 1; }

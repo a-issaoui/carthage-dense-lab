@@ -92,15 +92,15 @@ def mutations():
         for field, vals in (("bits", [0, 3, 7, 9, -1, "4"]), ("group", [0, 1, 3, -64, 2**31]),
                             ("n", [0, -4, 4, 2**40]), ("k", [0, -64, 64, 2**40])):
             for v in vals:
-                def edit(h, lin=lin, field=field, v=v):
+                def edit_linear(h, lin=lin, field=field, v=v):
                     L = h["linears"][lin]
                     L[field] = v if field in ("bits", "group") or isinstance(v, str) or v <= 0 or v >= 2**40 else L[field] + v
-                out.append((f"linears.{lin}.{field}~{v!r}", edit, True))
+                out.append((f"linears.{lin}.{field}~{v!r}", edit_linear, True))
     for t in ("lm_head.qweight", "embed.qweight", "layers.0.q.qweight", "layers.27.down.scales"):
         for field, vals in (("offset", [-1, 1, 2**62, "bloblen"]), ("nbytes", [0, -1, 4, 2**62]),
                             ("dtype", ["f32", "i8", "zz"]), ("shape", ["zero", "neg", "extra", "huge"])):
             for v in vals:
-                def edit(h, t=t, field=field, v=v):
+                def edit_tensor(h, t=t, field=field, v=v):
                     T = h["tensors"][t]
                     if field == "offset":
                         T["offset"] = BLOB if v == "bloblen" else v if v != 1 else T["offset"] + 1
@@ -111,7 +111,7 @@ def mutations():
                     else:
                         T["shape"] = {"zero": [0] + T["shape"][1:], "neg": [-T["shape"][0]] + T["shape"][1:],
                                       "extra": T["shape"] + [2], "huge": [2**40] + T["shape"][1:]}[v]
-                out.append((f"tensors.{t}.{field}~{v!r}", edit, True))
+                out.append((f"tensors.{t}.{field}~{v!r}", edit_tensor, True))
         out.append((f"tensors.{t} missing", lambda h, t=t: h["tensors"].pop(t), True))
         # aligned and inside the file, but on top of another tensor (the overlap rule, not the bounds rules)
         out.append((f"tensors.{t}.offset onto another tensor",

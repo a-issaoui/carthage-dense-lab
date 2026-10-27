@@ -233,7 +233,7 @@ def report(out):
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["capture"] and len(a) in (4, 5):
-        capture(*a[1:])
+        capture(a[1], a[2], a[3], *(Path(m) for m in a[4:]))
     elif a[:1] == ["report"] and len(a) == 2:
         report(a[1])
     else:

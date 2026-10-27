@@ -40,7 +40,7 @@ def session(extra):
             prompts_raw.append(prompt)
     # two prompts in one process: the second replays the captured decode graphs
     prompts = "".join("G 64 " + " ".join(map(str, p[:256])) + "\n" for p in prompts_raw)
-    env = dict(SE.without_omp(os.environ), **SE.omp(CBIN), **extra)
+    env = dict(SE.without_omp(dict(os.environ)), **SE.omp(CBIN), **extra)
     r = subprocess.run([str(EXE), "session", str(CBIN), "1", "1024"], input=prompts, capture_output=True, text=True,
                        env=env, timeout=600)
     assert r.returncode == 0, r.stderr[-800:]

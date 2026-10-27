@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sys
+from typing import Iterable, cast
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
@@ -59,7 +60,7 @@ def build_code():
     ds = load_dataset("CoIR-Retrieval/code_search_net-ccr-python-queries-corpus")
     split = ds[list(ds.keys())[0]]
     n = 0
-    for row in split:
+    for row in cast(Iterable[dict], split):  # rows of a datasets split are dicts
         if row.get("language", "python") != "python" or len(row["text"]) < 200:
             continue
         yield f"csn:{row['_id']}", row["text"]
@@ -70,7 +71,7 @@ def build_code():
 
 def build_math():
     from datasets import load_dataset
-    for i, row in enumerate(load_dataset("openai/gsm8k", "main", split="train")):
+    for i, row in enumerate(cast(Iterable[dict], load_dataset("openai/gsm8k", "main", split="train"))):
         yield f"gsm8k:{i}", f"Question: {row['question']}\nAnswer: {row['answer']}\n"
 
 

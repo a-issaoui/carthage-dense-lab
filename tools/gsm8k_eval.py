@@ -181,9 +181,9 @@ if __name__ == "__main__":
         build()
     elif cmd == "build-ext":
         build_ext()
-    elif cmd == "run":
-        run(*sys.argv[2:5])
-    elif cmd == "delta":
-        delta(*sys.argv[2:5])
+    elif cmd == "run" and len(sys.argv) == 5:
+        run(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif cmd == "delta" and len(sys.argv) == 5:
+        delta(sys.argv[2], sys.argv[3], sys.argv[4])
     else:
         sys.exit(__doc__)
