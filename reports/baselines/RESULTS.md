@@ -27,9 +27,9 @@ WikiText-2 chunks (second half of each chunk scored, 10,200 tokens).
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | carthage | **333.1** | 246.1 (kv8v **259.6**) | 178.4 (kv8v **202.6**) | 111 ms | **742** | **1,000** | 695 |
 | carthage-down6 | 313.5 | 234.4 | 172.0 | 113 ms | 725 | 979 | 715 |
-| carthage-all5h6 | 252.6 | — | — | 115 ms | — | — | 637 |
-| carthage-v6d6k6h6 | 271.6 | — | — | 114 ms | — | — | 615 |
-| carthage-all6h6 | 236.1 | — | — | 117 ms | — | — | 689 |
+| carthage-all5h6 | 252.6 | 202.3 | 154.8 | 115 ms | 630 | 915 | 637 |
+| carthage-v6d6k6h6 | 271.6 | 212.5 | 160.5 | 114 ms | 668 | 940 | 615 |
+| carthage-all6h6 | 236.1 | 190.7 | 148.0 | 117 ms | 606 | 886 | 689 |
 | llamacpp-q4km | 152.1 | 109.8 | 80.1 | 526 ms | 248 | 292 | 595 |
 | llamacpp-q5km | 148.0 | 107.8 | 79.3 | 527 ms | — | — | 641 |
 | llamacpp-q8_0 | 120.0 | 92.9 | 70.7 | 532 ms | — | — | 827 |
@@ -42,7 +42,34 @@ WikiText-2 chunks (second half of each chunk scored, 10,200 tokens).
 - vLLM batching on sm_75: one sequence runs at 9.7 ms/step, two or more at about 240 ms/step, which is why its
   4/8-user aggregate is below its single-user rate. That is a vLLM slow path on this GPU, not a harness fault; an
   `enforce_eager` probe is still to be run, so the vLLM batch rows are reported but not used for any claim.
-- The r52d tiers (`all5h6`, `v6d6k6h6`, `all6h6`) were measured at W1 only; the long-context and batch cells are open.
+- The r52d tiers' long-context and batch cells (`bench/baselines/tiers_cells.sh`, 2026-10-27, gated binary, fp16 KV
+  cache, same workloads and repeats as the default row) keep every tier ahead of every llama.cpp cell: `all6h6` at
+  4,096 tokens decodes at 148.0 tok/s vs Q8_0's 70.7 (2.1x), `all5h6` at 154.8 vs Q5_K_M's 79.3 (2.0x); with 8 users
+  `all5h6` aggregates 915 tok/s vs Q4_K_M's 292.
+
+## Bits per weight (ISO1)
+
+`python3 tools/bpw.py FILE...` (`reports/baselines/bpw.jsonl`), one definition for every engine's file. **matmul**:
+8 x the bytes of every matrix a decode step multiplies (each layer's seven linears and the LM head, with their scales,
+offsets or K-quant super-block metadata) / their 596.0M weights; this is what the decode step streams. **stored**:
+8 x every tensor's bytes in the file / the model's 596.0M parameters (tied embedding counted once).
+
+| Row | matmul bpw | stored bpw | note |
+| --- | ---: | ---: | --- |
+| carthage | **4.467** | 6.678 | stores a W4 head and a separate W8 embedding table (lookup only) |
+| carthage-down6 | 4.762 | 6.973 | same, W6 down |
+| carthage-v6d6k6h6 | 5.515 | 5.572 | tied: the W6 head is also the lookup table |
+| carthage-all5h6 | 5.761 | 5.818 | tied |
+| carthage-all6h6 | 6.500 | 6.557 | tied |
+| llamacpp-q4km | 5.242 | 5.245 | Qwen's file: Q6_K for the tied head and 14 of 28 `attn_v` / `ffn_down`, Q4_K elsewhere |
+| llamacpp-q5km | 5.882 | 5.885 | |
+| llamacpp-q8_0 | 8.500 | 10.721 | stores `output.weight` beside `token_embd` |
+
+- The default row streams **15% fewer bytes per decode step than Q4_K_M** (4.47 vs 5.24 bpw) at +3.90% vs +4.30%
+  perplexity: it is ahead on both axes, so its speed lead is not bought with extra bytes.
+- `all5h6` (5.76) streams 2% fewer bytes than Q5_K_M (5.88) and is at or below it on perplexity; `all6h6` (6.50)
+  streams 24% fewer than Q8_0 (8.50) and is +0.40% where Q8_0 is -0.22%.
+- The nominal "~4.85" for Q4_K_M quoted earlier was the format's nominal rate; Qwen's file measures 5.24.
 
 ## Quality
 

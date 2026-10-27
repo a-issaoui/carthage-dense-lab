@@ -6,8 +6,11 @@ export VRAM_KILL_MB=3400
 IDS=../../reports/baselines/gsm8k_C_ids.json
 PPL=../../reports/baselines/ppl
 # a GPU test or another job holding the lock: wait and retry (run.py refuses to start, writing no result)
-run() { local o; for i in $(seq 120); do o=$(python3 run.py "$@" 2>&1 | grep -v '^POWER' | tail -1)
-  case "$o" in *"GPU BUSY"*|*"GPU busy"*) sleep 30;; *) echo "$o"; return;; esac; done; echo "$o"; }
+# a failed run, or a lock still busy after the last retry, fails the script (status 1 at the end)
+fail=0
+run() { local o rc; for i in $(seq 120); do o=$(python3 run.py "$@" 2>&1); rc=$?; o=$(echo "$o" | grep -v '^POWER' | tail -1)
+  case "$o" in *"GPU BUSY"*|*"GPU busy"*) sleep 30;; *) echo "$o"; [ $rc -eq 0 ] || { echo "FAILED (rc $rc): $*"; fail=1; }; return;; esac
+  done; echo "$o"; echo "FAILED (GPU still busy): $*"; fail=1; }
 lock() { until python3 ../../tools/measuring_lock.py check >/dev/null 2>&1; do sleep 30; done; python3 ../../tools/measuring_lock.py run -- "$@"; }
 for r in all5h6 all6h6 v6d6k6h6; do
   e=carthage-$r
@@ -20,3 +23,4 @@ for r in all5h6 all6h6 v6d6k6h6; do
   run $e qwen3-0.6b "gsm8k:$IDS" r1 '{}' 1
 done
 echo "tiers done"
+exit $fail
