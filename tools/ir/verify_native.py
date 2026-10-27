@@ -55,7 +55,7 @@ def main():
             n += 1
         return n
     rows = [{"prompt": p, "agree_with_hf": agree(s, r), "slot_identical": s == b, "native": tk.decode(s),
-             "hf": tk.decode(r)} for p, s, b, r in zip(PROMPTS, single, batch, ref)]
+             "hf": tk.decode(r)} for p, s, b, r in zip(PROMPTS, single, batch, ref, strict=True)]
     th_file = sys.argv[4] if len(sys.argv) > 4 else ROOT / "results/step4/ernie_verify_thresholds.json"
     th = json.loads(Path(th_file).read_text())["greedy_prefix_vs_hf_fp32"]
     res = {"rows": rows, "multi_slot_exact": all(r["slot_identical"] for r in rows),

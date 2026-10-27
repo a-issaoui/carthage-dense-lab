@@ -42,7 +42,7 @@ def fake_outputs(out, axis_override=None, file_override=None):
     for cache in dm.CACHES:
         for v in dm.VARIANTS:
             for tag in (v, v + "_again"):
-                p = lambda ext: out / f"{cache}.{tag}.{ext}"  # noqa: E731
+                p = lambda ext: out / f"{cache}.{tag}.{ext}"  # noqa: E731, B023
                 for ext, data in (("bin", b"\0" * 16), ("gen.txt", b"1 2\n"), ("join.txt", b"3 4\n")):
                     p(ext).write_bytes((file_override or {}).get((cache, tag, ext), data))
                 for name, want in (("detcheck.txt", dm.DETCHECK_AXES), ("detjoin.txt", dm.JOIN_AXES)):

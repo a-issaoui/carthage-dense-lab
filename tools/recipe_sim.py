@@ -104,7 +104,7 @@ def build(model, recipe: dict, gptq, rotate: bool, aq: bool, gptq_bits: int = 4,
     dev = "cpu"
     for i, layer in enumerate(model.model.layers):
         for proj, path in PROJ.items():
-            parent, name = layer, path
+            parent = layer
             for p in path.split(".")[:-1]:
                 parent = getattr(parent, p)
             lin = getattr(parent, path.split(".")[-1])

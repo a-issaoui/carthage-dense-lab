@@ -81,8 +81,8 @@ void cm_qlinear(const int8_t* ap, const float* xsp, int64_t M, const W4Cpu& L, c
                         const __m128i r1 = _mm_loadu_si128((const __m128i*)(w1 + kb / 2));
                         const __m256i q0 = _mm256_and_si256(_mm256_set_m128i(_mm_srli_epi16(r0, 4), r0), lo_mask);
                         const __m256i q1 = _mm256_and_si256(_mm256_set_m128i(_mm_srli_epi16(r1, 4), r1), lo_mask);
-#define ROW(i) if (i < mt) { \
-                            const __m256i av = _mm256_loadu_si256((const __m256i*)(ap + (m0 + i) * K + kb)); \
+#define ROW(i) if ((i) < mt) { \
+                            const __m256i av = _mm256_loadu_si256((const __m256i*)(ap + (m0 + (i)) * K + kb)); \
                             p0[i] = _mm256_add_epi16(p0[i], _mm256_maddubs_epi16(q0, av)); \
                             p1[i] = _mm256_add_epi16(p1[i], _mm256_maddubs_epi16(q1, av)); }
                         ROW(0) ROW(1) ROW(2) ROW(3)

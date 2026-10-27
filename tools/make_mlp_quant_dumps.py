@@ -82,7 +82,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     outputs = []
     total_rows = 0
-    for index, (old_command, old_dump) in enumerate(zip(commands, dump_entries)):
+    for index, (old_command, old_dump) in enumerate(zip(commands, dump_entries, strict=True)):
         tokens = old_command[-1]
         expected_rows = len(tokens.split(","))
         target = out / f"q{index}.a8dq"

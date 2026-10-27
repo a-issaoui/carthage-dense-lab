@@ -64,7 +64,7 @@ def main() -> None:
         for kmax in (2, 4, 8, 15):
             total_tokens = total_passes = proposed = accepted = 0
             estimated_ms = 0.0
-            for prompt, target in zip(prompts, outputs):
+            for prompt, target in zip(prompts, outputs, strict=True):
                 context = list(prompt["ids"])
                 p = 0
                 while p < len(target):

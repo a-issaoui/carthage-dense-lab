@@ -148,7 +148,7 @@ def run(tag, secs):
             line = lines.get(timeout=REPLY_TIMEOUT)
         except queue.Empty:
             p.kill()
-            raise SystemExit(f"session gave no reply within {REPLY_TIMEOUT} s")
+            raise SystemExit(f"session gave no reply within {REPLY_TIMEOUT} s") from None
         if not line:
             raise SystemExit(f"session ended early (rc {p.wait()})")
         return line
@@ -165,7 +165,7 @@ def run(tag, secs):
             lat = time.monotonic() - a
             if (not isinstance(t, list) or len(t) != G or
                     not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in t) or
-                    any(b <= a_ for a_, b in zip(t, t[1:]))):
+                    any(b <= a_ for a_, b in zip(t, t[1:], strict=False))):
                 raise SystemExit(f"invalid timestamps ({len(t)}, want {G} finite and strictly increasing)")
             rows.append({"i": i, "wall_s": a - t0, "tok_s": (G - FROM) / (t[-1] - t[FROM - 1]), "latency_s": lat,
                          "prompt": i % NPROMPT, **probe(p.pid)})
@@ -175,7 +175,7 @@ def run(tag, secs):
         try:
             rc = p.wait(timeout=60)
         except subprocess.TimeoutExpired:
-            raise SystemExit("session did not exit within 60 s of EOF")
+            raise SystemExit("session did not exit within 60 s of EOF") from None
         if rc != 0:
             raise SystemExit(f"session rc {rc}")
     finally:

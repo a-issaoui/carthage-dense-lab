@@ -77,9 +77,9 @@ def test_greedy_equals_certified_session(eng, ref64):
     """Acceptance 1: tokens identical to the certified session, every prompt, 64 tokens, 3 repeated calls."""
     ps, ref = prompts(), ref64
     for _ in range(3):
-        for ids, r in zip(ps, ref):
+        for ids, r in zip(ps, ref, strict=True):
             got, st = gen(eng, ids, 64)
-            assert got == r, f"first difference at {next(i for i, (a, b) in enumerate(zip(got, r)) if a != b)}"
+            assert got == r, f"first difference at {next((i for i, (a, b) in enumerate(zip(got, r, strict=False)) if a != b), min(len(got), len(r)))}"
             assert st["finish"] == "length"
 
 
@@ -141,7 +141,7 @@ def test_sampled_path_near_greedy(eng):
     for ids in prompts()[:4]:
         g, _ = gen(eng, ids, 32)
         s, _ = gen(eng, ids, 32, temperature=1e-4, top_p=1.0, seed=1)
-        assert s == g, f"sampled path diverged from greedy at {next(i for i, (a, b) in enumerate(zip(s, g)) if a != b)}"
+        assert s == g, f"sampled path diverged from greedy at {next((i for i, (a, b) in enumerate(zip(s, g, strict=False)) if a != b), min(len(s), len(g)))}"
 
 
 def test_sampling_seeded(eng):

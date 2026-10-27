@@ -53,7 +53,7 @@ def test_saved_per_document_acceptance_reaggregates_exactly() -> None:
             assert sum(document["histogram"]) == document["examples"]
             emitted = 1 + sum(i * count for i, count in enumerate(document["histogram"])) / document["examples"]
             assert emitted == pytest.approx(document["emitted_tokens_per_pass"])
-            histogram = [left + right for left, right in zip(histogram, document["histogram"])]
+            histogram = [left + right for left, right in zip(histogram, document["histogram"], strict=True)]
             examples += document["examples"]
         pooled = 1 + sum(i * count for i, count in enumerate(histogram)) / examples
         assert pooled == pytest.approx(domain["pooled_emitted_tokens_per_pass"])

@@ -25,7 +25,7 @@ def _eq(a, b):
     if isinstance(a, float) and isinstance(b, float):
         return a == b or (math.isinf(a) and math.isinf(b))
     if isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)):
-        return len(a) == len(b) and all(_eq(x, y) for x, y in zip(a, b))
+        return len(a) == len(b) and all(_eq(x, y) for x, y in zip(a, b, strict=True))
     return a == b
 
 

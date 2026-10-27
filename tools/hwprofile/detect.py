@@ -41,7 +41,7 @@ def gpus():
     out = _run(["nvidia-smi", "--query-gpu=" + ",".join(SMI_FIELDS), "--format=csv,noheader,nounits"])
     for line in out.strip().split("\n"):
         vals = [v.strip() for v in line.split(",")]
-        row = dict(zip(SMI_FIELDS, vals))
+        row = dict(zip(SMI_FIELDS, vals, strict=True))
         smi[row["uuid"]] = row  # matched by UUID, never by index (index order can differ: R9)
     devs = []
     for d in props["devices"]:

@@ -1,0 +1,17 @@
+# Host C++ static analysis (`make lint`): every enabled check is an error.
+#  bugprone-narrowing-conversions                  size_t -> int on sizes the loader already range-checks (62 hits)
+#  bugprone-implicit-widening-of-multiplication-result   int products of small bounded indices (3 * expert, 8 * i)
+#  bugprone-exception-escape                       test and CLI main()s abort on an exception by design
+#  bugprone-easily-swappable-parameters            style
+#  clang-analyzer-optin.performance.Padding        Engine's field order (one object per process)
+Checks: >
+  -*,
+  clang-analyzer-*,
+  bugprone-*,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-exception-escape,
+  -bugprone-easily-swappable-parameters,
+  -clang-analyzer-optin.performance.Padding
+WarningsAsErrors: '*'
+HeaderFilterRegex: '(native|kernels|tools)/.*'

@@ -1,0 +1,9 @@
+# Static analysis for the Python tooling (`make lint`, pre-commit). research/ (frozen experiments), reports/
+# (imported history) and third_party/ are not linted.
+target-version = "py312"
+extend-exclude = ["research", "reports", "third_party", "models", "build", "profiles", "releases", "data"]
+
+[lint]
+# pyflakes, syntax errors, bugbear (late-binding closures, zip without strict=, raise without from, ...),
+# pylint errors. B023 stays on: each reviewed closure that runs inside its own iteration carries `noqa: B023`.
+select = ["F", "E9", "B", "PLE"]

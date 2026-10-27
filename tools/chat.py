@@ -140,13 +140,13 @@ def main() -> int:
             displayed = [""]
 
             def show_token(token_id: int) -> bool:
-                generated.append(token_id)
+                generated.append(token_id)  # noqa: B023
                 text = tokenizer.decode(
-                    generated,
+                    generated,  # noqa: B023
                     skip_special_tokens=True,
                     clean_up_tokenization_spaces=False,
                 )
-                delta, displayed[0] = stream_delta(displayed[0], text)
+                delta, displayed[0] = stream_delta(displayed[0], text)  # noqa: B023
                 print(delta, end="", flush=True)
                 return True
 
