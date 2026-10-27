@@ -425,3 +425,10 @@ def test_codex_round2_empty_caches_and_pair_lists():
             carthage_qlinear.moe_gate_up(a, xs, asum, buf, [0] * 9, torch.zeros(3 + 2 * P, **i32), 1, P, 1, N, 64, 64)
     with pytest.raises(RuntimeError, match="P and N must be positive"):
         carthage_qlinear.moe_down(a, xs, asum, buf, [0] * 9, torch.zeros(5, **i32), 1, 1, 1, 0, 64, 64)
+
+
+def test_dequantize_weight_refuses_layouts_it_cannot_read():
+    qw, s, off = quantize_weight(torch.randn(64, 128), 4, 64)
+    for bits in (5, 6, 3):
+        with pytest.raises(ValueError, match="not a W4 / W8 layout"):
+            dequantize_weight(qw, s, off, bits, 64)
