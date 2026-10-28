@@ -81,3 +81,54 @@ def test_served_greedy_equals_the_engine():
             p.wait(30)
         except subprocess.TimeoutExpired:
             p.kill()
+
+
+
+def test_native_server_greedy_equals_the_engine():
+    """R2a: build/carthage-server on the real artifact answers exactly what the engine generates."""
+    binary = ROOT / "build/carthage-server"
+    if not binary.exists():
+        pytest.skip("needs build/carthage-server")
+    from runtime.native_tokenizer import NativeTokenizer
+    tok = NativeTokenizer(str(MODEL))
+    messages = [{"role": "user", "content": "Name three rivers in Africa."}]
+    ids = tok.chat_ids(messages)
+    eng = native_dense.NativeDense(str(CBIN), max_len=1024)
+    got = []
+    eng.stream(ids, 48, stop_ids=[151645, 151643], temperature=0.0, on_token=lambda t: got.append(t) or True)
+    eng.close()
+    want = tok.decode(got, skip_special_tokens=True)
+    port = free_port()
+    p = subprocess.Popen([str(binary), "--model-dir", str(MODEL), "--cbin", str(CBIN), "--max-len", "1024",
+                          "--insecure-local", "--port", str(port), "--model-id", "qwen3"],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        url = f"http://127.0.0.1:{port}"
+        for _ in range(240):
+            try:
+                if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                time.sleep(0.5)
+        body = {"model": "qwen3", "messages": messages, "temperature": 0, "max_tokens": 48}
+        r = httpx.post(url + "/v1/chat/completions", json=body, timeout=120).json()
+        assert r["choices"][0]["message"]["content"] == want and r["usage"]["completion_tokens"] == len(got)
+        text = ""
+        with httpx.stream("POST", url + "/v1/chat/completions", json=dict(body, stream=True), timeout=120) as s:
+            for line in s.iter_lines():
+                if line.startswith("data: ") and line != "data: [DONE]":
+                    text += "".join(c["delta"].get("content", "") for c in json.loads(line[6:])["choices"])
+        assert text == want
+        g = httpx.post(url + "/v1/chat/completions", json=dict(body, logprobs=True, top_logprobs=2), timeout=120).json()
+        content = g["choices"][0]["logprobs"]["content"]
+        assert all(e["top_logprobs"][0]["token"] == e["token"] for e in content) and len(content) == len(got)
+        samp = dict(body, temperature=0.8, top_k=20, seed=5, max_tokens=30)
+        a1 = httpx.post(url + "/v1/chat/completions", json=samp, timeout=120).json()
+        a2 = httpx.post(url + "/v1/chat/completions", json=samp, timeout=120).json()
+        assert a1["choices"][0]["message"]["content"] == a2["choices"][0]["message"]["content"]
+    finally:
+        p.terminate()
+        try:
+            p.wait(30)
+        except subprocess.TimeoutExpired:
+            p.kill()
