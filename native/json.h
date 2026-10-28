@@ -1,6 +1,7 @@
 // Minimal JSON reader for the .cbin header (objects, arrays, strings, numbers, true/false/null). No dependencies.
 #pragma once
 #include <cctype>
+#include <cerrno>
 #include <climits>
 #include <cstdlib>
 #include <map>
@@ -18,6 +19,10 @@ struct Value {
     std::string str;
     std::vector<Value> arr;
     std::map<std::string, Value> obj;
+    std::vector<std::string> keys;  // obj's keys in document order (chat templates render dicts in that order)
+    bool is_int = false;            // a number written without '.', 'e' or 'E' (Python json: int, else float)
+    bool int_exact = false;         // is_int and the lexeme fits a long long exactly (ival)
+    long long ival = 0;
 
     const Value& operator[](const std::string& k) const {
         auto it = obj.find(k);
@@ -70,7 +75,9 @@ class Parser {
                 std::string k = string();
                 expect(':');
                 // a repeated key is ambiguous (Python's json keeps the last value, this reader kept the first)
+                std::string kk = k;
                 if (!v.obj.emplace(std::move(k), value()).second) fail("duplicate key");
+                v.keys.push_back(std::move(kk));
                 if (peek() == ',') { ++p_; continue; }
                 expect('}'); --depth_; return v;
             }
@@ -92,8 +99,27 @@ class Parser {
         v.num = std::strtod(t_.c_str() + p_, &end);
         if (end == t_.c_str() + p_) fail("bad value");
         v.kind = Value::Num;
-        p_ = end - t_.c_str();
+        const size_t q = end - t_.c_str();
+        v.is_int = t_.find_first_of(".eE", p_) >= q;
+        if (v.is_int) {  // the exact integer, not its double (2^53 + 1 must stay itself)
+            errno = 0;
+            char* ie = nullptr;
+            const long long x = std::strtoll(t_.c_str() + p_, &ie, 10);
+            v.int_exact = errno == 0 && ie == end;
+            v.ival = x;
+        }
+        p_ = q;
         return v;
+    }
+    unsigned hex4() {  // exactly four hex digits (stoul took a prefix, a sign or blanks)
+        if (p_ + 4 > t_.size()) fail("bad \\u");
+        unsigned cp = 0;
+        for (int j = 0; j < 4; ++j, ++p_) {
+            const char x = t_[p_];
+            if (!std::isxdigit((unsigned char)x)) fail("bad \\u");
+            cp = cp * 16 + (x <= '9' ? x - '0' : (x | 0x20) - 'a' + 10);
+        }
+        return cp;
     }
     std::string string() {
         expect('"');
@@ -106,17 +132,23 @@ class Parser {
                 switch (e) {
                     case 'n': out += '\n'; break; case 't': out += '\t'; break; case 'r': out += '\r'; break;
                     case 'b': out += '\b'; break; case 'f': out += '\f'; break;
-                    case 'u': {  // \uXXXX (BMP only; the header is ASCII)
-                        if (p_ + 4 > t_.size()) fail("bad \\u");
-                        unsigned cp = 0;  // exactly four hex digits (stoul took a prefix, a sign or blanks)
-                        for (int j = 0; j < 4; ++j, ++p_) {
-                            const char x = t_[p_];
-                            if (!std::isxdigit((unsigned char)x)) fail("bad \\u");
-                            cp = cp * 16 + (x <= '9' ? x - '0' : (x | 0x20) - 'a' + 10);
+                    case 'u': {  // \uXXXX; a UTF-16 surrogate pair is one code point (json.dumps writes non-BMP so)
+                        unsigned cp = hex4();
+                        if (cp >= 0xDC00 && cp <= 0xDFFF) fail("lone low surrogate");
+                        if (cp >= 0xD800 && cp <= 0xDBFF) {
+                            if (p_ + 2 > t_.size() || t_[p_] != '\\' || t_[p_ + 1] != 'u') fail("lone high surrogate");
+                            p_ += 2;
+                            const unsigned lo = hex4();
+                            if (lo < 0xDC00 || lo > 0xDFFF) fail("lone high surrogate");
+                            cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
                         }
                         if (cp < 0x80) out += (char)cp;
                         else if (cp < 0x800) { out += (char)(0xC0 | (cp >> 6)); out += (char)(0x80 | (cp & 0x3F)); }
-                        else { out += (char)(0xE0 | (cp >> 12)); out += (char)(0x80 | ((cp >> 6) & 0x3F)); out += (char)(0x80 | (cp & 0x3F)); }
+                        else if (cp < 0x10000) { out += (char)(0xE0 | (cp >> 12)); out += (char)(0x80 | ((cp >> 6) & 0x3F)); out += (char)(0x80 | (cp & 0x3F)); }
+                        else {
+                            out += (char)(0xF0 | (cp >> 18)); out += (char)(0x80 | ((cp >> 12) & 0x3F));
+                            out += (char)(0x80 | ((cp >> 6) & 0x3F)); out += (char)(0x80 | (cp & 0x3F));
+                        }
                         break;
                     }
                     default: out += e;

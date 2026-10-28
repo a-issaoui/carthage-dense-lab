@@ -92,6 +92,10 @@ build/tokenize: native/tokenize_main.cpp native/tokenizer.h native/unicode_table
 	mkdir -p build
 	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/tokenize_main.cpp
 
+build/chat_template: native/chat_template_main.cpp native/chat_template.h native/tokenizer.h native/unicode_tables.h native/json.h
+	mkdir -p build
+	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/chat_template_main.cpp
+
 build/test_tokenizer: native/test_tokenizer.cpp native/tokenizer.h native/unicode_tables.h native/json.h
 	mkdir -p build
 	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/test_tokenizer.cpp
@@ -196,7 +200,7 @@ head-pruning: build/lh1b_bench build/lh1b_proto
 
 format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 
-tests: build/test_sampling build/test_json build/test_tokenizer build/tokenize build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
+tests: build/test_sampling build/test_json build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
 	build/test_prefill_flash build/test_prefill_attn build/test_kv8_ref build/test_as1_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real
 
 test: lint tests
