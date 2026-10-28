@@ -123,16 +123,25 @@ def session_of(pid):
         return None
 
 
+def session_members(sid):
+    """Pids of the live processes in session sid (a /proc scan: cheap enough for a 50 ms poll)."""
+    return {p.name for p in Path("/proc").iterdir() if p.name.isdigit() and session_of(p.name) == sid}
+
+
 def watch_foreign(sid, stop, seen, own):
     """From the start and then every second, record GPU compute processes outside the driver's session (sid): a
-    foreign job during the run. Processes inside it go to own, so the 100 ms apps.csv can be reconciled after."""
+    foreign job during the run. The session's own processes go to own from a 50 ms /proc scan, so an engine that lives
+    less than the 1 s GPU poll is still attributed when the 100 ms apps.csv is reconciled after."""
     while True:
         for pid in gpu_busy():
             s = session_of(pid.strip())
             if s is not None:
                 (own if s == sid else seen).add(pid.strip())
-        if stop.wait(1.0):
-            return
+        for _ in range(20):
+            own |= session_members(sid)
+            if stop.wait(0.05):
+                own |= session_members(sid)
+                return
 
 
 def unattributed(apps_csv, own, seen):

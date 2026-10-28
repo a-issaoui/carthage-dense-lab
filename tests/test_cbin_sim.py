@@ -31,11 +31,8 @@ def test_act_q_is_per_64_symmetric_int8_on_fp16_input():
 
 def test_reader_dequantises_the_golden_linears_to_their_header_shapes():
     cb = cs.Cbin(GOLDEN)
+    assert {L["bits"] for L in cb.h["linears"].values()} >= {4, 6, 8}  # the golden head is W6 (high-bit planes)
     for name, L in cb.h["linears"].items():
-        if L["bits"] not in (4, 8):  # the golden head is W6: refused by name, never read as W8 bytes
-            with pytest.raises(ValueError, match="not a W4 / W8 layout"):
-                cb.weight(name)
-            continue
         w = cb.weight(name)
         assert w.shape == (L["n"], L["k"]) and torch.isfinite(w).all(), name
 

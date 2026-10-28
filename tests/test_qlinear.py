@@ -429,6 +429,27 @@ def test_codex_round2_empty_caches_and_pair_lists():
 
 def test_dequantize_weight_refuses_layouts_it_cannot_read():
     qw, s, off = quantize_weight(torch.randn(64, 128), 4, 64)
-    for bits in (5, 6, 3):
-        with pytest.raises(ValueError, match="not a W4 / W8 layout"):
+    for bits in (3, 7):
+        with pytest.raises(ValueError, match="not a W4 / W5 / W6 / W8 layout"):
             dequantize_weight(qw, s, off, bits, 64)
+    for bits in (5, 6):  # without their high bits W5 / W6 would read as W4 silently
+        with pytest.raises(ValueError, match="needs qhigh"):
+            dequantize_weight(qw, s, off, bits, 64)
+    with pytest.raises(ValueError, match="needs qhigh"):
+        dequantize_weight(qw, s, off, 4, 64, qw)
+
+
+def test_dequantize_weight_reads_the_w5_w6_high_bit_planes():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+    from make_hb_cbin import pack_high
+    torch.manual_seed(0)
+    for bits in (5, 6):
+        q = torch.randint(0, 2 ** bits, (256, 96), dtype=torch.uint8)
+        q[0, 0], q[1, 0] = 2 ** bits - 1, 0  # extremes: the top bit of a word is the sign bit of the int32
+        s, o = torch.rand(4, 96).half() + 0.01, torch.randn(4, 96).half()
+        w = dequantize_weight(pack_w4((q & 15).to(torch.int32)), s, o, bits, 64, pack_high(q, bits))
+        assert torch.equal(w, q.float() * s.float().repeat_interleave(64, 0) + o.float().repeat_interleave(64, 0))
+        if torch.cuda.is_available():  # the same on the GPU (the ranges follow qhigh's device)
+            wc = dequantize_weight(pack_w4((q & 15).to(torch.int32)).cuda(), s.cuda(), o.cuda(), bits, 64,
+                                   pack_high(q, bits).cuda())
+            assert torch.equal(wc.cpu(), w)
