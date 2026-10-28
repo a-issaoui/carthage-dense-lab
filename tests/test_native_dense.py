@@ -152,3 +152,20 @@ def test_sampling_seeded(eng):
     b, _ = gen(eng, ids, 32, temperature=0.8, top_p=0.95, seed=7)
     c, _ = gen(eng, ids, 32, temperature=0.8, top_p=0.95, seed=8)
     assert a == b and a != c
+
+
+def _session_first(env_extra, n=32):
+    p = subprocess.run([NATIVE, "session", CBIN, "1", str(MAX_LEN)], input=f"G {n} " + " ".join(map(str, prompts()[0])) + "\n",
+                       capture_output=True, text=True, env=dict(os.environ, **env_extra), timeout=300)
+    return p.returncode, p.stdout, p.stderr
+
+
+def test_cs2_carveout_preference_changes_no_token_and_refuses_a_bad_value():
+    """CS2 (kernels/carthage_carveout.cuh) on this 1.5B shape, which the release gate's 0.6B models do not cover: the
+    same greedy tokens with the preference (default) and the driver default; an unknown value is refused."""
+    on, off = _session_first({}), _session_first({"CARTHAGE_CACHECFG": "0"})
+    assert on[0] == off[0] == 0
+    tok = [json.loads(line)["tok"] for line in (on[1], off[1]) for line in line.splitlines()[1:2]]
+    assert len(tok) == 2 and tok[0] == tok[1] and len(tok[0]) == 32
+    bad = _session_first({"CARTHAGE_CACHECFG": "2"})
+    assert bad[0] != 0 and "CARTHAGE_CACHECFG must be 0 or 1" in bad[1] + bad[2]
