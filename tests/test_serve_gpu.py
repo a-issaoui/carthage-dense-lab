@@ -1,0 +1,70 @@
+"""ROADMAP P1 end to end on the GPU: tools/serve.py on a real artifact; a greedy chat request returns exactly the text of
+the engine's own greedy stream for the same prompt ids, streamed and not. Needs the GPU (run under the measuring lock)."""
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from runtime import native_dense  # noqa: E402
+
+MODEL = ROOT / "models/hf/Qwen3-0.6B"
+CBIN = ROOT / "models/cbin/qwen3-0.6b-c4a5.cbin"
+pytestmark = pytest.mark.skipif(not (native_dense.available() and CBIN.exists()), reason="needs the library and c4a5")
+httpx = pytest.importorskip("httpx")
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+def test_served_greedy_equals_the_engine():
+    from runtime.native_tokenizer import NativeTokenizer
+    tok = NativeTokenizer(str(MODEL))
+    messages = [{"role": "user", "content": "Name three rivers in Africa."}]
+    ids = tok.chat_ids(messages)
+    eng = native_dense.NativeDense(str(CBIN), max_len=1024)
+    got = []
+    eng.stream(ids, 48, stop_ids=[151645, 151643], temperature=0.0, on_token=lambda t: got.append(t) or True)
+    eng.close()
+    want = tok.decode(got, skip_special_tokens=True)
+
+    port = free_port()
+    p = subprocess.Popen([sys.executable, str(ROOT / "tools/serve.py"), "--model-dir", str(MODEL), "--cbin", str(CBIN),
+                          "--max-len", "1024", "--insecure-local", "--port", str(port), "--model-id", "qwen3"],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(os.environ))
+    try:
+        url = f"http://127.0.0.1:{port}"
+        for _ in range(240):
+            try:
+                if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                time.sleep(0.5)
+        body = {"model": "qwen3", "messages": messages, "temperature": 0, "max_tokens": 48}
+        r = httpx.post(url + "/v1/chat/completions", json=body, timeout=120).json()
+        assert r["choices"][0]["message"]["content"] == want, (r, want)
+        assert r["usage"]["prompt_tokens"] == len(ids) and r["usage"]["completion_tokens"] == len(got)
+        text = ""
+        with httpx.stream("POST", url + "/v1/chat/completions", json=dict(body, stream=True), timeout=120) as s:
+            for line in s.iter_lines():
+                if line.startswith("data: ") and line != "data: [DONE]":
+                    ev = json.loads(line[6:])
+                    text += "".join(c["delta"].get("content", "") for c in ev["choices"])
+        assert text == want
+    finally:
+        p.terminate()
+        try:
+            p.wait(30)
+        except subprocess.TimeoutExpired:
+            p.kill()
