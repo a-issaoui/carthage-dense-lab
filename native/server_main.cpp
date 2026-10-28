@@ -11,7 +11,7 @@
 //
 // HTTP/1.1, one request per connection (Connection: close); a request (headers and body, Content-Length or chunked)
 // must arrive within 30 s and fit 1 MiB (16 KiB of headers); at most 64 connections are served at once (503 beyond).
-// Labelled experimental-local until ROADMAP P7's hardening gate passes.
+// Single-slot serving passed ROADMAP P7's hardening gate (tools/hardening_gate.py, reports/hardening/); rerun after P3 / P6.
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -395,7 +395,7 @@ Request parse_request(const std::string& body, bool chat) {
     if (!f.null_or_absent("user")) f.str("user");
     if (!f.null_or_absent("top_k")) { r.top_k = f.integer("top_k"); if (r.top_k < 0) f.fail("top_k", "Input should be greater than or equal to 0"); }
     if (!f.null_or_absent("min_p")) { r.min_p = f.number("min_p"); if (r.min_p < 0 || r.min_p > 1) f.fail("min_p", "Input should be in [0, 1]"); }
-    if (!f.null_or_absent("repetition_penalty")) { r.repetition_penalty = f.number("repetition_penalty"); if (!(r.repetition_penalty > 0)) f.fail("repetition_penalty", "Input should be greater than 0"); }
+    if (!f.null_or_absent("repetition_penalty")) { r.repetition_penalty = f.number("repetition_penalty"); if (!(r.repetition_penalty >= 0.01 && r.repetition_penalty <= 100)) f.fail("repetition_penalty", "Input should be in [0.01, 100]"); }  // a float, finite after scaling any logit
     for (const char* k : {"presence_penalty", "frequency_penalty"}) {
         if (f.null_or_absent(k)) continue;
         const double v = f.number(k);

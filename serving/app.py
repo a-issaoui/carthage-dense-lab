@@ -16,7 +16,7 @@ generation_config defaults apply unless the request sets them; the steps' order 
 options and message fields are refused with 400 until implemented (P5: tools, response_format, names, developer
 messages; best_of, echo, suffix), never silently ignored or rewritten.
 
-Labelled experimental-local until ROADMAP P7's hardening gate passes.
+Single-slot serving passed ROADMAP P7's hardening gate (tools/hardening_gate.py, reports/hardening/); it is rerun after P3 / P6.
 """
 import asyncio
 import hmac
@@ -29,7 +29,7 @@ import uuid
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Protocol, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Protocol, Tuple
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -105,6 +105,9 @@ def _err_body(message: str, type_: str, param: Optional[str] = None, code: Optio
 
 # ---- request schemas (unknown fields are refused: a silently ignored option would change what the client gets)
 
+# Unions are written with | (types.UnionType): typing.Union objects are cached by equality, which ignores member order,
+# so Union[str, List[str]] can come back as an earlier Union[List[str], str] from another module - and pydantic's error
+# locations follow the member order, which must match carthage-server's.
 class Part(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)  # JSON types only, as carthage-server (no "0.5" -> 0.5)
     type: str
@@ -114,7 +117,7 @@ class Part(BaseModel):
 class Message(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)  # JSON types only, as carthage-server (no "0.5" -> 0.5)
     role: str
-    content: Union[str, List[Part]]
+    content: str | list[Part]
     name: Optional[str] = None
 
     @field_validator("role")
@@ -156,18 +159,18 @@ class Sampling(BaseModel):
     temperature: Optional[float] = Field(None, ge=0.0, le=2.0)
     top_p: Optional[float] = Field(None, gt=0.0, le=1.0)
     seed: Optional[int] = Field(None, ge=0, lt=2**63)
-    stop: Optional[Union[str, List[str]]] = None
+    stop: str | list[str] | None = None
     stream: bool = False
     stream_options: Optional[Dict[str, bool]] = None
     n: int = Field(1, ge=1)
     user: Optional[str] = None  # OpenAI's caller identifier: changes nothing generated
     top_k: Optional[int] = Field(None, ge=0)
     min_p: Optional[float] = Field(None, ge=0.0, le=1.0)
-    repetition_penalty: Optional[float] = Field(None, gt=0.0)
+    repetition_penalty: Optional[float] = Field(None, ge=0.01, le=100.0)  # a float, finite after scaling any logit
     presence_penalty: Optional[float] = Field(None, ge=-2.0, le=2.0)
     frequency_penalty: Optional[float] = Field(None, ge=-2.0, le=2.0)
     logit_bias: Optional[Dict[str, float]] = None
-    logprobs: Optional[Union[bool, int]] = None
+    logprobs: bool | int | None = None
     top_logprobs: Optional[int] = Field(None, ge=0, le=20)
     # options not implemented: accepted by the schema so the refusal can name them (see UNSUPPORTED)
     best_of: Optional[int] = None
@@ -214,7 +217,7 @@ class Sampling(BaseModel):
 
 class ChatRequest(Sampling):
     messages: List[Message]
-    chat_template_kwargs: Optional[Dict[str, Union[bool, int, float, str]]] = None  # e.g. {"enable_thinking": false}
+    chat_template_kwargs: dict[str, bool | int | float | str] | None = None  # e.g. {"enable_thinking": false}
 
     def top_logprobs_n(self) -> int:
         """-1 = no logprobs; chat: logprobs is a bool, top_logprobs (0..20) needs it."""
@@ -722,6 +725,9 @@ class Guard:
 
         limit = self.srv.cfg.max_body_bytes
         try:
+            # the header budget of carthage-server, also for ASGI hosts other than tools/serve.py (serving/http_head.py bounds the raw head)
+            if sum(len(k) + len(v) + 4 for k, v in scope.get("headers", ())) > 16384 or len(scope.get("headers", ())) > 100:
+                raise APIError(431, "request headers too large")
             cl = request.headers.get("content-length")
             if cl is not None and (not cl.isdigit() or int(cl) > limit):
                 raise APIError(413, f"request body over {limit} bytes")
