@@ -47,6 +47,10 @@ ENGINES["carthage-w8g"] = (PY, "carthage", str(ROOT / "models/cbin/qwen3-0.6b-w8
 # and the tied head / embedding table GPTQ-calibrated at W8 too (--only layers.2.down,lm_head)
 ENGINES["carthage-w8gh"] = (PY, "carthage", str(ROOT / "models/cbin/qwen3-0.6b-w8g128-had-gptq2dh.cbin"),
                             {"env": dict(QWEN3_06B_ACCEPTED_ENV)})
+# Q2 C4-class candidate (preregistered: GATES amendment 2026-10-28): every layer linear W5 g64 act-order + MSE GPTQ, the
+# default artifact's production W4 g256 head and W8 lookup table kept byte for byte (tools/make_hb_cbin.py)
+ENGINES["carthage-c4a5"] = (PY, "carthage", str(ROOT / "models/cbin/qwen3-0.6b-c4a5.cbin"),
+                            {"env": dict(QWEN3_06B_ACCEPTED_ENV)})
 for q, path in GGUF.items():
     ENGINES[f"llamacpp-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_NEW, "gguf": path})
     ENGINES[f"llamacpp-oct02-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_OLD, "gguf": path})

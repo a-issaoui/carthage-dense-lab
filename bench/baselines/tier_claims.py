@@ -1,4 +1,4 @@
-"""Tier claims against llama.cpp (docs/GATES.md section 3 and its 2026-10-27 amendment) -> reports/baselines/tier_claims.json
+"""Tier claims against llama.cpp (docs/GATES.md section 3 and its 2026-10-27 / 2026-10-28 amendments) -> reports/baselines/tier_claims.json
 
   python3 bench/baselines/tier_claims.py
 
@@ -22,7 +22,10 @@ import gsm8k  # noqa: E402
 OUT = ROOT / "reports/baselines"
 RUNS = OUT / "runs"
 PAIRS = [("carthage", "llamacpp-q4km"), ("carthage-down6", "llamacpp-q4km"), ("carthage-all5h6", "llamacpp-q5km"),
-         ("carthage-v6d6k6h6", "llamacpp-q5km"), ("carthage-all6h6", "llamacpp-q5km"), ("carthage-all6h6", "llamacpp-q8_0")]
+         ("carthage-v6d6k6h6", "llamacpp-q5km"), ("carthage-all6h6", "llamacpp-q5km"), ("carthage-all6h6", "llamacpp-q8_0"),
+         ("carthage-c4a5", "llamacpp-q4km")]
+# pairs preregistered after set D was first used (amendment 2026-10-28): the held-out text is a condition, not a tie-break
+HELD_REQUIRED = {("carthage-c4a5", "llamacpp-q4km")}
 PPL_MAX, GSM_MIN, N_BOOT = 0.005, -3.0, 10000
 HELD = "ppl_wt2val"  # the held-out text of amendment 2026-10-27b
 CELLS = {"ppl": "qwen3-0.6b", HELD: "qwen3-0.6b-wt2val"}  # each directory's harness cell (its text and reference)
@@ -62,15 +65,15 @@ def gsm_delta(carthage, llama, s, tag):
     return rows[1]["delta_pts"], rows[1]["ci95"], rows[1]["n"]
 
 
-def claim(c, l, ppl, gsm_d, gsm_c, ppl_clipped, held=None):
+def claim(c, l, ppl, gsm_d, gsm_c, ppl_clipped, held=None, held_required=False):
     """status: claimed / not claimed. A pair that passes only with the unclipped NLL (amendment 2026-10-27b) is decided
     by the preregistered held-out text (WikiText-2 validation, `held` = its unclipped Δ and CI): provisional until that
-    has run, then claimed only if it passes there too."""
+    has run, then claimed only if it passes there too. With held_required (amendment 2026-10-28) every pass needs it."""
     (dnll, ci), (dd, dci, n), (dc, cci, _), (dk, kci) = ppl, gsm_d, gsm_c, ppl_clipped
     met, clipped_met = ci[1] <= PPL_MAX and dci[0] >= GSM_MIN, kci[1] <= PPL_MAX
     if not met:
         status = "not claimed"
-    elif clipped_met:
+    elif clipped_met and not held_required:
         status = "claimed"
     elif held is None:
         status = "provisional"
@@ -93,7 +96,7 @@ def main():
             raise SystemExit(f"{HELD}: {c} and {l} must both be scored (an interrupted run?)")
         held = ppl_delta(c, l, ppl=HELD) if all(have) else None
         claims.append(claim(c, l, ppl_delta(c, l), gsm_delta(c, l, "D", "d1"), gsm_delta(c, l, "C", "r1"),
-                            ppl_delta(c, l, clipped=True), held))
+                            ppl_delta(c, l, clipped=True), held, (c, l) in HELD_REQUIRED))
     (OUT / "tier_claims.json").write_text(json.dumps(claims, indent=1) + "\n")
     for r in claims:
         print(f"{r['carthage']:18} vs {r['llama']:14} ppl {r['ppl_dnll']:+.4f} {r['ppl_pass']!s:5}  "

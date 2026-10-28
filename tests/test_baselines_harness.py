@@ -85,7 +85,32 @@ def test_watch_foreign_polls_before_its_first_wait(monkeypatch):
     stop, seen, own = threading.Event(), set(), set()
     stop.set()  # already stopped: only the immediate poll runs
     run.watch_foreign(run.session_of(os.getpid()), stop, seen, own)
-    assert own == {str(os.getpid())} and seen == set()
+    assert str(os.getpid()) in own and seen == set()  # (own also holds the rest of this session, from the /proc scan)
+
+
+def test_a_session_process_shorter_than_the_gpu_poll_is_attributed(monkeypatch):
+    """The 2026-10-28 smoke rows of fast artifacts: an engine that lived < 1 s was never seen by the GPU poll, so
+    apps.csv's sample of it failed closed as unattributed. The 50 ms session scan attributes it; foreign stays foreign."""
+    import threading
+    import time
+    monkeypatch.setattr(run, "gpu_busy", lambda: [])  # the GPU poll misses it entirely
+    lead = subprocess.Popen([sys.executable, "-c", "import subprocess, sys, time; time.sleep(0.3); "
+                             "subprocess.run([sys.executable, '-c', 'import time; time.sleep(0.4)']); time.sleep(5)"],
+                            start_new_session=True)
+    outsider = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(5)"], start_new_session=True)
+    stop, seen, own = threading.Event(), set(), set()
+    w = threading.Thread(target=run.watch_foreign, args=(lead.pid, stop, seen, own))
+    w.start()
+    try:
+        time.sleep(1.2)  # the grandchild has come and gone between two GPU polls
+        stop.set()
+        w.join()
+        kids = own - {str(lead.pid)}
+        assert str(lead.pid) in own and len(kids) == 1 and str(outsider.pid) not in own
+    finally:
+        for p in (lead, outsider):
+            p.kill()
+            p.wait()
 
 
 def test_ppl_from_score_refuses_a_run_that_was_not_accepted(tmp_path):

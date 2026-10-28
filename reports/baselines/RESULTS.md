@@ -30,6 +30,7 @@ WikiText-2 chunks (second half of each chunk scored, 10,200 tokens).
 | carthage-all5h6 | 252.6 | 202.3 | 154.8 | 115 ms | 630 | 915 | 637 |
 | carthage-v6d6k6h6 | 271.6 | 212.5 | 160.5 | 114 ms | 668 | 940 | 615 |
 | carthage-all6h6 | 236.1 | 190.7 | 148.0 | 117 ms | 606 | 886 | 689 |
+| carthage-c4a5 | 271.6 | — | — | 114 ms | — | — | 747 |
 | llamacpp-q4km | 152.1 | 109.8 | 80.1 | 526 ms | 248 | 292 | 595 |
 | llamacpp-q5km | 148.0 | 107.8 | 79.3 | 527 ms | — | — | 641 |
 | llamacpp-q8_0 | 120.0 | 92.9 | 70.7 | 532 ms | — | — | 827 |
@@ -61,6 +62,7 @@ offsets or K-quant super-block metadata) / their 596.0M weights; this is what th
 | carthage-v6d6k6h6 | 5.515 | 5.572 | tied: the W6 head is also the lookup table |
 | carthage-all5h6 | 5.761 | 5.818 | tied |
 | carthage-all6h6 | 6.500 | 6.557 | tied |
+| carthage-c4a5 | 5.141 | 7.352 | all W5; the default's W4 head and separate W8 embedding table |
 | llamacpp-q4km | 5.242 | 5.245 | Qwen's file: Q6_K for the tied head and 14 of 28 `attn_v` / `ffn_down`, Q4_K elsewhere |
 | llamacpp-q5km | 5.882 | 5.885 | |
 | llamacpp-q8_0 | 8.500 | 10.721 | stores `output.weight` beside `token_embd` |
@@ -81,6 +83,7 @@ offsets or K-quant super-block metadata) / their 596.0M weights; this is what th
 | llamacpp-q8_0 | 19.4075 | −0.22% |
 | carthage-all6h6 | 19.5286 | **+0.40%** |
 | carthage-all5h6 | 19.6687 | **+1.13%** |
+| carthage-c4a5 | 19.7486 | **+1.54%** (5.14 bpw) |
 | carthage-v6d6k6h6 | 19.8670 | +2.14% |
 | llamacpp-q5km | 19.9381 | +2.51% |
 | carthage-down6 | 20.0643 | +3.16% |
@@ -140,6 +143,7 @@ the table (no GPU).
 | carthage-v6d6k6h6 | Q5_K_M | −0.0036 [−0.0122, +0.0055] | +0.0047 [−0.0051, +0.0153] | −1.0 [−4.8, +2.7] | −2.6 [−6.6, +1.6] | not claimed |
 | carthage-all6h6 | Q5_K_M | **−0.0208 [−0.0276, −0.0142]** | **−0.0125 [−0.0208, −0.0045]** | **+1.1 [−2.1, +4.4]** | −2.0 [−5.4, +1.4] | **claimed** |
 | carthage-all6h6 | Q8_0 | +0.0062 [+0.0023, +0.0103] | +0.0148 [+0.0093, +0.0205] | **−0.2 [−2.7, +2.4]** | −2.0 [−5.0, +1.0] | not claimed (ppl, worse) |
+| carthage-c4a5 | Q4_K_M | **−0.0269 [−0.0392, −0.0151]** | **−0.0185 [−0.0309, −0.0062]** | **+4.7 [+1.0, +8.4]** | +3.2 [−1.2, +7.6] | **claimed** (held-out required, met) |
 
 Bold = that rule met.
 
@@ -167,13 +171,26 @@ the rest.
 | carthage-v6d6k6h6 | Q5_K_M | **−0.0117 [−0.0199, −0.0042]** | −0.0071 |
 | carthage-all6h6 | Q5_K_M | **−0.0243 [−0.0313, −0.0172]** | −0.0197 |
 | carthage-all6h6 | Q8_0 | +0.0043 [+0.0007, +0.0081] | +0.0087 |
+| carthage-c4a5 | Q4_K_M | **−0.0207 [−0.0325, −0.0087]** (decisive, amendment 2026-10-28) | — |
 
 Perplexity vs the fp32 reference here: Q8_0 +0.09%, all6h6 +0.52%, all5h6 +1.52%, v6d6k6h6 +1.79%, Q5_K_M +2.99%,
 down6 +4.53%, Q4_K_M +4.77%, default +5.63%. The clipping bias is smaller on this text (about 4 mnats).
 
 What this supports, and no more:
 
-- **One tier is claimed: `all6h6` is at or below Q5_K_M** on both perplexity (CI excludes 0 in Carthage's favour,
+- **`c4a5` is at or below Q4_K_M** (GATES amendment 2026-10-28, preregistered with its recipe before the artifact
+  existed; claimed only if test perplexity, held-out perplexity and GSM8K D all pass). Every rule passes with margin
+  and every CI excludes 0 in Carthage's favour: Δ NLL −0.027 test and −0.021 held-out, GSM8K D +4.7 [+1.0, +8.4]
+  (36.8% vs 32.1%). It streams **fewer** bytes than Q4_K_M (5.14 vs 5.24 matmul bpw), so this is an iso-bits quality
+  win, at 1.79x Q4_K_M's decode at 512 tokens (271.6 vs 152.1 tok/s) and a 4.6x lower TTFT (114 vs 526 ms).
+  Perplexity vs the fp32 reference: +1.54% test (Q4_K_M +4.30%), +2.63% held-out (Q4_K_M +4.77%). Recipe: every
+  layer linear W5 g64 act-order + MSE GPTQ (regenerated here, `models/gptq/Qwen3-0.6B-w5g64-had-ao-mse.safetensors`
+  sha256 `d1b40823...`; not bit-identical to the historical file: 193 of 588 tensors differ by at most 6 codes), the
+  default's production W4 g256 head and W8 lookup table byte for byte (`tools/make_hb_cbin.py`). Simulator vs native
+  on the Q1 items: 21.418 vs 21.423 (−0.025%). It is the third candidate decided against Q4_K_M on set D; the
+  held-out condition was added for that reason. Long-context and batch cells are not measured yet.
+
+- **`all6h6` is at or below Q5_K_M** on both perplexity (CI excludes 0 in Carthage's favour,
   under either NLL) and GSM8K, at 1.6x Q5_K_M's single-user decode at 512 tokens (236.1 vs 148.0 tok/s), 1.9x at
   4,096 (148.0 vs 79.3) and a 4.5x lower TTFT at 512 (117 vs 527 ms). It does so at 6.50 matmul bpw against
   Q5_K_M's 5.88, so it is not an iso-bits win; it is a quality-and-speed tier.
