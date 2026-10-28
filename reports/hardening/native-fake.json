@@ -1,0 +1,69 @@
+{
+ "server": "native",
+ "engine": "fake",
+ "malformed_requests": 3000,
+ "checks": {
+  "auth": {
+   "pass": true,
+   "wrong": [],
+   "healthz_without_key": true
+  },
+  "malformed": {
+   "pass": true,
+   "requests": 9040,
+   "certainly_invalid": 3000,
+   "statuses": {
+    "400": 8478,
+    "200": 137,
+    "404": 185,
+    "405": 240
+   },
+   "failures": []
+  },
+  "limits": {
+   "pass": true,
+   "body_413": 413,
+   "normal_headers": 200,
+   "big_header": 431,
+   "whitespace_header": 431,
+   "many_headers": 431
+  },
+  "overload": {
+   "pass": true,
+   "statuses": {
+    "200": 4,
+    "429": 28
+   }
+  },
+  "disconnect": {
+   "pass": true,
+   "tokens_after_6_dropped_clients": 565.0,
+   "tokens_in_the_next_2s": 0.0,
+   "next_request": 200,
+   "next_seconds": 0.01
+  },
+  "slowloris": {
+   "pass": true,
+   "open_slow_connections": 40,
+   "worst_healthz_seconds": 0.024
+  },
+  "stall": {
+   "pass": true,
+   "stream": 200,
+   "next_requests": [
+    200,
+    200
+   ],
+   "seconds": 6.03
+  },
+  "survive": {
+   "pass": true,
+   "chat": 200
+  },
+  "process": {
+   "pass": true,
+   "exit_code": null
+  }
+ },
+ "verdict": "PASS"
+}

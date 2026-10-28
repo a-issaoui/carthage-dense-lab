@@ -119,7 +119,9 @@ def main():
                        max_tokens_cap=a.max_tokens_cap, max_queue=a.max_queue, rate_per_minute=a.rate_per_minute,
                        trusted_proxies=tuple(a.trusted_proxy))
     app = create_app(cfg, eng, tok)
-    uvicorn.run(app, host=host, port=a.port, proxy_headers=False, server_header=False, log_level="info")
+    from serving.http_head import MAX_HEAD, BoundedHeadH11  # the raw request head bounded as in carthage-server
+    uvicorn.run(app, host=host, port=a.port, proxy_headers=False, server_header=False, log_level="info", http=BoundedHeadH11,
+                h11_max_incomplete_event_size=MAX_HEAD)
 
 
 if __name__ == "__main__":
