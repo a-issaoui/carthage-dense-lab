@@ -150,7 +150,8 @@ def test_refusals_are_openai_shaped_400s(tok):
                         (dict(CHAT, logit_bias={"999999": 1}), "logit_bias"), (dict(CHAT, presence_penalty=3), "presence_penalty"),
                         (dict(CHAT, top_logprobs=2), "top_logprobs"), (dict(CHAT, logprobs=3), "logprobs"),
                         (dict(CHAT, logprobs=True, top_logprobs=21), "top_logprobs"), (dict(CHAT, top_k=-1), "top_k"),
-                        (dict(CHAT, repetition_penalty=0), "repetition_penalty"), (dict(CHAT, best_of=2), "best_of"),
+                        (dict(CHAT, repetition_penalty=0), "repetition_penalty"), (dict(CHAT, repetition_penalty=1e308), "repetition_penalty"),
+                        (dict(CHAT, repetition_penalty=1e-50), "repetition_penalty"), (dict(CHAT, best_of=2), "best_of"),
                         (dict(CHAT, response_format={"type": "json_object"}), "response_format"),
                         (dict(CHAT, temperature=3), "temperature"), (dict(CHAT, temperature=1e-9), "temperature"),
                         (dict(CHAT, stop=[""]), "stop"), (dict(CHAT, stop=["a"] * 9), "stop"),
@@ -485,3 +486,78 @@ def test_p2_round1_regressions(tok):
     c.post("/v1/completions", json={"model": "qwen3", "prompt": "x", "n": 2, "seed": 2**63 - 1, "temperature": 0.5,
                                     "top_k": 3}, headers=H)
     assert [cl["seed"] for cl in eng.calls[-2:]] == [2**63 - 1, 2**63]
+
+
+def test_p7_oversized_headers_are_refused(tok):
+    c, _ = make(tok)
+    r = c.get("/healthz", headers={"x-big": "a" * 20000})
+    assert r.status_code == 431 and r.json()["error"]["message"] == "request headers too large"
+    many = {f"x-h{i}": "1" for i in range(120)}
+    assert c.get("/healthz", headers=many).status_code == 431
+
+
+def test_p7_raw_request_head_is_bounded_before_parsing():
+    import socket
+    import threading
+    import time
+
+    import uvicorn
+
+    from serving.http_head import MAX_HEAD, BoundedHeadH11
+
+    async def app(scope, receive, send):
+        if scope["type"] != "http":
+            return
+        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-length", b"2")]})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, http=BoundedHeadH11, log_level="error",
+                                           h11_max_incomplete_event_size=MAX_HEAD))
+    th = threading.Thread(target=server.run, daemon=True)
+    th.start()
+    try:
+        while not server.started:
+            time.sleep(0.05)
+
+        def status(head: bytes, pieces: int = 1) -> int:
+            with socket.create_connection(("127.0.0.1", port), timeout=10) as c:
+                step = -(-len(head) // pieces)
+                try:
+                    for i in range(0, len(head), step):
+                        c.sendall(head[i:i + step])
+                        time.sleep(0.01)
+                except OSError:  # the server answered and closed mid-head
+                    pass
+                return int(c.recv(4096).split()[1])
+        base = b"GET / HTTP/1.1\r\nHost: x\r\n"
+        assert status(base + b"X-A: " + b"a" * 8000 + b"\r\n\r\n") == 200
+        assert status(base + b"X-Ows:" + b" " * 20000 + b"a\r\n\r\n") == 431  # one read, whitespace a parser strips
+        assert status(base + b"X-Big: " + b"a" * 40000 + b"\r\n\r\n", pieces=8) == 431  # spread over reads
+        assert status(base + b"X-Big: " + b"a" * 40000 + b"\r\n", pieces=8) == 431  # never finished
+    finally:
+        server.should_exit = True
+        th.join(10)
+
+
+def test_p7_union_error_locations_do_not_depend_on_what_was_imported_first():
+    # typing caches Union objects by equality (member order ignored); another module's Union[List[str], str] used to
+    # flip the Python server's stop error location to stop.list[str] (the differential suite caught it in a full run)
+    code = '''
+import fastapi, fastapi.responses, prometheus_client, pydantic, starlette.exceptions  # the app's imports, then the
+import serving.textstream  # other spelling last, so typing's bounded cache still holds it when the models are built
+from typing import Dict, List, Optional, Union
+_ = (Optional[Union[List[str], str]], Optional[Union[int, bool]], Union[List[int], str], Dict[str, Union[str, float, int, bool]])
+from pydantic import ValidationError
+from serving.app import ChatRequest
+for v in (5, ["a", 5]):
+    try:
+        ChatRequest(model="m", messages=[{"role": "user", "content": "x"}], stop=v)
+    except ValidationError as e:
+        print(".".join(map(str, e.errors()[0]["loc"])))
+'''
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT, timeout=120)
+    assert r.stdout.split() == ["stop.str", "stop.str"], r.stdout + r.stderr
