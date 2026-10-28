@@ -62,6 +62,19 @@ def test_served_greedy_equals_the_engine():
                     ev = json.loads(line[6:])
                     text += "".join(c["delta"].get("content", "") for c in ev["choices"])
         assert text == want
+        # P2 on the real engine: a seeded top_k request is reproducible and the seed matters; greedy logprobs are
+        # self-consistent (each token is its own top-1 alternative)
+        samp = dict(body, temperature=0.8, top_k=20, top_p=0.95, repetition_penalty=1.1, max_tokens=40)
+        a1 = httpx.post(url + "/v1/chat/completions", json=dict(samp, seed=11), timeout=120).json()
+        a2 = httpx.post(url + "/v1/chat/completions", json=dict(samp, seed=11), timeout=120).json()
+        b1 = httpx.post(url + "/v1/chat/completions", json=dict(samp, seed=12), timeout=120).json()
+        assert a1["choices"][0]["message"]["content"] == a2["choices"][0]["message"]["content"]
+        assert a1["choices"][0]["message"]["content"] != b1["choices"][0]["message"]["content"]
+        g = httpx.post(url + "/v1/chat/completions", json=dict(body, logprobs=True, top_logprobs=3), timeout=120).json()
+        content = g["choices"][0]["logprobs"]["content"]
+        assert g["choices"][0]["message"]["content"] == want and len(content) == len(got)
+        assert all(e["top_logprobs"][0]["token"] == e["token"] and abs(e["top_logprobs"][0]["logprob"] - e["logprob"]) < 1e-6
+                   for e in content)
     finally:
         p.terminate()
         try:

@@ -19,10 +19,21 @@ LIB = os.environ.get("CARTHAGE_DENSE_LIB", os.path.join(ROOT, "build", "libcarth
 from runtime.hw import apply_omp, undo_omp  # noqa: E402
 
 _TOKEN_CB = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int32, ctypes.c_void_p)
+# P2: cb(token, logprob, top_ids, top_logprobs, ntop, user)
+_TOKEN_CB_EX = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int32, ctypes.c_float, ctypes.POINTER(ctypes.c_int32),
+                                ctypes.POINTER(ctypes.c_float), ctypes.c_int, ctypes.c_void_p)
+
+
+class _CSampling(ctypes.Structure):  # native/capi_dense.cpp CSampling
+    _fields_ = [("temperature", ctypes.c_float), ("top_p", ctypes.c_float), ("min_p", ctypes.c_float),
+                ("repetition_penalty", ctypes.c_float), ("presence_penalty", ctypes.c_float),
+                ("frequency_penalty", ctypes.c_float), ("top_k", ctypes.c_int), ("n_bias", ctypes.c_int),
+                ("bias_ids", ctypes.POINTER(ctypes.c_int32)), ("bias_vals", ctypes.POINTER(ctypes.c_float)),
+                ("seed", ctypes.c_ulonglong)]
 _lib = None
 _LOAD_LOCK = threading.Lock()  # concurrent first constructors: one loads, the others wait for the configured library
 FINISH = {0: "length", 1: "stop", 2: "callback", 3: "context"}
-ABI_VERSION = 7
+ABI_VERSION = 8
 
 
 def _load(model=None):
@@ -82,6 +93,11 @@ def _load_lib():
                                       ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_float, ctypes.c_float,
                                       ctypes.c_ulonglong, _TOKEN_CB, ctypes.c_void_p, ctypes.POINTER(ctypes.c_double),
                                       ctypes.c_char_p, ctypes.c_int]
+        lib.cdense_stream_ex.restype = ctypes.c_int
+        lib.cdense_stream_ex.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_int,
+                                         ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.POINTER(_CSampling),
+                                         ctypes.c_int, _TOKEN_CB_EX, ctypes.c_void_p, ctypes.POINTER(ctypes.c_double),
+                                         ctypes.c_char_p, ctypes.c_int]
         _lib = lib  # published only fully configured: a default c_int restype would truncate the 64-bit handle
     return _lib
 
@@ -234,6 +250,53 @@ class NativeDense:
         return n, {"prefill_ms": stats[0], "decode_ms": stats[1], "finish": FINISH.get(int(stats[2]), "?"),
                    "emitted": int(stats[3]), "reused": int(stats[4]), "prompt": int(stats[5]),
                    "draft_reused": int(stats[6])}
+
+    def stream_ex(self, ids: List[int], max_new: int, stop_ids: Iterable[int] = (), temperature: float = 0.0,
+                  top_p: float = 1.0, top_k: int = 0, min_p: float = 0.0, repetition_penalty: float = 1.0,
+                  presence_penalty: float = 0.0, frequency_penalty: float = 0.0,
+                  logit_bias: Optional[Dict[int, float]] = None, seed: int = 0, top_logprobs: int = -1,
+                  on_token: Callable[[int, float, List[Tuple[int, float]]], bool] = lambda t, lp, top: True
+                  ) -> Tuple[int, Dict[str, Any]]:
+        """ROADMAP P2: generation with the extended sampling options (native/sampling.h, in its documented order) and
+        logprobs. on_token(token, logprob, [(id, logprob)] * top_logprobs) returns False to stop; the logprobs are the
+        model's raw distribution (top_logprobs -1: none computed, logprob 0). stream() stays the path (certified, speculation-capable) for temperature / top_p."""
+        ids = self._ids(ids, "token id")
+        stops = self._ids(stop_ids, "stop id")
+        if not isinstance(max_new, int) or not 0 <= max_new <= self.max_len:
+            raise ValueError(f"max_new must be an int in [0, {self.max_len}]")
+        if not isinstance(top_logprobs, int) or not -1 <= top_logprobs <= 20:
+            raise ValueError("top_logprobs must be an int in [-1, 20] (-1: no logprobs)")
+        bias = sorted((logit_bias or {}).items())
+        b_ids = self._ids([k for k, _ in bias], "logit_bias id")
+        if not isinstance(seed, int) or not 0 <= seed < 2**64:
+            raise ValueError("seed must be an int in [0, 2**64)")
+        bi = (ctypes.c_int32 * max(1, len(b_ids)))(*b_ids)
+        bv = (ctypes.c_float * max(1, len(bias)))(*[float(v) for _, v in bias])
+        opt = _CSampling(float(temperature), float(top_p), float(min_p), float(repetition_penalty),
+                         float(presence_penalty), float(frequency_penalty), int(top_k), len(bias), bi, bv, seed)
+        arr = (ctypes.c_int32 * len(ids))(*ids)
+        sarr = (ctypes.c_int32 * max(1, len(stops)))(*stops)
+        stats = (ctypes.c_double * 7)()
+        err = ctypes.create_string_buffer(512)
+        failure: List[BaseException] = []
+
+        def cb(tok, lp, tids, tlps, ntop, _user):
+            try:
+                top = [(int(tids[i]), float(tlps[i])) for i in range(ntop)]
+                return 1 if on_token(int(tok), float(lp), top) else 0
+            except BaseException as e:  # never let a Python exception unwind through C++
+                failure.append(e)
+                return 0
+        cfn = _TOKEN_CB_EX(cb)
+        with self._session():
+            n = self._lib.cdense_stream_ex(self._h, arr, len(ids), max_new, sarr, len(stops), ctypes.byref(opt),
+                                           top_logprobs, cfn, None, stats, err, 512)
+        if failure:
+            raise failure[0]
+        if n < 0:
+            raise RuntimeError(f"native dense engine: {err.value.decode()}")
+        return n, {"prefill_ms": stats[0], "decode_ms": stats[1], "finish": FINISH.get(int(stats[2]), "?"),
+                   "emitted": int(stats[3]), "reused": int(stats[4]), "prompt": int(stats[5]), "draft_reused": 0}
 
     def set_reuse(self, align: int, unsafe_tail: bool = False) -> None:
         """EC1 v1 prompt reuse, RAW: 0 off (default, = v0), 64 or 512 - no build / GPU lock (tests, validation).

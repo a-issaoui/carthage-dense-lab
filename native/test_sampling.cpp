@@ -71,6 +71,96 @@ int main() {
         CHECK(same && draws == 200 && head_rows > 0 && general_rows > 0,
               "V 151936: sorted-head and general paths both reproduce nucleus() draws exactly");
     }
+    {  // P2: the extended sampler draws from exactly the documented distribution (chi-square), every option combination
+        // reference: the six steps written out directly, in double, with a full sort
+        auto target = [](std::vector<float> l, const SampleOptions& o, const PenaltyState& st) {
+            apply_penalties(l, o, st);
+            const int V = (int)l.size();
+            std::vector<double> p(V, 0.0);
+            double mx = -1e300;
+            for (float x : l) mx = std::max(mx, (double)x);
+            std::vector<double> e(V);
+            for (int i = 0; i < V; ++i) e[i] = std::exp(((double)l[i] - mx) / o.temperature);
+            std::vector<int> idx(V);
+            for (int i = 0; i < V; ++i) idx[i] = i;
+            std::sort(idx.begin(), idx.end(), [&](int a, int b) { return before(e[a], e[b], a, b); });
+            size_t n = o.top_k > 0 ? std::min<size_t>(o.top_k, V) : V;
+            double z = 0;
+            for (size_t i = 0; i < n; ++i) z += e[idx[i]];
+            if (o.top_p < 1.f) { double k = 0; size_t m = 0; while (m < n && (k < o.top_p * z || m == 0)) k += e[idx[m++]]; n = m; }
+            if (o.min_p > 0.f) { size_t m = 1; while (m < n && e[idx[m]] >= o.min_p) ++m; n = std::min(n, m); }
+            double keep = 0;
+            for (size_t i = 0; i < n; ++i) keep += e[idx[i]];
+            for (size_t i = 0; i < n; ++i) p[idx[i]] = e[idx[i]] / keep;
+            return p;
+        };
+        const std::vector<float> base = {2.0f, 1.5f, 1.4f, 1.0f, 0.5f, 0.2f, 0.0f, -0.3f, -1.0f, -2.0f, 1.5f, 0.8f};
+        const int V = (int)base.size();
+        PenaltyState st;
+        const int32_t prompt[] = {1, 3, 3, 9};
+        st.reset(V, prompt, 4);
+        for (int32_t t : {0, 0, 2, 11}) st.add_generated(t);
+        struct Case { const char* name; SampleOptions o; };
+        auto opt = [](float T, int k, float tp, float mp, float rp, float pp, float fp) {
+            SampleOptions o; o.temperature = T; o.top_k = k; o.top_p = tp; o.min_p = mp;
+            o.repetition_penalty = rp; o.presence_penalty = pp; o.frequency_penalty = fp; return o; };
+        std::vector<Case> cases = {{"T 0.8 top_k 5", opt(0.8f, 5, 1, 0, 1, 0, 0)}, {"T 1.2 top_p 0.7", opt(1.2f, 0, 0.7f, 0, 1, 0, 0)},
+                                   {"T 1 min_p 0.1", opt(1, 0, 1, 0.1f, 1, 0, 0)}, {"T 0.9 k 6 p 0.8 min_p 0.05", opt(0.9f, 6, 0.8f, 0.05f, 1, 0, 0)},
+                                   {"T 1 all penalties", opt(1, 0, 1, 0, 1.3f, 0.5f, 0.3f)}, {"T 0.7 untruncated", opt(0.7f, 0, 1, 0, 1, 0, 0)},
+                                   {"T 1.1 penalties + k 8 + p 0.9", opt(1.1f, 8, 0.9f, 0, 1.2f, -0.4f, 0.6f)}};
+        cases.push_back({"T 1 logit bias", opt(1, 0, 1, 0, 1, 0, 0)});
+        cases.back().o.logit_bias = {{9, 5.0f}, {0, -100.0f}};
+        bool all_ok = true;
+        for (const Case& c : cases) {
+            const std::vector<double> p = target(base, c.o, st);
+            Rng rng(42);
+            SampleWorkspace w;
+            std::vector<long> cnt(V, 0);
+            const long N = 200000;
+            for (long k = 0; k < N; ++k) {
+                std::vector<float> l = base;
+                apply_penalties(l, c.o, st);
+                ++cnt[sample_processed(l, c.o, rng, w)];
+            }
+            double chi = 0;
+            int df = -1;
+            bool support = true;
+            for (int i = 0; i < V; ++i) {
+                if (p[i] == 0) { support &= cnt[i] == 0; continue; }
+                const double ex = p[i] * N;
+                chi += (cnt[i] - ex) * (cnt[i] - ex) / ex;
+                ++df;
+            }
+            // critical value at p = 0.001 (Wilson-Hilferty): chi2_crit = df (1 - 2/(9 df) + 3.09 sqrt(2/(9 df)))^3
+            const double crit = df > 0 ? df * std::pow(1 - 2.0 / (9 * df) + 3.09 * std::sqrt(2.0 / (9 * df)), 3) : 0;
+            const bool ok = support && chi <= crit;
+            if (!ok) printf("     %s: chi %.2f > %.2f (df %d) or support violated %d\n", c.name, chi, crit, df, !support);
+            all_ok &= ok;
+        }
+        CHECK(all_ok, "P2 sampler: 8 option combinations match the documented distribution (chi-square p 0.001, 200k draws)");
+        SampleOptions g = opt(0, 0, 1, 0, 1.8f, 0.9f, 0.6f);
+        std::vector<float> l = base;
+        apply_penalties(l, g, st);
+        Rng rng(1);
+        SampleWorkspace w;
+        // by hand: 0 (2.0, generated twice) -> 2.0/1.8 - 2*0.6 - 0.9 = -0.99; 1 (1.5, in the prompt) -> 0.83;
+        // 10 (1.5, never seen) stays 1.5 and wins
+        CHECK(sample_processed(l, g, rng, w) == 10, "P2 greedy: argmax after the penalties");
+        std::vector<float> tie = {1.0f, 3.0f, 3.0f};
+        SampleOptions plain_greedy;
+        CHECK(sample_processed(tie, plain_greedy, rng, w) == 1, "P2 greedy: ties to the lower id");
+        std::vector<int32_t> ids;
+        std::vector<float> lps;
+        const float lp0 = raw_logprobs(base.data(), V, 3, 3, ids, lps);
+        double z = 0;
+        for (float x : base) z += std::exp((double)x);
+        CHECK(std::fabs(lp0 - (1.0 - std::log(z))) < 1e-5 && ids == std::vector<int32_t>({0, 1, 10}) &&
+              std::fabs(lps[1] - lps[2]) < 1e-7, "P2 logprobs: raw log-softmax, top-n by logit with lower-id ties");
+        bool refused = false;
+        SampleOptions bad = opt(1, 0, 1, 0, 0, 0, 0);
+        try { bad.validate(V); } catch (const std::invalid_argument&) { refused = true; }
+        CHECK(refused, "P2 options: a zero repetition penalty is refused");
+    }
     // 5-way known distribution: logits = log(p)
     const std::vector<double> P = {0.4, 0.3, 0.15, 0.1, 0.05};
     std::vector<float> l;

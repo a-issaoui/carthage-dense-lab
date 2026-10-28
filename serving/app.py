@@ -10,9 +10,11 @@ Security defaults (ROADMAP P1): a bearer key is required unless the server was s
 loopback address; keys are compared in constant time; request bodies are bounded (read before the app sees them);
 requests are rate-limited per client (bounded state); X-Forwarded-For is honoured only from a configured trusted
 proxy; a client that stops reading a stream has its generation stopped once its buffer is full; a disconnect stops
-generation at the next token. Sampling: temperature / top_p / seed / max_tokens / stop; every other OpenAI option or
-message field is refused with 400 until it is implemented (P2: top_k, penalties, logit_bias, logprobs, n > 1; P5:
-tools, response_format, names, developer messages), never silently ignored or rewritten.
+generation at the next token. Sampling (ROADMAP P2): temperature, top_p, top_k, min_p, repetition / presence /
+frequency penalties, logit_bias, seed, max_tokens, stop, n (sequential choices), logprobs; the model's
+generation_config defaults apply unless the request sets them; the steps' order is native/sampling.h's. Other OpenAI
+options and message fields are refused with 400 until implemented (P5: tools, response_format, names, developer
+messages; best_of, echo, suffix), never silently ignored or rewritten.
 
 Labelled experimental-local until ROADMAP P7's hardening gate passes.
 """
@@ -52,6 +54,13 @@ class Backend(Protocol):
                top_p: float = ..., seed: int = ..., on_token: Callable[[int], bool] = ...) -> Tuple[int, Dict[str, Any]]:
         ...
 
+    def stream_ex(self, ids: List[int], max_new: int, stop_ids: List[int] = ..., temperature: float = ...,
+                  top_p: float = ..., top_k: int = ..., min_p: float = ..., repetition_penalty: float = ...,
+                  presence_penalty: float = ..., frequency_penalty: float = ..., logit_bias: Optional[Dict[int, float]] = ...,
+                  seed: int = ..., top_logprobs: int = ...,
+                  on_token: Callable[[int, float, List[Tuple[int, float]]], bool] = ...) -> Tuple[int, Dict[str, Any]]:
+        ...
+
 
 class Tokenizer(Protocol):
     """runtime.native_tokenizer.NativeTokenizer satisfies it."""
@@ -69,7 +78,9 @@ class ServerConfig:
     model_id: str
     api_key: Optional[str]                  # None only with insecure_local on a loopback address (checked by the CLI)
     stop_ids: List[int]                     # the model's end-of-generation ids (generation_config eos_token_id)
-    defaults: Dict[str, float] = field(default_factory=dict)  # generation_config temperature / top_p
+    defaults: Dict[str, float] = field(default_factory=dict)  # generation_config: temperature, top_p, top_k, min_p,
+    #                                                           repetition_penalty
+    max_n: int = 8
     max_tokens_cap: int = 4096
     max_queue: int = 8                      # requests waiting while one runs (0: one at a time, no waiting)
     max_body_bytes: int = 1 << 20
@@ -131,9 +142,7 @@ class Message(BaseModel):
 
 
 UNSUPPORTED = {  # option: (value meaning "not used", where it lands)
-    "top_k": (None, "P2"), "min_p": (None, "P2"), "repetition_penalty": (None, "P2"), "presence_penalty": (0, "P2"),
-    "frequency_penalty": (0, "P2"), "logit_bias": (None, "P2"), "logprobs": (None, "P2"), "top_logprobs": (None, "P2"),
-    "best_of": (None, "P2"), "echo": (False, "P2"), "suffix": (None, "P2"), "tools": (None, "P5"),
+    "best_of": (None, "later"), "echo": (False, "later"), "suffix": (None, "later"), "tools": (None, "P5"),
     "tool_choice": (None, "P5"), "functions": (None, "P5"), "function_call": (None, "P5"),
     "response_format": (None, "P5"), "parallel_tool_calls": (None, "P5"),
 }
@@ -150,17 +159,17 @@ class Sampling(BaseModel):
     stop: Optional[Union[str, List[str]]] = None
     stream: bool = False
     stream_options: Optional[Dict[str, bool]] = None
-    n: int = 1
-    user: Optional[str] = None
-    # P2 / P5 options: accepted by the schema so the refusal can name them (see UNSUPPORTED)
-    top_k: Optional[int] = None
-    min_p: Optional[float] = None
-    repetition_penalty: Optional[float] = None
-    presence_penalty: Optional[float] = 0
-    frequency_penalty: Optional[float] = 0
+    n: int = Field(1, ge=1)
+    user: Optional[str] = None  # OpenAI's caller identifier: changes nothing generated
+    top_k: Optional[int] = Field(None, ge=0)
+    min_p: Optional[float] = Field(None, ge=0.0, le=1.0)
+    repetition_penalty: Optional[float] = Field(None, gt=0.0)
+    presence_penalty: Optional[float] = Field(None, ge=-2.0, le=2.0)
+    frequency_penalty: Optional[float] = Field(None, ge=-2.0, le=2.0)
     logit_bias: Optional[Dict[str, float]] = None
     logprobs: Optional[Union[bool, int]] = None
-    top_logprobs: Optional[int] = None
+    top_logprobs: Optional[int] = Field(None, ge=0, le=20)
+    # options not implemented: accepted by the schema so the refusal can name them (see UNSUPPORTED)
     best_of: Optional[int] = None
     echo: Optional[bool] = False
     suffix: Optional[str] = None
@@ -183,8 +192,12 @@ class Sampling(BaseModel):
             v = getattr(self, k)
             if v is not None and v != unused and not (k == "logprobs" and v is False):
                 raise APIError(400, f"{k} is not supported by this server yet (ROADMAP {item})", param=k)
-        if self.n != 1:
-            raise APIError(400, "only n=1 is supported (ROADMAP P2)", param="n")
+        if self.logit_bias is not None:
+            if len(self.logit_bias) > 300:
+                raise APIError(400, "logit_bias: at most 300 tokens", param="logit_bias")
+            for k, v in self.logit_bias.items():
+                if not (k.isascii() and k.isdigit()) or not -100.0 <= v <= 100.0:
+                    raise APIError(400, "logit_bias maps token ids (digits) to values in [-100, 100]", param="logit_bias")
         if self.max_tokens is not None and self.max_completion_tokens is not None and self.max_tokens != self.max_completion_tokens:
             raise APIError(400, "max_tokens and max_completion_tokens disagree", param="max_tokens")
         if self.stream_options and (set(self.stream_options) - {"include_usage"}):
@@ -203,9 +216,27 @@ class ChatRequest(Sampling):
     messages: List[Message]
     chat_template_kwargs: Optional[Dict[str, Union[bool, int, float, str]]] = None  # e.g. {"enable_thinking": false}
 
+    def top_logprobs_n(self) -> int:
+        """-1 = no logprobs; chat: logprobs is a bool, top_logprobs (0..20) needs it."""
+        if self.logprobs is not None and not isinstance(self.logprobs, bool):
+            raise APIError(400, "logprobs is a boolean for chat completions", param="logprobs")
+        if self.top_logprobs is not None and not self.logprobs:
+            raise APIError(400, "top_logprobs requires logprobs=true", param="top_logprobs")
+        return (self.top_logprobs or 0) if self.logprobs else -1
+
 
 class CompletionRequest(Sampling):
     prompt: str
+
+    def top_logprobs_n(self) -> int:
+        """-1 = no logprobs; completions: logprobs is the number of alternatives (0..5)."""
+        if self.top_logprobs is not None:
+            raise APIError(400, "top_logprobs is a chat option; completions use logprobs=N", param="top_logprobs")
+        if self.logprobs is None or self.logprobs is False:
+            return -1
+        if isinstance(self.logprobs, bool) or not 0 <= self.logprobs <= 5:
+            raise APIError(400, "logprobs must be an integer in [0, 5] for completions", param="logprobs")
+        return int(self.logprobs)
 
 
 # ---- the server
@@ -219,6 +250,7 @@ class _Result:
     ttft_s: float
     seconds: float
     overflow: bool = False  # a streaming client stopped reading and its buffer filled
+    logprobs: Optional[List[Tuple[int, float, List[Tuple[int, float]]]]] = None  # (token, logprob, top) per token
 
 
 class Server:
@@ -300,14 +332,30 @@ class Server:
             raise APIError(400, f"max_tokens {want} + the {len(ids)}-token prompt exceed the {self.backend.max_len}-token "
                            "context", param="max_tokens", code="context_length_exceeded")
         max_new = min(want or self.cfg.max_tokens_cap, room, self.cfg.max_tokens_cap)
-        t = req.temperature if req.temperature is not None else float(self.cfg.defaults.get("temperature", 1.0))
-        p = req.top_p if req.top_p is not None else float(self.cfg.defaults.get("top_p", 1.0))
+        d = self.cfg.defaults
+
+        def pick(name: str, default: float) -> float:
+            v = getattr(req, name)
+            return float(v) if v is not None else float(d.get(name, default))
+        bias = {}
+        for k, v in (req.logit_bias or {}).items():
+            if int(k) >= V:
+                raise APIError(400, f"logit_bias token {k} is outside the {V}-token vocabulary", param="logit_bias")
+            bias[int(k)] = float(v)
+        if req.n > self.cfg.max_n:
+            raise APIError(400, f"n must be at most {self.cfg.max_n}", param="n")
         seed = req.seed if req.seed is not None else int.from_bytes(os.urandom(8), "little") & (2**63 - 1)
-        return {"ids": ids, "max_new": max_new, "temperature": t, "top_p": p, "seed": seed, "stops": req.stops()}
+        return {"ids": ids, "max_new": max_new, "seed": seed, "stops": req.stops(), "n": req.n,
+                "top_logprobs": req.top_logprobs_n(),  # type: ignore[attr-defined]  (both request kinds define it)
+                "sampling": {"temperature": float(pick("temperature", 1.0)), "top_p": float(pick("top_p", 1.0)),
+                             "top_k": int(pick("top_k", 0)), "min_p": float(pick("min_p", 0.0)),
+                             "repetition_penalty": float(pick("repetition_penalty", 1.0)),
+                             "presence_penalty": float(pick("presence_penalty", 0.0)),
+                             "frequency_penalty": float(pick("frequency_penalty", 0.0)), "logit_bias": bias}}
 
     # ---- running an admitted request
 
-    async def run(self, params: Dict[str, Any], on_text: Optional[Callable[[str], bool]],
+    async def run(self, params: Dict[str, Any], on_text: Optional[Callable[[str, List[Any]], bool]],
                   stopped: Callable[[], bool]) -> _Result:
         """Waits for the engine, then runs the request on the engine thread. on_text (event-loop side is not needed:
         it is called on the engine thread) returns False to stop generation."""
@@ -332,14 +380,24 @@ class Server:
         detok = IncrementalDetokenizer(self.tok.token_bytes, self.tok.is_special)
         stops = StopMatcher(params["stops"])
         parts: List[str] = []
-        state = {"stop": False, "first": None, "overflow": False}
+        state = {"stop": False, "first": None, "overflow": False, "sent": 0, "out_bytes": 0}
+        lps: List[Tuple[int, float, List[Tuple[int, float]]]] = []
+        ends: List[int] = []  # per logprob entry: the byte offset in the output where its token's text ends
         t0 = time.perf_counter()
 
-        def emit(text: str) -> None:
+        def emit(text: str, final: bool = False) -> None:
+            """on_text(text, the logprob entries of the tokens whose text is now out) on the engine thread; a token
+            whose text is still held back (a possible stop string) waits, and one inside a stop string never goes."""
+            state["out_bytes"] += len(text.encode("utf-8"))
+            k = state["sent"]
+            while k < len(lps) and (final or ends[k] <= state["out_bytes"]):
+                k += 1
+            new = lps[state["sent"]:k]
+            state["sent"] = k
             if text:
                 parts.append(text)
-                if on_text is not None and not on_text(text):
-                    state["overflow"] = True
+            if (text or new) and on_text is not None and not on_text(text, new):
+                state["overflow"] = True
 
         def on_token(token: int) -> bool:
             if state["first"] is None:
@@ -351,9 +409,25 @@ class Server:
                 return False
             return not (state["overflow"] or stopped())
 
-        n, stats = self.backend.stream(params["ids"], params["max_new"], stop_ids=self.cfg.stop_ids,
-                                       temperature=params["temperature"], top_p=params["top_p"], seed=params["seed"],
-                                       on_token=on_token)
+        sp = params["sampling"]
+        greedy = sp["temperature"] <= 0.0
+        plain = (params["top_logprobs"] < 0 and not sp["logit_bias"] and sp["repetition_penalty"] == 1.0 and
+                 sp["presence_penalty"] == 0.0 and sp["frequency_penalty"] == 0.0 and
+                 (greedy or (sp["top_k"] == 0 and sp["min_p"] == 0.0)))
+        if plain:  # the certified path (speculation-capable): temperature / top_p only
+            n, stats = self.backend.stream(params["ids"], params["max_new"], stop_ids=self.cfg.stop_ids,
+                                           temperature=sp["temperature"], top_p=sp["top_p"], seed=params["seed"],
+                                           on_token=on_token)
+        else:
+            def on_token_ex(token: int, lp: float, top: List[Tuple[int, float]]) -> bool:
+                if params["top_logprobs"] >= 0:
+                    lps.append((token, lp, top))
+                    size = 0 if self.tok.is_special(token) else len(self.tok.token_bytes(token))
+                    ends.append((ends[-1] if ends else 0) + size)
+                return on_token(token)
+            n, stats = self.backend.stream_ex(params["ids"], params["max_new"], stop_ids=self.cfg.stop_ids,
+                                              seed=params["seed"], top_logprobs=params["top_logprobs"],
+                                              on_token=on_token_ex, **sp)
         if not state["stop"]:  # text held back as a possible stop-string start, and an unfinished UTF-8 tail
             out, hit = stops.feed(detok.flush())
             emit(out)
@@ -361,18 +435,16 @@ class Server:
                 state["stop"] = True
             else:
                 emit(stops.flush())
+        if not state["stop"]:
+            emit("", final=True)  # every token's text is out: the rest of the entries go too
+        del lps[state["sent"]:]  # a stop string's tokens are not part of the answer
         finish = "stop" if state["stop"] or stats.get("finish") == "stop" else "length"
         self.m_tokens.inc(n)
         self.m_prompt.inc(len(params["ids"]))
         if state["first"] is not None:
             self.m_ttft.observe(state["first"])
         return _Result("".join(parts), len(params["ids"]), n, finish, state["first"] or 0.0, time.perf_counter() - t0,
-                       state["overflow"])
-
-
-def _usage(r: _Result) -> Dict[str, int]:
-    return {"prompt_tokens": r.prompt_tokens, "completion_tokens": r.completion_tokens,
-            "total_tokens": r.prompt_tokens + r.completion_tokens}
+                       state["overflow"], lps if params["top_logprobs"] >= 0 else None)
 
 
 def _sse(obj: Dict) -> str:
@@ -432,8 +504,26 @@ def create_app(cfg: ServerConfig, backend: Backend, tok: Tokenizer) -> "Guard":
             raise APIError(404, f"model {req.model!r} does not exist; this server serves {cfg.model_id!r}",
                            param="model", code="model_not_found")
 
+    def tok_text(t: int) -> str:
+        return tok.token_bytes(t).decode("utf-8", errors="replace")
+
+    def chat_logprobs(entries) -> Dict[str, Any]:
+        def one(t: int, lp: float) -> Dict[str, Any]:
+            return {"token": tok_text(t), "logprob": lp, "bytes": list(tok.token_bytes(t))}
+        return {"content": [dict(one(t, lp), top_logprobs=[one(a, b) for a, b in top]) for t, lp, top in entries]}
+
+    def text_logprobs(entries, offset: int = 0) -> Dict[str, Any]:
+        toks, offs = [], []
+        for t, _, _ in entries:
+            offs.append(offset)
+            toks.append(tok_text(t))
+            offset += len(toks[-1])
+        return {"tokens": toks, "token_logprobs": [lp for _, lp, _ in entries],
+                "top_logprobs": [{tok_text(a): b for a, b in top} for _, _, top in entries], "text_offset": offs}
+
     async def respond(request: Request, req: Sampling, kind: str, tokenize: Callable[[], List[int]]):
-        """Admission first (before tokenizing and before any 200), then prompt ids, then the generation."""
+        """Admission first (before tokenizing and before any 200), then prompt ids, then the generation; n choices run
+        one after another on the one place (choice i uses seed + i)."""
         check_model(req)
         srv.admit()
         handed_over = False
@@ -445,51 +535,84 @@ def create_app(cfg: ServerConfig, backend: Backend, tok: Tokenizer) -> "Guard":
             except (ValueError, UnicodeEncodeError) as e:  # a refused template / text
                 raise APIError(400, str(e), param="messages" if kind == "chat" else "prompt") from None
             params = srv.prepare(req, ids)
+            choices = [dict(params, seed=params["seed"] + i) for i in range(params["n"])]  # < 2^63 + max_n: fits u64
             rid = ("chatcmpl-" if kind == "chat" else "cmpl-") + uuid.uuid4().hex[:24]
             created = int(time.time())
+            obj = "chat.completion.chunk" if kind == "chat" else "text_completion"
             flag = {"gone": False}
             watcher = asyncio.ensure_future(_watch_disconnect(request, flag))
+            want_lp = params["top_logprobs"] >= 0
+
+            def usage(rs: List[_Result]) -> Dict[str, int]:
+                done = sum(r.completion_tokens for r in rs)
+                return {"prompt_tokens": len(ids), "completion_tokens": done, "total_tokens": len(ids) + done}
+
             if not req.stream:
+                rs: List[_Result] = []
                 try:
-                    r = await srv.run(params, None, lambda: flag["gone"])
+                    for c in choices:
+                        rs.append(await srv.run(c, None, lambda: flag["gone"]))
+                        if flag["gone"]:
+                            break
                 finally:
                     watcher.cancel()
-                if kind == "chat":
-                    choice = {"index": 0, "message": {"role": "assistant", "content": r.text},
-                              "finish_reason": r.finish_reason}
-                else:
-                    choice = {"index": 0, "text": r.text, "finish_reason": r.finish_reason, "logprobs": None}
+                out = []
+                for i, r in enumerate(rs):
+                    if kind == "chat":
+                        out.append({"index": i, "message": {"role": "assistant", "content": r.text},
+                                    "logprobs": chat_logprobs(r.logprobs) if want_lp else None,
+                                    "finish_reason": r.finish_reason})
+                    else:
+                        out.append({"index": i, "text": r.text, "finish_reason": r.finish_reason,
+                                    "logprobs": text_logprobs(r.logprobs) if want_lp else None})
                 return {"id": rid, "object": "chat.completion" if kind == "chat" else "text_completion",
-                        "created": created, "model": cfg.model_id, "choices": [choice], "usage": _usage(r)}
+                        "created": created, "model": cfg.model_id, "choices": out, "usage": usage(rs)}
 
             include_usage = bool(req.stream_options and req.stream_options.get("include_usage"))
             loop = asyncio.get_running_loop()
             q: asyncio.Queue = asyncio.Queue()
             buffered = {"bytes": 0}
             buf_lock = threading.Lock()
-            obj = "chat.completion.chunk" if kind == "chat" else "text_completion"
 
-            def on_text(text: str) -> bool:  # engine thread: False = the client is not reading; stop
-                size = len(text.encode("utf-8"))
-                with buf_lock:
-                    if buffered["bytes"] + size > cfg.stream_buffer_bytes:
-                        return False
-                    buffered["bytes"] += size
-                loop.call_soon_threadsafe(q.put_nowait, text)
-                return True
+            def on_text_for(index: int):
+                def on_text(text: str, entries) -> bool:  # engine thread: False = the client is not reading; stop
+                    # the serialized size: each entry and alternative carries its token text and byte list
+                    size = len(text.encode("utf-8")) + sum(
+                        96 + 6 * len(tok.token_bytes(t)) + sum(96 + 6 * len(tok.token_bytes(a)) for a, _ in top)
+                        for t, _, top in entries)
+                    with buf_lock:
+                        if buffered["bytes"] + size > cfg.stream_buffer_bytes:
+                            return False
+                        buffered["bytes"] += size
+                    loop.call_soon_threadsafe(q.put_nowait, (index, text, entries, size))
+                    return True
+                return on_text
 
-            def chunk(text: Optional[str], finish: Optional[str], role: bool = False) -> Dict:
+            def chunk(index: int, text: Optional[str], finish: Optional[str], entries=None, role: bool = False,
+                      offset: int = 0) -> Dict:
                 if kind == "chat":
                     delta = {"role": "assistant", "content": ""} if role else ({"content": text} if text else {})
-                    c = {"index": 0, "delta": delta, "finish_reason": finish}
+                    c = {"index": index, "delta": delta, "finish_reason": finish}
+                    if want_lp and not role:
+                        c["logprobs"] = chat_logprobs(entries or [])
                 else:
-                    c = {"index": 0, "text": text or "", "finish_reason": finish, "logprobs": None}
+                    c = {"index": index, "text": text or "", "finish_reason": finish,
+                         "logprobs": text_logprobs(entries or [], offset) if want_lp else None}
                 out = {"id": rid, "object": obj, "created": created, "model": cfg.model_id, "choices": [c]}
                 if include_usage:
                     out["usage"] = None
                 return out
 
-            task = asyncio.ensure_future(srv.run(params, on_text, lambda: flag["gone"]))
+            async def run_all():
+                rs = []
+                for i, c in enumerate(choices):
+                    rs.append(await srv.run(c, on_text_for(i), lambda: flag["gone"]))
+                    loop.call_soon_threadsafe(q.put_nowait, (i, None, None, 0))  # choice i finished
+                    if flag["gone"] or rs[-1].overflow:
+                        break
+                return rs
+
+            task = asyncio.ensure_future(run_all())
 
             def engine_done(_):  # the place frees when the engine does, whether or not the stream is ever read
                 watcher.cancel()
@@ -499,33 +622,42 @@ def create_app(cfg: ServerConfig, backend: Backend, tok: Tokenizer) -> "Guard":
 
             async def events():
                 try:
-                    if kind == "chat":
-                        yield _sse(chunk(None, None, role=True))
+                    started = set()
+                    offsets: Dict[int, int] = {}
                     while not (task.done() and q.empty()):
                         getter = asyncio.ensure_future(q.get())
                         await asyncio.wait({getter, task}, return_when=asyncio.FIRST_COMPLETED)
                         if not getter.done():
                             getter.cancel()
                             continue
-                        text = getter.result()
+                        index, text, entries, size = getter.result()
                         with buf_lock:
-                            buffered["bytes"] -= len(text.encode("utf-8"))
-                        yield _sse(chunk(text, None))
+                            buffered["bytes"] -= size
+                        if kind == "chat" and index not in started:
+                            started.add(index)
+                            yield _sse(chunk(index, None, None, role=True))
+                        if text is None:  # a choice finished (its final chunk follows all choices' text)
+                            continue
+                        yield _sse(chunk(index, text, None, entries, offset=offsets.get(index, 0)))
+                        offsets[index] = offsets.get(index, 0) + len(text)
                     try:
-                        r = task.result()
+                        rs = task.result()
                     except Exception:  # noqa: BLE001 - the 200 has been sent: the failure goes in-band
                         log.exception("generation failed")
                         yield _sse(_err_body("generation failed", "server_error"))
                         yield "data: [DONE]\n\n"
                         return
-                    if r.overflow:
+                    if any(r.overflow for r in rs):
                         yield _sse(_err_body("the client did not read the stream; generation stopped", "server_error"))
                         yield "data: [DONE]\n\n"
                         return
-                    yield _sse(chunk(None, r.finish_reason))
+                    for i, r in enumerate(rs):
+                        if kind == "chat" and i not in started:  # a choice that produced no text still opens
+                            yield _sse(chunk(i, None, None, role=True))
+                        yield _sse(chunk(i, None, r.finish_reason))
                     if include_usage:
                         yield _sse({"id": rid, "object": obj, "created": created, "model": cfg.model_id,
-                                    "choices": [], "usage": _usage(r)})
+                                    "choices": [], "usage": usage(rs)})
                     yield "data: [DONE]\n\n"
                 finally:
                     flag["gone"] = True  # a client that went away mid-stream stops the engine

@@ -34,9 +34,23 @@ class FakeEngine:
         self.vocab, self.max_len, self.delay = vocab, max_len, delay
         self.calls = []
 
+    def stream_ex(self, ids, max_new, stop_ids=(), temperature=0.0, top_p=1.0, top_k=0, min_p=0.0,
+                  repetition_penalty=1.0, presence_penalty=0.0, frequency_penalty=0.0, logit_bias=None, seed=0,
+                  top_logprobs=-1, on_token=lambda t, lp, top: True):
+        """P2 path: the same reply; logprob of token t is -t / 1e6, its alternatives t+1, t+2, ..."""
+        self.calls.append(dict(path="ex", ids=list(ids), max_new=max_new, seed=seed, top_logprobs=top_logprobs,
+                               temperature=temperature, top_p=top_p, top_k=top_k, min_p=min_p,
+                               repetition_penalty=repetition_penalty, presence_penalty=presence_penalty,
+                               frequency_penalty=frequency_penalty, logit_bias=logit_bias))
+        return self._run(max_new, stop_ids, lambda t: on_token(t, -t / 1e6, [(t + i, -(t + i) / 1e6)
+                                                                            for i in range(max(0, top_logprobs))]))
+
     def stream(self, ids, max_new, stop_ids=(), temperature=0.0, top_p=1.0, seed=0, on_token=lambda t: True):
-        self.calls.append({"ids": list(ids), "max_new": max_new, "stop_ids": list(stop_ids),
+        self.calls.append({"path": "plain", "ids": list(ids), "max_new": max_new, "stop_ids": list(stop_ids),
                            "temperature": temperature, "top_p": top_p, "seed": seed})
+        return self._run(max_new, stop_ids, on_token)
+
+    def _run(self, max_new, stop_ids, on_token):
         n = 0
         self.produced = 0
         for t in self.reply_ids + [EOS[0]]:
@@ -131,8 +145,12 @@ def test_text_completion_and_length_finish(tok):
 
 def test_refusals_are_openai_shaped_400s(tok):
     c, _ = make(tok)
-    for body, param in ((dict(CHAT, top_k=5), "top_k"), (dict(CHAT, n=2), "n"), (dict(CHAT, tools=[{"x": 1}]), "tools"),
-                        (dict(CHAT, logit_bias={"1": 2}), "logit_bias"), (dict(CHAT, presence_penalty=0.5), "presence_penalty"),
+    for body, param in ((dict(CHAT, n=9), "n"), (dict(CHAT, tools=[{"x": 1}]), "tools"),
+                        (dict(CHAT, logit_bias={"x": 2}), "logit_bias"), (dict(CHAT, logit_bias={"1": 101}), "logit_bias"),
+                        (dict(CHAT, logit_bias={"999999": 1}), "logit_bias"), (dict(CHAT, presence_penalty=3), "presence_penalty"),
+                        (dict(CHAT, top_logprobs=2), "top_logprobs"), (dict(CHAT, logprobs=3), "logprobs"),
+                        (dict(CHAT, logprobs=True, top_logprobs=21), "top_logprobs"), (dict(CHAT, top_k=-1), "top_k"),
+                        (dict(CHAT, repetition_penalty=0), "repetition_penalty"), (dict(CHAT, best_of=2), "best_of"),
                         (dict(CHAT, response_format={"type": "json_object"}), "response_format"),
                         (dict(CHAT, temperature=3), "temperature"), (dict(CHAT, temperature=1e-9), "temperature"),
                         (dict(CHAT, stop=[""]), "stop"), (dict(CHAT, stop=["a"] * 9), "stop"),
@@ -316,9 +334,11 @@ def test_a_client_that_stops_reading_stops_its_generation(tok):
     from serving.app import Server, ServerConfig
     eng = FakeEngine(tok, reply="word " * 200, max_len=1024)
     srv = Server(ServerConfig(model_id="qwen3", api_key=KEY, stop_ids=EOS), eng, tok)
-    params = {"ids": [1, 2, 3], "max_new": 300, "temperature": 0.0, "top_p": 1.0, "seed": 0, "stops": []}
+    params = {"ids": [1, 2, 3], "max_new": 300, "seed": 0, "stops": [], "n": 1, "top_logprobs": -1,
+              "sampling": {"temperature": 0.0, "top_p": 1.0, "top_k": 0, "min_p": 0.0, "repetition_penalty": 1.0,
+                           "presence_penalty": 0.0, "frequency_penalty": 0.0, "logit_bias": {}}}
     taken = []
-    r = asyncio.run(srv.run(params, lambda t: (taken.append(t), len(taken) < 3)[1], lambda: False))
+    r = asyncio.run(srv.run(params, lambda t, entries: (taken.append(t), len(taken) < 3)[1], lambda: False))
     assert r.overflow and r.completion_tokens < 10
 
 
@@ -352,7 +372,9 @@ def test_round2_cancel_holds_the_slot_until_the_engine_stops(tok):
     from serving.app import Server, ServerConfig
     eng = FakeEngine(tok, reply="word " * 200, max_len=1024, delay=0.01)
     srv = Server(ServerConfig(model_id="qwen3", api_key=KEY, stop_ids=EOS), eng, tok)
-    params = {"ids": [1, 2, 3], "max_new": 300, "temperature": 0.0, "top_p": 1.0, "seed": 0, "stops": []}
+    params = {"ids": [1, 2, 3], "max_new": 300, "seed": 0, "stops": [], "n": 1, "top_logprobs": -1,
+              "sampling": {"temperature": 0.0, "top_p": 1.0, "top_k": 0, "min_p": 0.0, "repetition_penalty": 1.0,
+                           "presence_penalty": 0.0, "frequency_penalty": 0.0, "logit_bias": {}}}
 
     async def go():
         t = asyncio.ensure_future(srv.run(params, None, lambda: False))
@@ -378,3 +400,88 @@ def test_round2_cli_limits_and_health_rate_limit(tok):
     assert cli.loopback_address("localhost", fake(["::1", "127.0.0.1"])) == "127.0.0.1"
     c, _ = make(tok, rate_per_minute=2)
     assert [c.get("/healthz").status_code for _ in range(3)] == [200, 200, 429]
+
+
+
+# ---- P2: sampling options, model defaults, logprobs, n
+
+def test_p2_defaults_and_paths(tok):
+    c, eng = make(tok)  # defaults temperature 0.6 / top_p 0.95 only: the certified path
+    c.post("/v1/chat/completions", json=CHAT, headers=H)
+    assert eng.calls[-1]["path"] == "plain"
+    from serving.app import ServerConfig, create_app
+    eng2 = FakeEngine(tok)
+    cfg = ServerConfig(model_id="qwen3", api_key=KEY, stop_ids=EOS,
+                       defaults={"temperature": 0.6, "top_p": 0.95, "top_k": 20, "repetition_penalty": 1.05})
+    c2 = TestClient(create_app(cfg, eng2, tok))
+    c2.__enter__()
+    c2.post("/v1/chat/completions", json=CHAT, headers=H)  # generation_config's top_k / penalty apply
+    call = eng2.calls[-1]
+    assert call["path"] == "ex" and call["top_k"] == 20 and call["repetition_penalty"] == 1.05 and call["temperature"] == 0.6
+    c2.post("/v1/chat/completions", json=dict(CHAT, top_k=0, repetition_penalty=1.0), headers=H)  # the request wins
+    assert eng2.calls[-1]["path"] == "plain"
+    c2.post("/v1/chat/completions", json=dict(CHAT, temperature=0, repetition_penalty=1.0), headers=H)  # greedy: top_k moot
+    assert eng2.calls[-1]["path"] == "plain"
+    c2.post("/v1/chat/completions", json=dict(CHAT, logit_bias={"5": -100}, min_p=0.1, presence_penalty=0.5,
+                                              frequency_penalty=0.2), headers=H)
+    call = eng2.calls[-1]
+    assert call["logit_bias"] == {5: -100.0} and call["min_p"] == 0.1 and call["presence_penalty"] == 0.5
+
+
+def test_p2_chat_logprobs(tok):
+    c, eng = make(tok)
+    r = c.post("/v1/chat/completions", json=dict(CHAT, logprobs=True, top_logprobs=2), headers=H).json()
+    lp = r["choices"][0]["logprobs"]["content"]
+    assert len(lp) == len(eng.reply_ids) and all(len(e["top_logprobs"]) == 2 for e in lp)
+    t0 = eng.reply_ids[0]
+    assert lp[0]["logprob"] == -t0 / 1e6 and lp[0]["bytes"] == list(tok.token_bytes(t0))
+    assert b"".join(bytes(e["bytes"]) for e in lp).decode() == r["choices"][0]["message"]["content"]
+    r = c.post("/v1/chat/completions", json=CHAT, headers=H).json()
+    assert r["choices"][0]["logprobs"] is None
+
+
+def test_p2_text_logprobs_and_n(tok):
+    c, eng = make(tok)
+    r = c.post("/v1/completions", json={"model": "qwen3", "prompt": "Once", "logprobs": 3, "n": 3, "seed": 7},
+               headers=H).json()
+    assert [ch["index"] for ch in r["choices"]] == [0, 1, 2]
+    assert [cl["seed"] for cl in eng.calls[-3:]] == [7, 8, 9]
+    lp = r["choices"][0]["logprobs"]
+    assert len(lp["tokens"]) == len(lp["token_logprobs"]) == len(lp["top_logprobs"]) == len(eng.reply_ids)
+    assert all(len(t) <= 3 for t in lp["top_logprobs"]) and lp["text_offset"][0] == 0
+    assert r["usage"]["completion_tokens"] == 3 * len(eng.reply_ids)
+
+
+def test_p2_streaming_n_and_logprobs(tok):
+    c, eng = make(tok)
+    with c.stream("POST", "/v1/chat/completions", json=dict(CHAT, stream=True, n=2, logprobs=True), headers=H) as r:
+        events = [json.loads(ln[6:]) for ln in r.iter_lines() if ln.startswith("data: {")]
+    for i in (0, 1):
+        mine = [e["choices"][0] for e in events if e["choices"] and e["choices"][0]["index"] == i]
+        assert mine[0]["delta"] == {"role": "assistant", "content": ""} and mine[-1]["finish_reason"] == "stop"
+        text = "".join(ch["delta"].get("content", "") for ch in mine)
+        toks = [e["token"] for ch in mine for e in (ch.get("logprobs") or {"content": []})["content"]]
+        assert text == "Hello \U0001f600 world! STOP here." and len(toks) == len(eng.reply_ids)
+
+
+def test_p2_round1_regressions(tok):
+    c, eng = make(tok)
+    r = c.post("/v1/chat/completions", json=dict(CHAT, stop=["STOP"], logprobs=True), headers=H).json()
+    content = r["choices"][0]["message"]["content"]
+    got = b"".join(bytes(e["bytes"]) for e in r["choices"][0]["logprobs"]["content"])
+    # a token is reported only when its whole text is in the answer: no logprob for the stop string's tokens (" STOP"
+    # carries the space the answer keeps, so the reported tokens are a prefix of the answer)
+    assert content == "Hello \U0001f600 world! " and content.startswith(got.decode()) and "STOP" not in got.decode()
+    with c.stream("POST", "/v1/chat/completions", json=dict(CHAT, stream=True, stop=["STOP"], logprobs=True),
+                  headers=H) as s:
+        ev = [json.loads(ln[6:]) for ln in s.iter_lines() if ln.startswith("data: {")]
+    streamed = b"".join(bytes(e["bytes"]) for x in ev for ch in x["choices"]
+                        for e in (ch.get("logprobs") or {"content": []})["content"])
+    assert streamed.decode() == got.decode()  # the same entries, streamed
+    c.post("/v1/chat/completions", json=dict(CHAT, repetition_penalty=2.5), headers=H)
+    assert eng.calls[-1]["repetition_penalty"] == 2.5
+    r = c.post("/v1/chat/completions", json=dict(CHAT, logit_bias={"²": 1}), headers=H)
+    assert r.status_code == 400 and r.json()["error"]["param"] == "logit_bias"
+    c.post("/v1/completions", json={"model": "qwen3", "prompt": "x", "n": 2, "seed": 2**63 - 1, "temperature": 0.5,
+                                    "top_k": 3}, headers=H)
+    assert [cl["seed"] for cl in eng.calls[-2:]] == [2**63 - 1, 2**63]
