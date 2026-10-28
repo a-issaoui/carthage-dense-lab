@@ -76,3 +76,11 @@ def test_llama_scoring_refuses_a_text_other_than_the_references(tmp_path, monkey
     monkeypatch.setattr(sys, "argv", ["score_llamacpp.py", "bin", "x.gguf", "cell", str(tmp_path / "o.json")])
     with pytest.raises(SystemExit, match="not the text of cell"):
         sl.main()
+
+
+def test_a_pair_preregistered_with_the_held_out_condition_needs_it_even_when_clipped_passes():
+    ok, gsm, bad = (-0.03, [-0.04, -0.02]), (1.0, [-2.0, 4.0], 619), (-0.002, [-0.015, 0.0093])
+    assert tc.claim("c", "l", ok, gsm, gsm, ok, held_required=True)["status"] == "provisional"
+    assert tc.claim("c", "l", ok, gsm, gsm, ok, held=bad, held_required=True)["status"] == "not claimed (held-out miss)"
+    assert tc.claim("c", "l", ok, gsm, gsm, ok, held=ok, held_required=True)["status"] == "claimed"
+    assert ("carthage-c4a5", "llamacpp-q4km") in tc.HELD_REQUIRED

@@ -14,7 +14,8 @@ run() { local o rc; for i in $(seq 120); do o=$(python3 run.py "$@" 2>&1); rc=$?
 lock() { until python3 ../../tools/measuring_lock.py check >/dev/null 2>&1; do sleep 30; done; python3 ../../tools/measuring_lock.py run -- "$@"; }
 for r in all5h6 all6h6 v6d6k6h6; do
   e=carthage-$r
-  run $e qwen3-0.6b smoke s1 '{}'
+  f0=$fail; run $e qwen3-0.6b smoke s1 '{}'
+  [ "$fail" -eq "$f0" ] || { echo "$e smoke run failed (a stale run.json must not pass)"; continue; }
   python3 -c "import json,sys;sys.exit(json.load(open('../../reports/baselines/runs/$e/qwen3-0.6b/smoke/s1/run.json'))['rc'])" || { echo "$e smoke failed"; continue; }
   run $e qwen3-0.6b w1 r1 '{}' 3
   cbin=$(python3 -c "import engines;print(engines.ENGINES['$e'][2])")

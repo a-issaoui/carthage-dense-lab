@@ -301,7 +301,9 @@ Q5_K_M for four. Not on disk: Llama-3.2-3B, SmolLM2-1.7B. Disk is the constraint
   malformed UTF-8, embedded NULs, Unicode edge cases, streaming encode / decode boundaries) for every supported
   tokenizer configuration, with date-pinned Llama templates and the Gemma vocabulary overhang in the acceptance
   tests.
-- **R2. `carthage-server` binary** on R1 and the library scheduler, with the Python server kept as the reference.
+- **R2. `carthage-server` binary** on R1, with the Python server kept as the reference: **R2a** single-slot (P1's API,
+  errors, auth and limits, P2's sampling; differential test against the Python server on the same requests), then
+  **R2b** on the library scheduler (P3).
 - **R3. Packaging:** `make install`, a Python wheel, a Dockerfile, `carthage run MODEL`; a portable CPU target
   (no `-march=native` in release builds); time-to-ready measured (host layout conversion dominated load
   historically: 8.7 s -> 1.7 s after a fix); V5 drift sentinel PASS on a clean machine.
@@ -319,11 +321,11 @@ DP4A path kept for single-row decode.
 | --- | --- | --- |
 | 0 | done 2026-10-27: V1, V2, V3, V7, minimal V5, S1, Q1, the baseline report (W5 / W6 tier rows, ISO1 bits per weight), `docs/GATES.md` | gate, determinism matrix and loader fuzzer in CI; gates frozen; both budgets written; the KV8V multi-row contract decided |
 | 1 | Q2 tiers for Qwen3-0.6B; S2; S6 lookup | C5 / C6 rows in the baseline table; lookup measured and shipped opt-in |
-| 2 | P1, P2, P7 (single-slot hardening), M0 | single-slot OpenAI server passing hardening; Qwen2.5-1.5B / 3B rows at ≤ Q4_K_M quality |
-| 3 | P3, P4, P6, P8; S5 | continuous batching measured against llama-server and vLLM under load |
+| 2 | R1 (first), P1, P2, R2a, P7 (single-slot hardening, on both servers), M0 | native tokenizer token-exact; single-slot OpenAI server, Python reference and `carthage-server`, both passing hardening; serving needs no PyTorch; Qwen2.5-1.5B / 3B rows at ≤ Q4_K_M quality |
+| 3 | P3, P4, P6, R2b, P8; S5 | continuous batching in `carthage-server`, measured against llama-server and vLLM under load |
 | 4 | V4, Q5, M1 (first four models), M2 | autoquant tiers and full rows for four more dense models |
 | 5 | Q3, Q4, S3, S4, P5; M1 (remaining) | each research item shipped or closed with a written result; eight models |
-| 6 | M3, M4, M5, R1, R2, R3, V5 (full), P7 rerun | `carthage run` from a clean machine, no Python at serving time |
+| 6 | M3, M4, M5, R3, V5 (full), P7 rerun | `carthage run` from a clean machine, no Python at serving time (conversion included) |
 | 7 | H | rows on another GPU generation |
 
 Phases 0-1 are mostly GPU time (gates take hours); engineering for the next phase proceeds while gates run.
@@ -366,3 +368,5 @@ Phases 0-1 are mostly GPU time (gates take hours); engineering for the next phas
 | 2026-10-27 | Perplexity measurement defect fixed (GATES amendment 2026-10-27b): the llama.cpp per-token NLL from the KL-base file is clipped at 16 nats and ran ~8.5 mnats low (F16 GGUF −0.82% vs fp32 through it, +0.04% through llama-perplexity's own estimate); tier comparisons now use llama-perplexity's unclipped per-chunk NLL, both columns reported. `all6h6` vs Q5_K_M stays claimed; `down6` vs Q4_K_M flips to **provisional** pending the preregistered WikiText-2 validation check; `all6h6` vs Q8_0 narrows to +0.006 nats, still worse | `reports/baselines/RESULTS.md` |
 | 2026-10-27 | Held-out check of amendment 2026-10-27b (WikiText-2 validation, cell `qwen3-0.6b-wt2val`, preregistered by SHA-256 before any run): `down6` vs Q4_K_M misses (Δ NLL −0.0023 [−0.0149, +0.0093]) and stays not claimed; `all6h6` vs Q5_K_M's lead holds (−0.0243 [−0.0313, −0.0172]); `all6h6` vs Q8_0 +0.0043, still worse. Claimed tiers: `all6h6` vs Q5_K_M only | `reports/baselines/RESULTS.md` |
 | 2026-10-28 | Q2 Q8_0-class candidate `w8gh` (all W8 g128 + Hadamard, 8.125 bpw vs Q8_0's 8.50; layer 2's down and the tied head GPTQ-calibrated: `tools/patch_w8_cbin.py`, symmetric W8 in `scripts/gptq_v2.py`). Layer 2's down projection (Qwen3's attention-sink activation) held all of round-to-nearest W8's loss. Perplexity −0.03% vs fp32, at or below Q8_0 on test and held-out text; GSM8K D −1.1 [−3.6, +1.3] misses the −3.0 rule: **not claimed**. 1.84x Q8_0's decode, 4.8x lower TTFT | `reports/baselines/RESULTS.md` |
+| 2026-10-28 | Order changed at the user's direction: serving without PyTorch moves from Phase 6 to Phases 2-3. R1 (native tokenizer and templates) is Phase 2's first item; R2 splits into R2a (single-slot `carthage-server`, Phase 2, beside the Python reference server) and R2b (on P3's scheduler, Phase 3). The inference binary and `libcarthage_dense.so` already link no PyTorch or Python; offline tools (GPTQ, simulator, reference engine) stay in Python, and the PyTorch-free converter (M3) stays in Phase 6 | `docs/ROADMAP.md` section 10 |
+| 2026-10-28 | Q2 **C4 claimed: `c4a5` at or below llama.cpp Q4_K_M** (GATES amendment 2026-10-28, recipe preregistered before the artifact; held-out text required): every layer W5 g64 act-order + MSE GPTQ with the default's W4 g256 head, 5.14 matmul bpw vs Q4_K_M's 5.24. Δ NLL −0.027 [−0.039, −0.015] test, −0.021 [−0.032, −0.009] held-out, GSM8K D **+4.7 [+1.0, +8.4]**; 1.79x Q4_K_M's decode at 512 (271.6 vs 152.1 tok/s), 4.6x lower TTFT. `cbin_sim` reads W5 / W6; `run.py` attributes engine processes shorter than its 1 s GPU poll | `reports/baselines/RESULTS.md` |

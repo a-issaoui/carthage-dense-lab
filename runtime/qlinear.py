@@ -40,6 +40,17 @@ def unpack_w4(packed: torch.Tensor) -> torch.Tensor:
     return out.view(Kp * 8, N)
 
 
+def unpack_high(qhigh: torch.Tensor, bits: int) -> torch.Tensor:
+    """Inverse of tools/make_hb_cbin.py pack_high: qhigh [K/64 * HW, N] int32 -> [K, N] int64 high bits (code >> 4)."""
+    HB = bits - 4
+    HW, PER = (4 if HB == 2 else 2), 32 // HB // 4
+    R, N = qhigh.shape
+    w = (qhigh.to(torch.int64) & 0xFFFFFFFF).view(R // HW, HW, 1, 1, N)
+    dev = qhigh.device
+    shift = 8 * torch.arange(4, device=dev).view(1, 1, 1, 4, 1) + HB * torch.arange(PER, device=dev).view(1, 1, PER, 1, 1)
+    return ((w >> shift) & (2 ** HB - 1)).reshape(R // HW * 64, N)
+
+
 def pack_w8(q: torch.Tensor) -> torch.Tensor:
     """q: [K, N] int8 values -> [K/4, N] int32 with 4 consecutive k per word (little-endian bytes)."""
     K, N = q.shape
@@ -119,12 +130,16 @@ def repack_gptq(qweight: torch.Tensor, qzeros: torch.Tensor, scales: torch.Tenso
 
 
 def dequantize_weight(qweight: torch.Tensor, scales: torch.Tensor, offsets: Optional[torch.Tensor],
-                      bits: int, group: int) -> torch.Tensor:
-    """Returns the effective fp32 weight [K, N] the kernel computes with (W4 and W8 layouts only)."""
-    if bits not in (4, 8):  # W5 / W6 have their own packing: reading them as W8 bytes gives wrong weights silently
-        raise ValueError(f"dequantize_weight: W{bits} is not a W4 / W8 layout")
+                      bits: int, group: int, qhigh: Optional[torch.Tensor] = None) -> torch.Tensor:
+    """Returns the effective fp32 weight [K, N] the kernel computes with (W4 / W8, and W5 / W6 given their qhigh)."""
+    if bits not in (4, 5, 6, 8):
+        raise ValueError(f"dequantize_weight: W{bits} is not a W4 / W5 / W6 / W8 layout")
+    if (qhigh is not None) != (bits in (5, 6)) or bits in (5, 6) and offsets is None:
+        raise ValueError(f"dequantize_weight: W{bits} needs qhigh and offsets exactly for W5 / W6")
     if bits == 4:
         q = unpack_w4(qweight).float()
+    elif qhigh is not None:  # W5 / W6: low nibble in the W4 qweight, the high bits in qhigh
+        q = (unpack_w4(qweight) | unpack_high(qhigh, bits) << 4).float()
     else:
         Kp, N = qweight.shape
         q = qweight.contiguous().view(torch.int8).view(Kp, N, 4).permute(0, 2, 1).reshape(Kp * 4, N).float()

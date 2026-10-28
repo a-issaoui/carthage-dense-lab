@@ -1,0 +1,72 @@
+{
+ "engine": "carthage-c4a5",
+ "cell": "qwen3-0.6b",
+ "workload": "gsm8k:../../reports/baselines/gsm8k_C_ids.json",
+ "tag": "r1",
+ "cfg": {
+  "env": {
+   "CARTHAGE_PAIR_SILUFUSE": "1",
+   "CARTHAGE_O_RESFUSE": "1",
+   "CARTHAGE_D_RESFUSE": "1",
+   "CARTHAGE_HEAD_ARGMAX": "1",
+   "CARTHAGE_TRW1": "1"
+  },
+  "max_len": 2048
+ },
+ "runs": "1",
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-c4a5.cbin",
+ "argv": [
+  "run.py",
+  "carthage-c4a5",
+  "qwen3-0.6b",
+  "gsm8k:../../reports/baselines/gsm8k_C_ids.json",
+  "r1",
+  "{}",
+  "1"
+ ],
+ "start": 1793161582.8781064,
+ "identity": {
+  "python": "/usr/bin/python3",
+  "python_sha256": "92747de3ba7d9636765a2643bdaf1ac569a7c1df4edef68e315bd0fb567d5107",
+  "carthage_bin": "build/carthage-native",
+  "carthage_bin_sha256": "cfdc4970f22c4d2cf942340ddf4a66cb88aeb8a3df13007abaa2d6c189d53878",
+  "git": "398377b528ce302d353ff8b4dd5bd18f4cb798a2",
+  "git_status": "M bench/baselines/engines.py\n M bench/baselines/run.py\n M bench/baselines/tier_claims.py\n M runtime/qlinear.py\n M tests/test_baselines_harness.py\n M tests/test_cbin_sim.py\n M tests/test_qlinear.py\n M tests/test_tier_claims.py\n M tools/cbin_sim.py"
+ },
+ "release_gate": "gated",
+ "artifact_sha256": {
+  "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-c4a5.cbin": "448dc143d7c85d63fe94b0c1f39608a7d9c90d12fad7e92335e7fb8eb55b529c"
+ },
+ "reference_manifest_sha256": "6dd169be112d8c1f15308fd2880bd510087326c710fb9c66ef7eae05bd462060",
+ "system": {
+  "driver": "610.57.04",
+  "kernel": "6.12.0-211.47.1.el10_2.x86_64",
+  "governor": "powersave",
+  "gpu_clocks": "1785 MHz, 6001 MHz, [N/A]",
+  "ac": "1",
+  "epp": "performance",
+  "cap_mib": 3400.0,
+  "cap_judged_mib": 3400.0,
+  "cap_declared": "3400",
+  "env": {
+   "VRAM_KILL_MB": "3400",
+   "CARTHAGE_GPU_LOCK_HELD": "3684592"
+  }
+ },
+ "cooldown": {
+  "waited_s": 20.1,
+  "cpu_c": 57.0,
+  "gpu_c": 55.0
+ },
+ "idle_vram_mib": 23,
+ "thermalctl_before": "mode=gpu-active cap=3400MHz cpu=57.0C gpu=55C gpuP=6.1W rapl=30/35W prochot=off ac=1 updated=1793161602",
+ "rc": 0,
+ "seconds": 533.9,
+ "kv_cache": "fp16",
+ "thermalctl_after": "mode=gpu-active cap=3400MHz cpu=67.0C gpu=69C gpuP=49.4W rapl=30/35W prochot=off ac=1 updated=1793162137",
+ "peak_vram_total_mib": 859,
+ "peak_vram_over_idle_mib": 836,
+ "over_cap": false,
+ "foreign_gpu_pids": [],
+ "unattributed_gpu_pids": []
+}
