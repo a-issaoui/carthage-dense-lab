@@ -145,7 +145,7 @@ void check_args(Dense& d, const int32_t* prompt, int n, int max_new) {
 extern "C" {
 
 // ABI version: runtime/native_dense.py refuses a library whose version differs (Codex EC1 plan #12). 2: EC1 v1 reuse.
-int cdense_abi_version() { return 7; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp)
+int cdense_abi_version() { return 8; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs)
 
 // v0: one slot, dense models only (no expert placement knob; Codex EC1 plan #15). err: NUL-terminated, may be null.
 void* cdense_create(const char* path, int max_len, char* err, int errlen) {
@@ -418,6 +418,82 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
         if (stats) {
             stats[0] = t1 - t0; stats[1] = now_ms() - t1; stats[2] = finish; stats[3] = emitted; stats[4] = k; stats[5] = n;
             stats[6] = dk;
+        }
+        return emitted;
+    } catch (const std::exception& ex) {
+        if (dp) dp->valid = false;
+        set_err(err, errlen, ex.what());
+        return -1;
+    }
+}
+
+// ROADMAP P2: the extended sampling options (native/sampling.h SampleOptions: logit bias, repetition / presence /
+// frequency penalties, temperature, top_k, top_p, min_p) and per-token logprobs. Every step takes the host-logits path
+// (plain decoding: no draft or lookup speculation), so cdense_stream stays the path for temperature / top_p requests.
+// cb(token, logprob, top_ids, top_logprobs, ntop, user): logprob and the top_logprobs (0..20; -1 = no logprobs, logprob 0)
+// most likely tokens are the model's raw log-softmax at that step. Prompt reuse, stop ids, the callback stop and stats are as cdense_stream.
+struct CSampling {
+    float temperature, top_p, min_p, repetition_penalty, presence_penalty, frequency_penalty;
+    int top_k, n_bias;
+    const int32_t* bias_ids;
+    const float* bias_vals;
+    unsigned long long seed;
+};
+
+int cdense_stream_ex(void* e, const int32_t* prompt, int n, int max_new, const int32_t* stop_ids, int n_stop,
+                     const CSampling* so, int top_logprobs,
+                     int (*cb)(int32_t, float, const int32_t*, const float*, int, void*), void* user, double* stats,
+                     char* err, int errlen) {
+    Dense* dp = (Dense*)e;
+    try {
+        // top_logprobs: -1 no logprobs (cb gets 0), 0 the chosen token's only, 1..20 also that many alternatives
+        if (!dp || !so || n_stop < 0 || (n_stop > 0 && !stop_ids) || (max_new > 0 && !cb) || top_logprobs < -1 ||
+            top_logprobs > 20 || so->n_bias < 0 || (so->n_bias > 0 && (!so->bias_ids || !so->bias_vals)))
+            throw std::invalid_argument("bad arguments");
+        Dense& d = *dp;
+        check_args(d, prompt, n, max_new);
+        const int V = d.eng.config().vocab;
+        carthage::SampleOptions o;
+        o.temperature = so->temperature; o.top_p = so->top_p; o.min_p = so->min_p; o.top_k = so->top_k;
+        o.repetition_penalty = so->repetition_penalty; o.presence_penalty = so->presence_penalty;
+        o.frequency_penalty = so->frequency_penalty;
+        for (int i = 0; i < so->n_bias; ++i) o.logit_bias.emplace_back(so->bias_ids[i], so->bias_vals[i]);
+        o.validate(V);
+        auto is_stop = [&](int32_t t) { for (int i = 0; i < n_stop; ++i) if (stop_ids[i] == t) return true; return false; };
+        const bool want_lp = top_logprobs >= 0;
+        carthage::Rng rng(so->seed);
+        carthage::PenaltyState st;
+        st.reset(V, prompt, n);
+        const bool shaped = !o.logit_bias.empty() || o.repetition_penalty != 1.f || o.presence_penalty != 0.f ||
+                            o.frequency_penalty != 0.f;
+        double finish = 0;
+        int emitted = 0, k = 0;
+        const double t0 = now_ms();
+        int32_t unused = 0;
+        std::vector<float> lg = prepare(d, prompt, n, &k, false, &unused);
+        std::vector<float> work;
+        std::vector<int32_t> top_ids;
+        std::vector<float> top_lps;
+        double t1 = -1;
+        while (emitted < max_new) {
+            const std::vector<float>* l = &lg;
+            if (shaped) { work = lg; carthage::apply_penalties(work, o, st); l = &work; }
+            const int32_t cur = carthage::sample_processed(*l, o, rng, d.sample_ws);
+            if (t1 < 0) t1 = now_ms();
+            if (is_stop(cur)) { finish = 1; break; }
+            const float lp = want_lp ? carthage::raw_logprobs(lg.data(), V, cur, top_logprobs, top_ids, top_lps) : 0.f;
+            ++emitted;
+            if (!cb(cur, lp, top_ids.data(), top_lps.data(), (int)top_ids.size(), user)) { finish = 2; break; }
+            st.add_generated(cur);
+            if (emitted >= max_new) break;
+            if (d.eng.seq_len(0) + 1 > d.eng.max_len()) { finish = 3; break; }
+            d.eng.decode_logits(0, cur, lg);
+        }
+        if (t1 < 0) t1 = now_ms();
+        if (finish != 2) commit(d, prompt, n);
+        if (stats) {
+            stats[0] = t1 - t0; stats[1] = now_ms() - t1; stats[2] = finish; stats[3] = emitted; stats[4] = k; stats[5] = n;
+            stats[6] = 0;
         }
         return emitted;
     } catch (const std::exception& ex) {
