@@ -68,8 +68,8 @@ def model_settings(model_dir: Path):
     if gc.get("do_sample") is False:
         defaults["temperature"] = 0.0
     else:
-        for k in ("temperature", "top_p"):
-            if isinstance(gc.get(k), (int, float)):
+        for k in ("temperature", "top_p", "top_k", "min_p", "repetition_penalty"):
+            if isinstance(gc.get(k), (int, float)) and not isinstance(gc.get(k), bool):
                 defaults[k] = float(gc[k])
     return stop_ids, defaults
 
