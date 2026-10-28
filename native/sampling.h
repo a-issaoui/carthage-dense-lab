@@ -101,12 +101,26 @@ inline int sample_token(const float* l, int V, float temperature, float top_p, R
     if (temperature <= 0.f) return argmax_logits(l, V);
     const float T = temperature;
     if (V <= 0 || !(T > 0.f) || !(top_p > 0.f)) throw std::invalid_argument("nucleus: V > 0, T > 0, top_p > 0");
-    for (int i = 0; i < V; ++i)
+    float mx = -INFINITY;  // one pass: the finiteness check and the maximum (the same value as std::max_element)
+    for (int i = 0; i < V; ++i) {
         if (!std::isfinite(l[i])) throw std::invalid_argument("nucleus: non-finite logit");
-    const float mx = *std::max_element(l, l + V);
+        if (l[i] > mx) mx = l[i];
+    }
     w.e.resize(V);
-    double z = 0;
-    for (int i = 0; i < V; ++i) { w.e[i] = std::exp((l[i] - mx) / T); z += w.e[i]; }
+    w.idx.clear();
+    double z = 0, head = 0;
+    // HEAD: every token with e >= 1e-3 (the top token has e = 1), collected while z is summed. It is a prefix of the
+    // `better` order (all ties at a value are in or out together), so when it holds the nucleus mass, sorting just it
+    // gives the same first n candidates in the same order as sorting all V: the same keep sums, the same draw.
+    constexpr float HEAD = 1e-3f;
+    float* ep = w.e.data();
+    // each term on its own (the same float values on any thread); z is then summed in index order as before
+#pragma omp parallel for schedule(static) if (V >= 32768)
+    for (int i = 0; i < V; ++i) ep[i] = std::exp((l[i] - mx) / T);
+    for (int i = 0; i < V; ++i) {
+        z += ep[i];
+        if (ep[i] >= HEAD) { w.idx.push_back(i); head += ep[i]; }
+    }
     const std::vector<float>& e = w.e;
     double r = rng.uniform();
     if (top_p >= 1.f) {  // every token in id order, p = e / z (no index / probability arrays needed)
@@ -114,13 +128,21 @@ inline int sample_token(const float* l, int V, float temperature, float top_p, R
         for (int i = V; i-- > 0;) if (e[i] / z > 0) return i;
         return V - 1;
     }
-    w.idx.resize(V);
-    for (int i = 0; i < V; ++i) w.idx[i] = i;
     // cppcheck-suppress arrayIndexThenCheck ; a < b is the tie-break, not a bounds check
     auto better = [&](int a, int b) { return e[a] > e[b] || (e[a] == e[b] && a < b); };
     size_t n = 0;
     double keep = 0;
-    for (size_t m = std::min<size_t>(V, 1024);; m = std::min<size_t>(V, m * 8)) {
+    // the head's mass, summed in sorted order as the walk below sums it, decides whether the head is enough (an
+    // id-order sum could round differently at the boundary)
+    if (head >= top_p * z && w.idx.size() <= 4096) {
+        std::sort(w.idx.begin(), w.idx.end(), better);
+        while (n < w.idx.size() && (keep < top_p * z || n == 0)) keep += e[w.idx[n++]];
+    }
+    if (n == 0 || keep < top_p * z) {  // the head does not reach top_p (flat distributions): the general search
+        w.idx.resize(V);
+        for (int i = 0; i < V; ++i) w.idx[i] = i;
+    }
+    for (size_t m = std::min<size_t>(V, 1024); keep < top_p * z || n == 0; m = std::min<size_t>(V, m * 8)) {
         std::partial_sort(w.idx.begin(), w.idx.begin() + m, w.idx.end(), better);
         keep = 0;
         n = 0;

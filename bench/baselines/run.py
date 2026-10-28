@@ -90,7 +90,7 @@ def artifact_identity(path):
     return {str(q): file_sha(q) for q in files}
 
 
-def engine_identity(py, cfg, engine=""):
+def engine_identity(py, cfg, engine="", adapter="carthage"):
     ident = {"python": py, "python_sha256": file_sha(os.path.realpath(py))}
     if "bin" in cfg:  # llama.cpp: binaries + its shared libraries
         b = Path(cfg["bin"])
@@ -102,9 +102,14 @@ def engine_identity(py, cfg, engine=""):
     elif py != "/usr/bin/python3":
         ident["pip_freeze"] = sh(f"uv pip freeze --python {py.removesuffix('-mpi')} 2>/dev/null")
     else:
-        # audit H5: the binary THIS engine runs (every 7B row used to record carthage-native's hash)
-        b = ROOT / "build/carthage-native"
-        ident["carthage_bin"], ident["carthage_bin_sha256"] = str(b.relative_to(ROOT)), file_sha(b)
+        # audit H5: the binary THIS engine runs (every 7B row used to record carthage-native's hash): the session
+        # executable, or the C library for adapter_carthage_lib
+        if adapter == "carthage_lib":
+            b = ROOT / "build/libcarthage_dense.so"
+            ident["carthage_lib"], ident["carthage_lib_sha256"] = str(b.relative_to(ROOT)), file_sha(b)
+        else:
+            b = ROOT / "build/carthage-native"
+            ident["carthage_bin"], ident["carthage_bin_sha256"] = str(b.relative_to(ROOT)), file_sha(b)
         ident["git"] = sh(f"git -C {ROOT} log -1 --format='%H'")
         ident["git_status"] = sh(f"git -C {ROOT} status --porcelain --untracked-files=no")
     return ident
@@ -195,15 +200,15 @@ def main():
         need = int(workload.split(":")[1]) + 256
     elif workload.startswith("gsm8k:"):
         need = 2048
-    key = {"carthage": "max_len", "llamacpp": "ctx_per_slot", "vllm": "max_model_len"}.get(adapter)
+    key = {"carthage": "max_len", "carthage_lib": "max_len", "llamacpp": "ctx_per_slot", "vllm": "max_model_len"}.get(adapter)
     if key:
         cfg.setdefault(key, need)
         if not isinstance(cfg[key], int) or cfg[key] < need:  # round-2 H6: a shorter limit truncates the prompt
             sys.exit(f"run.py REFUSED: {key}={cfg[key]!r} is below the {need} positions {workload} needs")
     meta = {"engine": engine, "cell": cell, "workload": workload, "tag": tag, "cfg": cfg, "runs": runs,
             "model": model, "argv": sys.argv, "start": time.time()}
-    meta["identity"] = engine_identity(py, cfg, engine)
-    if adapter == "carthage":  # ROADMAP V1: a Carthage build whose kernels changed since the last gate is not timed
+    meta["identity"] = engine_identity(py, cfg, engine, adapter)
+    if adapter in ("carthage", "carthage_lib"):  # ROADMAP V1: a build whose kernels changed since the last gate is not timed
         sys.path.insert(0, str(ROOT / "tools"))
         import release_gate
         why = release_gate.gated()
@@ -268,7 +273,7 @@ def main():
     gpu_ok = gpu.returncode in (0, -signal.SIGTERM)
     meta["rc"] = rc
     meta["seconds"] = round(time.time() - t0, 1)
-    if adapter == "carthage":  # the engine's stderr is in driver.log: "CARTHAGE_KV8V=auto -> <cache> cache (...)"
+    if adapter in ("carthage", "carthage_lib"):  # the engine's stderr is in driver.log: "CARTHAGE_KV8V=auto -> <cache> cache (...)"
         log = (out / "driver.log").read_text(errors="replace")
         explicit = cfg.get("env", {}).get("CARTHAGE_KV8V", "0")
         meta["kv_cache"] = ("kv8v" if "-> KV8V cache" in log else "fp16" if "-> FP16 cache" in log

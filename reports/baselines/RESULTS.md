@@ -21,21 +21,52 @@ rejected), measuring lock held, cool-down between runs.
 The fp32 reference (`reference/qwen3-0.6b`) runs the HF checkpoint in fp32: perplexity 19.4499 on the 40 × 512
 WikiText-2 chunks (second half of each chunk scored, 10,200 tokens).
 
-## Speed (decode tok/s, greedy, 128 generated tokens; ranges are min-max over runs)
+## Speed (decode tok/s, 128 generated tokens; ranges are min-max over runs)
 
-| Row | 512 prompt | 2,048 | 4,096 | TTFT 512 | 4 users | 8 users | Peak MiB (W1) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| carthage | **333.1** | 246.1 (kv8v **259.6**) | 178.4 (kv8v **202.6**) | 111 ms | **742** | **1,000** | 695 |
-| carthage-down6 | 313.5 | 234.4 | 172.0 | 113 ms | 725 | 979 | 715 |
-| carthage-all5h6 | 252.6 | 202.3 | 154.8 | 115 ms | 630 | 915 | 637 |
-| carthage-v6d6k6h6 | 271.6 | 212.5 | 160.5 | 114 ms | 668 | 940 | 615 |
-| carthage-all6h6 | 236.1 | 190.7 | 148.0 | 117 ms | 606 | 886 | 689 |
-| carthage-c4a5 | 271.6 | — | — | 114 ms | — | — | 747 |
-| llamacpp-q4km | 152.1 | 109.8 | 80.1 | 526 ms | 248 | 292 | 595 |
-| llamacpp-q5km | 148.0 | 107.8 | 79.3 | 527 ms | — | — | 641 |
-| llamacpp-q8_0 | 120.0 | 92.9 | 70.7 | 532 ms | — | — | 827 |
-| vllm | 84.1 | 46.3 | 28.9 | 1,506 ms | 15.7 | 29.3 | 2,671 |
+Greedy unless marked; "sampled" = temperature 0.7, top-p 0.9 at 512 tokens (`w1s`; Carthage through its C library,
+the only sampled path, with the faster sampler of 2026-10-28). Prompt lengths 128 (`w128`: the first 128 tokens of
+each W1 passage), 512 (W1), 2,048 and 4,096 (fp16 KV cache unless marked).
 
+| Row | 128 prompt | 512 | 2,048 | 4,096 | sampled 512 | 4 users | 8 users | Peak MiB (W1) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| carthage | **369.4** | **333.1** | 246.1 (kv8v **259.6**) | 178.4 (kv8v **202.6**) | **250.6** | **742** | **1,000** | 695 |
+| carthage-down6 | 346.1 | 313.5 | 234.4 | 172.0 | — | 725 | 979 | 715 |
+| carthage-c4a5 | 295.3 | 271.6 | 213.0 | 161.2 | 214.7 | 658 | 923 | 747 |
+| carthage-all5h6 | 274.1 | 252.6 | 202.3 | 154.8 | — | 630 | 915 | 637 |
+| carthage-v6d6k6h6 | 295.2 | 271.6 | 212.5 | 160.5 | — | 668 | 940 | 615 |
+| carthage-all6h6 | 253.9 | 236.1 | 190.7 | 148.0 | 192.1 | 606 | 886 | 689 |
+| llamacpp-q4km | 166.5 | 152.1 | 109.8 | 80.1 | 112.8 | 248 | 292 | 595 |
+| llamacpp-q5km | 160.9 | 148.0 | 107.8 | 79.3 | 110.8 | 220 | 253 | 641 |
+| llamacpp-q8_0 | 129.0 | 120.0 | 92.9 | 70.7 | 94.8 | 223 | 257 | 827 |
+| vllm | — | 84.1 | 46.3 | 28.9 | — | 15.7 | 29.3 | 2,671 |
+
+### TTFT (ms, median, host arrival of the first token after submit)
+
+| Row | 128 | 512 | 2,048 | 4,096 | sampled 512 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| carthage | **31.5** | **111** | **654** | **1,833** | 112 |
+| carthage-c4a5 | 32.3 | 114 | 657 | 1,832 | 114 |
+| carthage-all6h6 | 33.1 | 117 | 663 | 1,848 | 116 |
+| llamacpp-q4km | 402.7 | 526 | 2,527 | 6,714 | 871 |
+| llamacpp-q5km | 405.9 | 527 | 2,533 | 6,726 | 869 |
+| llamacpp-q8_0 | 412.2 | 532 | 2,548 | 6,755 | 880 |
+
+**Speed matrix against the matched tier (ROADMAP section 0, Phase 3 classes: WIN = outside ±3% with
+non-overlapping ranges).** Every measured single-user and closed-batch cell is a WIN for each claimed tier:
+`c4a5` vs Q4_K_M 1.77x / 1.79x / 1.94x / 2.01x decode at 128 / 512 / 2,048 / 4,096, 1.90x sampled, 2.7x / 3.2x at
+4 / 8 users, TTFT 12.5x / 4.6x / 3.8x / 3.7x lower; `all6h6` vs Q5_K_M 1.58x / 1.60x / 1.77x / 1.87x, 1.73x sampled,
+2.8x / 3.5x batched, TTFT 12.3x / 4.5x / 3.8x / 3.6x lower. The under-load cells (P8) need the server and are open,
+so "faster" is not yet claimed for any tier.
+
+- The 128-token TTFT of llama.cpp (~400 ms for 128 tokens against ~526 ms for 512) is mostly fixed per-request cost
+  through llama-server's HTTP stream; it is what a client of that server sees, measured the same way as every row.
+- Sampled decode: the CPU sampler cost ~1.9 ms / token (exp over 151,936 logits and a partial sort). The 2026-10-28
+  sampler (exp terms in parallel, z summed in order; only the >= 1e-3 head sorted when it holds the nucleus) is
+  draw-identical (the 27 fixed-seed runs give the same tokens before and after) and took sampled decode from 199.5 /
+  175.4 / 160.2 to 250.6 / 214.7 / 192.1 tok/s (x1.20-1.26). Greedy through the library matches the session
+  (c4a5 271.3 vs 271.6).
+- Three w128 r1 cells ran beside CPU microbenchmarks; the rerun (r2, decided as the record before reading r1) is
+  within 0.2% of r1 (`bench/baselines/speed_matrix.sh.note`).
 - Every Carthage row is faster than every llama.cpp row at 512 tokens: 2.2x Q4_K_M for the default, 1.7x Q5_K_M for
   `all5h6`, 2.0x Q8_0 for `all6h6`. TTFT is 4.7x lower than llama.cpp.
 - The 333 tok/s here against Phase 3's 192 is the artifact, not the harness: Phase 3 measured the older
