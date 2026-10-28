@@ -152,3 +152,10 @@ class NativeTokenizer:
             ctx["tools"] = tools
         text = self._text_call(self._lib.ctok_chat, json.dumps(ctx, ensure_ascii=False).encode("utf-8"))
         return self.encode(text, add_special_tokens=False) if tokenize else text
+
+    def chat_ids(self, messages: List[Dict[str, Any]], tools: Optional[List[Dict[str, Any]]] = None,
+                 add_generation_prompt: bool = True, **kwargs: Any) -> List[int]:
+        """apply_chat_template(..., tokenize=True) with a list return type (what a server feeds the engine)."""
+        ids = self.apply_chat_template(messages, tools, add_generation_prompt, True, **kwargs)
+        assert isinstance(ids, list)
+        return ids
