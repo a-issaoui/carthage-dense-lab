@@ -1246,15 +1246,25 @@ static int cpuexp(const std::string& model, const std::string& mode, int passes,
     // replay records: [M, k, M*k ids] per MoE layer call, layers in order (Engine::moe_block route_dump)
     std::vector<std::pair<int, std::vector<int32_t>>> rec;
     if (mode == "replay") {
+        // the whole file, then its records: [M, k] then M*k ids, each count checked against what is left
         FILE* f = checked_fopen(route, "rb");
-        int32_t hdr[2];
-        while (fread(hdr, 4, 2, f) == 2) {
-            std::vector<int32_t> ids((size_t)hdr[0] * hdr[1]);
-            if (fread(ids.data(), 4, ids.size(), f) != ids.size()) break;
-            rec.push_back({hdr[0], ids});
-        }
+        std::vector<int32_t> all;
+        int32_t chunk[4096];
+        size_t got;
+        do {  // a short read is the end (or an error): no read after it
+            got = fread(chunk, 4, 4096, f);
+            all.insert(all.end(), chunk, chunk + got);
+        } while (got == 4096);
         fclose(f);
-        if (rec.size() < moe.size() || hdr[1] != k) throw std::runtime_error("route dump does not match the model");
+        int32_t last_k = -1;  // the experts per token of the last record (must be the model's k)
+        for (size_t i = 0; i + 2 <= all.size();) {
+            const int32_t M = all[i], rk = all[i + 1];
+            if (M < 0 || rk < 0 || (size_t)M * (size_t)rk > all.size() - i - 2) break;  // a truncated or corrupt tail
+            rec.push_back({M, std::vector<int32_t>(all.begin() + i + 2, all.begin() + i + 2 + (size_t)M * rk)});
+            last_k = rk;
+            i += 2 + (size_t)M * rk;
+        }
+        if (rec.size() < moe.size() || last_k != k) throw std::runtime_error("route dump does not match the model");
     }
     const size_t n_pass_rec = rec.size() / std::max<size_t>(1, moe.size());
     std::vector<double> ms, bytes;

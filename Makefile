@@ -34,7 +34,7 @@ KERNEL_CUH := kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh kernels/
 
 all: native
 
-native: build/cudaprops build/carthage-native build/libcarthage_dense.so
+native: build/cudaprops build/carthage-native build/libcarthage_dense.so build/carthage-server
 
 debug: build/carthage-native-debug
 
@@ -70,7 +70,7 @@ build/carthage-native-debug: native/carthage_native.cpp $(ENGINE_SRCS) $(MODEL_K
 	$(NATIVE_NVCC) -DCARTHAGE_DEBUG_LAUNCH -Xcompiler -fopenmp -o $@ native/carthage_native.cpp $(ENGINE_SRCS) \
 		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp
 
-build/libcarthage_dense.so: native/capi_dense.cpp native/capi_tokenizer.cpp native/sampling.h native/tokenizer.h \
+build/libcarthage_dense.so: native/capi_dense.cpp native/capi_tokenizer.cpp native/sampling.h native/tokenizer.h native/json.h \
 	native/chat_template.h native/unicode_tables.h $(ENGINE_SRCS) $(MODEL_KERNELS) \
 	$(NE1_KERNELS) build/cpu_moe_pic.o $(ENGINE_DEPS) | check-arch
 	@python3 tools/measuring_lock.py check
@@ -89,6 +89,14 @@ build/test_json: native/test_json.cpp native/json.h
 	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/test_json.cpp
 
 # ROADMAP R1: the native tokenizer's host-only driver (tests/test_tokenizer_native.py compares it with HF tokenizers)
+# ROADMAP R2a: the single-slot OpenAI-compatible server without Python (the C++ twin of serving/app.py)
+build/carthage-server: native/server_main.cpp native/textstream.h native/json.h native/capi_dense.cpp native/capi_tokenizer.cpp \
+	native/sampling.h native/tokenizer.h native/chat_template.h native/unicode_tables.h $(ENGINE_SRCS) $(MODEL_KERNELS) \
+	$(NE1_KERNELS) build/cpu_moe_pic.o $(ENGINE_DEPS) | check-arch
+	mkdir -p build
+	$(NATIVE_NVCC) -Xcompiler -fopenmp -o $@ native/server_main.cpp native/capi_dense.cpp native/capi_tokenizer.cpp \
+		$(ENGINE_SRCS) $(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp -lpthread
+
 build/tokenize: native/tokenize_main.cpp native/tokenizer.h native/unicode_tables.h native/json.h
 	mkdir -p build
 	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/tokenize_main.cpp

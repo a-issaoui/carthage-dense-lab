@@ -1,0 +1,1393 @@
+// ROADMAP R2a: carthage-server, the single-slot OpenAI-compatible server without Python: the C++ twin of
+// serving/app.py on the same C ABI (cdense_* engine, ctok_* tokenizer and chat templates). The same endpoints,
+// validation, refusals, admission, auth, limits and response formats; tests/test_server_native.py runs the same
+// requests through both servers and compares them.
+//
+//   build/carthage-server --model-dir DIR --cbin FILE [--api-key-file F | --insecure-local] [--host 127.0.0.1]
+//                         [--port 8000] [--max-len 4096] [--model-id ID] [--max-queue 8] [--rate-per-minute 120]
+//                         [--max-tokens-cap 4096] [--trusted-proxy ADDR]... [--max-n 8]
+//   --fake-engine TEXT [--fake-delay-ms N] [--fake-vocab V]: no GPU; the engine streams TEXT's tokens then EOS
+//   (tests/test_serve.py's FakeEngine), for the differential tests.
+//
+// HTTP/1.1, one request per connection (Connection: close); a request (headers and body, Content-Length or chunked)
+// must arrive within 30 s and fit 1 MiB (16 KiB of headers); at most 64 connections are served at once (503 beyond).
+// Labelled experimental-local until ROADMAP P7's hardening gate passes.
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <condition_variable>
+#include <fcntl.h>
+#include <cstdio>
+#include <cstring>
+#include <deque>
+#include <fstream>
+#include <functional>
+#include <list>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <random>
+#include <set>
+#include <sstream>
+#include <string>
+#include <system_error>
+#include <thread>
+#include <unordered_map>
+#include <vector>
+
+#include "chat_template.h"  // tmpl::json_str / py_float (Python's float repr) for the JSON writer
+#include "json.h"
+#include "textstream.h"
+
+// ---- the C ABI this server runs on (native/capi_dense.cpp, native/capi_tokenizer.cpp)
+extern "C" {
+struct CSampling {
+    float temperature, top_p, min_p, repetition_penalty, presence_penalty, frequency_penalty;
+    int top_k, n_bias;
+    const int32_t* bias_ids;
+    const float* bias_vals;
+    unsigned long long seed;
+};
+void* cdense_create(const char* path, int max_len, char* err, int errlen);
+int cdense_vocab(void* e);
+int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int32_t* stop_ids, int n_stop,
+                  float temperature, float top_p, unsigned long long seed, int (*cb)(int32_t, void*), void* user,
+                  double* stats, char* err, int errlen);
+int cdense_stream_ex(void* e, const int32_t* prompt, int n, int max_new, const int32_t* stop_ids, int n_stop,
+                     const CSampling* so, int top_logprobs,
+                     int (*cb)(int32_t, float, const int32_t*, const float*, int, void*), void* user, double* stats,
+                     char* err, int errlen);
+void* ctok_open(const char* tokenizer_json, const char* tokenizer_config, char* err, int errlen);
+int ctok_vocab(void* t);
+int ctok_has_chat_template(void* t);
+int ctok_is_special(void* t, int32_t id);
+int ctok_encode(void* h, const char* text, int len, int add_special, int32_t* out, int cap, char* err, int errlen);
+int ctok_token_bytes(void* h, int32_t id, char* out, int cap);
+int ctok_chat(void* h, const char* context_json, char* out, int cap, char* err, int errlen);
+}
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+std::atomic<bool> g_stop{false};
+
+// ---------------------------------------------------------------- JSON writing
+
+std::string jstr(const std::string& s) {
+    std::string o;
+    carthage::tmpl::json_str(o, s, false);
+    return o;
+}
+std::string jnum(double x) {  // Python json.dumps of a float
+    if (std::isnan(x)) return "NaN";
+    if (std::isinf(x)) return x > 0 ? "Infinity" : "-Infinity";
+    return carthage::tmpl::py_float(x);
+}
+
+struct Err {
+    int status;
+    std::string message, type, param, code;  // param / code "" = null
+    std::vector<std::pair<std::string, std::string>> headers;
+};
+std::string err_body(const Err& e) {
+    return "{\"error\": {\"message\": " + jstr(e.message) + ", \"type\": " + jstr(e.type) + ", \"param\": " +
+           (e.param.empty() ? "null" : jstr(e.param)) + ", \"code\": " + (e.code.empty() ? "null" : jstr(e.code)) + "}}";
+}
+Err bad(const std::string& msg, const std::string& param = "", const std::string& code = "") {
+    return {400, msg, "invalid_request_error", param, code, {}};
+}
+
+// ---------------------------------------------------------------- tokenizer and engine
+
+struct Tok {
+    void* h = nullptr;
+    int vocab = 0;
+    bool chat = false;
+    std::vector<int32_t> encode(const std::string& text, bool special) const {
+        char err[512];
+        std::vector<int32_t> out(text.size() + 8);
+        for (;;) {
+            const int n = ctok_encode(h, text.data(), (int)text.size(), special, out.data(), (int)out.size(), err, 512);
+            if (n < 0) throw Err{400, std::string("prompt: ") + err, "invalid_request_error", "prompt", "", {}};
+            if (n <= (int)out.size()) { out.resize(n); return out; }
+            out.resize(n);
+        }
+    }
+    std::string bytes(int32_t id) const {
+        std::string b(64, '\0');
+        int n = ctok_token_bytes(h, id, b.data(), (int)b.size());
+        if (n > (int)b.size()) { b.resize(n); n = ctok_token_bytes(h, id, b.data(), n); }
+        b.resize(n < 0 ? 0 : n);
+        return b;
+    }
+    bool special(int32_t id) const { return ctok_is_special(h, id) != 0; }
+    std::string chat_text(const std::string& ctx, std::string* errmsg) const {
+        char err[1024];
+        std::string out(4096, '\0');
+        for (;;) {
+            const int n = ctok_chat(h, ctx.c_str(), out.data(), (int)out.size(), err, 1024);
+            if (n < 0) { *errmsg = err; return {}; }
+            if (n < (int)out.size()) { out.resize(n); return out; }
+            out.resize(n + 1);
+        }
+    }
+};
+
+struct Sampling {
+    float temperature = 1, top_p = 1, min_p = 0, repetition_penalty = 1, presence_penalty = 0, frequency_penalty = 0;
+    int top_k = 0;
+    std::vector<std::pair<int32_t, float>> bias;
+};
+
+struct Backend {
+    int max_len = 0, vocab = 0;
+    virtual ~Backend() = default;
+    // on_token(token, logprob, top) -> keep going; returns (emitted, finish: 0 length, 1 stop, 2 callback, 3 context)
+    using Cb = std::function<bool(int32_t, float, const std::vector<std::pair<int32_t, float>>&)>;
+    virtual std::pair<int, int> run(const std::vector<int32_t>& ids, int max_new, const std::vector<int32_t>& stops,
+                                    const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb) = 0;
+};
+
+struct Native : Backend {
+    void* e = nullptr;
+    std::pair<int, int> run(const std::vector<int32_t>& ids, int max_new, const std::vector<int32_t>& stops,
+                            const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb) override {
+        double stats[7] = {0};
+        char err[512];
+        int n;
+        static thread_local const Cb* cur = nullptr;
+        cur = &cb;
+        if (plain) {
+            auto f = [](int32_t t, void*) -> int { static const std::vector<std::pair<int32_t, float>> none; return (*cur)(t, 0.f, none) ? 1 : 0; };
+            n = cdense_stream(e, ids.data(), (int)ids.size(), max_new, stops.data(), (int)stops.size(), s.temperature,
+                              s.top_p, seed, f, nullptr, stats, err, 512);
+        } else {
+            std::vector<int32_t> bi;
+            std::vector<float> bv;
+            for (const auto& [k, v] : s.bias) { bi.push_back(k); bv.push_back(v); }
+            CSampling cs{s.temperature, s.top_p, s.min_p, s.repetition_penalty, s.presence_penalty, s.frequency_penalty,
+                         s.top_k, (int)bi.size(), bi.data(), bv.data(), seed};
+            auto f = [](int32_t t, float lp, const int32_t* ti, const float* tl, int nt, void*) -> int {
+                std::vector<std::pair<int32_t, float>> top;
+                for (int i = 0; i < nt; ++i) top.emplace_back(ti[i], tl[i]);
+                return (*cur)(t, lp, top) ? 1 : 0;
+            };
+            n = cdense_stream_ex(e, ids.data(), (int)ids.size(), max_new, stops.data(), (int)stops.size(), &cs, top_lp, f,
+                                 nullptr, stats, err, 512);
+        }
+        if (n < 0) throw std::runtime_error(err);
+        return {n, (int)stats[2]};
+    }
+};
+
+struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, then the first stop id
+    std::vector<int32_t> reply;
+    int delay_ms = 0;
+    std::pair<int, int> run(const std::vector<int32_t>&, int max_new, const std::vector<int32_t>& stops, const Sampling&,
+                            unsigned long long, bool plain, int top_lp, const Cb& cb) override {
+        std::vector<int32_t> seq = reply;
+        if (!stops.empty()) seq.push_back(stops[0]);
+        int n = 0;
+        for (int32_t t : seq) {
+            if (std::find(stops.begin(), stops.end(), t) != stops.end()) return {n, 1};
+            if (n >= max_new) return {n, 0};
+            if (delay_ms) std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
+            ++n;
+            std::vector<std::pair<int32_t, float>> top;
+            for (int i = 0; i < std::max(0, top_lp); ++i) top.emplace_back(t + i, -(float)(t + i) / 1e6f);
+            if (!cb(t, plain ? 0.f : -(float)t / 1e6f, top)) return {n, 2};
+        }
+        return {n, 0};
+    }
+};
+
+// ---------------------------------------------------------------- configuration
+
+struct Config {
+    std::string model_id, api_key, host = "127.0.0.1";
+    int port = 8000, max_len = 4096, max_queue = 8, rate_per_minute = 120, max_tokens_cap = 4096, max_n = 8;
+    int rate_clients = 10000, retry_after_s = 2;
+    size_t max_body = 1 << 20, stream_buffer = 1 << 20, max_messages = 256;
+    std::vector<std::string> trusted;
+    std::vector<int32_t> stop_ids;
+    std::map<std::string, double> defaults;  // generation_config: temperature, top_p, top_k, min_p, repetition_penalty
+};
+
+// ---------------------------------------------------------------- metrics
+
+struct Metrics {
+    std::mutex mu;
+    std::map<std::pair<std::string, int>, long> requests;
+    long tokens = 0, prompt = 0;
+    std::vector<double> ttft_bounds{0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30};
+    std::vector<long> ttft_counts = std::vector<long>(11, 0);
+    double ttft_sum = 0;
+    long admitted = 0;
+    void request(const std::string& path, int status) {
+        static const std::set<std::string> routes = {"/v1/chat/completions", "/v1/completions", "/v1/models", "/healthz", "/metrics"};
+        std::lock_guard<std::mutex> g(mu);
+        ++requests[{routes.count(path) ? path : "other", status}];
+    }
+    std::string render() {
+        std::lock_guard<std::mutex> g(mu);
+        std::ostringstream o;
+        o << "# HELP carthage_requests_total HTTP requests\n# TYPE carthage_requests_total counter\n";
+        for (const auto& [k, v] : requests)
+            o << "carthage_requests_total{endpoint=\"" << k.first << "\",status=\"" << k.second << "\"} " << v << ".0\n";
+        o << "# HELP carthage_generated_tokens_total generated tokens\n# TYPE carthage_generated_tokens_total counter\n"
+          << "carthage_generated_tokens_total " << tokens << ".0\n";
+        o << "# HELP carthage_prompt_tokens_total prompt tokens\n# TYPE carthage_prompt_tokens_total counter\n"
+          << "carthage_prompt_tokens_total " << prompt << ".0\n";
+        o << "# HELP carthage_ttft_seconds time to first token\n# TYPE carthage_ttft_seconds histogram\n";
+        long cum = 0;
+        for (size_t i = 0; i < ttft_bounds.size(); ++i) {
+            cum += ttft_counts[i];
+            o << "carthage_ttft_seconds_bucket{le=\"" << jnum(ttft_bounds[i]) << "\"} " << cum << ".0\n";
+        }
+        cum += ttft_counts.back();
+        o << "carthage_ttft_seconds_bucket{le=\"+Inf\"} " << cum << ".0\ncarthage_ttft_seconds_count " << cum
+          << ".0\ncarthage_ttft_seconds_sum " << jnum(ttft_sum) << "\n";
+        o << "# HELP carthage_admitted requests running or waiting for the engine\n# TYPE carthage_admitted gauge\n"
+          << "carthage_admitted " << admitted << ".0\n";
+        return o.str();
+    }
+};
+
+// ---------------------------------------------------------------- requests
+
+struct Message { std::string role, content; };
+
+struct Request {
+    bool chat = false;
+    std::string model, prompt;
+    std::vector<Message> messages;
+    std::string template_kwargs;  // the chat_template_kwargs object's JSON members ("" none)
+    std::string reserved_kwarg;   // a chat_template_kwargs key the server sets itself ("" none)
+    long long max_tokens = -1, max_completion_tokens = -1, seed = -1;
+    double temperature = NAN, top_p = NAN, min_p = NAN, repetition_penalty = NAN, presence_penalty = NAN,
+           frequency_penalty = NAN;
+    long long top_k = -1, n = 1, top_logprobs = -1;
+    int logprobs_kind = 0;  // 0 absent / null / false, 1 true, 2 an integer (logprobs_n)
+    long long logprobs_n = 0;
+    std::vector<std::string> stops;
+    std::vector<std::pair<std::string, double>> logit_bias;
+    bool stream = false, include_usage = false, has_stream_options = false;
+};
+
+
+// pydantic strict-mode checks, field by field, in the model's field order (the first error is the one reported)
+struct Fields {
+    const cj::Value& o;
+    std::string at;  // loc prefix for nested models ("messages.0.")
+    [[noreturn]] void fail(const std::string& name, const std::string& msg) const { throw bad(at + name + ": " + msg, at + name); }
+    const cj::Value* get(const std::string& k) const { return o.has(k) ? &o[k] : nullptr; }
+    bool null_or_absent(const std::string& k) const { const cj::Value* v = get(k); return !v || v->kind == cj::Value::Null; }
+    double number(const std::string& k) const {  // every float field here is range-constrained: NaN / inf fail it
+        const cj::Value& v = o[k];
+        if (v.kind != cj::Value::Num) fail(k, "Input should be a valid number");
+        if (!std::isfinite(v.num)) fail(k, "Input should be a finite number");
+        return v.num;
+    }
+    long long integer(const std::string& k) const {
+        const cj::Value& v = o[k];
+        if (v.kind != cj::Value::Num || !v.is_int) fail(k, "Input should be a valid integer");
+        if (!v.int_exact) fail(k, "Input should be a valid integer (out of range)");
+        return v.ival;
+    }
+    bool boolean(const std::string& k) const {
+        const cj::Value& v = o[k];
+        if (v.kind != cj::Value::Bool) fail(k, "Input should be a valid boolean");
+        return v.b;
+    }
+    const std::string& str(const std::string& k) const {
+        const cj::Value& v = o[k];
+        if (v.kind != cj::Value::Str) fail(k, "Input should be a valid string");
+        return v.str;
+    }
+};
+
+std::string compact_json(const cj::Value& v) {  // re-serialise a parsed JSON value (document key order)
+    switch (v.kind) {
+        case cj::Value::Null: return "null";
+        case cj::Value::Bool: return v.b ? "true" : "false";
+        case cj::Value::Num: return v.is_int && v.int_exact ? std::to_string(v.ival) : jnum(v.num);
+        case cj::Value::Str: return jstr(v.str);
+        case cj::Value::Arr: {
+            std::string o = "[";
+            for (size_t i = 0; i < v.arr.size(); ++i) { if (i) o += ", "; o += compact_json(v.arr[i]); }
+            return o + "]";
+        }
+        case cj::Value::Obj: {
+            std::string o = "{";
+            for (size_t i = 0; i < v.keys.size(); ++i) {
+                if (i) o += ", ";
+                o += jstr(v.keys[i]) + ": " + compact_json(v.obj.at(v.keys[i]));
+            }
+            return o + "}";
+        }
+    }
+    return "null";
+}
+
+Request parse_request(const std::string& body, bool chat) {
+    cj::Value j;
+    try {
+        j = cj::parse(body);
+    } catch (const std::exception&) {
+        throw bad("invalid request");
+    }
+    if (j.kind != cj::Value::Obj) throw bad("invalid request");
+    static const std::vector<std::string> common = {
+        "model", "max_tokens", "max_completion_tokens", "temperature", "top_p", "seed", "stop", "stream", "stream_options",
+        "n", "user", "top_k", "min_p", "repetition_penalty", "presence_penalty", "frequency_penalty", "logit_bias",
+        "logprobs", "top_logprobs", "best_of", "echo", "suffix", "tools", "tool_choice", "functions", "function_call",
+        "response_format", "parallel_tool_calls"};
+    std::vector<std::string> fields = common;
+    if (chat) { fields.push_back("messages"); fields.push_back("chat_template_kwargs"); }
+    else fields.push_back("prompt");
+    Fields f{j, ""};
+    Request r;
+    r.chat = chat;
+    // in the pydantic model's field order
+    if (!j.has("model")) f.fail("model", "Field required");
+    r.model = f.str("model");
+    if (!f.null_or_absent("max_tokens")) { r.max_tokens = f.integer("max_tokens"); if (r.max_tokens < 1) f.fail("max_tokens", "Input should be greater than or equal to 1"); }
+    if (!f.null_or_absent("max_completion_tokens")) { r.max_completion_tokens = f.integer("max_completion_tokens"); if (r.max_completion_tokens < 1) f.fail("max_completion_tokens", "Input should be greater than or equal to 1"); }
+    if (!f.null_or_absent("temperature")) {
+        r.temperature = f.number("temperature");
+        if (r.temperature < 0 || r.temperature > 2) f.fail("temperature", "Input should be in [0, 2]");
+        if (r.temperature > 0 && r.temperature < 1e-3) f.fail("temperature", "Value error, temperature must be 0 (greedy) or >= 0.001");
+    }
+    if (!f.null_or_absent("top_p")) { r.top_p = f.number("top_p"); if (!(r.top_p > 0 && r.top_p <= 1)) f.fail("top_p", "Input should be in (0, 1]"); }
+    if (!f.null_or_absent("seed")) { r.seed = f.integer("seed"); if (r.seed < 0) f.fail("seed", "Input should be in [0, 2^63)"); }
+    if (!f.null_or_absent("stop")) {
+        const cj::Value& v = j["stop"];
+        if (v.kind == cj::Value::Str) r.stops.push_back(v.str);
+        else if (v.kind == cj::Value::Arr) {
+            for (size_t i = 0; i < v.arr.size(); ++i) {
+                if (v.arr[i].kind != cj::Value::Str) f.fail("stop.str", "Input should be a valid string");  // the union's first branch, as pydantic
+                r.stops.push_back(v.arr[i].str);
+            }
+        } else f.fail("stop.str", "Input should be a valid string");  // pydantic names a union's first branch
+    }
+    if (!f.null_or_absent("stream")) r.stream = f.boolean("stream");
+    if (!f.null_or_absent("stream_options")) {
+        const cj::Value& v = j["stream_options"];
+        if (v.kind != cj::Value::Obj) f.fail("stream_options", "Input should be a valid dictionary");
+        r.has_stream_options = !v.keys.empty();
+        for (const auto& k : v.keys) {
+            if (v[k].kind != cj::Value::Bool) f.fail("stream_options." + k, "Input should be a valid boolean");
+            if (k == "include_usage") r.include_usage = v[k].b;
+        }
+        for (const auto& k : v.keys) if (k != "include_usage") throw bad("stream_options supports include_usage only", "stream_options");
+    }
+    if (!f.null_or_absent("n")) { r.n = f.integer("n"); if (r.n < 1) f.fail("n", "Input should be greater than or equal to 1"); }
+    if (!f.null_or_absent("user")) f.str("user");
+    if (!f.null_or_absent("top_k")) { r.top_k = f.integer("top_k"); if (r.top_k < 0) f.fail("top_k", "Input should be greater than or equal to 0"); }
+    if (!f.null_or_absent("min_p")) { r.min_p = f.number("min_p"); if (r.min_p < 0 || r.min_p > 1) f.fail("min_p", "Input should be in [0, 1]"); }
+    if (!f.null_or_absent("repetition_penalty")) { r.repetition_penalty = f.number("repetition_penalty"); if (!(r.repetition_penalty > 0)) f.fail("repetition_penalty", "Input should be greater than 0"); }
+    for (const char* k : {"presence_penalty", "frequency_penalty"}) {
+        if (f.null_or_absent(k)) continue;
+        const double v = f.number(k);
+        if (v < -2 || v > 2) f.fail(k, "Input should be in [-2, 2]");
+        (std::string(k) == "presence_penalty" ? r.presence_penalty : r.frequency_penalty) = v;
+    }
+    if (!f.null_or_absent("logit_bias")) {
+        const cj::Value& v = j["logit_bias"];
+        if (v.kind != cj::Value::Obj) f.fail("logit_bias", "Input should be a valid dictionary");
+        for (const auto& k : v.keys) {
+            if (v[k].kind != cj::Value::Num) f.fail("logit_bias." + k, "Input should be a valid number");
+            r.logit_bias.emplace_back(k, v[k].num);
+        }
+    }
+    if (!f.null_or_absent("logprobs")) {
+        const cj::Value& v = j["logprobs"];
+        if (v.kind == cj::Value::Bool) r.logprobs_kind = v.b ? 1 : 0;
+        else if (v.kind == cj::Value::Num && v.is_int && v.int_exact) { r.logprobs_kind = 2; r.logprobs_n = v.ival; }
+        else f.fail("logprobs.bool", "Input should be a valid boolean");
+    }
+    if (!f.null_or_absent("top_logprobs")) { r.top_logprobs = f.integer("top_logprobs"); if (r.top_logprobs < 0 || r.top_logprobs > 20) f.fail("top_logprobs", "Input should be in [0, 20]"); }
+    if (!f.null_or_absent("best_of")) f.integer("best_of");
+    if (!f.null_or_absent("echo")) f.boolean("echo");
+    if (!f.null_or_absent("suffix")) f.str("suffix");
+    for (const char* k : {"tools", "functions"}) if (!f.null_or_absent(k) && j[k].kind != cj::Value::Arr) f.fail(k, "Input should be a valid list");
+    if (!f.null_or_absent("parallel_tool_calls")) f.boolean("parallel_tool_calls");
+    if (chat) {
+        if (!j.has("messages")) f.fail("messages", "Field required");
+        const cj::Value& ms = j["messages"];
+        if (ms.kind != cj::Value::Arr) f.fail("messages", "Input should be a valid list");
+        for (size_t i = 0; i < ms.arr.size(); ++i) {
+            const cj::Value& m = ms.arr[i];
+            const std::string at = "messages." + std::to_string(i) + ".";
+            if (m.kind != cj::Value::Obj) throw bad(at.substr(0, at.size() - 1) + ": Input should be a valid dictionary", at.substr(0, at.size() - 1));
+            Fields mf{m, at};
+            if (!m.has("role")) mf.fail("role", "Field required");
+            Message msg;
+            msg.role = mf.str("role");
+            if (msg.role != "system" && msg.role != "user" && msg.role != "assistant")
+                mf.fail("role", "Value error, role must be system, user or assistant (developer and tool messages: ROADMAP P5)");
+            if (!m.has("content")) mf.fail("content", "Field required");
+            const cj::Value& c = m["content"];
+            // Union[str, List[Part]]: any failure is reported at the union's first branch, as pydantic does
+            const auto content_fail = [&] { mf.fail("content.str", "Input should be a valid string"); };
+            if (c.kind == cj::Value::Str) msg.content = c.str;
+            else if (c.kind == cj::Value::Arr) {
+                bool bad_part = false;
+                for (const cj::Value& part : c.arr) {
+                    if (part.kind != cj::Value::Obj || !part.has("type") || part["type"].kind != cj::Value::Str) content_fail();
+                    for (const auto& k : part.keys) if (k != "type" && k != "text") content_fail();
+                    const bool no_text = !part.has("text") || part["text"].kind == cj::Value::Null;
+                    if (!no_text && part["text"].kind != cj::Value::Str) content_fail();
+                    if (!no_text) msg.content += part["text"].str;
+                    if (part["type"].str != "text" || no_text) bad_part = true;
+                }
+                if (bad_part) msg.content = std::string("\0bad", 4);
+            } else content_fail();
+            if (!mf.null_or_absent("name")) {
+                mf.str("name");
+                mf.fail("name", "Value error, message names are not supported yet (ROADMAP P5)");
+            }
+            for (const auto& k : m.keys) if (k != "role" && k != "content" && k != "name") mf.fail(k, "Extra inputs are not permitted");
+            r.messages.push_back(msg);
+        }
+        if (!f.null_or_absent("chat_template_kwargs")) {
+            const cj::Value& v = j["chat_template_kwargs"];
+            if (v.kind != cj::Value::Obj) f.fail("chat_template_kwargs", "Input should be a valid dictionary");
+            for (const auto& k : v.keys) {
+                const auto kd = v[k].kind;
+                if (kd != cj::Value::Bool && kd != cj::Value::Num && kd != cj::Value::Str) f.fail("chat_template_kwargs." + k, "Input should be a scalar");
+                r.template_kwargs += (r.template_kwargs.empty() ? "" : ", ") + jstr(k) + ": " + compact_json(v[k]);
+            }
+            for (const char* k : {"messages", "tools", "add_generation_prompt"})
+                if (v.has(k) && r.reserved_kwarg.empty()) r.reserved_kwarg = k;
+        }
+    } else {
+        if (!j.has("prompt")) f.fail("prompt", "Field required");
+        r.prompt = f.str("prompt");
+    }
+    for (const auto& k : j.keys)  // unknown fields: refused (pydantic extra="forbid"), after the declared fields' errors
+        if (std::find(fields.begin(), fields.end(), k) == fields.end()) throw bad(k + ": Extra inputs are not permitted", k);
+    // check_supported (serving/app.py), in its order
+    static const std::vector<std::pair<std::string, std::string>> unsupported = {
+        {"best_of", "later"}, {"echo", "later"}, {"suffix", "later"}, {"tools", "P5"}, {"tool_choice", "P5"},
+        {"functions", "P5"}, {"function_call", "P5"}, {"response_format", "P5"}, {"parallel_tool_calls", "P5"}};
+    for (const auto& [k, item] : unsupported) {
+        if (f.null_or_absent(k)) continue;
+        if (k == "echo" && j[k].kind == cj::Value::Bool && !j[k].b) continue;
+        throw bad(k + " is not supported by this server yet (ROADMAP " + item + ")", k);
+    }
+    if (r.logit_bias.size() > 300) throw bad("logit_bias: at most 300 tokens", "logit_bias");
+    for (const auto& [k, v] : r.logit_bias) {
+        bool digits = !k.empty();
+        for (unsigned char c : k) digits &= c >= '0' && c <= '9';
+        if (!digits || !(v >= -100 && v <= 100)) throw bad("logit_bias maps token ids (digits) to values in [-100, 100]", "logit_bias");
+    }
+    if (r.max_tokens >= 0 && r.max_completion_tokens >= 0 && r.max_tokens != r.max_completion_tokens)
+        throw bad("max_tokens and max_completion_tokens disagree", "max_tokens");
+    if (r.has_stream_options && !r.stream) throw bad("stream_options requires stream=true", "stream_options");
+    return r;
+}
+
+// ---------------------------------------------------------------- the server state
+
+struct Choice {
+    std::string text;
+    int tokens = 0;
+    std::string finish = "length";
+    bool overflow = false;
+    std::vector<std::tuple<int32_t, float, std::vector<std::pair<int32_t, float>>>> lps;
+};
+
+struct Event {  // engine -> connection
+    int index;
+    std::string text;
+    std::vector<std::tuple<int32_t, float, std::vector<std::pair<int32_t, float>>>> lps;
+    bool done = false;  // choice `index` finished
+    size_t size = 0;
+};
+
+struct Job {
+    // the engine wakes the connection thread through this pipe; the connection thread polls it together with the
+    // client's socket, so it holds no lock while waiting and sees a hang-up as soon as one arrives
+    int wake[2] = {-1, -1};
+    Job() {
+        if (pipe2(wake, O_NONBLOCK | O_CLOEXEC) != 0) throw std::runtime_error("pipe2 failed");
+    }
+    ~Job() { close(wake[0]); close(wake[1]); }
+    Job(const Job&) = delete;
+    Job& operator=(const Job&) = delete;
+    void notify() const { const char b = 1; (void)!write(wake[1], &b, 1); }  // a full pipe already holds a wake-up
+    std::vector<int32_t> ids;
+    int max_new = 0, n = 1, top_lp = -1;
+    unsigned long long seed = 0;
+    Sampling s;
+    std::vector<std::string> stops;
+    bool streaming = false;
+    std::atomic<bool> cancel{false};
+    // results / events
+    std::mutex mu;
+    std::deque<Event> events;
+    size_t buffered = 0;
+    bool finished = false;
+    std::string failure;  // set when the engine threw
+    std::vector<Choice> choices;
+    double ttft = -1;
+};
+
+struct Server {
+    std::atomic<int> connections{0};  // live connection threads (each holds a reference to the server)
+    Config cfg;
+    Tok tok;
+    std::unique_ptr<Backend> eng;
+    Metrics metrics;
+    std::mutex adm_mu;
+    int admitted = 0;
+    std::mutex q_mu;
+    std::condition_variable q_cv;
+    std::deque<std::shared_ptr<Job>> queue;
+    std::mutex rate_mu;
+    std::list<std::pair<std::string, std::vector<double>>> rate_lru;
+    std::unordered_map<std::string, std::list<std::pair<std::string, std::vector<double>>>::iterator> rate_map;
+
+    void admit() {
+        std::lock_guard<std::mutex> g(adm_mu);
+        if (admitted >= 1 + cfg.max_queue)
+            throw Err{429, "the server is busy; retry later", "rate_limit_error", "", "", {{"Retry-After", std::to_string(cfg.retry_after_s)}}};
+        ++admitted;
+        std::lock_guard<std::mutex> m(metrics.mu);
+        metrics.admitted = admitted;
+    }
+    void release() {
+        std::lock_guard<std::mutex> g(adm_mu);
+        --admitted;
+        std::lock_guard<std::mutex> m(metrics.mu);
+        metrics.admitted = admitted;
+    }
+
+    void rate_limit(const std::string& who) {
+        if (cfg.rate_per_minute <= 0) return;
+        const double now = std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
+        std::lock_guard<std::mutex> g(rate_mu);
+        std::vector<double> q;
+        auto it = rate_map.find(who);
+        if (it != rate_map.end()) { q = std::move(it->second->second); rate_lru.erase(it->second); rate_map.erase(it); }
+        q.erase(std::remove_if(q.begin(), q.end(), [&](double t) { return now - t >= 60.0; }), q.end());
+        const bool limited = (int)q.size() >= cfg.rate_per_minute;
+        if (!limited) q.push_back(now);
+        const double first = q.empty() ? now : q.front();
+        rate_lru.emplace_back(who, std::move(q));
+        rate_map[who] = std::prev(rate_lru.end());
+        while ((int)rate_lru.size() > cfg.rate_clients) { rate_map.erase(rate_lru.front().first); rate_lru.pop_front(); }
+        if (limited)
+            throw Err{429, "rate limit exceeded", "rate_limit_error", "", "",
+                      {{"Retry-After", std::to_string(std::max(1, (int)(60 - (now - first)) + 1))}}};
+    }
+
+    // ---- the engine thread: one job at a time
+    void engine_loop() {
+        for (;;) {
+            std::shared_ptr<Job> job;
+            {
+                std::unique_lock<std::mutex> g(q_mu);
+                q_cv.wait(g, [&] { return !queue.empty() || g_stop; });
+                if (queue.empty()) return;
+                job = queue.front();
+                queue.pop_front();
+            }
+            try {
+                for (int i = 0; i < job->n && !job->cancel; ++i) {
+                    job->choices.push_back(generate(*job, i));
+                    if (job->choices.back().overflow) break;
+                    push(*job, Event{i, "", {}, true, 0});
+                }
+            } catch (const std::exception& ex) {
+                std::lock_guard<std::mutex> g(job->mu);
+                job->failure = ex.what();
+            }
+            {
+                std::lock_guard<std::mutex> g(job->mu);
+                job->finished = true;
+            }
+            job->notify();
+            release();  // the place frees when the engine does
+        }
+    }
+
+    bool push(Job& job, Event ev) {  // false: the client stopped reading (its buffer is full)
+        std::lock_guard<std::mutex> g(job.mu);
+        if (job.streaming && job.buffered + ev.size > cfg.stream_buffer) return false;
+        job.buffered += ev.size;
+        job.events.push_back(std::move(ev));
+        job.notify();
+        return true;
+    }
+
+    Choice generate(Job& job, int index) {
+        carthage::text::Detokenizer detok;
+        carthage::text::StopMatcher stopper(job.stops);
+        Choice c;
+        bool stopped = false;
+        size_t out_bytes = 0, sent = 0;
+        std::vector<size_t> ends;
+        const auto t0 = Clock::now();
+        auto emit = [&](const std::string& text, bool final) {
+            out_bytes += text.size();
+            size_t k = sent;
+            while (k < c.lps.size() && (final || ends[k] <= out_bytes)) ++k;
+            Event ev{index, text, {c.lps.begin() + sent, c.lps.begin() + k}, false, text.size()};
+            for (const auto& [t, lp, top] : ev.lps) {
+                ev.size += 96 + 6 * tok.bytes(t).size();
+                for (const auto& alt : top) ev.size += 96 + 6 * tok.bytes(alt.first).size();
+            }
+            sent = k;
+            c.text += text;
+            if ((!text.empty() || !ev.lps.empty()) && job.streaming && !push(job, std::move(ev))) c.overflow = true;
+        };
+        const bool greedy = job.s.temperature <= 0;
+        const bool plain = job.top_lp < 0 && job.s.bias.empty() && job.s.repetition_penalty == 1.f &&
+                           job.s.presence_penalty == 0.f && job.s.frequency_penalty == 0.f &&
+                           (greedy || (job.s.top_k == 0 && job.s.min_p == 0.f));
+        Backend::Cb cb = [&](int32_t t, float lp, const std::vector<std::pair<int32_t, float>>& top) {
+            if (job.ttft < 0) job.ttft = std::chrono::duration<double>(Clock::now() - t0).count();
+            if (job.top_lp >= 0) {
+                c.lps.emplace_back(t, lp, top);
+                ends.push_back((ends.empty() ? 0 : ends.back()) + (tok.special(t) ? 0 : tok.bytes(t).size()));
+            }
+            auto [out, hit] = stopper.feed(detok.add(tok.special(t) ? "" : tok.bytes(t)));
+            emit(out, false);
+            if (hit) { stopped = true; return false; }
+            return !(c.overflow || job.cancel);
+        };
+        const auto [n, finish] = eng->run(job.ids, job.max_new, cfg.stop_ids, job.s, job.seed + index, plain, job.top_lp, cb);
+        if (!stopped) {
+            auto [out, hit] = stopper.feed(detok.flush());
+            emit(out, false);
+            if (hit) stopped = true;
+            else emit(stopper.flush(), false);
+        }
+        if (!stopped) emit("", true);
+        c.lps.resize(sent);  // a stop string's tokens are not part of the answer
+        c.tokens = n;
+        c.finish = stopped || finish == 1 ? "stop" : "length";
+        {
+            std::lock_guard<std::mutex> g(metrics.mu);
+            metrics.tokens += n;
+            if (index == 0) metrics.prompt += (long)job.ids.size();  // the prompt once per request, not per choice
+            if (index == 0 && job.ttft >= 0) {
+                size_t b = 0;
+                while (b < metrics.ttft_bounds.size() && job.ttft > metrics.ttft_bounds[b]) ++b;
+                ++metrics.ttft_counts[b];
+                metrics.ttft_sum += job.ttft;
+            }
+        }
+        return c;
+    }
+};
+
+// ---------------------------------------------------------------- HTTP
+
+struct HttpRequest {
+    std::string method, path, body, peer;
+    std::map<std::string, std::string> headers;  // lower-case names
+};
+
+bool write_all(int fd, const std::string& s) {
+    size_t off = 0;
+    while (off < s.size()) {
+        const ssize_t w = send(fd, s.data() + off, s.size() - off, MSG_NOSIGNAL);
+        if (w <= 0) { if (w < 0 && errno == EINTR) continue; return false; }
+        off += (size_t)w;
+    }
+    return true;
+}
+
+const char* reason(int c) {
+    switch (c) {
+        case 200: return "OK"; case 400: return "Bad Request"; case 401: return "Unauthorized"; case 404: return "Not Found";
+        case 405: return "Method Not Allowed"; case 408: return "Request Timeout"; case 413: return "Content Too Large";
+        case 429: return "Too Many Requests"; case 431: return "Request Header Fields Too Large";
+        case 500: return "Internal Server Error"; case 503: return "Service Unavailable";
+        default: return "Error";
+    }
+}
+
+void respond(int fd, int status, const std::string& body, const std::string& type = "application/json",
+             const std::vector<std::pair<std::string, std::string>>& extra = {}) {
+    std::string h = "HTTP/1.1 " + std::to_string(status) + " " + reason(status) + "\r\ncontent-type: " + type +
+                    "\r\ncontent-length: " + std::to_string(body.size()) + "\r\nconnection: close\r\n";
+    for (const auto& [k, v] : extra) h += k + ": " + v + "\r\n";
+    write_all(fd, h + "\r\n" + body);
+}
+
+void respond_err(int fd, const Err& e) { respond(fd, e.status, err_body(e), "application/json", e.headers); }
+
+// Reads one request within the deadline; throws Err for a malformed / oversized / slow one.
+HttpRequest read_request(int fd, size_t max_body) {
+    const auto deadline = Clock::now() + std::chrono::seconds(30);
+    std::string buf;
+    auto fill = [&]() {
+        const int ms = (int)std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
+        if (ms <= 0) throw Err{408, "request timeout", "invalid_request_error", "", "", {}};
+        pollfd p{fd, POLLIN, 0};
+        const int r = poll(&p, 1, ms);
+        if (r == 0) throw Err{408, "request timeout", "invalid_request_error", "", "", {}};
+        if (r < 0) throw Err{400, "read failed", "invalid_request_error", "", "", {}};
+        char tmp[16384];
+        const ssize_t n = recv(fd, tmp, sizeof tmp, 0);
+        if (n <= 0) throw Err{0, "", "", "", "", {}};  // the client went away: no response
+        buf.append(tmp, (size_t)n);
+    };
+    size_t hend;
+    while ((hend = buf.find("\r\n\r\n")) == std::string::npos) {
+        if (buf.size() > 16384) throw Err{431, "request headers too large", "invalid_request_error", "", "", {}};
+        fill();
+    }
+    if (hend > 16384) throw Err{431, "request headers too large", "invalid_request_error", "", "", {}};
+    HttpRequest req;
+    std::istringstream hs(buf.substr(0, hend));
+    std::string line;
+    std::getline(hs, line);
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    {
+        std::istringstream ls(line);
+        std::string target, version, extra;
+        ls >> req.method >> target >> version;
+        if (ls >> extra || req.method.empty() || target.empty() || target[0] != '/' ||
+            (version != "HTTP/1.1" && version != "HTTP/1.0") || std::count(line.begin(), line.end(), ' ') != 2)
+            throw Err{400, "malformed request line", "invalid_request_error", "", "", {}};
+        req.path = target.substr(0, target.find('?'));
+    }
+    int count = 0;
+    while (std::getline(hs, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        if (++count > 100) throw Err{431, "too many headers", "invalid_request_error", "", "", {}};
+        const size_t c = line.find(':');
+        if (c == std::string::npos || c == 0) throw Err{400, "malformed header", "invalid_request_error", "", "", {}};
+        std::string k = line.substr(0, c), v = line.substr(c + 1);
+        for (char& ch : k) ch = (char)std::tolower((unsigned char)ch);
+        v.erase(0, v.find_first_not_of(" \t"));
+        v.erase(v.find_last_not_of(" \t") + 1);
+        if (k == "content-length" && req.headers.count(k) && req.headers[k] != v)
+            throw Err{400, "conflicting content-length", "invalid_request_error", "", "", {}};
+        req.headers[k] = v;
+    }
+    std::string rest = buf.substr(hend + 4);
+    const auto te = req.headers.find("transfer-encoding");
+    const auto cl = req.headers.find("content-length");
+    const Err too_big{413, "request body over " + std::to_string(max_body) + " bytes", "invalid_request_error", "", "", {}};
+    if (te != req.headers.end()) {
+        std::string t = te->second;
+        for (char& ch : t) ch = (char)std::tolower((unsigned char)ch);
+        if (t != "chunked" || cl != req.headers.end()) throw Err{400, "unsupported transfer-encoding", "invalid_request_error", "", "", {}};
+        // chunked body: size lines, data, terminating zero chunk (trailers ignored)
+        std::string body;
+        size_t pos = 0;
+        buf = rest;
+        for (;;) {
+            size_t eol;
+            while ((eol = buf.find("\r\n", pos)) == std::string::npos) { if (buf.size() - pos > 64) throw Err{400, "malformed chunk", "invalid_request_error", "", "", {}}; fill(); }
+            if (eol - pos > 64) throw Err{400, "malformed chunk", "invalid_request_error", "", "", {}};
+            const std::string sz = buf.substr(pos, eol - pos);
+            char* endp = nullptr;
+            const unsigned long long n = std::strtoull(sz.c_str(), &endp, 16);
+            if (sz.empty() || (endp && *endp && *endp != ';')) throw Err{400, "malformed chunk", "invalid_request_error", "", "", {}};
+            if (n > max_body || body.size() + n > max_body) throw too_big;
+            pos = eol + 2;
+            if (n == 0) {  // the trailer section (ignored, bounded) and its terminating blank line
+                for (size_t lines = 0;; ++lines) {
+                    size_t te_end;
+                    while ((te_end = buf.find("\r\n", pos)) == std::string::npos) {
+                        if (buf.size() - pos > 8192) throw Err{400, "malformed trailer", "invalid_request_error", "", "", {}};
+                        fill();
+                    }
+                    if (te_end - pos > 8192 || lines > 32) throw Err{400, "malformed trailer", "invalid_request_error", "", "", {}};
+                    const bool blank = te_end == pos;
+                    pos = te_end + 2;
+                    if (blank) break;
+                }
+                break;
+            }
+            while (buf.size() < pos + n + 2) fill();
+            if (buf[pos + n] != '\r' || buf[pos + n + 1] != '\n') throw Err{400, "malformed chunk", "invalid_request_error", "", "", {}};
+            body.append(buf, pos, n);
+            buf.erase(0, pos + n + 2);  // consumed framing is not kept: memory stays bounded by the body limit
+            pos = 0;
+        }
+        req.body = body;
+        return req;
+    }
+    if (cl != req.headers.end()) {
+        const std::string& v = cl->second;
+        if (v.empty() || v.find_first_not_of("0123456789") != std::string::npos || v.size() > 12)
+            throw Err{400, "malformed content-length", "invalid_request_error", "", "", {}};
+        const size_t n = std::stoull(v);
+        if (n > max_body) throw too_big;
+        buf = rest;
+        while (buf.size() < n) fill();
+        req.body = buf.substr(0, n);
+    }
+    return req;
+}
+
+// ---------------------------------------------------------------- handlers
+
+std::string rand_hex(int n) {
+    static thread_local std::mt19937_64 rng{std::random_device{}()};
+    static const char* hex = "0123456789abcdef";
+    std::string s;
+    for (int i = 0; i < n; ++i) s += hex[rng() & 15];
+    return s;
+}
+
+std::string tok_text(Server& srv, int32_t t) { return carthage::text::lossy(srv.tok.bytes(t)); }
+
+std::string bytes_list(const std::string& b) {
+    std::string o = "[";
+    for (size_t i = 0; i < b.size(); ++i) { if (i) o += ", "; o += std::to_string((unsigned char)b[i]); }
+    return o + "]";
+}
+
+std::string chat_logprobs(Server& srv, const std::vector<std::tuple<int32_t, float, std::vector<std::pair<int32_t, float>>>>& lps) {
+    auto one = [&](int32_t t, float lp) {
+        return "\"token\": " + jstr(tok_text(srv, t)) + ", \"logprob\": " + jnum(lp) + ", \"bytes\": " + bytes_list(srv.tok.bytes(t));
+    };
+    std::string o = "{\"content\": [";
+    for (size_t i = 0; i < lps.size(); ++i) {
+        const auto& [t, lp, top] = lps[i];
+        if (i) o += ", ";
+        o += "{" + one(t, lp) + ", \"top_logprobs\": [";
+        for (size_t k = 0; k < top.size(); ++k) { if (k) o += ", "; o += "{" + one(top[k].first, top[k].second) + "}"; }
+        o += "]}";
+    }
+    return o + "]}";
+}
+
+std::string text_logprobs(Server& srv, const std::vector<std::tuple<int32_t, float, std::vector<std::pair<int32_t, float>>>>& lps, size_t offset) {
+    std::string toks = "[", lp = "[", top = "[", offs = "[";
+    for (size_t i = 0; i < lps.size(); ++i) {
+        const auto& [t, l, alts] = lps[i];
+        const std::string s = tok_text(srv, t);
+        if (i) { toks += ", "; lp += ", "; top += ", "; offs += ", "; }
+        toks += jstr(s);
+        lp += jnum(l);
+        offs += std::to_string(offset);
+        offset += carthage::tok::utf8_decode(s).size();
+        top += "{";
+        for (size_t k = 0; k < alts.size(); ++k) { if (k) top += ", "; top += jstr(tok_text(srv, alts[k].first)) + ": " + jnum(alts[k].second); }
+        top += "}";
+    }
+    return "{\"tokens\": " + toks + "], \"token_logprobs\": " + lp + "], \"top_logprobs\": " + top + "], \"text_offset\": " + offs + "]}";
+}
+
+std::string client_of(Server& srv, const HttpRequest& r) {
+    if (std::find(srv.cfg.trusted.begin(), srv.cfg.trusted.end(), r.peer) != srv.cfg.trusted.end()) {
+        const auto it = r.headers.find("x-forwarded-for");
+        if (it != r.headers.end()) {
+            std::string last = it->second.substr(it->second.rfind(',') == std::string::npos ? 0 : it->second.rfind(',') + 1);
+            last.erase(0, last.find_first_not_of(" \t"));
+            last.erase(last.find_last_not_of(" \t") + 1);
+            if (!last.empty()) return last;
+        }
+    }
+    return r.peer;
+}
+
+// Waits up to ms for a wake-up from the engine or the client's hang-up (true = the client left). No lock is held.
+bool wait_wake(const Job& job, int fd, int ms) {
+    pollfd p[2] = {{job.wake[0], POLLIN, 0}, {fd, POLLRDHUP, 0}};
+    if (poll(p, 2, ms) > 0) {
+        if (p[0].revents & POLLIN) {
+            char buf[64];
+            while (read(job.wake[0], buf, sizeof buf) > 0) {}
+        }
+        if (p[1].revents & (POLLHUP | POLLERR | POLLRDHUP)) return true;
+    }
+    return false;
+}
+
+void generation(Server& srv, int fd, const Request& r) {
+    // serving/app.py's order: message count, content parts, reserved template keywords, then the model
+    if (r.chat && (r.messages.empty() || r.messages.size() > srv.cfg.max_messages))
+        throw bad("messages must hold 1.." + std::to_string(srv.cfg.max_messages) + " entries", "messages");
+    for (const auto& m : r.messages)
+        if (m.content == std::string("\0bad", 4)) throw bad("only text content parts are supported", "messages");
+    if (!r.reserved_kwarg.empty()) throw bad("chat_template_kwargs may not set " + r.reserved_kwarg, "chat_template_kwargs");
+    if (r.model != srv.cfg.model_id)
+        throw Err{404, "model '" + r.model + "' does not exist; this server serves '" + srv.cfg.model_id + "'",
+                  "invalid_request_error", "model", "model_not_found", {}};
+    srv.admit();
+    bool handed = false;
+    try {
+        std::vector<int32_t> ids;
+        if (r.chat) {
+            std::string ctx = "{\"messages\": [";
+            for (size_t i = 0; i < r.messages.size(); ++i)
+                ctx += (i ? ", " : "") + std::string("{\"role\": ") + jstr(r.messages[i].role) + ", \"content\": " + jstr(r.messages[i].content) + "}";
+            ctx += "], \"add_generation_prompt\": true";
+            if (!r.template_kwargs.empty()) ctx += ", " + r.template_kwargs;
+            ctx += "}";
+            std::string e;
+            const std::string text = srv.tok.chat_text(ctx, &e);
+            if (!e.empty()) throw bad(e, "messages");
+            ids = srv.tok.encode(text, false);
+        } else {
+            ids = srv.tok.encode(r.prompt, true);
+        }
+        // prepare (serving/app.py Server.prepare)
+        if (ids.empty()) throw bad("the prompt is empty", "prompt");
+        const int V = srv.eng->vocab;
+        for (int32_t t : ids) if (t < 0 || t >= V) throw bad("the prompt has token ids outside the model's " + std::to_string(V) + "-token vocabulary", "prompt");
+        const long long room = srv.eng->max_len - (long long)ids.size();
+        if (room < 1)
+            throw bad("the prompt is " + std::to_string(ids.size()) + " tokens; the context limit is " + std::to_string(srv.eng->max_len), "messages", "context_length_exceeded");
+        const long long want = r.max_completion_tokens > 0 ? r.max_completion_tokens : r.max_tokens;
+        if (want > 0 && want > room)
+            throw bad("max_tokens " + std::to_string(want) + " + the " + std::to_string(ids.size()) + "-token prompt exceed the " +
+                      std::to_string(srv.eng->max_len) + "-token context", "max_tokens", "context_length_exceeded");
+        auto job = std::make_shared<Job>();
+        job->ids = ids;
+        job->max_new = (int)std::min<long long>({want > 0 ? want : srv.cfg.max_tokens_cap, room, (long long)srv.cfg.max_tokens_cap});
+        const auto& d = srv.cfg.defaults;
+        auto pick = [&](double v, const char* k, double dflt) { return !std::isnan(v) ? v : d.count(k) ? d.at(k) : dflt; };
+        job->s.temperature = (float)pick(r.temperature, "temperature", 1.0);
+        job->s.top_p = (float)pick(r.top_p, "top_p", 1.0);
+        const double tk = pick(r.top_k >= 0 ? (double)r.top_k : NAN, "top_k", 0);
+        job->s.top_k = tk >= V ? 0 : (int)tk;  // top_k >= the vocabulary keeps every token: no cut (and no int overflow)
+        job->s.min_p = (float)pick(r.min_p, "min_p", 0.0);
+        job->s.repetition_penalty = (float)pick(r.repetition_penalty, "repetition_penalty", 1.0);
+        job->s.presence_penalty = (float)pick(r.presence_penalty, "presence_penalty", 0.0);
+        job->s.frequency_penalty = (float)pick(r.frequency_penalty, "frequency_penalty", 0.0);
+        for (const auto& [k, v] : r.logit_bias) {
+            if (k.size() > 9 || std::stoll(k) >= V) throw bad("logit_bias token " + k + " is outside the " + std::to_string(V) + "-token vocabulary", "logit_bias");
+            job->s.bias.emplace_back((int32_t)std::stoll(k), (float)v);
+        }
+        if (r.n > srv.cfg.max_n) throw bad("n must be at most " + std::to_string(srv.cfg.max_n), "n");
+        if (r.seed >= 0) job->seed = (unsigned long long)r.seed;
+        else { std::random_device rd; job->seed = (((unsigned long long)rd() << 32) ^ rd()) & ((1ull << 63) - 1); }
+        job->stops = r.stops;
+        if (job->stops.size() > 8) throw bad("stop: 1..8 strings of 1..256 characters", "stop");
+        for (const auto& s : job->stops)
+            if (s.empty() || carthage::tok::utf8_decode(s).size() > 256) throw bad("stop: 1..8 strings of 1..256 characters", "stop");
+        if (r.chat) {  // logprobs: a boolean; top_logprobs needs it
+            if (r.logprobs_kind == 2) throw bad("logprobs is a boolean for chat completions", "logprobs");
+            if (r.top_logprobs >= 0 && r.logprobs_kind != 1) throw bad("top_logprobs requires logprobs=true", "top_logprobs");
+            job->top_lp = r.logprobs_kind == 1 ? (int)std::max(0LL, r.top_logprobs) : -1;
+        } else {
+            if (r.top_logprobs >= 0) throw bad("top_logprobs is a chat option; completions use logprobs=N", "top_logprobs");
+            if (r.logprobs_kind == 1) throw bad("logprobs must be an integer in [0, 5] for completions", "logprobs");
+            if (r.logprobs_kind == 2) {
+                if (r.logprobs_n < 0 || r.logprobs_n > 5) throw bad("logprobs must be an integer in [0, 5] for completions", "logprobs");
+                job->top_lp = (int)r.logprobs_n;
+            }
+        }
+        job->n = (int)r.n;
+        job->streaming = r.stream;
+        const std::string rid = (r.chat ? "chatcmpl-" : "cmpl-") + rand_hex(24);
+        const std::string created = std::to_string((long long)std::time(nullptr));
+        const std::string model = jstr(srv.cfg.model_id);
+        const bool want_lp = job->top_lp >= 0;
+        {
+            std::lock_guard<std::mutex> g(srv.q_mu);
+            srv.queue.push_back(job);
+        }
+        srv.q_cv.notify_one();
+        handed = true;  // the engine releases the admission
+        auto usage = [&]() {
+            long done = 0;
+            for (const auto& c : job->choices) done += c.tokens;
+            return "{\"prompt_tokens\": " + std::to_string(ids.size()) + ", \"completion_tokens\": " + std::to_string(done) +
+                   ", \"total_tokens\": " + std::to_string(ids.size() + done) + "}";
+        };
+        if (!r.stream) {
+            for (;;) {
+                {
+                    std::lock_guard<std::mutex> g(job->mu);
+                    if (job->finished) break;
+                }
+                if (wait_wake(*job, fd, 1000)) job->cancel = true;  // a hang-up stops the engine at its next token
+            }
+            if (!job->failure.empty()) throw Err{500, "internal server error", "server_error", "", "", {}};
+            std::string out = "{\"id\": " + jstr(rid) + ", \"object\": " + (r.chat ? "\"chat.completion\"" : "\"text_completion\"") +
+                              ", \"created\": " + created + ", \"model\": " + model + ", \"choices\": [";
+            for (size_t i = 0; i < job->choices.size(); ++i) {
+                const Choice& c = job->choices[i];
+                if (i) out += ", ";
+                if (r.chat)
+                    out += "{\"index\": " + std::to_string(i) + ", \"message\": {\"role\": \"assistant\", \"content\": " + jstr(c.text) +
+                           "}, \"logprobs\": " + (want_lp ? chat_logprobs(srv, c.lps) : "null") + ", \"finish_reason\": " + jstr(c.finish) + "}";
+                else
+                    out += "{\"index\": " + std::to_string(i) + ", \"text\": " + jstr(c.text) + ", \"finish_reason\": " + jstr(c.finish) +
+                           ", \"logprobs\": " + (want_lp ? text_logprobs(srv, c.lps, 0) : "null") + "}";
+            }
+            out += "], \"usage\": " + usage() + "}";
+            respond(fd, 200, out);
+            srv.metrics.request(r.chat ? "/v1/chat/completions" : "/v1/completions", 200);
+            return;
+        }
+        // streaming
+        const std::string obj = r.chat ? "\"chat.completion.chunk\"" : "\"text_completion\"";
+        std::string head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream; charset=utf-8\r\ncache-control: no-cache\r\n"
+                           "x-accel-buffering: no\r\nconnection: close\r\n\r\n";
+        srv.metrics.request(r.chat ? "/v1/chat/completions" : "/v1/completions", 200);
+        bool ok = write_all(fd, head);
+        auto chunk = [&](int index, const std::string* text, const std::string& finish, bool role,
+                         const std::vector<std::tuple<int32_t, float, std::vector<std::pair<int32_t, float>>>>* lps, size_t offset) {
+            std::string c;
+            if (r.chat) {
+                const std::string delta = role ? "{\"role\": \"assistant\", \"content\": \"\"}" : (text && !text->empty() ? "{\"content\": " + jstr(*text) + "}" : "{}");
+                c = "{\"index\": " + std::to_string(index) + ", \"delta\": " + delta + ", \"finish_reason\": " + (finish.empty() ? "null" : jstr(finish));
+                if (want_lp && !role) c += ", \"logprobs\": " + chat_logprobs(srv, lps ? *lps : decltype(Event::lps){});
+                c += "}";
+            } else {
+                c = "{\"index\": " + std::to_string(index) + ", \"text\": " + jstr(text ? *text : "") + ", \"finish_reason\": " +
+                    (finish.empty() ? "null" : jstr(finish)) + ", \"logprobs\": " +
+                    (want_lp ? text_logprobs(srv, lps ? *lps : decltype(Event::lps){}, offset) : "null") + "}";
+            }
+            std::string o = "{\"id\": " + jstr(rid) + ", \"object\": " + obj + ", \"created\": " + created + ", \"model\": " + model + ", \"choices\": [" + c + "]";
+            if (r.include_usage) o += ", \"usage\": null";
+            return "data: " + o + "}\n\n";
+        };
+        std::set<int> started;
+        std::map<int, size_t> offsets;
+        for (;;) {
+            Event ev;
+            bool have = false, done = false;
+            {
+                std::lock_guard<std::mutex> g(job->mu);
+                if (!job->events.empty()) {
+                    ev = std::move(job->events.front());
+                    job->events.pop_front();
+                    job->buffered -= ev.size;
+                    have = true;
+                } else {
+                    done = job->finished;
+                }
+            }
+            if (done) break;  // finished and drained
+            if (!have) {
+                if (wait_wake(*job, fd, 1000)) { job->cancel = true; ok = false; }
+                continue;
+            }
+            if (!ok) { job->cancel = true; continue; }
+            if (r.chat && !started.count(ev.index)) {
+                started.insert(ev.index);
+                ok = write_all(fd, chunk(ev.index, nullptr, "", true, nullptr, 0));
+            }
+            if (ev.done) continue;
+            if (ok) ok = write_all(fd, chunk(ev.index, &ev.text, "", false, &ev.lps, offsets[ev.index]));
+            offsets[ev.index] += carthage::tok::utf8_decode(ev.text).size();
+            if (!ok) job->cancel = true;  // a client that went away stops the engine
+        }
+        if (!ok) return;
+        std::string tail;
+        if (!job->failure.empty()) {
+            tail = "data: " + err_body({500, "generation failed", "server_error", "", "", {}}) + "\n\ndata: [DONE]\n\n";
+        } else {
+            bool overflow = false;
+            for (const auto& c : job->choices) overflow |= c.overflow;
+            if (overflow) {
+                tail = "data: " + err_body({500, "the client did not read the stream; generation stopped", "server_error", "", "", {}}) + "\n\ndata: [DONE]\n\n";
+            } else {
+                for (size_t i = 0; i < job->choices.size(); ++i) {
+                    if (r.chat && !started.count((int)i)) tail += chunk((int)i, nullptr, "", true, nullptr, 0);
+                    tail += chunk((int)i, nullptr, job->choices[i].finish, false, nullptr, 0);
+                }
+                if (r.include_usage)
+                    tail += "data: {\"id\": " + jstr(rid) + ", \"object\": " + obj + ", \"created\": " + created + ", \"model\": " + model +
+                            ", \"choices\": [], \"usage\": " + usage() + "}\n\n";
+                tail += "data: [DONE]\n\n";
+            }
+        }
+        write_all(fd, tail);
+    } catch (...) {
+        if (!handed) srv.release();
+        throw;
+    }
+}
+
+void handle(Server& srv, int fd, const std::string& peer) {
+    HttpRequest req;
+    std::string label = "other";
+    try {
+        req = read_request(fd, srv.cfg.max_body);
+        req.peer = peer;
+        label = req.path;
+        if (req.path != "/healthz" && !srv.cfg.api_key.empty()) {
+            const auto it = req.headers.find("authorization");
+            const std::string got = it == req.headers.end() ? "" : it->second, want = "Bearer " + srv.cfg.api_key;
+            // constant time in the key's length
+            unsigned diff = got.size() != want.size();
+            for (size_t i = 0; i < want.size(); ++i) diff |= (unsigned char)want[i] ^ (unsigned char)(i < got.size() ? got[i] : 0);
+            if (diff) throw Err{401, "invalid or missing API key", "authentication_error", "", "invalid_api_key", {}};
+        }
+        srv.rate_limit(client_of(srv, req));
+        const bool post = req.method == "POST", get = req.method == "GET";
+        if (req.path == "/healthz" || req.path == "/metrics" || req.path == "/v1/models") {
+            if (!get) throw Err{405, "Method Not Allowed", "invalid_request_error", "", "", {}};
+            if (req.path == "/healthz") respond(fd, 200, "{\"status\": \"ok\"}");
+            else if (req.path == "/metrics") respond(fd, 200, srv.metrics.render(), "text/plain; version=0.0.4");
+            else respond(fd, 200, "{\"object\": \"list\", \"data\": [{\"id\": " + jstr(srv.cfg.model_id) +
+                                  ", \"object\": \"model\", \"created\": 0, \"owned_by\": \"carthage\", \"context_length\": " +
+                                  std::to_string(srv.eng->max_len) + "}]}");
+            srv.metrics.request(label, 200);
+            return;
+        }
+        if (req.path == "/v1/chat/completions" || req.path == "/v1/completions") {
+            if (!post) throw Err{405, "Method Not Allowed", "invalid_request_error", "", "", {}};
+            const bool chat = req.path == "/v1/chat/completions";
+            if (chat && !srv.tok.chat) throw bad("this tokenizer has no chat template", "messages");
+            generation(srv, fd, parse_request(req.body, chat));
+            return;
+        }
+        throw Err{404, "Not Found", "invalid_request_error", "", "", {}};
+    } catch (const Err& e) {
+        if (e.status == 0) return;  // the client went away before its request was complete
+        respond_err(fd, e);
+        srv.metrics.request(label, e.status);
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "carthage-server: internal error: %s\n", e.what());
+        respond_err(fd, Err{500, "internal server error", "server_error", "", "", {}});
+        srv.metrics.request(label, 500);
+    }
+}
+
+// ---------------------------------------------------------------- startup
+
+std::string read_key(const std::string& path) {
+    // one descriptor for the checks and the read: the path cannot be swapped in between, and no symlink is followed
+    const int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) throw std::runtime_error(path + ": cannot open (" + std::strerror(errno) + ")");
+    struct stat st;
+    std::string content;
+    const bool ok = fstat(fd, &st) == 0;
+    if (ok && S_ISREG(st.st_mode) && st.st_uid == getuid() && !(st.st_mode & 077)) {
+        char buf[4096];
+        ssize_t n;
+        while ((n = read(fd, buf, sizeof buf)) > 0 && content.size() < 65536) content.append(buf, (size_t)n);
+    }
+    close(fd);
+    if (!ok) throw std::runtime_error(path + ": cannot stat");
+    if (!S_ISREG(st.st_mode)) throw std::runtime_error(path + ": not a regular file");
+    if (st.st_uid != getuid()) throw std::runtime_error(path + ": not owned by this user");
+    if (st.st_mode & 077) throw std::runtime_error(path + ": readable by others; chmod 600 it");
+    std::string key = content.substr(0, content.find('\n'));
+    key.erase(0, key.find_first_not_of(" \t\r"));
+    key.erase(key.find_last_not_of(" \t\r") + 1);
+    if (key.size() < 16) throw std::runtime_error(path + ": the key must be at least 16 characters");
+    return key;
+}
+
+std::string loopback_address(const std::string& host) {  // "" = not (only) loopback
+    addrinfo* res = nullptr;
+    addrinfo hints{};
+    hints.ai_flags = AI_NUMERICHOST;
+    std::vector<std::string> addrs;
+    auto collect = [&](addrinfo* r) {
+        for (addrinfo* p = r; p; p = p->ai_next) {
+            char buf[INET6_ADDRSTRLEN] = {0};
+            if (p->ai_family == AF_INET) inet_ntop(AF_INET, &((sockaddr_in*)p->ai_addr)->sin_addr, buf, sizeof buf);
+            else if (p->ai_family == AF_INET6) inet_ntop(AF_INET6, &((sockaddr_in6*)p->ai_addr)->sin6_addr, buf, sizeof buf);
+            if (buf[0]) addrs.push_back(buf);
+        }
+    };
+    if (getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0) {
+        hints.ai_flags = 0;
+        if (getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0) return "";
+    }
+    collect(res);
+    freeaddrinfo(res);
+    if (addrs.empty()) return "";
+    std::string v4;
+    for (const auto& a : addrs) {
+        if (a.find(':') == std::string::npos) {
+            if (a.compare(0, 4, "127.") != 0) return "";
+            if (v4.empty()) v4 = a;
+        } else if (a != "::1") return "";
+    }
+    return v4.empty() ? addrs.front() : v4;
+}
+
+[[noreturn]] void usage(const char* msg) {
+    std::fprintf(stderr, "carthage-server: %s\nsee the header of native/server_main.cpp for the options\n", msg);
+    std::exit(2);
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    Config cfg;
+    std::string model_dir, cbin, key_file, fake;
+    bool insecure = false;
+    int fake_delay = 0, fake_vocab = 151936;
+    auto num = [&](int& i, long lo, long hi) -> long {
+        if (++i >= argc) usage("missing value");
+        char* e = nullptr;
+        const long v = std::strtol(argv[i], &e, 10);
+        if (!*argv[i] || *e || v < lo || v > hi) usage((std::string(argv[i - 1]) + " out of range").c_str());
+        return v;
+    };
+    auto str = [&](int& i) -> std::string { if (++i >= argc) usage("missing value"); return argv[i]; };
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--model-dir") model_dir = str(i);
+        else if (a == "--cbin") cbin = str(i);
+        else if (a == "--model-id") cfg.model_id = str(i);
+        else if (a == "--host") cfg.host = str(i);
+        else if (a == "--port") cfg.port = (int)num(i, 1, 65535);
+        else if (a == "--max-len") cfg.max_len = (int)num(i, 2, 1 << 20);
+        else if (a == "--api-key-file") key_file = str(i);
+        else if (a == "--insecure-local") insecure = true;
+        else if (a == "--max-queue") cfg.max_queue = (int)num(i, 0, 4096);
+        else if (a == "--rate-per-minute") cfg.rate_per_minute = (int)num(i, 0, 1 << 30);
+        else if (a == "--max-tokens-cap") cfg.max_tokens_cap = (int)num(i, 1, 1 << 20);
+        else if (a == "--max-n") cfg.max_n = (int)num(i, 1, 64);
+        else if (a == "--trusted-proxy") cfg.trusted.push_back(str(i));
+        else if (a == "--fake-engine") fake = str(i);
+        else if (a == "--fake-delay-ms") fake_delay = (int)num(i, 0, 10000);
+        else if (a == "--fake-vocab") fake_vocab = (int)num(i, 1, 1 << 24);
+        else usage(("unknown option " + a).c_str());
+    }
+    if (model_dir.empty() || (cbin.empty() && fake.empty())) usage("--model-dir and --cbin (or --fake-engine) are required");
+    if (!key_file.empty() && insecure) usage("--api-key-file and --insecure-local exclude each other");
+    if (key_file.empty() && !insecure) usage("an API key is required: --api-key-file FILE (or --insecure-local on a loopback address)");
+    std::string bind_host = cfg.host;
+    try {
+        if (insecure) {
+            bind_host = loopback_address(cfg.host);
+            if (bind_host.empty()) usage(("--insecure-local refuses to bind " + cfg.host + ": not a loopback address").c_str());
+        } else {
+            cfg.api_key = read_key(key_file);
+        }
+    } catch (const std::exception& e) {
+        usage(e.what());
+    }
+    if (cfg.model_id.empty()) {
+        std::string d = model_dir;
+        while (d.size() > 1 && d.back() == '/') d.pop_back();
+        cfg.model_id = d.substr(d.rfind('/') == std::string::npos ? 0 : d.rfind('/') + 1);
+    }
+    // generation_config.json: stop ids and sampling defaults (tools/serve.py model_settings)
+    try {
+        std::ifstream gf(model_dir + "/generation_config.json");
+        if (gf) {
+            std::stringstream ss;
+            ss << gf.rdbuf();
+            const cj::Value g = cj::parse(ss.str());
+            if (g.has("eos_token_id")) {
+                const cj::Value& e = g["eos_token_id"];
+                if (e.kind == cj::Value::Num) cfg.stop_ids.push_back(e.i32());
+                for (const auto& x : e.arr) cfg.stop_ids.push_back(x.i32());
+            }
+            if (g.has("do_sample") && g["do_sample"].kind == cj::Value::Bool && !g["do_sample"].b) cfg.defaults["temperature"] = 0.0;
+            else
+                for (const char* k : {"temperature", "top_p", "top_k", "min_p", "repetition_penalty"})
+                    if (g.has(k) && g[k].kind == cj::Value::Num) cfg.defaults[k] = g[k].num;
+        }
+    } catch (const std::exception& e) {
+        usage((std::string("generation_config.json: ") + e.what()).c_str());
+    }
+    if (cfg.stop_ids.empty()) usage("no eos_token_id in generation_config.json");
+
+    auto srv = std::make_shared<Server>();  // connection threads share it: none outlives the state it uses
+    srv->cfg = cfg;
+    char err[1024];
+    const std::string tj = model_dir + "/tokenizer.json", tc = model_dir + "/tokenizer_config.json";
+    struct stat st;
+    srv->tok.h = ctok_open(tj.c_str(), stat(tc.c_str(), &st) == 0 ? tc.c_str() : nullptr, err, 1024);
+    if (!srv->tok.h) usage((std::string("tokenizer: ") + err).c_str());
+    srv->tok.vocab = ctok_vocab(srv->tok.h);
+    srv->tok.chat = ctok_has_chat_template(srv->tok.h) != 0;
+    if (!fake.empty()) {
+        auto f = std::make_unique<Fake>();
+        f->reply = srv->tok.encode(fake, false);
+        f->delay_ms = fake_delay;
+        f->vocab = fake_vocab;
+        f->max_len = cfg.max_len;
+        srv->eng = std::move(f);
+    } else {
+        auto n = std::make_unique<Native>();
+        n->e = cdense_create(cbin.c_str(), cfg.max_len, err, 1024);
+        if (!n->e) usage((std::string("engine: ") + err).c_str());
+        n->vocab = cdense_vocab(n->e);
+        n->max_len = cfg.max_len;
+        srv->eng = std::move(n);
+    }
+
+    signal(SIGPIPE, SIG_IGN);
+    signal(SIGINT, [](int) { g_stop = true; });
+    signal(SIGTERM, [](int) { g_stop = true; });
+    const bool v6 = bind_host.find(':') != std::string::npos;
+    const int ls = socket(v6 ? AF_INET6 : AF_INET, SOCK_STREAM, 0);
+    if (ls < 0) usage((std::string("socket: ") + std::strerror(errno)).c_str());
+    const int one = 1;
+    setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    sockaddr_storage addr{};
+    socklen_t alen;
+    if (v6) {
+        auto* a6 = (sockaddr_in6*)&addr;
+        a6->sin6_family = AF_INET6;
+        a6->sin6_port = htons((uint16_t)cfg.port);
+        if (inet_pton(AF_INET6, bind_host.c_str(), &a6->sin6_addr) != 1) usage("bad bind address");
+        alen = sizeof *a6;
+    } else {
+        auto* a4 = (sockaddr_in*)&addr;
+        a4->sin_family = AF_INET;
+        a4->sin_port = htons((uint16_t)cfg.port);
+        if (inet_pton(AF_INET, bind_host.c_str(), &a4->sin_addr) != 1) usage("bad bind address (a numeric address, or --insecure-local with a loopback name)");
+        alen = sizeof *a4;
+    }
+    if (bind(ls, (sockaddr*)&addr, alen) != 0 || listen(ls, 128) != 0) usage((std::string("bind: ") + std::strerror(errno)).c_str());
+    std::fprintf(stderr, "carthage-server: serving %s on %s:%d (%s)\n", cfg.model_id.c_str(), bind_host.c_str(), cfg.port,
+                 fake.empty() ? "native engine" : "fake engine");
+    std::thread engine([srv] { srv->engine_loop(); });
+    while (!g_stop) {
+        pollfd p{ls, POLLIN, 0};
+        if (poll(&p, 1, 200) <= 0) continue;
+        sockaddr_storage peer{};
+        socklen_t plen = sizeof peer;
+        const int fd = accept(ls, (sockaddr*)&peer, &plen);
+        if (fd < 0) continue;
+        char pbuf[INET6_ADDRSTRLEN] = {0};
+        if (peer.ss_family == AF_INET) inet_ntop(AF_INET, &((sockaddr_in*)&peer)->sin_addr, pbuf, sizeof pbuf);
+        else inet_ntop(AF_INET6, &((sockaddr_in6*)&peer)->sin6_addr, pbuf, sizeof pbuf);
+        timeval tv{30, 0};
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+        if (srv->connections >= 64) {
+            respond_err(fd, Err{503, "too many connections", "server_error", "", "", {{"Retry-After", "1"}}});
+            close(fd);
+            continue;
+        }
+        ++srv->connections;
+        try {
+            std::thread([srv, fd, peer_s = std::string(pbuf)] {
+                handle(*srv, fd, peer_s);
+                shutdown(fd, SHUT_WR);
+                close(fd);
+                --srv->connections;
+            }).detach();
+        } catch (const std::system_error&) {  // no thread to be had: this client is turned away, the server goes on
+            --srv->connections;
+            respond_err(fd, Err{503, "server overloaded", "server_error", "", "", {{"Retry-After", "1"}}});
+            close(fd);
+        }
+    }
+    // shutdown: stop accepting, let the engine finish its queue, give live connections the request deadline to end,
+    // then leave without running destructors a still-running thread could race (the threads share the server anyway)
+    close(ls);
+    srv->q_cv.notify_all();
+    engine.join();
+    for (int i = 0; i < 350 && srv->connections > 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    std::fflush(nullptr);
+    std::_Exit(0);
+}
