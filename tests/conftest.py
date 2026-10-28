@@ -46,12 +46,16 @@ def make_engine():
         torch.cuda.empty_cache()
 
 
-@pytest.fixture(autouse=True)
-def _restore_openmp_env():
-    """In-process engines apply OpenMP settings to os.environ (runtime.hw.apply_omp); restore them after each test so
-    a later subprocess starts clean."""
-    saved = {k: v for k, v in os.environ.items() if k.startswith(("OMP_", "GOMP_"))}
+def _restored_env():
+    saved = dict(os.environ)
     yield
-    for k in [k for k in os.environ if k.startswith(("OMP_", "GOMP_"))]:
+    for k in [k for k in os.environ if k not in saved]:
         del os.environ[k]
     os.environ.update(saved)
+
+
+# In-process engines write os.environ (runtime.hw.apply_omp's OpenMP settings; NativeDense's accepted CARTHAGE_* flags,
+# often from a module-scoped fixture; the carthage_lib bench adapter): restore the whole environment after each test and
+# after each module, so a later subprocess starts clean.
+_restore_env_module = pytest.fixture(autouse=True, scope="module")(_restored_env)
+_restore_env = pytest.fixture(autouse=True)(_restored_env)
