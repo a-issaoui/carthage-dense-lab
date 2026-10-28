@@ -16,8 +16,9 @@ disposition), and results go to [RESEARCH_LOG.md](RESEARCH_LOG.md) or a report.
 ([INFERENCE_ONLY_SCOPE.md](INFERENCE_ONLY_SCOPE.md)): calibration-only PTQ and static transforms folded into weights
 are allowed; training, fine-tuning, distillation, learned draft heads and pretrained draft models are not.
 
-**Frozen (kept compiling and tested, not developed):** MoE, MLA, Mamba / hybrid models, CPU-resident layers and
-expert offload, BPTS, the historical planner / cost-model / economics programme, the C++ HTTP daemon prototype.
+**Frozen (kept compiling and tested, not developed):** MoE, MLA, Mamba / hybrid models, MoE expert offload, the
+historical planner / cost-model / economics programme, the C++ HTTP daemon prototype. Dense models larger than VRAM
+(CPU-resident weight planes, BPTS) are Track L (unfrozen 2026-10-28).
 
 **The dense engine is complete when:**
 1. **Models:** at least eight dense models from at least five families each have a full baseline row at matched
@@ -308,6 +309,49 @@ Q5_K_M for four. Not on disk: Llama-3.2-3B, SmolLM2-1.7B. Disk is the constraint
   (no `-march=native` in release builds); time-to-ready measured (host layout conversion dominated load
   historically: 8.7 s -> 1.7 s after a fix); V5 drift sentinel PASS on a clean machine.
 
+## 8b. Track L — large dense models (GPU + CPU) and long context
+
+Added 2026-10-28 at the user's direction. Dense only: the historical MoE / MLA offload stays frozen. Source:
+`gpu:docs/BPTS_NATIVE.md` and `gpu:results/step5/PREREG_{LC1,O8,R7b3,R7b2p,CS1,O18A,O18B,PFB,PFC,AG1PC,AG1KVQ,WD1}.md`
+(read-only). Historical numbers below are imports to reproduce, never claims of this repository.
+
+Measured there on this GTX 1650, Qwen2.5-7B (GPTQ + Hadamard W4, WikiText-2 ppl 6.896 vs Q4_K_M 6.928): the BPTS
+engine (3 high bit-planes in VRAM, the low plane in pinned RAM, the 3-bit model as its own exact draft, the CPU adding
+the low-bit residual at verify) decoded **24.16 tok/s vs llama.cpp 10.56** (`-ngl 20`, certified LC1, ratio 2.29),
+28.9 tok/s in the last uncertified build, TTFT 1.58 s vs 5.65 s at 512 tokens, peak 3,334 MiB, 0.82 GB pinned RAM,
+4.9 GiB file. Single-channel DDR4 (14.5-21 GB/s) is the CPU-side limit; a second DIMM was priced as the largest
+remaining lever (hardware, the user's call).
+
+- **L1. Port the 7B BPTS engine** (`gpu:native/bpts.cu`, `engine_bpts.cu`, `capi_bpts.cpp`, `bpts_main.cpp`,
+  `tools/convert_bpts.py`, `runtime/native_bpts.py`) with only its kept features: pipelined drafting (depth 2),
+  zero-copy residual, 6 threads on physical cores, CS1 (fp16 group scales in the residual, +6.3%, byte-identical),
+  draft gating `tau 0.4` (R7b2p, x1.042), exact speculative sampling (chi-square tested), multi-user batched
+  drafting, the 240 MB low-plane cache, PF-B prefill attention, O18a / O18b split-context and shared-K/V verify
+  attention, AG1-PC prompt-prefix reuse (256-row aligned; TTFT 9.38 -> 2.23 s). Not ported (measured dead ends):
+  PCIe layer streaming, fitted low bit, LS1 layer-skip, DE1a, EAGLE-3, the Python layer-streaming path. Gates: the
+  port reproduces the historical outputs token for token; speculative = plain greedy; V-track determinism cells;
+  perplexity and GSM8K D at the section 3 rules against llama.cpp Q4_K_M 7B; speed against llama.cpp with **both**
+  sides tuned (ngl and thread sweep on llama.cpp first: the historical tuning was one-sided, `gpu:docs/FOUND_ISSUES.md`
+  H3), same prompts and templates (an early 1.52x compared chat-templated against raw prompts). RAM / disk budget
+  stated before the conversion (the 7B checkpoint and a 4.9 GiB artifact).
+- **L2. 7B prefill and TTFT:** PF-B, prefix reuse in the server (P4), then the qgemm2 headroom (PF2 priced <= ~8%).
+- **L3. Max-VRAM profile** (opt-in, never default): a 460 MB low-plane cache gave +7.7% (24.61 tok/s) at 3,606 MiB,
+  above this repo's 3,400 MiB cap; shipped only as a labelled profile once the cap policy names it.
+- **L4. Contexts beyond 4,096:** today's artifacts store RoPE tables for at most 4,096 positions (re-convert with
+  `--max-len`; Qwen3-0.6B is trained to 32K, Qwen2.5-7B to 32K). Memory first, calculated: Qwen3-0.6B fp16 KV is
+  ~112 KiB / token (32K = 3.6 GB: does not fit), int8 K + V ~56 KiB (32K ~1.8 GB: fits beside 0.5 GB of weights), so
+  S3 (per-channel int8 K, KIVI-style, sink rows fp16) is the enabler; Qwen2.5-7B fp16 KV is ~56 KiB / token with
+  ~66 MB VRAM headroom, so each 240 MB of low-plane cache given up buys ~4.3K tokens (a measured trade-off curve, not a
+  guess). Long-context decode attention as split-context (flash-decoding) in the dense engine (O18a's pattern; the
+  dense O18d A/B never produced a result). Gates: needle / passkey retrieval and long-document perplexity at 8K /
+  16K / 32K against llama.cpp at the same context, plus the GSM8K and perplexity rules for the KV format. Lessons kept:
+  per-token int8 K failed on Qwen2.5 (k_proj bias outlier channels up to 414; top-1 96.2%), a whole KV cache in host
+  memory is far slower (1K: 24.96 -> 9.95 tok/s; TTFT x17), KV quality bounds are relative to the engine's own fp16
+  noise floor (mean |d| 0.0255, top-1 98.45%), and windowed draft attention lost acceptance (WD1 closed).
+- **L5. KV beyond VRAM, priced first:** a hot window plus attention sinks on the GPU and cold KV in pinned host memory
+  read by the attention kernel (not the rejected whole-cache-on-host design); only if L4's measured memory curve
+  shows a context the users need that int8 KV cannot hold.
+
 ## 9. Track H — other GPUs
 
 Run `gpu:tools/hwscan.py --check` (hard-coded SM counts, VRAM caps, clocks, `sm_75`, paths) as the first gate; follow
@@ -323,8 +367,8 @@ DP4A path kept for single-row decode.
 | 1 | Q2 tiers for Qwen3-0.6B; S2; S6 lookup | C5 / C6 rows in the baseline table; lookup measured and shipped opt-in |
 | 2 | R1 (first), P1, P2, R2a, P7 (single-slot hardening, on both servers), M0 | native tokenizer token-exact; single-slot OpenAI server, Python reference and `carthage-server`, both passing hardening; serving needs no PyTorch; Qwen2.5-1.5B / 3B rows at ≤ Q4_K_M quality |
 | 3 | P3, P4, P6, R2b, P8; S5 | continuous batching in `carthage-server`, measured against llama-server and vLLM under load |
-| 4 | V4, Q5, M1 (first four models), M2 | autoquant tiers and full rows for four more dense models |
-| 5 | Q3, Q4, S3, S4, P5; M1 (remaining) | each research item shipped or closed with a written result; eight models |
+| 4 | V4, Q5, M1 (first four models), M2; L1, L2 | autoquant tiers and full rows for four more dense models; Qwen2.5-7B on GPU + CPU with a full row against llama.cpp |
+| 5 | Q3, Q4, S3, S4, P5; M1 (remaining); L3, L4, L5 | each research item shipped or closed with a written result; eight models; 8K-32K contexts gated |
 | 6 | M3, M4, M5, R3, V5 (full), P7 rerun | `carthage run` from a clean machine, no Python at serving time (conversion included) |
 | 7 | H | rows on another GPU generation |
 
@@ -370,3 +414,5 @@ Phases 0-1 are mostly GPU time (gates take hours); engineering for the next phas
 | 2026-10-28 | Q2 Q8_0-class candidate `w8gh` (all W8 g128 + Hadamard, 8.125 bpw vs Q8_0's 8.50; layer 2's down and the tied head GPTQ-calibrated: `tools/patch_w8_cbin.py`, symmetric W8 in `scripts/gptq_v2.py`). Layer 2's down projection (Qwen3's attention-sink activation) held all of round-to-nearest W8's loss. Perplexity −0.03% vs fp32, at or below Q8_0 on test and held-out text; GSM8K D −1.1 [−3.6, +1.3] misses the −3.0 rule: **not claimed**. 1.84x Q8_0's decode, 4.8x lower TTFT | `reports/baselines/RESULTS.md` |
 | 2026-10-28 | Order changed at the user's direction: serving without PyTorch moves from Phase 6 to Phases 2-3. R1 (native tokenizer and templates) is Phase 2's first item; R2 splits into R2a (single-slot `carthage-server`, Phase 2, beside the Python reference server) and R2b (on P3's scheduler, Phase 3). The inference binary and `libcarthage_dense.so` already link no PyTorch or Python; offline tools (GPTQ, simulator, reference engine) stay in Python, and the PyTorch-free converter (M3) stays in Phase 6 | `docs/ROADMAP.md` section 10 |
 | 2026-10-28 | Q2 **C4 claimed: `c4a5` at or below llama.cpp Q4_K_M** (GATES amendment 2026-10-28, recipe preregistered before the artifact; held-out text required): every layer W5 g64 act-order + MSE GPTQ with the default's W4 g256 head, 5.14 matmul bpw vs Q4_K_M's 5.24. Δ NLL −0.027 [−0.039, −0.015] test, −0.021 [−0.032, −0.009] held-out, GSM8K D **+4.7 [+1.0, +8.4]**; 1.79x Q4_K_M's decode at 512 (271.6 vs 152.1 tok/s), 4.6x lower TTFT. `cbin_sim` reads W5 / W6; `run.py` attributes engine processes shorter than its 1 s GPU poll | `reports/baselines/RESULTS.md` |
+| 2026-10-28 | Track L added at the user's direction: large dense models on GPU + CPU (L1 port of the historical 7B BPTS engine, 24.16 vs 10.56 tok/s against llama.cpp there, with its kept features only) and contexts beyond 4,096 (L4: re-converted RoPE tables, int8 per-channel K via S3, split-context attention; L5 host KV priced first). L1 / L2 in Phase 4, L3-L5 in Phase 5; the dead ends found there are listed so they are not repeated | `docs/ROADMAP.md` section 8b |
+| 2026-10-28 | Speed matrix single-user and batch cells complete for the claimed tiers (`bench/baselines/speed_matrix.sh`): 128-token prompts (`w128`), sampled decode at 512 (`w1s`, T 0.7 / top-p 0.9; Carthage through the C library, `adapter_carthage_lib`), TTFT at 128 / 512 / 2,048 / 4,096, Q5_K_M / Q8_0 batches. Every cell a WIN: `c4a5` vs Q4_K_M 1.77-2.01x decode, 1.90x sampled, 2.7-3.2x batched, TTFT 3.7-12.5x lower; `all6h6` vs Q5_K_M 1.58-1.87x, 1.73x sampled. Under-load cells (P8) open, so "faster" is not claimed yet. CPU sampler made draw-identical and faster (parallel exp terms, sorted head): sampled decode x1.20-1.26; release gate PASS | `reports/baselines/RESULTS.md` |
