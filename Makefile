@@ -81,7 +81,7 @@ build/libcarthage_dense.so: native/capi_dense.cpp native/sampling.h $(ENGINE_SRC
 
 build/test_sampling: native/test_sampling.cpp native/sampling.h
 	mkdir -p build
-	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/test_sampling.cpp
+	$(CXX) -O2 $(HOST_WARN) -fopenmp -std=c++17 -o $@ native/test_sampling.cpp  # -fopenmp: the parallel exp path is the one tested
 
 build/test_json: native/test_json.cpp native/json.h
 	mkdir -p build
@@ -271,7 +271,7 @@ lint-cpp:
 
 build/asan/%: native/%.cpp native/sampling.h native/json.h Makefile
 	mkdir -p build/asan
-	$(CXX) $(ASAN_FLAGS) -o $@ $<
+	$(CXX) $(ASAN_FLAGS) -fopenmp -o $@ $<  # -fopenmp: sampling.h parallelises its exp terms
 
 asan: $(ASAN_TESTS)
 	for t in $(ASAN_TESTS); do ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $$t > $$t.log 2>&1 \

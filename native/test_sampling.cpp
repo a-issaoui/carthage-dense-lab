@@ -1,6 +1,7 @@
 // CPU tests of native/sampling.h (results/step5/PREREG_EC1.md acceptance 4). Exit 0 iff every check passes.
 #include "sampling.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -41,6 +42,34 @@ int main() {
         CHECK(same && draws == 2400, "workspace sampler reproduces nucleus() draws exactly (2400 draws)");
         const float nanrow[3] = {NAN, 1.f, 2.f};
         CHECK(argmax_logits(nanrow, 3) == 2, "greedy argmax never selects NaN (device rule)");
+    }
+    {  // at the real vocabulary size: the sorted-head path (peaked rows) and the general search (flat rows) both match
+        const int V = 151936;
+        std::vector<float> lg(V);
+        uint64_t s = 7;
+        auto next = [&] { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return s; };
+        SampleWorkspace w;
+        bool same = true;
+        int draws = 0, head_rows = 0, general_rows = 0;
+        const float temps[] = {0.3f, 0.7f, 1.f, 1.5f, 4.f};
+        const float tops[] = {0.5f, 0.9f, 0.95f, 0.999f};
+        for (int trial = 0; trial < 20; ++trial) {
+            const float spread = trial % 4 == 3 ? 0.2f : 3.f;  // every 4th row nearly flat: the head is not enough
+            for (auto& x : lg) x = spread * ((float)(next() % 20001) - 10000.f) / 10000.f;
+            for (int k = 0; k < 30; ++k) lg[next() % V] = 12.f + (float)(next() % 100) / 10.f;  // a few strong tokens
+            if (trial % 5 == 0) for (int k = 0; k < 50; ++k) lg[next() % V] = lg[next() % V];  // exact ties
+            const float T = temps[trial % 5], tp = tops[trial % 4];
+            float mx = lg[0];
+            for (float x : lg) mx = std::max(mx, x);
+            double z = 0, head = 0;
+            for (float x : lg) { const float e = std::exp((x - mx) / T); z += e; if (e >= 1e-3f) head += e; }
+            (head >= tp * z ? head_rows : general_rows) += 1;
+            Rng a(trial), b(trial);
+            for (int k = 0; k < 10; ++k, ++draws)
+                same &= sample_token(lg.data(), V, T, tp, a, w) == sample_reference(lg.data(), V, T, tp, b);
+        }
+        CHECK(same && draws == 200 && head_rows > 0 && general_rows > 0,
+              "V 151936: sorted-head and general paths both reproduce nucleus() draws exactly");
     }
     // 5-way known distribution: logits = log(p)
     const std::vector<double> P = {0.4, 0.3, 0.15, 0.1, 0.05};
