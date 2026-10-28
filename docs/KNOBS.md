@@ -23,6 +23,7 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | --- | --- | --- | --- |
 | `CARTHAGE_AS1` | `1` | split long-context one-row decode attention (pos >= 1024), byte-identical; 0 disables | `native/engine.h` |
 | `CARTHAGE_ATT_QFUSE` | `1` | one-row decode attention + O-projection quantizer in one launch | `native/engine.h` |
+| `CARTHAGE_CACHECFG` | `1` | CS2: the one-row decode kernels prefer the larger shared-memory carveout (byte-identical; decode +0.5% at 128-512 context); 0 = driver default, A/B only | `kernels/carthage_carveout.cuh` |
 | `CARTHAGE_F2` | `abc` | small fusions: a = silu_mul+quant, b = residual add + next norm, c = q/k norm + RoPE; 0 = none | `native/engine.h` |
 | `CARTHAGE_FUSE_NQ` | `1` | RMSNorm + activation quantization in one launch | `native/engine.h` |
 | `CARTHAGE_GEMV` | `2` | GEMV generation: 1 = original one-column kernel (disables pair/fused paths), 2 = default, 4 = NC4 for 4 < M <= 8 | `kernels/carthage_qlinear.cu` |

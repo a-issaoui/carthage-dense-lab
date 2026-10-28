@@ -20,6 +20,7 @@
 
 #include "carthage_quant_chunk.cuh"  // U06d-1 (decode_attention_kv1_quant_kernel only)
 #include "carthage_kv8.cuh"
+#include "carthage_carveout.cuh"  // CS2: the one-row decode kernel prefers the shared carveout
 
 #define ATT_WARPS 8
 #define ATT_MAX_D 256
@@ -720,8 +721,13 @@ bool launch_decode_attention_kv1_quant(const __half* q, const __half* k, const _
                                        cudaStream_t st) {
     if (M != 1 || D != 128) return false;
     dim3 grid(H, M), block(32 * ATT_WARPS);
-    if (rot) decode_attention_kv1_quant_kernel<4, 4, true><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, window, softcap);
-    else decode_attention_kv1_quant_kernel<4, 4, false><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, window, softcap);
+    if (rot) {
+        CS2_ONCE(decode_attention_kv1_quant_kernel<4, 4, true>);
+        decode_attention_kv1_quant_kernel<4, 4, true><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, window, softcap);
+    } else {
+        CS2_ONCE(decode_attention_kv1_quant_kernel<4, 4, false>);
+        decode_attention_kv1_quant_kernel<4, 4, false><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, window, softcap);
+    }
     return true;
 }
 

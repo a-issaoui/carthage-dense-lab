@@ -23,6 +23,7 @@
 
 #define QCHUNK 64  // asum granularity; group must be a multiple of this
 #include "carthage_kv8.cuh"  // TRW1: the KV8 writer row helpers
+#include "carthage_carveout.cuh"  // CS2: decode kernels prefer the shared carveout
 #include "carthage_quant_chunk.cuh"  // the fused GEMV tails issue their chunks as NQ_ILV does (resnorm_tail_quant)
 
 static int checked_device_sms() {
@@ -682,14 +683,17 @@ bool launch_qlinear_head_argmax(int bits, const int32_t* a, const float* xs, con
     if ((bits != 4 && bits != 8) || group <= 0 || K % group || group % QCHUNK || blocks < 1 || blocks > 4096 || !pv ||
         !pi || !out || !ticket)
         return false;
-    if (bits == 4)
+    if (bits == 4) {
+        CS2_ONCE(qgemv2_head_argmax_kernel<nc, GEMV_KS, 4>);
         qgemv2_head_argmax_kernel<nc, GEMV_KS, 4><<<blocks, dim3(32, GEMV_KS), 0, st>>>(a, xs, asum, qw, scales, offsets,
                                                                                     bias, y, N, K, group, pv, pi, out,
                                                                                     ticket);
-    else
+    } else {
+        CS2_ONCE(qgemv2_head_argmax_kernel<nc, GEMV_KS, 8>);
         qgemv2_head_argmax_kernel<nc, GEMV_KS, 8><<<blocks, dim3(32, GEMV_KS), 0, st>>>(a, xs, asum, qw, scales, offsets,
                                                                                     bias, y, N, K, group, pv, pi, out,
                                                                                     ticket);
+    }
     return true;
 }
 
@@ -873,8 +877,9 @@ bool launch_qlinear_resnorm_quant(int bits, const int32_t* a, const float* xs, c
         static const bool nc1_on = [] { const char* e = std::getenv("CARTHAGE_GEMV_NC1"); return !(e && !strcmp(e, "0")); }();
         const int nc = nc1_on && (N + 63) / 64 < 2 * sms ? 1 : 2;  // launch_qlinear's M == 1 rule
         const dim3 gblock(32, GEMV_KS), ggrid((N + 32 * nc - 1) / (32 * nc));
-#define RG(R, P, B, C) qgemv2_resnorm_quant_gen_kernel<R, P, B, C><<<ggrid, gblock, 0, st>>>(a, xs, asum, qw, scales, \
-            offsets, bias, y, N, K, group, x, nw, h, ao, xso, aso, eps, ticket)
+#define RG(R, P, B, C) do { CS2_ONCE(qgemv2_resnorm_quant_gen_kernel<R, P, B, C>); \
+            qgemv2_resnorm_quant_gen_kernel<R, P, B, C><<<ggrid, gblock, 0, st>>>(a, xs, asum, qw, scales, \
+            offsets, bias, y, N, K, group, x, nw, h, ao, xso, aso, eps, ticket); } while (0)
 #define RGN(P) { if (bits == 4) { if (nc == 1) { if (rot) RG(true, P, 4, 1); else RG(false, P, 4, 1); } \
                                   else { if (rot) RG(true, P, 4, 2); else RG(false, P, 4, 2); } } \
                  else { if (nc == 1) { if (rot) RG(true, P, 8, 1); else RG(false, P, 8, 1); } \
@@ -885,12 +890,15 @@ bool launch_qlinear_resnorm_quant(int bits, const int32_t* a, const float* xs, c
         return true;
     }
     const dim3 block(32, GEMV_KS), grid((N + 31) / 32);
-    if (rot)
+    if (rot) {
+        CS2_ONCE(qgemv2_resnorm_quant_kernel<true>);
         qgemv2_resnorm_quant_kernel<true><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, K, group,
                                                                   x, nw, h, ao, xso, aso, eps, ticket);
-    else
+    } else {
+        CS2_ONCE(qgemv2_resnorm_quant_kernel<false>);
         qgemv2_resnorm_quant_kernel<false><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, K, group,
                                                                    x, nw, h, ao, xso, aso, eps, ticket);
+    }
     return true;
 }
 
@@ -1353,8 +1361,9 @@ bool launch_qlinear_pair_silu_quant(int bits1, int bits2, const int32_t* a, cons
     if (nc != 1 && nc != 2) return false;
     const int cb = 32 * nc;
     dim3 block(32, GEMV_KS), grid((N1 + cb - 1) / cb + (N2 + cb - 1) / cb);
-#define QS(B, NCV, R) qgemv2_pair_silu_quant_kernel<B, NCV, R><<<grid, block, 0, st>>>(a, xs, asum, qw1, sc1, of1, b1, y1, N1, K, group, \
-                          qw2, sc2, of2, b2, y2, N2, m, a2, xs2, asum2, cnt)
+#define QS(B, NCV, R) do { CS2_ONCE(qgemv2_pair_silu_quant_kernel<B, NCV, R>); \
+                          qgemv2_pair_silu_quant_kernel<B, NCV, R><<<grid, block, 0, st>>>(a, xs, asum, qw1, sc1, of1, b1, y1, N1, K, group, \
+                          qw2, sc2, of2, b2, y2, N2, m, a2, xs2, asum2, cnt); } while (0)
     if (bits == 4) { if (nc == 1) { if (rot) QS(4, 1, true); else QS(4, 1, false); } else { if (rot) QS(4, 2, true); else QS(4, 2, false); } }
     else           { if (nc == 1) { if (rot) QS(8, 1, true); else QS(8, 1, false); } else { if (rot) QS(8, 2, true); else QS(8, 2, false); } }
 #undef QS
@@ -1546,9 +1555,10 @@ bool launch_qlinear_tri_rope(int bits1, int bits2, int bits3, const int32_t* a, 
     // INT8 V: the V blocks run first, so their quantising tails overlap the q / k GEMV instead of ending the launch
     // (KV8V at context 128: x1.010 paired); the FP16 V copy has no tail and keeps q, k, v order (V first: x0.996)
     const int vfirst = kmode != 0;
-#define TRW(B, NM, KMD) qgemv2_tri_rope_kernel<B, NM, KMD><<<grid, block, 0, st>>>(a, xs, asum, qw1, sc1, of1, b1, y1, \
+#define TRW(B, NM, KMD) do { CS2_ONCE(qgemv2_tri_rope_kernel<B, NM, KMD>); \
+        qgemv2_tri_rope_kernel<B, NM, KMD><<<grid, block, 0, st>>>(a, xs, asum, qw1, sc1, of1, b1, y1, \
         N1, qw2, sc2, of2, b2, y2, N2, qw3, sc3, of3, b3, y3, N3, K1, g1, qn, kn, eps, cosT, sinT, slot, pos, qo, kc, vc, \
-        ksc, vsc, H, KVH, D, L, cnt, vfirst)
+        ksc, vsc, H, KVH, D, L, cnt, vfirst); } while (0)
 #define TRWK(B, NM) { if (kmode == 0) TRW(B, NM, 0); else if (kmode == 1) TRW(B, NM, 1); else TRW(B, NM, 2); }
 #define TRWN(B) { if (qn) TRWK(B, true) else TRWK(B, false) }
     if (bits3 == 4) TRWN(4) else TRWN(8)
