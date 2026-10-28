@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cerrno>
 #include <climits>
+#include <limits>
 #include <cstdlib>
 #include <map>
 #include <memory>
@@ -95,12 +96,43 @@ class Parser {
         if (t_.compare(p_, 4, "true") == 0) { p_ += 4; v.kind = Value::Bool; v.b = true; return v; }
         if (t_.compare(p_, 5, "false") == 0) { p_ += 5; v.kind = Value::Bool; return v; }
         if (t_.compare(p_, 4, "null") == 0) { p_ += 4; return v; }
+        // RFC 8259 numbers, plus Python json's NaN / Infinity / -Infinity (json.dumps writes them: .cbin headers carry
+        // Infinity); strtod alone also took "nan", "inf", "0x1p3", "+1", ".5"
+        for (const char* special : {"NaN", "Infinity", "-Infinity"}) {
+            const size_t len = std::char_traits<char>::length(special);
+            if (t_.compare(p_, len, special) == 0) {
+                p_ += len;
+                v.kind = Value::Num;
+                v.num = special[0] == 'N' ? std::numeric_limits<double>::quiet_NaN()
+                                          : (special[0] == '-' ? -1 : 1) * std::numeric_limits<double>::infinity();
+                return v;
+            }
+        }
+        {
+            size_t k = p_;
+            if (k < t_.size() && t_[k] == '-') ++k;
+            if (k >= t_.size() || !std::isdigit((unsigned char)t_[k])) fail("bad value");
+            if (t_[k] == '0' && k + 1 < t_.size() && std::isdigit((unsigned char)t_[k + 1])) fail("bad number");
+            while (k < t_.size() && std::isdigit((unsigned char)t_[k])) ++k;
+            if (k < t_.size() && t_[k] == '.') {
+                ++k;
+                if (k >= t_.size() || !std::isdigit((unsigned char)t_[k])) fail("bad number");
+                while (k < t_.size() && std::isdigit((unsigned char)t_[k])) ++k;
+            }
+            if (k < t_.size() && (t_[k] == 'e' || t_[k] == 'E')) {
+                ++k;
+                if (k < t_.size() && (t_[k] == '+' || t_[k] == '-')) ++k;
+                if (k >= t_.size() || !std::isdigit((unsigned char)t_[k])) fail("bad number");
+                while (k < t_.size() && std::isdigit((unsigned char)t_[k])) ++k;
+            }
+        }
         char* end = nullptr;
         v.num = std::strtod(t_.c_str() + p_, &end);
         if (end == t_.c_str() + p_) fail("bad value");
         v.kind = Value::Num;
         const size_t q = end - t_.c_str();
-        v.is_int = t_.find_first_of(".eE", p_) >= q;
+        v.is_int = true;  // within the number's own characters (a search to the end of the text was quadratic)
+        for (size_t k = p_; k < q; ++k) if (t_[k] == '.' || t_[k] == 'e' || t_[k] == 'E') v.is_int = false;
         if (v.is_int) {  // the exact integer, not its double (2^53 + 1 must stay itself)
             errno = 0;
             char* ie = nullptr;
@@ -151,12 +183,36 @@ class Parser {
                         }
                         break;
                     }
-                    default: out += e;
+                    case '"': case '\\': case '/': out += e; break;
+                    default: fail("bad escape");  // RFC 8259: only these escapes
                 }
-            } else out += c;
+            } else {
+                if ((unsigned char)c < 0x20) fail("raw control character in a string");  // RFC 8259
+                out += c;
+            }
         }
         expect('"');
+        if (!valid_utf8(out)) fail("string is not valid UTF-8");
         return out;
+    }
+    static bool valid_utf8(const std::string& s) {  // strict: no overlongs, surrogates or code points past U+10FFFF
+        for (size_t i = 0; i < s.size();) {
+            const unsigned char c = (unsigned char)s[i];
+            size_t n;
+            unsigned char lo = 0x80, hi = 0xBF;
+            if (c < 0x80) { ++i; continue; }
+            if (c >= 0xC2 && c <= 0xDF) n = 2;
+            else if (c >= 0xE0 && c <= 0xEF) { n = 3; if (c == 0xE0) lo = 0xA0; if (c == 0xED) hi = 0x9F; }
+            else if (c >= 0xF0 && c <= 0xF4) { n = 4; if (c == 0xF0) lo = 0x90; if (c == 0xF4) hi = 0x8F; }
+            else return false;
+            if (i + n > s.size()) return false;
+            for (size_t k = 1; k < n; ++k) {
+                const unsigned char x = (unsigned char)s[i + k];
+                if (k == 1 ? (x < lo || x > hi) : (x < 0x80 || x > 0xBF)) return false;
+            }
+            i += n;
+        }
+        return true;
     }
 };
 

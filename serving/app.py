@@ -106,13 +106,13 @@ def _err_body(message: str, type_: str, param: Optional[str] = None, code: Optio
 # ---- request schemas (unknown fields are refused: a silently ignored option would change what the client gets)
 
 class Part(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", strict=True)  # JSON types only, as carthage-server (no "0.5" -> 0.5)
     type: str
     text: Optional[str] = None
 
 
 class Message(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", strict=True)  # JSON types only, as carthage-server (no "0.5" -> 0.5)
     role: str
     content: Union[str, List[Part]]
     name: Optional[str] = None
@@ -149,7 +149,7 @@ UNSUPPORTED = {  # option: (value meaning "not used", where it lands)
 
 
 class Sampling(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", strict=True)  # JSON types only, as carthage-server (no "0.5" -> 0.5)
     model: str
     max_tokens: Optional[int] = Field(None, ge=1)
     max_completion_tokens: Optional[int] = Field(None, ge=1)
@@ -348,7 +348,9 @@ class Server:
         return {"ids": ids, "max_new": max_new, "seed": seed, "stops": req.stops(), "n": req.n,
                 "top_logprobs": req.top_logprobs_n(),  # type: ignore[attr-defined]  (both request kinds define it)
                 "sampling": {"temperature": float(pick("temperature", 1.0)), "top_p": float(pick("top_p", 1.0)),
-                             "top_k": int(pick("top_k", 0)), "min_p": float(pick("min_p", 0.0)),
+                             # top_k >= the vocabulary keeps every token: no cut (and no c_int overflow)
+                             "top_k": 0 if pick("top_k", 0) >= V else int(pick("top_k", 0)),
+                             "min_p": float(pick("min_p", 0.0)),
                              "repetition_penalty": float(pick("repetition_penalty", 1.0)),
                              "presence_penalty": float(pick("presence_penalty", 0.0)),
                              "frequency_penalty": float(pick("frequency_penalty", 0.0)), "logit_bias": bias}}
@@ -440,7 +442,8 @@ class Server:
         del lps[state["sent"]:]  # a stop string's tokens are not part of the answer
         finish = "stop" if state["stop"] or stats.get("finish") == "stop" else "length"
         self.m_tokens.inc(n)
-        self.m_prompt.inc(len(params["ids"]))
+        if params.get("choice", 0) == 0:  # the prompt once per request, not per choice
+            self.m_prompt.inc(len(params["ids"]))
         if state["first"] is not None:
             self.m_ttft.observe(state["first"])
         return _Result("".join(parts), len(params["ids"]), n, finish, state["first"] or 0.0, time.perf_counter() - t0,
@@ -535,7 +538,7 @@ def create_app(cfg: ServerConfig, backend: Backend, tok: Tokenizer) -> "Guard":
             except (ValueError, UnicodeEncodeError) as e:  # a refused template / text
                 raise APIError(400, str(e), param="messages" if kind == "chat" else "prompt") from None
             params = srv.prepare(req, ids)
-            choices = [dict(params, seed=params["seed"] + i) for i in range(params["n"])]  # < 2^63 + max_n: fits u64
+            choices = [dict(params, seed=params["seed"] + i, choice=i) for i in range(params["n"])]  # seed: fits u64
             rid = ("chatcmpl-" if kind == "chat" else "cmpl-") + uuid.uuid4().hex[:24]
             created = int(time.time())
             obj = "chat.completion.chunk" if kind == "chat" else "text_completion"
