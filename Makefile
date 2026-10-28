@@ -70,12 +70,13 @@ build/carthage-native-debug: native/carthage_native.cpp $(ENGINE_SRCS) $(MODEL_K
 	$(NATIVE_NVCC) -DCARTHAGE_DEBUG_LAUNCH -Xcompiler -fopenmp -o $@ native/carthage_native.cpp $(ENGINE_SRCS) \
 		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp
 
-build/libcarthage_dense.so: native/capi_dense.cpp native/sampling.h $(ENGINE_SRCS) $(MODEL_KERNELS) \
+build/libcarthage_dense.so: native/capi_dense.cpp native/capi_tokenizer.cpp native/sampling.h native/tokenizer.h \
+	native/chat_template.h native/unicode_tables.h $(ENGINE_SRCS) $(MODEL_KERNELS) \
 	$(NE1_KERNELS) build/cpu_moe_pic.o $(ENGINE_DEPS) | check-arch
 	@python3 tools/measuring_lock.py check
 	mkdir -p build
 	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^
-	$(NATIVE_NVCC) -shared -Xcompiler -fPIC,-fopenmp -o $@ native/capi_dense.cpp $(ENGINE_SRCS) \
+	$(NATIVE_NVCC) -shared -Xcompiler -fPIC,-fopenmp -o $@ native/capi_dense.cpp native/capi_tokenizer.cpp $(ENGINE_SRCS) \
 		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp
 	python3 tools/src_stamp.py commit $@
 
