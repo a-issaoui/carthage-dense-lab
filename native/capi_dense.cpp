@@ -145,7 +145,7 @@ void check_args(Dense& d, const int32_t* prompt, int n, int max_new) {
 extern "C" {
 
 // ABI version: runtime/native_dense.py refuses a library whose version differs (Codex EC1 plan #12). 2: EC1 v1 reuse.
-int cdense_abi_version() { return 6; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts)
+int cdense_abi_version() { return 7; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp)
 
 // v0: one slot, dense models only (no expert placement knob; Codex EC1 plan #15). err: NUL-terminated, may be null.
 void* cdense_create(const char* path, int max_len, char* err, int errlen) {
