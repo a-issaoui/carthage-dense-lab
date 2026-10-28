@@ -60,6 +60,7 @@ def clean_up_tokenization(s: str) -> str:
 class NativeTokenizer:
     def __init__(self, model_dir: str):
         """model_dir holds tokenizer.json and, optionally, tokenizer_config.json (chat template, special tokens)."""
+        self._h = None  # set before anything can fail: close() / __del__ must work on a half-built object
         self._lib = lib = _lib()
         tj = os.path.join(model_dir, "tokenizer.json")
         tc = os.path.join(model_dir, "tokenizer_config.json")
