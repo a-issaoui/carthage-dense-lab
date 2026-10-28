@@ -488,6 +488,37 @@ Paired, safe13, 5 rounds (`reports/performance/kv8v_auto_ctx*.json`; decodebench
 Tests: `tests/test_kv8v_auto.py` (both sides of the threshold, both override directions, an invalid value, the tools'
 pinning).
 
+### 4.15 S2: KV8V's short-context loss, located; CS2 carveout preference (2026-10-28)
+
+ROADMAP S2 asked for KV8V >= fp16 at every context, byte-identical to today's KV8V. Measured now (P06, accepted flags,
+`bench_models.py` decodebench, 5 paired rounds): KV8V / fp16 x0.980 at 128, x0.981 at 512, x0.994 at 1,024, x1.044 at
+2,048, x1.132 at 4,096. nsys at 512 (64 tokens; `profiles/s2_kv8v{0,1}`): KV8V adds 36 us of kernel time and 13 us of
+launch gaps per token, in three places:
+
+| Where (per layer) | fp16 | KV8V | Per token |
+| --- | ---: | ---: | ---: |
+| attention (AS1 vs DT1 at P = 3) | 19.50 us | 19.98 us | +13.5 us |
+| gap before attention (graph) | 0.35 us | 0.83 us | +13.4 us |
+| o-proj right after attention | 11.11 us | 11.59 us | +13.5 us |
+| q/k/v + KV write, W4-V layers (13) | 18.13 us | 18.95 us | +10.8 us |
+
+The down projection, gate/up and the head are unchanged to 0.1%. Tested and ruled out for the gap and the o-proj
+slowdown: a shared-memory carveout switch (a device-wide prefer-shared preference leaves both unchanged) and graph
+memset nodes (none in the trace). A device-wide prefer-L1 preference removes the loss at 512 (x1.001) but lowers DT1's
+resident blocks, so its part count changes (a numerical change) and KV8V loses its long-context lead (x1.027 at 4K
+instead of x1.132): rejected. **Outcome: no byte-identical fix found; `CARTHAGE_KV8V=auto` stays the cache policy**
+(the ROADMAP's acceptable end). The remaining levers change DT1's summation order (fewer parts at short context) and
+belong with S3's numerics-changing KV work.
+
+By-product kept, **CS2**: the one-row decode kernels (q/k/v + RoPE + KV write, attention, o / down + norm, gate/up +
+SiLU, head + argmax) prefer the larger shared-memory carveout (`kernels/carthage_carveout.cuh`, set per kernel at
+its launch site; `CARTHAGE_CACHECFG=0` restores the driver default for A/B). Device-wide, the preference also slowed
+prefill 0.2-0.5%, so it is per kernel on the decode kernels only. Paired (`reports/performance/cs2k_*`): decode x1.0050
+[1.0045, 1.0055] at 128, x1.0048 at 512, x1.0015 at 1,024, x1.0006 / x1.0004 at 2,048 / 4,096 (CI includes 1);
+KV8V +0.04-0.09%; prefill x1.000 / 0.999 / 1.002 / 1.000 / 1.000 at 128-4,096 (every CI includes 1). Release gate vs
+r1: kernels match, every output byte-identical; on Qwen2.5-1.5B (outside the gate's models) the greedy tokens are the
+same with and without it (`tests/test_native_dense.py`).
+
 ## 5. Next lever (not done)
 
 - KV8V at short context: DT1 is 0.9 us per layer slower than the FP16 per-row kernel at context 128, and the INT8 V

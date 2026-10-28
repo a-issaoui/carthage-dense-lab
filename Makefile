@@ -27,7 +27,7 @@ ENGINE_HDR_LIST := $(shell mkdir -p build && echo '$(ENGINE_HDRS)' > build/.engi
 ENGINE_DEPS := $(ENGINE_HDRS) $(ENGINE_HDR_LIST) Makefile
 # headers the kernel .cu files include (qlinear / attention / prefill_flash / kv8 / decode_tiled / norm): every target
 # compiling one of them lists these, or an edited header leaves a stale test binary
-KERNEL_CUH := kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh
+KERNEL_CUH := kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh kernels/carthage_carveout.cuh
 
 .PHONY: all native debug format-benchmarks head-pruning tests test check-arch clean python-ext sanitize bandwidth-bench \
 	lint lint-py lint-cpp lint-syntax asan

@@ -312,6 +312,11 @@
       "class": "candidate",
       "default": "1",
       "doc": "tiled GQA one-row decode attention for the KV8 cache (active only with CARTHAGE_KV8=1; tier 2, gated with KV8); 0 -> the per-position KV8 kernel"
+    },
+    "CARTHAGE_CACHECFG": {
+      "class": "production",
+      "default": "1",
+      "doc": "CS2: the one-row decode kernels prefer the larger shared-memory carveout (byte-identical; decode +0.5% at 128-512 context); 0 = driver default, A/B only"
     }
   }
 }
