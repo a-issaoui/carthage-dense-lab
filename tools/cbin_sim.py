@@ -5,7 +5,7 @@ tools/recipe_sim.py imports gpu:bench/phase3/common.py, which this tree does not
 
 Emulated as the engine computes (native/engine_forward.cu): every decoder linear = 64-block Hadamard rotation of its
 input when the file says `hadamard`, per-token per-64 int8 activation quantisation (amax / 127, round to nearest),
-then the weight DEQUANTISED from the .cbin (runtime.qlinear.dequantize_weight: the engine's own W4 / W8 layouts);
+then the weight DEQUANTISED from the .cbin (runtime.qlinear.dequantize_weight: the engine's own W4 / W5 / W6 / W8 layouts);
 the embedding lookup reads the .cbin's W8 embedding; the LM head reads the .cbin's head on the final norm's int8-
 quantised (unrotated) output. Attention, norms, RoPE and the residual stream run in fp32 (the engine stores fp16;
 `validate` measures what that leaves). `--fp TYPES` restores TYPES to the HF weights (still with activation
@@ -60,7 +60,8 @@ class Cbin:
         """[N, K] fp32 effective weight of linear `name` (the engine's layout, rotated basis if the file is)."""
         L = self.h["linears"][name]
         off = self.tensor(f"{name}.offsets") if L["has_offsets"] else None
-        w = dequantize_weight(self.tensor(f"{name}.qweight"), self.tensor(f"{name}.scales"), off, L["bits"], L["group"])
+        hi = self.tensor(f"{name}.qhigh") if L["bits"] in (5, 6) else None
+        w = dequantize_weight(self.tensor(f"{name}.qweight"), self.tensor(f"{name}.scales"), off, L["bits"], L["group"], hi)
         if w.shape != (L["k"], L["n"]):
             raise SystemExit(f"{name}: dequantised {tuple(w.shape)}, header says K {L['k']} N {L['n']}")
         return w.t().contiguous()
