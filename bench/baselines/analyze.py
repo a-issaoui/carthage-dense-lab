@@ -31,8 +31,8 @@ def main():
         eng, wl, tag = meta["engine"], meta["workload"], meta["tag"]
         d = run.parent / "driver.jsonl"
         key = f"{eng}|{wl}|{tag}"
-        if wl == "w1" or wl.startswith("wlong:"):
-            k = "w1" if wl == "w1" else "wlong"
+        if wl in ("w1", "w128", "w1s") or wl.startswith("wlong:"):
+            k = "wlong" if wl.startswith("wlong:") else wl
             rs = rows(d, k)
             res["speed"][key] = {"engine": eng, "workload": wl, "tag": tag, "decode": st.median(r["decode"] for r in rs),
                                  "decode_range": [min(r["decode"] for r in rs), max(r["decode"] for r in rs)],

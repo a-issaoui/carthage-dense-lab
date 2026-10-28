@@ -51,6 +51,10 @@ ENGINES["carthage-w8gh"] = (PY, "carthage", str(ROOT / "models/cbin/qwen3-0.6b-w
 # default artifact's production W4 g256 head and W8 lookup table kept byte for byte (tools/make_hb_cbin.py)
 ENGINES["carthage-c4a5"] = (PY, "carthage", str(ROOT / "models/cbin/qwen3-0.6b-c4a5.cbin"),
                             {"env": dict(QWEN3_06B_ACCEPTED_ENV)})
+# the same artifacts and flags through the C library (adapter_carthage_lib): the sampled-decode cell (w1s), which the
+# greedy-only session cannot run; w1 through both adapters checks that the two timing paths agree
+for e in ("carthage", "carthage-c4a5", "carthage-all6h6"):
+    ENGINES[e + "-lib"] = (PY, "carthage_lib") + ENGINES[e][2:]
 for q, path in GGUF.items():
     ENGINES[f"llamacpp-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_NEW, "gguf": path})
     ENGINES[f"llamacpp-oct02-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_OLD, "gguf": path})

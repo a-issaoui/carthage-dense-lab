@@ -2,7 +2,7 @@
 
 config keys: bin (directory with llama-server), gguf (model file; MODEL_PATH is ignored if set), ngl (99), fa ("on"/"off"),
 ub (512), threads (6), np (parallel slots, 1), ctx_per_slot (1024), n_cpu_moe, extra (list of extra args), env (dict).
-Prefix reuse is off (cache_prompt false); EOS ignored; greedy (top-k 1, temperature 0).
+Prefix reuse is off (cache_prompt false); EOS ignored; greedy (top-k 1, temperature 0), or sampled for w1s.
 Perplexity (SCORE) is measured separately with llama-perplexity (score_llamacpp.py), so score() returns None here.
 
 Copied 2026-10-26 verbatim from the historical tree's bench/phase3/adapter_llamacpp.py (/home/anarchy/Dev/gpu @ deea3db);
@@ -79,10 +79,14 @@ class Adapter:
         return {"engine": "llama.cpp", "build": props.get("build_info"), "args": self.args, "env": self.cfg_env,
                 "n_ctx": props.get("default_generation_settings", {}).get("n_ctx")}
 
-    def _stream(self, ids, n, t0, out, idx):
+    def _stream(self, ids, n, t0, out, idx, sample=None):
+        if sample is None:
+            smp = {"temperature": 0.0, "top_k": 1, "samplers": ["top_k"], "seed": 0}
+        else:  # temperature, then the nucleus, then the draw: Carthage's order; no top-k / min-p cut
+            smp = {"temperature": sample[0], "top_p": sample[1], "top_k": 0, "min_p": 0.0,
+                   "samplers": ["temperature", "top_p"], "seed": sample[2]}
         body = json.dumps({"prompt": list(ids), "n_predict": n, "stream": True, "cache_prompt": False,
-                           "ignore_eos": True, "temperature": 0.0, "top_k": 1, "samplers": ["top_k"],
-                           "return_tokens": True, "seed": 0})
+                           "ignore_eos": True, "return_tokens": True, **smp})
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=600)
         c.request("POST", "/completion", body, {"Content-Type": "application/json"})
         r = c.getresponse()
@@ -101,10 +105,10 @@ class Adapter:
                 break
         out[idx] = (times, toks, final)
 
-    def _run(self, prompts, n):
+    def _run(self, prompts, n, sample=None):
         out: list = [None] * len(prompts)  # (tokens, times, final event) per request, filled by its thread
         t0 = time.perf_counter()
-        th = [threading.Thread(target=self._stream, args=(p, n, t0, out, i)) for i, p in enumerate(prompts)]
+        th = [threading.Thread(target=self._stream, args=(p, n, t0, out, i, sample)) for i, p in enumerate(prompts)]
         for t in th:
             t.start()
         for t in th:
@@ -115,8 +119,9 @@ class Adapter:
         self.last_timings = [o[2].get("timings") if o[2] else None for o in out]
         return [o[0] for o in out], [o[1] for o in out], [o[2] for o in out]
 
-    def gen(self, ids, n):
-        t, toks, _ = self._run([ids], n)
+    def gen(self, ids, n, sample=None):
+        """sample: None (greedy) or (temperature, top_p, seed)."""
+        t, toks, _ = self._run([ids], n, sample)
         return t[0], toks[0]
 
     def tokens(self, ids, n):

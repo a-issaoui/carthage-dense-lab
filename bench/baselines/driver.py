@@ -9,6 +9,9 @@ WORKLOAD:
   smoke  per-cell correctness (prompt consumption, NLL / top-1 or greedy-8, exact 32 tokens)
   score  per-position log-probabilities of the 40 perplexity chunks
   w1     warm-ups to steady state on passage 0, then RUNS timed runs over the 3 W1 passages (one round)
+  w128   the same on the first 128 tokens of each W1 passage (the 128-token prompt cell of ROADMAP section 0)
+  w1s    w1 sampled: temperature 0.7, top-p 0.9, seed 1000 + 10 * run + passage (adapters with sample=; the
+         Carthage session generates greedily only, so Carthage runs it through adapter_carthage_lib)
   w2     the same for closed batches of 4 and 8 W2 passages
   wlong:N  as w1 on the manifest's LONG passage of N prompt tokens (one passage, RUNS timed runs)
   gsm8k:FILE  greedy generation of 256 tokens (EOS ignored) for each token-id prompt in FILE (JSON list of lists);
@@ -25,6 +28,7 @@ import sys
 import time
 
 TG = 128
+SAMPLE_T, SAMPLE_P = 0.7, 0.9  # ROADMAP section 0 sampled cell
 
 
 def decode_rate(t):
@@ -103,15 +107,21 @@ def run(ad, adapter_name, cfg, man, workload, out, runs):
             if lp is None:
                 raise SystemExit("adapter has no SCORE capability")
             emit(kind="score", chunk=c, logprob=lp["logprob"][256:], ids=x[257:])  # predictions of 257..511
-    elif workload == "w1":
-        p0 = man["w1"][0]
-        warm, conv = steady(lambda: ad.gen(p0, TG)[0], decode_rate)
+    elif workload in ("w1", "w128", "w1s"):
+        passages = [x[:128] for x in man["w1"]] if workload == "w128" else man["w1"]
+
+        def gen(x, r, k):
+            if workload != "w1s":
+                return ad.gen(x, TG)
+            return ad.gen(x, TG, sample=(SAMPLE_T, SAMPLE_P, 1000 + 10 * r + k))
+        warm, conv = steady(lambda: gen(passages[0], -1, 0)[0], decode_rate)
         emit(kind="warmup", values=warm, converged=conv)
         for r in range(runs):
-            for k, x in enumerate(man["w1"]):
-                t, toks = ad.gen(x, TG)
-                check_len(toks, TG, "w1", t)
-                emit(kind="w1", run=r, passage=k, t=t, tok=toks, ttft=t[0], decode=decode_rate(t))
+            for k, x in enumerate(passages):
+                t, toks = gen(x, r, k)
+                check_len(toks, TG, workload, t)
+                emit(kind=workload, run=r, passage=k, prompt_tokens=len(x), t=t, tok=toks, ttft=t[0],
+                     decode=decode_rate(t))
     elif workload == "tune":  # PROTOCOL.md section 7: 1 warm-up + 1 timed run on W1 passage 1; never reported
         p0 = man["w1"][0]
         ad.gen(p0, TG)
