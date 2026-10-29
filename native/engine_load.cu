@@ -105,6 +105,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             if (nk != "layer" || gated || !c.has("act") || c["act"].s() != "gelu" || (lay != "parallel" && lay != "pre"))
                 throw std::runtime_error("gpt_neox: needs norm_kind layer, mlp_gated false, act gelu, layout parallel / pre");
             cfg_.parallel = lay == "parallel";
+            if (cfg_.kv_heads != cfg_.heads) throw std::runtime_error("gpt_neox: multi-head attention only (kv_heads == heads)");
             if (cfg_.rotary_dim < 0 || cfg_.rotary_dim % 2 || cfg_.rotary_dim > cfg_.head_dim)
                 throw std::runtime_error("gpt_neox: rotary_dim must be even and at most head_dim");
         } else if (nk != "rms" || !gated || cfg_.rotary_dim != 0 || lay == "parallel") {
