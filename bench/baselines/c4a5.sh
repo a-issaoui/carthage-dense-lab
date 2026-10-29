@@ -11,7 +11,9 @@ fail=0
 run() { local o rc; for i in $(seq 120); do o=$(python3 run.py "$@" 2>&1); rc=$?; o=$(echo "$o" | grep -v '^POWER' | tail -1)
   case "$o" in *"GPU BUSY"*|*"GPU busy"*) sleep 30;; *) echo "$o"; [ $rc -eq 0 ] || { echo "FAILED (rc $rc): $*"; fail=1; }; return;; esac
   done; echo "$o"; echo "FAILED (GPU still busy): $*"; fail=1; }
-lock() { until python3 ../../tools/measuring_lock.py check >/dev/null 2>&1; do sleep 30; done; python3 ../../tools/measuring_lock.py run -- "$@"; }
+# retry while the lock is taken (a check followed by a run is racy: the lock can be taken in between)
+lock() { local o rc; for i in $(seq 240); do o=$(python3 ../../tools/measuring_lock.py run -- "$@" 2>&1); rc=$?
+  case "$o" in *"GPU BUSY"*) sleep 30;; *) echo "$o"; return $rc;; esac; done; echo "$o"; return 1; }
 # s1 (05:12) was rejected FOREIGN_GPU_PROCESS by the harness defect fixed in run.py (an engine shorter than the 1 s
 # GPU poll, never attributed); its greedy 8/8 content is kept as recorded. s2 is the same row after the fix.
 run $e qwen3-0.6b smoke s2 '{}'

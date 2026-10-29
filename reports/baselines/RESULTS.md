@@ -271,6 +271,37 @@ untouched for this artifact. GSM8K set D was.
   fail-closed guard: the engine's GPU process ran for less than the watcher's 1 s poll and stayed unattributed.
 - The finding transfers in part: on the W4 production artifact, layer 2's down holds 1.5 of the 49.7 mnats.
 
+## Qwen2.5-1.5B and 3B (ROADMAP M0 / M0b, 2026-10-28/29)
+
+Both preregistered before their artifacts existed (GATES amendments 2026-10-28b, -28c, -28d), against Qwen's official
+Q4_K_M files on the same 40 x 512 WikiText-2 chunks (test and validation) and GSM8K set D (decisive) / C (descriptive),
+the prompts tokenizing to exactly the pinned Qwen3 ids (checked by `tests/test_m0_harness.py`). The Q4_K_M files are not
+uniform 4-bit: a separate Q6_K head, a Q4_K embedding and one Q6_K body tensor per layer. M0: GPTQ + Hadamard W4 g64,
+V W8, GPTQ W4 head, W8 embedding lookup. M0b: the same body, the tied head and lookup as one W8 table; decided at
+97.5% intervals as the second candidate on the same cells. RTN rows (`qwen2.5-1.5b-w4g64-v8-vdown-head8`,
+`qwen2.5-3b-w4g64-head8-rtn`) are superseded by these.
+
+| Row | File MB | Perplexity test / held-out | Δ NLL vs Q4_K_M test (CI) | held-out (CI) | GSM8K D | Δ D (CI) | Decode tok/s | TTFT ms | % of ceiling | Tier |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1.5B llama.cpp Q4_K_M | 1,117 | 9.581 / 8.516 | | | 54.9% | | 98.6 | 1,169 | 52% | |
+| 1.5B `carthage-m0` | 1,119 | 9.315 / 8.367 | −0.0282 [−0.0379, −0.0184] | −0.0177 [−0.0250, −0.0102] | 52.8% | −2.1 [−6.1, +1.9] | **166.9** | **288** | 79% | not claimed (D) |
+| 1.5B `carthage-m0h8` | **987** | **9.246 / 8.317** | −0.0356 [−0.0465, −0.0249] | −0.0237 [−0.0321, −0.0151] | 55.6% | +0.6 [−3.7, +5.2] | 152.3 | 289 | 81% | not claimed (D, 97.5%) |
+| 3B llama.cpp Q4_K_M | 2,105 | 8.378 / 7.587 | | | 66.1% | | 58.0 | 2,410 | 60% | |
+| 3B `carthage-m0` | 2,070 | 8.269 / 7.560 | −0.0131 [−0.0206, −0.0052] | −0.0036 [−0.0107, +0.0035] | 69.1% | **+3.1 [−0.3, +6.6]** | **86.8** | **503** | 81% | **C4 claimed** |
+| 3B `carthage-m0h8` | **1,895** | **8.224 / 7.484** | −0.0185 [−0.0269, −0.0099] | −0.0137 [−0.0205, −0.0066] | 68.5% | **+2.4 [−1.8, +6.6]** | 81.3 | 507 | 83% | **C4 claimed** (97.5%) |
+
+Perplexity: llama.cpp's own (unclipped) figure; Carthage the harness llscore. Decode / TTFT: 512-token prompts (W1), 128
+generated, median of 3 runs x 3 passages; % of ceiling from `tools/roofline.py` (188.1 GB/s). Reading:
+
+- **3B: the C4 tier is claimed twice** (and `carthage-m0`, decided at its preregistered 95%, also passes at 97.5%:
+  held-out upper +0.0046, D lower −0.81): `carthage-m0` is the speed option (1.50x llama.cpp's decode, 4.8x lower TTFT);
+  `carthage-m0h8` the quality option (better on both texts than M0, a file 10% smaller than Q4_K_M, 1.40x the decode).
+- **1.5B: not claimed.** Both recipes are better than Q4_K_M on perplexity by a wide margin and faster (1.69x / 1.54x
+  decode, 4.1x lower TTFT); the W8 head moved GSM8K D from −2.1 to +0.6 points, but neither lower bound reaches −3.0.
+  Set D allows no further Qwen2.5 candidate (amendment 2026-10-28c); a new claim needs a new held-out GSM8K set.
+- `carthage-m0h8` 1.5B and Q4_K_M read the same bytes per token (1,000 vs 997 MB): the 1.54x is kernel efficiency
+  alone (81% vs 52% of the bandwidth ceiling).
+
 ## Reproducing
 
 `bench/baselines/README.md` has the commands; `campaign.sh`, `gsm8k_rest.sh`, `down6.sh`, `tiers.sh` and

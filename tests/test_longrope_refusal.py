@@ -57,3 +57,19 @@ def test_longrope_within_the_original_context_matches_transformers_short_factors
     cfg = Phi3Config(**{k: v for k, v in c.items()})
     ref, ref_att = ROPE_INIT_FUNCTIONS["longrope"](cfg, "cpu", seq_len=4096)
     assert torch.equal(inv, ref) and att == pytest.approx(ref_att)
+
+
+def test_minicpm3_follows_its_own_static_longrope():
+    # MiniCPM3's remote MiniCPMLongRoPE builds one table at construction: long factors iff max_position_embeddings >
+    # the original length kept inside rope_scaling; beyond max_position_embeddings it rebuilds per length (refused)
+    sc = {"type": "longrope", "short_factor": [1.0, 1.1, 1.3, 1.7], "long_factor": [2.0, 4.0, 8.0, 16.0],
+          "original_max_position_embeddings": 1024}
+    base = 10000.0 ** (torch.arange(0, HEAD, 2).float() / HEAD)
+    for max_pos, fac in ((1024, "short_factor"), (4096, "long_factor")):
+        c = {"model_type": "minicpm3", "max_position_embeddings": max_pos, "rope_scaling": sc}
+        for max_len in (512, max_pos):
+            inv, att = rope_frequencies(c, HEAD, 10000.0, sc, max_len, "cpu")
+            assert torch.equal(inv, 1.0 / (torch.tensor(sc[fac]) * base))
+            assert att == pytest.approx(math.sqrt(1 + math.log(max_pos / 1024) / math.log(1024)))
+        with pytest.raises(ValueError, match="beyond max_position_embeddings"):
+            rope_frequencies(c, HEAD, 10000.0, sc, max_pos + 1, "cpu")

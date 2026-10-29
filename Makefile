@@ -51,6 +51,11 @@ build/cudaprops: tools/hwprofile/cudaprops.cu | check-arch
 	mkdir -p build
 	$(NVCC) -O2 $(NVCC_WARN) -arch=$(CUDA_ARCH) -o $@ $<
 
+# VRAM bandwidth, the denominator of tools/roofline.py.
+build/membw: tools/hwprofile/membw.cu | check-arch
+	mkdir -p build
+	$(NVCC) -O2 $(NVCC_WARN) -arch=$(CUDA_ARCH) -o $@ $<
+
 build/carthage-native: native/carthage_native.cpp $(ENGINE_SRCS) $(MODEL_KERNELS) $(NE1_KERNELS) \
 	build/cpu_moe_pic.o $(ENGINE_DEPS) | check-arch
 	@python3 tools/measuring_lock.py check

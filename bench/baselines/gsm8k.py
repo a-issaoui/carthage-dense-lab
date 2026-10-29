@@ -90,7 +90,8 @@ def results(run_dir, s: str = "C"):
     return np.array(out, dtype=float), sha
 
 
-def score(dirs, n_boot=10000, seed=0, s: str = "C"):
+def score(dirs, n_boot=10000, seed=0, s: str = "C", tail: float = 0.025):
+    """tail: each side's bootstrap tail (0.025: the 95% interval; 0.0125: 97.5%, GATES amendment 2026-10-28d)."""
     base, _ = results(dirs[0], s)
     summary = []
     for d in dirs:
@@ -100,10 +101,12 @@ def score(dirs, n_boot=10000, seed=0, s: str = "C"):
             diff = c - base
             rng = np.random.default_rng(seed)
             boots = np.sort([diff[rng.integers(0, len(diff), len(diff))].mean() for _ in range(n_boot)])
-            row.update(delta_pts=float(diff.mean() * 100), ci95=[float(boots[int(0.025 * n_boot)] * 100),
-                                                                 float(boots[int(0.975 * n_boot)] * 100)])
+            ci = [float(boots[int(tail * n_boot)] * 100), float(boots[int((1 - tail) * n_boot)] * 100)]
+            row.update(delta_pts=float(diff.mean() * 100), ci=ci, ci_level=1 - 2 * tail)
+            if tail == 0.025:
+                row["ci95"] = ci
         summary.append(row)
-        extra = f"  vs first {row['delta_pts']:+.1f} [{row['ci95'][0]:+.1f}, {row['ci95'][1]:+.1f}]" if "delta_pts" in row else ""
+        extra = f"  vs first {row['delta_pts']:+.1f} [{row['ci'][0]:+.1f}, {row['ci'][1]:+.1f}]" if "delta_pts" in row else ""
         print(f"{d}: {row['acc'] * 100:.1f}% ({row['correct']} / {row['n']}){extra}")
     return summary
 
