@@ -33,7 +33,7 @@ Counts: dense 51, encoder 30, moe 19, multimodal 14, other 4, recurrent 14
 | `gpt2` | GPT2LMHeadModel | dense | refused (not yet supported) | no expert, recurrent or modality keys in the default configuration |
 | `gpt_bigcode` | GPTBigCodeForCausalLM | dense | refused (not yet supported) | no expert, recurrent or modality keys in the default configuration |
 | `gpt_neo` | GPTNeoForCausalLM | dense | refused (not yet supported) | no expert, recurrent or modality keys in the default configuration |
-| `gpt_neox` | GPTNeoXForCausalLM | dense | refused (not yet supported) | no expert, recurrent or modality keys in the default configuration |
+| `gpt_neox` | GPTNeoXForCausalLM | dense | ir-path | no expert, recurrent or modality keys in the default configuration |
 | `gpt_neox_japanese` | GPTNeoXJapaneseForCausalLM | dense | refused (not yet supported) | no expert, recurrent or modality keys in the default configuration |
 | `gptj` | GPTJForCausalLM | dense | refused (not yet supported) | no expert, recurrent or modality keys in the default configuration |
 | `granite` | GraniteForCausalLM | dense | certified | no expert, recurrent or modality keys in the default configuration |

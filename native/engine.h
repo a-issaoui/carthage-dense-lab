@@ -42,6 +42,7 @@ struct LayerW {
     // q_norm / k_norm: over the whole projection (OLMo 2) or each head (Qwen3, Gemma 3). Absent = nullptr.
     const __half *in_norm = nullptr, *post_norm = nullptr, *attn_out_norm = nullptr, *mlp_out_norm = nullptr;
     const __half *q_norm = nullptr, *k_norm = nullptr;
+    const __half *in_norm_b = nullptr, *post_norm_b = nullptr;  // LayerNorm shifts (GPT-NeoX)
     Linear q, k, v, o, gate, up, down;
     // MLA (kv_lora_rank > 0): q_a -> q_a_norm -> q_b (or q), kv_a -> kv_a_norm; kv_b absorbed as w_uk / w_uv
     Linear q_a, q_b, kv_a;
@@ -70,6 +71,10 @@ struct Config {
     float logits_div = 1.f, attn_softcap = 0.f, final_softcap = 0.f;
     std::vector<int> windows;          // per-layer sliding window (0 = full)
     int kv_lora_rank = 0, q_lora_rank = 0, qk_nope = 0, qk_rope = 0, v_head_dim = 0;  // MLA (0 = standard attention)
+    // GPT-NeoX (ROADMAP Track A): LayerNorm with bias, plain exact-GELU MLP with biases, a partial rotary width
+    // (rotary_dim < head_dim: the rest of each head passes through), parallel or sequential residual
+    bool neox = false, parallel = false;
+    int rotary_dim = 0;
     bool rope_interleave = false;
     // MoE: experts per layer, routed per token, top-k renormalization, expert slot layout (runtime/moe.py)
     int num_experts = 0, experts_per_tok = 0, moe_inter = 0, moe_group = 0;
@@ -263,6 +268,7 @@ class Engine {
     size_t blob_bytes_ = 0;
     Linear lm_head_, embed_;
     const __half *final_norm_ = nullptr, *rope_cos_ = nullptr, *rope_sin_ = nullptr;
+    const __half* final_norm_b_ = nullptr;  // GPT-NeoX final LayerNorm shift
     int rope_len_ = 0;
     std::vector<LayerW> layers_;
     // KV cache: per layer [NS, KVH, L, D]
@@ -324,7 +330,10 @@ class Engine {
     int* host_meta_ = nullptr;
     float *host_rw_ = nullptr, *host_moe_ = nullptr;
     int* host_ridx_ = nullptr;
-    void moe_block(const LayerW& L, const __half* h, int S);  // y_ = routed experts (+ shared expert) of h
+    void moe_block(const LayerW& L, const __half* h, int S);
+    // one GPT-NeoX layer on x_ (runtime/engine.py's gpt_neox branch, the same row-wise kernels): LayerNorm, biased
+    // q/k/v, partial RoPE + cache write, per-row attention, o, then parallel x + attn + mlp(ln2(x)) or sequential
+    void neox_layer(const LayerW& L, int li, int S, float scale);  // y_ = routed experts (+ shared expert) of h
     // HG1 (results/step5/PREREG_HG1.md): a one-row CPU-expert layer's experts run only after the next layer's head is
     // queued; the GPU waits for them in wait_flag on a mapped flag. hg1_flush() runs the pending job (and must precede
     // every host sync inside forward()); forward() flushes before it returns, so no job crosses a forward() call.

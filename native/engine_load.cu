@@ -66,7 +66,8 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         throw std::runtime_error("invalid attention dimensions");
     for (auto& e : c["eos_token_ids"].arr) cfg_.eos.push_back(e.i32());
     static const char* kArchs[] = {"qwen2", "llama", "mistral", "qwen3", "gemma2", "gemma3_text", "phi3", "granite",
-                                   "olmo2", "minicpm3", "deepseek_v2", "qwen2_moe", "qwen3_moe", "olmoe", "mixtral"};
+                                   "olmo2", "minicpm3", "deepseek_v2", "qwen2_moe", "qwen3_moe", "olmoe", "mixtral",
+                                   "gpt_neox"};
     if (std::find_if(std::begin(kArchs), std::end(kArchs), [&](const char* a) { return cfg_.model_type == a; }) ==
         std::end(kArchs))
         throw std::runtime_error("native runtime: unsupported architecture " + cfg_.model_type);
@@ -93,6 +94,25 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     cfg_.kv_lora_rank = inum("kv_lora_rank"); cfg_.q_lora_rank = inum("q_lora_rank");
     cfg_.qk_nope = inum("qk_nope"); cfg_.qk_rope = inum("qk_rope");
     cfg_.v_head_dim = inum("v_head_dim"); cfg_.rope_interleave = flag("rope_interleave");
+    // GPT-NeoX options: exactly its combination, and nowhere else (a file claiming them for another family is refused)
+    {
+        const std::string nk = c.has("norm_kind") ? c["norm_kind"].s() : "rms";
+        const bool gated = !c.has("mlp_gated") || flag("mlp_gated");
+        const std::string lay = c.has("norm_layout") ? c["norm_layout"].s() : "pre";
+        cfg_.neox = cfg_.model_type == "gpt_neox";
+        cfg_.rotary_dim = inum("rotary_dim");
+        if (cfg_.neox) {
+            if (nk != "layer" || gated || !c.has("act") || c["act"].s() != "gelu" || (lay != "parallel" && lay != "pre"))
+                throw std::runtime_error("gpt_neox: needs norm_kind layer, mlp_gated false, act gelu, layout parallel / pre");
+            cfg_.parallel = lay == "parallel";
+            if (cfg_.kv_heads != cfg_.heads) throw std::runtime_error("gpt_neox: multi-head attention only (kv_heads == heads)");
+            if (cfg_.rotary_dim < 0 || cfg_.rotary_dim % 2 || cfg_.rotary_dim > cfg_.head_dim)
+                throw std::runtime_error("gpt_neox: rotary_dim must be even and at most head_dim");
+        } else if (nk != "rms" || !gated || cfg_.rotary_dim != 0 || lay == "parallel") {
+            throw std::runtime_error(cfg_.model_type + ": LayerNorm / plain MLP / partial rotary / parallel layout are "
+                                     "implemented for gpt_neox only");
+        }
+    }
     // every per-row width the static plan multiplies by a row count fits an int, so no allocation size wraps size_t
     if (cfg_.kv_lora_rank < 0 || cfg_.q_lora_rank < 0 || cfg_.qk_nope < 0 || cfg_.qk_rope < 0 || cfg_.v_head_dim < 0 ||
         (long long)cfg_.heads * ((long long)cfg_.qk_nope + cfg_.qk_rope) > INT_MAX ||
@@ -257,6 +277,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         emb_sc_host_.assign((const uint16_t*)s, (const uint16_t*)s + (size_t)embed_.k / embed_.group * embed_.n);
     }
     final_norm_ = (const __half*)ptr("final_norm");
+    final_norm_b_ = (const __half*)ptr("final_norm_b");
     rope_cos_ = (const __half*)ptr("rope_cos");
     rope_sin_ = (const __half*)ptr("rope_sin");
     rope_len_ = T["rope_cos"]["shape"][0].i32();
@@ -268,6 +289,8 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         LayerW L;
         L.in_norm = (const __half*)ptr(p + ".in_norm");
         L.post_norm = (const __half*)ptr(p + ".post_norm");
+        L.in_norm_b = (const __half*)ptr(p + ".in_norm_b");
+        L.post_norm_b = (const __half*)ptr(p + ".post_norm_b");
         L.attn_out_norm = (const __half*)ptr(p + ".attn_out_norm");
         L.mlp_out_norm = (const __half*)ptr(p + ".mlp_out_norm");
         L.q_norm = (const __half*)ptr(p + ".q_norm");
@@ -307,7 +330,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     expect_tensor("final_norm", (size_t)cfg_.hidden * 2, "f16");
     // Standard GQA rotates the full attention head.  MLA rotates only qk_rope; MiniCPM3 in particular has
     // head_dim=96 but qk_rope=32, so validating every architecture against head_dim rejects a valid artifact.
-    const int rope_dim = mla ? cfg_.qk_rope : cfg_.head_dim;
+    const int rope_dim = mla ? cfg_.qk_rope : (cfg_.neox && cfg_.rotary_dim) ? cfg_.rotary_dim : cfg_.head_dim;
     if (rope_dim < 2 || rope_dim % 2)
         throw std::runtime_error("invalid rotary dimension " + std::to_string(rope_dim));
     expect_tensor("rope_cos", (size_t)rope_len_ * rope_dim * 2, "f16");
@@ -368,12 +391,16 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             expect_linear(L.v, p + ".v", kvn_out, cfg_.hidden);
             expect_linear(L.o, p + ".o", cfg_.hidden, qn);
             if (!L.router) {
-                expect_linear(L.gate, p + ".gate", cfg_.intermediate, cfg_.hidden);
+                if (!cfg_.neox) expect_linear(L.gate, p + ".gate", cfg_.intermediate, cfg_.hidden);
+                else if (L.gate.qw) throw std::runtime_error(p + ".gate: a plain (gpt_neox) MLP has no gate");
                 expect_linear(L.up, p + ".up", cfg_.intermediate, cfg_.hidden);
                 expect_linear(L.down, p + ".down", cfg_.hidden, cfg_.intermediate);
             }
             for (const char* suffix : {".in_norm", ".post_norm", ".attn_out_norm", ".mlp_out_norm"})
                 if (T.has(p + suffix)) expect_tensor(p + suffix, (size_t)cfg_.hidden * 2, "f16");
+            if (cfg_.neox)  // forward() reads every one of these: absent would be a null read
+                for (const char* suffix : {".in_norm", ".in_norm_b", ".post_norm", ".post_norm_b"})
+                    expect_tensor(p + suffix, (size_t)cfg_.hidden * 2, "f16");
             if ((cfg_.qk_norm || cfg_.qk_head_norm) && !(L.q_norm && L.k_norm))  // forward() would read a null weight
                 throw std::runtime_error(p + ": qk_norm / qk_head_norm set but q_norm / k_norm missing");
             if (L.q_norm || L.k_norm) {
@@ -479,7 +506,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         bool windows = false;
         for (int w : cfg_.windows) windows |= w > 0;
         // the KV8 refusal below, plus CARTHAGE_KV8_SIM (which needs the FP16 cache)
-        const bool supported = !mla && !windows && kv1_ && !o19_ && !kv8_sim_ &&
+        const bool supported = !mla && !windows && kv1_ && !o19_ && !kv8_sim_ && !cfg_.neox &&
                                (cfg_.head_dim == 64 || cfg_.head_dim == 128);
         kv8v_ = !kv8_ && supported && max_len_ >= KV8V_AUTO_MIN_LEN;
         fprintf(stderr, "carthage: CARTHAGE_KV8V=auto -> %s cache (max_len %d, threshold %d%s)\n",
@@ -489,6 +516,12 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     if (kv8v_) {
         if (kv8_) throw std::runtime_error("CARTHAGE_KV8=1 and CARTHAGE_KV8V=1 are exclusive");
         kv8_ = true;
+    }
+    if (cfg_.neox && (cfg_.hadamard || cfg_.intermediate < cfg_.hidden))  // neox_layer neither rotates nor has room
+        throw std::runtime_error("gpt_neox: Hadamard-rotated weights / intermediate < hidden are not implemented");
+    if (cfg_.neox) {  // the GPT-NeoX layer writes the FP16 cache only (rope_kv_partial); the final LayerNorm needs its shift
+        if (kv8_ || kv8_sim_) throw std::runtime_error("gpt_neox: the INT8 KV caches are not implemented for this family");
+        expect_tensor("final_norm_b", (size_t)cfg_.hidden * 2, "f16");
     }
     if (kv8_) {  // refuse what the INT8 cache does not cover, before allocating it
         bool windows = false;

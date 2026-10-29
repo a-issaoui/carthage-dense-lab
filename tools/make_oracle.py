@@ -41,19 +41,27 @@ def main():
     ap.add_argument("--cpu-share", type=float, default=0.0)
     ap.add_argument("--cpu-max-rows", type=int, default=16)
     ap.add_argument("--no-wiki", action="store_true")
+    ap.add_argument("--synthetic", action="store_true",
+                    help="fixed-seed token-id prompts (lengths 5 / 16 / 37 / 120), no tokenizer: for tiny fixtures")
     ap.add_argument("--expert-policy", default="lru", help="MoE: 'cpu' = the native runtime's static placement")
     ap.add_argument("--expert-cache-mb", type=float, default=None)
     a = ap.parse_args()
-    from transformers import AutoTokenizer
-    tok = AutoTokenizer.from_pretrained(resolve_model_path(a.model))
     eng = CarthageEngine(a.model, bits=a.bits, group=a.group, head_bits=a.head_bits, max_len=a.max_len,
                          use_cuda_graph=not a.no_graph,
                          bits_overrides=json.loads(a.bits_overrides) if a.bits_overrides else None,
                          vram_budget_mb=a.vram_budget_mb, cpu_share=a.cpu_share, cpu_max_rows=a.cpu_max_rows,
                          expert_weights=a.prequant, expert_policy=a.expert_policy,
                          expert_cache_mb=a.expert_cache_mb)
-    prompts = [tok.apply_chat_template([{"role": "user", "content": p}], add_generation_prompt=True) for p in PROMPTS]
-    if not a.no_wiki and os.path.isfile(WIKI):
+    if a.synthetic:  # every length crosses or ends on a 16-row prefill chunk boundary differently
+        g = torch.Generator().manual_seed(20261029)
+        prompts = [torch.randint(3, eng.cfg.vocab, (n,), generator=g).tolist() for n in (5, 16, 37, 120)]
+    else:
+        from transformers import AutoTokenizer
+        tok = AutoTokenizer.from_pretrained(resolve_model_path(a.model))
+        prompts = [tok.apply_chat_template([{"role": "user", "content": p}], add_generation_prompt=True) for p in PROMPTS]
+    if a.synthetic:
+        pass
+    elif not a.no_wiki and os.path.isfile(WIKI):
         prompts.append(tok(open(WIKI).read()[:3000], add_special_tokens=False).input_ids[:300])  # long, non-chat
     elif not a.no_wiki:
         print(f"warning: {WIKI} is absent; running the four built-in oracle prompts", file=sys.stderr)

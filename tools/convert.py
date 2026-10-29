@@ -81,6 +81,7 @@ def main():
             raise SystemExit("the embedding was loaded to the CPU (embed_cpu); load it on the GPU to convert")
         add_linear("embed", eng.embed_table, cfg.hidden)
     add("final_norm", eng.final_norm)
+    add("final_norm_b", eng.final_norm_b)  # LayerNorm shifts (GPT-NeoX); None elsewhere, so not written
     add("rope_cos", eng.rope_cos)  # the engine's exact fp16 tables: CUDA cosf may differ from torch in the last bit
     add("rope_sin", eng.rope_sin)
     if eng.rope_local is not None:  # Gemma 3 sliding-window layers
@@ -92,6 +93,8 @@ def main():
         p = f"layers.{i}"
         add(f"{p}.in_norm", L.in_norm)         # absent (None) norms are simply not written
         add(f"{p}.post_norm", L.post_norm)
+        add(f"{p}.in_norm_b", L.in_norm_b)
+        add(f"{p}.post_norm_b", L.post_norm_b)
         add(f"{p}.attn_out_norm", L.attn_out_norm)
         add(f"{p}.mlp_out_norm", L.mlp_out_norm)
         if L.q_norm is not None:
@@ -133,6 +136,11 @@ def main():
         off += -(-nbytes // ALIGN) * ALIGN
     config = dataclasses.asdict(cfg)
     config.pop("raw")  # the source config.json: not needed by the runtime
+    # options added after format 1 shipped are written only when they differ from their defaults: every existing model's
+    # file stays byte-identical, and the native loader reads an absent key as the default
+    for k, default in (("norm_kind", "rms"), ("rotary_dim", 0), ("mlp_gated", True)):
+        if config.get(k) == default:
+            config.pop(k)
     config["eos_token_ids"] = list(cfg.eos_token_ids)
     config["tied_embeddings"] = tied
     config["hadamard"] = eng.hadamard  # weights stored rotated (W R): the runtime rotates every layer's inputs
