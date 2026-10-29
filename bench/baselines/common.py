@@ -19,10 +19,14 @@ THIRD = ROOT / "third_party"
 # cell id -> source checkpoint, reference dtype (protocol section 2: the original bf16 weights computed in fp32)
 MODELS = {"qwen3-0.6b": (str(ROOT / "models/hf/Qwen3-0.6B"), "float32"),
           "qwen3-0.6b-wt2val": (str(ROOT / "models/hf/Qwen3-0.6B"), "float32")}
+for _m in ("1.5b", "3b"):  # ROADMAP M0 (GATES amendment 2026-10-28b): the same chunks, each model's own tokenizer
+    MODELS[f"qwen2.5-{_m}"] = MODELS[f"qwen2.5-{_m}-wt2val"] = (str(ROOT / f"models/hf/Qwen2.5-{_m.upper()}-Instruct"),
+                                                                 "float32")
 # cell id -> its text (default WikiText-2 test). wt2val: the held-out WikiText-2 validation split of GATES amendment
 # 2026-10-27b (perplexity only; ggml-org/ci wikitext-2-raw-v1.zip wiki.valid.raw with blank lines dropped)
 TEXTS = {"qwen3-0.6b-wt2val": (ROOT / "data/wikitext2-valid.raw",
                                "8ef749789ca0693435d20b3f81d5638c19edcebc5a68586dcf09bdf47ef9542f")}
+TEXTS.update({c: TEXTS["qwen3-0.6b-wt2val"] for c in MODELS if c.endswith("-wt2val")})
 
 
 def text_of(cell):

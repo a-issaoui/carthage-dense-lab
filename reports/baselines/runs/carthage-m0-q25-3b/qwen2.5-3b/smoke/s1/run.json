@@ -1,0 +1,66 @@
+{
+ "engine": "carthage-m0-q25-3b",
+ "cell": "qwen2.5-3b",
+ "workload": "smoke",
+ "tag": "s1",
+ "cfg": {
+  "env": {},
+  "max_len": 1024
+ },
+ "runs": "3",
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+ "argv": [
+  "run.py",
+  "carthage-m0-q25-3b",
+  "qwen2.5-3b",
+  "smoke",
+  "s1",
+  "{}"
+ ],
+ "start": 1793219159.0714185,
+ "identity": {
+  "python": "/usr/bin/python3",
+  "python_sha256": "92747de3ba7d9636765a2643bdaf1ac569a7c1df4edef68e315bd0fb567d5107",
+  "carthage_bin": "build/carthage-native",
+  "carthage_bin_sha256": "e940793d18170d60edd238ce46feb9aa9fb2f27ed4cd3e55b41b2c4e7c069443",
+  "git": "baab5a13c33cade252491880eb2ca2b947b22a0b",
+  "git_status": "M Makefile\n M bench/baselines/common.py\n M bench/baselines/engines.py\n M bench/baselines/tier_claims.py\n M docs/ROADMAP.md\n M reports/baselines/tier_claims.json\n M reports/redteam/2026-10-28.md\n M reports/release/gated.json\n M tests/test_tier_claims.py"
+ },
+ "release_gate": "gated",
+ "artifact_sha256": {
+  "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin": "f88968c80997db104dbe70f19d03600a83bf1a470b78d85287bf1d6bbac12dfc"
+ },
+ "reference_manifest_sha256": "c40e2e4f320398af7dba413132b713674134ddbefebce44d3a225be0b2198bb1",
+ "system": {
+  "driver": "610.57.04",
+  "kernel": "6.12.0-211.47.1.el10_2.x86_64",
+  "governor": "powersave",
+  "gpu_clocks": "1785 MHz, 6001 MHz, [N/A]",
+  "ac": "1",
+  "epp": "performance",
+  "cap_mib": 3400.0,
+  "cap_judged_mib": 3400.0,
+  "cap_declared": "3400",
+  "env": {
+   "VRAM_KILL_MB": "3400",
+   "CARTHAGE_GPU_LOCK_HELD": "428713"
+  }
+ },
+ "cooldown": {
+  "waited_s": 5.0,
+  "cpu_c": 59.0,
+  "gpu_c": 55.0
+ },
+ "idle_vram_mib": 23,
+ "thermalctl_before": "mode=gpu-active cap=3400MHz cpu=60.0C gpu=55C gpuP=6.1W rapl=30/35W prochot=off ac=1 updated=1793219169",
+ "rc": 0,
+ "seconds": 1.7,
+ "kv_cache": "fp16",
+ "thermalctl_after": "mode=gpu-active cap=3400MHz cpu=71.0C gpu=56C gpuP=17.8W rapl=30/35W prochot=off ac=1 updated=1793219170",
+ "peak_vram_total_mib": 2153,
+ "peak_vram_over_idle_mib": 2130,
+ "over_cap": false,
+ "foreign_gpu_pids": [],
+ "unattributed_gpu_pids": [],
+ "smoke_verdict": "driver.jsonl: PASS  GEN ref-nll 0.783 (limit 1.786)  consumed=256"
+}

@@ -294,6 +294,65 @@ Q5_K_M for four. Not on disk: Llama-3.2-3B, SmolLM2-1.7B. Disk is the constraint
   one. Clean-machine test: the documented command from a fresh HF download to a served request with no manual
   step.
 
+## 7b. Track A — the full dense family (decided 2026-10-28)
+
+Goal: every dense decoder-only text architecture runs, or is refused at load with the field and value that caused it -
+never run approximately. llama.cpp's breadth is about 55-60 dense architectures, each a hand-written graph
+(`third_party/llama.cpp/src/models/`, 150-250 lines each); here the kernels are already shared, so coverage is per-family
+schemas plus verification. The same machinery is groundwork for the frozen families (an MoE expert is a dense FFN; a
+hybrid's attention layers are dense layers); they stay frozen until the dense tracks are complete. Codex plan review
+2026-10-28: two rounds, 17 + 8 findings, folded in below.
+
+Permitted numeric transformations are exactly the engine's documented quantization formats (W4 / W5 / W6 / W8 per
+`docs/GATES.md` recipes), fp16 activations with fp32 accumulation where the kernels define it, and the KV-cache formats.
+Every structural substitution, omitted operation, clamped configuration value or silent fallback is a refusal.
+
+- **A0. Inventory, machine-checked:** `docs/ARCHITECTURES.md` is generated from both registries at pinned revisions
+  (transformers 4.56.2 by package hash, llama.cpp commit `6050b46`): every entry of each gets a disposition - dense
+  text decoder (in scope), alias of another entry, versioned variant, or out of scope with the reason (MoE, SSM /
+  hybrid, encoder, multimodal tower). An alias must resolve to the same pinned modeling implementation, predicate and
+  tensor schema, or it becomes its own configuration class. A conformance test per inventory entry asserts its schema or
+  its pre-allocation refusal (field and value). Multimodal models whose text decoder is a dense family count through that family.
+  The 39 transformers-native dense families first; the remote-code ones (internlm2, baichuan, chatglm, minicpm, exaone,
+  openelm, deci, jais, xverse, orion) stay **refused** until a pinned, reviewed copy of their modeling code produces
+  references in a quarantined environment (llama.cpp on the same weights is a secondary check, never the oracle).
+- **A1. Per-family schemas (not one generic descriptor):** each supported family has a reviewed predicate over the
+  pinned modeling implementation: the accepted configuration keys, values and combinations (defaults included), and
+  a tensor schema (names, shapes, fused-QKV / gate-up orders, transpositions, head-dimension rules). Shared feature
+  code implements norms (RMSNorm / LayerNorm with or without bias; pre / post / sandwich), MLPs (gated SiLU / GELU,
+  plain GELU / ReLU), attention (MHA / GQA / MQA, QK norm, biases, soft-capping, sliding / alternating windows, scalars),
+  positions (RoPE half or interleaved, partial, scaling linear / NTK / YaRN / Llama-3 / longrope; ALiBi; learned
+  absolute; none), block layout (sequential / parallel, shared or separate norms), multipliers and tied heads; a family
+  may add explicit handling where these are not enough. Anything outside the predicate, an unknown key, a different
+  transformers revision, a missing or extra tensor or a shape mismatch refuses before any GPU allocation, naming the
+  field and value.
+- **A2. Oracle (independent of the converter):** the primary reference loads the original HF state dict with
+  transformers itself; the converter's Python engine is only a diagnostic. Two gates, kept separate: (a) structural -
+  HF run with the engine's own dequantized weights against the engine, elementwise on logits and on selected
+  intermediate activations (per-layer outputs, RoPE'd Q / K), plus tensor-mapping checks from test-only, index-level expectations derived from the A1 schema (no converter
+  helpers); (b) numeric agreement for every documented weight format and KV-cache format - top-1 agreement, per-token
+  NLL difference and full-logit-vector bounds (maximum absolute error, KL divergence). Metric definitions, thresholds
+  and the HF settings (dtype, eval mode, attention backend, inputs) are checked in before any result is measured, and
+  all are stated as bounds, never as exactness.
+  Stateful paths are compared with HF too: token-by-token decode, several prefill chunkings, cache continuation,
+  cached-versus-full equivalence, batch boundaries. Fixtures: fixed seeds, asymmetric diagnostic weights, distinct
+  heads, nontrivial biases, odd legal widths; a generated coverage manifest maps every predicate leaf, graph-construction path, multi-field
+  dependency, default and boundary of A1 to at least one tiny fixture (an uncovered entry blocks promotion), and boundary lengths for each position and mask scheme (window edges, scaling
+  thresholds, learned-position limits, ALiBi distances, padding). Negative fixtures: mutations of each accepted
+  fixture (unknown type, key, value, tensor, shape) must refuse. A fast CPU pre-gate runs in CI; promotion to supported
+  needs the sm_75 lane (the real kernels, the 4 GB load path, peak memory); sm_75 is the only supported target until
+  Track H adds a lane per kernel / code-generation path.
+- **A3. Missing features, generated from A0's matrix:** every missing feature and its dependencies, ordered by
+  families unlocked (first estimate: LayerNorm with bias and parallel blocks - falcon, gptj, gpt_neox, phi, cohere,
+  codegen, persimmon; partial and interleaved RoPE - phi, gpt_neox, stablelm, persimmon, glm, glm4, gptj, codegen;
+  learned absolute positions - gpt2, gpt_bigcode, opt, gpt_neo, biogpt; ALiBi - mpt, bloom). A family is "supported"
+  only when all its predicates pass A2.
+- **A4. Real checkpoints:** one pinned checkpoint revision (artifact hash, tokenizer, recipe, prompts and expected
+  bounds recorded) per supported configuration class, through V4 / M1's gates; a family stays "planned" until that
+  passes. Quality and speed claims stay per model.
+- Every change touching loading, conversion, graph construction, kernels or quantization runs the byte-identical
+  release gate for the already-supported families (pinned artifacts, flags, CUDA stack and hardware).
+
 ## 8. Track R — standalone runtime and packaging
 
 - **R1. Native tokenizer** (BPE / SentencePiece from `tokenizer.json`) and chat templates (a minimal Jinja subset);
@@ -318,21 +377,27 @@ Added 2026-10-28 at the user's direction. Dense only: the historical MoE / MLA o
 Measured there on this GTX 1650, Qwen2.5-7B (GPTQ + Hadamard W4, WikiText-2 ppl 6.896 vs Q4_K_M 6.928): the BPTS
 engine (3 high bit-planes in VRAM, the low plane in pinned RAM, the 3-bit model as its own exact draft, the CPU adding
 the low-bit residual at verify) decoded **24.16 tok/s vs llama.cpp 10.56** (`-ngl 20`, certified LC1, ratio 2.29),
-28.9 tok/s in the last uncertified build, TTFT 1.58 s vs 5.65 s at 512 tokens, peak 3,334 MiB, 0.82 GB pinned RAM,
+28.9 tok/s in the last uncertified build (later revalidated on a certified binary with the served configuration:
+**28.86 [26.15, 29.14] vs 10.58**, ratio 2.73, peak 3,318 MiB, `gpu:results/step5/PREREG_RV1.md`; L1's reproduction target), TTFT 1.58 s vs 5.65 s at 512 tokens, peak 3,334 MiB, 0.82 GB pinned RAM,
 4.9 GiB file. Single-channel DDR4 (14.5-21 GB/s) is the CPU-side limit; a second DIMM was priced as the largest
 remaining lever (hardware, the user's call).
 
 - **L1. Port the 7B BPTS engine** (`gpu:native/bpts.cu`, `engine_bpts.cu`, `capi_bpts.cpp`, `bpts_main.cpp`,
   `tools/convert_bpts.py`, `runtime/native_bpts.py`) with only its kept features: pipelined drafting (depth 2),
-  zero-copy residual, 6 threads on physical cores, CS1 (fp16 group scales in the residual, +6.3%, byte-identical),
+  zero-copy residual, `OMP_WAIT_POLICY=ACTIVE` with 10 threads (logical CPUs minus the 2 spinning host threads:
+  +4.0% pooled over 6 threads, every prompt faster; OpenMP's defaults made one thread a straggler under any load,
+  `gpu:results/step5/PREREG_OMP1.md`, `OMP1R`; re-measured here), CS1 (fp16 group scales in the residual, +6.3%, byte-identical),
   draft gating `tau 0.4` (R7b2p, x1.042), exact speculative sampling (chi-square tested), multi-user batched
   drafting, the 240 MB low-plane cache, PF-B prefill attention, O18a / O18b split-context and shared-K/V verify
   attention, AG1-PC prompt-prefix reuse (256-row aligned; TTFT 9.38 -> 2.23 s). Not ported (measured dead ends):
   PCIe layer streaming, fitted low bit, LS1 layer-skip, DE1a, EAGLE-3, the Python layer-streaming path. Gates: the
   port reproduces the historical outputs token for token; speculative = plain greedy; V-track determinism cells;
   perplexity and GSM8K D at the section 3 rules against llama.cpp Q4_K_M 7B; speed against llama.cpp with **both**
-  sides tuned (ngl and thread sweep on llama.cpp first: the historical tuning was one-sided, `gpu:docs/FOUND_ISSUES.md`
-  H3), same prompts and templates (an early 1.52x compared chat-templated against raw prompts). RAM / disk budget
+  sides tuned (ngl and thread sweep on llama.cpp first; the historical H3 retune found its thread / wait / binding axes
+  all TIE, and the lever that moves it is the VRAM cap - at 3,600 MiB it fits `-ngl 22`, +17.1%, while Carthage gains
+  ~5%, `gpu:results/step5/PREREG_H3.md`, `PREREG_CAP36.md` - so the cap is fixed per comparison and stated), the
+  speculative cells judged per prompt (pooling prompts whose acceptance differs 9-20% gives UNRESOLVED when every prompt
+  wins, `gpu:results/step5/PREREG_OMP1.md`; the per-prompt rule is written before the run), same prompts and templates (an early 1.52x compared chat-templated against raw prompts). RAM / disk budget
   stated before the conversion (the 7B checkpoint and a 4.9 GiB artifact).
 - **L2. 7B prefill and TTFT:** PF-B, prefix reuse in the server (P4), then the qgemm2 headroom (PF2 priced <= ~8%).
 - **L3. Max-VRAM profile** (opt-in, never default): a 460 MB low-plane cache gave +7.7% (24.61 tok/s) at 3,606 MiB,
@@ -361,18 +426,76 @@ DP4A path kept for single-row decode.
 
 ## 10. Order
 
+Phases run in order; within a phase, GPU-bound gate runs (hours) overlap with the engineering of the next item, which
+is done on its own branch or worktree so a running measurement never reads a changing tree. Every item ends with its
+tests, the Codex red-team, the release gate when native code changed, a ledger entry, a changelog row, a PR and a merge.
+Merge eligibility is the disposition of every blocking (P0 / P1) finding, fixed or rejected with evidence; two rounds is
+the point to escalate, not a reason to stop. Work may start on an unmerged predecessor, but nothing merges or is claimed
+before its predecessors' gates pass, and claims are bound to the merged commit and artifact hashes (run rows record
+both). Superseded or failed rows are never deleted: they stay in the tables, labelled superseded, with the reason.
+Infeasible cells (an opponent configuration that does not fit or run on the card) are "not comparable", never wins.
+Status as of 2026-10-28:
+
 | Phase | Items | Exit criterion |
 | --- | --- | --- |
 | 0 | done 2026-10-27: V1, V2, V3, V7, minimal V5, S1, Q1, the baseline report (W5 / W6 tier rows, ISO1 bits per weight), `docs/GATES.md` | gate, determinism matrix and loader fuzzer in CI; gates frozen; both budgets written; the KV8V multi-row contract decided |
-| 1 | Q2 tiers for Qwen3-0.6B; S2; S6 lookup | C5 / C6 rows in the baseline table; lookup measured and shipped opt-in |
-| 2 | R1 (first), P1, P2, R2a, P7 (single-slot hardening, on both servers), M0 | native tokenizer token-exact; single-slot OpenAI server, Python reference and `carthage-server`, both passing hardening; serving needs no PyTorch; Qwen2.5-1.5B / 3B rows at ≤ Q4_K_M quality |
-| 3 | P3, P4, P6, R2b, P8; S5 | continuous batching in `carthage-server`, measured against llama-server and vLLM under load |
+| 1 | done 2026-10-28: Q2 tiers for Qwen3-0.6B (C4 `c4a5` and C6 `all6h6` claimed), S2, S6 lookup, speed matrix single-user and batch cells | C5 / C6 rows in the baseline table; lookup measured and shipped opt-in |
+| 2 | done 2026-10-29: R1, P1, P2, R2a, P7, M0 + M0b (Qwen2.5-3B C4 claimed twice; 1.5B better on perplexity and speed, GSM8K D not shown level), roofline reporting (2c below) | native tokenizer token-exact; single-slot OpenAI server, Python reference and `carthage-server`, both passing hardening; serving needs no PyTorch; Qwen2.5-1.5B / 3B rows at ≤ Q4_K_M quality |
+| 2b | Track A, part 1: A0 inventory, A1 schemas and A2 oracle for the families already supported, then A3's first cluster (first fix shipped: LongRoPE refused beyond the original context, PR #32) | the generated inventory (transformers 4.56.2, llama.cpp `6050b46`) lists every entry's disposition; every already-supported family passes A2 or is refused at load with the field and value; the first A3 cluster passes A2. The remaining A3 clusters continue in phases 4-5 with the same exit per family |
+| 3 | P3, P4, P6, R2b, P8; S5 | continuous batching in `carthage-server` (deterministic-output, OOM, starvation and tail-latency gates), measured against llama-server and vLLM under load on a workload and pass thresholds (TTFT, inter-token latency, throughput, p95 / p99, errors) preregistered before the first P8 run |
 | 4 | V4, Q5, M1 (first four models), M2; L1, L2 | autoquant tiers and full rows for four more dense models; Qwen2.5-7B on GPU + CPU with a full row against llama.cpp |
-| 5 | Q3, Q4, S3, S4, P5; M1 (remaining); L3, L4, L5 | each research item shipped or closed with a written result; eight models; 8K-32K contexts gated |
+| 5 | Q3, Q4, S3, S4, P5; M1 (remaining); A4; L3, L4, L5 | each research item shipped or closed with a written result; eight models; 8K-32K contexts gated |
 | 6 | M3, M4, M5, R3, V5 (full), P7 rerun | `carthage run` from a clean machine, no Python at serving time (conversion included) |
 | 7 | H | rows on another GPU generation |
 
-Phases 0-1 are mostly GPU time (gates take hours); engineering for the next phase proceeds while gates run.
+**2c. Roofline reporting (added 2026-10-28):** `build/membw` measures VRAM read / write / copy bandwidth under the
+measuring lock (`reports/performance/membw.jsonl`); `tools/roofline.py` turns every single-user decode row of any model
+cell into bytes per token (weights read per token + K / V at the mean decode context, from the artifact itself: cbin,
+GGUF or HF) and a percentage of the bandwidth ceiling, for Carthage and its opponents alike
+(`reports/performance/ROOFLINE.md`). From then on every speed result states its % of ceiling, per workload (fixed prompt
+lengths: 128 / 512 / 2,048 / 4,096), never averaged across them. It is a diagnostic, not a decision rule: the bytes are
+logical (artifact tensors read per token plus K / V; checked against ncu DRAM bytes on the P06 artifact at context 128:
+347.6 MB logical vs 357 MB measured, 2.6% low), the ceiling is the measured read bandwidth (decode is read-dominated),
+and a low or high percentage only points where to look; S-track or Q-track work is chosen with profiler evidence
+(ncu / nsys: compute, launches, synchronization, CPU work). Bandwidth is re-measured with `build/membw` in the same
+session state as the rows it divides (measuring lock, power state recorded; 188.1 GB/s read on 2026-10-28, matching the
+historical 188.1).
+
+**Next items in detail (the order inside phases 2-3):**
+
+1. **M0 / M0b close-out:** 3B through `m0.sh`, both models through `m0b.sh` (the tied W8 head, preregistered as amendment
+   2026-10-28c, decided at 97.5% intervals per 2026-10-28d), `tier_claims.py`, the result rows in
+   `reports/baselines/RESULTS.md` with % of ceiling; the RTN artifacts' rows stay, labelled superseded. Correctness basis
+   for the Qwen2 family before A2 exists: the converter's exact Python oracle, the greedy smoke against the fp32
+   reference, perplexity within ~3% of fp32; A2 runs on Qwen2 / Qwen3 first, and an A2 discrepancy reopens these rows. If neither recipe meets the set-D rule for a model, the model's C4 tier stays
+   unclaimed and the next attempt needs a new held-out GSM8K set (GATES amendment 2026-10-28c).
+2. **A0 + A1 + A2 for the families already supported** (Qwen2/3, Llama, Mistral, Gemma 2/3, Phi-3, OLMo-2, Granite):
+   the generated inventory, per-family schemas and refusal tests, the HF oracle with stateful paths; this turns the
+   existing support into verified support before anything is added. Then A3's first cluster (LayerNorm with bias and
+   parallel blocks: Falcon, GPT-J, GPT-NeoX / Pythia, Phi-2, Cohere, CodeGen, Persimmon).
+3. **P3 continuous batching** with the imported scheduler rules (section 11b), admission that reserves what each
+   running request needs to finish and a measured VRAM margin; **S5** (the 8-row kernel's register redesign; the
+   measured dead ends are not retried) on its own branch with its own A/B row, so a load-test change is attributable to
+   one of them before the combined run.
+4. **P8 serving benchmark:** matched opponent configurations (llama-server at each GGUF tier; vLLM in fp16 and in fp32,
+   the latter for issue #54950, with any configuration that does not fit marked not comparable), warm and cold TTFT,
+   inter-token latency, p50 / p95 / p99, throughput, errors and OOMs from measurement only (never the predictor).
+5. **Calibration before claims that depend on it:** the calibration corpus stays frozen (WikiText-2 train, 128 x 512)
+   for every Q5 / M1 claim until a Q3 calibration study, preregistered with its candidates and budget, replaces it by
+   amendment.
+
+Uplift log: opportunities found while working are written here with their evidence before they are scheduled.
+
+- 2026-10-28: Qwen2.5-1.5B decode reads ~895 MB per token at 166.9 tok/s (~79% of 188 GB/s); llama.cpp Q4_K_M ~997 MB
+  at 98.6 tok/s (~52%). The 1.5B margin (1.69x decode, 4.1x lower TTFT) can pay for precision where it matters (M0b's
+  W8 head). Confirmed by `tools/roofline.py`: 79% vs 52%.
+- 2026-10-28: calibration data was never varied for any dense model (section 11b): a Q3 screen with instruct-formatted,
+  math and code calibration text at the same bytes.
+- 2026-10-28 (first `ROOFLINE.md`, 188.1 GB/s): at 512 tokens Carthage's 0.6B rows sit at 65-71% of the ceiling (W8 `w8gh`
+  79%, Qwen2.5-1.5B M0 79%), llama.cpp's at 37-45%, vLLM fp16 at 56%. The claimed C4 tier `c4a5` (W5) is the lowest of
+  Carthage's (65% vs the default's 71%): W5 / W6 GEMV efficiency is the lead (~9% decode at the default's efficiency),
+  to be profiled (ncu per kernel group, as S1) before any kernel work. The 0.6B's overall lower fraction than 1.5B's
+  matches the historical per-model floors (0.678 vs 0.786): fixed per-layer cost weighs more on a small model.
 
 ## 11. Risks
 
@@ -385,6 +508,90 @@ Phases 0-1 are mostly GPU time (gates take hours); engineering for the next phas
 - **Continuous batching must not slow single-user decode;** rule 9 checks it.
 - **GPU time and disk** are the bottlenecks; the order runs long gates while engineering proceeds, and every M item
   carries a disk budget.
+
+## 11b. Lessons imported from the historical repository (scan of 2026-10-28)
+
+Two read-only scans of `/home/anarchy/Dev/gpu` for what this plan did not yet carry, with the claims checked here where
+they concern this repository. Historical numbers come from older builds: starting assumptions to re-measure, never
+claims. Each line names the item it feeds.
+
+- **M0 / Q2 (verified here):** Qwen's own Q4_K_M files are not uniform 4-bit: the head is a separate Q6_K
+  `output.weight` (1.5B: 191 MB; 3B: 255 MB), the embedding Q4_K, and one Q6_K body tensor per layer. M0 spends its
+  bytes the other way (W4 GPTQ head, W8 embedding lookup). The Qwen2.5-1.5B head is unusually sensitive (W8 -> RTN W6
+  head +0.38 points of perplexity; W4 GPTQ head +0.75%, RTN W4 +4.5%, `gpu:results/step5/q1w56/finalists_qwen2.5-1.5b.json`,
+  `gpu:results/small_models_gptq_v8.txt`): the first candidate after M0 moves bytes from the lookup table to a W6 / W8
+  head at the same size. The historical repository never ran GSM8K on the head4 recipe M0 uses.
+- **Q3 / Q5:** act-order + MSE hurt both Qwen2.5 sizes (1.5B 2.631% vs 2.454%, 3B 2.239% vs 2.045% dev), helped
+  Llama-1B; the GPTQ variant uses static groups, an unweighted symmetric MSE shrink (8 ratios) and damping 0.01
+  (`gpu:scripts/gptq_v2.py`): fixable screens. Calibration data was never varied (always WikiText-2 train, 128 x 512, no
+  BOS, no chat / math / code) though the models are instruct models judged on GSM8K: an untried lever. Hadamard is a
+  per-model choice (helps Qwen3 and Llama, neutral or worse on OLMo-2 and Gemma-3). Vendor GPTQ-Int4 checkpoints are worse
+  than Q4_K_M (3B 8.55 vs 8.38) and are never an input recipe.
+- **M1 sizing:** Gemma-2-2B GPTQ W4 + W8 v / down 13.65 vs Q4_K_M 12.02 (+13.6%: GPTQ alone does not close it);
+  Gemma-3-1B probably needs fp32 accumulation (best 31.41 with bf16 calibration vs Q4_K_M 30.03, which sits below fp32
+  30.38: compare against fp32); OLMo-2-1B fails even with W8 v (13.76 vs 13.68) with down sensitivity spread evenly;
+  Granite-3.3-2B passes with streaming GPTQ (8.216 vs 8.286); Phi-3.5-mini needs GPTQ for fused qkv / gate_up first (RTN
+  6.601 vs 6.547); Llama-3.2-1B C5 parity costs more bytes than Q5_K_M; SmolLM2-360M and Qwen2.5-0.5B have no prior
+  GPTQ recipe. Llama-3.2-1B prompts failed `gsm8k_eval`'s token round-trip check there (`tools/gsm8k_eval.py:181` has
+  the same check here). Sources: `gpu:results/gptq_families.{log,txt}`, `gpu:results/olmo2_quality.txt`,
+  `gpu:results/phi_quality.txt`, `gpu:results/step5/PREREG_Q1W56.md`.
+- **Track A traps:** streaming GPTQ reuses layer 0's mask and rotary arguments (exact only while the calibration length
+  is at most the smallest sliding window, 512 on Gemma-3, `scripts/gptq_dense.py:131-135` here too); **LongRoPE picks
+  the long or short factors once from `max_len` (`runtime/engine.py:125`, verified) while HF switches by sequence
+  length, and the converter's default `--max-len` 8192 exceeds Phi-3.5's 4,096: a Phi-3.5 artifact built today would
+  diverge from HF on short prompts - the first A item fixes or refuses it**; embedding scales are rounded to fp16 on the
+  device where HF rounds to the model dtype; activation-outlier problems (Gemma's fp16 range, MiniCPM3's max/rms 45
+  channel) appear only on real weights, so A4 keeps a per-family activation check; GGUF files differ in tied heads and
+  RoPE metadata (Qwen2.5-1.5B untied Q6_K output, Llama-3.2-1B tied with `rope_freqs`), so comparisons state the
+  opponent's head precision.
+- **P3 / P8:** vLLM's collapsed batch rows on this card match vLLM issue #54950 (`--dtype half` on GPUs without tensor
+  cores; fp32 reported up to 9x faster): run `--dtype float32` at batch >= 2 before vLLM appears in any P8 comparison.
+  Historical slot trade-off: 1.5B peaked at 4 slots (232 tok/s); 8 slots fit but added 14% throughput and doubled p99.
+  Scheduler details: prefill chunks never below 64 tokens; a new request takes the free slot with the longest cached
+  prefix (LRU ties); cancelled queued clients do not count toward 429; FIFO per model. The serving predictor
+  under-predicted TTFT p50 by up to 47% (queueing behind prefills not modelled) and once picked a configuration that
+  ran out of memory: never trust its TTFT, check VRAM first. GPU-only paths: per-pass CV 0.39%, p95 / p50 1.007; paths
+  with CPU work 1.115 (`gpu:results/closure/p95/P1_CLOSURE.md`). TensorRT-LLM's GuaranteedNoEvict admission (reserve
+  what each running request needs to finish) is the prior art for P3. Sources: `gpu:BENCHMARK_RESULTS.md:309-322`,
+  `gpu:serve/scheduler.py`, `gpu:results/closure/final/FINAL_CERT_RESULT.md`, `gpu:docs/research/REVIEW_TENSORRT_LLM_2026-10-11.md`.
+- **S5:** the 8-row GEMV is register / occupancy bound (103 registers, 2 blocks per SM); won: explicit shared / global
+  loads (+2.98%), compile-time full tiles (+17.4% at 8 rows); lost: hoisting weight loads into registers (0.947x / 0.812x),
+  launch bounds of 3 blocks (0.670x), 4 partial dp4a sums, one column per block, 4-column default, MM6 / MM12 templates,
+  register-capped 16-row kernels. Model: `T = max(T_mem, instructions / R_s)`, R_s ~45 G instr/s (4 / 8 rows), ~32
+  (16); memory bound up to ~4 rows. Small GEMVs cost ~1.84 us + bytes / 176 GB/s. Sources: `gpu:docs/MASTER_PLAN.md:962-997`,
+  `gpu:results/step5/PREREG_GV0.md`.
+- **Roofline:** historical per-model fractions of the bandwidth floor: 0.6B 0.678, Llama-1B 0.821, Qwen2.5-1.5B 0.786,
+  Granite-2B 0.819, Qwen2.5-3B 0.815, 7B 0.702 (`gpu:results/step5/PREREG_BW1.md`, `PREREG_RF1.md`); compared with
+  `tools/roofline.py` here.
+- **Track L:** the CPU residual is RAM bound only at one row (13.9 GB/s at 1 row, 6.1 at 5, 2.1 at 12); batched drafting
+  gave 44.6 tok/s for 8 users (1.86x one user) but 6.2 tok/s each with 0.3-0.9 s worst gaps; a second row is nearly
+  free. ~80 CPU-GPU handoffs per 7B pass at ~58 us each; `cuStreamWaitValue32` hung here, a GPU kernel spinning on a host
+  flag works (wait on `== v`, never release early, mind the display watchdog). Cold disk reads ~1.0-1.25 GB/s; load-path
+  benchmarks use real plane bits (a constant fill made one conversion look 5.5x faster). Split-head decode attention
+  improves with context (x0.93 at 576, x0.907 at 1,024, x0.886 at 2,048): an L4 lever. Sources: `gpu:docs/phase2/BOTTLENECKS.md`,
+  `gpu:results/step5/PREREG_MT2.md`, `PREREG_HG1.md`, `PREREG_U06H.md`.
+- **From TokenSpeed** (`github.com/lightseekorg/tokenspeed`, MIT, read at `db8c298` on 2026-10-28; a datacenter engine for
+  Hopper / Blackwell with no sm_75 code, so ideas only, no numbers transfer; its headline throughput figures have no
+  reproducible evidence in the repository):
+  - P3 from day one: stop conditions applied on the GPU, cutting the accepted width at EOS / stop ids / the token
+    budget before the KV frontier advances. Its documented bug: with speculation the host stopped at the stop token
+    while the GPU advanced by the full accepted length, so prefix-cache entries no longer matched their keys.
+  - Plain decode as the width-1 case of speculative verification, and greedy as `top_k = 1`: one captured path serves
+    lookup speculation and batching.
+  - Sampling noise keyed by (seed, absolute position), never by batch row: results do not depend on batch order, slot
+    reuse, prefix hits, chunking or graph replay.
+  - Per-chunk KV admission and the batch order (prefills that complete their prompt, then at most one incomplete
+    prefill, then decodes).
+  - An overlap schedule, depth 1, in `carthage-server`: the host plans step k + 1 while step k runs, a finished request
+    gets one discarded step, and correctness never depends on the depth.
+  - A forced-preemption test mode whose oracle is "output unchanged".
+  - P4: a prefix cache that resumes at any token (chained page hashes plus partial-page "tails" published at prompt end,
+    finish or preemption); the last prompt token always recomputed; a cache hit capped where prompt logprobs are asked.
+  - Preemption as a byte copy of the KV pages to host, never a re-prefill.
+  - Bucketed prefill CUDA graphs for short prompts and prefix-hit suffixes, only if nsys shows launch gaps in prefill.
+  - A simulated acceptance length for speculation benchmarks (the verify cost is paid, the accepted prefix forced).
+- **Measurement hygiene:** `docs/MACHINE_CONFIG.md` (added; the measuring lock cited it but it was missing): thermal caps
+  while the GPU works, sustained runs for CPU-heavy claims, a VRAM margin below the cap.
 
 ## Changelog (append-only)
 
@@ -424,3 +631,6 @@ Phases 0-1 are mostly GPU time (gates take hours); engineering for the next phas
 | 2026-10-28 | P2: sampling parity. `native/sampling.h` extended sampler (logit bias, repetition / presence / frequency penalties, temperature, top_k, top_p, min_p in a documented order; raw logprobs) through `cdense_stream_ex` (ABI 8) and `NativeDense.stream_ex`; the certified temperature / top_p path is unchanged and still used when nothing else is asked. Server: those options, logprobs (chat and completions formats, streamed too), n up to 8, generation_config defaults. Distribution verified by chi-square on 8 option combinations; greedy through the new path equals the certified stream; top_k 20 sampling at 229 vs 241 tok/s; release gate PASS | `native/test_sampling.cpp`, `tests/test_serve.py` |
 | 2026-10-28 | R2a: `carthage-server` (`native/server_main.cpp`), the single-slot OpenAI-compatible server without Python: the same endpoints, validation, refusals, admission, auth, limits and response formats as `serving/app.py` on the same C ABI; 82 differential tests against the Python server agree (also under ASan / UBSan); on the GPU its greedy text equals the engine's and seeded sampling reproduces. Serving needs neither Python nor PyTorch. Built by `make native`. Also: native/json.h strict RFC 8259 (plus Python's NaN / Infinity) and a quadratic-load fix; the Python server in pydantic strict mode. Next in Phase 2: P7 hardening on both servers, then M0 | `tests/test_server_native.py` |
 | 2026-10-28 | P7 (single-slot): `tools/hardening_gate.py`, a reusable hardening gate run against both servers on the real engine (and carthage-server on the fake engine): auth (no key, wrong / derived / Basic keys refused), 3,000 certainly invalid requests (4xx with an OpenAI error, never 5xx), body / header / whitespace-header / header-count limits, 32 simultaneous requests (200 / 429 + Retry-After only), dropped clients stop generating, 40 slowloris connections, a stalled reader of a megabyte stream, survival. All PASS (`reports/hardening/`). Fixed on the way: oversized headers taken by the Python server (raw 16 KiB head now bounded before parsing, `serving/http_head.py`), and a 500 on both servers for `repetition_penalty` beyond float range (now [0.01, 100]); in the test suite, order-dependent failures from typing's Union cache (request unions now PEP 604) and leaked CARTHAGE_* flags (conftest restores the environment per test and per module). Both servers lose the experimental-local label for single-slot serving; P7 reruns after P3 / P6, P5 and R2b. Codex: two rounds, 18 findings fixed | `tests/test_hardening_gate.py`, `tests/test_serve.py` |
+| 2026-10-28 | P7 hardening gate merged (PR #31); Track A decided at the user's direction (section 7b, two Codex plan rounds, 25 findings folded in); `docs/MACHINE_CONFIG.md`; section 11b: lessons from two read-only scans of the historical repository (46 items, verified where they concern this repository) and from TokenSpeed | `reports/redteam/2026-10-28.md` |
+| 2026-10-28 | Track A first items merged: LongRoPE refused beyond the original context (PR #32: a Phi-3.5 artifact built with the default `--max-len` diverged from HF on short prompts), A0 inventory (PR #33: 51 dense transformers types, 9 certified, 2 IR path, 40 refused and proven refused; 48 dense llama.cpp architectures; 40 llama.cpp entries still unclassified), A2 structural oracle (PR #34: W8-exact fixtures, 11 certified fixtures pass full / chunked / decode within 2x transformers' own fp16 floor, 11 planted wiring bugs detected) | `tests/test_arch_inventory.py`, `tests/test_a2_structural.py` |
+| 2026-10-29 | M0 / M0b closed (GATES amendments 2026-10-28b / c / d, preregistered; Bonferroni-split 97.5% for the second candidate): **Qwen2.5-3B C4 claimed** by both `carthage-m0` (ΔNLL −0.0131 test / −0.0036 held-out, GSM8K D +3.1 [−0.3, +6.6], 1.50x llama.cpp's decode, 4.8x lower TTFT) and `carthage-m0h8` (tied W8 head; −0.0185 / −0.0137, D +2.4 [−1.8, +6.6], file 10% smaller than Q4_K_M, 1.40x decode). Qwen2.5-1.5B not claimed: perplexity clearly better (−0.0282 / −0.0356) and 1.54-1.69x decode, GSM8K D −2.1 / +0.6 with lower bounds −6.1 / −3.7. Qwen's Q4_K_M keeps a Q6_K head (verified); the W8 head recovered most of the 1.5B GSM8K gap. Roofline tooling (`build/membw` 188.1 GB/s, `tools/roofline.py`): Carthage 65-83% of the bandwidth ceiling, llama.cpp 37-60%; the 1.5B M0b reads the same bytes per token as Q4_K_M and decodes 1.54x faster. Process: two lock-race refusals (no measurement lost; the race fixed in every run script) | `reports/baselines/RESULTS.md`, `reports/performance/ROOFLINE.md` |
