@@ -367,6 +367,36 @@ class ModelConfig:
 Where = Dict[str, Union[str, Tuple[str, str]]]
 
 
+class ReadTracker(dict):
+    """The checkpoint's tensor map, recording every tensor the loader reads (ROADMAP A1): after loading, a tensor
+    never read is an error, so a checkpoint carrying something the engine does not apply cannot load silently.
+    Membership tests (`name in where`) are not reads."""
+
+    def __init__(self, *a: Any) -> None:
+        super().__init__(*a)
+        self.read: Set[str] = set()
+
+    def __getitem__(self, k: str):
+        if k not in self:
+            raise ValueError(f"checkpoint tensor {k!r} is missing (the configuration requires it)")
+        self.read.add(k)
+        return super().__getitem__(k)
+
+
+# tensors a checkpoint may carry that the engine deliberately does not read, with the reason
+UNREAD_OK = (
+    (re.compile(r"model\.layers\.\d+\.self_attn\.rotary_emb\.inv_freq"),
+     "RoPE frequencies are recomputed from the configuration (older checkpoints store them per layer)"),
+)
+
+
+def unread_tensors(where: "ReadTracker", tied: bool) -> List[str]:
+    """Tensors never read. With tie_word_embeddings set, a stored lm_head.weight is not read: transformers ties the head to
+    the embedding and ignores the stored copy (Qwen3-0.6B ships one); in an untied model it would be a real omission."""
+    skip = {"lm_head.weight"} if tied else set()
+    return sorted(k for k in where if k not in where.read and k not in skip and not any(p.fullmatch(k) for p, _ in UNREAD_OK))
+
+
 def handles_get_cpu(where: Where, handles: Dict[str, Any], name: str) -> torch.Tensor:
     """Loads `name` through the per-file safetensors handles (opened on first use)."""
     w = where[name]
@@ -608,6 +638,10 @@ class CarthageEngine:
         self.rot_sites = set(hadamard_sites or ())
         self._capture_hidden = None  # analysis hook: list collecting each layer's input residual stream
         self._load(cfg)
+        unread = unread_tensors(self._ckpt, bool(cfg.tie_embeddings))
+        del self._ckpt
+        if unread:  # never run a model with weights the engine ignores
+            raise ValueError(f"{self.path}: {len(unread)} checkpoint tensor(s) the engine does not use: {unread}")
         if self.streamed or self.cpu_layers:
             use_cuda_graph = False  # PCIe streaming / CPU layers run eagerly (copy stream, host round trips)
         if self.experts is not None:
@@ -660,10 +694,16 @@ class CarthageEngine:
             f = os.path.join(self.path, "model.safetensors")
             with safe_open(f, "pt") as h:
                 wm = {k: f for k in h.keys()}
-        return {canonical_name(k): (v if canonical_name(k) == k else (v, k)) for k, v in wm.items()}
+        out: Where = {}
+        for k, v in wm.items():
+            c = canonical_name(k)
+            if c in out:  # two stored tensors under one name: one would be ignored without the audit seeing it
+                raise ValueError(f"{self.path}: checkpoint tensors {k!r} and another both map to {c!r}")
+            out[c] = v if c == k else (v, k)
+        return out
 
     def _load(self, cfg: ModelConfig):
-        where = self._tensors()
+        where = self._ckpt = ReadTracker(self._tensors())
         handles: Dict[str, Any] = {}
 
         def get(name: str) -> torch.Tensor:
