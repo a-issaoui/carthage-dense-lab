@@ -73,6 +73,9 @@ FAMILIES = {
                                        use_parallel_residual=True)),
     "gpt_neox_seq": ("GPTNeoXConfig", dict(rotary_pct=0.25, hidden_act="gelu", layer_norm_eps=1e-5,
                                            use_parallel_residual=False)),
+    # StableLM-2: LayerNorm with bias, 25% partial rotary, q/k/v bias, gated SiLU MLP, sequential, GQA
+    "stablelm": ("StableLmConfig", dict(partial_rotary_factor=0.25, use_qkv_bias=True, layer_norm_eps=1e-5,
+                                        use_parallel_residual=False, num_key_value_heads=1)),
 }
 ENGINE_MAX_LEN = {"phi3": 2048}  # LongRoPE: within the original context only (PR #32)
 
@@ -90,9 +93,10 @@ PLANTED = {
     "gelu_tanh": lambda c, sd: (c.update(hidden_act="gelu_new"), sd)[1],
 }
 PLANTED_ON = {"rope_theta_x1.5": ("llama", "qwen3", "gemma2"), "swap_q_heads_0_1": ("llama", "qwen2_bias", "olmo2"),
-              "bias_zeroed": ("qwen2_bias", "llama_bias"), "softcap_off": ("gemma2",), "row_scale_w8": ("llama", "qwen3"),
-              "parallel_flipped": ("gpt_neox", "gpt_neox_seq"), "rotary_full": ("gpt_neox",),
-              "ln_bias_zeroed": ("gpt_neox",)}
+              "softcap_off": ("gemma2",), "row_scale_w8": ("llama", "qwen3"),
+              "parallel_flipped": ("gpt_neox", "gpt_neox_seq"),
+              "ln_bias_zeroed": ("gpt_neox", "stablelm"), "bias_zeroed": ("qwen2_bias", "llama_bias", "stablelm"),
+              "rotary_full": ("gpt_neox", "stablelm")}
 # Measured blind spots (2026-10-29), kept out of PLANTED_ON because the bound cannot separate them: exact GELU vs its tanh
 # approximation scores 0.015 on gpt_neox (bound 0.042) - the functions differ by less than fp16 noise here. Mechanisms
 # listed here need their own elementwise test (the activation kernel against torch's erf GELU).
