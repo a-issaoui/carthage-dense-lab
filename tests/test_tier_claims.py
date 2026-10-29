@@ -4,6 +4,7 @@ import math
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,3 +85,37 @@ def test_a_pair_preregistered_with_the_held_out_condition_needs_it_even_when_cli
     assert tc.claim("c", "l", ok, gsm, gsm, ok, held=bad, held_required=True)["status"] == "not claimed (held-out miss)"
     assert tc.claim("c", "l", ok, gsm, gsm, ok, held=ok, held_required=True)["status"] == "claimed"
     assert ("carthage-c4a5", "llamacpp-q4km") in tc.HELD_REQUIRED
+
+
+def test_m0_pairs_are_per_model_and_need_the_held_out_text():
+    for m in ("1.5b", "3b"):
+        pair = (f"carthage-m0-q25-{m}", f"llamacpp-q4km-q25-{m}")
+        assert pair in tc.PAIRS and pair in tc.HELD_REQUIRED and tc.MODEL_OF[pair] == f"qwen2.5-{m}"
+        assert tc.cells(tc.MODEL_OF[pair]) == {"ppl": f"qwen2.5-{m}", tc.HELD: f"qwen2.5-{m}-wt2val"}
+    gsm, ok = (1.0, [-2.0, 4.0], 619), (-0.02, [-0.03, -0.01])
+    assert tc.claim("c", "l", ok, gsm, gsm, ok, None, True)["status"] == "provisional"  # not claimed without it
+
+
+def test_a_score_file_from_another_models_cell_is_refused(tmp_path, monkeypatch):
+    (tmp_path / "ppl").mkdir()
+    (tmp_path / "ppl" / "e.json").write_text(json.dumps({"cell": "qwen3-0.6b", "validated": True, "chunk_logprob": [-1.0] * 40,
+                                                         "scored": 40 * 255}))
+    monkeypatch.setattr(tc, "OUT", tmp_path)
+    assert tc.chunk_nll("e").shape == (40,)
+    with pytest.raises(SystemExit, match="want 'qwen2.5-1.5b'"):
+        tc.chunk_nll("e", model="qwen2.5-1.5b")
+
+
+def test_m0b_is_decided_at_the_bonferroni_split_level(tmp_path, monkeypatch):
+    assert all(tc.TAIL[(f"carthage-m0h8-q25-{m}", f"llamacpp-q4km-q25-{m}")] == 0.0125 for m in ("1.5b", "3b"))
+    assert all(p not in tc.TAIL for p in tc.PAIRS if not p[0].startswith("carthage-m0h8"))  # the others stay at 95%
+    (tmp_path / "ppl").mkdir()
+    rng = np.random.default_rng(1)
+    for e, v in (("c", -1.0 - rng.normal(0, 0.02, 40)), ("l", -np.ones(40))):
+        (tmp_path / "ppl" / f"{e}.json").write_text(json.dumps({"cell": "qwen3-0.6b", "validated": True,
+                                                                 "chunk_logprob": [float(x) * 255 for x in v],
+                                                                 "scored": 40 * 255}))
+    monkeypatch.setattr(tc, "OUT", tmp_path)
+    m95, ci95 = tc.ppl_delta("c", "l")
+    m975, ci975 = tc.ppl_delta("c", "l", tail=0.0125)
+    assert m95 == m975 and ci975[0] <= ci95[0] and ci975[1] >= ci95[1] and ci975 != ci95

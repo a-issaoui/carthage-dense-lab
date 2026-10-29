@@ -55,6 +55,14 @@ ENGINES["carthage-c4a5"] = (PY, "carthage", str(ROOT / "models/cbin/qwen3-0.6b-c
 # greedy-only session cannot run; w1 through both adapters checks that the two timing paths agree
 for e in ("carthage", "carthage-c4a5", "carthage-all6h6"):
     ENGINES[e + "-lib"] = (PY, "carthage_lib") + ENGINES[e][2:]
+# ROADMAP M0 (GATES amendment 2026-10-28b, preregistered): Qwen2.5-1.5B / 3B, GPTQ + Hadamard W4 g64, V W8, GPTQ W4
+# head, the engine's default flags; against Qwen's official Q4_K_M files. Engine ids carry the model (cells qwen2.5-*)
+for m in ("1.5b", "3b"):
+    ENGINES[f"carthage-m0-q25-{m}"] = (PY, "carthage", str(ROOT / f"models/cbin/qwen2.5-{m}-m0.cbin"), {"env": {}})
+    # M0b (amendment 2026-10-28c): M0's body, the tied head and lookup as one W8 table
+    ENGINES[f"carthage-m0h8-q25-{m}"] = (PY, "carthage", str(ROOT / f"models/cbin/qwen2.5-{m}-m0h8.cbin"), {"env": {}})
+    g = f"/models/carthage-archive/gguf/qwen2.5-{m}-instruct-q4_k_m.gguf"
+    ENGINES[f"llamacpp-q4km-q25-{m}"] = (PY, "llamacpp", g, {"bin": LLAMA_NEW, "gguf": g})
 for q, path in GGUF.items():
     ENGINES[f"llamacpp-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_NEW, "gguf": path})
     ENGINES[f"llamacpp-oct02-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_OLD, "gguf": path})
