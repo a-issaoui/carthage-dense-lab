@@ -70,8 +70,11 @@ def _block(g, p, layer, d, x):
 
     def nrm(tag, src, width, extra=None):
         w = g.val(f"{p}.{tag}.w", [width], "f16", "parameter")
+        ins = [src, w]
+        if norm.get("bias"):  # LayerNorm's shift (GPT-NeoX)
+            ins.append(g.val(f"{p}.{tag}.b", [width], "f16", "parameter"))
         out = g.val(f"{p}.{tag}.y", ["S", width])
-        g.node(nop, [src, w], [out], eps=norm["eps"], plus_one=norm["plus_one"], **(extra or {}))
+        g.node(nop, ins, [out], eps=norm["eps"], plus_one=norm["plus_one"], **(extra or {}))
         return out
 
     def lin(tag, src, n, k, bias=False):
@@ -132,12 +135,16 @@ def _block(g, p, layer, d, x):
         y2 = g.val(f"{p}.attn_scaled", ["S", H])
         g.node("scale", [y], [y2], factor=rs)
         y = y2
-    x1 = g.val(f"{p}.x1", ["S", H])
-    g.node("add", [x, y], [x1])
     f = layer["ffn"]
-    if f["kind"] == "none":
-        return x1
-    h2 = x1 if layout == "post" else nrm("ffn_norm", x1, H)
+    if layout == "parallel":  # x + attn(ln1(x)) + mlp(ln2(x)): the FFN reads the layer input, not x + attn
+        y_attn, x1 = y, x
+        h2 = nrm("ffn_norm", x, H, {"parallel": True})
+    else:
+        x1 = g.val(f"{p}.x1", ["S", H])
+        g.node("add", [x, y], [x1])
+        if f["kind"] == "none":
+            return x1
+        h2 = x1 if layout == "post" else nrm("ffn_norm", x1, H)
     if f["kind"] == "dense":
         I = d["intermediate"]
         up = lin("up", h2, I, H, f["bias"])
@@ -148,6 +155,10 @@ def _block(g, p, layer, d, x):
             up2 = g.val(f"{p}.gated", ["S", I])
             g.node("mul", [ga, up], [up2])
             up = up2
+        else:  # plain MLP: up -> activation -> down (GPT-NeoX)
+            ua = g.val(f"{p}.up_act", ["S", I])
+            g.node("act", [up], [ua], fn=f["act"], fused_gate_up=False)
+            up = ua
         y = lin("down", up, H, I, f["bias"])
     elif f["kind"] == "moe":
         r, e = f["router"], f["experts"]
@@ -174,6 +185,12 @@ def _block(g, p, layer, d, x):
         y2 = g.val(f"{p}.ffn_scaled", ["S", H])
         g.node("scale", [y], [y2], factor=rs)
         y = y2
+    if layout == "parallel":  # transformers' order: mlp_output + attn_output + hidden_states
+        ya = g.val(f"{p}.branches", ["S", H])
+        g.node("add", [y, y_attn], [ya])
+        x2 = g.val(f"{p}.x2", ["S", H])
+        g.node("add", [ya, x], [x2])
+        return x2
     x2 = g.val(f"{p}.x2", ["S", H])
     g.node("add", [x1, y], [x2])
     return x2
@@ -209,7 +226,10 @@ def expand(lf):
     g.val("layers.out", ["S", d["hidden"]])
     xf = g.val("final_norm.y", ["S", d["hidden"]])
     fn = g.val("final_norm.w", [d["hidden"]], "f16", "parameter")
-    g.node("norm.rms" if lf["final_norm"]["kind"] == "rms" else "norm.layer", ["layers.out", fn], [xf],
+    fins = ["layers.out", fn]
+    if lf["final_norm"].get("bias"):
+        fins.append(g.val("final_norm.b", [d["hidden"]], "f16", "parameter"))
+    g.node("norm.rms" if lf["final_norm"]["kind"] == "rms" else "norm.layer", fins, [xf],
            eps=lf["final_norm"]["eps"], plus_one=lf["final_norm"]["plus_one"])
     head = lf["head"]
     hw = g.val("head.w", [d["vocab"], d["hidden"]], "q", "parameter", **({"alias_of": "embed.w"} if head["tied"] else {}))

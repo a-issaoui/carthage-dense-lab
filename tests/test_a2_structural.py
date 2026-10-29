@@ -24,3 +24,8 @@ def test_family_matches_transformers(family):
 def test_planted_bug_is_detected(family, bug):
     r = A.check(family, bug)
     assert any(p["nerr"] > p["bound"] for p in r["paths"].values()), r  # the numeric bound itself catches it
+
+
+def test_a_measured_blind_spot_stays_documented():
+    # the activation variant is invisible to the structural bound (measured); its guard is an elementwise kernel test
+    assert "gelu_tanh" in A.BLIND_SPOTS and "gelu_tanh" not in A.PLANTED_ON
