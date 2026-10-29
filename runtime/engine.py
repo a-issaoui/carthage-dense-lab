@@ -222,6 +222,10 @@ class ModelConfig:
     ssm_groups: int = 0
     ssm_dt_limit: tuple = (0.0, float("inf"))
     no_rope: bool = False          # attention without positional encoding (Jamba)
+    # --- GPT-NeoX (Track A, first cluster)
+    norm_kind: str = "rms"         # rms | layer (LayerNorm with a bias)
+    rotary_dim: int = 0            # rotated width of each head (0: all of it); the rest passes through
+    mlp_gated: bool = True         # False: up -> activation -> down (no gate projection)
     # weight transform from the IR lowering (tools/ir/lower.py): "interleave_to_half" = interleaved-pair RoPE run as
     # half-layout RoPE by permuting each q / k head's projection rows with P_D = [0, 2, .., D-2, 1, 3, .., D-1]
     qk_permute: str = ""
@@ -357,6 +361,7 @@ class ModelConfig:
     def standard(self) -> bool:
         """True for the Llama/Qwen2 layer layout (the only one the streaming, CPU-layer and native paths handle)."""
         return (not self.qk_head_norm and not self.norm_offset and self.norm_layout == "pre" and self.act == "silu"
+                and self.norm_kind == "rms" and not self.rotary_dim and self.mlp_gated
                 and self.embed_scale == 1.0 and self.residual_scale == 1.0 and self.attn_scale is None
                 and self.logits_div == 1.0 and not self.attn_softcap and not self.final_softcap
                 and not any(self.windows) and self.local_rope_theta is None and not self.fused
@@ -387,6 +392,8 @@ class ReadTracker(dict):
 UNREAD_OK = (
     (re.compile(r"model\.layers\.\d+\.self_attn\.rotary_emb\.inv_freq"),
      "RoPE frequencies are recomputed from the configuration (older checkpoints store them per layer)"),
+    (re.compile(r"model\.layers\.\d+\.self_attn\.(bias|masked_bias)"),
+     "GPT-NeoX's stored causal-mask buffers (a lower-triangular mask and a constant); the engine masks causally itself"),
 )
 
 
@@ -412,6 +419,14 @@ def canonical_name(k: str) -> str:
     final_layernorm is the final norm."""
     if k == "model.final_layernorm.weight":
         return "model.norm.weight"
+    if k.startswith("gpt_neox.") or k == "embed_out.weight":  # GPT-NeoX under the Llama names (q/k/v split at load)
+        k = k.replace("gpt_neox.embed_in.", "model.embed_tokens.").replace("gpt_neox.final_layer_norm.", "model.norm.")
+        k = k.replace("embed_out.", "lm_head.").replace("gpt_neox.layers.", "model.layers.")
+        for a, b in ((".attention.query_key_value.", ".self_attn.query_key_value."), (".attention.dense.", ".self_attn.o_proj."),
+                     (".attention.", ".self_attn."), (".mlp.dense_h_to_4h.", ".mlp.up_proj."),
+                     (".mlp.dense_4h_to_h.", ".mlp.down_proj.")):
+            k = k.replace(a, b)
+        return k
     if not k.startswith("backbone."):
         return k
     k = "model." + k[len("backbone."):]
@@ -556,7 +571,7 @@ class Layer:
     # (Gemma sandwich, OLMo 2 post-norm). Absent norms are None.
     __slots__ = ("in_norm", "post_norm", "q", "k", "v", "o", "gate", "up", "down", "host", "cpu", "q_norm", "k_norm",
                  "router", "attn_out_norm", "mlp_out_norm", "q_a", "q_a_norm", "q_b", "kv_a", "kv_a_norm", "w_uk",
-                 "w_uv", "sh_gate", "sh_up", "sh_down", "sh_router", "ssm")
+                 "w_uv", "sh_gate", "sh_up", "sh_down", "sh_router", "ssm", "in_norm_b", "post_norm_b")
     LINEARS = ("q", "k", "v", "o", "gate", "up", "down")
 
     def __init__(self):  # every optional part absent until the loader sets it
@@ -658,7 +673,8 @@ class CarthageEngine:
             if cfg.no_rope:  # cos = 1, sin = 0: the rotation is the identity
                 return (torch.ones(max_len, cfg.head_dim, dtype=torch.float16, device=device),
                         torch.zeros(max_len, cfg.head_dim, dtype=torch.float16, device=device))
-            inv_freq, att = rope_frequencies(cfg.raw, cfg.qk_rope or cfg.head_dim, theta, scaling, max_len, device)
+            inv_freq, att = rope_frequencies(cfg.raw, cfg.qk_rope or cfg.rotary_dim or cfg.head_dim, theta, scaling,
+                                             max_len, device)
             freqs = torch.outer(torch.arange(max_len, device=device).float(), inv_freq)
             emb = torch.cat([freqs, freqs], -1)
             if att == 1.0:
@@ -735,13 +751,14 @@ class CarthageEngine:
             raise ValueError("Hadamard-rotated weights: MoE, layer streaming and CPU layers are not supported")
 
         def lin(prefix: str, bias: bool = False, bits: Optional[int] = None,
-                weight: Optional[torch.Tensor] = None, use_preq: bool = True) -> QLinear:
-            if weight is not None:  # a slice of a fused projection (Phi-3 qkv_proj / gate_up_proj)
+                weight: Optional[torch.Tensor] = None, use_preq: bool = True,
+                bias_t: Optional[torch.Tensor] = None) -> QLinear:
+            if weight is not None:  # a slice of a fused projection (Phi-3 qkv_proj / gate_up_proj, GPT-NeoX qkv)
                 if self.hadamard:
                     raise ValueError("Hadamard-rotated weights are not supported for fused projections")
                 short = prefix.rsplit(".", 1)[-1].replace("_proj", "")
                 g = self.group if weight.shape[1] % self.group == 0 else 64
-                return QLinear(weight, None, bits or self.bits_overrides.get(short, self.bits), g)
+                return QLinear(weight, bias_t, bits or self.bits_overrides.get(short, self.bits), g)
             # never the head / embedding table
             in_layer = prefix.startswith("model.layers.") and ROT_SITE_OF.get(prefix.rsplit(".", 1)[-1]) in self.rot_sites
             b = get(prefix + ".bias") if bias else None
@@ -786,6 +803,7 @@ class CarthageEngine:
         if not cfg.standard and (self.vram_budget is not None or self.cpu_share):
             raise ValueError(f"{cfg.model_type}: layer streaming / CPU layers support the Llama layout only")
         self.final_norm = norm("model.norm.weight")
+        self.final_norm_b = get("model.norm.bias").half() if cfg.norm_kind == "layer" else None
         torch.cuda.empty_cache()
         # 2. layers: resident while they fit the budget, otherwise parked in pinned host RAM
         reserve = 400 * 2**20  # activations / workspace  # hw-ok: workspace estimate (runtime constant)
@@ -831,7 +849,7 @@ class CarthageEngine:
                              "A": -torch.exp(f32("A_log")), "D": f32("D"),
                              "dt_norm": f32("dt_layernorm.weight"), "b_norm": f32("b_layernorm.weight"),
                              "c_norm": f32("c_layernorm.weight")}
-            elif cfg.norm_layout == "pre":
+            elif cfg.norm_layout in ("pre", "parallel"):
                 L.in_norm = norm(p + "input_layernorm.weight")
                 L.post_norm = norm(p + "post_attention_layernorm.weight")
             elif cfg.norm_layout == "sandwich":  # Gemma 2/3
@@ -843,8 +861,20 @@ class CarthageEngine:
                 L.in_norm = L.post_norm = None
                 L.attn_out_norm = norm(p + "post_attention_layernorm.weight")
                 L.mlp_out_norm = norm(p + "post_feedforward_layernorm.weight")
+            L.in_norm_b = L.post_norm_b = None
+            if cfg.norm_kind == "layer":  # LayerNorm's shift
+                L.in_norm_b = get(p + "input_layernorm.bias").half()
+                L.post_norm_b = get(p + "post_attention_layernorm.bias").half()
             if L.ssm is not None:  # Jamba Mamba layer: no attention projections
                 pass
+            elif cfg.model_type == "gpt_neox":  # query_key_value [heads x (q|k|v) x D, hidden]: per head, not blocks
+                nh, d_ = cfg.heads, cfg.head_dim
+                w = get(p + "self_attn.query_key_value.weight").view(nh, 3, d_, -1)
+                b = get(p + "self_attn.query_key_value.bias").view(nh, 3, d_)
+                for j, nm in enumerate(("q", "k", "v")):
+                    setattr(L, nm, lin(p + f"self_attn.{nm}_proj", weight=w[:, j].reshape(nh * d_, -1).contiguous(),
+                                       bias_t=b[:, j].reshape(nh * d_).contiguous()))
+                del w, b
             elif cfg.fused:  # Phi-3: qkv_proj [(H + 2 KVH) D, hidden]
                 w = get(p + "self_attn.qkv_proj.weight")
                 nq, nk = cfg.heads * cfg.head_dim, cfg.kv_heads * cfg.head_dim
@@ -891,6 +921,10 @@ class CarthageEngine:
                     sh = m + ("shared_experts." if ds else "shared_expert.")
                     L.sh_gate, L.sh_up, L.sh_down = (lin(f"{sh}{n}_proj") for n in ("gate", "up", "down"))
                     L.sh_router = None if ds else get(m + "shared_expert_gate.weight").half()
+            elif not cfg.mlp_gated:  # GPT-NeoX: up -> activation -> down, biases always
+                L.router = L.gate = None
+                L.up = lin(ffn + "up_proj", True)
+                L.down = lin(ffn + "down_proj", True)
             elif cfg.fused:  # Phi-3: gate_up_proj [2 I, hidden], gate first
                 L.router = None
                 w = get(p + "mlp.gate_up_proj.weight")
@@ -1024,11 +1058,26 @@ class CarthageEngine:
         return n
 
     # ------------------------------------------------------------------ forward
+    def _norm(self, x: torch.Tensor, w: torch.Tensor, b: Optional[torch.Tensor]) -> torch.Tensor:
+        """RMSNorm, or LayerNorm with its bias (GPT-NeoX; fp32 statistics, fp16 out)."""
+        if self.cfg.norm_kind != "layer":
+            return rms_norm(x, w, self.cfg.eps)
+        if b is None:
+            raise ValueError("LayerNorm without its bias")
+        xf = x.float()
+        mu = xf.mean(-1, keepdim=True)
+        var = (xf - mu).pow(2).mean(-1, keepdim=True)
+        return ((xf - mu) * torch.rsqrt(var + self.cfg.eps) * w.float() + b.float()).half()
+
     def _rope(self, x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
-        # x: [S, heads, D]; cos/sin: [S, D]
-        half = x.shape[-1] // 2
-        rot = torch.cat([-x[..., half:], x[..., :half]], -1)
-        return x * cos[:, None] + rot * sin[:, None]
+        # x: [S, heads, D]; cos/sin: [S, R] with R = the rotated width (D, or GPT-NeoX's partial width); the rest of
+        # each head passes through unchanged
+        R = cos.shape[-1]
+        xr = x[..., :R]
+        half = R // 2
+        rot = torch.cat([-xr[..., half:], xr[..., :half]], -1)
+        out = xr * cos[:, None] + rot * sin[:, None]
+        return out if R == x.shape[-1] else torch.cat([out, x[..., R:]], -1)
 
     def _mamba(self, L: "Layer", h: torch.Tensor, li: int, start: int) -> torch.Tensor:
         """Mamba-1 mixer (transformers' MambaMixer.slow_forward) for rows at positions start.. of the active slot:
@@ -1206,7 +1255,7 @@ class CarthageEngine:
                 L = self.slots[slot]
             window = cfg.windows[li] if cfg.windows else 0
             lcos, lsin = (cos_l, sin_l) if (cos_l is not None and sin_l is not None and window) else (cos, sin)
-            h = rms_norm(x, norms.in_norm, cfg.eps) if norms.in_norm is not None else x
+            h = self._norm(x, norms.in_norm, norms.in_norm_b) if norms.in_norm is not None else x
             if L.ssm is not None:  # Mamba mixer; Jamba follows it with an MLP / MoE, pure Mamba has none
                 x = x + self._mamba(L, h, li, start)
                 if norms.router is None and L.gate is None:
@@ -1278,6 +1327,16 @@ class CarthageEngine:
                     y = y + (sh if L.sh_router is None else  # DeepSeek: ungated
                              (sh.float() * carthage_qlinear.gate_sigmoid(h, L.sh_router)[:, None]).half())
                 x = x + y
+            elif not cfg.mlp_gated:  # GPT-NeoX: x + attn(ln1(x)) + mlp(ln2(x)), or sequential
+                y_attn = L.o(att)
+                if cfg.norm_layout == "parallel":
+                    h2 = self._norm(x, norms.post_norm, norms.post_norm_b)
+                else:
+                    x = x + y_attn
+                    h2 = self._norm(x, norms.post_norm, norms.post_norm_b)
+                a = None if REFERENCE_MATH else carthage_qlinear.quantize_per_token(h2, "mlp" in self.rot_sites)
+                y = L.down(F.gelu(_proj(L.up, h2, a)) if cfg.act == "gelu" else F.silu(_proj(L.up, h2, a)))
+                x = (y + y_attn) + x if cfg.norm_layout == "parallel" else x + y  # transformers' summation order
             elif cfg.standard:
                 x = x + L.o(att)
                 h = rms_norm(x, norms.post_norm, cfg.eps)
@@ -1305,7 +1364,7 @@ class CarthageEngine:
             self._capture_hidden.append(x)
         if last_only:
             x = x[-1:]
-        x = rms_norm(x, self.final_norm, cfg.eps)
+        x = self._norm(x, self.final_norm, self.final_norm_b)
         logits = self.lm_head(x).float()
         if cfg.logits_div != 1.0:
             logits = logits / cfg.logits_div
