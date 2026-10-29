@@ -509,7 +509,8 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
 // shared LayerNorm / GELU kernels; rope_kv_partial and the per-row attention match its _rope and decode_attention):
 //   h = LN1(x); q, k, v = W h + b (one quantisation of h); RoPE over the first R of each head; attention; y = O att + b
 //   parallel:   x = (mlp(LN2(x)) + y) + x        sequential: x = x + y; x = x + mlp(LN2(x))
-// with mlp(h) = down(gelu_erf(up(h))). g_ (S x I, I >= H checked at load) holds the MLP output.
+// with mlp(h) = down(gelu_erf(up(h))) (gpt_neox) or down(silu(gate(h)) * up(h)) on one quantisation of h (stablelm,
+// the oracle's generic branch). g_ (S x I, I >= H checked at load) holds the MLP output.
 void Engine::neox_layer(const LayerW& L, int li, int S, float scale) {
     const int H = cfg_.hidden, NH = cfg_.heads, KVH = cfg_.kv_heads, D = cfg_.head_dim, I = cfg_.intermediate;
     const int R = cfg_.rotary_dim ? cfg_.rotary_dim : D;
@@ -528,8 +529,15 @@ void Engine::neox_layer(const LayerW& L, int li, int S, float scale) {
     linear(L.o, att_, y_, S, false);
     if (!cfg_.parallel) launch_add(x_, y_, n, st_);
     launch_layer_norm(x_, L.post_norm, L.post_norm_b, h_, S, H, cfg_.eps, st_);  // parallel: LN2 of the layer input
-    linear(L.up, h_, u_, S, false);
-    launch_gelu_erf(u_, m_, (size_t)S * I, st_);
+    if (cfg_.ln_gated) {
+        quantize(h_, S, H, false);
+        linear_q(L.gate, g_, S);
+        linear_q(L.up, u_, S);
+        launch_silu_mul(g_, u_, m_, (size_t)S * I, st_);
+    } else {
+        linear(L.up, h_, u_, S, false);
+        launch_gelu_erf(u_, m_, (size_t)S * I, st_);
+    }
     linear(L.down, m_, g_, S, false);
     if (cfg_.parallel) launch_add(g_, y_, n, st_);  // mlp + attn, as transformers sums them
     launch_add(x_, g_, n, st_);

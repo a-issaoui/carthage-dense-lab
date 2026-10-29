@@ -56,7 +56,7 @@ Counts: dense 51, encoder 30, moe 19, multimodal 14, other 4, recurrent 14
 | `qwen3` | Qwen3ForCausalLM | dense | certified | no expert, recurrent or modality keys in the default configuration |
 | `seed_oss` | SeedOssForCausalLM | dense | refused (not yet supported) | no expert, recurrent or modality keys in the default configuration |
 | `smollm3` | SmolLM3ForCausalLM | dense | refused (not yet supported) | no expert, recurrent or modality keys in the default configuration |
-| `stablelm` | StableLmForCausalLM | dense | refused (not yet supported) | no expert, recurrent or modality keys in the default configuration |
+| `stablelm` | StableLmForCausalLM | dense | ir-path | no expert, recurrent or modality keys in the default configuration |
 | `starcoder2` | Starcoder2ForCausalLM | dense | refused (not yet supported) | no expert, recurrent or modality keys in the default configuration |
 | `xglm` | XGLMForCausalLM | dense | refused (not yet supported) | no expert, recurrent or modality keys in the default configuration |
 | `bart` | BartForCausalLM | encoder | refused (not yet supported) | masked-LM family (an encoder with an optional causal head) encoder-decoder |

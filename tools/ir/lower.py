@@ -15,8 +15,8 @@ import math
 # model types the native engine accepts (native/engine_load.cu allowlist); an unseen architecture lowers to one of these
 # implementation tags, chosen by its mechanisms, and keeps its own name as IR provenance
 NATIVE_TAGS = {"qwen2", "llama", "mistral", "olmoe", "qwen3", "gemma2", "gemma3_text", "phi3", "granite", "olmo2",
-               "mixtral", "qwen3_moe", "minicpm3", "deepseek_v2", "qwen2_moe"}
-PYTHON_TAGS = NATIVE_TAGS | {"mamba", "mamba2", "jamba", "gpt_neox"}
+               "mixtral", "qwen3_moe", "minicpm3", "deepseek_v2", "qwen2_moe", "gpt_neox", "stablelm"}
+PYTHON_TAGS = NATIVE_TAGS | {"mamba", "mamba2", "jamba", "gpt_neox", "stablelm"}
 
 
 class LoweringError(ValueError):

@@ -190,7 +190,38 @@
     "cite": "models/gpt_neox/modeling_gpt_neox.py: query_key_value per head [q|k|v], rotary_ndims = int(head_size * rotary_pct), LayerNorm(eps=layer_norm_eps), MLP dense_h_to_4h -> ACT2FN[hidden_act] -> dense_4h_to_h (biases always), x + attn(ln1(x)) + mlp(ln2(x)) when use_parallel_residual",
     "default_eps": 1e-05,
     "source_file": "transformers/models/gpt_neox/modeling_gpt_neox.py",
-    "source_sha256": "3d2a9f48992143d12d8cd24fe8c8a5975e1cd904c8fdbdde0045c735135e4e2c"
+    "source_sha256": "3d2a9f48992143d12d8cd24fe8c8a5975e1cd904c8fdbdde0045c735135e4e2c",
+    "bias_all": true,
+    "mha_only": true,
+    "acts": [
+      "gelu"
+    ],
+    "parallel_default": true,
+    "parallel_style": "neox",
+    "rotary_alias": "rotary_pct",
+    "theta_alias": "rotary_emb_base"
+  },
+  "StableLmForCausalLM": {
+    "model_type": "stablelm",
+    "layernorm": true,
+    "partial_rotary": true,
+    "qkv_bias_key": "use_qkv_bias",
+    "acts": [
+      "silu"
+    ],
+    "parallel_key": "use_parallel_residual",
+    "parallel_default": false,
+    "parallel_style": "shared",
+    "refuse_true": [
+      "qk_layernorm",
+      "attention_bias",
+      "qkv_bias",
+      "mlp_bias"
+    ],
+    "cite": "models/stablelm/modeling_stablelm.py: nn.LayerNorm (with bias) input / post_attention / final, rotary_ndims = int(head_dim * partial_rotary_factor), q/k/v bias=use_qkv_bias, o / MLP no bias, gated act(gate) * up; sequential x + attn(ln1(x)) then + mlp(ln2(.)); parallel shares ln1 (not implemented); biases only from use_qkv_bias (generic bias keys are ignored there, so refused)",
+    "default_eps": 1e-05,
+    "source_file": "transformers/models/stablelm/modeling_stablelm.py",
+    "source_sha256": "6493e369adbe7a0e958aad9dd008216f2a02f1b03e55f81743d84bc6de467c8b"
   },
   "_transformers_version": "4.56.2"
 }
