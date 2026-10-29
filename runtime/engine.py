@@ -1347,7 +1347,7 @@ class CarthageEngine:
                 if norms.attn_out_norm is not None:
                     y = rms_norm(y, norms.attn_out_norm, cfg.eps)
                 x = x + (y * cfg.residual_scale if cfg.residual_scale != 1.0 else y)
-                h = rms_norm(x, norms.post_norm, cfg.eps) if norms.post_norm is not None else x
+                h = self._norm(x, norms.post_norm, norms.post_norm_b) if norms.post_norm is not None else x
                 a = None if REFERENCE_MATH else carthage_qlinear.quantize_per_token(h, "mlp" in self.rot_sites)
                 g = _proj(L.gate, h, a)
                 g = F.gelu(g, approximate="tanh") if cfg.act == "gelu_tanh" else F.silu(g)

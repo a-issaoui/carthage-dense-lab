@@ -47,3 +47,18 @@ def test_gpt_neox_defaults_and_refusals_follow_transformers(tmp_path):
     (d / "config.json").write_text(json.dumps(c))
     with pytest.raises(DiscoveryError, match="multi-head only"):
         ModelConfig.resolve(str(d))
+
+
+@pytest.mark.parametrize("key", ["attention_bias", "qkv_bias", "mlp_bias", "qk_layernorm", "use_parallel_residual"])
+def test_stablelm_refuses_keys_transformers_ignores_or_we_do_not_implement(tmp_path, key):
+    import json
+
+    from ir.discover import DiscoveryError
+    from runtime.engine import ModelConfig
+    d = tmp_path / "slm"
+    A.build_fixture("stablelm", str(d))
+    c = json.loads((d / "config.json").read_text())
+    c[key] = True
+    (d / "config.json").write_text(json.dumps(c))
+    with pytest.raises(DiscoveryError):
+        ModelConfig.resolve(str(d))

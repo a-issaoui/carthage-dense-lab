@@ -67,7 +67,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     for (auto& e : c["eos_token_ids"].arr) cfg_.eos.push_back(e.i32());
     static const char* kArchs[] = {"qwen2", "llama", "mistral", "qwen3", "gemma2", "gemma3_text", "phi3", "granite",
                                    "olmo2", "minicpm3", "deepseek_v2", "qwen2_moe", "qwen3_moe", "olmoe", "mixtral",
-                                   "gpt_neox"};
+                                   "gpt_neox", "stablelm"};
     if (std::find_if(std::begin(kArchs), std::end(kArchs), [&](const char* a) { return cfg_.model_type == a; }) ==
         std::end(kArchs))
         throw std::runtime_error("native runtime: unsupported architecture " + cfg_.model_type);
@@ -99,13 +99,19 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         const std::string nk = c.has("norm_kind") ? c["norm_kind"].s() : "rms";
         const bool gated = !c.has("mlp_gated") || flag("mlp_gated");
         const std::string lay = c.has("norm_layout") ? c["norm_layout"].s() : "pre";
-        cfg_.neox = cfg_.model_type == "gpt_neox";
+        cfg_.neox = cfg_.model_type == "gpt_neox" || cfg_.model_type == "stablelm";
         cfg_.rotary_dim = inum("rotary_dim");
         if (cfg_.neox) {
-            if (nk != "layer" || gated || !c.has("act") || c["act"].s() != "gelu" || (lay != "parallel" && lay != "pre"))
-                throw std::runtime_error("gpt_neox: needs norm_kind layer, mlp_gated false, act gelu, layout parallel / pre");
+            const std::string act = c.has("act") ? c["act"].s() : "";
+            const bool neox_ok = cfg_.model_type == "gpt_neox" && !gated && act == "gelu" && (lay == "parallel" || lay == "pre");
+            const bool stablelm_ok = cfg_.model_type == "stablelm" && gated && act == "silu" && lay == "pre";
+            if (nk != "layer" || !(neox_ok || stablelm_ok))
+                throw std::runtime_error(cfg_.model_type + ": unsupported option combination (gpt_neox: plain GELU MLP, "
+                                         "parallel / pre; stablelm: gated SiLU MLP, pre)");
             cfg_.parallel = lay == "parallel";
-            if (cfg_.kv_heads != cfg_.heads) throw std::runtime_error("gpt_neox: multi-head attention only (kv_heads == heads)");
+            cfg_.ln_gated = gated;
+            if (cfg_.model_type == "gpt_neox" && cfg_.kv_heads != cfg_.heads)
+                throw std::runtime_error("gpt_neox: multi-head attention only (kv_heads == heads)");
             if (cfg_.rotary_dim < 0 || cfg_.rotary_dim % 2 || cfg_.rotary_dim > cfg_.head_dim)
                 throw std::runtime_error("gpt_neox: rotary_dim must be even and at most head_dim");
         } else if (nk != "rms" || !gated || cfg_.rotary_dim != 0 || lay == "parallel") {
@@ -391,7 +397,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             expect_linear(L.v, p + ".v", kvn_out, cfg_.hidden);
             expect_linear(L.o, p + ".o", cfg_.hidden, qn);
             if (!L.router) {
-                if (!cfg_.neox) expect_linear(L.gate, p + ".gate", cfg_.intermediate, cfg_.hidden);
+                if (!cfg_.neox || cfg_.ln_gated) expect_linear(L.gate, p + ".gate", cfg_.intermediate, cfg_.hidden);
                 else if (L.gate.qw) throw std::runtime_error(p + ".gate: a plain (gpt_neox) MLP has no gate");
                 expect_linear(L.up, p + ".up", cfg_.intermediate, cfg_.hidden);
                 expect_linear(L.down, p + ".down", cfg_.hidden, cfg_.intermediate);
@@ -518,9 +524,9 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         kv8_ = true;
     }
     if (cfg_.neox && (cfg_.hadamard || cfg_.intermediate < cfg_.hidden))  // neox_layer neither rotates nor has room
-        throw std::runtime_error("gpt_neox: Hadamard-rotated weights / intermediate < hidden are not implemented");
+        throw std::runtime_error(cfg_.model_type + ": Hadamard-rotated weights / intermediate < hidden are not implemented");
     if (cfg_.neox) {  // the GPT-NeoX layer writes the FP16 cache only (rope_kv_partial); the final LayerNorm needs its shift
-        if (kv8_ || kv8_sim_) throw std::runtime_error("gpt_neox: the INT8 KV caches are not implemented for this family");
+        if (kv8_ || kv8_sim_) throw std::runtime_error(cfg_.model_type + ": the INT8 KV caches are not implemented for this family");
         expect_tensor("final_norm_b", (size_t)cfg_.hidden * 2, "f16");
     }
     if (kv8_) {  // refuse what the INT8 cache does not cover, before allocating it

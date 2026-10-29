@@ -73,7 +73,8 @@ struct Config {
     int kv_lora_rank = 0, q_lora_rank = 0, qk_nope = 0, qk_rope = 0, v_head_dim = 0;  // MLA (0 = standard attention)
     // GPT-NeoX (ROADMAP Track A): LayerNorm with bias, plain exact-GELU MLP with biases, a partial rotary width
     // (rotary_dim < head_dim: the rest of each head passes through), parallel or sequential residual
-    bool neox = false, parallel = false;
+    bool neox = false, parallel = false;  // neox: the LayerNorm-family layer (gpt_neox, stablelm)
+    bool ln_gated = false;                 // that layer's MLP: gated SiLU (stablelm) or plain exact GELU (gpt_neox)
     int rotary_dim = 0;
     bool rope_interleave = false;
     // MoE: experts per layer, routed per token, top-k renormalization, expert slot layout (runtime/moe.py)
