@@ -350,6 +350,34 @@ Every structural substitution, omitted operation, clamped configuration value or
 - **A4. Real checkpoints:** one pinned checkpoint revision (artifact hash, tokenizer, recipe, prompts and expected
   bounds recorded) per supported configuration class, through V4 / M1's gates; a family stays "planned" until that
   passes. Quality and speed claims stay per model.
+- **A5. Family plan (written 2026-10-29, after GPT-NeoX and StableLM).** Inventory state: 51 dense transformers types,
+  9 certified, 4 IR path (gpt_neox, stablelm, code_llama, ernie4_5), 38 refused. Every family follows the same chain:
+  convention pinned to the source hash, discovery / IR, oracle, A2 fixture with planted bugs, native path, native ==
+  oracle bit-exact, one real checkpoint at W8 within ~1-2% of fp32 perplexity, Codex, the release gate, the full suite.
+  Clusters in order (cheapest families unlocked per new feature first):
+  1. **A3.1 LayerNorm / parallel blocks (finish):** phi (head dimension 80 in attention, shared-LN parallel block,
+     tanh-GELU, biased head; phi-1_5), gptj / codegen (interleaved partial RoPE, codegen's fused qkv order;
+     codegen-350M-mono), stablelm parallel + qk_layernorm, falcon (MQA / GQA, parallel; ALiBi branch refused until
+     A3.4; falcon-rw-1b), persimmon (qk LayerNorm, ReLU², partial RoPE; fixtures only), cohere / cohere2 (parallel
+     bias-free LayerNorm, logit scale, interleaved RoPE, cohere2 sliding / global; fixtures until Track L).
+  2. **A3.2 Llama variants (mostly convention deltas):** gemma v1 (GeGLU, embedding scale, (1+w) norm), helium,
+     open-llama, seed_oss, hunyuan_v1_dense (qk norm), exaone4 (qk norm, post-norms, window), smollm3 (no RoPE on every
+     4th layer), glm / glm4 (partial interleaved RoPE, post-norms), starcoder2 (LayerNorm bias, plain GELU, biases),
+     nemotron (LayerNorm1p, ReLU², partial RoPE), olmo v1 (weightless LayerNorm, qkv clip), arcee (ReLU² ungated),
+     apertus (xIELU, qk norm).
+  3. **A3.3 absolute positions:** gpt2 / gpt-sw3 / openai-gpt (learned table, Conv1D transposed weights), gpt_bigcode
+     (+MQA), opt (offset 2, ReLU, pre / post variants), gpt_neo (alternating local 256 / global, no 1/sqrt(d)), biogpt,
+     xglm / ctrl (sinusoidal). One new feature: input position embedding with a position-limit refusal.
+  4. **A3.4 ALiBi:** mpt, bloom (embedding LayerNorm, its fused qkv order); ALiBi bias in prefill, decode and chunked
+     attention, fixtures at long distances.
+  5. **A3.5 one by one:** diffllama (differential attention, if the kernel cost is small), gpt_neox_japanese, cpmant,
+     modernbert-decoder, gemma3n_text (AltUp, LAuReL, per-layer embeddings; last). bitnet stays refused (a new weight
+     format, not an architecture). Remote-code families stay refused per A0.
+  Alongside: A0 classifies llama.cpp's 40 unclassified entries; A2 gains the coverage manifest, negative fixtures and
+  boundary lengths; A4 checkpoints are downloaded one at a time under the disk budget and deleted after their row is
+  recorded; GPTQ is extended to LayerNorm / bias / parallel families before any of them gets a quality tier (RTN W4 is
+  x1.43-1.45 perplexity on Pythia / StableLM). Interleaving with the other phases: A3.1 closes phase 2b; A3.2 runs
+  during phase 3's GPU-bound gates; A3.3 in phase 4; A3.4-A3.5 in phase 5. Real checkpoints above ~3B wait for Track L.
 - Every change touching loading, conversion, graph construction, kernels or quantization runs the byte-identical
   release gate for the already-supported families (pinned artifacts, flags, CUDA stack and hardware).
 
@@ -637,3 +665,4 @@ claims. Each line names the item it feeds.
 | 2026-10-29 | A1 tensor schema: the loader's consumption audit refuses any checkpoint tensor it never reads (an unknown tensor used to load silently) and names missing ones; exceptions only the per-layer `rotary_emb.inv_freq` buffers and a tied model's stored head copy, as transformers. Also: MiniCPM3 LongRoPE follows its own remote implementation again (a regression from PR #32 the full suite caught, fixed in PR #35) | `tests/test_tensor_schema.py` |
 | 2026-10-29 | A3 first family: **GPT-NeoX (Pythia) runs natively**. IR convention pinned to the transformers source; LayerNorm-with-bias and exact-GELU kernels shared by the oracle and the native runtime (row-count invariant); a partial-rotary cache writer kept separate so full-width kernels stay byte-identical; `neox_layer` mirroring the oracle. transformers ~ oracle (A2, planted bugs detected; GELU checked on every fp16 value), oracle == native bit-exact (fixtures and real Pythia-410M), real W8 perplexity x1.010 of fp32. The IR's ungated FFN lacked its activation (fixed). Release gate: 4 new kernels, none changed, check PASS. Next in A3: the parallel-block / LayerNorm cluster's other members (Phi-2, Falcon, GPT-J interleaved partial RoPE, Cohere, CodeGen, Persimmon) | `tests/test_native_neox.py`, `tests/test_neox_kernels.py` |
 | 2026-10-29 | A3 second family: **StableLM (sequential) runs natively** - LayerNorm with bias, partial rotary, q/k/v bias, gated SiLU MLP, GQA; parallel (shared norm) and qk_layernorm refused. Discovery made convention-driven. A2 pass with planted bugs detected; native == oracle bit-exact (fixtures, real StableLM-2-1.6B); real W8 perplexity x1.011 of fp32. Round-to-nearest W4 loses ~45% on both new families: GPTQ for them is M1 work | `tests/test_native_neox.py`, `tests/test_a2_structural.py` |
+| 2026-10-29 | Track A family plan written as A5: the 38 refused dense types grouped into five clusters (LayerNorm / parallel, Llama variants, absolute positions, ALiBi, one-by-one) with the feature each needs, the real checkpoint where one fits, the order against phases 2b-5, and the standing exceptions (bitnet, remote code). |
