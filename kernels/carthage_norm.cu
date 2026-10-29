@@ -150,20 +150,21 @@ __global__ void __launch_bounds__(256) layer_norm_kernel(const __half* __restric
     __half* yr = y + (size_t)blockIdx.x * K;
     __shared__ __align__(16) float part[8];
     float s = 0.f;
-    for (int k = threadIdx.x; k < K; k += 256) s += __half2float(xr[k]);
+    for (size_t k = threadIdx.x; k < (size_t)K; k += 256) s += __half2float(xr[k]);
     const float mu = block_sum_256(s, part) / (float)K;
     float v = 0.f;
-    for (int k = threadIdx.x; k < K; k += 256) {
+    for (size_t k = threadIdx.x; k < (size_t)K; k += 256) {
         const float d = __half2float(xr[k]) - mu;
         v += d * d;
     }
     const float r = rsqrtf(block_sum_256(v, part) / (float)K + eps);
-    for (int k = threadIdx.x; k < K; k += 256)
+    for (size_t k = threadIdx.x; k < (size_t)K; k += 256)
         yr[k] = __float2half((__half2float(xr[k]) - mu) * r * __half2float(w[k]) + __half2float(b[k]));
 }
 
 void launch_layer_norm(const __half* x, const __half* w, const __half* b, __half* y, int M, int K, float eps,
                        cudaStream_t st) {
+    if (M <= 0 || K <= 0) return;  // nothing to normalise (and a negative K must never reach the size_t loops)
     layer_norm_kernel<<<M, 256, 0, st>>>(x, w, b, y, K, eps);
 }
 

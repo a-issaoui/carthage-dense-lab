@@ -235,6 +235,8 @@ def discover(path):
         for new, old in (("partial_rotary_factor", "rotary_pct"), ("rope_theta", "rotary_emb_base")):
             if new in c and old in c and c[new] != c[old]:  # transformers aliases them; a disagreement is ambiguous
                 raise DiscoveryError(f"{path}: {new}={c[new]} but {old}={c[old]}")
+        if c.get("num_key_value_heads", heads) != heads:  # GPT-NeoX is multi-head only: transformers ignores the key
+            raise DiscoveryError(f"{path}: num_key_value_heads={c['num_key_value_heads']} on GPT-NeoX (multi-head only)")
         if not c.get("attention_bias", conv["attention_bias_default"]):
             raise DiscoveryError(f"{path}: attention_bias=false is not implemented for {arch}")
     gemma = bool(conv.get("gemma"))
@@ -312,7 +314,8 @@ def discover(path):
     shared_rule = conv.get("shared")
     shared = bool(c.get("shared_expert_intermediate_size") or (shared_rule == "ungated" and c.get("n_shared_experts")))
     head_dim = c.get("head_dim") or H // heads
-    rot_dim = int(head_dim * c.get("rotary_pct", c.get("partial_rotary_factor", 1.0))) if neox else head_dim
+    # transformers' GPTNeoXConfig default is rotary_pct = 0.25 (a config without the key rotates a quarter of each head)
+    rot_dim = int(head_dim * c.get("rotary_pct", c.get("partial_rotary_factor", 0.25))) if neox else head_dim
     if rot_dim % 2 or rot_dim <= 0:
         raise DiscoveryError(f"{path}: rotary dimension {rot_dim} must be positive and even")
     parallel = bool(c.get(conv["parallel_key"], True)) if neox else False
