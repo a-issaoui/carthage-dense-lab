@@ -112,17 +112,29 @@ def rope_frequencies(c: dict, head_dim: int, theta: float, scaling: Optional[dic
         extra = 1 - ramp
         return (1.0 / (factor * pos)) * (1 - extra) + (1.0 / pos) * extra, att
     if kind == "longrope":
-        orig = c.get("original_max_position_embeddings") or scaling.get("original_max_position_embeddings") \
-            or c["max_position_embeddings"]
-        factor = c["max_position_embeddings"] / orig if ("original_max_position_embeddings" in c or
-                                                         "original_max_position_embeddings" in scaling) \
-            else scaling.get("factor")
+        # as transformers (modeling_rope_utils): the original length is the config's own attribute, else
+        # max_position_embeddings, and the factor their ratio when the attribute exists; a different value inside
+        # rope_scaling is ambiguous (transformers ignores it) and refused
+        has_orig = "original_max_position_embeddings" in c
+        if has_orig and not isinstance(c["original_max_position_embeddings"], int):  # transformers cannot evaluate it
+            raise ValueError("longrope: original_max_position_embeddings is present but not an integer")
+        orig = c["original_max_position_embeddings"] if has_orig else c["max_position_embeddings"]
+        if scaling.get("original_max_position_embeddings") not in (None, orig):
+            raise ValueError(f"longrope: rope_scaling original_max_position_embeddings "
+                             f"{scaling['original_max_position_embeddings']} differs from the config's {orig}")
+        factor = c["max_position_embeddings"] / orig if has_orig else scaling.get("factor")
         if factor is None:  # math.log(None) below would raise a bare TypeError
             raise ValueError("longrope rope_scaling has no factor and no original_max_position_embeddings")
         att = scaling.get("attention_factor")
         if att is None:
             att = 1.0 if factor <= 1.0 else math.sqrt(1 + math.log(factor) / math.log(orig))
-        ext = scaling["long_factor"] if max_len > orig else scaling["short_factor"]
+        # transformers switches factors per forward (long when max(position) + 1 > orig, short otherwise; cached keys keep
+        # their rotation), so one stored table is exact only while no sequence can pass orig: refuse beyond it
+        if max_len > orig:
+            raise ValueError(f"longrope beyond the original context ({max_len} > {orig}) is not supported: transformers "
+                             "switches between short and long factors by sequence length; convert with --max-len "
+                             f"{orig} or less")
+        ext = scaling["short_factor"]
         shape = torch.arange(0, head_dim, 2, dtype=torch.int64, device=device).float() / head_dim
         return 1.0 / (torch.tensor(ext, dtype=torch.float32, device=device) * theta ** shape), att
     raise ValueError(f"rope_scaling type {kind!r} is not supported")
