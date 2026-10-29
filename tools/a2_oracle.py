@@ -68,6 +68,11 @@ FAMILIES = {
     "granite": ("GraniteConfig", dict(embedding_multiplier=4.0, residual_multiplier=0.5, attention_multiplier=0.125,
                                       logits_scaling=2.0)),
     "olmo2": ("Olmo2Config", dict(rms_norm_eps=1e-6)),
+    # Track A first cluster: LayerNorm with bias, 25% partial rotary, plain exact-GELU MLP, parallel / sequential residual
+    "gpt_neox": ("GPTNeoXConfig", dict(rotary_pct=0.25, hidden_act="gelu", layer_norm_eps=1e-5,
+                                       use_parallel_residual=True)),
+    "gpt_neox_seq": ("GPTNeoXConfig", dict(rotary_pct=0.25, hidden_act="gelu", layer_norm_eps=1e-5,
+                                           use_parallel_residual=False)),
 }
 ENGINE_MAX_LEN = {"phi3": 2048}  # LongRoPE: within the original context only (PR #32)
 
@@ -79,9 +84,19 @@ PLANTED = {
     "softcap_off": lambda c, sd: (c.update(attn_logit_softcapping=None), sd)[1],
     # a quantizer that kept one scale per row: the reference sees every group at its row's first-block scale
     "row_scale_w8": lambda _c, sd: row_scale(sd),
+    "parallel_flipped": lambda c, sd: (c.update(use_parallel_residual=not c["use_parallel_residual"]), sd)[1],
+    "rotary_full": lambda c, sd: (c.update(rotary_pct=1.0, partial_rotary_factor=1.0), sd)[1],
+    "ln_bias_zeroed": lambda _c, sd: zero_like(sd, "input_layernorm.bias"),
+    "gelu_tanh": lambda c, sd: (c.update(hidden_act="gelu_new"), sd)[1],
 }
 PLANTED_ON = {"rope_theta_x1.5": ("llama", "qwen3", "gemma2"), "swap_q_heads_0_1": ("llama", "qwen2_bias", "olmo2"),
-              "bias_zeroed": ("qwen2_bias", "llama_bias"), "softcap_off": ("gemma2",), "row_scale_w8": ("llama", "qwen3")}
+              "bias_zeroed": ("qwen2_bias", "llama_bias"), "softcap_off": ("gemma2",), "row_scale_w8": ("llama", "qwen3"),
+              "parallel_flipped": ("gpt_neox", "gpt_neox_seq"), "rotary_full": ("gpt_neox",),
+              "ln_bias_zeroed": ("gpt_neox",)}
+# Measured blind spots (2026-10-29), kept out of PLANTED_ON because the bound cannot separate them: exact GELU vs its tanh
+# approximation scores 0.015 on gpt_neox (bound 0.042) - the functions differ by less than fp16 noise here. Mechanisms
+# listed here need their own elementwise test (the activation kernel against torch's erf GELU).
+BLIND_SPOTS = {"gelu_tanh": ("gpt_neox", "exact vs tanh GELU differ below the fp16 floor")}
 
 
 def swap_rows(sd, suffix, a, b, n):
@@ -123,8 +138,10 @@ def build_fixture(family, out_dir):
     import transformers as t
     cls, extra = FAMILIES[family]
     ccls = getattr(t, cls)
-    # a key the config class does not take would be stored as an unknown attribute (and refused by discovery)
-    kw = {k: v for k, v in dict(BASE, **extra).items() if k != "head_dim" or "head_dim" in inspect.signature(ccls).parameters}
+    # a key the config class does not take would be stored as an unknown attribute: refused by discovery, or worse,
+    # read with a meaning the model does not have (num_key_value_heads on GPT-NeoX, which is multi-head only)
+    sig = inspect.signature(ccls).parameters
+    kw = {k: v for k, v in dict(BASE, **extra).items() if k in sig or k in extra}
     cfg = ccls(**kw)
     from transformers.models.auto.modeling_auto import MODEL_FOR_CAUSAL_LM_MAPPING_NAMES
     cfg.architectures = [MODEL_FOR_CAUSAL_LM_MAPPING_NAMES[cfg.model_type]]

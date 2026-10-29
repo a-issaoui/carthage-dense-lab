@@ -132,6 +132,13 @@ void launch_rope_kv(const __half* qp, const __half* kp, const __half* vp, const 
 void launch_silu_mul(const __half* g, const __half* u, __half* out, size_t n, cudaStream_t st);
 void launch_add(__half* x, const __half* y, size_t n, cudaStream_t st);
 void launch_gelu_mul(const __half* g, const __half* u, __half* out, size_t n, cudaStream_t st);
+// GPT-NeoX (kernels/carthage_norm.cu, shared with the Python oracle; native/ops.cu for the partial RoPE writer)
+void launch_layer_norm(const __half* x, const __half* w, const __half* b, __half* y, int M, int K, float eps,
+                       cudaStream_t st);
+void launch_gelu_erf(const __half* x, __half* y, size_t n, cudaStream_t st);
+void launch_rope_kv_partial(const __half* qp, const __half* kp, const __half* vp, const __half* cosT,
+                            const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo, __half* kc,
+                            __half* vc, int S, int H, int KVH, int D, int R, int L, bool kv1, cudaStream_t st);
 void launch_scale(__half* x, float s, size_t n, cudaStream_t st);
 void launch_final_logits(const __half* in, float* out, size_t n, float div, float cap, cudaStream_t st);
 bool launch_decode_attention_ext(const __half* q, const __half* k, const __half* v, const int64_t* slot,

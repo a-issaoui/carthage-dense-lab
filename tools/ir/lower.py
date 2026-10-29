@@ -16,7 +16,7 @@ import math
 # implementation tags, chosen by its mechanisms, and keeps its own name as IR provenance
 NATIVE_TAGS = {"qwen2", "llama", "mistral", "olmoe", "qwen3", "gemma2", "gemma3_text", "phi3", "granite", "olmo2",
                "mixtral", "qwen3_moe", "minicpm3", "deepseek_v2", "qwen2_moe"}
-PYTHON_TAGS = NATIVE_TAGS | {"mamba", "mamba2", "jamba"}
+PYTHON_TAGS = NATIVE_TAGS | {"mamba", "mamba2", "jamba", "gpt_neox"}
 
 
 class LoweringError(ValueError):
@@ -46,6 +46,8 @@ def _layer_kinds(core):
 
 def _layout(sg):
     names = {n["outputs"][0].split(".")[1] for n in sg["nodes"] if n["op"].startswith("norm.")}
+    if any(n["attrs"].get("parallel") for n in sg["nodes"] if n["op"].startswith("norm.")):
+        return "parallel"
     if "in_norm" not in names:
         return "post"
     return "sandwich" if "attn_out_norm" in names else "pre"
@@ -108,7 +110,7 @@ def lower(core):
                 if r is None:
                     raise LoweringError("interleaved RoPE lowering: an attention layer has no rope node")
                 D = a["attrs"]["head_dim"]
-                if r["attrs"]["rotary_dim"] != D or D % 2:
+                if r["attrs"]["rotary_dim"] != D or D % 2:  # partial interleaved RoPE (GPT-J) is not lowered yet
                     raise LoweringError("interleaved RoPE lowering needs full-width rotary and an even head_dim")
                 if a["attrs"]["heads"] % a["attrs"]["kv_heads"]:
                     raise LoweringError("heads not divisible by kv_heads")
@@ -174,6 +176,9 @@ def lower(core):
         "o_bias": bool(lin.get("o", {}).get("attrs", {}).get("bias")), "mlp_bias": bool(mlp_bias),
         "kv_lora_rank": 0, "q_lora_rank": 0, "qk_nope": 0, "qk_rope": 0, "v_head_dim": 0,
         "rope_interleave": rope_interleave, "qk_permute": qk_permute,
+        "norm_kind": "layer" if fnorm and fnorm["op"].startswith("norm.layer") else "rms",
+        "rotary_dim": _rotary_dim(attn, d["head_dim"]),
+        "mlp_gated": not any(_one(sg, "mul") is None and _one(sg, "act") is not None for sg in kinds),
         "mamba_layers": (), "ssm_inner": 0, "ssm_state": 0, "ssm_conv": 0, "ssm_dt_rank": 0, "ssm_heads": 0,
         "ssm_groups": 0, "ssm_dt_limit": (0.0, float("inf")), "no_rope": False,
     }
@@ -196,6 +201,15 @@ def lower(core):
     if g and g["attrs"].get("original_max_position") is not None:  # read by the longrope formula (Phi-3)
         raw["original_max_position_embeddings"] = g["attrs"]["original_max_position"]
     return cfg, raw
+
+
+def _rotary_dim(attn, head_dim):
+    """The rotated width of each head: 0 = the whole head (the legacy default); uniform across layers or refused."""
+    dims = {r["attrs"]["rotary_dim"] for _, _, r in attn if r}
+    if len(dims) > 1:
+        raise LoweringError(f"non-uniform rotary dimensions {dims}")
+    rd = dims.pop() if dims else head_dim
+    return 0 if rd == head_dim else rd
 
 
 def _check_uniform(kinds, attn):

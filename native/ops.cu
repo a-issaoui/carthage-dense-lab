@@ -51,6 +51,38 @@ __device__ __forceinline__ void rope_kv_body(const __half* qp, const __half* kp,
             vc[(((size_t)slot[s] * KVH + h) * L + p) * D + kv_col(PERM, d, D)] = vp[((size_t)s * KVH + h) * D + d];
 }
 
+// GPT-NeoX partial RoPE (ROADMAP Track A): the first R of each head's D values rotate in the half layout over R (tables
+// [L, R]), the rest pass through; per element the arithmetic of rope_kv_body and of runtime/engine.py's _rope
+// (fp16 x * cos, fp16 rot * sin, fp16 sum). A separate kernel, so the full-width writers stay byte-identical.
+template <bool PERM>
+__global__ void rope_kv_partial_kernel(const __half* qp, const __half* kp, const __half* vp, const __half* cosT,
+                                       const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
+                                       __half* kc, __half* vc, int H, int KVH, int D, int R, int L) {
+    const int s = blockIdx.x, head = blockIdx.y;  // head in [0, H + KVH)
+    const int half = R / 2;
+    const int64_t p = pos[s];
+    const __half* cr = cosT + p * R;
+    const __half* sr = sinT + p * R;
+    const bool is_q = head < H;
+    const int h = is_q ? head : head - H;
+    const __half* src = is_q ? qp + ((size_t)s * H + h) * D : kp + ((size_t)s * KVH + h) * D;
+    for (int d = threadIdx.x; d < D; d += blockDim.x) {
+        const __half x = src[d];
+        __half y = x;
+        if (d < R) {
+            const __half rot = d < half ? __hneg(src[d + half]) : src[d - half];
+            const __half a = __float2half(__half2float(x) * __half2float(cr[d]));
+            const __half b = __float2half(__half2float(rot) * __half2float(sr[d]));
+            y = __float2half(__half2float(a) + __half2float(b));
+        }
+        if (is_q) qo[((size_t)s * H + h) * D + d] = y;
+        else kc[(((size_t)slot[s] * KVH + h) * L + p) * D + kv_col(PERM, d, D)] = y;
+    }
+    if (!is_q)
+        for (int d = threadIdx.x; d < D; d += blockDim.x)
+            vc[(((size_t)slot[s] * KVH + h) * L + p) * D + kv_col(PERM, d, D)] = vp[((size_t)s * KVH + h) * D + d];
+}
+
 __global__ void rope_kv_kernel(const __half* qp, const __half* kp, const __half* vp, const __half* cosT,
                                const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo, __half* kc,
                                __half* vc, int H, int KVH, int D, int L) {
@@ -277,6 +309,12 @@ void launch_argmax_prob(const __half* logits, int V, int32_t* idx, float* p, cud
 void launch_embed_w8(const int32_t* qw, const __half* sc, const int32_t* ids, __half* out, int S, int K, int V,
                      int group, cudaStream_t st) {
     embed_w8_kernel<<<S, 256, 0, st>>>(qw, sc, ids, out, K, V, group);
+}
+void launch_rope_kv_partial(const __half* qp, const __half* kp, const __half* vp, const __half* cosT,
+                            const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo, __half* kc,
+                            __half* vc, int S, int H, int KVH, int D, int R, int L, bool kv1, cudaStream_t st) {
+    if (kv1) rope_kv_partial_kernel<true><<<dim3(S, H + KVH), 64, 0, st>>>(qp, kp, vp, cosT, sinT, slot, pos, qo, kc, vc, H, KVH, D, R, L);
+    else rope_kv_partial_kernel<false><<<dim3(S, H + KVH), 64, 0, st>>>(qp, kp, vp, cosT, sinT, slot, pos, qo, kc, vc, H, KVH, D, R, L);
 }
 void launch_rope_kv(const __half* qp, const __half* kp, const __half* vp, const __half* cosT, const __half* sinT,
                     const int64_t* slot, const int64_t* pos, __half* qo, __half* kc, __half* vc, int S, int H,

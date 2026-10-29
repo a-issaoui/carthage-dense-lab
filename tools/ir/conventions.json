@@ -1,184 +1,196 @@
 {
- "_doc": "Family conventions: semantics config.json does not state (STEP4_PLAN 4b; DESIGN \u00a73.2 item 3). Keyed by architectures[0]. Each entry names the rules discover.py applies and cites the transformers 4.56.2 modelling source (or the remote code where the built-in class is known to differ). Values not listed default to the Llama semantics.",
- "LlamaForCausalLM": {
-  "model_type": "llama",
-  "cite": "models/llama/modeling_llama.py",
-  "default_eps": 1e-06,
-  "source_file": "transformers/models/llama/modeling_llama.py",
-  "source_sha256": "31bf660a663259134324bc65da4e155951dc89c5ca46471d2325a9938e859e26"
- },
- "MistralForCausalLM": {
-  "model_type": "mistral",
-  "sliding": "all_if_window",
-  "cite": "models/mistral/modeling_mistral.py",
-  "default_eps": 1e-06,
-  "source_file": "transformers/models/mistral/modeling_mistral.py",
-  "source_sha256": "3fbb6202376a1fdf57166d199dd4d43f81226b1e0634ec8b61dcb1ade7de153e"
- },
- "MixtralForCausalLM": {
-  "model_type": "mixtral",
-  "sliding": "all_if_window",
-  "norm_topk": true,
-  "cite": "models/mixtral/modeling_mixtral.py: MixtralSparseMoeBlock always renormalizes top-k",
-  "default_eps": 1e-05,
-  "source_file": "transformers/models/mixtral/modeling_mixtral.py",
-  "source_sha256": "1f1362b3386195e7f9824ad118ac2e80dc3f0626bd16fab2df51bdc7a825de94"
- },
- "Qwen2ForCausalLM": {
-  "model_type": "qwen2",
-  "qkv_bias": true,
-  "sliding": "all_if_use_sliding_window",
-  "cite": "models/qwen2/modeling_qwen2.py: q/k/v_proj bias=True",
-  "default_eps": 1e-06,
-  "source_file": "transformers/models/qwen2/modeling_qwen2.py",
-  "source_sha256": "a59fa06524227361fb401baf4d177124a27aec146bc01ec931235a9abbab17cb"
- },
- "Qwen2MoeForCausalLM": {
-  "model_type": "qwen2_moe",
-  "qkv_bias": true,
-  "sliding": "all_if_use_sliding_window",
-  "moe_schedule": "sparse_step",
-  "shared": "sigmoid_gated",
-  "cite": "models/qwen2_moe/modeling_qwen2_moe.py: shared_expert_gate sigmoid",
-  "default_eps": 1e-06,
-  "source_file": "transformers/models/qwen2_moe/modeling_qwen2_moe.py",
-  "source_sha256": "6d3407e67d9427a0f742a9fb73cd3ca14890be278b86d33314fa3e573d7c19f4"
- },
- "Qwen3ForCausalLM": {
-  "model_type": "qwen3",
-  "qk_norm": "per_head",
-  "sliding": "all_if_use_sliding_window",
-  "cite": "models/qwen3/modeling_qwen3.py: q_norm / k_norm over head_dim",
-  "default_eps": 1e-06,
-  "source_file": "transformers/models/qwen3/modeling_qwen3.py",
-  "source_sha256": "4b95c371fd26d40c69083dab36ac1eafd8cf82b415a0bb827275097c5ad2305b"
- },
- "Qwen3MoeForCausalLM": {
-  "model_type": "qwen3_moe",
-  "qk_norm": "per_head",
-  "sliding": "all_if_use_sliding_window",
-  "moe_schedule": "sparse_step",
-  "cite": "models/qwen3_moe/modeling_qwen3_moe.py",
-  "default_eps": 1e-06,
-  "source_file": "transformers/models/qwen3_moe/modeling_qwen3_moe.py",
-  "source_sha256": "d5a21d065ff83094d617606ce0db5bb43bd4641f7c1334d0cb1f532f7a0afb7e"
- },
- "OlmoeForCausalLM": {
-  "model_type": "olmoe",
-  "qk_norm": "full",
-  "cite": "models/olmoe/modeling_olmoe.py: q_norm over the full projection",
-  "default_eps": 1e-05,
-  "source_file": "transformers/models/olmoe/modeling_olmoe.py",
-  "source_sha256": "9f1b9746fe58e9349a31b32ca0fd656464bb60d2034b76ff70dad37c8e000307"
- },
- "Olmo2ForCausalLM": {
-  "model_type": "olmo2",
-  "qk_norm": "full",
-  "layout": "post",
-  "cite": "models/olmo2/modeling_olmo2.py: post_attention / post_feedforward norms, no pre-norm",
-  "default_eps": 1e-06,
-  "source_file": "transformers/models/olmo2/modeling_olmo2.py",
-  "source_sha256": "9524d330f6d36722eaf29dcf6deb29a9e812b4ce5298b30d94f6b616a4fcb6d1"
- },
- "Gemma2ForCausalLM": {
-  "model_type": "gemma2",
-  "gemma": true,
-  "sliding": "even_layers",
-  "cite": "models/gemma2/modeling_gemma2.py: (1 + w) norm, sqrt(hidden) embed, query_pre_attn_scalar, sandwich norms",
-  "default_eps": 1e-06,
-  "source_file": "transformers/models/gemma2/modeling_gemma2.py",
-  "source_sha256": "89a79d05ff48f2bc672e34d60848b3cecb2c190ec15c328afa2e32d8f4543bc4"
- },
- "Gemma3ForCausalLM": {
-  "model_type": "gemma3_text",
-  "gemma": true,
-  "qk_norm": "per_head",
-  "sliding": "pattern",
-  "local_rope": true,
-  "cite": "models/gemma3/modeling_gemma3.py",
-  "default_eps": 1e-06,
-  "source_file": "transformers/models/gemma3/modeling_gemma3.py",
-  "source_sha256": "b4d552742a507de1b91770c347a79a9f35c535445f3c6b669274b6edc6dfebc9"
- },
- "Phi3ForCausalLM": {
-  "model_type": "phi3",
-  "fused": true,
-  "sliding": "all_if_window",
-  "cite": "models/phi3/modeling_phi3.py: qkv_proj / gate_up_proj",
-  "default_eps": 1e-05,
-  "source_file": "transformers/models/phi3/modeling_phi3.py",
-  "source_sha256": "3b2e19b8396d472c6bad2cc86d10950c34aa5a13debcd9288daa8ee026f7c3bd"
- },
- "GraniteForCausalLM": {
-  "model_type": "granite",
-  "cite": "models/granite/modeling_granite.py: multipliers are config keys",
-  "default_eps": 1e-06,
-  "source_file": "transformers/models/granite/modeling_granite.py",
-  "source_sha256": "10bd5af1756c312534c8fd7526474f023ece05144d940fa3818d565e18f0e957"
- },
- "MiniCPM3ForCausalLM": {
-  "model_type": "minicpm3",
-  "mla": true,
-  "minicpm_mup": true,
-  "cite": "remote code modeling_minicpm.py: scale_emb, scale_depth / sqrt(L), dim_model_base; v = hidden / heads",
-  "default_eps": 1e-06,
-  "source_file": "remote:modeling_minicpm.py",
-  "source_sha256": null,
-  "remote_sha256": [
-   "a964ac7a8a2fc5a6192b9abbf4b78c548dd1c6097c83f60d57705b5f8da44846"
-  ]
- },
- "DeepseekV2ForCausalLM": {
-  "model_type": "deepseek_v2",
-  "mla": true,
-  "rope_layout": "interleave",
-  "moe_schedule": "first_k_dense",
-  "norm_topk": false,
-  "routed_scale": true,
-  "shared": "ungated",
-  "yarn_mscale_sq": true,
-  "cite": "remote code modeling_deepseek.py (Phase 3 A8: built-in class lacks mscale^2); norm_topk_prob unused by the gate",
-  "default_eps": 1e-06,
-  "source_file": "remote:modeling_deepseek.py",
-  "source_sha256": null,
-  "remote_sha256": [
-   "7d8e5221095286eea991137760893fd7ba52727c0b4ebf48ec09e8bc56b45b9c"
-  ],
-  "builtin_file": "transformers/models/deepseek_v2/modeling_deepseek_v2.py",
-  "builtin_sha256": "335b4954f33ddfa8eb96bc9e679457c5bbd722935be0eba617ee5e7196a54ca5"
- },
- "JambaForCausalLM": {
-  "model_type": "jamba",
-  "jamba": true,
-  "cite": "models/jamba/modeling_jamba.py",
-  "default_eps": 1e-06,
-  "source_file": "transformers/models/jamba/modeling_jamba.py",
-  "source_sha256": "4d6f89e08a6bf6fa2836e18e39882253fdf0d1e180ad2141318441311b3eb5f0"
- },
- "MambaForCausalLM": {
-  "model_type": "mamba",
-  "mamba": 1,
-  "cite": "models/mamba/modeling_mamba.py",
-  "default_eps": 1e-05,
-  "source_file": "transformers/models/mamba/modeling_mamba.py",
-  "source_sha256": "ad28b5f1a464a64d1eabf96b42394f41ef322dbe5f4276e85d4f27368b61a796"
- },
- "Mamba2ForCausalLM": {
-  "model_type": "mamba2",
-  "mamba": 2,
-  "cite": "models/mamba2/modeling_mamba2.py",
-  "default_eps": 1e-05,
-  "source_file": "transformers/models/mamba2/modeling_mamba2.py",
-  "source_sha256": "52fbd9d3e9f7cee9347a36577d761e84127f276eb9b4044d8b84d1ba7bb1a9dc"
- },
- "Ernie4_5ForCausalLM": {
-  "model_type": "ernie4_5",
-  "rope_layout": "interleave",
-  "all_bias_key": "use_bias",
-  "cite": "models/ernie4_5/modular_ernie4_5.py: apply_rotary_pos_emb rotate_half on 0::2 / 1::2 (interleaved pairs); q/k/v/o and gate/up/down bias=config.use_bias",
-  "default_eps": 1e-05,
-  "source_file": "transformers/models/ernie4_5/modeling_ernie4_5.py",
-  "source_sha256": "b7a169a5b3f53bb89c45fa0eb29b3f70d43728b76f1538a4beb2b9740beb198e"
- },
- "_transformers_version": "4.56.2"
+  "_doc": "Family conventions: semantics config.json does not state (STEP4_PLAN 4b; DESIGN \u00a73.2 item 3). Keyed by architectures[0]. Each entry names the rules discover.py applies and cites the transformers 4.56.2 modelling source (or the remote code where the built-in class is known to differ). Values not listed default to the Llama semantics.",
+  "LlamaForCausalLM": {
+    "model_type": "llama",
+    "cite": "models/llama/modeling_llama.py",
+    "default_eps": 1e-06,
+    "source_file": "transformers/models/llama/modeling_llama.py",
+    "source_sha256": "31bf660a663259134324bc65da4e155951dc89c5ca46471d2325a9938e859e26"
+  },
+  "MistralForCausalLM": {
+    "model_type": "mistral",
+    "sliding": "all_if_window",
+    "cite": "models/mistral/modeling_mistral.py",
+    "default_eps": 1e-06,
+    "source_file": "transformers/models/mistral/modeling_mistral.py",
+    "source_sha256": "3fbb6202376a1fdf57166d199dd4d43f81226b1e0634ec8b61dcb1ade7de153e"
+  },
+  "MixtralForCausalLM": {
+    "model_type": "mixtral",
+    "sliding": "all_if_window",
+    "norm_topk": true,
+    "cite": "models/mixtral/modeling_mixtral.py: MixtralSparseMoeBlock always renormalizes top-k",
+    "default_eps": 1e-05,
+    "source_file": "transformers/models/mixtral/modeling_mixtral.py",
+    "source_sha256": "1f1362b3386195e7f9824ad118ac2e80dc3f0626bd16fab2df51bdc7a825de94"
+  },
+  "Qwen2ForCausalLM": {
+    "model_type": "qwen2",
+    "qkv_bias": true,
+    "sliding": "all_if_use_sliding_window",
+    "cite": "models/qwen2/modeling_qwen2.py: q/k/v_proj bias=True",
+    "default_eps": 1e-06,
+    "source_file": "transformers/models/qwen2/modeling_qwen2.py",
+    "source_sha256": "a59fa06524227361fb401baf4d177124a27aec146bc01ec931235a9abbab17cb"
+  },
+  "Qwen2MoeForCausalLM": {
+    "model_type": "qwen2_moe",
+    "qkv_bias": true,
+    "sliding": "all_if_use_sliding_window",
+    "moe_schedule": "sparse_step",
+    "shared": "sigmoid_gated",
+    "cite": "models/qwen2_moe/modeling_qwen2_moe.py: shared_expert_gate sigmoid",
+    "default_eps": 1e-06,
+    "source_file": "transformers/models/qwen2_moe/modeling_qwen2_moe.py",
+    "source_sha256": "6d3407e67d9427a0f742a9fb73cd3ca14890be278b86d33314fa3e573d7c19f4"
+  },
+  "Qwen3ForCausalLM": {
+    "model_type": "qwen3",
+    "qk_norm": "per_head",
+    "sliding": "all_if_use_sliding_window",
+    "cite": "models/qwen3/modeling_qwen3.py: q_norm / k_norm over head_dim",
+    "default_eps": 1e-06,
+    "source_file": "transformers/models/qwen3/modeling_qwen3.py",
+    "source_sha256": "4b95c371fd26d40c69083dab36ac1eafd8cf82b415a0bb827275097c5ad2305b"
+  },
+  "Qwen3MoeForCausalLM": {
+    "model_type": "qwen3_moe",
+    "qk_norm": "per_head",
+    "sliding": "all_if_use_sliding_window",
+    "moe_schedule": "sparse_step",
+    "cite": "models/qwen3_moe/modeling_qwen3_moe.py",
+    "default_eps": 1e-06,
+    "source_file": "transformers/models/qwen3_moe/modeling_qwen3_moe.py",
+    "source_sha256": "d5a21d065ff83094d617606ce0db5bb43bd4641f7c1334d0cb1f532f7a0afb7e"
+  },
+  "OlmoeForCausalLM": {
+    "model_type": "olmoe",
+    "qk_norm": "full",
+    "cite": "models/olmoe/modeling_olmoe.py: q_norm over the full projection",
+    "default_eps": 1e-05,
+    "source_file": "transformers/models/olmoe/modeling_olmoe.py",
+    "source_sha256": "9f1b9746fe58e9349a31b32ca0fd656464bb60d2034b76ff70dad37c8e000307"
+  },
+  "Olmo2ForCausalLM": {
+    "model_type": "olmo2",
+    "qk_norm": "full",
+    "layout": "post",
+    "cite": "models/olmo2/modeling_olmo2.py: post_attention / post_feedforward norms, no pre-norm",
+    "default_eps": 1e-06,
+    "source_file": "transformers/models/olmo2/modeling_olmo2.py",
+    "source_sha256": "9524d330f6d36722eaf29dcf6deb29a9e812b4ce5298b30d94f6b616a4fcb6d1"
+  },
+  "Gemma2ForCausalLM": {
+    "model_type": "gemma2",
+    "gemma": true,
+    "sliding": "even_layers",
+    "cite": "models/gemma2/modeling_gemma2.py: (1 + w) norm, sqrt(hidden) embed, query_pre_attn_scalar, sandwich norms",
+    "default_eps": 1e-06,
+    "source_file": "transformers/models/gemma2/modeling_gemma2.py",
+    "source_sha256": "89a79d05ff48f2bc672e34d60848b3cecb2c190ec15c328afa2e32d8f4543bc4"
+  },
+  "Gemma3ForCausalLM": {
+    "model_type": "gemma3_text",
+    "gemma": true,
+    "qk_norm": "per_head",
+    "sliding": "pattern",
+    "local_rope": true,
+    "cite": "models/gemma3/modeling_gemma3.py",
+    "default_eps": 1e-06,
+    "source_file": "transformers/models/gemma3/modeling_gemma3.py",
+    "source_sha256": "b4d552742a507de1b91770c347a79a9f35c535445f3c6b669274b6edc6dfebc9"
+  },
+  "Phi3ForCausalLM": {
+    "model_type": "phi3",
+    "fused": true,
+    "sliding": "all_if_window",
+    "cite": "models/phi3/modeling_phi3.py: qkv_proj / gate_up_proj",
+    "default_eps": 1e-05,
+    "source_file": "transformers/models/phi3/modeling_phi3.py",
+    "source_sha256": "3b2e19b8396d472c6bad2cc86d10950c34aa5a13debcd9288daa8ee026f7c3bd"
+  },
+  "GraniteForCausalLM": {
+    "model_type": "granite",
+    "cite": "models/granite/modeling_granite.py: multipliers are config keys",
+    "default_eps": 1e-06,
+    "source_file": "transformers/models/granite/modeling_granite.py",
+    "source_sha256": "10bd5af1756c312534c8fd7526474f023ece05144d940fa3818d565e18f0e957"
+  },
+  "MiniCPM3ForCausalLM": {
+    "model_type": "minicpm3",
+    "mla": true,
+    "minicpm_mup": true,
+    "cite": "remote code modeling_minicpm.py: scale_emb, scale_depth / sqrt(L), dim_model_base; v = hidden / heads",
+    "default_eps": 1e-06,
+    "source_file": "remote:modeling_minicpm.py",
+    "source_sha256": null,
+    "remote_sha256": [
+      "a964ac7a8a2fc5a6192b9abbf4b78c548dd1c6097c83f60d57705b5f8da44846"
+    ]
+  },
+  "DeepseekV2ForCausalLM": {
+    "model_type": "deepseek_v2",
+    "mla": true,
+    "rope_layout": "interleave",
+    "moe_schedule": "first_k_dense",
+    "norm_topk": false,
+    "routed_scale": true,
+    "shared": "ungated",
+    "yarn_mscale_sq": true,
+    "cite": "remote code modeling_deepseek.py (Phase 3 A8: built-in class lacks mscale^2); norm_topk_prob unused by the gate",
+    "default_eps": 1e-06,
+    "source_file": "remote:modeling_deepseek.py",
+    "source_sha256": null,
+    "remote_sha256": [
+      "7d8e5221095286eea991137760893fd7ba52727c0b4ebf48ec09e8bc56b45b9c"
+    ],
+    "builtin_file": "transformers/models/deepseek_v2/modeling_deepseek_v2.py",
+    "builtin_sha256": "335b4954f33ddfa8eb96bc9e679457c5bbd722935be0eba617ee5e7196a54ca5"
+  },
+  "JambaForCausalLM": {
+    "model_type": "jamba",
+    "jamba": true,
+    "cite": "models/jamba/modeling_jamba.py",
+    "default_eps": 1e-06,
+    "source_file": "transformers/models/jamba/modeling_jamba.py",
+    "source_sha256": "4d6f89e08a6bf6fa2836e18e39882253fdf0d1e180ad2141318441311b3eb5f0"
+  },
+  "MambaForCausalLM": {
+    "model_type": "mamba",
+    "mamba": 1,
+    "cite": "models/mamba/modeling_mamba.py",
+    "default_eps": 1e-05,
+    "source_file": "transformers/models/mamba/modeling_mamba.py",
+    "source_sha256": "ad28b5f1a464a64d1eabf96b42394f41ef322dbe5f4276e85d4f27368b61a796"
+  },
+  "Mamba2ForCausalLM": {
+    "model_type": "mamba2",
+    "mamba": 2,
+    "cite": "models/mamba2/modeling_mamba2.py",
+    "default_eps": 1e-05,
+    "source_file": "transformers/models/mamba2/modeling_mamba2.py",
+    "source_sha256": "52fbd9d3e9f7cee9347a36577d761e84127f276eb9b4044d8b84d1ba7bb1a9dc"
+  },
+  "Ernie4_5ForCausalLM": {
+    "model_type": "ernie4_5",
+    "rope_layout": "interleave",
+    "all_bias_key": "use_bias",
+    "cite": "models/ernie4_5/modular_ernie4_5.py: apply_rotary_pos_emb rotate_half on 0::2 / 1::2 (interleaved pairs); q/k/v/o and gate/up/down bias=config.use_bias",
+    "default_eps": 1e-05,
+    "source_file": "transformers/models/ernie4_5/modeling_ernie4_5.py",
+    "source_sha256": "b7a169a5b3f53bb89c45fa0eb29b3f70d43728b76f1538a4beb2b9740beb198e"
+  },
+  "GPTNeoXForCausalLM": {
+    "model_type": "gpt_neox",
+    "layernorm": true,
+    "partial_rotary": true,
+    "plain_mlp": true,
+    "parallel_key": "use_parallel_residual",
+    "attention_bias_default": true,
+    "cite": "models/gpt_neox/modeling_gpt_neox.py: query_key_value per head [q|k|v], rotary_ndims = int(head_size * rotary_pct), LayerNorm(eps=layer_norm_eps), MLP dense_h_to_4h -> ACT2FN[hidden_act] -> dense_4h_to_h (biases always), x + attn(ln1(x)) + mlp(ln2(x)) when use_parallel_residual",
+    "default_eps": 1e-05,
+    "source_file": "transformers/models/gpt_neox/modeling_gpt_neox.py",
+    "source_sha256": "3d2a9f48992143d12d8cd24fe8c8a5975e1cd904c8fdbdde0045c735135e4e2c"
+  },
+  "_transformers_version": "4.56.2"
 }

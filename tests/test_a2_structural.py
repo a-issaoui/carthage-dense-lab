@@ -24,3 +24,26 @@ def test_family_matches_transformers(family):
 def test_planted_bug_is_detected(family, bug):
     r = A.check(family, bug)
     assert any(p["nerr"] > p["bound"] for p in r["paths"].values()), r  # the numeric bound itself catches it
+
+
+def test_a_measured_blind_spot_stays_documented():
+    # the activation variant is invisible to the structural bound (measured); its guard is an elementwise kernel test
+    assert "gelu_tanh" in A.BLIND_SPOTS and "gelu_tanh" not in A.PLANTED_ON
+
+
+def test_gpt_neox_defaults_and_refusals_follow_transformers(tmp_path):
+    import json
+
+    from ir.discover import DiscoveryError
+    from runtime.engine import ModelConfig
+    d = tmp_path / "neox"
+    A.build_fixture("gpt_neox", str(d))
+    c = json.loads((d / "config.json").read_text())
+    for k in ("rotary_pct", "partial_rotary_factor"):  # transformers' default is a quarter of each head
+        c.pop(k, None)
+    (d / "config.json").write_text(json.dumps(c))
+    assert ModelConfig.resolve(str(d)).rotary_dim == 16
+    c["num_key_value_heads"] = 1  # GPT-NeoX is multi-head only
+    (d / "config.json").write_text(json.dumps(c))
+    with pytest.raises(DiscoveryError, match="multi-head only"):
+        ModelConfig.resolve(str(d))

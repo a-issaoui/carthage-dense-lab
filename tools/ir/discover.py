@@ -23,7 +23,7 @@ INERT = {
     "_name_or_path", "architectures", "model_type", "torch_dtype", "dtype", "transformers_version", "auto_map", "unsloth_fixed",
     "unsloth_version", "_attn_implementation_autoset", "is_llama_config", "transformers.js_config",
     # training-only
-    "initializer_range", "attention_dropout", "hidden_dropout", "embd_pdrop", "resid_pdrop", "aux_loss_alpha", "seq_aux",
+    "initializer_range", "attention_dropout", "hidden_dropout", "classifier_dropout", "embd_pdrop", "resid_pdrop", "aux_loss_alpha", "seq_aux",
     "router_aux_loss_coef", "output_router_logits", "router_z_loss_coef", "pretraining_tp", "use_cache",
     "gradient_checkpointing", "dropout", "router_jitter_noise",
     # weight initialisation only (Mamba)
@@ -58,6 +58,8 @@ SEMANTIC = {
     "expand", "state_size", "conv_kernel", "time_step_rank", "num_heads", "n_groups", "time_step_limit",
     "attn_layer_period", "attn_layer_offset", "expert_layer_period", "expert_layer_offset", "mamba_expand",
     "mamba_d_state", "mamba_d_conv", "mamba_dt_rank",
+    # GPT-NeoX (read only under its convention; the old names alias the new ones and must agree)
+    "layer_norm_eps", "rotary_pct", "rotary_emb_base", "use_parallel_residual",
 }
 
 
@@ -134,7 +136,8 @@ def classify_keys(c, path):
         raise DiscoveryError(f"{path}: config keys of unknown semantics {unknown}; classify them (conventions / INERT)")
     if c.get("topk_method", "greedy") != "greedy":
         raise DiscoveryError(f"{path}: topk_method {c['topk_method']!r}: grouped routing is not supported")
-    if c.get("partial_rotary_factor", 1.0) != 1.0:
+    if c.get("partial_rotary_factor", 1.0) != 1.0 and not CONVENTIONS.get((c.get("architectures") or [None])[0], {}).get(
+            "partial_rotary"):
         raise DiscoveryError(f"{path}: partial rotary embeddings are not supported")
     if c.get("clip_qkv") not in (None, 0):
         raise DiscoveryError(f"{path}: clip_qkv={c['clip_qkv']} changes q/k/v and is not implemented")
@@ -151,7 +154,8 @@ def classify_keys(c, path):
     for k, ok in expect.items():
         if k in c and c[k] not in ok:
             raise DiscoveryError(f"{path}: {k}={c[k]!r} is not implemented (expected {ok[0]!r})")
-    if "hidden_act" in c and c.get("model_type") not in ("gemma2", "gemma3_text") and c["hidden_act"] != "silu":
+    # Gemma and GPT-NeoX check their activation against their own allowlist in discover()
+    if "hidden_act" in c and c.get("model_type") not in ("gemma2", "gemma3_text", "gpt_neox") and c["hidden_act"] != "silu":
         raise DiscoveryError(f"{path}: hidden_act={c['hidden_act']!r}: only SiLU-gated MLPs are implemented")
     if "qkv_bias" in c and c["qkv_bias"] is not True:
         raise DiscoveryError(f"{path}: qkv_bias={c['qkv_bias']!r} contradicts the family convention (q/k/v bias)")
@@ -199,8 +203,10 @@ def check_tensors(path, t, layer, H, NH, KVH, D, I):
             raise DiscoveryError(f"{path}: {p + k} present={p + k in t} but the IR says bias={bool(has)}")
 
 
-def _norm(eps, plus_one=False):
-    return {"kind": "rms", "plus_one": plus_one, "eps": eps}
+def _norm(eps, plus_one=False, layer=False):
+    """RMSNorm, or LayerNorm with a bias (GPT-NeoX)."""
+    return {"kind": "layer", "plus_one": False, "eps": eps, "bias": True} if layer else \
+        {"kind": "rms", "plus_one": plus_one, "eps": eps}
 
 
 def discover(path):
@@ -223,6 +229,16 @@ def discover(path):
         return _mamba(c, conv, src, tokens)
     heads = c["num_attention_heads"]
     eps = c.get("rms_norm_eps", conv["default_eps"])
+    neox = conv.get("layernorm")  # GPT-NeoX: LayerNorm with bias, partial rotary, plain GELU MLP, parallel residual
+    if neox:
+        eps = c.get("layer_norm_eps", conv["default_eps"])
+        for new, old in (("partial_rotary_factor", "rotary_pct"), ("rope_theta", "rotary_emb_base")):
+            if new in c and old in c and c[new] != c[old]:  # transformers aliases them; a disagreement is ambiguous
+                raise DiscoveryError(f"{path}: {new}={c[new]} but {old}={c[old]}")
+        if c.get("num_key_value_heads", heads) != heads:  # GPT-NeoX is multi-head only: transformers ignores the key
+            raise DiscoveryError(f"{path}: num_key_value_heads={c['num_key_value_heads']} on GPT-NeoX (multi-head only)")
+        if not c.get("attention_bias", conv["attention_bias_default"]):
+            raise DiscoveryError(f"{path}: attention_bias=false is not implemented for {arch}")
     gemma = bool(conv.get("gemma"))
     # ---- sliding windows
     rule, window = conv.get("sliding"), c.get("sliding_window") or 0
@@ -262,6 +278,10 @@ def discover(path):
     o_bias = bool(c.get("attention_bias", False)) or all_bias
     mlp_bias = bool(c.get("mlp_bias", False)) or all_bias
     act = "gelu_tanh" if gemma else "silu"
+    if neox:
+        act = {"gelu": "gelu"}.get(c.get("hidden_act", "gelu"))
+        if act is None:
+            raise DiscoveryError(f"{path}: hidden_act={c.get('hidden_act')!r} is not implemented for {arch}")
     embed_scale = H ** 0.5 if gemma else float(c.get("embedding_multiplier", 1.0))
     residual_scale = float(c.get("residual_multiplier", 1.0))
     attn_scale = (c["query_pre_attn_scalar"] ** -0.5 if gemma else
@@ -271,7 +291,7 @@ def discover(path):
     mla = bool(conv.get("mla"))
     rope_layout = conv.get("rope_layout", "half")
     scaling = c.get("rope_scaling")
-    theta = c.get("rope_theta", 10000.0)
+    theta = c.get("rope_theta", c.get("rotary_emb_base", 10000.0) if neox else 10000.0)
     local_theta = c.get("rope_local_base_freq") if conv.get("local_rope") else None
     if mla:
         lat = {"q_rank": c.get("q_lora_rank") or 0, "kv_rank": c["kv_lora_rank"], "nope": c["qk_nope_head_dim"],
@@ -294,13 +314,18 @@ def discover(path):
     shared_rule = conv.get("shared")
     shared = bool(c.get("shared_expert_intermediate_size") or (shared_rule == "ungated" and c.get("n_shared_experts")))
     head_dim = c.get("head_dim") or H // heads
+    # transformers' GPTNeoXConfig default is rotary_pct = 0.25 (a config without the key rotates a quarter of each head)
+    rot_dim = int(head_dim * c.get("rotary_pct", c.get("partial_rotary_factor", 0.25))) if neox else head_dim
+    if rot_dim % 2 or rot_dim <= 0:
+        raise DiscoveryError(f"{path}: rotary dimension {rot_dim} must be positive and even")
+    parallel = bool(c.get(conv["parallel_key"], True)) if neox else False
     layers = []
     for i in range(L):
-        norm = _norm(eps, gemma)
+        norm = _norm(eps, gemma, layer=bool(neox))
         pos = {"kind": "none" if conv.get("jamba") else "rope", "layout": rope_layout,
                "theta": local_theta if (sliding[i] and local_theta) else theta,
                "scaling": None if (sliding[i] and local_theta) else scaling,
-               "max_position": c.get("max_position_embeddings"), "rotary_dim": head_dim,
+               "max_position": c.get("max_position_embeddings"), "rotary_dim": rot_dim,
                "original_max_position": c.get("original_max_position_embeddings"),
                "local": bool(sliding[i] and local_theta)}
         if mamba_at[i]:
@@ -312,7 +337,7 @@ def discover(path):
         else:
             kvh = c.get("num_key_value_heads", heads)
             mixer = {"kind": "attention", "variant": "mha" if kvh == heads else ("mqa" if kvh == 1 else "gqa"),
-                     "qkv_bias": qkv_bias, "o_bias": o_bias, "qk_norm": conv.get("qk_norm", "none"), "position": pos,
+                     "qkv_bias": qkv_bias or bool(neox), "o_bias": o_bias or bool(neox), "qk_norm": conv.get("qk_norm", "none"), "position": pos,
                      "window": window if sliding[i] else 0, "softcap": float(c.get("attn_logit_softcapping") or 0),
                      "scale": attn_scale, "fused_qkv": bool(conv.get("fused"))}
         if moe[i]:
@@ -324,8 +349,10 @@ def discover(path):
                               "inter": c.get("shared_expert_intermediate_size") or
                               ((c.get("n_shared_experts") or 0) * (c.get("moe_intermediate_size") or 0)) or None}}
         else:
-            ffn = {"kind": "dense", "act": act, "gated": True, "bias": mlp_bias, "fused": bool(conv.get("fused"))}
-        layers.append({"norm": norm, "layout": "sandwich" if gemma else conv.get("layout", "pre"), "mixer": mixer,
+            ffn = {"kind": "dense", "act": act, "gated": not conv.get("plain_mlp"), "bias": mlp_bias or bool(neox),
+                   "fused": bool(conv.get("fused"))}
+        lay = "sandwich" if gemma else ("parallel" if parallel else conv.get("layout", "pre"))
+        layers.append({"norm": norm, "layout": lay, "mixer": mixer,
                        "ffn": ffn, "residual_scale": residual_scale})
     # MoE / dense facts that the legacy config keeps at model level even when a layer is dense
     if _tensors is not None:
@@ -336,7 +363,7 @@ def discover(path):
     return {"name": Path(path).name, "source": src,
             "dims": {"hidden": H, "heads": heads, "kv_heads": c.get("num_key_value_heads", heads), "head_dim": head_dim,
                      "intermediate": c["intermediate_size"], "layers": L, "vocab": c["vocab_size"]},
-            "embed": {"scale": embed_scale}, "layers": layers, "final_norm": _norm(eps, gemma),
+            "embed": {"scale": embed_scale}, "layers": layers, "final_norm": _norm(eps, gemma, layer=bool(neox)),
             "head": {"tied": tied, "softcap": float(c.get("final_logit_softcapping") or 0), "divisor": logits_div},
             "tokens": tokens, "model": model, "support": {"executed": True, "precision_deviations": _precision_notes(c)}}
 
