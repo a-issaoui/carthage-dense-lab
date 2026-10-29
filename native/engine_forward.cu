@@ -193,6 +193,13 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
     bool layer_q_ready = false, final_q_ready = false;
     for (int li = 0; li < cfg_.layers; ++li) {
         const LayerW& L = layers_[li];
+        if (cfg_.neox) {  // GPT-NeoX: its own layer (no fused paths; x_ in, x_ out)
+            dump_x();
+            debug_half("layer_input", li, x_, (size_t)S * H);
+            neox_layer(L, li, S, scale);
+            debug_half("layer_output", li, x_, (size_t)S * H);
+            continue;
+        }
         const int window = cfg_.windows.empty() ? 0 : cfg_.windows[li];
         const bool local = window && rope_cos_l_;
         dump_x();
@@ -469,7 +476,13 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
         if (head_argmax_ && R == 1) refused("CARTHAGE_HEAD_ARGMAX", 8u);
         linear_q(lm_head_, logits_, R);
     };
-    if (final_q_ready) {
+    if (cfg_.neox) {  // final LayerNorm with its shift, then the head on its quantisation
+        launch_layer_norm(xl, final_norm_, final_norm_b_, h_, R, H, cfg_.eps, st_);
+        debug_half("final_norm", cfg_.layers, h_, (size_t)R * H);
+        quantize(h_, R, H, false);
+        debug_quant("final_norm_quant", 0, cfg_.layers, qa_, qxs_, qasum_, R, H);
+        head();
+    } else if (final_q_ready) {
         debug_half("final_norm", cfg_.layers, h_, (size_t)R * H);
         debug_quant("final_norm_quant", 0, cfg_.layers, qa_, qxs_, qasum_, R, H);
         head();
@@ -491,6 +504,36 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
     CK(cudaPeekAtLastError());  // release builds too: a rejected launch configuration is not reported by a sync
 }
 
+
+// runtime/engine.py's gpt_neox branch, step for step and with the same row-wise kernels (the Python oracle calls the
+// shared LayerNorm / GELU kernels; rope_kv_partial and the per-row attention match its _rope and decode_attention):
+//   h = LN1(x); q, k, v = W h + b (one quantisation of h); RoPE over the first R of each head; attention; y = O att + b
+//   parallel:   x = (mlp(LN2(x)) + y) + x        sequential: x = x + y; x = x + mlp(LN2(x))
+// with mlp(h) = down(gelu_erf(up(h))). g_ (S x I, I >= H checked at load) holds the MLP output.
+void Engine::neox_layer(const LayerW& L, int li, int S, float scale) {
+    const int H = cfg_.hidden, NH = cfg_.heads, KVH = cfg_.kv_heads, D = cfg_.head_dim, I = cfg_.intermediate;
+    const int R = cfg_.rotary_dim ? cfg_.rotary_dim : D;
+    const size_t n = (size_t)S * H;
+    launch_layer_norm(x_, L.in_norm, L.in_norm_b, h_, S, H, cfg_.eps, st_);
+    quantize(h_, S, H, false);
+    linear_q(L.q, qp_, S);
+    linear_q(L.k, kp_, S);
+    linear_q(L.v, vp_, S);
+    launch_rope_kv_partial(qp_, kp_, vp_, rope_cos_, rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], S, NH, KVH, D, R,
+                           max_len_, kv1_, st_);
+    if (!(kv1_ ? launch_decode_attention_kv1 : launch_decode_attention_ext)(q_, kc_[li], vc_[li], slot_, pos_, att_, S,
+                                                                           NH, KVH, max_len_, D, scale, 0, 0.f, st_))
+        throw std::runtime_error("gpt_neox: unsupported head_dim");
+    debug_half("attention", li, att_, (size_t)S * NH * D);
+    linear(L.o, att_, y_, S, false);
+    if (!cfg_.parallel) launch_add(x_, y_, n, st_);
+    launch_layer_norm(x_, L.post_norm, L.post_norm_b, h_, S, H, cfg_.eps, st_);  // parallel: LN2 of the layer input
+    linear(L.up, h_, u_, S, false);
+    launch_gelu_erf(u_, m_, (size_t)S * I, st_);
+    linear(L.down, m_, g_, S, false);
+    if (cfg_.parallel) launch_add(g_, y_, n, st_);  // mlp + attn, as transformers sums them
+    launch_add(x_, g_, n, st_);
+}
 
 void Engine::stage_rows(const std::vector<int32_t>& ids, const std::vector<int64_t>& slots,
                         const std::vector<int64_t>& pos) {

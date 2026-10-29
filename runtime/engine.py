@@ -1059,15 +1059,13 @@ class CarthageEngine:
 
     # ------------------------------------------------------------------ forward
     def _norm(self, x: torch.Tensor, w: torch.Tensor, b: Optional[torch.Tensor]) -> torch.Tensor:
-        """RMSNorm, or LayerNorm with its bias (GPT-NeoX; fp32 statistics, fp16 out)."""
+        """RMSNorm, or LayerNorm with its bias (GPT-NeoX): the shared kernels the native runtime runs (one block per row,
+        so a row's result does not depend on the row count)."""
         if self.cfg.norm_kind != "layer":
             return rms_norm(x, w, self.cfg.eps)
         if b is None:
             raise ValueError("LayerNorm without its bias")
-        xf = x.float()
-        mu = xf.mean(-1, keepdim=True)
-        var = (xf - mu).pow(2).mean(-1, keepdim=True)
-        return ((xf - mu) * torch.rsqrt(var + self.cfg.eps) * w.float() + b.float()).half()
+        return carthage_qlinear.layer_norm(x.contiguous(), w.contiguous(), b.contiguous(), self.cfg.eps)
 
     def _rope(self, x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
         # x: [S, heads, D]; cos/sin: [S, R] with R = the rotated width (D, or GPT-NeoX's partial width); the rest of
@@ -1335,7 +1333,8 @@ class CarthageEngine:
                     x = x + y_attn
                     h2 = self._norm(x, norms.post_norm, norms.post_norm_b)
                 a = None if REFERENCE_MATH else carthage_qlinear.quantize_per_token(h2, "mlp" in self.rot_sites)
-                y = L.down(F.gelu(_proj(L.up, h2, a)) if cfg.act == "gelu" else F.silu(_proj(L.up, h2, a)))
+                u = _proj(L.up, h2, a)
+                y = L.down(carthage_qlinear.gelu_erf(u.contiguous()) if cfg.act == "gelu" else F.silu(u))
                 x = (y + y_attn) + x if cfg.norm_layout == "parallel" else x + y  # transformers' summation order
             elif cfg.standard:
                 x = x + L.o(att)

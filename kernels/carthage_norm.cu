@@ -125,3 +125,56 @@ bool launch_add_rms_norm_quant_ilv(__half* x, const __half* r, const __half* w, 
     NQI(16)
 #undef NQI
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// LayerNorm with a bias (GPT-NeoX; ROADMAP Track A), one block per row in the RMSNorm kernel's fixed reduction order,
+// so a row's result never depends on the row count. Mean and variance in fp32 over the fp16 inputs, then
+//   y = half((x - mean) * rsqrt(var + eps) * w + b)     (one rounding, at the end)
+// ---------------------------------------------------------------------------------------------------------------
+__device__ __forceinline__ float block_sum_256(float s, float* part) {
+#pragma unroll
+    for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffff, s, o);
+    if ((threadIdx.x & 31) == 0) part[threadIdx.x >> 5] = s;
+    __syncthreads();
+    float tot = 0.f;
+#pragma unroll
+    for (int i = 0; i < 8; ++i) tot += part[i];
+    __syncthreads();  // part is reused by the next reduction
+    return tot;
+}
+
+__global__ void __launch_bounds__(256) layer_norm_kernel(const __half* __restrict__ x, const __half* __restrict__ w,
+                                                         const __half* __restrict__ b, __half* __restrict__ y, int K,
+                                                         float eps) {
+    const __half* xr = x + (size_t)blockIdx.x * K;
+    __half* yr = y + (size_t)blockIdx.x * K;
+    __shared__ __align__(16) float part[8];
+    float s = 0.f;
+    for (int k = threadIdx.x; k < K; k += 256) s += __half2float(xr[k]);
+    const float mu = block_sum_256(s, part) / (float)K;
+    float v = 0.f;
+    for (int k = threadIdx.x; k < K; k += 256) {
+        const float d = __half2float(xr[k]) - mu;
+        v += d * d;
+    }
+    const float r = rsqrtf(block_sum_256(v, part) / (float)K + eps);
+    for (int k = threadIdx.x; k < K; k += 256)
+        yr[k] = __float2half((__half2float(xr[k]) - mu) * r * __half2float(w[k]) + __half2float(b[k]));
+}
+
+void launch_layer_norm(const __half* x, const __half* w, const __half* b, __half* y, int M, int K, float eps,
+                       cudaStream_t st) {
+    layer_norm_kernel<<<M, 256, 0, st>>>(x, w, b, y, K, eps);
+}
+
+// Exact GELU, 0.5 x (1 + erf(x / sqrt 2)) in fp32, one rounding (transformers' "gelu"; GPT-NeoX's MLP activation)
+__global__ void gelu_erf_kernel(const __half* __restrict__ x, __half* __restrict__ y, size_t n) {
+    for (size_t i = blockIdx.x * (size_t)blockDim.x + threadIdx.x; i < n; i += (size_t)gridDim.x * blockDim.x) {
+        const float v = __half2float(x[i]);
+        y[i] = __float2half(0.5f * v * (1.f + erff(v * 0.70710678118654752440f)));
+    }
+}
+
+void launch_gelu_erf(const __half* x, __half* y, size_t n, cudaStream_t st) {
+    if (n) gelu_erf_kernel<<<(unsigned)((n + 255) / 256 < 4096 ? (n + 255) / 256 : 4096), 256, 0, st>>>(x, y, n);
+}

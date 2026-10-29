@@ -298,6 +298,44 @@ torch::Tensor rms_norm(torch::Tensor x, torch::Tensor w, double eps) {
     return y;
 }
 
+void launch_layer_norm(const __half* x, const __half* w, const __half* b, __half* y, int M, int K, float eps,
+                       cudaStream_t st);
+void launch_gelu_erf(const __half* x, __half* y, size_t n, cudaStream_t st);
+
+// x [..., K], w / b [K] fp16 -> fp16 LayerNorm with a bias, one block per row (row results independent of the row count)
+torch::Tensor layer_norm(torch::Tensor x, torch::Tensor w, torch::Tensor b, double eps) {
+    CHECK_CUDA_CONTIG(x, torch::kHalf);
+    CHECK_CUDA_CONTIG(w, torch::kHalf);
+    CHECK_CUDA_CONTIG(b, torch::kHalf);
+    TORCH_CHECK(w.device() == x.device() && b.device() == x.device(), "all tensors must be on the same device");
+    TORCH_CHECK(x.dim() >= 1 && x.size(-1) > 0, "layer_norm: empty last dimension");
+    check_int(x.size(-1), "K");
+    const int64_t K = x.size(-1), M = x.numel() / K;
+    TORCH_CHECK(w.numel() == K && b.numel() == K && M <= 2147483647, "w and b must have K entries");
+    const at::cuda::CUDAGuard guard(x.device());
+    auto y = torch::empty_like(x);
+    if (M > 0) {
+        launch_layer_norm(reinterpret_cast<const __half*>(x.data_ptr<at::Half>()),
+                          reinterpret_cast<const __half*>(w.data_ptr<at::Half>()),
+                          reinterpret_cast<const __half*>(b.data_ptr<at::Half>()),
+                          reinterpret_cast<__half*>(y.data_ptr<at::Half>()), (int)M, (int)K, (float)eps,
+                          at::cuda::getCurrentCUDAStream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    return y;
+}
+
+// exact (erf) GELU, fp16 in and out, fp32 inside
+torch::Tensor gelu_erf(torch::Tensor x) {
+    CHECK_CUDA_CONTIG(x, torch::kHalf);
+    const at::cuda::CUDAGuard guard(x.device());
+    auto y = torch::empty_like(x);
+    launch_gelu_erf(reinterpret_cast<const __half*>(x.data_ptr<at::Half>()), reinterpret_cast<__half*>(y.data_ptr<at::Half>()),
+                    (size_t)x.numel(), at::cuda::getCurrentCUDAStream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    return y;
+}
+
 void launch_mla_cache_write(const __half* c, const __half* kv, const __half* cosT, const __half* sinT,
                             const int64_t* slot, const int64_t* pos, __half* cache, int M, int R, int DR, int Tmax,
                             bool interleave, cudaStream_t st);
@@ -432,6 +470,9 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("gate_sigmoid", &gate_sigmoid, "sigmoid(h . g) per row (shared-expert gate)");
     m.def("mla_cache_write", &mla_cache_write, "MLA: write normed latent + rotated rope key at (slot, pos)");
     m.def("mla_attention", &mla_attention, "MLA attention over the latent cache, absorbed kv_b (graph-safe)");
+    m.def("layer_norm", &layer_norm, "LayerNorm with bias (fp16), one block per row: batch-invariant", py::arg("x"),
+          py::arg("w"), py::arg("b"), py::arg("eps"));
+    m.def("gelu_erf", &gelu_erf, "exact (erf) GELU, fp16", py::arg("x"));
     m.def("rms_norm", &rms_norm, "RMSNorm (fp16), one block per row: batch-invariant", py::arg("x"), py::arg("w"),
           py::arg("eps"));
     m.def("moe_gate_up", &moe_gate_up, "Grouped W4 expert gate/up GEMV with SiLU*up (decode / verify)");
