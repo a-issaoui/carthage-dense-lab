@@ -16,7 +16,7 @@ import a2_oracle as A  # noqa: E402
 
 
 @pytest.mark.parametrize("bits", [4, 8])
-@pytest.mark.parametrize("family", ["gpt_neox", "gpt_neox_seq"])
+@pytest.mark.parametrize("family", ["gpt_neox", "gpt_neox_seq", "stablelm"])
 def test_native_neox_bit_exact(tmp_path, family, bits):
     assert EXE.is_file(), "native build missing (make native)"
     model = tmp_path / family
