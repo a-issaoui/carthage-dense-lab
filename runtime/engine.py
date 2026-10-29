@@ -111,6 +111,22 @@ def rope_frequencies(c: dict, head_dim: int, theta: float, scaling: Optional[dic
         pos = theta ** base
         extra = 1 - ramp
         return (1.0 / (factor * pos)) * (1 - extra) + (1.0 / pos) * extra, att
+    if kind == "longrope" and c.get("model_type") == "minicpm3":
+        # MiniCPM3's own (remote) MiniCPMLongRoPE: the original length inside rope_scaling, scale = max_position_embeddings
+        # / original, and a table built at construction for max_position_embeddings positions - long factors iff
+        # max_position_embeddings > original. A longer sequence rebuilds it (then long iff that length > original, for
+        # every position), so a stored table matches only up to max_position_embeddings: refuse beyond it
+        orig = scaling.get("original_max_position_embeddings")
+        if not isinstance(orig, int):
+            raise ValueError("minicpm3 longrope: rope_scaling has no integer original_max_position_embeddings")
+        if max_len > c["max_position_embeddings"]:
+            raise ValueError(f"minicpm3 longrope beyond max_position_embeddings ({max_len} > "
+                             f"{c['max_position_embeddings']}): its table is rebuilt per sequence length there")
+        scale = c["max_position_embeddings"] / orig
+        att = math.sqrt(1 + math.log(scale) / math.log(orig))
+        ext = scaling["long_factor"] if c["max_position_embeddings"] > orig else scaling["short_factor"]
+        shape = torch.arange(0, head_dim, 2, dtype=torch.int64, device=device).float() / head_dim
+        return 1.0 / (torch.tensor(ext, dtype=torch.float32, device=device) * theta ** shape), att
     if kind == "longrope":
         # as transformers (modeling_rope_utils): the original length is the config's own attribute, else
         # max_position_embeddings, and the factor their ratio when the attribute exists; a different value inside
