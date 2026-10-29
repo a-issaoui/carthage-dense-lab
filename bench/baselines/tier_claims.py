@@ -26,17 +26,28 @@ PAIRS = [("carthage", "llamacpp-q4km"), ("carthage-down6", "llamacpp-q4km"), ("c
          ("carthage-c4a5", "llamacpp-q4km")]
 # pairs preregistered after set D was first used (amendment 2026-10-28): the held-out text is a condition, not a tie-break
 HELD_REQUIRED = {("carthage-c4a5", "llamacpp-q4km")}
+# ROADMAP M0 (amendment 2026-10-28b): one pair per Qwen2.5 model, held-out text required; each pair's harness model cell
+MODEL_OF = {(f"carthage-{r}-q25-{m}", f"llamacpp-q4km-q25-{m}"): f"qwen2.5-{m}" for r in ("m0", "m0h8")
+            for m in ("1.5b", "3b")}  # M0b (amendment 2026-10-28c): the tied W8 head
+PAIRS += list(MODEL_OF)
+HELD_REQUIRED |= set(MODEL_OF)
+# the second candidate on the same cells is decided at 97.5% (Bonferroni over two; amendment 2026-10-28d)
+TAIL = {(f"carthage-m0h8-q25-{m}", f"llamacpp-q4km-q25-{m}"): 0.0125 for m in ("1.5b", "3b")}
 PPL_MAX, GSM_MIN, N_BOOT = 0.005, -3.0, 10000
 HELD = "ppl_wt2val"  # the held-out text of amendment 2026-10-27b
-CELLS = {"ppl": "qwen3-0.6b", HELD: "qwen3-0.6b-wt2val"}  # each directory's harness cell (its text and reference)
 
 
-def chunk_nll(engine, clipped=False, ppl="ppl"):
+def cells(model):  # each directory's harness cell (its text and reference)
+    return {"ppl": model, HELD: model + "-wt2val"}
+
+
+def chunk_nll(engine, clipped=False, ppl="ppl", model="qwen3-0.6b"):
     """Mean NLL per chunk (same 40 chunks): llama.cpp's unclipped running estimates, or with clipped=True its per-token
     KL-base values (they run low by every target below the 16-nat window); Carthage stores exact chunk log-probs."""
     d = json.loads((OUT / ppl / f"{engine}.json").read_text())
-    if d.get("cell") != CELLS[ppl] or not d.get("validated"):  # tokens checked against that cell's reference chunks
-        raise SystemExit(f"{ppl}/{engine}.json: cell {d.get('cell')!r} (want {CELLS[ppl]!r}), validated "
+    want = cells(model)[ppl]
+    if d.get("cell") != want or not d.get("validated"):  # tokens checked against that cell's reference chunks
+        raise SystemExit(f"{ppl}/{engine}.json: cell {d.get('cell')!r} (want {want!r}), validated "
                          f"{d.get('validated')}")
     if "nll" in d:
         if clipped:
@@ -49,20 +60,21 @@ def chunk_nll(engine, clipped=False, ppl="ppl"):
     return -np.array(d["chunk_logprob"]) / (d["scored"] // 40)
 
 
-def ppl_delta(carthage, llama, clipped=False, ppl="ppl"):
-    x = chunk_nll(carthage, ppl=ppl) - chunk_nll(llama, clipped, ppl)
+def ppl_delta(carthage, llama, clipped=False, ppl="ppl", model="qwen3-0.6b", tail=0.025):
+    x = chunk_nll(carthage, ppl=ppl, model=model) - chunk_nll(llama, clipped, ppl, model)
     rng = np.random.default_rng(0)
     boots = np.sort([x[rng.integers(0, len(x), len(x))].mean() for _ in range(N_BOOT)])
-    return float(x.mean()), [float(boots[int(0.025 * N_BOOT)]), float(boots[int(0.975 * N_BOOT)])]
+    return float(x.mean()), [float(boots[int(tail * N_BOOT)]), float(boots[int((1 - tail) * N_BOOT)])]
 
 
-def gsm_delta(carthage, llama, s, tag):
-    """Unrounded Δ and CI (the gate is applied to these; only the printed table rounds)."""
-    rows = gsm8k.score([RUNS / e / "qwen3-0.6b/gsm8k" / tag for e in (llama, carthage)], s=s)
+def gsm_delta(carthage, llama, s, tag, model="qwen3-0.6b", tail=0.025):
+    """Unrounded Δ and CI (the gate is applied to these; only the printed table rounds). The prompt id files are shared:
+    Qwen2.5's tokenizer encodes every set C / D prompt to the same ids as Qwen3's (checked by tests)."""
+    rows = gsm8k.score([RUNS / e / model / "gsm8k" / tag for e in (llama, carthage)], s=s, tail=tail)
     pinned = gsm8k.items(s)[1]
     if any(r["items_sha256"] != pinned for r in rows):  # gsm8k.results checks this too; the claim must not rely on it
         raise SystemExit(f"{carthage} vs {llama}: a run was not scored on the pinned set {s}")
-    return rows[1]["delta_pts"], rows[1]["ci95"], rows[1]["n"]
+    return rows[1]["delta_pts"], rows[1]["ci"], rows[1]["n"]
 
 
 def claim(c, l, ppl, gsm_d, gsm_c, ppl_clipped, held=None, held_required=False):
@@ -91,14 +103,26 @@ def claim(c, l, ppl, gsm_d, gsm_c, ppl_clipped, held=None, held_required=False):
 def main():
     claims = []
     for c, l in PAIRS:
+        m = MODEL_OF.get((c, l), "qwen3-0.6b")
+        need = [OUT / d / f"{e}.json" for d in ("ppl", HELD) for e in (c, l)]
+        need += [RUNS / e / m / "gsm8k" / t / "run.json" for e in (c, l) for t in ("d1", "r1")]
+        if (c, l) in MODEL_OF and not all(f.exists() for f in need):
+            claims.append({"carthage": c, "llama": l, "model": m, "status": "pending (not run)"})
+            continue
         have = [(OUT / HELD / f"{e}.json").exists() for e in (c, l)]
         if any(have) and not all(have):
             raise SystemExit(f"{HELD}: {c} and {l} must both be scored (an interrupted run?)")
-        held = ppl_delta(c, l, ppl=HELD) if all(have) else None
-        claims.append(claim(c, l, ppl_delta(c, l), gsm_delta(c, l, "D", "d1"), gsm_delta(c, l, "C", "r1"),
-                            ppl_delta(c, l, clipped=True), held, (c, l) in HELD_REQUIRED))
+        t = TAIL.get((c, l), 0.025)
+        held = ppl_delta(c, l, ppl=HELD, model=m, tail=t) if all(have) else None
+        r = claim(c, l, ppl_delta(c, l, model=m, tail=t), gsm_delta(c, l, "D", "d1", m, t), gsm_delta(c, l, "C", "r1", m, t),
+                  ppl_delta(c, l, clipped=True, model=m, tail=t), held, (c, l) in HELD_REQUIRED)
+        r["model"], r["ci_level"] = m, 1 - 2 * t
+        claims.append(r)
     (OUT / "tier_claims.json").write_text(json.dumps(claims, indent=1) + "\n")
     for r in claims:
+        if "ppl_dnll" not in r:
+            print(f"{r['carthage']:18} vs {r['llama']:14} {r['status']}")
+            continue
         print(f"{r['carthage']:18} vs {r['llama']:14} ppl {r['ppl_dnll']:+.4f} {r['ppl_pass']!s:5}  "
               f"D {r['gsm_dpts']:+.1f} [{r['gsm_ci'][0]:+.1f}, {r['gsm_ci'][1]:+.1f}] {r['gsm_pass']!s:5}  "
               f"{r['status']}")

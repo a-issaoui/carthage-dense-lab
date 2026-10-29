@@ -8,7 +8,9 @@ PPL=../../reports/baselines/ppl
 # a GPU test or another job holding the lock: wait and retry (run.py refuses to start, writing no result)
 run() { local o; for i in $(seq 120); do o=$(python3 run.py "$@" 2>&1 | grep -v '^POWER' | tail -1)
   case "$o" in *"GPU BUSY"*|*"GPU busy"*) sleep 30;; *) echo "$o"; return;; esac; done; echo "$o"; }
-lock() { until python3 ../../tools/measuring_lock.py check >/dev/null 2>&1; do sleep 30; done; python3 ../../tools/measuring_lock.py run -- "$@"; }
+# retry while the lock is taken (a check followed by a run is racy: the lock can be taken in between)
+lock() { local o rc; for i in $(seq 240); do o=$(python3 ../../tools/measuring_lock.py run -- "$@" 2>&1); rc=$?
+  case "$o" in *"GPU BUSY"*) sleep 30;; *) echo "$o"; return $rc;; esac; done; echo "$o"; return 1; }
 run carthage-down6 qwen3-0.6b smoke s1 '{}'
 run carthage-down6 qwen3-0.6b w1 r1 '{}' 3
 for n in 2048 4096; do run carthage-down6 qwen3-0.6b "wlong:$n" "r1-$n" '{}' 3; done
