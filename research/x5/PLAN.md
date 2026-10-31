@@ -177,7 +177,10 @@ work" is the closed family (activation sparsity, early exit, certified head, ent
   low-plane cache share, plus the KV budget, under the VRAM cap.
 - Inputs, all measured on this machine at load (no learned model): per-tensor GPU time for each placement, CPU
   low-bit residual time (single-channel DDR4, 14.5-21 GB/s), PCIe transfer, KV bytes per position, the requested
-  context. Solver: a deterministic knapsack / greedy over cost per freed MiB.
+  context. Solver: placements are NOT ranked independently (VRAM, PCIe, execution order, CPU bandwidth and
+  GPU/CPU synchronisation interact): it scores complete schedules with a cost model of the pipelined step (GPU
+  kernels, CPU residual overlapped with them, transfers, sync points), then measures the top few candidates and keeps
+  the fastest that passes validation.
 - Adapts with context: at short context the spare VRAM holds low planes (less CPU work); as KV grows, planes go
   back to RAM. Re-plan only at request boundaries.
 - Gates: (1) every placement gives token-identical greedy output to the fixed-placement build (the residual must
@@ -193,3 +196,17 @@ kernel / tile autotuning when other hardware is available (TVM / TensorRT / Trit
 not new); discovery-driven plans for the Track A dense families. Closest prior art for placement: FlexGen
 (placement solved as an optimization for offloading), PowerInfer (hot / cold neurons split GPU / CPU, but with
 trained activation predictors — only its placement part is in contract).
+
+**Refinement (user + external review, 2026-10-31): a general model-specific execution optimizer, built through L1-P.**
+Carthage does not change the LLM; it learns how to execute each LLM best on the hardware present. Five stages,
+with interfaces written for any dense model and any GPU, implemented first only for the 7B case (no speculative
+framework code beyond what L1-P uses):
+1. Discovery: graph, tensor shapes, weight statistics, layer kinds (extends `tools/ir/discover.py`).
+2. Measurement: per-kernel and per-transfer costs, CPU bandwidth, CPU / GPU contention, on this machine.
+3. Optimization: search over complete schedules (placement first; later kernel choice, tiling, scheduling).
+   Quantization configuration is a search axis only as a numerics tier with its own quality gates.
+4. Validation: output equivalence (token-identical, or the tier gates) and measured end-to-end throughput; a plan
+   that is not measured faster is not used.
+5. Persistence: the plan is saved per (model hash, binary stamp, GPU, driver, RAM config) and is invalid when any
+   of them changes; runtime adaptation only at request boundaries (e.g. context growth).
+Objective for the first use: maximise 7B decode tok/s under the hard VRAM cap, gates as in L1-P above.
