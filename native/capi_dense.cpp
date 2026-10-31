@@ -250,6 +250,8 @@ int cdense_set_prediction(void* e, const int32_t* ids, int n, char* err, int err
     try {
         if (!e || n < 0 || (n > 0 && !ids)) throw std::invalid_argument("bad arguments");
         Dense& d = *(Dense*)e;
+        d.pred.clear();  // a rejected replacement must not leave an earlier prediction in place (Codex r1 #1)
+        if (n == 0) return 0;
         if (n > d.eng.max_len()) throw std::invalid_argument("prediction longer than max_len");
         const int V = d.eng.config().vocab;
         for (int i = 0; i < n; ++i)
