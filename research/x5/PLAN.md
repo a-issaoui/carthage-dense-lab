@@ -134,3 +134,28 @@ PCIe streaming). Its first finalist (holographic attention in a pretrained model
 free: attention is 6.2% / 16.2% of a one-row decode step at ctx 512 / 2048 (nsys, kv0, prefill excluded) [M], so
 the ceiling is 1.07x / 1.19x [C], and superposing 512-2048 key-value pairs into a 128-dim vector per head is not
 quality-preserving without training [H, not run]. The review workflow was stopped after this number.
+
+## Third external review (2026-10-31, night): "information-driven inference" — recorded, nothing enters the queue
+
+Its frame (compute only the genuinely new information per useful output) is the x5 frame already, measured:
+copyable output (P1: 3.8x code edit, 1.14-1.17x chat / math; hindsight copy oracle caps chat at 1.67-1.81 tokens
+per unit cost), reusable prefixes (H03, queued), shared weight reads (batched independent jobs 3.2-3.6x llama.cpp
+`-np 16`). Its three substrates against this laptop:
+- associative memory (linear / BASED-style attention): needs a model trained for it; attention is 6.2-16.2% of a
+  one-row decode step, ceiling 1.07-1.19x even if free [M / C].
+- stochastic parallel generation (FS-DFM, diffusion LMs): needs a model trained for block generation; the
+  training-free form (Jacobi / lookahead) is closed (< 1.6 tokens per step); parallel rows are not free here
+  (c(16) = 3.04 at ctx 512) [M].
+- analog in-memory compute (IBM AIMC, gain-cell attention): needs hardware this laptop does not have; the quoted
+  attention-latency figures are simulated subsystems, not end-to-end measurements.
+- compute allocated by uncertainty: entropy-gated precision and early exit (<= 61% agreement at 3/4 depth) closed.
+Kept from it: (1) a new representation must remove the actual bottleneck (the O18 shared-K/V lesson: exact but
+instruction-bound, not faster), which F1's gate already checks; (2) the obstacles are capacity, sequential
+uncertainty, precision and integration, not inertia. Citations in it were not verified one by one.
+
+**The one binding constraint, written down so it is not forgotten:** on 1.5B / 3B the only lever left that
+could move single-stream chat / math past ~2x llama.cpp is a model that emits several tokens per pass
+(multi-token prediction heads, a block / diffusion-style decoder), which requires training. Training is out by the
+user's decision of 2026-10-31 ("No no no traing"). This is not a request to reopen it; if that decision ever
+changes, this is where the next 2x would come from. Until then the ceiling stands and the queue is: best-of-8
+result -> F1 GPU kill test -> H03 -> L1 7B port -> F1 integration / F3 batched runner (gates as above).
