@@ -56,3 +56,21 @@ single-stream code / agent decode is a working estimate from replays (calculated
 3. Predicted output moves to before collective continuation memory (smaller, directly testable); tool-call
    behaviour is explicit (OpenAI's predicted outputs do not support function calling).
 4. The 3B vs 1.5B equal-speed quality result is published with its GSM8K and perplexity methodology.
+
+## Prior work checked before each item (survey of 2026-10-31: this repository and the read-only `/home/anarchy/Dev/gpu`)
+
+- **Item 3, S5a multi-row weight kernels:** not new ground. The old engine's 8-row GEMV is register bound (103
+  registers). Kept: explicit shared loads +2.98%, compile-time full tiles +17.4% at 8 rows. Lost: 4 columns per thread,
+  4 partial sums, NC=1, load hoisting (0.81-0.95x), register caps (0.67x), 3 blocks per SM, split GEMV GS1 (0.76-0.92x),
+  split-K. Their 8 / 16 rows cost 1.90x / 2.96x one row; ours 1.79x / 3.04x (1.5B, ctx 512). S5a starts from the open
+  item O19d (a structural redesign of the 8-row kernel with fewer registers), not from those variants.
+- **Item 6, collective memory:** B1's P3 replay (history + trees) was already within +-0.08x of P1; the C1 replay
+  (`c1_replay.py`, single chain, history as a competing or fallback source, set A as the memory for set B) gives
+  -4% to +7% on 1.5B and +15% only on 3B json (calculated). Parked until real multi-session traces exist (item 4).
+- **Draft models:** Qwen2.5-0.5B as a draft measured 1.18x on the 3B (K=2), 0.86-0.90x on the 1.5B, 0.50-0.55x on
+  the 0.6B; scope now excludes pretrained draft models. Not a route for chat / math here.
+- **Closed, do not reopen:** EAGLE-3-style heads (acceptance 0.56-0.58; Phase C 1.26-1.33 tokens per pass), trees
+  (Phase D, old tree verify 10.5 vs 11.1 tok/s), MTP low-rank transitions, early exit / logit lens (agreement <= 61%
+  at 3/4 depth), lookahead / Jacobi (< 1.6 tokens per step), global n-gram (1.01 tokens per pass), W3 / QTIP / vector
+  PTQ / ADMM-Q, FFN group sparsity, layer removal, int8 K cache, host-RAM KV.
+- **Best-of-n / self-consistency:** never tried in either repository; the GSM8K set D test (`bon_gsm8k.py`) is new.
