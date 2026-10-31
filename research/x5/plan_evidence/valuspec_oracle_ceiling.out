@@ -1,0 +1,9 @@
+cost curve qwen2.5-1.5b-m0:512
+config                           code_edit             rag            json            math            chat           agent
+P1 suffix k16               15.22 x 5.08     1.66 x 1.37     2.18 x 1.70     1.45 x 1.24     1.15 x 1.08     3.97 x 2.68  
+P1 suffix k16 +oracle-prune  15.22 x 5.10     1.66 x 1.50     2.18 x 1.83     1.45 x 1.35     1.15 x 1.12     3.97 x 2.79  
+P2 tree w4 R16              14.42 x 5.08     1.72 x 1.37     2.36 x 1.67     1.49 x 1.23     1.16 x 1.07     3.97 x 2.68  
+P2 tree w4 R16 +oracle-prune  14.42 x 5.09     1.72 x 1.54     2.36 x 1.95     1.49 x 1.38     1.16 x 1.13     3.97 x 2.81  
+P3 hist w4 R16              14.64 x 5.06     1.71 x 1.31     2.63 x 1.67     1.56 x 1.15     1.17 x 1.03     4.21 x 2.65  
+P3 hist w4 R16 +oracle-prune  14.64 x 5.11     1.71 x 1.53     2.63 x 2.09     1.56 x 1.42     1.17 x 1.13     4.21 x 2.90  
+cells: tokens per pass, calculated speedup over plain decode under the measured curve
