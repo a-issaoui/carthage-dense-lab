@@ -111,3 +111,14 @@ closed; the inference-only contract stands.
   re-prefill, F1 row-count-invariant GQA attention, F3 batched independent jobs. All F1/H03 numbers calculated.
   Closed: H02, H04-H06, H08-H21, H23-H28, H30-H33, C2, C3, C4, RU1. No path to 5x for single-stream chat or
   math under the no-training rule.
+
+## Order after the heretical run (2026-10-31, user + external review)
+
+The 1.5B / 3B single-stream chat / math ceiling (~2x llama.cpp) is closed: suffix / corpus drafting, vocabulary-head
+pruning, layer-skip / activation-sparsity self-draft and bit-plane self-draft were all measured before (records
+above, ROADMAP section 3) and are not reopened. Queue, each with its gate from heretic/REPORT.md:
+1. F1 GPU microbenchmark only (the compiled probe, R in {1, 16}, ctx 512 / 2048): a kill test of minutes. Integrating
+   F1 into the engine waits until it passes.
+2. H03 idle-time re-prefill (expected under a day), gate: byte-identical to a cold prefill, 1.5B TTFT <= 90 ms.
+3. L1: port the 7B BPTS engine (the tier where llama.cpp must offload; old measurement 28.9 vs 10.6 tok/s).
+4. F1 integration and F3 batched runner, if their gates allow.
