@@ -258,3 +258,48 @@ different kernel would need its own pre-registered gate.
 
 Queue after these: H03 (idle re-prefill, TTFT) -> L1 7B port -> L1-P placement planner -> F3 batched runner (now
 also carries the best-of-8 cost half).
+
+## H03 idle-time re-prefill (2026-10-31, night): built, exact, 1.5B TTFT gate passes
+
+What it is: `cdense_warm(ids)` (ABI 10) re-prefills the last prompt + its answer into slot 0 exactly as a fresh
+prefill of those ids would (pieces cut at absolute multiples of 512, rows [0, k) reused under the EC1 v1 kernel-class
+rule), so the next turn reuses the answer's rows too and prefills only its new tail. Python `NativeDense.warm`;
+`carthage-server --reuse 0|64|512 --warm` (both off by default; the server never enabled prompt reuse before). The
+server warms after a single-choice request that ran to a stop id / length / context end, when no request is queued; a
+request arriving meanwhile waits for that prefill (0.3-0.6 s, not measured yet).
+
+Exactness, measured: tests/test_ec1v1_reuse.py (rebuilt here from the EC1 v1 suite, plus H03 cases: warm after a
+decode left answer rows in the cache, then the next prompt; 36 conversation turns with warming) on Qwen2.5 1.5B and 3B:
+identical tokens and bit-identical logits after the prefill and each of 64 decode steps vs a fresh prefill. Warming
+raised reused rows on those turns 4800 -> 6592 (1.5B). The served path: a 3-turn greedy chat with `--reuse 64 --warm`
+answers exactly as `--reuse 0` and reuses more rows than `--reuse 64` alone (tests/test_serve_gpu.py).
+The 64-row server lock: `--reuse 64` only when results/step5/ec1v1/validated_identity.json holds the server's sha256
+(tools/ec1v1_validate.py runs both suites first), else 512.
+Final build: validator 19 / 19 passed and recorded (lib 954e22b6..., server 20950c44..., sm_75, 2026-10-31 23:45; the
+record is per build, git-ignored); regression suites (lookup, serve, server_native, wrapper, serve_gpu) 158 / 158.
+
+Speed, measured (results/h03/ttft_*.jsonl; the s0c agent turns, TTFT = engine prefill time of the next turn):
+| model | h03 median (max) | today's reuse, 64 | no reuse | gate |
+|---|---|---|---|---|
+| 1.5B | 88.6 ms (107.6) | 466.1 ms | 1347.3 ms | <= 90 ms: **pass** (median) |
+| 3B | 145.6 ms (282.8) | 678.5 ms | 2166.0 ms | no line set; the calculated 87-88 ms was not reached |
+5.3x (1.5B) / 4.7x (3B) over today's reuse. The calculated 66-81 ms (1.5B) assumed 1.16 ms per tail row with no
+intercept; measured, a 29-87 row tail at ctx 1.3-2.3k costs 72-108 ms: the fresh-class rule runs the tail as a GEMM
+(qgemm2, about 1.8 ms per layer on 35 rows, profiled) and prefill attention over the whole context (0.78 ms per layer).
+A faster small-tail path is a separate kernel question, gated on the same bitwise rule.
+
+Findings on the way:
+- The first H03 timing showed no gain (516 ms): `prefill_kv` only queues GPU work, so the timed next turn waited for the
+  warm. `cdense_warm` now synchronizes before returning (and on failure).
+- One run of the suite failed once on 3B with k = 0 (a cold prefill, no reuse or warming involved): same tokens,
+  different logit hash vs an earlier cold run. Not reproduced: the 3B conversation test passed on 3 other full runs,
+  and 576 cold repeats of the 36 conversation prompts (with and without a 1.5B engine used first in the process) gave
+  0 mismatches. Open: a rare engine nondeterminism, cause unknown; the last-block reductions all fence correctly.
+- Qwen3-style templates that rewrite earlier assistant turns (the think block) break the LCP at the answer, so H03
+  adds nothing there (seen on Qwen3-0.6B in the server test: 64 rows either way; likely cause, not traced further).
+- Codex review r1 (6 findings): fixed 5 (sync on failure, ids collected only with --warm, the server 64 lock, the
+  server test now proves warming, warm after a context-end stop); not fixed: the validator's identity read in the
+  parent vs the pytest child (needs a swap-and-restore of the library during the run).
+
+Not done: H03 against llama.cpp (the 0c llama.cpp rerun with fa on comes first); the cost to a request that arrives
+during a warm; agent-harness end-to-end.

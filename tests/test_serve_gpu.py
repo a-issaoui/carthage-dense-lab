@@ -132,3 +132,53 @@ def test_native_server_greedy_equals_the_engine():
             p.wait(30)
         except subprocess.TimeoutExpired:
             p.kill()
+
+
+def test_native_server_reuse_and_warm_keep_greedy_answers():
+    """X5 H03 through build/carthage-server: a 3-turn greedy chat with --reuse 64 --warm (each turn's prompt + answer
+    re-prefilled while idle) answers exactly as --reuse 0, with no failed warm, and reuses more prompt rows than --reuse 64
+    alone (the previous answers' rows; Codex H03 r1 #5)."""
+    binary = ROOT / "build/carthage-server"
+    assert binary.exists(), "make build/carthage-server"
+    # Qwen2.5: its template renders an earlier answer as generated; Qwen3's strips the think block, so its answers'
+    # rows never match the next prompt and H03 has nothing to add there
+    model, cbin = ROOT / "models/hf/Qwen2.5-1.5B-Instruct", ROOT / "models/cbin/qwen2.5-1.5b-m0.cbin"
+    turns = ["Name three rivers in Africa.", "Which is the longest?", "Give one fact about it."]
+
+    def chat(flags):
+        port = free_port()
+        p = subprocess.Popen([str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--max-len", "1024",
+                              "--insecure-local", "--port", str(port), "--model-id", "qwen3", "--rate-per-minute", "0",
+                              *flags], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                             env=dict(os.environ, CARTHAGE_TEST_REUSE64_UNVALIDATED="1"))  # this test validates 64
+        try:
+            url = f"http://127.0.0.1:{port}"
+            for _ in range(240):
+                try:
+                    if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                        break
+                except httpx.HTTPError:
+                    time.sleep(0.5)
+            msgs, answers = [], []
+            for t in turns:
+                msgs.append({"role": "user", "content": t})
+                r = httpx.post(url + "/v1/chat/completions", timeout=300,
+                               json={"model": "qwen3", "messages": msgs, "max_tokens": 48, "temperature": 0})
+                assert r.status_code == 200, r.text
+                answers.append(r.json()["choices"][0]["message"]["content"])
+                msgs.append({"role": "assistant", "content": answers[-1]})
+            m = httpx.get(url + "/metrics").text
+            reused = [float(ln.split()[-1]) for ln in m.splitlines() if ln.startswith("carthage_prompt_reused_tokens_total ")]
+            time.sleep(1)  # the last warm finishes before shutdown
+            return answers, (reused or [None])[0]
+        finally:
+            p.terminate()
+            out, _ = p.communicate(timeout=30)
+            assert "warm failed" not in out, out
+
+    warm, warm_rows = chat(["--reuse", "64", "--warm"])
+    plain, plain_rows = chat(["--reuse", "64"])
+    off, off_rows = chat([])
+    assert warm == plain == off
+    assert off_rows is None and warm_rows is not None and plain_rows is not None and warm_rows > plain_rows, \
+        (warm_rows, plain_rows)

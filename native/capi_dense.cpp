@@ -129,6 +129,28 @@ std::vector<float> prepare(Dense& d, const int32_t* p, int n, int* k_out, bool g
     throw std::logic_error("prepare: no final piece");  // unreachable: reuse_k returns k < n
 }
 
+// X5 H03: KV of ids into slot 0 as a fresh prefill of ids would leave it (no logits), reusing [0, k) under the same
+// rule as prepare(). The rows a decode wrote (the previous answer: row-wise kernels, not a prefill's) are replaced.
+int warm(Dense& d, const int32_t* p, int n) {
+    const int k = reuse_k(d, p, n);
+    d.valid = false;
+    if (k) {
+        d.eng.rollback(0, k);
+        if (d.eng.seq_len(0) != k) throw std::runtime_error("warm: rollback did not leave k positions");
+    } else {
+        d.eng.reset(0);
+    }
+    for (int s = k; s < n;) {  // pieces cut at absolute FRESH_CHUNK boundaries, as a fresh prefill of n rows
+        const int e = std::min(n, (s / FRESH_CHUNK + 1) * FRESH_CHUNK);
+        d.eng.prefill_kv(0, std::vector<int32_t>(p + s, p + e), FRESH_CHUNK);
+        s = e;
+    }
+    // prefill_kv only queues: finish here, so the warm is done when the call returns (idle time, not the next TTFT)
+    const cudaError_t st = cudaDeviceSynchronize();
+    if (st != cudaSuccess) throw std::runtime_error(std::string("warm: ") + cudaGetErrorString(st));
+    return k;
+}
+
 void commit(Dense& d, const int32_t* p, int n) {
     d.prev.assign(p, p + n);
     d.valid = d.align != 0;
@@ -146,7 +168,7 @@ void check_args(Dense& d, const int32_t* prompt, int n, int max_new) {
 extern "C" {
 
 // ABI version: runtime/native_dense.py refuses a library whose version differs (Codex EC1 plan #12). 2: EC1 v1 reuse.
-int cdense_abi_version() { return 9; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction
+int cdense_abi_version() { return 10; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction; 10: X5 H03 cdense_warm
 
 // v0: one slot, dense models only (no expert placement knob; Codex EC1 plan #15). err: NUL-terminated, may be null.
 void* cdense_create(const char* path, int max_len, char* err, int errlen) {
@@ -290,6 +312,28 @@ int cdense_set_reuse(void* e, int align, int unsafe_tail) {
     d.unsafe_tail = unsafe_tail != 0;
     d.valid = false;
     return 0;
+}
+
+// X5 H03 idle-time re-prefill: make ids (typically the last prompt + its answer) the cached prompt, its KV exactly a
+// fresh prefill's, so the next request reuses it through the EC1 v1 rule. Needs reuse on (cdense_set_reuse) and a
+// fresh-chunk prefill. Returns rows reused (>= 0) or -1 (message in err; the cached prompt is then invalid).
+int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen) {
+    Dense* dp = (Dense*)e;
+    try {
+        if (!dp) throw std::invalid_argument("bad arguments");
+        Dense& d = *dp;
+        check_args(d, ids, n, 0);
+        if (!d.align) throw std::invalid_argument("warm needs prompt reuse on (cdense_set_reuse)");
+        if (prefill_chunk() != FRESH_CHUNK) throw std::invalid_argument("warm needs the fresh prefill chunk");
+        const int k = warm(d, ids, n);
+        commit(d, ids, n);
+        return k;
+    } catch (const std::exception& ex) {
+        if (dp) dp->valid = false;
+        cudaDeviceSynchronize();  // a failed warm leaves no queued prefill behind it (Codex H03 r1 #1)
+        set_err(err, errlen, ex.what());
+        return -1;
+    }
 }
 
 // fp32 logits of the token after ids (slot 0, reset first, no reuse, prompt cache invalidated): logprobs / divergence
