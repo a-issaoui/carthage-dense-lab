@@ -33,7 +33,7 @@ class _CSampling(ctypes.Structure):  # native/capi_dense.cpp CSampling
 _lib = None
 _LOAD_LOCK = threading.Lock()  # concurrent first constructors: one loads, the others wait for the configured library
 FINISH = {0: "length", 1: "stop", 2: "callback", 3: "context"}
-ABI_VERSION = 9
+ABI_VERSION = 10
 
 
 def _load(model=None):
@@ -71,6 +71,9 @@ def _load_lib():
         lib.cdense_device_cc.argtypes = []
         lib.cdense_set_reuse.restype = ctypes.c_int
         lib.cdense_set_reuse.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+        lib.cdense_warm.restype = ctypes.c_int
+        lib.cdense_warm.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_char_p,
+                                    ctypes.c_int]
         lib.cdense_set_draft.restype = ctypes.c_int
         lib.cdense_set_draft.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
         lib.cdense_set_draft_reuse.restype = ctypes.c_int
@@ -355,6 +358,18 @@ class NativeDense:
         classic loop. Draft-only: the tokens are the same either way."""
         if self._call("cdense_set_draft_merge", 1 if on else 0) != 0:
             raise RuntimeError("native dense engine: set_draft_merge failed")
+
+    def warm(self, ids: List[int]) -> int:
+        """X5 H03 idle-time re-prefill: make ids (the last prompt + its answer) the cached prompt, its KV exactly a fresh
+        prefill's, so the next request reuses it. Needs reuse on. Returns the rows reused while warming."""
+        ids = self._ids(ids, "token id")
+        arr = (ctypes.c_int32 * len(ids))(*ids)
+        err = ctypes.create_string_buffer(512)
+        with self._session():
+            k = self._lib.cdense_warm(self._h, arr, len(ids), err, 512)
+        if k < 0:
+            raise RuntimeError(f"native dense engine: {err.value.decode()}")
+        return k
 
     def set_reuse_locked(self, requested: int) -> Tuple[int, str]:
         """Serving: the requested alignment through the build / GPU lock (64 -> 512 unless validated here)."""

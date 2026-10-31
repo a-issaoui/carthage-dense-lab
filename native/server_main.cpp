@@ -5,7 +5,12 @@
 //
 //   build/carthage-server --model-dir DIR --cbin FILE [--api-key-file F | --insecure-local] [--host 127.0.0.1]
 //                         [--port 8000] [--max-len 4096] [--model-id ID] [--max-queue 8] [--rate-per-minute 120]
-//                         [--max-tokens-cap 4096] [--trusted-proxy ADDR]... [--max-n 8]
+//                         [--max-tokens-cap 4096] [--trusted-proxy ADDR]... [--max-n 8] [--reuse 0|64|512] [--warm]
+//   --reuse A: EC1 v1 prompt-prefix reuse at alignment A (default 0, off; 512 is exact by construction; 64 only when
+//   results/step5/ec1v1/validated_identity.json, written by tools/ec1v1_validate.py after the exactness suites pass,
+//   holds this executable's sha256, else 512). --warm (X5 H03, needs --reuse): after a single-choice request,
+//   when no request is queued, re-prefill its prompt + answer so the next turn prefills only its new tail (a request
+//   arriving meanwhile waits for that prefill).
 //   --fake-engine TEXT [--fake-delay-ms N] [--fake-vocab V]: no GPU; the engine streams TEXT's tokens then EOS
 //   (tests/test_serve.py's FakeEngine), for the differential tests.
 //
@@ -69,6 +74,8 @@ int cdense_stream_ex(void* e, const int32_t* prompt, int n, int max_new, const i
                      int (*cb)(int32_t, float, const int32_t*, const float*, int, void*), void* user, double* stats,
                      char* err, int errlen);
 int cdense_set_prediction(void* e, const int32_t* ids, int n, char* err, int errlen);
+int cdense_set_reuse(void* e, int align, int unsafe_tail);
+int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
 void* ctok_open(const char* tokenizer_json, const char* tokenizer_config, char* err, int errlen);
 int ctok_vocab(void* t);
 int ctok_has_chat_template(void* t);
@@ -160,6 +167,8 @@ struct Backend {
     virtual std::pair<int, int> run(const std::vector<int32_t>& ids, int max_new, const std::vector<int32_t>& stops,
                                     const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb,
                                     const std::vector<int32_t>& pred) = 0;
+    virtual void warm(const std::vector<int32_t>&) {}  // X5 H03: make ids the cached prompt (no-op without reuse)
+    long reused = 0;  // prompt rows reused by the last run (EC1 v1)
 };
 
 struct Native : Backend {
@@ -193,7 +202,13 @@ struct Native : Backend {
                                  nullptr, stats, err, 512);
         }
         if (n < 0) throw std::runtime_error(err);
+        reused = (long)stats[4];
         return {n, (int)stats[2]};
+    }
+    void warm(const std::vector<int32_t>& ids) override {
+        char err[512];
+        if (cdense_warm(e, ids.data(), (int)ids.size(), err, 512) < 0)  // the cached prompt is then invalid: next is cold
+            std::fprintf(stderr, "carthage-server: warm failed: %s\n", err);
     }
 };
 
@@ -224,6 +239,7 @@ struct Config {
     std::string model_id, api_key, host = "127.0.0.1";
     int port = 8000, max_len = 4096, max_queue = 8, rate_per_minute = 120, max_tokens_cap = 4096, max_n = 8;
     int rate_clients = 10000, retry_after_s = 2;
+    bool warm = false;  // X5 H03 idle-time re-prefill
     size_t max_body = 1 << 20, stream_buffer = 1 << 20, max_messages = 256;
     std::vector<std::string> trusted;
     std::vector<int32_t> stop_ids;
@@ -235,7 +251,7 @@ struct Config {
 struct Metrics {
     std::mutex mu;
     std::map<std::pair<std::string, int>, long> requests;
-    long tokens = 0, prompt = 0;
+    long tokens = 0, prompt = 0, reused = -1;  // reused: prompt rows reused (-1: reuse off, not reported)
     std::vector<double> ttft_bounds{0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30};
     std::vector<long> ttft_counts = std::vector<long>(11, 0);
     double ttft_sum = 0;
@@ -255,6 +271,9 @@ struct Metrics {
           << "carthage_generated_tokens_total " << tokens << ".0\n";
         o << "# HELP carthage_prompt_tokens_total prompt tokens\n# TYPE carthage_prompt_tokens_total counter\n"
           << "carthage_prompt_tokens_total " << prompt << ".0\n";
+        if (reused >= 0)
+            o << "# HELP carthage_prompt_reused_tokens_total prompt tokens reused from the cache\n"
+              << "# TYPE carthage_prompt_reused_tokens_total counter\ncarthage_prompt_reused_tokens_total " << reused << ".0\n";
         o << "# HELP carthage_ttft_seconds time to first token\n# TYPE carthage_ttft_seconds histogram\n";
         long cum = 0;
         for (size_t i = 0; i < ttft_bounds.size(); ++i) {
@@ -517,6 +536,8 @@ struct Choice {
     int tokens = 0;
     std::string finish = "length";
     bool overflow = false;
+    bool warmable = false;     // the engine ran to a stop id or the length limit (its prompt stays cached)
+    std::vector<int32_t> ids;  // every token the engine emitted (H03 warms prompt + these)
     std::vector<std::tuple<int32_t, float, std::vector<std::pair<int32_t, float>>>> lps;
 };
 
@@ -627,12 +648,24 @@ struct Server {
                 std::lock_guard<std::mutex> g(job->mu);
                 job->failure = ex.what();
             }
+            std::vector<int32_t> next;  // H03: this request's prompt + answer, re-prefilled once the queue is empty
             {
                 std::lock_guard<std::mutex> g(job->mu);
+                if (cfg.warm && job->n == 1 && job->failure.empty() && !job->cancel && job->choices.size() == 1 &&
+                    job->choices[0].warmable && job->ids.size() + job->choices[0].ids.size() <= (size_t)eng->max_len) {
+                    next = job->ids;
+                    next.insert(next.end(), job->choices[0].ids.begin(), job->choices[0].ids.end());
+                }
                 job->finished = true;
             }
             job->notify();
             release();  // the place frees when the engine does
+            bool idle;
+            {
+                std::lock_guard<std::mutex> g(q_mu);
+                idle = queue.empty();
+            }
+            if (!next.empty() && idle) eng->warm(next);
         }
     }
 
@@ -672,6 +705,7 @@ struct Server {
                            (greedy || (job.s.top_k == 0 && job.s.min_p == 0.f));
         Backend::Cb cb = [&](int32_t t, float lp, const std::vector<std::pair<int32_t, float>>& top) {
             if (job.ttft < 0) job.ttft = std::chrono::duration<double>(Clock::now() - t0).count();
+            if (cfg.warm && job.n == 1) c.ids.push_back(t);  // only what H03 needs (Codex H03 r1 #2)
             if (job.top_lp >= 0) {
                 c.lps.emplace_back(t, lp, top);
                 ends.push_back((ends.empty() ? 0 : ends.back()) + (tok.special(t) ? 0 : tok.bytes(t).size()));
@@ -692,11 +726,13 @@ struct Server {
         if (!stopped) emit("", true);
         c.lps.resize(sent);  // a stop string's tokens are not part of the answer
         c.tokens = n;
+        c.warmable = !stopped && !c.overflow && (finish == 0 || finish == 1 || finish == 3);
         c.finish = stopped || finish == 1 ? "stop" : "length";
         {
             std::lock_guard<std::mutex> g(metrics.mu);
             metrics.tokens += n;
             if (index == 0) metrics.prompt += (long)job.ids.size();  // the prompt once per request, not per choice
+            if (metrics.reused >= 0) metrics.reused += eng->reused;
             if (index == 0 && job.ttft >= 0) {
                 size_t b = 0;
                 while (b < metrics.ttft_bounds.size() && job.ttft > metrics.ttft_bounds[b]) ++b;
@@ -1257,6 +1293,43 @@ std::string loopback_address(const std::string& host) {  // "" = not (only) loop
     return v4.empty() ? addrs.front() : v4;
 }
 
+// EC1 v1 lock for --reuse 64: the validation record must name this executable's sha256 (tools/ec1v1_validate.py).
+bool reuse64_validated(const char* argv0) {
+    if (const char* t = std::getenv("CARTHAGE_TEST_REUSE64_UNVALIDATED"); t && std::string(t) == "1") {
+        std::fprintf(stderr, "%s: --reuse 64 UNVALIDATED (TEST ONLY: the validation run itself)\n", argv0);
+        return true;
+    }
+    char exe[4096];
+    const ssize_t len = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    std::string why;
+    if (len <= 0) {
+        why = "executable path unavailable";
+    } else {
+        exe[len] = 0;
+        const std::string path(exe), rec = path.substr(0, path.rfind('/')) + "/../results/step5/ec1v1/validated_identity.json";
+        std::string sha;
+        if (FILE* f = popen(("sha256sum '" + path + "'").c_str(), "r")) {
+            char buf[128] = {0};
+            if (std::fgets(buf, sizeof buf, f)) sha = std::string(buf).substr(0, 64);
+            pclose(f);
+        }
+        std::ifstream in(rec);
+        std::stringstream text;
+        text << in.rdbuf();
+        try {
+            const cj::Value v = cj::parse(text.str());
+            if (sha.size() == 64 && v.has("server_sha256") && v["server_sha256"].kind == cj::Value::Str &&
+                v["server_sha256"].str == sha)
+                return true;
+            why = "not validated for this executable";
+        } catch (const std::exception& ex) {
+            why = std::string("no valid record ") + rec + " (" + ex.what() + ")";
+        }
+    }
+    std::fprintf(stderr, "%s: --reuse 64: %s -> 512\n", argv0, why.c_str());
+    return false;
+}
+
 [[noreturn]] void usage(const char* msg) {
     std::fprintf(stderr, "carthage-server: %s\nsee the header of native/server_main.cpp for the options\n", msg);
     std::exit(2);
@@ -1268,7 +1341,7 @@ int main(int argc, char** argv) {
     Config cfg;
     std::string model_dir, cbin, key_file, fake;
     bool insecure = false;
-    int fake_delay = 0, fake_vocab = 151936;
+    int fake_delay = 0, fake_vocab = 151936, reuse = 0;
     auto num = [&](int& i, long lo, long hi) -> long {
         if (++i >= argc) usage("missing value");
         char* e = nullptr;
@@ -1292,12 +1365,16 @@ int main(int argc, char** argv) {
         else if (a == "--max-tokens-cap") cfg.max_tokens_cap = (int)num(i, 1, 1 << 20);
         else if (a == "--max-n") cfg.max_n = (int)num(i, 1, 64);
         else if (a == "--trusted-proxy") cfg.trusted.push_back(str(i));
+        else if (a == "--reuse") reuse = (int)num(i, 0, 512);
+        else if (a == "--warm") cfg.warm = true;
         else if (a == "--fake-engine") fake = str(i);
         else if (a == "--fake-delay-ms") fake_delay = (int)num(i, 0, 10000);
         else if (a == "--fake-vocab") fake_vocab = (int)num(i, 1, 1 << 24);
         else usage(("unknown option " + a).c_str());
     }
     if (model_dir.empty() || (cbin.empty() && fake.empty())) usage("--model-dir and --cbin (or --fake-engine) are required");
+    if (reuse != 0 && reuse != 64 && reuse != 512) usage("--reuse must be 0, 64 or 512");
+    if (cfg.warm && !reuse) usage("--warm needs --reuse 64 or 512");
     if (!key_file.empty() && insecure) usage("--api-key-file and --insecure-local exclude each other");
     if (key_file.empty() && !insecure) usage("an API key is required: --api-key-file FILE (or --insecure-local on a loopback address)");
     std::string bind_host = cfg.host;
@@ -1359,6 +1436,9 @@ int main(int argc, char** argv) {
         n->e = cdense_create(cbin.c_str(), cfg.max_len, err, 1024);
         if (!n->e) usage((std::string("engine: ") + err).c_str());
         n->vocab = cdense_vocab(n->e);
+        if (reuse == 64 && !reuse64_validated(argv[0])) reuse = 512;
+        if (cdense_set_reuse(n->e, reuse, 0) != 0) usage("engine: set_reuse failed");
+        if (reuse) srv->metrics.reused = 0;
         n->max_len = cfg.max_len;
         srv->eng = std::move(n);
     }

@@ -4,7 +4,8 @@ The recorded agent conversations (research/x5/b1_traces.py, three turns, each tu
 are replayed in order. Turn 0 generates its recorded length; turns 1 and 2 are timed to their first token (one token
 generated) twice: warm (the engine's reuse on: Carthage cdense prompt-prefix reuse at 64-token alignment, which reuses
 earlier PROMPT rows only and stays bit-identical; llama.cpp cache_prompt, which also reuses generated tokens) and cold
-(reuse off). TTFT = Carthage stats prefill_ms / llama.cpp timings.prompt_ms (engine side) and the client wall time of
+(reuse off); Carthage also runs h03: warm plus X5 H03 idle-time re-prefill (after each turn, cdense_warm of its prompt +
+its generated tokens, untimed, so the next turn reuses the previous answer too). TTFT = Carthage stats prefill_ms / llama.cpp timings.prompt_ms (engine side) and the client wall time of
 the one-token request. One JSON line per (engine, turn, mode, conversation) to OUT.
 
   python3 tools/measuring_lock.py run -- python3 research/x5/s0c_bench.py carthage TRACES OUT
@@ -39,11 +40,15 @@ def emit(out, rec):
 def carthage(T, out):
     from runtime import native_dense
     e = native_dense.NativeDense(str(ROOT / T["cbin"]), 4096)
-    for mode, align in (("warm", 64), ("cold", 0)):
+    def turn(r, h03):
+        out = []
+        e.stream(r["prompt"], len(r["out"]), T["eos"], on_token=lambda t: out.append(t) or True)
+        if h03:
+            e.warm(list(r["prompt"]) + out)  # idle time: not part of any TTFT
+    for mode, align in (("h03", 64), ("warm", 64), ("cold", 0)):
         e.set_reuse(align)
         for conv in conversations(T):
-            r0 = conv[0]
-            e.stream(r0["prompt"], len(r0["out"]), T["eos"])
+            turn(conv[0], mode == "h03")
             for r in conv[1:]:
                 t0 = time.perf_counter()
                 _, s = e.stream(r["prompt"], 1, T["eos"])
@@ -51,7 +56,7 @@ def carthage(T, out):
                 emit(out, {"engine": "carthage", "traces": T["cbin"], "conv": r["name"], "turn": r["turn"], "mode": mode,
                            "prompt": len(r["prompt"]), "reused": s["reused"], "ttft_ms": round(s["prefill_ms"], 2),
                            "wall_ms": round(wall * 1e3, 2)})
-                e.stream(r["prompt"], len(r["out"]), T["eos"])  # the turn itself (its prompt becomes the cached one)
+                turn(r, mode == "h03")  # the turn itself (its prompt becomes the cached one)
     e.set_reuse(0)
     e.close()
 

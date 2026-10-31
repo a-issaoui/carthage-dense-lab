@@ -269,6 +269,8 @@ def test_cli_startup_policy(tmp_path):
     key.write_text("short\n")
     assert "at least 16" in run("--api-key-file", str(key)).stderr
     assert "out of range" in run("--insecure-local", "--rate-per-minute", "-1").stderr
+    assert "--reuse must be 0, 64 or 512" in run("--insecure-local", "--reuse", "100").stderr
+    assert "--warm needs --reuse" in run("--insecure-local", "--warm").stderr
 
 
 @pytest.fixture()
