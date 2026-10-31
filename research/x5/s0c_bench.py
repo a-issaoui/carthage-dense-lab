@@ -9,7 +9,7 @@ its generated tokens, untimed, so the next turn reuses the previous answer too).
 the one-token request. One JSON line per (engine, turn, mode, conversation) to OUT.
 
   python3 tools/measuring_lock.py run -- python3 research/x5/s0c_bench.py carthage TRACES OUT
-  python3 tools/measuring_lock.py run -- python3 research/x5/s0c_bench.py llamacpp TRACES OUT GGUF
+  python3 tools/measuring_lock.py run -- python3 research/x5/s0c_bench.py llamacpp TRACES OUT GGUF [on|off (flash attn)]
 """
 import http.client
 import json
@@ -61,10 +61,10 @@ def carthage(T, out):
     e.close()
 
 
-def llamacpp(T, out, gguf):
+def llamacpp(T, out, gguf, fa="off"):
     from adapter_llamacpp import Adapter
     from engines import LLAMA_NEW
-    a = Adapter(gguf, {"bin": LLAMA_NEW, "gguf": gguf, "ctx_per_slot": 4096, "fa": "off"})
+    a = Adapter(gguf, {"bin": LLAMA_NEW, "gguf": gguf, "ctx_per_slot": 4096, "fa": fa})
 
     def req(ids, n, cache):
         body = json.dumps({"prompt": list(ids), "n_predict": n, "stream": False, "cache_prompt": cache,
@@ -83,7 +83,7 @@ def llamacpp(T, out, gguf):
                     res = req(r["prompt"], 1, cache)
                     wall = time.perf_counter() - t0
                     tm = res["timings"]
-                    emit(out, {"engine": "llamacpp", "traces": gguf, "conv": r["name"], "turn": r["turn"], "mode": mode,
+                    emit(out, {"engine": "llamacpp", "traces": gguf, "fa": fa, "conv": r["name"], "turn": r["turn"], "mode": mode,
                                "prompt": len(r["prompt"]), "reused": tm.get("cache_n", 0),
                                "ttft_ms": round(tm["prompt_ms"], 2), "wall_ms": round(wall * 1e3, 2)})
                     req(r["prompt"], len(r["out"]), cache)
@@ -97,4 +97,4 @@ if __name__ == "__main__":
     if eng == "carthage":
         carthage(T, out)
     else:
-        llamacpp(T, out, sys.argv[4])
+        llamacpp(T, out, sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else "off")

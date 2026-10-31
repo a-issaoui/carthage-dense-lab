@@ -227,7 +227,7 @@ and thread sweep; flash attention on and off). Status:
 |---|---|
 | Single-user decode, per workload class | done: step 0a (held-out set B, llama.cpp best spec config) |
 | Multi-user aggregate + per-request latency | done: step 0b (N=2 / 16); analysis not yet written |
-| Turn-N TTFT with each engine's cache | done: step 0c, but llama.cpp ran fa off; re-run with fa on before publishing |
+| Turn-N TTFT with each engine's cache | done: step 0c + fa on rerun (H03: 7.3x / 19.5x llama.cpp warm); -ub sweep pending |
 | Long context (4k-32k) | missing |
 | Quality / numerical equivalence | ppl + GSM8K D gates exist per build; batch invariance measured |
 | Performance per watt | missing (nvidia-smi power sampling during the 0a / 0b runs) |
@@ -303,3 +303,14 @@ Findings on the way:
 
 Not done: H03 against llama.cpp (the 0c llama.cpp rerun with fa on comes first); the cost to a request that arrives
 during a warm; agent-harness end-to-end.
+
+H03 vs llama.cpp, measured (step 0c rerun with flash attention on, same traces, results/h03/llama_faon_*.jsonl;
+llama.cpp b-new, -ngl 99, -ub 512, cache_prompt on; TTFT = its timings.prompt_ms; medians over the 6 turns):
+| model | Carthage H03 | Carthage reuse (64) | llama.cpp warm fa on / off | llama.cpp cold fa on | Carthage cold |
+|---|---|---|---|---|---|
+| 1.5B | 88.6 ms | 466.1 ms | 650.8 / 672.5 ms | 4313.7 ms | 1347.3 ms |
+| 3B | 145.6 ms | 678.5 ms | 2839.3 / 3093.5 ms | 9857.2 ms | 2166.0 ms |
+H03 next-turn TTFT is 7.3x (1.5B) and 19.5x (3B) lower than llama.cpp's warm turn with fa on, and bit-identical to a
+cold prefill (llama.cpp's cache reuse is not). Caveat: llama.cpp's -ub was not swept for this test (512, its default
+here); its cold prefill of 1.3-2.3k tokens at 4.3 s (1.5B) looks slow for this card and should be checked with -ub 1024
+/ 2048 before this is published. Matrix row "turn-N TTFT": fa rerun done; -ub sweep pending.
