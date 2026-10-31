@@ -159,3 +159,37 @@ could move single-stream chat / math past ~2x llama.cpp is a model that emits se
 user's decision of 2026-10-31 ("No no no traing"). This is not a request to reopen it; if that decision ever
 changes, this is where the next 2x would come from. Until then the ceiling stands and the queue is: best-of-8
 result -> F1 GPU kill test -> H03 -> L1 7B port -> F1 integration / F3 batched runner (gates as above).
+
+## Model-aware adaptive engine (user idea, 2026-10-31): first form = the 7B placement planner inside L1
+
+The idea: Carthage studies each model on each machine (structure, per-tensor cost, behaviour) and builds its
+execution plan from measurements, instead of one fixed strategy. Parts already exist: architecture discovery
+(`tools/ir/discover.py`), per-model calibration (GPTQ tools), hardware facts (`tools/hwfacts.py`), compile-time tiles
+tuned to this GPU, runtime-adaptive draft length (`native/carthage_native.cpp:544`). Boundaries: "learn" means
+measure / calibrate / count, never a trained predictor (docs/INFERENCE_ONLY_SCOPE.md); "observe a pattern, then skip
+work" is the closed family (activation sparsity, early exit, certified head, entropy-gated precision). Ceiling on
+1.5B / 3B single stream: decode is at 74-79% of the bandwidth floor, so a perfect planner adds at most 1.27-1.35x
+[C]; the real headroom is where placement is a choice, i.e. 7B on 4 GB.
+
+**L1-P, after the L1 port reproduces the historical build** (28.86 tok/s vs llama.cpp 10.58, peak 3,318 MiB):
+- Today's placement is fixed: 3 high bit-planes in VRAM, the low plane in pinned RAM with a 240 MB low-plane cache,
+  KV in VRAM. The planner replaces the fixed choice per tensor (or per layer): full 4 planes in VRAM / 3+1 split /
+  low-plane cache share, plus the KV budget, under the VRAM cap.
+- Inputs, all measured on this machine at load (no learned model): per-tensor GPU time for each placement, CPU
+  low-bit residual time (single-channel DDR4, 14.5-21 GB/s), PCIe transfer, KV bytes per position, the requested
+  context. Solver: a deterministic knapsack / greedy over cost per freed MiB.
+- Adapts with context: at short context the spare VRAM holds low planes (less CPU work); as KV grows, planes go
+  back to RAM. Re-plan only at request boundaries.
+- Gates: (1) every placement gives token-identical greedy output to the fixed-placement build (the residual must
+  be summed in the same order on GPU and CPU; if it is not, the placement is a new numerics tier with the
+  perplexity / GSM8K D gates); (2) decode tok/s >= +5% over the fixed placement at the same VRAM cap, paired runs,
+  at ctx 512 and 4096; (3) peak VRAM <= 3,400 MiB; (4) the plan is reproducible from the same measurements.
+- Risk stated up front: the fixed build peaks at 3,318 of ~3,400 MiB usable, so spare VRAM at ctx 512 may be small;
+  the first step is a calculated ceiling from the per-tensor costs, and L1-P stops there if it is under +5%.
+
+Later forms, each only behind its own gate: per-workload strategy selection (proposer, draft length, batching)
+from measured acceptance — must pass the shuffled request-order replay that sank the cost-aware width rule; per-GPU
+kernel / tile autotuning when other hardware is available (TVM / TensorRT / Triton-style autotuning is established,
+not new); discovery-driven plans for the Track A dense families. Closest prior art for placement: FlexGen
+(placement solved as an optimization for offloading), PowerInfer (hot / cold neurons split GPU / CPU, but with
+trained activation predictors — only its placement part is in contract).
