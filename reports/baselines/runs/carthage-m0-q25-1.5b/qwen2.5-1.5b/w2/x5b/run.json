@@ -1,0 +1,67 @@
+{
+ "engine": "carthage-m0-q25-1.5b",
+ "cell": "qwen2.5-1.5b",
+ "workload": "w2",
+ "tag": "x5b",
+ "cfg": {
+  "env": {},
+  "n_slots": 8,
+  "max_len": 1024
+ },
+ "runs": "3",
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+ "argv": [
+  "run.py",
+  "carthage-m0-q25-1.5b",
+  "qwen2.5-1.5b",
+  "w2",
+  "x5b",
+  "{}",
+  "3"
+ ],
+ "start": 1793455213.5054727,
+ "identity": {
+  "python": "/usr/bin/python3",
+  "python_sha256": "92747de3ba7d9636765a2643bdaf1ac569a7c1df4edef68e315bd0fb567d5107",
+  "carthage_bin": "build/carthage-native",
+  "carthage_bin_sha256": "c279a9cba97be51af9287c04ac01f6ba00131ade37202d2b3779c378587fb997",
+  "git": "af60e2fe43a52034126dacc17d909eb32bcee2d6",
+  "git_status": "M research/x5/s0a_bench.py\n M research/x5/s0a_run.sh\n M tests/test_dense_lookup.py"
+ },
+ "release_gate": "carthage-native, libcarthage_dense.so in /home/anarchy/Dev/nvidia/build match no gated build: run tools/release_gate.py check",
+ "artifact_sha256": {
+  "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin": "c47d715f400de097cdd9ca09246b35d9487ae57f9f7482d0f3d6bb89db58e452"
+ },
+ "reference_manifest_sha256": "8e3ad34858cdbbe46f560b4ad1c91cf7502f9507dfc702dc9adcd69ce48016e8",
+ "system": {
+  "driver": "610.57.04",
+  "kernel": "6.12.0-211.47.1.el10_2.x86_64",
+  "governor": "powersave",
+  "gpu_clocks": "1785 MHz, 6001 MHz, [N/A]",
+  "ac": "1",
+  "epp": "performance",
+  "cap_mib": 3400.0,
+  "cap_judged_mib": 3400.0,
+  "cap_declared": "3400",
+  "env": {
+   "VRAM_KILL_MB": "3400",
+   "CARTHAGE_GPU_LOCK_HELD": "560713"
+  }
+ },
+ "cooldown": {
+  "waited_s": 0.0,
+  "cpu_c": 55.0,
+  "gpu_c": 51.0
+ },
+ "idle_vram_mib": 4,
+ "thermalctl_before": "mode=gpu-active cap=3400MHz cpu=55.0C gpu=51C gpuP=3.6W rapl=30/35W prochot=off ac=1 updated=1793455213",
+ "rc": 0,
+ "seconds": 133.3,
+ "kv_cache": "fp16",
+ "thermalctl_after": "mode=gpu-active cap=3400MHz cpu=70.0C gpu=66C gpuP=49.1W rapl=30/35W prochot=off ac=1 updated=1793455346",
+ "peak_vram_total_mib": 1412,
+ "peak_vram_over_idle_mib": 1408,
+ "over_cap": false,
+ "foreign_gpu_pids": [],
+ "unattributed_gpu_pids": []
+}

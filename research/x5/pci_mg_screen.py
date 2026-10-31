@@ -30,7 +30,7 @@ import torch
 
 HF = "/models/carthage-archive/models/Qwen2.5-1.5B-Instruct"
 LAYERS = [0, 4, 9, 14, 19, 23, 27]
-RANKS = [1536, 64, 128, 256, 512]  # 1536 = d: the control (must agree ~100%)
+RANKS = [0, 64, 128, 256, 512, 1024]  # 0: identity through the same hook, the control (must agree ~100%)
 PREFIX = [0.05, 0.10, 0.20, 0.50]
 
 
@@ -56,7 +56,9 @@ def capture(model, data):
             out = model(torch.tensor([ids]))
             for k in acts:
                 acts[k].append(cur[k][g - 1:].double().numpy())  # g-1: the previous position gives the first delta
-            logits.append(out.logits[0, g - 1:].double().numpy())
+            lg = out.logits[0, g - 1:].double()
+            top2 = lg.topk(2, dim=1).values.numpy()  # keep only what the screens use: the margin and the argmax
+            logits.append(np.column_stack([top2, lg.argmax(1).double().numpy()]))
     for h in hooks:
         h.remove()
     return acts, logits
@@ -84,8 +86,7 @@ def pci(fit, test, model, test_logits):
             colmax = np.sqrt(np.cumsum((wb ** 2)[:, ::-1], axis=1)[:, ::-1]).max(0)
             del wb
             lg = np.vstack([lg[1:] for lg in test_logits])
-            top2 = np.sort(lg, axis=1)[:, -2:]
-            half = (top2[:, 1] - top2[:, 0]) / 2
+            half = (lg[:, 0] - lg[:, 1]) / 2
             z = dte @ vt.T
             ztail = np.sqrt(np.cumsum((z ** 2)[:, ::-1], axis=1)[:, ::-1])
             okm = colmax[None, :] * ztail < half[:, None]
@@ -102,6 +103,11 @@ def mg(model, fit, test_data, base_logits):
     for r in RANKS:
         P = []
         for li in range(n):
+            if r == 0:
+                P.append(torch.eye(fit[li].shape[1]))
+                continue
+            if len(fit[li]) < 2 * r:
+                raise SystemExit(f"rank {r}: only {len(fit[li])} fit samples")
             _, _, vt = np.linalg.svd(fit[li], full_matrices=False)
             P.append(torch.tensor(vt[:r].T @ vt[:r], dtype=torch.float32))
         hooks = [model.model.layers[li].register_forward_pre_hook(
@@ -111,7 +117,7 @@ def mg(model, fit, test_data, base_logits):
         with torch.no_grad():
             for (ids, g), bl in zip(test_data, base_logits, strict=True):
                 lg = model(torch.tensor([ids])).logits[0, g - 1:].double().numpy()
-                agree += int((lg.argmax(1) == bl.argmax(1)).sum())
+                agree += int((lg.argmax(1) == bl[:, 2]).sum())
                 tot += len(bl)
         for h in hooks:
             h.remove()
@@ -143,7 +149,7 @@ def residual_inputs(model, data):
 def main(a_path, b_path, out, rows, maxlen, threads):
     from transformers import AutoModelForCausalLM
     torch.set_num_threads(threads)
-    model = AutoModelForCausalLM.from_pretrained(HF, torch_dtype=torch.float32, local_files_only=True).eval()
+    model = AutoModelForCausalLM.from_pretrained(HF, dtype=torch.float32, local_files_only=True).eval()
     A, B = seqs(a_path, rows, maxlen), seqs(b_path, rows, maxlen)
     fit, _ = capture(model, A)
     test, test_logits = capture(model, B)

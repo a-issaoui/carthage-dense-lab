@@ -1,0 +1,56 @@
+== q15 set A
+   tools/roofline.py turn 1 prompt 1571 lcp(prev prompt) 1329 lcp(prev prompt+out) 1547 tails {'today512': 547, 'today64': 291, 'h03_64': 35, 'h29_strict': 25, 'h29': 24}
+   tools/roofline.py turn 2 prompt 2113 lcp(prev prompt) 1571 lcp(prev prompt+out) 2083 tails {'today512': 577, 'today64': 577, 'h03_64': 65, 'h29_strict': 31, 'h29': 30}
+   bench/baselines/gsm8k.py turn 1 prompt 1416 lcp(prev prompt) 1206 lcp(prev prompt+out) 1392 tails {'today512': 392, 'today64': 264, 'h03_64': 72, 'h29_strict': 25, 'h29': 24}
+   bench/baselines/gsm8k.py turn 2 prompt 1958 lcp(prev prompt) 1416 lcp(prev prompt+out) 1928 tails {'today512': 934, 'today64': 550, 'h03_64': 38, 'h29_strict': 31, 'h29': 30}
+   tools/measuring_lock.py turn 1 prompt 1325 lcp(prev prompt) 1085 lcp(prev prompt+out) 1301 tails {'today512': 301, 'today64': 301, 'h03_64': 45, 'h29_strict': 25, 'h29': 24}
+   tools/measuring_lock.py turn 2 prompt 1867 lcp(prev prompt) 1325 lcp(prev prompt+out) 1837 tails {'today512': 843, 'today64': 587, 'h03_64': 75, 'h29_strict': 31, 'h29': 30}
+   today512   tails [547, 577, 392, 934, 301, 843] median TTFT 624.1 ms (per-token lo/hi 624.1/624.1; short-tail verify-curve sens 624.1)
+   today64    tails [291, 577, 264, 550, 301, 587] median TTFT 473.9 ms (per-token lo/hi 473.9/473.9; short-tail verify-curve sens 473.9)
+   h03_64     tails [35, 65, 72, 38, 45, 75] median TTFT 66.4 ms (per-token lo/hi 66.4/66.4; short-tail verify-curve sens 66.4)
+   h29_strict tails [25, 31, 25, 31, 25, 31] median TTFT 36.7 ms (per-token lo/hi 36.7/36.7; short-tail verify-curve sens 36.7)
+   h29        tails [24, 30, 24, 30, 24, 30] median TTFT 35.6 ms (per-token lo/hi 35.6/35.6; short-tail verify-curve sens 35.6)
+   h03_share_of_h29_reduction_vs_today64: 0.93
+   h03_share_of_h29_reduction_vs_today512: 0.948
+== q15 set B
+   tools/release_gate.py turn 1 prompt 1559 lcp(prev prompt) 1343 lcp(prev prompt+out) 1535 tails {'today512': 535, 'today64': 279, 'h03_64': 87, 'h29_strict': 25, 'h29': 24}
+   tools/release_gate.py turn 2 prompt 1812 lcp(prev prompt) 1559 lcp(prev prompt+out) 1782 tails {'today512': 276, 'today64': 276, 'h03_64': 84, 'h29_strict': 31, 'h29': 30}
+   runtime/native_dense.py turn 1 prompt 1698 lcp(prev prompt) 1404 lcp(prev prompt+out) 1674 tails {'today512': 674, 'today64': 354, 'h03_64': 34, 'h29_strict': 25, 'h29': 24}
+   runtime/native_dense.py turn 2 prompt 2240 lcp(prev prompt) 1698 lcp(prev prompt+out) 2210 tails {'today512': 704, 'today64': 576, 'h03_64': 64, 'h29_strict': 31, 'h29': 30}
+   tools/hardening_gate.py turn 1 prompt 1417 lcp(prev prompt) 1135 lcp(prev prompt+out) 1393 tails {'today512': 393, 'today64': 329, 'h03_64': 73, 'h29_strict': 25, 'h29': 24}
+   tools/hardening_gate.py turn 2 prompt 1959 lcp(prev prompt) 1417 lcp(prev prompt+out) 1929 tails {'today512': 935, 'today64': 551, 'h03_64': 39, 'h29_strict': 31, 'h29': 30}
+   today512   tails [535, 276, 674, 704, 393, 935] median TTFT 670.9 ms (per-token lo/hi 670.9/670.9; short-tail verify-curve sens 670.9)
+   today64    tails [279, 276, 354, 576, 329, 551] median TTFT 381.6 ms (per-token lo/hi 381.6/381.6; short-tail verify-curve sens 381.6)
+   h03_64     tails [87, 84, 34, 64, 73, 39] median TTFT 81.3 ms (per-token lo/hi 81.3/81.3; short-tail verify-curve sens 81.3)
+   h29_strict tails [25, 31, 25, 31, 25, 31] median TTFT 36.7 ms (per-token lo/hi 36.7/36.7; short-tail verify-curve sens 36.7)
+   h29        tails [24, 30, 24, 30, 24, 30] median TTFT 35.6 ms (per-token lo/hi 35.6/35.6; short-tail verify-curve sens 35.6)
+   h03_share_of_h29_reduction_vs_today64: 0.868
+   h03_share_of_h29_reduction_vs_today512: 0.928
+== q3b set A
+   tools/roofline.py turn 1 prompt 1757 lcp(prev prompt) 1329 lcp(prev prompt+out) 1733 tails {'today512': 733, 'today64': 477, 'h03_64': 29, 'h29_strict': 25, 'h29': 24}
+   tools/roofline.py turn 2 prompt 2299 lcp(prev prompt) 1757 lcp(prev prompt+out) 2269 tails {'today512': 763, 'today64': 571, 'h03_64': 59, 'h29_strict': 31, 'h29': 30}
+   bench/baselines/gsm8k.py turn 1 prompt 1529 lcp(prev prompt) 1206 lcp(prev prompt+out) 1505 tails {'today512': 505, 'today64': 377, 'h03_64': 57, 'h29_strict': 25, 'h29': 24}
+   bench/baselines/gsm8k.py turn 2 prompt 2071 lcp(prev prompt) 1529 lcp(prev prompt+out) 2041 tails {'today512': 1047, 'today64': 599, 'h03_64': 87, 'h29_strict': 31, 'h29': 30}
+   tools/measuring_lock.py turn 1 prompt 1536 lcp(prev prompt) 1085 lcp(prev prompt+out) 1512 tails {'today512': 512, 'today64': 512, 'h03_64': 64, 'h29_strict': 25, 'h29': 24}
+   tools/measuring_lock.py turn 2 prompt 2078 lcp(prev prompt) 1536 lcp(prev prompt+out) 2048 tails {'today512': 542, 'today64': 542, 'h03_64': 30, 'h29_strict': 31, 'h29': 30}
+   today512   tails [733, 763, 505, 1047, 512, 542] median TTFT 859.3 ms (per-token lo/hi 744.5/974.0; short-tail verify-curve sens 859.3)
+   today64    tails [477, 571, 377, 599, 512, 542] median TTFT 712.3 ms (per-token lo/hi 617.4/807.2; short-tail verify-curve sens 712.3)
+   h03_64     tails [29, 59, 57, 87, 64, 30] median TTFT 88.5 ms (per-token lo/hi 78.1/99.0; short-tail verify-curve sens 88.5)
+   h29_strict tails [25, 31, 25, 31, 25, 31] median TTFT 48.6 ms (per-token lo/hi 43.6/53.7; short-tail verify-curve sens 48.6)
+   h29        tails [24, 30, 24, 30, 24, 30] median TTFT 47.3 ms (per-token lo/hi 42.5/52.2; short-tail verify-curve sens 47.3)
+   h03_share_of_h29_reduction_vs_today64: 0.938
+   h03_share_of_h29_reduction_vs_today512: 0.949
+== q3b set B
+   tools/release_gate.py turn 1 prompt 1879 lcp(prev prompt) 1343 lcp(prev prompt+out) 1855 tails {'today512': 855, 'today64': 599, 'h03_64': 87, 'h29_strict': 25, 'h29': 24}
+   tools/release_gate.py turn 2 prompt 2421 lcp(prev prompt) 1879 lcp(prev prompt+out) 2391 tails {'today512': 885, 'today64': 565, 'h03_64': 53, 'h29_strict': 31, 'h29': 30}
+   runtime/native_dense.py turn 1 prompt 1823 lcp(prev prompt) 1390 lcp(prev prompt+out) 1799 tails {'today512': 799, 'today64': 479, 'h03_64': 31, 'h29_strict': 25, 'h29': 24}
+   runtime/native_dense.py turn 2 prompt 2365 lcp(prev prompt) 1823 lcp(prev prompt+out) 2335 tails {'today512': 829, 'today64': 573, 'h03_64': 61, 'h29_strict': 31, 'h29': 30}
+   tools/hardening_gate.py turn 1 prompt 1623 lcp(prev prompt) 1135 lcp(prev prompt+out) 1599 tails {'today512': 599, 'today64': 535, 'h03_64': 87, 'h29_strict': 25, 'h29': 24}
+   tools/hardening_gate.py turn 2 prompt 2165 lcp(prev prompt) 1623 lcp(prev prompt+out) 2135 tails {'today512': 629, 'today64': 565, 'h03_64': 53, 'h29_strict': 31, 'h29': 30}
+   today512   tails [855, 885, 799, 829, 599, 629] median TTFT 1094.0 ms (per-token lo/hi 947.5/1240.5; short-tail verify-curve sens 1094.0)
+   today64    tails [599, 565, 479, 573, 535, 565] median TTFT 762.9 ms (per-token lo/hi 661.1/864.5; short-tail verify-curve sens 762.9)
+   h03_64     tails [87, 53, 31, 61, 87, 53] median TTFT 87.2 ms (per-token lo/hi 76.9/97.5; short-tail verify-curve sens 87.2)
+   h29_strict tails [25, 31, 25, 31, 25, 31] median TTFT 48.6 ms (per-token lo/hi 43.6/53.7; short-tail verify-curve sens 48.6)
+   h29        tails [24, 30, 24, 30, 24, 30] median TTFT 47.3 ms (per-token lo/hi 42.5/52.2; short-tail verify-curve sens 47.3)
+   h03_share_of_h29_reduction_vs_today64: 0.944
+   h03_share_of_h29_reduction_vs_today512: 0.962

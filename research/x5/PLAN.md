@@ -99,3 +99,15 @@ are reported apart from every throughput claim.
 **Decision (user, 2026-10-31): no training of any kind**, including a separate track. The trained routes from the two
 heretical reports (block flow / diffusion models, event clock, joint future-token heads, structured-matrix models) are
 closed; the inference-only contract stands.
+
+## Results of 2026-10-31 (night): heretical run and the same-weights screens
+
+- PCI (delta prefix) rejected [M, HF fp32 1.5B, 24 traces]: the 20% prefix holds 44-72% of held-out dx energy at
+  the MLP inputs (needed >= 90%), and the LM-head bound certifies a <= 50% prefix on 0% of tokens.
+- MG-FAS (Galerkin coarse grid) rejected [M]: greedy agreement of the rank-r projected model 0.8% / 1.5% / 12.4%
+  at r = 64 / 128 / 256 (needed >= 90% at 256; identity control 100%). Caveat: every position is projected,
+  including the attention-sink token absent from the fit set; a sink-aware variant was not tested.
+- Heretical run (heretic/REPORT.md): 33 hypotheses, 6 combinations. Kept for GPU gates, in order: H03 idle-time
+  re-prefill, F1 row-count-invariant GQA attention, F3 batched independent jobs. All F1/H03 numbers calculated.
+  Closed: H02, H04-H06, H08-H21, H23-H28, H30-H33, C2, C3, C4, RU1. No path to 5x for single-stream chat or
+  math under the no-training rule.
