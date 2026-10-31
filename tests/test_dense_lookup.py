@@ -65,6 +65,40 @@ def test_longest_suffix_lookup_equals_plain_greedy_on_every_prompt(eng, data):
         eng.set_lookup(0)
 
 
+def test_prediction_drafts_are_exact_and_used_once(eng, data):
+    # X5 predicted output: whatever the prediction (the true output, an edited copy, unrelated ids), the tokens are
+    # plain greedy's; a correct prediction is accepted in long runs; the ids serve one request only
+    stops = data["eos"]
+    eng.set_lookup(0)
+    for p in data["prompts"]:
+        plain = gen(eng, p["ids"], 96, stops)
+        edited = plain[:20] + [plain[0]] * 3 + plain[30:]
+        for pred in (plain, edited, list(range(1000, 1100)), plain[50:], []):
+            before = eng.lookup_counts()
+            assert gen(eng, p["ids"], 96, stops, prediction=pred) == plain, (p["name"], len(pred))
+            passes, drafted, accepted = (a - b for a, b in zip(eng.lookup_counts(), before, strict=True))
+            if pred is plain and len(plain) > 8:
+                assert passes > 0 and accepted >= 2 * passes, (p["name"], passes, accepted)
+            if not pred:
+                assert passes == 0  # lookup off and no prediction: plain decoding
+        before = eng.lookup_counts()
+        assert gen(eng, p["ids"], 96, stops) == plain  # the previous request's prediction is gone
+        assert eng.lookup_counts() == before
+    with pytest.raises(ValueError, match="prediction"):
+        gen(eng, data["prompts"][0]["ids"], 8, stops, prediction=[10**9])
+    before = eng.lookup_counts()
+    gen(eng, data["prompts"][0]["ids"], 16, stops)
+    assert eng.lookup_counts() == before
+
+
+def test_prediction_is_ignored_by_sampled_requests(eng, data):
+    p = data["prompts"][0]
+    before = eng.lookup_counts()
+    a = gen(eng, p["ids"], 32, data["eos"], temperature=0.7, top_p=0.9, seed=3, prediction=p["ids"][:40])
+    assert a == gen(eng, p["ids"], 32, data["eos"], temperature=0.7, top_p=0.9, seed=3)
+    assert eng.lookup_counts() == before
+
+
 def test_lookup_drafts_and_accepts_on_a_copying_prompt(eng, data):
     code = next(p for p in data["prompts"] if p["name"] == "code_edit")
     before = eng.lookup_counts()

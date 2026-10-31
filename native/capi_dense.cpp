@@ -66,6 +66,7 @@ struct Dense {
     int lookup_k = 0;              // S6: prompt-lookup drafts per pass (0 off; -K adaptive up to K, as `lookup`)
     int lookup_ngram = 3;          // S6: n-gram matched against the context
     long long l_passes = 0, l_proposed = 0, l_accepted = 0;  // S6: lookup verify passes / drafted / accepted tokens
+    std::vector<int32_t> pred;     // X5 predicted output: token ids for the NEXT stream only (cdense_set_prediction)
     carthage::SampleWorkspace sample_ws;  // sampled streams: per-token sampler buffers, reused
     Dense(const char* path, int max_len) : eng(path, 1, max_len, FRESH_CHUNK, 0, expert_gpu_mb()) {}
 };
@@ -145,7 +146,7 @@ void check_args(Dense& d, const int32_t* prompt, int n, int max_new) {
 extern "C" {
 
 // ABI version: runtime/native_dense.py refuses a library whose version differs (Codex EC1 plan #12). 2: EC1 v1 reuse.
-int cdense_abi_version() { return 8; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs)
+int cdense_abi_version() { return 9; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction
 
 // v0: one slot, dense models only (no expert placement knob; Codex EC1 plan #15). err: NUL-terminated, may be null.
 void* cdense_create(const char* path, int max_len, char* err, int errlen) {
@@ -239,6 +240,28 @@ int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen) {
     }
 }
 
+// X5 predicted output (OpenAI `prediction`): token ids the caller expects the next cdense_stream to produce, used only
+// as exact drafts. That stream (greedy only; a sampled one ignores it) searches the prompt followed by these ids for the
+// longest repeat (2..16 tokens) of its context's suffix, alongside the context itself, and verifies the continuation as
+// a lookup draft: the tokens stay plain greedy's. Speculation runs even when lookup is off (adaptive drafts up to 15).
+// The ids are consumed by the next cdense_stream or cdense_stream_ex call whatever its outcome; n = 0 clears them.
+// Returns 0, or -1 with err (an id outside the vocabulary, n > max_len).
+int cdense_set_prediction(void* e, const int32_t* ids, int n, char* err, int errlen) {
+    try {
+        if (!e || n < 0 || (n > 0 && !ids)) throw std::invalid_argument("bad arguments");
+        Dense& d = *(Dense*)e;
+        if (n > d.eng.max_len()) throw std::invalid_argument("prediction longer than max_len");
+        const int V = d.eng.config().vocab;
+        for (int i = 0; i < n; ++i)
+            if (ids[i] < 0 || ids[i] >= V) throw std::invalid_argument("prediction token out of range");
+        d.pred.assign(ids, ids + n);
+        return 0;
+    } catch (const std::exception& ex) {
+        set_err(err, errlen, ex.what());
+        return -1;
+    }
+}
+
 // S6: cumulative lookup counters since creation: out[0] verify passes, out[1] drafted, out[2] accepted tokens
 int cdense_lookup_counts(void* e, long long* out) {
     if (!e || !out) return -1;
@@ -301,6 +324,8 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                   float temperature, float top_p, unsigned long long seed, int (*cb)(int32_t, void*), void* user,
                   double* stats, char* err, int errlen) {
     Dense* dp = (Dense*)e;
+    std::vector<int32_t> pred;  // X5: this request's prediction (consumed whatever the outcome)
+    if (dp) pred.swap(dp->pred);
     try {
         if (!dp || n_stop < 0 || (n_stop > 0 && !stop_ids) || (max_new > 0 && !cb)) throw std::invalid_argument("bad arguments");
         Dense& d = *dp;
@@ -325,9 +350,13 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
         if (spec) fed.assign(prompt, prompt + n);
         std::deque<int32_t> pending;
         // S6: greedy + lookup -> drafts from the context; ctx = the tokens in the target's cache, then cur
-        const bool look = greedy && !spec && d.lookup_k != 0;
-        const int lk_max = d.lookup_k < 0 ? -d.lookup_k : d.lookup_k;
-        int lk_cur = d.lookup_k < 0 ? std::min(4, lk_max) : lk_max;
+        // X5: a prediction turns lookup on for this request (P1 suffix rule, adaptive up to 15) when it is off
+        const int lk_set = d.lookup_k != 0 ? d.lookup_k : (pred.empty() ? 0 : -16);
+        const bool look = greedy && !spec && lk_set != 0;
+        const int lk_max = lk_set < 0 ? -lk_set : lk_set;
+        int lk_cur = lk_set < 0 ? std::min(4, lk_max) : lk_max;
+        std::vector<int32_t> pctx;  // X5: the prompt followed by the prediction (the prediction's first token can follow it)
+        if (look && !pred.empty()) { pctx.assign(prompt, prompt + n); pctx.insert(pctx.end(), pred.begin(), pred.end()); }
         std::vector<int32_t> ctx;
         if (look) ctx.assign(prompt, prompt + n);
         int dk = 0;  // DPR: draft rows reused
@@ -381,8 +410,15 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
             if (look) {
                 ctx.push_back(cur);  // cur enters the cache with this pass
                 const int room = std::min(max_new - emitted - 1, d.eng.max_len() - L - 1);
-                const int want = std::min({lk_cur, room, 15}), ng = d.lookup_ngram, C = (int)ctx.size();
+                const int want = std::min({lk_cur, room, 15}), ng = d.lookup_k != 0 ? d.lookup_ngram : 0;
+                const int C = (int)ctx.size();
                 std::vector<int32_t> draft;
+                int pbest = 1, pat = -1;  // X5: the longest repeat of the context's suffix in prompt + prediction
+                for (int end = (int)pctx.size(); end >= 1 && pbest < 16 && want > 0; --end) {
+                    int m = 0;
+                    while (m < 16 && end - 1 - m >= 0 && C - 1 - m >= 0 && pctx[end - 1 - m] == ctx[C - 1 - m]) ++m;
+                    if (m > pbest && end < (int)pctx.size()) { pbest = m; pat = end; }
+                }
                 if (ng > 0) {
                     for (int s0 = C - ng - 1; s0 >= 0 && draft.empty() && want > 0; --s0) {  // most recent earlier match
                         bool m = true;
@@ -398,8 +434,10 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                         while (m < 16 && end - 1 - m >= 0 && ctx[end - 1 - m] == ctx[C - 1 - m]) ++m;
                         if (m > best) { best = m; at = end; }
                     }
-                    if (at >= 0) for (int j = at; j < C && (int)draft.size() < want; ++j) draft.push_back(ctx[j]);
+                    if (at >= 0 && best > pbest) for (int j = at; j < C && (int)draft.size() < want; ++j) draft.push_back(ctx[j]);
                 }
+                if (draft.empty() && pat >= 0)  // the prediction wins ties and fills in when the context has no match
+                    for (int j = pat; j < (int)pctx.size() && (int)draft.size() < want; ++j) draft.push_back(pctx[j]);
                 if (!draft.empty()) {
                     std::vector<int32_t> rows{cur};
                     rows.insert(rows.end(), draft.begin(), draft.end());
@@ -407,7 +445,7 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                     int acc = 0;
                     while (acc < (int)draft.size() && draft[acc] == a[acc] && !is_stop(a[acc])) ++acc;
                     d.l_passes += 1; d.l_proposed += (long long)draft.size(); d.l_accepted += acc;
-                    if (d.lookup_k < 0) lk_cur = acc == (int)draft.size() ? std::min(lk_max, 2 * lk_cur) : std::max(1, acc + 1);
+                    if (lk_set < 0) lk_cur = acc == (int)draft.size() ? std::min(lk_max, 2 * lk_cur) : std::max(1, acc + 1);
                     d.eng.rollback(0, L + 1 + acc);
                     for (int j = 0; j < acc; ++j) ctx.push_back(a[j]);
                     for (int j = 1; j <= acc; ++j) pending.push_back(a[j]);
@@ -458,6 +496,7 @@ int cdense_stream_ex(void* e, const int32_t* prompt, int n, int max_new, const i
                      int (*cb)(int32_t, float, const int32_t*, const float*, int, void*), void* user, double* stats,
                      char* err, int errlen) {
     Dense* dp = (Dense*)e;
+    if (dp) dp->pred.clear();  // X5: a prediction is for one request; this path never speculates
     try {
         // top_logprobs: -1 no logprobs (cb gets 0), 0 the chosen token's only, 1..20 also that many alternatives
         if (!dp || !so || n_stop < 0 || (n_stop > 0 && !stop_ids) || (max_new > 0 && !cb) || top_logprobs < -1 ||

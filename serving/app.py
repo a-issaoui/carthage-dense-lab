@@ -51,7 +51,8 @@ class Backend(Protocol):
     vocab: int
 
     def stream(self, ids: List[int], max_new: int, stop_ids: List[int] = ..., temperature: float = ...,
-               top_p: float = ..., seed: int = ..., on_token: Callable[[int], bool] = ...) -> Tuple[int, Dict[str, Any]]:
+               top_p: float = ..., seed: int = ..., on_token: Callable[[int], bool] = ..., *,
+               prediction: Optional[List[int]] = ...) -> Tuple[int, Dict[str, Any]]:
         ...
 
     def stream_ex(self, ids: List[int], max_new: int, stop_ids: List[int] = ..., temperature: float = ...,
@@ -172,6 +173,8 @@ class Sampling(BaseModel):
     logit_bias: Optional[Dict[str, float]] = None
     logprobs: bool | int | None = None
     top_logprobs: Optional[int] = Field(None, ge=0, le=20)
+    # X5 predicted output (OpenAI's `prediction`): {"type": "content", "content": str | [{"type": "text", "text": str}]}
+    prediction: Optional[Dict[str, Any]] = None
     # options not implemented: accepted by the schema so the refusal can name them (see UNSUPPORTED)
     best_of: Optional[int] = None
     echo: Optional[bool] = False
@@ -207,6 +210,27 @@ class Sampling(BaseModel):
             raise APIError(400, "stream_options supports include_usage only", param="stream_options")
         if self.stream_options and not self.stream:
             raise APIError(400, "stream_options requires stream=true", param="stream_options")
+
+    def prediction_text(self) -> Optional[str]:
+        """The predicted output's text, or None. Exact drafts only: generated tokens never change. Refused with tools /
+        functions (as OpenAI's predicted outputs) and with n > 1; used by greedy requests on the plain path, ignored
+        (with no effect on the output) by sampled or shaped ones."""
+        p = self.prediction
+        if p is None:
+            return None
+        if any(getattr(self, k) is not None for k in ("tools", "tool_choice", "functions", "function_call")):
+            raise APIError(400, "prediction is not supported together with tools or functions", param="prediction")
+        if self.n != 1:
+            raise APIError(400, "prediction requires n=1", param="prediction")
+        if set(p) != {"type", "content"} or p.get("type") != "content":
+            raise APIError(400, 'prediction must be {"type": "content", "content": ...}', param="prediction")
+        c = p["content"]
+        if isinstance(c, list) and all(isinstance(x, dict) and x.get("type") == "text" and isinstance(x.get("text"), str)
+                                       and set(x) == {"type", "text"} for x in c):
+            c = "".join(x["text"] for x in c)
+        if not isinstance(c, str):
+            raise APIError(400, "prediction content is a string or a list of text parts", param="prediction")
+        return c
 
     def stops(self) -> List[str]:
         s = [self.stop] if isinstance(self.stop, str) else list(self.stop or [])
@@ -348,7 +372,12 @@ class Server:
         if req.n > self.cfg.max_n:
             raise APIError(400, f"n must be at most {self.cfg.max_n}", param="n")
         seed = req.seed if req.seed is not None else int.from_bytes(os.urandom(8), "little") & (2**63 - 1)
-        return {"ids": ids, "max_new": max_new, "seed": seed, "stops": req.stops(), "n": req.n,
+        ptext = req.prediction_text()
+        pred = self.tok.encode(ptext, add_special_tokens=False) if ptext else []
+        if len(pred) > self.backend.max_len:
+            raise APIError(400, f"prediction is {len(pred)} tokens; the context limit is {self.backend.max_len}",
+                           param="prediction")
+        return {"ids": ids, "max_new": max_new, "seed": seed, "stops": req.stops(), "n": req.n, "prediction": pred,
                 "top_logprobs": req.top_logprobs_n(),  # type: ignore[attr-defined]  (both request kinds define it)
                 "sampling": {"temperature": float(pick("temperature", 1.0)), "top_p": float(pick("top_p", 1.0)),
                              # top_k >= the vocabulary keeps every token: no cut (and no c_int overflow)
@@ -420,9 +449,10 @@ class Server:
                  sp["presence_penalty"] == 0.0 and sp["frequency_penalty"] == 0.0 and
                  (greedy or (sp["top_k"] == 0 and sp["min_p"] == 0.0)))
         if plain:  # the certified path (speculation-capable): temperature / top_p only
+            kw = {"prediction": params["prediction"]} if greedy and params.get("prediction") else {}
             n, stats = self.backend.stream(params["ids"], params["max_new"], stop_ids=self.cfg.stop_ids,
                                            temperature=sp["temperature"], top_p=sp["top_p"], seed=params["seed"],
-                                           on_token=on_token)
+                                           on_token=on_token, **kw)
         else:
             def on_token_ex(token: int, lp: float, top: List[Tuple[int, float]]) -> bool:
                 if params["top_logprobs"] >= 0:

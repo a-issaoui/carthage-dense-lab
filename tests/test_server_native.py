@@ -184,6 +184,19 @@ CASES = [
     ("POST", "/v1/completions", dict(TEXT, top_logprobs=1)), ("POST", "/v1/completions", {"model": "qwen3"}),
     ("POST", "/v1/completions", dict(TEXT, prompt="word " * 300)), ("POST", "/v1/completions", dict(TEXT, prompt=7)),
     ("POST", "/v1/chat/completions", {"messages": [{"role": "user", "content": "x"}]}),
+    # X5 predicted output: accepted forms, then refusals (same wording and order as serving/app.py)
+    ("POST", "/v1/chat/completions", dict(CHAT, temperature=0, prediction={"type": "content", "content": "Hello world"})),
+    ("POST", "/v1/chat/completions", dict(CHAT, temperature=0, prediction={"type": "content", "content": [
+        {"type": "text", "text": "Hello "}, {"type": "text", "text": "world"}]})),
+    ("POST", "/v1/completions", dict(TEXT, prediction={"type": "content", "content": ""})),
+    ("POST", "/v1/chat/completions", dict(CHAT, prediction="x")), ("POST", "/v1/chat/completions", dict(CHAT, prediction=[1])),
+    ("POST", "/v1/chat/completions", dict(CHAT, prediction={"type": "content"})),
+    ("POST", "/v1/chat/completions", dict(CHAT, prediction={"type": "text", "content": "x"})),
+    ("POST", "/v1/chat/completions", dict(CHAT, prediction={"type": "content", "content": 5})),
+    ("POST", "/v1/chat/completions", dict(CHAT, prediction={"type": "content", "content": "x", "extra": 1})),
+    ("POST", "/v1/chat/completions", dict(CHAT, prediction={"type": "content", "content": [{"type": "image_url"}]})),
+    ("POST", "/v1/chat/completions", dict(CHAT, n=2, prediction={"type": "content", "content": "x"})),
+    ("POST", "/v1/chat/completions", dict(CHAT, tools=[{"x": 1}], prediction={"type": "content", "content": "x"})),
 ]
 
 

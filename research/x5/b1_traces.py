@@ -2,7 +2,10 @@
 exact proposal sources (research/x5/b1_replay.py). Greedy decoding is deterministic, and every proposal is verified
 exactly, so a replay over these traces gives the exact accepted tokens per pass of any proposer.
 
-  python3 tools/measuring_lock.py run -- python3 research/x5/b1_traces.py MODEL_CBIN HF_DIR OUT.json
+  python3 tools/measuring_lock.py run -- python3 research/x5/b1_traces.py MODEL_CBIN HF_DIR OUT.json [A|B]
+
+Set A (default) is the tuning / development set; set B (X5 PLAN step 0a) is held out: other files, passages,
+GSM8K items and questions, used only to report.
 
 Workloads (chat template applied; inputs are this repository's own files and data/ sets):
   code_edit   - a source file + "add type hints / docstrings", full file back
@@ -23,6 +26,7 @@ from transformers import AutoTokenizer  # noqa: E402
 from runtime import native_dense  # noqa: E402
 
 CBIN, HF, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
+SET = sys.argv[4] if len(sys.argv) > 4 else "A"
 MAX_NEW = 512
 tok = AutoTokenizer.from_pretrained(HF)
 EOS = sorted({t for t in (tok.eos_token_id, tok.convert_tokens_to_ids("<|im_end|>"), tok.convert_tokens_to_ids("<|endoftext|>"))
@@ -38,9 +42,13 @@ def src(path, max_lines=90):
 
 
 CODE = ["tools/roofline.py", "bench/baselines/gsm8k.py", "tools/measuring_lock.py", "serving/http_head.py"]
+if SET == "B":
+    CODE = ["tools/release_gate.py", "runtime/native_dense.py", "tools/hardening_gate.py", "bench/baselines/tier_claims.py"]
 wt = (ROOT / "data/wikitext2-valid.raw").read_text().split("\n = ")
-passages = [p for p in wt if 1500 < len(p) < 4000][:4]
+passages = [p for p in wt if 1500 < len(p) < 4000][4:8] if SET == "B" else [p for p in wt if 1500 < len(p) < 4000][:4]
 gsm = json.loads((ROOT / "data/quality/gsm8k.json").read_text())["A"]
+if SET == "B":
+    gsm = gsm[6:]
 
 work = []
 for f in CODE:
@@ -52,8 +60,12 @@ for i, p in enumerate(passages):
 for it in gsm[:6]:
     q = it["prompt"].split("Question:")[-1].split("\nAnswer:")[0].strip()
     work.append(("math", str(it["i"]), [{"role": "user", "content": f"{q}\nSolve step by step, then give the final answer as a number."}]))
-for q in ["Explain how a hash map works and when it is a bad choice.", "Write a short story about a lighthouse keeper.",
-          "What should I consider when buying a used car?", "Compare TCP and UDP for a game server."]:
+CHAT = ["Explain how a hash map works and when it is a bad choice.", "Write a short story about a lighthouse keeper.",
+        "What should I consider when buying a used car?", "Compare TCP and UDP for a game server."]
+if SET == "B":
+    CHAT = ["Explain what a mutex is and when a lock-free queue is better.", "Write a short poem about autumn rain.",
+            "How do I prepare for a job interview as a junior developer?", "Compare SQL and NoSQL databases for a startup."]
+for q in CHAT:
     work.append(("chat", q[:24], [{"role": "user", "content": q}]))
 
 e = native_dense.NativeDense(str(ROOT / CBIN) if not CBIN.startswith("/") else CBIN, 4096)

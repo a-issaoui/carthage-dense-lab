@@ -36,6 +36,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <set>
 #include <sstream>
@@ -67,6 +68,7 @@ int cdense_stream_ex(void* e, const int32_t* prompt, int n, int max_new, const i
                      const CSampling* so, int top_logprobs,
                      int (*cb)(int32_t, float, const int32_t*, const float*, int, void*), void* user, double* stats,
                      char* err, int errlen);
+int cdense_set_prediction(void* e, const int32_t* ids, int n, char* err, int errlen);
 void* ctok_open(const char* tokenizer_json, const char* tokenizer_config, char* err, int errlen);
 int ctok_vocab(void* t);
 int ctok_has_chat_template(void* t);
@@ -154,14 +156,17 @@ struct Backend {
     virtual ~Backend() = default;
     // on_token(token, logprob, top) -> keep going; returns (emitted, finish: 0 length, 1 stop, 2 callback, 3 context)
     using Cb = std::function<bool(int32_t, float, const std::vector<std::pair<int32_t, float>>&)>;
+    // pred: X5 predicted-output ids, exact drafts for a plain greedy run (empty: none)
     virtual std::pair<int, int> run(const std::vector<int32_t>& ids, int max_new, const std::vector<int32_t>& stops,
-                                    const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb) = 0;
+                                    const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb,
+                                    const std::vector<int32_t>& pred) = 0;
 };
 
 struct Native : Backend {
     void* e = nullptr;
     std::pair<int, int> run(const std::vector<int32_t>& ids, int max_new, const std::vector<int32_t>& stops,
-                            const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb) override {
+                            const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb,
+                            const std::vector<int32_t>& pred) override {
         double stats[7] = {0};
         char err[512];
         int n;
@@ -169,6 +174,8 @@ struct Native : Backend {
         cur = &cb;
         if (plain) {
             auto f = [](int32_t t, void*) -> int { static const std::vector<std::pair<int32_t, float>> none; return (*cur)(t, 0.f, none) ? 1 : 0; };
+            if (!pred.empty() && s.temperature <= 0 && cdense_set_prediction(e, pred.data(), (int)pred.size(), err, 512) != 0)
+                throw std::runtime_error(err);
             n = cdense_stream(e, ids.data(), (int)ids.size(), max_new, stops.data(), (int)stops.size(), s.temperature,
                               s.top_p, seed, f, nullptr, stats, err, 512);
         } else {
@@ -194,7 +201,7 @@ struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, 
     std::vector<int32_t> reply;
     int delay_ms = 0;
     std::pair<int, int> run(const std::vector<int32_t>&, int max_new, const std::vector<int32_t>& stops, const Sampling&,
-                            unsigned long long, bool plain, int top_lp, const Cb& cb) override {
+                            unsigned long long, bool plain, int top_lp, const Cb& cb, const std::vector<int32_t>&) override {
         std::vector<int32_t> seq = reply;
         if (!stops.empty()) seq.push_back(stops[0]);
         int n = 0;
@@ -282,6 +289,7 @@ struct Request {
     std::vector<std::string> stops;
     std::vector<std::pair<std::string, double>> logit_bias;
     bool stream = false, include_usage = false, has_stream_options = false;
+    std::optional<cj::Value> prediction;  // X5 predicted output (validated when the request is prepared)
 };
 
 
@@ -351,7 +359,7 @@ Request parse_request(const std::string& body, bool chat) {
         "model", "max_tokens", "max_completion_tokens", "temperature", "top_p", "seed", "stop", "stream", "stream_options",
         "n", "user", "top_k", "min_p", "repetition_penalty", "presence_penalty", "frequency_penalty", "logit_bias",
         "logprobs", "top_logprobs", "best_of", "echo", "suffix", "tools", "tool_choice", "functions", "function_call",
-        "response_format", "parallel_tool_calls"};
+        "response_format", "parallel_tool_calls", "prediction"};
     std::vector<std::string> fields = common;
     if (chat) { fields.push_back("messages"); fields.push_back("chat_template_kwargs"); }
     else fields.push_back("prompt");
@@ -422,6 +430,10 @@ Request parse_request(const std::string& body, bool chat) {
     if (!f.null_or_absent("suffix")) f.str("suffix");
     for (const char* k : {"tools", "functions"}) if (!f.null_or_absent(k) && j[k].kind != cj::Value::Arr) f.fail(k, "Input should be a valid list");
     if (!f.null_or_absent("parallel_tool_calls")) f.boolean("parallel_tool_calls");
+    if (!f.null_or_absent("prediction")) {
+        if (j["prediction"].kind != cj::Value::Obj) f.fail("prediction", "Input should be a valid dictionary");
+        r.prediction = j["prediction"];
+    }
     if (chat) {
         if (!j.has("messages")) f.fail("messages", "Field required");
         const cj::Value& ms = j["messages"];
@@ -528,6 +540,7 @@ struct Job {
     Job& operator=(const Job&) = delete;
     void notify() const { const char b = 1; (void)!write(wake[1], &b, 1); }  // a full pipe already holds a wake-up
     std::vector<int32_t> ids;
+    std::vector<int32_t> pred;  // X5 predicted-output ids (exact drafts; plain greedy runs only)
     int max_new = 0, n = 1, top_lp = -1;
     unsigned long long seed = 0;
     Sampling s;
@@ -668,7 +681,8 @@ struct Server {
             if (hit) { stopped = true; return false; }
             return !(c.overflow || job.cancel);
         };
-        const auto [n, finish] = eng->run(job.ids, job.max_new, cfg.stop_ids, job.s, job.seed + index, plain, job.top_lp, cb);
+        const auto [n, finish] = eng->run(job.ids, job.max_new, cfg.stop_ids, job.s, job.seed + index, plain, job.top_lp, cb,
+                                          job.pred);
         if (!stopped) {
             auto [out, hit] = stopper.feed(detok.flush());
             emit(out, false);
@@ -975,6 +989,31 @@ void generation(Server& srv, int fd, const Request& r) {
         if (r.n > srv.cfg.max_n) throw bad("n must be at most " + std::to_string(srv.cfg.max_n), "n");
         if (r.seed >= 0) job->seed = (unsigned long long)r.seed;
         else { std::random_device rd; job->seed = (((unsigned long long)rd() << 32) ^ rd()) & ((1ull << 63) - 1); }
+        if (r.prediction) {  // Sampling.prediction_text (serving/app.py), in its order and wording
+            const cj::Value& p = *r.prediction;
+            // tools / functions with a prediction: refused by the unsupported-option check at parse time (P5)
+            if (r.n != 1) throw bad("prediction requires n=1", "prediction");
+            const bool shape = p.keys.size() == 2 && p.has("type") && p.has("content") && p["type"].kind == cj::Value::Str &&
+                               p["type"].str == "content";
+            if (!shape) throw bad("prediction must be {\"type\": \"content\", \"content\": ...}", "prediction");
+            const cj::Value& c = p["content"];
+            std::string text;
+            bool ok = c.kind == cj::Value::Str;
+            if (ok) text = c.str;
+            else if (c.kind == cj::Value::Arr) {
+                ok = true;
+                for (const cj::Value& x : c.arr) {
+                    ok = ok && x.kind == cj::Value::Obj && x.keys.size() == 2 && x.has("type") && x.has("text") &&
+                         x["type"].kind == cj::Value::Str && x["type"].str == "text" && x["text"].kind == cj::Value::Str;
+                    if (ok) text += x["text"].str;
+                }
+            }
+            if (!ok) throw bad("prediction content is a string or a list of text parts", "prediction");
+            if (!text.empty()) job->pred = srv.tok.encode(text, false);
+            if ((long long)job->pred.size() > srv.eng->max_len)
+                throw bad("prediction is " + std::to_string(job->pred.size()) + " tokens; the context limit is " +
+                          std::to_string(srv.eng->max_len), "prediction");
+        }
         job->stops = r.stops;
         if (job->stops.size() > 8) throw bad("stop: 1..8 strings of 1..256 characters", "stop");
         for (const auto& s : job->stops)
