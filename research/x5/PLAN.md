@@ -233,3 +233,28 @@ and thread sweep; flash attention on and off). Status:
 | Performance per watt | missing (nvidia-smi power sampling during the 0a / 0b runs) |
 | End-to-end agent harness (real tool loop, wall time per task) | missing: the decisive one for the positioning |
 A public claim needs the matching row done, labelled measured, with both sides tuned.
+
+## Results, 2026-10-31 evening: best-of-8 (quality half) and the F1 kill test
+
+**Best-of-8 GSM8K set D, Qwen2.5-3B, T 0.7 / top_p 0.95, 619 items, measured** (`results/bon/q3b_D.jsonl`):
+greedy 69.1%; maj@1 67.9% (-1.3 [-4.5, +1.9]); maj@2 67.9%; maj@4 76.3% (+7.1 [+4.0, +10.2]); maj@8 77.7%
+(+8.6 [+5.8, +11.5], paired bootstrap 95%). Quality gate (>= +3 points) **passes**. Vote wrong though some sample
+right: 67 items; greedy right / vote wrong 16; greedy wrong / vote right 69. The cost half (wall <= 1.5x greedy)
+is not measured: the run generated the 8 samples one after another; it needs a batched sampled path (F3 runner).
+Not enabled anywhere; it stays a gated quality mode until the wall-time half is measured.
+
+**F1 GPU kill test (canonical row-invariant attention, probe kernel cfa_probe.cu), measured**
+(`results/f1_bench.txt`, gates fixed before the run):
+| model / ctx | R1 (line) | R16 RB32 | R16 RB8 | bit mismatches | verdict |
+|---|---|---|---|---|---|
+| 1.5B L512 | 79.9 us (13.5) | 133.5 us | 452.6 us | 0 / 0 | KILL |
+| 1.5B L2048 | 181.9 us (42.4) | 291.5 us (pass <= 168, kill > 269) | 1400.8 us | 0 / 0 | KILL |
+| 3B L512 | 61.8 us (13.5) | 116.2 us | 434.2 us | 0 / 0 | KILL |
+| 3B L2048 | 145.4 us (42.4) | 339.0 us | 1483.7 us | 0 / 0 | KILL |
+Bitwise row-count invariance holds (R1 = row 0 of R16, RB32 = RB8), but the cost does not: R1 is 4.3-5.9x over the
+decode line (too few blocks: KVH x nsplit x 1 on 14 SMs) and R16 at ctx 2048 is past the kill line on both models.
+F1 (as specified in heretic/REPORT.md) is **rejected**; not enabled. Recorded so it is not retried in this form; a
+different kernel would need its own pre-registered gate.
+
+Queue after these: H03 (idle re-prefill, TTFT) -> L1 7B port -> L1-P placement planner -> F3 batched runner (now
+also carries the best-of-8 cost half).
