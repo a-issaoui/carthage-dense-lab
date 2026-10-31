@@ -227,7 +227,7 @@ and thread sweep; flash attention on and off). Status:
 |---|---|
 | Single-user decode, per workload class | done: step 0a (held-out set B, llama.cpp best spec config) |
 | Multi-user aggregate + per-request latency | done: step 0b (N=2 / 16); analysis not yet written |
-| Turn-N TTFT with each engine's cache | done: step 0c + fa on rerun (H03: 7.3x / 19.5x llama.cpp warm); -ub sweep pending |
+| Turn-N TTFT with each engine's cache | done: step 0c + fa on rerun (H03: 7.3x / 19.5x llama.cpp warm, tuned: fa on/off, -ub 512/1024/2048) |
 | Long context (4k-32k) | missing |
 | Quality / numerical equivalence | ppl + GSM8K D gates exist per build; batch invariance measured |
 | Performance per watt | missing (nvidia-smi power sampling during the 0a / 0b runs) |
@@ -311,6 +311,6 @@ llama.cpp b-new, -ngl 99, -ub 512, cache_prompt on; TTFT = its timings.prompt_ms
 | 1.5B | 88.6 ms | 466.1 ms | 650.8 / 672.5 ms | 4313.7 ms | 1347.3 ms |
 | 3B | 145.6 ms | 678.5 ms | 2839.3 / 3093.5 ms | 9857.2 ms | 2166.0 ms |
 H03 next-turn TTFT is 7.3x (1.5B) and 19.5x (3B) lower than llama.cpp's warm turn with fa on, and bit-identical to a
-cold prefill (llama.cpp's cache reuse is not). Caveat: llama.cpp's -ub was not swept for this test (512, its default
-here); its cold prefill of 1.3-2.3k tokens at 4.3 s (1.5B) looks slow for this card and should be checked with -ub 1024
-/ 2048 before this is published. Matrix row "turn-N TTFT": fa rerun done; -ub sweep pending.
+cold prefill (llama.cpp's cache reuse is not). -ub sweep, fa on (results/h03/llama_faon_ub*): warm 878.8 / 849.9 ms
+(1.5B) and 2895.9 / 2895.9 ms (3B, the per-turn values differ; the tails are < 1024 tokens) at -ub 1024 / 2048, cold
+4375.5 / 4381.3 and 9756.0 / 9485.8 ms: -ub 512 is llama.cpp's best here, so the table above is its tuned result.
