@@ -218,15 +218,16 @@ int cdense_set_draft_merge(void* e, int on) {
     return 0;
 }
 
-// S6 (reports/speculation/S6_PREREG.md): exact prompt-lookup speculation for greedy requests. k: 0 off, 1..8 drafts
-// per pass, -1..-8 adaptive up to |k| (start 4 or |k|, double after a fully accepted draft, accepted + 1 after a
+// S6 (reports/speculation/S6_PREREG.md): exact prompt-lookup speculation for greedy requests. k: 0 off, 1..16 drafts (at
+// most 15 per pass: the verify pass holds 16 rows)
+// per pass, -1..-16 adaptive up to |k| (start 4 or |k|, double after a fully accepted draft, accepted + 1 after a
 // rejection: the `carthage-native lookup` rule). The draft is the k tokens that followed the most recent earlier
-// occurrence of the context's last `ngram` tokens; the target verifies [cur, drafts] in one pass and keeps the longest
+// occurrence of the context's last `ngram` tokens (ngram 0: the longest earlier repeat of the suffix, 2..16 tokens); the target verifies [cur, drafts] in one pass and keeps the longest
 // agreeing prefix, so the tokens are plain greedy's. No match: a plain decode step. Sampled requests decode plainly.
 // Not with a draft model (one drafter at a time). Returns 0, or -1 with err.
 int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen) {
     try {
-        if (!e || k < -8 || k > 8 || ngram < 1 || ngram > 8) throw std::invalid_argument("bad arguments (k in -8..8, ngram in 1..8)");
+        if (!e || k < -16 || k > 16 || ngram < 0 || ngram > 8) throw std::invalid_argument("bad arguments (k in -16..16, ngram in 0..8)");
         Dense& d = *(Dense*)e;
         if (k != 0 && d.draft_k > 0) throw std::invalid_argument("draft-model speculation is on: one drafter at a time");
         d.lookup_k = k;
@@ -380,12 +381,24 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
             if (look) {
                 ctx.push_back(cur);  // cur enters the cache with this pass
                 const int room = std::min(max_new - emitted - 1, d.eng.max_len() - L - 1);
-                const int want = std::min(lk_cur, room), ng = d.lookup_ngram, C = (int)ctx.size();
+                const int want = std::min({lk_cur, room, 15}), ng = d.lookup_ngram, C = (int)ctx.size();
                 std::vector<int32_t> draft;
-                for (int s0 = C - ng - 1; s0 >= 0 && draft.empty() && want > 0; --s0) {  // most recent earlier match
-                    bool m = true;
-                    for (int j = 0; j < ng && m; ++j) m = ctx[s0 + j] == ctx[C - ng + j];
-                    if (m) for (int j = s0 + ng; j < C && (int)draft.size() < want; ++j) draft.push_back(ctx[j]);
+                if (ng > 0) {
+                    for (int s0 = C - ng - 1; s0 >= 0 && draft.empty() && want > 0; --s0) {  // most recent earlier match
+                        bool m = true;
+                        for (int j = 0; j < ng && m; ++j) m = ctx[s0 + j] == ctx[C - ng + j];
+                        if (m) for (int j = s0 + ng; j < C && (int)draft.size() < want; ++j) draft.push_back(ctx[j]);
+                    }
+                } else if (want > 0) {
+                    // X5 B1 P1 (ngram 0): the longest earlier repeat (2..16 tokens) of the context's suffix, the most
+                    // recent one on ties; the draft is what followed it (research/x5/b1_replay.py "suffix")
+                    int best = 1, at = -1;
+                    for (int end = C - 1; end >= 1 && best < 16; --end) {
+                        int m = 0;
+                        while (m < 16 && end - 1 - m >= 0 && ctx[end - 1 - m] == ctx[C - 1 - m]) ++m;
+                        if (m > best) { best = m; at = end; }
+                    }
+                    if (at >= 0) for (int j = at; j < C && (int)draft.size() < want; ++j) draft.push_back(ctx[j]);
                 }
                 if (!draft.empty()) {
                     std::vector<int32_t> rows{cur};

@@ -313,8 +313,9 @@ class NativeDense:
 
     def set_lookup(self, k: int, ngram: int = 3) -> None:
         """S6: exact prompt-lookup speculation for greedy streams (same tokens as plain greedy), opt-in. k: 0 off,
-        1..8 drafts per pass, -1..-8 adaptive up to |k| (the measured setting is -8, ngram 3). Not with a draft model."""
-        for name, v, lo, hi in (("k", k, -8, 8), ("ngram", ngram, 1, 8)):
+        1..16 drafts per pass, -1..-16 adaptive up to |k| (the measured setting is -8, ngram 3); ngram 0 matches the longest
+        earlier repeat (2..16 tokens) of the context's suffix (X5 B1). Not with a draft model."""
+        for name, v, lo, hi in (("k", k, -16, 16), ("ngram", ngram, 0, 8)):
             if not isinstance(v, int) or isinstance(v, bool) or not lo <= v <= hi:
                 raise ValueError(f"set_lookup: {name} must be an int in [{lo}, {hi}], got {v!r}")
         with self._session():
