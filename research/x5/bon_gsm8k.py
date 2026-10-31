@@ -29,17 +29,20 @@ MAX_NEW, EOS = 256, [151643, 151645]
 
 
 def gen(e, tk, ids, seed, temp, top_p):
-    toks, text = [], []
+    """(answer, token count, token ids, chosen-token logprobs, top-5 [id, logprob] per step; greedy: no logprobs)."""
+    toks, text, lps, tops = [], [], [], []
 
-    def on(t, *_):
+    def on(t, lp=0.0, top=()):
         toks.append(t)
+        lps.append(round(lp, 4))
+        tops.append([[i, round(v, 3)] for i, v in top])
         text.append(tk.decode([t], skip_special_tokens=False))
         return gsm8k_eval.STOP.search("".join(text[-8:])) is None  # the last few pieces hold any marker just completed
     if seed == 0:
         e.stream(ids, MAX_NEW, EOS, on_token=on)
     else:
-        e.stream_ex(ids, MAX_NEW, EOS, temperature=temp, top_p=top_p, seed=seed, on_token=on)
-    return gsm8k_eval.extract(tk.decode(toks, skip_special_tokens=False)), len(toks)
+        e.stream_ex(ids, MAX_NEW, EOS, temperature=temp, top_p=top_p, seed=seed, top_logprobs=5, on_token=on)
+    return gsm8k_eval.extract(tk.decode(toks, skip_special_tokens=False)), len(toks), toks, lps, tops
 
 
 def run(cbin, out, n, temp, top_p):
@@ -53,10 +56,12 @@ def run(cbin, out, n, temp, top_p):
     for k, it in enumerate(its):
         if k in done:
             continue
-        ans, ntok = zip(*(gen(e, tk, ids[k], s, temp, top_p) for s in range(n + 1)), strict=True)
+        ans, ntok, toks, lps, tops = zip(*(gen(e, tk, ids[k], s, temp, top_p) for s in range(n + 1)), strict=True)
+        # token ids and logprobs kept for offline replays (e.g. drafting one sample from the others)
         with open(out, "a") as f:
             f.write(json.dumps({"item": k, "gold": it["gold"], "greedy": ans[0], "samples": list(ans[1:]),
-                                "tokens": list(ntok), "T": temp, "top_p": top_p}) + "\n")
+                                "tokens": list(ntok), "T": temp, "top_p": top_p, "ids": list(toks),
+                                "lp": list(lps[1:]), "top5": list(tops[1:])}) + "\n")
         print(k, it["gold"], ans[0], ans[1:], flush=True)
     e.close()
 
