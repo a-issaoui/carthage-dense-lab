@@ -66,6 +66,16 @@ def run_carthage(T, trace_file, out, reps, modes):
     e.close()
 
 
+def complete(a, ids, n):
+    """One greedy, non-streamed /completion of exactly n tokens (EOS ignored, no prompt cache): tokens and timings."""
+    import http.client
+    body = json.dumps({"prompt": list(ids), "n_predict": n, "stream": False, "cache_prompt": False, "ignore_eos": True,
+                       "temperature": 0.0, "top_k": 1, "samplers": ["top_k"], "return_tokens": True, "seed": 0})
+    c = http.client.HTTPConnection("127.0.0.1", a.port, timeout=900)
+    c.request("POST", "/completion", body, {"Content-Type": "application/json"})
+    return json.loads(c.getresponse().read())
+
+
 def run_llamacpp(T, trace_file, out, reps, gguf, configs):
     from adapter_llamacpp import Adapter
     from engines import LLAMA_NEW
@@ -74,14 +84,14 @@ def run_llamacpp(T, trace_file, out, reps, gguf, configs):
         try:
             per = []
             for rep in range(reps + 1):
-                for r in T["rows"]:
+                for r in (T["rows"][:3] if rep == 0 else T["rows"]):  # warm-up: three requests
                     n = len(r["out"])
                     t0 = time.perf_counter()
-                    _, toks, finals = a._run([r["prompt"]], n)
+                    res = complete(a, r["prompt"], n)  # not streamed: a stream can withhold its last tokens
                     wall = time.perf_counter() - t0
-                    tm = finals[0]["timings"]
-                    if len(toks[0]) != n or tm["predicted_n"] != n:
-                        raise SystemExit(f"llama.cpp {name}: {r['cls']} {r['name']} gave {len(toks[0])} of {n} tokens")
+                    tm = res["timings"]
+                    if len(res["tokens"]) != n or tm["predicted_n"] != n:
+                        raise SystemExit(f"llama.cpp {name}: {r['cls']} {r['name']} gave {len(res['tokens'])} of {n} tokens")
                     if rep:
                         # predicted_ms covers n - 1 decode steps after the first token (that one is the prompt pass)
                         per.append({"cls": r["cls"], "tok": n - 1, "dec_s": tm["predicted_ms"] / 1e3,

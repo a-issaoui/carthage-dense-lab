@@ -91,6 +91,27 @@ def test_prediction_drafts_are_exact_and_used_once(eng, data):
     assert eng.lookup_counts() == before
 
 
+def test_a_rejected_prediction_clears_the_pending_one(eng, data):
+    # Codex r1 #1 (a6dfc58): through the C ABI, a valid prediction then a rejected replacement must leave none pending
+    import ctypes
+    p = data["prompts"][0]
+    eng.set_lookup(0)
+    ok = (ctypes.c_int32 * 3)(*p["ids"][:3])
+    bad = (ctypes.c_int32 * 1)(eng.vocab)
+    err = ctypes.create_string_buffer(256)
+    with eng._session():
+        assert eng._lib.cdense_set_prediction(eng._h, ok, 3, err, 256) == 0
+        assert eng._lib.cdense_set_prediction(eng._h, bad, 1, err, 256) == -1
+    before = eng.lookup_counts()
+    gen(eng, p["ids"], 24, data["eos"])
+    assert eng.lookup_counts() == before
+    with eng._session():  # n = 0 clears, with or without a pointer
+        assert eng._lib.cdense_set_prediction(eng._h, ok, 3, err, 256) == 0
+        assert eng._lib.cdense_set_prediction(eng._h, None, 0, err, 256) == 0
+    gen(eng, p["ids"], 24, data["eos"])
+    assert eng.lookup_counts() == before
+
+
 def test_prediction_is_ignored_by_sampled_requests(eng, data):
     p = data["prompts"][0]
     before = eng.lookup_counts()
