@@ -29,8 +29,8 @@ CFGS=(
 for m in q15:1.5b q3b:3b; do
   t=${m%%:*}; s=${m##*:}
   A=research/x5/results/b1_traces_${t}.json
-  lock python3 research/x5/s0a_bench.py carthage $A $R/tune_${t}.jsonl 1
-  lock python3 research/x5/s0a_bench.py llamacpp $A $R/tune_${t}.jsonl 1 \
+  grep -q '"engine": "carthage"' $R/tune_${t}.jsonl 2>/dev/null || lock python3 research/x5/s0a_bench.py carthage $A $R/tune_${t}.jsonl 1
+  grep -q '"engine": "llamacpp"' $R/tune_${t}.jsonl 2>/dev/null || lock python3 research/x5/s0a_bench.py llamacpp $A $R/tune_${t}.jsonl 1 \
     /models/carthage-archive/gguf/qwen2.5-${s}-instruct-q4_k_m.gguf "${CFGS[@]}"
 done
 echo "stage 1 done"

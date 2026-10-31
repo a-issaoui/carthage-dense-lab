@@ -95,3 +95,7 @@ are reported apart from every throughput claim.
    correct samples, and where the vote and greedy disagree (shared error modes).
 7. Not revived without new evidence: entropy coding, trees, certified head / attention, activation sparsity,
    shared-history memory.
+
+**Decision (user, 2026-10-31): no training of any kind**, including a separate track. The trained routes from the two
+heretical reports (block flow / diffusion models, event clock, joint future-token heads, structured-matrix models) are
+closed; the inference-only contract stands.
