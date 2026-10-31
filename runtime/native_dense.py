@@ -33,7 +33,7 @@ class _CSampling(ctypes.Structure):  # native/capi_dense.cpp CSampling
 _lib = None
 _LOAD_LOCK = threading.Lock()  # concurrent first constructors: one loads, the others wait for the configured library
 FINISH = {0: "length", 1: "stop", 2: "callback", 3: "context"}
-ABI_VERSION = 8
+ABI_VERSION = 9
 
 
 def _load(model=None):
@@ -77,6 +77,9 @@ def _load_lib():
         lib.cdense_set_draft_reuse.argtypes = [ctypes.c_void_p, ctypes.c_int]
         lib.cdense_set_draft_merge.restype = ctypes.c_int
         lib.cdense_set_draft_merge.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.cdense_set_prediction.restype = ctypes.c_int
+        lib.cdense_set_prediction.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_char_p,
+                                              ctypes.c_int]
         lib.cdense_set_lookup.restype = ctypes.c_int
         lib.cdense_set_lookup.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
         lib.cdense_lookup_counts.restype = ctypes.c_int
@@ -208,13 +211,17 @@ class NativeDense:
     def stream(self, ids: List[int], max_new: int, stop_ids: Iterable[int] = (), temperature: float = 0.0,
                top_p: float = 1.0, seed: int = 0,
                on_token: Callable[[int], bool] = lambda t: True,
-               lookup: Optional[int] = None) -> Tuple[int, Dict[str, Any]]:
+               lookup: Optional[int] = None, prediction: Optional[List[int]] = None) -> Tuple[int, Dict[str, Any]]:
         """Generates up to max_new tokens (greedy = the certified session sequence when temperature <= 0), calling
         on_token(token) for each; on_token returns False to stop. A stop id ends generation and is not passed on.
         lookup (S6, opt-in per request): prompt-lookup drafts for this request only (see set_lookup; None keeps the
-        engine's setting). Returns (tokens passed to on_token, stats)."""
+        engine's setting). prediction (X5, OpenAI predicted outputs): token ids the output is expected to repeat, used
+        only as exact drafts for this request (greedy requests; the tokens are unchanged). Returns (tokens passed to
+        on_token, stats)."""
         ids = self._ids(ids, "token id")
         stops = self._ids(stop_ids, "stop id")
+        pred = self._ids(prediction, "prediction id") if prediction else []
+        parr = (ctypes.c_int32 * max(1, len(pred)))(*pred)
         if not isinstance(max_new, int) or not 0 <= max_new <= self.max_len:
             raise ValueError(f"max_new must be an int in [0, {self.max_len}]")
         arr = (ctypes.c_int32 * len(ids))(*ids)
@@ -233,11 +240,13 @@ class NativeDense:
         with self._session():
             prev = None
             if lookup is not None:
-                if not isinstance(lookup, int) or isinstance(lookup, bool) or not -8 <= lookup <= 8:
-                    raise ValueError(f"lookup must be an int in [-8, 8], got {lookup!r}")
+                if not isinstance(lookup, int) or isinstance(lookup, bool) or not -16 <= lookup <= 16:
+                    raise ValueError(f"lookup must be an int in [-16, 16], got {lookup!r}")
                 prev = (self._lookup, self._lookup_ngram)
                 self._set_lookup_raw(lookup, self._lookup_ngram)
             try:
+                if pred and self._lib.cdense_set_prediction(self._h, parr, len(pred), err, 512) != 0:
+                    raise ValueError(f"prediction: {err.value.decode()}")
                 n = self._lib.cdense_stream(self._h, arr, len(ids), max_new, sarr, len(stops), temperature, top_p,
                                             seed or 0, cfn, None, stats, err, 512)
             finally:

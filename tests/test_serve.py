@@ -45,9 +45,10 @@ class FakeEngine:
         return self._run(max_new, stop_ids, lambda t: on_token(t, -t / 1e6, [(t + i, -(t + i) / 1e6)
                                                                             for i in range(max(0, top_logprobs))]))
 
-    def stream(self, ids, max_new, stop_ids=(), temperature=0.0, top_p=1.0, seed=0, on_token=lambda t: True):
+    def stream(self, ids, max_new, stop_ids=(), temperature=0.0, top_p=1.0, seed=0, on_token=lambda t: True,
+               prediction=None):
         self.calls.append({"path": "plain", "ids": list(ids), "max_new": max_new, "stop_ids": list(stop_ids),
-                           "temperature": temperature, "top_p": top_p, "seed": seed})
+                           "temperature": temperature, "top_p": top_p, "seed": seed, "prediction": prediction})
         return self._run(max_new, stop_ids, on_token)
 
     def _run(self, max_new, stop_ids, on_token):
@@ -109,6 +110,33 @@ def test_chat_completion_renders_the_template_and_returns_openai_shape(tok):
     assert eng.calls[0]["stop_ids"] == EOS and eng.calls[0]["temperature"] == 0.6 and eng.calls[0]["top_p"] == 0.95
     u = j["usage"]
     assert u["prompt_tokens"] == len(eng.calls[0]["ids"]) and u["completion_tokens"] == len(eng.reply_ids)
+
+
+def test_prediction_reaches_greedy_requests_only_and_is_validated(tok):
+    # X5 predicted output: exact drafts for the plain greedy path; the reply itself never depends on it
+    c, eng = make(tok)
+    text = "def f(x):\n    return x + 1\n"
+    for content in (text, [{"type": "text", "text": text[:9]}, {"type": "text", "text": text[9:]}]):
+        r = c.post("/v1/chat/completions", json=dict(CHAT, temperature=0, prediction={"type": "content", "content": content}),
+                   headers=H)
+        assert r.status_code == 200, r.text
+        assert r.json()["choices"][0]["message"]["content"] == "Hello \U0001f600 world! STOP here."
+        assert eng.calls[-1]["prediction"] == tok.encode(text, add_special_tokens=False)
+    r = c.post("/v1/completions", json={"model": "qwen3", "prompt": "x", "temperature": 0,
+                                        "prediction": {"type": "content", "content": text}}, headers=H)
+    assert r.status_code == 200 and eng.calls[-1]["prediction"] == tok.encode(text, add_special_tokens=False)
+    r = c.post("/v1/chat/completions", json=dict(CHAT, temperature=0.7, prediction={"type": "content", "content": text}),
+               headers=H)
+    assert r.status_code == 200 and eng.calls[-1]["prediction"] is None  # sampled: no speculation, nothing passed
+    assert c.post("/v1/chat/completions", json=dict(CHAT, temperature=0), headers=H).status_code == 200
+    assert eng.calls[-1]["prediction"] is None
+    for bad in ({"type": "content"}, {"type": "text", "content": "x"}, {"type": "content", "content": 5},
+                {"type": "content", "content": [{"type": "image_url", "image_url": "u"}]},
+                {"type": "content", "content": "x", "extra": 1}):
+        r = c.post("/v1/chat/completions", json=dict(CHAT, prediction=bad), headers=H)
+        assert r.status_code == 400 and r.json()["error"]["param"] == "prediction", (bad, r.text)
+    r = c.post("/v1/chat/completions", json=dict(CHAT, n=2, prediction={"type": "content", "content": "x"}), headers=H)
+    assert r.status_code == 400 and r.json()["error"]["param"] == "prediction"
 
 
 def test_stop_strings_cut_across_chunks_and_set_finish(tok):

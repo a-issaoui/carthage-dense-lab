@@ -302,6 +302,27 @@ generated, median of 3 runs x 3 passages; % of ceiling from `tools/roofline.py` 
 - `carthage-m0h8` 1.5B and Q4_K_M read the same bytes per token (1,000 vs 997 MB): the 1.54x is kernel efficiency
   alone (81% vs 52% of the bandwidth ceiling).
 
+### Equal-speed view: the next model size at about the same speed (X5 PLAN step 1, 2026-10-31)
+
+The same measured rows read the other way: what quality a user gets at about llama.cpp's speed. Nothing below was
+re-measured; every number comes from the table above (W1 decode / TTFT: 512-token prompts, 128 generated, median of 3
+runs x 3 passages; perplexity on the same 40 x 512 WikiText-2 test chunks; GSM8K set D, 619 items, greedy, the
+pinned prompts). Both models share one tokenizer, so the perplexities score the same tokens. GSM8K differences are paired
+item bootstraps (10,000 resamples, seed 0, 95%) over the same 619 items (`python3 bench/baselines/gsm8k.py score --set D
+OUT reports/baselines/runs/llamacpp-q4km-q25-1.5b/qwen2.5-1.5b/gsm8k/d1 reports/baselines/runs/<row>/gsm8k/d1`).
+
+| Row | Decode tok/s (vs llama.cpp 1.5B) | TTFT ms | Perplexity test | GSM8K D | Δ D vs llama.cpp 1.5B (95% CI) |
+| --- | --- | --- | --- | --- | --- |
+| llama.cpp 1.5B Q4_K_M | 98.6 (1.00x) | 1,169 | 9.581 | 54.9% | |
+| llama.cpp 3B Q4_K_M | 58.0 (0.59x) | 2,410 | 8.378 | 66.1% | +11.1 [+6.8, +15.5] |
+| Carthage 3B `carthage-m0` (C4 claimed) | 86.8 (0.88x) | 503 | 8.269 | 69.1% | +14.2 [+9.9, +18.6] |
+| Carthage 3B `carthage-m0h8` (C4 claimed) | 81.3 (0.82x) | 507 | 8.224 | 68.5% | +13.6 [+9.2, +18.1] |
+
+Reading (measured): at 0.88x llama.cpp's 1.5B decode speed and 2.3x lower TTFT, Carthage runs the 3B, which scores
++14.2 GSM8K points and 13.7% lower perplexity. Most of that quality is the larger model's (llama.cpp's own 3B: +11.1),
+so the engine's contribution is the speed: llama.cpp runs that 3B at 0.59x. Single-user W1 workload only; the
+comparison is not a tier claim (the tier rule compares the same model).
+
 ## Reproducing
 
 `bench/baselines/README.md` has the commands; `campaign.sh`, `gsm8k_rest.sh`, `down6.sh`, `tiers.sh` and
