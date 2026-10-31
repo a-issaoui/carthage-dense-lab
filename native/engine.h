@@ -204,6 +204,8 @@ class Engine {
     bool o19_ = env_flag("CARTHAGE_O19", false);
     bool long_rows_ = false;
     float* o19_part_ = nullptr;
+    bool x5_vatt_ = env_flag("CARTHAGE_X5_VATT", false);  // research/x5: verify attention over (KV head, stream, pairs)
+    float* x5_part_ = nullptr;
     // O20 (results/step5/PREREG_O20.md): long-context MLA decode attention (DeepSeek-V2-Lite shape), positions >= 1,024
     // (long_rows_); opt-in CARTHAGE_O20=1, NOT byte-identical; scratch allocated last, only when on
     bool o20_ = env_flag("CARTHAGE_O20", false);

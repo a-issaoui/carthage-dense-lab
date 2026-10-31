@@ -326,7 +326,10 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                     launch_decode_attention_kv8(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH, KVH,
                                                 max_len_, D, scale, window, cfg_.attn_softcap, !kv8v_, st_);
                 if (!done) throw std::runtime_error("KV8: unsupported attention shape");
-            } else if (!(pa2_ && launch_prefill_attention_pa2(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
+            } else if (!(x5_vatt_ && kv1_ && launch_verify_attention_kv1(q_, kc_[li], vc_[li], slot_, pos_, x5_part_, att_, S, NH,
+                                                                     KVH, max_len_, D, scale, window, cfg_.attn_softcap,
+                                                                     st_)) &&
+                       !(pa2_ && launch_prefill_attention_pa2(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
                                                        scale, window, cfg_.attn_softcap, kv1_, rows_contiguous_, st_)) &&
                 !(pa1_ && (kv1_ ? launch_prefill_attention_kv1 : launch_prefill_attention)(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
                                                    scale, window, cfg_.attn_softcap, st_)) &&

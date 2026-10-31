@@ -44,6 +44,27 @@ def test_lookup_tokens_equal_plain_greedy_on_every_prompt(eng, data):
             assert gen(eng, p["ids"], 128, stops, lookup=k) == plain, (p["name"], k)
 
 
+def test_longest_suffix_lookup_equals_plain_greedy_on_every_prompt(eng, data):
+    # X5 B1 P1: ngram 0 (the longest earlier repeat of the suffix), drafts up to 16 (verify passes of 9 - 17 rows)
+    stops = data["eos"]
+    try:
+        for k in (-16, 16, -4):
+            eng.set_lookup(k, 0)
+            for p in data["prompts"]:
+                assert gen(eng, p["ids"], 128, stops) == gen(eng, p["ids"], 128, stops, lookup=0), (p["name"], k)
+    finally:
+        eng.set_lookup(0)
+    code = next(p for p in data["prompts"] if p["name"] == "code_edit")
+    eng.set_lookup(-16, 0)
+    try:
+        before = eng.lookup_counts()
+        gen(eng, code["ids"], 128, stops)
+        passes, drafted, accepted = (a - b for a, b in zip(eng.lookup_counts(), before, strict=True))
+        assert passes > 0 and drafted >= accepted > passes
+    finally:
+        eng.set_lookup(0)
+
+
 def test_lookup_drafts_and_accepts_on_a_copying_prompt(eng, data):
     code = next(p for p in data["prompts"] if p["name"] == "code_edit")
     before = eng.lookup_counts()
@@ -77,7 +98,7 @@ def test_sampled_requests_never_use_lookup(eng, data):
 
 
 def test_bad_lookup_arguments_are_refused(eng, data):
-    for k, ng in ((9, 3), (-9, 3), (2, 0), (2, 9), (1.9, 3), (2, 3.0), (True, 3), (2**40, 3)):
+    for k, ng in ((17, 3), (-17, 3), (2, -1), (2, 9), (1.9, 3), (2, 3.0), (True, 3), (2**40, 3)):
         with pytest.raises(ValueError, match="must be an int"):
             eng.set_lookup(k, ng)
     with pytest.raises(ValueError, match="must be an int"):
