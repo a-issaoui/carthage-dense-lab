@@ -122,3 +122,15 @@ above, ROADMAP section 3) and are not reopened. Queue, each with its gate from h
 2. H03 idle-time re-prefill (expected under a day), gate: byte-identical to a cold prefill, 1.5B TTFT <= 90 ms.
 3. L1: port the 7B BPTS engine (the tier where llama.cpp must offload; old measurement 28.9 vs 10.6 tok/s).
 4. F1 integration and F3 batched runner, if their gates allow.
+
+## DeepSeek heretical report (2026-10-31, external review): no item enters the queue
+
+25 hypotheses, 5 hybrids, 3 finalists. They need hardware this laptop does not have (optical, DNA, quantum,
+memristor, p-bit, acoustic-wave, compute-SRAM, neuromorphic), need training (router, learned halting, cellular
+automaton, Fourier operator, spiking conversion), or repeat closed items (entropy-gated precision: H28 / bit-plane
+self-draft x1.0; basis reconstruction: MG-FAS 12.4% at rank 256; compressed / pruned attention: certified attention
+sparsity; exact causal pruning: LH1b certified head, 1.8 us saved; network weight streaming: slower than the closed
+PCIe streaming). Its first finalist (holographic attention in a pretrained model, no retraining) cannot pay even if
+free: attention is 6.2% / 16.2% of a one-row decode step at ctx 512 / 2048 (nsys, kv0, prefill excluded) [M], so
+the ceiling is 1.07x / 1.19x [C], and superposing 512-2048 key-value pairs into a 128-dim vector per head is not
+quality-preserving without training [H, not run]. The review workflow was stopped after this number.
