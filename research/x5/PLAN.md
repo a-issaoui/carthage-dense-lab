@@ -210,3 +210,26 @@ framework code beyond what L1-P uses):
 5. Persistence: the plan is saved per (model hash, binary stamp, GPU, driver, RAM config) and is invalid when any
    of them changes; runtime adaptation only at request boundaries (e.g. context growth).
 Objective for the first use: maximise 7B decode tok/s under the hard VRAM cap, gates as in L1-P above.
+
+## Positioning (user + external review, 2026-10-31): local agents and harnesses first
+
+Carthage's thesis is not "a faster llama.cpp" but an engine that finds the best way to run a given model, on a
+given machine, for a given workload; agent / harness workloads first, general chat second. Agent traits it exploits:
+shared prefixes across calls (prefix reuse, H03), copyable continuations in code edits / JSON / tool calls (P1:
+2.6-2.8x llama.cpp on code edits, 2.2x on agent, measured), short frequent generations (TTFT), parallel independent
+tasks (batching, 3.2-3.6x llama.cpp `-np 16`, measured), the VRAM limit (placement, L1-P), and exact,
+batch-invariant output (llama.cpp is not batch-invariant, measured). Goal metric: useful work per unit time for
+the whole agent loop, not tok/s alone.
+
+Fair-comparison matrix (llama.cpp always tuned: its own speculation, prompt cache, continuous batching, offload
+and thread sweep; flash attention on and off). Status:
+| Axis | Status |
+|---|---|
+| Single-user decode, per workload class | done: step 0a (held-out set B, llama.cpp best spec config) |
+| Multi-user aggregate + per-request latency | done: step 0b (N=2 / 16); analysis not yet written |
+| Turn-N TTFT with each engine's cache | done: step 0c, but llama.cpp ran fa off; re-run with fa on before publishing |
+| Long context (4k-32k) | missing |
+| Quality / numerical equivalence | ppl + GSM8K D gates exist per build; batch invariance measured |
+| Performance per watt | missing (nvidia-smi power sampling during the 0a / 0b runs) |
+| End-to-end agent harness (real tool loop, wall time per task) | missing: the decisive one for the positioning |
+A public claim needs the matching row done, labelled measured, with both sides tuned.
