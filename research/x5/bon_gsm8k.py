@@ -89,6 +89,19 @@ def score(out, n_boot=10000):
         ci = (b[int(0.025 * n_boot)] * 100, b[int(0.975 * n_boot)] * 100)
         res[f"maj@{k}"] = {"acc": m.mean(), "delta_pts": d.mean() * 100, "ci95": ci}
         print(f"maj@{k}: {m.mean() * 100:.1f}%  vs greedy {d.mean() * 100:+.1f} [{ci[0]:+.1f}, {ci[1]:+.1f}]")
+    # per-problem distribution: how many of the samples are right, and where the vote and greedy disagree
+    n = len(rows[0]["samples"])
+    right = [sum(ok(a, r["gold"]) for a in r["samples"]) for r in rows]
+    mv = [ok(maj(r["samples"]), r["gold"]) for r in rows]
+    res["correct_samples_hist"] = {c: right.count(c) for c in range(n + 1)}
+    res["single_sample_acc"] = float(np.mean(right) / n)
+    res["vote_wrong_some_right"] = sum(1 for c, v in zip(right, mv, strict=True) if c and not v)
+    res["greedy_right_vote_wrong"] = sum(1 for gi, v in zip(g, mv, strict=True) if gi and not v)
+    res["greedy_wrong_vote_right"] = sum(1 for gi, v in zip(g, mv, strict=True) if not gi and v)
+    print(f"single sample (mean over the {n}): {res['single_sample_acc'] * 100:.1f}%")
+    print("problems by number of correct samples:", res["correct_samples_hist"])
+    print(f"vote wrong though some sample right: {res['vote_wrong_some_right']}; greedy right / vote wrong:"
+          f" {res['greedy_right_vote_wrong']}; greedy wrong / vote right: {res['greedy_wrong_vote_right']}")
     return res
 
 

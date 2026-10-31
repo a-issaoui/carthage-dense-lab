@@ -74,3 +74,24 @@ single-stream code / agent decode is a working estimate from replays (calculated
   at 3/4 depth), lookahead / Jacobi (< 1.6 tokens per step), global n-gram (1.01 tokens per pass), W3 / QTIP / vector
   PTQ / ADMM-Q, FFN group sparsity, layer removal, int8 K cache, host-RAM KV.
 - **Best-of-n / self-consistency:** never tried in either repository; the GSM8K set D test (`bon_gsm8k.py`) is new.
+
+## Review of 2026-10-31 (evening): reporting rules adopted
+
+The remaining work is three distinct wins, reported separately: faster verification (S5a, single user), better GPU
+use across users (P3 / P4 batching), access to a larger model (L1 7B, a quality tier). Quality methods (best-of-n)
+are reported apart from every throughput claim.
+
+1. The 0a headline (1.7-2.8x over tuned llama.cpp, exact greedy outputs) is stated with its models (Qwen2.5-1.5B /
+   3B), traces (set B), llama.cpp revision and configurations; no generalisation beyond them.
+2. S5a: the profile and the INT8-V cache curve choose the design; the +30-60% projection holds only if weight
+   verification dominates the pass and the new kernel does not move the bottleneck (re-profile after the kernel).
+3. Batching: Carthage vs llama.cpp at the same concurrency, model, prompt / output mix and cache policy; report
+   aggregate tok/s with per-request completion latency (p50 / max per batch; percentiles across requests once P3 runs
+   open-loop arrivals) and check fair scheduling (no request starved).
+4. 7B: the old engine's 28.9 vs 10.6 tok/s is a porting target until reproduced on this branch under matched
+   conditions; its claim is model quality on 4 GB.
+5. Predicted output: the dedicated benchmark (edits whose new text is not in the prompt) runs before S5a kernel work.
+6. Best-of-n is a quality / latency trade: report greedy, the single-sample accuracy, maj@k, the per-problem count of
+   correct samples, and where the vote and greedy disagree (shared error modes).
+7. Not revived without new evidence: entropy coding, trees, certified head / attention, activation sparsity,
+   shared-history memory.
