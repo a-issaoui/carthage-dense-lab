@@ -428,3 +428,35 @@ re-renders earlier assistant turns (the think block), so warmed answer ids never
   item from the rejected F1 (multi-row verify): profile the decode attention share at 2k / 4k first.
 - 0.6B single stream at 512 is at a lower share of its byte ceiling than 1.5B / 3B (small kernels, fixed per-step
   costs); check tools/roofline.py's figure and the per-step launch / sync overhead before proposing anything.
+
+## Track S: Qwen3-0.6B (user, 2026-11-01), ordered, each with its gate
+
+Baseline (reports/baselines/RESULTS.md, measured): decode 369.4 / 333.1 / 246.1 / 178.4 tok/s at 128 / 512 / 2,048 /
+4,096 prompt tokens (kv8v 259.6 / 202.6 at 2k / 4k), sampled 250.6, 742 / 1,000 tok/s at 4 / 8 users, TTFT 114 ms at
+512; llama.cpp Q4_K_M 152.1 at 512 (1.77-2.0x), 292 at 8 users.
+- **S1 H03-T** (template re-render warm, half a day): after a single-choice request the server warms the ids the chat
+  template produces for messages + the reply (no generation prompt), not prompt + generated ids. Gate: on Qwen3-0.6B
+  the served 3-turn chat with --warm reuses more rows than --reuse 64 alone and answers == --reuse 0; the
+  Qwen2.5 served test still passes; then turn-N TTFT on agent traces vs llama.cpp (fa on / off, its prompt cache).
+- **S2 decode-attention profile at long context**: nsys shares of decode attention / weights / other at 2k and 4k
+  (fp16 and kv8v). Decides S3: go only if attention is >= 30% of the step at 4k.
+- **S3 long-context decode attention**: a decode-attention change for R = 1 (not the rejected multi-row F1), bit-exact
+  to today's kernel or a declared numerics tier with the perplexity / GSM8K D gates. Gate: >= +15% decode at 4k,
+  no loss (> -2%) at 128 / 512.
+- **S4 short-context step overhead**: tools/roofline.py share at 128 / 512 and the per-step launch / sync / host time
+  (nsys). Decides S5: go only if non-kernel time is >= 10% of the step.
+- **S5 step-overhead reduction** (graph coverage, fused small kernels, fewer syncs), bit-exact. Gate: >= +5% decode
+  at 128 / 512, tokens identical.
+- Applies to 0.6B without new work: P1 copy drafts / predicted output, batching, --reuse in the server. The F3
+  batched runner and the agent-harness benchmark include 0.6B rows.
+
+## Queue, all tracks (2026-11-01, supersedes earlier orders)
+1. S1 H03-T (small, also fixes any history-rewriting template).
+2. Track L 1 + 2: 7B serving surface + H03 on 7B.
+3. L-PS step 0 (7B timeline), then L-PS if >= 1.2x calculated.
+4. Track L 3: copy drafts on 7B (CPU replay first).
+5. S2 -> S3 (0.6B long context); S4 -> S5 (0.6B step overhead).
+6. F3 batched runner for every model (also best-of-8's cost half and Track L 4).
+7. Matrix gaps: end-to-end agent harness (decisive), long context, perf per watt, step 0b write-up.
+8. Track L 5 / 6 (int8 KV, long context on 7B); L-CR, L-D2 as measurements.
+Before merging research/x5: Codex review of the 7B port and of H03; ROADMAP update at merge.
