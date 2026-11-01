@@ -8,6 +8,9 @@ prompt cache on (default). Live runs for each, then each engine replays the othe
 reuse, CR1; --warm) at max_len 2048, with a whole-chunk reuse control (--reuse 512); llama.cpp at its 7B tuned
 config (fa on, -ngl 20, 6 threads) + ngram-simple, context 2048 for both:
   python3 tools/measuring_lock.py run -- python3 research/x5/agent_run.py 7b OUTDIR
+fixed (the cross-commit instrument): every engine replays the canonical captured inputs research/x5/agent_inputs/MODEL.jsonl
+(recorded request sequences: prompts, tool outputs and output lengths fixed), Carthage twice, llama.cpp (fa on) once:
+  python3 tools/measuring_lock.py run -- python3 research/x5/agent_run.py fixed MODEL OUTDIR
 """
 import json
 import os
@@ -147,7 +150,22 @@ def main7(outdir):
     print(json.dumps(res, indent=1))
 
 
+def fixed(m, outdir):
+    o = Path(outdir)
+    o.mkdir(parents=True, exist_ok=True)
+    inputs = ROOT / f"research/x5/agent_inputs/{m}.jsonl"
+    for rep in range(2):
+        carthage(m, o / f"carthage_r{rep}.jsonl", replay=inputs)
+    llamacpp(m, o / "llama_faon.jsonl", "on", replay=inputs)
+    res = {p.stem: summary(p) for p in sorted(o.glob("*.jsonl"))}
+    (o / "summary.json").write_text(json.dumps(res, indent=1))
+    print(json.dumps(res, indent=1))
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "fixed":
+        fixed(sys.argv[2], sys.argv[3])
+        raise SystemExit(0)
     if sys.argv[1] == "7b":
         main7(sys.argv[2])
         raise SystemExit(0)

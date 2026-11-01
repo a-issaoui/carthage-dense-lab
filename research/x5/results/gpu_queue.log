@@ -1434,3 +1434,69 @@ GATE FAIL
     llama_faon_replay_of_carthage {'tasks': 6, 'requests': 13, 'model_s': 9.62}
 == 2026-11-01 14:44:30 queue 20 done | git aff9ccc | build/carthage-server=bb47cd1e5c86 build/libcarthage_dense.so=6720a9b3609b 
    driver/gpu: 610.57.04, 54, 1785 MHz, 6000 MHz, 20.39 W, P0 | load 1.27 3.05 5.52
+== 2026-11-01 16:36:51 agent fixed-input baseline 1.5b | git 526d3e5 | build/carthage-server=bb47cd1e5c86 build/libcarthage_dense.so=6720a9b3609b build/libcarthage_bpts.so=2635a510b823 
+   driver/gpu: 610.57.04, 34, 300 MHz, 405 MHz, 3.24 W, P8 | load 0.12 0.07 0.01
+   rc=0
+    carthage_r0 {'tasks': 6, 'requests': 10, 'model_s': 2.61}
+    carthage_r1 {'tasks': 6, 'requests': 10, 'model_s': 2.61}
+    llama_faon {'tasks': 6, 'requests': 10, 'model_s': 4.91}
+== 2026-11-01 16:37:06 agent fixed-input baseline 3b | git 526d3e5 | build/carthage-server=bb47cd1e5c86 build/libcarthage_dense.so=6720a9b3609b build/libcarthage_bpts.so=2635a510b823 
+   driver/gpu: 610.57.04, 40, 1785 MHz, 6000 MHz, 18.81 W, P0 | load 0.32 0.12 0.02
+   rc=0
+    carthage_r0 {'tasks': 6, 'requests': 13, 'model_s': 4.48}
+    carthage_r1 {'tasks': 6, 'requests': 13, 'model_s': 4.48}
+    llama_faon {'tasks': 6, 'requests': 13, 'model_s': 9.49}
+== 2026-11-01 16:37:30 agent fixed-input baseline 7b | git 526d3e5 | build/carthage-server=bb47cd1e5c86 build/libcarthage_dense.so=6720a9b3609b build/libcarthage_bpts.so=2635a510b823 
+   driver/gpu: 610.57.04, 45, 1785 MHz, 6000 MHz, 19.15 W, P0 | load 0.63 0.20 0.06
+   rc=0
+    carthage_r0 {'tasks': 6, 'requests': 14, 'model_s': 14.4}
+    carthage_r1 {'tasks': 6, 'requests': 14, 'model_s': 14.59}
+    llama_faon {'tasks': 6, 'requests': 14, 'model_s': 43.37}
+== 2026-11-01 16:38:52 queue 21 done | git 526d3e5 | build/carthage-server=bb47cd1e5c86 build/libcarthage_dense.so=6720a9b3609b build/libcarthage_bpts.so=2635a510b823 
+   driver/gpu: 610.57.04, 54, 1785 MHz, 6000 MHz, 20.31 W, P0 | load 4.98 1.73 0.61
+== 2026-11-01 16:38:56 multi users=1 K=3 | git 526d3e5 | build/carthage-bpts=2e170b7a5c12
+   driver/gpu: 610.57.04, 51, 300 MHz, 405 MHz, 3.61 W, P8 | load 4.58 1.70 0.60
+   rc=0
+   agg 32.31 tok/s, per-user [32.06], max gap 125.1 ms, exact 1
+== 2026-11-01 16:39:08 multi users=2 K=3 | git 526d3e5 | build/carthage-bpts=2e170b7a5c12
+   driver/gpu: 610.57.04, 55, 1785 MHz, 6000 MHz, 20.53 W, P0 | load 5.49 1.99 0.71
+   rc=0
+   agg 41.92 tok/s, per-user [20.8, 20.8], max gap 193.1 ms, exact 1
+== 2026-11-01 16:39:26 multi users=4 K=3 | git 526d3e5 | build/carthage-bpts=2e170b7a5c12
+   driver/gpu: 610.57.04, 57, 1785 MHz, 6000 MHz, 20.88 W, P0 | load 6.21 2.36 0.86
+   rc=0
+   agg 44.67 tok/s, per-user [11.17, 11.17, 11.08, 11.41], max gap 353.5 ms, exact 1
+== 2026-11-01 16:40:00 multi users=1 K=1 | git 526d3e5 | build/carthage-bpts=2e170b7a5c12
+   driver/gpu: 610.57.04, 60, 1785 MHz, 6000 MHz, 21.22 W, P0 | load 7.89 3.21 1.20
+   rc=0
+   agg 28.46 tok/s, per-user [28.23], max gap 75.2 ms, exact 1
+== 2026-11-01 16:40:12 multi users=2 K=1 | git 526d3e5 | build/carthage-bpts=2e170b7a5c12
+   driver/gpu: 610.57.04, 59, 1785 MHz, 6000 MHz, 21.17 W, P0 | load 8.21 3.43 1.30
+   rc=0
+   agg 46.50 tok/s, per-user [23.38, 23.07], max gap 97.5 ms, exact 1
+== 2026-11-01 16:40:30 multi users=4 K=1 | git 526d3e5 | build/carthage-bpts=2e170b7a5c12
+   driver/gpu: 610.57.04, 60, 1785 MHz, 6000 MHz, 21.31 W, P0 | load 8.72 3.86 1.48
+   rc=0
+   agg 52.43 tok/s, per-user [13.17, 13.01, 13.01, 13.0], max gap 156.4 ms, exact 1
+== 2026-11-01 16:41:03 multi users=8 K=1 | git 526d3e5 | build/carthage-bpts=2e170b7a5c12
+   driver/gpu: 610.57.04, 61, 1785 MHz, 6000 MHz, 21.40 W, P0 | load 9.23 4.45 1.76
+   rc=0
+   agg 48.43 tok/s, per-user [6.21, 6.12, 6.12, 6.12, 6.12, 6.12, 6.05, 6.01], max gap 327.3 ms, exact 1
+== 2026-11-01 16:42:11 multi users=1 K=0 | git 526d3e5 | build/carthage-bpts=2e170b7a5c12
+   driver/gpu: 610.57.04, 63, 1785 MHz, 6000 MHz, 21.67 W, P0 | load 9.52 5.49 2.31
+   rc=0
+   agg 21.28 tok/s, per-user [21.12], max gap 52.8 ms, exact 1
+== 2026-11-01 16:42:26 multi users=4 K=0 | git 526d3e5 | build/carthage-bpts=2e170b7a5c12
+   driver/gpu: 610.57.04, 62, 1785 MHz, 6000 MHz, 21.60 W, P0 | load 9.63 5.71 2.44
+   rc=0
+   agg 64.77 tok/s, per-user [16.07, 16.07, 16.07, 16.07], max gap 66.1 ms, exact 1
+== 2026-11-01 16:43:05 multi users=8 K=0 | git 526d3e5 | build/carthage-bpts=2e170b7a5c12
+   driver/gpu: 610.57.04, 61, 1785 MHz, 6000 MHz, 21.43 W, P0 | load 9.81 6.25 2.76
+   rc=0
+   agg 67.69 tok/s, per-user [8.4, 8.4, 8.4, 8.4, 8.4, 8.4, 8.4, 8.4], max gap 124.2 ms, exact 1
+== 2026-11-01 16:44:19 multi users=16 K=0 | git 526d3e5 | build/carthage-bpts=2e170b7a5c12
+   driver/gpu: 610.57.04, 62, 1785 MHz, 6000 MHz, 21.38 W, P0 | load 9.99 7.05 3.29
+   rc=0
+   agg 61.82 tok/s, per-user [3.83, 3.83, 3.83, 3.83, 3.83, 3.83, 3.83, 3.83, 3.83, 3.83, 3.83, 3.83, 3.83, 3.83, 3.83, 3.83], max gap 267.2 ms, exact 1
+== 2026-11-01 16:46:48 queue 22 done | git 526d3e5 | build/carthage-bpts=2e170b7a5c12
+   driver/gpu: 610.57.04, 62, 1785 MHz, 6000 MHz, 21.52 W, P0 | load 10.96 8.46 4.38
