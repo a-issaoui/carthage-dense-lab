@@ -1425,3 +1425,78 @@ prompt; 6,144 / LO 0 = 3,342 MiB. 7B tests 33 / 33, specplain PASS, lint 0.
 29.31 s, decode 20.1 / 23.6 / 22.2 tok/s; llama.cpp ctx 6144 at its best fit -ngl 18 (3,236 MiB): prefill 22.1 /
 48.1 / 77.0 s, decode 8.42 / 7.34 / 6.18 (-ngl 16: slower): x2.6 prefill, x3.6 decode at 5,900 tokens. VRAM bounds
 the 7B near ~7k positions at LO 0 (fp16 KV, 57 KB per position); beyond that needs int8 KV (a numerics tier).
+
+## Open items after P3 / L4 (2026-11-01 evening): results and decisions
+
+**Item 3, the weight-rebuild kernel: PROFILED, NOT IMPLEMENTED.** Nsight Compute on a 7B prefill: rebuild_w4 runs at
+75-78% of DRAM peak (143-148 GB/s, SM 80%) on the large matrices, 56% on the small ones; qgemm2 is compute-bound (SM
+75%, DRAM 9%). A faster standalone rebuild can recover at most ~20% of its time (~17 ms of a ~600 ms chunk, ~1.5% of
+the 7B agent loop [C]) - below the 4-8% estimate, so it fails the stated condition. Fusing the rebuild into qgemm2's
+loads (saving the W4 write + read) puts the bit unpacking on a compute-bound kernel's critical path: estimated net ~0
+for full chunks to -18% for <= 64-row prefills [C], high complexity: recorded, not pursued.
+**Item 2, per-request draft depth by prompt repetition: KILLED by its screen (queue 28).** The pinned 28-prompt copy
+benchmark (copy drafts on) at K = 1 / 2 / 3 / 4 / 5 and K3 twice; 336 / 336 requests token-identical. Oracle best K
+per request vs K3: 1.9% of decode time, against a noise-only control of 0.9% (the best of the two identical K3
+blocks): the real ceiling is ~1%; the best fixed K per class: 0.6% (rag K1 x1.031, code K2 x1.012, others K3 best).
+Below the 3% kill gate: no selector built; K3 + copy drafts is at the knee for every class.
+**Item 1, joining prefill in pieces (P3b): BUILT as an opt-in knob (CARTHAGE_BATCH_PIECE, default 0).** Engine:
+batch_join_begin / batch_join_piece (a piece stays inside one absolute 256-row chunk and never leaves a <= 16-row
+remnant, so every piece is GEMM-class or a whole cold chunk: rows equal a fresh prefill's by the CR1 property);
+scheduler: a joining slot is reserved, advances one piece per round while others decode, all at once when nobody does.
+Gate tests/test_bpts_batch_piece.py 2 / 2 (short and 600-900-token prompts crossing chunk boundaries, staggered,
+queueing, a cancelled request: tokens == solo) + tests/test_bpts_batch.py 3 / 3.
+Load, MEASURED (4 x 1024, LO 120, the same Poisson arrivals, pieces in order A B C C B A, +-1% between repeats):
+- short chat prompts (queue 29): no effect (gaps p95 123-134 ms, p99 ~340 ms for 0 / 64 / 128): a short join is one
+  prefill call whose fixed cost (~300 ms: the whole model's weights) a piece cannot split;
+- agent-like 538-845-token prompts (queue 30, rates 0.25 / 0.5): piece 0 / 256 / 128: gap p95 1841 / 862 / 556 ms,
+  p99 2541 / 874 / 574 ms; TTFT p50 11.0 / 11.9 / 15.1 s; request latency p50 17.3 / 21.1 / 22.0 s, p95 27.1 / 28.8 /
+  35.9 s; aggregate 15.0 / 14.4 / 12.8 tok/s. A trade-off, not a win: -53..-78% worst stalls for the users already
+  decoding against +22..27% median request latency (a joiner's prefill is stretched across rounds and pays the
+  per-call fixed cost more often). Kept opt-in (candidate); 256 is the setting for smooth-streaming deployments.
+
+## Further improvements, screened from traces (2026-11-01 night)
+
+Trace basis: a 3,900-token 7B prefill (nsys, graph nodes) = 15.8 s of kernels: qgemm2 47.5%, PA1 prefill attention
+40.1%, rebuild_w4 9.8%. Batched rounds: the CPU residual is the pass's bound and compute-bound above 4 rows.
+**PA-R16 / PA-R4 (PA1 rows per tile; register: new - PA1 was designed at 8 rows, never varied): KILLED.** Hypothesis:
+PA1 at long context is K / V-bandwidth bound from its 8-row reuse. Every tile size is byte-identical by construction
+(per row: the warp-position map, dot product, online softmax and merge are untouched): build/test_prefill_attn 0 / 432
+differ at 4, 8 and 16 rows, and the 7B prefill dumps (7 lengths) are identical. Measured 3,900-token prefill (4096 /
+LO 120, order A B B A): 16 rows 20.10 / 20.25 s vs 8 rows 15.75 / 16.23 s (+27% slower); 4 rows 16.40 / 16.52 s vs 8
+rows 15.90 / 16.30 s (no gain). 8 rows is the local optimum: the kernel is occupancy / latency bound, not K / V
+bandwidth bound. Gate (>= 5% faster): failed both ways; code reverted (no knob).
+**BT-PCIe (the existing PCIe tier in BATCHED passes; register: L-PCIe measured single-user only - "cuts the CPU
+residual, not the pass", not ported): KEPT as an opt-in server configuration (--bpts-stream-layers N).** Materially
+different hypothesis: with 8-16 rows per pass the CPU residual is compute-bound and THE bound, RAM bandwidth is free
+for the DMA, so streaming n non-cached layers' low planes to the GPU (full W4 GEMV there) shortens the pass. A
+streamed layer is a numerics configuration like the LO cache: exact against its own plain verification (every
+multi run checked each user vs solo on the same configuration; tests/test_bpts_batch_stream.py: a 3-slot handle at
+LO 60 + 14 streamed == the 1-slot engine on that configuration), a different reference from LO 240 / 0 streamed.
+Closed batches, MEASURED (carthage-bpts multi, K0, 128 tokens, A B C D D C B A): 8 users 0 / 6 / 10 / 14 streamed:
+67.7-68.2 / 74.1-74.7 / 80.1-80.2 / 82.1-83.3 tok/s (+22%), verify ms per round 117 -> 96; 16 users 0 / 10 / 14:
+62.6-64.5 / 79.7-83.1 / 89.9-93.1 (+44%), 250 -> 173 ms.
+Served, open-loop (short chats, the same arrivals; the ring costs ~58 MB, so streamed configs drop to LO 60; every
+peak <= 3,396 MiB): 4 x 1024: LO 120 / 0 streamed 43.0-43.5 tok/s at 1-2 req/s vs LO 60 + 14: 40.8-41.5 (-5%) and +
+18: 35.2-35.6 (-18%): with 4 users the K policy gives 4-row passes, where the residual is RAM-bound and the DMA
+competes for RAM (and LO 60 loses 2 cached layers): no gain. 8 x 512 (A B C C B A, repeats within 0.3%): LO 120 / 0
+(control) 44.6-44.7 / 45.8-46.0 tok/s at 1.0 / 2.0 req/s vs LO 60 + 14: 47.6-47.8 / 49.8-49.9 (+7..9%), latency p50
+12.0 -> 10.7 s, gap p50 124 -> 107 ms, per-user decode 6.7 -> 7.7 tok/s; + 10: +2..3%. Guidance: streaming pays only
+when passes carry ~8+ rows (8+ slots under load); 8 slots vs 4 (no streaming) also cut TTFT p50 6.3 -> 0.55 s at 1
+req/s (less queueing) at the cost of per-user decode (12.9 -> 6.7 tok/s) and gap p95 (124 -> 392 ms): reported, the
+deployment chooses. Single-user cost of streaming was measured historically (-3%); a 1-slot server keeps 0.
+**Codex review of P3b + BT-PCIe (6 findings):** accepted 3 - the "all at once" join is now an explicit flag (a piece
+size equal to the prompt length no longer prefills everything while others decode), the documented piece bound is
+max_rows + 16 (the no-remnant rule extends a piece to its chunk's end), CARTHAGE_BATCH_PIECE is parsed as a whole
+number (malformed values refused); rejected 3 - the create_slots ABI (introduced on this branch today, every caller
+in-repo and updated), keep == prompt length (keep_for caps it at n - 1) and a 1-16-row tail after a keep (CR1's rule
+backs the keep off to 17 rows, e.g. keep 240 / n 250 -> 233).
+**Item 4, final gates on the final build (after the Codex fixes), MEASURED:** the complete suite (tools/run_suite.py,
+one process per file): 1,131 passed, 0 failed, 0 errors, 4 skipped, 81 files (results/q38_suite); before the fixes
+also make test rc 0 (lint, kernel references, curated GPU set) and specplain PASS on both prompt sets (queue 37,
+same engine code: the fixes touch the scheduler and a comment); lint 0; knob inventory check passes (84 knobs; the
+23 unregistered ones found on the way are registered, commit 1928e9d). Memory: every measured configuration's peak
+<= 3,396 MiB (single stream 3,384; 4 x 1024 LO 120 3,380; 8 x 512 LO 60 + 14 streamed 3,384; 6,144 / LO 0 3,342).
+Remaining risks: the server does not check slots x max_len x KV against the VRAM cap (each run records its peak);
+the PCIe-tier and LO settings are numerics configurations (exact against their own plain verification, different
+references from LO 240): choosing one for a deployment is a user decision; CARTHAGE_BATCH_PIECE trades the decoding
+users' worst stalls for joiners' latency (opt-in).

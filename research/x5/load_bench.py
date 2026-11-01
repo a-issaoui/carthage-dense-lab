@@ -5,7 +5,7 @@ of those, aggregate throughput (all tokens / the span from the first arrival to 
 Engines: carthage-server --bpts (slots 1 = the single-stream server; slots N = continuous batching, X5 P3) and
 llama-server at its tuned 7B config (fa on, -ngl 20, 6 threads) with -np N; both apply the Qwen2.5 chat template.
   python3 tools/measuring_lock.py run -- python3 research/x5/load_bench.py OUT.jsonl [SPEC ...]
-SPEC: carthage:SLOTS:LO_MB:MAX_LEN or llama:NP (default: carthage:1:240:2048 carthage:4:240:1024 llama:1 llama:4).
+SPEC: carthage:SLOTS:LO_MB:MAX_LEN[:PIECE[:STREAM]] (PIECE: CARTHAGE_BATCH_PIECE; STREAM: --bpts-stream-layers) or llama:NP (default: carthage:1:240:2048 carthage:4:240:1024 llama:1 llama:4).
 Every run records its peak device memory; a run above the 3,400 MiB cap is not a valid configuration.
 """
 import json
@@ -36,6 +36,9 @@ ASKS = [
     "Write a bash command that counts the lines of every .py file in a directory.", "Why is the sky blue? Be brief.",
 ]
 MAX_TOKENS, N_REQ = 128, 16
+if os.environ.get("LOAD_LONG") == "1":  # agent-like long inputs: a 2,200-character excerpt of docs/ROADMAP.md + a question
+    _doc = (ROOT / "docs/ROADMAP.md").read_text()
+    ASKS = [f"{_doc[3000 * i:3000 * i + 2200]}\nIn one sentence, what is the main point of the text above?" for i in range(16)]
 
 
 def used_mib():
@@ -84,29 +87,35 @@ def open_loop(url, model, rate, seed=7):
     ttft = [r[1][0] for r in res if r[1]]
     dec = [(len(r[1]) - 1) / (r[1][-1] - r[1][0]) for r in res if len(r[1]) > 2]
     gap = [max(b - a for a, b in zip(r[1], r[1][1:], strict=False)) for r in res if len(r[1]) > 2]
+    gaps = [b - a for r in res for a, b in zip(r[1], r[1][1:], strict=False)]  # every inter-token gap
+    lat = [r[1][-1] for r in res if r[1]]  # a request's whole time (send -> last token)
     end = max(r[0] + r[1][-1] for r in res if r[1])
     q = lambda v, p: sorted(v)[min(len(v) - 1, int(p * len(v)))]  # noqa: E731
     return {"rate": rate, "requests": N_REQ, "tokens": sum(len(r[1]) for r in res),
             "ttft_p50": round(q(ttft, 0.5), 3), "ttft_p95": round(q(ttft, 0.95), 3),
             "decode_tok_s_p50": round(st.median(dec), 2), "decode_tok_s_p5": round(q(dec, 0.05), 2),
-            "gap_p95_ms": round(q(gap, 0.95) * 1e3, 1),
+            "gap_p95_ms": round(q(gap, 0.95) * 1e3, 1), "all_gaps_p50_ms": round(q(gaps, 0.5) * 1e3, 1),
+            "all_gaps_p95_ms": round(q(gaps, 0.95) * 1e3, 1), "all_gaps_p99_ms": round(q(gaps, 0.99) * 1e3, 1),
+            "latency_p50": round(q(lat, 0.5), 2), "latency_p95": round(q(lat, 0.95), 2),
             "aggregate_tok_s": round(sum(len(r[1]) for r in res) / (end - start), 2), "peak_mib": max(peak)}
 
 
-def run_carthage(slots, rates, out, lo=240, max_len=2048):
+def run_carthage(slots, rates, out, lo=240, max_len=2048, piece=0, stream=0):
     """slots 1: the single-stream server; slots N: continuous batching, N sequences of max_len each."""
     port = agent_run.port()
     cbin, model = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin", ROOT / "models/hf/Qwen2.5-1.5B-Instruct"
     args = [str(ROOT / "build/carthage-server"), "--model-dir", str(model), "--cbin", str(cbin), "--bpts", "--reuse", "64",
             "--max-len", str(max_len), "--lo-cache-mb", str(lo), "--insecure-local", "--port", str(port), "--model-id", "m",
-            "--rate-per-minute", "0", "--max-queue", "64"] + (["--bpts-slots", str(slots)] if slots > 1 else [])
-    p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, env=dict(os.environ, **agent_run.ENV7))
+            "--rate-per-minute", "0", "--max-queue", "64"] + (["--bpts-slots", str(slots)] if slots > 1 else []) + \
+            (["--bpts-stream-layers", str(stream)] if stream else [])
+    env = dict(os.environ, **agent_run.ENV7, CARTHAGE_BATCH_PIECE=str(piece))
+    p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, env=env)
     url = f"http://127.0.0.1:{port}"
     try:
         agent_run.wait(url, p)
         stream_chat(url, "m", "Hello")  # warm-up
         for rate in rates:
-            r = {"engine": f"carthage_slots{slots}_lo{lo}_len{max_len}", **open_loop(url, "m", rate)}
+            r = {"engine": f"carthage_slots{slots}_lo{lo}_len{max_len}_piece{piece}_stream{stream}", **open_loop(url, "m", rate)}
             out.write(json.dumps(r) + "\n")
             out.flush()
             print(json.dumps(r), flush=True)
@@ -133,12 +142,13 @@ def run_llama(np_, rates, out):
 
 
 if __name__ == "__main__":
-    rates = [0.2, 0.5, 1.0]
+    rates = [float(x) for x in os.environ.get("LOAD_RATES", "0.2,0.5,1.0").split(",")]
     specs = sys.argv[2:] or ["carthage:1:240:2048", "carthage:4:240:1024", "llama:1", "llama:4"]
     with open(sys.argv[1], "w") as f:
         for spec in specs:
             kind, *v = spec.split(":")
             if kind == "carthage":
-                run_carthage(int(v[0]), rates, f, lo=int(v[1]), max_len=int(v[2]))
+                run_carthage(int(v[0]), rates, f, lo=int(v[1]), max_len=int(v[2]), piece=int(v[3]) if len(v) > 3 else 0,
+                             stream=int(v[4]) if len(v) > 4 else 0)
             else:
                 run_llama(int(v[0]), rates, f)
