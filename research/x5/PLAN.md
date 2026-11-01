@@ -782,3 +782,14 @@ tracing on == off.
 - Tracer extended to the dense engine (dense.prefill_chunk, dense.graph_replay / dense.forward_eager, dense.host_sync;
   capi.prepare / capi.warm with reuse events; server.enqueue mark, server.job, server.warm) and its on / off test
   (tests/test_trace.py) written; running with the regression suites and the validator.
+- **Track L 1 + 2 (7B serving + H03 on 7B), implemented, not yet tested** (compile-checked; rebuild and tests wait for
+  a window with no performance step): capi_bpts gains a handle struct with the AG1-PC "prompt" reuse rule
+  (cbpts_set_reuse: reuse = LCP with the last prefilled ids, below the KV length and the new prompt, rounded down to
+  whole 256-row chunks; PREREG_AG1PC 36 / 36 bit-exact) and cbpts_warm (rollback to that boundary, prefill the rest:
+  the answer's decode-written rows are re-prefilled, which the failed AG1-PC "full" mode did not do); stats[7] = rows
+  reused; cbpts_last_prefill_logits / cbpts_vocab. carthage-server --bpts [--bpts-k K] [--lo-cache-mb MB] serves it
+  with --reuse / --warm; options it cannot apply exactly (top_k / min_p / penalties / bias / logprobs / prediction)
+  are refused with 400 at validation. Gates: tests/test_bpts_reuse.py (3 turns, plain reuse and warmed, tokens AND
+  prefill logits bit-identical to fresh, reused rows == the independent rule, warmed > plain; guards and
+  invalidation), tests/test_serve_gpu.py::test_native_server_7b_reuse_and_warm_keep_greedy_answers (answers == no
+  reuse, warmed rows > plain, top_k refused); then the regression suites and the EC1 validator (server hash changes).
