@@ -574,3 +574,7 @@ Additions (external review, 2026-11-01): the adaptive schedule is compared with 
 shuffled request sequence (not only with today's K3 / B1 / P3), and the planner's own work (candidate evaluation,
 per-pass statistics updates) is inside the measured pass time. The milestone is that shuffled-replay result with
 bit-identical verification and rollback, not the calculated 59-60 tok/s.
+Expectation bands for 7B single-stream decode, written BEFORE any L-PS / L-PS2 measurement (external review,
+2026-11-01; baseline 28.9 tok/s measured): 35-40 tok/s plausible from pipelining + scheduling; 45-60 an ambitious but
+credible research target (cheaper drafting + branches working together); 60+ possible, not expected. The result is
+reported against these bands as written, whatever it is.
