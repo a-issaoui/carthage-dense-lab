@@ -477,6 +477,7 @@ int main(int argc, char** argv) {
             if (U < 1 || U > (int)all.size()) throw std::runtime_error("not enough prompts");
             const std::vector<std::vector<int32_t>> ps(all.begin(), all.begin() + U);
             BptsEngine eng(argv[2], 256, 0, lo_cache_mb(), U);  // 256 positions per user: prompt + 128 tokens
+            stream_layers_env(eng);                             // X5 BT-PCIe screen: the PCIe tier in batched passes
             eng.generate_multi(ps, 8, K);                       // warm-up (graphs, caches)
             rusage r0, r1;
             getrusage(RUSAGE_SELF, &r0);

@@ -51,6 +51,7 @@ struct Bpts {
     std::vector<float> last_prefill;  // TEST ONLY: the last stream's prefill logits (cbpts_last_prefill_logits)
     int slots = 1;
     std::vector<int> kpol{3, 1, 1, 0};  // batch rounds' K by active users (1, 2, 3, 4+): CARTHAGE_BATCH_K
+    int piece = 0;  // P3b: > 16 = a joining prompt prefills this many rows between rounds (CARTHAGE_BATCH_PIECE; 0 = all)
     std::mutex mu;
     std::condition_variable cv;
     std::deque<Req*> q;
@@ -177,12 +178,46 @@ void run_solo(Bpts& b, Req* r, int slot, int mode) {
 
 void schedule(Bpts& b) {
     std::vector<Req*> act(b.slots, nullptr);
+    std::vector<int> jpos(b.slots, -1), jkeep(b.slots, 0);  // P3b: next prompt row of a joining slot (-1: decoding)
+    std::vector<double> jms(b.slots, 0.0);
+    auto ndec = [&] { int c = 0; for (int u = 0; u < b.slots; ++u) c += act[u] && jpos[u] < 0; return c; };
+    // one step of a joining slot: a piece (all of the rest when nobody decodes); false: it left (done / failed)
+    auto join_step = [&](int u) {
+        Req* r = act[u];
+        Reuse& rs = b.rs[u];
+        if (r->cancel) { rs.valid = false; finish(r); act[u] = nullptr; jpos[u] = -1; return; }
+        try {
+            int32_t cur = 0;
+            const auto t0 = std::chrono::steady_clock::now();
+            const bool all = ndec() == 0;  // nobody decodes: no one to stall, prefill the rest at once
+            const int rows = all ? (int)r->prompt.size() : b.piece;
+            bool done = false;
+            while (!done) {
+                done = b.eng.batch_join_piece(u, r->prompt, jpos[u], std::max(rows, carthage::BptsEngine::PREFILL_GEMV_ROWS + 1), &cur);
+                if (!all) break;
+            }
+            jms[u] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            if (!done) return;
+            r->stats[3] = jms[u];
+            r->stats[7] = jkeep[u];
+            rs.prev = r->prompt;
+            rs.gemm_rows = gemm_prefix(jkeep[u], (int)r->prompt.size());
+            rs.valid = b.reuse != 0;
+            jpos[u] = -1;
+            if (!give(b, r, cur)) { finish(r); act[u] = nullptr; }
+        } catch (const std::exception& ex) {
+            rs.valid = false;
+            finish(r, ex.what());
+            act[u] = nullptr;
+            jpos[u] = -1;
+        }
+    };
     auto nact = [&] { int c = 0; for (Req* r : act) c += r != nullptr; return c; };
     for (;;) {
         std::unique_lock<std::mutex> g(b.mu);
         if (nact() == 0) b.cv.wait(g, [&] { return b.stop || !b.q.empty(); });
         if (b.stop) {  // the handle is closing: nothing more is served
-            for (Req*& r : act) if (r) { finish(r, "engine closed"); r = nullptr; }
+            for (int u = 0; u < b.slots; ++u) if (act[u]) { b.rs[u].valid = false; finish(act[u], "engine closed"); act[u] = nullptr; }
             for (Req* r : b.q) finish(r, "engine closed");
             b.q.clear();
             return;
@@ -206,6 +241,20 @@ void schedule(Bpts& b) {
             const int mode = b.reuse;
             g.unlock();
             Reuse& rs = b.rs[u];
+            if (b.piece > 0) {  // P3b: the slot is taken now; its prompt prefills in pieces between rounds
+                try {
+                    b.eng.select_slot(u);
+                    const int keep = keep_for(mode, rs, b.eng.seq_len(), r->prompt.data(), (int)r->prompt.size());
+                    rs.valid = false;
+                    b.eng.batch_join_begin(u, keep);
+                    act[u] = r; jpos[u] = keep; jkeep[u] = keep; jms[u] = 0.0;
+                } catch (const std::exception& ex) {
+                    rs.valid = false;
+                    finish(r, ex.what());
+                }
+                g.lock();
+                continue;
+            }
             try {
                 b.eng.select_slot(u);
                 const int n = (int)r->prompt.size();
@@ -227,10 +276,11 @@ void schedule(Bpts& b) {
             g.lock();
         }
         g.unlock();
+        for (int u = 0; u < b.slots; ++u) if (act[u] && jpos[u] >= 0) { join_step(u); break; }  // one joining slot per round
         std::vector<std::pair<int, int>> users;
         for (int u = 0; u < b.slots; ++u) {
             Req* r = act[u];
-            if (!r) continue;
+            if (!r || jpos[u] >= 0) continue;
             if (r->cancel) { finish(r); act[u] = nullptr; continue; }  // the caller stopped reading
             users.push_back({u, r->max_new - r->emitted});
         }
@@ -287,11 +337,23 @@ int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, floa
 
 // X5 P3: a handle with `slots` independent sequences; with > 1 slot a scheduler thread serves cbpts_batch_stream calls
 // from any number of threads (continuous batching). CARTHAGE_BATCH_K="3,1,1,0" sets the rounds' K by active users.
-void* cbpts_create_slots(const char* path, int max_len, double lo_cache_mb, int slots, char* err, int errlen) {
+// stream_layers: the PCIe tier (n non-cached layers' low planes streamed into VRAM per verification), set before the
+// scheduler starts (X5 BT-PCIe: batched passes are CPU-residual bound; a different numerics configuration, like the
+// LO cache, exact against its own plain verification).
+void* cbpts_create_slots(const char* path, int max_len, double lo_cache_mb, int slots, int stream_layers, char* err,
+                         int errlen) {
     try {
         if (!path) throw std::invalid_argument("null path");
         if (slots < 1 || slots > 16) throw std::invalid_argument("slots must be 1..16");
         Bpts* b = new Bpts(path, max_len, lo_cache_mb, slots);
+        if (stream_layers > 0) {
+            try {
+                b->eng.set_stream_layers(stream_layers);
+            } catch (...) {
+                delete b;
+                throw;
+            }
+        }
         if (const char* ev = getenv("CARTHAGE_BATCH_K")) {
             std::vector<int> k;
             for (const char* c = ev; *c;) {
@@ -304,6 +366,15 @@ void* cbpts_create_slots(const char* path, int max_len, double lo_cache_mb, int 
             }
             if (k.empty()) { delete b; throw std::invalid_argument("CARTHAGE_BATCH_K: empty"); }
             b->kpol = k;
+        }
+        if (const char* ev = getenv("CARTHAGE_BATCH_PIECE")) {
+            char* end = nullptr;
+            const long v = strtol(ev, &end, 10);
+            b->piece = (end == ev || *end) ? -1 : (int)v;  // the whole string must be the number
+            if (b->piece != 0 && (b->piece <= carthage::BptsEngine::PREFILL_GEMV_ROWS || b->piece > 4096)) {
+                delete b;
+                throw std::invalid_argument("CARTHAGE_BATCH_PIECE: 0, or 17..4096 rows");
+            }
         }
         if (slots > 1) {
             try {

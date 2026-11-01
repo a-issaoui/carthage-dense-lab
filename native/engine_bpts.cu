@@ -1306,6 +1306,34 @@ int32_t BptsEngine::batch_join(int slot, const std::vector<int32_t>& prompt, int
     return a.cur;
 }
 
+void BptsEngine::batch_join_begin(int slot, int keep) {
+    select_slot(slot);
+    if (keep < 0 || keep > len_) throw std::runtime_error("batch_join_begin: bad keep");
+    if (keep == 0) reset(); else rollback(keep);
+}
+
+bool BptsEngine::batch_join_piece(int slot, const std::vector<int32_t>& prompt, int& pos, int max_rows, int32_t* first) {
+    select_slot(slot);
+    const int n = (int)prompt.size();
+    if (pos != len_ || pos >= n || max_rows <= PREFILL_GEMV_ROWS) throw std::runtime_error("batch_join_piece: bad state");
+    const int b = std::min((pos / PREF + 1) * PREF, n);  // the end of the absolute chunk holding pos
+    int e = std::min(pos + max_rows, b);
+    if (b - e > 0 && b - e <= PREFILL_GEMV_ROWS) e = b;  // no GEMV-sized remnant inside the chunk
+    if (e - pos <= PREFILL_GEMV_ROWS && !(pos % PREF == 0 && e == b))
+        throw std::runtime_error("batch_join_piece: a <= 16-row piece that is not a whole chunk");
+    const std::vector<float> lg = prefill(std::vector<int32_t>(prompt.begin() + pos, prompt.begin() + e));
+    pos = e;
+    if (pos < n) return false;
+    if (prefill_logits_out) *prefill_logits_out = lg;
+    if ((int)busr_.size() < nslots_) busr_.resize(nslots_);
+    BatchUser& a = busr_[slot];
+    a.cur = argmax_row(lg, 0, V_);
+    a.hist = prompt;
+    a.hist.push_back(a.cur);
+    *first = a.cur;
+    return true;
+}
+
 // One round of generate_multi's scheme without the pipelined chain (depth 0, the default) and with speculate()'s
 // copy drafts; per user the same acceptance rule, so each user's tokens are plain greedy's.
 std::vector<std::vector<int32_t>> BptsEngine::batch_round(const std::vector<std::pair<int, int>>& users, int K,
