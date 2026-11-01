@@ -85,6 +85,30 @@ build/libcarthage_dense.so: native/capi_dense.cpp native/capi_tokenizer.cpp nati
 		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp
 	python3 tools/src_stamp.py commit $@
 
+# X5 L1: the 7B GPU + CPU engine (BPTS: high bit-planes in VRAM, the low plane's residual on the CPU), ported from the
+# historical repository's native/*bpts* (read-only reference; this copy is standalone). The CPU residual needs AVX2.
+BPTS_SRC := native/engine_bpts.cu native/bpts.cu native/ops.cu $(MODEL_KERNELS)
+
+build/cpu_residual_pic.o: native/cpu_residual.cpp Makefile
+	mkdir -p build
+	$(CXX) -O3 $(HOST_WARN) -mavx2 -mfma -mf16c -ffp-contract=off -fopenmp -fPIC -std=c++17 -c $< -o $@
+
+build/carthage-bpts: native/bpts_main.cpp native/engine_bpts.h native/bpts_layout.h $(BPTS_SRC) build/cpu_residual_pic.o \
+	$(ENGINE_DEPS) | check-arch
+	@python3 tools/measuring_lock.py check
+	mkdir -p build
+	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^
+	$(NATIVE_NVCC) -Xcompiler -fopenmp -o $@ native/bpts_main.cpp $(BPTS_SRC) build/cpu_residual_pic.o -lgomp
+	python3 tools/src_stamp.py commit $@
+
+build/libcarthage_bpts.so: native/capi_bpts.cpp native/engine_bpts.h native/bpts_layout.h $(BPTS_SRC) \
+	build/cpu_residual_pic.o $(ENGINE_DEPS) | check-arch
+	@python3 tools/measuring_lock.py check
+	mkdir -p build
+	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^
+	$(NATIVE_NVCC) -shared -Xcompiler -fPIC,-fopenmp -o $@ native/capi_bpts.cpp $(BPTS_SRC) build/cpu_residual_pic.o -lgomp
+	python3 tools/src_stamp.py commit $@
+
 build/test_sampling: native/test_sampling.cpp native/sampling.h
 	mkdir -p build
 	$(CXX) -O2 $(HOST_WARN) -fopenmp -std=c++17 -o $@ native/test_sampling.cpp  # -fopenmp: the parallel exp path is the one tested

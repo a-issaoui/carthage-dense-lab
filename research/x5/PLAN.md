@@ -314,3 +314,28 @@ H03 next-turn TTFT is 7.3x (1.5B) and 19.5x (3B) lower than llama.cpp's warm tur
 cold prefill (llama.cpp's cache reuse is not). -ub sweep, fa on (results/h03/llama_faon_ub*): warm 878.8 / 849.9 ms
 (1.5B) and 2895.9 / 2895.9 ms (3B, the per-turn values differ; the tails are < 1024 tokens) at -ub 1024 / 2048, cold
 4375.5 / 4381.3 and 9756.0 / 9485.8 ms: -ub 512 is llama.cpp's best here, so the table above is its tuned result.
+
+## L1 7B port (2026-11-01): reproduces the historical build, exact
+
+Ported from the read-only historical tree (copied, no dependency): native/{engine_bpts.cu,.h, bpts.cu, bpts_layout.h,
+capi_bpts.cpp, bpts_main.cpp, test_bpts.cu, cpu_residual.cpp}, runtime/native_bpts.py, tools/vram_model_bpts.py,
+bench/baselines/adapter_bpts.py; Makefile targets build/carthage-bpts and build/libcarthage_bpts.so build with this
+repository's -Werror flags and today's shared kernels (ops.cu, MODEL_KERNELS) with no source change. The artifact
+models/cbin/qwen2.5-7b-bpts-gptq-had.cbin is a byte copy (sha256 c1a1fc29...). Harness: engines carthage-bpts-q25-7b
+(K3, low-plane cache 240 MB, tau 0.4, OpenMP 10 active: the historical config of record) and llamacpp-q4km-q25-7b (fa
+on, -ngl 20, 6 threads: its historical frozen tuned config); cell qwen2.5-7b uses the 1.5B manifest's W1 prompts (the
+same tokenizer; a speed-only manifest, no 7B reference perplexity).
+
+Measured (research/x5/l1_repro.sh, W1 single-user greedy decode, A B B A, 2 x 3 runs x 3 passages, cap 3400 MiB):
+| engine | decode median [min, max] (18) | TTFT median | peak |
+|---|---|---|---|
+| Carthage BPTS | 28.91 [26.62, 29.19] tok/s | 1.545 s | 3318 MiB |
+| llama.cpp (-ngl 20, fa on) | 10.15 [10.11, 10.18] tok/s | 5.624 s | 3266 MiB |
+Ratio 2.85x, ranges disjoint (historical RV1: 28.86 [26.15, 29.14] vs 10.58, 2.73x, peak 3318). Gate 1 (reproduce
+the historical build): **pass**. Exactness: K3 speculative output == the plain verify model's on 11 prompts x 128
+tokens (W1 passages, one trace per workload class, 2 GSM8K items; results/l1_specplain.log) and through the Python
+binding (tests/test_bpts_native.py). Not re-done here: llama.cpp's -ngl / threads re-sweep on this build (its frozen
+config came from the historical sweep; llama.cpp itself is a newer build now), quality of the 7B artifact (the
+historical perplexity / GSM8K records stand for the byte-identical artifact). Codex was not run on the port: the code
+is a verbatim copy of reviewed code plus pyright fixes in the binding.
+Next: L1-P placement planner, starting with its calculated ceiling from per-tensor costs (stop if under +5%).
