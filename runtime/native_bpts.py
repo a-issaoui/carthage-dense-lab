@@ -140,7 +140,7 @@ class NativeBpts:
         if self._h is None:
             raise RuntimeError("engine closed")
         arr = (ctypes.c_int32 * len(ids))(*ids)
-        stats = (ctypes.c_double * 8)()
+        stats = (ctypes.c_double * 10)()
         err = ctypes.create_string_buffer(512)
         failure: List[BaseException] = []
 
@@ -156,7 +156,8 @@ class NativeBpts:
             raise failure[0]
         if n < 0:
             raise RuntimeError(f"native BPTS engine: {err.value.decode()}")
-        keys = ("drafted", "accepted", "passes", "prefill_ms", "draft_ms", "verify_ms", "chain_hits", "reused")
+        keys = ("drafted", "accepted", "passes", "prefill_ms", "draft_ms", "verify_ms", "chain_hits", "reused",
+                "copy_passes", "copy_accepted")
         return n, {k: stats[i] for i, k in enumerate(keys)}
 
     def set_reuse(self, on: bool) -> None:

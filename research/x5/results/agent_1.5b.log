@@ -1,0 +1,38 @@
+POWER: tuned=m3-balanced EPP=performance (run: python3 research/x5/agent_run.py 1.5b research/x5/results/agent/1.5b)
+{"task": 0, "question": "What is the value of FRESH_CHUNK in native/capi_dense.cpp?", "answer": null, "success": false, "wall_s": 5.042463695004699, "model_s": 5.035618773996248, "tool_s": 0.0058213349839206785, "harness_s": 0.001023586024530232, "turns": 8, "prompt_tokens": 13776, "completion_tokens": 188}
+{"task": 1, "question": "Which environment variable sets the 7B engine's pipelined draft depth? Look in native/engine_bpts.cu.", "answer": "The environment variable that sets the 7B engine's pipelined draft depth is `CUDA_PIPELINED_DRAFT_DEPTH`.", "success": false, "wall_s": 0.20412958999804687, "model_s": 0.20406850799918175, "tool_s": 0.0, "harness_s": 6.108199886512011e-05, "turns": 1, "prompt_tokens": 154, "completion_tokens": 29}
+{"task": 2, "question": "What is PREFILL_CHUNK in native/engine_bpts.h?", "answer": null, "success": false, "wall_s": 1.6734042730095098, "model_s": 1.6710984700039262, "tool_s": 0.0017081260157283396, "harness_s": 0.0005976769898552448, "turns": 8, "prompt_tokens": 3922, "completion_tokens": 162}
+{"task": 3, "question": "Which function in native/capi_dense.cpp makes the idle-time re-prefill (its C name)?", "answer": "grep {\"pattern\": \"idle-time re-prefill\", \"path\": \"native/capi_dense.cpp\"}", "success": false, "wall_s": 0.2485690259927651, "model_s": 0.2485060990002239, "tool_s": 0.0, "harness_s": 6.292699254117906e-05, "turns": 1, "prompt_tokens": 150, "completion_tokens": 24}
+{"task": 4, "question": "How many query vectors per block does PA2 use (PA2_VEC in kernels/carthage_prefill_flash.cu)?", "answer": "The path '/home/anarchy/Dev/nvidia/kernels/carthage_prefill_flash.cu' does not exist, so I cannot determine the number of query vectors per block used in the given file.", "success": false, "wall_s": 0.5009128880046774, "model_s": 0.5006302349938778, "tool_s": 0.00013282400323078036, "harness_s": 0.00014982900756876916, "turns": 2, "prompt_tokens": 379, "completion_tokens": 63}
+{"task": 5, "question": "What default VRAM cap in MiB do the benchmark scripts export as VRAM_KILL_MB? Look in research/x5/l1_repro.sh.", "answer": "3400", "success": true, "wall_s": 0.40332667699840385, "model_s": 0.4029045709903585, "tool_s": 0.000305370005662553, "harness_s": 0.00011673600238282233, "turns": 2, "prompt_tokens": 387, "completion_tokens": 37}
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/research/x5/agent_run.py", line 105, in <module>
+    main(sys.argv[1], sys.argv[2])
+  File "/home/anarchy/Dev/nvidia/research/x5/agent_run.py", line 96, in main
+    llamacpp(m, o / f"llama_fa{fa}_live.jsonl", fa)
+  File "/home/anarchy/Dev/nvidia/research/x5/agent_run.py", line 74, in llamacpp
+    agent_bench.live(url, "m", out)
+  File "/home/anarchy/Dev/nvidia/research/x5/agent_bench.py", line 104, in live
+    res, dt = chat(url, model, msgs)
+              ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/research/x5/agent_bench.py", line 80, in chat
+    with urllib.request.urlopen(req, timeout=900) as r:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.12/urllib/request.py", line 215, in urlopen
+    return opener.open(url, data, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.12/urllib/request.py", line 521, in open
+    response = meth(req, response)
+               ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.12/urllib/request.py", line 630, in http_response
+    response = self.parent.error(
+               ^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.12/urllib/request.py", line 559, in error
+    return self._call_chain(*args)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.12/urllib/request.py", line 492, in _call_chain
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "/usr/lib64/python3.12/urllib/request.py", line 639, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 400: Bad Request

@@ -335,6 +335,9 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     pipe_depth_ = pl ? atoi(pl) : 0;
     const char* o18 = getenv("CARTHAGE_O18B");      // O18b: multi-row verify attention (KEPT 2026-10-16; =0 turns it off)
     o18b_ = !(o18 && o18[0] == '0');
+    if (const char* ev = getenv("CARTHAGE_COPY_DRAFT")) copy_k_ = std::max(0, std::min(15, atoi(ev)));
+    if (const char* ev = getenv("CARTHAGE_COPY_MIN")) copy_min_ = std::max(1, atoi(ev));
+    if (const char* ev = getenv("CARTHAGE_COPY_ADAPT")) copy_adapt_ = atoi(ev) != 0;
     const char* dt = getenv("CARTHAGE_DRAFT_TAU");  // R7b(2): confidence-gated draft length, exact (0 = off)
     draft_tau_ = dt ? (float)atof(dt) : 0.f;
     // V1 buffers only when V1 is on, and LAST in init: the default path keeps its exact allocation trace, and with V1 the
@@ -849,6 +852,19 @@ std::vector<float> BptsEngine::prefill_verify(const std::vector<int32_t>& ids) {
     return lg;
 }
 
+// X5 Track L 3: the tokens that followed the most recent earlier occurrence of the longest suffix of h (>= lmin
+// tokens, at most 32), at most k of them, into d; empty when the suffix never occurred before (P1, the dense engine's rule)
+static void copy_draft(const std::vector<int32_t>& h, int k, int lmin, std::vector<int32_t>& d) {
+    d.clear();
+    const int n = (int)h.size();
+    for (int L = std::min(32, n - 1); L >= lmin; --L)
+        for (int s = n - L - 1; s >= 0; --s) {
+            bool m = true;
+            for (int j = L - 1; j >= 0 && m; --j) m = h[s + j] == h[n - L + j];
+            if (m) { d.assign(h.begin() + s + L, h.begin() + std::min(n, s + L + k)); return; }
+        }
+}
+
 static int argmax_row(const std::vector<float>& v, size_t off, int V) {
     int b = 0;
     for (int i = 1; i < V; ++i) if (v[off + i] > v[off + b]) b = i;
@@ -860,8 +876,13 @@ static int argmax_row(const std::vector<float>& v, size_t off, int V) {
 // while the CPU verifies pass N, the GPU already drafts pass N + 1 from the last draft token (assuming it is all
 // accepted); if it is, and the chain's first token equals the verifier's next token, pass N + 1 needs no drafting.
 // emit(token) returns false to stop. Returns the number of tokens emitted.
-int BptsEngine::speculate(int32_t cur, int max_new, int K, BptsStats& S, const std::function<bool(int32_t)>& emit) {
+int BptsEngine::speculate(int32_t cur, int max_new, int K, BptsStats& S, const std::function<bool(int32_t)>& emit_out,
+                          const std::vector<int32_t>* prompt) {
     auto is_eos = [&](int x) { for (int e : eos) if (x == e) return true; return false; };
+    std::vector<int32_t> hist;  // X5 Track L 3: the prompt + every emitted token (the copy drafts' context)
+    if (copy_k_ > 0 && prompt) hist = *prompt;
+    auto emit = [&](int32_t x) { if (copy_k_ > 0) hist.push_back(x); return emit_out(x); };
+    int copy_cur = copy_adapt_ ? std::min(3, copy_k_) : copy_k_;
     int emitted = 0;
     std::vector<int32_t> props;  // this pass's drafts when a chain already produced them
     std::vector<float> pp;       // their draft top-1 probabilities (draft_tau_ gating)
@@ -878,6 +899,42 @@ int BptsEngine::speculate(int32_t cur, int max_new, int K, BptsStats& S, const s
             else { std::vector<float> lg = verify({cur}); cur = argmax_row(lg, 0, V_); }
             have = false;
             continue;
+        }
+        if (copy_k_ > 0 && !have) {  // X5 Track L 3: an exact copy pass (verified like any draft; no plane draft)
+            const int lim = std::min(copy_cur, std::min(max_new - emitted, max_len_ - len_ - 2));
+            std::vector<int32_t> d;
+            if (lim > 0) copy_draft(hist, lim, copy_min_, d);
+            if (!d.empty()) {
+                std::vector<int32_t> rows{cur};
+                rows.insert(rows.end(), d.begin(), d.end());
+                len_ = base;
+                std::vector<int32_t> am;
+                {
+                    carthage::trace::Range vr("bpts.verify_copy");
+                    if (v1_) am = verify_argmax(rows);
+                    else { const std::vector<float> lg = verify(rows); for (int r = 0; r < (int)rows.size(); ++r) am.push_back(argmax_row(lg, (size_t)r * V_, V_)); }
+                }
+                int j = 0;
+                while (j < (int)d.size() && am[j] == d[j]) ++j;
+                S.passes += 1; S.drafted += (long)d.size(); S.accepted += j; S.copy_passes += 1; S.copy_accepted += j;
+                if (copy_adapt_) copy_cur = j == (int)d.size() ? std::min(copy_k_, 2 * copy_cur) : std::max(1, j + 1);
+                len_ = base + 1 + j;
+                if (carthage::trace::log_on())  // the same fields as a plane-draft pass, marked "copy"
+                    carthage::trace::log_line("{\"engine\":\"bpts\",\"pass\":" + std::to_string(pass_id++) + ",\"pos\":" +
+                                              std::to_string(base) + ",\"k\":" + std::to_string((int)d.size()) +
+                                              ",\"accepted\":" + std::to_string(j) + ",\"copy\":true,\"from_chain\":false"
+                                              ",\"chain_hit\":false,\"draft\":" + carthage::trace::ids(rows.begin() + 1, rows.end()) +
+                                              ",\"target\":" + carthage::trace::ids(am.begin(), am.end()) + "}");
+                bool stop = false;
+                for (int i = 0; i < j; ++i) {
+                    if (is_eos(rows[1 + i])) { stop = true; break; }
+                    ++emitted;
+                    if (!emit(rows[1 + i]) || emitted >= max_new) { stop = true; break; }
+                }
+                if (stop) break;
+                cur = am[j];
+                continue;
+            }
         }
         double t = now_ms();
         const bool had = have;  // this pass's drafts came from the previous pass's chain
@@ -972,7 +1029,7 @@ std::vector<int32_t> BptsEngine::generate(const std::vector<int32_t>& prompt, in
     std::vector<float> lg = prefill(prompt);
     S.prefill_ms += now_ms() - t;
     std::vector<int32_t> out;
-    if (max_new > 0) speculate(argmax_row(lg, 0, V_), max_new, K, S, [&](int32_t x) { out.push_back(x); return true; });
+    if (max_new > 0) speculate(argmax_row(lg, 0, V_), max_new, K, S, [&](int32_t x) { out.push_back(x); return true; }, &prompt);
     return out;
 }
 
@@ -1272,7 +1329,7 @@ int BptsEngine::stream(const std::vector<int32_t>& prompt, int max_new, int K, f
         return emitted;
     }
     if (temperature <= 0) {
-        if (max_new > 0) emitted = speculate(cur, max_new, K, S, [&](int32_t x) { return on_token(x, user); });
+        if (max_new > 0) emitted = speculate(cur, max_new, K, S, [&](int32_t x) { return on_token(x, user); }, &prompt);
         return emitted;
     }
     // Exact speculative sampling (Leviathan et al. 2023): the draft samples each token from its own distribution q;

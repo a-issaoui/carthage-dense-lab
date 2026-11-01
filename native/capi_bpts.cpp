@@ -73,9 +73,9 @@ int cbpts_set_reuse(void* e, int on) {
     return 0;
 }
 
-// returns the number of tokens emitted (>= 0) or -1 on error (message in err). stats must hold >= 8 doubles: [0..6] =
+// returns the number of tokens emitted (>= 0) or -1 on error (message in err). stats must hold >= 10 doubles: [0..6] =
 // drafted, accepted, passes, prefill_ms, draft_ms, verify_ms, chain_hits (passes whose drafts were made during the
-// previous pass), [7] prompt rows reused (X5).
+// previous pass), [7] prompt rows reused (X5), [8] copy passes, [9] copy-drafted tokens accepted (X5 Track L 3).
 int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, float temperature, float top_p,
                  unsigned long long seed, int (*cb)(int32_t, void*), void* user, double* stats, char* err, int errlen) {
     Bpts* bp = (Bpts*)e;
@@ -100,6 +100,7 @@ int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, floa
             stats[0] = st.drafted; stats[1] = st.accepted; stats[2] = st.passes;
             stats[3] = st.prefill_ms; stats[4] = st.draft_ms; stats[5] = st.verify_ms; stats[6] = st.chain_hits;
             stats[7] = keep;
+            stats[8] = st.copy_passes; stats[9] = st.copy_accepted;  // X5 Track L 3
         }
         return r;
     } catch (const std::exception& ex) {

@@ -1,0 +1,18 @@
+POWER: tuned=m3-balanced EPP=performance (run: python3 research/x5/l1_d05_vram.py)
+hwtune: carthage-bpts qwen2.5-7b-bpts-gptq-had: caller  (OMP_* already set by the caller)
+hwtune: OpenMP settings were applied for ('carthage-bpts', 'qwen2.5-7b-bpts-gptq-had'); carthage qwen2.5-0.5b-rtn-w4g64 runs with them (one OpenMP runtime per process)
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/research/x5/l1_d05_vram.py", line 28, in <module>
+    small = native_dense.NativeDense(str(ROOT / "models/cbin/qwen2.5-0.5b-rtn-w4g64.cbin"), 2048)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 165, in __init__
+    self._lib = lib = _load(cbin)
+                      ^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 44, in _load
+    return _load_lib()
+           ^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 57, in _load_lib
+    require_current(LIB)
+  File "/home/anarchy/Dev/nvidia/runtime/lib_stamp.py", line 17, in require_current
+    raise RuntimeError(f"{lib}: {msg} - rebuild it with make (the served library must be the stamped build)")
+RuntimeError: /home/anarchy/Dev/nvidia/build/libcarthage_dense.so: source changed since the build: native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)

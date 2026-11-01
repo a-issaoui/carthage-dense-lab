@@ -32,6 +32,7 @@ struct BLayer {
 
 struct BptsStats {
     long drafted = 0, accepted = 0, passes = 0, emitted = 0, chain_hits = 0;  // chain_hits: passes drafted in advance
+    long copy_passes = 0, copy_accepted = 0;  // X5 Track L 3: passes whose drafts were copied from the context
     double draft_ms = 0, verify_ms = 0, verify_cpu_ms = 0, prefill_ms = 0;
 };
 
@@ -177,8 +178,15 @@ class BptsEngine {
     std::vector<int32_t> finish_chain();
     std::vector<float> chain_p_;       // finish_chain(): the chain's draft top-1 probabilities
     float draft_tau_ = 0.f;            // R7b(2): stop drafting after a token with top-1 p < tau (CARTHAGE_DRAFT_TAU, 0 = off)
+    // X5 Track L 3, exact copy drafts (opt-in): a pass whose context has an earlier repeat of its suffix (>= copy_min_
+    // tokens) verifies the tokens that followed it (<= copy_k_) instead of drafting on the planes
+    // default 3 since X5 (2026-11-01; paired A B B A on the 28 b1 trace prompts: code edit x1.92, agent x1.25, rag x1.14,
+    // math x1.04, chat x1.02, json x0.99; 336 / 336 requests token-identical): CARTHAGE_COPY_DRAFT=0 turns it off
+    int copy_k_ = 3, copy_min_ = 2;    // CARTHAGE_COPY_DRAFT (0 = off), CARTHAGE_COPY_MIN
+    bool copy_adapt_ = false;          // CARTHAGE_COPY_ADAPT: start at 3, double on full acceptance up to copy_k_
     void draft_gated(int32_t tok, int pos, int split, int n, std::vector<int32_t>& props, std::vector<float>& pp);
-    int speculate(int32_t cur, int max_new, int K, BptsStats& S, const std::function<bool(int32_t)>& emit);
+    int speculate(int32_t cur, int max_new, int K, BptsStats& S, const std::function<bool(int32_t)>& emit,
+                  const std::vector<int32_t>* prompt = nullptr);
     cudaEvent_t ev_quant_ = nullptr, ev_ready_[2] = {}, ev_free_[2] = {};
     std::vector<void*> dev_allocs_, pinned_allocs_;
     bool host_registered_ = false;

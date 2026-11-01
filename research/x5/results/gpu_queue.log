@@ -1105,3 +1105,86 @@ none
   "wall_s": 5.02,
 == 2026-11-01 07:32:04 queue 9 done | git 1ae46da | build/carthage-server=61d5991cec58 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=85bc62626e7f build/libcarthage_bpts.so=35a6ff52563b 
    driver/gpu: 610.57.04, 59, 1785 MHz, 6000 MHz, 21.24 W, P0 | load 1.03 1.97 3.59
+== 2026-11-01 08:16:16 specplain hybrid COPY_DRAFT=3 ADAPT=0 on l1_specplain_prompts | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 38, 300 MHz, 405 MHz, 3.26 W, P8 | load 0.53 1.35 2.09
+== audit 2026-11-01 08:16:57: tools/convert.py (Qwen2.5-0.5B RTN W4) was started outside the queue during queue 10's first specplain step and touched the GPU (~160 MiB via the Python engine) before failing with OOM: a competing GPU job, my error; the specplain step's result is checked for disturbance. Conversion moved into the next queue (convert.py needs CUDA).
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 08:18:51 specplain hybrid COPY_DRAFT=3 ADAPT=0 on l1_copy_cases | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 62, 1785 MHz, 6000 MHz, 22.09 W, P0 | load 9.35 4.90 3.33
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 08:25:33 specplain hybrid COPY_DRAFT=15 ADAPT=1 on l1_specplain_prompts | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.01 W, P0 | load 10.31 8.76 5.71
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 08:28:09 specplain hybrid COPY_DRAFT=15 ADAPT=1 on l1_copy_cases | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.07 W, P0 | load 11.17 9.78 6.58
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 08:34:53 7B tests (default path) | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.22 W, P0 | load 10.58 10.33 7.98
+   rc=0 4 passed in 76.85s (0:01:16)
+== 2026-11-01 08:36:12 copy bench block scr_s1 (COPY_DRAFT=0 ADAPT=0) | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.05 W, P0 | load 7.62 9.48 7.88
+   rc=0
+== 2026-11-01 08:39:15 copy bench block scr_h3 (COPY_DRAFT=3 ADAPT=0) | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.22 W, P0 | load 9.90 9.69 8.25
+   rc=0
+== 2026-11-01 08:42:02 copy bench block scr_a15 (COPY_DRAFT=15 ADAPT=1) | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.42 W, P0 | load 10.16 9.89 8.56
+   rc=0
+== 2026-11-01 08:44:52 copy bench block scr_s2 (COPY_DRAFT=0 ADAPT=0) | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 66, 1785 MHz, 6000 MHz, 22.34 W, P0 | load 10.05 9.90 8.79
+   rc=0
+scr_h3 {'agent': 1.249, 'chat': 1.022, 'code_edit': 1.946, 'json': 0.991, 'math': 1.045, 'rag': 1.148}
+scr_a15 {'agent': 1.215, 'chat': 1.008, 'code_edit': 1.898, 'json': 0.975, 'math': 1.003, 'rag': 1.097}
+   screen winner: scr_h3
+== 2026-11-01 08:47:55 copy bench block ab_s1 (COPY_DRAFT=0 ADAPT=0) | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 66, 1785 MHz, 6000 MHz, 22.35 W, P0 | load 9.99 9.91 8.99
+   rc=0
+== 2026-11-01 08:50:58 copy bench block ab_h2 (COPY_DRAFT=3 ADAPT=0) | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 66, 1785 MHz, 6000 MHz, 22.35 W, P0 | load 10.00 9.96 9.18
+   rc=0
+== 2026-11-01 08:53:45 copy bench block ab_h3 (COPY_DRAFT=3 ADAPT=0) | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 23.22 W, P0 | load 10.03 9.93 9.30
+   rc=0
+== 2026-11-01 08:56:32 copy bench block ab_s4 (COPY_DRAFT=0 ADAPT=0) | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 66, 1785 MHz, 6000 MHz, 22.36 W, P0 | load 10.07 10.01 9.44
+   rc=0
+== 2026-11-01 08:59:36 copy bench block ab_h5 (COPY_DRAFT=3 ADAPT=0) | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.45 W, P0 | load 9.97 9.93 9.51
+   rc=0
+== 2026-11-01 09:02:23 copy bench block ab_s6 (COPY_DRAFT=0 ADAPT=0) | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.35 W, P0 | load 10.04 10.00 9.61
+   rc=0
+== 2026-11-01 09:05:26 copy bench block ab_s7 (COPY_DRAFT=0 ADAPT=0) | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 66, 1785 MHz, 6000 MHz, 22.46 W, P0 | load 9.97 9.92 9.65
+   rc=0
+== 2026-11-01 09:08:29 copy bench block ab_h8 (COPY_DRAFT=3 ADAPT=0) | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 66, 1785 MHz, 6000 MHz, 23.01 W, P0 | load 9.30 9.83 9.68
+   rc=0
+336 requests; tokens != the recorded greedy output: 0
+agent      speedup per pair [1.245, 1.247, 1.252, 1.242] median x1.246 | copy passes 0.43 of all, 2.51 accepted per copy pass
+chat       speedup per pair [1.008, 1.016, 1.018, 1.018] median x1.017 | copy passes 0.08 of all, 0.54 accepted per copy pass
+code_edit  speedup per pair [1.915, 1.917, 1.959, 1.912] median x1.916 | copy passes 0.98 of all, 2.97 accepted per copy pass
+json       speedup per pair [0.985, 0.995, 0.992, 0.992] median x0.992 | copy passes 0.41 of all, 1.03 accepted per copy pass
+math       speedup per pair [1.03, 1.039, 1.04, 1.015] median x1.035 | copy passes 0.39 of all, 1.20 accepted per copy pass
+rag        speedup per pair [1.127, 1.131, 1.138, 1.143] median x1.135 | copy passes 0.45 of all, 1.75 accepted per copy pass
+GATE PASS
+== 2026-11-01 09:11:17 queue 10 done | git e08d110 | build/carthage-bpts=73255431e63e build/libcarthage_bpts.so=12cdc829ae67 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.12 W, P0 | load 9.99 9.93 9.75
+== 2026-11-01 09:11:19 convert Qwen2.5-0.5B RTN W4 g64 | git e08d110
+   rc=0 343995136 bytes
+== 2026-11-01 09:11:24 L1-D05 VRAM fit | git e08d110
+   rc=1 
+== 2026-11-01 09:11:26 queue 11 done | git e08d110
+== 2026-11-01 09:20:51 7B tests | git e08d110 | build/carthage-server=fec3392af579 build/libcarthage_dense.so=a986ca16d753 build/carthage-bpts=e157a421d422 build/libcarthage_bpts.so=78525800b824 
+   rc=0 4 passed in 75.64s (0:01:15)
+== 2026-11-01 09:22:09 specplain defaults (copy KC3) on l1_specplain_prompts | git e08d110 | build/carthage-server=fec3392af579 build/libcarthage_dense.so=a986ca16d753 build/carthage-bpts=e157a421d422 build/libcarthage_bpts.so=78525800b824 
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 09:24:43 specplain defaults (copy KC3) on l1_copy_cases | git e08d110 | build/carthage-server=fec3392af579 build/libcarthage_dense.so=a986ca16d753 build/carthage-bpts=e157a421d422 build/libcarthage_bpts.so=78525800b824 
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 09:31:26 regressions + served | git e08d110 | build/carthage-server=fec3392af579 build/libcarthage_dense.so=a986ca16d753 build/carthage-bpts=e157a421d422 build/libcarthage_bpts.so=78525800b824 
+   rc=1 1 failed, 162 passed in 257.26s (0:04:17)
+== 2026-11-01 09:35:46 EC1 validator | git e08d110 | build/carthage-server=fec3392af579 build/libcarthage_dense.so=a986ca16d753 build/carthage-bpts=e157a421d422 build/libcarthage_bpts.so=78525800b824 
+   rc=0 EC1 v1 VALIDATED: abc80d6b1a5e564d / sm_75 -> results/step5/ec1v1/validated_identity.json
+== 2026-11-01 09:48:32 L1-D05 VRAM fit | git e08d110 | build/carthage-server=fec3392af579 build/libcarthage_dense.so=a986ca16d753 build/carthage-bpts=e157a421d422 build/libcarthage_bpts.so=78525800b824 
+   rc=0 {"7b_lo0_mib": 3090, "with_0.5b_mib": 3476, "after_runs_mib": 3480, "cap_mib": 3400, "fits": false, "draft_ms_per_token_0.5b": 2.91}
+== 2026-11-01 09:48:39 queue 12 done | git e08d110 | build/carthage-server=fec3392af579 build/libcarthage_dense.so=a986ca16d753 build/carthage-bpts=e157a421d422 build/libcarthage_bpts.so=78525800b824 
