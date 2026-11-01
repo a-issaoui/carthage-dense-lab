@@ -339,3 +339,42 @@ config came from the historical sweep; llama.cpp itself is a newer build now), q
 historical perplexity / GSM8K records stand for the byte-identical artifact). Codex was not run on the port: the code
 is a verbatim copy of reviewed code plus pyright fixes in the binding.
 Next: L1-P placement planner, starting with its calculated ceiling from per-tensor costs (stop if under +5%).
+
+## Track L import queue (user, 2026-11-01): what the small-model engine has that the 7B (and larger) engine lacks
+
+The ported 7B engine (BPTS) has: exact self-speculation (3-bit planes as the draft), multi-user batching inside the
+engine (users x (K + 1) <= 16 rows per pass), basic sampling, a CLI session with opt-in 256-chunk prompt reuse
+(AG1-PC, previous prompt rows only). It lacks: a server, a C API beyond create / stream / eos, idle-time re-prefill
+(H03), copy drafts (P1) and predicted output, the batched runner, int8 KV, sampling options / logprobs.
+The rule for what transfers: on 7B every verification pass also runs the CPU residual of the uncached layers, whose
+cost grows with rows (the historical kernel falls off at about 7 rows); anything whose gain rests on wide verify
+passes being nearly free (16-row GEMV, long 16-token drafts) does not transfer; anything that removes whole passes,
+prompt rows or draft steps does.
+
+Order (each with its own gate; all exact unless stated):
+1. **7B serving surface**: chat templates, tokenizer, OpenAI endpoints, sampling options / logprobs through a 7B
+   backend for carthage-server (or a second binary). Gate: the served greedy answer == the engine's own stream; the
+   server test suite's parity cases pass on the 7B backend. Required for any agent use; no speed claim.
+2. **H03 on 7B** (with 1): a warm entry point built from the 7B engine's own kernel classes (GPU high planes, CPU
+   residual, 256-row prefill chunks), not the dense rule copied. Gate: warmed / reused turns bit-identical to a cold
+   prefill (tokens and logits, the EC1-style suite on the 7B), then turn-N TTFT on the s0c agent turns vs llama.cpp
+   (-ngl sweep, fa on / off, its prompt cache). Calculated only: today ~1-1.7 s per agent turn (300-550 re-prefilled
+   rows at ~3 ms/row) -> a few hundred ms (25-90 rows); prefill is not linear on 7B (CPU residual fixed costs per
+   chunk), so the gate is the measurement.
+3. **Copy drafts + predicted output on 7B**: P1 longest-suffix drafts as a second draft source, used when a long
+   match exists (a free draft that skips the 3-bit draft steps), capped at the rows the CPU residual handles well.
+   First a CPU replay of the recorded code_edit / agent / json traces with the 7B per-pass cost model (draft steps,
+   verify rows, CPU residual per row count). Gate: replayed tokens per unit cost >= 1.15x over self-draft alone on
+   code_edit or agent, else stop; then measured decode and exactness (== plain).
+4. **Batched independent jobs on 7B** (F3 runner; also the cost half of best-of-8): expose generate_multi through the
+   API / runner. Gate: per-user tokens == solo generate(); aggregate tok/s vs llama.cpp -np N at the same cap. The
+   CPU residual grows with rows, so the 1.5B multiple (3.2-3.6x llama.cpp -np 16) is not assumed.
+5. **int8 KV with the placement planner (L1-P)**: KV at 2k context is ~117 MB fp16 (~3 low-plane layers); int8 frees
+   cache room or context under the 3,400 MiB cap. int8 KV changes numerics: a tier with the perplexity / GSM8K D
+   gates. Only if L1-P step 0 shows the low-plane cache lever is worth having (+5%).
+6. **Long context (4k-32k) on 7B**: KV placement by the planner; the matrix row "long context" for both engines.
+Not imported: F1 (rejected), 16-row verify / GEMV work, lm_head and attention micro-optimisations (a small share of a
+7B pass dominated by CPU residual and PCIe).
+Larger models (e.g. 14B): the same design with more planes in RAM; even the 3 high planes of a 14B exceed 4 GB, so RAM
+bandwidth (14.5-21 GB/s here) sets the speed. Needs a converter for the artifact; a planner job after the 7B results.
+Supersedes the order after L1: L1-P step 0 (running) -> 1 + 2 -> 3 (replay first) -> 4 -> 5 with L1-P -> 6.
