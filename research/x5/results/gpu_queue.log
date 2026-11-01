@@ -1350,3 +1350,18 @@ GATE FAIL
     llama_faon_replay_of_carthage {'tasks': 6, 'requests': 14, 'model_s': 43.32}
 == 2026-11-01 12:23:42 queue 16 done | git 66f48f3 + server OMP fix | build/carthage-server=5bd6d2f3e6d5 build/libcarthage_bpts.so=d9640085eb65 
    driver/gpu: 610.57.04, 62, 1785 MHz, 6000 MHz, 21.40 W, P0 | load 7.31 6.22 5.66
+== 2026-11-01 12:48:40 server + regression tests | git 965e6c4 + CR1 | build/carthage-server=2b6c968b9147 build/libcarthage_bpts.so=7bcc22c8d45a 
+   driver/gpu: 610.57.04, 43, 300 MHz, 405 MHz, 3.30 W, P8 | load 1.20 2.61 2.88
+   rc=0 163 passed in 183.80s (0:03:03)
+== 2026-11-01 12:51:46 agent benchmark 7B (CR1) | git 965e6c4 + CR1 | build/carthage-server=2b6c968b9147 build/libcarthage_bpts.so=7bcc22c8d45a 
+   driver/gpu: 610.57.04, 60, 1785 MHz, 6000 MHz, 22.11 W, P0 | load 3.84 3.06 2.98
+   rc=0
+    carthage_live_r0 {'tasks': 6, 'success': 4, 'wall_s': 18.25, 'model_s': 18.24, 'turns': 14, 'completion_tokens': 240}
+    carthage_live_r1 {'tasks': 6, 'success': 4, 'wall_s': 18.3, 'model_s': 18.3, 'turns': 14, 'completion_tokens': 240}
+    carthage_replay_of_llama {'tasks': 6, 'requests': 13, 'model_s': 16.48}
+    carthage_reuse512_r0 {'tasks': 6, 'success': 4, 'wall_s': 21.83, 'model_s': 21.82, 'turns': 14, 'completion_tokens': 240}
+    carthage_reuse512_r1 {'tasks': 6, 'success': 4, 'wall_s': 21.9, 'model_s': 21.89, 'turns': 14, 'completion_tokens': 240}
+    llama_faon_live {'tasks': 6, 'success': 4, 'wall_s': 43.26, 'model_s': 43.25, 'turns': 13, 'completion_tokens': 224}
+    llama_faon_replay_of_carthage {'tasks': 6, 'requests': 14, 'model_s': 43.42}
+== 2026-11-01 12:55:05 queue 17 done | git 965e6c4 + CR1 | build/carthage-server=2b6c968b9147 build/libcarthage_bpts.so=7bcc22c8d45a 
+   driver/gpu: 610.57.04, 60, 1785 MHz, 6000 MHz, 21.35 W, P0 | load 5.11 4.25 3.50

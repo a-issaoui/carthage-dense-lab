@@ -11,8 +11,8 @@
 //   holds this executable's sha256, else 512). --warm (X5 H03, needs --reuse): after a single-choice request,
 //   when no request arrives within --warm-delay-ms (default 200), re-prefill its prompt + answer so the next turn
 //   prefills only its new tail (a request arriving during the warm waits for that prefill). --bpts [--bpts-k 3] [--lo-cache-mb 240]: CBIN is a 7B BPTS artifact (GPU
-//   high planes + CPU residual, exact self-speculation); greedy and temperature / top_p only; --reuse on it means whole
-//   256-row prefill chunks (the AG1-PC rule). --lookup K [--lookup-ngram N]: exact prompt-lookup drafts for plain greedy
+//   high planes + CPU residual, exact self-speculation); greedy and temperature / top_p only; --reuse 64 on it means
+//   class-preserving reuse (X5 CR1), any other value whole 256-row prefill chunks (the AG1-PC rule). --lookup K [--lookup-ngram N]: exact prompt-lookup drafts for plain greedy
 //   requests (K drafts per pass, -K adaptive up to K; ngram 0 = the longest earlier repeat of the suffix: X5 P1 is
 //   --lookup -16 --lookup-ngram 0); the tokens are plain greedy's (tests/test_dense_lookup.py). Chat requests warm the history as the next request's template will
 //   render it (H03-T: messages + the answer + a following user turn, cut before that turn's content).
@@ -1554,7 +1554,9 @@ int main(int argc, char** argv) {
             if (!b->e) usage((std::string("engine: ") + err).c_str());
             b->K = bpts_k;
             b->vocab = cbpts_vocab(b->e);
-            if (cbpts_set_reuse(b->e, reuse ? 1 : 0) != 0) usage("engine: set_reuse failed");
+            // --reuse 64: class-preserving reuse (X5 CR1, tests/test_bpts_reuse_cr1.py: bit-exact to fresh at every
+            // tested reuse point); any other non-zero value: whole 256-row chunks
+            if (cbpts_set_reuse(b->e, reuse == 64 ? 2 : reuse ? 1 : 0) != 0) usage("engine: set_reuse failed");
             if (reuse) srv->metrics.reused = 0;
             b->max_len = cfg.max_len;
             srv->eng = std::move(b);

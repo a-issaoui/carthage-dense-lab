@@ -4,8 +4,8 @@ llama-server with its best agent-class step-0a speculation (--spec-type ngram-si
 prompt cache on (default). Live runs for each, then each engine replays the other's recorded request sequence.
 
   python3 tools/measuring_lock.py run -- python3 research/x5/agent_run.py 1.5b OUTDIR
-7b (X5 Track L 3): Carthage --bpts (the 7B BPTS engine: copy drafts on by default; --reuse 512 = whole 256-row
-chunks; --warm) at max_len 2048, with a copy-drafts-off control (CARTHAGE_COPY_DRAFT=0); llama.cpp at its 7B tuned
+7b (X5 Track L 3): Carthage --bpts (the 7B BPTS engine: copy drafts on by default; --reuse 64 = class-preserving
+reuse, CR1; --warm) at max_len 2048, with a whole-chunk reuse control (--reuse 512); llama.cpp at its 7B tuned
 config (fa on, -ngl 20, 6 threads) + ngram-simple, context 2048 for both:
   python3 tools/measuring_lock.py run -- python3 research/x5/agent_run.py 7b OUTDIR
 """
@@ -45,7 +45,7 @@ def wait(url, proc, secs=300):
 
 
 FLAGS = ["--reuse", "64", "--warm", "--lookup", "-16", "--lookup-ngram", "0"]  # the full config; ablations override
-FLAGS7 = ["--bpts", "--reuse", "512", "--warm"]
+FLAGS7 = ["--bpts", "--reuse", "64", "--warm"]  # 64: class-preserving reuse (CR1)
 ENV7 = {"CARTHAGE_LO_CACHE_MB": "240", "CARTHAGE_DRAFT_TAU": "0.4", "OMP_WAIT_POLICY": "ACTIVE", "OMP_NUM_THREADS": "10"}
 G7 = "/models/carthage-archive/gguf/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf"
 
@@ -138,7 +138,7 @@ def main7(outdir):
     o.mkdir(parents=True, exist_ok=True)
     for rep in range(2):
         carthage("7b", o / f"carthage_live_r{rep}.jsonl")
-        carthage("7b", o / f"carthage_nocopy_r{rep}.jsonl", env={"CARTHAGE_COPY_DRAFT": "0"})
+        carthage("7b", o / f"carthage_reuse512_r{rep}.jsonl", flags=["--bpts", "--reuse", "512", "--warm"])
     llamacpp("7b", o / "llama_faon_live.jsonl", "on")
     llamacpp("7b", o / "llama_faon_replay_of_carthage.jsonl", "on", replay=o / "carthage_live_r0.jsonl")
     carthage("7b", o / "carthage_replay_of_llama.jsonl", replay=o / "llama_faon_live.jsonl")

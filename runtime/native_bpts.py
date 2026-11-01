@@ -160,9 +160,10 @@ class NativeBpts:
                 "copy_passes", "copy_accepted")
         return n, {k: stats[i] for i, k in enumerate(keys)}
 
-    def set_reuse(self, on: bool) -> None:
-        """X5: reuse the previous prompt's prefilled rows (whole 256-row chunks: the AG1-PC rule). Off by default."""
-        if self._lib.cbpts_set_reuse(self._h, 1 if on else 0) != 0:
+    def set_reuse(self, on: "bool | int") -> None:
+        """X5: reuse the previous prompt's prefilled rows: True / 1 whole 256-row chunks (the AG1-PC rule), 2 the
+        class-preserving rule (CR1, research), False / 0 off (the default)."""
+        if self._lib.cbpts_set_reuse(self._h, 2 if on == 2 else 1 if on else 0) != 0:
             raise RuntimeError("native BPTS engine: set_reuse failed")
 
     def warm(self, ids: List[int]) -> int:

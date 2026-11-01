@@ -14,22 +14,46 @@ namespace {
 // The handle: the engine plus the X5 prompt-reuse state (AG1-PC "prompt" rule, PREREG_AG1PC: 36 / 36 bit-exact).
 struct Bpts {
     carthage::BptsEngine eng;
-    bool reuse = false;             // reuse the previous prompt's prefilled rows (whole PREFILL_CHUNKs only)
+    int reuse = 0;                  // reuse the previous prompt's prefilled rows: 0 off, 1 whole PREFILL_CHUNKs (AG1-PC),
+                                    // 2 class-preserving (X5 CR1, research until its gate passes)
+    int gemm_rows = 0;              // prev's leading rows all computed by a GEMM-class prefill chunk (CR1)
     bool valid = false;             // prev's rows [0, prev.size()) hold a prefill's KV (no decode-written row)
     std::vector<int32_t> prev;      // the last prefilled ids (a request's prompt, or a warmed prompt + answer)
     std::vector<float> last_prefill;  // TEST ONLY: the last stream's prefill logits (cbpts_last_prefill_logits)
     Bpts(const char* path, int max_len, double lo) : eng(path, max_len, 0, lo) {}
 };
 
-// Reused rows for ids (n): the longest common prefix with prev, below the KV length and n, rounded down to a whole
-// PREFILL_CHUNK: every reused row was computed in a full chunk and the new prefill starts on a chunk boundary of a
-// fresh prefill, so every row meets the same kernel class as in a fresh prefill (an unaligned boundary changed tokens).
+constexpr int PC = carthage::BptsEngine::PREFILL_CHUNK, GR = carthage::BptsEngine::PREFILL_GEMV_ROWS;
+
+// Reused rows for ids (n): the longest common prefix with prev, below the KV length and n, then
+// mode 1: rounded down to a whole PREFILL_CHUNK: every reused row was computed in a full chunk and the new prefill starts
+//   on a chunk boundary of a fresh prefill, so every row meets the same kernel class as in a fresh prefill (an
+//   unaligned boundary changed tokens: a short tail ran on GEMV where the fresh prefill ran GEMM);
+// mode 2 (CR1): the largest keep at or below it whose first re-prefilled chunk (up to the next absolute chunk boundary,
+//   prefill() chunks on them) has > GR rows or starts on a boundary; later chunks are a fresh prefill's own. Every row
+//   then meets a fresh prefill's kernel class (GEMM rows do not depend on the chunk's other rows: one qgemm2 kernel
+//   for every M > 16, no split-K; norms, quantize, RoPE and attention are per row), and only rows computed by a
+//   GEMM-class chunk are reused (gemm_rows).
 int keep_for(const Bpts& b, const int32_t* ids, int n) {
     if (!b.reuse || !b.valid) return 0;
     int lcp = 0;
-    const int lim = std::min({(int)b.prev.size(), b.eng.seq_len(), n - 1});
+    int lim = std::min({(int)b.prev.size(), b.eng.seq_len(), n - 1});
+    if (b.reuse == 2) lim = std::min(lim, b.gemm_rows);
     while (lcp < lim && b.prev[lcp] == ids[lcp]) ++lcp;
-    return lcp / carthage::BptsEngine::PREFILL_CHUNK * carthage::BptsEngine::PREFILL_CHUNK;
+    if (b.reuse == 1) return lcp / PC * PC;
+    const int j = lcp / PC * PC, e = std::min(j + PC, n);
+    return lcp != j && e - lcp <= GR ? std::max(j, e - (GR + 1)) : lcp;
+}
+
+// After prefilling rows [k, n) (prefill()'s absolute chunks) on reused rows that are all GEMM-class: the first row of a
+// chunk of <= GR rows (a GEMV chunk), or n.
+int gemm_prefix(int k, int n) {
+    for (int pos = k; pos < n;) {
+        const int S = std::min(PC - pos % PC, n - pos);
+        if (S <= GR) return pos;
+        pos += S;
+    }
+    return n;
 }
 
 void set_err(char* err, int errlen, const char* m) {
@@ -64,11 +88,11 @@ int cbpts_set_stream_layers(void* e, int n) {
 
 void cbpts_destroy(void* e) { delete (Bpts*)e; }
 
-// X5: prompt reuse on (1) / off (0, default: every request resets, the certified path). Any change invalidates.
+// X5: prompt reuse 0 off (default: every request resets, the certified path) / 1 whole chunks / 2 class-preserving (CR1). Any change invalidates.
 int cbpts_set_reuse(void* e, int on) {
-    if (!e || (on != 0 && on != 1)) return -1;
+    if (!e || on < 0 || on > 2) return -1;
     Bpts& b = *(Bpts*)e;
-    b.reuse = on == 1;
+    b.reuse = on;
     b.valid = false;
     return 0;
 }
@@ -94,7 +118,8 @@ int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, floa
         b.eng.prefill_logits_out = nullptr;
         if (n > 0) {  // rows [0, n) now hold this prompt's prefill (decode rows sit above n, never reused)
             b.prev.assign(prompt, prompt + n);
-            b.valid = b.reuse;
+            b.gemm_rows = gemm_prefix(keep, n);
+            b.valid = b.reuse != 0;
         }
         if (stats) {
             stats[0] = st.drafted; stats[1] = st.accepted; stats[2] = st.passes;
@@ -125,6 +150,7 @@ int cbpts_warm(void* e, const int32_t* ids, int n, char* err, int errlen) {
         if (keep == 0) b.eng.reset(); else b.eng.rollback(keep);
         b.eng.prefill(std::vector<int32_t>(ids + keep, ids + n));  // returns its logits: the GPU work is complete
         b.prev.assign(ids, ids + n);
+        b.gemm_rows = gemm_prefix(keep, n);
         b.valid = true;
         return keep;
     } catch (const std::exception& ex) {

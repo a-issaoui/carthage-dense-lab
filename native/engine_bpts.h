@@ -64,7 +64,8 @@ class BptsEngine {
     BptsEngine(const BptsEngine&) = delete;
     BptsEngine& operator=(const BptsEngine&) = delete;
 
-    static constexpr int PREFILL_CHUNK = 256;  // rows per prefill chunk; chunks start at prefill()'s first position
+    static constexpr int PREFILL_CHUNK = 256;  // rows per prefill chunk; chunks end on absolute multiples of it (CR1)
+    static constexpr int PREFILL_GEMV_ROWS = 16;  // launch_qlinear runs a chunk of <= 16 rows on GEMV (GEMV_MAXM), else GEMM
     int vocab() const { return V_; }
     int seq_len() const { return len_; }
     void reset() { len_ = 0; }
