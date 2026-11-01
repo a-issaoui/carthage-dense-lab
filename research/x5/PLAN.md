@@ -890,3 +890,17 @@ gpu_queue.log 04:3x), MEASURED, per step (median):
   carthage-server gains --lookup K --lookup-ngram N (P1 in the server; served test added). Queued as queue 5 (1.5B,
   3B). Limits: replay matches prompts and max_tokens, not stopping points (an engine may stop earlier at EOS); 6 tasks
   is a first set, the success column is model quality and is reported, not used as speed.
+
+**Register updates (2026-11-01 night, supersede the rows above):** S1 H03-T: DONE (pass). L-PS (pipelined drafting
+as written) and early drafting at depth 2: CLOSED on this build (-1.6%, quiet A/B; default now depth 0).
+Branches-as-rows (SSD): CLOSED under branch admission (the GPU is saturated by a depth-2 chain: 0.2 ms idle per
+pass). L-SMP (capped draft grid): ACTIVE, screen queued (queue 4). L-QW: superseded by L-SMP. S3: NO-GO [C, exact
+ceiling +14% < +15% gate]. S5: NO-GO (overhead 3.3% < 10%). D1 (1.5B PA2 for group-6 GQA, numerics tier, ~2x cold
+long-context prefill [C]): DECISION. Track L 1 + 2 (7B reuse / warm + server backend): built, gates queued (queue 4).
+Agent benchmark: built, queued (queue 5). Tracer: DONE (dense + BPTS + server; on / off test passed).
+- **X-DET: 10 recorded clean runs, gate met.** Runs 1-5 (01:51-02:40, build 954e22b6 era) and replacement runs 1-5
+  (04:55-05:44, tracer build abc80d6b) of tests/test_ec1v1_reuse.py, each 18 / 18, no forensics record written; run 6
+  is recorded as lost (not counted); two batches recorded as not run (refused by the library-stamp guard). The one-off
+  3B cold-prefill logit difference was not reproduced in 576 cold repeats and 10 + 3 full suite runs; it stays an open,
+  unexplained observation (the forensics capture remains on), and exactness claims stay scoped to the recorded
+  suites.
