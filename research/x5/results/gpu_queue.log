@@ -1545,3 +1545,32 @@ GATE FAIL
 == 2026-11-01 18:36:02 lint | git 95cb59f + P3 r2 | build/carthage-server=943f6049c558 build/libcarthage_bpts.so=942cacbaea2f 
    rc=2
 == 2026-11-01 18:39:46 queue 25 done | git 95cb59f + P3 r2 | build/carthage-server=943f6049c558 build/libcarthage_bpts.so=942cacbaea2f 
+== 2026-11-01 19:03:27 long-context step 0 | git f86dfb2 | build/libcarthage_bpts.so=b3c814cc1783 
+   rc=1
+    carthage_len2048_lo240   prompt   512  mem  3384 MiB  prefill   1.27 s ( 403.5 tok/s)  decode  33.97 tok/s
+    carthage_len2048_lo240   prompt  1024  mem  3384 MiB  prefill   2.79 s ( 366.6 tok/s)  decode  30.83 tok/s
+    carthage_len2048_lo240   prompt  1900  mem  3384 MiB  prefill   6.04 s ( 314.7 tok/s)  decode  30.55 tok/s
+    carthage_len4096_lo120   prompt   512  mem  3362 MiB  prefill   1.36 s ( 376.7 tok/s)  decode  32.50 tok/s
+    carthage_len4096_lo120   prompt  1024  mem  3362 MiB  prefill   2.94 s ( 348.1 tok/s)  decode  28.43 tok/s
+    carthage_len4096_lo120   prompt  1900  mem  3362 MiB  prefill   6.24 s ( 304.5 tok/s)  decode  29.35 tok/s
+    carthage_len4096_lo120   prompt  3000  mem  3362 MiB  prefill  11.17 s ( 268.6 tok/s)  decode  28.33 tok/s
+    carthage_len4096_lo120   prompt  3900  mem  3362 MiB  prefill  16.05 s ( 243.0 tok/s)  decode  24.03 tok/s
+== 2026-11-01 19:05:00 queue 26 done | git f86dfb2 | build/libcarthage_bpts.so=b3c814cc1783 
+== 2026-11-01 19:24:38 long context 6144 | git f86dfb2 + L4 | build/libcarthage_bpts.so=4d95bb4cafbe build/carthage-bpts=4fb1bad87bc7 
+   rc=0
+    carthage_len6144_lo0     prompt  1900  mem  3342 MiB  prefill   6.27 s ( 302.9 tok/s)  decode  20.09 tok/s
+    carthage_len6144_lo0     prompt  3900  mem  3342 MiB  prefill  16.09 s ( 242.4 tok/s)  decode  23.56 tok/s
+    carthage_len6144_lo0     prompt  5900  mem  3342 MiB  prefill  29.31 s ( 201.3 tok/s)  decode  22.15 tok/s
+    llama_ctx6144_ngl18      prompt  1900  mem  3236 MiB  prefill  22.13 s (  85.8 tok/s)  decode   8.42 tok/s
+    llama_ctx6144_ngl18      prompt  3900  mem  3236 MiB  prefill  48.09 s (  81.1 tok/s)  decode   7.34 tok/s
+    llama_ctx6144_ngl18      prompt  5900  mem  3236 MiB  prefill  77.03 s (  76.6 tok/s)  decode   6.18 tok/s
+    llama_ctx6144_ngl16      prompt  1900  mem  2944 MiB  prefill  22.34 s (  85.1 tok/s)  decode   7.47 tok/s
+    llama_ctx6144_ngl16      prompt  3900  mem  2944 MiB  prefill  48.55 s (  80.3 tok/s)  decode   6.56 tok/s
+    llama_ctx6144_ngl16      prompt  5900  mem  2944 MiB  prefill  77.68 s (  75.9 tok/s)  decode   5.30 tok/s
+== 2026-11-01 19:32:53 7B tests (native, long, batch, reuse) | git f86dfb2 + L4 | build/libcarthage_bpts.so=4d95bb4cafbe build/carthage-bpts=4fb1bad87bc7 
+   rc=0 33 passed in 315.06s (0:05:15)
+== 2026-11-01 19:38:10 specplain defaults on l1_specplain_prompts | git f86dfb2 + L4 | build/libcarthage_bpts.so=4d95bb4cafbe build/carthage-bpts=4fb1bad87bc7 
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 19:40:40 lint | git f86dfb2 + L4 | build/libcarthage_bpts.so=4d95bb4cafbe build/carthage-bpts=4fb1bad87bc7 
+   rc=0
+== 2026-11-01 19:45:04 queue 27 done | git f86dfb2 + L4 | build/libcarthage_bpts.so=4d95bb4cafbe build/carthage-bpts=4fb1bad87bc7 

@@ -249,7 +249,34 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     head_o_ = (const __half*)P("lm_head.offsets"); final_norm_ = (const __half*)P("final_norm");
     rope_cos_ = (const __half*)P("rope_cos"); rope_sin_ = (const __half*)P("rope_sin");
     embed_ = (const __half*)P("embed");
-    if (max_len_ > T["rope_cos"]["shape"][0].i()) throw std::runtime_error("max_len exceeds the RoPE table");
+    if (max_len_ > T["rope_cos"]["shape"][0].i()) {  // X5 L4: a longer table from tools/rope_extend.py, or refuse
+        const char* rp = getenv("CARTHAGE_ROPE_TABLE");
+        if (!rp) throw std::runtime_error("max_len exceeds the RoPE table (CARTHAGE_ROPE_TABLE: tools/rope_extend.py)");
+        const size_t n0 = (size_t)T["rope_cos"]["shape"][0].i(), d = (size_t)D_;
+        FILE* f = fopen(rp, "rb");
+        if (!f) throw std::runtime_error(std::string("CARTHAGE_ROPE_TABLE: cannot open ") + rp);
+        char magic[8];
+        uint64_t hd[3];
+        const bool ok_head = fread(magic, 1, 8, f) == 8 && memcmp(magic, "ROPEX001", 8) == 0 && fread(hd, 8, 3, f) == 3;
+        if (!ok_head || hd[0] < (uint64_t)max_len_ || hd[0] > (1u << 20) || hd[1] != d || hd[2] != n0) {  // rows bounded
+            fclose(f);
+            throw std::runtime_error("CARTHAGE_ROPE_TABLE: not an extension of this model's table to max_len");
+        }
+        std::vector<__half> tc(hd[0] * d), ts(hd[0] * d), b0(n0 * d), b1(n0 * d);
+        const bool ok = fread(tc.data(), 2, tc.size(), f) == tc.size() && fread(ts.data(), 2, ts.size(), f) == ts.size();
+        fclose(f);
+        if (!ok) throw std::runtime_error("CARTHAGE_ROPE_TABLE: truncated");
+        CK(cudaMemcpy(b0.data(), rope_cos_, b0.size() * 2, cudaMemcpyDeviceToHost));
+        CK(cudaMemcpy(b1.data(), rope_sin_, b1.size() * 2, cudaMemcpyDeviceToHost));
+        if (memcmp(b0.data(), tc.data(), b0.size() * 2) || memcmp(b1.data(), ts.data(), b1.size() * 2))
+            throw std::runtime_error("CARTHAGE_ROPE_TABLE: its first rows differ from the model's table (refused)");
+        __half* dc = (__half*)dmalloc(tc.size() * 2);
+        __half* ds = (__half*)dmalloc(ts.size() * 2);
+        CK(cudaMemcpy(dc, tc.data(), tc.size() * 2, cudaMemcpyHostToDevice));
+        CK(cudaMemcpy(ds, ts.data(), ts.size() * 2, cudaMemcpyHostToDevice));
+        rope_cos_ = dc;
+        rope_sin_ = ds;
+    }
     const size_t kvn = (size_t)KVH_ * max_len_ * D_;
     for (int i = 0; i < L_; ++i) {  // [slots, KVH, max_len, D] per layer
         kc_.push_back((__half*)dmalloc(kvn * nslots_ * 2));
