@@ -23,7 +23,10 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | --- | --- | --- | --- |
 | `CARTHAGE_AS1` | `1` | split long-context one-row decode attention (pos >= 1024), byte-identical; 0 disables | `native/engine.h` |
 | `CARTHAGE_ATT_QFUSE` | `1` | one-row decode attention + O-projection quantizer in one launch | `native/engine.h` |
+| `CARTHAGE_BATCH_DRAFT` | `1` | 7B: batched drafting of several users' chains in one draft pass (=0: per-user chains, A/B) | `native/engine_bpts.cu` |
 | `CARTHAGE_CACHECFG` | `1` | CS2: the one-row decode kernels prefer the larger shared-memory carveout (byte-identical; decode +0.5% at 128-512 context); 0 = driver default, A/B only | `kernels/carthage_carveout.cuh` |
+| `CARTHAGE_COPY_DRAFT` | `3` | 7B exact copy drafts (X5 Track L 3): up to this many tokens of an earlier repeat of the suffix (0 = off) | `native/engine_bpts.cu` |
+| `CARTHAGE_DRAFT_ATTN` | `` | 7B draft attention: O18a GQA split-context kernel by default; old = the previous kernel (A/B) | `native/engine_bpts.cu` |
 | `CARTHAGE_F2` | `abc` | small fusions: a = silu_mul+quant, b = residual add + next norm, c = q/k norm + RoPE; 0 = none | `native/engine.h` |
 | `CARTHAGE_FUSE_NQ` | `1` | RMSNorm + activation quantization in one launch | `native/engine.h` |
 | `CARTHAGE_GEMV` | `2` | GEMV generation: 1 = original one-column kernel (disables pair/fused paths), 2 = default, 4 = NC4 for 4 < M <= 8 | `kernels/carthage_qlinear.cu` |
@@ -32,12 +35,17 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | `CARTHAGE_KV1` | `1` | permuted KV-cache row layout (one vector load per lane) | `native/engine.h` |
 | `CARTHAGE_NQ1` | `1` | register add + RMSNorm + quantize kernel | `native/engine.h` |
 | `CARTHAGE_NQ_ILV` | `1` | NQ1 with interleaved chunk quantizations | `native/engine.h` |
+| `CARTHAGE_O18B` | `1` | 7B verify: multi-row attention sharing each K / V load (O18b, byte-identical; =0 off) | `native/engine_bpts.cu` |
 | `CARTHAGE_PA1` | `1` | row-tiled prefill attention (> 16 rows, no window) | `native/engine.h` |
 | `CARTHAGE_PA2` | `1` | tiled (flash) causal prefill attention for single-slot prompt chunks, tier 2; 0 = PA1 (reports/CLAUDE_PREFILL_TTFT_PROFILE.md) | `native/engine.h` |
+| `CARTHAGE_PF_OVERLAP` | `1` | 7B prefill: low-plane H2D copies one linear ahead on their own stream (X5 PF-OV; =0 serial, A/B) | `native/engine_bpts.cu` |
 | `CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD` | `1` | skip the discarded vocabulary head of non-final prefill chunks | `native/engine.h` |
 | `CARTHAGE_QGEMM2` | `1` | 128x64-tile prefill GEMM (else the original qgemm) | `kernels/carthage_qlinear.cu` |
+| `CARTHAGE_QGEMM_T64` | `1` | qgemm2: 64-row tiles for a pass's last <= 64 rows (X5 PF-T64; =0 one 128-tile launch, A/B) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_QUANT` | `warp` | activation quantizer: warp (default) or row (A/B only; disables ATT_QFUSE) | `kernels/carthage_qlinear.cu`, `native/engine.h` |
 | `CARTHAGE_TRI1` | `1` | q + k + v projections in one launch | `kernels/carthage_qlinear.cu` |
+| `CARTHAGE_V1` | `1` | 7B verify: argmax on the device, only token ids back (V1; =0 copies the logits, A/B) | `native/engine_bpts.h` |
+| `CARTHAGE_ZERO_COPY` | `1` | 7B: the combine reads the CPU residual from pinned host memory (=0 copies it, A/B) | `native/engine_bpts.cu` |
 
 ## candidate
 
@@ -45,6 +53,7 @@ opt-in path awaiting its quality or performance gate
 
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
+| `CARTHAGE_BATCH_PIECE` | `0` | 7B batching (X5 P3b): a joining prompt prefills this many rows between rounds (17..4096; 0 = all at once) | `native/capi_bpts.cpp` |
 | `CARTHAGE_DT1` | `1` | tiled GQA one-row decode attention for the KV8 cache (active only with CARTHAGE_KV8=1; tier 2, gated with KV8); 0 -> the per-position KV8 kernel | `native/engine.h` |
 | `CARTHAGE_KV8` | `0` | INT8 KV cache, one fp16 scale per 32 stored values (tier 2): decode x0.98 at ctx 128, x1.04 at 1K, x1.13 at 2K, x1.27 at 4K, -18% VRAM at 4K; passes NLL / task / perplexity / long-context gates but FAILS GSM8K (-3.4 pts, CI [-6.4, -0.4]); see reports/CLAUDE_DECODE_PROFILE.md sections 4 and 4.7 | `native/engine.h` |
 
@@ -54,9 +63,14 @@ opt-in research path kept for reproduction; not byte-identical or not a measured
 
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
+| `CARTHAGE_COPY_ADAPT` | `0` | 7B copy drafts (X5 Track L 3): adaptive length, doubling on full acceptance (lost to fixed KC3) | `native/engine_bpts.cu` |
+| `CARTHAGE_COPY_MIN` | `2` | 7B copy drafts: the shortest suffix match used (tokens) | `native/engine_bpts.cu` |
 | `CARTHAGE_KV8_SIM` | `0` | k / v / kv: round the new K and / or V rows of the FP16 cache through KV8's quantiser in place (attributes KV8's quality loss to K or V); needs CARTHAGE_KV8 off | `native/engine.h` |
 | `CARTHAGE_O19` | `0` | split long-context decode attention (G >= 4, pos >= 1024); not byte-identical | `native/engine.h` |
 | `CARTHAGE_O20` | `0` | MLA long-context decode attention; not byte-identical | `native/engine.h` |
+| `CARTHAGE_PIPELINE` | `0` | 7B draft steps run during each verification (pipelined drafting; 0 = off, the default since X5) | `native/engine_bpts.cu` |
+| `CARTHAGE_STREAM_LAYERS` | `0` | 7B PCIe tier: stream this many non-cached layers' low planes into VRAM per verification | `native/bpts_main.cpp` |
+| `CARTHAGE_X5_VATT` | `0` | dense research/x5: verify attention over (KV head, stream, pairs) | `native/engine.h` |
 
 ## moe
 
@@ -80,11 +94,16 @@ deployment setting of the C ABI, CLI or wrapper
 
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
+| `CARTHAGE_BATCH_K` | `3,1,1,0` | 7B batching handle (X5 P3): the rounds' draft depth K by active users 1, 2, 3, 4+ | `native/capi_bpts.cpp` |
 | `CARTHAGE_DENSE_LIB` | `build/libcarthage_dense.so` | library path override for runtime/native_dense.py (mutant tests) | `runtime/native_dense.py` |
 | `CARTHAGE_DENSE_PREFILL_CHUNK` | `512` | C ABI prefill chunk (16 = row-wise kernels only) | `native/capi_dense.cpp` |
+| `CARTHAGE_DRAFT_TAU` | `0` | 7B confidence-gated draft length (R7b): stop drafting below this probability (served 0.4); exact | `native/engine_bpts.cu` |
 | `CARTHAGE_FORCE_IR` | `0` | Python reference engine: route a natively supported architecture through the IR path | `runtime/engine.py` |
 | `CARTHAGE_HWTUNE` | `` | CLI OpenMP tuning entry override | `native/hwtune.h` |
+| `CARTHAGE_LO_CACHE_MB` | `240` | 7B: VRAM for caching whole layers' low planes (certified 240; fewer MB = more CPU residual) | `native/bpts_main.cpp`, `runtime/native_bpts.py` |
 | `CARTHAGE_OMP_REEXEC` | `` | CLI internal: re-exec guard after applying OpenMP settings | `native/hwtune.h` |
+| `CARTHAGE_PREFIX_REUSE` | `off` | carthage-bpts session: AG1-PC prompt reuse (off | prompt | full; full is not exact) | `native/bpts_main.cpp` |
+| `CARTHAGE_ROPE_TABLE` | `` | 7B: an extended RoPE table (tools/rope_extend.py) for max_len beyond the stored table (X5 L4) | `native/engine_bpts.cu` |
 
 ## debug
 
@@ -98,7 +117,9 @@ forensic tracing, dumps or diagnostics; synchronizes, never for timing
 | `CARTHAGE_PASS_DETAIL` | `` | batchprof per-pass detail | `native/carthage_native.cpp` |
 | `CARTHAGE_QUANT_DUMP` | `` | binary dump of MLP activation quantizations | `native/engine_load.cu` |
 | `CARTHAGE_ROUTE_DUMP` | `` | MoE routing dump path | `native/carthage_native.cpp` |
+| `CARTHAGE_SESSION_DEBUG` | `` | carthage-bpts session: directory for per-request prefill logits dumps (AG1-PC forensics) | `native/bpts_main.cpp` |
 | `CARTHAGE_STAGE_DEBUG` | `` | per-stage FP16 / quantization trace (JSONL path) | `native/engine_load.cu` |
+| `CARTHAGE_TRACE` | `` | semantic trace log file (passes, drafts, targets; never durations: those come from nsys) | `native/trace.h` |
 | `CARTHAGE_VPROF_BLOCKS` | `` | vprof block selection | `native/carthage_native.cpp` |
 | `CARTHAGE_VPROF_PASSES_OUT` | `` | vprof per-pass output path | `native/carthage_native.cpp` |
 
@@ -111,6 +132,7 @@ test-only hook
 | `CARTHAGE_HWTUNE_EXE` | `` | hwtune test executable override | `native/hwtune.h` |
 | `CARTHAGE_TEST_HG1_THROW` | `` | inject an HG1 CPU-expert failure | `native/engine_moe.cu` |
 | `CARTHAGE_TEST_ISA_MISSING` | `` | force the CPU-ISA refusal path | `native/cpu_check.h` |
+| `CARTHAGE_TEST_REUSE64_UNVALIDATED` | `` | carthage-server: allow --reuse 64 without its validation record (the validation run itself) | `native/server_main.cpp` |
 
 ## cli
 
@@ -120,6 +142,7 @@ benchmark CLI input
 | --- | --- | --- | --- |
 | `CARTHAGE_BATCH_IDS` | `` | token-id file for batch / detgen / prefillprof inputs | `native/carthage_native.cpp` |
 | `CARTHAGE_CTX` | `300` | batchprof per-user context | `native/carthage_native.cpp` |
+| `CARTHAGE_KMAX` | `6` | carthage-bpts bench: the largest K of the K sweep | `native/bpts_main.cpp` |
 | `CARTHAGE_MAX_LEN` | `1024` | CLI engine max_len for test / bench modes | `native/carthage_native.cpp` |
 | `CPUEXP_GAP_US` | `` | cpuexp benchmark gap | `native/carthage_native.cpp` |
 | `CPUEXP_NE` | `` | cpuexp benchmark expert count | `native/carthage_native.cpp` |

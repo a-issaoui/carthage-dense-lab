@@ -317,6 +317,121 @@
       "class": "production",
       "default": "1",
       "doc": "CS2: the one-row decode kernels prefer the larger shared-memory carveout (byte-identical; decode +0.5% at 128-512 context); 0 = driver default, A/B only"
+    },
+    "CARTHAGE_BATCH_DRAFT": {
+      "class": "production",
+      "default": "1",
+      "doc": "7B: batched drafting of several users' chains in one draft pass (=0: per-user chains, A/B)"
+    },
+    "CARTHAGE_BATCH_K": {
+      "class": "serving",
+      "default": "3,1,1,0",
+      "doc": "7B batching handle (X5 P3): the rounds' draft depth K by active users 1, 2, 3, 4+"
+    },
+    "CARTHAGE_BATCH_PIECE": {
+      "class": "candidate",
+      "default": "0",
+      "doc": "7B batching (X5 P3b): a joining prompt prefills this many rows between rounds (17..4096; 0 = all at once)"
+    },
+    "CARTHAGE_COPY_ADAPT": {
+      "class": "research",
+      "default": "0",
+      "doc": "7B copy drafts (X5 Track L 3): adaptive length, doubling on full acceptance (lost to fixed KC3)"
+    },
+    "CARTHAGE_COPY_DRAFT": {
+      "class": "production",
+      "default": "3",
+      "doc": "7B exact copy drafts (X5 Track L 3): up to this many tokens of an earlier repeat of the suffix (0 = off)"
+    },
+    "CARTHAGE_COPY_MIN": {
+      "class": "research",
+      "default": "2",
+      "doc": "7B copy drafts: the shortest suffix match used (tokens)"
+    },
+    "CARTHAGE_DRAFT_ATTN": {
+      "class": "production",
+      "default": "",
+      "doc": "7B draft attention: O18a GQA split-context kernel by default; old = the previous kernel (A/B)"
+    },
+    "CARTHAGE_DRAFT_TAU": {
+      "class": "serving",
+      "default": "0",
+      "doc": "7B confidence-gated draft length (R7b): stop drafting below this probability (served 0.4); exact"
+    },
+    "CARTHAGE_KMAX": {
+      "class": "cli",
+      "default": "6",
+      "doc": "carthage-bpts bench: the largest K of the K sweep"
+    },
+    "CARTHAGE_LO_CACHE_MB": {
+      "class": "serving",
+      "default": "240",
+      "doc": "7B: VRAM for caching whole layers' low planes (certified 240; fewer MB = more CPU residual)"
+    },
+    "CARTHAGE_O18B": {
+      "class": "production",
+      "default": "1",
+      "doc": "7B verify: multi-row attention sharing each K / V load (O18b, byte-identical; =0 off)"
+    },
+    "CARTHAGE_PF_OVERLAP": {
+      "class": "production",
+      "default": "1",
+      "doc": "7B prefill: low-plane H2D copies one linear ahead on their own stream (X5 PF-OV; =0 serial, A/B)"
+    },
+    "CARTHAGE_PIPELINE": {
+      "class": "research",
+      "default": "0",
+      "doc": "7B draft steps run during each verification (pipelined drafting; 0 = off, the default since X5)"
+    },
+    "CARTHAGE_PREFIX_REUSE": {
+      "class": "serving",
+      "default": "off",
+      "doc": "carthage-bpts session: AG1-PC prompt reuse (off | prompt | full; full is not exact)"
+    },
+    "CARTHAGE_QGEMM_T64": {
+      "class": "production",
+      "default": "1",
+      "doc": "qgemm2: 64-row tiles for a pass's last <= 64 rows (X5 PF-T64; =0 one 128-tile launch, A/B)"
+    },
+    "CARTHAGE_ROPE_TABLE": {
+      "class": "serving",
+      "default": "",
+      "doc": "7B: an extended RoPE table (tools/rope_extend.py) for max_len beyond the stored table (X5 L4)"
+    },
+    "CARTHAGE_SESSION_DEBUG": {
+      "class": "debug",
+      "default": "",
+      "doc": "carthage-bpts session: directory for per-request prefill logits dumps (AG1-PC forensics)"
+    },
+    "CARTHAGE_STREAM_LAYERS": {
+      "class": "research",
+      "default": "0",
+      "doc": "7B PCIe tier: stream this many non-cached layers' low planes into VRAM per verification"
+    },
+    "CARTHAGE_TEST_REUSE64_UNVALIDATED": {
+      "class": "test",
+      "default": "",
+      "doc": "carthage-server: allow --reuse 64 without its validation record (the validation run itself)"
+    },
+    "CARTHAGE_TRACE": {
+      "class": "debug",
+      "default": "",
+      "doc": "semantic trace log file (passes, drafts, targets; never durations: those come from nsys)"
+    },
+    "CARTHAGE_V1": {
+      "class": "production",
+      "default": "1",
+      "doc": "7B verify: argmax on the device, only token ids back (V1; =0 copies the logits, A/B)"
+    },
+    "CARTHAGE_X5_VATT": {
+      "class": "research",
+      "default": "0",
+      "doc": "dense research/x5: verify attention over (KV head, stream, pairs)"
+    },
+    "CARTHAGE_ZERO_COPY": {
+      "class": "production",
+      "default": "1",
+      "doc": "7B: the combine reads the CPU residual from pinned host memory (=0 copies it, A/B)"
     }
   }
 }
