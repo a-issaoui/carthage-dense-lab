@@ -1147,3 +1147,38 @@ the self-draft fallback is required).
 Next (implementation gate): a hybrid in the BPTS engine (P1 copy pass when a suffix match exists, else the plane
 draft; adaptive length capped by the measured wide-pass cost); gates: tokens == plain on all classes; measured paired
 A B B A per class vs self-only; keep if code edit >= +25% and no class below -2%.
+
+## Track L 3 built and kept: hybrid exact copy drafts on the 7B (2026-11-01 ~09:15)
+
+native/engine_bpts.cu speculate(): when the context (prompt + emitted tokens) has an earlier repeat of its suffix
+(>= CARTHAGE_COPY_MIN = 2 tokens, longest first, at most 32), the pass verifies the <= CARTHAGE_COPY_DRAFT tokens that
+followed it (P1) instead of drafting on the planes; else the usual plane-draft pass. Verified by the same rule as
+every draft, so the tokens are plain greedy's. Stats: copy_passes / copy_accepted (C API stats[8..9]).
+**Exactness, MEASURED:** specplain 4 / 4 PASS (KC3 and adaptive-15, on the 11 standard prompts and the 28 class
+prompts); 336 / 336 benchmark requests token-identical to the recorded greedy outputs; default-path 7B tests 4 / 4.
+**Screen (quiet):** KC3 vs adaptive-15 per class (code / agent / rag / math / chat / json): KC3 1.946 / 1.249 /
+1.148 / 1.045 / 1.022 / 0.991; adaptive-15 1.898 / 1.215 / 1.097 / 1.003 / 1.008 / 0.975: KC3 wins.
+**Confirmation, paired A B B A / B A A B (4 block pairs x 28 prompts x 128 tokens), MEASURED speedup over self-draft:
+code edit x1.916 (pairs 1.915 / 1.917 / 1.959 / 1.912), agent x1.246, rag x1.135, math x1.035, chat x1.017, json
+x0.992; GATE PASS** (code >= +25%, no class < -2%). Copy passes: 0.98 of all passes on code (2.97 accepted per copy
+pass), 0.43 agent, 0.45 rag, 0.39-0.41 math / json, 0.08 chat. The replay's KC3 prediction (code x1.90) held; the
+later "recalibration" to ~x1.6 was too pessimistic (KC3 copy passes stay at 4 verify rows, where the wide-pass penalty
+measured with lookupcmp does not apply). Decision: default on at KC3 (CARTHAGE_COPY_DRAFT=0 turns it off); the 7B
+served path inherits it. Gates for the default: queue 12 (7B tests, specplain at the defaults, regressions + served,
+validator).
+Queue 12 result: 7B tests 4 / 4, specplain at the defaults PASS on both prompt sets, validator VALIDATED; one
+regression FAILED: tests/test_trace.py::test_bpts_trace_on_equals_off (17 log lines vs 39 passes): copy passes counted
+in S.passes but wrote no CARTHAGE_TRACE line. Fixed: a copy pass writes the plane pass's fields plus "copy": true
+(draft = the copied tokens, target = the verifier's argmaxes); copy_draft fills a caller vector (GCC 14 raised a false
+-Wfree-nonheap-object on the returned temporary in the -fPIC build only). Rerun (results/q13_gates.log): trace + 7B
+native + reuse tests 6 / 6, specplain at the defaults PASS on the class prompts [standard prompts: see the log].
+
+## L1-D05 step 1, VRAM go / no-go: NO-GO (2026-11-01, results/l1_d05_vram.json, research/x5/l1_d05_vram.py)
+
+MEASURED (nvidia-smi, the real engines loaded together): 7B at LO 0 (no low-plane cache) 3090 MiB; + the 0.5B W4
+draft engine 3476 MiB; 3480 after runs; cap 3400 MiB -> does not fit (~80 MiB over). The 0.5B's own decode cost,
+MEASURED: 2.91 ms per token (the ~3 ms assumed [C] held). Per the pre-registered rule ("VRAM fit check first: if the
+0.5B does not fit at LO 0, stop") L1-D05 is stopped; the replay results above stay as measured facts, the +13..21%
+stays an unrealised projection. Reopen only with a materially different fit (each needs its own gate): the 7B at
+max_len 1024 (~ -60 MiB [E]) or a W4 embedding / tied head for the 0.5B (~ -70 MiB [E]); copy drafts (kept, above)
+already take the cheapest share of the draft-phase saving on the repetitive classes.

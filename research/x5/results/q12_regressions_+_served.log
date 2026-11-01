@@ -1,0 +1,24 @@
+POWER: tuned=m3-balanced EPP=performance (run: python3 -m pytest -q -p no:cacheprovider tests/test_trace.py tests/test_dense_lookup.py tests/test_serve.py tests/test_server_native.py tests/test_native_dense_wrapper.py tests/test_serve_gpu.py)
+.F...................................................................... [ 44%]
+........................................................................ [ 88%]
+...................                                                      [100%]
+=================================== FAILURES ===================================
+________________________ test_bpts_trace_on_equals_off _________________________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-3215/test_bpts_trace_on_equals_off0')
+
+    def test_bpts_trace_on_equals_off(tmp_path):
+        for p in (BPTS, MANIFEST, native_bpts.LIB):
+            assert os.path.exists(p), f"missing {p}"
+        log = tmp_path / "bpts.jsonl"
+        off, on = run(BPTS_CASE), run(BPTS_CASE, log)
+        assert on == off
+        ev = [json.loads(line) for line in log.read_text().splitlines()]
+>       assert len(ev) == on["passes"] and sum(e["accepted"] for e in ev) == on["accepted"]
+E       AssertionError: assert (17 == 39.0)
+E        +  where 17 = len([{'accepted': 1, 'chain_hit': False, 'draft': [438], 'engine': 'bpts', ...}, {'accepted': 1, 'chain_hit': False, 'draf... 1154, 323], 'engine': 'bpts', ...}, {'accepted': 1, 'chain_hit': False, 'draft': [13772], 'engine': 'bpts', ...}, ...])
+
+tests/test_trace.py:76: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_trace.py::test_bpts_trace_on_equals_off - AssertionError: a...
+1 failed, 162 passed in 257.26s (0:04:17)

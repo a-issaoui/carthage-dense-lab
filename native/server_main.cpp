@@ -252,7 +252,7 @@ struct Bpts : Backend {
             if (!go) stopped = true;
             return go ? 1 : 0;
         };
-        double stats[8] = {0};
+        double stats[10] = {0};  // cbpts_stream writes 10 (X5 Track L 3)
         char err[512];
         const int n = cbpts_stream(e, ids.data(), (int)ids.size(), max_new, K, s.temperature, s.top_p, seed, f, nullptr,
                                    stats, err, 512);
