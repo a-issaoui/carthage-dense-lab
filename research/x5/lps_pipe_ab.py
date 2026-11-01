@@ -8,13 +8,17 @@ import csv
 import json
 import random
 import statistics as st
+import sys
 from pathlib import Path
 
 R = Path(__file__).resolve().parents[2] / "reports/baselines/runs/carthage-bpts-q25-7b/qwen2.5-7b/w1"
 
 
+PREFIX = sys.argv[1] if len(sys.argv) > 1 else "pipe"  # pipe: the first (contaminated) run; pipe2: the quiet rerun
+
+
 def block(n, d):
-    p = R / f"pipe_d{d}_b{n}"
+    p = R / f"{PREFIX}_d{d}_b{n}"
     vals = {(r["run"], r["passage"]): r["decode"] for r in map(json.loads, open(p / "driver.jsonl")) if "decode" in r}
     gpu = list(csv.reader(open(p / "gpu.csv"))) if (p / "gpu.csv").exists() else []
     return vals, gpu
