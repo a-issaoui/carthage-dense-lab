@@ -450,13 +450,35 @@ Baseline (reports/baselines/RESULTS.md, measured): decode 369.4 / 333.1 / 246.1 
 - Applies to 0.6B without new work: P1 copy drafts / predicted output, batching, --reuse in the server. The F3
   batched runner and the agent-harness benchmark include 0.6B rows.
 
-## Queue, all tracks (2026-11-01, supersedes earlier orders)
+## Queue, all tracks (2026-11-01, supersedes earlier orders; revised after the external review below)
 1. S1 H03-T (small, also fixes any history-rewriting template).
 2. Track L 1 + 2: 7B serving surface + H03 on 7B.
 3. L-PS step 0 (7B timeline), then L-PS if >= 1.2x calculated.
-4. Track L 3: copy drafts on 7B (CPU replay first).
-5. S2 -> S3 (0.6B long context); S4 -> S5 (0.6B step overhead).
+4. **End-to-end agent harness benchmark** (moved up: no agents-first public claim before it): a real tool loop on
+   matched tasks, wall time per completed task and tokens, Carthage vs tuned llama.cpp (its spec, prompt cache,
+   fa on / off), 1.5B / 3B / 7B; plus the step 0b methodology write-up (16-user benchmark) and best-of-8's cost half
+   (needs the batched sampled path of item 6, so its row lands with 6).
+5. Track L 3: copy drafts on 7B (CPU replay first).
 6. F3 batched runner for every model (also best-of-8's cost half and Track L 4).
-7. Matrix gaps: end-to-end agent harness (decisive), long context, perf per watt, step 0b write-up.
-8. Track L 5 / 6 (int8 KV, long context on 7B); L-CR, L-D2 as measurements.
-Before merging research/x5: Codex review of the 7B port and of H03; ROADMAP update at merge.
+7. S2 -> S3 (0.6B long context); S4 -> S5 (0.6B step overhead).
+8. Remaining matrix gaps: long context, perf per watt.
+9. Track L 5 / 6 (int8 KV, long context on 7B); L-CR, L-D2 as measurements.
+Standing: X-DET (below) runs whenever the GPU is idle. Before merging research/x5: Codex review of the 7B port and of
+H03; ROADMAP update at merge.
+
+## External review (user, 2026-11-01): agents-first case; two additions adopted
+The review agrees with the queue and the positioning ("a local-agent inference runtime, not merely a faster
+decoder"; the remaining proof is a matched end-to-end task benchmark: item 4 above). Adopted:
+- **X-DET, exactness anomaly reproducibility** (the one-off 3B cold-prefill logit difference, H03 section above):
+  tests/test_ec1v1_reuse.py now captures forensics on any mismatch before failing (research/x5/results/forensics/:
+  ids, tokens, both hashes, per-step logit hashes and the first diverging decode step, two immediate cold re-runs that
+  name the outlier side, the library identity, OpenMP / CUDA environment, GPU temperature / clocks / power / pstate);
+  the path is self-tested on the known tail-rule mutant (outlier = the reused run, divergence at step 0). Next: the
+  full suite in a loop on an idle GPU (overnight, >= 20 runs) and the 576-prompt stress on 3B with forensics; the
+  exactness claim stays scoped to "measured identical on the recorded suites" until X-DET closes. What the failing
+  run left (results/h03/validate.log): align 512, h03 off, turn 4, k 0 (a cold prefill through the reuse-on path), 3B,
+  the library build before the Codex r1 fixes; same tokens, different logit hash; no per-step data (captured from now).
+- **L-PS state gate made explicit**: the pre-drafted chain is built on a copy of the draft state (KV ring position,
+  token, split, step); on a miss it is discarded and the draft chain rolls back to the verified prefix exactly. Tests:
+  forced-miss runs (a draft threshold that rejects often) and forced-hit runs both give tokens == plain, and the draft
+  KV after a miss equals the KV of a run that never pre-drafted (bitwise, on the draft ring).

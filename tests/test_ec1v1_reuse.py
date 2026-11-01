@@ -6,7 +6,9 @@ deterministic case; invalidation after a callback stop / an error. Rebuilt in th
 import hashlib
 import json
 import os
+import subprocess
 import sys
+import time
 
 import pytest
 
@@ -68,6 +70,51 @@ def stream_ids(model):
     return a[:1900] + b[:1900]  # [0, 1900): stream A; [1900, 3800): an unrelated stream that diverges at once
 
 
+FORENSICS = os.path.join(ROOT, "research/x5/results/forensics")
+_LAST = {}  # the logits bytes of the last reused() call, for forensics on a mismatch
+
+
+def step_hashes(lg):
+    n = len(lg) // (STEPS + 1)
+    return [hashlib.sha256(lg[i * n:(i + 1) * n]).hexdigest()[:16] for i in range(STEPS + 1)]
+
+
+def forensic(eng, label, ids, ref, toks, lg):
+    """On an exactness mismatch, before the assert fails: keep the evidence (open issue in research/x5/PLAN.md, a
+    one-off 3B cold-prefill logit difference). Re-runs the cold reference twice to tell which side was the outlier,
+    records the first diverging decode step, the ids, tokens, identities and the GPU state."""
+    reruns = []
+    for _ in range(2):
+        eng.set_reuse(0)
+        _, t, rl = eng.debug_generate(ids, STEPS)
+        reruns.append({"tokens": t, "hash": hashlib.sha256(rl).hexdigest(), "steps": step_hashes(rl)})
+    got = step_hashes(lg) if lg is not None else None
+    first = next((i for i, (a, b) in enumerate(zip(got, reruns[0]["steps"], strict=True)) if a != b), None) if got else None
+    smi = subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu,clocks.sm,clocks.mem,power.draw,pstate",
+                          "--format=csv,noheader"], capture_output=True, text=True).stdout.strip()
+    rec = {"label": label, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "ids": list(ids),
+           "ref": {"tokens": ref[0], "hash": ref[1]},
+           "got": {"tokens": toks, "hash": hashlib.sha256(lg).hexdigest() if lg is not None else None, "steps": got},
+           "reruns": reruns, "first_diverging_step_vs_rerun0": first,
+           "outlier": ("got" if all(r["hash"] == ref[1] for r in reruns) else
+                       "ref" if lg is not None and all(r["hash"] == hashlib.sha256(lg).hexdigest() for r in reruns)
+                       else "unclear"),
+           "identity": native_dense.current_identity(), "gpu": smi,
+           "env": {k: v for k, v in os.environ.items() if k.startswith(("OMP_", "CARTHAGE_", "CUDA_"))}}
+    os.makedirs(FORENSICS, exist_ok=True)
+    path = os.path.join(FORENSICS, f"ec1v1_{time.strftime('%Y%m%d_%H%M%S')}.json")
+    with open(path, "w") as f:
+        json.dump(rec, f)
+    return path
+
+
+def check(eng, label, ids, ref, toks, lg):
+    h = hashlib.sha256(lg).hexdigest()
+    if (toks, h) != ref:
+        path = forensic(eng, label, ids, ref, toks, lg)
+        pytest.fail(f"{label} differs from fresh (forensics: {path})")
+
+
 def fresh(eng, ids):
     eng.set_reuse(0)
     k, toks, lg = eng.debug_generate(ids, STEPS)
@@ -80,6 +127,7 @@ def reused(eng, prev, new, align, unsafe=False):
     eng.debug_generate(prev, 1)  # leaves prev's prompt reusable
     k, toks, lg = eng.debug_generate(new, STEPS)
     eng.set_reuse(0)
+    _LAST["lg"], _LAST["toks"] = lg, toks
     return k, toks, hashlib.sha256(lg).hexdigest()
 
 
@@ -103,9 +151,9 @@ def test_boundary_cases_exact(eng, stream_ids, align):
     hits, rows = 0, []
     for name, prev, new in cases(stream_ids):
         ref = fresh(eng, new)
-        k, toks, h = reused(eng, prev, new, align)
+        k, toks, _ = reused(eng, prev, new, align)
         assert k == expected_k(prev, new, align), f"{name}: k {k} != rule {expected_k(prev, new, align)}"
-        assert (toks, h) == ref, f"{name}: reuse (k {k}) differs from fresh"
+        check(eng, f"{name} align {align} (k {k})", new, ref, toks, _LAST["lg"])
         hits += k > 0
         rows.append((name, k))
     assert hits >= (3 if align == 512 else 8), f"too few verified reuse hits: {rows}"
@@ -122,6 +170,11 @@ def test_mutant_tail_rule_caught(eng, stream_ids):
     k, _, h = reused(eng, prev, new, 64, unsafe=True)
     assert k == 576 and len(new) - k <= 16
     assert h != ref[1], "mutant not caught: a <= 16-row tail gave identical logits"
+    # the forensics path itself, on this known mismatch: the reused run is the outlier, from the prefill logits on
+    with open(forensic(eng, "mutant self-test", new, ref, _LAST["toks"], _LAST["lg"])) as f:
+        rec = json.load(f)
+    os.remove(f.name)
+    assert rec["outlier"] == "got" and rec["first_diverging_step_vs_rerun0"] == 0 and rec["identity"]["device_cc"] > 0
 
 
 def test_invalidation(eng, stream_ids):
@@ -177,7 +230,7 @@ def test_warm_boundary_cases_exact(eng, stream_ids, align):
         k, toks, lg = eng.debug_generate(new, STEPS)
         eng.set_reuse(0)
         assert k == expected_k(prev, new, align), f"{name}: k {k} != rule {expected_k(prev, new, align)}"
-        assert (toks, hashlib.sha256(lg).hexdigest()) == ref, f"{name}: warmed reuse (k {k}) differs from fresh"
+        check(eng, f"{name} warmed align {align} (k {k})", new, ref, toks, lg)
         hits += k > 0
     assert hits >= (3 if align == 512 else 8)
 
@@ -221,7 +274,7 @@ def test_conversations_36_turns(model):
                 prev = None
                 for i, (ids, toks, h) in enumerate(row):
                     k, t2, lg = eng.debug_generate(ids, STEPS)
-                    assert (t2, hashlib.sha256(lg).hexdigest()) == (toks, h), f"align {align} h03 {h03} turn {i} (k {k})"
+                    check(eng, f"align {align} h03 {h03} turn {i} (k {k})", ids, (toks, h), t2, lg)
                     assert k == (expected_k(prev, ids, align) if prev else 0), f"align {align} h03 {h03} turn {i}: k {k}"
                     hits += k > 0
                     rows += k
