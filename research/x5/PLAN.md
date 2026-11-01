@@ -881,3 +881,12 @@ gpu_queue.log 04:3x), MEASURED, per step (median):
 - Exact prefill-attention options stay as ROADMAP S4 recorded them ("a few %"): PA1's per-(row, key) shuffle-tree dot
   product and serial online softmax ARE its summation order (~1% of FP32 peak at 4k: ~12 GFLOP in 526 ms), so a faster
   formulation changes the order.
+- **Agent benchmark (queue item 4) built:** research/x5/agent_bench.py (a real tool loop: 6 repository tasks with
+  checkable answers; text protocol ACTION / FINAL so any OpenAI-compatible server is driven identically; tools run
+  locally, read-only; per task: wall = model + tool + harness time, turns, tokens, success; live mode and a replay mode
+  that sends one engine's recorded requests to the other) and research/x5/agent_run.py (carthage-server --reuse 64
+  --warm --lookup -16 --lookup-ngram 0 vs llama-server --spec-type ngram-simple, its best agent-class step-0a config,
+  fa off / on, prompt cache on). Mechanics tested on the fake engine (FINAL, ACTION -> grep -> observation, replay).
+  carthage-server gains --lookup K --lookup-ngram N (P1 in the server; served test added). Queued as queue 5 (1.5B,
+  3B). Limits: replay matches prompts and max_tokens, not stopping points (an engine may stop earlier at EOS); 6 tasks
+  is a first set, the success column is model quality and is reported, not used as speed.
