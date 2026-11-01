@@ -1363,3 +1363,43 @@ Next (P3 serving, not built): the server's 7B backend is single-stream; batching
 concurrent requests into generate_multi rounds (join / leave between rounds, per-request prefill with CR1 reuse per
 slot, K by active users), gated on per-request tokens == solo, aggregate and per-user tok/s, p50 / p95 TTFT and gaps
 under an open-loop load, vs llama.cpp -np at the same load.
+
+## P3: continuous batching for the served 7B (2026-11-01 17:00-18:40): BUILT (opt-in --bpts-slots N)
+
+Engine (native/engine_bpts.cu): batch_join(slot, prompt, keep) prefills a slot on its CR1-kept rows and returns the
+first greedy token; batch_round(users, K) is one round of generate_multi's scheme at depth 0 with speculate()'s copy
+drafts: per user an exact copy draft where its history repeats, else batched plane drafts (k <= K, rows <= 16), one
+verification pass over every user's rows, per-user acceptance as speculate(). C API (native/capi_bpts.cpp):
+cbpts_create_slots + cbpts_batch_stream: a scheduler thread owns the engine; greedy requests join free slots (the
+slot with the longest CR1 keep), take part in rounds and leave between rounds; K by active users (3 / 1 / 1 / 0 for
+1 / 2 / 3 / 4+, the step-0 grid; CARTHAGE_BATCH_K); a sampled request runs alone through stream() once the batch
+drains; tokens reach each caller's own thread (the server's callback, stop strings and cancellation unchanged).
+Server: --bpts-slots N (default 1 = the single-stream path, unchanged); each job runs in its own thread when the
+backend batches (no idle warm; CR1 per slot keeps the prompts); the per-run reused metric is per thread.
+**Gates, MEASURED:** tests/test_bpts_batch.py 3 / 3 (7 staggered greedy requests over 3 slots with queueing == solo
+tokens; a request cancelled after 5 tokens == the solo prefix, the others unaffected; a sampled request in the mix ==
+the solo sampled tokens for its seed; per-slot CR1 reuse keeps tokens; per-request drafted / accepted / copy stats);
+served: --bpts-slots 3 with 4 concurrent chats == the 1-slot server's answers; 7B tests 31 / 31 and regressions +
+served 164 / 164 (queue 23, before the Codex fixes); after them (queue 25): 7B tests 31 / 31, specplain PASS (both
+sets), regressions + served 164 / 164; lint then failed once (clang-tidy: an assignment inside an if, rewritten),
+lint 0 and the batch / 7B / batched-server tests rerun on that final build (6 / 6). Codex: round 1, 5
+findings, all fixed (enqueue notify under the lock; destroy cancels a running sampled request; reuse mode snapshotted
+under the lock and stream-layer changes refused on a batching handle; no handle leak when the thread cannot start;
+per-request round stats); round 2, 2 findings, fixed (the solo pointer cleared before finish; set_reuse refused while
+requests are in flight).
+**Open-loop load, MEASURED (research/x5/load_bench.py: Poisson arrivals, 16 streamed greedy chats, 128 max tokens):**
+| engine | aggregate tok/s at 0.2 / 0.5 / 1.0 req/s | TTFT p50 / p95 at 1.0 req/s | decode p50 per user | gap p95 | peak MiB |
+|---|---|---|---|---|---|
+| Carthage 1 slot (2048) | 22.5 / 25.6 / 25.9 | 15.3 / 27.9 s | 28.7 | 135 ms | 3384 |
+| Carthage 4 x 1024, LO 120 | 23.7 / 40.7 / 41.8 | 6.6 / 10.6 s | 12.5-14.6 | 600-780 ms | 3380 |
+| Carthage 2 x 1024, LO 240 | 23.6 / 35.0 / 35.7 | 9.6 / 16.1 s | 20.7-21.9 | 350 ms | 3392 |
+| llama.cpp -np 1 | 9.5 / 9.9 / 10.0 | 35.7 / 68.9 s | 10.7 | 109 ms | 3256 |
+| llama.cpp -np 4 | 16.2 / 19.9 / 21.3 | 9.9 / 17.3 s | 6.1-7.1 | 760-870 ms | 3370 |
+(Carthage 4 x 1024 at LO 240 reached 43-45 tok/s but peaked at 3,514 MiB > the 3,400 cap: invalid, not a result.)
+Under load the 4-slot server gives x1.6 the single-stream throughput and x2.3 lower TTFT, x2.0 llama.cpp -np 4's
+throughput with x1.5 lower TTFT and x2 the per-user decode rate. Costs: per-user decode falls when users share
+passes (the CPU residual bounds the pass), and a joining request's prefill (0.3-0.65 s) stalls every user's round:
+the p95 gap. VRAM rule: slots x max_len KV (57 KB per position) must fit under the cap with the chosen LO cache (the
+server does not check it; the run records its peak).
+Next levers (not built): interleave a joining prefill in chunks between rounds (gap p95), a per-request K by its copy
+coverage, and the slot count / LO cache trade-off chosen from the measured load.

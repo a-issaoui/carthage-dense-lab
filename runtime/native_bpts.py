@@ -46,6 +46,11 @@ def _load_lib():
         _lib.cbpts_stream.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_int,
                                       ctypes.c_int, ctypes.c_float, ctypes.c_float, ctypes.c_ulonglong, _TOKEN_CB,
                                       ctypes.c_void_p, ctypes.POINTER(ctypes.c_double), ctypes.c_char_p, ctypes.c_int]
+        _lib.cbpts_create_slots.restype = ctypes.c_void_p
+        _lib.cbpts_create_slots.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_double, ctypes.c_int, ctypes.c_char_p,
+                                            ctypes.c_int]
+        _lib.cbpts_batch_stream.restype = ctypes.c_int
+        _lib.cbpts_batch_stream.argtypes = _lib.cbpts_stream.argtypes
         _lib.cbpts_set_stream_layers.restype = ctypes.c_int
         _lib.cbpts_set_stream_layers.argtypes = [ctypes.c_void_p, ctypes.c_int]
         _lib.cbpts_eos.restype = ctypes.c_int
@@ -110,13 +115,18 @@ def check_vram(cbin: str, max_len: int, lo_cache_mb: float, stream_layers: int =
 
 
 class NativeBpts:
-    def __init__(self, cbin: str, max_len: int = 2048, lo_cache_mb: Optional[float] = None, stream_layers: int = 0):
+    def __init__(self, cbin: str, max_len: int = 2048, lo_cache_mb: Optional[float] = None, stream_layers: int = 0,
+                 slots: int = 1):
+        """slots > 1 (X5 P3): independent sequences of max_len each, served by stream_batch() from any number of
+        threads in shared verification rounds (continuous batching)."""
         if lo_cache_mb is None:  # the CLI's variable (a served spec sets it from the config of record), else the certified 240
             lo_cache_mb = float(os.environ.get("CARTHAGE_LO_CACHE_MB", 240))  # hw-ok: the CERTIFIED cache (pins numerics); capacity via check_vram
-        check_vram(cbin, max_len, lo_cache_mb, stream_layers)
+        if slots == 1:  # the validated envelope is 1 slot
+            check_vram(cbin, max_len, lo_cache_mb, stream_layers)
         lib = self._lib = _load(cbin)
         err = ctypes.create_string_buffer(512)
-        self._h = lib.cbpts_create(cbin.encode(), max_len, lo_cache_mb, err, 512)
+        self._h = lib.cbpts_create_slots(cbin.encode(), max_len, lo_cache_mb, slots, err, 512)
+        self.slots = slots
         if not self._h:
             raise RuntimeError(f"native BPTS engine: {err.value.decode()}")
         self.max_len = max_len
@@ -151,7 +161,8 @@ class NativeBpts:
                 failure.append(e)
                 return 0
         cfn = _TOKEN_CB(cb)
-        n = self._lib.cbpts_stream(self._h, arr, len(ids), max_new, K, temperature, top_p, seed, cfn, None, stats, err, 512)
+        fn = self._lib.cbpts_batch_stream if self.slots > 1 else self._lib.cbpts_stream
+        n = fn(self._h, arr, len(ids), max_new, K, temperature, top_p, seed, cfn, None, stats, err, 512)
         if failure:
             raise failure[0]
         if n < 0:

@@ -4,23 +4,72 @@
 #include <cuda_runtime.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <exception>
+#include <mutex>
 #include <stdexcept>
+#include <string>
+#include <thread>
 #include <vector>
 
 namespace {
 
-// The handle: the engine plus the X5 prompt-reuse state (AG1-PC "prompt" rule, PREREG_AG1PC: 36 / 36 bit-exact).
-struct Bpts {
-    carthage::BptsEngine eng;
-    int reuse = 0;                  // reuse the previous prompt's prefilled rows: 0 off, 1 whole PREFILL_CHUNKs (AG1-PC),
-                                    // 2 class-preserving (X5 CR1, research until its gate passes)
+// A slot's X5 prompt-reuse state (AG1-PC "prompt" rule, PREREG_AG1PC: 36 / 36 bit-exact; CR1).
+struct Reuse {
     int gemm_rows = 0;              // prev's leading rows all computed by a GEMM-class prefill chunk (CR1)
     bool valid = false;             // prev's rows [0, prev.size()) hold a prefill's KV (no decode-written row)
     std::vector<int32_t> prev;      // the last prefilled ids (a request's prompt, or a warmed prompt + answer)
+};
+
+// X5 P3: one request of the batch scheduler; its caller waits on cv for tokens (delivered in the caller's thread)
+struct Req {
+    std::vector<int32_t> prompt;
+    int max_new = 0, K = 3;
+    float temperature = 0.f, top_p = 1.f;
+    unsigned long long seed = 0;
+    std::mutex mu;
+    std::condition_variable cv;
+    std::deque<int32_t> toks;
+    bool done = false;
+    std::string err;
+    std::atomic<bool> cancel{false};
+    int emitted = 0;  // handed over (scheduler side)
+    double stats[10] = {0};
+};
+
+// The handle: the engine, the reuse state per slot and, with > 1 slot, the batch scheduler (one thread owns the engine)
+struct Bpts {
+    carthage::BptsEngine eng;
+    int reuse = 0;                  // reuse the previous prompt's prefilled rows: 0 off, 1 whole PREFILL_CHUNKs (AG1-PC),
+                                    // 2 class-preserving (X5 CR1)
+    std::vector<Reuse> rs;          // per slot; the single-sequence API uses slot 0
     std::vector<float> last_prefill;  // TEST ONLY: the last stream's prefill logits (cbpts_last_prefill_logits)
-    Bpts(const char* path, int max_len, double lo) : eng(path, max_len, 0, lo) {}
+    int slots = 1;
+    std::vector<int> kpol{3, 1, 1, 0};  // batch rounds' K by active users (1, 2, 3, 4+): CARTHAGE_BATCH_K
+    std::mutex mu;
+    std::condition_variable cv;
+    std::deque<Req*> q;
+    bool stop = false;
+    Req* solo = nullptr;  // the sampled request running alone (destroy cancels it); cleared before it finishes
+    int inflight = 0;     // batch requests submitted and not yet returned (set_reuse needs none)
+    std::thread th;
+    Bpts(const char* path, int max_len, double lo, int n = 1) : eng(path, max_len, 0, lo, n), rs(n), slots(n) {}
+    ~Bpts() {
+        if (th.joinable()) {
+            {
+                std::lock_guard<std::mutex> g(mu);
+                stop = true;
+                if (solo) solo->cancel = true;
+            }
+            cv.notify_all();
+            th.join();
+        }
+    }
 };
 
 constexpr int PC = carthage::BptsEngine::PREFILL_CHUNK, GR = carthage::BptsEngine::PREFILL_GEMV_ROWS;
@@ -34,13 +83,13 @@ constexpr int PC = carthage::BptsEngine::PREFILL_CHUNK, GR = carthage::BptsEngin
 //   then meets a fresh prefill's kernel class (GEMM rows do not depend on the chunk's other rows: one qgemm2 kernel
 //   for every M > 16, no split-K; norms, quantize, RoPE and attention are per row), and only rows computed by a
 //   GEMM-class chunk are reused (gemm_rows).
-int keep_for(const Bpts& b, const int32_t* ids, int n) {
-    if (!b.reuse || !b.valid) return 0;
+int keep_for(int mode, const Reuse& r, int seq_len, const int32_t* ids, int n) {
+    if (!mode || !r.valid) return 0;
     int lcp = 0;
-    int lim = std::min({(int)b.prev.size(), b.eng.seq_len(), n - 1});
-    if (b.reuse == 2) lim = std::min(lim, b.gemm_rows);
-    while (lcp < lim && b.prev[lcp] == ids[lcp]) ++lcp;
-    if (b.reuse == 1) return lcp / PC * PC;
+    int lim = std::min({(int)r.prev.size(), seq_len, n - 1});
+    if (mode == 2) lim = std::min(lim, r.gemm_rows);
+    while (lcp < lim && r.prev[lcp] == ids[lcp]) ++lcp;
+    if (mode == 1) return lcp / PC * PC;
     const int j = lcp / PC * PC, e = std::min(j + PC, n);
     return lcp != j && e - lcp <= GR ? std::max(j, e - (GR + 1)) : lcp;
 }
@@ -54,6 +103,165 @@ int gemm_prefix(int k, int n) {
         pos += S;
     }
     return n;
+}
+
+// X5 P3 batch scheduler (the only thread that touches the engine of a batching handle). Greedy requests join free
+// slots (the slot whose cached prompt they reuse most, CR1 per slot) and decode in shared rounds; K follows the number
+// of active users (kpol); a sampled request runs alone through stream() once the batch has drained. Tokens go to the
+// request's queue; finish() marks it done under its lock, after which the scheduler never touches it again.
+void finish(Req* r, const char* e = nullptr) {
+    std::lock_guard<std::mutex> g(r->mu);
+    if (e) r->err = e;
+    r->done = true;
+    r->cv.notify_all();
+}
+
+bool give(Bpts& b, Req* r, int32_t t) {  // false: the request is over (end of sequence or its token budget)
+    for (int x : b.eng.eos) if (t == x) return false;
+    std::lock_guard<std::mutex> g(r->mu);
+    r->toks.push_back(t);
+    r->cv.notify_all();
+    return ++r->emitted < r->max_new;
+}
+
+int pick_slot(Bpts& b, const std::vector<Req*>& act, const std::vector<int32_t>& ids) {
+    int best = -1, best_keep = -1;
+    for (int u = 0; u < b.slots; ++u) {
+        if (act[u]) continue;
+        b.eng.select_slot(u);
+        const int k = keep_for(b.reuse, b.rs[u], b.eng.seq_len(), ids.data(), (int)ids.size());
+        if (k > best_keep) { best = u; best_keep = k; }
+    }
+    return best;
+}
+
+void run_solo(Bpts& b, Req* r, int slot, int mode) {
+    Reuse& rs = b.rs[slot];
+    try {
+        b.eng.select_slot(slot);
+        const int n = (int)r->prompt.size();
+        const int keep = keep_for(mode, rs, b.eng.seq_len(), r->prompt.data(), n);
+        rs.valid = false;
+        carthage::BptsStats st;
+        auto fn = [](int32_t t, void* u) -> bool {
+            Req* q = (Req*)u;
+            std::lock_guard<std::mutex> g(q->mu);
+            q->toks.push_back(t);
+            q->cv.notify_all();
+            ++q->emitted;
+            return !q->cancel;
+        };
+        b.eng.stream(r->prompt, r->max_new, r->K, r->temperature, r->top_p, r->seed, fn, r, &st, keep);
+        rs.prev = r->prompt;
+        rs.gemm_rows = gemm_prefix(keep, n);
+        rs.valid = mode != 0;
+        r->stats[0] = st.drafted; r->stats[1] = st.accepted; r->stats[2] = st.passes; r->stats[3] = st.prefill_ms;
+        r->stats[4] = st.draft_ms; r->stats[5] = st.verify_ms; r->stats[7] = keep;
+        r->stats[8] = st.copy_passes; r->stats[9] = st.copy_accepted;
+        bool closing;
+        {
+            std::lock_guard<std::mutex> g(b.mu);
+            closing = b.stop;
+            b.solo = nullptr;  // before finish(): r is gone once its caller sees done
+        }
+        finish(r, closing ? "engine closed" : nullptr);
+    } catch (const std::exception& ex) {
+        rs.valid = false;
+        {
+            std::lock_guard<std::mutex> g(b.mu);
+            b.solo = nullptr;
+        }
+        finish(r, ex.what());
+    }
+}
+
+void schedule(Bpts& b) {
+    std::vector<Req*> act(b.slots, nullptr);
+    auto nact = [&] { int c = 0; for (Req* r : act) c += r != nullptr; return c; };
+    for (;;) {
+        std::unique_lock<std::mutex> g(b.mu);
+        if (nact() == 0) b.cv.wait(g, [&] { return b.stop || !b.q.empty(); });
+        if (b.stop) {  // the handle is closing: nothing more is served
+            for (Req*& r : act) if (r) { finish(r, "engine closed"); r = nullptr; }
+            for (Req* r : b.q) finish(r, "engine closed");
+            b.q.clear();
+            return;
+        }
+        while (!b.q.empty()) {  // admission between rounds
+            Req* r = b.q.front();
+            if (r->temperature > 0) {  // sampled: alone, once the batch has drained
+                if (nact() > 0) break;
+                b.q.pop_front();
+                const int u = pick_slot(b, act, r->prompt);
+                b.solo = r;
+                const int mode = b.reuse;
+                g.unlock();
+                run_solo(b, r, u, mode);
+                g.lock();
+                continue;
+            }
+            const int u = pick_slot(b, act, r->prompt);
+            if (u < 0) break;
+            b.q.pop_front();
+            const int mode = b.reuse;
+            g.unlock();
+            Reuse& rs = b.rs[u];
+            try {
+                b.eng.select_slot(u);
+                const int n = (int)r->prompt.size();
+                const int keep = keep_for(mode, rs, b.eng.seq_len(), r->prompt.data(), n);
+                rs.valid = false;
+                const auto t0 = std::chrono::steady_clock::now();
+                const int32_t cur = b.eng.batch_join(u, r->prompt, keep);
+                r->stats[3] = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                r->stats[7] = keep;
+                rs.prev = r->prompt;
+                rs.gemm_rows = gemm_prefix(keep, n);
+                rs.valid = mode != 0;
+                if (give(b, r, cur)) act[u] = r;
+                else finish(r);
+            } catch (const std::exception& ex) {
+                rs.valid = false;
+                finish(r, ex.what());
+            }
+            g.lock();
+        }
+        g.unlock();
+        std::vector<std::pair<int, int>> users;
+        for (int u = 0; u < b.slots; ++u) {
+            Req* r = act[u];
+            if (!r) continue;
+            if (r->cancel) { finish(r); act[u] = nullptr; continue; }  // the caller stopped reading
+            users.push_back({u, r->max_new - r->emitted});
+        }
+        if (users.empty()) continue;
+        const int K = b.kpol[std::min(users.size(), b.kpol.size()) - 1];
+        std::vector<std::vector<int32_t>> res;
+        std::vector<std::pair<int, int>> info;
+        try {
+            res = b.eng.batch_round(users, K, nullptr, &info);
+        } catch (const std::exception& ex) {
+            for (auto& [u, budget] : users) { b.rs[u].valid = false; finish(act[u], ex.what()); act[u] = nullptr; }
+            continue;
+        }
+        for (size_t i = 0; i < users.size(); ++i) {
+            const int u = users[i].first;
+            Req* r = act[u];
+            r->stats[2] += 1;
+            if (!res[i].empty()) {  // drafted, accepted (all but the verifier's own token), copy passes / accepted
+                const int acc = (int)res[i].size() - 1;
+                r->stats[0] += info[i].first;
+                r->stats[1] += acc;
+                if (info[i].second) { r->stats[8] += 1; r->stats[9] += acc; }
+            }
+            bool alive = !res[i].empty();  // empty: the slot is full (its context is used up)
+            for (int32_t t : res[i]) {
+                alive = give(b, r, t);
+                if (!alive) break;
+            }
+            if (!alive) { finish(r); act[u] = nullptr; }
+        }
+    }
 }
 
 void set_err(char* err, int errlen, const char* m) {
@@ -74,12 +282,106 @@ void* cbpts_create(const char* path, int max_len, double lo_cache_mb, char* err,
     }
 }
 
+int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, float temperature, float top_p,
+                 unsigned long long seed, int (*cb)(int32_t, void*), void* user, double* stats, char* err, int errlen);
+
+// X5 P3: a handle with `slots` independent sequences; with > 1 slot a scheduler thread serves cbpts_batch_stream calls
+// from any number of threads (continuous batching). CARTHAGE_BATCH_K="3,1,1,0" sets the rounds' K by active users.
+void* cbpts_create_slots(const char* path, int max_len, double lo_cache_mb, int slots, char* err, int errlen) {
+    try {
+        if (!path) throw std::invalid_argument("null path");
+        if (slots < 1 || slots > 16) throw std::invalid_argument("slots must be 1..16");
+        Bpts* b = new Bpts(path, max_len, lo_cache_mb, slots);
+        if (const char* ev = getenv("CARTHAGE_BATCH_K")) {
+            std::vector<int> k;
+            for (const char* c = ev; *c;) {
+                char* end = nullptr;
+                const long v = strtol(c, &end, 10);
+                if (end == c || v < 0 || v > 15) { delete b; throw std::invalid_argument("CARTHAGE_BATCH_K: comma-separated 0..15"); }
+                k.push_back((int)v);
+                c = *end == ',' ? end + 1 : end;
+                if (*end && *end != ',') { delete b; throw std::invalid_argument("CARTHAGE_BATCH_K: comma-separated 0..15"); }
+            }
+            if (k.empty()) { delete b; throw std::invalid_argument("CARTHAGE_BATCH_K: empty"); }
+            b->kpol = k;
+        }
+        if (slots > 1) {
+            try {
+                b->th = std::thread([b] { schedule(*b); });
+            } catch (...) {
+                delete b;
+                throw;
+            }
+        }
+        return b;
+    } catch (const std::exception& e) {
+        set_err(err, errlen, e.what());
+        return nullptr;
+    }
+}
+
+// Thread-safe on a batching handle (the request waits for a slot, then decodes in shared rounds; greedy requests are
+// exact: tokens equal a solo stream; sampled ones run alone); on a 1-slot handle the same as cbpts_stream. cb runs in
+// the caller's thread; returning 0 stops the request. Returns tokens handed to cb, or -1 (message in err). stats as
+// cbpts_stream ([2] = rounds the request took part in, [3] its prefill ms, [7] rows reused).
+int cbpts_batch_stream(void* e, const int32_t* prompt, int n, int max_new, int K, float temperature, float top_p,
+                       unsigned long long seed, int (*cb)(int32_t, void*), void* user, double* stats, char* err,
+                       int errlen) {
+    if (e && ((Bpts*)e)->slots == 1)
+        return cbpts_stream(e, prompt, n, max_new, K, temperature, top_p, seed, cb, user, stats, err, errlen);
+    try {
+        if (!e || n < 1 || !prompt || max_new < 0 || (max_new > 0 && !cb)) throw std::invalid_argument("bad arguments");
+        if (K < 0 || K > 15) throw std::invalid_argument("K must be 0..15 (verify rows <= 16)");
+        if (max_new == 0) return 0;
+        Bpts& b = *(Bpts*)e;
+        Req r;
+        r.prompt.assign(prompt, prompt + n);
+        r.max_new = max_new; r.K = K; r.temperature = temperature; r.top_p = top_p; r.seed = seed;
+        {
+            std::lock_guard<std::mutex> g(b.mu);
+            if (b.stop) throw std::runtime_error("engine closed");
+            b.q.push_back(&r);
+            ++b.inflight;
+            b.cv.notify_all();  // under the lock: the handle cannot be destroyed in between
+        }
+        int delivered = 0;
+        bool stopped = false;
+        for (;;) {
+            std::deque<int32_t> got;
+            bool done;
+            {
+                std::unique_lock<std::mutex> g(r.mu);
+                r.cv.wait(g, [&] { return !r.toks.empty() || r.done; });
+                got.swap(r.toks);
+                done = r.done;
+            }
+            for (int32_t t : got) {
+                if (stopped) break;
+                ++delivered;
+                if (!cb(t, user)) { stopped = true; r.cancel = true; }
+            }
+            if (done) break;
+        }
+        {
+            std::lock_guard<std::mutex> g(b.mu);
+            --b.inflight;
+        }
+        if (!r.err.empty()) throw std::runtime_error(r.err);
+        if (stats) std::copy(r.stats, r.stats + 10, stats);
+        return delivered;
+    } catch (const std::exception& ex) {
+        set_err(err, errlen, ex.what());
+        return -1;
+    }
+}
+
 // PCIe tier: stream the low planes of n non-cached layers during verification; returns the n actually used
 int cbpts_set_stream_layers(void* e, int n) {
     try {
         if (!e) return -1;
         Bpts& b = *(Bpts*)e;
-        b.valid = false;  // the verify path changes: nothing cached before is reusable
+        if (b.slots > 1) return n == b.eng.stream_layers() ? n : -1;  // the scheduler owns a batching handle's engine
+        for (Reuse& r : b.rs) r.valid = false;  // the verify path changes: nothing cached before is reusable
         return b.eng.set_stream_layers(n);
     } catch (const std::exception&) {
         return -1;
@@ -92,8 +394,10 @@ void cbpts_destroy(void* e) { delete (Bpts*)e; }
 int cbpts_set_reuse(void* e, int on) {
     if (!e || on < 0 || on > 2) return -1;
     Bpts& b = *(Bpts*)e;
+    std::lock_guard<std::mutex> g(b.mu);
+    if (b.inflight > 0) return -1;  // a batching handle: only while no request is in flight
     b.reuse = on;
-    b.valid = false;
+    for (Reuse& r : b.rs) r.valid = false;
     return 0;
 }
 
@@ -110,16 +414,18 @@ int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, floa
         carthage::BptsStats st;
         struct Ctx { int (*cb)(int32_t, void*); void* user; } ctx{cb, user};
         auto fn = [](int32_t t, void* u) -> bool { Ctx* c = (Ctx*)u; return c->cb(t, c->user) != 0; };
-        const int keep = n > 0 ? keep_for(b, prompt, n) : 0;
-        b.valid = false;  // until this request's prefill is done
+        if (b.slots > 1) throw std::invalid_argument("a batching handle serves through cbpts_batch_stream");
+        Reuse& rs = b.rs[0];
+        const int keep = n > 0 ? keep_for(b.reuse, rs, b.eng.seq_len(), prompt, n) : 0;
+        rs.valid = false;  // until this request's prefill is done
         b.eng.prefill_logits_out = &b.last_prefill;
         const int r = b.eng.stream(std::vector<int32_t>(prompt, prompt + n), max_new, K, temperature, top_p, seed, fn,
                                    &ctx, &st, keep);
         b.eng.prefill_logits_out = nullptr;
         if (n > 0) {  // rows [0, n) now hold this prompt's prefill (decode rows sit above n, never reused)
-            b.prev.assign(prompt, prompt + n);
-            b.gemm_rows = gemm_prefix(keep, n);
-            b.valid = b.reuse != 0;
+            rs.prev.assign(prompt, prompt + n);
+            rs.gemm_rows = gemm_prefix(keep, n);
+            rs.valid = b.reuse != 0;
         }
         if (stats) {
             stats[0] = st.drafted; stats[1] = st.accepted; stats[2] = st.passes;
@@ -129,7 +435,7 @@ int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, floa
         }
         return r;
     } catch (const std::exception& ex) {
-        if (bp) { bp->eng.prefill_logits_out = nullptr; bp->valid = false; }
+        if (bp) { bp->eng.prefill_logits_out = nullptr; bp->rs[0].valid = false; }
         set_err(err, errlen, ex.what());
         return -1;
     }
@@ -145,16 +451,18 @@ int cbpts_warm(void* e, const int32_t* ids, int n, char* err, int errlen) {
         if (!e || !ids || n < 1) throw std::invalid_argument("bad arguments");
         Bpts& b = *bp;
         if (!b.reuse) throw std::invalid_argument("warm needs prompt reuse on (cbpts_set_reuse)");
-        const int keep = keep_for(b, ids, n);
-        b.valid = false;
+        if (b.slots > 1) throw std::invalid_argument("warm is not served by a batching handle");
+        Reuse& rs = b.rs[0];
+        const int keep = keep_for(b.reuse, rs, b.eng.seq_len(), ids, n);
+        rs.valid = false;
         if (keep == 0) b.eng.reset(); else b.eng.rollback(keep);
         b.eng.prefill(std::vector<int32_t>(ids + keep, ids + n));  // returns its logits: the GPU work is complete
-        b.prev.assign(ids, ids + n);
-        b.gemm_rows = gemm_prefix(keep, n);
-        b.valid = true;
+        rs.prev.assign(ids, ids + n);
+        rs.gemm_rows = gemm_prefix(keep, n);
+        rs.valid = true;
         return keep;
     } catch (const std::exception& ex) {
-        if (bp) bp->valid = false;
+        if (bp) bp->rs[0].valid = false;
         cudaDeviceSynchronize();  // a failed warm leaves no queued work behind it
         set_err(err, errlen, ex.what());
         return -1;

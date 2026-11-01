@@ -1265,6 +1265,130 @@ std::vector<std::vector<int32_t>> BptsEngine::generate_multi(const std::vector<s
     return out;
 }
 
+int32_t BptsEngine::batch_join(int slot, const std::vector<int32_t>& prompt, int keep) {
+    select_slot(slot);
+    if (prompt.empty() || keep < 0 || keep > len_ || keep >= (int)prompt.size()) throw std::runtime_error("batch_join: bad keep");
+    if (keep == 0) reset(); else rollback(keep);
+    const std::vector<float> lg = prefill(keep == 0 ? prompt : std::vector<int32_t>(prompt.begin() + keep, prompt.end()));
+    if (prefill_logits_out) *prefill_logits_out = lg;
+    if ((int)busr_.size() < nslots_) busr_.resize(nslots_);
+    BatchUser& a = busr_[slot];
+    a.cur = argmax_row(lg, 0, V_);
+    a.hist = prompt;
+    a.hist.push_back(a.cur);
+    return a.cur;
+}
+
+// One round of generate_multi's scheme without the pipelined chain (depth 0, the default) and with speculate()'s
+// copy drafts; per user the same acceptance rule, so each user's tokens are plain greedy's.
+std::vector<std::vector<int32_t>> BptsEngine::batch_round(const std::vector<std::pair<int, int>>& users, int K,
+                                                          MultiStats* st, std::vector<std::pair<int, int>>* info) {
+    MultiStats local;
+    MultiStats& S = st ? *st : local;
+    struct A { int idx, u, k, base; std::vector<int32_t> props; bool copy; };
+    std::vector<std::vector<int32_t>> out(users.size());
+    if (info) info->assign(users.size(), {0, 0});
+    std::vector<A> act;
+    for (size_t i = 0; i < users.size(); ++i) {
+        const int u = users[i].first, budget = users[i].second;
+        if (u < 0 || u >= (int)busr_.size() || budget < 1) throw std::runtime_error("batch_round: bad user");
+        select_slot(u);
+        if (len_ >= max_len_) continue;  // full: its next row would be written past max_len (out stays empty)
+        act.push_back({(int)i, u, std::max(0, std::min({K, budget, max_len_ - len_ - 2})), len_, {}, false});
+    }
+    if (act.empty()) return out;
+    int rows = 0;
+    for (const A& a : act) rows += a.k + 1;
+    while (rows > MAXR) {  // too many draft rows for one pass: shorten the longest
+        A* m = &act[0];
+        for (A& a : act) if (a.k > m->k) m = &a;
+        if (m->k == 0) throw std::runtime_error("batch_round: more than 16 users");
+        --m->k;
+        --rows;
+    }
+    double t = now_ms();
+    for (A& a : act) {  // exact copy drafts (speculate()'s rule) where the context repeats
+        if (copy_k_ <= 0 || a.k <= 0) continue;
+        std::vector<int32_t> d;
+        copy_draft(busr_[a.u].hist, std::min(copy_k_, a.k), copy_min_, d);
+        if (!d.empty()) { a.props = d; a.k = (int)d.size(); a.copy = true; }
+    }
+    std::vector<ChainReq> req;
+    std::vector<A*> who;
+    int n = 0;
+    for (A& a : act) {
+        if (a.copy || a.k <= 0) continue;
+        req.push_back({a.u, busr_[a.u].cur, a.base, a.base});
+        who.push_back(&a);
+        n = std::max(n, a.k);
+    }
+    bool batched = batch_draft_ && !req.empty();
+    for (const ChainReq& c : req) batched = batched && c.pos + n <= max_len_;
+    if (batched) {
+        start_chains(req, n);
+        const auto res = finish_chains();
+        for (size_t i = 0; i < who.size(); ++i) who[i]->props.assign(res[i].begin(), res[i].begin() + who[i]->k);
+    } else {
+        for (A* a : who) {
+            select_slot(a->u);
+            start_chain(busr_[a->u].cur, len_, len_, a->k);
+        }
+        for (A* a : who) {
+            select_slot(a->u);
+            a->props = finish_chain();
+            a->props.resize(a->k);
+        }
+    }
+    S.draft_ms += now_ms() - t;
+    std::vector<int32_t> ids;
+    for (const A& a : act) {
+        ids.push_back(busr_[a.u].cur);
+        ids.insert(ids.end(), a.props.begin(), a.props.end());
+    }
+    const int R = (int)ids.size();
+    t = now_ms();
+    cpu_ms_ = 0;
+    embed_rows(ids);  // also waits for st_, so the pinned row staging below is free
+    save_slot();      // ds_[u].len is current for every user
+    int r = 0;
+    for (const A& a : act)
+        for (int i = 0; i <= a.k; ++i, ++r) { hrows_[r] = ds_[a.u].len + i; hrows_[PREF + r] = a.u; }
+    rows_one_slot_ = act.size() == 1;
+    CK(cudaMemcpyAsync(pos_, hrows_, R * 8, cudaMemcpyHostToDevice, st_));
+    CK(cudaMemcpyAsync(slot_, hrows_ + PREF, R * 8, cudaMemcpyHostToDevice, st_));
+    forward_verify(R);
+    std::vector<__half> hb((size_t)R * V_);
+    CK(cudaMemcpyAsync(hb.data(), logits_, hb.size() * 2, cudaMemcpyDeviceToHost, st_));
+    CK(cudaStreamSynchronize(st_));
+    std::vector<float> lg(hb.size());
+    for (size_t i = 0; i < hb.size(); ++i) lg[i] = __half2float(hb[i]);
+    S.verify_ms += now_ms() - t;
+    S.verify_cpu_ms += cpu_ms_;
+    S.rounds += 1;
+    S.rows += R;
+    r = 0;
+    for (const A& a : act) {
+        select_slot(a.u);
+        const size_t off = (size_t)r * V_;
+        r += a.k + 1;
+        int j = 0;
+        while (j < a.k && argmax_row(lg, off + (size_t)j * V_, V_) == a.props[j]) ++j;
+        S.drafted += a.k;
+        S.accepted += j;
+        len_ = a.base + 1 + j;
+        const int32_t next = argmax_row(lg, off + (size_t)j * V_, V_);
+        if (info) (*info)[a.idx] = {a.k, a.copy ? 1 : 0};
+        std::vector<int32_t>& o = out[a.idx];
+        o.assign(a.props.begin(), a.props.begin() + j);
+        o.push_back(next);
+        BatchUser& b = busr_[a.u];
+        b.hist.insert(b.hist.end(), o.begin(), o.end());
+        b.cur = next;
+        S.emitted += (long)o.size();
+    }
+    return out;
+}
+
 std::vector<int32_t> BptsEngine::generate_plain(const std::vector<int32_t>& prompt, int max_new) {
     reset();
     std::vector<float> lg = prefill(prompt);
