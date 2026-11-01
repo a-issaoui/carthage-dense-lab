@@ -578,3 +578,31 @@ Expectation bands for 7B single-stream decode, written BEFORE any L-PS / L-PS2 m
 2026-11-01; baseline 28.9 tok/s measured): 35-40 tok/s plausible from pipelining + scheduling; 45-60 an ambitious but
 credible research target (cheaper drafting + branches working together); 60+ possible, not expected. The result is
 reported against these bands as written, whatever it is.
+
+## X-HGE heterogeneous graph execution under bit-compatibility classes (user idea, 2026-11-01)
+
+The idea: one execution architecture across model families; per operation / layer / phase the planner chooses the
+implementation, placement and schedule; the model's function never changes, only how it is executed.
+The constraint this branch measured three times: "same math" is not "same bits". Moving a 7B layer's low plane from CPU
+to GPU changed tokens (L1-P step 0: 0 / 9 identical at 280 MB); a GEMM-class vs GEMV-class row gives different logits
+(the EC1 kernel-class rule exists for it); a prefill bit-identical to decode needed a class-major reduction at 174
+registers and half the occupancy (F2). A free per-op choice therefore breaks exact output; every cross-implementation
+switch is a numerics tier.
+Design: **bit-compatibility classes** = implementations of one op that provably give identical bits (same fixed
+reduction tree / order). The planner picks freely inside a class (exact by construction) and crosses classes only as a
+declared numerics tier with the perplexity / GSM8K D gates. The research question is how much choice exists inside
+the classes and what a cheap canonical reduction order costs.
+Where it pays: not 1.5B / 3B dense single stream (79% of the byte floor: <= ~1.27x for any per-op choice); yes where
+real choices exist: 7B and larger beyond VRAM, MoE expert placement (historically 1.78x llama.cpp on dsv2-lite;
+MoE / Mamba stay frozen by the dense-only scope unless the user reopens them), long-context KV placement, and the
+speculative schedule (already exact by construction: verification decides).
+Novelty, stated: per-op implementation choice from a cost model is established (TVM / Ansor, TensorRT tactics, XLA),
+offload placement too (FlexGen, PowerInfer); new would be the combination: choice under a bitwise-exactness contract,
+speculative scheduling, CPU / GPU placement on a 4 GB card.
+Built out of L-PS2, no framework up front:
+1. **X-HGE step 0** (cheap): classify today's kernel variants into bit-compatibility classes by GPU tests on shared
+   inputs (qgemv2 / qgemm2 / pair GEMV, prefill vs decode attention, kv8 paths, BPTS GPU vs CPU residual); output a
+   table op -> classes -> cost, i.e. how much exact choice exists today. No engine change.
+2. An implementation registry tagging each kernel with its class and measured cost (extends the L-PS2 planner).
+3. Planner selection within classes by default; cross-class only as a declared tier.
+Queue: after L-PS2 (item 3) and the agent benchmark (item 4); step 0 may run earlier as a filler GPU job.
