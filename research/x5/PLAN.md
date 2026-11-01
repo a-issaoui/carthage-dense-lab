@@ -729,5 +729,8 @@ Consequences:
 - Branch admission (L-PS2): a branch or extra draft depth is scheduled only if its marginal verified tokens per
   marginal wall time is positive after its extra GPU traffic, the verify slowdown it causes, preparation, sync and
   expected discarded work; acceptance alone never admits it.
+  Its marginal efficiency is measured against a no-branch baseline under the same conditions: paired, interleaved
+  A B B A blocks in one session (thermal state, clocks and power recorded per block; the 240a / 240b blocks of L1-P
+  step 0 differed by 5% on identical configs), contention on existing work counted in the denominator.
 Order: the tracer is built first (dense + BPTS), before S2 / S4 and L-PS2's other steps; zero cost off, tokens with
 tracing on == off.
