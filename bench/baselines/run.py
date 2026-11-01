@@ -107,6 +107,9 @@ def engine_identity(py, cfg, engine="", adapter="carthage"):
         if adapter == "carthage_lib":
             b = ROOT / "build/libcarthage_dense.so"
             ident["carthage_lib"], ident["carthage_lib_sha256"] = str(b.relative_to(ROOT)), file_sha(b)
+        elif adapter == "bpts":
+            b = ROOT / "build/carthage-bpts"
+            ident["carthage_bin"], ident["carthage_bin_sha256"] = str(b.relative_to(ROOT)), file_sha(b)
         else:
             b = ROOT / "build/carthage-native"
             ident["carthage_bin"], ident["carthage_bin_sha256"] = str(b.relative_to(ROOT)), file_sha(b)

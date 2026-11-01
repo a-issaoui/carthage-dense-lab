@@ -63,6 +63,18 @@ for m in ("1.5b", "3b"):
     ENGINES[f"carthage-m0h8-q25-{m}"] = (PY, "carthage", str(ROOT / f"models/cbin/qwen2.5-{m}-m0h8.cbin"), {"env": {}})
     g = f"/models/carthage-archive/gguf/qwen2.5-{m}-instruct-q4_k_m.gguf"
     ENGINES[f"llamacpp-q4km-q25-{m}"] = (PY, "llamacpp", g, {"bin": LLAMA_NEW, "gguf": g})
+# X5 L1 (research/x5/PLAN.md): Qwen2.5-7B on GPU + CPU. Carthage BPTS at the historical served config (results/step5/
+# config_of_record.json of the read-only historical tree: K3, low-plane cache 240 MB, tau 0.4, OpenMP 10 active);
+# llama.cpp with partial offload at its frozen tuned config there (fa on, ngl 20, threads 6; cell qwen2.5-7b)
+ENGINES["carthage-bpts-q25-7b"] = (PY, "bpts", str(ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"),
+                                   {"K": 3, "env": {"CARTHAGE_LO_CACHE_MB": 240, "CARTHAGE_DRAFT_TAU": 0.4,
+                                                    "OMP_WAIT_POLICY": "ACTIVE", "OMP_NUM_THREADS": "10"}})
+ENGINES["carthage-bpts-k0-q25-7b"] = (PY, "bpts", ENGINES["carthage-bpts-q25-7b"][2],
+                                      {"K": 0, "env": {"CARTHAGE_LO_CACHE_MB": 240, "OMP_WAIT_POLICY": "ACTIVE",
+                                                       "OMP_NUM_THREADS": "10"}})
+_g7 = "/models/carthage-archive/gguf/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf"
+ENGINES["llamacpp-q4km-q25-7b"] = (PY, "llamacpp", _g7, {"bin": LLAMA_NEW, "gguf": _g7, "fa": "on", "ngl": 20,
+                                                         "threads": 6})
 for q, path in GGUF.items():
     ENGINES[f"llamacpp-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_NEW, "gguf": path})
     ENGINES[f"llamacpp-oct02-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_OLD, "gguf": path})
