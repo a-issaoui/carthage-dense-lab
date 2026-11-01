@@ -937,3 +937,147 @@ Ranking of exact decode levers by the traces (constraints unchanged: exact outpu
   (specplain depth 2 + grid 28: 11 / 11). The smp_c28 block was invalidated by the watchdog (OOM_OVER_CAP: total GPU
   memory 3690 MiB while the engine held 3308; the user's own cron job seo/scripts/weekly_refresh.sh started at 06:17
   and briefly used the GPU; not touched); the c14 / c56 trend decides regardless.
+
+## Overnight results 4 (2026-11-01 ~06:50, autonomous): the decode-first round, measured
+
+- **Track L 1 + 2 served gate: PASS** (queue 6): carthage-server --bpts 3-turn greedy chat with --reuse --warm ==
+  without reuse, warmed reuse > plain reuse, top_k refused (400); with tests/test_bpts_reuse.py (3 / 3: tokens and
+  prefill logits bit-identical to fresh) earlier. The server's --lookup -16 --lookup-ngram 0 (P1) answers == no
+  lookup (served test). The first served 7B run failed (500) on a real bug: the backend refused generation_config's
+  top_k 20 on greedy requests; fixed (the same rule as request validation).
+- **L-D2 2-plane draft: REJECTED.** Exact (specplain K3 / K5: 11 / 11), but slower: K3 / K4 / K5 = -6.7% / -7.2% /
+  -8.2% paired vs the 3-plane draft (baseline drift -0.2%; 28.70 / 28.69 tok/s): the cheaper draft loses more
+  acceptance than it saves bytes.
+- **X-MK step 0: REJECTED by its kill rule.** Synthetic dependent int8 GEMV chains, outputs bit-identical across
+  variants: bubble per op over the streaming floor, graph / persistent / persistent + next-op prefetch = 1.40 / 1.29 /
+  1.89 us (1.05 MB ops) and 1.60 / 1.49 / 1.78 us (4.19 MB ops); the rule needed >= 40% less bubble (got 8%, and
+  prefetch made it worse). Correction to the diagnosis above: kernel boundaries cost ~1.4 us each (~6% of a 0.6B
+  token over 113 launches, matching the CLAUDE profile's ~1.7 us fixed cost); the larger gap to the byte floor is
+  inside the quantized GEMVs and their fused tails (already tuned per reports/CLAUDE_DECODE_PROFILE.md 4.8-4.9).
+- **7B verify critical path:** over 19,040 residual groups (80 per pass), the GPU's 4-row gemv3 never runs past the
+  end of the CPU residual it overlaps (median and p90 0.0 us): a faster verify GEMV gains nothing. The 7B pass is
+  bounded by the CPU residual at the single-channel RAM floor (43 ms) plus short serial GPU segments, and the draft at
+  its GPU bandwidth floor (59 ms).
+- **Where exact single-stream decode stands on this card (measured tonight):** 0.6B / 1.5B / 3B within ~6-10% of what
+  exact kernel changes can reach (1.5B GEMV at 90% of the byte floor; 0.6B boundaries ~6%, in-kernel losses already
+  tuned); 7B at its two floors (RAM for the CPU residual, GPU bandwidth for the draft); the only 7B win tonight was the
+  depth-0 default (+1.6%). Decode levers left, each a decision or a workload choice: hardware (a second DIMM: the CPU
+  residual 43 -> ~22 ms, ~+20% 7B decode [C]); numerics tiers (W3 weights, int8 K cache, D1 for prefill: each needs
+  quality gates); training (draft heads: excluded); workload levers already built (P1 copy drafts 2.2-2.8x llama.cpp
+  on agent / code, batching 3.2-3.6x at 16 users) and the serving work that delivers them (P3).
+- Clean-up planned (KISS, after queue 7): the rejected L-SMP / L-D2 paths are removed from native/bpts.cu (it returns
+  to the committed file); the depth-0 default, the tracer, the 7B reuse / warm C API and the server's --bpts /
+  --reuse / --warm / --lookup are kept and committed after a final rebuild and the full gate set.
+
+## H03 warm scheduling (2026-11-01, pre-registered before queue 9's ablation is read)
+
+Finding (queue 8, agent loop, measured): an immediate warm made 1.5B / 3B task time +46% / +55% vs no warm (the next
+tool-loop request arrives within milliseconds and waited behind the warm). Policy built: warm only after
+--warm-delay-ms (default 200) with no request; a request arriving in the window skips the warm (it covers only "the
+request arrives before the warm starts", not "during an active warm").
+Decision rule for queue 9 (full = delay policy, warm_now = immediate, no_warm, plain; 2 reps each, 1.5B / 3B):
+keep the delay policy only if `full` is not slower than `no_warm` beyond the rep-to-rep spread on both models (it
+then also keeps the idle-path TTFT gain the s0c turns measured); if `full` is slower than `no_warm`, the default
+for agent serving is --reuse without --warm and the warm stays opt-in for human-paced chat; exactness (identical
+answers across the four server runs + the suites + the validator) in every case. No claim from queue 9 on queue wait,
+wasted warm work or the active-warm collision tail: the harness does not trace them.
+Next step only if collisions are material (measured, not assumed): **H03-P preemptible warm**: cdense_warm stops
+between its 512-row pieces when a request is pending, keeps the completed prefix as the valid cached prefix (pieces
+end on FRESH_CHUNK boundaries, so the EC1 rule holds for the shorter prefix), discards nothing already prefilled,
+and the request runs next. Gates: (1) exactness: the EC1 / H03 suite extended with an interruption at each piece
+boundary (the next request == fresh: tokens + logits; the cached prefix == the completed pieces; nothing consumed by
+decoding changes except valid reusable rows); (2) tracer: server.enqueue -> server.job queue wait, server.warm work
+done before interruption, abandoned work, end-to-end latency, on the matched agent traces plus a deliberately timed
+request that arrives mid-warm; (3) keep only if the collision tail shrinks without a loss elsewhere.
+- Wording corrections (external review, 2026-11-01): (1) "1.5B / 3B within ~10%" means the GEMV kernel's roofline
+  weighted by its share of the step: at ctx 128 the 1.5B GEMV is 5.17 of 5.85 ms (88%), so closing it from ~90% to 100%
+  of its byte floor saves ~0.5 ms = ~+9% end-to-end [C], less at longer contexts where attention's share grows; not a
+  total-decode bound. (2) The 7B "two floors" add only because the trace shows them serialized at the default depth 0
+  (draft range 59.3 ms then verify 62.8 ms, wall = their sum); overlapping them (depth 2) is what contention defeated
+  (-1.6%, GPU ~99% busy). (3) The second-DIMM ~+20% is a calculation, not a measured upgrade. (4) The depth-0 default
+  rests on 4 block pairs (-1.5 / -2.2 / -1.4 / -1.7% for depth 2; cluster interval [-2.2, -1.4]): directionally
+  consistent, not broad statistical certainty; the raw paired observations are in results/lps_pipe_ab2.log.
+  Direction after tonight: no further decode micro-optimisation unless a new trace shows a bottleneck with end-to-end
+  leverage; H03 and server-side copy drafts kept; the warm policy unresolved until queue 9.
+
+## L1-D05: Qwen2.5-0.5B as the 7B's draft (user-approved 2026-11-01 as a bounded experiment, not a default change)
+
+HBL (heterogeneous bit-plane lockstep, external proposal) is retired as a new idea: the 7B verify pass already IS it
+(native/engine_bpts.cu split_linears: one quantised input; the GPU's gemv3 on the 3 high planes and the CPU residual
+on the low plane run concurrently; bpts_combine merges y_hi + y_lo + bias with one fp16 rounding), and the trace shows
+the GPU half never outlasts the CPU half (0.0 us over 19,040 groups). The serialisation left is draft -> verify, a
+data dependency (verify consumes the drafts).
+Reconciled model (untraced scope; the traced 122.3 ms pass is ~9% slower under nsys): today ~111.8 ms per pass =
+~54 draft + ~57 verify at 3.23 tokens per pass = 28.9 tok/s. A 0.5B draft fits only if the 240 MB low-plane cache is
+given up (VRAM 3318 / 3400 MiB), which moves 8 layers' low planes to the CPU: residual ~43 -> ~60 ms [C], verify
+~74 ms; with a ~3 ms per token draft [C, to measure] the pass is ~84 ms; break-even 2.43 tokens per pass.
+**Step 0, MEASURED (CPU replay, research/x5/l1_draft05_replay.py):** HF fp32 Qwen2.5-0.5B-Instruct teacher-forced
+along the 7B's greedy W1 outputs (3 x 128 tokens): per-position agreement 0.789 (0.703 / 0.797 / 0.867); greedy
+speculation tokens per pass K1 1.78, K2 2.37, K3 2.91, K4 3.19, K5 3.43, K7 3.87 (the 3-plane self-draft: 3.23).
+Projected [C]: K3 2.91 / 0.084 s ~ 34.6 tok/s ~ +20% over 28.9; K4 ~31.6 (the 5-row CPU residual eats the gain).
+Pre-registered experiment (three configurations, two references kept distinct):
+- A: today's reference R1 (LO 240 + 3-plane self-draft) - the product baseline, untouched;
+- B: reference R2 (LO 0 + 3-plane self-draft) - a control that separates the low-plane-cache change from the draft;
+- C: reference R2 (LO 0 + Qwen2.5-0.5B W4 draft, K3).
+Exactness: C's tokens == B's tokens on every prompt (same reference R2), both == R2's plain verify model (specplain);
+A is not compared token-wise with B / C (different references). Quality: R2 vs R1 reported as a reference difference
+(perplexity on the W1 / WikiText chunks via the ppl mode, GSM8K D non-inferiority), not as an optimisation.
+Measured: draft model load and VRAM (peak <= 3400 MiB), draft ms per token, acceptance by position including the
+bonus token, tokens per pass, W1 decode, CPU / GPU contention (tracer), paired A B B A blocks: C vs B (the draft
+effect) and C vs A (the product trade-off). Gate to continue past a working prototype: C >= +10% over A paired
+(cluster interval above 0) with R2's quality within the GATES non-inferiority bounds; else closed.
+Work items (multi-day): a 0.5B W4 artifact (tools/convert.py; its quality matters only for acceptance); an external
+draft path in the BPTS engine (today's draft is the internal plane chain; the dense engine's DD1P draft support is
+the model to follow); VRAM fit check first (a cheap go / no-go: if the 0.5B does not fit at LO 0, stop).
+Priority: after copy drafts on 7B (Track L 3, which needs no second model and keeps reference R1).
+- L1-D05 additions (external review, 2026-11-01): (1) the replay is exact for greedy target + greedy draft (an
+  accepted draft IS the target's token, so the draft's context along an accepted chain is the true prefix; a rejection
+  ends the pass and the next one restarts from the target's token, teacher-forced again; rejected drafts never enter
+  the context); not modelled: the tau confidence gate (the served config stops drafting early) and the W4 draft.
+  Conditional acceptance at K3, P(draft j accepted | 1..j-1 accepted), MEASURED (replay): pos1 0.767, pos2 0.840, pos3
+  0.810 (the first draft after a pass boundary is the weakest). (2) Projection check: 2.91 / 0.084 s = 34.6 tok/s =
+  +19.7% over 28.9 [C], valid only if the 10 ms draft and 74 ms verify are measured on one timing scope with sync,
+  transfers and model switching included. (3) New gate, CPU bandwidth stability: configuration C moves the residual
+  from 20 to 28 layers; the CPU residual time per pass and the RAM bandwidth are measured under the real concurrent
+  execution (tracer + a bandwidth counter), not extrapolated from 43 ms. (4) C vs A and C vs B also reported over
+  matched workload repetitions (the same W1 passages and runs) with uncertainty, alongside the A B B A drift control.
+  (5) A default replacement is not authorised by this experiment.
+- L1-D05 tau gate, MEASURED in the replay (the engine's rule, engine_bpts.cu:659-661: append the draft, stop if its
+  probability < tau; exact for accepted lengths, since drafts up to the first mismatch see the true prefix): K3 tokens
+  per pass / verify rows per pass at tau 0 / 0.2 / 0.4 / 0.6 = 2.91 / 3.97, 2.91 / 3.80, 2.53 / 3.07, 2.37 / 2.78. The
+  served tau 0.4 (tuned for the 3-plane draft) cuts the 0.5B's yield to 2.53, just above the 2.43 break-even; at 0.2
+  it keeps 2.91. Re-costed [C]: ~35 tok/s at tau 0.2 (+21%), ~32.8 at 0.4 (+13%; fewer rows make verify cheaper).
+  tau is therefore a per-draft parameter of the experiment, tuned on a held-out split (not the W1 passages it is
+  reported on). The fp32 replay validates the fp32 draft path only; the W4 draft's acceptance is measured on the
+  real engine.
+- Open question recorded: the first draft position is the weakest (0.767 vs 0.840 / 0.810); check whether misses
+  cluster right after a pass boundary (the target's corrected token) as a context / boundary effect, by binning
+  pos-1 acceptance by whether the pass started after a rejection or after a full acceptance.
+- L1-D05 pass-boundary check, MEASURED (replay, K3, no gate): first-draft acceptance after a rejection 45 / 63 =
+  0.714; after a full K3 acceptance 54 / 67 = 0.806; first passes 3 / 3. The direction fits a boundary effect (the
+  draft continues from the target's corrected token), but ~65 passes per bin give a difference SE of ~0.076, so 0.09
+  is ~1.2 sigma: suggestive, not established; the W4 engine run (many more passes) decides it.
+- Evidence hierarchy for L1-D05 (external review): fp32 replay = the fp32 draft's greedy acceptance and tau
+  sensitivity; W4 engine run = served-draft acceptance and exactness; concurrent CPU / GPU run = the real verify
+  cost; held-out end-to-end benchmark = whether the chosen tau gives a real gain. tau is chosen by measured end-to-end
+  decode throughput on held-out workloads (exact output preserved), never by tokens per pass. The replay keeps
+  accepted-token counting and verify-row accounting separate (rows after a mismatch cost compute, add no tokens).
+  The +13% to +21% range stays a calculated projection.
+- (review) The 130 boundary observations come from 3 W1 passages, so they are ~3 clusters, not 130 independent
+  passes: the ~1.2 sigma is optimistic even directionally. The W4 analysis uses more prompts (the 11 specplain prompts
+  + held-out ones) and prompt-clustered intervals for every acceptance statistic.
+
+## Overnight results 5 (2026-11-01 07:32): final gates and the warm-delay decision
+
+Final build (bpts.cu back to the committed file; tracer, depth-0 default, 7B reuse / warm C API, server --bpts /
+--lookup / --warm-delay-ms / H03-T): 0 compiler diagnostics; tracer on / off 2 / 2; 7B binding + reuse / warm 4 / 4;
+regressions + served 161 / 161 (incl. the tight-loop test: back-to-back turns with --warm reuse exactly what
+--reuse alone does, i.e. every warm skipped; the 7B served test; the served lookup test); 7B specplain at depth 0
+11 / 11; EC1 validator VALIDATED.
+**Warm-delay ablation, MEASURED (agent loop, same trajectories, 2 reps each), task wall s, 1.5B / 3B:** full (warm
+after 200 ms idle) 2.39 / 2.39 and 3.61 / 3.61; no_warm 2.39 / 2.40 and 3.62 / 3.61; warm_now (the old immediate
+warm) 2.91 / 2.85 and 5.01 / 5.02; plain 3.23 / 3.23 and 5.63 / 5.63. **Decision by the pre-registered rule: keep the
+delay policy** (full == no_warm within the rep spread on both models; the idle-path TTFT gain of H03 is kept for
+human-paced turns). The served agent configuration is 1.35x (1.5B) / 1.56x (3B) faster than plain serving on this
+loop. Not measured: queue wait, wasted warm work and the active-warm collision tail (tracer ranges exist, not yet
+captured): H03-P stays conditional on them.

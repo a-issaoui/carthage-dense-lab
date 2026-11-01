@@ -9,8 +9,13 @@
 //   --reuse A: EC1 v1 prompt-prefix reuse at alignment A (default 0, off; 512 is exact by construction; 64 only when
 //   results/step5/ec1v1/validated_identity.json, written by tools/ec1v1_validate.py after the exactness suites pass,
 //   holds this executable's sha256, else 512). --warm (X5 H03, needs --reuse): after a single-choice request,
-//   when no request is queued, re-prefill its prompt + answer so the next turn prefills only its new tail (a request
-//   arriving meanwhile waits for that prefill).
+//   when no request arrives within --warm-delay-ms (default 200), re-prefill its prompt + answer so the next turn
+//   prefills only its new tail (a request arriving during the warm waits for that prefill). --bpts [--bpts-k 3] [--lo-cache-mb 240]: CBIN is a 7B BPTS artifact (GPU
+//   high planes + CPU residual, exact self-speculation); greedy and temperature / top_p only; --reuse on it means whole
+//   256-row prefill chunks (the AG1-PC rule). --lookup K [--lookup-ngram N]: exact prompt-lookup drafts for plain greedy
+//   requests (K drafts per pass, -K adaptive up to K; ngram 0 = the longest earlier repeat of the suffix: X5 P1 is
+//   --lookup -16 --lookup-ngram 0); the tokens are plain greedy's (tests/test_dense_lookup.py). Chat requests warm the history as the next request's template will
+//   render it (H03-T: messages + the answer + a following user turn, cut before that turn's content).
 //   --fake-engine TEXT [--fake-delay-ms N] [--fake-vocab V]: no GPU; the engine streams TEXT's tokens then EOS
 //   (tests/test_serve.py's FakeEngine), for the differential tests.
 //
@@ -53,6 +58,7 @@
 
 #include "chat_template.h"  // tmpl::json_str / py_float (Python's float repr) for the JSON writer
 #include "json.h"
+#include "trace.h"
 #include "textstream.h"
 
 // ---- the C ABI this server runs on (native/capi_dense.cpp, native/capi_tokenizer.cpp)
@@ -76,6 +82,14 @@ int cdense_stream_ex(void* e, const int32_t* prompt, int n, int max_new, const i
 int cdense_set_prediction(void* e, const int32_t* ids, int n, char* err, int errlen);
 int cdense_set_reuse(void* e, int align, int unsafe_tail);
 int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
+int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen);
+// X5 Track L: the 7B GPU + CPU engine (native/capi_bpts.cpp)
+void* cbpts_create(const char* path, int max_len, double lo_cache_mb, char* err, int errlen);
+int cbpts_set_reuse(void* e, int on);
+int cbpts_vocab(void* e);
+int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, float temperature, float top_p,
+                 unsigned long long seed, int (*cb)(int32_t, void*), void* user, double* stats, char* err, int errlen);
+int cbpts_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
 void* ctok_open(const char* tokenizer_json, const char* tokenizer_config, char* err, int errlen);
 int ctok_vocab(void* t);
 int ctok_has_chat_template(void* t);
@@ -168,6 +182,7 @@ struct Backend {
                                     const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb,
                                     const std::vector<int32_t>& pred) = 0;
     virtual void warm(const std::vector<int32_t>&) {}  // X5 H03: make ids the cached prompt (no-op without reuse)
+    bool plain_only = false;  // X5 Track L: the engine serves greedy / temperature / top_p only (others refused, 400)
     long reused = 0;  // prompt rows reused by the last run (EC1 v1)
 };
 
@@ -212,6 +227,46 @@ struct Native : Backend {
     }
 };
 
+// X5 Track L: the 7B engine (BPTS: exact self-speculation K drafts per pass). Greedy and temperature / top-p sampling
+// only (exact speculative sampling); any other sampling option, logprobs or a prediction is refused, never approximated.
+// The engine stops at its own end-of-sequence ids, so a short run without a callback stop is a stop.
+struct Bpts : Backend {
+    void* e = nullptr;
+    int K = 3;
+    Bpts() { plain_only = true; }
+    std::pair<int, int> run(const std::vector<int32_t>& ids, int max_new, const std::vector<int32_t>&, const Sampling& s,
+                            unsigned long long seed, bool plain, int top_lp, const Cb& cb,
+                            const std::vector<int32_t>& pred) override {
+        // the same rule as the request validation (generation() refuses these with 400 first): top_k / min_p matter only
+        // when sampling (a generation_config's top_k 20 rides along with every greedy request)
+        if (!plain || top_lp >= 0 || (s.temperature > 0 && (s.top_k != 0 || s.min_p != 0.f)))
+            throw std::runtime_error("the 7B engine serves greedy and temperature / top_p sampling only");
+        if (!pred.empty()) throw std::runtime_error("the 7B engine does not take a prediction");
+        static thread_local const Cb* cur = nullptr;
+        static thread_local bool stopped = false;
+        cur = &cb;
+        stopped = false;
+        auto f = [](int32_t t, void*) -> int {
+            static const std::vector<std::pair<int32_t, float>> none;
+            const bool go = (*cur)(t, 0.f, none);
+            if (!go) stopped = true;
+            return go ? 1 : 0;
+        };
+        double stats[8] = {0};
+        char err[512];
+        const int n = cbpts_stream(e, ids.data(), (int)ids.size(), max_new, K, s.temperature, s.top_p, seed, f, nullptr,
+                                   stats, err, 512);
+        if (n < 0) throw std::runtime_error(err);
+        reused = (long)stats[7];
+        return {n, stopped ? 2 : n >= max_new ? 0 : 1};
+    }
+    void warm(const std::vector<int32_t>& ids) override {
+        char err[512];
+        if (cbpts_warm(e, ids.data(), (int)ids.size(), err, 512) < 0)
+            std::fprintf(stderr, "carthage-server: warm failed: %s\n", err);
+    }
+};
+
 struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, then the first stop id
     std::vector<int32_t> reply;
     int delay_ms = 0;
@@ -240,6 +295,7 @@ struct Config {
     int port = 8000, max_len = 4096, max_queue = 8, rate_per_minute = 120, max_tokens_cap = 4096, max_n = 8;
     int rate_clients = 10000, retry_after_s = 2;
     bool warm = false;  // X5 H03 idle-time re-prefill
+    int warm_delay_ms = 200;  // idle time before a warm starts (a request arriving first skips it)
     size_t max_body = 1 << 20, stream_buffer = 1 << 20, max_messages = 256;
     std::vector<std::string> trusted;
     std::vector<int32_t> stop_ids;
@@ -562,6 +618,8 @@ struct Job {
     void notify() const { const char b = 1; (void)!write(wake[1], &b, 1); }  // a full pipe already holds a wake-up
     std::vector<int32_t> ids;
     std::vector<int32_t> pred;  // X5 predicted-output ids (exact drafts; plain greedy runs only)
+    std::string chat_msgs, chat_kwargs;  // chat requests: the rendered messages JSON and template kwargs (H03-T warm)
+    bool chat = false;
     int max_new = 0, n = 1, top_lp = -1;
     unsigned long long seed = 0;
     Sampling s;
@@ -638,6 +696,7 @@ struct Server {
                 job = queue.front();
                 queue.pop_front();
             }
+            carthage::trace::Range jr("server.job");
             try {
                 for (int i = 0; i < job->n && !job->cancel; ++i) {
                     job->choices.push_back(generate(*job, i));
@@ -649,24 +708,54 @@ struct Server {
                 job->failure = ex.what();
             }
             std::vector<int32_t> next;  // H03: this request's prompt + answer, re-prefilled once the queue is empty
+            std::string answer;
             {
                 std::lock_guard<std::mutex> g(job->mu);
                 if (cfg.warm && job->n == 1 && job->failure.empty() && !job->cancel && job->choices.size() == 1 &&
                     job->choices[0].warmable && job->ids.size() + job->choices[0].ids.size() <= (size_t)eng->max_len) {
                     next = job->ids;
                     next.insert(next.end(), job->choices[0].ids.begin(), job->choices[0].ids.end());
+                    answer = job->choices[0].text;
                 }
                 job->finished = true;
             }
+            if (!next.empty() && job->chat) {  // H03-T: the history as the NEXT request's template will render it
+                std::vector<int32_t> t = rendered_history(*job, answer);
+                if (!t.empty() && t.size() <= (size_t)eng->max_len) next = std::move(t);
+            }
             job->notify();
             release();  // the place frees when the engine does
-            bool idle;
-            {
-                std::lock_guard<std::mutex> g(q_mu);
-                idle = queue.empty();
+            jr.end();
+            // warm only after the engine has been idle cfg.warm_delay_ms: in a tight tool loop the next request arrives
+            // within milliseconds and a warm started at once makes it wait (agent ablation: +46% / +55% task time on
+            // 1.5B / 3B with an immediate warm); a human's next turn arrives long after the delay
+            bool idle = false;
+            if (!next.empty()) {
+                std::unique_lock<std::mutex> g(q_mu);
+                idle = !q_cv.wait_for(g, std::chrono::milliseconds(cfg.warm_delay_ms),
+                                      [&] { return !queue.empty() || g_stop; });
             }
-            if (!next.empty() && idle) eng->warm(next);
+            if (!next.empty() && idle) {
+                carthage::trace::Range wr("server.warm");  // a request arriving now waits for this range
+                eng->warm(next);
+            }
         }
+    }
+
+    // X5 H03-T: the ids the chat template gives the history including this answer when a further user turn follows
+    // (templates such as Qwen3's render an earlier assistant turn differently from the latest one): render messages +
+    // the answer + a sentinel user turn, keep the text before the sentinel. Empty when the sentinel is not found (the
+    // caller then warms prompt + emitted ids). Exactness does not depend on it: reuse is still LCP-checked.
+    std::vector<int32_t> rendered_history(const Job& job, const std::string& answer) {
+        static const std::string sentinel = "carthage-h03-sentinel-7f3a9c";
+        const std::string ctx = "{\"messages\": [" + job.chat_msgs + ", {\"role\": \"assistant\", \"content\": " +
+                                jstr(answer) + "}, {\"role\": \"user\", \"content\": " + jstr(sentinel) +
+                                "}], \"add_generation_prompt\": false" + (job.chat_kwargs.empty() ? "" : ", " + job.chat_kwargs) + "}";
+        std::string e;
+        const std::string text = tok.chat_text(ctx, &e);
+        const size_t at = text.find(sentinel);
+        if (!e.empty() || at == std::string::npos) return {};
+        return tok.encode(text.substr(0, at), false);
     }
 
     bool push(Job& job, Event ev) {  // false: the client stopped reading (its buffer is full)
@@ -980,11 +1069,11 @@ void generation(Server& srv, int fd, const Request& r) {
     bool handed = false;
     try {
         std::vector<int32_t> ids;
+        std::string msgs;
         if (r.chat) {
-            std::string ctx = "{\"messages\": [";
             for (size_t i = 0; i < r.messages.size(); ++i)
-                ctx += (i ? ", " : "") + std::string("{\"role\": ") + jstr(r.messages[i].role) + ", \"content\": " + jstr(r.messages[i].content) + "}";
-            ctx += "], \"add_generation_prompt\": true";
+                msgs += (i ? ", " : "") + std::string("{\"role\": ") + jstr(r.messages[i].role) + ", \"content\": " + jstr(r.messages[i].content) + "}";
+            std::string ctx = "{\"messages\": [" + msgs + "], \"add_generation_prompt\": true";
             if (!r.template_kwargs.empty()) ctx += ", " + r.template_kwargs;
             ctx += "}";
             std::string e;
@@ -1007,6 +1096,7 @@ void generation(Server& srv, int fd, const Request& r) {
                       std::to_string(srv.eng->max_len) + "-token context", "max_tokens", "context_length_exceeded");
         auto job = std::make_shared<Job>();
         job->ids = ids;
+        if (r.chat) { job->chat = true; job->chat_msgs = msgs; job->chat_kwargs = r.template_kwargs; }
         job->max_new = (int)std::min<long long>({want > 0 ? want : srv.cfg.max_tokens_cap, room, (long long)srv.cfg.max_tokens_cap});
         const auto& d = srv.cfg.defaults;
         auto pick = [&](double v, const char* k, double dflt) { return !std::isnan(v) ? v : d.count(k) ? d.at(k) : dflt; };
@@ -1068,12 +1158,26 @@ void generation(Server& srv, int fd, const Request& r) {
         }
         job->n = (int)r.n;
         job->streaming = r.stream;
+        if (srv.eng->plain_only) {  // never approximated: an option this engine cannot apply exactly is refused here
+            const Sampling& sp = job->s;
+            if (job->top_lp >= 0) throw bad("logprobs are not served by this engine", "logprobs");
+            if (!job->pred.empty()) throw bad("prediction is not served by this engine", "prediction");
+            // name the first option it cannot apply (a generation_config default counts: e.g. Qwen2.5's
+            // repetition_penalty 1.1 is applied to every request unless the request sets 1)
+            const char* f = !sp.bias.empty() ? "logit_bias" : sp.repetition_penalty != 1.f ? "repetition_penalty"
+                          : sp.presence_penalty != 0.f ? "presence_penalty" : sp.frequency_penalty != 0.f ? "frequency_penalty"
+                          : sp.temperature > 0 && sp.top_k != 0 ? "top_k" : sp.temperature > 0 && sp.min_p != 0.f ? "min_p" : nullptr;
+            if (f)
+                throw bad(std::string("this engine serves greedy and temperature / top_p sampling only: ") + f +
+                          " is not exact here (set it to its neutral value; generation_config defaults apply)", f);
+        }
         const std::string rid = (r.chat ? "chatcmpl-" : "cmpl-") + rand_hex(24);
         const std::string created = std::to_string((long long)std::time(nullptr));
         const std::string model = jstr(srv.cfg.model_id);
         const bool want_lp = job->top_lp >= 0;
         {
             std::lock_guard<std::mutex> g(srv.q_mu);
+            nvtxMarkA("server.enqueue");  // queue wait = this mark to the job's server.job range (one timeline)
             srv.queue.push_back(job);
         }
         srv.q_cv.notify_one();
@@ -1341,7 +1445,9 @@ int main(int argc, char** argv) {
     Config cfg;
     std::string model_dir, cbin, key_file, fake;
     bool insecure = false;
-    int fake_delay = 0, fake_vocab = 151936, reuse = 0;
+    int fake_delay = 0, fake_vocab = 151936, reuse = 0, bpts_k = 3, lookup_k = 0, lookup_ngram = 0;
+    bool bpts = false;
+    double lo_cache = 240;  // the 7B engine's certified low-plane cache (MB)
     auto num = [&](int& i, long lo, long hi) -> long {
         if (++i >= argc) usage("missing value");
         char* e = nullptr;
@@ -1367,6 +1473,12 @@ int main(int argc, char** argv) {
         else if (a == "--trusted-proxy") cfg.trusted.push_back(str(i));
         else if (a == "--reuse") reuse = (int)num(i, 0, 512);
         else if (a == "--warm") cfg.warm = true;
+        else if (a == "--warm-delay-ms") cfg.warm_delay_ms = (int)num(i, 0, 60000);
+        else if (a == "--lookup") lookup_k = (int)num(i, -16, 16);
+        else if (a == "--lookup-ngram") lookup_ngram = (int)num(i, 0, 8);
+        else if (a == "--bpts") bpts = true;
+        else if (a == "--bpts-k") bpts_k = (int)num(i, 0, 15);
+        else if (a == "--lo-cache-mb") lo_cache = (double)num(i, 0, 4096);
         else if (a == "--fake-engine") fake = str(i);
         else if (a == "--fake-delay-ms") fake_delay = (int)num(i, 0, 10000);
         else if (a == "--fake-vocab") fake_vocab = (int)num(i, 1, 1 << 24);
@@ -1431,6 +1543,16 @@ int main(int argc, char** argv) {
         f->vocab = fake_vocab;
         f->max_len = cfg.max_len;
         srv->eng = std::move(f);
+    } else if (bpts) {  // X5 Track L: --reuse turns on the 7B rule (whole 256-row prefill chunks), whatever its value
+        auto b = std::make_unique<Bpts>();
+        b->e = cbpts_create(cbin.c_str(), cfg.max_len, lo_cache, err, 1024);
+        if (!b->e) usage((std::string("engine: ") + err).c_str());
+        b->K = bpts_k;
+        b->vocab = cbpts_vocab(b->e);
+        if (cbpts_set_reuse(b->e, reuse ? 1 : 0) != 0) usage("engine: set_reuse failed");
+        if (reuse) srv->metrics.reused = 0;
+        b->max_len = cfg.max_len;
+        srv->eng = std::move(b);
     } else {
         auto n = std::make_unique<Native>();
         n->e = cdense_create(cbin.c_str(), cfg.max_len, err, 1024);
@@ -1439,6 +1561,8 @@ int main(int argc, char** argv) {
         if (reuse == 64 && !reuse64_validated(argv[0])) reuse = 512;
         if (cdense_set_reuse(n->e, reuse, 0) != 0) usage("engine: set_reuse failed");
         if (reuse) srv->metrics.reused = 0;
+        if (lookup_k && cdense_set_lookup(n->e, lookup_k, lookup_ngram, err, 1024) != 0)
+            usage((std::string("engine: --lookup: ") + err).c_str());
         n->max_len = cfg.max_len;
         srv->eng = std::move(n);
     }

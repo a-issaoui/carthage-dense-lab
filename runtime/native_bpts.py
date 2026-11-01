@@ -49,6 +49,13 @@ def _load_lib():
         _lib.cbpts_set_stream_layers.restype = ctypes.c_int
         _lib.cbpts_set_stream_layers.argtypes = [ctypes.c_void_p, ctypes.c_int]
         _lib.cbpts_eos.restype = ctypes.c_int
+        _lib.cbpts_set_reuse.restype = ctypes.c_int
+        _lib.cbpts_set_reuse.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        _lib.cbpts_warm.restype = ctypes.c_int
+        _lib.cbpts_warm.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_char_p,
+                                    ctypes.c_int]
+        _lib.cbpts_last_prefill_logits.restype = ctypes.c_int
+        _lib.cbpts_last_prefill_logits.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_float), ctypes.c_int]
         _lib.cbpts_eos.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int]
     return _lib
 
@@ -149,8 +156,30 @@ class NativeBpts:
             raise failure[0]
         if n < 0:
             raise RuntimeError(f"native BPTS engine: {err.value.decode()}")
-        keys = ("drafted", "accepted", "passes", "prefill_ms", "draft_ms", "verify_ms", "chain_hits")
+        keys = ("drafted", "accepted", "passes", "prefill_ms", "draft_ms", "verify_ms", "chain_hits", "reused")
         return n, {k: stats[i] for i, k in enumerate(keys)}
+
+    def set_reuse(self, on: bool) -> None:
+        """X5: reuse the previous prompt's prefilled rows (whole 256-row chunks: the AG1-PC rule). Off by default."""
+        if self._lib.cbpts_set_reuse(self._h, 1 if on else 0) != 0:
+            raise RuntimeError("native BPTS engine: set_reuse failed")
+
+    def warm(self, ids: List[int]) -> int:
+        """X5 H03 on 7B: re-prefill ids (the last prompt + its answer) from the aligned reuse boundary so the next
+        request reuses them; KV exactly a fresh prefill's. Needs reuse on. Returns the rows reused while warming."""
+        arr = (ctypes.c_int32 * len(ids))(*ids)
+        err = ctypes.create_string_buffer(512)
+        k = self._lib.cbpts_warm(self._h, arr, len(ids), err, 512)
+        if k < 0:
+            raise RuntimeError(f"native BPTS engine: {err.value.decode()}")
+        return k
+
+    def last_prefill_logits(self, vocab: int) -> bytes:
+        """TEST ONLY: the fp32 logits of the last stream's prefill (bytes, for bitwise comparison)."""
+        out = (ctypes.c_float * vocab)()
+        if self._lib.cbpts_last_prefill_logits(self._h, out, vocab) != vocab:
+            raise RuntimeError("native BPTS engine: no prefill logits")
+        return bytes(out)
 
     def close(self):
         if self._h is not None:

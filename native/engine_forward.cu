@@ -2,6 +2,7 @@
 #include "engine_internal.h"
 #include "digest.h"
 #include "sampling.h"
+#include "trace.h"
 
 namespace carthage {
 
@@ -644,9 +645,11 @@ void Engine::warm_decode_graph() {
 
 void Engine::run_rows(int S, bool last_only) {
     if (!graph_eligible(S, last_only)) {
+        trace::Range r("dense.forward_eager");  // work outside the CUDA graphs (rows > GRAPH_MAX_ROWS, MoE, dumps)
         forward(S, last_only);
         return;
     }
+    trace::Range r("dense.graph_replay");  // host side of one graph launch (the kernels follow on the GPU timeline)
     CK(cudaGraphLaunch(graph_for(S), st_));
 }
 
@@ -670,14 +673,20 @@ void Engine::logits_to_host(int R, std::vector<float>& out) {
         return;
     }
     CK(cudaMemcpyAsync(host_logits_, logits_, n * 2, cudaMemcpyDeviceToHost, st_));
-    CK(cudaStreamSynchronize(st_));
+    {
+        trace::Range w("dense.host_sync");  // dependency wait: the host blocks until the step's logits exist
+        CK(cudaStreamSynchronize(st_));
+    }
     for (size_t i = 0; i < n; ++i) out[i] = __half2float(host_logits_[i]);
 }
 
 int32_t Engine::argmax_to_host() {
     if (!head_argmax_ran_) launch_argmax(logits_, 1, cfg_.vocab, argmax_, am_pv_, am_pi_, st_);
     CK(cudaMemcpyAsync(host_argmax_, argmax_, 4, cudaMemcpyDeviceToHost, st_));
-    CK(cudaStreamSynchronize(st_));
+    {
+        trace::Range w("dense.host_sync");  // dependency wait: the host blocks until the step's token exists
+        CK(cudaStreamSynchronize(st_));
+    }
     return host_argmax_[0];
 }
 
@@ -693,6 +702,7 @@ void Engine::prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, 
         std::vector<int32_t> part(ids.begin() + s, ids.begin() + s + n);
         std::vector<int64_t> sl(n, slot), pos(n);
         for (size_t i = 0; i < n; ++i) pos[i] = lens_[slot] + i;
+        trace::Range pr("dense.prefill_chunk");
         stage_rows(part, sl, pos);
         const bool final_chunk = s + n == ids.size();
         // Debug/dump modes define records through final_norm/logits for every forward call, so retain the old path.
@@ -769,7 +779,10 @@ std::vector<int32_t> Engine::step_greedy(const std::vector<std::pair<int, int32_
     if (!head_argmax_ran_)
         launch_argmax(logits_, R, cfg_.vocab, argmax_, am_pv_, am_pi_, st_);
     CK(cudaMemcpyAsync(host_argmax_, argmax_, R * 4, cudaMemcpyDeviceToHost, st_));
-    CK(cudaStreamSynchronize(st_));
+    {
+        trace::Range w("dense.host_sync");  // dependency wait: the host blocks until the rows' tokens exist
+        CK(cudaStreamSynchronize(st_));
+    }
     for (auto& [slot, tok] : batch) lens_[slot] += 1;
     return std::vector<int32_t>(host_argmax_, host_argmax_ + R);
 }
@@ -793,7 +806,10 @@ std::vector<int32_t> Engine::verify_greedy(int slot, const std::vector<int32_t>&
     if (!head_argmax_ran_)
         launch_argmax(logits_, R, cfg_.vocab, argmax_, am_pv_, am_pi_, st_);
     CK(cudaMemcpyAsync(host_argmax_, argmax_, R * 4, cudaMemcpyDeviceToHost, st_));
-    CK(cudaStreamSynchronize(st_));
+    {
+        trace::Range w("dense.host_sync");  // dependency wait: the host blocks until the rows' tokens exist
+        CK(cudaStreamSynchronize(st_));
+    }
     lens_[slot] += R;
     return std::vector<int32_t>(host_argmax_, host_argmax_ + R);
 }

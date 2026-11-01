@@ -5,6 +5,7 @@
 #include "engine.h"
 #include <cuda_runtime.h>
 #include "sampling.h"
+#include "trace.h"
 
 #include <algorithm>
 #include <chrono>
@@ -105,8 +106,12 @@ int reuse_k(const Dense& d, const int32_t* p, int n) {
 // token from the device argmax (*tok; 4-byte copy) and an empty vector; sampled requests get the last row's logits.
 // Only the final piece projects the vocabulary: earlier pieces' logits were always discarded.
 std::vector<float> prepare(Dense& d, const int32_t* p, int n, int* k_out, bool greedy, int32_t* tok) {
+    carthage::trace::Range r("capi.prepare");
     const int k = reuse_k(d, p, n);
     *k_out = k;
+    if (carthage::trace::log_on())  // semantics only (durations: the NVTX ranges on the profiler timeline)
+        carthage::trace::log_line("{\"engine\":\"dense\",\"event\":\"prepare\",\"prompt\":" + std::to_string(n) +
+                                  ",\"reused\":" + std::to_string(k) + ",\"align\":" + std::to_string(d.align) + "}");
     d.valid = false;  // until this request finishes successfully
     auto last = [&](const std::vector<int32_t>& ids, int chunk) {
         if (!greedy) return d.eng.prefill(0, ids, chunk);
@@ -132,7 +137,11 @@ std::vector<float> prepare(Dense& d, const int32_t* p, int n, int* k_out, bool g
 // X5 H03: KV of ids into slot 0 as a fresh prefill of ids would leave it (no logits), reusing [0, k) under the same
 // rule as prepare(). The rows a decode wrote (the previous answer: row-wise kernels, not a prefill's) are replaced.
 int warm(Dense& d, const int32_t* p, int n) {
+    carthage::trace::Range r("capi.warm");
     const int k = reuse_k(d, p, n);
+    if (carthage::trace::log_on())
+        carthage::trace::log_line("{\"engine\":\"dense\",\"event\":\"warm\",\"ids\":" + std::to_string(n) +
+                                  ",\"reused\":" + std::to_string(k) + "}");
     d.valid = false;
     if (k) {
         d.eng.rollback(0, k);

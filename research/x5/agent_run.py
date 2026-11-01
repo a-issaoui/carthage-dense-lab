@@ -40,13 +40,16 @@ def wait(url, proc, secs=300):
     raise SystemExit("server did not come up")
 
 
-def carthage(m, out, replay=None):
+FLAGS = ["--reuse", "64", "--warm", "--lookup", "-16", "--lookup-ngram", "0"]  # the full config; ablations override
+
+
+def carthage(m, out, replay=None, flags=None):
     p = port()
     cbin = ROOT / f"models/cbin/qwen2.5-{m}-m0.cbin"
     model = ROOT / f"models/hf/Qwen2.5-{m.upper()}-Instruct"
     proc = subprocess.Popen([str(ROOT / "build/carthage-server"), "--model-dir", str(model), "--cbin", str(cbin),
                              "--max-len", "8192", "--insecure-local", "--port", str(p), "--model-id", "m",
-                             "--rate-per-minute", "0", "--reuse", "64", "--warm", "--lookup", "-16", "--lookup-ngram", "0"],
+                             "--rate-per-minute", "0", *(FLAGS if flags is None else flags)],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     url = f"http://127.0.0.1:{p}"
     try:
@@ -87,6 +90,20 @@ def summary(path):
             "model_s": round(sum(r["model_s"] for r in rows), 2)}
 
 
+def ablation(m, outdir):
+    """Carthage only: which server flags help or hurt in a tight tool loop (the warm runs right before the next turn)."""
+    o = Path(outdir)
+    o.mkdir(parents=True, exist_ok=True)
+    cfgs = {"full": FLAGS, "no_warm": ["--reuse", "64", "--lookup", "-16", "--lookup-ngram", "0"],
+            "warm_now": FLAGS + ["--warm-delay-ms", "0"], "plain": []}  # warm_now: the old immediate warm
+    for name, fl in cfgs.items():
+        for rep in range(2):
+            carthage(m, o / f"carthage_{name}_r{rep}.jsonl", flags=fl)
+    res = {p.stem: summary(p) for p in sorted(o.glob("*.jsonl"))}
+    (o / "summary.json").write_text(json.dumps(res, indent=1))
+    print(json.dumps(res, indent=1))
+
+
 def main(m, outdir):
     o = Path(outdir)
     o.mkdir(parents=True, exist_ok=True)
@@ -102,4 +119,4 @@ def main(m, outdir):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    (ablation if len(sys.argv) > 3 and sys.argv[3] == "ablation" else main)(sys.argv[1], sys.argv[2])
