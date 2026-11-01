@@ -5,6 +5,7 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -244,6 +245,56 @@ def test_native_server_7b_reuse_and_warm_keep_greedy_answers():
         (warm_rows, plain_rows)
     assert cr1_rows is not None and cr1_rows > warm_rows, (cr1_rows, warm_rows)
     assert refused >= 400
+
+
+def test_native_server_7b_batched_requests_equal_single_slot():
+    """X5 P3: carthage-server --bpts --bpts-slots 3 serves 4 concurrent greedy chats (one queues) in shared verification
+    rounds; every answer equals the 1-slot server's answer to the same request served alone."""
+    binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
+    model = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"  # the Qwen2.5 tokenizer and chat template (shared by the 7B)
+    assert binary.exists() and cbin.exists()
+    asks = ["Name three rivers in Africa.", "Write a Python function that reverses a string.",
+            "What is 17 times 23? Answer with the number.", "Give two synonyms of quick."]
+
+    def serve(flags, concurrent):
+        port = free_port()
+        env = dict(os.environ, CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")
+        p = subprocess.Popen([str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--bpts", "--max-len", "1024",
+                              "--insecure-local", "--port", str(port), "--model-id", "q7", "--rate-per-minute", "0",
+                              *flags], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+        try:
+            url = f"http://127.0.0.1:{port}"
+            for _ in range(240):
+                try:
+                    if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                        break
+                except httpx.HTTPError:
+                    time.sleep(0.5)
+            out = [None] * len(asks)
+
+            def ask(i):
+                r = httpx.post(url + "/v1/chat/completions", timeout=600,
+                               json={"model": "q7", "messages": [{"role": "user", "content": asks[i]}], "max_tokens": 48,
+                                     "temperature": 0, "repetition_penalty": 1})
+                assert r.status_code == 200, r.text
+                out[i] = r.json()["choices"][0]["message"]["content"]
+            if concurrent:
+                th = [threading.Thread(target=ask, args=(i,)) for i in range(len(asks))]
+                for t in th:
+                    t.start()
+                for t in th:
+                    t.join()
+            else:
+                for i in range(len(asks)):
+                    ask(i)
+            return out
+        finally:
+            p.terminate()
+            p.communicate(timeout=60)
+
+    single = serve([], False)
+    batched = serve(["--bpts-slots", "3", "--reuse", "64"], True)
+    assert None not in batched and batched == single, (batched, single)
 
 
 def test_native_server_lookup_keeps_greedy_answers():

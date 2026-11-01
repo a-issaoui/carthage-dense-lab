@@ -10,9 +10,11 @@
 //   results/step5/ec1v1/validated_identity.json, written by tools/ec1v1_validate.py after the exactness suites pass,
 //   holds this executable's sha256, else 512). --warm (X5 H03, needs --reuse): after a single-choice request,
 //   when no request arrives within --warm-delay-ms (default 200), re-prefill its prompt + answer so the next turn
-//   prefills only its new tail (a request arriving during the warm waits for that prefill). --bpts [--bpts-k 3] [--lo-cache-mb 240]: CBIN is a 7B BPTS artifact (GPU
+//   prefills only its new tail (a request arriving during the warm waits for that prefill). --bpts [--bpts-k 3] [--lo-cache-mb 240] [--bpts-slots 1]: CBIN is a 7B BPTS artifact (GPU
 //   high planes + CPU residual, exact self-speculation); greedy and temperature / top_p only; --reuse 64 on it means
-//   class-preserving reuse (X5 CR1), any other value whole 256-row prefill chunks (the AG1-PC rule). --lookup K [--lookup-ngram N]: exact prompt-lookup drafts for plain greedy
+//   class-preserving reuse (X5 CR1), any other value whole 256-row prefill chunks (the AG1-PC rule); --bpts-slots N
+//   (X5 P3): N sequences of --max-len each, concurrent greedy requests decode in shared verification rounds (exact per
+//   request; a sampled request runs alone; no idle warm). --lookup K [--lookup-ngram N]: exact prompt-lookup drafts for plain greedy
 //   requests (K drafts per pass, -K adaptive up to K; ngram 0 = the longest earlier repeat of the suffix: X5 P1 is
 //   --lookup -16 --lookup-ngram 0); the tokens are plain greedy's (tests/test_dense_lookup.py). Chat requests warm the history as the next request's template will
 //   render it (H03-T: messages + the answer + a following user turn, cut before that turn's content).
@@ -85,6 +87,10 @@ int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
 int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen);
 // X5 Track L: the 7B GPU + CPU engine (native/capi_bpts.cpp)
 void* cbpts_create(const char* path, int max_len, double lo_cache_mb, char* err, int errlen);
+void* cbpts_create_slots(const char* path, int max_len, double lo_cache_mb, int slots, char* err, int errlen);
+int cbpts_batch_stream(void* e, const int32_t* prompt, int n, int max_new, int K, float temperature, float top_p,
+                       unsigned long long seed, int (*cb)(int32_t, void*), void* user, double* stats, char* err,
+                       int errlen);
 int cbpts_set_reuse(void* e, int on);
 int cbpts_vocab(void* e);
 int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, float temperature, float top_p,
@@ -184,6 +190,8 @@ struct Backend {
     virtual void warm(const std::vector<int32_t>&) {}  // X5 H03: make ids the cached prompt (no-op without reuse)
     bool plain_only = false;  // X5 Track L: the engine serves greedy / temperature / top_p only (others refused, 400)
     long reused = 0;  // prompt rows reused by the last run (EC1 v1)
+    virtual long last_reused() const { return reused; }  // of this thread's last run (a batching backend's runs overlap)
+    int concurrent = 1;  // X5 P3: > 1 = run() may be called from that many threads at once (the backend batches them)
 };
 
 struct Native : Backend {
@@ -254,14 +262,18 @@ struct Bpts : Backend {
         };
         double stats[10] = {0};  // cbpts_stream writes 10 (X5 Track L 3)
         char err[512];
-        const int n = cbpts_stream(e, ids.data(), (int)ids.size(), max_new, K, s.temperature, s.top_p, seed, f, nullptr,
-                                   stats, err, 512);
+        // X5 P3: with --bpts-slots > 1 the call joins the shared rounds (cb still runs in this thread); 1 slot = cbpts_stream
+        const int n = cbpts_batch_stream(e, ids.data(), (int)ids.size(), max_new, K, s.temperature, s.top_p, seed, f,
+                                         nullptr, stats, err, 512);
         if (n < 0) throw std::runtime_error(err);
-        reused = (long)stats[7];
+        tl_reused = (long)stats[7];
         return {n, stopped ? 2 : n >= max_new ? 0 : 1};
     }
+    inline static thread_local long tl_reused = 0;
+    long last_reused() const override { return tl_reused; }
     void warm(const std::vector<int32_t>& ids) override {
         char err[512];
+        if (concurrent > 1) return;  // a batching handle keeps per-slot prompts (CR1) but has no idle warm
         if (cbpts_warm(e, ids.data(), (int)ids.size(), err, 512) < 0)
             std::fprintf(stderr, "carthage-server: warm failed: %s\n", err);
     }
@@ -685,60 +697,76 @@ struct Server {
                       {{"Retry-After", std::to_string(std::max(1, (int)(60 - (now - first)) + 1))}}};
     }
 
-    // ---- the engine thread: one job at a time
+    // ---- the engine thread: one job at a time; a batching backend (X5 P3) gets each job in its own thread
+    std::atomic<int> workers{0};
     void engine_loop() {
         for (;;) {
             std::shared_ptr<Job> job;
             {
                 std::unique_lock<std::mutex> g(q_mu);
                 q_cv.wait(g, [&] { return !queue.empty() || g_stop; });
-                if (queue.empty()) return;
+                if (queue.empty()) break;
                 job = queue.front();
                 queue.pop_front();
             }
-            carthage::trace::Range jr("server.job");
-            try {
-                for (int i = 0; i < job->n && !job->cancel; ++i) {
-                    job->choices.push_back(generate(*job, i));
-                    if (job->choices.back().overflow) break;
-                    push(*job, Event{i, "", {}, true, 0});
+            if (eng->concurrent > 1) {
+                ++workers;
+                try {
+                    std::thread([this, job] { run_job(job, false); --workers; }).detach();
+                } catch (const std::system_error&) {  // no thread to be had: run it here
+                    --workers;
+                    run_job(job, false);
                 }
-            } catch (const std::exception& ex) {
-                std::lock_guard<std::mutex> g(job->mu);
-                job->failure = ex.what();
+            } else {
+                run_job(job, true);
             }
-            std::vector<int32_t> next;  // H03: this request's prompt + answer, re-prefilled once the queue is empty
-            std::string answer;
-            {
-                std::lock_guard<std::mutex> g(job->mu);
-                if (cfg.warm && job->n == 1 && job->failure.empty() && !job->cancel && job->choices.size() == 1 &&
-                    job->choices[0].warmable && job->ids.size() + job->choices[0].ids.size() <= (size_t)eng->max_len) {
-                    next = job->ids;
-                    next.insert(next.end(), job->choices[0].ids.begin(), job->choices[0].ids.end());
-                    answer = job->choices[0].text;
-                }
-                job->finished = true;
+        }
+        while (workers > 0) std::this_thread::sleep_for(std::chrono::milliseconds(10));  // let in-flight jobs end
+    }
+
+    void run_job(const std::shared_ptr<Job>& job, bool may_warm) {
+        carthage::trace::Range jr("server.job");
+        try {
+            for (int i = 0; i < job->n && !job->cancel; ++i) {
+                job->choices.push_back(generate(*job, i));
+                if (job->choices.back().overflow) break;
+                push(*job, Event{i, "", {}, true, 0});
             }
-            if (!next.empty() && job->chat) {  // H03-T: the history as the NEXT request's template will render it
-                std::vector<int32_t> t = rendered_history(*job, answer);
-                if (!t.empty() && t.size() <= (size_t)eng->max_len) next = std::move(t);
+        } catch (const std::exception& ex) {
+            std::lock_guard<std::mutex> g(job->mu);
+            job->failure = ex.what();
+        }
+        std::vector<int32_t> next;  // H03: this request's prompt + answer, re-prefilled once the queue is empty
+        std::string answer;
+        {
+            std::lock_guard<std::mutex> g(job->mu);
+            if (cfg.warm && job->n == 1 && job->failure.empty() && !job->cancel && job->choices.size() == 1 &&
+                job->choices[0].warmable && job->ids.size() + job->choices[0].ids.size() <= (size_t)eng->max_len) {
+                next = job->ids;
+                next.insert(next.end(), job->choices[0].ids.begin(), job->choices[0].ids.end());
+                answer = job->choices[0].text;
             }
-            job->notify();
-            release();  // the place frees when the engine does
-            jr.end();
-            // warm only after the engine has been idle cfg.warm_delay_ms: in a tight tool loop the next request arrives
-            // within milliseconds and a warm started at once makes it wait (agent ablation: +46% / +55% task time on
-            // 1.5B / 3B with an immediate warm); a human's next turn arrives long after the delay
-            bool idle = false;
-            if (!next.empty()) {
-                std::unique_lock<std::mutex> g(q_mu);
-                idle = !q_cv.wait_for(g, std::chrono::milliseconds(cfg.warm_delay_ms),
-                                      [&] { return !queue.empty() || g_stop; });
-            }
-            if (!next.empty() && idle) {
-                carthage::trace::Range wr("server.warm");  // a request arriving now waits for this range
-                eng->warm(next);
-            }
+            job->finished = true;
+        }
+        if (!next.empty() && job->chat) {  // H03-T: the history as the NEXT request's template will render it
+            std::vector<int32_t> t = rendered_history(*job, answer);
+            if (!t.empty() && t.size() <= (size_t)eng->max_len) next = std::move(t);
+        }
+        job->notify();
+        release();  // the place frees when the engine does
+        jr.end();
+        // warm only after the engine has been idle cfg.warm_delay_ms: in a tight tool loop the next request arrives
+        // within milliseconds and a warm started at once makes it wait (agent ablation: +46% / +55% task time on
+        // 1.5B / 3B with an immediate warm); a human's next turn arrives long after the delay
+        bool idle = false;
+        if (!next.empty() && may_warm) {
+            std::unique_lock<std::mutex> g(q_mu);
+            idle = !q_cv.wait_for(g, std::chrono::milliseconds(cfg.warm_delay_ms),
+                                  [&] { return !queue.empty() || g_stop; });
+        }
+        if (!next.empty() && idle) {
+            carthage::trace::Range wr("server.warm");  // a request arriving now waits for this range
+            eng->warm(next);
         }
     }
 
@@ -821,7 +849,7 @@ struct Server {
             std::lock_guard<std::mutex> g(metrics.mu);
             metrics.tokens += n;
             if (index == 0) metrics.prompt += (long)job.ids.size();  // the prompt once per request, not per choice
-            if (metrics.reused >= 0) metrics.reused += eng->reused;
+            if (metrics.reused >= 0) metrics.reused += eng->last_reused();
             if (index == 0 && job.ttft >= 0) {
                 size_t b = 0;
                 while (b < metrics.ttft_bounds.size() && job.ttft > metrics.ttft_bounds[b]) ++b;
@@ -1445,7 +1473,7 @@ int main(int argc, char** argv) {
     Config cfg;
     std::string model_dir, cbin, key_file, fake;
     bool insecure = false;
-    int fake_delay = 0, fake_vocab = 151936, reuse = 0, bpts_k = 3, lookup_k = 0, lookup_ngram = 0;
+    int fake_delay = 0, fake_vocab = 151936, reuse = 0, bpts_k = 3, bpts_slots = 1, lookup_k = 0, lookup_ngram = 0;
     bool bpts = false;
     double lo_cache = 240;  // the 7B engine's certified low-plane cache (MB)
     auto num = [&](int& i, long lo, long hi) -> long {
@@ -1478,6 +1506,7 @@ int main(int argc, char** argv) {
         else if (a == "--lookup-ngram") lookup_ngram = (int)num(i, 0, 8);
         else if (a == "--bpts") bpts = true;
         else if (a == "--bpts-k") bpts_k = (int)num(i, 0, 15);
+        else if (a == "--bpts-slots") bpts_slots = (int)num(i, 1, 16);
         else if (a == "--lo-cache-mb") lo_cache = (double)num(i, 0, 4096);
         else if (a == "--fake-engine") fake = str(i);
         else if (a == "--fake-delay-ms") fake_delay = (int)num(i, 0, 10000);
@@ -1550,7 +1579,7 @@ int main(int argc, char** argv) {
             srv->eng = std::move(f);
         } else if (bpts) {  // X5 Track L: --reuse turns on the 7B rule (whole 256-row prefill chunks), whatever its value
             auto b = std::make_unique<Bpts>();
-            b->e = cbpts_create(cbin.c_str(), cfg.max_len, lo_cache, err, 1024);
+            b->e = cbpts_create_slots(cbin.c_str(), cfg.max_len, lo_cache, bpts_slots, err, 1024);
             if (!b->e) usage((std::string("engine: ") + err).c_str());
             b->K = bpts_k;
             b->vocab = cbpts_vocab(b->e);
@@ -1559,6 +1588,7 @@ int main(int argc, char** argv) {
             if (cbpts_set_reuse(b->e, reuse == 64 ? 2 : reuse ? 1 : 0) != 0) usage("engine: set_reuse failed");
             if (reuse) srv->metrics.reused = 0;
             b->max_len = cfg.max_len;
+            b->concurrent = bpts_slots;
             srv->eng = std::move(b);
         } else {
             auto n = std::make_unique<Native>();

@@ -98,6 +98,15 @@ class BptsEngine {
     std::vector<std::vector<int32_t>> generate_multi(const std::vector<std::vector<int32_t>>& prompts, int max_new,
                                                      int K, MultiStats* st = nullptr);
     void select_slot(int u);  // the single-sequence API (prefill / verify / generate / stream) acts on slot u
+    // X5 P3 continuous batching: a request joins a slot (prefill of prompt[keep:] on the slot's kept rows; returns its
+    // first greedy token), then takes part in rounds: each round drafts per user (an exact copy draft when its context
+    // repeats, else batched plane drafts, at most K), one verification pass carries every user's rows, each user
+    // accepts as speculate() does. users: (slot, token budget >= 1); returns per user its tokens of the round (accepted
+    // drafts, then the verifier's next token; empty when the slot is full). Greedy; each user's tokens equal generate().
+    int32_t batch_join(int slot, const std::vector<int32_t>& prompt, int keep);
+    // info (optional): per user {drafted, 1 if those were a copy draft}
+    std::vector<std::vector<int32_t>> batch_round(const std::vector<std::pair<int, int>>& users, int K,
+                                                  MultiStats* st = nullptr, std::vector<std::pair<int, int>>* info = nullptr);
     int slots() const { return nslots_; }
     size_t lo_host_bytes() const;  // low-plane bytes the CPU residual reads per verification pass
     size_t gpu_weight_bytes() const { return gpu_bytes_; }
@@ -175,6 +184,8 @@ class BptsEngine {
     void start_chains(const std::vector<ChainReq>& reqs, int n);  // n steps for every request, one batch
     std::vector<std::vector<int32_t>> finish_chains();
     int pipe_depth_ = 0;               // draft steps run during each verification (CARTHAGE_PIPELINE, 0 = off; X5)
+    struct BatchUser { int32_t cur = 0; std::vector<int32_t> hist; };  // P3: the next input token; prompt + emitted
+    std::vector<BatchUser> busr_;
     void start_chain(int32_t tok, int pos, int split, int n);
     std::vector<int32_t> finish_chain();
     std::vector<float> chain_p_;       // finish_chain(): the chain's draft top-1 probabilities
