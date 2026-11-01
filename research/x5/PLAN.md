@@ -1098,3 +1098,17 @@ captured): H03-P stays conditional on them.
   0.0% for every group; deltas span the full +-254 (beyond one DP4A operand) (research/x5/results/
   delta_gemv_screen.json). Consistent with the closed PCI screen: each token's activations are a fresh vector.
 - Register: HC-0 and TD-0 CLOSED with these numbers.
+
+## Direction after the overnight checkpoint (external review, 2026-11-01)
+
+No further search for ways to skip individual GEMV elements: research targets whole operations, whole memory
+transactions or whole sequential phases. Prior record on the avenues proposed: exact structured sparsity is covered
+by closed items (activation sparsity, FFN group sparsity, certified attention sparsity, tile dedup; W4 is asymmetric,
+so a zero code is not a zero weight: exact zero tiles essentially do not occur), and reopening needs a materially
+different mechanism; cross-layer reuse is covered by the closed cross-layer basis and MG-FAS (exact sharing needs
+identical weights / operations across layers, none here); prefill / decode specialisation is where tonight's gains
+came from (H03, the warm policy, reuse), with D1 (PA2 for the 1.5B) its open lever pending the numerics decision.
+Whole-phase items, in order: copy drafts on 7B (skip the 59 ms draft phase on a match), L1-D05 (make the draft phase
+~5x cheaper; VRAM fit first), batching (one weight read for many users, P3). The agent-loop result (1.5B 3.23 ->
+2.39 s, -26%; 3B 5.63 -> 3.61 s, -36% vs plain serving) is the strongest system-level outcome; the six-task llama.cpp
+comparison stays preliminary.
