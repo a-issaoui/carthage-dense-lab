@@ -793,3 +793,32 @@ tracing on == off.
   prefill logits bit-identical to fresh, reused rows == the independent rule, warmed > plain; guards and
   invalidation), tests/test_serve_gpu.py::test_native_server_7b_reuse_and_warm_keep_greedy_answers (answers == no
   reuse, warmed rows > plain, top_k refused); then the regression suites and the EC1 validator (server hash changes).
+
+## Overnight results 2 (2026-11-01, autonomous): the pipeline decision
+
+**Quiet paired A/B (pipe2_*, research/x5/results/lps_pipe_ab2.log), MEASURED:** depth 2 vs depth 0 pair gains b1/b2
+-1.5%, b4/b3 -2.2%, b6/b5 -1.4%, b7/b8 -1.7%; median -1.6%, cluster-bootstrap interval [-2.2, -1.4] (4 clusters:
+coarse, but all four pairs agree in sign and size). Decision by the pre-set rule (interval below 0): **disable early
+drafting**: the engine default is now CARTHAGE_PIPELINE=0 (env still overrides). Exactness is unaffected by the depth
+(verification decides; checked again at depth 0: specplain 11 prompts x 128 and the 7B binding test, queue 3).
+**Why, from the tracer (graph-node accounting, one traced run per depth):** per pass, depth 2 vs 0: GPU busy 112.9 of
+113.8 ms wall (~100%) vs 94.5 of 122.3; GPU idle during the CPU residual 0.18 vs 23.9 ms; the host's wait for each
+layer's quantized input 19.1 vs 11.7 ms; CPU residual 42.7 vs 43.1 ms (unchanged). The chain fills all of the GPU's
+idle time and pushes the verify pass's own kernels back; acceptance by position is the same (0.87 / 0.90 / 0.91).
+Inside the traced runs depth 2 was +2.2% (29.85 vs 29.21 tok/s), against the A/B's -1.6%: one run each, under nsys
+(node tracing adds per-kernel cost and depth 2 launches more kernels); the paired A/B is the decision instrument and
+the trace is read for the mechanism only.
+Consequences for L-PS2: the premise of free GPU time during the CPU residual is measured false at depth 2 (0.2 ms
+left), and at depth 0 the ~24 ms of idle GPU per pass is real but every kernel put there competes with the verify
+pass for the same GPU. Branches-as-rows and deeper drafting are therefore not admitted under the marginal-efficiency
+rule; the remaining 7B lever the trace points at is the verify pass's own GPU path (19 ms of quant-input waits at
+depth 2, 11.7 ms at depth 0: the CPU waits on GPU work per layer), recorded as a new hypothesis below.
+- **New hypothesis L-QW (7B, quant-input wait):** at depth 0 the CPU waits 11.7 ms per pass for the GPU's per-layer
+  quantized input (28 layers x 4 linear groups) while the GPU is idle 23.9 ms during the CPU residual: the GPU / CPU
+  hand-off per linear group serialises. Next step: a per-layer timeline (which kernels precede each wait) before any
+  change; a reordering that issues the quantize + D2H earlier is exact only if every kernel's inputs are unchanged
+  (same ops, same order per stream); gate: >= +3% paired W1, tokens == plain, bit-identical verify logits.
+- Process findings (recorded, not experimental failures): the first trace and both X-DET batches were invalidated by my
+  own actions (concurrent CPU work; editing the Makefile, a stamped source, during a queue; a waiter whose pgrep
+  pattern matched its own command line); rules adopted: quiet-bench marker, no source / build-file edits while a queue
+  using build/ runs, file-marker waits only.
