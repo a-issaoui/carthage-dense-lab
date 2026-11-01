@@ -615,6 +615,10 @@ class entry, tested against the unfused path end to end); (2) nondeterminism (sc
 excluded unless shown order-fixed under concurrency, repeated runs included; cf. the open X-DET anomaly); (3) state
 (KV writes, scratch buffers, counters: compared on the state left behind, not only on outputs). Each candidate path is
 also checked end to end (tokens + logits + KV) on a fixed suite before the planner may use it.
+A class holds only implementations with the same input / output contract (layouts, dtypes, state touched) and
+bit-identical behaviour; a kernel with another interface is not a member: "layout conversion + that kernel" is a
+candidate path, validated end to end like any other. The planner searches only validated classes and paths, then
+minimises measured cost: a constrained optimiser, not a fastest-kernel heuristic.
 
 ## Idea register: every optimisation discussed, one place (2026-11-01; the dated sections above hold the evidence)
 
