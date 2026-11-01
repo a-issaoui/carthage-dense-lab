@@ -482,3 +482,21 @@ decoder"; the remaining proof is a matched end-to-end task benchmark: item 4 abo
   token, split, step); on a miss it is discarded and the draft chain rolls back to the verified prefix exactly. Tests:
   forced-miss runs (a draft threshold that rejects often) and forced-hit runs both give tokens == plain, and the draft
   KV after a miss equals the KV of a run that never pre-drafted (bitwise, on the draft ring).
+
+## The 5x / 10x target, stated so it is not read as dropped (user question, 2026-11-01)
+
+Single-stream chat / math on 1.5B / 3B without training: ceiling ~2-2.6x a tuned llama.cpp [C]. Efficiency alone is
+bounded by the byte floor (1.5B: 0.874 GB per token at 188.1 GB/s = ~215 tok/s; Carthage 166.9 = 79%, llama.cpp 98.6
+= 52%, so at most ~2.2x), and exact drafting on novel text reaches <= 1.45 tokens per pass (hindsight-oracle cap
+1.67-1.81 chat, 2.20-2.55 math; 5x needs 2.96-3.33). Measured today: 1.7-2.8x single stream by workload.
+Where 5-10x exists and is pursued: turn-N TTFT (H03, measured 7.3x / 19.5x), code edit (2.8x measured, ~5.5x [C] with
+longer copy drafts), concurrent agents / jobs (3.6x at 16 users measured; 9-11x Carthage's own single stream [C]), 7B
+beyond VRAM (2.85x measured; L-PS ~3.5-4x [C]). Levers that would reopen single-stream 5x, each a user decision
+(none taken): a trained draft head (excluded by "No no no training"), a lower-bit quality tier (W3: ~1.3x bytes, the
+earlier W3 attempts failed the quality gates), other hardware (memory bandwidth, tensor cores).
+
+Review notes adopted (2026-11-01): the L-PS state tests cover partial acceptance (accept 0..K-1 of K and the bonus
+token), not only all-hit / all-miss, with the invariant "after any outcome the draft state equals the state from
+consuming only the verified tokens"; X-DET classifies any logit-only difference by its effect: argmax at any step,
+an acceptance decision (speculative paths), or later state (KV) - a hash difference with none of these is recorded as
+floating-point variation, not a correctness failure, but it still breaks the bitwise claim and is investigated.
