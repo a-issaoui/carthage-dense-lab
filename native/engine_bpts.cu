@@ -346,6 +346,17 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
         al((void**)&vam_out_, MAXR * 4); al((void**)&vam_pv_, MAXR * 64 * 4); al((void**)&vam_pi_, MAXR * 64 * 4);
         CK(cudaMallocHost(&vam_host_, MAXR * 4)); pinned_allocs_.push_back(vam_host_);  // freed in release()
     }
+    // PF-OV staging LAST as well (the other allocations keep their order)
+    const char* po = getenv("CARTHAGE_PF_OVERLAP");
+    pf_ov_ = !(po && po[0] == '0');
+    if (pf_ov_) {
+        al((void**)&lo_stage2_, (size_t)I_ * H_ / 8);
+        CK(cudaStreamCreateWithFlags(&pst_, cudaStreamNonBlocking));
+        for (int i = 0; i < 2; ++i) {
+            CK(cudaEventCreateWithFlags(&pf_ready_[i], cudaEventDisableTiming));
+            CK(cudaEventCreateWithFlags(&pf_free_[i], cudaEventDisableTiming));
+        }
+    }
 }
 
 int BptsEngine::set_stream_layers(int n) {
@@ -408,9 +419,10 @@ void BptsEngine::release() {
     for (auto*& r : ring_) { if (r) cudaFree(r); r = nullptr; }
     if (host_registered_) cudaHostUnregister(host_.data());
     host_registered_ = false;
-    for (cudaEvent_t* e : {&ev_quant_, &ev_ready_[0], &ev_ready_[1], &ev_free_[0], &ev_free_[1]})
+    for (cudaEvent_t* e : {&ev_quant_, &ev_ready_[0], &ev_ready_[1], &ev_free_[0], &ev_free_[1], &pf_ready_[0], &pf_ready_[1],
+                           &pf_free_[0], &pf_free_[1]})
         if (*e) { cudaEventDestroy(*e); *e = nullptr; }
-    for (cudaStream_t* t : {&st_, &cst_, &dst_})
+    for (cudaStream_t* t : {&st_, &cst_, &dst_, &pst_})
         if (*t) { cudaStreamDestroy(*t); *t = nullptr; }
 }
 
@@ -783,16 +795,44 @@ std::vector<float> BptsEngine::verify(const std::vector<int32_t>& ids) {
 }
 
 // complete W4 linear on the GPU for a prefill chunk: rebuild the matrix, then the GEMM (M > 16) / GEMV
+// PF-OV: copy pf_seq_[i]'s low plane into staging buffer i % 2 on pst_, once the rebuild that last read it is done
+void BptsEngine::pf_issue(size_t i) {
+    const int b = (int)(i % 2);
+    const BLinear& L = *pf_seq_[i];
+    CK(cudaStreamWaitEvent(pst_, pf_free_[b], 0));
+    CK(cudaMemcpyAsync(b ? lo_stage2_ : lo_stage_, L.lo, (size_t)L.n * L.k / 8, cudaMemcpyHostToDevice, pst_));
+    CK(cudaEventRecord(pf_ready_[b], pst_));
+}
+
 void BptsEngine::w4_linear(const BLinear& L, int S, int K, __half* out) {
-    if (!L.lo_gpu)
-        CK(cudaMemcpyAsync(lo_stage_, L.lo, (size_t)L.n * K / 8, cudaMemcpyHostToDevice, st_));
-    launch_rebuild_w4(L.hi, L.lo_gpu ? nullptr : lo_stage_, L.lo_gpu, w4_stage_, L.n, K, st_);
+    const uint8_t* lo = lo_stage_;
+    if (!L.lo_gpu && pf_ov_) {  // its copy was issued one linear ahead (or at the chunk's start)
+        const size_t i = pf_used_++;
+        if (i >= pf_seq_.size() || pf_seq_[i] != &L || L.k != K) throw std::runtime_error("BPTS: prefill copy order");  // F7
+        const int b = (int)(i % 2);
+        lo = b ? lo_stage2_ : lo_stage_;
+        CK(cudaStreamWaitEvent(st_, pf_ready_[b], 0));
+        launch_rebuild_w4(L.hi, lo, L.lo_gpu, w4_stage_, L.n, K, st_);
+        CK(cudaEventRecord(pf_free_[b], st_));
+        if (i + 2 < pf_seq_.size()) pf_issue(i + 2);
+    } else {
+        if (!L.lo_gpu) CK(cudaMemcpyAsync(lo_stage_, L.lo, (size_t)L.n * K / 8, cudaMemcpyHostToDevice, st_));
+        launch_rebuild_w4(L.hi, L.lo_gpu ? nullptr : lo_stage_, L.lo_gpu, w4_stage_, L.n, K, st_);
+    }
     launch_qlinear(4, qa_, qxs_, qasum_, w4_stage_, L.scales, L.offsets, L.bias, out, S, L.n, K, L.group, st_);
 }
 
 void BptsEngine::forward_prefill(int S) {
     LAUNCH_CHECK();
     const float scale = (float)(1.0 / std::sqrt((double)D_));
+    if (pf_ov_) {  // PF-OV: this chunk's host low planes in launch order; the first two copies start now
+        pf_seq_.clear();
+        pf_used_ = 0;
+        for (const BLayer& B : layers_)
+            for (const BLinear* L : {&B.q, &B.k, &B.v, &B.o, &B.gate, &B.up, &B.down})
+                if (!L->lo_gpu) pf_seq_.push_back(L);
+        for (size_t i = 0; i < std::min<size_t>(2, pf_seq_.size()); ++i) pf_issue(i);
+    }
     for (int li = 0; li < L_; ++li) {
         const BLayer& B = layers_[li];
         launch_rms_norm(x_, B.in_norm, h_, S, H_, eps_, st_);
