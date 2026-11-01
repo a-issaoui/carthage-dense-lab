@@ -606,6 +606,15 @@ Built out of L-PS2, no framework up front:
 2. An implementation registry tagging each kernel with its class and measured cost (extends the L-PS2 planner).
 3. Planner selection within classes by default; cross-class only as a declared tier.
 Queue: after L-PS2 (item 3) and the agent benchmark (item 4); step 0 may run earlier as a filler GPU job.
+Formal form (external review, 2026-11-01): min over pi of T(pi) (measured latency of the whole path) subject to
+F_pi(x) == F_ref(x) bitwise, plus memory, dependency and state constraints; the table records per op: the bit-identical
+implementations, their traffic / compute / launch / sync / workspace, their constraints, and measured costs on
+representative shapes. Composition: bit identity composes by induction for pure deterministic kernels, so validation
+targets the three places it can fail: (1) fusion (a fused kernel is a new op with its own rounding points: its own
+class entry, tested against the unfused path end to end); (2) nondeterminism (scheduling-dependent reductions are
+excluded unless shown order-fixed under concurrency, repeated runs included; cf. the open X-DET anomaly); (3) state
+(KV writes, scratch buffers, counters: compared on the state left behind, not only on outputs). Each candidate path is
+also checked end to end (tokens + logits + KV) on a fixed suite before the planner may use it.
 
 ## Idea register: every optimisation discussed, one place (2026-11-01; the dated sections above hold the evidence)
 
