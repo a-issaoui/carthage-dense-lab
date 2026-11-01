@@ -747,3 +747,12 @@ tracing on == off.
 - X-DET: run 6 was lost unrecorded (the loop was paused mid-run; no forensics record was written, so no mismatch
   was captured, but the run is not counted). Five recorded clean runs so far; the protocol replaces a lost
   observation with a new run (runs are independent repetitions), so 5 new runs complete the 10 recorded.
+- (review, 2026-11-01) The A/B interval is a cluster bootstrap over the 4 block pairs (each pair's gain = median of
+  its 9 (run, passage) ratios); the 9 values inside a block are not independent hardware sessions, so the interval is
+  wide and each pair's gain is reported. Queue stamps also record driver / CUDA versions, GPU temperature / clocks /
+  power / pstate at each step, the 7B artifact and the W1 manifest hash; the harness's gpu.csv keeps the per-run
+  history and its warm-up protocol (A11) defines warm vs cold. The lost run 6 stays in results/xdet.log as a row.
+- A positive depth-2 result does not by itself justify adaptive scheduling. Order: (1) depth 2 reliably beats depth 0
+  (the A/B above); (2) a sweep showing the best depth CHANGES across workload classes, context lengths and thermal
+  state (paired, same protocol); only (2) is a reason for an adaptive policy, and the policy then still faces the
+  shuffled-replay check against the best fixed schedule.

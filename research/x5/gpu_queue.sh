@@ -5,7 +5,10 @@
 cd "$(dirname "$0")/../.." || exit 1
 LOG=research/x5/results/gpu_queue.log
 S=/tmp/claude-1000/-home-anarchy-Dev-nvidia/0b65eea4-b9e2-4d15-9de9-9c7ecaa061e1/scratchpad
-stamp() { echo "== $(date '+%F %T') $1 | git $(git rev-parse --short HEAD) | $(sha256sum build/carthage-server build/libcarthage_dense.so build/carthage-bpts build/carthage-bpts-trace 2>/dev/null | awk '{printf "%s=%s ", $2, substr($1,1,12)}')" >> $LOG; }
+stamp() {  # build hashes, driver / CUDA, GPU state now, the model artifact and the input manifest
+  echo "== $(date '+%F %T') $1 | git $(git rev-parse --short HEAD) | $(sha256sum build/carthage-server build/libcarthage_dense.so build/carthage-bpts build/carthage-bpts-trace 2>/dev/null | awk '{printf "%s=%s ", $2, substr($1,1,12)}')" >> $LOG
+  echo "   driver/gpu: $(nvidia-smi --query-gpu=driver_version,temperature.gpu,clocks.sm,clocks.mem,power.draw,pstate --format=csv,noheader) | cuda $(nvcc --version | grep -o 'release [0-9.]*') | 7B cbin $(stat -c %s models/cbin/qwen2.5-7b-bpts-gptq-had.cbin) B (sha c1a1fc29 recorded at copy) | W1 manifest $(sha256sum reports/baselines/reference/qwen2.5-7b/manifest.json | cut -c1-12)" >> $LOG
+}
 lock() { local o rc; for i in $(seq 2000); do o=$(python3 tools/measuring_lock.py run -- "$@" 2>&1); rc=$?; [ $rc -ne 75 ] && break; sleep 5; done; echo "$o"; return $rc; }
 while pgrep -f "bash research/x5/lps_pipe_ab.sh" >/dev/null; do sleep 20; done
 stamp "pipeline A/B analysis"; python3 research/x5/lps_pipe_ab.py >> research/x5/results/lps_pipe_ab.log 2>&1; tail -12 research/x5/results/lps_pipe_ab.log >> $LOG
