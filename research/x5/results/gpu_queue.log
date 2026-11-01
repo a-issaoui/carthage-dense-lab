@@ -256,3 +256,126 @@ prefill chunks 9: wall [1.97, 1.61, 1.59, 270.24, 365.41, 459.52, 548.67, 642.83
    driver/gpu: 610.57.04, 61, 1785 MHz, 6000 MHz, 21.49 W, P0 | cuda release 13.2 | load 1.01 1.12 1.13
 == 2026-11-01 05:44:18 build | git bb665bf | build/carthage-server=f9ef68d8c4b4 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=1b3a2777326d build/libcarthage_bpts.so=c688d22c20e2 
    driver/gpu: 610.57.04, 56, 300 MHz, 405 MHz, 3.79 W, P8 | cuda release 13.2 | load 0.93 1.10 1.12
+   rc=0 3 warning/error lines
+== 2026-11-01 05:49:33 7B binding | git fbbc8b0 | build/carthage-server=3b8de1282278 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=30cc34722d72 build/libcarthage_bpts.so=abaf44312979 
+   driver/gpu: 610.57.04, 44, 300 MHz, 405 MHz, 3.45 W, P8 | cuda release 13.2 | load 1.03 1.16 1.15
+   rc=0 1 passed in 18.22s
+== 2026-11-01 05:49:54 7B reuse warm | git fbbc8b0 | build/carthage-server=3b8de1282278 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=30cc34722d72 build/libcarthage_bpts.so=abaf44312979 
+   driver/gpu: 610.57.04, 50, 1515 MHz, 6000 MHz, 17.45 W, P0 | cuda release 13.2 | load 3.57 1.73 1.34
+   rc=0 3 passed in 60.90s (0:01:00)
+== 2026-11-01 05:50:57 tracer on-off | git fbbc8b0 | build/carthage-server=3b8de1282278 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=30cc34722d72 build/libcarthage_bpts.so=abaf44312979 
+   driver/gpu: 610.57.04, 61, 1785 MHz, 6000 MHz, 21.45 W, P0 | cuda release 13.2 | load 5.39 2.70 1.71
+   rc=0 2 passed in 18.11s
+== 2026-11-01 05:51:17 regressions | git fbbc8b0 | build/carthage-server=3b8de1282278 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=30cc34722d72 build/libcarthage_bpts.so=abaf44312979 
+   driver/gpu: 610.57.04, 60, 1785 MHz, 6000 MHz, 21.26 W, P0 | cuda release 13.2 | load 5.42 2.88 1.79
+   rc=1 1 failed, 160 passed in 94.25s (0:01:34)
+== 2026-11-01 05:52:53 7B specplain depth 0 | git fbbc8b0 | build/carthage-server=3b8de1282278 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=30cc34722d72 build/libcarthage_bpts.so=abaf44312979 
+   driver/gpu: 610.57.04, 58, 1785 MHz, 6000 MHz, 21.02 W, P0 | cuda release 13.2 | load 5.16 3.37 2.06
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 05:55:34 7B specplain depth 2 + draft grid 28 | git fbbc8b0 | build/carthage-server=3b8de1282278 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=30cc34722d72 build/libcarthage_bpts.so=abaf44312979 
+   driver/gpu: 610.57.04, 64, 1785 MHz, 6000 MHz, 21.94 W, P0 | cuda release 13.2 | load 9.71 6.15 3.34
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 05:58:24 EC1 validator | git fbbc8b0 | build/carthage-server=3b8de1282278 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=30cc34722d72 build/libcarthage_bpts.so=abaf44312979 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.08 W, P0 | cuda release 13.2 | load 10.17 7.90 4.48
+   rc=0 EC1 v1 VALIDATED: abc80d6b1a5e564d / sm_75 -> results/step5/ec1v1/validated_identity.json
+== 2026-11-01 06:10:55 L-SMP screen (quiet): d0a, c14, c28, c56, d0b | git a39e7c0 | build/carthage-server=3b8de1282278 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=30cc34722d72 build/libcarthage_bpts.so=abaf44312979 
+   driver/gpu: 610.57.04, 57, 600 MHz, 5000 MHz, 16.68 W, P3 | cuda release 13.2 | load 0.94 1.66 2.63
+   carthage-bpts-q25-7b qwen2.5-7b w1 smp_d0a: rc=0 peak=3318 MiB 117.2 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-bpts-q25-7b/qwen2.5-7b/w1/smp_d0a
+   carthage-bpts-q25-7b qwen2.5-7b w1 smp_c14: rc=0 peak=3318 MiB 142.8 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-bpts-q25-7b/qwen2.5-7b/w1/smp_c14
+   run.py: row ['carthage-bpts-q25-7b', 'qwen2.5-7b', 'w1', 'smp_c28'] rc = OOM_OVER_CAP
+   carthage-bpts-q25-7b qwen2.5-7b w1 smp_c56: rc=0 peak=3318 MiB 122.4 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-bpts-q25-7b/qwen2.5-7b/w1/smp_c56
+   carthage-bpts-q25-7b qwen2.5-7b w1 smp_d0b: rc=0 peak=3318 MiB 117.3 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-bpts-q25-7b/qwen2.5-7b/w1/smp_d0b
+depth-0 drift (d0b / d0a - 1): -0.6%  (d0a median 29.07, d0b 28.73)
+smp_c14: median 19.76 tok/s, paired vs depth 0 -32.7%
+smp_c28: median 24.30 tok/s, paired vs depth 0 -17.1%
+smp_c56: median 26.04 tok/s, paired vs depth 0 -11.5%
+none
+== 2026-11-01 06:22:52 queue 4 done | git a39e7c0 | build/carthage-server=3b8de1282278 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=30cc34722d72 build/libcarthage_bpts.so=abaf44312979 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.28 W, P0 | cuda release 13.2 | load 9.66 8.66 6.20
+== 2026-11-01 06:23:17 agent benchmark 1.5b (carthage-server --reuse 64 --warm --lookup -16 vs llama-server ngram-simple, fa off / on) | git a39e7c0 | build/carthage-server=3b8de1282278 third_party/llama.cpp/build/bin/llama-server=4889d8b19f95 
+   driver/gpu: 610.57.04, 53, 300 MHz, 405 MHz, 3.83 W, P8 | load 6.36 7.97 6.03
+   rc=1
+{"task": 0, "question": "What is the value of FRESH_CHUNK in native/capi_dense.cpp?", "answer": null, "success": false, "wall_s": 5.042463695004699, "model_s": 5.035618773996248, "tool_s": 0.0058213349839206785, "harness_s": 0.001023586024530232, "turns": 8, "prompt_tokens": 13776, "completion_tokens": 188}
+{"task": 1, "question": "Which environment variable sets the 7B engine's pipelined draft depth? Look in native/engine_bpts.cu.", "answer": "The environment variable that sets the 7B engine's pipelined draft depth is `CUDA_PIPELINED_DRAFT_DEPTH`.", "success": false, "wall_s": 0.20412958999804687, "model_s": 0.20406850799918175, "tool_s": 0.0, "harness_s": 6.108199886512011e-05, "turns": 1, "prompt_tokens": 154, "completion_tokens": 29}
+{"task": 2, "question": "What is PREFILL_CHUNK in native/engine_bpts.h?", "answer": null, "success": false, "wall_s": 1.6734042730095098, "model_s": 1.6710984700039262, "tool_s": 0.0017081260157283396, "harness_s": 0.0005976769898552448, "turns": 8, "prompt_tokens": 3922, "completion_tokens": 162}
+{"task": 3, "question": "Which function in native/capi_dense.cpp makes the idle-time re-prefill (its C name)?", "answer": "grep {\"pattern\": \"idle-time re-prefill\", \"path\": \"native/capi_dense.cpp\"}", "success": false, "wall_s": 0.2485690259927651, "model_s": 0.2485060990002239, "tool_s": 0.0, "harness_s": 6.292699254117906e-05, "turns": 1, "prompt_tokens": 150, "completion_tokens": 24}
+{"task": 4, "question": "How many query vectors per block does PA2 use (PA2_VEC in kernels/carthage_prefill_flash.cu)?", "answer": "The path '/home/anarchy/Dev/nvidia/kernels/carthage_prefill_flash.cu' does not exist, so I cannot determine the number of query vectors per block used in the given file.", "success": false, "wall_s": 0.5009128880046774, "model_s": 0.5006302349938778, "tool_s": 0.00013282400323078036, "harness_s": 0.00014982900756876916, "turns": 2, "prompt_tokens": 379, "completion_tokens": 63}
+{"task": 5, "question": "What default VRAM cap in MiB do the benchmark scripts export as VRAM_KILL_MB? Look in research/x5/l1_repro.sh.", "answer": "3400", "success": true, "wall_s": 0.40332667699840385, "model_s": 0.4029045709903585, "tool_s": 0.000305370005662553, "harness_s": 0.00011673600238282233, "turns": 2, "prompt_tokens": 387, "completion_tokens": 37}
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/research/x5/agent_run.py", line 105, in <module>
+    main(sys.argv[1], sys.argv[2])
+  File "/home/anarchy/Dev/nvidia/research/x5/agent_run.py", line 96, in main
+    llamacpp(m, o / f"llama_fa{fa}_live.jsonl", fa)
+  File "/home/anarchy/Dev/nvidia/research/x5/agent_run.py", line 74, in llamacpp
+    agent_bench.live(url, "m", out)
+  File "/home/anarchy/Dev/nvidia/research/x5/agent_bench.py", line 104, in live
+    res, dt = chat(url, model, msgs)
+              ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/research/x5/agent_bench.py", line 80, in chat
+    with urllib.request.urlopen(req, timeout=900) as r:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.12/urllib/request.py", line 215, in urlopen
+    return opener.open(url, data, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.12/urllib/request.py", line 521, in open
+    response = meth(req, response)
+               ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.12/urllib/request.py", line 630, in http_response
+    response = self.parent.error(
+               ^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.12/urllib/request.py", line 559, in error
+    return self._call_chain(*args)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.12/urllib/request.py", line 492, in _call_chain
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "/usr/lib64/python3.12/urllib/request.py", line 639, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 400: Bad Request
+== 2026-11-01 06:23:39 agent benchmark 3b (carthage-server --reuse 64 --warm --lookup -16 vs llama-server ngram-simple, fa off / on) | git a39e7c0 | build/carthage-server=3b8de1282278 third_party/llama.cpp/build/bin/llama-server=4889d8b19f95 
+   driver/gpu: 610.57.04, 58, 1785 MHz, 6000 MHz, 21.86 W, P0 | load 4.91 7.53 5.93
+   rc=0
+{"task": 2, "requests": 1, "model_s": 0.41}
+{"task": 3, "requests": 2, "model_s": 0.678}
+{"task": 4, "requests": 2, "model_s": 0.664}
+{"task": 5, "requests": 2, "model_s": 0.603}
+{
+ "carthage_live": {
+  "tasks": 6,
+  "success": 0,
+  "wall_s": 7.12,
+  "model_s": 7.12,
+  "turns": 20,
+  "completion_tokens": 299
+ },
+ "carthage_replay_of_llama": {
+  "tasks": 6,
+  "requests": 11,
+  "model_s": 3.68
+ },
+ "llama_faoff_live": {
+  "tasks": 6,
+  "success": 1,
+  "wall_s": 4.93,
+  "model_s": 4.93,
+  "turns": 9,
+  "completion_tokens": 150
+ },
+ "llama_faon_live": {
+  "tasks": 6,
+  "success": 2,
+  "wall_s": 6.07,
+  "model_s": 6.07,
+  "turns": 11,
+  "completion_tokens": 208
+ },
+ "llama_faon_replay_of_carthage": {
+  "tasks": 6,
+  "requests": 20,
+  "model_s": 9.63
+ }
+}
+== 2026-11-01 06:24:18 queue 5 done | git a39e7c0 | build/carthage-server=3b8de1282278 third_party/llama.cpp/build/bin/llama-server=4889d8b19f95 
+   driver/gpu: 610.57.04, 61, 1785 MHz, 6000 MHz, 21.42 W, P0 | load 3.06 6.73 5.72
+== 2026-11-01 06:24:42 build | git a39e7c0 | build/carthage-server=3b8de1282278 build/carthage-bpts=30cc34722d72 build/libcarthage_bpts.so=abaf44312979 
+   driver/gpu: 610.57.04, 52, 1380 MHz, 6000 MHz, 5.00 W, P0 | load 2.09 6.20 5.58

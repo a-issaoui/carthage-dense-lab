@@ -20,6 +20,7 @@ import json
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -55,7 +56,7 @@ def tool(name, args):
         if name == "read_file":
             lines = p.read_text(errors="replace").splitlines()
             a, b = int(args.get("start", 1)), int(args.get("end", 40))
-            return "\n".join(f"{i}: {lines[i - 1]}" for i in range(max(1, a), min(len(lines), b) + 1))[:4000]
+            return "\n".join(f"{i}: {lines[i - 1]}" for i in range(max(1, a), min(len(lines), b) + 1))[:2000]
         if name == "grep":
             rx, out = re.compile(str(args["pattern"])), []
             for f in ([p] if p.is_file() else sorted(p.rglob("*"))):
@@ -86,13 +87,15 @@ def parse(text):
     m = re.search(r"FINAL:\s*(.+)", text)
     if m:
         return "final", m.group(1).strip(), None
-    m = re.search(r"ACTION:\s*(\w+)\s*(\{.*\})", text, re.S)
+    m = re.search(r"ACTION:\s*(\w+)\s*(\{.*?\})", text, re.S)
     if m:
         try:
             return "action", m.group(1), json.loads(m.group(2))
         except json.JSONDecodeError:
             return "bad", text, None
-    return "bad", text, None
+    # neither an ACTION nor a FINAL line: the reply is the answer (as practical agent harnesses read a plain reply;
+    # the same rule for every engine)
+    return "final", text.strip(), None
 
 
 def live(url, model, out, max_turns=8):
@@ -100,8 +103,13 @@ def live(url, model, out, max_turns=8):
         for qi, (q, check) in enumerate(TASKS):
             msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": q}]
             t0, model_s, tool_s, turns, ptok, ctok, answer, requests = time.perf_counter(), 0.0, 0.0, 0, 0, 0, None, []
+            error = None
             for _ in range(max_turns):
-                res, dt = chat(url, model, msgs)
+                try:
+                    res, dt = chat(url, model, msgs)
+                except urllib.error.HTTPError as e:  # e.g. the context is full: the task fails, the run goes on
+                    error = f"HTTP {e.code}: {e.read().decode(errors='replace')[:300]}"
+                    break
                 model_s += dt
                 turns += 1
                 text = res["choices"][0]["message"]["content"] or ""
@@ -119,7 +127,8 @@ def live(url, model, out, max_turns=8):
                 tool_s += time.perf_counter() - t1
                 msgs.append({"role": "user", "content": "OBSERVATION:\n" + obs})
             wall = time.perf_counter() - t0
-            rec = {"task": qi, "question": q, "answer": answer, "success": bool(answer and check(answer)), "wall_s": wall,
+            rec = {"task": qi, "question": q, "answer": answer, "error": error,
+                   "success": bool(answer and check(answer)), "wall_s": wall,
                    "model_s": model_s, "tool_s": tool_s, "harness_s": wall - model_s - tool_s, "turns": turns,
                    "prompt_tokens": ptok, "completion_tokens": ctok, "requests": requests}
             f.write(json.dumps(rec) + "\n")
@@ -132,7 +141,11 @@ def replay(url, model, recorded, out):
             rec = json.loads(line)
             model_s, n = 0.0, 0
             for r in rec["requests"]:
-                _, dt = chat(url, model, r["messages"], max_tokens=max(1, r["completion_tokens"]))
+                try:
+                    _, dt = chat(url, model, r["messages"], max_tokens=max(1, r["completion_tokens"]))
+                except urllib.error.HTTPError as e:
+                    print(f"task {rec['task']}: HTTP {e.code} on request {n} (stopped this task)", flush=True)
+                    break
                 model_s += dt
                 n += 1
             f.write(json.dumps({"task": rec["task"], "requests": n, "model_s": model_s}) + "\n")
