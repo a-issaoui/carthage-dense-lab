@@ -1403,3 +1403,25 @@ the p95 gap. VRAM rule: slots x max_len KV (57 KB per position) must fit under t
 server does not check it; the run records its peak).
 Next levers (not built): interleave a joining prefill in chunks between rounds (gap p95), a per-request K by its copy
 coverage, and the slot count / LO cache trade-off chosen from the measured load.
+
+## Long context on the 7B (2026-11-01 18:45-19:50): beyond 4,096 positions (L4) KEPT; step 0 measured
+
+**Step 0, MEASURED (research/x5/long_ctx.py, natural text = docs/ROADMAP.md tokens, 128 greedy tokens, copy drafts off):**
+Carthage 2048 / LO 240 (3,384 MiB) and 4096 / LO 120 (3,362 MiB): prefill 512 -> 3,900 tokens 1.36 -> 16.05 s
+(377 -> 243 tok/s), decode 32.5 -> 24.0 tok/s. The decode drop is the TEXT, not the context: per pass 97.5 ms at 512
+vs 98.7 ms at 3,900 (nsys, graph nodes; verify attention 1.3 -> 7.6 ms, draft attention 1.8 -> 4.4 ms per pass), the
+tokens per pass differ (3.3 vs 2.4) because the prompts come from different parts of the document: context costs
+~5% of a pass at 3.9k, not a lever. llama.cpp ctx 4096 -ngl 20 (3,378 MiB): prefill 5.59 -> 47.75 s (92 -> 82
+tok/s), decode 10.2 -> 8.55 tok/s: Carthage x3.0 prefill, x2.8 decode at 3,900.
+**The limit was the stored RoPE table (4,096 rows: "max_len exceeds the RoPE table").** tools/rope_extend.py computes
+the tables with the engine's own torch formula and writes a sidecar only if its first 4,096 rows equal the stored
+ones bit for bit (CUDA does: every row; a first attempt read the tables at the wrong offset, the 256-byte blob
+alignment, and refused, as designed); the engine loads it via CARTHAGE_ROPE_TABLE only when max_len exceeds the stored
+table, re-checking the base rows against the arena bit for bit, else refuses (rows bounded after Codex P1: an
+overflowing header). Gate (tests/test_bpts_long.py 2 / 2): refused without the table and with a 1-bit-wrong one;
+max_len 4,096 vs 6,144 (LO 0) identical prefill logits and tokens below 4,096; K3 == K0 tokens on a 5,000-token
+prompt; 6,144 / LO 0 = 3,342 MiB. 7B tests 33 / 33, specplain PASS, lint 0.
+**6k context, MEASURED (queue 27):** Carthage 6144 / LO 0 at 1,900 / 3,900 / 5,900 tokens: prefill 6.27 / 16.09 /
+29.31 s, decode 20.1 / 23.6 / 22.2 tok/s; llama.cpp ctx 6144 at its best fit -ngl 18 (3,236 MiB): prefill 22.1 /
+48.1 / 77.0 s, decode 8.42 / 7.34 / 6.18 (-ngl 16: slower): x2.6 prefill, x3.6 decode at 5,900 tokens. VRAM bounds
+the 7B near ~7k positions at LO 0 (fp16 KV, 57 KB per position); beyond that needs int8 KV (a numerics tier).

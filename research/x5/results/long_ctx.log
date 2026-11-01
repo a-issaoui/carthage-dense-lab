@@ -1,0 +1,23 @@
+POWER: tuned=m3-balanced EPP=performance (run: python3 research/x5/long_ctx.py research/x5/results/long_ctx.jsonl carthage:2048:240 carthage:4096:120 carthage:6144:0 llama:2048:20 llama:4096:20 llama:6144:16)
+hwtune: WARNING an OpenMP runtime is already loaded in this process - carthage-bpts qwen2.5-7b-bpts-gptq-had keeps its settings, not the tuned / L0 ones
+hwtune: carthage-bpts qwen2.5-7b-bpts-gptq-had: caller  (OMP_* already set by the caller)
+BPTS LO cache: 8 layers, nominal 222.2 MiB of the 240 MiB budget, device memory taken 272.0 MiB (cudaMalloc rounding)
+{"engine": "carthage_len2048_lo240", "prompt": 512, "mem_mib": 3384.0, "prefill_s": 1.269, "prefill_tok_s": 403.5, "decode_tok_s": 33.97, "tokens": 128}
+{"engine": "carthage_len2048_lo240", "prompt": 1024, "mem_mib": 3384.0, "prefill_s": 2.793, "prefill_tok_s": 366.6, "decode_tok_s": 30.83, "tokens": 128}
+{"engine": "carthage_len2048_lo240", "prompt": 1900, "mem_mib": 3384.0, "prefill_s": 6.037, "prefill_tok_s": 314.7, "decode_tok_s": 30.55, "tokens": 128}
+BPTS LO cache: 4 layers, nominal 111.1 MiB of the 120 MiB budget, device memory taken 136.0 MiB (cudaMalloc rounding)
+{"engine": "carthage_len4096_lo120", "prompt": 512, "mem_mib": 3362.0, "prefill_s": 1.359, "prefill_tok_s": 376.7, "decode_tok_s": 32.5, "tokens": 128}
+{"engine": "carthage_len4096_lo120", "prompt": 1024, "mem_mib": 3362.0, "prefill_s": 2.942, "prefill_tok_s": 348.1, "decode_tok_s": 28.43, "tokens": 128}
+{"engine": "carthage_len4096_lo120", "prompt": 1900, "mem_mib": 3362.0, "prefill_s": 6.24, "prefill_tok_s": 304.5, "decode_tok_s": 29.35, "tokens": 128}
+{"engine": "carthage_len4096_lo120", "prompt": 3000, "mem_mib": 3362.0, "prefill_s": 11.168, "prefill_tok_s": 268.6, "decode_tok_s": 28.33, "tokens": 128}
+{"engine": "carthage_len4096_lo120", "prompt": 3900, "mem_mib": 3362.0, "prefill_s": 16.05, "prefill_tok_s": 243.0, "decode_tok_s": 24.03, "tokens": 128}
+bpts vram check: outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforced: LO 0 MB = 0 cached layers; predicted 3324 MiB + 62 in use + margin 20 = 3406 vs cap 3600 MiB
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/research/x5/long_ctx.py", line 90, in <module>
+    carthage(int(a1), int(a2), lengths, f)
+  File "/home/anarchy/Dev/nvidia/research/x5/long_ctx.py", line 40, in carthage
+    e = native_bpts.NativeBpts(str(ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"), max_len=max_len, lo_cache_mb=lo)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/runtime/native_bpts.py", line 131, in __init__
+    raise RuntimeError(f"native BPTS engine: {err.value.decode()}")
+RuntimeError: native BPTS engine: max_len exceeds the RoPE table
