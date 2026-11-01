@@ -1389,3 +1389,30 @@ GATE FAIL
     llama_faon_replay_of_carthage {'tasks': 6, 'requests': 14, 'model_s': 43.35}
 == 2026-11-01 13:37:58 queue 18 done | git 30c1b52 + PF-OV | build/carthage-server=34e38a8a9d55 build/libcarthage_bpts.so=53a3d4adfe75 build/carthage-bpts=1d24939dad48 
    driver/gpu: 610.57.04, 63, 1785 MHz, 6000 MHz, 21.74 W, P0 | load 7.36 9.92 8.24
+== 2026-11-01 14:05:56 kernel + dense tests | git c41823a + PF-T64 | build/carthage-server=bb47cd1e5c86 build/libcarthage_bpts.so=2635a510b823 build/libcarthage_dense.so=6720a9b3609b 
+   driver/gpu: 610.57.04, 47, 300 MHz, 405 MHz, 3.67 W, P8 | load 3.31 2.19 3.03
+   rc=0 221 passed, 1 skipped in 299.19s (0:04:59)
+== 2026-11-01 14:10:57 7B tests | git c41823a + PF-T64 | build/carthage-server=bb47cd1e5c86 build/libcarthage_bpts.so=2635a510b823 build/libcarthage_dense.so=6720a9b3609b 
+   driver/gpu: 610.57.04, 52, 930 MHz, 6000 MHz, 20.14 W, P0 | load 9.01 6.51 4.62
+   rc=0 28 passed in 204.30s (0:03:24)
+== 2026-11-01 14:14:24 specplain defaults on l1_copy_cases | git c41823a + PF-T64 | build/carthage-server=bb47cd1e5c86 build/libcarthage_bpts.so=2635a510b823 build/libcarthage_dense.so=6720a9b3609b 
+   driver/gpu: 610.57.04, 64, 1785 MHz, 6000 MHz, 22.06 W, P0 | load 6.15 6.39 4.97
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 14:20:57 specplain defaults on l1_specplain_prompts | git c41823a + PF-T64 | build/carthage-server=bb47cd1e5c86 build/libcarthage_bpts.so=2635a510b823 build/libcarthage_dense.so=6720a9b3609b 
+   driver/gpu: 610.57.04, 64, 1785 MHz, 6000 MHz, 22.01 W, P0 | load 10.06 9.07 6.73
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 14:23:29 regressions + served | git c41823a + PF-T64 | build/carthage-server=bb47cd1e5c86 build/libcarthage_bpts.so=2635a510b823 build/libcarthage_dense.so=6720a9b3609b 
+   driver/gpu: 610.57.04, 64, 1785 MHz, 6000 MHz, 23.90 W, P0 | load 9.98 9.38 7.21
+   rc=0 163 passed in 441.63s (0:07:21)
+== 2026-11-01 14:30:53 agent benchmark 7B (CR1 + PF-OV + PF-T64) | git c41823a + PF-T64 | build/carthage-server=bb47cd1e5c86 build/libcarthage_bpts.so=2635a510b823 build/libcarthage_dense.so=6720a9b3609b 
+   driver/gpu: 610.57.04, 57, 1785 MHz, 6000 MHz, 20.90 W, P0 | load 13.97 12.20 9.15
+   rc=0
+    carthage_live_r0 {'tasks': 6, 'success': 4, 'wall_s': 15.94, 'model_s': 15.93, 'turns': 14, 'completion_tokens': 240}
+    carthage_live_r1 {'tasks': 6, 'success': 4, 'wall_s': 16.04, 'model_s': 16.03, 'turns': 14, 'completion_tokens': 240}
+    carthage_replay_of_llama {'tasks': 6, 'requests': 13, 'model_s': 14.39}
+    carthage_reuse512_r0 {'tasks': 6, 'success': 4, 'wall_s': 19.74, 'model_s': 19.73, 'turns': 14, 'completion_tokens': 240}
+    carthage_reuse512_r1 {'tasks': 6, 'success': 4, 'wall_s': 19.76, 'model_s': 19.75, 'turns': 14, 'completion_tokens': 240}
+    llama_faon_live {'tasks': 6, 'success': 4, 'wall_s': 43.42, 'model_s': 43.42, 'turns': 13, 'completion_tokens': 224}
+    llama_faon_replay_of_carthage {'tasks': 6, 'requests': 14, 'model_s': 43.38}
+== 2026-11-01 14:34:04 queue 19 done | git c41823a + PF-T64 | build/carthage-server=bb47cd1e5c86 build/libcarthage_bpts.so=2635a510b823 build/libcarthage_dense.so=6720a9b3609b 
+   driver/gpu: 610.57.04, 63, 1785 MHz, 6000 MHz, 21.74 W, P0 | load 7.16 9.81 8.80
