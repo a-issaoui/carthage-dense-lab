@@ -30,13 +30,16 @@ def main():
     gains = []
     for a, b in ((1, 2), (4, 3), (6, 5), (7, 8)):  # (depth-2 block, its adjacent depth-0 block)
         va, vb = block(a, 2)[0], block(b, 0)[0]
-        g = st.median(va[k] / vb[k] - 1 for k in va if k in vb)
+        raw = [(k, va[k], vb[k], va[k] / vb[k] - 1) for k in sorted(va) if k in vb]  # matched: depth 2 / depth 0
+        g = st.median(r[3] for r in raw)
         gains.append(g)
-        print(f"pair b{a}/b{b}: gain {g * 100:+.1f}%")
+        print(f"pair b{a}/b{b}: gain {g * 100:+.1f}%  raw (run, passage): d2 / d0 tok/s ->",
+              "; ".join(f"{k}: {x:.2f} / {y:.2f} ({r * 100:+.1f}%)" for k, x, y, r in raw))
     rng = random.Random(0)
-    boot = sorted(st.mean(rng.choices(gains, k=len(gains))) for _ in range(10000))
-    print(f"net pipeline gain (depth 2 vs 0): mean over block pairs {st.mean(gains) * 100:+.1f}% "
-          f"[{boot[250] * 100:+.1f}, {boot[9750] * 100:+.1f}] (cluster bootstrap, {len(gains)} block pairs)")
+    boot = sorted(st.median(rng.choices(gains, k=len(gains))) for _ in range(10000))
+    print(f"net pipeline gain (depth 2 vs 0): median of the {len(gains)} pair gains {st.median(gains) * 100:+.1f}% "
+          f"[{boot[250] * 100:+.1f}, {boot[9750] * 100:+.1f}] (cluster bootstrap over pairs: coarse with 4 clusters, "
+          f"read the pair gains)")
 
 
 if __name__ == "__main__":
