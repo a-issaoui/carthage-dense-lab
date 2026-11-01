@@ -756,3 +756,29 @@ tracing on == off.
   (the A/B above); (2) a sweep showing the best depth CHANGES across workload classes, context lengths and thermal
   state (paired, same protocol); only (2) is a reason for an adaptive policy, and the policy then still faces the
   shuffled-replay check against the best fixed schedule.
+
+## Overnight results 1 (2026-11-01, autonomous)
+
+- **Pipeline A/B, first run (pipe_*): INCONCLUSIVE, contaminated.** Pair gains b1/b2 +3.1%, b4/b3 -2.8%, b6/b5 +2.2%,
+  b7/b8 +0.7%; median +1.4%, cluster interval [-2.8, +3.1]. The outlier pair comes from block b4 (runs 0-1 at 23.8-26.3
+  tok/s vs ~29 later), and the pre-commit hooks of three commits (ruff / pyright / fast tests) and two nvcc builds
+  overlapped blocks b1, b3, b4 and probably b8: on 7B the CPU residual is the CPU-bound half of every pass, so the
+  session's own CPU work perturbs it, in no consistent direction. Not used for the depth decision (neither for depth 2
+  nor for the "prefer depth 0" fallback). New rule: performance steps write results/BENCH_ACTIVE and no CPU-heavy work
+  (builds, commits with hooks, tests) runs in the session while it exists; correctness steps may overlap. The quiet
+  rerun (pipe2_*) is queued (research/x5/gpu_queue2.sh).
+- **S1 H03-T: PASS.** With a conversation long enough to cross 64-row boundaries (system prompt + 80-token answers), the
+  served 3-turn greedy chat with --reuse 64 --warm reuses more prompt rows than --reuse 64 alone on BOTH Qwen2.5-1.5B and
+  Qwen3-0.6B, answers == --reuse 0 (tests/test_serve_gpu.py, 2 passed, 03:12). The earlier Qwen3 64 / 64 tie was the
+  test's length (a CPU render check showed the sentinel-cut history equals the next prompt's prefix token for token).
+- **Tracer accounting correction:** nsys records a CUDA graph launch as one unit unless run with
+  --cuda-graph-trace=node; the 7B draft steps and the dense decode path run as graphs, so the first traces undercounted
+  GPU busy time (trace_d2 / trace_d0: GPU 43 / 36 ms per pass, not usable). Every trace from now on uses node tracing.
+  The first traces also overlapped a build. One structural signal survives: the host's wait for each layer's quantized
+  input (bpts.wait_quant) is 17.1 ms per pass at depth 2 vs 11.6 at depth 0, i.e. the draft chain delays the verify
+  pass's own GPU work: the contention the historical notes reported, now located.
+- **X-DET:** the 03:14 batch of 5 runs did not run (the library-stamp guard refused a library older than the edited
+  tracer sources); recorded as not run. 5 recorded clean runs; 5 replacement runs queued after the rebuild.
+- Tracer extended to the dense engine (dense.prefill_chunk, dense.graph_replay / dense.forward_eager, dense.host_sync;
+  capi.prepare / capi.warm with reuse events; server.enqueue mark, server.job, server.warm) and its on / off test
+  (tests/test_trace.py) written; running with the regression suites and the validator.
