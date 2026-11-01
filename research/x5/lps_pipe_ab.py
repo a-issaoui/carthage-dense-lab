@@ -1,7 +1,9 @@
 """Net pipeline gain from research/x5/lps_pipe_ab.sh: blocks b1..b8 (orders 2 0 0 2 / 0 2 2 0); each depth-2 block is
-paired with its adjacent depth-0 block (b1-b2, b4-b3, b5-b6, b8-b7), values paired by (run, passage); gain = median
-over pairs of tps(d2) / tps(d0) - 1, with a bootstrap 95% interval over the pairs; per-block median decode and the
-GPU clocks / temperature / power recorded by the harness (gpu.csv)."""
+paired with its adjacent depth-0 block (b1-b2, b4-b3, b6-b5, b7-b8); within a block pair, values are paired by (run,
+passage) and the pair's gain is the median of its 9 ratios tps(d2) / tps(d0) - 1. The block pair is the unit: the
+interval is a cluster bootstrap over the 4 block pairs (the 9 values inside a block are not independent hardware
+sessions), so it is wide; each pair's gain is printed too. Per-block median decode and the GPU clocks / temperature /
+power recorded by the harness (gpu.csv)."""
 import csv
 import json
 import random
@@ -25,14 +27,16 @@ def main():
         x = list(v.values())
         rows = max(0, len(g) - 1)
         print(f"b{n} depth {d}: decode median {st.median(x):.2f} [{min(x):.2f}, {max(x):.2f}]  gpu.csv rows {rows}")
-    pairs = []
+    gains = []
     for a, b in ((1, 2), (4, 3), (6, 5), (7, 8)):  # (depth-2 block, its adjacent depth-0 block)
         va, vb = block(a, 2)[0], block(b, 0)[0]
-        pairs += [va[k] / vb[k] - 1 for k in va if k in vb]
+        g = st.median(va[k] / vb[k] - 1 for k in va if k in vb)
+        gains.append(g)
+        print(f"pair b{a}/b{b}: gain {g * 100:+.1f}%")
     rng = random.Random(0)
-    boot = sorted(st.median(rng.choices(pairs, k=len(pairs))) for _ in range(10000))
-    print(f"net pipeline gain (depth 2 vs 0): {st.median(pairs) * 100:+.1f}% "
-          f"[{boot[250] * 100:+.1f}, {boot[9750] * 100:+.1f}] over {len(pairs)} paired values")
+    boot = sorted(st.mean(rng.choices(gains, k=len(gains))) for _ in range(10000))
+    print(f"net pipeline gain (depth 2 vs 0): mean over block pairs {st.mean(gains) * 100:+.1f}% "
+          f"[{boot[250] * 100:+.1f}, {boot[9750] * 100:+.1f}] (cluster bootstrap, {len(gains)} block pairs)")
 
 
 if __name__ == "__main__":
