@@ -822,3 +822,62 @@ depth 2, 11.7 ms at depth 0: the CPU waits on GPU work per layer), recorded as a
   own actions (concurrent CPU work; editing the Makefile, a stamped source, during a queue; a waiter whose pgrep
   pattern matched its own command line); rules adopted: quiet-bench marker, no source / build-file edits while a queue
   using build/ runs, file-marker waits only.
+- **7B pass breakdown at depth 0 (quiet trace, graph nodes, 200 passes), MEASURED; corrects the earlier estimate:**
+  draft range 59.3 ms wall / 58.6 GPU (3 steps, ~19.8 ms each, not ~12 as estimated before: the 3 high planes are
+  ~2.45 GB = ~13 ms at 188 GB/s per 1-row step + head / attention, so ~75-80% efficient, near the practical ceiling);
+  verify range 62.8 ms wall / 35.8 GPU, of which the 4-row 3-plane GEMV (gemv3) is 26.8 ms (~49% of bandwidth),
+  bpts_combine 2.6, decode attention 1.8, head 1.6; the CPU residual (43 ms) overlaps gemv3, so a faster gemv3 alone
+  barely shortens the verify wall. GTX 1650 = 14 SMs (build/cudaprops).
+- **New hypothesis L-SMP (replaces L-QW as the lead):** early drafting lost because its kernels occupy every SM and
+  each small verify kernel (quantize, combine, norm, attention) waits for draft blocks to drain (+~65 us per GPU / CPU
+  hand-off, 112 per pass). Drafts need no exact numerics (verification decides every token; a different draft only
+  changes acceptance), so the pipelined chain can run on a capped SM footprint (grid capped so some SMs stay free for
+  the verify stream; draft kernels with a grid-stride form). Calculated ceiling: if ~12 ms of the 59 ms draft work
+  moves into the ~24 ms of GPU idle during the CPU residual without delaying the verify path, ~-10% pass time
+  (~1.1x) [C]. Step 0 (no engine change): check the draft kernels' launch geometry and whether a capped grid is
+  possible without changing the verify kernels; then a microbenchmark of verify kernels' latency with a capped
+  draft chain running. Gate: >= +3% paired W1 (quiet A/B, 4 block pairs, interval above 0), tokens == plain.
+- Served 7B: the server applies generation_config defaults to every request (as serving/app.py); Qwen2.5's sets
+  repetition_penalty 1.1, which the 7B engine cannot apply exactly, so a default request is refused (400), by design
+  ("never approximated"); clients send repetition_penalty 1 (and no top_k / min_p when sampling). To do (a server
+  source edit, after queue 3): the error names the offending field and the fix. The regression run caught it
+  (tests/test_serve_gpu.py 7B case: 1 failed, 160 passed); the test now sends repetition_penalty 1.
+- **L-SMP implemented (not yet built or measured):** native/bpts.cu: the gemv3 body moved into an inlined device
+  function; gemv3_kernel calls it for blockIdx.x (all 27 instantiations' SASS identical to the committed version,
+  cuobjdump diff), and a separate gemv3_draft_strided_kernel<1> loops over column blocks with a capped grid; 1-row
+  draft launches use it only when CARTHAGE_DRAFT_GRID > 0 (default 0: unchanged path, unchanged machine code).
+  Pre-registered: (1) screen, quiet, 1 block of 3 runs x 3 passages each: depth 0 (baseline) vs depth 2 with
+  CARTHAGE_DRAFT_GRID 14 / 28 / 56 (1 / 2 / 4 blocks per SM; uncapped launches use 112-592 blocks); (2) if a capped
+  config's screen median is >= +3% over depth 0, a paired A B B A / B A A B confirmation (4 block pairs) against depth
+  0; keep only if the cluster interval is above 0 and >= +3% median; tokens == plain (specplain) in any case.
+
+## Overnight results 3 (2026-11-01, autonomous): dense traces decide S2-S5, and two discoveries
+
+Dense decode traces (graph nodes, 64 steps after a 128 / 512 / 2048 / 4096-token prompt, research/x5/results/
+gpu_queue.log 04:3x), MEASURED, per step (median):
+| model | ctx 128 | 512 | 2048 | 4096 | GEMV | context-dependent attention at 4k | GPU idle / step |
+|---|---|---|---|---|---|---|---|
+| Qwen3-0.6B (prod, KV8V) | 2.82 ms | 3.11 | 3.93 | 5.00 | 2.44 (constant) | decode_tiled_quant 2.47 (49%) | 0.09 ms |
+| Qwen2.5-1.5B (M0, fp16 KV) | 5.85 ms | 6.04 | 6.83 | 7.85 | 5.17 (constant) | decode_attention_as1_quant 2.16 (28%) | 0.12 ms |
+- **S4 decided: S5 NO-GO.** GPU idle between graph replays is 0.09 ms of a 2.82 ms 0.6B step (3.3%, the bar was
+  10%): decode is GPU-bound under CUDA graphs; launch / sync overhead is not the lever.
+- **S2 decided: attention is 49% of the 0.6B step at 4k (bar 30%) -> S3 was eligible, but its exact ceiling fails its
+  gate by calculation:** KV8V reads ~352 MB per step at 4k (28 layers x 8 KV heads x 128 x (2 B K + 1 B V) x 4096);
+  2.47 ms = ~141 GB/s = 75% of 188.1 GB/s. Even at 100% the step would go 5.00 -> 4.37 ms (+14%), ~+6% at a realistic
+  85%; the gate is +15%. The byte-cutting route (int8 K) is CLOSED. S3: NO-GO [C].
+- 1.5B GEMV runs at ~90% of the byte floor (0.874 GB in 5.17 ms = 169 GB/s); 0.6B's at ~73% (smaller matrices).
+- **Discovery D1 (decision item, numerics): 1.5B prefill attention runs PA1, not PA2.** At 4k the last 512-row prefill
+  chunk spends 526 ms in prefill_attention_kv1_kernel vs 197 in qgemm2 (1.5B), while the 0.6B's PA2 (prefill_flash)
+  spends 199 ms with more query heads (16 vs 12). PA2's launcher declines the 1.5B because PA2_VEC (64 query vectors
+  per block) is not a multiple of its GQA group (12 / 2 = 6); the 3B (group 8) and 0.6B (group 2) get PA2. PA2 is NOT
+  bit-identical to PA1 (both 9.74e-4 vs fp64; PA2 passed its own quality gate on 0.6B: reports/
+  CLAUDE_PREFILL_TTFT_PROFILE.md), so a group-6 PA2 variant would change the 1.5B's prefill numerics versus the PA1
+  reference its M0 rows were measured with: incompatible with tonight's exact mandate; recorded for a user decision.
+  Calculated value: the 1.5B 4k cold prefill is 4.77 s with attention ~73% of the last chunk; PA2-class attention
+  (~2.6x per head, from the 0.6B comparison) would bring it to ~2.5 s [C, rough]; gate if taken: the PA2 quality-gate
+  protocol on 1.5B (perplexity + GSM8K D non-inferiority), TTFT measured.
+- **Discovery D2: 7B drafting is ~half the pass (59 of 122 ms at depth 0)** and near its bandwidth floor; the
+  verify-side gemv3 runs at ~49% but overlaps the CPU residual (see results 2). Recorded with L-SMP.
+- Exact prefill-attention options stay as ROADMAP S4 recorded them ("a few %"): PA1's per-(row, key) shuffle-tree dot
+  product and serial online softmax ARE its summation order (~1% of FP32 peak at 4k: ~12 GFLOP in 526 ms), so a faster
+  formulation changes the order.

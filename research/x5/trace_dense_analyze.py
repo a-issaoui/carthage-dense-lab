@@ -9,7 +9,7 @@ import sqlite3
 import statistics as st
 import sys
 
-CATS = [("attention", r"attention|attn|flash"), ("gemv/gemm", r"qgemv|qgemm|gemv|gemm|qlinear"),
+CATS = [("attention", r"attention|attn|flash|decode_tiled"), ("gemv/gemm", r"qgemv|qgemm|gemv|gemm|qlinear"),
         ("norm", r"norm"), ("rope", r"rope"), ("act", r"silu|swiglu|gelu|mul_quant"), ("quant", r"quant"),
         ("argmax/head", r"argmax|logits"), ("other", r".")]
 
