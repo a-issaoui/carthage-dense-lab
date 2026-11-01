@@ -1112,3 +1112,38 @@ Whole-phase items, in order: copy drafts on 7B (skip the 59 ms draft phase on a 
 ~5x cheaper; VRAM fit first), batching (one weight read for many users, P3). The agent-loop result (1.5B 3.23 ->
 2.39 s, -26%; 3B 5.63 -> 3.61 s, -36% vs plain serving) is the strongest system-level outcome; the six-task llama.cpp
 comparison stays preliminary.
+
+## Track L 3: copy drafts on the 7B (2026-11-01 morning): replay + one measured calibration
+
+Data: the 7B's greedy outputs on the b1 trace prompts (28 requests x 128 tokens, all classes;
+research/x5/l1_copy_gen.py), with the engine's own self-draft stats. **The 3-plane self-draft already saturates on
+code edits** (128 tokens in 32 passes = 4.0 tokens per pass, the K3 maximum); rag / json / math / chat / agent 3.35 /
+3.82 / 3.82 / 3.12 / 3.48. So on the 7B a copy draft can win only by being free (no ~54 ms draft phase) and longer
+(> 3 drafts), not more accurate.
+**CPU replay (research/x5/l1_copy_replay.py; P1 longest-suffix proposer; hybrid = a copy pass when P1 has a draft
+from a suffix match >= L tokens, else a self-draft pass at the class's measured rate; time model calibrated within
+4-7% to the measured self-only decode):** speedup over self-draft only, coverage c:
+| class | KC3 L2 | KC7 L2 | KC15 L2 | KC15 L8 |
+|---|---|---|---|---|
+| code edit | 1.90 (c 0.97) | 2.17 | 2.38 | 2.22 |
+| agent | 1.28 (c 0.46) | 1.25 | 1.12 | 1.32 |
+| rag | 1.23 (c 0.47) | 1.14 | 0.96 | 1.00 |
+| json | 1.00 (c 0.41) | 0.90 | 0.77 | 0.96 |
+| math | 1.03 (c 0.38) | 0.93 | 0.77 | 0.97 |
+| chat | 1.00 (c 0.10) | 0.97 | 0.91 | 1.00 |
+Coverage and acceptance differ by class: code edit c 0.97 with acceptance ~1.0; json / math have frequent matches
+whose continuations are usually wrong (acceptance 0.32 / 0.41 at KC3), so long caps lose there. KC3 L2 is the one
+policy no class loses with. (A first version of the model had a +-5% rounding artifact in the self passes; fixed:
+the zero-coverage columns now read exactly 1.00.)
+**MEASURED calibration (GPU, `carthage-bpts lookupcmp`, one prompt per class, 128 tokens; the mode's lookup is
+3-gram, adaptive 4 -> 15, and plain 1-row steps when there is no match, no self-draft fallback):** decode tok/s
+plain / BPTS self K3 / lookup: code edit 19.7 / 33.0 / **47.6** (6.68 tokens per pass; lookup x1.44 over self);
+rag 20.3 / 31.3 / 26.9; json 20.3 / 31.9 / 24.2; math 20.8 / 32.9 / 25.4; chat 21.0 / 29.4 / 21.5; agent 20.0 /
+28.7 / 20.7; lookup == plain and BPTS == plain on every prompt. Calibration: a code-edit copy pass costs ~141 ms
+measured (19 passes, 2.69 s, ~7-8 verify rows) vs ~96 ms in the replay's model: the model underestimates wide verify
+passes by ~45%; self passes ~121 ms measured vs 111.8 modelled (+8%). Recalibrated [C]: code-edit hybrid ~x1.6 over
+self (not x2.4), agent / rag ~x1.1-1.2, other classes ~x1.0 with KC3 L2 (lookup-only loses there: x0.72-0.86, so
+the self-draft fallback is required).
+Next (implementation gate): a hybrid in the BPTS engine (P1 copy pass when a suffix match exists, else the plane
+draft; adaptive length capped by the measured wide-pass cost); gates: tokens == plain on all classes; measured paired
+A B B A per class vs self-only; keep if code edit >= +25% and no class below -2%.
