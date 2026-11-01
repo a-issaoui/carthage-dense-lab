@@ -65,3 +65,190 @@ acceptance by position: {0: 0.87, 1: 0.904, 2: 0.916}
    driver/gpu: 610.57.04, 56, 300 MHz, 405 MHz, 3.97 W, P8 | cuda release 13.2 | 7B cbin 5256810496 B (sha c1a1fc29 recorded at copy) | W1 manifest ab08d9e6d018
 == 2026-11-01 03:15:32 queue done | git 03fc913 | build/carthage-server=42abee382579 build/libcarthage_dense.so=430ccc12c905 build/carthage-bpts=d2fa1458cd53 build/carthage-bpts-trace=0731abffc5df 
    driver/gpu: 610.57.04, 51, 300 MHz, 405 MHz, 3.71 W, P8 | cuda release 13.2 | 7B cbin 5256810496 B (sha c1a1fc29 recorded at copy) | W1 manifest ab08d9e6d018
+== 2026-11-01 03:52:12 pipeline A/B quiet rerun (pipe2_*) | git 339e40c | build/carthage-server=a2933fef724d build/libcarthage_dense.so=d87fabeede40 build/carthage-bpts=25698fb633b2 build/libcarthage_bpts.so=c6c9ba26015a 
+   driver/gpu: 610.57.04, 37, 300 MHz, 405 MHz, 3.20 W, P8 | cuda release 13.2 | load 0.04 0.26 1.38
+pipe ab done
+b1 depth 2: decode median 29.13 [26.88, 29.32]  gpu.csv rows 1084
+b2 depth 0: decode median 28.86 [27.49, 29.80]  gpu.csv rows 1089
+b3 depth 0: decode median 28.98 [27.36, 29.81]  gpu.csv rows 1087
+b4 depth 2: decode median 28.91 [26.66, 29.14]  gpu.csv rows 1096
+b5 depth 0: decode median 28.84 [27.17, 29.75]  gpu.csv rows 1081
+b6 depth 2: decode median 28.99 [26.74, 29.21]  gpu.csv rows 1101
+b7 depth 2: decode median 28.97 [26.74, 29.19]  gpu.csv rows 1102
+b8 depth 0: decode median 28.92 [27.28, 29.70]  gpu.csv rows 1090
+pair b1/b2: gain -1.5%
+pair b4/b3: gain -2.2%
+pair b6/b5: gain -1.4%
+pair b7/b8: gain -1.7%
+net pipeline gain (depth 2 vs 0): median of the 4 pair gains -1.6% [-2.2, -1.4] (cluster bootstrap over pairs: coarse with 4 clusters, read the pair gains)
+== 2026-11-01 04:10:05 7B trace depth 2, graph nodes (CARTHAGE_PIPELINE=2, K3, LO 240, tau 0.4, OMP 10 active) | git 339e40c | build/carthage-server=a2933fef724d build/libcarthage_dense.so=d87fabeede40 build/carthage-bpts=25698fb633b2 build/libcarthage_bpts.so=c6c9ba26015a 
+   driver/gpu: 610.57.04, 64, 1785 MHz, 6000 MHz, 21.98 W, P0 | cuda release 13.2 | load 9.28 8.95 6.74
+256
+256
+256
+239 passes; semantic log rows 239
+wall                 median  113.79 ms  p10   67.00  p90  133.42
+gpu                  median  112.94 ms  p10   64.94  p90  132.38
+cpu                  median   42.70 ms  p10   37.28  p90   44.85
+idle_gpu_during_cpu  median    0.18 ms  p10    0.17  p90    0.23
+wait_quant           median   19.09 ms  p10   14.29  p90   19.78
+chain_finish         median    3.79 ms  p10    0.06  p90    5.74
+overlap efficiency   median 0.996
+verified tokens / wall: 29.85 tok/s; chain hits 173 / 239
+acceptance by position: {0: 0.87, 1: 0.899, 2: 0.91}
+== 2026-11-01 04:11:11 7B trace depth 0, graph nodes (CARTHAGE_PIPELINE=0, K3, LO 240, tau 0.4, OMP 10 active) | git 339e40c | build/carthage-server=a2933fef724d build/libcarthage_dense.so=d87fabeede40 build/carthage-bpts=25698fb633b2 build/libcarthage_bpts.so=c6c9ba26015a 
+   driver/gpu: 610.57.04, 53, 300 MHz, 405 MHz, 3.73 W, P8 | cuda release 13.2 | load 5.95 8.17 6.63
+256
+256
+256
+238 passes; semantic log rows 238
+wall                 median  122.30 ms  p10   72.28  p90  124.97
+gpu                  median   94.48 ms  p10   46.12  p90   94.98
+cpu                  median   43.06 ms  p10   37.06  p90   45.56
+idle_gpu_during_cpu  median   23.88 ms  p10   22.88  p90   26.53
+wait_quant           median   11.72 ms  p10    8.19  p90   12.11
+chain_finish         median    0.00 ms  p10    0.00  p90    0.00
+overlap efficiency   median 0.439
+verified tokens / wall: 29.21 tok/s; chain hits 0 / 238
+acceptance by position: {0: 0.87, 1: 0.904, 2: 0.916}
+== 2026-11-01 04:12:11 dense trace qwen3-0.6b-head-w4g256-v4wide13-gu128safe13 ctx 128 (graph nodes; the artifact's accepted env) | git 339e40c | build/carthage-server=a2933fef724d build/libcarthage_dense.so=d87fabeede40 build/carthage-bpts=25698fb633b2 build/libcarthage_bpts.so=c6c9ba26015a 
+   driver/gpu: 610.57.04, 53, 300 MHz, 405 MHz, 3.65 W, P8 | cuda release 13.2 | load 5.39 7.73 6.58
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 64, in <module>
+    main(sys.argv[1])
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 31, in main
+    kern = db.execute("""select k.start, k.end, s.value from CUPTI_ACTIVITY_KIND_KERNEL k
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: no such table: CUPTI_ACTIVITY_KIND_KERNEL
+== 2026-11-01 04:12:20 dense trace qwen3-0.6b-head-w4g256-v4wide13-gu128safe13 ctx 512 (graph nodes; the artifact's accepted env) | git 339e40c | build/carthage-server=a2933fef724d build/libcarthage_dense.so=d87fabeede40 build/carthage-bpts=25698fb633b2 build/libcarthage_bpts.so=c6c9ba26015a 
+   driver/gpu: 610.57.04, 52, 300 MHz, 405 MHz, 3.74 W, P8 | cuda release 13.2 | load 4.71 7.51 6.52
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 64, in <module>
+    main(sys.argv[1])
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 31, in main
+    kern = db.execute("""select k.start, k.end, s.value from CUPTI_ACTIVITY_KIND_KERNEL k
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: no such table: CUPTI_ACTIVITY_KIND_KERNEL
+== 2026-11-01 04:12:29 dense trace qwen3-0.6b-head-w4g256-v4wide13-gu128safe13 ctx 2048 (graph nodes; the artifact's accepted env) | git 339e40c | build/carthage-server=a2933fef724d build/libcarthage_dense.so=d87fabeede40 build/carthage-bpts=25698fb633b2 build/libcarthage_bpts.so=c6c9ba26015a 
+   driver/gpu: 610.57.04, 50, 300 MHz, 405 MHz, 3.91 W, P8 | cuda release 13.2 | load 4.42 7.40 6.49
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 64, in <module>
+    main(sys.argv[1])
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 31, in main
+    kern = db.execute("""select k.start, k.end, s.value from CUPTI_ACTIVITY_KIND_KERNEL k
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: no such table: CUPTI_ACTIVITY_KIND_KERNEL
+== 2026-11-01 04:12:38 dense trace qwen3-0.6b-head-w4g256-v4wide13-gu128safe13 ctx 4096 (graph nodes; the artifact's accepted env) | git 339e40c | build/carthage-server=a2933fef724d build/libcarthage_dense.so=d87fabeede40 build/carthage-bpts=25698fb633b2 build/libcarthage_bpts.so=c6c9ba26015a 
+   driver/gpu: 610.57.04, 50, 300 MHz, 405 MHz, 3.56 W, P8 | cuda release 13.2 | load 3.89 7.19 6.43
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 64, in <module>
+    main(sys.argv[1])
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 31, in main
+    kern = db.execute("""select k.start, k.end, s.value from CUPTI_ACTIVITY_KIND_KERNEL k
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: no such table: CUPTI_ACTIVITY_KIND_KERNEL
+== 2026-11-01 04:12:47 dense trace qwen2.5-1.5b-m0 ctx 128 (graph nodes; the artifact's accepted env) | git 339e40c | build/carthage-server=a2933fef724d build/libcarthage_dense.so=d87fabeede40 build/carthage-bpts=25698fb633b2 build/libcarthage_bpts.so=c6c9ba26015a 
+   driver/gpu: 610.57.04, 49, 300 MHz, 405 MHz, 3.57 W, P8 | cuda release 13.2 | load 3.52 7.00 6.38
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 64, in <module>
+    main(sys.argv[1])
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 31, in main
+    kern = db.execute("""select k.start, k.end, s.value from CUPTI_ACTIVITY_KIND_KERNEL k
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: no such table: CUPTI_ACTIVITY_KIND_KERNEL
+== 2026-11-01 04:12:56 dense trace qwen2.5-1.5b-m0 ctx 512 (graph nodes; the artifact's accepted env) | git 339e40c | build/carthage-server=a2933fef724d build/libcarthage_dense.so=d87fabeede40 build/carthage-bpts=25698fb633b2 build/libcarthage_bpts.so=c6c9ba26015a 
+   driver/gpu: 610.57.04, 48, 300 MHz, 405 MHz, 3.85 W, P8 | cuda release 13.2 | load 3.06 6.79 6.32
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 64, in <module>
+    main(sys.argv[1])
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 31, in main
+    kern = db.execute("""select k.start, k.end, s.value from CUPTI_ACTIVITY_KIND_KERNEL k
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: no such table: CUPTI_ACTIVITY_KIND_KERNEL
+== 2026-11-01 04:13:04 dense trace qwen2.5-1.5b-m0 ctx 2048 (graph nodes; the artifact's accepted env) | git 339e40c | build/carthage-server=a2933fef724d build/libcarthage_dense.so=d87fabeede40 build/carthage-bpts=25698fb633b2 build/libcarthage_bpts.so=c6c9ba26015a 
+   driver/gpu: 610.57.04, 48, 300 MHz, 405 MHz, 3.48 W, P8 | cuda release 13.2 | load 2.89 6.69 6.29
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 64, in <module>
+    main(sys.argv[1])
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 31, in main
+    kern = db.execute("""select k.start, k.end, s.value from CUPTI_ACTIVITY_KIND_KERNEL k
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: no such table: CUPTI_ACTIVITY_KIND_KERNEL
+== 2026-11-01 04:13:11 dense trace qwen2.5-1.5b-m0 ctx 4096 (graph nodes; the artifact's accepted env) | git 339e40c | build/carthage-server=a2933fef724d build/libcarthage_dense.so=d87fabeede40 build/carthage-bpts=25698fb633b2 build/libcarthage_bpts.so=c6c9ba26015a 
+   driver/gpu: 610.57.04, 48, 300 MHz, 405 MHz, 3.87 W, P8 | cuda release 13.2 | load 2.60 6.50 6.23
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 64, in <module>
+    main(sys.argv[1])
+  File "/home/anarchy/Dev/nvidia/research/x5/trace_dense_analyze.py", line 31, in main
+    kern = db.execute("""select k.start, k.end, s.value from CUPTI_ACTIVITY_KIND_KERNEL k
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: no such table: CUPTI_ACTIVITY_KIND_KERNEL
+== 2026-11-01 04:13:19 X-DET 5 new runs (correctness) | git 339e40c | build/carthage-server=a2933fef724d build/libcarthage_dense.so=d87fabeede40 build/carthage-bpts=25698fb633b2 build/libcarthage_bpts.so=c6c9ba26015a 
+   driver/gpu: 610.57.04, 49, 300 MHz, 405 MHz, 3.68 W, P8 | cuda release 13.2 | load 2.47 6.41 6.20
+== 2026-11-01 04:13:53 queue 2 done | git 339e40c | build/carthage-server=a2933fef724d build/libcarthage_dense.so=d87fabeede40 build/carthage-bpts=25698fb633b2 build/libcarthage_bpts.so=c6c9ba26015a 
+   driver/gpu: 610.57.04, 48, 300 MHz, 405 MHz, 3.50 W, P8 | cuda release 13.2 | load 2.57 5.99 6.07
+== 2026-11-01 04:23:21 tracer on-off | git 339e40c | build/carthage-server=f9ef68d8c4b4 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=1b3a2777326d build/libcarthage_bpts.so=c688d22c20e2 
+   driver/gpu: 610.57.04, 41, 300 MHz, 405 MHz, 3.44 W, P8 | cuda release 13.2 | load 0.73 1.75 3.77
+   rc=0 2 passed in 17.99s
+== 2026-11-01 04:23:41 7B reuse warm | git 339e40c | build/carthage-server=f9ef68d8c4b4 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=1b3a2777326d build/libcarthage_bpts.so=c688d22c20e2 
+   driver/gpu: 610.57.04, 48, 1785 MHz, 6000 MHz, 19.70 W, P0 | cuda release 13.2 | load 2.00 1.98 3.80
+   rc=0 3 passed in 64.22s (0:01:04)
+== 2026-11-01 04:24:47 regressions | git 339e40c | build/carthage-server=f9ef68d8c4b4 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=1b3a2777326d build/libcarthage_bpts.so=c688d22c20e2 
+   driver/gpu: 610.57.04, 60, 1785 MHz, 6000 MHz, 21.09 W, P0 | cuda release 13.2 | load 6.62 3.43 4.19
+   rc=1 1 failed, 160 passed in 111.67s (0:01:51)
+== 2026-11-01 04:26:41 7B specplain at the default depth 0 (11 prompts x 128) | git 89b377e | build/carthage-server=f9ef68d8c4b4 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=1b3a2777326d build/libcarthage_bpts.so=c688d22c20e2 
+   driver/gpu: 610.57.04, 58, 1785 MHz, 6000 MHz, 21.02 W, P0 | cuda release 13.2 | load 7.25 4.56 4.50
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 04:29:25 EC1 validator | git 89b377e | build/carthage-server=f9ef68d8c4b4 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=1b3a2777326d build/libcarthage_bpts.so=c688d22c20e2 
+   driver/gpu: 610.57.04, 63, 1785 MHz, 6000 MHz, 21.86 W, P0 | cuda release 13.2 | load 10.54 7.10 5.48
+   rc=0 EC1 v1 VALIDATED: abc80d6b1a5e564d / sm_75 -> results/step5/ec1v1/validated_identity.json
+== 2026-11-01 04:41:55 dense trace qwen3-0.6b-head-w4g256-v4wide13-gu128safe13 ctx 128 (graph nodes; the artifact's accepted env) | git 89b377e | build/carthage-server=f9ef68d8c4b4 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=1b3a2777326d build/libcarthage_bpts.so=c688d22c20e2 
+   driver/gpu: 610.57.04, 56, 360 MHz, 5000 MHz, 14.40 W, P3 | cuda release 13.2 | load 0.93 1.48 2.99
+{"ctx": 128, "emitted": 64, "prefill_ms": 40.558813005685806, "decode_ms": 178.80784198641777}
+decode steps 62: wall median 2.822 ms, GPU busy 2.729, GPU idle 0.093, host-sync wait 2.595
+  kernel time per step by category (median ms): {'gemv/gemm': 2.449, 'norm': 0.003, 'quant': 0.273, 'other': 0.004}
+prefill chunks 2: wall [4.25, 1.63] ms, GPU busy [2.27, 1.59]
+== 2026-11-01 04:42:05 dense trace qwen3-0.6b-head-w4g256-v4wide13-gu128safe13 ctx 512 (graph nodes; the artifact's accepted env) | git 89b377e | build/carthage-server=f9ef68d8c4b4 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=1b3a2777326d build/libcarthage_bpts.so=c688d22c20e2 
+   driver/gpu: 610.57.04, 54, 300 MHz, 810 MHz, 6.46 W, P5 | cuda release 13.2 | load 1.01 1.49 2.97
+{"ctx": 512, "emitted": 64, "prefill_ms": 125.15938599407673, "decode_ms": 197.38791500031948}
+decode steps 62: wall median 3.113 ms, GPU busy 3.018, GPU idle 0.096, host-sync wait 2.884
+  kernel time per step by category (median ms): {'gemv/gemm': 2.441, 'norm': 0.003, 'quant': 0.569, 'other': 0.004}
+prefill chunks 2: wall [4.34, 1.69] ms, GPU busy [2.28, 1.65]
+== 2026-11-01 04:42:14 dense trace qwen3-0.6b-head-w4g256-v4wide13-gu128safe13 ctx 2048 (graph nodes; the artifact's accepted env) | git 89b377e | build/carthage-server=f9ef68d8c4b4 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=1b3a2777326d build/libcarthage_bpts.so=c688d22c20e2 
+   driver/gpu: 610.57.04, 53, 300 MHz, 5000 MHz, 14.11 W, P3 | cuda release 13.2 | load 1.01 1.47 2.95
+{"ctx": 2048, "emitted": 64, "prefill_ms": 667.0286150127649, "decode_ms": 249.02212399244308}
+decode steps 62: wall median 3.931 ms, GPU busy 3.839, GPU idle 0.092, host-sync wait 3.713
+  kernel time per step by category (median ms): {'gemv/gemm': 2.44, 'norm': 0.003, 'quant': 1.391, 'other': 0.004}
+prefill chunks 5: wall [4.21, 1.62, 1.59, 120.33, 147.65] ms, GPU busy [2.22, 1.58, 1.59, 120.07, 147.41]
+== 2026-11-01 04:42:25 dense trace qwen3-0.6b-head-w4g256-v4wide13-gu128safe13 ctx 4096 (graph nodes; the artifact's accepted env) | git 89b377e | build/carthage-server=f9ef68d8c4b4 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=1b3a2777326d build/libcarthage_bpts.so=c688d22c20e2 
+   driver/gpu: 610.57.04, 52, 300 MHz, 5000 MHz, 14.08 W, P3 | cuda release 13.2 | load 1.01 1.45 2.93
+{"ctx": 4096, "emitted": 64, "prefill_ms": 1877.7996350079775, "decode_ms": 316.40679900348186}
+decode steps 62: wall median 5.002 ms, GPU busy 4.908, GPU idle 0.093, host-sync wait 4.787
+  kernel time per step by category (median ms): {'gemv/gemm': 2.434, 'norm': 0.003, 'quant': 2.468, 'other': 0.004}
+prefill chunks 9: wall [4.25, 1.64, 1.62, 126.4, 147.73, 181.51, 215.29, 249.16, 285.8] ms, GPU busy [2.25, 1.61, 1.62, 126.12, 147.48, 181.26, 215.04, 248.91, 285.55]
+== 2026-11-01 04:42:37 dense trace qwen2.5-1.5b-m0 ctx 128 (graph nodes; the artifact's accepted env) | git 89b377e | build/carthage-server=f9ef68d8c4b4 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=1b3a2777326d build/libcarthage_bpts.so=c688d22c20e2 
+   driver/gpu: 610.57.04, 52, 300 MHz, 5000 MHz, 14.02 W, P3 | cuda release 13.2 | load 1.25 1.48 2.91
+{"ctx": 128, "emitted": 64, "prefill_ms": 64.34591500461102, "decode_ms": 368.27071399986744}
+decode steps 62: wall median 5.846 ms, GPU busy 5.727, GPU idle 0.119, host-sync wait 5.416
+  kernel time per step by category (median ms): {'attention': 0.198, 'gemv/gemm': 5.17, 'norm': 0.191, 'rope': 0.07, 'act': 0.073, 'argmax/head': 0.012, 'other': 0.005}
+prefill chunks 2: wall [1.89, 1.6] ms, GPU busy [1.77, 1.57]
+== 2026-11-01 04:42:48 dense trace qwen2.5-1.5b-m0 ctx 512 (graph nodes; the artifact's accepted env) | git 89b377e | build/carthage-server=f9ef68d8c4b4 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=1b3a2777326d build/libcarthage_bpts.so=c688d22c20e2 
+   driver/gpu: 610.57.04, 50, 300 MHz, 405 MHz, 3.81 W, P8 | cuda release 13.2 | load 1.21 1.46 2.89
+{"ctx": 512, "emitted": 64, "prefill_ms": 273.1968739926815, "decode_ms": 380.7395769953728}
+decode steps 62: wall median 6.039 ms, GPU busy 5.920, GPU idle 0.119, host-sync wait 5.613
+  kernel time per step by category (median ms): {'attention': 0.399, 'gemv/gemm': 5.172, 'norm': 0.192, 'rope': 0.069, 'act': 0.073, 'argmax/head': 0.012, 'other': 0.005}
+prefill chunks 2: wall [2.03, 1.7] ms, GPU busy [1.9, 1.67]
+== 2026-11-01 04:42:58 dense trace qwen2.5-1.5b-m0 ctx 2048 (graph nodes; the artifact's accepted env) | git 89b377e | build/carthage-server=f9ef68d8c4b4 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=1b3a2777326d build/libcarthage_bpts.so=c688d22c20e2 
+   driver/gpu: 610.57.04, 50, 345 MHz, 405 MHz, 3.67 W, P8 | cuda release 13.2 | load 1.17 1.45 2.87
+{"ctx": 2048, "emitted": 64, "prefill_ms": 1647.796755000949, "decode_ms": 432.6422809958458}
+decode steps 62: wall median 6.825 ms, GPU busy 6.699, GPU idle 0.126, host-sync wait 6.398
+  kernel time per step by category (median ms): {'attention': 1.164, 'gemv/gemm': 5.176, 'norm': 0.198, 'rope': 0.071, 'act': 0.076, 'argmax/head': 0.012, 'other': 0.005}
+prefill chunks 5: wall [1.91, 1.61, 1.58, 270.69, 365.64] ms, GPU busy [1.78, 1.57, 1.58, 270.35, 365.4]
+== 2026-11-01 04:43:11 dense trace qwen2.5-1.5b-m0 ctx 4096 (graph nodes; the artifact's accepted env) | git 89b377e | build/carthage-server=f9ef68d8c4b4 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=1b3a2777326d build/libcarthage_bpts.so=c688d22c20e2 
+   driver/gpu: 610.57.04, 50, 300 MHz, 405 MHz, 3.64 W, P8 | cuda release 13.2 | load 1.14 1.43 2.84
+{"ctx": 4096, "emitted": 64, "prefill_ms": 4770.676321998239, "decode_ms": 497.3923249989748}
+decode steps 62: wall median 7.845 ms, GPU busy 7.716, GPU idle 0.127, host-sync wait 7.417
+  kernel time per step by category (median ms): {'attention': 2.164, 'gemv/gemm': 5.187, 'norm': 0.201, 'rope': 0.072, 'act': 0.077, 'argmax/head': 0.012, 'other': 0.005}
+prefill chunks 9: wall [1.97, 1.61, 1.59, 270.24, 365.41, 459.52, 548.67, 642.83, 734.8] ms, GPU busy [1.85, 1.57, 1.59, 270.03, 365.19, 459.3, 548.46, 642.61, 734.59]
+== 2026-11-01 04:43:26 X-DET 5 new runs (correctness) | git 89b377e | build/carthage-server=f9ef68d8c4b4 build/libcarthage_dense.so=313cf7171fac build/carthage-bpts=1b3a2777326d build/libcarthage_bpts.so=c688d22c20e2 
+   driver/gpu: 610.57.04, 51, 300 MHz, 5000 MHz, 13.96 W, P3 | cuda release 13.2 | load 1.17 1.42 2.81
