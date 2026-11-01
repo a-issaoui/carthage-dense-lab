@@ -540,7 +540,14 @@ mixed-precision GEMM). Their reported speedups are on other hardware and are not
   ~5.5-6x llama.cpp's 10.15 tok/s, single stream, exact. This is where a single-stream 5x vs llama.cpp is plausible,
   and the first real use of the execution-optimizer idea (schedule search, not placement).
   Step 0 (measurements only, then a calculated schedule model; build nothing before it):
-  (a) nsys timeline of a K3 pass: GPU busy / idle during verify;
+  (a) the trace layer (external review, 2026-11-01), built before any pipelining code and reused by X-HGE:
+      NVTX v3 ranges in the BPTS engine (draft step, verify GPU part, CPU residual per layer, sync waits; header-only,
+      near-zero cost unprofiled) + a per-pass event log behind CARTHAGE_TRACE=path.jsonl (pass id, K, accepted,
+      per-position draft vs target token, draft / GPU-verify / CPU-residual / sync ms; later branch, hit, rollback);
+      an analysis script joins the nsys sqlite with the log: swimlanes, per-pass GPU busy, CPU busy, GPU idle during
+      the CPU residual, CPU idle during drafting, acceptance by position, sync time, verified tokens / wall time, and
+      overlap efficiency = (T_GPU + T_CPU - T_union) / min(T_GPU, T_CPU) over the same interval. Off by default; the
+      tokens with tracing on == off (test);
   (b) a draft-vs-target trace on W1 + the agent / code traces: per position the draft's top-4 and the target's
       argmax, for the 3-plane draft and a 2-plane draft (emulated if the kernel lacks it) -> acceptance curves and
       the branch hit rates per budget;
@@ -634,7 +641,7 @@ plain greedy unless marked "tier" (then the perplexity / GSM8K D gates apply).
 | H03 + H03-T template re-render warm | turn-N TTFT | H03 built (88.6 / 145.6 ms, 7.3x / 19.5x llama.cpp); H03-T test running |
 | X-DET exactness forensics | trust | loop running (4 / 10 clean); forensics on any mismatch |
 | 7B serving + H03 on 7B (Track L 1-2) | agent use of 7B | next after merge |
-| L-PS2 schedule planner: pipelined drafting, SSD branches as rows, 2-plane draft (L-D2), K / B / P search | 7B decode (bands 35-40 / 45-60 / 60+) | step 0: timeline, draft-vs-target traces, draft cost per rows; go >= 1.4x |
+| L-PS2 schedule planner: SSD branches as rows, 2-plane draft (L-D2), K / B / P search (pipelined drafting at depth 2 EXISTS: +5%; a full chain slowed verify) | 7B decode (bands 35-40 / 45-60 / 60+; expect the low end) | step 0: trace layer measuring GPU contention, draft-vs-target traces, draft cost per rows; go >= 1.4x |
 | L-CR CPU residual above 4 rows (T-MAC as reference) | 7B, longer drafts | only with L-PS2; gate M8 <= 1.3x M4 |
 | Copy drafts + predicted output on 7B (Track L 3) | 7B code / agent | CPU replay >= 1.15x first |
 | P3 continuous batching (= F3 batched runner; 7B batching; best-of-8 cost half) | throughput | ROADMAP phase 3 gates |
@@ -681,3 +688,27 @@ External ideas: Gemini's four (free 16-row verify: c(16) = 3.04; n-gram trees; l
 self-draft on fitting models), DeepSeek's 25 (absent hardware / training / repeats; holographic attention ceiling
 1.07-1.19x), information-driven substrates (associative memory, diffusion / stochastic parallel generation, analog
 compute: training or hardware), heretical-run closures H02, H04-H06, H08-H21, H23-H28, H30-H33, C2-C4, RU1.
+
+## Correction (2026-11-01): pipelined drafting already exists on 7B; the 7B ratio was not against tuned llama.cpp
+
+Found while placing the trace markers (the "prior work checked" rule should have caught it before L-PS was proposed):
+the ported engine already drafts during verification (`CARTHAGE_PIPELINE`, default depth 2: before each verify a
+chain starts from the last draft as if all K are accepted; step 1 predicts the verifier's next token, steps 2.. the
+next pass's first drafts; `chain_hits` counts reuse). Historical record (gpu:docs/BPTS_NATIVE.md step 11): depth 0 /
+2 / 3 = 24.4-24.6 / 25.8-25.9 / 25.6-25.7 tok/s (+5% at depth 2, drafted ahead in 67-68% of passes); **a full-length
+chain (K + 1 steps) slowed verification 79 -> 90 ms and gained nothing**: the GPU is not idle during the CPU residual
+(the draft GEMVs compete with the verify pass's own high-plane GEMVs and combine for GPU memory bandwidth / SMs).
+Consequences:
+- L-PS as written (1.3-1.4x [C]) is mostly already taken (+5%) and its premise ("GPU mostly idle during the CPU
+  residual") is wrong. The 36-41 ms "draft" in the breakdown above includes waiting for the pipelined chain.
+- L-PS2 step 0 becomes the decisive measurement: the trace layer must show the real contention (per layer: verify
+  GEMV / combine vs draft kernels, bandwidth while both run). Branches-as-rows stays a candidate only where the trace
+  shows real slack; its +8% [C] assumed slack that may not exist. The expectation bands stay as written; expect the
+  low end.
+- 7B ratio: the 2.85x (28.91 vs 10.15) is against llama.cpp WITHOUT speculation (its frozen tuned config, -ngl 20).
+  The historical llama.cpp sweep found 14.1 (sustained) - 14.6 tok/s with a Qwen2.5-0.5B draft model, 17 GPU layers,
+  -c 1024, 4 draft tokens (older llama.cpp build; the 1.5B-draft config in the frozen sweep gave only 7.2). Under the
+  "tuned, including its own speculation" rule the honest 7B figure is ~2.0x until llama.cpp + a 0.5B draft is rerun on
+  today's build (the Qwen2.5-0.5B-Instruct GGUF is not on this machine any more: download, then a W1 row; queued with
+  the agent benchmark). Every 7B claim above is restated as "2.85x vs llama.cpp without speculation; ~2.0x vs its
+  best historical speculative config (older build)".
