@@ -1311,3 +1311,42 @@ GATE FAIL
    M 16 kernel prod   210.77 ms per pass
 == 2026-11-01 11:39:13 queue 14 done | git 8e5c0eb | build/lcr_bench=3ad00c09a2fa
    cpu: 3400 MHz avg | load 8.59 9.58 9.65
+== 2026-11-01 12:00:00 agent benchmark 7B | git 66f48f3 | build/carthage-server=c82dfd411191 build/libcarthage_bpts.so=d9640085eb65 
+   driver/gpu: 610.57.04, 38, 300 MHz, 405 MHz, 3.56 W, P8 | load 0.31 1.14 3.34
+   rc=0
+    carthage_live_r0 {'tasks': 6, 'success': 4, 'wall_s': 36.88, 'model_s': 36.87, 'turns': 14, 'completion_tokens': 240}
+    carthage_live_r1 {'tasks': 6, 'success': 4, 'wall_s': 33.74, 'model_s': 33.74, 'turns': 14, 'completion_tokens': 240}
+    carthage_nocopy_r0 {'tasks': 6, 'success': 4, 'wall_s': 32.11, 'model_s': 32.1, 'turns': 14, 'completion_tokens': 240}
+    carthage_nocopy_r1 {'tasks': 6, 'success': 4, 'wall_s': 32.06, 'model_s': 32.06, 'turns': 14, 'completion_tokens': 240}
+    carthage_replay_of_llama {'tasks': 6, 'requests': 13, 'model_s': 29.91}
+    llama_faon_live {'tasks': 6, 'success': 4, 'wall_s': 43.17, 'model_s': 43.16, 'turns': 13, 'completion_tokens': 224}
+    llama_faon_replay_of_carthage {'tasks': 6, 'requests': 14, 'model_s': 43.28}
+== 2026-11-01 12:04:31 queue 15 done | git 66f48f3 | build/carthage-server=c82dfd411191 build/libcarthage_bpts.so=d9640085eb65 
+   driver/gpu: 610.57.04, 59, 1785 MHz, 6000 MHz, 20.99 W, P0 | load 6.97 5.18 4.60
+== 2026-11-01 12:16:35 server probe copy=3 warm=1 | git 66f48f3 + server OMP fix | build/carthage-server=5bd6d2f3e6d5 build/libcarthage_bpts.so=d9640085eb65 
+   driver/gpu: 610.57.04, 43, 300 MHz, 405 MHz, 3.69 W, P8 | load 1.12 4.70 5.13
+   TOTAL {"ttft_s": 14.091, "total_s": 21.405}
+== 2026-11-01 12:17:00 server probe copy=0 warm=1 | git 66f48f3 + server OMP fix | build/carthage-server=5bd6d2f3e6d5 build/libcarthage_bpts.so=d9640085eb65 
+   driver/gpu: 610.57.04, 54, 1785 MHz, 6000 MHz, 22.36 W, P0 | load 3.63 4.98 5.21
+   TOTAL {"ttft_s": 14.208, "total_s": 22.134}
+== 2026-11-01 12:17:24 server probe copy=3 warm=1 | git 66f48f3 + server OMP fix | build/carthage-server=5bd6d2f3e6d5 build/libcarthage_bpts.so=d9640085eb65 
+   driver/gpu: 610.57.04, 58, 1785 MHz, 6000 MHz, 21.11 W, P0 | load 5.29 5.25 5.29
+   TOTAL {"ttft_s": 14.327, "total_s": 21.649}
+== 2026-11-01 12:17:49 server probe copy=0 warm=1 | git 66f48f3 + server OMP fix | build/carthage-server=5bd6d2f3e6d5 build/libcarthage_bpts.so=d9640085eb65 
+   driver/gpu: 610.57.04, 61, 1755 MHz, 6000 MHz, 21.10 W, P0 | load 6.38 5.49 5.37
+   TOTAL {"ttft_s": 14.408, "total_s": 22.378}
+== 2026-11-01 12:18:14 server tests | git 66f48f3 + server OMP fix | build/carthage-server=5bd6d2f3e6d5 build/libcarthage_bpts.so=d9640085eb65 
+   driver/gpu: 610.57.04, 62, 1785 MHz, 6000 MHz, 22.19 W, P0 | load 7.04 5.70 5.44
+   rc=0 136 passed in 115.23s (0:01:55)
+== 2026-11-01 12:20:11 agent benchmark 7B (fixed server) | git 66f48f3 + server OMP fix | build/carthage-server=5bd6d2f3e6d5 build/libcarthage_bpts.so=d9640085eb65 
+   driver/gpu: 610.57.04, 58, 1785 MHz, 6000 MHz, 20.88 W, P0 | load 4.41 4.90 5.16
+   rc=0
+    carthage_live_r0 {'tasks': 6, 'success': 4, 'wall_s': 21.7, 'model_s': 21.7, 'turns': 14, 'completion_tokens': 240}
+    carthage_live_r1 {'tasks': 6, 'success': 4, 'wall_s': 21.87, 'model_s': 21.86, 'turns': 14, 'completion_tokens': 240}
+    carthage_nocopy_r0 {'tasks': 6, 'success': 4, 'wall_s': 22.48, 'model_s': 22.47, 'turns': 14, 'completion_tokens': 240}
+    carthage_nocopy_r1 {'tasks': 6, 'success': 4, 'wall_s': 22.55, 'model_s': 22.54, 'turns': 14, 'completion_tokens': 240}
+    carthage_replay_of_llama {'tasks': 6, 'requests': 13, 'model_s': 19.77}
+    llama_faon_live {'tasks': 6, 'success': 4, 'wall_s': 43.23, 'model_s': 43.23, 'turns': 13, 'completion_tokens': 224}
+    llama_faon_replay_of_carthage {'tasks': 6, 'requests': 14, 'model_s': 43.32}
+== 2026-11-01 12:23:42 queue 16 done | git 66f48f3 + server OMP fix | build/carthage-server=5bd6d2f3e6d5 build/libcarthage_bpts.so=d9640085eb65 
+   driver/gpu: 610.57.04, 62, 1785 MHz, 6000 MHz, 21.40 W, P0 | load 7.31 6.22 5.66

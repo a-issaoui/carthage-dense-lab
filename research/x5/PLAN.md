@@ -1237,3 +1237,24 @@ MEASURED: no change** (3476 MiB): the 0.5B's embedding is tied to its LM head, w
 applies to untied tables). L1-D05 stays stopped. Recorded (not pursued): a draft-only vocabulary-pruned head (exact,
 since verification decides; saves ~50 MB and speeds the draft) plus shorter max_len would fit, but the external draft
 path is multi-day and the LO 0 verify penalty leaves ~+0-13% [C].
+
+## Served-7B OpenMP bug found and fixed; 7B agent benchmark (2026-11-01 12:00-12:25)
+
+**First 7B agent run (queue 15, results/agent7b), MEASURED:** Carthage --bpts 33.7-36.9 s (copy drafts on) vs 32.1
+(off) vs llama.cpp tuned 7B (fa on, -ngl 20, 6 threads, ngram-simple) 43.2 s; same 240 tokens, 4 / 6 tasks each.
+Copy drafts were SLOWER served while faster in the engine. Diagnosis: (1) research/x5/agent7b_probe.py (the same
+requests straight through the engine): prefill 14.8-15.1 s either way, decode 6.17-6.23 s copy on vs 7.48-7.52 off
+(x1.21); (2) research/x5/agent7b_server_probe.py (client timing on the server): TTFT equal (~14.2-14.5 s), decode
+~20-22 s (3x the engine's), warm on / off no difference; (3) threads of a live server: TWO OpenMP teams: the load ran
+on main() thread, whose team (9 workers) stayed spinning at ~102% CPU each under OMP_WAIT_POLICY=ACTIVE, while the
+engine thread's own team ran the CPU residual at ~15% CPU per thread. Every served 7B decode since Track L 2 ran ~3x
+slow (the dense backend has no CPU residual on these models, but the fix covers every backend).
+**Fix:** native/server_main.cpp builds the backend on a short-lived thread joined at once (libgomp releases a thread's
+pool at its exit): one team after the fix (6 threads idle; 9 workers + the engine thread at ~104% during decode).
+**After the fix, MEASURED (queue 16):** server probe total 21.4-21.6 s copy on vs 22.1-22.4 off (TTFT 14.1-14.4);
+server tests 136 / 136; **7B agent benchmark: Carthage 21.70 / 21.87 s (copy on) vs 22.48 / 22.55 (off) vs llama.cpp
+43.23 s live; replays on identical request sequences: Carthage 19.77 s on llama's requests, llama 43.32 s on
+Carthage's: x2.19.** The served 7B agent loop went 33.7-36.9 -> 21.7-21.9 s (-37..-41%). Prefill is now ~65% of the
+loop (14 of 22 s): the next 7B agent lever is prefill / reuse, not decode. Codex review: 2 P2 findings rejected
+(thread-creation failure at start-up: the existing engine thread has the same exposure; a stale .jsonl in a fresh run
+directory would appear under its own name, not merge).
