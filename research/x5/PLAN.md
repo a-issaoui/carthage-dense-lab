@@ -389,3 +389,42 @@ so every placement is a numerics tier (gate 1 of L1-P fails as specified). L1-P 
 the 7B at this cap; the optimizer idea stays recorded, to be reopened only with a lever that removes whole passes or
 CPU work (e.g. int8 KV freeing room for long context, item 5, which is a quality tier anyway).
 Next: Track L items 1 + 2 (7B serving surface + H03 on 7B).
+
+## 7B decode breakdown and the pipelined-speculation item (2026-11-01)
+
+Measured (served config, 3 W1 passages x 256 tokens, Python binding stats; `carthage-bpts prof` for the CPU part):
+a K3 pass = draft 36-41 ms (3 tokens on the 3 high planes, ~12 ms each, near the GPU bandwidth floor) + verify 66-68
+ms, strictly sequential; 3.0-3.5 tokens per pass; 28.6-32.3 tok/s (K0 plain: 20 tok/s). CPU residual per verify pass by
+rows: M1 35 ms, M4 43 ms, M5 53 ms, M8 82 ms; at M4 (today) it is at the single-channel RAM floor (0.82 GB / 19-21
+GB/s = 39-44 ms); above 4 rows it is compute-bound (+~10 ms per row). The GPU is mostly idle during the CPU residual.
+Items added to the Track L queue (after 1 + 2):
+- **L-PS pipelined speculation**: while the CPU residual of pass n runs, the GPU drafts pass n+1 from the guess that
+  pass n accepts all K drafts and the bonus token equals the draft's next guess; on a miss the pre-drafted tokens are
+  dropped and drafting reruns. Exact (verification alone decides the output). Calculated: pass = max(GPU ~62, CPU ~43
+  ms) ~ 62 vs 105 ms on a hit (1.7x upper bound); with a ~0.6-0.65 full-hit rate ~1.3-1.4x (38-42 tok/s). Prior art:
+  PEARL / pipelined speculative decoding (not novel; fits the GPU / CPU split). Step 0: an nsys timeline of a pass to
+  measure the real GPU idle time during verify; build only if the recalculated gain is >= 1.2x. Needs a second
+  stream and the draft chain's KV handled for both outcomes. Gate: tokens == plain; decode >= +15% paired at W1.
+- **L-CR CPU residual above 4 rows**: profile the AVX2 LUT kernel at M5-M8; worth it only together with L-PS or copy
+  drafts (longer drafts). Gate: M8 <= 1.3x M4.
+- **L-D2 2-plane draft**: half the draft bytes, lower acceptance; a measurement (acceptance and tok/s at K3-K5), exact.
+- Hardware note (not a software item): a second DIMM (dual channel) halves the CPU residual (~43 -> ~22 ms): ~1.25x
+  today [C], less once L-PS makes the GPU the bound.
+
+## Qwen3-0.6B after this branch (2026-11-01)
+
+No item of this branch made single-stream 0.6B decode faster (baseline: 333.1 tok/s at 512 tokens, 1.77-2.0x llama.cpp
+Q4_K_M; 1,000 tok/s at 8 users, 3.42x). What applies: P1 copy drafts and predicted output (already in the dense
+engine the 0.6B uses), batching (measured earlier), prompt reuse. H03 adds nothing on Qwen3 chat as built: its template
+re-renders earlier assistant turns (the think block), so warmed answer ids never match the next prompt (server test:
+64 reused rows with or without --warm). Items:
+- **H03-T template re-render warm**: warm the ids the chat template will produce for the history including this answer
+  (render the messages + the assistant reply, without the generation prompt) instead of prompt + generated ids. Exact
+  by construction (warm prefills whatever ids it gets; reuse is LCP-checked); fixes Qwen3 and any template that
+  rewrites history. Gate: the served 3-turn test on Qwen3-0.6B reuses more rows with --warm than without; answers
+  == --reuse 0.
+- **0.6B long context**: 0.6B is KV-heavy (8 KV heads, 112 KiB per token): decode falls 333 -> 246 -> 178 tok/s at
+  512 / 2,048 / 4,096 (kv8v 260 / 203). Decode attention, not weights, is the 0.6B lever at long context; a separate
+  item from the rejected F1 (multi-row verify): profile the decode attention share at 2k / 4k first.
+- 0.6B single stream at 512 is at a lower share of its byte ceiling than 1.5B / 3B (small kernels, fixed per-step
+  costs); check tools/roofline.py's figure and the per-step launch / sync overhead before proposing anything.
