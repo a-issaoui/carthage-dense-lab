@@ -6,7 +6,9 @@ action per reply) so every server is driven identically:
     ACTION: <tool> <json arguments>
         tools: list_dir {"path"}, read_file {"path", "start", "end"}, grep {"pattern", "path"}
     FINAL: <answer>
-The harness executes each tool locally (read-only, inside the repository) and returns its output as the next user
+The harness executes each tool locally (read-only, inside a pinned snapshot of the repository: `git archive` of
+REPO_PIN, extracted once under ~/.cache, so edits to the working tree never change prompts) and returns its output
+as the next user
 message. Per task: wall time = model time (every request) + tool time + harness time; turns; prompt / completion tokens
 (usage); success (the check). Live mode lets each engine take its own path (quality differences included); replay mode
 sends one engine's recorded request sequence to another with the same output lengths, so engine cost is compared on
@@ -17,7 +19,9 @@ identical work.
 Greedy (temperature 0), repetition_penalty 1 (the neutral value: Qwen2.5's generation_config sets 1.1).
 """
 import json
+import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -25,6 +29,21 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+REPO_PIN = "aff9ccc"  # the tasks read this commit's files (the state of the 2026-11-01 runs); env AGENT_REPO_PIN overrides
+
+
+def repo():
+    """The pinned snapshot the tools read (created on first use): fixed prompts across commits of the working tree."""
+    pin = os.environ.get("AGENT_REPO_PIN", REPO_PIN)
+    d = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "carthage-agent-repo" / pin
+    if not (d / ".complete").exists():
+        d.mkdir(parents=True, exist_ok=True)
+        arch = subprocess.run(["git", "-C", str(ROOT), "archive", pin], check=True, capture_output=True).stdout
+        subprocess.run(["tar", "-x", "-C", str(d)], input=arch, check=True)
+        (d / ".complete").write_text(pin + "\n")
+    return d.resolve()
+
+
 SYSTEM = (
     "You answer questions about a software repository by using tools. Reply with exactly one line per turn, either\n"
     "ACTION: <tool> <json arguments>\nor\nFINAL: <answer>\n"
@@ -48,8 +67,9 @@ TASKS = [
 
 def tool(name, args):
     try:
-        p = (ROOT / str(args.get("path", "."))).resolve()
-        if ROOT not in p.parents and p != ROOT:
+        base = repo()
+        p = (base / str(args.get("path", "."))).resolve()
+        if base not in p.parents and p != base:
             return "error: path outside the repository"
         if name == "list_dir":
             return "\n".join(sorted(x.name + ("/" if x.is_dir() else "") for x in p.iterdir())[:200])
@@ -63,7 +83,7 @@ def tool(name, args):
                 if f.is_file() and f.suffix in {".py", ".cu", ".cpp", ".h", ".cuh", ".sh", ".md"}:
                     for i, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
                         if rx.search(line):
-                            out.append(f"{f.relative_to(ROOT)}:{i}: {line.strip()}")
+                            out.append(f"{f.relative_to(base)}:{i}: {line.strip()}")
                 if len(out) >= 40:
                     break
             return "\n".join(out[:40]) or "no match"
@@ -132,7 +152,8 @@ def live(url, model, out, max_turns=8):
             rec = {"task": qi, "question": q, "answer": answer, "error": error,
                    "success": bool(answer and check(answer)), "wall_s": wall,
                    "model_s": model_s, "tool_s": tool_s, "harness_s": wall - model_s - tool_s, "turns": turns,
-                   "prompt_tokens": ptok, "completion_tokens": ctok, "requests": requests}
+                   "prompt_tokens": ptok, "completion_tokens": ctok, "repo": os.environ.get("AGENT_REPO_PIN", REPO_PIN),
+                   "requests": requests}
             f.write(json.dumps(rec) + "\n")
             print(json.dumps({k: v for k, v in rec.items() if k != "requests"}), flush=True)
 

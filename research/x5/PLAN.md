@@ -1330,3 +1330,36 @@ Exactness check of the changed outputs (1.5B 270 -> 266 tokens, 3B 167 -> 168 vs
 identical input and a different output (both models); the only divergence is task 2, whose tool output reads
 native/engine_bpts.h, edited today (CR1). Caveat recorded: the agent tasks read the live repository, so a commit that
 edits a file they read changes the prompts; cross-commit comparisons use replays or same-commit pairs.
+
+## Agent benchmark made cross-commit stable; fixed-input baselines (2026-11-01 ~16:30, external review)
+
+Rule adopted (review): cross-commit comparisons replay captured request inputs, never tasks reading the live tree.
+(1) research/x5/agent_bench.py: the tools read a pinned snapshot (git archive of REPO_PIN = aff9ccc, extracted once
+under ~/.cache/carthage-agent-repo/<pin>; AGENT_REPO_PIN overrides; each live record names its pin), so working-tree
+edits never change live prompts. (2) research/x5/agent_inputs/{1.5b,3b,7b}.jsonl: canonical captured inputs (the
+2026-11-01 Carthage live runs at aff9ccc: 10 / 13 / 14 requests); `agent_run.py fixed MODEL OUTDIR` replays them on
+Carthage (x2) and llama.cpp (fa on): the cross-commit instrument. Limit (as for every replay): output lengths are the
+recorded ones, an engine stopping earlier at EOS does less work.
+**Fixed-input baseline at 526d3e5, MEASURED (queue 21, results/agent_fixed/base):** 1.5B Carthage 2.61 / 2.61 s vs
+llama.cpp 4.91 (x1.88); 3B 4.48 / 4.48 vs 9.49 (x2.12); 7B 14.40 / 14.59 vs 43.37 (x2.98). Run to run: 0.0-1.3%.
+
+## 7B batching step 0 (queue 22 + llama7b_batch.py, 2026-11-01 16:39-17:10), MEASURED
+
+carthage-bpts multi (users share each verify pass, users x (K + 1) <= 16 rows), 16 prompts < 128 tokens
+(results/batch_prompts.json), 128 tokens, every user's tokens == a solo decode (exact 1 in all 11 runs); decode only:
+| users | K3 aggregate / per user | K1 | K0 (max gap) | llama.cpp tuned 7B, -np U (plain) |
+|---|---|---|---|---|
+| 1 | **32.3** / 32.1 | 28.5 | 21.3 (53 ms) | 10.4 |
+| 2 | 41.9 / 20.8 | **46.5** / 23.2 | - | - |
+| 4 | 44.7 / 11.2 | 52.4 / 13.0 | **64.8** / 16.1 (66 ms) | 22.5 / 5.6-7.0 (gaps to 4.6 s: prefills interleaved) |
+| 8 | - | 48.4 / 6.1 | **67.7** / 8.4 (124 ms) | 23.0 / 2.9-3.1 |
+| 16 | - | - | 61.8 / 3.8 (267 ms) | 28.8 / 1.8-2.5 |
+Findings: (1) the best speculation depth falls with concurrency (verify rows are the shared budget and each costs
+~10-13 ms of CPU residual: rejected drafts waste rows other users would fill): K3 at 1 user, K1 at 2, K0 at 4+;
+a concurrency-aware K gives 32 -> 47 -> 65-68 tok/s aggregate, all exact (K never changes tokens). (2) The ceiling
+~68 tok/s (8 users) is the CPU residual; 16 users lose to 8. (3) vs llama.cpp at the same concurrency: x3.1 (1), x2.9
+(4), x2.9 (8), x2.2 (16) aggregate, with far smaller worst gaps.
+Next (P3 serving, not built): the server's 7B backend is single-stream; batching needs a scheduler that merges
+concurrent requests into generate_multi rounds (join / leave between rounds, per-request prefill with CR1 reuse per
+slot, K by active users), gated on per-request tokens == solo, aggregate and per-user tok/s, p50 / p95 TTFT and gaps
+under an open-loop load, vs llama.cpp -np at the same load.

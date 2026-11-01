@@ -25,7 +25,7 @@ for r in reqs:
     ids = tok.apply_chat_template(r["messages"], add_generation_prompt=True)
     out = []
     t0 = time.perf_counter()
-    n, st = e.stream(ids, r["completion_tokens"], K=3, on_token=lambda t: out.append(t) or True)
+    n, st = e.stream(ids, r["completion_tokens"], K=3, on_token=lambda t, o=out: o.append(t) or True)
     dt = time.perf_counter() - t0
     rows.append({"prompt": len(ids), "tokens": n, "prefill_ms": round(st["prefill_ms"], 1),
                  "decode_s": round(dt - st["prefill_ms"] / 1e3, 3), "passes": int(st["passes"]),
