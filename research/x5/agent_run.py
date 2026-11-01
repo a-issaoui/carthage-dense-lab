@@ -1,0 +1,105 @@
+"""X5 agent benchmark runner (research/x5/agent_bench.py): one model, both engines tuned, under one measuring lock.
+Carthage: build/carthage-server with --reuse 64 --warm (H03 / H03-T) and --lookup -16 --lookup-ngram 0 (P1); llama.cpp:
+llama-server with its best agent-class step-0a speculation (--spec-type ngram-simple), flash attention off and on, its
+prompt cache on (default). Live runs for each, then each engine replays the other's recorded request sequence.
+
+  python3 tools/measuring_lock.py run -- python3 research/x5/agent_run.py 1.5b OUTDIR
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "bench/baselines"))
+sys.path.insert(0, str(ROOT / "research/x5"))
+import agent_bench  # noqa: E402
+
+
+def port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+def wait(url, proc, secs=300):
+    for _ in range(secs * 2):
+        if proc.poll() is not None:
+            raise SystemExit(f"server exited rc={proc.returncode}")
+        try:
+            urllib.request.urlopen(url + "/health" if "llama" in url else url + "/healthz", timeout=1)
+            return
+        except Exception:  # noqa: BLE001 - not up yet
+            time.sleep(0.5)
+    raise SystemExit("server did not come up")
+
+
+def carthage(m, out, replay=None):
+    p = port()
+    cbin = ROOT / f"models/cbin/qwen2.5-{m}-m0.cbin"
+    model = ROOT / f"models/hf/Qwen2.5-{m.upper()}-Instruct"
+    proc = subprocess.Popen([str(ROOT / "build/carthage-server"), "--model-dir", str(model), "--cbin", str(cbin),
+                             "--max-len", "4096", "--insecure-local", "--port", str(p), "--model-id", "m",
+                             "--rate-per-minute", "0", "--reuse", "64", "--warm", "--lookup", "-16", "--lookup-ngram", "0"],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    url = f"http://127.0.0.1:{p}"
+    try:
+        wait(url, proc)
+        if replay:
+            agent_bench.replay(url, "m", replay, out)
+        else:
+            agent_bench.live(url, "m", out)
+    finally:
+        proc.terminate()
+        proc.communicate(timeout=60)
+
+
+def llamacpp(m, out, fa, replay=None):
+    from adapter_llamacpp import Adapter
+    from engines import LLAMA_NEW
+    gguf = f"/models/carthage-archive/gguf/qwen2.5-{m}-instruct-q4_k_m.gguf"
+    a = Adapter(gguf, {"bin": LLAMA_NEW, "gguf": gguf, "ctx_per_slot": 4096, "fa": fa,
+                       "extra": ["--spec-type", "ngram-simple", "--jinja"]})
+    try:
+        url = f"http://127.0.0.1:{a.port}"
+        if replay:
+            agent_bench.replay(url, "m", replay, out)
+        else:
+            agent_bench.live(url, "m", out)
+    finally:
+        a.close()
+
+
+def summary(path):
+    rows = [json.loads(line) for line in open(path)]
+    if "wall_s" in rows[0]:
+        return {"tasks": len(rows), "success": sum(r["success"] for r in rows),
+                "wall_s": round(sum(r["wall_s"] for r in rows), 2),
+                "model_s": round(sum(r["model_s"] for r in rows), 2), "turns": sum(r["turns"] for r in rows),
+                "completion_tokens": sum(r["completion_tokens"] for r in rows)}
+    return {"tasks": len(rows), "requests": sum(r["requests"] for r in rows),
+            "model_s": round(sum(r["model_s"] for r in rows), 2)}
+
+
+def main(m, outdir):
+    o = Path(outdir)
+    o.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("OMP_WAIT_POLICY", "ACTIVE")
+    carthage(m, o / "carthage_live.jsonl")
+    for fa in ("off", "on"):
+        llamacpp(m, o / f"llama_fa{fa}_live.jsonl", fa)
+    llamacpp(m, o / "llama_faon_replay_of_carthage.jsonl", "on", replay=o / "carthage_live.jsonl")
+    carthage(m, o / "carthage_replay_of_llama.jsonl", replay=o / "llama_faon_live.jsonl")
+    res = {p.stem: summary(p) for p in sorted(o.glob("*.jsonl"))}
+    (o / "summary.json").write_text(json.dumps(res, indent=1))
+    print(json.dumps(res, indent=1))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2])
