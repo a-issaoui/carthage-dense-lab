@@ -104,6 +104,13 @@ class BptsEngine {
     // accepts as speculate() does. users: (slot, token budget >= 1); returns per user its tokens of the round (accepted
     // drafts, then the verifier's next token; empty when the slot is full). Greedy; each user's tokens equal generate().
     int32_t batch_join(int slot, const std::vector<int32_t>& prompt, int keep);
+    // P3b: the same join in pieces between rounds. begin: the slot keeps its first `keep` rows. piece: prefill
+    // prompt[pos .. e) inside the current absolute PREFILL_CHUNK, at most max_rows + 16 rows (max_rows, extended to the
+    // chunk's end rather than leave a <= 16-row remnant in it, so every piece is GEMM-class or a whole cold chunk: rows
+    // equal a fresh prefill's, CR1); returns
+    // true and *first (the first greedy token) once the prompt is complete.
+    void batch_join_begin(int slot, int keep);
+    bool batch_join_piece(int slot, const std::vector<int32_t>& prompt, int& pos, int max_rows, int32_t* first);
     // info (optional): per user {drafted, 1 if those were a copy draft}
     std::vector<std::vector<int32_t>> batch_round(const std::vector<std::pair<int, int>>& users, int K,
                                                   MultiStats* st = nullptr, std::vector<std::pair<int, int>>* info = nullptr);

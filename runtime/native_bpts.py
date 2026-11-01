@@ -47,8 +47,8 @@ def _load_lib():
                                       ctypes.c_int, ctypes.c_float, ctypes.c_float, ctypes.c_ulonglong, _TOKEN_CB,
                                       ctypes.c_void_p, ctypes.POINTER(ctypes.c_double), ctypes.c_char_p, ctypes.c_int]
         _lib.cbpts_create_slots.restype = ctypes.c_void_p
-        _lib.cbpts_create_slots.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_double, ctypes.c_int, ctypes.c_char_p,
-                                            ctypes.c_int]
+        _lib.cbpts_create_slots.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_double, ctypes.c_int, ctypes.c_int,
+                                            ctypes.c_char_p, ctypes.c_int]
         _lib.cbpts_batch_stream.restype = ctypes.c_int
         _lib.cbpts_batch_stream.argtypes = _lib.cbpts_stream.argtypes
         _lib.cbpts_set_stream_layers.restype = ctypes.c_int
@@ -125,7 +125,7 @@ class NativeBpts:
             check_vram(cbin, max_len, lo_cache_mb, stream_layers)
         lib = self._lib = _load(cbin)
         err = ctypes.create_string_buffer(512)
-        self._h = lib.cbpts_create_slots(cbin.encode(), max_len, lo_cache_mb, slots, err, 512)
+        self._h = lib.cbpts_create_slots(cbin.encode(), max_len, lo_cache_mb, slots, stream_layers if slots > 1 else 0, err, 512)
         self.slots = slots
         if not self._h:
             raise RuntimeError(f"native BPTS engine: {err.value.decode()}")
