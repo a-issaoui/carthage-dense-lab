@@ -1081,3 +1081,20 @@ delay policy** (full == no_warm within the rep spread on both models; the idle-p
 human-paced turns). The served agent configuration is 1.35x (1.5B) / 1.56x (3B) faster than plain serving on this
 loop. Not measured: queue wait, wasted warm work and the active-warm collision tail (tracer ranges exist, not yet
 captured): H03-P stays conditional on them.
+
+## Two more external ideas screened on the CPU (2026-11-01 ~07:45): both killed
+
+- **HC-0 vocabulary-cluster branch-and-bound (exact greedy head; materially different from the closed LH1 / LH1b,
+  which bounded by a prefix of the hidden dimensions): KILLED.** Qwen3-0.6B (tied head 151,936 x 1,024), 768 real final
+  states (teacher-forced repository text): rows prunable at the ORACLE threshold (the exact top logit) with
+  bound h.c + ||h|| r, median: 0.06% / 0.41% / 1.21% at 256 / 1,024 / 4,096 k-means clusters (bar: 50%); the same
+  for the 423 positions with top-1 - top-2 margin < 1 and the 59 with < 0.1. Cause, geometric: ||h|| ~ 109 and cluster
+  radii 0.50-0.60 give ~54-65 logits of slack per bound against a median margin of 0.87: ~60x too loose; no clustering
+  of a 1,024-dim head closes that (research/x5/results/head_cluster_screen.json). The oracle is the bounds' best case,
+  so the real search was not needed.
+- **TD-0 temporal delta-GEMV (a_t = a_{t-1} + W dq_t, exact per 64-chunk): KILLED.** Qwen3-0.6B, consecutive
+  decode-like positions, the engine's per-64-chunk int8 activation quantisation: unchanged int8 elements 1.5% (q/k/v)
+  / 4.0% (o) / 1.9% (gate/up) / 2.9% (down); entirely unchanged 64-chunks (weight sectors a delta pass could skip)
+  0.0% for every group; deltas span the full +-254 (beyond one DP4A operand) (research/x5/results/
+  delta_gemv_screen.json). Consistent with the closed PCI screen: each token's activations are a fresh vector.
+- Register: HC-0 and TD-0 CLOSED with these numbers.
