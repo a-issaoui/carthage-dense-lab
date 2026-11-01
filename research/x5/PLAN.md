@@ -610,7 +610,9 @@ Queue: after L-PS2 (item 3) and the agent benchmark (item 4); step 0 may run ear
 ## Idea register: every optimisation discussed, one place (2026-11-01; the dated sections above hold the evidence)
 
 Status: ACTIVE = in the queue; GATED = built only after its pre-check passes; DECISION = needs a user decision;
-CLOSED = measured or argued dead, reopen only with new evidence. Exactness: every ACTIVE / GATED item keeps tokens ==
+CLOSED = the tested implementation failed its acceptance criteria under the recorded conditions (not "mathematically
+impossible"); reopening needs a written new hypothesis for a materially different implementation, with its own
+pre-registered gate, never a rerun of the closed one. Exactness: every ACTIVE / GATED item keeps tokens ==
 plain greedy unless marked "tier" (then the perplexity / GSM8K D gates apply).
 
 **ACTIVE (queue order: section "Queue, all tracks")**
