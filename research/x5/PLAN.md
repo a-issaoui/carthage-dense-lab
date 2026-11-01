@@ -378,3 +378,14 @@ Not imported: F1 (rejected), 16-row verify / GEMV work, lm_head and attention mi
 Larger models (e.g. 14B): the same design with more planes in RAM; even the 3 high planes of a 14B exceed 4 GB, so RAM
 bandwidth (14.5-21 GB/s here) sets the speed. Needs a converter for the artifact; a planner job after the 7B results.
 Supersedes the order after L1: L1-P step 0 (running) -> 1 + 2 -> 3 (replay first) -> 4 -> 5 with L1-P -> 6.
+
+**L1-P step 0 result (2026-11-01), measured: stop.** The spare VRAM at ctx 512 (3400 - 3318 MiB) holds 1-2 more
+low-plane layers. W1 decode, paired 240 / 252 / 280 / 240 MB, 3 runs x 3 passages each (research/x5/l1p_lo.sh,
+results/l1p_lo.log): 240a 29.04 [26.80, 29.27]; 252 (9 layers, peak 3352) 28.94 [27.14, 29.79]; 280 (10 layers, peak
+3386) 29.31 [26.36, 31.28]; 240b 27.65 [25.71, 28.62]. Best +0.9% over 240a, inside the block-to-block spread (240a vs
+240b: 5%); the bar was +5%. And it is not a free placement: tokens identical to 240a on 3 / 9 runs (252) and 0 / 9
+(280) vs 9 / 9 for 240b, i.e. caching a layer's low plane on the GPU sums it in another order than the CPU residual,
+so every placement is a numerics tier (gate 1 of L1-P fails as specified). L1-P as a placement planner is closed for
+the 7B at this cap; the optimizer idea stays recorded, to be reopened only with a lever that removes whole passes or
+CPU work (e.g. int8 KV freeing room for long context, item 5, which is a quality tier anyway).
+Next: Track L items 1 + 2 (7B serving surface + H03 on 7B).
