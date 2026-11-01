@@ -712,3 +712,22 @@ Consequences:
   today's build (the Qwen2.5-0.5B-Instruct GGUF is not on this machine any more: download, then a W1 row; queued with
   the agent benchmark). Every 7B claim above is restated as "2.85x vs llama.cpp without speculation; ~2.0x vs its
   best historical speculative config (older build)".
+
+**Trace layer, generalised (external review, 2026-11-01): one Carthage tracer for every execution path.**
+- Separates three things for every range: kernel execution (the work itself), contention (how much concurrent work
+  stretches a range vs its solo duration, measured by solo vs concurrent runs of the same pass), and dependency
+  waiting (event / stream waits, host syncs, a CPU thread blocked on a GPU event, and the reverse). A GPU range that
+  includes waiting is never read as compute.
+- One clock domain: all durations, overlaps and waits come from the nsys timeline (NVTX ranges, CUDA kernels, CPU
+  threads, correlated by nsys); the CARTHAGE_TRACE JSON log carries semantics only (pass id, K, accepted, draft vs
+  target per position, branch / rollback, KV length), keyed to the NVTX pass ranges, never its own durations mixed
+  with GPU timestamps.
+- Shared schema, optional event types: the dense engine (GPU-only: launches outside the CUDA graphs, syncs, gaps
+  between kernels, attention share by context, prefill vs decode separately) and BPTS (adds the CPU residual,
+  zero-copy combine, draft / verify / branch events). Tracks S2 / S4 (0.6B attention share, step overhead) and
+  L-PS2 step 0 use the same tool; X-HGE reads it for reordering, sync reduction and per-layer placement candidates.
+- Branch admission (L-PS2): a branch or extra draft depth is scheduled only if its marginal verified tokens per
+  marginal wall time is positive after its extra GPU traffic, the verify slowdown it causes, preparation, sync and
+  expected discarded work; acceptance alone never admits it.
+Order: the tracer is built first (dense + BPTS), before S2 / S4 and L-PS2's other steps; zero cost off, tokens with
+tracing on == off.
