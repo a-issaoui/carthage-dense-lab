@@ -1277,3 +1277,26 @@ no reuse and reuses more rows than --reuse 512 --warm). Codex review: no P0 / P1
 **7B agent benchmark (queue 17, results/agent7b_cr1), MEASURED:** CR1 18.25 / 18.30 s vs whole-chunk reuse 21.83 /
 21.90 s (-16.5%), llama.cpp tuned 7B + ngram 43.26 s: x2.37 live; on identical request sequences 16.48 vs 43.42 s:
 x2.63. Same 240 tokens, 4 / 6 tasks. The served 7B agent loop today: 33.7-36.9 s (morning) -> 18.3 s.
+
+## PF-OV: overlapped prefill plane copies on the 7B (2026-11-01 13:00-13:45): KEPT (default on)
+
+Step 0, MEASURED (nsys, 7B prefill at 144 / 256 / 893 tokens): prefill costs per 256-row chunk, almost independent of
+its rows (144: 655 ms, 256: 705, 893 = 4 chunks: 2,777); per chunk qgemm2 ~408 ms (two 128-row M tiles even for 144
+rows), rebuild_w4 ~84, attention ~62, and the host low planes' H2D copies ~138 ms (0.58 GB at 5.98 GB/s, pinned) with
+ZERO overlap with kernels: each linear's copy sat on st_ before its rebuild.
+Change: the host-resident low planes of a chunk are copied on their own stream into two staging buffers, one linear
+ahead, ordered by events (copy i+2 waits for rebuild i, the buffer's only reader; rebuild i waits for copy i); the
+second buffer (+8.5 MB) is allocated last in init; CARTHAGE_PF_OVERLAP=0 restores the serial copy.
+**Gates, MEASURED:** prefill logits and 16 greedy tokens bit-identical to the pre-change build (30c1b52) at 7 prompt
+lengths (20 .. 1,500: 1-6 chunks, a 9-row GEMV tail), twice, and with the switch off; 7B tests 28 / 28 (incl. CR1);
+specplain PASS (both prompt sets); regressions + served 163 / 163. Prefill ms off -> on: 20 tokens 402.6 -> 321.3
+(-20%), 144: 657 -> 560 (-15%), 256: 714 -> 610-638, 893: 2,820 -> 2,461-2,530 (-11..-13%), 1,500: 5,020 -> 4,527-4,596.
+**7B agent benchmark (results/agent7b_pfov): 16.56 / 16.65 s (CR1 + PF-OV) vs 18.25 / 18.30 (CR1) vs whole-chunk
+reuse 20.25 / 20.35; llama.cpp 43.23 s live: x2.61; identical request sequences 15.07 vs 43.35 s: x2.88.**
+Codex review: (P1) the overlap path copies L.k columns while the serial path used the call's K: guarded (a mismatch
+throws; they are equal for every linear), rebuilt, bit-identity and 7B tests rechecked (IDENTICAL; 25 / 25); (P1) a
+failed event record leaving a buffer unprotected: rejected (a failed cudaEventRecord means a broken context, where
+every later CUDA call fails too).
+Next prefill levers (measured costs, not built): a 64-row M-tile variant of qgemm2 for chunks / tails of <= 64 rows
+(the 128-row tile computes 2x the rows for a 40-row CR1 tail; exact only if every output element keeps its operation
+sequence), and rebuild_w4 (84 ms per chunk) fused into the GEMM's loads.

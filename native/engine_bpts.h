@@ -217,6 +217,16 @@ class BptsEngine {
     void w4_linear(const BLinear& L, int S, int K, __half* out);  // on the already-quantized qa_ (prefill)
     uint32_t* w4_stage_ = nullptr;
     uint8_t* lo_stage_ = nullptr;
+    // X5 PF-OV: the host-resident low planes of a prefill chunk are copied on pst_ one linear ahead into two staging
+    // buffers (lo_stage_, lo_stage2_), overlapping the copy with the previous linear's rebuild + GEMM (same bytes, same
+    // kernels); CARTHAGE_PF_OVERLAP=0 keeps the serial copy on st_
+    bool pf_ov_ = true;
+    uint8_t* lo_stage2_ = nullptr;
+    cudaStream_t pst_ = nullptr;
+    cudaEvent_t pf_ready_[2] = {nullptr, nullptr}, pf_free_[2] = {nullptr, nullptr};
+    std::vector<const BLinear*> pf_seq_;  // the chunk's linears with host low planes, in launch order
+    size_t pf_used_ = 0;
+    void pf_issue(size_t i);
     void forward_draft();
     double cpu_ms_ = 0;
   public:
