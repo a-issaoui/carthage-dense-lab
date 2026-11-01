@@ -556,3 +556,17 @@ mixed-precision GEMM). Their reported speedups are on other hardware and are not
 - **T-MAC (reference for L-CR):** helps only where the CPU kernel is compute-bound (M5-M8); at M <= 4 the residual is
   already at the RAM floor. Relevant only if the schedule model picks K >= 4 with a balanced pipeline.
 Queue change: item 3 becomes "L-PS2 step 0 (a)-(c) + schedule model", then the build if it passes.
+
+**L-PS2 schedule planner, formal spec (external review, 2026-11-01).** Decision theta = (K draft length, B branches,
+P draft bit-planes); objective max E[verified tokens per pass | theta] / E[T_pass | theta], with T_pass the MEASURED
+wall time of a pass (branch preparation, synchronisation, discarded work and rollback included; not the max(GPU,
+CPU) idealisation). Constraints: exact greedy output; VRAM cap (draft states / branch KV); CPU RAM bandwidth; draft
+state after any outcome == state from the verified tokens only. Calculation rules for step 0: per-position acceptance
+measured against the target at every draft position INCLUDING the bonus token (the 0.80 for a 2-plane draft is an
+assumption until measured); branch hit = sum over the disjoint verify outcomes of P(outcome) x P(that outcome's
+branch matches) (the ~50% second-choice match is an assumption until measured). Schedule choices never change the
+output (verification decides), so theta may adapt per pass or per request from measured counts (in contract: counts,
+no trained predictor), as adaptive k does today; any adaptive rule must pass the shuffled request-order replay that
+sank the cost-aware width rule. The planner's regimes (GPU-bound -> cheaper draft; CPU-bound -> verify side;
+balanced -> acceptance; predictable outcomes -> more branches; low VRAM -> smaller draft state) are its search
+space, not hand-set rules.
