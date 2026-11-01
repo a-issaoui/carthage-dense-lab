@@ -1258,3 +1258,22 @@ Carthage's: x2.19.** The served 7B agent loop went 33.7-36.9 -> 21.7-21.9 s (-37
 loop (14 of 22 s): the next 7B agent lever is prefill / reuse, not decode. Codex review: 2 P2 findings rejected
 (thread-creation failure at start-up: the existing engine thread has the same exposure; a stale .jsonl in a fresh run
 directory would appear under its own name, not merge).
+
+## CR1: class-preserving prompt reuse on the 7B (2026-11-01 12:30-12:55): KEPT (server --bpts --reuse 64)
+
+Why it is materially different from AG1-PC's failed unaligned reuse (which re-prefilled short tails on GEMV where a
+fresh prefill ran GEMM): every 7B prefill op is per row except qlinear's kernel class (<= 16 rows GEMV kernels whose
+results depend on M; > 16 rows one GEMM kernel, qgemm2, no split-K, row results independent of the other rows; PA1
+attention for > 16 rows is byte-identical to decode attention's M > 1 path). So a keep is exact wherever every row
+meets a fresh prefill's class: prefill() now chunks on absolute 256-row boundaries (unchanged from an aligned start);
+mode 2 keeps the longest common prefix unless the first re-prefilled chunk would have <= 16 rows (then it backs off to
+end - 17, or to the boundary), and only rows computed by GEMM-class chunks are reused (gemm_rows).
+**Gate (pre-stated with the build; tests/test_bpts_reuse_cr1.py), MEASURED: 24 / 24** - 23 reuse points across the
+chunk phases (1, 16, 17, 40, 130, 239-257, 300, 495-513, 590; tails 2-300 rows; unaligned keeps; a cached prefix
+whose last chunk ran on GEMV, whose rows must not be reused) and a warmed 3-turn conversation: greedy tokens identical
+to fresh and prefill logits bit-identical every time; reused rows match the independent statement of the rule;
+existing 7B reuse / native tests pass; regressions + served 163 / 163 (the 7B served chat with --reuse 64 --warm equals
+no reuse and reuses more rows than --reuse 512 --warm). Codex review: no P0 / P1.
+**7B agent benchmark (queue 17, results/agent7b_cr1), MEASURED:** CR1 18.25 / 18.30 s vs whole-chunk reuse 21.83 /
+21.90 s (-16.5%), llama.cpp tuned 7B + ngram 43.26 s: x2.37 live; on identical request sequences 16.48 vs 43.42 s:
+x2.63. Same 240 tokens, 4 / 6 tasks. The served 7B agent loop today: 33.7-36.9 s (morning) -> 18.3 s.

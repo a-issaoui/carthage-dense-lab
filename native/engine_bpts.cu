@@ -826,12 +826,15 @@ void BptsEngine::forward_prefill(int S) {
 
 std::vector<float> BptsEngine::prefill(const std::vector<int32_t>& ids) {
     if (ids.empty() || len_ + (int)ids.size() > max_len_) throw std::runtime_error("bad prefill");
-    for (size_t s = 0; s < ids.size(); s += PREF) {
-        const int S = (int)std::min((size_t)PREF, ids.size() - s);
+    // X5 CR1: chunks end on absolute multiples of PREF, so a prefill resumed mid-chunk (class-preserving reuse) lines
+    // up with a fresh prefill's chunks from its first boundary on; from len_ 0 (or any aligned len_) as before
+    for (size_t s = 0; s < ids.size();) {
+        const int S = (int)std::min((size_t)(PREF - len_ % PREF), ids.size() - s);
         embed_rows(std::vector<int32_t>(ids.begin() + s, ids.begin() + s + S));
         stage_rows(S);
         forward_prefill(S);
         len_ += S;
+        s += S;
     }
     std::vector<__half> hb(V_);
     CK(cudaMemcpyAsync(hb.data(), logits_, V_ * 2, cudaMemcpyDeviceToHost, st_));

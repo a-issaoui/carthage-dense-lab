@@ -237,10 +237,12 @@ def test_native_server_7b_reuse_and_warm_keep_greedy_answers():
 
     warm, warm_rows, refused = chat(["--reuse", "512", "--warm"])
     plain, plain_rows, _ = chat(["--reuse", "512"])
+    cr1, cr1_rows, _ = chat(["--reuse", "64", "--warm"])  # X5 CR1: class-preserving reuse
     off, off_rows, _ = chat([])
-    assert warm == plain == off
+    assert warm == plain == cr1 == off
     assert off_rows is None and warm_rows is not None and plain_rows is not None and warm_rows > plain_rows, \
         (warm_rows, plain_rows)
+    assert cr1_rows is not None and cr1_rows > warm_rows, (cr1_rows, warm_rows)
     assert refused >= 400
 
 
