@@ -518,3 +518,41 @@ statement: the credible single-stream ceiling is ~2-2.5x; 5x on math appears onl
 and what blocks it is proposer quality, not bandwidth. The open, in-contract lever is a better non-trained exact
 proposer for math (the H13 calculator / closure family); not queued until a CPU replay shows tau > 1.6 on GSM8K
 traces. The earlier "no 5x by measurement" overstated the math case.
+
+## External research round (user, 2026-11-01): SSD branches, certified tokens, T-MAC; and the 7B schedule lever
+
+Sources checked: Kumar, Dao, May, "Speculative Speculative Decoding" (SSD / Saguaro), arXiv 2603.03251, ICLR 2026;
+El Arar, Filip, Mary et al., "Mixed precision accumulation for neural network inference guided by componentwise
+forward error analysis", IMA J. Numer. Anal. 2026, doi 10.1093/imanum/drag054 (arXiv 2503.15568); T-MAC (CPU LUT
+mixed-precision GEMM). Their reported speedups are on other hardware and are not transferred.
+
+- **SSD -> folded into L-PS as outcome-conditioned branches (adopted, step 0 first).** Prepare continuations for the
+  likeliest verify outcomes while the CPU residual runs; the verifier picks; a miss falls back to plain drafting.
+  Carthage specifics: the branches run as extra ROWS of one draft step (the draft is GPU-bandwidth-bound, ~12 ms per
+  step on the 3 high planes, so B rows cost little more than 1). Calculated with a ~0.89 per-token accept and K3: the
+  all-accept branch hits ~0.70 x 0.89 = 0.63; 4 branches (draft top-2 for the bonus and for the likeliest partial
+  outcomes, ~50% hit each, assumed) ~0.79; expected pass ~81 -> ~75 ms, i.e. +8% over single-branch L-PS (1.30x ->
+  1.40x over today) [C].
+- **The schedule lever (own analysis, the larger one):** once drafting overlaps verify, the pass is bounded by the GPU
+  (draft ~38 + verify-GPU ~24 [estimate] ~ 62 ms) not the CPU (~43 ms). The lever becomes the draft cost and the
+  balance: choose K, draft planes (3 or 2), branch budget so GPU time ~ CPU time. Example [C]: a 2-plane draft
+  (~10 ms per step) at an assumed 0.80 accept -> ~2.95 tokens per ~50 ms pass ~ 59 tok/s, ~2x today's 7B and
+  ~5.5-6x llama.cpp's 10.15 tok/s, single stream, exact. This is where a single-stream 5x vs llama.cpp is plausible,
+  and the first real use of the execution-optimizer idea (schedule search, not placement).
+  Step 0 (measurements only, then a calculated schedule model; build nothing before it):
+  (a) nsys timeline of a K3 pass: GPU busy / idle during verify;
+  (b) a draft-vs-target trace on W1 + the agent / code traces: per position the draft's top-4 and the target's
+      argmax, for the 3-plane draft and a 2-plane draft (emulated if the kernel lacks it) -> acceptance curves and
+      the branch hit rates per budget;
+  (c) draft step time at 1 / 2 / 4 / 8 rows.
+  Go if the recalculated best schedule is >= 1.4x today's 28.9 tok/s; kill below 1.2x. Gates as L-PS (tokens ==
+  plain; draft state after any outcome, including every partial acceptance, == the state from the verified tokens
+  only, bitwise).
+- **Componentwise error bounds / certified tokens (rejected for exact decode, recorded):** a certificate proves this
+  step's argmax, but the next steps read this step's KV, which must still be computed exactly, so the work it would
+  skip (the 7B CPU residual, i.e. the low plane) cannot be skipped; and decode is bandwidth-bound, so lower-precision
+  accumulation does not cut bytes. The closed certified-head work (LH1b, 1.8 us) is the same family. Reopen only for
+  compute-bound paths (prefill without tensor cores) as a declared numerics tier.
+- **T-MAC (reference for L-CR):** helps only where the CPU kernel is compute-bound (M5-M8); at M <= 4 the residual is
+  already at the RAM floor. Relevant only if the schedule model picks K >= 4 with a balanced pipeline.
+Queue change: item 3 becomes "L-PS2 step 0 (a)-(c) + schedule model", then the build if it passes.
