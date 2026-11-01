@@ -45,7 +45,7 @@ def carthage(m, out, replay=None):
     cbin = ROOT / f"models/cbin/qwen2.5-{m}-m0.cbin"
     model = ROOT / f"models/hf/Qwen2.5-{m.upper()}-Instruct"
     proc = subprocess.Popen([str(ROOT / "build/carthage-server"), "--model-dir", str(model), "--cbin", str(cbin),
-                             "--max-len", "4096", "--insecure-local", "--port", str(p), "--model-id", "m",
+                             "--max-len", "8192", "--insecure-local", "--port", str(p), "--model-id", "m",
                              "--rate-per-minute", "0", "--reuse", "64", "--warm", "--lookup", "-16", "--lookup-ngram", "0"],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     url = f"http://127.0.0.1:{p}"
@@ -64,7 +64,7 @@ def llamacpp(m, out, fa, replay=None):
     from adapter_llamacpp import Adapter
     from engines import LLAMA_NEW
     gguf = f"/models/carthage-archive/gguf/qwen2.5-{m}-instruct-q4_k_m.gguf"
-    a = Adapter(gguf, {"bin": LLAMA_NEW, "gguf": gguf, "ctx_per_slot": 4096, "fa": fa,
+    a = Adapter(gguf, {"bin": LLAMA_NEW, "gguf": gguf, "ctx_per_slot": 8192, "fa": fa,
                        "extra": ["--spec-type", "ngram-simple", "--jinja"]})
     try:
         url = f"http://127.0.0.1:{a.port}"

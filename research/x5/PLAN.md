@@ -929,3 +929,11 @@ Ranking of exact decode levers by the traces (constraints unchanged: exact outpu
 - L-SMP capped draft grid: exactness verified at depth 2 + grid 28 (specplain 11 / 11); screen in queue 4.
 - Not decode levers on this card (recorded): 0.6B per-kernel GEMV variants (closed by the CLAUDE profile), S3 / S5
   (gates fail by calculation), D1 (prefill, a numerics decision).
+- **L-SMP: REJECTED (pre-registered screen, quiet, queue 4):** depth 0 29.07 / 28.73 tok/s (drift -0.6%); depth 2 with
+  the draft grid capped at 14 / 28 / 56 blocks: 19.76 / 24.30 / 26.04 tok/s = -32.7% / -17.1% / -11.5% paired vs
+  depth 0. As implemented the cap applied to every 1-row draft launch (also the drafting inside each pass), and a
+  capped grid-stride GEMV loses memory parallelism even at 4 blocks per SM; a chain-only cap would be a materially
+  different variant (not pursued: at -11.5% with the mildest cap there is no margin to recover). Exactness held
+  (specplain depth 2 + grid 28: 11 / 11). The smp_c28 block was invalidated by the watchdog (OOM_OVER_CAP: total GPU
+  memory 3690 MiB while the engine held 3308; the user's own cron job seo/scripts/weekly_refresh.sh started at 06:17
+  and briefly used the GPU; not touched); the c14 / c56 trend decides regardless.
