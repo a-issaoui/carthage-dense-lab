@@ -500,3 +500,21 @@ token), not only all-hit / all-miss, with the invariant "after any outcome the d
 consuming only the verified tokens"; X-DET classifies any logit-only difference by its effect: argmax at any step,
 an acceptance decision (speculative paths), or later state (KV) - a hash difference with none of these is recorded as
 floating-point variation, not a correctness failure, but it still breaks the bitwise claim and is investigated.
+
+**Correction to the paragraph above (external review, 2026-11-01): one consistent derivation.** The byte floor (215
+tok/s, 1.5B) bounds plain one-token decode only; exact speculation amortizes weight reads, so it is not a cap on
+speculative throughput. Model: ratio vs llama.cpp plain = (Carthage plain / llama.cpp plain) x tau, where tau =
+speedup of exact speculation over Carthage's own plain decode with the measured verify cost c(R) included (the
+heretical report's "tokens per unit cost", the same quantity). 1.5B: plain ratio 166.9 / 98.6 = 1.69 measured; at the
+byte floor 215 / 98.6 = 2.17 (1.29x headroom on plain decode).
+| 1.5B vs llama.cpp plain | chat | math |
+|---|---|---|
+| measured, vs llama.cpp's best config incl. its speculation (step 0a) | 1.92x | 1.67x |
+| achievable [C]: 1.69 x tau with today's proposers (chat 1.15-1.22, math 1.3-1.45) | ~1.9-2.1x | ~2.2-2.45x |
+| loose upper bound [C]: 2.17 x hindsight copy oracle (chat 1.67-1.81, math 2.20-2.55) | ~3.6-3.9x | ~4.8-5.5x |
+The loose bound needs 100% of the byte floor AND a hindsight-perfect copy proposer, neither achievable; and as plain
+decode approaches the floor the relative verify cost c(R) rises, so multiplying the two maxima double-counts. Corrected
+statement: the credible single-stream ceiling is ~2-2.5x; 5x on math appears only at the unattainable loose bound,
+and what blocks it is proposer quality, not bandwidth. The open, in-contract lever is a better non-trained exact
+proposer for math (the H13 calculator / closure family); not queued until a CPU replay shows tau > 1.6 on GSM8K
+traces. The earlier "no 5x by measurement" overstated the math case.
