@@ -1300,3 +1300,19 @@ every later CUDA call fails too).
 Next prefill levers (measured costs, not built): a 64-row M-tile variant of qgemm2 for chunks / tails of <= 64 rows
 (the 128-row tile computes 2x the rows for a 40-row CR1 tail; exact only if every output element keeps its operation
 sequence), and rebuild_w4 (84 ms per chunk) fused into the GEMM's loads.
+
+## PF-T64: 64-row qgemm2 tiles for a pass's last <= 64 rows (2026-11-01 13:50-14:35): KEPT (default on)
+
+qgemm2's per-output arithmetic (exact int32 dp4a per 64-k step, then facc += xs * (s * iacc + off * asum) in step
+order, bias last) does not depend on the tile shape (PF2 already proved a different tiling byte-identical), so the
+kernel is templated on BM (128; 64 = 4 x 4 outputs per thread) and launch_qlinear runs whole 128-row tiles, then the
+remainder (M % 128 in 1..64) on 64-row tiles at row-offset pointers; CARTHAGE_QGEMM_T64=0 restores one launch. It
+serves the dense engines' prefill as well.
+**Gates, MEASURED:** 7B prefill logits + tokens bit-identical to the pre-change build at 7 lengths (x2); dense 1.5B /
+3B prefill logits + 24 greedy tokens bit-identical at 9 lengths each (36 / 36, research/x5/pf_dump_dense.py);
+kernel + dense tests 221 passed (1 skipped); 7B tests 28 / 28; specplain PASS (both sets); regressions + served
+163 / 163; Codex review: no P0 / P1. 7B prefill: 20 tokens 321 -> 253 ms (-21%), 144: 560 -> 507-515 (-9%); lengths
+with no <= 64-row remainder unchanged (same launches; +-3% run drift).
+**7B agent benchmark (results/agent7b_t64): 15.94 / 16.04 s** (from 16.6 with PF-OV, 18.3 CR1, 21.9 whole-chunk
+reuse, 33.7-36.9 this morning before the server OpenMP fix); llama.cpp 43.42 s live: **x2.72; identical request
+sequences 14.39 vs 43.38 s: x3.01**.
