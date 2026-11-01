@@ -606,3 +606,63 @@ Built out of L-PS2, no framework up front:
 2. An implementation registry tagging each kernel with its class and measured cost (extends the L-PS2 planner).
 3. Planner selection within classes by default; cross-class only as a declared tier.
 Queue: after L-PS2 (item 3) and the agent benchmark (item 4); step 0 may run earlier as a filler GPU job.
+
+## Idea register: every optimisation discussed, one place (2026-11-01; the dated sections above hold the evidence)
+
+Status: ACTIVE = in the queue; GATED = built only after its pre-check passes; DECISION = needs a user decision;
+CLOSED = measured or argued dead, reopen only with new evidence. Exactness: every ACTIVE / GATED item keeps tokens ==
+plain greedy unless marked "tier" (then the perplexity / GSM8K D gates apply).
+
+**ACTIVE (queue order: section "Queue, all tracks")**
+| Idea | Lever | Status / gate |
+|---|---|---|
+| H03 + H03-T template re-render warm | turn-N TTFT | H03 built (88.6 / 145.6 ms, 7.3x / 19.5x llama.cpp); H03-T test running |
+| X-DET exactness forensics | trust | loop running (4 / 10 clean); forensics on any mismatch |
+| 7B serving + H03 on 7B (Track L 1-2) | agent use of 7B | next after merge |
+| L-PS2 schedule planner: pipelined drafting, SSD branches as rows, 2-plane draft (L-D2), K / B / P search | 7B decode (bands 35-40 / 45-60 / 60+) | step 0: timeline, draft-vs-target traces, draft cost per rows; go >= 1.4x |
+| L-CR CPU residual above 4 rows (T-MAC as reference) | 7B, longer drafts | only with L-PS2; gate M8 <= 1.3x M4 |
+| Copy drafts + predicted output on 7B (Track L 3) | 7B code / agent | CPU replay >= 1.15x first |
+| P3 continuous batching (= F3 batched runner; 7B batching; best-of-8 cost half) | throughput | ROADMAP phase 3 gates |
+| P4 prefix cache (generalises H03) | TTFT | ROADMAP phase 3 |
+| End-to-end agent benchmark (in P8) | the claim gate | before any agents-first claim |
+| int8 V cache (KV8V, row-invariant, exists) on 7B + long context (Track L 5-6; corrected: int8 K stays CLOSED) | VRAM / context | tier gates if numerics change |
+| 0.6B S2 -> S3 long-context decode attention; S4 -> S5 step overhead | 0.6B decode | S3 if attention >= 30% at 4k; S5 if overhead >= 10% |
+| X-HGE bit-compatibility classes + per-op planner | cross-family execution | step 0: kernel class table |
+
+**GATED (pre-check first)**
+| Idea | Pre-check |
+|---|---|
+| Math exact proposer (H13 calculator / closure family) | CPU replay tau > 1.6 on GSM8K traces |
+| Collective continuation memory (cross-request proposer index) | >= +10% over P1 on real multi-session traces (after P3 / P4 record them) |
+| Grammar drafts / P5 structured output | CPU pre-screen median pinned-whitespace gain >= +8% |
+| Cost-aware width rule (adaptive draft width) | shuffled request-order replay (10th-percentile order >= +3% json / rag, no class < -1%) |
+| Row-count-invariant attention (a new kernel, not F1) | its own pre-registered kill test; numerics tier |
+| Componentwise-error mixed precision (El Arar et al.) | compute-bound prefill only, as a tier; decode excluded |
+| MG-FAS sink-aware variant | only if a cheap CPU screen at rank 256 reaches >= 90% agreement (the tested form gave 12.4%) |
+| RU2 fp16 attention chains | only if HMMA / FP16 proves faster on TU117 (1 of 8 rows run, inconclusive) |
+
+**DECISION (user)**
+| Lever | Why it is not taken |
+|---|---|
+| Trained draft head / multi-token prediction (the only lever past ~2-2.5x single-stream chat / math) | training excluded ("No no no training") |
+| Lower-bit tier (W3) | earlier W3 / QTIP / vector PTQ attempts failed the quality gates; ~1.3x bytes at best |
+| MoE / MLA / Mamba-hybrid development | frozen until the dense family is done (then X-HGE + expert placement) |
+| Hardware: second DIMM (~1.25x 7B today), another GPU (Track H) | not software |
+
+**CLOSED (evidence in the sections above or in the historical records)**
+Weights / numerics: lossless entropy coding of W4 (3.752 of 4 bits, decoder cost negative); W3 / QTIP / vector PTQ /
+ADMM-Q; int8 K cache; certified vocabulary head (LH1b ~1.00x) and certified tokens by error bounds (KV must stay
+exact); entropy-gated precision; PCI delta-prefix (0% certified); MG-FAS as tested (12.4% at rank 256).
+Sparsity / skipping: certified attention sparsity, activation sparsity, FFN group sparsity, layer removal, early exit
+/ logit lens (<= 61% at 3/4 depth), dot-product early exit, tile dedup, cross-layer basis, memoization.
+Drafting: EAGLE-3-style heads (trained; 1.26-1.33 tokens per pass), pretrained draft models (0.5B: 0.50-1.18x),
+candidate trees / ValuSpec (+0-0.4%), Phase D trees, MTP low-rank, lookahead / Jacobi (< 1.6 tokens per step),
+global n-gram (1.01 tokens per pass), layer-skip / TEAL self-draft and bit-plane self-draft on models that fit (x1.0).
+Kernels / placement: F1 row-invariant attention (R1 4-6x over its line), S5a 16-row weight GEMV (its stop rule:
+the 16-row portion never reached the needed ~0.49 ms per row; 0.87 measured), L1-P placement planner (+0.9%, changes
+tokens), CPU + GPU co-execution for models that fit, host-RAM KV, PCIe streaming, network weight streaming.
+Prompt: speculative prefill / prompt-token dropping (not exact).
+External ideas: Gemini's four (free 16-row verify: c(16) = 3.04; n-gram trees; lm_head pruning: 1.8 us; bit-plane
+self-draft on fitting models), DeepSeek's 25 (absent hardware / training / repeats; holographic attention ceiling
+1.07-1.19x), information-driven substrates (associative memory, diffusion / stochastic parallel generation, analog
+compute: training or hardware), heretical-run closures H02, H04-H06, H08-H21, H23-H28, H30-H33, C2-C4, RU1.
