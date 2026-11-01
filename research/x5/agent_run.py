@@ -4,6 +4,10 @@ llama-server with its best agent-class step-0a speculation (--spec-type ngram-si
 prompt cache on (default). Live runs for each, then each engine replays the other's recorded request sequence.
 
   python3 tools/measuring_lock.py run -- python3 research/x5/agent_run.py 1.5b OUTDIR
+7b (X5 Track L 3): Carthage --bpts (the 7B BPTS engine: copy drafts on by default; --reuse 512 = whole 256-row
+chunks; --warm) at max_len 2048, with a copy-drafts-off control (CARTHAGE_COPY_DRAFT=0); llama.cpp at its 7B tuned
+config (fa on, -ngl 20, 6 threads) + ngram-simple, context 2048 for both:
+  python3 tools/measuring_lock.py run -- python3 research/x5/agent_run.py 7b OUTDIR
 """
 import json
 import os
@@ -41,16 +45,24 @@ def wait(url, proc, secs=300):
 
 
 FLAGS = ["--reuse", "64", "--warm", "--lookup", "-16", "--lookup-ngram", "0"]  # the full config; ablations override
+FLAGS7 = ["--bpts", "--reuse", "512", "--warm"]
+ENV7 = {"CARTHAGE_LO_CACHE_MB": "240", "CARTHAGE_DRAFT_TAU": "0.4", "OMP_WAIT_POLICY": "ACTIVE", "OMP_NUM_THREADS": "10"}
+G7 = "/models/carthage-archive/gguf/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf"
 
 
-def carthage(m, out, replay=None, flags=None):
+def carthage(m, out, replay=None, flags=None, env=None):
     p = port()
     cbin = ROOT / f"models/cbin/qwen2.5-{m}-m0.cbin"
     model = ROOT / f"models/hf/Qwen2.5-{m.upper()}-Instruct"
+    max_len = "8192"
+    if m == "7b":  # the BPTS artifact; the 1.5B directory carries the shared Qwen2.5 tokenizer and chat template
+        cbin, model, max_len = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin", ROOT / "models/hf/Qwen2.5-1.5B-Instruct", "2048"
+        flags = FLAGS7 if flags is None else flags
+        env = {**ENV7, **(env or {})}
     proc = subprocess.Popen([str(ROOT / "build/carthage-server"), "--model-dir", str(model), "--cbin", str(cbin),
-                             "--max-len", "8192", "--insecure-local", "--port", str(p), "--model-id", "m",
+                             "--max-len", max_len, "--insecure-local", "--port", str(p), "--model-id", "m",
                              "--rate-per-minute", "0", *(FLAGS if flags is None else flags)],
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(os.environ, **(env or {})))
     url = f"http://127.0.0.1:{p}"
     try:
         wait(url, proc)
@@ -67,8 +79,11 @@ def llamacpp(m, out, fa, replay=None):
     from adapter_llamacpp import Adapter
     from engines import LLAMA_NEW
     gguf = f"/models/carthage-archive/gguf/qwen2.5-{m}-instruct-q4_k_m.gguf"
-    a = Adapter(gguf, {"bin": LLAMA_NEW, "gguf": gguf, "ctx_per_slot": 8192, "fa": fa,
-                       "extra": ["--spec-type", "ngram-simple", "--jinja"]})
+    cfg = {"bin": LLAMA_NEW, "gguf": gguf, "ctx_per_slot": 8192, "fa": fa, "extra": ["--spec-type", "ngram-simple", "--jinja"]}
+    if m == "7b":  # its tuned 7B partial-offload config (bench/baselines/engines.py llamacpp-q4km-q25-7b)
+        gguf = G7
+        cfg.update(gguf=G7, ctx_per_slot=2048, ngl=20, threads=6)
+    a = Adapter(gguf, cfg)
     try:
         url = f"http://127.0.0.1:{a.port}"
         if replay:
@@ -118,5 +133,22 @@ def main(m, outdir):
     print(json.dumps(res, indent=1))
 
 
+def main7(outdir):
+    o = Path(outdir)
+    o.mkdir(parents=True, exist_ok=True)
+    for rep in range(2):
+        carthage("7b", o / f"carthage_live_r{rep}.jsonl")
+        carthage("7b", o / f"carthage_nocopy_r{rep}.jsonl", env={"CARTHAGE_COPY_DRAFT": "0"})
+    llamacpp("7b", o / "llama_faon_live.jsonl", "on")
+    llamacpp("7b", o / "llama_faon_replay_of_carthage.jsonl", "on", replay=o / "carthage_live_r0.jsonl")
+    carthage("7b", o / "carthage_replay_of_llama.jsonl", replay=o / "llama_faon_live.jsonl")
+    res = {p.stem: summary(p) for p in sorted(o.glob("*.jsonl"))}
+    (o / "summary.json").write_text(json.dumps(res, indent=1))
+    print(json.dumps(res, indent=1))
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "7b":
+        main7(sys.argv[2])
+        raise SystemExit(0)
     (ablation if len(sys.argv) > 3 and sys.argv[3] == "ablation" else main)(sys.argv[1], sys.argv[2])

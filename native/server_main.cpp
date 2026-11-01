@@ -1536,36 +1536,42 @@ int main(int argc, char** argv) {
     if (!srv->tok.h) usage((std::string("tokenizer: ") + err).c_str());
     srv->tok.vocab = ctok_vocab(srv->tok.h);
     srv->tok.chat = ctok_has_chat_template(srv->tok.h) != 0;
-    if (!fake.empty()) {
-        auto f = std::make_unique<Fake>();
-        f->reply = srv->tok.encode(fake, false);
-        f->delay_ms = fake_delay;
-        f->vocab = fake_vocab;
-        f->max_len = cfg.max_len;
-        srv->eng = std::move(f);
-    } else if (bpts) {  // X5 Track L: --reuse turns on the 7B rule (whole 256-row prefill chunks), whatever its value
-        auto b = std::make_unique<Bpts>();
-        b->e = cbpts_create(cbin.c_str(), cfg.max_len, lo_cache, err, 1024);
-        if (!b->e) usage((std::string("engine: ") + err).c_str());
-        b->K = bpts_k;
-        b->vocab = cbpts_vocab(b->e);
-        if (cbpts_set_reuse(b->e, reuse ? 1 : 0) != 0) usage("engine: set_reuse failed");
-        if (reuse) srv->metrics.reused = 0;
-        b->max_len = cfg.max_len;
-        srv->eng = std::move(b);
-    } else {
-        auto n = std::make_unique<Native>();
-        n->e = cdense_create(cbin.c_str(), cfg.max_len, err, 1024);
-        if (!n->e) usage((std::string("engine: ") + err).c_str());
-        n->vocab = cdense_vocab(n->e);
-        if (reuse == 64 && !reuse64_validated(argv[0])) reuse = 512;
-        if (cdense_set_reuse(n->e, reuse, 0) != 0) usage("engine: set_reuse failed");
-        if (reuse) srv->metrics.reused = 0;
-        if (lookup_k && cdense_set_lookup(n->e, lookup_k, lookup_ngram, err, 1024) != 0)
-            usage((std::string("engine: --lookup: ") + err).c_str());
-        n->max_len = cfg.max_len;
-        srv->eng = std::move(n);
-    }
+    // Load on a short-lived thread: an OpenMP team belongs to the thread that first runs a parallel region, and under
+    // OMP_WAIT_POLICY=ACTIVE an idle team spins. Loaded here on the main thread, the 7B's team spun on 9 cores while the
+    // engine thread's own team ran the CPU residual (~3x slower served decode, X5 2026-11-01); this thread's team is
+    // released when it exits, before the engine thread starts.
+    std::thread([&] {
+        if (!fake.empty()) {
+            auto f = std::make_unique<Fake>();
+            f->reply = srv->tok.encode(fake, false);
+            f->delay_ms = fake_delay;
+            f->vocab = fake_vocab;
+            f->max_len = cfg.max_len;
+            srv->eng = std::move(f);
+        } else if (bpts) {  // X5 Track L: --reuse turns on the 7B rule (whole 256-row prefill chunks), whatever its value
+            auto b = std::make_unique<Bpts>();
+            b->e = cbpts_create(cbin.c_str(), cfg.max_len, lo_cache, err, 1024);
+            if (!b->e) usage((std::string("engine: ") + err).c_str());
+            b->K = bpts_k;
+            b->vocab = cbpts_vocab(b->e);
+            if (cbpts_set_reuse(b->e, reuse ? 1 : 0) != 0) usage("engine: set_reuse failed");
+            if (reuse) srv->metrics.reused = 0;
+            b->max_len = cfg.max_len;
+            srv->eng = std::move(b);
+        } else {
+            auto n = std::make_unique<Native>();
+            n->e = cdense_create(cbin.c_str(), cfg.max_len, err, 1024);
+            if (!n->e) usage((std::string("engine: ") + err).c_str());
+            n->vocab = cdense_vocab(n->e);
+            if (reuse == 64 && !reuse64_validated(argv[0])) reuse = 512;
+            if (cdense_set_reuse(n->e, reuse, 0) != 0) usage("engine: set_reuse failed");
+            if (reuse) srv->metrics.reused = 0;
+            if (lookup_k && cdense_set_lookup(n->e, lookup_k, lookup_ngram, err, 1024) != 0)
+                usage((std::string("engine: --lookup: ") + err).c_str());
+            n->max_len = cfg.max_len;
+            srv->eng = std::move(n);
+        }
+    }).join();
 
     signal(SIGPIPE, SIG_IGN);
     signal(SIGINT, [](int) { g_stop = true; });
