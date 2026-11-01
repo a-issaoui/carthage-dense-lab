@@ -570,3 +570,7 @@ no trained predictor), as adaptive k does today; any adaptive rule must pass the
 sank the cost-aware width rule. The planner's regimes (GPU-bound -> cheaper draft; CPU-bound -> verify side;
 balanced -> acceptance; predictable outcomes -> more branches; low VRAM -> smaller draft state) are its search
 space, not hand-set rules.
+Additions (external review, 2026-11-01): the adaptive schedule is compared with the BEST FIXED theta on the same
+shuffled request sequence (not only with today's K3 / B1 / P3), and the planner's own work (candidate evaluation,
+per-pass statistics updates) is inside the measured pass time. The milestone is that shuffled-replay result with
+bit-identical verification and rollback, not the calculated 59-60 tok/s.
