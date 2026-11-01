@@ -734,3 +734,16 @@ Consequences:
   step 0 differed by 5% on identical configs), contention on existing work counted in the denominator.
 Order: the tracer is built first (dense + BPTS), before S2 / S4 and L-PS2's other steps; zero cost off, tokens with
 tracing on == off.
+
+**Pipeline decision rules and run discipline (external review, 2026-11-01).**
+- Net pipeline gain = tok/s(depth 2) / tok/s(depth 0) - 1, paired by (run, passage) within adjacent blocks, bootstrap
+  95% interval (research/x5/lps_pipe_ab.sh / .py; orders 2 0 0 2 then 0 2 2 0). Decision: interval above 0 -> keep
+  depth 2; interval containing 0 -> gain unproven, prefer the simpler configuration (depth 0); interval below 0 ->
+  disable or revise early drafting. Read with it: verification latency per pass and GPU DRAM throughput at each
+  depth (tracer; nsys GPU-metrics sampling where the driver allows it on TU117), and the per-block spread, so a
+  positive aggregate cannot hide a configuration that is unstable across temperatures / workloads.
+- One GPU benchmark owns the GPU at a time, in an explicit order (research/x5/gpu_queue.sh), not competing retry
+  loops; every step logs git commit, build hashes and configuration (results/gpu_queue.log).
+- X-DET: run 6 was lost unrecorded (the loop was paused mid-run; no forensics record was written, so no mismatch
+  was captured, but the run is not counted). Five recorded clean runs so far; the protocol replaces a lost
+  observation with a new run (runs are independent repetitions), so 5 new runs complete the 10 recorded.
