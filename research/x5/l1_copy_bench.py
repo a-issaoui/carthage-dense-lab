@@ -1,5 +1,5 @@
 """X5 Track L 3 measurement: one block = every b1 trace prompt (research/x5/results/l1_copy_gen.json, 28 prompts, all
-classes) decoded greedily for 128 tokens by the 7B engine in THIS process's configuration (env: CARTHAGE_COPY_DRAFT /
+classes) decoded greedily for 128 tokens by the 7B engine in THIS process's configuration (env: BENCH_K (draft depth, default 3) / CARTHAGE_COPY_DRAFT /
 CARTHAGE_COPY_ADAPT / CARTHAGE_COPY_MIN; served K3, tau 0.4, LO 240), after one warm-up request. Per request: class,
 decode seconds (stream time minus its prefill), tokens, passes, copy passes, copy-accepted; one JSON line per
 request to OUT. Analysis: research/x5/l1_copy_analyze.py.
@@ -24,7 +24,7 @@ with open(out, "a") as f:
     for i, r in enumerate(rows):
         toks = []
         t0 = time.perf_counter()
-        _, st = e.stream(r["prompt"], 128, K=3, on_token=lambda t: toks.append(t) or True)
+        _, st = e.stream(r["prompt"], 128, K=int(os.environ.get("BENCH_K", "3")), on_token=lambda t, o=toks: o.append(t) or True)
         dec = time.perf_counter() - t0 - st["prefill_ms"] / 1e3
         f.write(json.dumps({"tag": tag, "i": i, "cls": r["cls"], "decode_s": dec, "tokens": len(toks),
                             "passes": st["passes"], "copy_passes": st["copy_passes"], "copy_accepted": st["copy_accepted"],
