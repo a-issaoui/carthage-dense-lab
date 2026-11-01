@@ -1182,3 +1182,58 @@ MEASURED: 2.91 ms per token (the ~3 ms assumed [C] held). Per the pre-registered
 stays an unrealised projection. Reopen only with a materially different fit (each needs its own gate): the 7B at
 max_len 1024 (~ -60 MiB [E]) or a W4 embedding / tied head for the 0.5B (~ -70 MiB [E]); copy drafts (kept, above)
 already take the cheapest share of the draft-phase saving on the repetitive classes.
+Codex review of the copy-draft diff (2026-11-01 ~10:30, 4 findings, all rejected with evidence): (P0) "stats ABI
+writes [8..9] into legacy 8-double buffers": every caller is in-repo and sized 10 (runtime/native_bpts.py,
+server_main.cpp Bpts; the 7-double buffer at server_main.cpp:194 is the dense backend's); (P1 x2) "KV rows past an
+EOS / a stopped callback": the copy path mirrors the committed plane path's stop handling, and reuse keys only on
+prefilled prompt rows (capi_bpts.cpp: prev = the prompt, valid = no decode-written row), so decode rows past the
+emitted prefix are never read; (P2) "COPY_MIN=1 allowed": a 1-token match is verified like any draft (exact); the
+2..32 range was the spec's default, not a correctness bound. Committed 8e5c0eb.
+
+## TL4: length-tiered copy drafts (pre-registered 2026-11-01 10:45; research knobs, default off)
+
+Hypothesis: long suffix matches (>= 12-16 tokens) accept far more of a long continuation than short ones, so
+drafting more tokens only on long matches buys the wide-pass gain on code without the short-match losses that made
+adaptive-15 lose to KC3 (measured 1.898 vs 1.946 on code). Replay [C, research cost model, which underprices wide
+passes by ~45% at 7-8 rows (lookupcmp)]: S3 L16 K15 code x2.39 vs KC3 x1.90, other classes within 0.01 of KC3;
+S3 L12 K7 code x2.15. Engine: CARTHAGE_COPY_LONG_K (0 = off) / CARTHAGE_COPY_LONG_MIN; same acceptance rule.
+Gates (queue 13, results/tl4_bench.jsonl, tl4_ab.log): specplain PASS for both configs on both prompt sets; screen
+KC3 / L12K7 / L16K15 / KC3; paired A B B A / B A A B (4 block pairs) of the winner vs KC3: keep (default on) only if
+code edit >= x1.05 and no class < x0.99 (median over pairs) with every request's tokens == the recorded greedy
+output; else the knob stays off and TL4 is closed.
+**TL4 result, MEASURED (queue 13): GATE FAIL, closed (knob stays off).** specplain 4 / 4 PASS (both configs, both
+prompt sets); 336 / 336 requests token-identical. Screen vs KC3: L12K7 code x1.034 (others 0.988-1.013), L16K15 code
+x1.023 (others 0.988-0.998). Paired A B B A (4 pairs) L12K7 vs KC3: code x1.032 (1.035 / 1.002 / 1.043 / 1.029),
+agent x1.009, chat x0.999, json x1.000, math x1.000, rag x0.985: below the x1.05 code bar and the x0.99 floor.
+Why: accepted tokens per code copy pass doubled (2.97 -> 6.14) but a wide pass costs ~2x (the CPU residual is
+compute-bound above 4 rows, +~10 ms per row), so tokens per second barely moved. The replay's +25% was its
+known wide-pass underpricing. Consequence: longer exact drafts pay only if the CPU residual per extra row gets
+cheaper -> L-CR (queue 14: kernel variants and thread sweep) is now the gating item for every wide-pass idea.
+
+## L-CR, L-QW step 0 and the L1-D05 host-embedding probe (2026-11-01 ~11:40-12:10)
+
+**L-CR (queue 14, research/x5/lcr_bench.cpp, CPU only, synthetic plane bits, 20 layers with the 7B shapes),
+MEASURED, ms per verify pass, 10 threads:** production M1 37-39, M4 45-46, M5 55-56, M8 87-90, M12 152-153, M16
+205-207 (~+13 ms per row above 4, matching the engine's +~10). Row-chunked variants (rows in register-sized chunks of
+2 / 3 / 4 inside each weight block; bit-identical): no gain (M5 62-64 vs 55; M16 193-207 vs 205), so register spills
+are not the cost; the per-row cost is the lookup op count (32 port-5 shuffles per 2,048 weight bits per row).
+Threads, production kernel: 6 threads M4 41.8-42.2 / M8 78.8-83.3 / M16 185-193 vs 10 threads 43.6 / 87-99 / 211
+(12: 44.7-59.6 / 84-116 / 202): one thread per physical core is ~5-12% faster when compute-bound (10 threads on 6
+cores leave the threads sharing a core with double work under a static split). Not adopted: PREREG_OMP1R chose 10
+end-to-end with the engine's own 2 spinning host threads present (absent here), and at the default M4 the difference is
+~2 ms per pass (~1.6% [C]); a per-M thread count (HWT1b plumbing exists) would only matter for wide passes, which TL4
+showed do not pay. Conclusion: ~10-13 ms per extra verify row is this machine's floor for the exact LUT residual;
+wide-draft ideas are closed on this hardware.
+**L-QW step 0 (the quiet depth-0 nsys trace, research/x5/lqw_step0.py), MEASURED per pass (238 passes, 80 hand-offs
+each):** waits 10.94 ms = GPU kernels 10.19 + copies 0.28 + GPU idle 0.47: the host waits on real GPU work, not on
+latency. By stage: qkv 8.41 ms (median 3.7 us, mean 420 us: the first uncached layer after the run of 8 cached,
+all-GPU layers), o 0.99, gate / up 0.06, down 1.48. Host gap from each residual's end to the next wait: 61.5 us median,
+5.09 ms per pass = 6.24 kernel launches (39.6 us) + 2 D2H memcpy calls (11.6) + an event record (2.0), traced costs.
+Ceiling of hiding the launches (graph segments between hand-offs, or a chain pre-enqueued behind a GPU-side flag
+wait): ~3-4 ms untraced [E] = ~2.7-4.5% [C], at the pre-registered +3% gate: not admitted now (large change, gain at
+the gate); recorded with the numbers.
+**L1-D05 fit with the 0.5B embedding on the host (CARTHAGE_EMBED_HOST=1, results/l1_d05_vram_embed_host.json),
+MEASURED: no change** (3476 MiB): the 0.5B's embedding is tied to its LM head, which needs the table on the GPU (E2
+applies to untied tables). L1-D05 stays stopped. Recorded (not pursued): a draft-only vocabulary-pruned head (exact,
+since verification decides; saves ~50 MB and speeds the draft) plus shorter max_len would fit, but the external draft
+path is multi-day and the LO 0 verify penalty leaves ~+0-13% [C].

@@ -1188,3 +1188,126 @@ GATE PASS
 == 2026-11-01 09:48:32 L1-D05 VRAM fit | git e08d110 | build/carthage-server=fec3392af579 build/libcarthage_dense.so=a986ca16d753 build/carthage-bpts=e157a421d422 build/libcarthage_bpts.so=78525800b824 
    rc=0 {"7b_lo0_mib": 3090, "with_0.5b_mib": 3476, "after_runs_mib": 3480, "cap_mib": 3400, "fits": false, "draft_ms_per_token_0.5b": 2.91}
 == 2026-11-01 09:48:39 queue 12 done | git e08d110 | build/carthage-server=fec3392af579 build/libcarthage_dense.so=a986ca16d753 build/carthage-bpts=e157a421d422 build/libcarthage_bpts.so=78525800b824 
+== 2026-11-01 10:46:13 specplain TL4 LONG_K=7 LONG_MIN=12 on l1_copy_cases | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 39, 300 MHz, 405 MHz, 3.40 W, P8 | load 0.56 1.33 3.08
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 10:52:57 specplain TL4 LONG_K=7 LONG_MIN=12 on l1_specplain_prompts | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.27 W, P0 | load 10.43 8.04 5.66
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 10:55:32 specplain TL4 LONG_K=15 LONG_MIN=16 on l1_copy_cases | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 23.20 W, P0 | load 10.03 8.84 6.33
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 11:02:15 specplain TL4 LONG_K=15 LONG_MIN=16 on l1_specplain_prompts | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.34 W, P0 | load 10.01 9.73 7.65
+   PASS: speculative output == plain verify-model output on every case
+== 2026-11-01 11:04:50 TL4 bench block scr_s1 (LONG_K=0 LONG_MIN=16) | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 23.31 W, P0 | load 10.03 9.81 7.99
+   rc=0
+== 2026-11-01 11:07:38 TL4 bench block scr_l12 (LONG_K=7 LONG_MIN=12) | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 66, 1785 MHz, 6000 MHz, 22.70 W, P0 | load 9.96 9.81 8.30
+   rc=0
+== 2026-11-01 11:10:25 TL4 bench block scr_l16 (LONG_K=15 LONG_MIN=16) | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.36 W, P0 | load 10.07 9.93 8.60
+   rc=0
+== 2026-11-01 11:13:13 TL4 bench block scr_s2 (LONG_K=0 LONG_MIN=16) | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 64, 1785 MHz, 6000 MHz, 22.16 W, P0 | load 10.35 10.01 8.84
+   rc=0
+scr_l12 {'agent': 1.013, 'chat': 1.008, 'code_edit': 1.034, 'json': 1.006, 'math': 1.007, 'rag': 0.988}
+scr_l16 {'agent': 0.994, 'chat': 0.995, 'code_edit': 1.023, 'json': 0.998, 'math': 0.994, 'rag': 0.988}
+   screen winner: scr_l12
+== 2026-11-01 11:16:01 TL4 bench block ab_s1 (LONG_K=0 LONG_MIN=16) | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 66, 1785 MHz, 6000 MHz, 22.39 W, P0 | load 10.21 10.11 9.08
+   rc=0
+== 2026-11-01 11:18:49 TL4 bench block ab_h2 (LONG_K=7 LONG_MIN=12) | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 66, 1785 MHz, 6000 MHz, 22.43 W, P0 | load 10.05 10.09 9.25
+   rc=0
+== 2026-11-01 11:21:36 TL4 bench block ab_h3 (LONG_K=7 LONG_MIN=12) | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 66, 1785 MHz, 6000 MHz, 22.46 W, P0 | load 10.14 10.05 9.38
+   rc=0
+== 2026-11-01 11:24:24 TL4 bench block ab_s4 (LONG_K=0 LONG_MIN=16) | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.31 W, P0 | load 10.01 10.03 9.49
+   rc=0
+== 2026-11-01 11:27:11 TL4 bench block ab_h5 (LONG_K=7 LONG_MIN=12) | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 66, 1785 MHz, 6000 MHz, 23.32 W, P0 | load 9.97 9.95 9.54
+   rc=0
+== 2026-11-01 11:29:59 TL4 bench block ab_s6 (LONG_K=0 LONG_MIN=16) | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 23.32 W, P0 | load 10.08 10.01 9.64
+   rc=0
+== 2026-11-01 11:32:47 TL4 bench block ab_s7 (LONG_K=0 LONG_MIN=16) | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 64, 1785 MHz, 6000 MHz, 22.26 W, P0 | load 10.00 9.94 9.67
+   rc=0
+== 2026-11-01 11:35:34 TL4 bench block ab_h8 (LONG_K=7 LONG_MIN=12) | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 66, 1785 MHz, 6000 MHz, 22.37 W, P0 | load 10.02 10.00 9.74
+   rc=0
+336 requests; tokens != the recorded greedy output: 0
+agent      speedup per pair [1.008, 0.999, 1.013, 1.01] median x1.009 | copy passes 0.33 of all, 4.46 accepted per copy pass
+chat       speedup per pair [1.001, 0.992, 1.002, 0.998] median x0.999 | copy passes 0.08 of all, 0.54 accepted per copy pass
+code_edit  speedup per pair [1.035, 1.002, 1.043, 1.029] median x1.032 | copy passes 0.96 of all, 6.14 accepted per copy pass
+json       speedup per pair [1.002, 0.983, 1.002, 0.999] median x1.000 | copy passes 0.41 of all, 1.03 accepted per copy pass
+math       speedup per pair [1.006, 0.984, 1.01, 0.994] median x1.000 | copy passes 0.39 of all, 1.20 accepted per copy pass
+rag        speedup per pair [0.988, 0.964, 0.989, 0.983] median x0.985 | copy passes 0.44 of all, 1.83 accepted per copy pass
+GATE FAIL
+== 2026-11-01 11:38:22 queue 13 done | git 8e5c0eb | build/carthage-bpts=1df65c7b89d7 build/libcarthage_bpts.so=ebb4d8222f99 
+   driver/gpu: 610.57.04, 65, 1785 MHz, 6000 MHz, 22.37 W, P0 | load 10.06 9.97 9.77
+== 2026-11-01 11:38:28 L-CR kernels (10 threads) | git 8e5c0eb | build/lcr_bench=3ad00c09a2fa
+   cpu: 2720 MHz avg | load 9.25 9.81 9.72
+   rc=0
+   M  1 kernel prod    39.20 ms per pass
+   M  1 kernel MC2     36.43 ms per pass  bit-identical
+   M  1 kernel MC3     35.80 ms per pass  bit-identical
+   M  1 kernel MC4     36.52 ms per pass  bit-identical
+   M  1 kernel prod    36.95 ms per pass
+   M  4 kernel prod    46.46 ms per pass
+   M  4 kernel MC2     47.90 ms per pass  bit-identical
+   M  4 kernel MC3     51.39 ms per pass  bit-identical
+   M  4 kernel MC4     49.13 ms per pass  bit-identical
+   M  4 kernel prod    45.41 ms per pass
+   M  5 kernel prod    55.16 ms per pass
+   M  5 kernel MC2     63.60 ms per pass  bit-identical
+   M  5 kernel MC3     61.77 ms per pass  bit-identical
+   M  5 kernel MC4     63.48 ms per pass  bit-identical
+   M  5 kernel prod    56.12 ms per pass
+   M  8 kernel prod    87.01 ms per pass
+   M  8 kernel MC2     88.58 ms per pass  bit-identical
+   M  8 kernel MC3     95.66 ms per pass  bit-identical
+   M  8 kernel MC4     99.18 ms per pass  bit-identical
+   M  8 kernel prod    90.47 ms per pass
+   M 12 kernel prod   153.01 ms per pass
+   M 12 kernel MC2    145.69 ms per pass  bit-identical
+   M 12 kernel MC3    154.32 ms per pass  bit-identical
+   M 12 kernel MC4    154.64 ms per pass  bit-identical
+   M 12 kernel prod   152.40 ms per pass
+   M 16 kernel prod   206.81 ms per pass
+   M 16 kernel MC2    192.89 ms per pass  bit-identical
+   M 16 kernel MC3    206.89 ms per pass  bit-identical
+   M 16 kernel MC4    199.91 ms per pass  bit-identical
+   M 16 kernel prod   204.54 ms per pass
+== 2026-11-01 11:38:47 L-CR threads 6 | git 8e5c0eb | build/lcr_bench=3ad00c09a2fa
+   cpu: 3400 MHz avg | load 9.54 9.84 9.73
+   rc=0
+   M  4 kernel prod    41.79 ms per pass
+   M  4 kernel prod    42.24 ms per pass
+   M  8 kernel prod    78.77 ms per pass
+   M  8 kernel prod    83.32 ms per pass
+   M 16 kernel prod   185.10 ms per pass
+   M 16 kernel prod   193.28 ms per pass
+== 2026-11-01 11:38:56 L-CR threads 12 | git 8e5c0eb | build/lcr_bench=3ad00c09a2fa
+   cpu: 3155 MHz avg | load 9.34 9.79 9.72
+   rc=0
+   M  4 kernel prod    59.59 ms per pass
+   M  4 kernel prod    44.72 ms per pass
+   M  8 kernel prod   115.83 ms per pass
+   M  8 kernel prod    84.42 ms per pass
+   M 16 kernel prod   202.77 ms per pass
+   M 16 kernel prod   201.64 ms per pass
+== 2026-11-01 11:39:05 L-CR threads 10 | git 8e5c0eb | build/lcr_bench=3ad00c09a2fa
+   cpu: 3400 MHz avg | load 9.02 9.70 9.69
+   rc=0
+   M  4 kernel prod    43.64 ms per pass
+   M  4 kernel prod    43.63 ms per pass
+   M  8 kernel prod    99.38 ms per pass
+   M  8 kernel prod    87.09 ms per pass
+   M 16 kernel prod   210.95 ms per pass
+   M 16 kernel prod   210.77 ms per pass
+== 2026-11-01 11:39:13 queue 14 done | git 8e5c0eb | build/lcr_bench=3ad00c09a2fa
+   cpu: 3400 MHz avg | load 8.59 9.58 9.65

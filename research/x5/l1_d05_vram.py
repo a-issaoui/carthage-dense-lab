@@ -36,4 +36,4 @@ m3 = used_mib()
 res = {"7b_lo0_mib": m1, "with_0.5b_mib": m2, "after_runs_mib": m3, "cap_mib": 3400, "fits": max(m2, m3) <= 3400,
        "draft_ms_per_token_0.5b": round(dt / max(1, len(out) - 1) * 1e3, 2)}
 print(json.dumps(res))
-(ROOT / "research/x5/results/l1_d05_vram.json").write_text(json.dumps(res, indent=1) + "\n")
+(ROOT / os.environ.get("L1_D05_OUT", "research/x5/results/l1_d05_vram.json")).write_text(json.dumps(res, indent=1) + "\n")
