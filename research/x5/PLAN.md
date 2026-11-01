@@ -904,3 +904,28 @@ Agent benchmark: built, queued (queue 5). Tracer: DONE (dense + BPTS + server; o
   3B cold-prefill logit difference was not reproduced in 576 cold repeats and 10 + 3 full suite runs; it stays an open,
   unexplained observation (the forensics capture remains on), and exactness claims stay scoped to the recorded
   suites.
+
+## Decode-first round (user, 2026-11-01 ~06:00: "always look to uplift decode speed, that's the main goal")
+
+Ranking of exact decode levers by the traces (constraints unchanged: exact output, no training):
+- **L-D2 2-plane draft (7B), built, queued (queue 6):** drafting is ~half the 7B pass (59 of 122 ms at depth 0) and
+  bandwidth-bound; the draft's v plane is dropped (midpoint), so a draft step reads 2 of the 3 plane words (~2/3 of
+  the bytes: ~14 vs 19.8 ms per step [C]); acceptance will fall (measured, not assumed); exact by construction
+  (verification decides). native/bpts.cu: P2 template flag on the shared body; CARTHAGE_DRAFT_PLANES=2 routes 1-row
+  draft launches to gemv3_draft_strided_kernel<1, true>; all 27 gemv3_kernel instantiations SASS-identical to the
+  committed version. Pre-registered: specplain (K3, K5) tokens == plain; quiet screen d0a / p2k3 / p2k4 / p2k5 / d0b
+  (>= +3% paired and above drift screens in), then a 4-pair A/B (interval above 0 to keep).
+- **X-MK persistent megakernel (dense 0.6B / 1.5B / 3B), step 0 queued:** per 0.6B token the kernels stream ~335 MB
+  (~1.76 ms at ~190 GB/s) but take 2.73 ms GPU: ~0.97 ms (35%) is ramp-up, tail and dependency bubbles over 113
+  launches; per-kernel work is exhausted (reports/CLAUDE_DECODE_PROFILE.md 4.8-4.9: a byte-identical o/down split was
+  slower; the plain GEMV is ~1.2 us above the stream floor; the fused tails were tuned). Weights do not depend on the
+  activations, so a persistent kernel can load the next op's weights before the previous op's result is ready
+  (prior art: Hazy Research "No Bubbles" Llama-1B megakernel 2025; Mirage MPK 2025), each output keeping its
+  summation order (exact). Ceiling [C]: 0.6B step 2.73 -> ~1.85 ms at the byte floor (1.5x); realistic recovery of
+  half the bubble ~+20-30%; 1.5B ~+10-15% (its GEMV is already at 90%). Step 0 (research/x5/mk/mk_bench.cu, a
+  synthetic dependent int8 GEMV chain at o/down and q/k/v sizes): A one kernel per op in a graph vs B a persistent
+  cooperative kernel with grid.sync vs C B + next-op weight prefetch across the barrier, against the streaming floor,
+  outputs bit-identical. Kill: if C's per-op bubble is not >= 40% below A's, X-MK stops (no engine work).
+- L-SMP capped draft grid: exactness verified at depth 2 + grid 28 (specplain 11 / 11); screen in queue 4.
+- Not decode levers on this card (recorded): 0.6B per-kernel GEMV variants (closed by the CLAUDE profile), S3 / S5
+  (gates fail by calculation), D1 (prefill, a numerics decision).
