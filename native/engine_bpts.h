@@ -172,7 +172,7 @@ class BptsEngine {
     void forward_draft_rows(int M);
     void start_chains(const std::vector<ChainReq>& reqs, int n);  // n steps for every request, one batch
     std::vector<std::vector<int32_t>> finish_chains();
-    int pipe_depth_ = 2;               // draft steps run during each verification (CARTHAGE_PIPELINE, 0 = off)
+    int pipe_depth_ = 0;               // draft steps run during each verification (CARTHAGE_PIPELINE, 0 = off; X5)
     void start_chain(int32_t tok, int pos, int split, int n);
     std::vector<int32_t> finish_chain();
     std::vector<float> chain_p_;       // finish_chain(): the chain's draft top-1 probabilities

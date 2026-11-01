@@ -87,7 +87,9 @@ def parse(text):
     m = re.search(r"FINAL:\s*(.+)", text)
     if m:
         return "final", m.group(1).strip(), None
-    m = re.search(r"ACTION:\s*(\w+)\s*(\{.*?\})", text, re.S)
+    # "ACTION: tool {json}", or a bare "tool {json}" line naming a known tool (the 3B often drops the prefix)
+    m = re.search(r"ACTION:\s*(\w+)\s*(\{.*?\})", text, re.S) or \
+        re.search(r"^\s*(list_dir|read_file|grep)\s*(\{.*?\})", text, re.S | re.M)
     if m:
         try:
             return "action", m.group(1), json.loads(m.group(2))

@@ -3,6 +3,7 @@
 #include "bpts_layout.h"
 #include "json.h"
 #include "digest.h"
+#include "trace.h"
 
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -326,8 +327,12 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     stream_idx_.assign(L_, -1);
     const char* zc = getenv("CARTHAGE_ZERO_COPY");  // A/B switch; default on
     zero_copy_ = !(zc && zc[0] == '0');
-    const char* pl = getenv("CARTHAGE_PIPELINE");   // steps drafted during a verification (0 = off)
-    pipe_depth_ = pl ? atoi(pl) : 2;
+    // steps drafted during a verification (0 = off). Default 0 since X5 (2026-11-01): on this build, depth 2 lost 1.6%
+    // against depth 0 (quiet paired A/B, 4 block pairs all -1.4..-2.2%, research/x5/results/lps_pipe_ab2.log): the
+    // chain fills the GPU's idle time during the CPU residual (idle 23.9 -> 0.2 ms per pass) and delays the verify
+    // pass's own kernels (wait for the quantized input 11.7 -> 19.1 ms per pass). Exactness is unaffected either way.
+    const char* pl = getenv("CARTHAGE_PIPELINE");
+    pipe_depth_ = pl ? atoi(pl) : 0;
     const char* o18 = getenv("CARTHAGE_O18B");      // O18b: multi-row verify attention (KEPT 2026-10-16; =0 turns it off)
     o18b_ = !(o18 && o18[0] == '0');
     const char* dt = getenv("CARTHAGE_DRAFT_TAU");  // R7b(2): confidence-gated draft length, exact (0 = off)
@@ -479,13 +484,18 @@ void BptsEngine::split_linears(const __half* x_in, int S, int K, const BLinear* 
     for (int i = 0; i < n; ++i)
         launch_gemv3(false, qa_, qxs_, qasum_, lin[i]->hi, lin[i]->scales, lin[i]->offsets, nullptr, nullptr, yhi_[i],
                      S, lin[i]->n, K, lin[i]->group, st_);
-    CK(cudaEventSynchronize(ev_quant_));  // the quantized input is on the host (the GPU keeps running the GEMVs)
+    {
+        carthage::trace::Range w("bpts.wait_quant");  // dependency wait: the quantized input reaching the host
+        CK(cudaEventSynchronize(ev_quant_));  // the quantized input is on the host (the GPU keeps running the GEMVs)
+    }
+    carthage::trace::Range cr("bpts.cpu_residual");
     const double t0 = now_ms();
     residual_tables(ha_, S, K, tl_.data(), th_.data());
     const double t1 = now_ms();
     for (int i = 0; i < n; ++i)
         residual_gemv(lin[i]->lo, lin[i]->hs, lin[i]->n, K, S, tl_.data(), th_.data(), hxs_, hlo_[i]);
     const double t2 = now_ms();
+    cr.end();
     cpu_ms_ += t2 - t0;
     prof_[prof_stage_][0] += t1 - t0;
     prof_[prof_stage_][1] += t2 - t1;
@@ -856,9 +866,11 @@ int BptsEngine::speculate(int32_t cur, int max_new, int K, BptsStats& S, const s
     std::vector<int32_t> props;  // this pass's drafts when a chain already produced them
     std::vector<float> pp;       // their draft top-1 probabilities (draft_tau_ gating)
     bool have = false;
+    long pass_id = 0;
     while (!is_eos(cur)) {
         ++emitted;
         if (!emit(cur) || emitted >= max_new) break;
+        carthage::trace::Range pass_range("bpts.pass");
         const int base = len_;
         int k = std::min(K, std::min(max_new - emitted, max_len_ - len_ - 2));
         if (k <= 0) {
@@ -868,6 +880,8 @@ int BptsEngine::speculate(int32_t cur, int max_new, int K, BptsStats& S, const s
             continue;
         }
         double t = now_ms();
+        const bool had = have;  // this pass's drafts came from the previous pass's chain
+        carthage::trace::Range dr("bpts.draft");
         if (have && (int)props.size() > k) { props.resize(k); pp.resize(k); }
         if (draft_tau_ > 0) {  // gated: stop after a low-confidence draft; verify only what was drafted
             if (!have) {
@@ -892,6 +906,7 @@ int BptsEngine::speculate(int32_t cur, int max_new, int K, BptsStats& S, const s
         const int depth = std::min(pipe_depth_, k + 1);
         const bool pipe = depth > 0 && (int)props.size() == k && base + k + depth < max_len_;
         if (pipe) start_chain(props[k - 1], base + k, base, depth);
+        dr.end();
         S.draft_ms += now_ms() - t;
         std::vector<int32_t> rows{cur};
         rows.insert(rows.end(), props.begin(), props.end());
@@ -899,8 +914,11 @@ int BptsEngine::speculate(int32_t cur, int max_new, int K, BptsStats& S, const s
         t = now_ms();
         cpu_ms_ = 0;
         std::vector<int32_t> am;  // V1: the verifier's argmax per row
-        if (v1_) am = verify_argmax(rows);
-        else { const std::vector<float> lg = verify(rows); for (int r = 0; r <= k; ++r) am.push_back(argmax_row(lg, (size_t)r * V_, V_)); }
+        {
+            carthage::trace::Range vr("bpts.verify");
+            if (v1_) am = verify_argmax(rows);
+            else { const std::vector<float> lg = verify(rows); for (int r = 0; r <= k; ++r) am.push_back(argmax_row(lg, (size_t)r * V_, V_)); }
+        }
         S.verify_ms += now_ms() - t;
         S.verify_cpu_ms += cpu_ms_;
         S.passes += 1;
@@ -911,17 +929,28 @@ int BptsEngine::speculate(int32_t cur, int max_new, int K, BptsStats& S, const s
         len_ = base + 1 + j;
         const int32_t next = am[j];
         have = false;
+        bool hit = false;
         if (pipe) {
             t = now_ms();
+            carthage::trace::Range fr("bpts.chain_finish");  // waits for the chain drafted during the verification
             const std::vector<int32_t> ch = finish_chain();
+            fr.end();
             S.draft_ms += now_ms() - t;
             if (j == k && ch[0] == next && ch.size() > 1) {  // depth 1 only confirms `next`: nothing to reuse
                 props.assign(ch.begin() + 1, ch.end());
                 pp.assign(chain_p_.begin() + 1, chain_p_.end());
                 have = true;
+                hit = true;
                 S.chain_hits += 1;
             }
         }
+        if (carthage::trace::log_on())  // semantics only: durations come from the profiler's timeline (NVTX ranges)
+            carthage::trace::log_line("{\"engine\":\"bpts\",\"pass\":" + std::to_string(pass_id++) + ",\"pos\":" +
+                                      std::to_string(base) + ",\"k\":" + std::to_string(k) + ",\"accepted\":" +
+                                      std::to_string(j) + ",\"from_chain\":" + (had ? "true" : "false") +
+                                      ",\"chain_hit\":" + (hit ? "true" : "false") + ",\"draft\":" +
+                                      carthage::trace::ids(rows.begin() + 1, rows.end()) + ",\"target\":" +
+                                      carthage::trace::ids(am.begin(), am.end()) + "}");
         bool stop = false;
         for (int i = 0; i < j; ++i) {
             if (is_eos(rows[1 + i])) { stop = true; break; }  // rows: props may now hold the next pass

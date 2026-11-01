@@ -121,10 +121,12 @@ build/test_json: native/test_json.cpp native/json.h
 # ROADMAP R2a: the single-slot OpenAI-compatible server without Python (the C++ twin of serving/app.py)
 build/carthage-server: native/server_main.cpp native/textstream.h native/json.h native/capi_dense.cpp native/capi_tokenizer.cpp \
 	native/sampling.h native/tokenizer.h native/chat_template.h native/unicode_tables.h $(ENGINE_SRCS) $(MODEL_KERNELS) \
-	$(NE1_KERNELS) build/cpu_moe_pic.o $(ENGINE_DEPS) | check-arch
+	$(NE1_KERNELS) native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu build/cpu_moe_pic.o build/cpu_residual_pic.o \
+	$(ENGINE_DEPS) | check-arch
 	mkdir -p build
 	$(NATIVE_NVCC) -Xcompiler -fopenmp -o $@ native/server_main.cpp native/capi_dense.cpp native/capi_tokenizer.cpp \
-		$(ENGINE_SRCS) $(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp -lpthread
+		$(ENGINE_SRCS) $(MODEL_KERNELS) $(NE1_KERNELS) native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu \
+		build/cpu_moe_pic.o build/cpu_residual_pic.o -lgomp -lpthread
 
 build/tokenize: native/tokenize_main.cpp native/tokenizer.h native/unicode_tables.h native/json.h
 	mkdir -p build

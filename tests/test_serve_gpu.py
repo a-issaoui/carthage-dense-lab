@@ -146,7 +146,7 @@ def test_native_server_reuse_and_warm_keep_greedy_answers(model, cbin):
     model, cbin = ROOT / model, ROOT / cbin
     turns = ["Name three rivers in Africa.", "Which is the longest?", "Give one fact about it."]
 
-    def chat(flags):
+    def chat(flags, pace=0.6):
         port = free_port()
         p = subprocess.Popen([str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--max-len", "1024",
                               "--insecure-local", "--port", str(port), "--model-id", "qwen3", "--rate-per-minute", "0",
@@ -170,6 +170,7 @@ def test_native_server_reuse_and_warm_keep_greedy_answers(model, cbin):
                 assert r.status_code == 200, r.text
                 answers.append(r.json()["choices"][0]["message"]["content"])
                 msgs.append({"role": "assistant", "content": answers[-1]})
+                time.sleep(pace)  # a human-paced turn: the warm starts after --warm-delay-ms of idle time
             m = httpx.get(url + "/metrics").text
             reused = [float(ln.split()[-1]) for ln in m.splitlines() if ln.startswith("carthage_prompt_reused_tokens_total ")]
             time.sleep(1)  # the last warm finishes before shutdown
@@ -182,7 +183,9 @@ def test_native_server_reuse_and_warm_keep_greedy_answers(model, cbin):
     warm, warm_rows = chat(["--reuse", "64", "--warm"])
     plain, plain_rows = chat(["--reuse", "64"])
     off, off_rows = chat([])
-    assert warm == plain == off
+    tight, tight_rows = chat(["--reuse", "64", "--warm"], pace=0)  # back-to-back turns: the delay skips every warm
+    assert warm == plain == off == tight
+    assert tight_rows == plain_rows, (tight_rows, plain_rows)
     assert off_rows is None and warm_rows is not None and plain_rows is not None and warm_rows > plain_rows, \
         (warm_rows, plain_rows)
 
@@ -219,6 +222,7 @@ def test_native_server_7b_reuse_and_warm_keep_greedy_answers():
                 assert r.status_code == 200, r.text
                 answers.append(r.json()["choices"][0]["message"]["content"])
                 msgs.append({"role": "assistant", "content": answers[-1]})
+                time.sleep(0.6)  # human-paced: the warm starts after --warm-delay-ms of idle time
             refused = httpx.post(url + "/v1/chat/completions", timeout=600,
                                  json={"model": "q7", "messages": msgs[:2], "max_tokens": 4, "top_k": 5,
                                        "repetition_penalty": 1})
