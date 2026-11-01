@@ -1316,3 +1316,17 @@ with no <= 64-row remainder unchanged (same launches; +-3% run drift).
 **7B agent benchmark (results/agent7b_t64): 15.94 / 16.04 s** (from 16.6 with PF-OV, 18.3 CR1, 21.9 whole-chunk
 reuse, 33.7-36.9 this morning before the server OpenMP fix); llama.cpp 43.42 s live: **x2.72; identical request
 sequences 14.39 vs 43.38 s: x3.01**.
+
+## Dense agent head-to-heads on the current server (queue 20, 2026-11-01 14:43, results/agent4), MEASURED
+
+| model | Carthage live | llama.cpp live (fa off / on) | Carthage on llama's requests | llama (fa on) on Carthage's |
+|---|---|---|---|---|
+| 1.5B | 2.69 s (3 / 6) | 7.85 / 6.44 s (2 / 6) | 2.80 s (vs llama's 6.44) | 4.93 s (vs Carthage's 2.69) |
+| 3B | 4.78 s (2 / 6) | 4.85 / 5.96 s (1 / 2 of 6) | 3.41 s (vs 5.96) | 9.62 s (vs 4.78) |
+| 7B (queue 19) | 15.94 s (4 / 6) | - / 43.42 s (4 / 6) | 14.39 s (vs 43.42) | 43.38 s (vs 15.94) |
+On identical request sequences Carthage is x2.3 / x1.8 (1.5B), x1.75 / x2.0 (3B), x3.0 / x2.7 (7B) faster; the 3B
+live loss of the morning (8.14 vs 4.91 s) was the immediate warm, fixed by the warm delay.
+Exactness check of the changed outputs (1.5B 270 -> 266 tokens, 3B 167 -> 168 vs the morning): 0 requests with an
+identical input and a different output (both models); the only divergence is task 2, whose tool output reads
+native/engine_bpts.h, edited today (CR1). Caveat recorded: the agent tasks read the live repository, so a commit that
+edits a file they read changes the prompts; cross-commit comparisons use replays or same-commit pairs.
