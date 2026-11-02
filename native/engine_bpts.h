@@ -98,6 +98,8 @@ class BptsEngine {
     std::vector<std::vector<int32_t>> generate_multi(const std::vector<std::vector<int32_t>>& prompts, int max_new,
                                                      int K, MultiStats* st = nullptr);
     void select_slot(int u);  // the single-sequence API (prefill / verify / generate / stream) acts on slot u
+    void prebuild_draft_graphs();  // X5: every draft graph now (per slot, per batch size), not on first use
+    void set_graph_limit(double mib) { graph_limit_mib_ = mib; }  // X5: the server's VRAM cap for optional graph memory
     // X5 P3 continuous batching: a request joins a slot (prefill of prompt[keep:] on the slot's kept rows; returns its
     // first greedy token), then takes part in rounds: each round drafts per user (an exact copy draft when its context
     // repeats, else batched plane drafts, at most K), one verification pass carries every user's rows, each user
@@ -174,6 +176,11 @@ class BptsEngine {
     int nslots_ = 1, cur_slot_ = 0;
     size_t kv_off_ = 0;                // slot base within each layer's cache (draft attention)
     std::vector<DraftSlot> ds_;
+    bool build_draft_graph();       // the selected slot's single-row draft step (draft_graph_); false: none kept
+    bool build_rows_graph(int M);   // the M-row batched draft step (bgraph_[M]); false: none kept
+    double graph_limit_mib_ = 0;    // X5: a draft graph is kept only while the device stays at or under this (0: no limit)
+    int graph_cooldown_ = 0;        // chains left before a graph that could not be kept is tried again
+    bool prebuilt_ = false;         // prebuild_draft_graphs() ran: no graph is built lazily afterwards
     void save_slot();
     void load_slot(int u);
     // batched drafting (generate_multi): rows of several users in one draft step; per-row slot / token / position /

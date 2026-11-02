@@ -105,6 +105,7 @@ int cbpts_batch_stream(void* e, const int32_t* prompt, int n, int max_new, int K
                        unsigned long long seed, int (*cb)(int32_t, void*), void* user, double* stats, char* err,
                        int errlen);
 int cbpts_set_reuse(void* e, int on);
+int cbpts_set_graph_limit(void* e, double mib);
 int cbpts_vocab(void* e);
 int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, float temperature, float top_p,
                  unsigned long long seed, int (*cb)(int32_t, void*), void* user, double* stats, char* err, int errlen);
@@ -1852,6 +1853,8 @@ int main(int argc, char** argv) {
             // --reuse 64: class-preserving reuse (X5 CR1, tests/test_bpts_reuse_cr1.py: bit-exact to fresh at every
             // tested reuse point); any other non-zero value: whole 256-row chunks
             if (cbpts_set_reuse(b->e, reuse == 64 ? 2 : reuse ? 1 : 0) != 0) fail("engine: set_reuse failed");
+            // X5: the draft graphs built while serving (~4 MiB each, up to 2 per slot) only use what the cap leaves
+            if (vram_cap > 0 && cbpts_set_graph_limit(b->e, vram_cap) != 0) fail("engine: set_graph_limit failed");
             if (reuse) srv->metrics.reused = 0;
             b->max_len = cfg.max_len;
             b->concurrent = bpts_slots;

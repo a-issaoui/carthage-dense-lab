@@ -2,7 +2,8 @@
 device memory; CARTHAGE_DRAFT_GRAPH=0 forces it) launch the same kernels with the same arguments, so the drafts are
 the same bits: the fold of every prefill / verification logits row (CARTHAGE_GATE_DIGEST - the verified rows include the
 drafted tokens), the greedy tokens of a 1-slot and of a 3-slot batched engine (batched draft graphs per batch size) and
-a sampled request's tokens (speculative sampling depends on the drafts) all equal the graph path's. GPU: run under
+a sampled request's tokens (speculative sampling depends on the drafts) all equal the graph path's; graphs built at
+load (CARTHAGE_PREBUILD_GRAPHS=1) equal lazily built ones. GPU: run under
 tools/measuring_lock.py run --."""
 import json
 import os
@@ -36,11 +37,14 @@ print(json.dumps({"batched": res, "sampled": sampled}))
 """
 
 
-def env(graph):
+def env(graph, prebuild=False):
     e = dict(os.environ, CARTHAGE_LO_CACHE_MB="240", CARTHAGE_GATE_DIGEST="1", CARTHAGE_DRAFT_TAU="0.4")
     e.pop("CARTHAGE_DRAFT_GRAPH", None)
+    e.pop("CARTHAGE_PREBUILD_GRAPHS", None)
     if not graph:
         e["CARTHAGE_DRAFT_GRAPH"] = "0"
+    if prebuild:
+        e["CARTHAGE_PREBUILD_GRAPHS"] = "1"
     return e
 
 
@@ -56,9 +60,9 @@ def session(graph):
     return [r["tok"] for r in rows], rows[-1]["logits_fnv64"]
 
 
-def batched(graph):
-    p = subprocess.run([sys.executable, "-c", CHILD, ROOT, CBIN, BATCH], capture_output=True, text=True, env=env(graph),
-                       timeout=1800)
+def batched(graph, prebuild=False):
+    p = subprocess.run([sys.executable, "-c", CHILD, ROOT, CBIN, BATCH], capture_output=True, text=True,
+                       env=env(graph, prebuild), timeout=1800)
     assert p.returncode == 0, p.stderr[-2000:]
     return json.loads(p.stdout.strip().splitlines()[-1])
 
@@ -76,3 +80,8 @@ def test_batched_and_sampled_without_the_graph_equal_the_graph_path():
     a, b = batched(True), batched(False)
     assert all(len(t) == 40 for t in a["batched"]) and len(a["sampled"]) > 0, a
     assert b == a, (a, b)
+
+
+def test_graphs_built_at_load_equal_lazily_built_ones():
+    """CARTHAGE_PREBUILD_GRAPHS=1 (every draft graph at create: per slot, per batch size) - the same captures, earlier."""
+    assert batched(True, prebuild=True) == batched(True)

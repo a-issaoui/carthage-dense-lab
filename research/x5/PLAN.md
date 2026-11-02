@@ -1772,3 +1772,47 @@ the fallback covers the window before it does.
 1,191 passed, 0 failed, 0 errors, 6 skipped (the 4 of before + the 2 opt-in pressure tests); no watchdog kill and no
 GPU contamination during the run. The opt-in pressure tests passed separately on the same tree (2 / 2, liveness rule
 in force).**
+
+## Everything left (2026-11-02, external review: "fix everything left")
+
+**1. The VRAM watchdog race - FIXED on the host (outside the repo).** ~/.local/bin/vram-watchdog.sh read the total, then
+chose its kill target from a second process listing; a culprit that exited in between left a bystander as the
+"largest" (it SIGTERMed a 56 MiB pytest, queue 48). Fix: right before the kill it re-checks the total (still over the
+line), the target (still on the GPU) and its command line (unchanged) - else it logs "cleared before the kill" and kills
+nothing. Original kept as ~/.local/bin/vram-watchdog.sh.bak-2026-11-02; service restarted 21:04:10. Test
+(research/x5/watchdog_race/: a fake nvidia-smi replaying totals and process tables call by call, real `sleep`
+processes as culprit and bystander): A culprit persists - both versions kill it (protection intact); B culprit exits
+between the samples (the observed bug) - ORIGINAL kills the bystander, FIXED kills nobody; C target leaves the GPU
+before the kill and D total falls below the line before the kill - FIXED kills nobody. Live: during the opt-in
+pressure tests the fixed watchdog killed the hog after re-checking (21:54:34, "rechecked 3720MiB").
+**2. Post-load device allocations - measured, bounded (research/x5/post_load_growth.py, MEASURED).** A varied workload
+after load (single, every batch size slots -> 1, a long prompt, a reuse follow-up, a sampled request), twice: with the
+draft graphs off the device grows 0.2 MiB (4 x 1024, 2 x 1024, 1 x 2048, 8 x 512): the draft graphs are the ONLY
+allocations after load (module code / local memory / anything else: none visible at 0.1 s, 1 MiB). With graphs on
+(lazy): +16.2 / 12.2 / 4.2 MiB (4 x 1024 / 2 x 1024 / 1 x 2048) and nothing on the second pass. Built at load
+(CARTHAGE_PREBUILD_GRAPHS=1): +32 / 16 / 4 MiB = 4 MiB per graph exactly, 2 per slot (each slot's solo chain + each
+batch size) - the worst case is twice the 16 MiB reserve at 4 slots (8 x 512 lazily reached exactly 3,400.0): the
+admission reserve did NOT bound the serving footprint of a multi-slot server. FIX (native/engine_bpts.cu, C ABI
+cbpts_set_graph_limit, the server passes its cap): a draft graph is optional memory - built only if the device has
+room for it (used + 4 MiB <= cap, checked BEFORE building: a destroyed graph's memory stays with the process - measured:
+dropping one past a 3,390 cap left the device at 3,392), re-checked after (dropped if over), a failed memory reading
+counts as no room; otherwise the chain launches the same kernels itself (bit-identical: tests/test_bpts_draft_graph.py),
+with a 256-chain cool-down before another attempt; one stderr line. Checked: 8 x 512 with 6.2 MiB of room (cap 3,390,
+reserve 0) peaks at 3,388 (was 3,392 before the pre-check), the line is printed, answers identical to the unlimited
+server's; at the default 3,400 cap the graphs that fit are kept (peak 3,400). Test (default suite):
+test_native_server_draft_graphs_stay_within_the_cap (cap = after-load + 6, reserve 0: peak <= cap, a refusal said,
+greedy single / batched and sampled answers = the unlimited server's). Prebuild stays a research knob (default off:
+it would count the worst case, 32 MiB at 4 slots, against the cap and push the presets out); built at load it equals
+lazy building (tests/test_bpts_draft_graph.py) and turns lazy building off (Codex).
+**3. The Python serving path - admission added (tools/serve.py).** As carthage-server: --vram-cap-mib > VRAM_KILL_MB >
+this GPU's hardware profile > refuse (0 = not enforced), resolved before the load; device memory in use after load
+(nvidia-smi) + --vram-reserve-mib (16) <= cap, else exit 2; one "serve: startup {json}" line on every path (an unreadable
+device or an invalid cap included). Test: test_python_server_vram_admission (profile default serves; a cap below
+after-load + reserve refuses post-load; VRAM_KILL_MB=3400junk refuses at the cap stage; 0 serves unenforced; -1 refuses).
+**4. Research scripts' servers die with them** (setpriv --pdeathsig): a crashed vram_pressure / post_load_growth run had
+left an orphaned 7B on the GPU.
+Codex on 2 and 3: 4 / 4 applied (failed memory reading = no room; prebuild disables lazy building; serve.py's
+unreadable device and invalid cap refuse with the summary and exit 2).
+**Not changed (decisions for the user):** the 16 MiB reserve and the 8 MiB planning margin (with the graphs bounded by
+the cap and nothing else allocated after load, the reserve now only protects headroom; lowering it would admit more);
+prebuilding graphs by default (exact accounting at the cost of the worst case).
