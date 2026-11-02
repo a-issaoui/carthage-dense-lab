@@ -1500,3 +1500,20 @@ Remaining risks: the server does not check slots x max_len x KV against the VRAM
 the PCIe-tier and LO settings are numerics configurations (exact against their own plain verification, different
 references from LO 240): choosing one for a deployment is a user decision; CARTHAGE_BATCH_PIECE trades the decoding
 users' worst stalls for joiners' latency (opt-in).
+
+## VRAM admission control (2026-11-02, external review: the top engineering risk): BUILT
+
+carthage-server measures the device memory in use right after its backend has loaded (every engine allocates its
+buffers at load: KV for slots x max_len, the low-plane cache, the PCIe ring, workspaces) and refuses to serve (exit
+2, a message naming the knobs) when that + a runtime reserve exceeds the cap: --vram-cap-mib N, else VRAM_KILL_MB,
+else not enforced (stated on stderr). The cap is device-wide (the display included), as every benchmark measured it.
+**Reserve, calibrated (research/x5/vram_admission_calib.py, a staggered burst making every batch size 1..slots occur,
+nvidia-smi every 0.2 s):** growth after load (lazy CUDA graphs per batch size) 4 / 8 / 12 / 12 / 12 / 12 MiB for the
+7B at 1 x 2048 LO 240 / 2 x 1024 LO 240 / 4 x 1024 LO 120 / 4 x 1024 LO 240 / 8 x 512 LO 120 / 8 x 512 LO 60 + 14
+streamed; 2 / 4 MiB for the dense 1.5B / 3B at 8,192; default reserve 16 MiB (the measured maximum + one 4 MiB
+granule). After load / peak: 3,380 / 3,384, 3,384 / 3,392, 3,368 / 3,380, **3,502 / 3,514 (now refused at 3,400)**,
+3,384 / 3,396, 3,372 / 3,384; 4 x 4096 LO 0 fails at load on the physical card (rc 2). The harnesses (agent_run.py,
+load_bench.py) default VRAM_KILL_MB to 3,400, so a benchmark can no longer report an over-cap configuration.
+Gate (tests/test_serve_gpu.py::test_native_server_vram_admission): 4 x 1024 LO 240 refused at --vram-cap-mib 3400
+with the message; 4 x 1024 LO 120 admitted and serving. Not modelled: memory other processes take after the check (the
+cap is checked once, at start).

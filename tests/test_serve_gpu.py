@@ -297,6 +297,43 @@ def test_native_server_7b_batched_requests_equal_single_slot():
     assert None not in batched and batched == single, (batched, single)
 
 
+def test_native_server_vram_admission():
+    """X5: carthage-server refuses to serve a configuration whose device memory after load + the runtime reserve exceeds
+    --vram-cap-mib (7B 4 x 1024 slots at LO 240: ~3,500 MiB > 3,400) and serves one that fits (4 x 1024 at LO 120)."""
+    binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
+    model = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"
+    env = dict(os.environ, CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")
+
+    def start(lo):
+        port = free_port()
+        p = subprocess.Popen([str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--bpts", "--max-len", "1024",
+                              "--bpts-slots", "4", "--lo-cache-mb", str(lo), "--vram-cap-mib", "3400", "--insecure-local",
+                              "--port", str(port), "--model-id", "q7", "--rate-per-minute", "0"],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+        return p, f"http://127.0.0.1:{port}"
+
+    p, _ = start(240)
+    out, _ = p.communicate(timeout=300)
+    assert p.returncode == 2 and "VRAM admission refused" in out, out
+    p, url = start(120)
+    try:
+        for _ in range(240):
+            try:
+                if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                assert p.poll() is None, p.communicate()[0]
+                time.sleep(0.5)
+        r = httpx.post(url + "/v1/chat/completions", timeout=600,
+                       json={"model": "q7", "messages": [{"role": "user", "content": "Hi"}], "max_tokens": 4,
+                             "temperature": 0, "repetition_penalty": 1})
+        assert r.status_code == 200, r.text
+    finally:
+        p.terminate()
+        out, _ = p.communicate(timeout=60)
+    assert "VRAM after load" in out and "cap 3400 MiB" in out, out
+
+
 def test_native_server_lookup_keeps_greedy_answers():
     """X5: carthage-server --lookup -16 --lookup-ngram 0 (P1, exact prompt-lookup drafts) answers a copy-heavy greedy
     request exactly as without lookup."""

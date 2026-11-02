@@ -108,7 +108,7 @@ def run_carthage(slots, rates, out, lo=240, max_len=2048, piece=0, stream=0):
             "--max-len", str(max_len), "--lo-cache-mb", str(lo), "--insecure-local", "--port", str(port), "--model-id", "m",
             "--rate-per-minute", "0", "--max-queue", "64"] + (["--bpts-slots", str(slots)] if slots > 1 else []) + \
             (["--bpts-stream-layers", str(stream)] if stream else [])
-    env = dict(os.environ, **agent_run.ENV7, CARTHAGE_BATCH_PIECE=str(piece))
+    env = dict(os.environ, **agent_run.ENV7, CARTHAGE_BATCH_PIECE=str(piece), VRAM_KILL_MB=os.environ.get("VRAM_KILL_MB", "3400"))
     p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, env=env)
     url = f"http://127.0.0.1:{port}"
     try:
