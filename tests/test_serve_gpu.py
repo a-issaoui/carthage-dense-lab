@@ -29,6 +29,13 @@ def free_port():
     return p
 
 
+def startup(out):
+    """carthage-server's one startup summary (X5): the JSON object of its "startup" stderr line."""
+    lines = [ln for ln in out.splitlines() if ln.startswith("carthage-server: startup {")]
+    assert len(lines) == 1, out
+    return json.loads(lines[0].split("startup ", 1)[1])
+
+
 def test_served_greedy_equals_the_engine():
     from runtime.native_tokenizer import NativeTokenizer
     tok = NativeTokenizer(str(MODEL))
@@ -300,9 +307,8 @@ def test_native_server_7b_batched_requests_equal_single_slot():
 def test_native_server_vram_admission():
     """X5: carthage-server refuses to serve when the device memory in use after load + its runtime reserve exceeds
     --vram-cap-mib, and serves when it fits. Device-wide memory (other processes count), so the boundary is taken from
-    the server's own after-load line: a cap 5 MiB below that + reserve refuses, 5 MiB above serves; 7B 4 x 1024 slots
-    at LO 240 (~3,500 MiB on an idle GPU) is refused at the 3,400 MiB comparison cap."""
-    import re
+    the server's own startup summary: a cap 5 MiB below after-load + reserve refuses, 5 MiB above serves; 7B 4 x 1024
+    slots at LO 240 (~3,500 MiB on an idle GPU) is refused at the 3,400 MiB comparison cap."""
     binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
     model = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"
     env = dict(os.environ, CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")
@@ -336,19 +342,183 @@ def test_native_server_vram_admission():
 
     p, _ = start(240, 3400)
     out, _ = p.communicate(timeout=300)
-    assert p.returncode == 2 and "VRAM admission refused" in out, out
-    out = serve_one(*start(120, 0))  # --vram-cap-mib 0: not enforced, the after-load line names the memory in use
-    m = re.search(r"VRAM after load (\d+) MiB in use on the device \+ (\d+) MiB runtime reserve; cap none", out)
-    assert m, out
-    need = int(m.group(1)) + int(m.group(2))
+    su = startup(out)
+    assert p.returncode == 2 and su["stage"] == "post-load" and "VRAM admission refused" in su["reason"], out
+    su = startup(serve_one(*start(120, 0)))  # --vram-cap-mib 0: not enforced, the summary names the memory in use
+    assert su["decision"] == "serving" and su["cap_mib"] == 0 and "not enforced" in su["cap_source"], su
+    need = round(su["device_after_load_mib"] + su["reserve_mib"])
     p, _ = start(120, need - 5)
     out, _ = p.communicate(timeout=300)
-    assert p.returncode == 2 and "VRAM admission refused" in out, out
-    out = serve_one(*start(120, need + 5))
-    assert f"cap {need + 5} MiB" in out, out
+    assert p.returncode == 2 and "VRAM admission refused" in startup(out)["reason"], out
+    su = startup(serve_one(*start(120, need + 5)))
+    assert su["decision"] == "serving" and su["cap_mib"] == need + 5 and su["cap_source"] == "--vram-cap-mib", su
     p, _ = start(240)  # no flag, no VRAM_KILL_MB: the cap of this GPU's hardware profile (enforced by default)
     out, _ = p.communicate(timeout=300)
-    assert "hardware_profiles" in out and p.returncode == 2 and "VRAM admission refused" in out, out
+    su = startup(out)
+    assert p.returncode == 2 and "hardware_profiles" in su["cap_source"] and "VRAM admission refused" in su["reason"], out
+
+
+PLAN_CBIN = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
+
+
+def plan_server(plan, *flags, env_extra=None, binary=None):
+    """carthage-server on the 7B with --plan PLAN (no VRAM_KILL_MB: the cap comes from the hardware profile)."""
+    env = {k: v for k, v in os.environ.items() if k not in ("VRAM_KILL_MB", "CARTHAGE_BATCH_PIECE")}
+    env.update(CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10", **(env_extra or {}))
+    port = free_port()
+    args = [str(binary or ROOT / "build/carthage-server"), "--model-dir", str(ROOT / "models/hf/Qwen2.5-1.5B-Instruct"),
+            "--cbin", str(PLAN_CBIN), "--bpts", "--insecure-local", "--port", str(port), "--model-id", "q7",
+            "--rate-per-minute", "0"] + (["--plan", str(plan)] if plan else []) + list(flags)
+    return subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env), port
+
+
+def write_plan(tmp_path, name, preset="long-smooth", edit=None, args=None):
+    """A plan from tools/serve_plan.py (the launcher's path), optionally edited to make it stale or malformed. A preset
+    is planned for an idle device (--idle-mib 4: the checks under test come before the live-device one; this pytest
+    process may hold a CUDA context of its own, ~60 MiB, from the file's in-process tests); args plan for the live one."""
+    env = dict(os.environ)
+    env.pop("VRAM_KILL_MB", None)
+    out = tmp_path / f"{name}.json"
+    r = subprocess.run([sys.executable, str(ROOT / "tools/serve_plan.py"), "--cbin", str(PLAN_CBIN),
+                        *(args or ["--preset", preset, "--idle-mib", "4"]), "-o", str(out)], env=env, capture_output=True,
+                       text=True)
+    assert r.returncode == 0, r.stderr
+    if edit:
+        d = json.loads(out.read_text())
+        edit(d)
+        out.write_text(json.dumps(d))
+    return out
+
+
+def test_native_server_refuses_stale_or_mismatched_plans_before_load(tmp_path):
+    """X5 plan-to-launch: a plan made for another model header, GPU or cap, a flag or CARTHAGE_BATCH_PIECE that
+    contradicts it, an unenforced cap, a malformed file, or a plan the live device no longer fits is refused before the
+    7B loads, with one startup summary naming the stage and the reason."""
+    def bump(path, value):
+        def f(d):
+            *keys, last = path
+            for k in keys:
+                d = d[k]
+            d[last] = value(d[last]) if callable(value) else value
+        return f
+    cases = [  # (plan edit, flags, env, stage, reason fragment)
+        (bump(["format"], "carthage-serve-plan/0"), [], None, "plan", "not a carthage-serve-plan/1 file"),
+        (bump(["config", "slots"], 99), [], None, "plan", "out of range"),
+        (bump(["model", "header_fnv1a64"], "0" * 16), [], None, "plan", "is not the planned model"),
+        (bump(["model", "bytes"], lambda b: b + 1), [], None, "plan", "is not the planned model"),
+        (None, ["--max-len", "2048"], None, "plan", "--max-len 2048 contradicts the plan's 1024"),
+        (None, ["--bpts-slots", "2"], None, "plan", "--bpts-slots 2 contradicts the plan's 4"),
+        (None, [], {"CARTHAGE_BATCH_PIECE": "128"}, "plan", "CARTHAGE_BATCH_PIECE=128 contradicts the plan's batch_piece 256"),
+        (bump(["gpu_uuid"], "GPU-00000000-0000-0000-0000-000000000000"), [], None, "cap", "made for GPU"),
+        (bump(["cap_mib"], 3600.0), [], None, "cap", "made for a 3600 MiB cap, this server's cap is 3400"),
+        (bump(["cap_mib"], 3400.4), [], None, "cap", "made for a 3400.4 MiB cap, this server's cap is 3400"),
+        (bump(["memory", "margin_mib"], float("inf")), [], None, "plan", "out of range"),
+        (None, [], {"VRAM_KILL_MB": "inf"}, "cap", "VRAM_KILL_MB must be a positive number"),
+        (None, [], {"VRAM_KILL_MB": "3400junk"}, "cap", "VRAM_KILL_MB must be a positive number"),
+        (None, ["--vram-reserve-mib", "0"], None, "plan", "--vram-reserve-mib 0 contradicts the plan's 16"),
+        (None, ["--fake-engine", "hi"], None, "plan", "--plan is for the 7B BPTS engine"),
+        (None, ["--vram-cap-mib", "0"], None, "cap", "--plan needs an enforced cap"),
+        (None, ["--vram-cap-mib", "3500"], None, "cap", "this server's cap is 3500 MiB (--vram-cap-mib)"),
+        (bump(["memory", "pred_engine_mib"], 3390.0), [], None, "pre-load", "the plan no longer fits the live device"),
+    ]
+    for i, (edit, flags, env, stage, why) in enumerate(cases):
+        p, _ = plan_server(write_plan(tmp_path, f"c{i}", edit=edit), *flags, env_extra=env)
+        out, _ = p.communicate(timeout=120)
+        su = startup(out)
+        assert p.returncode == 2 and su["decision"] == "refused" and su["stage"] == stage and why in su["reason"], (i, out)
+        assert su["device_after_load_mib"] is None, (i, su)  # refused before the engine loaded
+    p, _ = plan_server(tmp_path / "missing.json")
+    out, _ = p.communicate(timeout=120)
+    assert p.returncode == 2 and "cannot read the file" in startup(out)["reason"], out
+    p, _ = plan_server(None, "--plan", "")  # an empty path (an unset shell variable) is not "no plan"
+    out, _ = p.communicate(timeout=120)
+    assert p.returncode == 2 and "--plan: an empty path" in out and "startup {" not in out, out
+
+
+def test_native_server_engine_load_failure_reports_the_summary(tmp_path):
+    """X5: an engine that fails to load after admission started (here a dense .cbin given to --bpts), or a tokenizer
+    that does not parse, is refused with the one startup summary (stage load / tokenizer), like every other refusal."""
+    env = {k: v for k, v in os.environ.items() if k != "VRAM_KILL_MB"}
+    r = subprocess.run([str(ROOT / "build/carthage-server"), "--model-dir", str(ROOT / "models/hf/Qwen2.5-1.5B-Instruct"),
+                        "--cbin", str(ROOT / "models/cbin/qwen2.5-1.5b-m0.cbin"), "--bpts", "--insecure-local", "--port",
+                        str(free_port()), "--vram-cap-mib", "3400"], capture_output=True, text=True, env=env, timeout=300)
+    su = startup(r.stderr)
+    assert r.returncode == 2 and su["stage"] == "load" and su["reason"].startswith("engine: "), r.stderr
+    assert su["cap_mib"] == 3400 and su["device_before_load_mib"] is not None and su["device_after_load_mib"] is None
+    import shutil
+    bad = tmp_path / "model"  # a model directory whose tokenizer does not parse
+    bad.mkdir()
+    shutil.copy2(ROOT / "models/hf/Qwen2.5-1.5B-Instruct/generation_config.json", bad)
+    (bad / "tokenizer.json").write_text("{")
+    r = subprocess.run([str(ROOT / "build/carthage-server"), "--model-dir", str(bad), "--cbin", str(PLAN_CBIN), "--bpts",
+                        "--insecure-local", "--port", str(free_port()), "--vram-cap-mib", "3400"], capture_output=True,
+                       text=True, env=env, timeout=300)
+    su = startup(r.stderr)
+    assert r.returncode == 2 and su["stage"] == "tokenizer" and su["reason"].startswith("tokenizer: "), r.stderr
+    assert su["cap_mib"] is None and su["device_before_load_mib"] is None, su  # refused before the cap and the GPU
+
+
+def test_native_server_no_cap_fails_closed(tmp_path):
+    """X5: with no --vram-cap-mib, no VRAM_KILL_MB and no hardware profile for this GPU (a copy of the server whose tree
+    has none), the server refuses to start before loading, with or without a plan."""
+    import shutil
+    (tmp_path / "build").mkdir()
+    binary = tmp_path / "build/carthage-server"
+    shutil.copy2(ROOT / "build/carthage-server", binary)
+    for plan in (None, write_plan(tmp_path, "general", preset="general")):
+        p, _ = plan_server(plan, binary=binary)
+        out, _ = p.communicate(timeout=120)
+        su = startup(out)
+        assert p.returncode == 2 and su["stage"] == "cap" and "no cap for this GPU" in su["reason"], out
+        assert su["cap_mib"] is None and su["device_before_load_mib"] is None, su
+    # a profile for this GPU whose cap is 0 is skipped (said), never read as "unenforced"
+    prof = json.loads((ROOT / "tools/hardware_profiles/gtx1650_i7-10750H.v2.json").read_text())
+    prof["policy"]["vram_cap_bytes"] = 0
+    (tmp_path / "tools/hardware_profiles").mkdir(parents=True)
+    (tmp_path / "tools/hardware_profiles/zero.v2.json").write_text(json.dumps(prof))
+    p, _ = plan_server(None, binary=binary)
+    out, _ = p.communicate(timeout=120)
+    assert p.returncode == 2 and "no cap for this GPU" in startup(out)["reason"], out
+    assert "skipping hardware profile zero.v2.json: vram_cap_bytes not positive" in out, out
+
+
+def test_native_server_serves_a_plan_and_refuses_a_stale_prediction(tmp_path):
+    """X5 plan-to-launch: a budget plan for the live device (tools/serve_plan.py --max-len 1024 --slots auto
+    --batch-piece 256) starts the server with its slots, context, LO cache and prefill piece (a flag repeating a planned
+    value is accepted), the summary's measured engine allocation is within the plan's margin of the prediction, and a
+    request is served; the same plan with a prediction 50 MiB below the engine's real allocation is refused after load
+    (the VRAM model no longer mirroring the build)."""
+    args = ["--max-len", "1024", "--slots", "auto", "--batch-piece", "256"]
+    plan = write_plan(tmp_path, "smooth", args=args)
+    slots = json.loads(plan.read_text())["config"]["slots"]
+    p, port = plan_server(plan, "--max-len", "1024")
+    try:
+        url = f"http://127.0.0.1:{port}"
+        for _ in range(240):
+            try:
+                if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                assert p.poll() is None, p.communicate()[0]
+                time.sleep(0.5)
+        r = httpx.post(url + "/v1/chat/completions", timeout=600,
+                       json={"model": "q7", "messages": [{"role": "user", "content": "Hi"}], "max_tokens": 4,
+                             "temperature": 0, "repetition_penalty": 1})
+        assert r.status_code == 200, r.text
+    finally:
+        p.terminate()
+        out, _ = p.communicate(timeout=60)
+    su = startup(out)
+    assert su["decision"] == "serving" and su["preset"] is None and "hardware_profiles" in su["cap_source"], su
+    assert (su["slots"], su["max_len"], su["lo_cache_mb"], su["stream_layers"], su["batch_piece"]) == (slots, 1024, 120, 0, 256)
+    assert slots >= 2, su  # 4 on an idle device; fewer beside a CUDA context this process holds
+    assert abs(su["engine_measured_mib"] - su["engine_predicted_mib"]) <= su["margin_mib"], su
+    assert su["device_after_load_mib"] + su["reserve_mib"] <= su["cap_mib"], su
+    p, _ = plan_server(write_plan(tmp_path, "low", args=args, edit=lambda d: d["memory"].update(
+        pred_engine_mib=d["memory"]["pred_engine_mib"] - 50)))
+    out, _ = p.communicate(timeout=300)
+    su = startup(out)
+    assert p.returncode == 2 and su["stage"] == "post-load" and "stale plan: the engine allocated" in su["reason"], out
 
 
 def test_native_server_lookup_keeps_greedy_answers():

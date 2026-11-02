@@ -1616,3 +1616,66 @@ the queue order; reordering shifts TTFT without shortening the work. Code and kn
 - long-input median latency: 2 x 1024 (agent_long latency p50 12.4 s vs 13.8).
 tools/vram_model_bpts.py --plan gives the slot count for another context length / LO / cap.
 **Final suite on the final build (after default enforcement + the planner, 2026-11-02): 1,143 passed, 0 failed, 0 errors, 4 skipped (results/q44_suite).**
+
+## Plan-to-launch (2026-11-02, external review): the server consumes the plan and re-validates it live
+
+**Launcher path:** tools/serve_plan.py writes a plan file (format carthage-serve-plan/1) from a measured preset
+(single 1 x 2048 / chat 5 x 512 / general 4 x 1024 / long-smooth 4 x 1024 + piece 256 / long-median 2 x 1024, all LO 120,
+no streamed layers: ONE numerics mode, answers independent of the preset) or from the budget (--max-len N --slots
+auto: the planner's largest fitting slot count; LO and streamed layers are inputs, never changed to fit). Rule:
+predicted process + idle + reserve 16 + margin 8 <= cap; a plan that does not fit is not written. The plan records the
+model identity (file size + FNV-1a 64 of the header, the only part the VRAM model reads), GPU UUID, cap + source, the
+configuration, the predicted engine allocation, margin and reserve. `carthage-server --plan FILE` applies it (a flag may
+repeat a planned value, never contradict it; CARTHAGE_BATCH_PIECE likewise) and refuses, exit 2: malformed / out of
+range / non-finite plan; another model header or size; a contradicting flag, env piece or reserve; another GPU; a
+resolved cap (flag > VRAM_KILL_MB > profile > refuse) not exactly the plan's, or 0; BEFORE load device used + predicted +
+reserve + margin > cap (no 30 s load to refuse); a failed engine load; AFTER load used + reserve > cap, the model file
+changed during load, or the engine's measured allocation (after - before load) > predicted + margin (the VRAM model no
+longer mirrors the build: fail closed). Cap resolution moved before the load (the no-cap refusal costs no load).
+**One startup summary:** every GPU start prints exactly one `carthage-server: startup {json}` line: decision, stage
+(plan / tokenizer / cap / pre-load / load / post-load), reason, plan + preset, GPU UUID, cap + source, slots, max_len, LO,
+streamed layers, piece, device MiB before / after load, engine measured / predicted, margin, reserve (replaces the
+"VRAM after load" line; research/x5/vram_admission_calib.py reads the summary).
+**What the live check found - VRAM model v1 was right for the wrong reason (MEASURED):** the chat preset (7 x 512) was
+refused after load: engine 3,326 MiB vs predicted 3,316 (+10 > the 8 margin). Allocation probe (research/x5/
+alloc_probe.cu, results/alloc_probe_2026-11-02.txt): < 2 MiB allocations are FIRST-FIT into shared 2 MiB chunks at
+512 B granularity in allocation order and never span chunks (56 x 448 KiB = 28 MiB, not v1's pooled 24.5), >= 2 MiB get
+their own 2 MiB multiples. v2 = that rule in the engine's allocation order: replaying the modelled sequence on the GPU
+(alloc_replay.cu) reproduces it to the MiB group by group (7 x 512 3,312 / 4 x 1024 3,296 / 8 x 512 LO 60 + 14 str.
+3,306). The server's measured engine allocation is then 14.0 MiB above the replay in all four loads (slots 4 / 7 / 8,
+512 / 1024, LO 60 / 120, 0 / 14 streamed, lazy and EAGER module loading - EAGER moves 10 MiB into the context, not the
+engine): 2 MiB is the host buffer's cudaHostRegister (probed), 12 MiB not attributed to one call. v2 adds it as a measured
+fixed term (ENGINE_INIT_MIB, with provenance; the post-load check refuses a drift). v1 matched its six rows because it
+over-counted chunks about as much as it left out the 14 MiB. Now all seven rows within 0.1 MiB (the streamed row's old
+3,372 re-measures 3,377.8). Consequences: at 3,400 MiB the 512-position frontier drops (LO 120: 7 -> 5 slots; LO 0:
+12 -> 10; 1024+ unchanged): 5..8 slots at 512 cost the same KV (4 MiB chunks per layer) and 7 / 8 x 512 fit the cap only
+inside the planning margin (after load + reserve = 3,399.8). runtime/native_bpts.check_vram (1 slot) is 2 MiB stricter
+(v1 was 2.1 MiB low on 1 x 2048 LO 240).
+**chat preset re-sized and measured (queue 45, chat trace, A B B A, LO 120):** 5 x 512 vs 7 x 512: aggregate 33.30 / 33.27
+vs 33.28 / 33.25 tok/s, TTFT p95 0.66 / 0.71 vs 0.71 / 0.71 s, latency p50 4.45 / 4.34 vs 4.33 / 4.33 s, gap p99 362 / 360
+vs 360 / 363 ms, peak 3,386 vs 3,396 MiB: indistinguishable (24 requests at 1 req/s rarely hold more than 5 at once).
+Answers identical across the 4 runs and queue 42's 12 chat runs (P1-P6).
+**Codex red-team:** r1 7 / 7 applied (P0 -o naming the model overwrote it; empty --plan disabled the checks; engine
+load failure without a summary; VRAM_KILL_MB=inf; 0.5 MiB cap tolerance -> exact; CUDA_VISIBLE_DEVICES in the planner;
+empty VRAM_KILL_MB resolved differently in Python / C++); r2 7 / 7 applied (atomic plan write - a link planted at -o is
+replaced, never truncated; the reserve is part of the plan; --plan without --bpts and tokenizer / set_reuse / lookup
+failures through the summary; VRAM_KILL_MB parsed strictly; a profile cap of 0 skipped, never "unenforced"; the model
+header re-checked after load). Not closed: a model file swapped and swapped back during load (operator-controlled path).
+Tests: tests/test_serve_plan.py (CPU 12), tests/test_vram_plan.py (CPU 37: 25 probe rows, 3 replays, 7 measured rows,
+planner), tests/test_serve_gpu.py: stale / mismatched plans refused before load (20 cases), no-cap fail-closed via a copy
+of the server with no profile (and a zero-cap profile), load / tokenizer failure summaries, a preset plan served with
+measured within margin of predicted, a 50 MiB-low prediction refused after load, the admission test on the summary.
+Forensics note: the 11 partial logs of queue 45's stopped suite (early CPU-only files, superseded by queue 46) were
+deleted by mistake; queue 45's queue log and its trace / plan-test results are kept.
+**Remaining risks:** the plan is checked at startup only (device memory taken by another process after start is the
+16 MiB reserve's and the watchdog's business); ENGINE_INIT_MIB is measured for this model / GPU / driver - another one
+fails closed at the post-load check until re-measured; presets are measured at 3,400 MiB on these traces, not SLO
+guarantees (p99 gaps are trace- and load-dependent); the Python serving path still has only check_vram (1 slot).
+**Suite (queue 46, final code; results/q46_suite): 1,185 passed, 3 failed, 0 errors, 4 skipped.** The 3 failures were
+this cycle's own server-plan tests (tests/test_serve_gpu.py): inside the file, an earlier in-process test leaves the
+pytest process holding a CUDA context (62 MiB in use on the device, reproduced), so serve_plan.py - planning for the live
+device - correctly refused every preset (4 x 1024 needs 3,449.9 MiB) - the live check working, the tests assuming an
+idle device. Fixed in the tests only (presets planned for an idle device where the checks under test precede the
+live one; the served plan made for the live device with --slots auto + piece 256); tests/test_serve_gpu.py then 12 / 12
+in the suite's one-process-per-file conditions, also on the final binary (rebuilt after a header-comment edit: -lineinfo
+only). No code under test changed after the suite, so every other file's result stands: 1,188 passed, 0 failed, 4 skipped.

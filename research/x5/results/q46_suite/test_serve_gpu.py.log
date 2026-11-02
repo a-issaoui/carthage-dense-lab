@@ -1,0 +1,320 @@
+.......F.FF.                                                             [100%]
+=================================== FAILURES ===================================
+_______ test_native_server_refuses_stale_or_mismatched_plans_before_load _______
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-3534/test_native_server_refuses_sta0')
+
+    def test_native_server_refuses_stale_or_mismatched_plans_before_load(tmp_path):
+        """X5 plan-to-launch: a plan made for another model header, GPU or cap, a flag or CARTHAGE_BATCH_PIECE that
+        contradicts it, an unenforced cap, a malformed file, or a plan the live device no longer fits is refused before the
+        7B loads, with one startup summary naming the stage and the reason."""
+        def bump(path, value):
+            def f(d):
+                *keys, last = path
+                for k in keys:
+                    d = d[k]
+                d[last] = value(d[last]) if callable(value) else value
+            return f
+        cases = [  # (plan edit, flags, env, stage, reason fragment)
+            (bump(["format"], "carthage-serve-plan/0"), [], None, "plan", "not a carthage-serve-plan/1 file"),
+            (bump(["config", "slots"], 99), [], None, "plan", "out of range"),
+            (bump(["model", "header_fnv1a64"], "0" * 16), [], None, "plan", "is not the planned model"),
+            (bump(["model", "bytes"], lambda b: b + 1), [], None, "plan", "is not the planned model"),
+            (None, ["--max-len", "2048"], None, "plan", "--max-len 2048 contradicts the plan's 1024"),
+            (None, ["--bpts-slots", "2"], None, "plan", "--bpts-slots 2 contradicts the plan's 4"),
+            (None, [], {"CARTHAGE_BATCH_PIECE": "128"}, "plan", "CARTHAGE_BATCH_PIECE=128 contradicts the plan's batch_piece 256"),
+            (bump(["gpu_uuid"], "GPU-00000000-0000-0000-0000-000000000000"), [], None, "cap", "made for GPU"),
+            (bump(["cap_mib"], 3600.0), [], None, "cap", "made for a 3600 MiB cap, this server's cap is 3400"),
+            (bump(["cap_mib"], 3400.4), [], None, "cap", "made for a 3400.4 MiB cap, this server's cap is 3400"),
+            (bump(["memory", "margin_mib"], float("inf")), [], None, "plan", "out of range"),
+            (None, [], {"VRAM_KILL_MB": "inf"}, "cap", "VRAM_KILL_MB must be a positive number"),
+            (None, [], {"VRAM_KILL_MB": "3400junk"}, "cap", "VRAM_KILL_MB must be a positive number"),
+            (None, ["--vram-reserve-mib", "0"], None, "plan", "--vram-reserve-mib 0 contradicts the plan's 16"),
+            (None, ["--fake-engine", "hi"], None, "plan", "--plan is for the 7B BPTS engine"),
+            (None, ["--vram-cap-mib", "0"], None, "cap", "--plan needs an enforced cap"),
+            (None, ["--vram-cap-mib", "3500"], None, "cap", "this server's cap is 3500 MiB (--vram-cap-mib)"),
+            (bump(["memory", "pred_engine_mib"], 3390.0), [], None, "pre-load", "the plan no longer fits the live device"),
+        ]
+        for i, (edit, flags, env, stage, why) in enumerate(cases):
+>           p, _ = plan_server(write_plan(tmp_path, f"c{i}", edit=edit), *flags, env_extra=env)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_serve_gpu.py:421: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_serve_gpu.py:380: in write_plan
+    subprocess.run([sys.executable, str(ROOT / "tools/serve_plan.py"), "--cbin", str(PLAN_CBIN), "--preset", preset, "-o",
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+input = None, capture_output = True, timeout = None, check = True
+popenargs = (['/usr/bin/python3', '/home/anarchy/Dev/nvidia/tools/serve_plan.py', '--cbin', '/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had.cbin', '--preset', 'long-smooth', ...],)
+kwargs = {'env': {'AI_AGENT': 'claude-code_2-1-314_agent', 'BASH_ENV': '/usr/share/lmod/lmod/init/bash', 'BASH_FUNC_ml%%': '() ...od_sh_dbg;\n fi;\n unset __lmod_sh_dbg;\n return $__lmod_my_status\n}', ...}, 'stderr': -1, 'stdout': -1, 'text': True}
+process = <Popen: returncode: 1 args: ['/usr/bin/python3', '/home/anarchy/Dev/nvidia/t...>
+stdout = ''
+stderr = '4 x 1024 at LO 120 / 0 streamed needs 3449.9 MiB (prediction 3363.9 + idle 62 + reserve 16 + margin 8) > the 3400 MiB cap\n'
+retcode = 1
+
+    def run(*popenargs,
+            input=None, capture_output=False, timeout=None, check=False, **kwargs):
+        """Run command with arguments and return a CompletedProcess instance.
+    
+        The returned instance will have attributes args, returncode, stdout and
+        stderr. By default, stdout and stderr are not captured, and those attributes
+        will be None. Pass stdout=PIPE and/or stderr=PIPE in order to capture them,
+        or pass capture_output=True to capture both.
+    
+        If check is True and the exit code was non-zero, it raises a
+        CalledProcessError. The CalledProcessError object will have the return code
+        in the returncode attribute, and output & stderr attributes if those streams
+        were captured.
+    
+        If timeout (seconds) is given and the process takes too long,
+         a TimeoutExpired exception will be raised.
+    
+        There is an optional argument "input", allowing you to
+        pass bytes or a string to the subprocess's stdin.  If you use this argument
+        you may not also use the Popen constructor's "stdin" argument, as
+        it will be used internally.
+    
+        By default, all communication is in bytes, and therefore any "input" should
+        be bytes, and the stdout and stderr will be bytes. If in text mode, any
+        "input" should be a string, and stdout and stderr will be strings decoded
+        according to locale encoding, or by "encoding" if set. Text mode is
+        triggered by setting any of text, encoding, errors or universal_newlines.
+    
+        The other arguments are the same as for the Popen constructor.
+        """
+        if input is not None:
+            if kwargs.get('stdin') is not None:
+                raise ValueError('stdin and input arguments may not both be used.')
+            kwargs['stdin'] = PIPE
+    
+        if capture_output:
+            if kwargs.get('stdout') is not None or kwargs.get('stderr') is not None:
+                raise ValueError('stdout and stderr arguments may not be used '
+                                 'with capture_output.')
+            kwargs['stdout'] = PIPE
+            kwargs['stderr'] = PIPE
+    
+        with Popen(*popenargs, **kwargs) as process:
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+>               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['/usr/bin/python3', '/home/anarchy/Dev/nvidia/tools/serve_plan.py', '--cbin', '/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had.cbin', '--preset', 'long-smooth', '-o', '/tmp/pytest-of-anarchy/pytest-3534/test_native_server_refuses_sta0/c0.json']' returned non-zero exit status 1.
+
+/usr/lib64/python3.12/subprocess.py:571: CalledProcessError
+____________________ test_native_server_no_cap_fails_closed ____________________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-3534/test_native_server_no_cap_fail0')
+
+    def test_native_server_no_cap_fails_closed(tmp_path):
+        """X5: with no --vram-cap-mib, no VRAM_KILL_MB and no hardware profile for this GPU (a copy of the server whose tree
+        has none), the server refuses to start before loading, with or without a plan."""
+        import shutil
+        (tmp_path / "build").mkdir()
+        binary = tmp_path / "build/carthage-server"
+        shutil.copy2(ROOT / "build/carthage-server", binary)
+>       for plan in (None, write_plan(tmp_path, "general", preset="general")):
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_serve_gpu.py:464: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_serve_gpu.py:380: in write_plan
+    subprocess.run([sys.executable, str(ROOT / "tools/serve_plan.py"), "--cbin", str(PLAN_CBIN), "--preset", preset, "-o",
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+input = None, capture_output = True, timeout = None, check = True
+popenargs = (['/usr/bin/python3', '/home/anarchy/Dev/nvidia/tools/serve_plan.py', '--cbin', '/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had.cbin', '--preset', 'general', ...],)
+kwargs = {'env': {'AI_AGENT': 'claude-code_2-1-314_agent', 'BASH_ENV': '/usr/share/lmod/lmod/init/bash', 'BASH_FUNC_ml%%': '() ...od_sh_dbg;\n fi;\n unset __lmod_sh_dbg;\n return $__lmod_my_status\n}', ...}, 'stderr': -1, 'stdout': -1, 'text': True}
+process = <Popen: returncode: 1 args: ['/usr/bin/python3', '/home/anarchy/Dev/nvidia/t...>
+stdout = ''
+stderr = '4 x 1024 at LO 120 / 0 streamed needs 3449.9 MiB (prediction 3363.9 + idle 62 + reserve 16 + margin 8) > the 3400 MiB cap\n'
+retcode = 1
+
+    def run(*popenargs,
+            input=None, capture_output=False, timeout=None, check=False, **kwargs):
+        """Run command with arguments and return a CompletedProcess instance.
+    
+        The returned instance will have attributes args, returncode, stdout and
+        stderr. By default, stdout and stderr are not captured, and those attributes
+        will be None. Pass stdout=PIPE and/or stderr=PIPE in order to capture them,
+        or pass capture_output=True to capture both.
+    
+        If check is True and the exit code was non-zero, it raises a
+        CalledProcessError. The CalledProcessError object will have the return code
+        in the returncode attribute, and output & stderr attributes if those streams
+        were captured.
+    
+        If timeout (seconds) is given and the process takes too long,
+         a TimeoutExpired exception will be raised.
+    
+        There is an optional argument "input", allowing you to
+        pass bytes or a string to the subprocess's stdin.  If you use this argument
+        you may not also use the Popen constructor's "stdin" argument, as
+        it will be used internally.
+    
+        By default, all communication is in bytes, and therefore any "input" should
+        be bytes, and the stdout and stderr will be bytes. If in text mode, any
+        "input" should be a string, and stdout and stderr will be strings decoded
+        according to locale encoding, or by "encoding" if set. Text mode is
+        triggered by setting any of text, encoding, errors or universal_newlines.
+    
+        The other arguments are the same as for the Popen constructor.
+        """
+        if input is not None:
+            if kwargs.get('stdin') is not None:
+                raise ValueError('stdin and input arguments may not both be used.')
+            kwargs['stdin'] = PIPE
+    
+        if capture_output:
+            if kwargs.get('stdout') is not None or kwargs.get('stderr') is not None:
+                raise ValueError('stdout and stderr arguments may not be used '
+                                 'with capture_output.')
+            kwargs['stdout'] = PIPE
+            kwargs['stderr'] = PIPE
+    
+        with Popen(*popenargs, **kwargs) as process:
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+>               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['/usr/bin/python3', '/home/anarchy/Dev/nvidia/tools/serve_plan.py', '--cbin', '/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had.cbin', '--preset', 'general', '-o', '/tmp/pytest-of-anarchy/pytest-3534/test_native_server_no_cap_fail0/general.json']' returned non-zero exit status 1.
+
+/usr/lib64/python3.12/subprocess.py:571: CalledProcessError
+_______ test_native_server_serves_a_plan_and_refuses_a_stale_prediction ________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-3534/test_native_server_serves_a_pl0')
+
+    def test_native_server_serves_a_plan_and_refuses_a_stale_prediction(tmp_path):
+        """X5 plan-to-launch: the long-smooth preset's plan (tools/serve_plan.py) starts the server with its slots, context,
+        LO cache and prefill piece (a flag repeating a planned value is accepted), the summary's measured engine allocation is
+        within the plan's margin of the prediction, and a request is served; the same plan with a prediction 50 MiB below
+        the engine's real allocation is refused after load (the VRAM model no longer mirroring the build)."""
+>       p, port = plan_server(write_plan(tmp_path, "smooth"), "--max-len", "1024")
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_serve_gpu.py:486: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_serve_gpu.py:380: in write_plan
+    subprocess.run([sys.executable, str(ROOT / "tools/serve_plan.py"), "--cbin", str(PLAN_CBIN), "--preset", preset, "-o",
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+input = None, capture_output = True, timeout = None, check = True
+popenargs = (['/usr/bin/python3', '/home/anarchy/Dev/nvidia/tools/serve_plan.py', '--cbin', '/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had.cbin', '--preset', 'long-smooth', ...],)
+kwargs = {'env': {'AI_AGENT': 'claude-code_2-1-314_agent', 'BASH_ENV': '/usr/share/lmod/lmod/init/bash', 'BASH_FUNC_ml%%': '() ...od_sh_dbg;\n fi;\n unset __lmod_sh_dbg;\n return $__lmod_my_status\n}', ...}, 'stderr': -1, 'stdout': -1, 'text': True}
+process = <Popen: returncode: 1 args: ['/usr/bin/python3', '/home/anarchy/Dev/nvidia/t...>
+stdout = ''
+stderr = '4 x 1024 at LO 120 / 0 streamed needs 3449.9 MiB (prediction 3363.9 + idle 62 + reserve 16 + margin 8) > the 3400 MiB cap\n'
+retcode = 1
+
+    def run(*popenargs,
+            input=None, capture_output=False, timeout=None, check=False, **kwargs):
+        """Run command with arguments and return a CompletedProcess instance.
+    
+        The returned instance will have attributes args, returncode, stdout and
+        stderr. By default, stdout and stderr are not captured, and those attributes
+        will be None. Pass stdout=PIPE and/or stderr=PIPE in order to capture them,
+        or pass capture_output=True to capture both.
+    
+        If check is True and the exit code was non-zero, it raises a
+        CalledProcessError. The CalledProcessError object will have the return code
+        in the returncode attribute, and output & stderr attributes if those streams
+        were captured.
+    
+        If timeout (seconds) is given and the process takes too long,
+         a TimeoutExpired exception will be raised.
+    
+        There is an optional argument "input", allowing you to
+        pass bytes or a string to the subprocess's stdin.  If you use this argument
+        you may not also use the Popen constructor's "stdin" argument, as
+        it will be used internally.
+    
+        By default, all communication is in bytes, and therefore any "input" should
+        be bytes, and the stdout and stderr will be bytes. If in text mode, any
+        "input" should be a string, and stdout and stderr will be strings decoded
+        according to locale encoding, or by "encoding" if set. Text mode is
+        triggered by setting any of text, encoding, errors or universal_newlines.
+    
+        The other arguments are the same as for the Popen constructor.
+        """
+        if input is not None:
+            if kwargs.get('stdin') is not None:
+                raise ValueError('stdin and input arguments may not both be used.')
+            kwargs['stdin'] = PIPE
+    
+        if capture_output:
+            if kwargs.get('stdout') is not None or kwargs.get('stderr') is not None:
+                raise ValueError('stdout and stderr arguments may not be used '
+                                 'with capture_output.')
+            kwargs['stdout'] = PIPE
+            kwargs['stderr'] = PIPE
+    
+        with Popen(*popenargs, **kwargs) as process:
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+>               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['/usr/bin/python3', '/home/anarchy/Dev/nvidia/tools/serve_plan.py', '--cbin', '/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had.cbin', '--preset', 'long-smooth', '-o', '/tmp/pytest-of-anarchy/pytest-3534/test_native_server_serves_a_pl0/smooth.json']' returned non-zero exit status 1.
+
+/usr/lib64/python3.12/subprocess.py:571: CalledProcessError
+3 failed, 9 passed in 138.80s (0:02:18)
