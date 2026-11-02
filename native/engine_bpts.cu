@@ -49,6 +49,8 @@ void launch_gemv4_planes(const int32_t* a, const float* xs, const int32_t* asum,
 void launch_rebuild_w4(const uint32_t* plane, const uint8_t* lo_lut, const uint32_t* lo_w, uint32_t* w4, int N, int K,
                        cudaStream_t st);
 void launch_bpts_combine(const float* yhi, const float* ylo, const __half* bias, __half* y, int M, int N, cudaStream_t st);
+void launch_ger(const uint8_t* lut, const int32_t* a, const float* xs, const __half* scales, float* y, int M, int N,
+                int K, cudaStream_t st);
 void launch_lo_lut_to_words(const uint8_t* lut, uint32_t* w, int N, int K, cudaStream_t st);
 void launch_embed_host(const __half* emb, const int32_t* tok, __half* x, int H, cudaStream_t st);
 void launch_embed_host_rows(const __half* emb, const int32_t* tok, __half* x, int M, int H, cudaStream_t st);
@@ -373,6 +375,10 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
         al((void**)&vam_out_, MAXR * 4); al((void**)&vam_pv_, MAXR * 64 * 4); al((void**)&vam_pi_, MAXR * 64 * 4);
         CK(cudaMallocHost(&vam_host_, MAXR * 4)); pinned_allocs_.push_back(vam_host_);  // freed in release()
     }
+    // X5 GER (streamed layers computed as CPU-residual layers; CARTHAGE_GER=0: the full W4 GEMV, A/B): its output
+    // buffers LAST, only for a streaming-capable run (allocated when set_stream_layers first streams)
+    const char* ge = getenv("CARTHAGE_GER");
+    ger_ = !(ge && ge[0] == '0');
     // PF-OV staging LAST as well (the other allocations keep their order)
     const char* po = getenv("CARTHAGE_PF_OVERLAP");
     pf_ov_ = !(po && po[0] == '0');
@@ -399,6 +405,8 @@ int BptsEngine::set_stream_layers(int n) {
         stream_idx_[li] = (int)stream_order_.size();
         stream_order_.push_back(li);
     }
+    if (n > 0 && ger_ && !gylo_[0])
+        for (float*& g : gylo_) CK(cudaMalloc(&g, (size_t)MAXR * I_ * 4));  // GER outputs (freed in release())
     for (auto*& r : ring_) {
         if (n > 0 && !r) CK(cudaMalloc(&r, layer_lo_bytes_));
         if (n == 0 && r) { cudaFree(r); r = nullptr; }
@@ -444,6 +452,7 @@ void BptsEngine::release() {
     dev_allocs_.clear();
     pinned_allocs_.clear();
     for (auto*& r : ring_) { if (r) cudaFree(r); r = nullptr; }
+    for (float*& g : gylo_) { if (g) cudaFree(g); g = nullptr; }
     if (host_registered_) cudaHostUnregister(host_.data());
     host_registered_ = false;
     for (cudaEvent_t* e : {&ev_quant_, &ev_ready_[0], &ev_ready_[1], &ev_free_[0], &ev_free_[1], &pf_ready_[0], &pf_ready_[1],
@@ -507,6 +516,17 @@ void BptsEngine::split_linears(const __half* x_in, int S, int K, const BLinear* 
         for (int i = 0; i < n; ++i)
             launch_gemv4_planes(qa_, qxs_, qasum_, lin[i]->hi, lin[i]->lo_gpu, lin[i]->scales, lin[i]->offsets,
                                 lin[i]->bias, outs[i], S, lin[i]->n, K, lin[i]->group, st_);
+        return;
+    }
+    if (cur_ring_ && ger_) {  // X5 GER: a streamed layer computes exactly what the CPU path does (the same gemv3 on the
+        // high planes, the CPU residual's arithmetic on the GPU, the same combine): bit-identical to a CPU-residual layer
+        launch_quantize_per_token_rot(x_in, qa_, qxs_, qasum_, S, K, hadamard_, st_);
+        for (int i = 0; i < n; ++i) {
+            launch_gemv3(false, qa_, qxs_, qasum_, lin[i]->hi, lin[i]->scales, lin[i]->offsets, nullptr, nullptr, yhi_[i],
+                         S, lin[i]->n, K, lin[i]->group, st_);
+            launch_ger(cur_ring_ + lin[i]->lo_off, qa_, qxs_, lin[i]->scales, gylo_[i], S, lin[i]->n, K, st_);
+            launch_bpts_combine(yhi_[i], gylo_[i], lin[i]->bias, outs[i], S, lin[i]->n, st_);
+        }
         return;
     }
     if (cur_ring_) {  // low planes streamed over PCIe into the ring: to cached-word layout, then the same GEMV
