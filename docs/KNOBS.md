@@ -66,6 +66,7 @@ opt-in research path kept for reproduction; not byte-identical or not a measured
 | --- | --- | --- | --- |
 | `CARTHAGE_COPY_ADAPT` | `0` | 7B copy drafts (X5 Track L 3): adaptive length, doubling on full acceptance (lost to fixed KC3) | `native/engine_bpts.cu` |
 | `CARTHAGE_COPY_MIN` | `2` | 7B copy drafts: the shortest suffix match used (tokens) | `native/engine_bpts.cu` |
+| `CARTHAGE_DRAFT_GRAPH` | `1` | 7B draft chains: 0 = launch without CUDA graphs (A/B; the automatic fallback when a graph cannot be instantiated for lack of device memory) | `native/engine_bpts.cu` |
 | `CARTHAGE_KV8_SIM` | `0` | k / v / kv: round the new K and / or V rows of the FP16 cache through KV8's quantiser in place (attributes KV8's quality loss to K or V); needs CARTHAGE_KV8 off | `native/engine.h` |
 | `CARTHAGE_O19` | `0` | split long-context decode attention (G >= 4, pos >= 1024); not byte-identical | `native/engine.h` |
 | `CARTHAGE_O20` | `0` | MLA long-context decode attention; not byte-identical | `native/engine.h` |

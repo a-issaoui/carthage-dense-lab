@@ -1712,3 +1712,36 @@ reason is shown by the three runs).
 point); a hog large enough for the watchdog (>3,600 MiB) would be killed by it, not the server.
 **Full suite, ONE run on the exact committed tree (queue 47, git dce8462, 0 tracked changes at start; results/q47_suite):
 1,190 passed, 0 failed, 0 errors, 4 skipped.**
+
+## VRAM taken DURING a request (2026-11-02, external review) - and the draft-graph fallback it led to
+
+**Experiment (research/x5/vram_pressure_active.py, MEASURED; general plan 4 x 1024 LO 120, --reuse 64, cold server):**
+streamed greedy A runs; build/vram_hog takes all free device memory while A is in flight - at A's first token
+("decode") or 0.3 s after A was sent while its 2,400-char prompt prefills ("prefill": memory held at ~0.49 s, A's first
+token at ~2.1 s - checked per run); then B and C join A's decode rounds (batch sizes 2, 3) and a long prompt L joins, all
+under pressure; after the streams end the memory is released and the set runs again. Reference: a fresh unpressured
+server. 3 runs per variant, fresh server each.
+**Before the fix (results/vram_pressure_active_r1.*):** every invariant held - no violation, server alive, recovery
+4 / 4 exact in all 6 runs, every failure explicit (the generic "generation failed" event after a prefix of the reference
+text, one logged reason each) - but 4 of 6 runs lost requests: decode 0 / 4 / 0 and prefill 4 / 1 / 4 of 4 failed, all
+"cudaGraphInstantiate(&bgraph_[M]): out of memory". The blast radius was the whole shared round: one batch size's graph
+failing ended every request in it, including A, healthy 12 tokens into its answer.
+**Fix (native/engine_bpts.cu):** a draft chain's graph (per slot draft_graph_, batched bgraph_[M]) that cannot be
+instantiated for lack of device memory stays null (retried on the next chain) and the chain launches the captured
+sequence itself - forward_draft() / forward_draft_rows(M), the same kernels with the same arguments; one stderr line per
+process says so; any other instantiate error still throws; CARTHAGE_DRAFT_GRAPH=0 (research knob, A/B) skips graphs.
+Gate fixed before the code: (1) bits identical with and without graphs; (2) 0 violations and fewer failures under the
+same pressure; (3) the default path unchanged when instantiation succeeds.
+(1) tests/test_bpts_draft_graph.py: the logits digest of every prefill / verification row (the verified rows include
+the drafted tokens) and the tokens of a 1-slot session, the greedy tokens of a 3-slot batched engine and a sampled
+request's tokens (speculative sampling depends on the drafts) - identical. The knob does switch the path (nsys, one
+24-token session): graphs on 14 cudaGraphLaunch + 1 instantiate + 9,732 kernel launches; off 0 graph calls + 16,726
+kernel launches. PASS. (2) In flight, 6 runs: 24 / 24 requests under pressure exact, 0 failures, recovery exact, the
+fallback line in all 6 pressured servers; between requests (vram_pressure.py, cold): 10 / 10 exact under pressure (was
+5 / 1 / 1 failures). PASS. (3) by construction: the graph path differs only by one null check per draft step; the
+1-slot session took 41.0 / 41.2 s with graphs and 41.2 / 41.6 s without (the draft chain runs on its own stream, so
+launch overhead is mostly hidden) - the default keeps graphs.
+**Remaining:** the fallback covers the draft graphs, the only device allocations after load measured so far; any other
+allocation failing under pressure (none observed) still fails its round explicitly. Codex: engine 0 findings; harness
+2 / 2 applied (the run must have held the memory; the test asserts B joined A's decode under the pressure).
+Watchdog overrun (> 3,600 MiB): an external process-termination boundary, documented, not a server-handled failure.

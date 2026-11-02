@@ -638,6 +638,113 @@ def test_native_server_vram_taken_after_startup_fails_requests_explicitly(tmp_pa
     assert len(reasons) == failed, (failed, reasons)
 
 
+def test_native_server_vram_taken_during_a_request(tmp_path):
+    """X5: another process takes all free device memory while streamed request A decodes (at its first token, on a
+    cold server); B then joins A's rounds (batch size 2: a draft graph not built yet - instantiating it fails for lack
+    of memory, and the engine drafts without it: research/x5/vram_pressure_active.py, 0 failures in 6 runs; before
+    the fallback 4 / 6 runs had failures). Each stream ends with a finish_reason and a fresh unpressured server's text, or with the
+    generic "generation failed" event over a prefix of it (one logged reason each); the server stays up; after the
+    release both answers are exact."""
+    hog_bin = tmp_path / "vram_hog"
+    subprocess.run(["nvcc", "-O2", "-o", str(hog_bin), str(ROOT / "research/x5/vram_hog.cu")], check=True,
+                   capture_output=True)
+    plan = write_plan(tmp_path, "inflight", args=["--max-len", "1024", "--slots", "2"])
+    msgs = {"A": "Write a short story about a lighthouse keeper.", "B": "Describe how a bicycle gear works."}
+    generic = {"error": {"message": "generation failed", "type": "server_error", "param": None, "code": None}}
+
+    def stream(url, q, n, on_first=None):
+        res = {"text": "", "finish": None, "error": None}
+        with httpx.stream("POST", url + "/v1/chat/completions", timeout=600,
+                          json={"model": "q7", "messages": [{"role": "user", "content": q}], "max_tokens": n,
+                                "temperature": 0, "repetition_penalty": 1, "stream": True}) as r:
+            assert r.status_code == 200, r.read()
+            for line in r.iter_lines():
+                if not line.startswith("data:") or line == "data: [DONE]":
+                    continue
+                d = json.loads(line[5:])
+                if "error" in d:
+                    res["error"] = d
+                    continue
+                for ch in d.get("choices") or []:
+                    c = (ch.get("delta") or {}).get("content")
+                    if c:
+                        res["text"] += c
+                        if on_first:
+                            on_first()
+                            on_first = None
+                    res["finish"] = ch.get("finish_reason") or res["finish"]
+        return res
+
+    def start():
+        p, port = plan_server(plan, "--reuse", "64")
+        lines, out = [], p.stdout
+        assert out is not None
+        threading.Thread(target=lambda: lines.extend(out), daemon=True).start()
+        url = f"http://127.0.0.1:{port}"
+        for _ in range(240):
+            try:
+                if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                assert p.poll() is None, "".join(lines)
+                time.sleep(0.5)
+        return p, url, lines
+
+    def pair(url, on_first=None, held=None):
+        res, a_done = {}, threading.Event()
+
+        def b():
+            if held:
+                held.wait(timeout=60)
+            res["a_done_when_b_started"] = a_done.is_set()  # B must join A's rounds, not run after A
+            res["B"] = stream(url, msgs["B"], 64)
+        tb = threading.Thread(target=b)
+        tb.start()
+        res["A"] = stream(url, msgs["A"], 128, on_first)
+        a_done.set()
+        tb.join()
+        return res
+    p, url, lines = start()
+    try:
+        ref = pair(url)
+    finally:
+        p.terminate()
+        p.wait(timeout=60)
+    assert all(r["finish"] and r["error"] is None for k, r in ref.items() if k in msgs), ref
+    p, url, lines = start()
+    hold = threading.Event()
+    hogs = []
+
+    def take():
+        h = subprocess.Popen([str(hog_bin), "0"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        assert h.stdout is not None
+        hogs.append((h, h.stdout.readline()))
+        hold.set()
+    try:
+        under = pair(url, on_first=lambda: threading.Thread(target=take, daemon=True).start(), held=hold)
+        for h, _ in hogs:
+            assert h.stdin is not None
+            h.stdin.close()
+            h.wait(timeout=60)
+        assert hogs and hogs[0][1].startswith("HELD"), hogs
+        assert under["a_done_when_b_started"] is False, under  # B joined A's decode under the pressure
+        assert p.poll() is None, "".join(lines)
+        after = pair(url)
+    finally:
+        p.terminate()
+        p.wait(timeout=60)
+    assert {k: after[k] for k in msgs} == {k: ref[k] for k in msgs}, (after, ref)
+    failed = 0
+    for k in msgs:
+        r = under[k]
+        exact = r["error"] is None and r["finish"] and r["text"] == ref[k]["text"]
+        explicit = r["error"] == generic and r["finish"] is None and ref[k]["text"].startswith(r["text"])
+        assert exact or explicit, (k, r, ref[k])
+        failed += not exact
+    reasons = [ln for ln in lines if ln.startswith("carthage-server: request failed in the engine: ")]
+    assert len(reasons) == failed, (failed, reasons)
+
+
 def test_native_server_lookup_keeps_greedy_answers():
     """X5: carthage-server --lookup -16 --lookup-ngram 0 (P1, exact prompt-lookup drafts) answers a copy-heavy greedy
     request exactly as without lookup."""
