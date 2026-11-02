@@ -1,12 +1,22 @@
 #!/usr/bin/env python3
-"""BPTS VRAM model v1 (HWT2b-LO, docs/HWTUNE.md): allocation-by-allocation mirror of native/engine_bpts.cu
+"""BPTS VRAM model v2 (HWT2b-LO, docs/HWTUNE.md): allocation-by-allocation mirror of native/engine_bpts.cu
 BptsEngine::init, predicting the PROCESS'S OWN device memory (= measured peak - idle baseline). ADVISORY ONLY: it states
 how many low-plane layers fit under a cap; nothing reads it to choose CARTHAGE_LO_CACHE_MB (the certified 240 stays -
 the cached-layer count changes the numerical path).
 
-Per allocation (each dmalloc is one cudaMalloc), rounded where it happens, by the rule fixed from the probe's measured
-rows before any prediction (results/serving/cuda_ctx_probe.txt): < 1 MiB -> the small pool (pool total rounded up to
-2 MiB chunks); exactly 1 MiB -> 1 MiB; > 1 MiB -> up to a 2 MiB multiple. + the CUDA context (53.9 MiB, same probe).
+Per allocation (each dmalloc is one cudaMalloc), IN THE ENGINE'S ALLOCATION ORDER, by the rule of the X5 allocation
+probe (research/x5/alloc_probe.cu, research/x5/results/alloc_probe_2026-11-02.txt; it replaces v1's "< 1 MiB pooled,
+total rounded up to 2 MiB; > 1 MiB own 2 MiB multiple", which the 7 x 512 plan check found 10 MiB short: 448 KiB draft
+rings fit 4 per chunk, not 4.57): < 2 MiB -> first fit into shared 2 MiB chunks at 512 B granularity (an allocation
+never spans chunks; later ones fill earlier chunks' gaps); >= 2 MiB -> its own region, up to a 2 MiB multiple, whose
+slack nobody shares. Replaying the modelled sequence on the GPU (research/x5/alloc_probe.cu replay) reproduces this
+rule to the MiB for 7 x 512 / 4 x 1024 LO 120 and 8 x 512 LO 60 + 14 streamed. + the CUDA context (53.9 MiB,
+results/serving/cuda_ctx_probe.txt) + ENGINE_INIT_MIB: device memory init takes beyond its cudaMallocs, MEASURED as the
+server's engine allocation (after - before load, X5 startup summary) minus the replay: 14.0 MiB in all four loads of
+2026-11-02 (slots 4 / 7 / 8, max_len 512 / 1024, LO 60 / 120, 0 / 14 streamed, lazy and eager module loading); 2 MiB of
+it is the host buffer's cudaHostRegister (probed), 12 MiB is not attributed to one call. A fixed measured term, not a
+fitted correction: the server's --plan check refuses a plan whose engine allocation exceeds the prediction + margin, so
+a drift (another build, model or driver) fails closed.
 Groups: fixed (arena, verify / draft / batch workspaces, stages), context-dependent (KV, draft split scratch),
 slot-dependent (KV, draft KV rings, per-slot draft state), lo cache (whole layers from layer 0, the engine's own nominal
 budget loop). K changes nothing (verify buffers are MAXR = 16 rows).
@@ -27,6 +37,7 @@ import sys
 
 MIB = 2**20
 CONTEXT_MIB = 53.9
+ENGINE_INIT_MIB = 14.0  # measured, see the docstring (qwen2.5-7b-bpts on this GTX 1650 / driver, 2026-11-02)
 MAXR, PREF, CHAIN, RING, SPLIT = 16, 256, 32, 64, 256
 
 
@@ -51,11 +62,23 @@ def header(path):
     return h
 
 
+CHUNK, GRAIN = 2 * MIB, 512
+
+
 def cost(sizes):
-    """Device bytes of these cudaMallocs (rule fixed from the probe, see the docstring)."""
-    big = sum(s if s == MIB else -(-s // (2 * MIB)) * 2 * MIB for s in sizes if s >= MIB)
-    small = sum(s for s in sizes if s < MIB)
-    return big + (-(-small // (2 * MIB)) * 2 * MIB if small else 0)
+    """Device bytes of these cudaMallocs made in this order (the allocation probe's rule, see the docstring)."""
+    own, free = 0, []  # free: bytes left in each shared chunk, in creation order
+    for s in sizes:
+        if s >= CHUNK:
+            own += -(-s // CHUNK) * CHUNK
+            continue
+        a = -(-s // GRAIN) * GRAIN
+        i = next((i for i, f in enumerate(free) if f >= a), None)
+        if i is None:
+            free.append(CHUNK - a)
+        else:
+            free[i] -= a
+    return own + len(free) * CHUNK
 
 
 def layer_lo(h, i):
@@ -95,22 +118,27 @@ def allocations(h, max_len, slots, lo_cache_mb, stream_layers=0):
         ring = max(sum(lin[f"layers.{i}.{n}"]["n"] * lin[f"layers.{i}.{n}"]["k"] // 8
                        for n in ("q", "k", "v", "o", "gate", "up", "down")) for i in range(L))
         stream = [ring, ring] + [MAXR * I * 4] * 3
-    return {"stream": stream, "arena": [arena], "lo_cache": lo, "kv": [kvn * slots * 2] * (2 * L),
+    # in BptsEngine::init's order (the shared chunks make the cost order-dependent); the stream group comes last
+    # (set_stream_layers, after init)
+    return {"arena": [arena], "lo_cache": lo, "kv": [kvn * slots * 2] * (2 * L), "activations": act, "draft": draft,
             "draft_ring": [KVH * RING * D * slots * 2] * (2 * L), "draft_slot": [4, 4, 8, 8, CHAIN * 4, CHAIN * 4] * slots,
-            "activations": act, "draft": draft, "batch": batch, "misc": misc}, cached
+            "batch": batch, "misc": misc, "stream": stream}, cached
 
 
 def predict(path, max_len, slots=1, lo_cache_mb=240.0, stream_layers=0):
     h = header(path)
     groups, cached = allocations(h, max_len, slots, lo_cache_mb, stream_layers)
-    # one pool for every small allocation, as the allocator does - not one per group
-    big = {g: cost([s for s in v if s >= MIB]) / MIB for g, v in groups.items()}
-    small = cost([s for v in groups.values() for s in v if s < MIB]) / MIB
+    # one allocation sequence: the shared chunks span groups, as the allocator does; a group's figure is what the
+    # sequence grows by while that group allocates (its share of chunks opened earlier is free)
+    seq, groups_mib = [], {}
+    for g, v in groups.items():
+        before = cost(seq)
+        seq += v
+        groups_mib[g] = round((cost(seq) - before) / MIB, 1)
     ctx, src = context()
-    total = ctx + sum(big.values()) + small
+    total = ctx + ENGINE_INIT_MIB + cost(seq) / MIB
     return {"process_mib_pred": round(total, 1), "process_mib_exact": total, "cached_layers": cached, "context_mib": ctx,
-            "context_source": src,
-            "small_pool_mib": small, "groups_mib": {g: round(v, 1) for g, v in big.items()},
+            "context_source": src, "engine_init_mib": ENGINE_INIT_MIB, "groups_mib": groups_mib,
             "lo_layer_mib": round(cost(layer_lo(h, 0)) / MIB, 2), "lo_layer_nominal_mib": round(sum(layer_lo(h, 0)) / MIB, 2)}
 
 

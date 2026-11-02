@@ -241,6 +241,12 @@ graph and the verify graphs that request used were built inside the measurement;
 counts (other K, batched drafting), and spikes shorter than 0.1 s. The bound stays unused operationally until those
 peaks are measured (no guessed graph constant). The check above uses the prediction as a refusal floor only.
 
+SUPERSEDED 2026-11-02 (X5, research/x5/PLAN.md "Plan-to-launch"): the rounding rule above is replaced in
+tools/vram_model_bpts.py v2 by the X5 allocation probe's (< 2 MiB first fit into shared 2 MiB chunks at 512 B, in the
+engine's allocation order; >= 2 MiB own 2 MiB multiples) + a measured 14.0 MiB engine-init term. v1 matched its rows by
+over-counting chunks about as much as it left out; v2 replays exactly on the GPU and predicts 1 slot / LO 240 2 MiB
+higher (the measured 1 x 2048 row: v1 -2.1, v2 -0.1), so runtime/native_bpts.check_vram is 2 MiB stricter.
+
 ## HWT2b-SPEC - 7B K / TAU / PIPELINE are coupled CALIBRATION parameters, not hardware formulas (written 21:46)
 Key property (unlike LO): all three are output-neutral. Speculation == plain at every K and depth (carthage-bpts test,
 BPTS_NATIVE step 11) and tau is exact (TAU30 bar 1: 18 / 18 pairs identical). A wrong value on another machine costs
