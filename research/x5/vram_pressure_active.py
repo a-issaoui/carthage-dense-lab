@@ -44,7 +44,8 @@ def stream(url, messages, max_tokens, on_token=None):
     body = json.dumps({"model": "m", "messages": messages, "max_tokens": max_tokens, "temperature": 0,
                        "repetition_penalty": 1, "stream": True}).encode()
     req = urllib.request.Request(url + "/v1/chat/completions", body, {"Content-Type": "application/json"})
-    res = {"status": None, "text": "", "finish": None, "error": None, "tokens": 0, "t_first": None}
+    res = {"status": None, "text": "", "finish": None, "error": None, "tokens": 0, "t_first": None, "t_second": None,
+           "t_end": None}
     try:
         with urllib.request.urlopen(req, timeout=600) as r:
             res["status"] = r.status
@@ -63,6 +64,8 @@ def stream(url, messages, max_tokens, on_token=None):
                         res["tokens"] += 1
                         if res["t_first"] is None:
                             res["t_first"] = time.perf_counter()
+                        elif res["t_second"] is None:
+                            res["t_second"] = time.perf_counter()
                         if on_token:
                             on_token(res["tokens"])
                     if ch.get("finish_reason"):
@@ -71,6 +74,7 @@ def stream(url, messages, max_tokens, on_token=None):
         res["status"], res["error"] = e.code, json.loads(e.read() or b"null")
     except Exception as e:  # noqa: BLE001 - a reset / hang is a result here
         res["status"], res["error"] = -1, repr(e)[:300]
+    res["t_end"] = time.perf_counter()
     return res
 
 
@@ -108,6 +112,7 @@ def server(log_path):
 class Hog:
     def __init__(self):
         self.p, self.held, self.t, self.t_held, self.line = None, threading.Event(), None, None, None
+        self.t_died, self.stopping = None, False  # t_died: when the hog exited before stop() (the VRAM watchdog)
 
     def start(self):
         self.t = time.perf_counter()
@@ -120,7 +125,14 @@ class Hog:
         self.t_held = time.perf_counter()
         self.held.set()
 
+        def watch(h=self.p):
+            h.wait()
+            if not self.stopping:
+                self.t_died = time.perf_counter()
+        threading.Thread(target=watch, daemon=True).start()
+
     def stop(self):
+        self.stopping = True
         if self.p and self.p.stdin:
             self.p.stdin.close()
             self.p.wait(timeout=60)
@@ -165,6 +177,13 @@ def run(url, variant, hog=None):
         info["hog_started_s"], info["hog_held_s"] = round(hog.t - t0, 3), round(hog.t_held - t0, 3)
     if res["A"]["t_first"] is not None:
         info["a_first_token_s"] = round(res["A"]["t_first"] - t0, 3)
+    if hog:  # pressure coverage per request: the watchdog may end the hog early (it kills it above 3,600 MiB)
+        died = hog.t_died
+        info["hog_died_early_s"] = None if died is None else round(died - t0, 3)
+        for r in res.values():
+            second = r["t_second"] or r["t_end"]
+            r["pressure"] = ("whole" if died is None or died > r["t_end"] else
+                             "join" if second is not None and died > second else "none")
     return res, info
 
 
@@ -173,7 +192,8 @@ def check(res, ref, pressured):
     rows = []
     for name, want in ref.items():
         r = res[name]
-        r.pop("t_first", None)
+        for t in ("t_first", "t_second", "t_end"):
+            r.pop(t, None)
         prefix = want["text"].startswith(r["text"])
         if r["error"] is None and r["status"] == 200 and r["finish"] and r["text"] == want["text"]:
             kind = "exact"
@@ -181,12 +201,61 @@ def check(res, ref, pressured):
             kind = "failed"
         else:
             kind = "VIOLATION"
-        rows.append({"req": name, "kind": kind, "status": r["status"], "tokens": r["tokens"], "finish": r["finish"],
+        rows.append({"req": name, "kind": kind, "pressure": r.get("pressure"), "status": r["status"],
+                     "tokens": r["tokens"], "finish": r["finish"],
                      "error": r["error"], "prefix_of_ref": prefix, "text": r["text"][:120]})
     return rows
 
 
 PLAN = Path()
+
+
+def pressured_run(variant, i, attempt, refs, log_path, rec, bad, last):
+    """One run on a fresh server; False when the pressure ended before B, C and L joined (retry it)."""
+    p, url, lines = server(log_path)
+    hog = Hog()
+    try:
+        try:
+            res, info = run(url, variant, hog)
+        finally:
+            hog.stop()
+        info["attempt"] = attempt
+        if not all(res[k].get("pressure") in ("join", "whole") for k in ("B", "C", "L")):
+            rec.write(json.dumps({"variant": variant, "run": i, "attempt": attempt,
+                                  "invalid": "pressure ended before the joins (watchdog)", "timing": info}) + "\n")
+            print(variant, i, "attempt", attempt, "INVALID (pressure ended early):", info, flush=True)
+            if last:
+                bad.append(f"{variant} run {i}: pressure ended before the joins in 3 attempts")
+            return last
+        under = check(res, refs[variant], True)
+        time.sleep(1)
+        alive = p.poll() is None
+        again = check(run(url, variant)[0], refs[variant], False) if alive else []
+        reasons = [ln.strip() for ln in lines if ln.startswith("carthage-server: request failed in the engine: ")]
+        failed = sum(r["kind"] == "failed" for r in under)
+        if variant == "prefill" and not (info.get("hog_held_s", 1e9) < info.get("a_first_token_s", 0)):
+            bad.append(f"prefill run {i}: the memory was not held before A's first token ({info})")
+        ok = (alive and hog.held.is_set() and bool(hog.line and hog.line.startswith("HELD"))
+              and len(reasons) == failed and all(r["kind"] != "VIOLATION" for r in under)
+              and all(r["kind"] == "exact" for r in again))
+        if not ok:
+            bad.append(f"{variant} run {i}")
+        rec.write(json.dumps({"variant": variant, "run": i, "alive": alive, "hog": hog.line, "timing": info,
+                              "under": under, "recovery": again, "reasons": reasons, "ok": ok}) + "\n")
+        rec.flush()
+        print(variant, i, "alive" if alive else "DEAD", "under:", {k: sum(r["kind"] == k for r in under)
+              for k in ("exact", "failed", "VIOLATION")}, "pressure:", {r["req"]: r["pressure"] for r in under},
+              "recovery exact:", sum(r["kind"] == "exact" for r in again), "/", len(again), "reasons:", len(reasons),
+              "hog died early at:", info.get("hog_died_early_s"), flush=True)
+        for r in under:
+            if r["kind"] != "exact":
+                print("   ", r["req"], r["kind"], r["status"], "tokens", r["tokens"], r["error"], flush=True)
+        for ln in reasons:
+            print("    reason:", ln[47:200], flush=True)
+        return True
+    finally:
+        p.terminate()
+        p.wait(timeout=60)
 
 
 def main():
@@ -212,39 +281,9 @@ def main():
         rec.write(json.dumps({"variant": variant, "phase": "reference", "rows": rows}) + "\n")
     for variant in ("decode", "prefill"):
         for i in range(runs):
-            p, url, lines = server(log_path)
-            hog = Hog()
-            try:
-                res, info = run(url, variant, hog)
-            finally:
-                hog.stop()
-            under = check(res, refs[variant], True)
-            time.sleep(1)
-            alive = p.poll() is None
-            again = check(run(url, variant)[0], refs[variant], False) if alive else []
-            reasons = [ln.strip() for ln in lines if ln.startswith("carthage-server: request failed in the engine: ")]
-            failed = sum(r["kind"] == "failed" for r in under)
-            if variant == "prefill" and not (info.get("hog_held_s", 1e9) < info.get("a_first_token_s", 0)):
-                bad.append(f"prefill run {i}: the memory was not held before A's first token ({info})")
-            ok = (alive and hog.held.is_set() and bool(hog.line and hog.line.startswith("HELD"))
-                  and len(reasons) == failed and all(r["kind"] != "VIOLATION" for r in under)
-                  and all(r["kind"] == "exact" for r in again))
-            if not ok:
-                bad.append(f"{variant} run {i}")
-            d = {"variant": variant, "run": i, "alive": alive, "hog": hog.line,
-                 "timing": info, "under": under, "recovery": again, "reasons": reasons, "ok": ok}
-            rec.write(json.dumps(d) + "\n")
-            rec.flush()
-            print(variant, i, "alive" if alive else "DEAD", "under:", {k: sum(r["kind"] == k for r in under)
-                  for k in ("exact", "failed", "VIOLATION")}, "recovery exact:", sum(r["kind"] == "exact" for r in again),
-                  "/", len(again), "reasons:", len(reasons), "timing:", info, flush=True)
-            for r in under:
-                if r["kind"] != "exact":
-                    print("   ", r["req"], r["kind"], r["status"], "tokens", r["tokens"], r["error"], flush=True)
-            for ln in reasons:
-                print("    reason:", ln[47:200], flush=True)
-            p.terminate()
-            p.wait(timeout=60)
+            for attempt in range(3):  # a run counts only if B, C and L joined under pressure (else retried)
+                if pressured_run(variant, i, attempt, refs, log_path, rec, bad, last=attempt == 2):
+                    break
     if bad:
         raise SystemExit("VIOLATIONS: " + "; ".join(bad))
 

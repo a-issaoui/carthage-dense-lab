@@ -1,0 +1,169 @@
+EEEE                                                                     [100%]
+==================================== ERRORS ====================================
+______ ERROR at setup of test_flag_tokens_identical[CARTHAGE_ATT_QFUSE-0] ______
+
+    @pytest.fixture(scope="module")
+    def reference():
+>       toks, _ = session({})
+                  ^^^^^^^^^^^
+
+tests/test_u06_flags_engine.py:52: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+extra = {}
+
+    def session(extra):
+        import serving_env as SE
+        manifest = ROOT / "results/phase3/reference/qwen3-0.6b/manifest.json"
+        if manifest.is_file():
+            prompts_raw = json.loads(manifest.read_text())["w1"][:2]
+        else:
+            # Standalone source archives deliberately exclude historical result data.  The flag test needs stable valid
+            # tokens, not a particular corpus, so generate two distinct prompts with a fixed LCG instead of silently
+            # skipping the real graph-replay test.
+            prompts_raw = []
+            state = 20261020
+            for _ in range(2):
+                prompt = []
+                for _ in range(256):
+                    state = (state * 1103515245 + 12345) & 0xFFFFFFFF
+                    prompt.append(1000 + ((state >> 8) % 20000))
+                prompts_raw.append(prompt)
+        # two prompts in one process: the second replays the captured decode graphs
+        prompts = "".join("G 64 " + " ".join(map(str, p[:256])) + "\n" for p in prompts_raw)
+        env = dict(SE.without_omp(dict(os.environ)), **SE.omp(CBIN), **extra)
+        r = subprocess.run([str(EXE), "session", str(CBIN), "1", "1024"], input=prompts, capture_output=True, text=True,
+                           env=env, timeout=600)
+>       assert r.returncode == 0, r.stderr[-800:]
+E       AssertionError: error: cudaMalloc(&arena_, std::max<size_t>(arena_bytes, 256)): out of memory
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/home/anarchy/Dev/nvidia/build/carthage-native', 'session', '/home/anarchy/Dev/nvidia/models/c...4'], returncode=1, stdout='', stderr='error: cudaMalloc(&arena_, std::max<size_t>(arena_bytes, 256)): out of memory\n').returncode
+
+tests/test_u06_flags_engine.py:46: AssertionError
+---------------------------- Captured stderr setup -----------------------------
+serving_env: qwen3-0.6b-gptq-had-v8-head4: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model qwen3-0.6b-gptq-had-v8-head4) matching the c)
+_______ ERROR at setup of test_flag_tokens_identical[CARTHAGE_NQ_ILV-0] ________
+
+    @pytest.fixture(scope="module")
+    def reference():
+>       toks, _ = session({})
+                  ^^^^^^^^^^^
+
+tests/test_u06_flags_engine.py:52: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+extra = {}
+
+    def session(extra):
+        import serving_env as SE
+        manifest = ROOT / "results/phase3/reference/qwen3-0.6b/manifest.json"
+        if manifest.is_file():
+            prompts_raw = json.loads(manifest.read_text())["w1"][:2]
+        else:
+            # Standalone source archives deliberately exclude historical result data.  The flag test needs stable valid
+            # tokens, not a particular corpus, so generate two distinct prompts with a fixed LCG instead of silently
+            # skipping the real graph-replay test.
+            prompts_raw = []
+            state = 20261020
+            for _ in range(2):
+                prompt = []
+                for _ in range(256):
+                    state = (state * 1103515245 + 12345) & 0xFFFFFFFF
+                    prompt.append(1000 + ((state >> 8) % 20000))
+                prompts_raw.append(prompt)
+        # two prompts in one process: the second replays the captured decode graphs
+        prompts = "".join("G 64 " + " ".join(map(str, p[:256])) + "\n" for p in prompts_raw)
+        env = dict(SE.without_omp(dict(os.environ)), **SE.omp(CBIN), **extra)
+        r = subprocess.run([str(EXE), "session", str(CBIN), "1", "1024"], input=prompts, capture_output=True, text=True,
+                           env=env, timeout=600)
+>       assert r.returncode == 0, r.stderr[-800:]
+E       AssertionError: error: cudaMalloc(&arena_, std::max<size_t>(arena_bytes, 256)): out of memory
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/home/anarchy/Dev/nvidia/build/carthage-native', 'session', '/home/anarchy/Dev/nvidia/models/c...4'], returncode=1, stdout='', stderr='error: cudaMalloc(&arena_, std::max<size_t>(arena_bytes, 256)): out of memory\n').returncode
+
+tests/test_u06_flags_engine.py:46: AssertionError
+____ ERROR at setup of test_flag_tokens_identical[CARTHAGE_PAIR_SILUFUSE-1] ____
+
+    @pytest.fixture(scope="module")
+    def reference():
+>       toks, _ = session({})
+                  ^^^^^^^^^^^
+
+tests/test_u06_flags_engine.py:52: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+extra = {}
+
+    def session(extra):
+        import serving_env as SE
+        manifest = ROOT / "results/phase3/reference/qwen3-0.6b/manifest.json"
+        if manifest.is_file():
+            prompts_raw = json.loads(manifest.read_text())["w1"][:2]
+        else:
+            # Standalone source archives deliberately exclude historical result data.  The flag test needs stable valid
+            # tokens, not a particular corpus, so generate two distinct prompts with a fixed LCG instead of silently
+            # skipping the real graph-replay test.
+            prompts_raw = []
+            state = 20261020
+            for _ in range(2):
+                prompt = []
+                for _ in range(256):
+                    state = (state * 1103515245 + 12345) & 0xFFFFFFFF
+                    prompt.append(1000 + ((state >> 8) % 20000))
+                prompts_raw.append(prompt)
+        # two prompts in one process: the second replays the captured decode graphs
+        prompts = "".join("G 64 " + " ".join(map(str, p[:256])) + "\n" for p in prompts_raw)
+        env = dict(SE.without_omp(dict(os.environ)), **SE.omp(CBIN), **extra)
+        r = subprocess.run([str(EXE), "session", str(CBIN), "1", "1024"], input=prompts, capture_output=True, text=True,
+                           env=env, timeout=600)
+>       assert r.returncode == 0, r.stderr[-800:]
+E       AssertionError: error: cudaMalloc(&arena_, std::max<size_t>(arena_bytes, 256)): out of memory
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/home/anarchy/Dev/nvidia/build/carthage-native', 'session', '/home/anarchy/Dev/nvidia/models/c...4'], returncode=1, stdout='', stderr='error: cudaMalloc(&arena_, std::max<size_t>(arena_bytes, 256)): out of memory\n').returncode
+
+tests/test_u06_flags_engine.py:46: AssertionError
+_ ERROR at setup of test_flag_combo_tokens_identical[PAIR_SILUFUSE=1+ATT_QFUSE=0+NQ_ILV=0] _
+
+    @pytest.fixture(scope="module")
+    def reference():
+>       toks, _ = session({})
+                  ^^^^^^^^^^^
+
+tests/test_u06_flags_engine.py:52: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+extra = {}
+
+    def session(extra):
+        import serving_env as SE
+        manifest = ROOT / "results/phase3/reference/qwen3-0.6b/manifest.json"
+        if manifest.is_file():
+            prompts_raw = json.loads(manifest.read_text())["w1"][:2]
+        else:
+            # Standalone source archives deliberately exclude historical result data.  The flag test needs stable valid
+            # tokens, not a particular corpus, so generate two distinct prompts with a fixed LCG instead of silently
+            # skipping the real graph-replay test.
+            prompts_raw = []
+            state = 20261020
+            for _ in range(2):
+                prompt = []
+                for _ in range(256):
+                    state = (state * 1103515245 + 12345) & 0xFFFFFFFF
+                    prompt.append(1000 + ((state >> 8) % 20000))
+                prompts_raw.append(prompt)
+        # two prompts in one process: the second replays the captured decode graphs
+        prompts = "".join("G 64 " + " ".join(map(str, p[:256])) + "\n" for p in prompts_raw)
+        env = dict(SE.without_omp(dict(os.environ)), **SE.omp(CBIN), **extra)
+        r = subprocess.run([str(EXE), "session", str(CBIN), "1", "1024"], input=prompts, capture_output=True, text=True,
+                           env=env, timeout=600)
+>       assert r.returncode == 0, r.stderr[-800:]
+E       AssertionError: error: cudaMalloc(&arena_, std::max<size_t>(arena_bytes, 256)): out of memory
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/home/anarchy/Dev/nvidia/build/carthage-native', 'session', '/home/anarchy/Dev/nvidia/models/c...4'], returncode=1, stdout='', stderr='error: cudaMalloc(&arena_, std::max<size_t>(arena_bytes, 256)): out of memory\n').returncode
+
+tests/test_u06_flags_engine.py:46: AssertionError
+4 errors in 0.44s

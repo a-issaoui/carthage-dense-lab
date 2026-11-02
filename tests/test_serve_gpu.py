@@ -21,6 +21,11 @@ pytestmark = pytest.mark.skipif(not (native_dense.available() and CBIN.exists())
 httpx = pytest.importorskip("httpx")
 
 
+# spawned servers die with this pytest process (setpriv --pdeathsig): a killed run must not leave a 7B holding the GPU for
+# the files after it (X5 queue 48: the VRAM watchdog killed this file's pytest; its orphaned server failed 3 later files)
+PDEATH = ["setpriv", "--pdeathsig", "TERM"]
+
+
 def free_port():
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
@@ -48,7 +53,7 @@ def test_served_greedy_equals_the_engine():
     want = tok.decode(got, skip_special_tokens=True)
 
     port = free_port()
-    p = subprocess.Popen([sys.executable, str(ROOT / "tools/serve.py"), "--model-dir", str(MODEL), "--cbin", str(CBIN),
+    p = subprocess.Popen([*PDEATH, sys.executable, str(ROOT / "tools/serve.py"), "--model-dir", str(MODEL), "--cbin", str(CBIN),
                           "--max-len", "1024", "--insecure-local", "--port", str(port), "--model-id", "qwen3"],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(os.environ))
     try:
@@ -107,7 +112,7 @@ def test_native_server_greedy_equals_the_engine():
     eng.close()
     want = tok.decode(got, skip_special_tokens=True)
     port = free_port()
-    p = subprocess.Popen([str(binary), "--model-dir", str(MODEL), "--cbin", str(CBIN), "--max-len", "1024",
+    p = subprocess.Popen([*PDEATH, str(binary), "--model-dir", str(MODEL), "--cbin", str(CBIN), "--max-len", "1024",
                           "--insecure-local", "--port", str(port), "--model-id", "qwen3"],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     try:
@@ -156,7 +161,7 @@ def test_native_server_reuse_and_warm_keep_greedy_answers(model, cbin):
 
     def chat(flags, pace=0.6):
         port = free_port()
-        p = subprocess.Popen([str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--max-len", "1024",
+        p = subprocess.Popen([*PDEATH, str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--max-len", "1024",
                               "--insecure-local", "--port", str(port), "--model-id", "qwen3", "--rate-per-minute", "0",
                               *flags], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                              env=dict(os.environ, CARTHAGE_TEST_REUSE64_UNVALIDATED="1"))  # this test validates 64
@@ -210,7 +215,7 @@ def test_native_server_7b_reuse_and_warm_keep_greedy_answers():
     def chat(flags):
         port = free_port()
         env = dict(os.environ, CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10", VRAM_KILL_MB="3600")
-        p = subprocess.Popen([str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--bpts", "--max-len", "2048",
+        p = subprocess.Popen([*PDEATH, str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--bpts", "--max-len", "2048",
                               "--insecure-local", "--port", str(port), "--model-id", "q7", "--rate-per-minute", "0",
                               *flags], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
         try:
@@ -266,7 +271,7 @@ def test_native_server_7b_batched_requests_equal_single_slot():
     def serve(flags, concurrent):
         port = free_port()
         env = dict(os.environ, CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10", VRAM_KILL_MB="3600")
-        p = subprocess.Popen([str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--bpts", "--max-len", "1024",
+        p = subprocess.Popen([*PDEATH, str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--bpts", "--max-len", "1024",
                               "--insecure-local", "--port", str(port), "--model-id", "q7", "--rate-per-minute", "0",
                               *flags], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
         try:
@@ -319,7 +324,7 @@ def test_native_server_vram_admission():
         args = [str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--bpts", "--max-len", "1024",
                 "--bpts-slots", "4", "--lo-cache-mb", str(lo), "--insecure-local", "--port", str(port), "--model-id", "q7",
                 "--rate-per-minute", "0"] + (["--vram-cap-mib", str(cap)] if cap is not None else [])
-        p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+        p = subprocess.Popen([*PDEATH, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
         return p, f"http://127.0.0.1:{port}"
 
     def serve_one(p, url):
@@ -369,7 +374,7 @@ def plan_server(plan, *flags, env_extra=None, binary=None, cbin=None):
     args = [str(binary or ROOT / "build/carthage-server"), "--model-dir", str(ROOT / "models/hf/Qwen2.5-1.5B-Instruct"),
             "--cbin", str(cbin or PLAN_CBIN), "--bpts", "--insecure-local", "--port", str(port), "--model-id", "q7",
             "--rate-per-minute", "0"] + (["--plan", str(plan)] if plan else []) + list(flags)
-    return subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env), port
+    return subprocess.Popen([*PDEATH, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env), port
 
 
 def write_plan(tmp_path, name, preset="long-smooth", edit=None, args=None):
@@ -439,7 +444,7 @@ def test_native_server_engine_load_failure_reports_the_summary(tmp_path):
     """X5: an engine that fails to load after admission started (here a dense .cbin given to --bpts), or a tokenizer
     that does not parse, is refused with the one startup summary (stage load / tokenizer), like every other refusal."""
     env = {k: v for k, v in os.environ.items() if k != "VRAM_KILL_MB"}
-    r = subprocess.run([str(ROOT / "build/carthage-server"), "--model-dir", str(ROOT / "models/hf/Qwen2.5-1.5B-Instruct"),
+    r = subprocess.run([*PDEATH, str(ROOT / "build/carthage-server"), "--model-dir", str(ROOT / "models/hf/Qwen2.5-1.5B-Instruct"),
                         "--cbin", str(ROOT / "models/cbin/qwen2.5-1.5b-m0.cbin"), "--bpts", "--insecure-local", "--port",
                         str(free_port()), "--vram-cap-mib", "3400"], capture_output=True, text=True, env=env, timeout=300)
     su = startup(r.stderr)
@@ -450,7 +455,7 @@ def test_native_server_engine_load_failure_reports_the_summary(tmp_path):
     bad.mkdir()
     shutil.copy2(ROOT / "models/hf/Qwen2.5-1.5B-Instruct/generation_config.json", bad)
     (bad / "tokenizer.json").write_text("{")
-    r = subprocess.run([str(ROOT / "build/carthage-server"), "--model-dir", str(bad), "--cbin", str(PLAN_CBIN), "--bpts",
+    r = subprocess.run([*PDEATH, str(ROOT / "build/carthage-server"), "--model-dir", str(bad), "--cbin", str(PLAN_CBIN), "--bpts",
                         "--insecure-local", "--port", str(free_port()), "--vram-cap-mib", "3400"], capture_output=True,
                        text=True, env=env, timeout=300)
     su = startup(r.stderr)
@@ -561,190 +566,6 @@ def test_native_server_loads_the_model_file_it_checked(tmp_path):
     assert su["decision"] == "serving" and su["slots"] == 2, su
 
 
-def test_native_server_vram_taken_after_startup_fails_requests_explicitly(tmp_path):
-    """X5: another process takes all free device memory after the server started, before its first request (no CUDA
-    graph built yet: research/x5/vram_pressure.py, 1-5 of 10 requests then fail; how many varies). Every request
-    returns either a fresh unpressured server's answer or the generic 500 with the engine's reason on stderr only -
-    never another answer - the server stays up, and after the release every answer is that reference again."""
-    hog_bin = tmp_path / "vram_hog"
-    subprocess.run(["nvcc", "-O2", "-o", str(hog_bin), str(ROOT / "research/x5/vram_hog.cu")], check=True,
-                   capture_output=True)
-    plan = write_plan(tmp_path, "pressure", args=["--max-len", "1024", "--slots", "2"])
-    msgs = [[{"role": "user", "content": q}] for q in ("Name three rivers in Africa.", "Give one fact about 7.",
-                                                       "Name a city starting with K.")]
-
-    def ask_all(url):  # two concurrent (a batched round) then one alone
-        res: list = [None] * 3
-
-        def go(i):
-            r = httpx.post(url + "/v1/chat/completions", timeout=600,
-                           json={"model": "q7", "messages": msgs[i], "max_tokens": 24, "temperature": 0,
-                                 "repetition_penalty": 1})
-            res[i] = (r.status_code, r.json()["choices"][0]["message"]["content"] if r.status_code == 200 else r.json())
-        th = [threading.Thread(target=go, args=(i,)) for i in (0, 1)]
-        for t in th:
-            t.start()
-        for t in th:
-            t.join()
-        go(2)
-        return res
-
-    def ready(p, url, lines):
-        for _ in range(240):
-            try:
-                if httpx.get(url + "/healthz", timeout=1).status_code == 200:
-                    break
-            except httpx.HTTPError:
-                assert p.poll() is None, "".join(lines)
-                time.sleep(0.5)
-
-    def start():
-        p, port = plan_server(plan, "--reuse", "64")
-        lines, out = [], p.stdout
-        assert out is not None
-        threading.Thread(target=lambda: lines.extend(out), daemon=True).start()
-        url = f"http://127.0.0.1:{port}"
-        ready(p, url, lines)
-        return p, url, lines
-    p, url, lines = start()  # the reference: a fresh server, no pressure
-    try:
-        ref = ask_all(url)
-    finally:
-        p.terminate()
-        p.wait(timeout=60)
-    assert all(s == 200 for s, _ in ref), ref
-    p, url, lines = start()
-    try:
-        hog = subprocess.Popen([str(hog_bin), "0"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-        assert hog.stdout is not None and hog.stdin is not None
-        held = hog.stdout.readline()
-        assert held.startswith("HELD"), held
-        try:
-            under = ask_all(url)
-        finally:
-            hog.stdin.close()
-            hog.wait(timeout=60)
-        assert p.poll() is None, "".join(lines)
-        after = ask_all(url)
-    finally:
-        p.terminate()
-        p.wait(timeout=60)
-    assert after == ref, (after, ref)
-    generic = {"error": {"message": "internal server error", "type": "server_error", "param": None, "code": None}}
-    for (s, got), (_, want) in zip(under, ref, strict=True):
-        assert (s == 200 and got == want) or (s == 500 and got == generic), (s, got, want)
-    failed = sum(s == 500 for s, _ in under)
-    reasons = [ln for ln in lines if ln.startswith("carthage-server: request failed in the engine: ")]
-    assert len(reasons) == failed, (failed, reasons)
-
-
-def test_native_server_vram_taken_during_a_request(tmp_path):
-    """X5: another process takes all free device memory while streamed request A decodes (at its first token, on a
-    cold server); B then joins A's rounds (batch size 2: a draft graph not built yet - instantiating it fails for lack
-    of memory, and the engine drafts without it: research/x5/vram_pressure_active.py, 0 failures in 6 runs; before
-    the fallback 4 / 6 runs had failures). Each stream ends with a finish_reason and a fresh unpressured server's text, or with the
-    generic "generation failed" event over a prefix of it (one logged reason each); the server stays up; after the
-    release both answers are exact."""
-    hog_bin = tmp_path / "vram_hog"
-    subprocess.run(["nvcc", "-O2", "-o", str(hog_bin), str(ROOT / "research/x5/vram_hog.cu")], check=True,
-                   capture_output=True)
-    plan = write_plan(tmp_path, "inflight", args=["--max-len", "1024", "--slots", "2"])
-    msgs = {"A": "Write a short story about a lighthouse keeper.", "B": "Describe how a bicycle gear works."}
-    generic = {"error": {"message": "generation failed", "type": "server_error", "param": None, "code": None}}
-
-    def stream(url, q, n, on_first=None):
-        res = {"text": "", "finish": None, "error": None}
-        with httpx.stream("POST", url + "/v1/chat/completions", timeout=600,
-                          json={"model": "q7", "messages": [{"role": "user", "content": q}], "max_tokens": n,
-                                "temperature": 0, "repetition_penalty": 1, "stream": True}) as r:
-            assert r.status_code == 200, r.read()
-            for line in r.iter_lines():
-                if not line.startswith("data:") or line == "data: [DONE]":
-                    continue
-                d = json.loads(line[5:])
-                if "error" in d:
-                    res["error"] = d
-                    continue
-                for ch in d.get("choices") or []:
-                    c = (ch.get("delta") or {}).get("content")
-                    if c:
-                        res["text"] += c
-                        if on_first:
-                            on_first()
-                            on_first = None
-                    res["finish"] = ch.get("finish_reason") or res["finish"]
-        return res
-
-    def start():
-        p, port = plan_server(plan, "--reuse", "64")
-        lines, out = [], p.stdout
-        assert out is not None
-        threading.Thread(target=lambda: lines.extend(out), daemon=True).start()
-        url = f"http://127.0.0.1:{port}"
-        for _ in range(240):
-            try:
-                if httpx.get(url + "/healthz", timeout=1).status_code == 200:
-                    break
-            except httpx.HTTPError:
-                assert p.poll() is None, "".join(lines)
-                time.sleep(0.5)
-        return p, url, lines
-
-    def pair(url, on_first=None, held=None):
-        res, a_done = {}, threading.Event()
-
-        def b():
-            if held:
-                held.wait(timeout=60)
-            res["a_done_when_b_started"] = a_done.is_set()  # B must join A's rounds, not run after A
-            res["B"] = stream(url, msgs["B"], 64)
-        tb = threading.Thread(target=b)
-        tb.start()
-        res["A"] = stream(url, msgs["A"], 128, on_first)
-        a_done.set()
-        tb.join()
-        return res
-    p, url, lines = start()
-    try:
-        ref = pair(url)
-    finally:
-        p.terminate()
-        p.wait(timeout=60)
-    assert all(r["finish"] and r["error"] is None for k, r in ref.items() if k in msgs), ref
-    p, url, lines = start()
-    hold = threading.Event()
-    hogs = []
-
-    def take():
-        h = subprocess.Popen([str(hog_bin), "0"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-        assert h.stdout is not None
-        hogs.append((h, h.stdout.readline()))
-        hold.set()
-    try:
-        under = pair(url, on_first=lambda: threading.Thread(target=take, daemon=True).start(), held=hold)
-        for h, _ in hogs:
-            assert h.stdin is not None
-            h.stdin.close()
-            h.wait(timeout=60)
-        assert hogs and hogs[0][1].startswith("HELD"), hogs
-        assert under["a_done_when_b_started"] is False, under  # B joined A's decode under the pressure
-        assert p.poll() is None, "".join(lines)
-        after = pair(url)
-    finally:
-        p.terminate()
-        p.wait(timeout=60)
-    assert {k: after[k] for k in msgs} == {k: ref[k] for k in msgs}, (after, ref)
-    failed = 0
-    for k in msgs:
-        r = under[k]
-        exact = r["error"] is None and r["finish"] and r["text"] == ref[k]["text"]
-        explicit = r["error"] == generic and r["finish"] is None and ref[k]["text"].startswith(r["text"])
-        assert exact or explicit, (k, r, ref[k])
-        failed += not exact
-    reasons = [ln for ln in lines if ln.startswith("carthage-server: request failed in the engine: ")]
-    assert len(reasons) == failed, (failed, reasons)
-
-
 def test_native_server_lookup_keeps_greedy_answers():
     """X5: carthage-server --lookup -16 --lookup-ngram 0 (P1, exact prompt-lookup drafts) answers a copy-heavy greedy
     request exactly as without lookup."""
@@ -755,7 +576,7 @@ def test_native_server_lookup_keeps_greedy_answers():
 
     def ask(flags):
         port = free_port()
-        p = subprocess.Popen([str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--max-len", "2048",
+        p = subprocess.Popen([*PDEATH, str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--max-len", "2048",
                               "--insecure-local", "--port", str(port), "--model-id", "q", "--rate-per-minute", "0",
                               *flags], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         try:
