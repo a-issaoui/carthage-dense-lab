@@ -1710,3 +1710,5 @@ taken; the 500 body asserted generic); declined: forcing >= 1 failure (needs an 
 reason is shown by the three runs).
 **Still not covered:** memory taken DURING a request (the same code path - an exception in a pass - but a different
 point); a hog large enough for the watchdog (>3,600 MiB) would be killed by it, not the server.
+**Full suite, ONE run on the exact committed tree (queue 47, git dce8462, 0 tracked changes at start; results/q47_suite):
+1,190 passed, 0 failed, 0 errors, 4 skipped.**
