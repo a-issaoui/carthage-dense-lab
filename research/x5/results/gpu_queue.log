@@ -1919,3 +1919,14 @@ GATE FAIL
 == 2026-11-02 09:32:55 trace chat fifo/sjf | git 28e1380 + SJF | build/carthage-server=e5102144c6f8 
    rc=0
 == 2026-11-02 09:36:01 queue 43 done | git 28e1380 + SJF | build/carthage-server=e5102144c6f8 
+== 2026-11-02 14:06:59 trace chat 5x512 / 7x512 | git b628cfc + plan-to-launch | build/carthage-server=e58a3189e238 build/libcarthage_bpts.so=2b8337a9cce7 
+   rc=0
+== 2026-11-02 14:10:07 plan / cap / admission server tests | git b628cfc + plan-to-launch | build/carthage-server=e58a3189e238 build/libcarthage_bpts.so=2b8337a9cce7 
+   rc=0 4 passed, 7 deselected in 23.67s
+== 2026-11-02 14:10:32 full suite | git b628cfc + plan-to-launch | build/carthage-server=e58a3189e238 build/libcarthage_bpts.so=2b8337a9cce7 
+   stopped by hand at the suite's start (Codex r1 fixes to the server pending: the suite reruns on the fixed build, queue 46)
+== 2026-11-02 14:31:06 plan / cap / admission / load-failure server tests | git b628cfc + plan-to-launch r2 | build/carthage-server=10c6b093b5d5 build/libcarthage_bpts.so=2b8337a9cce7 
+   rc=0 5 passed, 7 deselected in 26.80s
+== 2026-11-02 14:31:34 full suite | git b628cfc + plan-to-launch r2 | build/carthage-server=10c6b093b5d5 build/libcarthage_bpts.so=2b8337a9cce7 
+   rc=1 SUITE: {'passed': 1185, 'failed': 3, 'error': 0, 'skipped': 4} - 1 file(s) with failures / errors / kills: ['test_serve_gpu.py']
+== 2026-11-02 15:16:16 queue 46 done | git b628cfc + plan-to-launch r2 | build/carthage-server=10c6b093b5d5 build/libcarthage_bpts.so=2b8337a9cce7 

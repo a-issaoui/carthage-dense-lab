@@ -9,6 +9,12 @@
 //                         [--vram-cap-mib N] [--vram-reserve-mib 16]: refuse to serve when the device memory in use
 //                         after load + the reserve exceeds the cap (default VRAM_KILL_MB, else the smallest cap of the
 //                         tools/hardware_profiles entries with this GPU's UUID, else refuse to start; 0 = not enforced)
+//                         [--plan FILE]: the 7B configuration (slots, max_len, LO cache, streamed layers, prefill piece,
+//                         reserve) from tools/serve_plan.py (a measured preset or the budget), checked against the model
+//                         header, GPU, cap and flags, the live device before load and the engine's measured allocation
+//                         after (and the model header again); every GPU start writes ONE "carthage-server: startup {json}"
+//                         stderr line: decision, stage (plan / tokenizer / cap / pre-load / load / post-load), reason, cap
+//                         and its source, the configuration, device MiB before / after load, engine measured / predicted
 //   --reuse A: EC1 v1 prompt-prefix reuse at alignment A (default 0, off; 512 is exact by construction; 64 only when
 //   results/step5/ec1v1/validated_identity.json, written by tools/ec1v1_validate.py after the exactness suites pass,
 //   holds this executable's sha256, else 512). --warm (X5 H03, needs --reuse): after a single-choice request,
@@ -1436,13 +1442,67 @@ std::string loopback_address(const std::string& host) {  // "" = not (only) loop
 // X5 admission default: the VRAM cap (MiB) of this machine's hardware profiles (tools/hardware_profiles/*.v2.json next
 // to the executable's tree) whose GPU UUID is this device's; the smallest when several match (src names the file),
 // -1 when none does. The Python resolver also matches software / conditions; this conservative rule needs no probe.
-double profile_vram_cap(std::string* src) {
+std::string device_uuid() {  // nvidia-smi's form ("GPU-xxxxxxxx-..."), "" when the device is unavailable
     cudaDeviceProp prop{};
-    if (cudaGetDeviceProperties(&prop, 0) != cudaSuccess) return -1;
+    if (cudaGetDeviceProperties(&prop, 0) != cudaSuccess) return "";
     char uuid[64];
     const unsigned char* u = (const unsigned char*)prop.uuid.bytes;
     std::snprintf(uuid, sizeof uuid, "GPU-%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", u[0], u[1],
                   u[2], u[3], u[4], u[5], u[6], u[7], u[8], u[9], u[10], u[11], u[12], u[13], u[14], u[15]);
+    return uuid;
+}
+
+// X5 serve plans: a model's memory identity, as tools/serve_plan.py header_identity: the file size and the FNV-1a 64
+// of its header (magic + length + JSON), "" when unreadable (the VRAM model reads nothing else of the file)
+std::string header_fnv(const std::string& path, long long* bytes) {
+    std::ifstream in(path, std::ios::binary);
+    char head[16];
+    if (!in.read(head, 16) || std::memcmp(head, "CBIN0001", 8) != 0) return "";
+    unsigned long long n = 0;
+    for (int i = 15; i >= 8; --i) n = n << 8 | (unsigned char)head[i];
+    if (n > (64ull << 20)) return "";
+    std::string all(head, 16);
+    all.resize(16 + n);
+    if (!in.read(all.data() + 16, (std::streamsize)n)) return "";
+    unsigned long long h = 0xCBF29CE484222325ull;
+    for (const char c : all) h = (h ^ (unsigned char)c) * 0x100000001B3ull;
+    in.seekg(0, std::ios::end);
+    *bytes = (long long)in.tellg();
+    char hex[17];
+    std::snprintf(hex, sizeof hex, "%016llx", h);
+    return hex;
+}
+
+// X5 startup summary: ONE JSON line on stderr naming the plan, the GPU, the cap and its source, the configuration, the
+// device memory before / after load with the engine's measured and predicted allocation, and the decision (with the
+// refusal reason and the stage it happened at: plan / cap / pre-load / post-load)
+struct Startup {
+    std::string plan, preset, gpu, cap_src, stage = "plan";
+    double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1;
+    int slots = 1, max_len = 0, stream = -1, piece = -1;
+    void print(const char* decision, const std::string& why) const {
+        auto num = [](double x) { return x < 0 ? std::string("null") : jnum(std::round(x * 10) / 10); };
+        auto str = [](const std::string& s) { return s.empty() ? std::string("null") : jstr(s); };
+        std::fprintf(stderr, "carthage-server: startup {\"decision\": \"%s\", \"stage\": \"%s\", \"reason\": %s, \"plan\": %s, "
+                     "\"preset\": %s, \"gpu_uuid\": %s, \"cap_mib\": %s, \"cap_source\": %s, \"slots\": %d, \"max_len\": %d, "
+                     "\"lo_cache_mb\": %s, \"stream_layers\": %s, \"batch_piece\": %s, \"device_before_load_mib\": %s, "
+                     "\"device_after_load_mib\": %s, \"engine_measured_mib\": %s, \"engine_predicted_mib\": %s, "
+                     "\"margin_mib\": %s, \"reserve_mib\": %s}\n",
+                     decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
+                     cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
+                     stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
+                     num(before).c_str(), num(after).c_str(), num(before < 0 || after < 0 ? -1 : after - before).c_str(),
+                     num(pred_engine).c_str(), num(margin).c_str(), num(reserve).c_str());
+    }
+    [[noreturn]] void refuse(const std::string& why) const {
+        print("refused", why);
+        std::exit(2);
+    }
+};
+
+double profile_vram_cap(std::string* src) {
+    const std::string uuid = device_uuid();
+    if (uuid.empty()) return -1;
     char exe[4096];
     const ssize_t len = readlink("/proc/self/exe", exe, sizeof exe - 1);
     if (len <= 0) return -1;
@@ -1465,6 +1525,10 @@ double profile_vram_cap(std::string* src) {
                 mine = mine || (g.has("uuid") && g["uuid"].kind == cj::Value::Str && g["uuid"].str == uuid);
             if (!mine || !v["policy"].has("vram_cap_bytes")) continue;
             const double cap = (double)v["policy"]["vram_cap_bytes"].i() / (1 << 20);
+            if (!(cap > 0)) {  // only --vram-cap-mib 0 turns admission off; a profile's 0 is a broken profile
+                std::fprintf(stderr, "carthage-server: skipping hardware profile %s: vram_cap_bytes not positive\n", name.c_str());
+                continue;
+            }
             if (best < 0 || cap < best) { best = cap; *src = dir + "/" + name; }
         } catch (const std::exception& ex) {  // an unreadable profile is skipped (and said), never trusted
             std::fprintf(stderr, "carthage-server: skipping hardware profile %s: %s\n", name.c_str(), ex.what());
@@ -1529,6 +1593,8 @@ int main(int argc, char** argv) {
     // after load measured while serving (12 MiB over 8 configurations, results/vram_admission_calib.jsonl) + one 4 MiB
     // allocation granule
     double vram_cap = -1, vram_reserve = 16;
+    std::string plan_path;
+    std::set<std::string> given;  // the options on the command line (a --plan's values may be repeated, not contradicted)
     auto num = [&](int& i, long lo, long hi) -> long {
         if (++i >= argc) usage("missing value");
         char* e = nullptr;
@@ -1539,6 +1605,7 @@ int main(int argc, char** argv) {
     auto str = [&](int& i) -> std::string { if (++i >= argc) usage("missing value"); return argv[i]; };
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
+        given.insert(a);
         if (a == "--model-dir") model_dir = str(i);
         else if (a == "--cbin") cbin = str(i);
         else if (a == "--model-id") cfg.model_id = str(i);
@@ -1564,12 +1631,14 @@ int main(int argc, char** argv) {
         else if (a == "--lo-cache-mb") lo_cache = (double)num(i, 0, 4096);
         else if (a == "--vram-cap-mib") vram_cap = (double)num(i, 0, 1 << 20);
         else if (a == "--vram-reserve-mib") vram_reserve = (double)num(i, 0, 1 << 20);
+        else if (a == "--plan") plan_path = str(i);
         else if (a == "--fake-engine") fake = str(i);
         else if (a == "--fake-delay-ms") fake_delay = (int)num(i, 0, 10000);
         else if (a == "--fake-vocab") fake_vocab = (int)num(i, 1, 1 << 24);
         else usage(("unknown option " + a).c_str());
     }
     if (model_dir.empty() || (cbin.empty() && fake.empty())) usage("--model-dir and --cbin (or --fake-engine) are required");
+    if (given.count("--plan") && plan_path.empty()) usage("--plan: an empty path");
     if (reuse != 0 && reuse != 64 && reuse != 512) usage("--reuse must be 0, 64 or 512");
     if (cfg.warm && !reuse) usage("--warm needs --reuse 64 or 512");
     if (!key_file.empty() && insecure) usage("--api-key-file and --insecure-local exclude each other");
@@ -1612,15 +1681,142 @@ int main(int argc, char** argv) {
     }
     if (cfg.stop_ids.empty()) usage("no eos_token_id in generation_config.json");
 
+    // X5 serve plan (tools/serve_plan.py --preset / --max-len): the 7B configuration comes from the plan file; a flag
+    // may repeat a planned value, never contradict it. A plan made for another model header, GPU or cap is stale and
+    // refused, as is one the live device no longer fits (before load) or whose predicted engine allocation the
+    // measured one exceeds by more than its margin (after load: the VRAM model no longer mirrors this build).
+    Startup su;
+    su.reserve = vram_reserve;
+    std::string plan_gpu, want_hash;
+    double plan_cap = -1, plan_reserve = -1;
+    long long want_bytes = -1;
+    auto fmt = [](double x) { char b[32]; std::snprintf(b, sizeof b, "%g", x); return std::string(b); };
+    if (!plan_path.empty()) {
+        su.plan = plan_path;
+        if (!bpts || !fake.empty()) su.refuse("--plan is for the 7B BPTS engine (--bpts)");
+        try {
+            std::ifstream in(plan_path);
+            if (!in) throw std::runtime_error("cannot read the file");
+            std::stringstream text;
+            text << in.rdbuf();
+            const cj::Value v = cj::parse(text.str());
+            if (!v.has("format") || v["format"].kind != cj::Value::Str || v["format"].str != "carthage-serve-plan/1")
+                throw std::runtime_error("not a carthage-serve-plan/1 file");
+            const cj::Value &c = v["config"], &m = v["memory"], &md = v["model"];
+            if (v.has("preset") && v["preset"].kind == cj::Value::Str) su.preset = v["preset"].str;
+            plan_gpu = v["gpu_uuid"].s();
+            plan_cap = v["cap_mib"].d();
+            su.slots = c["slots"].i32();
+            su.max_len = c["max_len"].i32();
+            su.lo = c["lo_cache_mb"].d();
+            su.stream = c["stream_layers"].i32();
+            su.piece = c["batch_piece"].i32();
+            su.pred_engine = m["pred_engine_mib"].d();
+            su.margin = m["margin_mib"].d();
+            plan_reserve = m["reserve_mib"].d();
+            want_bytes = md["bytes"].i();
+            want_hash = md["header_fnv1a64"].s();
+            if (su.slots < 1 || su.slots > 16 || su.max_len < 2 || su.max_len > (1 << 20) || !(su.lo >= 0 && su.lo <= 4096) ||
+                su.stream < 0 || su.stream > 28 || (su.piece != 0 && (su.piece < 17 || su.piece > 4096)) ||
+                !(std::isfinite(plan_cap) && plan_cap > 0) || !(std::isfinite(su.pred_engine) && su.pred_engine > 0) ||
+                !(std::isfinite(su.margin) && su.margin >= 0) || !(std::isfinite(plan_reserve) && plan_reserve >= 0))
+                throw std::runtime_error("a value out of range");
+        } catch (const std::exception& e) {
+            su.refuse("plan " + plan_path + ": " + e.what());
+        }
+        auto agree = [&](const char* flag, double have, double want) {
+            if (given.count(flag) && have != want)
+                su.refuse(std::string(flag) + " " + fmt(have) + " contradicts the plan's " + fmt(want) + " (drop the flag or re-plan)");
+        };
+        agree("--bpts-slots", bpts_slots, su.slots);
+        agree("--max-len", cfg.max_len, su.max_len);
+        agree("--lo-cache-mb", lo_cache, su.lo);
+        agree("--bpts-stream-layers", bpts_stream, su.stream);
+        agree("--vram-reserve-mib", vram_reserve, plan_reserve);  // the plan's rule counted this reserve
+        bpts_slots = su.slots;
+        cfg.max_len = su.max_len;
+        lo_cache = su.lo;
+        bpts_stream = su.stream;
+        su.reserve = vram_reserve = plan_reserve;
+        if (const char* ev = std::getenv("CARTHAGE_BATCH_PIECE")) {
+            char* e = nullptr;
+            const long x = std::strtol(ev, &e, 10);
+            if (!*ev || *e || x != su.piece)
+                su.refuse(std::string("CARTHAGE_BATCH_PIECE=") + ev + " contradicts the plan's batch_piece " + std::to_string(su.piece));
+        } else if (su.piece) {
+            setenv("CARTHAGE_BATCH_PIECE", std::to_string(su.piece).c_str(), 1);
+        }
+        long long bytes = -1;
+        const std::string have_hash = header_fnv(cbin, &bytes);
+        if (have_hash.empty()) su.refuse(cbin + ": not a readable .cbin");
+        if (have_hash != want_hash || bytes != want_bytes)
+            su.refuse("stale plan: " + cbin + " (header " + have_hash + ", " + std::to_string(bytes) + " B) is not the planned "
+                      "model (header " + want_hash + ", " + std::to_string(want_bytes) + " B): re-plan");
+    }
+
     auto srv = std::make_shared<Server>();  // connection threads share it: none outlives the state it uses
     srv->cfg = cfg;
     char err[1024];
     const std::string tj = model_dir + "/tokenizer.json", tc = model_dir + "/tokenizer_config.json";
     struct stat st;
+    su.stage = "tokenizer";
     srv->tok.h = ctok_open(tj.c_str(), stat(tc.c_str(), &st) == 0 ? tc.c_str() : nullptr, err, 1024);
-    if (!srv->tok.h) usage((std::string("tokenizer: ") + err).c_str());
+    // startup failures after this point are reported in the summary (a GPU engine) or as a usage error (the fake one)
+    auto fail = [&](const std::string& why) {
+        if (fake.empty()) su.refuse(why);
+        usage(why.c_str());
+    };
+    if (!srv->tok.h) fail(std::string("tokenizer: ") + err);
     srv->tok.vocab = ctok_vocab(srv->tok.h);
     srv->tok.chat = ctok_has_chat_template(srv->tok.h) != 0;
+    // X5 VRAM admission, before load: the cap (--vram-cap-mib > VRAM_KILL_MB > this GPU's hardware profile > refuse
+    // to start; 0 = explicitly unenforced), the plan's GPU and cap, and the device memory in use now (the CUDA context
+    // included) + the plan's predicted engine allocation + reserve + margin against the cap
+    if (fake.empty()) {
+        su.stage = "cap";
+        su.gpu = device_uuid();
+        su.max_len = cfg.max_len;
+        su.slots = bpts ? bpts_slots : 1;
+        if (bpts) {
+            su.lo = lo_cache;
+            su.stream = bpts_stream;
+            const char* ev = std::getenv("CARTHAGE_BATCH_PIECE");
+            su.piece = ev ? (int)std::strtol(ev, nullptr, 10) : 0;
+        }
+        std::string cap_src = "--vram-cap-mib";
+        if (vram_cap < 0) {
+            if (const char* kv = std::getenv("VRAM_KILL_MB")) {
+                char* e = nullptr;
+                vram_cap = std::strtod(kv, &e);
+                cap_src = "VRAM_KILL_MB";
+                if (!*kv || *e || !(std::isfinite(vram_cap) && vram_cap > 0))
+                    su.refuse("VRAM_KILL_MB must be a positive number of MiB");
+            } else {
+                vram_cap = profile_vram_cap(&cap_src);
+            }
+        }
+        if (vram_cap < 0)
+            su.refuse("VRAM admission: no cap for this GPU (no --vram-cap-mib, VRAM_KILL_MB or tools/hardware_profiles "
+                      "entry with its UUID): pass --vram-cap-mib N, or --vram-cap-mib 0 to serve without one");
+        su.cap = vram_cap;
+        su.cap_src = vram_cap > 0 ? cap_src : "--vram-cap-mib 0: admission not enforced";
+        if (!plan_path.empty()) {
+            if (vram_cap == 0) su.refuse("--plan needs an enforced cap (--vram-cap-mib 0 contradicts it)");
+            if (su.gpu != plan_gpu) su.refuse("stale plan: made for GPU " + plan_gpu + ", this device is " + su.gpu + ": re-plan");
+            if (vram_cap != plan_cap)  // both MiB = bytes / 2^20 or the same decimal: exact
+                su.refuse("stale plan: made for a " + fmt(plan_cap) + " MiB cap, this server's cap is " + fmt(vram_cap) +
+                          " MiB (" + cap_src + "): re-plan");
+        }
+        su.stage = "pre-load";
+        size_t vfree = 0, vtotal = 0;
+        if (cudaMemGetInfo(&vfree, &vtotal) != cudaSuccess) su.refuse("VRAM admission: cudaMemGetInfo failed");
+        su.before = (double)(vtotal - vfree) / (1 << 20);
+        if (!plan_path.empty() && su.before + su.pred_engine + vram_reserve + su.margin > vram_cap)
+            su.refuse("the plan no longer fits the live device: " + fmt(std::round(su.before)) + " MiB in use before load + " +
+                      fmt(su.pred_engine) + " predicted + " + fmt(vram_reserve) + " reserve + " + fmt(su.margin) +
+                      " margin > the " + fmt(vram_cap) + " MiB cap (free device memory, or re-plan)");
+    }
+    su.stage = "load";  // an engine that fails to load is refused with the summary too
     // Load on a short-lived thread: an OpenMP team belongs to the thread that first runs a parallel region, and under
     // OMP_WAIT_POLICY=ACTIVE an idle team spins. Loaded here on the main thread, the 7B's team spun on 9 cores while the
     // engine thread's own team ran the CPU residual (~3x slower served decode, X5 2026-11-01); this thread's team is
@@ -1636,12 +1832,12 @@ int main(int argc, char** argv) {
         } else if (bpts) {  // X5 Track L: --reuse turns on the 7B rule (whole 256-row prefill chunks), whatever its value
             auto b = std::make_unique<Bpts>();
             b->e = cbpts_create_slots(cbin.c_str(), cfg.max_len, lo_cache, bpts_slots, bpts_stream, err, 1024);
-            if (!b->e) usage((std::string("engine: ") + err).c_str());
+            if (!b->e) su.refuse(std::string("engine: ") + err);
             b->K = bpts_k;
             b->vocab = cbpts_vocab(b->e);
             // --reuse 64: class-preserving reuse (X5 CR1, tests/test_bpts_reuse_cr1.py: bit-exact to fresh at every
             // tested reuse point); any other non-zero value: whole 256-row chunks
-            if (cbpts_set_reuse(b->e, reuse == 64 ? 2 : reuse ? 1 : 0) != 0) usage("engine: set_reuse failed");
+            if (cbpts_set_reuse(b->e, reuse == 64 ? 2 : reuse ? 1 : 0) != 0) fail("engine: set_reuse failed");
             if (reuse) srv->metrics.reused = 0;
             b->max_len = cfg.max_len;
             b->concurrent = bpts_slots;
@@ -1649,47 +1845,39 @@ int main(int argc, char** argv) {
         } else {
             auto n = std::make_unique<Native>();
             n->e = cdense_create(cbin.c_str(), cfg.max_len, err, 1024);
-            if (!n->e) usage((std::string("engine: ") + err).c_str());
+            if (!n->e) su.refuse(std::string("engine: ") + err);
             n->vocab = cdense_vocab(n->e);
             if (reuse == 64 && !reuse64_validated(argv[0])) reuse = 512;
-            if (cdense_set_reuse(n->e, reuse, 0) != 0) usage("engine: set_reuse failed");
+            if (cdense_set_reuse(n->e, reuse, 0) != 0) fail("engine: set_reuse failed");
             if (reuse) srv->metrics.reused = 0;
             if (lookup_k && cdense_set_lookup(n->e, lookup_k, lookup_ngram, err, 1024) != 0)
-                usage((std::string("engine: --lookup: ") + err).c_str());
+                fail(std::string("engine: --lookup: ") + err);
             n->max_len = cfg.max_len;
             srv->eng = std::move(n);
         }
     }).join();
 
-    // X5 VRAM admission: every engine allocates its buffers at load (KV for slots x max_len, low-plane cache, PCIe ring,
-    // workspaces), so the device memory in use now plus a reserve for what appears only while serving (lazily
-    // instantiated CUDA graphs per batch size, measured) must fit the cap - else the server refuses to start. The cap is
-    // the whole device's budget (the display included), as every benchmark measures it.
+    // X5 VRAM admission, after load: every engine allocates its buffers at load (KV for slots x max_len, low-plane
+    // cache, PCIe ring, workspaces), so the device memory in use now plus a reserve for what appears only while serving
+    // (lazily instantiated CUDA graphs per batch size, measured) must fit the cap - else the server refuses to start.
+    // The cap is the whole device's budget (the display included), as every benchmark measures it.
     if (fake.empty()) {
-        std::string cap_src = "--vram-cap-mib";
-        if (vram_cap < 0) {
-            if (const char* kv = std::getenv("VRAM_KILL_MB")) {
-                vram_cap = std::atof(kv);
-                cap_src = "VRAM_KILL_MB";
-                if (!(vram_cap > 0)) usage("VRAM_KILL_MB must be a positive number of MiB");
-            } else {
-                vram_cap = profile_vram_cap(&cap_src);
-            }
-        }
-        if (vram_cap < 0)
-            usage("VRAM admission: no cap for this GPU (no --vram-cap-mib, VRAM_KILL_MB or tools/hardware_profiles "
-                  "entry with its UUID): pass --vram-cap-mib N, or --vram-cap-mib 0 to serve without one");
+        su.stage = "post-load";
         size_t vfree = 0, vtotal = 0;
-        if (cudaMemGetInfo(&vfree, &vtotal) != cudaSuccess) usage("VRAM admission: cudaMemGetInfo failed");
-        const double used = (double)(vtotal - vfree) / (1 << 20);
-        std::fprintf(stderr, "carthage-server: VRAM after load %.0f MiB in use on the device + %.0f MiB runtime reserve; cap %s\n",
-                     used, vram_reserve, vram_cap > 0 ? (std::to_string((long)vram_cap) + " MiB (" + cap_src + ")").c_str() :
-                                                         "none (--vram-cap-mib 0): admission not enforced");
-        if (vram_cap > 0 && used + vram_reserve > vram_cap)
-            usage(("VRAM admission refused: " + std::to_string((long)used) + " MiB in use after load + " +
-                   std::to_string((long)vram_reserve) + " MiB reserve > the " + std::to_string((long)vram_cap) +
-                   " MiB cap (KV = slots x max_len x the model's bytes per position; lower --bpts-slots, --max-len or "
-                   "--lo-cache-mb / --bpts-stream-layers, or raise the cap)").c_str());
+        if (cudaMemGetInfo(&vfree, &vtotal) != cudaSuccess) su.refuse("VRAM admission: cudaMemGetInfo failed");
+        su.after = (double)(vtotal - vfree) / (1 << 20);
+        if (vram_cap > 0 && su.after + vram_reserve > vram_cap)
+            su.refuse("VRAM admission refused: " + fmt(std::round(su.after)) + " MiB in use after load + " + fmt(vram_reserve) +
+                      " MiB reserve > the " + fmt(vram_cap) + " MiB cap (KV = slots x max_len x the model's bytes per "
+                      "position; lower --bpts-slots, --max-len or --lo-cache-mb / --bpts-stream-layers, or raise the cap)");
+        long long bytes = -1;
+        if (!plan_path.empty() && (header_fnv(cbin, &bytes) != want_hash || bytes != want_bytes))
+            su.refuse("stale plan: " + cbin + " changed while the engine loaded (re-plan)");
+        if (!plan_path.empty() && su.after - su.before > su.pred_engine + su.margin)
+            su.refuse("stale plan: the engine allocated " + fmt(std::round(su.after - su.before)) + " MiB at load, the plan "
+                      "predicted " + fmt(su.pred_engine) + " + " + fmt(su.margin) + " margin (the VRAM model no longer mirrors "
+                      "this build: re-plan, or update tools/vram_model_bpts.py)");
+        su.print("serving", "");
     }
 
     signal(SIGPIPE, SIG_IGN);

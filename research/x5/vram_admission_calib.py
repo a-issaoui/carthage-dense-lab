@@ -6,7 +6,6 @@ reserve must cover (lazily instantiated graphs and the like). Device-wide number
 """
 import json
 import os
-import re
 import subprocess
 import sys
 import threading
@@ -41,9 +40,8 @@ def calib(name, args, env, slots, long_chars):
                          env=dict(os.environ, **env))
     after = None
     for line in p.stderr:
-        m = re.search(r"VRAM after load (\d+) MiB", line)
-        if m:
-            after = float(m.group(1))
+        if line.startswith("carthage-server: startup {"):  # the X5 startup summary (was "VRAM after load N MiB")
+            after = json.loads(line.split("startup ", 1)[1])["device_after_load_mib"]
             break
     threading.Thread(target=lambda: [None for _ in p.stderr], daemon=True).start()  # keep draining
     url = f"http://127.0.0.1:{port}"
