@@ -361,13 +361,13 @@ def test_native_server_vram_admission():
 PLAN_CBIN = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
 
 
-def plan_server(plan, *flags, env_extra=None, binary=None):
+def plan_server(plan, *flags, env_extra=None, binary=None, cbin=None):
     """carthage-server on the 7B with --plan PLAN (no VRAM_KILL_MB: the cap comes from the hardware profile)."""
     env = {k: v for k, v in os.environ.items() if k not in ("VRAM_KILL_MB", "CARTHAGE_BATCH_PIECE")}
     env.update(CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10", **(env_extra or {}))
     port = free_port()
     args = [str(binary or ROOT / "build/carthage-server"), "--model-dir", str(ROOT / "models/hf/Qwen2.5-1.5B-Instruct"),
-            "--cbin", str(PLAN_CBIN), "--bpts", "--insecure-local", "--port", str(port), "--model-id", "q7",
+            "--cbin", str(cbin or PLAN_CBIN), "--bpts", "--insecure-local", "--port", str(port), "--model-id", "q7",
             "--rate-per-minute", "0"] + (["--plan", str(plan)] if plan else []) + list(flags)
     return subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env), port
 
@@ -519,6 +519,123 @@ def test_native_server_serves_a_plan_and_refuses_a_stale_prediction(tmp_path):
     out, _ = p.communicate(timeout=300)
     su = startup(out)
     assert p.returncode == 2 and su["stage"] == "post-load" and "stale plan: the engine allocated" in su["reason"], out
+
+
+def test_native_server_loads_the_model_file_it_checked(tmp_path):
+    """X5: with a plan, the engine loads the file whose header was checked (one open file, /proc/self/fd/N), not what
+    the --cbin path names later: the path (a symlink) is swapped to another model (the 1.5B dense .cbin, which the BPTS
+    engine cannot load) inside a test-only window before the load; the server still serves the planned 7B, and the
+    path's current target is never consulted again."""
+    link = tmp_path / "model.cbin"
+    link.symlink_to(PLAN_CBIN)
+    plan = write_plan(tmp_path, "pinned", preset="long-median")
+    p, port = plan_server(plan, cbin=link, env_extra={"CARTHAGE_TEST_LOAD_DELAY_MS": "3000"})
+    lines = []
+    out = p.stdout
+    assert out is not None
+    try:
+        for line in out:  # wait for the window: the plan (and the header) were checked before it opens
+            lines.append(line)
+            if "TEST load delay" in line:
+                break
+        swap = tmp_path / "swap.cbin"
+        swap.symlink_to(ROOT / "models/cbin/qwen2.5-1.5b-m0.cbin")
+        os.replace(swap, link)  # atomic: the path now names another model
+        threading.Thread(target=lambda: lines.extend(out), daemon=True).start()
+        url = f"http://127.0.0.1:{port}"
+        for _ in range(240):
+            try:
+                if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                assert p.poll() is None, "".join(lines)
+                time.sleep(0.5)
+        r = httpx.post(url + "/v1/chat/completions", timeout=600,
+                       json={"model": "q7", "messages": [{"role": "user", "content": "Hi"}], "max_tokens": 4,
+                             "temperature": 0, "repetition_penalty": 1})
+        assert r.status_code == 200, r.text
+    finally:
+        p.terminate()
+        p.wait(timeout=60)
+    su = startup("".join(lines))
+    assert su["decision"] == "serving" and su["slots"] == 2, su
+
+
+def test_native_server_vram_taken_after_startup_fails_requests_explicitly(tmp_path):
+    """X5: another process takes all free device memory after the server started, before its first request (no CUDA
+    graph built yet: research/x5/vram_pressure.py, 1-5 of 10 requests then fail; how many varies). Every request
+    returns either a fresh unpressured server's answer or the generic 500 with the engine's reason on stderr only -
+    never another answer - the server stays up, and after the release every answer is that reference again."""
+    hog_bin = tmp_path / "vram_hog"
+    subprocess.run(["nvcc", "-O2", "-o", str(hog_bin), str(ROOT / "research/x5/vram_hog.cu")], check=True,
+                   capture_output=True)
+    plan = write_plan(tmp_path, "pressure", args=["--max-len", "1024", "--slots", "2"])
+    msgs = [[{"role": "user", "content": q}] for q in ("Name three rivers in Africa.", "Give one fact about 7.",
+                                                       "Name a city starting with K.")]
+
+    def ask_all(url):  # two concurrent (a batched round) then one alone
+        res: list = [None] * 3
+
+        def go(i):
+            r = httpx.post(url + "/v1/chat/completions", timeout=600,
+                           json={"model": "q7", "messages": msgs[i], "max_tokens": 24, "temperature": 0,
+                                 "repetition_penalty": 1})
+            res[i] = (r.status_code, r.json()["choices"][0]["message"]["content"] if r.status_code == 200 else r.json())
+        th = [threading.Thread(target=go, args=(i,)) for i in (0, 1)]
+        for t in th:
+            t.start()
+        for t in th:
+            t.join()
+        go(2)
+        return res
+
+    def ready(p, url, lines):
+        for _ in range(240):
+            try:
+                if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                assert p.poll() is None, "".join(lines)
+                time.sleep(0.5)
+
+    def start():
+        p, port = plan_server(plan, "--reuse", "64")
+        lines, out = [], p.stdout
+        assert out is not None
+        threading.Thread(target=lambda: lines.extend(out), daemon=True).start()
+        url = f"http://127.0.0.1:{port}"
+        ready(p, url, lines)
+        return p, url, lines
+    p, url, lines = start()  # the reference: a fresh server, no pressure
+    try:
+        ref = ask_all(url)
+    finally:
+        p.terminate()
+        p.wait(timeout=60)
+    assert all(s == 200 for s, _ in ref), ref
+    p, url, lines = start()
+    try:
+        hog = subprocess.Popen([str(hog_bin), "0"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        assert hog.stdout is not None and hog.stdin is not None
+        held = hog.stdout.readline()
+        assert held.startswith("HELD"), held
+        try:
+            under = ask_all(url)
+        finally:
+            hog.stdin.close()
+            hog.wait(timeout=60)
+        assert p.poll() is None, "".join(lines)
+        after = ask_all(url)
+    finally:
+        p.terminate()
+        p.wait(timeout=60)
+    assert after == ref, (after, ref)
+    generic = {"error": {"message": "internal server error", "type": "server_error", "param": None, "code": None}}
+    for (s, got), (_, want) in zip(under, ref, strict=True):
+        assert (s == 200 and got == want) or (s == 500 and got == generic), (s, got, want)
+    failed = sum(s == 500 for s, _ in under)
+    reasons = [ln for ln in lines if ln.startswith("carthage-server: request failed in the engine: ")]
+    assert len(reasons) == failed, (failed, reasons)
 
 
 def test_native_server_lookup_keeps_greedy_answers():

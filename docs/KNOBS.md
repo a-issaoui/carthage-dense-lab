@@ -54,7 +54,7 @@ opt-in path awaiting its quality or performance gate
 
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
-| `CARTHAGE_BATCH_PIECE` | `0` | 7B batching (X5 P3b): a joining prompt prefills this many rows between rounds (17..4096; 0 = all at once) | `native/capi_bpts.cpp` |
+| `CARTHAGE_BATCH_PIECE` | `0` | 7B batching (X5 P3b): a joining prompt prefills this many rows between rounds (17..4096; 0 = all at once) | `native/capi_bpts.cpp`, `native/server_main.cpp` |
 | `CARTHAGE_DT1` | `1` | tiled GQA one-row decode attention for the KV8 cache (active only with CARTHAGE_KV8=1; tier 2, gated with KV8); 0 -> the per-position KV8 kernel | `native/engine.h` |
 | `CARTHAGE_KV8` | `0` | INT8 KV cache, one fp16 scale per 32 stored values (tier 2): decode x0.98 at ctx 128, x1.04 at 1K, x1.13 at 2K, x1.27 at 4K, -18% VRAM at 4K; passes NLL / task / perplexity / long-context gates but FAILS GSM8K (-3.4 pts, CI [-6.4, -0.4]); see reports/CLAUDE_DECODE_PROFILE.md sections 4 and 4.7 | `native/engine.h` |
 
@@ -133,6 +133,7 @@ test-only hook
 | `CARTHAGE_HWTUNE_EXE` | `` | hwtune test executable override | `native/hwtune.h` |
 | `CARTHAGE_TEST_HG1_THROW` | `` | inject an HG1 CPU-expert failure | `native/engine_moe.cu` |
 | `CARTHAGE_TEST_ISA_MISSING` | `` | force the CPU-ISA refusal path | `native/cpu_check.h` |
+| `CARTHAGE_TEST_LOAD_DELAY_MS` | `` | carthage-server: sleep this many ms before the engine load (TEST ONLY: the model-file swap test) | `native/server_main.cpp` |
 | `CARTHAGE_TEST_REUSE64_UNVALIDATED` | `` | carthage-server: allow --reuse 64 without its validation record (the validation run itself) | `native/server_main.cpp` |
 
 ## cli

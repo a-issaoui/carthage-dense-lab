@@ -746,6 +746,9 @@ struct Server {
                 push(*job, Event{i, "", {}, true, 0});
             }
         } catch (const std::exception& ex) {
+            // the client gets a generic 500 (as serving/app.py); the operator gets the engine's reason (X5: e.g. device
+            // memory another process took after startup, research/x5/vram_pressure.py)
+            std::fprintf(stderr, "carthage-server: request failed in the engine: %s\n", ex.what());
             std::lock_guard<std::mutex> g(job->mu);
             job->failure = ex.what();
         }
@@ -1687,7 +1690,7 @@ int main(int argc, char** argv) {
     // measured one exceeds by more than its margin (after load: the VRAM model no longer mirrors this build).
     Startup su;
     su.reserve = vram_reserve;
-    std::string plan_gpu, want_hash;
+    std::string plan_gpu, want_hash, model_fd_path;
     double plan_cap = -1, plan_reserve = -1;
     long long want_bytes = -1;
     auto fmt = [](double x) { char b[32]; std::snprintf(b, sizeof b, "%g", x); return std::string(b); };
@@ -1746,8 +1749,14 @@ int main(int argc, char** argv) {
         } else if (su.piece) {
             setenv("CARTHAGE_BATCH_PIECE", std::to_string(su.piece).c_str(), 1);
         }
+        // the engine loads the file hashed here, not whatever the path names later: one open file, passed on as
+        // /proc/self/fd/N (a rename / swap of the path during startup - and back - cannot change what is loaded).
+        // Not covered: an in-place write to the model file (whoever may write it may also serve another model).
+        const int mfd = open(cbin.c_str(), O_RDONLY | O_CLOEXEC);
+        if (mfd < 0) su.refuse(cbin + ": cannot open (" + std::strerror(errno) + ")");
+        model_fd_path = "/proc/self/fd/" + std::to_string(mfd);
         long long bytes = -1;
-        const std::string have_hash = header_fnv(cbin, &bytes);
+        const std::string have_hash = header_fnv(model_fd_path, &bytes);
         if (have_hash.empty()) su.refuse(cbin + ": not a readable .cbin");
         if (have_hash != want_hash || bytes != want_bytes)
             su.refuse("stale plan: " + cbin + " (header " + have_hash + ", " + std::to_string(bytes) + " B) is not the planned "
@@ -1816,6 +1825,10 @@ int main(int argc, char** argv) {
                       fmt(su.pred_engine) + " predicted + " + fmt(vram_reserve) + " reserve + " + fmt(su.margin) +
                       " margin > the " + fmt(vram_cap) + " MiB cap (free device memory, or re-plan)");
     }
+    if (const char* d = std::getenv("CARTHAGE_TEST_LOAD_DELAY_MS")) {  // TEST ONLY: a window before the load (the
+        std::fprintf(stderr, "carthage-server: TEST load delay %s ms\n", d);  // model-file swap test)
+        std::this_thread::sleep_for(std::chrono::milliseconds(std::atoi(d)));
+    }
     su.stage = "load";  // an engine that fails to load is refused with the summary too
     // Load on a short-lived thread: an OpenMP team belongs to the thread that first runs a parallel region, and under
     // OMP_WAIT_POLICY=ACTIVE an idle team spins. Loaded here on the main thread, the 7B's team spun on 9 cores while the
@@ -1831,7 +1844,8 @@ int main(int argc, char** argv) {
             srv->eng = std::move(f);
         } else if (bpts) {  // X5 Track L: --reuse turns on the 7B rule (whole 256-row prefill chunks), whatever its value
             auto b = std::make_unique<Bpts>();
-            b->e = cbpts_create_slots(cbin.c_str(), cfg.max_len, lo_cache, bpts_slots, bpts_stream, err, 1024);
+            const std::string& load = model_fd_path.empty() ? cbin : model_fd_path;
+            b->e = cbpts_create_slots(load.c_str(), cfg.max_len, lo_cache, bpts_slots, bpts_stream, err, 1024);
             if (!b->e) su.refuse(std::string("engine: ") + err);
             b->K = bpts_k;
             b->vocab = cbpts_vocab(b->e);
@@ -1871,8 +1885,8 @@ int main(int argc, char** argv) {
                       " MiB reserve > the " + fmt(vram_cap) + " MiB cap (KV = slots x max_len x the model's bytes per "
                       "position; lower --bpts-slots, --max-len or --lo-cache-mb / --bpts-stream-layers, or raise the cap)");
         long long bytes = -1;
-        if (!plan_path.empty() && (header_fnv(cbin, &bytes) != want_hash || bytes != want_bytes))
-            su.refuse("stale plan: " + cbin + " changed while the engine loaded (re-plan)");
+        if (!plan_path.empty() && (header_fnv(model_fd_path, &bytes) != want_hash || bytes != want_bytes))
+            su.refuse("stale plan: " + cbin + " was rewritten in place while the engine loaded (re-plan)");
         if (!plan_path.empty() && su.after - su.before > su.pred_engine + su.margin)
             su.refuse("stale plan: the engine allocated " + fmt(std::round(su.after - su.before)) + " MiB at load, the plan "
                       "predicted " + fmt(su.pred_engine) + " + " + fmt(su.margin) + " margin (the VRAM model no longer mirrors "

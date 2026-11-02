@@ -1679,3 +1679,34 @@ idle device. Fixed in the tests only (presets planned for an idle device where t
 live one; the served plan made for the live device with --slots auto + piece 256); tests/test_serve_gpu.py then 12 / 12
 in the suite's one-process-per-file conditions, also on the final binary (rebuilt after a header-comment edit: -lineinfo
 only). No code under test changed after the suite, so every other file's result stands: 1,188 passed, 0 failed, 4 skipped.
+
+## Plan-to-launch operational validation (2026-11-02, external review): model-file pinning, VRAM taken after start
+
+**Model-file swap (was open):** with --plan the server opens the --cbin file once (O_RDONLY | O_CLOEXEC), hashes its
+header through /proc/self/fd/N and passes that same path to the engine (it opens and mmaps it once), so a rename / swap
+of the path between the check and the load - and back - cannot change what is loaded; the post-load re-check reads the
+same open file (it catches an in-place rewrite of the header only). Decision: an in-place write to the model file is
+outside the threat model (whoever may write it may serve any model; the plan identity is a staleness check, not an
+integrity seal - it covers the header the memory model reads, not the weights). Test (tests/test_serve_gpu.py): the path
+is a symlink swapped to the 1.5B dense .cbin inside a test-only window (CARTHAGE_TEST_LOAD_DELAY_MS, registered, class
+test; it prints one stderr line when the window opens); the server serves the planned 7B. NEGATIVE CONTROL (a build
+loading by path): the same scenario refused at stage load ("engine: not a BPTS .cbin") - the test discriminates.
+**VRAM taken by another process after start (MEASURED, research/x5/vram_pressure.py + vram_hog.cu, 3 runs):** server =
+the general plan (4 x 1024 LO 120, --reuse 64); the hog takes all free device memory (288-300 MiB; 3.7 MiB left that a
+2 MiB cudaMalloc cannot take). 10 requests per phase (single, 4 concurrent, a long prompt, a reuse follow-up, 3
+concurrent), against a fresh unpressured server's answers. Cold (taken before the first request: no CUDA graph built):
+5 / 1 / 1 of 10 failed with HTTP 500 (cudaGraphInstantiate(&bgraph_[M]): out of memory - the lazily built graphs), the
+other answers exact; warm (after one pass): 10 / 10 exact under pressure; after release, and again: 10 / 10 exact in every
+run; the server never died; over the 3 runs, of 180 requests under or after pressure 173 answered exactly and 7
+failed explicitly, 0 mismatches. The failure mode is
+controlled: the engine invalidates the slot's reuse state on an exception and a failed graph is rebuilt on a later
+pass. Reporting fix: the client keeps the generic 500 (parity with serving/app.py; /metrics counts it per status), and
+the server now logs "carthage-server: request failed in the engine: <reason>" on stderr (before: the reason was
+dropped). Regression test: under the pressure each response is the reference answer or exactly the generic 500, one
+logged reason per 500, the server stays up, answers exact after release (how many fail varies, so the test asserts the
+invariants, not a count - it may see none in a run). Codex r1 on this step: 4 / 5 applied (fresh-server reference in
+the test; the script exits non-zero on any violation; the hog checks every CUDA call and fails unless the memory is
+taken; the 500 body asserted generic); declined: forcing >= 1 failure (needs an engine fault-injection hook; the logged
+reason is shown by the three runs).
+**Still not covered:** memory taken DURING a request (the same code path - an exception in a pass - but a different
+point); a hog large enough for the watchdog (>3,600 MiB) would be killed by it, not the server.
