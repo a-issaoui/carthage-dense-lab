@@ -1,0 +1,470 @@
+ruff check
+All checks passed!
+pyright --warnings
+0 errors, 0 warnings, 0 informations
+rm -f compile_commands.json
+bear --output compile_commands.json -- make -s lint-syntax
+printf '%s\n' kernels/carthage_cpu.cpp kernels/carthage_dp4a_ops.cpp kernels/carthage_qlinear_ops.cpp kernels/cpu_moe.cpp native/bpts_main.cpp native/capi_bpts.cpp native/capi_dense.cpp native/capi_tokenizer.cpp native/carthage_native.cpp native/chat_template_main.cpp native/cpu_residual.cpp native/server_main.cpp native/test_json.cpp native/test_sampling.cpp native/test_tokenizer.cpp native/tokenize_main.cpp tools/hwprofile/cpp_check.cpp | xargs -P 4 -n 1 clang-tidy -p . --quiet --extra-arg=-Wno-unknown-warning-option
+36713 warnings generated.
+29819 warnings generated.
+21991 warnings generated.
+27275 warnings generated.
+26902 warnings generated.
+59488 warnings generated.
+26735 warnings generated.
+30479 warnings generated.
+29436 warnings generated.
+14979 warnings generated.
+59995 warnings generated.
+19821 warnings generated.
+22979 warnings generated.
+23076 warnings generated.
+18027 warnings generated.
+59977 warnings generated.
+37978 warnings generated.
+cppcheck --project=compile_commands.json --enable=warning,portability --inline-suppr -j4 --quiet --error-exitcode=1 -D__GNUC__=14 -D__x86_64__ --suppress=missingIncludeSystem '--suppress=*:/usr/local/cuda-13.2/*' '--suppress=*:/home/anarchy/.local/lib/python3.12/site-packages/torch/*' '--suppress=*:/usr/include/python3.12/*' '--suppress=*:/usr/include/*' --suppress=normalCheckLevelMaxBranches --suppress=dangerousTypeCast --suppress=invalidPointerCast
+mkdir -p build/asan
+g++ -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Wshadow=local -Werror -std=c++17 -fopenmp -o build/asan/test_sampling native/test_sampling.cpp  # -fopenmp: sampling.h parallelises its exp terms
+mkdir -p build/asan
+g++ -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Wshadow=local -Werror -std=c++17 -fopenmp -o build/asan/test_json native/test_json.cpp  # -fopenmp: sampling.h parallelises its exp terms
+mkdir -p build/asan
+g++ -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Wshadow=local -Werror -std=c++17 -fopenmp -o build/asan/test_tokenizer native/test_tokenizer.cpp  # -fopenmp: sampling.h parallelises its exp terms
+for t in build/asan/test_sampling build/asan/test_json build/asan/test_tokenizer; do ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $t > $t.log 2>&1 \
+	|| { cat $t.log; echo "FAIL $t under ASan/UBSan"; exit 1; }; echo "ok $t under ASan/UBSan"; done
+ok build/asan/test_sampling under ASan/UBSan
+ok build/asan/test_json under ASan/UBSan
+ok build/asan/test_tokenizer under ASan/UBSan
+./build/test_sampling
+ok   workspace sampler reproduces nucleus() draws exactly (2400 draws)
+ok   greedy argmax never selects NaN (device rule)
+ok   V 151936: sorted-head and general paths both reproduce nucleus() draws exactly
+ok   P2 sampler: 8 option combinations match the documented distribution (chi-square p 0.001, 200k draws)
+ok   P2 greedy: argmax after the penalties
+ok   P2 greedy: ties to the lower id
+ok   P2 logprobs: raw log-softmax, top-n by logit with lower-id ties
+ok   P2 options: a zero repetition penalty is refused
+ok   fixed seed reproduces the sequence
+ok   a different seed changes the sequence
+ok   temperature 0 = argmax
+ok   temperature -> 0 = argmax
+ok   top_p -> 0 = argmax
+ok   empirical frequencies within 3 sigma (20k draws)
+ok   top_p 0.65 keeps tokens {0, 1}
+ok   top_p nucleus renormalised
+ok   top_p below the top mass keeps one token
+ok   top_p 0.99 keeps all five
+ok   top_p 0.65 draws only {0, 1}, at 4:3
+ok   argmax = first maximum
+ok   nucleus tie broken by the lower id
+ok   temperature 2 = sqrt of the odds
+ok   NaN logit rejected
+ok   inf logit rejected
+ok   top_p 0 rejected
+ok   flat 150k vocab, top_p 0.5 keeps 75000 (selection widened)
+SAMPLING TEST PASS (0 failed)
+./build/test_json
+ok   numbers
+ok   string escapes
+ok   literals
+ok   64 nested arrays parse
+ok   65 nested arrays rejected
+ok   100000 nested arrays rejected (no stack exhaustion)
+ok   100000 nested objects rejected
+ok   depth is released on close
+ok   duplicate key rejected
+ok   nested duplicate key rejected
+ok   malformed \u escapes rejected
+ok   \u hex digits of either case
+all json checks passed
+./build/test_tokenizer
+ok   UTF-8 decode, 1-4 bytes
+ok   overlong, surrogate, > U+10FFFF, stray and truncated refused
+ok   UTF-8 encode
+ok   lossy: a truncated sequence is one U+FFFD
+ok   lossy: maximal subparts (E0 80 is not a prefix)
+ok   lossy: 4-byte prefix / whole
+ok   NFC composes e + acute
+ok   NFC Hangul LVT
+ok   NFC canonical ordering then composition
+ok   NFC singletons and exclusions
+ok   NFC keeps a composition-excluded pair decomposed
+ok   split: words, contraction, spaces, newlines
+ok   split: digit groups of 3 or 1
+ok   split: (?i) contractions incl. long s
+ok   split: punctuation run takes its newlines
+ok   split: trailing / ideographic space
+ok   classes: Unicode 16 letter, Arabic digit, mark, NEL, ZWSP
+ok   byte-level alphabet: bijective, GPT-2 mapping
+TOKENIZER TEST PASS (0 failed)
+python3 tools/measuring_lock.py run -- ./build/test_gemv_ref
+POWER: tuned=m3-balanced EPP=performance (run: ./build/test_gemv_ref)
+TRI1/TRI2 fused vs separate: 0 / 2 cases differ
+HA1 head GEMV+argmax (W4, W8) vs plain: 0 / 30 cases mismatch
+HA1 non-finite logits: 0 / 2 cases differ from launch_argmax
+contraction-order-sensitive outputs: 5332 / 5695488 (test power; must be > 0)
+gemv reference: 0 / 608 cases mismatch
+quantizer hash db22bc76f77aa5b5
+fused norm+quantise vs unfused: 0 mismatching buffers / 96
+F2 fused vs unfused: 0 mismatching buffers / 770
+python3 tools/measuring_lock.py run -- ./build/test_nq1_ref
+POWER: tuned=m3-balanced EPP=performance (run: ./build/test_nq1_ref)
+NQ1 vs certified add_rms_norm_quant: 0 / 176 cases differ, 32 refusals (K % 64 != 0 or K > 4096)
+python3 tools/measuring_lock.py run -- ./build/test_kv1_ref
+POWER: tuned=m3-balanced EPP=performance (run: ./build/test_kv1_ref)
+KV1 permuted cache vs certified: 0 / 440 cases differ
+python3 tools/measuring_lock.py run -- ./build/test_u06d_ref
+POWER: tuned=m3-balanced EPP=performance (run: ./build/test_u06d_ref)
+U06d-5 NQ_ILV vs NQ1: 0 / 144 cases differ, 24 refusals (both)
+U06d-1 ATT_QFUSE vs attention + quantize_warp: 0 / 216 cases differ
+U06d-3 PAIR_SILUFUSE vs pair + silu_mul_quant: 0 / 360 cases differ
+ORF1 O_RESFUSE vs qlinear + NQ_ILV: 0 / 900 cases differ
+U06d reference: PASS
+python3 tools/measuring_lock.py run -- ./build/test_prefill_flash
+POWER: tuned=m3-balanced EPP=performance (run: ./build/test_prefill_flash)
+case H 16 KVH 8 D 128 M 64 p0 0 kv1 softcap 0: ok
+case H 16 KVH 8 D 128 M 77 p0 150 kv1 softcap 0: ok
+case H 16 KVH 8 D 128 M 40 p0 0 plain softcap 0: ok
+case H 8 KVH 8 D 64 M 50 p0 13 kv1 softcap 0: ok
+case H 16 KVH 4 D 64 M 33 p0 31 plain softcap 0: ok
+case H 16 KVH 8 D 128 M 48 p0 5 kv1 softcap 30: ok
+max |error| vs fp64: PA2 0.000974, PA1 0.000974
+PA2 prefill attention: 0 / 6 cases fail
+python3 tools/measuring_lock.py run -- ./build/test_prefill_attn
+POWER: tuned=m3-balanced EPP=performance (run: ./build/test_prefill_attn)
+prefill row tiles vs per-row decode kernel: 0 / 432 cases differ
+python3 tools/measuring_lock.py run -- ./build/test_ger_ref
+POWER: tuned=m3-balanced EPP=performance (run: ./build/test_ger_ref)
+GER vs CPU residual: 0 / 80 cases differ
+python3 tools/measuring_lock.py run -- ./build/test_kv8_ref
+POWER: tuned=m3-balanced EPP=performance (run: ./build/test_kv8_ref)
+KV8 reference: 0 / 144 cases fail
+python3 tools/measuring_lock.py run -- ./build/test_as1_ref
+POWER: tuned=m3-balanced EPP=performance (run: ./build/test_as1_ref)
+AS1 split decode attention vs production: 0 / 384 cases fail
+python3 tools/measuring_lock.py run -- ./build/test_dt1_ref
+POWER: tuned=m3-balanced EPP=performance (run: ./build/test_dt1_ref)
+DT1R rows vs one-row DT1: 0 / 216 rows differ
+DT1 vs fp64 reference: 0 / 2688 cases outside tolerance (worst dt1 / production error ratio 1.00)
+python3 tools/measuring_lock.py run -- ./build/test_trw1_ref
+POWER: tuned=m3-balanced EPP=performance (run: ./build/test_trw1_ref)
+TRW1 tri + cache writer vs tri + separate writer: 0 / 1080 cases differ
+TRW1 reference: PASS
+python3 tools/measuring_lock.py run -- ./build/test_hb_ref
+POWER: tuned=m3-balanced EPP=performance (run: ./build/test_hb_ref)
+hb reference: 1352 cases, 0 mismatching outputs
+python3 tools/measuring_lock.py run -- ./build/bench_w3c 1 1
+POWER: tuned=m3-balanced EPP=performance (run: ./build/bench_w3c 1 1)
+# device NVIDIA GeForce GTX 1650, SMs 14, L2 1024 KB; rounds 1 x 1 launches per variant
+
+## down 3072->1024  (W4 1728 KB, W3 1248 KB, 38 copies)
+#   check w3 base                    max|err| 9.644e-04  max|ref| 3.760e+00  rel 2.56e-04  OK
+#   check w3+c fused n=31            max|err| 1.651e-03  max|ref| 4.131e+00  rel 4.00e-04  OK
+#   check w3+c 2nd-kernel n=31       max|err| 2.368e-03  max|ref| 4.131e+00  rel 5.73e-04  OK
+#   check w3+c fused n=61            max|err| 1.874e-03  max|ref| 4.518e+00  rel 4.15e-04  OK
+#   check w3+c 2nd-kernel n=61       max|err| 2.816e-03  max|ref| 4.518e+00  rel 6.23e-04  OK
+#   check w3+c fused n=123           max|err| 1.190e-03  max|ref| 5.167e+00  rel 2.30e-04  OK
+#   check w3+c 2nd-kernel n=123      max|err| 1.775e-03  max|ref| 5.167e+00  rel 3.44e-04  OK
+# mode: stream launches
+  variant                         med us    p95 us      GB/s      vs W4
+  W4 shipped kernel                16.93     16.93     104.5     1.000x
+@json {"shape":"down 3072->1024","mode":"stream","variant":"W4 shipped kernel","med_us":16.928,"p95_us":16.928,"bytes":1769472,"speedup_vs_w4":1.0000}
+  W3 base                          13.76     13.76      92.9     1.230x
+@json {"shape":"down 3072->1024","mode":"stream","variant":"W3 base","med_us":13.760,"p95_us":13.760,"bytes":1277952,"speedup_vs_w4":1.2302}
+  W3+C fused 1% (n=31)             14.02     14.02      93.5     1.208x
+@json {"shape":"down 3072->1024","mode":"stream","variant":"W3+C fused 1% (n=31)","med_us":14.016,"p95_us":14.016,"bytes":1310968,"speedup_vs_w4":1.2078}
+  W3+C 2-kernel 1% (n=31)          16.35     16.35      80.2     1.035x
+@json {"shape":"down 3072->1024","mode":"stream","variant":"W3+C 2-kernel 1% (n=31)","med_us":16.352,"p95_us":16.352,"bytes":1310968,"speedup_vs_w4":1.0352}
+  W3+C fused 2% (n=61)             13.02     13.02     103.2     1.300x
+@json {"shape":"down 3072->1024","mode":"stream","variant":"W3+C fused 2% (n=61)","med_us":13.024,"p95_us":13.024,"bytes":1343976,"speedup_vs_w4":1.2998}
+  W3+C 2-kernel 2% (n=61)          17.38     17.38      77.3     0.974x
+@json {"shape":"down 3072->1024","mode":"stream","variant":"W3+C 2-kernel 2% (n=61)","med_us":17.376,"p95_us":17.376,"bytes":1343976,"speedup_vs_w4":0.9742}
+  W3+C fused 4% (n=123)            15.07     15.07      93.3     1.123x
+@json {"shape":"down 3072->1024","mode":"stream","variant":"W3+C fused 4% (n=123)","med_us":15.072,"p95_us":15.072,"bytes":1405912,"speedup_vs_w4":1.1231}
+  W3+C 2-kernel 4% (n=123)         20.67     20.67      68.0     0.819x
+@json {"shape":"down 3072->1024","mode":"stream","variant":"W3+C 2-kernel 4% (n=123)","med_us":20.672,"p95_us":20.672,"bytes":1405912,"speedup_vs_w4":0.8189}
+# mode: CUDA graph
+  variant                         med us    p95 us      GB/s      vs W4
+  W4 shipped kernel                14.59     14.59     121.3     1.000x
+@json {"shape":"down 3072->1024","mode":"graph","variant":"W4 shipped kernel","med_us":14.592,"p95_us":14.592,"bytes":1769472,"speedup_vs_w4":1.0000}
+  W3 base                          13.02     13.02      98.1     1.120x
+@json {"shape":"down 3072->1024","mode":"graph","variant":"W3 base","med_us":13.024,"p95_us":13.024,"bytes":1277952,"speedup_vs_w4":1.1204}
+  W3+C fused 1% (n=31)             14.18     14.18      92.5     1.029x
+@json {"shape":"down 3072->1024","mode":"graph","variant":"W3+C fused 1% (n=31)","med_us":14.176,"p95_us":14.176,"bytes":1310968,"speedup_vs_w4":1.0293}
+  W3+C 2-kernel 1% (n=31)          15.33     15.33      85.5     0.952x
+@json {"shape":"down 3072->1024","mode":"graph","variant":"W3+C 2-kernel 1% (n=31)","med_us":15.328,"p95_us":15.328,"bytes":1310968,"speedup_vs_w4":0.9520}
+  W3+C fused 2% (n=61)             13.02     13.02     103.2     1.120x
+@json {"shape":"down 3072->1024","mode":"graph","variant":"W3+C fused 2% (n=61)","med_us":13.024,"p95_us":13.024,"bytes":1343976,"speedup_vs_w4":1.1204}
+  W3+C 2-kernel 2% (n=61)          18.21     18.21      73.8     0.801x
+@json {"shape":"down 3072->1024","mode":"graph","variant":"W3+C 2-kernel 2% (n=61)","med_us":18.208,"p95_us":18.208,"bytes":1343976,"speedup_vs_w4":0.8014}
+  W3+C fused 4% (n=123)            14.82     14.82      94.9     0.985x
+@json {"shape":"down 3072->1024","mode":"graph","variant":"W3+C fused 4% (n=123)","med_us":14.816,"p95_us":14.816,"bytes":1405912,"speedup_vs_w4":0.9849}
+  W3+C 2-kernel 4% (n=123)         20.48     20.48      68.6     0.713x
+@json {"shape":"down 3072->1024","mode":"graph","variant":"W3+C 2-kernel 4% (n=123)","med_us":20.480,"p95_us":20.480,"bytes":1405912,"speedup_vs_w4":0.7125}
+
+## gate/up 1024->3072  (W4 1728 KB, W3 1248 KB, 38 copies)
+#   check w3 base                    max|err| 8.085e-04  max|ref| 3.098e+00  rel 2.61e-04  OK
+#   check w3+c fused n=10            max|err| 9.556e-04  max|ref| 3.187e+00  rel 3.00e-04  OK
+#   check w3+c 2nd-kernel n=10       max|err| 1.375e-03  max|ref| 3.187e+00  rel 4.31e-04  OK
+#   check w3+c fused n=20            max|err| 9.341e-04  max|ref| 3.376e+00  rel 2.77e-04  OK
+#   check w3+c 2nd-kernel n=20       max|err| 1.456e-03  max|ref| 3.376e+00  rel 4.31e-04  OK
+#   check w3+c fused n=41            max|err| 1.338e-03  max|ref| 4.214e+00  rel 3.17e-04  OK
+#   check w3+c 2nd-kernel n=41       max|err| 1.363e-03  max|ref| 4.214e+00  rel 3.23e-04  OK
+# mode: stream launches
+  variant                         med us    p95 us      GB/s      vs W4
+  W4 shipped kernel                14.72     14.72     120.2     1.000x
+@json {"shape":"gate/up 1024->3072","mode":"stream","variant":"W4 shipped kernel","med_us":14.720,"p95_us":14.720,"bytes":1769472,"speedup_vs_w4":1.0000}
+  W3 base                          12.29     12.29     104.0     1.198x
+@json {"shape":"gate/up 1024->3072","mode":"stream","variant":"W3 base","med_us":12.288,"p95_us":12.288,"bytes":1277952,"speedup_vs_w4":1.1979}
+  W3+C fused 1% (n=10)             12.38     12.38     106.2     1.189x
+@json {"shape":"gate/up 1024->3072","mode":"stream","variant":"W3+C fused 1% (n=10)","med_us":12.384,"p95_us":12.384,"bytes":1314896,"speedup_vs_w4":1.1886}
+  W3+C 2-kernel 1% (n=10)          15.87     15.87      82.8     0.927x
+@json {"shape":"gate/up 1024->3072","mode":"stream","variant":"W3+C 2-kernel 1% (n=10)","med_us":15.872,"p95_us":15.872,"bytes":1314896,"speedup_vs_w4":0.9274}
+  W3+C fused 2% (n=20)             13.15     13.15     101.9     1.119x
+@json {"shape":"gate/up 1024->3072","mode":"stream","variant":"W3+C fused 2% (n=20)","med_us":13.152,"p95_us":13.152,"bytes":1339552,"speedup_vs_w4":1.1192}
+  W3+C 2-kernel 2% (n=20)          14.66     14.66      91.4     1.004x
+@json {"shape":"gate/up 1024->3072","mode":"stream","variant":"W3+C 2-kernel 2% (n=20)","med_us":14.656,"p95_us":14.656,"bytes":1339552,"speedup_vs_w4":1.0044}
+  W3+C fused 4% (n=41)             13.95     13.95     101.3     1.055x
+@json {"shape":"gate/up 1024->3072","mode":"stream","variant":"W3+C fused 4% (n=41)","med_us":13.952,"p95_us":13.952,"bytes":1413448,"speedup_vs_w4":1.0550}
+  W3+C 2-kernel 4% (n=41)          17.44     17.44      81.0     0.844x
+@json {"shape":"gate/up 1024->3072","mode":"stream","variant":"W3+C 2-kernel 4% (n=41)","med_us":17.440,"p95_us":17.440,"bytes":1413448,"speedup_vs_w4":0.8440}
+# mode: CUDA graph
+  variant                         med us    p95 us      GB/s      vs W4
+  W4 shipped kernel                14.34     14.34     123.4     1.000x
+@json {"shape":"gate/up 1024->3072","mode":"graph","variant":"W4 shipped kernel","med_us":14.336,"p95_us":14.336,"bytes":1769472,"speedup_vs_w4":1.0000}
+  W3 base                          12.00     12.00     106.5     1.195x
+@json {"shape":"gate/up 1024->3072","mode":"graph","variant":"W3 base","med_us":12.000,"p95_us":12.000,"bytes":1277952,"speedup_vs_w4":1.1947}
+  W3+C fused 1% (n=10)             12.29     12.29     107.0     1.167x
+@json {"shape":"gate/up 1024->3072","mode":"graph","variant":"W3+C fused 1% (n=10)","med_us":12.288,"p95_us":12.288,"bytes":1314896,"speedup_vs_w4":1.1667}
+  W3+C 2-kernel 1% (n=10)          15.62     15.62      84.2     0.918x
+@json {"shape":"gate/up 1024->3072","mode":"graph","variant":"W3+C 2-kernel 1% (n=10)","med_us":15.616,"p95_us":15.616,"bytes":1314896,"speedup_vs_w4":0.9180}
+  W3+C fused 2% (n=20)             12.51     12.51     107.1     1.146x
+@json {"shape":"gate/up 1024->3072","mode":"graph","variant":"W3+C fused 2% (n=20)","med_us":12.512,"p95_us":12.512,"bytes":1339552,"speedup_vs_w4":1.1458}
+  W3+C 2-kernel 2% (n=20)          15.62     15.62      85.8     0.918x
+@json {"shape":"gate/up 1024->3072","mode":"graph","variant":"W3+C 2-kernel 2% (n=20)","med_us":15.616,"p95_us":15.616,"bytes":1339552,"speedup_vs_w4":0.9180}
+  W3+C fused 4% (n=41)             13.09     13.09     108.0     1.095x
+@json {"shape":"gate/up 1024->3072","mode":"graph","variant":"W3+C fused 4% (n=41)","med_us":13.088,"p95_us":13.088,"bytes":1413448,"speedup_vs_w4":1.0954}
+  W3+C 2-kernel 4% (n=41)          16.26     16.26      86.9     0.882x
+@json {"shape":"gate/up 1024->3072","mode":"graph","variant":"W3+C 2-kernel 4% (n=41)","med_us":16.256,"p95_us":16.256,"bytes":1413448,"speedup_vs_w4":0.8819}
+
+## q 1024->2048  (W4 1152 KB, W3 832 KB, 57 copies)
+#   check w3 base                    max|err| 8.785e-04  max|ref| 3.038e+00  rel 2.89e-04  OK
+#   check w3+c fused n=10            max|err| 9.714e-04  max|ref| 3.430e+00  rel 2.83e-04  OK
+#   check w3+c 2nd-kernel n=10       max|err| 1.706e-03  max|ref| 3.430e+00  rel 4.97e-04  OK
+#   check w3+c fused n=20            max|err| 8.162e-04  max|ref| 2.822e+00  rel 2.89e-04  OK
+#   check w3+c 2nd-kernel n=20       max|err| 1.200e-03  max|ref| 2.822e+00  rel 4.25e-04  OK
+#   check w3+c fused n=41            max|err| 9.555e-04  max|ref| 3.296e+00  rel 2.90e-04  OK
+#   check w3+c 2nd-kernel n=41       max|err| 1.644e-03  max|ref| 3.296e+00  rel 4.99e-04  OK
+# mode: stream launches
+  variant                         med us    p95 us      GB/s      vs W4
+  W4 shipped kernel                11.10     11.10     106.2     1.000x
+@json {"shape":"q 1024->2048","mode":"stream","variant":"W4 shipped kernel","med_us":11.104,"p95_us":11.104,"bytes":1179648,"speedup_vs_w4":1.0000}
+  W3 base                           8.58      8.58      99.3     1.295x
+@json {"shape":"q 1024->2048","mode":"stream","variant":"W3 base","med_us":8.576,"p95_us":8.576,"bytes":851968,"speedup_vs_w4":1.2948}
+  W3+C fused 1% (n=10)              8.64      8.64     101.5     1.285x
+@json {"shape":"q 1024->2048","mode":"stream","variant":"W3+C fused 1% (n=10)","med_us":8.640,"p95_us":8.640,"bytes":876624,"speedup_vs_w4":1.2852}
+  W3+C 2-kernel 1% (n=10)          10.37     10.37      84.6     1.071x
+@json {"shape":"q 1024->2048","mode":"stream","variant":"W3+C 2-kernel 1% (n=10)","med_us":10.368,"p95_us":10.368,"bytes":876624,"speedup_vs_w4":1.0710}
+  W3+C fused 2% (n=20)              8.32      8.32     107.3     1.335x
+@json {"shape":"q 1024->2048","mode":"stream","variant":"W3+C fused 2% (n=20)","med_us":8.320,"p95_us":8.320,"bytes":893088,"speedup_vs_w4":1.3346}
+  W3+C 2-kernel 2% (n=20)           9.98      9.98      89.5     1.112x
+@json {"shape":"q 1024->2048","mode":"stream","variant":"W3+C 2-kernel 2% (n=20)","med_us":9.984,"p95_us":9.984,"bytes":893088,"speedup_vs_w4":1.1122}
+  W3+C fused 4% (n=41)              9.28      9.28     101.6     1.197x
+@json {"shape":"q 1024->2048","mode":"stream","variant":"W3+C fused 4% (n=41)","med_us":9.280,"p95_us":9.280,"bytes":942408,"speedup_vs_w4":1.1966}
+  W3+C 2-kernel 4% (n=41)          11.52     11.52      81.8     0.964x
+@json {"shape":"q 1024->2048","mode":"stream","variant":"W3+C 2-kernel 4% (n=41)","med_us":11.520,"p95_us":11.520,"bytes":942408,"speedup_vs_w4":0.9639}
+# mode: CUDA graph
+  variant                         med us    p95 us      GB/s      vs W4
+  W4 shipped kernel                11.58     11.58     101.8     1.000x
+@json {"shape":"q 1024->2048","mode":"graph","variant":"W4 shipped kernel","med_us":11.584,"p95_us":11.584,"bytes":1179648,"speedup_vs_w4":1.0000}
+  W3 base                          10.24     10.24      83.2     1.131x
+@json {"shape":"q 1024->2048","mode":"graph","variant":"W3 base","med_us":10.240,"p95_us":10.240,"bytes":851968,"speedup_vs_w4":1.1313}
+  W3+C fused 1% (n=10)              9.34      9.34      93.8     1.240x
+@json {"shape":"q 1024->2048","mode":"graph","variant":"W3+C fused 1% (n=10)","med_us":9.344,"p95_us":9.344,"bytes":876624,"speedup_vs_w4":1.2397}
+  W3+C 2-kernel 1% (n=10)          11.74     11.74      74.6     0.986x
+@json {"shape":"q 1024->2048","mode":"graph","variant":"W3+C 2-kernel 1% (n=10)","med_us":11.744,"p95_us":11.744,"bytes":876624,"speedup_vs_w4":0.9864}
+  W3+C fused 2% (n=20)              9.09      9.09      98.3     1.275x
+@json {"shape":"q 1024->2048","mode":"graph","variant":"W3+C fused 2% (n=20)","med_us":9.088,"p95_us":9.088,"bytes":893088,"speedup_vs_w4":1.2746}
+  W3+C 2-kernel 2% (n=20)          10.37     10.37      86.1     1.117x
+@json {"shape":"q 1024->2048","mode":"graph","variant":"W3+C 2-kernel 2% (n=20)","med_us":10.368,"p95_us":10.368,"bytes":893088,"speedup_vs_w4":1.1173}
+  W3+C fused 4% (n=41)              8.19      8.19     115.0     1.414x
+@json {"shape":"q 1024->2048","mode":"graph","variant":"W3+C fused 4% (n=41)","med_us":8.192,"p95_us":8.192,"bytes":942408,"speedup_vs_w4":1.4141}
+  W3+C 2-kernel 4% (n=41)          13.76     13.76      68.5     0.842x
+@json {"shape":"q 1024->2048","mode":"graph","variant":"W3+C 2-kernel 4% (n=41)","med_us":13.760,"p95_us":13.760,"bytes":942408,"speedup_vs_w4":0.8419}
+
+## o 2048->1024  (W4 1152 KB, W3 832 KB, 57 copies)
+#   check w3 base                    max|err| 9.685e-04  max|ref| 2.843e+00  rel 3.41e-04  OK
+#   check w3+c fused n=20            max|err| 9.452e-04  max|ref| 2.895e+00  rel 3.27e-04  OK
+#   check w3+c 2nd-kernel n=20       max|err| 1.535e-03  max|ref| 2.895e+00  rel 5.30e-04  OK
+#   check w3+c fused n=41            max|err| 9.544e-04  max|ref| 3.334e+00  rel 2.86e-04  OK
+#   check w3+c 2nd-kernel n=41       max|err| 1.630e-03  max|ref| 3.334e+00  rel 4.89e-04  OK
+#   check w3+c fused n=82            max|err| 9.637e-04  max|ref| 4.117e+00  rel 2.34e-04  OK
+#   check w3+c 2nd-kernel n=82       max|err| 1.421e-03  max|ref| 4.117e+00  rel 3.45e-04  OK
+# mode: stream launches
+  variant                         med us    p95 us      GB/s      vs W4
+  W4 shipped kernel                13.50     13.50      87.4     1.000x
+@json {"shape":"o 2048->1024","mode":"stream","variant":"W4 shipped kernel","med_us":13.504,"p95_us":13.504,"bytes":1179648,"speedup_vs_w4":1.0000}
+  W3 base                          10.24     10.24      83.2     1.319x
+@json {"shape":"o 2048->1024","mode":"stream","variant":"W3 base","med_us":10.240,"p95_us":10.240,"bytes":851968,"speedup_vs_w4":1.3188}
+  W3+C fused 1% (n=20)              9.86      9.86      88.5     1.370x
+@json {"shape":"o 2048->1024","mode":"stream","variant":"W3+C fused 1% (n=20)","med_us":9.856,"p95_us":9.856,"bytes":872608,"speedup_vs_w4":1.3701}
+  W3+C 2-kernel 1% (n=20)          11.94     11.94      73.1     1.131x
+@json {"shape":"o 2048->1024","mode":"stream","variant":"W3+C 2-kernel 1% (n=20)","med_us":11.936,"p95_us":11.936,"bytes":872608,"speedup_vs_w4":1.1314}
+  W3+C fused 2% (n=41)              9.95      9.95      90.2     1.357x
+@json {"shape":"o 2048->1024","mode":"stream","variant":"W3+C fused 2% (n=41)","med_us":9.952,"p95_us":9.952,"bytes":897352,"speedup_vs_w4":1.3569}
+  W3+C 2-kernel 2% (n=41)          12.38     12.38      72.5     1.090x
+@json {"shape":"o 2048->1024","mode":"stream","variant":"W3+C 2-kernel 2% (n=41)","med_us":12.384,"p95_us":12.384,"bytes":897352,"speedup_vs_w4":1.0904}
+  W3+C fused 4% (n=82)             11.62     11.62      80.8     1.163x
+@json {"shape":"o 2048->1024","mode":"stream","variant":"W3+C fused 4% (n=82)","med_us":11.616,"p95_us":11.616,"bytes":938640,"speedup_vs_w4":1.1625}
+  W3+C 2-kernel 4% (n=82)          12.99     12.99      72.2     1.039x
+@json {"shape":"o 2048->1024","mode":"stream","variant":"W3+C 2-kernel 4% (n=82)","med_us":12.992,"p95_us":12.992,"bytes":938640,"speedup_vs_w4":1.0394}
+# mode: CUDA graph
+  variant                         med us    p95 us      GB/s      vs W4
+  W4 shipped kernel                12.80     12.80      92.2     1.000x
+@json {"shape":"o 2048->1024","mode":"graph","variant":"W4 shipped kernel","med_us":12.800,"p95_us":12.800,"bytes":1179648,"speedup_vs_w4":1.0000}
+  W3 base                          10.14     10.14      84.0     1.262x
+@json {"shape":"o 2048->1024","mode":"graph","variant":"W3 base","med_us":10.144,"p95_us":10.144,"bytes":851968,"speedup_vs_w4":1.2618}
+  W3+C fused 1% (n=20)              9.12      9.12      95.7     1.404x
+@json {"shape":"o 2048->1024","mode":"graph","variant":"W3+C fused 1% (n=20)","med_us":9.120,"p95_us":9.120,"bytes":872608,"speedup_vs_w4":1.4035}
+  W3+C 2-kernel 1% (n=20)          12.06     12.06      72.3     1.061x
+@json {"shape":"o 2048->1024","mode":"graph","variant":"W3+C 2-kernel 1% (n=20)","med_us":12.064,"p95_us":12.064,"bytes":872608,"speedup_vs_w4":1.0610}
+  W3+C fused 2% (n=41)             10.30     10.30      87.1     1.242x
+@json {"shape":"o 2048->1024","mode":"graph","variant":"W3+C fused 2% (n=41)","med_us":10.304,"p95_us":10.304,"bytes":897352,"speedup_vs_w4":1.2422}
+  W3+C 2-kernel 2% (n=41)          12.13     12.13      74.0     1.055x
+@json {"shape":"o 2048->1024","mode":"graph","variant":"W3+C 2-kernel 2% (n=41)","med_us":12.128,"p95_us":12.128,"bytes":897352,"speedup_vs_w4":1.0554}
+  W3+C fused 4% (n=82)             10.24     10.24      91.7     1.250x
+@json {"shape":"o 2048->1024","mode":"graph","variant":"W3+C fused 4% (n=82)","med_us":10.240,"p95_us":10.240,"bytes":938640,"speedup_vs_w4":1.2500}
+  W3+C 2-kernel 4% (n=82)          12.29     12.29      76.4     1.042x
+@json {"shape":"o 2048->1024","mode":"graph","variant":"W3+C 2-kernel 4% (n=82)","med_us":12.288,"p95_us":12.288,"bytes":938640,"speedup_vs_w4":1.0417}
+
+## k 1024->1024  (W4 576 KB, W3 416 KB, 113 copies)
+#   check w3 base                    max|err| 9.580e-04  max|ref| 2.543e+00  rel 3.77e-04  OK
+#   check w3+c fused n=10            max|err| 8.157e-04  max|ref| 2.689e+00  rel 3.03e-04  OK
+#   check w3+c 2nd-kernel n=10       max|err| 1.335e-03  max|ref| 2.689e+00  rel 4.96e-04  OK
+#   check w3+c fused n=20            max|err| 8.653e-04  max|ref| 2.910e+00  rel 2.97e-04  OK
+#   check w3+c 2nd-kernel n=20       max|err| 1.088e-03  max|ref| 2.910e+00  rel 3.74e-04  OK
+#   check w3+c fused n=41            max|err| 9.490e-04  max|ref| 2.960e+00  rel 3.21e-04  OK
+#   check w3+c 2nd-kernel n=41       max|err| 1.287e-03  max|ref| 2.960e+00  rel 4.35e-04  OK
+# mode: stream launches
+  variant                         med us    p95 us      GB/s      vs W4
+  W4 shipped kernel                 8.19      8.19      72.0     1.000x
+@json {"shape":"k 1024->1024","mode":"stream","variant":"W4 shipped kernel","med_us":8.192,"p95_us":8.192,"bytes":589824,"speedup_vs_w4":1.0000}
+  W3 base                           6.82      6.82      62.5     1.202x
+@json {"shape":"k 1024->1024","mode":"stream","variant":"W3 base","med_us":6.816,"p95_us":6.816,"bytes":425984,"speedup_vs_w4":1.2019}
+  W3+C fused 1% (n=10)              7.04      7.04      62.3     1.164x
+@json {"shape":"k 1024->1024","mode":"stream","variant":"W3+C fused 1% (n=10)","med_us":7.040,"p95_us":7.040,"bytes":438352,"speedup_vs_w4":1.1636}
+  W3+C 2-kernel 1% (n=10)           9.60      9.60      45.7     0.853x
+@json {"shape":"k 1024->1024","mode":"stream","variant":"W3+C 2-kernel 1% (n=10)","med_us":9.600,"p95_us":9.600,"bytes":438352,"speedup_vs_w4":0.8533}
+  W3+C fused 2% (n=20)              7.78      7.78      57.4     1.053x
+@json {"shape":"k 1024->1024","mode":"stream","variant":"W3+C fused 2% (n=20)","med_us":7.776,"p95_us":7.776,"bytes":446624,"speedup_vs_w4":1.0535}
+  W3+C 2-kernel 2% (n=20)           9.12      9.12      49.0     0.898x
+@json {"shape":"k 1024->1024","mode":"stream","variant":"W3+C 2-kernel 2% (n=20)","med_us":9.120,"p95_us":9.120,"bytes":446624,"speedup_vs_w4":0.8982}
+  W3+C fused 4% (n=41)              6.69      6.69      70.5     1.225x
+@json {"shape":"k 1024->1024","mode":"stream","variant":"W3+C fused 4% (n=41)","med_us":6.688,"p95_us":6.688,"bytes":471368,"speedup_vs_w4":1.2249}
+  W3+C 2-kernel 4% (n=41)          12.29     12.29      38.4     0.667x
+@json {"shape":"k 1024->1024","mode":"stream","variant":"W3+C 2-kernel 4% (n=41)","med_us":12.288,"p95_us":12.288,"bytes":471368,"speedup_vs_w4":0.6667}
+# mode: CUDA graph
+  variant                         med us    p95 us      GB/s      vs W4
+  W4 shipped kernel                 7.68      7.68      76.8     1.000x
+@json {"shape":"k 1024->1024","mode":"graph","variant":"W4 shipped kernel","med_us":7.680,"p95_us":7.680,"bytes":589824,"speedup_vs_w4":1.0000}
+  W3 base                           6.53      6.53      65.3     1.176x
+@json {"shape":"k 1024->1024","mode":"graph","variant":"W3 base","med_us":6.528,"p95_us":6.528,"bytes":425984,"speedup_vs_w4":1.1765}
+  W3+C fused 1% (n=10)              7.04      7.04      62.3     1.091x
+@json {"shape":"k 1024->1024","mode":"graph","variant":"W3+C fused 1% (n=10)","med_us":7.040,"p95_us":7.040,"bytes":438352,"speedup_vs_w4":1.0909}
+  W3+C 2-kernel 1% (n=10)           9.25      9.25      47.4     0.830x
+@json {"shape":"k 1024->1024","mode":"graph","variant":"W3+C 2-kernel 1% (n=10)","med_us":9.248,"p95_us":9.248,"bytes":438352,"speedup_vs_w4":0.8304}
+  W3+C fused 2% (n=20)              8.00      8.00      55.8     0.960x
+@json {"shape":"k 1024->1024","mode":"graph","variant":"W3+C fused 2% (n=20)","med_us":8.000,"p95_us":8.000,"bytes":446624,"speedup_vs_w4":0.9600}
+  W3+C 2-kernel 2% (n=20)           8.45      8.45      52.9     0.909x
+@json {"shape":"k 1024->1024","mode":"graph","variant":"W3+C 2-kernel 2% (n=20)","med_us":8.448,"p95_us":8.448,"bytes":446624,"speedup_vs_w4":0.9091}
+  W3+C fused 4% (n=41)              8.06      8.06      58.5     0.952x
+@json {"shape":"k 1024->1024","mode":"graph","variant":"W3+C fused 4% (n=41)","med_us":8.064,"p95_us":8.064,"bytes":471368,"speedup_vs_w4":0.9524}
+  W3+C 2-kernel 4% (n=41)           9.02      9.02      52.2     0.851x
+@json {"shape":"k 1024->1024","mode":"graph","variant":"W3+C 2-kernel 4% (n=41)","med_us":9.024,"p95_us":9.024,"bytes":471368,"speedup_vs_w4":0.8511}
+
+# correctness failures: 0
+if [ -d research/w3/artifacts/phaseB/real_l14 ]; then \
+	python3 tools/measuring_lock.py run -- ./build/bench_w3a_real research/w3/artifacts/phaseB/real_l14 1 1; \
+else echo "SKIP bench_w3a_real: research/w3/artifacts/phaseB/real_l14 not present"; fi
+POWER: tuned=m3-balanced EPP=performance (run: ./build/bench_w3a_real research/w3/artifacts/phaseB/real_l14 1 1)
+# device NVIDIA GeForce GTX 1650 SMs 14 L2 1024 KB bus 128-bit mem 6001000 kHz nominal 192.0 GB/s
+# real BF16-derived weights; captured BF16-model activation vectors; rounds 1 x 1
+
+## down K=3072 N=1024 W3 3.500000 bpw W4 4.500000 bpw copies 35
+# actquant CUDA/Python q_mismatches 0/24576 sum_mismatches 0/384 scale_bit_mismatches 0/384 scale_maxabs 0.000e+00 rel 0.000e+00 OK
+# stagedebug scalar-decode cols 0,512,1023 dot_mismatches 0 group_maxabs 0.000e+00 ordered_sum_maxabs 0.000e+00 fp16_store_maxabs 6.384e-07
+# correctness W3 cuda/cpu maxabs 4.870e-04 relL2 2.135e-04 mincos 0.999999977; CPU/Python maxabs 2.042e-06
+# correctness W4 cuda/cpu maxabs 7.837e-04 relL2 2.119e-04 mincos 0.999999978 OK
+@json {"shape":"down","variant":"W4 shipped real","med_us":15.9680,"p95_us":15.9680,"bytes":1769472,"GBps":110.814,"speedup_vs_w4":1.00000}
+@json {"shape":"down","variant":"W3 asym RTN real","med_us":13.3120,"p95_us":13.3120,"bytes":1376256,"GBps":103.385,"speedup_vs_w4":1.19952}
+
+## gate K=1024 N=3072 W3 3.500000 bpw W4 4.500000 bpw copies 35
+# actquant CUDA/Python q_mismatches 0/8192 sum_mismatches 0/128 scale_bit_mismatches 0/128 scale_maxabs 0.000e+00 rel 0.000e+00 OK
+# stagedebug scalar-decode cols 0,1536,3071 dot_mismatches 0 group_maxabs 0.000e+00 ordered_sum_maxabs 0.000e+00 fp16_store_maxabs 2.891e-05
+# correctness W3 cuda/cpu maxabs 1.916e-03 relL2 2.109e-04 mincos 0.999999978; CPU/Python maxabs 3.847e-06
+# correctness W4 cuda/cpu maxabs 1.795e-03 relL2 2.115e-04 mincos 0.999999978 OK
+@json {"shape":"gate","variant":"W4 shipped real","med_us":14.6240,"p95_us":14.6240,"bytes":1769472,"GBps":120.998,"speedup_vs_w4":1.00000}
+@json {"shape":"gate","variant":"W3 asym RTN real","med_us":12.0320,"p95_us":12.0320,"bytes":1376256,"GBps":114.383,"speedup_vs_w4":1.21543}
+
+## up K=1024 N=3072 W3 3.500000 bpw W4 4.500000 bpw copies 35
+# actquant CUDA/Python q_mismatches 0/8192 sum_mismatches 0/128 scale_bit_mismatches 0/128 scale_maxabs 0.000e+00 rel 0.000e+00 OK
+# stagedebug scalar-decode cols 0,1536,3071 dot_mismatches 0 group_maxabs 0.000e+00 ordered_sum_maxabs 0.000e+00 fp16_store_maxabs 6.745e-06
+# correctness W3 cuda/cpu maxabs 1.894e-03 relL2 2.183e-04 mincos 0.999999976; CPU/Python maxabs 1.976e-06
+# correctness W4 cuda/cpu maxabs 1.357e-03 relL2 2.095e-04 mincos 0.999999978 OK
+@json {"shape":"up","variant":"W4 shipped real","med_us":14.7520,"p95_us":14.7520,"bytes":1769472,"GBps":119.948,"speedup_vs_w4":1.00000}
+@json {"shape":"up","variant":"W3 asym RTN real","med_us":12.0320,"p95_us":12.0320,"bytes":1376256,"GBps":114.383,"speedup_vs_w4":1.22606}
+
+## q K=1024 N=2048 W3 3.500000 bpw W4 4.500000 bpw copies 53
+# actquant CUDA/Python q_mismatches 0/8192 sum_mismatches 0/128 scale_bit_mismatches 0/128 scale_maxabs 0.000e+00 rel 0.000e+00 OK
+# stagedebug scalar-decode cols 0,1024,2047 dot_mismatches 0 group_maxabs 0.000e+00 ordered_sum_maxabs 0.000e+00 fp16_store_maxabs 5.016e-05
+# correctness W3 cuda/cpu maxabs 3.901e-03 relL2 2.219e-04 mincos 0.999999976; CPU/Python maxabs 9.409e-06
+# correctness W4 cuda/cpu maxabs 3.741e-03 relL2 2.172e-04 mincos 0.999999977 OK
+@json {"shape":"q","variant":"W4 shipped real","med_us":12.4800,"p95_us":12.4800,"bytes":1179648,"GBps":94.523,"speedup_vs_w4":1.00000}
+@json {"shape":"q","variant":"W3 asym RTN real","med_us":8.5120,"p95_us":8.5120,"bytes":917504,"GBps":107.789,"speedup_vs_w4":1.46617}
+
+## k K=1024 N=1024 W3 3.500000 bpw W4 4.500000 bpw copies 105
+# actquant CUDA/Python q_mismatches 0/8192 sum_mismatches 0/128 scale_bit_mismatches 0/128 scale_maxabs 0.000e+00 rel 0.000e+00 OK
+# stagedebug scalar-decode cols 0,512,1023 dot_mismatches 0 group_maxabs 0.000e+00 ordered_sum_maxabs 0.000e+00 fp16_store_maxabs 6.075e-04
+# correctness W3 cuda/cpu maxabs 3.770e-03 relL2 2.190e-04 mincos 0.999999976; CPU/Python maxabs 4.584e-06
+# correctness W4 cuda/cpu maxabs 1.942e-03 relL2 2.151e-04 mincos 0.999999977 OK
+@json {"shape":"k","variant":"W4 shipped real","med_us":8.1920,"p95_us":8.1920,"bytes":589824,"GBps":72.000,"speedup_vs_w4":1.00000}
+@json {"shape":"k","variant":"W3 asym RTN real","med_us":6.4640,"p95_us":6.4640,"bytes":458752,"GBps":70.970,"speedup_vs_w4":1.26733}
+
+## o K=2048 N=1024 W3 3.500000 bpw W4 4.500000 bpw copies 53
+# actquant CUDA/Python q_mismatches 0/16384 sum_mismatches 0/256 scale_bit_mismatches 0/256 scale_maxabs 0.000e+00 rel 0.000e+00 OK
+# stagedebug scalar-decode cols 0,512,1023 dot_mismatches 0 group_maxabs 0.000e+00 ordered_sum_maxabs 0.000e+00 fp16_store_maxabs 2.425e-05
+# correctness W3 cuda/cpu maxabs 5.648e-04 relL2 2.039e-04 mincos 0.999999979; CPU/Python maxabs 7.270e-07
+# correctness W4 cuda/cpu maxabs 4.054e-04 relL2 2.217e-04 mincos 0.999999976 OK
+@json {"shape":"o","variant":"W4 shipped real","med_us":12.8640,"p95_us":12.8640,"bytes":1179648,"GBps":91.701,"speedup_vs_w4":1.00000}
+@json {"shape":"o","variant":"W3 asym RTN real","med_us":9.6960,"p95_us":9.6960,"bytes":917504,"GBps":94.627,"speedup_vs_w4":1.32673}
+
+# correctness failures: 0
+python3 -m pytest -q tests/test_standalone.py
+........                                                                 [100%]
+8 passed in 1.64s
+python3 -m pytest -q tests/test_asym_format.py tests/test_phaseb_stages.py
+...........                                                              [100%]
+11 passed in 1.82s
+python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_spec_prompt_schema.py
+POWER: tuned=m3-balanced EPP=performance (run: python3 -m pytest -q tests/test_spec_prompt_schema.py)
+.                                                                        [100%]
+1 passed in 2.03s
+python3 -m pytest -q tests/test_redteam_tools.py tests/test_release_gate.py tests/test_run_suite.py tests/test_lint_rules.py tests/test_cbin_sim.py
+..................................................................       [100%]
+66 passed in 60.50s (0:01:00)
+python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_baselines_harness.py
+POWER: tuned=m3-balanced EPP=performance (run: python3 -m pytest -q tests/test_baselines_harness.py)
+.............                                                            [100%]
+13 passed in 3.50s
+python3 tools/measuring_lock.py run -- python3 -m pytest -q tests/test_dt1r_rows.py tests/test_loader_fuzz.py tests/test_format_golden.py tests/test_determinism_join.py \
+	tests/test_gemv_nc_exact.py tests/test_native_dense_tiny.py tests/test_dense_lookup.py
+POWER: tuned=m3-balanced EPP=performance (run: python3 -m pytest -q tests/test_dt1r_rows.py tests/test_loader_fuzz.py tests/test_format_golden.py tests/test_determinism_join.py tests/test_gemv_nc_exact.py tests/test_native_dense_tiny.py tests/test)
+........................................................................ [ 24%]
+........................................................................ [ 48%]
+........................................................................ [ 72%]
+........................................................................ [ 96%]
+............                                                             [100%]
+300 passed in 345.42s (0:05:45)
+python3 -m pytest -q tests/test_speculation_gate.py tests/test_make_greedy_feature_dumps.py \
+	tests/test_eagle3_chain_screen.py
+....................                                                     [100%]
+20 passed in 2.46s
