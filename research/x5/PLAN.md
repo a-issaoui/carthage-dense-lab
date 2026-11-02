@@ -1816,3 +1816,6 @@ unreadable device and invalid cap refuse with the summary and exit 2).
 **Not changed (decisions for the user):** the 16 MiB reserve and the 8 MiB planning margin (with the graphs bounded by
 the cap and nothing else allocated after load, the reserve now only protects headroom; lowering it would admit more);
 prebuilding graphs by default (exact accounting at the cost of the worst case).
+**Full suite, ONE run on the exact committed tree (queue 50, git 8764a2a, 0 tracked changes at start; results/q50_suite):
+1,194 passed, 0 failed, 0 errors, 6 skipped (the 2 opt-in pressure tests among them; they passed separately on this
+build, 2 / 2); no watchdog kill and no GPU contamination during the run.**
