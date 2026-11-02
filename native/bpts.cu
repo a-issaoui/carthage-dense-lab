@@ -194,6 +194,75 @@ void launch_lo_lut_to_words(const uint8_t* lut, uint32_t* w, int N, int K, cudaS
     lo_lut_to_words_kernel<<<dim3((N + 127) / 128, K / 32), 128, 0, st>>>(lut, w, N);
 }
 
+// X5 GER: the CPU residual's exact arithmetic on the GPU (native/cpu_residual.cpp residual_gemv), reading the low plane
+// in the host LUT layout (a PCIe-streamed layer's ring). Per (row m, column n): for every 64-k chunk c in order, the
+// exact integer isum = sum x[m][k] * bit[n][k] (the CPU's split-nibble tables compute exactly this integer), then
+// acc = fma((float)isum, s[c / 2][n] * xs[m][c], acc) from acc = 0 - the CPU's _mm256_mul_ps / _mm256_fmadd_ps, IEEE
+// round-to-nearest on both, no flush to zero -> y bit-identical, so a layer streamed this way combines exactly as a
+// CPU-residual layer does. Only the float chain is ordered: the integer sums of a tile of 8 chunks are computed in
+// parallel (one warp per chunk: lane = column of the block's 32, the chunk's 256 LUT bytes read coalesced), parked in
+// shared memory, then each (column, row) thread applies the tile's fmas in chunk order. One block per 32 columns.
+constexpr int GER_TILE = 8;
+template <int MR>
+__global__ void __launch_bounds__(256) ger_kernel(const uint8_t* __restrict__ lut, const int32_t* __restrict__ a,
+                                                  const float* __restrict__ xs, const __half* __restrict__ scales,
+                                                  float* __restrict__ y, int M, int N, int K) {
+    __shared__ int32_t si[GER_TILE][MR][32];
+    __shared__ int32_t sx[GER_TILE][MR][16];       // the tile's activation words (16 per chunk and row)
+    __shared__ uint32_t sl[GER_TILE][64];          // the tile's LUT blocks: 256 bytes per chunk (this column block)
+    const int nb = blockIdx.x, lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
+    const int C = K / 64, NB = N / 32, kw = K / 4, sh = lane < 16 ? 0 : 4;
+    // the float chain: thread t owns (column t % 32, rows t / 32 and t / 32 + 8)
+    const int col = threadIdx.x & 31, r0 = threadIdx.x >> 5, n = nb * 32 + col;
+    float acc0 = 0.f, acc1 = 0.f;
+    for (int c0 = 0; c0 < C; c0 += GER_TILE) {
+        const int ct = min(GER_TILE, C - c0);
+        for (int i = threadIdx.x; i < ct * M * 16; i += 256) {  // stage: coalesced 16-word runs per (chunk, row)
+            const int w = i / (M * 16), m = (i / 16) % M, q = i % 16;
+            sx[w][m][q] = a[(size_t)m * kw + (c0 + w) * 16 + q];
+        }
+        for (int i = threadIdx.x; i < ct * 64; i += 256) {
+            const int w = i / 64;
+            sl[w][i % 64] = reinterpret_cast<const uint32_t*>(lut + ((size_t)(c0 + w) * NB + nb) * 256)[i % 64];
+        }
+        __syncthreads();
+        if (warp < ct) {
+            const uint8_t* pb = reinterpret_cast<const uint8_t*>(sl[warp]) + (lane & 15);
+            int isum[MR];
+#pragma unroll
+            for (int m = 0; m < MR; ++m) isum[m] = 0;
+#pragma unroll
+            for (int g = 0; g < 16; ++g) {
+                const int nib = (pb[g * 16] >> sh) & 15;  // bits of k = 4g .. 4g + 3 of this column
+                const int w = (nib & 1) | ((nib & 2) << 7) | ((nib & 4) << 14) | ((nib & 8) << 21);  // a 0/1 byte per k
+#pragma unroll
+                for (int m = 0; m < MR; ++m)
+                    if (m < M) isum[m] = __dp4a(sx[warp][m][g], w, isum[m]);
+            }
+#pragma unroll
+            for (int m = 0; m < MR; ++m) si[warp][m][lane] = isum[m];
+        }
+        __syncthreads();
+        for (int w = 0; w < ct; ++w) {
+            const int cc = c0 + w;
+            const float s = __half2float(scales[(size_t)(cc / 2) * N + n]);
+            if (r0 < M) acc0 = __fmaf_rn((float)si[w][r0][col], __fmul_rn(s, xs[(size_t)r0 * C + cc]), acc0);
+            if (MR > 8 && r0 + 8 < M)
+                acc1 = __fmaf_rn((float)si[w][r0 + 8 < MR ? r0 + 8 : 0][col], __fmul_rn(s, xs[(size_t)(r0 + 8) * C + cc]), acc1);
+        }
+        __syncthreads();
+    }
+    if (r0 < M) y[(size_t)r0 * N + n] = acc0;
+    if (MR > 8 && r0 + 8 < M) y[(size_t)(r0 + 8) * N + n] = acc1;
+}
+
+void launch_ger(const uint8_t* lut, const int32_t* a, const float* xs, const __half* scales, float* y, int M, int N,
+                int K, cudaStream_t st) {
+    const dim3 grid(N / 32);
+    if (M <= 8) ger_kernel<8><<<grid, 256, 0, st>>>(lut, a, xs, scales, y, M, N, K);
+    else ger_kernel<16><<<grid, 256, 0, st>>>(lut, a, xs, scales, y, M, N, K);
+}
+
 // ---- Pipelined draft chain (docs/BPTS_NATIVE.md step 11) ----
 // The draft keeps the KV of its speculative tokens in a private ring ([KVH][R][D] per layer, indexed by absolute
 // position mod R) and reads the exact verified history (positions < split) from the main cache, which only the

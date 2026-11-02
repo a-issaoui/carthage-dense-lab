@@ -235,6 +235,8 @@ class BptsEngine {
     void w4_linear(const BLinear& L, int S, int K, __half* out);  // on the already-quantized qa_ (prefill)
     uint32_t* w4_stage_ = nullptr;
     uint8_t* lo_stage_ = nullptr;
+    bool ger_ = true;              // X5 GER: streamed layers with the CPU residual's exact arithmetic (CARTHAGE_GER=0: W4)
+    float* gylo_[3] = {nullptr, nullptr, nullptr};  // GER low-plane products [MAXR][N] per linear of a group
     // X5 PF-OV: the host-resident low planes of a prefill chunk are copied on pst_ one linear ahead into two staging
     // buffers (lo_stage_, lo_stage2_), overlapping the copy with the previous linear's rebuild + GEMM (same bytes, same
     // kernels); CARTHAGE_PF_OVERLAP=0 keeps the serial copy on st_
