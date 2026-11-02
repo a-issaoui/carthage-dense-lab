@@ -65,7 +65,8 @@ def carthage(m, out, replay=None, flags=None, env=None):
     proc = subprocess.Popen([str(ROOT / "build/carthage-server"), "--model-dir", str(model), "--cbin", str(cbin),
                              "--max-len", max_len, "--insecure-local", "--port", str(p), "--model-id", "m",
                              "--rate-per-minute", "0", *(FLAGS if flags is None else flags)],
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(os.environ, **(env or {})))
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            env=dict(os.environ, VRAM_KILL_MB=os.environ.get("VRAM_KILL_MB", "3400"), **(env or {})))  # admission
     url = f"http://127.0.0.1:{p}"
     try:
         wait(url, proc)

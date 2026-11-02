@@ -6,6 +6,8 @@
 //   build/carthage-server --model-dir DIR --cbin FILE [--api-key-file F | --insecure-local] [--host 127.0.0.1]
 //                         [--port 8000] [--max-len 4096] [--model-id ID] [--max-queue 8] [--rate-per-minute 120]
 //                         [--max-tokens-cap 4096] [--trusted-proxy ADDR]... [--max-n 8] [--reuse 0|64|512] [--warm]
+//                         [--vram-cap-mib N] [--vram-reserve-mib 16]: refuse to serve when the device memory in use
+//                         after load + the reserve exceeds the cap (default VRAM_KILL_MB; unset: not enforced)
 //   --reuse A: EC1 v1 prompt-prefix reuse at alignment A (default 0, off; 512 is exact by construction; 64 only when
 //   results/step5/ec1v1/validated_identity.json, written by tools/ec1v1_validate.py after the exactness suites pass,
 //   holds this executable's sha256, else 512). --warm (X5 H03, needs --reuse): after a single-choice request,
@@ -27,6 +29,7 @@
 // Single-slot serving passed ROADMAP P7's hardening gate (tools/hardening_gate.py, reports/hardening/); rerun after P3 / P6.
 #include <arpa/inet.h>
 #include <netdb.h>
+#include <cuda_runtime.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
@@ -1478,6 +1481,10 @@ int main(int argc, char** argv) {
     int fake_delay = 0, fake_vocab = 151936, reuse = 0, bpts_k = 3, bpts_slots = 1, bpts_stream = 0, lookup_k = 0, lookup_ngram = 0;
     bool bpts = false;
     double lo_cache = 240;  // the 7B engine's certified low-plane cache (MB)
+    // X5 admission: the device MiB cap (-1: VRAM_KILL_MB, else unset) and the runtime reserve: 16 = the largest growth
+    // after load measured while serving (12 MiB over 8 configurations, results/vram_admission_calib.jsonl) + one 4 MiB
+    // allocation granule
+    double vram_cap = -1, vram_reserve = 16;
     auto num = [&](int& i, long lo, long hi) -> long {
         if (++i >= argc) usage("missing value");
         char* e = nullptr;
@@ -1511,6 +1518,8 @@ int main(int argc, char** argv) {
         else if (a == "--bpts-slots") bpts_slots = (int)num(i, 1, 16);
         else if (a == "--bpts-stream-layers") bpts_stream = (int)num(i, 0, 28);
         else if (a == "--lo-cache-mb") lo_cache = (double)num(i, 0, 4096);
+        else if (a == "--vram-cap-mib") vram_cap = (double)num(i, 0, 1 << 20);
+        else if (a == "--vram-reserve-mib") vram_reserve = (double)num(i, 0, 1 << 20);
         else if (a == "--fake-engine") fake = str(i);
         else if (a == "--fake-delay-ms") fake_delay = (int)num(i, 0, 10000);
         else if (a == "--fake-vocab") fake_vocab = (int)num(i, 1, 1 << 24);
@@ -1607,6 +1616,28 @@ int main(int argc, char** argv) {
             srv->eng = std::move(n);
         }
     }).join();
+
+    // X5 VRAM admission: every engine allocates its buffers at load (KV for slots x max_len, low-plane cache, PCIe ring,
+    // workspaces), so the device memory in use now plus a reserve for what appears only while serving (lazily
+    // instantiated CUDA graphs per batch size, measured) must fit the cap - else the server refuses to start. The cap is
+    // the whole device's budget (the display included), as every benchmark measures it.
+    if (fake.empty()) {
+        if (vram_cap < 0) {
+            const char* kv = std::getenv("VRAM_KILL_MB");
+            vram_cap = kv ? std::atof(kv) : 0;
+        }
+        size_t vfree = 0, vtotal = 0;
+        if (cudaMemGetInfo(&vfree, &vtotal) != cudaSuccess) usage("VRAM admission: cudaMemGetInfo failed");
+        const double used = (double)(vtotal - vfree) / (1 << 20);
+        std::fprintf(stderr, "carthage-server: VRAM after load %.0f MiB in use on the device + %.0f MiB runtime reserve; cap %s\n",
+                     used, vram_reserve, vram_cap > 0 ? (std::to_string((long)vram_cap) + " MiB").c_str() :
+                                                         "none (--vram-cap-mib / VRAM_KILL_MB): admission not enforced");
+        if (vram_cap > 0 && used + vram_reserve > vram_cap)
+            usage(("VRAM admission refused: " + std::to_string((long)used) + " MiB in use after load + " +
+                   std::to_string((long)vram_reserve) + " MiB reserve > the " + std::to_string((long)vram_cap) +
+                   " MiB cap (KV = slots x max_len x the model's bytes per position; lower --bpts-slots, --max-len or "
+                   "--lo-cache-mb / --bpts-stream-layers, or raise the cap)").c_str());
+    }
 
     signal(SIGPIPE, SIG_IGN);
     signal(SIGINT, [](int) { g_stop = true; });
