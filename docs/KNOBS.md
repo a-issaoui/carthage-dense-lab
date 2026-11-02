@@ -32,6 +32,7 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | `CARTHAGE_GEMV` | `2` | GEMV generation: 1 = original one-column kernel (disables pair/fused paths), 2 = default, 4 = NC4 for 4 < M <= 8 | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GEMV_NC1` | `1` | one column per thread for narrow one/two-row GEMVs | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GEMV_PAIR` | `pair` | two projections per launch; 0 = off in the launchers, qk = keep gate/up separate | `kernels/carthage_qlinear.cu`, `native/engine_forward.cu` |
+| `CARTHAGE_GER` | `1` | 7B PCIe-streamed layers with the CPU residual's exact arithmetic on the GPU (X5 GER: bit-identical to the default path); 0 = the full W4 GEMV (faster, different rounding) | `native/engine_bpts.cu` |
 | `CARTHAGE_KV1` | `1` | permuted KV-cache row layout (one vector load per lane) | `native/engine.h` |
 | `CARTHAGE_NQ1` | `1` | register add + RMSNorm + quantize kernel | `native/engine.h` |
 | `CARTHAGE_NQ_ILV` | `1` | NQ1 with interleaved chunk quantizations | `native/engine.h` |

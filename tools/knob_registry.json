@@ -432,6 +432,11 @@
       "class": "production",
       "default": "1",
       "doc": "7B: the combine reads the CPU residual from pinned host memory (=0 copies it, A/B)"
+    },
+    "CARTHAGE_GER": {
+      "class": "production",
+      "default": "1",
+      "doc": "7B PCIe-streamed layers with the CPU residual's exact arithmetic on the GPU (X5 GER: bit-identical to the default path); 0 = the full W4 GEMV (faster, different rounding)"
     }
   }
 }

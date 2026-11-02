@@ -1517,3 +1517,50 @@ load_bench.py) default VRAM_KILL_MB to 3,400, so a benchmark can no longer repor
 Gate (tests/test_serve_gpu.py::test_native_server_vram_admission): 4 x 1024 LO 240 refused at --vram-cap-mib 3400
 with the message; 4 x 1024 LO 120 admitted and serving. Not modelled: memory other processes take after the check (the
 cap is checked once, at start).
+
+## GER: PCIe-streamed layers bit-identical to the default path (2026-11-02): BUILT (the streamed-layer default)
+
+External review: BT-PCIe's exactness was "exact against its own reference", not default-reference equivalence (the
+full W4 GEMV of a streamed layer rounds differently). GER (native/bpts.cu ger_kernel) computes a streamed layer's
+low-plane product with the CPU residual's exact arithmetic on the GPU: per (row, column), per 64-k chunk in order, the
+exact integer sum (the CPU's split-nibble tables compute exactly that integer), then fma((float)isum, s * xs, acc)
+with __fmul_rn / __fmaf_rn (the CPU's _mm256_mul_ps / _mm256_fmadd_ps, IEEE rn on both, no flush to zero); the layer
+then runs the same gemv3 on its high planes and the same bpts_combine as a CPU-residual layer. CARTHAGE_GER=0 keeps
+the full W4 GEMV (faster, different rounding) as an explicit choice.
+**Gates, MEASURED:** build/test_ger_ref (in make test) 0 / 80 differ (the 7B's 5 linear shapes x every row count
+1..16, random planes, activations and scales over 6 decades, vs residual_tables + residual_gemv byte for byte);
+tests/test_bpts_ger.py 3 / 3 at the default LO 240: 6 and 14 streamed layers -> tokens AND the fold of every prefill /
+verification logits row (CARTHAGE_GATE_DIGEST) equal to no streaming; GER off -> the digest differs (the check sees
+the old rounding); tests/test_bpts_batch_stream.py: batched (3 slots) + 14 streamed == a 1-slot engine WITHOUT
+streaming at the same LO. Codex: no P0 / P1.
+**Speed, MEASURED (carthage-bpts multi, K0, every user exact):** 14 streamed layers, 8 users: GER 68.8-69.1 tok/s vs
+no streaming 67.9-68.7 (+1%) vs full W4 82.0 (+20%); 16 users: 67.5-68.2 vs 65.1 (+4%) vs 92.5-93.8 (+43%); 1 user
+K3: 28.4 vs 32.5-32.8 (streaming costs a single user, as before). GER is compute-bound (Nsight Compute: SM 78-81%,
+DRAM 7%, 0.74 ms on a gate matrix at 8 rows; ~400 integer ops per (column, chunk)); a first version (one thread per
+column, serial over chunks) measured 0.32 ms per launch, staging x / LUT bytes in shared memory changed nothing (not
+load-bound). The exact formulation spends as much GPU time as the PCIe offload saves CPU time. Decision: GER is the
+default for streamed layers (--bpts-stream-layers then never changes outputs; little gain); the +20..44% needs the
+explicit CARTHAGE_GER=0 (a different numerics reference). Further GER kernel work: ~25-40% fewer ops at most [C]
+(expansion table / bit planes) - not enough to reach the W4 path; stopped.
+Unlocked by GER (not built, needs a decision): a placement-invariant mode in which the VRAM-cached layers also use the
+CPU residual's arithmetic (gemv3 + GER + combine instead of the full W4 GEMV): every LO / streaming / slot
+configuration would then give the same tokens - but its reference is the all-CPU-residual numerics (LO 0), not the
+certified LO 240 default, and cached layers would get slower: a user decision.
+
+## Coexistence and multi-request scheduling, screened by calculation (2026-11-02): not built
+- Ping-pong across requests (one group drafts on the GPU while another verifies on the CPU): the CPU residual is
+  RAM-bound at small row counts and a verification pass reads the low planes once for all its rows, so two 2-row
+  passes cost ~2 x 36 ms = ~72 ms vs ~45 + 20 (draft) = ~65 ms for today's combined 2-user round [C, from the
+  measured M1 35 / M4 43 ms residual]: splitting the rows loses the amortisation. Closed.
+- Concurrent prefill kernels during rounds (prefill on its own stream in the rounds' GPU idle time): the same
+  contention class as depth-2 drafting (-1.6%) and L-SMP's capped draft grids (-11..-33%), with longer kernels (a
+  prefill GEMM block runs ~ms, delaying each round's small critical kernels); needs separate activation buffers (VRAM).
+  Closed by the prior measurements unless a mechanism with sub-handoff granularity appears; the scheduler-level
+  interleave (P3b) is the measured version of this trade-off.
+**Final gates after VRAM admission + GER (queues 40-41), MEASURED:** make test rc 0 (incl. build/test_ger_ref 0 / 80);
+specplain PASS (both sets); the complete suite 1,135 passed, 0 failed, 0 errors, 4 skipped (81 files); lint 0; knob
+check (85). On the way: the first suite run failed test_native_server_vram_admission - inside the suite the valid
+4 x 1024 LO 120 configuration measured 3,424 MiB after load (3,368 alone): admission counts device-wide memory and
+an earlier test in the same file still held some, so the test's fixed "fits at 3,400" assumption was wrong, not the
+mechanism. The test now reads the server's own after-load line and checks the boundary (cap 5 MiB below
+after-load + reserve refuses, 5 MiB above serves), plus 4 x 1024 LO 240 refused at 3,400.

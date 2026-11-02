@@ -298,40 +298,54 @@ def test_native_server_7b_batched_requests_equal_single_slot():
 
 
 def test_native_server_vram_admission():
-    """X5: carthage-server refuses to serve a configuration whose device memory after load + the runtime reserve exceeds
-    --vram-cap-mib (7B 4 x 1024 slots at LO 240: ~3,500 MiB > 3,400) and serves one that fits (4 x 1024 at LO 120)."""
+    """X5: carthage-server refuses to serve when the device memory in use after load + its runtime reserve exceeds
+    --vram-cap-mib, and serves when it fits. Device-wide memory (other processes count), so the boundary is taken from
+    the server's own after-load line: a cap 5 MiB below that + reserve refuses, 5 MiB above serves; 7B 4 x 1024 slots
+    at LO 240 (~3,500 MiB on an idle GPU) is refused at the 3,400 MiB comparison cap."""
+    import re
     binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
     model = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"
     env = dict(os.environ, CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")
+    env.pop("VRAM_KILL_MB", None)
 
-    def start(lo):
+    def start(lo, cap=None):
         port = free_port()
-        p = subprocess.Popen([str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--bpts", "--max-len", "1024",
-                              "--bpts-slots", "4", "--lo-cache-mb", str(lo), "--vram-cap-mib", "3400", "--insecure-local",
-                              "--port", str(port), "--model-id", "q7", "--rate-per-minute", "0"],
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+        args = [str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--bpts", "--max-len", "1024",
+                "--bpts-slots", "4", "--lo-cache-mb", str(lo), "--insecure-local", "--port", str(port), "--model-id", "q7",
+                "--rate-per-minute", "0"] + (["--vram-cap-mib", str(cap)] if cap is not None else [])
+        p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
         return p, f"http://127.0.0.1:{port}"
 
-    p, _ = start(240)
+    def serve_one(p, url):
+        try:
+            for _ in range(240):
+                try:
+                    if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                        break
+                except httpx.HTTPError:
+                    assert p.poll() is None, p.communicate()[0]
+                    time.sleep(0.5)
+            r = httpx.post(url + "/v1/chat/completions", timeout=600,
+                           json={"model": "q7", "messages": [{"role": "user", "content": "Hi"}], "max_tokens": 4,
+                                 "temperature": 0, "repetition_penalty": 1})
+            assert r.status_code == 200, r.text
+        finally:
+            p.terminate()
+            out, _ = p.communicate(timeout=60)
+        return out
+
+    p, _ = start(240, 3400)
     out, _ = p.communicate(timeout=300)
     assert p.returncode == 2 and "VRAM admission refused" in out, out
-    p, url = start(120)
-    try:
-        for _ in range(240):
-            try:
-                if httpx.get(url + "/healthz", timeout=1).status_code == 200:
-                    break
-            except httpx.HTTPError:
-                assert p.poll() is None, p.communicate()[0]
-                time.sleep(0.5)
-        r = httpx.post(url + "/v1/chat/completions", timeout=600,
-                       json={"model": "q7", "messages": [{"role": "user", "content": "Hi"}], "max_tokens": 4,
-                             "temperature": 0, "repetition_penalty": 1})
-        assert r.status_code == 200, r.text
-    finally:
-        p.terminate()
-        out, _ = p.communicate(timeout=60)
-    assert "VRAM after load" in out and "cap 3400 MiB" in out, out
+    out = serve_one(*start(120))  # no cap: not enforced, the after-load line names the memory in use
+    m = re.search(r"VRAM after load (\d+) MiB in use on the device \+ (\d+) MiB runtime reserve; cap none", out)
+    assert m, out
+    need = int(m.group(1)) + int(m.group(2))
+    p, _ = start(120, need - 5)
+    out, _ = p.communicate(timeout=300)
+    assert p.returncode == 2 and "VRAM admission refused" in out, out
+    out = serve_one(*start(120, need + 5))
+    assert f"cap {need + 5} MiB" in out, out
 
 
 def test_native_server_lookup_keeps_greedy_answers():
