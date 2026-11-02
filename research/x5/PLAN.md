@@ -1615,3 +1615,4 @@ the queue order; reordering shifts TTFT without shortening the work. Code and kn
 - long inputs with smooth streams: 4 x 1024 + CARTHAGE_BATCH_PIECE=256 (gap p99 0.87 s vs 2.6 s, +0.7-0.8 s latency p50);
 - long-input median latency: 2 x 1024 (agent_long latency p50 12.4 s vs 13.8).
 tools/vram_model_bpts.py --plan gives the slot count for another context length / LO / cap.
+**Final suite on the final build (after default enforcement + the planner, 2026-11-02): 1,143 passed, 0 failed, 0 errors, 4 skipped (results/q44_suite).**
