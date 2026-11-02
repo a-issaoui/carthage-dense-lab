@@ -376,6 +376,14 @@ void* cbpts_create_slots(const char* path, int max_len, double lo_cache_mb, int 
                 throw std::invalid_argument("CARTHAGE_BATCH_PIECE: 0, or 17..4096 rows");
             }
         }
+        if (const char* ev = getenv("CARTHAGE_PREBUILD_GRAPHS"); ev && ev[0] == '1') {  // X5: graphs at load
+            try {
+                b->eng.prebuild_draft_graphs();
+            } catch (...) {
+                delete b;
+                throw;
+            }
+        }
         if (slots > 1) {
             try {
                 b->th = std::thread([b] { schedule(*b); });
@@ -469,6 +477,18 @@ int cbpts_set_reuse(void* e, int on) {
     if (b.inflight > 0) return -1;  // a batching handle: only while no request is in flight
     b.reuse = on;
     for (Reuse& r : b.rs) r.valid = false;
+    return 0;
+}
+
+// X5: keep lazily built draft graphs only while the device stays at or under mib (the server's VRAM cap; 0 = no limit):
+// a graph that would go past it is dropped and the chain launches the same kernels itself. Only while nothing is in
+// flight.
+int cbpts_set_graph_limit(void* e, double mib) {
+    if (!e || !(mib >= 0)) return -1;
+    Bpts& b = *(Bpts*)e;
+    std::lock_guard<std::mutex> g(b.mu);
+    if (b.inflight > 0) return -1;
+    b.eng.set_graph_limit(mib);
     return 0;
 }
 

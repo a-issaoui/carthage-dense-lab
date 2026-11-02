@@ -97,6 +97,64 @@ def test_served_greedy_equals_the_engine():
 
 
 
+def test_python_server_vram_admission():
+    """X5: tools/serve.py admits as carthage-server: the cap of this GPU's hardware profile by default (serving), a cap
+    below its after-load memory + reserve refuses after load, an invalid VRAM_KILL_MB refuses before load, and
+    --vram-cap-mib 0 serves unenforced - each with one "serve: startup" summary."""
+    def start(*flags, env_extra=None):
+        env = {k: v for k, v in os.environ.items() if k != "VRAM_KILL_MB"}
+        env.update(env_extra or {})
+        port = free_port()
+        return subprocess.Popen([*PDEATH, sys.executable, str(ROOT / "tools/serve.py"), "--model-dir", str(MODEL), "--cbin",
+                                 str(CBIN), "--max-len", "1024", "--insecure-local", "--port", str(port), *flags],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env), port
+
+    def summary(out):
+        lines = [ln for ln in out.splitlines() if ln.startswith("serve: startup {")]
+        assert len(lines) == 1, out
+        return json.loads(lines[0].split("startup ", 1)[1])
+
+    def serving(*flags):
+        p, port = start(*flags)
+        lines = []
+        out_ = p.stdout
+        assert out_ is not None
+        try:
+            for line in out_:
+                lines.append(line)
+                if line.startswith("serve: startup {"):
+                    break
+            su = summary("".join(lines))
+            if su["decision"] == "serving":
+                for _ in range(240):
+                    try:
+                        if httpx.get(f"http://127.0.0.1:{port}/healthz", timeout=1).status_code == 200:
+                            break
+                    except httpx.HTTPError:
+                        assert p.poll() is None, "".join(lines)
+                        time.sleep(0.5)
+        finally:
+            p.terminate()
+            p.wait(timeout=60)
+        return su
+    su = serving()
+    assert su["decision"] == "serving" and "hardware_profiles" in su["cap_source"] and su["cap_mib"] == 3400, su
+    assert su["device_after_load_mib"] + su["reserve_mib"] <= su["cap_mib"], su
+    p, _ = start("--vram-cap-mib", str(int(su["device_after_load_mib"]) + 10))  # below after-load + the 16 reserve
+    out, _ = p.communicate(timeout=300)
+    r = summary(out)
+    assert p.returncode == 2 and r["stage"] == "post-load" and "VRAM admission refused" in r["reason"], out
+    p, _ = start(env_extra={"VRAM_KILL_MB": "3400junk"})
+    out, _ = p.communicate(timeout=300)
+    r = summary(out)
+    assert p.returncode == 2 and r["stage"] == "cap" and "VRAM_KILL_MB must be a positive" in r["reason"], out
+    su = serving("--vram-cap-mib", "0")
+    assert su["decision"] == "serving" and su["cap_mib"] == 0 and "not enforced" in su["cap_source"], su
+    p, _ = start("--vram-cap-mib", "-1")
+    out, _ = p.communicate(timeout=300)
+    assert p.returncode == 2 and summary(out)["stage"] == "cap", out
+
+
 def test_native_server_greedy_equals_the_engine():
     """R2a: build/carthage-server on the real artifact answers exactly what the engine generates."""
     binary = ROOT / "build/carthage-server"
@@ -564,6 +622,75 @@ def test_native_server_loads_the_model_file_it_checked(tmp_path):
         p.wait(timeout=60)
     su = startup("".join(lines))
     assert su["decision"] == "serving" and su["slots"] == 2, su
+
+
+def test_native_server_draft_graphs_stay_within_the_cap():
+    """X5: the draft graphs built while serving (~4 MiB each, up to 2 per slot: research/x5/post_load_growth.py) are kept
+    only while the device stays within the server's VRAM cap; past it the chain launches the same kernels itself. With
+    6 MiB of room (reserve 0, cap = after-load + 6) the device never goes past the cap, a graph is refused (said once),
+    and every answer - greedy single and batched, sampled - equals the unlimited server's."""
+    def run(*flags):
+        env = {k: v for k, v in os.environ.items() if k not in ("VRAM_KILL_MB", "CARTHAGE_BATCH_PIECE")}
+        env.update(CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")
+        port = free_port()
+        p = subprocess.Popen([*PDEATH, str(ROOT / "build/carthage-server"), "--model-dir",
+                              str(ROOT / "models/hf/Qwen2.5-1.5B-Instruct"), "--cbin", str(PLAN_CBIN), "--bpts",
+                              "--bpts-slots", "2", "--max-len", "1024", "--lo-cache-mb", "120", "--insecure-local",
+                              "--port", str(port), "--model-id", "q7", "--rate-per-minute", "0", *flags],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+        lines, out = [], p.stdout
+        assert out is not None
+        threading.Thread(target=lambda: lines.extend(out), daemon=True).start()
+        url = f"http://127.0.0.1:{port}"
+        peak = [0.0]
+        stop = []
+
+        def ask(q, n, t=0.0):
+            r = httpx.post(url + "/v1/chat/completions", timeout=600,
+                           json={"model": "q7", "messages": [{"role": "user", "content": q}], "max_tokens": n,
+                                 "temperature": t, "top_p": 0.9, "top_k": 0, "seed": 7, "repetition_penalty": 1})
+            assert r.status_code == 200, r.text
+            return r.json()["choices"][0]["message"]["content"]
+
+        def sample():
+            while not stop:
+                q = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                                   capture_output=True, text=True).stdout.split()
+                peak[0] = max(peak[0], float(q[0]))
+                time.sleep(0.1)
+        try:
+            for _ in range(240):
+                try:
+                    if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                        break
+                except httpx.HTTPError:
+                    assert p.poll() is None, "".join(lines)
+                    time.sleep(0.5)
+            ts = threading.Thread(target=sample, daemon=True)
+            ts.start()
+            res = [""] * 2
+
+            def go(i):
+                res[i] = ask(f"Count from one to {10 * (i + 1)} in words.", 16 * (i + 1))
+            th = [threading.Thread(target=go, args=(i,)) for i in range(2)]
+            for t in th:
+                t.start()
+            for t in th:
+                t.join()
+            answers = res + [ask("Name three rivers in Africa.", 24), ask("Write a haiku about the sea.", 24, 0.7)]
+            stop.append(1)
+            ts.join()
+        finally:
+            p.terminate()
+            p.wait(timeout=60)
+        return answers, startup("".join(lines)), peak[0], "".join(lines)
+    ref, su, _, _ = run("--vram-cap-mib", "0")
+    cap = int(su["device_after_load_mib"]) + 6
+    got, su2, peak, log = run("--vram-cap-mib", str(cap), "--vram-reserve-mib", "0")
+    assert su2["decision"] == "serving" and su2["cap_mib"] == cap, su2
+    assert got == ref, (got, ref)
+    assert peak <= cap, (peak, cap)
+    assert "a draft graph would take the device past the" in log, log
 
 
 def test_native_server_lookup_keeps_greedy_answers():

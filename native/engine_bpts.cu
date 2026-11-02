@@ -699,6 +699,78 @@ static bool instantiate_or_launch(cudaGraphExec_t* exec, cudaGraph_t g) {  // fa
     return false;
 }
 
+// capture fn (one draft step) on dst_ and instantiate it into *exec; false (and *exec null: the chain launches the
+// sequence itself) when there is no device memory for it, or when it takes the device past limit_mib (the server's VRAM
+// cap: a graph is optional memory - X5 post_load_growth.py: ~4 MiB each, 2 per slot at most, so lazily built graphs
+// could take a multi-slot server past its admitted budget; now they only use what the cap leaves)
+static const double GRAPH_MIB = 4.0;  // one draft graph's device memory (MEASURED: prebuilt 1 / 4 / 8 graphs = 4 / 16 / 32)
+static double device_used_mib() {
+    size_t free_b = 0, total_b = 0;
+    return cudaMemGetInfo(&free_b, &total_b) == cudaSuccess ? (double)(total_b - free_b) / 1048576.0 : -1;
+}
+template <class F>
+static bool build_graph(cudaStream_t s, cudaGraphExec_t* exec, F fn, double limit_mib) {
+    // checked BEFORE building: a destroyed graph's memory stays with the process (measured: a graph dropped for going
+    // past a 3,390 MiB cap left the device at 3,392), so one that would not fit must not be instantiated at all
+    double used = limit_mib > 0 ? device_used_mib() : 0;
+    if (limit_mib > 0 && (used < 0 || used + GRAPH_MIB > limit_mib)) {  // no reading: fail closed (no graph)
+        static std::atomic<bool> said{false};
+        if (!said.exchange(true))
+            fprintf(stderr, "BPTS: a draft graph would take the device past the %.0f MiB cap: drafting without it (same "
+                            "kernels; retried later)\n", limit_mib);
+        return false;
+    }
+    cudaGraph_t g;
+    CK(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal));
+    try {
+        fn();
+    } catch (...) {  // round-2 C6: never leave the stream in capture mode (every later call would fail)
+        cudaGraph_t bad = nullptr;
+        cudaStreamEndCapture(s, &bad);
+        if (bad) cudaGraphDestroy(bad);
+        cudaGetLastError();
+        throw;
+    }
+    CK(cudaStreamEndCapture(s, &g));
+    if (!instantiate_or_launch(exec, g)) return false;
+    if (limit_mib > 0 && ((used = device_used_mib()) < 0 || used > limit_mib)) {  // bigger than GRAPH_MIB: not kept
+        cudaGraphExecDestroy(*exec);
+        *exec = nullptr;
+        fprintf(stderr, "BPTS: a draft graph took more than %.0f MiB: dropped (the device is past the %.0f MiB cap)\n",
+                GRAPH_MIB, limit_mib);
+        return false;
+    }
+    return true;
+}
+
+bool BptsEngine::build_draft_graph() {
+    return build_graph(dst_, &draft_graph_, [this] { forward_draft(); }, graph_limit_mib_);
+}
+bool BptsEngine::build_rows_graph(int M) {
+    return build_graph(dst_, &bgraph_[M], [this, M] { forward_draft_rows(M); }, graph_limit_mib_);
+}
+// a graph that could not be kept is not rebuilt for the next GRAPH_COOLDOWN chains (each attempt costs a capture)
+static const int GRAPH_COOLDOWN = 256;
+
+// X5: every draft graph this engine can use - each slot's single-row chain (the solo path) and the batched chain per
+// batch size 1..slots - built now instead of on first use, so their device memory is allocated (and measured by the
+// server's post-load admission) before serving, and nothing is allocated after start (research/x5/
+// post_load_growth.py: without it, serving grew 16.2 MiB after load at 4 slots - all of it these graphs). Capture
+// records the same launches the first use would (fixed buffers; a slot's graph uses that slot's KV offset and ring).
+void BptsEngine::prebuild_draft_graphs() {
+    if (!draft_graphs_on()) return;
+    const int keep = cur_slot_;
+    for (int u = 0; u < nslots_; ++u) {
+        select_slot(u);
+        if (!draft_graph_) build_draft_graph();
+    }
+    select_slot(keep);
+    if (nslots_ > 1)
+        for (int M = 1; M <= std::min(nslots_, MAXR); ++M)
+            if (!bgraph_[M]) build_rows_graph(M);
+    prebuilt_ = true;  // nothing is built after this: a graph that could not be built here runs without one
+}
+
 void BptsEngine::start_chain(int32_t tok, int pos, int split, int n) {
     if (n < 1 || n > CHAIN) throw std::runtime_error("bad draft chain length");
     if (pos + n > max_len_) throw std::runtime_error("context overflow");
@@ -708,20 +780,9 @@ void BptsEngine::start_chain(int32_t tok, int pos, int split, int n) {
     CK(cudaMemcpyAsync(dstep_, &hci32_[1], 4, cudaMemcpyHostToDevice, dst_));
     CK(cudaMemcpyAsync(dpos_, &hci64_[0], 8, cudaMemcpyHostToDevice, dst_));
     CK(cudaMemcpyAsync(dsplit_, &hci64_[1], 8, cudaMemcpyHostToDevice, dst_));
-    if (!draft_graph_ && draft_graphs_on()) {
-        cudaGraph_t g;
-        CK(cudaStreamBeginCapture(dst_, cudaStreamCaptureModeThreadLocal));
-        try {
-            forward_draft();
-        } catch (...) {  // round-2 C6: never leave the stream in capture mode (every later call would fail)
-            cudaGraph_t bad = nullptr;
-            cudaStreamEndCapture(dst_, &bad);
-            if (bad) cudaGraphDestroy(bad);
-            cudaGetLastError();
-            throw;
-        }
-        CK(cudaStreamEndCapture(dst_, &g));
-        instantiate_or_launch(&draft_graph_, g);
+    if (!draft_graph_ && draft_graphs_on() && !prebuilt_) {
+        if (graph_cooldown_ > 0) --graph_cooldown_;
+        else if (!build_draft_graph()) graph_cooldown_ = GRAPH_COOLDOWN;
     }
     for (int i = 0; i < n; ++i) {
         if (draft_graph_) CK(cudaGraphLaunch(draft_graph_, dst_));
@@ -804,20 +865,9 @@ void BptsEngine::start_chains(const std::vector<ChainReq>& reqs, int n) {
     CK(cudaMemcpyAsync(bpos_, hb64_, M * 8, cudaMemcpyHostToDevice, dst_));
     CK(cudaMemcpyAsync(bsplit_, hb64_ + MAXR, M * 8, cudaMemcpyHostToDevice, dst_));
     CK(cudaMemcpyAsync(bslot_, hb64_ + 2 * MAXR, M * 8, cudaMemcpyHostToDevice, dst_));
-    if (!bgraph_[M] && draft_graphs_on()) {
-        cudaGraph_t g;
-        CK(cudaStreamBeginCapture(dst_, cudaStreamCaptureModeThreadLocal));
-        try {
-            forward_draft_rows(M);
-        } catch (...) {  // round-2 C6: never leave the stream in capture mode (every later call would fail)
-            cudaGraph_t bad = nullptr;
-            cudaStreamEndCapture(dst_, &bad);
-            if (bad) cudaGraphDestroy(bad);
-            cudaGetLastError();
-            throw;
-        }
-        CK(cudaStreamEndCapture(dst_, &g));
-        instantiate_or_launch(&bgraph_[M], g);
+    if (!bgraph_[M] && draft_graphs_on() && !prebuilt_) {
+        if (graph_cooldown_ > 0) --graph_cooldown_;
+        else if (!build_rows_graph(M)) graph_cooldown_ = GRAPH_COOLDOWN;
     }
     for (int i = 0; i < n; ++i) {
         if (bgraph_[M]) CK(cudaGraphLaunch(bgraph_[M], dst_));

@@ -70,7 +70,8 @@ def server(plan):
     env.update(CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")
     port = 18800 + os.getpid() % 100
     log = open(plan.with_suffix(".server.log"), "a")
-    p = subprocess.Popen([str(ROOT / "build/carthage-server"), "--model-dir", str(MODEL), "--cbin", str(CBIN), "--bpts",
+    p = subprocess.Popen(["setpriv", "--pdeathsig", "TERM", str(ROOT / "build/carthage-server"), "--model-dir", str(MODEL),
+                          "--cbin", str(CBIN), "--bpts",
                           "--reuse", "64", "--plan", str(plan), "--insecure-local", "--port", str(port), "--model-id", "m",
                           "--rate-per-minute", "0", "--max-queue", "64"], stdout=log, stderr=subprocess.STDOUT, env=env)
     url = f"http://127.0.0.1:{port}"

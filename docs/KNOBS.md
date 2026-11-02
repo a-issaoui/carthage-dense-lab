@@ -71,6 +71,7 @@ opt-in research path kept for reproduction; not byte-identical or not a measured
 | `CARTHAGE_O19` | `0` | split long-context decode attention (G >= 4, pos >= 1024); not byte-identical | `native/engine.h` |
 | `CARTHAGE_O20` | `0` | MLA long-context decode attention; not byte-identical | `native/engine.h` |
 | `CARTHAGE_PIPELINE` | `0` | 7B draft steps run during each verification (pipelined drafting; 0 = off, the default since X5) | `native/engine_bpts.cu` |
+| `CARTHAGE_PREBUILD_GRAPHS` | `0` | 7B engine: 1 = build every draft CUDA graph (per slot, per batch size) at load, so no device memory is allocated after start | `native/capi_bpts.cpp` |
 | `CARTHAGE_STREAM_LAYERS` | `0` | 7B PCIe tier: stream this many non-cached layers' low planes into VRAM per verification | `native/bpts_main.cpp` |
 | `CARTHAGE_X5_VATT` | `0` | dense research/x5: verify attention over (KV head, stream, pairs) | `native/engine.h` |
 

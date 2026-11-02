@@ -83,7 +83,8 @@ def server(log_path):
     env.update(CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")
     port = 18900 + os.getpid() % 100
     lines = []
-    p = subprocess.Popen([str(ROOT / "build/carthage-server"), "--model-dir", str(MODEL), "--cbin", str(CBIN), "--bpts",
+    p = subprocess.Popen(["setpriv", "--pdeathsig", "TERM", str(ROOT / "build/carthage-server"), "--model-dir", str(MODEL),
+                          "--cbin", str(CBIN), "--bpts",
                           "--reuse", "64", "--plan", str(PLAN), "--insecure-local", "--port", str(port), "--model-id", "m",
                           "--rate-per-minute", "0", "--max-queue", "64"], stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True, env=env)
