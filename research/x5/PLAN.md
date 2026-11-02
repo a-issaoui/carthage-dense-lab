@@ -1768,3 +1768,7 @@ pressure held throughout. The pre-fallback failures (_r1: whole rounds lost, the
 direct evidence of pressure in those runs; the earlier "0 failures in 6 runs" (_r2) had unverified coverage and is
 superseded. Deployment note: on this machine the watchdog itself ends a foreign device-filling process within ~5 s;
 the fallback covers the window before it does.
+**Full suite, ONE run on the exact committed tree (queue 49, git 033134f, 0 tracked changes at start; results/q49_suite):
+1,191 passed, 0 failed, 0 errors, 6 skipped (the 4 of before + the 2 opt-in pressure tests); no watchdog kill and no
+GPU contamination during the run. The opt-in pressure tests passed separately on the same tree (2 / 2, liveness rule
+in force).**
