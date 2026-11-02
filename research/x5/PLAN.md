@@ -1564,3 +1564,24 @@ check (85). On the way: the first suite run failed test_native_server_vram_admis
 an earlier test in the same file still held some, so the test's fixed "fits at 3,400" assumption was wrong, not the
 mechanism. The test now reads the server's own after-load line and checks the boundary (cap 5 MiB below
 after-load + reserve refuses, 5 MiB above serves), plus 4 x 1024 LO 240 refused at 3,400.
+
+## Resource-aware serving (2026-11-02, external review): default VRAM enforcement and a slot planner
+
+**Default enforcement:** carthage-server now refuses to start without a cap: --vram-cap-mib N > VRAM_KILL_MB > the
+smallest vram_cap_bytes of the tools/hardware_profiles/*.v2.json entries whose GPU UUID is this device's (this machine:
+3,400 from gtx1650_i7-10750H.v2.json; the cap3600 profile also matches - the conservative one wins, the file is named
+on stderr) > refuse ("pass --vram-cap-mib N, or 0 to serve without one"); --vram-cap-mib 0 is the explicit opt-out.
+The Python resolver additionally matches software / calibration conditions; the server's rule needs no probe and fails
+conservative. The machine's watchdog (~/.local/bin/vram-watchdog.sh) kills the largest NON-desktop GPU process above
+3,600 MiB and never a carthage one - an overcommitting server would get another process killed, hence the default.
+Tests: the 7B served tests run with VRAM_KILL_MB=3600 (the watchdog's ceiling: memory earlier tests of the same file
+still hold is device-wide); the admission test covers the profile default (refusing 4 x 1024 LO 240), the boundary
+(+-5 MiB around after-load + reserve) and the 0 opt-out; server tests 138 / 138.
+**Planner (tools/vram_model_bpts.py --plan, advisory; the admission check stays the guarantee):** the allocation-by-
+allocation 7B model now includes the PCIe ring and GER buffers and was checked against the measured after-load memory
+(+4 MiB idle device): 1 x 2048 LO 240 / 2 x 1024 LO 240 / 4 x 1024 LO 120 / 4 x 1024 LO 240 / 8 x 512 LO 120 / 8 x 512
+LO 60 + 14 streamed: -2.1 / -2.1 / -4.1 / -2.1 / -6.1 / -2.1 MiB (no correction constant). The planner gives the largest
+slot count with prediction + idle + margin <= cap, margin = the 16 MiB runtime reserve + an 8 MiB model-error budget;
+at 3,400 MiB: max_len 512 / 1024 / 2048 / 4096 -> LO 240: 2 / 1 / - / -; LO 120: 7 / 4 / 2 / 1; LO 0: 12 / 6 / 3 / 1.
+tests/test_vram_plan.py (CPU only): the six measured configurations within 8 MiB, streaming adds 55-70 MiB, the plan
+never admits a configuration the server's admission would refuse, monotone in context and LO.

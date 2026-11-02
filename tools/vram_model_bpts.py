@@ -13,10 +13,13 @@ budget loop). K changes nothing (verify buffers are MAXR = 16 rows).
 NOT modelled (no correction constant - a miss beyond the tolerance is reported, never absorbed): CUDA graphs instantiated
 lazily on the first passes (draft graph, batched graphs per M), kernel module code, allocator fragmentation, streams /
 events. Constants mirrored from the source: MAXR 16, PREF 256, CHAIN 32, RING 64, split chunk 256; V1 and the GQA draft
-attention on (defaults); no PCIe-streamed layers.
+attention on (defaults); PCIe-streamed layers (X5): the 2-slot ring (cudaMalloc of the largest layer's LUT low planes,
+each) + GER's 3 output buffers (MAXR x intermediate fp32) when stream_layers > 0.
 
   vram_model_bpts.py MODEL.cbin MAX_LEN [SLOTS=1] [LO_CACHE_MB=240]   -> json: prediction, groups, cached layers
   vram_model_bpts.py MODEL.cbin MAX_LEN SLOTS --bound CAP_MIB IDLE_MIB MARGIN_MIB   -> the max cached-layer count
+  vram_model_bpts.py MODEL.cbin MAX_LEN --plan CAP_MIB IDLE_MIB MARGIN_MIB [LO_MB [STREAM]]   -> the max slot count
+    (X5: the largest slots with prediction + idle + margin <= cap; the server's admission check stays the guarantee)
 """
 import json
 import struct
@@ -62,7 +65,7 @@ def layer_lo(h, i):
             for n in ("q", "k", "v", "o", "gate", "up", "down")]
 
 
-def allocations(h, max_len, slots, lo_cache_mb):
+def allocations(h, max_len, slots, lo_cache_mb, stream_layers=0):
     c = h["config"]
     H, NH, KVH, D, I, L, V = (c[k] for k in ("hidden", "heads", "kv_heads", "head_dim", "intermediate", "layers", "vocab"))
     QO, KO, KM = NH * D, KVH * D, max(I, H)
@@ -86,14 +89,20 @@ def allocations(h, max_len, slots, lo_cache_mb):
     batch += [MAXR * 8] * 3 + [MAXR * CHAIN * 4] * 2
     misc = [NH * (-(-max_len // SPLIT)) * (D + 2) * 4, PREF * 8, PREF * 8, I * H // 2, I * H // 8]
     misc += [MAXR * 4, MAXR * 64 * 4, MAXR * 64 * 4]  # V1 (default on)
-    return {"arena": [arena], "lo_cache": lo, "kv": [kvn * slots * 2] * (2 * L),
+    stream = []
+    if stream_layers > 0:  # X5: the PCIe ring (2 slots of the largest layer's LUT low planes) + GER's outputs
+        lin = h["linears"]
+        ring = max(sum(lin[f"layers.{i}.{n}"]["n"] * lin[f"layers.{i}.{n}"]["k"] // 8
+                       for n in ("q", "k", "v", "o", "gate", "up", "down")) for i in range(L))
+        stream = [ring, ring] + [MAXR * I * 4] * 3
+    return {"stream": stream, "arena": [arena], "lo_cache": lo, "kv": [kvn * slots * 2] * (2 * L),
             "draft_ring": [KVH * RING * D * slots * 2] * (2 * L), "draft_slot": [4, 4, 8, 8, CHAIN * 4, CHAIN * 4] * slots,
             "activations": act, "draft": draft, "batch": batch, "misc": misc}, cached
 
 
-def predict(path, max_len, slots=1, lo_cache_mb=240.0):
+def predict(path, max_len, slots=1, lo_cache_mb=240.0, stream_layers=0):
     h = header(path)
-    groups, cached = allocations(h, max_len, slots, lo_cache_mb)
+    groups, cached = allocations(h, max_len, slots, lo_cache_mb, stream_layers)
     # one pool for every small allocation, as the allocator does - not one per group
     big = {g: cost([s for s in v if s >= MIB]) / MIB for g, v in groups.items()}
     small = cost([s for v in groups.values() for s in v if s < MIB]) / MIB
@@ -121,11 +130,26 @@ def bound(path, max_len, slots, cap_mib, idle_mib, margin_mib):
     return best
 
 
+def plan(path, max_len, cap_mib, idle_mib, margin_mib, lo_cache_mb=240.0, stream_layers=0):
+    """X5: the largest slot count (1..16) whose prediction + idle + margin fits the cap, with that prediction."""
+    best = None
+    for slots in range(1, 17):
+        p = predict(path, max_len, slots, lo_cache_mb, stream_layers)
+        if p["process_mib_exact"] + idle_mib + margin_mib <= cap_mib:
+            best = {"slots_max": slots, "pred_total_mib": round(p["process_mib_exact"] + idle_mib, 1),
+                    "cached_layers": p["cached_layers"]}
+    return best
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if len(a) == 7 and a[3] == "--bound":
+    if len(a) >= 6 and a[2] == "--plan":
+        print(json.dumps(plan(a[0], int(a[1]), float(a[3]), float(a[4]), float(a[5]), float(a[6]) if len(a) > 6 else 240.0,
+                              int(a[7]) if len(a) > 7 else 0)))
+    elif len(a) == 7 and a[3] == "--bound":
         print(json.dumps(bound(a[0], int(a[1]), int(a[2]), float(a[4]), float(a[5]), float(a[6]))))
-    elif 2 <= len(a) <= 4:
-        print(json.dumps(predict(a[0], int(a[1]), int(a[2]) if len(a) > 2 else 1, float(a[3]) if len(a) > 3 else 240.0)))
+    elif 2 <= len(a) <= 5:
+        print(json.dumps(predict(a[0], int(a[1]), int(a[2]) if len(a) > 2 else 1, float(a[3]) if len(a) > 3 else 240.0,
+                                 int(a[4]) if len(a) > 4 else 0)))
     else:
         sys.exit(__doc__)
