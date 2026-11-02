@@ -11,6 +11,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <map>
 #include <cmath>
@@ -674,6 +675,30 @@ void BptsEngine::forward_draft() {
 
 // n draft steps from token `tok` at position `pos` (the draft's ring covers positions >= split), asynchronously on
 // dst_; finish_chain() returns the drafted tokens
+
+// X5: the draft chains' CUDA graphs are built lazily (per slot, per batch size). One that cannot be instantiated for lack
+// of device memory (another process took it after the server started: research/x5/vram_pressure_active.py - before,
+// the whole shared round failed) is replaced by launching the captured sequence itself: the same kernels with the same
+// arguments, and drafts are verified anyway, so tokens cannot change; instantiation is retried on the next chain.
+// CARTHAGE_DRAFT_GRAPH=0 launches without graphs always (A/B: tests/test_bpts_draft_graph.py).
+static bool draft_graphs_on() {
+    static const bool on = [] { const char* e = getenv("CARTHAGE_DRAFT_GRAPH"); return !(e && e[0] == '0'); }();
+    return on;
+}
+static bool instantiate_or_launch(cudaGraphExec_t* exec, cudaGraph_t g) {  // false: launch the sequence instead
+    const cudaError_t e = cudaGraphInstantiate(exec, g, nullptr, nullptr, 0);
+    cudaGraphDestroy(g);
+    if (e == cudaSuccess) return true;
+    *exec = nullptr;
+    if (e != cudaErrorMemoryAllocation) CK(e);
+    cudaGetLastError();  // not sticky: clear it
+    static std::atomic<bool> said{false};
+    if (!said.exchange(true))
+        fprintf(stderr, "BPTS: a draft graph could not be instantiated (out of device memory): drafting without it "
+                        "(same kernels; retried on later chains)\n");
+    return false;
+}
+
 void BptsEngine::start_chain(int32_t tok, int pos, int split, int n) {
     if (n < 1 || n > CHAIN) throw std::runtime_error("bad draft chain length");
     if (pos + n > max_len_) throw std::runtime_error("context overflow");
@@ -683,7 +708,7 @@ void BptsEngine::start_chain(int32_t tok, int pos, int split, int n) {
     CK(cudaMemcpyAsync(dstep_, &hci32_[1], 4, cudaMemcpyHostToDevice, dst_));
     CK(cudaMemcpyAsync(dpos_, &hci64_[0], 8, cudaMemcpyHostToDevice, dst_));
     CK(cudaMemcpyAsync(dsplit_, &hci64_[1], 8, cudaMemcpyHostToDevice, dst_));
-    if (!draft_graph_) {
+    if (!draft_graph_ && draft_graphs_on()) {
         cudaGraph_t g;
         CK(cudaStreamBeginCapture(dst_, cudaStreamCaptureModeThreadLocal));
         try {
@@ -696,10 +721,12 @@ void BptsEngine::start_chain(int32_t tok, int pos, int split, int n) {
             throw;
         }
         CK(cudaStreamEndCapture(dst_, &g));
-        CK(cudaGraphInstantiate(&draft_graph_, g, nullptr, nullptr, 0));
-        cudaGraphDestroy(g);
+        instantiate_or_launch(&draft_graph_, g);
     }
-    for (int i = 0; i < n; ++i) CK(cudaGraphLaunch(draft_graph_, dst_));
+    for (int i = 0; i < n; ++i) {
+        if (draft_graph_) CK(cudaGraphLaunch(draft_graph_, dst_));
+        else forward_draft();
+    }
     CK(cudaMemcpyAsync(hlist_, dlist_, n * 4, cudaMemcpyDeviceToHost, dst_));
     CK(cudaMemcpyAsync(hplist_, dplist_, n * 4, cudaMemcpyDeviceToHost, dst_));
     CK(cudaEventRecord(chain_done_, dst_));
@@ -777,7 +804,7 @@ void BptsEngine::start_chains(const std::vector<ChainReq>& reqs, int n) {
     CK(cudaMemcpyAsync(bpos_, hb64_, M * 8, cudaMemcpyHostToDevice, dst_));
     CK(cudaMemcpyAsync(bsplit_, hb64_ + MAXR, M * 8, cudaMemcpyHostToDevice, dst_));
     CK(cudaMemcpyAsync(bslot_, hb64_ + 2 * MAXR, M * 8, cudaMemcpyHostToDevice, dst_));
-    if (!bgraph_[M]) {
+    if (!bgraph_[M] && draft_graphs_on()) {
         cudaGraph_t g;
         CK(cudaStreamBeginCapture(dst_, cudaStreamCaptureModeThreadLocal));
         try {
@@ -790,10 +817,12 @@ void BptsEngine::start_chains(const std::vector<ChainReq>& reqs, int n) {
             throw;
         }
         CK(cudaStreamEndCapture(dst_, &g));
-        CK(cudaGraphInstantiate(&bgraph_[M], g, nullptr, nullptr, 0));
-        cudaGraphDestroy(g);
+        instantiate_or_launch(&bgraph_[M], g);
     }
-    for (int i = 0; i < n; ++i) CK(cudaGraphLaunch(bgraph_[M], dst_));
+    for (int i = 0; i < n; ++i) {
+        if (bgraph_[M]) CK(cudaGraphLaunch(bgraph_[M], dst_));
+        else forward_draft_rows(M);
+    }
     CK(cudaMemcpyAsync(hblist_, blist_, M * CHAIN * 4, cudaMemcpyDeviceToHost, dst_));
     CK(cudaEventRecord(bdone_, dst_));
     bchain_m_ = M;
