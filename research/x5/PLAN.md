@@ -1745,3 +1745,26 @@ launch overhead is mostly hidden) - the default keeps graphs.
 allocation failing under pressure (none observed) still fails its round explicitly. Codex: engine 0 findings; harness
 2 / 2 applied (the run must have held the memory; the test asserts B joined A's decode under the pressure).
 Watchdog overrun (> 3,600 MiB): an external process-termination boundary, documented, not a server-handled failure.
+**CORRECTION (2026-11-02 evening): the pressure runs above did not verify that the pressure lasted.** Filling the
+device crosses this machine's VRAM watchdog line (~/.local/bin/vram-watchdog.sh, every 5 s: above 3,600 MiB it kills
+the largest non-protected GPU process, then cools down 30 s). Found when the default-suite run of the pressure tests
+(queue 48, a071789) failed: the watchdog SIGTERMed the pytest process itself (56 MiB of CUDA context from that file's
+in-process tests) - it measures the total, then picks its target from a second listing; the hog had exited in between
+(a race in the watchdog: reported, not changed - outside the repo) - and the orphaned 7B server then failed three later
+files with out-of-memory (results/q48_suite: 1,171 passed, 3 failed, 4 errors; those files fail only on a held GPU).
+Consequences, all applied: (1) both scripts now record the hog's lifetime and count a run only if the hog outlived the
+pressure phase (between requests) or was alive at B, C and L's second token (in flight) - else the run is retried on a
+fresh server; (2) the pressure tests moved to tests/test_serve_vram_pressure.py, OPT-IN (CARTHAGE_TEST_VRAM_PRESSURE=1),
+in their own process (no CUDA context: never the watchdog's bystander), with the same liveness rule and retries; (3)
+every server / hog the GPU server tests spawn dies with its pytest process (setpriv --pdeathsig TERM; checked: SIGKILL
+of the parent took the server down) - no orphan holds the GPU for later files; the in-flight test's hog is spawned from
+the main thread (pdeathsig follows the spawning THREAD: a hog spawned from a short-lived thread died at once - which a
+first opt-in pass did not notice; the liveness rule did) and triggered over stdin (vram_hog LEAVE wait).
+**Re-measured with verified pressure (results/vram_pressure_active.*, vram_pressure.*; the _r1 / _r2 / _r4 files are the
+earlier runs):** every first attempt was invalidated (the watchdog killed the hog) and every second one, inside the
+watchdog's 30 s cool-down, kept the hog alive through the whole phase: in flight 6 / 6 runs, 24 / 24 requests exact under
+pressure for their WHOLE lifetime, 0 failures, recovery exact; between requests cold 10 / 10 and warm 10 / 10 exact under
+pressure held throughout. The pre-fallback failures (_r1: whole rounds lost, the graph instantiation out of memory) are
+direct evidence of pressure in those runs; the earlier "0 failures in 6 runs" (_r2) had unverified coverage and is
+superseded. Deployment note: on this machine the watchdog itself ends a foreign device-filling process within ~5 s;
+the fallback covers the window before it does.

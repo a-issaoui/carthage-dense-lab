@@ -132,11 +132,24 @@ def main():
     p.communicate(timeout=60)
     emit("reference", "fresh", classify(ref, ref), True)
     for variant in ("cold", "warm"):
-        p, url = server(plan)
-        if variant == "warm":
-            emit(variant, "warm", classify(run_set(url, first), ref), p.poll() is None)
-        h, held = hog()
-        emit(variant, "pressure", classify(run_set(url, first), ref), p.poll() is None, {"hog": held})
+        for attempt in range(3):  # the pressure phase counts only if the hog outlived it (the VRAM watchdog kills it
+            p, url = server(plan)  # above 3,600 MiB); else retried on a fresh server
+            if variant == "warm":
+                emit(variant, "warm", classify(run_set(url, first), ref), p.poll() is None)
+            h, held = hog()
+            t0 = time.perf_counter()
+            rows = classify(run_set(url, first), ref)
+            if h.poll() is None:
+                break
+            rec.write(json.dumps({"variant": variant, "attempt": attempt, "invalid": "the hog died during the pressure "
+                                  f"phase (rc {h.returncode}) after {time.perf_counter() - t0:.1f} s"}) + "\n")
+            print(variant, "attempt", attempt, "INVALID: the hog died during the pressure phase", flush=True)
+            p.terminate()
+            p.communicate(timeout=60)
+        else:
+            bad.append(f"{variant}: the hog never outlived the pressure phase in 3 attempts")
+            continue
+        emit(variant, "pressure", rows, p.poll() is None, {"hog": held, "attempt": attempt})
         assert h.stdin is not None
         h.stdin.close()
         h.wait(timeout=60)
