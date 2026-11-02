@@ -202,7 +202,7 @@ def test_native_server_7b_reuse_and_warm_keep_greedy_answers():
 
     def chat(flags):
         port = free_port()
-        env = dict(os.environ, CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")
+        env = dict(os.environ, CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10", VRAM_KILL_MB="3600")
         p = subprocess.Popen([str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--bpts", "--max-len", "2048",
                               "--insecure-local", "--port", str(port), "--model-id", "q7", "--rate-per-minute", "0",
                               *flags], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
@@ -258,7 +258,7 @@ def test_native_server_7b_batched_requests_equal_single_slot():
 
     def serve(flags, concurrent):
         port = free_port()
-        env = dict(os.environ, CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")
+        env = dict(os.environ, CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10", VRAM_KILL_MB="3600")
         p = subprocess.Popen([str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--bpts", "--max-len", "1024",
                               "--insecure-local", "--port", str(port), "--model-id", "q7", "--rate-per-minute", "0",
                               *flags], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
@@ -337,7 +337,7 @@ def test_native_server_vram_admission():
     p, _ = start(240, 3400)
     out, _ = p.communicate(timeout=300)
     assert p.returncode == 2 and "VRAM admission refused" in out, out
-    out = serve_one(*start(120))  # no cap: not enforced, the after-load line names the memory in use
+    out = serve_one(*start(120, 0))  # --vram-cap-mib 0: not enforced, the after-load line names the memory in use
     m = re.search(r"VRAM after load (\d+) MiB in use on the device \+ (\d+) MiB runtime reserve; cap none", out)
     assert m, out
     need = int(m.group(1)) + int(m.group(2))
@@ -346,6 +346,9 @@ def test_native_server_vram_admission():
     assert p.returncode == 2 and "VRAM admission refused" in out, out
     out = serve_one(*start(120, need + 5))
     assert f"cap {need + 5} MiB" in out, out
+    p, _ = start(240)  # no flag, no VRAM_KILL_MB: the cap of this GPU's hardware profile (enforced by default)
+    out, _ = p.communicate(timeout=300)
+    assert "hardware_profiles" in out and p.returncode == 2 and "VRAM admission refused" in out, out
 
 
 def test_native_server_lookup_keeps_greedy_answers():

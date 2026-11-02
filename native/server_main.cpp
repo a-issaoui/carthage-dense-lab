@@ -7,7 +7,8 @@
 //                         [--port 8000] [--max-len 4096] [--model-id ID] [--max-queue 8] [--rate-per-minute 120]
 //                         [--max-tokens-cap 4096] [--trusted-proxy ADDR]... [--max-n 8] [--reuse 0|64|512] [--warm]
 //                         [--vram-cap-mib N] [--vram-reserve-mib 16]: refuse to serve when the device memory in use
-//                         after load + the reserve exceeds the cap (default VRAM_KILL_MB; unset: not enforced)
+//                         after load + the reserve exceeds the cap (default VRAM_KILL_MB, else the smallest cap of the
+//                         tools/hardware_profiles entries with this GPU's UUID, else refuse to start; 0 = not enforced)
 //   --reuse A: EC1 v1 prompt-prefix reuse at alignment A (default 0, off; 512 is exact by construction; 64 only when
 //   results/step5/ec1v1/validated_identity.json, written by tools/ec1v1_validate.py after the exactness suites pass,
 //   holds this executable's sha256, else 512). --warm (X5 H03, needs --reuse): after a single-choice request,
@@ -30,6 +31,7 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <cuda_runtime.h>
+#include <dirent.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
@@ -1431,6 +1433,47 @@ std::string loopback_address(const std::string& host) {  // "" = not (only) loop
 }
 
 // EC1 v1 lock for --reuse 64: the validation record must name this executable's sha256 (tools/ec1v1_validate.py).
+// X5 admission default: the VRAM cap (MiB) of this machine's hardware profiles (tools/hardware_profiles/*.v2.json next
+// to the executable's tree) whose GPU UUID is this device's; the smallest when several match (src names the file),
+// -1 when none does. The Python resolver also matches software / conditions; this conservative rule needs no probe.
+double profile_vram_cap(std::string* src) {
+    cudaDeviceProp prop{};
+    if (cudaGetDeviceProperties(&prop, 0) != cudaSuccess) return -1;
+    char uuid[64];
+    const unsigned char* u = (const unsigned char*)prop.uuid.bytes;
+    std::snprintf(uuid, sizeof uuid, "GPU-%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", u[0], u[1],
+                  u[2], u[3], u[4], u[5], u[6], u[7], u[8], u[9], u[10], u[11], u[12], u[13], u[14], u[15]);
+    char exe[4096];
+    const ssize_t len = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (len <= 0) return -1;
+    exe[len] = 0;
+    std::string dir(exe);
+    dir = dir.substr(0, dir.rfind('/')) + "/../tools/hardware_profiles";
+    DIR* d = opendir(dir.c_str());
+    if (!d) return -1;
+    double best = -1;
+    for (dirent* e; (e = readdir(d));) {
+        const std::string name = e->d_name;
+        if (name.size() < 8 || name.compare(name.size() - 8, 8, ".v2.json")) continue;
+        std::ifstream in(dir + "/" + name);
+        std::stringstream text;
+        text << in.rdbuf();
+        try {
+            const cj::Value v = cj::parse(text.str());
+            bool mine = false;
+            for (const cj::Value& g : v["fingerprint"]["identity"]["gpus"].arr)
+                mine = mine || (g.has("uuid") && g["uuid"].kind == cj::Value::Str && g["uuid"].str == uuid);
+            if (!mine || !v["policy"].has("vram_cap_bytes")) continue;
+            const double cap = (double)v["policy"]["vram_cap_bytes"].i() / (1 << 20);
+            if (best < 0 || cap < best) { best = cap; *src = dir + "/" + name; }
+        } catch (const std::exception& ex) {  // an unreadable profile is skipped (and said), never trusted
+            std::fprintf(stderr, "carthage-server: skipping hardware profile %s: %s\n", name.c_str(), ex.what());
+        }
+    }
+    closedir(d);
+    return best;
+}
+
 bool reuse64_validated(const char* argv0) {
     if (const char* t = std::getenv("CARTHAGE_TEST_REUSE64_UNVALIDATED"); t && std::string(t) == "1") {
         std::fprintf(stderr, "%s: --reuse 64 UNVALIDATED (TEST ONLY: the validation run itself)\n", argv0);
@@ -1481,7 +1524,8 @@ int main(int argc, char** argv) {
     int fake_delay = 0, fake_vocab = 151936, reuse = 0, bpts_k = 3, bpts_slots = 1, bpts_stream = 0, lookup_k = 0, lookup_ngram = 0;
     bool bpts = false;
     double lo_cache = 240;  // the 7B engine's certified low-plane cache (MB)
-    // X5 admission: the device MiB cap (-1: VRAM_KILL_MB, else unset) and the runtime reserve: 16 = the largest growth
+    // X5 admission: the device MiB cap (-1: VRAM_KILL_MB, else this GPU's hardware profile, else refuse to start; 0:
+    // explicitly unenforced) and the runtime reserve: 16 = the largest growth
     // after load measured while serving (12 MiB over 8 configurations, results/vram_admission_calib.jsonl) + one 4 MiB
     // allocation granule
     double vram_cap = -1, vram_reserve = 16;
@@ -1622,16 +1666,25 @@ int main(int argc, char** argv) {
     // instantiated CUDA graphs per batch size, measured) must fit the cap - else the server refuses to start. The cap is
     // the whole device's budget (the display included), as every benchmark measures it.
     if (fake.empty()) {
+        std::string cap_src = "--vram-cap-mib";
         if (vram_cap < 0) {
-            const char* kv = std::getenv("VRAM_KILL_MB");
-            vram_cap = kv ? std::atof(kv) : 0;
+            if (const char* kv = std::getenv("VRAM_KILL_MB")) {
+                vram_cap = std::atof(kv);
+                cap_src = "VRAM_KILL_MB";
+                if (!(vram_cap > 0)) usage("VRAM_KILL_MB must be a positive number of MiB");
+            } else {
+                vram_cap = profile_vram_cap(&cap_src);
+            }
         }
+        if (vram_cap < 0)
+            usage("VRAM admission: no cap for this GPU (no --vram-cap-mib, VRAM_KILL_MB or tools/hardware_profiles "
+                  "entry with its UUID): pass --vram-cap-mib N, or --vram-cap-mib 0 to serve without one");
         size_t vfree = 0, vtotal = 0;
         if (cudaMemGetInfo(&vfree, &vtotal) != cudaSuccess) usage("VRAM admission: cudaMemGetInfo failed");
         const double used = (double)(vtotal - vfree) / (1 << 20);
         std::fprintf(stderr, "carthage-server: VRAM after load %.0f MiB in use on the device + %.0f MiB runtime reserve; cap %s\n",
-                     used, vram_reserve, vram_cap > 0 ? (std::to_string((long)vram_cap) + " MiB").c_str() :
-                                                         "none (--vram-cap-mib / VRAM_KILL_MB): admission not enforced");
+                     used, vram_reserve, vram_cap > 0 ? (std::to_string((long)vram_cap) + " MiB (" + cap_src + ")").c_str() :
+                                                         "none (--vram-cap-mib 0): admission not enforced");
         if (vram_cap > 0 && used + vram_reserve > vram_cap)
             usage(("VRAM admission refused: " + std::to_string((long)used) + " MiB in use after load + " +
                    std::to_string((long)vram_reserve) + " MiB reserve > the " + std::to_string((long)vram_cap) +
