@@ -1585,3 +1585,33 @@ slot count with prediction + idle + margin <= cap, margin = the 16 MiB runtime r
 at 3,400 MiB: max_len 512 / 1024 / 2048 / 4096 -> LO 240: 2 / 1 / - / -; LO 120: 7 / 4 / 2 / 1; LO 0: 12 / 6 / 3 / 1.
 tests/test_vram_plan.py (CPU only): the six measured configurations within 8 MiB, streaming adds 55-70 MiB, the plan
 never admits a configuration the server's admission would refuse, monotone in context and LO.
+**Scheduling policies on pinned multi-user traces (queue 42, research/x5/trace_replay.py, research/x5/traces/*.json:
+chat 24 short requests at 1 req/s, agent_long 16 x 540-845-token prompts at 0.4 req/s, mixed 24 at 0.8 req/s, fixed
+seed; numerics fixed: LO 120 for every policy; forward + reverse order, repeats within ~1%), MEASURED:**
+EXACTNESS AT THE WORKLOAD LEVEL: every request's answer identical across all policies and both orders (chat 12 runs,
+agent_long 10, mixed 10). Policy -> aggregate tok/s, TTFT p50 / p95, latency p50 / p95, gap p99, per-user decode p50:
+- chat: P1 1 x 2048 24.9, 8.6 / 18.3 s, 11.1 / 19.0 s, 126 ms, 27.0 | P2 2 x 1024 31.6, 3.0 / 7.3, 6.6 / 10.0, 357 ms,
+  20.2 | P3 4 x 1024 33.3, 0.35 / 2.7, 4.3 / 10.2, 340 ms, 14.6 | P4 + piece 256 33.2, same within noise | P5 K 1-1-1-0
+  33.3, same | P6 7 x 512 33.4, 0.32 / 0.68, 4.3 / 10.4, 360 ms, 13.0.
+- agent_long: P1 10.4, 13.9 / 24.8, 15.4 / 26.5, 129 ms | P2 11.5, 9.2 / 18.1, 12.4 / 22.4, 2.17 s | P3 12.4, 6.2 / 13.4,
+  13.8 / 26.7, 2.58 s | P4 12.1, 7.5 / 16.6, 14.6 / 21.6, 0.87 s | P5 12.4, 6.3 / 13.5, 13.9 / 26.7, 2.59 s.
+- mixed: P1 16.7, 28.4 / 48.0, 30.6 / 48.4 | P2 20.6, 20.5 / 33.4, 24.1 / 36.2 | P3 24.4, 14.2 / 22.6, 20.8 / 29.0, 2.15 s
+  | P4 24.0, 14.9 / 23.5, 21.6 / 29.8, 0.87 s | P5 24.4, 14.6 / 22.7, 21.3 / 29.1.
+Reading: multi-slot dominates the single stream for multi-user traffic on every trace (x1.2-1.46 throughput, TTFT p50
+/2..25, latency p50 /1.5..2.6) at the cost of per-user decode and gap p99 (a joining long prefill stalls the round);
+no multi-slot policy dominates: 7 x 512 is best for short-chat TTFT p95 (0.68 vs 2.7 s) but cannot take long prompts;
+2 slots gives the best agent_long latency p50; piece 256 the best long-input gap p99 (0.87 vs 2.6 s) and agent_long
+latency p95 at +0.7-0.8 s latency p50; the K policy variant (1-1-1-0) is indistinguishable. Deployment presets by SLO,
+not one default.
+**SJF admission (shortest queued greedy prompt first, 10 s aging; queue 43, A B B A): KILLED.** Answers identical in
+every run. P3 (4 x 1024): mixed latency p50 FIFO 20.5 / 20.6 s vs SJF 21.8 / 22.0 (worse), p99 31.7 / 31.8 vs 31.8 /
+32.0; agent_long TTFT p50 6.1 -> 5.0 s but latency p50 13.75 -> 14.3; chat TTFT p95 2.7 -> 2.1-2.2 s, latency p50 4.1-4.3
+-> 4.3-4.4. Gate (latency p50 >= 10% better, p99 <= +10%): failed - with 4 slots the latency is the shared decode, not
+the queue order; reordering shifts TTFT without shortening the work. Code and knobs reverted.
+**Deployment presets (measured, at the 3,400 MiB cap; the numerics mode fixed by the LO setting):**
+- single interactive user / lowest per-token latency: 1 slot (decode ~27 tok/s per user, gap p99 ~126 ms);
+- short-chat multi-user, TTFT-first: 7 x 512 at LO 120 (TTFT p95 0.68 s, 33 tok/s aggregate; prompts <= ~380 tokens);
+- general multi-user incl. long inputs, throughput / median latency: 4 x 1024 at LO 120 (P3);
+- long inputs with smooth streams: 4 x 1024 + CARTHAGE_BATCH_PIECE=256 (gap p99 0.87 s vs 2.6 s, +0.7-0.8 s latency p50);
+- long-input median latency: 2 x 1024 (agent_long latency p50 12.4 s vs 13.8).
+tools/vram_model_bpts.py --plan gives the slot count for another context length / LO / cap.
