@@ -1813,9 +1813,19 @@ after-load + reserve refuses post-load; VRAM_KILL_MB=3400junk refuses at the cap
 left an orphaned 7B on the GPU.
 Codex on 2 and 3: 4 / 4 applied (failed memory reading = no room; prebuild disables lazy building; serve.py's
 unreadable device and invalid cap refuse with the summary and exit 2).
-**Not changed (decisions for the user):** the 16 MiB reserve and the 8 MiB planning margin (with the graphs bounded by
+**Not changed (decided 2026-11-03, kept; see "Decisions" below):** the 16 MiB reserve and the 8 MiB planning margin (with the graphs bounded by
 the cap and nothing else allocated after load, the reserve now only protects headroom; lowering it would admit more);
 prebuilding graphs by default (exact accounting at the cost of the worst case).
 **Full suite, ONE run on the exact committed tree (queue 50, git 8764a2a, 0 tracked changes at start; results/q50_suite):
 1,194 passed, 0 failed, 0 errors, 6 skipped (the 2 opt-in pressure tests among them; they passed separately on this
 build, 2 / 2); no watchdog kill and no GPU contamination during the run.**
+
+## Decisions (user, 2026-11-03): reserve and graph prebuilding unchanged
+**Keep the 16 MiB reserve** (and the 8 MiB planning margin). The graph cap now bounds Carthage's own post-load growth;
+the reserve stays as protection against external VRAM use and small runtime variations. Lowering it would trade a modest
+capacity gain for less resilience, and the planner already exposes the configurations that fit with it.
+**Keep graph prebuilding opt-in** (CARTHAGE_PREBUILD_GRAPHS=1). By default, startup prebuilding would count up to 32 MiB
+at 4 slots and could exclude otherwise useful presets. Lazy building with the cap check and the exact direct-launch
+fallback keeps correctness and uses the available headroom. Prebuilding is for a deployment that puts predictable
+first-request latency first and whose plan has the room.
+Direct launches stay the exact fallback. No code or default changes; the validated state is a0d3abd (suite on 8764a2a).
