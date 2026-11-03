@@ -1829,3 +1829,9 @@ at 4 slots and could exclude otherwise useful presets. Lazy building with the ca
 fallback keeps correctness and uses the available headroom. Prebuilding is for a deployment that puts predictable
 first-request latency first and whose plan has the room.
 Direct launches stay the exact fallback. No code or default changes; the validated state is a0d3abd (suite on 8764a2a).
+**Measured basis (research/x5/results/post_load_growth*.jsonl):** under the workload, lazy graphs add 16.2 MiB at
+4 x 1024 and 8 x 512, 12.2 at 2 x 1024, 4.2 at 1 x 2048, so the 16 MiB reserve is in practice the lazy graphs' room.
+Planned slot sizes differ by about 60 MiB per 1024-token slot (2 x 1024: 3,243.9 predicted, 4 x 1024: 3,363.9), so
+lowering the reserve by 8-16 MiB admits no extra slot but would leave graphs without room (exact direct launches).
+Prebuilding at 4 x 1024 takes 32 MiB after load (3,399.8 vs 3,367.8): twice what the workload uses, and above what a
+--plan start allows (predicted 3,363.9 + idle 4 + reserve 16 = 3,383.9), so that start refuses, failing closed.
