@@ -1,0 +1,85 @@
+POWER: tuned=m3-balanced EPP=performance (run: python3 -m pytest -q -p no:cacheprovider tests/test_dense_lookup.py tests/test_serve.py tests/test_server_native.py tests/test_native_dense_wrapper.py tests/test_serve_gpu.py tests/test_bpts_native.py)
+........................................................................ [ 44%]
+........................................................................ [ 89%]
+...............F.                                                        [100%]
+=================================== FAILURES ===================================
+___________ test_native_server_7b_reuse_and_warm_keep_greedy_answers ___________
+
+    def test_native_server_7b_reuse_and_warm_keep_greedy_answers():
+        """X5 Track L 1 + 2: build/carthage-server --bpts serves the 7B engine; a 3-turn greedy chat with --reuse --warm
+        (whole 256-row chunks, the history re-prefilled while idle) answers exactly as without reuse and reuses more prompt
+        rows than --reuse alone; a request the 7B engine cannot serve exactly (top_k) is refused, not approximated."""
+        binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
+        model = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"  # the Qwen2.5 tokenizer and chat template (shared by the 7B)
+        assert binary.exists() and cbin.exists()
+        turns = ["Name three rivers in Africa.", "Which is the longest?", "Give one fact about it."]
+    
+        def chat(flags):
+            port = free_port()
+            env = dict(os.environ, CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")
+            p = subprocess.Popen([str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--bpts", "--max-len", "2048",
+                                  "--insecure-local", "--port", str(port), "--model-id", "q7", "--rate-per-minute", "0",
+                                  *flags], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+            try:
+                url = f"http://127.0.0.1:{port}"
+                for _ in range(240):
+                    try:
+                        if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                            break
+                    except httpx.HTTPError:
+                        time.sleep(0.5)
+                msgs, answers = [{"role": "system", "content": "You are a careful geography tutor. " * 60}], []
+                for t in turns:
+                    msgs.append({"role": "user", "content": t})
+                    r = httpx.post(url + "/v1/chat/completions", timeout=600,
+                                   json={"model": "q7", "messages": msgs, "max_tokens": 80, "temperature": 0})
+                    assert r.status_code == 200, r.text
+                    answers.append(r.json()["choices"][0]["message"]["content"])
+                    msgs.append({"role": "assistant", "content": answers[-1]})
+                refused = httpx.post(url + "/v1/chat/completions", timeout=600,
+                                     json={"model": "q7", "messages": msgs[:2], "max_tokens": 4, "top_k": 5})
+                m = httpx.get(url + "/metrics").text
+                reused = [float(ln.split()[-1]) for ln in m.splitlines() if ln.startswith("carthage_prompt_reused_tokens_total ")]
+                time.sleep(1)
+                return answers, (reused or [None])[0], refused.status_code
+            finally:
+                p.terminate()
+                out, _ = p.communicate(timeout=60)
+                assert "warm failed" not in out, out
+    
+>       warm, warm_rows, refused = chat(["--reuse", "512", "--warm"])
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_serve_gpu.py:232: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+flags = ['--reuse', '512', '--warm']
+
+    def chat(flags):
+        port = free_port()
+        env = dict(os.environ, CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")
+        p = subprocess.Popen([str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--bpts", "--max-len", "2048",
+                              "--insecure-local", "--port", str(port), "--model-id", "q7", "--rate-per-minute", "0",
+                              *flags], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+        try:
+            url = f"http://127.0.0.1:{port}"
+            for _ in range(240):
+                try:
+                    if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                        break
+                except httpx.HTTPError:
+                    time.sleep(0.5)
+            msgs, answers = [{"role": "system", "content": "You are a careful geography tutor. " * 60}], []
+            for t in turns:
+                msgs.append({"role": "user", "content": t})
+                r = httpx.post(url + "/v1/chat/completions", timeout=600,
+                               json={"model": "q7", "messages": msgs, "max_tokens": 80, "temperature": 0})
+>               assert r.status_code == 200, r.text
+E               AssertionError: {"error": {"message": "this engine serves greedy and temperature / top_p sampling only", "type": "invalid_request_error", "param": "top_k", "code": null}}
+E               assert 400 == 200
+E                +  where 400 = <Response [400 Bad Request]>.status_code
+
+tests/test_serve_gpu.py:218: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_serve_gpu.py::test_native_server_7b_reuse_and_warm_keep_greedy_answers
+1 failed, 160 passed in 111.67s (0:01:51)

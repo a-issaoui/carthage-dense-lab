@@ -161,6 +161,11 @@ int o19_part_floats(int H, int Tmax, int D);
 bool launch_decode_attention_kv1(const __half* q, const __half* k, const __half* v, const int64_t* slot,
                                  const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
                                  int window, float softcap, cudaStream_t st);
+// X5 VATT (research, opt-in CARTHAGE_X5_VATT=1): 2 - 16 rows, byte-identical to launch_decode_attention_kv1's M > 1 path
+int verify_attention_part_floats(int H, int D);
+bool launch_verify_attention_kv1(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                 const int64_t* pos, float* part, __half* out, int M, int H, int KVH, int Tmax, int D,
+                                 float scale, int window, float softcap, cudaStream_t st);
 bool launch_decode_attention_kv1_quant(const __half* q, const __half* k, const __half* v, const int64_t* slot,
                                        const int64_t* pos, __half* out, int32_t* a, float* xs, int32_t* asum, int M,
                                        int H, int KVH, int Tmax, int D, float scale, int window, float softcap, bool rot,

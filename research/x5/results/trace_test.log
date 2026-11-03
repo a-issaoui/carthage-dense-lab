@@ -1,0 +1,26 @@
+POWER: tuned=m3-balanced EPP=performance (run: python3 -m pytest -q -p no:cacheprovider tests/test_trace.py)
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+________________________ test_dense_trace_on_equals_off ________________________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-3193/test_dense_trace_on_equals_off0')
+
+    def test_dense_trace_on_equals_off(tmp_path):
+        for p in (DENSE, MANIFEST, native_dense.LIB):
+            assert os.path.exists(p), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        log = tmp_path / "dense.jsonl"
+        off, on = run(DENSE_CASE), run(DENSE_CASE, log)
+        assert on == off
+        ev = [json.loads(line) for line in log.read_text().splitlines()]
+        prep = [e for e in ev if e["event"] == "prepare"]
+        warm = [e for e in ev if e["event"] == "warm"]
+        assert [e["reused"] for e in prep] == on["reused"] and [e["reused"] for e in warm] == [on["warm_reused"]]
+>       assert on["reused"][1] > 200  # the warmed answer rows were reused beyond the first prompt's boundary
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert 192 > 200
+
+tests/test_trace.py:65: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_trace.py::test_dense_trace_on_equals_off - assert 192 > 200
+1 failed, 1 passed in 17.53s
+rc=1

@@ -1,0 +1,86 @@
+X5 VRAM model v2 probes, 2026-11-02, GTX 1650 (GPU-770aac93-...), idle device, under tools/measuring_lock.py.
+Raw outputs as printed. One line per allocation group; groups on consecutive lines of one "$ " command ran in ONE process.
+
+== research/x5/alloc_probe.cu (N x S bytes; the device growth)
+$ alloc_probe 56 458752 | 56 524288 | 56 393216 | 56 3670016 | 56 4194304   (five processes)
+56 x 458752 B (448.0 KiB): +28.0 MiB device (sum 24.50 MiB)
+56 x 524288 B (512.0 KiB): +28.0 MiB device (sum 28.00 MiB)
+56 x 393216 B (384.0 KiB): +24.0 MiB device (sum 21.00 MiB)
+56 x 3670016 B (3584.0 KiB): +224.0 MiB device (sum 196.00 MiB)
+56 x 4194304 B (4096.0 KiB): +224.0 MiB device (sum 224.00 MiB)
+$ alloc_probe 1000 4 | 1000 600 | 1000 1000 | 1000 2000   (four processes)
+1000 x 4 B (0.0 KiB): +2.0 MiB device (sum 0.00 MiB)
+1000 x 600 B (0.6 KiB): +2.0 MiB device (sum 0.57 MiB)
+1000 x 1000 B (1.0 KiB): +2.0 MiB device (sum 0.95 MiB)
+1000 x 2000 B (2.0 KiB): +2.0 MiB device (sum 1.91 MiB)
+$ alloc_probe 3 700000 100 4000
+3 x 700000 B (683.6 KiB): +4.0 MiB device (sum 2.00 MiB)
+100 x 4000 B (3.9 KiB): +0.0 MiB device (sum 0.38 MiB)
+$ alloc_probe 3 700000 ; alloc_probe 100 4000
+3 x 700000 B (683.6 KiB): +4.0 MiB device (sum 2.00 MiB)
+100 x 4000 B (3.9 KiB): +2.0 MiB device (sum 0.38 MiB)
+$ alloc_probe 7 300000 1 900000
+7 x 300000 B (293.0 KiB): +4.0 MiB device (sum 2.00 MiB)
+1 x 900000 B (878.9 KiB): +0.0 MiB device (sum 0.86 MiB)
+$ alloc_probe 1600 1100 | 1900 1030 | 3900 520 | 7900 260   (four processes)
+1600 x 1100 B (1.1 KiB): +4.0 MiB device (sum 1.68 MiB)
+1900 x 1030 B (1.0 KiB): +4.0 MiB device (sum 1.87 MiB)
+3900 x 520 B (0.5 KiB): +4.0 MiB device (sum 1.93 MiB)
+7900 x 260 B (0.3 KiB): +4.0 MiB device (sum 1.96 MiB)
+$ alloc_probe 1 1572864 1 400000
+1 x 1572864 B (1536.0 KiB): +2.0 MiB device (sum 1.50 MiB)
+1 x 400000 B (390.6 KiB): +0.0 MiB device (sum 0.38 MiB)
+$ alloc_probe 1 3000000 1 1000000
+1 x 3000000 B (2929.7 KiB): +4.0 MiB device (sum 2.86 MiB)
+1 x 1000000 B (976.6 KiB): +2.0 MiB device (sum 0.95 MiB)
+$ alloc_probe 1 1048576 1 400000
+1 x 1048576 B (1024.0 KiB): +2.0 MiB device (sum 1.00 MiB)
+1 x 400000 B (390.6 KiB): +0.0 MiB device (sum 0.38 MiB)
+$ alloc_probe 1 400000 1 1048576 1 400000
+1 x 400000 B (390.6 KiB): +2.0 MiB device (sum 0.38 MiB)
+1 x 1048576 B (1024.0 KiB): +0.0 MiB device (sum 1.00 MiB)
+1 x 400000 B (390.6 KiB): +0.0 MiB device (sum 0.38 MiB)
+$ alloc_probe 1 2097152 1 400000
+1 x 2097152 B (2048.0 KiB): +2.0 MiB device (sum 2.00 MiB)
+1 x 400000 B (390.6 KiB): +2.0 MiB device (sum 0.38 MiB)
+$ alloc_probe 1 1200000 1 800000
+1 x 1200000 B (1171.9 KiB): +2.0 MiB device (sum 1.14 MiB)
+1 x 800000 B (781.2 KiB): +0.0 MiB device (sum 0.76 MiB)
+$ alloc_probe 1 2000000 1 90000
+1 x 2000000 B (1953.1 KiB): +2.0 MiB device (sum 1.91 MiB)
+1 x 90000 B (87.9 KiB): +0.0 MiB device (sum 0.09 MiB)
+$ alloc_probe 1 2096640 1 400
+1 x 2096640 B (2047.5 KiB): +2.0 MiB device (sum 2.00 MiB)
+1 x 400 B (0.4 KiB): +0.0 MiB device (sum 0.00 MiB)
+$ alloc_probe 3 1300000 1 700000 1 700000 1 700000
+3 x 1300000 B (1269.5 KiB): +6.0 MiB device (sum 3.72 MiB)
+1 x 700000 B (683.6 KiB): +0.0 MiB device (sum 0.67 MiB)
+1 x 700000 B (683.6 KiB): +0.0 MiB device (sum 0.67 MiB)
+1 x 700000 B (683.6 KiB): +0.0 MiB device (sum 0.67 MiB)
+Rule read off these rows (before any model prediction was compared): < 2 MiB -> first fit into shared 2 MiB chunks at
+512 B granularity (1600 x 1100 B needs 2 chunks: 256 B granularity would fit one); never spans chunks (448 KiB x 4 per
+chunk); later allocations fill earlier chunks' gaps (3 x 1.3 MB then 3 x 700 KB: +0); >= 2 MiB -> own region rounded to
+2 MiB whose slack is not shared (3,000,000 B then 1,000,000 B: +2).
+
+== research/x5/alloc_replay.cu: the model's allocation sequence (tools/vram_model_bpts.py allocations(), engine order)
+7 x 512 LO 120: arena +2808.0 lo_cache +136.0 kv +224.0 activations +66.0 draft +0.0 draft_ring +26.0 draft_slot +0.0
+  batch +8.0 misc +44.0 -> total +3312.0 MiB   (model v2 groups: identical; v2 cost 3312.0)
+4 x 1024 LO 120: ... draft_ring +10.0 ... -> total +3296.0 MiB   (model v2: 3296.0)
+8 x 512 LO 60 + 14 streamed: ... misc +44.0 stream +62.0 -> total +3306.0 MiB   (model v2: 3306.0)
+
+== research/x5/hostreg_probe.cu
+register 512 MiB: +0.0; register 2048 MiB: +4.0 (same process); streams x3 +0.0; events x2 +0.0;
+cudaMallocHost 64 B / 4 KiB / 1 MiB: +0.0
+register 1915 MiB (the engine's host buffer: 1914.6 MiB): +2.0; register 1024 + 1024 (one process): +2.0, +2.0
+
+== carthage-server --plan (startup summary): engine allocation = device after load - before load (context included before)
+plan                     before  after   engine measured  modelled cudaMallocs (replay)  difference
+4 x 1024 LO 120 (general) 57.8  3367.8   3310.0           3296.0                         14.0
+7 x 512 LO 120 (chat)     57.8  3383.8   3326.0           3312.0                         14.0
+7 x 512, EAGER modules    67.8  3393.8   3326.0           3312.0                         14.0
+8 x 512 LO 60 + 14 str.   57.8  3377.8   3320.0           3306.0                         14.0
+(4 x 1024 + piece 256 identical to general.) EAGER module loading moves 10 MiB into the context, not into the engine's
+allocation, so the 14.0 MiB is not lazily loaded kernel code; 2 MiB of it is the host buffer's registration (probed).
+The v1 model (pool sum rounded once) predicted the 7 x 512 engine at 3316 (-10 vs measured: the stale-plan check
+refused the chat preset) - it matched v1's six calibration rows only because it over-counted chunks by about as much as
+it left out. The old 8 x 512 LO 60 + 14 row (3,372 after load) re-measures 3,377.8.

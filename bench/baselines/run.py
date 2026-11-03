@@ -107,6 +107,9 @@ def engine_identity(py, cfg, engine="", adapter="carthage"):
         if adapter == "carthage_lib":
             b = ROOT / "build/libcarthage_dense.so"
             ident["carthage_lib"], ident["carthage_lib_sha256"] = str(b.relative_to(ROOT)), file_sha(b)
+        elif adapter == "bpts":
+            b = ROOT / "build/carthage-bpts"
+            ident["carthage_bin"], ident["carthage_bin_sha256"] = str(b.relative_to(ROOT)), file_sha(b)
         else:
             b = ROOT / "build/carthage-native"
             ident["carthage_bin"], ident["carthage_bin_sha256"] = str(b.relative_to(ROOT)), file_sha(b)
@@ -188,11 +191,12 @@ def main():
         raise SystemExit(f"GPU busy: {gpu_busy()}")
     if adapter == "llamacpp":
         cfg["server_log"] = str(out / "server.log")
-    if workload in ("w2", "w2n4"):  # closed batches of up to 8 (w2n4: 4) need as many slots / parallel sequences
+    if workload in ("w2", "w2n4", "w2n16"):  # closed batches of up to 8 (w2n4: 4, w2n16: 16) need as many slots
+        slots = {"w2": 8, "w2n4": 4, "w2n16": 16}[workload]
         if adapter == "llamacpp":
-            cfg.setdefault("np", 8 if workload == "w2" else 4)
+            cfg.setdefault("np", slots)
         if adapter == "carthage":
-            cfg.setdefault("n_slots", 8 if workload == "w2" else 4)
+            cfg.setdefault("n_slots", slots)
     # the context limit each engine is created with: max(1024, longest prompt + 256) (wlong:N -> N + 256; gsm8k: 2048).
     # For Carthage it also selects the KV cache (CARTHAGE_KV8V=auto: KV8V from max_len 2048)
     need = 1024

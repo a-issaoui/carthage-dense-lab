@@ -1,0 +1,15 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+____________________ test_lookup_accepts_text_label_schema _____________________
+
+    def test_lookup_accepts_text_label_schema():
+        proc = subprocess.run([str(EXE), "lookup", str(MODEL), str(PROMPTS), "2", "3", "4"],
+                              cwd=ROOT, text=True, capture_output=True, timeout=60)
+>       assert proc.returncode == 0, proc.stderr
+E       AssertionError: error: cudaMalloc(&arena_, std::max<size_t>(arena_bytes, 256)): out of memory
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/home/anarchy/Dev/nvidia/build/carthage-native', 'lookup', '/home/anarchy/Dev/nvidia/models/cb...4'], returncode=1, stdout='', stderr='error: cudaMalloc(&arena_, std::max<size_t>(arena_bytes, 256)): out of memory\n').returncode
+
+tests/test_spec_prompt_schema.py:25: AssertionError
+1 failed in 1.82s

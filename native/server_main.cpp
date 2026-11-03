@@ -5,7 +5,29 @@
 //
 //   build/carthage-server --model-dir DIR --cbin FILE [--api-key-file F | --insecure-local] [--host 127.0.0.1]
 //                         [--port 8000] [--max-len 4096] [--model-id ID] [--max-queue 8] [--rate-per-minute 120]
-//                         [--max-tokens-cap 4096] [--trusted-proxy ADDR]... [--max-n 8]
+//                         [--max-tokens-cap 4096] [--trusted-proxy ADDR]... [--max-n 8] [--reuse 0|64|512] [--warm]
+//                         [--vram-cap-mib N] [--vram-reserve-mib 16]: refuse to serve when the device memory in use
+//                         after load + the reserve exceeds the cap (default VRAM_KILL_MB, else the smallest cap of the
+//                         tools/hardware_profiles entries with this GPU's UUID, else refuse to start; 0 = not enforced)
+//                         [--plan FILE]: the 7B configuration (slots, max_len, LO cache, streamed layers, prefill piece,
+//                         reserve) from tools/serve_plan.py (a measured preset or the budget), checked against the model
+//                         header, GPU, cap and flags, the live device before load and the engine's measured allocation
+//                         after (and the model header again); every GPU start writes ONE "carthage-server: startup {json}"
+//                         stderr line: decision, stage (plan / tokenizer / cap / pre-load / load / post-load), reason, cap
+//                         and its source, the configuration, device MiB before / after load, engine measured / predicted
+//   --reuse A: EC1 v1 prompt-prefix reuse at alignment A (default 0, off; 512 is exact by construction; 64 only when
+//   results/step5/ec1v1/validated_identity.json, written by tools/ec1v1_validate.py after the exactness suites pass,
+//   holds this executable's sha256, else 512). --warm (X5 H03, needs --reuse): after a single-choice request,
+//   when no request arrives within --warm-delay-ms (default 200), re-prefill its prompt + answer so the next turn
+//   prefills only its new tail (a request arriving during the warm waits for that prefill). --bpts [--bpts-k 3] [--lo-cache-mb 240] [--bpts-slots 1] [--bpts-stream-layers 0]: CBIN is a 7B BPTS artifact (GPU
+//   high planes + CPU residual, exact self-speculation); greedy and temperature / top_p only; --reuse 64 on it means
+//   class-preserving reuse (X5 CR1), any other value whole 256-row prefill chunks (the AG1-PC rule); --bpts-slots N
+//   (X5 P3): N sequences of --max-len each, concurrent greedy requests decode in shared verification rounds (exact per
+//   request; a sampled request runs alone; no idle warm); --bpts-stream-layers N streams N non-cached layers' low planes
+//   over PCIe per verification (X5 BT-PCIe: a numerics configuration like --lo-cache-mb). --lookup K [--lookup-ngram N]: exact prompt-lookup drafts for plain greedy
+//   requests (K drafts per pass, -K adaptive up to K; ngram 0 = the longest earlier repeat of the suffix: X5 P1 is
+//   --lookup -16 --lookup-ngram 0); the tokens are plain greedy's (tests/test_dense_lookup.py). Chat requests warm the history as the next request's template will
+//   render it (H03-T: messages + the answer + a following user turn, cut before that turn's content).
 //   --fake-engine TEXT [--fake-delay-ms N] [--fake-vocab V]: no GPU; the engine streams TEXT's tokens then EOS
 //   (tests/test_serve.py's FakeEngine), for the differential tests.
 //
@@ -14,6 +36,8 @@
 // Single-slot serving passed ROADMAP P7's hardening gate (tools/hardening_gate.py, reports/hardening/); rerun after P3 / P6.
 #include <arpa/inet.h>
 #include <netdb.h>
+#include <cuda_runtime.h>
+#include <dirent.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
@@ -36,6 +60,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <set>
 #include <sstream>
@@ -47,6 +72,7 @@
 
 #include "chat_template.h"  // tmpl::json_str / py_float (Python's float repr) for the JSON writer
 #include "json.h"
+#include "trace.h"
 #include "textstream.h"
 
 // ---- the C ABI this server runs on (native/capi_dense.cpp, native/capi_tokenizer.cpp)
@@ -67,6 +93,23 @@ int cdense_stream_ex(void* e, const int32_t* prompt, int n, int max_new, const i
                      const CSampling* so, int top_logprobs,
                      int (*cb)(int32_t, float, const int32_t*, const float*, int, void*), void* user, double* stats,
                      char* err, int errlen);
+int cdense_set_prediction(void* e, const int32_t* ids, int n, char* err, int errlen);
+int cdense_set_reuse(void* e, int align, int unsafe_tail);
+int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
+int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen);
+// X5 Track L: the 7B GPU + CPU engine (native/capi_bpts.cpp)
+void* cbpts_create(const char* path, int max_len, double lo_cache_mb, char* err, int errlen);
+void* cbpts_create_slots(const char* path, int max_len, double lo_cache_mb, int slots, int stream_layers, char* err,
+                         int errlen);
+int cbpts_batch_stream(void* e, const int32_t* prompt, int n, int max_new, int K, float temperature, float top_p,
+                       unsigned long long seed, int (*cb)(int32_t, void*), void* user, double* stats, char* err,
+                       int errlen);
+int cbpts_set_reuse(void* e, int on);
+int cbpts_set_graph_limit(void* e, double mib);
+int cbpts_vocab(void* e);
+int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, float temperature, float top_p,
+                 unsigned long long seed, int (*cb)(int32_t, void*), void* user, double* stats, char* err, int errlen);
+int cbpts_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
 void* ctok_open(const char* tokenizer_json, const char* tokenizer_config, char* err, int errlen);
 int ctok_vocab(void* t);
 int ctok_has_chat_template(void* t);
@@ -154,14 +197,22 @@ struct Backend {
     virtual ~Backend() = default;
     // on_token(token, logprob, top) -> keep going; returns (emitted, finish: 0 length, 1 stop, 2 callback, 3 context)
     using Cb = std::function<bool(int32_t, float, const std::vector<std::pair<int32_t, float>>&)>;
+    // pred: X5 predicted-output ids, exact drafts for a plain greedy run (empty: none)
     virtual std::pair<int, int> run(const std::vector<int32_t>& ids, int max_new, const std::vector<int32_t>& stops,
-                                    const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb) = 0;
+                                    const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb,
+                                    const std::vector<int32_t>& pred) = 0;
+    virtual void warm(const std::vector<int32_t>&) {}  // X5 H03: make ids the cached prompt (no-op without reuse)
+    bool plain_only = false;  // X5 Track L: the engine serves greedy / temperature / top_p only (others refused, 400)
+    long reused = 0;  // prompt rows reused by the last run (EC1 v1)
+    virtual long last_reused() const { return reused; }  // of this thread's last run (a batching backend's runs overlap)
+    int concurrent = 1;  // X5 P3: > 1 = run() may be called from that many threads at once (the backend batches them)
 };
 
 struct Native : Backend {
     void* e = nullptr;
     std::pair<int, int> run(const std::vector<int32_t>& ids, int max_new, const std::vector<int32_t>& stops,
-                            const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb) override {
+                            const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb,
+                            const std::vector<int32_t>& pred) override {
         double stats[7] = {0};
         char err[512];
         int n;
@@ -169,6 +220,8 @@ struct Native : Backend {
         cur = &cb;
         if (plain) {
             auto f = [](int32_t t, void*) -> int { static const std::vector<std::pair<int32_t, float>> none; return (*cur)(t, 0.f, none) ? 1 : 0; };
+            if (!pred.empty() && s.temperature <= 0 && cdense_set_prediction(e, pred.data(), (int)pred.size(), err, 512) != 0)
+                throw std::runtime_error(err);
             n = cdense_stream(e, ids.data(), (int)ids.size(), max_new, stops.data(), (int)stops.size(), s.temperature,
                               s.top_p, seed, f, nullptr, stats, err, 512);
         } else {
@@ -186,7 +239,57 @@ struct Native : Backend {
                                  nullptr, stats, err, 512);
         }
         if (n < 0) throw std::runtime_error(err);
+        reused = (long)stats[4];
         return {n, (int)stats[2]};
+    }
+    void warm(const std::vector<int32_t>& ids) override {
+        char err[512];
+        if (cdense_warm(e, ids.data(), (int)ids.size(), err, 512) < 0)  // the cached prompt is then invalid: next is cold
+            std::fprintf(stderr, "carthage-server: warm failed: %s\n", err);
+    }
+};
+
+// X5 Track L: the 7B engine (BPTS: exact self-speculation K drafts per pass). Greedy and temperature / top-p sampling
+// only (exact speculative sampling); any other sampling option, logprobs or a prediction is refused, never approximated.
+// The engine stops at its own end-of-sequence ids, so a short run without a callback stop is a stop.
+struct Bpts : Backend {
+    void* e = nullptr;
+    int K = 3;
+    Bpts() { plain_only = true; }
+    std::pair<int, int> run(const std::vector<int32_t>& ids, int max_new, const std::vector<int32_t>&, const Sampling& s,
+                            unsigned long long seed, bool plain, int top_lp, const Cb& cb,
+                            const std::vector<int32_t>& pred) override {
+        // the same rule as the request validation (generation() refuses these with 400 first): top_k / min_p matter only
+        // when sampling (a generation_config's top_k 20 rides along with every greedy request)
+        if (!plain || top_lp >= 0 || (s.temperature > 0 && (s.top_k != 0 || s.min_p != 0.f)))
+            throw std::runtime_error("the 7B engine serves greedy and temperature / top_p sampling only");
+        if (!pred.empty()) throw std::runtime_error("the 7B engine does not take a prediction");
+        static thread_local const Cb* cur = nullptr;
+        static thread_local bool stopped = false;
+        cur = &cb;
+        stopped = false;
+        auto f = [](int32_t t, void*) -> int {
+            static const std::vector<std::pair<int32_t, float>> none;
+            const bool go = (*cur)(t, 0.f, none);
+            if (!go) stopped = true;
+            return go ? 1 : 0;
+        };
+        double stats[10] = {0};  // cbpts_stream writes 10 (X5 Track L 3)
+        char err[512];
+        // X5 P3: with --bpts-slots > 1 the call joins the shared rounds (cb still runs in this thread); 1 slot = cbpts_stream
+        const int n = cbpts_batch_stream(e, ids.data(), (int)ids.size(), max_new, K, s.temperature, s.top_p, seed, f,
+                                         nullptr, stats, err, 512);
+        if (n < 0) throw std::runtime_error(err);
+        tl_reused = (long)stats[7];
+        return {n, stopped ? 2 : n >= max_new ? 0 : 1};
+    }
+    inline static thread_local long tl_reused = 0;
+    long last_reused() const override { return tl_reused; }
+    void warm(const std::vector<int32_t>& ids) override {
+        char err[512];
+        if (concurrent > 1) return;  // a batching handle keeps per-slot prompts (CR1) but has no idle warm
+        if (cbpts_warm(e, ids.data(), (int)ids.size(), err, 512) < 0)
+            std::fprintf(stderr, "carthage-server: warm failed: %s\n", err);
     }
 };
 
@@ -194,7 +297,7 @@ struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, 
     std::vector<int32_t> reply;
     int delay_ms = 0;
     std::pair<int, int> run(const std::vector<int32_t>&, int max_new, const std::vector<int32_t>& stops, const Sampling&,
-                            unsigned long long, bool plain, int top_lp, const Cb& cb) override {
+                            unsigned long long, bool plain, int top_lp, const Cb& cb, const std::vector<int32_t>&) override {
         std::vector<int32_t> seq = reply;
         if (!stops.empty()) seq.push_back(stops[0]);
         int n = 0;
@@ -217,6 +320,8 @@ struct Config {
     std::string model_id, api_key, host = "127.0.0.1";
     int port = 8000, max_len = 4096, max_queue = 8, rate_per_minute = 120, max_tokens_cap = 4096, max_n = 8;
     int rate_clients = 10000, retry_after_s = 2;
+    bool warm = false;  // X5 H03 idle-time re-prefill
+    int warm_delay_ms = 200;  // idle time before a warm starts (a request arriving first skips it)
     size_t max_body = 1 << 20, stream_buffer = 1 << 20, max_messages = 256;
     std::vector<std::string> trusted;
     std::vector<int32_t> stop_ids;
@@ -228,7 +333,7 @@ struct Config {
 struct Metrics {
     std::mutex mu;
     std::map<std::pair<std::string, int>, long> requests;
-    long tokens = 0, prompt = 0;
+    long tokens = 0, prompt = 0, reused = -1;  // reused: prompt rows reused (-1: reuse off, not reported)
     std::vector<double> ttft_bounds{0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30};
     std::vector<long> ttft_counts = std::vector<long>(11, 0);
     double ttft_sum = 0;
@@ -248,6 +353,9 @@ struct Metrics {
           << "carthage_generated_tokens_total " << tokens << ".0\n";
         o << "# HELP carthage_prompt_tokens_total prompt tokens\n# TYPE carthage_prompt_tokens_total counter\n"
           << "carthage_prompt_tokens_total " << prompt << ".0\n";
+        if (reused >= 0)
+            o << "# HELP carthage_prompt_reused_tokens_total prompt tokens reused from the cache\n"
+              << "# TYPE carthage_prompt_reused_tokens_total counter\ncarthage_prompt_reused_tokens_total " << reused << ".0\n";
         o << "# HELP carthage_ttft_seconds time to first token\n# TYPE carthage_ttft_seconds histogram\n";
         long cum = 0;
         for (size_t i = 0; i < ttft_bounds.size(); ++i) {
@@ -282,6 +390,7 @@ struct Request {
     std::vector<std::string> stops;
     std::vector<std::pair<std::string, double>> logit_bias;
     bool stream = false, include_usage = false, has_stream_options = false;
+    std::optional<cj::Value> prediction;  // X5 predicted output (validated when the request is prepared)
 };
 
 
@@ -351,7 +460,7 @@ Request parse_request(const std::string& body, bool chat) {
         "model", "max_tokens", "max_completion_tokens", "temperature", "top_p", "seed", "stop", "stream", "stream_options",
         "n", "user", "top_k", "min_p", "repetition_penalty", "presence_penalty", "frequency_penalty", "logit_bias",
         "logprobs", "top_logprobs", "best_of", "echo", "suffix", "tools", "tool_choice", "functions", "function_call",
-        "response_format", "parallel_tool_calls"};
+        "response_format", "parallel_tool_calls", "prediction"};
     std::vector<std::string> fields = common;
     if (chat) { fields.push_back("messages"); fields.push_back("chat_template_kwargs"); }
     else fields.push_back("prompt");
@@ -422,6 +531,10 @@ Request parse_request(const std::string& body, bool chat) {
     if (!f.null_or_absent("suffix")) f.str("suffix");
     for (const char* k : {"tools", "functions"}) if (!f.null_or_absent(k) && j[k].kind != cj::Value::Arr) f.fail(k, "Input should be a valid list");
     if (!f.null_or_absent("parallel_tool_calls")) f.boolean("parallel_tool_calls");
+    if (!f.null_or_absent("prediction")) {
+        if (j["prediction"].kind != cj::Value::Obj) f.fail("prediction", "Input should be a valid dictionary");
+        r.prediction = j["prediction"];
+    }
     if (chat) {
         if (!j.has("messages")) f.fail("messages", "Field required");
         const cj::Value& ms = j["messages"];
@@ -505,6 +618,8 @@ struct Choice {
     int tokens = 0;
     std::string finish = "length";
     bool overflow = false;
+    bool warmable = false;     // the engine ran to a stop id or the length limit (its prompt stays cached)
+    std::vector<int32_t> ids;  // every token the engine emitted (H03 warms prompt + these)
     std::vector<std::tuple<int32_t, float, std::vector<std::pair<int32_t, float>>>> lps;
 };
 
@@ -528,6 +643,9 @@ struct Job {
     Job& operator=(const Job&) = delete;
     void notify() const { const char b = 1; (void)!write(wake[1], &b, 1); }  // a full pipe already holds a wake-up
     std::vector<int32_t> ids;
+    std::vector<int32_t> pred;  // X5 predicted-output ids (exact drafts; plain greedy runs only)
+    std::string chat_msgs, chat_kwargs;  // chat requests: the rendered messages JSON and template kwargs (H03-T warm)
+    bool chat = false;
     int max_new = 0, n = 1, top_lp = -1;
     unsigned long long seed = 0;
     Sampling s;
@@ -593,34 +711,96 @@ struct Server {
                       {{"Retry-After", std::to_string(std::max(1, (int)(60 - (now - first)) + 1))}}};
     }
 
-    // ---- the engine thread: one job at a time
+    // ---- the engine thread: one job at a time; a batching backend (X5 P3) gets each job in its own thread
+    std::atomic<int> workers{0};
     void engine_loop() {
         for (;;) {
             std::shared_ptr<Job> job;
             {
                 std::unique_lock<std::mutex> g(q_mu);
                 q_cv.wait(g, [&] { return !queue.empty() || g_stop; });
-                if (queue.empty()) return;
+                if (queue.empty()) break;
                 job = queue.front();
                 queue.pop_front();
             }
-            try {
-                for (int i = 0; i < job->n && !job->cancel; ++i) {
-                    job->choices.push_back(generate(*job, i));
-                    if (job->choices.back().overflow) break;
-                    push(*job, Event{i, "", {}, true, 0});
+            if (eng->concurrent > 1) {
+                ++workers;
+                try {
+                    std::thread([this, job] { run_job(job, false); --workers; }).detach();
+                } catch (const std::system_error&) {  // no thread to be had: run it here
+                    --workers;
+                    run_job(job, false);
                 }
-            } catch (const std::exception& ex) {
-                std::lock_guard<std::mutex> g(job->mu);
-                job->failure = ex.what();
+            } else {
+                run_job(job, true);
             }
-            {
-                std::lock_guard<std::mutex> g(job->mu);
-                job->finished = true;
-            }
-            job->notify();
-            release();  // the place frees when the engine does
         }
+        while (workers > 0) std::this_thread::sleep_for(std::chrono::milliseconds(10));  // let in-flight jobs end
+    }
+
+    void run_job(const std::shared_ptr<Job>& job, bool may_warm) {
+        carthage::trace::Range jr("server.job");
+        try {
+            for (int i = 0; i < job->n && !job->cancel; ++i) {
+                job->choices.push_back(generate(*job, i));
+                if (job->choices.back().overflow) break;
+                push(*job, Event{i, "", {}, true, 0});
+            }
+        } catch (const std::exception& ex) {
+            // the client gets a generic 500 (as serving/app.py); the operator gets the engine's reason (X5: e.g. device
+            // memory another process took after startup, research/x5/vram_pressure.py)
+            std::fprintf(stderr, "carthage-server: request failed in the engine: %s\n", ex.what());
+            std::lock_guard<std::mutex> g(job->mu);
+            job->failure = ex.what();
+        }
+        std::vector<int32_t> next;  // H03: this request's prompt + answer, re-prefilled once the queue is empty
+        std::string answer;
+        {
+            std::lock_guard<std::mutex> g(job->mu);
+            if (cfg.warm && job->n == 1 && job->failure.empty() && !job->cancel && job->choices.size() == 1 &&
+                job->choices[0].warmable && job->ids.size() + job->choices[0].ids.size() <= (size_t)eng->max_len) {
+                next = job->ids;
+                next.insert(next.end(), job->choices[0].ids.begin(), job->choices[0].ids.end());
+                answer = job->choices[0].text;
+            }
+            job->finished = true;
+        }
+        if (!next.empty() && job->chat) {  // H03-T: the history as the NEXT request's template will render it
+            std::vector<int32_t> t = rendered_history(*job, answer);
+            if (!t.empty() && t.size() <= (size_t)eng->max_len) next = std::move(t);
+        }
+        job->notify();
+        release();  // the place frees when the engine does
+        jr.end();
+        // warm only after the engine has been idle cfg.warm_delay_ms: in a tight tool loop the next request arrives
+        // within milliseconds and a warm started at once makes it wait (agent ablation: +46% / +55% task time on
+        // 1.5B / 3B with an immediate warm); a human's next turn arrives long after the delay
+        bool idle = false;
+        if (!next.empty() && may_warm) {
+            std::unique_lock<std::mutex> g(q_mu);
+            idle = !q_cv.wait_for(g, std::chrono::milliseconds(cfg.warm_delay_ms),
+                                  [&] { return !queue.empty() || g_stop; });
+        }
+        if (!next.empty() && idle) {
+            carthage::trace::Range wr("server.warm");  // a request arriving now waits for this range
+            eng->warm(next);
+        }
+    }
+
+    // X5 H03-T: the ids the chat template gives the history including this answer when a further user turn follows
+    // (templates such as Qwen3's render an earlier assistant turn differently from the latest one): render messages +
+    // the answer + a sentinel user turn, keep the text before the sentinel. Empty when the sentinel is not found (the
+    // caller then warms prompt + emitted ids). Exactness does not depend on it: reuse is still LCP-checked.
+    std::vector<int32_t> rendered_history(const Job& job, const std::string& answer) {
+        static const std::string sentinel = "carthage-h03-sentinel-7f3a9c";
+        const std::string ctx = "{\"messages\": [" + job.chat_msgs + ", {\"role\": \"assistant\", \"content\": " +
+                                jstr(answer) + "}, {\"role\": \"user\", \"content\": " + jstr(sentinel) +
+                                "}], \"add_generation_prompt\": false" + (job.chat_kwargs.empty() ? "" : ", " + job.chat_kwargs) + "}";
+        std::string e;
+        const std::string text = tok.chat_text(ctx, &e);
+        const size_t at = text.find(sentinel);
+        if (!e.empty() || at == std::string::npos) return {};
+        return tok.encode(text.substr(0, at), false);
     }
 
     bool push(Job& job, Event ev) {  // false: the client stopped reading (its buffer is full)
@@ -659,6 +839,7 @@ struct Server {
                            (greedy || (job.s.top_k == 0 && job.s.min_p == 0.f));
         Backend::Cb cb = [&](int32_t t, float lp, const std::vector<std::pair<int32_t, float>>& top) {
             if (job.ttft < 0) job.ttft = std::chrono::duration<double>(Clock::now() - t0).count();
+            if (cfg.warm && job.n == 1) c.ids.push_back(t);  // only what H03 needs (Codex H03 r1 #2)
             if (job.top_lp >= 0) {
                 c.lps.emplace_back(t, lp, top);
                 ends.push_back((ends.empty() ? 0 : ends.back()) + (tok.special(t) ? 0 : tok.bytes(t).size()));
@@ -668,7 +849,8 @@ struct Server {
             if (hit) { stopped = true; return false; }
             return !(c.overflow || job.cancel);
         };
-        const auto [n, finish] = eng->run(job.ids, job.max_new, cfg.stop_ids, job.s, job.seed + index, plain, job.top_lp, cb);
+        const auto [n, finish] = eng->run(job.ids, job.max_new, cfg.stop_ids, job.s, job.seed + index, plain, job.top_lp, cb,
+                                          job.pred);
         if (!stopped) {
             auto [out, hit] = stopper.feed(detok.flush());
             emit(out, false);
@@ -678,11 +860,13 @@ struct Server {
         if (!stopped) emit("", true);
         c.lps.resize(sent);  // a stop string's tokens are not part of the answer
         c.tokens = n;
+        c.warmable = !stopped && !c.overflow && (finish == 0 || finish == 1 || finish == 3);
         c.finish = stopped || finish == 1 ? "stop" : "length";
         {
             std::lock_guard<std::mutex> g(metrics.mu);
             metrics.tokens += n;
             if (index == 0) metrics.prompt += (long)job.ids.size();  // the prompt once per request, not per choice
+            if (metrics.reused >= 0) metrics.reused += eng->last_reused();
             if (index == 0 && job.ttft >= 0) {
                 size_t b = 0;
                 while (b < metrics.ttft_bounds.size() && job.ttft > metrics.ttft_bounds[b]) ++b;
@@ -930,11 +1114,11 @@ void generation(Server& srv, int fd, const Request& r) {
     bool handed = false;
     try {
         std::vector<int32_t> ids;
+        std::string msgs;
         if (r.chat) {
-            std::string ctx = "{\"messages\": [";
             for (size_t i = 0; i < r.messages.size(); ++i)
-                ctx += (i ? ", " : "") + std::string("{\"role\": ") + jstr(r.messages[i].role) + ", \"content\": " + jstr(r.messages[i].content) + "}";
-            ctx += "], \"add_generation_prompt\": true";
+                msgs += (i ? ", " : "") + std::string("{\"role\": ") + jstr(r.messages[i].role) + ", \"content\": " + jstr(r.messages[i].content) + "}";
+            std::string ctx = "{\"messages\": [" + msgs + "], \"add_generation_prompt\": true";
             if (!r.template_kwargs.empty()) ctx += ", " + r.template_kwargs;
             ctx += "}";
             std::string e;
@@ -957,6 +1141,7 @@ void generation(Server& srv, int fd, const Request& r) {
                       std::to_string(srv.eng->max_len) + "-token context", "max_tokens", "context_length_exceeded");
         auto job = std::make_shared<Job>();
         job->ids = ids;
+        if (r.chat) { job->chat = true; job->chat_msgs = msgs; job->chat_kwargs = r.template_kwargs; }
         job->max_new = (int)std::min<long long>({want > 0 ? want : srv.cfg.max_tokens_cap, room, (long long)srv.cfg.max_tokens_cap});
         const auto& d = srv.cfg.defaults;
         auto pick = [&](double v, const char* k, double dflt) { return !std::isnan(v) ? v : d.count(k) ? d.at(k) : dflt; };
@@ -975,6 +1160,31 @@ void generation(Server& srv, int fd, const Request& r) {
         if (r.n > srv.cfg.max_n) throw bad("n must be at most " + std::to_string(srv.cfg.max_n), "n");
         if (r.seed >= 0) job->seed = (unsigned long long)r.seed;
         else { std::random_device rd; job->seed = (((unsigned long long)rd() << 32) ^ rd()) & ((1ull << 63) - 1); }
+        if (r.prediction) {  // Sampling.prediction_text (serving/app.py), in its order and wording
+            const cj::Value& p = *r.prediction;
+            // tools / functions with a prediction: refused by the unsupported-option check at parse time (P5)
+            if (r.n != 1) throw bad("prediction requires n=1", "prediction");
+            const bool shape = p.keys.size() == 2 && p.has("type") && p.has("content") && p["type"].kind == cj::Value::Str &&
+                               p["type"].str == "content";
+            if (!shape) throw bad("prediction must be {\"type\": \"content\", \"content\": ...}", "prediction");
+            const cj::Value& c = p["content"];
+            std::string text;
+            bool ok = c.kind == cj::Value::Str;
+            if (ok) text = c.str;
+            else if (c.kind == cj::Value::Arr) {
+                ok = true;
+                for (const cj::Value& x : c.arr) {
+                    ok = ok && x.kind == cj::Value::Obj && x.keys.size() == 2 && x.has("type") && x.has("text") &&
+                         x["type"].kind == cj::Value::Str && x["type"].str == "text" && x["text"].kind == cj::Value::Str;
+                    if (ok) text += x["text"].str;
+                }
+            }
+            if (!ok) throw bad("prediction content is a string or a list of text parts", "prediction");
+            if (!text.empty()) job->pred = srv.tok.encode(text, false);
+            if ((long long)job->pred.size() > srv.eng->max_len)
+                throw bad("prediction is " + std::to_string(job->pred.size()) + " tokens; the context limit is " +
+                          std::to_string(srv.eng->max_len), "prediction");
+        }
         job->stops = r.stops;
         if (job->stops.size() > 8) throw bad("stop: 1..8 strings of 1..256 characters", "stop");
         for (const auto& s : job->stops)
@@ -993,12 +1203,26 @@ void generation(Server& srv, int fd, const Request& r) {
         }
         job->n = (int)r.n;
         job->streaming = r.stream;
+        if (srv.eng->plain_only) {  // never approximated: an option this engine cannot apply exactly is refused here
+            const Sampling& sp = job->s;
+            if (job->top_lp >= 0) throw bad("logprobs are not served by this engine", "logprobs");
+            if (!job->pred.empty()) throw bad("prediction is not served by this engine", "prediction");
+            // name the first option it cannot apply (a generation_config default counts: e.g. Qwen2.5's
+            // repetition_penalty 1.1 is applied to every request unless the request sets 1)
+            const char* f = !sp.bias.empty() ? "logit_bias" : sp.repetition_penalty != 1.f ? "repetition_penalty"
+                          : sp.presence_penalty != 0.f ? "presence_penalty" : sp.frequency_penalty != 0.f ? "frequency_penalty"
+                          : sp.temperature > 0 && sp.top_k != 0 ? "top_k" : sp.temperature > 0 && sp.min_p != 0.f ? "min_p" : nullptr;
+            if (f)
+                throw bad(std::string("this engine serves greedy and temperature / top_p sampling only: ") + f +
+                          " is not exact here (set it to its neutral value; generation_config defaults apply)", f);
+        }
         const std::string rid = (r.chat ? "chatcmpl-" : "cmpl-") + rand_hex(24);
         const std::string created = std::to_string((long long)std::time(nullptr));
         const std::string model = jstr(srv.cfg.model_id);
         const bool want_lp = job->top_lp >= 0;
         {
             std::lock_guard<std::mutex> g(srv.q_mu);
+            nvtxMarkA("server.enqueue");  // queue wait = this mark to the job's server.job range (one timeline)
             srv.queue.push_back(job);
         }
         srv.q_cv.notify_one();
@@ -1218,6 +1442,142 @@ std::string loopback_address(const std::string& host) {  // "" = not (only) loop
     return v4.empty() ? addrs.front() : v4;
 }
 
+// EC1 v1 lock for --reuse 64: the validation record must name this executable's sha256 (tools/ec1v1_validate.py).
+// X5 admission default: the VRAM cap (MiB) of this machine's hardware profiles (tools/hardware_profiles/*.v2.json next
+// to the executable's tree) whose GPU UUID is this device's; the smallest when several match (src names the file),
+// -1 when none does. The Python resolver also matches software / conditions; this conservative rule needs no probe.
+std::string device_uuid() {  // nvidia-smi's form ("GPU-xxxxxxxx-..."), "" when the device is unavailable
+    cudaDeviceProp prop{};
+    if (cudaGetDeviceProperties(&prop, 0) != cudaSuccess) return "";
+    char uuid[64];
+    const unsigned char* u = (const unsigned char*)prop.uuid.bytes;
+    std::snprintf(uuid, sizeof uuid, "GPU-%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", u[0], u[1],
+                  u[2], u[3], u[4], u[5], u[6], u[7], u[8], u[9], u[10], u[11], u[12], u[13], u[14], u[15]);
+    return uuid;
+}
+
+// X5 serve plans: a model's memory identity, as tools/serve_plan.py header_identity: the file size and the FNV-1a 64
+// of its header (magic + length + JSON), "" when unreadable (the VRAM model reads nothing else of the file)
+std::string header_fnv(const std::string& path, long long* bytes) {
+    std::ifstream in(path, std::ios::binary);
+    char head[16];
+    if (!in.read(head, 16) || std::memcmp(head, "CBIN0001", 8) != 0) return "";
+    unsigned long long n = 0;
+    for (int i = 15; i >= 8; --i) n = n << 8 | (unsigned char)head[i];
+    if (n > (64ull << 20)) return "";
+    std::string all(head, 16);
+    all.resize(16 + n);
+    if (!in.read(all.data() + 16, (std::streamsize)n)) return "";
+    unsigned long long h = 0xCBF29CE484222325ull;
+    for (const char c : all) h = (h ^ (unsigned char)c) * 0x100000001B3ull;
+    in.seekg(0, std::ios::end);
+    *bytes = (long long)in.tellg();
+    char hex[17];
+    std::snprintf(hex, sizeof hex, "%016llx", h);
+    return hex;
+}
+
+// X5 startup summary: ONE JSON line on stderr naming the plan, the GPU, the cap and its source, the configuration, the
+// device memory before / after load with the engine's measured and predicted allocation, and the decision (with the
+// refusal reason and the stage it happened at: plan / cap / pre-load / post-load)
+struct Startup {
+    std::string plan, preset, gpu, cap_src, stage = "plan";
+    double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1;
+    int slots = 1, max_len = 0, stream = -1, piece = -1;
+    void print(const char* decision, const std::string& why) const {
+        auto num = [](double x) { return x < 0 ? std::string("null") : jnum(std::round(x * 10) / 10); };
+        auto str = [](const std::string& s) { return s.empty() ? std::string("null") : jstr(s); };
+        std::fprintf(stderr, "carthage-server: startup {\"decision\": \"%s\", \"stage\": \"%s\", \"reason\": %s, \"plan\": %s, "
+                     "\"preset\": %s, \"gpu_uuid\": %s, \"cap_mib\": %s, \"cap_source\": %s, \"slots\": %d, \"max_len\": %d, "
+                     "\"lo_cache_mb\": %s, \"stream_layers\": %s, \"batch_piece\": %s, \"device_before_load_mib\": %s, "
+                     "\"device_after_load_mib\": %s, \"engine_measured_mib\": %s, \"engine_predicted_mib\": %s, "
+                     "\"margin_mib\": %s, \"reserve_mib\": %s}\n",
+                     decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
+                     cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
+                     stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
+                     num(before).c_str(), num(after).c_str(), num(before < 0 || after < 0 ? -1 : after - before).c_str(),
+                     num(pred_engine).c_str(), num(margin).c_str(), num(reserve).c_str());
+    }
+    [[noreturn]] void refuse(const std::string& why) const {
+        print("refused", why);
+        std::exit(2);
+    }
+};
+
+double profile_vram_cap(std::string* src) {
+    const std::string uuid = device_uuid();
+    if (uuid.empty()) return -1;
+    char exe[4096];
+    const ssize_t len = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (len <= 0) return -1;
+    exe[len] = 0;
+    std::string dir(exe);
+    dir = dir.substr(0, dir.rfind('/')) + "/../tools/hardware_profiles";
+    DIR* d = opendir(dir.c_str());
+    if (!d) return -1;
+    double best = -1;
+    for (dirent* e; (e = readdir(d));) {
+        const std::string name = e->d_name;
+        if (name.size() < 8 || name.compare(name.size() - 8, 8, ".v2.json")) continue;
+        std::ifstream in(dir + "/" + name);
+        std::stringstream text;
+        text << in.rdbuf();
+        try {
+            const cj::Value v = cj::parse(text.str());
+            bool mine = false;
+            for (const cj::Value& g : v["fingerprint"]["identity"]["gpus"].arr)
+                mine = mine || (g.has("uuid") && g["uuid"].kind == cj::Value::Str && g["uuid"].str == uuid);
+            if (!mine || !v["policy"].has("vram_cap_bytes")) continue;
+            const double cap = (double)v["policy"]["vram_cap_bytes"].i() / (1 << 20);
+            if (!(cap > 0)) {  // only --vram-cap-mib 0 turns admission off; a profile's 0 is a broken profile
+                std::fprintf(stderr, "carthage-server: skipping hardware profile %s: vram_cap_bytes not positive\n", name.c_str());
+                continue;
+            }
+            if (best < 0 || cap < best) { best = cap; *src = dir + "/" + name; }
+        } catch (const std::exception& ex) {  // an unreadable profile is skipped (and said), never trusted
+            std::fprintf(stderr, "carthage-server: skipping hardware profile %s: %s\n", name.c_str(), ex.what());
+        }
+    }
+    closedir(d);
+    return best;
+}
+
+bool reuse64_validated(const char* argv0) {
+    if (const char* t = std::getenv("CARTHAGE_TEST_REUSE64_UNVALIDATED"); t && std::string(t) == "1") {
+        std::fprintf(stderr, "%s: --reuse 64 UNVALIDATED (TEST ONLY: the validation run itself)\n", argv0);
+        return true;
+    }
+    char exe[4096];
+    const ssize_t len = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    std::string why;
+    if (len <= 0) {
+        why = "executable path unavailable";
+    } else {
+        exe[len] = 0;
+        const std::string path(exe), rec = path.substr(0, path.rfind('/')) + "/../results/step5/ec1v1/validated_identity.json";
+        std::string sha;
+        if (FILE* f = popen(("sha256sum '" + path + "'").c_str(), "r")) {
+            char buf[128] = {0};
+            if (std::fgets(buf, sizeof buf, f)) sha = std::string(buf).substr(0, 64);
+            pclose(f);
+        }
+        std::ifstream in(rec);
+        std::stringstream text;
+        text << in.rdbuf();
+        try {
+            const cj::Value v = cj::parse(text.str());
+            if (sha.size() == 64 && v.has("server_sha256") && v["server_sha256"].kind == cj::Value::Str &&
+                v["server_sha256"].str == sha)
+                return true;
+            why = "not validated for this executable";
+        } catch (const std::exception& ex) {
+            why = std::string("no valid record ") + rec + " (" + ex.what() + ")";
+        }
+    }
+    std::fprintf(stderr, "%s: --reuse 64: %s -> 512\n", argv0, why.c_str());
+    return false;
+}
+
 [[noreturn]] void usage(const char* msg) {
     std::fprintf(stderr, "carthage-server: %s\nsee the header of native/server_main.cpp for the options\n", msg);
     std::exit(2);
@@ -1229,7 +1589,16 @@ int main(int argc, char** argv) {
     Config cfg;
     std::string model_dir, cbin, key_file, fake;
     bool insecure = false;
-    int fake_delay = 0, fake_vocab = 151936;
+    int fake_delay = 0, fake_vocab = 151936, reuse = 0, bpts_k = 3, bpts_slots = 1, bpts_stream = 0, lookup_k = 0, lookup_ngram = 0;
+    bool bpts = false;
+    double lo_cache = 240;  // the 7B engine's certified low-plane cache (MB)
+    // X5 admission: the device MiB cap (-1: VRAM_KILL_MB, else this GPU's hardware profile, else refuse to start; 0:
+    // explicitly unenforced) and the runtime reserve: 16 = the largest growth
+    // after load measured while serving (12 MiB over 8 configurations, results/vram_admission_calib.jsonl) + one 4 MiB
+    // allocation granule
+    double vram_cap = -1, vram_reserve = 16;
+    std::string plan_path;
+    std::set<std::string> given;  // the options on the command line (a --plan's values may be repeated, not contradicted)
     auto num = [&](int& i, long lo, long hi) -> long {
         if (++i >= argc) usage("missing value");
         char* e = nullptr;
@@ -1240,6 +1609,7 @@ int main(int argc, char** argv) {
     auto str = [&](int& i) -> std::string { if (++i >= argc) usage("missing value"); return argv[i]; };
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
+        given.insert(a);
         if (a == "--model-dir") model_dir = str(i);
         else if (a == "--cbin") cbin = str(i);
         else if (a == "--model-id") cfg.model_id = str(i);
@@ -1253,12 +1623,28 @@ int main(int argc, char** argv) {
         else if (a == "--max-tokens-cap") cfg.max_tokens_cap = (int)num(i, 1, 1 << 20);
         else if (a == "--max-n") cfg.max_n = (int)num(i, 1, 64);
         else if (a == "--trusted-proxy") cfg.trusted.push_back(str(i));
+        else if (a == "--reuse") reuse = (int)num(i, 0, 512);
+        else if (a == "--warm") cfg.warm = true;
+        else if (a == "--warm-delay-ms") cfg.warm_delay_ms = (int)num(i, 0, 60000);
+        else if (a == "--lookup") lookup_k = (int)num(i, -16, 16);
+        else if (a == "--lookup-ngram") lookup_ngram = (int)num(i, 0, 8);
+        else if (a == "--bpts") bpts = true;
+        else if (a == "--bpts-k") bpts_k = (int)num(i, 0, 15);
+        else if (a == "--bpts-slots") bpts_slots = (int)num(i, 1, 16);
+        else if (a == "--bpts-stream-layers") bpts_stream = (int)num(i, 0, 28);
+        else if (a == "--lo-cache-mb") lo_cache = (double)num(i, 0, 4096);
+        else if (a == "--vram-cap-mib") vram_cap = (double)num(i, 0, 1 << 20);
+        else if (a == "--vram-reserve-mib") vram_reserve = (double)num(i, 0, 1 << 20);
+        else if (a == "--plan") plan_path = str(i);
         else if (a == "--fake-engine") fake = str(i);
         else if (a == "--fake-delay-ms") fake_delay = (int)num(i, 0, 10000);
         else if (a == "--fake-vocab") fake_vocab = (int)num(i, 1, 1 << 24);
         else usage(("unknown option " + a).c_str());
     }
     if (model_dir.empty() || (cbin.empty() && fake.empty())) usage("--model-dir and --cbin (or --fake-engine) are required");
+    if (given.count("--plan") && plan_path.empty()) usage("--plan: an empty path");
+    if (reuse != 0 && reuse != 64 && reuse != 512) usage("--reuse must be 0, 64 or 512");
+    if (cfg.warm && !reuse) usage("--warm needs --reuse 64 or 512");
     if (!key_file.empty() && insecure) usage("--api-key-file and --insecure-local exclude each other");
     if (key_file.empty() && !insecure) usage("an API key is required: --api-key-file FILE (or --insecure-local on a loopback address)");
     std::string bind_host = cfg.host;
@@ -1299,29 +1685,229 @@ int main(int argc, char** argv) {
     }
     if (cfg.stop_ids.empty()) usage("no eos_token_id in generation_config.json");
 
+    // X5 serve plan (tools/serve_plan.py --preset / --max-len): the 7B configuration comes from the plan file; a flag
+    // may repeat a planned value, never contradict it. A plan made for another model header, GPU or cap is stale and
+    // refused, as is one the live device no longer fits (before load) or whose predicted engine allocation the
+    // measured one exceeds by more than its margin (after load: the VRAM model no longer mirrors this build).
+    Startup su;
+    su.reserve = vram_reserve;
+    std::string plan_gpu, want_hash, model_fd_path;
+    double plan_cap = -1, plan_reserve = -1;
+    bool plan_prebuild = false;  // the plan counted the draft graphs CARTHAGE_PREBUILD_GRAPHS=1 builds at load
+    long long want_bytes = -1;
+    auto fmt = [](double x) { char b[32]; std::snprintf(b, sizeof b, "%g", x); return std::string(b); };
+    if (!plan_path.empty()) {
+        su.plan = plan_path;
+        if (!bpts || !fake.empty()) su.refuse("--plan is for the 7B BPTS engine (--bpts)");
+        try {
+            std::ifstream in(plan_path);
+            if (!in) throw std::runtime_error("cannot read the file");
+            std::stringstream text;
+            text << in.rdbuf();
+            const cj::Value v = cj::parse(text.str());
+            if (!v.has("format") || v["format"].kind != cj::Value::Str || v["format"].str != "carthage-serve-plan/1")
+                throw std::runtime_error("not a carthage-serve-plan/1 file");
+            const cj::Value &c = v["config"], &m = v["memory"], &md = v["model"];
+            if (v.has("preset") && v["preset"].kind == cj::Value::Str) su.preset = v["preset"].str;
+            plan_gpu = v["gpu_uuid"].s();
+            plan_cap = v["cap_mib"].d();
+            su.slots = c["slots"].i32();
+            su.max_len = c["max_len"].i32();
+            su.lo = c["lo_cache_mb"].d();
+            su.stream = c["stream_layers"].i32();
+            su.piece = c["batch_piece"].i32();
+            // optional (plans written before it existed: false); a non-bool is malformed
+            if (c.has("prebuild_graphs")) plan_prebuild = c["prebuild_graphs"].tf();
+            su.pred_engine = m["pred_engine_mib"].d();
+            su.margin = m["margin_mib"].d();
+            plan_reserve = m["reserve_mib"].d();
+            want_bytes = md["bytes"].i();
+            want_hash = md["header_fnv1a64"].s();
+            if (su.slots < 1 || su.slots > 16 || su.max_len < 2 || su.max_len > (1 << 20) || !(su.lo >= 0 && su.lo <= 4096) ||
+                su.stream < 0 || su.stream > 28 || (su.piece != 0 && (su.piece < 17 || su.piece > 4096)) ||
+                !(std::isfinite(plan_cap) && plan_cap > 0) || !(std::isfinite(su.pred_engine) && su.pred_engine > 0) ||
+                !(std::isfinite(su.margin) && su.margin >= 0) || !(std::isfinite(plan_reserve) && plan_reserve >= 0))
+                throw std::runtime_error("a value out of range");
+        } catch (const std::exception& e) {
+            su.refuse("plan " + plan_path + ": " + e.what());
+        }
+        auto agree = [&](const char* flag, double have, double want) {
+            if (given.count(flag) && have != want)
+                su.refuse(std::string(flag) + " " + fmt(have) + " contradicts the plan's " + fmt(want) + " (drop the flag or re-plan)");
+        };
+        agree("--bpts-slots", bpts_slots, su.slots);
+        agree("--max-len", cfg.max_len, su.max_len);
+        agree("--lo-cache-mb", lo_cache, su.lo);
+        agree("--bpts-stream-layers", bpts_stream, su.stream);
+        agree("--vram-reserve-mib", vram_reserve, plan_reserve);  // the plan's rule counted this reserve
+        bpts_slots = su.slots;
+        cfg.max_len = su.max_len;
+        lo_cache = su.lo;
+        bpts_stream = su.stream;
+        su.reserve = vram_reserve = plan_reserve;
+        if (const char* ev = std::getenv("CARTHAGE_BATCH_PIECE")) {
+            char* e = nullptr;
+            const long x = std::strtol(ev, &e, 10);
+            if (!*ev || *e || x != su.piece)
+                su.refuse(std::string("CARTHAGE_BATCH_PIECE=") + ev + " contradicts the plan's batch_piece " + std::to_string(su.piece));
+        } else if (su.piece) {
+            setenv("CARTHAGE_BATCH_PIECE", std::to_string(su.piece).c_str(), 1);
+        }
+        // the plan's prediction counts the graphs built at load only if it says so: a contradicting environment is
+        // refused here, not after a load whose allocation the post-load check would call stale (the engine's own
+        // reading of the variable: on when it starts with '1', native/capi_bpts.cpp)
+        if (const char* ev = std::getenv("CARTHAGE_PREBUILD_GRAPHS")) {
+            if ((ev[0] == '1') != plan_prebuild)
+                su.refuse(std::string("CARTHAGE_PREBUILD_GRAPHS=") + ev + " contradicts the plan's prebuild_graphs " +
+                          (plan_prebuild ? "true" : "false") + " (re-plan with or without --prebuild-graphs)");
+        } else if (plan_prebuild) {
+            setenv("CARTHAGE_PREBUILD_GRAPHS", "1", 1);
+        }
+        // the engine loads the file hashed here, not whatever the path names later: one open file, passed on as
+        // /proc/self/fd/N (a rename / swap of the path during startup - and back - cannot change what is loaded).
+        // Not covered: an in-place write to the model file (whoever may write it may also serve another model).
+        const int mfd = open(cbin.c_str(), O_RDONLY | O_CLOEXEC);
+        if (mfd < 0) su.refuse(cbin + ": cannot open (" + std::strerror(errno) + ")");
+        model_fd_path = "/proc/self/fd/" + std::to_string(mfd);
+        long long bytes = -1;
+        const std::string have_hash = header_fnv(model_fd_path, &bytes);
+        if (have_hash.empty()) su.refuse(cbin + ": not a readable .cbin");
+        if (have_hash != want_hash || bytes != want_bytes)
+            su.refuse("stale plan: " + cbin + " (header " + have_hash + ", " + std::to_string(bytes) + " B) is not the planned "
+                      "model (header " + want_hash + ", " + std::to_string(want_bytes) + " B): re-plan");
+    }
+
     auto srv = std::make_shared<Server>();  // connection threads share it: none outlives the state it uses
     srv->cfg = cfg;
     char err[1024];
     const std::string tj = model_dir + "/tokenizer.json", tc = model_dir + "/tokenizer_config.json";
     struct stat st;
+    su.stage = "tokenizer";
     srv->tok.h = ctok_open(tj.c_str(), stat(tc.c_str(), &st) == 0 ? tc.c_str() : nullptr, err, 1024);
-    if (!srv->tok.h) usage((std::string("tokenizer: ") + err).c_str());
+    // startup failures after this point are reported in the summary (a GPU engine) or as a usage error (the fake one)
+    auto fail = [&](const std::string& why) {
+        if (fake.empty()) su.refuse(why);
+        usage(why.c_str());
+    };
+    if (!srv->tok.h) fail(std::string("tokenizer: ") + err);
     srv->tok.vocab = ctok_vocab(srv->tok.h);
     srv->tok.chat = ctok_has_chat_template(srv->tok.h) != 0;
-    if (!fake.empty()) {
-        auto f = std::make_unique<Fake>();
-        f->reply = srv->tok.encode(fake, false);
-        f->delay_ms = fake_delay;
-        f->vocab = fake_vocab;
-        f->max_len = cfg.max_len;
-        srv->eng = std::move(f);
-    } else {
-        auto n = std::make_unique<Native>();
-        n->e = cdense_create(cbin.c_str(), cfg.max_len, err, 1024);
-        if (!n->e) usage((std::string("engine: ") + err).c_str());
-        n->vocab = cdense_vocab(n->e);
-        n->max_len = cfg.max_len;
-        srv->eng = std::move(n);
+    // X5 VRAM admission, before load: the cap (--vram-cap-mib > VRAM_KILL_MB > this GPU's hardware profile > refuse
+    // to start; 0 = explicitly unenforced), the plan's GPU and cap, and the device memory in use now (the CUDA context
+    // included) + the plan's predicted engine allocation + reserve + margin against the cap
+    if (fake.empty()) {
+        su.stage = "cap";
+        su.gpu = device_uuid();
+        su.max_len = cfg.max_len;
+        su.slots = bpts ? bpts_slots : 1;
+        if (bpts) {
+            su.lo = lo_cache;
+            su.stream = bpts_stream;
+            const char* ev = std::getenv("CARTHAGE_BATCH_PIECE");
+            su.piece = ev ? (int)std::strtol(ev, nullptr, 10) : 0;
+        }
+        std::string cap_src = "--vram-cap-mib";
+        if (vram_cap < 0) {
+            if (const char* kv = std::getenv("VRAM_KILL_MB")) {
+                char* e = nullptr;
+                vram_cap = std::strtod(kv, &e);
+                cap_src = "VRAM_KILL_MB";
+                if (!*kv || *e || !(std::isfinite(vram_cap) && vram_cap > 0))
+                    su.refuse("VRAM_KILL_MB must be a positive number of MiB");
+            } else {
+                vram_cap = profile_vram_cap(&cap_src);
+            }
+        }
+        if (vram_cap < 0)
+            su.refuse("VRAM admission: no cap for this GPU (no --vram-cap-mib, VRAM_KILL_MB or tools/hardware_profiles "
+                      "entry with its UUID): pass --vram-cap-mib N, or --vram-cap-mib 0 to serve without one");
+        su.cap = vram_cap;
+        su.cap_src = vram_cap > 0 ? cap_src : "--vram-cap-mib 0: admission not enforced";
+        if (!plan_path.empty()) {
+            if (vram_cap == 0) su.refuse("--plan needs an enforced cap (--vram-cap-mib 0 contradicts it)");
+            if (su.gpu != plan_gpu) su.refuse("stale plan: made for GPU " + plan_gpu + ", this device is " + su.gpu + ": re-plan");
+            if (vram_cap != plan_cap)  // both MiB = bytes / 2^20 or the same decimal: exact
+                su.refuse("stale plan: made for a " + fmt(plan_cap) + " MiB cap, this server's cap is " + fmt(vram_cap) +
+                          " MiB (" + cap_src + "): re-plan");
+        }
+        su.stage = "pre-load";
+        size_t vfree = 0, vtotal = 0;
+        if (cudaMemGetInfo(&vfree, &vtotal) != cudaSuccess) su.refuse("VRAM admission: cudaMemGetInfo failed");
+        su.before = (double)(vtotal - vfree) / (1 << 20);
+        if (!plan_path.empty() && su.before + su.pred_engine + vram_reserve + su.margin > vram_cap)
+            su.refuse("the plan no longer fits the live device: " + fmt(std::round(su.before)) + " MiB in use before load + " +
+                      fmt(su.pred_engine) + " predicted + " + fmt(vram_reserve) + " reserve + " + fmt(su.margin) +
+                      " margin > the " + fmt(vram_cap) + " MiB cap (free device memory, or re-plan)");
+    }
+    if (const char* d = std::getenv("CARTHAGE_TEST_LOAD_DELAY_MS")) {  // TEST ONLY: a window before the load (the
+        std::fprintf(stderr, "carthage-server: TEST load delay %s ms\n", d);  // model-file swap test)
+        std::this_thread::sleep_for(std::chrono::milliseconds(std::atoi(d)));
+    }
+    su.stage = "load";  // an engine that fails to load is refused with the summary too
+    // Load on a short-lived thread: an OpenMP team belongs to the thread that first runs a parallel region, and under
+    // OMP_WAIT_POLICY=ACTIVE an idle team spins. Loaded here on the main thread, the 7B's team spun on 9 cores while the
+    // engine thread's own team ran the CPU residual (~3x slower served decode, X5 2026-11-01); this thread's team is
+    // released when it exits, before the engine thread starts.
+    std::thread([&] {
+        if (!fake.empty()) {
+            auto f = std::make_unique<Fake>();
+            f->reply = srv->tok.encode(fake, false);
+            f->delay_ms = fake_delay;
+            f->vocab = fake_vocab;
+            f->max_len = cfg.max_len;
+            srv->eng = std::move(f);
+        } else if (bpts) {  // X5 Track L: --reuse turns on the 7B rule (whole 256-row prefill chunks), whatever its value
+            auto b = std::make_unique<Bpts>();
+            const std::string& load = model_fd_path.empty() ? cbin : model_fd_path;
+            b->e = cbpts_create_slots(load.c_str(), cfg.max_len, lo_cache, bpts_slots, bpts_stream, err, 1024);
+            if (!b->e) su.refuse(std::string("engine: ") + err);
+            b->K = bpts_k;
+            b->vocab = cbpts_vocab(b->e);
+            // --reuse 64: class-preserving reuse (X5 CR1, tests/test_bpts_reuse_cr1.py: bit-exact to fresh at every
+            // tested reuse point); any other non-zero value: whole 256-row chunks
+            if (cbpts_set_reuse(b->e, reuse == 64 ? 2 : reuse ? 1 : 0) != 0) fail("engine: set_reuse failed");
+            // X5: the draft graphs built while serving (~4 MiB each, up to 2 per slot) only use what the cap leaves
+            if (vram_cap > 0 && cbpts_set_graph_limit(b->e, vram_cap) != 0) fail("engine: set_graph_limit failed");
+            if (reuse) srv->metrics.reused = 0;
+            b->max_len = cfg.max_len;
+            b->concurrent = bpts_slots;
+            srv->eng = std::move(b);
+        } else {
+            auto n = std::make_unique<Native>();
+            n->e = cdense_create(cbin.c_str(), cfg.max_len, err, 1024);
+            if (!n->e) su.refuse(std::string("engine: ") + err);
+            n->vocab = cdense_vocab(n->e);
+            if (reuse == 64 && !reuse64_validated(argv[0])) reuse = 512;
+            if (cdense_set_reuse(n->e, reuse, 0) != 0) fail("engine: set_reuse failed");
+            if (reuse) srv->metrics.reused = 0;
+            if (lookup_k && cdense_set_lookup(n->e, lookup_k, lookup_ngram, err, 1024) != 0)
+                fail(std::string("engine: --lookup: ") + err);
+            n->max_len = cfg.max_len;
+            srv->eng = std::move(n);
+        }
+    }).join();
+
+    // X5 VRAM admission, after load: every engine allocates its buffers at load (KV for slots x max_len, low-plane
+    // cache, PCIe ring, workspaces), so the device memory in use now plus a reserve for what appears only while serving
+    // (lazily instantiated CUDA graphs per batch size, measured) must fit the cap - else the server refuses to start.
+    // The cap is the whole device's budget (the display included), as every benchmark measures it.
+    if (fake.empty()) {
+        su.stage = "post-load";
+        size_t vfree = 0, vtotal = 0;
+        if (cudaMemGetInfo(&vfree, &vtotal) != cudaSuccess) su.refuse("VRAM admission: cudaMemGetInfo failed");
+        su.after = (double)(vtotal - vfree) / (1 << 20);
+        if (vram_cap > 0 && su.after + vram_reserve > vram_cap)
+            su.refuse("VRAM admission refused: " + fmt(std::round(su.after)) + " MiB in use after load + " + fmt(vram_reserve) +
+                      " MiB reserve > the " + fmt(vram_cap) + " MiB cap (KV = slots x max_len x the model's bytes per "
+                      "position; lower --bpts-slots, --max-len or --lo-cache-mb / --bpts-stream-layers, or raise the cap)");
+        long long bytes = -1;
+        if (!plan_path.empty() && (header_fnv(model_fd_path, &bytes) != want_hash || bytes != want_bytes))
+            su.refuse("stale plan: " + cbin + " was rewritten in place while the engine loaded (re-plan)");
+        if (!plan_path.empty() && su.after - su.before > su.pred_engine + su.margin)
+            su.refuse("stale plan: the engine allocated " + fmt(std::round(su.after - su.before)) + " MiB at load, the plan "
+                      "predicted " + fmt(su.pred_engine) + " + " + fmt(su.margin) + " margin (the VRAM model no longer mirrors "
+                      "this build: re-plan, or update tools/vram_model_bpts.py)");
+        su.print("serving", "");
     }
 
     signal(SIGPIPE, SIG_IGN);

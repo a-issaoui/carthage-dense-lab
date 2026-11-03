@@ -1039,13 +1039,15 @@ __global__ void __launch_bounds__(256) qgemm_kernel(
 // (facc += x_s * (s * (float)iacc + off * as) per 64-k step, bias last); the int32 step sum is exact in any order, and
 // (float)iacc is formed by the exact magic-number add (|iacc| <= 2^20 < 2^22) -> byte-identical to qgemm_kernel.
 // Out-of-range rows / columns use clamped indexes (computed, never stored). Needs N % 4 == 0 and 16-byte aligned a / qw.
+// X5 PF-T64: BM 64 (4 x 4 outputs per thread) for a pass's last <= 64 rows: the same per-output arithmetic and step
+// order, half the rows computed for a short chunk / tail.
 // ---------------------------------------------------------------------------
-template <int BITS>
+template <int BITS, int BM = 128>
 __global__ void __launch_bounds__(256) qgemm2_kernel(
     const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
     const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
     const __half* __restrict__ bias, __half* __restrict__ y, int M, int N, int K, int group) {
-    constexpr int BM = 128, BN = 64, TM = 8, TN = 4;
+    constexpr int BN = 64, TM = BM / 16, TN = 4;
     constexpr int PA = BM + 4;                                // k-major A rows, padded, 16-byte aligned
     constexpr int GM = TM / 4, GN = TN / 4;                   // 4-wide groups per thread
     constexpr int A_LD = BM * 4 / 256;                        // int4 loads of A per thread per step (16 words per row)
@@ -1239,9 +1241,21 @@ void launch_qlinear(int bits, const int32_t* a, const float* xs, const int32_t* 
         // PF2: qgemm2 (byte-identical, ~1.9x on the prefill mix); CARTHAGE_QGEMM2=0 keeps qgemm_kernel (A/B only)
         static const bool q2_on = [] { const char* e = std::getenv("CARTHAGE_QGEMM2"); return !(e && !strcmp(e, "0")); }();
         if (q2_on && K >= 64 && N % 4 == 0 && (((uintptr_t)a | (uintptr_t)qw) & 15) == 0) {
-            dim3 block(16, 16), grid((N + 63) / 64, (M + 127) / 128);
-            if (bits == 4) qgemm2_kernel<4><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, M, N, K, group);
-            else qgemm2_kernel<8><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, M, N, K, group);
+            // PF-T64 (CARTHAGE_QGEMM_T64=0: off): whole 128-row tiles, then a remainder of <= 64 rows on 64-row tiles
+            static const bool t64 = [] { const char* e = std::getenv("CARTHAGE_QGEMM_T64"); return !(e && !strcmp(e, "0")); }();
+            const int rem = M % 128, m128 = t64 && rem && rem <= 64 ? M - rem : M;
+            dim3 block(16, 16);
+            if (m128 > 0) {
+                dim3 grid((N + 63) / 64, (m128 + 127) / 128);
+                if (bits == 4) qgemm2_kernel<4><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, m128, N, K, group);
+                else qgemm2_kernel<8><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, m128, N, K, group);
+            }
+            if (m128 < M) {  // rows [m128, M): the same rows' inputs, outputs at their offsets
+                const size_t kw = (size_t)K / 4, nc = (size_t)K / QCHUNK;
+                dim3 grid((N + 63) / 64, 1);
+                if (bits == 4) qgemm2_kernel<4, 64><<<grid, block, 0, st>>>(a + m128 * kw, xs + m128 * nc, asum + m128 * nc, qw, scales, offsets, bias, y + (size_t)m128 * N, M - m128, N, K, group);
+                else qgemm2_kernel<8, 64><<<grid, block, 0, st>>>(a + m128 * kw, xs + m128 * nc, asum + m128 * nc, qw, scales, offsets, bias, y + (size_t)m128 * N, M - m128, N, K, group);
+            }
             return;
         }
         dim3 block(TBN / TTN, TBM / TTM), grid((N + TBN - 1) / TBN, (M + TBM - 1) / TBM);

@@ -85,6 +85,30 @@ build/libcarthage_dense.so: native/capi_dense.cpp native/capi_tokenizer.cpp nati
 		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp
 	python3 tools/src_stamp.py commit $@
 
+# X5 L1: the 7B GPU + CPU engine (BPTS: high bit-planes in VRAM, the low plane's residual on the CPU), ported from the
+# historical repository's native/*bpts* (read-only reference; this copy is standalone). The CPU residual needs AVX2.
+BPTS_SRC := native/engine_bpts.cu native/bpts.cu native/ops.cu $(MODEL_KERNELS)
+
+build/cpu_residual_pic.o: native/cpu_residual.cpp Makefile
+	mkdir -p build
+	$(CXX) -O3 $(HOST_WARN) -mavx2 -mfma -mf16c -ffp-contract=off -fopenmp -fPIC -std=c++17 -c $< -o $@
+
+build/carthage-bpts: native/bpts_main.cpp native/engine_bpts.h native/bpts_layout.h $(BPTS_SRC) build/cpu_residual_pic.o \
+	$(ENGINE_DEPS) | check-arch
+	@python3 tools/measuring_lock.py check
+	mkdir -p build
+	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^
+	$(NATIVE_NVCC) -Xcompiler -fopenmp -o $@ native/bpts_main.cpp $(BPTS_SRC) build/cpu_residual_pic.o -lgomp
+	python3 tools/src_stamp.py commit $@
+
+build/libcarthage_bpts.so: native/capi_bpts.cpp native/engine_bpts.h native/bpts_layout.h $(BPTS_SRC) \
+	build/cpu_residual_pic.o $(ENGINE_DEPS) | check-arch
+	@python3 tools/measuring_lock.py check
+	mkdir -p build
+	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^
+	$(NATIVE_NVCC) -shared -Xcompiler -fPIC,-fopenmp -o $@ native/capi_bpts.cpp $(BPTS_SRC) build/cpu_residual_pic.o -lgomp
+	python3 tools/src_stamp.py commit $@
+
 build/test_sampling: native/test_sampling.cpp native/sampling.h
 	mkdir -p build
 	$(CXX) -O2 $(HOST_WARN) -fopenmp -std=c++17 -o $@ native/test_sampling.cpp  # -fopenmp: the parallel exp path is the one tested
@@ -97,10 +121,12 @@ build/test_json: native/test_json.cpp native/json.h
 # ROADMAP R2a: the single-slot OpenAI-compatible server without Python (the C++ twin of serving/app.py)
 build/carthage-server: native/server_main.cpp native/textstream.h native/json.h native/capi_dense.cpp native/capi_tokenizer.cpp \
 	native/sampling.h native/tokenizer.h native/chat_template.h native/unicode_tables.h $(ENGINE_SRCS) $(MODEL_KERNELS) \
-	$(NE1_KERNELS) build/cpu_moe_pic.o $(ENGINE_DEPS) | check-arch
+	$(NE1_KERNELS) native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu build/cpu_moe_pic.o build/cpu_residual_pic.o \
+	$(ENGINE_DEPS) | check-arch
 	mkdir -p build
 	$(NATIVE_NVCC) -Xcompiler -fopenmp -o $@ native/server_main.cpp native/capi_dense.cpp native/capi_tokenizer.cpp \
-		$(ENGINE_SRCS) $(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp -lpthread
+		$(ENGINE_SRCS) $(MODEL_KERNELS) $(NE1_KERNELS) native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu \
+		build/cpu_moe_pic.o build/cpu_residual_pic.o -lgomp -lpthread
 
 build/tokenize: native/tokenize_main.cpp native/tokenizer.h native/unicode_tables.h native/json.h
 	mkdir -p build
@@ -146,6 +172,11 @@ build/test_prefill_flash: native/test_prefill_flash.cu kernels/carthage_prefill_
 build/test_prefill_attn: native/test_prefill_attn.cu kernels/carthage_attention.cu $(KERNEL_CUH) | check-arch
 	mkdir -p build
 	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -o $@ native/test_prefill_attn.cu kernels/carthage_attention.cu
+
+# X5 GER: the GPU residual vs the CPU residual, byte for byte
+build/test_ger_ref: native/test_ger_ref.cu native/bpts.cu build/cpu_residual_pic.o | check-arch
+	mkdir -p build
+	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Xcompiler -fopenmp -o $@ native/test_ger_ref.cu native/bpts.cu build/cpu_residual_pic.o -lgomp
 
 build/test_kv8_ref: native/test_kv8_ref.cu native/ops.cu kernels/carthage_attention.cu kernels/carthage_kv8.cu \
 	kernels/carthage_prefill_flash.cu $(KERNEL_CUH) native/engine_internal.h | check-arch
@@ -215,7 +246,7 @@ head-pruning: build/lh1b_bench build/lh1b_proto
 format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 
 tests: build/test_sampling build/test_json build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
-	build/test_prefill_flash build/test_prefill_attn build/test_kv8_ref build/test_as1_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real
+	build/test_prefill_flash build/test_prefill_attn build/test_ger_ref build/test_kv8_ref build/test_as1_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real
 
 test: lint tests
 	./build/test_sampling
@@ -227,6 +258,7 @@ test: lint tests
 	python3 tools/measuring_lock.py run -- ./build/test_u06d_ref
 	python3 tools/measuring_lock.py run -- ./build/test_prefill_flash
 	python3 tools/measuring_lock.py run -- ./build/test_prefill_attn
+	python3 tools/measuring_lock.py run -- ./build/test_ger_ref
 	python3 tools/measuring_lock.py run -- ./build/test_kv8_ref
 	python3 tools/measuring_lock.py run -- ./build/test_as1_ref
 	python3 tools/measuring_lock.py run -- ./build/test_dt1_ref

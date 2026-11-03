@@ -1054,3 +1054,115 @@ bool launch_decode_attention_split_kv1(const __half* q, const __half* k, const _
         default: return false;
     }
 }
+
+// X5 VATT (research/x5, opt-in CARTHAGE_X5_VATT=1): verify / multi-row decode attention over the KV1 fp16 cache with
+// the grid spread over (KV head, warp stream w, chunk of (row, head) pairs) instead of one block per (head, row).
+// decode_attention_kv1_kernel<EPL, 1> (the M > 1 path) gives warp w of block (h, row) the positions t = w, w + 8, ...
+// in ascending order and then merges the 8 warps in order. Here one warp runs exactly that stream for a (row, head)
+// pair - the same loads, dot product, shuffle tree, softcap and online-softmax update - and writes its (m, l, acc)
+// partial; verify_attention_merge_kernel then runs the reference merge. Same arithmetic in the same order ->
+// byte-identical to decode_attention_kv1_kernel<EPL, 1>. Rows of one sequence read the same K / V lines, so the warps
+// of a block (pairs sharing a KV head and a stream) and neighbouring blocks share them through L1 / L2 instead of
+// every (head, row) block streaming the whole prefix from DRAM. Rows of different sequences are still correct (each
+// pair reads its own slot). No sliding window (the launcher refuses window > 0).
+#define VATT_PPW 2  // (row, head) pairs per warp
+template <int EPL>
+__global__ void __launch_bounds__(32 * ATT_WARPS) verify_attention_kv1_part_kernel(
+    const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, float* __restrict__ part, int M, int H, int KVH,
+    int Tmax, float scale, float softcap) {
+    constexpr int D = EPL * 32;
+    const int kvh = blockIdx.x, w = blockIdx.y, G = H / KVH;
+    const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
+    const int P = M * G;
+    float qr[VATT_PPW][EPL], acc[VATT_PPW][EPL], m[VATT_PPW], l[VATT_PPW];
+    int T[VATT_PPW], Tw = 0;
+    size_t base[VATT_PPW];
+#pragma unroll
+    for (int i = 0; i < VATT_PPW; ++i) {
+        const int p = blockIdx.z * ATT_WARPS * VATT_PPW + warp + ATT_WARPS * i;
+        const int r = p / G, h = kvh * G + p % G;
+        const bool ok = p < P;
+        T[i] = ok ? (int)min((int64_t)Tmax, pos[r] + 1) : 0;
+        Tw = max(Tw, T[i]);
+        base[i] = ok ? ((size_t)slot[r] * KVH + kvh) * Tmax * D : 0;
+        m[i] = -INFINITY; l[i] = 0.f;
+#pragma unroll
+        for (int e = 0; e < EPL; ++e) {
+            qr[i][e] = ok ? __half2float(q[((size_t)r * H + h) * D + lane + 32 * e]) * scale : 0.f;
+            acc[i][e] = 0.f;
+        }
+    }
+    for (int t = w; t < Tw; t += ATT_WARPS) {
+#pragma unroll
+        for (int i = 0; i < VATT_PPW; ++i) {
+            if (t >= T[i]) continue;  // warp-uniform
+            __half kc[EPL], vc[EPL];
+            kv_load<EPL, true>(kc, k + base[i] + (size_t)t * D, lane, true);
+            kv_load<EPL, true>(vc, v + base[i] + (size_t)t * D, lane, true);
+            float s = 0.f;
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) s += qr[i][e] * __half2float(kc[e]);
+#pragma unroll
+            for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffff, s, o);
+            if (softcap > 0.f) s = softcap * tanhf(s / softcap);
+            const float m_new = fmaxf(m[i], s);
+            const float corr = __expf(m[i] - m_new);
+            const float pr = __expf(s - m_new);
+            l[i] = l[i] * corr + pr;
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) acc[i][e] = acc[i][e] * corr + pr * __half2float(vc[e]);
+            m[i] = m_new;
+        }
+    }
+#pragma unroll
+    for (int i = 0; i < VATT_PPW; ++i) {
+        const int p = blockIdx.z * ATT_WARPS * VATT_PPW + warp + ATT_WARPS * i;
+        if (p >= P) continue;
+        const int r = p / G, h = kvh * G + p % G;
+        float* o = part + (((size_t)r * H + h) * ATT_WARPS + w) * (D + 2);
+        if (lane == 0) { o[0] = m[i]; o[1] = l[i]; }
+#pragma unroll
+        for (int e = 0; e < EPL; ++e) o[2 + lane + 32 * e] = acc[i][e];
+    }
+}
+
+// the merge of decode_attention_body (8 warp partials in order) for block (h, row)
+__global__ void __launch_bounds__(32 * ATT_WARPS) verify_attention_merge_kernel(const float* __restrict__ part,
+                                                                               __half* __restrict__ out, int H, int D) {
+    const int h = blockIdx.x, r = blockIdx.y;
+    const float* pp = part + ((size_t)r * H + h) * ATT_WARPS * (D + 2);
+    float gm = -INFINITY;
+#pragma unroll
+    for (int w = 0; w < ATT_WARPS; ++w) gm = fmaxf(gm, pp[w * (D + 2)]);
+    float gl = 0.f;
+#pragma unroll
+    for (int w = 0; w < ATT_WARPS; ++w) {
+        const float sl = pp[w * (D + 2) + 1];
+        gl += (sl > 0.f) ? sl * __expf(pp[w * (D + 2)] - gm) : 0.f;
+    }
+    for (int d = threadIdx.x; d < D; d += blockDim.x) {
+        float o = 0.f;
+#pragma unroll
+        for (int w = 0; w < ATT_WARPS; ++w)
+            if (pp[w * (D + 2) + 1] > 0.f) o += pp[w * (D + 2) + 2 + d] * __expf(pp[w * (D + 2)] - gm);
+        out[((size_t)r * H + h) * D + d] = __float2half(o / gl);
+    }
+}
+
+int verify_attention_part_floats(int H, int D) { return 16 * H * ATT_WARPS * (D + 2); }
+
+bool launch_verify_attention_kv1(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                 const int64_t* pos, float* part, __half* out, int M, int H, int KVH, int Tmax, int D,
+                                 float scale, int window, float softcap, cudaStream_t st) {
+    if (M < 2 || M > 16 || window > 0 || H % KVH || !part) return false;
+    const int P = M * (H / KVH), chunks = (P + ATT_WARPS * VATT_PPW - 1) / (ATT_WARPS * VATT_PPW);
+    dim3 grid(KVH, ATT_WARPS, chunks), block(32 * ATT_WARPS), mgrid(H, M);
+    switch (D) {
+#define A(E) verify_attention_kv1_part_kernel<E><<<grid, block, 0, st>>>(q, k, v, slot, pos, part, M, H, KVH, Tmax, scale, softcap); \
+             verify_attention_merge_kernel<<<mgrid, block, 0, st>>>(part, out, H, D); return true;
+        case 32: A(1) case 64: A(2) case 96: A(3) case 128: A(4) case 160: A(5) case 192: A(6) case 256: A(8)
+#undef A
+        default: return false;
+    }
+}

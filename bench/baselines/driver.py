@@ -13,6 +13,8 @@ WORKLOAD:
   w1s    w1 sampled: temperature 0.7, top-p 0.9, seed 1000 + 10 * run + passage (adapters with sample=; the
          Carthage session generates greedily only, so Carthage runs it through adapter_carthage_lib)
   w2     the same for closed batches of 4 and 8 W2 passages
+  w2n16  one closed batch of 16 requests: the 8 W2 passages twice (X5 PLAN step 0b; neither engine shares work
+         between identical requests with prefix reuse off)
   wlong:N  as w1 on the manifest's LONG passage of N prompt tokens (one passage, RUNS timed runs)
   gsm8k:FILE  greedy generation of 256 tokens (EOS ignored) for each token-id prompt in FILE (JSON list of lists);
            answers are cut at the first stop marker when scored (gsm8k_score.py), so the EOS handling is the same for
@@ -128,9 +130,9 @@ def run(ad, adapter_name, cfg, man, workload, out, runs):
         t, toks = ad.gen(p0, TG)
         check_len(toks, TG, "tune", t)
         emit(kind="tune", decode=decode_rate(t), ttft=t[0])
-    elif workload in ("w2", "w2n4"):
-        for n in ((4,) if workload == "w2n4" else (4, 8)):
-            ps = man["w2"][:n]
+    elif workload in ("w2", "w2n4", "w2n16"):
+        for n in {"w2n4": (4,), "w2n16": (16,)}.get(workload, (4, 8)):
+            ps = (man["w2"] * 2)[:n]
             warm, conv = steady(lambda: ad.batch(ps, TG)[0], lambda ts: agg_rate(ts, n))  # noqa: B023
             emit(kind="warmup", n=n, values=warm, converged=conv)
             for r in range(runs):

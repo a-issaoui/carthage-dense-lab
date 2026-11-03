@@ -1,0 +1,30 @@
+ruff check
+All checks passed!
+pyright --warnings
+0 errors, 0 warnings, 0 informations
+rm -f compile_commands.json
+bear --output compile_commands.json -- make -s lint-syntax
+printf '%s\n' kernels/carthage_cpu.cpp kernels/carthage_dp4a_ops.cpp kernels/carthage_qlinear_ops.cpp kernels/cpu_moe.cpp native/bpts_main.cpp native/capi_bpts.cpp native/capi_dense.cpp native/capi_tokenizer.cpp native/carthage_native.cpp native/chat_template_main.cpp native/cpu_residual.cpp native/server_main.cpp native/test_json.cpp native/test_sampling.cpp native/test_tokenizer.cpp native/tokenize_main.cpp tools/hwprofile/cpp_check.cpp | xargs -P 4 -n 1 clang-tidy -p . --quiet --extra-arg=-Wno-unknown-warning-option
+36713 warnings generated.
+29819 warnings generated.
+21992 warnings generated.
+native/capi_bpts.cpp:258:50: error: an assignment within an 'if' condition is bug-prone [bugprone-assignment-in-if-condition,-warnings-as-errors]
+  258 |             for (int32_t t : res[i]) if (!(alive = give(b, r, t))) break;
+      |                                            ~~~~~~^~~~~~~~~~~~~~~
+native/capi_bpts.cpp:258:50: note: if it should be an assignment, move it out of the 'if' condition
+native/capi_bpts.cpp:258:50: note: if it is meant to be an equality check, change '=' to '=='
+27275 warnings generated.
+26902 warnings generated.
+59488 warnings generated.
+26735 warnings generated.
+30479 warnings generated.
+29436 warnings generated.
+14979 warnings generated.
+59995 warnings generated.
+19821 warnings generated.
+22979 warnings generated.
+18027 warnings generated.
+23076 warnings generated.
+59977 warnings generated.
+38049 warnings generated.
+make: *** [Makefile:321: lint-cpp] Error 123
