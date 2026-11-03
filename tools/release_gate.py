@@ -202,6 +202,13 @@ def record_gated(how, commit, digests, files):
         os.replace(tmp, GATED)
 
 
+def dirty_files(porcelain):
+    """Modified tracked files that can change what was gated: queue logs and reports written during the run
+    (research/*/results/, reports/) do not count (N5 E6: a queue log made every check '+dirty')."""
+    files = [line.split(None, 1)[1].split(" -> ")[-1] for line in porcelain.splitlines() if line.strip()]  # git() strips
+    return [f for f in files if not f.startswith("reports/") and not re.match(r"research/[^/]+/results/", f)]
+
+
 def gated(build=ROOT / "build"):
     """None if the engine binaries in `build` are byte-identical to a gated build's, else the reason they may not be
     timed (ROADMAP V1: a binary whose kernels changed since the last gate cannot be timed; host code is held too)."""
@@ -336,12 +343,13 @@ def check(tag, do_sanitize, build=ROOT / "build"):
     unchanged = cand_sha == {b: sha(build / b) for b in BINS}  # a rebuild during the run would gate untested bytes
     verdict = "PASS" if not diffs and lib_same and unchanged and all(v == "clean" for v in san.values()) else "FAIL"
     rep = {"release": tag, "release_commit": man["commit"], "candidate_commit": git("rev-parse", "HEAD"),
-           "candidate_dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
+           "candidate_dirty_files": dirty_files(git("status", "--porcelain", "--untracked-files=no")),
            "candidate": str(build), "candidate_sha256": cand_sha,
            "candidate_unchanged_during_run": unchanged, "kernels_changed": kd, "library_kernels_equal_executable": lib_same, "checks": len(ref), "differing": diffs,
            "sanitizer": san or "not run", "verdict": verdict,
            "note": "byte-identical tier; a FAIL with differing outputs means the candidate changes numerics and needs "
                    "the docs/GATES.md quality gates"}
+    rep["candidate_dirty"] = bool(rep["candidate_dirty_files"])
     REPORTS.mkdir(parents=True, exist_ok=True)
     out = REPORTS / f"check-{tag}-{rep['candidate_commit'][:12]}.json"
     out.write_text(json.dumps(rep, indent=1) + "\n")

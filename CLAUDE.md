@@ -30,6 +30,8 @@ A row leaves only with its evidence. Reports say plainly what is fixed, planned 
 - No training.
 - Numerics changes only through their tier's gates.
 - GPU work is serialized through `tools/measuring_lock.py` and the research queues.
+  A queue script creates its results directory and writes its own logs; a chain never redirects into a directory
+  the queue creates (N5 E2: queue 03 did not start).
 - Codex review on non-trivial changes.
 - The full suite on the exact tree before a merge.
 - Label every number measured / calculated / estimate.
