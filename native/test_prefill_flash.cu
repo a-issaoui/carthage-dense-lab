@@ -139,6 +139,9 @@ int main() {
         {8, 8, 64, 50, 13, 80, true, 0.f},      // G = 1, D = 64
         {16, 4, 64, 33, 31, 70, false, 0.f},    // G = 4
         {16, 8, 128, 48, 5, 60, true, 30.f},    // softcap
+        {12, 2, 128, 77, 150, 240, true, 0.f},  // N1: G = 6 does not divide 64 (Qwen2.5-1.5B), padding vectors
+        {12, 2, 128, 40, 0, 64, false, 0.f},    // G = 6, plain layout
+        {14, 2, 64, 45, 70, 130, true, 0.f},    // G = 7, D = 64
     };
     int bad = 0, n = 0;
     double w2 = 0, w1 = 0;

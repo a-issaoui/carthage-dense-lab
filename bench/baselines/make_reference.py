@@ -123,7 +123,7 @@ def verify(cell):
     bos = bos_of(tok)
     if (chunks(ids, bos) != man["chunks"] or [window(ids, s, n, bos) for s, n in W1] != man["w1"]
             or window(ids, *SMOKE, bos) != man["smoke"] or [window(ids, s, n, bos) for s, n in W2] != man["w2"]
-            or ("long" in man and man["long"] != {str(n): window(ids, s, n, bos) for n, (s, _) in LONG.items()})):
+            or any(x != window(ids, *LONG[int(n)], bos) for n, x in man.get("long", {}).items())):  # every stored one
         raise SystemExit("chunks / passages differ")
     stored = np.load(REF / cell / "reference.npz")
     model = load(cell)

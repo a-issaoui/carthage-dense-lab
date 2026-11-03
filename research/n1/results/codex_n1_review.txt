@@ -1,0 +1,5 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tools/rope_extend.py:53 — when an HF model has multiple cached snapshots, lexicographic ordering can select a stale config with a larger `max_position_embeddings`, so requesting rows beyond the active snapshot’s native length incorrectly writes a sidecar instead of refusing -> resolve the snapshot referenced by `refs/main`, or refuse ambiguous caches; test two snapshots with different native lengths.
+
+2. [SEVERITY: P2] tools/rope_extend.py:60 — a CBIN containing `rope_cos_local`/`rope_sin_local` but lacking `local_rope_theta` passes this config-only check and writes a sidecar despite the required local-table refusal -> reject when either local tensor name exists in `h["tensors"]`; add that malformed-header case.
