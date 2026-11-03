@@ -17,7 +17,12 @@ Every change to the engine (kernels, dispatch, memory, scheduling) ships with it
 5. **Close the loop:** a prediction off by more than 15% is a model bug. Explain it and recalibrate before claiming the
    result.
 
-An optimization is not done without both its prediction and its measurement. The cost model and its stages are in
+An optimization is not done without both its prediction and its measurement.
+
+## Every issue is registered (user, 2026-11-03)
+Every issue found, however small, goes into `research/n5/FIXES.md` with its planned fix, prediction, tier, gates and
+size, in the same commit that records it. That includes findings, silent slow paths, missing tests, harness bugs and doc drift.
+A row leaves only with its evidence. Reports say plainly what is fixed, planned or open. The cost model and its stages are in
 `research/n5/README.md`.
 
 ## Standing rules (unchanged)
