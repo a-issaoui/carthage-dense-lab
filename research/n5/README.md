@@ -60,7 +60,7 @@ A new kernel, transfer or launch therefore fails a test until it is modelled. No
 inside the listed stages (the N5.2 cost model times them from traces), clocks and thermals.
 
 **Tests:**
-- **tests/test_dispatch_table.py (CPU, 139 cases):**
+- **tests/test_dispatch_table.py (CPU, one case per entry plus the schema and coverage checks):**
   - every anchor still exists in its file, so editing a dispatch condition fails until the table is updated;
   - the schema;
   - the N1 defect class: PA2 accepts every G <= 64.
