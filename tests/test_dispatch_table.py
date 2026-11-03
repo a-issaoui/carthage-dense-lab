@@ -42,7 +42,7 @@ def test_schema():
         assert e["fallback"] is None or e["fallback"] in IDS, (e["id"], e["fallback"])
         assert e["anchors"], f"{e['id']}: no code anchor"
     for f in TABLE["findings"]:
-        assert set(f["entry_ids"]) <= IDS | {f["id"]} or f["entry_ids"] == [], (f["id"], f["entry_ids"])
+        assert set(f["entry_ids"]) <= IDS, (f["id"], f["entry_ids"])
 
 
 @pytest.mark.parametrize("entry", ENTRIES, ids=lambda e: e["id"])
@@ -75,8 +75,10 @@ def test_every_cuda_kernel_is_in_the_table():
     """Static coverage, 100%: every __global__ kernel of the engine sources is named by an entry (its dispatch, a
     helper's unconditional launch, or the unlinked / frozen code it belongs to). A new kernel needs its entry."""
     named = _named()
-    defined = {m.group(1): p.relative_to(ROOT) for p in _sources("kernels/*.cu", "kernels/*.cuh", "native/*.cu",
-                                                                 "native/*.cuh") for m in _GLOBAL.finditer(p.read_text())}
+    files = _sources("kernels/*.cu", "kernels/*.cuh", "native/*.cu", "native/*.cuh")
+    defined = {m.group(1): p.relative_to(ROOT) for p in files for m in _GLOBAL.finditer(p.read_text())}
+    unparsed = sum(len(re.findall(r"\b__global__\b", p.read_text())) - len(_GLOBAL.findall(p.read_text())) for p in files)
+    assert unparsed == 0, f"{unparsed} __global__ definitions the parser does not read (e.g. a qualified name)"
     missing = sorted(f"{f}: {k}" for k, f in defined.items() if not re.search(rf"\b{k}\b", named))
     assert len(defined) > 100 and not missing, f"kernels without a dispatch entry: {missing}"
 
@@ -86,7 +88,7 @@ def test_every_transfer_site_is_in_the_table():
     entry names."""
     named = " ".join(e["site"] for e in ENTRIES if e["op"] == "transfer")
     missing = []
-    for p in _sources("native/engine*.cu"):
+    for p in _sources("native/*.cu", "native/*.cuh", "native/*.cpp", "native/*.h", "kernels/*.cu", "kernels/*.cuh"):
         lines = p.read_text().splitlines()
         for i, line in enumerate(lines):
             if re.search(r"cudaMem(cpy|set)\w*\(", line):

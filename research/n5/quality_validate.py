@@ -22,8 +22,9 @@ FLOOR = 5.0
 
 
 def spearman(a, b):
-    ra, rb = np.argsort(np.argsort(a)), np.argsort(np.argsort(b))
-    return float(np.corrcoef(ra, rb)[0, 1])
+    """Rank correlation with average ranks for ties."""
+    from scipy.stats import rankdata
+    return float(np.corrcoef(rankdata(a), rankdata(b))[0, 1])
 
 
 def main(d):
@@ -52,14 +53,19 @@ def main(d):
     print(f"{'artifact':52} {'pred':>7} {'meas':>7} {'err %':>6} {'abs':>6}  {'agree pred':>10} {'meas':>6}")
     for n, p, m, ap, am, fitted in rows:
         a = f"{ap:10.4f} {am:6.4f}" if ap is not None else ""
-        print(f"{n:52} {p:7.2f} {m:7.2f} {100 * (p - m) / m:+6.1f} {p - m:+6.2f}  {a}{'   (fitted on)' if fitted else ''}")
+        rel = f"{100 * (p - m) / m:+6.1f}" if m >= FLOOR else f"{'-':>6}"  # near 0 a percentage is meaningless
+        print(f"{n:52} {p:7.2f} {m:7.2f} {rel} {p - m:+6.2f}  {a}{'   (fitted on)' if fitted else ''}")
     out = [(p, m) for _, p, m, *_, fitted in rows if not fitted]
     if len(out) >= 3:
         p, m = np.array(out).T
         big = m >= FLOOR
-        print(f"out of sample: {len(out)} artifacts, Spearman {spearman(p, m):.3f}, median |error| "
-              f"{np.median(np.abs(p - m)):.2f} mnats; {big.sum()} with a measured cost >= {FLOOR:g} mnats: median "
-              f"|error| {np.median(np.abs(p - m)[big] / m[big]) * 100:.1f}%, max {np.max(np.abs(p - m)[big] / m[big]) * 100:.1f}%")
+        line = (f"out of sample: {len(out)} artifacts, Spearman {spearman(p, m):.3f}, median |error| "
+                f"{np.median(np.abs(p - m)):.2f} mnats")
+        if big.any():
+            r = np.abs(p - m)[big] / m[big]
+            line += (f"; {big.sum()} with a measured cost >= {FLOOR:g} mnats: median |error| {np.median(r) * 100:.1f}%, "
+                     f"max {np.max(r) * 100:.1f}%")
+        print(line)
 
 
 if __name__ == "__main__":
