@@ -7,6 +7,7 @@ device compute capability in results/step5/ec1v1/validated_identity.json - the o
 Run after ANY rebuild of the library (an engine source change rebuilds it). One GPU job: the measuring lock is taken."""
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import time
@@ -25,14 +26,24 @@ def identity() -> dict:
     return dict(nd.current_identity(), server_sha256=hashlib.sha256(SERVER.read_bytes()).hexdigest())
 
 
+def stamps() -> list:
+    """(device, inode, ctime ns) of the library and the server. The suites run in a pytest child that loads whatever
+    the paths name THEN: equal hashes before and after do not exclude a swap and a restore during the run (Codex, H03
+    r1). Any write or rename of a file updates its ctime, which no process can set back, and a replacement has
+    another inode - so equal stamps mean the files the child loaded are the ones hashed (ctime ticks at the kernel's
+    coarse clock, milliseconds: a swap AND a restore within one tick of the first stamp would pass; a run lasts minutes)."""
+    from runtime import native_dense as nd
+    return [(st.st_dev, st.st_ino, st.st_ctime_ns) for st in (os.stat(nd.LIB), os.stat(SERVER))]
+
+
 def main() -> None:
-    before = identity()
+    before, files = identity(), stamps()
     r = subprocess.run([sys.executable, str(ROOT / "tools/measuring_lock.py"), "run", "--", sys.executable, "-m", "pytest",
                         "-q", "-p", "no:cacheprovider", *SUITES], cwd=ROOT)
     after = identity()
     if r.returncode != 0:
         sys.exit("EC1 v1 VALIDATION FAIL: exactness suite failed - identity NOT recorded (serving stays at 512)")
-    if before != after:
+    if before != after or files != stamps():
         sys.exit("EC1 v1 VALIDATION REFUSED: the library or server changed during the run - identity NOT recorded")
     rec = dict(after, validated_at=time.strftime("%Y-%m-%d %H:%M:%S"), suites=SUITES)
     out = ROOT / "results/step5/ec1v1/validated_identity.json"
