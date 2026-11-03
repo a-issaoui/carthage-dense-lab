@@ -106,5 +106,5 @@ def test_shipped_models_launch_the_tabled_attention_kernels(tmp_path, model):
     kinds = {"Host-to-Device": "H2D", "Device-to-Host": "D2H", "Device-to-Device": "D2D", "memset": "memset"}
     seen = {v for op in mem for k, v in kinds.items() if k in op}
     assert len(seen) == len(mem), f"{model}: unclassified memory operations {sorted(mem)}"
-    tabled = {v for v in kinds.values() if re.search(rf"\b{v}\b", TRANSFERS)}  # the kinds the transfer entries name
+    tabled = {v for v in kinds.values() if re.search(rf"\b{v}s?\b", TRANSFERS)}  # named by a transfer entry ('memsets' too)
     assert mem and seen <= tabled, (model, sorted(seen), sorted(tabled))

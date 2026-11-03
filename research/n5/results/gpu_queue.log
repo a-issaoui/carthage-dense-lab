@@ -112,3 +112,25 @@ qwen3-0.6b-w8g128-had-gptq2dh                           0.84   -1.03      -  +1.
 qwen3-0.6b-w8g128-had                                   0.69    1.57      -  -0.88      0.9667 0.9700
 out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with a measured cost >= 5 mnats: median |error| 5.8%, max 45.6%
 == 2026-11-03 19:13:58 queue 07 done | git 30baa07 40 tracked changes
+== 2026-11-03 19:37:28 test_gemv_ref | git e37844d 0 tracked changes | build/carthage-server=7646c64a4fa8 build/libcarthage_bpts.so=cc491e085e0b build/libcarthage_dense.so=7956385a2ebb 
+   rc=0 TRI1/TRI2 fused vs separate at K 1024, N 2048 / 1024 / 1024: 0 / 2 cases differ TRI1/TRI2 fused vs separate at K 1536, N 1536 / 256 / 256: 0 / 2 cases differ TRI1/TRI2 fused vs separate at K 2048, N 2048 / 256 / 256: 0 / 2 cases differ 
+== 2026-11-03 19:37:38 batch tests | git e37844d 1 tracked changes | build/carthage-server=7646c64a4fa8 build/libcarthage_bpts.so=cc491e085e0b build/libcarthage_dense.so=7956385a2ebb 
+   rc=1 4 failed, 41 passed in 166.45s (0:02:46)
+== 2026-11-03 19:40:27 D1 restoration budget r52d-v6d6k6h6 | git e37844d 1 tracked changes | build/carthage-server=7646c64a4fa8 build/libcarthage_bpts.so=cc491e085e0b build/libcarthage_dense.so=7956385a2ebb 
+   none rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": [], "layers": null, "sim_ppl": 21.38684471886763}
+   q rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["q"], "layers": null, "sim_ppl": 21.368409987100048}
+   k rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["k"], "layers": null, "sim_ppl": 21.35823512880503}
+   v rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["v"], "layers": null, "sim_ppl": 21.37764917759698}
+   o rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["o"], "layers": null, "sim_ppl": 21.32007308765863}
+   gate rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["gate"], "layers": null, "sim_ppl": 21.32443285882145}
+   up rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["up"], "layers": null, "sim_ppl": 21.193776401912768}
+   down rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["down"], "layers": null, "sim_ppl": 21.37576115470409}
+   head rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["head"], "layers": null, "sim_ppl": 21.361649413507468}
+   embed rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["embed"], "layers": null, "sim_ppl": 21.35947179345828}
+== 2026-11-03 20:07:17 full suite | git e37844d 1 tracked changes | build/carthage-server=7646c64a4fa8 build/libcarthage_bpts.so=cc491e085e0b build/libcarthage_dense.so=7956385a2ebb 
+   rc=1 SUITE: {'passed': 1420, 'failed': 4, 'error': 0, 'skipped': 6} - 1 file(s) with failures / errors / kills: ['test_dispatch_kernels.py']
+== 2026-11-03 20:58:32 release gate r1 --sanitize | git e37844d 1 tracked changes | build/carthage-server=7646c64a4fa8 build/libcarthage_bpts.so=cc491e085e0b build/libcarthage_dense.so=7956385a2ebb 
+   rc=0 -> reports/release/check-r1-e37844d17554.json
+== 2026-11-03 21:25:35 EC1 v1 validator | git e37844d 2 tracked changes | build/carthage-server=7646c64a4fa8 build/libcarthage_bpts.so=cc491e085e0b build/libcarthage_dense.so=7956385a2ebb 
+   rc=0 EC1 v1 VALIDATED: 43dc0a1cc201dde0 / sm_75 -> results/step5/ec1v1/validated_identity.json
+== 2026-11-03 21:37:59 queue 09 done | git e37844d 2 tracked changes | build/carthage-server=7646c64a4fa8 build/libcarthage_bpts.so=cc491e085e0b build/libcarthage_dense.so=7956385a2ebb 

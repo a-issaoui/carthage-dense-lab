@@ -57,8 +57,14 @@ compare, and the gates decide. Code: tools/quality_model.py; tests: tests/test_q
   - The 11 with a measured cost >= 5 mnats: median |error| 4.5%, within the 15% target. The ranking is right.
   - Two misses beyond 15%, model bugs not yet explained:
     - qwen3-0.6b-r52d-v6d6k6h6: predicted 24.4, measured 19.6 (+24%);
-    - the r52d family as a whole is over-predicted by 1.4-4.8 mnats (6-bit, GPTQ). A hypothesis, untested: a sensitivity
-      fitted at W4's error scale overstates small errors (the NLL is not linear in e at both scales).
+    - the r52d family as a whole is over-predicted by 1.4-4.8 mnats (6-bit, GPTQ). My scale hypothesis (a sensitivity
+      fitted at W4's error scale overstates small errors) was weakly supported (corr 0.38).
+    - **Queue 09 measured r52d-v6d6k6h6's per-role restoration budget** (research/n5/results/q09/d1_*.json). The
+      single restorations sum to 20.73 mnats against a total of 19.59, so the roles add within 6%. Per role,
+      measured / predicted is q 0.32, k 5.0, v 0.94, o 0.72, gate 1.00, up 1.06, down 0.86, head 2.5, embed 0.32.
+      A role's sensitivity per unit E is therefore not a constant across recipes: the k's is ~210 here and 42 on the
+      fitted artifact. E, weighted on the input side by H only, does not carry the error direction. The fix is planned
+      in FIXES.md D1: D2's output-side e', and a layer-location test.
   - Below 5 mnats (the W8 recipes) the absolute error is <= 1.9 mnats, the resolution of this measurement.
   - **The outlier, qwen3-0.6b-gptq-w4** (predicted 53.5, measured 98.2, -46%), is the only unrotated artifact. My first
     explanation was that its cost was measured against the rotated reference, so it included extra int8-activation

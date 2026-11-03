@@ -1,0 +1,11 @@
+POWER: tuned=m3-balanced EPP=performance (run: build/test_gemv_ref)
+TRI1/TRI2 fused vs separate at K 1024, N 2048 / 1024 / 1024: 0 / 2 cases differ
+TRI1/TRI2 fused vs separate at K 1536, N 1536 / 256 / 256: 0 / 2 cases differ
+TRI1/TRI2 fused vs separate at K 2048, N 2048 / 256 / 256: 0 / 2 cases differ
+HA1 head GEMV+argmax (W4, W8) vs plain: 0 / 30 cases mismatch
+HA1 non-finite logits: 0 / 2 cases differ from launch_argmax
+contraction-order-sensitive outputs: 5332 / 5695488 (test power; must be > 0)
+gemv reference: 0 / 608 cases mismatch
+quantizer hash 4b2c2e4bb092a409
+fused norm+quantise vs unfused: 0 mismatching buffers / 96
+F2 fused vs unfused: 0 mismatching buffers / 770

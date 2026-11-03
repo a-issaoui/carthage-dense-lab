@@ -1,0 +1,121 @@
+POWER: tuned=m3-balanced EPP=performance (run: python3 -m pytest -q -p no:cacheprovider tests/test_dense_rope_sidecar.py tests/test_dense_draft.py tests/test_production_config.py tests/test_baselines_harness.py tests/test_dispatch_kernels.py tests)
+..........................FFFF...............                            [100%]
+=================================== FAILURES ===================================
+____ test_shipped_models_launch_the_tabled_attention_kernels[qwen2.5-1.5b] _____
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-3949/test_shipped_models_launch_the0')
+model = 'qwen2.5-1.5b'
+
+    @pytest.mark.parametrize("model", sorted(CASES))
+    def test_shipped_models_launch_the_tabled_attention_kernels(tmp_path, model):
+        art, kind, n, want, forbid = CASES[model]
+        assert (M / art).exists(), f"missing {M / art}"
+        os.environ.pop("CARTHAGE_ROPE_TABLE", None)
+        names, mem = kernels(tmp_path, kind, M / art, n)
+        base = {kernel_name(x) for x in names}
+        assert set(want) <= base, (model, sorted(set(want) - base), sorted(base))
+        assert not set(forbid) & base, (model, sorted(set(forbid) & base))
+        unknown = sorted(k for k in base if not re.search(rf"\b{re.escape(k)}\b", NAMED))
+        assert not unknown, f"{model}: kernels that ran but have no entry in research/n5/dispatch.json: {unknown}"
+        kinds = {"Host-to-Device": "H2D", "Device-to-Host": "D2H", "Device-to-Device": "D2D", "memset": "memset"}
+        seen = {v for op in mem for k, v in kinds.items() if k in op}
+        assert len(seen) == len(mem), f"{model}: unclassified memory operations {sorted(mem)}"
+        tabled = {v for v in kinds.values() if re.search(rf"\b{v}\b", TRANSFERS)}  # the kinds the transfer entries name
+>       assert mem and seen <= tabled, (model, sorted(seen), sorted(tabled))
+E       AssertionError: ('qwen2.5-1.5b', ['D2H', 'H2D', 'memset'], ['D2D', 'D2H', 'H2D'])
+E       assert ({'[CUDA memcpy Device-to-Host]', '[CUDA memcpy Host-to-Device]', '[CUDA memset]'} and {'D2H', 'H2D', 'memset'} <= {'D2D', 'D2H', 'H2D'}
+E         
+E         Extra items in the left set:
+E         'memset')
+
+tests/test_dispatch_kernels.py:110: AssertionError
+_____ test_shipped_models_launch_the_tabled_attention_kernels[qwen2.5-3b] ______
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-3949/test_shipped_models_launch_the1')
+model = 'qwen2.5-3b'
+
+    @pytest.mark.parametrize("model", sorted(CASES))
+    def test_shipped_models_launch_the_tabled_attention_kernels(tmp_path, model):
+        art, kind, n, want, forbid = CASES[model]
+        assert (M / art).exists(), f"missing {M / art}"
+        os.environ.pop("CARTHAGE_ROPE_TABLE", None)
+        names, mem = kernels(tmp_path, kind, M / art, n)
+        base = {kernel_name(x) for x in names}
+        assert set(want) <= base, (model, sorted(set(want) - base), sorted(base))
+        assert not set(forbid) & base, (model, sorted(set(forbid) & base))
+        unknown = sorted(k for k in base if not re.search(rf"\b{re.escape(k)}\b", NAMED))
+        assert not unknown, f"{model}: kernels that ran but have no entry in research/n5/dispatch.json: {unknown}"
+        kinds = {"Host-to-Device": "H2D", "Device-to-Host": "D2H", "Device-to-Device": "D2D", "memset": "memset"}
+        seen = {v for op in mem for k, v in kinds.items() if k in op}
+        assert len(seen) == len(mem), f"{model}: unclassified memory operations {sorted(mem)}"
+        tabled = {v for v in kinds.values() if re.search(rf"\b{v}\b", TRANSFERS)}  # the kinds the transfer entries name
+>       assert mem and seen <= tabled, (model, sorted(seen), sorted(tabled))
+E       AssertionError: ('qwen2.5-3b', ['D2H', 'H2D', 'memset'], ['D2D', 'D2H', 'H2D'])
+E       assert ({'[CUDA memcpy Device-to-Host]', '[CUDA memcpy Host-to-Device]', '[CUDA memset]'} and {'D2H', 'H2D', 'memset'} <= {'D2D', 'D2H', 'H2D'}
+E         
+E         Extra items in the left set:
+E         'memset')
+
+tests/test_dispatch_kernels.py:110: AssertionError
+___ test_shipped_models_launch_the_tabled_attention_kernels[qwen2.5-7b-bpts] ___
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-3949/test_shipped_models_launch_the2')
+model = 'qwen2.5-7b-bpts'
+
+    @pytest.mark.parametrize("model", sorted(CASES))
+    def test_shipped_models_launch_the_tabled_attention_kernels(tmp_path, model):
+        art, kind, n, want, forbid = CASES[model]
+        assert (M / art).exists(), f"missing {M / art}"
+        os.environ.pop("CARTHAGE_ROPE_TABLE", None)
+        names, mem = kernels(tmp_path, kind, M / art, n)
+        base = {kernel_name(x) for x in names}
+        assert set(want) <= base, (model, sorted(set(want) - base), sorted(base))
+        assert not set(forbid) & base, (model, sorted(set(forbid) & base))
+        unknown = sorted(k for k in base if not re.search(rf"\b{re.escape(k)}\b", NAMED))
+        assert not unknown, f"{model}: kernels that ran but have no entry in research/n5/dispatch.json: {unknown}"
+        kinds = {"Host-to-Device": "H2D", "Device-to-Host": "D2H", "Device-to-Device": "D2D", "memset": "memset"}
+        seen = {v for op in mem for k, v in kinds.items() if k in op}
+        assert len(seen) == len(mem), f"{model}: unclassified memory operations {sorted(mem)}"
+        tabled = {v for v in kinds.values() if re.search(rf"\b{v}\b", TRANSFERS)}  # the kinds the transfer entries name
+>       assert mem and seen <= tabled, (model, sorted(seen), sorted(tabled))
+E       AssertionError: ('qwen2.5-7b-bpts', ['D2H', 'H2D', 'memset'], ['D2D', 'D2H', 'H2D'])
+E       assert ({'[CUDA memcpy Device-to-Host]', '[CUDA memcpy Host-to-Device]', '[CUDA memset]'} and {'D2H', 'H2D', 'memset'} <= {'D2D', 'D2H', 'H2D'}
+E         
+E         Extra items in the left set:
+E         'memset')
+
+tests/test_dispatch_kernels.py:110: AssertionError
+_____ test_shipped_models_launch_the_tabled_attention_kernels[qwen3-0.6b] ______
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-3949/test_shipped_models_launch_the3')
+model = 'qwen3-0.6b'
+
+    @pytest.mark.parametrize("model", sorted(CASES))
+    def test_shipped_models_launch_the_tabled_attention_kernels(tmp_path, model):
+        art, kind, n, want, forbid = CASES[model]
+        assert (M / art).exists(), f"missing {M / art}"
+        os.environ.pop("CARTHAGE_ROPE_TABLE", None)
+        names, mem = kernels(tmp_path, kind, M / art, n)
+        base = {kernel_name(x) for x in names}
+        assert set(want) <= base, (model, sorted(set(want) - base), sorted(base))
+        assert not set(forbid) & base, (model, sorted(set(forbid) & base))
+        unknown = sorted(k for k in base if not re.search(rf"\b{re.escape(k)}\b", NAMED))
+        assert not unknown, f"{model}: kernels that ran but have no entry in research/n5/dispatch.json: {unknown}"
+        kinds = {"Host-to-Device": "H2D", "Device-to-Host": "D2H", "Device-to-Device": "D2D", "memset": "memset"}
+        seen = {v for op in mem for k, v in kinds.items() if k in op}
+        assert len(seen) == len(mem), f"{model}: unclassified memory operations {sorted(mem)}"
+        tabled = {v for v in kinds.values() if re.search(rf"\b{v}\b", TRANSFERS)}  # the kinds the transfer entries name
+>       assert mem and seen <= tabled, (model, sorted(seen), sorted(tabled))
+E       AssertionError: ('qwen3-0.6b', ['D2H', 'H2D', 'memset'], ['D2D', 'D2H', 'H2D'])
+E       assert ({'[CUDA memcpy Device-to-Host]', '[CUDA memcpy Host-to-Device]', '[CUDA memset]'} and {'D2H', 'H2D', 'memset'} <= {'D2D', 'D2H', 'H2D'}
+E         
+E         Extra items in the left set:
+E         'memset')
+
+tests/test_dispatch_kernels.py:110: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_dispatch_kernels.py::test_shipped_models_launch_the_tabled_attention_kernels[qwen2.5-1.5b]
+FAILED tests/test_dispatch_kernels.py::test_shipped_models_launch_the_tabled_attention_kernels[qwen2.5-3b]
+FAILED tests/test_dispatch_kernels.py::test_shipped_models_launch_the_tabled_attention_kernels[qwen2.5-7b-bpts]
+FAILED tests/test_dispatch_kernels.py::test_shipped_models_launch_the_tabled_attention_kernels[qwen3-0.6b]
+4 failed, 41 passed in 166.45s (0:02:46)
