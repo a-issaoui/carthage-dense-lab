@@ -195,10 +195,36 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     munmap((void*)base, fsize);
     map_guard.p = nullptr;
     auto P = [&](const std::string& n) -> const void* { auto it = ptr.find(n); return it == ptr.end() ? nullptr : it->second; };
-    auto lin = [&](const std::string& n) {
+    // X5 (Codex pre-merge P0): every tensor the engine reads must exist with exactly the bytes its shape implies - a
+    // missing or undersized one would be dereferenced (null / out of bounds) on the first prefill, not refused here
+    if (H_ <= 0 || NH_ <= 0 || KVH_ <= 0 || D_ <= 0 || I_ <= 0 || L_ <= 0 || V_ <= 0 || NH_ % KVH_ || H_ % 128 || I_ % 128 ||
+        (NH_ * D_) % 128)
+        throw std::runtime_error("BPTS .cbin: config dimensions are not a BPTS layout");
+    auto need_bytes = [&](const std::string& n, long long bytes) {
+        if (!T.has(n)) throw std::runtime_error("BPTS .cbin: tensor " + n + " is missing");
+        if (T[n]["nbytes"].i() != bytes)
+            throw std::runtime_error("BPTS .cbin: tensor " + n + " has " + std::to_string(T[n]["nbytes"].i()) +
+                                     " bytes, its shape needs " + std::to_string(bytes));
+    };
+    const long long H = H_, V = V_, Dl = D_;
+    need_bytes("embed", V * H * 2); need_bytes("final_norm", H * 2);
+    need_bytes("lm_head.qweight", H / 8 * V * 4); need_bytes("lm_head.scales", H / 128 * V * 2); need_bytes("lm_head.offsets", H / 128 * V * 2);
+    if (!T.has("rope_cos") || T["rope_cos"]["shape"].arr.size() != 2 || T["rope_cos"]["shape"][1].i() != D_ ||
+        T["rope_cos"]["shape"][0].i() < 1)
+        throw std::runtime_error("BPTS .cbin: rope_cos must be [rows, head_dim]");
+    need_bytes("rope_cos", T["rope_cos"]["shape"][0].i() * Dl * 2); need_bytes("rope_sin", T["rope_cos"]["shape"][0].i() * Dl * 2);
+    auto lin = [&](const std::string& n, int want_n, int want_k) {
+        if (!h["linears"].has(n)) throw std::runtime_error("BPTS .cbin: linear " + n + " is missing");
         const cj::Value& m = h["linears"][n];
         BLinear L;
         L.group = m["group"].i(); L.n = m["n"].i(); L.k = m["k"].i();
+        if (L.n != want_n || L.k != want_k || L.k % 128 || L.n % 32)
+            throw std::runtime_error("BPTS .cbin: linear " + n + " is " + std::to_string(L.n) + " x " + std::to_string(L.k) +
+                                     ", the config needs " + std::to_string(want_n) + " x " + std::to_string(want_k));
+        const long long ln = L.n, lk = L.k;
+        need_bytes(n + ".hi", lk * 3 / 32 * ln * 4); need_bytes(n + ".lo", lk * ln / 8);
+        need_bytes(n + ".scales", lk / 128 * ln * 2); need_bytes(n + ".offsets", lk / 128 * ln * 2);
+        if (T.has(n + ".bias")) need_bytes(n + ".bias", ln * 2);
         L.hi = (const uint32_t*)P(n + ".hi"); L.scales = (const __half*)P(n + ".scales");
         L.offsets = (const __half*)P(n + ".offsets"); L.bias = (const __half*)P(n + ".bias");
         L.lo = (const uint8_t*)P(n + ".lo");
@@ -212,9 +238,11 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     for (int i = 0; i < L_; ++i) {
         const std::string p = "layers." + std::to_string(i);
         BLayer B;
+        need_bytes(p + ".in_norm", H * 2); need_bytes(p + ".post_norm", H * 2);
         B.in_norm = (const __half*)P(p + ".in_norm"); B.post_norm = (const __half*)P(p + ".post_norm");
-        B.q = lin(p + ".q"); B.k = lin(p + ".k"); B.v = lin(p + ".v"); B.o = lin(p + ".o");
-        B.gate = lin(p + ".gate"); B.up = lin(p + ".up"); B.down = lin(p + ".down");
+        B.q = lin(p + ".q", NH_ * D_, H_); B.k = lin(p + ".k", KVH_ * D_, H_); B.v = lin(p + ".v", KVH_ * D_, H_);
+        B.o = lin(p + ".o", H_, NH_ * D_);
+        B.gate = lin(p + ".gate", I_, H_); B.up = lin(p + ".up", I_, H_); B.down = lin(p + ".down", H_, I_);
         size_t off = 0;
         for (BLinear* l : {&B.q, &B.k, &B.v, &B.o, &B.gate, &B.up, &B.down}) {
             l->lo_off = off;

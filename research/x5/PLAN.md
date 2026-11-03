@@ -1999,3 +1999,47 @@ same build: 2 / 2 passed (the watchdog killed their hog, never a server). No wat
 long-context single-user serving, a capacity trade-off: prefill grows with the prompt, 29.5 -> 65.8 s). a1ad49a +
 93fe75c are a research-branch checkpoint; master untouched (4a6d3b8). The evidence applies to this GPU / driver /
 model / watchdog configuration only (limits listed above).
+
+## Merge preparation (2026-11-03, user: "do it all autonomously ... the best inference engine")
+The merge conditions at "Queue, all tracks" were a Codex review of the 7B port, the H03 finding and a ROADMAP update.
+The 0.6B PF-T64 check was added to them.
+
+**1. PF-T64 on Qwen3-0.6B** (the 1.5B / 3B were done):
+- **Run:** research/x5/pf_t64_06b.py, the gptq-had and c4a5 artifacts, 9 lengths, CARTHAGE_QGEMM_T64=1 vs =0.
+- **Result:** prefill logits and 24 greedy tokens identical, 36 / 36 (results/pf_t64_06b.txt).
+
+**2. The H03 Codex finding**, the validator's identity read in the parent:
+- **Problem:** an equal hash before and after the suites did not exclude a swap and a restore during the run.
+- **Fix:** tools/ec1v1_validate.py also compares (device, inode, ctime) of the library and the server. A write or a
+  rename updates the ctime, which no process can set back.
+- **Limit:** a swap AND a restore within one coarse clock tick of the first stamp would pass.
+- **Test:** tests/test_ec1v1_validate.py, 5 cases.
+
+**3. The Codex review of the merging product code.** A scratch commit holds native/ and runtime/ on master, 18 files,
++5,195 lines (the port and everything after it). Raw review: results/codex_x5_native_review.txt. Five findings:
+1. **P0, undefined verify-attention symbols: rejected.** They are defined in kernels/carthage_attention.cu:1153,
+   outside the scoped commit. The libraries link, and the suite passes.
+2. **P0, `cbpts_destroy` during an in-flight `cbpts_batch_stream`: fixed.** The handle was freed while the request's
+   caller still had to lock it (use after free). The destructor now waits for inflight == 0, and a leaving request
+   notifies it.
+3. **P0, a .cbin missing a required tensor, or undersized: fixed.** It would have been dereferenced on the first
+   prefill. The loader now checks:
+   - the config dimensions;
+   - every tensor the engine reads, present with exactly its shape's bytes (embed, final_norm, lm_head, rope, norms;
+     hi / lo / scales / offsets / bias per linear);
+   - each linear's n x k against its role.
+4. **P1, the batching ABI accepted an infinite temperature and top_p > 1: fixed.** Both stream entry points now require
+   a finite temperature and 0 < top_p <= 1 when sampling. The server already enforced this.
+5. **P1, negative max_new on the single-slot ABI: fixed** (refused). n == 0 stays valid: an empty range, no prompt.
+
+Tests: tests/test_bpts_abi_guards.py, 11 passed:
+- a tiny all-zero BPTS file loads, and 8 mutations of it are refused with their reasons;
+- the argument checks;
+- destroying a 2-slot 7B handle while a request is in flight returns "engine closed".
+
+**4. Documentation:**
+- docs/ROADMAP.md: the status table (P3 for the 7B, L1, L4 in part) and the merge changelog row.
+- README: a serving quick start and the VRAM cap rule.
+
+**Merge content: as is.** Master already tracks 722 run files under reports/baselines/runs and other research/*
+directories, and research/x5 is already on origin. The history and the evidence stay append-only.
