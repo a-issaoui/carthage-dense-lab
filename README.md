@@ -369,7 +369,7 @@ needs its own quality evaluation and its own measured flag choice. The file form
   contexts): memcheck, initcheck and synccheck report 0 errors; racecheck reports 0 hazards. The inter-block ticket
   protocols live in global memory, which racecheck does not check; they are argued valid under the PTX memory model in
   [the audit](reports/CLAUDE_FULL_REPO_AUDIT.md).
-- **Python suite**: 1,200 passed, 6 skipped by design (2026-11-03, `tools/run_suite.py`, one run on the exact
+- **Python suite**: 1,216 passed, 6 skipped by design (2026-11-03, `tools/run_suite.py`, one run on the exact
   committed tree; the 2 VRAM-pressure tests are opt-in, `CARTHAGE_TEST_VRAM_PRESSURE=1`).
 
 Forensic tracing records every FP16 stage (hash, finite counts, statistics) and every quantized activation (codes,
