@@ -1,0 +1,67 @@
+POWER: tuned=m3-balanced EPP=performance (run: python3 research/x5/agent_run.py 1.5b research/x5/results/agent4/1.5b)
+{"task": 0, "question": "What is the value of FRESH_CHUNK in native/capi_dense.cpp?", "answer": "FRESH_CHUNK is defined as 512 in native/capi_dense.cpp at line 24.", "error": null, "success": true, "wall_s": 0.8837676800030749, "model_s": 0.8818533190060407, "tool_s": 0.0013786609924864024, "harness_s": 0.0005357000045478344, "turns": 2, "prompt_tokens": 1041, "completion_tokens": 47}
+{"task": 1, "question": "Which environment variable sets the 7B engine's pipelined draft depth? Look in native/engine_bpts.cu.", "answer": "The environment variable that sets the 7B engine's pipelined draft depth is `CUDA_PIPELINED_DRAFT_DEPTH`.", "error": null, "success": false, "wall_s": 0.23556766800174955, "model_s": 0.23552196699893102, "tool_s": 0.0, "harness_s": 4.570100281853229e-05, "turns": 1, "prompt_tokens": 154, "completion_tokens": 29}
+{"task": 2, "question": "What is PREFILL_CHUNK in native/engine_bpts.h?", "answer": "PREFILL_CHUNK is defined as 256 in the native/engine_bpts.h file, representing the number of rows per prefill chunk. The chunks end on absolute multiples of this value.", "error": null, "success": true, "wall_s": 0.505735740007367, "model_s": 0.5052869020000799, "tool_s": 0.00032516800274606794, "harness_s": 0.00012367000454105437, "turns": 2, "prompt_tokens": 363, "completion_tokens": 66}
+{"task": 3, "question": "Which function in native/capi_dense.cpp makes the idle-time re-prefill (its C name)?", "answer": "grep {\"pattern\": \"idle-time re-prefill\", \"path\": \"native/capi_dense.cpp\"}", "error": null, "success": false, "wall_s": 0.2082936999941012, "model_s": 0.2082493249909021, "tool_s": 0.0, "harness_s": 4.4375003199093044e-05, "turns": 1, "prompt_tokens": 150, "completion_tokens": 24}
+{"task": 4, "question": "How many query vectors per block does PA2 use (PA2_VEC in kernels/carthage_prefill_flash.cu)?", "answer": "The path '/home/anarchy/Dev/nvidia/kernels/carthage_prefill_flash.cu' does not exist, so I cannot determine the number of query vectors per block used in the given file.", "error": null, "success": false, "wall_s": 0.4743488719977904, "model_s": 0.4741157089883927, "tool_s": 0.00012584199430420995, "harness_s": 0.00010732101509347558, "turns": 2, "prompt_tokens": 379, "completion_tokens": 63}
+{"task": 5, "question": "What default VRAM cap in MiB do the benchmark scripts export as VRAM_KILL_MB? Look in research/x5/l1_repro.sh.", "answer": "3400", "error": null, "success": true, "wall_s": 0.3786665170046035, "model_s": 0.378295809001429, "tool_s": 0.0002624609915073961, "harness_s": 0.00010824701166711748, "turns": 2, "prompt_tokens": 387, "completion_tokens": 37}
+{"task": 0, "question": "What is the value of FRESH_CHUNK in native/capi_dense.cpp?", "answer": "The value of FRESH_CHUNK in native/capi_dense.cpp is 1.", "error": null, "success": false, "wall_s": 2.610332058990025, "model_s": 2.6098168390017236, "tool_s": 0.0003176059981342405, "harness_s": 0.00019761399016715586, "turns": 2, "prompt_tokens": 1005, "completion_tokens": 48}
+{"task": 1, "question": "Which environment variable sets the 7B engine's pipelined draft depth? Look in native/engine_bpts.cu.", "answer": "PIPELINED_DRAFT_DEPTH is the environment variable that sets the 7B engine's pipelined draft depth.", "error": null, "success": false, "wall_s": 1.3647558299999218, "model_s": 1.3644942329992773, "tool_s": 7.979979272931814e-07, "harness_s": 0.0002607990027172491, "turns": 3, "prompt_tokens": 636, "completion_tokens": 94}
+{"task": 2, "question": "What is PREFILL_CHUNK in native/engine_bpts.h?", "answer": "PREFILL_CHUNK is defined as 256 in the native/engine_bpts.h file.", "error": null, "success": true, "wall_s": 0.6961321840062737, "model_s": 0.6955997299955925, "tool_s": 0.00038035599573049694, "harness_s": 0.00015209801495075226, "turns": 2, "prompt_tokens": 359, "completion_tokens": 45}
+{"task": 3, "question": "Which function in native/capi_dense.cpp makes the idle-time re-prefill (its C name)?", "answer": "There is no function in native/capi_dense.cpp that makes the idle-time re-prefill.", "error": null, "success": false, "wall_s": 0.5952269080007682, "model_s": 0.5945964559941785, "tool_s": 0.0004887440009042621, "harness_s": 0.00014170800568535924, "turns": 2, "prompt_tokens": 339, "completion_tokens": 46}
+{"task": 4, "question": "How many query vectors per block does PA2 use (PA2_VEC in kernels/carthage_prefill_flash.cu)?", "answer": "PA2 uses 64 query vectors per block.", "error": null, "success": true, "wall_s": 1.9958302970044315, "model_s": 1.9946481469960418, "tool_s": 0.0010265269957017154, "harness_s": 0.00015562301268801093, "turns": 2, "prompt_tokens": 956, "completion_tokens": 39}
+{"task": 5, "question": "What default VRAM cap in MiB do the benchmark scripts export as VRAM_KILL_MB? Look in research/x5/l1_repro.sh.", "answer": "16", "error": null, "success": false, "wall_s": 0.5900151249952614, "model_s": 0.5896752519911388, "tool_s": 0.0001979869994102046, "harness_s": 0.00014188600471243262, "turns": 2, "prompt_tokens": 368, "completion_tokens": 40}
+{"task": 0, "question": "What is the value of FRESH_CHUNK in native/capi_dense.cpp?", "answer": "The value of FRESH_CHUNK is 1.", "error": null, "success": false, "wall_s": 2.4624308189959265, "model_s": 2.4619340839999495, "tool_s": 0.0003136589948553592, "harness_s": 0.00018307600112166256, "turns": 2, "prompt_tokens": 1005, "completion_tokens": 42}
+{"task": 1, "question": "Which environment variable sets the 7B engine's pipelined draft depth? Look in native/engine_bpts.cu.", "answer": "PIPELINED_DRAFT_DEPTH is the environment variable that sets the 7B engine's pipelined draft depth.", "error": null, "success": false, "wall_s": 1.2724976129975403, "model_s": 1.2722430800058646, "tool_s": 9.239884093403816e-07, "harness_s": 0.00025360900326631963, "turns": 3, "prompt_tokens": 636, "completion_tokens": 94}
+{"task": 2, "question": "What is PREFILL_CHUNK in native/engine_bpts.h?", "answer": "PREFILL_CHUNK is defined as 256 in the native/engine_bpts.h file.", "error": null, "success": true, "wall_s": 0.6357381449925015, "model_s": 0.6352391670079669, "tool_s": 0.0003597369941417128, "harness_s": 0.00013924099039286375, "turns": 2, "prompt_tokens": 359, "completion_tokens": 45}
+{"task": 3, "question": "Which function in native/capi_dense.cpp makes the idle-time re-prefill (its C name)?", "answer": "grep \"make the idle-time re-prefill\" native/capi_dense.cpp", "error": null, "success": false, "wall_s": 0.25653000600868836, "model_s": 0.2564659269992262, "tool_s": 0.0, "harness_s": 6.407900946214795e-05, "turns": 1, "prompt_tokens": 150, "completion_tokens": 19}
+{"task": 4, "question": "How many query vectors per block does PA2 use (PA2_VEC in kernels/carthage_prefill_flash.cu)?", "answer": "1024", "error": null, "success": false, "wall_s": 0.15088428801391274, "model_s": 0.15081391100829933, "tool_s": 0.0, "harness_s": 7.037700561340898e-05, "turns": 1, "prompt_tokens": 154, "completion_tokens": 8}
+{"task": 5, "question": "What default VRAM cap in MiB do the benchmark scripts export as VRAM_KILL_MB? Look in research/x5/l1_repro.sh.", "answer": "3400", "error": null, "success": true, "wall_s": 1.6646998569922289, "model_s": 1.6643469970003935, "tool_s": 0.00019838199659716338, "harness_s": 0.00015447799523826689, "turns": 2, "prompt_tokens": 750, "completion_tokens": 39}
+{"task": 0, "requests": 2, "model_s": 2.623}
+{"task": 1, "requests": 1, "model_s": 0.369}
+{"task": 2, "requests": 2, "model_s": 0.638}
+{"task": 3, "requests": 1, "model_s": 0.258}
+{"task": 4, "requests": 2, "model_s": 0.42}
+{"task": 5, "requests": 2, "model_s": 0.624}
+{"task": 0, "requests": 2, "model_s": 0.808}
+{"task": 1, "requests": 3, "model_s": 0.683}
+{"task": 2, "requests": 2, "model_s": 0.409}
+{"task": 3, "requests": 1, "model_s": 0.174}
+{"task": 4, "requests": 1, "model_s": 0.122}
+{"task": 5, "requests": 2, "model_s": 0.607}
+{
+ "carthage_live": {
+  "tasks": 6,
+  "success": 3,
+  "wall_s": 2.69,
+  "model_s": 2.68,
+  "turns": 10,
+  "completion_tokens": 266
+ },
+ "carthage_replay_of_llama": {
+  "tasks": 6,
+  "requests": 11,
+  "model_s": 2.8
+ },
+ "llama_faoff_live": {
+  "tasks": 6,
+  "success": 2,
+  "wall_s": 7.85,
+  "model_s": 7.85,
+  "turns": 13,
+  "completion_tokens": 312
+ },
+ "llama_faon_live": {
+  "tasks": 6,
+  "success": 2,
+  "wall_s": 6.44,
+  "model_s": 6.44,
+  "turns": 11,
+  "completion_tokens": 247
+ },
+ "llama_faon_replay_of_carthage": {
+  "tasks": 6,
+  "requests": 10,
+  "model_s": 4.93
+ }
+}

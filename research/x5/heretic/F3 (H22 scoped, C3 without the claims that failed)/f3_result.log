@@ -1,0 +1,37 @@
+== gsm8k_D: jobs 1980 tokens 353981 mean prompt 504 out 179
+  serial_plain/per-job     dec   4057.7s pre  1115.3s    87.2 tok/s dec,   68.4 e2e
+  serial_P1/per-job        dec   3451.3s pre  1115.3s   102.6 tok/s dec,   77.5 e2e
+  N4/per-job               dec   1458.0s pre  1115.3s  x_plain dec  2.78 e2e  2.01 | x_P1 dec  2.37 e2e  1.77 | kv  2.1% rows  4.00 vram static   2090 live   2090 MiB
+  N4+P1/per-job            dec   1457.8s pre  1115.3s  x_plain dec  2.78 e2e  2.01 | x_P1 dec  2.37 e2e  1.77 | kv  2.1% rows  4.00 vram static   2090 live   2090 MiB
+  N8/per-job               dec   1074.0s pre  1115.3s  x_plain dec  3.78 e2e  2.36 | x_P1 dec  3.21 e2e  2.09 | kv  3.4% rows  7.99 vram static   2206 live   2204 MiB
+  N8+P1/per-job            dec   1074.0s pre  1115.3s  x_plain dec  3.78 e2e  2.36 | x_P1 dec  3.21 e2e  2.09 | kv  3.4% rows  8.00 vram static   2206 live   2204 MiB
+  N16/per-job              dec    916.1s pre  1115.3s  x_plain dec  4.43 e2e  2.55 | x_P1 dec  3.77 e2e  2.25 | kv  4.3% rows 15.92 vram static   2439 live   2420 MiB
+  N16+P1/per-job           dec    916.1s pre  1115.3s  x_plain dec  4.43 e2e  2.55 | x_P1 dec  3.77 e2e  2.25 | kv  4.3% rows 15.94 vram static   2439 live   2420 MiB
+  serial_plain/per-item    dec   4057.7s pre   124.3s    87.2 tok/s dec,   84.6 e2e
+  serial_P1/per-item       dec   3451.3s pre   124.3s   102.6 tok/s dec,   99.0 e2e
+  N4/per-item              dec   1458.0s pre   124.3s  x_plain dec  2.78 e2e  2.64 | x_P1 dec  2.37 e2e  2.26 | kv  2.1% rows  4.00 vram static   2110 live   2110 MiB
+  N4+P1/per-item           dec   1457.8s pre   124.3s  x_plain dec  2.78 e2e  2.64 | x_P1 dec  2.37 e2e  2.26 | kv  2.1% rows  4.00 vram static   2110 live   2110 MiB
+  N8/per-item              dec   1074.0s pre   124.3s  x_plain dec  3.78 e2e  3.49 | x_P1 dec  3.21 e2e  2.98 | kv  3.4% rows  7.99 vram static   2227 live   2224 MiB
+  N8+P1/per-item           dec   1074.0s pre   124.3s  x_plain dec  3.78 e2e  3.49 | x_P1 dec  3.21 e2e  2.98 | kv  3.4% rows  8.00 vram static   2227 live   2224 MiB
+  N16/per-item             dec    916.1s pre   124.3s  x_plain dec  4.43 e2e  4.02 | x_P1 dec  3.77 e2e  3.44 | kv  4.3% rows 15.92 vram static   2459 live   2440 MiB
+  N16+P1/per-item          dec    916.1s pre   124.3s  x_plain dec  4.43 e2e  4.02 | x_P1 dec  3.77 e2e  3.44 | kv  4.3% rows 15.94 vram static   2459 live   2440 MiB
+== b_trace: jobs 31 tokens 12393 mean prompt 890 out 400
+  serial_plain/per-job     dec    149.1s pre    30.8s    83.1 tok/s dec,   68.9 e2e
+  serial_P1/per-job        dec     90.7s pre    30.8s   136.6 tok/s dec,  102.0 e2e
+  N4/per-job               dec     65.8s pre    30.8s  x_plain dec  2.26 e2e  1.86 | x_P1 dec  1.38 e2e  1.26 | kv  2.8% rows  3.44 vram static   2387 live   2272 MiB
+  N4+P1/per-job            dec     58.1s pre    30.8s  x_plain dec  2.57 e2e  2.02 | x_P1 dec  1.56 e2e  1.37 | kv  2.0% rows  4.74 vram static   2387 live   2249 MiB
+  N8/per-job               dec     57.0s pre    30.8s  x_plain dec  2.62 e2e  2.05 | x_P1 dec  1.59 e2e  1.38 | kv  3.7% rows  5.29 vram static   2799 live   2400 MiB
+  N8+P1/per-job            dec     50.6s pre    30.8s  x_plain dec  2.94 e2e  2.21 | x_P1 dec  1.79 e2e  1.49 | kv  2.8% rows  8.65 vram static   2799 live   2400 MiB
+  N16/per-job              dec     56.1s pre    30.8s  x_plain dec  2.66 e2e  2.07 | x_P1 dec  1.62 e2e  1.40 | kv  4.0% rows  6.68 vram static   3624 live   2635 MiB
+  N16+P1/per-job           dec     49.9s pre    30.8s  x_plain dec  2.99 e2e  2.23 | x_P1 dec  1.82 e2e  1.51 | kv  3.0% rows 12.62 vram static   3624 live   2635 MiB
+== b_trace_indep: jobs 31 tokens 12393 mean prompt 890 out 400
+  serial_plain/per-job     dec    149.1s pre    30.8s    83.1 tok/s dec,   68.9 e2e
+  serial_P1/per-job        dec     90.7s pre    30.8s   136.6 tok/s dec,  102.0 e2e
+  N4/per-job               dec     64.4s pre    30.8s  x_plain dec  2.31 e2e  1.89 | x_P1 dec  1.41 e2e  1.28 | kv  3.1% rows  3.84 vram static   2387 live   2324 MiB
+  N4+P1/per-job            dec     62.7s pre    30.8s  x_plain dec  2.38 e2e  1.92 | x_P1 dec  1.45 e2e  1.30 | kv  3.1% rows  4.09 vram static   2387 live   2324 MiB
+  N8/per-job               dec     55.5s pre    30.8s  x_plain dec  2.69 e2e  2.08 | x_P1 dec  1.63 e2e  1.41 | kv  4.1% rows  6.87 vram static   2799 live   2635 MiB
+  N8+P1/per-job            dec     54.4s pre    30.8s  x_plain dec  2.74 e2e  2.11 | x_P1 dec  1.67 e2e  1.43 | kv  3.5% rows  7.44 vram static   2799 live   2635 MiB
+  N16/per-job              dec     52.0s pre    30.8s  x_plain dec  2.87 e2e  2.17 | x_P1 dec  1.75 e2e  1.47 | kv  5.0% rows 12.10 vram static   3624 live   2977 MiB
+  N16+P1/per-job           dec     50.8s pre    30.8s  x_plain dec  2.94 e2e  2.20 | x_P1 dec  1.79 e2e  1.49 | kv  4.7% rows 14.05 vram static   3624 live   2977 MiB
+calib w2 model {4: 255.3, 8: 355.3, 16: 425.7} measured 268.4/383.1/473.3
+prefill fit a=0.6 ms b=1.1166 ms/tok; equivalence jobs 121

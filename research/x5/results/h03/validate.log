@@ -1,0 +1,49 @@
+hwtune: carthage None: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model None) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '290b471455650c6c', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+POWER: tuned=m3-balanced EPP=performance (run: /usr/bin/python3 -m pytest -q -p no:cacheprovider tests/test_ec1v1_reuse.py)
+.................F                                                       [100%]
+=================================== FAILURES ===================================
+_______________________ test_conversations_36_turns[3b] ________________________
+
+model = (<runtime.native_dense.NativeDense object at 0x7fde267c0ec0>, Qwen2TokenizerFast(name_or_path='/home/anarchy/Dev/nvidi...51664: AddedToken("<|file_sep|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=False),
+}
+))
+
+    def test_conversations_36_turns(model):
+        """6 conversations x 6 turns of growing ChatML history (assistant turns = the fresh greedy replies): every reused
+        turn == fresh, tokens and all 65 logit vectors, for both alignments; then H03: after each turn, warm(prompt + its
+        reply tokens) and the next turn must still equal fresh while reusing at least as many rows as without warming."""
+        eng, tok = model
+        prompts = []
+        for conv in CONVS:
+            hist, row = [], []
+            for msg in conv:
+                hist.append({"role": "user", "content": msg})
+                ids = list(tok.apply_chat_template(hist, add_generation_prompt=True))
+                toks, h = fresh(eng, ids)
+                row.append((ids, toks, h))
+                reply = tok.decode([t for t in toks if t not in EOS], skip_special_tokens=True)
+                hist.append({"role": "assistant", "content": reply})
+            prompts.append(row)
+        summary = {}
+        for align in (64, 512):
+            for h03 in (False, True):
+                hits = rows = 0
+                for row in prompts:
+                    eng.set_reuse(align)
+                    prev = None
+                    for i, (ids, toks, h) in enumerate(row):
+                        k, t2, lg = eng.debug_generate(ids, STEPS)
+>                       assert (t2, hashlib.sha256(lg).hexdigest()) == (toks, h), f"align {align} h03 {h03} turn {i} (k {k})"
+E                       AssertionError: align 512 h03 False turn 4 (k 0)
+E                       assert ([32, 4916, 8...20cce05be252') == ([32, 4916, 8...2e6b2469fedf')
+E                         
+E                         At index 0 diff: [32, 4916, 821, 5944, 646, 387, 803, 75724, 304, 3654, 25283, 7707, 311, 1008, 821, 14389, 1075, 5175, 12632, 13, 5692, 525, 1045, 14740, 1380, 264, 4916, 2578, 387, 264, 2664, 5754, 1447, 16, 13, 3070, 74909, 45234, 68568, 95518, 58884, 525, 7945, 5390, 979, 498, 614, 264, 69894, 5944, 11, 1741, 438, 1034, 5942, 11, 6220, 14389, 11, 476, 40195, 26131, 13, 8886] != [32, 4916, 821, 5944, 646, 387, 803, 75724, 304, 3654, 25283, 7707, 311, 1008, 821, 14389, 1075, 5175, 12632, 13, 5692, 525, 1045, 14740, 1380, 264, 4916, 2578, 387, 264, 2664, 5754, 1447, 16...
+E                         
+E                         ...Full output truncated (2 lines hidden), use '-vv' to show
+
+tests/test_ec1v1_reuse.py:224: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_ec1v1_reuse.py::test_conversations_36_turns[3b] - Assertion...
+1 failed, 17 passed in 627.52s (0:10:27)
+EC1 v1 VALIDATION FAIL: exactness suite failed - identity NOT recorded (serving stays at 512)
+validate rc=1

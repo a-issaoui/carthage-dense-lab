@@ -660,6 +660,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         use_graphs = false;  // exact device-to-host records synchronize after each selected quantizer stage
     }
     // O19 scratch LAST and only when on: the default path keeps its exact allocation trace
+    if (x5_vatt_ && kv1_) al((void**)&x5_part_, (size_t)verify_attention_part_floats(cfg_.heads, cfg_.head_dim) * 4);
     if (o19_) al((void**)&o19_part_, (size_t)o19_part_floats(cfg_.heads, max_len_, cfg_.head_dim) * 4);
     if (o20_ && cfg_.kv_lora_rank) al((void**)&o20_scratch_, (size_t)o20_scratch_floats(max_len_) * 4);  // O20, last
     if (pair_silufuse_ && !cfg_.num_experts && cfg_.intermediate % 64 == 0) {  // U06d-3, last: one row of [I] + tickets
@@ -720,7 +721,7 @@ void Engine::release() {
                     (void*)rows_dev_, (void*)argmax_, (void*)am_pv_, (void*)am_pi_, (void*)mqa_, (void*)mq_, (void*)mkv_,
                     (void*)mc_, (void*)expert_buf_, (void*)probs_, (void*)ridx_, (void*)rw_, (void*)meta_, (void*)moe_h_,
                     (void*)moe_y_, (void*)moe_out_, (void*)moe_y16_, (void*)sg_, arena_, (void*)emb_qw_dev_,
-                    (void*)emb_sc_dev_, (void*)emb_iota_, (void*)o19_part_, (void*)o20_scratch_,
+                    (void*)emb_sc_dev_, (void*)emb_iota_, (void*)o19_part_, (void*)x5_part_, (void*)o20_scratch_,
                     (void*)qa2_, (void*)qxs2_, (void*)qasum2_, (void*)silu_cnt_, (void*)resfuse_cnt_, (void*)trw_cnt_, (void*)as1_scr_, (void*)as1_cnt_,
                     (void*)dt1_scr_, (void*)dt1_cnt_,
                     (void*)head_argmax_cnt_})

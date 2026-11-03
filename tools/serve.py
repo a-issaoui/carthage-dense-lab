@@ -7,17 +7,23 @@
 
 Binds 127.0.0.1 by default. Sampling defaults come from the model's generation_config.json (temperature / top_p;
 do_sample false = greedy); generation ends at its eos_token_id(s). X-Forwarded-For counts only from --trusted-proxy.
+VRAM admission (X5, as carthage-server): --vram-cap-mib N > VRAM_KILL_MB > the smallest cap of this GPU's
+tools/hardware_profiles > refuse to start (0 = not enforced); the device memory in use after load (device-wide:
+nvidia-smi) + --vram-reserve-mib (16) must fit the cap, else exit 2. One "serve: startup {json}" stderr line.
 """
 import argparse
 import ipaddress
 import json
+import math
 import os
 import stat
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
 
 
 def read_key(path: str) -> str:
@@ -74,6 +80,27 @@ def model_settings(model_dir: Path):
     return stop_ids, defaults
 
 
+def startup(decision, stage, reason, **kw):
+    """The one startup summary (X5, the fields of carthage-server's that apply here)."""
+    print("serve: startup " + json.dumps({"decision": decision, "stage": stage, "reason": reason, **kw}), file=sys.stderr)
+    if decision == "refused":
+        raise SystemExit(2)
+
+
+def admission_cap(flag):
+    """(cap MiB, source, gpu uuid) by carthage-server's rule; refuses (exit 2) when no cap applies."""
+    import serve_plan
+    if flag == 0:
+        return 0.0, "--vram-cap-mib 0: admission not enforced", None
+    try:
+        uuid = serve_plan.smi("uuid")
+        cap, src = serve_plan.resolve_cap(uuid, flag)
+    except (SystemExit, OSError, subprocess.SubprocessError) as e:
+        startup("refused", "cap", f"VRAM admission: {e} (pass --vram-cap-mib N, or --vram-cap-mib 0 to serve without one)")
+        raise  # unreachable: startup() exits
+    return cap, src, uuid
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model-dir", required=True, help="tokenizer.json, tokenizer_config.json, generation_config.json")
@@ -88,7 +115,14 @@ def main():
     ap.add_argument("--rate-per-minute", type=int, default=120)
     ap.add_argument("--max-tokens-cap", type=int, default=4096)
     ap.add_argument("--trusted-proxy", action="append", default=[])
+    ap.add_argument("--vram-cap-mib", type=float, help="device MiB cap (default VRAM_KILL_MB, else the hardware profile; "
+                    "0 = not enforced)")
+    ap.add_argument("--vram-reserve-mib", type=float, default=16.0)
     a = ap.parse_args()
+    if a.vram_cap_mib is not None and not (math.isfinite(a.vram_cap_mib) and a.vram_cap_mib >= 0):
+        startup("refused", "cap", "--vram-cap-mib must be a non-negative number")
+    if not (math.isfinite(a.vram_reserve_mib) and a.vram_reserve_mib >= 0):
+        startup("refused", "cap", "--vram-reserve-mib must be a non-negative number")
     if a.api_key_file and a.insecure_local:
         raise SystemExit("--api-key-file and --insecure-local exclude each other")
     if not a.api_key_file and not a.insecure_local:
@@ -114,7 +148,21 @@ def main():
     tok = NativeTokenizer(str(model_dir))
     if not tok.has_chat_template:
         print(f"serve: {model_dir} has no chat template: /v1/chat/completions will refuse requests", file=sys.stderr)
+    cap, cap_src, uuid = admission_cap(a.vram_cap_mib)  # before the load: refusing for want of a cap costs no load
     eng = NativeDense(a.cbin, max_len=a.max_len)
+    import serve_plan
+    try:
+        after = float(serve_plan.smi("memory.used"))
+    except (SystemExit, OSError, ValueError, subprocess.SubprocessError) as e:
+        startup("refused", "post-load", f"VRAM admission: cannot read the device memory in use ({e})", gpu_uuid=uuid,
+                cap_mib=cap, cap_source=cap_src)
+        raise  # unreachable: startup() exits
+    summary = {"gpu_uuid": uuid, "cap_mib": cap, "cap_source": cap_src, "max_len": a.max_len,
+               "device_after_load_mib": after, "reserve_mib": a.vram_reserve_mib}
+    if cap > 0 and after + a.vram_reserve_mib > cap:
+        startup("refused", "post-load", f"VRAM admission refused: {after:.0f} MiB in use after load + "
+                f"{a.vram_reserve_mib:g} MiB reserve > the {cap:g} MiB cap (lower --max-len, or raise the cap)", **summary)
+    startup("serving", "post-load", None, **summary)
     cfg = ServerConfig(model_id=a.model_id or model_dir.name, api_key=key, stop_ids=stop_ids, defaults=defaults,
                        max_tokens_cap=a.max_tokens_cap, max_queue=a.max_queue, rate_per_minute=a.rate_per_minute,
                        trusted_proxies=tuple(a.trusted_proxy))
