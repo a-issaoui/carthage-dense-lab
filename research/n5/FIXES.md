@@ -1,0 +1,101 @@
+# Every open issue, with its planned fix (register, 2026-11-03)
+The user (2026-11-03): "don't miss any small issue, plan their fixes all". This file is the one register of what is
+known and not yet fixed. It collects:
+- the N5.1 audit findings (README.md, F1-F9);
+- the issues recorded in the notes of research/n5/dispatch.json entries;
+- the N1 / N5-Q gaps (research/n1/PLAN.md, QUALITY.md);
+- the harness and process bugs I hit.
+
+An item leaves the register only with its evidence: a test, a measurement, or a stated decision. Every engine change
+follows the fundamental rule (CLAUDE.md): predict [calc] first, update dispatch.json and the VRAM model, trace, then
+compare.
+
+Columns:
+- **tier:** the numerics tier: byte_identical / reassociation / precision / none (no engine numerics).
+- **size:** S <= 1 h, M <= 1 day, L > 1 day.
+- **gates:** what must pass before the fix ships (default on).
+
+## A. Engine performance (ordered by measured or predicted value)
+
+| # | issue | planned fix | prediction | tier | gates | size |
+|---|---|---|---|---|---|---|
+| A1 | **F2: fp16 one-row decode reads the KV G times** (AS1 / kv1_quant, one block per query head). Measured: KV slope 0.56·G of the single read. Decode loses to llama.cpp from 16k (3B) / 32k (1.5B). | Step 0: CARTHAGE_O19=1 measured at 8k-32k (N1 queue 06, running). Then the grouped one-row reader, default on for fp16 at positions >= 1,024: DT1's fp16 variant wired into the dense loop, or O19 fused with the o-proj quantiser, whichever step 0 favours. | [calc] 32k decode 56-93 tok/s (1.5B; now 42.5), 39-60 (3B; now 24.3). Intercept +2-3% if unfused. | reassociation | long-context decode NLL (long_nll.py, 16k / 32k, upper bound < +0.05); GSM8K A / B admissible; A3 lands with it so speculation stays exact | M |
+| A2 | **F3: fp16 verify / multi-row passes read each KV row G·M times.** No DT1R / O18b analogue on the fp16 cache. Verify cost limits lookup speculation. | Grouped verify rows (DT1R's pattern), each row bit-identical to A1's one-row kernel. | [calc] verify attention bytes / G; at 16 rows and 32k, attention ~6x less DRAM. Measure lookup tok/s on the code prompts. | byte_identical to A1 | long_gates.py (spec == plain at 16k / 32k); test_dense_lookup.py | M |
+| A3 | **Prefill at 32k is 2.2x its [calc] floor** (1.5B 66 s vs ~30 s; 9.2e13 FLOPs). Unexplained: a model bug by the rule. | ncu on PA2 at 16k / 32k: achieved FLOP/s, occupancy, smem / register limits. Then the explanation, or a tile change. | First a measurement, no prediction of gain. | reassociation if the tile changes | PA2's gates (LM NLL A / B, GSM8K) | S (trace), M (fix) |
+| A4 | **F1: 7B prefill attention always PA1** (engine_bpts.cu:1003). PA2's plain variant accepts G = 7 since N1. | Route the 7B prefill through PA2 for M > 16. | [calc] from the 1.5B A/B: 0.45x attention time at 8k; 7B 9,900-token prefill 66 s -> ~40 s if attention is ~60% of it (to verify with nsys first). | reassociation | 7B quality gate; K3 == K0; the 7B suite | M |
+| A5 | **F7: host-side embedding off for dense models.** Exact. | Enable it for the dense engine (as the 7B), measure decode cost (one row per token over PCIe). | [calc] frees 233 MB (1.5B) / 311 MB (3B), ~8k more fp16 KV positions on the 3B; decode cost one 4-6 KB copy per token (~10 us). | byte_identical | identity test (logits sha, greedy tokens); VRAM admission measures it | S |
+| A6 | **F4: 0.6B LM head idles half of each GEMV block** (W4 g256, K = 1,024: 4 groups for 8 k-slice warps; qlinear.cu:491). The head is ~24% of the bytes per token. | KS = 4 instantiation for K / group = 4. | [estimate] head GEMV 0.6-0.8x its time, 0.6B decode +5-10%. | byte_identical except -0.0 + 0.0 -> +0.0 (argmax-neutral) | logits bit-compare excluding signed zero; greedy tokens identical; A/B paired | S |
+| A7 | **F8: narrow multi-row GEMVs under-occupied** (the 2-blocks-per-SM rule only at M <= 2; the 1.5B / 3B v projection at 3-16 rows runs 4 blocks on 14 SMs). | Extend the occupancy rule to M <= 16 for narrow N. | [calc] v / k projection time ~0.3-0.5x at 3-16 rows; verify pass a few %. | byte_identical (launch shape) | logits bit-identical; A/B | S |
+| A8 | **F5: dense CUDA graphs stop at 8 rows** (GRAPH_MAX_ROWS): lookup / prediction verify of 9-16 rows, K = 8 drafts and 9-16 slots run eagerly (ROADMAP S5(b)). | Capture 9-16 row classes (lazy, VRAM-bounded like the draft graphs). | [estimate] per-pass launch overhead ~0.3-0.6 ms saved on 9-16 row passes. | byte_identical | graph == eager bit-identity tests; VRAM model entry | M |
+| A9 | **F6: 7B O18b verify sharing only up to 4 rows of one slot**; the batched draft uses the old per-head kernel (337 us / layer at 3k); multi-slot rounds copy full logits to the host. | Extend O18b to 8 rows and across slots; argmax on the device for multi-slot rounds. | [calc] per-round copy 2 slots x 152k x 2 B = 0.6 MB -> 8 B; to be traced first. | byte_identical (O18b) | K3 == K0; batched == solo | L |
+| A10 | **O19 is not fused with the o-proj quantiser** (oq_done stays false), so opting in costs one launch + quantiser per layer. | Folded into A1 (the fused variant). | - | - | - | - |
+| A11 | **A duplicate long-context graph:** with as1_ on, a model AS1 refuses (D != 128, window, softcap) still captures a second, identical long-rows graph (dispatch graph.long_rows_key). | Key the graph class on "a long-rows kernel will run", not on as1_. | [calc] one graph's memory (a few MiB) and its capture time saved on those models. | byte_identical | graph tests; dispatch.json updated | S |
+| A12 | **KV8 one-row decode for G in {3, 5}** has no DT1 instantiation (3.6x slower than DT1 at 4K). No shipped model; Llama-3.2-3B-like shapes. | Instantiate DT1 for G = 3 / 5 when such a family is added (N4). | - | reassociation (DT1) | DT1's tests at that G | S (with N4) |
+| A13 | **fp16 DT1 never measured at G = 6 / 8** (only G = 2, where it ties AS1). | Part of A1 step 0: test_dt1_ref kernel bench at 12 / 2 and 16 / 2. | - | - | - | S |
+
+## B. Correctness guards and silent slow paths
+
+| # | issue | planned fix | tier | gates | size |
+|---|---|---|---|---|---|
+| B1 | **A W8 linear with N % 4 != 0 silently takes the ~1.9x slower GEMM**: the loader enforces N % 4 only for W4 / W5 / W6 (engine_load.cu:266-271). None shipped. | Refuse at load, or route it explicitly and log once; a test with a tiny artifact. | none | a loader test | S |
+| B2 | **A configured fusion that never runs:** the 0.6B QUALITY artifact sets PAIR_SILUFUSE, but `!L.down.qh` refuses mlp.down.resfuse in all 28 layers (W6 down). | Remove the no-op flag from the production config, or print the refusal at startup like TRW1. A test that every production flag is reachable for its artifact. | none | a config test | S |
+| B3 | **NQ1 is reachable only with CARTHAGE_NQ_ILV=0** (the same refusal predicate as ILV). | Record it as an ILV fallback, or remove it; a decision with a dispatch.json update. | none | dispatch tests | S |
+| B4 | **The library-only dense draft model is refused past its stored rows:** it loads at the target's max_len under the same CARTHAGE_ROPE_TABLE, whose head dim differs (0.5B: 64, 1.5B / 3B: 128). An explicit refusal. | CARTHAGE_ROPE_TABLE accepts a list; each engine takes the one file that extends its own table (header dims + bit-identical stored rows), and the existing refusals apply when none does. | byte_identical | tests/test_dense_rope_sidecar.py with two sidecars; a draft at 16k | S |
+| B5 | **rope.trw1 only for S == 1**: verify / prefill rows on the 0.6B use the separate writer. No fusion cleared the +1% gate on the 1.5B / 3B. | No change. Recorded as measured-negative in dispatch.json; reopen only with a new hypothesis. | - | - | - |
+
+## C. Evidence gaps (claims whose test is missing)
+
+| # | issue | planned fix | size |
+|---|---|---|---|
+| C1 | native/capi_dense.cpp:210 cites tests/test_dense_draft.py, which is not in the repo (the dense draft model is Python-API only). | Write it: draft speculation == plain greedy on the S6 prompts (K = 2 / 4 / 8), with the 0.5B draft for Qwen2.5-1.5B; at 16k once B4 lands. | S |
+| C2 | kernels/carthage_attention.cu:512 cites tests/test_o18b_ref, which is not in the repo (O18b is default on in the 7B; K3 == K0 covers it end to end). | A kernel reference test: O18b rows vs per-row decode, bit-identical, at 2 / 3 / 4 rows and 1k / 4k / 10k positions. | S |
+| C3 | The TRI1 test covers only the 0.6B shape. | Add the 1.5B / 3B / 7B shapes to its parametrization. | S |
+| C4 | 0.6B beyond its stored rows was tested only to position 16,383, not its native 40,960. fp16 KV is 112 KiB / position (4.4 GiB at 40,960); KV8V (int8 V, fp16 K) is 84 KiB (3.3 GiB), which does not fit under 3,400 MiB with the weights. | N1 item: 0.6B at its largest admitted max_len with KV8V. Fit [calc]: ~32k with KV8V, ~36k with A5's host embedding too (frees 311 MB). 40,960 would need a cheaper K, and full KV8 failed GSM8K: recorded as a limit, not planned. The admission check measures the real fit; then identity, long_gates.py, a speed row. | M |
+| C5 | Coverage does not model host CPU time inside the listed stages, clocks or thermals (README coverage note). | N5.2: host-stage spans from the tracer, clocks / temperature in every trace record. | M |
+
+## D. Models (N5) and their open bugs
+
+| # | issue | planned fix | size |
+|---|---|---|---|
+| D1 | **Quality model over-predicts the r52d (6-bit) family** by 1.4-4.8 mnats (max +24%). Hypothesis: the NLL is not linear in e across W4 and W6 error scales. | Test the hypothesis before changing anything: fit on a W6 artifact and predict W4, and the reverse; if the sensitivities differ by > 15%, a scale-dependent term (s(e) = s0 (1 + a e)) fitted on two artifacts, validated on the rest. | S |
+| D2 | The gptq-w4 validation outlier: its reference was the rotated model's (my bug). | Queue 07 (staged): its own unrotated reference; the prediction is written in gpu_queue07.sh. | S |
+| D3 | The flip model's spread s is measured, not predicted. | Link s to level 1's E (a fit of gap_noise_sd against sum s_role E_role over the 17 artifacts, out-of-sample by leave-one-out). | S |
+| D4 | The quality model covers Qwen3-0.6B only: cbin_sim does not emulate Qwen2.5 (biases, untied head). | Extend cbin_sim to Qwen2.5, validate on the 1.5B's artifacts (m0, m0h8, w4g64-v8). | M |
+| D5 | **N5.2 cost model** not built: costs exist only as hand roofline estimates. | Cost annotations (bytes, FLOPs, launches) on every dispatch.json entry, from the tools/ir nodes; calibrated by nsys / ncu; predicted vs measured per kernel. | L |
+| D6 | **N5.3:** validation and ranking of the findings by the cost model. | After D5: predict every A item's gain, rank, and compare with each A/B as it lands. | M |
+| D7 | Decode 8k runs at ~70% of the bandwidth ceiling (1.5B). Unexplained remainder. | Part of D5: per-kernel bytes vs time at 8k. | - |
+
+## E. Harness, scripts and docs
+
+| # | issue | planned fix | size |
+|---|---|---|---|
+| E1 | bench/baselines/run.py keys run directories by workload type ("wlong"), not its length: the 16k / 32k rows collided with the 8k tags and were refused (worked around with length tags). | Key by the full workload string (wlong:16384); a harness test. Old directories keep their paths. | S |
+| E2 | A chained queue's output redirect pointed into a directory the queue itself creates, so queue 03 did not start (lost ~0 GPU time, found at once). | Every queue creates its results directory on its first line and is started with its log inside an existing directory; a lint check over research/*/gpu_queue*.sh. | S |
+| E3 | research/n5/README.md says tests/test_dispatch_table.py has 139 cases; it has 181. | Fix the number, or say "every entry" instead of a count. | S |
+| E4 | hwtune prints "no tuning entry for carthage (model qwen2.5-1.5b-m0)" in the long runs: the dense Qwen2.5 artifacts run on L0 OpenMP defaults. | Check whether OpenMP matters for the dense GPU engine (it runs the tokenizer and the host loop); add entries, or silence the note for GPU-only paths. | S |
+| E5 | The N5 code (quality_model.py, quality_validate.py, the dispatch tests) merged without its Codex review (N1's code had two rounds). | Codex review running (research/n5/results/codex_n5_review.txt); findings reproduced, then fixed with tests. Max 2 rounds. | S |
+| E6 | release gate "check" rows are recorded with "+dirty" when a queue log is modified during the run (gated.json, cdc8885+dirty). | Ignore research/*/results/ and reports/ in the dirty test, or record which files were dirty. | S |
+
+## F. Awaiting the user
+- **F1. GSM8K gate design** (QUALITY.md level 3): the -3-point rule on 100 items gives ~26% false fails and ~67% false
+  passes for recipe changes. The proposal is to judge recipe changes on A + B + C with a CI. The declared gates are
+  unchanged until the user decides.
+
+## Order
+1. **Running:** N1 queue 06 (A1 step 0), N5 queue 07 (D2), Codex N5 (E5).
+2. **Small items, one batch, one branch** (research/n6-fixes):
+   - E1-E4, E6;
+   - B1-B4;
+   - C1-C3;
+   - A11;
+   - D1 / D3 (CPU only).
+   Each one is tested; the GPU runs go through one queue.
+3. **Then by value:**
+   - A1 + A2 together, so speculation stays exact;
+   - A5 (frees VRAM for N1 contexts);
+   - A6, A7;
+   - A3 (trace first);
+   - A4 (7B);
+   - C4 (0.6B at 40k);
+   - A8, A9.
+4. **N5.2 / N5.3** (D5, D6, D7, C5) are built alongside, per the fundamental rule: each A item adds its cost entries.
