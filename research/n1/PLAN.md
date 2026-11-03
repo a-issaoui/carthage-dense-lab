@@ -66,21 +66,46 @@ corpus). A broken extension past 8,192 would raise the NLL.
 Both sets are admissible under the declared rule. research/n5/QUALITY.md shows that ~5% of the items flip between the
 arms, which is what a pure reassociation looks like. **PA2 stays the default for G = 6.**
 
-## 4. Speed against llama.cpp at long context (queue 02 for 8k; queue 02b for 16k / 32k, measured)
-1.5B, 8,192-token prompt, 128 greedy tokens, 3 runs, 3,400 MiB cap:
+## 4. Speed against llama.cpp at long context (queues 02 / 02b, measured)
+128 greedy tokens after the prompt, 3 runs each (medians), 3,400 MiB cap, bench/baselines/run.py wlong:N. llama.cpp is
+Q4_K_M at its best setting here (fa on; fa off and -ub 2048 are slower or equal). Peak = total device MiB.
 
-| engine | TTFT median | decode median |
-|---|---:|---:|
-| Carthage M0 | 7.09 s | 99.7 tok/s |
-| llama.cpp Q4_K_M, fa on | 30.33 s | 77.0 tok/s |
-| llama.cpp Q4_K_M, fa on, -ub 2048 | 29.72 s | 76.4 tok/s |
+| model | prompt | Carthage TTFT | llama.cpp TTFT | Carthage decode | llama.cpp decode | Carthage / llama.cpp peak |
+|---|---:|---:|---:|---:|---:|---:|
+| 1.5B | 8,192 | 7.09 s | 30.33 s | 99.7 tok/s | 77.0 tok/s | 1,524 / 1,320 |
+| 1.5B | 16,384 | 20.78 s | 86.33 s | 69.0 tok/s | 61.1 tok/s | 1,752 / 1,552 |
+| 1.5B | 32,000 | 66.39 s | 263.36 s | 42.5 tok/s | **44.4** tok/s | 2,092 / 1,994 |
+| 3B | 8,192 | 13.07 s | 54.66 s | 56.3 tok/s | 48.2 tok/s | 2,540 / 2,304 |
+| 3B | 16,384 | 37.31 s | 141.97 s | 39.1 tok/s | **40.9** tok/s | 2,832 / 2,600 |
+| 3B | 32,000 | 113.83 s | 399.06 s | 24.3 tok/s | **30.8** tok/s | 3,268 / 3,164 |
 
-- **Model check [calc]:** the decode ceiling at 8k is ~140 tok/s (KV 224 MiB + ~1 GB of weights per token at ~170
-  GB/s). Carthage is at ~70% of it.
-- **The opponent:** llama.cpp's 270 tok/s prefill is low; the GTX 1650 has no tensor cores, so its flash attention is
-  re-screened OFF in queue 02b.
+- **TTFT:** Carthage is 3.5-4.3x faster at every length; end to end (TTFT + 128 tokens) it wins every row.
+- **Decode:** Carthage wins at 8k and loses from 16k (3B) / 32k (1.5B): -4%, -4%, -21%. Not done: the goal is every
+  axis.
+- **llama.cpp with flash attention off** (the GTX 1650 has no tensor cores, so it was re-screened): equal TTFT, decode
+  2-3x slower (1.5B 42.3 / 26.4 / 15.1 tok/s at 8k / 16k / 32k), and the 3B at 32k does not fit: out of memory
+  allocating its 1,092 MiB compute buffer.
+- **Model check (the fundamental rule).** Decode time per token is linear in the context: fit residuals <= 0.18 ms.
+  - The fit [measured]: Carthage 1.5B 5.30 ms + 0.568 ms per 1k positions, 3B 9.62 + 0.982; llama.cpp 1.5B 9.76 +
+    0.399, 3B 16.57 + 0.493.
+  - The prediction [calc] was each KV byte read once at ~170 GB/s: 0.169 (1.5B) / 0.217 (3B) ms per 1k positions. It
+    is off by 3.37x and 4.53x, a model bug.
+  - The explanation: 3.37 / 6 = 0.562 and 4.53 / 8 = 0.566. The excess is proportional to G (query heads per KV head)
+    with one constant: the fp16 one-row decode kernels (kv1_quant, AS1) run one block per query head and re-read the
+    group's KV G times (audit finding 2, research/n5/README.md). About 44% of the re-reads hit the 1 MB L2. llama.cpp
+    reads each KV row ~2.3x, independent of G.
+  - **The fix and its prediction [calc]:** a grouped fp16 reader (DT1's pattern, which exists only for the int8 cache)
+    sets the slope to 1.0-2.3x the single read. That gives 32k decode of 56-93 tok/s on the 1.5B and 39-60 on the 3B,
+    against llama.cpp's 44.4 and 30.8. Tier: reassociation (DT1's header), so it needs the long-context decode NLL gate
+    and grouped verify rows for exact speculation (finding 3). This is the next engine item after the merge.
 - **A harness bug of mine:** bench/baselines/run.py keys results by workload type, not length, so queue 02's 16k / 32k
   rows collided with the 8k tags and were refused. Queue 02b uses length-specific tags.
+
+## 4b. Long-context exactness and retrieval (queue 05, gates declared in research/n1/long_gates.py)
+Pending.
+- **Known gap:** the library-only dense draft model (cdense_set_draft, not served) loads at the target's max_len
+  under the same CARTHAGE_ROPE_TABLE, so a draft with another head dimension is refused past its stored rows (explicitly,
+  "not an extension"). It is not a served path; it is recorded for N3.
 
 ## 5. Review
 - **Codex round 1** (research/n1/results/codex_n1_review.txt): two findings in tools/rope_extend.py, both fixed with
