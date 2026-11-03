@@ -1761,7 +1761,7 @@
    "fallback": null,
    "numerics": "byte_identical",
    "numerics_vs": "decode_attention_kernel M > 1 path",
-   "numerics_evidence": "kernels/carthage_attention.cu:508-513 (tests/test_o18b_ref)",
+   "numerics_evidence": "kernels/carthage_attention.cu:508-513; native/test_o18b_ref.cu: 0 / 216 cases differ (vs the M-row fallback and one-row decodes; N5 C2)",
    "shipped": {
     "qwen3-0.6b": "n/a (dense engine never calls it)",
     "qwen2.5-1.5b": "n/a",
@@ -6164,7 +6164,7 @@
    "fallback": "bpts.verify.attention.decode",
    "numerics": "byte_identical",
    "numerics_vs": "bpts.verify.attention.decode",
-   "numerics_evidence": "carthage_attention.cu:509-512 comment cites tests/test_o18b_ref, which is NOT in this repo (unverified here)",
+   "numerics_evidence": "native/test_o18b_ref.cu: rows vs the M-row fallback and vs one-row decodes, 0 / 216 cases differ (D 64 / 128, 2-4 rows, 1K-10K; N5 C2)",
    "shipped": {
     "qwen3-0.6b": "n/a",
     "qwen2.5-1.5b": "n/a",

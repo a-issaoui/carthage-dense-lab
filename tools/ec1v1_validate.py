@@ -37,6 +37,11 @@ def stamps() -> list:
 
 
 def main() -> None:
+    sys.path.insert(0, str(ROOT / "tools"))
+    import src_stamp
+    ok, msg = src_stamp.check(SERVER)  # N5 E8: a stale server would be validated under its own (stale) hash
+    if not ok:
+        sys.exit(f"EC1 v1 VALIDATION REFUSED: {SERVER.name}: {msg} - rebuild it with make; identity NOT recorded")
     before, files = identity(), stamps()
     r = subprocess.run([sys.executable, str(ROOT / "tools/measuring_lock.py"), "run", "--", sys.executable, "-m", "pytest",
                         "-q", "-p", "no:cacheprovider", *SUITES], cwd=ROOT)
