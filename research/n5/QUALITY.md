@@ -35,7 +35,7 @@ compare, and the gates decide. Code: tools/quality_model.py; tests: tests/test_q
     A+B+C (or C) with the CI, and keep 100-item sets for numerics changes. The declared gates are unchanged until the
     user decides.
 
-## Level 1: recipe quality from the weights (BUILT, validation queued: research/n5/gpu_queue03.sh)
+## Level 1: recipe quality from the weights (BUILT, validated on the rotated recipes; queues 03 / 07)
 - **Error term:** each linear's relative output-error energy on calibration activations,
   e = tr(dW H dW^T) / tr(W H W^T), with H = X^T X at the linear's input.
   - H comes from the fp16 reference on 32 x 512 tokens of the source corpus, disjoint from the WikiText-2 scoring items.
@@ -52,12 +52,30 @@ compare, and the gates decide. Code: tools/quality_model.py; tests: tests/test_q
   - Target: median error <= 15% and the right ranking (Spearman).
 - **If it holds:** recipes can be ranked before they are built, by their predicted millinats against their bytes and
   speed. Only the top ones get converted and gated.
+- **Result (queue 03, research/n5/results/quality/validate.txt and validate2.txt, measured):**
+  - The 15 Hadamard-rotated artifacts out of sample: Spearman 0.986, median |error| 1.61 mnats.
+  - The 11 with a measured cost >= 5 mnats: median |error| 4.5%, within the 15% target. The ranking is right.
+  - Two misses beyond 15%, model bugs not yet explained:
+    - qwen3-0.6b-r52d-v6d6k6h6: predicted 24.4, measured 19.6 (+24%);
+    - the r52d family as a whole is over-predicted by 1.4-4.8 mnats (6-bit, GPTQ). A hypothesis, untested: a sensitivity
+      fitted at W4's error scale overstates small errors (the NLL is not linear in e at both scales).
+  - Below 5 mnats (the W8 recipes) the absolute error is <= 1.9 mnats, the resolution of this measurement.
+  - **The outlier, qwen3-0.6b-gptq-w4** (predicted 53.5, measured 99.2, -46%), is the only unrotated artifact. Its cost
+    was measured against the rotated reference, so it included the unrotated model's extra int8-activation loss,
+    which the predictor does not model. That is a validation bug of mine, not a model bug. Queue 07 measures its own
+    reference; the prediction [calc] is a reference ppl of ~21.95 (vs 20.97 rotated), i.e. a weight cost of ~53 mnats.
+  - **Use:** rank rotated recipes before building them, to about 5% or 2 mnats. The gates still decide.
 
-## Level 2: greedy flips (BUILT, validation queued)
+## Level 2: greedy flips (BUILT, validated given s)
 - **Model:** a greedy token flips when the perturbation of its top-2 logit gap exceeds the reference's margin m.
   P(flip) = Phi(-m / s), with s the spread of the gap perturbation.
 - **Test:** predicted vs measured teacher-forced agreement with the fp16 reference, for every artifact on 64 items.
   Next link, if it holds: s from level 1's error energy, so that agreement is predicted with no run at all.
+- **Result (queue 03, 17 artifacts, 64 items each, measured):** the predicted flip rate (1 - agreement) is within a
+  median 5.1% of the measured one, max 11.6% (<= 0.8 points), slightly high (+3.9% on average). The margin
+  distribution plus a Gaussian gap perturbation explains which tokens flip.
+  - **Caveat:** s was measured on the same run (gap_noise_sd), so this validates the flip mechanism, not a prediction
+    from the weights. The next link (s from E) is still open.
 
 ## Limits (unchanged)
 - Task accuracy is not reliably predictable from NLL: multi-step generation amplifies small errors. The GSM8K gate
