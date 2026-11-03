@@ -90,14 +90,34 @@ Q4_K_M at its best setting here (fa on; fa off and -ub 2048 are slower or equal)
     0.399, 3B 16.57 + 0.493.
   - The prediction [calc] was each KV byte read once at ~170 GB/s: 0.169 (1.5B) / 0.217 (3B) ms per 1k positions. It
     is off by 3.37x and 4.53x, a model bug.
-  - The explanation: 3.37 / 6 = 0.562 and 4.53 / 8 = 0.566. The excess is proportional to G (query heads per KV head)
-    with one constant: the fp16 one-row decode kernels (kv1_quant, AS1) run one block per query head and re-read the
-    group's KV G times (audit finding 2, research/n5/README.md). About 44% of the re-reads hit the 1 MB L2. llama.cpp
-    reads each KV row ~2.3x, independent of G.
-  - **The fix and its prediction [calc]:** a grouped fp16 reader (DT1's pattern, which exists only for the int8 cache)
-    sets the slope to 1.0-2.3x the single read. That gives 32k decode of 56-93 tok/s on the 1.5B and 39-60 on the 3B,
-    against llama.cpp's 44.4 and 30.8. Tier: reassociation (DT1's header), so it needs the long-context decode NLL gate
-    and grouped verify rows for exact speculation (finding 3). This is the next engine item after the merge.
+  - **The first explanation was wrong, and queue 06 refuted it.** It said the excess (0.562 G, 0.566 G) was the fp16
+    one-row kernels re-reading the group's KV G times from DRAM, about 44% of the re-reads hitting L2.
+  - **Queue 06 [measured], CARTHAGE_O19=1:** the grouped reader loads each K / V row once per KV head and computes all
+    G heads from registers. Same binary and harness, 3 runs each; the runs agree to ~0.1%. Some CPU work of mine
+    overlapped these rows, but the spread shows no effect.
+
+    | model | prompt | default decode | O19 decode | ratio |
+    |---|---:|---:|---:|---:|
+    | 1.5B | 8,192 | 99.7 | 111.8 | 1.12 |
+    | 1.5B | 16,384 | 69.0 | 81.5 | 1.18 |
+    | 1.5B | 32,000 | 42.5 | 53.0 | 1.25 |
+    | 3B | 8,192 | 56.3 | 60.8 | 1.08 |
+    | 3B | 16,384 | 39.1 | 45.3 | 1.16 |
+    | 3B | 32,000 | 24.3 | 30.4 | 1.25 |
+
+  - **The fit:** O19's slope is 0.418 (1.5B) / 0.694 (3B) ms per 1k positions = 0.413 G / 0.400 G times the
+    single-read cost. It still scales with G although each byte is loaded once.
+  - **Against the prediction:** 56-93 / 39-60 tok/s at 32k were predicted [calc]; 53.0 / 30.4 were measured. A model
+    bug by the rule: the G-proportional cost is not mainly DRAM traffic.
+  - **The new hypothesis:** per-(row, head) work makes both kernels issue- or latency-bound: a 5-step warp-shuffle
+    reduction and two exps per row per head (o19_part_kernel: one warp per row, G dot products reduced across 32
+    lanes). llama.cpp's slope (~2.3x, the same at G = 6 and 8) fits a tiled kernel without per-row reductions.
+  - **Test (queue 08):** ncu on decode_attention_as1_quant_kernel and o19_part_kernel at 32k. The prediction is in
+    the script.
+  - **Consequence for the fix (A1, research/n5/FIXES.md):** grouping the loads is not enough. The kernel must take
+    per-row reductions off the critical path, with K / V tiles in shared memory and QK^T / PV as plain FMAs per
+    (head, row). O19 as it stands already beats llama.cpp at 32k on the 1.5B (53.0 vs 44.4), not on the 3B (30.4 vs
+    30.8). It is tier 2 and not yet gated.
 - **A harness bug of mine:** bench/baselines/run.py keys results by workload type, not length, so queue 02's 16k / 32k
   rows collided with the 8k tags and were refused. Queue 02b uses length-specific tags.
 
