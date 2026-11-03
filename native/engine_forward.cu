@@ -607,7 +607,10 @@ bool Engine::graph_eligible(int S, bool last_only) const {
 
 cudaGraphExec_t Engine::graph_for(int S) {
     // O19 / O20: the attention kernel depends on the context length class -> one graph per (rows, long-context)
-    const int key = 2 * S + ((o19_ || o20_ || as1_ || (kv8_ && dt1_)) && long_rows_ ? 1 : 0);
+    // N5 A11: AS1 refuses head_dim != 128 and softcap models outright (byte-identical to kv1_quant either way), so as1_
+    // alone captures no second, identical long-context graph for them
+    const bool as1_long = as1_ && cfg_.head_dim == 128 && cfg_.attn_softcap == 0.f;
+    const int key = 2 * S + ((o19_ || o20_ || as1_long || (kv8_ && dt1_)) && long_rows_ ? 1 : 0);
     auto it = graphs_.find(key);
     if (it == graphs_.end()) {  // capture once per key; kernels read rows from device buffers
         cudaGraph_t g;

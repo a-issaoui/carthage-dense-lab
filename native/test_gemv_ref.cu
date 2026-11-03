@@ -194,9 +194,12 @@ static int run_case(std::mt19937& rng, int bits, int M, int N, int K, int G, boo
     return bad;
 }
 
-// TRI1 (W8 V) and TRI2 (W4 V) must reproduce the exact fp16 buffers from a separate Q/K pair plus V launch.
-static int tri_vs_separate(std::mt19937& rng) {
-    constexpr int M = 1, K = 1024, G = 64, N1 = 2048, N2 = 1024, N3 = 1024;
+// TRI1 (W8 V) and TRI2 (W4 V) must reproduce the exact fp16 buffers from a separate Q/K pair plus V launch, at the
+// q / k / v shapes of Qwen3-0.6B, Qwen2.5-1.5B and Qwen2.5-3B (N5 C3: the 0.6B shape only before).
+struct TriShape { int K, N1, N2, N3; };
+static int tri_vs_separate(std::mt19937& rng, TriShape sh) {
+    constexpr int M = 1, G = 64;
+    const int K = sh.K, N1 = sh.N1, N2 = sh.N2, N3 = sh.N3;
     const int kwords = K / 4, nch = K / QC;
     std::uniform_int_distribution<int> i8(-127, 127);
     std::uniform_real_distribution<float> uf(0.001f, 0.02f);
@@ -250,7 +253,7 @@ static int tri_vs_separate(std::mt19937& rng) {
         free_mat(q); free_mat(k); free_mat(v);
     }
     for (void* p : {(void*)da, (void*)das, (void*)dxs}) cudaFree(p);
-    printf("TRI1/TRI2 fused vs separate: %d / 2 cases differ\n", bad);
+    printf("TRI1/TRI2 fused vs separate at K %d, N %d / %d / %d: %d / 2 cases differ\n", K, N1, N2, N3, bad);
     return bad;
 }
 
@@ -522,7 +525,12 @@ int main() {
                         bad_cases += bad > 0;
                     }
     // TRI1 / TRI2 run only on the default GEMV=2 path (launch_qlinear_tri refuses others; the engine then launches separately)
-    if (!(gv && std::atoi(gv) != 2) && tri_vs_separate(rng)) return 8;
+    if (!(gv && std::atoi(gv) != 2)) {
+        int tri_bad = 0;
+        for (TriShape sh : {TriShape{1024, 2048, 1024, 1024}, TriShape{1536, 1536, 256, 256}, TriShape{2048, 2048, 256, 256}})
+            tri_bad += tri_vs_separate(rng, sh);
+        if (tri_bad) return 8;
+    }
     // the pair must refuse what it cannot run as one launch (Codex M1 #2): different K, bits or group
     if (launch_qlinear_pair(4, 4, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 64, nullptr,
                             nullptr, nullptr, nullptr, nullptr, 64, 1, 1024, 2048, 128, 128, 0) ||

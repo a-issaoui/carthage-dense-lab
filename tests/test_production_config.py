@@ -55,3 +55,25 @@ def test_variant_gpu_names_do_not_match(monkeypatch):
     import runtime.production_config as pc
     monkeypatch.setattr(pc, "current_gpu", lambda: ("NVIDIA GeForce GTX 1650 Ti", "7.5"))
     assert accepted_environment(QWEN3_06B_ACCEPTED_ARTIFACT) == {}
+
+
+def test_no_configured_fusion_is_refused_by_its_artifact():
+    # N5 B2: the quality artifact carried CARTHAGE_D_RESFUSE although its W5 / W6 down projections refuse it (`!L.down.qh`)
+    import json
+    import struct
+    from pathlib import Path
+
+    from runtime.production_config import ARTIFACT_CONFIGS
+    root = Path(__file__).resolve().parents[1] / "models/cbin"
+    checked = 0
+    for cfg in ARTIFACT_CONFIGS.values():
+        path = root / cfg["name"]
+        assert path.exists(), f"missing {path}"  # fail, not skip (ROADMAP V7)
+        with open(path, "rb") as f:
+            f.read(8)
+            h = json.loads(f.read(struct.unpack("<Q", f.read(8))[0]))
+        down = [v["bits"] for k, v in h["linears"].items() if k.endswith(".down")]
+        if all(b in (5, 6) for b in down):
+            assert "CARTHAGE_D_RESFUSE" not in cfg["env"], cfg["name"]
+            checked += 1
+    assert checked >= 1
