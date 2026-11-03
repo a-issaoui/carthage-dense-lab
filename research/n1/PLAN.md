@@ -20,7 +20,7 @@ Codex review, the full suite on the exact tree before merging.
   coherent text to position 32,767 (1.5B, 3B) / 16,383 (0.6B).
 - **Tests:** tests/test_rope_extend.py (CPU, 6), tests/test_dense_rope_sidecar.py (GPU).
 
-## 2. Long prompts were slow on the 1.5B: PA2 for G = 6 (BUILT, gates running)
+## 2. Long prompts were slow on the 1.5B: PA2 for G = 6 (BUILT, gates passed)
 - **Found:** a 16k prompt took 55 s on the 1.5B and 36.5 s on the twice larger 3B. nsys: 88% in PA1
   (prefill_attention_kv1_kernel). PA2 (the tiled flash prefill, default on) required 64 % G == 0; the 1.5B has G = 12 / 2
   = 6.
@@ -101,8 +101,16 @@ Q4_K_M at its best setting here (fa on; fa off and -ub 2048 are slower or equal)
 - **A harness bug of mine:** bench/baselines/run.py keys results by workload type, not length, so queue 02's 16k / 32k
   rows collided with the 8k tags and were refused. Queue 02b uses length-specific tags.
 
-## 4b. Long-context exactness and retrieval (queue 05, gates declared in research/n1/long_gates.py)
-Pending.
+## 4b. Long-context exactness and retrieval (queue 05, gates declared in research/n1/long_gates.py, measured)
+- **Exactness, 1.5B and 3B at max_len 32,768, 128 tokens after 16,000- and 32,000-token prompts (code, WikiText-2):**
+  - every speculative run gives plain greedy's tokens: lookup (-8, ngram 3), longest suffix (-16, ngram 0), predicted
+    outputs (the true output; an edited copy). That is 40 runs: PASS.
+  - The verify path ran past the stored rows: lookup passes on the code prompts 38 / 72 (1.5B), 38 / 35 (3B).
+- **Needle, a pass key at depths 10 / 50 / 90% of 16k and 32k haystacks:**
+  - 1.5B: 6 / 6;
+  - 3B: 5 / 6. Its miss answered "70,000." for 70000, which the declared rule counts as a miss.
+  - Both PASS (>= 5).
+- Results: research/n1/results/q05_long_gates_{1.5b,3b}.txt.
 - **Known gap:** the library-only dense draft model (cdense_set_draft, not served) loads at the target's max_len
   under the same CARTHAGE_ROPE_TABLE, so a draft with another head dimension is refused past its stored rows (explicitly,
   "not an extension"). It is not a served path; it is recorded for N3.
