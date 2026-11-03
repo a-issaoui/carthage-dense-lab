@@ -1995,3 +1995,7 @@ The resulting policy:
 **Full suite, ONE run on the exact committed tree** (queue 53, git a1ad49a, 0 tracked changes at the start,
 results/q53_suite): **1,200 passed, 0 failed, 0 errors, 6 skipped.** Then the 2 opt-in VRAM-pressure tests on the
 same build: 2 / 2 passed (the watchdog killed their hog, never a server). No watchdog kill during the suite.
+**Accepted (user, 2026-11-03):** the cap policy as decided above (3,400 default; 3,500 / 3,600 explicit opt-ins for
+long-context single-user serving, a capacity trade-off: prefill grows with the prompt, 29.5 -> 65.8 s). a1ad49a +
+93fe75c are a research-branch checkpoint; master untouched (4a6d3b8). The evidence applies to this GPU / driver /
+model / watchdog configuration only (limits listed above).
