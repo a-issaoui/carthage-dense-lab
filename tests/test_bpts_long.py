@@ -81,3 +81,18 @@ def test_short_prompts_unchanged_and_long_prompts_exact(text):
         assert spec == plain and len(spec) > 0, "speculation beyond 4,096 positions differs from the verification model"
     finally:
         e.close()
+
+
+def test_generation_to_the_last_position_is_exact(text):
+    """X5 cap policy: the engine uploads only max_len rows of the sidecar (here 4,608 of the 8,192-row file): a
+    generation that crosses the stored table's end (4,096) and runs until the context is full reads only rows below
+    max_len - K3 (prefill, verification, draft chains) equals the verification model alone (K0), and stops at the end."""
+    e = engine(4608, ROPE)
+    try:
+        ids = text[2000:2000 + 4560]
+        spec, _ = gen(e, ids, 200, K=3)
+        plain, _ = gen(e, ids, 200, K=0)
+        assert spec == plain, "speculation at the end of a sidecar context differs from the verification model"
+        assert len(ids) + len(spec) >= 4608 - 2, (len(ids), len(spec))  # it ran into the end of the context
+    finally:
+        e.close()

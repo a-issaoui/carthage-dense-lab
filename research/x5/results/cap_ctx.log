@@ -1,0 +1,11 @@
+POWER: tuned=m3-balanced EPP=performance (run: python3 research/x5/long_ctx_cap.py research/x5/results/cap_ctx.jsonl 6144:0:5900 8192:0:5900,7900 10240:0:7900,9900)
+bpts vram check: outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforced: LO 0.0 MB = 0 cached layers; predicted 3330 MiB + 4 in use + margin 20 = 3354 vs cap 3600 MiB
+hwtune: WARNING an OpenMP runtime is already loaded in this process - carthage-bpts qwen2.5-7b-bpts-gptq-had keeps its settings, not the tuned / L0 ones
+hwtune: carthage-bpts qwen2.5-7b-bpts-gptq-had: caller  (OMP_* already set by the caller)
+{"max_len": 6144, "lo": 0.0, "prompt": 5900, "before_load_mib": 4.0, "after_load_mib": 3342.0, "peak_mib": 3346.0, "prefill_s": 29.503, "prefill_tok_s": 200.0, "decode_tok_s": 23.44, "tokens": 128, "k3_equals_k0": true, "tokens_sha": "0f5dde60fa9d9f08"}
+bpts vram check: outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforced: LO 0.0 MB = 0 cached layers; predicted 3442 MiB + 62 in use + margin 20 = 3524 vs cap 3600 MiB
+{"max_len": 8192, "lo": 0.0, "prompt": 5900, "before_load_mib": 62.0, "after_load_mib": 3458.0, "peak_mib": 3458.0, "prefill_s": 29.685, "prefill_tok_s": 198.8, "decode_tok_s": 23.38, "tokens": 128, "k3_equals_k0": true, "tokens_sha": "0f5dde60fa9d9f08"}
+{"max_len": 8192, "lo": 0.0, "prompt": 7900, "before_load_mib": 62.0, "after_load_mib": 3458.0, "peak_mib": 3458.0, "prefill_s": 46.058, "prefill_tok_s": 171.5, "decode_tok_s": 20.34, "tokens": 128, "k3_equals_k0": true, "tokens_sha": "51bf9b457a7d9509"}
+bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforced: LO 0.0 MB = 0 cached layers; predicted 3556 MiB + 62 in use + margin 20 = 3638 vs cap 3600 MiB
+{"max_len": 10240, "lo": 0.0, "prompt": 7900, "before_load_mib": 62.0, "after_load_mib": 3572.0, "peak_mib": 3572.0, "prefill_s": 46.068, "prefill_tok_s": 171.5, "decode_tok_s": 20.14, "tokens": 128, "k3_equals_k0": true, "tokens_sha": "51bf9b457a7d9509"}
+{"max_len": 10240, "lo": 0.0, "prompt": 9900, "before_load_mib": 62.0, "after_load_mib": 3572.0, "peak_mib": 3572.0, "prefill_s": 65.832, "prefill_tok_s": 150.4, "decode_tok_s": 20.83, "tokens": 128, "k3_equals_k0": true, "tokens_sha": "3612c7404842611c"}

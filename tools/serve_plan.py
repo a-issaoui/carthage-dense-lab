@@ -6,6 +6,7 @@ chosen from a measured preset or from the memory budget, written as a plan file 
   serve_plan.py --cbin M --max-len 1536 [--slots auto|N] [--lo-cache-mb 120] [--stream-layers 0] -o plan.json
   serve_plan.py --list-presets
   [--cap-mib C (default VRAM_KILL_MB, else the smallest cap of this GPU's tools/hardware_profiles, as the server)]
+  [--prebuild-graphs (the server then builds every draft graph at load, CARTHAGE_PREBUILD_GRAPHS=1: counted)]
   [--idle-mib I (default: the device memory in use now)] [--margin-mib 8] [--reserve-mib 16]
 
 Rule (tools/vram_model_bpts.py, advisory): predicted process MiB + idle + reserve + margin <= cap; reserve = the
@@ -13,6 +14,9 @@ server's runtime reserve, margin = the model's error budget (largest measured mi
 fitting slot count; LO cache and streamed layers are never changed to fit (they are the numerics mode). A plan that
 does not fit is not written. The server re-checks it (model header, GPU, cap, flags), then against the live device
 before load and after load, and refuses on any mismatch (native/server_main.cpp).
+With --prebuild-graphs the prediction includes the graphs built at load (vram_model_bpts.prebuilt_graphs x GRAPH_MIB)
+and the plan records prebuild_graphs: the server sets CARTHAGE_PREBUILD_GRAPHS from it and refuses a contradicting
+value before load (a prebuilt start under a plan without them would only be refused after the load, as stale).
 Every preset uses LO 120 and no streamed layers: one numerics mode, so answers do not depend on the preset (measured
 on the pinned traces, research/x5/trace_replay.py).
 """
@@ -96,29 +100,38 @@ def resolve_cap(uuid: str, flag: float | None) -> tuple[float, str]:
 
 
 def make_plan(cbin: str, slots: int | str, max_len: int, lo: float, stream: int, piece: int, cap: float,
-              cap_src: str, uuid: str, idle: float, margin: float, reserve: float, preset: str | None) -> dict:
+              cap_src: str, uuid: str, idle: float, margin: float, reserve: float, preset: str | None,
+              prebuild: bool = False) -> dict:
     """The plan, or SystemExit when it does not fit the budget under the rule above."""
     if piece and not (piece > 16 and piece <= 4096):
         raise SystemExit("--batch-piece: 0, or 17..4096 rows")
+    def graphs(n: int) -> float:
+        return vm.prebuilt_graphs(n) * vm.GRAPH_MIB if prebuild else 0.0
     if slots == "auto":
         best = vm.plan(cbin, max_len, cap, idle, reserve + margin, lo, stream)
-        if best is None:
+        n: int = best["slots_max"] if best else 0
+        while n and vm.predict(cbin, max_len, n, lo, stream)["process_mib_exact"] + graphs(n) + idle + reserve + \
+                margin > cap:  # the graphs grow with the slots
+            n -= 1
+        slots = n
+        if not slots:
             raise SystemExit(f"no slot count fits {max_len} positions at LO {lo:g} / {stream} streamed under {cap:g} MiB")
-        slots = best["slots_max"]
     assert isinstance(slots, int)
     p = vm.predict(cbin, max_len, slots, lo, stream)
-    need = p["process_mib_exact"] + idle + reserve + margin
+    gm = graphs(slots)
+    need = p["process_mib_exact"] + gm + idle + reserve + margin
     if need > cap:
         raise SystemExit(f"{slots} x {max_len} at LO {lo:g} / {stream} streamed needs {need:.1f} MiB "
-                         f"(prediction {p['process_mib_exact']:.1f} + idle {idle:g} + reserve {reserve:g} + margin "
-                         f"{margin:g}) > the {cap:g} MiB cap")
+                         f"(prediction {p['process_mib_exact']:.1f} + prebuilt graphs {gm:g} + idle {idle:g} + reserve "
+                         f"{reserve:g} + margin {margin:g}) > the {cap:g} MiB cap")
     return {"format": FORMAT, "preset": preset,
             "created": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "model": header_identity(cbin), "gpu_uuid": uuid, "cap_mib": cap, "cap_source": cap_src,
             "config": {"slots": slots, "max_len": max_len, "lo_cache_mb": lo, "stream_layers": stream,
-                       "batch_piece": piece},
-            "memory": {"pred_process_mib": round(p["process_mib_exact"], 1), "context_mib": p["context_mib"],
-                       "pred_engine_mib": round(p["process_mib_exact"] - p["context_mib"], 1), "idle_mib": idle,
+                       "batch_piece": piece, "prebuild_graphs": prebuild},
+            "memory": {"pred_process_mib": round(p["process_mib_exact"] + gm, 1), "context_mib": p["context_mib"],
+                       "graph_mib": gm, "pred_engine_mib": round(p["process_mib_exact"] + gm - p["context_mib"], 1),
+                       "idle_mib": idle,
                        "reserve_mib": reserve, "margin_mib": margin, "pred_need_mib": round(need, 1),
                        "cached_layers": p["cached_layers"]},
             "planner": "tools/vram_model_bpts.py v2"}
@@ -138,6 +151,7 @@ def main() -> None:
     ap.add_argument("--idle-mib", type=float)
     ap.add_argument("--margin-mib", type=float, default=8.0)
     ap.add_argument("--reserve-mib", type=float, default=16.0)
+    ap.add_argument("--prebuild-graphs", action="store_true")
     ap.add_argument("--gpu-uuid", help="default: GPU 0's (nvidia-smi)")
     ap.add_argument("-o", "--out")
     a = ap.parse_args()
@@ -162,13 +176,13 @@ def main() -> None:
     cap, cap_src = resolve_cap(uuid, a.cap_mib)
     idle = a.idle_mib if a.idle_mib is not None else float(smi("memory.used"))
     plan = make_plan(a.cbin, slots, max_len, lo, stream, piece, cap, cap_src, uuid, idle, a.margin_mib,
-                     a.reserve_mib, a.preset)
+                     a.reserve_mib, a.preset, a.prebuild_graphs)
     tmp = Path(f"{a.out}.tmp{os.getpid()}")  # write then rename: an existing -o (even a link to the model) is replaced,
     tmp.write_text(json.dumps(plan, indent=1) + "\n")  # never truncated
     os.replace(tmp, a.out)
     c, m = plan["config"], plan["memory"]
     print(f"{a.out}: {c['slots']} x {c['max_len']}, LO {c['lo_cache_mb']:g}, {c['stream_layers']} streamed, piece "
-          f"{c['batch_piece']}; needs {m['pred_need_mib']} of {cap:g} MiB ({cap_src})")
+          f"{c['batch_piece']}{', prebuilt graphs' if c['prebuild_graphs'] else ''}; needs {m['pred_need_mib']} of {cap:g} MiB ({cap_src})")
 
 
 if __name__ == "__main__":

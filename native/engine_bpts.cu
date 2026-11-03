@@ -273,10 +273,13 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
         CK(cudaMemcpy(b1.data(), rope_sin_, b1.size() * 2, cudaMemcpyDeviceToHost));
         if (memcmp(b0.data(), tc.data(), b0.size() * 2) || memcmp(b1.data(), ts.data(), b1.size() * 2))
             throw std::runtime_error("CARTHAGE_ROPE_TABLE: its first rows differ from the model's table (refused)");
-        __half* dc = (__half*)dmalloc(tc.size() * 2);
-        __half* ds = (__half*)dmalloc(ts.size() * 2);
-        CK(cudaMemcpy(dc, tc.data(), tc.size() * 2, cudaMemcpyHostToDevice));
-        CK(cudaMemcpy(ds, ts.data(), ts.size() * 2, cudaMemcpyHostToDevice));
+        // only the max_len rows a position can index (X5 cap policy: the whole file's rows cost a 10,240-row sidecar
+        // 8 MiB the VRAM model could not see; device memory now follows max_len, whichever sidecar is given)
+        const size_t used = (size_t)max_len_ * d * 2;
+        __half* dc = (__half*)dmalloc(used);
+        __half* ds = (__half*)dmalloc(used);
+        CK(cudaMemcpy(dc, tc.data(), used, cudaMemcpyHostToDevice));
+        CK(cudaMemcpy(ds, ts.data(), used, cudaMemcpyHostToDevice));
         rope_cos_ = dc;
         rope_sin_ = ds;
     }
@@ -1060,6 +1063,9 @@ int BptsEngine::speculate(int32_t cur, int max_new, int K, BptsStats& S, const s
     while (!is_eos(cur)) {
         ++emitted;
         if (!emit(cur) || emitted >= max_new) break;
+        // the context is full: stop as the K0 loop does (it emitted one token more, then its next verification of
+        // cur threw "bad verify" - X5, found generating to the last position; the servers cap max_new at the room)
+        if (len_ + 1 >= max_len_) break;
         carthage::trace::Range pass_range("bpts.pass");
         const int base = len_;
         int k = std::min(K, std::min(max_new - emitted, max_len_ - len_ - 2));

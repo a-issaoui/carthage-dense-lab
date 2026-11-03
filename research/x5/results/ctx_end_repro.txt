@@ -1,0 +1,35 @@
+# research/x5/ctx_end_repro.py, 2026-11-03 (GTX 1650, driver 610.57.04). BEFORE the fix (build with the RoPE-row change,
+# without the context-full stop in the K>0 loop):
+2048 K 0 prompt 2000 ok, emitted 48 end 2048
+2048 K 0 prompt 2038 ok, emitted 10 end 2048
+2048 K 0 prompt 2045 ok, emitted 3 end 2048
+2048 K 0 prompt 2046 ok, emitted 2 end 2048
+2048 K 3 prompt 2000 FAIL native BPTS engine: bad verify emitted 49
+2048 K 3 prompt 2038 FAIL native BPTS engine: bad verify emitted 11
+2048 K 3 prompt 2045 FAIL native BPTS engine: bad verify emitted 4
+2048 K 3 prompt 2046 FAIL native BPTS engine: bad verify emitted 3
+4096 K 0 prompt 4048 ok, emitted 48 end 4096
+4096 K 0 prompt 4086 ok, emitted 10 end 4096
+4096 K 0 prompt 4093 ok, emitted 3 end 4096
+4096 K 0 prompt 4094 ok, emitted 2 end 4096
+4096 K 3 prompt 4048 FAIL native BPTS engine: bad verify emitted 49
+4096 K 3 prompt 4086 FAIL native BPTS engine: bad verify emitted 11
+4096 K 3 prompt 4093 FAIL native BPTS engine: bad verify emitted 4
+4096 K 3 prompt 4094 FAIL native BPTS engine: bad verify emitted 3
+# AFTER the fix (native/engine_bpts.cu: the K>0 loop stops by the K0 loop's rule, len_ + 1 >= max_len_):
+2048 K 0 prompt 2000 ok, emitted 48 end 2048
+2048 K 0 prompt 2038 ok, emitted 10 end 2048
+2048 K 0 prompt 2045 ok, emitted 3 end 2048
+2048 K 0 prompt 2046 ok, emitted 2 end 2048
+2048 K 3 prompt 2000 ok, emitted 48 end 2048
+2048 K 3 prompt 2038 ok, emitted 10 end 2048
+2048 K 3 prompt 2045 ok, emitted 3 end 2048
+2048 K 3 prompt 2046 ok, emitted 2 end 2048
+4096 K 0 prompt 4048 ok, emitted 48 end 4096
+4096 K 0 prompt 4086 ok, emitted 10 end 4096
+4096 K 0 prompt 4093 ok, emitted 3 end 4096
+4096 K 0 prompt 4094 ok, emitted 2 end 4096
+4096 K 3 prompt 4048 ok, emitted 48 end 4096
+4096 K 3 prompt 4086 ok, emitted 10 end 4096
+4096 K 3 prompt 4093 ok, emitted 3 end 4096
+4096 K 3 prompt 4094 ok, emitted 2 end 4096

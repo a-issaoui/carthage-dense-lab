@@ -1,0 +1,22 @@
+2026-11-03 02:39:26
+name, uuid, driver_version, memory.total [MiB], memory.used [MiB], pstate, clocks.current.sm [MHz], clocks.current.memory [MHz], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+NVIDIA GeForce GTX 1650, GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a, 610.57.04, 4096 MiB, 4 MiB, P8, 300 MHz, 405 MHz, 1785 MHz, 6001 MHz, [N/A]
+Cuda compilation tools, release 13.2, V13.2.51
+Build cuda_13.2.r13.2/compiler.37434383_0
+KILL_MB="${VRAM_KILL_MB:-3600}"   # 2026-10-16 user: raised from 3400 (A1 cap -> 3600; pool 3723 MiB)
+INTERVAL="${VRAM_INTERVAL:-5}"
+active
+5f00a5ffc05f1745befbaddf885327f1c490be56
+ M docs/KNOBS.md
+ M native/server_main.cpp
+ M research/x5/results/gpu_queue.log
+ M tests/test_serve_gpu.py
+ M tests/test_serve_plan.py
+ M tools/knob_registry.json
+ M tools/serve_plan.py
+ M tools/vram_model_bpts.py
+1f9c60083da9c8ef1db321efe8a19322d64a0644c4c5155577ba23753341285a  build/carthage-server
+7d2ab7e198ccce14c63381df7f7a8e5adda6bfea39347102571e0dfdf9c94a89  build/libcarthage_bpts.so
+e3306367f70c502fe9b0757a1aa6977f3a5219f68eb10aabbd25b43643c31b25  build/vram_hog
+c1a1fc29c0d1218eff8429b00d2cd2ba1861291e72fbca1522d6751fe42a2bf9  models/cbin/qwen2.5-7b-bpts-gptq-had.cbin
+6.12.0-211.47.1.el10_2.x86_64
