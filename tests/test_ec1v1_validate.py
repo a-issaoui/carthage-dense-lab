@@ -23,6 +23,8 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(v, "SERVER", srv)
     monkeypatch.setattr(v, "ROOT", tmp_path)
     monkeypatch.setattr(v, "identity", lambda: {"lib_loaded_hash": "h", "device_cc": 75, "server_sha256": "s"})
+    import src_stamp
+    monkeypatch.setattr(src_stamp, "check", lambda b: (True, "current"))
     return lib, srv, tmp_path / "results/step5/ec1v1/validated_identity.json"
 
 
@@ -38,6 +40,16 @@ def test_a_clean_run_is_recorded(setup, monkeypatch):
     run_with(monkeypatch, lambda: None)
     v.main()
     assert rec.exists()
+
+
+def test_a_server_not_built_from_the_current_source_is_refused(setup, monkeypatch):
+    _, srv, rec = setup
+    import src_stamp
+    monkeypatch.setattr(src_stamp, "check", lambda b: (False, "carthage-server.srcstamp missing") if b == srv else (True, ""))
+    run_with(monkeypatch, lambda: pytest.fail("the suites ran for a stale server"))
+    with pytest.raises(SystemExit, match="REFUSED: server: carthage-server.srcstamp missing"):
+        v.main()
+    assert not rec.exists()
 
 
 def test_a_failed_suite_is_not_recorded(setup, monkeypatch):

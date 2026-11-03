@@ -624,7 +624,7 @@ void BptsEngine::forward_verify(int S) {
         prof_stage_ = 0;
         split_linears(h_, S, H_, qkv, qkv_out, 3);
         launch_rope_kv(qp_, kp_, vp_, rope_cos_, rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], S, NH_, KVH_, D_, max_len_, st_);
-        // O18b (CARTHAGE_O18B=1): the rows of ONE slot share each K / V load (byte-identical, tests/test_o18b_ref)
+        // O18b (CARTHAGE_O18B=1): the rows of ONE slot share each K / V load (byte-identical, native/test_o18b_ref.cu)
         const bool rows = o18b_ && rows_one_slot_ &&
                           launch_decode_attention_rows(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, st_);
         if (!rows && !launch_decode_attention(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, st_))

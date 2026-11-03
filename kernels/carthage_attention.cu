@@ -509,7 +509,7 @@ bool launch_decode_attention_ext(const __half* q, const __half* k, const __half*
 // O18b (results/step5/PREREG_O18B.md): the M <= R rows of ONE slot (a BPTS verification) in one block per head. Each
 // warp loads a K / V row once and updates every row's own online-softmax state; per row the positions (t = w, w+8, ...
 // < its T), the dot product + shuffle tree, the update and the warp merge are decode_attention_body's U = 1 path ->
-// byte-identical outputs (tests/test_o18b_ref). Requires window == 0 (t0 = 0 for every row) and slot[r] == slot[0]
+// byte-identical outputs (native/test_o18b_ref.cu). Requires window == 0 (t0 = 0 for every row) and slot[r] == slot[0]
 // (the caller guarantees it). Same signature and grid (H, M) as decode_attention_kernel; blocks with blockIdx.y > 0
 // exit at once, so the trace differs from today's only by the kernel symbol.
 template <int EPL, int R>
