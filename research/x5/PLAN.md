@@ -1992,3 +1992,6 @@ The resulting policy:
   - the utility of 3 x 2048;
   - more than one pressure test at the top cap;
   - a desktop on the dGPU.
+**Full suite, ONE run on the exact committed tree** (queue 53, git a1ad49a, 0 tracked changes at the start,
+results/q53_suite): **1,200 passed, 0 failed, 0 errors, 6 skipped.** Then the 2 opt-in VRAM-pressure tests on the
+same build: 2 / 2 passed (the watchdog killed their hog, never a server). No watchdog kill during the suite.
