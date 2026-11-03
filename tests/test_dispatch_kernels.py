@@ -66,7 +66,8 @@ def report(nsys, rep, name):
                         str(rep) + ".nsys-rep"],
                        capture_output=True, text=True, timeout=600)
     assert s.returncode == 0, (name, s.returncode, s.stdout[-2000:], s.stderr[-2000:])
-    return list(csv.DictReader(io.StringIO(s.stdout[s.stdout.index("Time"):]))) if "Time" in s.stdout else []
+    assert "Time" in s.stdout, (name, "no report table: an empty trace or a changed nsys format", s.stdout[-2000:])
+    return list(csv.DictReader(io.StringIO(s.stdout[s.stdout.index("Time"):])))
 
 
 def kernels(tmp_path, kind, cbin, n):
@@ -105,4 +106,5 @@ def test_shipped_models_launch_the_tabled_attention_kernels(tmp_path, model):
     kinds = {"Host-to-Device": "H2D", "Device-to-Host": "D2H", "Device-to-Device": "D2D", "memset": "memset"}
     seen = {v for op in mem for k, v in kinds.items() if k in op}
     assert len(seen) == len(mem), f"{model}: unclassified memory operations {sorted(mem)}"
-    assert seen <= {"H2D", "D2H", "D2D", "memset"} and TRANSFERS, (model, seen)
+    tabled = {v for v in kinds.values() if re.search(rf"\b{v}s?\b", TRANSFERS)}  # named by a transfer entry ('memsets' too)
+    assert mem and seen <= tabled, (model, sorted(seen), sorted(tabled))

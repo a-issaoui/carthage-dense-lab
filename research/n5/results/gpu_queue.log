@@ -90,3 +90,58 @@ qwen3-0.6b-w8g128-had-gptq2dh                           0.84   -1.03 -181.4     
 qwen3-0.6b-w8g128-had                                   0.69    1.57  -55.9      0.9667 0.9700
 out of sample: 16 artifacts, median |error| 5.8%, Spearman 0.985
 == 2026-11-03 17:47:12 queue 03 done | git 0ff8bad 0 tracked changes
+== 2026-11-03 19:11:30 reference ppl, unrotated (qwen3-0.6b-gptq-w4) | git 30baa07 1 tracked changes
+   rc=0 {"model": "qwen3-0.6b-gptq-w4.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["q", "k", "v", "o", "gate", "up", "down", "head", "embed"], "layers": null, "sim_ppl": 20.992626537537003}
+artifact                                                pred    meas  err %    abs  agree pred   meas
+qwen3-0.6b-c4a5                                        21.49   21.04   +2.2  +0.45      0.9077 0.9130
+qwen3-0.6b-gptq-had-v8-head4                           42.95   42.99   -0.1  -0.04      0.8749 0.8744
+qwen3-0.6b-gptq-had-v8                                 35.86   37.55   -4.5  -1.70      0.8795 0.8826
+qwen3-0.6b-gptq-had                                    25.32   29.17  -13.2  -3.85      0.8886 0.8940
+qwen3-0.6b-gptq-w4                                     53.46   98.22  -45.6 -44.76      0.8424 0.8345
+qwen3-0.6b-head-w4g256-prod-gptq                       47.17   48.16   -2.1  -1.00      0.8704 0.8691
+qwen3-0.6b-head-w4g256-v4wide13-gu128all               54.40   56.07   -3.0  -1.67      0.8620 0.8605
+qwen3-0.6b-head-w4g256-v4wide13-gu128safe13-down6      42.59   39.76   +7.1  +2.83      0.8732 0.8708
+qwen3-0.6b-head-w4g256-v4wide13-gu128safe13            52.38   49.11   +6.7  +3.27      0.8653 0.8625   (fitted on)
+qwen3-0.6b-head-w4g256-v4wide13                        50.65   49.04   +3.3  +1.61      0.8686 0.8642
+qwen3-0.6b-r52d-all5h6-nonseq                          14.34   12.92  +10.9  +1.41      0.9229 0.9303
+qwen3-0.6b-r52d-all5h6                                 14.34   12.92  +10.9  +1.41      0.9229 0.9303
+qwen3-0.6b-r52d-all6h6                                  6.94    4.61      -  +2.33      0.9503 0.9543
+qwen3-0.6b-r52d-v6d6k6h6                               24.35   19.59  +24.3  +4.76      0.9013 0.9073
+qwen3-0.6b-w8g128-had-gptq2d                            0.69   -0.75      -  +1.44      0.9681 0.9714
+qwen3-0.6b-w8g128-had-gptq2dh                           0.84   -1.03      -  +1.86      0.9687 0.9712
+qwen3-0.6b-w8g128-had                                   0.69    1.57      -  -0.88      0.9667 0.9700
+out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with a measured cost >= 5 mnats: median |error| 5.8%, max 45.6%
+== 2026-11-03 19:13:58 queue 07 done | git 30baa07 40 tracked changes
+== 2026-11-03 19:37:28 test_gemv_ref | git e37844d 0 tracked changes | build/carthage-server=7646c64a4fa8 build/libcarthage_bpts.so=cc491e085e0b build/libcarthage_dense.so=7956385a2ebb 
+   rc=0 TRI1/TRI2 fused vs separate at K 1024, N 2048 / 1024 / 1024: 0 / 2 cases differ TRI1/TRI2 fused vs separate at K 1536, N 1536 / 256 / 256: 0 / 2 cases differ TRI1/TRI2 fused vs separate at K 2048, N 2048 / 256 / 256: 0 / 2 cases differ 
+== 2026-11-03 19:37:38 batch tests | git e37844d 1 tracked changes | build/carthage-server=7646c64a4fa8 build/libcarthage_bpts.so=cc491e085e0b build/libcarthage_dense.so=7956385a2ebb 
+   rc=1 4 failed, 41 passed in 166.45s (0:02:46)
+== 2026-11-03 19:40:27 D1 restoration budget r52d-v6d6k6h6 | git e37844d 1 tracked changes | build/carthage-server=7646c64a4fa8 build/libcarthage_bpts.so=cc491e085e0b build/libcarthage_dense.so=7956385a2ebb 
+   none rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": [], "layers": null, "sim_ppl": 21.38684471886763}
+   q rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["q"], "layers": null, "sim_ppl": 21.368409987100048}
+   k rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["k"], "layers": null, "sim_ppl": 21.35823512880503}
+   v rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["v"], "layers": null, "sim_ppl": 21.37764917759698}
+   o rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["o"], "layers": null, "sim_ppl": 21.32007308765863}
+   gate rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["gate"], "layers": null, "sim_ppl": 21.32443285882145}
+   up rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["up"], "layers": null, "sim_ppl": 21.193776401912768}
+   down rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["down"], "layers": null, "sim_ppl": 21.37576115470409}
+   head rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["head"], "layers": null, "sim_ppl": 21.361649413507468}
+   embed rc=0 {"model": "qwen3-0.6b-r52d-v6d6k6h6.cbin", "items": "data/q1-wt2-256x256.llscore", "tokens": 65536, "fp": ["embed"], "layers": null, "sim_ppl": 21.35947179345828}
+== 2026-11-03 20:07:17 full suite | git e37844d 1 tracked changes | build/carthage-server=7646c64a4fa8 build/libcarthage_bpts.so=cc491e085e0b build/libcarthage_dense.so=7956385a2ebb 
+   rc=1 SUITE: {'passed': 1420, 'failed': 4, 'error': 0, 'skipped': 6} - 1 file(s) with failures / errors / kills: ['test_dispatch_kernels.py']
+== 2026-11-03 20:58:32 release gate r1 --sanitize | git e37844d 1 tracked changes | build/carthage-server=7646c64a4fa8 build/libcarthage_bpts.so=cc491e085e0b build/libcarthage_dense.so=7956385a2ebb 
+   rc=0 -> reports/release/check-r1-e37844d17554.json
+== 2026-11-03 21:25:35 EC1 v1 validator | git e37844d 2 tracked changes | build/carthage-server=7646c64a4fa8 build/libcarthage_bpts.so=cc491e085e0b build/libcarthage_dense.so=7956385a2ebb 
+   rc=0 EC1 v1 VALIDATED: 43dc0a1cc201dde0 / sm_75 -> results/step5/ec1v1/validated_identity.json
+== 2026-11-03 21:37:59 queue 09 done | git e37844d 2 tracked changes | build/carthage-server=7646c64a4fa8 build/libcarthage_bpts.so=cc491e085e0b build/libcarthage_dense.so=7956385a2ebb 
+== 2026-11-03 22:12:47 test_o18b_ref | git 5ab8560 0 tracked changes | build/carthage-server=472feb707a9c build/libcarthage_bpts.so=f3c3da7885b2 build/libcarthage_dense.so=cbc095ffff9e 
+   rc=0 O18b rows vs the M-row fallback and vs one-row decodes: 0 / 216 cases fail
+== 2026-11-03 22:12:50 test_dispatch_kernels | git 5ab8560 1 tracked changes | build/carthage-server=472feb707a9c build/libcarthage_bpts.so=f3c3da7885b2 build/libcarthage_dense.so=cbc095ffff9e 
+   rc=0 4 passed in 38.85s
+== 2026-11-03 22:13:30 full suite | git 5ab8560 1 tracked changes | build/carthage-server=472feb707a9c build/libcarthage_bpts.so=f3c3da7885b2 build/libcarthage_dense.so=cbc095ffff9e 
+   rc=0 SUITE: {'passed': 1425, 'failed': 0, 'error': 0, 'skipped': 6} - 0 file(s) with failures / errors / kills: []
+== 2026-11-03 23:04:31 release gate r1 --sanitize | git 5ab8560 1 tracked changes | build/carthage-server=472feb707a9c build/libcarthage_bpts.so=f3c3da7885b2 build/libcarthage_dense.so=cbc095ffff9e 
+   rc=0 -> reports/release/check-r1-5ab85600a2f3.json
+== 2026-11-03 23:31:34 EC1 v1 validator | git 5ab8560 2 tracked changes | build/carthage-server=472feb707a9c build/libcarthage_bpts.so=f3c3da7885b2 build/libcarthage_dense.so=cbc095ffff9e 
+   rc=0 EC1 v1 VALIDATED: 9134674dbee87f61 / sm_75 -> results/step5/ec1v1/validated_identity.json
+== 2026-11-03 23:43:58 queue 10 done (rc 0) | git 5ab8560 2 tracked changes | build/carthage-server=472feb707a9c build/libcarthage_bpts.so=f3c3da7885b2 build/libcarthage_dense.so=cbc095ffff9e 

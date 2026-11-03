@@ -1,0 +1,14 @@
+POWER: tuned=m3-balanced EPP=performance (run: ncu --kernel-name-base demangled --kernel-name regex:decode_attention_as1_quant_kernel --launch-count 28 --section SpeedOfLight --section MemoryWorkloadAnalysis --section WarpStateStats --section Sche)
+hwtune: carthage None: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no valid hardware profile (RuntimeError: /home/anarchy/Dev/nvidia/build/cudaprops timed out after 60 s))
+hwtune: OpenMP settings were applied for ('carthage', None); carthage qwen2.5-1.5b-m0 runs with them (one OpenMP runtime per process)
+Traceback (most recent call last):
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap>", line 1176, in exec_module
+  File "<frozen site>", line 635, in <module>
+  File "<frozen site>", line 621, in main
+  File "<frozen site>", line 364, in addusersitepackages
+  File "<frozen site>", line 247, in addsitedir
+  File "<frozen site>", line 190, in addpackage
+LookupError: unknown encoding: utf-8-sig

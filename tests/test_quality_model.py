@@ -67,3 +67,30 @@ def test_flip_prediction_limits():
     assert abs(agree - 0.5) < 0.01  # zero margin: a coin flip
     agree, _ = qm.flip_prediction(torch.full((100,), 1e3), torch.randn(100))
     assert agree > 0.999
+
+
+def _validate():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("quality_validate", ROOT / "research/n5/quality_validate.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_spearman_averages_tied_ranks():  # Codex N5 P2: double argsort ranked ties apart (1.0, not 0.866)
+    assert math.isclose(_validate().spearman([1, 1, 2], [1, 2, 3]), math.sqrt(3) / 2)
+
+
+def test_validation_with_costs_at_or_below_the_floor(tmp_path, capsys):
+    # Codex N5 P1: a measured cost of exactly 0 divided by zero, and no cost >= the floor crashed the summary
+    ref = 20.0
+    (tmp_path / "fit.json").write_text(json.dumps({"fitted_on": "fit.cbin", "s_millinats_per_unit_e": dict.fromkeys(qm.ROLES, 10.0)}))
+    (tmp_path / "ppl__ref.json").write_text(json.dumps({"sim_ppl": ref}))
+    for i, cost in enumerate((0.0, 1.0, 2.0)):
+        (tmp_path / f"errors_a{i}.json").write_text(json.dumps({"cbin": f"a{i}.cbin", "hadamard": True,
+                                                                "e": {"0.q": 0.01 * (i + 1)}}))
+        (tmp_path / f"ppl_a{i}.json").write_text(json.dumps({"sim_ppl": ref * math.exp(cost / 1000)}))
+    _validate().main(tmp_path)
+    out = capsys.readouterr().out
+    assert "out of sample: 3 artifacts" in out and ">= 5 mnats" not in out

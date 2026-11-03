@@ -269,6 +269,8 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             // Offset-less W4 is the signed symmetric format: unsigned code q stores q_signed + 8 and the kernels
             // reconstruct offset = -8 * scale. Asymmetric W4 continues to carry an explicit offsets tensor.
             throw std::runtime_error(n + ": W4 needs N % 4 == 0");
+        } else if (L.n % 4) {  // N5 B1: correct, but multi-row passes take the generic qgemm_kernel (~1.9x slower)
+            fprintf(stderr, "carthage: %s: N %% 4 != 0, multi-row passes use the generic GEMM (~1.9x slower)\n", n.c_str());
         }
         return L;
     };
@@ -352,27 +354,45 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         // the file only if it reproduces each stored row bit for bit; the stored rows are compared again here.
         if (mla || rope_cos_l_ || rope_sin_l_)
             throw std::runtime_error("CARTHAGE_ROPE_TABLE: not supported for MLA or a second (local) RoPE table");
-        const char* rp = std::getenv("CARTHAGE_ROPE_TABLE");
-        FILE* f = std::fopen(rp, "rb");
-        if (!f) throw std::runtime_error(std::string("CARTHAGE_ROPE_TABLE: cannot open ") + rp);
+        // N5 B4: a ':'-separated list, so a target and its draft model (another head_dim) share the variable; each engine
+        // takes the first file that passes every check below. One file: exactly the single-file refusals.
+        const std::string list = std::getenv("CARTHAGE_ROPE_TABLE");
         const size_t n0 = (size_t)rope_len_, d = (size_t)rope_dim;
-        char magic[8];
-        uint64_t hd[3];
-        const bool ok_head = std::fread(magic, 1, 8, f) == 8 && !std::memcmp(magic, "ROPEX001", 8) &&
-                             std::fread(hd, 8, 3, f) == 3;
-        if (!ok_head || hd[0] < (uint64_t)max_len_ || hd[0] > (1u << 20) || hd[1] != d || hd[2] != n0) {
+        std::vector<__half> tc, ts;
+        auto attempt = [&](const std::string& rp) -> std::string {  // "" = loaded into tc / ts, else the refusal
+            FILE* f = std::fopen(rp.c_str(), "rb");
+            if (!f) return "CARTHAGE_ROPE_TABLE: cannot open " + rp;
+            char magic[8];
+            uint64_t hd[3];
+            const bool ok_head = std::fread(magic, 1, 8, f) == 8 && !std::memcmp(magic, "ROPEX001", 8) &&
+                                 std::fread(hd, 8, 3, f) == 3;
+            if (!ok_head || hd[0] < (uint64_t)max_len_ || hd[0] > (1u << 20) || hd[1] != d || hd[2] != n0) {
+                std::fclose(f);
+                return "CARTHAGE_ROPE_TABLE: not an extension of this model's table to max_len";
+            }
+            // only the max_len rows a position can index: device memory follows max_len, whichever sidecar is given
+            tc.assign((size_t)max_len_ * d, __half());
+            ts.assign((size_t)max_len_ * d, __half());
+            const bool ok = std::fread(tc.data(), 2, tc.size(), f) == tc.size() &&
+                            std::fseek(f, (long)((hd[0] - (uint64_t)max_len_) * d * 2), SEEK_CUR) == 0 &&
+                            std::fread(ts.data(), 2, ts.size(), f) == ts.size();
             std::fclose(f);
-            throw std::runtime_error("CARTHAGE_ROPE_TABLE: not an extension of this model's table to max_len");
+            if (!ok) return "CARTHAGE_ROPE_TABLE: truncated";
+            if (std::memcmp(tc.data(), host_ptr("rope_cos"), n0 * d * 2) || std::memcmp(ts.data(), host_ptr("rope_sin"), n0 * d * 2))
+                return "CARTHAGE_ROPE_TABLE: its first rows differ from the model's table (refused)";
+            return "";
+        };
+        std::vector<std::string> paths;
+        for (size_t at = 0, end; at <= list.size(); at = end + 1) {
+            end = std::min(list.find(':', at), list.size());
+            paths.push_back(list.substr(at, end - at));
         }
-        // only the max_len rows a position can index: device memory follows max_len, whichever sidecar is given
-        std::vector<__half> tc((size_t)max_len_ * d), ts((size_t)max_len_ * d);
-        const bool ok = std::fread(tc.data(), 2, tc.size(), f) == tc.size() &&
-                        std::fseek(f, (long)((hd[0] - (uint64_t)max_len_) * d * 2), SEEK_CUR) == 0 &&
-                        std::fread(ts.data(), 2, ts.size(), f) == ts.size();
-        std::fclose(f);
-        if (!ok) throw std::runtime_error("CARTHAGE_ROPE_TABLE: truncated");
-        if (std::memcmp(tc.data(), host_ptr("rope_cos"), n0 * d * 2) || std::memcmp(ts.data(), host_ptr("rope_sin"), n0 * d * 2))
-            throw std::runtime_error("CARTHAGE_ROPE_TABLE: its first rows differ from the model's table (refused)");
+        std::string why;
+        for (const auto& p : paths)
+            if ((why = attempt(p)).empty()) break;
+        if (!why.empty())
+            throw std::runtime_error(paths.size() == 1 ? why : "CARTHAGE_ROPE_TABLE: no file of the list extends this "
+                                                               "model's table to max_len (last: " + why + ")");
         CK(cudaMalloc((void**)&rope_ext_cos_, tc.size() * 2));
         CK(cudaMalloc((void**)&rope_ext_sin_, ts.size() * 2));
         CK(cudaMemcpy(rope_ext_cos_, tc.data(), tc.size() * 2, cudaMemcpyHostToDevice));

@@ -184,8 +184,10 @@ def main():
         cfg["env"] = {**base["env"], **user["env"]}  # audit H6: a cfg env adds / overrides keys, never drops the base's
     model = cfg.pop("model", None) or (table[cell] if isinstance(table, dict) else table)  # one artifact per engine id here
     out = RUNS / engine / cell / workload.split(":")[0] / tag
-    if (out / "run.json").exists():
-        raise SystemExit(f"{out} already has a result; use a new tag")
+    if (out / "run.json").exists():  # directories are keyed by workload type: say when a tag holds another length
+        held = json.loads((out / "run.json").read_text()).get("workload")
+        raise SystemExit(f"{out} already has a result ({held}); use a new tag"
+                         + (f" - it holds {held}, not {workload}: put the length in the tag" if held != workload else ""))
     out.mkdir(parents=True, exist_ok=True)
     if gpu_busy():
         raise SystemExit(f"GPU busy: {gpu_busy()}")

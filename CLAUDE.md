@@ -17,7 +17,12 @@ Every change to the engine (kernels, dispatch, memory, scheduling) ships with it
 5. **Close the loop:** a prediction off by more than 15% is a model bug. Explain it and recalibrate before claiming the
    result.
 
-An optimization is not done without both its prediction and its measurement. The cost model and its stages are in
+An optimization is not done without both its prediction and its measurement.
+
+## Every issue is registered (user, 2026-11-03)
+Every issue found, however small, goes into `research/n5/FIXES.md` with its planned fix, prediction, tier, gates and
+size, in the same commit that records it. That includes findings, silent slow paths, missing tests, harness bugs and doc drift.
+A row leaves only with its evidence. Reports say plainly what is fixed, planned or open. The cost model and its stages are in
 `research/n5/README.md`.
 
 ## Standing rules (unchanged)
@@ -25,6 +30,8 @@ An optimization is not done without both its prediction and its measurement. The
 - No training.
 - Numerics changes only through their tier's gates.
 - GPU work is serialized through `tools/measuring_lock.py` and the research queues.
+  A queue script creates its results directory and writes its own logs; a chain never redirects into a directory
+  the queue creates (N5 E2: queue 03 did not start).
 - Codex review on non-trivial changes.
 - The full suite on the exact tree before a merge.
 - Label every number measured / calculated / estimate.

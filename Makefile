@@ -124,9 +124,11 @@ build/carthage-server: native/server_main.cpp native/textstream.h native/json.h 
 	$(NE1_KERNELS) native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu build/cpu_moe_pic.o build/cpu_residual_pic.o \
 	$(ENGINE_DEPS) | check-arch
 	mkdir -p build
+	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^
 	$(NATIVE_NVCC) -Xcompiler -fopenmp -o $@ native/server_main.cpp native/capi_dense.cpp native/capi_tokenizer.cpp \
 		$(ENGINE_SRCS) $(MODEL_KERNELS) $(NE1_KERNELS) native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu \
 		build/cpu_moe_pic.o build/cpu_residual_pic.o -lgomp -lpthread
+	python3 tools/src_stamp.py commit $@
 
 build/tokenize: native/tokenize_main.cpp native/tokenizer.h native/unicode_tables.h native/json.h
 	mkdir -p build
@@ -194,6 +196,10 @@ build/test_as1_ref: native/test_as1_ref.cu kernels/carthage_attention.cu $(KERNE
 	mkdir -p build
 	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -o $@ native/test_as1_ref.cu kernels/carthage_attention.cu
 
+build/test_o18b_ref: native/test_o18b_ref.cu kernels/carthage_attention.cu $(KERNEL_CUH) native/engine_internal.h | check-arch
+	mkdir -p build
+	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -o $@ native/test_o18b_ref.cu kernels/carthage_attention.cu
+
 build/test_dt1_ref: native/test_dt1_ref.cu kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu \
 	kernels/carthage_norm.cu $(KERNEL_CUH) native/ops.cu \
 	native/engine_internal.h | check-arch
@@ -246,7 +252,7 @@ head-pruning: build/lh1b_bench build/lh1b_proto
 format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 
 tests: build/test_sampling build/test_json build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
-	build/test_prefill_flash build/test_prefill_attn build/test_ger_ref build/test_kv8_ref build/test_as1_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real
+	build/test_prefill_flash build/test_prefill_attn build/test_ger_ref build/test_kv8_ref build/test_as1_ref build/test_o18b_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real
 
 test: lint tests
 	./build/test_sampling
@@ -261,6 +267,7 @@ test: lint tests
 	python3 tools/measuring_lock.py run -- ./build/test_ger_ref
 	python3 tools/measuring_lock.py run -- ./build/test_kv8_ref
 	python3 tools/measuring_lock.py run -- ./build/test_as1_ref
+	python3 tools/measuring_lock.py run -- ./build/test_o18b_ref
 	python3 tools/measuring_lock.py run -- ./build/test_dt1_ref
 	python3 tools/measuring_lock.py run -- ./build/test_trw1_ref
 	python3 tools/measuring_lock.py run -- ./build/test_hb_ref

@@ -40,6 +40,9 @@ QWEN3_06B_ACCEPTED_ENV = {
     "CARTHAGE_HEAD_ARGMAX": "1",
     "CARTHAGE_TRW1": "1",  # 2026-10-25: x1.011 at context 128 / 1K (reports/performance/trw1_final_decode_ctx*.json)
 }
+# The quality artifact's W6 down projections (all 28 layers) refuse the fused down + residual + norm GEMV (`!L.down.qh`,
+# native/engine_forward.cu), so CARTHAGE_D_RESFUSE would only print a refusal there (N5 B2): not configured.
+QWEN3_06B_QUALITY_ENV = {k: v for k, v in QWEN3_06B_ACCEPTED_ENV.items() if k != "CARTHAGE_D_RESFUSE"}
 # The recommended artifact only (its quality gates include KV8V): INT8-V cache for engines created with max_len >= 2048,
 # else FP16 (reports/CLAUDE_DECODE_PROFILE.md section 4.14). Measurement tools pin it to FP16 unless told otherwise
 # (tools/bench_stats.launch_env).
@@ -66,7 +69,7 @@ ARTIFACT_CONFIGS = {
     "af2ba46d6b094bcc87a45670d92df162c048532daaebf4c38efaa2074139cfe5": {
         "name": QWEN3_06B_QUALITY_ARTIFACT,
         "file_sha256": "cec41835c6d101befb10654246e12999d0941b177d46aa9fd4b3f5502d13636f",
-        "env": QWEN3_06B_ACCEPTED_ENV,
+        "env": QWEN3_06B_QUALITY_ENV,
         "gpu_cc": "7.5",
         "gpu_name": "GTX 1650",
         "evidence": "reports/CLAUDE_QUALITY_AUDIT.md",
