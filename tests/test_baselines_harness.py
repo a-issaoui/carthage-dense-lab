@@ -1,4 +1,5 @@
 """bench/baselines harness: the guards added after the 2026-10-26 Codex red-team (no GPU needed)."""
+import json
 import os
 import subprocess
 import sys
@@ -187,3 +188,17 @@ def test_identity_hashes_the_artifact_the_adapter_runs(tmp_path, monkeypatch):
     (tmp_path / "build/libcarthage_dense.so").write_bytes(b"lib")
     ident = run.engine_identity("/usr/bin/python3", {}, "carthage-lib", "carthage_lib")
     assert ident["carthage_lib_sha256"] == run.file_sha(tmp_path / "build/libcarthage_dense.so") and "carthage_bin" not in ident
+
+
+def test_a_tag_holding_another_length_is_named_in_the_refusal(tmp_path, monkeypatch):
+    # N1 E1: run directories are keyed by workload type, so a 16k row under an 8k row's tag collided; say so
+    monkeypatch.setattr(run, "RUNS", tmp_path)
+    monkeypatch.setenv("VRAM_KILL_MB", "3400")
+    engine = next(iter(run.ENGINES))
+    cell = next(iter(run.ENGINES[engine][2])) if isinstance(run.ENGINES[engine][2], dict) else "cell"
+    held = tmp_path / engine / cell / "wlong" / "t"
+    held.mkdir(parents=True)
+    (held / "run.json").write_text(json.dumps({"workload": "wlong:8192"}))
+    monkeypatch.setattr(sys, "argv", ["run.py", engine, cell, "wlong:16384", "t", "{}"])
+    with pytest.raises(SystemExit, match=r"holds wlong:8192, not wlong:16384"):
+        run.main()
