@@ -31,8 +31,8 @@ DOC = (ROOT / "docs/ROADMAP.md").read_text()
 
 
 def server(plan, log_path, cap="0", reserve="16"):
-    """The plan's configuration WITHOUT --plan and with --vram-cap-mib 0 (MEASUREMENT ONLY: a prebuilt run's graphs are
-    not in the plan's prediction yet, so its post-load check would refuse it)."""
+    """The plan's configuration WITHOUT --plan and with --vram-cap-mib 0 (MEASUREMENT ONLY: the plan is made without
+    --prebuild-graphs, so a prebuilt run's graphs are not in its prediction and its post-load check would refuse it)."""
     c = json.loads(plan.read_text())["config"]
     env = {k: v for k, v in os.environ.items() if k not in ("VRAM_KILL_MB", "CARTHAGE_BATCH_PIECE")}
     env.update(CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")

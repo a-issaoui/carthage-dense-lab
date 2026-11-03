@@ -1835,3 +1835,160 @@ Planned slot sizes differ by about 60 MiB per 1024-token slot (2 x 1024: 3,243.9
 lowering the reserve by 8-16 MiB admits no extra slot but would leave graphs without room (exact direct launches).
 Prebuilding at 4 x 1024 takes 32 MiB after load (3,399.8 vs 3,367.8): twice what the workload uses, and above what a
 --plan start allows (predicted 3,363.9 + idle 4 + reserve 16 = 3,383.9), so that start refuses, failing closed.
+
+## Cap policy (2026-11-03, user: the cap is how much VRAM Carthage leaves to other GPU processes): 3,400 stays the default; 3,500 / 3,600 are opt-ins
+The question changed after reading the watchdog: `~/.local/bin/vram-watchdog.sh` (every 5 s; device total > 3,600 MiB ->
+SIGTERM the largest GPU process whose name or command line does not match its desktop / `carthage` pattern) never
+targets carthage-server. What a high cap risks is the OTHER processes. So the cap is a policy, the room Carthage
+leaves to other GPU work, checked against two limits:
+- the watchdog line, 3,600 MiB: above it another process is killed;
+- the physical limit, about 3,723 MiB usable (docs/HWTUNE.md:201-202): above it CUDA allocations fail.
+
+**Semantics, from the source:**
+- **What the cap measures:** device-wide memory in use, other processes included. The server reads cudaMemGetInfo
+  (total - free); tools/serve_plan.py and tools/serve.py read nvidia-smi memory.used.
+- **Where it comes from:** --vram-cap-mib > VRAM_KILL_MB > the smallest cap among this GPU's hardware profiles (3,400;
+  the cap3600 profile also matches, and the smaller wins) > refuse. The planner follows the same order, and the
+  server refuses a plan made for a different cap value.
+- **Before load:** before + predicted engine + reserve 16 + margin 8 <= cap.
+- **After load:** after + reserve <= cap, and after - before <= predicted + margin.
+- **While serving:** the only allocations are the draft graphs (4 MiB each). Each is built only while device use + 4
+  <= cap; otherwise the same kernels run as direct launches.
+- **So** Carthage's own device total stays at or below the cap. Memory other processes take after the start is the
+  pressure case.
+- **One variable, two meanings:** VRAM_KILL_MB is both the watchdog's line and Carthage's cap source. Exporting it for
+  one moves the other. It is unset in this shell, and the watchdog's unit does not set it.
+
+**Environment of the measurements below** (results/q51_env.txt):
+- GTX 1650 4,096 MiB, driver 610.57.04, CUDA 13.2.
+- Idle: 4 MiB in use, P8, 300 / 405 MHz (max 1,785 / 6,001).
+- Watchdog at 3,600 MiB every 5 s, active.
+- The model is the sha c1a1fc29 7B.
+
+**Measured envelope, queue 51** (cap_var.jsonl: research/x5/post_load_growth.py; 5 lazy runs per shape at LO 120, two
+workload passes each):
+
+| shape | after load (MiB) | peak (MiB) | growth (MiB) |
+|---|---:|---:|---:|
+| 4 x 1024 | 3,367.8 | 3,384.0 | +16.2 |
+| 1 x 2048 | 3,245.8 | 3,250.0 | +4.2 |
+| 5 x 512 | 3,373.8 | 3,390.0 | +16.2 |
+
+- Minimum = median = maximum for every figure in every shape, so the variability is 0.0 MiB at nvidia-smi's 0.1 MiB
+  resolution.
+- Second pass: +0.0. The answers are identical across all 15 runs.
+- Engine measured = predicted (3,310 / 3,188 / 3,316).
+- Where the memory goes:
+  - Carthage-owned: the engine allocation (after - before load) plus its CUDA context, 53.9 MiB.
+  - Runtime overhead: the context plus ENGINE_INIT 14 MiB, both inside the prediction.
+  - The transient peak above after-load is the lazy draft graphs alone.
+- A transient shorter than the 0.1 s sampling interval could be missed.
+
+**The capacity a higher cap buys** at a fixed numerics mode:
+- **More LO 120 slots [calc], of little value.**
+
+  | cap | 512 | 1024 | 2048 |
+  |---|---|---|---|
+  | 3,400 | 5 slots | 4 slots | 2 slots |
+  | 3,500 | 8 slots | 4 slots | 3 slots |
+  | 3,600 | 12 slots | 6 slots | 3 slots |
+
+  The 7B's aggregate throughput is bounded by its CPU residual: 64.8 tok/s at 4 users, 67.7 at 8, 61.8 at 16 (closed
+  batches, "7B batching step 0"). 3 x 2048 is not measured.
+- **The 7B's context at LO 0, 1 slot, the real gain.** The planner admits 6,144 / 8,192 / 10,240 positions at 3,400 /
+  3,500 / 3,600 [calc]. Measured (cap_ctx.jsonl: research/x5/long_ctx_cap.py, copy drafts off, 128 greedy tokens):
+
+  | positions | prompt | prefill | decode | after load |
+  |---:|---:|---:|---:|---:|
+  | 6,144 | 5,900 | 29.5 s | 23.4 tok/s | 3,337.8 MiB |
+  | 8,192 | 7,900 | 46.1 s | 20.3 tok/s | 3,449.8 MiB |
+  | 10,240 | 9,900 | 65.8 s | 20.8 tok/s | 3,567.8 MiB |
+
+  - Exact: K3 = K0 in every case.
+  - The same prompt gives the same tokens at different max_len: 5,900 tokens at 6,144 and 8,192; 7,900 at 8,192 and
+    10,240.
+  - The after-load column is from the server's startup summary (rope_rows_mem.jsonl).
+  - llama.cpp was not measured at these contexts. At 5,900 tokens it decoded 6.18 tok/s ("Long context on the 7B").
+
+**ONE pressure test at the 3,600 cap** (cap_pressure.jsonl: research/x5/near_cap_pressure.py):
+- **Setup:** 10,240 positions at LO 0 with --plan. After load 3,567.8 + reserve 16 = 3,583.8 <= 3,600, and engine
+  measured = predicted, 3,510.
+- **Pressure:** build/vram_hog took the rest of the device (total 3,720 MiB). The watchdog SIGTERMed the hog's PID
+  after 12.4 s, rechecking 3,720 first. It never killed the server.
+- **Requests:**
+  - While the hog lived: 2 requests started (the second ended after the kill), all exact. The cold first request
+    found no room for its draft graph and drafted without it.
+  - 0 engine failures.
+  - After the kill: 4 / 4 exact, and the server stayed up.
+- **The first run:** same outcome (3 requests under pressure, all exact). Its record says invalid because the script
+  sliced the watchdog's UTF-8 log at a byte offset as text. The log's kill line names the hog's PID. Fixed and rerun.
+
+**Three defects found on the way, fixed:**
+1. **The RoPE sidecar was outside the VRAM model.**
+   - **Problem:** beyond the stored 4,096-row table, the engine uploaded every row of the CARTHAGE_ROPE_TABLE file
+     (cos + sin, 2 x rows x 256 B). The model did not count it, so a 10,240-row file cost 8 MiB unseen: the 10,240
+     plan's engine allocation was 3,510 against a prediction of 3,502, exactly the 8 MiB margin.
+   - **Fix:** the engine uploads only max_len rows, and tools/vram_model_bpts.py counts them (group "rope", in the
+     engine's order).
+   - **Measured:** the same after-load with an 8,192-row and a 10,240-row file. At 6,144 / 8,192 / 10,240 the model
+     is within 0.1 MiB, and those rows were added to tests/test_vram_plan.py. At 4,608 the model is 2.0 MiB
+     conservative (engine 3,278 vs 3,280 predicted).
+   - **Tests:**
+     - test_native_server_long_context_plan_holds_with_any_sidecar: a 16,384-row sidecar at 4,608 positions; the
+       model is never short.
+     - test_bpts_long's test_generation_to_the_last_position_is_exact. It answered Codex's P1: no test reached the
+       last position of a sidecar context.
+2. **Generation into the end of the context with speculation.**
+   - **Problem:** the K>0 loop emitted one token more than K0 and then threw "bad verify". Its next verification ran
+     at len_ == max_len (results/ctx_end_repro.txt; the same at max_len 2,048 and 4,096, so it predates the sidecar).
+   - **Reach:** only engine-API callers with max_new > the room (Python native_bpts, carthage-bpts). Both servers cap
+     max_new at the room.
+   - **Fix:** the loop stops by the K0 loop's own rule (len_ + 1 >= max_len). K3 = K0 in token count at 2 / 3 / 10 /
+     48 positions before the end.
+   - **Codex:** no finding on the loop.
+3. **Graph prebuilding was outside the plan** (the gap the decision above left open).
+   - **Fix:** `serve_plan.py --prebuild-graphs` counts the graphs built at load: 1 per slot, plus 1 per batch size
+     when there is more than one slot, 4 MiB each (1 / 4 / 8 graphs = 4 / 16 / 32 MiB, measured). It records
+     prebuild_graphs in the plan, and "auto" counts them.
+   - **The server, before load:** it sets CARTHAGE_PREBUILD_GRAPHS from the plan and refuses a contradicting value. A
+     prebuilt start under a plan without the graphs used to be refused only after a load, as stale.
+   - **Measured:** a 2 x 1024 prebuild plan serves, with the measured allocation within the margin of the prediction.
+   - **Codex:** LGTM.
+
+**Decision (policy; the calculation).** With Carthage at or below its cap (measured: 0.0 MiB variance, graphs
+cap-checked), the room left to other GPU processes is:
+
+| cap | room before the watchdog kills one | room before CUDA allocations fail |
+|---|---:|---:|
+| 3,400 | 200 MiB | 323 MiB |
+| 3,500 | 100 MiB | 223 MiB |
+| 3,600 | 0 MiB | 123 MiB |
+
+- **What 200 MiB holds:** one CUDA context takes 53.9-62 MiB (measured). So 3,400 leaves room for, say, the test
+  suite's pytest process (about 60 MiB) next to a full server. 3,500 holds one small CUDA program.
+- **At 3,600** a server at its full allowance (the 10,240 configuration peaks at 3,572) leaves 28 MiB. Any program
+  that creates a CUDA context crosses the line and is killed: the hog lived 12.4-12.9 s.
+
+The resulting policy:
+- **3,400: the default, unchanged** (tools/hardware_profiles gtx1650_i7-10750H.v2.json). It is the setting that leaves
+  other GPU work 200 MiB. It is not a safety margin for Carthage, which has no measured variance to absorb.
+- **3,500 and 3,600: opt-in per deployment,** with --vram-cap-mib (the planner's --cap-mib must equal it). They are
+  for long-context single-user serving: 8,192 / 10,240 positions at LO 0, measured exact. They accept that other GPU
+  programs get at most 100 / 0 MiB before the watchdog acts.
+- **Rejected:**
+  - Any cap above 3,600: Carthage alone would hold the device over the line, so the watchdog would kill every other
+    GPU process, and it is within about 120 MiB of the physical limit.
+  - A cap derived at runtime from the free memory at start: it would hand Carthage memory that other processes, or
+    the desktop if it moves to this GPU (4 MiB idle now), need later.
+- **The cap depends on the watchdog's line.** If the line moves, the room to leave moves with it. No code reads the
+  watchdog; the profile value is the record.
+
+**Not tested, and scoped:**
+- **Hardware and model:** only this GPU, driver and 7B. ENGINE_INIT 14 MiB and the 4 MiB graph size are measured here
+  only; a drift on another setup fails closed at the post-load check.
+- **Conditions:** clocks and thermal state were not varied, and sub-0.1 s transients could be missed.
+- **Never run:**
+  - multi-slot generation into the context end through the engine API (the servers clamp);
+  - the utility of 3 x 2048;
+  - more than one pressure test at the top cap;
+  - a desktop on the dGPU.

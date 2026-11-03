@@ -17,7 +17,8 @@ server's engine allocation (after - before load, X5 startup summary) minus the r
 it is the host buffer's cudaHostRegister (probed), 12 MiB is not attributed to one call. A fixed measured term, not a
 fitted correction: the server's --plan check refuses a plan whose engine allocation exceeds the prediction + margin, so
 a drift (another build, model or driver) fails closed.
-Groups: fixed (arena, verify / draft / batch workspaces, stages), context-dependent (KV, draft split scratch),
+Groups: fixed (arena, verify / draft / batch workspaces, stages), context-dependent (KV, draft split scratch, and
+beyond the stored RoPE table the CARTHAGE_ROPE_TABLE sidecar's max_len rows, cos + sin - X5 L4),
 slot-dependent (KV, draft KV rings, per-slot draft state), lo cache (whole layers from layer 0, the engine's own nominal
 budget loop). K changes nothing (verify buffers are MAXR = 16 rows).
 NOT modelled (no correction constant - a miss beyond the tolerance is reported, never absorbed): CUDA graphs instantiated
@@ -39,6 +40,14 @@ MIB = 2**20
 CONTEXT_MIB = 53.9
 ENGINE_INIT_MIB = 14.0  # measured, see the docstring (qwen2.5-7b-bpts on this GTX 1650 / driver, 2026-11-02)
 MAXR, PREF, CHAIN, RING, SPLIT = 16, 256, 32, 64, 256
+GRAPH_MIB = 4.0  # one draft CUDA graph, MEASURED (prebuilt 1 / 4 / 8 graphs = +4 / +16 / +32 MiB after load,
+#                  research/x5/results/post_load_growth_r2.jsonl); native/engine_bpts.cu GRAPH_MIB
+
+
+def prebuilt_graphs(slots):
+    """Draft graphs CARTHAGE_PREBUILD_GRAPHS=1 builds at load (BptsEngine::prebuild_draft_graphs): one per slot, and
+    with more than one slot a batched graph per batch size 1..slots."""
+    return slots + (min(slots, MAXR) if slots > 1 else 0)
 
 
 def context():
@@ -104,6 +113,8 @@ def allocations(h, max_len, slots, lo_cache_mb, stream_layers=0):
         budget -= sum(need)
         cached += 1
     kvn = KVH * max_len * D
+    rope_rows = h["tensors"]["rope_cos"]["shape"][0]  # beyond the stored table: the sidecar's max_len rows, cos + sin
+    rope = [max_len * D * 2] * 2 if max_len > rope_rows else []
     act = [PREF * H * 2] * 3 + [PREF * QO * 2] + [PREF * KO * 2] * 2 + [PREF * QO * 2] * 2 + [PREF * I * 2] * 3
     act += [MAXR * V * 2] + [MAXR * KM * 4] * 6 + [PREF * KM, PREF * (KM // 64) * 4, PREF * (KM // 64) * 4, MAXR * 4, 64]
     draft = [H * 2] * 3 + [QO * 2] + [KO * 2] * 2 + [QO * 2] * 2 + [I * 2] * 3 + [V * 2, KM, (KM // 64) * 4, (KM // 64) * 4]
@@ -120,7 +131,7 @@ def allocations(h, max_len, slots, lo_cache_mb, stream_layers=0):
         stream = [ring, ring] + [MAXR * I * 4] * 3
     # in BptsEngine::init's order (the shared chunks make the cost order-dependent); the stream group comes last
     # (set_stream_layers, after init)
-    return {"arena": [arena], "lo_cache": lo, "kv": [kvn * slots * 2] * (2 * L), "activations": act, "draft": draft,
+    return {"arena": [arena], "lo_cache": lo, "rope": rope, "kv": [kvn * slots * 2] * (2 * L), "activations": act, "draft": draft,
             "draft_ring": [KVH * RING * D * slots * 2] * (2 * L), "draft_slot": [4, 4, 8, 8, CHAIN * 4, CHAIN * 4] * slots,
             "batch": batch, "misc": misc, "stream": stream}, cached
 

@@ -1693,6 +1693,7 @@ int main(int argc, char** argv) {
     su.reserve = vram_reserve;
     std::string plan_gpu, want_hash, model_fd_path;
     double plan_cap = -1, plan_reserve = -1;
+    bool plan_prebuild = false;  // the plan counted the draft graphs CARTHAGE_PREBUILD_GRAPHS=1 builds at load
     long long want_bytes = -1;
     auto fmt = [](double x) { char b[32]; std::snprintf(b, sizeof b, "%g", x); return std::string(b); };
     if (!plan_path.empty()) {
@@ -1715,6 +1716,8 @@ int main(int argc, char** argv) {
             su.lo = c["lo_cache_mb"].d();
             su.stream = c["stream_layers"].i32();
             su.piece = c["batch_piece"].i32();
+            // optional (plans written before it existed: false); a non-bool is malformed
+            if (c.has("prebuild_graphs")) plan_prebuild = c["prebuild_graphs"].tf();
             su.pred_engine = m["pred_engine_mib"].d();
             su.margin = m["margin_mib"].d();
             plan_reserve = m["reserve_mib"].d();
@@ -1749,6 +1752,16 @@ int main(int argc, char** argv) {
                 su.refuse(std::string("CARTHAGE_BATCH_PIECE=") + ev + " contradicts the plan's batch_piece " + std::to_string(su.piece));
         } else if (su.piece) {
             setenv("CARTHAGE_BATCH_PIECE", std::to_string(su.piece).c_str(), 1);
+        }
+        // the plan's prediction counts the graphs built at load only if it says so: a contradicting environment is
+        // refused here, not after a load whose allocation the post-load check would call stale (the engine's own
+        // reading of the variable: on when it starts with '1', native/capi_bpts.cpp)
+        if (const char* ev = std::getenv("CARTHAGE_PREBUILD_GRAPHS")) {
+            if ((ev[0] == '1') != plan_prebuild)
+                su.refuse(std::string("CARTHAGE_PREBUILD_GRAPHS=") + ev + " contradicts the plan's prebuild_graphs " +
+                          (plan_prebuild ? "true" : "false") + " (re-plan with or without --prebuild-graphs)");
+        } else if (plan_prebuild) {
+            setenv("CARTHAGE_PREBUILD_GRAPHS", "1", 1);
         }
         // the engine loads the file hashed here, not whatever the path names later: one open file, passed on as
         // /proc/self/fd/N (a rename / swap of the path during startup - and back - cannot change what is loaded).

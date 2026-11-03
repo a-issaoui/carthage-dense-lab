@@ -426,7 +426,8 @@ PLAN_CBIN = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
 
 def plan_server(plan, *flags, env_extra=None, binary=None, cbin=None):
     """carthage-server on the 7B with --plan PLAN (no VRAM_KILL_MB: the cap comes from the hardware profile)."""
-    env = {k: v for k, v in os.environ.items() if k not in ("VRAM_KILL_MB", "CARTHAGE_BATCH_PIECE")}
+    env = {k: v for k, v in os.environ.items() if k not in ("VRAM_KILL_MB", "CARTHAGE_BATCH_PIECE",
+                                                            "CARTHAGE_PREBUILD_GRAPHS")}
     env.update(CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10", **(env_extra or {}))
     port = free_port()
     args = [str(binary or ROOT / "build/carthage-server"), "--model-dir", str(ROOT / "models/hf/Qwen2.5-1.5B-Instruct"),
@@ -454,8 +455,8 @@ def write_plan(tmp_path, name, preset="long-smooth", edit=None, args=None):
 
 
 def test_native_server_refuses_stale_or_mismatched_plans_before_load(tmp_path):
-    """X5 plan-to-launch: a plan made for another model header, GPU or cap, a flag or CARTHAGE_BATCH_PIECE that
-    contradicts it, an unenforced cap, a malformed file, or a plan the live device no longer fits is refused before the
+    """X5 plan-to-launch: a plan made for another model header, GPU or cap, a flag or CARTHAGE_BATCH_PIECE /
+    CARTHAGE_PREBUILD_GRAPHS that contradicts it, an unenforced cap, a malformed file, or a plan the live device no longer fits is refused before the
     7B loads, with one startup summary naming the stage and the reason."""
     def bump(path, value):
         def f(d):
@@ -472,6 +473,11 @@ def test_native_server_refuses_stale_or_mismatched_plans_before_load(tmp_path):
         (None, ["--max-len", "2048"], None, "plan", "--max-len 2048 contradicts the plan's 1024"),
         (None, ["--bpts-slots", "2"], None, "plan", "--bpts-slots 2 contradicts the plan's 4"),
         (None, [], {"CARTHAGE_BATCH_PIECE": "128"}, "plan", "CARTHAGE_BATCH_PIECE=128 contradicts the plan's batch_piece 256"),
+        (None, [], {"CARTHAGE_PREBUILD_GRAPHS": "1"}, "plan",
+         "CARTHAGE_PREBUILD_GRAPHS=1 contradicts the plan's prebuild_graphs false"),
+        (bump(["config", "prebuild_graphs"], True), [], {"CARTHAGE_PREBUILD_GRAPHS": "0"}, "plan",
+         "CARTHAGE_PREBUILD_GRAPHS=0 contradicts the plan's prebuild_graphs true"),
+        (bump(["config", "prebuild_graphs"], "yes"), [], None, "plan", "not a bool"),
         (bump(["gpu_uuid"], "GPU-00000000-0000-0000-0000-000000000000"), [], None, "cap", "made for GPU"),
         (bump(["cap_mib"], 3600.0), [], None, "cap", "made for a 3600 MiB cap, this server's cap is 3400"),
         (bump(["cap_mib"], 3400.4), [], None, "cap", "made for a 3400.4 MiB cap, this server's cap is 3400"),
@@ -550,7 +556,8 @@ def test_native_server_serves_a_plan_and_refuses_a_stale_prediction(tmp_path):
     --batch-piece 256) starts the server with its slots, context, LO cache and prefill piece (a flag repeating a planned
     value is accepted), the summary's measured engine allocation is within the plan's margin of the prediction, and a
     request is served; the same plan with a prediction 50 MiB below the engine's real allocation is refused after load
-    (the VRAM model no longer mirroring the build)."""
+    (the VRAM model no longer mirroring the build); a plan with --prebuild-graphs serves, its measured allocation
+    (graphs built at load) within the margin of a prediction that counts them."""
     args = ["--max-len", "1024", "--slots", "auto", "--batch-piece", "256"]
     plan = write_plan(tmp_path, "smooth", args=args)
     slots = json.loads(plan.read_text())["config"]["slots"]
@@ -582,6 +589,55 @@ def test_native_server_serves_a_plan_and_refuses_a_stale_prediction(tmp_path):
     out, _ = p.communicate(timeout=300)
     su = startup(out)
     assert p.returncode == 2 and su["stage"] == "post-load" and "stale plan: the engine allocated" in su["reason"], out
+    # a prebuild plan (serve_plan.py --prebuild-graphs): the server builds every draft graph at load and the measured
+    # allocation matches the prediction that counts them (without them it would be 16 MiB short: outside the margin)
+    plan = write_plan(tmp_path, "pre", args=["--max-len", "1024", "--slots", "2", "--prebuild-graphs"])
+    assert json.loads(plan.read_text())["memory"]["graph_mib"] == 16.0
+    p, port = plan_server(plan)
+    try:
+        url = f"http://127.0.0.1:{port}"
+        for _ in range(240):
+            try:
+                if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                assert p.poll() is None, p.communicate()[0]
+                time.sleep(0.5)
+    finally:
+        p.terminate()
+        out, _ = p.communicate(timeout=60)
+    su = startup(out)
+    assert su["decision"] == "serving" and abs(su["engine_measured_mib"] - su["engine_predicted_mib"]) <= su["margin_mib"], su
+
+
+def test_native_server_long_context_plan_holds_with_any_sidecar(tmp_path):
+    """X5 cap policy: beyond the stored 4,096-row RoPE table the engine uploads only max_len rows of the
+    CARTHAGE_ROPE_TABLE sidecar, which tools/vram_model_bpts.py counts - so a long-context plan's prediction holds
+    whichever sidecar is given (a 16,384-row one here: uploading every row cost 4 MiB more at 4,608 positions, unseen by
+    the model, so the engine allocated 2 MiB MORE than predicted; with max_len rows it allocates 2 MiB less - the same
+    with an 8,192-row sidecar, research/x5/results/rope_rows_mem.jsonl: the model is conservative there, never short).
+    Planned and served at a 3,600 MiB cap (--vram-cap-mib: this pytest process may hold a CUDA context of its own)."""
+    rope = tmp_path / "rope16384.bin"
+    r = subprocess.run([sys.executable, str(ROOT / "tools/rope_extend.py"), str(PLAN_CBIN), "16384", str(rope)],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    plan = write_plan(tmp_path, "long", args=["--max-len", "4608", "--slots", "1", "--lo-cache-mb", "0", "--cap-mib", "3600"])
+    p, port = plan_server(plan, "--vram-cap-mib", "3600", env_extra={"CARTHAGE_ROPE_TABLE": str(rope)})
+    try:
+        url = f"http://127.0.0.1:{port}"
+        for _ in range(240):
+            try:
+                if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                assert p.poll() is None, p.communicate()[0]
+                time.sleep(0.5)
+    finally:
+        p.terminate()
+        out, _ = p.communicate(timeout=60)
+    su = startup(out)
+    assert su["decision"] == "serving" and su["max_len"] == 4608, su
+    assert -su["margin_mib"] <= su["engine_measured_mib"] - su["engine_predicted_mib"] <= 1.0, su  # never short
 
 
 def test_native_server_loads_the_model_file_it_checked(tmp_path):

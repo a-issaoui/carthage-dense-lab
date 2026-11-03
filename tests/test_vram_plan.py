@@ -14,9 +14,12 @@ import vram_model_bpts as vm  # noqa: E402
 CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin")
 IDLE = 4.0  # MiB in use on the idle device when the after-load values were measured
 # (slots, max_len, LO MB, streamed layers) -> MiB in use on the device after load (measured; 7 x 512 and the streamed
-# row re-measured from the --plan startup summary on 2026-11-02 - the streamed row's earlier 3,372 was 5.8 low)
+# row re-measured from the --plan startup summary on 2026-11-02 - the streamed row's earlier 3,372 was 5.8 low; the
+# LO 0 rows beyond the stored 4,096-row RoPE table from the startup summary on 2026-11-03, the same with an 8,192- and a
+# 10,240-row sidecar: research/x5/results/rope_rows_mem.jsonl)
 MEASURED = {(1, 2048, 240, 0): 3380, (2, 1024, 240, 0): 3384, (4, 1024, 120, 0): 3368, (4, 1024, 240, 0): 3502,
-            (8, 512, 120, 0): 3384, (8, 512, 60, 14): 3377.8, (7, 512, 120, 0): 3383.8}
+            (8, 512, 120, 0): 3384, (8, 512, 60, 14): 3377.8, (7, 512, 120, 0): 3383.8,
+            (1, 6144, 0, 0): 3337.8, (1, 8192, 0, 0): 3449.8, (1, 10240, 0, 0): 3567.8}
 TOL = 1.0  # MiB: v2 matches every row within 0.1 (the integer-rounded rows: +-0.5)
 # the allocation probe (one process per entry): the cudaMalloc sizes in order -> the device growth in MiB
 PROBE = [([458752] * 56, 28), ([524288] * 56, 28), ([393216] * 56, 24), ([3670016] * 56, 224), ([4194304] * 56, 224),

@@ -17,8 +17,8 @@ CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin")
 UUID = "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a"
 
 
-def plan(slots, max_len, lo=120.0, stream=0, piece=0, cap=3400.0, idle=4.0, preset=None):
-    return sp.make_plan(CBIN, slots, max_len, lo, stream, piece, cap, "test", UUID, idle, 8.0, 16.0, preset)
+def plan(slots, max_len, lo=120.0, stream=0, piece=0, cap=3400.0, idle=4.0, preset=None, prebuild=False):
+    return sp.make_plan(CBIN, slots, max_len, lo, stream, piece, cap, "test", UUID, idle, 8.0, 16.0, preset, prebuild)
 
 
 @pytest.mark.parametrize("name", sorted(sp.PRESETS))
@@ -49,6 +49,25 @@ def test_a_plan_that_does_not_fit_is_not_written():
         plan(4, 1024, cap=3300.0)
     with pytest.raises(SystemExit, match="batch-piece"):
         plan(4, 1024, piece=8)
+
+
+def test_prebuilt_graphs_are_counted_and_recorded():
+    """X5: with --prebuild-graphs the prediction includes the draft graphs built at load (1 per slot, plus one per batch
+    size with more than one slot: 4 MiB each, measured +4 / +16 / +32 MiB at 1 / 2 / 4 slots), the plan records it, and
+    "auto" counts them (they grow with the slots); without it nothing changes."""
+    for slots, max_len, graphs in ((1, 2048, 1), (2, 1024, 4), (4, 1024, 8)):
+        base, pre = plan(slots, max_len, cap=3904.0), plan(slots, max_len, cap=3904.0, prebuild=True)
+        assert base["config"]["prebuild_graphs"] is False and base["memory"]["graph_mib"] == 0
+        assert pre["config"]["prebuild_graphs"] is True and pre["memory"]["graph_mib"] == 4.0 * graphs
+        for k in ("pred_process_mib", "pred_engine_mib", "pred_need_mib"):
+            assert pre["memory"][k] == pytest.approx(base["memory"][k] + 4.0 * graphs, abs=0.11), (slots, k)
+    with pytest.raises(SystemExit, match="prebuilt graphs 32"):
+        plan(4, 1024, prebuild=True)  # the general preset fits 3,400 only with its graphs built lazily
+    for max_len in (512, 1024):
+        want = max(n for n in range(1, 17) if vm.predict(CBIN, max_len, n, 120.0, 0)["process_mib_exact"] +
+                   vm.prebuilt_graphs(n) * vm.GRAPH_MIB + 4.0 + 24.0 <= 3400)
+        got = plan("auto", max_len, prebuild=True)["config"]["slots"]
+        assert got == want < plan("auto", max_len)["config"]["slots"], (max_len, got, want)
 
 
 def test_header_identity_covers_the_header_only(tmp_path):
