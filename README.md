@@ -91,6 +91,21 @@ python3 tools/bench_prefill.py MODEL.cbin --variant pa1:CARTHAGE_PA2=0 --variant
   --out reports/performance/my_prefill.json
 ```
 
+Serving (OpenAI-compatible, no Python at serving time; `build/carthage-server`, built by `make native`):
+
+```bash
+./build/carthage-server --model-dir models/hf/Qwen3-0.6B --cbin MODEL.cbin --insecure-local --port 8000
+# 7B on GPU + CPU with continuous batching, from a measured plan validated at launch (research/x5/PLAN.md):
+python3 tools/serve_plan.py --cbin models/cbin/qwen2.5-7b-bpts-gptq-had.cbin --preset general -o plan.json
+./build/carthage-server --model-dir models/hf/Qwen2.5-1.5B-Instruct --cbin models/cbin/qwen2.5-7b-bpts-gptq-had.cbin \
+  --bpts --plan plan.json --insecure-local --port 8000
+```
+
+The server enforces a device-wide VRAM cap and refuses to start without one: `--vram-cap-mib N`, else
+`VRAM_KILL_MB`, else the matching `tools/hardware_profiles/*.v2.json` (3,400 MiB on the reference GTX 1650, which leaves
+200 MiB to other GPU processes below its watchdog line). On another GPU pass `--vram-cap-mib N`, or `0` to serve
+without a cap. It prints one `carthage-server: startup {json}` line with the decision and the measured allocation.
+
 A bare `./build/carthage-native …` call does **not** apply the artifact's measured flags; export them yourself
 (below) or use the Python drivers. Run `./build/carthage-native` without arguments for every CLI mode.
 
@@ -354,7 +369,8 @@ needs its own quality evaluation and its own measured flag choice. The file form
   contexts): memcheck, initcheck and synccheck report 0 errors; racecheck reports 0 hazards. The inter-block ticket
   protocols live in global memory, which racecheck does not check; they are argued valid under the PTX memory model in
   [the audit](reports/CLAUDE_FULL_REPO_AUDIT.md).
-- **Python suite**: 309 passed, 2 skipped by design.
+- **Python suite**: 1,200 passed, 6 skipped by design (2026-11-03, `tools/run_suite.py`, one run on the exact
+  committed tree; the 2 VRAM-pressure tests are opt-in, `CARTHAGE_TEST_VRAM_PRESSURE=1`).
 
 Forensic tracing records every FP16 stage (hash, finite counts, statistics) and every quantized activation (codes,
 scales, sums), and compares two runs:
