@@ -2043,3 +2043,121 @@ Tests: tests/test_bpts_abi_guards.py, 11 passed:
 
 **Merge content: as is.** Master already tracks 722 run files under reports/baselines/runs and other research/*
 directories, and research/x5 is already on origin. The history and the evidence stay append-only.
+**5. The fair 7B comparison (queue 56, 2026-11-03, measured):** llama.cpp with its own draft model.
+- **The opponent:** the pinned build, fa on, 6 threads. The draft is Qwen2.5-0.5B-Instruct Q8_0, fully on the GPU, with
+  `--spec-type draft-simple`. Queues 54 / 55 were invalid: 54 used flags this build lacks, and 55 loaded the draft but
+  left the build's default type, none.
+- **Screen 3** (`-ngl 16` is the most layers under the 3,400 cap with the draft; one run x 3 passages each,
+  results/q56_screen.jsonl). Decode medians in tok/s:
+
+  | config | median [min, max] | its greedy tokens == its no-draft reference |
+  |---|---|---|
+  | n16, draft-max 3 | 12.96 [10.79, 13.24] | yes |
+  | n16, draft-max 4 | 12.99 [9.86, 13.14] | no |
+  | n16, draft-max 6 | 11.61 | no |
+  | n16, draft-max 8 | 6.81 | no |
+  | n16, draft-max 12 | 8.34 | no |
+  | n14, draft-max 4 | 9.10 | no |
+
+  The picker took the fastest valid row, draft-max 4 (draft acceptance 40%, 78 / 196). From draft-max 4 up, llama.cpp's
+  speculative output differs from its own greedy output. Carthage's speculation is gated equal to K0.
+- **A B B A, 3 runs x 3 passages per arm** (tags l1fair_a / l1fair_b, peak 3,328 vs 3,316 MiB, both under the cap):
+
+  | engine | decode median a / b, pooled | TTFT median |
+  |---|---|---|
+  | Carthage BPTS (K3, copy drafts) | 34.58 / 34.55, **34.57** | 1.40 s |
+  | llama.cpp + 0.5B draft | 12.78 / 12.93, **12.86** | 5.71 s |
+
+  **x2.69 decode** [measured] and x4.1 lower TTFT, against llama.cpp's best speculative configuration under the same
+  cap. This replaces the x2.85 against llama.cpp without a draft model. The comparison holds for any draft-max: the
+  token-exact draft-max 3 row is at the same speed.
+
+**6. Merge validation on 53d008a (queue 56, measured).** The only tracked change during the runs was the queue's own
+log, results/gpu_queue.log, plus reports/release/gated.json from the gate.
+- **Full suite** (results/q56_suite): **1,216 passed, 0 failed, 0 errors, 6 skipped.**
+- **Release gate r1 with Compute Sanitizer:** PASS, no differing outputs (reports/release/check-r1-53d008ac093c.json).
+- **EC1 v1 validator:** VALIDATED, 62bff25999f37f55 / sm_75, 20 passed.
+- **The 2 opt-in VRAM-pressure tests:** 2 passed.
+- results/codex_l1_port.txt is empty: an aborted review (its stdin was ignored), replaced by item 3's review. It is kept
+  as a record.
+
+**Decision: merge.** Every merge condition is met (the Codex review, H03, the 0.6B PF-T64, the ROADMAP update, the fair
+7B row, the suite and the gates). After the merge, only documentation changes. The two GPU tests that use
+docs/ROADMAP.md as prompt text (tests/test_bpts_long.py, tests/test_ec1v1_reuse.py) are rerun on the final tree.
+
+## Next, after the merge (user questions, 2026-11-03): agents first - full context, many agents, several models, more 7B-class families
+The user's questions:
+- "can carthage run the model with full context, specially when agents manage it, and expect different context sizes
+  between runs";
+- "do we have to set up every LLM";
+- "is switching LLMs a bottleneck when multi-agents run";
+- "the 7B is not family-specific?".
+
+Each answer below is from the code and the records, with its gap and its gate. Ordered by value for agent workloads.
+
+**What already works.**
+- **Context size can vary between turns.** Every request up to the server's max_len runs exactly, with the KV
+  preallocated and checked against the cap at start.
+- **Beyond max_len:** an explicit 400 context_length_exceeded, never a truncation.
+- **Growing agent conversations** reuse their prefix: --reuse 64 --warm, next-turn TTFT 7.3x / 19.5x lower than
+  llama.cpp's warm turn.
+
+**N1. Full native context on the dense engine** (the top item).
+- **The gap:** every dense artifact stores an 8,192-row RoPE table, and native/engine_load.cu:292 refuses a longer
+  max_len. Qwen2.5-1.5B / 3B are native to 32,768, Qwen3-0.6B to 40,960.
+- **The plan:** the 7B's verified sidecar (tools/rope_extend.py, CARTHAGE_ROPE_TABLE, max_len rows uploaded) in the
+  dense loader.
+  - Only for plain RoPE, within the native length. LongRoPE and YaRN switch formula past their original length, so a
+    check of the stored rows cannot vouch for the extension. Local tables (Gemma 3) are refused.
+  - Never offload the KV over PCIe: decode reads the whole cache per token.
+- **The fit [calc, fp16 KV]:** the 3B at 32k is ~1.15 GB KV + ~1.9 GB weights, the 1.5B ~0.9 + ~1.0 GB, both under
+  3,400. Qwen3-0.6B at 40k needs KV8V (112 KiB / position fp16 = 4.4 GB), the int8-V tier, which passed every quality
+  gate incl. GSM8K. KV8, full int8, failed GSM8K and stays off.
+- **Gates:**
+  - positions < 8,192 bit-identical with and without the sidecar;
+  - speculative == plain at 16k / 32k;
+  - long-document NLL vs the HF reference at 16k / 32k;
+  - a needle-retrieval sanity check;
+  - the admission check at the chosen max_len;
+  - speed and VRAM rows vs llama.cpp at the same contexts.
+
+**N2. Dense continuous batching in carthage-server** (ROADMAP P3, dense).
+- **The gap:** the dense server is single-slot, so many agents on one small model queue one at a time. The dense
+  engine already batches (8 users 1,000 vs 292 tok/s llama.cpp, closed batches).
+- **The plan:** the 7B scheduler's design (slots, exact greedy rows, admission, serve plans) on the dense engine.
+- **Gates:**
+  - batched == solo tokens;
+  - OOM / starvation / tail-latency gates;
+  - the P8 load test vs llama-server / vLLM, thresholds preregistered.
+
+**N3. Several models for multi-agent work.**
+- **The gap:** one model per server process, no routing. A switch also loses the cached context, and its re-prefill
+  is the real cost: 66 s for 9,900 tokens on the 7B.
+- **The plan:** one server per model behind a thin router, with a joint VRAM plan (each server's admission already
+  sees the others' device memory). Each model keeps its own reuse cache, so a switch costs nothing.
+- **What fits on 4 GB:** two small models side by side (e.g. 0.6B ~0.7 GB + 1.5B ~1.2 GB); the 7B alone.
+- **Load times:** not measured yet. Measure them first.
+
+**N4. The 7B engine for its whole family.**
+- **The family:** the historical converter (/home/anarchy/Dev/gpu/tools/convert_bpts.py, read only) accepts qwen2,
+  mistral and llama layouts and refuses q/k norm, sliding windows and scaled RoPE.
+- **Gaps:**
+  - the converter was never ported (L1 copied the engine and the finished artifact);
+  - the engine does not re-check the architecture: a q/k-norm artifact made elsewhere would load and be wrong;
+  - only Qwen2.5-7B is validated (exactness, speed, the VRAM model, the presets).
+- **The plan:**
+  1. engine-side refusal of every config feature it does not implement (as the dense loader);
+  2. port the converter verbatim with tests;
+  3. Mistral-7B-Instruct-v0.3 (its GGUF baseline is here), then Llama-3.1-8B (a 128k vocabulary: VRAM plan first).
+
+  Each gets the same gates: exact speculation, a speed row vs llama.cpp with its own draft model, a measured VRAM
+  model row.
+
+**Setup per model (the answer, for the record).** Correctness is per architecture, not per model:
+- the A2 oracle certifies a family;
+- the tokenizer and chat template must be implemented exactly, else they are refused at load;
+- each model is converted once, offline (GPTQ, minutes to about an hour);
+- tuned launch flags are optional (unknown artifacts run correctly on defaults);
+- quality claims are per model (perplexity + GSM8K rows).
+
+GGUF import (M4) and a one-command `carthage build` (M5) would remove the manual step.
