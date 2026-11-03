@@ -1702,7 +1702,7 @@
    ],
    "site": "native/engine_forward.cu:610",
    "priority": 1,
-   "engine_predicate": "key = 2 * S + ((o19_ || o20_ || as1_ || (kv8_ && dt1_)) && long_rows_ ? 1 : 0); long_rows_ = S == 1 && pos[0] >= O19_MIN_POS (=1024) (:585); graphs only if S <= GRAPH_MAX_ROWS (=8) (:603-606 graph_eligible, engine_internal.h:223)",
+   "engine_predicate": "key = 2 * S + ((o19_ || o20_ || as1_long || (kv8_ && dt1_)), as1_long = as1_ && head_dim == 128 && attn_softcap == 0 && long_rows_ ? 1 : 0); long_rows_ = S == 1 && pos[0] >= O19_MIN_POS (=1024) (:585); graphs only if S <= GRAPH_MAX_ROWS (=8) (:603-606 graph_eligible, engine_internal.h:223)",
    "launcher": "n/a",
    "launcher_predicate": "n/a",
    "kernel": "one CUDA graph per (rows, long-context class)",
@@ -1720,7 +1720,7 @@
     "qwen2.5-3b": "taken",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
-   "notes": "Verify passes of 9..16 rows run eagerly (S > GRAPH_MAX_ROWS). With as1_ on, a model AS1 refuses (D != 128, window, softcap) still captures a second, identical long-context graph.",
+   "notes": "Verify passes of 9..16 rows run eagerly (S > GRAPH_MAX_ROWS). N5 A11: a model AS1 refuses outright (D != 128, softcap) no longer captures a second, identical long-context graph; per-layer windows still keep the key (conservative; AS1 is byte-identical to kv1_quant, so the key affects speed only).",
    "domain": "attention",
    "anchors": [
     {
@@ -1734,6 +1734,10 @@
     {
      "file": "native/engine_forward.cu",
      "text": "long_rows_ = S == 1"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "const bool as1_long = as1_ && cfg_.head_dim == 128 && cfg_.attn_softcap == 0.f;"
     }
    ]
   },
@@ -2099,7 +2103,7 @@
     "qwen2.5-1.5b": "not_taken",
     "qwen2.5-3b": "not_taken"
    },
-   "notes": "Same refusal predicate as ILV, so when ILV refuses NQ1 refuses too: reachable only with CARTHAGE_NQ_ILV=0.",
+   "notes": "Same refusal predicate as ILV, so when ILV refuses NQ1 refuses too: reachable only with CARTHAGE_NQ_ILV=0. N5 B3 decision: kept as the CARTHAGE_NQ_ILV=0 path of a registered knob (not dead code); no change.",
    "domain": "linear",
    "anchors": [
     {
@@ -3194,7 +3198,7 @@
     "qwen2.5-1.5b": "not_taken",
     "qwen2.5-3b": "not_taken"
    },
-   "notes": "Reachable only through PAIR_SILUFUSE (refused message :428). The 0.6B QUALITY artifact (W6 down in all 28 layers) is configured with this flag but `!L.down.qh` refuses it (finding).",
+   "notes": "Reachable only through PAIR_SILUFUSE (refused message :428). The 0.6B QUALITY artifact (W6 down in all 28 layers) is no longer configured with it (N5 B2; `!L.down.qh` refused it); tests/test_production_config.py checks it.",
    "domain": "linear",
    "anchors": [
     {
@@ -3766,12 +3770,16 @@
     "qwen2.5-1.5b": "not_taken",
     "qwen2.5-3b": "not_taken"
    },
-   "notes": "Loader enforces N % 4 only for W4 and W5/W6 (native/engine_load.cu:266-271): a W8 linear with N % 4 != 0 would silently take this ~1.9x slower GEMM. None shipped.",
+   "notes": "Loader enforces N % 4 only for W4 and W5/W6; any other linear with N % 4 != 0 takes this ~1.9x slower GEMM and the loader says so once at load (N5 B1). None shipped.",
    "domain": "linear",
    "anchors": [
     {
      "file": "kernels/carthage_qlinear.cu",
      "text": "qgemm_kernel"
+    },
+    {
+     "file": "native/engine_load.cu",
+     "text": "multi-row passes use the generic GEMM (~1.9x slower)"
     }
    ]
   },
@@ -7616,7 +7624,7 @@
     "qwen2.5-3b": "taken",
     "qwen2.5-7b-bpts": "n/a"
    },
-   "notes": "weights, RoPE sidecar, KV / scratch memsets at load",
+   "notes": "weights, RoPE sidecar (CARTHAGE_ROPE_TABLE: one file or a ':'-separated list, the first that extends this model's table; N5 B4), KV / scratch memsets at load",
    "domain": "coverage",
    "anchors": [
     {

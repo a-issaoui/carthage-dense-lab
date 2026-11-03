@@ -84,3 +84,24 @@ def test_below_the_stored_rows_unchanged_and_generation_beyond(rope, ids):
         assert len(toks) == 8
     finally:
         b.close()
+
+
+def test_a_list_of_sidecars_takes_the_one_that_extends_this_model(rope, ids):
+    # N5 B4: a target and its draft model share CARTHAGE_ROPE_TABLE; each engine takes the file that extends its own
+    # table. Qwen2.5-1.5B's sidecar (head_dim 128, 8,192 stored rows) does not extend this model's 4,096-row table.
+    other = os.path.join(ROOT, "models/cbin/qwen2.5-1.5b-m0.rope32768.bin")
+    assert os.path.exists(other), f"missing {other}"
+    with pytest.raises(RuntimeError, match="not an extension"):
+        engine(8192, other)
+    with pytest.raises(RuntimeError, match="no file of the list extends"):
+        engine(8192, f"{other}:{rope / 'r6144.bin'}")
+    single = engine(8192, rope / "r8192.bin")
+    try:
+        ref = single.debug_generate(ids[:5000], 4)[1:]
+    finally:
+        single.close()
+    listed = engine(8192, f"{other}:{rope / 'r8192.bin'}")
+    try:
+        assert listed.debug_generate(ids[:5000], 4)[1:] == ref  # tokens and every logit byte
+    finally:
+        listed.close()
