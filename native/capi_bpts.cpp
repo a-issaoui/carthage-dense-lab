@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
@@ -69,9 +70,20 @@ struct Bpts {
             }
             cv.notify_all();
             th.join();
+            // X5 (Codex pre-merge P0): the scheduler finished every request ("engine closed"), but their callers may
+            // not have returned yet - each still locks mu to leave; free the handle only after the last one has
+            std::unique_lock<std::mutex> g(mu);
+            cv.wait(g, [&] { return inflight == 0; });
         }
     }
 };
+
+// X5 (Codex pre-merge P1): temperature <= 0 is greedy; a sampled request needs a finite temperature and 0 < top_p <= 1
+// (an infinite temperature became a uniform draw, top_p > 1 full sampling - silently, instead of an input error)
+void check_sampling(float temperature, float top_p) {
+    if (!std::isfinite(temperature) || (temperature > 0 && !(top_p > 0 && top_p <= 1)))
+        throw std::invalid_argument("temperature must be finite, and top_p in (0, 1] when sampling");
+}
 
 constexpr int PC = carthage::BptsEngine::PREFILL_CHUNK, GR = carthage::BptsEngine::PREFILL_GEMV_ROWS;
 
@@ -411,6 +423,7 @@ int cbpts_batch_stream(void* e, const int32_t* prompt, int n, int max_new, int K
     try {
         if (!e || n < 1 || !prompt || max_new < 0 || (max_new > 0 && !cb)) throw std::invalid_argument("bad arguments");
         if (K < 0 || K > 15) throw std::invalid_argument("K must be 0..15 (verify rows <= 16)");
+        check_sampling(temperature, top_p);
         if (max_new == 0) return 0;
         Bpts& b = *(Bpts*)e;
         Req r;
@@ -444,6 +457,7 @@ int cbpts_batch_stream(void* e, const int32_t* prompt, int n, int max_new, int K
         {
             std::lock_guard<std::mutex> g(b.mu);
             --b.inflight;
+            b.cv.notify_all();  // a destroy waiting for the last request to leave (b is not touched after the unlock)
         }
         if (!r.err.empty()) throw std::runtime_error(r.err);
         if (stats) std::copy(r.stats, r.stats + 10, stats);
@@ -499,8 +513,10 @@ int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, floa
                  unsigned long long seed, int (*cb)(int32_t, void*), void* user, double* stats, char* err, int errlen) {
     Bpts* bp = (Bpts*)e;
     try {
-        if (!e || (n > 0 && !prompt) || n < 0 || (max_new > 0 && !cb)) throw std::invalid_argument("bad arguments");
+        if (!e || (n > 0 && !prompt) || n < 0 || max_new < 0 || (max_new > 0 && !cb))
+            throw std::invalid_argument("bad arguments");
         if (K < 0 || K > 15) throw std::invalid_argument("K must be 0..15 (verify rows <= 16)");  // round-2 C9
+        check_sampling(temperature, top_p);
         Bpts& b = *bp;
         carthage::BptsStats st;
         struct Ctx { int (*cb)(int32_t, void*); void* user; } ctx{cb, user};

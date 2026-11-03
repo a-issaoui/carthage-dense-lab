@@ -1,0 +1,12 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P0] native/engine_internal.h:165 — building/loading the dense engine leaves `verify_attention_part_floats` and `launch_verify_attention_kv1` undefined because this diff adds declarations and calls but no definitions, so linking or `dlopen` fails even when `CARTHAGE_X5_VATT` is off -> add the implementations to the linked target or remove the calls until they exist.
+
+2. [SEVERITY: P0] native/capi_bpts.cpp:470 — thread A can be blocked in `cbpts_batch_stream` while thread B calls `cbpts_destroy`; shutdown marks A’s stack request done and joins the scheduler, then frees `Bpts` before A wakes and locks `b.mu` at line 445, causing use-after-free -> make destruction wait for `inflight == 0` and notify when line 446 decrements it.
+
+3. [SEVERITY: P0] native/engine_bpts.cu:251 — a `.cbin` omitting `embed`, `final_norm`, or `lm_head.qweight`, or declaring one undersized, passes initialization because these required tensors and their byte sizes are never validated; the first prefill then dereferences null/out-of-bounds host or device memory -> add a malformed-model test and reject every required tensor unless its shape and `nbytes` match the configured dimensions.
+
+4. [SEVERITY: P1] native/capi_bpts.cpp:412 — `temperature=INFINITY` or `top_p>1` is accepted by the batching ABI and reaches `nucleus`, where infinite temperature produces a uniform distribution and oversized `top_p` silently becomes full sampling instead of returning an input error -> validate finite temperature and `0 < top_p <= 1` before enqueueing.
+
+5. [SEVERITY: P1] native/capi_bpts.cpp:502 — the single-slot ABI accepts `n == 0` with `prompt == nullptr` and negative `max_new`; the former constructs a vector using null-pointer arithmetic and the latter performs prefill then reports successful zero-token generation -> replace the guard with `n < 1 || !prompt || max_new < 0`.
+rc=0
