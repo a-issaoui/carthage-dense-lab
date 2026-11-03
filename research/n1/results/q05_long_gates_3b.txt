@@ -1,0 +1,29 @@
+models/cbin/qwen2.5-3b-m0.cbin: max_len 32768, sidecar models/cbin/qwen2.5-3b-m0.rope32768.bin
+  code  16000: lookup -8 ngram 3    == plain; passes 23, drafted 124, accepted 100
+  code  16000: lookup -16 ngram 0   == plain; passes 15, drafted 117, accepted 110
+  code  16000: prediction = output  == plain; passes 10, drafted 118, accepted 117
+  code  16000: prediction = edited  == plain; passes 13, drafted 129, accepted 114
+  code  16000: 5 runs in 192 s
+  wt2  16000: lookup -8 ngram 3    == plain; passes 28, drafted 105, accepted 78
+  wt2  16000: lookup -16 ngram 0   == plain; passes 29, drafted 123, accepted 90
+  wt2  16000: prediction = output  == plain; passes 9, drafted 117, accepted 117
+  wt2  16000: prediction = edited  == plain; passes 9, drafted 117, accepted 117
+  wt2  16000: 5 runs in 193 s
+  code  32000: lookup -8 ngram 3    == plain; passes 18, drafted 115, accepted 102
+  code  32000: lookup -16 ngram 0   == plain; passes 17, drafted 133, accepted 107
+  code  32000: prediction = output  == plain; passes 21, drafted 136, accepted 106
+  code  32000: prediction = edited  == plain; passes 18, drafted 126, accepted 109
+  code  32000: 5 runs in 593 s
+  wt2  32000: lookup -8 ngram 3    == plain; passes 39, drafted 86, accepted 37
+  wt2  32000: lookup -16 ngram 0   == plain; passes 62, drafted 111, accepted 45
+  wt2  32000: prediction = output  == plain; passes 9, drafted 117, accepted 117
+  wt2  32000: prediction = edited  == plain; passes 14, drafted 126, accepted 110
+  wt2  32000: 5 runs in 595 s
+(1) exactness: PASS (all speculative runs == plain: True; lookup passes on the code prompts [38, 35])
+  needle  16000 depth 10%: MISSED ' 70,000.'
+  needle  16000 depth 50%: found ' 71237. Remember'
+  needle  16000 depth 90%: found ' 72474. '
+  needle  32000 depth 10%: found ' 73711. Remember'
+  needle  32000 depth 50%: found ' 74948. Remember'
+  needle  32000 depth 90%: found ' 76185. This'
+(2) needle: 5 / 6 -> PASS
