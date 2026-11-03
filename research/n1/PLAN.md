@@ -114,6 +114,28 @@ Q4_K_M at its best setting here (fa on; fa off and -ub 2048 are slower or equal)
     lanes). llama.cpp's slope (~2.3x, the same at G = 6 and 8) fits a tiled kernel without per-row reductions.
   - **Test (queue 08):** ncu on decode_attention_as1_quant_kernel and o19_part_kernel at 32k. The prediction is in
     the script.
+  - **Queue 08, ncu at 32k on the 1.5B, 28 launches each (replay durations, not timings) [measured]:**
+
+    | metric | AS1 (default) | O19 |
+    |---|---:|---:|
+    | duration per layer | 662 us | 327 us |
+    | grid | 24 blocks (14 SMs) | 1,024 blocks |
+    | achieved occupancy | 21.6% | 60.9% |
+    | L2 throughput / hit rate | **80.9%** / 61% | 31.1% / 12% |
+    | DRAM throughput | 58.9% | 57.7% |
+    | issue slots busy | 43.3% | **72.3%** |
+
+    - AS1 is L2-bandwidth bound: the G re-reads mostly hit L2 and saturate it, on too few blocks. The first
+      explanation was right about the re-reads and wrong about where they land.
+    - O19 is issue-bound: per-(row, head) shuffles, exps and FMAs, ~30 warp instructions per (row, head) by count.
+    - Against the queue 08 prediction: "issue / latency bound" holds for O19, not for AS1; "DRAM < 50%" was wrong
+      (58-59%).
+  - **The fix design [calc]:** a lane-per-row tiled kernel.
+    - K tiles in padded shared memory, QK^T as FMAs, one reduction per 32-row chunk, PV lane-per-dimension: ~8.5
+      warp instructions per (row, head).
+    - Issue time ~0.28x O19's, so the kernel is DRAM-bound at ~190-230 us per layer (32.8 MB of KV per layer at 32k).
+    - Decode at 32k: ~75-85 tok/s (1.5B), ~48-55 (3B).
+    - One template for 1-16 rows, so verify rows are bit-identical to one-row decode by construction (A2).
   - **Consequence for the fix (A1, research/n5/FIXES.md):** grouping the loads is not enough. The kernel must take
     per-row reductions off the critical path, with K / V tiles in shared memory and QK^T / PV as plain FMAs per
     (head, row). O19 as it stands already beats llama.cpp at 32k on the 1.5B (53.0 vs 44.4), not on the 3B (30.4 vs
