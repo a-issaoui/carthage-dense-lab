@@ -1,0 +1,41 @@
+== 2026-11-03 09:46:57 quality A / B, 1.5B PA1 vs PA2 | git 1ddbc8f 5 tracked changes | build/carthage-native=bf3ba9609a68 build/libcarthage_dense.so=baa85041a72c 
+   pa1 A rc=0
+   pa2 A rc=0
+   delta A: }
+   pa1 B rc=0
+   pa2 B rc=0
+   delta B: }
+== 2026-11-03 09:47:21 paired prefill A/B, 1.5B PA1 vs PA2 | git 1ddbc8f 5 tracked changes | build/carthage-native=bf3ba9609a68 build/libcarthage_dense.so=baa85041a72c 
+   rc=0
+== 2026-11-03 10:29:39 long NLL 16k, 1.5B PA1 vs PA2 | git 1ddbc8f 9 tracked changes | build/carthage-native=bf3ba9609a68 build/libcarthage_dense.so=baa85041a72c 
+   pa1 rc=0
+   pa2 rc=0
+== 2026-11-03 10:46:17 long context helps, 32k: full prefix vs the last 4k | git 1ddbc8f 9 tracked changes | build/carthage-native=bf3ba9609a68 build/libcarthage_dense.so=baa85041a72c 
+   15 full rc=1
+   15 4k rc=1
+   3 full rc=1
+   3 4k rc=1
+== 2026-11-03 10:46:25 queue 01 done | git 1ddbc8f 9 tracked changes | build/carthage-native=bf3ba9609a68 build/libcarthage_dense.so=baa85041a72c 
+== 2026-11-03 10:46:54 long context helps, 32k: full prefix vs the last 4k (rerun of queue 01's: max_len = the window now) | git 1ddbc8f 9 tracked changes | build/carthage-native=bf3ba9609a68 build/libcarthage_dense.so=baa85041a72c 
+   1.5b full rc=0
+   1.5b 4k rc=0
+   1.5b: wt2: 4 windows, ref 2.26802 cand 2.23506, delta -0.03296 [-0.07682, -0.00429], greedy agreement 0.9043 src: 4 windows, ref 0.84749 cand 0.82233, delta -0.02516 [-0.08492, +0.02899], greedy agreement 0.9307 
+   3b full rc=0
+   3b 4k rc=0
+   3b: wt2: 4 windows, ref 2.13417 cand 2.08502, delta -0.04914 [-0.10554, -0.01562], greedy agreement 0.9033 src: 4 windows, ref 0.76072 cand 0.73947, delta -0.02125 [-0.07671, +0.02866], greedy agreement 0.9502 
+== 2026-11-03 11:15:51 GSM8K A / B, 1.5B PA1 vs PA2 (the task half of the PA2 gate; the Qwen2 quality.py sets have no tasks) | git 1ddbc8f 9 tracked changes | build/carthage-native=bf3ba9609a68 build/libcarthage_dense.so=baa85041a72c 
+   pa1 A rc=0 n1_15b_pa1 A: GSM8K acc 65.0% (65 / 100)
+   pa2 A rc=0 n1_15b_pa2 A: GSM8K acc 62.0% (62 / 100)
+   delta A: GSM8K A: n1_15b_pa2 - n1_15b_pa1 = -3.0 pts, paired 95% CI [-8.0, +1.0] -> ADMISSIBLE (threshold -3.0 pts, declared 2026-10-09)
+   pa1 B rc=0 n1_15b_pa1 B: GSM8K acc 57.0% (57 / 100)
+   pa2 B rc=0 n1_15b_pa2 B: GSM8K acc 59.0% (59 / 100)
+   delta B: GSM8K B: n1_15b_pa2 - n1_15b_pa1 = +2.0 pts, paired 95% CI [-3.0, +7.0] -> ADMISSIBLE (threshold -3.0 pts, declared 2026-10-09)
+== 2026-11-03 11:28:16 release gate r1 check | git 1ddbc8f 9 tracked changes | build/carthage-native=bf3ba9609a68 build/libcarthage_dense.so=baa85041a72c 
+   rc=0 -> reports/release/check-r1-1ddbc8ff5652.json
+== 2026-11-03 11:32:18 wlong:8192 1.5b | git 1ddbc8f 10 tracked changes | build/carthage-native=bf3ba9609a68 build/libcarthage_dense.so=baa85041a72c 
+== 2026-11-03 11:40:32 wlong:16384 1.5b | git 1ddbc8f 10 tracked changes | build/carthage-native=bf3ba9609a68 build/libcarthage_dense.so=baa85041a72c 
+== 2026-11-03 11:40:33 wlong:32000 1.5b | git 1ddbc8f 10 tracked changes | build/carthage-native=bf3ba9609a68 build/libcarthage_dense.so=baa85041a72c 
+== 2026-11-03 11:40:34 wlong:8192 3b | git 1ddbc8f 10 tracked changes | build/carthage-native=bf3ba9609a68 build/libcarthage_dense.so=baa85041a72c 
+== 2026-11-03 11:53:53 wlong:16384 3b | git 1ddbc8f 10 tracked changes | build/carthage-native=bf3ba9609a68 build/libcarthage_dense.so=baa85041a72c 
+== 2026-11-03 11:53:54 wlong:32000 3b | git 1ddbc8f 10 tracked changes | build/carthage-native=bf3ba9609a68 build/libcarthage_dense.so=baa85041a72c 
+== 2026-11-03 11:53:56 queue 02 done | git 1ddbc8f 10 tracked changes | build/carthage-native=bf3ba9609a68 build/libcarthage_dense.so=baa85041a72c 
