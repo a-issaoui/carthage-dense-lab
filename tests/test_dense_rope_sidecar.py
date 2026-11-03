@@ -1,0 +1,86 @@
+"""N1: the dense engine beyond its stored RoPE table (Qwen3-0.6B: 4,096 rows) with a tools/rope_extend.py sidecar
+(CARTHAGE_ROPE_TABLE), as the 7B's X5 L4. Refused without it, with a sidecar whose first rows differ from the model's,
+one shorter than max_len, a truncated one and a missing file. With it, positions below 4,096 are unchanged (prefill
+logits and greedy tokens bit-identical at max_len 4,096 without the sidecar and 8,192 with it) and generation runs past
+4,096. GPU: run under tools/measuring_lock.py run --."""
+import os
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from runtime import native_dense  # noqa: E402
+
+CBIN = os.path.join(ROOT, "models/cbin/qwen3-0.6b-gptq-had.cbin")
+TOK = os.path.join(ROOT, "models/hf/Qwen3-0.6B")
+
+
+@pytest.fixture(scope="module")
+def ids():
+    from runtime.native_tokenizer import NativeTokenizer
+    with open(os.path.join(ROOT, "data/wikitext2-test.raw")) as f:
+        return NativeTokenizer(TOK).encode(f.read()[:200000], add_special_tokens=False)
+
+
+@pytest.fixture(scope="module")
+def rope(tmp_path_factory):
+    for p in (CBIN, native_dense.LIB):
+        assert os.path.exists(p), f"missing {p}"  # fail, not skip (ROADMAP V7)
+    d = tmp_path_factory.mktemp("rope")
+    for rows in (6144, 8192):
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools/rope_extend.py"), CBIN, str(rows),
+                            str(d / f"r{rows}.bin")], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
+    return d
+
+
+def engine(max_len, table=None):
+    os.environ.pop("CARTHAGE_ROPE_TABLE", None)
+    if table is not None:
+        os.environ["CARTHAGE_ROPE_TABLE"] = str(table)
+    try:
+        return native_dense.NativeDense(CBIN, max_len=max_len)
+    finally:
+        os.environ.pop("CARTHAGE_ROPE_TABLE", None)
+
+
+def test_refusals(rope, tmp_path):
+    with pytest.raises(RuntimeError, match="exceeds the stored RoPE table"):
+        engine(8192)
+    with pytest.raises(RuntimeError, match="cannot open"):
+        engine(8192, tmp_path / "missing.bin")
+    with pytest.raises(RuntimeError, match="not an extension"):
+        engine(8192, rope / "r6144.bin")  # fewer rows than max_len
+    bad = tmp_path / "bad.bin"
+    shutil.copy(rope / "r8192.bin", bad)
+    with open(bad, "r+b") as f:  # flip one bit of a stored sin row (header 32 bytes, then 8,192 cos rows)
+        f.seek(32 + 8192 * 128 * 2 + 100 * 128 * 2 + 7)
+        b = f.read(1)
+        f.seek(-1, 1)
+        f.write(bytes([b[0] ^ 1]))
+    with pytest.raises(RuntimeError, match="differ from the model's table"):
+        engine(8192, bad)
+    cut = tmp_path / "cut.bin"
+    cut.write_bytes((rope / "r8192.bin").read_bytes()[:-2])
+    with pytest.raises(RuntimeError, match="truncated"):
+        engine(8192, cut)
+
+
+def test_below_the_stored_rows_unchanged_and_generation_beyond(rope, ids):
+    prompts = [ids[:300], ids[:4096 - 9]]
+    a = engine(4096)
+    try:
+        ref = [a.debug_generate(p, 8)[1:] for p in prompts]
+    finally:
+        a.close()
+    b = engine(8192, rope / "r8192.bin")
+    try:
+        for p, r in zip(prompts, ref, strict=True):
+            assert b.debug_generate(p, 8)[1:] == r  # tokens and every logit byte
+        _, toks, _ = b.debug_generate(ids[:8192 - 9], 8)  # positions 8,183 .. 8,191
+        assert len(toks) == 8
+    finally:
+        b.close()

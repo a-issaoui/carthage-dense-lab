@@ -273,6 +273,7 @@ class Engine {
     const __half *final_norm_ = nullptr, *rope_cos_ = nullptr, *rope_sin_ = nullptr;
     const __half* final_norm_b_ = nullptr;  // GPT-NeoX final LayerNorm shift
     int rope_len_ = 0;
+    __half *rope_ext_cos_ = nullptr, *rope_ext_sin_ = nullptr;  // N1: a CARTHAGE_ROPE_TABLE sidecar's max_len rows
     std::vector<LayerW> layers_;
     // KV cache: per layer [NS, KVH, L, D]
     std::vector<__half*> kc_, vc_;
