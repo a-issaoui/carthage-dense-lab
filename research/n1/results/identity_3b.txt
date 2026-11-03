@@ -1,0 +1,10 @@
+models/cbin/qwen2.5-3b-m0.cbin: stored rows 8192, native 32768, sidecar models/cbin/qwen2.5-3b-m0.rope32768.bin
+  len     17: tokens ==, logits sha da81c2f97e22a07b vs da81c2f97e22a07b
+  len   1000: tokens ==, logits sha b19247c3d73151d5 vs b19247c3d73151d5
+  len   4096: tokens ==, logits sha 9de46927b06eda7e vs 9de46927b06eda7e
+  len   8167: tokens ==, logits sha 78894033f3ed87ab vs 78894033f3ed87ab
+(1) below 8192: IDENTICAL
+  len   8199: 24 greedy tokens in 13.6 s: ' Chart debut on 14 January 2013 , and peaked at number 10 on 21'
+  len  16384: 24 greedy tokens in 37.6 s: 'pled with the fact that the ships were not equipped with an air group , the Ise and Hyūga were never'
+  len  32743: 24 greedy tokens in 118.3 s: ' attacked the perimeter again . Schmitt and his men were able to repel the attack . The North Koreans then attacked again'
+(2) beyond 8192: loads, prefills and decodes to position 32767

@@ -37,7 +37,9 @@ N_CHUNKS, CHUNK, FIRST = 40, 512, 256          # llama-perplexity -c 512 semanti
 SMOKE = (20480, 256)
 W1 = [(21504 + 512 * i, 512) for i in range(3)]
 W2 = [(24576 + 128 * j, 128) for j in range(8)]
-LONG = {2048: (32768, 2048), 4096: (36864, 4096)}  # one passage per length, disjoint from the others
+# one passage per length, disjoint from the others (N1, 2026-11-03: 8,192 / 16,384 / 32,000 for full native context;
+# 32,000 + the 256 positions run.py adds fits a 32,768-position engine)
+LONG = {2048: (32768, 2048), 4096: (36864, 4096), 8192: (40960, 8192), 16384: (49152, 16384), 32000: (65536, 32000)}
 
 
 def sha(data: bytes) -> str:

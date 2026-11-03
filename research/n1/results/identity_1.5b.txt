@@ -1,0 +1,10 @@
+models/cbin/qwen2.5-1.5b-m0.cbin: stored rows 8192, native 32768, sidecar models/cbin/qwen2.5-1.5b-m0.rope32768.bin
+  len     17: tokens ==, logits sha 5ad7a9af98cf50bf vs 5ad7a9af98cf50bf
+  len   1000: tokens ==, logits sha 070cf4cede28b3a2 vs 070cf4cede28b3a2
+  len   4096: tokens ==, logits sha 8295311c59e8fab8 vs 8295311c59e8fab8
+  len   8167: tokens ==, logits sha 5c8c4fff83e33030 vs 5c8c4fff83e33030
+(1) below 8192: IDENTICAL
+  len   8199: 24 greedy tokens in 15.6 s: ' Chart debut on 10 January 2013 , and reached number 1 on 12 January '
+  len  16384: 24 greedy tokens in 54.9 s: 'pled with the lack of a hangar , the ships were unable to operate their aircraft in combat . The ships were also'
+  len  32743: 24 greedy tokens in 206.4 s: ' attacked the perimeter again . This time they were more successful . They captured the SCR @-@ 300 radio'
+(2) beyond 8192: loads, prefills and decodes to position 32767

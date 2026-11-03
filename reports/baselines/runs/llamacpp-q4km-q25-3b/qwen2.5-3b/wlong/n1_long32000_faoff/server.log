@@ -1,0 +1,17 @@
+0.00.035.547 I srv  llama_server: initializing ...
+0.00.035.558 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.035.653 I srv  init_listene: The UI is disabled
+0.00.035.654 I srv  init_listene: Use --ui/--no-ui (or deprecated --webui/--no-webui) to enable/disable
+0.00.035.737 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.037.729 I srv    load_model: loading model '/models/carthage-archive/gguf/qwen2.5-3b-instruct-q4_k_m.gguf'
+0.00.313.318 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort
+0.00.407.765 W load: control-looking token: 128247 '</s>' was not control-type; this is probably a bug in the model. its type will be overridden
+0.00.869.888 E ggml_backend_cuda_buffer_type_alloc_buffer: allocating 1092.01 MiB on device 0: cudaMalloc failed: out of memory
+0.00.869.893 E ggml_gallocr_reserve_n_impl: failed to allocate CUDA0 buffer of size 1145055360
+0.00.869.894 E graph_reserve: failed to allocate compute buffers
+0.00.872.424 E llama_init_from_model: failed to initialize the context: failed to allocate compute pp buffers
+0.00.872.428 E cmn  common_init_: failed to create context with model '/models/carthage-archive/gguf/qwen2.5-3b-instruct-q4_k_m.gguf'
+0.00.872.432 E cmn  common_init_: failed to create context with model '/models/carthage-archive/gguf/qwen2.5-3b-instruct-q4_k_m.gguf'
+0.00.872.435 E srv    load_model: failed to create_context with model '/models/carthage-archive/gguf/qwen2.5-3b-instruct-q4_k_m.gguf'
+0.00.872.436 I srv    operator(): operator(): cleaning up before exit...
+0.00.872.892 E srv  server_run_i: exiting due to model loading error

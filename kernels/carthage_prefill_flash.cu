@@ -19,7 +19,9 @@
 // bit-unchanged, so a row's output is independent of the chunk it was prefilled in and of the other rows of its block
 // (prompt-reuse exactness is preserved), but it differs from PA1 / the decode kernel by FP32 association and by applying
 // the softmax scale to each finished dot product instead of to q. Launcher requirements: rows are one slot at
-// consecutive positions (prefill), no sliding window, D in {64, 128}, H % KVH == 0, 64 % G == 0.
+// consecutive positions (prefill), no sliding window, D in {64, 128}, H % KVH == 0, G <= 64. N1: when G does not divide
+// 64 (Qwen2.5-1.5B: G = 6) a block owns RB = floor(64 / G) rows and its last 64 - G RB vectors are padding (every
+// score masked); for every G that divides 64 nothing changes.
 #include <cuda_runtime.h>
 #include <cuda_fp16.h>
 #include <math.h>
@@ -79,14 +81,14 @@ __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
     for (int i = tid; i < PA2_VEC * D; i += blockDim.x) {
         const int vec = i % PA2_VEC, d = i / PA2_VEC;
         const int g = vec / RB, r = vec % RB;
-        Qh[d * PA2_VEC + vec] = r < rows ? q[((size_t)(row0 + r) * H + kvh * G + g) * D + d] : __float2half(0.f);
+        Qh[d * PA2_VEC + vec] = g < G && r < rows ? q[((size_t)(row0 + r) * H + kvh * G + g) * D + d] : __float2half(0.f);
     }
 
     int vpos[PA2_VPW];
 #pragma unroll
     for (int i = 0; i < PA2_VPW; ++i) {
         const int vec = warp * PA2_VPW + i, r = vec % RB;
-        vpos[i] = r < rows ? (int)(p0 + row0 + r) : -1;  // -1: padding vector (every score masked)
+        vpos[i] = vec < G * RB && r < rows ? (int)(p0 + row0 + r) : -1;  // -1: padding vector (every score masked)
     }
     const int tmax = (int)(p0 + row0 + rows - 1);  // last position any row of the tile attends to
 
@@ -285,7 +287,7 @@ bool launch_pa2(const __half* q, const __half* k, const __half* v, const int64_t
 bool launch_prefill_attention_pa2(const __half* q, const __half* k, const __half* v, const int64_t* slot,
                                   const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
                                   int window, float softcap, bool kv1, bool contiguous, cudaStream_t st) {
-    if (M <= 16 || window > 0 || !contiguous || KVH < 1 || H % KVH || PA2_VEC % (H / KVH)) return false;
+    if (M <= 16 || window > 0 || !contiguous || KVH < 1 || H % KVH || H / KVH > PA2_VEC) return false;
     switch (D) {
         case 64: return kv1 ? launch_pa2<64, true>(q, k, v, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st)
                             : launch_pa2<64, false>(q, k, v, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st);
@@ -301,7 +303,7 @@ bool launch_prefill_attention_pa2_kv8(const __half* q, const void* k, const void
                                       const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out, int M,
                                       int H, int KVH, int Tmax, int D, float scale, int window, float softcap,
                                       bool contiguous, bool k8, cudaStream_t st) {
-    if (M <= 16 || window > 0 || !contiguous || KVH < 1 || H % KVH || PA2_VEC % (H / KVH)) return false;
+    if (M <= 16 || window > 0 || !contiguous || KVH < 1 || H % KVH || H / KVH > PA2_VEC) return false;
     const __half* kh = static_cast<const __half*>(k);
     const __half* vh = static_cast<const __half*>(v);
     switch (D) {

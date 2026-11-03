@@ -289,7 +289,9 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     rope_len_ = T["rope_cos"]["shape"][0].i32();
     rope_cos_l_ = (const __half*)ptr("rope_cos_local");
     rope_sin_l_ = (const __half*)ptr("rope_sin_local");
-    if (max_len_ > rope_len_) throw std::runtime_error("max_len exceeds the stored RoPE table");
+    if (max_len_ > rope_len_ && !std::getenv("CARTHAGE_ROPE_TABLE"))  // N1: else the sidecar, after the checks below
+        throw std::runtime_error("max_len exceeds the stored RoPE table (a longer one: tools/rope_extend.py, "
+                                 "CARTHAGE_ROPE_TABLE)");
     for (int i = 0; i < cfg_.layers; ++i) {
         const std::string p = "layers." + std::to_string(i);
         LayerW L;
@@ -344,6 +346,39 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     if (rope_cos_l_ || rope_sin_l_) {
         expect_tensor("rope_cos_local", (size_t)rope_len_ * cfg_.head_dim * 2, "f16");
         expect_tensor("rope_sin_local", (size_t)rope_len_ * cfg_.head_dim * 2, "f16");
+    }
+    if (max_len_ > rope_len_) {  // N1: the stored table extended by tools/rope_extend.py (the 7B engine's X5 L4 sidecar)
+        // The tool computes every row with the engine's own formula, up to the model's native length only, and writes
+        // the file only if it reproduces each stored row bit for bit; the stored rows are compared again here.
+        if (mla || rope_cos_l_ || rope_sin_l_)
+            throw std::runtime_error("CARTHAGE_ROPE_TABLE: not supported for MLA or a second (local) RoPE table");
+        const char* rp = std::getenv("CARTHAGE_ROPE_TABLE");
+        FILE* f = std::fopen(rp, "rb");
+        if (!f) throw std::runtime_error(std::string("CARTHAGE_ROPE_TABLE: cannot open ") + rp);
+        const size_t n0 = (size_t)rope_len_, d = (size_t)rope_dim;
+        char magic[8];
+        uint64_t hd[3];
+        const bool ok_head = std::fread(magic, 1, 8, f) == 8 && !std::memcmp(magic, "ROPEX001", 8) &&
+                             std::fread(hd, 8, 3, f) == 3;
+        if (!ok_head || hd[0] < (uint64_t)max_len_ || hd[0] > (1u << 20) || hd[1] != d || hd[2] != n0) {
+            std::fclose(f);
+            throw std::runtime_error("CARTHAGE_ROPE_TABLE: not an extension of this model's table to max_len");
+        }
+        // only the max_len rows a position can index: device memory follows max_len, whichever sidecar is given
+        std::vector<__half> tc((size_t)max_len_ * d), ts((size_t)max_len_ * d);
+        const bool ok = std::fread(tc.data(), 2, tc.size(), f) == tc.size() &&
+                        std::fseek(f, (long)((hd[0] - (uint64_t)max_len_) * d * 2), SEEK_CUR) == 0 &&
+                        std::fread(ts.data(), 2, ts.size(), f) == ts.size();
+        std::fclose(f);
+        if (!ok) throw std::runtime_error("CARTHAGE_ROPE_TABLE: truncated");
+        if (std::memcmp(tc.data(), host_ptr("rope_cos"), n0 * d * 2) || std::memcmp(ts.data(), host_ptr("rope_sin"), n0 * d * 2))
+            throw std::runtime_error("CARTHAGE_ROPE_TABLE: its first rows differ from the model's table (refused)");
+        CK(cudaMalloc((void**)&rope_ext_cos_, tc.size() * 2));
+        CK(cudaMalloc((void**)&rope_ext_sin_, ts.size() * 2));
+        CK(cudaMemcpy(rope_ext_cos_, tc.data(), tc.size() * 2, cudaMemcpyHostToDevice));
+        CK(cudaMemcpy(rope_ext_sin_, ts.data(), ts.size() * 2, cudaMemcpyHostToDevice));
+        rope_cos_ = rope_ext_cos_;
+        rope_sin_ = rope_ext_sin_;
     }
     // Shapes the static activation plan relies on beyond the dense q/k/v/o/MLP set: MoE shared experts and MLA.
     for (int i = 0; i < cfg_.layers; ++i) {
@@ -724,7 +759,7 @@ void Engine::release() {
                     (void*)emb_sc_dev_, (void*)emb_iota_, (void*)o19_part_, (void*)x5_part_, (void*)o20_scratch_,
                     (void*)qa2_, (void*)qxs2_, (void*)qasum2_, (void*)silu_cnt_, (void*)resfuse_cnt_, (void*)trw_cnt_, (void*)as1_scr_, (void*)as1_cnt_,
                     (void*)dt1_scr_, (void*)dt1_cnt_,
-                    (void*)head_argmax_cnt_})
+                    (void*)head_argmax_cnt_, (void*)rope_ext_cos_, (void*)rope_ext_sin_})
         if (p) cudaFree(p);
     for (void* p : {(void*)host_meta_, (void*)host_rw_, (void*)host_ridx_, (void*)host_moe_, (void*)hg1_flag_, (void*)host_brow_,
                     (void*)host_bw_, (void*)emb_qw_stage_, (void*)emb_sc_stage_})
