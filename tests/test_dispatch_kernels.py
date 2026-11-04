@@ -53,7 +53,12 @@ CASES = {
                    ["prefill_attention_kv1_kernel", "decode_attention_kv8_kernel", "decode_attention_as1_quant_kernel"]),
     "qwen2.5-7b-bpts": ("qwen2.5-7b-bpts-gptq-had.cbin", "bpts", 1100, ["prefill_attention_kernel"],
                         ["prefill_flash_kernel"]),
+    # N5 A1 / A2, opt-in: every 1-16-row decode pass on the FP16 cache is DT1 / DT1R, none of the per-head kernels
+    "qwen2.5-1.5b+dt1f": ("qwen2.5-1.5b-m0.cbin", "dense", 2100, ["prefill_flash_kernel", "decode_tiled_quant_kernel"],
+                          ["decode_attention_as1_quant_kernel", "decode_attention_kv1_quant_kernel",
+                           "decode_attention_kv1_kernel", "prefill_attention_kv1_kernel"]),
 }
+OPT_IN = {"qwen2.5-1.5b+dt1f": {"CARTHAGE_DT1F": "1"}}  # environment of the opt-in cases
 
 
 TABLE = json.loads((ROOT / "research/n5/dispatch.json").read_text())
@@ -93,10 +98,12 @@ def kernel_name(demangled):
 
 
 @pytest.mark.parametrize("model", sorted(CASES))
-def test_shipped_models_launch_the_tabled_attention_kernels(tmp_path, model):
+def test_shipped_models_launch_the_tabled_attention_kernels(tmp_path, monkeypatch, model):
     art, kind, n, want, forbid = CASES[model]
     assert (M / art).exists(), f"missing {M / art}"
     os.environ.pop("CARTHAGE_ROPE_TABLE", None)
+    for k, v in OPT_IN.get(model, {}).items():
+        monkeypatch.setenv(k, v)
     names, mem = kernels(tmp_path, kind, M / art, n)
     base = {kernel_name(x) for x in names}
     assert set(want) <= base, (model, sorted(set(want) - base), sorted(base))
