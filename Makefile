@@ -34,7 +34,8 @@ KERNEL_CUH := kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh kernels/
 
 all: native
 
-native: build/cudaprops build/carthage-native build/libcarthage_dense.so build/carthage-server
+native: build/cudaprops build/carthage-native build/libcarthage_dense.so build/carthage-server \
+	build/libcarthage_bpts.so build/carthage-bpts
 
 debug: build/carthage-native-debug
 
@@ -200,6 +201,12 @@ build/test_o18b_ref: native/test_o18b_ref.cu kernels/carthage_attention.cu $(KER
 	mkdir -p build
 	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -o $@ native/test_o18b_ref.cu kernels/carthage_attention.cu
 
+build/test_qgemm_eq: native/test_qgemm_eq.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu native/ops.cu \
+	$(KERNEL_CUH) native/engine_internal.h | check-arch
+	mkdir -p build
+	$(NVCC) -O3 -lineinfo -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -o $@ native/test_qgemm_eq.cu \
+		kernels/carthage_qlinear.cu kernels/carthage_norm.cu native/ops.cu
+
 build/test_dt1_ref: native/test_dt1_ref.cu kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu \
 	kernels/carthage_norm.cu $(KERNEL_CUH) native/ops.cu \
 	native/engine_internal.h | check-arch
@@ -252,7 +259,8 @@ head-pruning: build/lh1b_bench build/lh1b_proto
 format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 
 tests: build/test_sampling build/test_json build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
-	build/test_prefill_flash build/test_prefill_attn build/test_ger_ref build/test_kv8_ref build/test_as1_ref build/test_o18b_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real
+	build/test_prefill_flash build/test_prefill_attn build/test_ger_ref build/test_kv8_ref build/test_as1_ref build/test_o18b_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real \
+	build/test_qgemm_eq
 
 test: lint tests
 	./build/test_sampling

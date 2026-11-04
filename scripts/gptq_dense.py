@@ -134,12 +134,34 @@ def quantize_layers(layers, H: dict, a, out: dict) -> int:
     return n
 
 
+def smallest_window(cfg) -> Optional[int]:
+    """The smallest sliding window any layer uses, or None (N5 G2). transformers configs name it sliding_window, gated
+    by use_sliding_window (Qwen2) or by per-layer layer_types (Gemma 2 / 3, transformers 4.56)."""
+    w = getattr(cfg, "sliding_window", None)
+    if not w or getattr(cfg, "use_sliding_window", True) is False:
+        return None
+    types = getattr(cfg, "layer_types", None)
+    if types is not None and "sliding_attention" not in types:
+        return None
+    return int(w)
+
+
+def check_window(cfg, seqlen: int) -> None:
+    """stream_layers reuses layer 0's mask and rotary arguments for every layer: exact only while the calibration
+    length does not exceed any layer's sliding window (else a windowed and a full layer need different masks)."""
+    w = smallest_window(cfg)
+    if w is not None and seqlen > w:
+        sys.exit(f"refused: --seqlen {seqlen} exceeds the model's sliding_window {w}; streaming GPTQ reuses layer 0's "
+                 f"mask for every layer, which is exact only up to the window (use --seqlen {w} or less)")
+
+
 def stream_layers(model, layers, embed, seqs, skip, a, out: dict, materialize) -> int:
     """Layer by layer with only that layer on the GPU: capture the first layer's inputs (and the keyword arguments
     the model passes it: rotary tables, mask) once, then run each layer on the stored inputs, collecting its Hessians,
     and keep its full-precision outputs as the next layer's inputs (non-sequential GPTQ, as in the batched mode).
     Reusing layer 0's keyword arguments for every layer is exact while the calibration length does not exceed any
     sliding window (512 here; Gemma 2/3 windows are 4096 / 512)."""
+    check_window(model.config, len(seqs[0]))  # N5 G2: before any layer runs
     captured = []
 
     def catch(_m, args, kwargs):

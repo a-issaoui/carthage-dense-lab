@@ -1542,7 +1542,7 @@
    ],
    "site": "native/engine_load.cu",
    "priority": 1,
-   "engine_predicate": "kv8v_mode_ == 2: supported = !mla && !windows && kv1_ && !o19_ && !kv8_sim_ && !cfg_.neox && (cfg_.head_dim == 64 || cfg_.head_dim == 128); kv8v_ = !kv8_ && supported && max_len_ >= KV8V_AUTO_MIN_LEN (=2048). kv8v_ -> kv8_ = true (:557-559). kv8_ refused (throw) if mla || windows || !kv1_ || o19_ || (head_dim != 64 && != 128) (:567-572); neox refuses kv8_ / kv8_sim_ (:563-564)",
+   "engine_predicate": "kv8v_mode_ == 2: supported = !mla && !windows && kv1_ && !o19_ && !kv8_sim_ && !cfg_.neox && (cfg_.head_dim == 64 || cfg_.head_dim == 128); kv8v_ = !kv8_ && supported && dt1_path && max_len_ >= KV8V_AUTO_MIN_LEN, dt1_path = dt1_ && head_dim == 128 && dt1_blocks_per_sm(H, KVH, rot, false, true) > 0 (N5 G4) (=2048). kv8v_ -> kv8_ = true (:557-559). kv8_ refused (throw) if mla || windows || !kv1_ || o19_ || (head_dim != 64 && != 128) (:567-572); neox refuses kv8_ / kv8_sim_ (:563-564)",
    "launcher": "n/a",
    "launcher_predicate": "n/a",
    "kernel": "selects the KV8 vs FP16 attention / writer chains",
@@ -1593,6 +1593,10 @@
     {
      "file": "native/engine_load.cu",
      "text": "head_dim != 64"
+    },
+    {
+     "file": "native/engine_load.cu",
+     "text": "dt1_path"
     }
    ]
   },
@@ -4400,7 +4404,7 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 1,
-   "engine_predicate": "key bit = (o19_ || o20_ || as1_ || (kv8_ && dt1_)) && long_rows_; long_rows_ = S == 1 && pos[0] >= O19_MIN_POS (engine_forward.cu:585), O19_MIN_POS = 1024 (engine.h:203)",
+   "engine_predicate": "key bit = (o19_ || o20_ || as1_long || ((kv8_ || dt1f_) && dt1_)) && long_rows_, as1_long = as1_ && head_dim == 128 && attn_softcap == 0 (A11); long_rows_ = S == 1 && pos[0] >= O19_MIN_POS (1024)",
    "launcher": "native/engine_forward.cu:608 Engine::graph_for",
    "launcher_predicate": "n/a (map lookup; capture on miss)",
    "kernel": "separate captured graph for one-row decode at pos >= 1024 (AS1 / DT1 long parts / O19 / O20 kernels inside)",
@@ -4446,7 +4450,7 @@
    ],
    "site": "native/capi_dense.cpp",
    "priority": 1,
-   "engine_predicate": "cdense_create always calls warm_decode_graph(); inside: graph_eligible(1, false) (engine_forward.cu:639)",
+   "engine_predicate": "cdense_create calls warm_decode_graph(): graph_eligible(1, false), the short one-row class and, when max_len > O19_MIN_POS, the long-context one; cdense_set_lookup (k != 0) and cdense_set_draft (k > 0) call warm_rows_graphs(|k| + 1) for the 2..8-row verify classes, and the draft engine's own one-row and 2-row graphs (N5 G6)",
    "launcher": "native/engine_forward.cu:636 Engine::warm_decode_graph",
    "launcher_predicate": "returns without capture when !graph_eligible(1,false) (MoE, dump, use_graphs off)",
    "kernel": "captures key 2 only (S = 1, long_rows_ forced false, engine_forward.cu:640-643)",
@@ -4473,6 +4477,14 @@
     {
      "file": "native/capi_dense.cpp",
      "text": "warm_decode_graph("
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "warm_rows_graphs("
+    },
+    {
+     "file": "native/capi_dense.cpp",
+     "text": "warm_rows_graphs("
     }
    ]
   },
@@ -5316,7 +5328,7 @@
    ],
    "site": "native/engine_load.cu",
    "priority": 1,
-   "engine_predicate": "CARTHAGE_KV8V=auto: kv8v_ = !kv8_ && supported && max_len_ >= KV8V_AUTO_MIN_LEN (=2048), supported = !mla && !windows && kv1_ && !o19_ && !kv8_sim_ && !cfg_.neox && head_dim in {64, 128} (engine_load.cu:546-556); kv8v_ sets kv8_ (engine_load.cu:557-560)",
+   "engine_predicate": "CARTHAGE_KV8V=auto: kv8v_ = !kv8_ && supported && dt1_path && max_len_ >= KV8V_AUTO_MIN_LEN, dt1_path = dt1_ && head_dim == 128 && dt1_blocks_per_sm(H, KVH, rot, false, true) > 0 (N5 G4) (=2048), supported = !mla && !windows && kv1_ && !o19_ && !kv8_sim_ && !cfg_.neox && head_dim in {64, 128} (engine_load.cu:546-556); kv8v_ sets kv8_ (engine_load.cu:557-560)",
    "launcher": "native/engine_load.cu:567",
    "launcher_predicate": "explicit KV8 refused for MLA / windows / !kv1_ / o19_ / head_dim not 64 / 128 (engine_load.cu:567-573)",
    "kernel": "selects the whole INT8-V attention family (PA2_kv8 / DT1 / DT1R / kv8 decode) instead of the FP16 KV1 family (engine_forward.cu:305-330)",
@@ -5359,6 +5371,10 @@
     {
      "file": "native/engine_load.cu",
      "text": "selects"
+    },
+    {
+     "file": "native/engine_load.cu",
+     "text": "dt1_path"
     }
    ],
    "fallback_note": "FP16 KV1 cache path"

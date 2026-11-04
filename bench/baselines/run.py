@@ -25,6 +25,7 @@ from engines import ENGINES
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools"))
 import hwfacts  # noqa: E402  (P4-1b)
+import gpu_probe  # noqa: E402  (N5 G133: NVML in-process)
 
 CAP_MIB = hwfacts.vram_cap_mib()  # A1: the machine's VRAM policy cap
 
@@ -119,8 +120,7 @@ def engine_identity(py, cfg, engine="", adapter="carthage"):
 
 
 def gpu_busy():
-    out = sh("nvidia-smi --query-compute-apps=pid --format=csv,noheader")
-    return [x for x in out.splitlines() if x.strip()]
+    return [str(p) for p in gpu_probe.compute_pids()]  # N5 G133: ~1 ms in-process, not a ~16 ms spawn
 
 
 def session_of(pid):
@@ -137,15 +137,16 @@ def session_members(sid):
 
 
 def watch_foreign(sid, stop, seen, own):
-    """From the start and then every second, record GPU compute processes outside the driver's session (sid): a
-    foreign job during the run. The session's own processes go to own from a 50 ms /proc scan, so an engine that lives
-    less than the 1 s GPU poll is still attributed when the 100 ms apps.csv is reconciled after."""
+    """From the start and then every 0.25 s (NVML in-process, N5 G133; it was a 1 s nvidia-smi spawn), record GPU
+    compute processes outside the driver's session (sid): a foreign job during the run. The session's own processes go
+    to own from a 50 ms /proc scan, so an engine that lives less than one GPU poll is still attributed when the 100 ms
+    apps.csv is reconciled after."""
     while True:
         for pid in gpu_busy():
             s = session_of(pid.strip())
             if s is not None:
                 (own if s == sid else seen).add(pid.strip())
-        for _ in range(20):
+        for _ in range(5):
             own |= session_members(sid)
             if stop.wait(0.05):
                 own |= session_members(sid)
@@ -240,7 +241,8 @@ def main():
     if meta["cooldown"].get("timeout"):
         (out / "run.json").write_text(json.dumps({**meta, "rc": "COOLDOWN_TIMEOUT"}, indent=1))
         raise SystemExit(f"cool-down not reached in 600 s: {meta['cooldown']}")
-    meta["idle_vram_mib"] = int(sh("nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits"))
+    meta["idle_vram_mib"] = gpu_probe.memory_used_mib()  # as nvidia-smi memory.used (NVML v2, N5 G133)
+    meta["telemetry_before"] = gpu_probe.telemetry()
     meta["thermalctl_before"] = thermal()
     gpu = subprocess.Popen(["nvidia-smi", "--query-gpu=timestamp,memory.used,clocks.sm,clocks.mem,power.draw,temperature.gpu",
                             "--format=csv,noheader,nounits", "-lms", "100"], stdout=open(out / "gpu.csv", "w"))
