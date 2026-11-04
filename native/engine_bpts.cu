@@ -165,11 +165,6 @@ static void check_features(const cj::Value& c) {
 void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     require_cpu_isa("BPTS engine (CPU residual)");  // FOUND_ISSUES E1
     // spin-waiting for the CPU<->GPU hand-offs; must precede context creation (cudaSetDevice creates it on CUDA 12+)
-    if (const cudaError_t e = cudaSetDeviceFlags(cudaDeviceScheduleSpin); e != cudaSuccess) {  // F7: say so, go on
-        fprintf(stderr, "BPTS: cudaSetDeviceFlags(spin) failed: %s\n", cudaGetErrorString(e));
-        cudaGetLastError();
-    }
-    CK(cudaSetDevice(device));
     int fd = open(path.c_str(), O_RDONLY);
     if (fd < 0) throw std::runtime_error("cannot open " + path);
     struct stat sb;
@@ -194,7 +189,12 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     for (auto& e : c["eos_token_ids"].arr) eos.push_back((int)e.i());
     // weights stored as W R (block Hadamard): every layer input is rotated in the quantizer; the head's never
     hadamard_ = c.has("hadamard") && c["hadamard"].kind == cj::Value::Bool && c["hadamard"].tf();
-    check_features(c);  // N5 G1: before any allocation
+    check_features(c);  // N5 G1: before any allocation and (Codex c3 #2) before the CUDA context
+    if (const cudaError_t e = cudaSetDeviceFlags(cudaDeviceScheduleSpin); e != cudaSuccess) {  // F7: say so, go on
+        fprintf(stderr, "BPTS: cudaSetDeviceFlags(spin) failed: %s\n", cudaGetErrorString(e));
+        cudaGetLastError();
+    }
+    CK(cudaSetDevice(device));
     const cj::Value& T = h["tensors"];
     for (auto& [n, t] : T.obj) {  // every tensor must lie inside the file's blob
         const long long o = t["offset"].i(), b = t["nbytes"].i(), bl = (long long)(fsize - blob);

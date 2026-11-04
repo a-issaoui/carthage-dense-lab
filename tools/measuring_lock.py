@@ -164,8 +164,15 @@ def measuring(what):
     """Hold the machine-wide GPU lock for the block. Nested inside a holder (CARTHAGE_GPU_LOCK_HELD=1): register only.
     Raises Busy (a RuntimeError) when another live process holds it."""
     LOCKDIR.mkdir(parents=True, exist_ok=True, mode=0o700)
-    fd = None
-    if not _nested():
+    fd = nfd = None
+    if _nested():  # N5 G40 / Codex c3 #1: share nested.lock with the holder's other nested jobs
+        nfd = os.open(LOCKDIR / "nested.lock", os.O_CREAT | os.O_RDONLY | os.O_NOFOLLOW, 0o600)
+        fcntl.flock(nfd, fcntl.LOCK_SH)  # blocks only while a holder drains its nested jobs before releasing
+        if not _nested():  # that holder released while we waited: not nested any more, take the lock ourselves
+            fcntl.flock(nfd, fcntl.LOCK_UN)
+            os.close(nfd)
+            nfd = None
+    if nfd is None:
         fd = os.open(LOCKDIR / "gpu.lock", os.O_CREAT | os.O_RDONLY | os.O_NOFOLLOW, 0o600)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -197,15 +204,20 @@ def measuring(what):
         else:
             os.environ[HELD] = prev
         f.unlink(missing_ok=True)
-        if fd is not None:  # N5 G40: never release while a nested holder registered under this one still runs
-            mine, said = f"nested-of {os.getpid()}:", False
-            while any(w.startswith(mine) for _, w in holders()):
-                if not said:
-                    print("measuring_lock: waiting for nested holders that outlived their parent", file=sys.stderr, flush=True)
-                    said = True
-                time.sleep(1)
+        if nfd is not None:
+            fcntl.flock(nfd, fcntl.LOCK_UN)
+            os.close(nfd)
+        if fd is not None:  # N5 G40: never release while a nested job of this holder still runs (they hold nested.lock)
+            nx = os.open(LOCKDIR / "nested.lock", os.O_CREAT | os.O_RDONLY | os.O_NOFOLLOW, 0o600)
+            try:
+                fcntl.flock(nx, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print("measuring_lock: waiting for nested holders that outlived their parent", file=sys.stderr, flush=True)
+                fcntl.flock(nx, fcntl.LOCK_EX)
             fcntl.flock(fd, fcntl.LOCK_UN)
             os.close(fd)
+            fcntl.flock(nx, fcntl.LOCK_UN)
+            os.close(nx)
 
 
 if __name__ == "__main__":

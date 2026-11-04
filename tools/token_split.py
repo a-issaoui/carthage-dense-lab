@@ -38,8 +38,8 @@ def attention_kernels(table=ROOT / "research/n5/dispatch.json"):
 
 
 def base(name):
-    """'void ns::f<6, false>(args)' -> 'f'."""
-    n = name.replace("(anonymous namespace)::", "").strip()
+    """'void ns::f<6, false>(args)' -> 'f'; nsys writes the anonymous namespace as '<unnamed>::' (E19)."""
+    n = name.replace("(anonymous namespace)::", "").replace("<unnamed>::", "").strip()  # both nsys spellings (E19)
     n = n[5:] if n.startswith("void ") else n
     return re.split(r"[<(]", n, maxsplit=1)[0].strip().split("::")[-1]
 

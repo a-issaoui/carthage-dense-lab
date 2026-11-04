@@ -36,30 +36,51 @@ def _smi(query, kind="gpu"):
     return r.stdout
 
 
-def compute_pids(index=0):
-    """PIDs of the compute processes on the GPU (what nvidia-smi --query-compute-apps=pid lists)."""
+def compute_pids():
+    """PIDs of the compute processes on every GPU (what nvidia-smi --query-compute-apps=pid lists); an NVML query error
+    falls back to nvidia-smi (Codex c3 #3 / #8)."""
     if _init():
-        return [p.pid for p in _nvml.nvmlDeviceGetComputeRunningProcesses(_handle(index))]
+        try:
+            return [p.pid for i in range(_nvml.nvmlDeviceGetCount())
+                    for p in _nvml.nvmlDeviceGetComputeRunningProcesses(_handle(i))]
+        except Exception:  # noqa: BLE001 - NVML_ERROR_NOT_SUPPORTED, GPU_IS_LOST, ...: the slow path still answers
+            pass
     return [int(x) for x in _smi("pid", "compute-apps").split() if x.isdigit()]
 
 
 def memory_used_mib(index=0):
     """Device memory in use, MiB, as nvidia-smi's memory.used (NVML v2: excludes driver-reserved memory)."""
     if _init():
-        return _nvml.nvmlDeviceGetMemoryInfo(_handle(index), version=_nvml.nvmlMemory_v2).used // (1 << 20)
-    return int(_smi("memory.used").split()[0])
+        try:
+            return _nvml.nvmlDeviceGetMemoryInfo(_handle(index), version=_nvml.nvmlMemory_v2).used // (1 << 20)
+        except Exception:  # noqa: BLE001 - fall back (Codex c3 #3)
+            pass
+    return int(_smi("memory.used").split()[index])
 
 
 def telemetry(index=0):
     """One sample: memory, SM / memory clocks (MHz), power (W), temperature (C), and which source answered."""
     if _init():
-        h = _handle(index)
-        return {"source": "nvml", "memory_used_mib": memory_used_mib(index),
-                "clock_sm_mhz": _nvml.nvmlDeviceGetClockInfo(h, _nvml.NVML_CLOCK_SM),
-                "clock_mem_mhz": _nvml.nvmlDeviceGetClockInfo(h, _nvml.NVML_CLOCK_MEM),
-                "power_w": _nvml.nvmlDeviceGetPowerUsage(h) / 1000.0,
-                "temperature_c": _nvml.nvmlDeviceGetTemperature(h, _nvml.NVML_TEMPERATURE_GPU)}
-    mem, sm, mclk, pw, t = (x.strip() for x in _smi("memory.used,clocks.sm,clocks.mem,power.draw,temperature.gpu").split(","))
+        try:
+            return _nvml_telemetry(index)
+        except Exception:  # noqa: BLE001 - fall back (Codex c3 #3)
+            pass
+    return _smi_telemetry(index)
+
+
+def _nvml_telemetry(index):
+    h = _handle(index)
+    mem = _nvml.nvmlDeviceGetMemoryInfo(h, version=_nvml.nvmlMemory_v2).used // (1 << 20)  # no partial fallback (round 2)
+    return {"source": "nvml", "memory_used_mib": mem,
+            "clock_sm_mhz": _nvml.nvmlDeviceGetClockInfo(h, _nvml.NVML_CLOCK_SM),
+            "clock_mem_mhz": _nvml.nvmlDeviceGetClockInfo(h, _nvml.NVML_CLOCK_MEM),
+            "power_w": _nvml.nvmlDeviceGetPowerUsage(h) / 1000.0,
+            "temperature_c": _nvml.nvmlDeviceGetTemperature(h, _nvml.NVML_TEMPERATURE_GPU)}
+
+
+def _smi_telemetry(index):
+    rows = _smi("memory.used,clocks.sm,clocks.mem,power.draw,temperature.gpu").strip().splitlines()
+    mem, sm, mclk, pw, t = (x.strip() for x in rows[index].split(","))
     return {"source": "nvidia-smi", "memory_used_mib": int(mem), "clock_sm_mhz": int(sm), "clock_mem_mhz": int(mclk),
             "power_w": float(pw), "temperature_c": int(t)}
 

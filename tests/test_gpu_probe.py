@@ -28,3 +28,14 @@ def test_the_fallback_answers_without_nvml(monkeypatch):
     t = gpu_probe.telemetry()
     assert t["source"] == "nvidia-smi" and t["memory_used_mib"] > 0
     assert isinstance(gpu_probe.compute_pids(), list)
+
+
+def test_an_nvml_query_error_falls_back(monkeypatch):
+    """Codex c3 #3: NVML initialised but its queries fail (NOT_SUPPORTED, GPU_IS_LOST): nvidia-smi still answers."""
+    class Broken:
+        def __getattr__(self, name):
+            raise RuntimeError("NVML_ERROR_GPU_IS_LOST")
+    monkeypatch.setattr(gpu_probe, "_nvml", Broken())
+    assert gpu_probe.telemetry()["source"] == "nvidia-smi"
+    assert gpu_probe.memory_used_mib() > 0
+    assert isinstance(gpu_probe.compute_pids(), list)

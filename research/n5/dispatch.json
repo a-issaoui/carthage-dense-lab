@@ -1218,7 +1218,7 @@
     },
     {
      "file": "native/engine_forward.cu",
-     "text": "((kv8_ || dt1f_) && dt1_)"
+     "text": "((kv8_ || dt1f_long) && dt1_)"
     },
     {
      "file": "kernels/carthage_decode_tiled.cu",
@@ -1779,13 +1779,13 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 1,
-   "engine_predicate": "key = 2 * S + ((o19_ || o20_ || as1_long || (kv8_ && dt1_)), as1_long = as1_ && head_dim == 128 && attn_softcap == 0 && long_rows_ ? 1 : 0); long_rows_ = S == 1 && pos[0] >= O19_MIN_POS (=1024) (:585); graphs only if S <= GRAPH_MAX_ROWS (=8) (:603-606 graph_eligible, engine_internal.h:223)",
+   "engine_predicate": "key = 2 * S + ((o19_ || o20_ || as1_long || ((kv8_ || dt1f_long) && dt1_)) && long_rows_ ? 1 : 0); as1_long = as1_ && head_dim == 128 && attn_softcap == 0; dt1f_long = dt1f_ && kv1_ && !neox && head_dim == 128 && attn_softcap == 0 (Codex c2 #2 / #3); long_rows_ = S == 1 && pos[0] >= O19_MIN_POS (1024)",
    "launcher": "n/a",
    "launcher_predicate": "n/a",
    "kernel": "one CUDA graph per (rows, long-context class)",
    "knob": {
-    "env": "CARTHAGE_AS1 / CARTHAGE_O19 / CARTHAGE_O20 / CARTHAGE_DT1",
-    "default": "1 / 0 / 0 / 1"
+    "env": "CARTHAGE_AS1 / CARTHAGE_O19 / CARTHAGE_O20 / CARTHAGE_DT1 / CARTHAGE_DT1F",
+    "default": "1 / 0 / 0 / 1 / 0"
    },
    "fallback": null,
    "numerics": "byte_identical",
@@ -1815,6 +1815,10 @@
     {
      "file": "native/engine_forward.cu",
      "text": "const bool as1_long = as1_ && cfg_.head_dim == 128 && cfg_.attn_softcap == 0.f;"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "dt1f_long"
     }
    ]
   },

@@ -198,6 +198,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
             dump_x();
             debug_half("layer_input", li, x_, (size_t)S * H);
             neox_layer(L, li, S, scale);
+            if (dt1f_) refused("CARTHAGE_DT1F", 128u);  // Codex c2 #1: the NeoX layer has its own attention
             debug_half("layer_output", li, x_, (size_t)S * H);
             continue;
         }
@@ -626,7 +627,8 @@ cudaGraphExec_t Engine::graph_for(int S) {
     // N5 A11: AS1 refuses head_dim != 128 and softcap models outright (byte-identical to kv1_quant either way), so as1_
     // alone captures no second, identical long-context graph for them
     const bool as1_long = as1_ && cfg_.head_dim == 128 && cfg_.attn_softcap == 0.f;
-    const int key = 2 * S + ((o19_ || o20_ || as1_long || ((kv8_ || dt1f_) && dt1_)) && long_rows_ ? 1 : 0);
+    const bool dt1f_long = dt1f_ && kv1_ && !cfg_.neox && cfg_.head_dim == 128 && cfg_.attn_softcap == 0.f;  // Codex c2 #2
+    const int key = 2 * S + ((o19_ || o20_ || as1_long || ((kv8_ || dt1f_long) && dt1_)) && long_rows_ ? 1 : 0);
     auto it = graphs_.find(key);
     if (it == graphs_.end()) {  // capture once per key; kernels read rows from device buffers
         cudaGraph_t g;

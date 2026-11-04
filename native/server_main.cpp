@@ -1691,6 +1691,13 @@ int main(int argc, char** argv) {
     // refused, as is one the live device no longer fits (before load) or whose predicted engine allocation the
     // measured one exceeds by more than its margin (after load: the VRAM model no longer mirrors this build).
     Startup su;
+    // N5 G117: the 7B's draft tau is the measured 0.4 (TAU30 x1.048, exact: it only shortens drafts; docs/HWTUNE.md),
+    // the value every 7B test runs; the engine's own default is 0 (off). An explicit CARTHAGE_DRAFT_TAU is kept. Set
+    // before any refusal can print the summary (Codex c3 #6).
+    if (bpts) {
+        setenv("CARTHAGE_DRAFT_TAU", "0.4", 0);
+        su.tau = std::atof(std::getenv("CARTHAGE_DRAFT_TAU"));
+    }
     su.reserve = vram_reserve;
     std::string plan_gpu, want_hash, model_fd_path;
     double plan_cap = -1, plan_reserve = -1;
@@ -1843,12 +1850,6 @@ int main(int argc, char** argv) {
     if (const char* d = std::getenv("CARTHAGE_TEST_LOAD_DELAY_MS")) {  // TEST ONLY: a window before the load (the
         std::fprintf(stderr, "carthage-server: TEST load delay %s ms\n", d);  // model-file swap test)
         std::this_thread::sleep_for(std::chrono::milliseconds(std::atoi(d)));
-    }
-    // N5 G117: the 7B's draft tau is the measured 0.4 (TAU30 x1.048, exact: it only shortens drafts; docs/HWTUNE.md),
-    // the value every 7B test runs; the engine's own default is 0 (off). An explicit CARTHAGE_DRAFT_TAU is kept.
-    if (bpts) {
-        setenv("CARTHAGE_DRAFT_TAU", "0.4", 0);
-        su.tau = std::atof(std::getenv("CARTHAGE_DRAFT_TAU"));
     }
     su.stage = "load";  // an engine that fails to load is refused with the summary too
     // Load on a short-lived thread: an OpenMP team belongs to the thread that first runs a parallel region, and under

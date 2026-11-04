@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "build/test_dt1_ref"
 
 
-@pytest.mark.parametrize("value", ["", "abc", "0,1024", "1024,-8"])
+@pytest.mark.parametrize("value", ["", "abc", "0,1024", "1024,-8", "2147483647"])  # the last: Codex c2 #4
 def test_bench_refuses_a_bad_context_list(value):
     assert EXE.exists(), f"missing {EXE}"  # fail, not skip (ROADMAP V7)
     r = subprocess.run([str(EXE), "bench", "12", "2"], env={**os.environ, "DT1_BENCH_T": value},
