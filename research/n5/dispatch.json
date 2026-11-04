@@ -1,7 +1,7 @@
 {
  "format": "carthage-dispatch/1",
  "generated": "2026-11-03, N5.1 dispatch audit (research/n5/README.md)",
- "tree": "master 115c333 + research/n6-dt1 (N5 A1 / A2: fp16 DT1 / DT1R wired opt-in, CARTHAGE_DT1F)",
+ "tree": "research/n6-model (N5 A1 / A2 / A14: fp16 DT1 / DT1R default (auto) since r2 where kDt1fShort matches, CARTHAGE_DT1F)",
  "shipped_configs": {
   "qwen3-0.6b (recommended, env ACCEPTED + CARTHAGE_KV8V=auto)": {
    "file": "qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
@@ -916,8 +916,8 @@
    "numerics_evidence": "kernels/carthage_attention.cu:733-740; native/engine.h:157-160; native/test_as1_ref.cu:25 (H/KVH {16,8}, {16,2}, {12,2}, {8,8}: covers the 1.5B and 3B); reports/CLAUDE_DECODE_PROFILE.md:45 (0/384)",
    "shipped": {
     "qwen3-0.6b": "band:max_len < 2048 (KV8V=auto resolves FP16) and S == 1 && pos >= 1024",
-    "qwen2.5-1.5b": "band:S == 1 && pos >= 1024",
-    "qwen2.5-3b": "band:S == 1 && pos >= 1024",
+    "qwen2.5-1.5b": "band:CARTHAGE_DT1F=0 (r1's chain) and S == 1 && pos >= 1024; by default DT1F (attn.fp16.dt1) runs first",
+    "qwen2.5-3b": "band:CARTHAGE_DT1F=0 (r1's chain) and S == 1 && pos >= 1024; by default DT1F (attn.fp16.dt1) runs first",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
    "notes": "Per query head: block h reads every K / V row of KV head h / G, so each KV byte is loaded G times per token (1.5B 6x, 3B 8x). Paired A/B only on Qwen3-0.6B (reports/performance/as1_decode_ab_ctx*.json metadata model qwen3-0.6b): x1.0145 / x1.0291 / x1.0426 at 1K / 2K / 4K.",
@@ -992,8 +992,8 @@
    "numerics_evidence": "kernels/carthage_attention.cu:684-696 (native/test_u06d_ref.cu); native/engine.h:220-226",
    "shipped": {
     "qwen3-0.6b": "band:max_len < 2048 (KV8V=auto resolves FP16) and S == 1 && pos < 1024",
-    "qwen2.5-1.5b": "band:S == 1 && pos < 1024",
-    "qwen2.5-3b": "band:S == 1 && pos < 1024",
+    "qwen2.5-1.5b": "band:CARTHAGE_DT1F=0 (r1's chain) and S == 1 && pos < 1024; by default DT1F (attn.fp16.dt1) runs first",
+    "qwen2.5-3b": "band:CARTHAGE_DT1F=0 (r1's chain) and S == 1 && pos < 1024; by default DT1F (attn.fp16.dt1) runs first",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
    "notes": "Grid of H blocks: 12 (1.5B) / 16 (3B) blocks on 14 SMs; each KV byte loaded G times.",
@@ -1051,8 +1051,8 @@
    "numerics_evidence": "native/engine.h:213-215 (native/test_kv1_ref.cu); kernels/carthage_attention.cu:27-30; U grouping same order: :217-222",
    "shipped": {
     "qwen3-0.6b": "band:max_len < 2048 (KV8V=auto resolves FP16) and 2 <= S <= 16 (verify / prompt tail <= 16 rows)",
-    "qwen2.5-1.5b": "band:2 <= S <= 16 (lookup / draft speculative verify, prompt tail and reuse pieces <= 16 rows); also S == 1 when ATT_QFUSE is off",
-    "qwen2.5-3b": "band:2 <= S <= 16 (same as 1.5B)",
+    "qwen2.5-1.5b": "band:2 <= S <= 16 only with CARTHAGE_DT1F=0 (by default those rows take attn.fp16.dt1r); also S == 1 when ATT_QFUSE is off",
+    "qwen2.5-3b": "band:2 <= S <= 16 only with CARTHAGE_DT1F=0 (by default those rows take attn.fp16.dt1r); also S == 1 when ATT_QFUSE is off",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
    "notes": "One block per (query head, row): each KV byte is loaded G * M times per pass (1.5B R = 16: 96x). Verify cost measured: 1.5B ctx 2048 R = 16 pass = 4.30x a plain step, attention ~13.4 ms vs 6.7 ms plain step (research/x5/README.md:75-83). Also the only path for D != 128 one-row decode (D = 64 Qwen2.5-0.5B draft).",
@@ -1118,13 +1118,13 @@
    ],
    "site": "native/engine_forward.cu, first clause of the FP16 chain (else-if after the kv8_ branch)",
    "priority": 0,
-   "engine_predicate": "dt1f_ && dt1_ && kv1_ && att_qfuse_ && S == 1 && L.o.k == NH * D && (oq_done = dt1f_ran = launch_decode_attention_dt1_quant(q_, kc_[li], vc_[li], nullptr, nullptr, ..., cfg_.hadamard, false, false, long_rows_ ? dt1_parts_long_ : dt1_parts_short_, dt1_scr_, dt1_cnt_, st_)); scratch allocated if dt1_ && (kv8_ || (dt1f_ && kv1_ && !mla)) (engine_load.cu); refused -> one notice (refused CARTHAGE_DT1F, bit 128) and the FP16 chain below",
+   "engine_predicate": "dt1f_ && dt1_ && kv1_ && att_qfuse_ && S == 1 && L.o.k == NH * D && (oq_done = dt1f_ran = launch_decode_attention_dt1_quant(q_, kc_[li], vc_[li], nullptr, nullptr, ..., cfg_.hadamard, false, false, long_rows_ ? dt1_parts_long_ : dt1_parts_short_, dt1_scr_, dt1_cnt_, st_)); scratch allocated if dt1_ && (kv8_ || (dt1f_ && kv1_ && !mla)) (engine_load.cu); refused -> one notice (refused CARTHAGE_DT1F, bit 128) and the FP16 chain below; dt1f_ resolved at load (engine_load.cu): unset -> dt1f_row && !neox && head_dim 128 && softcap 0 && no window",
    "launcher": "kernels/carthage_decode_tiled.cu launch_decode_attention_dt1_quant (k8 = v8 = false)",
    "launcher_predicate": "M != 1 || D != DT_D (128) || window > 0 || softcap > 0.f || !scr || !cnt || P < 1 || KVH < 1 || H % KVH; G not in {1, 2, 4, 6, 7, 8}",
    "kernel": "decode_tiled_quant_kernel<G, K8 = false, V8 = false, ROT>, grid (KVH * GQ / GB' * P, 1) with GQ = H / KVH and GB' = GB, or GQ when GB = 0 (A14: GB query heads per block, byte-identical for every GB; the engine launches GB = dt1_gb_short_ below pos 1024, the whole group from it), 256 threads; P = dt1_parts_short_ = max(1, SMs / (2 KVH)) below pos 1024, dt1_parts_long_ = min(32, max(1, bps) * SMs / KVH) from it, bps = dt1_blocks_per_sm(..., false, false) = 1 at 12/2 and 16/2 on the GTX 1650 -> P 3 / 7 (research/n5/results/q12)",
    "knob": {
     "env": "CARTHAGE_DT1F (and CARTHAGE_DT1)",
-    "default": "0"
+    "default": "auto: on at load where kDt1fShort has a row for (GPU, H, KVH), head_dim 128, no sliding window, softcap, NeoX or MLA (the gated shapes); =1 forces it on any model, =0 restores r1's chain (the rollback flag)"
    },
    "fallback": "attn.fp16.as1",
    "numerics": "reassociation",
@@ -1132,11 +1132,11 @@
    "numerics_evidence": "kernels/carthage_decode_tiled.cu:14-16 (TIER 2, summation order differs); native/test_dt1_ref.cu (mode 0 = fp16 cache, {12,2} and {16,2}; tolerance max(2 x production error, 2^-10 |ref|); queue 11: 0 / 2688 outside, worst DT1 / production error ratio 1.00, research/n5/results/q11/dt1_ref.log)",
    "shipped": {
     "qwen3-0.6b": "not_taken (KV8V cache: attn.kv8.dt1)",
-    "qwen2.5-1.5b": "not_taken (opt-in CARTHAGE_DT1F=1)",
-    "qwen2.5-3b": "not_taken (opt-in CARTHAGE_DT1F=1)",
+    "qwen2.5-1.5b": "taken (DT1F auto: kDt1fShort row 12 / 2 on the GTX 1650)",
+    "qwen2.5-3b": "taken (DT1F auto: kDt1fShort row 16 / 2 on the GTX 1650)",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
-   "notes": "N5 A1 (research/n5/FIXES.md). Opt-in until its gates pass. Kernel times [measured, queue 12, research/n5/results/q12]: 32k 227 / 266 us per layer vs AS1 609 / 798 (12/2 / 16/2), 2.7x / 3.0x; 8k 74 / 84 vs 148 / 190. First in the FP16 chain, so it also takes precedence over the opt-in O19 / X5 VATT. A14 (2026-11-04): below pos 1024 the FP16 path takes the measured short-class launch (engine_load.cu kDt1fShort, queue 17's bench: 12 / 2 -> 2 heads per block, at most 2 parts, one per 7 tiles; 16 / 2 -> 4, 3, 2); the parts follow the row's own position in-kernel (P = min(cap, ceil(tiles / TPP))), so DT1R rows stay bit-identical to the one-row launch (test_dt1_ref rows_vs_one). Changes the summation order of the short class vs A1's P = 3: its quality gates are queue 18's.",
+   "notes": "N5 A1 (research/n5/FIXES.md). Default (auto) since release r2 (stage 2: research/n5/FIXES.md A1 / A14, queue 18 gates; queue 19 the flip). Kernel times [measured, queue 12, research/n5/results/q12]: 32k 227 / 266 us per layer vs AS1 609 / 798 (12/2 / 16/2), 2.7x / 3.0x; 8k 74 / 84 vs 148 / 190. First in the FP16 chain, so it also takes precedence over the opt-in O19 / X5 VATT. A14 (2026-11-04): below pos 1024 the FP16 path takes the measured short-class launch (engine_load.cu kDt1fShort, queue 17's bench: 12 / 2 -> 2 heads per block, at most 2 parts, one per 7 tiles; 16 / 2 -> 4, 3, 2); the parts follow the row's own position in-kernel (P = min(cap, ceil(tiles / TPP))), so DT1R rows stay bit-identical to the one-row launch (test_dt1_ref rows_vs_one). Changes the summation order of the short class vs A1's P = 3: its quality gates are queue 18's.",
    "domain": "attention",
    "anchors": [
     {
@@ -1161,7 +1161,7 @@
     },
     {
      "file": "native/engine.h",
-     "text": "bool dt1f_ = env_flag(\"CARTHAGE_DT1F\", false);"
+     "text": "bool dt1f_ = env_flag(\"CARTHAGE_DT1F\", true);"
     },
     {
      "file": "kernels/carthage_decode_tiled.cu",
@@ -1174,6 +1174,14 @@
     {
      "file": "kernels/carthage_decode_tiled.cu",
      "text": "decode_tiled_quant_kernel"
+    },
+    {
+     "file": "native/engine_load.cu",
+     "text": "dt1f_ = dt1f_row && !cfg_.neox && cfg_.head_dim == 128 && cfg_.attn_softcap == 0.f && !windowed;"
+    },
+    {
+     "file": "native/engine.h",
+     "text": "bool dt1f_auto_ = !std::getenv(\"CARTHAGE_DT1F\") || !*std::getenv(\"CARTHAGE_DT1F\");"
     }
    ]
   },
@@ -1187,13 +1195,13 @@
    ],
    "site": "native/engine_forward.cu, second clause of the FP16 chain",
    "priority": 1,
-   "engine_predicate": "dt1f_ && dt1_ && kv1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS (=16) && L.o.k == NH * D && launch_decode_attention_dt1_rows(..., cfg_.hadamard, false, false, dt1_parts_short_, dt1_parts_long_, O19_MIN_POS, dt1_scr_, dt1_cnt_, st_)",
+   "engine_predicate": "dt1f_ && dt1_ && kv1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS (=16) && L.o.k == NH * D && launch_decode_attention_dt1_rows(..., cfg_.hadamard, false, false, dt1_parts_short_, dt1_parts_long_, O19_MIN_POS, dt1_scr_, dt1_cnt_, st_); dt1f_ resolved at load (engine_load.cu): unset -> dt1f_row && !neox && head_dim 128 && softcap 0 && no window",
    "launcher": "kernels/carthage_decode_tiled.cu launch_decode_attention_dt1_rows (k8 = v8 = false)",
    "launcher_predicate": "M < 2 || M > DT1R_MAX_ROWS || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || PS < 1 || PL < 1 || KVH < 1 || H % KVH; G not in {1, 2, 4, 6, 7, 8} (the one-row launcher's, M aside)",
    "kernel": "decode_tiled_quant_kernel<G, false, false, ROT>, grid (KVH * max(PS, PL), M), a = nullptr (no fused quantiser)",
    "knob": {
     "env": "CARTHAGE_DT1F (and CARTHAGE_DT1)",
-    "default": "0"
+    "default": "auto: on at load where kDt1fShort has a row for (GPU, H, KVH), head_dim 128, no sliding window, softcap, NeoX or MLA (the gated shapes); =1 forces it on any model, =0 restores r1's chain (the rollback flag)"
    },
    "fallback": "attn.fp16.x5_vatt",
    "numerics": "byte_identical",
@@ -1201,8 +1209,8 @@
    "numerics_evidence": "kernels/carthage_decode_tiled.cu:395-397; native/test_dt1_ref.cu rows_vs_one (mode 0 = fp16; queue 11: 0 / 216 rows differ); tests/test_dt1r_rows.py (CARTHAGE_DT1F cases)",
    "shipped": {
     "qwen3-0.6b": "not_taken (KV8V cache: attn.kv8.dt1r)",
-    "qwen2.5-1.5b": "not_taken (opt-in CARTHAGE_DT1F=1)",
-    "qwen2.5-3b": "not_taken (opt-in CARTHAGE_DT1F=1)",
+    "qwen2.5-1.5b": "taken (DT1F auto: kDt1fShort row 12 / 2 on the GTX 1650)",
+    "qwen2.5-3b": "taken (DT1F auto: kDt1fShort row 16 / 2 on the GTX 1650)",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
    "notes": "N5 A2. Same predicate as attn.fp16.dt1 except S, ahead of PA2 / PA1 (which refuse M <= 16) and of X5 VATT / decode_kv1, so with CARTHAGE_DT1F=1 every 1-16-row decode pass is DT1 / DT1R and speculation stays exact. Passes of more than 16 rows (batches) keep decode_kv1, which is byte-identical to kv1_quant, not to DT1: batch-invariance above 16 rows is not kept (as on KV8). A14 (2026-11-04): below pos 1024 the FP16 path takes the measured short-class launch (engine_load.cu kDt1fShort, queue 17's bench: 12 / 2 -> 2 heads per block, at most 2 parts, one per 7 tiles; 16 / 2 -> 4, 3, 2); the parts follow the row's own position in-kernel (P = min(cap, ceil(tiles / TPP))), so DT1R rows stay bit-identical to the one-row launch (test_dt1_ref rows_vs_one). Changes the summation order of the short class vs A1's P = 3: its quality gates are queue 18's.",
@@ -5406,8 +5414,8 @@
    "numerics_evidence": "research/n5/FIXES.md G118 (H3 inventory): stable for one binary on one GPU; a change is caught by the byte-identical release gate (the 0.6B ships KV8V, which runs DT1)",
    "shipped": {
     "qwen3-0.6b": "band: KV8V on (1 short / 3 long parts per engine.h:195)",
-    "qwen2.5-1.5b": "not_taken",
-    "qwen2.5-3b": "not_taken"
+    "qwen2.5-1.5b": "band: DT1F auto (short class from kDt1fShort, long P 7)",
+    "qwen2.5-3b": "band: DT1F auto (short class from kDt1fShort, long P 7)"
    },
    "notes": "FP16 (N5 A13, research/n5/results/q12): bps = 1 at 12/2 and 16/2 -> P 3 / 7; P 7 (14 blocks, one per SM) was the fastest part count measured at every context 4k-32k, P 8 (a second partial wave) 1.4-1.6x slower.",
    "domain": "control",
@@ -8561,7 +8569,7 @@
    "confidence": "likely",
    "domain": "attention",
    "status": "fixed",
-   "status_evidence": "wired opt-in (CARTHAGE_DT1F): research/n5/FIXES.md A1, research/n5/results/q13 (decode x1.92 / x1.96 at 32k, all gates so far); the default flips with release r2"
+   "status_evidence": "default (auto) since release r2: research/n5/FIXES.md A1 / A14, research/n5/results/q13 (decode x1.92 / x1.96 at 32k), q18 (the stage-2 gates)"
   },
   {
    "id": "attn.fp16_verify_g_times_m",
@@ -8584,7 +8592,7 @@
    "confidence": "certain",
    "domain": "attention",
    "status": "fixed",
-   "status_evidence": "DT1R rows on the FP16 cache, opt-in with A1: research/n5/FIXES.md A2, tests/test_dt1r_rows.py"
+   "status_evidence": "DT1R rows on the FP16 cache, default (auto) with A1: research/n5/FIXES.md A2, tests/test_dt1r_rows.py"
   },
   {
    "id": "attn.window_prefill_per_row",

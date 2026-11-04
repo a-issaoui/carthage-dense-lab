@@ -1,0 +1,14 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tests/test_dispatch_kernels.py:49 — running on any GPU other than compute capability 7.5 with 14 SMs correctly resolves auto off, but these cases unconditionally require `decode_tiled_quant_kernel`, causing valid non-GTX-1650 runs to fail -> restrict these expectations to the matching GPU or mock the device properties.
+
+2. [SEVERITY: P1] tests/test_dispatch_kernels.py:108 — with inherited `CARTHAGE_DT1F=1`, the supposed default cases test forced-on behavior; with inherited `=0`, they fail without testing auto, so the release gate does not deterministically validate the new default -> call `monkeypatch.delenv("CARTHAGE_DT1F", raising=False)` before applying per-case overrides.
+
+3. [SEVERITY: P1] tests/test_dispatch_kernels.py:63 — replacing the sole `CARTHAGE_DT1F=1` case with only a `=0` case leaves forced-on behavior and FP16 auto-off behavior outside `kDt1fShort` untested; an implementation that treats `=1` as auto or allocates scratch for unsupported FP16 models can pass this suite -> add one unsupported FP16 model tested both unset and with `CARTHAGE_DT1F=1`, asserting kernels, scratch, graph key, and refusal output.
+
+== Verdict (2026-11-04): 3 raised / 3 accepted / 0 refuted; max severity P1, all in tests/test_dispatch_kernels.py (none
+in the engine diff). #1 accepted: the Qwen2.5 default expectations follow the GPU (dt1f_table_gpu(), driver API, no
+context). #2 accepted: inherited knobs are removed before each case (generalised in round 2). #3 accepted in part: the
+0.6B on the FP16 cache (16 / 8, not in kDt1fShort) unset (previous chain) and with =1 (DT1 / DT1R), plus a no-refusal
+assertion on every case; scratch and the graph key are not observable from the probe (kernel launches are), so they
+are covered by the release gate's byte-identity on the 0.6B (auto off) and the rollback drill, not asserted directly.
