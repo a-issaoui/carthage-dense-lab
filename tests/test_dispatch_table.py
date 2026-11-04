@@ -41,8 +41,13 @@ def test_schema():
         assert set(e["phases"]) <= PHASES and (e["phases"] or unused), e["id"]  # empty only for code no path runs
         assert e["fallback"] is None or e["fallback"] in IDS, (e["id"], e["fallback"])
         assert e["anchors"], f"{e['id']}: no code anchor"
+        # N5 G127: no line numbers in `site` (they drifted); the anchors above are the location, and they are tested
+        assert not re.search(r"\.(cu|cuh|cpp|h|py):\d", e["site"]), (e["id"], e["site"])
     for f in TABLE["findings"]:
         assert set(f["entry_ids"]) <= IDS, (f["id"], f["entry_ids"])
+        # N5 G57: a finding says whether it is still open; a closed one cites its evidence
+        assert f["status"] in ("open", "fixed", "answered", "decided"), (f["id"], f.get("status"))
+        assert f["status"] == "open" or f.get("status_evidence"), f"{f['id']}: closed without evidence"
 
 
 @pytest.mark.parametrize("entry", ENTRIES, ids=lambda e: e["id"])

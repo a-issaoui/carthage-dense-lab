@@ -1,7 +1,7 @@
 {
  "format": "carthage-dispatch/1",
  "generated": "2026-11-03, N5.1 dispatch audit (research/n5/README.md)",
- "tree": "research/n1-context at 2760552 (N1: PA2 for any G, the dense RoPE sidecar)",
+ "tree": "master 115c333 + research/n6-dt1 (N5 A1 / A2: fp16 DT1 / DT1R wired opt-in, CARTHAGE_DT1F)",
  "shipped_configs": {
   "qwen3-0.6b (recommended, env ACCEPTED + CARTHAGE_KV8V=auto)": {
    "file": "qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
@@ -125,7 +125,7 @@
     "decode",
     "draft"
    ],
-   "site": "native/engine_forward.cu:249",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "trw1_ && trw_cnt_ && !stage_debug_ && S == 1 && !L.q.qh && !L.k.qh && !L.v.qh && (head_norm || (!cfg_.qk_head_norm && !cfg_.qk_norm)) && (kv8_ || kv1_) && launch_qlinear_tri_rope(...)   with head_norm = cfg_.qk_head_norm && !cfg_.qk_norm && (kv8_ || f2c_) (engine_forward.cu:248); kmode = !kv8_ ? 0 : kv8v_ ? 2 : 1",
    "launcher": "kernels/carthage_qlinear.cu:1552 launch_qlinear_tri_rope",
@@ -280,7 +280,7 @@
     "batch",
     "draft"
    ],
-   "site": "native/engine_forward.cu:280",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "!trw && kv8_ && cfg_.qk_head_norm && !cfg_.qk_norm",
    "launcher": "kernels/carthage_kv8.cu:153 launch_rope_kv8",
@@ -338,7 +338,7 @@
     "batch",
     "draft"
    ],
-   "site": "native/engine_forward.cu:284",
+   "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "!trw && !(kv8_ && ...) && cfg_.qk_head_norm && !cfg_.qk_norm && f2c_ && D <= 256",
    "launcher": "native/ops.cu:335 launch_rope_kv_norm_kv1 (kv1_) / native/ops.cu:324 launch_rope_kv_norm",
@@ -391,7 +391,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:296",
+   "site": "native/engine_forward.cu",
    "priority": 4,
    "engine_predicate": "else-branch (no fused head norm) && kv8_; preceded by launch_rms_norm over the projection (cfg_.qk_norm) or per head (cfg_.qk_head_norm) (engine_forward.cu:289-295)",
    "launcher": "kernels/carthage_kv8.cu:153 launch_rope_kv8",
@@ -441,7 +441,7 @@
     "batch",
     "draft"
    ],
-   "site": "native/engine_forward.cu:301",
+   "site": "native/engine_forward.cu",
    "priority": 5,
    "engine_predicate": "else-branch && !kv8_ && kv1_",
    "launcher": "native/ops.cu:330 launch_rope_kv_kv1",
@@ -482,7 +482,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:301",
+   "site": "native/engine_forward.cu",
    "priority": 6,
    "engine_predicate": "else-branch && !kv8_ && !kv1_ (CARTHAGE_KV1=0)",
    "launcher": "native/ops.cu:319 launch_rope_kv",
@@ -523,7 +523,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:304",
+   "site": "native/engine_forward.cu",
    "priority": 7,
    "engine_predicate": "kv8_sim_ (after the writer, in place on the FP16 KV1 cache)",
    "launcher": "kernels/carthage_kv8.cu:146 launch_kv8_sim",
@@ -572,7 +572,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:527",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.neox (neox_layer, unconditional); R = cfg_.rotary_dim ? cfg_.rotary_dim : D",
    "launcher": "native/ops.cu:313 launch_rope_kv_partial",
@@ -621,7 +621,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:233",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.kv_lora_rank (unconditional in the MLA branch)",
    "launcher": "kernels/carthage_mla.cu:137 launch_mla_cache_write",
@@ -641,7 +641,7 @@
     "qwen2.5-3b": "not_taken",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
-   "notes": "N1 RoPE sidecar (CARTHAGE_ROPE_TABLE) is refused for MLA and for a second local table (engine_load.cu working tree, N1 diff).",
+   "notes": "N1 RoPE sidecar (CARTHAGE_ROPE_TABLE) is refused for MLA and for a second local table (native/engine_load.cu; merged with N1, PR #41).",
    "domain": "attention",
    "anchors": [
     {
@@ -665,7 +665,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:330",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "!kv8_ && x5_vatt_ && kv1_ && launch_verify_attention_kv1(q_, kc_[li], vc_[li], slot_, pos_, x5_part_, att_, S, NH, KVH, max_len_, D, scale, window, cfg_.attn_softcap, st_)",
    "launcher": "kernels/carthage_attention.cu:1155 launch_verify_attention_kv1",
@@ -720,7 +720,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/engine_forward.cu:333",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "!kv8_ && pa2_ && launch_prefill_attention_pa2(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D, scale, window, cfg_.attn_softcap, kv1_, rows_contiguous_, st_); rows_contiguous_ = every row the same slot at pos[0] + i (engine_forward.cu:586-587)",
    "launcher": "kernels/carthage_prefill_flash.cu:287 launch_prefill_attention_pa2 -> :264 launch_pa2<D, PERM>",
@@ -740,7 +740,7 @@
     "qwen2.5-3b": "taken for prefill chunks > 16 rows (RB = 8)",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
-   "notes": "Known example: the committed predicate was PA2_VEC % (H / KVH); the uncommitted working-tree diff (kernels/carthage_prefill_flash.cu:290, :306) changes it to H / KVH > PA2_VEC. Gates still running (research/n1/PLAN.md:23). Per KV head each KV row is loaded ceil(M / RB) times per chunk (512 rows: 52 for G = 6, 64 for G = 8) vs PA1's G * ceil(M / 8) (384 / 512).",
+   "notes": "N1 (merged, PR #41): the predicate PA2_VEC % (H / KVH) became H / KVH > PA2_VEC (kernels/carthage_prefill_flash.cu), so G = 6 / 8 take PA2 (research/n1/PLAN.md:23). Per KV head each KV row is loaded ceil(M / RB) times per chunk (512 rows: 52 for G = 6, 64 for G = 8) vs PA1's G * ceil(M / 8) (384 / 512).",
    "domain": "attention",
    "anchors": [
     {
@@ -780,7 +780,7 @@
     "prefill",
     "batch"
    ],
-   "site": "native/engine_forward.cu:335",
+   "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "!kv8_ && pa1_ && (kv1_ ? launch_prefill_attention_kv1 : launch_prefill_attention)(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D, scale, window, cfg_.attn_softcap, st_)",
    "launcher": "kernels/carthage_attention.cu:659 launch_prefill_attention_kv1 / :482 launch_prefill_attention",
@@ -828,7 +828,7 @@
     "decode",
     "draft"
    ],
-   "site": "native/engine_forward.cu:337",
+   "site": "native/engine_forward.cu",
    "priority": 4,
    "engine_predicate": "!kv8_ && o19_ && long_rows_ && kv1_ && launch_decode_attention_split_kv1(q_, kc_[li], vc_[li], slot_, pos_, o19_part_, att_, S, NH, KVH, max_len_, D, scale, window, cfg_.attn_softcap, st_); long_rows_ = S == 1 && pos[0] >= O19_MIN_POS (=1024) (engine_forward.cu:585)",
    "launcher": "kernels/carthage_attention.cu:1041 launch_decode_attention_split_kv1",
@@ -900,7 +900,7 @@
     "decode",
     "draft"
    ],
-   "site": "native/engine_forward.cu:341",
+   "site": "native/engine_forward.cu",
    "priority": 5,
    "engine_predicate": "!kv8_ && as1_ && long_rows_ && att_qfuse_ && kv1_ && S == 1 && L.o.k == NH * D && (oq_done = launch_decode_attention_as1_quant(q_, kc_[li], vc_[li], slot_, pos_, att_, qa_, qxs_, qasum_, S, NH, KVH, max_len_, D, scale, window, cfg_.attn_softcap, cfg_.hadamard, AS1_PARTS, as1_scr_, as1_cnt_, st_)); long_rows_ = S == 1 && pos[0] >= O19_MIN_POS (=1024)",
    "launcher": "kernels/carthage_attention.cu:853 launch_decode_attention_as1_quant",
@@ -976,7 +976,7 @@
     "decode",
     "draft"
    ],
-   "site": "native/engine_forward.cu:347",
+   "site": "native/engine_forward.cu",
    "priority": 6,
    "engine_predicate": "!kv8_ && att_qfuse_ && kv1_ && S == 1 && L.o.k == NH * D && (oq_done = launch_decode_attention_kv1_quant(...))",
    "launcher": "kernels/carthage_attention.cu:718 launch_decode_attention_kv1_quant",
@@ -1035,7 +1035,7 @@
     "prefill",
     "draft"
    ],
-   "site": "native/engine_forward.cu:351",
+   "site": "native/engine_forward.cu",
    "priority": 7,
    "engine_predicate": "!kv8_ && everything above refused: kv1_ ? launch_decode_attention_kv1 : launch_decode_attention_ext; refusal -> throw \"unsupported head_dim\" (engine_forward.cu:353)",
    "launcher": "kernels/carthage_attention.cu:672 launch_decode_attention_kv1 / :495 launch_decode_attention_ext",
@@ -1077,7 +1077,7 @@
     "batch",
     "prefill"
    ],
-   "site": "native/engine_forward.cu:351",
+   "site": "native/engine_forward.cu",
    "priority": 8,
    "engine_predicate": "!kv1_ (CARTHAGE_KV1=0) and the chain above refused",
    "launcher": "kernels/carthage_attention.cu:495 launch_decode_attention_ext",
@@ -1110,35 +1110,59 @@
    ]
   },
   {
-   "id": "attn.fp16.dt1_unwired",
+   "id": "attn.fp16.dt1",
    "op": "attention",
    "phases": [
     "decode",
-    "verify"
+    "draft"
    ],
-   "site": "none: no call on the FP16 branch (native/engine_forward.cu:330-353)",
+   "site": "native/engine_forward.cu, first clause of the FP16 chain (else-if after the kv8_ branch)",
    "priority": 0,
-   "engine_predicate": "not called; DT1 / DT1R are called only inside if (kv8_) (engine_forward.cu:305-329); scratch dt1_scr_ / dt1_cnt_ allocated only if (kv8_ && dt1_) (engine_load.cu:723)",
-   "launcher": "kernels/carthage_decode_tiled.cu:377 launch_decode_attention_dt1_quant (k8 = v8 = false accepted) / :398 launch_decode_attention_dt1_rows",
-   "launcher_predicate": "M != 1 || D != DT_D (128) || window > 0 || softcap > 0.f || !scr || !cnt || P < 1 || KVH < 1 || H % KVH; (k8 && !ksc) || (v8 && !vsc) || (k8 && !v8); G not in {1, 2, 4, 6, 7, 8}",
-   "kernel": "decode_tiled_quant_kernel<G, K8 = false, V8 = false, ROT>, grid (KVH * P, M), 256 threads",
+   "engine_predicate": "dt1f_ && dt1_ && kv1_ && att_qfuse_ && S == 1 && L.o.k == NH * D && (oq_done = dt1f_ran = launch_decode_attention_dt1_quant(q_, kc_[li], vc_[li], nullptr, nullptr, ..., cfg_.hadamard, false, false, long_rows_ ? dt1_parts_long_ : dt1_parts_short_, dt1_scr_, dt1_cnt_, st_)); scratch allocated if dt1_ && (kv8_ || (dt1f_ && kv1_ && !mla)) (engine_load.cu); refused -> one notice (refused CARTHAGE_DT1F, bit 128) and the FP16 chain below",
+   "launcher": "kernels/carthage_decode_tiled.cu launch_decode_attention_dt1_quant (k8 = v8 = false)",
+   "launcher_predicate": "M != 1 || D != DT_D (128) || window > 0 || softcap > 0.f || !scr || !cnt || P < 1 || KVH < 1 || H % KVH; G not in {1, 2, 4, 6, 7, 8}",
+   "kernel": "decode_tiled_quant_kernel<G, K8 = false, V8 = false, ROT>, grid (KVH * P, 1), 256 threads; P = dt1_parts_short_ = max(1, SMs / (2 KVH)) below pos 1024, dt1_parts_long_ = min(32, max(1, bps) * SMs / KVH) from it, bps = dt1_blocks_per_sm(..., false, false) = 1 at 12/2 and 16/2 on the GTX 1650 -> P 3 / 7 (research/n5/results/q12)",
    "knob": {
-    "env": "CARTHAGE_DT1 (no effect without KV8)",
-    "default": "1"
+    "env": "CARTHAGE_DT1F (and CARTHAGE_DT1)",
+    "default": "0"
    },
-   "fallback": null,
+   "fallback": "attn.fp16.as1",
    "numerics": "reassociation",
    "numerics_vs": "attn.fp16.kv1_quant",
-   "numerics_evidence": "kernels/carthage_decode_tiled.cu:14-16 (TIER 2, summation order differs); native/test_dt1_ref.cu:1-6, :263-264 (mode 0 = fp16 cache, shapes {12,2} and {16,2} included; tolerance max(2 x production error, 2^-10 |ref|)); reports/CLAUDE_DECODE_PROFILE.md:122-126 (worst DT1 / production error ratio 1.00)",
+   "numerics_evidence": "kernels/carthage_decode_tiled.cu:14-16 (TIER 2, summation order differs); native/test_dt1_ref.cu (mode 0 = fp16 cache, {12,2} and {16,2}; tolerance max(2 x production error, 2^-10 |ref|); queue 11: 0 / 2688 outside, worst DT1 / production error ratio 1.00, research/n5/results/q11/dt1_ref.log)",
    "shipped": {
-    "qwen3-0.6b": "not_taken",
-    "qwen2.5-1.5b": "not_taken",
-    "qwen2.5-3b": "not_taken",
+    "qwen3-0.6b": "not_taken (KV8V cache: attn.kv8.dt1)",
+    "qwen2.5-1.5b": "not_taken (opt-in CARTHAGE_DT1F=1)",
+    "qwen2.5-3b": "not_taken (opt-in CARTHAGE_DT1F=1)",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
-   "notes": "NOT byte-identical to the FP16 default. fp16 DT1 speed measured only at H 16 / KVH 8 (G = 2): ties AS1 (110.1 / 105.1 / 106.8 us at 4K, reports/CLAUDE_DECODE_PROFILE.md:130-138). Never measured at G = 6 / 8 in the reports read.",
+   "notes": "N5 A1 (research/n5/FIXES.md). Opt-in until its gates pass. Kernel times [measured, queue 12, research/n5/results/q12]: 32k 227 / 266 us per layer vs AS1 609 / 798 (12/2 / 16/2), 2.7x / 3.0x; 8k 74 / 84 vs 148 / 190. First in the FP16 chain, so it also takes precedence over the opt-in O19 / X5 VATT.",
    "domain": "attention",
    "anchors": [
+    {
+     "file": "native/engine_forward.cu",
+     "text": "dt1f_ && dt1_ && kv1_ && att_qfuse_ && S == 1 && L.o.k == NH * D"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "oq_done = dt1f_ran = launch_decode_attention_dt1_quant("
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "refused(\"CARTHAGE_DT1F\", 128u)"
+    },
+    {
+     "file": "native/engine_load.cu",
+     "text": "dt1_ && (kv8_ || (dt1f_ && kv1_ && !mla))"
+    },
+    {
+     "file": "native/engine_load.cu",
+     "text": "dt1_blocks_per_sm(cfg_.heads, cfg_.kv_heads, cfg_.hadamard, false, false)"
+    },
+    {
+     "file": "native/engine.h",
+     "text": "bool dt1f_ = env_flag(\"CARTHAGE_DT1F\", false);"
+    },
     {
      "file": "kernels/carthage_decode_tiled.cu",
      "text": "window > 0"
@@ -1149,11 +1173,60 @@
     },
     {
      "file": "kernels/carthage_decode_tiled.cu",
-     "text": "launch_decode_attention_dt1_rows("
+     "text": "decode_tiled_quant_kernel"
+    }
+   ]
+  },
+  {
+   "id": "attn.fp16.dt1r",
+   "op": "attention",
+   "phases": [
+    "verify",
+    "batch",
+    "prefill"
+   ],
+   "site": "native/engine_forward.cu, second clause of the FP16 chain",
+   "priority": 1,
+   "engine_predicate": "dt1f_ && dt1_ && kv1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS (=16) && L.o.k == NH * D && launch_decode_attention_dt1_rows(..., cfg_.hadamard, false, false, dt1_parts_short_, dt1_parts_long_, O19_MIN_POS, dt1_scr_, dt1_cnt_, st_)",
+   "launcher": "kernels/carthage_decode_tiled.cu launch_decode_attention_dt1_rows (k8 = v8 = false)",
+   "launcher_predicate": "M < 2 || M > DT1R_MAX_ROWS || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || PS < 1 || PL < 1 || KVH < 1 || H % KVH; G not in {1, 2, 4, 6, 7, 8} (the one-row launcher's, M aside)",
+   "kernel": "decode_tiled_quant_kernel<G, false, false, ROT>, grid (KVH * max(PS, PL), M), a = nullptr (no fused quantiser)",
+   "knob": {
+    "env": "CARTHAGE_DT1F (and CARTHAGE_DT1)",
+    "default": "0"
+   },
+   "fallback": "attn.fp16.x5_vatt",
+   "numerics": "byte_identical",
+   "numerics_vs": "attn.fp16.dt1 (each row vs a one-row launch at its position)",
+   "numerics_evidence": "kernels/carthage_decode_tiled.cu:395-397; native/test_dt1_ref.cu rows_vs_one (mode 0 = fp16; queue 11: 0 / 216 rows differ); tests/test_dt1r_rows.py (CARTHAGE_DT1F cases)",
+   "shipped": {
+    "qwen3-0.6b": "not_taken (KV8V cache: attn.kv8.dt1r)",
+    "qwen2.5-1.5b": "not_taken (opt-in CARTHAGE_DT1F=1)",
+    "qwen2.5-3b": "not_taken (opt-in CARTHAGE_DT1F=1)",
+    "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
+   },
+   "notes": "N5 A2. Same predicate as attn.fp16.dt1 except S, ahead of PA2 / PA1 (which refuse M <= 16) and of X5 VATT / decode_kv1, so with CARTHAGE_DT1F=1 every 1-16-row decode pass is DT1 / DT1R and speculation stays exact. Passes of more than 16 rows (batches) keep decode_kv1, which is byte-identical to kv1_quant, not to DT1: batch-invariance above 16 rows is not kept (as on KV8).",
+   "domain": "attention",
+   "anchors": [
+    {
+     "file": "native/engine_forward.cu",
+     "text": "dt1f_ && dt1_ && kv1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS && L.o.k == NH * D"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "cfg_.hadamard, false, false, dt1_parts_short_, dt1_parts_long_"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "((kv8_ || dt1f_long) && dt1_)"
     },
     {
      "file": "kernels/carthage_decode_tiled.cu",
-     "text": "decode_tiled_quant_kernel"
+     "text": "M > DT1R_MAX_ROWS"
+    },
+    {
+     "file": "kernels/carthage_decode_tiled.cu",
+     "text": "launch_decode_attention_dt1_rows("
     }
    ]
   },
@@ -1163,7 +1236,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/engine_forward.cu:307",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "kv8_ && pa2_ && launch_prefill_attention_pa2_kv8(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D, scale, window, cfg_.attn_softcap, rows_contiguous_, !kv8v_, st_)",
    "launcher": "kernels/carthage_prefill_flash.cu:302 launch_prefill_attention_pa2_kv8",
@@ -1230,7 +1303,7 @@
     "decode",
     "draft"
    ],
-   "site": "native/engine_forward.cu:310",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "kv8_ && dt1_ && att_qfuse_ && S == 1 && L.o.k == NH * D && (oq_done = launch_decode_attention_dt1_quant(..., cfg_.hadamard, !kv8v_, true, long_rows_ ? dt1_parts_long_ : dt1_parts_short_, dt1_scr_, dt1_cnt_, st_))",
    "launcher": "kernels/carthage_decode_tiled.cu:377 launch_decode_attention_dt1_quant",
@@ -1293,7 +1366,7 @@
     "decode",
     "draft"
    ],
-   "site": "native/engine_forward.cu:316",
+   "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "kv8_ && att_qfuse_ && S == 1 && L.o.k == NH * D && (oq_done = launch_decode_attention_kv8_quant(..., cfg_.hadamard, !kv8v_, st_))",
    "launcher": "kernels/carthage_attention.cu:913 launch_decode_attention_kv8_quant",
@@ -1350,7 +1423,7 @@
     "batch",
     "prefill"
    ],
-   "site": "native/engine_forward.cu:322",
+   "site": "native/engine_forward.cu",
    "priority": 4,
    "engine_predicate": "kv8_ && dt1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS (=16) && L.o.k == NH * D && launch_decode_attention_dt1_rows(..., !kv8v_, true, dt1_parts_short_, dt1_parts_long_, O19_MIN_POS, dt1_scr_, dt1_cnt_, st_)",
    "launcher": "kernels/carthage_decode_tiled.cu:398 launch_decode_attention_dt1_rows",
@@ -1420,7 +1493,7 @@
     "verify",
     "decode"
    ],
-   "site": "native/engine_forward.cu:327",
+   "site": "native/engine_forward.cu",
    "priority": 5,
    "engine_predicate": "kv8_ && all above refused; refusal -> throw \"KV8: unsupported attention shape\" (engine_forward.cu:329)",
    "launcher": "kernels/carthage_attention.cu:896 launch_decode_attention_kv8",
@@ -1467,9 +1540,9 @@
     "batch",
     "draft"
    ],
-   "site": "native/engine_load.cu:546",
+   "site": "native/engine_load.cu",
    "priority": 1,
-   "engine_predicate": "kv8v_mode_ == 2: supported = !mla && !windows && kv1_ && !o19_ && !kv8_sim_ && !cfg_.neox && (cfg_.head_dim == 64 || cfg_.head_dim == 128); kv8v_ = !kv8_ && supported && max_len_ >= KV8V_AUTO_MIN_LEN (=2048). kv8v_ -> kv8_ = true (:557-559). kv8_ refused (throw) if mla || windows || !kv1_ || o19_ || (head_dim != 64 && != 128) (:567-572); neox refuses kv8_ / kv8_sim_ (:563-564)",
+   "engine_predicate": "kv8v_mode_ == 2: supported = !mla && !windows && kv1_ && !o19_ && !kv8_sim_ && !cfg_.neox && (cfg_.head_dim == 64 || cfg_.head_dim == 128); kv8v_ = !kv8_ && supported && dt1_path && max_len_ >= KV8V_AUTO_MIN_LEN, dt1_path = dt1_ && head_dim == 128 && dt1_blocks_per_sm(H, KVH, rot, false, true) > 0 (N5 G4) (=2048). kv8v_ -> kv8_ = true (:557-559). kv8_ refused (throw) if mla || windows || !kv1_ || o19_ || (head_dim != 64 && != 128) (:567-572); neox refuses kv8_ / kv8_sim_ (:563-564)",
    "launcher": "n/a",
    "launcher_predicate": "n/a",
    "kernel": "selects the KV8 vs FP16 attention / writer chains",
@@ -1520,6 +1593,10 @@
     {
      "file": "native/engine_load.cu",
      "text": "head_dim != 64"
+    },
+    {
+     "file": "native/engine_load.cu",
+     "text": "dt1_path"
     }
    ]
   },
@@ -1529,7 +1606,7 @@
    "phases": [
     "decode"
    ],
-   "site": "native/engine_forward.cu:235",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.kv_lora_rank && o20_ && long_rows_ && o20_scratch_ && launch_mla_attention_o20(...)",
    "launcher": "kernels/carthage_mla.cu:280 launch_mla_attention_o20",
@@ -1602,7 +1679,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:238",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "cfg_.kv_lora_rank && !O20; refusal -> throw \"MLA: unsupported sizes\" (engine_forward.cu:240)",
    "launcher": "kernels/carthage_mla.cu:144 launch_mla_attention",
@@ -1664,7 +1741,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:529",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.neox (neox_layer): kv1_ ? launch_decode_attention_kv1 : launch_decode_attention_ext, window 0, softcap 0; refusal -> throw \"gpt_neox: unsupported head_dim\"",
    "launcher": "kernels/carthage_attention.cu:672 / :495",
@@ -1700,15 +1777,15 @@
     "decode",
     "draft"
    ],
-   "site": "native/engine_forward.cu:610",
+   "site": "native/engine_forward.cu",
    "priority": 1,
-   "engine_predicate": "key = 2 * S + ((o19_ || o20_ || as1_long || (kv8_ && dt1_)), as1_long = as1_ && head_dim == 128 && attn_softcap == 0 && long_rows_ ? 1 : 0); long_rows_ = S == 1 && pos[0] >= O19_MIN_POS (=1024) (:585); graphs only if S <= GRAPH_MAX_ROWS (=8) (:603-606 graph_eligible, engine_internal.h:223)",
+   "engine_predicate": "key = 2 * S + ((o19_ || o20_ || as1_long || ((kv8_ || dt1f_long) && dt1_)) && long_rows_ ? 1 : 0); as1_long = as1_ && head_dim == 128 && attn_softcap == 0; dt1f_long = dt1f_ && kv1_ && !neox && head_dim == 128 && attn_softcap == 0 (Codex c2 #2 / #3); long_rows_ = S == 1 && pos[0] >= O19_MIN_POS (1024)",
    "launcher": "n/a",
    "launcher_predicate": "n/a",
    "kernel": "one CUDA graph per (rows, long-context class)",
    "knob": {
-    "env": "CARTHAGE_AS1 / CARTHAGE_O19 / CARTHAGE_O20 / CARTHAGE_DT1",
-    "default": "1 / 0 / 0 / 1"
+    "env": "CARTHAGE_AS1 / CARTHAGE_O19 / CARTHAGE_O20 / CARTHAGE_DT1 / CARTHAGE_DT1F",
+    "default": "1 / 0 / 0 / 1 / 0"
    },
    "fallback": null,
    "numerics": "byte_identical",
@@ -1738,6 +1815,10 @@
     {
      "file": "native/engine_forward.cu",
      "text": "const bool as1_long = as1_ && cfg_.head_dim == 128 && cfg_.attn_softcap == 0.f;"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "dt1f_long"
     }
    ]
   },
@@ -1748,7 +1829,7 @@
     "verify",
     "decode"
    ],
-   "site": "native/engine_bpts.cu:628",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "o18b_ && rows_one_slot_ && launch_decode_attention_rows(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, st_); else launch_decode_attention (engine_bpts.cu:630)",
    "launcher": "kernels/carthage_attention.cu:639 launch_decode_attention_rows",
@@ -1803,7 +1884,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:153",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (embed_host_)   [resolved native/engine_load.cu:205-206: const bool eh = env_flag(\"CARTHAGE_EMBED_HOST\", cfg_.num_experts > 0); embed_host_ = !cfg_.tied && eh;]",
    "launcher": "native/ops.cu:309 launch_embed_w8",
@@ -1848,7 +1929,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:156",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "!embed_host_ && embed_.qh",
    "launcher": "kernels/carthage_qlinear_hb.cu:387 launch_embed_hb",
@@ -1901,7 +1982,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:158",
+   "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "!embed_host_ && !embed_.qh",
    "launcher": "native/ops.cu:309 launch_embed_w8",
@@ -1954,7 +2035,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:182",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (f2b_ && fuse_nq_ && !dump && !stage_debug_ && !norm && cfg_.residual_scale == 1.f) add_pending = true; else launch_add(x_, y_, (size_t)S * H, st_);",
    "launcher": "(engine lambda branch_out)",
@@ -2011,7 +2092,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:187",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "add_pending && nq1_ && nq_ilv_ && launch_add_rms_norm_quant_ilv(...)  [inside norm_quant, called from :213 `if (!qdone && L.in_norm && fuse_nq_ && !cfg_.kv_lora_rank)`, :379 `if (!o_res_done && L.post_norm && fuse_nq_ && !L.router)`, :494 final]",
    "launcher": "kernels/carthage_norm.cu:118 launch_add_rms_norm_quant_ilv",
@@ -2084,7 +2165,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:188",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "add_pending && nq1_ && !(nq_ilv_ && ilv accepted)",
    "launcher": "kernels/carthage_qlinear.cu:328 launch_add_rms_norm_quant_nq1",
@@ -2145,7 +2226,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:189",
+   "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "add_pending && (!nq1_ || both register kernels refused: K > 4096)",
    "launcher": "kernels/carthage_qlinear.cu:345 launch_add_rms_norm_quant",
@@ -2194,7 +2275,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:191",
+   "site": "native/engine_forward.cu",
    "priority": 4,
    "engine_predicate": "norm_quant(...) with !add_pending  (also :495 `else launch_rms_norm_quant(xl, final_norm_, ..., R, ...)`)",
    "launcher": "kernels/carthage_qlinear.cu:339 launch_rms_norm_quant",
@@ -2239,7 +2320,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:216",
+   "site": "native/engine_forward.cu",
    "priority": 5,
    "engine_predicate": "} else if (!qdone && (flush_add(), L.in_norm)) {  (post: :383 `} else if (!o_res_done && (flush_add(), L.post_norm)) {`; final: :500)",
    "launcher": "kernels/carthage_norm.cu:35 launch_rms_norm + kernels/carthage_qlinear.cu:1186 launch_quantize_per_token_rot",
@@ -2284,7 +2365,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:113-115 quantize() (called at :242, :370, :392, :452)",
+   "site": "native/engine_forward.cu quantize()",
    "priority": 1,
    "engine_predicate": ":242 `if (!qdone) quantize(hin, S, H, cfg_.hadamard);` :370 `linear(L.o, att_, y_, S, cfg_.hadamard)` when !oq_done; :392 `if (!mq) quantize(...)`",
    "launcher": "kernels/carthage_qlinear.cu:1186 launch_quantize_per_token_rot",
@@ -2329,7 +2410,7 @@
     "verify",
     "batch"
    ],
-   "site": "kernels/carthage_qlinear.cu:1190",
+   "site": "kernels/carthage_qlinear.cu",
    "priority": 2,
    "engine_predicate": "CARTHAGE_QUANT=row",
    "launcher": "kernels/carthage_qlinear.cu:1186",
@@ -2370,7 +2451,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:213, :242, :370, :380, :392, :452",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "rot = cfg_.hadamard for every layer linear's quantiser; rot = false for the head (:494 norm_quant(final_norm_, false), :495, :500; DRF1 last layer `li + 1 < cfg_.layers ? cfg_.hadamard : false` :416)",
    "launcher": "ROT template of every quantiser (quantize_chunk_* in kernels/carthage_quant_chunk.cuh)",
@@ -2404,7 +2485,7 @@
    "phases": [
     "decode"
    ],
-   "site": "native/engine_forward.cu:249",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "const bool trw = trw1_ && trw_cnt_ && !stage_debug_ && S == 1 && !L.q.qh && !L.k.qh && !L.v.qh && (head_norm || (!cfg_.qk_head_norm && !cfg_.qk_norm)) && (kv8_ || kv1_) && launch_qlinear_tri_rope(...)  [head_norm = cfg_.qk_head_norm && !cfg_.qk_norm && (kv8_ || f2c_)]",
    "launcher": "kernels/carthage_qlinear.cu:1552 launch_qlinear_tri_rope",
@@ -2566,7 +2647,7 @@
    "phases": [
     "decode"
    ],
-   "site": "native/engine_forward.cu:262",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "const bool tri = !trw && !L.q.qh && !L.k.qh && !L.v.qh && launch_qlinear_tri(...)",
    "launcher": "kernels/carthage_qlinear.cu:1406 launch_qlinear_tri",
@@ -2675,7 +2756,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:267",
+   "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "if (!trw && !tri && !launch_qlinear_pair(L.q..., L.k..., S, ...)) { linear_q(L.q); linear_q(L.k); }",
    "launcher": "kernels/carthage_qlinear.cu:1270 launch_qlinear_pair",
@@ -2769,7 +2850,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/engine_forward.cu:271-272",
+   "site": "native/engine_forward.cu",
    "priority": 4,
    "engine_predicate": "pair refused (M > GEMV_MAXM, or bits/K/group differ)",
    "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
@@ -2810,7 +2891,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:275",
+   "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "if (!trw && !tri) linear_q(L.v, vp_, S);",
    "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
@@ -2860,7 +2941,7 @@
    "phases": [
     "decode"
    ],
-   "site": "native/engine_forward.cu:360",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "const bool o_res_done = o_resfuse_ && oq_done && S == 1 && !L.o.qh && L.post_norm && !L.router && !L.attn_out_norm && cfg_.residual_scale == 1.f && fuse_nq_ && f2b_ && launch_qlinear_resnorm_quant(...)",
    "launcher": "kernels/carthage_qlinear.cu:868 launch_qlinear_resnorm_quant",
@@ -2982,7 +3063,7 @@
    "phases": [
     "decode"
    ],
-   "site": "native/engine_forward.cu:368",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "if (oq_done) linear_q(L.o, y_, S);",
    "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
@@ -3031,7 +3112,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:370",
+   "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "!oq_done -> linear(L.o, att_, y_, S, cfg_.hadamard);",
    "launcher": "kernels/carthage_qlinear.cu:1186 + :1205",
@@ -3065,7 +3146,7 @@
    "phases": [
     "decode"
    ],
-   "site": "native/engine_forward.cu:399",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (pair_silufuse_ && silu_cnt_ && gu_pair && S == 1 && !cfg_.gelu && f2a_ && I % 64 == 0 && L.gate.n == I && L.up.n == I && L.down.k == I && launch_qlinear_pair_silu_quant(...))",
    "launcher": "kernels/carthage_qlinear.cu:1360 launch_qlinear_pair_silu_quant",
@@ -3179,7 +3260,7 @@
    "phases": [
     "decode"
    ],
-   "site": "native/engine_forward.cu:410",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "(inside the PAIR_SILUFUSE branch) const bool d_res_done = d_resfuse_ && next_norm && !L.down.qh && !L.mlp_out_norm && cfg_.residual_scale == 1.f && fuse_nq_ && f2b_ && launch_qlinear_resnorm_quant(L.down..., qa2_, ..., x_, next_norm, h_, qa_, ..., li + 1 < cfg_.layers ? cfg_.hadamard : false, ...)",
    "launcher": "kernels/carthage_qlinear.cu:868 launch_qlinear_resnorm_quant",
@@ -3241,7 +3322,7 @@
    "phases": [
     "decode"
    ],
-   "site": "native/engine_forward.cu:419",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "if (!d_res_done) linear_q(L.down, y_, S, qa2_, qxs2_, qasum2_);",
    "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear / kernels/carthage_qlinear_hb.cu:380",
@@ -3290,7 +3371,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:429",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "if (!gu_pair || !launch_qlinear_pair(L.gate..., L.up..., S, ...)) { linear_q(L.gate, g_, S); linear_q(L.up, u_, S); }",
    "launcher": "kernels/carthage_qlinear.cu:1270 launch_qlinear_pair",
@@ -3340,7 +3421,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/engine_forward.cu:433-434",
+   "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "pair refused (S > 16)",
    "launcher": "kernels/carthage_qlinear.cu:1205",
@@ -3381,7 +3462,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:438",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (!cfg_.gelu && f2a_ && I % 64 == 0) { launch_silu_mul_quant(...); linear_q(L.down, y_, S); }",
    "launcher": "kernels/carthage_qlinear.cu:351 launch_silu_mul_quant",
@@ -3434,7 +3515,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:444-452",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "else { if (cfg_.gelu) launch_gelu_mul(...); else launch_silu_mul(...); ... linear(L.down, m_, y_, S, cfg_.hadamard); }",
    "launcher": "native/ops.cu:341/344 + kernels/carthage_qlinear.cu:1186 + :1205",
@@ -3470,7 +3551,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:128 linear_q -> launch_qlinear",
+   "site": "native/engine_forward.cu linear_q -> launch_qlinear",
    "priority": 1,
    "engine_predicate": "!L.qh",
    "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
@@ -3531,7 +3612,7 @@
     "batch",
     "prefill"
    ],
-   "site": "native/engine_forward.cu:128",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "!L.qh",
    "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
@@ -3582,7 +3663,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:128",
+   "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "!L.qh",
    "launcher": "kernels/carthage_qlinear.cu:1213",
@@ -3626,7 +3707,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:128",
+   "site": "native/engine_forward.cu",
    "priority": 4,
    "engine_predicate": "!L.qh",
    "launcher": "kernels/carthage_qlinear.cu:1234",
@@ -3661,7 +3742,7 @@
     "prefill",
     "batch"
    ],
-   "site": "native/engine_forward.cu:128",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "!L.qh",
    "launcher": "kernels/carthage_qlinear.cu:1241-1255",
@@ -3716,7 +3797,7 @@
     "prefill",
     "batch"
    ],
-   "site": "native/engine_forward.cu:128",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "!L.qh",
    "launcher": "kernels/carthage_qlinear.cu:1246-1253",
@@ -3751,7 +3832,7 @@
     "prefill",
     "batch"
    ],
-   "site": "native/engine_forward.cu:128",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "!L.qh",
    "launcher": "kernels/carthage_qlinear.cu:1263-1265",
@@ -3791,7 +3872,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:124",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (L.qh) { launch_qlinear_hb(...); return; }",
    "launcher": "kernels/carthage_qlinear_hb.cu:358 launch_hb",
@@ -3850,7 +3931,7 @@
     "prefill",
     "batch"
    ],
-   "site": "native/engine_forward.cu:124",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "if (L.qh)",
    "launcher": "kernels/carthage_qlinear_hb.cu:373",
@@ -3889,7 +3970,7 @@
     "decode",
     "prefill"
    ],
-   "site": "native/engine_forward.cu:473",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (head_argmax_ && R == 1 && !lm_head_.qh && launch_qlinear_head_argmax(...))",
    "launcher": "kernels/carthage_qlinear.cu:674 launch_qlinear_head_argmax",
@@ -3974,7 +4055,7 @@
     "batch",
     "prefill"
    ],
-   "site": "native/engine_forward.cu:481",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "linear_q(lm_head_, logits_, R);  (R = last_only ? 1 : S, :469)",
    "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
@@ -4023,7 +4104,7 @@
     "batch",
     "prefill"
    ],
-   "site": "native/engine_forward.cu:684 argmax_to_host / :779 step_greedy / :806 verify_greedy",
+   "site": "native/engine_forward.cu argmax_to_host / step_greedy / verify_greedy",
    "priority": 1,
    "engine_predicate": "if (!head_argmax_ran_) launch_argmax(logits_, R, cfg_.vocab, ...)",
    "launcher": "native/ops.cu:358 launch_argmax",
@@ -4081,7 +4162,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/engine_forward.cu:463",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (!produce_logits) { hg1_flush(); ...; return; }  [produce_logits = (final_chunk && final_head) || dump || stage_debug_ || quant_dump_ || !prefill_skip_intermediate_head_  :710]",
    "launcher": "n/a",
@@ -4129,7 +4210,7 @@
    "id": "other.dp4a_ext",
    "op": "other",
    "phases": [],
-   "site": "setup.py:24-31",
+   "site": "setup.py",
    "priority": 1,
    "engine_predicate": "never called by native/ (grep)",
    "launcher": "kernels/carthage_dp4a_cuda.cu (launch_dp4a_*, launch_fused_rms_norm_quant_*, launch_fused_swiglu_quant_*, launch_dequant_embed_int4)",
@@ -4165,7 +4246,7 @@
    "id": "other.w3c_gemv",
    "op": "other",
    "phases": [],
-   "site": "Makefile:209-221",
+   "site": "Makefile",
    "priority": 1,
    "engine_predicate": "never called by the dense engine",
    "launcher": "kernels/w3c_gemv.cu:242 launch_w3_gemv / :256 launch_w3a_gemv",
@@ -4201,7 +4282,7 @@
     "verify",
     "draft"
    ],
-   "site": "native/engine_bpts.cu:979 (w4_linear), :660 / :1021 head, :672-698 draft",
+   "site": "native/engine_bpts.cu (w4_linear), / head, draft",
    "priority": 1,
    "engine_predicate": "main pass: launch_qlinear(4, ..., w4_stage_ ...) after launch_rebuild_w4; draft: launch_gemv3 per q / k / v / gate / up / o / down",
    "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear; native/bpts.cu:103 launch_gemv3",
@@ -4238,7 +4319,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:647",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "graph_eligible(S, last_only): use_graphs && !dump && !last_only && S <= GRAPH_MAX_ROWS && !cfg_.num_experts (engine_forward.cu:605); GRAPH_MAX_ROWS = 8 (engine_internal.h:223)",
    "launcher": "native/engine_forward.cu:608 Engine::graph_for",
@@ -4287,7 +4368,7 @@
     "batch",
     "decode"
    ],
-   "site": "native/engine_forward.cu:647",
+   "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "!graph_eligible(S, last_only) (engine_forward.cu:605): S > 8, last_only (every prefill chunk goes through forward() directly), use_graphs false, dump set, or an MoE model",
    "launcher": "native/engine_forward.cu:140 Engine::forward",
@@ -4325,9 +4406,9 @@
    "phases": [
     "decode"
    ],
-   "site": "native/engine_forward.cu:610",
+   "site": "native/engine_forward.cu",
    "priority": 1,
-   "engine_predicate": "key bit = (o19_ || o20_ || as1_ || (kv8_ && dt1_)) && long_rows_; long_rows_ = S == 1 && pos[0] >= O19_MIN_POS (engine_forward.cu:585), O19_MIN_POS = 1024 (engine.h:203)",
+   "engine_predicate": "key bit = (o19_ || o20_ || as1_long || ((kv8_ || dt1f_) && dt1_)) && long_rows_, as1_long = as1_ && head_dim == 128 && attn_softcap == 0 (A11); long_rows_ = S == 1 && pos[0] >= O19_MIN_POS (1024)",
    "launcher": "native/engine_forward.cu:608 Engine::graph_for",
    "launcher_predicate": "n/a (map lookup; capture on miss)",
    "kernel": "separate captured graph for one-row decode at pos >= 1024 (AS1 / DT1 long parts / O19 / O20 kernels inside)",
@@ -4371,9 +4452,9 @@
    "phases": [
     "decode"
    ],
-   "site": "native/capi_dense.cpp:188",
+   "site": "native/capi_dense.cpp",
    "priority": 1,
-   "engine_predicate": "cdense_create always calls warm_decode_graph(); inside: graph_eligible(1, false) (engine_forward.cu:639)",
+   "engine_predicate": "cdense_create calls warm_decode_graph(): graph_eligible(1, false), the short one-row class and, when max_len > O19_MIN_POS, the long-context one; cdense_set_lookup (k != 0) and cdense_set_draft (k > 0) call warm_rows_graphs(|k| + 1) for the 2..8-row verify classes, and the draft engine's own one-row and 2-row graphs (N5 G6)",
    "launcher": "native/engine_forward.cu:636 Engine::warm_decode_graph",
    "launcher_predicate": "returns without capture when !graph_eligible(1,false) (MoE, dump, use_graphs off)",
    "kernel": "captures key 2 only (S = 1, long_rows_ forced false, engine_forward.cu:640-643)",
@@ -4400,6 +4481,14 @@
     {
      "file": "native/capi_dense.cpp",
      "text": "warm_decode_graph("
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "warm_rows_graphs("
+    },
+    {
+     "file": "native/capi_dense.cpp",
+     "text": "warm_rows_graphs("
     }
    ]
   },
@@ -4412,7 +4501,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_load.cu:675",
+   "site": "native/engine_load.cu",
    "priority": 1,
    "engine_predicate": "getenv(\"CARTHAGE_STAGE_DEBUG\") -> use_graphs = false (engine_load.cu:672-675); getenv(\"CARTHAGE_QUANT_DUMP\") -> use_graphs = false (engine_load.cu:692-695)",
    "launcher": "native/engine_load.cu:672",
@@ -4450,7 +4539,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/engine_forward.cu:699",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "chunk = std::min(chunk, max_rows_); max_rows_ = FRESH_CHUNK = 512 for every C-ABI engine (capi_dense.cpp:24, 72); chunk = prefill_chunk(): CARTHAGE_DENSE_PREFILL_CHUNK if 1 <= c <= 512 else 512 (capi_dense.cpp:31-40); chunks are relative to lens_ (engine_forward.cu:700-704); the reuse / warm paths cut pieces at absolute multiples of 512 (capi_dense.cpp:127-133, 151-156)",
    "launcher": "native/engine_forward.cu:693 Engine::prefill_rows",
@@ -4494,7 +4583,7 @@
     "verify",
     "decode"
    ],
-   "site": "kernels/carthage_qlinear.cu:1209",
+   "site": "kernels/carthage_qlinear.cu",
    "priority": 1,
    "engine_predicate": "per pass of M rows: M <= GEMV_MAXM (=16) -> GEMV (carthage_qlinear.cu:1209 / 1234), else GEMM (qgemm2); attention: PA2 / PA1 refuse M <= 16 (carthage_prefill_flash.cu:290, carthage_attention.cu:662) -> decode attention kernels",
    "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
@@ -4532,7 +4621,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/engine_forward.cu:710",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "produce_logits = (final_chunk && final_head) || dump || stage_debug_ || quant_dump_ || !prefill_skip_intermediate_head_ (engine_forward.cu:710-711); forward returns before the final norm / head when false (engine_forward.cu:463-467)",
    "launcher": "native/engine_forward.cu:140 Engine::forward",
@@ -4582,7 +4671,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/engine_forward.cu:586",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "rows_contiguous_ = every row has slots[i] == slots[0] && pos[i] == pos[0] + i (engine_forward.cu:586-587); consumed only by PA2 (engine_forward.cu:309, 334)",
    "launcher": "kernels/carthage_prefill_flash.cu:287 launch_prefill_attention_pa2",
@@ -4629,7 +4718,7 @@
    "phases": [
     "decode"
    ],
-   "site": "native/capi_dense.cpp:513",
+   "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "greedy plain stream, no pending verified token, no draft / lookup pass this step (capi_dense.cpp:436-438, 511-513)",
    "launcher": "native/engine_forward.cu:817 Engine::decode_greedy",
@@ -4667,7 +4756,7 @@
    "phases": [
     "decode"
    ],
-   "site": "native/capi_dense.cpp:515",
+   "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "!greedy (temperature > 0) in cdense_stream, and every step of cdense_stream_ex (capi_dense.cpp:597)",
    "launcher": "native/engine_forward.cu:734 Engine::decode_logits",
@@ -4709,7 +4798,7 @@
    "phases": [
     "verify"
    ],
-   "site": "native/capi_dense.cpp:453",
+   "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "R = toks.size() in 1..16 (engine_forward.cu:800); callers: draft-model pass (capi_dense.cpp:453, R = K + 1 <= 9), lookup / prediction pass (capi_dense.cpp:499, R <= 16), draft catch-up on the draft engine (capi_dense.cpp:448, <= 16 rows)",
    "launcher": "native/engine_forward.cu:797 Engine::verify_greedy",
@@ -4747,7 +4836,7 @@
    "phases": [
     "batch"
    ],
-   "site": "native/engine_forward.cu:764",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "one token per slot, R = slots in the pass, 1..16 (engine_forward.cu:776)",
    "launcher": "native/engine_forward.cu:764 Engine::step_greedy",
@@ -4790,7 +4879,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_forward.cu:747",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "batch of (slot, tokens), total rows <= 16 (engine_forward.cu:757)",
    "launcher": "native/engine_forward.cu:747 Engine::step",
@@ -4828,7 +4917,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/engine_forward.cu:724",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.logits_div != 1.f || cfg_.final_softcap > 0.f -> host fp32 logits + argmax_greedy, else device argmax_to_host",
    "launcher": "native/engine_forward.cu:722 Engine::prefill_greedy",
@@ -4871,7 +4960,7 @@
     "draft",
     "verify"
    ],
-   "site": "native/capi_dense.cpp:403",
+   "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "spec = greedy && d.draft && d.draft_k > 0 (capi_dense.cpp:403); per pass K = min(draft_k, max_new - emitted - 1, max_len - L - 1) and K > 0 (capi_dense.cpp:439-440); draft_k in 0..8 (capi_dense.cpp:214); exclusive with lookup (capi_dense.cpp:216, 264)",
    "launcher": "native/capi_dense.cpp:212 cdense_set_draft",
@@ -4921,7 +5010,7 @@
    "phases": [
     "draft"
    ],
-   "site": "native/capi_dense.cpp:444",
+   "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "merge = d.dc1 && dr.seq_len(0) == L - 1 (capi_dense.cpp:444)",
    "launcher": "native/capi_dense.cpp:451",
@@ -4956,7 +5045,7 @@
     "draft",
     "prefill"
    ],
-   "site": "native/capi_dense.cpp:420",
+   "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "d.dpr: dk = LCP(dprev, prompt) -> rollback(dk) else reset; prefill prompt[dk:] (capi_dense.cpp:420-430)",
    "launcher": "native/capi_dense.cpp:237 cdense_set_draft_reuse",
@@ -4990,7 +5079,7 @@
    "phases": [
     "verify"
    ],
-   "site": "native/capi_dense.cpp:410",
+   "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "look = greedy && !spec && lk_set != 0, lk_set = lookup_k != 0 ? lookup_k : (pred.empty() ? 0 : -16) (capi_dense.cpp:409-410); want = min(lk_cur, room, 15) (capi_dense.cpp:468); adaptive lk_cur: start min(4, |k|), x2 on full acceptance, acc + 1 on rejection (capi_dense.cpp:412, 503); no draft found -> plain decode (spec.dense.plain)",
    "launcher": "native/capi_dense.cpp:260 cdense_set_lookup",
@@ -5036,7 +5125,7 @@
    "phases": [
     "verify"
    ],
-   "site": "native/capi_dense.cpp:409",
+   "site": "native/capi_dense.cpp",
    "priority": 2,
    "engine_predicate": "a non-empty prediction for this greedy plain request turns lookup on at -16 when lookup is off (capi_dense.cpp:409); pctx = prompt + prediction (capi_dense.cpp:414); prediction wins ties and fills in when the context has no match (capi_dense.cpp:472-496); server sets it only for temperature <= 0 plain requests (server_main.cpp:223)",
    "launcher": "native/capi_dense.cpp:280 cdense_set_prediction",
@@ -5074,7 +5163,7 @@
    "phases": [
     "decode"
    ],
-   "site": "native/capi_dense.cpp:511",
+   "site": "native/capi_dense.cpp",
    "priority": 3,
    "engine_predicate": "no draft (K <= 0) and no lookup draft this step (draft.empty()) -> fed.push_back / decode_greedy or decode_logits (capi_dense.cpp:511-518)",
    "launcher": "native/capi_dense.cpp:513",
@@ -5108,7 +5197,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/capi_dense.cpp:110",
+   "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "k = reuse_k(): 0 unless align && valid && prefill_chunk() == FRESH_CHUNK; k = largest multiple of align <= LCP(prev, p), k < n, whose pieces [k, n) cut at absolute 512 boundaries keep every row's GEMM / GEMV class (capi_dense.cpp:85-103); server --reuse 0|64|512, 64 only with a validation record else 512 (server_main.cpp:1880)",
    "launcher": "native/capi_dense.cpp:107 prepare",
@@ -5146,7 +5235,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/capi_dense.cpp:139",
+   "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "server --warm (needs --reuse, server_main.cpp:1647) after a single-choice request; warm() reuses [0, k) under reuse_k and prefill_kv's the rest in absolute 512-row pieces (capi_dense.cpp:146-156)",
    "launcher": "native/capi_dense.cpp:139 warm",
@@ -5185,7 +5274,7 @@
     "decode",
     "prefill"
    ],
-   "site": "native/server_main.cpp:837",
+   "site": "native/server_main.cpp",
    "priority": 1,
    "engine_predicate": "plain = top_lp < 0 && no logit bias && repetition_penalty == 1 && presence == 0 && frequency == 0 && (greedy || (top_k == 0 && min_p == 0)) (server_main.cpp:837-839); !plain -> cdense_stream_ex (server_main.cpp:238)",
    "launcher": "native/capi_dense.cpp:551 cdense_stream_ex",
@@ -5241,9 +5330,9 @@
     "decode",
     "verify"
    ],
-   "site": "native/engine_load.cu:546",
+   "site": "native/engine_load.cu",
    "priority": 1,
-   "engine_predicate": "CARTHAGE_KV8V=auto: kv8v_ = !kv8_ && supported && max_len_ >= KV8V_AUTO_MIN_LEN (=2048), supported = !mla && !windows && kv1_ && !o19_ && !kv8_sim_ && !cfg_.neox && head_dim in {64, 128} (engine_load.cu:546-556); kv8v_ sets kv8_ (engine_load.cu:557-560)",
+   "engine_predicate": "CARTHAGE_KV8V=auto: kv8v_ = !kv8_ && supported && dt1_path && max_len_ >= KV8V_AUTO_MIN_LEN, dt1_path = dt1_ && head_dim == 128 && dt1_blocks_per_sm(H, KVH, rot, false, true) > 0 (N5 G4) (=2048), supported = !mla && !windows && kv1_ && !o19_ && !kv8_sim_ && !cfg_.neox && head_dim in {64, 128} (engine_load.cu:546-556); kv8v_ sets kv8_ (engine_load.cu:557-560)",
    "launcher": "native/engine_load.cu:567",
    "launcher_predicate": "explicit KV8 refused for MLA / windows / !kv1_ / o19_ / head_dim not 64 / 128 (engine_load.cu:567-573)",
    "kernel": "selects the whole INT8-V attention family (PA2_kv8 / DT1 / DT1R / kv8 decode) instead of the FP16 KV1 family (engine_forward.cu:305-330)",
@@ -5286,6 +5375,10 @@
     {
      "file": "native/engine_load.cu",
      "text": "selects"
+    },
+    {
+     "file": "native/engine_load.cu",
+     "text": "dt1_path"
     }
    ],
    "fallback_note": "FP16 KV1 cache path"
@@ -5297,9 +5390,9 @@
     "decode",
     "verify"
    ],
-   "site": "native/engine_load.cu:727",
+   "site": "native/engine_load.cu",
    "priority": 1,
-   "engine_predicate": "kv8_ && dt1_: dt1_parts_short_ = max(1, SMs / (2 KVH)); dt1_parts_long_ = min(32, max(1, max(1, bps) * SMs / KVH)) (engine_load.cu:723-730); short below O19_MIN_POS, long from it (engine_forward.cu:314, 325)",
+   "engine_predicate": "dt1_ && (kv8_ || (dt1f_ && kv1_ && !mla)): dt1_parts_short_ = max(1, SMs / (2 KVH)); dt1_parts_long_ = min(32, max(1, max(1, bps) * SMs / KVH)), bps from the KV8 / KV8V or (N5 A1) FP16 instantiation; short below O19_MIN_POS, long from it",
    "launcher": "native/engine_load.cu:723",
    "launcher_predicate": "n/a",
    "kernel": "DT1 / DT1R part counts",
@@ -5308,20 +5401,20 @@
     "default": "1 (engine.h:198)"
    },
    "fallback": null,
-   "numerics": "byte_identical",
-   "numerics_vs": "DT1 at any part count?",
-   "numerics_evidence": "unverified: engine.h:192-196 says tier 2 like KV8; DT1R rows bit-identical to one-row DT1 (engine_forward.cu:321)",
+   "numerics": "reassociation",
+   "numerics_vs": "DT1 at another part count: P = f(SMs, blocks per SM from cudaOccupancyMaxActiveBlocksPerMultiprocessor, KVH), so a rebuild that changes the kernel's register use can change P and the merge order",
+   "numerics_evidence": "research/n5/FIXES.md G118 (H3 inventory): stable for one binary on one GPU; a change is caught by the byte-identical release gate (the 0.6B ships KV8V, which runs DT1)",
    "shipped": {
     "qwen3-0.6b": "band: KV8V on (1 short / 3 long parts per engine.h:195)",
     "qwen2.5-1.5b": "not_taken",
     "qwen2.5-3b": "not_taken"
    },
-   "notes": "",
+   "notes": "FP16 (N5 A13, research/n5/results/q12): bps = 1 at 12/2 and 16/2 -> P 3 / 7; P 7 (14 blocks, one per SM) was the fastest part count measured at every context 4k-32k, P 8 (a second partial wave) 1.4-1.6x slower.",
    "domain": "control",
    "anchors": [
     {
      "file": "native/engine_load.cu",
-     "text": "if (kv8_ && dt1_) {"
+     "text": "if (dt1_ && (kv8_ || (dt1f_ && kv1_ && !mla))) {"
     },
     {
      "file": "native/engine_load.cu",
@@ -5337,7 +5430,7 @@
     "decode",
     "verify"
    ],
-   "site": "native/engine_forward.cu:197",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.neox -> neox_layer() for every layer (engine_forward.cu:197-203)",
    "launcher": "native/engine_forward.cu:518 Engine::neox_layer",
@@ -5374,7 +5467,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/server_main.cpp:1852",
+   "site": "native/server_main.cpp",
    "priority": 1,
    "engine_predicate": "!fake.empty() -> Fake; else bpts (--bpts) -> cbpts_create_slots; else cdense_create (server_main.cpp:1852-1888)",
    "launcher": "native/server_main.cpp:1852",
@@ -5414,7 +5507,7 @@
     "decode",
     "verify"
    ],
-   "site": "native/engine_forward.cu:605",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "!cfg_.num_experts in graph_eligible",
    "launcher": "native/engine_forward.cu:603 graph_eligible",
@@ -5448,7 +5541,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/engine_moe.cu:17",
+   "site": "native/engine_moe.cu",
    "priority": 1,
    "engine_predicate": "S >= moe_batch_min_ (default 48, CARTHAGE_MOE_BATCH_MIN; engine.h:307, engine_load.cu:636-642)",
    "launcher": "native/engine_moe.cu moe_block_batch",
@@ -5484,7 +5577,7 @@
     "decode",
     "verify"
    ],
-   "site": "native/engine_moe.cu:22",
+   "site": "native/engine_moe.cu",
    "priority": 2,
    "engine_predicate": "S < moe_batch_min_: sub-chunks of MOE_ROWS = 16 (engine_internal.h:224)",
    "launcher": "kernels/carthage_moe.cu:288 launch_moe_route",
@@ -5526,7 +5619,7 @@
    "phases": [
     "decode"
    ],
-   "site": "native/engine_moe.cu:49",
+   "site": "native/engine_moe.cu",
    "priority": 1,
    "engine_predicate": "hg1 && S == 1 && !on_gpu (CPU-expert layer)",
    "launcher": "native/engine_moe.cu:194 hg1_flush",
@@ -5564,7 +5657,7 @@
    "phases": [
     "decode"
    ],
-   "site": "native/engine_moe.cu:60",
+   "site": "native/engine_moe.cu",
    "priority": 1,
    "engine_predicate": "ne1_pending_ = ne1_ && ne1_layer_n_[li] > 0 (inside the HG1 branch)",
    "launcher": "native/engine_moe.cu:65 launch_ne1_experts",
@@ -5602,7 +5695,7 @@
    "phases": [
     "decode"
    ],
-   "site": "native/engine_moe.cu:158",
+   "site": "native/engine_moe.cu",
    "priority": 1,
    "engine_predicate": "cf1 && M == 1",
    "launcher": "native/engine_moe.cu:144 cpu_experts",
@@ -5640,7 +5733,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/capi_bpts.cpp:421",
+   "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "slots == 1 -> cbpts_stream (solo stream()); slots > 1 -> scheduler thread with batch rounds (capi_bpts.cpp:399, 421-422); server always calls cbpts_batch_stream (server_main.cpp:279-281)",
    "launcher": "native/capi_bpts.cpp:418 cbpts_batch_stream",
@@ -5679,7 +5772,7 @@
    "phases": [
     "decode"
    ],
-   "site": "native/engine_bpts.cu:1676",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "K <= 0",
    "launcher": "native/engine_bpts.cu:1644 BptsEngine::stream",
@@ -5715,7 +5808,7 @@
     "draft",
     "verify"
    ],
-   "site": "native/engine_bpts.cu:1686",
+   "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "K > 0 && temperature <= 0 -> speculate()",
    "launcher": "native/engine_bpts.cu:1079 BptsEngine::speculate",
@@ -5751,7 +5844,7 @@
     "draft",
     "verify"
    ],
-   "site": "native/engine_bpts.cu:1692",
+   "site": "native/engine_bpts.cu",
    "priority": 3,
    "engine_predicate": "K > 0 && temperature > 0",
    "launcher": "native/engine_bpts.cu:1644 BptsEngine::stream",
@@ -5786,7 +5879,7 @@
    "phases": [
     "verify"
    ],
-   "site": "native/engine_bpts.cu:1106",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "copy_k_ > 0 && !have; lim = min(copy_cur, max_new - emitted, max_len - len - 2) > 0; copy_draft finds an earlier repeat of the suffix (>= copy_min_ = 2 tokens, <= 32) (engine_bpts.cu:1106-1110, 1057-1066)",
    "launcher": "native/engine_bpts.cu:1057 copy_draft",
@@ -5829,7 +5922,7 @@
    "phases": [
     "draft"
    ],
-   "site": "native/engine_bpts.cu:1154",
+   "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "draft_tau_ == 0 && !have -> start_chain(cur, base, base, k); have && props.size() < k -> extend (engine_bpts.cu:1154-1162)",
    "launcher": "native/engine_bpts.cu:805 start_chain",
@@ -5864,7 +5957,7 @@
    "phases": [
     "draft"
    ],
-   "site": "native/engine_bpts.cu:1146",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "draft_tau_ > 0 (engine_bpts.cu:1146)",
    "launcher": "native/engine_bpts.cu:836 draft_gated",
@@ -5899,7 +5992,7 @@
    "phases": [
     "draft"
    ],
-   "site": "native/engine_bpts.cu:1166",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "depth = min(pipe_depth_, k + 1) > 0 && props.size() == k && base + k + depth < max_len_ (engine_bpts.cu:1166-1168)",
    "launcher": "native/engine_bpts.cu:805 start_chain",
@@ -5938,7 +6031,7 @@
    "phases": [
     "verify"
    ],
-   "site": "native/engine_bpts.cu:1179",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "v1_ (CARTHAGE_V1 not starting with '0', engine_bpts.h:148) in speculate(); not used by batch_round, generate_multi or stream()'s K <= 0 / sampled paths",
    "launcher": "native/engine_bpts.cu:920 verify_argmax",
@@ -5978,7 +6071,7 @@
    "phases": [
     "verify"
    ],
-   "site": "native/engine_bpts.cu:546",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "lin[0]->lo_gpu (layer's low planes cached in VRAM: layers 0 .. cached_layers - 1 while lo_cache_mb lasts, engine_bpts.cu:258-275)",
    "launcher": "native/bpts.cu:117 launch_gemv4_planes",
@@ -6021,7 +6114,7 @@
    "phases": [
     "verify"
    ],
-   "site": "native/engine_bpts.cu:553",
+   "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "cur_ring_ && ger_ (layer in stream_order_, CARTHAGE_GER not '0')",
    "launcher": "native/bpts.cu:259 launch_ger",
@@ -6064,7 +6157,7 @@
    "phases": [
     "verify"
    ],
-   "site": "native/engine_bpts.cu:564",
+   "site": "native/engine_bpts.cu",
    "priority": 3,
    "engine_predicate": "cur_ring_ && !ger_",
    "launcher": "native/bpts.cu:117 launch_gemv4_planes (after launch_lo_lut_to_words)",
@@ -6107,7 +6200,7 @@
    "phases": [
     "verify"
    ],
-   "site": "native/engine_bpts.cu:578",
+   "site": "native/engine_bpts.cu",
    "priority": 4,
    "engine_predicate": "else (non-cached, non-streamed layer)",
    "launcher": "native/cpu_residual.cpp:106 residual_gemv",
@@ -6151,7 +6244,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_bpts.cu:628",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "o18b_ && rows_one_slot_ (stage_rows sets true; batch rounds set act.size() == 1, engine_bpts.cu:1366, 1544)",
    "launcher": "kernels/carthage_attention.cu:639 launch_decode_attention_rows",
@@ -6195,7 +6288,7 @@
     "verify",
     "batch"
    ],
-   "site": "native/engine_bpts.cu:630",
+   "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "!rows (S > 4, several slots in one round, or O18b off)",
    "launcher": "kernels/carthage_attention.cu:651 launch_decode_attention -> launch_decode_attention_ext",
@@ -6234,7 +6327,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/engine_bpts.cu:1029",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "S = min(PREF - len_ % PREF, remaining), PREF = PREFILL_CHUNK = 256 (engine_bpts.h:67): chunks end on absolute multiples of 256 (CR1)",
    "launcher": "native/engine_bpts.cu:1024 BptsEngine::prefill",
@@ -6273,7 +6366,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/engine_bpts.cu:966",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "per linear: !L.lo_gpu && pf_ov_ -> staged copy issued one linear ahead on pst_; else serial copy on st_ (or none when lo_gpu) (engine_bpts.cu:966-982)",
    "launcher": "native/engine_bpts.cu:964 w4_linear",
@@ -6312,7 +6405,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/engine_bpts.cu:1003",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "always tried first; no PA2 call exists in the BPTS engine",
    "launcher": "kernels/carthage_attention.cu:482 launch_prefill_attention",
@@ -6355,7 +6448,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/engine_bpts.cu:1004",
+   "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "PA1 refused (S <= 16 tail chunk)",
    "launcher": "kernels/carthage_attention.cu:651 launch_decode_attention",
@@ -6398,7 +6491,7 @@
    "phases": [
     "draft"
    ],
-   "site": "native/engine_bpts.cu:814",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "!draft_graph_ && draft_graphs_on() && !prebuilt_ -> build (cooldown 256 chains after a failure); launch the graph when draft_graph_ (engine_bpts.cu:814-820)",
    "launcher": "native/engine_bpts.cu:743 build_graph",
@@ -6445,7 +6538,7 @@
    "phases": [
     "draft"
    ],
-   "site": "native/engine_bpts.cu:820",
+   "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "no graph kept (disabled, cap, OOM, cooldown, or prebuilt_ with a failed prebuild)",
    "launcher": "native/engine_bpts.cu:666 forward_draft",
@@ -6484,7 +6577,7 @@
    "phases": [
     "draft"
    ],
-   "site": "native/engine_bpts.cu:683",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "dpart_ (allocated unless CARTHAGE_DRAFT_ATTN=old, engine_bpts.cu:363-364)",
    "launcher": "native/bpts.cu:504 launch_draft_attention_gqa",
@@ -6527,7 +6620,7 @@
    "phases": [
     "draft"
    ],
-   "site": "native/engine_bpts.cu:685",
+   "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "!dok",
    "launcher": "native/bpts.cu:493 launch_draft_attention",
@@ -6570,7 +6663,7 @@
    "phases": [
     "draft"
    ],
-   "site": "native/engine_bpts.cu:703",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "always (forward_draft; forward_draft_rows launches it once per row, engine_bpts.cu:880)",
    "launcher": "native/ops.cu:305 launch_argmax_prob",
@@ -6615,7 +6708,7 @@
     "prefill",
     "draft"
    ],
-   "site": "native/engine_bpts.cu:660",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "always",
    "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
@@ -6659,7 +6752,7 @@
     "batch",
     "verify"
    ],
-   "site": "native/capi_bpts.cpp:300",
+   "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "slots > 1 and >= 1 decoding user: K = kpol[min(users, kpol.size()) - 1], kpol = {3, 1, 1, 0} (capi_bpts.cpp:54, 300); rows > 16 -> shorten the longest k (engine_bpts.cu:1490-1496)",
    "launcher": "native/engine_bpts.cu:1472 BptsEngine::batch_round",
@@ -6703,7 +6796,7 @@
     "batch",
     "draft"
    ],
-   "site": "native/engine_bpts.cu:1513",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "batched = batch_draft_ && !req.empty() && every c.pos + n <= max_len_ (engine_bpts.cu:1513-1514)",
    "launcher": "native/engine_bpts.cu:884 start_chains",
@@ -6752,7 +6845,7 @@
     "batch",
     "draft"
    ],
-   "site": "native/engine_bpts.cu:864",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "always in forward_draft_rows",
    "launcher": "native/bpts.cu:635 launch_draft_attention_rows",
@@ -6796,7 +6889,7 @@
     "prefill",
     "batch"
    ],
-   "site": "native/capi_bpts.cpp:256",
+   "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "b.piece > 0 (CARTHAGE_BATCH_PIECE 17..4096): a joining prompt prefills <= piece rows per round inside its absolute 256-row chunk, never leaving a <= 16-row remnant (engine_bpts.cu:1451-1456); all at once when nobody decodes (capi_bpts.cpp:204-205)",
    "launcher": "native/engine_bpts.cu:1448 batch_join_piece",
@@ -6840,7 +6933,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/capi_bpts.cpp:99",
+   "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "mode 0 off; mode 1: lcp rounded down to a whole 256 chunk; mode 2 (CR1): largest keep that keeps the first re-prefilled chunk GEMM-class (capi_bpts.cpp:99-108); server --reuse 64 -> 2, other non-zero -> 1 (server_main.cpp:1868)",
    "launcher": "native/capi_bpts.cpp:99 keep_for",
@@ -6875,7 +6968,7 @@
    "phases": [
     "draft"
    ],
-   "site": "native/capi_bpts.cpp:391",
+   "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "CARTHAGE_PREBUILD_GRAPHS starting with '1' (or set by the serve plan, server_main.cpp:1759-1765)",
    "launcher": "native/engine_bpts.cu:791 prebuild_draft_graphs",
@@ -6916,7 +7009,7 @@
     "verify",
     "prefill"
    ],
-   "site": "native/engine_bpts.cu:559",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "split_linears GPU low-plane path (the low planes resident or streamed in the ring)",
    "launcher": "native/bpts.cu:259 launch_ger",
@@ -6956,7 +7049,7 @@
     "verify",
     "prefill"
    ],
-   "site": "native/engine_bpts.cu:560, :600",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "after every split linear (GPU or CPU low planes)",
    "launcher": "native/bpts.cu:129 launch_bpts_combine",
@@ -6995,7 +7088,7 @@
    "phases": [
     "verify"
    ],
-   "site": "native/engine_bpts.cu:568",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "split_linears: low planes converted to words for the rebuilt W4 path",
    "launcher": "native/bpts.cu:193 launch_lo_lut_to_words",
@@ -7034,7 +7127,7 @@
    "phases": [
     "prefill"
    ],
-   "site": "native/engine_bpts.cu:972, :977",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "w4_linear (prefill chunks): hi + lo planes rebuilt into W4 words per linear",
    "launcher": "native/bpts.cu:169 launch_rebuild_w4",
@@ -7073,7 +7166,7 @@
    "phases": [
     "draft"
    ],
-   "site": "native/engine_bpts.cu:669",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft (one-row draft chain)",
    "launcher": "native/bpts.cu:485 launch_embed_host",
@@ -7112,7 +7205,7 @@
    "phases": [
     "draft"
    ],
-   "site": "native/engine_bpts.cu:680",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft",
    "launcher": "native/bpts.cu:488 launch_rope_kv_ring",
@@ -7151,7 +7244,7 @@
    "phases": [
     "draft"
    ],
-   "site": "native/engine_bpts.cu:704",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft, after the draft head argmax",
    "launcher": "native/bpts.cu:514 launch_draft_advance",
@@ -7191,7 +7284,7 @@
     "draft",
     "batch"
    ],
-   "site": "native/engine_bpts.cu:850",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft_rows (batched drafts)",
    "launcher": "native/bpts.cu:627 launch_embed_host_rows",
@@ -7231,7 +7324,7 @@
     "draft",
     "batch"
    ],
-   "site": "native/engine_bpts.cu:862",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft_rows",
    "launcher": "native/bpts.cu:630 launch_rope_kv_ring_rows",
@@ -7271,7 +7364,7 @@
     "draft",
     "batch"
    ],
-   "site": "native/engine_bpts.cu:881",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft_rows",
    "launcher": "native/bpts.cu:645 launch_draft_advance_rows",
@@ -7312,7 +7405,7 @@
     "decode",
     "verify"
    ],
-   "site": "native/engine_forward.cu:445",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "MLP without the fused silu + quantise (not PAIR_SILUFUSE / the fused path); also NeoX and MoE experts",
    "launcher": "native/ops.cu:341 launch_silu_mul",
@@ -7353,7 +7446,7 @@
     "decode",
     "verify"
    ],
-   "site": "native/engine_forward.cu:444",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.gelu (Gemma-style gated GELU)",
    "launcher": "native/ops.cu:344 launch_gelu_mul",
@@ -7394,7 +7487,7 @@
     "decode",
     "verify"
    ],
-   "site": "native/engine_forward.cu:670",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "logits_to_host: fp32 logits (logits_div / final softcap) when the host needs full logits (sampling, logprobs, not the device-argmax greedy path)",
    "launcher": "native/ops.cu:347 launch_final_logits",
@@ -7435,7 +7528,7 @@
     "decode",
     "verify"
    ],
-   "site": "native/engine_forward.cu:160, :181",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.embed_scale != 1 or cfg_.residual_scale != 1 (Gemma / MiniCPM families)",
    "launcher": "native/ops.cu:350 launch_scale",
@@ -7476,7 +7569,7 @@
     "decode",
     "verify"
    ],
-   "site": "native/engine_forward.cu:484, :522, :535",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.neox (GPT-NeoX LayerNorm)",
    "launcher": "kernels/carthage_norm.cu:165 launch_layer_norm",
@@ -7517,7 +7610,7 @@
     "decode",
     "verify"
    ],
-   "site": "native/engine_forward.cu:543",
+   "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.neox (ungated GELU MLP)",
    "launcher": "kernels/carthage_norm.cu:179 launch_gelu_erf",
@@ -8075,7 +8168,7 @@
     "prefill",
     "decode"
    ],
-   "site": "native/tokenizer.h:323",
+   "site": "native/tokenizer.h",
    "priority": 1,
    "engine_predicate": "every request",
    "launcher": "native/tokenizer.h:323",
@@ -8111,7 +8204,7 @@
     "prefill",
     "decode"
    ],
-   "site": "native/tokenizer.h:339",
+   "site": "native/tokenizer.h",
    "priority": 1,
    "engine_predicate": "every request",
    "launcher": "native/tokenizer.h:339",
@@ -8147,7 +8240,7 @@
     "prefill",
     "decode"
    ],
-   "site": "native/chat_template.h:698",
+   "site": "native/chat_template.h",
    "priority": 1,
    "engine_predicate": "every request",
    "launcher": "native/chat_template.h:698",
@@ -8183,7 +8276,7 @@
     "prefill",
     "decode"
    ],
-   "site": "native/server_main.cpp:451",
+   "site": "native/server_main.cpp",
    "priority": 1,
    "engine_predicate": "every request",
    "launcher": "native/server_main.cpp:451",
@@ -8219,7 +8312,7 @@
     "prefill",
     "decode"
    ],
-   "site": "native/server_main.cpp:716",
+   "site": "native/server_main.cpp",
    "priority": 1,
    "engine_predicate": "every request",
    "launcher": "native/server_main.cpp:716",
@@ -8255,7 +8348,7 @@
     "prefill",
     "decode"
    ],
-   "site": "native/server_main.cpp:1599",
+   "site": "native/server_main.cpp",
    "priority": 1,
    "engine_predicate": "every request",
    "launcher": "native/server_main.cpp:1599",
@@ -8291,7 +8384,7 @@
     "prefill",
     "decode"
    ],
-   "site": "native/capi_dense.cpp:588",
+   "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "temperature > 0",
    "launcher": "native/capi_dense.cpp:588",
@@ -8327,7 +8420,7 @@
     "prefill",
     "decode"
    ],
-   "site": "native/capi_dense.cpp:317",
+   "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "every request",
    "launcher": "native/capi_dense.cpp:317",
@@ -8363,7 +8456,7 @@
     "prefill",
     "decode"
    ],
-   "site": "native/capi_bpts.cpp:191",
+   "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "every request",
    "launcher": "native/capi_bpts.cpp:191",
@@ -8399,7 +8492,7 @@
     "prefill",
     "decode"
    ],
-   "site": "native/engine_bpts.cu:590",
+   "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "every request",
    "launcher": "native/engine_bpts.cu:590",
@@ -8434,7 +8527,7 @@
    "id": "q.dt1_fp16_and_kv_reads",
    "severity": "medium",
    "entry_ids": [
-    "attn.fp16.dt1_unwired",
+    "attn.fp16.dt1",
     "attn.fp16.as1",
     "attn.fp16.kv1_quant",
     "attn.fp16.decode_kv1"
@@ -8447,13 +8540,14 @@
    "evidence": "kernels/carthage_decode_tiled.cu:14-16; native/test_dt1_ref.cu:1-6, :263-264, :289-291; reports/CLAUDE_DECODE_PROFILE.md:122-126; kernels/carthage_attention.cu:111-118 (h = blockIdx.x, kvh = h / (H / KVH), base per slot / kvh), :697-728, :741-756, :853-858; kernels/carthage_kv8.cu:3-4 (0.6B: 'NCU: exactly one pass, the GQA second read already hits L2'); kernels/carthage_decode_tiled.cu:3-6; tools/hardware_profiles/gtx1650_i7-10750H.v2.json:43 (l2_bytes 1048576)",
    "why_it_matters": "At the 32k contexts N1 targets, the 1.5B / 3B decode attention issues 5.6 / 9.7 GB of KV loads per token through a kernel that is already issue-bound at G = 2 (decode_tiled.cu:5-6).",
    "confidence": "certain",
-   "domain": "attention"
+   "domain": "attention",
+   "status": "open"
   },
   {
    "id": "attn.fp16_dt1_unwired_g6_g8",
    "severity": "medium",
    "entry_ids": [
-    "attn.fp16.dt1_unwired",
+    "attn.fp16.dt1",
     "attn.fp16.as1",
     "attn.fp16.o19"
    ],
@@ -8463,9 +8557,11 @@
    ],
    "what": "The grouped readers (DT1: one block per (KV head, part) serving all G query heads from one read; O19 likewise) are not used on the FP16 cache that the 1.5B / 3B ship with. DT1 is only called in the kv8_ branch and its scratch is only allocated under kv8_ && dt1_, although the launcher, the G = 6 / 8 instantiations and the fp16 accuracy test exist. The decision to keep AS1 for fp16 was measured only on the 0.6B shape (G = 2, where DT1 ties AS1); at G = 6 / 8 the sharing factor is 3-4x larger, and the older grouped O19 measured x1.25-1.40 (3B, 1-1.9K) and x1.05-1.08 at 3K for G = 6 / 8 against the per-head kernel of the time. AS1's own paired A/B is also 0.6B-only.",
    "evidence": "native/engine_forward.cu:305-329 (DT1 only under kv8_), :330-353 (FP16 chain without DT1); native/engine_load.cu:723; kernels/carthage_decode_tiled.cu:377-393 (fp16 accepted, G 6 / 8 instantiated); reports/CLAUDE_DECODE_PROFILE.md:128-138 (bench 16 8 only); kernels/carthage_attention.cu:930-932, :1044; reports/performance/as1_decode_ab_ctx2048.json (model qwen3-0.6b)",
-   "why_it_matters": "Likely unused fast path for the shipped 1.5B / 3B one-row decode at long context (the dominant agent workload at 8-32K). Wiring it is tier 2: it needs the decode gates and DT1R on the fp16 verify / prompt-tail rows too, so speculative verify stays bit-identical to plain greedy. One line: run 'test_dt1_ref bench 12 2' and 'bench 16 2' fp16 vs AS1 at 4-32K before deciding.",
+   "why_it_matters": "Likely unused fast path for the shipped 1.5B / 3B one-row decode at long context (the dominant agent workload at 8-32K). Wiring it is tier 2: it needs the decode gates and DT1R on the fp16 verify / prompt-tail rows too, so speculative verify stays bit-identical to plain greedy. One line: run 'test_dt1_ref bench 12 2' and 'bench 16 2' fp16 vs AS1 at 4-32K before deciding. N5 A1 / A13 (2026-11-04): measured 2.7x / 3.0x at 32k (research/n5/results/q12); wired opt-in as attn.fp16.dt1 / attn.fp16.dt1r (CARTHAGE_DT1F=1) pending its gates.",
    "confidence": "likely",
-   "domain": "attention"
+   "domain": "attention",
+   "status": "fixed",
+   "status_evidence": "wired opt-in (CARTHAGE_DT1F): research/n5/FIXES.md A1, research/n5/results/q13 (decode x1.92 / x1.96 at 32k, all gates so far); the default flips with release r2"
   },
   {
    "id": "attn.fp16_verify_g_times_m",
@@ -8474,7 +8570,8 @@
     "attn.fp16.decode_kv1",
     "attn.fp16.x5_vatt",
     "attn.kv8.dt1r",
-    "attn.bpts.o18b"
+    "attn.bpts.o18b",
+    "attn.fp16.dt1r"
    ],
    "models": [
     "qwen2.5-1.5b",
@@ -8485,7 +8582,9 @@
    "evidence": "native/engine_forward.cu:330-353 (no multi-row reader before decode_kv1), :322 (DT1R KV8 only); kernels/carthage_attention.cu:675-679 (M > 1 -> U = 1, grid (H, M)); research/x5/README.md:75-83 (1.5B R = 16 at 2048 = 4.30x a plain step; attention ~13.4 ms of it), :87-93; native/engine_bpts.cu:627-630",
    "why_it_matters": "The verify pass cost is the limit of the shipped lookup speculation (research/x5/README.md:79-83 and the review journal: 'the real limit there is the cost of a 16-row verify pass'); a row-sharing or tiled reader for fp16 verify would act directly on it.",
    "confidence": "certain",
-   "domain": "attention"
+   "domain": "attention",
+   "status": "fixed",
+   "status_evidence": "DT1R rows on the FP16 cache, opt-in with A1: research/n5/FIXES.md A2, tests/test_dt1r_rows.py"
   },
   {
    "id": "attn.window_prefill_per_row",
@@ -8502,7 +8601,8 @@
    "evidence": "kernels/carthage_prefill_flash.cu:290; kernels/carthage_attention.cu:485, :662, :346-347 (PA1 comment: no sliding window); native/engine_load.cu:570",
    "why_it_matters": "Slow prefill (no row sharing) for any windowed dense model added in Track A; no shipped model has windows (shipped_shapes windows [0]).",
    "confidence": "certain",
-   "domain": "attention"
+   "domain": "attention",
+   "status": "open"
   },
   {
    "id": "attn.d_not_128_unfused_decode",
@@ -8521,7 +8621,8 @@
    "evidence": "kernels/carthage_attention.cu:722, :857, :917, :1045, :677-683 (D switch without 224); kernels/carthage_decode_tiled.cu:382; kernels/carthage_prefill_flash.cu:291-296; reports/CLAUDE_DECODE_PROFILE.md:444-458 (0.5B draft used by draftspec)",
    "why_it_matters": "Unfused / unsplit decode for the 0.5B draft (each draft step ~70% of a target step) and for D != 128 families.",
    "confidence": "certain",
-   "domain": "attention"
+   "domain": "attention",
+   "status": "open"
   },
   {
    "id": "attn.g3_g5_missing_instantiations",
@@ -8538,7 +8639,8 @@
    "evidence": "kernels/carthage_decode_tiled.cu:366-368, :387-389, :410-412; kernels/carthage_attention.cu:1045-1055",
    "why_it_matters": "KV8V=auto would silently pick the INT8 cache for such a model (supported check does not look at G, engine_load.cu:550-552) and then read it with the kernel measured 3.6x slower than DT1 at 4K.",
    "confidence": "certain",
-   "domain": "attention"
+   "domain": "attention",
+   "status": "open"
   },
   {
    "id": "attn.kv8_no_pa1_analogue",
@@ -8553,7 +8655,8 @@
    "evidence": "native/engine_forward.cu:306-329; kernels/carthage_prefill_flash.cu:306",
    "why_it_matters": "Only reachable with n_slots > 1 batches (carthage-native batch / session harness, native/carthage_native.cpp:186, :264); the shipped C API is single-slot (native/capi_dense.cpp:72).",
    "confidence": "certain",
-   "domain": "attention"
+   "domain": "attention",
+   "status": "open"
   },
   {
    "id": "attn.neox_mla_no_prefill_tiling",
@@ -8569,7 +8672,8 @@
    "evidence": "native/engine_forward.cu:527-531, :235-240; kernels/carthage_mla.cu:144-158",
    "why_it_matters": "Quadratic, unshared prefill attention for those families; not shipped.",
    "confidence": "certain",
-   "domain": "attention"
+   "domain": "attention",
+   "status": "open"
   },
   {
    "id": "graph.long_rows_split_when_as1_refuses",
@@ -8585,7 +8689,9 @@
    "evidence": "native/engine_forward.cu:610 vs kernels/carthage_attention.cu:857",
    "why_it_matters": "One redundant capture + instantiation (and graph memory) per row count; dead cost only.",
    "confidence": "certain",
-   "domain": "attention"
+   "domain": "attention",
+   "status": "fixed",
+   "status_evidence": "research/n5/FIXES.md A11 (PR #42)"
   },
   {
    "id": "doc.o19_serving_config_claim",
@@ -8600,7 +8706,8 @@
    "evidence": "native/engine.h:232-235; runtime/production_config.py:12-13, :45-70",
    "why_it_matters": "Stale claim; the only grouped fp16 reader with 3B numbers is off and unmeasured against the current default.",
    "confidence": "likely",
-   "domain": "attention"
+   "domain": "attention",
+   "status": "open"
   },
   {
    "id": "attn.pa2_g6_state",
@@ -8616,7 +8723,9 @@
    "evidence": "git diff kernels/carthage_prefill_flash.cu (lines 22-24, 84, 91, 290, 306); research/n1/PLAN.md:23-48",
    "why_it_matters": "1.5B 16K prefill 55.9 s -> 21.0 s once committed; until then master still runs PA1 for the 1.5B.",
    "confidence": "certain",
-   "domain": "attention"
+   "domain": "attention",
+   "status": "fixed",
+   "status_evidence": "N1 merged (PR #41): PA2 for any G; tests/test_dispatch_table.py test_pa2_accepts_every_gqa_ratio_up_to_64"
   },
   {
    "id": "gemv.idle_ksplit_g256_head",
@@ -8633,7 +8742,8 @@
    "evidence": "kernels/carthage_qlinear.cu:468, :491 (loop), :604 (KS = GEMV_KS template default), :687-697 (launch with dim3(32, GEMV_KS)); cbin header lm_head {bits 4, group 256, k 1024}",
    "why_it_matters": "The head is about 80 MB of the roughly 330 MB of weights the 0.6B reads per token (~24%), and it now runs with half the warps (half the loads in flight) per resident block. Cost not measured. A KS = 4 instantiation when ngroups <= 4 gives the same bytes: the idle slices only add +0.0f in the reduce.",
    "confidence": "certain",
-   "domain": "linear"
+   "domain": "linear",
+   "status": "open"
   },
   {
    "id": "gemv.narrow_multirow_nc2",
@@ -8653,7 +8763,8 @@
    "evidence": "kernels/carthage_qlinear.cu:1219 `if (nc1_on && nc == 2 && M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1;`, :1224-1225 (NC1 instantiated for MM 1 / 2 only); kernels/carthage_qlinear_hb.cu:364 (same rule); kernels/carthage_qlinear.cu:1415 tri `M != 1`",
    "why_it_matters": "These are the latency-bound shapes the M = 1 NC1 rule was written for (step 5.2b-3 comment, :1214-1216). In multi-row passes they are worse because each block also does M rows of dp4a. Cost not measured. Fix: instantiate qgemv2_kernel<B, 4|8|16, 1> and drop `M <= 2` (NC is byte-identical by the existing NC tests).",
    "confidence": "likely",
-   "domain": "linear"
+   "domain": "linear",
+   "status": "open"
   },
   {
    "id": "prefill.qkv_unfused_gemm",
@@ -8671,7 +8782,8 @@
    "evidence": "kernels/carthage_qlinear.cu:1275 `M > GEMV_MAXM` -> false; :1417 tri `M != 1`; :1249 grid ((N + 63) / 64, (m128 + 127) / 128); native/engine_forward.cu:267-275",
    "why_it_matters": "Rough estimate: k + v take about 2 x 2 block-times per layer and chunk against about 1 ideal, i.e. about 1% of prefill linear time (attention dominates at long context). A multi-matrix qgemm2 (block -> matrix as in qgemv2_pair_kernel) would also save two launches per layer.",
    "confidence": "likely",
-   "domain": "linear"
+   "domain": "linear",
+   "status": "open"
   },
   {
    "id": "gemv.stage_off_group256",
@@ -8687,7 +8799,8 @@
    "evidence": "kernels/carthage_qlinear.cu:476-477 (Nsight comment), :487, :482-486 (s_xs / s_as sized [2] chunks)",
    "why_it_matters": "This is the largest matrix on the 0.6B verify path. Cost not measured; it matters only if speculative verify or batched serving is used on the 0.6B.",
    "confidence": "certain",
-   "domain": "linear"
+   "domain": "linear",
+   "status": "open"
   },
   {
    "id": "config.quality_artifact_drf1_refused",
@@ -8703,7 +8816,9 @@
    "evidence": "runtime/production_config.py:34-40, :62-69; native/engine_forward.cu:410 (`!L.down.qh`), :418 refused",
    "why_it_matters": "The configured flag does nothing for that artifact (its -6% speed was measured as is), and it prints a 'fusion refused' warning in production. Fix: drop D_RESFUSE from that entry, or add a W6 resnorm variant.",
    "confidence": "certain",
-   "domain": "linear"
+   "domain": "linear",
+   "status": "fixed",
+   "status_evidence": "research/n5/FIXES.md B2 (PR #42)"
   },
   {
    "id": "gemv.nc4_unreachable_and_coupled",
@@ -8722,7 +8837,8 @@
    "evidence": "kernels/carthage_qlinear.cu:1211-1213, :925 (default 2), :1415, :1562; native/engine_forward.cu:274",
    "why_it_matters": "A measured-faster verify / batch path has no shipped user, and the knob cannot be adopted for verify without losing the decode TRI fusion. Fix: pick NC4 by M alone, independent of the variant checks.",
    "confidence": "certain",
-   "domain": "linear"
+   "domain": "linear",
+   "status": "open"
   },
   {
    "id": "tri.boundary_1_5b",
@@ -8738,7 +8854,8 @@
    "evidence": "kernels/carthage_qlinear.cu:1417, :1564; native/engine_forward.cu:274",
    "why_it_matters": "This does not affect the shipped GTX 1650. It is a silent loss of TRI for near-future small models or other SKUs. A tri variant with NC1 q / k bodies would cover them.",
    "confidence": "certain",
-   "domain": "linear"
+   "domain": "linear",
+   "status": "open"
   },
   {
    "id": "gemm.hb_no_t64",
@@ -8753,7 +8870,8 @@
    "evidence": "kernels/carthage_qlinear_hb.cu:373-374 vs kernels/carthage_qlinear.cu:1246-1253",
    "why_it_matters": "This only affects W5 / W6 artifacts (the 0.6B QUALITY option's down projection): short prompts and tail chunks do up to 2x the needed work in those GEMMs.",
    "confidence": "certain",
-   "domain": "linear"
+   "domain": "linear",
+   "status": "open"
   },
   {
    "id": "numerics.evidence_gaps",
@@ -8771,7 +8889,8 @@
    "evidence": "kernels/carthage_qlinear.cu:1035-1043; native/test_gemv_ref.cu:199; native/engine.h:118",
    "why_it_matters": "The policy here is tested-not-shared-source (B12), and the default path of two shipped models runs TRI1 on an untested shape (the per-column bodies are the same template instantiations, so a real difference is unlikely).",
    "confidence": "certain",
-   "domain": "linear"
+   "domain": "linear",
+   "status": "open"
   },
   {
    "id": "embed.host_unused_vram",
@@ -8789,7 +8908,8 @@
    "evidence": "native/engine_load.cu:203-206; native/engine_forward.cu:153-154, :591-599",
    "why_it_matters": "This bears on the native-context priority: it is VRAM for the KV cache at no numerics cost, paid with a host gather of S columns and two small H2D copies per pass. Decode cost not measured.",
    "confidence": "likely",
-   "domain": "linear"
+   "domain": "linear",
+   "status": "open"
   },
   {
    "id": "gemv.nc1_threshold_3b_o_down",
@@ -8805,7 +8925,8 @@
    "evidence": "kernels/carthage_qlinear.cu:1214-1219",
    "why_it_matters": "It may leave bandwidth on the two largest per-layer 3B GEMVs after gate / up (down is 11 MB per layer). Unmeasured.",
    "confidence": "unverified",
-   "domain": "linear"
+   "domain": "linear",
+   "status": "open"
   },
   {
    "id": "norm.hidden_gt_4096_and_minor",
@@ -8820,7 +8941,8 @@
    "evidence": "kernels/carthage_norm.cu:120; kernels/carthage_qlinear.cu:330, :876; native/engine_forward.cu:191, :438-452; native/engine_load.cu:60-62",
    "why_it_matters": "No shipped model is affected (hidden 1024 / 1536 / 2048, SiLU). It matters for near-future GELU models or wider hidden sizes.",
    "confidence": "certain",
-   "domain": "linear"
+   "domain": "linear",
+   "status": "open"
   },
   {
    "id": "bpts.unfused_norms",
@@ -8835,7 +8957,8 @@
    "evidence": "native/engine_bpts.cu:621-642, :676-701",
    "why_it_matters": "This adds about 4 launches per layer per draft step (28 layers). The draft is dominated by its GEMVs (native/ops.cu:302-304), so the gain is probably small. Unmeasured.",
    "confidence": "unverified",
-   "domain": "linear"
+   "domain": "linear",
+   "status": "open"
   },
   {
    "id": "F1.bpts_prefill_never_pa2",
@@ -8852,7 +8975,8 @@
    "evidence": "native/engine_bpts.cu:1003-1005 (only launch_prefill_attention / launch_decode_attention); kernels/carthage_prefill_flash.cu:287-298 (kv1 = false branch); research/n1/PLAN.md:23-44 (same PA1 -> PA2 switch on the 1.5B: x0.376 time at 16k, x0.448 at 8k)",
    "why_it_matters": "Track L long context (the L4 RoPE sidecar lets the 7B run to 32k) pays PA1's quadratic per-head cost; on the 1.5B PA1 was 88% of a 16k prefill. One line: try launch_prefill_attention_pa2(..., kv1 = false, contiguous = rows_one_slot_) before PA1 in forward_prefill, behind the 7B's own quality gate (PA2 is reassociation vs PA1; it is chunk-independent, so the CR1 / AG1-PC reuse rules should still hold - verify).",
    "confidence": "certain (path); likely (speed-up magnitude, unmeasured on the 7B)",
-   "domain": "control"
+   "domain": "control",
+   "status": "open"
   },
   {
    "id": "F2.dense_graphs_cap_8_rows",
@@ -8873,7 +8997,8 @@
    "evidence": "native/engine_internal.h:223; native/engine_forward.cu:605, 757, 776, 800; native/capi_dense.cpp:409, 468, 503, 214; kernels/carthage_qlinear.cu:381; docs/ROADMAP.md:202 (S5(b), already planned)",
    "why_it_matters": "Exactly the passes that speculation makes long (agent / code-edit workloads where lookup accepts) lose graph replay; host launch gaps add per-pass latency (unmeasured). One line: GRAPH_MAX_ROWS = 16 (buffers already sized 2 * GRAPH_MAX_ROWS), check graph memory.",
    "confidence": "certain (path); unverified (cost)",
-   "domain": "control"
+   "domain": "control",
+   "status": "open"
   },
   {
    "id": "F3.bpts_verify_attention_o18b_m4",
@@ -8890,7 +9015,8 @@
    "evidence": "kernels/carthage_attention.cu:642; native/engine_bpts.cu:628-631, 1366, 1544; native/capi_bpts.cpp:54",
    "why_it_matters": "At long context (Track L, 32k) verify attention cost scales with rows x heads; multi-slot serving (P3) never gets O18b. One line: raise the O18b template to R = 16 and index the cache by slot[r] (it reads slot[0] only, kernels/carthage_attention.cu:529), or add a (KV head, rows) GQA verify kernel.",
    "confidence": "certain (path); unverified (cost)",
-   "domain": "control"
+   "domain": "control",
+   "status": "open"
   },
   {
    "id": "F4.bpts_batched_draft_old_attention",
@@ -8906,7 +9032,8 @@
    "evidence": "native/engine_bpts.cu:864-865; native/bpts.cu:635-643, 367-373",
    "why_it_matters": "Every batched draft step at long context pays ~28 x the old per-layer cost per row; multi-slot (P3) drafting slows with context. One line: a rows variant of draft_attention_gqa_part_kernel (grid (KVH, parts, M)).",
    "confidence": "likely",
-   "domain": "control"
+   "domain": "control",
+   "status": "open"
   },
   {
    "id": "F5.bpts_batch_full_logits_readback",
@@ -8923,7 +9050,8 @@
    "evidence": "native/engine_bpts.cu:1548-1552, 1370-1373, 1680; native/engine_bpts.h:146-148",
    "why_it_matters": "Unused fast path for every multi-slot round (PCIe + host conversion on the critical path). One line: launch_argmax(logits_, R, ...) + R ids back in batch_round.",
    "confidence": "certain (path); unverified (cost)",
-   "domain": "control"
+   "domain": "control",
+   "status": "open"
   },
   {
    "id": "F6.bpts_no_kernel_predicate_blocks_other_7b",
@@ -8942,7 +9070,8 @@
    "evidence": "native/engine_bpts.cu:154-157, 200-235; native/cpu_residual.cpp:108; native/bpts.cu:504-513; kernels/carthage_attention.cu:642-648, 485-491",
    "why_it_matters": "No dispatch blocker for the next 7B families; the binding limit is VRAM (unverified: Llama-3.1-8B 3-bit planes ~2.6 GB + W4 head ~0.26 GB vs Qwen2.5-7B ~2.45 GB), and window-less attention is a correctness risk for v0.1-style Mistral. One line: refuse a non-zero sliding window at BPTS load.",
    "confidence": "likely (shapes, by reading the predicates); unverified (converter, VRAM)",
-   "domain": "control"
+   "domain": "control",
+   "status": "open"
   },
   {
    "id": "F7.lazy_long_graph_capture",
@@ -8960,7 +9089,8 @@
    "evidence": "native/engine_forward.cu:610, 636-644; native/capi_dense.cpp:188",
    "why_it_matters": "A one-off capture + instantiate stall on the first decode after a >= 1,024-token prompt (an agent's first long turn) and on the first speculative pass. One line: also capture key 3 (long_rows_ = true) in warm_decode_graph.",
    "confidence": "certain (path); unverified (stall size)",
-   "domain": "control"
+   "domain": "control",
+   "status": "open"
   },
   {
    "id": "F8.dense_tail_chunk_row_path_long_context",
@@ -8978,7 +9108,8 @@
    "evidence": "native/engine_forward.cu:699-712; kernels/carthage_prefill_flash.cu:290; kernels/carthage_attention.cu:662, 672-684; native/engine_forward.cu:330-332",
    "why_it_matters": "Possible tail latency at long context; magnitude unmeasured. Informational: changing the class would change numerics (reassociation).",
    "confidence": "unverified",
-   "domain": "control"
+   "domain": "control",
+   "status": "open"
   },
   {
    "id": "F9.dense_draft_model_unserved_and_missing_test",
@@ -8999,7 +9130,9 @@
    "evidence": "native/server_main.cpp:1876-1885 (no cdense_set_draft); runtime/native_dense.py:319; native/capi_dense.cpp:210; native/engine_bpts.cu:627; kernels/carthage_attention.cu:512; find . -name 'test_dense_draft*' -o -name 'test_o18b*' -> nothing",
    "why_it_matters": "Dead serving path; the O18b byte-identity (on the shipped 7B path) rests on a comment here (end-to-end 7B token tests cover it indirectly).",
    "confidence": "certain",
-   "domain": "control"
+   "domain": "control",
+   "status": "open",
+   "status_evidence": "the missing test is written (tests/test_dense_draft.py, FIXES C1); serving it or deleting it is open (FIXES F5)"
   },
   {
    "id": "F10.bpts_prefill_chunk_256_fixed_costs",
@@ -9015,7 +9148,8 @@
    "evidence": "native/engine_bpts.h:67; native/engine_bpts.cu:1029, 964-982; research/x5/PLAN.md:1283-1285",
    "why_it_matters": "A 512-row chunk (VRAM permitting: activations scale with PREF) would halve the rebuild work per token for long prompts; the CR1 / AG1-PC reuse rules are tied to the constant. Unmeasured.",
    "confidence": "unverified",
-   "domain": "control"
+   "domain": "control",
+   "status": "open"
   },
   {
    "id": "F11.bpts_draft_argmax_single_block",
@@ -9030,7 +9164,8 @@
    "evidence": "native/ops.cu:305-307, 358-362; native/engine_bpts.cu:703, 880",
    "why_it_matters": "Serial tail on every draft step (K = 3 per pass); magnitude unmeasured. One line: a two-stage argmax that also returns the max probability.",
    "confidence": "unverified",
-   "domain": "control"
+   "domain": "control",
+   "status": "open"
   },
   {
    "id": "F12.rows_contiguous_dead_fallback",
@@ -9047,7 +9182,8 @@
    "evidence": "native/engine_forward.cu:586-587, 699-712, 757, 776, 800; kernels/carthage_prefill_flash.cu:290, 306",
    "why_it_matters": "Dead branch only (no cost); relevant if multi-slot prefill batching is added later.",
    "confidence": "certain",
-   "domain": "control"
+   "domain": "control",
+   "status": "open"
   }
  ]
 }

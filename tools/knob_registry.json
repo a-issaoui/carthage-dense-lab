@@ -294,9 +294,9 @@
       "doc": "CPU expert thread count"
     },
     "CARTHAGE_KV8": {
-      "class": "candidate",
+      "class": "research",
       "default": "0",
-      "doc": "INT8 KV cache, one fp16 scale per 32 stored values (tier 2): decode x0.98 at ctx 128, x1.04 at 1K, x1.13 at 2K, x1.27 at 4K, -18% VRAM at 4K; passes NLL / task / perplexity / long-context gates but FAILS GSM8K (-3.4 pts, CI [-6.4, -0.4]); see reports/CLAUDE_DECODE_PROFILE.md sections 4 and 4.7"
+      "doc": "INT8 KV cache, one fp16 scale per 32 stored values (tier 2): decode x0.98 at ctx 128, x1.04 at 1K, x1.13 at 2K, x1.27 at 4K, -18% VRAM at 4K; passes NLL / task / perplexity / long-context gates but FAILS GSM8K (-3.4 pts, CI [-6.4, -0.4]); see reports/CLAUDE_DECODE_PROFILE.md sections 4 and 4.7; superseded by KV8V (every gate passes); kept for reproduction and DT1's INT8-K instantiations (N5 G125)"
     },
     "CARTHAGE_KV8V": {
       "class": "accepted",
@@ -309,9 +309,14 @@
       "doc": "split long-context one-row decode attention (pos >= 1024), byte-identical; 0 disables"
     },
     "CARTHAGE_DT1": {
-      "class": "candidate",
+      "class": "production",
       "default": "1",
-      "doc": "tiled GQA one-row decode attention for the KV8 cache (active only with CARTHAGE_KV8=1; tier 2, gated with KV8); 0 -> the per-position KV8 kernel"
+      "doc": "tiled GQA one-row decode attention (DT1) on the INT8 cache whenever kv8_ is set (KV8 or KV8V, so the shipped 0.6B with KV8V=auto runs it) and, with CARTHAGE_DT1F=1, on the FP16 cache; tier 2 (reassociation), gated with its cache format; 0 -> the per-position kernels (N5 G58)"
+    },
+    "CARTHAGE_DT1F": {
+      "class": "candidate",
+      "default": "0",
+      "doc": "N5 A1 / A2: DT1 / DT1R on the FP16 cache - every one-row decode and 2-16 decode rows (tier 2, reassociation vs kv1_quant / AS1; 32k attention 2.7x / 3.0x faster on the 1.5B / 3B shapes, research/n5/results/q12); needs CARTHAGE_DT1; opt-in until its gates pass (research/n5/FIXES.md A1)"
     },
     "CARTHAGE_CACHECFG": {
       "class": "production",
@@ -329,9 +334,9 @@
       "doc": "7B batching handle (X5 P3): the rounds' draft depth K by active users 1, 2, 3, 4+"
     },
     "CARTHAGE_BATCH_PIECE": {
-      "class": "candidate",
+      "class": "serving",
       "default": "0",
-      "doc": "7B batching (X5 P3b): a joining prompt prefills this many rows between rounds (17..4096; 0 = all at once)"
+      "doc": "7B batching (X5 P3b): a joining prompt prefills this many rows between rounds (17..4096; 0 = all at once); set by carthage-server from a serve plan's batch_piece (the x5 measured presets), so a deployment setting (N5 G125)"
     },
     "CARTHAGE_COPY_ADAPT": {
       "class": "research",
@@ -361,7 +366,7 @@
     "CARTHAGE_DRAFT_TAU": {
       "class": "serving",
       "default": "0",
-      "doc": "7B confidence-gated draft length (R7b): stop drafting below this probability (served 0.4); exact"
+      "doc": "7B confidence-gated draft length (R7b): stop drafting below this probability; measured best 0.4 (TAU30 x1.048), but the server does not set it yet (N5 G117); exact"
     },
     "CARTHAGE_KMAX": {
       "class": "cli",
@@ -406,7 +411,7 @@
     "CARTHAGE_ROPE_TABLE": {
       "class": "serving",
       "default": "",
-      "doc": "7B: an extended RoPE table (tools/rope_extend.py) for max_len beyond the stored table (X5 L4)"
+      "doc": "an extended RoPE table (tools/rope_extend.py) for max_len beyond the stored table, dense (N1) and 7B (X5 L4); a ':'-separated list gives a target and its draft model one file each (N5 B4)"
     },
     "CARTHAGE_SESSION_DEBUG": {
       "class": "debug",

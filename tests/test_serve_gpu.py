@@ -374,8 +374,9 @@ def test_native_server_vram_admission():
     slots at LO 240 (~3,500 MiB on an idle GPU) is refused at the 3,400 MiB comparison cap."""
     binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
     model = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"
-    env = dict(os.environ, CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")
+    env = dict(os.environ, OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")
     env.pop("VRAM_KILL_MB", None)
+    env.pop("CARTHAGE_DRAFT_TAU", None)  # N5 G117: the server itself serves the measured tau 0.4
 
     def start(lo, cap=None):
         port = free_port()
@@ -409,6 +410,7 @@ def test_native_server_vram_admission():
     assert p.returncode == 2 and su["stage"] == "post-load" and "VRAM admission refused" in su["reason"], out
     su = startup(serve_one(*start(120, 0)))  # --vram-cap-mib 0: not enforced, the summary names the memory in use
     assert su["decision"] == "serving" and su["cap_mib"] == 0 and "not enforced" in su["cap_source"], su
+    assert su["draft_tau"] == 0.4, su  # N5 G117 (the 7B server; queue 14 found it misplaced in the Python one)
     need = round(su["device_after_load_mib"] + su["reserve_mib"])
     p, _ = start(120, need - 5)
     out, _ = p.communicate(timeout=300)

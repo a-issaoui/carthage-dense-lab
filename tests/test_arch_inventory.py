@@ -68,3 +68,14 @@ def test_llama_cpp_evidence_comes_from_each_architectures_own_definition():
     assert INV["llama"]["qwen3"]["file"].endswith("models/qwen3.cpp")
     assert INV["llama"]["qwen3moe"]["expert_tensors"] and not INV["llama"]["qwen3"]["expert_tensors"]
     assert "only the dense variant is in scope" in INV["llama"]["llama"]["reason"]  # llama.cpp's llama loads Mixtral too
+
+
+def test_the_native_column_is_the_engines_allowlist():
+    """N5 E13: "ir-path" says nothing about the C++ runtime; the Native column is native/engine_load.cu's allowlist, and
+    the committed inventory must match it (regenerate with tools/arch_inventory.py when the allowlist changes)."""
+    native = A.native_types()
+    assert {"qwen2", "qwen3", "llama", "gpt_neox", "stablelm"} <= native
+    stale = sorted(k for k, r in INV["hf"].items() if r.get("native") != (k in native))
+    assert not stale, f"reports/architectures.json's native flags are stale for {stale}"
+    md = (Path(A.OUT_MD)).read_text()
+    assert "| `gpt_neox` | GPTNeoXForCausalLM | dense | ir-path | yes |" in md
