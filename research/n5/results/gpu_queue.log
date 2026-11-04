@@ -157,3 +157,70 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
 == 2026-11-03 23:57:27 test_dt1_ref bench 16 2 | git 115c333 7 tracked changes | build/test_dt1_ref=cfc3ff25a1db 
    rc=0
 == 2026-11-03 23:57:43 queue 12 done (rc 0) | git 115c333 7 tracked changes | build/test_dt1_ref=cfc3ff25a1db 
+== 2026-11-04 00:08:49 release gate r1 --sanitize | git 115c333 25 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 -> reports/release/check-r1-115c3333cc78.json
+== 2026-11-04 00:35:50 test_dt1_ref | git 115c333 26 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 DT1 vs fp64 reference: 0 / 2688 cases outside tolerance (worst dt1 / production error ratio 1.00)
+== 2026-11-04 00:36:01 pytest dt1r_rows + dispatch_kernels + knobs + dispatch_table | git 115c333 26 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=1 1 failed, 193 passed in 72.14s (0:01:12)
+== 2026-11-04 00:37:15 pytest dense_lookup + dense_draft, CARTHAGE_DT1F=1 | git 115c333 26 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 17 passed in 102.67s (0:01:42)
+== 2026-11-04 00:38:59 long_gates 1.5b, CARTHAGE_DT1F=1 | git 115c333 26 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 (2) needle: 6 / 6 -> PASS
+== 2026-11-04 00:58:08 long_gates 3b, CARTHAGE_DT1F=1 | git 115c333 26 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 (2) needle: 5 / 6 -> PASS
+== 2026-11-04 01:31:11 long_nll 1.5b 16384 def | git 115c333 26 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 src: 6 windows, context 16128, mean NLL 1.12228
+== 2026-11-04 01:36:07 long_nll 1.5b 16384 dt1f | git 115c333 26 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 src: 6 windows, context 16128, mean NLL 1.12132
+   delta 1.5b 16384: src: 6 windows, ref 1.12228 cand 1.12132, delta -0.00097 [-0.00228, +0.00019], greedy agreement 0.9915
+== 2026-11-04 01:40:47 long_nll 1.5b 32768 def | git 115c333 26 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 src: 4 windows, context 32512, mean NLL 0.82233
+== 2026-11-04 01:50:46 long_nll 1.5b 32768 dt1f | git 115c333 26 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 src: 4 windows, context 32512, mean NLL 0.82240
+   delta 1.5b 32768: src: 4 windows, ref 0.82233 cand 0.82240, delta +0.00007 [-0.00027, +0.00040], greedy agreement 0.9912
+== 2026-11-04 02:00:22 long_nll 3b 16384 def | git 115c333 26 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 src: 6 windows, context 16128, mean NLL 1.04489
+== 2026-11-04 02:09:02 long_nll 3b 16384 dt1f | git 115c333 26 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 src: 6 windows, context 16128, mean NLL 1.04595
+   delta 3b 16384: src: 6 windows, ref 1.04489 cand 1.04595, delta +0.00106 [+0.00006, +0.00206], greedy agreement 0.9902
+== 2026-11-04 02:17:16 long_nll 3b 32768 def | git 115c333 26 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 src: 4 windows, context 32512, mean NLL 0.73947
+== 2026-11-04 02:34:20 long_nll 3b 32768 dt1f | git 115c333 27 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 src: 4 windows, context 32512, mean NLL 0.74011
+   delta 3b 32768: src: 4 windows, ref 0.73947 cand 0.74011, delta +0.00063 [-0.00011, +0.00143], greedy agreement 0.9922
+== 2026-11-04 02:50:44 wlong:8192 1.5b def | git 115c333 27 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   carthage-m0-q25-1.5b qwen2.5-1.5b wlong:8192 n6_def_long8192: rc=0 peak=1524 MiB 93.1 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_def_long8192
+== 2026-11-04 02:52:28 wlong:8192 1.5b dt1f | git 115c333 27 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   carthage-m0-q25-1.5b qwen2.5-1.5b wlong:8192 n6_dt1f_long8192: rc=0 peak=1526 MiB 89.4 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_dt1f_long8192
+== 2026-11-04 02:54:08 wlong:16384 1.5b def | git 115c333 27 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   carthage-m0-q25-1.5b qwen2.5-1.5b wlong:16384 n6_def_long16384: rc=0 peak=1752 MiB 137.6 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_def_long16384
+== 2026-11-04 02:56:41 wlong:16384 1.5b dt1f | git 115c333 27 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   carthage-m0-q25-1.5b qwen2.5-1.5b wlong:16384 n6_dt1f_long16384: rc=0 peak=1754 MiB 133.7 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_dt1f_long16384
+== 2026-11-04 02:59:06 wlong:32000 1.5b def | git 115c333 27 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   carthage-m0-q25-1.5b qwen2.5-1.5b wlong:32000 n6_def_long32000: rc=0 peak=2092 MiB 417.3 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_def_long32000
+== 2026-11-04 03:06:14 wlong:32000 1.5b dt1f | git 115c333 27 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   carthage-m0-q25-1.5b qwen2.5-1.5b wlong:32000 n6_dt1f_long32000: rc=0 peak=2094 MiB 408.8 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_dt1f_long32000
+== 2026-11-04 03:13:13 wlong:8192 3b def | git 115c333 27 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   carthage-m0-q25-3b qwen2.5-3b wlong:8192 n6_def_long8192: rc=0 peak=2540 MiB 109.0 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_def_long8192
+== 2026-11-04 03:15:13 wlong:8192 3b dt1f | git 115c333 27 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   carthage-m0-q25-3b qwen2.5-3b wlong:8192 n6_dt1f_long8192: rc=0 peak=2542 MiB 120.4 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_dt1f_long8192
+== 2026-11-04 03:17:24 wlong:16384 3b def | git 115c333 27 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   carthage-m0-q25-3b qwen2.5-3b wlong:16384 n6_def_long16384: rc=0 peak=2832 MiB 244.2 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_def_long16384
+== 2026-11-04 03:21:39 wlong:16384 3b dt1f | git 115c333 27 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   carthage-m0-q25-3b qwen2.5-3b wlong:16384 n6_dt1f_long16384: rc=0 peak=2834 MiB 237.1 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_dt1f_long16384
+== 2026-11-04 03:25:47 wlong:32000 3b def | git 115c333 27 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   carthage-m0-q25-3b qwen2.5-3b wlong:32000 n6_def_long32000: rc=0 peak=3268 MiB 713.9 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_def_long32000
+== 2026-11-04 03:37:52 wlong:32000 3b dt1f | git 115c333 27 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   carthage-m0-q25-3b qwen2.5-3b wlong:32000 n6_dt1f_long32000: rc=0 peak=3270 MiB 700.5 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_dt1f_long32000
+== 2026-11-04 03:49:43 gsm8k C 1.5b default | git 115c333 27 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 n6_1.5b_def C: GSM8K acc 54.6% (273 / 500)
+== 2026-11-04 04:04:42 gsm8k C 1.5b dt1f | git 115c333 31 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 n6_1.5b_dt1f C: GSM8K acc 55.6% (278 / 500)
+   GSM8K C: n6_1.5b_dt1f - n6_1.5b_def = +1.0 pts, paired 95% CI [-1.2, +3.2] -> ADMISSIBLE (threshold -3.0 pts, declared 2026-10-09)
+== 2026-11-04 04:20:01 gsm8k C 3b default | git 115c333 32 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 n6_3b_def C: GSM8K acc 71.0% (355 / 500)
+== 2026-11-04 04:49:04 gsm8k C 3b dt1f | git 115c333 43 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 
+   rc=0 n6_3b_dt1f C: GSM8K acc 71.0% (355 / 500)
+   GSM8K C: n6_3b_dt1f - n6_3b_def = +0.0 pts, paired 95% CI [-2.0, +2.0] -> ADMISSIBLE (threshold -3.0 pts, declared 2026-10-09)
+== 2026-11-04 05:18:16 queue 13 done (rc 1) | git 115c333 44 tracked changes | build/carthage-native=b9c1f94bc7dd build/libcarthage_dense.so=2213e24ad2df build/test_dt1_ref=cfc3ff25a1db 

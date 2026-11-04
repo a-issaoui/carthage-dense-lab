@@ -1,6 +1,7 @@
 # Roadmap: a complete dense inference engine
 
-Status 2026-10-26. Revised the same day after a read-only review of the historical tree (`/home/anarchy/Dev/gpu`
+Status 2026-11-04: the master order and the item register are `research/n5/FIXES.md` (its Order and rows A-H,
+G1-G116, from the audit of 2026-11-04); section 10 summarizes it. First written 2026-10-26, revised the same day after a read-only review of the historical tree (`/home/anarchy/Dev/gpu`
 at `deea3db`) covering its serving stack, quantization research, kernels, model coverage, test infrastructure and
 plans. Priors from that tree are cited as `gpu:<path>`; the small evidence files the plan relies on are copied into
 [reports/imported/gpu-deea3db/](../reports/imported/gpu-deea3db/README.md). Historical numbers come from older engine
@@ -139,6 +140,12 @@ modes in `gpu:docs/FOUND_ISSUES.md` and `gpu:docs/reviews/`):
     all real issues -> tests -> commit. At most two Codex rounds per step; accepted findings end in a test or a
     check where possible.
 11. One PR per item, reviewed, with tests; one roadmap (this file).
+12. **Measurement hygiene (N5 G43, lessons from the historical tree, section 11b Track L):** never hand off CPU-GPU
+    with `cuStreamWaitValue32` (it hung there; a GPU kernel spinning on a host flag works: wait on `== v`, never
+    release early, mind the display watchdog); load-path benchmarks use real plane bits (a constant fill made one
+    conversion look 5.5x faster). From 2026-11-04 the project rules in `CLAUDE.md`
+    (predict / dispatch / VRAM / trace, evidence decides, one implementation, derived parameters, combined runs) apply to
+    every item.
 
 ## 3. Track V — validation infrastructure (first, because every other track depends on it)
 
@@ -198,7 +205,8 @@ L2 1,080 GB/s; fp32 FMA 2.49 TFLOPS, half2 6.15; DP4A 9.74 TOPS sustained; graph
   quality gates.
 - **S5. Batched decode** (the open lever: GEMV efficiency 79% at 1-3 rows, 47% at 8, 28% at 16; ceiling at 8 users
   with 128-token prompts ~2.9k tok/s vs 1,000 today): in order, (a) tiled W4 decode GEMM for 8-16 rows keeping each
-  column's K order (byte-identical; estimated x1.46 on the weight portion at 16 users), (b) 16-row graphs
+  column's K order (byte-identical; estimated x1.46 on the weight portion at 16 users; **closed by its stop rule**,
+  research/x5/PLAN.md:683, FIXES G74), (b) 16-row graphs
   (`GRAPH_MAX_ROWS` is 8 though the GEMV supports 16; watch the +17% step at the MM=4 -> 8 tile change), (c) a
   batched fused head + argmax (head at 38% DRAM at 16 rows), (d) attention fusion last (batched attention already at
   87% DRAM). Targets quoted against the per-context KV byte ceiling; KV8V matters most at batch ≥ 4 and ≥ 1K.
@@ -411,14 +419,14 @@ the low-bit residual at verify) decoded **24.16 tok/s vs llama.cpp 10.56** (`-ng
 remaining lever (hardware, the user's call).
 
 - **L1. Port the 7B BPTS engine** (`gpu:native/bpts.cu`, `engine_bpts.cu`, `capi_bpts.cpp`, `bpts_main.cpp`,
-  `tools/convert_bpts.py`, `runtime/native_bpts.py`) with only its kept features: pipelined drafting (depth 2),
+  `tools/convert_bpts.py` (not ported: the converter is part of N4, FIXES G97), `runtime/native_bpts.py`) with only its kept features: pipelined drafting (depth 2; the default is now depth 0, x5 PLAN:802),
   zero-copy residual, `OMP_WAIT_POLICY=ACTIVE` with 10 threads (logical CPUs minus the 2 spinning host threads:
   +4.0% pooled over 6 threads, every prompt faster; OpenMP's defaults made one thread a straggler under any load,
   `gpu:results/step5/PREREG_OMP1.md`, `OMP1R`; re-measured here), CS1 (fp16 group scales in the residual, +6.3%, byte-identical),
   draft gating `tau 0.4` (R7b2p, x1.042), exact speculative sampling (chi-square tested), multi-user batched
   drafting, the 240 MB low-plane cache, PF-B prefill attention, O18a / O18b split-context and shared-K/V verify
   attention, AG1-PC prompt-prefix reuse (256-row aligned; TTFT 9.38 -> 2.23 s). Not ported (measured dead ends):
-  PCIe layer streaming, fitted low bit, LS1 layer-skip, DE1a, EAGLE-3, the Python layer-streaming path. Gates: the
+  PCIe layer streaming (later built in x5 as BT-PCIe / GER, x5 PLAN:1521-1549), fitted low bit, LS1 layer-skip, DE1a, EAGLE-3, the Python layer-streaming path. Gates: the
   port reproduces the historical outputs token for token; speculative = plain greedy; V-track determinism cells;
   perplexity and GSM8K D at the section 3 rules against llama.cpp Q4_K_M 7B; speed against llama.cpp with **both**
   sides tuned (ngl and thread sweep on llama.cpp first; the historical H3 retune found its thread / wait / binding axes
@@ -426,11 +434,13 @@ remaining lever (hardware, the user's call).
   ~5%, `gpu:results/step5/PREREG_H3.md`, `PREREG_CAP36.md` - so the cap is fixed per comparison and stated), the
   speculative cells judged per prompt (pooling prompts whose acceptance differs 9-20% gives UNRESOLVED when every prompt
   wins, `gpu:results/step5/PREREG_OMP1.md`; the per-prompt rule is written before the run), same prompts and templates (an early 1.52x compared chat-templated against raw prompts). RAM / disk budget
-  stated before the conversion (the 7B checkpoint and a 4.9 GiB artifact).
+  stated before the conversion (the 7B checkpoint and a 4.9 GiB artifact). **Not yet met** (2026-11-04): the 7B quality
+  re-measured here against Q4_K_M, the both-sides-tuned llama.cpp sweep and the Codex review of the port (FIXES G91).
 - **L2. 7B prefill and TTFT:** PF-B, prefix reuse in the server (P4), then the qgemm2 headroom (PF2 priced <= ~8%).
 - **L3. Max-VRAM profile** (opt-in, never default): a 460 MB low-plane cache gave +7.7% (24.61 tok/s) at 3,606 MiB,
   above this repo's 3,400 MiB cap; shipped only as a labelled profile once the cap policy names it.
-- **L4. Contexts beyond 4,096:** today's artifacts store RoPE tables for at most 4,096 positions (re-convert with
+- **L4. Contexts beyond 4,096:** artifacts store RoPE tables for a fixed number of positions; a verified RoPE sidecar
+  (`CARTHAGE_ROPE_TABLE`) now extends them (dense 1.5B / 3B to 32K in N1, PR #41; the 7B to 10,240 in x5). Originally (re-convert with
   `--max-len`; Qwen3-0.6B is trained to 32K, Qwen2.5-7B to 32K). Memory first, calculated: Qwen3-0.6B fp16 KV is
   ~112 KiB / token (32K = 3.6 GB: does not fit), int8 K + V ~56 KiB (32K ~1.8 GB: fits beside 0.5 GB of weights), so
   S3 (per-channel int8 K, KIVI-style, sink rows fp16) is the enabler; Qwen2.5-7B fp16 KV is ~56 KiB / token with
@@ -454,7 +464,27 @@ DP4A path kept for single-row decode.
 
 ## 10. Order
 
-Phases run in order; within a phase, GPU-bound gate runs (hours) overlap with the engineering of the next item, which
+**Master order (2026-11-04).** The stages in `research/n5/FIXES.md` (Order) replace the phase order below. The phase
+table stays as the record, with its corrections (FIXES G63). Phase 1's exit is not met (no Q8_0-class tier; `all6h6` is
+claimed against Q5_K_M, a C5-class claim). Phase 2's exit is not met (Qwen2.5-1.5B's C4 is unclaimed). L1 is marked
+done without its gates (G91). The 7B P3 is built without phase 3's P8 exit. In short:
+
+0. A1 / A2 (fp16 DT1 / DT1R) opt-in with the harness fixes, the merge-validation queue and the documentation batch.
+1. Correctness and harness (the 7B feature predicate, GPTQ window exactness, silent slow paths, the duplication and
+   constants sweeps, tracing levels).
+2. A1 default with release r2.
+3. The cost and quality models (N5.2): every open model bug explained.
+4. The cost model ranks every engine item; only the top ones run, and duplicates are merged.
+5. Track A, interleaved: CPU work from stage 1, GPU validation from stage 3.
+6. Serving: P3-P8, R2b.
+7. Quality tiers Q2-Q5 and M1 / M2.
+8. Track L.
+9. Release and portability: M3-M5, R3, V5, H.
+
+Every promotion first passes the exactness gates (speculative == plain, deterministic replay, the byte-identical
+release gate against the current reference).
+
+Phases ran in order until 2026-11-04; within a phase, GPU-bound gate runs (hours) overlap with the engineering of the next item, which
 is done on its own branch or worktree so a running measurement never reads a changing tree. Every item ends with its
 tests, the Codex red-team, the release gate when native code changed, a ledger entry, a changelog row, a PR and a merge.
 Merge eligibility is the disposition of every blocking (P0 / P1) finding, fixed or rejected with evidence; two rounds is
@@ -667,3 +697,8 @@ claims. Each line names the item it feeds.
 | 2026-10-29 | A3 second family: **StableLM (sequential) runs natively** - LayerNorm with bias, partial rotary, q/k/v bias, gated SiLU MLP, GQA; parallel (shared norm) and qk_layernorm refused. Discovery made convention-driven. A2 pass with planted bugs detected; native == oracle bit-exact (fixtures, real StableLM-2-1.6B); real W8 perplexity x1.011 of fp32. Round-to-nearest W4 loses ~45% on both new families: GPTQ for them is M1 work | `tests/test_native_neox.py`, `tests/test_a2_structural.py` |
 | 2026-10-29 | Track A family plan written as A5: the 38 refused dense types grouped into five clusters (LayerNorm / parallel, Llama variants, absolute positions, ALiBi, one-by-one) with the feature each needs, the real checkpoint where one fits, the order against phases 2b-5, and the standing exceptions (bitnet, remote code). |
 | 2026-11-03 | **research/x5 merged** (85+ commits; record `research/x5/PLAN.md`, every result labelled measured / calculated). Kept, all exact: dense 1.5B / 3B - suffix proposer (opt-in; code edit x4.21 over plain), predicted output (OpenAI `prediction`, both servers), H03 idle-time re-prefill (`--reuse 64 --warm`; next-turn TTFT 7.3x / 19.5x lower than llama.cpp's warm turn), PF-T64 tiles (default on, bit-identical on 0.6B / 1.5B / 3B / 7B); 7B - L1 port, hybrid copy drafts (default KC3; code edit x1.92), class-preserving reuse, overlapped prefill copies, served agent loop x3.01 llama.cpp on identical requests, P3 continuous batching (opt-in; 41.8 vs 21.3 tok/s llama.cpp -np 4 at 1 req/s), L4 long context (x3.6 decode at 5,900 tokens), GER streamed layers bit-identical to the default path; serving - VRAM admission and a default cap (fails closed without one: `--vram-cap-mib N`, or 0 to opt out), serve plans validated at launch, draft-graph memory bounded by the cap with an exact fallback, VRAM pressure handled explicitly. About 25 ideas closed by measurement (listed in the plan). Fair 7B row: x2.69 decode, x4.1 lower TTFT, against llama.cpp with its 0.5B draft model (A B B A, same cap; its speculative output differs from its own greedy output from draft-max 4). The other 7B ratios above are against llama.cpp without a draft model. Full suite on 53d008a: 1,216 passed, 0 failed, 6 skipped; release gate r1 with Compute Sanitizer PASS; EC1 v1 validated. Tested on one GTX 1650 / driver only | `research/x5/PLAN.md` |
+| 2026-11-03 | **N1 merged** (PR #41, 3c10440): dense Qwen2.5-1.5B / 3B at their native 32K context (a verified RoPE sidecar, PA2 for any GQA ratio), long-context gates (needle, long-document NLL, speculative == plain at 16K / 32K); decode still lost to llama.cpp from 16K (3B) / 32K (1.5B) | `research/n1/PLAN.md` |
+| 2026-11-03 | **N5 audit and its fix batch merged** (PR #42, 115c333): the dispatch table (`research/n5/dispatch.json`, every kernel-selection condition with its numerics class and anchors, tested), the quality model, the issue register `research/n5/FIXES.md`; fixes B1-B4, C1-C3, E1-E9, A11 | `research/n5/` |
+| 2026-11-04 | A1 / A2: fp16 DT1 / DT1R wired opt-in (`CARTHAGE_DT1F`); decode x1.92 / x1.96 at 32K (81.2 / 47.6 tok/s, now 1.83x / 1.55x llama.cpp), all six speed predictions within 4%, long-context NLL and needle gates pass | `research/n5/results/q13`, FIXES A1 |
+| 2026-11-04 | Audit of every plan document (three read-only sweeps): 114 untracked items registered (FIXES G1-G114); the master order written (FIXES Order) and red-teamed (Codex: `research/n5/results/codex_order_review.txt`); rules added: decisions by evidence, one algorithm one implementation, hierarchical tracing, parameters derived or measured, runs combined, one active branch (CLAUDE.md) | FIXES G, CLAUDE.md |
+| 2026-11-04 | Correction to the 2026-10-28 Track A row: the current inventory counts 9 certified, 4 IR path, 38 refused dense types (A5); "ir-path" means Python-path membership only (FIXES G64) | `docs/ARCHITECTURES.md` |

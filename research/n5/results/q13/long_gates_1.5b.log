@@ -1,0 +1,32 @@
+POWER: tuned=m3-balanced EPP=performance (run: python3 research/n1/long_gates.py /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.rope32768.bin 32768 models/hf/Qwen2.5-1.5B-Instruct /ho)
+hwtune: carthage qwen2.5-1.5b-m0: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model qwen2.5-1.5b-m0) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '290b471455650c6c', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+hwtune: OpenMP settings were applied for ('carthage', 'qwen2.5-1.5b-m0'); carthage None runs with them (one OpenMP runtime per process)
+/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin: max_len 32768, sidecar /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.rope32768.bin
+  code  16000: lookup -8 ngram 3    == plain; passes 23, drafted 124, accepted 100
+  code  16000: lookup -16 ngram 0   == plain; passes 15, drafted 117, accepted 110
+  code  16000: prediction = output  == plain; passes 10, drafted 118, accepted 117
+  code  16000: prediction = edited  == plain; passes 13, drafted 129, accepted 114
+  code  16000: 5 runs in 105 s
+  wt2  16000: lookup -8 ngram 3    == plain; passes 37, drafted 103, accepted 64
+  wt2  16000: lookup -16 ngram 0   == plain; passes 49, drafted 126, accepted 69
+  wt2  16000: prediction = output  == plain; passes 10, drafted 117, accepted 117
+  wt2  16000: prediction = edited  == plain; passes 16, drafted 129, accepted 111
+  wt2  16000: 5 runs in 105 s
+  code  32000: lookup -8 ngram 3    == plain; passes 40, drafted 123, accepted 66
+  code  32000: lookup -16 ngram 0   == plain; passes 32, drafted 134, accepted 83
+  code  32000: prediction = output  == plain; passes 9, drafted 117, accepted 117
+  code  32000: prediction = edited  == plain; passes 15, drafted 126, accepted 108
+  code  32000: 5 runs in 338 s
+  wt2  32000: lookup -8 ngram 3    == plain; passes 39, drafted 91, accepted 48
+  wt2  32000: lookup -16 ngram 0   == plain; passes 64, drafted 125, accepted 51
+  wt2  32000: prediction = output  == plain; passes 10, drafted 117, accepted 117
+  wt2  32000: prediction = edited  == plain; passes 19, drafted 126, accepted 105
+  wt2  32000: 5 runs in 339 s
+(1) exactness: PASS (all speculative runs == plain: True; lookup passes on the code prompts [38, 72])
+  needle  16000 depth 10%: found ' 70000. Remember'
+  needle  16000 depth 50%: found ' 71237. Remember'
+  needle  16000 depth 90%: found ' 72474. Remember'
+  needle  32000 depth 10%: found ' 73711. The'
+  needle  32000 depth 50%: found ' a 74948.'
+  needle  32000 depth 90%: found ' 76185. It'
+(2) needle: 6 / 6 -> PASS
