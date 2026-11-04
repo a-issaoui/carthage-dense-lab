@@ -1,0 +1,19 @@
+Codex review of the N5 A1 / A2 wiring (fp16 DT1 / DT1R, CARTHAGE_DT1F), uncommitted tree on 115c333, 2026-11-04.
+Raw output: below the line. Verdicts (each checked against the code):
+
+#1 P1 (notice falsely fires on S = 2..16 / S > 16 passes): REFUTED. The refused() lambda returns unless S == 1
+   (native/engine_forward.cu:145-146: `if (S != 1 || (warned_fallbacks_ & bit)) return;`), so multi-row passes can
+   neither print nor consume the one-shot notice.
+#2 P2 (attn.fp16.dt1's fallback should be x5_vatt): REFUTED for the one-row entry. launch_verify_attention_kv1 refuses
+   M < 2 (kernels/carthage_attention.cu:1158), and PA2 / PA1 refuse M <= 16, so a refused one-row DT1 reaches O19
+   (opt-in) or AS1, as recorded. attn.fp16.dt1r's fallback is attn.fp16.x5_vatt (opt-in), then decode_kv1.
+#3 P3 (DT1_BENCH_T="" dereferences max_element of an empty list): CONFIRMED (a research tool, not the engine).
+   Registered as N5 E10; fixed after queue 13 (no source edits while the queue runs).
+----------------------------------------------------------------------------------------------------------------------
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/engine_forward.cu:367 — with `CARTHAGE_DT1F=1`, any successful `S=2..16` DT1R pass or allowed `S>16` fallback leaves `dt1f_ran=false`, so the engine falsely reports that DT1F was refused and may consume the one-shot notice before a real one-row refusal -> gate the notice with `S == 1`; test successful `S=4` and `S=17` passes produce no notice, followed by a refused `S=1` pass producing exactly one.
+
+2. [SEVERITY: P2] research/n5/dispatch.json:1127 — when one-row DT1 refuses an input such as `window > 0` while `x5_vatt_` accepts it, execution falls through to `attn.fp16.x5_vatt`, but the dispatch entry claims `attn.fp16.as1`, violating the required code/table agreement -> change the fallback to `attn.fp16.x5_vatt` or encode the actual ordered FP16 chain.
+
+3. [SEVERITY: P3] native/test_dt1_ref.cu:116 — setting `DT1_BENCH_T=""` creates an empty `Ts` vector and dereferences `std::max_element(Ts.begin(), Ts.end())`, causing undefined behavior or a crash before the benchmark -> reject an empty list or restore the default contexts when `Ts.empty()`.

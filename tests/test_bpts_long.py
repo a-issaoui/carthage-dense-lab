@@ -23,7 +23,8 @@ VOCAB = 152064
 def text():
     from transformers import AutoTokenizer
     tok = AutoTokenizer.from_pretrained(os.path.join(ROOT, "models/hf/Qwen2.5-1.5B-Instruct"))
-    with open(os.path.join(ROOT, "docs/ROADMAP.md")) as f:
+    # a pinned snapshot (N5 G37): docs/ROADMAP.md as of a3fc500, so editing the roadmap never changes this test's input
+    with open(os.path.join(ROOT, "tests/data/prompt_text_a.md")) as f:
         return tok(f.read(), add_special_tokens=False)["input_ids"]
 
 

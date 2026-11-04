@@ -226,7 +226,7 @@ and thread sweep; flash attention on and off). Status:
 | Axis | Status |
 |---|---|
 | Single-user decode, per workload class | done: step 0a (held-out set B, llama.cpp best spec config) |
-| Multi-user aggregate + per-request latency | done: step 0b (N=2 / 16); analysis not yet written |
+| Multi-user aggregate + per-request latency | done: step 0b (N=4 / 8 / 16); analysis written 2026-11-04 (results/step0b_writeup.md: 2.7-3.9x llama.cpp's best setting, ungated rows) |
 | Turn-N TTFT with each engine's cache | done: step 0c + fa on rerun (H03: 7.3x / 19.5x llama.cpp warm, tuned: fa on/off, -ub 512/1024/2048) |
 | Long context (4k-32k) | missing |
 | Quality / numerical equivalence | ppl + GSM8K D gates exist per build; batch invariance measured |
@@ -1171,7 +1171,7 @@ regression FAILED: tests/test_trace.py::test_bpts_trace_on_equals_off (17 log li
 in S.passes but wrote no CARTHAGE_TRACE line. Fixed: a copy pass writes the plane pass's fields plus "copy": true
 (draft = the copied tokens, target = the verifier's argmaxes); copy_draft fills a caller vector (GCC 14 raised a false
 -Wfree-nonheap-object on the returned temporary in the -fPIC build only). Rerun (results/q13_gates.log): trace + 7B
-native + reuse tests 6 / 6, specplain at the defaults PASS on the class prompts [standard prompts: see the log].
+native + reuse tests 6 / 6, specplain at the defaults PASS on the class prompts and on the standard prompts (results/q13_specplain_7_12_* and q13_specplain_15_16_*: 28 / 28 copy cases and 11 / 11 standard prompts, speculative K = 3 == plain in each; recorded 2026-11-04, N5 G48).
 
 ## L1-D05 step 1, VRAM go / no-go: NO-GO (2026-11-01, results/l1_d05_vram.json, research/x5/l1_d05_vram.py)
 

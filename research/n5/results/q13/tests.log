@@ -1,0 +1,104 @@
+POWER: tuned=m3-balanced EPP=performance (run: python3 -m pytest -q -p no:cacheprovider tests/test_dt1r_rows.py tests/test_dispatch_kernels.py tests/test_knobs.py tests/test_dispatch_table.py)
+........F............................................................... [ 37%]
+........................................................................ [ 74%]
+..................................................                       [100%]
+=================================== FAILURES ===================================
+___ test_shipped_models_launch_the_tabled_attention_kernels[qwen2.5-7b-bpts] ___
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-4063/test_shipped_models_launch_the3')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f12d2ce2570>
+model = 'qwen2.5-7b-bpts'
+
+    @pytest.mark.parametrize("model", sorted(CASES))
+    def test_shipped_models_launch_the_tabled_attention_kernels(tmp_path, monkeypatch, model):
+        art, kind, n, want, forbid = CASES[model]
+        assert (M / art).exists(), f"missing {M / art}"
+        os.environ.pop("CARTHAGE_ROPE_TABLE", None)
+        for k, v in OPT_IN.get(model, {}).items():
+            monkeypatch.setenv(k, v)
+>       names, mem = kernels(tmp_path, kind, M / art, n)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_dispatch_kernels.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-4063/test_shipped_models_launch_the3')
+kind = 'bpts'
+cbin = PosixPath('/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had.cbin')
+n = 1100
+
+    def kernels(tmp_path, kind, cbin, n):
+        nsys = shutil.which("nsys")
+        assert nsys, "nsys not found"  # fail, not skip (ROADMAP V7)
+        probe = tmp_path / "probe.py"
+        probe.write_text(PROBE)
+        rep = tmp_path / "rep"
+        r = subprocess.run([nsys, "profile", "-o", str(rep), "--force-overwrite", "true", "-t", "cuda",
+                            "--cuda-graph-trace=node", sys.executable,  # kernels inside CUDA graphs too (decode runs in graphs)
+                            str(probe), str(ROOT), kind, str(cbin), str(n)], capture_output=True, text=True, timeout=1200)
+>       assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
+E       AssertionError: sys-rep
+E         [1/1] [======33%                   ] rep.nsys-rep
+E         [1/1] [======34%                   ] rep.nsys-rep
+E         [1/1] [==========49%               ] rep.nsys-rep
+E         [1/1] [===============65%          ] rep.nsys-rep
+E         [1/1] [===============66%          ] rep.nsys-rep
+E         [1/1] [===============67%          ] rep.nsys-rep
+E         [1/1] [================68%         ] rep.nsys-rep
+E         [1/1] [================69%         ] rep.nsys-rep
+E         [1/1] [================71%         ] rep.nsys-rep
+E         [1/1] [=================72%        ] rep.nsys-rep
+E         [1/1] [=================73%        ] rep.nsys-rep
+E         [1/1] [=================74%        ] rep.nsys-rep
+E         [1/1] [==================75%       ] rep.nsys-rep
+E         [1/1] [==================76%       ] rep.nsys-rep
+E         [1/1] [==================78%       ] rep.nsys-rep
+E         [1/1] [===================79%      ] rep.nsys-rep
+E         [1/1] [===================80%      ] rep.nsys-rep
+E         [1/1] [===================81%      ] rep.nsys-rep
+E         [1/1] [===================82%      ] rep.nsys-rep
+E         [1/1] [====================83%     ] rep.nsys-rep
+E         [1/1] [====================84%     ] rep.nsys-rep
+E         [1/1] [====================85%     ] rep.nsys-rep
+E         [1/1] [=====================86%    ] rep.nsys-rep
+E         [1/1] [=====================88%    ] rep.nsys-rep
+E         [1/1] [=====================89%    ] rep.nsys-rep
+E         [1/1] [======================90%   ] rep.nsys-rep
+E         [1/1] [======================91%   ] rep.nsys-rep
+E         [1/1] [======================92%   ] rep.nsys-rep
+E         [1/1] [=======================93%  ] rep.nsys-rep
+E         [1/1] [=======================94%  ] rep.nsys-rep
+E         [1/1] [=======================95%  ] rep.nsys-rep
+E         [1/1] [=======================96%  ] rep.nsys-rep
+E         [1/1] [========================97% ] rep.nsys-rep
+E         [1/1] [========================98% ] rep.nsys-rep
+E         [1/1] [========================99% ] rep.nsys-rep
+E         [1/1] [========================100%] rep.nsys-rep
+E         [1/1] [========================100%] rep.nsys-rep
+E         [1/1] [========================100%] rep.nsys-rep
+E         Generated:
+E         	/tmp/pytest-of-anarchy/pytest-4063/test_shipped_models_launch_the3/rep.nsys-rep
+E         hwtune: carthage-bpts qwen2.5-7b-bpts-gptq-had: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage-bpts (model qwen2.5-7b-bpts-gptq-had) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'bpts-residual', 'kernel_digest': '22c888a323cc9bdf', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+E         Traceback (most recent call last):
+E           File "/tmp/pytest-of-anarchy/pytest-4063/test_shipped_models_launch_the3/probe.py", line 18, in <module>
+E             e = native_bpts.NativeBpts(cbin, max_len=4096, lo_cache_mb=0)
+E                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/anarchy/Dev/nvidia/runtime/native_bpts.py", line 126, in __init__
+E             lib = self._lib = _load(cbin)
+E                               ^^^^^^^^^^^
+E           File "/home/anarchy/Dev/nvidia/runtime/native_bpts.py", line 28, in _load
+E             return _load_lib()
+E                    ^^^^^^^^^^^
+E           File "/home/anarchy/Dev/nvidia/runtime/native_bpts.py", line 40, in _load_lib
+E             require_current(LIB)
+E           File "/home/anarchy/Dev/nvidia/runtime/lib_stamp.py", line 17, in require_current
+E             raise RuntimeError(f"{lib}: {msg} - rebuild it with make (the served library must be the stamped build)")
+E         RuntimeError: /home/anarchy/Dev/nvidia/build/libcarthage_bpts.so: source changed since the build: native/engine.h - rebuild it with make (the served library must be the stamped build)
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/usr/local/cuda/bin/nsys', 'profile', '-o', '/tmp/pytest-of-anarchy/pytest-4063/test_shipped_m...urce changed since the build: native/engine.h - rebuild it with make (the served library must be the stamped build)\n').returncode
+
+tests/test_dispatch_kernels.py:87: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_dispatch_kernels.py::test_shipped_models_launch_the_tabled_attention_kernels[qwen2.5-7b-bpts]
+1 failed, 193 passed in 72.14s (0:01:12)

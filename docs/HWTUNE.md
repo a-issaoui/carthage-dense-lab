@@ -265,7 +265,8 @@ speed, never correctness, so the safe fallback is simply the current values.
   >= 0.6 96-100%, AUC 0.839) and C from the draft-step vs verify-row cost (hardware). The R7b(2) policy model predicted
   +2.4..+5.5% for tau 0.3-0.7 'early' gating; measured +4.8% at 0.4 - inside the model's range, one point, so the model
   is not validated for choosing tau. Stays measured.
-- PIPELINE = 2. Evidence: BPTS_NATIVE step 11, depth 0 24.44 / 24.58, **2 25.77 / 25.85**, 3 25.57 / 25.66 tok/s. It
+- PIPELINE = 2 (historical; **superseded 2026-11-03: the default is 0** since x5, research/x5/results/lps_pipe_ab2.log:
+  depth 2 was -1.6% on the current build; N5 G119). Evidence then: BPTS_NATIVE step 11, depth 0 24.44 / 24.58, **2 25.77 / 25.85**, 3 25.57 / 25.66 tok/s. It
   sets how many draft steps overlap the CPU residual; the gain depends on overlap under CPU / GPU contention (shared
   power budget and DRAM - CPU clocks 2.4 vs 3.4 GHz inside the pipeline), which the cost model does not represent ->
   NO formula: measured, re-measured on a new machine (a 3-point sweep, minutes).
@@ -274,7 +275,8 @@ speed, never correctness, so the safe fallback is simply the current values.
 Policy: stored as measured entries keyed like the tuning store (machine key + kernel digest + model); on a machine
 without a valid entry the current values run (exact, possibly slower) + one stderr line; the cost-model structure
 only proposes which (K, TAU, PIPELINE) cells to test there (screen SKIP / TEST / UNKNOWN). Nothing here changes the
-shipped 3 / 0.4 / 2.
+shipped 3 / 0.4 / 2 (as of 2026-11-04 the engine defaults are K 3, TAU 0, PIPELINE 0: tau 0.4 is measured but
+the server does not set it yet, N5 G117).
 
 ## HWT2b-MOE step 1 - expert budgets: same resource, three accountings (audit 21:51; no value changed)
 Boundaries recorded first (user review): outside the BPTS check's validated envelope NOTHING is protected (the stderr

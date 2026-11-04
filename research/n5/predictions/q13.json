@@ -1,0 +1,170 @@
+[
+ {
+  "key": "A1 decode 1.5b 8192 (DT1F)",
+  "source": "FIXES A1",
+  "unit": "tok/s",
+  "predicted": 126,
+  "measure": {
+   "kind": "wlong_tps",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_dt1f_long8192"
+  }
+ },
+ {
+  "key": "A1 decode 1.5b 16384 (DT1F)",
+  "source": "FIXES A1",
+  "unit": "tok/s",
+  "predicted": 105,
+  "measure": {
+   "kind": "wlong_tps",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_dt1f_long16384"
+  }
+ },
+ {
+  "key": "A1 decode 1.5b 32000 (DT1F)",
+  "source": "FIXES A1",
+  "unit": "tok/s",
+  "predicted": [
+   78,
+   86
+  ],
+  "measure": {
+   "kind": "wlong_tps",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_dt1f_long32000"
+  }
+ },
+ {
+  "key": "A1 decode 3b 8192 (DT1F)",
+  "source": "FIXES A1",
+  "unit": "tok/s",
+  "predicted": 72,
+  "measure": {
+   "kind": "wlong_tps",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_dt1f_long8192"
+  }
+ },
+ {
+  "key": "A1 decode 3b 16384 (DT1F)",
+  "source": "FIXES A1",
+  "unit": "tok/s",
+  "predicted": 60,
+  "measure": {
+   "kind": "wlong_tps",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_dt1f_long16384"
+  }
+ },
+ {
+  "key": "A1 decode 3b 32000 (DT1F)",
+  "source": "FIXES A1",
+  "unit": "tok/s",
+  "predicted": [
+   45,
+   52
+  ],
+  "measure": {
+   "kind": "wlong_tps",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_dt1f_long32000"
+  }
+ },
+ {
+  "key": "A1 TTFT unchanged 1.5b 8192",
+  "source": "FIXES A1 (prefill untouched)",
+  "unit": "s",
+  "tol": 0.02,
+  "predicted": 7.123,
+  "measure": {
+   "kind": "wlong_ttft",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_dt1f_long8192"
+  }
+ },
+ {
+  "key": "A1 TTFT unchanged 1.5b 16384",
+  "source": "FIXES A1 (prefill untouched)",
+  "unit": "s",
+  "tol": 0.02,
+  "predicted": 20.988,
+  "measure": {
+   "kind": "wlong_ttft",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_dt1f_long16384"
+  }
+ },
+ {
+  "key": "A1 TTFT unchanged 1.5b 32000",
+  "source": "FIXES A1 (prefill untouched)",
+  "unit": "s",
+  "tol": 0.02,
+  "predicted": 66.448,
+  "measure": {
+   "kind": "wlong_ttft",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_dt1f_long32000"
+  }
+ },
+ {
+  "key": "A1 long NLL delta upper 1.5b 16384",
+  "source": "FIXES A1 gate",
+  "bound": "<= 0.05",
+  "measure": {
+   "kind": "delta_upper",
+   "file": "research/n5/results/q13/long_nll_1.5b_16384_delta.log"
+  }
+ },
+ {
+  "key": "A1 long NLL delta upper 1.5b 32768",
+  "source": "FIXES A1 gate",
+  "bound": "<= 0.05",
+  "measure": {
+   "kind": "delta_upper",
+   "file": "research/n5/results/q13/long_nll_1.5b_32768_delta.log"
+  }
+ },
+ {
+  "key": "A1 TTFT unchanged 3b 8192",
+  "source": "FIXES A1 (prefill untouched)",
+  "unit": "s",
+  "tol": 0.02,
+  "predicted": 13.18,
+  "measure": {
+   "kind": "wlong_ttft",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_dt1f_long8192"
+  }
+ },
+ {
+  "key": "A1 TTFT unchanged 3b 16384",
+  "source": "FIXES A1 (prefill untouched)",
+  "unit": "s",
+  "tol": 0.02,
+  "predicted": 37.345,
+  "measure": {
+   "kind": "wlong_ttft",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_dt1f_long16384"
+  }
+ },
+ {
+  "key": "A1 TTFT unchanged 3b 32000",
+  "source": "FIXES A1 (prefill untouched)",
+  "unit": "s",
+  "tol": 0.02,
+  "predicted": 113.663,
+  "measure": {
+   "kind": "wlong_ttft",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_dt1f_long32000"
+  }
+ },
+ {
+  "key": "A1 long NLL delta upper 3b 16384",
+  "source": "FIXES A1 gate",
+  "bound": "<= 0.05",
+  "measure": {
+   "kind": "delta_upper",
+   "file": "research/n5/results/q13/long_nll_3b_16384_delta.log"
+  }
+ },
+ {
+  "key": "A1 long NLL delta upper 3b 32768",
+  "source": "FIXES A1 gate",
+  "bound": "<= 0.05",
+  "measure": {
+   "kind": "delta_upper",
+   "file": "research/n5/results/q13/long_nll_3b_32768_delta.log"
+  }
+ }
+]

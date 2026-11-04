@@ -1,0 +1,61 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P0] Stage 2’s unnamed “full gate set” — the plan never explicitly makes exact token-by-token greedy equality a release-blocking gate for A1, Track A families, serving flags, or 7B paths, so a statistically acceptable quality result can still ship non-exact decoding (research/n5/FIXES.md:excerpt 53-56, 67-84; rows A1, G76-G81, G91-G94) -> amend every promotion and release step to require deterministic equality against the frozen oracle over declared prompts, lengths, batch modes, and fallback paths before speed or quality gates are considered.
+
+2. [SEVERITY: P1] E14/E15 run after A1/A2 and the merge-validation queue — register lint and order validation cannot protect work already implemented or measured, allowing an unrecorded dependency, missing dispatch prediction, or illegal numerics change to enter the first queue (research/n5/FIXES.md:excerpt 41-46; rows A1, A2, E14, E15) -> move E14 and E15 ahead of A1/A2 and make both preflight blockers for every subsequent queue.
+
+3. [SEVERITY: P1] Stage 0 GPU work precedes G39, D11, and C5 — the first queue can collide with the foreign cron workload and produces evidence before required trace levels, host spans, clocks, and thermals exist, contradicting serialized-GPU and trace requirements (research/n5/FIXES.md:excerpt 9-12, 41-50, 57-64; rows G39, D11, C5) -> pull the minimal G39 preflight and D11/C5 trace envelope into stage 0 before any GPU launch; defer only richer analysis tooling.
+
+4. [SEVERITY: P1] A1 is implemented before “the model” despite the stated model-before-kernel rule — A1 is expressly exempted from the freeze without stating which existing cost/VRAM model predicts it or how a >15% miss blocks promotion, so stage 2 can default a kernel whose governing model is only repaired in stage 3 (research/n5/FIXES.md:excerpt 29-39, 41-43, 53-64; rows A1, D5, E12) -> add an A1-specific prerequisite naming the current prediction, VRAM calculation, dispatch entry, trace, and miss check; if any is absent, move A1 defaulting after D5.
+
+5. [SEVERITY: P1] H3 is declared stage-1 CPU-only while its closure depends on D5 and future hwtune queues — stage 1 can inventory imposed constants but cannot derive or measure them before stage 3+, and the generated test only rejects unclassified constants rather than unresolved imposed ones (research/n5/FIXES.md:excerpt 25, 47-50, 57-66; row H3) -> split H3 explicitly into an inventory gate in stage 1 and a closure gate after D5/hwtune, with release blocked while any in-scope constant remains “imposed.”
+
+6. [SEVERITY: P1] D6 makes H merges optional “top” work — leaving a lower-ranked duplicate untouched directly violates the hard rule “one algorithm one implementation,” even if its performance benefit is too small to justify a queue (research/n5/FIXES.md:excerpt 20-25, 65-66; rows H1, H2) -> keep D6 for ordering, but require every confirmed semantic duplicate to be merged, proven intentionally distinct, or marked out of scope before release; batching must not make compliance optional.
+
+7. [SEVERITY: P1] Track A is “interleaved from stage 1” although D5 and D6 occur in stages 3-4 — families without the four named new kernel features can consume queues before the model ranks them, while the listed exceptions still lack an explicit requirement to wait for D6 (research/n5/FIXES.md:excerpt 57-71; rows D5, D6, G7, G8, G10, G17, G85-G89) -> restrict stage-1 Track A work to CPU-only schemas, converters, oracle tests, and refusals; require all GPU or engine-path work to wait for D5 prediction and D6 ranking.
+
+8. [SEVERITY: P1] G92 determines the usable 4-GB ceiling only in stage 8 — stages 0-7 build, benchmark, and serve configurations against an unresolved memory policy, so earlier measurements can OOM, exercise different fallbacks, or be invalidated when the ceiling changes (research/n5/FIXES.md:excerpt 11-12, 72-84; row G92) -> perform an initial pressure/fallback characterization before the first representative engine queue, freeze an interim ceiling, and reserve stage 8 only for evidence-based revision with explicit invalidation and rerun rules.
+
+9. [SEVERITY: P1] F5 serves draft speculation merely “if it wins” the workload A/B — speed superiority does not establish exact greedy equivalence, bounded VRAM, safe fallback, or compliance with one-algorithm/one-implementation, and deleting it “with its evidence” risks losing required audit records (research/n5/FIXES.md:excerpt 17-18, 72-76; row F5/dispatch F9) -> define “wins” as passing exact equality, VRAM, trace, prediction-miss, fallback, and speed gates; delete only implementation code on failure while retaining dispatch evidence and the decision record.
+
+10. [SEVERITY: P2] D8’s split and D9’s noise floor are measured in stage 0 before D11/C5 instrumentation and then formalized in stage 3 — later tracing, clock, thermal, and engine changes can alter both quantities, making the piggyback measurements stale or causing an unavoidable duplicate queue (research/n5/FIXES.md:excerpt 43, 49, 57-64; rows D8, D9, D11, C5) -> label stage-0 results provisional and non-decisional, or install the final measurement envelope first; state precisely which later changes force remeasurement.
+
+11. [SEVERITY: P2] F1 amends the recipe gate in the documentation batch after A1/A2 work begins — any recipe-changing result collected before the A+B+C definition, CI method, and frozen thresholds are checked in can be re-judged post hoc (research/n5/FIXES.md:excerpt 5-7, 41-46; rows F1, G49, G56-G64) -> move the dated GATES.md amendment ahead of all affected measurements and freeze the dataset versions, CI computation, thresholds, and re-judgment procedure before observing new results.
+
+12. [SEVERITY: P2] F3 chooses a “held-out” replacement partly by agreement with set C after C already participates in recipe decisions — selecting on agreement with an evaluation set leaks that set into benchmark choice and does not itself verify contamination control or independence (research/n5/FIXES.md:excerpt 13-14, 77-80; rows F3, G54) -> pre-register candidate datasets and acceptance statistics, use a separate calibration slice for agreement, and keep the eventual held-out set unopened until the selection rule is frozen.
+
+13. [SEVERITY: P2] Queue batching is asserted but not represented as an executable queue manifest — “next 3B queue,” “planned queue,” and stage lists do not show model-load sharing, fail-fast order, prerequisites, or invalidation fan-out, so G5 and hwtune measurements can be stranded or repeated (research/n5/FIXES.md:excerpt 31, 50, 65-84; rows G5, H3, C4, G91-G94) -> add per-stage queue manifests listing every run, shared setup, dependency, fail-fast sequence, predicted duration/VRAM, and the exact changes that invalidate each result.
+
+14. [SEVERITY: P2] Full-register placement is claimed validated from an excerpt with no dependency ledger — rows G102-G110 are merely deferred and the cited A/B/C/D/E/G/H register is not mapped to prerequisites, so the plan itself cannot verify that every row is scheduled only after what it consumes exists (research/n5/FIXES.md:excerpt 47-86; rows E14, E15, G102-G110) -> make E14 generate and validate a complete row-to-stage dependency table from the full register, rejecting missing rows, forward dependencies, unscheduled mandatory rows, and queue consumers without named producers.
+
+== Verdicts (Claude, 2026-11-04; Codex saw the plan excerpt only, not the code) ==
+1  P0 -> accepted as a clarification, not a defect: exactness is a standing rule, but the Order did not name it per
+      promotion. Added: every promotion requires speculative == plain greedy, deterministic replay, and the byte-identical
+      release gate against the current reference. A tier-2 / 3 change makes a new reference only through its gates (r2).
+2  P1 -> moot: E14 is done (tests/test_fixes_register.py) and E15 is this review, both before the merge-validation
+      queue. A1's own gates passed before them (pred_check q13: 16 / 16).
+3  P1 -> mostly moot: queue 14 already has the G39 preflight (waits for a foreign GPU process) and logs the load
+      average; run.py records thermals and clocks. The rest is #10.
+4  P1 -> refuted from the code: A1 has its prediction (FIXES A1), VRAM calculation (0.70 / 0.93 MB), dispatch entry
+      (attn.fp16.dt1), trace (queue 14 D8 profiles) and miss check (q13: all six within 4%). Stage 2 now names them as
+      prerequisites, including queue 14's pred_check.
+5  P1 -> accepted: H3 is split into an inventory gate (stage 1) and a closure gate (after D5 / hwtune); no release
+      while an in-scope constant stays "imposed".
+6  P1 -> accepted: every confirmed duplicate is merged, shown intentionally distinct (with the reason), or ruled out
+      of scope before release; D6 only orders them.
+7  P1 -> accepted in part: Track A stays CPU-only (schemas, converters, oracle, refusals) in stages 1-2. Its GPU
+      validation (A2 sm_75 lane, A4 checkpoints) is a gate, not an optimisation, so from stage 3 it rides on planned
+      queues; engine-path features wait for D5.
+8  P1 -> refuted: an interim ceiling exists and is measured (the 3,400 MiB cap policy, x5 PLAN:1958-1985; run.py
+      records over_cap per run). G92 only asks whether to add a higher optional profile.
+9  P1 -> accepted: "wins" means exact (spec == plain), within the VRAM model, traced, no prediction miss, a safe
+      fallback, then faster. On a loss only the code is deleted; the dispatch entry, logs and decision stay.
+10 P2 -> accepted: stage-0 D8 / D9 results are provisional. They are re-measured when the D11 / C5 envelope or an
+      engine change on the measured path alters timing.
+11 P2 -> accepted: the GATES.md amendment (F1) is checked in, with frozen datasets, CI method and thresholds, before
+      any recipe-change measurement. A1 is not a recipe change; it was judged under frozen G5 (set C, 500 items).
+12 P2 -> accepted: F3's candidates and acceptance statistics are pre-registered; agreement uses a separate
+      calibration slice; the held-out set stays unopened until the rule is frozen.
+13 P2 -> accepted lightly: each queue script's header is its manifest, and gains an "invalidated by" line. The
+      predictions file lists its predictions.
+14 P2 -> deferred as E17: a row-to-stage dependency table in E14's lint.

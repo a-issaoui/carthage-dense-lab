@@ -10,6 +10,7 @@ Exit 0 both pass, 1 exactness fails, 2 only the needle fails. Needs the GPU; run
   python3 research/n1/long_gates.py CBIN SIDECAR NATIVE_LEN TOKENIZER_DIR OUT.txt
 """
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -71,8 +72,17 @@ def needle(e, tok, hay, n, depth, key, log):
     ids = hay[:at] + note + hay[at:body] + ask
     text = tok.decode(gen(e, ids, 8, lookup=0))
     found = str(key) in text
-    log(f"  needle {len(ids):>6} depth {depth:.0%}: {'found' if found else 'MISSED'} {text!r}")
-    return found
+    # N5 G46: the gate stays strict (comparable with every earlier run); a digit-grouped answer ("70,000" for 70000)
+    # is also reported, as a separate normalised score
+    norm = str(key) in normalise_number(text)
+    log(f"  needle {len(ids):>6} depth {depth:.0%}: {'found' if found else 'found (normalised)' if norm else 'MISSED'} "
+        f"{text!r}")
+    return found, norm
+
+
+def normalise_number(text):
+    """Thousands separators between digit groups removed: '70,000' and '70 000' -> '70000'."""
+    return re.sub(r"(?<=\d)[,\s](?=\d{3}(?!\d))", "", text)
 
 
 def main(cbin, sidecar, native, tok_dir, out_path):
@@ -102,9 +112,10 @@ def main(cbin, sidecar, native, tok_dir, out_path):
         ran = all(p > 0 for p in code_passes)
         log(f"(1) exactness: {'PASS' if exact and ran else 'FAIL'} (all speculative runs == plain: {exact}; lookup "
             f"passes on the code prompts {code_passes})")
-        found = sum(needle(e, tok, wt2, n, d, 70000 + 1237 * i, log)
-                    for i, (n, d) in enumerate((n, d) for n in LENGTHS for d in (0.1, 0.5, 0.9)))
-        log(f"(2) needle: {found} / 6 -> {'PASS' if found >= 5 else 'FAIL'}")
+        res = [needle(e, tok, wt2, n, d, 70000 + 1237 * i, log)
+               for i, (n, d) in enumerate((n, d) for n in LENGTHS for d in (0.1, 0.5, 0.9))]
+        found, norm = sum(f for f, _ in res), sum(n_ for _, n_ in res)
+        log(f"(2) needle: {found} / 6 -> {'PASS' if found >= 5 else 'FAIL'} (normalised numbers: {norm} / 6)")
     finally:
         e.close()
     open(out_path, "w").write("\n".join(lines) + "\n")
