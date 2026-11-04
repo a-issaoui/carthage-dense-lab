@@ -1121,7 +1121,7 @@
    "engine_predicate": "dt1f_ && dt1_ && kv1_ && att_qfuse_ && S == 1 && L.o.k == NH * D && (oq_done = dt1f_ran = launch_decode_attention_dt1_quant(q_, kc_[li], vc_[li], nullptr, nullptr, ..., cfg_.hadamard, false, false, long_rows_ ? dt1_parts_long_ : dt1_parts_short_, dt1_scr_, dt1_cnt_, st_)); scratch allocated if dt1_ && (kv8_ || (dt1f_ && kv1_ && !mla)) (engine_load.cu); refused -> one notice (refused CARTHAGE_DT1F, bit 128) and the FP16 chain below",
    "launcher": "kernels/carthage_decode_tiled.cu launch_decode_attention_dt1_quant (k8 = v8 = false)",
    "launcher_predicate": "M != 1 || D != DT_D (128) || window > 0 || softcap > 0.f || !scr || !cnt || P < 1 || KVH < 1 || H % KVH; G not in {1, 2, 4, 6, 7, 8}",
-   "kernel": "decode_tiled_quant_kernel<G, K8 = false, V8 = false, ROT>, grid (KVH * P, 1), 256 threads; P = dt1_parts_short_ = max(1, SMs / (2 KVH)) below pos 1024, dt1_parts_long_ = min(32, max(1, bps) * SMs / KVH) from it, bps = dt1_blocks_per_sm(..., false, false) = 1 at 12/2 and 16/2 on the GTX 1650 -> P 3 / 7 (research/n5/results/q12)",
+   "kernel": "decode_tiled_quant_kernel<G, K8 = false, V8 = false, ROT>, grid (KVH * GQ / GB' * P, 1) with GQ = H / KVH and GB' = GB, or GQ when GB = 0 (A14: GB query heads per block, byte-identical for every GB; the engine launches GB = dt1_gb_short_ below pos 1024, the whole group from it), 256 threads; P = dt1_parts_short_ = max(1, SMs / (2 KVH)) below pos 1024, dt1_parts_long_ = min(32, max(1, bps) * SMs / KVH) from it, bps = dt1_blocks_per_sm(..., false, false) = 1 at 12/2 and 16/2 on the GTX 1650 -> P 3 / 7 (research/n5/results/q12)",
    "knob": {
     "env": "CARTHAGE_DT1F (and CARTHAGE_DT1)",
     "default": "0"
@@ -1136,7 +1136,7 @@
     "qwen2.5-3b": "not_taken (opt-in CARTHAGE_DT1F=1)",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
-   "notes": "N5 A1 (research/n5/FIXES.md). Opt-in until its gates pass. Kernel times [measured, queue 12, research/n5/results/q12]: 32k 227 / 266 us per layer vs AS1 609 / 798 (12/2 / 16/2), 2.7x / 3.0x; 8k 74 / 84 vs 148 / 190. First in the FP16 chain, so it also takes precedence over the opt-in O19 / X5 VATT.",
+   "notes": "N5 A1 (research/n5/FIXES.md). Opt-in until its gates pass. Kernel times [measured, queue 12, research/n5/results/q12]: 32k 227 / 266 us per layer vs AS1 609 / 798 (12/2 / 16/2), 2.7x / 3.0x; 8k 74 / 84 vs 148 / 190. First in the FP16 chain, so it also takes precedence over the opt-in O19 / X5 VATT. A14 (2026-11-04): below pos 1024 the FP16 path takes the measured short-class launch (engine_load.cu kDt1fShort, queue 17's bench: 12 / 2 -> 2 heads per block, at most 2 parts, one per 7 tiles; 16 / 2 -> 4, 3, 2); the parts follow the row's own position in-kernel (P = min(cap, ceil(tiles / TPP))), so DT1R rows stay bit-identical to the one-row launch (test_dt1_ref rows_vs_one). Changes the summation order of the short class vs A1's P = 3: its quality gates are queue 18's.",
    "domain": "attention",
    "anchors": [
     {
@@ -1205,7 +1205,7 @@
     "qwen2.5-3b": "not_taken (opt-in CARTHAGE_DT1F=1)",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
-   "notes": "N5 A2. Same predicate as attn.fp16.dt1 except S, ahead of PA2 / PA1 (which refuse M <= 16) and of X5 VATT / decode_kv1, so with CARTHAGE_DT1F=1 every 1-16-row decode pass is DT1 / DT1R and speculation stays exact. Passes of more than 16 rows (batches) keep decode_kv1, which is byte-identical to kv1_quant, not to DT1: batch-invariance above 16 rows is not kept (as on KV8).",
+   "notes": "N5 A2. Same predicate as attn.fp16.dt1 except S, ahead of PA2 / PA1 (which refuse M <= 16) and of X5 VATT / decode_kv1, so with CARTHAGE_DT1F=1 every 1-16-row decode pass is DT1 / DT1R and speculation stays exact. Passes of more than 16 rows (batches) keep decode_kv1, which is byte-identical to kv1_quant, not to DT1: batch-invariance above 16 rows is not kept (as on KV8). A14 (2026-11-04): below pos 1024 the FP16 path takes the measured short-class launch (engine_load.cu kDt1fShort, queue 17's bench: 12 / 2 -> 2 heads per block, at most 2 parts, one per 7 tiles; 16 / 2 -> 4, 3, 2); the parts follow the row's own position in-kernel (P = min(cap, ceil(tiles / TPP))), so DT1R rows stay bit-identical to the one-row launch (test_dt1_ref rows_vs_one). Changes the summation order of the short class vs A1's P = 3: its quality gates are queue 18's.",
    "domain": "attention",
    "anchors": [
     {
@@ -1214,7 +1214,7 @@
     },
     {
      "file": "native/engine_forward.cu",
-     "text": "cfg_.hadamard, false, false, dt1_parts_short_, dt1_parts_long_"
+     "text": "cfg_.hadamard, false, false, dt1f_parts_short_, dt1_parts_long_"
     },
     {
      "file": "native/engine_forward.cu",
@@ -1308,7 +1308,7 @@
    "engine_predicate": "kv8_ && dt1_ && att_qfuse_ && S == 1 && L.o.k == NH * D && (oq_done = launch_decode_attention_dt1_quant(..., cfg_.hadamard, !kv8v_, true, long_rows_ ? dt1_parts_long_ : dt1_parts_short_, dt1_scr_, dt1_cnt_, st_))",
    "launcher": "kernels/carthage_decode_tiled.cu:377 launch_decode_attention_dt1_quant",
    "launcher_predicate": "M != 1 || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || P < 1 || KVH < 1 || H % KVH; (k8 && !ksc) || (v8 && !vsc) || (k8 && !v8); switch (H / KVH) instantiates G 1, 2, 4, 6, 7, 8 only",
-   "kernel": "decode_tiled_quant_kernel<G, K8 = !kv8v_, V8 = true, ROT>, grid (KVH * P, 1); P = dt1_parts_short_ = max(1, SMs / (2 KVH)) below pos 1024, dt1_parts_long_ = min(32, max(1, max(1, bps) * SMs / KVH)) from it (engine_load.cu:727-730)",
+   "kernel": "decode_tiled_quant_kernel<G, K8 = !kv8v_, V8 = true, ROT>, grid (KVH * GQ / GB' * P, 1) with GQ = H / KVH and GB' = GB, or GQ when GB = 0 (A14: GB query heads per block, byte-identical for every GB; the engine launches GB = dt1_gb_short_ below pos 1024, the whole group from it); P = dt1_parts_short_ = max(1, SMs / (2 KVH)) below pos 1024, dt1_parts_long_ = min(32, max(1, max(1, bps) * SMs / KVH)) from it (engine_load.cu:727-730)",
    "knob": {
     "env": "CARTHAGE_DT1",
     "default": "1"

@@ -754,8 +754,29 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         const int bps = kv8_ ? dt1_blocks_per_sm(cfg_.heads, cfg_.kv_heads, cfg_.hadamard, !kv8v_, true)
                              : dt1_blocks_per_sm(cfg_.heads, cfg_.kv_heads, cfg_.hadamard, false, false);  // FP16 (A1)
         dt1_parts_long_ = std::min(32, std::max(1, std::max(1, bps) * sms / cfg_.kv_heads));
+        // N5 A14: the FP16 short class (DT1F). Measured, not derived (D17: the linear cost model misses by a median 16%):
+        // research/n5/results/q17/dt1_bench_*.log, test_dt1_ref bench, kernel alone, positions 64 - 896. Each row is the
+        // launch with the least time summed over those positions; both beat the production kernel's (12 / 2: 101.3 vs
+        // 100.0 us, within 1.3%; 16 / 2: 113.5 vs 138.4). A GPU or shape not listed keeps today's launch (H22: hwtune).
+        dt1f_parts_short_ = dt1_parts_short_;
+        if (dt1f_ && kv1_ && !kv8_) {
+            cudaDeviceProp pr{};
+            CK(cudaGetDeviceProperties(&pr, dev));
+            static const struct { int major, minor, sms, heads, kv_heads, gb, parts, tpp; } kDt1fShort[] = {
+                {7, 5, 14, 12, 2, 2, 2, 7},  // Qwen2.5-1.5B on the GTX 1650: 2 heads / block, P = 1 up to 384, 2 from 512
+                {7, 5, 14, 16, 2, 4, 3, 2},  // Qwen2.5-3B: 4 heads / block, P = 1 / 2 / 3 at 64-192 / 256 / 384-896
+            };
+            for (const auto& r : kDt1fShort)
+                if (r.major == pr.major && r.minor == pr.minor && r.sms == sms && r.heads == cfg_.heads &&
+                    r.kv_heads == cfg_.kv_heads) {
+                    dt1_gb_short_ = r.gb;
+                    dt1f_parts_short_ = r.parts;
+                    dt1f_tpp_short_ = r.tpp;
+                }
+        }
         // DT1R_MAX_ROWS rows: the multi-row DT1 (row r at offset r); the one-row launch uses row 0
-        al((void**)&dt1_scr_, (size_t)DT1R_MAX_ROWS * dt1_scratch_floats(cfg_.heads, std::max(dt1_parts_short_, dt1_parts_long_)) * 4);
+        al((void**)&dt1_scr_, (size_t)DT1R_MAX_ROWS *
+                                  dt1_scratch_floats(cfg_.heads, std::max({dt1_parts_short_, dt1f_parts_short_, dt1_parts_long_})) * 4);
         // tickets: KVH per row for DT1R; up to H for one row split over blocks (A14: KVH x G / GB)
         const size_t ncnt = std::max((size_t)DT1R_MAX_ROWS * cfg_.kv_heads, (size_t)cfg_.heads);
         al((void**)&dt1_cnt_, ncnt * 4);
