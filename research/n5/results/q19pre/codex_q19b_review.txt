@@ -1,0 +1,9 @@
+Codex review round 1 of research/n5/gpu_queue19b.sh (staged, 2026-11-04 ~22:50), 8 findings, all P1. Verdicts:
+1. synccheck starts after a failed racecheck without a guard -> ACCEPTED: stop after racecheck when st != 0.
+2. san continues to llscore when idle() fails after tfscore -> ACCEPTED: return failure at once.
+3. gpu_probe has no timeout, idle() can hang -> ACCEPTED: timeout 60 per probe, a failure counts as busy.
+4. empty score streams hash equal, a failed kept half could pass -> ACCEPTED: require >= 1 record and equal counts.
+5. summaries counted in aggregate, a truncated half could pass on the other's two -> ACCEPTED: clean1() per file, exactly one zero summary each.
+6. no idle check / stop after a failed release gate -> ACCEPTED.
+7. EC1 timeout outside the lock (it takes the lock itself through a child) -> ACCEPTED: $L timeout, idle after.
+8. the preflight's reports/ exclusion lets tracked report edits pass -> REFUTED: by design, as in queues 13-19 (the release gate writes reports/release/check-*.json during the queue; results and reports are the queue's outputs).
