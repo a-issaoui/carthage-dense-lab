@@ -9,7 +9,7 @@ import token_split  # noqa: E402
 
 CSV = """Processing [x.sqlite] with [cuda_gpu_kern_sum.py]...
 Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name
-50.0,6000000,28,214285.7,214000,210000,220000,2142.9,"void decode_tiled_quant_kernel<6, false, false, true>(const __half *, int)"
+50.0,6000000,28,214285.7,214000,210000,220000,2142.9,"void <unnamed>::decode_tiled_quant_kernel<6, false, false, true>(const __half *, int)"
 40.0,4800000,56,85714.3,85000,80000,90000,4285.7,"void qgemv2_resnorm_quant_kernel<(bool)1>(const int *)"
 10.0,200000,1,200000.0,200000,200000,200000,0.0,"void qgemv2_head_argmax_kernel(const int *)"
 """

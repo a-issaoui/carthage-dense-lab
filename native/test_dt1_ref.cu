@@ -115,8 +115,9 @@ static int bench(int H, int KVH) {
     std::vector<int> Ts;
     if (tl) for (const char* p = tl; *p;) { Ts.push_back(atoi(p)); while (*p && *p != ',') ++p; if (*p) ++p; }
     else Ts = {1024, 2048, 4096};
-    if (Ts.empty() || *std::min_element(Ts.begin(), Ts.end()) <= 0) {  // N5 E10: an empty list made max_element UB
-        fprintf(stderr, "DT1_BENCH_T must be a comma list of positive contexts (got \"%s\")\n", tl ? tl : "");
+    if (Ts.empty() || *std::min_element(Ts.begin(), Ts.end()) <= 0 ||
+        *std::max_element(Ts.begin(), Ts.end()) > (1 << 20)) {  // N5 E10: empty -> UB; Codex c2 #4: max + 8 overflowed
+        fprintf(stderr, "DT1_BENCH_T must be a comma list of positive contexts up to 1048576 (got \"%s\")\n", tl ? tl : "");
         return 2;
     }
     const int TB = std::max(Tmax, *std::max_element(Ts.begin(), Ts.end()) + 8);  // the cache covers every context asked

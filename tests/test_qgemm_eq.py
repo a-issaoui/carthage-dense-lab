@@ -12,7 +12,8 @@ EXE = ROOT / "build/test_qgemm_eq"
 
 def run(**env):
     assert EXE.exists(), f"missing {EXE}"  # fail, not skip (ROADMAP V7)
-    r = subprocess.run([str(EXE)], env={**os.environ, **env}, capture_output=True, text=True, timeout=600)
+    base = {k: v for k, v in os.environ.items() if not k.startswith("CARTHAGE_QGEMM")}  # Codex c3 #9
+    r = subprocess.run([str(EXE)], env={**base, **env}, capture_output=True, text=True, timeout=600)
     assert r.returncode == 0, r.stdout + r.stderr
     lines = r.stdout.splitlines()
     assert lines[-1] == "108 cases", lines[-1]
