@@ -1,0 +1,85 @@
+{
+ "context": 128,
+ "tokens": 64,
+ "wall_ms": 6.038272,
+ "attn_ms": 0.380405109375,
+ "rest_ms": 5.52472740625,
+ "gap_ms": 0.13313948437499956,
+ "attention_kernels": [
+  "decode_tiled_quant_kernel"
+ ],
+ "kernels": {
+  "add_rms_norm_quant_ilv_kernel": {
+   "ms_per_token": 0.187109375,
+   "per_token": 56.0,
+   "cv": 0.03687888198757764
+  },
+  "argmax_final_kernel": {
+   "ms_per_token": 0.0019185,
+   "per_token": 1.0,
+   "cv": 0.030805316653635655
+  },
+  "argmax_partial_kernel": {
+   "ms_per_token": 0.010148984375,
+   "per_token": 1.0,
+   "cv": 0.00902551975564095
+  },
+  "decode_tiled_quant_kernel": {
+   "ms_per_token": 0.380405109375,
+   "per_token": 28.0,
+   "cv": 0.018254219448104285
+  },
+  "embed_w8_kernel": {
+   "ms_per_token": 0.0047175,
+   "per_token": 1.0,
+   "cv": 0.034361420243773186
+  },
+  "qgemv2_kernel": {
+   "ms_per_token": 2.30398334375,
+   "per_token": 57.0,
+   "cv": 0.6285558295174357
+  },
+  "qgemv2_pair_kernel": {
+   "ms_per_token": 2.469188984375,
+   "per_token": 28.0,
+   "cv": 0.00504505853016319
+  },
+  "qgemv2_tri_kernel": {
+   "ms_per_token": 0.401553796875,
+   "per_token": 28.0,
+   "cv": 0.015403174071904722
+  },
+  "rms_norm_quant_kernel": {
+   "ms_per_token": 0.004619484375,
+   "per_token": 1.0,
+   "cv": 0.015521160298733629
+  },
+  "rope_kv_kv1_kernel": {
+   "ms_per_token": 0.068616953125,
+   "per_token": 28.0,
+   "cv": 0.017873173916591854
+  },
+  "silu_mul_quant_kernel": {
+   "ms_per_token": 0.072870484375,
+   "per_token": 28.0,
+   "cv": 0.023400576368876082
+  }
+ },
+ "nonattn_ms": 5.657866890625,
+ "api": {
+  "cuCtxSynchronize": 0.015625,
+  "cuKernelGetName": 2.0,
+  "cuProfilerStart": 0.015625,
+  "cudaDeviceSynchronize": 0.015625,
+  "cudaEventRecord": 1.0,
+  "cudaEventSynchronize": 1.0,
+  "cudaGraphLaunch": 1.0,
+  "cudaLaunchKernel": 2.0,
+  "cudaMemcpy2DAsync": 1.0,
+  "cudaMemcpyAsync": 1.0,
+  "cudaStreamSynchronize": 1.0
+ },
+ "alloc_calls": 0,
+ "graph_launches_per_token": 1.0,
+ "attn_us_per_layer": 13.585896763392856
+}

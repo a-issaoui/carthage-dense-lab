@@ -197,6 +197,9 @@ class Engine {
     // Tier 2 like KV8 itself; active whenever kv8_ is set (KV8 or KV8V, so the shipped 0.6B with KV8V=auto runs it)
     // and, with CARTHAGE_DT1F=1, on the FP16 cache; =0 -> decode_attention_kv8_quant (N5 G58).
     int dt1_parts_short_ = 1, dt1_parts_long_ = 8;
+    // N5 A14: query heads per block of the FP16 one-row launch below O19_MIN_POS (0 = the whole GQA group). Every
+    // value gives byte-identical results; set at load from queue 17's bench (until then 0, today's launch)
+    int dt1_gb_short_ = 0;
     bool dt1_ = env_flag("CARTHAGE_DT1", true);
     // N5 A1 / A2: DT1 / DT1R on the FP16 KV1 cache too (K8 = V8 = false): every one-row decode and 2 - DT1R_MAX_ROWS
     // decode rows, ahead of the FP16 chain so verify rows stay bit-identical to plain decode. Tier 2 (reassociation vs

@@ -1,0 +1,13 @@
+POWER: tuned=m3-balanced EPP=performance (run: /usr/bin/python3 tools/bench_prefill.py /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin --variant def:CARTHAGE_PA2=1 --variant def_aa:CARTHAGE_PA2=1 --lengths 128,256,512,1024,2048,4096 --ru)
+{"round": 0, "variant": "def", "prefill_ms": {"128": 63.434, "256": 124.4238, "512": 243.7312, "1024": 512.3415, "2048": 1131.9529, "4096": 2683.1869}}
+{"round": 0, "variant": "def_aa", "prefill_ms": {"128": 63.5589, "256": 124.364, "512": 243.1307, "1024": 513.817, "2048": 1132.6231, "4096": 2685.1256}}
+{"round": 1, "variant": "def", "prefill_ms": {"128": 63.5824, "256": 124.469, "512": 243.9148, "1024": 513.4467, "2048": 1132.8043, "4096": 2686.816}}
+{"round": 1, "variant": "def_aa", "prefill_ms": {"128": 63.5184, "256": 124.6221, "512": 244.48, "1024": 514.4637, "2048": 1135.0532, "4096": 2690.3923}}
+{"round": 2, "variant": "def_aa", "prefill_ms": {"128": 64.1383, "256": 124.7761, "512": 246.4331, "1024": 517.319, "2048": 1138.4842, "4096": 2697.9961}}
+{"round": 2, "variant": "def", "prefill_ms": {"128": 64.0451, "256": 125.0891, "512": 245.969, "1024": 516.9839, "2048": 1137.9521, "4096": 2698.0042}}
+S=  128  def      63.6 ms  def_aa      63.6 ms  | def_aa/def time x1.0015 CI [0.9990, 1.0020]
+S=  256  def     124.5 ms  def_aa     124.6 ms  | def_aa/def time x0.9995 CI [0.9975, 1.0012]
+S=  512  def     243.9 ms  def_aa     244.5 ms  | def_aa/def time x1.0019 CI [0.9975, 1.0023]
+S= 1024  def     513.4 ms  def_aa     514.5 ms  | def_aa/def time x1.0020 CI [1.0006, 1.0029]
+S= 2048  def    1132.8 ms  def_aa    1135.1 ms  | def_aa/def time x1.0006 CI [1.0005, 1.0020]
+S= 4096  def    2686.8 ms  def_aa    2690.4 ms  | def_aa/def time x1.0007 CI [1.0000, 1.0013]

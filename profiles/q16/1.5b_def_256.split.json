@@ -1,0 +1,84 @@
+{
+ "context": 256,
+ "tokens": 64,
+ "wall_ms": 5.906355,
+ "attn_ms": 0.26663975,
+ "rest_ms": 5.518911765625,
+ "gap_ms": 0.12080348437499921,
+ "attention_kernels": [
+  "decode_attention_kv1_quant_kernel"
+ ],
+ "kernels": {
+  "add_rms_norm_quant_ilv_kernel": {
+   "ms_per_token": 0.185969859375,
+   "per_token": 56.0,
+   "cv": 0.019288547049633457
+  },
+  "argmax_final_kernel": {
+   "ms_per_token": 0.0019235,
+   "per_token": 1.0,
+   "cv": 0.02375877306992462
+  },
+  "argmax_partial_kernel": {
+   "ms_per_token": 0.010103984375,
+   "per_token": 1.0,
+   "cv": 0.00922406967537609
+  },
+  "decode_attention_kv1_quant_kernel": {
+   "ms_per_token": 0.26663975,
+   "per_token": 28.0,
+   "cv": 0.03314151300037804
+  },
+  "embed_w8_kernel": {
+   "ms_per_token": 0.0047115,
+   "per_token": 1.0,
+   "cv": 0.03230393717499735
+  },
+  "qgemv2_kernel": {
+   "ms_per_token": 2.30027040625,
+   "per_token": 57.0,
+   "cv": 0.6344977826737846
+  },
+  "qgemv2_pair_kernel": {
+   "ms_per_token": 2.467593421875,
+   "per_token": 28.0,
+   "cv": 0.004723794740168595
+  },
+  "qgemv2_tri_kernel": {
+   "ms_per_token": 0.40173715625,
+   "per_token": 28.0,
+   "cv": 0.015270633825394835
+  },
+  "rms_norm_quant_kernel": {
+   "ms_per_token": 0.004609484375,
+   "per_token": 1.0,
+   "cv": 0.019112702028419568
+  },
+  "rope_kv_kv1_kernel": {
+   "ms_per_token": 0.06923296875,
+   "per_token": 28.0,
+   "cv": 0.028431610450537895
+  },
+  "silu_mul_quant_kernel": {
+   "ms_per_token": 0.072759484375,
+   "per_token": 28.0,
+   "cv": 0.028977141537751095
+  }
+ },
+ "nonattn_ms": 5.639715249999999,
+ "api": {
+  "cuKernelGetName": 2.0,
+  "cuProfilerStart": 0.015625,
+  "cudaDeviceSynchronize": 0.015625,
+  "cudaEventRecord": 1.0,
+  "cudaEventSynchronize": 1.0,
+  "cudaGraphLaunch": 1.0,
+  "cudaLaunchKernel": 2.0,
+  "cudaMemcpy2DAsync": 1.0,
+  "cudaMemcpyAsync": 1.0,
+  "cudaStreamSynchronize": 1.0
+ },
+ "alloc_calls": 0,
+ "graph_launches_per_token": 1.0,
+ "attn_us_per_layer": 9.522848214285714
+}

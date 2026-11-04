@@ -756,8 +756,10 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         dt1_parts_long_ = std::min(32, std::max(1, std::max(1, bps) * sms / cfg_.kv_heads));
         // DT1R_MAX_ROWS rows: the multi-row DT1 (row r at offset r); the one-row launch uses row 0
         al((void**)&dt1_scr_, (size_t)DT1R_MAX_ROWS * dt1_scratch_floats(cfg_.heads, std::max(dt1_parts_short_, dt1_parts_long_)) * 4);
-        al((void**)&dt1_cnt_, (size_t)DT1R_MAX_ROWS * cfg_.kv_heads * 4);
-        CK(cudaMemset(dt1_cnt_, 0, (size_t)DT1R_MAX_ROWS * cfg_.kv_heads * 4));
+        // tickets: KVH per row for DT1R; up to H for one row split over blocks (A14: KVH x G / GB)
+        const size_t ncnt = std::max((size_t)DT1R_MAX_ROWS * cfg_.kv_heads, (size_t)cfg_.heads);
+        al((void**)&dt1_cnt_, ncnt * 4);
+        CK(cudaMemset(dt1_cnt_, 0, ncnt * 4));
         CK(cudaDeviceSynchronize());
     }
     if (head_argmax_) {
