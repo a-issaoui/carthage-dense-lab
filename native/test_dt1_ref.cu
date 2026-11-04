@@ -167,7 +167,9 @@ static int bench(int H, int KVH) {
         const float tp = time([&] { launch_decode_attention_kv1_quant(dq, dk, dv, ds, dp, o, a, xs, as, 1, H, KVH, TB, D, sc, 0, 0.f, true, 0); });
         const float ta = time([&] { launch_decode_attention_as1_quant(dq, dk, dv, ds, dp, o, a, xs, as, 1, H, KVH, TB, D, sc, 0, 0.f, true, 2, scr, cnt, 0); });
         printf("T %d  prod %.1f us  as1 %.1f us", T, tp, ta);
-        for (int P : {2, 4, 6, 7, 8, 12, 14, 16, 21, 24, 28, 32}) {  // 7 / 14 / 21 / 28: whole waves of KVH 2 on 14 SMs
+        // 1 / 3 / 5: the short class (N5 D13: P = 1 needs no merge, 3 is today's dt1_parts_short_ for KVH 2 on 14 SMs);
+        // 7 / 14 / 21 / 28: whole waves of KVH 2 on 14 SMs
+        for (int P : {1, 2, 3, 4, 5, 6, 7, 8, 12, 14, 16, 21, 24, 28, 32}) {
             if (!pon(P)) continue;
             const float t = time([&] { launch_decode_attention_dt1_quant(dq, dk, dv, nullptr, nullptr, ds, dp, o, a, xs, as, 1, H, KVH, TB, D, sc, 0, 0.f, true, false, false, P, scr, cnt, 0); });
             printf("  dt1/P%d %.1f", P, t);

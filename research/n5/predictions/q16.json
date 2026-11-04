@@ -1,0 +1,418 @@
+[
+ {
+  "key": "D5 long fit extrapolated: 1.5b DT1F wall at 1024",
+  "unit": "ms",
+  "source": "q14 DT1F profiles 8k / 16k / 32k, cost model (E23-fixed) [calc]",
+  "predicted": 6.457,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/1.5b_dt1f_1024.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool ncu --mode decodeprof --context 1024 --kernel regex:decode_.*"
+ },
+ {
+  "key": "D5 long fit extrapolated: 1.5b DT1F wall at 2048",
+  "unit": "ms",
+  "source": "q14 DT1F profiles 8k / 16k / 32k, cost model (E23-fixed) [calc]",
+  "predicted": 6.6533,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/1.5b_dt1f_2048.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool ncu --mode decodeprof --context 2048 --kernel regex:decode_.*"
+ },
+ {
+  "key": "D5 long fit extrapolated: 1.5b DT1F wall at 4096",
+  "unit": "ms",
+  "source": "q14 DT1F profiles 8k / 16k / 32k, cost model (E23-fixed) [calc]",
+  "predicted": 7.046,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/1.5b_dt1f_4096.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool ncu --mode decodeprof --context 4096 --kernel regex:decode_.*"
+ },
+ {
+  "key": "reproduces q14 (same kernels, rebuilt engine): 1.5b DT1F wall at 16384",
+  "unit": "ms",
+  "source": "q14 measured [measured]",
+  "predicted": 9.3771,
+  "tol": 0.01,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/1.5b_dt1f_16384.split.json",
+   "key": "wall_ms"
+  }
+ },
+ {
+  "key": "reproduces q14 (same kernels, rebuilt engine): 1.5b DT1F wall at 32000",
+  "unit": "ms",
+  "source": "q14 measured [measured]",
+  "predicted": 12.4102,
+  "tol": 0.01,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/1.5b_dt1f_32000.split.json",
+   "key": "wall_ms"
+  }
+ },
+ {
+  "key": "D8 constant: 1.5b def non-attention at 128",
+  "unit": "ms",
+  "source": "q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here",
+  "predicted": 5.7839,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/1.5b_def_128.split.json",
+   "key": "nonattn_ms"
+  }
+ },
+ {
+  "key": "D8 constant: 1.5b def non-attention at 1024",
+  "unit": "ms",
+  "source": "q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here",
+  "predicted": 5.7839,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/1.5b_def_1024.split.json",
+   "key": "nonattn_ms"
+  }
+ },
+ {
+  "key": "D8 constant: 1.5b def non-attention at 32000",
+  "unit": "ms",
+  "source": "q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here",
+  "predicted": 5.7839,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/1.5b_def_32000.split.json",
+   "key": "nonattn_ms"
+  }
+ },
+ {
+  "key": "D9 exact: 1.5b def graph_launches_per_token at 128",
+  "source": "D9 [exact]",
+  "predicted": 1.0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/1.5b_def_128.split.json",
+   "key": "graph_launches_per_token"
+  }
+ },
+ {
+  "key": "D9 exact: 1.5b def alloc_calls at 128",
+  "source": "D9 [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/1.5b_def_128.split.json",
+   "key": "alloc_calls"
+  }
+ },
+ {
+  "key": "D8 constant: 1.5b dt1f non-attention at 128",
+  "unit": "ms",
+  "source": "q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here",
+  "predicted": 5.7839,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/1.5b_dt1f_128.split.json",
+   "key": "nonattn_ms"
+  }
+ },
+ {
+  "key": "D8 constant: 1.5b dt1f non-attention at 1024",
+  "unit": "ms",
+  "source": "q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here",
+  "predicted": 5.7839,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/1.5b_dt1f_1024.split.json",
+   "key": "nonattn_ms"
+  }
+ },
+ {
+  "key": "D8 constant: 1.5b dt1f non-attention at 32000",
+  "unit": "ms",
+  "source": "q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here",
+  "predicted": 5.7839,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/1.5b_dt1f_32000.split.json",
+   "key": "nonattn_ms"
+  }
+ },
+ {
+  "key": "D9 exact: 1.5b dt1f graph_launches_per_token at 128",
+  "source": "D9 [exact]",
+  "predicted": 1.0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/1.5b_dt1f_128.split.json",
+   "key": "graph_launches_per_token"
+  }
+ },
+ {
+  "key": "D9 exact: 1.5b dt1f alloc_calls at 128",
+  "source": "D9 [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/1.5b_dt1f_128.split.json",
+   "key": "alloc_calls"
+  }
+ },
+ {
+  "key": "H3 margins: 1.5b O19 vs def at 16k, NLL delta upper bound",
+  "bound": "<= 0.05",
+  "source": "three legitimate summation orders; the current reassociation margin (unsourced) as the bound",
+  "measure": {
+   "kind": "delta_upper",
+   "file": "research/n5/results/q16/long_nll_1.5b_16384_o19_vs_def.log"
+  }
+ },
+ {
+  "key": "H3 margins: 1.5b O19 vs dt1f at 16k, NLL delta upper bound",
+  "bound": "<= 0.05",
+  "source": "three legitimate summation orders; the current reassociation margin (unsourced) as the bound",
+  "measure": {
+   "kind": "delta_upper",
+   "file": "research/n5/results/q16/long_nll_1.5b_16384_o19_vs_dt1f.log"
+  }
+ },
+ {
+  "key": "D5 long fit extrapolated: 3b DT1F wall at 1024",
+  "unit": "ms",
+  "source": "q14 DT1F profiles 8k / 16k / 32k, cost model (E23-fixed) [calc]",
+  "predicted": 12.0089,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/3b_dt1f_1024.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool ncu --mode decodeprof --context 1024 --kernel regex:decode_.*"
+ },
+ {
+  "key": "D5 long fit extrapolated: 3b DT1F wall at 2048",
+  "unit": "ms",
+  "source": "q14 DT1F profiles 8k / 16k / 32k, cost model (E23-fixed) [calc]",
+  "predicted": 12.3086,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/3b_dt1f_2048.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool ncu --mode decodeprof --context 2048 --kernel regex:decode_.*"
+ },
+ {
+  "key": "D5 long fit extrapolated: 3b DT1F wall at 4096",
+  "unit": "ms",
+  "source": "q14 DT1F profiles 8k / 16k / 32k, cost model (E23-fixed) [calc]",
+  "predicted": 12.908,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/3b_dt1f_4096.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool ncu --mode decodeprof --context 4096 --kernel regex:decode_.*"
+ },
+ {
+  "key": "reproduces q14 (same kernels, rebuilt engine): 3b DT1F wall at 16384",
+  "unit": "ms",
+  "source": "q14 measured [measured]",
+  "predicted": 16.4531,
+  "tol": 0.01,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/3b_dt1f_16384.split.json",
+   "key": "wall_ms"
+  }
+ },
+ {
+  "key": "reproduces q14 (same kernels, rebuilt engine): 3b DT1F wall at 32000",
+  "unit": "ms",
+  "source": "q14 measured [measured]",
+  "predicted": 21.1167,
+  "tol": 0.01,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/3b_dt1f_32000.split.json",
+   "key": "wall_ms"
+  }
+ },
+ {
+  "key": "D8 constant: 3b def non-attention at 128",
+  "unit": "ms",
+  "source": "q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here",
+  "predicted": 11.0202,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/3b_def_128.split.json",
+   "key": "nonattn_ms"
+  }
+ },
+ {
+  "key": "D8 constant: 3b def non-attention at 1024",
+  "unit": "ms",
+  "source": "q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here",
+  "predicted": 11.0202,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/3b_def_1024.split.json",
+   "key": "nonattn_ms"
+  }
+ },
+ {
+  "key": "D8 constant: 3b def non-attention at 32000",
+  "unit": "ms",
+  "source": "q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here",
+  "predicted": 11.0202,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/3b_def_32000.split.json",
+   "key": "nonattn_ms"
+  }
+ },
+ {
+  "key": "D9 exact: 3b def graph_launches_per_token at 128",
+  "source": "D9 [exact]",
+  "predicted": 1.0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/3b_def_128.split.json",
+   "key": "graph_launches_per_token"
+  }
+ },
+ {
+  "key": "D9 exact: 3b def alloc_calls at 128",
+  "source": "D9 [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/3b_def_128.split.json",
+   "key": "alloc_calls"
+  }
+ },
+ {
+  "key": "D8 constant: 3b dt1f non-attention at 128",
+  "unit": "ms",
+  "source": "q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here",
+  "predicted": 11.0202,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/3b_dt1f_128.split.json",
+   "key": "nonattn_ms"
+  }
+ },
+ {
+  "key": "D8 constant: 3b dt1f non-attention at 1024",
+  "unit": "ms",
+  "source": "q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here",
+  "predicted": 11.0202,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/3b_dt1f_1024.split.json",
+   "key": "nonattn_ms"
+  }
+ },
+ {
+  "key": "D8 constant: 3b dt1f non-attention at 32000",
+  "unit": "ms",
+  "source": "q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here",
+  "predicted": 11.0202,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/3b_dt1f_32000.split.json",
+   "key": "nonattn_ms"
+  }
+ },
+ {
+  "key": "D9 exact: 3b dt1f graph_launches_per_token at 128",
+  "source": "D9 [exact]",
+  "predicted": 1.0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/3b_dt1f_128.split.json",
+   "key": "graph_launches_per_token"
+  }
+ },
+ {
+  "key": "D9 exact: 3b dt1f alloc_calls at 128",
+  "source": "D9 [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q16/3b_dt1f_128.split.json",
+   "key": "alloc_calls"
+  }
+ },
+ {
+  "key": "H3 margins: 3b O19 vs def at 16k, NLL delta upper bound",
+  "bound": "<= 0.05",
+  "source": "three legitimate summation orders; the current reassociation margin (unsourced) as the bound",
+  "measure": {
+   "kind": "delta_upper",
+   "file": "research/n5/results/q16/long_nll_3b_16384_o19_vs_def.log"
+  }
+ },
+ {
+  "key": "H3 margins: 3b O19 vs dt1f at 16k, NLL delta upper bound",
+  "bound": "<= 0.05",
+  "source": "three legitimate summation orders; the current reassociation margin (unsourced) as the bound",
+  "measure": {
+   "kind": "delta_upper",
+   "file": "research/n5/results/q16/long_nll_3b_16384_o19_vs_dt1f.log"
+  }
+ },
+ {
+  "key": "serving evidence: 1.5b w2n16 default row ran (rc 0)",
+  "source": "Codex q16 #1: lost evidence fails",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w2n16/n6_def_w2n16/run.json",
+   "key": "rc"
+  }
+ },
+ {
+  "key": "serving evidence: 3b w2n16 default row ran (rc 0)",
+  "source": "Codex q16 #1: lost evidence fails",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w2n16/n6_def_w2n16/run.json",
+   "key": "rc"
+  }
+ }
+]

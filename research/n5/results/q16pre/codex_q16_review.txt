@@ -1,0 +1,18 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+1. [SEVERITY: P0] research/n5/gpu_queue16.sh:68 — if `run.py` reports `GPU BUSY` for all 120 attempts, the loop falls through with the last `sleep` status 0, never sets `st`, and the queue can exit successfully with both serving measurements absent because q16.json does not check them -> after the loop, print a failure and set `st=1`; test with `run.py` stubbed to always report `GPU BUSY`.
+2. [SEVERITY: P1] research/n5/gpu_queue16.sh:62 — if another GPU process starts after preflight, both `bench_prefill.py` jobs run outside `tools/measuring_lock.py`, so contaminated TTFT measurements are accepted -> insert `$L` between `timeout 3600` and `python3`.
+3. [SEVERITY: P1] research/n5/gpu_queue16.sh:67 — serving launches `python3 run.py` directly rather than through `tools/measuring_lock.py`; a process racing its busy check can overlap the timed job and invalidate evidence -> invoke `run.py` through an absolute-path measuring-lock command.
+4. [SEVERITY: P1] tests/test_cost_model.py:34 — reverting context exclusion to the old index-only exclusion still passes this test because every duplicate-context point lies on the same exact line, so leakage cannot change any prediction -> give the duplicate 1024-context observations an outlier value and assert their held prediction is fitted only from contexts 0 and 2048.
+5. [SEVERITY: P1] tests/test_cost_model.py:38 — the context-zero training point has attention time zero and the assertion checks only finiteness/positivity, so an implementation incorrectly forcing intercept zero still passes instead of proving `intercept == ys[0]` -> use a nonzero attention time at context 0 and assert the exact predicted value.
+6. [SEVERITY: P1] tests/test_cost_model.py:46 — deleting the new RoPE accounting still leaves `qkv` far larger than `rows` because it already contains projection weights, so `a["qkv"] >= rows` passes the regression -> assert the exact RoPE-induced `qkv` delta using otherwise identical tensor tables.
+7. [SEVERITY: P1] tools/cost_model.py:89 — no test supplies a measured profile containing both `linear` and a separate `head`, so restoring unconditional head folding passes the suite while misattributing the head bytes to `linear` -> add one monkeypatched `achieved()` test asserting separate `linear` and `head` byte accounting.
+8. [SEVERITY: P2] tools/cost_model.py:111 — with one profile, or multiple profiles all at the held context, `rest` is empty and `or [held]` trains the prediction on the held sample itself, directly violating leave-one-context-out and producing a misleading self-fit -> reject or skip LOO rows when no other context exists.
+
+== Verdicts (2026-11-04, checked against the code before any change)
+1 P0 accepted: run() now fails after 120 busy attempts; q16.json checks both w2n16 rows (rc 0).
+2 P1 refuted: tools/bench_prefill.py:87 ensure_locked() re-executes it under tools/measuring_lock.py (bench_stats.py:59-69).
+3 P1 refuted: bench/baselines/run.py:316-318 runs main() inside measuring_lock.measuring().
+4-7 P1 accepted: tests/test_cost_model.py rewritten; each old bug, put back one at a time, fails a test (mutation check).
+8 P2 accepted: fit() gives no leave-one-out row when no other context exists (test added).
+Yield: 8 raised / 6 accepted / 2 refuted; max severity P0. The same busy-loop pattern is in gpu_queue13/14/15.sh, whose
+serving rows were each checked by a prediction (a missing row is UNMEASURED there), so no past queue passed on lost evidence.
