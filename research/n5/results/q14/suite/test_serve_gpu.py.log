@@ -1,0 +1,63 @@
+.F..............                                                         [100%]
+=================================== FAILURES ===================================
+______________________ test_python_server_vram_admission _______________________
+
+    def test_python_server_vram_admission():
+        """X5: tools/serve.py admits as carthage-server: the cap of this GPU's hardware profile by default (serving), a cap
+        below its after-load memory + reserve refuses after load, an invalid VRAM_KILL_MB refuses before load, and
+        --vram-cap-mib 0 serves unenforced - each with one "serve: startup" summary."""
+        def start(*flags, env_extra=None):
+            env = {k: v for k, v in os.environ.items() if k != "VRAM_KILL_MB"}
+            env.update(env_extra or {})
+            port = free_port()
+            return subprocess.Popen([*PDEATH, sys.executable, str(ROOT / "tools/serve.py"), "--model-dir", str(MODEL), "--cbin",
+                                     str(CBIN), "--max-len", "1024", "--insecure-local", "--port", str(port), *flags],
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env), port
+    
+        def summary(out):
+            lines = [ln for ln in out.splitlines() if ln.startswith("serve: startup {")]
+            assert len(lines) == 1, out
+            return json.loads(lines[0].split("startup ", 1)[1])
+    
+        def serving(*flags):
+            p, port = start(*flags)
+            lines = []
+            out_ = p.stdout
+            assert out_ is not None
+            try:
+                for line in out_:
+                    lines.append(line)
+                    if line.startswith("serve: startup {"):
+                        break
+                su = summary("".join(lines))
+                if su["decision"] == "serving":
+                    for _ in range(240):
+                        try:
+                            if httpx.get(f"http://127.0.0.1:{port}/healthz", timeout=1).status_code == 200:
+                                break
+                        except httpx.HTTPError:
+                            assert p.poll() is None, "".join(lines)
+                            time.sleep(0.5)
+            finally:
+                p.terminate()
+                p.wait(timeout=60)
+            return su
+        su = serving()
+        assert su["decision"] == "serving" and "hardware_profiles" in su["cap_source"] and su["cap_mib"] == 3400, su
+        assert su["device_after_load_mib"] + su["reserve_mib"] <= su["cap_mib"], su
+        p, _ = start("--vram-cap-mib", str(int(su["device_after_load_mib"]) + 10))  # below after-load + the 16 reserve
+        out, _ = p.communicate(timeout=300)
+        r = summary(out)
+        assert p.returncode == 2 and r["stage"] == "post-load" and "VRAM admission refused" in r["reason"], out
+        p, _ = start(env_extra={"VRAM_KILL_MB": "3400junk"})
+        out, _ = p.communicate(timeout=300)
+        r = summary(out)
+        assert p.returncode == 2 and r["stage"] == "cap" and "VRAM_KILL_MB must be a positive" in r["reason"], out
+        su = serving("--vram-cap-mib", "0")
+        assert su["decision"] == "serving" and su["cap_mib"] == 0 and "not enforced" in su["cap_source"], su
+>       assert su["draft_tau"] == 0.4, su  # N5 G117
+               ^^^^^^^^^^^^^^^
+E       KeyError: 'draft_tau'
+
+tests/test_serve_gpu.py:153: KeyError
+1 failed, 15 passed in 180.85s (0:03:00)

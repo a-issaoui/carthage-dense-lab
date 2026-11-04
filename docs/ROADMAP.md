@@ -46,6 +46,9 @@ historical planner / cost-model / economics programme, the C++ HTTP daemon proto
 6. **Portable:** the supported SM range is stated explicitly, and one representative card of each distinct shipped
    kernel path (DP4A decode on sm_61-75; tensor-core paths on sm_80+ if built) passes compile, correctness, memory
    and baseline gates. Untested SMs are refused at load or labelled unsupported.
+7. **Bandwidth floor (2026-11-04):** single-user decode of every model at every supported context runs at >= 85-90% of
+   the measured read bandwidth (188.1 GB/s), or its gap is explained by the cost model and recorded (FIXES D12).
+   Measured 2026-11-04: 74-77% (1.5B / 3B, 8k-32k), 68.5% (0.6B, older build).
 
 ## 1. Starting point
 
@@ -192,6 +195,10 @@ at equal bytes, spreading bits (all-W5) beats every W4 / W8 mix; decode speed tr
 
 Hardware facts (measured, `reports/imported/gpu-deea3db/hwbench_2026-09-28.txt`): VRAM read 188.1 GB/s, write 176.7,
 L2 1,080 GB/s; fp32 FMA 2.49 TFLOPS, half2 6.15; DP4A 9.74 TOPS sustained; graph launch 0.6 us, grid sync ~0.9 us.
+
+**The floor (2026-11-04, FIXES D12)** is the gate of every S item: decode at >= 85-90% of 188.1 GB/s. The cost model
+(tools/cost_model.py) attributes the gap per kernel family; on the 1.5B at 8k the weight GEMVs already reach 89-93%,
+attention 61% and the small kernels plus gaps take 0.59 ms of 7.82, so attention efficiency and fusion are the levers.
 
 - **S2. One default KV cache:** CLOSED 2026-10-28 without a byte-identical fix (`reports/CLAUDE_DECODE_PROFILE.md` 4.15: the loss is DT1 +0.48 us, a +0.48 us launch gap and +0.48 us on the next o-proj per layer, and the KV8 writer +0.8 us on W4-V layers; `auto` stays; CS2 kept as a by-product). Original item: close KV8V's short-context loss (~43 us / token, no known fix yet). Gate: KV8V ≥ fp16
   at every context 128-4,096, byte-identical to today's KV8V. Realistic outcome: partial; keeping `auto` is an
@@ -702,3 +709,4 @@ claims. Each line names the item it feeds.
 | 2026-11-04 | A1 / A2: fp16 DT1 / DT1R wired opt-in (`CARTHAGE_DT1F`); decode x1.92 / x1.96 at 32K (81.2 / 47.6 tok/s, now 1.83x / 1.55x llama.cpp), all six speed predictions within 4%, long-context NLL and needle gates pass | `research/n5/results/q13`, FIXES A1 |
 | 2026-11-04 | Audit of every plan document (three read-only sweeps): 114 untracked items registered (FIXES G1-G114); the master order written (FIXES Order) and red-teamed (Codex: `research/n5/results/codex_order_review.txt`); rules added: decisions by evidence, one algorithm one implementation, hierarchical tracing, parameters derived or measured, runs combined, one active branch (CLAUDE.md) | FIXES G, CLAUDE.md |
 | 2026-11-04 | Correction to the 2026-10-28 Track A row: the current inventory counts 9 certified, 4 IR path, 38 refused dense types (A5); "ir-path" means Python-path membership only (FIXES G64) | `docs/ARCHITECTURES.md` |
+| 2026-11-04 | Queue 14: every fix tested, the decode model confirmed (non-attention time constant per model; held-out contexts predicted within 1%); the 85-90% bandwidth floor added to section 0 (criterion 7) and Track S; Codex branch review (13 + 2 findings, 13 accepted) | `research/n5/results/q14`, `codex_branch_review.md`, FIXES D5 / D8 / D12 |
