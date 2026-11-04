@@ -1,0 +1,154 @@
+[
+ {
+  "key": "stage-2 flip: w128 1.5b DT1F / default",
+  "source": "FIXES stage 2 (panel #1): no short-context loss [estimate: attention < 10% of the token]",
+  "bound": ">= 0.97",
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w128/n6_dt1f_w128",
+   "base": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w128/n6_def_w128",
+   "row": "w128"
+  },
+  "drill": "nsys: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool nsys --mode decodeprof --context 128 with and without CARTHAGE_DT1F=1, then tools/token_split.py"
+ },
+ {
+  "key": "stage-2 flip: w1 1.5b DT1F / default",
+  "source": "FIXES stage 2 (panel #1): no short-context loss [estimate: attention < 10% of the token]",
+  "bound": ">= 0.97",
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w1/n6_dt1f_w1",
+   "base": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w1/n6_def_w1",
+   "row": "w1"
+  },
+  "drill": "nsys: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool nsys --mode decodeprof --context 512 with and without CARTHAGE_DT1F=1, then tools/token_split.py"
+ },
+ {
+  "key": "stage-2 flip: wlong:2048 1.5b DT1F / default",
+  "source": "FIXES stage 2 [calc: q12 kernel bench + q13 T_rest]",
+  "predicted": 1.11,
+  "tol": 0.05,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_dt1f_wlong2048",
+   "base": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_def_wlong2048",
+   "row": "wlong"
+  },
+  "drill": "nsys: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool nsys --mode decodeprof --context 2048 with and without CARTHAGE_DT1F=1, then tools/token_split.py"
+ },
+ {
+  "key": "stage-2 flip: wlong:4096 1.5b DT1F / default",
+  "source": "FIXES stage 2 [calc: q12 kernel bench + q13 T_rest]",
+  "predicted": 1.21,
+  "tol": 0.05,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_dt1f_wlong4096",
+   "base": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n6_def_wlong4096",
+   "row": "wlong"
+  },
+  "drill": "nsys: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool nsys --mode decodeprof --context 4096 with and without CARTHAGE_DT1F=1, then tools/token_split.py"
+ },
+ {
+  "key": "stage-2 flip: w2 n=4 1.5b DT1F / default",
+  "source": "FIXES stage 2 [calc: multi-slot passes take no DT1 class, G24]",
+  "bound": ">= 0.97",
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w2/n6_dt1f_w2",
+   "base": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w2/n6_def_w2",
+   "row": "w2",
+   "n": 4
+  },
+  "drill": "nsys: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool nsys --mode decodeprof --context 512 with and without CARTHAGE_DT1F=1, then tools/token_split.py"
+ },
+ {
+  "key": "stage-2 flip: w2 n=8 1.5b DT1F / default",
+  "source": "FIXES stage 2 [calc: multi-slot passes take no DT1 class, G24]",
+  "bound": ">= 0.97",
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w2/n6_dt1f_w2",
+   "base": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w2/n6_def_w2",
+   "row": "w2",
+   "n": 8
+  },
+  "drill": "nsys: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool nsys --mode decodeprof --context 512 with and without CARTHAGE_DT1F=1, then tools/token_split.py"
+ },
+ {
+  "key": "stage-2 flip: w128 3b DT1F / default",
+  "source": "FIXES stage 2 (panel #1): no short-context loss [estimate: attention < 10% of the token]",
+  "bound": ">= 0.97",
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w128/n6_dt1f_w128",
+   "base": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w128/n6_def_w128",
+   "row": "w128"
+  },
+  "drill": "nsys: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool nsys --mode decodeprof --context 128 with and without CARTHAGE_DT1F=1, then tools/token_split.py"
+ },
+ {
+  "key": "stage-2 flip: w1 3b DT1F / default",
+  "source": "FIXES stage 2 (panel #1): no short-context loss [estimate: attention < 10% of the token]",
+  "bound": ">= 0.97",
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w1/n6_dt1f_w1",
+   "base": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w1/n6_def_w1",
+   "row": "w1"
+  },
+  "drill": "nsys: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool nsys --mode decodeprof --context 512 with and without CARTHAGE_DT1F=1, then tools/token_split.py"
+ },
+ {
+  "key": "stage-2 flip: wlong:2048 3b DT1F / default",
+  "source": "FIXES stage 2 [calc: q12 kernel bench + q13 T_rest]",
+  "predicted": 1.06,
+  "tol": 0.05,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_dt1f_wlong2048",
+   "base": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_def_wlong2048",
+   "row": "wlong"
+  },
+  "drill": "nsys: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool nsys --mode decodeprof --context 2048 with and without CARTHAGE_DT1F=1, then tools/token_split.py"
+ },
+ {
+  "key": "stage-2 flip: wlong:4096 3b DT1F / default",
+  "source": "FIXES stage 2 [calc: q12 kernel bench + q13 T_rest]",
+  "predicted": 1.11,
+  "tol": 0.05,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_dt1f_wlong4096",
+   "base": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n6_def_wlong4096",
+   "row": "wlong"
+  },
+  "drill": "nsys: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool nsys --mode decodeprof --context 4096 with and without CARTHAGE_DT1F=1, then tools/token_split.py"
+ },
+ {
+  "key": "stage-2 flip: w2 n=4 3b DT1F / default",
+  "source": "FIXES stage 2 [calc: multi-slot passes take no DT1 class, G24]",
+  "bound": ">= 0.97",
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w2/n6_dt1f_w2",
+   "base": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w2/n6_def_w2",
+   "row": "w2",
+   "n": 4
+  },
+  "drill": "nsys: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool nsys --mode decodeprof --context 512 with and without CARTHAGE_DT1F=1, then tools/token_split.py"
+ },
+ {
+  "key": "stage-2 flip: w2 n=8 3b DT1F / default",
+  "source": "FIXES stage 2 [calc: multi-slot passes take no DT1 class, G24]",
+  "bound": ">= 0.97",
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w2/n6_dt1f_w2",
+   "base": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w2/n6_def_w2",
+   "row": "w2",
+   "n": 8
+  },
+  "drill": "nsys: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool nsys --mode decodeprof --context 512 with and without CARTHAGE_DT1F=1, then tools/token_split.py"
+ }
+]

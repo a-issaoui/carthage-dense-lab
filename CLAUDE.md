@@ -67,7 +67,9 @@ A row leaves only with its evidence. Reports say plainly what is fixed, planned 
 - GPU work is serialized through `tools/measuring_lock.py` and the research queues.
   A queue script creates its results directory and writes its own logs; a chain never redirects into a directory
   the queue creates (N5 E2: queue 03 did not start).
-- Codex review on non-trivial changes.
+- Codex review on non-trivial changes: each change as soon as it is written, and always before the validation queue
+  (an idle GPU for a review costs less than a redo; 2026-11-04: a review during queue 14 forced queue 15).
+- Decode is held to an 85-90% bandwidth floor on every model and context (FIXES D12, ROADMAP section 0).
 - The full suite on the exact tree before a merge.
 - **One active branch** at a time, cut from master and merged by PR when its gates pass. Afterwards the branch is
   deleted locally and on GitHub. Any other branch found is a finding.
