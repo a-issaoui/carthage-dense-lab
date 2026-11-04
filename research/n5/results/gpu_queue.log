@@ -617,3 +617,32 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
    | serving evidence: 3b w2n16 default row ran (rc 0) | Codex q16 #1: lost evidence fails | 0 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w2n16/n6_def_w2n16/run.json') |
    27 / 36 OK, 9 to explain (MODEL BUG or UNMEASURED)
 == 2026-11-04 11:06:31 queue 16 done (rc 1) | git aed756a 8 tracked changes | load 1.00 1.04 1.25 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+== 2026-11-04 11:20:36 preflight | git 196c150 0 tracked changes | load 1.96 2.15 1.79 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   preflight OK: exact commit, 5 stamps match, GPU idle
+== 2026-11-04 11:20:38 test_dt1_ref (accuracy, group split bitwise, DT1R rows) | git 196c150 1 tracked changes | load 1.89 2.13 1.79 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=0 DT1 vs fp64 reference: 0 / 4128 cases outside tolerance (worst dt1 / production error ratio 1.00)
+== 2026-11-04 11:20:51 pytest dt1r_rows + dt1_bench_args | git 196c150 1 tracked changes | load 1.82 2.11 1.78 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=0 10 passed in 29.96s
+== 2026-11-04 11:21:23 release gate r1 --sanitize | git 196c150 1 tracked changes | load 1.46 1.98 1.75 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=0 -> reports/release/check-r1-196c1507ce4e.json
+== 2026-11-04 11:48:29 test_dt1_ref bench 12 2 (GB x P) | git 196c150 6 tracked changes | load 7.65 9.21 7.78 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=0    kv8v: prod 102.6 us  dt1/P1 169.0  dt1/P2 91.5  dt1/P3 66.9  dt1/P4 57.3  dt1/P5 49.9  dt1/P6 45.2  dt1/P7 43.1  dt1/P8 57.2  dt1/P12 52.0  dt1/P16 59.2  dt1/P32 70.3
+== 2026-11-04 11:48:37 test_dt1_ref bench 16 2 (GB x P) | git 196c150 6 tracked changes | load 7.12 9.07 7.74 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=0    kv8v: prod 143.4 us  dt1/P1 197.7  dt1/P2 106.8  dt1/P3 77.8  dt1/P4 68.1  dt1/P5 59.0  dt1/P6 53.3  dt1/P7 50.8  dt1/P8 69.6  dt1/P12 60.4  dt1/P16 67.8  dt1/P32 81.7
+== 2026-11-04 11:48:46 speed w2n16 1.5b def | git 196c150 6 tracked changes | load 6.18 8.81 7.67 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   carthage-m0-q25-1.5b qwen2.5-1.5b w2n16 n6_def_w2n16: rc=0 peak=1628 MiB 71.5 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w2n16/n6_def_w2n16
+== 2026-11-04 11:49:58 speed w2n16 3b def | git 196c150 6 tracked changes | load 2.80 7.16 7.18 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   carthage-m0-q25-3b qwen2.5-3b w2n16 n6_def_w2n16: rc=0 peak=2672 MiB 84.9 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w2n16/n6_def_w2n16
+== 2026-11-04 11:51:29 long_nll 1.5b 16384 o19 | git 196c150 6 tracked changes | load 1.57 5.61 6.62 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=0 src: 6 windows, context 16128, mean NLL 1.12244
+   delta 1.5b 16384 o19 vs def: src: 6 windows, ref 1.12228 cand 1.12244, delta +0.00015 [-0.00210, +0.00225], greedy agreement 0.9915
+   delta 1.5b 16384 o19 vs dt1f: src: 6 windows, ref 1.12132 cand 1.12244, delta +0.00112 [-0.00042, +0.00245], greedy agreement 0.9922
+== 2026-11-04 11:56:19 long_nll 3b 16384 o19 | git 196c150 6 tracked changes | load 1.19 3.03 5.24 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=0 src: 6 windows, context 16128, mean NLL 1.04667
+   delta 3b 16384 o19 vs def: src: 6 windows, ref 1.04489 cand 1.04667, delta +0.00178 [+0.00085, +0.00284], greedy agreement 0.9928
+   delta 3b 16384 o19 vs dt1f: src: 6 windows, ref 1.04595 cand 1.04667, delta +0.00072 [-0.00078, +0.00212], greedy agreement 0.9935
+== 2026-11-04 12:04:50 predicted vs measured: queue 17 | git 196c150 6 tracked changes | load 1.06 1.53 3.57 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=1 - A14 speed: 16 / 2 T 512, one head per block, one part (us): ncu: build/test_dt1_ref bench 16 2 with DT1_BENCH_T=512 DT1_BENCH_P=1 under ncu --set full
+   | A14 speed: 16 / 2 T 512, one head per block, one part (us) | [estimate] one head per block = the production launch shape (q16 bench: production 6.0 / 12.8 us at 128 / 512, 12 / 2) | 9.6-16 | 23.4 us | +46.2% | MODEL BUG |
+   11 / 12 OK, 1 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-04 12:04:50 queue 17 done (rc 1) | git 196c150 6 tracked changes | load 1.06 1.53 3.57 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 

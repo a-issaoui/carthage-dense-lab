@@ -1,0 +1,19 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| A14 exactness: DT1 vs fp64 reference and every group split bitwise (failing cases) | byte_identical by construction (FIXES A14) [exact] | 0 | 0 | +0.0% | OK |
+| A14 exactness: DT1R rows vs one-row DT1 (differing rows) | DT1R keeps whole groups [exact] | 0 | 0 | +0.0% | OK |
+| A14 speed: 12 / 2 T 128, one head per block, one part (us) | [estimate] one head per block = the production launch shape (q16 bench: production 6.0 / 12.8 us at 128 / 512, 12 / 2) | 5.5-8.5 | 6.8 us | +0.0% | OK |
+| A14 speed: 12 / 2 T 512, one head per block, one part (us) | [estimate] one head per block = the production launch shape (q16 bench: production 6.0 / 12.8 us at 128 / 512, 12 / 2) | 9.6-16 | 16.8 us | +5.0% | OK |
+| A14 speed: 16 / 2 T 128, one head per block, one part (us) | [estimate] one head per block = the production launch shape (q16 bench: production 6.0 / 12.8 us at 128 / 512, 12 / 2) | 5.5-8.5 | 8.7 us | +2.4% | OK |
+| A14 speed: 16 / 2 T 512, one head per block, one part (us) | [estimate] one head per block = the production launch shape (q16 bench: production 6.0 / 12.8 us at 128 / 512, 12 / 2) | 9.6-16 | 23.4 us | +46.2% | MODEL BUG |
+| H3 margins: 1.5b O19 vs def at 16k, NLL delta upper bound | three legitimate summation orders; the current reassociation margin (unsourced) as the bound (moved from queue 16, E26) | <= 0.05 | 0.00237 | - | OK |
+| H3 margins: 1.5b O19 vs dt1f at 16k, NLL delta upper bound | three legitimate summation orders; the current reassociation margin (unsourced) as the bound (moved from queue 16, E26) | <= 0.05 | 0.00245 | - | OK |
+| H3 margins: 3b O19 vs def at 16k, NLL delta upper bound | three legitimate summation orders; the current reassociation margin (unsourced) as the bound (moved from queue 16, E26) | <= 0.05 | 0.00284 | - | OK |
+| H3 margins: 3b O19 vs dt1f at 16k, NLL delta upper bound | three legitimate summation orders; the current reassociation margin (unsourced) as the bound (moved from queue 16, E26) | <= 0.05 | 0.00212 | - | OK |
+| serving evidence: 1.5b w2n16 default row ran (rc 0) | Codex q16 #1: lost evidence fails (moved from queue 16, E26) | 0 | 0 | +0.0% | OK |
+| serving evidence: 3b w2n16 default row ran (rc 0) | Codex q16 #1: lost evidence fails (moved from queue 16, E26) | 0 | 0 | +0.0% | OK |
+
+11 / 12 OK, 1 to explain (MODEL BUG or UNMEASURED)
+
+drill down (next level, next planned queue):
+- A14 speed: 16 / 2 T 512, one head per block, one part (us): ncu: build/test_dt1_ref bench 16 2 with DT1_BENCH_T=512 DT1_BENCH_P=1 under ncu --set full

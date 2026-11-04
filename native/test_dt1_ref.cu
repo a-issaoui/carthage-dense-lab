@@ -19,6 +19,7 @@
 #include <cstring>
 #include <random>
 #include <vector>
+#include <tuple>
 
 #include "engine_internal.h"
 
@@ -227,31 +228,32 @@ static int rows_vs_one(std::mt19937& rng) {
             __half* o1 = up(std::vector<__half>((size_t)K));
             int32_t *a = up(std::vector<int32_t>((size_t)K)), *as = up(std::vector<int32_t>((size_t)K / 64));
             float* xs = up(std::vector<float>((size_t)K / 64));
-            for (auto pp : std::vector<std::pair<int, int>>{{1, 7}, {2, 3}, {4, 4}}) {
-                const int PS = pp.first, PL = pp.second, PG = std::max(PS, PL);
+            // TPPS > 0 (N5 A14): below MINPOS the parts follow the row's position, at most PS
+            for (auto pp : std::vector<std::tuple<int, int, int>>{{1, 7, 0}, {2, 3, 0}, {4, 4, 0}, {2, 7, 7}, {3, 7, 2}, {4, 4, 1}}) {
+                const int PS = std::get<0>(pp), PL = std::get<1>(pp), TPPS = std::get<2>(pp), PG = std::max(PS, PL);
                 float* scr = up(std::vector<float>((size_t)M * dt1_scratch_floats(H, PG)));
                 int* cnt = up(std::vector<int>((size_t)M * KVH, 0));
                 for (int rep = 0; rep < 2; ++rep) {
                     CK(cudaMemset(o, 0, (size_t)M * K * 2));
                     if (!launch_decode_attention_dt1_rows(dq, kk, vv, k8 ? dks : nullptr, dvs, ds, dp, o, M, H, KVH, Tmax,
-                                                          D, 0.0883883f, 0, 0.f, false, k8, q8, PS, PL, MINPOS, scr, cnt, 0)) {
+                                                          D, 0.0883883f, 0, 0.f, false, k8, q8, PS, PL, MINPOS, scr, cnt, 0, TPPS)) {
                         printf("DT1R refused H %d KVH %d\n", H, KVH);
                         return 1;
                     }
                     CK(cudaDeviceSynchronize());
                     const auto om = down(o, (size_t)M * K);
                     for (int r = 0; r < M; ++r) {
-                        const int P = poss[r] >= MINPOS ? PL : PS;
+                        const bool lng = poss[r] >= MINPOS;  // the engine's graph class: long -> PL, short -> PS / TPPS
                         CK(cudaMemset(o1, 0, (size_t)K * 2));
                         launch_decode_attention_dt1_quant(dq + (size_t)r * K, kk, vv, k8 ? dks : nullptr, dvs, ds + r, dp + r,
                                                           o1, a, xs, as, 1, H, KVH, Tmax, D, 0.0883883f, 0, 0.f, false, k8,
-                                                          q8, P, scr, cnt, 0);
+                                                          q8, lng ? PL : PS, scr, cnt, 0, 0, lng ? 0 : TPPS);
                         CK(cudaDeviceSynchronize());
                         const auto one = down(o1, (size_t)K);
                         ++cases;
                         if (memcmp(one.data(), om.data() + (size_t)r * K, (size_t)K * 2)) {
-                            printf("FAIL DT1R mode %d H %d KVH %d PS %d PL %d rep %d row %d (slot %lld pos %lld)\n", mode, H,
-                                   KVH, PS, PL, rep, r, (long long)slots[r], (long long)poss[r]);
+                            printf("FAIL DT1R mode %d H %d KVH %d PS %d PL %d TPPS %d rep %d row %d (slot %lld pos %lld)\n", mode, H,
+                                   KVH, PS, PL, TPPS, rep, r, (long long)slots[r], (long long)poss[r]);
                             ++bad;
                         }
                     }
