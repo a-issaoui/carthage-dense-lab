@@ -1,0 +1,22 @@
+POWER: tuned=m3-balanced EPP=performance (run: python3 research/n1/long_nll.py /home/anarchy/Dev/nvidia/research/n5/results/q16/long_nll_1.5b_16384_o19.json /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin models/hf/Qwen2.5-1.5B-Instruct )
+hwtune: carthage None: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model None) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '290b471455650c6c', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/research/n1/long_nll.py", line 79, in <module>
+    run(pos[0], pos[1], pos[2], int(pos[3]), int(pos[4]), int(pos[5]), prefix, envs)
+  File "/home/anarchy/Dev/nvidia/research/n1/long_nll.py", line 27, in run
+    tok = NativeTokenizer(tok_dir)
+          ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/runtime/native_tokenizer.py", line 64, in __init__
+    self._lib = lib = _lib()
+                      ^^^^^^
+  File "/home/anarchy/Dev/nvidia/runtime/native_tokenizer.py", line 26, in _lib
+    lib = native_dense._load()
+          ^^^^^^^^^^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 44, in _load
+    return _load_lib()
+           ^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 57, in _load_lib
+    require_current(LIB)
+  File "/home/anarchy/Dev/nvidia/runtime/lib_stamp.py", line 17, in require_current
+    raise RuntimeError(f"{lib}: {msg} - rebuild it with make (the served library must be the stamped build)")
+RuntimeError: /home/anarchy/Dev/nvidia/build/libcarthage_dense.so: source changed since the build: kernels/carthage_decode_tiled.cu, native/engine.h, native/engine_forward.cu, native/engine_internal.h, native/engine_load.cu - rebuild it with make (the served library must be the stamped build)

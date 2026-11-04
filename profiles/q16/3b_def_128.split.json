@@ -1,0 +1,84 @@
+{
+ "context": 128,
+ "tokens": 64,
+ "wall_ms": 11.182365,
+ "attn_ms": 0.3354805625,
+ "rest_ms": 10.700406140625,
+ "gap_ms": 0.14647829687499936,
+ "attention_kernels": [
+  "decode_attention_kv1_quant_kernel"
+ ],
+ "kernels": {
+  "add_rms_norm_quant_ilv_kernel": {
+   "ms_per_token": 0.25880784375,
+   "per_token": 72.0,
+   "cv": 0.04493039539859401
+  },
+  "argmax_final_kernel": {
+   "ms_per_token": 0.0019365,
+   "per_token": 1.0,
+   "cv": 0.028091918409501676
+  },
+  "argmax_partial_kernel": {
+   "ms_per_token": 0.010122984375,
+   "per_token": 1.0,
+   "cv": 0.008505383779512002
+  },
+  "decode_attention_kv1_quant_kernel": {
+   "ms_per_token": 0.3354805625,
+   "per_token": 36.0,
+   "cv": 0.05440556288832373
+  },
+  "embed_w8_kernel": {
+   "ms_per_token": 0.005706453125,
+   "per_token": 1.0,
+   "cv": 0.03764128625251906
+  },
+  "qgemv2_kernel": {
+   "ms_per_token": 4.279661078125,
+   "per_token": 73.0,
+   "cv": 1.8602297634988187
+  },
+  "qgemv2_pair_kernel": {
+   "ms_per_token": 5.186529765625,
+   "per_token": 36.0,
+   "cv": 0.004227103018456962
+  },
+  "qgemv2_tri_kernel": {
+   "ms_per_token": 0.7695470625,
+   "per_token": 36.0,
+   "cv": 0.011171250403484233
+  },
+  "rms_norm_quant_kernel": {
+   "ms_per_token": 0.004974484375,
+   "per_token": 1.0,
+   "cv": 0.02583174188360639
+  },
+  "rope_kv_kv1_kernel": {
+   "ms_per_token": 0.08238334375,
+   "per_token": 36.0,
+   "cv": 0.03806152770494668
+  },
+  "silu_mul_quant_kernel": {
+   "ms_per_token": 0.100736625,
+   "per_token": 36.0,
+   "cv": 0.045314845257665645
+  }
+ },
+ "nonattn_ms": 10.8468844375,
+ "api": {
+  "cuKernelGetName": 2.0,
+  "cuProfilerStart": 0.015625,
+  "cudaDeviceSynchronize": 0.015625,
+  "cudaEventRecord": 1.0,
+  "cudaEventSynchronize": 1.0,
+  "cudaGraphLaunch": 1.0,
+  "cudaLaunchKernel": 2.0,
+  "cudaMemcpy2DAsync": 1.0,
+  "cudaMemcpyAsync": 1.0,
+  "cudaStreamSynchronize": 1.0
+ },
+ "alloc_calls": 0,
+ "graph_launches_per_token": 1.0,
+ "attn_us_per_layer": 9.318904513888889
+}

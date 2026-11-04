@@ -337,7 +337,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                                                                       att_, qa_, qxs_, qasum_, S, NH, KVH, max_len_, D,
                                                                       scale, window, cfg_.attn_softcap, cfg_.hadamard,
                                                                       false, false, long_rows_ ? dt1_parts_long_ : dt1_parts_short_,
-                                                                      dt1_scr_, dt1_cnt_, st_))) &&
+                                                                      dt1_scr_, dt1_cnt_, st_, long_rows_ ? 0 : dt1_gb_short_))) &&
                        !(dt1f_ && dt1_ && kv1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS && L.o.k == NH * D &&
                          launch_decode_attention_dt1_rows(q_, kc_[li], vc_[li], nullptr, nullptr, slot_, pos_, att_, S, NH,
                                                           KVH, max_len_, D, scale, window, cfg_.attn_softcap,

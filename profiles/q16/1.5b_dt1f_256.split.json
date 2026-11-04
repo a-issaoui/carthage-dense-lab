@@ -1,0 +1,84 @@
+{
+ "context": 256,
+ "tokens": 64,
+ "wall_ms": 6.110558,
+ "attn_ms": 0.45164896875,
+ "rest_ms": 5.522914546875,
+ "gap_ms": 0.13599448437500072,
+ "attention_kernels": [
+  "decode_tiled_quant_kernel"
+ ],
+ "kernels": {
+  "add_rms_norm_quant_ilv_kernel": {
+   "ms_per_token": 0.18717075,
+   "per_token": 56.0,
+   "cv": 0.037489180073426255
+  },
+  "argmax_final_kernel": {
+   "ms_per_token": 0.001917,
+   "per_token": 1.0,
+   "cv": 0.026238914971309337
+  },
+  "argmax_partial_kernel": {
+   "ms_per_token": 0.0101165,
+   "per_token": 1.0,
+   "cv": 0.00814510947462067
+  },
+  "decode_tiled_quant_kernel": {
+   "ms_per_token": 0.45164896875,
+   "per_token": 28.0,
+   "cv": 0.011245916070996821
+  },
+  "embed_w8_kernel": {
+   "ms_per_token": 0.004711984375,
+   "per_token": 1.0,
+   "cv": 0.03019949066213922
+  },
+  "qgemv2_kernel": {
+   "ms_per_token": 2.303960515625,
+   "per_token": 57.0,
+   "cv": 0.6297285206541993
+  },
+  "qgemv2_pair_kernel": {
+   "ms_per_token": 2.46686921875,
+   "per_token": 28.0,
+   "cv": 0.004708152436082972
+  },
+  "qgemv2_tri_kernel": {
+   "ms_per_token": 0.401815671875,
+   "per_token": 28.0,
+   "cv": 0.015023762072665951
+  },
+  "rms_norm_quant_kernel": {
+   "ms_per_token": 0.004611,
+   "per_token": 1.0,
+   "cv": 0.01756668835393624
+  },
+  "rope_kv_kv1_kernel": {
+   "ms_per_token": 0.069023453125,
+   "per_token": 28.0,
+   "cv": 0.01618595594499209
+  },
+  "silu_mul_quant_kernel": {
+   "ms_per_token": 0.072718453125,
+   "per_token": 28.0,
+   "cv": 0.023680258750144394
+  }
+ },
+ "nonattn_ms": 5.65890903125,
+ "api": {
+  "cuKernelGetName": 2.0,
+  "cuProfilerStart": 0.015625,
+  "cudaDeviceSynchronize": 0.015625,
+  "cudaEventRecord": 1.0,
+  "cudaEventSynchronize": 1.0,
+  "cudaGraphLaunch": 1.0,
+  "cudaLaunchKernel": 2.0,
+  "cudaMemcpy2DAsync": 1.0,
+  "cudaMemcpyAsync": 1.0,
+  "cudaStreamSynchronize": 1.0
+ },
+ "alloc_calls": 0,
+ "graph_launches_per_token": 1.0,
+ "attn_us_per_layer": 16.1303203125
+}

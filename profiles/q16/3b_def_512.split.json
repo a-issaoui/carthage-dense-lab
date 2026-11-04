@@ -1,0 +1,84 @@
+{
+ "context": 512,
+ "tokens": 64,
+ "wall_ms": 11.549012,
+ "attn_ms": 0.6963929375,
+ "rest_ms": 10.7085141875,
+ "gap_ms": 0.14410487499999824,
+ "attention_kernels": [
+  "decode_attention_kv1_quant_kernel"
+ ],
+ "kernels": {
+  "add_rms_norm_quant_ilv_kernel": {
+   "ms_per_token": 0.25656203125,
+   "per_token": 72.0,
+   "cv": 0.033859349160523584
+  },
+  "argmax_final_kernel": {
+   "ms_per_token": 0.0019315,
+   "per_token": 1.0,
+   "cv": 0.026300802485115193
+  },
+  "argmax_partial_kernel": {
+   "ms_per_token": 0.010066484375,
+   "per_token": 1.0,
+   "cv": 0.009238563552376695
+  },
+  "decode_attention_kv1_quant_kernel": {
+   "ms_per_token": 0.6963929375,
+   "per_token": 36.0,
+   "cv": 0.026338644141396386
+  },
+  "embed_w8_kernel": {
+   "ms_per_token": 0.005693984375,
+   "per_token": 1.0,
+   "cv": 0.036968739023533544
+  },
+  "qgemv2_kernel": {
+   "ms_per_token": 4.28615471875,
+   "per_token": 73.0,
+   "cv": 1.8592662106740423
+  },
+  "qgemv2_pair_kernel": {
+   "ms_per_token": 5.19086509375,
+   "per_token": 36.0,
+   "cv": 0.03222329872869748
+  },
+  "qgemv2_tri_kernel": {
+   "ms_per_token": 0.769509984375,
+   "per_token": 36.0,
+   "cv": 0.01164895931285175
+  },
+  "rms_norm_quant_kernel": {
+   "ms_per_token": 0.004973484375,
+   "per_token": 1.0,
+   "cv": 0.026822157434402333
+  },
+  "rope_kv_kv1_kernel": {
+   "ms_per_token": 0.082268421875,
+   "per_token": 36.0,
+   "cv": 0.03863994398739717
+  },
+  "silu_mul_quant_kernel": {
+   "ms_per_token": 0.100488484375,
+   "per_token": 36.0,
+   "cv": 0.046895711675563355
+  }
+ },
+ "nonattn_ms": 10.852619062499999,
+ "api": {
+  "cuKernelGetName": 2.0,
+  "cuProfilerStart": 0.015625,
+  "cudaDeviceSynchronize": 0.015625,
+  "cudaEventRecord": 1.0,
+  "cudaEventSynchronize": 1.0,
+  "cudaGraphLaunch": 1.0,
+  "cudaLaunchKernel": 2.0,
+  "cudaMemcpy2DAsync": 1.0,
+  "cudaMemcpyAsync": 1.0,
+  "cudaStreamSynchronize": 1.0
+ },
+ "alloc_calls": 0,
+ "graph_launches_per_token": 1.0,
+ "attn_us_per_layer": 19.34424826388889
+}
