@@ -94,3 +94,9 @@ def test_validation_with_costs_at_or_below_the_floor(tmp_path, capsys):
     _validate().main(tmp_path)
     out = capsys.readouterr().out
     assert "out of sample: 3 artifacts" in out and ">= 5 mnats" not in out
+
+
+def test_spread_law_recovers_a_power_law():  # N5 D3
+    pred = np.array([5.0, 10.0, 20.0, 40.0, 80.0])
+    k, b, loo = _validate().spread_law(pred, 0.08 * pred ** 0.55)
+    assert math.isclose(k, 0.08, rel_tol=1e-9) and math.isclose(b, 0.55, rel_tol=1e-9) and np.abs(loo).max() < 1e-9

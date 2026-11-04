@@ -800,8 +800,8 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_resnorm_quant_kernel(
 // 2048). A distinct symbol so the N = 1024 W4 kernel above keeps its SASS. GEMV: qgemv2_body<BITS, 1, NC> with
 // launch_qlinear's own NC rule (per column the arithmetic is identical for every NC). Tail: add_rms_norm_quant_ilv_kernel's
 // arithmetic for K = N, including its NPT choice (4 / 8 / 16 for N <= 1024 / 2048 / 4096) and k < N guards, so every
-// thread's fp32 sum of squares and the 8-way partial sum are in the same order; quantisation is the NQ1 chunk loop
-// (quantize_chunk_vals, byte-identical to ILV's grouped issue). Byte identity vs qlinear + NQ_ILV: native/test_u06d_ref.cu.
+// thread's fp32 sum of squares and the 8-way partial sum are in the same order; quantisation is ILV's interleaved
+// issue (quantize_chunks_vals_ilv, byte-identical to the NQ1 chunk loop; N5 G119). Byte identity vs qlinear + NQ_ILV: native/test_u06d_ref.cu.
 template <bool ROT, int NPT, int BITS, int NC>
 __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_resnorm_quant_gen_kernel(
     const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
@@ -1212,7 +1212,7 @@ void launch_qlinear(int bits, const int32_t* a, const float* xs, const int32_t* 
         // elsewhere; 16 rows x 4 columns would need a > 48 KB reduce buffer. CARTHAGE_GEMV=2: always 2
         int nc = (gv != 2 && M > 4 && M <= 8) ? 4 : 2;
         // step 5.2b-3: a narrow matrix gives fewer than 2 blocks per SM at 64 columns per block (qwen3-0.6b K/V/O/down:
-        // 16 blocks on 16 SMs, ~10 us latency-bound). 32 columns per block doubles the blocks with the same per-column
+        // 16 blocks on 14 SMs, ~10 us latency-bound). 32 columns per block doubles the blocks with the same per-column
         // math and order (pinned contraction; tested via the reference: NC=1 once differed by one FMA rounding). SM count from the device, never a constant; CARTHAGE_GEMV_NC1=0 disables.
         static const int sms = checked_device_sms();
         static const bool nc1_on = [] { const char* e = std::getenv("CARTHAGE_GEMV_NC1"); return !(e && !strcmp(e, "0")); }();

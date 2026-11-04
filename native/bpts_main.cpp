@@ -19,7 +19,7 @@
 
 using namespace carthage;
 
-static double lo_cache_mb() {  // VRAM for cached low planes (CARTHAGE_LO_CACHE_MB, default 0)
+static double lo_cache_mb() {  // VRAM for cached low planes (CARTHAGE_LO_CACHE_MB, default 240; N5 G119)
     const char* e = getenv("CARTHAGE_LO_CACHE_MB");
     return e ? atof(e) : 240.0;  // round-2 C3: the certified LO cache (= the served default); 0 changed the numerics
 }

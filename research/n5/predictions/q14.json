@@ -1,0 +1,562 @@
+[
+ {
+  "key": "D8 wall/token 1.5b 8192 DT1F",
+  "source": "FIXES D8 (q13 tok/s)",
+  "unit": "ms",
+  "predicted": 7.651,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_8192.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/1.5b_*_8192 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D8 attention/layer 1.5b 8192 DT1F",
+  "source": "FIXES A13 (q12 bench)",
+  "unit": "us",
+  "predicted": 74,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_8192.split.json",
+   "key": "attn_us_per_layer"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool ncu --mode decodeprof --context 8192 --kernel regex:decode_tiled|as1 (DRAM / L2 bytes, occupancy)"
+ },
+ {
+  "key": "D8 non-attention/token 1.5b 8192 DT1F",
+  "source": "FIXES D8 (subtraction)",
+  "unit": "ms",
+  "predicted": 5.579,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_8192.split.json",
+   "key": "nonattn_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/1.5b_*_8192 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D8 wall/token 1.5b 16384 DT1F",
+  "source": "FIXES D8 (q13 tok/s)",
+  "unit": "ms",
+  "predicted": 9.242,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_16384.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/1.5b_*_16384 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D8 attention/layer 1.5b 16384 DT1F",
+  "source": "FIXES A13 (q12 bench)",
+  "unit": "us",
+  "predicted": 125,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_16384.split.json",
+   "key": "attn_us_per_layer"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool ncu --mode decodeprof --context 16384 --kernel regex:decode_tiled|as1 (DRAM / L2 bytes, occupancy)"
+ },
+ {
+  "key": "D8 non-attention/token 1.5b 16384 DT1F",
+  "source": "FIXES D8 (subtraction)",
+  "unit": "ms",
+  "predicted": 5.742,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_16384.split.json",
+   "key": "nonattn_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/1.5b_*_16384 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D8 wall/token 1.5b 32000 DT1F",
+  "source": "FIXES D8 (q13 tok/s)",
+  "unit": "ms",
+  "predicted": 12.315,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_32000.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/1.5b_*_32000 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D8 attention/layer 1.5b 32000 DT1F",
+  "source": "FIXES A13 (q12 bench)",
+  "unit": "us",
+  "predicted": 227,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_32000.split.json",
+   "key": "attn_us_per_layer"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool ncu --mode decodeprof --context 32000 --kernel regex:decode_tiled|as1 (DRAM / L2 bytes, occupancy)"
+ },
+ {
+  "key": "D8 non-attention/token 1.5b 32000 DT1F",
+  "source": "FIXES D8 (subtraction)",
+  "unit": "ms",
+  "predicted": 5.959,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_32000.split.json",
+   "key": "nonattn_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/1.5b_*_32000 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D8 wall/token 3b 8192 DT1F",
+  "source": "FIXES D8 (q13 tok/s)",
+  "unit": "ms",
+  "predicted": 13.889,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_8192.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/3b_*_8192 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D8 attention/layer 3b 8192 DT1F",
+  "source": "FIXES A13 (q12 bench)",
+  "unit": "us",
+  "predicted": 84,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_8192.split.json",
+   "key": "attn_us_per_layer"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool ncu --mode decodeprof --context 8192 --kernel regex:decode_tiled|as1 (DRAM / L2 bytes, occupancy)"
+ },
+ {
+  "key": "D8 non-attention/token 3b 8192 DT1F",
+  "source": "FIXES D8 (subtraction)",
+  "unit": "ms",
+  "predicted": 10.865,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_8192.split.json",
+   "key": "nonattn_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/3b_*_8192 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D8 wall/token 3b 16384 DT1F",
+  "source": "FIXES D8 (q13 tok/s)",
+  "unit": "ms",
+  "predicted": 16.287,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_16384.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/3b_*_16384 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D8 attention/layer 3b 16384 DT1F",
+  "source": "FIXES A13 (q12 bench)",
+  "unit": "us",
+  "predicted": 146,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_16384.split.json",
+   "key": "attn_us_per_layer"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool ncu --mode decodeprof --context 16384 --kernel regex:decode_tiled|as1 (DRAM / L2 bytes, occupancy)"
+ },
+ {
+  "key": "D8 non-attention/token 3b 16384 DT1F",
+  "source": "FIXES D8 (subtraction)",
+  "unit": "ms",
+  "predicted": 11.031,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_16384.split.json",
+   "key": "nonattn_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/3b_*_16384 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D8 wall/token 3b 32000 DT1F",
+  "source": "FIXES D8 (q13 tok/s)",
+  "unit": "ms",
+  "predicted": 21.008,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_32000.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/3b_*_32000 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D8 attention/layer 3b 32000 DT1F",
+  "source": "FIXES A13 (q12 bench)",
+  "unit": "us",
+  "predicted": 266,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_32000.split.json",
+   "key": "attn_us_per_layer"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool ncu --mode decodeprof --context 32000 --kernel regex:decode_tiled|as1 (DRAM / L2 bytes, occupancy)"
+ },
+ {
+  "key": "D8 non-attention/token 3b 32000 DT1F",
+  "source": "FIXES D8 (subtraction)",
+  "unit": "ms",
+  "predicted": 11.432,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_32000.split.json",
+   "key": "nonattn_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/3b_*_32000 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D8 wall/token 1.5b 32000 default",
+  "source": "FIXES D8 (q13 tok/s)",
+  "unit": "ms",
+  "predicted": 23.585,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_def_32000.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/1.5b_*_32000 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D8 attention/layer 1.5b 32000 default (AS1)",
+  "source": "FIXES A13 (q12 bench)",
+  "unit": "us",
+  "predicted": 609,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_def_32000.split.json",
+   "key": "attn_us_per_layer"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool ncu --mode decodeprof --context 32000 --kernel regex:decode_tiled|as1 (DRAM / L2 bytes, occupancy)"
+ },
+ {
+  "key": "D8 non-attention/token 1.5b 32000 default = DT1F's",
+  "source": "FIXES D8 (the rest does not depend on the attention kernel)",
+  "unit": "ms",
+  "predicted": 5.959,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_def_32000.split.json",
+   "key": "nonattn_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/1.5b_*_32000 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D8 wall/token 3b 32000 default",
+  "source": "FIXES D8 (q13 tok/s)",
+  "unit": "ms",
+  "predicted": 41.152,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_def_32000.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/3b_*_32000 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D8 attention/layer 3b 32000 default (AS1)",
+  "source": "FIXES A13 (q12 bench)",
+  "unit": "us",
+  "predicted": 798,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_def_32000.split.json",
+   "key": "attn_us_per_layer"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool ncu --mode decodeprof --context 32000 --kernel regex:decode_tiled|as1 (DRAM / L2 bytes, occupancy)"
+ },
+ {
+  "key": "D8 non-attention/token 3b 32000 default = DT1F's",
+  "source": "FIXES D8 (the rest does not depend on the attention kernel)",
+  "unit": "ms",
+  "predicted": 11.432,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_def_32000.split.json",
+   "key": "nonattn_ms"
+  },
+  "drill": "layer / kernel: tools/token_split.py on profiles/q14/3b_*_32000 (per-kernel table), then ncu on the largest non-attention kernel"
+ },
+ {
+  "key": "D9 exact: allocation calls in 1.5b def 32000 decode",
+  "source": "FIXES D9 / G47 (nothing allocated per token)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_def_32000.split.json",
+   "key": "alloc_calls"
+  }
+ },
+ {
+  "key": "D9 exact: graph launches per token 1.5b def 32000",
+  "source": "FIXES D9 (one graph per token)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_def_32000.split.json",
+   "key": "graph_launches_per_token"
+  },
+  "drill": "nsys: the runtime API trace of the capture (which call ran outside the graph)"
+ },
+ {
+  "key": "D9 exact: stream syncs per token 1.5b def 32000",
+  "source": "FIXES D9 (one token-result sync)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_def_32000.split.json",
+   "key": "api.cudaStreamSynchronize"
+  }
+ },
+ {
+  "key": "D9 exact: allocation calls in 1.5b dt1f 8192 decode",
+  "source": "FIXES D9 / G47 (nothing allocated per token)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_8192.split.json",
+   "key": "alloc_calls"
+  }
+ },
+ {
+  "key": "D9 exact: graph launches per token 1.5b dt1f 8192",
+  "source": "FIXES D9 (one graph per token)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_8192.split.json",
+   "key": "graph_launches_per_token"
+  },
+  "drill": "nsys: the runtime API trace of the capture (which call ran outside the graph)"
+ },
+ {
+  "key": "D9 exact: stream syncs per token 1.5b dt1f 8192",
+  "source": "FIXES D9 (one token-result sync)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_8192.split.json",
+   "key": "api.cudaStreamSynchronize"
+  }
+ },
+ {
+  "key": "D9 exact: allocation calls in 1.5b dt1f 16384 decode",
+  "source": "FIXES D9 / G47 (nothing allocated per token)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_16384.split.json",
+   "key": "alloc_calls"
+  }
+ },
+ {
+  "key": "D9 exact: graph launches per token 1.5b dt1f 16384",
+  "source": "FIXES D9 (one graph per token)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_16384.split.json",
+   "key": "graph_launches_per_token"
+  },
+  "drill": "nsys: the runtime API trace of the capture (which call ran outside the graph)"
+ },
+ {
+  "key": "D9 exact: stream syncs per token 1.5b dt1f 16384",
+  "source": "FIXES D9 (one token-result sync)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_16384.split.json",
+   "key": "api.cudaStreamSynchronize"
+  }
+ },
+ {
+  "key": "D9 exact: allocation calls in 1.5b dt1f 32000 decode",
+  "source": "FIXES D9 / G47 (nothing allocated per token)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_32000.split.json",
+   "key": "alloc_calls"
+  }
+ },
+ {
+  "key": "D9 exact: graph launches per token 1.5b dt1f 32000",
+  "source": "FIXES D9 (one graph per token)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_32000.split.json",
+   "key": "graph_launches_per_token"
+  },
+  "drill": "nsys: the runtime API trace of the capture (which call ran outside the graph)"
+ },
+ {
+  "key": "D9 exact: stream syncs per token 1.5b dt1f 32000",
+  "source": "FIXES D9 (one token-result sync)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/1.5b_dt1f_32000.split.json",
+   "key": "api.cudaStreamSynchronize"
+  }
+ },
+ {
+  "key": "D9 exact: allocation calls in 3b def 32000 decode",
+  "source": "FIXES D9 / G47 (nothing allocated per token)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_def_32000.split.json",
+   "key": "alloc_calls"
+  }
+ },
+ {
+  "key": "D9 exact: graph launches per token 3b def 32000",
+  "source": "FIXES D9 (one graph per token)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_def_32000.split.json",
+   "key": "graph_launches_per_token"
+  },
+  "drill": "nsys: the runtime API trace of the capture (which call ran outside the graph)"
+ },
+ {
+  "key": "D9 exact: stream syncs per token 3b def 32000",
+  "source": "FIXES D9 (one token-result sync)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_def_32000.split.json",
+   "key": "api.cudaStreamSynchronize"
+  }
+ },
+ {
+  "key": "D9 exact: allocation calls in 3b dt1f 8192 decode",
+  "source": "FIXES D9 / G47 (nothing allocated per token)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_8192.split.json",
+   "key": "alloc_calls"
+  }
+ },
+ {
+  "key": "D9 exact: graph launches per token 3b dt1f 8192",
+  "source": "FIXES D9 (one graph per token)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_8192.split.json",
+   "key": "graph_launches_per_token"
+  },
+  "drill": "nsys: the runtime API trace of the capture (which call ran outside the graph)"
+ },
+ {
+  "key": "D9 exact: stream syncs per token 3b dt1f 8192",
+  "source": "FIXES D9 (one token-result sync)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_8192.split.json",
+   "key": "api.cudaStreamSynchronize"
+  }
+ },
+ {
+  "key": "D9 exact: allocation calls in 3b dt1f 16384 decode",
+  "source": "FIXES D9 / G47 (nothing allocated per token)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_16384.split.json",
+   "key": "alloc_calls"
+  }
+ },
+ {
+  "key": "D9 exact: graph launches per token 3b dt1f 16384",
+  "source": "FIXES D9 (one graph per token)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_16384.split.json",
+   "key": "graph_launches_per_token"
+  },
+  "drill": "nsys: the runtime API trace of the capture (which call ran outside the graph)"
+ },
+ {
+  "key": "D9 exact: stream syncs per token 3b dt1f 16384",
+  "source": "FIXES D9 (one token-result sync)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_16384.split.json",
+   "key": "api.cudaStreamSynchronize"
+  }
+ },
+ {
+  "key": "D9 exact: allocation calls in 3b dt1f 32000 decode",
+  "source": "FIXES D9 / G47 (nothing allocated per token)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_32000.split.json",
+   "key": "alloc_calls"
+  }
+ },
+ {
+  "key": "D9 exact: graph launches per token 3b dt1f 32000",
+  "source": "FIXES D9 (one graph per token)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_32000.split.json",
+   "key": "graph_launches_per_token"
+  },
+  "drill": "nsys: the runtime API trace of the capture (which call ran outside the graph)"
+ },
+ {
+  "key": "D9 exact: stream syncs per token 3b dt1f 32000",
+  "source": "FIXES D9 (one token-result sync)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q14/3b_dt1f_32000.split.json",
+   "key": "api.cudaStreamSynchronize"
+  }
+ }
+]

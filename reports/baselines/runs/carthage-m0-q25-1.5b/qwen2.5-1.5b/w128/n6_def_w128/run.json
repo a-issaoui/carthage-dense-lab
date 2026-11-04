@@ -1,0 +1,74 @@
+{
+ "engine": "carthage-m0-q25-1.5b",
+ "cell": "qwen2.5-1.5b",
+ "workload": "w128",
+ "tag": "n6_def_w128",
+ "cfg": {
+  "env": {},
+  "max_len": 1024
+ },
+ "runs": "3",
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+ "argv": [
+  "run.py",
+  "carthage-m0-q25-1.5b",
+  "qwen2.5-1.5b",
+  "w128",
+  "n6_def_w128",
+  "{}",
+  "3"
+ ],
+ "start": 1793778345.3547037,
+ "identity": {
+  "python": "/usr/bin/python3",
+  "python_sha256": "92747de3ba7d9636765a2643bdaf1ac569a7c1df4edef68e315bd0fb567d5107",
+  "carthage_bin": "build/carthage-native",
+  "carthage_bin_sha256": "dd9c625b2566f76bf30da90fc9ffcbc6797432a4fa350c6d2df4da0ef56aa331",
+  "git": "428fa619a8bb2beca7520efcb079ef56df5ad34f",
+  "git_status": "M reports/release/gated.json\n M research/n5/results/gpu_queue.log"
+ },
+ "release_gate": "gated",
+ "artifact_sha256": {
+  "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin": "c47d715f400de097cdd9ca09246b35d9487ae57f9f7482d0f3d6bb89db58e452"
+ },
+ "reference_manifest_sha256": "0fb84ed5b497ece5db6ebd5c7c26a82b59c4ad52e773ffe70781b3abadd75cd3",
+ "system": {
+  "driver": "610.57.04",
+  "kernel": "6.12.0-211.47.1.el10_2.x86_64",
+  "governor": "powersave",
+  "gpu_clocks": "1785 MHz, 6001 MHz, [N/A]",
+  "ac": "1",
+  "epp": "performance",
+  "cap_mib": 3400.0,
+  "cap_judged_mib": 3400.0,
+  "cap_declared": "3400",
+  "env": {
+   "VRAM_KILL_MB": "3400",
+   "CARTHAGE_GPU_LOCK_HELD": "627841"
+  }
+ },
+ "cooldown": {
+  "waited_s": 0.0,
+  "cpu_c": 60.0,
+  "gpu_c": 50.0
+ },
+ "idle_vram_mib": 3,
+ "telemetry_before": {
+  "source": "nvml",
+  "memory_used_mib": 3,
+  "clock_sm_mhz": 1785,
+  "clock_mem_mhz": 6000,
+  "power_w": 19.881,
+  "temperature_c": 50
+ },
+ "thermalctl_before": "mode=gpu-active cap=3400MHz cpu=60.0C gpu=53C gpuP=39.6W rapl=30/35W prochot=off ac=1 updated=1793778344",
+ "rc": 0,
+ "seconds": 68.1,
+ "kv_cache": "fp16",
+ "thermalctl_after": "mode=gpu-active cap=3400MHz cpu=57.0C gpu=62C gpuP=50.3W rapl=30/35W prochot=off ac=1 updated=1793778413",
+ "peak_vram_total_mib": 1208,
+ "peak_vram_over_idle_mib": 1205,
+ "over_cap": false,
+ "foreign_gpu_pids": [],
+ "unattributed_gpu_pids": []
+}

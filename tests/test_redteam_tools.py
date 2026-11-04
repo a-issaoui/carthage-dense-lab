@@ -84,6 +84,7 @@ def _fake_smi(monkeypatch, returncode, stdout):
 def test_contamination_watch_probes_before_the_first_wait(monkeypatch, tmp_path, capsys):
     import tools.measuring_lock as ml
     monkeypatch.setattr(ml, "LOCKDIR", tmp_path)
+    monkeypatch.setattr(ml._gpu_probe(), "_nvml", False)  # N5 G133: NVML off, so the probe's nvidia-smi fallback answers
     calls = _fake_smi(monkeypatch, 0, "1\n")  # pid 1 is never our descendant
     stop, seen = threading.Event(), set()
     stop.set()  # a run that ends before the first 2 s interval
@@ -95,6 +96,7 @@ def test_contamination_watch_probes_before_the_first_wait(monkeypatch, tmp_path,
 def test_contamination_watch_reports_nvidia_smi_failure(monkeypatch, tmp_path, capsys):
     import tools.measuring_lock as ml
     monkeypatch.setattr(ml, "LOCKDIR", tmp_path)
+    monkeypatch.setattr(ml._gpu_probe(), "_nvml", False)  # the fallback fails as the driver would
     _fake_smi(monkeypatch, 9, "")
     ml._watch_foreign("x", threading.Event(), set())  # returns (would loop forever if it read "no processes")
     assert "contamination watch disabled" in capsys.readouterr().err

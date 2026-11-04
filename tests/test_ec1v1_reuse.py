@@ -19,7 +19,8 @@ from runtime.engine import resolve_model_path  # noqa: E402
 
 MODELS = {"1.5b": ("models/cbin/qwen2.5-1.5b-m0.cbin", "Qwen/Qwen2.5-1.5B-Instruct"),
           "3b": ("models/cbin/qwen2.5-3b-m0.cbin", "Qwen/Qwen2.5-3B-Instruct")}
-TEXT_A, TEXT_B = "docs/ROADMAP.md", "docs/HWTUNE.md"
+# pinned snapshots of docs/ROADMAP.md and docs/HWTUNE.md as of a3fc500 (N5 G37: a doc edit must not change test inputs)
+TEXT_A, TEXT_B = "tests/data/prompt_text_a.md", "tests/data/prompt_text_b.md"
 MAX_LEN, STEPS, EOS = 2048, 64, (151645, 151643)
 
 

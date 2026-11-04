@@ -87,7 +87,16 @@ compare, and the gates decide. Code: tools/quality_model.py; tests: tests/test_q
   median 5.1% of the measured one, max 11.6% (<= 0.8 points), slightly high (+3.9% on average). The margin
   distribution plus a Gaussian gap perturbation explains which tokens flip.
   - **Caveat:** s was measured on the same run (gap_noise_sd), so this validates the flip mechanism, not a prediction
-    from the weights. The next link (s from E) is still open.
+    from the weights.
+- **s from E (N5 D3, research/n5/quality_validate.py, validate3.txt; a fit, out of sample by leave-one-out):** over
+  the 13 rotated artifacts with a predicted cost >= 5 mnats, s = 0.0782 pred^0.569 (pred = level 1's
+  sum s_role E_role). The exponent is near the 1/2 that s^2 proportional to the cost implies. Leave-one-out: median
+  |error| 2.5%, max 15.1% (r52d-all6h6, pred 6.9). The set counts r52d-all5h6 and its -nonseq twin, whose numbers are
+  identical; without the twin, the max is 17.5%, beyond 15%.
+  - **Below 5 mnats the law fails:** the W8 recipes have s 0.13-0.14 at 0.7-0.8 mnats, above it (-11% to -17% at
+    b = 0.39 over all). A noise floor s^2 = s0^2 + c pred was tested and refuted (W8 misses of 24-38%).
+  - **Not yet end to end:** predicting agreement from E needs the reference's per-token margins, and the flip files
+    store only their median. The plan is in FIXES.md D3.
 
 ## Limits (unchanged)
 - Task accuracy is not reliably predictable from NLL: multi-step generation amplifies small errors. The GSM8K gate

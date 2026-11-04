@@ -42,8 +42,8 @@ the source (54%). The gaps were:
 - 9 MoE kernels (frozen scope);
 - one fallback (argmax_kernel).
 
-The table now has 177 entries (attention 18, bpts 32, chunking 4, embed 5, graph 6, head 6, host 10, linear 23, mlp 10, moe 7, norm 7, other 15, rope_kv 11, sampling 1, spec 9, transfer 13) and 670
-anchors:
+The table (its size is whatever tests/test_dispatch_table.py counts: one case per entry plus the schema and coverage
+checks) holds:
 - every kernel has an entry;
 - the memory transfers have 13 entries (by engine function: load, staging, logits, argmax, PCIe streaming, the CPU
   residual, draft chains, multi-slot rounds, MoE);
@@ -72,8 +72,8 @@ inside the listed stages (the N5.2 cost model times them from traces), clocks an
 | # | finding | models | numerics of the fix | status |
 |---|---|---|---|---|
 | 1 | **7B prefill attention is always PA1**: native/engine_bpts.cu:1003 calls launch_prefill_attention only. PA2's plain-layout variant exists and, after N1, accepts G = 7. On the 1.5B, PA2 cost 0.38x PA1's time at 16k. | 7B | reassociation (PA2's tier 2): the 7B quality gate + K3 == K0 | verified; candidate |
-| 2 | **FP16 one-row decode reads each KV byte G times**: kv1_quant (< 1,024) and AS1 (>= 1,024) run one block per QUERY head; the grouped DT1 reader is wired only into the INT8 path. Its fp16 benchmark (DT1 ties AS1) was at G = 2 only. Loads per token at 32k: 1.5B 5.6 GB, 3B 9.7 GB. **Measured (N1 queue 02b, research/n1/PLAN.md section 4):** decode time is linear in the context with a KV slope of 0.562 G (1.5B) / 0.566 G (3B) times the single-read cost; it is why Carthage loses decode to llama.cpp from 16k (3B) / 32k (1.5B). **Correction (queue 06):** O19, which loads each row once, still costs 0.41 G, so the cost is per-(row, head) work, not mainly re-reads; ncu in N1 queue 08. | 1.5B (G 6), 3B (G 8) | reassociation (DT1 is tier 2 by its header): long-context decode NLL; DT1R on verify rows so speculation stays exact | **measured; the top decode item** |
-| 3 | **FP16 verify / multi-row passes read each KV row G x M times**: no DT1R / O18b analogue on the fp16 cache. Verify cost is the measured limit of the shipped lookup speculation. | 1.5B, 3B | reassociation | likely |
+| 2 | **FP16 one-row decode reads each KV byte G times**: kv1_quant (< 1,024) and AS1 (>= 1,024) run one block per QUERY head; the grouped DT1 reader was wired only into the INT8 path (until N5 A1: fp16 DT1 opt-in, CARTHAGE_DT1F, decode x1.92 / x1.96 at 32k, research/n5/FIXES.md A1). Its fp16 benchmark (DT1 ties AS1) was at G = 2 only. Loads per token at 32k: 1.5B 5.6 GB, 3B 9.7 GB. **Measured (N1 queue 02b, research/n1/PLAN.md section 4):** decode time is linear in the context with a KV slope of 0.562 G (1.5B) / 0.566 G (3B) times the single-read cost; it is why Carthage loses decode to llama.cpp from 16k (3B) / 32k (1.5B). **Correction (queue 06):** O19, which loads each row once, still costs 0.41 G, so the cost is per-(row, head) work, not mainly re-reads; ncu in N1 queue 08. | 1.5B (G 6), 3B (G 8) | reassociation (DT1 is tier 2 by its header): long-context decode NLL; DT1R on verify rows so speculation stays exact | **fixed opt-in (A1, queue 13); default with release r2** |
+| 3 | **FP16 verify / multi-row passes read each KV row G x M times**: no DT1R / O18b analogue on the fp16 cache. Verify cost is the measured limit of the shipped lookup speculation. | 1.5B, 3B | reassociation | **fixed opt-in with A1 (A2: DT1R rows)** |
 | 4 | **0.6B LM head idles half of each GEMV block**: W4 g256, K = 1,024, so 4 groups for 8 k-slice warps (kernels/carthage_qlinear.cu:491). The head is ~24% of the bytes read per token. | 0.6B | byte-identical with KS = 4 (except -0.0 + 0.0 -> +0.0: argmax-neutral) | verified (code); cost unmeasured |
 | 5 | **Dense CUDA graphs stop at 8 rows**: lookup / prediction verify (up to 16 rows), a draft with K = 8, and 9-16 slots run eager. ROADMAP S5(b). | all dense | byte-identical | known |
 | 6 | **7B verify sharing (O18b) only up to 4 rows of one slot**: multi-user rounds, K >= 4 and adaptive copy drafts re-read the prefix per row; the batched draft uses the old per-head kernel (337 us / layer at 3k); multi-slot rounds copy full logits to the host. | 7B (P3 batching) | O18b byte-identical | likely |
@@ -83,5 +83,5 @@ inside the listed stages (the N5.2 cost model times them from traces), clocks an
 
 The known N1 fix (PA2 for G = 6) is recorded as entry attn.fp16.pa2, not as a finding.
 
-**What the audit does not say:** costs. Findings 2-4 and 6-8 are unmeasured. N5.2 / N5.3 attach and validate the costs;
+**What the audit does not say:** costs. Findings 4 and 6-8 are unmeasured (2 and 3 were measured and fixed opt-in by A1 / A2; each finding's status is in dispatch.json). N5.2 / N5.3 attach and validate the costs;
 the candidates then get paired A/B measurements and their tier's gates.

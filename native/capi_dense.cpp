@@ -221,7 +221,12 @@ int cdense_set_draft(void* e, const char* draft_path, int k, char* err, int errl
             d.dprev.clear();
         }
         if (k > 0 && !d.draft) throw std::invalid_argument("no draft model loaded");
-        d.draft_k = k;
+        if (k > 0) {  // N5 G6: the verify graphs (k + 1 rows) and the draft's own decode graphs, before a request
+            d.eng.warm_rows_graphs(k + 1);
+            d.draft->warm_decode_graph();
+            d.draft->warm_rows_graphs(2);  // DC1's 2-row catch-up step
+        }
+        d.draft_k = k;  // only once the warm-up succeeded (Codex c3 #4)
         return 0;
     } catch (const std::exception& ex) {
         set_err(err, errlen, ex.what());
@@ -262,7 +267,8 @@ int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen) {
         if (!e || k < -16 || k > 16 || ngram < 0 || ngram > 8) throw std::invalid_argument("bad arguments (k in -16..16, ngram in 0..8)");
         Dense& d = *(Dense*)e;
         if (k != 0 && d.draft_k > 0) throw std::invalid_argument("draft-model speculation is on: one drafter at a time");
-        d.lookup_k = k;
+        if (k != 0) d.eng.warm_rows_graphs((k < 0 ? -k : k) + 1);  // N5 G6: verify graphs before a request
+        d.lookup_k = k;  // only once the warm-up succeeded (Codex c3 #5)
         d.lookup_ngram = ngram;
         return 0;
     } catch (const std::exception& ex) {

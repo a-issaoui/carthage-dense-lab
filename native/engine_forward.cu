@@ -198,6 +198,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
             dump_x();
             debug_half("layer_input", li, x_, (size_t)S * H);
             neox_layer(L, li, S, scale);
+            if (dt1f_) refused("CARTHAGE_DT1F", 128u);  // Codex c2 #1: the NeoX layer has its own attention
             debug_half("layer_output", li, x_, (size_t)S * H);
             continue;
         }
@@ -217,6 +218,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
             launch_rms_norm(x_, L.in_norm, h_, S, H, cfg_.eps, st_);
             hin = h_;
         }
+        bool dt1f_ran = false;  // N5 A1: the FP16 DT1 one-row launch ran (else the opt-in was refused)
         if (cfg_.kv_lora_rank) {  // MLA (runtime/engine.py _mla, kernels/carthage_mla.cu)
             const int R = cfg_.kv_lora_rank, DR = cfg_.qk_rope;
             quantize(hin, S, H, cfg_.hadamard);  // q_a and kv_a share the attention input's quantization
@@ -327,7 +329,21 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                     launch_decode_attention_kv8(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH, KVH,
                                                 max_len_, D, scale, window, cfg_.attn_softcap, !kv8v_, st_);
                 if (!done) throw std::runtime_error("KV8: unsupported attention shape");
-            } else if (!(x5_vatt_ && kv1_ && launch_verify_attention_kv1(q_, kc_[li], vc_[li], slot_, pos_, x5_part_, att_, S, NH,
+            } else if (  // N5 A1 / A2: DT1 on the FP16 KV1 cache, opt-in. First, so every 1 - DT1R_MAX_ROWS-row
+                       // decode pass is DT1 / DT1R (each row bit-identical to one-row DT1): speculation stays exact
+                       // whatever else is enabled. The two launchers refuse the same shapes, M aside.
+                       !(dt1f_ && dt1_ && kv1_ && att_qfuse_ && S == 1 && L.o.k == NH * D &&
+                         (oq_done = dt1f_ran = launch_decode_attention_dt1_quant(q_, kc_[li], vc_[li], nullptr, nullptr, slot_, pos_,
+                                                                      att_, qa_, qxs_, qasum_, S, NH, KVH, max_len_, D,
+                                                                      scale, window, cfg_.attn_softcap, cfg_.hadamard,
+                                                                      false, false, long_rows_ ? dt1_parts_long_ : dt1_parts_short_,
+                                                                      dt1_scr_, dt1_cnt_, st_))) &&
+                       !(dt1f_ && dt1_ && kv1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS && L.o.k == NH * D &&
+                         launch_decode_attention_dt1_rows(q_, kc_[li], vc_[li], nullptr, nullptr, slot_, pos_, att_, S, NH,
+                                                          KVH, max_len_, D, scale, window, cfg_.attn_softcap,
+                                                          cfg_.hadamard, false, false, dt1_parts_short_, dt1_parts_long_,
+                                                          O19_MIN_POS, dt1_scr_, dt1_cnt_, st_)) &&
+                       !(x5_vatt_ && kv1_ && launch_verify_attention_kv1(q_, kc_[li], vc_[li], slot_, pos_, x5_part_, att_, S, NH,
                                                                      KVH, max_len_, D, scale, window, cfg_.attn_softcap,
                                                                      st_)) &&
                        !(pa2_ && launch_prefill_attention_pa2(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
@@ -352,6 +368,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                                              window, cfg_.attn_softcap, st_))
                 throw std::runtime_error("unsupported head_dim");
         }
+        if (dt1f_ && !kv8_ && !dt1f_ran) refused("CARTHAGE_DT1F", 128u);
         debug_half("attention", li, att_, (size_t)S * L.o.k);
         if (oq_done) debug_quant("attention_output_quant", 0, li, qa_, qxs_, qasum_, S, L.o.k);
         // ORF1: the fused O GEMV may overwrite qa_ only after its last-block ticket proves every GEMV block has
@@ -610,7 +627,8 @@ cudaGraphExec_t Engine::graph_for(int S) {
     // N5 A11: AS1 refuses head_dim != 128 and softcap models outright (byte-identical to kv1_quant either way), so as1_
     // alone captures no second, identical long-context graph for them
     const bool as1_long = as1_ && cfg_.head_dim == 128 && cfg_.attn_softcap == 0.f;
-    const int key = 2 * S + ((o19_ || o20_ || as1_long || (kv8_ && dt1_)) && long_rows_ ? 1 : 0);
+    const bool dt1f_long = dt1f_ && kv1_ && !cfg_.neox && cfg_.head_dim == 128 && cfg_.attn_softcap == 0.f;  // Codex c2 #2
+    const int key = 2 * S + ((o19_ || o20_ || as1_long || ((kv8_ || dt1f_long) && dt1_)) && long_rows_ ? 1 : 0);
     auto it = graphs_.find(key);
     if (it == graphs_.end()) {  // capture once per key; kernels read rows from device buffers
         cudaGraph_t g;
@@ -625,6 +643,8 @@ cudaGraphExec_t Engine::graph_for(int S) {
             throw;
         }
         CK(cudaStreamEndCapture(st_, &g));
+        if (trace::log_on())  // N5 G6: tests check that no capture happens inside a request
+            trace::log_line("{\"engine\":\"dense\",\"event\":\"graph_capture\",\"key\":" + std::to_string(key) + "}");
         cudaGraphExec_t ex;
         const cudaError_t ie = cudaGraphInstantiate(&ex, g, nullptr, nullptr, 0);
         cudaGraphDestroy(g);
@@ -638,11 +658,25 @@ cudaGraphExec_t Engine::graph_for(int S) {
 
 void Engine::warm_decode_graph() {
     // Capture records launches without executing them, so this touches no KV row or slot state: it only moves the
-    // one-row (short-context) decode graph's capture + instantiation out of the first request.
+    // one-row decode graphs' capture + instantiation out of the first request - the short class and (N5 G6) the
+    // long-context class (one more graph only for a model that has one; graph_for keys it like a request would).
     if (!graph_eligible(1, false)) return;
     const bool saved = long_rows_;
-    long_rows_ = false;
-    try { graph_for(1); } catch (...) { long_rows_ = saved; throw; }
+    try {
+        long_rows_ = false;
+        graph_for(1);
+        if (max_len_ > O19_MIN_POS) { long_rows_ = true; graph_for(1); }
+    } catch (...) { long_rows_ = saved; throw; }
+    long_rows_ = saved;
+}
+
+void Engine::warm_rows_graphs(int rows) {
+    const bool saved = long_rows_;
+    long_rows_ = false;  // multi-row passes have no long-context class (long_rows_ is S == 1 only)
+    try {
+        for (int S = 2; S <= std::min(rows, GRAPH_MAX_ROWS); ++S)
+            if (graph_eligible(S, false)) graph_for(S);
+    } catch (...) { long_rows_ = saved; throw; }
     long_rows_ = saved;
 }
 

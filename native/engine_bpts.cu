@@ -124,14 +124,47 @@ void* BptsEngine::hmalloc(size_t n) {
     return p;
 }
 
+// N5 G1: this engine implements one feature set (Qwen2-style: pre-norm RMSNorm, SiLU, RoPE over the full head, no
+// window / softcap / q-k norm / scales, dense FFN). A config asking for anything else would load and run wrong, so it
+// is refused here, naming the key and value, before any allocation; so is a key this list does not know.
+static void check_features(const cj::Value& c) {
+    static const char* known[] = {"model_type", "hidden", "heads", "kv_heads", "head_dim", "intermediate", "layers",
+                                  "vocab", "eps", "rope_theta", "tie_embeddings", "tied_embeddings", "qkv_bias",
+                                  "bos_token_id", "eos_token_ids", "num_experts", "experts_per_tok", "norm_topk_prob",
+                                  "qk_norm", "qk_head_norm", "norm_offset", "norm_layout", "act", "embed_scale",
+                                  "residual_scale", "attn_scale", "logits_div", "attn_softcap", "final_softcap",
+                                  "windows", "local_rope_theta", "fused", "raw", "hadamard"};
+    auto refuse = [](const std::string& k, const std::string& v) {
+        throw std::runtime_error("BPTS .cbin: config " + k + " = " + v + " is not implemented by this engine");
+    };
+    for (auto& kv : c.obj)
+        if (std::find_if(std::begin(known), std::end(known), [&](const char* n) { return kv.first == n; }) == std::end(known))
+            refuse(kv.first, "(unknown key)");
+    auto num = [&](const char* k, double want) {
+        if (c.has(k) && c[k].kind != cj::Value::Null && c[k].d() != want) refuse(k, std::to_string(c[k].d()));
+    };
+    auto flag = [&](const char* k) { if (c.has(k) && c[k].kind == cj::Value::Bool && c[k].tf()) refuse(k, "true"); };
+    auto null = [&](const char* k) { if (c.has(k) && c[k].kind != cj::Value::Null) refuse(k, "(set)"); };
+    num("num_experts", 0); num("experts_per_tok", 0);
+    flag("qk_norm"); flag("qk_head_norm"); flag("norm_offset"); flag("fused");
+    flag("tie_embeddings"); flag("tied_embeddings");  // the engine reads a separate head tensor
+    if (c.has("norm_layout") && c["norm_layout"].s() != "pre") refuse("norm_layout", c["norm_layout"].s());
+    if (c.has("act") && c["act"].s() != "silu") refuse("act", c["act"].s());
+    num("embed_scale", 1.0); num("residual_scale", 1.0); num("logits_div", 1.0);
+    num("attn_softcap", 0.0); num("final_softcap", 0.0);
+    null("attn_scale"); null("local_rope_theta");  // the engine uses 1 / sqrt(head_dim) and one RoPE table
+    if (c.has("windows"))
+        for (auto& w : c["windows"].arr)
+            if (w.d() != 0) refuse("windows", "a sliding window (" + std::to_string((long long)w.d()) + ")");
+    if (c.has("raw") && c["raw"].has("rope_scaling") && c["raw"]["rope_scaling"].kind != cj::Value::Null)
+        refuse("raw.rope_scaling", "(set)");  // the RoPE table is the plain one
+    const long long D = c["head_dim"].i();
+    if (D != 64 && D != 128) refuse("head_dim", std::to_string(D));  // the draft attention's instantiations (bpts.cu)
+}
+
 void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     require_cpu_isa("BPTS engine (CPU residual)");  // FOUND_ISSUES E1
     // spin-waiting for the CPU<->GPU hand-offs; must precede context creation (cudaSetDevice creates it on CUDA 12+)
-    if (const cudaError_t e = cudaSetDeviceFlags(cudaDeviceScheduleSpin); e != cudaSuccess) {  // F7: say so, go on
-        fprintf(stderr, "BPTS: cudaSetDeviceFlags(spin) failed: %s\n", cudaGetErrorString(e));
-        cudaGetLastError();
-    }
-    CK(cudaSetDevice(device));
     int fd = open(path.c_str(), O_RDONLY);
     if (fd < 0) throw std::runtime_error("cannot open " + path);
     struct stat sb;
@@ -156,6 +189,12 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     for (auto& e : c["eos_token_ids"].arr) eos.push_back((int)e.i());
     // weights stored as W R (block Hadamard): every layer input is rotated in the quantizer; the head's never
     hadamard_ = c.has("hadamard") && c["hadamard"].kind == cj::Value::Bool && c["hadamard"].tf();
+    check_features(c);  // N5 G1: before any allocation and (Codex c3 #2) before the CUDA context
+    if (const cudaError_t e = cudaSetDeviceFlags(cudaDeviceScheduleSpin); e != cudaSuccess) {  // F7: say so, go on
+        fprintf(stderr, "BPTS: cudaSetDeviceFlags(spin) failed: %s\n", cudaGetErrorString(e));
+        cudaGetLastError();
+    }
+    CK(cudaSetDevice(device));
     const cj::Value& T = h["tensors"];
     for (auto& [n, t] : T.obj) {  // every tensor must lie inside the file's blob
         const long long o = t["offset"].i(), b = t["nbytes"].i(), bl = (long long)(fsize - blob);
@@ -1065,11 +1104,17 @@ static void copy_draft(const std::vector<int32_t>& h, int k, int lmin, std::vect
         }
 }
 
-static int argmax_row(const std::vector<float>& v, size_t off, int V) {
+// N5 G129: the rule of carthage::argmax_greedy (native/sampling.h) and of the device argmax - lowest index of the
+// maximum, never a NaN; the old copy started from index 0, so a NaN there won (identical on finite logits). Still a
+// copy: this file's own sampling code clashes with sampling.h, and merging the two is H12 / H17.
+static int argmax_ptr(const float* l, int V) {
+    float best = -3.402823466e38f;
     int b = 0;
-    for (int i = 1; i < V; ++i) if (v[off + i] > v[off + b]) b = i;
+    for (int i = 0; i < V; ++i)
+        if (l[i] > best) { best = l[i]; b = i; }
     return b;
 }
+static int argmax_row(const std::vector<float>& v, size_t off, int V) { return argmax_ptr(v.data() + off, V); }
 
 // Exact greedy speculation from `cur` (the model's next token after the prompt). Per pass: K draft tokens, one
 // verification pass of K + 1 rows, accept the longest matching prefix + the verifier's own next token. Pipelined:
@@ -1668,7 +1713,7 @@ int BptsEngine::stream(const std::vector<int32_t>& prompt, int max_new, int K, f
         return id.back();
     };
     auto sample = [&](const float* l) -> int {
-        if (temperature <= 0) return argmax_row(std::vector<float>(l, l + V_), 0, V_);
+        if (temperature <= 0) return argmax_ptr(l, V_);  // N5 G130: no per-token copy of V logits
         const Nucleus d = nucleus(l, V_, temperature, top_p);
         return draw(d.id, d.p, 1.0);
     };
@@ -1677,6 +1722,7 @@ int BptsEngine::stream(const std::vector<int32_t>& prompt, int max_new, int K, f
         while (emitted < max_new && !is_eos(cur)) {
             ++emitted;
             if (!on_token(cur, user) || emitted >= max_new || len_ + 1 >= max_len_) break;
+            if (temperature <= 0 && v1_) { cur = verify_argmax({cur})[0]; continue; }  // N5 G23: the device argmax, as speculate()
             lg = verify({cur});
             cur = sample(lg.data());
         }
