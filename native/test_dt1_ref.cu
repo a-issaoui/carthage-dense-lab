@@ -115,6 +115,10 @@ static int bench(int H, int KVH) {
     std::vector<int> Ts;
     if (tl) for (const char* p = tl; *p;) { Ts.push_back(atoi(p)); while (*p && *p != ',') ++p; if (*p) ++p; }
     else Ts = {1024, 2048, 4096};
+    if (Ts.empty() || *std::min_element(Ts.begin(), Ts.end()) <= 0) {  // N5 E10: an empty list made max_element UB
+        fprintf(stderr, "DT1_BENCH_T must be a comma list of positive contexts (got \"%s\")\n", tl ? tl : "");
+        return 2;
+    }
     const int TB = std::max(Tmax, *std::max_element(Ts.begin(), Ts.end()) + 8);  // the cache covers every context asked
     const Cache c = make_cache(KVH, false, rng, TB);
     std::normal_distribution<float> nd(0.f, 1.f);

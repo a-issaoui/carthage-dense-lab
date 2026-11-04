@@ -196,6 +196,10 @@ class Engine {
     // Tier 2 like KV8 itself; active only with CARTHAGE_KV8=1; =0 -> decode_attention_kv8_quant.
     int dt1_parts_short_ = 1, dt1_parts_long_ = 8;
     bool dt1_ = env_flag("CARTHAGE_DT1", true);
+    // N5 A1 / A2: DT1 / DT1R on the FP16 KV1 cache too (K8 = V8 = false): every one-row decode and 2 - DT1R_MAX_ROWS
+    // decode rows, ahead of the FP16 chain so verify rows stay bit-identical to plain decode. Tier 2 (reassociation vs
+    // kv1_quant / AS1); opt-in until its gates pass (research/n5/FIXES.md A1). Needs CARTHAGE_DT1 (default on).
+    bool dt1f_ = env_flag("CARTHAGE_DT1F", false);
     float* dt1_scr_ = nullptr;
     int* dt1_cnt_ = nullptr;
     // O19 (results/step5/PREREG_O19.md): long-context single-row decode attention (split parts + merge; NOT

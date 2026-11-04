@@ -27,6 +27,7 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | `CARTHAGE_CACHECFG` | `1` | CS2: the one-row decode kernels prefer the larger shared-memory carveout (byte-identical; decode +0.5% at 128-512 context); 0 = driver default, A/B only | `kernels/carthage_carveout.cuh` |
 | `CARTHAGE_COPY_DRAFT` | `3` | 7B exact copy drafts (X5 Track L 3): up to this many tokens of an earlier repeat of the suffix (0 = off) | `native/engine_bpts.cu` |
 | `CARTHAGE_DRAFT_ATTN` | `` | 7B draft attention: O18a GQA split-context kernel by default; old = the previous kernel (A/B) | `native/engine_bpts.cu` |
+| `CARTHAGE_DT1` | `1` | tiled GQA one-row decode attention (DT1) on the INT8 cache whenever kv8_ is set (KV8 or KV8V, so the shipped 0.6B with KV8V=auto runs it) and, with CARTHAGE_DT1F=1, on the FP16 cache; tier 2 (reassociation), gated with its cache format; 0 -> the per-position kernels (N5 G58) | `native/engine.h` |
 | `CARTHAGE_F2` | `abc` | small fusions: a = silu_mul+quant, b = residual add + next norm, c = q/k norm + RoPE; 0 = none | `native/engine.h` |
 | `CARTHAGE_FUSE_NQ` | `1` | RMSNorm + activation quantization in one launch | `native/engine.h` |
 | `CARTHAGE_GEMV` | `2` | GEMV generation: 1 = original one-column kernel (disables pair/fused paths), 2 = default, 4 = NC4 for 4 < M <= 8 | `kernels/carthage_qlinear.cu` |
@@ -54,9 +55,7 @@ opt-in path awaiting its quality or performance gate
 
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
-| `CARTHAGE_BATCH_PIECE` | `0` | 7B batching (X5 P3b): a joining prompt prefills this many rows between rounds (17..4096; 0 = all at once) | `native/capi_bpts.cpp`, `native/server_main.cpp` |
-| `CARTHAGE_DT1` | `1` | tiled GQA one-row decode attention for the KV8 cache (active only with CARTHAGE_KV8=1; tier 2, gated with KV8); 0 -> the per-position KV8 kernel | `native/engine.h` |
-| `CARTHAGE_KV8` | `0` | INT8 KV cache, one fp16 scale per 32 stored values (tier 2): decode x0.98 at ctx 128, x1.04 at 1K, x1.13 at 2K, x1.27 at 4K, -18% VRAM at 4K; passes NLL / task / perplexity / long-context gates but FAILS GSM8K (-3.4 pts, CI [-6.4, -0.4]); see reports/CLAUDE_DECODE_PROFILE.md sections 4 and 4.7 | `native/engine.h` |
+| `CARTHAGE_DT1F` | `0` | N5 A1 / A2: DT1 / DT1R on the FP16 cache - every one-row decode and 2-16 decode rows (tier 2, reassociation vs kv1_quant / AS1; 32k attention 2.7x / 3.0x faster on the 1.5B / 3B shapes, research/n5/results/q12); needs CARTHAGE_DT1; opt-in until its gates pass (research/n5/FIXES.md A1) | `native/engine.h` |
 
 ## research
 
@@ -67,6 +66,7 @@ opt-in research path kept for reproduction; not byte-identical or not a measured
 | `CARTHAGE_COPY_ADAPT` | `0` | 7B copy drafts (X5 Track L 3): adaptive length, doubling on full acceptance (lost to fixed KC3) | `native/engine_bpts.cu` |
 | `CARTHAGE_COPY_MIN` | `2` | 7B copy drafts: the shortest suffix match used (tokens) | `native/engine_bpts.cu` |
 | `CARTHAGE_DRAFT_GRAPH` | `1` | 7B draft chains: 0 = launch without CUDA graphs (A/B; the automatic fallback when a graph cannot be instantiated for lack of device memory) | `native/engine_bpts.cu` |
+| `CARTHAGE_KV8` | `0` | INT8 KV cache, one fp16 scale per 32 stored values (tier 2): decode x0.98 at ctx 128, x1.04 at 1K, x1.13 at 2K, x1.27 at 4K, -18% VRAM at 4K; passes NLL / task / perplexity / long-context gates but FAILS GSM8K (-3.4 pts, CI [-6.4, -0.4]); see reports/CLAUDE_DECODE_PROFILE.md sections 4 and 4.7; superseded by KV8V (every gate passes); kept for reproduction and DT1's INT8-K instantiations (N5 G125) | `native/engine.h` |
 | `CARTHAGE_KV8_SIM` | `0` | k / v / kv: round the new K and / or V rows of the FP16 cache through KV8's quantiser in place (attributes KV8's quality loss to K or V); needs CARTHAGE_KV8 off | `native/engine.h` |
 | `CARTHAGE_O19` | `0` | split long-context decode attention (G >= 4, pos >= 1024); not byte-identical | `native/engine.h` |
 | `CARTHAGE_O20` | `0` | MLA long-context decode attention; not byte-identical | `native/engine.h` |
@@ -98,15 +98,16 @@ deployment setting of the C ABI, CLI or wrapper
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
 | `CARTHAGE_BATCH_K` | `3,1,1,0` | 7B batching handle (X5 P3): the rounds' draft depth K by active users 1, 2, 3, 4+ | `native/capi_bpts.cpp` |
+| `CARTHAGE_BATCH_PIECE` | `0` | 7B batching (X5 P3b): a joining prompt prefills this many rows between rounds (17..4096; 0 = all at once); set by carthage-server from a serve plan's batch_piece (the x5 measured presets), so a deployment setting (N5 G125) | `native/capi_bpts.cpp`, `native/server_main.cpp` |
 | `CARTHAGE_DENSE_LIB` | `build/libcarthage_dense.so` | library path override for runtime/native_dense.py (mutant tests) | `runtime/native_dense.py` |
 | `CARTHAGE_DENSE_PREFILL_CHUNK` | `512` | C ABI prefill chunk (16 = row-wise kernels only) | `native/capi_dense.cpp` |
-| `CARTHAGE_DRAFT_TAU` | `0` | 7B confidence-gated draft length (R7b): stop drafting below this probability (served 0.4); exact | `native/engine_bpts.cu` |
+| `CARTHAGE_DRAFT_TAU` | `0` | 7B confidence-gated draft length (R7b): stop drafting below this probability; measured best 0.4 (TAU30 x1.048), but the server does not set it yet (N5 G117); exact | `native/engine_bpts.cu`, `native/server_main.cpp` |
 | `CARTHAGE_FORCE_IR` | `0` | Python reference engine: route a natively supported architecture through the IR path | `runtime/engine.py` |
 | `CARTHAGE_HWTUNE` | `` | CLI OpenMP tuning entry override | `native/hwtune.h` |
 | `CARTHAGE_LO_CACHE_MB` | `240` | 7B: VRAM for caching whole layers' low planes (certified 240; fewer MB = more CPU residual) | `native/bpts_main.cpp`, `runtime/native_bpts.py` |
 | `CARTHAGE_OMP_REEXEC` | `` | CLI internal: re-exec guard after applying OpenMP settings | `native/hwtune.h` |
 | `CARTHAGE_PREFIX_REUSE` | `off` | carthage-bpts session: AG1-PC prompt reuse (off | prompt | full; full is not exact) | `native/bpts_main.cpp` |
-| `CARTHAGE_ROPE_TABLE` | `` | 7B: an extended RoPE table (tools/rope_extend.py) for max_len beyond the stored table (X5 L4) | `native/engine_bpts.cu` |
+| `CARTHAGE_ROPE_TABLE` | `` | an extended RoPE table (tools/rope_extend.py) for max_len beyond the stored table, dense (N1) and 7B (X5 L4); a ':'-separated list gives a target and its draft model one file each (N5 B4) | `native/engine_bpts.cu`, `native/engine_load.cu` |
 
 ## debug
 

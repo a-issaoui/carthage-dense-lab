@@ -740,13 +740,14 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         CK(cudaMemset(as1_cnt_, 0, (size_t)cfg_.heads * 4));
         CK(cudaDeviceSynchronize());
     }
-    if (kv8_ && dt1_) {  // DT1 scratch: per-part states of every head + self-resetting per-KV-head tickets
+    if (dt1_ && (kv8_ || (dt1f_ && kv1_ && !mla))) {  // DT1 scratch: per-part states of every head + self-resetting per-KV-head tickets
         int dev = 0, sms = 0;
         CK(cudaGetDevice(&dev));
         CK(cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev));
         dt1_parts_short_ = std::max(1, sms / (2 * cfg_.kv_heads));
         // one full wave of resident blocks (dt1_blocks_per_sm); a partial second wave cost 10 - 15%
-        const int bps = dt1_blocks_per_sm(cfg_.heads, cfg_.kv_heads, cfg_.hadamard, !kv8v_, true);
+        const int bps = kv8_ ? dt1_blocks_per_sm(cfg_.heads, cfg_.kv_heads, cfg_.hadamard, !kv8v_, true)
+                             : dt1_blocks_per_sm(cfg_.heads, cfg_.kv_heads, cfg_.hadamard, false, false);  // FP16 (A1)
         dt1_parts_long_ = std::min(32, std::max(1, std::max(1, bps) * sms / cfg_.kv_heads));
         // DT1R_MAX_ROWS rows: the multi-row DT1 (row r at offset r); the one-row launch uses row 0
         al((void**)&dt1_scr_, (size_t)DT1R_MAX_ROWS * dt1_scratch_floats(cfg_.heads, std::max(dt1_parts_short_, dt1_parts_long_)) * 4);
