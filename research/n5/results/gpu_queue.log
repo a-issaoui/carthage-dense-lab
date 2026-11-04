@@ -725,3 +725,29 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
 == 2026-11-04 15:34:19 predicted vs measured: queue 18 | git 7623ab3 2 tracked changes | load 3.51 2.84 2.25 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
    rc=0 21 / 21 OK
 == 2026-11-04 15:34:19 queue 18 done (rc 0) | git 7623ab3 2 tracked changes | load 3.51 2.84 2.25 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+== 2026-11-04 16:06:17 preflight | git 91ecde4 0 tracked changes | load 1.40 1.61 1.54 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   previous binary (7623ab3) sha256 60c14efeda7adc90
+   preflight OK: exact commit, 5 stamps match, GPU idle
+== 2026-11-04 16:06:19 pytest dispatch_kernels (auto / forced / rollback) + dt1r_rows | git 91ecde4 1 tracked changes | load 1.40 1.61 1.54 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 12 passed in 87.37s (0:01:27)
+== 2026-11-04 16:07:48 rollback drill 1.5b (tfscore 960-1100: previous = new =0, auto = =1 != =0) | git 91ecde4 1 tracked changes | load 2.71 1.87 1.63 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 1.5b: rollback drill PASS, failures 0
+== 2026-11-04 16:07:58 rollback drill 3b (tfscore 960-1100: previous = new =0, auto = =1 != =0) | git 91ecde4 1 tracked changes | load 2.44 1.84 1.62 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 3b: rollback drill PASS, failures 0
+== 2026-11-04 16:08:13 sanitize memcheck 1.5b (DT1F default) | git 91ecde4 1 tracked changes | load 2.12 1.80 1.61 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 memcheck 1.5b: clean, failures 0
+== 2026-11-04 16:10:48 sanitize initcheck 1.5b (DT1F default) | git 91ecde4 1 tracked changes | load 1.12 1.51 1.53 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 initcheck 1.5b: clean, failures 0
+== 2026-11-04 16:13:28 sanitize racecheck 1.5b (DT1F default) | git 91ecde4 1 tracked changes | load 1.10 1.35 1.46 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 racecheck 1.5b: clean, failures 0
+== 2026-11-04 18:29:15 sanitize synccheck 1.5b (DT1F default) | git 91ecde4 1 tracked changes | load 8.47 8.98 9.26 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 synccheck 1.5b: clean, failures 0
+== 2026-11-04 18:29:27 sanitize memcheck 3b (DT1F default) | git 91ecde4 1 tracked changes | load 7.40 8.73 9.18 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 memcheck 3b: clean, failures 0
+== 2026-11-04 18:34:30 sanitize initcheck 3b (DT1F default) | git 91ecde4 1 tracked changes | load 1.10 3.85 6.91 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 initcheck 3b: clean, failures 0
+== 2026-11-04 18:39:44 sanitize racecheck 3b (DT1F default) | git 91ecde4 1 tracked changes | load 1.01 2.02 5.21 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=1 racecheck 3b: NOT clean (rc 1, 1 summaries, 0 nonzero), failures 1
+== 2026-11-04 22:31:47 sanitize synccheck 3b (DT1F default) | git 91ecde4 1 tracked changes | load 9.63 9.60 9.58 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=1 synccheck 3b: NOT clean (rc 1, 2 summaries, 0 nonzero), failures 1
+== 2026-11-04 22:31:59 queue 19 stopped after the flip's tests, drill and sanitizer (rc 1) | git 91ecde4 1 tracked changes | load 8.31 9.31 9.48 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
