@@ -745,6 +745,32 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         CK(cudaMemset(as1_cnt_, 0, (size_t)cfg_.heads * 4));
         CK(cudaDeviceSynchronize());
     }
+    // N5 A14: the FP16 (DT1F) short class's launch per GPU and shape. Measured, not derived (D17: the linear cost model
+    // misses by a median 16%): research/n5/results/q17/dt1_bench_*.log, test_dt1_ref bench, kernel alone, positions
+    // 64 - 896. Each row is the launch with the least time summed over those positions; both beat the production
+    // kernel's (12 / 2: 101.3 vs 100.0 us, within 1.3%; 16 / 2: 113.5 vs 138.4). A GPU or shape not listed keeps
+    // today's launch under CARTHAGE_DT1F=1 (H22: hwtune).
+    struct Dt1fShortRow { int major, minor, sms, heads, kv_heads, gb, parts, tpp; };
+    static const Dt1fShortRow kDt1fShort[] = {
+        {7, 5, 14, 12, 2, 2, 2, 7},  // Qwen2.5-1.5B on the GTX 1650: 2 heads / block, P = 1 up to 384, 2 from 512
+        {7, 5, 14, 16, 2, 4, 3, 2},  // Qwen2.5-3B: 4 heads / block, P = 1 / 2 / 3 at 64-192 / 256 / 384-896
+    };
+    const Dt1fShortRow* dt1f_row = nullptr;
+    if (dt1_ && kv1_ && !kv8_ && !mla) {
+        int dev = 0;
+        cudaDeviceProp pr{};
+        CK(cudaGetDevice(&dev));
+        CK(cudaGetDeviceProperties(&pr, dev));
+        for (const auto& r : kDt1fShort)
+            if (r.major == pr.major && r.minor == pr.minor && r.sms == pr.multiProcessorCount &&
+                r.heads == cfg_.heads && r.kv_heads == cfg_.kv_heads)
+                dt1f_row = &r;
+    }
+    if (dt1f_auto_) {  // stage 2 (r2): on only where the launch is measured and the gates ran (FIXES A1 / A14)
+        bool windowed = false;
+        for (int w : cfg_.windows) windowed |= w != 0;
+        dt1f_ = dt1f_row && !cfg_.neox && cfg_.head_dim == 128 && cfg_.attn_softcap == 0.f && !windowed;
+    }
     if (dt1_ && (kv8_ || (dt1f_ && kv1_ && !mla))) {  // DT1 scratch: per-part states of every head + self-resetting per-KV-head tickets
         int dev = 0, sms = 0;
         CK(cudaGetDevice(&dev));
@@ -754,25 +780,11 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         const int bps = kv8_ ? dt1_blocks_per_sm(cfg_.heads, cfg_.kv_heads, cfg_.hadamard, !kv8v_, true)
                              : dt1_blocks_per_sm(cfg_.heads, cfg_.kv_heads, cfg_.hadamard, false, false);  // FP16 (A1)
         dt1_parts_long_ = std::min(32, std::max(1, std::max(1, bps) * sms / cfg_.kv_heads));
-        // N5 A14: the FP16 short class (DT1F). Measured, not derived (D17: the linear cost model misses by a median 16%):
-        // research/n5/results/q17/dt1_bench_*.log, test_dt1_ref bench, kernel alone, positions 64 - 896. Each row is the
-        // launch with the least time summed over those positions; both beat the production kernel's (12 / 2: 101.3 vs
-        // 100.0 us, within 1.3%; 16 / 2: 113.5 vs 138.4). A GPU or shape not listed keeps today's launch (H22: hwtune).
         dt1f_parts_short_ = dt1_parts_short_;
-        if (dt1f_ && kv1_ && !kv8_) {
-            cudaDeviceProp pr{};
-            CK(cudaGetDeviceProperties(&pr, dev));
-            static const struct { int major, minor, sms, heads, kv_heads, gb, parts, tpp; } kDt1fShort[] = {
-                {7, 5, 14, 12, 2, 2, 2, 7},  // Qwen2.5-1.5B on the GTX 1650: 2 heads / block, P = 1 up to 384, 2 from 512
-                {7, 5, 14, 16, 2, 4, 3, 2},  // Qwen2.5-3B: 4 heads / block, P = 1 / 2 / 3 at 64-192 / 256 / 384-896
-            };
-            for (const auto& r : kDt1fShort)
-                if (r.major == pr.major && r.minor == pr.minor && r.sms == sms && r.heads == cfg_.heads &&
-                    r.kv_heads == cfg_.kv_heads) {
-                    dt1_gb_short_ = r.gb;
-                    dt1f_parts_short_ = r.parts;
-                    dt1f_tpp_short_ = r.tpp;
-                }
+        if (dt1f_ && dt1f_row) {  // the FP16 short class (A14), from kDt1fShort above
+            dt1_gb_short_ = dt1f_row->gb;
+            dt1f_parts_short_ = dt1f_row->parts;
+            dt1f_tpp_short_ = dt1f_row->tpp;
         }
         // DT1R_MAX_ROWS rows: the multi-row DT1 (row r at offset r); the one-row launch uses row 0
         al((void**)&dt1_scr_, (size_t)DT1R_MAX_ROWS *

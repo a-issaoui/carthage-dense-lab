@@ -1,0 +1,267 @@
+[
+ {
+  "key": "rollback drill 1.5b: =0 equals the previous binary, auto equals =1 and differs from =0 (failures)",
+  "source": "[exact] ROADMAP rule 9, G44",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/drill_1.5b.log",
+   "re": "failures (\\d+)"
+  }
+ },
+ {
+  "key": "sanitize memcheck 1.5b, DT1F default (failures)",
+  "source": "[exact] the DT1F FP16 path on a real model, first time",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/san_memcheck_1.5b.log",
+   "re": "failures (\\d+)"
+  }
+ },
+ {
+  "key": "sanitize initcheck 1.5b, DT1F default (failures)",
+  "source": "[exact] the DT1F FP16 path on a real model, first time",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/san_initcheck_1.5b.log",
+   "re": "failures (\\d+)"
+  }
+ },
+ {
+  "key": "sanitize racecheck 1.5b, DT1F default (failures)",
+  "source": "[exact] the DT1F FP16 path on a real model, first time",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/san_racecheck_1.5b.log",
+   "re": "failures (\\d+)"
+  }
+ },
+ {
+  "key": "sanitize synccheck 1.5b, DT1F default (failures)",
+  "source": "[exact] the DT1F FP16 path on a real model, first time",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/san_synccheck_1.5b.log",
+   "re": "failures (\\d+)"
+  }
+ },
+ {
+  "key": "rollback drill 3b: =0 equals the previous binary, auto equals =1 and differs from =0 (failures)",
+  "source": "[exact] ROADMAP rule 9, G44",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/drill_3b.log",
+   "re": "failures (\\d+)"
+  }
+ },
+ {
+  "key": "sanitize memcheck 3b, DT1F default (failures)",
+  "source": "[exact] the DT1F FP16 path on a real model, first time",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/san_memcheck_3b.log",
+   "re": "failures (\\d+)"
+  }
+ },
+ {
+  "key": "sanitize initcheck 3b, DT1F default (failures)",
+  "source": "[exact] the DT1F FP16 path on a real model, first time",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/san_initcheck_3b.log",
+   "re": "failures (\\d+)"
+  }
+ },
+ {
+  "key": "sanitize racecheck 3b, DT1F default (failures)",
+  "source": "[exact] the DT1F FP16 path on a real model, first time",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/san_racecheck_3b.log",
+   "re": "failures (\\d+)"
+  }
+ },
+ {
+  "key": "sanitize synccheck 3b, DT1F default (failures)",
+  "source": "[exact] the DT1F FP16 path on a real model, first time",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/san_synccheck_3b.log",
+   "re": "failures (\\d+)"
+  }
+ },
+ {
+  "key": "decodebench 128 1.5b: default / previous chain (paired median)",
+  "source": "[measured] q18 w128 0.9924 / w1 1.000; D18's residual 1.6 us per layer",
+  "predicted": [
+   0.985,
+   1.0
+  ],
+  "tol": 0.02,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/decodebench_128.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin default/prev: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "decodebench 128 1.5b: lower CI95 bound (no regression beyond -1%, ROADMAP rule 9)",
+  "bound": ">= 0.99",
+  "source": "ROADMAP rule 9 / G44 (prereg R2_DT1F_DEFAULT)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/decodebench_128.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin default/prev: x[\\d.]+ CI95 \\[([\\d.]+),"
+  }
+ },
+ {
+  "key": "decodebench 128 3b: default / previous chain (paired median)",
+  "source": "[measured] q18 w128 0.9942 / w1 1.013",
+  "predicted": [
+   0.99,
+   1.015
+  ],
+  "tol": 0.02,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/decodebench_128.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin default/prev: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "decodebench 128 3b: lower CI95 bound (no regression beyond -1%, ROADMAP rule 9)",
+  "bound": ">= 0.99",
+  "source": "ROADMAP rule 9 / G44 (prereg R2_DT1F_DEFAULT)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/decodebench_128.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin default/prev: x[\\d.]+ CI95 \\[([\\d.]+),"
+  }
+ },
+ {
+  "key": "decodebench 1024 1.5b: default / previous chain (paired median)",
+  "source": "[calc] decode at 1,024-1,280 is the long class; q18 2k 1.058 / 4k 1.143 interpolated to ~1.15k: +2%",
+  "predicted": [
+   1.0,
+   1.04
+  ],
+  "tol": 0.02,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/decodebench_1024.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin default/prev: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "decodebench 1024 1.5b: lower CI95 bound (no regression beyond -1%, ROADMAP rule 9)",
+  "bound": ">= 0.99",
+  "source": "ROADMAP rule 9 / G44 (prereg R2_DT1F_DEFAULT)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/decodebench_1024.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin default/prev: x[\\d.]+ CI95 \\[([\\d.]+),"
+  }
+ },
+ {
+  "key": "decodebench 1024 3b: default / previous chain (paired median)",
+  "source": "[calc] as the 1.5B: q18 2k 1.053 / 4k 1.126 -> ~+2%",
+  "predicted": [
+   1.0,
+   1.04
+  ],
+  "tol": 0.02,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/decodebench_1024.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin default/prev: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "decodebench 1024 3b: lower CI95 bound (no regression beyond -1%, ROADMAP rule 9)",
+  "bound": ">= 0.99",
+  "source": "ROADMAP rule 9 / G44 (prereg R2_DT1F_DEFAULT)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/decodebench_1024.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin default/prev: x[\\d.]+ CI95 \\[([\\d.]+),"
+  }
+ },
+ {
+  "key": "decodebench 4096 1.5b: default / previous chain (paired median)",
+  "source": "[measured] q18 wlong:4096 1.143 (decode from 4,096)",
+  "predicted": [
+   1.11,
+   1.17
+  ],
+  "tol": 0.02,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/decodebench_4096.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin default/prev: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "decodebench 4096 1.5b: lower CI95 bound (no regression beyond -1%, ROADMAP rule 9)",
+  "bound": ">= 0.99",
+  "source": "ROADMAP rule 9 / G44 (prereg R2_DT1F_DEFAULT)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/decodebench_4096.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin default/prev: x[\\d.]+ CI95 \\[([\\d.]+),"
+  }
+ },
+ {
+  "key": "decodebench 4096 3b: default / previous chain (paired median)",
+  "source": "[measured] q18 wlong:4096 1.126",
+  "predicted": [
+   1.1,
+   1.15
+  ],
+  "tol": 0.02,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/decodebench_4096.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin default/prev: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "decodebench 4096 3b: lower CI95 bound (no regression beyond -1%, ROADMAP rule 9)",
+  "bound": ">= 0.99",
+  "source": "ROADMAP rule 9 / G44 (prereg R2_DT1F_DEFAULT)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/decodebench_4096.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin default/prev: x[\\d.]+ CI95 \\[([\\d.]+),"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q19/suite.log",
+   "re": "'failed': (\\d+)"
+  }
+ }
+]
