@@ -1,0 +1,52 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| D8 wall/token 1.5b 8192 DT1F | FIXES D8 (q13 tok/s) | 7.651 | 7.821 ms | +2.2% | OK |
+| D8 attention/layer 1.5b 8192 DT1F | FIXES A13 (q12 bench) | 74 | 73.12 us | -1.2% | OK |
+| D8 non-attention/token 1.5b 8192 DT1F | FIXES D8 (subtraction) | 5.579 | 5.773 ms | +3.5% | OK |
+| D8 wall/token 1.5b 16384 DT1F | FIXES D8 (q13 tok/s) | 9.242 | 9.377 ms | +1.5% | OK |
+| D8 attention/layer 1.5b 16384 DT1F | FIXES A13 (q12 bench) | 125 | 128.5 us | +2.8% | OK |
+| D8 non-attention/token 1.5b 16384 DT1F | FIXES D8 (subtraction) | 5.742 | 5.78 ms | +0.7% | OK |
+| D8 wall/token 1.5b 32000 DT1F | FIXES D8 (q13 tok/s) | 12.315 | 12.41 ms | +0.8% | OK |
+| D8 attention/layer 1.5b 32000 DT1F | FIXES A13 (q12 bench) | 227 | 236.1 us | +4.0% | OK |
+| D8 non-attention/token 1.5b 32000 DT1F | FIXES D8 (subtraction) | 5.959 | 5.798 ms | -2.7% | OK |
+| D8 wall/token 3b 8192 DT1F | FIXES D8 (q13 tok/s) | 13.889 | 14.07 ms | +1.3% | OK |
+| D8 attention/layer 3b 8192 DT1F | FIXES A13 (q12 bench) | 84 | 85.74 us | +2.1% | OK |
+| D8 non-attention/token 3b 8192 DT1F | FIXES D8 (subtraction) | 10.865 | 10.99 ms | +1.1% | OK |
+| D8 wall/token 3b 16384 DT1F | FIXES D8 (q13 tok/s) | 16.287 | 16.45 ms | +1.0% | OK |
+| D8 attention/layer 3b 16384 DT1F | FIXES A13 (q12 bench) | 146 | 151.2 us | +3.6% | OK |
+| D8 non-attention/token 3b 16384 DT1F | FIXES D8 (subtraction) | 11.031 | 11.01 ms | -0.2% | OK |
+| D8 wall/token 3b 32000 DT1F | FIXES D8 (q13 tok/s) | 21.008 | 21.12 ms | +0.5% | OK |
+| D8 attention/layer 3b 32000 DT1F | FIXES A13 (q12 bench) | 266 | 279.3 us | +5.0% | OK |
+| D8 non-attention/token 3b 32000 DT1F | FIXES D8 (subtraction) | 11.432 | 11.06 ms | -3.2% | OK |
+| D8 wall/token 1.5b 32000 default | FIXES D8 (q13 tok/s) | 23.585 | 23.44 ms | -0.6% | OK |
+| D8 attention/layer 1.5b 32000 default (AS1) | FIXES A13 (q12 bench) | 609 | 628 us | +3.1% | OK |
+| D8 non-attention/token 1.5b 32000 default = DT1F's | FIXES D8 (the rest does not depend on the attention kernel) | 5.959 | 5.856 ms | -1.7% | OK |
+| D8 wall/token 3b 32000 default | FIXES D8 (q13 tok/s) | 41.152 | 40.09 ms | -2.6% | OK |
+| D8 attention/layer 3b 32000 default (AS1) | FIXES A13 (q12 bench) | 798 | 802.4 us | +0.5% | OK |
+| D8 non-attention/token 3b 32000 default = DT1F's | FIXES D8 (the rest does not depend on the attention kernel) | 11.432 | 11.2 ms | -2.0% | OK |
+| D9 exact: allocation calls in 1.5b def 32000 decode | FIXES D9 / G47 (nothing allocated per token) | 0 | 0 | +0.0% | OK |
+| D9 exact: graph launches per token 1.5b def 32000 | FIXES D9 (one graph per token) | 1 | 1 | +0.0% | OK |
+| D9 exact: stream syncs per token 1.5b def 32000 | FIXES D9 (one token-result sync) | 1 | 1 | +0.0% | OK |
+| D9 exact: allocation calls in 1.5b dt1f 8192 decode | FIXES D9 / G47 (nothing allocated per token) | 0 | 0 | +0.0% | OK |
+| D9 exact: graph launches per token 1.5b dt1f 8192 | FIXES D9 (one graph per token) | 1 | 1 | +0.0% | OK |
+| D9 exact: stream syncs per token 1.5b dt1f 8192 | FIXES D9 (one token-result sync) | 1 | 1 | +0.0% | OK |
+| D9 exact: allocation calls in 1.5b dt1f 16384 decode | FIXES D9 / G47 (nothing allocated per token) | 0 | 0 | +0.0% | OK |
+| D9 exact: graph launches per token 1.5b dt1f 16384 | FIXES D9 (one graph per token) | 1 | 1 | +0.0% | OK |
+| D9 exact: stream syncs per token 1.5b dt1f 16384 | FIXES D9 (one token-result sync) | 1 | 1 | +0.0% | OK |
+| D9 exact: allocation calls in 1.5b dt1f 32000 decode | FIXES D9 / G47 (nothing allocated per token) | 0 | 0 | +0.0% | OK |
+| D9 exact: graph launches per token 1.5b dt1f 32000 | FIXES D9 (one graph per token) | 1 | 1 | +0.0% | OK |
+| D9 exact: stream syncs per token 1.5b dt1f 32000 | FIXES D9 (one token-result sync) | 1 | 1 | +0.0% | OK |
+| D9 exact: allocation calls in 3b def 32000 decode | FIXES D9 / G47 (nothing allocated per token) | 0 | 0 | +0.0% | OK |
+| D9 exact: graph launches per token 3b def 32000 | FIXES D9 (one graph per token) | 1 | 1 | +0.0% | OK |
+| D9 exact: stream syncs per token 3b def 32000 | FIXES D9 (one token-result sync) | 1 | 1 | +0.0% | OK |
+| D9 exact: allocation calls in 3b dt1f 8192 decode | FIXES D9 / G47 (nothing allocated per token) | 0 | 0 | +0.0% | OK |
+| D9 exact: graph launches per token 3b dt1f 8192 | FIXES D9 (one graph per token) | 1 | 1 | +0.0% | OK |
+| D9 exact: stream syncs per token 3b dt1f 8192 | FIXES D9 (one token-result sync) | 1 | 1 | +0.0% | OK |
+| D9 exact: allocation calls in 3b dt1f 16384 decode | FIXES D9 / G47 (nothing allocated per token) | 0 | 0 | +0.0% | OK |
+| D9 exact: graph launches per token 3b dt1f 16384 | FIXES D9 (one graph per token) | 1 | 1 | +0.0% | OK |
+| D9 exact: stream syncs per token 3b dt1f 16384 | FIXES D9 (one token-result sync) | 1 | 1 | +0.0% | OK |
+| D9 exact: allocation calls in 3b dt1f 32000 decode | FIXES D9 / G47 (nothing allocated per token) | 0 | 0 | +0.0% | OK |
+| D9 exact: graph launches per token 3b dt1f 32000 | FIXES D9 (one graph per token) | 1 | 1 | +0.0% | OK |
+| D9 exact: stream syncs per token 3b dt1f 32000 | FIXES D9 (one token-result sync) | 1 | 1 | +0.0% | OK |
+
+48 / 48 OK
