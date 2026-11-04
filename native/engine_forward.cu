@@ -641,6 +641,8 @@ cudaGraphExec_t Engine::graph_for(int S) {
             throw;
         }
         CK(cudaStreamEndCapture(st_, &g));
+        if (trace::log_on())  // N5 G6: tests check that no capture happens inside a request
+            trace::log_line("{\"engine\":\"dense\",\"event\":\"graph_capture\",\"key\":" + std::to_string(key) + "}");
         cudaGraphExec_t ex;
         const cudaError_t ie = cudaGraphInstantiate(&ex, g, nullptr, nullptr, 0);
         cudaGraphDestroy(g);
@@ -654,11 +656,25 @@ cudaGraphExec_t Engine::graph_for(int S) {
 
 void Engine::warm_decode_graph() {
     // Capture records launches without executing them, so this touches no KV row or slot state: it only moves the
-    // one-row (short-context) decode graph's capture + instantiation out of the first request.
+    // one-row decode graphs' capture + instantiation out of the first request - the short class and (N5 G6) the
+    // long-context class (one more graph only for a model that has one; graph_for keys it like a request would).
     if (!graph_eligible(1, false)) return;
     const bool saved = long_rows_;
-    long_rows_ = false;
-    try { graph_for(1); } catch (...) { long_rows_ = saved; throw; }
+    try {
+        long_rows_ = false;
+        graph_for(1);
+        if (max_len_ > O19_MIN_POS) { long_rows_ = true; graph_for(1); }
+    } catch (...) { long_rows_ = saved; throw; }
+    long_rows_ = saved;
+}
+
+void Engine::warm_rows_graphs(int rows) {
+    const bool saved = long_rows_;
+    long_rows_ = false;  // multi-row passes have no long-context class (long_rows_ is S == 1 only)
+    try {
+        for (int S = 2; S <= std::min(rows, GRAPH_MAX_ROWS); ++S)
+            if (graph_eligible(S, false)) graph_for(S);
+    } catch (...) { long_rows_ = saved; throw; }
     long_rows_ = saved;
 }
 

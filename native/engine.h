@@ -133,6 +133,7 @@ class Engine {
     // Captures the one-row decode graph now (no kernel runs, no state changes) so the first request does not pay for
     // capture and instantiation. Respects use_graphs / dump; a no-op for MoE models.
     void warm_decode_graph();
+    void warm_rows_graphs(int rows);  // N5 G6: the 2..min(rows, GRAPH_MAX_ROWS)-row verify graphs, before a request
     FILE* dump = nullptr;  // debug: hidden state [S, hidden] fp16 before every layer and after the last one
     size_t weight_bytes() const { return blob_bytes_; }
     void report_stream(FILE* f);  // profiling: when the expert stream started / ended relative to the pass
@@ -193,7 +194,8 @@ class Engine {
     // one block per (KV head, part): dt1_parts_short_ parts below O19_MIN_POS, dt1_parts_long_ from it (the long_rows_
     // graph class). Set at load: short = max(1, SMs / (2 KVH)) (one part = no merge; a short context is latency-bound),
     // long = one wave, resident blocks per SM * SMs / KVH <= 32 (GTX 1650, Qwen3-0.6B: 1 and 3; test_dt1_ref bench).
-    // Tier 2 like KV8 itself; active only with CARTHAGE_KV8=1; =0 -> decode_attention_kv8_quant.
+    // Tier 2 like KV8 itself; active whenever kv8_ is set (KV8 or KV8V, so the shipped 0.6B with KV8V=auto runs it)
+    // and, with CARTHAGE_DT1F=1, on the FP16 cache; =0 -> decode_attention_kv8_quant (N5 G58).
     int dt1_parts_short_ = 1, dt1_parts_long_ = 8;
     bool dt1_ = env_flag("CARTHAGE_DT1", true);
     // N5 A1 / A2: DT1 / DT1R on the FP16 KV1 cache too (K8 = V8 = false): every one-row decode and 2 - DT1R_MAX_ROWS
@@ -235,11 +237,11 @@ class Engine {
     // U06e (results/step5/PREREG_U06E.md, 2026-10-18): byte-identical, OPT-IN (native/test_u06d_ref.cu).
     // -3 CARTHAGE_PAIR_SILUFUSE=1: silu_mul_quant folded into the gate + up pair GEMV (M == 1); the down GEMV reads
     //    qa2_ / qxs2_ / qasum2_ (allocated LAST and only when on: the default allocation trace is unchanged). A/B on the
-    //    0.6B x1.0036 CI [1.0034, 1.0040], tokens identical -> a SERVING CONFIG of qwen3-0.6b-native (as O19 for the
-    //    3B), not a default (its extra buffers are outside the gate's fusion declarations). -2 ROPEFUSE was x0.935: removed.
+    //    0.6B x1.0036 CI [1.0034, 1.0040], tokens identical -> a SERVING CONFIG of qwen3-0.6b-native (O19 was never
+    //    gated for the 3B and DT1F supersedes it, N5 G61), not a default (its extra buffers are outside the gate's fusion declarations). -2 ROPEFUSE was x0.935: removed.
     bool pair_silufuse_ = env_flag("CARTHAGE_PAIR_SILUFUSE", false);
-    // ORF1: O-projection + residual add + post-attention RMSNorm/quantise. Opt-in until the exactness and paired
-    // latency gates are complete; supported only by the one-row W4/N=1024 launcher.
+    // ORF1: O-projection + residual add + post-attention RMSNorm/quantise. Opt-in; part of the accepted 0.6B
+    // configuration (runtime/production_config.py, N5 G59); supported only by the one-row W4/N=1024 launcher.
     bool o_resfuse_ = env_flag("CARTHAGE_O_RESFUSE", false);
     // DRF1: down projection + residual add + the next layer's input norm/quantise (or final norm on the last layer).
     bool d_resfuse_ = env_flag("CARTHAGE_D_RESFUSE", false);

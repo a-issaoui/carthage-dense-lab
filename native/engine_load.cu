@@ -569,10 +569,15 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         // the KV8 refusal below, plus CARTHAGE_KV8_SIM (which needs the FP16 cache)
         const bool supported = !mla && !windows && kv1_ && !o19_ && !kv8_sim_ && !cfg_.neox &&
                                (cfg_.head_dim == 64 || cfg_.head_dim == 128);
-        kv8v_ = !kv8_ && supported && max_len_ >= KV8V_AUTO_MIN_LEN;
+        // N5 G4: auto's measured win is the DT1 path (head_dim 128, a G DT1 instantiates); elsewhere the INT8 cache
+        // falls to the per-position kernel (3.6x slower than DT1 at 4K for G 3 / 5), so auto keeps FP16 there
+        const bool dt1_path = dt1_ && cfg_.head_dim == 128 &&
+                              dt1_blocks_per_sm(cfg_.heads, cfg_.kv_heads, cfg_.hadamard, false, true) > 0;
+        kv8v_ = !kv8_ && supported && dt1_path && max_len_ >= KV8V_AUTO_MIN_LEN;
         fprintf(stderr, "carthage: CARTHAGE_KV8V=auto -> %s cache (max_len %d, threshold %d%s)\n",
                 kv8v_ ? "KV8V" : kv8_ ? "KV8" : "FP16", max_len_, KV8V_AUTO_MIN_LEN,
-                supported ? "" : ", INT8 cache not supported by this model / configuration");
+                !supported ? ", INT8 cache not supported by this model / configuration"
+                           : !dt1_path ? ", no DT1 path for this head_dim / GQA ratio (the INT8 cache would be slower)" : "");
     }
     if (kv8v_) {
         if (kv8_) throw std::runtime_error("CARTHAGE_KV8=1 and CARTHAGE_KV8V=1 are exclusive");

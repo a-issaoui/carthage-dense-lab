@@ -50,9 +50,9 @@ def _ancestors(pid=None):
 
 def _nested():
     """True iff CARTHAGE_GPU_LOCK_HELD names a LIVE ANCESTOR that holds the lock (Codex MK1 r1 #2: a boolean env var
-    survives in a detached child after its holder exited). KNOWN LIMIT (Codex MK1 r2 #3): a nested child that enters
-    while its ancestor lives and then OUTLIVES it keeps running without the flock; no nested user detaches (chains run
-    run.py / gate_v2 in the foreground), and handing the locked fd down breaks with Python's default close_fds."""
+    survives in a detached child after its holder exited). A nested child that enters while its ancestor lives and
+    then outlives it registers as "nested-of <holder>", and the holder releases the flock only after it has gone
+    (N5 G40; it closed Codex MK1 r2 #3's known limit without handing the locked fd down)."""
     try:
         pid = int(os.environ.get(HELD, ""))
     except ValueError:
@@ -115,19 +115,31 @@ def _descends_from(pid, root):
     return False
 
 
+_PROBE = []
+
+
+def _gpu_probe():
+    """tools/gpu_probe.py, loaded once by path (this module runs as a script and as tools.measuring_lock)."""
+    if not _PROBE:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("gpu_probe", Path(__file__).resolve().parent / "gpu_probe.py")
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _PROBE.append(mod)
+    return _PROBE[0]
+
+
 def _watch_foreign(what, stop, seen):
     """2026-10-18: another project's cron used the GPU during a timing run (seo-sensei weekly refresh, 06:17-06:24) and
     nothing noticed - the lock only orders OUR jobs. While the lock is held, every GPU compute process that is not the
-    holder or its descendant is reported at once (stderr + LOCKDIR/contamination.log): such a run is contaminated."""
+    holder or its descendant is reported at once (stderr + LOCKDIR/contamination.log): such a run is contaminated.
+    Polled every 0.5 s through NVML (N5 G133; it was a 2 s nvidia-smi spawn)."""
     import threading  # noqa: F401 - documented dependency of the caller
     me = os.getpid()
     while True:  # probe first, then every 2 s: a run shorter than one interval is watched too
-        try:
-            proc = subprocess.run(["nvidia-smi", "--query-compute-apps=pid", "--format=csv,noheader,nounits"],
-                                  capture_output=True, text=True, timeout=10)
-            if proc.returncode:  # a driver failure prints nothing on stdout: that is not "no compute processes"
-                raise RuntimeError(f"nvidia-smi exit {proc.returncode}: {(proc.stderr or proc.stdout).strip()[:200]}")
-            out = proc.stdout.split()
+        try:  # N5 G133: NVML in-process (~1 ms; nvidia-smi only as gpu_probe's fallback, which raises on a failure)
+            out = [str(p) for p in _gpu_probe().compute_pids()]
         except Exception as exc:  # noqa: BLE001 - no nvidia-smi: say so, a silent stop would read as "clean"
             print(f"measuring_lock: GPU contamination watch disabled ({type(exc).__name__}: {exc})",
                   file=sys.stderr, flush=True)
@@ -143,7 +155,7 @@ def _watch_foreign(what, stop, seen):
                 print(msg, file=sys.stderr, flush=True)
                 with open(LOCKDIR / "contamination.log", "a") as f:
                     f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
-        if stop.wait(2.0):
+        if stop.wait(0.5):
             return
 
 
@@ -164,7 +176,7 @@ def measuring(what):
     prev = os.environ.get(HELD)
     stop, seen, th = None, set(), None
     try:  # everything after the flock: always released (Codex MK1 r1 #5)
-        f.write_text(what)
+        f.write_text(what if fd is not None else f"nested-of {os.environ.get(HELD, '')}: {what}")
         if fd is not None:
             log_power(what)  # top-level holder only (nested jobs share the state)
             os.environ[HELD] = str(os.getpid())  # children nest while THIS process holds it
@@ -185,7 +197,13 @@ def measuring(what):
         else:
             os.environ[HELD] = prev
         f.unlink(missing_ok=True)
-        if fd is not None:
+        if fd is not None:  # N5 G40: never release while a nested holder registered under this one still runs
+            mine, said = f"nested-of {os.getpid()}:", False
+            while any(w.startswith(mine) for _, w in holders()):
+                if not said:
+                    print("measuring_lock: waiting for nested holders that outlived their parent", file=sys.stderr, flush=True)
+                    said = True
+                time.sleep(1)
             fcntl.flock(fd, fcntl.LOCK_UN)
             os.close(fd)
 

@@ -1482,7 +1482,7 @@ std::string header_fnv(const std::string& path, long long* bytes) {
 // refusal reason and the stage it happened at: plan / cap / pre-load / post-load)
 struct Startup {
     std::string plan, preset, gpu, cap_src, stage = "plan";
-    double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1;
+    double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1, tau = -1;
     int slots = 1, max_len = 0, stream = -1, piece = -1;
     void print(const char* decision, const std::string& why) const {
         auto num = [](double x) { return x < 0 ? std::string("null") : jnum(std::round(x * 10) / 10); };
@@ -1491,12 +1491,13 @@ struct Startup {
                      "\"preset\": %s, \"gpu_uuid\": %s, \"cap_mib\": %s, \"cap_source\": %s, \"slots\": %d, \"max_len\": %d, "
                      "\"lo_cache_mb\": %s, \"stream_layers\": %s, \"batch_piece\": %s, \"device_before_load_mib\": %s, "
                      "\"device_after_load_mib\": %s, \"engine_measured_mib\": %s, \"engine_predicted_mib\": %s, "
-                     "\"margin_mib\": %s, \"reserve_mib\": %s}\n",
+                     "\"margin_mib\": %s, \"reserve_mib\": %s, \"draft_tau\": %s}\n",
                      decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
                      cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
                      stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
                      num(before).c_str(), num(after).c_str(), num(before < 0 || after < 0 ? -1 : after - before).c_str(),
-                     num(pred_engine).c_str(), num(margin).c_str(), num(reserve).c_str());
+                     num(pred_engine).c_str(), num(margin).c_str(), num(reserve).c_str(),
+                     tau < 0 ? "null" : jnum(tau).c_str());
     }
     [[noreturn]] void refuse(const std::string& why) const {
         print("refused", why);
@@ -1842,6 +1843,12 @@ int main(int argc, char** argv) {
     if (const char* d = std::getenv("CARTHAGE_TEST_LOAD_DELAY_MS")) {  // TEST ONLY: a window before the load (the
         std::fprintf(stderr, "carthage-server: TEST load delay %s ms\n", d);  // model-file swap test)
         std::this_thread::sleep_for(std::chrono::milliseconds(std::atoi(d)));
+    }
+    // N5 G117: the 7B's draft tau is the measured 0.4 (TAU30 x1.048, exact: it only shortens drafts; docs/HWTUNE.md),
+    // the value every 7B test runs; the engine's own default is 0 (off). An explicit CARTHAGE_DRAFT_TAU is kept.
+    if (bpts) {
+        setenv("CARTHAGE_DRAFT_TAU", "0.4", 0);
+        su.tau = std::atof(std::getenv("CARTHAGE_DRAFT_TAU"));
     }
     su.stage = "load";  // an engine that fails to load is refused with the summary too
     // Load on a short-lived thread: an OpenMP team belongs to the thread that first runs a parallel region, and under

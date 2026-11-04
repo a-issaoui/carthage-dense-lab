@@ -77,6 +77,34 @@ def test_malformed_files_are_refused_at_load(tmp_path, mutate, match):
     refused(tiny(tmp_path / "bad.cbin", mutate), match)
 
 
+@pytest.mark.parametrize("change,match", [  # N5 G1: a feature the engine does not implement is refused, named
+    ({"qk_norm": True}, "config qk_norm = true"),
+    ({"windows": [4096]}, "config windows = a sliding window"),
+    ({"attn_softcap": 50.0}, "config attn_softcap = 50"),
+    ({"act": "gelu"}, "config act = gelu"),
+    ({"norm_layout": "sandwich"}, "config norm_layout = sandwich"),
+    ({"num_experts": 8}, "config num_experts = 8"),
+    ({"tie_embeddings": True}, "config tie_embeddings = true"),
+    ({"local_rope_theta": 10000.0}, "config local_rope_theta"),
+    ({"head_dim": 96}, "config head_dim = 96"),
+    ({"raw": {"rope_scaling": {"type": "yarn", "factor": 4.0}}}, "config raw.rope_scaling"),
+    ({"a_new_feature": 1}, "config a_new_feature = \\(unknown key\\)"),
+])
+def test_unimplemented_features_are_refused_at_load(tmp_path, change, match):
+    refused(tiny(tmp_path / "feat.cbin", lambda h: h["config"].update(change)), match)
+
+
+def test_the_shipped_7b_config_passes_the_feature_check(tmp_path):
+    """The real artifact's header (no tensor bytes): the feature check passes, the load then stops at the tensors."""
+    assert os.path.exists(CBIN), f"missing {CBIN}"  # fail, not skip (ROADMAP V7)
+    with open(CBIN, "rb") as f:
+        magic, n = f.read(8), f.read(8)
+        head = f.read(int.from_bytes(n, "little"))
+    p = tmp_path / "header_only.cbin"
+    p.write_bytes(magic + n + head + b"\0" * ((256 - (16 + len(head)) % 256) % 256))
+    refused(str(p), "lies outside the file")
+
+
 def test_stream_arguments_are_checked(tmp_path):
     e = native_bpts.NativeBpts(tiny(tmp_path / "ok.cbin"), max_len=64, lo_cache_mb=0)
     try:
