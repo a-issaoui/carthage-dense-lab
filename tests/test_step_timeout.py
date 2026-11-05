@@ -1,4 +1,4 @@
-"""tools/step_timeout.py (N5 E29): a step's timeout is 2 x its last completed duration from the queue log; a killed
+"""tools/step_timeout.py (N5 E29 / E47): a step's timeout is 2 x its longest completed duration from the queue log; a killed
 step is not a duration; with no measurement only a stated default is used. CPU only."""
 import subprocess
 import sys
@@ -22,9 +22,9 @@ LOG = """== 2026-11-04 10:00:00 preflight | git a 0 tracked changes | load 1
 """
 
 
-def test_the_last_completed_run_sets_the_timeout():
+def test_the_longest_completed_run_sets_the_timeout():
     s, src = step_timeout.timeout(LOG, "full suite")
-    assert s == 2 * 53 * 60 and "3180 s measured" in src  # the latest run (53 min), a failed test still finished
+    assert s == 2 * 53 * 60 and "3180 s measured" in src  # the longest run (53 min), a failed test still finished
     with pytest.raises(LookupError):  # killed at its bound: a lower bound, not a duration
         step_timeout.timeout(LOG, "racecheck 3b")
     assert step_timeout.timeout(LOG, "racecheck 3b", 21600) == (21600, "default (no completed step logged)")
@@ -47,3 +47,17 @@ def test_the_cli_prints_seconds_or_refuses(tmp_path):
     r = run("full suite")
     assert r.returncode == 0 and r.stdout.strip() == "6360"
     assert run("EC1").returncode == 1
+
+
+def test_a_shorter_match_never_lowers_the_stated_default():
+    """N5 E47: queue 25's 3-round 'decodebench 128' (113 s) set 226 s for queue 26's 20-run step; the queue's own
+    --default (2400) must win, and the longest matching run counts, not the last."""
+    log = "\n".join([
+        "== 2026-11-05 18:00:00 decodebench 128: both models, 10 rounds | git a",
+        "   rc=0 done",
+        "== 2026-11-05 18:20:00 decodebench 128: the table, 3 rounds | git a",
+        "   rc=0 done",
+        "== 2026-11-05 18:21:53 next | git a"])
+    assert step_timeout.timeout(log, "decodebench 128")[0] == 2400  # 2 x the 20-minute run, not 2 x 113 s
+    assert step_timeout.timeout(log, "decodebench 128", default=3000)[0] == 3000
+    assert step_timeout.timeout(log, "decodebench 128", default=600)[0] == 2400
