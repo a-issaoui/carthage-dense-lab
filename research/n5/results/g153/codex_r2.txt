@@ -1,0 +1,4 @@
+Codex G153 round 2 (final, 2026-11-04 ~23:35), 3 findings. Verdicts:
+1. P0 a descendant in uninterruptible sleep past grace + 30 s: the lock is released with GPU work alive -> REFUTED as a design choice: the stated requirement is a bounded wait; the warning is printed, the contamination watch and the queues' idle() wait (gpu_queue19b.sh) cover a busy GPU; holding forever would hang every later queue.
+2. P1 the direct CMD stuck after SIGKILL makes child.wait loop forever -> ACCEPTED: the same bounded give-up in the wait loop (rc = -SIGKILL).
+3. P1 a SIGINT / SIGHUP during Popen is replayed as SIGTERM -> ACCEPTED: the signal number is recorded and replayed.
