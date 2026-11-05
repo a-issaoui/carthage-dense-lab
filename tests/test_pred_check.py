@@ -84,3 +84,13 @@ def test_a_miss_or_a_lost_measurement_fails_the_queue(tmp_path):
     assert "drill down" in r.stdout and "- miss: nsys: profile the miss" in r.stdout  # D11
     f.write_text(json.dumps(rows[:1]))
     assert subprocess.run([sys.executable, str(ROOT / "tools/pred_check.py"), str(f)]).returncode == 0
+
+
+def test_json_diff_is_the_difference_of_two_values(tmp_path):
+    (tmp_path / "a.json").write_text(json.dumps({"kernels": {"k.x": {"ms": 0.378}}}))
+    (tmp_path / "b.json").write_text(json.dumps({"kernels": {"k.x": {"ms": 0.301}}}))
+    m = {"kind": "json_diff", "file": str(tmp_path / "a.json"), "key": "kernels.k.x.ms",
+         "file2": str(tmp_path / "b.json"), "key2": "kernels.k.x.ms"}
+    assert abs(pred_check.measure(m) - 0.077) < 1e-12
+    with pytest.raises(KeyError):
+        pred_check.measure({**m, "key2": "kernels.nope"})

@@ -1,0 +1,75 @@
+[
+ {
+  "key": "nsys 1.5b shipped, the table: DT1 ms per token",
+  "unit": "ms",
+  "source": "[measured] queue 23's nsys (10.75 us x 28 layers)",
+  "predicted": 0.301,
+  "tol": 0.05,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q27/1.5b_ship_gbtable.split.json",
+   "key": "kernels.decode_tiled_quant_kernel.ms_per_token"
+  }
+ },
+ {
+  "key": "nsys 1.5b shipped, GB 1: DT1 ms per token",
+  "unit": "ms",
+  "source": "[measured] queue 23's nsys (13.50 us x 28)",
+  "predicted": 0.378,
+  "tol": 0.05,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q27/1.5b_ship_gb1.split.json",
+   "key": "kernels.decode_tiled_quant_kernel.ms_per_token"
+  }
+ },
+ {
+  "key": "nsys 1.5b shipped: GB 1 - table, DT1 ms per token",
+  "unit": "ms",
+  "source": "[calc] queue 23: (13.50 - 10.75) us x 28; decodebench q26 agrees (x0.9869 of 5.86 ms)",
+  "predicted": 0.077,
+  "tol": 0.15,
+  "measure": {
+   "kind": "json_diff",
+   "file": "profiles/q27/1.5b_ship_gb1.split.json",
+   "key": "kernels.decode_tiled_quant_kernel.ms_per_token",
+   "file2": "profiles/q27/1.5b_ship_gbtable.split.json",
+   "key2": "kernels.decode_tiled_quant_kernel.ms_per_token"
+  }
+ },
+ {
+  "key": "nsys 1.5b probe build: GB 1 - table, DT1 ms per token (H-outside)",
+  "unit": "ms",
+  "source": "[hypothesis] FIXES D18d: H-outside >= 2 us x 28 = 0.056 ms; H-perturb (the probe hides it) <= 1 us x 28 = 0.028 ms",
+  "bound": ">= 0.056",
+  "measure": {
+   "kind": "json_diff",
+   "file": "profiles/q27/1.5b_probe_gb1.split.json",
+   "key": "kernels.decode_tiled_quant_kernel.ms_per_token",
+   "file2": "profiles/q27/1.5b_probe_gbtable.split.json",
+   "key2": "kernels.decode_tiled_quant_kernel.ms_per_token"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q27/suite.log",
+   "re": "'failed': (\\d+)"
+  }
+ },
+ {
+  "key": "full suite: error",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q27/suite.log",
+   "re": "'error': (\\d+)"
+  }
+ }
+]
