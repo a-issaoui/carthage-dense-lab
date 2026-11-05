@@ -5,8 +5,8 @@
 
 Every queue stamps each step into the queue log ("== DATE TIME NAME | git ..."), then "   rc=N ..." when it ends; a
 step's duration is the time to the next stamp. The last completed step whose name contains PATTERN sets the timeout:
-2 x its duration, in whole seconds. A step killed by its timeout (rc 124) or a signal (rc >= 128) did not finish, so
-its duration is a lower bound and is skipped. With no completed step, --default is printed (stated by the queue, e.g.
+2 x its duration, in whole seconds. A step killed by its timeout (rc 124), refused by it (125-127: no bound, no command) or
+killed by a signal (rc >= 128) did not run to its end, so its duration is skipped. With no completed step, --default is printed (stated by the queue, e.g.
 2 x a calculated duration) and the source is said on stderr; with neither, it exits 1 rather than invent a bound."""
 import argparse
 import math
@@ -40,7 +40,7 @@ def durations(text):
 
 def timeout(text, pattern, default=None):
     """(seconds, source) for the step PATTERN, or (default, 'default') when no completed run is logged."""
-    done = [(n, d) for n, d, rc in durations(text) if pattern in n and rc != 124 and 0 <= rc < 128]
+    done = [(n, d) for n, d, rc in durations(text) if pattern in n and 0 <= rc < 124]
     if done:
         name, d = done[-1]
         return max(60, math.ceil(FACTOR * d)), f"{FACTOR} x {d:.0f} s measured ({name})"
