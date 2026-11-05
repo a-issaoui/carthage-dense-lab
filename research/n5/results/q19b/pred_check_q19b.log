@@ -1,0 +1,14 @@
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/tools/pred_check.py", line 130, in <module>
+    sys.exit(main(sys.argv))
+             ^^^^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/tools/pred_check.py", line 114, in main
+    out, bad = check(rows)
+               ^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/tools/pred_check.py", line 97, in check
+    verdict, miss = judge(row, got)
+                    ^^^^^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/tools/pred_check.py", line 84, in judge
+    miss = 0.0 if lo <= got <= hi else (got / hi - 1 if got > hi else got / lo - 1)
+                                        ~~~~^~~~
+ZeroDivisionError: float division by zero

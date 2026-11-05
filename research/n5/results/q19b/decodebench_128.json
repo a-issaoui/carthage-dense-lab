@@ -1,0 +1,2159 @@
+{
+  "complete": true,
+  "metadata": {
+    "cwd": "/home/anarchy/Dev/nvidia",
+    "decode_start_context": 128,
+    "decode_tokens": 256,
+    "environment": {
+      "CARTHAGE_GPU_LOCK_HELD": "1406691"
+    },
+    "gpu": {
+      "command": [
+        "nvidia-smi",
+        "--query-gpu=name,driver_version,memory.total,clocks.mem",
+        "--format=csv,noheader,nounits"
+      ],
+      "output": "NVIDIA GeForce GTX 1650, 610.57.04, 4096, 405",
+      "returncode": 0
+    },
+    "host": "localhost.localdomain",
+    "inner_reps": 5,
+    "measuring_lock_held": true,
+    "mode": "decodebench",
+    "native_sha256": "4d21be5517d609d859ea45afa3e6ed7370136d5ad5bc4148c152a863de2e8086",
+    "paired": [
+      {
+        "baseline": "prev",
+        "candidate": "default",
+        "candidate_wins": 0,
+        "higher_is_better": true,
+        "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "ratio_ci95": [
+          0.992101872794146,
+          0.9925886307045835
+        ],
+        "ratio_definition": "candidate / baseline per round",
+        "ratio_median": 0.992409288337234,
+        "ratios": [
+          0.9934171988005961,
+          0.9919980502863642,
+          0.9925438138043972,
+          0.9925781386111014,
+          0.9922747628700708,
+          0.9917861019684331,
+          0.9926185760995186,
+          0.9922056953019277,
+          0.9925586853096483,
+          0.9921573408102726
+        ],
+        "rounds": 10
+      },
+      {
+        "baseline": "prev",
+        "candidate": "default",
+        "candidate_wins": 0,
+        "higher_is_better": true,
+        "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "ratio_ci95": [
+          0.9967435822832972,
+          0.9973917813126167
+        ],
+        "ratio_definition": "candidate / baseline per round",
+        "ratio_median": 0.9971402705405136,
+        "ratios": [
+          0.9969802035566492,
+          0.9967110782964727,
+          0.9974146035725479,
+          0.997167868177137,
+          0.9967435822832972,
+          0.9975263593830449,
+          0.9965083486279601,
+          0.9973127610260774,
+          0.9973917813126167,
+          0.9971126729038902
+        ],
+        "rounds": 10
+      }
+    ],
+    "platform": "Linux-6.12.0-211.47.1.el10_2.x86_64-x86_64-with-glibc2.39",
+    "prompt_tokens": 128,
+    "runs_per_model": 10,
+    "seed": 20261019,
+    "timestamp_utc": "2026-11-05T01:04:10.670737+00:00",
+    "variants": [
+      {
+        "environment": {
+          "CARTHAGE_DT1F": "0"
+        },
+        "name": "prev"
+      },
+      {
+        "environment": {
+          "CARTHAGE_DT1F": ""
+        },
+        "name": "default"
+      }
+    ],
+    "warmup_processes": 1,
+    "warmup_results": [
+      {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 172.733,
+        "token_ms_median": 5.783578,
+        "token_ms_p95": 5.846874,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.545,
+        "token_ms_median": 11.159489,
+        "token_ms_p95": 11.284139,
+        "tokens": 256,
+        "vram_used_mb": 2113.8,
+        "weights_mb": 1974.2
+      }
+    ]
+  },
+  "records": [
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "29.81",
+        "pstate": "P0",
+        "temperature.gpu": "61"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1770",
+        "clocks_throttle_reasons.active": "0x0000000000000004",
+        "power.draw": "29.99",
+        "pstate": "P0",
+        "temperature.gpu": "60"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 171.284,
+        "token_ms_median": 5.842013,
+        "token_ms_p95": 5.897541,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 0,
+      "sequence": 0,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "25.76",
+        "pstate": "P0",
+        "temperature.gpu": "61"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "29.81",
+        "pstate": "P0",
+        "temperature.gpu": "60"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 172.419,
+        "token_ms_median": 5.796063,
+        "token_ms_p95": 5.855955,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 0,
+      "sequence": 1,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "31.68",
+        "pstate": "P0",
+        "temperature.gpu": "62"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "25.76",
+        "pstate": "P0",
+        "temperature.gpu": "60"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.14,
+        "token_ms_median": 11.223347,
+        "token_ms_p95": 11.261852,
+        "tokens": 256,
+        "vram_used_mb": 2115.8,
+        "weights_mb": 1974.2
+      },
+      "round": 0,
+      "sequence": 2,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "24.65",
+        "pstate": "P0",
+        "temperature.gpu": "62"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "31.68",
+        "pstate": "P0",
+        "temperature.gpu": "61"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.41,
+        "token_ms_median": 11.178812,
+        "token_ms_p95": 11.296617,
+        "tokens": 256,
+        "vram_used_mb": 2113.8,
+        "weights_mb": 1974.2
+      },
+      "round": 0,
+      "sequence": 3,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "47.46",
+        "pstate": "P0",
+        "temperature.gpu": "62"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "24.65",
+        "pstate": "P0",
+        "temperature.gpu": "62"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 172.333,
+        "token_ms_median": 5.802006,
+        "token_ms_p95": 5.859324,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 1,
+      "sequence": 4,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "38.92",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "23.87",
+        "pstate": "P0",
+        "temperature.gpu": "62"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.391,
+        "token_ms_median": 11.18022,
+        "token_ms_p95": 11.298118,
+        "tokens": 256,
+        "vram_used_mb": 2113.8,
+        "weights_mb": 1974.2
+      },
+      "round": 1,
+      "sequence": 5,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "25.39",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "22.80",
+        "pstate": "P0",
+        "temperature.gpu": "62"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.097,
+        "token_ms_median": 11.227761,
+        "token_ms_p95": 11.268334,
+        "tokens": 256,
+        "vram_used_mb": 2115.8,
+        "weights_mb": 1974.2
+      },
+      "round": 1,
+      "sequence": 6,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "43.97",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "25.39",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 170.954,
+        "token_ms_median": 5.855433,
+        "token_ms_p95": 5.909703,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 1,
+      "sequence": 7,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "33.37",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "23.28",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 170.922,
+        "token_ms_median": 5.856136,
+        "token_ms_p95": 5.910357,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 2,
+      "sequence": 8,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "35.78",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "33.37",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 172.206,
+        "token_ms_median": 5.803013,
+        "token_ms_p95": 5.867644,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 2,
+      "sequence": 9,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1770",
+        "clocks_throttle_reasons.active": "0x0000000000000004",
+        "power.draw": "44.24",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "23.15",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.117,
+        "token_ms_median": 11.226511,
+        "token_ms_p95": 11.263406,
+        "tokens": 256,
+        "vram_used_mb": 2115.8,
+        "weights_mb": 1974.2
+      },
+      "round": 2,
+      "sequence": 10,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "40.56",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "24.05",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.348,
+        "token_ms_median": 11.184383,
+        "token_ms_p95": 11.307516,
+        "tokens": 256,
+        "vram_used_mb": 2113.8,
+        "weights_mb": 1974.2
+      },
+      "round": 2,
+      "sequence": 11,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "31.25",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "23.30",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 170.916,
+        "token_ms_median": 5.856063,
+        "token_ms_p95": 5.911075,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 3,
+      "sequence": 12,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1770",
+        "clocks_throttle_reasons.active": "0x0000000000000004",
+        "power.draw": "39.08",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "31.25",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.079,
+        "token_ms_median": 11.229641,
+        "token_ms_p95": 11.270302,
+        "tokens": 256,
+        "vram_used_mb": 2115.8,
+        "weights_mb": 1974.2
+      },
+      "round": 3,
+      "sequence": 13,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "38.35",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "39.08",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 172.194,
+        "token_ms_median": 5.803252,
+        "token_ms_p95": 5.864499,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 3,
+      "sequence": 14,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "32.64",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "23.23",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.332,
+        "token_ms_median": 11.190672,
+        "token_ms_p95": 11.306923,
+        "tokens": 256,
+        "vram_used_mb": 2113.8,
+        "weights_mb": 1974.2
+      },
+      "round": 3,
+      "sequence": 15,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1770",
+        "clocks_throttle_reasons.active": "0x0000000000000004",
+        "power.draw": "34.54",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "32.64",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 172.163,
+        "token_ms_median": 5.808026,
+        "token_ms_p95": 5.870393,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 4,
+      "sequence": 16,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "41.54",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "34.54",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.071,
+        "token_ms_median": 11.230147,
+        "token_ms_p95": 11.270349,
+        "tokens": 256,
+        "vram_used_mb": 2115.8,
+        "weights_mb": 1974.2
+      },
+      "round": 4,
+      "sequence": 17,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "32.26",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "23.80",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 170.833,
+        "token_ms_median": 5.858316,
+        "token_ms_p95": 5.914677,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 4,
+      "sequence": 18,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1770",
+        "clocks_throttle_reasons.active": "0x0000000000000004",
+        "power.draw": "28.59",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "32.26",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.362,
+        "token_ms_median": 11.182036,
+        "token_ms_p95": 11.303404,
+        "tokens": 256,
+        "vram_used_mb": 2113.8,
+        "weights_mb": 1974.2
+      },
+      "round": 4,
+      "sequence": 19,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "44.57",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "28.59",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 170.854,
+        "token_ms_median": 5.856305,
+        "token_ms_p95": 5.913795,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 5,
+      "sequence": 20,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "24.36",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "23.43",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.121,
+        "token_ms_median": 11.226153,
+        "token_ms_p95": 11.263964,
+        "tokens": 256,
+        "vram_used_mb": 2115.8,
+        "weights_mb": 1974.2
+      },
+      "round": 5,
+      "sequence": 21,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "24.29",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "24.36",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 172.269,
+        "token_ms_median": 5.801791,
+        "token_ms_p95": 5.860572,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 5,
+      "sequence": 22,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "44.94",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "24.29",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.342,
+        "token_ms_median": 11.186877,
+        "token_ms_p95": 11.310262,
+        "tokens": 256,
+        "vram_used_mb": 2113.8,
+        "weights_mb": 1974.2
+      },
+      "round": 5,
+      "sequence": 23,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "24.02",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "24.26",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 172.189,
+        "token_ms_median": 5.805056,
+        "token_ms_p95": 5.864926,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 6,
+      "sequence": 24,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "44.45",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "24.02",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 170.918,
+        "token_ms_median": 5.855088,
+        "token_ms_p95": 5.908589,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 6,
+      "sequence": 25,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "22.98",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "23.22",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.356,
+        "token_ms_median": 11.185305,
+        "token_ms_p95": 11.307507,
+        "tokens": 256,
+        "vram_used_mb": 2113.8,
+        "weights_mb": 1974.2
+      },
+      "round": 6,
+      "sequence": 26,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "38.46",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "22.98",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.044,
+        "token_ms_median": 11.232932,
+        "token_ms_p95": 11.274094,
+        "tokens": 256,
+        "vram_used_mb": 2115.8,
+        "weights_mb": 1974.2
+      },
+      "round": 6,
+      "sequence": 27,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1770",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "40.21",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "23.19",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.311,
+        "token_ms_median": 11.188514,
+        "token_ms_p95": 11.308681,
+        "tokens": 256,
+        "vram_used_mb": 2113.8,
+        "weights_mb": 1974.2
+      },
+      "round": 7,
+      "sequence": 28,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "42.91",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "23.39",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 172.177,
+        "token_ms_median": 5.80508,
+        "token_ms_p95": 5.862184,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 7,
+      "sequence": 29,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1770",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "31.73",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "23.09",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.071,
+        "token_ms_median": 11.232324,
+        "token_ms_p95": 11.272614,
+        "tokens": 256,
+        "vram_used_mb": 2115.8,
+        "weights_mb": 1974.2
+      },
+      "round": 7,
+      "sequence": 30,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "26.70",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "31.73",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 170.835,
+        "token_ms_median": 5.858341,
+        "token_ms_p95": 5.914584,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 7,
+      "sequence": 31,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1770",
+        "clocks_throttle_reasons.active": "0x0000000000000004",
+        "power.draw": "29.92",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "26.70",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 172.147,
+        "token_ms_median": 5.80994,
+        "token_ms_p95": 5.864245,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 8,
+      "sequence": 32,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "25.23",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "29.92",
+        "pstate": "P0",
+        "temperature.gpu": "64"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.333,
+        "token_ms_median": 11.188038,
+        "token_ms_p95": 11.304981,
+        "tokens": 256,
+        "vram_used_mb": 2113.8,
+        "weights_mb": 1974.2
+      },
+      "round": 8,
+      "sequence": 33,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "34.86",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "25.23",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.1,
+        "token_ms_median": 11.228414,
+        "token_ms_p95": 11.265975,
+        "tokens": 256,
+        "vram_used_mb": 2115.8,
+        "weights_mb": 1974.2
+      },
+      "round": 8,
+      "sequence": 34,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "32.99",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "23.08",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 170.866,
+        "token_ms_median": 5.85696,
+        "token_ms_p95": 5.912044,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 8,
+      "sequence": 35,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "38.73",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "32.99",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.098,
+        "token_ms_median": 11.227108,
+        "token_ms_p95": 11.269689,
+        "tokens": 256,
+        "vram_used_mb": 2115.8,
+        "weights_mb": 1974.2
+      },
+      "round": 9,
+      "sequence": 36,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "29.36",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "23.16",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 170.912,
+        "token_ms_median": 5.856157,
+        "token_ms_p95": 5.910428,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 9,
+      "sequence": 37,
+      "variant": "default"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "25.15",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "29.36",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 89.356,
+        "token_ms_median": 11.186039,
+        "token_ms_p95": 11.301454,
+        "tokens": 256,
+        "vram_used_mb": 2113.8,
+        "weights_mb": 1974.2
+      },
+      "round": 9,
+      "sequence": 38,
+      "variant": "prev"
+    },
+    {
+      "command": [
+        "/home/anarchy/Dev/nvidia/build/carthage-native",
+        "decodebench",
+        "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+        "128",
+        "256",
+        "5"
+      ],
+      "effective_environment": {
+        "CARTHAGE_DT1F": "0",
+        "CARTHAGE_GPU_LOCK_HELD": "1406691"
+      },
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "gpu_after": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1770",
+        "clocks_throttle_reasons.active": "0x0000000000000004",
+        "power.draw": "25.96",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "gpu_before": {
+        "clocks.mem": "6000",
+        "clocks.sm": "1785",
+        "clocks_throttle_reasons.active": "0x0000000000000000",
+        "power.draw": "25.15",
+        "pstate": "P0",
+        "temperature.gpu": "63"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "result": {
+        "context": 128,
+        "kv_cache": "fp16",
+        "reps": 5,
+        "tg256_tok_s": 172.263,
+        "token_ms_median": 5.804967,
+        "token_ms_p95": 5.864392,
+        "tokens": 256,
+        "vram_used_mb": 1191.8,
+        "weights_mb": 1066.8
+      },
+      "round": 9,
+      "sequence": 39,
+      "variant": "prev"
+    }
+  ],
+  "summaries": [
+    {
+      "decode_tok_s_max": 172.419,
+      "decode_tok_s_mean": 172.236,
+      "decode_tok_s_median": 172.2,
+      "decode_tok_s_min": 172.147,
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "raw_decode_tok_s": [
+        172.419,
+        172.333,
+        172.206,
+        172.194,
+        172.163,
+        172.269,
+        172.189,
+        172.177,
+        172.147,
+        172.263
+      ],
+      "runs": 10,
+      "token_ms_median_of_runs": 5.8041095,
+      "token_ms_p95_max_of_runs": 5.870393,
+      "variant": "prev",
+      "vram_used_mb": 1191.8,
+      "weights_mb": 1066.8
+    },
+    {
+      "decode_tok_s_max": 171.284,
+      "decode_tok_s_mean": 170.92940000000002,
+      "decode_tok_s_median": 170.914,
+      "decode_tok_s_min": 170.833,
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+      "raw_decode_tok_s": [
+        171.284,
+        170.954,
+        170.922,
+        170.916,
+        170.833,
+        170.854,
+        170.918,
+        170.835,
+        170.866,
+        170.912
+      ],
+      "runs": 10,
+      "token_ms_median_of_runs": 5.8561464999999995,
+      "token_ms_p95_max_of_runs": 5.914677,
+      "variant": "default",
+      "vram_used_mb": 1191.8,
+      "weights_mb": 1066.8
+    },
+    {
+      "decode_tok_s_max": 89.41,
+      "decode_tok_s_mean": 89.35409999999999,
+      "decode_tok_s_median": 89.352,
+      "decode_tok_s_min": 89.311,
+      "environment": {
+        "CARTHAGE_DT1F": "0"
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "raw_decode_tok_s": [
+        89.41,
+        89.391,
+        89.348,
+        89.332,
+        89.362,
+        89.342,
+        89.356,
+        89.311,
+        89.333,
+        89.356
+      ],
+      "runs": 10,
+      "token_ms_median_of_runs": 11.185672,
+      "token_ms_p95_max_of_runs": 11.310262,
+      "variant": "prev",
+      "vram_used_mb": 2113.8,
+      "weights_mb": 1974.2
+    },
+    {
+      "decode_tok_s_max": 89.14,
+      "decode_tok_s_mean": 89.0938,
+      "decode_tok_s_median": 89.0975,
+      "decode_tok_s_min": 89.044,
+      "environment": {
+        "CARTHAGE_DT1F": ""
+      },
+      "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+      "raw_decode_tok_s": [
+        89.14,
+        89.097,
+        89.117,
+        89.079,
+        89.071,
+        89.121,
+        89.044,
+        89.071,
+        89.1,
+        89.098
+      ],
+      "runs": 10,
+      "token_ms_median_of_runs": 11.2280875,
+      "token_ms_p95_max_of_runs": 11.274094,
+      "variant": "default",
+      "vram_used_mb": 2115.8,
+      "weights_mb": 1974.2
+    }
+  ]
+}

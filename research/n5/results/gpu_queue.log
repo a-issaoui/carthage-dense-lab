@@ -751,3 +751,31 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
 == 2026-11-04 22:31:47 sanitize synccheck 3b (DT1F default) | git 91ecde4 1 tracked changes | load 9.63 9.60 9.58 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
    rc=1 synccheck 3b: NOT clean (rc 1, 2 summaries, 0 nonzero), failures 1
 == 2026-11-04 22:31:59 queue 19 stopped after the flip's tests, drill and sanitizer (rc 1) | git 91ecde4 1 tracked changes | load 8.31 9.31 9.48 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+== 2026-11-04 22:41:58 preflight | git 2fc757b 0 tracked changes | load 0.72 1.68 5.20 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   previous binary (7623ab3) sha256 60c14efeda7adc90
+   preflight OK: exact commit, 5 stamps match, GPU idle
+== 2026-11-04 22:42:00 sanitize racecheck 3b (DT1F default): llscore, tfscore kept from queue 19 | git 2fc757b 1 tracked changes | load 0.72 1.68 5.20 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 racecheck 3b: clean, failures 0
+== 2026-11-05 01:24:16 sanitize synccheck 3b (DT1F default) | git 2fc757b 1 tracked changes | load 9.44 9.62 9.64 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 synccheck 3b: clean, failures 0
+== 2026-11-05 01:24:39 release gate r1 --sanitize (its models resolve auto off) | git 2fc757b 1 tracked changes | load 6.62 8.94 9.42 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 -> reports/release/check-r1-2fc757b915be.json
+== 2026-11-05 01:51:44 EC1 v1 validator | git 2fc757b 2 tracked changes | load 8.54 9.43 9.01 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 EC1 v1 VALIDATED: 44a37edaaf4e6ca4 / sm_75 -> results/step5/ec1v1/validated_identity.json
+== 2026-11-05 02:04:10 decodebench 128: previous chain vs default, both models, 10 rounds | git 2fc757b 2 tracked changes | load 0.86 1.68 4.58 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin default/prev: x0.9971 CI95 [0.9967, 0.9974] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin default/prev: x0.9924 CI95 [0.9921, 0.9926] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin default/prev: x0.9971 CI95 [0.9967, 0.9974] over 10 rounds
+== 2026-11-05 02:12:40 decodebench 1024: previous chain vs default, both models, 10 rounds | git 2fc757b 2 tracked changes | load 1.06 1.20 3.09 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin default/prev: x1.0072 CI95 [1.0070, 1.0074] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin default/prev: x1.0086 CI95 [1.0083, 1.0088] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin default/prev: x1.0072 CI95 [1.0070, 1.0074] over 10 rounds
+== 2026-11-05 02:24:04 decodebench 4096: previous chain vs default, both models, 10 rounds | git 2fc757b 2 tracked changes | load 1.01 1.06 2.01 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin default/prev: x1.1302 CI95 [1.1300, 1.1302] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin default/prev: x1.1450 CI95 [1.1447, 1.1453] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin default/prev: x1.1302 CI95 [1.1300, 1.1302] over 10 rounds
+== 2026-11-05 02:47:52 full suite | git 2fc757b 2 tracked changes | load 1.16 1.31 1.37 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=1 SUITE: {'passed': 1496, 'failed': 1, 'error': 0, 'skipped': 6} - 1 file(s) with failures / errors / kills: ['test_native_dense.py']
+== 2026-11-05 03:40:41 predicted vs measured: queue 19 + 19b | git 2fc757b 2 tracked changes | load 2.49 2.34 2.10 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=1 ZeroDivisionError: float division by zero
+== 2026-11-05 03:40:42 queue 19b done (rc 1) | git 2fc757b 2 tracked changes | load 2.49 2.34 2.10 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
