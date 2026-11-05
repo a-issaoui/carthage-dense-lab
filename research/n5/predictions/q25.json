@@ -1,0 +1,176 @@
+[
+ {
+  "key": "ncu 1.5b: DT1 time per call (us, cold cache)",
+  "unit": "us",
+  "source": "[measured] queue 24's ncu (same kernels)",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q25/d18d_1.5b_def.json",
+   "key": "dt1.gpu__time_duration.sum"
+  },
+  "predicted": 10.31,
+  "tol": 0.05
+ },
+ {
+  "key": "ncu 1.5b: kv1_quant time per call (us, cold cache)",
+  "unit": "us",
+  "source": "[measured] queue 24's ncu",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q25/d18d_1.5b_dt1f0.json",
+   "key": "kv1.gpu__time_duration.sum"
+  },
+  "predicted": 7.89,
+  "tol": 0.05
+ },
+ {
+  "key": "ncu 1.5b: DT1 mean SM active / elapsed",
+  "unit": "",
+  "source": "[calc] from queue 24's counters (SM Active Cycles / Elapsed Cycles, 1.5b)",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q25/d18d_1.5b_def.json",
+   "key": "dt1.busy_avg"
+  },
+  "predicted": 0.449,
+  "tol": 0.05
+ },
+ {
+  "key": "ncu 1.5b: H-tail, DT1's busiest SM active / elapsed",
+  "unit": "",
+  "source": "[hypothesis] FIXES D18d H-tail (gpu-45's split-head probe: the merge tail is the floor); H-launch predicts <= 0.6",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q25/d18d_1.5b_def.json",
+   "key": "dt1.busy_max"
+  },
+  "bound": ">= 0.8"
+ },
+ {
+  "key": "ncu 1.5b: kv1's busiest SM active / elapsed",
+  "unit": "",
+  "source": "[calc] kv1 is active 87% (1.5B) / 73% (3B) of its elapsed time per used SM (queue 24)",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q25/d18d_1.5b_dt1f0.json",
+   "key": "kv1.busy_max"
+  },
+  "bound": ">= 0.7"
+ },
+ {
+  "key": "ncu 3b: DT1 time per call (us, cold cache)",
+  "unit": "us",
+  "source": "[measured] queue 24's ncu (same kernels)",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q25/d18d_3b_def.json",
+   "key": "dt1.gpu__time_duration.sum"
+  },
+  "predicted": 14.39,
+  "tol": 0.05
+ },
+ {
+  "key": "ncu 3b: kv1_quant time per call (us, cold cache)",
+  "unit": "us",
+  "source": "[measured] queue 24's ncu",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q25/d18d_3b_dt1f0.json",
+   "key": "kv1.gpu__time_duration.sum"
+  },
+  "predicted": 10.26,
+  "tol": 0.05
+ },
+ {
+  "key": "ncu 3b: DT1 mean SM active / elapsed",
+  "unit": "",
+  "source": "[calc] from queue 24's counters (SM Active Cycles / Elapsed Cycles, 3b)",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q25/d18d_3b_def.json",
+   "key": "dt1.busy_avg"
+  },
+  "predicted": 0.442,
+  "tol": 0.05
+ },
+ {
+  "key": "ncu 3b: H-tail, DT1's busiest SM active / elapsed",
+  "unit": "",
+  "source": "[hypothesis] FIXES D18d H-tail (gpu-45's split-head probe: the merge tail is the floor); H-launch predicts <= 0.6",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q25/d18d_3b_def.json",
+   "key": "dt1.busy_max"
+  },
+  "bound": ">= 0.8"
+ },
+ {
+  "key": "ncu 3b: kv1's busiest SM active / elapsed",
+  "unit": "",
+  "source": "[calc] kv1 is active 87% (1.5B) / 73% (3B) of its elapsed time per used SM (queue 24)",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q25/d18d_3b_dt1f0.json",
+   "key": "kv1.busy_max"
+  },
+  "bound": ">= 0.7"
+ },
+ {
+  "key": "decodebench 128 1.5b: the table, tok/s (median of 3 rounds)",
+  "unit": "tok/s",
+  "source": "[measured] queue 19b's decodebench 128 [default] (same kernels: SASS = r2's)",
+  "predicted": 170.91,
+  "tol": 0.01,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q25/decodebench_128.log",
+   "re": "([\\d.]+) tok/s\\s+\\S*qwen2\\.5-1\\.5b-m0\\.cbin \\[def\\]"
+  }
+ },
+ {
+  "key": "decodebench 128 3b: the table, tok/s (median of 3 rounds)",
+  "unit": "tok/s",
+  "source": "[measured] queue 19b's decodebench 128 [default] (same kernels: SASS = r2's)",
+  "predicted": 89.1,
+  "tol": 0.01,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q25/decodebench_128.log",
+   "re": "([\\d.]+) tok/s\\s+\\S*qwen2\\.5-3b-m0\\.cbin \\[def\\]"
+  }
+ },
+ {
+  "key": "E40 / E44: models pinned in the report",
+  "unit": "models",
+  "source": "[exact] two models measured",
+  "predicted": 2,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q25/meta_check.log",
+   "re": "^OK: (\\d+) model"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q25/suite.log",
+   "re": "'failed': (\\d+)"
+  }
+ },
+ {
+  "key": "full suite: error",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q25/suite.log",
+   "re": "'error': (\\d+)"
+  }
+ }
+]

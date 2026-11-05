@@ -1,0 +1,8 @@
+codex-review --staged, E44's per-row foreign-process check (tools/bench_stats.foreign_compute_pids, tools/bench_models.py), 2026-11-05.
+
+Round 1 (2 raised, 2 accepted):
+1. [P1] a compute_pids() call that blocks forever (NVML on a lost GPU) never refuses or checkpoints -> the probe runs in a daemon thread joined for probe_s; no answer is busy ([-1]) (test: a hung probe).
+2. [P2] a poll_s longer than the remaining wait overshoots the deadline -> sleep min(poll_s, left).
+
+Round 2 (the last; 1 raised, 1 accepted; ruff B023 found the same):
+1. [P1] the nested probe closed over the loop variable box: an abandoned probe 1 answering [] after probe 2 started wrote into probe 2's box, so a hung probe 2 read as a clear GPU -> each thread gets its own box as an argument (test: probe 1 answers late while probe 2 hangs).

@@ -1,0 +1,16 @@
+codex-review --staged, research/n5/queue_lib.sh + tools/tree_check.py + research/n5/models.sha256 + tests/test_queue_lib.py (E43 / E44 / E40), 2026-11-05.
+
+Round 1 (7 raised, 7 accepted):
+1. [P1] --wait-s 0 never probed and reported the GPU idle -> ql_wait_idle probes at once (test: a mocked busy probe refuses at 0 s).
+2. [P1] awk '{print $NF}' on a quoted path with a space ("outside research/n5/results/fake") allowlisted it -> tools/tree_check.py reads NUL-delimited porcelain v1 (test).
+3. [P1] an unreadable index made both git pipelines empty: a clean tree -> any git failure exits 2 and refuses (test: a corrupt index).
+4. [P1] '--models' with no value looped forever on a failing shift 2 -> each option needs a value (test).
+5. [P1] a process gone during the last sleep was refused on the stale reading -> one more probe at the deadline (test: busy then idle).
+6. [P2] two failing realpath calls compared equal (empty) and accepted any CARTHAGE_LOCKDIR -> an unresolvable path refuses (test).
+7. [P2] git C-quotes non-ASCII names, so 'tests/caf\303\251.py"' missed the extension check -> ls-files -z (test).
+
+Round 2 (the last; 4 raised, 3 accepted, 1 refuted):
+1. [P1] make -n can miss a stale test_dt1_ref whose recipe omits the .cu -> use make -q. REFUTED (as in queue 24b's review): the rule is one nvcc step from native/test_dt1_ref.cu, and make -q always returns 1 here (the phony check-arch prerequisite).
+2. [P1] a slow probe plus a 30 s sleep spaces probes beyond 30 s. ACCEPTED as wording: the comment now says the wait sleeps <= 30 s between probes (the probe itself has a 60 s timeout).
+3. [P2] '08' passes the regex but is invalid octal in $(( )) -> 10#$wait_s (test).
+4. [P2] no git binary raised FileNotFoundError (exit 1, traceback) -> caught: exit 2 (test).
