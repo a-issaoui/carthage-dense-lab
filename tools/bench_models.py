@@ -13,7 +13,8 @@ Each child process receives the accepted launch flags of a known artifact
 effective CARTHAGE_* environment of every run is recorded.  ``--warmup``
 discarded processes run first.  With two or more variants the first variant is
 the baseline and every other one gets a paired per-round ratio with a bootstrap
-CI.
+CI.  A variant may name its own executable (``EXE=path``, N5 D18b): a paired
+A/B of two builds, e.g. a change against its parent commit's binary.
 """
 
 from __future__ import annotations
@@ -61,6 +62,24 @@ def write_checkpoint(path: Path, metadata: dict, records: list[dict], summaries:
     temporary.replace(path)
 
 
+def parse_variant(spec: str) -> tuple[str, dict[str, str], Path | None]:
+    """NAME:KEY=VALUE,... -> (name, CARTHAGE_* environment, executable or None); EXE=path names another build."""
+    name, sep, assignments = spec.partition(":")
+    if not sep or not name or not assignments:
+        raise ValueError(f"bad --variant {spec!r}; expected NAME:KEY=VALUE,...")
+    values: dict[str, str] = {}
+    exe: Path | None = None
+    for item in assignments.split(","):
+        key, eq, value = item.partition("=")
+        if eq and key == "EXE" and value and exe is None:
+            exe = Path(value).resolve()
+        elif eq and key.startswith("CARTHAGE_"):
+            values[key] = value
+        else:
+            raise ValueError(f"bad variant assignment {item!r}; only CARTHAGE_*=... and one EXE=path are allowed")
+    return name, values, exe
+
+
 def interleaved_order(models, variants, runs: int, seed: int):
     """Return randomized complete rounds, never an accidentally thermally grouped global shuffle."""
     rng = random.Random(seed)
@@ -92,7 +111,8 @@ def main() -> None:
     ap.add_argument("--warmup", type=int, default=1, help="discarded warm-up processes before the timed rounds")
     ap.add_argument("--inner-reps", type=int, default=5, help="native repetitions for decodebench")
     ap.add_argument("--variant", action="append", default=[], metavar="NAME:KEY=VALUE,...",
-                    help="benchmark an environment variant; repeat for paired A/B configurations")
+                    help="benchmark an environment variant (CARTHAGE_*=..., or EXE=path for another build); "
+                         "repeat for paired A/B configurations")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
     unlocked = ensure_locked("bench_models")
@@ -106,18 +126,18 @@ def main() -> None:
             ap.error(f"missing file: {path}")
 
     variants: list[tuple[str, dict[str, str]]] = []
+    exes: dict[str, Path] = {}  # variant name -> its executable (default: build/carthage-native)
     if not args.variant:
         variants.append(("base", {}))
     for spec in args.variant:
-        name, sep, assignments = spec.partition(":")
-        if not sep or not name or not assignments:
-            ap.error(f"bad --variant {spec!r}; expected NAME:KEY=VALUE,...")
-        values = {}
-        for item in assignments.split(","):
-            key, eq, value = item.partition("=")
-            if not eq or not key.startswith("CARTHAGE_"):
-                ap.error(f"bad variant assignment {item!r}; only CARTHAGE_*=... is allowed")
-            values[key] = value
+        try:
+            name, values, vexe = parse_variant(spec)
+        except ValueError as e:
+            ap.error(str(e))
+        if vexe is not None:
+            if not vexe.is_file():
+                ap.error(f"missing file: {vexe}")
+            exes[name] = vexe
         variants.append((name, values))
     if len({name for name, _ in variants}) != len(variants):
         ap.error("variant names must be unique")
@@ -137,7 +157,9 @@ def main() -> None:
         "runs_per_model": args.runs,
         "inner_reps": args.inner_reps if args.mode == "decodebench" else None,
         "environment": {k: v for k, v in sorted(os.environ.items()) if k.startswith("CARTHAGE_")},
-        "variants": [{"name": name, "environment": env} for name, env in variants],
+        "variants": [{"name": name, "environment": env, "exe": str(exes.get(name, exe)),
+                      "exe_sha256": capture(["sha256sum", str(exes.get(name, exe))]).split()[0]}
+                     for name, env in variants],
         "gpu": optional_capture(["nvidia-smi", "--query-gpu=name,driver_version,memory.total,clocks.mem",
                                  "--format=csv,noheader,nounits"]),
         "native_sha256": capture(["sha256sum", str(exe)]).split()[0],
@@ -145,8 +167,8 @@ def main() -> None:
     # Randomize *within* each complete round.  A single global shuffle can legally (and did, with seed 20261019 for
     # two variants) put every A run before every B run, defeating the thermal-drift control promised by this tool.
     order = interleaved_order(models, variants, args.runs, args.seed)
-    def command_for(model: Path) -> list[str]:
-        command = [str(exe), args.mode, str(model), str(args.prompt), str(args.tokens)]
+    def command_for(model: Path, variant: str) -> list[str]:
+        command = [str(exes.get(variant, exe)), args.mode, str(model), str(args.prompt), str(args.tokens)]
         if args.mode == "decodebench":
             command.append(str(args.inner_reps))
         return command
@@ -154,13 +176,14 @@ def main() -> None:
     warmups = []
     for _ in range(args.warmup):  # thermal / clock warm-up of every model; never part of any statistic
         for model in models:
-            warmups.append(json.loads(capture(command_for(model), env=launch_env(model, os.environ, variants[0][1]))
+            warmups.append(json.loads(capture(command_for(model, variants[0][0]),
+                                              env=launch_env(model, os.environ, variants[0][1]))
                                       .splitlines()[-1]))
     metadata["warmup_results"] = warmups
     records: list[dict] = []
     width = len(models) * len(variants)
     for sequence, (model, (variant_name, variant_values)) in enumerate(order):
-        command = command_for(model)
+        command = command_for(model, variant_name)
         child_env = launch_env(model, os.environ, variant_values)
         telemetry_before = gpu_telemetry()
         raw = capture(command, env=child_env)

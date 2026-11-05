@@ -28,6 +28,7 @@
 
 #include "carthage_quant_chunk.cuh"
 #include "carthage_kv8.cuh"
+#include "carthage_carveout.cuh"
 
 namespace {
 
@@ -349,6 +350,10 @@ bool dt1_launch(const __half* q, const void* k, const void* v, const __half* ksc
     const int PG = PS > PL ? PS : PL, GQ = H / KVH;
     if (GQ % G || (M > 1 && G != GQ)) return false;  // multi-row passes keep whole groups (their tickets: KVH per row)
     const dim3 grid(KVH * (GQ / G) * PG, M);
+    // N5 D18b: CS2 like the decode-graph kernels around it (the short-class blocks fit the 32 KB split; a different
+    // split per kernel reconfigures the SM between launches); no part count depends on it (kDt1fShort; long: 1 / SM)
+    if (rot) CS2_ONCE(decode_tiled_quant_kernel<G, K8, V8, true>);
+    else CS2_ONCE(decode_tiled_quant_kernel<G, K8, V8, false>);
     if (rot) decode_tiled_quant_kernel<G, K8, V8, true><<<grid, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, GQ, Tmax, scale, PG, PS, PL, MINPOS, TPPS, scr, cnt);
     else decode_tiled_quant_kernel<G, K8, V8, false><<<grid, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, GQ, Tmax, scale, PG, PS, PL, MINPOS, TPPS, scr, cnt);
     return true;

@@ -1,0 +1,201 @@
+[
+  {
+    "key": "fast tests: dispatch, DT1R rows, CS2, lock signals (failed)",
+    "source": "[exact] D18b byte_identical, G153",
+    "predicted": 0,
+    "tol": 0,
+    "measure": {
+      "kind": "pytest",
+      "file": "research/n5/results/q21/fast_tests.log",
+      "field": "failed"
+    }
+  },
+  {
+    "key": "release gate r2: checks run (28 + 6 shipped rows)",
+    "source": "[exact] G152: 2 models x tfscore / llscore / detcheck",
+    "predicted": 34,
+    "tol": 0,
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/release_gate.log",
+      "re": "\"checks\": (\\d+)"
+    }
+  },
+  {
+    "key": "negative control: check r1, shipped rows differing",
+    "source": "[calc] r1 predates PA2 prefill and DT1F: all 6 shipped rows",
+    "predicted": 6,
+    "tol": 0,
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/negative_r1.log",
+      "re": "shipped differing (\\d+)"
+    }
+  },
+  {
+    "key": "negative control: check r1, other rows differing",
+    "source": "[exact] r1 passed queue 20 on the old rows",
+    "predicted": 0,
+    "tol": 0,
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/negative_r1.log",
+      "re": "other differing (\\d+)"
+    }
+  },
+  {
+    "key": "decodebench 128 1.5b: D18b / r2 (paired median)",
+    "source": "[calc] D18b H1 (DT1 short class in the 32 KB split) up to D18's residual; H0 (64 KB already) 1.000",
+    "predicted": [
+      0.999,
+      1.008
+    ],
+    "tol": 0.002,
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/decodebench_128.log",
+      "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin d18b/r2: x([\\d.]+)"
+    }
+  },
+  {
+    "key": "decodebench 128 1.5b: lower CI95 bound (ROADMAP rule 9 against r2)",
+    "bound": ">= 0.99",
+    "source": "ROADMAP rule 9",
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/decodebench_128.log",
+      "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin d18b/r2: x[\\d.]+ CI95 \\[([\\d.]+),"
+    }
+  },
+  {
+    "key": "decodebench 128 3b: D18b / r2 (paired median)",
+    "source": "[calc] D18b H1 (DT1 short class in the 32 KB split) up to D18's residual; H0 (64 KB already) 1.000",
+    "predicted": [
+      0.999,
+      1.003
+    ],
+    "tol": 0.002,
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/decodebench_128.log",
+      "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin d18b/r2: x([\\d.]+)"
+    }
+  },
+  {
+    "key": "decodebench 128 3b: lower CI95 bound (ROADMAP rule 9 against r2)",
+    "bound": ">= 0.99",
+    "source": "ROADMAP rule 9",
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/decodebench_128.log",
+      "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin d18b/r2: x[\\d.]+ CI95 \\[([\\d.]+),"
+    }
+  },
+  {
+    "key": "decodebench 1024 1.5b: D18b / r2 (paired median)",
+    "source": "[calc] long class: whole-group DT1 needs the 64 KB split anyway",
+    "predicted": [
+      0.999,
+      1.001
+    ],
+    "tol": 0.002,
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/decodebench_1024.log",
+      "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin d18b/r2: x([\\d.]+)"
+    }
+  },
+  {
+    "key": "decodebench 1024 1.5b: lower CI95 bound (ROADMAP rule 9 against r2)",
+    "bound": ">= 0.99",
+    "source": "ROADMAP rule 9",
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/decodebench_1024.log",
+      "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin d18b/r2: x[\\d.]+ CI95 \\[([\\d.]+),"
+    }
+  },
+  {
+    "key": "decodebench 1024 3b: D18b / r2 (paired median)",
+    "source": "[calc] long class: whole-group DT1 needs the 64 KB split anyway",
+    "predicted": [
+      0.999,
+      1.001
+    ],
+    "tol": 0.002,
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/decodebench_1024.log",
+      "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin d18b/r2: x([\\d.]+)"
+    }
+  },
+  {
+    "key": "decodebench 1024 3b: lower CI95 bound (ROADMAP rule 9 against r2)",
+    "bound": ">= 0.99",
+    "source": "ROADMAP rule 9",
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/decodebench_1024.log",
+      "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin d18b/r2: x[\\d.]+ CI95 \\[([\\d.]+),"
+    }
+  },
+  {
+    "key": "decodebench 4096 1.5b: D18b / r2 (paired median)",
+    "source": "[calc] long class: 64 KB forced",
+    "predicted": [
+      0.999,
+      1.001
+    ],
+    "tol": 0.002,
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/decodebench_4096.log",
+      "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin d18b/r2: x([\\d.]+)"
+    }
+  },
+  {
+    "key": "decodebench 4096 1.5b: lower CI95 bound (ROADMAP rule 9 against r2)",
+    "bound": ">= 0.99",
+    "source": "ROADMAP rule 9",
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/decodebench_4096.log",
+      "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin d18b/r2: x[\\d.]+ CI95 \\[([\\d.]+),"
+    }
+  },
+  {
+    "key": "decodebench 4096 3b: D18b / r2 (paired median)",
+    "source": "[calc] long class: 64 KB forced",
+    "predicted": [
+      0.999,
+      1.001
+    ],
+    "tol": 0.002,
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/decodebench_4096.log",
+      "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin d18b/r2: x([\\d.]+)"
+    }
+  },
+  {
+    "key": "decodebench 4096 3b: lower CI95 bound (ROADMAP rule 9 against r2)",
+    "bound": ">= 0.99",
+    "source": "ROADMAP rule 9",
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/decodebench_4096.log",
+      "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin d18b/r2: x[\\d.]+ CI95 \\[([\\d.]+),"
+    }
+  },
+  {
+    "key": "full suite: failed",
+    "source": "merge gate [exact]",
+    "predicted": 0,
+    "tol": 0,
+    "measure": {
+      "kind": "regex",
+      "file": "research/n5/results/q21/suite.log",
+      "re": "'failed': (\\d+)"
+    }
+  }
+]
