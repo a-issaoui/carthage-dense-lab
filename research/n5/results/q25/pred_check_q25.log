@@ -1,0 +1,19 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| ncu 1.5b: DT1 time per call (us, cold cache) | [measured] queue 24's ncu (same kernels) | 10.31 | 10.32 us | +0.1% | OK |
+| ncu 1.5b: kv1_quant time per call (us, cold cache) | [measured] queue 24's ncu | 7.89 | 8.01 us | +1.5% | OK |
+| ncu 1.5b: DT1 mean SM active / elapsed | [calc] from queue 24's counters (SM Active Cycles / Elapsed Cycles, 1.5b) | 0.449 | 0.4474 | -0.3% | OK |
+| ncu 1.5b: H-tail, DT1's busiest SM active / elapsed | [hypothesis] FIXES D18d H-tail (gpu-45's split-head probe: the merge tail is the floor); H-launch predicts <= 0.6 | >= 0.8 | 0.9197 | - | OK |
+| ncu 1.5b: kv1's busiest SM active / elapsed | [calc] kv1 is active 87% (1.5B) / 73% (3B) of its elapsed time per used SM (queue 24) | >= 0.7 | 0.885 | - | OK |
+| ncu 3b: DT1 time per call (us, cold cache) | [measured] queue 24's ncu (same kernels) | 14.39 | 14.41 us | +0.1% | OK |
+| ncu 3b: kv1_quant time per call (us, cold cache) | [measured] queue 24's ncu | 10.26 | 10.21 us | -0.5% | OK |
+| ncu 3b: DT1 mean SM active / elapsed | [calc] from queue 24's counters (SM Active Cycles / Elapsed Cycles, 3b) | 0.442 | 0.4398 | -0.5% | OK |
+| ncu 3b: H-tail, DT1's busiest SM active / elapsed | [hypothesis] FIXES D18d H-tail (gpu-45's split-head probe: the merge tail is the floor); H-launch predicts <= 0.6 | >= 0.8 | 0.9152 | - | OK |
+| ncu 3b: kv1's busiest SM active / elapsed | [calc] kv1 is active 87% (1.5B) / 73% (3B) of its elapsed time per used SM (queue 24) | >= 0.7 | 0.883 | - | OK |
+| decodebench 128 1.5b: the table, tok/s (median of 3 rounds) | [measured] queue 19b's decodebench 128 [default] (same kernels: SASS = r2's) | 170.91 | 171.6 tok/s | +0.4% | OK |
+| decodebench 128 3b: the table, tok/s (median of 3 rounds) | [measured] queue 19b's decodebench 128 [default] (same kernels: SASS = r2's) | 89.1 | 89.4 tok/s | +0.3% | OK |
+| E40 / E44: models pinned in the report | [exact] two models measured | 2 | 2 models | +0.0% | OK |
+| full suite: failed | merge gate [exact] | 0 | 0 | +0.0% | OK |
+| full suite: error | merge gate [exact] | 0 | 0 | +0.0% | OK |
+
+15 / 15 OK
