@@ -1,0 +1,19 @@
+codex-review --staged, 2026-11-05: the D18d probe (kernels/carthage_decode_tiled.cu, native/carthage_native.cpp, Makefile, tools/dt1_probe_report.py) and queue 26.
+
+Probe, round 1 (6 raised, 6 accepted):
+1. [P0] --out equal to the input CSV deleted the trace before reading it -> refused (test).
+2. [P1] a record with grid 0 looped forever -> refused (test).
+3. [P1] probe reset / dump ignored CUDA copy errors: stale warm-up records could be counted -> both checked; decodeprof throws.
+4. [P2] an empty CSV crashed (IndexError) -> refused (test).
+5. [P2] a chunk mixing grid values was accepted as one launch -> refused (test).
+6. [P2] a damaged working record dropped silently out of the phase medians -> every working record's six clocks must be nonzero and ordered (test).
+Probe, round 2 (the last; 3 raised, 3 accepted):
+1. [P1] six equal clocks (zero duration) passed and left ns_per_cycle -> c_entry < c_exit required (test).
+2. [P2] an exiting record with exit before entry was accepted -> every record's entry / exit ordered (test).
+3. [P2] a truncated CSV row raised TypeError -> refused (test).
+
+Queue 26, round 1 (4 raised; #2-#4 repeated the probe's round-2 points, reviewed against the older staged copy):
+1. [P1] the correctness steps ran on after a failure -> each stops the queue (gate()).
+Queue 26, round 2 (the last; 2 raised, 1 accepted, 1 refuted):
+1. [P1] a GPU left busy after a failed probe stops the queue, so later measurements do not run -> REFUTED: deliberate (G153): a measurement beside a leftover process is invalid; stopping is the contract.
+2. [P2] rows swapped between two same-size launches passed the block-id check -> seq must equal the record index (test).
