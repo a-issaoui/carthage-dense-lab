@@ -35,6 +35,7 @@ baseline harness (bench/baselines/run.py) checks before timing Carthage.
 `check` writes reports/release/check-TAG-<commit>.json; exit 0 only on PASS.
 """
 import argparse
+import bisect
 import hashlib
 import json
 import os
@@ -198,38 +199,50 @@ def _uleb(b, i):
     return None, i
 
 
-def build_noise(data, build_id=None):
+def build_noise(data, build_id=None, fatbin=None):
     """[(start, end)] of the bytes a rebuild of unchanged sources changes (N5 E25, measured 2026-11-05 on r2's
-    sources): the GNU build id, nvcc's tmpxft_<pid>_<n> temp names, and each source file's modification time in a line
-    table (name\\0, ULEB128 directory, ULEB128 mtime: kept only when the value is a plausible Unix time)."""
+    sources): the GNU build id, nvcc's tmpxft_<pid>_<n> temp names, and each source file's modification time in a
+    device line table (name\\0, ULEB128 directory, ULEB128 mtime, inside the .nv_fatbin section `fatbin` = (start,
+    end) only, and only when the value is a plausible Unix time; Codex q23 #1: no fatbin, no mtime noise)."""
     out = [(m.start(), m.end()) for m in TMPXFT.finditer(data)]
     if build_id and (i := data.find(build_id)) >= 0:
         out.append((i, i + len(build_id)))
-    for m in SRC_NAME.finditer(data):
-        d, j = _uleb(data, m.end())
-        t, k = _uleb(data, j) if d is not None else (None, j)
-        if t is not None and 10 ** 9 <= t < 2 ** 32:
-            out.append((j, k))
+    if fatbin:
+        for m in SRC_NAME.finditer(data, *fatbin):
+            d, j = _uleb(data, m.end())
+            t, k = _uleb(data, j) if d is not None else (None, j)
+            if t is not None and 10 ** 9 <= t < 2 ** 32 and k <= fatbin[1]:
+                out.append((j, k))
     return out
 
 
-def outside_noise(x, y, id_x=None, id_y=None):
-    """Byte offsets where x and y differ outside both files' build_noise ([-1] when the sizes differ)."""
+def _covered(spans, i):
+    starts = [s for s, _ in spans]
+    k = bisect.bisect_right(starts, i) - 1
+    return any(s <= i < e for s, e in spans[max(0, k - 8):k + 1])
+
+
+def outside_noise(x, y, id_x=None, id_y=None, fb_x=None, fb_y=None):
+    """Byte offsets where x and y differ outside the build noise ([-1] when the sizes differ). An offset counts as noise
+    only when it is noise in both files (Codex q23 #2: one file's valid token must not mask the other's bytes)."""
     if len(x) != len(y):
         return [-1]
-    allowed = sorted(build_noise(x, id_x) + build_noise(y, id_y))
-    starts = [s for s, _ in allowed]
-    import bisect
+    nx, ny = sorted(build_noise(x, id_x, fb_x)), sorted(build_noise(y, id_y, fb_y))
     bad, step = [], 1 << 16
     for c in range(0, len(x), step):
         if x[c:c + step] == y[c:c + step]:
             continue
         for i in range(c, min(c + step, len(x))):
-            if x[i] != y[i]:
-                k = bisect.bisect_right(starts, i) - 1
-                if not any(s <= i < e for s, e in allowed[max(0, k - 8):k + 1]):
-                    bad.append(i)
+            if x[i] != y[i] and not (_covered(nx, i) and _covered(ny, i)):
+                bad.append(i)
     return bad
+
+
+def _fatbin(path):
+    """(start, end) file offsets of the .nv_fatbin section, or None."""
+    r = subprocess.run(["readelf", "-S", "-W", str(path)], capture_output=True, text=True)
+    m = re.search(r"\.nv_fatbin\s+\S+\s+[0-9a-f]+\s+([0-9a-f]+)\s+([0-9a-f]+)", r.stdout)
+    return (int(m.group(1), 16), int(m.group(1), 16) + int(m.group(2), 16)) if m else None
 
 
 def _build_id(path):
@@ -240,7 +253,7 @@ def _build_id(path):
 
 def same_build(a, b):
     """'' when a and b are builds of the same sources (they differ in build_noise only), else what differs."""
-    bad = outside_noise(a.read_bytes(), b.read_bytes(), _build_id(a), _build_id(b))
+    bad = outside_noise(a.read_bytes(), b.read_bytes(), _build_id(a), _build_id(b), _fatbin(a), _fatbin(b))
     if bad == [-1]:
         return f"sizes differ ({a.stat().st_size} vs {b.stat().st_size} bytes)"
     return f"{len(bad)} bytes differ outside the build noise, first at {', '.join(hex(i) for i in bad[:5])}" if bad else ""

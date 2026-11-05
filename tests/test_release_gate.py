@@ -234,12 +234,18 @@ def _image(pid, mtime, build_id, code=b"\x90" * 64):
 def test_same_sources_rebuilt_differ_only_in_build_noise():
     """N5 E25: a rebuild changes the build id, the tmpxft names and the source mtimes, and nothing else may differ."""
     a, b = _image(0x16A5DE, 1762300000, b"\x11" * 20), _image(0x1A65FF, 1762310000, b"\x22" * 20)
-    assert rg.outside_noise(a, b, b"\x11" * 20, b"\x22" * 20) == []
+    fb = (0, len(a))  # the whole stand-in is the fatbin
+    assert rg.outside_noise(a, b, b"\x11" * 20, b"\x22" * 20, fb, fb) == []
+    # a source mtime outside the .nv_fatbin section is data, not noise (Codex q23 #1)
+    assert rg.outside_noise(a, b, b"\x11" * 20, b"\x22" * 20)
+    # one file's valid temp name does not mask non-hex bytes in the other (Codex q23 #2)
+    junk = b.replace(b"tmpxft_001a65ff", b"tmpxft_zzzzzzzz")
+    assert rg.outside_noise(a, junk, b"\x11" * 20, b"\x22" * 20, fb, fb)
     flipped = bytearray(b)
     flipped[3] ^= 1  # a code byte
-    assert rg.outside_noise(a, bytes(flipped), b"\x11" * 20, b"\x22" * 20) == [3]
+    assert rg.outside_noise(a, bytes(flipped), b"\x11" * 20, b"\x22" * 20, fb, fb) == [3]
     assert rg.outside_noise(a, b + b"\x00") == [-1]  # another size: never the same build
     # without the build ids the id bytes are not noise; a source length (not a time) is not noise either
     assert rg.outside_noise(a, b)
     c = _image(0x16A5DE, 1762300000, b"\x11" * 20).replace(_uleb128(4096), _uleb128(4097))
-    assert rg.outside_noise(a, c, b"\x11" * 20, b"\x11" * 20)
+    assert rg.outside_noise(a, c, b"\x11" * 20, b"\x11" * 20, fb, fb)

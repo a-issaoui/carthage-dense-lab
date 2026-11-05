@@ -14,8 +14,8 @@ def _gpu_lock_held():
     """This pytest runs under tools/measuring_lock.py: it or a live ancestor holds the machine-wide GPU lock."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
-    from tools.measuring_lock import HELD, _nested
-    return os.environ.get(HELD) == str(os.getpid()) or _nested()
+    from tools.measuring_lock import _nested
+    return _nested()  # a live ancestor holds it (Codex q23 #3: a holder pid equal to our own survives an exec unverified)
 
 
 # N5 E37: GPU work is serialized through tools/measuring_lock.py. A pytest outside the lock sees no GPU (set before any
