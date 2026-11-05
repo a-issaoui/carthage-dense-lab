@@ -1,0 +1,6 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/gpu_queue24.sh:88 — if either kernel omits a requested metric or kv1 reports zero, the comprehension silently drops that ratio, writes incomplete JSON, and prints `None` instead of failing -> test missing/zero metric rows; validate the complete expected keyset and reject zero denominators before division.
+2. [SEVERITY: P1] research/n5/gpu_queue24.sh:42 — a clean checkout of any other commit with unchanged stamped binaries and r2 kernels passes while preflight falsely logs “exact commit” -> test from a different clean HEAD; compare `git rev-parse HEAD` with `0a6c08d` before declaring success.
+3. [SEVERITY: P1] research/n5/gpu_queue24.sh:15 — replacing generated/ignored `.cbin` model files leaves tracked status and build stamps unchanged, so preflight accepts invalidated inputs and attributes measurements to the expected models -> verify fixed model hashes or model stamps during preflight.
+4. [SEVERITY: P2] research/n5/gpu_queue24.sh:123 — if the full suite times out or returns while a GPU child survives, the lock is released and the queue proceeds without the required busy-GPU refusal -> add `idle || busy` immediately after the suite step and test with an orphaning suite command.
