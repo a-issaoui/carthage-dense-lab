@@ -216,25 +216,28 @@ def build_noise(data, build_id=None, fatbin=None):
     return out
 
 
-def _covered(spans, i):
-    starts = [s for s, _ in spans]
+def _covered(spans, starts, i):
     k = bisect.bisect_right(starts, i) - 1
     return any(s <= i < e for s, e in spans[max(0, k - 8):k + 1])
 
 
-def outside_noise(x, y, id_x=None, id_y=None, fb_x=None, fb_y=None):
-    """Byte offsets where x and y differ outside the build noise ([-1] when the sizes differ). An offset counts as noise
+def outside_noise(x, y, id_x=None, id_y=None, fb_x=None, fb_y=None, limit=1000):
+    """Byte offsets where x and y differ outside the build noise, the first `limit` of them ([-1] when the sizes differ).
+    An offset counts as noise
     only when it is noise in both files (Codex q23 #2: one file's valid token must not mask the other's bytes)."""
     if len(x) != len(y):
         return [-1]
     nx, ny = sorted(build_noise(x, id_x, fb_x)), sorted(build_noise(y, id_y, fb_y))
+    sx, sy = [s for s, _ in nx], [s for s, _ in ny]  # Codex q23 r2 #2: once, not per differing byte
     bad, step = [], 1 << 16
     for c in range(0, len(x), step):
         if x[c:c + step] == y[c:c + step]:
             continue
         for i in range(c, min(c + step, len(x))):
-            if x[i] != y[i] and not (_covered(nx, i) and _covered(ny, i)):
+            if x[i] != y[i] and not (_covered(nx, sx, i) and _covered(ny, sy, i)):
                 bad.append(i)
+                if len(bad) >= limit:  # a rejection needs offsets, not a full count
+                    return bad
     return bad
 
 
@@ -256,7 +259,8 @@ def same_build(a, b):
     bad = outside_noise(a.read_bytes(), b.read_bytes(), _build_id(a), _build_id(b), _fatbin(a), _fatbin(b))
     if bad == [-1]:
         return f"sizes differ ({a.stat().st_size} vs {b.stat().st_size} bytes)"
-    return f"{len(bad)} bytes differ outside the build noise, first at {', '.join(hex(i) for i in bad[:5])}" if bad else ""
+    n = f"{len(bad)}+" if len(bad) >= 1000 else str(len(bad))
+    return f"{n} bytes differ outside the build noise, first at {', '.join(hex(i) for i in bad[:5])}" if bad else ""
 
 
 def kernels_digest(hashes):

@@ -33,7 +33,8 @@ BINS="build/carthage-native build/libcarthage_dense.so build/libcarthage_bpts.so
 for b in $BINS; do o=$(python3 tools/src_stamp.py check "$b" 2>&1) || { echo "   REFUSED: $b: $o" >> $LOG; exit 1; }; done
 # Codex q23 #5: the suite runs build/test_dt1_ref, which has no stamp; make's dry run prints its nvcc line only when a source
 # is newer (`make -q` cannot tell: the rule's order-only check-arch is phony)
-! make -n build/test_dt1_ref 2>/dev/null | grep -q "native/test_dt1_ref.cu" || { echo "   REFUSED: build/test_dt1_ref is older than its sources" >> $LOG; exit 1; }
+dry=$(make -n build/test_dt1_ref 2>&1) || { echo "   REFUSED: make -n build/test_dt1_ref failed (staleness unknown)" >> $LOG; exit 1; }  # Codex q23 r2 #1
+! grep -q "native/test_dt1_ref.cu" <<< "$dry" || { echo "   REFUSED: build/test_dt1_ref is older than its sources" >> $LOG; exit 1; }
 o=$(python3 tools/release_gate.py kernels r2 2>&1) || { echo "   REFUSED: the kernels differ from r2's (a host-only change keeps the SASS): $(echo "$o" | head -3)" >> $LOG; exit 1; }
 for i in $(seq 240); do  # G39: a foreign GPU process invalidates timing: wait up to 2 h
   f=$(timeout 60 python3 -c "import sys; sys.path.insert(0, 'tools'); import gpu_probe; print(' '.join(map(str, gpu_probe.compute_pids())))") ||
