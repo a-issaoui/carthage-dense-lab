@@ -1,6 +1,8 @@
 from pathlib import Path
 
-from tools.bench_models import ROOT, interleaved_order, report_model_path
+import pytest
+
+from tools.bench_models import ROOT, interleaved_order, parse_variant, report_model_path
 
 
 def test_interleaved_order_contains_every_cell_once_per_round():
@@ -19,3 +21,13 @@ def test_report_model_path_accepts_repository_and_external_artifacts():
     assert report_model_path(ROOT / "models" / "inside.cbin") == "models/inside.cbin"
     external = Path("/models/gpu/cbin/outside.cbin")
     assert report_model_path(external) == str(external)
+
+
+def test_a_variant_may_name_another_build():
+    """N5 D18b: EXE=path pairs two builds; only CARTHAGE_* keys and one EXE are accepted."""
+    assert parse_variant("prev:CARTHAGE_DT1F=0") == ("prev", {"CARTHAGE_DT1F": "0"}, None)
+    name, env, exe = parse_variant("parent:EXE=build/x,CARTHAGE_DT1F=")
+    assert (name, env) == ("parent", {"CARTHAGE_DT1F": ""}) and exe is not None and exe.is_absolute()
+    for bad in ("x", "x:", "x:PATH=/bin", "x:EXE=", "x:EXE=a,EXE=b", "x:CARTHAGE_A"):
+        with pytest.raises(ValueError):
+            parse_variant(bad)

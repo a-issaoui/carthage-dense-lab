@@ -38,6 +38,22 @@ def test_rows_are_well_formed():
         assert len(cells) >= 4 and all(cells[:3]), f"{rid}: fewer than 4 non-empty leading cells"
 
 
+def cells(line):
+    return len(re.split(r"(?<!\\)\|", line.strip().strip("|")))  # an escaped \| is text, not a cell border
+
+
+def test_rows_have_their_tables_cell_count():
+    """N5 E34: a note put in its own cell shifts the row's tier, gates and size; each row matches its table's header."""
+    lines, bad, header = FIXES.read_text().splitlines(), [], None
+    for i, line in enumerate(lines):
+        if line.startswith("|") and i + 1 < len(lines) and re.match(r"^\|\s*:?-{3,}", lines[i + 1]):
+            header = cells(line)
+        elif (m := ROW.match(line)) and cells(line) != header:
+            bad.append(f"{m.group(1)}: {cells(line)} cells, header {header}")
+    assert not bad, bad
+    assert cells("| B6 | a | b | c |") == 4 and cells("| B6 | a \\| b | c |") == 3
+
+
 def test_every_open_row_is_in_the_order():
     text, rs = rows()
     named = order_ids(text)

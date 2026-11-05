@@ -190,3 +190,27 @@ def test_queue_logs_and_reports_do_not_make_a_check_dirty():
                 " M research/n1/long_gates.py\nR  tools/a.py -> tools/b.py"
     assert rg.dirty_files(porcelain) == ["native/engine_load.cu", "research/n1/long_gates.py", "tools/b.py"]
     assert rg.dirty_files("M research/n5/results/quality/validate.txt") == []
+
+
+def test_outputs_gate_the_shipped_qwen25_path_across_1024(tmp_path, monkeypatch):
+    """N5 G152: besides the 0.6B and the golden model, every check run covers the shipped Qwen2.5-1.5B / 3B default:
+    one-row tfscore from 960 to 1,100 (both sides of O19_MIN_POS 1,024), llscore rows below and from 1,024, detcheck."""
+    calls = []
+
+    def fake(argv, env=None, input=None, **k):
+        calls.append((argv, input))
+        for a in argv[2:]:  # the output files a check reads back
+            if Path(a).suffix in (".bin", ".gen", ".join", ".ll", ".gll", ".gdg", ".txt") and str(tmp_path) in a:
+                Path(a).touch()
+        return rg.subprocess.CompletedProcess(argv, 0, "{}\n", "")
+    monkeypatch.setattr(rg.subprocess, "run", fake)
+    monkeypatch.setattr(rg, "ITEMS", tmp_path / "items.llscore")  # data/ is local (untracked); the content is not read
+    rg.ITEMS.write_text("1 2 3 | 4\n" * 8)
+    res = rg.outputs(Path("exe"), tmp_path)
+    for name in rg.SHIPPED:
+        assert {f"{name}/tfscore", f"{name}/llscore", f"{name}/detcheck"} <= set(res)
+    tf = [(a, i) for a, i in calls if a[1] == "tfscore" and a[2] in map(str, rg.SHIPPED.values())]
+    assert len(tf) == 2 and all(a[3:5] == ["960", "1100"] and len(i.split()) == 1100 for a, i in tf)
+    rows = (tmp_path / "shipped_rows.txt").read_text().splitlines()
+    assert [len(r.split(" | ")[0].split()) for r in rows] == [516, 1020]
+    assert all(len(r.split(" | ")[1].split()) == 8 for r in rows)

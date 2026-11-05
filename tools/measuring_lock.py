@@ -15,6 +15,7 @@ nesting is honoured only while that PID is a live ancestor holding the lock.
 import contextlib
 import fcntl
 import os
+import signal
 import subprocess
 import time
 import sys
@@ -113,6 +114,77 @@ def _descends_from(pid, root):
         if pid <= 1:
             return False
     return False
+
+
+def _group(pgid):
+    """PIDs whose process group is pgid (/proc; a member reparented to init still counts)."""
+    out = []
+    for d in Path("/proc").iterdir():
+        if d.name.isdigit():
+            try:
+                if int((d / "stat").read_text().rsplit(")", 1)[1].split()[2]) == pgid:
+                    out.append(int(d.name))
+            except (OSError, ValueError, IndexError):
+                pass
+    return out
+
+
+def _run(cmd, grace=30.0):
+    """N5 G153: run CMD as the lock's child and return its exit status; the lock is released only after it exits.
+    queue 19 (2026-11-04): `timeout 7200 measuring_lock.py run -- compute-sanitizer ...` - SIGTERM ended this process
+    at once (default action), its flock was released and the next step started while the sanitizer was still tearing
+    down on the GPU (cudaMalloc out of memory). The child runs in its own session; SIGTERM / SIGINT / SIGHUP are
+    forwarded to its process group (the handlers exist before the child does), the group gets SIGKILL when it has not
+    gone grace seconds after the first signal, and after a signal this process returns only when no member of the
+    group is left, so a signalled holder does not hand over a busy GPU (bounded: a member still there 30 s after
+    SIGKILL, stuck in the kernel, gets a warning and the lock is released). Limit: the group is found by its ID (/proc); Linux never reuses a PID while it is a live group's ID,
+    so a stranger can match only if the PIDs wrap between the group emptying and the next 0.2 s scan.
+    The signals stay blocked after the child exits (the caller exits next)."""
+    sigs = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+    got, kid = [], []
+
+    def forward(sig, _frame):
+        got.append((time.monotonic(), sig))
+        if kid:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(kid[0].pid, sig)
+
+    for s in sigs:  # before the child exists: no window in which a signal ends this process first (Codex G153 r1 #3)
+        signal.signal(s, forward)
+    child = subprocess.Popen(cmd, start_new_session=True)
+    kid.append(child)
+    if got:  # a signal that came while the child was being created: replay it (Codex G153 r2 #3)
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(child.pid, got[-1][1])
+    killed = False
+
+    def kill_late():  # the group has had grace seconds since the first signal (Codex G153 r1 #1: CMD may ignore it)
+        nonlocal killed
+        if got and not killed and time.monotonic() - got[0][0] > grace:
+            killed = True
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(child.pid, signal.SIGKILL)
+
+    def stuck():  # SIGKILL did not end it within 30 s (a process in the kernel): warn and stop waiting, never hang
+        if got and time.monotonic() - got[0][0] > grace + 30:
+            print(f"measuring_lock: process group {child.pid} still has {_group(child.pid)} after SIGKILL - the GPU may "
+                  "be busy", file=sys.stderr, flush=True)
+            return True
+        return False
+
+    rc = None
+    while rc is None:
+        try:
+            rc = child.wait(timeout=0.2)
+        except subprocess.TimeoutExpired:
+            kill_late()
+            if stuck():  # Codex G153 r2 #2: the command itself may be the stuck one
+                rc = -signal.SIGKILL
+    signal.pthread_sigmask(signal.SIG_BLOCK, sigs)  # from here no handler runs, so `got` is final (Codex G153 r1 #4)
+    while got and _group(child.pid) and not stuck():
+        kill_late()
+        time.sleep(0.2)
+    return rc
 
 
 _PROBE = []
@@ -241,7 +313,7 @@ if __name__ == "__main__":
     elif len(sys.argv) > 3 and sys.argv[1] == "run" and sys.argv[2] == "--":
         try:
             with measuring("run: " + " ".join(sys.argv[3:])[:200]):
-                sys.exit(subprocess.call(sys.argv[3:]))
+                sys.exit(_run(sys.argv[3:]))
         except Busy as e:
             print(e, file=sys.stderr)
             sys.exit(BUSY)

@@ -51,8 +51,10 @@ def test_tiers_and_merge_add_their_gates():
     p = names(gate_plan.plan(files, "precision"))
     assert "needle" in p and "LM NLL A / B" in p  # Codex gate_plan #11
     m = names(gate_plan.plan(files, "byte_identical", merge=True))
-    assert "full suite" in m and "EC1" not in m  # the server did not change
+    assert "full suite" in m and "EC1" in m  # E32: any library source rebuilds what EC1 validated
     assert "EC1" in names(gate_plan.plan(["native/server_main.cpp"], "byte_identical", merge=True))
+    assert "EC1" in names(gate_plan.plan(["native/engine_load.cu"], "byte_identical", merge=True))  # B6's change
+    assert "EC1" not in names(gate_plan.plan(["tools/pred_check.py"], merge=True))  # no rebuild
 
 
 def test_the_cli_refuses_an_untiered_engine_change(capsys):

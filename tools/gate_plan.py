@@ -33,7 +33,9 @@ ENGINE = re.compile(r"^(kernels/|native/(?!test_)|runtime/|serving/|Makefile$)")
 GATE_TOOLS = {"tools/release_gate.py", "tools/quality.py", "tools/gsm8k_eval.py", "tools/longctx_gate.py",
               "tools/run_suite.py", "tools/measuring_lock.py", "tools/src_stamp.py", "tools/pred_check.py",
               "research/n1/long_nll.py", "research/n1/long_gates.py", "tools/ec1v1_validate.py"}
-SERVER = re.compile(r"^native/(server_main|capi_)")
+# N5 E32: EC1 binds the library's loaded-code hash, so any source of build/libcarthage_dense.so or build/carthage-server
+# (the Makefile's dependency lists: native/ except the test drivers, kernels/, the Makefile) needs it after a rebuild
+LIBRARY = re.compile(r"^(kernels/|native/(?!test_)|Makefile$)")
 MIN_ANCHOR = 16  # characters an anchor and a changed line must share (short anchors such as long_rows_ sit everywhere)
 
 
@@ -149,8 +151,8 @@ def plan(files, tier=None, merge=False, lines=None, head="HEAD"):
             gates.append(("LM NLL A / B (tools/quality.py) and the needle gates (research/n1/long_gates.py)", "precision"))
     if merge:
         gates.append(("full suite (tools/run_suite.py)", "before a merge, on the exact tree"))
-        if any(SERVER.search(f) for f in files):
-            gates.append(("EC1 v1 (tools/ec1v1_validate.py)", "the server changed"))
+        if any(LIBRARY.search(f) for f in files):
+            gates.append(("EC1 v1 (tools/ec1v1_validate.py)", "the library or the server was rebuilt"))
     return gates
 
 

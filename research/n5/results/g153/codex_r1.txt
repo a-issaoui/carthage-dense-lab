@@ -1,0 +1,5 @@
+Codex G153 round 1 (2026-11-04 ~23:20), 4 findings. Verdicts:
+1. P0 CMD ignoring SIGTERM blocks child.wait() forever -> ACCEPTED: wait loop with SIGKILL to the group grace s after the first signal; test (grace 1 s).
+2. P0 pgid reuse makes _group/killpg hit strangers -> PARTLY: Linux keeps a PID allocated while it is a live group's ID, so a match needs a PID wrap between the group emptying and the next 0.2 s scan; documented as a limit in _run's docstring (not a P0).
+3. P1 a signal between Popen and handler installation kills the holder -> ACCEPTED: handlers installed before Popen; a signal during creation is forwarded after it.
+4. P1 a signal after the `got` check skips the drain -> ACCEPTED: the signals are blocked once the child exited, then the drain runs on the final `got`.

@@ -1,0 +1,13 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tools/gate_plan.py:152 — `plan(["kernels/x.cu"], tier="byte_identical", merge=False)` omits EC1 because the new library rule remains nested under `if merge`, violating “EC1 listed whenever kernels/, native/, or Makefile changed” -> move only the `LIBRARY`/EC1 condition outside `if merge` and add a non-merge test.
+
+2. [SEVERITY: P1] research/n5/gpu_queue21.sh:87 — both A/B variants explicitly assign `CARTHAGE_DT1F=""` after the queue deliberately unsets it; if default selection depends on absence, the benchmark disables/refuses DT1F instead of exercising the shipped default and can validate a no-op -> omit the knob entirely and name both executables via `EXE=`, with a test asserting the child environment lacks `CARTHAGE_DT1F`.
+
+3. [SEVERITY: P1] research/n5/predictions/q21.json:62 — a measured CI such as `[0.995, 1.007]` passes `>= 0.99` although D18b’s stated retention rule rejects any row whose lower CI is below `1.0`, allowing a statistically supported regression to be kept -> change all six D18b lower-CI bounds to `>= 1.0`.
+
+4. [SEVERITY: P1] research/n5/gpu_queue21.sh:38 — if `gpu_probe.compute_pids()` hangs in NVML/driver code, preflight blocks forever and never reaches its advertised two-hour bound -> wrap this probe with `timeout 60`, as already done in `idle()`.
+
+5. [SEVERITY: P1] tools/step_timeout.py:43 — an unavailable measurement makes `T` pass `none` to GNU `timeout`, producing rc 125; rc 125–127 are then accepted as completed measurements, so the next queue derives a tiny timeout instead of refusing again -> accept only `0 <= rc < 124` and test rc 125/126/127.
+
+6. [SEVERITY: P2] research/n5/gpu_queue21.sh:60 — pattern `"release gate r"` can select the last short unsanitized r1 check instead of the r2 sanitizer run, yielding an undersized timeout that kills the required gate -> use a unique pattern such as `"release gate r2 --sanitize"`.
