@@ -1,0 +1,57 @@
+{
+  "command": [
+    "nsys",
+    "profile",
+    "--force-overwrite=true",
+    "--capture-range=cudaProfilerApi",
+    "--capture-range-end=stop",
+    "--trace=cuda,nvtx,osrt",
+    "--cuda-graph-trace=node",
+    "--sample=none",
+    "--output",
+    "/home/anarchy/Dev/nvidia/profiles/q27/1.5b_ship_gbtable",
+    "/home/anarchy/Dev/nvidia/build/carthage-native",
+    "decodeprof",
+    "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+    "128",
+    "64"
+  ],
+  "context": 128,
+  "cwd": "/home/anarchy/Dev/nvidia",
+  "device_state_before": {
+    "compute_pids": [],
+    "graphics_processes": [
+      {
+        "name": "/usr/bin/gnome-shell",
+        "pid": 5227,
+        "used_mib": 1
+      }
+    ],
+    "memory_used_mib": 3
+  },
+  "environment": {
+    "CARTHAGE_DT1F_GB": "",
+    "CARTHAGE_DT1_PROBE_OUT": "/home/anarchy/Dev/nvidia/research/n5/results/q27/probe_ship_gbtable.csv",
+    "CARTHAGE_GPU_LOCK_HELD": "2504503"
+  },
+  "executable": "build/carthage-native",
+  "executable_sha256": "c028bf16b278ea9e165ff72e937625d22339b00729ffa2d7fc008eff881f6bf4",
+  "host": "localhost.localdomain",
+  "iterations": 64,
+  "kernel_filter": null,
+  "launch_count": null,
+  "launch_skip": null,
+  "measuring_lock_held": true,
+  "metrics": null,
+  "mode": "decodeprof",
+  "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+  "model_sha256": "c47d715f400de097cdd9ca09246b35d9487ae57f9f7482d0f3d6bb89db58e452",
+  "platform": "Linux-6.12.0-211.47.1.el10_2.x86_64-x86_64-with-glibc2.39",
+  "returncode": 0,
+  "rows": 1,
+  "section_set": null,
+  "sections": null,
+  "timestamp_utc": "2026-11-05T21:46:29.705381+00:00",
+  "tool": "nsys",
+  "tool_version": "NVIDIA Nsight Systems version 2025.6.3.343-256337165561v0"
+}
