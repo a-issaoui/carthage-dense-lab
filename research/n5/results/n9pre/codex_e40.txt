@@ -1,0 +1,11 @@
+codex-review --staged, E40 (tools/gpu_probe.py, bench_stats.py, bench_models.py, profile_decode.py + tests), 2026-11-05.
+
+Round 1:
+1. [P1] bench_models.py:167 - a transient OSError while hashing a model stops all measurement -> record a hash error and continue.
+   REFUTED: E40's point is that every measurement names the exact model; a run that cannot hash its model is not attributable, so it stops. (Device state, which is diagnostic, never raises.)
+2. [P1] gpu_probe.py:63 - an nvidia-smi type-G row with memory 'N/A' does not match the row regex: the fallback silently drops the holder. ACCEPTED: N/A parses, used_mib None; parser case added.
+3. [P2] test_gpu_probe.py:50 - comparing live NVML and nvidia-smi process sets races a desktop process starting / exiting. ACCEPTED: shape checks on both backends plus fixed parser cases.
+
+Round 2 (the last):
+1. [P1] bench_models.py:168 - a model replaced after the up-front hash is measured under the first hash -> hash again after the runs and abort on a mismatch. ACCEPTED: changed_models() after the runs, recorded as models_changed_during_run, exit 1 on a change; test_bench_models covers it.
+2. [P1] gpu_probe.py:81 - NVML's NVML_VALUE_NOT_AVAILABLE (2**64 - 1) for a process's memory is an int and would be recorded as 17,592,186,044,415 MiB. ACCEPTED: mapped to None; a fake-NVML test.

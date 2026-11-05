@@ -1,0 +1,10 @@
+codex-review --staged, queue 25 + tools/ncu_metrics.py + tools/bench_meta_check.py, 2026-11-05.
+
+Round 1 (4 raised, 4 accepted):
+1. [P1] ncu_metrics left an earlier run's JSON at --out when a later run failed -> --out is deleted before parsing (test).
+2. [P1] bench_meta_check accepted a device_state_before without compute_pids -> both process fields must be lists (test).
+3. [P1] bench_meta_check accepted a report without models_changed_during_run -> it must be a list (test).
+4. [P2] two kernel rows matching one selector: the last silently won -> refused (test).
+
+Round 2 (the last; 1 raised, 1 accepted):
+1. [P1] the same model listed twice passed as two models -> duplicate names fail (test).

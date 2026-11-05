@@ -5,11 +5,13 @@ blind. Memory is NVML's v2 "used" (excluding driver-reserved memory), which equa
   python3 tools/gpu_probe.py        one JSON line: pids, memory used, clocks, power, temperature (and the source)
 """
 import json
+import re
 import subprocess
 import sys
 from typing import Any
 
 _nvml: Any = None  # the pynvml module once initialised, False if it cannot be
+NOT_AVAILABLE = (1 << 64) - 1  # NVML_VALUE_NOT_AVAILABLE for a process's memory (Codex E40 r2 #2)
 
 
 def _init():
@@ -56,6 +58,53 @@ def memory_used_mib(index=0):
         except Exception:  # noqa: BLE001 - fall back (Codex c3 #3)
             pass
     return int(_smi("memory.used").split()[index])
+
+
+# a process row of nvidia-smi's table: GPU, GI, CI, PID, type, name, memory ("|    0   N/A  N/A   5227   G   /usr/bin/gnome-shell   1MiB |";
+# the memory may print as N/A: the row still counts, with used_mib None)
+_PROC_ROW = re.compile(r"^\|\s+(\d+)\s+\S+\s+\S+\s+(\d+)\s+(\S+)\s+(.*?)\s+(?:(\d+)MiB|N/A)\s*\|$")
+
+
+def graphics_processes(index=0):
+    """[{pid, name, used_mib}] of the graphics (type G) processes on the GPU, e.g. a desktop compositor (G154 (a): a
+    65 MiB gnome-shell refused a capped 7B in the original tree). NVML reports no memory for them on some drivers (None);
+    nvidia-smi's table is the fallback."""
+    if _init():
+        try:
+            out = []
+            for p in _nvml.nvmlDeviceGetGraphicsRunningProcesses(_handle(index)):
+                try:
+                    name = _nvml.nvmlSystemGetProcessName(p.pid)
+                    name = name.decode() if isinstance(name, bytes) else name
+                except Exception:  # noqa: BLE001 - the name is diagnostic
+                    name = None
+                used = p.usedGpuMemory  # None, or 2**64 - 1 (NVML_VALUE_NOT_AVAILABLE) when the driver hides it
+                ok = isinstance(used, int) and used < NOT_AVAILABLE
+                out.append({"pid": p.pid, "name": name, "used_mib": used // (1 << 20) if ok else None})
+            return out
+        except Exception:  # noqa: BLE001 - fall back (Codex c3 #3)
+            pass
+    r = subprocess.run(["nvidia-smi"], capture_output=True, text=True, timeout=10)
+    if r.returncode:
+        raise RuntimeError(f"nvidia-smi exit {r.returncode}: {(r.stderr or r.stdout).strip()[:200]}")
+    return parse_graphics_rows(r.stdout, index)
+
+
+def parse_graphics_rows(table, index=0):
+    """The type-G rows of nvidia-smi's process table for GPU `index`."""
+    out = []
+    for line in table.splitlines():
+        m = _PROC_ROW.match(line.strip())
+        if m and int(m.group(1)) == index and m.group(3) == "G":
+            out.append({"pid": int(m.group(2)), "name": m.group(4), "used_mib": int(m.group(5)) if m.group(5) else None})
+    return out
+
+
+def device_state(index=0):
+    """What else holds the GPU before a run (E40 / G154 (a)): device memory in use, compute PIDs and graphics processes.
+    Recorded in run metadata, so a cap refusal or a disturbed row can be traced to a foreign holder."""
+    return {"memory_used_mib": memory_used_mib(index), "compute_pids": compute_pids(),
+            "graphics_processes": graphics_processes(index)}
 
 
 def telemetry(index=0):
