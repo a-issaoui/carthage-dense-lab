@@ -779,3 +779,18 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
 == 2026-11-05 03:40:41 predicted vs measured: queue 19 + 19b | git 2fc757b 2 tracked changes | load 2.49 2.34 2.10 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
    rc=1 ZeroDivisionError: float division by zero
 == 2026-11-05 03:40:42 queue 19b done (rc 1) | git 2fc757b 2 tracked changes | load 2.49 2.34 2.10 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+== 2026-11-05 03:53:54 preflight | git c4d21fe 0 tracked changes | load 0.92 1.77 1.92 | build/carthage-native=89622143976d build/libcarthage_dense.so=618fb9dfa0db build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=66e55399c771 build/test_dt1_ref=147a3093a4a1 
+   preflight OK: exact commit, 5 stamps match, GPU idle
+== 2026-11-05 03:53:56 pytest dispatch table / kernels + the CS2 check (B6) | git c4d21fe 1 tracked changes | load 0.92 1.76 1.91 | build/carthage-native=89622143976d build/libcarthage_dense.so=618fb9dfa0db build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=66e55399c771 build/test_dt1_ref=147a3093a4a1 
+   rc=0 190 passed in 69.85s (0:01:09)
+== 2026-11-05 03:55:08 release gate r1 --sanitize (byte-identical) | git c4d21fe 1 tracked changes | load 1.22 1.65 1.86 | build/carthage-native=89622143976d build/libcarthage_dense.so=618fb9dfa0db build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=66e55399c771 build/test_dt1_ref=147a3093a4a1 
+   rc=0 -> reports/release/check-r1-c4d21fe87faf.json
+== 2026-11-05 04:22:11 EC1 v1 validator (the library was rebuilt) | git c4d21fe 2 tracked changes | load 9.23 9.82 8.00 | build/carthage-native=89622143976d build/libcarthage_dense.so=618fb9dfa0db build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=66e55399c771 build/test_dt1_ref=147a3093a4a1 
+   rc=0 EC1 v1 VALIDATED: c298140b02301712 / sm_75 -> results/step5/ec1v1/validated_identity.json
+== 2026-11-05 04:34:34 full suite | git c4d21fe 2 tracked changes | load 0.92 1.78 4.18 | build/carthage-native=89622143976d build/libcarthage_dense.so=618fb9dfa0db build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=66e55399c771 build/test_dt1_ref=147a3093a4a1 
+   rc=0 SUITE: {'passed': 1497, 'failed': 0, 'error': 0, 'skipped': 6} - 0 file(s) with failures / errors / kills: []
+== 2026-11-05 05:27:07 predicted vs measured: queue 20 | git c4d21fe 2 tracked changes | load 1.94 2.24 2.17 | build/carthage-native=89622143976d build/libcarthage_dense.so=618fb9dfa0db build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=66e55399c771 build/test_dt1_ref=147a3093a4a1 
+   rc=1 1 / 2 OK, 1 to explain (MODEL BUG or UNMEASURED)
+   | fast tests: dispatch table / kernels + CS2 (failed) | [exact] B6 | 0 | - | - | UNMEASURED (no match for '(\\d+) failed') |
+   1 / 2 OK, 1 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-05 05:27:08 queue 20 done (rc 1) | git c4d21fe 2 tracked changes | load 1.94 2.24 2.17 | build/carthage-native=89622143976d build/libcarthage_dense.so=618fb9dfa0db build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=66e55399c771 build/test_dt1_ref=147a3093a4a1 
