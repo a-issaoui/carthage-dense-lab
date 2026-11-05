@@ -1,6 +1,7 @@
 // .cbin loader, placement, allocation (MOD1 pure-move split of native/engine.cu, 2026-10-12)
 #include "cpu_check.h"
 #include "engine_internal.h"
+#include "../kernels/carthage_carveout.cuh"
 
 #include <cfloat>
 
@@ -205,6 +206,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         const bool eh = env_flag("CARTHAGE_EMBED_HOST", cfg_.num_experts > 0);  // validated for tied models too
         embed_host_ = !cfg_.tied && eh;
     }
+    (void)carthage_cs2_on();  // N5 B6: CARTHAGE_CACHECFG is refused at load, even when no CS2 kernel is on this chain
     auto on_host = [&](const std::string& n) { return embed_host_ && (n == "embed.qweight" || n == "embed.scales"); };
     std::map<std::string, size_t> dev_off;
     size_t arena_bytes = 0;
