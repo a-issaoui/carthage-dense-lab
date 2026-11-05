@@ -4,8 +4,11 @@
   python3 tools/step_timeout.py PATTERN [--default SECONDS] [--log research/n5/results/gpu_queue.log]
 
 Every queue stamps each step into the queue log ("== DATE TIME NAME | git ..."), then "   rc=N ..." when it ends; a
-step's duration is the time to the next stamp. The last completed step whose name contains PATTERN sets the timeout:
-2 x its duration, in whole seconds. A step killed by its timeout (rc 124), refused by it (125-127: no bound, no command) or
+step's duration is the time to the next stamp. The completed steps whose names contain PATTERN set the timeout: 2 x the
+longest of them, in whole seconds, and never less than --default (N5 E47: queue 26's 'decodebench 128' matched queue 25's
+smaller 'decodebench 128: ... 3 rounds' at 113 s and killed a 4x larger step at 226 s; a queue's stated default is its
+own calculation for this workload, so a shorter match never lowers it). A measured bound is at least 60 s: a step that
+ran under 30 s is not given a bound that process start-up jitter could hit. A step killed by its timeout (rc 124), refused by it (125-127: no bound, no command) or
 killed by a signal (rc >= 128) did not run to its end, so its duration is skipped. With no completed step, --default is printed (stated by the queue, e.g.
 2 x a calculated duration) and the source is said on stderr; with neither, it exits 1 rather than invent a bound."""
 import argparse
@@ -42,8 +45,11 @@ def timeout(text, pattern, default=None):
     """(seconds, source) for the step PATTERN, or (default, 'default') when no completed run is logged."""
     done = [(n, d) for n, d, rc in durations(text) if pattern in n and 0 <= rc < 124]
     if done:
-        name, d = done[-1]
-        return max(60, math.ceil(FACTOR * d)), f"{FACTOR} x {d:.0f} s measured ({name})"
+        name, d = max(done, key=lambda nd: nd[1])  # E47: the longest matching run, not the last
+        measured = max(60, math.ceil(FACTOR * d))
+        if default is not None and default > measured:
+            return default, f"default {default} s (above {FACTOR} x {d:.0f} s measured for {name}: E47)"
+        return measured, f"{FACTOR} x {d:.0f} s measured ({name})"
     if default is None:
         raise LookupError(f"no completed step matching {pattern!r} and no --default")
     return default, "default (no completed step logged)"
