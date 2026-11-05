@@ -62,6 +62,8 @@ def family_bytes(cbin, ctx):
             fam["embed"] += b // c["vocab"]  # one row of the table (and of its scales) per token
         elif "norm" in name:
             fam["norm"] += b
+        elif name.startswith("rope") and t.get("shape"):  # one row of each RoPE table per token (review #1)
+            fam["qkv"] += b // max(1, int(t["shape"][0]))
     kvh, d = c["kv_heads"], c["head_dim"]
     fam["attn"] = c["layers"] * 2 * ctx * kvh * d * 2  # K and V rows read, fp16
     fam["qkv"] += c["layers"] * 2 * kvh * d * 2  # the new K / V row written
@@ -82,8 +84,10 @@ def achieved(cbin, prefix):
     """Each family's achieved bandwidth (GB/s) and share of the ceiling at the profile's context."""
     ctx, ms, wall, gap = measured(prefix, token_split.attention_kernels())
     b = family_bytes(cbin, ctx)
-    if "linear" in ms and "o+down" not in ms:  # unfused path (Qwen2.5): o, down and the head run as qgemv2_kernel
-        b["linear"] = b.pop("o") + b.pop("down") + b.pop("head")
+    if "linear" in ms and "o+down" not in ms:  # unfused path (Qwen2.5): o and down run as qgemv2_kernel
+        b["linear"] = b.pop("o") + b.pop("down")
+        if "head" not in ms:  # ... and the head too, unless it has its own argmax kernel (review #2)
+            b["linear"] += b.pop("head")
     else:  # fused path (the 0.6B's accepted configuration): o / down in qgemv2_resnorm_quant, the head on its own
         b["o+down"] = b.pop("o") + b.pop("down")
     rows = {}
@@ -102,8 +106,11 @@ def fit(cbin, prefixes):
     """Calibrate on the profiles; predict each one with a model fitted on the others (leave-one-out on the context)."""
     pts = [achieved(cbin, p) for p in prefixes]
     out = []
-    for i, held in enumerate(pts):
-        rest = [p for j, p in enumerate(pts) if j != i] or [held]
+    for held in pts:
+        # leave one CONTEXT out (review #3): no profile at the held context trains its own prediction
+        rest = [p for p in pts if p["context"] != held["context"]]
+        if not rest:  # no other context to fit on (review 2 #8): no leave-one-out row, rather than a self-fit
+            continue
         # non-attention time per token: the mean of the others (it does not depend on the context, D8's claim)
         nonattn = sum(p["wall_ms"] - p["families"].get("attn", {}).get("ms", 0.0) for p in rest) / len(rest)
         # attention: a + b * ctx through the others (one point: proportional)
@@ -113,8 +120,10 @@ def fit(cbin, prefixes):
             mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
             slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True)) / sum((x - mx) ** 2 for x in xs)
             a = my - slope * mx
-        else:
+        elif xs[0] > 0:
             slope, a = ys[0] / xs[0], 0.0
+        else:  # one point at context 0: its attention time is the intercept (review #4)
+            slope, a = 0.0, ys[0]
         pred = nonattn + a + slope * held["context"]
         out.append({"context": held["context"], "measured_ms": held["wall_ms"], "predicted_ms": pred,
                     "miss": pred / held["wall_ms"] - 1, "token_of_ceiling": held["token_of_ceiling"]})

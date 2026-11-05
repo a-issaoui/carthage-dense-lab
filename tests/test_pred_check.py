@@ -29,6 +29,10 @@ def test_judge_ranges_bounds_and_exact():
     assert pred_check.judge({"predicted": 7, "tol": 0}, 8)[0] == "MODEL BUG"
     assert pred_check.judge({"bound": "<= 0.05"}, 0.004) == ("OK", None)
     assert pred_check.judge({"bound": "<= 0.05"}, 0.06) == ("MODEL BUG", None)
+    # N5 E30: a missed prediction of exactly 0 is a MODEL BUG with an absolute miss, not a ZeroDivisionError
+    assert pred_check.judge({"predicted": 0, "tol": 0}, 1) == ("MODEL BUG", 1)
+    assert pred_check.judge({"predicted": 0, "tol": 0}, 0) == ("OK", 0.0)
+    assert pred_check.judge({"predicted": [-1, 0]}, 0.5)[0] == "MODEL BUG"
 
 
 def test_measures_wlong_and_every_corpus(tmp_path):

@@ -1,0 +1,40 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| D5 long fit extrapolated: 1.5b DT1F wall at 1024 | q14 DT1F profiles 8k / 16k / 32k, cost model (E23-fixed) [calc] | 6.457 | 6.394 ms | -1.0% | OK |
+| D5 long fit extrapolated: 1.5b DT1F wall at 2048 | q14 DT1F profiles 8k / 16k / 32k, cost model (E23-fixed) [calc] | 6.6533 | 6.614 ms | -0.6% | OK |
+| D5 long fit extrapolated: 1.5b DT1F wall at 4096 | q14 DT1F profiles 8k / 16k / 32k, cost model (E23-fixed) [calc] | 7.046 | 6.972 ms | -1.1% | OK |
+| reproduces q14 (same kernels, rebuilt engine): 1.5b DT1F wall at 16384 | q14 measured [measured] | 9.3771 | 9.27 ms | -1.1% | MODEL BUG |
+| reproduces q14 (same kernels, rebuilt engine): 1.5b DT1F wall at 32000 | q14 measured [measured] | 12.4102 | 12.35 ms | -0.5% | OK |
+| D8 constant: 1.5b def non-attention at 128 | q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here | 5.7839 | 5.644 ms | -2.4% | MODEL BUG |
+| D8 constant: 1.5b def non-attention at 1024 | q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here | 5.7839 | 5.701 ms | -1.4% | OK |
+| D8 constant: 1.5b def non-attention at 32000 | q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here | 5.7839 | 5.849 ms | +1.1% | OK |
+| D9 exact: 1.5b def graph_launches_per_token at 128 | D9 [exact] | 1 | 1 | +0.0% | OK |
+| D9 exact: 1.5b def alloc_calls at 128 | D9 [exact] | 0 | 0 | +0.0% | OK |
+| D8 constant: 1.5b dt1f non-attention at 128 | q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here | 5.7839 | 5.658 ms | -2.2% | MODEL BUG |
+| D8 constant: 1.5b dt1f non-attention at 1024 | q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here | 5.7839 | 5.712 ms | -1.2% | OK |
+| D8 constant: 1.5b dt1f non-attention at 32000 | q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here | 5.7839 | 5.756 ms | -0.5% | OK |
+| D9 exact: 1.5b dt1f graph_launches_per_token at 128 | D9 [exact] | 1 | 1 | +0.0% | OK |
+| D9 exact: 1.5b dt1f alloc_calls at 128 | D9 [exact] | 0 | 0 | +0.0% | OK |
+| H3 margins: 1.5b O19 vs def at 16k, NLL delta upper bound | three legitimate summation orders; the current reassociation margin (unsourced) as the bound | <= 0.05 | - | - | UNMEASURED (no delta line) |
+| H3 margins: 1.5b O19 vs dt1f at 16k, NLL delta upper bound | three legitimate summation orders; the current reassociation margin (unsourced) as the bound | <= 0.05 | - | - | UNMEASURED (no delta line) |
+| D5 long fit extrapolated: 3b DT1F wall at 1024 | q14 DT1F profiles 8k / 16k / 32k, cost model (E23-fixed) [calc] | 12.0089 | 11.94 ms | -0.6% | OK |
+| D5 long fit extrapolated: 3b DT1F wall at 2048 | q14 DT1F profiles 8k / 16k / 32k, cost model (E23-fixed) [calc] | 12.3086 | 12.24 ms | -0.6% | OK |
+| D5 long fit extrapolated: 3b DT1F wall at 4096 | q14 DT1F profiles 8k / 16k / 32k, cost model (E23-fixed) [calc] | 12.908 | 12.85 ms | -0.5% | OK |
+| reproduces q14 (same kernels, rebuilt engine): 3b DT1F wall at 16384 | q14 measured [measured] | 16.4531 | 16.33 ms | -0.7% | OK |
+| reproduces q14 (same kernels, rebuilt engine): 3b DT1F wall at 32000 | q14 measured [measured] | 21.1167 | 21.01 ms | -0.5% | OK |
+| D8 constant: 3b def non-attention at 128 | q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here | 11.0202 | 10.85 ms | -1.6% | OK |
+| D8 constant: 3b def non-attention at 1024 | q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here | 11.0202 | 10.9 ms | -1.1% | OK |
+| D8 constant: 3b def non-attention at 32000 | q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here | 11.0202 | 11.1 ms | +0.7% | OK |
+| D9 exact: 3b def graph_launches_per_token at 128 | D9 [exact] | 1 | 1 | +0.0% | OK |
+| D9 exact: 3b def alloc_calls at 128 | D9 [exact] | 0 | 0 | +0.0% | OK |
+| D8 constant: 3b dt1f non-attention at 128 | q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here | 11.0202 | 10.86 ms | -1.4% | OK |
+| D8 constant: 3b dt1f non-attention at 1024 | q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here | 11.0202 | 10.91 ms | -1.0% | OK |
+| D8 constant: 3b dt1f non-attention at 32000 | q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here | 11.0202 | 10.98 ms | -0.3% | OK |
+| D9 exact: 3b dt1f graph_launches_per_token at 128 | D9 [exact] | 1 | 1 | +0.0% | OK |
+| D9 exact: 3b dt1f alloc_calls at 128 | D9 [exact] | 0 | 0 | +0.0% | OK |
+| H3 margins: 3b O19 vs def at 16k, NLL delta upper bound | three legitimate summation orders; the current reassociation margin (unsourced) as the bound | <= 0.05 | - | - | UNMEASURED (no delta line) |
+| H3 margins: 3b O19 vs dt1f at 16k, NLL delta upper bound | three legitimate summation orders; the current reassociation margin (unsourced) as the bound | <= 0.05 | - | - | UNMEASURED (no delta line) |
+| serving evidence: 1.5b w2n16 default row ran (rc 0) | Codex q16 #1: lost evidence fails | 0 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w2n16/n6_def_w2n16/run.json') |
+| serving evidence: 3b w2n16 default row ran (rc 0) | Codex q16 #1: lost evidence fails | 0 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w2n16/n6_def_w2n16/run.json') |
+
+27 / 36 OK, 9 to explain (MODEL BUG or UNMEASURED)

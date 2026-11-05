@@ -1,0 +1,14 @@
+context 128, 64 tokens: wall 5.846 ms = attention 0.202 + rest 5.519 + gaps 0.125
+attention kernels: decode_attention_kv1_quant_kernel
+per token: 1 graph launches, allocation calls in the window: 0; cuKernelGetName 2, cuProfilerStart 0.015625, cudaDeviceSynchronize 0.015625, cudaEventRecord 1, cudaEventSynchronize 1, cudaGraphLaunch 1, cudaLaunchKernel 2, cudaMemcpy2DAsync 1, cudaMemcpyAsync 1, cudaStreamSynchronize 1
+    2.4694 ms  x 28.0  cv  0.51%  qgemv2_pair_kernel
+    2.2981 ms  x 57.0  cv 63.46%  qgemv2_kernel
+    0.4020 ms  x 28.0  cv  1.72%  qgemv2_tri_kernel
+    0.2025 ms  x 28.0  cv  4.45%  decode_attention_kv1_quant_kernel
+    0.1864 ms  x 56.0  cv  2.95%  add_rms_norm_quant_ilv_kernel
+    0.0728 ms  x 28.0  cv  2.18%  silu_mul_quant_kernel
+    0.0687 ms  x 28.0  cv  1.91%  rope_kv_kv1_kernel
+    0.0101 ms  x  1.0  cv  0.75%  argmax_partial_kernel
+    0.0047 ms  x  1.0  cv  3.54%  embed_w8_kernel
+    0.0046 ms  x  1.0  cv  1.62%  rms_norm_quant_kernel
+    0.0019 ms  x  1.0  cv  3.09%  argmax_final_kernel

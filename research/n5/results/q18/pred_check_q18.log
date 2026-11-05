@@ -1,0 +1,25 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| A14 exactness: DT1 vs fp64, splits, DT1R rows with the part rule (failing cases) | [exact] | 0 | 0 | +0.0% | OK |
+| A14 exactness: DT1R rows vs one-row DT1, part rule included (differing rows) | [exact] | 0 | 0 | +0.0% | OK |
+| full suite: failed | merge gate [exact] | 0 | 0 | +0.0% | OK |
+| stage 2: w128 1.5b DT1F / default | [calc] q17 bench: 2 heads / block, P1 6.2-8.9 us vs production 5.9-8.2 at 128-256 (+0.3-0.7 us x 28 layers of 5.85 ms), plus <= 0.5 us per layer outside the kernel (q16) | 0.99-1 | 0.9924 | +0.0% | OK |
+| stage 2: w1 1.5b DT1F / default | [calc] as w128 | 0.99-1 | 1 | +0.0% | OK |
+| stage 2: w128 3b DT1F / default | [calc] q17 bench: 4 heads / block, P1 8.0 vs 7.5 us at 128 (+0.5 us x 36 of 11.1 ms); faster from 384 | 0.99-1.01 | 0.9942 | +0.0% | OK |
+| stage 2: w1 3b DT1F / default | [calc] as w128 | 0.99-1.01 | 1.013 | +0.3% | OK |
+| stage 2: wlong:2048 1.5b DT1F / default | [measured] q15 1.057: the long class is unchanged by A14 | 1.03-1.08 | 1.058 | +0.0% | OK |
+| stage 2: wlong:4096 1.5b DT1F / default | [measured] q15 1.143 | 1.11-1.17 | 1.143 | +0.0% | OK |
+| stage 2: wlong:2048 3b DT1F / default | [measured] q15 1.052 | 1.03-1.08 | 1.053 | +0.0% | OK |
+| stage 2: wlong:4096 3b DT1F / default | [measured] q15 1.125 | 1.1-1.15 | 1.126 | +0.0% | OK |
+| stage 2: wlong:8192 1.5b DT1F / default | [calc] q16 profiles: default 9.874 vs DT1F 7.745 ms per token at 8k (x1.27), minus the prompt-side share | 1.18-1.32 | 1.309 | +0.0% | OK |
+| stage 2: wlong:8192 3b DT1F / default | [calc] q16 profiles at 8k (default vs DT1F walls) [estimate +-5%] | 1.14-1.28 | 1.285 | +0.4% | OK |
+| stage 2: w2 n=4 1.5b DT1F / default | [calc] DT1R keeps whole groups; the part rule gives P1 at short positions (fewer merges than P3) | >= 0.98 | 1.005 | - | OK |
+| stage 2: w2 n=8 1.5b DT1F / default | [calc] DT1R keeps whole groups; the part rule gives P1 at short positions (fewer merges than P3) | >= 0.98 | 1.004 | - | OK |
+| quality: 1.5b short-class NLL (1024 window, positions 64-1023), DT1F vs default, upper bound | reassociation gate (margin unsourced: G145); q13's long-context deltas were <= +0.0043 | <= 0.05 | 0.00077 | - | OK |
+| quality: 1.5b GSM8K C, DT1F (A14) - q13 default, lower CI (pts) | GSM8K threshold -3.0 (declared 2026-10-09; quality.py says -2.0: G146) | >= -3.0 | -2.2 | - | OK |
+| stage 2: w2 n=4 3b DT1F / default | [calc] DT1R keeps whole groups; the part rule gives P1 at short positions (fewer merges than P3) | >= 0.98 | 0.9994 | - | OK |
+| stage 2: w2 n=8 3b DT1F / default | [calc] DT1R keeps whole groups; the part rule gives P1 at short positions (fewer merges than P3) | >= 0.98 | 1.005 | - | OK |
+| quality: 3b short-class NLL (1024 window, positions 64-1023), DT1F vs default, upper bound | reassociation gate (margin unsourced: G145); q13's long-context deltas were <= +0.0043 | <= 0.05 | 0.00046 | - | OK |
+| quality: 3b GSM8K C, DT1F (A14) - q13 default, lower CI (pts) | GSM8K threshold -3.0 (declared 2026-10-09; quality.py says -2.0: G146) | >= -3.0 | -2 | - | OK |
+
+21 / 21 OK

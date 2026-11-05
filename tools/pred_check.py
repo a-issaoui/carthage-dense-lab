@@ -81,7 +81,11 @@ def judge(row, got):
     p = row["predicted"]
     lo, hi = (p, p) if isinstance(p, (int, float)) else p
     tol = row.get("tol", TOL)  # tol 0: exact, only the predicted value (or range) passes
-    miss = 0.0 if lo <= got <= hi else (got / hi - 1 if got > hi else got / lo - 1)
+    if lo <= got <= hi:
+        miss = 0.0
+    else:  # N5 E30: a bound of 0 has no relative distance; the absolute one is used (queue 19b: suite failed 1 vs 0)
+        edge = hi if got > hi else lo
+        miss = got - edge if edge == 0 else got / edge - 1
     return ("OK" if abs(miss) <= tol else "MODEL BUG"), miss
 
 

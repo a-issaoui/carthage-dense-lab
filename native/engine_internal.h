@@ -68,21 +68,23 @@ bool launch_decode_attention_as1_quant(const __half* q, const __half* k, const _
                                        int H, int KVH, int Tmax, int D, float scale, int window, float softcap,
                                        bool rot, int parts, float* scr, int* cnt, cudaStream_t st);
 // DT1 (kernels/carthage_decode_tiled.cu): tiled GQA long-context decode attention + o-proj quantiser, tier 2;
-// fp16, KV8 (k8 = v8 = true) or KV8V (v8 only) cache, scales ksc / vsc; scratch dt1_scratch_floats(H, P) floats + KVH ints; false = not launched
+// fp16, KV8 (k8 = v8 = true) or KV8V (v8 only) cache, scales ksc / vsc; scratch dt1_scratch_floats(H, P) floats + KVH x G / GB
+// ints (tickets); GB: query heads per block (N5 A14; 0 = the whole group G = H / KVH, byte-identical for every GB); false = not launched
 int dt1_scratch_floats(int H, int P);
 int dt1_blocks_per_sm(int H, int KVH, bool rot, bool k8, bool v8);
 bool launch_decode_attention_dt1_quant(const __half* q, const void* k, const void* v, const __half* ksc,
                                        const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
                                        int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,
                                        float scale, int window, float softcap, bool rot, bool k8, bool v8, int P,
-                                       float* scr, int* cnt, cudaStream_t st);
+                                       float* scr, int* cnt, cudaStream_t st, int GB = 0, int TPP = 0);
+// TPP > 0 (N5 A14): the parts follow the position, ceil(tiles / TPP) clamped to [1, P]; 0 = P parts.
 // DT1R: 2 .. DT1R_MAX_ROWS decode rows, each bit-identical to the one-row DT1 at its position (PL parts from MINPOS, else
-// PS); attention output only. Scratch and tickets per row (DT1R_MAX_ROWS, carthage_kv8.cuh, x the one-row amounts)
+// PS, or with TPPS > 0 the one-row TPP rule capped at PS); attention output only. Scratch and tickets per row (DT1R_MAX_ROWS, carthage_kv8.cuh, x the one-row amounts)
 bool launch_decode_attention_dt1_rows(const __half* q, const void* k, const void* v, const __half* ksc,
                                       const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out, int M,
                                       int H, int KVH, int Tmax, int D, float scale, int window, float softcap, bool rot,
                                       bool k8, bool v8, int PS, int PL, int MINPOS, float* scr, int* cnt,
-                                      cudaStream_t st);
+                                      cudaStream_t st, int TPPS = 0);
 // KV8 (kernels/carthage_kv8.cu, carthage_attention.cu, carthage_prefill_flash.cu): INT8 KV cache, tier 2. k8 = false:
 // KV8V - INT8 V, fp16 K rows (KV1 layout, no K scales)
 void launch_rope_kv8(__half* qp, __half* kp, const __half* vp, const __half* qn, const __half* kn, float eps,

@@ -1,0 +1,142 @@
+[
+ {
+  "key": "A14 exactness: DT1 vs fp64 reference and every group split bitwise (failing cases)",
+  "source": "byte_identical by construction (FIXES A14) [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q17/dt1_ref.log",
+   "re": "DT1 vs fp64 reference: (\\d+) /"
+  }
+ },
+ {
+  "key": "A14 exactness: DT1R rows vs one-row DT1 (differing rows)",
+  "source": "DT1R keeps whole groups [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q17/dt1_ref.log",
+   "re": "DT1R rows vs one-row DT1: (\\d+) /"
+  }
+ },
+ {
+  "key": "A14 speed: 12 / 2 T 128, one head per block, one part (us)",
+  "unit": "us",
+  "source": "[estimate] one head per block = the production launch shape (q16 bench: production 6.0 / 12.8 us at 128 / 512, 12 / 2)",
+  "predicted": [
+   5.5,
+   8.5
+  ],
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q17/dt1_bench_12_2.log",
+   "re": "(?m)^T 128 .*\\n   gb:  g1/P1 ([\\d.]+)"
+  },
+  "drill": "ncu: build/test_dt1_ref bench 12 2 with DT1_BENCH_T=128 DT1_BENCH_P=1 under ncu --set full"
+ },
+ {
+  "key": "A14 speed: 12 / 2 T 512, one head per block, one part (us)",
+  "unit": "us",
+  "source": "[estimate] one head per block = the production launch shape (q16 bench: production 6.0 / 12.8 us at 128 / 512, 12 / 2)",
+  "predicted": [
+   9.6,
+   16.0
+  ],
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q17/dt1_bench_12_2.log",
+   "re": "(?m)^T 512 .*\\n   gb:  g1/P1 ([\\d.]+)"
+  },
+  "drill": "ncu: build/test_dt1_ref bench 12 2 with DT1_BENCH_T=512 DT1_BENCH_P=1 under ncu --set full"
+ },
+ {
+  "key": "A14 speed: 16 / 2 T 128, one head per block, one part (us)",
+  "unit": "us",
+  "source": "[estimate] one head per block = the production launch shape (q16 bench: production 6.0 / 12.8 us at 128 / 512, 12 / 2)",
+  "predicted": [
+   5.5,
+   8.5
+  ],
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q17/dt1_bench_16_2.log",
+   "re": "(?m)^T 128 .*\\n   gb:  g1/P1 ([\\d.]+)"
+  },
+  "drill": "ncu: build/test_dt1_ref bench 16 2 with DT1_BENCH_T=128 DT1_BENCH_P=1 under ncu --set full"
+ },
+ {
+  "key": "A14 speed: 16 / 2 T 512, one head per block, one part (us)",
+  "unit": "us",
+  "source": "[estimate] one head per block = the production launch shape (q16 bench: production 6.0 / 12.8 us at 128 / 512, 12 / 2)",
+  "predicted": [
+   9.6,
+   16.0
+  ],
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q17/dt1_bench_16_2.log",
+   "re": "(?m)^T 512 .*\\n   gb:  g1/P1 ([\\d.]+)"
+  },
+  "drill": "ncu: build/test_dt1_ref bench 16 2 with DT1_BENCH_T=512 DT1_BENCH_P=1 under ncu --set full"
+ },
+ {
+  "key": "H3 margins: 1.5b O19 vs def at 16k, NLL delta upper bound",
+  "bound": "<= 0.05",
+  "source": "three legitimate summation orders; the current reassociation margin (unsourced) as the bound (moved from queue 16, E26)",
+  "measure": {
+   "kind": "delta_upper",
+   "file": "research/n5/results/q17/long_nll_1.5b_16384_o19_vs_def.log"
+  }
+ },
+ {
+  "key": "H3 margins: 1.5b O19 vs dt1f at 16k, NLL delta upper bound",
+  "bound": "<= 0.05",
+  "source": "three legitimate summation orders; the current reassociation margin (unsourced) as the bound (moved from queue 16, E26)",
+  "measure": {
+   "kind": "delta_upper",
+   "file": "research/n5/results/q17/long_nll_1.5b_16384_o19_vs_dt1f.log"
+  }
+ },
+ {
+  "key": "H3 margins: 3b O19 vs def at 16k, NLL delta upper bound",
+  "bound": "<= 0.05",
+  "source": "three legitimate summation orders; the current reassociation margin (unsourced) as the bound (moved from queue 16, E26)",
+  "measure": {
+   "kind": "delta_upper",
+   "file": "research/n5/results/q17/long_nll_3b_16384_o19_vs_def.log"
+  }
+ },
+ {
+  "key": "H3 margins: 3b O19 vs dt1f at 16k, NLL delta upper bound",
+  "bound": "<= 0.05",
+  "source": "three legitimate summation orders; the current reassociation margin (unsourced) as the bound (moved from queue 16, E26)",
+  "measure": {
+   "kind": "delta_upper",
+   "file": "research/n5/results/q17/long_nll_3b_16384_o19_vs_dt1f.log"
+  }
+ },
+ {
+  "key": "serving evidence: 1.5b w2n16 default row ran (rc 0)",
+  "source": "Codex q16 #1: lost evidence fails (moved from queue 16, E26)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w2n16/n6_def_w2n16/run.json",
+   "key": "rc"
+  }
+ },
+ {
+  "key": "serving evidence: 3b w2n16 default row ran (rc 0)",
+  "source": "Codex q16 #1: lost evidence fails (moved from queue 16, E26)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w2n16/n6_def_w2n16/run.json",
+   "key": "rc"
+  }
+ }
+]

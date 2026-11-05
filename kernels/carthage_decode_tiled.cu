@@ -24,6 +24,7 @@
 #include <math.h>
 #include <string.h>
 #include <type_traits>
+#include <climits>
 
 #include "carthage_quant_chunk.cuh"
 #include "carthage_kv8.cuh"
@@ -67,8 +68,8 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
     const __half* __restrict__ q, const void* __restrict__ kv_k, const void* __restrict__ kv_v,
     const __half* __restrict__ ksc, const __half* __restrict__ vsc, const int64_t* __restrict__ slot,
     const int64_t* __restrict__ pos, __half* __restrict__ out, int32_t* __restrict__ a, float* __restrict__ xs,
-    int32_t* __restrict__ asum, int H, int KVH, int Tmax, float scale, int PG, int PSHORT, int PLONG, int MINPOS,
-    float* __restrict__ scr, int* __restrict__ cnt) {
+    int32_t* __restrict__ asum, int H, int KVH, int GQ, int Tmax, float scale, int PG, int PSHORT, int PLONG,
+    int MINPOS, int TPPS, float* __restrict__ scr, int* __restrict__ cnt) {
     constexpr int RBK = K8 ? DT_D : 2 * DT_D;           // bytes per K / V cache row
     constexpr int RBV = V8 ? DT_D : 2 * DT_D;
     constexpr int CPR = RBK / 16;                       // 16-byte chunks per K row (16 fp16, 8 int8)
@@ -89,12 +90,17 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
         scr += (size_t)r * H * PG * (2 + DT_D);
         cnt += (size_t)r * KVH;
     }
-    const int P = pos[0] >= MINPOS ? PLONG : PSHORT;  // one row: PSHORT = PLONG = PG
-    const int kvh = blockIdx.x / PG, part = blockIdx.x % PG;
-    if (part >= P) return;  // block-uniform
-    const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
     const int T = (int)min((int64_t)Tmax, pos[0] + 1);
     const int ntiles = (T + DT_BK - 1) / DT_BK;
+    // parts: PLONG from MINPOS; below it PSHORT, or with TPPS > 0 (N5 A14) one part per TPPS tiles, at most PSHORT.
+    // A function of the row's own position only, so a DT1R row and a one-row launch at that position agree.
+    const int P = pos[0] >= MINPOS ? PLONG : TPPS > 0 ? min(PSHORT, max(1, (ntiles + TPPS - 1) / TPPS)) : PSHORT;
+    // N5 A14: a block runs G of the GQA group's GQ query heads (GQ / G sub-groups per KV head). Each head's arithmetic
+    // does not depend on G, so every split of a group gives byte-identical results (test_dt1_ref checks it).
+    const int nsub = GQ / G, grp = blockIdx.x / PG, part = blockIdx.x % PG;
+    const int kvh = grp / nsub, h0 = kvh * GQ + (grp % nsub) * G;  // this block's KV head and first query head
+    if (part >= P) return;  // block-uniform
+    const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
     const int tb = (int)((int64_t)ntiles * part / P), te = (int)((int64_t)ntiles * (part + 1) / P);
     const size_t rbase = ((size_t)slot[0] * KVH + kvh) * Tmax;
     const uint8_t* kb = reinterpret_cast<const uint8_t*>(kv_k) + rbase * RBK;
@@ -102,7 +108,7 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
 
     for (int i = tid; i < G * DT_D; i += DT_NT) {
         const int g = i / DT_D, j = i % DT_D;
-        s.q[g][j] = __half2float(q[(size_t)(kvh * G + g) * DT_D + dt_dim(j)]) * scale;
+        s.q[g][j] = __half2float(q[(size_t)(h0 + g) * DT_D + dt_dim(j)]) * scale;
     }
     if (tid < G) s.m[0][tid] = -INFINITY;
 
@@ -273,12 +279,12 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
             float o = 0.f;
 #pragma unroll
             for (int w = 0; w < DT_NT / 32; ++w) o += s.u.red[w][g][j];
-            out[(size_t)(kvh * G + g) * DT_D + dt_dim(j)] = __float2half(o / s.wsum[g][0]);
+            out[(size_t)(h0 + g) * DT_D + dt_dim(j)] = __float2half(o / s.wsum[g][0]);
         }
         if (!a) return;  // DT1R: the o-proj quantises the rows itself
         __syncthreads();
         for (int c = warp; c < G * cph; c += DT_NT / 32) {
-            const int ch = kvh * G * cph + c;
+            const int ch = h0 * cph + c;
             const __half2 h2 = __ldcg(reinterpret_cast<const __half2*>(out + (size_t)ch * QCHUNK) + lane);
             quantize_chunk_vals_x<ROT>(__low2float(h2), __high2float(h2), a, xs, asum, K, 0, ch, lane);
         }
@@ -290,10 +296,10 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
         float o = 0.f;
 #pragma unroll
         for (int w = 0; w < DT_NT / 32; ++w) o += s.u.red[w][g][j];
-        scr[((size_t)(kvh * G + g) * P + part) * PS + 2 + j] = o;
+        scr[((size_t)(h0 + g) * P + part) * PS + 2 + j] = o;
     }
     if (tid < G) {
-        float* sw = scr + ((size_t)(kvh * G + tid) * P + part) * PS;
+        float* sw = scr + ((size_t)(h0 + tid) * P + part) * PS;
         sw[0] = s.m[cur][tid];
         sw[1] = lsum;
     }
@@ -302,8 +308,8 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
     __threadfence();
     __syncthreads();
     if (tid == 0) {
-        const bool last = atomicAdd(&cnt[kvh], 1) == P - 1;
-        if (last) atomicExch(&cnt[kvh], 0);
+        const bool last = atomicAdd(&cnt[grp], 1) == P - 1;  // one ticket per (KV head, sub-group)
+        if (last) atomicExch(&cnt[grp], 0);
         s_last = last;
     }
     __syncthreads();
@@ -312,7 +318,7 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
 
     for (int i = tid; i < G * DT_D; i += DT_NT) {
         const int g = i / DT_D, j = i % DT_D;
-        const float* sh = scr + (size_t)(kvh * G + g) * P * PS;
+        const float* sh = scr + (size_t)(h0 + g) * P * PS;
         float gm = -INFINITY;
         for (int p = 0; p < P; ++p) gm = fmaxf(gm, __ldcg(sh + p * PS));
         float gl = 0.f, o = 0.f;
@@ -324,12 +330,12 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
                 o += __ldcg(sh + p * PS + 2 + j) * w;
             }
         }
-        out[(size_t)(kvh * G + g) * DT_D + dt_dim(j)] = __float2half(o / gl);
+        out[(size_t)(h0 + g) * DT_D + dt_dim(j)] = __float2half(o / gl);
     }
     if (!a) return;
     __syncthreads();  // this block's out heads are written and visible to the block
     for (int c = warp; c < G * cph; c += DT_NT / 32) {
-        const int ch = kvh * G * cph + c;
+        const int ch = h0 * cph + c;
         const __half2 h2 = __ldcg(reinterpret_cast<const __half2*>(out + (size_t)ch * QCHUNK) + lane);
         quantize_chunk_vals_x<ROT>(__low2float(h2), __high2float(h2), a, xs, asum, K, 0, ch, lane);
     }
@@ -338,11 +344,13 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
 template <int G, bool K8, bool V8>
 bool dt1_launch(const __half* q, const void* k, const void* v, const __half* ksc, const __half* vsc, const int64_t* slot,
                 const int64_t* pos, __half* out, int32_t* a, float* xs, int32_t* asum, int H, int KVH, int Tmax,
-                float scale, bool rot, int M, int PS, int PL, int MINPOS, float* scr, int* cnt, cudaStream_t st) {
-    const int PG = PS > PL ? PS : PL;
-    const dim3 grid(KVH * PG, M);
-    if (rot) decode_tiled_quant_kernel<G, K8, V8, true><<<grid, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, PG, PS, PL, MINPOS, scr, cnt);
-    else decode_tiled_quant_kernel<G, K8, V8, false><<<grid, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, PG, PS, PL, MINPOS, scr, cnt);
+                float scale, bool rot, int M, int PS, int PL, int MINPOS, int TPPS, float* scr, int* cnt,
+                cudaStream_t st) {
+    const int PG = PS > PL ? PS : PL, GQ = H / KVH;
+    if (GQ % G || (M > 1 && G != GQ)) return false;  // multi-row passes keep whole groups (their tickets: KVH per row)
+    const dim3 grid(KVH * (GQ / G) * PG, M);
+    if (rot) decode_tiled_quant_kernel<G, K8, V8, true><<<grid, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, GQ, Tmax, scale, PG, PS, PL, MINPOS, TPPS, scr, cnt);
+    else decode_tiled_quant_kernel<G, K8, V8, false><<<grid, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, GQ, Tmax, scale, PG, PS, PL, MINPOS, TPPS, scr, cnt);
     return true;
 }
 
@@ -371,20 +379,23 @@ int dt1_blocks_per_sm(int H, int KVH, bool rot, bool k8, bool v8) {
     return n;
 }
 
-// One decode row, D = 128, no window / softcap, G in {1, 2, 4, 6, 7, 8}; P parts per KV head (grid KVH x P).
+// One decode row, D = 128, no window / softcap, G in {1, 2, 4, 6, 7, 8}; P parts per KV head (grid KVH x GQ / GB x P).
+// GB: query heads per block (N5 A14), a divisor of the group G = H / KVH among {1, 2, 4, 6, 7, 8}; 0 = the whole
+// group. Every GB gives byte-identical results; tickets: KVH x G / GB ints.
 // k8 / v8: K / V are KV8 INT8 rows with the scale arrays ksc / vsc [NS, KVH, Tmax, D / KV8_GROUP] (KV8: both, KV8V:
 // v8 only), else fp16 rows. false = not launched (the caller keeps its own path).
 bool launch_decode_attention_dt1_quant(const __half* q, const void* k, const void* v, const __half* ksc,
                                        const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
                                        int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,
                                        float scale, int window, float softcap, bool rot, bool k8, bool v8, int P,
-                                       float* scr, int* cnt, cudaStream_t st) {
+                                       float* scr, int* cnt, cudaStream_t st, int GB, int TPP) {
     if (M != 1 || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || P < 1 || KVH < 1 || H % KVH) return false;
-    if ((k8 && !ksc) || (v8 && !vsc) || (k8 && !v8)) return false;
-#define DT1_L(GG, K8, V8) dt1_launch<GG, K8, V8>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, rot, 1, P, P, 0, scr, cnt, st)
+    if ((k8 && !ksc) || (v8 && !vsc) || (k8 && !v8) || GB < 0 || (GB && (H / KVH) % GB) || TPP < 0) return false;
+    // TPP > 0: the parts follow the position, at most P (every position below MINPOS = INT_MAX); else P parts
+#define DT1_L(GG, K8, V8) dt1_launch<GG, K8, V8>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, rot, 1, P, P, TPP > 0 ? INT_MAX : 0, TPP, scr, cnt, st)
 #define DT1_G(GG) \
     case GG: return k8 ? DT1_L(GG, true, true) : v8 ? DT1_L(GG, false, true) : DT1_L(GG, false, false);
-    switch (H / KVH) {
+    switch (GB ? GB : H / KVH) {
         DT1_G(1) DT1_G(2) DT1_G(4) DT1_G(6) DT1_G(7) DT1_G(8)
         default: return false;
     }
@@ -399,12 +410,12 @@ bool launch_decode_attention_dt1_rows(const __half* q, const void* k, const void
                                       const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out, int M,
                                       int H, int KVH, int Tmax, int D, float scale, int window, float softcap, bool rot,
                                       bool k8, bool v8, int PS, int PL, int MINPOS, float* scr, int* cnt,
-                                      cudaStream_t st) {
+                                      cudaStream_t st, int TPPS) {
     if (M < 2 || M > DT1R_MAX_ROWS || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || PS < 1 || PL < 1 ||
         KVH < 1 || H % KVH)
         return false;
-    if ((k8 && !ksc) || (v8 && !vsc) || (k8 && !v8)) return false;
-#define DT1_L(GG, K8, V8) dt1_launch<GG, K8, V8>(q, k, v, ksc, vsc, slot, pos, out, nullptr, nullptr, nullptr, H, KVH, Tmax, scale, rot, M, PS, PL, MINPOS, scr, cnt, st)
+    if ((k8 && !ksc) || (v8 && !vsc) || (k8 && !v8) || TPPS < 0) return false;
+#define DT1_L(GG, K8, V8) dt1_launch<GG, K8, V8>(q, k, v, ksc, vsc, slot, pos, out, nullptr, nullptr, nullptr, H, KVH, Tmax, scale, rot, M, PS, PL, MINPOS, TPPS, scr, cnt, st)
 #define DT1_G(GG) \
     case GG: return k8 ? DT1_L(GG, true, true) : v8 ? DT1_L(GG, false, true) : DT1_L(GG, false, false);
     switch (H / KVH) {

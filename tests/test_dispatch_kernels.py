@@ -42,23 +42,46 @@ else:
     e.stream(ids[:300], 16, K=3)                              # speculative: drafts + verify
 e.close()
 '''
+# The FP16 decode kernels of r1's chain (AS1 from pos 1,024) and of DT1F (every 1-16-row decode pass is DT1 / DT1R)
+R1_FP16 = (["prefill_flash_kernel", "decode_attention_as1_quant_kernel"],
+           ["prefill_attention_kv1_kernel", "prefill_attention_kernel", "decode_tiled_quant_kernel"])
+DT1F = (["prefill_flash_kernel", "decode_tiled_quant_kernel"],
+        ["decode_attention_as1_quant_kernel", "decode_attention_kv1_quant_kernel", "decode_attention_kv1_kernel",
+         "prefill_attention_kv1_kernel"])
 # (artifact, engine, prompt tokens, kernels that must launch, kernels that must not)
 CASES = {
-    "qwen2.5-1.5b": ("qwen2.5-1.5b-m0.cbin", "dense", 2100, ["prefill_flash_kernel", "decode_attention_as1_quant_kernel"],
-                     ["prefill_attention_kv1_kernel", "prefill_attention_kernel"]),
-    "qwen2.5-3b": ("qwen2.5-3b-m0.cbin", "dense", 2100, ["prefill_flash_kernel", "decode_attention_as1_quant_kernel"],
-                   ["prefill_attention_kv1_kernel", "prefill_attention_kernel"]),
+    # N5 A1 / A2 / A14, default (auto) since r2 where native/engine_load.cu kDt1fShort lists the GPU and shape
+    "qwen2.5-1.5b": ("qwen2.5-1.5b-m0.cbin", "dense", 2100, *DT1F),
+    "qwen2.5-3b": ("qwen2.5-3b-m0.cbin", "dense", 2100, *DT1F),
     "qwen3-0.6b": ("qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin", "dense", 2100,
                    ["prefill_flash_kernel", "decode_tiled_quant_kernel"],  # KV8V: max_len 4,096 >= 2,048
                    ["prefill_attention_kv1_kernel", "decode_attention_kv8_kernel", "decode_attention_as1_quant_kernel"]),
     "qwen2.5-7b-bpts": ("qwen2.5-7b-bpts-gptq-had.cbin", "bpts", 1100, ["prefill_attention_kernel"],
                         ["prefill_flash_kernel"]),
-    # N5 A1 / A2, opt-in: every 1-16-row decode pass on the FP16 cache is DT1 / DT1R, none of the per-head kernels
-    "qwen2.5-1.5b+dt1f": ("qwen2.5-1.5b-m0.cbin", "dense", 2100, ["prefill_flash_kernel", "decode_tiled_quant_kernel"],
-                          ["decode_attention_as1_quant_kernel", "decode_attention_kv1_quant_kernel",
-                           "decode_attention_kv1_kernel", "prefill_attention_kv1_kernel"]),
+    # the rollback flag: CARTHAGE_DT1F=0 restores the previous chain
+    "qwen2.5-1.5b-dt1f0": ("qwen2.5-1.5b-m0.cbin", "dense", 2100, *R1_FP16),
+    # Codex flip #3: an FP16 shape kDt1fShort does not list (16 / 8) resolves auto off, and =1 still forces DT1F on it
+    "qwen3-0.6b-fp16": ("qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin", "dense", 2100, *R1_FP16),
+    "qwen3-0.6b-fp16-dt1f1": ("qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin", "dense", 2100, *DT1F),
 }
-OPT_IN = {"qwen2.5-1.5b+dt1f": {"CARTHAGE_DT1F": "1"}}  # environment of the opt-in cases
+ENV = {"qwen2.5-1.5b-dt1f0": {"CARTHAGE_DT1F": "0"},  # the environment of the non-default cases
+       "qwen3-0.6b-fp16": {"CARTHAGE_KV8V": "0"}, "qwen3-0.6b-fp16-dt1f1": {"CARTHAGE_KV8V": "0", "CARTHAGE_DT1F": "1"}}
+AUTO = {"qwen2.5-1.5b", "qwen2.5-3b"}  # cases whose expectation follows kDt1fShort's GPU
+
+
+def dt1f_table_gpu():
+    """Device 0 is the GPU kDt1fShort was measured on (sm_75 with 14 SMs, the GTX 1650), where CARTHAGE_DT1F's auto
+    resolves on for the Qwen2.5 shapes; elsewhere those cases expect the previous chain (Codex flip #1). The driver
+    API's attribute queries create no context."""
+    import ctypes
+    cu = ctypes.CDLL("libcuda.so.1")
+    dev, v = ctypes.c_int(), ctypes.c_int()
+    assert cu.cuInit(0) == 0 and cu.cuDeviceGet(ctypes.byref(dev), 0) == 0
+
+    def attr(a):  # CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR 75, _MINOR 76, MULTIPROCESSOR_COUNT 16
+        assert cu.cuDeviceGetAttribute(ctypes.byref(v), a, dev) == 0
+        return v.value
+    return (attr(75), attr(76), attr(16)) == (7, 5, 14)
 
 
 TABLE = json.loads((ROOT / "research/n5/dispatch.json").read_text())
@@ -86,7 +109,7 @@ def kernels(tmp_path, kind, cbin, n):
                         str(probe), str(ROOT), kind, str(cbin), str(n)], capture_output=True, text=True, timeout=1200)
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
     mem = {r["Operation"] for r in report(nsys, rep, "cuda_gpu_mem_time_sum")}
-    return {r["Name"] for r in report(nsys, rep, "cuda_gpu_kern_sum")}, mem
+    return {r["Name"] for r in report(nsys, rep, "cuda_gpu_kern_sum")}, mem, r.stderr
 
 
 def kernel_name(demangled):
@@ -100,11 +123,16 @@ def kernel_name(demangled):
 @pytest.mark.parametrize("model", sorted(CASES))
 def test_shipped_models_launch_the_tabled_attention_kernels(tmp_path, monkeypatch, model):
     art, kind, n, want, forbid = CASES[model]
+    if model in AUTO and not dt1f_table_gpu():
+        want, forbid = R1_FP16
     assert (M / art).exists(), f"missing {M / art}"
     os.environ.pop("CARTHAGE_ROPE_TABLE", None)
-    for k, v in OPT_IN.get(model, {}).items():
+    for k in [k for k in os.environ if k.startswith("CARTHAGE_") and k != "CARTHAGE_GPU_LOCK_HELD"]:
+        monkeypatch.delenv(k)  # Codex flip #2 / round 2: an inherited knob (DT1F, DT1, ATT_QFUSE, KV8V...) is not the default
+    for k, v in ENV.get(model, {}).items():
         monkeypatch.setenv(k, v)
-    names, mem = kernels(tmp_path, kind, M / art, n)
+    names, mem, err = kernels(tmp_path, kind, M / art, n)
+    assert "CARTHAGE_DT1F is enabled but" not in err, (model, "a DT1F refusal notice")
     base = {kernel_name(x) for x in names}
     assert set(want) <= base, (model, sorted(set(want) - base), sorted(base))
     assert not set(forbid) & base, (model, sorted(set(forbid) & base))

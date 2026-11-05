@@ -400,3 +400,397 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
    | stage-2 flip: wlong:4096 1.5b DT1F / default | FIXES stage 2 [calc: q12 kernel bench + q13 T_rest] | 1.21 | 1.143 | -5.5% | MODEL BUG |
    10 / 12 OK, 2 to explain (MODEL BUG or UNMEASURED)
 == 2026-11-04 10:22:49 queue 15 done (rc 1) | git 428fa61 2 tracked changes | load 0.64 1.09 1.59 | build/carthage-native=dd9c625b2566 build/libcarthage_dense.so=776ce16bd3e0 build/libcarthage_bpts.so=0a8835e33461 build/carthage-server=583259d6ebe0 
+== 2026-11-04 10:44:04 preflight | git aed756a 0 tracked changes | load 1.80 2.58 1.99 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   preflight OK: exact commit, 5 stamps match, GPU idle
+== 2026-11-04 10:44:05 fail-fast tests | git aed756a 1 tracked changes | load 1.80 2.58 1.99 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 5 passed in 1.52s
+== 2026-11-04 10:44:08 test_dt1_ref bench 12 2 | git aed756a 1 tracked changes | load 1.73 2.55 1.98 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0    kv8v: prod 756.0 us  dt1/P1 1277.6  dt1/P2 645.8  dt1/P3 434.2  dt1/P4 378.4  dt1/P5 306.2  dt1/P6 257.8  dt1/P7 223.1  dt1/P8 357.9  dt1/P12 263.3  dt1/P16 296.4  dt1/P32 268.1
+== 2026-11-04 10:44:27 test_dt1_ref bench 16 2 | git aed756a 1 tracked changes | load 1.52 2.45 1.96 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0    kv8v: prod 1080.2 us  dt1/P1 1511.2  dt1/P2 764.2  dt1/P3 513.6  dt1/P4 452.2  dt1/P5 365.6  dt1/P6 306.3  dt1/P7 264.8  dt1/P8 423.2  dt1/P12 311.9  dt1/P16 351.5  dt1/P32 321.5
+== 2026-11-04 10:44:51 profile 1.5b def 128 | git aed756a 2 tracked changes | load 1.51 2.39 1.95 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_def_128.nsys-rep
+== 2026-11-04 10:44:59 split 1.5b def 128 | git aed756a 2 tracked changes | load 1.43 2.34 1.94 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  3.09%  argmax_final_kernel
+   context 128, 64 tokens: wall 5.846 ms = attention 0.202 + rest 5.519 + gaps 0.125
+== 2026-11-04 10:44:59 profile 1.5b dt1f 128 | git aed756a 2 tracked changes | load 1.43 2.34 1.94 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_dt1f_128.nsys-rep
+== 2026-11-04 10:45:07 split 1.5b dt1f 128 | git aed756a 2 tracked changes | load 1.40 2.32 1.94 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  3.08%  argmax_final_kernel
+   context 128, 64 tokens: wall 6.038 ms = attention 0.380 + rest 5.525 + gaps 0.133
+== 2026-11-04 10:45:07 profile 1.5b def 256 | git aed756a 2 tracked changes | load 1.36 2.30 1.93 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_def_256.nsys-rep
+== 2026-11-04 10:45:15 split 1.5b def 256 | git aed756a 2 tracked changes | load 1.42 2.29 1.93 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.38%  argmax_final_kernel
+   context 256, 64 tokens: wall 5.906 ms = attention 0.267 + rest 5.519 + gaps 0.121
+== 2026-11-04 10:45:15 profile 1.5b dt1f 256 | git aed756a 2 tracked changes | load 1.42 2.29 1.93 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_dt1f_256.nsys-rep
+== 2026-11-04 10:45:23 split 1.5b dt1f 256 | git aed756a 2 tracked changes | load 1.35 2.25 1.92 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.62%  argmax_final_kernel
+   context 256, 64 tokens: wall 6.111 ms = attention 0.452 + rest 5.523 + gaps 0.136
+== 2026-11-04 10:45:23 profile 1.5b def 512 | git aed756a 2 tracked changes | load 1.35 2.25 1.92 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_def_512.nsys-rep
+== 2026-11-04 10:45:31 split 1.5b def 512 | git aed756a 2 tracked changes | load 1.32 2.23 1.91 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.90%  argmax_final_kernel
+   context 512, 64 tokens: wall 6.034 ms = attention 0.394 + rest 5.518 + gaps 0.123
+== 2026-11-04 10:45:31 profile 1.5b dt1f 512 | git aed756a 2 tracked changes | load 1.32 2.23 1.91 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_dt1f_512.nsys-rep
+== 2026-11-04 10:45:39 split 1.5b dt1f 512 | git aed756a 2 tracked changes | load 1.35 2.20 1.91 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.59%  argmax_final_kernel
+   context 512, 64 tokens: wall 6.198 ms = attention 0.536 + rest 5.524 + gaps 0.138
+== 2026-11-04 10:45:40 profile 1.5b def 1024 | git aed756a 2 tracked changes | load 1.35 2.20 1.91 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_def_1024.nsys-rep
+== 2026-11-04 10:45:48 split 1.5b def 1024 | git aed756a 2 tracked changes | load 1.30 2.16 1.90 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.91%  argmax_final_kernel
+   context 1024, 64 tokens: wall 6.374 ms = attention 0.673 + rest 5.538 + gaps 0.163
+== 2026-11-04 10:45:48 profile 1.5b dt1f 1024 | git aed756a 2 tracked changes | load 1.30 2.16 1.90 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_dt1f_1024.nsys-rep
+== 2026-11-04 10:45:56 split 1.5b dt1f 1024 | git aed756a 2 tracked changes | load 1.27 2.14 1.89 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.95%  argmax_final_kernel
+   context 1024, 64 tokens: wall 6.394 ms = attention 0.682 + rest 5.541 + gaps 0.172
+== 2026-11-04 10:45:57 profile 1.5b def 2048 | git aed756a 2 tracked changes | load 1.27 2.14 1.89 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_def_2048.nsys-rep
+== 2026-11-04 10:46:05 split 1.5b def 2048 | git aed756a 2 tracked changes | load 1.23 2.11 1.89 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.71%  argmax_final_kernel
+   context 2048, 64 tokens: wall 6.882 ms = attention 1.184 + rest 5.533 + gaps 0.166
+== 2026-11-04 10:46:06 profile 1.5b dt1f 2048 | git aed756a 2 tracked changes | load 1.23 2.11 1.89 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_dt1f_2048.nsys-rep
+== 2026-11-04 10:46:14 split 1.5b dt1f 2048 | git aed756a 2 tracked changes | load 1.20 2.07 1.88 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.86%  argmax_final_kernel
+   context 2048, 64 tokens: wall 6.614 ms = attention 0.897 + rest 5.542 + gaps 0.175
+== 2026-11-04 10:46:15 profile 1.5b def 4096 | git aed756a 2 tracked changes | load 1.20 2.07 1.88 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_def_4096.nsys-rep
+== 2026-11-04 10:46:25 split 1.5b def 4096 | git aed756a 2 tracked changes | load 1.25 2.05 1.87 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  1.87%  argmax_final_kernel
+   context 4096, 64 tokens: wall 7.823 ms = attention 2.121 + rest 5.537 + gaps 0.166
+== 2026-11-04 10:46:25 profile 1.5b dt1f 4096 | git aed756a 2 tracked changes | load 1.25 2.05 1.87 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_dt1f_4096.nsys-rep
+== 2026-11-04 10:46:36 split 1.5b dt1f 4096 | git aed756a 2 tracked changes | load 1.21 2.02 1.86 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  3.07%  argmax_final_kernel
+   context 4096, 64 tokens: wall 6.972 ms = attention 1.265 + rest 5.543 + gaps 0.164
+== 2026-11-04 10:46:36 profile 1.5b def 8192 | git aed756a 2 tracked changes | load 1.21 2.02 1.86 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_def_8192.nsys-rep
+== 2026-11-04 10:46:51 split 1.5b def 8192 | git aed756a 2 tracked changes | load 1.16 1.97 1.85 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0020 ms  x  1.0  cv  3.26%  argmax_final_kernel
+   context 8192, 64 tokens: wall 9.874 ms = attention 4.151 + rest 5.555 + gaps 0.167
+== 2026-11-04 10:46:51 profile 1.5b dt1f 8192 | git aed756a 2 tracked changes | load 1.16 1.97 1.85 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_dt1f_8192.nsys-rep
+== 2026-11-04 10:47:05 split 1.5b dt1f 8192 | git aed756a 2 tracked changes | load 1.12 1.92 1.83 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.87%  argmax_final_kernel
+   context 8192, 64 tokens: wall 7.745 ms = attention 2.034 + rest 5.539 + gaps 0.173
+== 2026-11-04 10:47:06 profile 1.5b def 16384 | git aed756a 2 tracked changes | load 1.12 1.92 1.83 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_def_16384.nsys-rep
+== 2026-11-04 10:47:34 split 1.5b def 16384 | git aed756a 3 tracked changes | load 1.20 1.86 1.81 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0020 ms  x  1.0  cv  3.09%  argmax_final_kernel
+   context 16384, 64 tokens: wall 14.365 ms = attention 8.580 + rest 5.605 + gaps 0.180
+== 2026-11-04 10:47:35 profile 1.5b dt1f 16384 | git aed756a 3 tracked changes | load 1.20 1.86 1.81 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_dt1f_16384.nsys-rep
+== 2026-11-04 10:48:03 split 1.5b dt1f 16384 | git aed756a 4 tracked changes | load 1.20 1.79 1.79 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.75%  argmax_final_kernel
+   context 16384, 64 tokens: wall 9.270 ms = attention 3.548 + rest 5.548 + gaps 0.174
+== 2026-11-04 10:48:03 profile 1.5b def 32000 | git aed756a 4 tracked changes | load 1.20 1.79 1.79 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_def_32000.nsys-rep
+== 2026-11-04 10:49:17 split 1.5b def 32000 | git aed756a 8 tracked changes | load 1.33 1.69 1.76 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0021 ms  x  1.0  cv  2.89%  argmax_final_kernel
+   context 32000, 64 tokens: wall 23.379 ms = attention 17.529 + rest 5.640 + gaps 0.210
+== 2026-11-04 10:49:18 profile 1.5b dt1f 32000 | git aed756a 8 tracked changes | load 1.33 1.69 1.76 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/1.5b_dt1f_32000.nsys-rep
+== 2026-11-04 10:50:31 split 1.5b dt1f 32000 | git aed756a 8 tracked changes | load 1.16 1.57 1.71 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0020 ms  x  1.0  cv  3.15%  argmax_final_kernel
+   context 32000, 64 tokens: wall 12.350 ms = attention 6.594 + rest 5.583 + gaps 0.173
+== 2026-11-04 10:50:32 profile 3b def 128 | git aed756a 8 tracked changes | load 1.16 1.57 1.71 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_def_128.nsys-rep
+== 2026-11-04 10:50:42 split 3b def 128 | git aed756a 8 tracked changes | load 1.13 1.54 1.70 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.81%  argmax_final_kernel
+   context 128, 64 tokens: wall 11.182 ms = attention 0.335 + rest 10.700 + gaps 0.146
+== 2026-11-04 10:50:43 profile 3b dt1f 128 | git aed756a 8 tracked changes | load 1.13 1.54 1.70 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_dt1f_128.nsys-rep
+== 2026-11-04 10:50:53 split 3b dt1f 128 | git aed756a 8 tracked changes | load 1.11 1.53 1.69 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.98%  argmax_final_kernel
+   context 128, 64 tokens: wall 11.428 ms = attention 0.564 + rest 10.713 + gaps 0.150
+== 2026-11-04 10:50:53 profile 3b def 256 | git aed756a 8 tracked changes | load 1.11 1.53 1.69 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_def_256.nsys-rep
+== 2026-11-04 10:51:04 split 3b def 256 | git aed756a 8 tracked changes | load 1.09 1.51 1.68 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.60%  argmax_final_kernel
+   context 256, 64 tokens: wall 11.301 ms = attention 0.455 + rest 10.700 + gaps 0.145
+== 2026-11-04 10:51:05 profile 3b dt1f 256 | git aed756a 8 tracked changes | load 1.09 1.51 1.68 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_dt1f_256.nsys-rep
+== 2026-11-04 10:51:15 split 3b dt1f 256 | git aed756a 8 tracked changes | load 1.08 1.49 1.67 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.91%  argmax_final_kernel
+   context 256, 64 tokens: wall 11.535 ms = attention 0.673 + rest 10.715 + gaps 0.147
+== 2026-11-04 10:51:16 profile 3b def 512 | git aed756a 8 tracked changes | load 1.08 1.49 1.67 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_def_512.nsys-rep
+== 2026-11-04 10:51:26 split 3b def 512 | git aed756a 8 tracked changes | load 1.06 1.47 1.67 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.63%  argmax_final_kernel
+   context 512, 64 tokens: wall 11.549 ms = attention 0.696 + rest 10.709 + gaps 0.144
+== 2026-11-04 10:51:27 profile 3b dt1f 512 | git aed756a 8 tracked changes | load 1.06 1.47 1.67 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_dt1f_512.nsys-rep
+== 2026-11-04 10:51:37 split 3b dt1f 512 | git aed756a 8 tracked changes | load 1.13 1.47 1.66 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.32%  argmax_final_kernel
+   context 512, 64 tokens: wall 11.661 ms = attention 0.795 + rest 10.714 + gaps 0.152
+== 2026-11-04 10:51:38 profile 3b def 1024 | git aed756a 8 tracked changes | load 1.13 1.47 1.66 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_def_1024.nsys-rep
+== 2026-11-04 10:51:49 split 3b def 1024 | git aed756a 8 tracked changes | load 1.04 1.44 1.65 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  3.06%  argmax_final_kernel
+   context 1024, 64 tokens: wall 11.909 ms = attention 1.010 + rest 10.708 + gaps 0.191
+== 2026-11-04 10:51:50 profile 3b dt1f 1024 | git aed756a 8 tracked changes | load 1.04 1.44 1.65 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_dt1f_1024.nsys-rep
+== 2026-11-04 10:52:01 split 3b dt1f 1024 | git aed756a 8 tracked changes | load 1.03 1.42 1.64 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.62%  argmax_final_kernel
+   context 1024, 64 tokens: wall 11.937 ms = attention 1.027 + rest 10.714 + gaps 0.196
+== 2026-11-04 10:52:01 profile 3b def 2048 | git aed756a 8 tracked changes | load 1.03 1.42 1.64 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_def_2048.nsys-rep
+== 2026-11-04 10:52:14 split 3b def 2048 | git aed756a 8 tracked changes | load 0.95 1.38 1.62 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.38%  argmax_final_kernel
+   context 2048, 64 tokens: wall 12.722 ms = attention 1.829 + rest 10.707 + gaps 0.186
+== 2026-11-04 10:52:15 profile 3b dt1f 2048 | git aed756a 8 tracked changes | load 0.95 1.38 1.62 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_dt1f_2048.nsys-rep
+== 2026-11-04 10:52:27 split 3b dt1f 2048 | git aed756a 8 tracked changes | load 1.03 1.38 1.62 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.49%  argmax_final_kernel
+   context 2048, 64 tokens: wall 12.237 ms = attention 1.327 + rest 10.716 + gaps 0.194
+== 2026-11-04 10:52:28 profile 3b def 4096 | git aed756a 8 tracked changes | load 1.03 1.38 1.62 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_def_4096.nsys-rep
+== 2026-11-04 10:52:43 split 3b def 4096 | git aed756a 8 tracked changes | load 1.03 1.36 1.61 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.75%  argmax_final_kernel
+   context 4096, 64 tokens: wall 14.214 ms = attention 3.314 + rest 10.715 + gaps 0.185
+== 2026-11-04 10:52:44 profile 3b dt1f 4096 | git aed756a 8 tracked changes | load 1.03 1.36 1.61 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_dt1f_4096.nsys-rep
+== 2026-11-04 10:52:59 split 3b dt1f 4096 | git aed756a 8 tracked changes | load 0.95 1.33 1.59 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  2.20%  argmax_final_kernel
+   context 4096, 64 tokens: wall 12.850 ms = attention 1.918 + rest 10.711 + gaps 0.221
+== 2026-11-04 10:52:59 profile 3b def 8192 | git aed756a 8 tracked changes | load 0.95 1.33 1.59 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_def_8192.nsys-rep
+== 2026-11-04 10:53:23 split 3b def 8192 | git aed756a 8 tracked changes | load 0.97 1.30 1.58 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0020 ms  x  1.0  cv  3.29%  argmax_final_kernel
+   context 8192, 64 tokens: wall 17.650 ms = attention 6.693 + rest 10.767 + gaps 0.190
+== 2026-11-04 10:53:23 profile 3b dt1f 8192 | git aed756a 8 tracked changes | load 0.97 1.30 1.58 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_dt1f_8192.nsys-rep
+== 2026-11-04 10:53:47 split 3b dt1f 8192 | git aed756a 8 tracked changes | load 0.98 1.28 1.56 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0019 ms  x  1.0  cv  3.17%  argmax_final_kernel
+   context 8192, 64 tokens: wall 13.962 ms = attention 3.046 + rest 10.716 + gaps 0.200
+== 2026-11-04 10:53:47 profile 3b def 16384 | git aed756a 8 tracked changes | load 0.98 1.27 1.56 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_def_16384.nsys-rep
+== 2026-11-04 10:54:35 split 3b def 16384 | git aed756a 8 tracked changes | load 1.12 1.27 1.54 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0021 ms  x  1.0  cv  2.99%  argmax_final_kernel
+   context 16384, 64 tokens: wall 25.332 ms = attention 14.299 + rest 10.836 + gaps 0.197
+== 2026-11-04 10:54:35 profile 3b dt1f 16384 | git aed756a 8 tracked changes | load 1.12 1.27 1.54 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_dt1f_16384.nsys-rep
+== 2026-11-04 10:55:23 split 3b dt1f 16384 | git aed756a 8 tracked changes | load 1.05 1.22 1.51 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0020 ms  x  1.0  cv  2.60%  argmax_final_kernel
+   context 16384, 64 tokens: wall 16.333 ms = attention 5.388 + rest 10.744 + gaps 0.201
+== 2026-11-04 10:55:23 profile 3b def 32000 | git aed756a 8 tracked changes | load 1.05 1.22 1.51 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_def_32000.nsys-rep
+== 2026-11-04 10:57:28 split 3b def 32000 | git aed756a 8 tracked changes | load 1.05 1.16 1.45 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0022 ms  x  1.0  cv  3.59%  argmax_final_kernel
+   context 32000, 64 tokens: wall 39.762 ms = attention 28.667 + rest 10.895 + gaps 0.200
+== 2026-11-04 10:57:28 profile 3b dt1f 32000 | git aed756a 8 tracked changes | load 1.05 1.16 1.45 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q16/3b_dt1f_32000.nsys-rep
+== 2026-11-04 10:59:32 split 3b dt1f 32000 | git aed756a 8 tracked changes | load 1.08 1.12 1.39 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0     0.0020 ms  x  1.0  cv  3.08%  argmax_final_kernel
+   context 32000, 64 tokens: wall 21.011 ms = attention 10.027 + rest 10.782 + gaps 0.202
+== 2026-11-04 10:59:33 prefill 1.5b | git aed756a 8 tracked changes | load 1.08 1.12 1.39 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 S= 4096  def    2686.8 ms  def_aa    2690.4 ms  | def_aa/def time x1.0007 CI [1.0000, 1.0013]
+== 2026-11-04 11:01:53 prefill 3b | git aed756a 8 tracked changes | load 1.07 1.09 1.34 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=0 S= 4096  def    5183.9 ms  def_aa    5185.5 ms  | def_aa/def time x1.0004 CI [1.0003, 1.0004]
+== 2026-11-04 11:06:26 speed w2n16 1.5b def | git aed756a 8 tracked changes | load 1.00 1.04 1.25 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   FAILED (rc 1): carthage-m0-q25-1.5b qwen2.5-1.5b w2n16 n6_def_w2n16 {} 3
+== 2026-11-04 11:06:27 speed w2n16 3b def | git aed756a 8 tracked changes | load 1.00 1.04 1.25 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   FAILED (rc 1): carthage-m0-q25-3b qwen2.5-3b w2n16 n6_def_w2n16 {} 3
+== 2026-11-04 11:06:28 long_nll 1.5b 16384 o19 | git aed756a 8 tracked changes | load 1.00 1.04 1.25 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=1 RuntimeError: /home/anarchy/Dev/nvidia/build/libcarthage_dense.so: source changed since the build: kernels/carthage_decode_tiled.cu, native/engine.h, native/engine_forward.cu, native/engine_internal.h
+   delta 1.5b 16384 o19 vs def: FileNotFoundError: [Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q16/long_nll_1.5b_16384_o19.json'
+   delta 1.5b 16384 o19 vs dt1f: FileNotFoundError: [Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q16/long_nll_1.5b_16384_o19.json'
+== 2026-11-04 11:06:29 long_nll 3b 16384 o19 | git aed756a 8 tracked changes | load 1.00 1.04 1.25 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=1 RuntimeError: /home/anarchy/Dev/nvidia/build/libcarthage_dense.so: source changed since the build: kernels/carthage_decode_tiled.cu, native/engine.h, native/engine_forward.cu, native/engine_internal.h
+   delta 3b 16384 o19 vs def: FileNotFoundError: [Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q16/long_nll_3b_16384_o19.json'
+   delta 3b 16384 o19 vs dt1f: FileNotFoundError: [Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q16/long_nll_3b_16384_o19.json'
+== 2026-11-04 11:06:31 predicted vs measured: queue 16 | git aed756a 8 tracked changes | load 1.00 1.04 1.25 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+   rc=1 27 / 36 OK, 9 to explain (MODEL BUG or UNMEASURED)
+   | reproduces q14 (same kernels, rebuilt engine): 1.5b DT1F wall at 16384 | q14 measured [measured] | 9.3771 | 9.27 ms | -1.1% | MODEL BUG |
+   | D8 constant: 1.5b def non-attention at 128 | q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here | 5.7839 | 5.644 ms | -2.4% | MODEL BUG |
+   | D8 constant: 1.5b dt1f non-attention at 128 | q14 DT1F mean; E24 test: a short-context DT1F loss outside attention would show here | 5.7839 | 5.658 ms | -2.2% | MODEL BUG |
+   | H3 margins: 1.5b O19 vs def at 16k, NLL delta upper bound | three legitimate summation orders; the current reassociation margin (unsourced) as the bound | <= 0.05 | - | - | UNMEASURED (no delta line) |
+   | H3 margins: 1.5b O19 vs dt1f at 16k, NLL delta upper bound | three legitimate summation orders; the current reassociation margin (unsourced) as the bound | <= 0.05 | - | - | UNMEASURED (no delta line) |
+   | H3 margins: 3b O19 vs def at 16k, NLL delta upper bound | three legitimate summation orders; the current reassociation margin (unsourced) as the bound | <= 0.05 | - | - | UNMEASURED (no delta line) |
+   | H3 margins: 3b O19 vs dt1f at 16k, NLL delta upper bound | three legitimate summation orders; the current reassociation margin (unsourced) as the bound | <= 0.05 | - | - | UNMEASURED (no delta line) |
+   | serving evidence: 1.5b w2n16 default row ran (rc 0) | Codex q16 #1: lost evidence fails | 0 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w2n16/n6_def_w2n16/run.json') |
+   | serving evidence: 3b w2n16 default row ran (rc 0) | Codex q16 #1: lost evidence fails | 0 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w2n16/n6_def_w2n16/run.json') |
+   27 / 36 OK, 9 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-04 11:06:31 queue 16 done (rc 1) | git aed756a 8 tracked changes | load 1.00 1.04 1.25 | build/carthage-native=5a44a14523e9 build/libcarthage_dense.so=35e39a5d3e09 build/test_dt1_ref=593dcbf1ca36 
+== 2026-11-04 11:20:36 preflight | git 196c150 0 tracked changes | load 1.96 2.15 1.79 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   preflight OK: exact commit, 5 stamps match, GPU idle
+== 2026-11-04 11:20:38 test_dt1_ref (accuracy, group split bitwise, DT1R rows) | git 196c150 1 tracked changes | load 1.89 2.13 1.79 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=0 DT1 vs fp64 reference: 0 / 4128 cases outside tolerance (worst dt1 / production error ratio 1.00)
+== 2026-11-04 11:20:51 pytest dt1r_rows + dt1_bench_args | git 196c150 1 tracked changes | load 1.82 2.11 1.78 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=0 10 passed in 29.96s
+== 2026-11-04 11:21:23 release gate r1 --sanitize | git 196c150 1 tracked changes | load 1.46 1.98 1.75 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=0 -> reports/release/check-r1-196c1507ce4e.json
+== 2026-11-04 11:48:29 test_dt1_ref bench 12 2 (GB x P) | git 196c150 6 tracked changes | load 7.65 9.21 7.78 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=0    kv8v: prod 102.6 us  dt1/P1 169.0  dt1/P2 91.5  dt1/P3 66.9  dt1/P4 57.3  dt1/P5 49.9  dt1/P6 45.2  dt1/P7 43.1  dt1/P8 57.2  dt1/P12 52.0  dt1/P16 59.2  dt1/P32 70.3
+== 2026-11-04 11:48:37 test_dt1_ref bench 16 2 (GB x P) | git 196c150 6 tracked changes | load 7.12 9.07 7.74 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=0    kv8v: prod 143.4 us  dt1/P1 197.7  dt1/P2 106.8  dt1/P3 77.8  dt1/P4 68.1  dt1/P5 59.0  dt1/P6 53.3  dt1/P7 50.8  dt1/P8 69.6  dt1/P12 60.4  dt1/P16 67.8  dt1/P32 81.7
+== 2026-11-04 11:48:46 speed w2n16 1.5b def | git 196c150 6 tracked changes | load 6.18 8.81 7.67 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   carthage-m0-q25-1.5b qwen2.5-1.5b w2n16 n6_def_w2n16: rc=0 peak=1628 MiB 71.5 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w2n16/n6_def_w2n16
+== 2026-11-04 11:49:58 speed w2n16 3b def | git 196c150 6 tracked changes | load 2.80 7.16 7.18 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   carthage-m0-q25-3b qwen2.5-3b w2n16 n6_def_w2n16: rc=0 peak=2672 MiB 84.9 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w2n16/n6_def_w2n16
+== 2026-11-04 11:51:29 long_nll 1.5b 16384 o19 | git 196c150 6 tracked changes | load 1.57 5.61 6.62 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=0 src: 6 windows, context 16128, mean NLL 1.12244
+   delta 1.5b 16384 o19 vs def: src: 6 windows, ref 1.12228 cand 1.12244, delta +0.00015 [-0.00210, +0.00225], greedy agreement 0.9915
+   delta 1.5b 16384 o19 vs dt1f: src: 6 windows, ref 1.12132 cand 1.12244, delta +0.00112 [-0.00042, +0.00245], greedy agreement 0.9922
+== 2026-11-04 11:56:19 long_nll 3b 16384 o19 | git 196c150 6 tracked changes | load 1.19 3.03 5.24 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=0 src: 6 windows, context 16128, mean NLL 1.04667
+   delta 3b 16384 o19 vs def: src: 6 windows, ref 1.04489 cand 1.04667, delta +0.00178 [+0.00085, +0.00284], greedy agreement 0.9928
+   delta 3b 16384 o19 vs dt1f: src: 6 windows, ref 1.04595 cand 1.04667, delta +0.00072 [-0.00078, +0.00212], greedy agreement 0.9935
+== 2026-11-04 12:04:50 predicted vs measured: queue 17 | git 196c150 6 tracked changes | load 1.06 1.53 3.57 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+   rc=1 - A14 speed: 16 / 2 T 512, one head per block, one part (us): ncu: build/test_dt1_ref bench 16 2 with DT1_BENCH_T=512 DT1_BENCH_P=1 under ncu --set full
+   | A14 speed: 16 / 2 T 512, one head per block, one part (us) | [estimate] one head per block = the production launch shape (q16 bench: production 6.0 / 12.8 us at 128 / 512, 12 / 2) | 9.6-16 | 23.4 us | +46.2% | MODEL BUG |
+   11 / 12 OK, 1 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-04 12:04:50 queue 17 done (rc 1) | git 196c150 6 tracked changes | load 1.06 1.53 3.57 | build/carthage-native=5fc54cc07adb build/libcarthage_dense.so=6ee8add62938 build/test_dt1_ref=aff768954b10 
+== 2026-11-04 12:16:52 preflight | git 7623ab3 0 tracked changes | load 1.18 2.14 2.96 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   preflight OK: exact commit, 5 stamps match, GPU idle
+== 2026-11-04 12:16:53 test_dt1_ref (accuracy, splits, DT1R rows with the part rule) | git 7623ab3 1 tracked changes | load 1.17 2.12 2.95 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   rc=0 DT1 vs fp64 reference: 0 / 4128 cases outside tolerance (worst dt1 / production error ratio 1.00)
+== 2026-11-04 12:17:07 pytest DT1R / dispatch / gate_plan / cost_model / fixes | git 7623ab3 1 tracked changes | load 1.14 2.08 2.93 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   rc=0 218 passed in 84.13s (0:01:24)
+== 2026-11-04 12:18:33 release gate r1 --sanitize | git 7623ab3 1 tracked changes | load 2.08 2.09 2.85 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   rc=0 -> reports/release/check-r1-7623ab3ce2ca.json
+== 2026-11-04 12:45:38 pytest dense_lookup + dense_draft, CARTHAGE_DT1F=1 | git 7623ab3 2 tracked changes | load 9.32 9.66 8.11 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   rc=0 17 passed in 102.92s (0:01:42)
+== 2026-11-04 12:47:23 speed w128 1.5b def | git 7623ab3 2 tracked changes | load 6.01 8.20 7.74 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-1.5b qwen2.5-1.5b w128 n7_def_w128: rc=0 peak=1208 MiB 68.3 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w128/n7_def_w128
+== 2026-11-04 12:48:42 speed w128 1.5b dt1f | git 7623ab3 2 tracked changes | load 2.65 6.57 7.20 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-1.5b qwen2.5-1.5b w128 n7_dt1f_w128: rc=0 peak=1210 MiB 68.1 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w128/n7_dt1f_w128
+== 2026-11-04 12:49:56 speed w1 1.5b def | git 7623ab3 2 tracked changes | load 2.03 5.47 6.76 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-1.5b qwen2.5-1.5b w1 n7_def_w1: rc=0 peak=1208 MiB 70.4 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w1/n7_def_w1
+== 2026-11-04 12:51:17 speed w1 1.5b dt1f | git 7623ab3 2 tracked changes | load 2.62 4.84 6.43 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-1.5b qwen2.5-1.5b w1 n7_dt1f_w1: rc=0 peak=1210 MiB 70.2 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w1/n7_dt1f_w1
+== 2026-11-04 12:52:38 speed wlong:2048 1.5b def | git 7623ab3 2 tracked changes | load 1.97 4.10 6.03 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-1.5b qwen2.5-1.5b wlong:2048 n7_def_wlong2048: rc=0 peak=1292 MiB 67.0 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n7_def_wlong2048
+== 2026-11-04 12:53:56 speed wlong:2048 1.5b dt1f | git 7623ab3 2 tracked changes | load 1.57 3.44 5.64 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-1.5b qwen2.5-1.5b wlong:2048 n7_dt1f_wlong2048: rc=0 peak=1292 MiB 67.3 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n7_dt1f_wlong2048
+== 2026-11-04 12:55:14 speed wlong:4096 1.5b def | git 7623ab3 2 tracked changes | load 1.46 2.93 5.27 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-1.5b qwen2.5-1.5b wlong:4096 n7_def_wlong4096: rc=0 peak=1404 MiB 74.7 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n7_def_wlong4096
+== 2026-11-04 12:56:35 speed wlong:4096 1.5b dt1f | git 7623ab3 2 tracked changes | load 1.60 2.61 4.96 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-1.5b qwen2.5-1.5b wlong:4096 n7_dt1f_wlong4096: rc=0 peak=1406 MiB 72.2 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n7_dt1f_wlong4096
+== 2026-11-04 12:57:58 speed wlong:8192 1.5b def | git 7623ab3 2 tracked changes | load 1.99 2.50 4.72 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-1.5b qwen2.5-1.5b wlong:8192 n7_def_wlong8192: rc=0 peak=1524 MiB 92.5 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n7_def_wlong8192
+== 2026-11-04 12:59:42 speed wlong:8192 1.5b dt1f | git 7623ab3 2 tracked changes | load 1.81 2.23 4.39 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-1.5b qwen2.5-1.5b wlong:8192 n7_dt1f_wlong8192: rc=0 peak=1526 MiB 89.2 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/n7_dt1f_wlong8192
+== 2026-11-04 13:01:22 speed w2 1.5b def | git 7623ab3 2 tracked changes | load 1.55 1.98 4.07 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-1.5b qwen2.5-1.5b w2 n7_def_w2: rc=0 peak=1412 MiB 132.1 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w2/n7_def_w2
+== 2026-11-04 13:03:45 speed w2 1.5b dt1f | git 7623ab3 2 tracked changes | load 1.68 1.83 3.70 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-1.5b qwen2.5-1.5b w2 n7_dt1f_w2: rc=0 peak=1414 MiB 131.6 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w2/n7_dt1f_w2
+== 2026-11-04 13:06:07 speed w128 3b def | git 7623ab3 2 tracked changes | load 1.50 1.64 3.36 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-3b qwen2.5-3b w128 n7_def_w128: rc=0 peak=2136 MiB 75.4 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w128/n7_def_w128
+== 2026-11-04 13:07:33 speed w128 3b dt1f | git 7623ab3 2 tracked changes | load 1.43 1.57 3.18 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-3b qwen2.5-3b w128 n7_dt1f_w128: rc=0 peak=2138 MiB 75.7 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w128/n7_dt1f_w128
+== 2026-11-04 13:09:00 speed w1 3b def | git 7623ab3 2 tracked changes | load 1.36 1.50 3.00 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-3b qwen2.5-3b w1 n7_def_w1: rc=0 peak=2136 MiB 79.8 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w1/n7_def_w1
+== 2026-11-04 13:10:31 speed w1 3b dt1f | git 7623ab3 2 tracked changes | load 1.54 1.52 2.86 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-3b qwen2.5-3b w1 n7_dt1f_w1: rc=0 peak=2138 MiB 79.0 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w1/n7_dt1f_w1
+== 2026-11-04 13:12:01 speed wlong:2048 3b def | git 7623ab3 2 tracked changes | load 1.40 1.48 2.72 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-3b qwen2.5-3b wlong:2048 n7_def_wlong2048: rc=0 peak=2242 MiB 74.8 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n7_def_wlong2048
+== 2026-11-04 13:13:31 speed wlong:2048 3b dt1f | git 7623ab3 2 tracked changes | load 1.34 1.41 2.58 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-3b qwen2.5-3b wlong:2048 n7_dt1f_wlong2048: rc=0 peak=2244 MiB 73.1 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n7_dt1f_wlong2048
+== 2026-11-04 13:14:55 speed wlong:4096 3b def | git 7623ab3 2 tracked changes | load 1.28 1.35 2.45 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-3b qwen2.5-3b wlong:4096 n7_def_wlong4096: rc=0 peak=2388 MiB 85.2 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n7_def_wlong4096
+== 2026-11-04 13:16:31 speed wlong:4096 3b dt1f | git 7623ab3 2 tracked changes | load 1.36 1.36 2.34 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-3b qwen2.5-3b wlong:4096 n7_dt1f_wlong4096: rc=0 peak=2390 MiB 82.8 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n7_dt1f_wlong4096
+== 2026-11-04 13:18:05 speed wlong:8192 3b def | git 7623ab3 2 tracked changes | load 1.27 1.32 2.23 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-3b qwen2.5-3b wlong:8192 n7_def_wlong8192: rc=0 peak=2540 MiB 108.9 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n7_def_wlong8192
+== 2026-11-04 13:20:05 speed wlong:8192 3b dt1f | git 7623ab3 2 tracked changes | load 1.56 1.37 2.13 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-3b qwen2.5-3b wlong:8192 n7_dt1f_wlong8192: rc=0 peak=2542 MiB 120.2 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/n7_dt1f_wlong8192
+== 2026-11-04 13:22:21 speed w2 3b def | git 7623ab3 2 tracked changes | load 1.24 1.29 1.99 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-3b qwen2.5-3b w2 n7_def_w2: rc=0 peak=2392 MiB 144.2 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w2/n7_def_w2
+== 2026-11-04 13:24:56 speed w2 3b dt1f | git 7623ab3 2 tracked changes | load 1.42 1.31 1.89 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   carthage-m0-q25-3b qwen2.5-3b w2 n7_dt1f_w2: rc=0 peak=2394 MiB 144.0 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w2/n7_dt1f_w2
+== 2026-11-04 13:27:31 long_nll 1.5b 1024 / 960 def | git 7623ab3 2 tracked changes | load 1.35 1.34 1.81 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   rc=0 src: 24 windows, context 64, mean NLL 1.49391
+== 2026-11-04 13:33:03 long_nll 1.5b 1024 / 960 dt1f | git 7623ab3 2 tracked changes | load 1.24 1.23 1.62 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   rc=0 src: 24 windows, context 64, mean NLL 1.49412
+   delta 1.5b 1024: src: 24 windows, ref 1.49391 cand 1.49412, delta +0.00021 [-0.00035, +0.00077], greedy agreement 0.9871
+== 2026-11-04 13:38:36 gsm8k C 1.5b dt1f (A14) | git 7623ab3 2 tracked changes | load 1.05 1.15 1.45 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   rc=0 n7_1.5b_dt1f C: GSM8K acc 54.6% (273 / 500)
+   GSM8K C: n7_1.5b_dt1f - n6_1.5b_def = +0.0 pts, paired 95% CI [-2.2, +2.2] -> ADMISSIBLE (threshold -3.0 pts, declared 2026-10-09)
+== 2026-11-04 13:53:35 long_nll 3b 1024 / 960 def | git 7623ab3 2 tracked changes | load 1.01 1.02 1.16 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   rc=0 src: 24 windows, context 64, mean NLL 1.39663
+== 2026-11-04 14:03:22 long_nll 3b 1024 / 960 dt1f | git 7623ab3 2 tracked changes | load 1.00 1.02 1.08 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   rc=0 src: 24 windows, context 64, mean NLL 1.39650
+   delta 3b 1024: src: 24 windows, ref 1.39663 cand 1.39650, delta -0.00013 [-0.00072, +0.00046], greedy agreement 0.9885
+== 2026-11-04 14:13:05 gsm8k C 3b dt1f (A14) | git 7623ab3 2 tracked changes | load 1.31 1.09 1.07 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   rc=0 n7_3b_dt1f C: GSM8K acc 71.0% (355 / 500)
+   GSM8K C: n7_3b_dt1f - n6_3b_def = +0.0 pts, paired 95% CI [-2.0, +2.0] -> ADMISSIBLE (threshold -3.0 pts, declared 2026-10-09)
+== 2026-11-04 14:41:45 full suite | git 7623ab3 2 tracked changes | load 1.05 1.03 1.06 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   rc=0 SUITE: {'passed': 1495, 'failed': 0, 'error': 0, 'skipped': 6} - 0 file(s) with failures / errors / kills: []
+== 2026-11-04 15:34:19 predicted vs measured: queue 18 | git 7623ab3 2 tracked changes | load 3.51 2.84 2.25 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+   rc=0 21 / 21 OK
+== 2026-11-04 15:34:19 queue 18 done (rc 0) | git 7623ab3 2 tracked changes | load 3.51 2.84 2.25 | build/carthage-native=c865dd6dbd86 build/libcarthage_dense.so=4e0fa297cfb2 build/libcarthage_bpts.so=de90e7aaa4e9 build/carthage-server=2de7a7147f5e build/test_dt1_ref=147a3093a4a1 
+== 2026-11-04 16:06:17 preflight | git 91ecde4 0 tracked changes | load 1.40 1.61 1.54 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   previous binary (7623ab3) sha256 60c14efeda7adc90
+   preflight OK: exact commit, 5 stamps match, GPU idle
+== 2026-11-04 16:06:19 pytest dispatch_kernels (auto / forced / rollback) + dt1r_rows | git 91ecde4 1 tracked changes | load 1.40 1.61 1.54 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 12 passed in 87.37s (0:01:27)
+== 2026-11-04 16:07:48 rollback drill 1.5b (tfscore 960-1100: previous = new =0, auto = =1 != =0) | git 91ecde4 1 tracked changes | load 2.71 1.87 1.63 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 1.5b: rollback drill PASS, failures 0
+== 2026-11-04 16:07:58 rollback drill 3b (tfscore 960-1100: previous = new =0, auto = =1 != =0) | git 91ecde4 1 tracked changes | load 2.44 1.84 1.62 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 3b: rollback drill PASS, failures 0
+== 2026-11-04 16:08:13 sanitize memcheck 1.5b (DT1F default) | git 91ecde4 1 tracked changes | load 2.12 1.80 1.61 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 memcheck 1.5b: clean, failures 0
+== 2026-11-04 16:10:48 sanitize initcheck 1.5b (DT1F default) | git 91ecde4 1 tracked changes | load 1.12 1.51 1.53 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 initcheck 1.5b: clean, failures 0
+== 2026-11-04 16:13:28 sanitize racecheck 1.5b (DT1F default) | git 91ecde4 1 tracked changes | load 1.10 1.35 1.46 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 racecheck 1.5b: clean, failures 0
+== 2026-11-04 18:29:15 sanitize synccheck 1.5b (DT1F default) | git 91ecde4 1 tracked changes | load 8.47 8.98 9.26 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 synccheck 1.5b: clean, failures 0
+== 2026-11-04 18:29:27 sanitize memcheck 3b (DT1F default) | git 91ecde4 1 tracked changes | load 7.40 8.73 9.18 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 memcheck 3b: clean, failures 0
+== 2026-11-04 18:34:30 sanitize initcheck 3b (DT1F default) | git 91ecde4 1 tracked changes | load 1.10 3.85 6.91 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 initcheck 3b: clean, failures 0
+== 2026-11-04 18:39:44 sanitize racecheck 3b (DT1F default) | git 91ecde4 1 tracked changes | load 1.01 2.02 5.21 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=1 racecheck 3b: NOT clean (rc 1, 1 summaries, 0 nonzero), failures 1
+== 2026-11-04 22:31:47 sanitize synccheck 3b (DT1F default) | git 91ecde4 1 tracked changes | load 9.63 9.60 9.58 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=1 synccheck 3b: NOT clean (rc 1, 2 summaries, 0 nonzero), failures 1
+== 2026-11-04 22:31:59 queue 19 stopped after the flip's tests, drill and sanitizer (rc 1) | git 91ecde4 1 tracked changes | load 8.31 9.31 9.48 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+== 2026-11-04 22:41:58 preflight | git 2fc757b 0 tracked changes | load 0.72 1.68 5.20 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   previous binary (7623ab3) sha256 60c14efeda7adc90
+   preflight OK: exact commit, 5 stamps match, GPU idle
+== 2026-11-04 22:42:00 sanitize racecheck 3b (DT1F default): llscore, tfscore kept from queue 19 | git 2fc757b 1 tracked changes | load 0.72 1.68 5.20 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 racecheck 3b: clean, failures 0
+== 2026-11-05 01:24:16 sanitize synccheck 3b (DT1F default) | git 2fc757b 1 tracked changes | load 9.44 9.62 9.64 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 synccheck 3b: clean, failures 0
+== 2026-11-05 01:24:39 release gate r1 --sanitize (its models resolve auto off) | git 2fc757b 1 tracked changes | load 6.62 8.94 9.42 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 -> reports/release/check-r1-2fc757b915be.json
+== 2026-11-05 01:51:44 EC1 v1 validator | git 2fc757b 2 tracked changes | load 8.54 9.43 9.01 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 EC1 v1 VALIDATED: 44a37edaaf4e6ca4 / sm_75 -> results/step5/ec1v1/validated_identity.json
+== 2026-11-05 02:04:10 decodebench 128: previous chain vs default, both models, 10 rounds | git 2fc757b 2 tracked changes | load 0.86 1.68 4.58 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin default/prev: x0.9971 CI95 [0.9967, 0.9974] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin default/prev: x0.9924 CI95 [0.9921, 0.9926] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin default/prev: x0.9971 CI95 [0.9967, 0.9974] over 10 rounds
+== 2026-11-05 02:12:40 decodebench 1024: previous chain vs default, both models, 10 rounds | git 2fc757b 2 tracked changes | load 1.06 1.20 3.09 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin default/prev: x1.0072 CI95 [1.0070, 1.0074] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin default/prev: x1.0086 CI95 [1.0083, 1.0088] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin default/prev: x1.0072 CI95 [1.0070, 1.0074] over 10 rounds
+== 2026-11-05 02:24:04 decodebench 4096: previous chain vs default, both models, 10 rounds | git 2fc757b 2 tracked changes | load 1.01 1.06 2.01 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=0 paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin default/prev: x1.1302 CI95 [1.1300, 1.1302] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin default/prev: x1.1450 CI95 [1.1447, 1.1453] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin default/prev: x1.1302 CI95 [1.1300, 1.1302] over 10 rounds
+== 2026-11-05 02:47:52 full suite | git 2fc757b 2 tracked changes | load 1.16 1.31 1.37 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=1 SUITE: {'passed': 1496, 'failed': 1, 'error': 0, 'skipped': 6} - 1 file(s) with failures / errors / kills: ['test_native_dense.py']
+== 2026-11-05 03:40:41 predicted vs measured: queue 19 + 19b | git 2fc757b 2 tracked changes | load 2.49 2.34 2.10 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+   rc=1 ZeroDivisionError: float division by zero
+== 2026-11-05 03:40:42 queue 19b done (rc 1) | git 2fc757b 2 tracked changes | load 2.49 2.34 2.10 | build/carthage-native=4d21be5517d6 build/libcarthage_dense.so=191f781cb10e build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=ae2b7dbd15b6 build/test_dt1_ref=147a3093a4a1 
+== 2026-11-05 03:53:54 preflight | git c4d21fe 0 tracked changes | load 0.92 1.77 1.92 | build/carthage-native=89622143976d build/libcarthage_dense.so=618fb9dfa0db build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=66e55399c771 build/test_dt1_ref=147a3093a4a1 
+   preflight OK: exact commit, 5 stamps match, GPU idle
+== 2026-11-05 03:53:56 pytest dispatch table / kernels + the CS2 check (B6) | git c4d21fe 1 tracked changes | load 0.92 1.76 1.91 | build/carthage-native=89622143976d build/libcarthage_dense.so=618fb9dfa0db build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=66e55399c771 build/test_dt1_ref=147a3093a4a1 
+   rc=0 190 passed in 69.85s (0:01:09)
+== 2026-11-05 03:55:08 release gate r1 --sanitize (byte-identical) | git c4d21fe 1 tracked changes | load 1.22 1.65 1.86 | build/carthage-native=89622143976d build/libcarthage_dense.so=618fb9dfa0db build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=66e55399c771 build/test_dt1_ref=147a3093a4a1 
+   rc=0 -> reports/release/check-r1-c4d21fe87faf.json
+== 2026-11-05 04:22:11 EC1 v1 validator (the library was rebuilt) | git c4d21fe 2 tracked changes | load 9.23 9.82 8.00 | build/carthage-native=89622143976d build/libcarthage_dense.so=618fb9dfa0db build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=66e55399c771 build/test_dt1_ref=147a3093a4a1 
+   rc=0 EC1 v1 VALIDATED: c298140b02301712 / sm_75 -> results/step5/ec1v1/validated_identity.json
+== 2026-11-05 04:34:34 full suite | git c4d21fe 2 tracked changes | load 0.92 1.78 4.18 | build/carthage-native=89622143976d build/libcarthage_dense.so=618fb9dfa0db build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=66e55399c771 build/test_dt1_ref=147a3093a4a1 
+   rc=0 SUITE: {'passed': 1497, 'failed': 0, 'error': 0, 'skipped': 6} - 0 file(s) with failures / errors / kills: []
+== 2026-11-05 05:27:07 predicted vs measured: queue 20 | git c4d21fe 2 tracked changes | load 1.94 2.24 2.17 | build/carthage-native=89622143976d build/libcarthage_dense.so=618fb9dfa0db build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=66e55399c771 build/test_dt1_ref=147a3093a4a1 
+   rc=1 1 / 2 OK, 1 to explain (MODEL BUG or UNMEASURED)
+   | fast tests: dispatch table / kernels + CS2 (failed) | [exact] B6 | 0 | - | - | UNMEASURED (no match for '(\\d+) failed') |
+   1 / 2 OK, 1 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-05 05:27:08 queue 20 done (rc 1) | git c4d21fe 2 tracked changes | load 1.94 2.24 2.17 | build/carthage-native=89622143976d build/libcarthage_dense.so=618fb9dfa0db build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=66e55399c771 build/test_dt1_ref=147a3093a4a1 

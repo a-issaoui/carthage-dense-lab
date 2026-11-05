@@ -311,12 +311,12 @@
     "CARTHAGE_DT1": {
       "class": "production",
       "default": "1",
-      "doc": "tiled GQA one-row decode attention (DT1) on the INT8 cache whenever kv8_ is set (KV8 or KV8V, so the shipped 0.6B with KV8V=auto runs it) and, with CARTHAGE_DT1F=1, on the FP16 cache; tier 2 (reassociation), gated with its cache format; 0 -> the per-position kernels (N5 G58)"
+      "doc": "tiled GQA one-row decode attention (DT1) on the INT8 cache whenever kv8_ is set (KV8 or KV8V, so the shipped 0.6B with KV8V=auto runs it) and, with CARTHAGE_DT1F (auto since r2), on the FP16 cache; tier 2 (reassociation), gated with its cache format; 0 -> the per-position kernels (N5 G58)"
     },
     "CARTHAGE_DT1F": {
-      "class": "candidate",
-      "default": "0",
-      "doc": "N5 A1 / A2: DT1 / DT1R on the FP16 cache - every one-row decode and 2-16 decode rows (tier 2, reassociation vs kv1_quant / AS1; 32k attention 2.7x / 3.0x faster on the 1.5B / 3B shapes, research/n5/results/q12); needs CARTHAGE_DT1; opt-in until its gates pass (research/n5/FIXES.md A1)"
+      "class": "production",
+      "default": "auto",
+      "doc": "N5 A1 / A2 / A14: DT1 / DT1R on the FP16 cache - every one-row decode and 2-16 decode rows (tier 2, reassociation vs kv1_quant / AS1; decode x1.31 / x1.29 at 8k, x1.92 / x1.96 at 32k on the 1.5B / 3B, research/n5/results/q13, q18). Unset = auto since r2: on where native/engine_load.cu kDt1fShort has a row for the GPU and shape (head_dim 128, no window / softcap / NeoX / MLA: the gated shapes); 1 forces it on any model; 0 restores r1's chain (the rollback flag); needs CARTHAGE_DT1"
     },
     "CARTHAGE_CACHECFG": {
       "class": "production",

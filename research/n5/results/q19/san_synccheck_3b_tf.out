@@ -1,0 +1,7 @@
+POWER: tuned=m3-balanced EPP=performance (run: compute-sanitizer --tool=synccheck --error-exitcode=99 build/carthage-native tfscore /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin 1000 1048)
+========= COMPUTE-SANITIZER
+GPU CONTAMINATION: foreign compute process pid 1178555 () while the lock is held by: run: compute-sanitizer --tool=synccheck --error-exitcode=99 build/carthage-native tfscore /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin 1000 1048
+error: cudaMalloc(&arena_, std::max<size_t>(arena_bytes, 256)): out of memory
+========= Target application returned an error
+========= ERROR SUMMARY: 0 errors
+GPU CONTAMINATION SUMMARY: 1 foreign compute process(es) ran during: run: compute-sanitizer --tool=synccheck --error-exitcode=99 build/carthage-native tfscore /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin 1000 1048 - treat its timings as contaminated (/home/anarchy/.cache/carthage/measuring/contamination.log)

@@ -1,0 +1,13 @@
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/research/n1/long_nll.py", line 66, in <module>
+    delta(av[1], av[2])
+  File "/home/anarchy/Dev/nvidia/research/n1/long_nll.py", line 50, in delta
+    a, b = json.loads(Path(ref).read_text()), json.loads(Path(cand).read_text())
+                                                         ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.12/pathlib.py", line 1027, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.12/pathlib.py", line 1013, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q16/long_nll_1.5b_16384_o19.json'
