@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import hashlib
 import json
 import os
 import platform
@@ -19,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tools.bench_stats import carthage_env, ensure_locked, launch_env  # noqa: E402
+from tools.bench_stats import carthage_env, device_state, ensure_locked, file_sha256, launch_env  # noqa: E402
 
 _REGEX_CHARS = set(".*+?[]()|^$\\")
 
@@ -29,14 +28,6 @@ def kernel_filter_error(kernel: str | None) -> str | None:
     if kernel and not kernel.startswith("regex:") and _REGEX_CHARS & set(kernel):
         return f"--kernel {kernel!r} contains regex characters but lacks the 'regex:' prefix (NCU would match exactly)"
     return None
-
-
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        while block := stream.read(8 << 20):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def report_model_path(model: Path) -> str:
@@ -106,6 +97,7 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     # profile exactly the launch configuration that is benchmarked (accepted flags of a known artifact)
     target_env = launch_env(model, os.environ, {})
+    state_before = device_state()  # E40 / G154 (a): before the profiled process starts
     if args.mode == "vprof":
         target = [str(exe), "vprof", str(model), str(args.rows), str(args.iterations), "same", str(args.context)]
     else:
@@ -159,9 +151,10 @@ def main() -> None:
         "host": platform.node(),
         "platform": platform.platform(),
         "model": report_model_path(model),
-        "model_sha256": sha256(model),
+        "model_sha256": file_sha256(model),
         "executable": report_model_path(exe),
-        "executable_sha256": sha256(exe),
+        "executable_sha256": file_sha256(exe),
+        "device_state_before": state_before,
         "tool": args.tool,
         "measuring_lock_held": not unlocked,
         "mode": args.mode,

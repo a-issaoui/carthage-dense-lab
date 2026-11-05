@@ -39,3 +39,38 @@ def test_an_nvml_query_error_falls_back(monkeypatch):
     assert gpu_probe.telemetry()["source"] == "nvidia-smi"
     assert gpu_probe.memory_used_mib() > 0
     assert isinstance(gpu_probe.compute_pids(), list)
+
+
+def test_device_state_names_the_graphics_processes(monkeypatch):
+    """E40 / G154 (a): both backends answer with the record's shape (live sets are not compared: a desktop process may
+    start or exit between two reads, Codex E40 #3), and the table parser keeps type G only, memory N/A included."""
+    for nvml in (gpu_probe._init(), False):
+        monkeypatch.setattr(gpu_probe, "_nvml", nvml)
+        st = gpu_probe.device_state()
+        assert st["memory_used_mib"] >= 0 and isinstance(st["compute_pids"], list)
+        assert all(set(p) == {"pid", "name", "used_mib"} for p in st["graphics_processes"]), st
+    table = ("|    0   N/A  N/A            5227      G   /usr/bin/gnome-shell                      1MiB |\n"
+             "|    0   N/A  N/A            7001      C   ./build/carthage-native                2048MiB |\n"
+             "|    1   N/A  N/A            7002      G   Xorg                                      9MiB |\n")
+    assert gpu_probe.parse_graphics_rows(table) == [{"pid": 5227, "name": "/usr/bin/gnome-shell", "used_mib": 1}]
+    na = "|    0   N/A  N/A            5227      G   /usr/bin/gnome-shell                        N/A |\n"
+    assert gpu_probe.parse_graphics_rows(na) == [{"pid": 5227, "name": "/usr/bin/gnome-shell", "used_mib": None}]
+
+
+def test_nvml_hidden_process_memory_is_none(monkeypatch):
+    """Codex E40 r2 #2: NVML's not-available sentinel (2**64 - 1) is no memory figure."""
+    class P:
+        def __init__(self, pid, used):
+            self.pid, self.usedGpuMemory = pid, used
+
+    class Fake:
+        def nvmlDeviceGetHandleByIndex(self, i):
+            return i
+
+        def nvmlDeviceGetGraphicsRunningProcesses(self, h):
+            return [P(1, gpu_probe.NOT_AVAILABLE), P(2, None), P(3, 5 << 20)]
+
+        def nvmlSystemGetProcessName(self, pid):
+            return b"gnome-shell"
+    monkeypatch.setattr(gpu_probe, "_nvml", Fake())
+    assert [p["used_mib"] for p in gpu_probe.graphics_processes()] == [None, None, 5]
