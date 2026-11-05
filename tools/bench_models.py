@@ -35,7 +35,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tools.bench_stats import carthage_env, ensure_locked, gpu_telemetry, launch_env, paired_summary  # noqa: E402
+from tools.bench_stats import (carthage_env, device_state, ensure_locked, file_sha256, gpu_telemetry,  # noqa: E402
+                               launch_env, paired_summary)
 
 
 def capture(command: list[str], *, env: dict[str, str] | None = None) -> str:
@@ -90,6 +91,11 @@ def interleaved_order(models, variants, runs: int, seed: int):
         rng.shuffle(round_order)
         order.extend(round_order)
     return order
+
+
+def changed_models(models: list[Path], recorded: list[dict]) -> list[str]:
+    """Paths of the models whose sha256 differs from the one recorded before the runs (Codex E40 r2 #1)."""
+    return [row["path"] for m, row in zip(models, recorded, strict=True) if file_sha256(m) != row["sha256"]]
 
 
 def report_model_path(model: Path) -> str:
@@ -158,11 +164,13 @@ def main() -> None:
         "inner_reps": args.inner_reps if args.mode == "decodebench" else None,
         "environment": {k: v for k, v in sorted(os.environ.items()) if k.startswith("CARTHAGE_")},
         "variants": [{"name": name, "environment": env, "exe": str(exes.get(name, exe)),
-                      "exe_sha256": capture(["sha256sum", str(exes.get(name, exe))]).split()[0]}
+                      "exe_sha256": file_sha256(exes.get(name, exe))}
                      for name, env in variants],
         "gpu": optional_capture(["nvidia-smi", "--query-gpu=name,driver_version,memory.total,clocks.mem",
                                  "--format=csv,noheader,nounits"]),
-        "native_sha256": capture(["sha256sum", str(exe)]).split()[0],
+        "native_sha256": file_sha256(exe),
+        "models": [{"path": report_model_path(m), "sha256": file_sha256(m)} for m in models],  # E40
+        "device_state_before": device_state(),  # E40 / G154 (a): foreign memory and graphics processes
     }
     # Randomize *within* each complete round.  A single global shuffle can legally (and did, with seed 20261019 for
     # two variants) put every A run before every B run, defeating the thermal-drift control promised by this tool.
@@ -241,8 +249,13 @@ def main() -> None:
                                                 [by[(i, cand_name)] for i in rounds],
                                                 higher_is_better=True, seed=args.seed)})
     metadata["paired"] = paired
+    # Codex E40 r2 #1: a model replaced during the runs would be measured under the first hash: check it again
+    changed = changed_models(models, metadata["models"])
+    metadata["models_changed_during_run"] = changed
 
     write_checkpoint(args.out, metadata, records, summaries)
+    if changed:
+        sys.exit(f"model file(s) changed during the run, results not attributable: {changed}")
     print("SUMMARY")
     for row in sorted(summaries, key=lambda x: -x["decode_tok_s_median"]):
         print(f"{row['decode_tok_s_median']:8.2f} tok/s  {row['model']} [{row['variant']}]")

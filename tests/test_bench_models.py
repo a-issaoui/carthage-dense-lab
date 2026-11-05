@@ -31,3 +31,15 @@ def test_a_variant_may_name_another_build():
     for bad in ("x", "x:", "x:PATH=/bin", "x:EXE=", "x:EXE=a,EXE=b", "x:CARTHAGE_A"):
         with pytest.raises(ValueError):
             parse_variant(bad)
+
+
+def test_a_model_replaced_during_the_run_is_reported(tmp_path):
+    """Codex E40 r2 #1: the hash recorded before the runs is checked again after them."""
+    from tools.bench_models import changed_models
+    from tools.bench_stats import file_sha256
+    a, b = tmp_path / "a.cbin", tmp_path / "b.cbin"
+    a.write_bytes(b"model a"); b.write_bytes(b"model b")
+    rows = [{"path": "a.cbin", "sha256": file_sha256(a)}, {"path": "b.cbin", "sha256": file_sha256(b)}]
+    assert changed_models([a, b], rows) == []
+    b.write_bytes(b"model b, replaced")
+    assert changed_models([a, b], rows) == ["b.cbin"]

@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import random
@@ -84,6 +85,24 @@ def gpu_telemetry() -> dict:
         return {"error": (proc.stderr or proc.stdout).strip()[:200]}
     values = [v.strip() for v in proc.stdout.strip().splitlines()[0].split(",")]
     return dict(zip(_TELEMETRY.split(","), values, strict=True))
+
+
+def file_sha256(path: Path) -> str:
+    """The sha256 of a file, read in 8 MiB blocks (a model or an executable; E40: every run names what it measured)."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while block := stream.read(8 << 20):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def device_state() -> dict:
+    """What else holds the GPU before a run (E40 / G154 (a)): tools/gpu_probe.device_state, or an error record."""
+    try:
+        from tools import gpu_probe
+        return gpu_probe.device_state()
+    except Exception as exc:  # noqa: BLE001 - diagnostic metadata, never a reason to measure nothing
+        return {"error": f"{type(exc).__name__}: {exc}"[:200]}
 
 
 def carthage_env(env: Mapping[str, str]) -> dict[str, str]:

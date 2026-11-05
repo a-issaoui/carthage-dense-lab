@@ -1,6 +1,9 @@
 import pytest
 
-from tools.bench_stats import launch_env, paired_summary, quantile
+import hashlib
+
+from tools import bench_stats
+from tools.bench_stats import file_sha256, launch_env, paired_summary, quantile
 
 ACCEPTED = "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin"
 
@@ -27,3 +30,17 @@ def test_paired_summary_uses_per_round_ratios():
 def test_quantile_is_nearest_rank():
     assert quantile([1, 2, 3, 4], 0.5) == 2
     assert quantile([1, 2, 3, 4], 0.95) == 4
+
+
+def test_file_sha256_and_a_failing_probe(tmp_path, monkeypatch):
+    """E40: the shared hash reads past one 8 MiB block; a probe that raises gives an error record, not a crash."""
+    f = tmp_path / "m.cbin"
+    data = bytes(range(256)) * (40000)  # 10.24 MB: two blocks
+    f.write_bytes(data)
+    assert file_sha256(f) == hashlib.sha256(data).hexdigest()
+
+    def boom():
+        raise RuntimeError("NVML_ERROR_GPU_IS_LOST")
+    from tools import gpu_probe
+    monkeypatch.setattr(gpu_probe, "device_state", boom)
+    assert bench_stats.device_state() == {"error": "RuntimeError: NVML_ERROR_GPU_IS_LOST"}
