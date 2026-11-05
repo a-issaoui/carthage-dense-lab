@@ -1,0 +1,6 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tests/test_dispatch_kernels.py:130 — parent environment contains `CARTHAGE_DT1=0` or `CARTHAGE_ATT_QFUSE=0` -> DT1F cannot dispatch, so the auto-on and forced-on cases incorrectly fail based on the test runner’s environment -> delete both variables alongside `CARTHAGE_DT1F`, `CARTHAGE_KV8V`, and `CARTHAGE_KV8`.
+
+== Verdict (2026-11-04): 1 raised / 1 accepted; P1. Every inherited CARTHAGE_* (except the lock marker) is now removed
+before a case, as tools/release_gate.py clean_env does. Round 2 found no defect in the engine diff. Two rounds: done.

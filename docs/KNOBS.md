@@ -27,7 +27,8 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | `CARTHAGE_CACHECFG` | `1` | CS2: the one-row decode kernels prefer the larger shared-memory carveout (byte-identical; decode +0.5% at 128-512 context); 0 = driver default, A/B only | `kernels/carthage_carveout.cuh` |
 | `CARTHAGE_COPY_DRAFT` | `3` | 7B exact copy drafts (X5 Track L 3): up to this many tokens of an earlier repeat of the suffix (0 = off) | `native/engine_bpts.cu` |
 | `CARTHAGE_DRAFT_ATTN` | `` | 7B draft attention: O18a GQA split-context kernel by default; old = the previous kernel (A/B) | `native/engine_bpts.cu` |
-| `CARTHAGE_DT1` | `1` | tiled GQA one-row decode attention (DT1) on the INT8 cache whenever kv8_ is set (KV8 or KV8V, so the shipped 0.6B with KV8V=auto runs it) and, with CARTHAGE_DT1F=1, on the FP16 cache; tier 2 (reassociation), gated with its cache format; 0 -> the per-position kernels (N5 G58) | `native/engine.h` |
+| `CARTHAGE_DT1` | `1` | tiled GQA one-row decode attention (DT1) on the INT8 cache whenever kv8_ is set (KV8 or KV8V, so the shipped 0.6B with KV8V=auto runs it) and, with CARTHAGE_DT1F (auto since r2), on the FP16 cache; tier 2 (reassociation), gated with its cache format; 0 -> the per-position kernels (N5 G58) | `native/engine.h` |
+| `CARTHAGE_DT1F` | `auto` | N5 A1 / A2 / A14: DT1 / DT1R on the FP16 cache - every one-row decode and 2-16 decode rows (tier 2, reassociation vs kv1_quant / AS1; decode x1.31 / x1.29 at 8k, x1.92 / x1.96 at 32k on the 1.5B / 3B, research/n5/results/q13, q18). Unset = auto since r2: on where native/engine_load.cu kDt1fShort has a row for the GPU and shape (head_dim 128, no window / softcap / NeoX / MLA: the gated shapes); 1 forces it on any model; 0 restores r1's chain (the rollback flag); needs CARTHAGE_DT1 | `native/engine.h` |
 | `CARTHAGE_F2` | `abc` | small fusions: a = silu_mul+quant, b = residual add + next norm, c = q/k norm + RoPE; 0 = none | `native/engine.h` |
 | `CARTHAGE_FUSE_NQ` | `1` | RMSNorm + activation quantization in one launch | `native/engine.h` |
 | `CARTHAGE_GEMV` | `2` | GEMV generation: 1 = original one-column kernel (disables pair/fused paths), 2 = default, 4 = NC4 for 4 < M <= 8 | `kernels/carthage_qlinear.cu` |
@@ -48,14 +49,6 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | `CARTHAGE_TRI1` | `1` | q + k + v projections in one launch | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_V1` | `1` | 7B verify: argmax on the device, only token ids back (V1; =0 copies the logits, A/B) | `native/engine_bpts.h` |
 | `CARTHAGE_ZERO_COPY` | `1` | 7B: the combine reads the CPU residual from pinned host memory (=0 copies it, A/B) | `native/engine_bpts.cu` |
-
-## candidate
-
-opt-in path awaiting its quality or performance gate
-
-| Variable | Default | Meaning | Read in |
-| --- | --- | --- | --- |
-| `CARTHAGE_DT1F` | `0` | N5 A1 / A2: DT1 / DT1R on the FP16 cache - every one-row decode and 2-16 decode rows (tier 2, reassociation vs kv1_quant / AS1; 32k attention 2.7x / 3.0x faster on the 1.5B / 3B shapes, research/n5/results/q12); needs CARTHAGE_DT1; opt-in until its gates pass (research/n5/FIXES.md A1) | `native/engine.h` |
 
 ## research
 

@@ -195,13 +195,21 @@ class Engine {
     // graph class). Set at load: short = max(1, SMs / (2 KVH)) (one part = no merge; a short context is latency-bound),
     // long = one wave, resident blocks per SM * SMs / KVH <= 32 (GTX 1650, Qwen3-0.6B: 1 and 3; test_dt1_ref bench).
     // Tier 2 like KV8 itself; active whenever kv8_ is set (KV8 or KV8V, so the shipped 0.6B with KV8V=auto runs it)
-    // and, with CARTHAGE_DT1F=1, on the FP16 cache; =0 -> decode_attention_kv8_quant (N5 G58).
+    // and, with CARTHAGE_DT1F (auto since r2), on the FP16 cache; =0 -> decode_attention_kv8_quant (N5 G58).
     int dt1_parts_short_ = 1, dt1_parts_long_ = 8;
+    // N5 A14, the FP16 (DT1F) short class below O19_MIN_POS: dt1_gb_short_ query heads per block of the one-row launch
+    // (0 = the whole GQA group; every value is byte-identical), at most dt1f_parts_short_ parts, one per dt1f_tpp_short_
+    // KV tiles of the row's own position (0 = always dt1f_parts_short_). DT1R rows use the same part rule (whole
+    // groups), so speculation stays exact. Set at load (engine_load.cu kDt1fShort: measured per GPU and shape).
+    int dt1_gb_short_ = 0, dt1f_parts_short_ = 1, dt1f_tpp_short_ = 0;
     bool dt1_ = env_flag("CARTHAGE_DT1", true);
     // N5 A1 / A2: DT1 / DT1R on the FP16 KV1 cache too (K8 = V8 = false): every one-row decode and 2 - DT1R_MAX_ROWS
     // decode rows, ahead of the FP16 chain so verify rows stay bit-identical to plain decode. Tier 2 (reassociation vs
-    // kv1_quant / AS1); opt-in until its gates pass (research/n5/FIXES.md A1). Needs CARTHAGE_DT1 (default on).
-    bool dt1f_ = env_flag("CARTHAGE_DT1F", false);
+    // kv1_quant / AS1). Unset = auto (stage 2, release r2): resolved at load, on only where its launch is measured and
+    // its gates ran (engine_load.cu kDt1fShort); =1 forces it on any model; =0 restores r1's chain (the rollback flag).
+    // Needs CARTHAGE_DT1 (default on).
+    bool dt1f_auto_ = !std::getenv("CARTHAGE_DT1F") || !*std::getenv("CARTHAGE_DT1F");
+    bool dt1f_ = env_flag("CARTHAGE_DT1F", true);
     float* dt1_scr_ = nullptr;
     int* dt1_cnt_ = nullptr;
     // O19 (results/step5/PREREG_O19.md): long-context single-row decode attention (split parts + merge; NOT

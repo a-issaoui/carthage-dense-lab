@@ -1,0 +1,88 @@
+{
+ "context": 32000,
+ "tokens": 64,
+ "wall_ms": 12.349685,
+ "attn_ms": 6.5936830625,
+ "rest_ms": 5.582995140625,
+ "gap_ms": 0.17300679687499887,
+ "attention_kernels": [
+  "decode_tiled_quant_kernel"
+ ],
+ "kernels": {
+  "add_rms_norm_quant_ilv_kernel": {
+   "ms_per_token": 0.20107234375,
+   "per_token": 56.0,
+   "cv": 0.03941666666666667
+  },
+  "argmax_final_kernel": {
+   "ms_per_token": 0.001999984375,
+   "per_token": 1.0,
+   "cv": 0.0315
+  },
+  "argmax_partial_kernel": {
+   "ms_per_token": 0.010492953125,
+   "per_token": 1.0,
+   "cv": 0.012179548270275422
+  },
+  "decode_tiled_quant_kernel": {
+   "ms_per_token": 6.5936830625,
+   "per_token": 28.0,
+   "cv": 0.01618379140909946
+  },
+  "embed_w8_kernel": {
+   "ms_per_token": 0.004805484375,
+   "per_token": 1.0,
+   "cv": 0.03265008844032879
+  },
+  "qgemv2_kernel": {
+   "ms_per_token": 2.3244438125,
+   "per_token": 57.0,
+   "cv": 0.6245517001478389
+  },
+  "qgemv2_pair_kernel": {
+   "ms_per_token": 2.47577553125,
+   "per_token": 28.0,
+   "cv": 0.004951334869928501
+  },
+  "qgemv2_tri_kernel": {
+   "ms_per_token": 0.408641734375,
+   "per_token": 28.0,
+   "cv": 0.012313026318494206
+  },
+  "rms_norm_quant_kernel": {
+   "ms_per_token": 0.004791984375,
+   "per_token": 1.0,
+   "cv": 0.01652754590984975
+  },
+  "rope_kv_kv1_kernel": {
+   "ms_per_token": 0.07224825,
+   "per_token": 28.0,
+   "cv": 0.02515211409526024
+  },
+  "silu_mul_quant_kernel": {
+   "ms_per_token": 0.0787230625,
+   "per_token": 28.0,
+   "cv": 0.05139605192957496
+  }
+ },
+ "nonattn_ms": 5.756001937499999,
+ "api": {
+  "cuKernelGetName": 5.984375,
+  "cuProfilerStart": 0.015625,
+  "cudaDeviceSynchronize": 0.015625,
+  "cudaEventRecord": 1.0,
+  "cudaEventSynchronize": 1.0,
+  "cudaGraphDestroy": 0.015625,
+  "cudaGraphInstantiate": 0.015625,
+  "cudaGraphLaunch": 1.0,
+  "cudaLaunchKernel": 5.984375,
+  "cudaMemcpy2DAsync": 1.0,
+  "cudaMemcpyAsync": 1.0,
+  "cudaStreamBeginCapture": 0.015625,
+  "cudaStreamEndCapture": 0.015625,
+  "cudaStreamSynchronize": 1.0
+ },
+ "alloc_calls": 0,
+ "graph_launches_per_token": 1.0,
+ "attn_us_per_layer": 235.48868080357144
+}

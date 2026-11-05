@@ -19,6 +19,7 @@
 #include <cstring>
 #include <random>
 #include <vector>
+#include <tuple>
 
 #include "engine_internal.h"
 
@@ -134,7 +135,7 @@ static int bench(int H, int KVH) {
     int32_t* as = up(std::vector<int32_t>((size_t)H * D / 64));
     float* xs = up(std::vector<float>((size_t)H * D / 64));
     float* scr = up(std::vector<float>((size_t)dt1_scratch_floats(H, 32) + as1_scratch_floats(H)));
-    int* cnt = up(std::vector<int>(64, 0));
+    int* cnt = up(std::vector<int>((size_t)std::max(H, 64), 0));  // Codex A14 #1: up to H tickets (GB = 1)
     std::vector<int64_t> sl{1};
     int64_t* ds = up(sl);
     cudaEvent_t e0, e1;
@@ -167,11 +168,21 @@ static int bench(int H, int KVH) {
         const float tp = time([&] { launch_decode_attention_kv1_quant(dq, dk, dv, ds, dp, o, a, xs, as, 1, H, KVH, TB, D, sc, 0, 0.f, true, 0); });
         const float ta = time([&] { launch_decode_attention_as1_quant(dq, dk, dv, ds, dp, o, a, xs, as, 1, H, KVH, TB, D, sc, 0, 0.f, true, 2, scr, cnt, 0); });
         printf("T %d  prod %.1f us  as1 %.1f us", T, tp, ta);
-        for (int P : {2, 4, 6, 7, 8, 12, 14, 16, 21, 24, 28, 32}) {  // 7 / 14 / 21 / 28: whole waves of KVH 2 on 14 SMs
+        // 1 / 3 / 5: the short class (N5 D13: P = 1 needs no merge, 3 is today's dt1_parts_short_ for KVH 2 on 14 SMs);
+        // 7 / 14 / 21 / 28: whole waves of KVH 2 on 14 SMs
+        for (int P : {1, 2, 3, 4, 5, 6, 7, 8, 12, 14, 16, 21, 24, 28, 32}) {
             if (!pon(P)) continue;
             const float t = time([&] { launch_decode_attention_dt1_quant(dq, dk, dv, nullptr, nullptr, ds, dp, o, a, xs, as, 1, H, KVH, TB, D, sc, 0, 0.f, true, false, false, P, scr, cnt, 0); });
             printf("  dt1/P%d %.1f", P, t);
         }
+        printf("\n   gb:");  // N5 A14: the group split over blocks (GB query heads per block), fp16 cache
+        for (int gb : {1, 2, 4, 6, 7})
+            if (gb < H / KVH && (H / KVH) % gb == 0)
+                for (int P : {1, 2, 3, 4, 7}) {
+                    if (!pon(P)) continue;
+                    const float t = time([&] { launch_decode_attention_dt1_quant(dq, dk, dv, nullptr, nullptr, ds, dp, o, a, xs, as, 1, H, KVH, TB, D, sc, 0, 0.f, true, false, false, P, scr, cnt, 0, gb); });
+                    printf("  g%d/P%d %.1f", gb, P, t);
+                }
         printf("\n   kv8: prod %.1f us", time([&] { launch_decode_attention_kv8_quant(dq, dk8, dv8, dks, dvs, ds, dp, o, a, xs, as, 1, H, KVH, TB, D, sc, 0, 0.f, true, true, 0); }));
         for (int P : {1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 32}) {
             if (!pon(P)) continue;
@@ -217,31 +228,32 @@ static int rows_vs_one(std::mt19937& rng) {
             __half* o1 = up(std::vector<__half>((size_t)K));
             int32_t *a = up(std::vector<int32_t>((size_t)K)), *as = up(std::vector<int32_t>((size_t)K / 64));
             float* xs = up(std::vector<float>((size_t)K / 64));
-            for (auto pp : std::vector<std::pair<int, int>>{{1, 7}, {2, 3}, {4, 4}}) {
-                const int PS = pp.first, PL = pp.second, PG = std::max(PS, PL);
+            // TPPS > 0 (N5 A14): below MINPOS the parts follow the row's position, at most PS
+            for (auto pp : std::vector<std::tuple<int, int, int>>{{1, 7, 0}, {2, 3, 0}, {4, 4, 0}, {2, 7, 7}, {3, 7, 2}, {4, 4, 1}}) {
+                const int PS = std::get<0>(pp), PL = std::get<1>(pp), TPPS = std::get<2>(pp), PG = std::max(PS, PL);
                 float* scr = up(std::vector<float>((size_t)M * dt1_scratch_floats(H, PG)));
                 int* cnt = up(std::vector<int>((size_t)M * KVH, 0));
                 for (int rep = 0; rep < 2; ++rep) {
                     CK(cudaMemset(o, 0, (size_t)M * K * 2));
                     if (!launch_decode_attention_dt1_rows(dq, kk, vv, k8 ? dks : nullptr, dvs, ds, dp, o, M, H, KVH, Tmax,
-                                                          D, 0.0883883f, 0, 0.f, false, k8, q8, PS, PL, MINPOS, scr, cnt, 0)) {
+                                                          D, 0.0883883f, 0, 0.f, false, k8, q8, PS, PL, MINPOS, scr, cnt, 0, TPPS)) {
                         printf("DT1R refused H %d KVH %d\n", H, KVH);
                         return 1;
                     }
                     CK(cudaDeviceSynchronize());
                     const auto om = down(o, (size_t)M * K);
                     for (int r = 0; r < M; ++r) {
-                        const int P = poss[r] >= MINPOS ? PL : PS;
+                        const bool lng = poss[r] >= MINPOS;  // the engine's graph class: long -> PL, short -> PS / TPPS
                         CK(cudaMemset(o1, 0, (size_t)K * 2));
                         launch_decode_attention_dt1_quant(dq + (size_t)r * K, kk, vv, k8 ? dks : nullptr, dvs, ds + r, dp + r,
                                                           o1, a, xs, as, 1, H, KVH, Tmax, D, 0.0883883f, 0, 0.f, false, k8,
-                                                          q8, P, scr, cnt, 0);
+                                                          q8, lng ? PL : PS, scr, cnt, 0, 0, lng ? 0 : TPPS);
                         CK(cudaDeviceSynchronize());
                         const auto one = down(o1, (size_t)K);
                         ++cases;
                         if (memcmp(one.data(), om.data() + (size_t)r * K, (size_t)K * 2)) {
-                            printf("FAIL DT1R mode %d H %d KVH %d PS %d PL %d rep %d row %d (slot %lld pos %lld)\n", mode, H,
-                                   KVH, PS, PL, rep, r, (long long)slots[r], (long long)poss[r]);
+                            printf("FAIL DT1R mode %d H %d KVH %d PS %d PL %d TPPS %d rep %d row %d (slot %lld pos %lld)\n", mode, H,
+                                   KVH, PS, PL, TPPS, rep, r, (long long)slots[r], (long long)poss[r]);
                             ++bad;
                         }
                     }
@@ -267,10 +279,11 @@ int main(int argc, char** argv) {
     if (argc >= 4 && !strcmp(argv[1], "bench")) return bench(atoi(argv[2]), atoi(argv[3]));
     std::mt19937 rng(1027);
     std::normal_distribution<float> nd(0.f, 1.f);
-    int bad = 0, cases = 0;
+    int bad = 0, cases = 0, gb_cases = 0;
     double worst_ratio = 0;
     for (int mode = 0; mode < 3; ++mode)  // 0: fp16 cache, 1: KV8, 2: KV8V (fp16 K = the dequantised copy, INT8 V)
-        for (auto hk : std::vector<std::pair<int, int>>{{16, 8}, {16, 16}, {16, 4}, {12, 2}, {14, 2}, {16, 2}}) {
+        // {24, 2} / {28, 2} / {32, 2}: groups of 12 / 14 / 16 split into GB = 6 / 7 / 8 (Codex A14 #2: several sub-groups)
+        for (auto hk : std::vector<std::pair<int, int>>{{16, 8}, {16, 16}, {16, 4}, {12, 2}, {14, 2}, {16, 2}, {24, 2}, {28, 2}, {32, 2}}) {
             const int H = hk.first, KVH = hk.second, K = H * D;
             const bool q8 = mode > 0, k8 = mode == 1;
             const Cache c = make_cache(KVH, q8, rng);
@@ -294,19 +307,22 @@ int main(int argc, char** argv) {
                     int32_t *a2 = up(std::vector<int32_t>((size_t)K)), *as2 = up(std::vector<int32_t>((size_t)K / 64));
                     float* xs2 = up(std::vector<float>((size_t)K / 64));
                     float* scr = up(std::vector<float>((size_t)dt1_scratch_floats(H, 16)));
-                    int* cnt = up(std::vector<int>((size_t)KVH, 0));
+                    int* cnt = up(std::vector<int>((size_t)H, 0));  // KVH x G / GB tickets, GB = 1 at most H
                     // the production kernel's error (fp16 cache; KV8: its fused kv8 kernel)
                     if (q8) launch_decode_attention_kv8_quant(dq, k8 ? (void*)dk8 : (void*)dk, dv8, k8 ? dks : nullptr, dvs, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, scale, 0, 0.f, false, k8, 0);
                     else launch_decode_attention_kv1_quant(dq, dk, dv, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, scale, 0, 0.f, false, 0);
                     CK(cudaDeviceSynchronize());
                     const double ep = max_err(down(o, (size_t)K), ref);
                     const double tol = std::max(2 * ep, rmax / 1024);
+                    // the baseline split: the whole group when it is instantiated, else its largest instantiated divisor
+                    const int GQ = H / KVH, gbase = GQ <= 8 && GQ != 3 && GQ != 5 ? GQ : GQ % 8 == 0 ? 8 : GQ % 7 == 0 ? 7 : 6;
                     for (int rot = 0; rot < 2; ++rot)
                         for (int P : {1, 4, 8, 16})
                             for (int rep = 0; rep < 2; ++rep) {
                                 CK(cudaMemset(o, 0, (size_t)K * 2));
                                 if (!launch_decode_attention_dt1_quant(dq, k8 ? (void*)dk8 : (void*)dk, q8 ? (void*)dv8 : (void*)dv, k8 ? dks : nullptr, dvs, ds, dp, o,
-                                                                       a, xs, as, 1, H, KVH, Tmax, D, scale, 0, 0.f, rot, k8, q8, P, scr, cnt, 0)) {
+                                                                       a, xs, as, 1, H, KVH, Tmax, D, scale, 0, 0.f, rot, k8, q8, P, scr, cnt, 0,
+                                                                       gbase == GQ ? 0 : gbase)) {
                                     printf("refused H %d KVH %d\n", H, KVH); return 1;
                                 }
                                 CK(cudaDeviceSynchronize());
@@ -324,6 +340,24 @@ int main(int argc, char** argv) {
                                            mode, H, KVH, T, qs, rot, P, rep, e, ep, tol, qsame ? "same" : "DIFFERS");
                                     ++bad;
                                 }
+                                // N5 A14: every split of the GQA group over blocks (GB heads per block) is byte-identical
+                                // to the whole group: the attention output and the fused quantiser's three outputs
+                                const auto ha = down(a, (size_t)K), has = down(as, (size_t)K / 64);
+                                const auto hxs = down(xs, (size_t)K / 64);
+                                for (int gb : {1, 2, 4, 6, 7, 8}) {
+                                    if (gb == gbase || gb > GQ || GQ % gb) continue;
+                                    CK(cudaMemset(o, 0, (size_t)K * 2));
+                                    launch_decode_attention_dt1_quant(dq, k8 ? (void*)dk8 : (void*)dk, q8 ? (void*)dv8 : (void*)dv, k8 ? dks : nullptr, dvs, ds, dp, o,
+                                                                      a, xs, as, 1, H, KVH, Tmax, D, scale, 0, 0.f, rot, k8, q8, P, scr, cnt, 0, gb);
+                                    CK(cudaDeviceSynchronize());
+                                    ++gb_cases;
+                                    if (!same(down(o, (size_t)K), od) || !same(down(a, (size_t)K), ha) ||
+                                        !same(down(xs, (size_t)K / 64), hxs) || !same(down(as, (size_t)K / 64), has)) {
+                                        printf("FAIL GB mode %d H %d KVH %d T %d qs %.1f rot %d P %d rep %d GB %d: differs from GB = %d\n",
+                                               mode, H, KVH, T, qs, rot, P, rep, gb, gbase);
+                                        ++bad;
+                                    }
+                                }
                             }
                     for (void* p : {(void*)dq, (void*)ds, (void*)dp, (void*)o, (void*)a, (void*)as, (void*)xs, (void*)a2,
                                     (void*)as2, (void*)xs2, (void*)scr, (void*)cnt}) CK(cudaFree(p));
@@ -331,6 +365,7 @@ int main(int argc, char** argv) {
             }
             for (void* p : {(void*)dk, (void*)dv, (void*)dk8, (void*)dv8, (void*)dks, (void*)dvs}) if (p) CK(cudaFree(p));
         }
+    printf("DT1 heads per block (GB < G) vs the whole group: %d cases compared bitwise\n", gb_cases);
     bad += rows_vs_one(rng);
     printf("DT1 vs fp64 reference: %d / %d cases outside tolerance (worst dt1 / production error ratio %.2f)\n", bad, cases,
            worst_ratio);

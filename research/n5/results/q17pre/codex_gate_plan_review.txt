@@ -1,0 +1,26 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P0] tools/gate_plan.py:59 — running `gate_plan.py BASE OTHER_HEAD` while another commit is checked out reads dispatch metadata from the working tree, so changed launchers/anchors present only in `OTHER_HEAD` produce no area tests -> reject non-current/dirty HEADs or read `dispatch.json` from the requested HEAD.
+2. [SEVERITY: P0] tools/gate_plan.py:35 — a detected rename from `native/server_main.cpp` to `archive/server_main.cpp` reports only the destination under `--name-only`, so the engine tier and merge EC1 gate are both skipped -> use `--name-status` and classify both rename endpoints.
+3. [SEVERITY: P0] tools/gate_plan.py:50 — deleting `native/engine_load.cu` sets the parsed file to `None` at `+++ /dev/null`, discarding every removed anchor line and omitting the affected area tests -> retain the `--- a/...` path for deletion hunks.
+4. [SEVERITY: P0] tools/gate_plan.py:30 — changing a Python module under `runtime/` or `serving/` that alters engine loading is classified as tools, allowing it through without a tier or release gate -> add the engine-loading runtime/serving prefixes to `ENGINE`.
+5. [SEVERITY: P0] tools/gate_plan.py:30 — changing numerical or validation behavior in `tools/release_gate.py` or a quantizer is classified as an ordinary tool and runs only name-matched unit tests, skipping the numerical gates it can invalidate -> explicitly classify numerical/gate tools as engine-sensitive.
+6. [SEVERITY: P0] tools/gate_plan.py:29 — `research/n5/results/run_queue.py` matches `DOCS` solely by directory and therefore receives no tests even though it is executable queue code -> exclude source/script extensions from the results/predictions artifact rule.
+7. [SEVERITY: P1] tools/gate_plan.py:52 — a changed engine source treated as binary by Git produces no `+`/`-` lines, so anchor-based entries silently become “none found” and their area tests are skipped -> detect binary/empty engine diffs and fail closed or require conservative area tests.
+8. [SEVERITY: P1] tools/gate_plan.py:68 — an anchor `abcdefghijklmnopQRST` and changed line `xxxxabcdefghijklmnop` share the required 16-character overlap but neither contains the other, so the entry is incorrectly missed -> test for a common substring of at least 16 characters.
+9. [SEVERITY: P1] tools/gate_plan.py:77 — a test such as `tests/integration/test_quality.py` or `native/test_quality.cpp` can name a changed module but is never scanned because discovery is top-level-only and extension-limited -> use recursive Python-test discovery and include all `native/test_*` test sources.
+10. [SEVERITY: P1] tests/test_gate_plan.py:13 — the tests require abbreviated historical commit objects, so a shallow clone or source archive makes `git diff` exit 128 and crashes the suite before testing behavior -> construct temporary commits or mock the diff output.
+11. [SEVERITY: P1] tests/test_gate_plan.py:51 — the precision-tier test asserts only `needle`, so removing the required LM NLL A/B gate still leaves the suite green -> assert both `LM NLL A / B` and `needle`.
+12. [SEVERITY: P2] research/n5/dispatch.json:1124 — both edited descriptions, here and at line 1311, state grid size `KVH * GQ / GB * P` while also declaring `GB = 0` for whole-group launches, making the documented grid undefined for an explicitly supported state -> describe the normalized effective group size before division.
+
+== Verdicts (2026-11-04, each checked against the code)
+1 P0 accepted: dispatch.json and the test search are read at HEAD through git (git show / git grep).
+2 P0 accepted: --no-renames, so a rename counts at both ends.  3 P0 accepted: a deletion's lines are filed under its old path (parse_diff, tested).
+4 P0 accepted: runtime/ and serving/ are engine (tier required).  5 P0 accepted in part: the verdict tools (release gate, quality, GSM8K,
+  long_nll / long_gates, suite runner, lock, stamps, pred_check, EC1) are a "gate" class: their tests and the gate re-run on the last
+  validated build. Refuted for quantiser scripts: they change an artifact only when it is rebuilt, and a new artifact has its own gates.
+6 P0 accepted: code files under results/ / predictions/ are tools.  7 P1 accepted: a binary engine diff touches every entry anchored in it.
+8 P1 accepted: anchors match on a shared 16-character run.  9 P1 accepted: git grep is recursive and covers native/test_*.
+10 P1 refuted: the suite runs in this checkout (pre-commit hook, queues); the history it reads is the repository's own.
+11 P1 accepted: the precision test asserts LM NLL A / B too.  12 P2 accepted: the grid text defines GB' for GB = 0.
+Yield: 12 raised / 10 accepted (+1 in part) / 1 refuted; max severity P0 (all in the "skips a needed gate" direction).

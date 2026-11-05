@@ -1,0 +1,17 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/test_dt1_ref.cu:182 — `bench 128 16` with `GB=1` launches 128 ticket groups against the benchmark’s fixed 64-int `cnt`, so `cnt[64..127]` corrupts device memory -> allocate `H` ticket integers in `bench`, as the accuracy test now does.
+
+2. [SEVERITY: P2] native/test_dt1_ref.cu:340 — accepted split configurations `H/KVH=12,GB=6`, `14,7`, and `16,8` exercise multiple subgroups, but the test shapes never exceed group size 8 and the loop omits 8, so none of the GB=6/7/8 split paths receives accuracy or bitwise coverage -> add those three configurations and compare their outputs and quantiser buffers against the reference.
+
+3. [SEVERITY: P2] research/n5/gpu_queue17.sh:29 — if `gpu_probe.compute_pids()` exits nonzero without stdout, `f` is empty and preflight falsely reports “GPU idle,” allowing invalid timing evidence -> reject the run when the Python probe command fails.
+
+== Verdicts (2026-11-04, each checked against the code before changing it)
+1 P1 accepted: the bench's tickets are sized max(H, 64) (a GB = 1 launch takes KVH x G tickets, up to H).
+2 P2 accepted: shapes {24, 2} / {28, 2} / {32, 2} (groups 12 / 14 / 16, several sub-groups of GB = 6 / 7 / 8) added to the
+  accuracy test; groups that are not instantiated as a whole compare every split against their largest instantiated
+  divisor; GB = 8 added to the split loop.
+3 P2 accepted: queue 17's preflight refuses when the GPU probe itself fails. The same line is in gpu_queue15/16.sh; both
+  preflights printed the probe's result normally (gpu_probe also falls back to nvidia-smi), so neither ran unchecked.
+Yield: 3 raised / 3 accepted / 0 refuted; max severity P1. No finding against the byte-identity argument itself; the
+test in queue 17 decides it.
