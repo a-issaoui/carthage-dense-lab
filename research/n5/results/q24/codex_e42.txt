@@ -1,0 +1,10 @@
+codex-review --staged, tools/pred_check.py + tests/test_pred_check.py (N5 E42), 2026-11-05. Final lines as printed:
+
+Round 1:
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+1. [SEVERITY: P1] tools/pred_check.py:70 — JSON `{"a": 1}` with path `a.b` resolves `a`, then evaluates membership against integer `1`, raising `TypeError` instead of the required `KeyError`, so the caller crashes rather than reporting UNMEASURED -> before prefix lookup, raise `KeyError(rest)` unless `v` is a dict; add this scalar-intermediate test.
+(Accepted: reproduced by reading the caller, which catches OSError / ValueError / KeyError / ZeroDivisionError / JSONDecodeError only; the old per-part loop had the same TypeError. Fixed with the test.)
+
+Round 2:
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+LGTM — no P0/P1 findings (within reviewed slice)
