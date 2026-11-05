@@ -105,6 +105,33 @@ def device_state() -> dict:
         return {"error": f"{type(exc).__name__}: {exc}"[:200]}
 
 
+def _probe_into(gpu_probe, box: list[list[int]]) -> None:
+    try:
+        box.append(gpu_probe.compute_pids())
+    except Exception:  # noqa: BLE001 - a probe that cannot answer is not an idle GPU
+        box.append([-1])
+
+
+def foreign_compute_pids(wait_s: float = 30.0, poll_s: float = 1.0, probe_s: float = 10.0) -> list[int]:
+    """Compute processes on the GPU right before a timed row (E44: another engine on this GPU, or a straggler), after
+    waiting up to wait_s for the previous child's teardown; [] means clear. A probe that fails or does not answer
+    within probe_s (an NVML call can hang on a lost GPU) counts as busy ([-1])."""
+    import threading
+    import time
+    from tools import gpu_probe
+    deadline = time.monotonic() + wait_s
+    while True:
+        box: list[list[int]] = []  # this probe's own answer: an abandoned probe writes only into its own box (r2 #1)
+        t = threading.Thread(target=_probe_into, args=(gpu_probe, box), daemon=True)  # a hung probe is abandoned
+        t.start()
+        t.join(probe_s)
+        pids = box[0] if box else [-1]
+        left = deadline - time.monotonic()
+        if not pids or left <= 0:
+            return pids
+        time.sleep(min(poll_s, left))  # Codex E44 #2: never past the deadline
+
+
 def carthage_env(env: Mapping[str, str]) -> dict[str, str]:
     return {k: v for k, v in sorted(env.items()) if k.startswith("CARTHAGE_")}
 

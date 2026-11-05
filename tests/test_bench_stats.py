@@ -44,3 +44,51 @@ def test_file_sha256_and_a_failing_probe(tmp_path, monkeypatch):
     from tools import gpu_probe
     monkeypatch.setattr(gpu_probe, "device_state", boom)
     assert bench_stats.device_state() == {"error": "RuntimeError: NVML_ERROR_GPU_IS_LOST"}
+
+
+def test_foreign_compute_pids_waits_then_reports(monkeypatch):
+    """E44: a straggler that exits within the wait is clear; one that stays, or a failing probe, is reported."""
+    from tools import gpu_probe
+    seq = iter([[4242], [4242], []])
+    monkeypatch.setattr(gpu_probe, "compute_pids", lambda: next(seq))
+    assert bench_stats.foreign_compute_pids(wait_s=5, poll_s=0) == []
+    monkeypatch.setattr(gpu_probe, "compute_pids", lambda: [4242])
+    assert bench_stats.foreign_compute_pids(wait_s=0, poll_s=0) == [4242]
+
+    def boom():
+        raise RuntimeError("probe hung")
+    monkeypatch.setattr(gpu_probe, "compute_pids", boom)
+    assert bench_stats.foreign_compute_pids(wait_s=0, poll_s=0) == [-1]
+
+
+def test_a_hung_probe_counts_as_busy(monkeypatch):
+    """Codex E44 #1: a probe that never answers is abandoned after probe_s and reported as busy."""
+    import threading
+    import time
+    from tools import gpu_probe
+    never = threading.Event()
+    monkeypatch.setattr(gpu_probe, "compute_pids", lambda: never.wait() or [])
+    t0 = time.monotonic()
+    assert bench_stats.foreign_compute_pids(wait_s=0, poll_s=0, probe_s=0.2) == [-1]
+    assert time.monotonic() - t0 < 2
+    never.set()
+
+
+def test_a_late_answer_does_not_clear_the_next_probe(monkeypatch):
+    """Codex E44 r2 #1: probe 1 times out, then answers [] while probe 2 hangs: the GPU is still not clear."""
+    import threading
+    from tools import gpu_probe
+    release1, hang2 = threading.Event(), threading.Event()
+    calls = {"n": 0}
+
+    def pids():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            release1.wait()
+            return []
+        release1.set()  # probe 1 answers [] only once probe 2 has started
+        hang2.wait()
+        return [4242]
+    monkeypatch.setattr(gpu_probe, "compute_pids", pids)
+    assert bench_stats.foreign_compute_pids(wait_s=0.3, poll_s=0, probe_s=0.1) == [-1]
+    hang2.set()
