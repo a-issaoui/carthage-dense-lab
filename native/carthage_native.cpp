@@ -445,6 +445,11 @@ static int decodebench(const std::string& model, int context, int tg, int reps) 
     return 0;
 }
 
+#ifdef CARTHAGE_DT1_PROBE  // N5 D18d probe build (kernels/carthage_decode_tiled.cu)
+bool dt1_probe_reset();
+int dt1_probe_dump(const char* path);
+#endif
+
 // decodeprof model context tokens: the same deterministic teacher-forced path
 // as decodebench(), with only the actual-context decode tokens bracketed by the
 // CUDA profiler API. This keeps prefill and graph warm-up out of Nsight traces.
@@ -461,13 +466,25 @@ static int decodeprof(const std::string& model, int context, int tg) {
     eng.reset(0);
     eng.prefill(0, std::vector<int32_t>(ids.begin(), ids.begin() + context));
     CLI_CK(cudaDeviceSynchronize());
+#ifdef CARTHAGE_DT1_PROBE
+    if (!dt1_probe_reset()) throw std::runtime_error("dt1 probe: reset failed");  // warm-up and prefill not measured
+#endif
     CLI_CK(cudaProfilerStart());
     const auto t0 = std::chrono::steady_clock::now();
     for (int i = 0; i < tg; ++i) eng.decode_greedy(0, ids[context + i]);
     CLI_CK(cudaDeviceSynchronize());
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     CLI_CK(cudaProfilerStop());
+#ifdef CARTHAGE_DT1_PROBE
+    const char* probe_out = getenv("CARTHAGE_DT1_PROBE_OUT");
+    const int nrec = dt1_probe_dump(probe_out ? probe_out : "dt1_probe.csv");
+    if (nrec < 0)
+        throw std::runtime_error(nrec == -2 ? "dt1 probe: buffer overflow" : nrec == -3 ? "dt1 probe: copy failed" : "dt1 probe: cannot write");
+    printf("{\"context\": %d, \"tokens\": %d, \"ms_per_token\": %.6f, \"dt1_probe_records\": %d}\n", context, tg,
+           ms / tg, nrec);
+#else
     printf("{\"context\": %d, \"tokens\": %d, \"ms_per_token\": %.6f}\n", context, tg, ms / tg);
+#endif
     return 0;
 }
 

@@ -8170,6 +8170,45 @@
    ]
   },
   {
+   "id": "xfer.dt1_probe",
+   "op": "transfer",
+   "phases": [
+    "decode"
+   ],
+   "site": "kernels/carthage_decode_tiled.cu (dt1_probe_reset, dt1_probe_dump)",
+   "priority": 1,
+   "engine_predicate": "the function's transfers",
+   "launcher": "native/carthage_native.cpp (decodeprof, probe build only)",
+   "launcher_predicate": "#ifdef CARTHAGE_DT1_PROBE: build/carthage-native-probe only",
+   "kernel": "cudaMemcpyToSymbol / cudaMemcpyFromSymbol",
+   "knob": {
+    "env": "CARTHAGE_DT1_PROBE_OUT",
+    "default": null
+   },
+   "fallback": null,
+   "numerics": "reference",
+   "numerics_vs": null,
+   "numerics_evidence": "the shipped build compiles none of it (release_gate kernels r2 MATCH); the probe build only reads its own timing records, after the measured tokens",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken",
+    "qwen2.5-7b-bpts": "n/a"
+   },
+   "notes": "N5 D18d: the DT1 per-block phase timeline (reset after warm-up, dump after decodeprof's tokens)",
+   "domain": "coverage",
+   "anchors": [
+    {
+     "file": "kernels/carthage_decode_tiled.cu",
+     "text": "bool dt1_probe_reset() {"
+    },
+    {
+     "file": "native/carthage_native.cpp",
+     "text": "dt1_probe_dump(probe_out ? probe_out : \"dt1_probe.csv\")"
+    }
+   ]
+  },
+  {
    "id": "host.tokenizer.encode",
    "op": "host",
    "phases": [

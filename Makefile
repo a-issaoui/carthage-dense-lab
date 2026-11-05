@@ -76,6 +76,15 @@ build/carthage-native-debug: native/carthage_native.cpp $(ENGINE_SRCS) $(MODEL_K
 	$(NATIVE_NVCC) -DCARTHAGE_DEBUG_LAUNCH -Xcompiler -fopenmp -o $@ native/carthage_native.cpp $(ENGINE_SRCS) \
 		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp
 
+# N5 D18d probe build: DT1 records a per-block phase timeline (kernels/carthage_decode_tiled.cu CARTHAGE_DT1_PROBE);
+# decodeprof writes it to $$CARTHAGE_DT1_PROBE_OUT. Never shipped, never stamped: timings from it are probe timings.
+build/carthage-native-probe: native/carthage_native.cpp $(ENGINE_SRCS) $(MODEL_KERNELS) $(NE1_KERNELS) \
+	build/cpu_moe_pic.o $(ENGINE_DEPS) | check-arch
+	@python3 tools/measuring_lock.py check
+	mkdir -p build
+	$(NATIVE_NVCC) -DCARTHAGE_DT1_PROBE -Xcompiler -fopenmp -o $@ native/carthage_native.cpp $(ENGINE_SRCS) \
+		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp
+
 build/libcarthage_dense.so: native/capi_dense.cpp native/capi_tokenizer.cpp native/sampling.h native/tokenizer.h native/json.h \
 	native/chat_template.h native/unicode_tables.h $(ENGINE_SRCS) $(MODEL_KERNELS) \
 	$(NE1_KERNELS) build/cpu_moe_pic.o $(ENGINE_DEPS) | check-arch

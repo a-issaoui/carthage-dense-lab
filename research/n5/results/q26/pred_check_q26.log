@@ -1,0 +1,27 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| area tests: failed | [exact] the shipped kernels' SASS is r2's | 0 | 0 | +0.0% | OK |
+| release gate r2: checks run (28 + 6 shipped rows) | [exact] as queue 23 | 34 | 34 | +0.0% | OK |
+| probe 1.5b table: working blocks | [calc] engine_load.cu kDt1fShort: P = 1 at 128, 6 of 12 blocks work | 6 | 6 | +0.0% | OK |
+| probe 1.5b table: working block cycles | [measured] the 4-token smoke of the probe build (2026-11-05, scratch): work 13,770 cycles, span 7,808 ns | 13770 | 1.37e+04 cycles | -0.5% | OK |
+| probe 1.5b table: span (ns) | [measured] the 4-token smoke of the probe build (2026-11-05, scratch): work 13,770 cycles, span 7,808 ns | 7808 | 8000 ns | +2.5% | OK |
+| probe 1.5b GB1: working blocks | [calc] grid 2 x 6 x PG 2 = 24, P = 1: 12 work | 12 | 12 | +0.0% | OK |
+| probe 1.5b GB1: no second wave | [calc] 12 working blocks <= 14 SMs at one block per SM (H-wave: none on the 1.5B) | 0 | 0 | +0.0% | OK |
+| probe 1.5b GB1: H-fixed, working block cycles | [hypothesis] FIXES D18d H-fixed: >= 0.8 x the table's 13,770 (the tile loop's latency does not halve with half the heads) | >= 11016 | 1.405e+04 cycles | - | OK |
+| probe 1.5b GB1: span (ns) | [estimate] the smoke's 7,808 ns x queue 23's in-graph GB1 / table ratio 13.50 / 10.75 | 9806 | 8352 ns | -14.8% | OK |
+| probe 3b table: working blocks | [calc] kDt1fShort 3B: GB 4, P = 1 at 128: grid 2 x 2 x PG 3 = 12, 4 work | 4 | 8 | +100.0% | MODEL BUG |
+| probe 3b GB2: working blocks | [calc] grid 2 x 4 x 3 = 24, 8 work | 8 | 16 | +100.0% | MODEL BUG |
+| probe 3b GB1: working blocks | [calc] grid 2 x 8 x 3 = 48, 16 work | 16 | 32 | +100.0% | MODEL BUG |
+| probe 3b GB1: H-wave, a second wave | [hypothesis] FIXES D18d H-wave: 16 working blocks > 14 SMs at one block per SM: >= 2 start after another has left | >= 2 | 4 | - | OK |
+| probe 1.5b GB table: one block per SM | [measured] ncu Block Limit Registers 1 (159 / 172 registers x 256 threads) | 1 | 1 | +0.0% | OK |
+| probe 1.5b GB 1: one block per SM | [measured] ncu Block Limit Registers 1 (159 / 172 registers x 256 threads) | 1 | 2 | +100.0% | MODEL BUG |
+| probe 3b GB table: one block per SM | [measured] ncu Block Limit Registers 1 (159 / 172 registers x 256 threads) | 1 | 1 | +0.0% | OK |
+| probe 3b GB 2: one block per SM | [measured] ncu Block Limit Registers 1 (159 / 172 registers x 256 threads) | 1 | 1 | +0.0% | OK |
+| probe 3b GB 1: one block per SM | [measured] ncu Block Limit Registers 1 (159 / 172 registers x 256 threads) | 1 | 2 | +100.0% | MODEL BUG |
+| decodebench 128 1.5b: GB1 / table (paired median) | [calc] queue 23's in-graph attention deltas (1.5B +2.75 us x 28 on 5.85 ms; 3B +4.71 us x 36 on 11.2 ms) | 0.982-0.992 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin gb1/def: x([\\d.]+)') |
+| decodebench 128 3b: GB1 / table (paired median) | [calc] queue 23's in-graph attention deltas (1.5B +2.75 us x 28 on 5.85 ms; 3B +4.71 us x 36 on 11.2 ms) | 0.98-0.99 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-3b-m0\\.cbin gb1/def: x([\\d.]+)') |
+| E40 / E44: models pinned in the report | [exact] two models | 2 | - | - | UNMEASURED (no match for '^OK: (\\d+) model') |
+| full suite: failed | merge gate [exact] | 0 | 0 | +0.0% | OK |
+| full suite: error | merge gate [exact] | 0 | 0 | +0.0% | OK |
+
+15 / 23 OK, 8 to explain (MODEL BUG or UNMEASURED)
