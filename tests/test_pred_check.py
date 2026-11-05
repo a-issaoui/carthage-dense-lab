@@ -49,6 +49,12 @@ def test_measures_wlong_and_every_corpus(tmp_path):
     assert pred_check.measure({"kind": "delta_upper", "file": str(log)}) == 0.00427  # the worst corpus, not the last
     (tmp_path / "s.json").write_text(json.dumps({"nonattn_ms": 5.9, "kernels": {"k": {"cv": 0.01}}}))
     assert pred_check.measure({"kind": "json", "file": str(tmp_path / "s.json"), "key": "kernels.k.cv"}) == 0.01
+    (tmp_path / "n.json").write_text(json.dumps({"dt1": {"gpu__time_duration.sum": 10.31}}))  # E42: a dotted metric
+    assert pred_check.measure({"kind": "json", "file": str(tmp_path / "n.json"), "key": "dt1.gpu__time_duration.sum"}) == 10.31
+    with pytest.raises(KeyError):
+        pred_check.measure({"kind": "json", "file": str(tmp_path / "n.json"), "key": "dt1.gpu__time_duration"})
+    with pytest.raises(KeyError):  # Codex: a path through a number is unmeasured, not a crash
+        pred_check.measure({"kind": "json", "file": str(tmp_path / "s.json"), "key": "nonattn_ms.x"})
     py = tmp_path / "py.log"  # E33: pytest omits a zero count; the last summary line wins; no summary is unmeasured
     py.write_text("....                [100%]\n190 passed in 69.85s (0:01:09)\n")
     assert pred_check.measure({"kind": "pytest", "file": str(py), "field": "failed"}) == 0
