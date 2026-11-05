@@ -1,0 +1,84 @@
+{
+ "context": 128,
+ "tokens": 256,
+ "wall_ms": 5.933431,
+ "attn_ms": 0.3011207265625,
+ "rest_ms": 5.51703882421875,
+ "gap_ms": 0.1152714492187501,
+ "attention_kernels": [
+  "decode_tiled_quant_kernel"
+ ],
+ "kernels": {
+  "add_rms_norm_quant_ilv_kernel": {
+   "ms_per_token": 0.18639947265625,
+   "per_token": 56.0,
+   "cv": 0.018225419664268584
+  },
+  "argmax_final_kernel": {
+   "ms_per_token": 0.00192274609375,
+   "per_token": 1.0,
+   "cv": 0.02772143340094658
+  },
+  "argmax_partial_kernel": {
+   "ms_per_token": 0.01007559765625,
+   "per_token": 1.0,
+   "cv": 0.008783596014133152
+  },
+  "decode_tiled_quant_kernel": {
+   "ms_per_token": 0.3011207265625,
+   "per_token": 28.0,
+   "cv": 0.14119933421980047
+  },
+  "embed_w8_kernel": {
+   "ms_per_token": 0.0047259765625,
+   "per_token": 1.0,
+   "cv": 0.032120186203977996
+  },
+  "qgemv2_kernel": {
+   "ms_per_token": 2.295527734375,
+   "per_token": 57.0,
+   "cv": 0.635804480074786
+  },
+  "qgemv2_pair_kernel": {
+   "ms_per_token": 2.470044515625,
+   "per_token": 28.0,
+   "cv": 0.0048007218653326675
+  },
+  "qgemv2_tri_kernel": {
+   "ms_per_token": 0.40169006640625,
+   "per_token": 28.0,
+   "cv": 0.014533566613922947
+  },
+  "rms_norm_quant_kernel": {
+   "ms_per_token": 0.0046157421875,
+   "per_token": 1.0,
+   "cv": 0.019628658708321596
+  },
+  "rope_kv_kv1_kernel": {
+   "ms_per_token": 0.06911401953125,
+   "per_token": 28.0,
+   "cv": 0.05092367525522606
+  },
+  "silu_mul_quant_kernel": {
+   "ms_per_token": 0.072922953125,
+   "per_token": 28.0,
+   "cv": 0.033865765627399784
+  }
+ },
+ "nonattn_ms": 5.6323102734375,
+ "api": {
+  "cuKernelGetName": 2.0,
+  "cuProfilerStart": 0.00390625,
+  "cudaDeviceSynchronize": 0.00390625,
+  "cudaEventRecord": 1.0,
+  "cudaEventSynchronize": 1.0,
+  "cudaGraphLaunch": 1.0,
+  "cudaLaunchKernel": 2.0,
+  "cudaMemcpy2DAsync": 1.0,
+  "cudaMemcpyAsync": 1.0,
+  "cudaStreamSynchronize": 1.0
+ },
+ "alloc_calls": 0,
+ "graph_launches_per_token": 1.0,
+ "attn_us_per_layer": 10.75431166294643
+}

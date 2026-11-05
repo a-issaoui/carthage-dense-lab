@@ -18,7 +18,8 @@ A predictions file is a JSON list. Each row:
     {"kind": "regex", "file": F, "re": R}     the first group of the first match, as a float
     {"kind": "pytest", "file": F, "field": W} one count ("failed", "passed", "error"...) from pytest's last summary line;
                                               pytest omits a zero count, so an absent one is 0 (N5 E33)
-    {"kind": "json", "file": F, "key": K}     a number in a JSON file (K: dotted path), e.g. tools/token_split.py's
+    {"kind": "json", "file": F, "key": K}     a number in a JSON file (K: dotted path; a key that itself holds dots,
+                                              e.g. an ncu metric name, matches whole: N5 E42), e.g. tools/token_split.py's
   drill      optional: the next trace level to run when this row misses (N5 D11: a miss drills down one level, e.g.
              "nsys: tools/profile_decode.py MODEL --tool nsys --mode decodeprof --context N" or "ncu: ..."); printed
              under the table for every MODEL BUG, so the next planned queue carries it
@@ -64,8 +65,13 @@ def measure(m):
         return max(float(u) for u in ups)  # one line per corpus (wt2, src): the bound holds on every one
     if kind == "json":
         v = json.loads((ROOT / m["file"]).read_text())
-        for part in m["key"].split("."):
-            v = v[part]
+        rest = m["key"]
+        while rest:  # N5 E42: the longest dotted prefix that is a key ("dt1.gpu__time_duration.sum": dt1, then the metric)
+            parts = rest.split(".")
+            n = next((i for i in range(len(parts), 0, -1) if ".".join(parts[:i]) in v), None) if isinstance(v, dict) else None
+            if n is None:
+                raise KeyError(rest)
+            v, rest = v[".".join(parts[:n])], ".".join(parts[n:])
         return float(v)
     if kind == "regex":
         g = re.search(m["re"], (ROOT / m["file"]).read_text())

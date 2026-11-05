@@ -1,0 +1,4 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/gpu_queue23.sh:35 — if `make -n` exits nonzero before printing the compile command, `grep` returns 1 and `!` converts the pipeline status to success, so preflight proceeds despite being unable to establish whether `build/test_dt1_ref` is stale -> capture the dry-run output and refuse when `make` itself returns nonzero before grepping it.
+2. [SEVERITY: P1] tools/release_gate.py:223 — comparing a same-sized wrong build with millions of differing bytes and hundreds of noise spans rebuilds the complete `starts` list twice per differing byte, making rejection O(differences × spans) and potentially hanging the release preflight -> compute each starts list once in `outside_noise` and pass it to `_covered`.

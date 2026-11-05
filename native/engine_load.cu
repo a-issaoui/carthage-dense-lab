@@ -797,6 +797,20 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         CK(cudaMemset(dt1_cnt_, 0, ncnt * 4));
         CK(cudaDeviceSynchronize());
     }
+    // N5 D18: CARTHAGE_DT1F_GB overrides the short class's query heads per block (A/B and the in-graph sweep only; every
+    // GB is bit-identical to the whole group, A14). Refused at load when it cannot act (B6: a knob that is never read
+    // must not pass silently): no FP16 short class on this model, or a GB that is not compiled or does not divide GQ.
+    if (const char* e = std::getenv("CARTHAGE_DT1F_GB"); e && *e) {
+        const int gq = cfg_.heads / std::max(1, cfg_.kv_heads);
+        char* end = nullptr;
+        const long gb = std::strtol(e, &end, 10);
+        const bool compiled = gb == 1 || gb == 2 || gb == 4 || gb == 6 || gb == 7 || gb == 8;
+        if (!(dt1_ && dt1f_ && dt1f_row && kv1_ && !kv8_ && !mla))
+            throw std::runtime_error("CARTHAGE_DT1F_GB needs the DT1F FP16 short class (a kDt1fShort row for this GPU and shape)");
+        if (*end || !compiled || gb > gq || gq % gb)
+            throw std::runtime_error("CARTHAGE_DT1F_GB must be a compiled GB (1, 2, 4, 6, 7, 8) dividing H / KVH = " + std::to_string(gq));
+        dt1_gb_short_ = (int)gb;
+    }
     if (head_argmax_) {
         al((void**)&head_argmax_cnt_, 4);
         CK(cudaMemset(head_argmax_cnt_, 0, 4));

@@ -1,0 +1,17 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| ncu 1.5b: DT1 time per call (us, cold cache) | [measured] queue 23's ncu (same kernels, same replay) | 10.3 | 10.31 us | +0.1% | OK |
+| ncu 1.5b: kv1_quant time per call (us, cold cache) | [measured] queue 23's ncu | 7.85 | 7.89 us | +0.5% | OK |
+| ncu 1.5b: H-code, DT1 / kv1 no_instruction stall per issue | [hypothesis] FIXES D18c: DT1's 2x SASS (41-45 vs 21.5 KB) fetched on a cold L2 | >= 1.5 | 4.923 | - | OK |
+| ncu 1.5b: H-chain, DT1 / kv1 long_scoreboard stall per issue | [hypothesis] FIXES D18c: DT1's serial tile chain waits on its loads | >= 1.5 | 1.207 | - | MODEL BUG |
+| ncu 3b: DT1 time per call (us, cold cache) | [measured] queue 23's ncu (same kernels, same replay) | 14.45 | 14.39 us | -0.4% | OK |
+| ncu 3b: kv1_quant time per call (us, cold cache) | [measured] queue 23's ncu | 10.26 | 10.26 us | +0.0% | OK |
+| ncu 3b: H-code, DT1 / kv1 no_instruction stall per issue | [hypothesis] FIXES D18c: DT1's 2x SASS (41-45 vs 21.5 KB) fetched on a cold L2 | >= 1.5 | 2.833 | - | OK |
+| ncu 3b: H-chain, DT1 / kv1 long_scoreboard stall per issue | [hypothesis] FIXES D18c: DT1's serial tile chain waits on its loads | >= 1.5 | 1.507 | - | OK |
+| decodebench 256 1.5b: dt1f0 / def (paired median) | [estimate] log-linear in context between queue 19b's 128 and 1,024 rows (1.5B 1.0076 / 0.9915, 3B 1.0029 / 0.9929) | 0.999-1.005 | 1.007 | +0.2% | MODEL BUG |
+| decodebench 512 1.5b: dt1f0 / def (paired median) | [estimate] log-linear in context between queue 19b's 128 and 1,024 rows (1.5B 1.0076 / 0.9915, 3B 1.0029 / 0.9929) | 0.994-1 | 1 | +0.0% | OK |
+| decodebench 256 3b: dt1f0 / def (paired median) | [estimate] log-linear in context between queue 19b's 128 and 1,024 rows (1.5B 1.0076 / 0.9915, 3B 1.0029 / 0.9929) | 0.997-1.002 | 0.997 | +0.0% | OK |
+| decodebench 512 3b: dt1f0 / def (paired median) | [estimate] log-linear in context between queue 19b's 128 and 1,024 rows (1.5B 1.0076 / 0.9915, 3B 1.0029 / 0.9929) | 0.993-0.999 | 0.9849 | -0.8% | MODEL BUG |
+| full suite: failed | merge gate [exact] | 0 | 0 | +0.0% | OK |
+
+10 / 13 OK, 3 to explain (MODEL BUG or UNMEASURED)

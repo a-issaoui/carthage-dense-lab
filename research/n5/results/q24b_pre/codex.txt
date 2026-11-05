@@ -1,0 +1,14 @@
+codex-review --staged on research/n5/gpu_queue24b.sh + predictions/q24b.json, 2026-11-05. Final lines as printed:
+
+Round 1:
+1. [SEVERITY: P1] research/n5/gpu_queue24b.sh:23 — an untracked file such as `tools/local_probe.py` makes the tree dirty, but `--untracked-files=no` hides it and preflight continues instead of refusing -> remove `--untracked-files=no`; the existing filters already exclude permitted result/report paths.
+(Accepted: E43, true of every queue so far; fixed.)
+
+Round 2:
+1. [SEVERITY: P1] gpu_queue24b.sh:22 — an ignored-but-untracked `tests/conftest.py` (for example, excluded via `.git/info/exclude`) changes pytest behavior but is omitted by default `git status --porcelain` -> preflight falsely reports a clean tree.
+(Accepted: the preflight refuses ignored source files under tests / tools / native / kernels.)
+2. [SEVERITY: P1] gpu_queue24b.sh:22 — a staged `git mv tools/foo.py research/n5/results/foo.py` gives a rename record whose last field is the allowed destination; the source is dropped and the record filtered.
+(Accepted: --no-renames.)
+3. [SEVERITY: P1] gpu_queue24b.sh:27 — when build/test_dt1_ref needs only relinking, `make -n` can emit a command without native/test_dt1_ref.cu -> use `make -q`.
+(Refuted: the Makefile rule is one nvcc step from native/test_dt1_ref.cu and the kernels, no separate link, so any rebuild line names the .cu; make -q always returns 1 here because of the phony check-arch order-only prerequisite.)
+Round 2 is the last (at most 2 rounds); the fixes were tested by hand: preflight_cases.log.

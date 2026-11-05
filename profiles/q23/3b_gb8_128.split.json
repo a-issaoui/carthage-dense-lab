@@ -1,0 +1,84 @@
+{
+ "context": 128,
+ "tokens": 256,
+ "wall_ms": 11.523824,
+ "attn_ms": 0.663336375,
+ "rest_ms": 10.7131299296875,
+ "gap_ms": 0.14735769531249865,
+ "attention_kernels": [
+  "decode_tiled_quant_kernel"
+ ],
+ "kernels": {
+  "add_rms_norm_quant_ilv_kernel": {
+   "ms_per_token": 0.25776196484375,
+   "per_token": 72.0,
+   "cv": 0.030133928571428572
+  },
+  "argmax_final_kernel": {
+   "ms_per_token": 0.00193725,
+   "per_token": 1.0,
+   "cv": 0.026944716873999897
+  },
+  "argmax_partial_kernel": {
+   "ms_per_token": 0.01008062109375,
+   "per_token": 1.0,
+   "cv": 0.00902724044203718
+  },
+  "decode_tiled_quant_kernel": {
+   "ms_per_token": 0.663336375,
+   "per_token": 36.0,
+   "cv": 0.038982958862476935
+  },
+  "embed_w8_kernel": {
+   "ms_per_token": 0.0057289921875,
+   "per_token": 1.0,
+   "cv": 0.034176994239832434
+  },
+  "qgemv2_kernel": {
+   "ms_per_token": 4.2872244921875,
+   "per_token": 73.0,
+   "cv": 1.85742161892486
+  },
+  "qgemv2_pair_kernel": {
+   "ms_per_token": 5.1902327734375,
+   "per_token": 36.0,
+   "cv": 0.004369747199720336
+  },
+  "qgemv2_tri_kernel": {
+   "ms_per_token": 0.7697275390625,
+   "per_token": 36.0,
+   "cv": 0.011514734838386815
+  },
+  "rms_norm_quant_kernel": {
+   "ms_per_token": 0.005037484375,
+   "per_token": 1.0,
+   "cv": 0.030947890818858563
+  },
+  "rope_kv_kv1_kernel": {
+   "ms_per_token": 0.084451,
+   "per_token": 36.0,
+   "cv": 0.057675092714949486
+  },
+  "silu_mul_quant_kernel": {
+   "ms_per_token": 0.1009478125,
+   "per_token": 36.0,
+   "cv": 0.040619093470275675
+  }
+ },
+ "nonattn_ms": 10.860487625,
+ "api": {
+  "cuKernelGetName": 2.0,
+  "cuProfilerStart": 0.00390625,
+  "cudaDeviceSynchronize": 0.00390625,
+  "cudaEventRecord": 1.0,
+  "cudaEventSynchronize": 1.0,
+  "cudaGraphLaunch": 1.0,
+  "cudaLaunchKernel": 2.0,
+  "cudaMemcpy2DAsync": 1.0,
+  "cudaMemcpyAsync": 1.0,
+  "cudaStreamSynchronize": 1.0
+ },
+ "alloc_calls": 0,
+ "graph_launches_per_token": 1.0,
+ "attn_us_per_layer": 18.426010416666667
+}
