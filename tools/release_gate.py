@@ -330,10 +330,8 @@ def clean_env(flags, max_len):
     return e
 
 
-def outputs(exe, tmp):
-    """{check name: bytes} of one binary over every check (deterministic inputs, fixed configurations)."""
-    res = {}
-
+def _runner(exe, res):
+    """run(name, argv, env, files, stdin): one check of exe, its output digest stored in res[name]."""
     def run(name, argv, env, files=(), stdin=None, timeout=1800):
         r = subprocess.run([str(exe), *argv], env=env, input=stdin, capture_output=True, text=True, timeout=timeout)
         if r.returncode:
@@ -345,6 +343,40 @@ def outputs(exe, tmp):
         for f in files:
             blob.update(Path(f).read_bytes())
         res[name] = blob.hexdigest()
+    return run
+
+
+def shipped_checks(run, tmp, flags):
+    """N5 G152: the shipped Qwen2.5 rows (tfscore one-row decode from 960, llscore rows below and from 1,024 (DT1R),
+    detcheck) under `flags` ({} = the shipped default)."""
+    window = (LONG / "items_wt2.txt").read_text().splitlines()[0].split()
+    rows = tmp / "shipped_rows.txt"
+    rows.write_text("".join(" ".join(window[:n]) + " | " + " ".join(window[n:n + 8]) + "\n" for n in (516, 1020)))
+    for name, model in SHIPPED.items():
+        env = clean_env(flags, 1100)
+        run(f"{name}/tfscore", ["tfscore", str(model), "960", "1100"], env, stdin=" ".join(window[:1100]) + "\n")
+        run(f"{name}/llscore", ["llscore", str(model), str(rows), str(tmp / f"{name}.ll")], env, [tmp / f"{name}.ll"])
+        run(f"{name}/detcheck", ["detcheck", str(model), str(tmp / f"{name}.bin"), "4"], clean_env(flags, 2304),
+            [tmp / f"{name}.bin"])
+
+
+def flags_equal(exe, flagsets, tmp):
+    """N5 A15: {flag set: [checks whose outputs differ from the shipped default's]} over the shipped Qwen2.5 rows: a
+    byte_identical fusion enabled on a model must leave every digest (logits, scores, tokens) unchanged."""
+    base = {}
+    shipped_checks(_runner(exe, base), tmp, {})
+    out = {}
+    for fs in flagsets:
+        got = {}
+        shipped_checks(_runner(exe, got), tmp, fs)
+        out[",".join(f"{k}={v}" for k, v in sorted(fs.items()))] = sorted(k for k in base if got.get(k) != base[k])
+    return base, out
+
+
+def outputs(exe, tmp):
+    """{check name: bytes} of one binary over every check (deterministic inputs, fixed configurations)."""
+    res = {}
+    run = _runner(exe, res)
     items = tmp / "items.txt"
     items.write_text("".join(ITEMS.read_text().splitlines(keepends=True)[:8]))
     for c, flags in CONFIGS.items():
@@ -366,15 +398,7 @@ def outputs(exe, tmp):
                 clean_env(CONFIGS[c], 4104), stdin=lines)
     # N5 G152: the shipped Qwen2.5 default path (the checks above run only the 0.6B and the golden model). One window
     # across O19_MIN_POS (1,024): one-row decode from 960, and two llscore rows of 8 (DT1R) below and from 1,024.
-    window = (LONG / "items_wt2.txt").read_text().splitlines()[0].split()
-    rows = tmp / "shipped_rows.txt"
-    rows.write_text("".join(" ".join(window[:n]) + " | " + " ".join(window[n:n + 8]) + "\n" for n in (516, 1020)))
-    for name, model in SHIPPED.items():
-        env = clean_env({}, 1100)
-        run(f"{name}/tfscore", ["tfscore", str(model), "960", "1100"], env, stdin=" ".join(window[:1100]) + "\n")
-        run(f"{name}/llscore", ["llscore", str(model), str(rows), str(tmp / f"{name}.ll")], env, [tmp / f"{name}.ll"])
-        run(f"{name}/detcheck", ["detcheck", str(model), str(tmp / f"{name}.bin"), "4"], clean_env({}, 2304),
-            [tmp / f"{name}.bin"])
+    shipped_checks(run, tmp, {})
     return res
 
 
@@ -469,6 +493,9 @@ def main():
     p = sub.add_parser("same-build", help="N5 E25: build/'s files equal the release's up to rebuild noise (rc 1 if not)")
     p.add_argument("tag", nargs="?")
     p.add_argument("--candidate", type=Path, default=ROOT / "build", help="directory holding the candidate's binaries")
+    p = sub.add_parser("flags-equal", help="N5 A15: the shipped Qwen2.5 rows give the default's exact outputs under each "
+                       "flag set (rc 1 if any digest differs)")
+    p.add_argument("--flags", action="append", required=True, help="KEY=VALUE[,KEY=VALUE...]; repeatable")
     p = sub.add_parser("sanitize", help="Compute Sanitizer on build/carthage-native alone (no release needed)")
     p.add_argument("--tool", action="append", choices=SANITIZERS, help="repeatable; default: all four")
     a = ap.parse_args()
@@ -489,6 +516,20 @@ def main():
         return 1 if any(res.values()) else 0
     if not os.environ.get("CARTHAGE_GPU_LOCK_HELD"):
         raise SystemExit("run under the measuring lock: python3 tools/measuring_lock.py run -- ...")
+    if a.cmd == "flags-equal":
+        sets = []
+        for f in a.flags:  # Codex q28 #3: every item KEY=VALUE with a CARTHAGE_ key
+            items = [kv.split("=", 1) for kv in f.split(",")]
+            if any(len(kv) != 2 or not kv[0].startswith("CARTHAGE_") for kv in items):
+                ap.error(f"--flags {f!r}: expected CARTHAGE_KEY=VALUE[,CARTHAGE_KEY=VALUE...]")
+            sets.append(dict(items))
+        with tempfile.TemporaryDirectory() as t:
+            base, diff = flags_equal(ROOT / "build/carthage-native", sets, Path(t))
+        print(json.dumps({"checks": len(base), "differ": diff}, indent=1))
+        bad = {k: v for k, v in diff.items() if v}
+        print(f"differing checks: {sum(len(v) for v in diff.values())} of {len(base) * len(diff)}")
+        print("flags-equal: " + ("PASS (every digest equal)" if not bad else f"FAIL {bad}"))
+        return 1 if bad else 0
     if a.cmd == "sanitize":
         with tempfile.TemporaryDirectory() as t:
             res = sanitize(ROOT / "build/carthage-native", Path(t), tuple(a.tool or SANITIZERS))

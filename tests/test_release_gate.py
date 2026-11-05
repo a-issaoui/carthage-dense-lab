@@ -249,3 +249,19 @@ def test_same_sources_rebuilt_differ_only_in_build_noise():
     assert rg.outside_noise(a, b)
     c = _image(0x16A5DE, 1762300000, b"\x11" * 20).replace(_uleb128(4096), _uleb128(4097))
     assert rg.outside_noise(a, c, b"\x11" * 20, b"\x11" * 20, fb, fb)
+
+
+def test_flags_equal_names_every_check_a_flag_set_changes(monkeypatch, tmp_path):
+    """N5 A15: flags_equal runs the shipped checks once with no flags, then once per flag set, and lists the checks
+    whose digest differs from the default's (CPU only: a fake check runner)."""
+    def fake_shipped(run, tmp, flags):
+        for name in ("q25_1.5b/tfscore", "q25_1.5b/llscore", "q25_3b/detcheck"):
+            changed = flags.get("CARTHAGE_X") == "1" and name.endswith("llscore")
+            run(name, ["--changed" if changed else "--same"], {})
+
+    def fake_runner(exe, res):
+        return lambda name, argv, env, files=(), stdin=None, timeout=0: res.__setitem__(name, argv[0])
+    monkeypatch.setattr(rg, "shipped_checks", fake_shipped)
+    monkeypatch.setattr(rg, "_runner", fake_runner)
+    base, diff = rg.flags_equal(tmp_path / "exe", [{"CARTHAGE_Y": "1"}, {"CARTHAGE_X": "1"}], tmp_path)
+    assert len(base) == 3 and diff == {"CARTHAGE_Y=1": [], "CARTHAGE_X=1": ["q25_1.5b/llscore"]}

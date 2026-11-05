@@ -1,0 +1,9 @@
+codex-review --staged, tools/release_gate.py (shipped_checks / _runner refactor, flags-equal) + queue 28 + predictions/q28.json, 2026-11-06.
+
+Round 1 (3 raised, 3 accepted):
+1. [P1] an empty all-flags nsys map passes the three "absent" rows -> each replacement kernel (qgemv2_tri_rope / qgemv2_pair_silu_quant / qgemv2_head_argmax) must appear >= 1 (6 rows).
+2. [P1] the TRW1 tri profile was unchecked -> a plain - TRW1 imbalance row (json_diff, >= 0 under H-imbalance).
+3. [P2] a malformed --flags item crashed with ValueError -> refused with a usage error.
+Round 2 (the last; 1 raised, refuted):
+1. [P1] the absence steps still run after a zero presence count -> REFUTED: pred_check judges the rows together; an empty map fails all six presence rows and the queue's verdict (rc 1), so the absence rows cannot pass the queue alone.
+Also caught before review: the refactor had changed the tfscore hashing condition (startswith -> in), which would have changed the shipped rows' digests against r2; reverted to the original exactly.
