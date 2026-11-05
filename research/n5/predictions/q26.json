@@ -1,0 +1,282 @@
+[
+ {
+  "key": "area tests: failed",
+  "unit": "",
+  "source": "[exact] the shipped kernels' SASS is r2's",
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q26/fast_tests.log",
+   "field": "failed"
+  },
+  "predicted": 0,
+  "tol": 0.0
+ },
+ {
+  "key": "release gate r2: checks run (28 + 6 shipped rows)",
+  "unit": "",
+  "source": "[exact] as queue 23",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q26/release_gate.log",
+   "re": "\"checks\": (\\d+)"
+  },
+  "predicted": 34,
+  "tol": 0.0
+ },
+ {
+  "key": "probe 1.5b table: working blocks",
+  "unit": "",
+  "source": "[calc] engine_load.cu kDt1fShort: P = 1 at 128, 6 of 12 blocks work",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_1.5b_gbtable.json",
+   "key": "working"
+  },
+  "predicted": 6,
+  "tol": 0.0
+ },
+ {
+  "key": "probe 1.5b table: working block cycles",
+  "unit": "cycles",
+  "source": "[measured] the 4-token smoke of the probe build (2026-11-05, scratch): work 13,770 cycles, span 7,808 ns",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_1.5b_gbtable.json",
+   "key": "work_cycles"
+  },
+  "predicted": 13770,
+  "tol": 0.1
+ },
+ {
+  "key": "probe 1.5b table: span (ns)",
+  "unit": "ns",
+  "source": "[measured] the 4-token smoke of the probe build (2026-11-05, scratch): work 13,770 cycles, span 7,808 ns",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_1.5b_gbtable.json",
+   "key": "span_ns"
+  },
+  "predicted": 7808,
+  "tol": 0.1
+ },
+ {
+  "key": "probe 1.5b GB1: working blocks",
+  "unit": "",
+  "source": "[calc] grid 2 x 6 x PG 2 = 24, P = 1: 12 work",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_1.5b_gb1.json",
+   "key": "working"
+  },
+  "predicted": 12,
+  "tol": 0.0
+ },
+ {
+  "key": "probe 1.5b GB1: no second wave",
+  "unit": "",
+  "source": "[calc] 12 working blocks <= 14 SMs at one block per SM (H-wave: none on the 1.5B)",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_1.5b_gb1.json",
+   "key": "late_working_max"
+  },
+  "predicted": 0,
+  "tol": 0.0
+ },
+ {
+  "key": "probe 1.5b GB1: H-fixed, working block cycles",
+  "unit": "cycles",
+  "source": "[hypothesis] FIXES D18d H-fixed: >= 0.8 x the table's 13,770 (the tile loop's latency does not halve with half the heads)",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_1.5b_gb1.json",
+   "key": "work_cycles"
+  },
+  "bound": ">= 11016"
+ },
+ {
+  "key": "probe 1.5b GB1: span (ns)",
+  "unit": "ns",
+  "source": "[estimate] the smoke's 7,808 ns x queue 23's in-graph GB1 / table ratio 13.50 / 10.75",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_1.5b_gb1.json",
+   "key": "span_ns"
+  },
+  "predicted": 9806,
+  "tol": 0.15
+ },
+ {
+  "key": "probe 3b table: working blocks",
+  "unit": "",
+  "source": "[calc] kDt1fShort 3B: GB 4, P = 1 at 128: grid 2 x 2 x PG 3 = 12, 4 work",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_3b_gbtable.json",
+   "key": "working"
+  },
+  "predicted": 4,
+  "tol": 0.0
+ },
+ {
+  "key": "probe 3b GB2: working blocks",
+  "unit": "",
+  "source": "[calc] grid 2 x 4 x 3 = 24, 8 work",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_3b_gb2.json",
+   "key": "working"
+  },
+  "predicted": 8,
+  "tol": 0.0
+ },
+ {
+  "key": "probe 3b GB1: working blocks",
+  "unit": "",
+  "source": "[calc] grid 2 x 8 x 3 = 48, 16 work",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_3b_gb1.json",
+   "key": "working"
+  },
+  "predicted": 16,
+  "tol": 0.0
+ },
+ {
+  "key": "probe 3b GB1: H-wave, a second wave",
+  "unit": "",
+  "source": "[hypothesis] FIXES D18d H-wave: 16 working blocks > 14 SMs at one block per SM: >= 2 start after another has left",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_3b_gb1.json",
+   "key": "late_working_max"
+  },
+  "bound": ">= 2"
+ },
+ {
+  "key": "probe 1.5b GB table: one block per SM",
+  "unit": "",
+  "source": "[measured] ncu Block Limit Registers 1 (159 / 172 registers x 256 threads)",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_1.5b_gbtable.json",
+   "key": "max_per_sm_max"
+  },
+  "predicted": 1,
+  "tol": 0.0
+ },
+ {
+  "key": "probe 1.5b GB 1: one block per SM",
+  "unit": "",
+  "source": "[measured] ncu Block Limit Registers 1 (159 / 172 registers x 256 threads)",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_1.5b_gb1.json",
+   "key": "max_per_sm_max"
+  },
+  "predicted": 1,
+  "tol": 0.0
+ },
+ {
+  "key": "probe 3b GB table: one block per SM",
+  "unit": "",
+  "source": "[measured] ncu Block Limit Registers 1 (159 / 172 registers x 256 threads)",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_3b_gbtable.json",
+   "key": "max_per_sm_max"
+  },
+  "predicted": 1,
+  "tol": 0.0
+ },
+ {
+  "key": "probe 3b GB 2: one block per SM",
+  "unit": "",
+  "source": "[measured] ncu Block Limit Registers 1 (159 / 172 registers x 256 threads)",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_3b_gb2.json",
+   "key": "max_per_sm_max"
+  },
+  "predicted": 1,
+  "tol": 0.0
+ },
+ {
+  "key": "probe 3b GB 1: one block per SM",
+  "unit": "",
+  "source": "[measured] ncu Block Limit Registers 1 (159 / 172 registers x 256 threads)",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q26/timeline_3b_gb1.json",
+   "key": "max_per_sm_max"
+  },
+  "predicted": 1,
+  "tol": 0.0
+ },
+ {
+  "key": "decodebench 128 1.5b: GB1 / table (paired median)",
+  "unit": "",
+  "source": "[calc] queue 23's in-graph attention deltas (1.5B +2.75 us x 28 on 5.85 ms; 3B +4.71 us x 36 on 11.2 ms)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q26/decodebench_128.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin gb1/def: x([\\d.]+)"
+  },
+  "predicted": [
+   0.982,
+   0.992
+  ],
+  "tol": 0.002
+ },
+ {
+  "key": "decodebench 128 3b: GB1 / table (paired median)",
+  "unit": "",
+  "source": "[calc] queue 23's in-graph attention deltas (1.5B +2.75 us x 28 on 5.85 ms; 3B +4.71 us x 36 on 11.2 ms)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q26/decodebench_128.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin gb1/def: x([\\d.]+)"
+  },
+  "predicted": [
+   0.98,
+   0.99
+  ],
+  "tol": 0.002
+ },
+ {
+  "key": "E40 / E44: models pinned in the report",
+  "unit": "",
+  "source": "[exact] two models",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q26/meta_check.log",
+   "re": "^OK: (\\d+) model"
+  },
+  "predicted": 2,
+  "tol": 0.0
+ },
+ {
+  "key": "full suite: failed",
+  "unit": "",
+  "source": "merge gate [exact]",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q26/suite.log",
+   "re": "'failed': (\\d+)"
+  },
+  "predicted": 0,
+  "tol": 0.0
+ },
+ {
+  "key": "full suite: error",
+  "unit": "",
+  "source": "merge gate [exact]",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q26/suite.log",
+   "re": "'error': (\\d+)"
+  },
+  "predicted": 0,
+  "tol": 0.0
+ }
+]

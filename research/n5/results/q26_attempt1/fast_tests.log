@@ -1,0 +1,29 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1800 python3 -m pytest -q -p no:cacheprovider tests/test_native_dense.py::test_dt1f_heads_per_block_changes_no_token_and_refuses_what_cannot_act tests/test_dispatch_table.py tests/test_dispatc)
+........................................................................ [ 33%]
+........................................................................ [ 66%]
+......................................F................................  [100%]
+=================================== FAILURES ===================================
+___________________ test_every_transfer_site_is_in_the_table ___________________
+
+    def test_every_transfer_site_is_in_the_table():
+        """Static coverage, 100%: every cudaMemcpy* / cudaMemset* of the engines lies in a function that a transfer
+        entry names."""
+        named = " ".join(e["site"] for e in ENTRIES if e["op"] == "transfer")
+        missing = []
+        for p in _sources("native/*.cu", "native/*.cuh", "native/*.cpp", "native/*.h", "kernels/*.cu", "kernels/*.cuh"):
+            lines = p.read_text().splitlines()
+            for i, line in enumerate(lines):
+                if re.search(r"cudaMem(cpy|set)\w*\(", line):
+                    fn = next((m.group(1) for j in range(i, -1, -1)
+                               if not lines[j].startswith((" ", "\t", "}", "#", "/")) and (m := _ENCLOSING.match(lines[j]))), "?")
+                    short = fn.split("::")[-1]
+                    if not re.search(rf"\b{re.escape(short)}\b", named):
+                        missing.append(f"{p.relative_to(ROOT)}:{i + 1} in {fn}")
+>       assert not missing, f"transfers without an entry: {missing}"
+E       AssertionError: transfers without an entry: ['kernels/carthage_decode_tiled.cu:401 in dt1_probe_reset', 'kernels/carthage_decode_tiled.cu:406 in dt1_probe_dump', 'kernels/carthage_decode_tiled.cu:409 in dt1_probe_dump']
+E       assert not ['kernels/carthage_decode_tiled.cu:401 in dt1_probe_reset', 'kernels/carthage_decode_tiled.cu:406 in dt1_probe_dump', 'kernels/carthage_decode_tiled.cu:409 in dt1_probe_dump']
+
+tests/test_dispatch_table.py:105: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_dispatch_table.py::test_every_transfer_site_is_in_the_table
+1 failed, 214 passed in 119.40s (0:01:59)
