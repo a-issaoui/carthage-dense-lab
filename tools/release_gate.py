@@ -13,6 +13,8 @@ check below gives the same bytes on both binaries:
   tfscore    long context: 2 windows of 4,096 tokens per corpus (WikiText-2, source), 512 scored positions, one-row
              teacher-forced decode (FP16 and KV8V caches)
   golden     tests/golden/v1 outputs (the reader-compatibility test)
+  shipped    the shipped Qwen2.5-1.5B / 3B FP16 default path (N5 G152; DT1F where kDt1fShort lists the GPU): one-row
+             tfscore over positions 960 - 1,099 (both decode classes), llscore rows in both classes (DT1R) and detcheck
 
 Configurations: defaults (FP16), the recommended launch flags with FP16, KV8V and KV8 caches. `--sanitize` adds Compute
 Sanitizer (memcheck, initcheck, racecheck, synccheck) on the candidate: the golden model (short) and the production
@@ -57,6 +59,7 @@ RECOMMENDED = {"CARTHAGE_PAIR_SILUFUSE": "1", "CARTHAGE_O_RESFUSE": "1", "CARTHA
 CONFIGS = {"default_fp16": {}, "rec_fp16": RECOMMENDED, "rec_kv8v": {**RECOMMENDED, "CARTHAGE_KV8V": "1"},
            "rec_kv8": {**RECOMMENDED, "CARTHAGE_KV8": "1"}}
 LONG_CONFIGS = ("rec_fp16", "rec_kv8v")
+SHIPPED = {"q25_1.5b": ROOT / "models/cbin/qwen2.5-1.5b-m0.cbin", "q25_3b": ROOT / "models/cbin/qwen2.5-3b-m0.cbin"}
 SANITIZERS = ("memcheck", "initcheck", "racecheck", "synccheck")
 _INS = re.compile(r"\s*/\*[0-9a-f]{4,}\*/\s*(.*?;)")
 
@@ -279,6 +282,17 @@ def outputs(exe, tmp):
             lines = "".join((LONG / f"items_{corpus}.txt").read_text().splitlines(keepends=True)[:2])
             run(f"tfscore/{c}/{corpus}", ["tfscore", str(MODEL), str(4096 - 512), str(4096 + 8)],
                 clean_env(CONFIGS[c], 4104), stdin=lines)
+    # N5 G152: the shipped Qwen2.5 default path (the checks above run only the 0.6B and the golden model). One window
+    # across O19_MIN_POS (1,024): one-row decode from 960, and two llscore rows of 8 (DT1R) below and from 1,024.
+    window = (LONG / "items_wt2.txt").read_text().splitlines()[0].split()
+    rows = tmp / "shipped_rows.txt"
+    rows.write_text("".join(" ".join(window[:n]) + " | " + " ".join(window[n:n + 8]) + "\n" for n in (516, 1020)))
+    for name, model in SHIPPED.items():
+        env = clean_env({}, 1100)
+        run(f"{name}/tfscore", ["tfscore", str(model), "960", "1100"], env, stdin=" ".join(window[:1100]) + "\n")
+        run(f"{name}/llscore", ["llscore", str(model), str(rows), str(tmp / f"{name}.ll")], env, [tmp / f"{name}.ll"])
+        run(f"{name}/detcheck", ["detcheck", str(model), str(tmp / f"{name}.bin"), "4"], clean_env({}, 2304),
+            [tmp / f"{name}.bin"])
     return res
 
 

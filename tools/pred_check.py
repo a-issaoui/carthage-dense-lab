@@ -16,6 +16,8 @@ A predictions file is a JSON list. Each row:
                                               decode rate of A / B (w2: the batch's decode_agg for n requests)
     {"kind": "delta_upper", "file": LOG}      the largest upper CI bound in a long_nll delta log (one line per corpus)
     {"kind": "regex", "file": F, "re": R}     the first group of the first match, as a float
+    {"kind": "pytest", "file": F, "field": W} one count ("failed", "passed", "error"...) from pytest's last summary line;
+                                              pytest omits a zero count, so an absent one is 0 (N5 E33)
     {"kind": "json", "file": F, "key": K}     a number in a JSON file (K: dotted path), e.g. tools/token_split.py's
   drill      optional: the next trace level to run when this row misses (N5 D11: a miss drills down one level, e.g.
              "nsys: tools/profile_decode.py MODEL --tool nsys --mode decodeprof --context N" or "ncu: ..."); printed
@@ -31,6 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TOL = 0.15
+SUMMARY = re.compile(r"^=*\s*((\d+ \w+(, )?)+|no tests ran) in [\d.]+s\b")  # pytest's final line, with or without -q
 
 
 def _wlong(run, field, kind="wlong", n=None):
@@ -69,6 +72,12 @@ def measure(m):
         if not g:
             raise ValueError(f"no match for {m['re']!r}")
         return float(g.group(1))
+    if kind == "pytest":  # N5 E33: "190 passed in 69.85s" carries no "0 failed", so a regex cannot measure a zero
+        lines = [s for s in (ROOT / m["file"]).read_text().splitlines() if SUMMARY.match(s)]
+        if not lines:
+            raise ValueError("no pytest summary line")
+        counts = {w.rstrip("s"): int(n) for n, w in re.findall(r"(\d+) (\w+)", lines[-1].split(" in ")[0])}
+        return float(counts.get(m["field"].rstrip("s"), 0))
     raise ValueError(f"unknown measure kind {kind!r}")
 
 

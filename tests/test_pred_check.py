@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import pred_check  # noqa: E402
@@ -47,6 +49,16 @@ def test_measures_wlong_and_every_corpus(tmp_path):
     assert pred_check.measure({"kind": "delta_upper", "file": str(log)}) == 0.00427  # the worst corpus, not the last
     (tmp_path / "s.json").write_text(json.dumps({"nonattn_ms": 5.9, "kernels": {"k": {"cv": 0.01}}}))
     assert pred_check.measure({"kind": "json", "file": str(tmp_path / "s.json"), "key": "kernels.k.cv"}) == 0.01
+    py = tmp_path / "py.log"  # E33: pytest omits a zero count; the last summary line wins; no summary is unmeasured
+    py.write_text("....                [100%]\n190 passed in 69.85s (0:01:09)\n")
+    assert pred_check.measure({"kind": "pytest", "file": str(py), "field": "failed"}) == 0
+    assert pred_check.measure({"kind": "pytest", "file": str(py), "field": "passed"}) == 190
+    py.write_text("== 9 passed in 1.0s ==\n==== 2 failed, 187 passed, 3 errors, 1 warning in 70.10s ====\n")
+    assert pred_check.measure({"kind": "pytest", "file": str(py), "field": "failed"}) == 2
+    assert pred_check.measure({"kind": "pytest", "file": str(py), "field": "errors"}) == 3
+    py.write_text("....F               [ 75%]\n")
+    with pytest.raises(ValueError):
+        pred_check.measure({"kind": "pytest", "file": str(py), "field": "failed"})
 
 
 def test_a_miss_or_a_lost_measurement_fails_the_queue(tmp_path):

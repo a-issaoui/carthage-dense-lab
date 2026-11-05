@@ -1,0 +1,29 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| fast tests: dispatch, DT1R rows, CS2, lock signals (failed) | [exact] D18b byte_identical, G153 | 0 | 0 | +0.0% | OK |
+| test_dt1_ref: DT1 vs fp64 reference (failing cases) | [exact] D18b byte_identical | 0 | 0 | +0.0% | OK |
+| test_dt1_ref: DT1R rows vs one-row DT1 (differing rows) | [exact] D18b byte_identical | 0 | 0 | +0.0% | OK |
+| release gate r2: checks run (28 + 6 shipped rows) | [exact] G152: 2 models x tfscore / llscore / detcheck | 34 | 34 | +0.0% | OK |
+| negative control: check r1, shipped rows differing | [calc] r1 predates PA2 prefill and DT1F: all 6 shipped rows | 6 | 6 | +0.0% | OK |
+| negative control: check r1, other rows differing | [exact] r1 passed queue 20 on the old rows | 0 | 0 | +0.0% | OK |
+| decodebench 128 1.5b: D18b / r2 (paired median) | [calc] D18b H1 (DT1 short class in the 32 KB split) up to D18's residual; H0 (64 KB already) 1.000 | 0.999-1.008 | 0.9984 | -0.1% | OK |
+| decodebench 128 1.5b: lower CI95 bound (ROADMAP rule 9 against r2) | ROADMAP rule 9 | >= 0.99 | 0.9981 | - | OK |
+| decodebench 128 1.5b: upper CI95 bound (D18b kept only without a regression beyond 0.1%) | D18b retention rule (FIXES D18b, written before the run) | >= 0.999 | 0.9985 | - | MODEL BUG |
+| decodebench 128 3b: D18b / r2 (paired median) | [calc] D18b H1 (DT1 short class in the 32 KB split) up to D18's residual; H0 (64 KB already) 1.000 | 0.999-1.003 | 0.9994 | +0.0% | OK |
+| decodebench 128 3b: lower CI95 bound (ROADMAP rule 9 against r2) | ROADMAP rule 9 | >= 0.99 | 0.9992 | - | OK |
+| decodebench 128 3b: upper CI95 bound (D18b kept only without a regression beyond 0.1%) | D18b retention rule (FIXES D18b, written before the run) | >= 0.999 | 0.9997 | - | OK |
+| decodebench 1024 1.5b: D18b / r2 (paired median) | [calc] long class: whole-group DT1 needs the 64 KB split anyway | 0.999-1.001 | 1 | +0.0% | OK |
+| decodebench 1024 1.5b: lower CI95 bound (ROADMAP rule 9 against r2) | ROADMAP rule 9 | >= 0.99 | 1 | - | OK |
+| decodebench 1024 1.5b: upper CI95 bound (D18b kept only without a regression beyond 0.1%) | D18b retention rule (FIXES D18b, written before the run) | >= 0.999 | 1 | - | OK |
+| decodebench 1024 3b: D18b / r2 (paired median) | [calc] long class: whole-group DT1 needs the 64 KB split anyway | 0.999-1.001 | 0.9999 | +0.0% | OK |
+| decodebench 1024 3b: lower CI95 bound (ROADMAP rule 9 against r2) | ROADMAP rule 9 | >= 0.99 | 0.9998 | - | OK |
+| decodebench 1024 3b: upper CI95 bound (D18b kept only without a regression beyond 0.1%) | D18b retention rule (FIXES D18b, written before the run) | >= 0.999 | 1 | - | OK |
+| decodebench 4096 1.5b: D18b / r2 (paired median) | [calc] long class: 64 KB forced | 0.999-1.001 | 1 | +0.0% | OK |
+| decodebench 4096 1.5b: lower CI95 bound (ROADMAP rule 9 against r2) | ROADMAP rule 9 | >= 0.99 | 0.9999 | - | OK |
+| decodebench 4096 1.5b: upper CI95 bound (D18b kept only without a regression beyond 0.1%) | D18b retention rule (FIXES D18b, written before the run) | >= 0.999 | 1 | - | OK |
+| decodebench 4096 3b: D18b / r2 (paired median) | [calc] long class: 64 KB forced | 0.999-1.001 | 0.9999 | +0.0% | OK |
+| decodebench 4096 3b: lower CI95 bound (ROADMAP rule 9 against r2) | ROADMAP rule 9 | >= 0.99 | 0.9999 | - | OK |
+| decodebench 4096 3b: upper CI95 bound (D18b kept only without a regression beyond 0.1%) | D18b retention rule (FIXES D18b, written before the run) | >= 0.999 | 1 | - | OK |
+| full suite: failed | merge gate [exact] | 0 | 0 | +0.0% | OK |
+
+24 / 25 OK, 1 to explain (MODEL BUG or UNMEASURED)
