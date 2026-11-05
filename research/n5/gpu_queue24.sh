@@ -32,6 +32,10 @@ BINS="build/carthage-native build/libcarthage_dense.so build/libcarthage_bpts.so
 for b in $BINS; do o=$(python3 tools/src_stamp.py check "$b" 2>&1) || { echo "   REFUSED: $b: $o" >> $LOG; exit 1; }; done
 dry=$(make -n build/test_dt1_ref 2>&1) || { echo "   REFUSED: make -n build/test_dt1_ref failed (staleness unknown)" >> $LOG; exit 1; }
 ! grep -q "native/test_dt1_ref.cu" <<< "$dry" || { echo "   REFUSED: build/test_dt1_ref is older than its sources" >> $LOG; exit 1; }
+# Codex q24 #3 (E40): the models are untracked; their hashes are the ones queues 14 / 16 recorded (profiles/q1[46]/*.metadata.json)
+for mh in "qwen2.5-1.5b-m0 c47d715f400de097cdd9ca09246b35d9487ae57f9f7482d0f3d6bb89db58e452" "qwen2.5-3b-m0 f88968c80997db104dbe70f19d03600a83bf1a470b78d85287bf1d6bbac12dfc"; do
+  set -- $mh; [ "$(sha256sum $M/$1.cbin | cut -d' ' -f1)" = "$2" ] || { echo "   REFUSED: $M/$1.cbin is not the measured model ($2)" >> $LOG; exit 1; }
+done
 o=$(python3 tools/release_gate.py kernels r2 2>&1) || { echo "   REFUSED: the kernels differ from r2's: $(echo "$o" | head -3)" >> $LOG; exit 1; }
 for i in $(seq 240); do  # G39: a foreign GPU process invalidates timing: wait up to 2 h
   f=$(timeout 60 python3 -c "import sys; sys.path.insert(0, 'tools'); import gpu_probe; print(' '.join(map(str, gpu_probe.compute_pids())))") ||
@@ -39,7 +43,7 @@ for i in $(seq 240); do  # G39: a foreign GPU process invalidates timing: wait u
   [ -z "$f" ] && break; [ $i -eq 1 ] && echo "   waiting for foreign GPU processes: $f" >> $LOG; sleep 30
 done
 [ -z "$f" ] || { echo "   REFUSED: foreign GPU processes after 2 h: $f" >> $LOG; exit 1; }
-echo "   preflight OK: exact commit, queue_lint clean, $(echo $BINS | wc -w) stamps match, SASS = r2's, GPU idle" >> $LOG
+echo "   preflight OK: clean tree at $(git rev-parse --short HEAD) (Codex q24 #2: the stamps carry the commit), queue_lint clean, models pinned, $(echo $BINS | wc -w) stamps match, SASS = r2's, GPU idle" >> $LOG
 
 idle() {  # G153: a killed step's orphan must not overlap the next one; a hung or failed probe counts as busy
   local i f
@@ -59,7 +63,7 @@ for r in no_instruction long_scoreboard short_scoreboard barrier wait math_pipe_
   MET="$MET,${S}_${r}_per_issue_active.ratio"
 done
 stalls() {  # $1 model: DT1 (def) and kv1 (dt1f0) rows and the DT1 / kv1 ratios; units through launch_histogram.SCALE (E39)
-  python3 - "$1" <<'EOF'
+  python3 - "$1" "$MET" <<'EOF'
 import csv, json, sys
 sys.path.insert(0, "tools")
 from launch_histogram import SCALE, _num
@@ -82,11 +86,13 @@ for v, k in (("def", "decode_tiled_quant_kernel"), ("dt1f0", "kv1_quant")):
         short = name.replace("smsp__average_warps_issue_stalled_", "stall_").replace("_per_issue_active.ratio", "")
         row[short] = round(x, 4)
         row["calls"] = int(r["Invocations"])
-    if not row:
-        sys.exit(f"{m}: no {k} in the {v} report")
+    want = {n.replace("smsp__average_warps_issue_stalled_", "stall_").replace("_per_issue_active.ratio", "") for n in sys.argv[2].split(",")}
+    if want - set(row):  # Codex q24 #1: a missing metric fails the step, never a silently shorter JSON
+        sys.exit(f"{m} {v}: {k} lacks {sorted(want - set(row))}")
     out["dt1" if v == "def" else "kv1"] = row
-out["ratio_dt1_over_kv1"] = {k: round(out["dt1"][k] / out["kv1"][k], 3) for k in out["dt1"]
-                             if k != "calls" and k in out["kv1"] and out["kv1"][k]}
+# a zero kv1 term has no ratio: null, so pred_check reports it UNMEASURED rather than reading a made-up number
+out["ratio_dt1_over_kv1"] = {k: (round(out["dt1"][k] / out["kv1"][k], 3) if out["kv1"][k] else None)
+                             for k in sorted(out["dt1"]) if k != "calls"}
 json.dump(out, open(f"research/n5/results/q24/d18c_{m}.json", "w"), indent=1)
 top = sorted(((k, v) for k, v in out["dt1"].items() if k.startswith("stall_")), key=lambda kv: -kv[1])[:4]
 print(f"D18c {m}: DT1 {out['dt1'].get('gpu__time_duration.sum')} us vs kv1 {out['kv1'].get('gpu__time_duration.sum')} us; "
@@ -121,6 +127,7 @@ done
 unset VRAM_KILL_MB
 
 step "full suite" suite.log $L timeout "$(T "full suite")" python3 tools/run_suite.py $R/suite
+idle || busy  # Codex q24 #4
 step "predicted vs measured: queue 24" pred_check_q24.log python3 tools/pred_check.py research/n5/predictions/q24.json
 grep -hE "MODEL BUG|UNMEASURED" $R/pred_check_q24.log | sed 's/^/   /' >> $LOG
 stamp "queue 24 done (rc $st)"; exit $st
