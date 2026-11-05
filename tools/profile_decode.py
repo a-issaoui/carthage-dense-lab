@@ -78,6 +78,8 @@ def main() -> None:
     ap.add_argument("--section", action="append", default=[],
                     help="NCU section identifier to add; repeat for multiple sections")
     ap.add_argument("--metrics", help="NCU comma-separated explicit metrics to add to the selected set")
+    ap.add_argument("--exe", type=Path, default=Path("build/carthage-native"),
+                    help="the binary profiled, relative to the repository (N5 D18d: build/carthage-native-probe)")
     args = ap.parse_args()
     unlocked = ensure_locked("profile_decode")
     if not 1 <= args.rows <= 16:
@@ -92,7 +94,9 @@ def main() -> None:
         ap.error("--launch-skip/--launch-count/--metrics/--section apply only to --tool ncu")
 
     model = (ROOT / args.model).resolve() if not args.model.is_absolute() else args.model.resolve()
-    exe = ROOT / "build/carthage-native"
+    exe = args.exe if args.exe.is_absolute() else ROOT / args.exe
+    if not exe.is_file():
+        ap.error(f"--exe {exe} does not exist")
     out = ROOT / "profiles" / args.name
     out.parent.mkdir(parents=True, exist_ok=True)
     # profile exactly the launch configuration that is benchmarked (accepted flags of a known artifact)
