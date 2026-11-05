@@ -110,6 +110,7 @@ forensic tracing, dumps or diagnostics; synchronizes, never for timing
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
 | `CARTHAGE_CHECK_INDICES` | `0` | 1 = the legacy carthage_dp4a / carthage_qlinear bindings range-check device index tensors (slot, pos, token ids, block table) with a device sync per call; the engine owns these values | `kernels/carthage_dp4a_ops.cpp`, `kernels/carthage_qlinear_ops.cpp` |
+| `CARTHAGE_DT1_PROBE_OUT` | `dt1_probe.csv` | N5 D18d: build/carthage-native-probe decodeprof writes the DT1 per-block phase timeline (CSV) here; read only by the probe build (CARTHAGE_DT1_PROBE), never by a shipped binary | `native/carthage_native.cpp` |
 | `CARTHAGE_GATE_DIGEST` | `0` | logits digest records in session / llscore output | `native/digest.h` |
 | `CARTHAGE_MOE_PROF` | `` | MoE timing breakdown (adds synchronization) | `native/carthage_native.cpp`, `native/engine_load.cu` |
 | `CARTHAGE_PASS_DETAIL` | `` | batchprof per-pass detail | `native/carthage_native.cpp` |
