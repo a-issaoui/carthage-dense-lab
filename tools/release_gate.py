@@ -26,6 +26,7 @@ then pass the quality gates (docs/GATES.md) instead, which this tool does not ru
     python3 tools/release_gate.py freeze TAG                  # releases/TAG/ (local, not committed) + reports/release/TAG.json
     python3 tools/measuring_lock.py run -- python3 tools/release_gate.py check TAG [--sanitize]
     python3 tools/release_gate.py kernels [TAG]               # build/'s kernels vs the release (rc 1 if any differ)
+    python3 tools/release_gate.py same-build [TAG]            # build/'s files vs the release up to rebuild noise (E25)
     python3 tools/measuring_lock.py run -- python3 tools/release_gate.py sanitize [--tool T ...]   # `make sanitize`
 
 A freeze and every PASS append the build's kernel digests to reports/release/gated.json; `gated()` is what the
@@ -179,6 +180,70 @@ def release(tag):
         if sha(d / b) != man["files"][b]:
             raise SystemExit(f"{d / b} does not match its manifest: the frozen release was modified")
     return d, man
+
+
+TMPXFT = re.compile(rb"tmpxft_[0-9a-f]{8}_[0-9a-f]{8}")
+SRC_NAME = re.compile(rb"[\w./+-]+\.(?:cu|cuh|h|hpp|cpp|cc|c)\x00")
+
+
+def _uleb(b, i):
+    """(value, next index) of the ULEB128 at b[i], or (None, i) if it does not end within 9 bytes."""
+    v = 0
+    for n in range(9):
+        if i + n >= len(b):
+            break
+        v |= (b[i + n] & 0x7F) << (7 * n)
+        if not b[i + n] & 0x80:
+            return v, i + n + 1
+    return None, i
+
+
+def build_noise(data, build_id=None):
+    """[(start, end)] of the bytes a rebuild of unchanged sources changes (N5 E25, measured 2026-11-05 on r2's
+    sources): the GNU build id, nvcc's tmpxft_<pid>_<n> temp names, and each source file's modification time in a line
+    table (name\\0, ULEB128 directory, ULEB128 mtime: kept only when the value is a plausible Unix time)."""
+    out = [(m.start(), m.end()) for m in TMPXFT.finditer(data)]
+    if build_id and (i := data.find(build_id)) >= 0:
+        out.append((i, i + len(build_id)))
+    for m in SRC_NAME.finditer(data):
+        d, j = _uleb(data, m.end())
+        t, k = _uleb(data, j) if d is not None else (None, j)
+        if t is not None and 10 ** 9 <= t < 2 ** 32:
+            out.append((j, k))
+    return out
+
+
+def outside_noise(x, y, id_x=None, id_y=None):
+    """Byte offsets where x and y differ outside both files' build_noise ([-1] when the sizes differ)."""
+    if len(x) != len(y):
+        return [-1]
+    allowed = sorted(build_noise(x, id_x) + build_noise(y, id_y))
+    starts = [s for s, _ in allowed]
+    import bisect
+    bad, step = [], 1 << 16
+    for c in range(0, len(x), step):
+        if x[c:c + step] == y[c:c + step]:
+            continue
+        for i in range(c, min(c + step, len(x))):
+            if x[i] != y[i]:
+                k = bisect.bisect_right(starts, i) - 1
+                if not any(s <= i < e for s, e in allowed[max(0, k - 8):k + 1]):
+                    bad.append(i)
+    return bad
+
+
+def _build_id(path):
+    r = subprocess.run(["readelf", "-n", "-W", str(path)], capture_output=True, text=True)
+    m = re.search(r"Build ID: ([0-9a-f]+)", r.stdout)
+    return bytes.fromhex(m.group(1)) if m else None
+
+
+def same_build(a, b):
+    """'' when a and b are builds of the same sources (they differ in build_noise only), else what differs."""
+    bad = outside_noise(a.read_bytes(), b.read_bytes(), _build_id(a), _build_id(b))
+    if bad == [-1]:
+        return f"sizes differ ({a.stat().st_size} vs {b.stat().st_size} bytes)"
+    return f"{len(bad)} bytes differ outside the build noise, first at {', '.join(hex(i) for i in bad[:5])}" if bad else ""
 
 
 def kernels_digest(hashes):
@@ -384,6 +449,9 @@ def main():
     p.add_argument("--sanitize", action="store_true")
     p.add_argument("--candidate", type=Path, default=ROOT / "build", help="directory holding the candidate's binaries")
     sub.add_parser("kernels").add_argument("tag", nargs="?")
+    p = sub.add_parser("same-build", help="N5 E25: build/'s files equal the release's up to rebuild noise (rc 1 if not)")
+    p.add_argument("tag", nargs="?")
+    p.add_argument("--candidate", type=Path, default=ROOT / "build", help="directory holding the candidate's binaries")
     p = sub.add_parser("sanitize", help="Compute Sanitizer on build/carthage-native alone (no release needed)")
     p.add_argument("--tool", action="append", choices=SANITIZERS, help="repeatable; default: all four")
     a = ap.parse_args()
@@ -395,6 +463,13 @@ def main():
         kd = [f"{b}: {line}" for b in BINS for line in kernel_diff(man["kernels"][b], sass_hashes(ROOT / "build" / b))]
         print("\n".join(kd) or "kernels: MATCH")
         return 1 if kd else 0
+    if a.cmd == "same-build":
+        tag = a.tag or latest_tag()
+        d, _ = release(tag)
+        res = {b: same_build(d / b, a.candidate.resolve() / b) for b in BINS}
+        for b, why in res.items():
+            print(f"{b}: {'SAME BUILD as ' + tag if not why else 'DIFFERENT from ' + tag + ': ' + why}")
+        return 1 if any(res.values()) else 0
     if not os.environ.get("CARTHAGE_GPU_LOCK_HELD"):
         raise SystemExit("run under the measuring lock: python3 tools/measuring_lock.py run -- ...")
     if a.cmd == "sanitize":

@@ -214,3 +214,32 @@ def test_outputs_gate_the_shipped_qwen25_path_across_1024(tmp_path, monkeypatch)
     rows = (tmp_path / "shipped_rows.txt").read_text().splitlines()
     assert [len(r.split(" | ")[0].split()) for r in rows] == [516, 1020]
     assert all(len(r.split(" | ")[1].split()) == 8 for r in rows)
+
+
+def _uleb128(v):
+    out = bytearray()
+    while True:
+        b, v = v & 0x7F, v >> 7
+        out.append(b | (0x80 if v else 0))
+        if not v:
+            return bytes(out)
+
+
+def _image(pid, mtime, build_id, code=b"\x90" * 64):
+    """A stand-in for a build: code, nvcc's temp name, a line-table file entry, the build id (N5 E25's noise)."""
+    return (code + b"tmpxft_%08x_00000000-6_engine_load.cudafe1.cpp\x00" % pid
+            + b"carthage_decode_tiled.cu\x00\x01" + _uleb128(mtime) + _uleb128(4096) + build_id + code)
+
+
+def test_same_sources_rebuilt_differ_only_in_build_noise():
+    """N5 E25: a rebuild changes the build id, the tmpxft names and the source mtimes, and nothing else may differ."""
+    a, b = _image(0x16A5DE, 1762300000, b"\x11" * 20), _image(0x1A65FF, 1762310000, b"\x22" * 20)
+    assert rg.outside_noise(a, b, b"\x11" * 20, b"\x22" * 20) == []
+    flipped = bytearray(b)
+    flipped[3] ^= 1  # a code byte
+    assert rg.outside_noise(a, bytes(flipped), b"\x11" * 20, b"\x22" * 20) == [3]
+    assert rg.outside_noise(a, b + b"\x00") == [-1]  # another size: never the same build
+    # without the build ids the id bytes are not noise; a source length (not a time) is not noise either
+    assert rg.outside_noise(a, b)
+    c = _image(0x16A5DE, 1762300000, b"\x11" * 20).replace(_uleb128(4096), _uleb128(4097))
+    assert rg.outside_noise(a, c, b"\x11" * 20, b"\x11" * 20)

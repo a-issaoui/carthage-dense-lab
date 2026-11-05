@@ -12,7 +12,7 @@ Classes (renames count at both ends, deletions at their old path):
   tools   other tools/, scripts/, bench/, research/ code, tests/ and native/test_*: the tests that name the module
   engine  kernels/, native/ (not native/test_*), runtime/, serving/, Makefile: --tier is required, because a diff
           cannot show its own numerics (the tier is the author's claim, its gate the proof)
-Tiers (CLAUDE.md, docs/GATES.md): byte_identical = release gate r1 + the touched area's tests; reassociation adds the
+Tiers (CLAUDE.md, docs/GATES.md): byte_identical = release gate against the newest frozen release (E35) + the touched area's tests; reassociation adds the
 long-context NLL and GSM8K set C arms and the speed cells; precision adds the LM NLL A / B and the needle gates.
 --merge adds the full suite (CLAUDE.md: once, on the exact tree, before a merge) and EC1 when the server changed.
 The register lint runs whenever research/n5/FIXES.md changes; the dispatch tests whenever the engine or
@@ -81,6 +81,19 @@ def _overlap(a, b, n=MIN_ANCHOR):
     return len(short) >= n and any(short[i:i + n] in other for i in range(len(short) - n + 1))
 
 
+def newest_release(head="HEAD"):
+    """N5 E35: the release a byte_identical change is checked against, the newest frozen one as committed at HEAD
+    (reports/release/TAG.json, by its 'frozen' time), so the plan names r2 once r2 exists, not r1 by habit."""
+    names = git("ls-tree", "--name-only", f"{head}:reports/release").split()
+    frozen = {}
+    for n in names:
+        if re.fullmatch(r"r\d+\.json", n):
+            frozen[n[:-5]] = json.loads(git("show", f"{head}:reports/release/{n}"))["frozen"]
+    if not frozen:
+        raise ValueError(f"no frozen release committed at {head} (reports/release/rN.json): freeze one first")
+    return max(frozen, key=lambda k: frozen[k])
+
+
 def dispatch_entries(files, lines, head="HEAD"):
     """The dispatch.json entries (read at HEAD) the change touches: their kernel launcher's file (kernels/) changed, a
     changed line shares MIN_ANCHOR characters with one of their anchors, or an anchor's file changed with no readable
@@ -140,7 +153,7 @@ def plan(files, tier=None, merge=False, lines=None, head="HEAD"):
         names |= {re.split(r"[ <(]", str(e.get("launcher", "")).split(" ", 1)[-1])[0] for e in es}
         names |= {re.split(r"[ <(]", str(e.get("kernel", "")))[0] for e in es}
         recorded = sorted({e.get("numerics") for e in es if e.get("numerics")})
-        gates.append(("release gate r1 --sanitize", f"engine, {tier}; touched entries record {recorded or 'none'}"))
+        gates.append((f"release gate {newest_release(head)} --sanitize", f"engine, {tier}; touched entries record {recorded or 'none'}"))
         gates.append((f"area tests: {' '.join(tests_naming(names, head)) or '(none found)'}",
                       f"entries {', '.join(sorted(e['id'] for e in es)) or 'none'}"))
         if TIERS.index(tier) >= 1:
