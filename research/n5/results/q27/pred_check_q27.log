@@ -1,0 +1,10 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| nsys 1.5b shipped, the table: DT1 ms per token | [measured] queue 23's nsys (10.75 us x 28 layers) | 0.301 | 0.2455 ms | -18.4% | MODEL BUG |
+| nsys 1.5b shipped, GB 1: DT1 ms per token | [measured] queue 23's nsys (13.50 us x 28) | 0.378 | 0.2802 ms | -25.9% | MODEL BUG |
+| nsys 1.5b shipped: GB 1 - table, DT1 ms per token | [calc] queue 23: (13.50 - 10.75) us x 28; decodebench q26 agrees (x0.9869 of 5.86 ms) | 0.077 | 0.03467 ms | -55.0% | MODEL BUG |
+| nsys 1.5b probe build: GB 1 - table, DT1 ms per token (H-outside) | [hypothesis] FIXES D18d: H-outside >= 2 us x 28 = 0.056 ms; H-perturb (the probe hides it) <= 1 us x 28 = 0.028 ms | >= 0.056 | 0.02577 ms | - | MODEL BUG |
+| full suite: failed | merge gate [exact] | 0 | 0 | +0.0% | OK |
+| full suite: error | merge gate [exact] | 0 | 0 | +0.0% | OK |
+
+2 / 6 OK, 4 to explain (MODEL BUG or UNMEASURED)

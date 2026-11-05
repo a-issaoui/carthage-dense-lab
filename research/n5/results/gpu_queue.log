@@ -1161,3 +1161,31 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
 == 2026-11-05 22:24:21 queue 26 done (rc 1) | git 4d1d616 2 tracked changes | load 2.53 2.49 2.28 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d94a022f5335 
 == 2026-11-05 22:40:12 preflight | git 6de1e2f 0 tracked changes | load 1.05 1.08 1.60 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d94a022f5335 
    REFUSED: build/test_dt1_ref is older than its sources
+== 2026-11-05 22:45:52 preflight | git 21c7340 0 tracked changes | load 0.86 1.21 1.52 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   preflight OK: clean tree at 21c7340, queue_lint clean, shared lock, models pinned (qwen2.5-1.5b-m0), 5 stamps match, kernels: r2, GPU idle
+== 2026-11-05 22:46:24 nsys D18d 1.5b ship GB table 128 | git 21c7340 1 tracked changes | load 0.88 1.17 1.49 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q27/1.5b_ship_gbtable.nsys-rep
+== 2026-11-05 22:46:32 split 1.5b ship GB table | git 21c7340 1 tracked changes | load 0.89 1.17 1.49 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0     0.0019 ms  x  1.0  cv  3.18%  argmax_final_kernel
+== 2026-11-05 22:46:32 nsys D18d 1.5b ship GB 1 128 | git 21c7340 1 tracked changes | load 0.89 1.17 1.49 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q27/1.5b_ship_gb1.nsys-rep
+== 2026-11-05 22:46:39 split 1.5b ship GB 1 | git 21c7340 1 tracked changes | load 0.90 1.16 1.48 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0     0.0019 ms  x  1.0  cv  3.26%  argmax_final_kernel
+== 2026-11-05 22:46:40 nsys D18d 1.5b probe GB table 128 | git 21c7340 1 tracked changes | load 0.90 1.16 1.48 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q27/1.5b_probe_gbtable.nsys-rep
+== 2026-11-05 22:46:47 split 1.5b probe GB table | git 21c7340 1 tracked changes | load 0.91 1.16 1.48 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0     0.0019 ms  x  1.0  cv  2.95%  argmax_final_kernel
+== 2026-11-05 22:46:48 nsys D18d 1.5b probe GB 1 128 | git 21c7340 1 tracked changes | load 0.91 1.16 1.48 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q27/1.5b_probe_gb1.nsys-rep
+== 2026-11-05 22:46:55 split 1.5b probe GB 1 | git 21c7340 1 tracked changes | load 1.01 1.17 1.48 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0     0.0019 ms  x  1.0  cv  3.05%  argmax_final_kernel
+== 2026-11-05 22:46:55 full suite | git 21c7340 1 tracked changes | load 1.01 1.17 1.48 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 SUITE: {'passed': 1541, 'failed': 0, 'error': 0, 'skipped': 7} - 0 file(s) with failures / errors / kills: []
+== 2026-11-05 23:40:30 predicted vs measured: queue 27 | git 21c7340 1 tracked changes | load 4.20 3.63 2.87 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=1 2 / 6 OK, 4 to explain (MODEL BUG or UNMEASURED)
+   | nsys 1.5b shipped, the table: DT1 ms per token | [measured] queue 23's nsys (10.75 us x 28 layers) | 0.301 | 0.2455 ms | -18.4% | MODEL BUG |
+   | nsys 1.5b shipped, GB 1: DT1 ms per token | [measured] queue 23's nsys (13.50 us x 28) | 0.378 | 0.2802 ms | -25.9% | MODEL BUG |
+   | nsys 1.5b shipped: GB 1 - table, DT1 ms per token | [calc] queue 23: (13.50 - 10.75) us x 28; decodebench q26 agrees (x0.9869 of 5.86 ms) | 0.077 | 0.03467 ms | -55.0% | MODEL BUG |
+   | nsys 1.5b probe build: GB 1 - table, DT1 ms per token (H-outside) | [hypothesis] FIXES D18d: H-outside >= 2 us x 28 = 0.056 ms; H-perturb (the probe hides it) <= 1 us x 28 = 0.028 ms | >= 0.056 | 0.02577 ms | - | MODEL BUG |
+   2 / 6 OK, 4 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-05 23:40:31 queue 27 done (rc 1) | git 21c7340 1 tracked changes | load 4.20 3.63 2.87 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
