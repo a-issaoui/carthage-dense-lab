@@ -794,3 +794,34 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
    | fast tests: dispatch table / kernels + CS2 (failed) | [exact] B6 | 0 | - | - | UNMEASURED (no match for '(\\d+) failed') |
    1 / 2 OK, 1 to explain (MODEL BUG or UNMEASURED)
 == 2026-11-05 05:27:08 queue 20 done (rc 1) | git c4d21fe 2 tracked changes | load 1.94 2.24 2.17 | build/carthage-native=89622143976d build/libcarthage_dense.so=618fb9dfa0db build/libcarthage_bpts.so=ea669a59ebda build/carthage-server=66e55399c771 build/test_dt1_ref=147a3093a4a1 
+== 2026-11-05 06:12:53 preflight | git 7732b5d 0 tracked changes | load 0.64 0.78 1.18 | build/carthage-native=6973901667ce build/libcarthage_dense.so=ae28b7a78e65 build/libcarthage_bpts.so=5f3bb5dc6fe2 build/carthage-server=9fc0e7bf0c68 build/test_dt1_ref=7c9b4105fda9 
+   preflight OK: exact commit, 5 stamps match, r2's binary present, GPU idle
+== 2026-11-05 06:12:55 pytest area: dispatch, DT1R rows, CS2, lock signals | git 7732b5d 1 tracked changes | load 0.64 0.78 1.18 | build/carthage-native=6973901667ce build/libcarthage_dense.so=ae28b7a78e65 build/libcarthage_bpts.so=5f3bb5dc6fe2 build/carthage-server=9fc0e7bf0c68 build/test_dt1_ref=7c9b4105fda9 
+   rc=0 200 passed in 106.13s (0:01:46)
+== 2026-11-05 06:14:44 test_dt1_ref (DT1 vs fp64, GB splits bitwise, DT1R rows; native/test_dt1_ref.cu, gate_plan's area test) | git 7732b5d 1 tracked changes | load 1.07 0.95 1.20 | build/carthage-native=6973901667ce build/libcarthage_dense.so=ae28b7a78e65 build/libcarthage_bpts.so=5f3bb5dc6fe2 build/carthage-server=9fc0e7bf0c68 build/test_dt1_ref=7c9b4105fda9 
+   rc=0 DT1 vs fp64 reference: 0 / 4128 cases outside tolerance (worst dt1 / production error ratio 1.00)
+== 2026-11-05 06:15:00 release gate r2 --sanitize (byte-identical, shipped rows) | git 7732b5d 1 tracked changes | load 1.05 0.96 1.19 | build/carthage-native=6973901667ce build/libcarthage_dense.so=ae28b7a78e65 build/libcarthage_bpts.so=5f3bb5dc6fe2 build/carthage-server=9fc0e7bf0c68 build/test_dt1_ref=7c9b4105fda9 
+   rc=0 -> reports/release/check-r2-7732b5d4971d.json
+== 2026-11-05 06:43:19 negative control: check r1 fails on the shipped rows only (G152) | git 7732b5d 2 tracked changes | load 9.35 9.75 7.79 | build/carthage-native=6973901667ce build/libcarthage_dense.so=ae28b7a78e65 build/libcarthage_bpts.so=5f3bb5dc6fe2 build/carthage-server=9fc0e7bf0c68 build/test_dt1_ref=7c9b4105fda9 
+   rc=0 negative control PASS, failures 0
+== 2026-11-05 06:48:37 EC1 v1 validator (the library was rebuilt) | git 7732b5d 2 tracked changes | load 1.04 3.99 5.80 | build/carthage-native=6973901667ce build/libcarthage_dense.so=ae28b7a78e65 build/libcarthage_bpts.so=5f3bb5dc6fe2 build/carthage-server=9fc0e7bf0c68 build/test_dt1_ref=7c9b4105fda9 
+   rc=0 EC1 v1 VALIDATED: 33b105cf8e5da375 / sm_75 -> results/step5/ec1v1/validated_identity.json
+== 2026-11-05 07:01:02 decodebench 128: r2's binary vs D18b, both models, 10 rounds | git 7732b5d 2 tracked changes | load 1.01 1.30 3.17 | build/carthage-native=6973901667ce build/libcarthage_dense.so=ae28b7a78e65 build/libcarthage_bpts.so=5f3bb5dc6fe2 build/carthage-server=9fc0e7bf0c68 build/test_dt1_ref=7c9b4105fda9 
+   rc=0 paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin d18b/r2: x0.9994 CI95 [0.9992, 0.9997] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin d18b/r2: x0.9984 CI95 [0.9981, 0.9985] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin d18b/r2: x0.9994 CI95 [0.9992, 0.9997] over 10 rounds
+== 2026-11-05 07:09:34 decodebench 1024: r2's binary vs D18b, both models, 10 rounds | git 7732b5d 2 tracked changes | load 2.00 1.50 2.41 | build/carthage-native=6973901667ce build/libcarthage_dense.so=ae28b7a78e65 build/libcarthage_bpts.so=5f3bb5dc6fe2 build/carthage-server=9fc0e7bf0c68 build/test_dt1_ref=7c9b4105fda9 
+   rc=0 paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin d18b/r2: x0.9999 CI95 [0.9998, 1.0002] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin d18b/r2: x1.0001 CI95 [1.0000, 1.0003] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin d18b/r2: x0.9999 CI95 [0.9998, 1.0002] over 10 rounds
+== 2026-11-05 07:20:57 decodebench 4096: r2's binary vs D18b, both models, 10 rounds | git 7732b5d 2 tracked changes | load 1.04 1.10 1.71 | build/carthage-native=6973901667ce build/libcarthage_dense.so=ae28b7a78e65 build/libcarthage_bpts.so=5f3bb5dc6fe2 build/carthage-server=9fc0e7bf0c68 build/test_dt1_ref=7c9b4105fda9 
+   rc=0 paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin d18b/r2: x0.9999 CI95 [0.9999, 1.0001] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin d18b/r2: x1.0000 CI95 [0.9999, 1.0001] over 10 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin d18b/r2: x0.9999 CI95 [0.9999, 1.0001] over 10 rounds
+== 2026-11-05 07:44:07 full suite | git 7732b5d 2 tracked changes | load 0.94 1.02 1.16 | build/carthage-native=6973901667ce build/libcarthage_dense.so=ae28b7a78e65 build/libcarthage_bpts.so=5f3bb5dc6fe2 build/carthage-server=9fc0e7bf0c68 build/test_dt1_ref=7c9b4105fda9 
+   rc=0 SUITE: {'passed': 1507, 'failed': 0, 'error': 0, 'skipped': 6} - 0 file(s) with failures / errors / kills: []
+== 2026-11-05 08:37:03 predicted vs measured: queue 21 | git 7732b5d 2 tracked changes | load 2.47 2.39 2.20 | build/carthage-native=6973901667ce build/libcarthage_dense.so=ae28b7a78e65 build/libcarthage_bpts.so=5f3bb5dc6fe2 build/carthage-server=9fc0e7bf0c68 build/test_dt1_ref=7c9b4105fda9 
+   rc=1 24 / 25 OK, 1 to explain (MODEL BUG or UNMEASURED)
+   | decodebench 128 1.5b: upper CI95 bound (D18b kept only without a regression beyond 0.1%) | D18b retention rule (FIXES D18b, written before the run) | >= 0.999 | 0.9985 | - | MODEL BUG |
+   24 / 25 OK, 1 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-05 08:37:03 queue 21 done (rc 1) | git 7732b5d 2 tracked changes | load 2.47 2.39 2.20 | build/carthage-native=6973901667ce build/libcarthage_dense.so=ae28b7a78e65 build/libcarthage_bpts.so=5f3bb5dc6fe2 build/carthage-server=9fc0e7bf0c68 build/test_dt1_ref=7c9b4105fda9 
