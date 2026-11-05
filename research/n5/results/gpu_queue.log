@@ -1189,3 +1189,71 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
    | nsys 1.5b probe build: GB 1 - table, DT1 ms per token (H-outside) | [hypothesis] FIXES D18d: H-outside >= 2 us x 28 = 0.056 ms; H-perturb (the probe hides it) <= 1 us x 28 = 0.028 ms | >= 0.056 | 0.02577 ms | - | MODEL BUG |
    2 / 6 OK, 4 to explain (MODEL BUG or UNMEASURED)
 == 2026-11-05 23:40:31 queue 27 done (rc 1) | git 21c7340 1 tracked changes | load 4.20 3.63 2.87 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+== 2026-11-06 00:03:58 preflight | git 4b0f173 0 tracked changes | load 1.79 1.26 1.49 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   preflight OK: clean tree at 4b0f173, queue_lint clean, shared lock, models pinned (qwen2.5-1.5b-m0 qwen2.5-3b-m0), 5 stamps match, kernels: r2, GPU idle
+== 2026-11-06 00:04:33 release gate r2 --sanitize (the refactored gate, byte-identical) | git 4b0f173 1 tracked changes | load 1.50 1.25 1.48 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 -> reports/release/check-r2-4b0f1734bff8.json
+== 2026-11-06 00:32:46 flags-equal: TRW1, PAIR_SILUFUSE, HEAD_ARGMAX, all three on the shipped Qwen2.5 rows (A15) | git 4b0f173 2 tracked changes | load 8.62 9.51 7.67 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 flags-equal: PASS (every digest equal)
+== 2026-11-06 00:35:52 nsys A15 1.5b def 128 256 tokens | git 4b0f173 2 tracked changes | load 1.34 5.57 6.46 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q28/1.5b_def.nsys-rep
+== 2026-11-06 00:36:02 split 1.5b def | git 4b0f173 2 tracked changes | load 1.29 5.42 6.40 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0     0.0019 ms  x  1.0  cv  3.06%  argmax_final_kernel
+== 2026-11-06 00:36:03 nsys A15 1.5b all 128 256 tokens | git 4b0f173 2 tracked changes | load 1.29 5.42 6.40 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q28/1.5b_all.nsys-rep
+== 2026-11-06 00:36:13 split 1.5b all | git 4b0f173 2 tracked changes | load 1.25 5.28 6.34 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0     0.0047 ms  x  1.0  cv  3.39%  rms_norm_quant_kernel
+== 2026-11-06 00:36:13 A15 dispatch 1.5b: qgemv2_tri_rope_kernel present | git 4b0f173 2 tracked changes | load 1.25 5.28 6.34 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 1
+== 2026-11-06 00:36:14 A15 dispatch 1.5b: qgemv2_pair_silu_quant_kernel present | git 4b0f173 2 tracked changes | load 1.25 5.28 6.34 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 1
+== 2026-11-06 00:36:14 A15 dispatch 1.5b: qgemv2_head_argmax_kernel present | git 4b0f173 2 tracked changes | load 1.25 5.28 6.34 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 1
+== 2026-11-06 00:36:14 A15 dispatch 1.5b: rope_kv_kv1_kernel absent | git 4b0f173 2 tracked changes | load 1.23 5.20 6.31 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 0
+== 2026-11-06 00:36:15 A15 dispatch 1.5b: silu_mul_quant_kernel absent | git 4b0f173 2 tracked changes | load 1.23 5.20 6.31 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 0
+== 2026-11-06 00:36:15 A15 dispatch 1.5b: argmax_partial_kernel absent | git 4b0f173 2 tracked changes | load 1.23 5.20 6.31 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 0
+== 2026-11-06 00:36:15 nsys A15 3b def 128 256 tokens | git 4b0f173 2 tracked changes | load 1.23 5.20 6.31 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q28/3b_def.nsys-rep
+== 2026-11-06 00:36:30 split 3b def | git 4b0f173 2 tracked changes | load 1.18 5.00 6.23 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0     0.0019 ms  x  1.0  cv  2.64%  argmax_final_kernel
+== 2026-11-06 00:36:31 nsys A15 3b all 128 256 tokens | git 4b0f173 2 tracked changes | load 1.18 5.00 6.23 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q28/3b_all.nsys-rep
+== 2026-11-06 00:36:45 split 3b all | git 4b0f173 2 tracked changes | load 1.14 4.80 6.14 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0     0.0047 ms  x  1.0  cv  2.84%  rms_norm_quant_kernel
+== 2026-11-06 00:36:45 A15 dispatch 3b: qgemv2_tri_rope_kernel present | git 4b0f173 2 tracked changes | load 1.14 4.80 6.14 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 1
+== 2026-11-06 00:36:46 A15 dispatch 3b: qgemv2_pair_silu_quant_kernel present | git 4b0f173 2 tracked changes | load 1.14 4.80 6.14 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 1
+== 2026-11-06 00:36:46 A15 dispatch 3b: qgemv2_head_argmax_kernel present | git 4b0f173 2 tracked changes | load 1.14 4.80 6.14 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 1
+== 2026-11-06 00:36:46 A15 dispatch 3b: rope_kv_kv1_kernel absent | git 4b0f173 2 tracked changes | load 1.14 4.80 6.14 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 0
+== 2026-11-06 00:36:46 A15 dispatch 3b: silu_mul_quant_kernel absent | git 4b0f173 2 tracked changes | load 1.14 4.80 6.14 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 0
+== 2026-11-06 00:36:47 A15 dispatch 3b: argmax_partial_kernel absent | git 4b0f173 2 tracked changes | load 1.14 4.80 6.14 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 0
+== 2026-11-06 00:36:47 ncu A17 1.5b plain 128 | git 4b0f173 2 tracked changes | load 1.14 4.80 6.14 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + ncu --import /home/anarchy/Dev/nvidia/profiles/q28/ncu_tri_plain.ncu-rep --page details --print-summary per-kernel --csv
+== 2026-11-06 00:37:06 A17 summary plain | git 4b0f173 2 tracked changes | load 1.23 4.59 6.04 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"tri": {"calls": 28, "gpc__cycles_elapsed.max": 25871.82, "gpu__time_duration.sum": 17.31, "grid": "(36, 1, 1)", "imbalance": 1.031233, "sm__ctas_launched.sum": 36.0, "sm__cycles_active.avg": 21392.5
+== 2026-11-06 00:37:06 ncu A17 1.5b trw1 128 | git 4b0f173 2 tracked changes | load 1.23 4.59 6.04 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + ncu --import /home/anarchy/Dev/nvidia/profiles/q28/ncu_tri_trw1.ncu-rep --page details --print-summary per-kernel --csv
+== 2026-11-06 00:37:25 A17 summary trw1 | git 4b0f173 2 tracked changes | load 1.16 4.35 5.93 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"tri": {"calls": 28, "gpc__cycles_elapsed.max": 28179.0, "gpu__time_duration.sum": 18.83, "grid": "(36, 1, 1)", "imbalance": 1.048875, "sm__ctas_launched.sum": 36.0, "sm__cycles_active.avg": 23379.37
+== 2026-11-06 00:37:25 decodebench 128: default vs TRW1 / PAIR_SILUFUSE / HEAD_ARGMAX / all, both models, 5 rounds (A15) | git 4b0f173 2 tracked changes | load 1.16 4.35 5.93 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 -> /home/anarchy/Dev/nvidia/research/n5/results/q28/decodebench_128.json
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin trw1/def: x1.0045 CI95 [1.0022, 1.0049] over 5 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin pair/def: x0.9891 CI95 [0.9871, 0.9893] over 5 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin head/def: x1.0011 CI95 [0.9988, 1.0012] over 5 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin all/def: x0.9948 CI95 [0.9927, 0.9950] over 5 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin trw1/def: x1.0040 CI95 [1.0033, 1.0051] over 5 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin pair/def: x0.9929 CI95 [0.9926, 0.9934] over 5 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin head/def: x1.0000 CI95 [0.9998, 1.0029] over 5 rounds
+   paired /opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin all/def: x0.9990 CI95 [0.9986, 0.9992] over 5 rounds
+== 2026-11-06 00:48:16 E40 / E44: the report names its models and the device state | git 4b0f173 2 tracked changes | load 1.40 1.55 3.51 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 OK: 2 model(s) pinned, device state recorded
+== 2026-11-06 00:48:16 full suite | git 4b0f173 2 tracked changes | load 1.40 1.55 3.51 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+== 2026-11-06 00:49:17 queue 28 stopped by hand before its suite (user rule 2026-11-06: suites once per merge; this branch's code merges with A18's under one suite) | git 4b0f173

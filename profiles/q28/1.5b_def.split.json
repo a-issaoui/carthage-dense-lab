@@ -1,0 +1,84 @@
+{
+ "context": 128,
+ "tokens": 256,
+ "wall_ms": 5.945335,
+ "attn_ms": 0.30374415234375,
+ "rest_ms": 5.5238042109375,
+ "gap_ms": 0.11778663671875034,
+ "attention_kernels": [
+  "decode_tiled_quant_kernel"
+ ],
+ "kernels": {
+  "add_rms_norm_quant_ilv_kernel": {
+   "ms_per_token": 0.187936546875,
+   "per_token": 56.0,
+   "cv": 0.02081165452653486
+  },
+  "argmax_final_kernel": {
+   "ms_per_token": 0.00194274609375,
+   "per_token": 1.0,
+   "cv": 0.030576002470788077
+  },
+  "argmax_partial_kernel": {
+   "ms_per_token": 0.01014719921875,
+   "per_token": 1.0,
+   "cv": 0.012367943866288237
+  },
+  "decode_tiled_quant_kernel": {
+   "ms_per_token": 0.30374415234375,
+   "per_token": 28.0,
+   "cv": 0.1440081120943953
+  },
+  "embed_w8_kernel": {
+   "ms_per_token": 0.00475998828125,
+   "per_token": 1.0,
+   "cv": 0.03027310924369748
+  },
+  "qgemv2_kernel": {
+   "ms_per_token": 2.29795974609375,
+   "per_token": 57.0,
+   "cv": 0.6355481856784746
+  },
+  "qgemv2_pair_kernel": {
+   "ms_per_token": 2.4711952109375,
+   "per_token": 28.0,
+   "cv": 0.030032745277994946
+  },
+  "qgemv2_tri_kernel": {
+   "ms_per_token": 0.40235200390625,
+   "per_token": 28.0,
+   "cv": 0.0155883560547541
+  },
+  "rms_norm_quant_kernel": {
+   "ms_per_token": 0.0046568359375,
+   "per_token": 1.0,
+   "cv": 0.019799003607627555
+  },
+  "rope_kv_kv1_kernel": {
+   "ms_per_token": 0.06955434765625,
+   "per_token": 28.0,
+   "cv": 0.052695141097379335
+  },
+  "silu_mul_quant_kernel": {
+   "ms_per_token": 0.0732995859375,
+   "per_token": 28.0,
+   "cv": 0.03220261288104515
+  }
+ },
+ "nonattn_ms": 5.64159084765625,
+ "api": {
+  "cuKernelGetName": 2.0,
+  "cuProfilerStart": 0.00390625,
+  "cudaDeviceSynchronize": 0.00390625,
+  "cudaEventRecord": 1.0,
+  "cudaEventSynchronize": 1.0,
+  "cudaGraphLaunch": 1.0,
+  "cudaLaunchKernel": 2.0,
+  "cudaMemcpy2DAsync": 1.0,
+  "cudaMemcpyAsync": 1.0,
+  "cudaStreamSynchronize": 1.0
+ },
+ "alloc_calls": 0,
+ "graph_launches_per_token": 1.0,
+ "attn_us_per_layer": 10.848005440848215
+}
