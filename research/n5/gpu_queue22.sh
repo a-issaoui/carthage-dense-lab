@@ -23,15 +23,16 @@ T() { python3 tools/step_timeout.py "$@" 2>> $R/timeouts.log || echo none; }  # 
 stamp "preflight"
 dirty=$(git status --porcelain --untracked-files=no | awk '{print $NF}' | grep -v -e '^research/[^/]*/results/' -e '^reports/')
 [ -z "$dirty" ] || { echo "   REFUSED: tracked changes outside results / reports: $dirty" >> $LOG; exit 1; }
-for s in build/*.srcstamp; do b=${s%.srcstamp}; o=$(python3 tools/src_stamp.py check "$b" 2>&1) || { echo "   REFUSED: $o" >> $LOG; exit 1; }; done
-[ -z "$(git diff 74946e8 HEAD -- kernels native Makefile)" ] || { echo "   REFUSED: the engine sources differ from r2's (74946e8)" >> $LOG; exit 1; }
+BINS="build/carthage-native build/libcarthage_dense.so build/libcarthage_bpts.so build/carthage-server build/carthage-bpts"  # Codex q22 #3: a missing stamp is a refusal, not a skip (test_dt1_ref has none: not run here)
+for b in $BINS; do o=$(python3 tools/src_stamp.py check "$b" 2>&1) || { echo "   REFUSED: $b: $o" >> $LOG; exit 1; }; done
+git diff --quiet 74946e8 HEAD -- kernels native Makefile || { echo "   REFUSED: the engine sources differ from r2's (74946e8), or git diff failed" >> $LOG; exit 1; }  # Codex q22 #2
 for i in $(seq 240); do  # G39: a foreign GPU process invalidates timing: wait up to 2 h
   f=$(timeout 60 python3 -c "import sys; sys.path.insert(0, 'tools'); import gpu_probe; print(' '.join(map(str, gpu_probe.compute_pids())))") ||
     { echo "   REFUSED: the GPU probe failed or hung (a failed probe is not an idle GPU)" >> $LOG; exit 1; }
   [ -z "$f" ] && break; [ $i -eq 1 ] && echo "   waiting for foreign GPU processes: $f" >> $LOG; sleep 30
 done
 [ -z "$f" ] || { echo "   REFUSED: foreign GPU processes after 2 h: $f" >> $LOG; exit 1; }
-echo "   preflight OK: exact commit, $(ls build/*.srcstamp | wc -l) stamps match, engine sources = 74946e8, GPU idle" >> $LOG
+echo "   preflight OK: exact commit, $(echo $BINS | wc -w) stamps match, engine sources = 74946e8, GPU idle" >> $LOG
 
 idle() {  # G153: a killed step's orphan must not overlap the next one; a hung or failed probe counts as busy
   local i f
@@ -47,22 +48,22 @@ idle() {  # G153: a killed step's orphan must not overlap the next one; a hung o
 configs() {  # $1: the ncu per-kernel details CSV
   python3 - "$1" <<'EOF'
 import collections, csv, sys
-rows = list(csv.DictReader(open(sys.argv[1])))
-names = {r["Metric Name"] for r in rows}  # the raw metric when present: the section's label may use another unit
-want = "launch__shared_mem_config_size" if "launch__shared_mem_config_size" in names else "Shared Memory Configuration Size"
+UNIT = {"byte": 1, "kbyte": 1e3, "kibyte": 1024, "mbyte": 1e6, "mibyte": 1024 ** 2}
+def nbytes(v, u):  # Codex q22 #1: one size under two names or units is one configuration; ncu's Kbyte is 1,000 bytes
+    return round(float(v.replace(",", "")) * UNIT[u.strip().lower()] / 1024)  # whole KiB: 32 KiB = 32.77 Kbyte
 cfg, hit = collections.defaultdict(set), {}
-for r in rows:
+for r in csv.DictReader(open(sys.argv[1])):
     k = r["Kernel Name"][:110]
-    if r["Metric Name"] == want:
-        cfg[k] |= {(r["Minimum"], r["Metric Unit"]), (r["Maximum"], r["Metric Unit"])}
+    if r["Metric Name"] in ("Shared Memory Configuration Size", "launch__shared_mem_config_size"):
+        cfg[k] |= {nbytes(r["Minimum"], r["Metric Unit"]), nbytes(r["Maximum"], r["Metric Unit"])}
     if r["Metric Name"] == "l1tex__t_sector_hit_rate.pct":
         hit[k] = r["Average"]
 if not cfg:
     sys.exit("no shared-memory configuration metric in the report")
 for k in sorted(cfg):
-    print(f"  {k}: config {sorted(cfg[k])}, L1 sector hit {hit.get(k, '-')} %")
+    print(f"  {k}: config {sorted(cfg[k])} KiB, L1 sector hit {hit.get(k, '-')} %")
 sizes = set().union(*cfg.values())
-print(f"distinct shared-memory configurations: {len(sizes)} {sorted(sizes)} over {len(cfg)} kernels")
+print(f"distinct shared-memory configurations: {len(sizes)} {sorted(sizes)} KiB over {len(cfg)} kernels")
 EOF
 }
 for m in 1.5b 3b; do
