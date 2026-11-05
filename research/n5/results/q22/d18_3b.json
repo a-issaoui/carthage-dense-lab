@@ -1,0 +1,37 @@
+{
+ "model": "3b",
+ "layers": 36,
+ "us_per_layer_auto_minus_dt1f0": {
+  "wall_ms": 1.025,
+  "attn_ms": 0.737,
+  "rest_ms": 0.213,
+  "gap_ms": 0.075,
+  "rest_gap_ms": 0.288
+ },
+ "kernels_us_per_layer": {
+  "add_rms_norm_quant_ilv_kernel": 0.003,
+  "argmax_final_kernel": -0.0,
+  "argmax_partial_kernel": -0.0,
+  "decode_attention_kv1_quant_kernel": -11.812,
+  "decode_tiled_quant_kernel": 12.549,
+  "embed_w8_kernel": -0.0,
+  "qgemv2_kernel": 0.175,
+  "qgemv2_pair_kernel": 0.005,
+  "qgemv2_tri_kernel": -0.009,
+  "rms_norm_quant_kernel": -0.001,
+  "rope_kv_kv1_kernel": 0.045,
+  "silu_mul_quant_kernel": -0.005
+ },
+ "wall_ms": [
+  11.307886,
+  11.27099
+ ],
+ "attention_kernels": [
+  [
+   "decode_tiled_quant_kernel"
+  ],
+  [
+   "decode_attention_kv1_quant_kernel"
+  ]
+ ]
+}

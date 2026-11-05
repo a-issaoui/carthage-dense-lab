@@ -1,0 +1,13 @@
+  argmax_final_kernel(const float *, const int *, int *): config [32] KiB, L1 sector hit 0.00 %
+  argmax_partial_kernel(const __half *, int, float *, int *): config [32] KiB, L1 sector hit 31.31 %
+  embed_w8_kernel(const int *, const __half *, const int *, __half *, int, int, int): config [32] KiB, L1 sector hit 14.47 %
+  rope_kv_kv1_kernel(const __half *, const __half *, const __half *, const __half *, const __half *, const long : config [32] KiB, L1 sector hit 44.89 %
+  void <unnamed>::decode_tiled_quant_kernel<4, 0, 0, 1>(const __half *, const void *, const void *, const __half: config [32] KiB, L1 sector hit 9.19 %
+  void add_rms_norm_quant_ilv_kernel<0, 8>(__half *, const __half *, const __half *, __half *, int *, float *, i: config [32] KiB, L1 sector hit 42.07 %
+  void add_rms_norm_quant_ilv_kernel<1, 8>(__half *, const __half *, const __half *, __half *, int *, float *, i: config [32] KiB, L1 sector hit 42.07 %
+  void qgemv2_kernel<4, 1, 2, 0>(const int *, const float *, const int *, const unsigned int *, const __half *, : config [32] KiB, L1 sector hit 7.42 %
+  void qgemv2_pair_kernel<4, 1, 2, 0>(const int *, const float *, const int *, const unsigned int *, const __hal: config [32] KiB, L1 sector hit 7.30 %
+  void qgemv2_tri_kernel<8>(const int *, const float *, const int *, const unsigned int *, const __half *, const: config [32] KiB, L1 sector hit 6.92 %
+  void rms_norm_quant_kernel<1>(const __half *, const __half *, __half *, int *, float *, int *, int, float): config [32] KiB, L1 sector hit 55.29 %
+  void silu_mul_quant_kernel<1>(const __half *, const __half *, __half *, int *, float *, int *, int): config [32] KiB, L1 sector hit 55.31 %
+distinct shared-memory configurations: 1 [32] KiB over 12 kernels
