@@ -35,8 +35,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tools.bench_stats import (carthage_env, device_state, ensure_locked, file_sha256, gpu_telemetry,  # noqa: E402
-                               launch_env, paired_summary)
+from tools.bench_stats import (carthage_env, device_state, ensure_locked, file_sha256,  # noqa: E402
+                               foreign_compute_pids, gpu_telemetry, launch_env, paired_summary)
 
 
 def capture(command: list[str], *, env: dict[str, str] | None = None) -> str:
@@ -193,6 +193,10 @@ def main() -> None:
     for sequence, (model, (variant_name, variant_values)) in enumerate(order):
         command = command_for(model, variant_name)
         child_env = launch_env(model, os.environ, variant_values)
+        if foreign := foreign_compute_pids():  # E44: a row timed beside another GPU process is refused, not recorded
+            metadata["refused"] = {"sequence": sequence, "foreign_compute_pids": foreign}
+            write_checkpoint(args.out, metadata, records)
+            sys.exit(f"refused before row {sequence}: foreign compute process(es) on the GPU: {foreign}")
         telemetry_before = gpu_telemetry()
         raw = capture(command, env=child_env)
         result = json.loads(raw.splitlines()[-1])
