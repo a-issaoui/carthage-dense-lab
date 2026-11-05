@@ -1,0 +1,44 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| fast tests: GB knob, CS2, dispatch, conftest, knobs, gate_plan, release_gate (failed) | [exact] host-only change, byte_identical | 0 | 0 | +0.0% | OK |
+| release gate r2: checks run (28 + 6 shipped rows) | [exact] G152 | 34 | 34 | +0.0% | OK |
+| d18 sweep 1.5b 128: gb1 / def (paired median) | [calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks | 1.003-1.01 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin gb1/def: x([\\d.]+)') |
+| d18 sweep 1.5b 128: gb6 / def (paired median) | [calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks | 0.97-0.995 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin gb6/def: x([\\d.]+)') |
+| d18 sweep 1.5b 128: dt1f0 / def (paired median) | [measured] r2's decodebench (queue 19b) at 128: 1 / 0.9924, 1 / 0.9971; at 512 no prior row [estimate] | 1.006-1.0095 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin dt1f0/def: x([\\d.]+)') |
+| d18 sweep 1.5b 512: gb1 / def (paired median) | [calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks | 0.998-1.006 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin gb1/def: x([\\d.]+)') |
+| d18 sweep 1.5b 512: gb6 / def (paired median) | [calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks | 0.97-0.997 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin gb6/def: x([\\d.]+)') |
+| d18 sweep 1.5b 512: dt1f0 / def (paired median) | [measured] r2's decodebench (queue 19b) at 128: 1 / 0.9924, 1 / 0.9971; at 512 no prior row [estimate] | 0.995-1.005 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin dt1f0/def: x([\\d.]+)') |
+| d18 sweep 3b 128: gb1 / def (paired median) | [calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks | 1-1.004 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-3b-m0\\.cbin gb1/def: x([\\d.]+)') |
+| d18 sweep 3b 128: gb2 / def (paired median) | [calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks | 1-1.003 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-3b-m0\\.cbin gb2/def: x([\\d.]+)') |
+| d18 sweep 3b 128: gb8 / def (paired median) | [calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks | 0.98-0.998 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-3b-m0\\.cbin gb8/def: x([\\d.]+)') |
+| d18 sweep 3b 128: dt1f0 / def (paired median) | [measured] r2's decodebench (queue 19b) at 128: 1 / 0.9924, 1 / 0.9971; at 512 no prior row [estimate] | 1.002-1.004 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-3b-m0\\.cbin dt1f0/def: x([\\d.]+)') |
+| d18 sweep 3b 512: gb1 / def (paired median) | [calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks | 0.995-1.004 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-3b-m0\\.cbin gb1/def: x([\\d.]+)') |
+| d18 sweep 3b 512: gb2 / def (paired median) | [calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks | 0.998-1.003 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-3b-m0\\.cbin gb2/def: x([\\d.]+)') |
+| d18 sweep 3b 512: gb8 / def (paired median) | [calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks | 0.98-0.998 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-3b-m0\\.cbin gb8/def: x([\\d.]+)') |
+| d18 sweep 3b 512: dt1f0 / def (paired median) | [measured] r2's decodebench (queue 19b) at 128: 1 / 0.9924, 1 / 0.9971; at 512 no prior row [estimate] | 0.995-1.005 | - | - | UNMEASURED (no match for 'paired \\S*qwen2\\.5-3b-m0\\.cbin dt1f0/def: x([\\d.]+)') |
+| nsys 1.5b def: attention us per layer | [measured] queue 22 (same kernels) | 10.76 | 10.75 us | -0.1% | OK |
+| nsys 1.5b dt1f0: attention us per layer | [measured] queue 22 (kv1_quant) | 8.99 | 8.981 us | -0.1% | OK |
+| nsys 1.5b gb1: attention us per layer | [hypothesis] D18: GB 1 = kv1_quant's grid -> kv1_quant's time +-15% | 7.64-10.34 | 13.5 us | +30.6% | MODEL BUG |
+| nsys 1.5b gb6: attention us per layer (fewer blocks than the table) | [calc] fewer blocks than the table's GB | >= 10.76 | 18.16 us | - | OK |
+| nsys 3b def: attention us per layer | [measured] queue 22 (same kernels) | 12.55 | 12.56 us | +0.1% | OK |
+| nsys 3b dt1f0: attention us per layer | [measured] queue 22 (kv1_quant) | 11.81 | 11.84 us | +0.3% | OK |
+| nsys 3b gb1: attention us per layer | [hypothesis] D18: GB 1 = kv1_quant's grid -> kv1_quant's time +-15% | 10.04-13.58 | 17.27 us | +27.2% | MODEL BUG |
+| nsys 3b gb8: attention us per layer (fewer blocks than the table) | [calc] fewer blocks than the table's GB | >= 12.55 | 18.43 us | - | OK |
+| nsys 3b gb2: attention us per layer | [calc] between GB 1 and the table's GB 4 | 10.04-12.55 | 15.11 us | +20.4% | MODEL BUG |
+| ncu 1.5b def: DRAM read per dt1 call (KB, cold cache) | [calc] K + V once: 2 x 2 KV heads x 128 x 2 B x ~130 positions + q / out; the other blocks of a KV head hit L2 | 137.1 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q23/ncu_1.5b_def.json') |
+| ncu 1.5b gb1: DRAM read per dt1 call (KB, cold cache) | [calc] K + V once: 2 x 2 KV heads x 128 x 2 B x ~130 positions + q / out; the other blocks of a KV head hit L2 | 137.1 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q23/ncu_1.5b_gb1.json') |
+| ncu 1.5b dt1f0: DRAM read per kv1 call (KB, cold cache) | [calc] K + V once: 2 x 2 KV heads x 128 x 2 B x ~130 positions + q / out; the other blocks of a KV head hit L2 | 137.1 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q23/ncu_1.5b_dt1f0.json') |
+| ncu 1.5b def: DT1 time per call (us, cold cache) | [hypothesis] D18: the in-graph time is a cold-L2 time (queue 22's nsys DT1 per layer) | 10.76 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q23/ncu_1.5b_def.json') |
+| ncu 1.5b dt1f0: kv1_quant time per call (us, cold cache) | [hypothesis] as above (queue 22's nsys kv1_quant per layer) | 8.99 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q23/ncu_1.5b_dt1f0.json') |
+| ncu 3b def: DRAM read per dt1 call (KB, cold cache) | [calc] K + V once: 2 x 2 KV heads x 128 x 2 B x ~130 positions + q / out; the other blocks of a KV head hit L2 | 137.1 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q23/ncu_3b_def.json') |
+| ncu 3b gb1: DRAM read per dt1 call (KB, cold cache) | [calc] K + V once: 2 x 2 KV heads x 128 x 2 B x ~130 positions + q / out; the other blocks of a KV head hit L2 | 137.1 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q23/ncu_3b_gb1.json') |
+| ncu 3b dt1f0: DRAM read per kv1 call (KB, cold cache) | [calc] K + V once: 2 x 2 KV heads x 128 x 2 B x ~130 positions + q / out; the other blocks of a KV head hit L2 | 137.1 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q23/ncu_3b_dt1f0.json') |
+| ncu 3b def: DT1 time per call (us, cold cache) | [hypothesis] D18: the in-graph time is a cold-L2 time (queue 22's nsys DT1 per layer) | 12.55 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q23/ncu_3b_def.json') |
+| ncu 3b dt1f0: kv1_quant time per call (us, cold cache) | [hypothesis] as above (queue 22's nsys kv1_quant per layer) | 11.81 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q23/ncu_3b_dt1f0.json') |
+| full suite: failed | merge gate [exact] | 0 | 0 | +0.0% | OK |
+
+9 / 36 OK, 27 to explain (MODEL BUG or UNMEASURED)
+
+drill down (next level, next planned queue):
+- nsys 1.5b gb1: attention us per layer: ncu: the q23 ncu rows of 1.5b (time, DRAM, occupancy of DT1 gb1 vs kv1_quant)
+- nsys 3b gb1: attention us per layer: ncu: the q23 ncu rows of 3b (time, DRAM, occupancy of DT1 gb1 vs kv1_quant)
