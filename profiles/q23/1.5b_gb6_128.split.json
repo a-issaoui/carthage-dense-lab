@@ -1,0 +1,84 @@
+{
+ "context": 128,
+ "tokens": 256,
+ "wall_ms": 6.142083,
+ "attn_ms": 0.50862842578125,
+ "rest_ms": 5.5155590703125,
+ "gap_ms": 0.11789550390624992,
+ "attention_kernels": [
+  "decode_tiled_quant_kernel"
+ ],
+ "kernels": {
+  "add_rms_norm_quant_ilv_kernel": {
+   "ms_per_token": 0.18646689453125,
+   "per_token": 56.0,
+   "cv": 0.019118396212280123
+  },
+  "argmax_final_kernel": {
+   "ms_per_token": 0.0019223671875,
+   "per_token": 1.0,
+   "cv": 0.02694548481065335
+  },
+  "argmax_partial_kernel": {
+   "ms_per_token": 0.01009234765625,
+   "per_token": 1.0,
+   "cv": 0.00862043339972058
+  },
+  "decode_tiled_quant_kernel": {
+   "ms_per_token": 0.50862842578125,
+   "per_token": 28.0,
+   "cv": 0.1549272514079041
+  },
+  "embed_w8_kernel": {
+   "ms_per_token": 0.004739875,
+   "per_token": 1.0,
+   "cv": 0.03160404227937299
+  },
+  "qgemv2_kernel": {
+   "ms_per_token": 2.295849375,
+   "per_token": 57.0,
+   "cv": 0.6354022842010607
+  },
+  "qgemv2_pair_kernel": {
+   "ms_per_token": 2.46883205078125,
+   "per_token": 28.0,
+   "cv": 0.004594397806121176
+  },
+  "qgemv2_tri_kernel": {
+   "ms_per_token": 0.4015624375,
+   "per_token": 28.0,
+   "cv": 0.01451730990482167
+  },
+  "rms_norm_quant_kernel": {
+   "ms_per_token": 0.004637984375,
+   "per_token": 1.0,
+   "cv": 0.020008624407072014
+  },
+  "rope_kv_kv1_kernel": {
+   "ms_per_token": 0.068710125,
+   "per_token": 28.0,
+   "cv": 0.03353844899955173
+  },
+  "silu_mul_quant_kernel": {
+   "ms_per_token": 0.07274561328125,
+   "per_token": 28.0,
+   "cv": 0.02236249566991263
+  }
+ },
+ "nonattn_ms": 5.63345457421875,
+ "api": {
+  "cuKernelGetName": 2.0,
+  "cuProfilerStart": 0.00390625,
+  "cudaDeviceSynchronize": 0.00390625,
+  "cudaEventRecord": 1.0,
+  "cudaEventSynchronize": 1.0,
+  "cudaGraphLaunch": 1.0,
+  "cudaLaunchKernel": 2.0,
+  "cudaMemcpy2DAsync": 1.0,
+  "cudaMemcpyAsync": 1.0,
+  "cudaStreamSynchronize": 1.0
+ },
+ "alloc_calls": 0,
+ "graph_launches_per_token": 1.0,
+ "attn_us_per_layer": 18.16530092075893
+}
