@@ -169,3 +169,18 @@ def test_cs2_carveout_preference_changes_no_token_and_refuses_a_bad_value():
     assert len(tok) == 2 and tok[0] == tok[1] and len(tok[0]) == 32
     bad = _session_first({"CARTHAGE_CACHECFG": "2"})
     assert bad[0] != 0 and "CARTHAGE_CACHECFG must be 0 or 1" in bad[1] + bad[2]
+
+
+def test_dt1f_heads_per_block_changes_no_token_and_refuses_what_cannot_act():
+    """N5 D18: CARTHAGE_DT1F_GB (the short class's query heads per block, for the in-graph sweep) on this 1.5B shape
+    (GQ = 6): every compiled GB dividing 6 gives the default's greedy tokens (A14: bit-identical splits); a GB that is
+    not compiled or does not divide 6, a non-number, or a model state without the FP16 short class is refused at load."""
+    runs = [_session_first(e) for e in ({}, {"CARTHAGE_DT1F_GB": "1"}, {"CARTHAGE_DT1F_GB": "2"}, {"CARTHAGE_DT1F_GB": "6"})]
+    assert [r[0] for r in runs] == [0, 0, 0, 0], [r[2][-300:] for r in runs]
+    tok = [json.loads(r[1].splitlines()[1])["tok"] for r in runs]
+    assert len(tok[0]) == 32 and all(t == tok[0] for t in tok)
+    for bad in ("3", "4", "x", "1x"):
+        r = _session_first({"CARTHAGE_DT1F_GB": bad})
+        assert r[0] != 0 and "CARTHAGE_DT1F_GB must be a compiled GB" in r[1] + r[2], bad
+    r = _session_first({"CARTHAGE_DT1F_GB": "1", "CARTHAGE_DT1F": "0"})
+    assert r[0] != 0 and "CARTHAGE_DT1F_GB needs the DT1F FP16 short class" in r[1] + r[2]
