@@ -14,7 +14,8 @@
 #     default), so the new rows see a numerics change the old gate passed.
 #  4. EC1 v1 (the library was rebuilt).
 #  5. D18b's A/B (host quiet): decodebench 128 / 1,024 / 4,096, both models, releases/r2's binary (the baseline) vs this
-#     build, 10 interleaved rounds, paired CI95. Kept only if no row's CI lies below 1.0 and rule 9 holds (>= 0.99).
+#     build, 10 interleaved rounds, paired CI95. Kept only if every row's upper CI95 bound is >= 0.999 (no regression beyond
+#     the 0.1% between-build floor) and every lower bound >= 0.99 (ROADMAP rule 9); the 128 rows decide H1 vs H0.
 #  6. The full suite. 7. tools/pred_check.py on q21.json.
 # Invalidated by: any change to the engine sources or build (the stamps), to the models, or to tools/run_suite.py.
 cd "$(dirname "$0")/../.." || exit 1
@@ -35,8 +36,8 @@ for s in build/*.srcstamp; do b=${s%.srcstamp}; o=$(python3 tools/src_stamp.py c
 [ "$(python3 -c "import json; print(json.load(open('reports/release/r2.json'))['files']['carthage-native'])")" = "$(sha256sum $PREV | cut -d' ' -f1)" ] ||
   { echo "   REFUSED: $PREV is not r2's frozen binary" >> $LOG; exit 1; }
 for i in $(seq 240); do  # G39: a foreign GPU process invalidates timing: wait up to 2 h
-  f=$(python3 -c "import sys; sys.path.insert(0, 'tools'); import gpu_probe; print(' '.join(map(str, gpu_probe.compute_pids())))") ||
-    { echo "   REFUSED: the GPU probe failed (a failed probe is not an idle GPU)" >> $LOG; exit 1; }
+  f=$(timeout 60 python3 -c "import sys; sys.path.insert(0, 'tools'); import gpu_probe; print(' '.join(map(str, gpu_probe.compute_pids())))") ||
+    { echo "   REFUSED: the GPU probe failed or hung (a failed probe is not an idle GPU)" >> $LOG; exit 1; }
   [ -z "$f" ] && break; [ $i -eq 1 ] && echo "   waiting for foreign GPU processes: $f" >> $LOG; sleep 30
 done
 [ -z "$f" ] || { echo "   REFUSED: foreign GPU processes after 2 h: $f" >> $LOG; exit 1; }
@@ -57,7 +58,7 @@ step "pytest area: dispatch, DT1R rows, CS2, lock signals" fast_tests.log $L tim
   tests/test_measuring_lock_signal.py tests/test_measuring_lock_nested.py
 idle || st=1
 [ $st -eq 0 ] || { stamp "queue 21 stopped after the fast tests (rc 1)"; exit 1; }
-step "release gate r2 --sanitize (byte-identical, shipped rows)" release_gate.log $L timeout "$(T "release gate r")" \
+step "release gate r2 --sanitize (byte-identical, shipped rows)" release_gate.log $L timeout "$(T " --sanitize")" \
   python3 tools/release_gate.py check r2 --sanitize
 idle || st=1
 [ $st -eq 0 ] || { stamp "queue 21 stopped after the release gate (rc 1)"; exit 1; }
@@ -84,7 +85,7 @@ idle || st=1
 for c in 128 1024 4096; do
   step "decodebench $c: r2's binary vs D18b, both models, 10 rounds" decodebench_$c.log $L timeout "$(T "decodebench $c")" \
     python3 tools/bench_models.py $M/qwen2.5-1.5b-m0.cbin $M/qwen2.5-3b-m0.cbin --mode decodebench --prompt $c --tokens 256 \
-    --runs 10 --warmup 1 --variant r2:EXE=$PREV,CARTHAGE_DT1F= --variant d18b:CARTHAGE_DT1F= --out $R/decodebench_$c.json
+    --runs 10 --warmup 1 --variant r2:EXE=$PREV --variant d18b:EXE=$PWD/build/carthage-native --out $R/decodebench_$c.json
   grep "^paired" $R/decodebench_$c.log | sed 's/^/   /' >> $LOG
 done
 unset VRAM_KILL_MB

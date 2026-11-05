@@ -28,6 +28,9 @@ def test_the_last_completed_run_sets_the_timeout():
     with pytest.raises(LookupError):  # killed at its bound: a lower bound, not a duration
         step_timeout.timeout(LOG, "racecheck 3b")
     assert step_timeout.timeout(LOG, "racecheck 3b", 21600) == (21600, "default (no completed step logged)")
+    for rc in (125, 126, 127, 137):  # refused by timeout (no bound / no command) or killed: not a duration
+        refused = LOG.replace("   rc=124", f"   rc={rc}")
+        assert step_timeout.timeout(refused, "racecheck 3b", 7) == (7, "default (no completed step logged)")
 
 
 def test_a_step_without_its_rc_line_or_next_stamp_is_not_a_duration():
