@@ -8,6 +8,7 @@
 #  0. Preflight (exact commit, stamps, idle GPU).
 #  1. The area tests on the GPU: dispatch table / kernels, DT1R rows (bit-identical to one-row DT1), the CS2 test, the
 #     lock's signal tests (G153).
+#     native test_dt1_ref (DT1 vs fp64, the GB splits bitwise, DT1R rows vs one-row; not in the suite).
 #  2. Release gate r2 --sanitize: byte-identical to r2 on every check, the new shipped rows included (G152: the DT1F
 #     default path, where D18b acts), and Compute Sanitizer on the candidate.
 #  3. G152's negative control: check r1 must FAIL on the shipped rows only (r1 predates N1's PA2 prefill and the DT1F
@@ -56,6 +57,9 @@ step "pytest area: dispatch, DT1R rows, CS2, lock signals" fast_tests.log $L tim
   python3 -m pytest -q -p no:cacheprovider tests/test_dispatch_table.py tests/test_dispatch_kernels.py tests/test_dt1r_rows.py \
   tests/test_native_dense.py::test_cs2_carveout_preference_changes_no_token_and_refuses_a_bad_value \
   tests/test_measuring_lock_signal.py tests/test_measuring_lock_nested.py
+idle || st=1
+step "test_dt1_ref (DT1 vs fp64, GB splits bitwise, DT1R rows; native/test_dt1_ref.cu, gate_plan's area test)" dt1_ref.log \
+  $L timeout "$(T "test_dt1_ref (" --default 1800)" build/test_dt1_ref
 idle || st=1
 [ $st -eq 0 ] || { stamp "queue 21 stopped after the fast tests (rc 1)"; exit 1; }
 step "release gate r2 --sanitize (byte-identical, shipped rows)" release_gate.log $L timeout "$(T " --sanitize")" \
