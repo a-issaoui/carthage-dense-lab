@@ -1,0 +1,119 @@
+[
+ {
+  "key": "ncu 1.5b: distinct shared-memory configurations over one decode token (r2's chain)",
+  "source": "[hypothesis] D18b H3: no CS2 kernel on the DT1F chain (B6; q16's kernel lists), so one driver-chosen configuration",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q22/configs_1.5b.log",
+   "re": "distinct shared-memory configurations: (\\d+)"
+  }
+ },
+ {
+  "key": "ncu 3b: distinct shared-memory configurations over one decode token (r2's chain)",
+  "source": "[hypothesis] D18b H3: no CS2 kernel on the DT1F chain (B6; q16's kernel lists), so one driver-chosen configuration",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q22/configs_3b.log",
+   "re": "distinct shared-memory configurations: (\\d+)"
+  }
+ },
+ {
+  "key": "D18 1.5b: wall per layer, auto - DT1F=0 (us)",
+  "unit": "us",
+  "source": "[calc] r2's decodebench (queue 19b): 1.5B 0.76% x 5.85 ms / 28 = 1.6; 3B 0.29% x 11.1 ms / 36 = 0.9",
+  "predicted": [
+   1.3,
+   1.9
+  ],
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q22/d18_1.5b.json",
+   "key": "us_per_layer_auto_minus_dt1f0.wall_ms"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool ncu --mode decodeprof --context 128 (the kernel carrying the delta, auto vs CARTHAGE_DT1F=0)"
+ },
+ {
+  "key": "D18 1.5b: attention kernels per layer, auto - DT1F=0 (us)",
+  "unit": "us",
+  "source": "[calc] A14's kernel bench (FIXES D18): +0.3-0.7 us per layer (1.5B), +0.5 (3B)",
+  "predicted": [
+   0.3,
+   0.7
+  ],
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q22/d18_1.5b.json",
+   "key": "us_per_layer_auto_minus_dt1f0.attn_ms"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool ncu --mode decodeprof --context 128 (the kernel carrying the delta, auto vs CARTHAGE_DT1F=0)"
+ },
+ {
+  "key": "D18 1.5b: other kernels + gaps per layer, auto - DT1F=0 (us)",
+  "unit": "us",
+  "source": "[calc] A14 (FIXES D18): <= 0.5 us per layer outside the kernel",
+  "bound": "<= 0.5",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q22/d18_1.5b.json",
+   "key": "us_per_layer_auto_minus_dt1f0.rest_gap_ms"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-1.5b-m0.cbin --tool ncu --mode decodeprof --context 128 (the kernel carrying the delta, auto vs CARTHAGE_DT1F=0)"
+ },
+ {
+  "key": "D18 3b: wall per layer, auto - DT1F=0 (us)",
+  "unit": "us",
+  "source": "[calc] r2's decodebench (queue 19b): 1.5B 0.76% x 5.85 ms / 28 = 1.6; 3B 0.29% x 11.1 ms / 36 = 0.9",
+  "predicted": [
+   0.7,
+   1.1
+  ],
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q22/d18_3b.json",
+   "key": "us_per_layer_auto_minus_dt1f0.wall_ms"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool ncu --mode decodeprof --context 128 (the kernel carrying the delta, auto vs CARTHAGE_DT1F=0)"
+ },
+ {
+  "key": "D18 3b: attention kernels per layer, auto - DT1F=0 (us)",
+  "unit": "us",
+  "source": "[calc] A14's kernel bench (FIXES D18): +0.3-0.7 us per layer (1.5B), +0.5 (3B)",
+  "predicted": [
+   0.3,
+   0.7
+  ],
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q22/d18_3b.json",
+   "key": "us_per_layer_auto_minus_dt1f0.attn_ms"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool ncu --mode decodeprof --context 128 (the kernel carrying the delta, auto vs CARTHAGE_DT1F=0)"
+ },
+ {
+  "key": "D18 3b: other kernels + gaps per layer, auto - DT1F=0 (us)",
+  "unit": "us",
+  "source": "[calc] A14 (FIXES D18): <= 0.5 us per layer outside the kernel",
+  "bound": "<= 0.5",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q22/d18_3b.json",
+   "key": "us_per_layer_auto_minus_dt1f0.rest_gap_ms"
+  },
+  "drill": "ncu: tools/profile_decode.py models/cbin/qwen2.5-3b-m0.cbin --tool ncu --mode decodeprof --context 128 (the kernel carrying the delta, auto vs CARTHAGE_DT1F=0)"
+ },
+ {
+  "key": "full suite: failed",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q22/suite.log",
+   "re": "'failed': (\\d+)"
+  }
+ }
+]
