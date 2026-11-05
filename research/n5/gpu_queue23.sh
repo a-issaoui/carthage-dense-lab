@@ -31,6 +31,9 @@ dirty=$(git status --porcelain --untracked-files=no | awk '{print $NF}' | grep -
 [ -z "$dirty" ] || { echo "   REFUSED: tracked changes outside results / reports: $dirty" >> $LOG; exit 1; }
 BINS="build/carthage-native build/libcarthage_dense.so build/libcarthage_bpts.so build/carthage-server build/carthage-bpts"  # a missing stamp refuses
 for b in $BINS; do o=$(python3 tools/src_stamp.py check "$b" 2>&1) || { echo "   REFUSED: $b: $o" >> $LOG; exit 1; }; done
+# Codex q23 #5: the suite runs build/test_dt1_ref, which has no stamp; make's dry run prints its nvcc line only when a source
+# is newer (`make -q` cannot tell: the rule's order-only check-arch is phony)
+! make -n build/test_dt1_ref 2>/dev/null | grep -q "native/test_dt1_ref.cu" || { echo "   REFUSED: build/test_dt1_ref is older than its sources" >> $LOG; exit 1; }
 o=$(python3 tools/release_gate.py kernels r2 2>&1) || { echo "   REFUSED: the kernels differ from r2's (a host-only change keeps the SASS): $(echo "$o" | head -3)" >> $LOG; exit 1; }
 for i in $(seq 240); do  # G39: a foreign GPU process invalidates timing: wait up to 2 h
   f=$(timeout 60 python3 -c "import sys; sys.path.insert(0, 'tools'); import gpu_probe; print(' '.join(map(str, gpu_probe.compute_pids())))") ||
@@ -49,6 +52,7 @@ idle() {  # G153: a killed step's orphan must not overlap the next one; a hung o
   done
   echo "   GPU still busy after 10 min: $f" >> $LOG; return 1
 }
+busy() { st=1; stamp "queue 23 stopped: the GPU is not idle after a step (rc 1)"; exit 1; }  # Codex q23 #4: never overlap
 
 # 1. the area tests
 AREA="tests/test_native_dense.py::test_dt1f_heads_per_block_changes_no_token_and_refuses_what_cannot_act
@@ -58,14 +62,14 @@ AREA="tests/test_native_dense.py::test_dt1f_heads_per_block_changes_no_token_and
 # shellcheck disable=SC2086
 step "pytest area: D18 GB knob, CS2, dispatch, conftest, knobs, gate_plan, release_gate" fast_tests.log $L timeout "$(T "pytest area: D18" --default 1800)" \
   python3 -m pytest -q -p no:cacheprovider $AREA
-idle || st=1
+idle || busy
 [ $st -eq 0 ] || { stamp "queue 23 stopped after the fast tests (rc 1)"; exit 1; }
 # 2-3. the release gate and EC1
 step "release gate r2 --sanitize (byte-identical, shipped rows)" release_gate.log $L timeout "$(T " --sanitize")" \
   python3 tools/release_gate.py check r2 --sanitize
-idle || st=1
+idle || busy
 step "EC1 v1 validator (the library was rebuilt)" ec1v1.log $L timeout "$(T "EC1 v1")" python3 tools/ec1v1_validate.py
-idle || st=1
+idle || busy
 [ $st -eq 0 ] || { stamp "queue 23 stopped after the release gate / EC1 (rc 1)"; exit 1; }
 
 # 4. D18's sweep (host quiet: nothing else runs)
@@ -79,7 +83,7 @@ for m in 1.5b 3b; do
       bench python3 tools/bench_models.py $M/qwen2.5-$m-m0.cbin --mode decodebench --prompt $c --tokens 256 --runs 10 \
       --warmup 1 $vs --out $R/sweep_${m}_$c.json
     grep "^paired" $R/sweep_${m}_$c.log | sed 's/^/   /' >> $LOG
-    idle || st=1
+    idle || busy
   done
 done
 
@@ -101,7 +105,7 @@ for m in 1.5b 3b; do
     # shellcheck disable=SC2086
     step "profile $m $v 128" prof_${m}_${v}.log env $x $L timeout "$(T "profile $m $v 128" --default 600)" \
       python3 tools/profile_decode.py $M/qwen2.5-$m-m0.cbin --tool nsys --mode decodeprof --context 128 --iterations 256 --name q23/${m}_${v}_128
-    idle || st=1
+    idle || busy
     step "split $m $v 128" split_${m}_${v}.log python3 tools/token_split.py profiles/q23/${m}_${v}_128 $layers
     step "split us $m $v" split_us_${m}_${v}.log split_us $m $layers $v
     tail -1 $R/split_us_${m}_${v}.log | sed 's/^/   /' >> $LOG
@@ -138,7 +142,7 @@ for m in 1.5b 3b; do
       python3 tools/profile_decode.py $M/qwen2.5-$m-m0.cbin --tool ncu --mode decodeprof --context 128 --iterations 4 \
       --kernel "regex:decode_tiled_quant_kernel|decode_attention_kv1_quant_kernel" --launch-count $nl \
       --metrics gpu__time_duration.sum,dram__bytes_read.sum,sm__warps_active.avg.pct_of_peak_sustained_active --name q23/ncu_${m}_$v
-    idle || st=1
+    idle || busy
     step "ncu sum $m $v" ncu_sum_${m}_$v.log ncu_sum ${m}_$v
     sed 's/^/   /' $R/ncu_sum_${m}_$v.log >> $LOG
   done
