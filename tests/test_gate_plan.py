@@ -90,3 +90,9 @@ def test_a_binary_engine_diff_fails_closed():
     """Codex gate_plan #7: an anchor file changed with no readable lines touches every entry anchored there."""
     es = gate_plan.dispatch_entries(["kernels/carthage_decode_tiled.cu"], {}, A14[1])
     assert {"attn.fp16.dt1", "attn.kv8.dt1"} <= {e["id"] for e in es}
+
+
+def test_the_release_gate_is_the_newest_frozen_release_at_that_commit():
+    """N5 E35: r1 before r2 was frozen, r2 after (c0765d3 merged queue 22 with r1 and r2 committed)."""
+    assert gate_plan.newest_release(A14[1]) == "r1"
+    assert gate_plan.newest_release("c0765d3") == "r2"
