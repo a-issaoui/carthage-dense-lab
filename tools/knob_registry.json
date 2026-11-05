@@ -457,6 +457,11 @@
       "class": "production",
       "default": "1",
       "doc": "7B PCIe-streamed layers with the CPU residual's exact arithmetic on the GPU (X5 GER: bit-identical to the default path); 0 = the full W4 GEMV (faster, different rounding)"
+    },
+    "CARTHAGE_DT1F_GB": {
+      "class": "production",
+      "default": "unset",
+      "doc": "N5 D18: the FP16 short class's query heads per block (GB) of the one-row DT1 launch, overriding native/engine_load.cu kDt1fShort; bit-identical for every GB (A14); A/B and the in-graph sweep only. Refused at load when it cannot act: no DT1F short class on this model, a GB not compiled (1, 2, 4, 6, 7, 8) or not dividing H / KVH"
     }
   }
 }

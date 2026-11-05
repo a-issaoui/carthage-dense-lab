@@ -2,8 +2,34 @@
 standalone tree, so every case there errored or skipped silently; this provides it (and the GPU hygiene it relied on)."""
 import gc
 import os
+import sys
+from pathlib import Path
 
 import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _gpu_lock_held():
+    """This pytest runs under tools/measuring_lock.py: it or a live ancestor holds the machine-wide GPU lock."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from tools.measuring_lock import _nested
+    return _nested()  # a live ancestor holds it (Codex q23 #3: a holder pid equal to our own survives an exec unverified)
+
+
+# N5 E37: GPU work is serialized through tools/measuring_lock.py. A pytest outside the lock sees no GPU (set before any
+# test module can open a CUDA context; subprocesses inherit it), so an ad hoc selection that includes GPU tests fails
+# instead of using the device unlocked. CPU tests are unaffected (the pre-commit hook runs its fast tests this way).
+GPU_HIDDEN = not _gpu_lock_held()
+if GPU_HIDDEN:
+    os.environ["CUDA_VISIBLE_DEVICES"] = ""
+
+
+def pytest_report_header(config):
+    if GPU_HIDDEN:
+        return "GPU hidden (CUDA_VISIBLE_DEVICES=''): not under `tools/measuring_lock.py run --` (N5 E37)"
+    return None
 
 
 def _torch():
