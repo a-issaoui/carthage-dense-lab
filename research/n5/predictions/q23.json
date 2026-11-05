@@ -1,0 +1,454 @@
+[
+ {
+  "key": "fast tests: GB knob, CS2, dispatch, conftest, knobs, gate_plan, release_gate (failed)",
+  "source": "[exact] host-only change, byte_identical",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q23/fast_tests.log",
+   "field": "failed"
+  }
+ },
+ {
+  "key": "release gate r2: checks run (28 + 6 shipped rows)",
+  "source": "[exact] G152",
+  "predicted": 34,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/release_gate.log",
+   "re": "\"checks\": (\\d+)"
+  }
+ },
+ {
+  "key": "d18 sweep 1.5b 128: gb1 / def (paired median)",
+  "source": "[calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks",
+  "predicted": [
+   1.003,
+   1.01
+  ],
+  "tol": 0.002,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/sweep_1.5b_128.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin gb1/def: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "d18 sweep 1.5b 128: gb6 / def (paired median)",
+  "source": "[calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks",
+  "predicted": [
+   0.97,
+   0.995
+  ],
+  "tol": 0.002,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/sweep_1.5b_128.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin gb6/def: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "d18 sweep 1.5b 128: dt1f0 / def (paired median)",
+  "source": "[measured] r2's decodebench (queue 19b) at 128: 1 / 0.9924, 1 / 0.9971; at 512 no prior row [estimate]",
+  "predicted": [
+   1.006,
+   1.0095
+  ],
+  "tol": 0.002,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/sweep_1.5b_128.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin dt1f0/def: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "d18 sweep 1.5b 512: gb1 / def (paired median)",
+  "source": "[calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks",
+  "predicted": [
+   0.998,
+   1.006
+  ],
+  "tol": 0.002,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/sweep_1.5b_512.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin gb1/def: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "d18 sweep 1.5b 512: gb6 / def (paired median)",
+  "source": "[calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks",
+  "predicted": [
+   0.97,
+   0.997
+  ],
+  "tol": 0.002,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/sweep_1.5b_512.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin gb6/def: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "d18 sweep 1.5b 512: dt1f0 / def (paired median)",
+  "source": "[measured] r2's decodebench (queue 19b) at 128: 1 / 0.9924, 1 / 0.9971; at 512 no prior row [estimate]",
+  "predicted": [
+   0.995,
+   1.005
+  ],
+  "tol": 0.002,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/sweep_1.5b_512.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin dt1f0/def: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "d18 sweep 3b 128: gb1 / def (paired median)",
+  "source": "[calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks",
+  "predicted": [
+   1.0,
+   1.004
+  ],
+  "tol": 0.002,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/sweep_3b_128.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin gb1/def: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "d18 sweep 3b 128: gb2 / def (paired median)",
+  "source": "[calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks",
+  "predicted": [
+   1.0,
+   1.003
+  ],
+  "tol": 0.002,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/sweep_3b_128.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin gb2/def: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "d18 sweep 3b 128: gb8 / def (paired median)",
+  "source": "[calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks",
+  "predicted": [
+   0.98,
+   0.998
+  ],
+  "tol": 0.002,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/sweep_3b_128.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin gb8/def: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "d18 sweep 3b 128: dt1f0 / def (paired median)",
+  "source": "[measured] r2's decodebench (queue 19b) at 128: 1 / 0.9924, 1 / 0.9971; at 512 no prior row [estimate]",
+  "predicted": [
+   1.002,
+   1.004
+  ],
+  "tol": 0.002,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/sweep_3b_128.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin dt1f0/def: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "d18 sweep 3b 512: gb1 / def (paired median)",
+  "source": "[calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks",
+  "predicted": [
+   0.995,
+   1.004
+  ],
+  "tol": 0.002,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/sweep_3b_512.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin gb1/def: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "d18 sweep 3b 512: gb2 / def (paired median)",
+  "source": "[calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks",
+  "predicted": [
+   0.998,
+   1.003
+  ],
+  "tol": 0.002,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/sweep_3b_512.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin gb2/def: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "d18 sweep 3b 512: gb8 / def (paired median)",
+  "source": "[calc] FIXES D18 (2026-11-05): the short class's grid KVH x GQ / GB x P; GB 1 gives kv1_quant's 12 / 16 blocks",
+  "predicted": [
+   0.98,
+   0.998
+  ],
+  "tol": 0.002,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/sweep_3b_512.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin gb8/def: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "d18 sweep 3b 512: dt1f0 / def (paired median)",
+  "source": "[measured] r2's decodebench (queue 19b) at 128: 1 / 0.9924, 1 / 0.9971; at 512 no prior row [estimate]",
+  "predicted": [
+   0.995,
+   1.005
+  ],
+  "tol": 0.002,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/sweep_3b_512.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin dt1f0/def: x([\\d.]+)"
+  }
+ },
+ {
+  "key": "nsys 1.5b def: attention us per layer",
+  "unit": "us",
+  "source": "[measured] queue 22 (same kernels)",
+  "predicted": 10.76,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/split_1.5b_def.json",
+   "key": "attn_us_per_layer"
+  }
+ },
+ {
+  "key": "nsys 1.5b dt1f0: attention us per layer",
+  "unit": "us",
+  "source": "[measured] queue 22 (kv1_quant)",
+  "predicted": 8.99,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/split_1.5b_dt1f0.json",
+   "key": "attn_us_per_layer"
+  }
+ },
+ {
+  "key": "nsys 1.5b gb1: attention us per layer",
+  "unit": "us",
+  "source": "[hypothesis] D18: GB 1 = kv1_quant's grid -> kv1_quant's time +-15%",
+  "predicted": [
+   7.64,
+   10.34
+  ],
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/split_1.5b_gb1.json",
+   "key": "attn_us_per_layer"
+  },
+  "drill": "ncu: the q23 ncu rows of 1.5b (time, DRAM, occupancy of DT1 gb1 vs kv1_quant)"
+ },
+ {
+  "key": "nsys 1.5b gb6: attention us per layer (fewer blocks than the table)",
+  "unit": "us",
+  "source": "[calc] fewer blocks than the table's GB",
+  "bound": ">= 10.76",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/split_1.5b_gb6.json",
+   "key": "attn_us_per_layer"
+  }
+ },
+ {
+  "key": "nsys 3b def: attention us per layer",
+  "unit": "us",
+  "source": "[measured] queue 22 (same kernels)",
+  "predicted": 12.55,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/split_3b_def.json",
+   "key": "attn_us_per_layer"
+  }
+ },
+ {
+  "key": "nsys 3b dt1f0: attention us per layer",
+  "unit": "us",
+  "source": "[measured] queue 22 (kv1_quant)",
+  "predicted": 11.81,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/split_3b_dt1f0.json",
+   "key": "attn_us_per_layer"
+  }
+ },
+ {
+  "key": "nsys 3b gb1: attention us per layer",
+  "unit": "us",
+  "source": "[hypothesis] D18: GB 1 = kv1_quant's grid -> kv1_quant's time +-15%",
+  "predicted": [
+   10.04,
+   13.58
+  ],
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/split_3b_gb1.json",
+   "key": "attn_us_per_layer"
+  },
+  "drill": "ncu: the q23 ncu rows of 3b (time, DRAM, occupancy of DT1 gb1 vs kv1_quant)"
+ },
+ {
+  "key": "nsys 3b gb8: attention us per layer (fewer blocks than the table)",
+  "unit": "us",
+  "source": "[calc] fewer blocks than the table's GB",
+  "bound": ">= 12.55",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/split_3b_gb8.json",
+   "key": "attn_us_per_layer"
+  }
+ },
+ {
+  "key": "nsys 3b gb2: attention us per layer",
+  "unit": "us",
+  "source": "[calc] between GB 1 and the table's GB 4",
+  "predicted": [
+   10.04,
+   12.55
+  ],
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/split_3b_gb2.json",
+   "key": "attn_us_per_layer"
+  }
+ },
+ {
+  "key": "ncu 1.5b def: DRAM read per dt1 call (KB, cold cache)",
+  "unit": "KB",
+  "source": "[calc] K + V once: 2 x 2 KV heads x 128 x 2 B x ~130 positions + q / out; the other blocks of a KV head hit L2",
+  "predicted": 137.1,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/ncu_1.5b_def.json",
+   "key": "dt1.dram_read_kb"
+  }
+ },
+ {
+  "key": "ncu 1.5b gb1: DRAM read per dt1 call (KB, cold cache)",
+  "unit": "KB",
+  "source": "[calc] K + V once: 2 x 2 KV heads x 128 x 2 B x ~130 positions + q / out; the other blocks of a KV head hit L2",
+  "predicted": 137.1,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/ncu_1.5b_gb1.json",
+   "key": "dt1.dram_read_kb"
+  }
+ },
+ {
+  "key": "ncu 1.5b dt1f0: DRAM read per kv1 call (KB, cold cache)",
+  "unit": "KB",
+  "source": "[calc] K + V once: 2 x 2 KV heads x 128 x 2 B x ~130 positions + q / out; the other blocks of a KV head hit L2",
+  "predicted": 137.1,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/ncu_1.5b_dt1f0.json",
+   "key": "kv1.dram_read_kb"
+  }
+ },
+ {
+  "key": "ncu 1.5b def: DT1 time per call (us, cold cache)",
+  "unit": "us",
+  "source": "[hypothesis] D18: the in-graph time is a cold-L2 time (queue 22's nsys DT1 per layer)",
+  "predicted": 10.76,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/ncu_1.5b_def.json",
+   "key": "dt1.us"
+  }
+ },
+ {
+  "key": "ncu 1.5b dt1f0: kv1_quant time per call (us, cold cache)",
+  "unit": "us",
+  "source": "[hypothesis] as above (queue 22's nsys kv1_quant per layer)",
+  "predicted": 8.99,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/ncu_1.5b_dt1f0.json",
+   "key": "kv1.us"
+  }
+ },
+ {
+  "key": "ncu 3b def: DRAM read per dt1 call (KB, cold cache)",
+  "unit": "KB",
+  "source": "[calc] K + V once: 2 x 2 KV heads x 128 x 2 B x ~130 positions + q / out; the other blocks of a KV head hit L2",
+  "predicted": 137.1,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/ncu_3b_def.json",
+   "key": "dt1.dram_read_kb"
+  }
+ },
+ {
+  "key": "ncu 3b gb1: DRAM read per dt1 call (KB, cold cache)",
+  "unit": "KB",
+  "source": "[calc] K + V once: 2 x 2 KV heads x 128 x 2 B x ~130 positions + q / out; the other blocks of a KV head hit L2",
+  "predicted": 137.1,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/ncu_3b_gb1.json",
+   "key": "dt1.dram_read_kb"
+  }
+ },
+ {
+  "key": "ncu 3b dt1f0: DRAM read per kv1 call (KB, cold cache)",
+  "unit": "KB",
+  "source": "[calc] K + V once: 2 x 2 KV heads x 128 x 2 B x ~130 positions + q / out; the other blocks of a KV head hit L2",
+  "predicted": 137.1,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/ncu_3b_dt1f0.json",
+   "key": "kv1.dram_read_kb"
+  }
+ },
+ {
+  "key": "ncu 3b def: DT1 time per call (us, cold cache)",
+  "unit": "us",
+  "source": "[hypothesis] D18: the in-graph time is a cold-L2 time (queue 22's nsys DT1 per layer)",
+  "predicted": 12.55,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/ncu_3b_def.json",
+   "key": "dt1.us"
+  }
+ },
+ {
+  "key": "ncu 3b dt1f0: kv1_quant time per call (us, cold cache)",
+  "unit": "us",
+  "source": "[hypothesis] as above (queue 22's nsys kv1_quant per layer)",
+  "predicted": 11.81,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q23/ncu_3b_dt1f0.json",
+   "key": "kv1.us"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q23/suite.log",
+   "re": "'failed': (\\d+)"
+  }
+ }
+]
