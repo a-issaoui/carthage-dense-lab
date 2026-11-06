@@ -13,6 +13,13 @@ greedy token given the accepted prefix, because verification is exact):
   longest   the longest earlier repeat of the context's suffix (2..16 tokens) instead of the last n-gram
   draft     the neural draft: K tokens from its teacher-forced argmax (accepted while they match), cost t_draft each
   oracle_k  s6's matches with K chosen per step, with hindsight, for the best tokens per ms of that step
+  hybrid    an IMPLEMENTABLE controller (G157b): candidates from the n-gram match, the longest repeat and (with
+            --draft-tf) the neural draft; each source's per-token acceptance from its own past outcomes only, as the
+            Laplace posterior mean (s + 1) / (n + 2) plus UCB1's exploration bonus sqrt(ln(N + 1) / (2 (n + 1)))
+            (s accepted of n observed drafted tokens, N over all sources), so a source with few observations is
+            still tried; per step the (source, k) with the best expected tokens per ms, E[N] = 1 + sum_j p^j over
+            T(k + 1) (+ the draft's k tokens and, when it was not used last pass, one catch-up pass [estimate]), or
+            the plain step
 And `oracle()` / --oracle: the hindsight optimum over block sizes and proposers (outside review 2026-11-06). With exact
 verification the state after a pass is only the stream position, so best[p] = min over (proposer, k) of cost(k) +
 best[p + acc + 1], k = 0 the plain step: not implementable (it sees the future), it bounds what a controller over these
@@ -20,6 +27,7 @@ proposers can win.
 Reports per prompt and in aggregate: tokens per pass, proposal rate, modelled speedup over plain decode."""
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -42,6 +50,58 @@ def longest_draft(ctx: list[int], k: int, lo: int = 2, hi: int = 16) -> list[int
             if ctx[s:s + n] == suf:
                 return ctx[s + n:min(L, s + n + k)]
     return []
+
+
+def _ucb(succ: int, n: int, total: int) -> float:
+    """Laplace mean + UCB1 bonus, capped at 1 (the standard bandit estimate: no tuned constant)."""
+    return min(1.0, (succ + 1) / (n + 2) + math.sqrt(math.log(total + 1) / (2 * (n + 1))))
+
+
+def hybrid(prompt: list[int], out: list[int], tm: dict, kmax: int = 7, draft_am: list[int] | None = None,
+           t_draft: float = 0.0) -> dict:
+    """The implementable controller: no future information; returns the same keys as simulate()."""
+    verify = {int(k): v for k, v in tm["verify_ms"].items()}
+    obs = {"ngram": [0, 0], "longest": [0, 0], "draft": [0, 0]}  # [accepted, observed] drafted tokens
+    p = {src: 0.5 for src in obs}
+    ctx = prompt + out[:1]
+    pos, passes, ms, draft_fresh, used = 1, 0, 0.0, False, {"ngram": 0, "longest": 0, "draft": 0, "plain": 0}
+    while pos < len(out):
+        room = len(out) - pos - 1
+        cands = {"ngram": lookup_draft(ctx, 3, kmax)[:room], "longest": longest_draft(ctx, kmax)[:room]}
+        if draft_am is not None:
+            cands["draft"] = draft_am[pos:pos + min(kmax, room)]
+        total = sum(v[1] for v in obs.values())
+        p = {src: _ucb(v[0], v[1], total) for src, v in obs.items()}
+        best = ("plain", 0, 1.0 / tm["decode_ms"])
+        for src, d in cands.items():
+            for k in range(1, len(d) + 1):
+                en = 1 + sum(p[src] ** j for j in range(1, k + 1))
+                cost = verify[k + 1] + (t_draft * k + (0.0 if draft_fresh else t_draft) if src == "draft" else 0.0)
+                if en / cost > best[2]:
+                    best = (src, k, en / cost)
+        src, k, _ = best
+        passes += 1
+        used[src] += 1
+        if src == "plain":
+            ms += tm["decode_ms"]
+            ctx += out[pos:pos + 1]
+            pos += 1
+            draft_fresh = False
+            continue
+        d = cands[src][:k]
+        acc = 0
+        while acc < len(d) and d[acc] == out[pos + acc]:
+            acc += 1
+        ms += verify[k + 1] + (t_draft * k + (0.0 if draft_fresh else t_draft) if src == "draft" else 0.0)
+        obs[src][0] += acc  # observed outcomes: the accepted ones, then the first rejection (if any)
+        obs[src][1] += min(len(d), acc + 1)
+        draft_fresh = src == "draft"
+        ctx += out[pos:pos + acc + 1]
+        pos += acc + 1
+    n = len(out) - 1
+    plain_ms = n * tm["decode_ms"]
+    return {"tokens": n, "passes": passes, "tok_per_pass": n / passes if passes else 0.0, "ms": ms,
+            "plain_ms": plain_ms, "speedup": plain_ms / ms if ms else 0.0, "used": used}
 
 
 def simulate(prompt: list[int], out: list[int], tm: dict, policy: str, kmax: int = 8, ngram: int = 3,
@@ -139,12 +199,13 @@ def main(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     S, tm = json.loads(a.streams.read_text()), json.loads(a.tm.read_text())
     D = {d["name"]: d["argmax"] for d in json.loads(a.draft_tf.read_text())["argmax"]} if a.draft_tf else {}
-    policies = ["s6", "s6_k0", "longest", "oracle_k"] + (["draft"] if D else [])
+    policies = ["s6", "s6_k0", "longest", "oracle_k"] + (["draft"] if D else []) + ["hybrid"]
     res: dict = {p: {} for p in policies}
     for s in S["streams"]:
         for p in policies:
-            res[p][s["name"]] = simulate(s["prompt"], s["out"], tm, p, a.kmax, draft_am=D.get(s["name"]),
-                                         t_draft=a.t_draft)
+            res[p][s["name"]] = (hybrid(s["prompt"], s["out"], tm, a.kmax, D.get(s["name"]), a.t_draft) if p == "hybrid"
+                                 else simulate(s["prompt"], s["out"], tm, p, a.kmax, draft_am=D.get(s["name"]),
+                                               t_draft=a.t_draft))
     for p in policies:
         tot = sum(r["ms"] for r in res[p].values())
         plain = sum(r["plain_ms"] for r in res[p].values())
