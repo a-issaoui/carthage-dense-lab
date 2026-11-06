@@ -1,0 +1,5 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| A19 pair GEMV, M = 8: issue slots busy (% of active cycles), the gate / up launch | [hypothesis] H-issue (the extra per-row instructions bound the kernel): the scheduler issues on most cycles (~90%); H-latency (warps wait on dependencies / loads): ~20%; bound = the midpoint 55% (H25 rule) | >= 55 | 47.22 % | - | MODEL BUG |
+
+0 / 1 OK, 1 to explain (MODEL BUG or UNMEASURED)
