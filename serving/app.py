@@ -1,6 +1,9 @@
 """ROADMAP P1: single-slot OpenAI-compatible server on the native engine and the native tokenizer (no PyTorch,
 transformers, tokenizers or jinja2 at serving time).
 
+Lookup speculation (S6, exact) is not exposed by this server (N5 A8). It is available as NativeDense.stream(...,
+lookup=runtime.native_dense.RECOMMENDED_LOOKUP) and in the C++ server as `carthage-server --lookup -7 --lookup-ngram 0`.
+
 Endpoints: POST /v1/chat/completions, POST /v1/completions (both with SSE streaming), GET /v1/models, GET /healthz,
 GET /metrics (Prometheus). One request runs on the engine at a time and up to `max_queue` wait; a request is admitted
 (a place reserved) before its prompt is tokenized and before any 200 is sent, so a full server answers 429 with
