@@ -1,0 +1,171 @@
+{
+ "0.5b_def_128": {
+  "constants": {
+   "gemv": [
+    2.9129547773938826,
+    183.7857414036337,
+    19.43721471712029,
+    0.2174804785412159
+   ],
+   "small": {
+    "embed_w8_kernel": [
+     2.08,
+     0.0017499999999999992
+    ],
+    "<unnamed>::decode_tiled_quant_kernel<": [
+     -0.6879999999999964,
+     4.785156249999997e-05
+    ],
+    "argmax_partial_kernel": [
+     10.128,
+     0.0
+    ],
+    "argmax_final_kernel": [
+     1.92,
+     0.0
+    ],
+    "rms_norm_quant_kernel<": [
+     3.807999999999995,
+     0.0005312500000000011
+    ],
+    "silu_mul_quant_kernel<": [
+     1.6820000000000015,
+     0.00010156249999999975
+    ],
+    "add_rms_norm_quant_ilv_kernel<": [
+     2.5599999999999983,
+     0.0005000000000000004
+    ],
+    "rope_kv_kv1_kernel": [
+     2.9827500000000056,
+     -0.00026513671875000197
+    ]
+   },
+   "gap_per_launch": 0.3140477815699658
+  },
+  "token_measured_us": 2820.18,
+  "token_predicted_us": 2634.533866106646,
+  "token_error": 0.000955109044249669,
+  "unpredicted": [
+   "decode_attention_kv1_kernel<",
+   "quantize_warp_kernel<"
+  ],
+  "unpredicted_us": 188.16
+ },
+ "1.5b_def_128": {
+  "constants": {
+   "gemv": [
+    2.7923721965487287,
+    181.60966338032551,
+    23.507552012128166,
+    0.2886584205089418
+   ],
+   "small": {
+    "embed_w8_kernel": [
+     2.0231111111111137,
+     0.001777777777777777
+    ],
+    "quantize_warp_kernel<": [
+     1.664,
+     0.0
+    ],
+    "<unnamed>::decode_tiled_quant_kernel<": [
+     11.856,
+     0.0
+    ],
+    "argmax_partial_kernel": [
+     10.128,
+     0.0
+    ],
+    "argmax_final_kernel": [
+     1.936,
+     0.0
+    ],
+    "decode_attention_kv1_kernel<": [
+     6.176,
+     0.0
+    ],
+    "rms_norm_quant_kernel<": [
+     2.677333333333335,
+     0.0010833333333333328
+    ],
+    "silu_mul_quant_kernel<": [
+     1.9686666666666661,
+     7.55208333333333e-05
+    ],
+    "add_rms_norm_quant_ilv_kernel<": [
+     1.7066666666666683,
+     0.0009166666666666661
+    ],
+    "rope_kv_kv1_kernel": [
+     1.7512727272727273,
+     0.0002159090909090909
+    ]
+   },
+   "gap_per_launch": 0.3080401337792642
+  },
+  "token_measured_us": 5840.1990000000005,
+  "token_predicted_us": 5971.036990372687,
+  "token_error": 0.022403002084806722,
+  "unpredicted": [],
+  "unpredicted_us": 0
+ },
+ "3b_def_128": {
+  "constants": {
+   "gemv": [
+    2.759928848586056,
+    182.68740102679376,
+    23.339366810019268,
+    0.3262029531421069
+   ],
+   "small": {
+    "embed_w8_kernel": [
+     2.003199999999999,
+     0.0018000000000000004
+    ],
+    "quantize_warp_kernel<": [
+     1.664,
+     0.0
+    ],
+    "<unnamed>::decode_tiled_quant_kernel<": [
+     8.72,
+     0.0
+    ],
+    "argmax_partial_kernel": [
+     10.144,
+     0.0
+    ],
+    "argmax_final_kernel": [
+     1.936,
+     0.0
+    ],
+    "decode_attention_kv1_kernel<": [
+     6.176,
+     0.0
+    ],
+    "rms_norm_quant_kernel<": [
+     2.2816000000000005,
+     0.0015249999999999999
+    ],
+    "silu_mul_quant_kernel<": [
+     2.031999999999999,
+     6.250000000000012e-05
+    ],
+    "add_rms_norm_quant_ilv_kernel<": [
+     1.4080000000000013,
+     0.0012499999999999998
+    ],
+    "rope_kv_kv1_kernel": [
+     1.4346071428571434,
+     0.0004907924107142855
+    ]
+   },
+   "gap_per_launch": 0.292532319391635
+  },
+  "token_measured_us": 11238.0505,
+  "token_predicted_us": 11175.623023454446,
+  "token_error": -0.005555009433847458,
+  "unpredicted": [],
+  "unpredicted_us": 0
+ }
+}
