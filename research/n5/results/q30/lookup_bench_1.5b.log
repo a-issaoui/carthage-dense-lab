@@ -1,0 +1,17 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1800 python3 tools/lookup_bench.py /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin research/n5/a18/prompts_a18.json /home/anarchy/Dev/nvidia/research/n5/results/q30/lookup_bench_1.5b)
+hwtune: carthage qwen2.5-1.5b-m0: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model qwen2.5-1.5b-m0) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '290b471455650c6c', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+{"name": "code_edit", "plain": 170.8, "-8:3": 474.0, "-7:3": 628.8, "-7:0": 731.2, "-8:0": 608.0, "identical": true}
+{"name": "quote", "plain": 169.9, "-8:3": 658.5, "-7:3": 742.8, "-7:0": 763.5, "-8:0": 702.3, "identical": true}
+{"name": "json", "plain": 169.6, "-8:3": 350.5, "-7:3": 373.3, "-7:0": 398.0, "-8:0": 392.5, "identical": true}
+{"name": "summarise", "plain": 170.2, "-8:3": 400.9, "-7:3": 406.3, "-7:0": 432.1, "-8:0": 419.0, "identical": true}
+{"name": "chat", "plain": 173.3, "-8:3": 175.8, "-7:3": 175.9, "-7:0": 182.3, "-8:0": 182.2, "identical": true}
+{"name": "tool_call", "plain": 170.4, "-8:3": 214.2, "-7:3": 215.5, "-7:0": 202.1, "-8:0": 200.6, "identical": true}
+{"name": "agent_trace", "plain": 171.3, "-8:3": 353.0, "-7:3": 368.3, "-7:0": 575.4, "-8:0": 538.3, "identical": true}
+{"name": "code_refactor", "plain": 170.2, "-8:3": 408.7, "-7:3": 350.3, "-7:0": 576.0, "-8:0": 550.0, "identical": true}
+{"name": "file_diff", "plain": 171.1, "-8:3": 300.5, "-7:3": 304.3, "-7:0": 311.1, "-8:0": 319.8, "identical": true}
+{"name": "json_extract", "plain": 169.7, "-8:3": 259.0, "-7:3": 265.6, "-7:0": 318.6, "-8:0": 306.9, "identical": true}
+aggregate plain: 170.7 tok/s x1.0
+aggregate -8:3: 302.0 tok/s x1.7688
+aggregate -7:3: 308.9 tok/s x1.8093
+aggregate -7:0: 351.5 tok/s x2.0585
+aggregate -8:0: 341.7 tok/s x2.0011
