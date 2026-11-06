@@ -1,0 +1,35 @@
+[
+ {
+  "key": "E52 (b): VRAM errors over 150 passes",
+  "source": "[hypothesis] under (a) (a software race / uninitialised read) the memory is sound: 0; any error confirms (b)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q40/vram.json",
+   "key": "errors"
+  }
+ },
+ {
+  "key": "E52: the 3B case x300 mismatches",
+  "source": "[measured rate] 0 in 300 single + 15 sequence runs after E52's first event: the event is rare; 0 expected",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q40/case_x300.json",
+   "key": "mismatches"
+  }
+ },
+ {
+  "key": "EC1 again: failed",
+  "source": "queue 36d's clean EC1 on the same binaries [measured]; X-DET is rare",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q40/ec1.log",
+   "re": "'failed': (\\d+)"
+  }
+ }
+]
