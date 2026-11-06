@@ -1,0 +1,839 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1800 python3 -m pytest -q -p no:cacheprovider tests/test_verify_stats.py tests/test_lookup_policy.py tests/test_native_dense_wrapper.py tests/test_release_gate.py tests/test_gate_plan.py tests)
+........................................................................ [ 21%]
+..............s...s............F......F....F.F...............ss....F.E.. [ 42%]
+........................................................................ [ 64%]
+........................................................................ [ 85%]
+........................................F........                        [100%]
+==================================== ERRORS ====================================
+_______________ ERROR at setup of test_speculative_equals_plain ________________
+
+    @pytest.fixture(scope="module")
+    def eng():
+        for p in (CBIN, MANIFEST, native_bpts.LIB):
+            assert os.path.exists(p), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        os.environ.setdefault("CARTHAGE_DRAFT_TAU", "0.4")  # the served config (read when the engine is created)
+>       e = native_bpts.NativeBpts(CBIN, max_len=1024, lo_cache_mb=240)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_bpts_native.py:24: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+runtime/native_bpts.py:125: in __init__
+    check_vram(cbin, max_len, lo_cache_mb, stream_layers)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cbin = '/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had.cbin'
+max_len = 1024, lo_cache_mb = 240, stream_layers = 0, used_fn = None
+cap_fn = None, predict_fn = None
+
+    def check_vram(cbin: str, max_len: int, lo_cache_mb: float, stream_layers: int = 0, used_fn=None, cap_fn=None,
+                   predict_fn=None) -> None:
+        """HWT2b-LO budget safety (docs/HWTUNE.md): the engine selects cached layers by NOMINAL bytes (240 = 8 layers - the
+        certified semantics, unchanged) but each layer really costs ~34.5 MiB (2 MiB cudaMalloc rounding, +22%). Before the
+        engine allocates, predict its real process memory (tools/vram_model_bpts.py, BPTSVRAM PASS: max error 3.9 MiB) and
+        refuse - never clamp - when prediction + device memory in use now + the profile margin exceeds the cap (the run's
+        declared VRAM_KILL_MB, else the profile policy cap). Refuses only inside the validated envelope (1 slot, max_len
+        512-4096, no streamed layers); outside it, or when the model / profile / nvidia-smi is unavailable, one stderr line
+        and the engine starts (the CUDA allocator still fails loudly at init on a physical overcommit)."""
+        import math
+        import subprocess
+        import sys
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+    
+        def gpu0_used():  # Codex r1 #1: only an unambiguous single, unremapped GPU (the engine uses device 0)
+            if os.environ.get("CUDA_VISIBLE_DEVICES", "0") != "0":
+                raise RuntimeError("CUDA_VISIBLE_DEVICES remaps the GPU")
+            rows = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                                  capture_output=True, text=True, timeout=10).stdout.split()
+            if len(rows) != 1:
+                raise RuntimeError(f"{len(rows)} GPUs")
+            return float(rows[0])
+        try:
+            import hwfacts
+            import vram_model_bpts as vm
+            pred = (predict_fn or vm.predict)(cbin, max_len, 1, lo_cache_mb)
+            cap = float(os.environ["VRAM_KILL_MB"]) if os.environ.get("VRAM_KILL_MB") else (cap_fn or hwfacts.vram_cap_mib)()
+            margin = hwfacts.vram_margin_mib()
+            used = (used_fn or gpu0_used)()
+            if not all(math.isfinite(x) for x in (cap, margin, used, pred["process_mib_exact"])):  # Codex r1 #3
+                raise ValueError(f"non-finite input cap {cap} margin {margin} used {used}")
+        except Exception as e:  # noqa: BLE001 - a safety check that cannot run never blocks inference
+            print(f"bpts vram check: skipped ({e!r})", file=sys.stderr)
+            return
+        need = pred["process_mib_exact"] + used + margin
+        inside = 512 <= max_len <= 4096 and stream_layers == 0
+        msg = (f"LO {lo_cache_mb} MB = {pred['cached_layers']} cached layers; predicted {pred['process_mib_exact']:.0f} MiB "
+               f"+ {used:.0f} in use + margin {margin:.0f} = {need:.0f} vs cap {cap:.0f} MiB")
+        if need > cap and inside:
+>           raise RuntimeError(f"native BPTS engine: refused, VRAM over the cap: {msg}")
+E           RuntimeError: native BPTS engine: refused, VRAM over the cap: LO 240 MB = 8 cached layers; predicted 3320 MiB + 180 in use + margin 20 = 3520 vs cap 3400 MiB
+
+runtime/native_bpts.py:111: RuntimeError
+=================================== FAILURES ===================================
+________________________ test_bpts_trace_on_equals_off _________________________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-5165/test_bpts_trace_on_equals_off0')
+
+    def test_bpts_trace_on_equals_off(tmp_path):
+        for p in (BPTS, MANIFEST, native_bpts.LIB):
+            assert os.path.exists(p), f"missing {p}"
+        log = tmp_path / "bpts.jsonl"
+>       off, on = run(BPTS_CASE), run(BPTS_CASE, log)
+                  ^^^^^^^^^^^^^^
+
+tests/test_trace.py:73: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = '\nimport json, sys\nsys.path.insert(0, \'/home/anarchy/Dev/nvidia\')\nfrom runtime import native_bpts\nw1 = json.load...ambda t: out.append(t) or True)\nprint(json.dumps({"tok": out, "passes": st["passes"], "accepted": st["accepted"]}))\n'
+trace = None
+
+    def run(code, trace=None):
+        env = dict(os.environ, CARTHAGE_DRAFT_TAU="0.4")
+        env.pop("CARTHAGE_TRACE", None)
+        if trace:
+            env["CARTHAGE_TRACE"] = str(trace)
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=900)
+>       assert r.returncode == 0, r.stderr[-2000:]
+E       AssertionError: Traceback (most recent call last):
+E           File "<string>", line 6, in <module>
+E           File "/home/anarchy/Dev/nvidia/runtime/native_bpts.py", line 125, in __init__
+E             check_vram(cbin, max_len, lo_cache_mb, stream_layers)
+E           File "/home/anarchy/Dev/nvidia/runtime/native_bpts.py", line 111, in check_vram
+E             raise RuntimeError(f"native BPTS engine: refused, VRAM over the cap: {msg}")
+E         RuntimeError: native BPTS engine: refused, VRAM over the cap: LO 240 MB = 8 cached layers; predicted 3320 MiB + 180 in use + margin 20 = 3520 vs cap 3400 MiB
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/usr/bin/python3', '-c', '\nimport json, sys\nsys.path.insert(0, \'/home/anarchy/Dev/nvidia\')... VRAM over the cap: LO 240 MB = 8 cached layers; predicted 3320 MiB + 180 in use + margin 20 = 3520 vs cap 3400 MiB\n').returncode
+
+tests/test_trace.py:51: AssertionError
+___________ test_native_server_7b_batched_requests_equal_single_slot ___________
+
+    def test_native_server_7b_batched_requests_equal_single_slot():
+        """X5 P3: carthage-server --bpts --bpts-slots 3 serves 4 concurrent greedy chats (one queues) in shared verification
+        rounds; every answer equals the 1-slot server's answer to the same request served alone."""
+        binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
+        model = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"  # the Qwen2.5 tokenizer and chat template (shared by the 7B)
+        assert binary.exists() and cbin.exists()
+        asks = ["Name three rivers in Africa.", "Write a Python function that reverses a string.",
+                "What is 17 times 23? Answer with the number.", "Give two synonyms of quick."]
+    
+        def serve(flags, concurrent):
+            port = free_port()
+            env = dict(os.environ, CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10", VRAM_KILL_MB="3600")
+            p = subprocess.Popen([*PDEATH, str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--bpts", "--max-len", "1024",
+                                  "--insecure-local", "--port", str(port), "--model-id", "q7", "--rate-per-minute", "0",
+                                  *flags], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+            try:
+                url = f"http://127.0.0.1:{port}"
+                for _ in range(240):
+                    try:
+                        if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                            break
+                    except httpx.HTTPError:
+                        time.sleep(0.5)
+                out = [None] * len(asks)
+    
+                def ask(i):
+                    r = httpx.post(url + "/v1/chat/completions", timeout=600,
+                                   json={"model": "q7", "messages": [{"role": "user", "content": asks[i]}], "max_tokens": 48,
+                                         "temperature": 0, "repetition_penalty": 1})
+                    assert r.status_code == 200, r.text
+                    out[i] = r.json()["choices"][0]["message"]["content"]
+                if concurrent:
+                    th = [threading.Thread(target=ask, args=(i,)) for i in range(len(asks))]
+                    for t in th:
+                        t.start()
+                    for t in th:
+                        t.join()
+                else:
+                    for i in range(len(asks)):
+                        ask(i)
+                return out
+            finally:
+                p.terminate()
+                p.communicate(timeout=60)
+    
+        single = serve([], False)
+        batched = serve(["--bpts-slots", "3", "--reuse", "64"], True)
+>       assert None not in batched and batched == single, (batched, single)
+E       AssertionError: ([None, None, None, None], ['Certainly! Here are three notable rivers in Africa:
+E         
+E         1. **Nile River** - Often referred...erse_string(input_string):
+E             """
+E             Re', '391', 'Certainly! Two synonyms for "quick" are:
+E         
+E         1. Swift
+E         2. Rapid'])
+E       assert (None not in [None, None, None, None])
+
+tests/test_serve_gpu.py:367: AssertionError
+_______ test_native_server_serves_a_plan_and_refuses_a_stale_prediction ________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-5165/test_native_server_serves_a_pl0')
+
+    def test_native_server_serves_a_plan_and_refuses_a_stale_prediction(tmp_path):
+        """X5 plan-to-launch: a budget plan for the live device (tools/serve_plan.py --max-len 1024 --slots auto
+        --batch-piece 256) starts the server with its slots, context, LO cache and prefill piece (a flag repeating a planned
+        value is accepted), the summary's measured engine allocation is within the plan's margin of the prediction, and a
+        request is served; the same plan with a prediction 50 MiB below the engine's real allocation is refused after load
+        (the VRAM model no longer mirroring the build); a plan with --prebuild-graphs serves, its measured allocation
+        (graphs built at load) within the margin of a prediction that counts them."""
+        args = ["--max-len", "1024", "--slots", "auto", "--batch-piece", "256"]
+        plan = write_plan(tmp_path, "smooth", args=args)
+        slots = json.loads(plan.read_text())["config"]["slots"]
+        p, port = plan_server(plan, "--max-len", "1024")
+        try:
+            url = f"http://127.0.0.1:{port}"
+            for _ in range(240):
+                try:
+                    if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                        break
+                except httpx.HTTPError:
+                    assert p.poll() is None, p.communicate()[0]
+                    time.sleep(0.5)
+            r = httpx.post(url + "/v1/chat/completions", timeout=600,
+                           json={"model": "q7", "messages": [{"role": "user", "content": "Hi"}], "max_tokens": 4,
+                                 "temperature": 0, "repetition_penalty": 1})
+            assert r.status_code == 200, r.text
+        finally:
+            p.terminate()
+            out, _ = p.communicate(timeout=60)
+        su = startup(out)
+        assert su["decision"] == "serving" and su["preset"] is None and "hardware_profiles" in su["cap_source"], su
+        assert (su["slots"], su["max_len"], su["lo_cache_mb"], su["stream_layers"], su["batch_piece"]) == (slots, 1024, 120, 0, 256)
+>       assert slots >= 2, su  # 4 on an idle device; fewer beside a CUDA context this process holds
+        ^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: {'batch_piece': 256, 'cap_mib': 3400.0, 'cap_source': '/home/anarchy/Dev/nvidia/build/../tools/hardware_profiles/gtx1650_i7-10750H.v2.json', 'decision': 'serving', ...}
+E       assert 1 >= 2
+
+tests/test_serve_gpu.py:586: AssertionError
+______________ test_native_server_loads_the_model_file_it_checked ______________
+
+    @contextlib.contextmanager
+    def map_httpcore_exceptions() -> typing.Iterator[None]:
+        global HTTPCORE_EXC_MAP
+        if len(HTTPCORE_EXC_MAP) == 0:
+            HTTPCORE_EXC_MAP = _load_httpcore_exceptions()
+        try:
+>           yield
+
+../../.local/lib/python3.12/site-packages/httpx/_transports/default.py:101: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+../../.local/lib/python3.12/site-packages/httpx/_transports/default.py:250: in handle_request
+    resp = self._pool.handle_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../.local/lib/python3.12/site-packages/httpcore/_sync/connection_pool.py:256: in handle_request
+    raise exc from None
+../../.local/lib/python3.12/site-packages/httpcore/_sync/connection_pool.py:236: in handle_request
+    response = connection.handle_request(
+../../.local/lib/python3.12/site-packages/httpcore/_sync/connection.py:101: in handle_request
+    raise exc
+../../.local/lib/python3.12/site-packages/httpcore/_sync/connection.py:78: in handle_request
+    stream = self._connect(request)
+             ^^^^^^^^^^^^^^^^^^^^^^
+../../.local/lib/python3.12/site-packages/httpcore/_sync/connection.py:124: in _connect
+    stream = self._network_backend.connect_tcp(**kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../.local/lib/python3.12/site-packages/httpcore/_backends/sync.py:207: in connect_tcp
+    with map_exceptions(exc_map):
+         ^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib64/python3.12/contextlib.py:158: in __exit__
+    self.gen.throw(value)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+map = {<class 'TimeoutError'>: <class 'httpcore.ConnectTimeout'>, <class 'OSError'>: <class 'httpcore.ConnectError'>}
+
+    @contextlib.contextmanager
+    def map_exceptions(map: ExceptionMapping) -> typing.Iterator[None]:
+        try:
+            yield
+        except Exception as exc:  # noqa: PIE786
+            for from_exc, to_exc in map.items():
+                if isinstance(exc, from_exc):
+>                   raise to_exc(exc) from exc
+E                   httpcore.ConnectError: [Errno 111] Connection refused
+
+../../.local/lib/python3.12/site-packages/httpcore/_exceptions.py:14: ConnectError
+
+The above exception was the direct cause of the following exception:
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-5165/test_native_server_loads_the_m0')
+
+    def test_native_server_loads_the_model_file_it_checked(tmp_path):
+        """X5: with a plan, the engine loads the file whose header was checked (one open file, /proc/self/fd/N), not what
+        the --cbin path names later: the path (a symlink) is swapped to another model (the 1.5B dense .cbin, which the BPTS
+        engine cannot load) inside a test-only window before the load; the server still serves the planned 7B, and the
+        path's current target is never consulted again."""
+        link = tmp_path / "model.cbin"
+        link.symlink_to(PLAN_CBIN)
+        plan = write_plan(tmp_path, "pinned", preset="long-median")
+        p, port = plan_server(plan, cbin=link, env_extra={"CARTHAGE_TEST_LOAD_DELAY_MS": "3000"})
+        lines = []
+        out = p.stdout
+        assert out is not None
+        try:
+            for line in out:  # wait for the window: the plan (and the header) were checked before it opens
+                lines.append(line)
+                if "TEST load delay" in line:
+                    break
+            swap = tmp_path / "swap.cbin"
+            swap.symlink_to(ROOT / "models/cbin/qwen2.5-1.5b-m0.cbin")
+            os.replace(swap, link)  # atomic: the path now names another model
+            threading.Thread(target=lambda: lines.extend(out), daemon=True).start()
+            url = f"http://127.0.0.1:{port}"
+            for _ in range(240):
+                try:
+>                   if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_serve_gpu.py:669: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+../../.local/lib/python3.12/site-packages/httpx/_api.py:195: in get
+    return request(
+../../.local/lib/python3.12/site-packages/httpx/_api.py:109: in request
+    return client.request(
+../../.local/lib/python3.12/site-packages/httpx/_client.py:825: in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../.local/lib/python3.12/site-packages/httpx/_client.py:914: in send
+    response = self._send_handling_auth(
+../../.local/lib/python3.12/site-packages/httpx/_client.py:942: in _send_handling_auth
+    response = self._send_handling_redirects(
+../../.local/lib/python3.12/site-packages/httpx/_client.py:979: in _send_handling_redirects
+    response = self._send_single_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../.local/lib/python3.12/site-packages/httpx/_client.py:1014: in _send_single_request
+    response = transport.handle_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../.local/lib/python3.12/site-packages/httpx/_transports/default.py:249: in handle_request
+    with map_httpcore_exceptions():
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib64/python3.12/contextlib.py:158: in __exit__
+    self.gen.throw(value)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    @contextlib.contextmanager
+    def map_httpcore_exceptions() -> typing.Iterator[None]:
+        global HTTPCORE_EXC_MAP
+        if len(HTTPCORE_EXC_MAP) == 0:
+            HTTPCORE_EXC_MAP = _load_httpcore_exceptions()
+        try:
+            yield
+        except Exception as exc:
+            mapped_exc = None
+    
+            for from_exc, to_exc in HTTPCORE_EXC_MAP.items():
+                if not isinstance(exc, from_exc):
+                    continue
+                # We want to map to the most specific exception we can find.
+                # Eg if `exc` is an `httpcore.ReadTimeout`, we want to map to
+                # `httpx.ReadTimeout`, not just `httpx.TimeoutException`.
+                if mapped_exc is None or issubclass(to_exc, mapped_exc):
+                    mapped_exc = to_exc
+    
+            if mapped_exc is None:  # pragma: no cover
+                raise
+    
+            message = str(exc)
+>           raise mapped_exc(message) from exc
+E           httpx.ConnectError: [Errno 111] Connection refused
+
+../../.local/lib/python3.12/site-packages/httpx/_transports/default.py:118: ConnectError
+
+During handling of the above exception, another exception occurred:
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-5165/test_native_server_loads_the_m0')
+
+    def test_native_server_loads_the_model_file_it_checked(tmp_path):
+        """X5: with a plan, the engine loads the file whose header was checked (one open file, /proc/self/fd/N), not what
+        the --cbin path names later: the path (a symlink) is swapped to another model (the 1.5B dense .cbin, which the BPTS
+        engine cannot load) inside a test-only window before the load; the server still serves the planned 7B, and the
+        path's current target is never consulted again."""
+        link = tmp_path / "model.cbin"
+        link.symlink_to(PLAN_CBIN)
+        plan = write_plan(tmp_path, "pinned", preset="long-median")
+        p, port = plan_server(plan, cbin=link, env_extra={"CARTHAGE_TEST_LOAD_DELAY_MS": "3000"})
+        lines = []
+        out = p.stdout
+        assert out is not None
+        try:
+            for line in out:  # wait for the window: the plan (and the header) were checked before it opens
+                lines.append(line)
+                if "TEST load delay" in line:
+                    break
+            swap = tmp_path / "swap.cbin"
+            swap.symlink_to(ROOT / "models/cbin/qwen2.5-1.5b-m0.cbin")
+            os.replace(swap, link)  # atomic: the path now names another model
+            threading.Thread(target=lambda: lines.extend(out), daemon=True).start()
+            url = f"http://127.0.0.1:{port}"
+            for _ in range(240):
+                try:
+                    if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                        break
+                except httpx.HTTPError:
+>                   assert p.poll() is None, "".join(lines)
+E                   AssertionError: carthage-server: startup {"decision": "refused", "stage": "pre-load", "reason": "the plan no longer fits the live device: 234 MiB in use before load + 3190 predicted + 16 reserve + 8 margin > the 3400 MiB cap (free device memory, or re-plan)", "plan": "/tmp/pytest-of-anarchy/pytest-5165/test_native_server_loads_the_m0/pinned.json", "preset": "long-median", "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a", "cap_mib": 3400.0, "cap_source": "/home/anarchy/Dev/nvidia/build/../tools/hardware_profiles/gtx1650_i7-10750H.v2.json", "slots": 2, "max_len": 1024, "lo_cache_mb": 120.0, "stream_layers": 0, "batch_piece": 0, "device_before_load_mib": 233.9, "device_after_load_mib": null, "engine_measured_mib": null, "engine_predicted_mib": 3190.0, "margin_mib": 8.0, "reserve_mib": 16.0, "draft_tau": 0.4}
+E                     
+E                   assert 2 is None
+E                    +  where 2 = poll()
+E                    +    where poll = <Popen: returncode: 2 args: ['setpriv', '--pdeathsig', 'TERM', '/home/anarch...>.poll
+
+tests/test_serve_gpu.py:672: AssertionError
+_____________ test_short_prompts_unchanged_and_long_prompts_exact ______________
+
+text = [2, 9536, 2186, 25, 264, 4583, ...]
+
+    def test_short_prompts_unchanged_and_long_prompts_exact(text):
+        ids = text[1000:1600]
+>       e = engine(4096)
+            ^^^^^^^^^^^^
+
+tests/test_bpts_long.py:67: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_bpts_long.py:40: in engine
+    return native_bpts.NativeBpts(CBIN, max_len=max_len, lo_cache_mb=0)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+runtime/native_bpts.py:125: in __init__
+    check_vram(cbin, max_len, lo_cache_mb, stream_layers)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cbin = '/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had.cbin'
+max_len = 4096, lo_cache_mb = 0, stream_layers = 0, used_fn = None
+cap_fn = None, predict_fn = None
+
+    def check_vram(cbin: str, max_len: int, lo_cache_mb: float, stream_layers: int = 0, used_fn=None, cap_fn=None,
+                   predict_fn=None) -> None:
+        """HWT2b-LO budget safety (docs/HWTUNE.md): the engine selects cached layers by NOMINAL bytes (240 = 8 layers - the
+        certified semantics, unchanged) but each layer really costs ~34.5 MiB (2 MiB cudaMalloc rounding, +22%). Before the
+        engine allocates, predict its real process memory (tools/vram_model_bpts.py, BPTSVRAM PASS: max error 3.9 MiB) and
+        refuse - never clamp - when prediction + device memory in use now + the profile margin exceeds the cap (the run's
+        declared VRAM_KILL_MB, else the profile policy cap). Refuses only inside the validated envelope (1 slot, max_len
+        512-4096, no streamed layers); outside it, or when the model / profile / nvidia-smi is unavailable, one stderr line
+        and the engine starts (the CUDA allocator still fails loudly at init on a physical overcommit)."""
+        import math
+        import subprocess
+        import sys
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+    
+        def gpu0_used():  # Codex r1 #1: only an unambiguous single, unremapped GPU (the engine uses device 0)
+            if os.environ.get("CUDA_VISIBLE_DEVICES", "0") != "0":
+                raise RuntimeError("CUDA_VISIBLE_DEVICES remaps the GPU")
+            rows = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                                  capture_output=True, text=True, timeout=10).stdout.split()
+            if len(rows) != 1:
+                raise RuntimeError(f"{len(rows)} GPUs")
+            return float(rows[0])
+        try:
+            import hwfacts
+            import vram_model_bpts as vm
+            pred = (predict_fn or vm.predict)(cbin, max_len, 1, lo_cache_mb)
+            cap = float(os.environ["VRAM_KILL_MB"]) if os.environ.get("VRAM_KILL_MB") else (cap_fn or hwfacts.vram_cap_mib)()
+            margin = hwfacts.vram_margin_mib()
+            used = (used_fn or gpu0_used)()
+            if not all(math.isfinite(x) for x in (cap, margin, used, pred["process_mib_exact"])):  # Codex r1 #3
+                raise ValueError(f"non-finite input cap {cap} margin {margin} used {used}")
+        except Exception as e:  # noqa: BLE001 - a safety check that cannot run never blocks inference
+            print(f"bpts vram check: skipped ({e!r})", file=sys.stderr)
+            return
+        need = pred["process_mib_exact"] + used + margin
+        inside = 512 <= max_len <= 4096 and stream_layers == 0
+        msg = (f"LO {lo_cache_mb} MB = {pred['cached_layers']} cached layers; predicted {pred['process_mib_exact']:.0f} MiB "
+               f"+ {used:.0f} in use + margin {margin:.0f} = {need:.0f} vs cap {cap:.0f} MiB")
+        if need > cap and inside:
+>           raise RuntimeError(f"native BPTS engine: refused, VRAM over the cap: {msg}")
+E           RuntimeError: native BPTS engine: refused, VRAM over the cap: LO 0 MB = 0 cached layers; predicted 3218 MiB + 180 in use + margin 20 = 3418 vs cap 3400 MiB
+
+runtime/native_bpts.py:111: RuntimeError
+___ test_shipped_models_launch_the_tabled_attention_kernels[qwen2.5-7b-bpts] ___
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-5165/test_shipped_models_launch_the3')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3ec0dac800>
+model = 'qwen2.5-7b-bpts'
+
+    @pytest.mark.parametrize("model", sorted(CASES))
+    def test_shipped_models_launch_the_tabled_attention_kernels(tmp_path, monkeypatch, model):
+        art, kind, n, want, forbid = CASES[model]
+        if model in AUTO and not dt1f_table_gpu():
+            want, forbid = R1_FP16
+        assert (M / art).exists(), f"missing {M / art}"
+        os.environ.pop("CARTHAGE_ROPE_TABLE", None)
+        for k in [k for k in os.environ if k.startswith("CARTHAGE_") and k != "CARTHAGE_GPU_LOCK_HELD"]:
+            monkeypatch.delenv(k)  # Codex flip #2 / round 2: an inherited knob (DT1F, DT1, ATT_QFUSE, KV8V...) is not the default
+        for k, v in ENV.get(model, {}).items():
+            monkeypatch.setenv(k, v)
+>       names, mem, err = kernels(tmp_path, kind, M / art, n)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_dispatch_kernels.py:134: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-5165/test_shipped_models_launch_the3')
+kind = 'bpts'
+cbin = PosixPath('/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had.cbin')
+n = 1100
+
+    def kernels(tmp_path, kind, cbin, n):
+        nsys = shutil.which("nsys")
+        assert nsys, "nsys not found"  # fail, not skip (ROADMAP V7)
+        probe = tmp_path / "probe.py"
+        probe.write_text(PROBE)
+        rep = tmp_path / "rep"
+        r = subprocess.run([nsys, "profile", "-o", str(rep), "--force-overwrite", "true", "-t", "cuda",
+                            "--cuda-graph-trace=node", sys.executable,  # kernels inside CUDA graphs too (decode runs in graphs)
+                            str(probe), str(ROOT), kind, str(cbin), str(n)], capture_output=True, text=True, timeout=1200)
+>       assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
+E       AssertionError: Collecting data...
+E         Generating '/tmp/nsys-report-02e3.qdstrm'
+E         
+E         [1/1] [0%                          ] rep.nsys-rep
+E         [1/1] [0%                          ] rep.nsys-rep
+E         [1/1] [==20%                       ] rep.nsys-rep
+E         [1/1] [==21%                       ] rep.nsys-rep
+E         [1/1] [===========51%              ] rep.nsys-rep
+E         [1/1] [===================80%      ] rep.nsys-rep
+E         [1/1] [===================81%      ] rep.nsys-rep
+E         [1/1] [===================82%      ] rep.nsys-rep
+E         [1/1] [====================83%     ] rep.nsys-rep
+E         [1/1] [====================84%     ] rep.nsys-rep
+E         [1/1] [=====================86%    ] rep.nsys-rep
+E         [1/1] [=====================87%    ] rep.nsys-rep
+E         [1/1] [=====================88%    ] rep.nsys-rep
+E         [1/1] [=====================89%    ] rep.nsys-rep
+E         [1/1] [======================90%   ] rep.nsys-rep
+E         [1/1] [======================91%   ] rep.nsys-rep
+E         [1/1] [======================92%   ] rep.nsys-rep
+E         [1/1] [=======================93%  ] rep.nsys-rep
+E         [1/1] [=======================94%  ] rep.nsys-rep
+E         [1/1] [=======================96%  ] rep.nsys-rep
+E         [1/1] [========================97% ] rep.nsys-rep
+E         [1/1] [========================98% ] rep.nsys-rep
+E         [1/1] [========================99% ] rep.nsys-rep
+E         [1/1] [========================100%] rep.nsys-rep
+E         [1/1] [========================100%] rep.nsys-rep
+E         [1/1] [========================100%] rep.nsys-rep
+E         Generated:
+E         	/tmp/pytest-of-anarchy/pytest-5165/test_shipped_models_launch_the3/rep.nsys-rep
+E         Traceback (most recent call last):
+E           File "/tmp/pytest-of-anarchy/pytest-5165/test_shipped_models_launch_the3/probe.py", line 18, in <module>
+E             e = native_bpts.NativeBpts(cbin, max_len=4096, lo_cache_mb=0)
+E                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/home/anarchy/Dev/nvidia/runtime/native_bpts.py", line 125, in __init__
+E             check_vram(cbin, max_len, lo_cache_mb, stream_layers)
+E           File "/home/anarchy/Dev/nvidia/runtime/native_bpts.py", line 111, in check_vram
+E             raise RuntimeError(f"native BPTS engine: refused, VRAM over the cap: {msg}")
+E         RuntimeError: native BPTS engine: refused, VRAM over the cap: LO 0 MB = 0 cached layers; predicted 3218 MiB + 180 in use + margin 20 = 3418 vs cap 3400 MiB
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/usr/local/cuda/bin/nsys', 'profile', '-o', '/tmp/pytest-of-anarchy/pytest-5165/test_shipped_m...d, VRAM over the cap: LO 0 MB = 0 cached layers; predicted 3218 MiB + 180 in use + margin 20 = 3418 vs cap 3400 MiB\n').returncode
+
+tests/test_dispatch_kernels.py:110: AssertionError
+=============================== warnings summary ===============================
+tests/test_serve_gpu.py::test_native_server_7b_batched_requests_equal_single_slot
+  /home/anarchy/.local/lib/python3.12/site-packages/_pytest/threadexception.py:58: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-1 (ask)
+  
+  Traceback (most recent call last):
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 101, in map_httpcore_exceptions
+      yield
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 250, in handle_request
+      resp = self._pool.handle_request(req)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection_pool.py", line 256, in handle_request
+      raise exc from None
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection_pool.py", line 236, in handle_request
+      response = connection.handle_request(
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection.py", line 101, in handle_request
+      raise exc
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection.py", line 78, in handle_request
+      stream = self._connect(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection.py", line 124, in _connect
+      stream = self._network_backend.connect_tcp(**kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_backends/sync.py", line 207, in connect_tcp
+      with map_exceptions(exc_map):
+           ^^^^^^^^^^^^^^^^^^^^^^^
+    File "/usr/lib64/python3.12/contextlib.py", line 158, in __exit__
+      self.gen.throw(value)
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_exceptions.py", line 14, in map_exceptions
+      raise to_exc(exc) from exc
+  httpcore.ConnectError: [Errno 111] Connection refused
+  
+  The above exception was the direct cause of the following exception:
+  
+  Traceback (most recent call last):
+    File "/usr/lib64/python3.12/threading.py", line 1075, in _bootstrap_inner
+      self.run()
+    File "/usr/lib64/python3.12/threading.py", line 1012, in run
+      self._target(*self._args, **self._kwargs)
+    File "/home/anarchy/Dev/nvidia/tests/test_serve_gpu.py", line 346, in ask
+      r = httpx.post(url + "/v1/chat/completions", timeout=600,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_api.py", line 304, in post
+      return request(
+             ^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_api.py", line 109, in request
+      return client.request(
+             ^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 825, in request
+      return self.send(request, auth=auth, follow_redirects=follow_redirects)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 914, in send
+      response = self._send_handling_auth(
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 942, in _send_handling_auth
+      response = self._send_handling_redirects(
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 979, in _send_handling_redirects
+      response = self._send_single_request(request)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 1014, in _send_single_request
+      response = transport.handle_request(request)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 249, in handle_request
+      with map_httpcore_exceptions():
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/usr/lib64/python3.12/contextlib.py", line 158, in __exit__
+      self.gen.throw(value)
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 118, in map_httpcore_exceptions
+      raise mapped_exc(message) from exc
+  httpx.ConnectError: [Errno 111] Connection refused
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+tests/test_serve_gpu.py::test_native_server_7b_batched_requests_equal_single_slot
+  /home/anarchy/.local/lib/python3.12/site-packages/_pytest/threadexception.py:58: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-2 (ask)
+  
+  Traceback (most recent call last):
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 101, in map_httpcore_exceptions
+      yield
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 250, in handle_request
+      resp = self._pool.handle_request(req)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection_pool.py", line 256, in handle_request
+      raise exc from None
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection_pool.py", line 236, in handle_request
+      response = connection.handle_request(
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection.py", line 101, in handle_request
+      raise exc
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection.py", line 78, in handle_request
+      stream = self._connect(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection.py", line 124, in _connect
+      stream = self._network_backend.connect_tcp(**kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_backends/sync.py", line 207, in connect_tcp
+      with map_exceptions(exc_map):
+           ^^^^^^^^^^^^^^^^^^^^^^^
+    File "/usr/lib64/python3.12/contextlib.py", line 158, in __exit__
+      self.gen.throw(value)
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_exceptions.py", line 14, in map_exceptions
+      raise to_exc(exc) from exc
+  httpcore.ConnectError: [Errno 111] Connection refused
+  
+  The above exception was the direct cause of the following exception:
+  
+  Traceback (most recent call last):
+    File "/usr/lib64/python3.12/threading.py", line 1075, in _bootstrap_inner
+      self.run()
+    File "/usr/lib64/python3.12/threading.py", line 1012, in run
+      self._target(*self._args, **self._kwargs)
+    File "/home/anarchy/Dev/nvidia/tests/test_serve_gpu.py", line 346, in ask
+      r = httpx.post(url + "/v1/chat/completions", timeout=600,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_api.py", line 304, in post
+      return request(
+             ^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_api.py", line 109, in request
+      return client.request(
+             ^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 825, in request
+      return self.send(request, auth=auth, follow_redirects=follow_redirects)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 914, in send
+      response = self._send_handling_auth(
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 942, in _send_handling_auth
+      response = self._send_handling_redirects(
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 979, in _send_handling_redirects
+      response = self._send_single_request(request)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 1014, in _send_single_request
+      response = transport.handle_request(request)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 249, in handle_request
+      with map_httpcore_exceptions():
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/usr/lib64/python3.12/contextlib.py", line 158, in __exit__
+      self.gen.throw(value)
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 118, in map_httpcore_exceptions
+      raise mapped_exc(message) from exc
+  httpx.ConnectError: [Errno 111] Connection refused
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+tests/test_serve_gpu.py::test_native_server_7b_batched_requests_equal_single_slot
+  /home/anarchy/.local/lib/python3.12/site-packages/_pytest/threadexception.py:58: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-4 (ask)
+  
+  Traceback (most recent call last):
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 101, in map_httpcore_exceptions
+      yield
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 250, in handle_request
+      resp = self._pool.handle_request(req)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection_pool.py", line 256, in handle_request
+      raise exc from None
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection_pool.py", line 236, in handle_request
+      response = connection.handle_request(
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection.py", line 101, in handle_request
+      raise exc
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection.py", line 78, in handle_request
+      stream = self._connect(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection.py", line 124, in _connect
+      stream = self._network_backend.connect_tcp(**kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_backends/sync.py", line 207, in connect_tcp
+      with map_exceptions(exc_map):
+           ^^^^^^^^^^^^^^^^^^^^^^^
+    File "/usr/lib64/python3.12/contextlib.py", line 158, in __exit__
+      self.gen.throw(value)
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_exceptions.py", line 14, in map_exceptions
+      raise to_exc(exc) from exc
+  httpcore.ConnectError: [Errno 111] Connection refused
+  
+  The above exception was the direct cause of the following exception:
+  
+  Traceback (most recent call last):
+    File "/usr/lib64/python3.12/threading.py", line 1075, in _bootstrap_inner
+      self.run()
+    File "/usr/lib64/python3.12/threading.py", line 1012, in run
+      self._target(*self._args, **self._kwargs)
+    File "/home/anarchy/Dev/nvidia/tests/test_serve_gpu.py", line 346, in ask
+      r = httpx.post(url + "/v1/chat/completions", timeout=600,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_api.py", line 304, in post
+      return request(
+             ^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_api.py", line 109, in request
+      return client.request(
+             ^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 825, in request
+      return self.send(request, auth=auth, follow_redirects=follow_redirects)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 914, in send
+      response = self._send_handling_auth(
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 942, in _send_handling_auth
+      response = self._send_handling_redirects(
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 979, in _send_handling_redirects
+      response = self._send_single_request(request)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 1014, in _send_single_request
+      response = transport.handle_request(request)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 249, in handle_request
+      with map_httpcore_exceptions():
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/usr/lib64/python3.12/contextlib.py", line 158, in __exit__
+      self.gen.throw(value)
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 118, in map_httpcore_exceptions
+      raise mapped_exc(message) from exc
+  httpx.ConnectError: [Errno 111] Connection refused
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+tests/test_serve_gpu.py::test_native_server_7b_batched_requests_equal_single_slot
+  /home/anarchy/.local/lib/python3.12/site-packages/_pytest/threadexception.py:58: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-3 (ask)
+  
+  Traceback (most recent call last):
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 101, in map_httpcore_exceptions
+      yield
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 250, in handle_request
+      resp = self._pool.handle_request(req)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection_pool.py", line 256, in handle_request
+      raise exc from None
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection_pool.py", line 236, in handle_request
+      response = connection.handle_request(
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection.py", line 101, in handle_request
+      raise exc
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection.py", line 78, in handle_request
+      stream = self._connect(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_sync/connection.py", line 124, in _connect
+      stream = self._network_backend.connect_tcp(**kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_backends/sync.py", line 207, in connect_tcp
+      with map_exceptions(exc_map):
+           ^^^^^^^^^^^^^^^^^^^^^^^
+    File "/usr/lib64/python3.12/contextlib.py", line 158, in __exit__
+      self.gen.throw(value)
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpcore/_exceptions.py", line 14, in map_exceptions
+      raise to_exc(exc) from exc
+  httpcore.ConnectError: [Errno 111] Connection refused
+  
+  The above exception was the direct cause of the following exception:
+  
+  Traceback (most recent call last):
+    File "/usr/lib64/python3.12/threading.py", line 1075, in _bootstrap_inner
+      self.run()
+    File "/usr/lib64/python3.12/threading.py", line 1012, in run
+      self._target(*self._args, **self._kwargs)
+    File "/home/anarchy/Dev/nvidia/tests/test_serve_gpu.py", line 346, in ask
+      r = httpx.post(url + "/v1/chat/completions", timeout=600,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_api.py", line 304, in post
+      return request(
+             ^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_api.py", line 109, in request
+      return client.request(
+             ^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 825, in request
+      return self.send(request, auth=auth, follow_redirects=follow_redirects)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 914, in send
+      response = self._send_handling_auth(
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 942, in _send_handling_auth
+      response = self._send_handling_redirects(
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 979, in _send_handling_redirects
+      response = self._send_single_request(request)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_client.py", line 1014, in _send_single_request
+      response = transport.handle_request(request)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 249, in handle_request
+      with map_httpcore_exceptions():
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/usr/lib64/python3.12/contextlib.py", line 158, in __exit__
+      self.gen.throw(value)
+    File "/home/anarchy/.local/lib/python3.12/site-packages/httpx/_transports/default.py", line 118, in map_httpcore_exceptions
+      raise mapped_exc(message) from exc
+  httpx.ConnectError: [Errno 111] Connection refused
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_trace.py::test_bpts_trace_on_equals_off - AssertionError: T...
+FAILED tests/test_serve_gpu.py::test_native_server_7b_batched_requests_equal_single_slot
+FAILED tests/test_serve_gpu.py::test_native_server_serves_a_plan_and_refuses_a_stale_prediction
+FAILED tests/test_serve_gpu.py::test_native_server_loads_the_model_file_it_checked
+FAILED tests/test_bpts_long.py::test_short_prompts_unchanged_and_long_prompts_exact
+FAILED tests/test_dispatch_kernels.py::test_shipped_models_launch_the_tabled_attention_kernels[qwen2.5-7b-bpts]
+ERROR tests/test_bpts_native.py::test_speculative_equals_plain - RuntimeError...
+6 failed, 326 passed, 4 skipped, 4 warnings, 1 error in 890.30s (0:14:50)

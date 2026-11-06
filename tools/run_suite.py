@@ -3,7 +3,9 @@
 accumulates GPU memory across modules (torch's caching allocator, in-process native engines whose CUDA context is never
 released) on a 4 GB GPU, so each file starts on an idle GPU instead. Same files, same options as `pytest tests/`.
 
-  python3 tools/measuring_lock.py run -- python3 tools/run_suite.py [OUT_DIR] [-- extra pytest args]
+  python3 tools/measuring_lock.py run -- python3 tools/run_suite.py [OUT_DIR] [--files F ...] [-- extra pytest args]
+--files runs only those test files (tests/X.py or X.py), still one process each: a queue's area tests (N5 E54: in one
+process the dense tests' CUDA context stayed resident and the 7B tests' VRAM admission refused).
 Writes OUT_DIR/<file>.log per file and OUT_DIR/summary.json (default build/suite); exit 1 if any file has a failure
 or error, was killed, or timed out. Skips are counted and listed, not failed: `make test` is the no-skip set.
 """
@@ -33,11 +35,19 @@ def main():
     extra = a[a.index("--") + 1:] if "--" in a else []
     if any(x in ("--collect-only", "--co") for x in extra):
         raise SystemExit("run_suite: --collect-only runs no test; the suite would report success")
-    out = Path(a[0]) if a and a[0] != "--" else ROOT / "build/suite"
+    head = a[:a.index("--")] if "--" in a else a
+    sel = head[head.index("--files") + 1:] if "--files" in head else None
+    head = head[:head.index("--files")] if sel is not None else head
+    out = Path(head[0]) if head else ROOT / "build/suite"
+    every = files()
+    if sel is not None:
+        sel = [s.removeprefix("tests/") for s in sel]
+        if not sel or (missing := [s for s in sel if s not in every]):
+            raise SystemExit(f"run_suite: --files: no such test file(s): {missing if sel else 'none given'}")
     out.mkdir(parents=True, exist_ok=True)
     summary, bad = {}, []
     t0 = time.time()
-    for f in files():
+    for f in sel if sel is not None else every:
         argv = [sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", f"tests/{f}", *extra]
         try:
             env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}  # --collect-only would pass everything

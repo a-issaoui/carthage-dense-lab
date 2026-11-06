@@ -73,3 +73,31 @@ def test_logs_of_nested_and_flat_names_do_not_collide(tmp_path, monkeypatch):
     code, s = suite(tmp_path, monkeypatch, {"test_x.py": "def test_f():\n    assert False, 'flat'\n"})
     assert "nested" in (tmp_path / "out/sub/test_x.py.log").read_text()
     assert "flat" in (tmp_path / "out/test_x.py.log").read_text() and code == 1
+
+
+def test_files_runs_only_the_named_files_one_process_each(tmp_path, monkeypatch):
+    """N5 E54: a queue's area tests through run_suite (one process per file), not one pytest process."""
+    (tmp_path / "tests").mkdir()
+    for n, body in {"test_a.py": "def test_ok():\n    pass\n", "test_b.py": "def test_bad():\n    assert False\n",
+                    "test_c.py": "import os\n\ndef test_pid():\n    open(os.environ['PIDS'], 'a').write(f'{os.getpid()}\\n')\n",
+                    "test_d.py": "import os\n\ndef test_pid():\n    open(os.environ['PIDS'], 'a').write(f'{os.getpid()}\\n')\n"}.items():
+        (tmp_path / "tests" / n).write_text(body)
+    monkeypatch.setattr(rs, "ROOT", tmp_path)
+    monkeypatch.setenv("PIDS", str(tmp_path / "pids"))
+    monkeypatch.setattr(sys, "argv", ["run_suite.py", str(tmp_path / "out"), "--files", "tests/test_a.py", "test_c.py",
+                                      "test_d.py"])
+    with pytest.raises(SystemExit) as e:
+        rs.main()
+    s = json.loads((tmp_path / "out/summary.json").read_text())
+    assert e.value.code == 0 and sorted(s["files"]) == ["test_a.py", "test_c.py", "test_d.py"]  # test_b not run
+    assert len(set((tmp_path / "pids").read_text().split())) == 2  # a process per file
+
+
+def test_files_refuses_an_unknown_or_empty_selection(tmp_path, monkeypatch):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_a.py").write_text("def test_ok():\n    pass\n")
+    monkeypatch.setattr(rs, "ROOT", tmp_path)
+    for sel in (["test_nope.py"], []):
+        monkeypatch.setattr(sys, "argv", ["run_suite.py", str(tmp_path / "out"), "--files", *sel])
+        with pytest.raises(SystemExit, match="no such test file"):
+            rs.main()
