@@ -1,0 +1,13 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1800 python3 tools/spec_streams.py draft-tf /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-0.5b-rtn-w4g64.cbin research/n5/a18/prompts_heldout.json /home/anarchy/Dev/nvidia/research/n5/results/q)
+hwtune: carthage qwen2.5-0.5b-rtn-w4g64: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model qwen2.5-0.5b-rtn-w4g64) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '290b471455650c6c', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+carthage: TRI1 fused q/k/v projection (bits / group / format) is enabled but its launcher refused this model/shape; the unfused path runs
+translate: 42 / 46 first-token matches
+enumerate: 160 / 170 first-token matches
+math_steps: 229 / 256 first-token matches
+free_prose: 73 / 133 first-token matches
+sql: 213 / 256 first-token matches
+rewrite_bullets: 49 / 49 first-token matches
+log_summary: 161 / 208 first-token matches
+dialogue: 118 / 172 first-token matches
+yaml_to_json: 150 / 161 first-token matches
+explain_code: 210 / 256 first-token matches

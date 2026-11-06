@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """N5 A8 / G157: exact lookup speculation through the C ABI (NativeDense.stream) against plain greedy.
 
-  python3 tools/lookup_bench.py MODEL PROMPTS.json OUT.json --config K:NGRAM [--config ...] [--reps 3] [--max-new 256]
+  python3 tools/lookup_bench.py MODEL PROMPTS.json OUT.json --config K:NGRAM[:DK] [--config ...] [--reps 3] [--max-new 256]
+        [--draft DRAFT.cbin]
+
+A third field DK > 0 attaches the draft model (--draft) at K = DK as well: the G157c hybrid (lookup first, the draft
+when lookup finds no match).
 
 For each prompt: plain greedy (lookup 0) and each K:NGRAM setting (set_lookup: K < 0 adaptive up to |K|; NGRAM 0 =
 the longest earlier repeat, 2..16 tokens), one warm-up then REPS - 1 timed runs; decode tok/s = (tokens - 1) / the
@@ -19,11 +23,12 @@ sys.path.insert(0, str(ROOT))
 from tools.bench_stats import file_sha256  # noqa: E402
 
 
-def parse_config(spec: str) -> tuple[int, int]:
-    k, sep, ng = spec.partition(":")
-    if not sep:
-        raise argparse.ArgumentTypeError(f"--config {spec!r}: expected K:NGRAM")
-    return int(k), int(ng)
+def parse_config(spec: str) -> tuple[int, int, int]:
+    parts = spec.split(":")
+    if len(parts) not in (2, 3):
+        raise argparse.ArgumentTypeError(f"--config {spec!r}: expected K:NGRAM or K:NGRAM:DK")
+    k, ng, dk = int(parts[0]), int(parts[1]), int(parts[2]) if len(parts) == 3 else 0
+    return k, ng, dk
 
 
 def main(argv: list[str]) -> int:
@@ -34,22 +39,32 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--config", type=parse_config, action="append", required=True)
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--max-new", type=int, default=256)
+    ap.add_argument("--draft", type=Path, help="the draft model for configs with a DK field (G157c)")
     a = ap.parse_args(argv)
+    if any(dk for _, _, dk in a.config) and not a.draft:
+        ap.error("a config with a DK field needs --draft")
     if a.reps < 2:
         ap.error("--reps must be >= 2 (one warm-up and at least one timed run)")
     from runtime.native_dense import NativeDense
     P = json.loads(a.prompts.read_text())
     e = NativeDense(str(a.model), max(len(p["ids"]) for p in P["prompts"]) + a.max_new + 8)
-    res = {"model": str(a.model), "model_sha256": file_sha256(a.model), "configs": [f"{k}:{n}" for k, n in a.config],
-           "prompts": []}
+    res = {"model": str(a.model), "model_sha256": file_sha256(a.model),
+           "configs": [f"{k}:{n}" + (f":{dk}" if dk else "") for k, n, dk in a.config], "prompts": []}
+    if a.draft:
+        res["draft_sha256"] = file_sha256(a.draft)
+        e.set_draft(str(a.draft), 0)  # loaded once
     tot = {c: [0, 0.0] for c in ["plain"] + res["configs"]}  # tokens, decode seconds
     try:
         for p in P["prompts"]:
             row: dict = {"name": p["name"]}
             ref = None
-            for name, (k, ng) in [("plain", (0, 3))] + list(zip(res["configs"], a.config, strict=True)):
+            for name, (k, ng, dk) in [("plain", (0, 3, 0))] + list(zip(res["configs"], a.config, strict=True)):
+                if a.draft:
+                    e.set_draft(None, dk)  # 0 detaches it for the lookup-only and plain configs
                 if k:
                     e.set_lookup(k, ng)
+                else:
+                    e.set_lookup(0)
                 tps, secs = [], []
                 for rep in range(a.reps):
                     out: list[int] = []

@@ -1,0 +1,13 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1800 build/carthage-native draftspec /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-0.5b-rtn-w4g64.cbin research/n5/a18/prompts_heldout.js)
+carthage: TRI1 fused q/k/v projection (bits / group / format) is enabled but its launcher refused this model/shape; the unfused path runs
+translate    plain   47 tok   90.0 tok/s | spec  334.4 tok/s (9.20 tok/round, 80% lookup rounds) x3.71 identical
+enumerate    plain  171 tok   89.9 tok/s | spec  158.4 tok/s (5.00 tok/round, 14% lookup rounds) x1.76 identical
+math_steps   plain  256 tok   89.8 tok/s | spec  132.8 tok/s (3.31 tok/round, 24% lookup rounds) x1.48 identical
+free_prose   plain  134 tok   90.3 tok/s | spec   88.0 tok/s (1.56 tok/round, 1% lookup rounds) x0.97 identical
+sql          plain  256 tok   89.7 tok/s | spec  125.3 tok/s (3.07 tok/round, 12% lookup rounds) x1.40 identical
+rewrite_bullets plain   50 tok   90.3 tok/s | spec  185.5 tok/s (7.00 tok/round, 0% lookup rounds) x2.05 identical
+log_summary  plain  209 tok   89.5 tok/s | spec  112.0 tok/s (2.39 tok/round, 34% lookup rounds) x1.25 identical
+dialogue     plain  173 tok   89.7 tok/s | spec  100.9 tok/s (2.10 tok/round, 3% lookup rounds) x1.12 identical
+yaml_to_json plain  162 tok   89.8 tok/s | spec  150.6 tok/s (4.35 tok/round, 21% lookup rounds) x1.68 identical
+explain_code plain  256 tok   89.8 tok/s | spec  123.1 tok/s (3.07 tok/round, 7% lookup rounds) x1.37 identical
+{"plain_tok_s": 89.8, "spec_tok_s": 124.9, "speedup": 1.39, "identical": 10, "prompts": 10}

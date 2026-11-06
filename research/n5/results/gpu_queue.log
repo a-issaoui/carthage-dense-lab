@@ -1381,3 +1381,104 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
    | A19 1.5b: DRAM bytes per verify pass, M = 8 (Case A vs B) | [hypothesis] Case B (the multi-row GEMVs reuse each weight tile for all rows): ~1 x the M = 1 bytes; Case A (rows reread the weights): up to 8 x; bound = the midpoint 4.5 x 834 MB (H25 rule); my expectation is Case B (qgemv2 keeps the rows in one block) | <= 3753000000 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q31/a19_m8.json') |
    8 / 9 OK, 1 to explain (MODEL BUG or UNMEASURED)
 == 2026-11-06 02:47:27 queue 31 done (rc 1) | git 0cd8997 1 tracked changes | load 3.74 3.16 2.49 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+== 2026-11-06 03:05:04 preflight | git c03268b 0 tracked changes | load 0.98 0.95 1.47 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   preflight OK: clean tree at c03268b, queue_lint clean, shared lock, models pinned (qwen2.5-1.5b-m0), 5 stamps match, kernels: r2, GPU idle
+== 2026-11-06 03:05:36 ncu A19 source 1.5b pair GEMV M=1 | git c03268b 1 tracked changes | load 0.99 0.95 1.45 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + ncu --import /home/anarchy/Dev/nvidia/profiles/q32/ncu_src_m1.ncu-rep --page details --print-summary per-kernel --csv
+== 2026-11-06 03:06:14 A19 source summary M=1 | git c03268b 1 tracked changes | load 1.05 0.97 1.44 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"_total": {"gpu__time_duration.sum": 2572.64, "smsp__inst_executed.sum": 52175200.0}, "qgemv2_pair_kernel<4, 1, 2, 0>@(280,1,1)": {"calls": 28, "gpu__time_duration.sum": 91.88, "grid": "(280, 1, 1)",
+== 2026-11-06 03:06:14 A19 SASS page M=1 | git c03268b 1 tracked changes | load 1.05 0.97 1.44 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 LookupError: unknown encoding: utf-8-sig
+== 2026-11-06 03:06:18 ncu A19 source 1.5b pair GEMV M=2 | git c03268b 1 tracked changes | load 1.05 0.98 1.44 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + ncu --import /home/anarchy/Dev/nvidia/profiles/q32/ncu_src_m2.ncu-rep --page details --print-summary per-kernel --csv
+== 2026-11-06 03:07:30 A19 source summary M=2 | git c03268b 1 tracked changes | load 1.21 1.04 1.43 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"_total": {"gpu__time_duration.sum": 3308.76, "smsp__inst_executed.sum": 116735248.0}, "qgemv2_pair_kernel<4, 2, 2, 0>@(28,1,1)": {"calls": 28, "gpu__time_duration.sum": 18.6, "grid": "(28, 1, 1)", "
+== 2026-11-06 03:07:31 A19 SASS page M=2 | git c03268b 1 tracked changes | load 1.21 1.04 1.43 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 LookupError: unknown encoding: utf-8-sig
+== 2026-11-06 03:07:43 ncu A19 source 1.5b pair GEMV M=8 | git c03268b 1 tracked changes | load 1.33 1.07 1.43 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + ncu --import /home/anarchy/Dev/nvidia/profiles/q32/ncu_src_m8.ncu-rep --page details --print-summary per-kernel --csv
+== 2026-11-06 03:08:55 A19 source summary M=8 | git c03268b 1 tracked changes | load 1.39 1.13 1.43 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"_total": {"gpu__time_duration.sum": 4871.44, "smsp__inst_executed.sum": 180751984.0}, "qgemv2_pair_kernel<4, 8, 2, 1>@(28,1,1)": {"calls": 28, "gpu__time_duration.sum": 21.45, "grid": "(28, 1, 1)", 
+== 2026-11-06 03:08:56 A19 SASS page M=8 | git c03268b 1 tracked changes | load 1.39 1.13 1.43 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 LookupError: unknown encoding: utf-8-sig
+== 2026-11-06 03:09:06 predicted vs measured: queue 32 | git c03268b 1 tracked changes | load 1.33 1.13 1.42 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=1 0 / 1 OK, 1 to explain (MODEL BUG or UNMEASURED)
+   | A19 pair GEMV, M = 8: issue slots busy (% of active cycles), the gate / up launch | [hypothesis] H-issue (the extra per-row instructions bound the kernel): the scheduler issues on most cycles (~90%); H-latency (warps wait on dependencies / loads): ~20%; bound = the midpoint 55% (H25 rule) | >= 55 | 47.22 % | - | MODEL BUG |
+   0 / 1 OK, 1 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-06 03:09:06 queue 32 done (rc 1) | git c03268b 1 tracked changes | load 1.30 1.13 1.42 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+== 2026-11-06 03:13:37 preflight | git 3cb7577 0 tracked changes | load 0.69 0.79 1.18 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   preflight OK: clean tree at 3cb7577, queue_lint clean, shared lock, models pinned (qwen2.5-1.5b-m0 qwen2.5-3b-m0 qwen2.5-0.5b-rtn-w4g64), 5 stamps match, kernels: r2, GPU idle
+== 2026-11-06 03:14:13 held-out streams 1.5b | git 3cb7577 1 tracked changes | load 0.94 0.85 1.19 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 explain_code: 256 tokens
+== 2026-11-06 03:14:26 held-out draft-tf 0.5b on 1.5b | git 3cb7577 1 tracked changes | load 0.95 0.86 1.18 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 explain_code: 213 / 256 first-token matches
+== 2026-11-06 03:15:47 held-out lookup_bench 1.5b -7:0 | git 3cb7577 1 tracked changes | load 0.99 0.89 1.17 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 aggregate -7:0: 189.5 tok/s x1.1003
+   aggregate plain: 172.2 tok/s x1.0
+   aggregate -7:0: 189.5 tok/s x1.1003
+== 2026-11-06 03:16:45 held-out streams 3b | git 3cb7577 1 tracked changes | load 1.16 0.96 1.17 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 explain_code: 256 tokens
+== 2026-11-06 03:17:12 held-out draft-tf 0.5b on 3b | git 3cb7577 1 tracked changes | load 1.22 1.00 1.18 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 explain_code: 210 / 256 first-token matches
+== 2026-11-06 03:18:46 held-out lookup_bench 3b -7:0 | git 3cb7577 1 tracked changes | load 1.21 1.05 1.18 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 aggregate -7:0: 100.6 tok/s x1.1289
+   aggregate plain: 89.1 tok/s x1.0
+   aggregate -7:0: 100.6 tok/s x1.1289
+== 2026-11-06 03:20:47 predicted vs measured: queue 33 | git 3cb7577 1 tracked changes | load 1.07 1.04 1.16 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 2 / 2 OK
+== 2026-11-06 03:20:48 queue 33 done (rc 0) | git 3cb7577 1 tracked changes | load 1.07 1.04 1.16 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+== 2026-11-06 03:24:10 preflight | git 00be805 0 tracked changes | load 1.31 0.97 1.09 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   preflight OK: clean tree at 00be805, queue_lint clean, shared lock, models pinned (qwen2.5-1.5b-m0 qwen2.5-3b-m0 qwen2.5-0.5b-rtn-w4g64), 5 stamps match, kernels: r2, GPU idle
+== 2026-11-06 03:24:46 draftspec 3b a18 kmax 7 lookup on | git 00be805 1 tracked changes | load 1.17 0.97 1.09 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"plain_tok_s": 89.4, "spec_tok_s": 145.6, "speedup": 1.63, "identical": 10, "prompts": 10}
+   {"plain_tok_s": 89.4, "spec_tok_s": 145.6, "speedup": 1.63, "identical": 10, "prompts": 10}
+== 2026-11-06 03:25:24 draftspec 3b heldout kmax 7 lookup on | git 00be805 1 tracked changes | load 1.08 0.98 1.08 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"plain_tok_s": 89.8, "spec_tok_s": 124.9, "speedup": 1.39, "identical": 10, "prompts": 10}
+   {"plain_tok_s": 89.8, "spec_tok_s": 124.9, "speedup": 1.39, "identical": 10, "prompts": 10}
+== 2026-11-06 03:26:00 draftspec 1.5b heldout kmax 7 lookup on | git 00be805 1 tracked changes | load 1.05 0.98 1.08 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"plain_tok_s": 173.1, "spec_tok_s": 175.4, "speedup": 1.01, "identical": 10, "prompts": 10}
+   {"plain_tok_s": 173.1, "spec_tok_s": 175.4, "speedup": 1.01, "identical": 10, "prompts": 10}
+== 2026-11-06 03:26:20 predicted vs measured: queue 34 | git 00be805 1 tracked changes | load 1.03 0.98 1.08 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=1 2 / 3 OK, 1 to explain (MODEL BUG or UNMEASURED)
+   | draftspec 3b heldout: speedup (kmax 7, lookup on) | [estimate] between the measured lookup alone (queue 33, x1.129) and my simulated hybrid (x1.332, designed on the development set): draftspec mixes lookup and the draft without the longest-repeat match or a measured cost gate | 1.129-1.332 | 1.39 x | +4.4% | MODEL BUG |
+   2 / 3 OK, 1 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-06 03:26:21 queue 34 done (rc 1) | git 00be805 1 tracked changes | load 1.03 0.98 1.08 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+== 2026-11-06 04:04:06 preflight | git 0010f0a 0 tracked changes | load 1.28 1.62 1.30 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   preflight OK: clean tree at 0010f0a, queue_lint clean, shared lock, models pinned (qwen2.5-1.5b-m0 qwen2.5-3b-m0 qwen2.5-0.5b-rtn-w4g64), 5 stamps match, kernels: r2, GPU idle
+== 2026-11-06 04:04:42 pytest area: G157c (hybrid == plain greedy, draft, policy, dispatch) | git 0010f0a 1 tracked changes | load 1.26 1.57 1.30 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 220 passed in 184.11s (0:03:04)
+== 2026-11-06 04:07:48 release gate r2 --sanitize (byte-identical, shipped rows) | git 0010f0a 1 tracked changes | load 6.60 3.71 2.16 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 -> reports/release/check-r2-0010f0a50b52.json
+== 2026-11-06 04:36:08 EC1 v1 validator (the library was rebuilt) | git 0010f0a 2 tracked changes | load 8.84 9.73 7.91 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=1 EC1 v1 VALIDATION FAIL: exactness suite failed - identity NOT recorded (serving stays at 512)
+== 2026-11-06 04:48:17 queue 35 stopped after a failed correctness step: EC1 (rc 1) | git 0010f0a 2 tracked changes | load 0.85 1.74 4.14 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+== 2026-11-06 09:16:38 preflight | git a648f7c 0 tracked changes | load 0.77 4.19 7.33 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   preflight OK: clean tree at a648f7c, queue_lint clean, shared lock, models pinned (qwen2.5-1.5b-m0 qwen2.5-3b-m0 qwen2.5-0.5b-rtn-w4g64), 5 stamps match, kernels: r2, GPU idle
+== 2026-11-06 09:17:14 EC1 v1 validator (G157c's gate; E52) | git a648f7c 1 tracked changes | load 1.23 3.91 7.12 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 EC1 v1 VALIDATED: 9ead309629b4485d / sm_75 -> results/step5/ec1v1/validated_identity.json
+== 2026-11-06 09:29:37 lookup_bench 3b heldout: plain, -7:0, hybrid draft K 3 / 4 (G157c) | git a648f7c 1 tracked changes | load 0.71 1.27 3.78 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 aggregate -7:0:4: 115.2 tok/s x1.2921
+   aggregate plain: 89.2 tok/s x1.0
+   aggregate -7:0: 100.6 tok/s x1.1282
+   aggregate -7:0:3: 123.0 tok/s x1.3797
+   aggregate -7:0:4: 115.2 tok/s x1.2921
+== 2026-11-06 09:33:12 lookup_bench 3b a18: plain, -7:0, hybrid draft K 3 / 4 (G157c) | git a648f7c 1 tracked changes | load 1.03 1.17 3.22 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 aggregate -7:0:4: 134.5 tok/s x1.5151
+   aggregate plain: 88.8 tok/s x1.0
+   aggregate -7:0: 142.1 tok/s x1.6014
+   aggregate -7:0:3: 141.3 tok/s x1.592
+   aggregate -7:0:4: 134.5 tok/s x1.5151
+== 2026-11-06 09:36:39 lookup_bench 1.5b heldout: plain, -7:0, hybrid draft K 3 / 4 (G157c) | git a648f7c 1 tracked changes | load 1.08 1.12 2.78 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 aggregate -7:0:3: 176.3 tok/s x1.0268
+   aggregate plain: 171.7 tok/s x1.0
+   aggregate -7:0: 188.6 tok/s x1.0982
+   aggregate -7:0:3: 176.3 tok/s x1.0268
+== 2026-11-06 09:38:05 E52 probe: single x100 under 10 CPU spinners | git a648f7c 1 tracked changes | load 1.14 1.13 2.64 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"mode": "single", "n": 100, "stress": 10, "mismatches": 0, "secs": 246}
+== 2026-11-06 09:42:19 E52 probe: sequence x5 under 10 CPU spinners | git a648f7c 1 tracked changes | load 4.41 3.07 3.09 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"mode": "sequence", "n": 5, "stress": 10, "mismatches": 0, "secs": 314}
+== 2026-11-06 09:47:40 full suite | git a648f7c 1 tracked changes | load 4.39 3.95 3.48 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 SUITE: {'passed': 1555, 'failed': 0, 'error': 0, 'skipped': 7} - 0 file(s) with failures / errors / kills: []
+== 2026-11-06 10:41:27 predicted vs measured: queue 35b | git a648f7c 1 tracked changes | load 3.67 2.90 2.38 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 10 / 10 OK
+== 2026-11-06 10:41:27 queue 35b done (rc 0, E52 probe rc 0) | git a648f7c 1 tracked changes | load 3.67 2.90 2.38 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 

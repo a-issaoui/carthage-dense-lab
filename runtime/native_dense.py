@@ -147,8 +147,14 @@ def effective_reuse(requested: int, identity_fn=current_identity, validated_path
 _INT32_MAX = 2**31 - 1
 
 
-# N5 A8 (queue 30): the recommended per-request lookup (adaptive, at most 7 drafts: verify passes <= 8 rows)
+# N5 A8 (queues 30 / 31): the recommended lookup policy, one definition for every entry point: adaptive, at most 7 drafts
+# (a verify pass is the current token + the drafts: M = K + 1 <= 8 rows, inside the dense CUDA graphs, GRAPH_MAX_ROWS in
+# native/engine_internal.h; a 9-row pass runs eager and slower, queue 29), the longest earlier repeat (ngram 0).
+# Measured: x2.06 / x1.60 (1.5B / 3B) against S6's -8 / 3 x1.77 / x1.50, outputs identical. The C++ server takes it as
+# `--lookup -7 --lookup-ngram 0`; the C ABI keeps lookup off by default (cdense_set_lookup(e, -7, 0) to enable it);
+# serving/app.py has no lookup.
 RECOMMENDED_LOOKUP = -7
+RECOMMENDED_LOOKUP_NGRAM = 0
 
 
 class NativeDense:
@@ -333,7 +339,8 @@ class NativeDense:
         """S6: exact prompt-lookup speculation for greedy streams (same tokens as plain greedy), opt-in. k: 0 off,
         1..16 drafts per pass, -1..-16 adaptive up to |k|; ngram 0 matches the longest earlier repeat (2..16 tokens) of
         the context's suffix (X5 B1), n > 0 the last n-gram. The measured setting is RECOMMENDED_LOOKUP = -7 with
-        ngram 0 (N5 A8, queue 30: K <= 7 keeps every verify pass inside the 8-row graphs). Not with a draft model."""
+        ngram 0 (N5 A8, queue 30: K <= 7 keeps every verify pass inside the 8-row graphs). With a draft model attached
+        too (set_draft), lookup drafts first and the draft model only when lookup finds no match (N5 G157c)."""
         for name, v, lo, hi in (("k", k, -16, 16), ("ngram", ngram, 0, 8)):
             if not isinstance(v, int) or isinstance(v, bool) or not lo <= v <= hi:
                 raise ValueError(f"set_lookup: {name} must be an int in [{lo}, {hi}], got {v!r}")
