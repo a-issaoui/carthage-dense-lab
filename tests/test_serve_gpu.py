@@ -2,6 +2,7 @@
 the engine's own greedy stream for the same prompt ids, streamed and not. Needs the GPU (run under the measuring lock)."""
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -782,3 +783,84 @@ def test_native_server_lookup_keeps_greedy_answers():
             p.communicate(timeout=30)
 
     assert ask(["--lookup", "-16", "--lookup-ngram", "0"]) == ask([])
+
+
+def test_native_server_spec_policy_keeps_greedy_answers(tmp_path):
+    """N5 G163: carthage-server --spec-policy picks this GPU's recorded 3B policy (lookup -7:0 + the 0.5B draft at K 3,
+    loaded with the model: the post-load admission counts it) and answers chat and completions requests exactly as
+    plain greedy; an entry for another GPU gives no speculation; a stale draft identity, a K whose verify pass would
+    leave the CUDA graphs (K + 1 > GRAPH_MAX_ROWS) and a draft that is not a regular file are refused before load."""
+    binary = ROOT / "build/carthage-server"
+    model, cbin = ROOT / "models/hf/Qwen2.5-3B-Instruct", ROOT / "models/cbin/qwen2.5-3b-m0.cbin"
+    policy = ROOT / "tools/hardware_profiles/spec_policy.json"
+    code = (ROOT / "research/x5/agent_bench.py").read_text()[:1200]
+    msgs = [{"role": "user", "content": "Repeat this code exactly, then stop:\n" + code}]
+
+    def run(flags, serve=True, cbin=cbin):
+        port = free_port()
+        p = subprocess.Popen([*PDEATH, str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--max-len", "2048",
+                              "--insecure-local", "--port", str(port), "--model-id", "q", "--rate-per-minute", "0",
+                              *flags], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        answers = []
+        try:
+            url = f"http://127.0.0.1:{port}"
+            for _ in range(240):
+                if p.poll() is not None:
+                    break
+                try:
+                    if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                        break
+                except httpx.HTTPError:
+                    time.sleep(0.5)
+            if serve:
+                r = httpx.post(url + "/v1/chat/completions", timeout=600,
+                               json={"model": "q", "messages": msgs, "max_tokens": 128, "temperature": 0,
+                                     "repetition_penalty": 1})
+                assert r.status_code == 200, r.text
+                answers.append(r.json()["choices"][0]["message"]["content"])
+                r = httpx.post(url + "/v1/completions", timeout=600,
+                               json={"model": "q", "prompt": "def fib(n):\n", "max_tokens": 96, "temperature": 0,
+                                     "repetition_penalty": 1})
+                assert r.status_code == 200, r.text
+                answers.append(r.json()["choices"][0]["text"])
+        finally:
+            if p.poll() is None:
+                p.terminate()
+            out = p.communicate(timeout=60)[0]
+        return answers, startup(out), p.returncode
+
+    plain, su, _ = run([])
+    assert su["lookup"] is None and su["draft"] is None and su["spec_policy"] is None, su
+    got, su, _ = run(["--spec-policy", str(policy)])
+    assert got == plain
+    assert su["decision"] == "serving" and su["lookup"] == [-7, 0] and su["draft_k"] == 3, su
+    assert su["draft"].endswith("/qwen2.5-0.5b-rtn-w4g64.cbin") and "queue 35b" in su["spec_policy"], su
+    v = json.loads(policy.read_text())
+    other = tmp_path / "other.json"
+    other.write_text(json.dumps({**v, "policies": [{**e, "gpu": {**e["gpu"], "name": "another GPU"}} for e in v["policies"]]}))
+    _, su, _ = run(["--spec-policy", str(other)], serve=False)
+    assert su["lookup"] is None and su["draft_k"] == 0 and su["spec_policy"].startswith("no entry for"), su
+    stale = tmp_path / "stale.json"
+    stale.write_text(json.dumps({**v, "policies": [{**e, "draft": e["draft"] and {**e["draft"], "bytes": 1}}
+                                                   for e in v["policies"]]}))
+    _, su, rc = run(["--spec-policy", str(stale)], serve=False)
+    assert rc == 2 and su["decision"] == "refused" and su["stage"] == "plan" and "stale entry" in su["reason"], su
+    m = re.search(r"GRAPH_MAX_ROWS\s*=\s*(\d+)", (ROOT / "native/engine_internal.h").read_text())
+    assert m, "GRAPH_MAX_ROWS not found in native/engine_internal.h"
+    gmax = int(m[1])
+    for k in (gmax, -gmax):  # Codex G163 round 2: a K + 1 > GRAPH_MAX_ROWS pass would run eager
+        wide = tmp_path / f"wide{k}.json"
+        wide.write_text(json.dumps({**v, "policies": [{**e, "lookup": {**e["lookup"], "k": k}} for e in v["policies"]]}))
+        _, su, rc = run(["--spec-policy", str(wide)], serve=False)
+        assert rc == 2 and su["stage"] == "plan" and "lookup out of range" in su["reason"], su
+    wide = tmp_path / "wide_draft.json"
+    wide.write_text(json.dumps({**v, "policies": [{**e, "draft": e["draft"] and {**e["draft"], "k": gmax}}
+                                                  for e in v["policies"]]}))
+    _, su, rc = run(["--spec-policy", str(wide)], serve=False)
+    assert rc == 2 and su["stage"] == "plan" and "draft: a plain file name" in su["reason"], su
+    side = tmp_path / "side"  # a FIFO named as the draft: refused, not a startup blocked in open()
+    side.mkdir()
+    (side / cbin.name).symlink_to(cbin.resolve())
+    os.mkfifo(side / "qwen2.5-0.5b-rtn-w4g64.cbin")
+    _, su, rc = run(["--spec-policy", str(policy)], serve=False, cbin=side / cbin.name)
+    assert rc == 2 and su["stage"] == "plan" and "not a regular file" in su["reason"], su
