@@ -25,9 +25,13 @@ D=$M/qwen2.5-0.5b-rtn-w4g64.cbin
 preflight --models "qwen2.5-1.5b-m0 qwen2.5-3b-m0 qwen2.5-0.5b-rtn-w4g64" --kernels r2
 
 # 1. correctness first
+# tools/gate_plan.py --tier byte_identical master HEAD's list (native/test_bpts.cu runs in the suite)
 AREA="tests/test_verify_stats.py tests/test_lookup_policy.py tests/test_native_dense_wrapper.py tests/test_release_gate.py
-  tests/test_dense_lookup.py tests/test_dense_draft.py tests/test_dispatch_table.py tests/test_dispatch_kernels.py
-  tests/test_fixes_register.py"
+  tests/test_gate_plan.py tests/test_gemv_nc_exact.py tests/test_dense_lookup.py tests/test_dense_draft.py
+  tests/test_dense_graph_warm.py tests/test_dense_rope_sidecar.py tests/test_engine.py tests/test_spec_sim.py
+  tests/test_trace.py tests/test_serve_gpu.py tests/test_serve_plan.py tests/test_serve_vram_pressure.py
+  tests/test_bpts_draft_graph.py tests/test_bpts_long.py tests/test_bpts_native.py tests/test_dispatch_table.py
+  tests/test_dispatch_kernels.py tests/test_fixes_register.py"
 # shellcheck disable=SC2086
 step "pytest area: G162 / E53 (counters, policy, gate, lookup / draft exactness, dispatch)" fast_tests.log $L timeout \
   "$(T "pytest area: G162" --default 1800)" python3 -m pytest -q -p no:cacheprovider $AREA
