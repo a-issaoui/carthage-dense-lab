@@ -147,8 +147,14 @@ def effective_reuse(requested: int, identity_fn=current_identity, validated_path
 _INT32_MAX = 2**31 - 1
 
 
-# N5 A8 (queue 30): the recommended per-request lookup (adaptive, at most 7 drafts: verify passes <= 8 rows)
+# N5 A8 (queues 30 / 31): the recommended lookup policy, one definition for every entry point: adaptive, at most 7 drafts
+# (a verify pass is the current token + the drafts: M = K + 1 <= 8 rows, inside the dense CUDA graphs, GRAPH_MAX_ROWS in
+# native/engine_internal.h; a 9-row pass runs eager and slower, queue 29), the longest earlier repeat (ngram 0).
+# Measured: x2.06 / x1.60 (1.5B / 3B) against S6's -8 / 3 x1.77 / x1.50, outputs identical. The C++ server takes it as
+# `--lookup -7 --lookup-ngram 0`; the C ABI keeps lookup off by default (cdense_set_lookup(e, -7, 0) to enable it);
+# serving/app.py has no lookup.
 RECOMMENDED_LOOKUP = -7
+RECOMMENDED_LOOKUP_NGRAM = 0
 
 
 class NativeDense:

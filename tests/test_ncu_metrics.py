@@ -85,7 +85,7 @@ def test_all_reports_every_instantiation(tmp_path):
     out = tmp_path / "o.json"
     assert ncu_metrics.main([str(p), "--all", "--metrics", "gpu__time_duration.sum", "--out", str(out)]) == 0
     d = json.loads(out.read_text())
-    assert {k: v["gpu__time_duration.sum"] for k, v in d.items()} == {"qgemv2_kernel<4, 2>": 40.0, "qgemv2_kernel<8, 1>": 10.0}
+    assert {k: v["gpu__time_duration.sum"] for k, v in d.items()} == {"qgemv2_kernel<4, 2>@(24,1,1)": 40.0, "qgemv2_kernel<8, 1>@(8,1,1)": 10.0}
     assert ncu_metrics.main([str(p), "--all", "--total", "--metrics", "gpu__time_duration.sum", "--out", str(out)]) == 0
     assert json.loads(out.read_text())["_total"] == {"gpu__time_duration.sum": 40 * 57 + 10 * 28}
     with pytest.raises(SystemExit):  # neither --kernel nor --all: a usage error
@@ -103,7 +103,36 @@ def test_all_counts_each_kernel_once_and_refuses_an_empty_report(tmp_path):
     assert ncu_metrics.main([str(p), "--all", "--total", "--metrics", "gpu__time_duration.sum,dram__bytes_read.sum",
                              "--out", str(out)]) == 0
     d = json.loads(out.read_text())
-    assert sorted(d) == ["_total", "k", "k#1"] and d["_total"]["dram__bytes_read.sum"] == 10 * 2 + 20 * 3
+    assert sorted(d) == ["_total", "k@(1,1,1)", "k@(1,1,1)#1"] and d["_total"]["dram__bytes_read.sum"] == 10 * 2 + 20 * 3
     empty = write(tmp_path / "e.csv", [])
     assert ncu_metrics.main([str(empty), "--all", "--total", "--metrics", "gpu__time_duration.sum", "--out", str(out)]) == 1
     assert not out.exists()
+
+
+def test_all_keeps_one_instantiation_run_with_two_grids_apart(tmp_path):
+    """N5 E50: the pair GEMV runs for gate / up and for q / k in one pass: two grids, two rows per metric."""
+    k = "void qgemv2_pair_kernel<4, 2, 2, 0>(const int *)"
+    p = write(tmp_path / "d.csv", [(k, "(140, 1, 1)", "28", "dram__bytes_read.sum", "byte", "100"),
+                                   (k, "(24, 1, 1)", "28", "dram__bytes_read.sum", "byte", "10")])
+    out = tmp_path / "o.json"
+    assert ncu_metrics.main([str(p), "--all", "--total", "--metrics", "dram__bytes_read.sum", "--out", str(out)]) == 0
+    d = json.loads(out.read_text())
+    assert sorted(d) == ["_total", "qgemv2_pair_kernel<4, 2, 2, 0>@(140,1,1)", "qgemv2_pair_kernel<4, 2, 2, 0>@(24,1,1)"]
+    assert d["_total"]["dram__bytes_read.sum"] == (100 + 10) * 28
+
+
+def test_all_refuses_a_configuration_without_the_requested_metrics(tmp_path):
+    """Codex q32 #1 / #4: a configuration with only other metrics is incomplete, not absent; two block sizes refuse."""
+    k = "void g(int)"
+    p = write(tmp_path / "d.csv", [(k, "(2, 1, 1)", "1", "dram__bytes_read.sum", "byte", "1"),
+                                   ("void h(int)", "(4, 1, 1)", "1", "Other Metric", "", "1")])
+    out = tmp_path / "o.json"
+    assert ncu_metrics.main([str(p), "--all", "--metrics", "dram__bytes_read.sum", "--out", str(out)]) == 1
+    rows = [(k, "(2, 1, 1)", "1", "dram__bytes_read.sum", "byte", "1")]
+    two = tmp_path / "b.csv"
+    with two.open("w", newline="") as f:
+        w = csv.writer(f, quoting=csv.QUOTE_ALL)
+        w.writerow(COLS + ["Block Size"])
+        w.writerow(list(rows[0]) + ["(256, 1, 1)"])
+        w.writerow([k, "(2, 1, 1)", "1", "gpu__time_duration.sum", "usecond", "1", "(128, 1, 1)"])
+    assert ncu_metrics.main([str(two), "--all", "--metrics", "dram__bytes_read.sum", "--out", str(out)]) == 1
