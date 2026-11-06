@@ -1519,3 +1519,31 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
 == 2026-11-06 18:22:53 predicted vs measured: queue 36d | git a9a185b 2 tracked changes | load 2.80 2.64 2.36 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=90d51f15275d build/test_dt1_ref=d6d00c4a68c5 
    rc=0 5 / 5 OK
 == 2026-11-06 18:22:54 queue 36d done (rc 0) | git a9a185b 2 tracked changes | load 2.80 2.64 2.36 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=90d51f15275d build/test_dt1_ref=d6d00c4a68c5 
+== 2026-11-06 18:47:23 preflight | git fe3e274 0 tracked changes | load 1.44 1.70 1.61 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   preflight OK: clean tree at fe3e274, queue_lint clean, shared lock, models pinned (qwen2.5-1.5b-m0 qwen2.5-3b-m0 qwen2.5-0.5b-rtn-w4g64), 5 stamps match, kernels: r2, GPU idle
+== 2026-11-06 18:47:58 the release gate's binaries are the ones queue 36d gated (E59) | git fe3e274 1 tracked changes | load 1.31 1.64 1.60 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 build/libcarthage_dense.so: OK
+== 2026-11-06 18:47:59 pytest area: G163 / E58 (the server's policy, CLI, differential and end-to-end tests), a process per file | git fe3e274 1 tracked changes | load 1.31 1.64 1.60 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 SUITE: {'passed': 431, 'failed': 0, 'error': 0, 'skipped': 4} - 0 file(s) with failures / errors / kills: []
+== 2026-11-06 19:01:35 serve_spec_bench 3b heldout: plain vs --spec-policy (G163) | git fe3e274 1 tracked changes | load 4.26 5.01 3.49 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 aggregate policy: 124.7 tok/s x1.3913
+   aggregate plain: 89.6 tok/s x1.0
+   aggregate policy: 124.7 tok/s x1.3913
+== 2026-11-06 19:03:30 lookup_bench 3b fresh: plain vs -7:0 vs the hybrid -7:0:3 (the policy out of sample) | git fe3e274 1 tracked changes | load 1.63 3.78 3.22 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 aggregate -7:0:3: 126.8 tok/s x1.425
+   aggregate plain: 89.0 tok/s x1.0
+   aggregate -7:0: 112.0 tok/s x1.2582
+   aggregate -7:0:3: 126.8 tok/s x1.425
+== 2026-11-06 19:05:42 lookup_bench 1.5b fresh: plain vs -7:0 vs the hybrid -7:0:3 (the policy out of sample) | git fe3e274 1 tracked changes | load 1.13 2.81 2.93 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 aggregate -7:0:3: 204.3 tok/s x1.1917
+   aggregate plain: 171.5 tok/s x1.0
+   aggregate -7:0: 222.5 tok/s x1.2975
+   aggregate -7:0:3: 204.3 tok/s x1.1917
+== 2026-11-06 19:06:55 full suite | git fe3e274 1 tracked changes | load 1.19 2.45 2.79 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 SUITE: {'passed': 1565, 'failed': 0, 'error': 0, 'skipped': 7} - 0 file(s) with failures / errors / kills: []
+== 2026-11-06 20:00:56 predicted vs measured: queue 37 | git fe3e274 1 tracked changes | load 2.37 2.36 2.15 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=1 6 / 8 OK, 2 to explain (MODEL BUG or UNMEASURED)
+   | policy out of sample: 1.5b fresh -7:0 speedup (C ABI) | [estimate] 1.5B: the former held-out set's -7:0 x1.098 / hybrid x1.027 [measured, queue 35b]; prediction: the same, the decision (lookup alone) holding if lookup > hybrid | 1.1 | 1.298 x | +18.0% | MODEL BUG |
+   | policy out of sample: 1.5b fresh -7:0:3 speedup (C ABI) | [estimate] 1.5B: the former held-out set's -7:0 x1.098 / hybrid x1.027 [measured, queue 35b]; prediction: the same, the decision (lookup alone) holding if lookup > hybrid | 1.03 | 1.192 x | +15.7% | MODEL BUG |
+   6 / 8 OK, 2 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-06 20:00:56 queue 37 done (rc 1) | git fe3e274 1 tracked changes | load 2.37 2.36 2.15 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
