@@ -2,8 +2,6 @@
 and is the Python layer's per-request default. CPU only: reads the engine's constant from its source."""
 import re
 import sys
-
-import pytest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,9 +28,6 @@ def test_the_per_request_default_is_the_recommended_ngram():
     assert re.search(r"def set_lookup\(self, k: int, ngram: int = 0\)", src)
 
 
-@pytest.mark.xfail(strict=True, reason="FIXES A8: the C++ server's comment still recommends --lookup -16 (17-row passes); "
-                   "the fix rides with the next engine change. When it lands this test passes and strict=True fails the "
-                   "suite until the marker is removed, so the deferral cannot be forgotten.")
 def test_the_cpp_server_recommends_the_policy():
     """Codex q32 #3: every entry point names the one policy, the C++ server included."""
     src = (ROOT / "native/server_main.cpp").read_text()

@@ -339,7 +339,8 @@ class NativeDense:
         """S6: exact prompt-lookup speculation for greedy streams (same tokens as plain greedy), opt-in. k: 0 off,
         1..16 drafts per pass, -1..-16 adaptive up to |k|; ngram 0 matches the longest earlier repeat (2..16 tokens) of
         the context's suffix (X5 B1), n > 0 the last n-gram. The measured setting is RECOMMENDED_LOOKUP = -7 with
-        ngram 0 (N5 A8, queue 30: K <= 7 keeps every verify pass inside the 8-row graphs). Not with a draft model."""
+        ngram 0 (N5 A8, queue 30: K <= 7 keeps every verify pass inside the 8-row graphs). With a draft model attached
+        too (set_draft), lookup drafts first and the draft model only when lookup finds no match (N5 G157c)."""
         for name, v, lo, hi in (("k", k, -16, 16), ("ngram", ngram, 0, 8)):
             if not isinstance(v, int) or isinstance(v, bool) or not lo <= v <= hi:
                 raise ValueError(f"set_lookup: {name} must be an int in [{lo}, {hi}], got {v!r}")

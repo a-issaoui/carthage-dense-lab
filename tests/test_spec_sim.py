@@ -34,4 +34,16 @@ def test_lookup_bench_parses_the_queue_s_configs():
     import lookup_bench
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", type=lookup_bench.parse_config, action="append")
-    assert ap.parse_args(["--config=-8:3", "--config=-7:0"]).config == [(-8, 3), (-7, 0)]
+    assert ap.parse_args(["--config=-8:3", "--config=-7:0", "--config=-7:0:4"]).config == [(-8, 3, 0), (-7, 0, 0), (-7, 0, 4)]
+
+
+def test_lookdraft_drafts_only_where_lookup_finds_nothing():
+    """G157c's C ABI policy: no repeat -> the draft's next dk tokens (charged its cost); a repeat -> lookup (free)."""
+    out = [7, 20, 21, 22, 23, 24, 25, 26]
+    r = spec_sim.simulate([1, 2, 3], out, TM, "lookdraft", kmax=7, ngram=0, draft_am=list(out), t_draft=1.0,
+                          t_catchup=0.5, dk=3)
+    assert r["passes"] == 2 and r["accepted"] == 5  # the perfect draft: 3 + 2 (the stream's end) accepted
+    assert abs(r["ms"] - (TM["verify_ms"]["4"] + 3.5 + TM["verify_ms"]["3"] + 2.5)) < 1e-9
+    phrase = list(range(100, 110))  # no draft model: lookdraft is the longest-repeat lookup exactly
+    prompt, rep = phrase + [1], [7] + phrase * 2
+    assert spec_sim.simulate(prompt, rep, TM, "lookdraft", kmax=7, ngram=0) == spec_sim.simulate(prompt, rep, TM, "longest", kmax=7)
