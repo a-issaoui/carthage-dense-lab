@@ -15,7 +15,7 @@ SPECS = [f"{ROOT}/profiles/q38/{m}_def_128:{ROOT}/models/cbin/{f}.cbin"
 def test_gemv_launches_and_tokens_predicted_from_the_other_models():
     ms = [lm.load(s) for s in SPECS]
     for held in ms:
-        f = lm.fit([m for m in ms if m is not held])
+        f = lm.fit([m for m in ms if m["cbin"] != held["cbin"]])
         for r, t in lm.predict(held, f):
             if r["role"] in lm.GEMV_ROLES:
                 assert abs(t / r["us"] - 1) < 0.07, (held["name"], r["role"], t, r["us"])
