@@ -42,3 +42,9 @@ Correction: the GEMVs are 87.8% of the 1.5B token (2,470 + 2,298 + 402 = 5,170 o
 - The hybrid through the C ABI: 3B held-out x1.380 at draft K 3 (K 4 x1.292; lookup alone x1.128); 3B development x1.592 (lookup alone x1.601); 1.5B held-out x1.027 (lookup alone x1.098). Every prediction within 5%.
 - Policy: 3B lookup + draft K 3; 1.5B lookup alone. The held-out set is now development data (G157d freezes its priors before a fresh workload).
 - Next: G162 (verifier statistics: max rows, graph / eager passes), G163 (serving), G157d (per-request policy), G157e (low-confidence lookup yields to the draft by expected cost).
+
+## Result: G162 (queue 36d, 2026-11-06) [measured]
+- cdense_verify_stats (ABI 11): max_verify_rows, graph_verify_passes, eager_verify_passes; RECOMMENDED_DRAFT_K = 3 under the <= 8-row rule. Its cost: 3B held-out plain 89.0 tok/s, -7:0:3 x1.374 (queue 35b: 89.2 / x1.380), within noise.
+- The release gate now sanitizes the C ABI's stream / reuse / warm / lookup + draft / 9-row paths (E53): clean.
+- G157d / G157e deprioritised [calc, research/n5/g157e_headroom.py on the G163 branch]: per-step hindsight choice between lookup and the draft +2.2-5.4%, adaptive draft K -1.7 to +2.1%, both within the simulator's error; the fresh workload (research/n5/a18/fresh_texts.json) checks the shipped policy instead.
+- Next: G163 (serving: --spec-policy, queue 37), then G161 (T(8) = 20.2 ms against T(1) = 11.16 ms on the 3B: the verify pass's occupancy).

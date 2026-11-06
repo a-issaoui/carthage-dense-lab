@@ -1,0 +1,21 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 7900 python3 tools/release_gate.py check r2 --sanitize)
+sanitize memcheck short_golden: clean
+sanitize memcheck production_2048: clean
+sanitize memcheck capi_640: clean
+sanitize initcheck short_golden: clean
+sanitize initcheck production_2048: clean
+sanitize initcheck capi_640: clean
+sanitize racecheck short_golden: clean
+sanitize racecheck production_256: clean
+sanitize racecheck capi_256: clean
+sanitize synccheck short_golden: clean
+sanitize synccheck production_256: clean
+sanitize synccheck capi_256: clean
+{
+ "release": "r2",
+ "kernels_changed": [],
+ "checks": 34,
+ "differing": [],
+ "verdict": "PASS"
+}
+-> reports/release/check-r2-a9a185bcd694.json

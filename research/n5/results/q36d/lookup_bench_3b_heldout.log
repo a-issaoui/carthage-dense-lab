@@ -1,0 +1,15 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1800 python3 tools/lookup_bench.py /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin research/n5/a18/prompts_heldout.json /home/anarchy/Dev/nvidia/research/n5/results/q36d/lookup_bench_3)
+hwtune: carthage qwen2.5-3b-m0: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model qwen2.5-3b-m0) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '290b471455650c6c', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+carthage: TRI1 fused q/k/v projection (bits / group / format) is enabled but its launcher refused this model/shape; the unfused path runs
+{"name": "translate", "plain": 88.1, "-7:0:3": 291.6, "identical": true}
+{"name": "enumerate", "plain": 89.1, "-7:0:3": 137.2, "identical": true}
+{"name": "math_steps", "plain": 89.4, "-7:0:3": 131.9, "identical": true}
+{"name": "free_prose", "plain": 89.2, "-7:0:3": 87.0, "identical": true}
+{"name": "sql", "plain": 89.2, "-7:0:3": 127.1, "identical": true}
+{"name": "rewrite_bullets", "plain": 88.0, "-7:0:3": 149.9, "identical": true}
+{"name": "log_summary", "plain": 88.5, "-7:0:3": 110.2, "identical": true}
+{"name": "dialogue", "plain": 88.7, "-7:0:3": 103.9, "identical": true}
+{"name": "yaml_to_json", "plain": 88.7, "-7:0:3": 137.2, "identical": true}
+{"name": "explain_code", "plain": 89.2, "-7:0:3": 126.1, "identical": true}
+aggregate plain: 89.0 tok/s x1.0
+aggregate -7:0:3: 122.3 tok/s x1.3744
