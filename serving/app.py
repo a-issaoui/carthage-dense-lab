@@ -2,7 +2,9 @@
 transformers, tokenizers or jinja2 at serving time).
 
 Lookup speculation (S6, exact) is not exposed by this server (N5 A8). It is available as NativeDense.stream(...,
-lookup=runtime.native_dense.RECOMMENDED_LOOKUP) and in the C++ server as `carthage-server --lookup -7 --lookup-ngram 0`.
+lookup=runtime.native_dense.RECOMMENDED_LOOKUP) and in the C++ server as `carthage-server --lookup -7 --lookup-ngram 0`,
+or with a draft model through the recorded per-GPU-and-model policy `--spec-policy tools/hardware_profiles/spec_policy.json`
+(N5 G163).
 
 Endpoints: POST /v1/chat/completions, POST /v1/completions (both with SSE streaming), GET /v1/models, GET /healthz,
 GET /metrics (Prometheus). One request runs on the engine at a time and up to `max_queue` wait; a request is admitted

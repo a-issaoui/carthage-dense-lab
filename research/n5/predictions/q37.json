@@ -1,0 +1,96 @@
+[
+ {
+  "key": "G163: 3b heldout plain tok/s through carthage-server /v1/completions",
+  "unit": "tok/s",
+  "source": "[calc] queue 35b's C ABI plain 89.2 tok/s [measured] minus the server's per-token work (detokenize + one SSE event, tens of us against 11.2 ms per token: < 0.5%)",
+  "predicted": 88.9,
+  "tol": 0.03,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q37/serve_spec_bench_3b_heldout.json",
+   "key": "aggregate.plain.tok_s"
+  }
+ },
+ {
+  "key": "G163: 3b heldout --spec-policy speedup over plain through the server",
+  "unit": "x",
+  "source": "[calc] the same tokens and verify passes as queue 35b's C ABI -7:0:3 x1.380 [measured]; the server's per-token work is the same for both rows",
+  "predicted": 1.38,
+  "tol": 0.05,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q37/serve_spec_bench_3b_heldout.json",
+   "key": "aggregate.policy.speedup"
+  }
+ },
+ {
+  "key": "policy out of sample: 3b fresh -7:0 speedup (C ABI)",
+  "unit": "x",
+  "source": "[estimate] 3B: the former held-out set's -7:0 x1.128 / hybrid x1.380 and the development set's x1.601 / x1.592 [measured, queue 35b]; prediction: the held-out values (the fresh set is general work, like it), the decision holding if hybrid > lookup",
+  "predicted": 1.13,
+  "tol": 0.15,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q37/lookup_bench_3b_fresh.json",
+   "key": "aggregate.-7:0.speedup"
+  }
+ },
+ {
+  "key": "policy out of sample: 3b fresh -7:0:3 speedup (C ABI)",
+  "unit": "x",
+  "source": "[estimate] 3B: the former held-out set's -7:0 x1.128 / hybrid x1.380 and the development set's x1.601 / x1.592 [measured, queue 35b]; prediction: the held-out values (the fresh set is general work, like it), the decision holding if hybrid > lookup",
+  "predicted": 1.38,
+  "tol": 0.15,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q37/lookup_bench_3b_fresh.json",
+   "key": "aggregate.-7:0:3.speedup"
+  }
+ },
+ {
+  "key": "policy out of sample: 1.5b fresh -7:0 speedup (C ABI)",
+  "unit": "x",
+  "source": "[estimate] 1.5B: the former held-out set's -7:0 x1.098 / hybrid x1.027 [measured, queue 35b]; prediction: the same, the decision (lookup alone) holding if lookup > hybrid",
+  "predicted": 1.1,
+  "tol": 0.15,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q37/lookup_bench_1.5b_fresh.json",
+   "key": "aggregate.-7:0.speedup"
+  }
+ },
+ {
+  "key": "policy out of sample: 1.5b fresh -7:0:3 speedup (C ABI)",
+  "unit": "x",
+  "source": "[estimate] 1.5B: the former held-out set's -7:0 x1.098 / hybrid x1.027 [measured, queue 35b]; prediction: the same, the decision (lookup alone) holding if lookup > hybrid",
+  "predicted": 1.03,
+  "tol": 0.15,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q37/lookup_bench_1.5b_fresh.json",
+   "key": "aggregate.-7:0:3.speedup"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q37/suite.log",
+   "re": "'failed': (\\d+)"
+  }
+ },
+ {
+  "key": "full suite: error",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q37/suite.log",
+   "re": "'error': (\\d+)"
+  }
+ }
+]
