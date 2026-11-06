@@ -20,7 +20,7 @@ unset CARTHAGE_DT1F CARTHAGE_CACHECFG CARTHAGE_DT1F_GB CARTHAGE_TRW1 CARTHAGE_PA
 busy() { st=1; stamp "queue 39 stopped: the GPU is not idle after a step (rc 1)"; exit 1; }
 gate() { [ $st -eq 0 ] || { stamp "queue 39 stopped after a failed step: $1 (rc 1)"; exit 1; }; }
 
-preflight --models "qwen2.5-0.5b-rtn-w4g64 qwen2.5-1.5b-m0 qwen2.5-3b-m0 qwen3-0.6b-gptq-had" --kernels r2
+preflight --models "qwen2.5-0.5b-rtn-w4g64 qwen2.5-1.5b-m0 qwen2.5-3b-m0 qwen3-0.6b-gptq-had qwen3-0.6b-w8g128-had qwen3-0.6b-head-w4g256-prod-gptq qwen2.5-1.5b-m0h8 qwen2.5-1.5b-w4g64-v8-vdown-head8" --kernels r2
 
 step "pytest area: D19 / E61" fast_tests.log $L timeout "$(T "pytest area: D19" --default 900)" python3 tools/run_suite.py \
   "$R/area" --files tests/test_launch_table.py tests/test_launch_model.py tests/test_gpu_probe_sampler.py \
