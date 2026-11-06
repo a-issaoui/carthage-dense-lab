@@ -54,3 +54,8 @@ Correction: the GEMVs are 87.8% of the 1.5B token (2,470 + 2,298 + 402 = 5,170 o
 - The fresh set (out of sample): 3B -7:0 x1.258, -7:0:3 x1.425; 1.5B -7:0 x1.298, -7:0:3 x1.192. The per-model decision holds on both; the ratios are set-dependent (E60: the 1.5B copies heavily on summarize x4.0 and table_sort x2.8).
 - Per prompt, the hybrid loses on free prose (3B story x0.89, held-out free_prose x0.98): the case a cost gate would cover (G157d), within the deprioritised headroom on these sets.
 - Next: G161 (T(8) = 20.2 ms against T(1) = 11.16 ms on the 3B; +4% end to end needs T(8) ~17.8 ms).
+
+## Result: queue 38 (2026-11-06) [measured]
+- E60: the simulator on the fresh streams within 2% of queue 37's four measured ratios.
+- G164: the 0.5B draft's decode token 2.994 ms under nsys (61% of the ceiling); its narrow shapes cost ~370 us (research/n5/FIXES.md G164). Each lever is priced in 3B-hybrid tok/s before CUDA: the draft at the 85% floor is worth +7.6% on the held-out 3B hybrid [calc].
+- Next: D19 (the per-launch cost model, every dense family), then G165.

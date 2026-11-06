@@ -1547,3 +1547,53 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
    | policy out of sample: 1.5b fresh -7:0:3 speedup (C ABI) | [estimate] 1.5B: the former held-out set's -7:0 x1.098 / hybrid x1.027 [measured, queue 35b]; prediction: the same, the decision (lookup alone) holding if lookup > hybrid | 1.03 | 1.192 x | +15.7% | MODEL BUG |
    6 / 8 OK, 2 to explain (MODEL BUG or UNMEASURED)
 == 2026-11-06 20:00:56 queue 37 done (rc 1) | git fe3e274 1 tracked changes | load 2.37 2.36 2.15 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+== 2026-11-06 20:41:12 preflight | git 18945f0 0 tracked changes | load 1.36 1.68 1.39 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   preflight OK: clean tree at 18945f0, queue_lint clean, shared lock, models pinned (qwen2.5-1.5b-m0 qwen2.5-3b-m0 qwen2.5-0.5b-rtn-w4g64), 5 stamps match, kernels: r2, GPU idle
+== 2026-11-06 20:41:48 pytest area: E59 / the register | git 18945f0 1 tracked changes | load 1.20 1.60 1.37 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 SUITE: {'passed': 18, 'failed': 0, 'error': 0, 'skipped': 0} - 0 file(s) with failures / errors / kills: []
+== 2026-11-06 20:42:08 fresh streams 3b | git 18945f0 1 tracked changes | load 1.89 1.74 1.42 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 story: 144 tokens
+== 2026-11-06 20:42:30 fresh draft-tf 0.5b on 3b | git 18945f0 1 tracked changes | load 1.58 1.68 1.41 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 story: 70 / 144 first-token matches
+== 2026-11-06 20:43:44 fresh streams 1.5b | git 18945f0 1 tracked changes | load 1.48 1.62 1.41 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 story: 190 tokens
+== 2026-11-06 20:43:57 fresh draft-tf 0.5b on 1.5b | git 18945f0 1 tracked changes | load 1.41 1.60 1.40 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 story: 123 / 190 first-token matches
+== 2026-11-06 20:45:10 E60: the simulator on the fresh streams | git 18945f0 1 tracked changes | load 1.11 1.46 1.37 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 1.5b {'-7:0': 1.3208, '-7:0:3': 1.1985}
+   3b {'-7:0': 1.2671, '-7:0:3': 1.3966}
+   1.5b {'-7:0': 1.3208, '-7:0:3': 1.1985}
+== 2026-11-06 20:45:12 profile 0.5b decode 128 | git 18945f0 1 tracked changes | load 1.11 1.46 1.37 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q38/0.5b_def_128.nsys-rep
+== 2026-11-06 20:45:18 split 0.5b decode 128 | git 18945f0 1 tracked changes | load 1.10 1.45 1.36 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0     0.0022 ms  x  1.0  cv 10.74%  argmax_final_kernel
+== 2026-11-06 20:45:19 cost model 0.5b | git 18945f0 1 tracked changes | load 1.10 1.45 1.36 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0    attn       0.163 ms     9.7 GB/s = 5%
+   context 128, 64 tokens: wall 2.994 ms = attention 0.163 + rest 2.703 + gaps 0.127
+   attention kernels: decode_attention_kv1_kernel
+   per token: 1 graph launches, allocation calls in the window: 0; cuKernelGetName 2, cuProfilerStart 0.015625, cudaDeviceSynchronize 0.015625, cudaEventRecord 1, cudaEventSynchronize 1, cudaGraphLaunch 1, cudaLaunchKernel 2, cudaMemcpy2DAsync 1, cudaMemcpyAsync 1, cudaStreamSynchronize 1
+== 2026-11-06 20:45:19 profile 1.5b decode 128 | git 18945f0 1 tracked changes | load 1.10 1.45 1.36 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q38/1.5b_def_128.nsys-rep
+== 2026-11-06 20:45:27 split 1.5b decode 128 | git 18945f0 1 tracked changes | load 1.09 1.44 1.36 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0     0.0019 ms  x  1.0  cv  2.90%  argmax_final_kernel
+== 2026-11-06 20:45:28 cost model 1.5b | git 18945f0 1 tracked changes | load 1.09 1.44 1.36 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0    attn       0.245 ms    15.0 GB/s = 8%
+   context 128, 64 tokens: wall 5.882 ms = attention 0.245 + rest 5.519 + gaps 0.119
+   attention kernels: decode_tiled_quant_kernel
+   per token: 1 graph launches, allocation calls in the window: 0; cuKernelGetName 2, cuProfilerStart 0.015625, cudaDeviceSynchronize 0.015625, cudaEventRecord 1, cudaEventSynchronize 1, cudaGraphLaunch 1, cudaLaunchKernel 2, cudaMemcpy2DAsync 1, cudaMemcpyAsync 1, cudaStreamSynchronize 1
+== 2026-11-06 20:45:29 profile 3b decode 128 | git 18945f0 1 tracked changes | load 1.08 1.43 1.36 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q38/3b_def_128.nsys-rep
+== 2026-11-06 20:45:40 split 3b decode 128 | git 18945f0 1 tracked changes | load 1.07 1.42 1.35 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0     0.0019 ms  x  1.0  cv  3.19%  argmax_final_kernel
+== 2026-11-06 20:45:40 cost model 3b | git 18945f0 1 tracked changes | load 1.07 1.42 1.35 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0    attn       0.427 ms    11.0 GB/s = 6%
+   context 128, 64 tokens: wall 11.281 ms = attention 0.427 + rest 10.705 + gaps 0.150
+   attention kernels: decode_tiled_quant_kernel
+   per token: 1 graph launches, allocation calls in the window: 0; cuKernelGetName 2, cuProfilerStart 0.015625, cudaDeviceSynchronize 0.015625, cudaEventRecord 1, cudaEventSynchronize 1, cudaGraphLaunch 1, cudaLaunchKernel 2, cudaMemcpy2DAsync 1, cudaMemcpyAsync 1, cudaStreamSynchronize 1
+== 2026-11-06 20:45:41 full suite | git 18945f0 1 tracked changes | load 1.07 1.42 1.35 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 SUITE: {'passed': 1567, 'failed': 0, 'error': 0, 'skipped': 7} - 0 file(s) with failures / errors / kills: []
+== 2026-11-06 21:40:12 predicted vs measured: queue 38 | git 18945f0 1 tracked changes | load 2.92 2.91 2.48 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+   rc=1 - G164 / D12: 0.5b decode token wall under nsys at context 128: ncu: tools/profile_decode.py on the 0.5b model, the family that misses
+   | G164 / D12: 0.5b decode token wall under nsys at context 128 | [calc] queue 29 vprof 2.7203 ms (graph decode, context 128); nsys decodeprof's tracing adds a few percent (queue 16's 1.5B: 5.846 ms) | 2.72 | 2.994 ms | +10.1% | MODEL BUG |
+   8 / 9 OK, 1 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-06 21:40:13 queue 38 done (rc 1) | git 18945f0 1 tracked changes | load 2.92 2.91 2.48 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
