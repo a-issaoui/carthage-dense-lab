@@ -124,6 +124,13 @@ class Engine {
     // speculative verification: tokens [last, d0..dK-1] in one pass (<= 16 rows) -> argmax after each row (on the
     // device; only the ids are copied). Advances the slot by toks.size(); the caller rolls back rejected positions.
     std::vector<int32_t> verify_greedy(int slot, const std::vector<int32_t>& toks);
+    // N5 G162: verifier launch statistics since construction, in this order: max_verify_rows (the most rows one
+    // verify pass submitted), graph_verify_passes, eager_verify_passes. A pass counts once its launch call returned
+    // (submitted, not completed: no synchronization added); graph capture (warm-up) never counts. Plain counters:
+    // an engine is driven by one host thread.
+    void verify_stats(uint64_t out[3]) const {
+        out[0] = max_verify_rows_; out[1] = graph_verify_passes_; out[2] = eager_verify_passes_;
+    }
     // serving decode: one token for each (slot, token) pair in one pass; device argmax, returns one id per row
     std::vector<int32_t> step_greedy(const std::vector<std::pair<int, int32_t>>& batch);
     // G1 (gate v3, CARTHAGE_GATE_DIGEST=1 only): fold the last pass's fp16 logits of R rows into h (native/digest.h)
@@ -262,6 +269,7 @@ class Engine {
     bool head_argmax_ = env_flag("CARTHAGE_HEAD_ARGMAX", false);
     // set by forward(): the last pass's argmax_ was written by the fused head (callers skip launch_argmax only then)
     bool head_argmax_ran_ = false;
+    uint64_t max_verify_rows_ = 0, graph_verify_passes_ = 0, eager_verify_passes_ = 0;  // G162 (verify_stats)
     unsigned warned_fallbacks_ = 0;  // forward(): bit per requested fusion already reported as refused
     // MoE host routing scratch (moe_block / cpu_experts), reused across layers and tokens instead of reallocated
     std::vector<int> moe_uni_, moe_mexp_, moe_prow_, moe_pwidx_, cx_uni_;
