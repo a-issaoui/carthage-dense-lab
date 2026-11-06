@@ -1,0 +1,16 @@
+# queue 38 0.5b decode at context 128: every kernel by (demangled name, grid, block), 64 tokens; from profiles/q38/0.5b_def_128.sqlite (CUPTI_ACTIVITY_KIND_KERNEL)
+per_token  avg_us  grid  block  regs  smem_static  name
+     24.0   32.60   152    256    64         2048  void qgemv2_pair_kernel<(int)4, (int)1, (int)2, (bool)0>
+      1.0  760.71  2374    256    64         2048  void qgemv2_kernel<(int)8, (int)1, (int)2, (bool)0>
+     48.0   12.05    28    256    58         1024  void qgemv2_kernel<(int)4, (int)1, (int)1, (bool)0>
+     24.0    6.79    14    256    42         8256  void decode_attention_kv1_kernel<(int)2, (int)4>
+     24.0    6.68    32    256    64         1024  void qgemv2_pair_kernel<(int)4, (int)1, (int)1, (bool)0>
+     48.0    2.88     1    256    30         2080  void add_rms_norm_quant_ilv_kernel<(bool)0, (int)4>(__half *, const __half *, const __half *, __half *, int *, float *, 
+     24.0    4.11     4    256    58         1024  void qgemv2_kernel<(int)4, (int)1, (int)1, (bool)0>
+     24.0    2.63    19    128    22            0  void silu_mul_quant_kernel<(bool)0>
+     24.0    2.26     1     64    37            0  rope_kv_kv1_kernel
+     24.0    1.90     4    128    20            0  void quantize_warp_kernel<(bool)0>
+      1.0   11.32    64    256    16         2048  argmax_partial_kernel
+      1.0    4.17     1    256    27           32  void rms_norm_quant_kernel<(bool)0>
+      1.0    4.00     1    256    19            0  embed_w8_kernel
+      1.0    2.23     1     64    16          512  argmax_final_kernel
