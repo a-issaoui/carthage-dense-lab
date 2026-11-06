@@ -37,3 +37,9 @@ date,change,round,raised,accepted,refuted,max_severity,evidence
 2026-11-05,research/n10-d18d-probe (queue 26),1,1,1,0,P1,research/n5/results/q26pre/codex.txt (stop on each correctness failure; 3 repeats of the probe round 2)
 2026-11-05,research/n10-d18d-probe (queue 26 fixes),2,2,1,1,P1,research/n5/results/q26pre/codex.txt (#1 busy stop refuted: G153; seq order)
 2026-11-05,research/n11-e47 (step_timeout),1,1,0,1,P1,codex-review --staged on tools/step_timeout.py (#1 the 60 s floor: refuted - deliberate and older than E47; now documented)
+2026-11-06,research/n12-fusions (release_gate flags-equal + queue 28),1,3,3,0,P1,research/n5/results/q28pre/codex.txt (empty map; TRW1 profile unchecked; malformed flags)
+2026-11-06,research/n12-fusions (fixes),2,1,0,1,P1,research/n5/results/q28pre/codex.txt (#1 refuted: pred_check's joint verdict)
+2026-11-06,research/n12-fusions (A18 spec_streams + queue 29),1,2,1,1,P1,codex-review --staged (#1 system turn refuted: SP1's format by design - the doc said otherwise and was fixed; #2 draft-tf now refuses streams from other prompts)
+2026-11-06,research/n12-fusions (lookup_bench + queue 30),1,1,1,0,P0,codex-review --staged (#1 '--config -8:3' parsed as an option: the queue would have measured nothing; --config= form + a test)
+2026-11-06,research/n12-fusions (queue 31: TRW1 config, lookup default, ncu_metrics --all/--total),1,3,3,0,P1,codex-review --staged (empty report totals zero; overload rows counted repeatedly; contradictory TRW1 note) - and the note led me to the +1% fusion gate: TRW1's adoption reverted
+2026-11-06,research/n12-fusions (queue 31 fixes),2,3,3,0,P2,codex-review --staged (stale 'no A/B' sentence; ratios after _total; reserved _total key)

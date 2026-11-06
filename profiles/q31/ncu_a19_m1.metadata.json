@@ -1,0 +1,65 @@
+{
+  "command": [
+    "ncu",
+    "--force-overwrite",
+    "--profile-from-start",
+    "off",
+    "--graph-profiling",
+    "node",
+    "--replay-mode",
+    "kernel",
+    "--set",
+    "basic",
+    "--import-source",
+    "yes",
+    "--export",
+    "/home/anarchy/Dev/nvidia/profiles/q31/ncu_a19_m1",
+    "--launch-count",
+    "400",
+    "--metrics",
+    "gpu__time_duration.sum,dram__bytes_read.sum,lts__t_bytes.sum,smsp__inst_executed.sum,smsp__sass_inst_executed_op_local_ld.sum",
+    "/home/anarchy/Dev/nvidia/build/carthage-native",
+    "vprof",
+    "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+    "1",
+    "1",
+    "same",
+    "128"
+  ],
+  "context": 128,
+  "cwd": "/home/anarchy/Dev/nvidia",
+  "device_state_before": {
+    "compute_pids": [],
+    "graphics_processes": [
+      {
+        "name": "/usr/bin/gnome-shell",
+        "pid": 5227,
+        "used_mib": 1
+      }
+    ],
+    "memory_used_mib": 3
+  },
+  "environment": {
+    "CARTHAGE_GPU_LOCK_HELD": "2684050"
+  },
+  "executable": "build/carthage-native",
+  "executable_sha256": "c028bf16b278ea9e165ff72e937625d22339b00729ffa2d7fc008eff881f6bf4",
+  "host": "localhost.localdomain",
+  "iterations": 1,
+  "kernel_filter": null,
+  "launch_count": 400,
+  "launch_skip": 0,
+  "measuring_lock_held": true,
+  "metrics": "gpu__time_duration.sum,dram__bytes_read.sum,lts__t_bytes.sum,smsp__inst_executed.sum,smsp__sass_inst_executed_op_local_ld.sum",
+  "mode": "vprof",
+  "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+  "model_sha256": "c47d715f400de097cdd9ca09246b35d9487ae57f9f7482d0f3d6bb89db58e452",
+  "platform": "Linux-6.12.0-211.47.1.el10_2.x86_64-x86_64-with-glibc2.39",
+  "returncode": 0,
+  "rows": 1,
+  "section_set": "basic",
+  "sections": [],
+  "timestamp_utc": "2026-11-06T00:40:10.704375+00:00",
+  "tool": "ncu",
+  "tool_version": "NVIDIA (R) Nsight Compute Command Line Profiler\nCopyright (c) 2018-2026 NVIDIA Corporation\nVersion 2026.1.0.0 (build 37166530) (public-release)"
+}

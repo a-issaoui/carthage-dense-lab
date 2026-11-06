@@ -1,0 +1,17 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1800 python3 tools/lookup_bench.py /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin research/n5/a18/prompts_a18.json /home/anarchy/Dev/nvidia/research/n5/results/q30/lookup_bench_3b.jso)
+hwtune: carthage qwen2.5-3b-m0: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model qwen2.5-3b-m0) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '290b471455650c6c', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+{"name": "code_edit", "plain": 88.9, "-8:3": 140.9, "-7:3": 142.9, "-7:0": 148.0, "-8:0": 144.7, "identical": true}
+{"name": "quote", "plain": 88.7, "-8:3": 219.8, "-7:3": 232.3, "-7:0": 232.8, "-8:0": 223.3, "identical": true}
+{"name": "json", "plain": 88.9, "-8:3": 189.4, "-7:3": 189.4, "-7:0": 222.7, "-8:0": 206.5, "identical": true}
+{"name": "summarise", "plain": 88.6, "-8:3": 104.1, "-7:3": 104.8, "-7:0": 109.3, "-8:0": 108.9, "identical": true}
+{"name": "chat", "plain": 89.7, "-8:3": 89.7, "-7:3": 89.6, "-7:0": 90.7, "-8:0": 90.7, "identical": true}
+{"name": "tool_call", "plain": 88.5, "-8:3": 107.6, "-7:3": 108.3, "-7:0": 107.2, "-8:0": 106.4, "identical": true}
+{"name": "agent_trace", "plain": 88.4, "-8:3": 104.2, "-7:3": 105.1, "-7:0": 115.7, "-8:0": 114.6, "identical": true}
+{"name": "code_refactor", "plain": 88.6, "-8:3": 147.9, "-7:3": 152.8, "-7:0": 172.0, "-8:0": 163.1, "identical": true}
+{"name": "file_diff", "plain": 88.4, "-8:3": 189.2, "-7:3": 180.9, "-7:0": 198.4, "-8:0": 189.9, "identical": true}
+{"name": "json_extract", "plain": 88.8, "-8:3": 144.0, "-7:3": 148.4, "-7:0": 157.7, "-8:0": 153.1, "identical": true}
+aggregate plain: 88.8 tok/s x1.0
+aggregate -8:3: 133.6 tok/s x1.5034
+aggregate -7:3: 135.2 tok/s x1.5222
+aggregate -7:0: 142.5 tok/s x1.6038
+aggregate -8:0: 139.2 tok/s x1.5665
