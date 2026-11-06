@@ -175,6 +175,23 @@ def test_sanitize_records_a_missing_or_hung_tool_as_not_clean(tmp_path, monkeypa
     assert len(res) == 3 * len(rg.SANITIZERS) and all(v.startswith("not run") for v in res.values())
 
 
+def test_sanitizer_cases_run_with_openmp_unbound(tmp_path, monkeypatch):
+    """N5 E57: a bound process pinned compute-sanitizer's own threads to one core (queue 36c's gate timed out)."""
+    long_window(tmp_path, monkeypatch, 2056)
+    monkeypatch.setenv("OMP_PROC_BIND", "close")
+    envs = []
+
+    def ok(argv, env, timeout):
+        envs.append((argv, env))
+        return rg.subprocess.CompletedProcess(argv, 0, "========= ERROR SUMMARY: 0 errors\n", "")
+    monkeypatch.setattr(rg, "run_group", ok)
+    res = rg.sanitize(Path("exe"), tmp_path)
+    assert len(envs) == 3 * len(rg.SANITIZERS) and all(v == "clean" for v in res.values())
+    assert not any(k in env for _, env in envs for k in ("OMP_PLACES", "OMP_PROC_BIND"))
+    assert all(env["CARTHAGE_DENSE_LIB"].endswith("libcarthage_dense.so") for argv, env in envs
+               if "capi_sanitize_case" in " ".join(argv))
+
+
 def test_run_group_kills_the_sanitizer_target_on_timeout(tmp_path):
     marker = tmp_path / "survivor"
     with pytest.raises(rg.subprocess.TimeoutExpired):  # the grandchild would write the marker after 2 s if it survived

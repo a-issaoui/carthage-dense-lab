@@ -1,0 +1,60 @@
+[
+ {
+  "key": "E57: the release gate r2 --sanitize wall time",
+  "unit": "s",
+  "source": "[calc] <= queue 35's whole gate 1,700 s [measured, bound] + E53's C ABI case 2,236 s [measured ad hoc, unbound: memcheck 104, initcheck 99, racecheck 2,017, synccheck 16] = 3,936 s; unbinding can only shorten the other cases' host side, so a lower time within the tolerance is that effect",
+  "predicted": 3936,
+  "tol": 0.25,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q36d/gate_seconds.txt",
+   "re": "gate seconds: (\\d+)"
+  }
+ },
+ {
+  "key": "G162 cost: 3b heldout plain tok/s (C ABI)",
+  "unit": "tok/s",
+  "source": "[calc] G162 adds two host counter updates per verify pass (~ns against a ~15 ms pass): unchanged from queue 35b's [measured] 89.2 tok/s (queues 33-35b: 89.1-89.8)",
+  "predicted": 89.2,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q36d/lookup_bench_3b_heldout.json",
+   "key": "aggregate.plain.tok_s"
+  }
+ },
+ {
+  "key": "G162 cost: 3b heldout -7:0:3 speedup over plain (C ABI)",
+  "unit": "x",
+  "source": "[calc] G162 adds two host counter updates per verify pass (~ns against a ~15 ms pass): unchanged from queue 35b's [measured] x1.380",
+  "predicted": 1.38,
+  "tol": 0.03,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q36d/lookup_bench_3b_heldout.json",
+   "key": "aggregate.-7:0:3.speedup"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q36d/suite.log",
+   "re": "'failed': (\\d+)"
+  }
+ },
+ {
+  "key": "full suite: error",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q36d/suite.log",
+   "re": "'error': (\\d+)"
+  }
+ }
+]

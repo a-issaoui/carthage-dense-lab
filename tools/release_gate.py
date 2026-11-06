@@ -423,6 +423,15 @@ def stop_on_sigterm():
     signal.signal(signal.SIGTERM, lambda sig, _frame: sys.exit(128 + sig))
 
 
+def sanitizer_env(env):
+    """N5 E57: the sanitizer cases run with OpenMP unbound. OMP_PROC_BIND binds the process, the initial thread
+    included (docs/HWTUNE.md), so loading libgomp pinned the target to one core and every thread created later inherited
+    it - compute-sanitizer's in-process analysis threads too (queue 36c: capi racecheck at ~200% CPU, > 5,166 s against
+    2,017 s unbound). The cases check errors, not timings or bytes, and binding never changed an output (the
+    determinism matrix's unbound rows)."""
+    return {k: v for k, v in env.items() if k not in ("OMP_PLACES", "OMP_PROC_BIND")}
+
+
 def sanitize(exe, tmp, tools=SANITIZERS):
     """Compute Sanitizer on the candidate: {tool/case: 'clean' | error text}. racecheck and synccheck run ~100x slower
     than memcheck, so they take a 256-token prompt (still > 16 rows: GEMM prefill, several attention tiles)."""
@@ -443,8 +452,9 @@ def sanitize(exe, tmp, tools=SANITIZERS):
         cases[f"capi_{nc}"] = ([sys.executable, str(ROOT / "tools/capi_sanitize_case.py"), str(MODEL), str(long_ids),
                                 str(nc)], 0)
         for case, (argv, max_len) in cases.items():
-            env = clean_env(RECOMMENDED, max_len) if max_len else \
-                {**clean_env(RECOMMENDED, 0), "CARTHAGE_DENSE_LIB": str(Path(exe).parent / "libcarthage_dense.so")}
+            env = sanitizer_env(clean_env(RECOMMENDED, max_len))
+            if not max_len:
+                env["CARTHAGE_DENSE_LIB"] = str(Path(exe).parent / "libcarthage_dense.so")
             try:
                 r = run_group(["compute-sanitizer", f"--tool={tool}", "--error-exitcode=99", *argv], env, 7200)
             except (subprocess.TimeoutExpired, OSError) as e:  # a hang or a missing compute-sanitizer is not clean
