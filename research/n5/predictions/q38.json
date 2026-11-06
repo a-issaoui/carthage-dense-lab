@@ -1,0 +1,111 @@
+[
+ {
+  "key": "E60: the simulator on the fresh 3b streams, -7:0",
+  "unit": "x",
+  "source": "[calc] queue 37's measured lookup_bench 3b fresh -7:0 x1.258 (C ABI, 3 reps); the simulator out of sample was within 1.4% / 0.4% on lookup (queue 33) and -4.6% / +2.0% on the hybrid (queue 35b)",
+  "predicted": 1.258,
+  "tol": 0.15,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q38/fresh_sim.json",
+   "key": "3b.-7:0"
+  }
+ },
+ {
+  "key": "E60: the simulator on the fresh 3b streams, -7:0:3",
+  "unit": "x",
+  "source": "[calc] queue 37's measured lookup_bench 3b fresh -7:0:3 x1.425 (C ABI, 3 reps); the simulator out of sample was within 1.4% / 0.4% on lookup (queue 33) and -4.6% / +2.0% on the hybrid (queue 35b)",
+  "predicted": 1.425,
+  "tol": 0.15,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q38/fresh_sim.json",
+   "key": "3b.-7:0:3"
+  }
+ },
+ {
+  "key": "E60: the simulator on the fresh 1.5b streams, -7:0",
+  "unit": "x",
+  "source": "[calc] queue 37's measured lookup_bench 1.5b fresh -7:0 x1.298 (C ABI, 3 reps); the simulator out of sample was within 1.4% / 0.4% on lookup (queue 33) and -4.6% / +2.0% on the hybrid (queue 35b)",
+  "predicted": 1.298,
+  "tol": 0.15,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q38/fresh_sim.json",
+   "key": "1.5b.-7:0"
+  }
+ },
+ {
+  "key": "E60: the simulator on the fresh 1.5b streams, -7:0:3",
+  "unit": "x",
+  "source": "[calc] queue 37's measured lookup_bench 1.5b fresh -7:0:3 x1.192 (C ABI, 3 reps); the simulator out of sample was within 1.4% / 0.4% on lookup (queue 33) and -4.6% / +2.0% on the hybrid (queue 35b)",
+  "predicted": 1.192,
+  "tol": 0.15,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q38/fresh_sim.json",
+   "key": "1.5b.-7:0:3"
+  }
+ },
+ {
+  "key": "G164 / D12: 0.5b decode token wall under nsys at context 128",
+  "unit": "ms",
+  "source": "[calc] queue 29 vprof 2.7203 ms (graph decode, context 128); nsys decodeprof's tracing adds a few percent (queue 16's 1.5B: 5.846 ms)",
+  "predicted": 2.72,
+  "tol": 0.1,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q38/0.5b_def_128.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "ncu: tools/profile_decode.py on the 0.5b model, the family that misses"
+ },
+ {
+  "key": "G164 / D12: 1.5b decode token wall under nsys at context 128",
+  "unit": "ms",
+  "source": "[calc] queue 29 vprof 5.77 ms; nsys decodeprof's tracing adds a few percent (queue 16's 1.5B: 5.846 ms)",
+  "predicted": 5.77,
+  "tol": 0.1,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q38/1.5b_def_128.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "ncu: tools/profile_decode.py on the 1.5b model, the family that misses"
+ },
+ {
+  "key": "G164 / D12: 3b decode token wall under nsys at context 128",
+  "unit": "ms",
+  "source": "[calc] queue 29 decode 11.186 ms; nsys decodeprof's tracing adds a few percent (queue 16's 1.5B: 5.846 ms)",
+  "predicted": 11.19,
+  "tol": 0.1,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q38/3b_def_128.split.json",
+   "key": "wall_ms"
+  },
+  "drill": "ncu: tools/profile_decode.py on the 3b model, the family that misses"
+ },
+ {
+  "key": "full suite: failed",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q38/suite.log",
+   "re": "'failed': (\\d+)"
+  }
+ },
+ {
+  "key": "full suite: error",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q38/suite.log",
+   "re": "'error': (\\d+)"
+  }
+ }
+]
