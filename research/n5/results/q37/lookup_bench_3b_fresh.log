@@ -1,0 +1,16 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1800 python3 tools/lookup_bench.py /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin research/n5/a18/prompts_fresh.json /home/anarchy/Dev/nvidia/research/n5/results/q37/lookup_bench_3b_f)
+hwtune: carthage qwen2.5-3b-m0: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model qwen2.5-3b-m0) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '290b471455650c6c', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+carthage: TRI1 fused q/k/v projection (bits / group / format) is enabled but its launcher refused this model/shape; the unfused path runs
+{"name": "tool_call", "plain": 87.0, "-7:0": 89.0, "-7:0:3": 135.8, "identical": true}
+{"name": "code_rename", "plain": 88.8, "-7:0": 126.5, "-7:0:3": 143.6, "identical": true}
+{"name": "unit_tests", "plain": 89.4, "-7:0": 129.6, "-7:0:3": 147.4, "identical": true}
+{"name": "email_reply", "plain": 88.2, "-7:0": 103.7, "-7:0:3": 126.0, "identical": true}
+{"name": "extract_csv", "plain": 88.4, "-7:0": 92.6, "-7:0:3": 139.5, "identical": true}
+{"name": "table_sort", "plain": 88.5, "-7:0": 171.4, "-7:0:3": 174.0, "identical": true}
+{"name": "regex_explain", "plain": 89.4, "-7:0": 105.2, "-7:0:3": 124.8, "identical": true}
+{"name": "units_problem", "plain": 89.3, "-7:0": 115.7, "-7:0:3": 137.9, "identical": true}
+{"name": "summarize", "plain": 88.3, "-7:0": 98.6, "-7:0:3": 109.3, "identical": true}
+{"name": "story", "plain": 89.1, "-7:0": 89.4, "-7:0:3": 79.2, "identical": true}
+aggregate plain: 89.0 tok/s x1.0
+aggregate -7:0: 112.0 tok/s x1.2582
+aggregate -7:0:3: 126.8 tok/s x1.425

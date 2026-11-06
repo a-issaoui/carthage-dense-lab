@@ -1,0 +1,45 @@
+{
+ "_doc": "N5 G157d / G157e: the FRESH set, written 2026-11-06 before any controller of G157d / G157e was frozen, and not simulated or measured until it is (the development data: prompt_texts.json + SP1's five, and heldout_texts.json, used by G157a-c). Patterns neither earlier set has: a tool call (JSON arguments from a request), a code edit (rename through a function), unit tests for given code, an email reply quoting its message, extraction into CSV, a table re-sorted, a regex explained, a word problem with units, a summary of a paragraph, and a story continuation. SP1's format (a bare user turn), via tools/spec_streams.py prompts.",
+ "prompts": [
+  {
+   "name": "tool_call",
+   "text": "You can call the function get_weather(city: string, unit: \"celsius\" | \"fahrenheit\", days: integer). Reply with only a JSON object {\"name\": ..., \"arguments\": {...}} calling it for this request: what will the weather be in Lyon for the next three days, in celsius?"
+  },
+  {
+   "name": "code_rename",
+   "text": "Rename the variable `tmp` to `running_total` everywhere in this function and return the whole function:\n\ndef summarize(orders):\n    tmp = 0\n    for order in orders:\n        if order.status == \"paid\":\n            tmp += order.amount\n        elif order.status == \"refunded\":\n            tmp -= order.amount\n    print(\"total:\", tmp)\n    return tmp"
+  },
+  {
+   "name": "unit_tests",
+   "text": "Write pytest unit tests for this function, covering an empty list, one element, duplicates and negative numbers:\n\ndef second_largest(xs):\n    uniq = sorted(set(xs))\n    if len(uniq) < 2:\n        return None\n    return uniq[-2]"
+  },
+  {
+   "name": "email_reply",
+   "text": "Reply politely to this email, confirming each point it raises in the same order:\n\nHi, could you confirm three things before Friday? First, that the delivery address is still 14 Rue des Lilas. Second, that the invoice should be sent to accounting@example.com. Third, that the order includes 40 chairs and 10 tables. Thanks, Maria"
+  },
+  {
+   "name": "extract_csv",
+   "text": "Extract every person mentioned below into CSV with the header name,role,city:\n\nAt the conference, Dr. Amina Benali, a cardiologist from Tunis, opened the session. She was followed by Lucas Martin, an engineer from Lyon, and by Sofia Rossi, a data analyst from Milan. The closing talk was given by Kenji Watanabe, a historian from Osaka."
+  },
+  {
+   "name": "table_sort",
+   "text": "Sort this markdown table by population, largest first, and keep the same columns:\n\n| City | Country | Population (millions) |\n|---|---|---|\n| Lisbon | Portugal | 0.55 |\n| Cairo | Egypt | 10.1 |\n| Oslo | Norway | 0.71 |\n| Lagos | Nigeria | 15.4 |\n| Lima | Peru | 10.0 |\n| Hanoi | Vietnam | 8.1 |"
+  },
+  {
+   "name": "regex_explain",
+   "text": "Explain, piece by piece, what this regular expression matches: ^(?:[A-Z]{2}\\d{2})(?:\\s?\\d{4}){4}\\s?\\d{0,4}$"
+  },
+  {
+   "name": "units_problem",
+   "text": "A train leaves at 08:45 and travels 210 km at an average speed of 84 km/h, then stops for 25 minutes, then travels another 96 km at 64 km/h. At what time does it arrive? Show the calculation with units at each step."
+  },
+  {
+   "name": "summarize",
+   "text": "Summarize in three sentences: Urban beekeeping has grown quickly over the last decade. Cities such as Paris, London and New York now host thousands of hives on rooftops and in parks. Supporters argue that the hives raise awareness of pollinators and produce local honey, while some ecologists warn that too many honeybees can compete with wild bees for limited flowers. Several cities have started to map their hives and to plant more flowering trees, so that the number of colonies matches the food available."
+  },
+  {
+   "name": "story",
+   "text": "Continue this story for two paragraphs: The lighthouse keeper had not seen a ship in eleven days when, just before midnight, a small boat with no lights drifted into the bay."
+  }
+ ]
+}

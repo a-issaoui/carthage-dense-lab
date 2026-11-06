@@ -1,0 +1,4 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 2400 python3 tools/serve_spec_bench.py /home/anarchy/Dev/nvidia/models/hf/Qwen2.5-3B-Instruct /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin research/n5/a18/prompts_heldout.json /home)
+hwtune: carthage None: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model None) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '290b471455650c6c', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+aggregate plain: 89.6 tok/s x1.0
+aggregate policy: 124.7 tok/s x1.3913

@@ -48,3 +48,9 @@ Correction: the GEMVs are 87.8% of the 1.5B token (2,470 + 2,298 + 402 = 5,170 o
 - The release gate now sanitizes the C ABI's stream / reuse / warm / lookup + draft / 9-row paths (E53): clean.
 - G157d / G157e deprioritised [calc, research/n5/g157e_headroom.py on the G163 branch]: per-step hindsight choice between lookup and the draft +2.2-5.4%, adaptive draft K -1.7 to +2.1%, both within the simulator's error; the fresh workload (research/n5/a18/fresh_texts.json) checks the shipped policy instead.
 - Next: G163 (serving: --spec-policy, queue 37), then G161 (T(8) = 20.2 ms against T(1) = 11.16 ms on the 3B: the verify pass's occupancy).
+
+## Result: G163 (queue 37, 2026-11-06) [measured]
+- carthage-server --spec-policy serves the recorded per-GPU-and-model policy: 3B held-out through /v1/completions plain 89.6 tok/s, policy 124.7 tok/s (x1.391; the C ABI's x1.380), every served answer equal to plain greedy's.
+- The fresh set (out of sample): 3B -7:0 x1.258, -7:0:3 x1.425; 1.5B -7:0 x1.298, -7:0:3 x1.192. The per-model decision holds on both; the ratios are set-dependent (E60: the 1.5B copies heavily on summarize x4.0 and table_sort x2.8).
+- Per prompt, the hybrid loses on free prose (3B story x0.89, held-out free_prose x0.98): the case a cost gate would cover (G157d), within the deprioritised headroom on these sets.
+- Next: G161 (T(8) = 20.2 ms against T(1) = 11.16 ms on the 3B; +4% end to end needs T(8) ~17.8 ms).

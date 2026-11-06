@@ -1,0 +1,186 @@
+{
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+ "model_sha256": "f88968c80997db104dbe70f19d03600a83bf1a470b78d85287bf1d6bbac12dfc",
+ "prompts": "research/n5/a18/prompts_heldout.json",
+ "reps": 3,
+ "max_new": 256,
+ "configs": {
+  "plain": [],
+  "policy": [
+   "--spec-policy",
+   "/home/anarchy/Dev/nvidia/tools/hardware_profiles/spec_policy.json"
+  ]
+ },
+ "per_prompt": {
+  "translate": {
+   "plain": {
+    "tokens": 46,
+    "tok_s": [
+     90.2,
+     90.3
+    ]
+   },
+   "policy": {
+    "tokens": 46,
+    "tok_s": [
+     321.7,
+     321.3
+    ]
+   }
+  },
+  "enumerate": {
+   "plain": {
+    "tokens": 170,
+    "tok_s": [
+     89.9,
+     89.9
+    ]
+   },
+   "policy": {
+    "tokens": 170,
+    "tok_s": [
+     140.4,
+     140.6
+    ]
+   }
+  },
+  "math_steps": {
+   "plain": {
+    "tokens": 256,
+    "tok_s": [
+     89.7,
+     89.7
+    ]
+   },
+   "policy": {
+    "tokens": 256,
+    "tok_s": [
+     133.4,
+     133.4
+    ]
+   }
+  },
+  "free_prose": {
+   "plain": {
+    "tokens": 133,
+    "tok_s": [
+     90.2,
+     90.2
+    ]
+   },
+   "policy": {
+    "tokens": 133,
+    "tok_s": [
+     88.2,
+     88.2
+    ]
+   }
+  },
+  "sql": {
+   "plain": {
+    "tokens": 256,
+    "tok_s": [
+     89.6,
+     89.6
+    ]
+   },
+   "policy": {
+    "tokens": 256,
+    "tok_s": [
+     129.0,
+     129.1
+    ]
+   }
+  },
+  "rewrite_bullets": {
+   "plain": {
+    "tokens": 49,
+    "tok_s": [
+     90.2,
+     90.2
+    ]
+   },
+   "policy": {
+    "tokens": 49,
+    "tok_s": [
+     160.1,
+     160.3
+    ]
+   }
+  },
+  "log_summary": {
+   "plain": {
+    "tokens": 208,
+    "tok_s": [
+     89.2,
+     89.2
+    ]
+   },
+   "policy": {
+    "tokens": 208,
+    "tok_s": [
+     112.7,
+     112.7
+    ]
+   }
+  },
+  "dialogue": {
+   "plain": {
+    "tokens": 172,
+    "tok_s": [
+     89.5,
+     89.5
+    ]
+   },
+   "policy": {
+    "tokens": 172,
+    "tok_s": [
+     106.0,
+     106.0
+    ]
+   }
+  },
+  "yaml_to_json": {
+   "plain": {
+    "tokens": 161,
+    "tok_s": [
+     89.5,
+     89.5
+    ]
+   },
+   "policy": {
+    "tokens": 161,
+    "tok_s": [
+     140.5,
+     140.5
+    ]
+   }
+  },
+  "explain_code": {
+   "plain": {
+    "tokens": 256,
+    "tok_s": [
+     89.5,
+     89.5
+    ]
+   },
+   "policy": {
+    "tokens": 256,
+    "tok_s": [
+     128.0,
+     127.9
+    ]
+   }
+  }
+ },
+ "aggregate": {
+  "plain": {
+   "tok_s": 89.6,
+   "speedup": 1.0
+  },
+  "policy": {
+   "tok_s": 124.7,
+   "speedup": 1.3913
+  }
+ }
+}

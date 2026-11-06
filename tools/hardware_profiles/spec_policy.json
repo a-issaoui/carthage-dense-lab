@@ -1,0 +1,20 @@
+{
+ "format": "carthage-spec-policy/1",
+ "doc": "N5 G163: the exact speculation measured best per GPU and model, read by carthage-server --spec-policy. An entry matches the device by gpu {name, cc} and the served .cbin by its header identity {bytes, header_fnv1a64} (tools/serve_plan.py header_identity); draft.file is next to the model and checked by the same identity. No entry: no speculation. Every entry names its evidence; a new GPU or model gets an entry only from its own measurement (tools/lookup_bench.py).",
+ "policies": [
+  {
+   "gpu": {"name": "NVIDIA GeForce GTX 1650", "cc": "7.5"},
+   "model": {"name": "qwen2.5-3b-m0.cbin", "bytes": 2070245632, "header_fnv1a64": "8f905ab011440519"},
+   "lookup": {"k": -7, "ngram": 0},
+   "draft": {"file": "qwen2.5-0.5b-rtn-w4g64.cbin", "bytes": 343995136, "header_fnv1a64": "ff6bc8c3cdae6b0a", "k": 3},
+   "evidence": "queue 35b, research/n5/results/q35b/lookup_bench_3b_heldout.json [measured]: plain 89.2 tok/s, lookup -7:0 x1.128, + the 0.5B draft at K 3 x1.380 (K 4 x1.292); every run's tokens = plain"
+  },
+  {
+   "gpu": {"name": "NVIDIA GeForce GTX 1650", "cc": "7.5"},
+   "model": {"name": "qwen2.5-1.5b-m0.cbin", "bytes": 1118669824, "header_fnv1a64": "912fc913dd11a5d0"},
+   "lookup": {"k": -7, "ngram": 0},
+   "draft": null,
+   "evidence": "queue 35b, research/n5/results/q35b/lookup_bench_1.5b_heldout.json [measured]: plain 171.7 tok/s, lookup -7:0 x1.098, + the 0.5B draft at K 3 x1.027 (lower: no draft); every run's tokens = plain"
+  }
+ ]
+}

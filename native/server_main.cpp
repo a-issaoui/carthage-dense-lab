@@ -29,6 +29,12 @@
 //   measured K = -16 with ngram 0; the recommended policy is `--lookup -7 --lookup-ngram 0` (N5 A8): every verify pass <= 8 rows stays in the
 //   dense CUDA graphs, x2.06 / x1.60 on the Qwen2.5 1.5B / 3B); the tokens are plain greedy's (tests/test_dense_lookup.py). Chat requests warm the history as the next request's template will
 //   render it (H03-T: messages + the answer + a following user turn, cut before that turn's content).
+//   --spec-policy FILE (N5 G163): the exact speculation recorded for this GPU and model (tools/hardware_profiles/
+//   spec_policy.json, carthage-spec-policy/1: lookup K / ngram and a draft model at K, e.g. the 3B's lookup -7:0 + the
+//   0.5B at K 3; with both, lookup drafts first and the draft model only when lookup finds no match: N5 G157c). No
+//   entry: no speculation. A draft is served only from a recorded entry, never a free K (the 8-row graph rule); it
+//   loads with the model, so the post-load admission counts it. The tokens are plain greedy's either way; the
+//   startup summary names the choice and its evidence.
 //   --fake-engine TEXT [--fake-delay-ms N] [--fake-vocab V]: no GPU; the engine streams TEXT's tokens then EOS
 //   (tests/test_serve.py's FakeEngine), for the differential tests.
 //
@@ -73,6 +79,7 @@
 
 #include "chat_template.h"  // tmpl::json_str / py_float (Python's float repr) for the JSON writer
 #include "json.h"
+#include "engine_internal.h"  // GRAPH_MAX_ROWS: a policy's verify pass stays inside the CUDA graphs (N5 G163)
 #include "trace.h"
 #include "textstream.h"
 
@@ -98,6 +105,7 @@ int cdense_set_prediction(void* e, const int32_t* ids, int n, char* err, int err
 int cdense_set_reuse(void* e, int align, int unsafe_tail);
 int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
 int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen);
+int cdense_set_draft(void* e, const char* draft_path, int k, char* err, int errlen);
 // X5 Track L: the 7B GPU + CPU engine (native/capi_bpts.cpp)
 void* cbpts_create(const char* path, int max_len, double lo_cache_mb, char* err, int errlen);
 void* cbpts_create_slots(const char* path, int max_len, double lo_cache_mb, int slots, int stream_layers, char* err,
@@ -1482,9 +1490,9 @@ std::string header_fnv(const std::string& path, long long* bytes) {
 // device memory before / after load with the engine's measured and predicted allocation, and the decision (with the
 // refusal reason and the stage it happened at: plan / cap / pre-load / post-load)
 struct Startup {
-    std::string plan, preset, gpu, cap_src, stage = "plan";
+    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec;
     double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1, tau = -1;
-    int slots = 1, max_len = 0, stream = -1, piece = -1;
+    int slots = 1, max_len = 0, stream = -1, piece = -1, lookup_k = 0, lookup_ngram = 0, draft_k = 0;
     void print(const char* decision, const std::string& why) const {
         auto num = [](double x) { return x < 0 ? std::string("null") : jnum(std::round(x * 10) / 10); };
         auto str = [](const std::string& s) { return s.empty() ? std::string("null") : jstr(s); };
@@ -1492,13 +1500,16 @@ struct Startup {
                      "\"preset\": %s, \"gpu_uuid\": %s, \"cap_mib\": %s, \"cap_source\": %s, \"slots\": %d, \"max_len\": %d, "
                      "\"lo_cache_mb\": %s, \"stream_layers\": %s, \"batch_piece\": %s, \"device_before_load_mib\": %s, "
                      "\"device_after_load_mib\": %s, \"engine_measured_mib\": %s, \"engine_predicted_mib\": %s, "
-                     "\"margin_mib\": %s, \"reserve_mib\": %s, \"draft_tau\": %s}\n",
+                     "\"margin_mib\": %s, \"reserve_mib\": %s, \"draft_tau\": %s, \"lookup\": %s, \"draft\": %s, "
+                     "\"draft_k\": %d, \"spec_policy\": %s}\n",
                      decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
                      cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
                      stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
                      num(before).c_str(), num(after).c_str(), num(before < 0 || after < 0 ? -1 : after - before).c_str(),
                      num(pred_engine).c_str(), num(margin).c_str(), num(reserve).c_str(),
-                     tau < 0 ? "null" : jnum(tau).c_str());
+                     tau < 0 ? "null" : jnum(tau).c_str(),
+                     lookup_k ? ("[" + std::to_string(lookup_k) + ", " + std::to_string(lookup_ngram) + "]").c_str() : "null",
+                     str(draft).c_str(), draft_k, str(spec).c_str());
     }
     [[noreturn]] void refuse(const std::string& why) const {
         print("refused", why);
@@ -1580,6 +1591,76 @@ bool reuse64_validated(const char* argv0) {
     return false;
 }
 
+// N5 G163: the speculation measured for one GPU and model (tools/hardware_profiles/spec_policy.json). An entry
+// matches this device by {name, cc} (a policy is a property of the GPU model, not of one board) and the served file
+// by its header identity {bytes, header_fnv1a64} (tools/serve_plan.py header_identity); its draft is a file next to
+// the model, checked by the same identity on one open file whose /proc/self/fd path is what the engine loads (as
+// for a planned model: a swap of the path after the check cannot change the draft). No entry: no speculation. A
+// malformed file or a stale draft throws.
+struct SpecPolicy {
+    int lookup_k = 0, lookup_ngram = 0, draft_k = 0;
+    std::string draft, draft_file, source;  // draft: the verified open file's /proc/self/fd path; draft_file: its name
+};
+
+SpecPolicy spec_policy_for(const std::string& file, const std::string& cbin, const std::string& model_path) {
+    std::ifstream in(file);
+    if (!in) throw std::runtime_error("cannot read the file");
+    std::stringstream text;
+    text << in.rdbuf();
+    const cj::Value v = cj::parse(text.str());
+    if (!v.has("format") || v["format"].kind != cj::Value::Str || v["format"].str != "carthage-spec-policy/1")
+        throw std::runtime_error("not a carthage-spec-policy/1 file");
+    cudaDeviceProp prop{};
+    if (cudaGetDeviceProperties(&prop, 0) != cudaSuccess) throw std::runtime_error("no CUDA device");
+    const std::string cc = std::to_string(prop.major) + "." + std::to_string(prop.minor);
+    long long bytes = -1;
+    const std::string fnv = header_fnv(model_path, &bytes);
+    if (fnv.empty()) throw std::runtime_error(cbin + ": not a readable .cbin");
+    SpecPolicy sp;
+    sp.source = "no entry for " + std::string(prop.name) + " (cc " + cc + ") and this model (header " + fnv + ", " +
+                std::to_string(bytes) + " B): no speculation";
+    if (!v.has("policies") || v["policies"].kind != cj::Value::Arr) throw std::runtime_error("no policies array");
+    for (const cj::Value& e : v["policies"].arr) {
+        const cj::Value &g = e["gpu"], &m = e["model"];
+        if (g["name"].s() != prop.name || g["cc"].s() != cc || m["header_fnv1a64"].s() != fnv || m["bytes"].i() != bytes)
+            continue;
+        sp.lookup_k = e["lookup"]["k"].i32();
+        sp.lookup_ngram = e["lookup"]["ngram"].i32();
+        // a verify pass is the current token + K drafts: K + 1 <= GRAPH_MAX_ROWS keeps it in the graphs (a policy is the
+        // measured best, which never crossed into the eager path; tests/test_lookup_policy.py checks the recorded table)
+        const int kmax = carthage::GRAPH_MAX_ROWS - 1;
+        if (sp.lookup_k < -kmax || sp.lookup_k > kmax || sp.lookup_ngram < 0 || sp.lookup_ngram > 8)
+            throw std::runtime_error("lookup out of range (|k| <= " + std::to_string(kmax) + ", ngram 0..8)");
+        if (e["draft"].kind != cj::Value::Null) {
+            const cj::Value& d = e["draft"];
+            const std::string& name = d["file"].s();
+            sp.draft_k = d["k"].i32();
+            if (name.empty() || name.find('/') != std::string::npos || sp.draft_k < 1 || sp.draft_k > kmax)
+                throw std::runtime_error("draft: a plain file name next to the model and k 1.." + std::to_string(kmax));
+            const size_t slash = cbin.rfind('/');
+            const std::string path = (slash == std::string::npos ? std::string() : cbin.substr(0, slash + 1)) + name;
+            // non-blocking: a FIFO or a device named there must refuse, not hang the startup; kept open while serving
+            const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+            if (fd < 0) throw std::runtime_error(path + ": cannot open (" + std::strerror(errno) + ")");
+            struct stat st{};
+            if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+                close(fd);
+                throw std::runtime_error(path + ": not a regular file");
+            }
+            sp.draft = "/proc/self/fd/" + std::to_string(fd);
+            sp.draft_file = path;
+            long long db = -1;
+            const std::string dh = header_fnv(sp.draft, &db);
+            if (dh != d["header_fnv1a64"].s() || db != d["bytes"].i())
+                throw std::runtime_error("stale entry: " + path + " (header " + (dh.empty() ? "unreadable" : dh) + ", " +
+                                         std::to_string(db) + " B) is not the recorded draft");
+        }
+        sp.source = file + ": " + e["evidence"].s();
+        return sp;
+    }
+    return sp;
+}
+
 [[noreturn]] void usage(const char* msg) {
     std::fprintf(stderr, "carthage-server: %s\nsee the header of native/server_main.cpp for the options\n", msg);
     std::exit(2);
@@ -1599,7 +1680,8 @@ int main(int argc, char** argv) {
     // after load measured while serving (12 MiB over 8 configurations, results/vram_admission_calib.jsonl) + one 4 MiB
     // allocation granule
     double vram_cap = -1, vram_reserve = 16;
-    std::string plan_path;
+    std::string plan_path, draft_path, spec_policy;
+    int draft_k = 0;  // N5 G163: only from --spec-policy
     std::set<std::string> given;  // the options on the command line (a --plan's values may be repeated, not contradicted)
     auto num = [&](int& i, long lo, long hi) -> long {
         if (++i >= argc) usage("missing value");
@@ -1630,6 +1712,7 @@ int main(int argc, char** argv) {
         else if (a == "--warm-delay-ms") cfg.warm_delay_ms = (int)num(i, 0, 60000);
         else if (a == "--lookup") lookup_k = (int)num(i, -16, 16);
         else if (a == "--lookup-ngram") lookup_ngram = (int)num(i, 0, 8);
+        else if (a == "--spec-policy") spec_policy = str(i);
         else if (a == "--bpts") bpts = true;
         else if (a == "--bpts-k") bpts_k = (int)num(i, 0, 15);
         else if (a == "--bpts-slots") bpts_slots = (int)num(i, 1, 16);
@@ -1647,6 +1730,12 @@ int main(int argc, char** argv) {
     if (given.count("--plan") && plan_path.empty()) usage("--plan: an empty path");
     if (reuse != 0 && reuse != 64 && reuse != 512) usage("--reuse must be 0, 64 or 512");
     if (cfg.warm && !reuse) usage("--warm needs --reuse 64 or 512");
+    if (given.count("--spec-policy") && (spec_policy.empty() || given.count("--lookup") || given.count("--lookup-ngram")))
+        usage("--spec-policy FILE chooses the lookup and the draft itself: drop --lookup / --lookup-ngram");
+    if (given.count("--spec-policy") && (bpts || !fake.empty()))
+        usage("--spec-policy is for the dense engine (not --bpts or --fake-engine)");
+    if ((given.count("--lookup") || given.count("--lookup-ngram")) && bpts)  // N5 E58: was silently ignored
+        usage("--lookup is for the dense engine (the 7B speculates with its own planes: --bpts-k)");
     if (!key_file.empty() && insecure) usage("--api-key-file and --insecure-local exclude each other");
     if (key_file.empty() && !insecure) usage("an API key is required: --api-key-file FILE (or --insecure-local on a loopback address)");
     std::string bind_host = cfg.host;
@@ -1786,6 +1875,30 @@ int main(int argc, char** argv) {
                       "model (header " + want_hash + ", " + std::to_string(want_bytes) + " B): re-plan");
     }
 
+    if (!spec_policy.empty()) {  // N5 G163 (dense only: refused with --bpts / --fake-engine above)
+        if (model_fd_path.empty()) {  // the policy matches the file the engine loads: one open file, as for a plan
+            const int mfd = open(cbin.c_str(), O_RDONLY | O_CLOEXEC);
+            if (mfd < 0) su.refuse(cbin + ": cannot open (" + std::strerror(errno) + ")");
+            model_fd_path = "/proc/self/fd/" + std::to_string(mfd);
+        }
+        try {
+            const SpecPolicy sp = spec_policy_for(spec_policy, cbin, model_fd_path);
+            lookup_k = sp.lookup_k;
+            lookup_ngram = sp.lookup_ngram;
+            draft_path = sp.draft;
+            draft_k = sp.draft_k;
+            su.spec = sp.source;
+            su.draft = sp.draft_file;
+        } catch (const std::exception& e) {
+            su.refuse("spec policy " + spec_policy + ": " + e.what());
+        }
+    } else if (lookup_k) {
+        su.spec = "the command line";
+    }
+    su.lookup_k = lookup_k;
+    su.lookup_ngram = lookup_ngram;
+    su.draft_k = draft_k;
+
     auto srv = std::make_shared<Server>();  // connection threads share it: none outlives the state it uses
     srv->cfg = cfg;
     char err[1024];
@@ -1883,7 +1996,8 @@ int main(int argc, char** argv) {
             srv->eng = std::move(b);
         } else {
             auto n = std::make_unique<Native>();
-            n->e = cdense_create(cbin.c_str(), cfg.max_len, err, 1024);
+            const std::string& load = model_fd_path.empty() ? cbin : model_fd_path;  // G163: the file the policy matched
+            n->e = cdense_create(load.c_str(), cfg.max_len, err, 1024);
             if (!n->e) su.refuse(std::string("engine: ") + err);
             n->vocab = cdense_vocab(n->e);
             if (reuse == 64 && !reuse64_validated(argv[0])) reuse = 512;
@@ -1891,6 +2005,8 @@ int main(int argc, char** argv) {
             if (reuse) srv->metrics.reused = 0;
             if (lookup_k && cdense_set_lookup(n->e, lookup_k, lookup_ngram, err, 1024) != 0)
                 fail(std::string("engine: --lookup: ") + err);
+            if (draft_k && cdense_set_draft(n->e, draft_path.c_str(), draft_k, err, 1024) != 0)  // inside the load
+                fail(std::string("engine: the policy's draft: ") + err);  // thread: the post-load admission counts the draft
             n->max_len = cfg.max_len;
             srv->eng = std::move(n);
         }

@@ -1,0 +1,12 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| G163: 3b heldout plain tok/s through carthage-server /v1/completions | [calc] queue 35b's C ABI plain 89.2 tok/s [measured] minus the server's per-token work (detokenize + one SSE event, tens of us against 11.2 ms per token: < 0.5%) | 88.9 | 89.6 tok/s | +0.8% | OK |
+| G163: 3b heldout --spec-policy speedup over plain through the server | [calc] the same tokens and verify passes as queue 35b's C ABI -7:0:3 x1.380 [measured]; the server's per-token work is the same for both rows | 1.38 | 1.391 x | +0.8% | OK |
+| policy out of sample: 3b fresh -7:0 speedup (C ABI) | [estimate] 3B: the former held-out set's -7:0 x1.128 / hybrid x1.380 and the development set's x1.601 / x1.592 [measured, queue 35b]; prediction: the held-out values (the fresh set is general work, like it), the decision holding if hybrid > lookup | 1.13 | 1.258 x | +11.3% | OK |
+| policy out of sample: 3b fresh -7:0:3 speedup (C ABI) | [estimate] 3B: the former held-out set's -7:0 x1.128 / hybrid x1.380 and the development set's x1.601 / x1.592 [measured, queue 35b]; prediction: the held-out values (the fresh set is general work, like it), the decision holding if hybrid > lookup | 1.38 | 1.425 x | +3.3% | OK |
+| policy out of sample: 1.5b fresh -7:0 speedup (C ABI) | [estimate] 1.5B: the former held-out set's -7:0 x1.098 / hybrid x1.027 [measured, queue 35b]; prediction: the same, the decision (lookup alone) holding if lookup > hybrid | 1.1 | 1.298 x | +18.0% | MODEL BUG |
+| policy out of sample: 1.5b fresh -7:0:3 speedup (C ABI) | [estimate] 1.5B: the former held-out set's -7:0 x1.098 / hybrid x1.027 [measured, queue 35b]; prediction: the same, the decision (lookup alone) holding if lookup > hybrid | 1.03 | 1.192 x | +15.7% | MODEL BUG |
+| full suite: failed | merge gate [exact] | 0 | 0 | +0.0% | OK |
+| full suite: error | merge gate [exact] | 0 | 0 | +0.0% | OK |
+
+6 / 8 OK, 2 to explain (MODEL BUG or UNMEASURED)
