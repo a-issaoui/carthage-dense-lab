@@ -1,0 +1,107 @@
+[
+ {
+  "key": "A19 1.5b: DRAM bytes per verify pass, M = 1",
+  "unit": "bytes",
+  "source": "[calc] the weights streamed per token (~834 MB: the 1.12 GB file minus the 0.233 GB W8 embedding table read one row per token) + the KV / activations (small at context 128); tol 15%",
+  "predicted": 834000000.0,
+  "tol": 0.15,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q31/a19_m1.json",
+   "key": "_total.dram__bytes_read.sum"
+  }
+ },
+ {
+  "key": "A19 1.5b: DRAM bytes per verify pass, M = 8 (Case A vs B)",
+  "unit": "bytes",
+  "source": "[hypothesis] Case B (the multi-row GEMVs reuse each weight tile for all rows): ~1 x the M = 1 bytes; Case A (rows reread the weights): up to 8 x; bound = the midpoint 4.5 x 834 MB (H25 rule); my expectation is Case B (qgemv2 keeps the rows in one block)",
+  "bound": "<= 3753000000",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q31/a19_m8.json",
+   "key": "_total.dram__bytes_read.sum"
+  }
+ },
+ {
+  "key": "specfixed 3b K = 2: draft ms per pass",
+  "unit": "ms",
+  "source": "[calc] queue 30's fit of the 0.5B draft's cost on the 1.5B (2.61 ms per drafted token + 2.77 ms catch-up per pass; the draft does not depend on the target's size); tol 15%",
+  "predicted": 7.99,
+  "tol": 0.15,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q31/specfixed_3b_k2.log",
+   "re": "\"draft_ms_per_pass\": ([\\d.]+)"
+  }
+ },
+ {
+  "key": "specfixed 3b K = 4: draft ms per pass",
+  "unit": "ms",
+  "source": "[calc] queue 30's fit of the 0.5B draft's cost on the 1.5B (2.61 ms per drafted token + 2.77 ms catch-up per pass; the draft does not depend on the target's size); tol 15%",
+  "predicted": 13.21,
+  "tol": 0.15,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q31/specfixed_3b_k4.log",
+   "re": "\"draft_ms_per_pass\": ([\\d.]+)"
+  }
+ },
+ {
+  "key": "specfixed 3b K = 6: draft ms per pass",
+  "unit": "ms",
+  "source": "[calc] queue 30's fit of the 0.5B draft's cost on the 1.5B (2.61 ms per drafted token + 2.77 ms catch-up per pass; the draft does not depend on the target's size); tol 15%",
+  "predicted": 18.43,
+  "tol": 0.15,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q31/specfixed_3b_k6.log",
+   "re": "\"draft_ms_per_pass\": ([\\d.]+)"
+  }
+ },
+ {
+  "key": "lookup_bench 1.5b -7:0: aggregate speedup, 3 timed runs",
+  "unit": "x",
+  "source": "[measured] queue 30's single timed run (2.0585x); tol 2% (S6's CLI repeats within 0.02x)",
+  "predicted": 2.0585,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q31/lookup_bench_1.5b.json",
+   "key": "aggregate.-7:0.speedup"
+  }
+ },
+ {
+  "key": "lookup_bench 3b -7:0: aggregate speedup, 3 timed runs",
+  "unit": "x",
+  "source": "[measured] queue 30's single timed run (1.6038x); tol 2% (S6's CLI repeats within 0.02x)",
+  "predicted": 1.6038,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q31/lookup_bench_3b.json",
+   "key": "aggregate.-7:0.speedup"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q31/suite.log",
+   "re": "'failed': (\\d+)"
+  }
+ },
+ {
+  "key": "full suite: error",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q31/suite.log",
+   "re": "'error': (\\d+)"
+  }
+ }
+]

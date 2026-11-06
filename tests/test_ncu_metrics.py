@@ -2,6 +2,8 @@
 kernel refuses. CPU only: a synthetic details CSV."""
 import csv
 import json
+
+import pytest
 import sys
 from pathlib import Path
 
@@ -74,3 +76,34 @@ def test_a_failed_run_leaves_no_old_json_and_duplicates_refuse(tmp_path):
     assert ncu_metrics.main([str(p), "--kernel", "dt1=decode_tiled", "--metrics", "gpu__time_duration.sum", "--out", str(out)]) == 1
     assert not out.exists()
     assert ncu_metrics.main([str(p), "--kernel", "dt1=kernel<4>", "--metrics", "gpu__time_duration.sum", "--out", str(out)]) == 0
+
+
+def test_all_reports_every_instantiation(tmp_path):
+    """N5 A19: two template instantiations of one kernel are two keys, each read exactly."""
+    p = write(tmp_path / "d.csv", [("void (anonymous namespace)::qgemv2_kernel<4, 2>(int)", "(24, 1, 1)", "57", "gpu__time_duration.sum", "usecond", "40"),
+                                   ("void (anonymous namespace)::qgemv2_kernel<8, 1>(int)", "(8, 1, 1)", "28", "gpu__time_duration.sum", "usecond", "10")])
+    out = tmp_path / "o.json"
+    assert ncu_metrics.main([str(p), "--all", "--metrics", "gpu__time_duration.sum", "--out", str(out)]) == 0
+    d = json.loads(out.read_text())
+    assert {k: v["gpu__time_duration.sum"] for k, v in d.items()} == {"qgemv2_kernel<4, 2>": 40.0, "qgemv2_kernel<8, 1>": 10.0}
+    assert ncu_metrics.main([str(p), "--all", "--total", "--metrics", "gpu__time_duration.sum", "--out", str(out)]) == 0
+    assert json.loads(out.read_text())["_total"] == {"gpu__time_duration.sum": 40 * 57 + 10 * 28}
+    with pytest.raises(SystemExit):  # neither --kernel nor --all: a usage error
+        ncu_metrics.main([str(p), "--metrics", "gpu__time_duration.sum", "--out", str(out)])
+
+
+def test_all_counts_each_kernel_once_and_refuses_an_empty_report(tmp_path):
+    """Codex q31 #1 / #2: an overload's further metric rows add no key; an empty report writes no JSON."""
+    a, b = "void k(int)", "void k(float)"
+    p = write(tmp_path / "d.csv", [(a, "(1, 1, 1)", "2", "gpu__time_duration.sum", "usecond", "1"),
+                                   (a, "(1, 1, 1)", "2", "dram__bytes_read.sum", "byte", "10"),
+                                   (b, "(1, 1, 1)", "3", "gpu__time_duration.sum", "usecond", "2"),
+                                   (b, "(1, 1, 1)", "3", "dram__bytes_read.sum", "byte", "20")])
+    out = tmp_path / "o.json"
+    assert ncu_metrics.main([str(p), "--all", "--total", "--metrics", "gpu__time_duration.sum,dram__bytes_read.sum",
+                             "--out", str(out)]) == 0
+    d = json.loads(out.read_text())
+    assert sorted(d) == ["_total", "k", "k#1"] and d["_total"]["dram__bytes_read.sum"] == 10 * 2 + 20 * 3
+    empty = write(tmp_path / "e.csv", [])
+    assert ncu_metrics.main([str(empty), "--all", "--total", "--metrics", "gpu__time_duration.sum", "--out", str(out)]) == 1
+    assert not out.exists()

@@ -147,6 +147,10 @@ def effective_reuse(requested: int, identity_fn=current_identity, validated_path
 _INT32_MAX = 2**31 - 1
 
 
+# N5 A8 (queue 30): the recommended per-request lookup (adaptive, at most 7 drafts: verify passes <= 8 rows)
+RECOMMENDED_LOOKUP = -7
+
+
 class NativeDense:
     def __init__(self, cbin: str, max_len: int = 2048):
         # The engine snapshots its launch-policy flags at construction: apply the measured configuration of a known
@@ -161,7 +165,9 @@ class NativeDense:
         self._busy = False
         self._close_pending = False
         self._h = None
-        self._lookup, self._lookup_ngram = 0, 3  # S6: off (the C ABI default)
+        # S6 off (the C ABI default); a per-request lookup=K matches the longest earlier repeat (ngram 0), the setting
+        # measured best on Qwen2.5 (N5 A8, queue 30: K = -7, ngram 0 -> x2.06 / x1.60 vs S6's -8 / 3 x1.77 / x1.50)
+        self._lookup, self._lookup_ngram = 0, 0
         self._lib = lib = _load(cbin)
         err = ctypes.create_string_buffer(512)
         self._h = lib.cdense_create(cbin.encode(), max_len, err, 512)
@@ -323,10 +329,11 @@ class NativeDense:
         if self._call("cdense_set_draft", draft_cbin.encode() if draft_cbin else None, k, err, 512) != 0:
             raise RuntimeError(f"native dense engine: set_draft: {err.value.decode()}")
 
-    def set_lookup(self, k: int, ngram: int = 3) -> None:
+    def set_lookup(self, k: int, ngram: int = 0) -> None:
         """S6: exact prompt-lookup speculation for greedy streams (same tokens as plain greedy), opt-in. k: 0 off,
-        1..16 drafts per pass, -1..-16 adaptive up to |k| (the measured setting is -8, ngram 3); ngram 0 matches the longest
-        earlier repeat (2..16 tokens) of the context's suffix (X5 B1). Not with a draft model."""
+        1..16 drafts per pass, -1..-16 adaptive up to |k|; ngram 0 matches the longest earlier repeat (2..16 tokens) of
+        the context's suffix (X5 B1), n > 0 the last n-gram. The measured setting is RECOMMENDED_LOOKUP = -7 with
+        ngram 0 (N5 A8, queue 30: K <= 7 keeps every verify pass inside the 8-row graphs). Not with a draft model."""
         for name, v, lo, hi in (("k", k, -16, 16), ("ngram", ngram, 0, 8)):
             if not isinstance(v, int) or isinstance(v, bool) or not lo <= v <= hi:
                 raise ValueError(f"set_lookup: {name} must be an int in [{lo}, {hi}], got {v!r}")
