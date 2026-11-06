@@ -1257,3 +1257,65 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
    rc=0 OK: 2 model(s) pinned, device state recorded
 == 2026-11-06 00:48:16 full suite | git 4b0f173 2 tracked changes | load 1.40 1.55 3.51 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
 == 2026-11-06 00:49:17 queue 28 stopped by hand before its suite (user rule 2026-11-06: suites once per merge; this branch's code merges with A18's under one suite) | git 4b0f173
+== 2026-11-06 00:59:01 preflight | git c37c7d7 0 tracked changes | load 1.43 1.32 2.34 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   preflight OK: clean tree at c37c7d7, queue_lint clean, shared lock, models pinned (qwen2.5-1.5b-m0 qwen2.5-3b-m0 qwen2.5-0.5b-rtn-w4g64), 5 stamps match, kernels: r2, GPU idle
+== 2026-11-06 00:59:37 lookup 1.5b: adaptive K <= 8, ngram 3, 256 tokens, 10 prompts (S6 on Qwen2.5) | git c37c7d7 1 tracked changes | load 1.42 1.33 2.30 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"plain_tok_s": 171.5, "lookup_tok_s": 303.8, "speedup": 1.77, "tok_per_pass": 2.17, "proposal_rate": 0.404, "accepted_per_proposal": 2.90, "identical": 10, "prompts": 10}
+== 2026-11-06 00:59:57 lookup 3b: adaptive K <= 8, ngram 3, 256 tokens, 10 prompts (S6 on Qwen2.5) | git c37c7d7 1 tracked changes | load 1.51 1.36 2.29 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"plain_tok_s": 89.4, "lookup_tok_s": 134.8, "speedup": 1.51, "tok_per_pass": 1.75, "proposal_rate": 0.276, "accepted_per_proposal": 2.71, "identical": 10, "prompts": 10}
+== 2026-11-06 01:00:35 vprof 1.5b M=1 128 | git c37c7d7 1 tracked changes | load 1.39 1.34 2.24 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 1, "ms": 5.7721}
+== 2026-11-06 01:00:37 vprof 1.5b M=2 128 | git c37c7d7 1 tracked changes | load 1.39 1.34 2.24 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 2, "ms": 6.9273}
+== 2026-11-06 01:00:39 vprof 1.5b M=3 128 | git c37c7d7 1 tracked changes | load 1.39 1.34 2.24 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 3, "ms": 7.2863}
+== 2026-11-06 01:00:40 vprof 1.5b M=4 128 | git c37c7d7 1 tracked changes | load 1.36 1.34 2.24 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 4, "ms": 7.7159}
+== 2026-11-06 01:00:42 vprof 1.5b M=5 128 | git c37c7d7 1 tracked changes | load 1.36 1.34 2.24 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 5, "ms": 8.8500}
+== 2026-11-06 01:00:44 vprof 1.5b M=6 128 | git c37c7d7 1 tracked changes | load 1.36 1.34 2.24 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 6, "ms": 9.5515}
+== 2026-11-06 01:00:46 vprof 1.5b M=7 128 | git c37c7d7 1 tracked changes | load 1.33 1.33 2.23 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 7, "ms": 10.2706}
+== 2026-11-06 01:00:48 vprof 1.5b M=8 128 | git c37c7d7 1 tracked changes | load 1.33 1.33 2.23 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 8, "ms": 9.6128}
+== 2026-11-06 01:00:49 vprof 1.5b M=9 128 | git c37c7d7 1 tracked changes | load 1.30 1.32 2.22 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 9, "ms": 11.6378}
+== 2026-11-06 01:00:52 vprof 3b M=1 128 | git c37c7d7 1 tracked changes | load 1.30 1.32 2.22 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 1, "ms": 11.1588}
+== 2026-11-06 01:00:54 vprof 3b M=2 128 | git c37c7d7 1 tracked changes | load 1.30 1.32 2.22 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 2, "ms": 12.5137}
+== 2026-11-06 01:00:56 vprof 3b M=3 128 | git c37c7d7 1 tracked changes | load 1.28 1.32 2.22 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 3, "ms": 13.3166}
+== 2026-11-06 01:00:58 vprof 3b M=4 128 | git c37c7d7 1 tracked changes | load 1.28 1.32 2.22 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 4, "ms": 14.5174}
+== 2026-11-06 01:01:01 vprof 3b M=5 128 | git c37c7d7 1 tracked changes | load 1.26 1.31 2.21 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 5, "ms": 16.7838}
+== 2026-11-06 01:01:03 vprof 3b M=6 128 | git c37c7d7 1 tracked changes | load 1.26 1.31 2.21 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 6, "ms": 18.4111}
+== 2026-11-06 01:01:06 vprof 3b M=7 128 | git c37c7d7 1 tracked changes | load 1.24 1.31 2.20 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 7, "ms": 19.9030}
+== 2026-11-06 01:01:08 vprof 3b M=8 128 | git c37c7d7 1 tracked changes | load 1.24 1.31 2.20 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 8, "ms": 20.2020}
+== 2026-11-06 01:01:11 vprof 3b M=9 128 | git c37c7d7 1 tracked changes | load 1.22 1.30 2.20 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 9, "ms": 24.6621}
+== 2026-11-06 01:01:14 vprof 0.5b draft M=1 128 | git c37c7d7 1 tracked changes | load 1.22 1.30 2.20 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"K": 1, "ms": 2.7203}
+== 2026-11-06 01:01:16 streams 1.5b (10 prompts, 256 tokens) | git c37c7d7 1 tracked changes | load 1.28 1.31 2.19 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 json_extract: 256 tokens
+== 2026-11-06 01:01:32 draft-tf 0.5b on the 1.5b streams | git c37c7d7 1 tracked changes | load 2.50 1.56 2.26 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 json_extract: 254 / 256 first-token matches
+== 2026-11-06 01:03:28 streams 3b (10 prompts, 256 tokens) | git c37c7d7 1 tracked changes | load 1.34 1.47 2.14 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 json_extract: 256 tokens
+== 2026-11-06 01:03:57 draft-tf 0.5b on the 3b streams | git c37c7d7 1 tracked changes | load 1.41 1.47 2.12 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 json_extract: 253 / 256 first-token matches
+== 2026-11-06 01:05:56 predicted vs measured: queue 29 | git c37c7d7 1 tracked changes | load 1.49 1.46 2.03 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=1 7 / 13 OK, 6 to explain (MODEL BUG or UNMEASURED)
+   | vprof 1.5b: T(M = 4) ms (verify pass, context 128) | [calc] T(1) = the measured decode token (5.886 ms: q27 1.5B / q26 3B, positions >= 129) + (M - 1) x one row's DP4A work (1.54e+09 MAC / 6.38e12 MAC/s = 0.241 ms): the weights read once per pass (bandwidth-bound); tol = the 15% rule | 6.61 | 7.716 ms | +16.7% | MODEL BUG |
+   | vprof 1.5b: T(M = 8) ms (verify pass, context 128) | [calc] T(1) = the measured decode token (5.886 ms: q27 1.5B / q26 3B, positions >= 129) + (M - 1) x one row's DP4A work (1.54e+09 MAC / 6.38e12 MAC/s = 0.241 ms): the weights read once per pass (bandwidth-bound); tol = the 15% rule | 7.576 | 9.613 ms | +26.9% | MODEL BUG |
+   | vprof 1.5b: T(M = 9) ms (verify pass, context 128) | [calc] T(1) = the measured decode token (5.886 ms: q27 1.5B / q26 3B, positions >= 129) + (M - 1) x one row's DP4A work (1.54e+09 MAC / 6.38e12 MAC/s = 0.241 ms): the weights read once per pass (bandwidth-bound); tol = the 15% rule | 7.817 | 11.64 ms | +48.9% | MODEL BUG |
+   | vprof 3b: T(M = 8) ms (verify pass, context 128) | [calc] T(1) = the measured decode token (11.234 ms: q27 1.5B / q26 3B, positions >= 129) + (M - 1) x one row's DP4A work (3.09e+09 MAC / 6.38e12 MAC/s = 0.484 ms): the weights read once per pass (bandwidth-bound); tol = the 15% rule | 14.624 | 20.2 ms | +38.1% | MODEL BUG |
+   | vprof 3b: T(M = 9) ms (verify pass, context 128) | [calc] T(1) = the measured decode token (11.234 ms: q27 1.5B / q26 3B, positions >= 129) + (M - 1) x one row's DP4A work (3.09e+09 MAC / 6.38e12 MAC/s = 0.484 ms): the weights read once per pass (bandwidth-bound); tol = the 15% rule | 15.109 | 24.66 ms | +63.2% | MODEL BUG |
+   | vprof 0.5b draft: T(1) ms | [calc] streamed bytes ~208 MB (the 344 MB file minus its 136 MB W8 embedding table, read one row per token) at the 1.5B's measured effective 142 GB/s (834 MB / 5.886 ms); tol 15% | 1.46 | 2.72 ms | +86.3% | MODEL BUG |
+   7 / 13 OK, 6 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-06 01:05:57 queue 29 done (rc 1) | git c37c7d7 1 tracked changes | load 1.49 1.46 2.03 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
