@@ -177,7 +177,7 @@ void check_args(Dense& d, const int32_t* prompt, int n, int max_new) {
 extern "C" {
 
 // ABI version: runtime/native_dense.py refuses a library whose version differs (Codex EC1 plan #12). 2: EC1 v1 reuse.
-int cdense_abi_version() { return 10; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction; 10: X5 H03 cdense_warm
+int cdense_abi_version() { return 11; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction; 10: X5 H03 cdense_warm; 11: G162 cdense_verify_stats
 
 // v0: one slot, dense models only (no expert placement knob; Codex EC1 plan #15). err: NUL-terminated, may be null.
 void* cdense_create(const char* path, int max_len, char* err, int errlen) {
@@ -306,6 +306,17 @@ int cdense_lookup_counts(void* e, long long* out) {
     const Dense& d = *(Dense*)e;
     out[0] = d.l_passes; out[1] = d.l_proposed; out[2] = d.l_accepted;
     return 0;
+}
+
+// N5 G162: the target engine's verifier statistics in Engine::verify_stats' order (max_verify_rows,
+// graph_verify_passes, eager_verify_passes; the draft model's own passes are not included): writes min(n, 3) values and
+// returns 3, the number available (a later ABI may append fields), or -1 on a bad argument
+int cdense_verify_stats(void* e, unsigned long long* out, int n) {
+    if (!e || (n > 0 && !out) || n < 0) return -1;
+    uint64_t s[3];
+    ((Dense*)e)->eng.verify_stats(s);
+    for (int i = 0; i < n && i < 3; ++i) out[i] = s[i];
+    return 3;
 }
 
 // compute capability of the current device as major * 10 + minor (EC1 v1 build / GPU lock, PREREG Amendment 1 #9), or -1

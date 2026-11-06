@@ -841,6 +841,8 @@ std::vector<int32_t> Engine::verify_greedy(int slot, const std::vector<int32_t>&
     for (int i = 0; i < R; ++i) pos[i] = lens_[slot] + i;
     stage_rows(toks, sl, pos);
     run_rows(R, false);
+    ++(graph_eligible(R, false) ? graph_verify_passes_ : eager_verify_passes_);  // G162: run_rows returned = submitted
+    max_verify_rows_ = std::max(max_verify_rows_, (uint64_t)R);
     if (!head_argmax_ran_)
         launch_argmax(logits_, R, cfg_.vocab, argmax_, am_pv_, am_pi_, st_);
     CK(cudaMemcpyAsync(host_argmax_, argmax_, R * 4, cudaMemcpyDeviceToHost, st_));

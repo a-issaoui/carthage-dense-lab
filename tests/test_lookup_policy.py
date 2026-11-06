@@ -21,6 +21,11 @@ def test_the_recommended_policy_fits_the_graphs():
     assert abs(native_dense.RECOMMENDED_LOOKUP) + 1 <= graph_max_rows()
 
 
+def test_the_recommended_draft_k_fits_the_graphs():
+    """N5 G157c: a draft-model pass verifies the current token + K drafts (tests/test_verify_stats.py observes it)."""
+    assert 0 < native_dense.RECOMMENDED_DRAFT_K and native_dense.RECOMMENDED_DRAFT_K + 1 <= graph_max_rows()
+
+
 def test_the_per_request_default_is_the_recommended_ngram():
     assert native_dense.RECOMMENDED_LOOKUP_NGRAM == 0
     src = (ROOT / "runtime/native_dense.py").read_text()

@@ -172,7 +172,7 @@ def test_sanitize_records_a_missing_or_hung_tool_as_not_clean(tmp_path, monkeypa
         raise next(errors)
     monkeypatch.setattr(rg, "run_group", boom)
     res = rg.sanitize(Path("exe"), tmp_path)
-    assert len(res) == 2 * len(rg.SANITIZERS) and all(v.startswith("not run") for v in res.values())
+    assert len(res) == 3 * len(rg.SANITIZERS) and all(v.startswith("not run") for v in res.values())
 
 
 def test_run_group_kills_the_sanitizer_target_on_timeout(tmp_path):
