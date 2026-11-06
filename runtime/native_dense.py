@@ -33,7 +33,7 @@ class _CSampling(ctypes.Structure):  # native/capi_dense.cpp CSampling
 _lib = None
 _LOAD_LOCK = threading.Lock()  # concurrent first constructors: one loads, the others wait for the configured library
 FINISH = {0: "length", 1: "stop", 2: "callback", 3: "context"}
-ABI_VERSION = 10
+ABI_VERSION = 11
 
 
 def _load(model=None):
@@ -87,6 +87,8 @@ def _load_lib():
         lib.cdense_set_lookup.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
         lib.cdense_lookup_counts.restype = ctypes.c_int
         lib.cdense_lookup_counts.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_longlong)]
+        lib.cdense_verify_stats.restype = ctypes.c_int
+        lib.cdense_verify_stats.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulonglong), ctypes.c_int]
         lib.cdense_debug_generate.restype = ctypes.c_int
         lib.cdense_debug_generate.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_int,
                                               ctypes.POINTER(ctypes.c_int32), ctypes.POINTER(ctypes.c_float),
@@ -155,6 +157,10 @@ _INT32_MAX = 2**31 - 1
 # serving/app.py has no lookup.
 RECOMMENDED_LOOKUP = -7
 RECOMMENDED_LOOKUP_NGRAM = 0
+# N5 G157c (queue 35b, sm_75): beside that lookup, the draft model's fixed K when lookup finds no match (set_draft):
+# 3 on the Qwen2.5-3B (held-out x1.380 vs K 4 x1.292; development x1.592 vs x1.515), passes of K + 1 <= 8 rows.
+# Measured on one GPU and model pair: G163 turns it into the per-(GPU, model) policy (the 1.5B runs no draft).
+RECOMMENDED_DRAFT_K = 3
 
 
 class NativeDense:
@@ -360,6 +366,14 @@ class NativeDense:
         if self._call("cdense_lookup_counts", out) != 0:
             raise RuntimeError("lookup_counts failed")
         return int(out[0]), int(out[1]), int(out[2])
+
+    def verify_stats(self) -> Dict[str, int]:
+        """N5 G162: the target's verify passes since creation: max_verify_rows (the most rows one pass submitted),
+        graph_verify_passes, eager_verify_passes (a pass above GRAPH_MAX_ROWS = 8 rows runs eager). Warm-up excluded."""
+        out = (ctypes.c_ulonglong * 3)()
+        if self._call("cdense_verify_stats", out, 3) != 3:
+            raise RuntimeError("verify_stats failed")
+        return dict(zip(("max_verify_rows", "graph_verify_passes", "eager_verify_passes"), map(int, out), strict=True))
 
     def set_draft_reuse(self, on: bool) -> None:
         """DPR (results/step5/PREREG_DPR.md): keep the draft's KV across requests (rolled back to the longest common

@@ -18,7 +18,8 @@ check below gives the same bytes on both binaries:
 
 Configurations: defaults (FP16), the recommended launch flags with FP16, KV8V and KV8 caches. `--sanitize` adds Compute
 Sanitizer (memcheck, initcheck, racecheck, synccheck) on the candidate: the golden model (short) and the production
-model with a 2,048-token prompt (memcheck, initcheck) or a 256-token one (racecheck, synccheck). The outputs come from carthage-native; libcarthage_dense.so (the C API) is
+model with a 2,048-token prompt (memcheck, initcheck) or a 256-token one (racecheck, synccheck). A third case (N5 E53, tools/capi_sanitize_case.py) runs the C ABI's
+stream / reuse / warm / lookup + draft / 9-row paths through the candidate's libcarthage_dense.so. The outputs come from carthage-native; libcarthage_dense.so (the C API) is
 gated through its kernels, which must equal the executable's; its host code is covered by the C API tests
 (tests/test_native_dense.py), not by this gate. Any difference fails the byte-identical tier; a numerics-changing candidate must
 then pass the quality gates (docs/GATES.md) instead, which this tool does not run.
@@ -409,11 +410,26 @@ def run_group(argv, env, timeout):
                          start_new_session=True)
     try:
         out, err = p.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
+    except BaseException:  # a timeout, or the gate itself stopped (stop_on_sigterm: N5 E56)
         os.killpg(p.pid, signal.SIGKILL)
         p.communicate()
         raise
     return subprocess.CompletedProcess(argv, p.returncode, out, err)
+
+
+def stop_on_sigterm():
+    """N5 E56: SIGTERM (a queue step's timeout) exits through Python, so run_group kills the sanitizer's own session;
+    by default the gate died at once and left compute-sanitizer and its target on the GPU, outside the lock."""
+    signal.signal(signal.SIGTERM, lambda sig, _frame: sys.exit(128 + sig))
+
+
+def sanitizer_env(env):
+    """N5 E57: the sanitizer cases run with OpenMP unbound. OMP_PROC_BIND binds the process, the initial thread
+    included (docs/HWTUNE.md), so loading libgomp pinned the target to one core and every thread created later inherited
+    it - compute-sanitizer's in-process analysis threads too (queue 36c: capi racecheck at ~200% CPU, > 5,166 s against
+    2,017 s unbound). The cases check errors, not timings or bytes, and binding never changed an output (the
+    determinism matrix's unbound rows)."""
+    return {k: v for k, v in env.items() if k not in ("OMP_PLACES", "OMP_PROC_BIND")}
 
 
 def sanitize(exe, tmp, tools=SANITIZERS):
@@ -430,8 +446,15 @@ def sanitize(exe, tmp, tools=SANITIZERS):
         cases = {"short_golden": ([str(exe), "llscore", str(GOLDEN / "qwen3-tiny.cbin"), str(GOLDEN / "items.txt"),
                                    str(tmp / "s.txt")], 512),
                  f"production_{n}": ([str(exe), "llscore", str(MODEL), str(long_ids), str(tmp / "l.txt")], 2304)}
+        # N5 E53: the C ABI's own paths (stream, reuse at align 64 + warm, lookup + draft, a 9-row eager pass) through
+        # the candidate's library; past 512 tokens for memcheck / initcheck (reuse across a 512-row prefill chunk)
+        nc = 640 if tool in ("memcheck", "initcheck") else 256
+        cases[f"capi_{nc}"] = ([sys.executable, str(ROOT / "tools/capi_sanitize_case.py"), str(MODEL), str(long_ids),
+                                str(nc)], 0)
         for case, (argv, max_len) in cases.items():
-            env = clean_env(RECOMMENDED, max_len)
+            env = sanitizer_env(clean_env(RECOMMENDED, max_len))
+            if not max_len:
+                env["CARTHAGE_DENSE_LIB"] = str(Path(exe).parent / "libcarthage_dense.so")
             try:
                 r = run_group(["compute-sanitizer", f"--tool={tool}", "--error-exitcode=99", *argv], env, 7200)
             except (subprocess.TimeoutExpired, OSError) as e:  # a hang or a missing compute-sanitizer is not clean
@@ -482,6 +505,7 @@ def check(tag, do_sanitize, build=ROOT / "build"):
 
 
 def main():
+    stop_on_sigterm()
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("freeze").add_argument("tag")
