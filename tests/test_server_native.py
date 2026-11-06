@@ -271,6 +271,14 @@ def test_cli_startup_policy(tmp_path):
     assert "out of range" in run("--insecure-local", "--rate-per-minute", "-1").stderr
     assert "--reuse must be 0, 64 or 512" in run("--insecure-local", "--reuse", "100").stderr
     assert "--warm needs --reuse" in run("--insecure-local", "--warm").stderr
+    # N5 G163: a policy file excludes the lookup flags it sets and is dense-only (the fake engine and --bpts refuse it);
+    # a draft comes only from a policy (no free K); --lookup with --bpts is refused instead of ignored (N5 E58)
+    for args in (["--lookup", "-7"], ["--lookup-ngram", "0"], []):
+        assert "--spec-policy FILE chooses" in run("--insecure-local", "--spec-policy", "" if not args else "p.json",
+                                                   *args).stderr, args
+    assert "--spec-policy is for the dense engine" in run("--insecure-local", "--spec-policy", "p.json").stderr
+    assert "unknown option --draft" in run("--insecure-local", "--draft", "d.cbin").stderr
+    assert "--lookup is for the dense engine" in run("--insecure-local", "--bpts", "--lookup", "-7").stderr
 
 
 @pytest.fixture()

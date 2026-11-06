@@ -4821,9 +4821,9 @@
    "numerics_vs": "other.dense.decode_greedy",
    "numerics_evidence": "reports/debug/release_audit/qwen15_detcheck1.log:2 (3_batch_size_K_rows_vs_1_row identical at 240-token context); tests/test_dense_lookup.py:1 (tokens are plain greedy's)",
    "shipped": {
-    "qwen3-0.6b": "band: only with --lookup / a prediction (server) or a draft model (Python API); rows 9..16 eager",
-    "qwen2.5-1.5b": "band: only with --lookup / a prediction (server) or a draft model (Python API); rows 9..16 eager",
-    "qwen2.5-3b": "band: only with --lookup / a prediction (server) or a draft model (Python API); rows 9..16 eager"
+    "qwen3-0.6b": "band: only with --lookup / a prediction (server) or a draft model (--spec-policy, the Python API); rows 9..16 eager",
+    "qwen2.5-1.5b": "band: only with --lookup / a prediction (server) or a draft model (--spec-policy, the Python API); rows 9..16 eager",
+    "qwen2.5-3b": "band: only with --lookup / a prediction (server) or a draft model (--spec-policy, the Python API); rows 9..16 eager"
    },
    "notes": "",
    "domain": "control",
@@ -4983,9 +4983,9 @@
    "numerics_vs": "other.dense.decode_greedy",
    "numerics_evidence": "tests/test_dense_draft.py (the draft path equals plain greedy) and tests/test_dense_lookup.py::test_lookup_and_a_draft_model_together_equal_plain_greedy (the G157c hybrid)",
    "shipped": {
-    "qwen3-0.6b": "not_taken: the HTTP server never calls cdense_set_draft (only runtime/native_dense.py:319)",
-    "qwen2.5-1.5b": "not_taken: the HTTP server never calls cdense_set_draft (only runtime/native_dense.py:319)",
-    "qwen2.5-3b": "not_taken: the HTTP server never calls cdense_set_draft (only runtime/native_dense.py:319)"
+    "qwen3-0.6b": "not_taken: no spec_policy.json entry (Python API only)",
+    "qwen2.5-1.5b": "not_taken: its spec_policy.json entry has no draft (queue 35b: x1.027 < lookup alone x1.098)",
+    "qwen2.5-3b": "band: only with --spec-policy's recorded entry (carthage-server; tools/hardware_profiles/spec_policy.json: the 3B on the GTX 1650, K 3) or the Python API (runtime/native_dense.py set_draft)"
    },
    "notes": "K = 8 makes the verify pass 9 rows -> eager (GRAPH_MAX_ROWS 8). cdense_set_draft warms the k + 1 row verify graphs and the draft's decode and 2-row graphs (capi_dense.cpp:223-227). G157c: lookup and a draft model compose (lookup first); queue 34 measured the policy x1.39 on the held-out 3B, x1.01 on the 1.5B (tools/spec_sim.py draftspec); tests/test_dense_lookup.py checks the hybrid equals plain greedy.",
    "domain": "control",
@@ -5009,6 +5009,10 @@
     {
      "file": "native/capi_dense.cpp",
      "text": "G157c: the draft catches up"
+    },
+    {
+     "file": "native/server_main.cpp",
+     "text": "cdense_set_draft(n->e, draft_path.c_str(), draft_k"
     }
    ]
   },
@@ -5033,9 +5037,9 @@
    "numerics_vs": "spec.dense.draft_model",
    "numerics_evidence": "capi_dense.cpp:245-246 (draft-only; tokens unchanged: the target verifies)",
    "shipped": {
-    "qwen3-0.6b": "not_taken (draft model not served)",
-    "qwen2.5-1.5b": "not_taken (draft model not served)",
-    "qwen2.5-3b": "not_taken (draft model not served)"
+    "qwen3-0.6b": "not_taken (no served draft)",
+    "qwen2.5-1.5b": "not_taken (no served draft)",
+    "qwen2.5-3b": "band: with the draft --spec-policy serves (dc1 = true)"
    },
    "notes": "",
    "domain": "control",

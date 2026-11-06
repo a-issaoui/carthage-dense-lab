@@ -37,3 +37,23 @@ def test_the_cpp_server_recommends_the_policy():
     """Codex q32 #3: every entry point names the one policy, the C++ server included."""
     src = (ROOT / "native/server_main.cpp").read_text()
     assert "--lookup -16" not in src and "--lookup -7 --lookup-ngram 0" in src
+
+
+def test_the_server_policy_table_is_recorded_and_fits_the_graphs():
+    """N5 G163: tools/hardware_profiles/spec_policy.json (carthage-server --spec-policy). Every entry names its GPU, the
+    model and draft by their current header identity, an existing evidence file, and keeps every pass in the graphs
+    (lookup drafts |k| or the draft model K per pass, plus the current token)."""
+    import json
+    from tools.serve_plan import header_identity
+    v = json.loads((ROOT / "tools/hardware_profiles/spec_policy.json").read_text())
+    assert v["format"] == "carthage-spec-policy/1" and v["policies"]
+    for e in v["policies"]:
+        assert e["gpu"]["name"] and re.fullmatch(r"\d+\.\d+", e["gpu"]["cc"]), e
+        files = [(e["model"]["name"], e["model"])] + ([(e["draft"]["file"], e["draft"])] if e["draft"] else [])
+        for name, rec in files:
+            have = header_identity(str(ROOT / "models/cbin" / name))
+            assert (have["bytes"], have["header_fnv1a64"]) == (rec["bytes"], rec["header_fnv1a64"]), name
+        evidence = re.search(r"research/\S+\.json", e["evidence"])
+        assert evidence and (ROOT / evidence.group(0)).is_file(), e["evidence"]
+        k = max(abs(e["lookup"]["k"]), e["draft"]["k"] if e["draft"] else 0)
+        assert 0 < k and k + 1 <= graph_max_rows(), e
