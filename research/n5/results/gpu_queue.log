@@ -1495,3 +1495,10 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
    rc=124 sanitize racecheck production_256: clean
    GPU still busy after 10 min: 3231889
 == 2026-11-06 13:49:05 queue 36b stopped: the GPU is not idle after a step (rc 1) | git 36558b4 1 tracked changes | load 10.29 9.95 9.78 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=90d51f15275d build/test_dt1_ref=d6d00c4a68c5 
+== 2026-11-06 13:57:46 preflight | git 8947027 0 tracked changes | load 0.81 2.39 5.99 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=90d51f15275d build/test_dt1_ref=d6d00c4a68c5 
+   preflight OK: clean tree at 8947027, queue_lint clean, shared lock, models pinned (qwen2.5-1.5b-m0 qwen2.5-3b-m0 qwen2.5-0.5b-rtn-w4g64), 5 stamps match, kernels: r2, GPU idle
+== 2026-11-06 13:58:22 pytest area: tests/test_release_gate.py (E56) | git 8947027 1 tracked changes | load 0.95 2.25 5.81 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=90d51f15275d build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 SUITE: {'passed': 24, 'failed': 0, 'error': 0, 'skipped': 0} - 0 file(s) with failures / errors / kills: []
+== 2026-11-06 13:58:55 release gate r2 --sanitize (byte-identical, shipped rows, E53's C ABI case) | git 8947027 1 tracked changes | load 1.09 2.14 5.64 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=90d51f15275d build/test_dt1_ref=d6d00c4a68c5 
+   rc=124 sanitize racecheck production_256: clean
+== 2026-11-06 16:10:41 queue 36c stopped after a failed correctness step: release gate (rc 1) | git 8947027 1 tracked changes | load 9.35 9.89 9.93 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=90d51f15275d build/test_dt1_ref=d6d00c4a68c5 
