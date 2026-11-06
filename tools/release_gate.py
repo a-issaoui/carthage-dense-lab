@@ -410,11 +410,17 @@ def run_group(argv, env, timeout):
                          start_new_session=True)
     try:
         out, err = p.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
+    except BaseException:  # a timeout, or the gate itself stopped (stop_on_sigterm: N5 E56)
         os.killpg(p.pid, signal.SIGKILL)
         p.communicate()
         raise
     return subprocess.CompletedProcess(argv, p.returncode, out, err)
+
+
+def stop_on_sigterm():
+    """N5 E56: SIGTERM (a queue step's timeout) exits through Python, so run_group kills the sanitizer's own session;
+    by default the gate died at once and left compute-sanitizer and its target on the GPU, outside the lock."""
+    signal.signal(signal.SIGTERM, lambda sig, _frame: sys.exit(128 + sig))
 
 
 def sanitize(exe, tmp, tools=SANITIZERS):
@@ -489,6 +495,7 @@ def check(tag, do_sanitize, build=ROOT / "build"):
 
 
 def main():
+    stop_on_sigterm()
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("freeze").add_argument("tag")

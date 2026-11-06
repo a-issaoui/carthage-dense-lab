@@ -184,6 +184,26 @@ def test_run_group_kills_the_sanitizer_target_on_timeout(tmp_path):
     assert not marker.exists()
 
 
+def test_a_stopped_gate_takes_its_sanitizer_run_with_it(tmp_path):
+    """N5 E56: queue 36b's step timeout SIGTERMed the gate; its sanitizer run (its own session) kept the GPU."""
+    import os
+    import subprocess
+    import time
+    pidf = tmp_path / "pid"
+    code = (f"import sys; sys.path.insert(0, {str(ROOT / 'tools')!r}); import release_gate as rg; rg.stop_on_sigterm(); "
+            f"rg.run_group(['bash', '-c', 'echo $$ > {pidf}; exec sleep 300'], None, 600)")
+    gate = subprocess.Popen([sys.executable, "-c", code])
+    for _ in range(300):
+        if pidf.exists() and pidf.read_text().strip():
+            break
+        time.sleep(0.1)
+    target = int(pidf.read_text())
+    gate.terminate()
+    assert gate.wait(30) == 128 + 15
+    with pytest.raises(ProcessLookupError):  # reaped by run_group, not left running
+        os.kill(target, 0)
+
+
 def test_queue_logs_and_reports_do_not_make_a_check_dirty():
     # N5 E6: a queue log modified during the run recorded every check as "+dirty"; git() strips the first line's space
     porcelain = "M research/n1/results/gpu_queue.log\n M reports/release/gated.json\nMM native/engine_load.cu\n" \
