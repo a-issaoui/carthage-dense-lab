@@ -1,0 +1,48 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1492 python3 tools/ec1v1_validate.py)
+hwtune: carthage None: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model None) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '290b471455650c6c', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+...............F....                                                     [100%]
+=================================== FAILURES ===================================
+____________________ test_warm_boundary_cases_exact[3b-64] _____________________
+
+eng = <runtime.native_dense.NativeDense object at 0x7f5bc1d1f4d0>
+stream_ids = [2, 9536, 2186, 25, 264, 4583, ...], align = 64
+
+    @pytest.mark.parametrize("align", [64, 512])
+    def test_warm_boundary_cases_exact(eng, stream_ids, align):
+        """H03: warm(prev) after a decode left prev's answer rows in the cache (row-wise kernels), then `new`: equal to fresh,
+        and k follows the rule against the warmed ids. The decode rows must be replaced, not reused."""
+        hits = 0
+        for name, prev, new in cases(stream_ids):
+            ref = fresh(eng, new)
+            eng.set_reuse(align)
+            eng.stream(prev[:-40] if len(prev) > 80 else prev, 40)  # the cache now holds decode-written rows
+            eng.warm(prev)
+            k, toks, lg = eng.debug_generate(new, STEPS)
+            eng.set_reuse(0)
+            assert k == expected_k(prev, new, align), f"{name}: k {k} != rule {expected_k(prev, new, align)}"
+>           check(eng, f"{name} warmed align {align} (k {k})", new, ref, toks, lg)
+
+tests/test_ec1v1_reuse.py:234: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+eng = <runtime.native_dense.NativeDense object at 0x7f5bc1d1f4d0>
+label = 'LCP 513 warmed align 64 (k 512)'
+ids = [2, 9536, 2186, 25, 264, 4583, ...]
+ref = ([11, 279, 34288, 2193, 374, 8604, ...], '62947405145d7fa96cb8e2e40b295e23bda7d9c249a9e44ec0fcad65aa68df41')
+toks = [11, 279, 34288, 2193, 374, 8604, ...]
+lg = b'\x00\xe0\x19A\x00\xe0\xda@\x00\xc0\xd2@\x00\x80\x87@\x00\xc0\x89@\x00\xa0\xb7@\x00\x00\xf7@\x00`\x12A\x00\x00\xe9@\x...00@\xc1=\x00`\xc1=\x00`\xc1=\x00`\xc1=\x00`\xc1=\x00`\xc1=\x00`\xc1=\x00`\xc1=\x00`\xc1=\x00`\xc1=\x00`\xc1=\x00@\xc1='
+
+    def check(eng, label, ids, ref, toks, lg):
+        h = hashlib.sha256(lg).hexdigest()
+        if (toks, h) != ref:
+            path = forensic(eng, label, ids, ref, toks, lg)
+>           pytest.fail(f"{label} differs from fresh (forensics: {path})")
+E           Failed: LCP 513 warmed align 64 (k 512) differs from fresh (forensics: /home/anarchy/Dev/nvidia/research/x5/results/forensics/ec1v1_20261106_044308.json)
+
+tests/test_ec1v1_reuse.py:116: Failed
+----------------------------- Captured stderr call -----------------------------
+hwtune: OpenMP settings were applied for ('carthage', 'qwen2.5-1.5b-m0'); carthage None runs with them (one OpenMP runtime per process)
+=========================== short test summary info ============================
+FAILED tests/test_ec1v1_reuse.py::test_warm_boundary_cases_exact[3b-64] - Fai...
+1 failed, 19 passed in 724.83s (0:12:04)
+EC1 v1 VALIDATION FAIL: exactness suite failed - identity NOT recorded (serving stays at 512)
