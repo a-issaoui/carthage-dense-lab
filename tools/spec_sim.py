@@ -13,6 +13,8 @@ greedy token given the accepted prefix, because verification is exact):
   longest   the longest earlier repeat of the context's suffix (2..16 tokens) instead of the last n-gram
   draft     the neural draft: K tokens from its teacher-forced argmax (accepted while they match), cost t_draft each
   oracle_k  s6's matches with K chosen per step, with hindsight, for the best tokens per ms of that step
+  lookdraft the C ABI's lookup-then-draft (G157c): the --ngram match (0: the longest repeat) at adaptive K, else the draft's next --dk tokens
+            (cost t_draft each + t_catchup per draft pass)
   hybrid    an IMPLEMENTABLE controller (G157b): candidates from the n-gram match, the longest repeat and (with
             --draft-tf) the neural draft; each source's per-token acceptance from its own past outcomes only, as the
             Laplace posterior mean (s + 1) / (n + 2) plus UCB1's exploration bonus sqrt(ln(N + 1) / (2 (n + 1)))
@@ -106,19 +108,24 @@ def hybrid(prompt: list[int], out: list[int], tm: dict, kmax: int = 7, draft_am:
 
 
 def simulate(prompt: list[int], out: list[int], tm: dict, policy: str, kmax: int = 8, ngram: int = 3,
-             draft_am: list[int] | None = None, t_draft: float = 0.0, t_catchup: float = 0.0) -> dict:
+             draft_am: list[int] | None = None, t_draft: float = 0.0, t_catchup: float = 0.0, dk: int = 4) -> dict:
     """Passes over the stream under a policy; time from the measured costs (ms)."""
     verify = {int(k): v for k, v in tm["verify_ms"].items()}
     ctx = prompt + out[:1]
-    pos, passes, proposals, accepted, ms, kcur = 1, 0, 0, 0, 0.0, 4
-    acc_at = [0] * (kmax + 1)  # acceptance by draft position: how often position j was reached and accepted
-    tried_at = [0] * (kmax + 1)
+    pos, passes, proposals, accepted, ms, kcur = 1, 0, 0, 0, 0.0, min(4, kmax)  # Codex G157c #3: the C ABI's start
+    acc_at = [0] * (max(kmax, dk) + 1)  # acceptance by draft position: how often position j was reached and accepted
+    tried_at = [0] * (max(kmax, dk) + 1)
     while pos < len(out):
         room = len(out) - pos
         if policy in ("s6", "s6_k0", "oracle_k"):
             draft = lookup_draft(ctx, ngram, kcur if policy != "oracle_k" else kmax)
         elif policy == "longest":
             draft = longest_draft(ctx, kcur)
+        elif policy == "lookdraft":  # G157c, the C ABI: the longest repeat (adaptive K), else the draft at fixed dk
+            draft = longest_draft(ctx, kcur) if ngram == 0 else lookup_draft(ctx, ngram, kcur)
+            src = "lookup" if draft else "draft"
+            if not draft and draft_am is not None:
+                draft = draft_am[pos:pos + min(dk, room)]
         elif policy == "draft":
             if draft_am is None:
                 raise ValueError("the draft policy needs the draft's teacher-forced argmax")
@@ -142,11 +149,12 @@ def simulate(prompt: list[int], out: list[int], tm: dict, policy: str, kmax: int
         passes += 1
         proposals += bool(draft)
         accepted += acc
-        if not draft and policy in ("s6_k0", "oracle_k"):
+        if not draft and policy in ("s6_k0", "oracle_k", "lookdraft"):  # lookdraft: the C ABI's plain decode step
             ms += tm["decode_ms"]
         else:
-            ms += verify[len(draft) + 1] + (t_draft * len(draft) + t_catchup if policy == "draft" and draft else 0.0)
-        if policy in ("s6", "s6_k0", "longest", "draft") and draft:
+            drafted = policy == "draft" or (policy == "lookdraft" and src == "draft")
+            ms += verify[len(draft) + 1] + (t_draft * len(draft) + t_catchup if drafted and draft else 0.0)
+        if (policy in ("s6", "s6_k0", "longest", "draft") or (policy == "lookdraft" and src == "lookup")) and draft:
             kcur = min(kmax, 2 * kcur) if acc == len(draft) else max(1, acc + 1)
         ctx += out[pos:pos + acc + 1]
         pos += acc + 1
@@ -197,19 +205,21 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--t-catchup", type=float, default=0.0,
                     help="the draft's ms per draft pass for its catch-up (queue 30's fit: 2.61 ms per token + 2.77 ms)")
     ap.add_argument("--kmax", type=int, default=8)
+    ap.add_argument("--ngram", type=int, default=3, help="s6 / s6_k0 / oracle_k / lookdraft's n-gram (0: the longest repeat)")
+    ap.add_argument("--dk", type=int, default=4, help="lookdraft: the draft model's fixed K (the C ABI's draft_k)")
     ap.add_argument("--oracle", action="store_true", help="also the hindsight optimum per proposer set")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args(argv)
     S, tm = json.loads(a.streams.read_text()), json.loads(a.tm.read_text())
     D = {d["name"]: d["argmax"] for d in json.loads(a.draft_tf.read_text())["argmax"]} if a.draft_tf else {}
-    policies = ["s6", "s6_k0", "longest", "oracle_k"] + (["draft"] if D else []) + ["hybrid"]
+    policies = ["s6", "s6_k0", "longest", "oracle_k"] + (["draft", "lookdraft"] if D else []) + ["hybrid"]
     res: dict = {p: {} for p in policies}
     for s in S["streams"]:
         for p in policies:
             res[p][s["name"]] = (hybrid(s["prompt"], s["out"], tm, a.kmax, D.get(s["name"]), a.t_draft, a.t_catchup)
                                  if p == "hybrid" else
-                                 simulate(s["prompt"], s["out"], tm, p, a.kmax, draft_am=D.get(s["name"]),
-                                          t_draft=a.t_draft, t_catchup=a.t_catchup))
+                                 simulate(s["prompt"], s["out"], tm, p, a.kmax, a.ngram, draft_am=D.get(s["name"]),
+                                          t_draft=a.t_draft, t_catchup=a.t_catchup, dk=a.dk))
     for p in policies:
         tot = sum(r["ms"] for r in res[p].values())
         plain = sum(r["plain_ms"] for r in res[p].values())

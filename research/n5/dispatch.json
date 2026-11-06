@@ -4970,24 +4970,24 @@
    ],
    "site": "native/capi_dense.cpp",
    "priority": 1,
-   "engine_predicate": "spec = greedy && d.draft && d.draft_k > 0 (capi_dense.cpp:403); per pass K = min(draft_k, max_new - emitted - 1, max_len - L - 1) and K > 0 (capi_dense.cpp:439-440); draft_k in 0..8 (capi_dense.cpp:214); exclusive with lookup (capi_dense.cpp:216, 264)",
+   "engine_predicate": "spec = greedy && d.draft && d.draft_k > 0 (capi_dense.cpp:408); per pass K = min(draft_k, max_new - emitted - 1, max_len - L - 1) and K > 0 (capi_dense.cpp:496-497); draft_k in 0..8 (capi_dense.cpp:215); with lookup on as well (N5 G157c) a pass drafts with the draft model only when lookup found no draft (capi_dense.cpp:446-494 runs first)",
    "launcher": "native/capi_dense.cpp:212 cdense_set_draft",
-   "launcher_predicate": "throws: k outside 0..8, lookup on, draft vocab != target vocab, no draft loaded (capi_dense.cpp:214-223)",
+   "launcher_predicate": "throws: k outside 0..8, draft vocab != target vocab, no draft loaded (capi_dense.cpp:215-222)",
    "kernel": "draft Engine(draft_path, 1 slot, target max_len, max_rows 512) decode_greedy K times (graph S = 1) -> target verify_greedy(K + 1 rows)",
    "knob": {
     "env": null,
     "default": "draft_k = 0 (off)"
    },
-   "fallback": "spec.dense.lookup",
+   "fallback": "spec.dense.plain",
    "numerics": "byte_identical",
    "numerics_vs": "other.dense.decode_greedy",
-   "numerics_evidence": "capi_dense.cpp:209-210 cites tests/test_dense_draft.py, which is NOT in this repo (find: absent) - unverified here",
+   "numerics_evidence": "tests/test_dense_draft.py (the draft path equals plain greedy) and tests/test_dense_lookup.py::test_lookup_and_a_draft_model_together_equal_plain_greedy (the G157c hybrid)",
    "shipped": {
     "qwen3-0.6b": "not_taken: the HTTP server never calls cdense_set_draft (only runtime/native_dense.py:319)",
     "qwen2.5-1.5b": "not_taken: the HTTP server never calls cdense_set_draft (only runtime/native_dense.py:319)",
     "qwen2.5-3b": "not_taken: the HTTP server never calls cdense_set_draft (only runtime/native_dense.py:319)"
    },
-   "notes": "K = 8 makes the verify pass 9 rows -> eager (GRAPH_MAX_ROWS 8). The draft engine is never warm_decode_graph'ed (capi_dense.cpp:218).",
+   "notes": "K = 8 makes the verify pass 9 rows -> eager (GRAPH_MAX_ROWS 8). cdense_set_draft warms the k + 1 row verify graphs and the draft's decode and 2-row graphs (capi_dense.cpp:223-227). G157c: lookup and a draft model compose (lookup first); queue 34 measured the policy x1.39 on the held-out 3B, x1.01 on the 1.5B (tools/spec_sim.py draftspec); tests/test_dense_lookup.py checks the hybrid equals plain greedy.",
    "domain": "control",
    "anchors": [
     {
@@ -5000,15 +5000,15 @@
     },
     {
      "file": "native/capi_dense.cpp",
-     "text": "lookup on"
-    },
-    {
-     "file": "native/capi_dense.cpp",
      "text": "draft vocab != target vocab"
     },
     {
      "file": "native/capi_dense.cpp",
      "text": "cdense_set_draft("
+    },
+    {
+     "file": "native/capi_dense.cpp",
+     "text": "G157c: the draft catches up"
     }
    ]
   },
@@ -5089,15 +5089,15 @@
    ],
    "site": "native/capi_dense.cpp",
    "priority": 1,
-   "engine_predicate": "look = greedy && !spec && lk_set != 0, lk_set = lookup_k != 0 ? lookup_k : (pred.empty() ? 0 : -16) (capi_dense.cpp:409-410); want = min(lk_cur, room, 15) (capi_dense.cpp:468); adaptive lk_cur: start min(4, |k|), x2 on full acceptance, acc + 1 on rejection (capi_dense.cpp:412, 503); no draft found -> plain decode (spec.dense.plain)",
+   "engine_predicate": "look = greedy && lk_set != 0 && (!spec || d.lookup_k != 0), lk_set = lookup_k != 0 ? lookup_k : (pred.empty() ? 0 : -16) (capi_dense.cpp:414-417): an X5 prediction alone does not turn lookup on beside a draft model; want = min(lk_cur, room, 15) (capi_dense.cpp:449); adaptive lk_cur: start min(4, |k|), x2 on full acceptance, acc + 1 on rejection (capi_dense.cpp:419, 484); no draft found -> the draft model when one is on (spec.dense.draft_model), else plain decode (spec.dense.plain)",
    "launcher": "native/capi_dense.cpp:260 cdense_set_lookup",
-   "launcher_predicate": "throws: k outside -16..16, ngram outside 0..8, a draft model on (capi_dense.cpp:263-264)",
+   "launcher_predicate": "throws: k outside -16..16, ngram outside 0..8 (capi_dense.cpp:267)",
    "kernel": "verify_greedy([cur] + up to 15 drafts): graph when <= 7 drafts, eager for 8..15",
    "knob": {
     "env": "server --lookup K --lookup-ngram N",
-    "default": "lookup_k = 0 (server_main.cpp:1592), ngram 3 C ABI / 0 server"
+    "default": "lookup_k = 0; recommended -7 / ngram 0 (runtime/native_dense.py RECOMMENDED_LOOKUP, server --lookup -7 --lookup-ngram 0); ngram 3 when the C ABI is never set"
    },
-   "fallback": "spec.dense.plain",
+   "fallback": "spec.dense.draft_model",
    "numerics": "byte_identical",
    "numerics_vs": "other.dense.decode_greedy",
    "numerics_evidence": "tests/test_dense_lookup.py:1 (tokens are plain greedy's)",
@@ -5106,7 +5106,7 @@
     "qwen2.5-1.5b": "band: only with server --lookup K (off by default)",
     "qwen2.5-3b": "band: only with server --lookup K (off by default)"
    },
-   "notes": "X5 P1 config is --lookup -16 --lookup-ngram 0 (server_main.cpp:27-29): its passes grow to 16 rows -> eager.",
+   "notes": "Recommended -7:0 keeps M <= 8 rows (graph; tests/test_lookup_policy.py). X5 P1 measured --lookup -16 --lookup-ngram 0: its passes grow to 16 rows -> eager. G157c: with a draft model on, the draft fills the passes lookup cannot.",
    "domain": "control",
    "anchors": [
     {
