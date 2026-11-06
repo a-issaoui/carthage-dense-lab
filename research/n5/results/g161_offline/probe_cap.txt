@@ -1,0 +1,45 @@
+# probe build of kernels/carthage_qlinear.cu at 6ba39b5 (cap), nvcc -O3 -lineinfo -std=c++17 sm_75 -Xptxas -v; MM >= 5 rows
+void qgemv2_kernel<4, 16, 2, 0> REG 80 STACK 96 SMEM 32768
+void qgemv2_kernel<4, 16, 2, 1> REG 80 STACK 104 SMEM 32768
+void qgemv2_kernel<4, 8, 2, 0> REG 80 STACK 0 SMEM 16384
+void qgemv2_kernel<4, 8, 2, 1> REG 80 STACK 72 SMEM 16384
+void qgemv2_kernel<4, 8, 4, 0> REG 80 STACK 120 SMEM 32768
+void qgemv2_kernel<8, 16, 2, 0> REG 80 STACK 96 SMEM 32768
+void qgemv2_kernel<8, 16, 2, 1> REG 80 STACK 112 SMEM 32768
+void qgemv2_kernel<8, 8, 2, 0> REG 80 STACK 32 SMEM 16384
+void qgemv2_kernel<8, 8, 2, 1> REG 80 STACK 48 SMEM 16384
+void qgemv2_kernel<8, 8, 4, 0> REG 80 STACK 280 SMEM 32768
+void qgemv2_pair_kernel<4, 16, 2, 0> REG 80 STACK 96 SMEM 32768
+void qgemv2_pair_kernel<4, 16, 2, 1> REG 80 STACK 104 SMEM 32768
+void qgemv2_pair_kernel<4, 8, 2, 0> REG 80 STACK 0 SMEM 16384
+void qgemv2_pair_kernel<4, 8, 2, 1> REG 80 STACK 64 SMEM 16384
+void qgemv2_pair_kernel<4, 8, 4, 0> REG 80 STACK 120 SMEM 32768
+void qgemv2_pair_kernel<8, 16, 2, 0> REG 80 STACK 96 SMEM 32768
+void qgemv2_pair_kernel<8, 16, 2, 1> REG 80 STACK 112 SMEM 32768
+void qgemv2_pair_kernel<8, 8, 2, 0> REG 80 STACK 32 SMEM 16384
+void qgemv2_pair_kernel<8, 8, 2, 1> REG 80 STACK 56 SMEM 16384
+void qgemv2_pair_kernel<8, 8, 4, 0> REG 80 STACK 280 SMEM 32768
+ptxas info    : Function properties for _Z18qgemv2_pair_kernelILi8ELi16ELi2ELb1EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiiiS5_S8_S8_S8_S9_i	    112 bytes stack frame, 200 bytes spill stores, 208 bytes spill loads
+ptxas info    : Function properties for _Z18qgemv2_pair_kernelILi8ELi16ELi2ELb0EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiiiS5_S8_S8_S8_S9_i	    96 bytes stack frame, 160 bytes spill stores, 168 bytes spill loads
+ptxas info    : Function properties for _Z18qgemv2_pair_kernelILi8ELi8ELi2ELb1EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiiiS5_S8_S8_S8_S9_i	    56 bytes stack frame, 80 bytes spill stores, 88 bytes spill loads
+ptxas info    : Function properties for _Z18qgemv2_pair_kernelILi8ELi8ELi2ELb0EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiiiS5_S8_S8_S8_S9_i	    32 bytes stack frame, 32 bytes spill stores, 40 bytes spill loads
+ptxas info    : Function properties for _Z18qgemv2_pair_kernelILi4ELi16ELi2ELb1EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiiiS5_S8_S8_S8_S9_i	    104 bytes stack frame, 184 bytes spill stores, 192 bytes spill loads
+ptxas info    : Function properties for _Z18qgemv2_pair_kernelILi4ELi16ELi2ELb0EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiiiS5_S8_S8_S8_S9_i	    96 bytes stack frame, 168 bytes spill stores, 176 bytes spill loads
+ptxas info    : Function properties for _Z18qgemv2_pair_kernelILi4ELi8ELi2ELb1EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiiiS5_S8_S8_S8_S9_i	    64 bytes stack frame, 112 bytes spill stores, 120 bytes spill loads
+ptxas info    : Function properties for _Z18qgemv2_pair_kernelILi4ELi8ELi2ELb0EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiiiS5_S8_S8_S8_S9_i	    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Function properties for _Z18qgemv2_pair_kernelILi8ELi8ELi4ELb0EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiiiS5_S8_S8_S8_S9_i	    280 bytes stack frame, 644 bytes spill stores, 1108 bytes spill loads
+ptxas info    : Function properties for _Z18qgemv2_pair_kernelILi4ELi8ELi4ELb0EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiiiS5_S8_S8_S8_S9_i	    120 bytes stack frame, 208 bytes spill stores, 232 bytes spill loads
+ptxas info    : Function properties for _Z12qgemv_kernelILi8ELi16EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiii	    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Function properties for _Z12qgemv_kernelILi8ELi8EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiii	    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Function properties for _Z12qgemv_kernelILi4ELi16EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiii	    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Function properties for _Z12qgemv_kernelILi4ELi8EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiii	    8 bytes stack frame, 4 bytes spill stores, 4 bytes spill loads
+ptxas info    : Function properties for _Z13qgemv2_kernelILi8ELi16ELi2ELb1EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiii	    112 bytes stack frame, 200 bytes spill stores, 208 bytes spill loads
+ptxas info    : Function properties for _Z13qgemv2_kernelILi8ELi16ELi2ELb0EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiii	    96 bytes stack frame, 160 bytes spill stores, 168 bytes spill loads
+ptxas info    : Function properties for _Z13qgemv2_kernelILi8ELi8ELi2ELb1EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiii	    48 bytes stack frame, 72 bytes spill stores, 80 bytes spill loads
+ptxas info    : Function properties for _Z13qgemv2_kernelILi8ELi8ELi2ELb0EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiii	    32 bytes stack frame, 32 bytes spill stores, 40 bytes spill loads
+ptxas info    : Function properties for _Z13qgemv2_kernelILi4ELi16ELi2ELb1EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiii	    104 bytes stack frame, 184 bytes spill stores, 192 bytes spill loads
+ptxas info    : Function properties for _Z13qgemv2_kernelILi4ELi16ELi2ELb0EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiii	    96 bytes stack frame, 160 bytes spill stores, 168 bytes spill loads
+ptxas info    : Function properties for _Z13qgemv2_kernelILi4ELi8ELi2ELb1EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiii	    72 bytes stack frame, 112 bytes spill stores, 120 bytes spill loads
+ptxas info    : Function properties for _Z13qgemv2_kernelILi4ELi8ELi2ELb0EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiii	    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Function properties for _Z13qgemv2_kernelILi8ELi8ELi4ELb0EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiii	    280 bytes stack frame, 608 bytes spill stores, 1044 bytes spill loads
+ptxas info    : Function properties for _Z13qgemv2_kernelILi4ELi8ELi4ELb0EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iiii	    120 bytes stack frame, 200 bytes spill stores, 224 bytes spill loads

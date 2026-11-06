@@ -14,12 +14,18 @@ Classes (renames count at both ends, deletions at their old path):
           cannot show its own numerics (the tier is the author's claim, its gate the proof)
 Tiers (CLAUDE.md, docs/GATES.md): byte_identical = release gate against the newest frozen release (E35) + the touched area's tests; reassociation adds the
 long-context NLL and GSM8K set C arms and the speed cells; precision adds the LM NLL A / B and the needle gates.
+The release gate runs only when a changed engine file can reach the binaries it runs (N5 E59): runtime/ (its C ABI
+case loads runtime.native_dense), the Makefile, or a prerequisite of build/carthage-native / build/libcarthage_dense.so
+in the Makefile's own database at HEAD; a native/ or kernels/ file only another target builds (carthage-server's
+server_main.cpp) does not, and serving/ (the Python twin server) is loaded by no gated binary. A native/ or kernels/
+file no target lists (an indirect include) fails closed: the gate.
 --merge adds the full suite (CLAUDE.md: once, on the exact tree, before a merge) and EC1 when the server changed.
 The register lint runs whenever research/n5/FIXES.md changes; the dispatch tests whenever the engine or
 dispatch.json does. An engine file whose diff shows no lines (binary) touches every entry that names it (fail closed).
 Exit 2 when an engine change has no --tier."""
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -36,6 +42,7 @@ GATE_TOOLS = {"tools/release_gate.py", "tools/quality.py", "tools/gsm8k_eval.py"
 # N5 E32: EC1 binds the library's loaded-code hash, so any source of build/libcarthage_dense.so or build/carthage-server
 # (the Makefile's dependency lists: native/ except the test drivers, kernels/, the Makefile) needs it after a rebuild
 LIBRARY = re.compile(r"^(kernels/|native/(?!test_)|Makefile$)")
+GATED_BINS = ("build/carthage-native", "build/libcarthage_dense.so")  # tools/release_gate.py BINS
 MIN_ANCHOR = 16  # characters an anchor and a changed line must share (short anchors such as long_rows_ sit everywhere)
 
 
@@ -73,6 +80,56 @@ def classify(files):
              else "docs" if DOCS.search(f) and not CODE.search(f) else "tools")
         c[k].append(f)
     return c
+
+
+def make_prerequisites(head="HEAD"):
+    """N5 E59: target -> its prerequisites, from make's database for the Makefile at head (-q: nothing runs;
+    GPU_CCS / CUDA_ARCH given so the Makefile does not query the GPU; the gated binaries as goals, so implicit rules
+    are resolved for them). Codex E59: every concrete target (not only build/), assignment records skipped, make's
+    error status refused, and any other makefile refused - an include, $(eval include), or MAKEFILES from the
+    environment would be read from the working tree, not from head. The Makefile is the repository's own build file:
+    parsing it trusts it as building does."""
+    text = git("show", f"{head}:Makefile")
+    if re.search(r"^\s*-?s?include\s", text, re.M):
+        raise RuntimeError(f"the Makefile at {head} includes other files: its database cannot be read from git alone")
+    env = {k: v for k, v in os.environ.items() if k not in ("MAKEFILES", "MAKEFLAGS", "MFLAGS")}
+    r = subprocess.run(["make", "-pq", "-f", "-", "GPU_CCS=", "CUDA_ARCH=sm_75", *GATED_BINS], input=text, cwd=ROOT,
+                       capture_output=True, text=True, env=env)
+    if r.returncode not in (0, 1):  # -q: 0 up to date, 1 out of date, 2 an error (a partial database)
+        raise RuntimeError(f"make -pq on the Makefile at {head}: exit {r.returncode}: {r.stderr.strip()[:200]}")
+    lists = re.findall(r"^MAKEFILE_LIST := (.*)$", r.stdout, re.M)
+    if len(lists) != 1 or len(lists[0].split()) != 1:
+        raise RuntimeError(f"make read other makefiles than the one at {head}: {lists}")
+    deps = {}
+    for ln in r.stdout.splitlines():
+        m = re.match(r"^([^\s#%:=]+):(?![:=])(.*)$", ln)
+        if m and not re.match(r"\s*((private|override|export|unexport)\s+)*[A-Za-z_][A-Za-z0-9_.]*\s*(:{1,3}|\+|\?|!)?=", m.group(2)):  # not `t: VAR := x`
+            deps.setdefault(m.group(1), set()).update(m.group(2).replace("|", " ").split())
+    if not all(b in deps for b in GATED_BINS):
+        raise RuntimeError(f"make's database at {head} lists no rule for {', '.join(b for b in GATED_BINS if b not in deps)}")
+    return deps
+
+
+def reaches(deps, roots):
+    """Every file the roots depend on, through intermediate targets (an object file's sources too)."""
+    seen, todo = set(), list(roots)
+    while todo:
+        for d in deps.get(todo.pop(), ()):
+            if d not in seen:
+                seen.add(d)
+                todo.append(d)
+    return seen
+
+
+def needs_release_gate(f, deps):
+    """N5 E59: can this engine file change what the release gate runs?"""
+    if f.startswith("runtime/") or f == "Makefile":
+        return True
+    if f.startswith("serving/"):
+        return False
+    if f in reaches(deps, GATED_BINS):
+        return True
+    return not any(f in d for d in deps.values())  # listed only by other targets: no; listed nowhere: fail closed
 
 
 def _overlap(a, b, n=MIN_ANCHOR):
@@ -153,7 +210,12 @@ def plan(files, tier=None, merge=False, lines=None, head="HEAD"):
         names |= {re.split(r"[ <(]", str(e.get("launcher", "")).split(" ", 1)[-1])[0] for e in es}
         names |= {re.split(r"[ <(]", str(e.get("kernel", "")))[0] for e in es}
         recorded = sorted({e.get("numerics") for e in es if e.get("numerics")})
-        gates.append((f"release gate {newest_release(head)} --sanitize", f"engine, {tier}; touched entries record {recorded or 'none'}"))
+        deps = make_prerequisites(head)
+        gated = [f for f in c["engine"] if needs_release_gate(f, deps)]
+        if gated:
+            gates.append((f"release gate {newest_release(head)} --sanitize",
+                          f"engine, {tier}; touched entries record {recorded or 'none'}; reaches the gated binaries: "
+                          f"{', '.join(gated)}"))
         gates.append((f"area tests: {' '.join(tests_naming(names, head)) or '(none found)'}",
                       f"entries {', '.join(sorted(e['id'] for e in es)) or 'none'}"))
         if TIERS.index(tier) >= 1:

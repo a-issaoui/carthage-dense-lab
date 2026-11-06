@@ -1,6 +1,7 @@
 """tools/gate_plan.py (N5 E24): gates scaled to the change. Cases from this branch's history: queue 16's commit
 (tools, tests and a native test only: no release gate, no quality runs) and A14's (engine: refused without a tier;
 byte_identical gives the release gate and DT1's tests, never GSM8K). CPU only."""
+import subprocess
 import sys
 from pathlib import Path
 
@@ -96,3 +97,49 @@ def test_the_release_gate_is_the_newest_frozen_release_at_that_commit():
     """N5 E35: r1 before r2 was frozen, r2 after (c0765d3 merged queue 22 with r1 and r2 committed)."""
     assert gate_plan.newest_release(A14[1]) == "r1"
     assert gate_plan.newest_release("c0765d3") == "r2"
+
+
+def test_the_release_gate_only_for_files_its_binaries_build():
+    """N5 E59: queue 37's diff (server_main.cpp, a serving/app.py docstring) asked for the sanitizer gate on binaries
+    neither file reaches; the Makefile's prerequisites decide, and an unlisted native/ file still fails closed."""
+    deps = gate_plan.make_prerequisites()
+    assert "native/server_main.cpp" in deps["build/carthage-server"]
+    assert not gate_plan.needs_release_gate("native/server_main.cpp", deps)
+    assert not gate_plan.needs_release_gate("serving/app.py", deps)
+    for f in ("native/capi_dense.cpp", "kernels/carthage_qlinear.cu", "native/engine_internal.h",
+              "runtime/native_dense.py", "Makefile", "native/not_in_any_rule.h"):
+        assert gate_plan.needs_release_gate(f, deps), f
+    assert gate_plan.needs_release_gate("kernels/cpu_moe.cpp", deps)  # Codex E59 #1: via build/cpu_moe_pic.o
+    g = names(gate_plan.plan(["native/server_main.cpp", "serving/app.py"], "byte_identical"))
+    assert "release gate" not in g and "test_dispatch_table" in g
+    assert "release gate" in names(gate_plan.plan(["native/server_main.cpp", "native/ops.cu"], "byte_identical"))
+
+
+def test_make_database_parsing_fails_closed(monkeypatch):
+    """Codex E59 #1-#5 on synthetic databases: closure through objects, assignment records, any target, make errors."""
+    db = ("build/carthage-native: a.cu\nbuild/libcarthage_dense.so: build/d.o\nbuild/d.o: native/d.cpp\n"
+          "build/carthage-server: UNUSED := native/hidden.h\nbuild/x: private V := native/hidden2.h\n"
+          "carthage-server: native/only_server.cpp\nMAKEFILE_LIST := -\n")
+
+    def fake_run(argv, **kw):
+        assert argv[-2:] == list(gate_plan.GATED_BINS) and "MAKEFILES" not in kw["env"]  # Codex E59 round 2 #2 / #4
+        return subprocess.CompletedProcess(argv, fake_run.rc, fake_run.db, "boom")
+    fake_run.db = db
+    fake_run.rc = 1
+    monkeypatch.setattr(gate_plan.subprocess, "run", fake_run)
+    monkeypatch.setenv("MAKEFILES", "/elsewhere/deps.mk")
+    monkeypatch.setattr(gate_plan, "git", lambda *a: "all:\n")
+    deps = gate_plan.make_prerequisites()
+    assert gate_plan.needs_release_gate("native/d.cpp", deps)
+    assert gate_plan.needs_release_gate("native/hidden.h", deps)  # an assignment is not a prerequisite
+    assert gate_plan.needs_release_gate("native/hidden2.h", deps)  # nor a modified one (round 2 #3)
+    assert not gate_plan.needs_release_gate("native/only_server.cpp", deps)
+    fake_run.db = db.replace("MAKEFILE_LIST := -", "MAKEFILE_LIST := - deps.mk")  # $(eval include ...) (#5)
+    with pytest.raises(RuntimeError, match="other makefiles"):
+        gate_plan.make_prerequisites()
+    fake_run.db, fake_run.rc = db, 2
+    with pytest.raises(RuntimeError, match="exit 2"):
+        gate_plan.make_prerequisites()
+    monkeypatch.setattr(gate_plan, "git", lambda *a: "include deps.mk\n")
+    with pytest.raises(RuntimeError, match="includes"):
+        gate_plan.make_prerequisites()

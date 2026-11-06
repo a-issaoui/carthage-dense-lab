@@ -1,0 +1,16 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| E60: the simulator on the fresh 3b streams, -7:0 | [calc] queue 37's measured lookup_bench 3b fresh -7:0 x1.258 (C ABI, 3 reps); the simulator out of sample was within 1.4% / 0.4% on lookup (queue 33) and -4.6% / +2.0% on the hybrid (queue 35b) | 1.258 | 1.267 x | +0.7% | OK |
+| E60: the simulator on the fresh 3b streams, -7:0:3 | [calc] queue 37's measured lookup_bench 3b fresh -7:0:3 x1.425 (C ABI, 3 reps); the simulator out of sample was within 1.4% / 0.4% on lookup (queue 33) and -4.6% / +2.0% on the hybrid (queue 35b) | 1.425 | 1.397 x | -2.0% | OK |
+| E60: the simulator on the fresh 1.5b streams, -7:0 | [calc] queue 37's measured lookup_bench 1.5b fresh -7:0 x1.298 (C ABI, 3 reps); the simulator out of sample was within 1.4% / 0.4% on lookup (queue 33) and -4.6% / +2.0% on the hybrid (queue 35b) | 1.298 | 1.321 x | +1.8% | OK |
+| E60: the simulator on the fresh 1.5b streams, -7:0:3 | [calc] queue 37's measured lookup_bench 1.5b fresh -7:0:3 x1.192 (C ABI, 3 reps); the simulator out of sample was within 1.4% / 0.4% on lookup (queue 33) and -4.6% / +2.0% on the hybrid (queue 35b) | 1.192 | 1.198 x | +0.5% | OK |
+| G164 / D12: 0.5b decode token wall under nsys at context 128 | [calc] queue 29 vprof 2.7203 ms (graph decode, context 128); nsys decodeprof's tracing adds a few percent (queue 16's 1.5B: 5.846 ms) | 2.72 | 2.994 ms | +10.1% | MODEL BUG |
+| G164 / D12: 1.5b decode token wall under nsys at context 128 | [calc] queue 29 vprof 5.77 ms; nsys decodeprof's tracing adds a few percent (queue 16's 1.5B: 5.846 ms) | 5.77 | 5.882 ms | +1.9% | OK |
+| G164 / D12: 3b decode token wall under nsys at context 128 | [calc] queue 29 decode 11.186 ms; nsys decodeprof's tracing adds a few percent (queue 16's 1.5B: 5.846 ms) | 11.19 | 11.28 ms | +0.8% | OK |
+| full suite: failed | merge gate [exact] | 0 | 0 | +0.0% | OK |
+| full suite: error | merge gate [exact] | 0 | 0 | +0.0% | OK |
+
+8 / 9 OK, 1 to explain (MODEL BUG or UNMEASURED)
+
+drill down (next level, next planned queue):
+- G164 / D12: 0.5b decode token wall under nsys at context 128: ncu: tools/profile_decode.py on the 0.5b model, the family that misses
