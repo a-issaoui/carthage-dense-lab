@@ -3,6 +3,10 @@
 of each queue's inline or results-dir copy).
 
   python3 tools/ncu_metrics.py CSV --kernel NAME=SUBSTRING [--kernel ...] --metrics M1,M2,... [--ratio R=A/B ...] --out JSON
+  python3 tools/ncu_metrics.py CSV --all --metrics ... --out JSON     every kernel instantiation of the report, keyed
+                                                                      by its short name and template arguments (N5 A19);
+                                                                      with --total also "_total": each counter metric
+                                                                      (.sum) summed as average x invocations
 
 For each NAME, the rows whose kernel name contains SUBSTRING give each requested metric's "Average" over the profiled
 invocations, plus "calls" (invocations) and "grid". Only the requested metrics are read (E41: --set basic adds sections
@@ -51,6 +55,22 @@ def summarize(rows: list[dict], kernels: dict[str, str], metrics: list[str]) -> 
     return out
 
 
+def all_kernels(rows: list[dict]) -> dict[str, str]:
+    """{key: the full kernel name} for every distinct kernel row: 'name<targs>' (the template arguments tell the GEMV
+    variants apart), with the full demangled name as the exact selector."""
+    out: dict[str, str] = {}
+    for r in rows:
+        full = r["Kernel Name"]
+        if full in out.values():  # Codex q31 #2: one kernel's further metric rows are not new kernels
+            continue
+        base = full.replace("(anonymous namespace)::", "").replace("<unnamed>::", "").replace("void ", "", 1)
+        key = base.split("(", 1)[0].strip()
+        if key in out:
+            key = f"{key}#{sum(k == key or k.startswith(key + '#') for k in out)}"
+        out[key] = full
+    return out
+
+
 def add_ratios(res: dict, ratios: list[str]) -> None:
     for spec in ratios:
         name, expr = spec.split("=", 1)
@@ -62,16 +82,28 @@ def add_ratios(res: dict, ratios: list[str]) -> None:
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="Per-kernel ncu metrics from a details CSV, as JSON")
     ap.add_argument("csv", type=Path)
-    ap.add_argument("--kernel", action="append", required=True, help="NAME=SUBSTRING of the demangled kernel name")
+    ap.add_argument("--kernel", action="append", default=[], help="NAME=SUBSTRING of the demangled kernel name")
+    ap.add_argument("--all", action="store_true", help="every kernel instantiation in the report (A19)")
+    ap.add_argument("--total", action="store_true", help="add _total: each .sum metric as sum(average x calls)")
     ap.add_argument("--metrics", required=True)
     ap.add_argument("--ratio", action="append", default=[], help="R=A/B: a derived ratio of two requested metrics")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     a.out.unlink(missing_ok=True)  # Codex q25 #1: a failed run leaves no earlier run's JSON behind
-    kernels = dict(k.split("=", 1) for k in a.kernel)
+    if bool(a.kernel) == a.all:
+        ap.error("give either --kernel NAME=SUBSTRING (one or more) or --all")
     try:
-        res = summarize(list(csv.DictReader(a.csv.open())), kernels, a.metrics.split(","))
-        add_ratios(res, a.ratio)
+        rows = list(csv.DictReader(a.csv.open()))
+        kernels = all_kernels(rows) if a.all else dict(k.split("=", 1) for k in a.kernel)
+        if not kernels:  # Codex q31 #1: no kernel rows is no measurement, never totals of zero
+            raise ValueError("no kernel rows in the report")
+        if "_total" in kernels:  # Codex q31 r2 #3: the key is reserved for --total
+            raise ValueError("a kernel is named '_total'")
+        res = summarize(rows, kernels, a.metrics.split(","))
+        add_ratios(res, a.ratio)  # Codex q31 r2 #2: per kernel, before _total (which holds only the .sum metrics)
+        if a.total:
+            res["_total"] = {m: round(sum(v[m] * v["calls"] for v in res.values()), 6)
+                             for m in a.metrics.split(",") if m.endswith(".sum")}
     except (ValueError, KeyError, OSError) as exc:
         print(f"ncu_metrics: {exc}")
         return 1

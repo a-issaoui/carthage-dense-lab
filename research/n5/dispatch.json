@@ -141,11 +141,11 @@
    "numerics_evidence": "native/engine.h:243-244 (native/test_trw1_ref.cu)",
    "shipped": {
     "qwen3-0.6b": "taken (QWEN3_06B_ACCEPTED_ENV sets CARTHAGE_TRW1=1, runtime/production_config.py:43; S == 1 rows: kmode 2 under KV8V, 0 under FP16)",
-    "qwen2.5-1.5b": "not_taken (knob off)",
-    "qwen2.5-3b": "not_taken (knob off)",
+    "qwen2.5-1.5b": "not_taken (knob off: x1.0045 / x1.0040 measured, below the +1% paired fusion gate, N5 A15)",
+    "qwen2.5-3b": "not_taken (knob off: x1.0045 / x1.0040 measured, below the +1% paired fusion gate, N5 A15)",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
-   "notes": "Only S == 1: verify / prefill rows on the 0.6B use the separate writer. Qwen2.5-1.5B / 3B shapes would pass the launcher (1.5B: (1536+256+63)/64 = 28, not < 2*14; v 8-bit allowed) but no opt-in fusion cleared the +1% gate there (runtime/production_config.py:12-13); TRW1 itself has no 1.5B/3B A/B on record in this audit (unverified). engine logs refused(\"CARTHAGE_TRW1\") when on and not taken (engine_forward.cu:261).",
+   "notes": "Only S == 1: verify / prefill rows on the 0.6B use the separate writer. Qwen2.5-1.5B / 3B shapes would pass the launcher (1.5B: (1536+256+63)/64 = 28, not < 2*14; v 8-bit allowed) but no opt-in fusion cleared the +1% gate there (runtime/production_config.py:12-13); engine logs refused(\"CARTHAGE_TRW1\") when on and not taken (engine_forward.cu:261). N5 A15 (queue 28, 2026-11-06): on Qwen2.5 1.5B / 3B TRW1 is byte-identical (release_gate flags-equal 0 / 24 digests) and pays x1.0045 / x1.0040 (paired decodebench, positions 129-384): below the +1% paired gate of runtime/production_config.py, so not adopted (the gate's derivation is open: FIXES H25).",
    "domain": "attention",
    "anchors": [
     {
