@@ -1452,3 +1452,33 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
 == 2026-11-06 04:36:08 EC1 v1 validator (the library was rebuilt) | git 0010f0a 2 tracked changes | load 8.84 9.73 7.91 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
    rc=1 EC1 v1 VALIDATION FAIL: exactness suite failed - identity NOT recorded (serving stays at 512)
 == 2026-11-06 04:48:17 queue 35 stopped after a failed correctness step: EC1 (rc 1) | git 0010f0a 2 tracked changes | load 0.85 1.74 4.14 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+== 2026-11-06 09:16:38 preflight | git a648f7c 0 tracked changes | load 0.77 4.19 7.33 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   preflight OK: clean tree at a648f7c, queue_lint clean, shared lock, models pinned (qwen2.5-1.5b-m0 qwen2.5-3b-m0 qwen2.5-0.5b-rtn-w4g64), 5 stamps match, kernels: r2, GPU idle
+== 2026-11-06 09:17:14 EC1 v1 validator (G157c's gate; E52) | git a648f7c 1 tracked changes | load 1.23 3.91 7.12 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 EC1 v1 VALIDATED: 9ead309629b4485d / sm_75 -> results/step5/ec1v1/validated_identity.json
+== 2026-11-06 09:29:37 lookup_bench 3b heldout: plain, -7:0, hybrid draft K 3 / 4 (G157c) | git a648f7c 1 tracked changes | load 0.71 1.27 3.78 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 aggregate -7:0:4: 115.2 tok/s x1.2921
+   aggregate plain: 89.2 tok/s x1.0
+   aggregate -7:0: 100.6 tok/s x1.1282
+   aggregate -7:0:3: 123.0 tok/s x1.3797
+   aggregate -7:0:4: 115.2 tok/s x1.2921
+== 2026-11-06 09:33:12 lookup_bench 3b a18: plain, -7:0, hybrid draft K 3 / 4 (G157c) | git a648f7c 1 tracked changes | load 1.03 1.17 3.22 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 aggregate -7:0:4: 134.5 tok/s x1.5151
+   aggregate plain: 88.8 tok/s x1.0
+   aggregate -7:0: 142.1 tok/s x1.6014
+   aggregate -7:0:3: 141.3 tok/s x1.592
+   aggregate -7:0:4: 134.5 tok/s x1.5151
+== 2026-11-06 09:36:39 lookup_bench 1.5b heldout: plain, -7:0, hybrid draft K 3 / 4 (G157c) | git a648f7c 1 tracked changes | load 1.08 1.12 2.78 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 aggregate -7:0:3: 176.3 tok/s x1.0268
+   aggregate plain: 171.7 tok/s x1.0
+   aggregate -7:0: 188.6 tok/s x1.0982
+   aggregate -7:0:3: 176.3 tok/s x1.0268
+== 2026-11-06 09:38:05 E52 probe: single x100 under 10 CPU spinners | git a648f7c 1 tracked changes | load 1.14 1.13 2.64 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"mode": "single", "n": 100, "stress": 10, "mismatches": 0, "secs": 246}
+== 2026-11-06 09:42:19 E52 probe: sequence x5 under 10 CPU spinners | git a648f7c 1 tracked changes | load 4.41 3.07 3.09 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"mode": "sequence", "n": 5, "stress": 10, "mismatches": 0, "secs": 314}
+== 2026-11-06 09:47:40 full suite | git a648f7c 1 tracked changes | load 4.39 3.95 3.48 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 SUITE: {'passed': 1555, 'failed': 0, 'error': 0, 'skipped': 7} - 0 file(s) with failures / errors / kills: []
+== 2026-11-06 10:41:27 predicted vs measured: queue 35b | git a648f7c 1 tracked changes | load 3.67 2.90 2.38 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 10 / 10 OK
+== 2026-11-06 10:41:27 queue 35b done (rc 0, E52 probe rc 0) | git a648f7c 1 tracked changes | load 3.67 2.90 2.38 | build/carthage-native=15524fa1be0b build/libcarthage_dense.so=223b54545775 build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=394a47273e38 build/test_dt1_ref=d6d00c4a68c5 
