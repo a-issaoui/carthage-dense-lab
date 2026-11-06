@@ -1,0 +1,12 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 900 build/carthage-native lookup /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin research/n5/a18/prompts_a18.json -8 3 256)
+code_edit    plain  128 tok  171.9 tok/s | lookup  128 tok  468.8 tok/s (4.38 tok/pass, proposed 83% of passes) x2.73 identical
+quote        plain  172 tok  171.2 tok/s | lookup  172 tok  662.5 tok/s (7.12 tok/pass, proposed 92% of passes) x3.87 identical
+json         plain  195 tok  170.7 tok/s | lookup  195 tok  353.0 tok/s (2.62 tok/pass, proposed 39% of passes) x2.07 identical
+summarise    plain  146 tok  171.6 tok/s | lookup  146 tok  402.2 tok/s (3.15 tok/pass, proposed 48% of passes) x2.34 identical
+chat         plain  256 tok  173.4 tok/s | lookup  256 tok  175.9 tok/s (1.04 tok/pass, proposed 9% of passes) x1.01 identical
+tool_call    plain  129 tok  172.0 tok/s | lookup  129 tok  215.5 tok/s (1.38 tok/pass, proposed 22% of passes) x1.25 identical
+agent_trace  plain  256 tok  171.2 tok/s | lookup  256 tok  355.2 tok/s (3.07 tok/pass, proposed 92% of passes) x2.08 identical
+code_refactor plain  159 tok  171.4 tok/s | lookup  159 tok  416.9 tok/s (3.59 tok/pass, proposed 70% of passes) x2.43 identical
+file_diff    plain   81 tok  173.4 tok/s | lookup   81 tok  306.3 tok/s (2.16 tok/pass, proposed 38% of passes) x1.77 identical
+json_extract plain  256 tok  169.9 tok/s | lookup  256 tok  260.3 tok/s (1.85 tok/pass, proposed 50% of passes) x1.53 identical
+{"plain_tok_s": 171.5, "lookup_tok_s": 303.8, "speedup": 1.77, "tok_per_pass": 2.17, "proposal_rate": 0.404, "accepted_per_proposal": 2.90, "identical": 10, "prompts": 10}
