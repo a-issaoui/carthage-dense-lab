@@ -25,8 +25,9 @@
 //   (X5 P3): N sequences of --max-len each, concurrent greedy requests decode in shared verification rounds (exact per
 //   request; a sampled request runs alone; no idle warm); --bpts-stream-layers N streams N non-cached layers' low planes
 //   over PCIe per verification (X5 BT-PCIe: a numerics configuration like --lo-cache-mb). --lookup K [--lookup-ngram N]: exact prompt-lookup drafts for plain greedy
-//   requests (K drafts per pass, -K adaptive up to K; ngram 0 = the longest earlier repeat of the suffix: X5 P1 is
-//   --lookup -16 --lookup-ngram 0); the tokens are plain greedy's (tests/test_dense_lookup.py). Chat requests warm the history as the next request's template will
+//   requests (K drafts per pass, -K adaptive up to K; ngram 0 = the longest earlier repeat of the suffix; X5 P1
+//   measured K = -16 with ngram 0; the recommended policy is `--lookup -7 --lookup-ngram 0` (N5 A8): every verify pass <= 8 rows stays in the
+//   dense CUDA graphs, x2.06 / x1.60 on the Qwen2.5 1.5B / 3B); the tokens are plain greedy's (tests/test_dense_lookup.py). Chat requests warm the history as the next request's template will
 //   render it (H03-T: messages + the answer + a following user turn, cut before that turn's content).
 //   --fake-engine TEXT [--fake-delay-ms N] [--fake-vocab V]: no GPU; the engine streams TEXT's tokens then EOS
 //   (tests/test_serve.py's FakeEngine), for the differential tests.

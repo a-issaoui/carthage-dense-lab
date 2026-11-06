@@ -55,19 +55,35 @@ def summarize(rows: list[dict], kernels: dict[str, str], metrics: list[str]) -> 
     return out
 
 
-def all_kernels(rows: list[dict]) -> dict[str, str]:
-    """{key: the full kernel name} for every distinct kernel row: 'name<targs>' (the template arguments tell the GEMV
-    variants apart), with the full demangled name as the exact selector."""
-    out: dict[str, str] = {}
-    for r in rows:
-        full = r["Kernel Name"]
-        if full in out.values():  # Codex q31 #2: one kernel's further metric rows are not new kernels
+def summarize_all(rows: list[dict], metrics: list[str]) -> dict:
+    """N5 A19: every kernel launch configuration of the report, keyed 'name<targs>@grid' (one instantiation can run
+    with several grids in one pass, e.g. the pair GEMV for gate / up and for q / k), each metric read exactly once per
+    configuration; a duplicate or a missing metric refuses."""
+    out: dict = {}
+    ident: dict[tuple, str] = {}
+    blocks: dict[str, str] = {}
+    for r in rows:  # every launch configuration is registered, requested metrics or not (Codex q32 #1)
+        idn = (r["Kernel Name"], r["Grid Size"])
+        if idn not in ident:
+            base = r["Kernel Name"].replace("(anonymous namespace)::", "").replace("<unnamed>::", "")
+            key = f"{base.replace('void ', '', 1).split('(', 1)[0].strip()}@{r['Grid Size'].replace(' ', '')}"
+            if key in out:  # two overloads with one short name and grid
+                key = f"{key}#{sum(k == key or k.startswith(key + '#') for k in out)}"
+            ident[idn] = key  # every key holds '@': it can never be '_total' (Codex q32 #2)
+            out[key] = {"calls": int(r["Invocations"]), "grid": r["Grid Size"]}
+            blocks[key] = r.get("Block Size", "")
+        elif blocks[ident[idn]] != r.get("Block Size", ""):  # Codex q32 #4: one name and grid, two block sizes
+            raise ValueError(f"{ident[idn]}: two block sizes for one kernel and grid")
+        if r["Metric Name"] not in metrics:
             continue
-        base = full.replace("(anonymous namespace)::", "").replace("<unnamed>::", "").replace("void ", "", 1)
-        key = base.split("(", 1)[0].strip()
-        if key in out:
-            key = f"{key}#{sum(k == key or k.startswith(key + '#') for k in out)}"
-        out[key] = full
+        got = out[ident[idn]]
+        if r["Metric Name"] in got:
+            raise ValueError(f"{ident[idn]}: {r['Metric Name']} appears twice for one launch configuration")
+        got[r["Metric Name"]] = round(convert(r["Average"], r["Metric Unit"], r["Metric Name"]), 6)
+    for key, got in out.items():
+        missing = [m for m in metrics if m not in got]
+        if missing:
+            raise ValueError(f"{key}: missing {missing}")
     return out
 
 
@@ -94,12 +110,12 @@ def main(argv: list[str]) -> int:
         ap.error("give either --kernel NAME=SUBSTRING (one or more) or --all")
     try:
         rows = list(csv.DictReader(a.csv.open()))
-        kernels = all_kernels(rows) if a.all else dict(k.split("=", 1) for k in a.kernel)
-        if not kernels:  # Codex q31 #1: no kernel rows is no measurement, never totals of zero
+        if a.all:
+            res = summarize_all(rows, a.metrics.split(","))
+        else:
+            res = summarize(rows, dict(k.split("=", 1) for k in a.kernel), a.metrics.split(","))
+        if not res:  # Codex q31 #1: no kernel rows is no measurement, never totals of zero
             raise ValueError("no kernel rows in the report")
-        if "_total" in kernels:  # Codex q31 r2 #3: the key is reserved for --total
-            raise ValueError("a kernel is named '_total'")
-        res = summarize(rows, kernels, a.metrics.split(","))
         add_ratios(res, a.ratio)  # Codex q31 r2 #2: per kernel, before _total (which holds only the .sum metrics)
         if a.total:
             res["_total"] = {m: round(sum(v[m] * v["calls"] for v in res.values()), 6)

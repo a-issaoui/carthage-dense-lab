@@ -1,0 +1,13 @@
+[
+ {
+  "key": "A19 pair GEMV, M = 8: issue slots busy (% of active cycles), the gate / up launch",
+  "unit": "%",
+  "source": "[hypothesis] H-issue (the extra per-row instructions bound the kernel): the scheduler issues on most cycles (~90%); H-latency (warps wait on dependencies / loads): ~20%; bound = the midpoint 55% (H25 rule)",
+  "bound": ">= 55",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q32/src_m8.json",
+   "key": "qgemv2_pair_kernel<4, 8, 2, 1>@(280,1,1).smsp__issue_active.avg.pct_of_peak_sustained_active"
+  }
+ }
+]

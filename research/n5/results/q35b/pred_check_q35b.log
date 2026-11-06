@@ -1,0 +1,14 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| G157c lookup_bench 3b heldout -7:0: speedup over plain (C ABI) | [calc] spec_sim longest (kmax 7) on the held-out 3B streams; queue 33 measured x1.129 on the old library | 1.134 | 1.128 x | -0.5% | OK |
+| G157c lookup_bench 3b heldout -7:0:3: speedup over plain (C ABI) | [calc] tools/spec_sim.py lookdraft on queue 33's held-out 3B streams (kmax 7, ngram 0, the measured T(M) and draft cost 2.61 ms / token + 2.77 ms / pass); draftspec (adaptive K, gate) measured x1.39 | 1.352 | 1.38 x | +2.0% | OK |
+| G157c lookup_bench 3b heldout -7:0:4: speedup over plain (C ABI) | [calc] tools/spec_sim.py lookdraft on queue 33's held-out 3B streams (kmax 7, ngram 0, the measured T(M) and draft cost 2.61 ms / token + 2.77 ms / pass) | 1.279 | 1.292 x | +1.0% | OK |
+| G157c lookup_bench 3b a18 -7:0: speedup over plain (C ABI) | [calc] spec_sim longest (kmax 7), development 3B streams (queue 29); queue 31 measured x1.60 | 1.631 | 1.601 x | -1.8% | OK |
+| G157c lookup_bench 3b a18 -7:0:3: speedup over plain (C ABI) | [calc] tools/spec_sim.py lookdraft on queue 33's development 3B (queue 29's) streams (kmax 7, ngram 0, the measured T(M) and draft cost 2.61 ms / token + 2.77 ms / pass) | 1.669 | 1.592 x | -4.6% | OK |
+| G157c lookup_bench 3b a18 -7:0:4: speedup over plain (C ABI) | [calc] tools/spec_sim.py lookdraft on queue 33's development 3B (queue 29's) streams (kmax 7, ngram 0, the measured T(M) and draft cost 2.61 ms / token + 2.77 ms / pass) | 1.59 | 1.515 x | -4.7% | OK |
+| G157c lookup_bench 1.5b heldout -7:0: speedup over plain (C ABI) | [calc] spec_sim longest (kmax 7) on the held-out 1.5B streams; queue 33 measured x1.100 | 1.115 | 1.098 x | -1.5% | OK |
+| G157c lookup_bench 1.5b heldout -7:0:3: speedup over plain (C ABI) | [calc] tools/spec_sim.py lookdraft on queue 33's held-out 1.5B streams (kmax 7, ngram 0, the measured T(M) and draft cost 2.61 ms / token + 2.77 ms / pass): the draft does not pay on the 1.5B | 1.002 | 1.027 x | +2.5% | OK |
+| full suite: failed | merge gate [exact] | 0 | 0 | +0.0% | OK |
+| full suite: error | merge gate [exact] | 0 | 0 | +0.0% | OK |
+
+10 / 10 OK

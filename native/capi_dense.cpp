@@ -208,12 +208,12 @@ int cdense_vocab(void* e) { return e ? ((Dense*)e)->eng.config().vocab : -1; }
 // DD1P: attach a draft model (path, loaded once; null = keep the loaded one) and set K (0..8; 0 = plain decoding).
 // Greedy requests then run exact draft-model speculation: the target verifies [cur, d_1..d_K] in one pass and keeps the
 // longest agreeing prefix, so the tokens are plain greedy's (verified by tests/test_dense_draft.py). Sampled requests
-// always decode plainly. Returns 0, or -1 with err.
+// always decode plainly. With prompt lookup on as well (N5 G157c), lookup drafts first and the draft model only when
+// lookup finds no match (queue 34: x1.39 on the held-out 3B, +23% over lookup alone). Returns 0, or -1 with err.
 int cdense_set_draft(void* e, const char* draft_path, int k, char* err, int errlen) {
     try {
         if (!e || k < 0 || k > 8) throw std::invalid_argument("bad arguments (k in 0..8)");
         Dense& d = *(Dense*)e;
-        if (k > 0 && d.lookup_k != 0) throw std::invalid_argument("prompt lookup is on: one drafter at a time");  // before any load
         if (draft_path) {
             auto dr = std::make_unique<carthage::Engine>(draft_path, 1, d.eng.max_len(), FRESH_CHUNK, 0, 0.0);
             if (dr->config().vocab != d.eng.config().vocab) throw std::invalid_argument("draft vocab != target vocab");
@@ -261,12 +261,11 @@ int cdense_set_draft_merge(void* e, int on) {
 // rejection: the `carthage-native lookup` rule). The draft is the k tokens that followed the most recent earlier
 // occurrence of the context's last `ngram` tokens (ngram 0: the longest earlier repeat of the suffix, 2..16 tokens); the target verifies [cur, drafts] in one pass and keeps the longest
 // agreeing prefix, so the tokens are plain greedy's. No match: a plain decode step. Sampled requests decode plainly.
-// Not with a draft model (one drafter at a time). Returns 0, or -1 with err.
+// With a draft model too (N5 G157c): lookup first; the draft drafts when lookup finds no match. Returns 0, or -1 with err.
 int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen) {
     try {
         if (!e || k < -16 || k > 16 || ngram < 0 || ngram > 8) throw std::invalid_argument("bad arguments (k in -16..16, ngram in 0..8)");
         Dense& d = *(Dense*)e;
-        if (k != 0 && d.draft_k > 0) throw std::invalid_argument("draft-model speculation is on: one drafter at a time");
         if (k != 0) d.eng.warm_rows_graphs((k < 0 ? -k : k) + 1);  // N5 G6: verify graphs before a request
         d.lookup_k = k;  // only once the warm-up succeeded (Codex c3 #5)
         d.lookup_ngram = ngram;
@@ -413,7 +412,9 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
         // S6: greedy + lookup -> drafts from the context; ctx = the tokens in the target's cache, then cur
         // X5: a prediction turns lookup on for this request (P1 suffix rule, adaptive up to 15) when it is off
         const int lk_set = d.lookup_k != 0 ? d.lookup_k : (pred.empty() ? 0 : -16);
-        const bool look = greedy && !spec && lk_set != 0;
+        // N5 G157c: an explicitly set lookup combines with the draft (lookup first); a prediction alone keeps lookup off
+        // under draft speculation, as before
+        const bool look = greedy && lk_set != 0 && (!spec || d.lookup_k != 0);
         const int lk_max = lk_set < 0 ? -lk_set : lk_set;
         int lk_cur = lk_set < 0 ? std::min(4, lk_max) : lk_max;
         std::vector<int32_t> pctx;  // X5: the prompt followed by the prediction (the prediction's first token can follow it)
@@ -442,32 +443,6 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
             if ((spec || look) && !pending.empty()) { cur = pending.front(); pending.pop_front(); continue; }  // already verified
             if (d.eng.seq_len(0) + 1 > d.eng.max_len()) { finish = 3; break; }
             const int L = d.eng.seq_len(0);
-            const int K = spec ? std::min({d.draft_k, max_new - emitted - 1, d.eng.max_len() - L - 1}) : 0;
-            if (K > 0) {
-                carthage::Engine& dr = *d.draft;
-                // DC1: exactly one token behind (the last pass was fully accepted) -> feed [fed[L-1], cur] in ONE 2-row
-                // call; its second row's argmax is the first draft token
-                const bool merge = d.dc1 && dr.seq_len(0) == L - 1;
-                const int target = L - (merge ? 1 : 0);
-                while (dr.seq_len(0) < target) {  // catch-up on accepted tokens the draft has not processed (<= 16 rows a pass)
-                    const int c = std::min(16, target - dr.seq_len(0));
-                    dr.verify_greedy(0, std::vector<int32_t>(fed.begin() + dr.seq_len(0), fed.begin() + dr.seq_len(0) + c));
-                }
-                std::vector<int32_t> rows{cur};
-                if (merge) rows.push_back(dr.verify_greedy(0, {fed[L - 1], cur})[1]);
-                for (int j = merge ? 1 : 0; j < K; ++j) rows.push_back(dr.decode_greedy(0, rows.back()));
-                const std::vector<int32_t> a = d.eng.verify_greedy(0, rows);
-                int acc = 0;
-                while (acc < K && rows[acc + 1] == a[acc] && !is_stop(a[acc])) ++acc;
-                d.d_passes += 1; d.d_drafted += K; d.d_accepted += acc;
-                d.eng.rollback(0, L + 1 + acc);
-                dr.rollback(0, std::min(dr.seq_len(0), L + 1 + acc));
-                fed.push_back(cur);
-                for (int j = 0; j < acc; ++j) fed.push_back(a[j]);
-                for (int j = 1; j <= acc; ++j) pending.push_back(a[j]);
-                cur = a[0];
-                continue;
-            }
             if (look) {
                 ctx.push_back(cur);  // cur enters the cache with this pass
                 const int room = std::min(max_new - emitted - 1, d.eng.max_len() - L - 1);
@@ -509,10 +484,41 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                     if (lk_set < 0) lk_cur = acc == (int)draft.size() ? std::min(lk_max, 2 * lk_cur) : std::max(1, acc + 1);
                     d.eng.rollback(0, L + 1 + acc);
                     for (int j = 0; j < acc; ++j) ctx.push_back(a[j]);
+                    if (spec) {  // G157c: the draft catches up on these later (fed = the tokens in the target's cache)
+                        fed.push_back(cur);
+                        for (int j = 0; j < acc; ++j) fed.push_back(a[j]);
+                    }
                     for (int j = 1; j <= acc; ++j) pending.push_back(a[j]);
                     cur = a[0];
                     continue;
                 }
+            }
+            const int K = spec ? std::min({d.draft_k, max_new - emitted - 1, d.eng.max_len() - L - 1}) : 0;
+            if (K > 0) {
+                carthage::Engine& dr = *d.draft;
+                // DC1: exactly one token behind (the last pass was fully accepted) -> feed [fed[L-1], cur] in ONE 2-row
+                // call; its second row's argmax is the first draft token
+                const bool merge = d.dc1 && dr.seq_len(0) == L - 1;
+                const int target = L - (merge ? 1 : 0);
+                while (dr.seq_len(0) < target) {  // catch-up on accepted tokens the draft has not processed (<= 16 rows a pass)
+                    const int c = std::min(16, target - dr.seq_len(0));
+                    dr.verify_greedy(0, std::vector<int32_t>(fed.begin() + dr.seq_len(0), fed.begin() + dr.seq_len(0) + c));
+                }
+                std::vector<int32_t> rows{cur};
+                if (merge) rows.push_back(dr.verify_greedy(0, {fed[L - 1], cur})[1]);
+                for (int j = merge ? 1 : 0; j < K; ++j) rows.push_back(dr.decode_greedy(0, rows.back()));
+                const std::vector<int32_t> a = d.eng.verify_greedy(0, rows);
+                int acc = 0;
+                while (acc < K && rows[acc + 1] == a[acc] && !is_stop(a[acc])) ++acc;
+                d.d_passes += 1; d.d_drafted += K; d.d_accepted += acc;
+                d.eng.rollback(0, L + 1 + acc);
+                dr.rollback(0, std::min(dr.seq_len(0), L + 1 + acc));
+                fed.push_back(cur);
+                for (int j = 0; j < acc; ++j) fed.push_back(a[j]);
+                if (look) for (int j = 0; j < acc; ++j) ctx.push_back(a[j]);  // G157c: cur entered ctx in the lookup step
+                for (int j = 1; j <= acc; ++j) pending.push_back(a[j]);
+                cur = a[0];
+                continue;
             }
             if (spec) fed.push_back(cur);
             if (greedy) {

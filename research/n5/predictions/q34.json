@@ -1,0 +1,47 @@
+[
+ {
+  "key": "draftspec 3b heldout: speedup (kmax 7, lookup on)",
+  "unit": "x",
+  "source": "[estimate] between the measured lookup alone (queue 33, x1.129) and my simulated hybrid (x1.332, designed on the development set): draftspec mixes lookup and the draft without the longest-repeat match or a measured cost gate",
+  "predicted": [
+   1.129,
+   1.332
+  ],
+  "tol": 0.0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q34/draftspec_3b_heldout.log",
+   "re": "\"speedup\": ([\\d.]+)"
+  }
+ },
+ {
+  "key": "draftspec 3b a18: speedup (kmax 7, lookup on)",
+  "unit": "x",
+  "source": "[estimate] between the draft alone at fixed K = 4 (queue 31 specfixed x1.36) and my simulated hybrid (x1.688)",
+  "predicted": [
+   1.36,
+   1.688
+  ],
+  "tol": 0.0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q34/draftspec_3b_a18.log",
+   "re": "\"speedup\": ([\\d.]+)"
+  }
+ },
+ {
+  "key": "draftspec 1.5b heldout: speedup (kmax 7, lookup on)",
+  "unit": "x",
+  "source": "[estimate] between the simulated draft alone (x0.97, it loses on the 1.5B) and the measured lookup alone (x1.100) / simulated longest (x1.115): the draft should not pay here",
+  "predicted": [
+   0.97,
+   1.115
+  ],
+  "tol": 0.0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q34/draftspec_1.5b_heldout.log",
+   "re": "\"speedup\": ([\\d.]+)"
+  }
+ }
+]

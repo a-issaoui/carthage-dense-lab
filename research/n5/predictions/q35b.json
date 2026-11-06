@@ -1,0 +1,112 @@
+[
+ {
+  "key": "G157c lookup_bench 3b heldout -7:0: speedup over plain (C ABI)",
+  "unit": "x",
+  "source": "[calc] spec_sim longest (kmax 7) on the held-out 3B streams; queue 33 measured x1.129 on the old library",
+  "predicted": 1.134,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q35b/lookup_bench_3b_heldout.json",
+   "key": "aggregate.-7:0.speedup"
+  }
+ },
+ {
+  "key": "G157c lookup_bench 3b heldout -7:0:3: speedup over plain (C ABI)",
+  "unit": "x",
+  "source": "[calc] tools/spec_sim.py lookdraft on queue 33's held-out 3B streams (kmax 7, ngram 0, the measured T(M) and draft cost 2.61 ms / token + 2.77 ms / pass); draftspec (adaptive K, gate) measured x1.39",
+  "predicted": 1.352,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q35b/lookup_bench_3b_heldout.json",
+   "key": "aggregate.-7:0:3.speedup"
+  }
+ },
+ {
+  "key": "G157c lookup_bench 3b heldout -7:0:4: speedup over plain (C ABI)",
+  "unit": "x",
+  "source": "[calc] tools/spec_sim.py lookdraft on queue 33's held-out 3B streams (kmax 7, ngram 0, the measured T(M) and draft cost 2.61 ms / token + 2.77 ms / pass)",
+  "predicted": 1.279,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q35b/lookup_bench_3b_heldout.json",
+   "key": "aggregate.-7:0:4.speedup"
+  }
+ },
+ {
+  "key": "G157c lookup_bench 3b a18 -7:0: speedup over plain (C ABI)",
+  "unit": "x",
+  "source": "[calc] spec_sim longest (kmax 7), development 3B streams (queue 29); queue 31 measured x1.60",
+  "predicted": 1.631,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q35b/lookup_bench_3b_a18.json",
+   "key": "aggregate.-7:0.speedup"
+  }
+ },
+ {
+  "key": "G157c lookup_bench 3b a18 -7:0:3: speedup over plain (C ABI)",
+  "unit": "x",
+  "source": "[calc] tools/spec_sim.py lookdraft on queue 33's development 3B (queue 29's) streams (kmax 7, ngram 0, the measured T(M) and draft cost 2.61 ms / token + 2.77 ms / pass)",
+  "predicted": 1.669,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q35b/lookup_bench_3b_a18.json",
+   "key": "aggregate.-7:0:3.speedup"
+  }
+ },
+ {
+  "key": "G157c lookup_bench 3b a18 -7:0:4: speedup over plain (C ABI)",
+  "unit": "x",
+  "source": "[calc] tools/spec_sim.py lookdraft on queue 33's development 3B (queue 29's) streams (kmax 7, ngram 0, the measured T(M) and draft cost 2.61 ms / token + 2.77 ms / pass)",
+  "predicted": 1.59,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q35b/lookup_bench_3b_a18.json",
+   "key": "aggregate.-7:0:4.speedup"
+  }
+ },
+ {
+  "key": "G157c lookup_bench 1.5b heldout -7:0: speedup over plain (C ABI)",
+  "unit": "x",
+  "source": "[calc] spec_sim longest (kmax 7) on the held-out 1.5B streams; queue 33 measured x1.100",
+  "predicted": 1.115,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q35b/lookup_bench_1.5b_heldout.json",
+   "key": "aggregate.-7:0.speedup"
+  }
+ },
+ {
+  "key": "G157c lookup_bench 1.5b heldout -7:0:3: speedup over plain (C ABI)",
+  "unit": "x",
+  "source": "[calc] tools/spec_sim.py lookdraft on queue 33's held-out 1.5B streams (kmax 7, ngram 0, the measured T(M) and draft cost 2.61 ms / token + 2.77 ms / pass): the draft does not pay on the 1.5B",
+  "predicted": 1.002,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q35b/lookup_bench_1.5b_heldout.json",
+   "key": "aggregate.-7:0:3.speedup"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q35b/suite.log",
+   "re": "'failed': (\\d+)"
+  }
+ },
+ {
+  "key": "full suite: error",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q35b/suite.log",
+   "re": "'error': (\\d+)"
+  }
+ }
+]

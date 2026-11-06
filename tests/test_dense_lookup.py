@@ -211,12 +211,42 @@ def test_prompt_reuse_after_a_lookup_stream_matches_a_fresh_engine(eng, data):
         fresh.close()
 
 
-def test_one_drafter_at_a_time(eng):
-    eng.set_draft(CBIN, 2)  # the artifact as its own draft model: only the guard is under test
-    with pytest.raises(ValueError, match="one drafter at a time"):
-        eng.set_lookup(-8)
-    eng.set_draft(None, 0)
-    eng.set_lookup(-8)
-    with pytest.raises(RuntimeError, match="one drafter at a time"):
-        eng.set_draft(None, 2)
-    eng.set_lookup(0)
+def test_lookup_and_a_draft_model_together_equal_plain_greedy(eng):
+    """N5 G157c: with both drafters set, lookup drafts first and the draft model when lookup finds no match; the tokens
+    stay plain greedy's (repeats for lookup, fresh text for the draft), and both drafters run. The artifact serves as
+    its own draft model: only the combination is under test, not the draft's quality."""
+    with open(PROMPTS) as f:
+        data = json.load(f)
+    p = data["prompts"][0]
+    plain = gen(eng, p["ids"], 96, data["eos"])
+    eng.set_draft(CBIN, 4)
+    eng.set_lookup(-7, 0)
+    try:
+        l0, d0 = eng.lookup_counts(), eng.draft_counts()
+        assert gen(eng, p["ids"], 96, data["eos"]) == plain
+        for n in (1, 2, 5, 17):  # budgets, as the lookup contract tests them
+            assert gen(eng, p["ids"], n, data["eos"]) == plain[:n]
+        lk = [a - b for a, b in zip(eng.lookup_counts(), l0, strict=True)]
+        dr = [a - b for a, b in zip(eng.draft_counts(), d0, strict=True)]
+        assert lk[0] > 0 and lk[2] > 0 and dr[0] > 0, (lk, dr)  # both drafters ran, lookup accepted tokens
+        # Codex G157c #4: a wrong catch-up after lookup-accepted passes would still give plain greedy's tokens (the
+        # target verifies), only fewer accepted drafts; the model drafting for itself is accepted (nearly) always
+        assert dr[2] >= 0.9 * dr[1], (lk, dr)
+    finally:
+        eng.set_lookup(0)
+        eng.set_draft(None, 0)
+
+
+def test_a_prediction_alone_does_not_turn_lookup_on_beside_a_draft_model(eng):
+    """N5 G157c (Codex #5): with lookup unset, an X5 prediction turns lookup on only when no draft model is set."""
+    with open(PROMPTS) as f:
+        data = json.load(f)
+    p = data["prompts"][0]
+    plain = gen(eng, p["ids"], 48, data["eos"])
+    eng.set_draft(CBIN, 4)
+    try:
+        l0, d0 = eng.lookup_counts(), eng.draft_counts()
+        assert gen(eng, p["ids"], 48, data["eos"], prediction=plain) == plain
+        assert eng.lookup_counts() == l0 and eng.draft_counts()[0] > d0[0]
+    finally:
+        eng.set_draft(None, 0)
