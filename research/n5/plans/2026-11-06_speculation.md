@@ -37,3 +37,8 @@ Correction: the GEMVs are 87.8% of the 1.5B token (2,470 + 2,298 + 402 = 5,170 o
 - **G157a (CPU):** score each predictor with R(k) = E[N_k] / (T_verify(k) + T_draft(k) + T_overhead(k)) against the 1.5B's 5.886 ms plain token; break-even E[N_k] > T_spec(k) / 5.886 ms.
 - **G157b:** a controller choosing K (0 included) from match length / frequency, recent acceptance by position, run lengths and the measured T(M); conservative with little history; it adapts from the token stream, not from a request class.
 - **Order:** A18 -> G157a (offline) -> G157b -> only then G158 (trees) / G159 (lookahead).
+
+## Result: G157c (queue 35b, 2026-11-06) [measured]
+- The hybrid through the C ABI: 3B held-out x1.380 at draft K 3 (K 4 x1.292; lookup alone x1.128); 3B development x1.592 (lookup alone x1.601); 1.5B held-out x1.027 (lookup alone x1.098). Every prediction within 5%.
+- Policy: 3B lookup + draft K 3; 1.5B lookup alone. The held-out set is now development data (G157d freezes its priors before a fresh workload).
+- Next: G162 (verifier statistics: max rows, graph / eager passes), G163 (serving), G157d (per-request policy), G157e (low-confidence lookup yields to the draft by expected cost).

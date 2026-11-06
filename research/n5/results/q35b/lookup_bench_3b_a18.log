@@ -1,0 +1,17 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1800 python3 tools/lookup_bench.py /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin research/n5/a18/prompts_a18.json /home/anarchy/Dev/nvidia/research/n5/results/q35b/lookup_bench_3b_a1)
+hwtune: carthage qwen2.5-3b-m0: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model qwen2.5-3b-m0) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '290b471455650c6c', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+carthage: TRI1 fused q/k/v projection (bits / group / format) is enabled but its launcher refused this model/shape; the unfused path runs
+{"name": "code_edit", "plain": 88.7, "-7:0": 147.0, "-7:0:3": 148.3, "-7:0:4": 148.1, "identical": true}
+{"name": "quote", "plain": 88.5, "-7:0": 231.2, "-7:0:3": 193.7, "-7:0:4": 186.9, "identical": true}
+{"name": "json", "plain": 88.8, "-7:0": 221.6, "-7:0:3": 188.0, "-7:0:4": 189.8, "identical": true}
+{"name": "summarise", "plain": 88.5, "-7:0": 109.1, "-7:0:3": 105.3, "-7:0:4": 94.9, "identical": true}
+{"name": "chat", "plain": 89.6, "-7:0": 90.6, "-7:0:3": 93.9, "-7:0:4": 82.9, "identical": true}
+{"name": "tool_call", "plain": 88.4, "-7:0": 107.0, "-7:0:3": 131.5, "-7:0:4": 132.6, "identical": true}
+{"name": "agent_trace", "plain": 88.4, "-7:0": 115.7, "-7:0:3": 98.6, "-7:0:4": 86.8, "identical": true}
+{"name": "code_refactor", "plain": 88.5, "-7:0": 171.7, "-7:0:3": 175.2, "-7:0:4": 187.5, "identical": true}
+{"name": "file_diff", "plain": 88.4, "-7:0": 198.1, "-7:0:3": 191.1, "-7:0:4": 180.0, "identical": true}
+{"name": "json_extract", "plain": 88.7, "-7:0": 157.7, "-7:0:3": 175.9, "-7:0:4": 174.8, "identical": true}
+aggregate plain: 88.8 tok/s x1.0
+aggregate -7:0: 142.1 tok/s x1.6014
+aggregate -7:0:3: 141.3 tok/s x1.592
+aggregate -7:0:4: 134.5 tok/s x1.5151
