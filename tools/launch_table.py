@@ -32,6 +32,7 @@ from token_split import base  # noqa: E402
 END = "argmax_final_kernel"
 STEADY = 0.015  # [stated bound] twice the 1.5B / 3B captures' largest token-span deviation (0.4%), well under the 7% step
 MIN_STEADY = 16  # [stated bound] a slot's median and spread from at least 16 repeats
+STEADY_SHARE = 0.95  # [stated bound] isolated outliers (one in 128 in queue 39's 3B) stay in; a clock state does not
 GEMV = ("qgemv2_kernel", "qgemv2_pair_kernel", "qgemv2_tri_kernel")
 
 
@@ -60,15 +61,15 @@ def tokens(sqlite):
 
 
 def steady_tail(toks):
-    """(first steady token, [span us per token]): the longest run of final tokens within STEADY of the tail's median."""
+    """(first steady token, [span us per token]): the earliest token from which >= STEADY_SHARE of the remaining tokens
+    lie within STEADY of the tail's median (queue 39's 3B: one +2.2% token near the end must not end the tail)."""
     spans = [(t[-1][7] - t[0][6]) / 1e3 for t in toks]
     ref = st.median(spans[-MIN_STEADY:])
-    i = len(spans)
-    while i > 0 and abs(spans[i - 1] / ref - 1) <= STEADY:
-        i -= 1
-    if len(spans) - i < MIN_STEADY:
-        raise ValueError(f"only {len(spans) - i} steady tokens (need {MIN_STEADY}): the clocks never settled")
-    return i, spans
+    ok = [abs(s / ref - 1) <= STEADY for s in spans]
+    for i in range(len(spans) - MIN_STEADY + 1):
+        if ok[i] and sum(ok[i:]) >= STEADY_SHARE * (len(spans) - i):
+            return i, spans
+    raise ValueError(f"no steady tail of >= {MIN_STEADY} tokens: the clocks never settled")
 
 
 def roles(token, layers):

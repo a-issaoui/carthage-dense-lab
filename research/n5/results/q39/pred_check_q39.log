@@ -1,0 +1,9 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| D19 / E61: 0.5b steady decode token span at context 128, a second capture | [calc] queue 38's steady tail 2820.2 us on the same binaries (tools/launch_table.py); the per-slot repeat spread < 2%, so a second capture lands within it unless captures differ run to run | 2820.2 | 2838 us | +0.6% | OK |
+| D19 / E61: 1.5b steady decode token span at context 128, a second capture | [calc] queue 38's steady tail 5840.2 us on the same binaries (tools/launch_table.py); the per-slot repeat spread < 2%, so a second capture lands within it unless captures differ run to run | 5840.2 | 5864 us | +0.4% | OK |
+| D19 / E61: 3b steady decode token span at context 128, a second capture | [calc] queue 38's steady tail 11238.1 us on the same binaries (tools/launch_table.py); the per-slot repeat spread < 2%, so a second capture lands within it unless captures differ run to run | 11238.1 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/profiles/q39/3b_def_128.launches.json') |
+| full suite: failed | merge gate [exact] | 0 | 1 | +100.0% | MODEL BUG |
+| full suite: error | merge gate [exact] | 0 | 0 | +0.0% | OK |
+
+3 / 5 OK, 2 to explain (MODEL BUG or UNMEASURED)

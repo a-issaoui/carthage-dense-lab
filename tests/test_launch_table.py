@@ -54,6 +54,14 @@ def test_steady_tail_drops_the_clock_ramp(tmp_path):
         lt.steady_tail(lt.tokens(str(tmp_path / "d.sqlite")))  # 10 settled tokens < MIN_STEADY
 
 
+def test_an_isolated_outlier_does_not_end_the_tail():
+    """Queue 39's 3B: one +2.2% token 14 from the end; the whole capture is steady."""
+    def tok(us):
+        return [("k", "argmax_final_kernel", 1, 256, 64, 0, 0, int(us * 1e3))]
+    toks = [tok(11250)] * 113 + [tok(11493)] + [tok(11250)] * 14
+    assert lt.steady_tail(toks)[0] == 0
+
+
 def test_a_partial_token_is_refused(tmp_path):
     capture(tmp_path / "e.sqlite", 3)
     db = sqlite3.connect(tmp_path / "e.sqlite")

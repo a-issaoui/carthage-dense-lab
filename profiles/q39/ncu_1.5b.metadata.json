@@ -1,0 +1,77 @@
+{
+  "command": [
+    "ncu",
+    "--force-overwrite",
+    "--profile-from-start",
+    "off",
+    "--graph-profiling",
+    "node",
+    "--replay-mode",
+    "kernel",
+    "--set",
+    "basic",
+    "--import-source",
+    "yes",
+    "--export",
+    "/home/anarchy/Dev/nvidia/profiles/q39/ncu_1.5b",
+    "--section",
+    "WarpStateStats",
+    "--section",
+    "SchedulerStats",
+    "--kernel-name-base",
+    "demangled",
+    "--kernel-name",
+    "regex:qgemv2",
+    "--launch-count",
+    "120",
+    "--metrics",
+    "gpu__time_duration.sum,dram__throughput.avg.pct_of_peak_sustained_elapsed,smsp__warps_active.avg.pct_of_peak_sustained_active,smsp__average_warps_issue_stalled_long_scoreboard_per_issue_active.ratio,smsp__average_warps_issue_stalled_barrier_per_issue_active.ratio,smsp__issue_active.avg.pct_of_peak_sustained_active,launch__grid_size,launch__registers_per_thread",
+    "/home/anarchy/Dev/nvidia/build/carthage-native",
+    "vprof",
+    "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+    "1",
+    "1",
+    "same",
+    "128"
+  ],
+  "context": 128,
+  "cwd": "/home/anarchy/Dev/nvidia",
+  "device_state_before": {
+    "compute_pids": [],
+    "graphics_processes": [
+      {
+        "name": "/usr/bin/gnome-shell",
+        "pid": 5227,
+        "used_mib": 1
+      }
+    ],
+    "memory_used_mib": 3
+  },
+  "environment": {
+    "CARTHAGE_GPU_LOCK_HELD": "3710018"
+  },
+  "executable": "build/carthage-native",
+  "executable_sha256": "ac307f8e028dac7b8f078c71d3a87eb7178e86c92b16c63c3d378d1a205808f5",
+  "host": "localhost.localdomain",
+  "iterations": 1,
+  "kernel_filter": "regex:qgemv2",
+  "launch_count": 120,
+  "launch_skip": 0,
+  "measuring_lock_held": true,
+  "metrics": "gpu__time_duration.sum,dram__throughput.avg.pct_of_peak_sustained_elapsed,smsp__warps_active.avg.pct_of_peak_sustained_active,smsp__average_warps_issue_stalled_long_scoreboard_per_issue_active.ratio,smsp__average_warps_issue_stalled_barrier_per_issue_active.ratio,smsp__issue_active.avg.pct_of_peak_sustained_active,launch__grid_size,launch__registers_per_thread",
+  "mode": "vprof",
+  "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+  "model_sha256": "c47d715f400de097cdd9ca09246b35d9487ae57f9f7482d0f3d6bb89db58e452",
+  "platform": "Linux-6.12.0-211.47.1.el10_2.x86_64-x86_64-with-glibc2.39",
+  "returncode": 0,
+  "rows": 1,
+  "section_set": "basic",
+  "sections": [
+    "WarpStateStats",
+    "SchedulerStats"
+  ],
+  "telemetry_during": null,
+  "timestamp_utc": "2026-11-06T21:22:07.515561+00:00",
+  "tool": "ncu",
+  "tool_version": "NVIDIA (R) Nsight Compute Command Line Profiler\nCopyright (c) 2018-2026 NVIDIA Corporation\nVersion 2026.1.0.0 (build 37166530) (public-release)"
+}

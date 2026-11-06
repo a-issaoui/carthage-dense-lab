@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """N5 D19: the per-launch decode cost model, validated leave-one-model-out on tools/launch_table.py's tables.
 
-  python3 tools/launch_model.py PREFIX:MODEL.cbin [PREFIX:MODEL.cbin ...]   (>= 3: each predicted from the others)
+  python3 tools/launch_model.py [--hold shape] PREFIX:MODEL.cbin [...]   (>= 3: each predicted from the others)
+  --hold shape: a capture is predicted with every model of its architecture left out (quantisation variants too)
 
 Every constant is fitted on the OTHER models' launches and the GPU's SM count (cudaDeviceProp, via the capture's
 device), so a model's prediction never sees its own measurements. Three launch kinds:
@@ -52,7 +53,9 @@ def load(spec):
     ctx = json.loads(Path(prefix + ".split.json").read_text())["context"]
     rows = [dict(cl, model=Path(prefix).name, n=cl["per_token"], us=cl["us_median"],
                  b=cl["weight_bytes_total"] / cl["per_token"], x=size(cl["role"], c, ctx)) for cl in t["classes"]]
-    return {"name": Path(prefix).name, "rows": rows, "span": t["span_us"], "launches": t["launches_per_token"],
+    shape = (c["model_type"], c["layers"], c["hidden"], c["intermediate"], c["heads"], c["kv_heads"], c["head_dim"])
+    return {"name": Path(prefix).name, "cbin": Path(cbin).name, "shape": shape, "rows": rows, "span": t["span_us"],
+            "launches": t["launches_per_token"],
             "gap": t["gap_us"]}
 
 
@@ -95,13 +98,20 @@ def predict(m, f):
     return out
 
 
+HOLD = "cbin"
+
+
 def main(argv: list[str]) -> int:
+    global HOLD
+    if argv[:2] == ["--hold", "shape"]:
+        HOLD, argv = "shape", argv[2:]
     if len(argv) < 3:
         sys.exit(__doc__)
     ms = [load(a) for a in argv]
     worst, errs, report = 0.0, [], {}
     for held in ms:
-        f = fit([m for m in ms if m is not held])
+        # every capture of the held-out model leaves the fit; with --hold shape, every model of the same architecture
+        f = fit([m for m in ms if m[HOLD] != held[HOLD]])
         pr = predict(held, f)
         t0, bw, bsm, dr = f["gemv"]
         print(f"== {held['name']} (constants from the others: t0 {t0:.2f} us, BW {bw:.1f} GB/s, Bsm {bsm:.1f} GB/s, "

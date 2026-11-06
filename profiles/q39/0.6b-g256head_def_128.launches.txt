@@ -1,0 +1,16 @@
+E61: the first 43 tokens excluded (median span 2920 us: the clocks had not settled); 'steady/early' per class below
+85 tokens, 257 launches per token: kernels 2880.1 us + gaps 81.7 us = span 2963.6 us
+role     kernel                                          grid   n  us/token  spread   GB/s steady/early
+gateup   qgemv2_pair_kernel<                               96  28     647.4   1.01%  153.1        1.000
+qkv      qgemv2_tri_kernel<                                80  28     529.5   1.40%  150.8        0.998
+head     qgemv2_kernel<                                  2374   1     439.3   0.12%  182.6        1.000
+down     qgemv2_kernel<                                    32  28     372.5   1.67%  133.0        1.000
+decode_a decode_attention_kv1_quant_kernel<                16  28     299.8   6.18%    0.0        1.189
+o        qgemv2_kernel<                                    32  28     273.2   2.97%  120.9        0.987
+add_rms_ add_rms_norm_quant_ilv_kernel<                     1  56     151.9   1.43%    0.0        1.000
+rope_kv_ rope_kv_norm_kv1_kernel                           24  28      82.7   4.09%    0.0        1.000
+silu_mul silu_mul_quant_kernel<                            12  28      65.1   1.57%    0.0        1.000
+argmax_p argmax_partial_kernel                             64   1      10.1   0.89%    0.0        0.994
+embed_w8 embed_w8_kernel                                    1   1       3.7   2.69%    0.0        0.991
+rms_norm rms_norm_quant_kernel<                             1   1       3.2   1.02%    0.0        0.990
+argmax_f argmax_final_kernel                                1   1       1.9   2.86%    0.0        1.000
