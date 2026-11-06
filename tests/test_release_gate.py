@@ -172,7 +172,24 @@ def test_sanitize_records_a_missing_or_hung_tool_as_not_clean(tmp_path, monkeypa
         raise next(errors)
     monkeypatch.setattr(rg, "run_group", boom)
     res = rg.sanitize(Path("exe"), tmp_path)
-    assert len(res) == 2 * len(rg.SANITIZERS) and all(v.startswith("not run") for v in res.values())
+    assert len(res) == 3 * len(rg.SANITIZERS) and all(v.startswith("not run") for v in res.values())
+
+
+def test_sanitizer_cases_run_with_openmp_unbound(tmp_path, monkeypatch):
+    """N5 E57: a bound process pinned compute-sanitizer's own threads to one core (queue 36c's gate timed out)."""
+    long_window(tmp_path, monkeypatch, 2056)
+    monkeypatch.setenv("OMP_PROC_BIND", "close")
+    envs = []
+
+    def ok(argv, env, timeout):
+        envs.append((argv, env))
+        return rg.subprocess.CompletedProcess(argv, 0, "========= ERROR SUMMARY: 0 errors\n", "")
+    monkeypatch.setattr(rg, "run_group", ok)
+    res = rg.sanitize(Path("exe"), tmp_path)
+    assert len(envs) == 3 * len(rg.SANITIZERS) and all(v == "clean" for v in res.values())
+    assert not any(k in env for _, env in envs for k in ("OMP_PLACES", "OMP_PROC_BIND"))
+    assert all(env["CARTHAGE_DENSE_LIB"].endswith("libcarthage_dense.so") for argv, env in envs
+               if "capi_sanitize_case" in " ".join(argv))
 
 
 def test_run_group_kills_the_sanitizer_target_on_timeout(tmp_path):
@@ -182,6 +199,26 @@ def test_run_group_kills_the_sanitizer_target_on_timeout(tmp_path):
     import time
     time.sleep(3)
     assert not marker.exists()
+
+
+def test_a_stopped_gate_takes_its_sanitizer_run_with_it(tmp_path):
+    """N5 E56: queue 36b's step timeout SIGTERMed the gate; its sanitizer run (its own session) kept the GPU."""
+    import os
+    import subprocess
+    import time
+    pidf = tmp_path / "pid"
+    code = (f"import sys; sys.path.insert(0, {str(ROOT / 'tools')!r}); import release_gate as rg; rg.stop_on_sigterm(); "
+            f"rg.run_group(['bash', '-c', 'echo $$ > {pidf}; exec sleep 300'], None, 600)")
+    gate = subprocess.Popen([sys.executable, "-c", code])
+    for _ in range(300):
+        if pidf.exists() and pidf.read_text().strip():
+            break
+        time.sleep(0.1)
+    target = int(pidf.read_text())
+    gate.terminate()
+    assert gate.wait(30) == 128 + 15
+    with pytest.raises(ProcessLookupError):  # reaped by run_group, not left running
+        os.kill(target, 0)
 
 
 def test_queue_logs_and_reports_do_not_make_a_check_dirty():
