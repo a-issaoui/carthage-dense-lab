@@ -1,0 +1,32 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| release gate r2: checks run | [exact] as queues 23 / 26 (the refactor leaves outputs() unchanged) | 34 | 34 | +0.0% | OK |
+| flags-equal: shipped checks per flag set | [exact] 3 checks x 2 models | 6 | 6 | +0.0% | OK |
+| flags-equal: differing checks | [exact] dispatch.json: TRW1, PAIR_SILUFUSE, HEAD_ARGMAX are byte_identical | 0 | 0 | +0.0% | OK |
+| nsys 1.5b all three: rope_kv_kv1_kernel launches | [exact] the fused kernel replaces it (engine_forward.cu TRW1 / PAIR_SILUFUSE / HEAD_ARGMAX paths) | 0 | 0 | +0.0% | OK |
+| nsys 1.5b all three: silu_mul_quant_kernel launches | [exact] the fused kernel replaces it (engine_forward.cu TRW1 / PAIR_SILUFUSE / HEAD_ARGMAX paths) | 0 | 0 | +0.0% | OK |
+| nsys 1.5b all three: argmax_partial_kernel launches | [exact] the fused kernel replaces it (engine_forward.cu TRW1 / PAIR_SILUFUSE / HEAD_ARGMAX paths) | 0 | 0 | +0.0% | OK |
+| nsys 3b all three: rope_kv_kv1_kernel launches | [exact] the fused kernel replaces it (engine_forward.cu TRW1 / PAIR_SILUFUSE / HEAD_ARGMAX paths) | 0 | 0 | +0.0% | OK |
+| nsys 3b all three: silu_mul_quant_kernel launches | [exact] the fused kernel replaces it (engine_forward.cu TRW1 / PAIR_SILUFUSE / HEAD_ARGMAX paths) | 0 | 0 | +0.0% | OK |
+| nsys 3b all three: argmax_partial_kernel launches | [exact] the fused kernel replaces it (engine_forward.cu TRW1 / PAIR_SILUFUSE / HEAD_ARGMAX paths) | 0 | 0 | +0.0% | OK |
+| nsys 1.5b all three: qgemv2_tri_rope_kernel present | [exact] the replacement kernel ran (Codex q28 #1: an empty map must not pass) | >= 1 | 1 | - | OK |
+| nsys 1.5b all three: qgemv2_pair_silu_quant_kernel present | [exact] the replacement kernel ran (Codex q28 #1: an empty map must not pass) | >= 1 | 1 | - | OK |
+| nsys 1.5b all three: qgemv2_head_argmax_kernel present | [exact] the replacement kernel ran (Codex q28 #1: an empty map must not pass) | >= 1 | 1 | - | OK |
+| nsys 3b all three: qgemv2_tri_rope_kernel present | [exact] the replacement kernel ran (Codex q28 #1: an empty map must not pass) | >= 1 | 1 | - | OK |
+| nsys 3b all three: qgemv2_pair_silu_quant_kernel present | [exact] the replacement kernel ran (Codex q28 #1: an empty map must not pass) | >= 1 | 1 | - | OK |
+| nsys 3b all three: qgemv2_head_argmax_kernel present | [exact] the replacement kernel ran (Codex q28 #1: an empty map must not pass) | >= 1 | 1 | - | OK |
+| ncu 1.5b tri kernel (plain): busiest SM / mean SM active | [hypothesis] A17 H-imbalance: round-robin placement, time proportional to bytes: 4 / 2.57 = 1.56; H-fixed (uniform): ~1.0; bound = the midpoint (H25 rule) | >= 1.28 | 1.031 | - | MODEL BUG |
+| ncu 1.5b tri kernel: plain - TRW1 imbalance | [hypothesis] Codex q28 #2: under H-imbalance TRW1's RoPE / KV epilogue adds work to the Q / K blocks only, which lowers the V-heavy SMs' excess, so the plain kernel is the more imbalanced (difference >= 0); under H-fixed both are ~1.0 and the difference ~0 | >= 0 | -0.01764 | - | MODEL BUG |
+| decodebench 128 1.5b: trw1 / default (paired median) | [calc] queue 27's 1.5B map: kernel removed + its graph nodes x 0.46 us, over 5.86 ms (queue 26, positions 129-384, E49): upper 82 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001) | 1-1.0142 | 1.004 | +0.0% | OK |
+| decodebench 128 1.5b: pair / default (paired median) | [calc] queue 27's 1.5B map: kernel removed + its graph nodes x 0.46 us, over 5.86 ms (queue 26, positions 129-384, E49): upper 86 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001) | 1-1.0149 | 0.9891 | -1.1% | MODEL BUG |
+| decodebench 128 1.5b: head / default (paired median) | [calc] queue 27's 1.5B map: kernel removed + its graph nodes x 0.46 us, over 5.86 ms (queue 26, positions 129-384, E49): upper 13 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001) | 1-1.0022 | 1.001 | +0.0% | OK |
+| decodebench 128 1.5b: all / default (paired median) | [calc] queue 27's 1.5B map: kernel removed + its graph nodes x 0.46 us, over 5.86 ms (queue 26, positions 129-384, E49): upper 181 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001) | 1-1.0318 | 0.9948 | -0.5% | MODEL BUG |
+| decodebench 128 3b: trw1 / default (paired median) | [estimate] the 1.5B map scaled to the 3B (36 layers; RoPE x 16 / 12 heads, SiLU x 11008 / 8960) + nodes x 0.46 us, over 11.23 ms (queue 26, positions 129-384): upper 135 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001) | 1-1.0121 | 1.004 | +0.0% | OK |
+| decodebench 128 3b: pair / default (paired median) | [estimate] the 1.5B map scaled to the 3B (36 layers; RoPE x 16 / 12 heads, SiLU x 11008 / 8960) + nodes x 0.46 us, over 11.23 ms (queue 26, positions 129-384): upper 132 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001) | 1-1.0119 | 0.9929 | -0.7% | MODEL BUG |
+| decodebench 128 3b: head / default (paired median) | [estimate] the 1.5B map scaled to the 3B (36 layers; RoPE x 16 / 12 heads, SiLU x 11008 / 8960) + nodes x 0.46 us, over 11.23 ms (queue 26, positions 129-384): upper 13 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001) | 1-1.0012 | 1 | +0.0% | OK |
+| decodebench 128 3b: all / default (paired median) | [estimate] the 1.5B map scaled to the 3B (36 layers; RoPE x 16 / 12 heads, SiLU x 11008 / 8960) + nodes x 0.46 us, over 11.23 ms (queue 26, positions 129-384): upper 280 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001) | 1-1.0256 | 0.999 | -0.1% | MODEL BUG |
+| E40 / E44: models pinned in the report | [exact] two models | 2 | 2 | +0.0% | OK |
+| full suite: failed | merge gate [exact] | 0 | - | - | UNMEASURED (no match for "'failed': (\\d+)") |
+| full suite: error | merge gate [exact] | 0 | - | - | UNMEASURED (no match for "'error': (\\d+)") |
+
+20 / 28 OK, 8 to explain (MODEL BUG or UNMEASURED)

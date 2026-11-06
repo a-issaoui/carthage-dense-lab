@@ -1,0 +1,158 @@
+[
+ {
+  "key": "lookup 1.5b: runs identical to plain greedy",
+  "unit": "prompts",
+  "source": "[exact] S6's exactness contract (speculative == plain greedy), on Qwen2.5 for the first time",
+  "predicted": 10,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q29/lookup_1.5b.log",
+   "re": "\"identical\": (\\d+)"
+  }
+ },
+ {
+  "key": "lookup 3b: runs identical to plain greedy",
+  "unit": "prompts",
+  "source": "[exact] S6's exactness contract (speculative == plain greedy), on Qwen2.5 for the first time",
+  "predicted": 10,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q29/lookup_3b.log",
+   "re": "\"identical\": (\\d+)"
+  }
+ },
+ {
+  "key": "vprof 1.5b: T(M = 1) ms (verify pass, context 128)",
+  "unit": "ms",
+  "source": "[calc] T(1) = the measured decode token (5.886 ms: q27 1.5B / q26 3B, positions >= 129) + (M - 1) x one row's DP4A work (1.54e+09 MAC / 6.38e12 MAC/s = 0.241 ms): the weights read once per pass (bandwidth-bound); tol = the 15% rule",
+  "predicted": 5.886,
+  "tol": 0.15,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q29/vprof_1.5b_m1.log",
+   "re": "\"ms\": ([\\d.]+)"
+  }
+ },
+ {
+  "key": "vprof 1.5b: T(M = 2) ms (verify pass, context 128)",
+  "unit": "ms",
+  "source": "[calc] T(1) = the measured decode token (5.886 ms: q27 1.5B / q26 3B, positions >= 129) + (M - 1) x one row's DP4A work (1.54e+09 MAC / 6.38e12 MAC/s = 0.241 ms): the weights read once per pass (bandwidth-bound); tol = the 15% rule",
+  "predicted": 6.127,
+  "tol": 0.15,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q29/vprof_1.5b_m2.log",
+   "re": "\"ms\": ([\\d.]+)"
+  }
+ },
+ {
+  "key": "vprof 1.5b: T(M = 4) ms (verify pass, context 128)",
+  "unit": "ms",
+  "source": "[calc] T(1) = the measured decode token (5.886 ms: q27 1.5B / q26 3B, positions >= 129) + (M - 1) x one row's DP4A work (1.54e+09 MAC / 6.38e12 MAC/s = 0.241 ms): the weights read once per pass (bandwidth-bound); tol = the 15% rule",
+  "predicted": 6.61,
+  "tol": 0.15,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q29/vprof_1.5b_m4.log",
+   "re": "\"ms\": ([\\d.]+)"
+  }
+ },
+ {
+  "key": "vprof 1.5b: T(M = 8) ms (verify pass, context 128)",
+  "unit": "ms",
+  "source": "[calc] T(1) = the measured decode token (5.886 ms: q27 1.5B / q26 3B, positions >= 129) + (M - 1) x one row's DP4A work (1.54e+09 MAC / 6.38e12 MAC/s = 0.241 ms): the weights read once per pass (bandwidth-bound); tol = the 15% rule",
+  "predicted": 7.576,
+  "tol": 0.15,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q29/vprof_1.5b_m8.log",
+   "re": "\"ms\": ([\\d.]+)"
+  }
+ },
+ {
+  "key": "vprof 1.5b: T(M = 9) ms (verify pass, context 128)",
+  "unit": "ms",
+  "source": "[calc] T(1) = the measured decode token (5.886 ms: q27 1.5B / q26 3B, positions >= 129) + (M - 1) x one row's DP4A work (1.54e+09 MAC / 6.38e12 MAC/s = 0.241 ms): the weights read once per pass (bandwidth-bound); tol = the 15% rule",
+  "predicted": 7.817,
+  "tol": 0.15,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q29/vprof_1.5b_m9.log",
+   "re": "\"ms\": ([\\d.]+)"
+  }
+ },
+ {
+  "key": "vprof 3b: T(M = 1) ms (verify pass, context 128)",
+  "unit": "ms",
+  "source": "[calc] T(1) = the measured decode token (11.234 ms: q27 1.5B / q26 3B, positions >= 129) + (M - 1) x one row's DP4A work (3.09e+09 MAC / 6.38e12 MAC/s = 0.484 ms): the weights read once per pass (bandwidth-bound); tol = the 15% rule",
+  "predicted": 11.234,
+  "tol": 0.15,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q29/vprof_3b_m1.log",
+   "re": "\"ms\": ([\\d.]+)"
+  }
+ },
+ {
+  "key": "vprof 3b: T(M = 2) ms (verify pass, context 128)",
+  "unit": "ms",
+  "source": "[calc] T(1) = the measured decode token (11.234 ms: q27 1.5B / q26 3B, positions >= 129) + (M - 1) x one row's DP4A work (3.09e+09 MAC / 6.38e12 MAC/s = 0.484 ms): the weights read once per pass (bandwidth-bound); tol = the 15% rule",
+  "predicted": 11.718,
+  "tol": 0.15,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q29/vprof_3b_m2.log",
+   "re": "\"ms\": ([\\d.]+)"
+  }
+ },
+ {
+  "key": "vprof 3b: T(M = 4) ms (verify pass, context 128)",
+  "unit": "ms",
+  "source": "[calc] T(1) = the measured decode token (11.234 ms: q27 1.5B / q26 3B, positions >= 129) + (M - 1) x one row's DP4A work (3.09e+09 MAC / 6.38e12 MAC/s = 0.484 ms): the weights read once per pass (bandwidth-bound); tol = the 15% rule",
+  "predicted": 12.687,
+  "tol": 0.15,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q29/vprof_3b_m4.log",
+   "re": "\"ms\": ([\\d.]+)"
+  }
+ },
+ {
+  "key": "vprof 3b: T(M = 8) ms (verify pass, context 128)",
+  "unit": "ms",
+  "source": "[calc] T(1) = the measured decode token (11.234 ms: q27 1.5B / q26 3B, positions >= 129) + (M - 1) x one row's DP4A work (3.09e+09 MAC / 6.38e12 MAC/s = 0.484 ms): the weights read once per pass (bandwidth-bound); tol = the 15% rule",
+  "predicted": 14.624,
+  "tol": 0.15,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q29/vprof_3b_m8.log",
+   "re": "\"ms\": ([\\d.]+)"
+  }
+ },
+ {
+  "key": "vprof 3b: T(M = 9) ms (verify pass, context 128)",
+  "unit": "ms",
+  "source": "[calc] T(1) = the measured decode token (11.234 ms: q27 1.5B / q26 3B, positions >= 129) + (M - 1) x one row's DP4A work (3.09e+09 MAC / 6.38e12 MAC/s = 0.484 ms): the weights read once per pass (bandwidth-bound); tol = the 15% rule",
+  "predicted": 15.109,
+  "tol": 0.15,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q29/vprof_3b_m9.log",
+   "re": "\"ms\": ([\\d.]+)"
+  }
+ },
+ {
+  "key": "vprof 0.5b draft: T(1) ms",
+  "unit": "ms",
+  "source": "[calc] streamed bytes ~208 MB (the 344 MB file minus its 136 MB W8 embedding table, read one row per token) at the 1.5B's measured effective 142 GB/s (834 MB / 5.886 ms); tol 15%",
+  "predicted": 1.46,
+  "tol": 0.15,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q29/vprof_0.5b_m1.log",
+   "re": "\"ms\": ([\\d.]+)"
+  }
+ }
+]

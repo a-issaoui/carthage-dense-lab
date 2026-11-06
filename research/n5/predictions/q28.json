@@ -1,0 +1,356 @@
+[
+ {
+  "key": "release gate r2: checks run",
+  "unit": "",
+  "source": "[exact] as queues 23 / 26 (the refactor leaves outputs() unchanged)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/release_gate.log",
+   "re": "\"checks\": (\\d+)"
+  },
+  "predicted": 34,
+  "tol": 0.0
+ },
+ {
+  "key": "flags-equal: shipped checks per flag set",
+  "unit": "",
+  "source": "[exact] 3 checks x 2 models",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/flags_equal.log",
+   "re": "\"checks\": (\\d+)"
+  },
+  "predicted": 6,
+  "tol": 0.0
+ },
+ {
+  "key": "flags-equal: differing checks",
+  "unit": "",
+  "source": "[exact] dispatch.json: TRW1, PAIR_SILUFUSE, HEAD_ARGMAX are byte_identical",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/flags_equal.log",
+   "re": "differing checks: (\\d+)"
+  },
+  "predicted": 0,
+  "tol": 0.0
+ },
+ {
+  "key": "nsys 1.5b all three: rope_kv_kv1_kernel launches",
+  "unit": "",
+  "source": "[exact] the fused kernel replaces it (engine_forward.cu TRW1 / PAIR_SILUFUSE / HEAD_ARGMAX paths)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/absent_1.5b_rope_kv_kv1_kernel.log",
+   "re": "^(\\d+)"
+  },
+  "predicted": 0,
+  "tol": 0.0
+ },
+ {
+  "key": "nsys 1.5b all three: silu_mul_quant_kernel launches",
+  "unit": "",
+  "source": "[exact] the fused kernel replaces it (engine_forward.cu TRW1 / PAIR_SILUFUSE / HEAD_ARGMAX paths)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/absent_1.5b_silu_mul_quant_kernel.log",
+   "re": "^(\\d+)"
+  },
+  "predicted": 0,
+  "tol": 0.0
+ },
+ {
+  "key": "nsys 1.5b all three: argmax_partial_kernel launches",
+  "unit": "",
+  "source": "[exact] the fused kernel replaces it (engine_forward.cu TRW1 / PAIR_SILUFUSE / HEAD_ARGMAX paths)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/absent_1.5b_argmax_partial_kernel.log",
+   "re": "^(\\d+)"
+  },
+  "predicted": 0,
+  "tol": 0.0
+ },
+ {
+  "key": "nsys 3b all three: rope_kv_kv1_kernel launches",
+  "unit": "",
+  "source": "[exact] the fused kernel replaces it (engine_forward.cu TRW1 / PAIR_SILUFUSE / HEAD_ARGMAX paths)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/absent_3b_rope_kv_kv1_kernel.log",
+   "re": "^(\\d+)"
+  },
+  "predicted": 0,
+  "tol": 0.0
+ },
+ {
+  "key": "nsys 3b all three: silu_mul_quant_kernel launches",
+  "unit": "",
+  "source": "[exact] the fused kernel replaces it (engine_forward.cu TRW1 / PAIR_SILUFUSE / HEAD_ARGMAX paths)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/absent_3b_silu_mul_quant_kernel.log",
+   "re": "^(\\d+)"
+  },
+  "predicted": 0,
+  "tol": 0.0
+ },
+ {
+  "key": "nsys 3b all three: argmax_partial_kernel launches",
+  "unit": "",
+  "source": "[exact] the fused kernel replaces it (engine_forward.cu TRW1 / PAIR_SILUFUSE / HEAD_ARGMAX paths)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/absent_3b_argmax_partial_kernel.log",
+   "re": "^(\\d+)"
+  },
+  "predicted": 0,
+  "tol": 0.0
+ },
+ {
+  "key": "nsys 1.5b all three: qgemv2_tri_rope_kernel present",
+  "unit": "",
+  "source": "[exact] the replacement kernel ran (Codex q28 #1: an empty map must not pass)",
+  "bound": ">= 1",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/present_1.5b_qgemv2_tri_rope_kernel.log",
+   "re": "^(\\d+)"
+  }
+ },
+ {
+  "key": "nsys 1.5b all three: qgemv2_pair_silu_quant_kernel present",
+  "unit": "",
+  "source": "[exact] the replacement kernel ran (Codex q28 #1: an empty map must not pass)",
+  "bound": ">= 1",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/present_1.5b_qgemv2_pair_silu_quant_kernel.log",
+   "re": "^(\\d+)"
+  }
+ },
+ {
+  "key": "nsys 1.5b all three: qgemv2_head_argmax_kernel present",
+  "unit": "",
+  "source": "[exact] the replacement kernel ran (Codex q28 #1: an empty map must not pass)",
+  "bound": ">= 1",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/present_1.5b_qgemv2_head_argmax_kernel.log",
+   "re": "^(\\d+)"
+  }
+ },
+ {
+  "key": "nsys 3b all three: qgemv2_tri_rope_kernel present",
+  "unit": "",
+  "source": "[exact] the replacement kernel ran (Codex q28 #1: an empty map must not pass)",
+  "bound": ">= 1",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/present_3b_qgemv2_tri_rope_kernel.log",
+   "re": "^(\\d+)"
+  }
+ },
+ {
+  "key": "nsys 3b all three: qgemv2_pair_silu_quant_kernel present",
+  "unit": "",
+  "source": "[exact] the replacement kernel ran (Codex q28 #1: an empty map must not pass)",
+  "bound": ">= 1",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/present_3b_qgemv2_pair_silu_quant_kernel.log",
+   "re": "^(\\d+)"
+  }
+ },
+ {
+  "key": "nsys 3b all three: qgemv2_head_argmax_kernel present",
+  "unit": "",
+  "source": "[exact] the replacement kernel ran (Codex q28 #1: an empty map must not pass)",
+  "bound": ">= 1",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/present_3b_qgemv2_head_argmax_kernel.log",
+   "re": "^(\\d+)"
+  }
+ },
+ {
+  "key": "ncu 1.5b tri kernel (plain): busiest SM / mean SM active",
+  "unit": "",
+  "source": "[hypothesis] A17 H-imbalance: round-robin placement, time proportional to bytes: 4 / 2.57 = 1.56; H-fixed (uniform): ~1.0; bound = the midpoint (H25 rule)",
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q28/tri_plain.json",
+   "key": "tri.imbalance"
+  },
+  "bound": ">= 1.28"
+ },
+ {
+  "key": "ncu 1.5b tri kernel: plain - TRW1 imbalance",
+  "unit": "",
+  "source": "[hypothesis] Codex q28 #2: under H-imbalance TRW1's RoPE / KV epilogue adds work to the Q / K blocks only, which lowers the V-heavy SMs' excess, so the plain kernel is the more imbalanced (difference >= 0); under H-fixed both are ~1.0 and the difference ~0",
+  "bound": ">= 0",
+  "measure": {
+   "kind": "json_diff",
+   "file": "research/n5/results/q28/tri_plain.json",
+   "key": "tri.imbalance",
+   "file2": "research/n5/results/q28/tri_trw1.json",
+   "key2": "tri.imbalance"
+  }
+ },
+ {
+  "key": "decodebench 128 1.5b: trw1 / default (paired median)",
+  "unit": "",
+  "source": "[calc] queue 27's 1.5B map: kernel removed + its graph nodes x 0.46 us, over 5.86 ms (queue 26, positions 129-384, E49): upper 82 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/decodebench_128.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin trw1/def: x([\\d.]+)"
+  },
+  "predicted": [
+   1.0,
+   1.0142
+  ],
+  "tol": 0.001
+ },
+ {
+  "key": "decodebench 128 1.5b: pair / default (paired median)",
+  "unit": "",
+  "source": "[calc] queue 27's 1.5B map: kernel removed + its graph nodes x 0.46 us, over 5.86 ms (queue 26, positions 129-384, E49): upper 86 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/decodebench_128.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin pair/def: x([\\d.]+)"
+  },
+  "predicted": [
+   1.0,
+   1.0149
+  ],
+  "tol": 0.001
+ },
+ {
+  "key": "decodebench 128 1.5b: head / default (paired median)",
+  "unit": "",
+  "source": "[calc] queue 27's 1.5B map: kernel removed + its graph nodes x 0.46 us, over 5.86 ms (queue 26, positions 129-384, E49): upper 13 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/decodebench_128.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin head/def: x([\\d.]+)"
+  },
+  "predicted": [
+   1.0,
+   1.0022
+  ],
+  "tol": 0.001
+ },
+ {
+  "key": "decodebench 128 1.5b: all / default (paired median)",
+  "unit": "",
+  "source": "[calc] queue 27's 1.5B map: kernel removed + its graph nodes x 0.46 us, over 5.86 ms (queue 26, positions 129-384, E49): upper 181 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/decodebench_128.log",
+   "re": "paired \\S*qwen2\\.5-1\\.5b-m0\\.cbin all/def: x([\\d.]+)"
+  },
+  "predicted": [
+   1.0,
+   1.0318
+  ],
+  "tol": 0.001
+ },
+ {
+  "key": "decodebench 128 3b: trw1 / default (paired median)",
+  "unit": "",
+  "source": "[estimate] the 1.5B map scaled to the 3B (36 layers; RoPE x 16 / 12 heads, SiLU x 11008 / 8960) + nodes x 0.46 us, over 11.23 ms (queue 26, positions 129-384): upper 135 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/decodebench_128.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin trw1/def: x([\\d.]+)"
+  },
+  "predicted": [
+   1.0,
+   1.0121
+  ],
+  "tol": 0.001
+ },
+ {
+  "key": "decodebench 128 3b: pair / default (paired median)",
+  "unit": "",
+  "source": "[estimate] the 1.5B map scaled to the 3B (36 layers; RoPE x 16 / 12 heads, SiLU x 11008 / 8960) + nodes x 0.46 us, over 11.23 ms (queue 26, positions 129-384): upper 132 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/decodebench_128.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin pair/def: x([\\d.]+)"
+  },
+  "predicted": [
+   1.0,
+   1.0119
+  ],
+  "tol": 0.001
+ },
+ {
+  "key": "decodebench 128 3b: head / default (paired median)",
+  "unit": "",
+  "source": "[estimate] the 1.5B map scaled to the 3B (36 layers; RoPE x 16 / 12 heads, SiLU x 11008 / 8960) + nodes x 0.46 us, over 11.23 ms (queue 26, positions 129-384): upper 13 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/decodebench_128.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin head/def: x([\\d.]+)"
+  },
+  "predicted": [
+   1.0,
+   1.0012
+  ],
+  "tol": 0.001
+ },
+ {
+  "key": "decodebench 128 3b: all / default (paired median)",
+  "unit": "",
+  "source": "[estimate] the 1.5B map scaled to the 3B (36 layers; RoPE x 16 / 12 heads, SiLU x 11008 / 8960) + nodes x 0.46 us, over 11.23 ms (queue 26, positions 129-384): upper 280 us; lower 1.000 (a byte_identical fusion that removes launches is not slower) [hypothesis]; tol = the paired CI width measured in queue 26 (~0.001)",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/decodebench_128.log",
+   "re": "paired \\S*qwen2\\.5-3b-m0\\.cbin all/def: x([\\d.]+)"
+  },
+  "predicted": [
+   1.0,
+   1.0256
+  ],
+  "tol": 0.001
+ },
+ {
+  "key": "E40 / E44: models pinned in the report",
+  "unit": "",
+  "source": "[exact] two models",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/meta_check.log",
+   "re": "^OK: (\\d+) model"
+  },
+  "predicted": 2,
+  "tol": 0.0
+ },
+ {
+  "key": "full suite: failed",
+  "unit": "",
+  "source": "merge gate [exact]",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/suite.log",
+   "re": "'failed': (\\d+)"
+  },
+  "predicted": 0,
+  "tol": 0.0
+ },
+ {
+  "key": "full suite: error",
+  "unit": "",
+  "source": "merge gate [exact]",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q28/suite.log",
+   "re": "'error': (\\d+)"
+  },
+  "predicted": 0,
+  "tol": 0.0
+ }
+]

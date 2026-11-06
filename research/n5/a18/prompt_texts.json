@@ -1,0 +1,25 @@
+{
+ "_doc": "N5 A18: agent-like workloads for the speculation study (FIXES A18 / G157), beside S6's five SP1 tasks (reports/imported/gpu-deea3db/sp1/prompts_qwen25.json). Each is a user turn; tools/spec_streams.py prompts wraps it in SP1's chat format (a bare user turn, no system turn), so the ten prompts share one format.",
+ "prompts": [
+  {
+   "name": "tool_call",
+   "text": "You can call tools by answering with JSON only, in the form {\"tool\": NAME, \"arguments\": {...}}. Available tools:\n- get_weather(city: string, unit: \"celsius\" | \"fahrenheit\")\n- search_flights(origin: string, destination: string, date: string, passengers: integer)\n- book_hotel(city: string, check_in: string, check_out: string, guests: integer)\n\nThe user wants: the weather in Tunis in celsius, flights from Tunis to Paris on 2026-12-01 for 2 passengers, and a hotel in Paris from 2026-12-01 to 2026-12-05 for 2 guests. Answer with one JSON tool call per line, in that order."
+  },
+  {
+   "name": "agent_trace",
+   "text": "Continue this agent trace with the next three steps in exactly the same format.\n\nThought: I need the number of open issues in the repository.\nAction: run_shell\nAction Input: gh issue list --state open --json number | jq length\nObservation: 42\nThought: Now I need the number of closed issues.\nAction: run_shell\nAction Input: gh issue list --state closed --json number | jq length\nObservation: 118\nThought: Now I need the number of open pull requests.\nAction: run_shell\nAction Input: gh pr list --state open --json number | jq length\nObservation: 7\n"
+  },
+  {
+   "name": "code_refactor",
+   "text": "Rewrite this Python function with the variable names changed to descriptive ones. Keep everything else, including the comments, exactly the same.\n\ndef f(a, b, c):\n    # merge two sorted lists a and b, keeping at most c items\n    i = 0\n    j = 0\n    r = []\n    while i < len(a) and j < len(b) and len(r) < c:\n        if a[i] <= b[j]:\n            r.append(a[i])\n            i += 1\n        else:\n            r.append(b[j])\n            j += 1\n    while i < len(a) and len(r) < c:\n        r.append(a[i])\n        i += 1\n    while j < len(b) and len(r) < c:\n        r.append(b[j])\n        j += 1\n    return r\n"
+  },
+  {
+   "name": "file_diff",
+   "text": "Here is a file:\n\n```python\nimport os\n\nCONFIG_PATH = os.path.expanduser(\"~/.app/config.toml\")\nDEFAULT_TIMEOUT = 30\n\n\ndef load_config(path=CONFIG_PATH):\n    with open(path) as f:\n        return f.read()\n\n\ndef connect(host, port, timeout=DEFAULT_TIMEOUT):\n    return (host, port, timeout)\n```\n\nChange DEFAULT_TIMEOUT to 60 and make load_config return an empty string when the file does not exist. Answer with the complete updated file only."
+  },
+  {
+   "name": "json_extract",
+   "text": "Extract every log entry below into a JSON array of objects with the keys \"time\", \"level\", \"service\" and \"message\". Answer with the JSON only.\n\n2026-11-06 10:00:01 INFO auth user login succeeded for id=1001\n2026-11-06 10:00:04 WARN billing invoice 77 is overdue by 3 days\n2026-11-06 10:00:09 ERROR storage disk /dev/sdb1 is 97% full\n2026-11-06 10:00:15 INFO auth user logout for id=1001\n2026-11-06 10:00:21 INFO billing invoice 78 paid\n2026-11-06 10:00:30 ERROR auth too many failed logins for id=1002\n"
+  }
+ ]
+}

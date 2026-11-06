@@ -1,0 +1,67 @@
+{
+  "command": [
+    "ncu",
+    "--force-overwrite",
+    "--profile-from-start",
+    "off",
+    "--graph-profiling",
+    "node",
+    "--replay-mode",
+    "kernel",
+    "--set",
+    "basic",
+    "--import-source",
+    "yes",
+    "--export",
+    "/home/anarchy/Dev/nvidia/profiles/q28/ncu_tri_plain",
+    "--kernel-name-base",
+    "demangled",
+    "--kernel-name",
+    "regex:qgemv2_tri",
+    "--launch-count",
+    "28",
+    "--metrics",
+    "gpu__time_duration.sum,gpc__cycles_elapsed.max,sm__cycles_active.max,sm__cycles_active.avg,sm__ctas_launched.sum",
+    "/home/anarchy/Dev/nvidia/build/carthage-native",
+    "decodeprof",
+    "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+    "128",
+    "4"
+  ],
+  "context": 128,
+  "cwd": "/home/anarchy/Dev/nvidia",
+  "device_state_before": {
+    "compute_pids": [],
+    "graphics_processes": [
+      {
+        "name": "/usr/bin/gnome-shell",
+        "pid": 5227,
+        "used_mib": 1
+      }
+    ],
+    "memory_used_mib": 3
+  },
+  "environment": {
+    "CARTHAGE_GPU_LOCK_HELD": "2610743"
+  },
+  "executable": "build/carthage-native",
+  "executable_sha256": "c028bf16b278ea9e165ff72e937625d22339b00729ffa2d7fc008eff881f6bf4",
+  "host": "localhost.localdomain",
+  "iterations": 4,
+  "kernel_filter": "regex:qgemv2_tri",
+  "launch_count": 28,
+  "launch_skip": 0,
+  "measuring_lock_held": true,
+  "metrics": "gpu__time_duration.sum,gpc__cycles_elapsed.max,sm__cycles_active.max,sm__cycles_active.avg,sm__ctas_launched.sum",
+  "mode": "decodeprof",
+  "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+  "model_sha256": "c47d715f400de097cdd9ca09246b35d9487ae57f9f7482d0f3d6bb89db58e452",
+  "platform": "Linux-6.12.0-211.47.1.el10_2.x86_64-x86_64-with-glibc2.39",
+  "returncode": 0,
+  "rows": 1,
+  "section_set": "basic",
+  "sections": [],
+  "timestamp_utc": "2026-11-05T23:37:03.076435+00:00",
+  "tool": "ncu",
+  "tool_version": "NVIDIA (R) Nsight Compute Command Line Profiler\nCopyright (c) 2018-2026 NVIDIA Corporation\nVersion 2026.1.0.0 (build 37166530) (public-release)"
+}
