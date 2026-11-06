@@ -1,0 +1,14 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1800 python3 tools/lookup_bench.py /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin research/n5/a18/prompts_a18.json /home/anarchy/Dev/nvidia/research/n5/results/q31/lookup_bench_1.5b)
+hwtune: carthage qwen2.5-1.5b-m0: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model qwen2.5-1.5b-m0) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '290b471455650c6c', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+{"name": "code_edit", "plain": 170.2, "-7:0": 711.4, "identical": true}
+{"name": "quote", "plain": 169.5, "-7:0": 741.1, "identical": true}
+{"name": "json", "plain": 168.8, "-7:0": 391.4, "identical": true}
+{"name": "summarise", "plain": 169.6, "-7:0": 423.3, "identical": true}
+{"name": "chat", "plain": 172.7, "-7:0": 181.0, "identical": true}
+{"name": "tool_call", "plain": 169.8, "-7:0": 199.6, "identical": true}
+{"name": "agent_trace", "plain": 170.6, "-7:0": 565.3, "identical": true}
+{"name": "code_refactor", "plain": 169.6, "-7:0": 567.7, "identical": true}
+{"name": "file_diff", "plain": 170.4, "-7:0": 307.5, "identical": true}
+{"name": "json_extract", "plain": 169.2, "-7:0": 315.0, "identical": true}
+aggregate plain: 170.1 tok/s x1.0
+aggregate -7:0: 346.6 tok/s x2.0375

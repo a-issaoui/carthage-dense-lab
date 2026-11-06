@@ -1,0 +1,13 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| A19 1.5b: DRAM bytes per verify pass, M = 1 | [calc] the weights streamed per token (~834 MB: the 1.12 GB file minus the 0.233 GB W8 embedding table read one row per token) + the KV / activations (small at context 128); tol 15% | 8.34e+08 | 8.855e+08 bytes | +6.2% | OK |
+| A19 1.5b: DRAM bytes per verify pass, M = 8 (Case A vs B) | [hypothesis] Case B (the multi-row GEMVs reuse each weight tile for all rows): ~1 x the M = 1 bytes; Case A (rows reread the weights): up to 8 x; bound = the midpoint 4.5 x 834 MB (H25 rule); my expectation is Case B (qgemv2 keeps the rows in one block) | <= 3753000000 | - | - | UNMEASURED ([Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/research/n5/results/q31/a19_m8.json') |
+| specfixed 3b K = 2: draft ms per pass | [calc] queue 30's fit of the 0.5B draft's cost on the 1.5B (2.61 ms per drafted token + 2.77 ms catch-up per pass; the draft does not depend on the target's size); tol 15% | 7.99 | 7.542 ms | -5.6% | OK |
+| specfixed 3b K = 4: draft ms per pass | [calc] queue 30's fit of the 0.5B draft's cost on the 1.5B (2.61 ms per drafted token + 2.77 ms catch-up per pass; the draft does not depend on the target's size); tol 15% | 13.21 | 12.62 ms | -4.5% | OK |
+| specfixed 3b K = 6: draft ms per pass | [calc] queue 30's fit of the 0.5B draft's cost on the 1.5B (2.61 ms per drafted token + 2.77 ms catch-up per pass; the draft does not depend on the target's size); tol 15% | 18.43 | 17.93 ms | -2.7% | OK |
+| lookup_bench 1.5b -7:0: aggregate speedup, 3 timed runs | [measured] queue 30's single timed run (2.0585x); tol 2% (S6's CLI repeats within 0.02x) | 2.0585 | 2.038 x | -1.0% | OK |
+| lookup_bench 3b -7:0: aggregate speedup, 3 timed runs | [measured] queue 30's single timed run (1.6038x); tol 2% (S6's CLI repeats within 0.02x) | 1.6038 | 1.601 x | -0.2% | OK |
+| full suite: failed | merge gate [exact] | 0 | 0 | +0.0% | OK |
+| full suite: error | merge gate [exact] | 0 | 0 | +0.0% | OK |
+
+8 / 9 OK, 1 to explain (MODEL BUG or UNMEASURED)
