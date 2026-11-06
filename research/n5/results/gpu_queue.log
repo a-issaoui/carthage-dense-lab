@@ -1427,3 +1427,19 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
 == 2026-11-06 03:20:47 predicted vs measured: queue 33 | git 3cb7577 1 tracked changes | load 1.07 1.04 1.16 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
    rc=0 2 / 2 OK
 == 2026-11-06 03:20:48 queue 33 done (rc 0) | git 3cb7577 1 tracked changes | load 1.07 1.04 1.16 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+== 2026-11-06 03:24:10 preflight | git 00be805 0 tracked changes | load 1.31 0.97 1.09 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   preflight OK: clean tree at 00be805, queue_lint clean, shared lock, models pinned (qwen2.5-1.5b-m0 qwen2.5-3b-m0 qwen2.5-0.5b-rtn-w4g64), 5 stamps match, kernels: r2, GPU idle
+== 2026-11-06 03:24:46 draftspec 3b a18 kmax 7 lookup on | git 00be805 1 tracked changes | load 1.17 0.97 1.09 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"plain_tok_s": 89.4, "spec_tok_s": 145.6, "speedup": 1.63, "identical": 10, "prompts": 10}
+   {"plain_tok_s": 89.4, "spec_tok_s": 145.6, "speedup": 1.63, "identical": 10, "prompts": 10}
+== 2026-11-06 03:25:24 draftspec 3b heldout kmax 7 lookup on | git 00be805 1 tracked changes | load 1.08 0.98 1.08 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"plain_tok_s": 89.8, "spec_tok_s": 124.9, "speedup": 1.39, "identical": 10, "prompts": 10}
+   {"plain_tok_s": 89.8, "spec_tok_s": 124.9, "speedup": 1.39, "identical": 10, "prompts": 10}
+== 2026-11-06 03:26:00 draftspec 1.5b heldout kmax 7 lookup on | git 00be805 1 tracked changes | load 1.05 0.98 1.08 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=0 {"plain_tok_s": 173.1, "spec_tok_s": 175.4, "speedup": 1.01, "identical": 10, "prompts": 10}
+   {"plain_tok_s": 173.1, "spec_tok_s": 175.4, "speedup": 1.01, "identical": 10, "prompts": 10}
+== 2026-11-06 03:26:20 predicted vs measured: queue 34 | git 00be805 1 tracked changes | load 1.03 0.98 1.08 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 
+   rc=1 2 / 3 OK, 1 to explain (MODEL BUG or UNMEASURED)
+   | draftspec 3b heldout: speedup (kmax 7, lookup on) | [estimate] between the measured lookup alone (queue 33, x1.129) and my simulated hybrid (x1.332, designed on the development set): draftspec mixes lookup and the draft without the longest-repeat match or a measured cost gate | 1.129-1.332 | 1.39 x | +4.4% | MODEL BUG |
+   2 / 3 OK, 1 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-06 03:26:21 queue 34 done (rc 1) | git 00be805 1 tracked changes | load 1.03 0.98 1.08 | build/carthage-native=c028bf16b278 build/libcarthage_dense.so=271c819a04de build/libcarthage_bpts.so=5e1c3d17a140 build/carthage-server=a5658ae8bf80 build/test_dt1_ref=d6d00c4a68c5 

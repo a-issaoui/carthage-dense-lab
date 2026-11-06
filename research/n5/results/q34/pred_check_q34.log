@@ -1,0 +1,7 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| draftspec 3b heldout: speedup (kmax 7, lookup on) | [estimate] between the measured lookup alone (queue 33, x1.129) and my simulated hybrid (x1.332, designed on the development set): draftspec mixes lookup and the draft without the longest-repeat match or a measured cost gate | 1.129-1.332 | 1.39 x | +4.4% | MODEL BUG |
+| draftspec 3b a18: speedup (kmax 7, lookup on) | [estimate] between the draft alone at fixed K = 4 (queue 31 specfixed x1.36) and my simulated hybrid (x1.688) | 1.36-1.688 | 1.63 x | +0.0% | OK |
+| draftspec 1.5b heldout: speedup (kmax 7, lookup on) | [estimate] between the simulated draft alone (x0.97, it loses on the 1.5B) and the measured lookup alone (x1.100) / simulated longest (x1.115): the draft should not pay here | 0.97-1.115 | 1.01 x | +0.0% | OK |
+
+2 / 3 OK, 1 to explain (MODEL BUG or UNMEASURED)
