@@ -142,6 +142,7 @@ void launch_rope_kv_partial(const __half* qp, const __half* kp, const __half* vp
                             const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo, __half* kc,
                             __half* vc, int S, int H, int KVH, int D, int R, int L, bool kv1, cudaStream_t st);
 void launch_scale(__half* x, float s, size_t n, cudaStream_t st);
+void launch_xdet_hash(const __half* x, size_t n, unsigned long long* out, cudaStream_t st);  // N5 E52: debug only
 void launch_final_logits(const __half* in, float* out, size_t n, float div, float cap, cudaStream_t st);
 bool launch_decode_attention_ext(const __half* q, const __half* k, const __half* v, const int64_t* slot,
                                  const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,

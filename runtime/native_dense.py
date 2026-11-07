@@ -33,7 +33,7 @@ class _CSampling(ctypes.Structure):  # native/capi_dense.cpp CSampling
 _lib = None
 _LOAD_LOCK = threading.Lock()  # concurrent first constructors: one loads, the others wait for the configured library
 FINISH = {0: "length", 1: "stop", 2: "callback", 3: "context"}
-ABI_VERSION = 12
+ABI_VERSION = 13
 
 
 def _load(model=None):
@@ -91,6 +91,12 @@ def _load_lib():
         lib.cdense_spec_detail.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_longlong), ctypes.c_int]
         lib.cdense_verify_stats.restype = ctypes.c_int
         lib.cdense_verify_stats.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulonglong), ctypes.c_int]
+        lib.cdense_xdet_begin.restype = ctypes.c_int
+        lib.cdense_xdet_begin.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+        lib.cdense_xdet_read.restype = ctypes.c_int
+        lib.cdense_xdet_read.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_int),
+                                         ctypes.c_char_p, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_int),
+                                         ctypes.c_char_p, ctypes.c_int]
         lib.cdense_debug_generate.restype = ctypes.c_int
         lib.cdense_debug_generate.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_int,
                                               ctypes.POINTER(ctypes.c_int32), ctypes.POINTER(ctypes.c_float),
@@ -377,6 +383,26 @@ class NativeDense:
             raise RuntimeError("spec_detail failed")
         return dict(zip(("plain_steps", "draft_decode_steps", "draft_catchup_rows", "draft_merges"), map(int, out),
                         strict=True))
+
+    def xdet_begin(self, cap: int = 4096) -> None:
+        """N5 E52 (test only): trace every eager prefill pass's stage points as GPU hashes, the path unchanged."""
+        err = ctypes.create_string_buffer(512)
+        if self._call("cdense_xdet_begin", cap, err, 512) != 0:
+            raise RuntimeError(f"xdet_begin: {err.value.decode()}")
+        self._xdet_cap = cap
+
+    def xdet_read(self) -> List[Tuple[int, str, str]]:
+        """N5 E52: stop the trace; [(layer, stage, hash as 16 hex digits)] in launch order (refuses a truncated trace)."""
+        cap = getattr(self, "_xdet_cap", 0)
+        hs, ls = (ctypes.c_ulonglong * cap)(), (ctypes.c_int * cap)()
+        names, dropped, err = ctypes.create_string_buffer(64 * cap + 1), ctypes.c_int(0), ctypes.create_string_buffer(512)
+        n = self._call("cdense_xdet_read", hs, ls, names, len(names), cap, ctypes.byref(dropped), err, 512)
+        if n < 0:
+            raise RuntimeError(f"xdet_read: {err.value.decode()}")
+        if dropped.value or n > cap:
+            raise RuntimeError(f"xdet_read: {dropped.value} marks past the cap {cap}: raise it")
+        stages = names.value.decode().split("\n") if n else []
+        return [(int(ls[i]), stages[i], f"{hs[i]:016x}") for i in range(n)]
 
     def verify_stats(self) -> Dict[str, int]:
         """N5 G162: the target's verify passes since creation: max_verify_rows (the most rows one pass submitted),

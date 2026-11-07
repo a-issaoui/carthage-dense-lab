@@ -14,6 +14,7 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace carthage {
@@ -144,6 +145,14 @@ class Engine {
     // N5 H28: the launch plan of one S-row pass (long_ctx: O19 / AS1's long-context class, S == 1 only), as JSON: forward
     // captured into a graph (nothing runs), every kernel node read back. A dedicated engine (the CLI's plan command).
     std::string launch_plan(int S, bool long_ctx);
+    // N5 E52 (X-DET layer trace): while on, every debug_half point of an eager prefill pass (prefill_rows) is hashed on
+    // the GPU in stream order (xdet_hash_kernel), without changing the path: stage_debug_ stays off, nothing syncs, and
+    // graph passes (decode / verify) never record. xdet_begin(cap) clears the trace (cap marks; later ones are dropped and
+    // counted); xdet_end() returns (layer, stage, hash) per mark and stops.
+    void xdet_begin(int cap);
+    std::vector<std::tuple<int, std::string, uint64_t>> xdet_end(int* dropped = nullptr);
+    // the marks recorded so far (layer, stage): a reader sizes its buffers before xdet_end consumes the trace
+    const std::vector<std::pair<int, const char*>>& xdet_marks() const { return xdet_marks_; }
     FILE* dump = nullptr;  // debug: hidden state [S, hidden] fp16 before every layer and after the last one
     size_t weight_bytes() const { return blob_bytes_; }
     void report_stream(FILE* f);  // profiling: when the expert stream started / ended relative to the pass
@@ -411,6 +420,11 @@ class Engine {
     FILE* quant_dump_ = nullptr;
     uint64_t stage_debug_seq_ = 0;
     uint64_t quant_dump_seq_ = 0;
+    unsigned long long* xdet_dev_ = nullptr;  // N5 E52: debug-only trace buffer, xdet_cap_ entries (8 B each)
+    int xdet_cap_ = 0, xdet_dropped_ = 0;
+    bool xdet_prefill_ = false;  // set by prefill_rows around its eager forward passes while a trace is on
+    std::vector<std::pair<int, const char*>> xdet_marks_;  // (layer, stage) per recorded hash, in launch order
+    void xdet_mark(const char* stage, int layer, const __half* x, size_t n);
 
     void forward(int S, bool last_only, bool produce_logits = true);  // rows already staged in ids_/slot_/pos_
     void debug_half(const char* stage, int layer, const __half* x, size_t n);
