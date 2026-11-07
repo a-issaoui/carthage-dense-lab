@@ -18,6 +18,57 @@ def test_kernel_diff_names_changed_missing_and_new():
     assert rg.kernel_diff({"a": "1", "b": "2"}, {"a": "9", "c": "3"}) == ["CHANGED a", "MISSING b", "NEW c"]
 
 
+def test_a_rename_map_pairs_identical_kernels_and_fails_every_other_outcome():
+    """N5 H27: a renamed kernel with identical SASS (and registers) passes; each way a pair can be wrong fails by name,
+    and a mapped name no longer reads as MISSING / NEW."""
+    pinned, regs_old = {"old": "h", "keep": "k", "gone": "g"}, {"old": 40}
+    assert rg.kernel_diff(pinned, {"new": "h", "keep": "k", "gone": "g"}, {"old": "new"},
+                          (regs_old, {"new": 40})) == ["RENAMED old -> new"]
+    assert rg.kernel_failures(["carthage-native: RENAMED old -> new"]) == []
+    cases = {  # now, renames, regs -> the failure line
+        "RENAME-CHANGED old -> new": ({"new": "h2", "keep": "k", "gone": "g"}, {"old": "new"}, None),
+        "RENAME-REGS old -> new: 40 -> 48 registers": ({"new": "h", "keep": "k", "gone": "g"}, {"old": "new"},
+                                                       (regs_old, {"new": 48})),
+        "RENAME-MISSING old -> new: not built": ({"keep": "k", "gone": "g"}, {"old": "new"}, None),
+        "RENAME-STALE old -> new: the old name is still built": ({"old": "h", "new": "h", "keep": "k", "gone": "g"},
+                                                                {"old": "new"}, None),
+        "RENAME-UNKNOWN nope: not in the release": ({"old": "h", "keep": "k", "gone": "g"}, {"nope": "x"}, None),
+        "RENAME-TAKEN old -> keep: the new name is already in the release": ({"gone": "g", "keep": "h"},
+                                                                              {"old": "keep"}, None),
+        "RENAME-REGS old -> new: None -> None registers": ({"new": "h", "keep": "k", "gone": "g"}, {"old": "new"},
+                                                           ({}, {})),
+    }
+    for line, (now, ren, regs) in cases.items():
+        got = rg.kernel_diff(pinned, now, ren, regs)
+        assert got[0] == line and rg.kernel_failures(got), (line, got)
+    # unmapped changes still fail as before, beside a good pair
+    got = rg.kernel_diff(pinned, {"new": "h", "keep": "k2", "extra": "e"}, {"old": "new"}, (regs_old, {"new": 40}))
+    assert got == ["RENAMED old -> new", "CHANGED keep", "MISSING gone", "NEW extra"]
+
+
+def test_a_rename_of_the_built_engine_onto_itself_passes():
+    """The pair check on real SASS and cuobjdump's register counts: every built kernel, pinned under a fake old name,
+    is RENAMED onto its own name; one register more fails."""
+    assert EXE.is_file(), "native build missing (ROADMAP rule 8: fail, not skip)"
+    now, regs = rg.sass_hashes(EXE), rg.reg_counts(EXE)
+    assert set(regs) >= set(now) and all(r > 0 for r in regs.values())
+    ren = {f"old_{k}": k for k in now}
+    pinned = {f"old_{k}": h for k, h in now.items()}
+    old_regs = {f"old_{k}": regs[k] for k in now}
+    got = rg.kernel_diff(pinned, now, ren, (old_regs, regs))
+    assert len(got) == len(now) and not rg.kernel_failures(got)
+    k = next(iter(now))
+    assert rg.kernel_failures(rg.kernel_diff(pinned, now, ren, ({**old_regs, f"old_{k}": regs[k] + 1}, regs)))
+
+
+def test_a_rename_map_refuses_two_old_names_on_one_new(tmp_path):
+    f = tmp_path / "r.json"
+    f.write_text(json.dumps({"renames": {"a": "n", "b": "n"}}))
+    with pytest.raises(SystemExit, match="two old kernels"):
+        rg.load_renames(f)
+    assert rg.load_renames(None) == {}
+
+
 def test_sass_hashes_cover_the_engine_and_are_stable():
     assert EXE.is_file(), "native build missing (ROADMAP rule 8: fail, not skip)"
     h = rg.sass_hashes(EXE)
