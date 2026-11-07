@@ -22,8 +22,9 @@ D=$M/qwen2.5-0.5b-rtn-w4g64.cbin
 preflight --models "qwen2.5-0.5b-rtn-w4g64"
 
 step "kernels vs r2: NEW symbols only" kernels_r2.log bash -c \
-  'o=$(python3 tools/release_gate.py kernels r2) || exit 1; echo "$o"; [ -n "$o" ] && ! echo "$o" | grep -v ": NEW "'
-# ^ the tool's own failure fails the step (Codex q43b #2: a substitution drops its rc)
+  'o=$(python3 tools/release_gate.py kernels r2); echo "$o"; [ -n "$o" ] && ! echo "$o" | grep -v ": NEW "'
+# ^ the tool exits 1 whenever a kernel differs, NEW included, so its rc cannot gate; an error prints nothing on stdout,
+#   which the non-empty check refuses (E78: Codex q43b #2 refuted; the 13:16 run stopped on that 'fix')
 gate "kernels vs r2"
 
 # 1. D20 (ncu: its own clocks; bytes and sectors, not times)
