@@ -103,3 +103,27 @@ def test_every_transfer_site_is_in_the_table():
                 if not re.search(rf"\b{re.escape(short)}\b", named):
                     missing.append(f"{p.relative_to(ROOT)}:{i + 1} in {fn}")
     assert not missing, f"transfers without an entry: {missing}"
+
+
+# N5 E84: a FILE:LINE reference must name what is there (an identifier: an underscore, '::' or camelCase), and the
+# name must be on that line or the next two; a bare FILE:LINE (or a range) cannot be checked and drifted (72 stale
+# references to carthage_qlinear.cu alone, 2026-11-07), so it is refused: name it, or cite the file and an anchor.
+REF = re.compile(r"((?:kernels|native|runtime|tools|serving)/[\w./-]+\.(?:cu|cuh|h|cpp|py)):(\d+)(?:-\d+)?(?:\s+([A-Za-z_][\w:]*))?")
+IDENT = re.compile(r"_|::|[a-z][A-Z]")
+
+
+def test_line_references_name_what_is_there():
+    bad = []
+    for e in ENTRIES:
+        for field, v in e.items():
+            if not isinstance(v, str):
+                continue
+            for m in REF.finditer(v):
+                path, line, name = m.group(1), int(m.group(2)), m.group(3)
+                if not name or not IDENT.search(name):
+                    bad.append(f"{e['id']}.{field}: {m.group(0)!r} names nothing")
+                    continue
+                lines = (ROOT / path).read_text().split("\n")
+                if name.split("::")[-1] not in "\n".join(lines[line - 1:line + 2]):
+                    bad.append(f"{e['id']}.{field}: {m.group(0)!r}: {name} is not at line {line}")
+    assert not bad, bad
