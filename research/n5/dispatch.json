@@ -2658,9 +2658,9 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "const bool tri = !trw && !L.q.qh && !L.k.qh && !L.v.qh && launch_qlinear_tri(...)",
-   "launcher": "kernels/carthage_qlinear.cu:1406 launch_qlinear_tri",
-   "launcher_predicate": "if (!on || M != 1 || gemv_variant() != 2 || bits1 != 4 || bits2 != 4 || (bits3 != 4 && bits3 != 8) || K1 != K2 || K1 != K3 || g1 != g2 || g1 != g3) return false; if ((N1 + N2 + 63) / 64 < 2 * sms || (N3 + 63) / 64 >= 2 * sms) return false;",
-   "kernel": "qgemv2_tri_kernel<B3 8|4> (q,k qgemv2_body<4,1,2>, v qgemv2_body<B3,1,1>)",
+   "launcher": "kernels/carthage_qlinear.cu launch_qlinear_tri",
+   "launcher_predicate": "if (!on || M != 1 || gemv_variant() != 2 || bits1 != 4 || bits2 != 4 || (bits3 != 4 && bits3 != 8) || K1 != K2 || K1 != K3 || g1 != g2 || g1 != g3) return false; if ((N3 + 63) / 64 >= 2 * sms) return false; ncqk = nc1_on && (N1 + N2 + 63) / 64 < 2 * sms ? 1 : 2 (launch_qlinear_pair's M == 1 rule; N5 G165: the guard (N1 + N2 + 63) / 64 >= 2 * sms is replaced by following it)",
+   "kernel": "qgemv2_tri_kernel<B3 8|4> (q, k qgemv2_body<4,1,2>, v qgemv2_body<B3,1,1>) | qgemv2_tri_nc1_kernel<B3> (q, k qgemv2_body<4,1,1>): both qgemv2_tri_body<B3, NCQK>",
    "knob": {
     "env": "CARTHAGE_TRI1",
     "default": "1"
@@ -2668,13 +2668,13 @@
    "fallback": "linear.qk.pair",
    "numerics": "byte_identical",
    "numerics_vs": "linear.qk.pair + linear.v.single",
-   "numerics_evidence": "native/test_gemv_ref.cu:197-255 (only N1 2048 / N2 1024 / N3 1024, K 1024, unbiased v)",
+   "numerics_evidence": "native/test_gemv_ref.cu tri_vs_separate (K 1024 / 1536 / 2048 / 896: the 0.6B, 1.5B, 3B and 0.5B shapes; outputs poisoned before the fused launch), under every tests/test_gemv_nc_exact.py setting with TRI",
    "shipped": {
     "qwen3-0.6b": "band:S == 1 only if TRW1 refuses",
     "qwen2.5-1.5b": "taken (S==1: (1536+256+63)/64 = 28, exactly 2*14 -> accepted; v 256 -> 4 < 28; B3 8 with bias)",
-    "qwen2.5-3b": "taken (S==1: (2048+256+63)/64 = 36; B3 8 with bias)"
+    "qwen2.5-3b": "taken (S==1: (2048+256+63)/64 = 36; B3 8 with bias); its 0.5B draft (G165): qgemv2_tri_nc1_kernel, (896+128+63)/64 = 16 < 28 -> q / k NC 1, grid 28 + 4 + 4 = 36"
    },
-   "notes": "The geometry rule makes TRI equal to the separate launches only when those would be pair NC2 + v NC1; it is SM-count dependent.",
+   "notes": "q / k take the separate pair's NC (2, or 1 below 2 blocks per SM: G165) and v NC 1; v's own launch may be qgemv2_pf_kernel (the same bytes). V must stay below 2 blocks per SM at 64 columns (its separate launch's NC 1). SM-count dependent through the pair's rule. CARTHAGE_TRI1_NC1=0 refuses the NC 1 case only (the pre-G165 dispatch, for A/B).",
    "domain": "linear",
    "anchors": [
     {
@@ -2735,14 +2735,6 @@
     },
     {
      "file": "kernels/carthage_qlinear.cu",
-     "text": "if ((N1 + N2 + 63) / 64 < 2 * sms"
-    },
-    {
-     "file": "kernels/carthage_qlinear.cu",
-     "text": "N3 + 63) / 64 >= 2 * sms) return false"
-    },
-    {
-     "file": "kernels/carthage_qlinear.cu",
      "text": "launch_qlinear_tri("
     },
     {
@@ -2752,6 +2744,22 @@
     {
      "file": "kernels/carthage_qlinear.cu",
      "text": "qgemv2_tri_kernel"
+    },
+    {
+     "file": "kernels/carthage_qlinear.cu",
+     "text": "if ((N3 + 63) / 64 >= 2 * sms) return false;"
+    },
+    {
+     "file": "kernels/carthage_qlinear.cu",
+     "text": "const int ncqk = nc1_on && (N1 + N2 + 63) / 64 < 2 * sms ? 1 : 2"
+    },
+    {
+     "file": "kernels/carthage_qlinear.cu",
+     "text": "qgemv2_tri_nc1_kernel"
+    },
+    {
+     "file": "kernels/carthage_qlinear.cu",
+     "text": "if (ncqk == 1 && !nc1_tri) return false;"
     }
    ]
   },
@@ -3548,6 +3556,62 @@
     {
      "file": "native/ops.cu",
      "text": "silu_mul"
+    }
+   ]
+  },
+  {
+   "id": "linear.gemv2.pf",
+   "op": "linear",
+   "phases": [
+    "decode",
+    "verify",
+    "draft"
+   ],
+   "site": "native/engine_forward.cu linear_q -> launch_qlinear",
+   "priority": 1,
+   "engine_predicate": "!L.qh",
+   "launcher": "kernels/carthage_qlinear.cu launch_qlinear",
+   "launcher_predicate": "nc == 1 && M == 1 && gemv_pf_depth<B>(grid.x, sms) > 0: CARTHAGE_GEMV_PF = the depth d (1-3; 0, the default until queue 42a's A/B, keeps the plain kernel) and the depth-d PF kernel's resident blocks per SM (cudaOccupancyMaxActiveBlocksPerMultiprocessor) >= min(ceil(grid / SMs), the plain kernel's), or CARTHAGE_GEMV_PF_FORCE=1 (tests only)",
+   "kernel": "qgemv2_pf_kernel<B, d> grid ceil(N/32) (qgemv2_body<B, 1, 1, false, GEMV_KS, PFD = d>)",
+   "knob": {
+    "env": "CARTHAGE_GEMV_PF",
+    "default": "0"
+   },
+   "fallback": "linear.gemv2.nc1",
+   "numerics": "byte_identical",
+   "numerics_vs": "linear.gemv2.nc1",
+   "numerics_evidence": "kernels/carthage_qlinear.cu qgemv2_body's PFD branch (a ring of PFD + 1 step buffers: loads moved PFD steps earlier; the plain loop's products and order); tests/test_gemv_nc_exact.py (each depth forced, CARTHAGE_GEMV_PF_FORCE=1, against the defined-order reference); native/test_gemv_ref.cu; tests/test_gemv_pf_sass.py (each dot product's loads issued >= one step earlier)",
+   "shipped": {
+    "qwen3-0.6b": "off by default (CARTHAGE_GEMV_PF=0) until queue 42a's A/B",
+    "qwen2.5-1.5b": "off by default; [calc] at depth 1 (W4 64 registers) o / down (grid 48) keep 4 blocks per SM and qualify",
+    "qwen2.5-3b": "off by default (NC 2); its 0.5B draft's o / down (grid 28) qualify at depths 1-3"
+   },
+   "notes": "N5 G164: per-warp memory-level parallelism for grids too small to fill the SMs with warps (queue 39 ncu: the 0.5B's o / down at 48.6% warps active). PF v1 (one step ahead, issued after the current step's unpack) measured 7-12% slower per launch in queue 41 and was replaced by the depth ring. No register count or block threshold is written down: both occupancies come from the device. Each (bits, grid) decision is printed once (E69).",
+   "domain": "linear",
+   "anchors": [
+    {
+     "file": "kernels/carthage_qlinear.cu",
+     "text": "switch (gemv_pf_depth<B>(grid.x, sms))"
+    },
+    {
+     "file": "kernels/carthage_qlinear.cu",
+     "text": "have >= std::min(need, plain)"
+    },
+    {
+     "file": "kernels/carthage_qlinear.cu",
+     "text": "CARTHAGE_GEMV_PF"
+    },
+    {
+     "file": "kernels/carthage_qlinear.cu",
+     "text": "CARTHAGE_GEMV_PF_FORCE"
+    },
+    {
+     "file": "kernels/carthage_qlinear.cu",
+     "text": "qgemv2_pf_kernel"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "launch_qlinear("
     }
    ]
   },
