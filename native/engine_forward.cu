@@ -665,6 +665,7 @@ cudaGraphExec_t Engine::graph_for(int S) {
 std::string Engine::launch_plan(int S, bool long_ctx) {
     if (cfg_.num_experts) throw std::runtime_error("launch_plan: MoE routing synchronizes with the host (no capture)");
     if (S < 1 || S > max_rows_) throw std::runtime_error("launch_plan: rows out of range");
+    if (long_ctx && S != 1) throw std::runtime_error("launch_plan: the long-context class is one-row only");  // Codex #6
     struct Tensor { uint64_t bytes; int layer; std::string name; };
     std::map<const void*, Tensor> ts;
     auto lin = [&](const Linear& l, int li, const std::string& nm) {
@@ -692,8 +693,12 @@ std::string Engine::launch_plan(int S, bool long_ctx) {
     lin(lm_head_, -1, "head");
     lin(embed_, -1, "embed");
     if (final_norm_) ts[final_norm_] = {H2, -1, "final_norm"};
-    const bool saved_long = long_rows_, saved_contig = rows_contiguous_, saved_argmax = head_argmax_ran_;
-    long_rows_ = long_ctx && S == 1;
+    struct Restore {  // the host state forward() reads, restored on every exit (Codex #5)
+        Engine& e;
+        bool lr, rc, ha;
+        ~Restore() { e.long_rows_ = lr; e.rows_contiguous_ = rc; e.head_argmax_ran_ = ha; }
+    } restore{*this, long_rows_, rows_contiguous_, head_argmax_ran_};
+    long_rows_ = long_ctx;
     rows_contiguous_ = true;  // one request's rows: the case PA2 and the graphs serve
     cudaGraph_t g = nullptr;
     CK(cudaStreamBeginCapture(st_, cudaStreamCaptureModeThreadLocal));
@@ -705,16 +710,30 @@ std::string Engine::launch_plan(int S, bool long_ctx) {
         cudaStreamEndCapture(st_, &bad);
         if (bad) cudaGraphDestroy(bad);
         cudaGetLastError();
-        long_rows_ = saved_long; rows_contiguous_ = saved_contig; head_argmax_ran_ = saved_argmax;
         throw;
     }
     CK(cudaStreamEndCapture(st_, &g));
-    long_rows_ = saved_long; rows_contiguous_ = saved_contig; head_argmax_ran_ = saved_argmax;
+    struct Graph { cudaGraph_t g; ~Graph() { cudaGraphDestroy(g); } } owned{g};
+    // launch order from the dependencies, not the enumeration order (Codex #1): one stream's capture is a chain
     size_t n = 0;
     CK(cudaGraphGetNodes(g, nullptr, &n));
-    std::vector<cudaGraphNode_t> nodes(n);
-    CK(cudaGraphGetNodes(g, nodes.data(), &n));  // creation order: one stream's capture is a chain in launch order
-    std::string js = "{\"plan_version\": 1, \"rows\": " + std::to_string(S) + ", \"long_ctx\": " + (long_ctx && S == 1 ? "true" : "false") +
+    std::vector<cudaGraphNode_t> all(n), nodes;
+    CK(cudaGraphGetNodes(g, all.data(), &n));
+    for (cudaGraphNode_t nd : all) {
+        size_t deps = 0;
+        CK(cudaGraphNodeGetDependencies(nd, nullptr, nullptr, &deps));
+        if (deps == 0) nodes.push_back(nd);
+    }
+    if (n && nodes.size() != 1) throw std::runtime_error("launch_plan: the captured graph is not one chain");
+    while (n && nodes.size() < n) {
+        size_t m = 0;
+        CK(cudaGraphNodeGetDependentNodes(nodes.back(), nullptr, nullptr, &m));
+        if (m != 1) throw std::runtime_error("launch_plan: the captured graph is not one chain");
+        cudaGraphNode_t next;
+        CK(cudaGraphNodeGetDependentNodes(nodes.back(), &next, nullptr, &m));
+        nodes.push_back(next);
+    }
+    std::string js = "{\"plan_version\": 1, \"rows\": " + std::to_string(S) + ", \"long_ctx\": " + (long_ctx ? "true" : "false") +
                      ", \"layers\": " + std::to_string(layers_.size()) + ", \"launches\": [";
     int k = 0;
     for (size_t i = 0; i < n; ++i) {
@@ -750,9 +769,14 @@ std::string Engine::launch_plan(int S, bool long_ctx) {
             const std::string tn = (it->second.layer >= 0 ? "L" + std::to_string(it->second.layer) + "." : "") + it->second.name;
             if (tensors.find("\"" + tn + "\"") == std::string::npos) tensors += (tensors.empty() ? "\"" : ", \"") + tn + "\"";
         }
-        if (name.rfind("embed", 0) == 0 && embed_.n) {  // a gather: S of its V columns, not the table (the tied head reads it all)
-            const uint64_t ek = embed_.k;
-            wbytes = (uint64_t)S * (ek * (embed_.bits < 8 ? 4 : 8) / 8 + (embed_.group ? ek / embed_.group * 2 : 0));
+        std::string bare = name.rfind("void ", 0) == 0 ? name.substr(5) : name;  // Codex #2: the return type, namespaces
+        bare = bare.substr(0, bare.find_first_of("<("));
+        if (const size_t ns = bare.rfind("::"); ns != std::string::npos) bare = bare.substr(ns + 2);
+        if (bare.rfind("embed", 0) == 0 && embed_.n) {  // a gather: S of its V columns, not the table (the tied head reads it all)
+            // one column's footprint in every tensor of the embedding (Codex #3: the W5 / W6 plane and the offsets too)
+            const uint64_t ek = embed_.k, eg = embed_.group ? ek / embed_.group : 0;
+            wbytes = (uint64_t)S * (ek * (embed_.bits < 8 ? 4 : 8) / 8 + (embed_.qh ? ek * (embed_.bits - 4) / 8 : 0) +
+                                    (embed_.scales ? eg * 2 : 0) + (embed_.offsets ? eg * 2 : 0) + (embed_.bias ? 2 : 0));
         }
         std::string esc;
         for (char c : name) { if (c == '"' || c == '\\') esc += '\\'; esc += c; }
@@ -764,7 +788,6 @@ std::string Engine::launch_plan(int S, bool long_ctx) {
               ", \"layer\": " + std::to_string(layer == -2 ? -1 : layer) + ", \"tensors\": [" + tensors +
               "], \"weight_bytes\": " + std::to_string(wbytes) + "}";
     }
-    CK(cudaGraphDestroy(g));
     return js + "\n]}\n";
 }
 
