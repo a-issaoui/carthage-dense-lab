@@ -10,8 +10,15 @@ when lookup finds no match).
 For each prompt: plain greedy (lookup 0) and each K:NGRAM setting (set_lookup: K < 0 adaptive up to |K|; NGRAM 0 =
 the longest earlier repeat, 2..16 tokens), one warm-up then REPS - 1 timed runs; decode tok/s = (tokens - 1) / the
 engine's decode time. Any run whose tokens differ from plain greedy exits 1 (the exactness contract). The aggregate
-speedup pools tokens and time over prompts, as the CLI's summary does. Run under tools/measuring_lock.py."""
+speedup pools tokens and time over prompts, as the CLI's summary does. Run under tools/measuring_lock.py.
+
+Per prompt and config (N5 E68: prompts are the sampling unit) the row's "detail" holds the tokens, the timed decode
+seconds, the finish reason and the counters' deltas over the config's runs: draft and lookup (passes, drafted, accepted),
+spec (cdense_spec_detail: plain steps, the draft's one-row decode steps, catch-up rows, DC1 merges) and verify (graph /
+eager passes), with "cut" = 1 + sum (accepted + 1) + plain steps - tokens per run (0 unless a stop or max_new cut a
+pass). tools/lookup_ab.py compares processes (an env knob) interleaved, paired by prompt."""
 import argparse
+import hashlib
 import json
 import statistics as st
 import sys
@@ -38,6 +45,14 @@ def acceptance(before: tuple[int, int, int], after: tuple[int, int, int]) -> dic
     return {"passes": passes, "drafted": drafted, "accepted": accepted,
             "accepted_per_pass": round(accepted / passes, 4) if passes else None,
             "acceptance_rate": round(accepted / drafted, 4) if drafted else None}
+
+
+def cut(det: dict) -> float:
+    """N5 E68: tokens the passes and plain steps account for, less the tokens emitted, per run: 1 + sum over passes
+    (accepted + 1) + plain steps - tokens (the emission code of native/capi_dense.cpp's stream loop). 0 unless a stop or
+    max_new cut a pass short; never negative."""
+    (dp, _, da), (lp, _, la) = det["draft"], det["lookup"]
+    return (det["runs"] * (1 - det["tokens"]) + dp + da + lp + la + det["spec"]["plain_steps"]) / det["runs"]
 
 
 def main(argv: list[str]) -> int:
@@ -77,10 +92,13 @@ def main(argv: list[str]) -> int:
                     e.set_lookup(0)
                 tps, secs = [], []
                 c0 = {"draft": e.draft_counts(), "lookup": e.lookup_counts()}
+                x0 = {"spec": e.spec_detail(), "verify": e.verify_stats()}
+                finish = None
                 for rep in range(a.reps):
                     out: list[int] = []
                     _, s = e.stream(p["ids"], a.max_new, P["eos"], on_token=lambda t, acc=out: acc.append(t) or True,
                                     lookup=k)
+                    finish = s["finish"]
                     if ref is None:
                         ref = out
                     if out != ref:
@@ -88,14 +106,21 @@ def main(argv: list[str]) -> int:
                     if rep:
                         secs.append(s["decode_ms"] / 1e3)
                         tps.append((len(out) - 1) / secs[-1])
+                assert ref is not None  # set by the first (plain) run
+                det: dict = {"tokens": len(ref), "runs": a.reps, "secs": round(sum(secs), 6), "finish": finish}
                 for kind, now in (("draft", e.draft_counts()), ("lookup", e.lookup_counts())):
                     prev = counts[name].get(kind, (0, 0, 0))
                     counts[name][kind] = tuple(x + n - b for x, n, b in zip(prev, now, c0[kind], strict=True))
-                assert ref is not None  # set by the first (plain) run
+                    det[kind] = [n - b for n, b in zip(now, c0[kind], strict=True)]
+                for kind, now in (("spec", e.spec_detail()), ("verify", e.verify_stats())):
+                    det[kind] = {f: now[f] - x0[kind][f] for f in now if f != "max_verify_rows"}
+                det["cut"] = cut(det)
+                row.setdefault("detail", {})[name] = det
                 row[name] = round(st.median(tps), 1)
                 tot[name][0] += (len(ref) - 1) * len(secs)
                 tot[name][1] += sum(secs)
             row["identical"] = True
+            row["tokens_sha"] = hashlib.sha256(json.dumps(ref).encode()).hexdigest()[:16]  # tools/lookup_ab.py: equal work
             res["prompts"].append(row)
             print(json.dumps(row), flush=True)
     finally:

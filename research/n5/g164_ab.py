@@ -8,7 +8,10 @@ warm-up run first (E61: a short run can start before the boost clock). GPU: unde
 Each --arm is a configuration (environment over the default), the first being the base; NAME: alone = the default
 environment. Every variable any arm sets is removed from the inherited environment first. Queue 41 ran fixed arms
 (base / g165 / pf / both) on PF v1, which PF v2 replaced (default off), so the arms are now always explicit (Codex
-r1 #2). Writes {arm: {"ms": [runs], "median": ms, "env": ..., "over_base": ...}} with the model, reps and base."""
+r1 #2). Writes {arm: {"ms": [runs], "median": ms, "env": ..., "over_base": ..., "selection": [lines]}} with the model,
+reps and base. "selection" holds the engine's dispatch lines (the PF depth taken / declined, a launcher's refusal: N5 E72,
+the 1.5B's refusal was inferred from its ratio in queue 42a); they depend only on stable inputs, so a run whose lines
+differ from its arm's first run fails."""
 import argparse
 import json
 import os
@@ -30,14 +33,17 @@ def arm(text: str) -> tuple[str, dict]:
     return name, dict(pairs)
 
 
-def vprof(model: Path, iters: int, context: int, extra: dict, owned: set) -> float:
+SELECTION = re.compile(r"^carthage: (GEMV PF |.* is enabled but its launcher refused)")
+
+
+def vprof(model: Path, iters: int, context: int, extra: dict, owned: set) -> tuple[float, list[str]]:
     env = {k: v for k, v in os.environ.items() if k not in owned} | extra
     r = subprocess.run([str(ROOT / "build/carthage-native"), "vprof", str(model), "1", str(iters), "same", str(context)],
                        env=env, capture_output=True, text=True, timeout=600)
     m = re.search(r'"ms": ([0-9.]+)', r.stdout)
     if r.returncode or not m:
         raise SystemExit(f"vprof failed (rc {r.returncode}): {r.stderr[-500:]}")
-    return float(m.group(1))
+    return float(m.group(1)), sorted(s for s in r.stderr.splitlines() if SELECTION.match(s))
 
 
 def main(argv: list[str]) -> int:
@@ -55,11 +61,14 @@ def main(argv: list[str]) -> int:
     owned = {k for e in configs.values() for k in e}
     base = next(iter(configs))
     vprof(a.model, a.iters, a.context, {}, owned)  # warm-up, discarded
-    runs = {c: [] for c in configs}
+    runs, sel = {c: [] for c in configs}, {}
     for _ in range(a.reps):
         for c, extra in configs.items():
-            runs[c].append(vprof(a.model, a.iters, a.context, extra, owned))
-    res = {c: {"ms": v, "median": st.median(v), "env": configs[c]} for c, v in runs.items()}
+            ms, lines = vprof(a.model, a.iters, a.context, extra, owned)
+            if sel.setdefault(c, lines) != lines:
+                raise SystemExit(f"arm {c}: the dispatch lines changed between runs: {sel[c]} -> {lines}")
+            runs[c].append(ms)
+    res = {c: {"ms": v, "median": st.median(v), "env": configs[c], "selection": sel[c]} for c, v in runs.items()}
     for c in configs:
         res[c]["over_base"] = round(res[c]["median"] / res[base]["median"], 4)
     a.out.write_text(json.dumps({"model": str(a.model), "reps": a.reps, "base": base, **res}, indent=1) + "\n")

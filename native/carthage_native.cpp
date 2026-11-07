@@ -1598,6 +1598,11 @@ int main(int argc, char** argv) {
             checked_fclose(eng.route_dump, "route dump");
             return 0;
         }
+        if (argc >= 4 && !strcmp(argv[1], "plan")) {  // plan model rows [long]: N5 H28's launch plan (JSON on stdout)
+            Engine eng(argv[2], 1, test_max_len(), 512, 0, expert_gpu_mb());
+            fputs(eng.launch_plan(atoi(argv[3]), argc > 4 && !strcmp(argv[4], "long")).c_str(), stdout);
+            return 0;
+        }
         if (argc >= 4 && !strcmp(argv[1], "vprof")) return vprof(argv[2], atoi(argv[3]), argc > 4 ? atoi(argv[4]) : 50,
                                                                 argc > 5 && !strcmp(argv[5], "distinct"),
                                                                 context_arg(argc, argv, 6, "vprof"));

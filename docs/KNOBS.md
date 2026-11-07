@@ -35,6 +35,7 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | `CARTHAGE_GEMV` | `2` | GEMV generation: 1 = original one-column kernel (disables pair/fused paths), 2 = default, 4 = NC4 for 4 < M <= 8 | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GEMV_NC1` | `1` | one column per thread for narrow one/two-row GEMVs | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GEMV_PAIR` | `pair` | two projections per launch; 0 = off in the launchers, qk = keep gate/up separate | `kernels/carthage_qlinear.cu`, `native/engine_forward.cu` |
+| `CARTHAGE_GEMV_PF` | `1` | G164 PF v2: the one-row NC 1 GEMV's prefetch depth (0 = the plain kernel; 1-3 steps of loads in flight ahead), taken only where the PF kernel keeps the plain kernel's residency; byte-identical; default 1 (queue 42a: the 0.5B x0.984; deeper rings lose) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GER` | `1` | 7B PCIe-streamed layers with the CPU residual's exact arithmetic on the GPU (X5 GER: bit-identical to the default path); 0 = the full W4 GEMV (faster, different rounding) | `native/engine_bpts.cu` |
 | `CARTHAGE_KV1` | `1` | permuted KV-cache row layout (one vector load per lane) | `native/engine.h` |
 | `CARTHAGE_NQ1` | `1` | register add + RMSNorm + quantize kernel | `native/engine.h` |
@@ -51,14 +52,6 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | `CARTHAGE_TRI1_NC1` | `1` | G165: the fused q / k / v launch with q / k at NC 1 below 2 blocks per SM (the 0.5B); =0 restores the pre-G165 refusal for A/B | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_V1` | `1` | 7B verify: argmax on the device, only token ids back (V1; =0 copies the logits, A/B) | `native/engine_bpts.h` |
 | `CARTHAGE_ZERO_COPY` | `1` | 7B: the combine reads the CPU residual from pinned host memory (=0 copies it, A/B) | `native/engine_bpts.cu` |
-
-## candidate
-
-opt-in path awaiting its quality or performance gate
-
-| Variable | Default | Meaning | Read in |
-| --- | --- | --- | --- |
-| `CARTHAGE_GEMV_PF` | `0` | G164 PF v2: the one-row NC 1 GEMV's prefetch depth (0 = the plain kernel; 1-3 steps of loads in flight ahead), taken only where the PF kernel keeps the plain kernel's residency; byte-identical; the default awaits queue 42a's A/B | `kernels/carthage_qlinear.cu` |
 
 ## research
 

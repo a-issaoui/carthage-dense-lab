@@ -133,3 +133,11 @@ def test_every_queue_area_starts_with_the_inventory_tests():
     r = subprocess.run(["bash", "-c", f'. "{LIB}"; echo $QL_AREA'], capture_output=True, text=True, check=True)
     files = r.stdout.split()
     assert "tests/test_knobs.py" in files and all((ROOT / f).exists() for f in files), files
+
+
+def test_a_step_keeps_its_own_rc_beside_the_sticky_one(tmp_path):
+    """N5 E78: st stays 1 after any failed step (the queue's rc); ql_rc is the last step's own, which a correctness gate
+    reads (queue 43: a failed drill stopped it at a release gate that had passed)."""
+    rc, out = run(f'R="{tmp_path}"; step a a.log false; echo "after a: $st $ql_rc"; step b b.log true; '
+                  'echo "after b: $st $ql_rc"', ROOT, tmp_path / "q.log")
+    assert rc == 0 and "after a: 1 1" in out and "after b: 1 0" in out

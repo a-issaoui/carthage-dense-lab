@@ -3571,20 +3571,21 @@
    "priority": 1,
    "engine_predicate": "!L.qh",
    "launcher": "kernels/carthage_qlinear.cu launch_qlinear",
-   "launcher_predicate": "nc == 1 && M == 1 && gemv_pf_depth<B>(grid.x, sms) > 0: CARTHAGE_GEMV_PF = the depth d (1-3; 0, the default until queue 42a's A/B, keeps the plain kernel) and the depth-d PF kernel's resident blocks per SM (cudaOccupancyMaxActiveBlocksPerMultiprocessor) >= min(ceil(grid / SMs), the plain kernel's), or CARTHAGE_GEMV_PF_FORCE=1 (tests only)",
+   "launcher_predicate": "nc == 1 && M == 1 && gemv_pf_depth<B>(grid.x, sms) > 0: CARTHAGE_GEMV_PF = the depth d (1-3, default 1; 0 keeps the plain kernel) and the depth-d PF kernel's resident blocks per SM (cudaOccupancyMaxActiveBlocksPerMultiprocessor) >= min(ceil(grid / SMs), the plain kernel's), or CARTHAGE_GEMV_PF_FORCE=1 (tests only)",
    "kernel": "qgemv2_pf_kernel<B, d> grid ceil(N/32) (qgemv2_body<B, 1, 1, false, GEMV_KS, PFD = d>)",
    "knob": {
     "env": "CARTHAGE_GEMV_PF",
-    "default": "0"
+    "default": "1"
    },
    "fallback": "linear.gemv2.nc1",
    "numerics": "byte_identical",
    "numerics_vs": "linear.gemv2.nc1",
    "numerics_evidence": "kernels/carthage_qlinear.cu qgemv2_body's PFD branch (a ring of PFD + 1 step buffers: loads moved PFD steps earlier; the plain loop's products and order); tests/test_gemv_nc_exact.py (each depth forced, CARTHAGE_GEMV_PF_FORCE=1, against the defined-order reference); native/test_gemv_ref.cu; tests/test_gemv_pf_sass.py (each dot product's loads issued >= one step earlier)",
    "shipped": {
-    "qwen3-0.6b": "off by default (CARTHAGE_GEMV_PF=0) until queue 42a's A/B",
-    "qwen2.5-1.5b": "off by default; [calc] at depth 1 (W4 64 registers) o / down (grid 48) keep 4 blocks per SM and qualify",
-    "qwen2.5-3b": "off by default (NC 2); its 0.5B draft's o / down (grid 28) qualify at depths 1-3"
+    "qwen2.5-0.5b": "depth 1 on o / down (grid 28: 2 blocks per SM needed, PF 3): queue 42a x0.984 [measured]",
+    "qwen3-0.6b": "W4 variants: depth 1 on o / down (grid 32: 3 needed, PF 3, plain 4) [calc], its A/B in Phase A's queue; W8: declined (PF 2 < 3)",
+    "qwen2.5-1.5b": "declined (o / down grid 48 need 4, PF 3): queue 42a x0.9998 [measured]",
+    "qwen2.5-3b": "not eligible (o / down NC 2); its 0.5B draft takes depth 1"
    },
    "notes": "N5 G164: per-warp memory-level parallelism for grids too small to fill the SMs with warps (queue 39 ncu: the 0.5B's o / down at 48.6% warps active). PF v1 (one step ahead, issued after the current step's unpack) measured 7-12% slower per launch in queue 41 and was replaced by the depth ring. No register count or block threshold is written down: both occupancies come from the device. Each (bits, grid) decision is printed once (E69).",
    "domain": "linear",
