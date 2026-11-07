@@ -153,9 +153,11 @@ build/test_tokenizer: native/test_tokenizer.cpp native/tokenizer.h native/unicod
 	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/test_tokenizer.cpp
 
 build/test_gemv_ref: native/test_gemv_ref.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu \
-	kernels/carthage_moe.cu native/ops.cu $(KERNEL_CUH) | check-arch
+	kernels/carthage_moe.cu native/ops.cu $(KERNEL_CUH) $(ENGINE_DEPS) | check-arch
 	mkdir -p build
+	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^  # N5 E85: content-stamped (E82)
 	$(NVCC) -O3 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Xcompiler -ffp-contract=off -o $@ $(filter %.cu,$^)
+	python3 tools/src_stamp.py commit $@
 
 build/test_nq1_ref: native/test_nq1_ref.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu \
 	kernels/carthage_moe.cu $(KERNEL_CUH) native/ops.cu native/engine_internal.h | check-arch
@@ -226,10 +228,13 @@ build/test_dt1_ref: native/test_dt1_ref.cu kernels/carthage_decode_tiled.cu kern
 		kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu native/ops.cu
 	python3 tools/src_stamp.py commit $@
 
-build/test_hb_ref: native/test_hb_ref.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu $(KERNEL_CUH) | check-arch
+build/test_hb_ref: native/test_hb_ref.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu $(KERNEL_CUH) \
+	$(ENGINE_DEPS) | check-arch
 	mkdir -p build
+	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^  # N5 E85: content-stamped (E82)
 	$(W3_NVCC) -Xcompiler -ffp-contract=off -Xptxas -v -o $@ $(filter %.cu,$^) 2> build/test_hb_ref.ptxas.txt || \
 		(cat build/test_hb_ref.ptxas.txt; false)
+	python3 tools/src_stamp.py commit $@
 
 build/w3c_gemv.o: kernels/w3c_gemv.cu kernels/w3c_gemv.h | check-arch
 	mkdir -p build
