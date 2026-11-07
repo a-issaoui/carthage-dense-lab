@@ -1791,3 +1791,135 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
    | full suite: failed | no shipped output changes; X-DET (E52) is the only known flake | 0 | 1 | +100.0% | MODEL BUG |
    4 / 8 OK, 4 to explain (MODEL BUG or UNMEASURED)
 == 2026-11-07 06:00:06 queue 41 done (rc 1) | git a1cf2b4 2 tracked changes | load 8.46 9.16 7.04 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+== 2026-11-07 06:45:07 preflight | git 110f780 0 tracked changes | load 2.00 2.06 2.01 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   preflight OK: clean tree at 110f780, queue_lint clean, shared lock, models pinned (qwen2.5-0.5b-rtn-w4g64 qwen2.5-1.5b-m0 qwen2.5-3b-m0), 5 stamps match, kernels: not compared, GPU idle
+== 2026-11-07 06:45:18 kernels vs r2: NEW symbols only | git 110f780 1 tracked changes | load 1.84 2.03 2.00 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 libcarthage_dense.so: NEW _Z21qgemv2_tri_nc1_kernelILi8EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iS5_S8_S8_S8_S9_iS5_S8_S8_S8_S9_iii
+== 2026-11-07 06:45:43 pytest area (CPU): inventory, PF SASS, launch roles, queue lib | git 110f780 1 tracked changes | load 1.55 1.94 1.97 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 SUITE: {'passed': 236, 'failed': 0, 'error': 0, 'skipped': 0} - 0 file(s) with failures / errors / kills: []
+== 2026-11-07 06:47:00 pytest GPU: GEMV reference x9 settings (PF depths forced), dispatch kernels | git 110f780 1 tracked changes | load 1.95 1.93 1.96 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 SUITE: {'passed': 18, 'failed': 0, 'error': 0, 'skipped': 0} - 0 file(s) with failures / errors / kills: []
+== 2026-11-07 06:50:46 compute-sanitizer memcheck on test_gemv_ref, PF depth 1 forced | git 110f780 1 tracked changes | load 1.54 1.60 1.81 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 06:51:05 compute-sanitizer memcheck on the 0.5B decode, PF depth 1 forced | git 110f780 1 tracked changes | load 1.48 1.59 1.80 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   carthage: GEMV PF W4 grid 28: depth 1 taken (blocks per SM: needed 2, plain 4, PF 3, forced)
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 06:51:11 compute-sanitizer initcheck on test_gemv_ref, PF depth 1 forced | git 110f780 1 tracked changes | load 1.45 1.58 1.80 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 06:51:29 compute-sanitizer initcheck on the 0.5B decode, PF depth 1 forced | git 110f780 1 tracked changes | load 1.32 1.54 1.78 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   carthage: GEMV PF W4 grid 28: depth 1 taken (blocks per SM: needed 2, plain 4, PF 3, forced)
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 06:51:35 compute-sanitizer memcheck on test_gemv_ref, PF depth 2 forced | git 110f780 1 tracked changes | load 1.29 1.53 1.77 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 06:51:54 compute-sanitizer memcheck on the 0.5B decode, PF depth 2 forced | git 110f780 1 tracked changes | load 1.21 1.49 1.76 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   carthage: GEMV PF W4 grid 28: depth 2 taken (blocks per SM: needed 2, plain 4, PF 2, forced)
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 06:51:59 compute-sanitizer initcheck on test_gemv_ref, PF depth 2 forced | git 110f780 1 tracked changes | load 1.19 1.49 1.75 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 06:52:18 compute-sanitizer initcheck on the 0.5B decode, PF depth 2 forced | git 110f780 1 tracked changes | load 1.14 1.45 1.73 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   carthage: GEMV PF W4 grid 28: depth 2 taken (blocks per SM: needed 2, plain 4, PF 2, forced)
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 06:52:24 compute-sanitizer memcheck on test_gemv_ref, PF depth 3 forced | git 110f780 1 tracked changes | load 1.12 1.45 1.73 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 06:52:43 compute-sanitizer memcheck on the 0.5B decode, PF depth 3 forced | git 110f780 1 tracked changes | load 1.16 1.43 1.72 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   carthage: GEMV PF W4 grid 28: depth 3 taken (blocks per SM: needed 2, plain 4, PF 2, forced)
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 06:52:49 compute-sanitizer initcheck on test_gemv_ref, PF depth 3 forced | git 110f780 1 tracked changes | load 1.15 1.43 1.72 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 06:53:08 compute-sanitizer initcheck on the 0.5B decode, PF depth 3 forced | git 110f780 1 tracked changes | load 1.17 1.41 1.71 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   carthage: GEMV PF W4 grid 28: depth 3 taken (blocks per SM: needed 2, plain 4, PF 2, forced)
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 06:53:14 compute-sanitizer racecheck on test_gemv_ref, PF depth 3 forced | git 110f780 1 tracked changes | load 1.16 1.41 1.70 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+   ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+== 2026-11-07 06:54:06 compute-sanitizer racecheck on the 0.5B decode, PF depth 3 forced | git 110f780 1 tracked changes | load 3.46 2.02 1.90 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+   carthage: GEMV PF W4 grid 28: depth 3 taken (blocks per SM: needed 2, plain 4, PF 2, forced)
+   ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+== 2026-11-07 06:56:11 compute-sanitizer synccheck on test_gemv_ref, PF depth 3 forced | git 110f780 1 tracked changes | load 5.50 3.61 2.52 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 06:56:28 compute-sanitizer synccheck on the 0.5B decode, PF depth 3 forced | git 110f780 1 tracked changes | load 4.50 3.48 2.49 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   carthage: GEMV PF W4 grid 28: depth 3 taken (blocks per SM: needed 2, plain 4, PF 2, forced)
+   ========= ERROR SUMMARY: 0 errors
+   settle: load 2.73 < 3 after 30 s
+== 2026-11-07 06:57:00 G164 v2: 0.5B one-row decode A/B over PF depths 0-3 (x5) | git 110f780 1 tracked changes | load 2.73 3.14 2.41 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 {"d0": [2.6447, 1.0], "d1": [2.6014, 0.9836], "d2": [2.6327, 0.9955], "d3": [2.6871, 1.016]}
+   settle: load 2.34 < 3 after 0 s
+== 2026-11-07 06:57:12 G164 v2: 1.5B A/B, PF declined vs forced (the residency rule) | git 110f780 1 tracked changes | load 2.34 3.04 2.39 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 {"d0": [5.7693, 1.0], "d1": [5.7681, 0.9998], "d1f": [5.86, 1.0157]}
+   settle: load 2.05 < 3 after 0 s
+== 2026-11-07 06:57:28 profile 0.5b decode 128 (d0: PF 0, TRI1_NC1 1) | git 110f780 1 tracked changes | load 2.05 2.94 2.36 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q42a/0.5b_d0_128.nsys-rep
+== 2026-11-07 06:57:34 launch table 0.5b 128 (d0) | git 110f780 1 tracked changes | load 1.96 2.91 2.36 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 argmax_f argmax_final_kernel                                1   1       2.0   3.00%    0.0            -
+   settle: load 1.96 < 3 after 0 s
+== 2026-11-07 06:57:35 profile 0.5b decode 128 (d1: PF 1, TRI1_NC1 1) | git 110f780 1 tracked changes | load 1.96 2.91 2.36 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q42a/0.5b_d1_128.nsys-rep
+== 2026-11-07 06:57:41 launch table 0.5b 128 (d1) | git 110f780 1 tracked changes | load 1.81 2.84 2.34 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 argmax_f argmax_final_kernel                                1   1       2.0   2.74%    0.0        0.813
+   settle: load 1.81 < 3 after 0 s
+== 2026-11-07 06:57:42 profile 0.5b decode 128 (d2: PF 2, TRI1_NC1 1) | git 110f780 1 tracked changes | load 1.81 2.84 2.34 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q42a/0.5b_d2_128.nsys-rep
+== 2026-11-07 06:57:48 launch table 0.5b 128 (d2) | git 110f780 1 tracked changes | load 1.75 2.81 2.33 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 argmax_f argmax_final_kernel                                1   1       2.0   2.54%    0.0        0.803
+   settle: load 1.75 < 3 after 0 s
+== 2026-11-07 06:57:49 profile 0.5b decode 128 (d3: PF 3, TRI1_NC1 1) | git 110f780 1 tracked changes | load 1.75 2.81 2.33 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q42a/0.5b_d3_128.nsys-rep
+== 2026-11-07 06:57:55 launch table 0.5b 128 (d3) | git 110f780 1 tracked changes | load 1.69 2.78 2.33 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 argmax_f argmax_final_kernel                                1   1       1.9   2.61%    0.0            -
+   settle: load 1.63 < 3 after 0 s
+== 2026-11-07 06:57:56 profile 0.5b decode 128 (v0: PF 0, TRI1_NC1 0) | git 110f780 1 tracked changes | load 1.63 2.75 2.32 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q42a/0.5b_v0_128.nsys-rep
+== 2026-11-07 06:58:03 launch table 0.5b 128 (v0) | git 110f780 1 tracked changes | load 1.58 2.72 2.31 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 argmax_f argmax_final_kernel                                1   1       2.0   2.73%    0.0            -
+   settle: load 1.58 < 3 after 1 s
+== 2026-11-07 06:58:04 profile 0.5b decode 128 (v2: PF 2, TRI1_NC1 0) | git 110f780 1 tracked changes | load 1.58 2.72 2.31 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q42a/0.5b_v2_128.nsys-rep
+== 2026-11-07 06:58:10 launch table 0.5b 128 (v2) | git 110f780 1 tracked changes | load 1.54 2.69 2.30 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 argmax_f argmax_final_kernel                                1   1       2.0   2.52%    0.0        0.871
+   settle: load 1.54 < 3 after 0 s
+== 2026-11-07 06:58:11 lookup_bench 3b heldout -7:0:3 (d0) | git 110f780 1 tracked changes | load 1.49 2.66 2.30 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 aggregate -7:0:3: 124.7 tok/s x1.3972
+   aggregate plain: 89.3 tok/s x1.0
+   aggregate -7:0:3: 124.7 tok/s x1.3972
+   settle: load 1.15 < 3 after 0 s
+== 2026-11-07 07:00:04 lookup_bench 3b heldout -7:0:3 (d2) | git 110f780 1 tracked changes | load 1.15 2.19 2.16 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 aggregate -7:0:3: 124.0 tok/s x1.3915
+   aggregate plain: 89.1 tok/s x1.0
+   aggregate -7:0:3: 124.0 tok/s x1.3915
+== 2026-11-07 07:01:57 release gate r2 --sanitize (byte-identical, shipped rows, E53's C ABI case) | git 110f780 1 tracked changes | load 1.07 1.84 2.04 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 -> reports/release/check-r2-110f780e3eec.json
+== 2026-11-07 07:51:20 EC1 v1 validator (the library was rebuilt) | git 110f780 2 tracked changes | load 6.83 7.83 7.38 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 EC1 v1 VALIDATED: e10b67d494aa9855 / sm_75 -> results/step5/ec1v1/validated_identity.json
+== 2026-11-07 08:03:50 full suite | git 110f780 2 tracked changes | load 0.98 2.05 4.16 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 SUITE: {'passed': 1591, 'failed': 0, 'error': 0, 'skipped': 7} - 0 file(s) with failures / errors / kills: []
+== 2026-11-07 09:00:39 E66: racecheck calibration, 3B prefill 64 rows | git 110f780 2 tracked changes | load 3.14 2.98 2.54 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+   ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+== 2026-11-07 09:09:12 E66: racecheck calibration, 3B prefill 175 rows | git 110f780 2 tracked changes | load 9.37 8.17 5.41 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+   ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+== 2026-11-07 09:30:27 E52: racecheck on the 3B prefill (350 rows, steps 0) | git 110f780 2 tracked changes | load 9.85 9.44 8.16 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=0 ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+   ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+== 2026-11-07 10:08:05 predicted vs measured: queue 42a | git 110f780 2 tracked changes | load 9.89 9.68 9.57 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+   rc=1 9 / 12 OK, 3 to explain (MODEL BUG or UNMEASURED)
+   | 0.5B PF depth 3 / depth 0 | [calc, D19] as depth 2 | 0.99 | 1.016 | +2.6% | MODEL BUG |
+   | 0.5B o us per token at depth 2 | [calc, D19] no gain: o already runs below D19's model (124.5 measured, 133 predicted) | 124.5 | 141.2 | +13.4% | MODEL BUG |
+   | full suite: failed | no shipped output changes (PF off by default); X-DET (E52) is the only known flake | 0 | - | - | UNMEASURED (no pytest summary line) |
+   9 / 12 OK, 3 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-07 10:08:06 queue 42a done (rc 1) | git 110f780 2 tracked changes | load 9.89 9.68 9.57 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 

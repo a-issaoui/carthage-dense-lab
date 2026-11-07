@@ -1,0 +1,26 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1800 compute-sanitizer --tool=initcheck --error-exitcode=99 build/test_gemv_ref)
+========= COMPUTE-SANITIZER
+carthage: GEMV PF W4 grid 3: depth 2 taken (blocks per SM: needed 1, plain 4, PF 2, forced)
+carthage: GEMV PF W4 grid 28: depth 2 taken (blocks per SM: needed 2, plain 4, PF 2, forced)
+carthage: GEMV PF W4 grid 32: depth 2 taken (blocks per SM: needed 3, plain 4, PF 2, forced)
+carthage: GEMV PF W4 grid 48: depth 2 taken (blocks per SM: needed 4, plain 4, PF 2, forced)
+carthage: GEMV PF W8 grid 3: depth 2 taken (blocks per SM: needed 1, plain 4, PF 2, forced)
+carthage: GEMV PF W8 grid 28: depth 2 taken (blocks per SM: needed 2, plain 4, PF 2, forced)
+carthage: GEMV PF W8 grid 32: depth 2 taken (blocks per SM: needed 3, plain 4, PF 2, forced)
+carthage: GEMV PF W8 grid 48: depth 2 taken (blocks per SM: needed 4, plain 4, PF 2, forced)
+carthage: GEMV PF W8 grid 8: depth 2 taken (blocks per SM: needed 1, plain 4, PF 2, forced)
+carthage: GEMV PF W4 grid 8: depth 2 taken (blocks per SM: needed 1, plain 4, PF 2, forced)
+carthage: GEMV PF W8 grid 4: depth 2 taken (blocks per SM: needed 1, plain 4, PF 2, forced)
+carthage: GEMV PF W4 grid 4: depth 2 taken (blocks per SM: needed 1, plain 4, PF 2, forced)
+TRI1/TRI2 fused vs separate at K 1024, N 2048 / 1024 / 1024: 0 / 2 cases differ
+TRI1/TRI2 fused vs separate at K 1536, N 1536 / 256 / 256: 0 / 2 cases differ
+TRI1/TRI2 fused vs separate at K 2048, N 2048 / 256 / 256: 0 / 2 cases differ
+TRI1/TRI2 fused vs separate at K 896, N 896 / 128 / 128: 0 / 2 cases differ
+HA1 head GEMV+argmax (W4, W8) vs plain: 0 / 30 cases mismatch
+HA1 non-finite logits: 0 / 2 cases differ from launch_argmax
+contraction-order-sensitive outputs: 7745 / 8013888 (test power; must be > 0)
+gemv reference: 0 / 928 cases mismatch
+quantizer hash cf6cd293c04be788
+fused norm+quantise vs unfused: 0 mismatching buffers / 96
+F2 fused vs unfused: 0 mismatching buffers / 770
+========= ERROR SUMMARY: 0 errors

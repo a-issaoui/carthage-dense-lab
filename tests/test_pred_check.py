@@ -65,6 +65,10 @@ def test_measures_wlong_and_every_corpus(tmp_path):
     py.write_text("....F               [ 75%]\n")
     with pytest.raises(ValueError):
         pred_check.measure({"kind": "pytest", "file": str(py), "field": "failed"})
+    py.write_text("test_a.py   rc=0 2 passed in 1.67s\n"  # E74: a run_suite.py log, its per-file lines ignored
+                  "SUITE: {'passed': 1591, 'failed': 0, 'error': 0, 'skipped': 7} - 0 file(s) with failures: []\n")
+    assert pred_check.measure({"kind": "pytest", "file": str(py), "field": "failed"}) == 0
+    assert pred_check.measure({"kind": "pytest", "file": str(py), "field": "passed"}) == 1591
 
 
 def test_a_miss_or_a_lost_measurement_fails_the_queue(tmp_path):

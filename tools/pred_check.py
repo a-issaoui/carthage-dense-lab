@@ -17,7 +17,8 @@ A predictions file is a JSON list. Each row:
     {"kind": "delta_upper", "file": LOG}      the largest upper CI bound in a long_nll delta log (one line per corpus)
     {"kind": "regex", "file": F, "re": R}     the first group of the first match, as a float
     {"kind": "pytest", "file": F, "field": W} one count ("failed", "passed", "error"...) from pytest's last summary line;
-                                              pytest omits a zero count, so an absent one is 0 (N5 E33)
+                                              pytest omits a zero count, so an absent one is 0 (N5 E33);
+                                              a tools/run_suite.py log is read from its 'SUITE: {...}' total (N5 E74)
     {"kind": "json_diff", "file": F, "key": K, "file2": F2, "key2": K2}
                                               json(F, K) - json(F2, K2): a difference of two measured values
     {"kind": "json_ratio", ...}                same fields: json(F, K) / json(F2, K2), a paired A/B's ratio (G164)
@@ -28,6 +29,7 @@ A predictions file is a JSON list. Each row:
              under the table for every MODEL BUG, so the next planned queue carries it
 Paths are relative to the repository root. A missing file or an unparsable value is UNMEASURED, which also fails:
 a queue cannot pass by losing its evidence."""
+import ast
 import itertools
 import json
 import re
@@ -88,7 +90,11 @@ def measure(m):
             raise ValueError(f"no match for {m['re']!r}")
         return float(g.group(1))
     if kind == "pytest":  # N5 E33: "190 passed in 69.85s" carries no "0 failed", so a regex cannot measure a zero
-        lines = [s for s in (ROOT / m["file"]).read_text().splitlines() if SUMMARY.match(s)]
+        text = (ROOT / m["file"]).read_text().splitlines()
+        suite = [s for s in text if s.startswith("SUITE: {")]
+        if suite:  # N5 E74: run_suite.py's total, every count present
+            return float(ast.literal_eval(suite[-1][len("SUITE: "):].split("}")[0] + "}")[m["field"]])
+        lines = [s for s in text if SUMMARY.match(s)]
         if not lines:
             raise ValueError("no pytest summary line")
         counts = {w.rstrip("s"): int(n) for n, w in re.findall(r"(\d+) (\w+)", lines[-1].split(" in ")[0])}

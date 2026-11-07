@@ -1,0 +1,15 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1800 python3 tools/lookup_bench.py /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin research/n5/a18/prompts_heldout.json /home/anarchy/Dev/nvidia/research/n5/results/q42a/lookup_bench_d)
+hwtune: carthage qwen2.5-3b-m0: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model qwen2.5-3b-m0) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '290b471455650c6c', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+carthage: GEMV PF W4 grid 28: depth 2 taken (blocks per SM: needed 2, plain 4, PF 2)
+{"name": "translate", "plain": 88.2, "-7:0:3": 293.6, "identical": true}
+{"name": "enumerate", "plain": 89.2, "-7:0:3": 138.5, "identical": true}
+{"name": "math_steps", "plain": 89.5, "-7:0:3": 133.5, "identical": true}
+{"name": "free_prose", "plain": 89.3, "-7:0:3": 88.4, "identical": true}
+{"name": "sql", "plain": 89.4, "-7:0:3": 129.0, "identical": true}
+{"name": "rewrite_bullets", "plain": 88.2, "-7:0:3": 152.1, "identical": true}
+{"name": "log_summary", "plain": 88.7, "-7:0:3": 111.6, "identical": true}
+{"name": "dialogue", "plain": 88.9, "-7:0:3": 105.8, "identical": true}
+{"name": "yaml_to_json", "plain": 88.9, "-7:0:3": 139.4, "identical": true}
+{"name": "explain_code", "plain": 89.4, "-7:0:3": 128.0, "identical": true}
+aggregate plain: 89.1 tok/s x1.0
+aggregate -7:0:3: 124.0 tok/s x1.3915
