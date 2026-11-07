@@ -1733,3 +1733,61 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
 == 2026-11-07 01:58:27 predicted vs measured: queue 40 | git b40034f 1 tracked changes | load 1.45 1.20 0.82 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
    rc=0 3 / 3 OK
 == 2026-11-07 01:58:27 queue 40 done (rc 1) | git b40034f 1 tracked changes | load 1.45 1.20 0.82 | build/carthage-native=ac307f8e028d build/libcarthage_dense.so=b977824edcc3 build/libcarthage_bpts.so=818f15e33502 build/carthage-server=bc7b9ea4fdba build/test_dt1_ref=d6d00c4a68c5 
+== 2026-11-07 02:59:07 preflight | git a1cf2b4 0 tracked changes | load 1.69 2.70 1.95 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   preflight OK: clean tree at a1cf2b4, queue_lint clean, shared lock, models pinned (qwen2.5-0.5b-rtn-w4g64 qwen2.5-1.5b-m0 qwen2.5-3b-m0), 5 stamps match, kernels: not compared, GPU idle
+== 2026-11-07 02:59:17 kernels vs r2: NEW symbols only | git a1cf2b4 1 tracked changes | load 1.58 2.64 1.94 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 libcarthage_dense.so: NEW _Z21qgemv2_tri_nc1_kernelILi8EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iS5_S8_S8_S8_S9_iS5_S8_S8_S8_S9_iii
+== 2026-11-07 02:59:43 pytest area (CPU): SASS order, dispatch table, register | git a1cf2b4 1 tracked changes | load 1.38 2.51 1.91 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 SUITE: {'passed': 207, 'failed': 0, 'error': 0, 'skipped': 0} - 0 file(s) with failures / errors / kills: []
+== 2026-11-07 03:00:41 pytest GPU: GEMV reference x6 settings, dispatch kernels | git a1cf2b4 1 tracked changes | load 1.95 2.41 1.91 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 SUITE: {'passed': 16, 'failed': 0, 'error': 0, 'skipped': 0} - 0 file(s) with failures / errors / kills: []
+== 2026-11-07 03:04:06 compute-sanitizer memcheck on the 0.5B decode (PF + TRI NC 1) | git a1cf2b4 1 tracked changes | load 1.62 1.93 1.81 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 03:04:11 compute-sanitizer initcheck on the 0.5B decode (PF + TRI NC 1) | git a1cf2b4 1 tracked changes | load 1.57 1.91 1.81 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 03:04:17 compute-sanitizer racecheck on the 0.5B decode (PF + TRI NC 1) | git a1cf2b4 1 tracked changes | load 1.53 1.90 1.80 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+   ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+== 2026-11-07 03:06:23 compute-sanitizer synccheck on the 0.5B decode (PF + TRI NC 1) | git a1cf2b4 1 tracked changes | load 6.33 4.02 2.62 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 ========= ERROR SUMMARY: 0 errors
+   ========= ERROR SUMMARY: 0 errors
+== 2026-11-07 03:06:25 release gate r2 --sanitize (byte-identical, shipped rows, E53's C ABI case) | git a1cf2b4 1 tracked changes | load 5.98 3.99 2.62 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 -> reports/release/check-r2-a1cf2b4a6618.json
+== 2026-11-07 03:55:50 EC1 v1 validator (the library was rebuilt) | git a1cf2b4 2 tracked changes | load 5.95 7.63 7.61 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 EC1 v1 VALIDATED: 6fb2fede0d862b3f / sm_75 -> results/step5/ec1v1/validated_identity.json
+== 2026-11-07 04:08:17 E52: the 3B prefill alone x3000 | git a1cf2b4 2 tracked changes | load 0.81 1.53 3.95 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 {"record": "research/x5/results/forensics/ec1v1_20261106_225319.json", "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin", "prompt_tokens": 350, "n": 3000, "steps": 0, "mismatches": 0,
+== 2026-11-07 04:26:28 E62: racecheck calibration, 3B prefill 24 rows | git a1cf2b4 2 tracked changes | load 1.00 1.03 1.91 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+   ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+== 2026-11-07 04:35:03 E62: racecheck calibration, 3B prefill 48 rows | git a1cf2b4 2 tracked changes | load 9.11 7.53 4.89 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+   ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+== 2026-11-07 04:43:36 G164 / G165: 0.5B one-row decode A/B (base / g165 / pf / both x5) | git a1cf2b4 2 tracked changes | load 9.05 8.91 6.71 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 {"base": [2.7169, 1.0], "g165": [2.649, 0.975], "pf": [2.7636, 1.0172], "both": [2.6957, 0.9922]}
+== 2026-11-07 04:43:48 profile 0.5b decode 128 (PF + TRI NC 1) | git a1cf2b4 2 tracked changes | load 7.89 8.66 6.65 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q41/0.5b_def_128.nsys-rep
+== 2026-11-07 04:43:54 launch table 0.5b 128 | git a1cf2b4 2 tracked changes | load 7.42 8.55 6.63 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=1 ValueError: unknown layer GEMV pattern: 1 launches per layer starting with qgemv2_pair_kernel
+== 2026-11-07 04:43:55 lookup_bench 3b heldout -7:0:3 (base) | git a1cf2b4 2 tracked changes | load 6.99 8.44 6.60 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 aggregate -7:0:3: 122.8 tok/s x1.3784
+   aggregate plain: 89.1 tok/s x1.0
+   aggregate -7:0:3: 122.8 tok/s x1.3784
+== 2026-11-07 04:45:49 lookup_bench 3b heldout -7:0:3 (default) | git a1cf2b4 2 tracked changes | load 2.44 6.32 6.04 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=0 aggregate -7:0:3: 122.7 tok/s x1.3784
+   aggregate plain: 89.0 tok/s x1.0
+   aggregate -7:0:3: 122.7 tok/s x1.3784
+== 2026-11-07 04:47:42 full suite | git a1cf2b4 2 tracked changes | load 1.36 4.66 5.46 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=1 SUITE: {'passed': 1583, 'failed': 1, 'error': 0, 'skipped': 7} - 1 file(s) with failures / errors / kills: ['test_knobs.py']
+== 2026-11-07 05:43:47 E52: racecheck on the 3B prefill (350 rows, steps 0) | git a1cf2b4 2 tracked changes | load 2.67 2.75 2.41 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=124 hwtune: carthage qwen2.5-3b-m0: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model qwen2.5-3b-m0) matching the current keys {'profile_key': '53bf983e51b4065
+== 2026-11-07 06:00:06 predicted vs measured: queue 41 | git a1cf2b4 2 tracked changes | load 8.46 9.16 7.04 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
+   rc=1 4 / 8 OK, 4 to explain (MODEL BUG or UNMEASURED)
+   | 0.5B PF alone / base | [calc, hypothesis-grade rate] o + down 24.1 -> ~18.1 us per layer (64% -> ~85% of the ceiling), -140 us; V's PF (grid 4) a few us more | 0.949 | 1.017 | +7.2% | MODEL BUG |
+   | 0.5B both / base | [calc] -95 - 140 us = 2,485 of 2,720 us | 0.914 | 0.9922 | +8.6% | MODEL BUG |
+   | 3B hybrid -7:0:3 held-out: default / base tok/s | [calc] G165 +1.2% and o + down +1.8% on the held-out set (G164's pricing, research/n5/g157e_headroom.py lookdraft with the draft cost scaled) | 1.03 | 0.9992 | -3.0% | MODEL BUG |
+   | full suite: failed | no shipped output changes; X-DET (E52) is the only known flake | 0 | 1 | +100.0% | MODEL BUG |
+   4 / 8 OK, 4 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-07 06:00:06 queue 41 done (rc 1) | git a1cf2b4 2 tracked changes | load 8.46 9.16 7.04 | build/carthage-native=cb851bf39fb8 build/libcarthage_dense.so=b53df5add48d build/libcarthage_bpts.so=ffea29d45b07 build/carthage-server=3a38ae3a5b33 build/test_dt1_ref=0eff13eeab27 
