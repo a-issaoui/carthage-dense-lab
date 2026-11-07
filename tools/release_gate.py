@@ -27,6 +27,8 @@ then pass the quality gates (docs/GATES.md) instead, which this tool does not ru
     python3 tools/release_gate.py freeze TAG                  # releases/TAG/ (local, not committed) + reports/release/TAG.json
     python3 tools/measuring_lock.py run -- python3 tools/release_gate.py check TAG [--sanitize]
     python3 tools/release_gate.py kernels [TAG]               # build/'s kernels vs the release (rc 1 if any differ)
+    python3 tools/release_gate.py kernels [TAG] --renames MAP # N5 H27: + a rename map {"renames": {old: new}}: a pair
+                                                              # passes only with identical SASS and registers
     python3 tools/release_gate.py same-build [TAG]            # build/'s files vs the release up to rebuild noise (E25)
     python3 tools/measuring_lock.py run -- python3 tools/release_gate.py sanitize [--tool T ...]   # `make sanitize`
 
@@ -310,11 +312,55 @@ def gated(build=ROOT / "build"):
     return f"{', '.join(sorted(now))} in {build} match no gated build: run tools/release_gate.py check"
 
 
-def kernel_diff(pinned, now):
-    out = [f"CHANGED {k}" for k in sorted(pinned) if k in now and pinned[k] != now[k]]
-    out += [f"MISSING {k}" for k in sorted(set(pinned) - set(now))]
-    out += [f"NEW {k}" for k in sorted(set(now) - set(pinned))]
+def kernel_diff(pinned, now, renames=None, regs=None):
+    """CHANGED / MISSING / NEW per mangled name; renames {old: new} (N5 H27: a refactor that only renames a symbol,
+    e.g. a template parameter moved into a policy) pair a pinned kernel with its new name: RENAMED when the SASS
+    instruction text is identical (so are the register operands and the loads in flight at each wait,
+    tests/test_gemv_pf_sass.py's walk, which reads only that text) and, given regs ({old: n}, {new: n}), the allocated
+    register count; any other outcome of a pair is a failure line. A mapped name leaves MISSING / NEW."""
+    renames = renames or {}
+    out = []
+    for old, new in sorted(renames.items()):
+        if old not in pinned:
+            out.append(f"RENAME-UNKNOWN {old}: not in the release")
+        elif new not in now:
+            out.append(f"RENAME-MISSING {old} -> {new}: not built")
+        elif old in now:
+            out.append(f"RENAME-STALE {old} -> {new}: the old name is still built")
+        elif new in pinned:  # Codex H27 r1 #1: two pinned kernels would collapse into one
+            out.append(f"RENAME-TAKEN {old} -> {new}: the new name is already in the release")
+        elif pinned[old] != now[new]:
+            out.append(f"RENAME-CHANGED {old} -> {new}")
+        elif regs and (old not in regs[0] or new not in regs[1] or regs[0][old] != regs[1][new]):  # r1 #2: no count fails
+            out.append(f"RENAME-REGS {old} -> {new}: {regs[0].get(old)} -> {regs[1].get(new)} registers")
+        else:
+            out.append(f"RENAMED {old} -> {new}")
+    gone, came = set(renames), set(renames.values())
+    out += [f"CHANGED {k}" for k in sorted(pinned) if k in now and pinned[k] != now[k]]
+    out += [f"MISSING {k}" for k in sorted(set(pinned) - set(now) - gone)]
+    out += [f"NEW {k}" for k in sorted(set(now) - set(pinned) - came)]
     return out
+
+
+def kernel_failures(lines):
+    """The lines of a kernel_diff that fail the identity gate (a RENAMED pair passes)."""
+    return [l for l in lines if not l.split(": ", 1)[-1].startswith("RENAMED ")]
+
+
+def reg_counts(path):
+    """{mangled kernel name: allocated registers} from cuobjdump -res-usage."""
+    out = subprocess.run(["cuobjdump", "-res-usage", str(path)], capture_output=True, text=True, check=True).stdout
+    return {m.group(1): int(m.group(2)) for m in re.finditer(r"Function (\S+):\s*\n\s*REG:(\d+)", out)}
+
+
+def load_renames(path):
+    """A rename map file: {"renames": {old mangled name: new mangled name}, "why": ...}; None gives {}."""
+    if path is None:
+        return {}
+    r = json.loads(Path(path).read_text())["renames"]
+    if len(set(r.values())) != len(r):
+        raise SystemExit(f"{path}: two old kernels map to one new name")
+    return r
 
 
 def latest_tag():
@@ -513,7 +559,9 @@ def main():
     p.add_argument("tag")
     p.add_argument("--sanitize", action="store_true")
     p.add_argument("--candidate", type=Path, default=ROOT / "build", help="directory holding the candidate's binaries")
-    sub.add_parser("kernels").add_argument("tag", nargs="?")
+    p = sub.add_parser("kernels")
+    p.add_argument("tag", nargs="?")
+    p.add_argument("--renames", type=Path, help="N5 H27: a rename map (old -> new mangled name; identical SASS + registers)")
     p = sub.add_parser("same-build", help="N5 E25: build/'s files equal the release's up to rebuild noise (rc 1 if not)")
     p.add_argument("tag", nargs="?")
     p.add_argument("--candidate", type=Path, default=ROOT / "build", help="directory holding the candidate's binaries")
@@ -527,10 +575,13 @@ def main():
         freeze(a.tag)
         return 0
     if a.cmd == "kernels":
-        _, man = release(a.tag or latest_tag())
-        kd = [f"{b}: {line}" for b in BINS for line in kernel_diff(man["kernels"][b], sass_hashes(ROOT / "build" / b))]
-        print("\n".join(kd) or "kernels: MATCH")
-        return 1 if kd else 0
+        d, man = release(a.tag or latest_tag())
+        ren = load_renames(a.renames)
+        kd = [f"{b}: {line}" for b in BINS for line in kernel_diff(
+            man["kernels"][b], sass_hashes(ROOT / "build" / b), ren,
+            (reg_counts(d / b), reg_counts(ROOT / "build" / b)) if ren else None)]
+        print("\n".join(kd) if kernel_failures(kd) else "\n".join(kd + ["kernels: MATCH"]))
+        return 1 if kernel_failures(kd) else 0
     if a.cmd == "same-build":
         tag = a.tag or latest_tag()
         d, _ = release(tag)
