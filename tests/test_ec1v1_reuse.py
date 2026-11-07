@@ -73,6 +73,28 @@ def stream_ids(model):
 
 FORENSICS = os.path.join(ROOT, "research/x5/results/forensics")
 _LAST = {}  # the logits bytes of the last reused() call, for forensics on a mismatch
+XDET_CAP = 16384  # N5 E52's trace: the 3B's 36 layers x ~11 stage points x the prefill passes of a 2,048-row prompt
+
+
+def traced(eng, ids, steps):
+    """debug_generate with N5 E52's layer trace (the path unchanged: tests/test_xdet.py); the trace kept in _LAST, so a
+    mismatching run carries its own record into forensic()."""
+    eng.xdet_begin(XDET_CAP)
+    try:
+        out = eng.debug_generate(ids, steps)
+    finally:
+        _LAST["xdet"] = eng.xdet_read()
+    return out
+
+
+def first_mark(a, b):
+    """The first (index, layer, stage) where two traces of the same rows differ, or None."""
+    if a is None or b is None:
+        return None
+    i = next((i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), None)
+    if i is None:
+        return None if len(a) == len(b) else {"index": min(len(a), len(b)), "layer": None, "stage": "length"}
+    return {"index": i, "layer": a[i][0], "stage": a[i][1]}
 
 
 def step_hashes(lg):
@@ -80,15 +102,17 @@ def step_hashes(lg):
     return [hashlib.sha256(lg[i * n:(i + 1) * n]).hexdigest()[:16] for i in range(STEPS + 1)]
 
 
-def forensic(eng, label, ids, ref, toks, lg):
+def forensic(eng, label, ids, ref, toks, lg, k=None):
     """On an exactness mismatch, before the assert fails: keep the evidence (open issue in research/x5/PLAN.md, a
     one-off 3B cold-prefill logit difference). Re-runs the cold reference twice to tell which side was the outlier,
     records the first diverging decode step, the ids, tokens, identities and the GPU state."""
+    got_trace = _LAST.get("xdet")
     reruns = []
     for _ in range(2):
         eng.set_reuse(0)
-        _, t, rl = eng.debug_generate(ids, STEPS)
-        reruns.append({"tokens": t, "hash": hashlib.sha256(rl).hexdigest(), "steps": step_hashes(rl)})
+        _, t, rl = traced(eng, ids, STEPS)
+        reruns.append({"tokens": t, "hash": hashlib.sha256(rl).hexdigest(), "steps": step_hashes(rl),
+                       "xdet": _LAST["xdet"]})
     got = step_hashes(lg) if lg is not None else None
     first = next((i for i, (a, b) in enumerate(zip(got, reruns[0]["steps"], strict=True)) if a != b), None) if got else None
     smi = subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu,clocks.sm,clocks.mem,power.draw,pstate",
@@ -97,6 +121,13 @@ def forensic(eng, label, ids, ref, toks, lg):
            "ref": {"tokens": ref[0], "hash": ref[1]},
            "got": {"tokens": toks, "hash": hashlib.sha256(lg).hexdigest() if lg is not None else None, "steps": got},
            "reruns": reruns, "first_diverging_step_vs_rerun0": first,
+           # N5 E52: where the outlier left the re-runs, mark by mark (the reuse path's trace covers only the rows it
+           # prefilled, so a reused request is compared from its own first pass)
+           # compared only when the request reused nothing: a reused request prefilled a suffix, its cold re-runs the
+           # whole prompt, so their marks are other tensors (Codex xdet r1 #2)
+           "xdet_got": got_trace, "rows_reused": k,
+           "first_diverging_mark_vs_rerun0": first_mark(got_trace, reruns[0]["xdet"]) if k == 0 else None,
+           "reruns_trace_equal": reruns[0]["xdet"] == reruns[1]["xdet"],
            "outlier": ("got" if all(r["hash"] == ref[1] for r in reruns) else
                        "ref" if lg is not None and all(r["hash"] == hashlib.sha256(lg).hexdigest() for r in reruns)
                        else "unclear"),
@@ -109,10 +140,10 @@ def forensic(eng, label, ids, ref, toks, lg):
     return path
 
 
-def check(eng, label, ids, ref, toks, lg):
+def check(eng, label, ids, ref, toks, lg, k=None):
     h = hashlib.sha256(lg).hexdigest()
     if (toks, h) != ref:
-        path = forensic(eng, label, ids, ref, toks, lg)
+        path = forensic(eng, label, ids, ref, toks, lg, k)
         pytest.fail(f"{label} differs from fresh (forensics: {path})")
 
 
@@ -126,7 +157,7 @@ def fresh(eng, ids):
 def reused(eng, prev, new, align, unsafe=False):
     eng.set_reuse(align, unsafe_tail=unsafe)
     eng.debug_generate(prev, 1)  # leaves prev's prompt reusable
-    k, toks, lg = eng.debug_generate(new, STEPS)
+    k, toks, lg = traced(eng, new, STEPS)
     eng.set_reuse(0)
     _LAST["lg"], _LAST["toks"] = lg, toks
     return k, toks, hashlib.sha256(lg).hexdigest()
@@ -154,7 +185,7 @@ def test_boundary_cases_exact(eng, stream_ids, align):
         ref = fresh(eng, new)
         k, toks, _ = reused(eng, prev, new, align)
         assert k == expected_k(prev, new, align), f"{name}: k {k} != rule {expected_k(prev, new, align)}"
-        check(eng, f"{name} align {align} (k {k})", new, ref, toks, _LAST["lg"])
+        check(eng, f"{name} align {align} (k {k})", new, ref, toks, _LAST["lg"], k)
         hits += k > 0
         rows.append((name, k))
     assert hits >= (3 if align == 512 else 8), f"too few verified reuse hits: {rows}"
@@ -228,10 +259,10 @@ def test_warm_boundary_cases_exact(eng, stream_ids, align):
         eng.set_reuse(align)
         eng.stream(prev[:-40] if len(prev) > 80 else prev, 40)  # the cache now holds decode-written rows
         eng.warm(prev)
-        k, toks, lg = eng.debug_generate(new, STEPS)
+        k, toks, lg = traced(eng, new, STEPS)
         eng.set_reuse(0)
         assert k == expected_k(prev, new, align), f"{name}: k {k} != rule {expected_k(prev, new, align)}"
-        check(eng, f"{name} warmed align {align} (k {k})", new, ref, toks, lg)
+        check(eng, f"{name} warmed align {align} (k {k})", new, ref, toks, lg, k)
         hits += k > 0
     assert hits >= (3 if align == 512 else 8)
 
@@ -274,8 +305,8 @@ def test_conversations_36_turns(model):
                 eng.set_reuse(align)
                 prev = None
                 for i, (ids, toks, h) in enumerate(row):
-                    k, t2, lg = eng.debug_generate(ids, STEPS)
-                    check(eng, f"align {align} h03 {h03} turn {i} (k {k})", ids, (toks, h), t2, lg)
+                    k, t2, lg = traced(eng, ids, STEPS)
+                    check(eng, f"align {align} h03 {h03} turn {i} (k {k})", ids, (toks, h), t2, lg, k)
                     assert k == (expected_k(prev, ids, align) if prev else 0), f"align {align} h03 {h03} turn {i}: k {k}"
                     hits += k > 0
                     rows += k
@@ -288,3 +319,12 @@ def test_conversations_36_turns(model):
     assert summary["64"]["hits"] >= 20, summary  # turns 3-6 always share >= 64 rows of history (turn 1 is ~35 tokens)
     assert summary["64+h03"]["rows"] > summary["64"]["rows"], summary  # warming must add the answers' rows
     print("reuse per alignment:", json.dumps(summary))
+
+
+def test_first_mark_names_the_first_differing_mark():
+    """N5 E52's forensics on synthetic traces (CPU): equal, a stage change, a length change."""
+    a = [(-1, "embedding", "01"), (0, "layer_input", "02"), (0, "attention", "03")]
+    assert first_mark(a, list(a)) is None
+    assert first_mark(a, a[:2] + [(0, "attention", "ff")]) == {"index": 2, "layer": 0, "stage": "attention"}
+    short = first_mark(a, a[:2])
+    assert short is not None and short["stage"] == "length" and first_mark(None, a) is None

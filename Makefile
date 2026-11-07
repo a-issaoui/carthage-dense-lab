@@ -218,10 +218,13 @@ build/test_qgemm_eq: native/test_qgemm_eq.cu kernels/carthage_qlinear.cu kernels
 
 build/test_dt1_ref: native/test_dt1_ref.cu kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu \
 	kernels/carthage_norm.cu $(KERNEL_CUH) native/ops.cu \
-	native/engine_internal.h | check-arch
+	$(ENGINE_DEPS) | check-arch
 	mkdir -p build
+	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^  # N5 E82: a content stamp over
+	#                                         every header, so make rebuilds on what the stamp covers ($(ENGINE_DEPS))
 	$(NVCC) -O3 -lineinfo -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -o $@ native/test_dt1_ref.cu \
 		kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu native/ops.cu
+	python3 tools/src_stamp.py commit $@
 
 build/test_hb_ref: native/test_hb_ref.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu $(KERNEL_CUH) | check-arch
 	mkdir -p build
