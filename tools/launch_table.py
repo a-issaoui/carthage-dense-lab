@@ -33,7 +33,7 @@ END = "argmax_final_kernel"
 STEADY = 0.015  # [stated bound] twice the 1.5B / 3B captures' largest token-span deviation (0.4%), well under the 7% step
 MIN_STEADY = 16  # [stated bound] a slot's median and spread from at least 16 repeats
 STEADY_SHARE = 0.95  # [stated bound] isolated outliers (one in 128 in queue 39's 3B) stay in; a clock state does not
-GEMV = ("qgemv2_kernel", "qgemv2_pair_kernel", "qgemv2_tri_kernel")
+GEMV = ("qgemv2_kernel", "qgemv2_pf_kernel", "qgemv2_pair_kernel", "qgemv2_tri_kernel", "qgemv2_tri_nc1_kernel")
 
 
 def tokens(sqlite):
@@ -79,7 +79,7 @@ def roles(token, layers):
         raise ValueError(f"{len(g)} GEMV launches for {layers} layers + the head")
     k = (len(g) - 1) // layers
     first = token[g[0]][1]
-    pattern = {("qgemv2_tri_kernel", 4): ["qkv", "o", "gateup", "down"],
+    pattern = {("qgemv2_tri_kernel", 4): ["qkv", "o", "gateup", "down"], ("qgemv2_tri_nc1_kernel", 4): ["qkv", "o", "gateup", "down"],
                ("qgemv2_pair_kernel", 5): ["qk", "v", "o", "gateup", "down"]}.get((first, k))
     if pattern is None:
         raise ValueError(f"unknown layer GEMV pattern: {k} launches per layer starting with {first}")

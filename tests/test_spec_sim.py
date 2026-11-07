@@ -47,3 +47,11 @@ def test_lookdraft_drafts_only_where_lookup_finds_nothing():
     phrase = list(range(100, 110))  # no draft model: lookdraft is the longest-repeat lookup exactly
     prompt, rep = phrase + [1], [7] + phrase * 2
     assert spec_sim.simulate(prompt, rep, TM, "lookdraft", kmax=7, ngram=0) == spec_sim.simulate(prompt, rep, TM, "longest", kmax=7)
+
+
+def test_lookup_bench_acceptance_is_the_counters_delta():
+    """N5 E68: accepted per pass and per drafted token from the engine's (passes, drafted, accepted) counters."""
+    import lookup_bench
+    assert lookup_bench.acceptance((10, 30, 20), (14, 42, 29)) == {
+        "passes": 4, "drafted": 12, "accepted": 9, "accepted_per_pass": 2.25, "acceptance_rate": 0.75}
+    assert lookup_bench.acceptance((5, 5, 5), (5, 5, 5))["accepted_per_pass"] is None  # a config that never speculated

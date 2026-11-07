@@ -6,6 +6,11 @@
 #   T STEP [--default S]       the step's timeout (tools/step_timeout.py, E29)
 #   bench CMD...               run CMD and print its JSON output path (E36); wraps the lock, never the reverse (E38)
 #   idle                       wait up to 10 min for no compute process on the GPU (G153); 1 if busy or the probe fails
+#   settle                     before a timed row: wait up to 10 min for the 1-minute load average to fall below the
+#                              preflight's idle value + 1 (one runnable process above idle); logs the wait, or
+#                              'disturbed' and returns 1 if it never fell (E67)
+#   $QL_AREA                   the inventory tests every queue's CPU area step starts with (E65: a hand-picked list
+#                              dropped test_knobs.py)
 #   preflight [--models "a b"] [--kernels TAG] [--wait-s N]
 #                              refuse (exit 1) unless: queue_lint passes on $0 (E38); no changed, untracked (E43) or
 #                              ignored source file outside results / reports; the build stamps match; test_dt1_ref is
@@ -19,6 +24,20 @@ BINS="build/carthage-native build/libcarthage_dense.so build/libcarthage_bpts.so
 QL_MODELS=research/n5/models.sha256
 QL_DEFAULT_LOCKDIR="$HOME/.cache/carthage/measuring"
 QL_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+QL_AREA="tests/test_knobs.py tests/test_dispatch_table.py tests/test_fixes_register.py tests/test_launch_table.py"
+QL_IDLE_LOAD=""
+
+settle() {  # the 1-minute average decays e-fold per minute: 9 -> 1 in ~2.2 min, so 10 min covers a racecheck's tail
+  local limit t0=$SECONDS l
+  limit=$(awk -v l="${QL_IDLE_LOAD:-0}" 'BEGIN { print l + 1 }')
+  while :; do
+    l=$(cut -d' ' -f1 /proc/loadavg)
+    awk -v l="$l" -v m="$limit" 'BEGIN { exit !(l < m) }' && break
+    [ $((SECONDS - t0)) -lt 600 ] || { echo "   settle: load $l still >= $limit after 600 s: the next row is disturbed" >> "$LOG"; return 1; }
+    sleep 15
+  done
+  echo "   settle: load $l < $limit after $((SECONDS - t0)) s" >> "$LOG"
+}
 
 stamp() { echo "== $(date '+%F %T') $1 | git $(git rev-parse --short HEAD) $(git status --porcelain --untracked-files=no | wc -l) tracked changes | load $(cut -d' ' -f1-3 /proc/loadavg) | $(sha256sum build/carthage-native build/libcarthage_dense.so build/libcarthage_bpts.so build/carthage-server build/test_dt1_ref | awk '{printf "%s=%s ", $2, substr($1,1,12)}')" >> "$LOG"; }
 step() { local name=$1 log=$2; shift 2; stamp "$name"; "$@" > "$R/$log" 2>&1; local r=$?; [ $r -eq 0 ] || st=1; echo "   rc=$r $(grep -v '^POWER' "$R/$log" | tail -1 | cut -c1-200)" >> "$LOG"; }
@@ -91,6 +110,7 @@ preflight() {
     esac
   done
   stamp "preflight"
+  QL_IDLE_LOAD=$(cut -d' ' -f1 /proc/loadavg)
   o=$(python3 tools/queue_lint.py "$0" 2>&1) || ql_refuse "$o"
   ql_check_tree
   ql_check_lock

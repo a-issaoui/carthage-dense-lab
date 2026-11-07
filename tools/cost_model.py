@@ -25,9 +25,10 @@ import token_split  # noqa: E402
 
 CEILING_GBS = 188.1  # measured read bandwidth of this GPU (docs/ROADMAP.md section 10, build/membw)
 KERNEL_FAMILY = {  # base kernel name -> family; attention kernels come from dispatch.json (token_split)
-    "qgemv2_tri_rope_kernel": "qkv", "qgemv2_tri_kernel": "qkv", "qgemv2_pair_silu_quant_kernel": "gateup",
-    "qgemv2_pair_kernel": "gateup", "qgemv2_resnorm_quant_kernel": "o+down", "qgemv2_head_argmax_kernel": "head",
-    "qgemv2_kernel": "linear", "qgemv_kernel": "linear",
+    "qgemv2_tri_rope_kernel": "qkv", "qgemv2_tri_kernel": "qkv", "qgemv2_tri_nc1_kernel": "qkv",
+    "qgemv2_pair_silu_quant_kernel": "gateup", "qgemv2_pair_kernel": "gateup", "qgemv2_resnorm_quant_kernel": "o+down",
+    "qgemv2_resnorm_quant_gen_kernel": "o+down", "qgemv2_head_argmax_kernel": "head", "qgemv2_kernel": "linear",
+    "qgemv2_pf_kernel": "linear", "qgemv_kernel": "linear", "qgemv_hb_kernel": "linear",
 }
 
 

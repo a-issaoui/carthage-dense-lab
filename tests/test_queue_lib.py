@@ -117,3 +117,19 @@ def test_tree_check_without_git_exits_2(tmp_path, monkeypatch):
     import tree_check
     monkeypatch.setenv("PATH", str(tmp_path))
     assert tree_check.main() == 2
+
+
+def test_settle_waits_for_the_load_and_logs_it(tmp_path):
+    """N5 E67: a timed row waits for the load average; it logs the wait, or 'disturbed' when the load never falls."""
+    log = tmp_path / "q.log"
+    rc, out = run("QL_IDLE_LOAD=1000; settle", tmp_path, log)
+    assert rc == 0 and "settle: load" in out and "after 0 s" in out
+    rc, out = run("QL_IDLE_LOAD=-2; sleep() { SECONDS=$((SECONDS + 700)); }; settle || echo DISTURBED", tmp_path, log)
+    assert rc == 0 and "disturbed" in out and "DISTURBED" in out  # never below -1: gives up, returns 1
+
+
+def test_every_queue_area_starts_with_the_inventory_tests():
+    """N5 E65: the inventory tests exist (a renamed one would silently drop out of every queue's area step)."""
+    r = subprocess.run(["bash", "-c", f'. "{LIB}"; echo $QL_AREA'], capture_output=True, text=True, check=True)
+    files = r.stdout.split()
+    assert "tests/test_knobs.py" in files and all((ROOT / f).exists() for f in files), files
