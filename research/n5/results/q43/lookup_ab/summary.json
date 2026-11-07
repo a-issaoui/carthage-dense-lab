@@ -1,0 +1,35 @@
+{
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+ "base": "d0",
+ "rounds": 4,
+ "arms": {
+  "d0": {
+   "CARTHAGE_GEMV_PF": "0"
+  },
+  "d1": {}
+ },
+ "compare": {
+  "d1": {
+   "plain": {
+    "speedup": 0.99989,
+    "ci95": [
+     0.9998,
+     0.99998
+    ],
+    "pass_ratio": 1.0,
+    "counters_equal": true,
+    "prompts": 10
+   },
+   "-7:0:3": {
+    "speedup": 1.0039,
+    "ci95": [
+     1.00322,
+     1.00454
+    ],
+    "pass_ratio": 1.0,
+    "counters_equal": true,
+    "prompts": 10
+   }
+  }
+ }
+}

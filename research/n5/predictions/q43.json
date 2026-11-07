@@ -1,0 +1,212 @@
+[
+ {
+  "key": "GPU area (GEMV reference x9, dispatch kernels, plan == 13 captures, ABI 12, wrapper): failed",
+  "source": "[design] the default flip moves no SASS (byte_identical, reference forced at every depth); the plan and ABI 12 are host code tested on this build (14 / 14, 16 / 16)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q43/gpu_tests.log",
+   "field": "failed"
+  }
+ },
+ {
+  "key": "H28: plans != captures at 2 / 4 / 8 / 16 rows (four models)",
+  "source": "[design] the plan is the captured graph of the same forward(); queue 39 / 42a: 13 / 13 equal at one row",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q43/pvc_summary.json",
+   "key": "pvc_failures"
+  }
+ },
+ {
+  "key": "E75: every exact register difference is a round-up to the allocation unit",
+  "source": "[measured, dry run at 16 rows] only argmax_partial / argmax_final differ (14 / 12 -> 16): round-ups",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q43/pvc_summary.json",
+   "key": "all_round_up"
+  }
+ },
+ {
+  "key": "E75: register differences on kernels with >= 16 registers (graph or eager, 2-16 rows, four models)",
+  "source": "[hypothesis, E75 revised by the 16-row dry run] CUPTI reports at least 16 registers per thread; every count >= 16 is ptxas' exactly",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q43/pvc_summary.json",
+   "key": "differ_at_or_above_16"
+  }
+ },
+ {
+  "key": "0.6B W4 one-row decode, depth 1 / depth 0",
+  "source": "[calc] o + down 646 us per token (profiles/q39/0.6b-g256head_def_128) x the 0.5B's measured 5-9% per-launch gain on o / down (queue 42a), scaled by bytes: -1.0% to -1.7% of the token",
+  "predicted": [
+   0.983,
+   0.99
+  ],
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q43/ab_0.6b_w4.json",
+   "key": "d1.over_base"
+  },
+  "drill": "nsys: tools/profile_decode.py qwen3-0.6b-head-w4g256-prod-gptq --tool nsys --mode decodeprof --context 128"
+ },
+ {
+  "key": "0.6B W8 one-row decode, depth 1 / depth 0 (declined)",
+  "source": "[measured selection] W8 depth 1 keeps 2 blocks per SM < 3 needed: the same launches",
+  "predicted": 1.0,
+  "tol": 0.003,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q43/ab_0.6b_w8.json",
+   "key": "d1.over_base"
+  }
+ },
+ {
+  "key": "0.5B one-row decode, depth 1 / depth 0",
+  "source": "[measured] queue 42a x0.984 on the same SASS",
+  "predicted": 0.984,
+  "tol": 0.005,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q43/ab_0.5b.json",
+   "key": "d1.over_base"
+  }
+ },
+ {
+  "key": "3B hybrid -7:0:3 held-out (interleaved), depth 1 / depth 0 speed-up",
+  "source": "[calc] PF touches only the draft's one-row steps: -43.3 us per 0.5B step x the M == 1 share of a pass; +0.3% to +0.7% (G164)",
+  "predicted": [
+   1.003,
+   1.007
+  ],
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q43/lookup_ab/summary.json",
+   "key": "compare.d1.-7:0:3.speedup"
+  }
+ },
+ {
+  "key": "3B hybrid: counters equal across depths (draft, lookup, spec, verify; every prompt and round)",
+  "source": "[design] byte_identical: the same tokens, so the same passes",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q43/lookup_ab/summary.json",
+   "key": "compare.d1.-7:0:3.counters_equal"
+  }
+ },
+ {
+  "key": "G139 toy: graph arm share of the read ceiling",
+  "source": "[calc, D19 constants t0 2.94 us, BW 183.7, Bsm 21.4, drain 0.196, gap 0.326] ~1,377 us for 190.1 MB: 73%",
+  "predicted": 0.73,
+  "tol": 0.15,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q43/g139_summary.json",
+   "key": "graph_share"
+  }
+ },
+ {
+  "key": "G139 toy: grid barrier us at 1 block per SM",
+  "source": "[estimate; Zhang et al. IPDPS 2020, arXiv 2004.05371: grows with blocks per SM] 1-3 us on the TU117",
+  "predicted": [
+   1.0,
+   3.0
+  ],
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q43/g139_summary.json",
+   "key": "us_per_barrier_1bps"
+  }
+ },
+ {
+  "key": "G139 toy: best persistent + L2 prefetch share",
+  "source": "[estimate] no overlap: 0.894 / 0.824 / 0.764 at 1 / 2 / 3 us per barrier (96 barriers); the prefetch hides part of each barrier; the gate is >= 0.95",
+  "predicted": [
+   0.85,
+   0.96
+  ],
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q43/g139_summary.json",
+   "key": "best_pf_share"
+  }
+ },
+ {
+  "key": "D19 drill: o + down time under ncu, depth 1 / depth 0",
+  "source": "[measured nsys, queue 42a] o + down 504.9 / 555.0 us per token = 0.910; ncu locks clocks, the ratio transfers",
+  "predicted": 0.91,
+  "tol": 0.03,
+  "measure": {
+   "kind": "json_ratio",
+   "file": "research/n5/results/q43/ncu_pf1.json",
+   "key": "qgemv2_pf_kernel<4, 1>@(28,1,1).gpu__time_duration.sum",
+   "file2": "research/n5/results/q43/ncu_pf0.json",
+   "key2": "qgemv2_kernel<4, 1, 1, 0>@(28,1,1).gpu__time_duration.sum"
+  }
+ },
+ {
+  "key": "D19 drill: long-scoreboard stalls per issue on o + down, depth 1 / depth 0",
+  "source": "[hypothesis] the prefetch keeps loads in flight at every wait (the SASS walk): fewer warps wait on memory per issue",
+  "bound": "<= 0.95",
+  "measure": {
+   "kind": "json_ratio",
+   "file": "research/n5/results/q43/ncu_pf1.json",
+   "key": "qgemv2_pf_kernel<4, 1>@(28,1,1).smsp__average_warps_issue_stalled_long_scoreboard_per_issue_active.ratio",
+   "file2": "research/n5/results/q43/ncu_pf0.json",
+   "key2": "qgemv2_kernel<4, 1, 1, 0>@(28,1,1).smsp__average_warps_issue_stalled_long_scoreboard_per_issue_active.ratio"
+  }
+ },
+ {
+  "key": "D20: attention DRAM bytes per token, 0.5B ctx 4,096",
+  "source": "[calc] compulsory K + V = 2 x 2 KV heads x 4,096 x 64 x 2 B = 2.10 MB per layer x 24 = 50.3 MB; alpha_DRAM ~ 1 (D20: equal-work blocks start together)",
+  "predicted": 50300000.0,
+  "tol": 0.2,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q43/ncu_att_4096.json",
+   "key": "_total.dram__bytes_read.sum"
+  }
+ },
+ {
+  "key": "D20: attention L2 -> L1 read sectors per token, 0.5B ctx 4,096",
+  "source": "[calc] per-query-head blocks re-read their KV head G = 7 times: 7 x 50.3 MB / 32 B = 11.0 M sectors",
+  "predicted": 11000000.0,
+  "tol": 0.25,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q43/ncu_att_4096.json",
+   "key": "_total.lts__t_sectors_srcunit_tex_op_read.sum"
+  }
+ },
+ {
+  "key": "D20: attention DRAM bytes per token, 0.5B ctx 1,024",
+  "source": "[calc] 2 x 2 x 1,024 x 64 x 2 B x 24 layers = 12.6 MB",
+  "predicted": 12600000.0,
+  "tol": 0.2,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q43/ncu_att_1024.json",
+   "key": "_total.dram__bytes_read.sum"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "the default flip is byte_identical; ABI 12 / the plan are tested; X-DET (E52) the only known flake",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q43/suite.log",
+   "field": "failed"
+  }
+ }
+]

@@ -1,0 +1,38 @@
+{
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-w8g128-had.cbin",
+ "reps": 5,
+ "base": "d0",
+ "d0": {
+  "ms": [
+   4.2507,
+   4.2666,
+   4.2519,
+   4.2508,
+   4.2531
+  ],
+  "median": 4.2519,
+  "env": {
+   "CARTHAGE_GEMV_PF": "0"
+  },
+  "selection": [
+   "carthage: TRI1 fused q/k/v projection (bits / group / format) is enabled but its launcher refused this model/shape; the unfused path runs"
+  ],
+  "over_base": 1.0
+ },
+ "d1": {
+  "ms": [
+   4.2522,
+   4.252,
+   4.2541,
+   4.2503,
+   4.2526
+  ],
+  "median": 4.2522,
+  "env": {},
+  "selection": [
+   "carthage: GEMV PF W8 grid 32: depth 1 declined (blocks per SM: needed 3, plain 4, PF 2)",
+   "carthage: TRI1 fused q/k/v projection (bits / group / format) is enabled but its launcher refused this model/shape; the unfused path runs"
+  ],
+  "over_base": 1.0001
+ }
+}
