@@ -8,7 +8,7 @@
 # A correctness gate reads its own step's rc (ql_rc, E78).
 # Invalidated by: a native source or build change (the stamps), the models, tools/run_suite.py.
 cd "$(dirname "$0")/../.." || exit 1
-R=$PWD/research/n5/results/q44; mkdir -p "$R"; LOG=research/n5/results/gpu_queue.log
+R=$PWD/research/n5/results/q44; mkdir -p "$R"; LOG=research/n5/results/gpu_queue.log; M=$PWD/models/cbin
 exec >> "$R/queue.out" 2>&1
 export VRAM_KILL_MB=3400  # E20
 unset CARTHAGE_DT1F CARTHAGE_CACHECFG CARTHAGE_DT1F_GB CARTHAGE_TRW1 CARTHAGE_PAIR_SILUFUSE CARTHAGE_HEAD_ARGMAX \
