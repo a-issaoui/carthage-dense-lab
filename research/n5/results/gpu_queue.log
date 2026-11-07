@@ -1923,3 +1923,146 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
    | full suite: failed | no shipped output changes (PF off by default); X-DET (E52) is the only known flake | 0 | - | - | UNMEASURED (no pytest summary line) |
    9 / 12 OK, 3 to explain (MODEL BUG or UNMEASURED)
 == 2026-11-07 10:08:06 queue 42a done (rc 1) | git 110f780 2 tracked changes | load 9.89 9.68 9.57 | build/carthage-native=0d0ae1328569 build/libcarthage_dense.so=0b7e3f075b71 build/libcarthage_bpts.so=64277c23e329 build/carthage-server=4d515755ddda build/test_dt1_ref=d82620343129 
+== 2026-11-07 11:39:08 preflight | git ead8ee9 0 tracked changes | load 1.93 2.03 1.68 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   preflight OK: clean tree at ead8ee9, queue_lint clean, shared lock, models pinned (qwen2.5-0.5b-rtn-w4g64 qwen2.5-1.5b-m0 qwen2.5-3b-m0 qwen3-0.6b-head-w4g256-prod-gptq qwen3-0.6b-w8g128-had), 5 stamps match, kernels: not compared, GPU idle
+== 2026-11-07 11:39:21 kernels vs r2: NEW symbols only | git ead8ee9 1 tracked changes | load 1.80 1.99 1.67 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 libcarthage_dense.so: NEW _Z21qgemv2_tri_nc1_kernelILi8EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iS5_S8_S8_S8_S9_iS5_S8_S8_S8_S9_iii
+== 2026-11-07 11:39:47 pytest area (CPU): inventory, lookup_ab, g164_ab, plan_vs_capture, pred_check | git ead8ee9 1 tracked changes | load 1.65 1.95 1.66 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 SUITE: {'passed': 251, 'failed': 0, 'error': 0, 'skipped': 0} - 0 file(s) with failures / errors / kills: []
+== 2026-11-07 11:41:11 pytest GPU: GEMV reference x9, dispatch kernels, plan == captures, ABI 12, wrapper | git ead8ee9 1 tracked changes | load 2.18 2.02 1.71 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 SUITE: {'passed': 48, 'failed': 0, 'error': 0, 'skipped': 0} - 0 file(s) with failures / errors / kills: []
+== 2026-11-07 11:46:19 plan 0.5b 2 rows | git ead8ee9 1 tracked changes | load 1.18 1.49 1.57 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:46:21 profile 0.5b vprof 2 rows | git ead8ee9 1 tracked changes | load 1.17 1.48 1.57 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/0.5b_r2.nsys-rep
+== 2026-11-07 11:46:27 plan == capture 0.5b 2 rows | git ead8ee9 1 tracked changes | load 1.23 1.49 1.57 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+== 2026-11-07 11:46:28 plan 0.5b 4 rows | git ead8ee9 1 tracked changes | load 1.23 1.49 1.57 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:46:30 profile 0.5b vprof 4 rows | git ead8ee9 1 tracked changes | load 1.13 1.46 1.56 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/0.5b_r4.nsys-rep
+== 2026-11-07 11:46:36 plan == capture 0.5b 4 rows | git ead8ee9 1 tracked changes | load 1.12 1.45 1.56 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+== 2026-11-07 11:46:37 plan 0.5b 8 rows | git ead8ee9 1 tracked changes | load 1.12 1.45 1.56 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:46:39 profile 0.5b vprof 8 rows | git ead8ee9 1 tracked changes | load 1.12 1.45 1.56 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/0.5b_r8.nsys-rep
+== 2026-11-07 11:46:46 plan == capture 0.5b 8 rows | git ead8ee9 1 tracked changes | load 1.18 1.46 1.55 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+== 2026-11-07 11:46:47 plan 0.5b 16 rows | git ead8ee9 1 tracked changes | load 1.18 1.46 1.55 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:46:48 profile 0.5b vprof 16 rows | git ead8ee9 1 tracked changes | load 1.18 1.46 1.55 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/0.5b_r16.nsys-rep
+== 2026-11-07 11:46:55 plan == capture 0.5b 16 rows | git ead8ee9 1 tracked changes | load 1.15 1.44 1.55 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+== 2026-11-07 11:46:56 plan 0.6b 2 rows | git ead8ee9 1 tracked changes | load 1.15 1.44 1.55 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:46:58 profile 0.6b vprof 2 rows | git ead8ee9 1 tracked changes | load 1.15 1.44 1.55 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/0.6b_r2.nsys-rep
+== 2026-11-07 11:47:05 plan == capture 0.6b 2 rows | git ead8ee9 1 tracked changes | load 1.05 1.41 1.54 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+== 2026-11-07 11:47:06 plan 0.6b 4 rows | git ead8ee9 1 tracked changes | load 1.05 1.41 1.54 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:47:07 profile 0.6b vprof 4 rows | git ead8ee9 1 tracked changes | load 1.05 1.41 1.54 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/0.6b_r4.nsys-rep
+== 2026-11-07 11:47:15 plan == capture 0.6b 4 rows | git ead8ee9 1 tracked changes | load 1.04 1.39 1.53 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+== 2026-11-07 11:47:16 plan 0.6b 8 rows | git ead8ee9 1 tracked changes | load 1.04 1.39 1.53 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:47:17 profile 0.6b vprof 8 rows | git ead8ee9 1 tracked changes | load 1.04 1.39 1.53 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/0.6b_r8.nsys-rep
+== 2026-11-07 11:47:25 plan == capture 0.6b 8 rows | git ead8ee9 1 tracked changes | load 1.11 1.40 1.53 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+== 2026-11-07 11:47:26 plan 0.6b 16 rows | git ead8ee9 1 tracked changes | load 1.11 1.40 1.53 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:47:27 profile 0.6b vprof 16 rows | git ead8ee9 1 tracked changes | load 1.11 1.40 1.53 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/0.6b_r16.nsys-rep
+== 2026-11-07 11:47:36 plan == capture 0.6b 16 rows | git ead8ee9 1 tracked changes | load 1.09 1.38 1.52 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+== 2026-11-07 11:47:37 plan 1.5b 2 rows | git ead8ee9 1 tracked changes | load 1.09 1.38 1.52 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:47:38 profile 1.5b vprof 2 rows | git ead8ee9 1 tracked changes | load 1.09 1.38 1.52 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/1.5b_r2.nsys-rep
+== 2026-11-07 11:47:47 plan == capture 1.5b 2 rows | git ead8ee9 1 tracked changes | load 1.08 1.37 1.52 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+== 2026-11-07 11:47:48 plan 1.5b 4 rows | git ead8ee9 1 tracked changes | load 1.08 1.37 1.52 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:47:50 profile 1.5b vprof 4 rows | git ead8ee9 1 tracked changes | load 0.99 1.35 1.51 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/1.5b_r4.nsys-rep
+== 2026-11-07 11:47:59 plan == capture 1.5b 4 rows | git ead8ee9 1 tracked changes | load 1.07 1.36 1.51 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+== 2026-11-07 11:48:00 plan 1.5b 8 rows | git ead8ee9 1 tracked changes | load 1.06 1.35 1.51 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:48:02 profile 1.5b vprof 8 rows | git ead8ee9 1 tracked changes | load 1.06 1.35 1.51 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/1.5b_r8.nsys-rep
+== 2026-11-07 11:48:11 plan == capture 1.5b 8 rows | git ead8ee9 1 tracked changes | load 1.13 1.36 1.51 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+== 2026-11-07 11:48:12 plan 1.5b 16 rows | git ead8ee9 1 tracked changes | load 1.13 1.36 1.51 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:48:14 profile 1.5b vprof 16 rows | git ead8ee9 1 tracked changes | load 1.13 1.36 1.51 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/1.5b_r16.nsys-rep
+== 2026-11-07 11:48:25 plan == capture 1.5b 16 rows | git ead8ee9 1 tracked changes | load 1.19 1.36 1.51 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+== 2026-11-07 11:48:26 plan 3b 2 rows | git ead8ee9 1 tracked changes | load 1.19 1.36 1.51 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:48:28 profile 3b vprof 2 rows | git ead8ee9 1 tracked changes | load 1.19 1.36 1.51 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/3b_r2.nsys-rep
+== 2026-11-07 11:48:41 plan == capture 3b 2 rows | git ead8ee9 1 tracked changes | load 1.15 1.34 1.50 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+== 2026-11-07 11:48:42 plan 3b 4 rows | git ead8ee9 1 tracked changes | load 1.15 1.34 1.50 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:48:43 profile 3b vprof 4 rows | git ead8ee9 1 tracked changes | load 1.15 1.34 1.50 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/3b_r4.nsys-rep
+== 2026-11-07 11:48:56 plan == capture 3b 4 rows | git ead8ee9 1 tracked changes | load 1.34 1.37 1.51 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+== 2026-11-07 11:48:58 plan 3b 8 rows | git ead8ee9 1 tracked changes | load 1.34 1.37 1.51 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:48:59 profile 3b vprof 8 rows | git ead8ee9 1 tracked changes | load 1.34 1.37 1.51 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/3b_r8.nsys-rep
+== 2026-11-07 11:49:13 plan == capture 3b 8 rows | git ead8ee9 1 tracked changes | load 1.26 1.35 1.50 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+== 2026-11-07 11:49:14 plan 3b 16 rows | git ead8ee9 1 tracked changes | load 1.26 1.35 1.50 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+== 2026-11-07 11:49:16 profile 3b vprof 16 rows | git ead8ee9 1 tracked changes | load 1.24 1.35 1.50 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv /home/anarchy/Dev/nvidia/profiles/q43/3b_r16.nsys-rep
+== 2026-11-07 11:49:32 plan == capture 3b 16 rows | git ead8ee9 1 tracked changes | load 1.18 1.33 1.49 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 plan == capture
+   settle: load 1.18 < 2.93 after 0 s
+== 2026-11-07 11:49:34 G164 default: 0.6b_w4 one-row decode A/B, depth 0 vs 1 (x5) | git ead8ee9 1 tracked changes | load 1.18 1.33 1.49 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 {"d0": [2.8415, 1.0], "d1": [2.8069, 0.9878]}
+   settle: load 1.16 < 2.93 after 0 s
+== 2026-11-07 11:49:42 G164 default: 0.6b_w8 one-row decode A/B, depth 0 vs 1 (x5) | git ead8ee9 1 tracked changes | load 1.16 1.32 1.48 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 {"d0": [4.2519, 1.0], "d1": [4.2522, 1.0001]}
+   settle: load 1.13 < 2.93 after 0 s
+== 2026-11-07 11:49:50 G164 default: 0.5b one-row decode A/B, depth 0 vs 1 (x5) | git ead8ee9 1 tracked changes | load 1.13 1.31 1.47 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 {"d0": [2.647, 1.0], "d1": [2.6003, 0.9824]}
+   settle: load 1.12 < 2.93 after 0 s
+== 2026-11-07 11:49:57 E71: 3B hybrid -7:0:3 held-out, depth 0 vs 1 interleaved (4 rounds) | git ead8ee9 1 tracked changes | load 1.12 1.30 1.47 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 d1 / d0 -7:0:3: x1.0039 [1.00322, 1.00454] passes x1.0 counters_equal True
+== 2026-11-07 12:02:46 build the G139 toy | git ead8ee9 1 tracked changes | load 1.00 1.04 1.21 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 
+   settle: load 1.00 < 2.93 after 0 s
+== 2026-11-07 12:02:51 G139: grid barrier | git ead8ee9 1 tracked changes | load 1.00 1.04 1.21 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 {"mode": "barrier", "blocks": 56, "sms": 14, "iters": 10000, "us_per_barrier": 0.6962}
+   settle: load 1.00 < 2.93 after 0 s
+== 2026-11-07 12:02:52 G139: the 0.5B's GEMV chain (graph / persistent / persistent + L2 prefetch) | git ead8ee9 1 tracked changes | load 1.00 1.04 1.21 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 {"mode": "chain", "stages": 96, "layers": 24, "bytes": 190095360, "read_gbs": 188.32, "graph": {"ms": 1.6308, "gbs": 116.57, "share": 0.6190}, "persistent": [{"blocks_per_sm": 1, "us_per_barrier": 0.6
+== 2026-11-07 12:02:54 ncu D19 drill 0.5B GEMVs, PF 0 | git ead8ee9 1 tracked changes | load 1.00 1.04 1.21 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + ncu --import /home/anarchy/Dev/nvidia/profiles/q43/ncu_pf0.ncu-rep --page details --print-summary per-kernel --csv
+== 2026-11-07 12:04:41 ncu D19 drill summary PF 0 | git ead8ee9 1 tracked changes | load 1.24 1.11 1.21 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 {"qgemv2_kernel<4, 1, 1, 0>@(28,1,1)": {"calls": 48, "dram__throughput.avg.pct_of_peak_sustained_elapsed": 60.7, "gpu__time_duration.sum": 13.43, "grid": "(28, 1, 1)", "launch__grid_size": 28.0, "laun
+== 2026-11-07 12:04:42 ncu D19 drill 0.5B GEMVs, PF 1 | git ead8ee9 1 tracked changes | load 1.24 1.11 1.21 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 + ncu --import /home/anarchy/Dev/nvidia/profiles/q43/ncu_pf1.ncu-rep --page details --print-summary per-kernel --csv
+== 2026-11-07 12:06:26 ncu D19 drill summary PF 1 | git ead8ee9 1 tracked changes | load 1.06 1.08 1.19 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 {"qgemv2_kernel<8, 1, 2, 0>@(2374,1,1)": {"calls": 1, "dram__throughput.avg.pct_of_peak_sustained_elapsed": 96.45, "gpu__time_duration.sum": 765.41, "grid": "(2374, 1, 1)", "launch__grid_size": 2374.0
+== 2026-11-07 12:06:27 ncu D20 attention 0.5B ctx 1024 | git ead8ee9 1 tracked changes | load 1.06 1.08 1.19 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=1 subprocess.CalledProcessError: Command '['ncu', '--force-overwrite', '--profile-from-start', 'off', '--graph-profiling', 'node', '--replay-mode', 'kernel', '--set', 'basic', '--import-source', 'yes', 
+== 2026-11-07 12:06:29 ncu D20 attention summary ctx 1024 | git ead8ee9 1 tracked changes | load 1.06 1.08 1.19 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=1 ncu_metrics: [Errno 2] No such file or directory: 'profiles/q43/ncu_att_1024.details.csv'
+== 2026-11-07 12:06:29 ncu D20 attention 0.5B ctx 4096 | git ead8ee9 1 tracked changes | load 1.06 1.08 1.19 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=1 subprocess.CalledProcessError: Command '['ncu', '--force-overwrite', '--profile-from-start', 'off', '--graph-profiling', 'node', '--replay-mode', 'kernel', '--set', 'basic', '--import-source', 'yes', 
+== 2026-11-07 12:06:31 ncu D20 attention summary ctx 4096 | git ead8ee9 1 tracked changes | load 1.05 1.08 1.19 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=1 ncu_metrics: [Errno 2] No such file or directory: 'profiles/q43/ncu_att_4096.details.csv'
+== 2026-11-07 12:06:31 release gate r2 --sanitize (byte-identical, shipped rows, E53's C ABI case) | git ead8ee9 1 tracked changes | load 1.05 1.08 1.19 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 
+   rc=0 -> reports/release/check-r2-ead8ee937cad.json
+== 2026-11-07 12:55:38 queue 43 stopped after a failed correctness step: release gate (rc 1) | git ead8ee9 2 tracked changes | load 5.95 7.59 7.26 | build/carthage-native=20e3884ef93c build/libcarthage_dense.so=179f8acc4d9e build/libcarthage_bpts.so=2396d6258083 build/carthage-server=8c1fba0d7d0b build/test_dt1_ref=366cc74dd0c0 

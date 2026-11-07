@@ -66,7 +66,7 @@ done
 python3 - "$R" <<'EOF' >> "$R/pvc_summary.log" 2>&1
 import glob, json, sys
 r = sys.argv[1]
-fails = sum("plan == capture" not in open(f).read() for f in glob.glob(f"{r}/pvc_*.log"))
+fails = sum("plan == capture" not in open(f).read() for f in glob.glob(f"{r}/pvc_[0-9]*.log")  # not pvc_summary.log, being written (N5 E79))
 regs = {f.rsplit("regs_", 1)[1][:-5]: json.load(open(f)) for f in glob.glob(f"{r}/regs_*.json")}
 json.dump({"pvc_failures": fails, "cases": len(regs), "all_round_up": all(v["all_round_up"] for v in regs.values()),
            "differ_at_or_above_16": sum(v["at_or_above_16"] for v in regs.values())}, open(f"{r}/pvc_summary.json", "w"))
