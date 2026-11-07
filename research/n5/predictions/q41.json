@@ -1,0 +1,92 @@
+[
+ {
+  "key": "GEMV reference + dispatch kernels: failed",
+  "source": "byte_identical by construction (loads moved only; the plain bodies) [design]; offline SASS dataflow check passed",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q41/gpu_tests.log",
+   "re": "'failed': (\\d+)"
+  }
+ },
+ {
+  "key": "E52: 3B prefill x3000 mismatches",
+  "source": "[measured rate] 0 in 300 + 300 + 100 replays since the first event; the event is rare (3 in all suite runs)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q41/e52_prefill_x3000.json",
+   "key": "mismatches"
+  }
+ },
+ {
+  "key": "0.5B base one-row decode ms",
+  "source": "[measured] queue 29 vprof 2.7203 ms on the same kernels (base = master's launches)",
+  "predicted": 2.72,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q41/ab_0.5b.json",
+   "key": "base.median"
+  }
+ },
+ {
+  "key": "0.5B G165 alone / base",
+  "source": "[calc] -95 us of 2,720: V's launch 98.6 us + 24 gaps ~11 us less V's bytes inside the grid 8.3 us (G165)",
+  "predicted": 0.965,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q41/ab_0.5b.json",
+   "key": "g165.over_base"
+  }
+ },
+ {
+  "key": "0.5B PF alone / base",
+  "source": "[calc, hypothesis-grade rate] o + down 24.1 -> ~18.1 us per layer (64% -> ~85% of the ceiling), -140 us; V's PF (grid 4) a few us more",
+  "predicted": 0.949,
+  "tol": 0.03,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q41/ab_0.5b.json",
+   "key": "pf.over_base"
+  }
+ },
+ {
+  "key": "0.5B both / base",
+  "source": "[calc] -95 - 140 us = 2,485 of 2,720 us",
+  "predicted": 0.914,
+  "tol": 0.03,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q41/ab_0.5b.json",
+   "key": "both.over_base"
+  }
+ },
+ {
+  "key": "3B hybrid -7:0:3 held-out: default / base tok/s",
+  "source": "[calc] G165 +1.2% and o + down +1.8% on the held-out set (G164's pricing, research/n5/g157e_headroom.py lookdraft with the draft cost scaled)",
+  "predicted": 1.03,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json_ratio",
+   "file": "research/n5/results/q41/lookup_bench_default.json",
+   "key": "aggregate.-7:0:3.tok_s",
+   "file2": "research/n5/results/q41/lookup_bench_base.json",
+   "key2": "aggregate.-7:0:3.tok_s"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "no shipped output changes; X-DET (E52) is the only known flake",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q41/suite.log",
+   "re": "'failed': (\\d+)"
+  }
+ }
+]

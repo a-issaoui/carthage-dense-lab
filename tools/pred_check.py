@@ -20,6 +20,7 @@ A predictions file is a JSON list. Each row:
                                               pytest omits a zero count, so an absent one is 0 (N5 E33)
     {"kind": "json_diff", "file": F, "key": K, "file2": F2, "key2": K2}
                                               json(F, K) - json(F2, K2): a difference of two measured values
+    {"kind": "json_ratio", ...}                same fields: json(F, K) / json(F2, K2), a paired A/B's ratio (G164)
     {"kind": "json", "file": F, "key": K}     a number in a JSON file (K: dotted path; a key that itself holds dots,
                                               e.g. an ncu metric name, matches whole: N5 E42), e.g. tools/token_split.py's
   drill      optional: the next trace level to run when this row misses (N5 D11: a miss drills down one level, e.g.
@@ -65,6 +66,9 @@ def measure(m):
         if not ups:
             raise ValueError("no delta line")
         return max(float(u) for u in ups)  # one line per corpus (wt2, src): the bound holds on every one
+    if kind == "json_ratio":  # N5 G164: candidate over base of one workload measured twice in one queue
+        return (measure({"kind": "json", "file": m["file"], "key": m["key"]})
+                / measure({"kind": "json", "file": m["file2"], "key": m["key2"]}))
     if kind == "json_diff":  # N5 D18d: e.g. one kernel's time in two runs
         return (measure({"kind": "json", "file": m["file"], "key": m["key"]})
                 - measure({"kind": "json", "file": m["file2"], "key": m["key2"]}))

@@ -94,3 +94,11 @@ def test_json_diff_is_the_difference_of_two_values(tmp_path):
     assert abs(pred_check.measure(m) - 0.077) < 1e-12
     with pytest.raises(KeyError):
         pred_check.measure({**m, "key2": "kernels.nope"})
+
+
+def test_json_ratio_is_the_quotient_of_two_values(tmp_path):
+    (tmp_path / "a.json").write_text(json.dumps({"aggregate": {"-7:0:3": {"tok_s": 130.0}}}))
+    (tmp_path / "b.json").write_text(json.dumps({"aggregate": {"-7:0:3": {"tok_s": 125.0}}}))
+    m = {"kind": "json_ratio", "file": str(tmp_path / "a.json"), "key": "aggregate.-7:0:3.tok_s",
+         "file2": str(tmp_path / "b.json"), "key2": "aggregate.-7:0:3.tok_s"}
+    assert abs(pred_check.measure(m) - 1.04) < 1e-12
