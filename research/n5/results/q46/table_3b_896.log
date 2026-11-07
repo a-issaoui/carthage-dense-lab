@@ -1,0 +1,16 @@
+128 tokens, 329 launches per token: kernels 11449.1 us + gaps 115.6 us = span 11572.8 us
+role     kernel                                          grid   n  us/token  spread   GB/s steady/early
+gateup   qgemv2_pair_kernel<4, 1, 2, false>               344  36    5185.4   0.43%  176.1            -
+down     qgemv2_kernel<4, 1, 2, false>                     32  36    2736.0   0.77%  166.9            -
+head     qgemv2_kernel<4, 1, 2, false>                   2374   1     949.3   0.13%  184.4            -
+qkv      qgemv2_tri_kernel<8>                              44  36     769.9   1.01%  149.6            -
+decode_t decode_tiled_quant_kernel<4, false, false, tru    12  36     746.6   4.13%    0.0            -
+o        qgemv2_kernel<4, 1, 2, false>                     32  36     599.3   1.01%  141.7            -
+add_rms_ add_rms_norm_quant_ilv_kernel<true, 8>             1  71     253.0   1.11%    0.0            -
+silu_mul silu_mul_quant_kernel<true>                       43  36     100.4   1.64%    0.0            -
+rope_kv_ rope_kv_kv1_kernel                                18  36      83.2   4.84%    0.0            -
+argmax_p argmax_partial_kernel                             64   1      10.1   0.90%    0.0            -
+embed_w8 embed_w8_kernel                                    1   1       5.7   3.46%    0.0            -
+rms_norm rms_norm_quant_kernel<true>                        1   1       5.0   3.55%    0.0            -
+add_rms_ add_rms_norm_quant_ilv_kernel<false, 8>            1   1       3.3   1.28%    0.0            -
+argmax_f argmax_final_kernel                                1   1       2.0   3.10%    0.0            -

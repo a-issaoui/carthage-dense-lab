@@ -1,0 +1,29 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| D20 q46/0.5b_def_128 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 191.5, no excluded token) | 2729 | 2706 us | -0.8% | OK |
+| D20 q46/0.5b_def_512 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 575.5, no excluded token) | 2865.4 | 2832 us | -1.2% | OK |
+| D20 q46/0.5b_def_896 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 959.5, no excluded token) | 3001.9 | 2968 us | -1.1% | OK |
+| D20 q46/0.5b_def_1024 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 1087.5, no excluded token) | 3047.3 | 3015 us | -1.1% | OK |
+| D20 q46/0.5b_def_2048 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 2111.5, no excluded token) | 3411.2 | 3371 us | -1.2% | OK |
+| D20 q46/0.5b_def_4096 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 4159.5, no excluded token) | 4138.8 | 4088 us | -1.2% | OK |
+| D20 q46/0.6b_def_128 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 191.5, no excluded token) | 2953.6 | 2935 us | -0.6% | OK |
+| D20 q46/0.6b_def_512 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 575.5, no excluded token) | 3134.9 | 3215 us | +2.5% | OK |
+| D20 q46/0.6b_def_896 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 959.5, no excluded token) | 3316.2 | 3485 us | +5.1% | MODEL BUG |
+| D20 q46/1.5b_def_128 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 191.5, no excluded token) | 5945 | 5868 us | -1.3% | OK |
+| D20 q46/1.5b_def_512 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 575.5, no excluded token); expected low: this shape's short attention has one context point (c = 0, FIXES D20): the KV bytes model adds ~+2.0%% (1.5B at 896) / +1.3%% (3B) [calc] | 5945 | 6026 us | +1.4% | OK |
+| D20 q46/1.5b_def_896 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 959.5, no excluded token); expected low: this shape's short attention has one context point (c = 0, FIXES D20): the KV bytes model adds ~+2.0%% (1.5B at 896) / +1.3%% (3B) [calc] | 5945 | 6179 us | +3.9% | OK |
+| D20 q46/1.5b_def_1024 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 1087.5, no excluded token) | 6374.1 | 6329 us | -0.7% | OK |
+| D20 q46/1.5b_def_2048 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 2111.5, no excluded token) | 6575.7 | 6531 us | -0.7% | OK |
+| D20 q46/1.5b_def_4096 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 4159.5, no excluded token) | 6978.9 | 6932 us | -0.7% | OK |
+| D20 q46/3b_def_128 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 191.5, no excluded token) | 11309.7 | 1.125e+04 us | -0.5% | OK |
+| D20 q46/3b_def_512 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 575.5, no excluded token); expected low: this shape's short attention has one context point (c = 0, FIXES D20): the KV bytes model adds ~+2.0%% (1.5B at 896) / +1.3%% (3B) [calc] | 11309.7 | 1.143e+04 us | +1.1% | OK |
+| D20 q46/3b_def_896 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 959.5, no excluded token); expected low: this shape's short attention has one context point (c = 0, FIXES D20): the KV bytes model adds ~+2.0%% (1.5B at 896) / +1.3%% (3B) [calc] | 11309.7 | 1.157e+04 us | +2.3% | OK |
+| D20 q46/3b_def_1024 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 1087.5, no excluded token) | 11905.4 | 1.186e+04 us | -0.4% | OK |
+| D20 q46/3b_def_2048 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 2111.5, no excluded token) | 12202.4 | 1.215e+04 us | -0.4% | OK |
+| D20 q46/3b_def_4096 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 4159.5, no excluded token) | 12796.5 | 1.275e+04 us | -0.3% | OK |
+| D20 q46/0.6b-w8g128_def_128 decode token | [calc] carthage_cost predict (d19kb, fitted on the 20 one-row manifest captures; median position 191.5, no excluded token) | 4508.2 | 4383 us | -2.8% | OK |
+
+21 / 22 OK, 1 to explain (MODEL BUG or UNMEASURED)
+
+drill down (next level, next planned queue):
+- D20 q46/0.6b_def_896 decode token: carthage_cost: the capture's per-class errors (validate with the capture in the manifest)
