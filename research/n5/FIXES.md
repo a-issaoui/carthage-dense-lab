@@ -472,7 +472,7 @@ speculation.
 0. **Now (2026-11-07, after queue 42a; E70):**
    - Done: research/n18-gemv-prefetch (G165 a win; G164's PF v2 measured, depth 1 best; queue 42a's gates) merging by PR with PF off;
    - E52: its stopping rule met in queue 42a (the whole-prefill racecheck clean, the x3000 replays clean): a standing trap now, no longer first on every queue;
-   - Phase A (one branch): H9's LaunchDescriptor resolver + H28's plan export and carthage_cost + E71 / E68 / E72 (lookup_bench interleaved, per prompt; selection lines) + E69's TRI acceptance line (the descriptor's fused_from / refused); zero SASS change; its queue carries the PF depth-1 default flip (G164) with the exact counter check, D19's ncu drill, D20's attention ncu, G139's toy and G167 as they fit;
+   - Phase A (one branch): H9's LaunchDescriptor resolver + H28's plan export and carthage_cost + E71 / E68 / E72 (lookup_bench interleaved, per prompt; selection lines) + E69's TRI acceptance line (the descriptor's fused_from / refused) + E75's eager-capture check; zero SASS change; its queue carries the PF depth-1 default flip (G164) with the exact counter check, D19's ncu drill, D20's attention ncu, G139's toy and G167 as they fit;
    - Phase B: H27's rename map, then H8's spine (identical SASS);
    - Phase C: G139 on the clean spine (D12's lever 1), priced by carthage_cost; else launch fusion;
    - Phase D: H29 (LayerPlan, family lint, convert.py audit), then Track A's families through it;
