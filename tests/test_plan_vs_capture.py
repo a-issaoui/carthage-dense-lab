@@ -63,3 +63,32 @@ def test_sqlite_reads_the_first_pass_and_refuses_setup_kernels(tmp_path):
     assert [pvc.base(s["kernel"]) for s in got["slots"]] == p and got["slots"][0]["grid"] == [28, 1, 1]
     with pytest.raises(ValueError, match="different sequences"):
         pvc.load(_sqlite(tmp_path / "setup.sqlite", ["memset_kernel"] + p + p))
+
+
+def test_anonymous_namespace_kernels_keep_their_names():
+    """N5 E80: '(anonymous namespace)::k<...>' (cudaFuncGetName) and '<unnamed>::k<' (nsys) were both cut to '' at their
+    first '(' / '<', so any two such kernels compared equal."""
+    assert pvc.base("void (anonymous namespace)::decode_tiled_quant_kernel<2, 128>(__half const*)") == "decode_tiled_quant_kernel"
+    assert pvc.base("<unnamed>::decode_tiled_quant_kernel<") == "decode_tiled_quant_kernel"
+    assert pvc.base("<unnamed>::other_kernel<") != pvc.base("<unnamed>::decode_tiled_quant_kernel<")
+
+
+def test_instantiations_compare_when_the_table_has_them():
+    """N5 E81: nsys's '(int)4, (bool)0' and cudaFuncGetName's '4, false' are one spelling; a W8 instantiation does not
+    match a W4 plan at equal grid, block and registers."""
+    assert pvc.instantiation("void qgemv2_kernel<(int)4, (int)1, (int)1, (bool)0>(const int *)") == \
+        pvc.instantiation("void qgemv2_kernel<4, 1, 1, false>(int const*)") == "qgemv2_kernel<4, 1, 1, false>"
+    p = plan(("qgemv2_kernel", 28, 58))
+    w8 = {"slots": [{"kernel": "qgemv2_kernel<8, 1, 1, false>", "grid": 28, "block": 256, "regs": 58}]}
+    assert pvc.diff(p, w8) != []
+    p["launches"][0]["kernel"] = "void qgemv2_kernel<8, 1, 1, false>(int const*)"
+    assert pvc.diff(p, w8) == []
+
+
+def test_other_template_value_spellings_normalise():
+    """Codex cc r2: an unsigned or enum cast is not cut at its '(' (a truncated name would switch the whole capture to
+    base names), and an integer suffix is one spelling."""
+    assert pvc.instantiation("void k<(unsigned int)4, (Mode)2>(int)") == "k<4, 2>"
+    assert pvc.instantiation("void k<(Mode)1>(int)") != pvc.instantiation("void k<(Mode)2>(int)")
+    assert pvc.instantiation("void k<4u, 8ul>(int const*)") == pvc.instantiation("void k<(unsigned int)4, (unsigned long)8>(const int *)")
+    assert pvc.instantiation("void k<-1>(int)") == "k<-1>" and pvc.instantiation("void k<(int)-1>(int)") == "k<-1>"

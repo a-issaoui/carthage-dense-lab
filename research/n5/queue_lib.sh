@@ -74,6 +74,7 @@ ql_check_lock() {  # E44: ~/Dev/gpu's lock uses the same default; another direct
 }
 ql_check_models() {  # $1: model names (no .cbin); each must have a pinned hash and match it
   local m want got
+  [ -n "${M:-}" ] || ql_refuse "preflight --models: M (the models directory) is not set (E83)"
   for m in $1; do
     want=$(awk -v f="$m.cbin" '$2 == f {print $1}' "$QL_MODELS")
     [ -n "$want" ] || ql_refuse "$m has no pinned sha256 in $QL_MODELS (E40)"

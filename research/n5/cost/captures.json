@@ -1,0 +1,501 @@
+{
+ "_doc": "N5 H28: the timed decode captures carthage_cost fits and validates on, each with the environment that reproduces its launch path (queue 39 predates G164 / G165: CARTHAGE_GEMV_PF=0 CARTHAGE_TRI1_NC1=0) and its plan's row count and context class (long: one row at a position >= O19_MIN_POS = 1,024, native/engine.h). PREFIX = profiles/<capture>; its plan is PREFIX.plan.json (tools/carthage_cost/plans.py writes them). gpu: the device the capture ran on, from its nsys sqlite's TARGET_INFO_GPU (name, smCount, compute capability): the cost terms take the capture's SM count, never the current machine's.",
+ "captures": [
+  {
+   "capture": "q39/0.5b_def_128",
+   "model": "qwen2.5-0.5b-rtn-w4g64",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q39/0.5b_def_1024",
+   "model": "qwen2.5-0.5b-rtn-w4g64",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 1024,
+   "long": true,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q39/0.5b_def_4096",
+   "model": "qwen2.5-0.5b-rtn-w4g64",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 4096,
+   "long": true,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q39/0.6b-g256head_def_128",
+   "model": "qwen3-0.6b-head-w4g256-prod-gptq",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q39/0.6b-g64had_def_128",
+   "model": "qwen3-0.6b-gptq-had",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q39/0.6b-w8g128_def_128",
+   "model": "qwen3-0.6b-w8g128-had",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q39/1.5b_def_128",
+   "model": "qwen2.5-1.5b-m0",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q39/1.5b_def_1024",
+   "model": "qwen2.5-1.5b-m0",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 1024,
+   "long": true,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q39/1.5b_def_4096",
+   "model": "qwen2.5-1.5b-m0",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 4096,
+   "long": true,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q39/1.5b-m0h8_def_128",
+   "model": "qwen2.5-1.5b-m0h8",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q39/1.5b-mixed_def_128",
+   "model": "qwen2.5-1.5b-w4g64-v8-vdown-head8",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q39/3b_def_128",
+   "model": "qwen2.5-3b-m0",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q39/3b_def_1024",
+   "model": "qwen2.5-3b-m0",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 1024,
+   "long": true,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q39/3b_def_4096",
+   "model": "qwen2.5-3b-m0",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 4096,
+   "long": true,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q42a/0.5b_d0_128",
+   "model": "qwen2.5-0.5b-rtn-w4g64",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0"
+   },
+   "rows": 1,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q42a/0.5b_d1_128",
+   "model": "qwen2.5-0.5b-rtn-w4g64",
+   "env": {},
+   "rows": 1,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q42a/0.5b_d2_128",
+   "model": "qwen2.5-0.5b-rtn-w4g64",
+   "env": {
+    "CARTHAGE_GEMV_PF": "2"
+   },
+   "rows": 1,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q42a/0.5b_d3_128",
+   "model": "qwen2.5-0.5b-rtn-w4g64",
+   "env": {
+    "CARTHAGE_GEMV_PF": "3"
+   },
+   "rows": 1,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q42a/0.5b_v0_128",
+   "model": "qwen2.5-0.5b-rtn-w4g64",
+   "env": {
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q42a/0.5b_v2_128",
+   "model": "qwen2.5-0.5b-rtn-w4g64",
+   "env": {
+    "CARTHAGE_GEMV_PF": "2",
+    "CARTHAGE_TRI1_NC1": "0"
+   },
+   "rows": 1,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q43/0.5b_r2",
+   "model": "qwen2.5-0.5b-rtn-w4g64",
+   "env": {},
+   "rows": 2,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q43/0.5b_r4",
+   "model": "qwen2.5-0.5b-rtn-w4g64",
+   "env": {},
+   "rows": 4,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q43/0.5b_r8",
+   "model": "qwen2.5-0.5b-rtn-w4g64",
+   "env": {},
+   "rows": 8,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q43/0.6b_r2",
+   "model": "qwen3-0.6b-head-w4g256-prod-gptq",
+   "env": {},
+   "rows": 2,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q43/0.6b_r4",
+   "model": "qwen3-0.6b-head-w4g256-prod-gptq",
+   "env": {},
+   "rows": 4,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q43/0.6b_r8",
+   "model": "qwen3-0.6b-head-w4g256-prod-gptq",
+   "env": {},
+   "rows": 8,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q43/0.6b_r16",
+   "model": "qwen3-0.6b-head-w4g256-prod-gptq",
+   "env": {},
+   "rows": 16,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q43/1.5b_r2",
+   "model": "qwen2.5-1.5b-m0",
+   "env": {},
+   "rows": 2,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q43/1.5b_r8",
+   "model": "qwen2.5-1.5b-m0",
+   "env": {},
+   "rows": 8,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q43/1.5b_r16",
+   "model": "qwen2.5-1.5b-m0",
+   "env": {},
+   "rows": 16,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q43/3b_r2",
+   "model": "qwen2.5-3b-m0",
+   "env": {},
+   "rows": 2,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q43/3b_r4",
+   "model": "qwen2.5-3b-m0",
+   "env": {},
+   "rows": 4,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q43/3b_r8",
+   "model": "qwen2.5-3b-m0",
+   "env": {},
+   "rows": 8,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  },
+  {
+   "capture": "q43/3b_r16",
+   "model": "qwen2.5-3b-m0",
+   "env": {},
+   "rows": 16,
+   "context": 128,
+   "long": false,
+   "gpu": {
+    "name": "NVIDIA GeForce GTX 1650",
+    "sms": 14,
+    "cc": "7.5"
+   }
+  }
+ ]
+}

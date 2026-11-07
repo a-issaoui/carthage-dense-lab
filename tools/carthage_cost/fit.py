@@ -1,0 +1,100 @@
+"""Fit on some captures, predict the others. D19's milestone is one-row decode: captures with more rows per pass are
+joined (data.py) but held for D20's M > 1 stage, and reported as out of scope here, never silently dropped."""
+import statistics as st
+
+import numpy as np
+from scipy.optimize import minimize
+
+from carthage_cost import terms
+
+LEVELS = ("kernel", "regime", "base")  # the small-kernel fit's keys, most specific first
+STARTS = 3  # Nelder-Mead restarts: the start and two scaled copies (the loss has flat valleys between t0 and BW)
+
+
+def gemv_rows(caps):
+    return [(l, terms.gemv_features(c, l)) for c in caps for l in c["launches"] if l["algo"] == "gemv"]
+
+
+def fit_gemv(caps, form):
+    f, x0 = terms.GEMV[form]
+    rows = gemv_rows(caps)
+    loss = lambda p: sum(((f(x, p) - l["us"]) / l["us"]) ** 2 for l, x in rows) if min(p) > 0 else 1e9  # noqa: E731
+    runs = [minimize(loss, [v * (0.8 + 0.2 * k) for v in x0], method="Nelder-Mead",
+                     options={"maxiter": 40000, "xatol": 1e-9, "fatol": 1e-13}) for k in range(STARTS)]
+    return [float(v) for v in min(runs, key=lambda r: r.fun).x]
+
+
+def fit_small(caps):
+    """(a, c) of t = a + c x n per instantiation; the fallbacks: the kernel in the same context class (short / long
+    rows run other code paths: O19's split parts), then the kernel; one distinct n gives c = 0."""
+    out = {}
+    for level in LEVELS:
+        pts: dict = {}
+        for c in caps:
+            for l in c["launches"]:
+                if l["algo"] != "gemv":
+                    pts.setdefault(l[level], []).append((terms.size(l, c), l["us"]))
+        for k, v in pts.items():
+            xs = [x for x, _ in v]
+            if len(set(xs)) >= 2:
+                c1, c0 = np.polyfit(xs, [y for _, y in v], 1)
+            else:
+                c1, c0 = 0.0, st.mean(y for _, y in v)
+            out[(level, k)] = (float(c0), float(c1))
+    return out
+
+
+def fit(caps, form):
+    return {"form": form, "gemv": fit_gemv(caps, form), "small": fit_small(caps),
+            "gap": sum(c["gap"] for c in caps) / sum(len(c["launches"]) for c in caps)}
+
+
+def predict(cap, f):
+    """[(launch, predicted us or None, level)] and the token's predicted span (None where a launch is unpredicted)."""
+    g, _ = terms.GEMV[f["form"]]
+    out = []
+    for l in cap["launches"]:
+        if l["algo"] == "gemv":
+            out.append((l, g(terms.gemv_features(cap, l), f["gemv"]), "gemv"))
+            continue
+        for level in LEVELS:
+            if (level, l[level]) in f["small"]:
+                a, c1 = f["small"][(level, l[level])]
+                out.append((l, a + c1 * terms.size(l, cap), level))
+                break
+        else:
+            out.append((l, None, None))
+    return out
+
+
+def validate(caps, hold="shape", form="d19kb"):
+    """Each capture predicted from the captures of every OTHER model (hold cbin) or every other shape (hold shape: the
+    quantisation variants of a shape leave together). Returns per capture: token error, per-class errors, coverage."""
+    m1 = [c for c in caps if c["rows_m"] == 1]
+    report = {"form": form, "hold": hold, "out_of_scope": sorted(c["capture"] for c in caps if c["rows_m"] != 1),
+              "captures": {}}
+    for held in m1:
+        train = [c for c in m1 if c[{"cbin": "model", "shape": "shape"}[hold]] != held[{"cbin": "model", "shape": "shape"}[hold]]]
+        f = fit(train, form)
+        pr = predict(held, f)
+        unk = [l for l, t, _ in pr if t is None]
+        unk_us = sum(l["us"] for l in unk)
+        tot = sum(t for _, t, _ in pr if t is not None) + f["gap"] * len(held["launches"])
+        classes: dict = {}
+        for l, t, level in pr:
+            if t is not None:
+                k = (l["kernel"], l["op"] if l["algo"] == "gemv" else "")
+                e = classes.setdefault(k, {"us": 0.0, "pred": 0.0, "n": 0, "level": level, "spread": []})
+                e["us"] += l["us"]
+                e["pred"] += t
+                e["n"] += 1
+                e["spread"].append(l["spread"])
+        report["captures"][held["capture"]] = {  # the error over what was predicted, never diluted by measured
+            #                                     time the model did not predict (Codex cc r1 #1); coverage beside it
+            "token_us": held["span"], "token_pred_us": tot, "unpredicted_us": unk_us,
+            "token_error": tot / (held["span"] - unk_us) - 1, "coverage": 1 - unk_us / held["span"],
+            "classes": {f"{k[0]} {k[1]}".strip(): {"n": v["n"], "us": v["us"] / v["n"], "error": v["pred"] / v["us"] - 1,
+                                                  "level": v["level"], "spread": st.median(v["spread"])}
+                        for k, v in classes.items()},
+            "constants": {"gemv": f["gemv"], "gap": f["gap"]}}
+    return report

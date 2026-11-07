@@ -30,6 +30,18 @@ from cost_model import header  # noqa: E402
 from token_split import base  # noqa: E402
 
 END = "argmax_final_kernel"
+ANON = re.compile(r"\(anonymous namespace\)::|<unnamed>::")  # cudaFuncGetName's and nsys's anonymous namespace (N5 E80)
+CAST = re.compile(r"\((?:[A-Za-z_][\w:]*\s?)+\)(?=-?\d)")  # nsys writes template values as (int)4, (unsigned int)4,
+#                                                          (Mode)1: any cast before a number (Codex cc r2 #1)
+SUFFIX = re.compile(r"(?<![\w.])(-?\d+)[uUlL]+(?=[,>\s])")  # cudaFuncGetName may write 4u (Codex cc r2 #2)
+
+
+def instantiation(name: str) -> str:
+    """'void ns::k<(int)4, (bool)0>(const int *, ...)' (nsys) and 'void k<4, false>(int const*, ...)'
+    (cudaFuncGetName) -> 'k<4, false>': the kernel with its template arguments, one spelling (N5 E81: the casts were
+    cut at their '(' before they were removed, so every table lost its template arguments)."""
+    n = ANON.sub("", re.sub(r"^void ", "", name)).replace("(bool)0", "false").replace("(bool)1", "true")
+    return SUFFIX.sub(r"\1", CAST.sub("", n)).split("(")[0].strip()
 STEADY = 0.015  # [stated bound] twice the 1.5B / 3B captures' largest token-span deviation (0.4%), well under the 7% step
 MIN_STEADY = 16  # [stated bound] a slot's median and spread from at least 16 repeats
 STEADY_SHARE = 0.95  # [stated bound] isolated outliers (one in 128 in queue 39's 3B) stay in; a clock state does not
@@ -43,8 +55,7 @@ def tokens(sqlite):
         q = ("select s.value, k.gridX * k.gridY * k.gridZ, k.blockX * k.blockY * k.blockZ, k.registersPerThread, "
              "k.staticSharedMemory + k.dynamicSharedMemory, k.start, k.end from CUPTI_ACTIVITY_KIND_KERNEL k "
              "join StringIds s on s.id = k.demangledName order by k.start")
-        rows = [(re.split(r"\(", n.replace("void ", "", 1), maxsplit=1)[0].replace("(int)", "").replace("(bool)", ""),
-                 base(n), g, b, r, sm, s, e) for n, g, b, r, sm, s, e in db.execute(q)]
+        rows = [(instantiation(n), base(n), g, b, r, sm, s, e) for n, g, b, r, sm, s, e in db.execute(q)]
     finally:
         db.close()
     out, cur = [], []
