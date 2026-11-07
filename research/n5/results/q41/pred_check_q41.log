@@ -1,0 +1,12 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| GEMV reference + dispatch kernels: failed | byte_identical by construction (loads moved only; the plain bodies) [design]; offline SASS dataflow check passed | 0 | 0 | +0.0% | OK |
+| E52: 3B prefill x3000 mismatches | [measured rate] 0 in 300 + 300 + 100 replays since the first event; the event is rare (3 in all suite runs) | 0 | 0 | +0.0% | OK |
+| 0.5B base one-row decode ms | [measured] queue 29 vprof 2.7203 ms on the same kernels (base = master's launches) | 2.72 | 2.717 | -0.1% | OK |
+| 0.5B G165 alone / base | [calc] -95 us of 2,720: V's launch 98.6 us + 24 gaps ~11 us less V's bytes inside the grid 8.3 us (G165) | 0.965 | 0.975 | +1.0% | OK |
+| 0.5B PF alone / base | [calc, hypothesis-grade rate] o + down 24.1 -> ~18.1 us per layer (64% -> ~85% of the ceiling), -140 us; V's PF (grid 4) a few us more | 0.949 | 1.017 | +7.2% | MODEL BUG |
+| 0.5B both / base | [calc] -95 - 140 us = 2,485 of 2,720 us | 0.914 | 0.9922 | +8.6% | MODEL BUG |
+| 3B hybrid -7:0:3 held-out: default / base tok/s | [calc] G165 +1.2% and o + down +1.8% on the held-out set (G164's pricing, research/n5/g157e_headroom.py lookdraft with the draft cost scaled) | 1.03 | 0.9992 | -3.0% | MODEL BUG |
+| full suite: failed | no shipped output changes; X-DET (E52) is the only known flake | 0 | 1 | +100.0% | MODEL BUG |
+
+4 / 8 OK, 4 to explain (MODEL BUG or UNMEASURED)

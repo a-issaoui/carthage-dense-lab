@@ -43,6 +43,29 @@ def test_roles_follow_the_layer_order():
         lt.roles(tok, 3)  # 11 GEMVs cannot be 3 layers + the head
 
 
+
+def test_g164_g165_layers_get_their_roles():
+    """N5 E64: the 0.5B's default layer (TRI-NC1, PF o / down) and the PF-only one (pair q / k, PF v / o / down)."""
+    pf = "qgemv2_pf_kernel<4, 1>"
+    for layer, want in ([("qgemv2_tri_nc1_kernel<4>", 36), (pf, 28), ("qgemv2_pair_kernel<4, 1, 2, false>", 152), (pf, 28)],
+                        ["qkv", "o", "gateup", "down"]), \
+                       ([("qgemv2_pair_kernel<4, 1, 1, false>", 32), (pf, 4), (pf, 28),
+                         ("qgemv2_pair_kernel<4, 1, 2, false>", 152), (pf, 28)], ["qk", "v", "o", "gateup", "down"]):
+        tok = [(n, lt.base("void " + n + "(x)"), g, 256, 64, 0, 0, 0) for n, g in layer * 2 + TAIL]
+        assert [x for x in lt.roles(tok, 2) if x in lt.MATS or x == "head"] == want * 2 + ["head"]
+
+
+def test_every_decode_gemv_in_the_dispatch_table_has_a_family():
+    """N5 E64: a GEMV symbol added to research/n5/dispatch.json without a cost-model family fails here, on the CPU,
+    not in a queue's launch table."""
+    import json
+    import re
+    import cost_model
+    entries = json.loads((ROOT / "research/n5/dispatch.json").read_text())["entries"]
+    names = {n for e in entries if "decode" in e.get("phases", ())
+             for n in re.findall(r"\b(q?gemv\w*_kernel)\b", str(e.get("kernel", "")))}
+    assert names and not names - set(cost_model.KERNEL_FAMILY), sorted(names - set(cost_model.KERNEL_FAMILY))
+
 def test_steady_tail_drops_the_clock_ramp(tmp_path):
     """E61: queue 38's 0.5B began 39 tokens at a lower SM clock; only the settled tokens are measured."""
     capture(tmp_path / "c.sqlite", 40, slow=12, factor=1.08)

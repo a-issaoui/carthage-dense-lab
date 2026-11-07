@@ -48,8 +48,17 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | `CARTHAGE_QGEMM_T64` | `1` | qgemm2: 64-row tiles for a pass's last <= 64 rows (X5 PF-T64; =0 one 128-tile launch, A/B) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_QUANT` | `warp` | activation quantizer: warp (default) or row (A/B only; disables ATT_QFUSE) | `kernels/carthage_qlinear.cu`, `native/engine.h` |
 | `CARTHAGE_TRI1` | `1` | q + k + v projections in one launch | `kernels/carthage_qlinear.cu` |
+| `CARTHAGE_TRI1_NC1` | `1` | G165: the fused q / k / v launch with q / k at NC 1 below 2 blocks per SM (the 0.5B); =0 restores the pre-G165 refusal for A/B | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_V1` | `1` | 7B verify: argmax on the device, only token ids back (V1; =0 copies the logits, A/B) | `native/engine_bpts.h` |
 | `CARTHAGE_ZERO_COPY` | `1` | 7B: the combine reads the CPU residual from pinned host memory (=0 copies it, A/B) | `native/engine_bpts.cu` |
+
+## candidate
+
+opt-in path awaiting its quality or performance gate
+
+| Variable | Default | Meaning | Read in |
+| --- | --- | --- | --- |
+| `CARTHAGE_GEMV_PF` | `0` | G164 PF v2: the one-row NC 1 GEMV's prefetch depth (0 = the plain kernel; 1-3 steps of loads in flight ahead), taken only where the PF kernel keeps the plain kernel's residency; byte-identical; the default awaits queue 42a's A/B | `kernels/carthage_qlinear.cu` |
 
 ## research
 
@@ -128,6 +137,7 @@ test-only hook
 
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
+| `CARTHAGE_GEMV_PF_FORCE` | `` | =1 runs the CARTHAGE_GEMV_PF depth on every eligible one-row GEMV, skipping the residency rule (the reference test and the sanitizers exercise PF whatever the occupancy query says) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_HWTUNE_EXE` | `` | hwtune test executable override | `native/hwtune.h` |
 | `CARTHAGE_TEST_HG1_THROW` | `` | inject an HG1 CPU-expert failure | `native/engine_moe.cu` |
 | `CARTHAGE_TEST_ISA_MISSING` | `` | force the CPU-ISA refusal path | `native/cpu_check.h` |

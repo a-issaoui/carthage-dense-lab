@@ -467,6 +467,21 @@
       "class": "debug",
       "default": "dt1_probe.csv",
       "doc": "N5 D18d: build/carthage-native-probe decodeprof writes the DT1 per-block phase timeline (CSV) here; read only by the probe build (CARTHAGE_DT1_PROBE), never by a shipped binary"
+    },
+    "CARTHAGE_GEMV_PF": {
+      "class": "candidate",
+      "default": "0",
+      "doc": "G164 PF v2: the one-row NC 1 GEMV's prefetch depth (0 = the plain kernel; 1-3 steps of loads in flight ahead), taken only where the PF kernel keeps the plain kernel's residency; byte-identical; the default awaits queue 42a's A/B"
+    },
+    "CARTHAGE_GEMV_PF_FORCE": {
+      "class": "test",
+      "default": "",
+      "doc": "=1 runs the CARTHAGE_GEMV_PF depth on every eligible one-row GEMV, skipping the residency rule (the reference test and the sanitizers exercise PF whatever the occupancy query says)"
+    },
+    "CARTHAGE_TRI1_NC1": {
+      "class": "production",
+      "default": "1",
+      "doc": "G165: the fused q / k / v launch with q / k at NC 1 below 2 blocks per SM (the 0.5B); =0 restores the pre-G165 refusal for A/B"
     }
   }
 }

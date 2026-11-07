@@ -65,6 +65,10 @@ def test_measures_wlong_and_every_corpus(tmp_path):
     py.write_text("....F               [ 75%]\n")
     with pytest.raises(ValueError):
         pred_check.measure({"kind": "pytest", "file": str(py), "field": "failed"})
+    py.write_text("test_a.py   rc=0 2 passed in 1.67s\n"  # E74: a run_suite.py log, its per-file lines ignored
+                  "SUITE: {'passed': 1591, 'failed': 0, 'error': 0, 'skipped': 7} - 0 file(s) with failures: []\n")
+    assert pred_check.measure({"kind": "pytest", "file": str(py), "field": "failed"}) == 0
+    assert pred_check.measure({"kind": "pytest", "file": str(py), "field": "passed"}) == 1591
 
 
 def test_a_miss_or_a_lost_measurement_fails_the_queue(tmp_path):
@@ -94,3 +98,11 @@ def test_json_diff_is_the_difference_of_two_values(tmp_path):
     assert abs(pred_check.measure(m) - 0.077) < 1e-12
     with pytest.raises(KeyError):
         pred_check.measure({**m, "key2": "kernels.nope"})
+
+
+def test_json_ratio_is_the_quotient_of_two_values(tmp_path):
+    (tmp_path / "a.json").write_text(json.dumps({"aggregate": {"-7:0:3": {"tok_s": 130.0}}}))
+    (tmp_path / "b.json").write_text(json.dumps({"aggregate": {"-7:0:3": {"tok_s": 125.0}}}))
+    m = {"kind": "json_ratio", "file": str(tmp_path / "a.json"), "key": "aggregate.-7:0:3.tok_s",
+         "file2": str(tmp_path / "b.json"), "key2": "aggregate.-7:0:3.tok_s"}
+    assert abs(pred_check.measure(m) - 1.04) < 1e-12
