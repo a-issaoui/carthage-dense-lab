@@ -1,5 +1,6 @@
 """N5 H28: tools/carthage_cost (the per-launch decode cost model on launch plans joined with captures). CPU only: the
 plans and captures are on record (research/n5/cost/captures.json), the models' headers are read, nothing runs."""
+import json
 import math
 import sys
 from pathlib import Path
@@ -82,3 +83,30 @@ def test_plans_drop_every_inherited_knob(monkeypatch):
     monkeypatch.setattr(plans.subprocess, "run", run)
     plans.plan({"capture": "x", "model": "m", "env": {"CARTHAGE_GEMV_PF": "0"}, "rows": 1, "long": False})
     assert "CARTHAGE_KV8V" not in seen and seen["CARTHAGE_GEMV_PF"] == "0" and seen["CARTHAGE_GPU_LOCK_HELD"] == "1"
+
+
+def test_a_spec_predicts_as_its_capture_does(tmp_path):
+    """carthage_cost predict prices a capture from its plan alone: a manifest capture given as a spec (its context
+    shifted by the table's excluded tokens, so the median position is the same) predicts the token fit.predict gives
+    the joined capture, and planned() is rows() without the measured fields."""
+    c = next(c for c in data.captures() if c["capture"] == "q39/0.5b_def_128")
+    r = data.rows(c)
+    cap = json.loads(Path(f"{data.prefix(c)}.launches.json").read_text())
+    spec = c | {"context": c["context"] + cap["tokens_excluded"], "tokens": cap["tokens"]}
+    f = {"form": "d19kb", "gemv": [2.6, 185.0, 15.0, 0.5], "small": fit.fit_small([r]), "gap": 0.2}
+    got = fit.predict_specs(f, [spec])["specs"][c["capture"]]
+    want = sum(t for _, t, _ in fit.predict(r, f)) + f["gap"] * len(r["launches"])
+    assert got["unpredicted"] == [] and math.isclose(got["token_us"], want, rel_tol=1e-12)
+    assert got["positions"] == r["positions"]
+    plain = data.planned(spec, json.loads(Path(f"{data.prefix(c)}.plan.json").read_text()), r["positions"])
+    assert plain["launches"] == [{k: v for k, v in x.items() if k not in ("us", "spread", "gap")} for x in r["launches"]]
+
+
+def test_a_spec_with_an_unseen_kernel_is_unpredicted():
+    """A launch whose kernel the fit never saw leaves the token None and names the kernel (refused, never guessed)."""
+    c = next(c for c in data.captures() if c["capture"] == "q39/0.5b_def_128")
+    r = data.rows(c)
+    small = {k: v for k, v in fit.fit_small([r]).items() if "rope_kv" not in k[1]}
+    got = fit.predict_specs({"form": "d19kb", "gemv": [2.6, 185.0, 15.0, 0.5], "small": small, "gap": 0.2},
+                            [c | {"tokens": 128}])["specs"][c["capture"]]
+    assert got["token_us"] is None and got["unpredicted"] == ["rope_kv_kv1_kernel"]

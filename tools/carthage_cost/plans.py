@@ -2,7 +2,8 @@
 [long], run with the capture's environment over the defaults (every inherited CARTHAGE_* knob dropped). GPU: run under
 tools/measuring_lock.py.
 
-  python3 tools/carthage_cost/plans.py [--force]   (existing plans are kept unless --force)"""
+  python3 tools/carthage_cost/plans.py [--force] [MANIFEST]   (existing plans are kept unless --force; MANIFEST, default
+  research/n5/cost/captures.json, may be a spec file of captures still to run: carthage_cost predict reads the same)"""
 import json
 import os
 import subprocess
@@ -11,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from carthage_cost.data import captures, prefix  # noqa: E402
+from carthage_cost.data import CAPTURES, captures, prefix  # noqa: E402
 
 LOCK_VARS = ("CARTHAGE_GPU_LOCK_HELD", "CARTHAGE_LOCKDIR")
 
@@ -30,7 +31,8 @@ def plan(c: dict) -> str:
 
 def main(argv: list[str]) -> int:
     force = argv[:1] == ["--force"]
-    for c in captures():
+    rest = argv[1:] if force else argv
+    for c in captures(Path(rest[0]) if rest else CAPTURES):
         out = Path(f"{prefix(c)}.plan.json")
         if force or not out.exists():
             out.write_text(plan(c))
