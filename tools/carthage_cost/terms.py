@@ -20,6 +20,8 @@ import re
 import sys
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from cost_model import header  # noqa: E402
@@ -58,8 +60,9 @@ def gemv_features(cap: dict, l: dict) -> dict:
 
 
 def gemv_d19(f: dict, p) -> float:
+    """f's values are numbers or numpy arrays (fit.fit_gemv prices every launch at once)."""
     t0, bw, bsm, dr = p
-    return t0 + f["b"] / (min(bw, min(f["grid"], f["sms"]) * bsm) * 1e3) + dr * (f["b"] / f["grid"]) / (bsm * 1e3)
+    return t0 + f["b"] / (np.minimum(bw, np.minimum(f["grid"], f["sms"]) * bsm) * 1e3) + dr * (f["b"] / f["grid"]) / (bsm * 1e3)
 
 
 def gemv_d19kb(f: dict, p) -> float:
@@ -69,9 +72,9 @@ def gemv_d19kb(f: dict, p) -> float:
     constant: the exponent is the instruction count's 1."""
     t0, bw, bsm, dr = p
     bsm_b = bsm * f["bits"] / 4
-    imb = math.ceil(f["ngroups"] / f["ks"]) * f["ks"] / f["ngroups"]
-    sm = min(f["grid"], f["sms"]) * bsm_b / imb
-    return t0 + f["b"] / (min(bw, sm) * 1e3) + dr * imb * (f["b"] / f["grid"]) / (bsm_b * 1e3)
+    imb = np.ceil(f["ngroups"] / f["ks"]) * f["ks"] / f["ngroups"]
+    sm = np.minimum(f["grid"], f["sms"]) * bsm_b / imb
+    return t0 + f["b"] / (np.minimum(bw, sm) * 1e3) + dr * imb * (f["b"] / f["grid"]) / (bsm_b * 1e3)
 
 
 GEMV = {"d19": (gemv_d19, (2.6, 185.0, 15.0, 0.5)), "d19kb": (gemv_d19kb, (2.6, 185.0, 15.0, 0.5))}

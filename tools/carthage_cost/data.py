@@ -13,8 +13,8 @@ from cost_model import header  # noqa: E402
 CAPTURES = ROOT / "research/n5/cost/captures.json"
 
 
-def captures() -> list[dict]:
-    return json.loads(CAPTURES.read_text())["captures"]
+def captures(manifest: Path = CAPTURES) -> list[dict]:
+    return json.loads(manifest.read_text())["captures"]
 
 
 def prefix(c: dict) -> Path:
@@ -53,22 +53,29 @@ def rows(c: dict) -> dict:
     if d:
         raise ValueError(f"{c['capture']}: the plan is not the capture's: {d[:3]}")
     meta = json.loads(Path(f"{p}.metadata.json").read_text())
+    out = planned(c, plan, positions(c, cap, meta))
+    for x, s in zip(out["launches"], cap["slots"], strict=True):
+        x |= {"us": s["us"], "spread": s["spread"], "gap": s["gap_us"]}
+    return out | {"span": cap["span_us"], "gap": cap["gap_us"]}
+
+
+def planned(c: dict, plan: dict, pos: float) -> dict:
+    """A capture spec's launches from its plan alone (no measured field): what fit.predict needs, so a capture can be
+    predicted before it runs (carthage_cost predict)."""
     cfg = header(ROOT / "models/cbin" / f"{c['model']}.cbin")["config"]
-    pos = positions(c, cap, meta)
     out = []
-    for i, (x, s) in enumerate(zip(plan["launches"], cap["slots"], strict=True)):
+    for i, x in enumerate(plan["launches"]):
         kernel = plan_vs_capture.instantiation(x["kernel"])
         b = plan_vs_capture.base(x["kernel"])
         out.append({"slot": i, "kernel": kernel, "base": b, "regime": f"{b} {'long' if c['long'] else 'short'}",
                     "algo": algo(b), "op": op(x["tensors"]), "layer": x["layer"],
                     "grid": x["grid"][0] * x["grid"][1] * x["grid"][2], "block": x["block"][0] * x["block"][1] * x["block"][2],
-                    "regs": x["regs"], "bps": x["blocks_per_sm"], "smem": x["smem"], "bytes": x["weight_bytes"],
-                    "us": s["us"], "spread": s["spread"], "gap": s["gap_us"]})
+                    "regs": x["regs"], "bps": x["blocks_per_sm"], "smem": x["smem"], "bytes": x["weight_bytes"]})
     return {"capture": c["capture"], "model": c["model"], "family": cfg["model_type"],
             "shape": (cfg["model_type"], cfg["layers"], cfg["hidden"], cfg["intermediate"], cfg["heads"], cfg["kv_heads"],
                       cfg["head_dim"]),
-            "config": cfg, "rows_m": c["rows"], "positions": pos, "long": c["long"], "sms": c["gpu"]["sms"], "graph": not plan_rows_eager(c), "span": cap["span_us"],
-            "gap": cap["gap_us"], "launches": out}
+            "config": cfg, "rows_m": c["rows"], "positions": pos, "long": c["long"], "sms": c["gpu"]["sms"],
+            "graph": not plan_rows_eager(c), "launches": out}
 
 
 def plan_rows_eager(c: dict) -> bool:
