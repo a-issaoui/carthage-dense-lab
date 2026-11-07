@@ -1,0 +1,43 @@
+........................................................................ [ 39%]
+........................................................................ [ 78%]
+......................................FF                                 [100%]
+=================================== FAILURES ===================================
+____________________ test_every_cuda_kernel_is_in_the_table ____________________
+
+    def test_every_cuda_kernel_is_in_the_table():
+        """Static coverage, 100%: every __global__ kernel of the engine sources is named by an entry (its dispatch, a
+        helper's unconditional launch, or the unlinked / frozen code it belongs to). A new kernel needs its entry."""
+        named = _named()
+        files = _sources("kernels/*.cu", "kernels/*.cuh", "native/*.cu", "native/*.cuh")
+        defined = {m.group(1): p.relative_to(ROOT) for p in files for m in _GLOBAL.finditer(p.read_text())}
+        unparsed = sum(len(re.findall(r"\b__global__\b", p.read_text())) - len(_GLOBAL.findall(p.read_text())) for p in files)
+        assert unparsed == 0, f"{unparsed} __global__ definitions the parser does not read (e.g. a qualified name)"
+        missing = sorted(f"{f}: {k}" for k, f in defined.items() if not re.search(rf"\b{k}\b", named))
+>       assert len(defined) > 100 and not missing, f"kernels without a dispatch entry: {missing}"
+E       AssertionError: kernels without a dispatch entry: ['native/ops.cu: xdet_hash_kernel']
+E       assert (115 > 100 and not ['native/ops.cu: xdet_hash_kernel'])
+E        +  where 115 = len({'add_gated_kernel': PosixPath('native/ops.cu'), 'add_kernel': PosixPath('native/ops.cu'), 'add_rms_norm_quant_ilv_kernel': PosixPath('kernels/carthage_norm.cu'), 'add_rms_norm_quant_kernel': PosixPath('kernels/carthage_qlinear.cu'), ...})
+
+tests/test_dispatch_table.py:88: AssertionError
+___________________ test_every_transfer_site_is_in_the_table ___________________
+
+    def test_every_transfer_site_is_in_the_table():
+        """Static coverage, 100%: every cudaMemcpy* / cudaMemset* of the engines lies in a function that a transfer
+        entry names."""
+        named = " ".join(e["site"] for e in ENTRIES if e["op"] == "transfer")
+        missing = []
+        for p in _sources("native/*.cu", "native/*.cuh", "native/*.cpp", "native/*.h", "kernels/*.cu", "kernels/*.cuh"):
+            lines = p.read_text().splitlines()
+            for i, line in enumerate(lines):
+                if re.search(r"cudaMem(cpy|set)\w*\(", line):
+                    fn = next((m.group(1) for j in range(i, -1, -1)
+                               if not lines[j].startswith((" ", "\t", "}", "#", "/")) and (m := _ENCLOSING.match(lines[j]))), "?")
+                    short = fn.split("::")[-1]
+                    if not re.search(rf"\b{re.escape(short)}\b", named):
+                        missing.append(f"{p.relative_to(ROOT)}:{i + 1} in {fn}")
+>       assert not missing, f"transfers without an entry: {missing}"
+E       AssertionError: transfers without an entry: ['native/engine_forward.cu:28 in Engine::xdet_begin', 'native/engine_forward.cu:37 in Engine::xdet_end']
+E       assert not ['native/engine_forward.cu:28 in Engine::xdet_begin', 'native/engine_forward.cu:37 in Engine::xdet_end']
+
+tests/test_dispatch_table.py:105: AssertionError
+2 failed, 182 passed in 9.62s
