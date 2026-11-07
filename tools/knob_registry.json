@@ -469,9 +469,9 @@
       "doc": "N5 D18d: build/carthage-native-probe decodeprof writes the DT1 per-block phase timeline (CSV) here; read only by the probe build (CARTHAGE_DT1_PROBE), never by a shipped binary"
     },
     "CARTHAGE_GEMV_PF": {
-      "class": "candidate",
-      "default": "0",
-      "doc": "G164 PF v2: the one-row NC 1 GEMV's prefetch depth (0 = the plain kernel; 1-3 steps of loads in flight ahead), taken only where the PF kernel keeps the plain kernel's residency; byte-identical; the default awaits queue 42a's A/B"
+      "class": "production",
+      "default": "1",
+      "doc": "G164 PF v2: the one-row NC 1 GEMV's prefetch depth (0 = the plain kernel; 1-3 steps of loads in flight ahead), taken only where the PF kernel keeps the plain kernel's residency; byte-identical; default 1 (queue 42a: the 0.5B x0.984; deeper rings lose)"
     },
     "CARTHAGE_GEMV_PF_FORCE": {
       "class": "test",

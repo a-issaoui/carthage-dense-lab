@@ -663,13 +663,14 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_pf_kernel(
 // costs registers (ptxas: W4 80 / 102 / 128, W8 99 / 128 / 168 at d 1 / 2 / 3), so a depth is taken only where it costs this grid no
 // residency: the blocks each SM must hold for one wave, ceil(grid / SMs), fit as many PF blocks as the plain kernel
 // would keep (both from cudaOccupancyMaxActiveBlocksPerMultiprocessor on this device: no register count is assumed;
-// a failed query never selects PF). CARTHAGE_GEMV_PF = the depth (0 = the plain kernel, the default until queue 42a's
-// A/B measures one); CARTHAGE_GEMV_PF_FORCE=1 (tests only) skips the residency rule. Each (bits, grid) decision is
+// a failed query never selects PF). CARTHAGE_GEMV_PF = the depth (default 1: queue 42a measured the 0.5B at 0.984 /
+// 0.996 / 1.016 at depths 1 / 2 / 3, N5 G164; 0 = the plain kernel); CARTHAGE_GEMV_PF_FORCE=1 (tests only) skips the
+// residency rule. Each (bits, grid) decision is
 // printed once (N5 E69: the selection was unobservable).
 static int gemv_pf_env() {
     static const int d = [] {
         const char* e = std::getenv("CARTHAGE_GEMV_PF");
-        if (!e || !*e) return 0;
+        if (!e || !*e) return 1;
         if (!strcmp(e, "0") || !strcmp(e, "1") || !strcmp(e, "2") || !strcmp(e, "3")) return e[0] - '0';
         fprintf(stderr, "carthage: CARTHAGE_GEMV_PF must be 0-3 (the prefetch depth), got \"%s\": the plain GEMV runs\n", e);
         return 0;
