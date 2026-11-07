@@ -141,6 +141,9 @@ class Engine {
     // capture and instantiation. Respects use_graphs / dump; a no-op for MoE models.
     void warm_decode_graph();
     void warm_rows_graphs(int rows);  // N5 G6: the 2..min(rows, GRAPH_MAX_ROWS)-row verify graphs, before a request
+    // N5 H28: the launch plan of one S-row pass (long_ctx: O19 / AS1's long-context class, S == 1 only), as JSON: forward
+    // captured into a graph (nothing runs), every kernel node read back. A dedicated engine (the CLI's plan command).
+    std::string launch_plan(int S, bool long_ctx);
     FILE* dump = nullptr;  // debug: hidden state [S, hidden] fp16 before every layer and after the last one
     size_t weight_bytes() const { return blob_bytes_; }
     void report_stream(FILE* f);  // profiling: when the expert stream started / ended relative to the pass
@@ -421,6 +424,7 @@ class Engine {
     void run_rows(int S, bool last_only);  // graph replay (S <= 8, logits for all rows) or eager forward
     bool graph_eligible(int S, bool last_only) const;
     cudaGraphExec_t graph_for(int S);  // the captured graph of S rows (captures on first use)
+    void greedy_argmax(int R);  // R rows' greedy tokens into argmax_ (skipped when the fused head wrote them)
     std::vector<float> logits_to_host(int R);
     void logits_to_host(int R, std::vector<float>& out);
     void prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head);  // prefill / _greedy / _kv

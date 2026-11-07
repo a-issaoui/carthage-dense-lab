@@ -18,6 +18,7 @@ spec (cdense_spec_detail: plain steps, the draft's one-row decode steps, catch-u
 eager passes), with "cut" = 1 + sum (accepted + 1) + plain steps - tokens per run (0 unless a stop or max_new cut a
 pass). tools/lookup_ab.py compares processes (an env knob) interleaved, paired by prompt."""
 import argparse
+import hashlib
 import json
 import statistics as st
 import sys
@@ -119,6 +120,7 @@ def main(argv: list[str]) -> int:
                 tot[name][0] += (len(ref) - 1) * len(secs)
                 tot[name][1] += sum(secs)
             row["identical"] = True
+            row["tokens_sha"] = hashlib.sha256(json.dumps(ref).encode()).hexdigest()[:16]  # tools/lookup_ab.py: equal work
             res["prompts"].append(row)
             print(json.dumps(row), flush=True)
     finally:

@@ -3,6 +3,7 @@
 #include "digest.h"
 #include "sampling.h"
 #include "trace.h"
+#include <cxxabi.h>
 
 namespace carthage {
 
@@ -657,6 +658,116 @@ cudaGraphExec_t Engine::graph_for(int S) {
     return it->second;
 }
 
+// N5 H28: the plan is the launch sequence itself: forward(S) captured as graph_for captures it (nothing runs), then
+// each kernel node's symbol, grid, block, shared memory, registers and resident blocks per SM, and the tensors its pointer
+// arguments name (weights by layer and projection, with their exact bytes; KV caches by layer). One record per launch,
+// in launch order, the greedy argmax included; tools/carthage_cost reads it, and tests/test_launch_plan.py holds it equal to an nsys capture.
+std::string Engine::launch_plan(int S, bool long_ctx) {
+    if (cfg_.num_experts) throw std::runtime_error("launch_plan: MoE routing synchronizes with the host (no capture)");
+    if (S < 1 || S > max_rows_) throw std::runtime_error("launch_plan: rows out of range");
+    struct Tensor { uint64_t bytes; int layer; std::string name; };
+    std::map<const void*, Tensor> ts;
+    auto lin = [&](const Linear& l, int li, const std::string& nm) {
+        if (!l.qw) return;
+        const uint64_t nk = (uint64_t)l.n * l.k, groups = l.group ? nk / l.group : 0;
+        ts[l.qw] = {nk * (l.bits < 8 ? 4 : 8) / 8, li, nm};  // W5 / W6 pack their low 4 bits here, the rest in qh
+        if (l.qh) ts[l.qh] = {nk * (l.bits - 4) / 8, li, nm};
+        if (l.scales) ts[l.scales] = {groups * 2, li, nm};
+        if (l.offsets) ts[l.offsets] = {groups * 2, li, nm};
+        if (l.bias) ts[l.bias] = {(uint64_t)l.n * 2, li, nm};
+    };
+    const uint64_t H2 = (uint64_t)cfg_.hidden * 2;
+    for (int li = 0; li < (int)layers_.size(); ++li) {
+        const LayerW& L = layers_[li];
+        const std::pair<const Linear*, const char*> ls[] = {{&L.q, "q"}, {&L.k, "k"}, {&L.v, "v"}, {&L.o, "o"},
+            {&L.gate, "gate"}, {&L.up, "up"}, {&L.down, "down"}, {&L.q_a, "q_a"}, {&L.q_b, "q_b"}, {&L.kv_a, "kv_a"}};
+        for (auto& [l, nm] : ls) lin(*l, li, nm);
+        const std::pair<const __half*, const char*> ns[] = {{L.in_norm, "in_norm"}, {L.post_norm, "post_norm"},
+            {L.attn_out_norm, "attn_out_norm"}, {L.mlp_out_norm, "mlp_out_norm"}};
+        for (auto& [w, nm] : ns) if (w) ts[w] = {H2, li, nm};
+        if (L.q_norm) ts[L.q_norm] = {0, li, "q_norm"};  // per head or per projection: its bytes are not counted
+        if (L.k_norm) ts[L.k_norm] = {0, li, "k_norm"};
+        if (li < (int)kc_.size()) { ts[kc_[li]] = {0, li, "k_cache"}; ts[vc_[li]] = {0, li, "v_cache"}; }
+    }
+    lin(lm_head_, -1, "head");
+    lin(embed_, -1, "embed");
+    if (final_norm_) ts[final_norm_] = {H2, -1, "final_norm"};
+    const bool saved_long = long_rows_, saved_contig = rows_contiguous_, saved_argmax = head_argmax_ran_;
+    long_rows_ = long_ctx && S == 1;
+    rows_contiguous_ = true;  // one request's rows: the case PA2 and the graphs serve
+    cudaGraph_t g = nullptr;
+    CK(cudaStreamBeginCapture(st_, cudaStreamCaptureModeThreadLocal));
+    try {
+        forward(S, false);
+        greedy_argmax(S);  // a greedy pass: decode_greedy / verify_greedy / step_greedy follow forward with it
+    } catch (...) {
+        cudaGraph_t bad = nullptr;
+        cudaStreamEndCapture(st_, &bad);
+        if (bad) cudaGraphDestroy(bad);
+        cudaGetLastError();
+        long_rows_ = saved_long; rows_contiguous_ = saved_contig; head_argmax_ran_ = saved_argmax;
+        throw;
+    }
+    CK(cudaStreamEndCapture(st_, &g));
+    long_rows_ = saved_long; rows_contiguous_ = saved_contig; head_argmax_ran_ = saved_argmax;
+    size_t n = 0;
+    CK(cudaGraphGetNodes(g, nullptr, &n));
+    std::vector<cudaGraphNode_t> nodes(n);
+    CK(cudaGraphGetNodes(g, nodes.data(), &n));  // creation order: one stream's capture is a chain in launch order
+    std::string js = "{\"plan_version\": 1, \"rows\": " + std::to_string(S) + ", \"long_ctx\": " + (long_ctx && S == 1 ? "true" : "false") +
+                     ", \"layers\": " + std::to_string(layers_.size()) + ", \"launches\": [";
+    int k = 0;
+    for (size_t i = 0; i < n; ++i) {
+        cudaGraphNodeType ty;
+        CK(cudaGraphNodeGetType(nodes[i], &ty));
+        if (ty != cudaGraphNodeTypeKernel) continue;  // memset / memcpy nodes carry no kernel (none expected)
+        cudaKernelNodeParams p;
+        CK(cudaGraphKernelNodeGetParams(nodes[i], &p));
+        const char* mangled = nullptr;
+        CK(cudaFuncGetName(&mangled, p.func));
+        int st = 0;
+        char* dm = abi::__cxa_demangle(mangled, nullptr, nullptr, &st);
+        std::string name = st == 0 && dm ? dm : mangled;
+        free(dm);
+        cudaFuncAttributes fa;
+        CK(cudaFuncGetAttributes(&fa, p.func));
+        int bps = 0;
+        CK(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&bps, p.func, (int)(p.blockDim.x * p.blockDim.y * p.blockDim.z),
+                                                        p.sharedMemBytes));
+        size_t np = 0;
+        CK(cudaFuncGetParamCount(p.func, &np));
+        uint64_t wbytes = 0;
+        int layer = -2;
+        std::string tensors;
+        for (size_t a = 0; a < np; ++a) {
+            size_t off = 0, sz = 0;
+            CK(cudaFuncGetParamInfo(p.func, a, &off, &sz));
+            if (sz != sizeof(void*)) continue;
+            const auto it = ts.find(*(void* const*)p.kernelParams[a]);
+            if (it == ts.end()) continue;
+            wbytes += it->second.bytes;
+            if (layer == -2) layer = it->second.layer;
+            const std::string tn = (it->second.layer >= 0 ? "L" + std::to_string(it->second.layer) + "." : "") + it->second.name;
+            if (tensors.find("\"" + tn + "\"") == std::string::npos) tensors += (tensors.empty() ? "\"" : ", \"") + tn + "\"";
+        }
+        if (name.rfind("embed", 0) == 0 && embed_.n) {  // a gather: S of its V columns, not the table (the tied head reads it all)
+            const uint64_t ek = embed_.k;
+            wbytes = (uint64_t)S * (ek * (embed_.bits < 8 ? 4 : 8) / 8 + (embed_.group ? ek / embed_.group * 2 : 0));
+        }
+        std::string esc;
+        for (char c : name) { if (c == '"' || c == '\\') esc += '\\'; esc += c; }
+        js += std::string(k++ ? ",\n  " : "\n  ") + "{\"kernel\": \"" + esc + "\", \"grid\": [" + std::to_string(p.gridDim.x) +
+              ", " + std::to_string(p.gridDim.y) + ", " + std::to_string(p.gridDim.z) + "], \"block\": [" +
+              std::to_string(p.blockDim.x) + ", " + std::to_string(p.blockDim.y) + ", " + std::to_string(p.blockDim.z) +
+              "], \"regs\": " + std::to_string(fa.numRegs) + ", \"smem\": " +
+              std::to_string(fa.sharedSizeBytes + p.sharedMemBytes) + ", \"blocks_per_sm\": " + std::to_string(bps) +
+              ", \"layer\": " + std::to_string(layer == -2 ? -1 : layer) + ", \"tensors\": [" + tensors +
+              "], \"weight_bytes\": " + std::to_string(wbytes) + "}";
+    }
+    CK(cudaGraphDestroy(g));
+    return js + "\n]}\n";
+}
+
 void Engine::warm_decode_graph() {
     // Capture records launches without executing them, so this touches no KV row or slot state: it only moves the
     // one-row decode graphs' capture + instantiation out of the first request - the short class and (N5 G6) the
@@ -718,8 +829,13 @@ void Engine::logits_to_host(int R, std::vector<float>& out) {
     for (size_t i = 0; i < n; ++i) out[i] = __half2float(host_logits_[i]);
 }
 
+// the greedy token of each of R rows into argmax_, unless the fused head already wrote it (head_argmax_ran_)
+void Engine::greedy_argmax(int R) {
+    if (!head_argmax_ran_) launch_argmax(logits_, R, cfg_.vocab, argmax_, am_pv_, am_pi_, st_);
+}
+
 int32_t Engine::argmax_to_host() {
-    if (!head_argmax_ran_) launch_argmax(logits_, 1, cfg_.vocab, argmax_, am_pv_, am_pi_, st_);
+    greedy_argmax(1);
     CK(cudaMemcpyAsync(host_argmax_, argmax_, 4, cudaMemcpyDeviceToHost, st_));
     {
         trace::Range w("dense.host_sync");  // dependency wait: the host blocks until the step's token exists
@@ -814,8 +930,7 @@ std::vector<int32_t> Engine::step_greedy(const std::vector<std::pair<int, int32_
     if (R < 1 || R > 2 * GRAPH_MAX_ROWS) throw std::runtime_error("step_greedy: 1..16 rows");
     stage_rows(ids, sl, pos);
     run_rows(R, false);
-    if (!head_argmax_ran_)
-        launch_argmax(logits_, R, cfg_.vocab, argmax_, am_pv_, am_pi_, st_);
+    greedy_argmax(R);
     CK(cudaMemcpyAsync(host_argmax_, argmax_, R * 4, cudaMemcpyDeviceToHost, st_));
     {
         trace::Range w("dense.host_sync");  // dependency wait: the host blocks until the rows' tokens exist
@@ -843,8 +958,7 @@ std::vector<int32_t> Engine::verify_greedy(int slot, const std::vector<int32_t>&
     run_rows(R, false);
     ++(graph_eligible(R, false) ? graph_verify_passes_ : eager_verify_passes_);  // G162: run_rows returned = submitted
     max_verify_rows_ = std::max(max_verify_rows_, (uint64_t)R);
-    if (!head_argmax_ran_)
-        launch_argmax(logits_, R, cfg_.vocab, argmax_, am_pv_, am_pi_, st_);
+    greedy_argmax(R);
     CK(cudaMemcpyAsync(host_argmax_, argmax_, R * 4, cudaMemcpyDeviceToHost, st_));
     {
         trace::Range w("dense.host_sync");  // dependency wait: the host blocks until the rows' tokens exist
