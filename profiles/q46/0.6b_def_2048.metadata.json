@@ -1,0 +1,1719 @@
+{
+  "command": [
+    "nsys",
+    "profile",
+    "--force-overwrite=true",
+    "--capture-range=cudaProfilerApi",
+    "--capture-range-end=stop",
+    "--trace=cuda,nvtx,osrt",
+    "--cuda-graph-trace=node",
+    "--sample=none",
+    "--output",
+    "/home/anarchy/Dev/nvidia/profiles/q46/0.6b_def_2048",
+    "/home/anarchy/Dev/nvidia/build/carthage-native",
+    "decodeprof",
+    "/opt/carthage/nvidia/models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+    "2048",
+    "128"
+  ],
+  "context": 2048,
+  "cwd": "/home/anarchy/Dev/nvidia",
+  "device_state_before": {
+    "compute_pids": [],
+    "graphics_processes": [
+      {
+        "name": "/usr/bin/gnome-shell",
+        "pid": 5227,
+        "used_mib": 1
+      }
+    ],
+    "memory_used_mib": 3
+  },
+  "environment": {
+    "CARTHAGE_GPU_LOCK_HELD": "744112"
+  },
+  "executable": "build/carthage-native",
+  "executable_sha256": "781fb61ecace7b9d64d64b54fd7a95ddeddf3ba99880b07c2cbb483c4758c9b3",
+  "host": "localhost.localdomain",
+  "iterations": 128,
+  "kernel_filter": null,
+  "launch_count": null,
+  "launch_skip": null,
+  "measuring_lock_held": true,
+  "metrics": null,
+  "mode": "decodeprof",
+  "model": "/opt/carthage/nvidia/models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+  "model_sha256": "b84438a7bfde2d7908db25bd9ebda6156662bd3c072d401a1ab2e22c24d2f17d",
+  "platform": "Linux-6.12.0-211.47.1.el10_2.x86_64-x86_64-with-glibc2.39",
+  "returncode": 0,
+  "rows": 1,
+  "section_set": null,
+  "sections": null,
+  "telemetry_during": {
+    "clock_mem_mhz": [
+      405,
+      6000.0,
+      6000
+    ],
+    "clock_sm_mhz": [
+      300,
+      1785.0,
+      1785
+    ],
+    "period_s": 0.02,
+    "power_w": [
+      3.459,
+      20.103,
+      48.867
+    ],
+    "samples": 182,
+    "temperature_c": [
+      45,
+      48.0,
+      54
+    ],
+    "timeline": [
+      {
+        "clock_mem_mhz": 405,
+        "clock_sm_mhz": 300,
+        "memory_used_mib": 3,
+        "power_w": 3.459,
+        "source": "nvml",
+        "t_s": 0.0,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 405,
+        "clock_sm_mhz": 300,
+        "memory_used_mib": 3,
+        "power_w": 3.459,
+        "source": "nvml",
+        "t_s": 0.036,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 405,
+        "clock_sm_mhz": 300,
+        "memory_used_mib": 3,
+        "power_w": 4.278,
+        "source": "nvml",
+        "t_s": 0.064,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 405,
+        "clock_sm_mhz": 300,
+        "memory_used_mib": 3,
+        "power_w": 4.278,
+        "source": "nvml",
+        "t_s": 0.092,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 405,
+        "clock_sm_mhz": 300,
+        "memory_used_mib": 3,
+        "power_w": 4.278,
+        "source": "nvml",
+        "t_s": 0.121,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 405,
+        "clock_sm_mhz": 300,
+        "memory_used_mib": 3,
+        "power_w": 5.596,
+        "source": "nvml",
+        "t_s": 0.15,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 405,
+        "clock_sm_mhz": 300,
+        "memory_used_mib": 3,
+        "power_w": 5.596,
+        "source": "nvml",
+        "t_s": 0.181,
+        "temperature_c": 46
+      },
+      {
+        "clock_mem_mhz": 405,
+        "clock_sm_mhz": 300,
+        "memory_used_mib": 5,
+        "power_w": 5.596,
+        "source": "nvml",
+        "t_s": 0.212,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 405,
+        "clock_sm_mhz": 300,
+        "memory_used_mib": 5,
+        "power_w": 5.596,
+        "source": "nvml",
+        "t_s": 0.242,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 810,
+        "clock_sm_mhz": 735,
+        "memory_used_mib": 5,
+        "power_w": 5.544,
+        "source": "nvml",
+        "t_s": 0.272,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 810,
+        "clock_sm_mhz": 780,
+        "memory_used_mib": 5,
+        "power_w": 5.544,
+        "source": "nvml",
+        "t_s": 0.313,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 810,
+        "clock_sm_mhz": 780,
+        "memory_used_mib": 5,
+        "power_w": 5.544,
+        "source": "nvml",
+        "t_s": 0.339,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 810,
+        "clock_sm_mhz": 780,
+        "memory_used_mib": 5,
+        "power_w": 7.749,
+        "source": "nvml",
+        "t_s": 0.366,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 810,
+        "clock_sm_mhz": 780,
+        "memory_used_mib": 5,
+        "power_w": 7.749,
+        "source": "nvml",
+        "t_s": 0.393,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 810,
+        "clock_sm_mhz": 780,
+        "memory_used_mib": 5,
+        "power_w": 7.749,
+        "source": "nvml",
+        "t_s": 0.42,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 810,
+        "clock_sm_mhz": 780,
+        "memory_used_mib": 5,
+        "power_w": 7.749,
+        "source": "nvml",
+        "t_s": 0.446,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 810,
+        "clock_sm_mhz": 780,
+        "memory_used_mib": 5,
+        "power_w": 7.034,
+        "source": "nvml",
+        "t_s": 0.473,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 810,
+        "clock_sm_mhz": 780,
+        "memory_used_mib": 5,
+        "power_w": 7.034,
+        "source": "nvml",
+        "t_s": 0.499,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 810,
+        "clock_sm_mhz": 780,
+        "memory_used_mib": 5,
+        "power_w": 7.034,
+        "source": "nvml",
+        "t_s": 0.526,
+        "temperature_c": 45
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 15,
+        "power_w": 9.232,
+        "source": "nvml",
+        "t_s": 0.554,
+        "temperature_c": 46
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 15,
+        "power_w": 9.232,
+        "source": "nvml",
+        "t_s": 0.587,
+        "temperature_c": 46
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 15,
+        "power_w": 9.232,
+        "source": "nvml",
+        "t_s": 0.613,
+        "temperature_c": 46
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 17,
+        "power_w": 9.232,
+        "source": "nvml",
+        "t_s": 0.638,
+        "temperature_c": 46
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 61,
+        "power_w": 17.318,
+        "source": "nvml",
+        "t_s": 0.663,
+        "temperature_c": 46
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 553,
+        "power_w": 17.318,
+        "source": "nvml",
+        "t_s": 0.691,
+        "temperature_c": 46
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 553,
+        "power_w": 17.318,
+        "source": "nvml",
+        "t_s": 0.717,
+        "temperature_c": 46
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 553,
+        "power_w": 17.318,
+        "source": "nvml",
+        "t_s": 0.742,
+        "temperature_c": 46
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 553,
+        "power_w": 17.056,
+        "source": "nvml",
+        "t_s": 0.767,
+        "temperature_c": 46
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 553,
+        "power_w": 17.056,
+        "source": "nvml",
+        "t_s": 0.793,
+        "temperature_c": 46
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 921,
+        "power_w": 17.056,
+        "source": "nvml",
+        "t_s": 0.817,
+        "temperature_c": 46
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 921,
+        "power_w": 17.056,
+        "source": "nvml",
+        "t_s": 0.842,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 20.716,
+        "source": "nvml",
+        "t_s": 0.869,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 20.716,
+        "source": "nvml",
+        "t_s": 0.894,
+        "temperature_c": 49
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 20.716,
+        "source": "nvml",
+        "t_s": 0.918,
+        "temperature_c": 50
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 20.716,
+        "source": "nvml",
+        "t_s": 0.942,
+        "temperature_c": 50
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.867,
+        "source": "nvml",
+        "t_s": 0.966,
+        "temperature_c": 51
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.867,
+        "source": "nvml",
+        "t_s": 0.992,
+        "temperature_c": 51
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.867,
+        "source": "nvml",
+        "t_s": 1.017,
+        "temperature_c": 52
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.867,
+        "source": "nvml",
+        "t_s": 1.043,
+        "temperature_c": 52
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.777,
+        "source": "nvml",
+        "t_s": 1.067,
+        "temperature_c": 52
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.777,
+        "source": "nvml",
+        "t_s": 1.093,
+        "temperature_c": 52
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.777,
+        "source": "nvml",
+        "t_s": 1.117,
+        "temperature_c": 52
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.777,
+        "source": "nvml",
+        "t_s": 1.141,
+        "temperature_c": 53
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.837,
+        "source": "nvml",
+        "t_s": 1.165,
+        "temperature_c": 53
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.837,
+        "source": "nvml",
+        "t_s": 1.19,
+        "temperature_c": 53
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.837,
+        "source": "nvml",
+        "t_s": 1.215,
+        "temperature_c": 53
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.837,
+        "source": "nvml",
+        "t_s": 1.239,
+        "temperature_c": 53
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.665,
+        "source": "nvml",
+        "t_s": 1.264,
+        "temperature_c": 53
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.665,
+        "source": "nvml",
+        "t_s": 1.363,
+        "temperature_c": 53
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.577,
+        "source": "nvml",
+        "t_s": 1.387,
+        "temperature_c": 54
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.577,
+        "source": "nvml",
+        "t_s": 1.411,
+        "temperature_c": 54
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.577,
+        "source": "nvml",
+        "t_s": 1.436,
+        "temperature_c": 54
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.484,
+        "source": "nvml",
+        "t_s": 1.461,
+        "temperature_c": 50
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 48.484,
+        "source": "nvml",
+        "t_s": 1.563,
+        "temperature_c": 50
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 24.041,
+        "source": "nvml",
+        "t_s": 1.588,
+        "temperature_c": 50
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 24.041,
+        "source": "nvml",
+        "t_s": 1.612,
+        "temperature_c": 49
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 24.041,
+        "source": "nvml",
+        "t_s": 1.636,
+        "temperature_c": 49
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 24.041,
+        "source": "nvml",
+        "t_s": 1.661,
+        "temperature_c": 49
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 20.564,
+        "source": "nvml",
+        "t_s": 1.685,
+        "temperature_c": 49
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 20.564,
+        "source": "nvml",
+        "t_s": 1.708,
+        "temperature_c": 49
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 20.564,
+        "source": "nvml",
+        "t_s": 1.732,
+        "temperature_c": 49
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 20.564,
+        "source": "nvml",
+        "t_s": 1.756,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 20.251,
+        "source": "nvml",
+        "t_s": 1.781,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 20.251,
+        "source": "nvml",
+        "t_s": 1.805,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 20.251,
+        "source": "nvml",
+        "t_s": 1.828,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 20.251,
+        "source": "nvml",
+        "t_s": 1.852,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 921,
+        "power_w": 20.19,
+        "source": "nvml",
+        "t_s": 1.876,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.19,
+        "source": "nvml",
+        "t_s": 1.966,
+        "temperature_c": 50
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 28.692,
+        "source": "nvml",
+        "t_s": 1.992,
+        "temperature_c": 50
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 28.692,
+        "source": "nvml",
+        "t_s": 2.018,
+        "temperature_c": 50
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 28.692,
+        "source": "nvml",
+        "t_s": 2.047,
+        "temperature_c": 51
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 45.986,
+        "source": "nvml",
+        "t_s": 2.073,
+        "temperature_c": 51
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 45.986,
+        "source": "nvml",
+        "t_s": 2.099,
+        "temperature_c": 51
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 45.986,
+        "source": "nvml",
+        "t_s": 2.126,
+        "temperature_c": 51
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 45.986,
+        "source": "nvml",
+        "t_s": 2.152,
+        "temperature_c": 51
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.366,
+        "source": "nvml",
+        "t_s": 2.178,
+        "temperature_c": 51
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.366,
+        "source": "nvml",
+        "t_s": 2.205,
+        "temperature_c": 51
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.366,
+        "source": "nvml",
+        "t_s": 2.231,
+        "temperature_c": 51
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.366,
+        "source": "nvml",
+        "t_s": 2.257,
+        "temperature_c": 52
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.489,
+        "source": "nvml",
+        "t_s": 2.284,
+        "temperature_c": 52
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.489,
+        "source": "nvml",
+        "t_s": 2.31,
+        "temperature_c": 52
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.489,
+        "source": "nvml",
+        "t_s": 2.336,
+        "temperature_c": 52
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.489,
+        "source": "nvml",
+        "t_s": 2.362,
+        "temperature_c": 52
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.713,
+        "source": "nvml",
+        "t_s": 2.388,
+        "temperature_c": 52
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.713,
+        "source": "nvml",
+        "t_s": 2.414,
+        "temperature_c": 52
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.713,
+        "source": "nvml",
+        "t_s": 2.441,
+        "temperature_c": 52
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.713,
+        "source": "nvml",
+        "t_s": 2.47,
+        "temperature_c": 52
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.87,
+        "source": "nvml",
+        "t_s": 2.497,
+        "temperature_c": 51
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.87,
+        "source": "nvml",
+        "t_s": 2.521,
+        "temperature_c": 50
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.87,
+        "source": "nvml",
+        "t_s": 2.546,
+        "temperature_c": 50
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 46.87,
+        "source": "nvml",
+        "t_s": 2.57,
+        "temperature_c": 50
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 23.713,
+        "source": "nvml",
+        "t_s": 2.593,
+        "temperature_c": 49
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 23.713,
+        "source": "nvml",
+        "t_s": 2.617,
+        "temperature_c": 49
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 23.713,
+        "source": "nvml",
+        "t_s": 2.641,
+        "temperature_c": 49
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 23.713,
+        "source": "nvml",
+        "t_s": 2.665,
+        "temperature_c": 49
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.238,
+        "source": "nvml",
+        "t_s": 2.689,
+        "temperature_c": 49
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.238,
+        "source": "nvml",
+        "t_s": 2.713,
+        "temperature_c": 49
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.238,
+        "source": "nvml",
+        "t_s": 2.737,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.238,
+        "source": "nvml",
+        "t_s": 2.76,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.164,
+        "source": "nvml",
+        "t_s": 2.784,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.164,
+        "source": "nvml",
+        "t_s": 2.808,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.164,
+        "source": "nvml",
+        "t_s": 2.832,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.164,
+        "source": "nvml",
+        "t_s": 2.856,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.178,
+        "source": "nvml",
+        "t_s": 2.88,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.178,
+        "source": "nvml",
+        "t_s": 2.906,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.178,
+        "source": "nvml",
+        "t_s": 2.93,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.178,
+        "source": "nvml",
+        "t_s": 2.955,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.237,
+        "source": "nvml",
+        "t_s": 2.978,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.237,
+        "source": "nvml",
+        "t_s": 3.002,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.237,
+        "source": "nvml",
+        "t_s": 3.027,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.237,
+        "source": "nvml",
+        "t_s": 3.05,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.237,
+        "source": "nvml",
+        "t_s": 3.074,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.229,
+        "source": "nvml",
+        "t_s": 3.098,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.229,
+        "source": "nvml",
+        "t_s": 3.122,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.229,
+        "source": "nvml",
+        "t_s": 3.145,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.229,
+        "source": "nvml",
+        "t_s": 3.17,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.067,
+        "source": "nvml",
+        "t_s": 3.194,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.067,
+        "source": "nvml",
+        "t_s": 3.217,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.067,
+        "source": "nvml",
+        "t_s": 3.241,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.067,
+        "source": "nvml",
+        "t_s": 3.265,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.103,
+        "source": "nvml",
+        "t_s": 3.291,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.103,
+        "source": "nvml",
+        "t_s": 3.315,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.103,
+        "source": "nvml",
+        "t_s": 3.338,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.103,
+        "source": "nvml",
+        "t_s": 3.362,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.089,
+        "source": "nvml",
+        "t_s": 3.386,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.089,
+        "source": "nvml",
+        "t_s": 3.411,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.089,
+        "source": "nvml",
+        "t_s": 3.435,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.089,
+        "source": "nvml",
+        "t_s": 3.458,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.064,
+        "source": "nvml",
+        "t_s": 3.482,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.064,
+        "source": "nvml",
+        "t_s": 3.506,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.064,
+        "source": "nvml",
+        "t_s": 3.53,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.064,
+        "source": "nvml",
+        "t_s": 3.554,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.095,
+        "source": "nvml",
+        "t_s": 3.578,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.095,
+        "source": "nvml",
+        "t_s": 3.601,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.095,
+        "source": "nvml",
+        "t_s": 3.625,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.095,
+        "source": "nvml",
+        "t_s": 3.65,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.095,
+        "source": "nvml",
+        "t_s": 3.673,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.103,
+        "source": "nvml",
+        "t_s": 3.697,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.103,
+        "source": "nvml",
+        "t_s": 3.721,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.103,
+        "source": "nvml",
+        "t_s": 3.744,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.103,
+        "source": "nvml",
+        "t_s": 3.768,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.051,
+        "source": "nvml",
+        "t_s": 3.793,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.051,
+        "source": "nvml",
+        "t_s": 3.816,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.051,
+        "source": "nvml",
+        "t_s": 3.84,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.051,
+        "source": "nvml",
+        "t_s": 3.864,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.028,
+        "source": "nvml",
+        "t_s": 3.887,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.028,
+        "source": "nvml",
+        "t_s": 3.912,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.028,
+        "source": "nvml",
+        "t_s": 3.935,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.028,
+        "source": "nvml",
+        "t_s": 3.959,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.043,
+        "source": "nvml",
+        "t_s": 3.983,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.043,
+        "source": "nvml",
+        "t_s": 4.007,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.043,
+        "source": "nvml",
+        "t_s": 4.031,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.043,
+        "source": "nvml",
+        "t_s": 4.055,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.043,
+        "source": "nvml",
+        "t_s": 4.079,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.208,
+        "source": "nvml",
+        "t_s": 4.103,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.208,
+        "source": "nvml",
+        "t_s": 4.126,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.208,
+        "source": "nvml",
+        "t_s": 4.15,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.208,
+        "source": "nvml",
+        "t_s": 4.174,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.072,
+        "source": "nvml",
+        "t_s": 4.198,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.072,
+        "source": "nvml",
+        "t_s": 4.222,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.072,
+        "source": "nvml",
+        "t_s": 4.245,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1785,
+        "memory_used_mib": 923,
+        "power_w": 20.072,
+        "source": "nvml",
+        "t_s": 4.269,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 923,
+        "power_w": 20.081,
+        "source": "nvml",
+        "t_s": 4.294,
+        "temperature_c": 48
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 923,
+        "power_w": 20.081,
+        "source": "nvml",
+        "t_s": 4.319,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 923,
+        "power_w": 20.081,
+        "source": "nvml",
+        "t_s": 4.343,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 923,
+        "power_w": 20.081,
+        "source": "nvml",
+        "t_s": 4.367,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 923,
+        "power_w": 16.685,
+        "source": "nvml",
+        "t_s": 4.392,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 923,
+        "power_w": 16.685,
+        "source": "nvml",
+        "t_s": 4.416,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 923,
+        "power_w": 16.685,
+        "source": "nvml",
+        "t_s": 4.441,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 593,
+        "power_w": 16.685,
+        "source": "nvml",
+        "t_s": 4.465,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 71,
+        "power_w": 17.401,
+        "source": "nvml",
+        "t_s": 4.49,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 5,
+        "power_w": 17.401,
+        "source": "nvml",
+        "t_s": 4.516,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 5,
+        "power_w": 17.44,
+        "source": "nvml",
+        "t_s": 4.585,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 5,
+        "power_w": 17.44,
+        "source": "nvml",
+        "t_s": 4.61,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 5,
+        "power_w": 17.44,
+        "source": "nvml",
+        "t_s": 4.635,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 5,
+        "power_w": 17.44,
+        "source": "nvml",
+        "t_s": 4.66,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 5,
+        "power_w": 16.794,
+        "source": "nvml",
+        "t_s": 4.684,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 5,
+        "power_w": 16.794,
+        "source": "nvml",
+        "t_s": 4.711,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 5,
+        "power_w": 16.794,
+        "source": "nvml",
+        "t_s": 4.736,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 5,
+        "power_w": 16.794,
+        "source": "nvml",
+        "t_s": 4.761,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 5,
+        "power_w": 16.806,
+        "source": "nvml",
+        "t_s": 4.786,
+        "temperature_c": 47
+      },
+      {
+        "clock_mem_mhz": 6000,
+        "clock_sm_mhz": 1380,
+        "memory_used_mib": 5,
+        "power_w": 16.806,
+        "source": "nvml",
+        "t_s": 4.81,
+        "temperature_c": 47
+      }
+    ]
+  },
+  "timestamp_utc": "2026-11-07T20:23:07.839814+00:00",
+  "tool": "nsys",
+  "tool_version": "NVIDIA Nsight Systems version 2025.6.3.343-256337165561v0"
+}
