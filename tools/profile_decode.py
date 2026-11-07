@@ -102,6 +102,7 @@ def main() -> None:
     # profile exactly the launch configuration that is benchmarked (accepted flags of a known artifact)
     target_env = launch_env(model, os.environ, {})
     state_before = device_state()  # E40 / G154 (a): before the profiled process starts
+    telemetry_during = None
     if args.mode == "vprof":
         target = [str(exe), "vprof", str(model), str(args.rows), str(args.iterations), "same", str(args.context)]
     else:
@@ -115,7 +116,10 @@ def main() -> None:
         # application continues after cudaProfilerStop(), so vprof/decodeprof
         # can publish the wall time from the exact profiled session.
         log = Path(str(out) + ".log")
-        returncode = run(command, stdout=log, allowed_returncodes=(0, 143), env=target_env)
+        from tools import gpu_probe
+        with gpu_probe.Sampler() as sampler:  # E61: the clocks the capture ran at
+            returncode = run(command, stdout=log, allowed_returncodes=(0, 143), env=target_env)
+        telemetry_during = {**sampler.summary(), "timeline": sampler.samples}
         report = Path(str(out) + ".nsys-rep")
         if not report.is_file() or report.stat().st_size == 0:
             raise RuntimeError(f"nsys returned {returncode} without a valid report: {report}")
@@ -159,6 +163,7 @@ def main() -> None:
         "executable": report_model_path(exe),
         "executable_sha256": file_sha256(exe),
         "device_state_before": state_before,
+        "telemetry_during": telemetry_during,  # E61 (nsys); ncu fixes its own clocks
         "tool": args.tool,
         "measuring_lock_held": not unlocked,
         "mode": args.mode,

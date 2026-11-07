@@ -1,0 +1,13 @@
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/tools/launch_table.py", line 172, in <module>
+    sys.exit(main(sys.argv[1:]))
+             ^^^^^^^^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/tools/launch_table.py", line 155, in main
+    t = table(argv[0], argv[1])
+        ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/tools/launch_table.py", line 106, in table
+    first, spans = steady_tail(allt)
+                   ^^^^^^^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/tools/launch_table.py", line 70, in steady_tail
+    raise ValueError(f"only {len(spans) - i} steady tokens (need {MIN_STEADY}): the clocks never settled")
+ValueError: only 13 steady tokens (need 16): the clocks never settled
