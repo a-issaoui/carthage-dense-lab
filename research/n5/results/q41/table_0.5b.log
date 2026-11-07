@@ -1,0 +1,13 @@
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/tools/launch_table.py", line 173, in <module>
+    sys.exit(main(sys.argv[1:]))
+             ^^^^^^^^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/tools/launch_table.py", line 156, in main
+    t = table(argv[0], argv[1])
+        ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/tools/launch_table.py", line 109, in table
+    rl = roles(toks[0], layers)
+         ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/tools/launch_table.py", line 85, in roles
+    raise ValueError(f"unknown layer GEMV pattern: {k} launches per layer starting with {first}")
+ValueError: unknown layer GEMV pattern: 1 launches per layer starting with qgemv2_pair_kernel

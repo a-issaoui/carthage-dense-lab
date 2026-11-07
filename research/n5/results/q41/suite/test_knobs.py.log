@@ -1,0 +1,17 @@
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+________________ test_every_environment_variable_is_registered _________________
+
+    def test_every_environment_variable_is_registered():
+        """tools/knob_registry.json must list every variable the engine reads (and nothing it no longer reads)."""
+        proc = subprocess.run([sys.executable, "tools/knob_inventory.py", "check"], cwd=ROOT, capture_output=True,
+                              text=True)
+>       assert proc.returncode == 0, proc.stderr
+E       AssertionError: knob inventory: unregistered: CARTHAGE_GEMV_PF (read in kernels/carthage_qlinear.cu)
+E         knob inventory: unregistered: CARTHAGE_TRI1_NC1 (read in kernels/carthage_qlinear.cu)
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/usr/bin/python3', 'tools/knob_inventory.py', 'check'], returncode=1, stdout='', stderr='knob ...kernels/carthage_qlinear.cu)\nknob inventory: unregistered: CARTHAGE_TRI1_NC1 (read in kernels/carthage_qlinear.cu)\n').returncode
+
+tests/test_knobs.py:12: AssertionError
+1 failed, 1 passed in 1.42s
