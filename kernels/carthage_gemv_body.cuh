@@ -47,6 +47,24 @@ struct Packed {
     __device__ static __forceinline__ float offset(const __half* offsets, size_t i, float scale) {
         return qweight_offset<BITS>(offsets, i, scale);
     }
+    // the GEMM (qgemm2_body): a weight vector (4 columns' words of word row r of a 64-k step) into the shared B tile's
+    // operand rows (W4: 2r and 2r + 1, W8: r) at column c; Plane is the codec's own data per vector (none)
+    struct Plane {};
+    __device__ static __forceinline__ void load_plane(Plane&, const uint32_t*, int, int, int, int, bool) {}
+    template <int BN>
+    __device__ static __forceinline__ void store_b(int32_t (*sb)[BN], uint4 w, const Plane&, int r, int c) {
+        if (BITS == 4) {
+            int4 lo, hi;
+            w4_unpack(w.x, lo.x, hi.x);
+            w4_unpack(w.y, lo.y, hi.y);
+            w4_unpack(w.z, lo.z, hi.z);
+            w4_unpack(w.w, lo.w, hi.w);
+            *reinterpret_cast<int4*>(&sb[2 * r][c]) = lo;
+            *reinterpret_cast<int4*>(&sb[2 * r + 1][c]) = hi;
+        } else {
+            *reinterpret_cast<uint4*>(&sb[r][c]) = w;
+        }
+    }
 };
 
 // ---------------------------------------------------------------------------
@@ -245,6 +263,138 @@ __device__ __forceinline__ void qgemv2_body(
                 if (bias) v += __half2float(bias[col]);
                 y[(size_t)m * N + col] = __float2half(v);
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The prefill GEMM body (qgemm2, N5 H8: moved from carthage_qlinear.cu, the weight work through the codec)
+// ---------------------------------------------------------------------------
+template <int BITS, int BM = 128, typename CODEC = Packed<BITS>>
+__device__ __forceinline__ void qgemm2_body(
+    const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
+    const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
+    const __half* __restrict__ bias, __half* __restrict__ y, int M, int N, int K, int group,
+    const uint32_t* __restrict__ qx = nullptr) {  // qx: the codec's own plane (HighBit's qhigh), else unused
+    constexpr int BN = 64, TM = BM / 16, TN = 4;
+    constexpr int PA = BM + 4;                                // k-major A rows, padded, 16-byte aligned
+    constexpr int GM = TM / 4, GN = TN / 4;                   // 4-wide groups per thread
+    constexpr int A_LD = BM * 4 / 256;                        // int4 loads of A per thread per step (16 words per row)
+    constexpr int WROWS = 64 / CODEC::K_PER_WORD;             // weight word rows per 64-k step (W4 8, W8 16)
+    constexpr int B_VEC = WROWS * BN / 4;                     // uint4 loads of B per step
+    constexpr int B_LD = (B_VEC + 255) / 256;
+    __shared__ __align__(16) int32_t sA[2][16][PA];
+    __shared__ __align__(16) int32_t sB[2][16][BN];
+
+    const int tid = threadIdx.y * 16 + threadIdx.x;  // blockDim = (16, 16)
+    const int tx = threadIdx.x, ty = threadIdx.y;
+    const int row0 = blockIdx.y * BM, col0 = blockIdx.x * BN;
+    const int kwords = K / 4, nchunks = K / QCHUNK, nk = K / 64;
+    float facc[TM][TN];
+#pragma unroll
+    for (int i = 0; i < TM; ++i)
+#pragma unroll
+        for (int j = 0; j < TN; ++j) facc[i][j] = 0.f;
+    int rowc[TM], colc[TN];
+#pragma unroll
+    for (int i = 0; i < TM; ++i) rowc[i] = min(row0 + (i / 4) * (BM / GM) + ty * 4 + (i % 4), M - 1);
+#pragma unroll
+    for (int j = 0; j < TN; ++j) colc[j] = min(col0 + (j / 4) * (BN / GN) + tx * 4 + (j % 4), N - 1);
+
+    int4 ra[A_LD];
+    uint4 rb[B_LD];
+    typename CODEC::Plane rp[B_LD];  // the codec's own plane per weight vector (none for Packed)
+    auto gload = [&](int kt) {
+#pragma unroll
+        for (int p = 0; p < A_LD; ++p) {
+            const int idx = tid + p * 256, r = idx >> 2, c4 = idx & 3;
+            ra[p] = (row0 + r < M) ? *reinterpret_cast<const int4*>(a + (size_t)(row0 + r) * kwords + kt * 16 + c4 * 4)
+                                   : make_int4(0, 0, 0, 0);
+        }
+#pragma unroll
+        for (int p = 0; p < B_LD; ++p) {
+            const int idx = tid + p * 256, r = idx / (BN / 4), c = (idx % (BN / 4)) * 4;
+            const bool ok = idx < B_VEC && col0 + c < N;
+            rb[p] = ok ? *reinterpret_cast<const uint4*>(qw + (size_t)(kt * WROWS + r) * N + col0 + c) : make_uint4(0, 0, 0, 0);
+            CODEC::load_plane(rp[p], qx, kt, r, N, col0 + c, ok);
+        }
+    };
+    auto sstore = [&](int buf) {
+#pragma unroll
+        for (int p = 0; p < A_LD; ++p) {
+            const int idx = tid + p * 256, r = idx >> 2, c4 = idx & 3;
+            sA[buf][c4 * 4 + 0][r] = ra[p].x;
+            sA[buf][c4 * 4 + 1][r] = ra[p].y;
+            sA[buf][c4 * 4 + 2][r] = ra[p].z;
+            sA[buf][c4 * 4 + 3][r] = ra[p].w;
+        }
+#pragma unroll
+        for (int p = 0; p < B_LD; ++p) {
+            const int idx = tid + p * 256, r = idx / (BN / 4), c = (idx % (BN / 4)) * 4;
+            if (idx < B_VEC) CODEC::store_b(sB[buf], rb[p], rp[p], r, c);
+        }
+    };
+
+    gload(0);
+    sstore(0);
+    __syncthreads();
+    for (int kt = 0; kt < nk; ++kt) {
+        const int buf = kt & 1;
+        if (kt + 1 < nk) gload(kt + 1);
+        int iacc[TM][TN];
+#pragma unroll
+        for (int i = 0; i < TM; ++i)
+#pragma unroll
+            for (int j = 0; j < TN; ++j) iacc[i][j] = 0;
+#pragma unroll
+        for (int k = 0; k < 16; ++k) {
+            int32_t va[TM], vb[TN];
+#pragma unroll
+            for (int g = 0; g < GM; ++g) {
+                const int4 t = *reinterpret_cast<const int4*>(&sA[buf][k][g * (BM / GM) + ty * 4]);
+                va[g * 4 + 0] = t.x; va[g * 4 + 1] = t.y; va[g * 4 + 2] = t.z; va[g * 4 + 3] = t.w;
+            }
+#pragma unroll
+            for (int g = 0; g < GN; ++g) {
+                const int4 t = *reinterpret_cast<const int4*>(&sB[buf][k][g * (BN / GN) + tx * 4]);
+                vb[g * 4 + 0] = t.x; vb[g * 4 + 1] = t.y; vb[g * 4 + 2] = t.z; vb[g * 4 + 3] = t.w;
+            }
+#pragma unroll
+            for (int i = 0; i < TM; ++i)
+#pragma unroll
+                for (int j = 0; j < TN; ++j) iacc[i][j] = __dp4a(va[i], vb[j], iacc[i][j]);
+        }
+        const int g = (kt * 64) / group;
+        float asv[TM], xsv[TM];
+#pragma unroll
+        for (int i = 0; i < TM; ++i) {
+            asv[i] = (float)asum[(size_t)rowc[i] * nchunks + kt];
+            xsv[i] = xs[(size_t)rowc[i] * nchunks + kt];
+        }
+#pragma unroll
+        for (int j = 0; j < TN; ++j) {
+            const float s = __half2float(scales[(size_t)g * N + colc[j]]);
+            const float off = CODEC::offset(offsets, (size_t)g * N + colc[j], s);
+#pragma unroll
+            for (int i = 0; i < TM; ++i) {
+                const float fi = __int_as_float(iacc[i][j] + 0x4B400000) - 12582912.0f;  // == (float)iacc[i][j]
+                facc[i][j] += xsv[i] * (s * fi + off * asv[i]);
+            }
+        }
+        if (kt + 1 < nk) sstore(buf ^ 1);
+        __syncthreads();
+    }
+#pragma unroll
+    for (int i = 0; i < TM; ++i) {
+        const int row = row0 + (i / 4) * (BM / GM) + ty * 4 + (i % 4);
+        if (row >= M) continue;
+#pragma unroll
+        for (int j = 0; j < TN; ++j) {
+            const int col = col0 + (j / 4) * (BN / GN) + tx * 4 + (j % 4);
+            if (col >= N) continue;
+            float v = facc[i][j];
+            if (bias) v += __half2float(bias[col]);
+            y[(size_t)row * N + col] = __float2half(v);
         }
     }
 }
