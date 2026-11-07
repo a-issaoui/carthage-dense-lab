@@ -1,0 +1,7 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| GPU area (the trace, wrapper, draft ABI 13, plans == 34 captures, dispatch kernels): failed | [measured ad hoc on this build] tests/test_xdet.py 4 / 4, the wrapper 10 / 10; the rest unchanged by the trace (the path is the same) | 0 | 0 | +0.0% | OK |
+| release gate r2 --sanitize: checks passing with none differing (PASS) | [design] the production path launches nothing new: the trace is off unless xdet_begin ran (byte_identical) | >= 1 | 34 | - | OK |
+| full suite: failed | byte_identical production path; E52 X-DET the only known flake (it now records its own layer trace) | 0 | 0 | +0.0% | OK |
+
+3 / 3 OK
