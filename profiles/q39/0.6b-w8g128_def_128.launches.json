@@ -1,5 +1,5 @@
 {
- "profile": "profiles/q39/0.6b-w8g128_def_128",
+ "profile": "/home/anarchy/Dev/nvidia/profiles/q39/0.6b-w8g128_def_128",
  "model": "models/cbin/qwen3-0.6b-w8g128-had.cbin",
  "tokens": 108,
  "tokens_excluded": 20,
@@ -12,7 +12,7 @@
  "classes": [
   {
    "role": "gateup",
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "grid": 96,
    "block": 256,
    "regs": 64,
@@ -27,7 +27,7 @@
   },
   {
    "role": "head",
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 2, false>",
    "grid": 2374,
    "block": 256,
    "regs": 64,
@@ -42,7 +42,7 @@
   },
   {
    "role": "down",
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "grid": 32,
    "block": 256,
    "regs": 64,
@@ -57,7 +57,7 @@
   },
   {
    "role": "qk",
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "grid": 48,
    "block": 256,
    "regs": 64,
@@ -72,7 +72,7 @@
   },
   {
    "role": "o",
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "grid": 32,
    "block": 256,
    "regs": 64,
@@ -87,7 +87,7 @@
   },
   {
    "role": "decode_attention_kv1_quant_kernel",
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "grid": 16,
    "block": 256,
    "regs": 60,
@@ -102,7 +102,7 @@
   },
   {
    "role": "v",
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "grid": 32,
    "block": 256,
    "regs": 64,
@@ -117,17 +117,17 @@
   },
   {
    "role": "add_rms_norm_quant_ilv_kernel",
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "grid": 1,
    "block": 256,
    "regs": 30,
    "smem": 2080,
-   "per_token": 56,
+   "per_token": 55,
    "steady_over_early": 1.0,
-   "us_total": 151.88850000000002,
+   "us_total": 149.3925,
    "us_median": 2.72,
-   "spread_median": 0.013914531146695611,
-   "gap_us_total": 13.696,
+   "spread_median": 0.013825159690926871,
+   "gap_us_total": 13.536,
    "weight_bytes_total": 0
   },
   {
@@ -147,7 +147,7 @@
   },
   {
    "role": "silu_mul_quant_kernel",
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "grid": 12,
    "block": 128,
    "regs": 22,
@@ -192,7 +192,7 @@
   },
   {
    "role": "rms_norm_quant_kernel",
-   "kernel": "rms_norm_quant_kernel<",
+   "kernel": "rms_norm_quant_kernel<true>",
    "grid": 1,
    "block": 256,
    "regs": 31,
@@ -202,6 +202,21 @@
    "us_total": 3.296,
    "us_median": 3.296,
    "spread_median": 0.010473904234922681,
+   "gap_us_total": 0.16,
+   "weight_bytes_total": 0
+  },
+  {
+   "role": "add_rms_norm_quant_ilv_kernel",
+   "kernel": "add_rms_norm_quant_ilv_kernel<false, 4>",
+   "grid": 1,
+   "block": 256,
+   "regs": 30,
+   "smem": 2080,
+   "per_token": 1,
+   "steady_over_early": 1.0,
+   "us_total": 2.496,
+   "us_median": 2.496,
+   "spread_median": 0.01704137460954906,
    "gap_us_total": 0.16,
    "weight_bytes_total": 0
   },
@@ -238,7 +253,7 @@
   },
   {
    "slot": 1,
-   "kernel": "rms_norm_quant_kernel<",
+   "kernel": "rms_norm_quant_kernel<true>",
    "role": "rms_norm_quant_kernel",
    "grid": 1,
    "block": 256,
@@ -252,7 +267,7 @@
   },
   {
    "slot": 2,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -266,7 +281,7 @@
   },
   {
    "slot": 3,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -294,7 +309,7 @@
   },
   {
    "slot": 5,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -308,7 +323,7 @@
   },
   {
    "slot": 6,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -322,7 +337,7 @@
   },
   {
    "slot": 7,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -336,7 +351,7 @@
   },
   {
    "slot": 8,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -350,7 +365,7 @@
   },
   {
    "slot": 9,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -364,7 +379,7 @@
   },
   {
    "slot": 10,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -378,7 +393,7 @@
   },
   {
    "slot": 11,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -392,7 +407,7 @@
   },
   {
    "slot": 12,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -406,7 +421,7 @@
   },
   {
    "slot": 13,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -434,7 +449,7 @@
   },
   {
    "slot": 15,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -448,7 +463,7 @@
   },
   {
    "slot": 16,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -462,7 +477,7 @@
   },
   {
    "slot": 17,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -476,7 +491,7 @@
   },
   {
    "slot": 18,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -490,7 +505,7 @@
   },
   {
    "slot": 19,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -504,7 +519,7 @@
   },
   {
    "slot": 20,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -518,7 +533,7 @@
   },
   {
    "slot": 21,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -532,7 +547,7 @@
   },
   {
    "slot": 22,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -546,7 +561,7 @@
   },
   {
    "slot": 23,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -574,7 +589,7 @@
   },
   {
    "slot": 25,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -588,7 +603,7 @@
   },
   {
    "slot": 26,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -602,7 +617,7 @@
   },
   {
    "slot": 27,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -616,7 +631,7 @@
   },
   {
    "slot": 28,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -630,7 +645,7 @@
   },
   {
    "slot": 29,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -644,7 +659,7 @@
   },
   {
    "slot": 30,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -658,7 +673,7 @@
   },
   {
    "slot": 31,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -672,7 +687,7 @@
   },
   {
    "slot": 32,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -686,7 +701,7 @@
   },
   {
    "slot": 33,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -714,7 +729,7 @@
   },
   {
    "slot": 35,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -728,7 +743,7 @@
   },
   {
    "slot": 36,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -742,7 +757,7 @@
   },
   {
    "slot": 37,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -756,7 +771,7 @@
   },
   {
    "slot": 38,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -770,7 +785,7 @@
   },
   {
    "slot": 39,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -784,7 +799,7 @@
   },
   {
    "slot": 40,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -798,7 +813,7 @@
   },
   {
    "slot": 41,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -812,7 +827,7 @@
   },
   {
    "slot": 42,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -826,7 +841,7 @@
   },
   {
    "slot": 43,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -854,7 +869,7 @@
   },
   {
    "slot": 45,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -868,7 +883,7 @@
   },
   {
    "slot": 46,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -882,7 +897,7 @@
   },
   {
    "slot": 47,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -896,7 +911,7 @@
   },
   {
    "slot": 48,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -910,7 +925,7 @@
   },
   {
    "slot": 49,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -924,7 +939,7 @@
   },
   {
    "slot": 50,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -938,7 +953,7 @@
   },
   {
    "slot": 51,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -952,7 +967,7 @@
   },
   {
    "slot": 52,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -966,7 +981,7 @@
   },
   {
    "slot": 53,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -994,7 +1009,7 @@
   },
   {
    "slot": 55,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -1008,7 +1023,7 @@
   },
   {
    "slot": 56,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -1022,7 +1037,7 @@
   },
   {
    "slot": 57,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -1036,7 +1051,7 @@
   },
   {
    "slot": 58,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -1050,7 +1065,7 @@
   },
   {
    "slot": 59,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -1064,7 +1079,7 @@
   },
   {
    "slot": 60,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -1078,7 +1093,7 @@
   },
   {
    "slot": 61,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -1092,7 +1107,7 @@
   },
   {
    "slot": 62,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -1106,7 +1121,7 @@
   },
   {
    "slot": 63,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -1134,7 +1149,7 @@
   },
   {
    "slot": 65,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -1148,7 +1163,7 @@
   },
   {
    "slot": 66,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -1162,7 +1177,7 @@
   },
   {
    "slot": 67,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -1176,7 +1191,7 @@
   },
   {
    "slot": 68,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -1190,7 +1205,7 @@
   },
   {
    "slot": 69,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -1204,7 +1219,7 @@
   },
   {
    "slot": 70,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -1218,7 +1233,7 @@
   },
   {
    "slot": 71,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -1232,7 +1247,7 @@
   },
   {
    "slot": 72,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -1246,7 +1261,7 @@
   },
   {
    "slot": 73,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -1274,7 +1289,7 @@
   },
   {
    "slot": 75,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -1288,7 +1303,7 @@
   },
   {
    "slot": 76,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -1302,7 +1317,7 @@
   },
   {
    "slot": 77,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -1316,7 +1331,7 @@
   },
   {
    "slot": 78,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -1330,7 +1345,7 @@
   },
   {
    "slot": 79,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -1344,7 +1359,7 @@
   },
   {
    "slot": 80,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -1358,7 +1373,7 @@
   },
   {
    "slot": 81,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -1372,7 +1387,7 @@
   },
   {
    "slot": 82,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -1386,7 +1401,7 @@
   },
   {
    "slot": 83,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -1414,7 +1429,7 @@
   },
   {
    "slot": 85,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -1428,7 +1443,7 @@
   },
   {
    "slot": 86,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -1442,7 +1457,7 @@
   },
   {
    "slot": 87,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -1456,7 +1471,7 @@
   },
   {
    "slot": 88,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -1470,7 +1485,7 @@
   },
   {
    "slot": 89,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -1484,7 +1499,7 @@
   },
   {
    "slot": 90,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -1498,7 +1513,7 @@
   },
   {
    "slot": 91,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -1512,7 +1527,7 @@
   },
   {
    "slot": 92,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -1526,7 +1541,7 @@
   },
   {
    "slot": 93,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -1554,7 +1569,7 @@
   },
   {
    "slot": 95,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -1568,7 +1583,7 @@
   },
   {
    "slot": 96,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -1582,7 +1597,7 @@
   },
   {
    "slot": 97,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -1596,7 +1611,7 @@
   },
   {
    "slot": 98,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -1610,7 +1625,7 @@
   },
   {
    "slot": 99,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -1624,7 +1639,7 @@
   },
   {
    "slot": 100,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -1638,7 +1653,7 @@
   },
   {
    "slot": 101,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -1652,7 +1667,7 @@
   },
   {
    "slot": 102,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -1666,7 +1681,7 @@
   },
   {
    "slot": 103,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -1694,7 +1709,7 @@
   },
   {
    "slot": 105,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -1708,7 +1723,7 @@
   },
   {
    "slot": 106,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -1722,7 +1737,7 @@
   },
   {
    "slot": 107,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -1736,7 +1751,7 @@
   },
   {
    "slot": 108,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -1750,7 +1765,7 @@
   },
   {
    "slot": 109,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -1764,7 +1779,7 @@
   },
   {
    "slot": 110,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -1778,7 +1793,7 @@
   },
   {
    "slot": 111,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -1792,7 +1807,7 @@
   },
   {
    "slot": 112,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -1806,7 +1821,7 @@
   },
   {
    "slot": 113,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -1834,7 +1849,7 @@
   },
   {
    "slot": 115,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -1848,7 +1863,7 @@
   },
   {
    "slot": 116,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -1862,7 +1877,7 @@
   },
   {
    "slot": 117,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -1876,7 +1891,7 @@
   },
   {
    "slot": 118,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -1890,7 +1905,7 @@
   },
   {
    "slot": 119,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -1904,7 +1919,7 @@
   },
   {
    "slot": 120,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -1918,7 +1933,7 @@
   },
   {
    "slot": 121,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -1932,7 +1947,7 @@
   },
   {
    "slot": 122,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -1946,7 +1961,7 @@
   },
   {
    "slot": 123,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -1974,7 +1989,7 @@
   },
   {
    "slot": 125,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -1988,7 +2003,7 @@
   },
   {
    "slot": 126,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -2002,7 +2017,7 @@
   },
   {
    "slot": 127,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -2016,7 +2031,7 @@
   },
   {
    "slot": 128,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -2030,7 +2045,7 @@
   },
   {
    "slot": 129,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -2044,7 +2059,7 @@
   },
   {
    "slot": 130,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -2058,7 +2073,7 @@
   },
   {
    "slot": 131,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -2072,7 +2087,7 @@
   },
   {
    "slot": 132,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -2086,7 +2101,7 @@
   },
   {
    "slot": 133,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -2114,7 +2129,7 @@
   },
   {
    "slot": 135,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -2128,7 +2143,7 @@
   },
   {
    "slot": 136,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -2142,7 +2157,7 @@
   },
   {
    "slot": 137,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -2156,7 +2171,7 @@
   },
   {
    "slot": 138,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -2170,7 +2185,7 @@
   },
   {
    "slot": 139,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -2184,7 +2199,7 @@
   },
   {
    "slot": 140,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -2198,7 +2213,7 @@
   },
   {
    "slot": 141,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -2212,7 +2227,7 @@
   },
   {
    "slot": 142,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -2226,7 +2241,7 @@
   },
   {
    "slot": 143,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -2254,7 +2269,7 @@
   },
   {
    "slot": 145,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -2268,7 +2283,7 @@
   },
   {
    "slot": 146,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -2282,7 +2297,7 @@
   },
   {
    "slot": 147,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -2296,7 +2311,7 @@
   },
   {
    "slot": 148,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -2310,7 +2325,7 @@
   },
   {
    "slot": 149,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -2324,7 +2339,7 @@
   },
   {
    "slot": 150,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -2338,7 +2353,7 @@
   },
   {
    "slot": 151,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -2352,7 +2367,7 @@
   },
   {
    "slot": 152,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -2366,7 +2381,7 @@
   },
   {
    "slot": 153,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -2394,7 +2409,7 @@
   },
   {
    "slot": 155,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -2408,7 +2423,7 @@
   },
   {
    "slot": 156,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -2422,7 +2437,7 @@
   },
   {
    "slot": 157,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -2436,7 +2451,7 @@
   },
   {
    "slot": 158,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -2450,7 +2465,7 @@
   },
   {
    "slot": 159,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -2464,7 +2479,7 @@
   },
   {
    "slot": 160,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -2478,7 +2493,7 @@
   },
   {
    "slot": 161,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -2492,7 +2507,7 @@
   },
   {
    "slot": 162,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -2506,7 +2521,7 @@
   },
   {
    "slot": 163,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -2534,7 +2549,7 @@
   },
   {
    "slot": 165,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -2548,7 +2563,7 @@
   },
   {
    "slot": 166,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -2562,7 +2577,7 @@
   },
   {
    "slot": 167,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -2576,7 +2591,7 @@
   },
   {
    "slot": 168,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -2590,7 +2605,7 @@
   },
   {
    "slot": 169,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -2604,7 +2619,7 @@
   },
   {
    "slot": 170,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -2618,7 +2633,7 @@
   },
   {
    "slot": 171,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -2632,7 +2647,7 @@
   },
   {
    "slot": 172,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -2646,7 +2661,7 @@
   },
   {
    "slot": 173,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -2674,7 +2689,7 @@
   },
   {
    "slot": 175,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -2688,7 +2703,7 @@
   },
   {
    "slot": 176,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -2702,7 +2717,7 @@
   },
   {
    "slot": 177,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -2716,7 +2731,7 @@
   },
   {
    "slot": 178,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -2730,7 +2745,7 @@
   },
   {
    "slot": 179,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -2744,7 +2759,7 @@
   },
   {
    "slot": 180,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -2758,7 +2773,7 @@
   },
   {
    "slot": 181,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -2772,7 +2787,7 @@
   },
   {
    "slot": 182,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -2786,7 +2801,7 @@
   },
   {
    "slot": 183,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -2814,7 +2829,7 @@
   },
   {
    "slot": 185,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -2828,7 +2843,7 @@
   },
   {
    "slot": 186,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -2842,7 +2857,7 @@
   },
   {
    "slot": 187,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -2856,7 +2871,7 @@
   },
   {
    "slot": 188,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -2870,7 +2885,7 @@
   },
   {
    "slot": 189,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -2884,7 +2899,7 @@
   },
   {
    "slot": 190,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -2898,7 +2913,7 @@
   },
   {
    "slot": 191,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -2912,7 +2927,7 @@
   },
   {
    "slot": 192,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -2926,7 +2941,7 @@
   },
   {
    "slot": 193,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -2954,7 +2969,7 @@
   },
   {
    "slot": 195,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -2968,7 +2983,7 @@
   },
   {
    "slot": 196,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -2982,7 +2997,7 @@
   },
   {
    "slot": 197,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -2996,7 +3011,7 @@
   },
   {
    "slot": 198,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -3010,7 +3025,7 @@
   },
   {
    "slot": 199,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -3024,7 +3039,7 @@
   },
   {
    "slot": 200,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -3038,7 +3053,7 @@
   },
   {
    "slot": 201,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -3052,7 +3067,7 @@
   },
   {
    "slot": 202,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -3066,7 +3081,7 @@
   },
   {
    "slot": 203,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -3094,7 +3109,7 @@
   },
   {
    "slot": 205,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -3108,7 +3123,7 @@
   },
   {
    "slot": 206,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -3122,7 +3137,7 @@
   },
   {
    "slot": 207,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -3136,7 +3151,7 @@
   },
   {
    "slot": 208,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -3150,7 +3165,7 @@
   },
   {
    "slot": 209,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -3164,7 +3179,7 @@
   },
   {
    "slot": 210,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -3178,7 +3193,7 @@
   },
   {
    "slot": 211,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -3192,7 +3207,7 @@
   },
   {
    "slot": 212,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -3206,7 +3221,7 @@
   },
   {
    "slot": 213,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -3234,7 +3249,7 @@
   },
   {
    "slot": 215,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -3248,7 +3263,7 @@
   },
   {
    "slot": 216,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -3262,7 +3277,7 @@
   },
   {
    "slot": 217,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -3276,7 +3291,7 @@
   },
   {
    "slot": 218,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -3290,7 +3305,7 @@
   },
   {
    "slot": 219,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -3304,7 +3319,7 @@
   },
   {
    "slot": 220,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -3318,7 +3333,7 @@
   },
   {
    "slot": 221,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -3332,7 +3347,7 @@
   },
   {
    "slot": 222,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -3346,7 +3361,7 @@
   },
   {
    "slot": 223,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -3374,7 +3389,7 @@
   },
   {
    "slot": 225,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -3388,7 +3403,7 @@
   },
   {
    "slot": 226,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -3402,7 +3417,7 @@
   },
   {
    "slot": 227,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -3416,7 +3431,7 @@
   },
   {
    "slot": 228,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -3430,7 +3445,7 @@
   },
   {
    "slot": 229,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -3444,7 +3459,7 @@
   },
   {
    "slot": 230,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -3458,7 +3473,7 @@
   },
   {
    "slot": 231,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -3472,7 +3487,7 @@
   },
   {
    "slot": 232,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -3486,7 +3501,7 @@
   },
   {
    "slot": 233,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -3514,7 +3529,7 @@
   },
   {
    "slot": 235,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -3528,7 +3543,7 @@
   },
   {
    "slot": 236,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -3542,7 +3557,7 @@
   },
   {
    "slot": 237,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -3556,7 +3571,7 @@
   },
   {
    "slot": 238,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -3570,7 +3585,7 @@
   },
   {
    "slot": 239,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -3584,7 +3599,7 @@
   },
   {
    "slot": 240,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -3598,7 +3613,7 @@
   },
   {
    "slot": 241,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -3612,7 +3627,7 @@
   },
   {
    "slot": 242,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -3626,7 +3641,7 @@
   },
   {
    "slot": 243,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -3654,7 +3669,7 @@
   },
   {
    "slot": 245,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -3668,7 +3683,7 @@
   },
   {
    "slot": 246,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -3682,7 +3697,7 @@
   },
   {
    "slot": 247,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -3696,7 +3711,7 @@
   },
   {
    "slot": 248,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -3710,7 +3725,7 @@
   },
   {
    "slot": 249,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -3724,7 +3739,7 @@
   },
   {
    "slot": 250,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -3738,7 +3753,7 @@
   },
   {
    "slot": 251,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -3752,7 +3767,7 @@
   },
   {
    "slot": 252,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -3766,7 +3781,7 @@
   },
   {
    "slot": 253,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -3794,7 +3809,7 @@
   },
   {
    "slot": 255,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -3808,7 +3823,7 @@
   },
   {
    "slot": 256,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -3822,7 +3837,7 @@
   },
   {
    "slot": 257,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -3836,7 +3851,7 @@
   },
   {
    "slot": 258,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -3850,7 +3865,7 @@
   },
   {
    "slot": 259,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -3864,7 +3879,7 @@
   },
   {
    "slot": 260,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -3878,7 +3893,7 @@
   },
   {
    "slot": 261,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -3892,7 +3907,7 @@
   },
   {
    "slot": 262,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -3906,7 +3921,7 @@
   },
   {
    "slot": 263,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -3934,7 +3949,7 @@
   },
   {
    "slot": 265,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -3948,7 +3963,7 @@
   },
   {
    "slot": 266,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -3962,7 +3977,7 @@
   },
   {
    "slot": 267,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -3976,7 +3991,7 @@
   },
   {
    "slot": 268,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -3990,7 +4005,7 @@
   },
   {
    "slot": 269,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -4004,7 +4019,7 @@
   },
   {
    "slot": 270,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -4018,7 +4033,7 @@
   },
   {
    "slot": 271,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -4032,7 +4047,7 @@
   },
   {
    "slot": 272,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "qk",
    "grid": 48,
    "block": 256,
@@ -4046,7 +4061,7 @@
   },
   {
    "slot": 273,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "v",
    "grid": 32,
    "block": 256,
@@ -4074,7 +4089,7 @@
   },
   {
    "slot": 275,
-   "kernel": "decode_attention_kv1_quant_kernel<",
+   "kernel": "decode_attention_kv1_quant_kernel<4, 4, true>",
    "role": "decode_attention_kv1_quant_kernel",
    "grid": 16,
    "block": 256,
@@ -4088,7 +4103,7 @@
   },
   {
    "slot": 276,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "o",
    "grid": 32,
    "block": 256,
@@ -4102,7 +4117,7 @@
   },
   {
    "slot": 277,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<true, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -4116,7 +4131,7 @@
   },
   {
    "slot": 278,
-   "kernel": "qgemv2_pair_kernel<",
+   "kernel": "qgemv2_pair_kernel<8, 1, 2, false>",
    "role": "gateup",
    "grid": 96,
    "block": 256,
@@ -4130,7 +4145,7 @@
   },
   {
    "slot": 279,
-   "kernel": "silu_mul_quant_kernel<",
+   "kernel": "silu_mul_quant_kernel<true>",
    "role": "silu_mul_quant_kernel",
    "grid": 12,
    "block": 128,
@@ -4144,7 +4159,7 @@
   },
   {
    "slot": 280,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 1, false>",
    "role": "down",
    "grid": 32,
    "block": 256,
@@ -4158,7 +4173,7 @@
   },
   {
    "slot": 281,
-   "kernel": "add_rms_norm_quant_ilv_kernel<",
+   "kernel": "add_rms_norm_quant_ilv_kernel<false, 4>",
    "role": "add_rms_norm_quant_ilv_kernel",
    "grid": 1,
    "block": 256,
@@ -4172,7 +4187,7 @@
   },
   {
    "slot": 282,
-   "kernel": "qgemv2_kernel<",
+   "kernel": "qgemv2_kernel<8, 1, 2, false>",
    "role": "head",
    "grid": 2374,
    "block": 256,

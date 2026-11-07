@@ -1,0 +1,2209 @@
+{
+ "form": "d19kb",
+ "hold": "shape",
+ "out_of_scope": [
+  "q43/0.5b_r2",
+  "q43/0.5b_r4",
+  "q43/0.5b_r8",
+  "q43/0.6b_r16",
+  "q43/0.6b_r2",
+  "q43/0.6b_r4",
+  "q43/0.6b_r8",
+  "q43/1.5b_r16",
+  "q43/1.5b_r2",
+  "q43/1.5b_r8",
+  "q43/3b_r16",
+  "q43/3b_r2",
+  "q43/3b_r4",
+  "q43/3b_r8"
+ ],
+ "captures": {
+  "q39/0.5b_def_128": {
+   "token_us": 2837.635,
+   "token_pred_us": 2624.0542610765733,
+   "unpredicted_us": 208.7845,
+   "token_error": -0.0018244624117752517,
+   "coverage": 0.9264230600482444,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 3.616,
+     "error": -0.063555913113435,
+     "level": "kernel",
+     "spread": 0.02627122435968758
+    },
+    "rms_norm_quant_kernel<false>": {
+     "n": 1,
+     "us": 3.776,
+     "error": 0.1567796610169494,
+     "level": "kernel",
+     "spread": 0.015718812208356255
+    },
+    "qgemv2_pair_kernel<4, 1, 1, false> q+k": {
+     "n": 24,
+     "us": 6.083333333333333,
+     "error": -0.030926415130704266,
+     "level": "gemv",
+     "spread": 0.015815809730587813
+    },
+    "qgemv2_kernel<4, 1, 1, false> v": {
+     "n": 24,
+     "us": 3.6806666666666676,
+     "error": 0.024820844073152326,
+     "level": "gemv",
+     "spread": 0.015897052791806338
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 24,
+     "us": 2.018666666666667,
+     "error": 0.36276325066574455,
+     "level": "kernel",
+     "spread": 0.017595567108935284
+    },
+    "qgemv2_kernel<4, 1, 1, false> o": {
+     "n": 24,
+     "us": 5.187354166666667,
+     "error": 0.06630535506310675,
+     "level": "gemv",
+     "spread": 0.02082434852819085
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 4>": {
+     "n": 48,
+     "us": 2.545343750000002,
+     "error": -0.015064271770757753,
+     "level": "kernel",
+     "spread": 0.015684177586936812
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 24,
+     "us": 31.709999999999997,
+     "error": -0.05289012319636721,
+     "level": "gemv",
+     "spread": 0.009849341148243514
+    },
+    "silu_mul_quant_kernel<false>": {
+     "n": 24,
+     "us": 2.3506666666666662,
+     "error": 0.05915241876671273,
+     "level": "kernel",
+     "spread": 0.017805913959311116
+    },
+    "qgemv2_kernel<4, 1, 1, false> down": {
+     "n": 24,
+     "us": 17.65066666666667,
+     "error": -0.017665821112648028,
+     "level": "gemv",
+     "spread": 0.013631832493698195
+    },
+    "qgemv2_kernel<8, 1, 2, false> embed": {
+     "n": 1,
+     "us": 760.961,
+     "error": 0.010432279353042029,
+     "level": "gemv",
+     "spread": 0.0007741461219141054
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.08,
+     "error": 0.0008703102453102574,
+     "level": "kernel",
+     "spread": 0.008276993100285424
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.952,
+     "error": -0.013412816691505292,
+     "level": "kernel",
+     "spread": 0.028549303378582067
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8432895491494588,
+     183.36063779688146,
+     26.336388645920387,
+     0.3217681987441784
+    ],
+    "gap": 0.3256061543471182
+   }
+  },
+  "q39/0.5b_def_1024": {
+   "token_us": 3146.724,
+   "token_pred_us": 2624.0542610765733,
+   "unpredicted_us": 522.913,
+   "token_error": 9.271288083367857e-05,
+   "coverage": 0.8338230489868192,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 3.616,
+     "error": -0.063555913113435,
+     "level": "kernel",
+     "spread": 0.026308306713098337
+    },
+    "rms_norm_quant_kernel<false>": {
+     "n": 1,
+     "us": 3.648,
+     "error": 0.19736842105263164,
+     "level": "kernel",
+     "spread": 0.010514840074122669
+    },
+    "qgemv2_pair_kernel<4, 1, 1, false> q+k": {
+     "n": 24,
+     "us": 6.089333333333333,
+     "error": -0.03188127195836188,
+     "level": "gemv",
+     "spread": 0.01501097054287321
+    },
+    "qgemv2_kernel<4, 1, 1, false> v": {
+     "n": 24,
+     "us": 3.6666666666666674,
+     "error": 0.028733796386886334,
+     "level": "gemv",
+     "spread": 0.01659218983664705
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 24,
+     "us": 2.018666666666667,
+     "error": 0.36276325066574455,
+     "level": "kernel",
+     "spread": 0.01797793868182416
+    },
+    "qgemv2_kernel<4, 1, 1, false> o": {
+     "n": 24,
+     "us": 5.111354166666666,
+     "error": 0.08216009811990554,
+     "level": "gemv",
+     "spread": 0.0212082414173544
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 4>": {
+     "n": 48,
+     "us": 2.5373333333333346,
+     "error": -0.011954808197582434,
+     "level": "kernel",
+     "spread": 0.015741325712982715
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 24,
+     "us": 31.620708333333326,
+     "error": -0.050215641065076255,
+     "level": "gemv",
+     "spread": 0.009437594256626755
+    },
+    "silu_mul_quant_kernel<false>": {
+     "n": 24,
+     "us": 2.3773333333333326,
+     "error": 0.04727185321688987,
+     "level": "kernel",
+     "spread": 0.02080448600890994
+    },
+    "qgemv2_kernel<4, 1, 1, false> down": {
+     "n": 24,
+     "us": 17.577354166666666,
+     "error": -0.013568653028827149,
+     "level": "gemv",
+     "spread": 0.013491210397103949
+    },
+    "qgemv2_kernel<8, 1, 2, false> embed": {
+     "n": 1,
+     "us": 760.9775,
+     "error": 0.010410370515252065,
+     "level": "gemv",
+     "spread": 0.0015157959877347982
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.08,
+     "error": 0.0008703102453102574,
+     "level": "kernel",
+     "spread": 0.008472845974989682
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.92,
+     "error": 0.003030303030302939,
+     "level": "kernel",
+     "spread": 0.022495674154427776
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8432895491494588,
+     183.36063779688146,
+     26.336388645920387,
+     0.3217681987441784
+    ],
+    "gap": 0.3256061543471182
+   }
+  },
+  "q39/0.5b_def_4096": {
+   "token_us": 4226.295,
+   "token_pred_us": 2624.0542610765733,
+   "unpredicted_us": 1604.1305,
+   "token_error": 0.0007206874612837311,
+   "coverage": 0.6204404803734713,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 3.648,
+     "error": -0.07177033492822937,
+     "level": "kernel",
+     "spread": 0.021379296902300268
+    },
+    "rms_norm_quant_kernel<false>": {
+     "n": 1,
+     "us": 3.648,
+     "error": 0.19736842105263164,
+     "level": "kernel",
+     "spread": 0.009174905336139788
+    },
+    "qgemv2_pair_kernel<4, 1, 1, false> q+k": {
+     "n": 24,
+     "us": 6.099333333333334,
+     "error": -0.033468525310709096,
+     "level": "gemv",
+     "spread": 0.01598494696920326
+    },
+    "qgemv2_kernel<4, 1, 1, false> v": {
+     "n": 24,
+     "us": 3.6700000000000013,
+     "error": 0.027799433265735418,
+     "level": "gemv",
+     "spread": 0.016223817208431232
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 24,
+     "us": 2.010666666666667,
+     "error": 0.368185385615343,
+     "level": "kernel",
+     "spread": 0.017870665757664814
+    },
+    "qgemv2_kernel<4, 1, 1, false> o": {
+     "n": 24,
+     "us": 5.075333333333332,
+     "error": 0.0898404426360675,
+     "level": "gemv",
+     "spread": 0.020571550415980612
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 4>": {
+     "n": 48,
+     "us": 2.5433333333333343,
+     "error": -0.014285714285713791,
+     "level": "kernel",
+     "spread": 0.01569100097531522
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 24,
+     "us": 31.54466666666667,
+     "error": -0.047926088083251606,
+     "level": "gemv",
+     "spread": 0.00974322211788195
+    },
+    "silu_mul_quant_kernel<false>": {
+     "n": 24,
+     "us": 2.339333333333333,
+     "error": 0.06428367870374174,
+     "level": "kernel",
+     "spread": 0.01944312679965969
+    },
+    "qgemv2_kernel<4, 1, 1, false> down": {
+     "n": 24,
+     "us": 17.6026875,
+     "error": -0.014988299552874729,
+     "level": "gemv",
+     "spread": 0.013962185087202757
+    },
+    "qgemv2_kernel<8, 1, 2, false> embed": {
+     "n": 1,
+     "us": 761.0730000000001,
+     "error": 0.010283583478549518,
+     "level": "gemv",
+     "spread": 0.0009177296504142611
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.144,
+     "error": -0.005444328936048182,
+     "level": "kernel",
+     "spread": 0.008765801632163044
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.92,
+     "error": 0.003030303030302939,
+     "level": "kernel",
+     "spread": 0.029022909347968598
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8432895491494588,
+     183.36063779688146,
+     26.336388645920387,
+     0.3217681987441784
+    ],
+    "gap": 0.3256061543471182
+   }
+  },
+  "q39/0.6b-g256head_def_128": {
+   "token_us": 2963.62,
+   "token_pred_us": 2585.4593435714874,
+   "unpredicted_us": 382.466,
+   "token_error": 0.00166799174767851,
+   "coverage": 0.8709463426485177,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 3.68,
+     "error": 0.04361168233450807,
+     "level": "kernel",
+     "spread": 0.02692126698915458
+    },
+    "rms_norm_quant_kernel<true>": {
+     "n": 1,
+     "us": 3.232,
+     "error": 0.38943894389438993,
+     "level": "kernel",
+     "spread": 0.010248825256047438
+    },
+    "qgemv2_tri_kernel<8> q+k+v": {
+     "n": 28,
+     "us": 18.910857142857143,
+     "error": 0.009947152456249997,
+     "level": "gemv",
+     "spread": 0.014020707235372347
+    },
+    "qgemv2_kernel<4, 1, 1, false> o": {
+     "n": 28,
+     "us": 9.755464285714284,
+     "error": -0.0018578468377593582,
+     "level": "gemv",
+     "spread": 0.029662760035510778
+    },
+    "add_rms_norm_quant_ilv_kernel<true, 4>": {
+     "n": 55,
+     "us": 2.715927272727272,
+     "error": -0.017418350321533715,
+     "level": "regime",
+     "spread": 0.014308205310664932
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 28,
+     "us": 23.12232142857143,
+     "error": -0.006808313707333924,
+     "level": "gemv",
+     "spread": 0.010107676754685229
+    },
+    "silu_mul_quant_kernel<true>": {
+     "n": 28,
+     "us": 2.323428571428572,
+     "error": -0.0039923937325792025,
+     "level": "kernel",
+     "spread": 0.01567678415861397
+    },
+    "qgemv2_kernel<4, 1, 1, false> down": {
+     "n": 28,
+     "us": 13.302857142857144,
+     "error": -0.010540929480446382,
+     "level": "gemv",
+     "spread": 0.016717275959401277
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 4>": {
+     "n": 1,
+     "us": 2.496,
+     "error": 0.017716772762345734,
+     "level": "kernel",
+     "spread": 0.01575065801196683
+    },
+    "qgemv2_kernel<4, 1, 2, false> head": {
+     "n": 1,
+     "us": 439.264,
+     "error": 0.031480600681855764,
+     "level": "gemv",
+     "spread": 0.0012294839445170236
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.08,
+     "error": 0.0027106676003734176,
+     "level": "kernel",
+     "spread": 0.008897264258236429
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.92,
+     "error": 0.007843137254901933,
+     "level": "kernel",
+     "spread": 0.02859476206627321
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8867550540689026,
+     178.3621835423952,
+     30.70907948878377,
+     0.19726854186876014
+    ],
+    "gap": 0.30698629541005
+   }
+  },
+  "q39/0.6b-g64had_def_128": {
+   "token_us": 3637.078,
+   "token_pred_us": 3265.667095358214,
+   "unpredicted_us": 374.177,
+   "token_error": 0.0008477411230722876,
+   "coverage": 0.897121535474356,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 3.744,
+     "error": 0.025772166397165952,
+     "level": "kernel",
+     "spread": 0.038504329046189084
+    },
+    "rms_norm_quant_kernel<true>": {
+     "n": 1,
+     "us": 3.36,
+     "error": 0.3365079365079371,
+     "level": "kernel",
+     "spread": 0.04212601672007422
+    },
+    "qgemv2_tri_kernel<8> q+k+v": {
+     "n": 28,
+     "us": 19.033196428571426,
+     "error": 0.003455535890195982,
+     "level": "gemv",
+     "spread": 0.018432864454794955
+    },
+    "qgemv2_kernel<4, 1, 1, false> o": {
+     "n": 28,
+     "us": 9.92057142857143,
+     "error": -0.01846983338112196,
+     "level": "gemv",
+     "spread": 0.03599077472068718
+    },
+    "add_rms_norm_quant_ilv_kernel<true, 4>": {
+     "n": 55,
+     "us": 2.763636363636363,
+     "error": -0.03438081248440383,
+     "level": "regime",
+     "spread": 0.039557665949493594
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 28,
+     "us": 23.186910714285712,
+     "error": -0.009574941068152931,
+     "level": "gemv",
+     "spread": 0.011721764948509678
+    },
+    "silu_mul_quant_kernel<true>": {
+     "n": 28,
+     "us": 2.339428571428571,
+     "error": -0.01080436563670395,
+     "level": "kernel",
+     "spread": 0.039957150650149764
+    },
+    "qgemv2_kernel<8, 1, 1, false> down": {
+     "n": 28,
+     "us": 21.542321428571434,
+     "error": -0.006594751964082768,
+     "level": "gemv",
+     "spread": 0.01666194235856828
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 4>": {
+     "n": 1,
+     "us": 2.529,
+     "error": 0.004436957222148985,
+     "level": "kernel",
+     "spread": 0.04119652601436788
+    },
+    "qgemv2_kernel<8, 1, 2, false> embed": {
+     "n": 1,
+     "us": 868.914,
+     "error": 0.038821582360532236,
+     "level": "gemv",
+     "spread": 0.0013056264943936487
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.144,
+     "error": -0.003615582668398565,
+     "level": "kernel",
+     "spread": 0.037108360949197436
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.952,
+     "error": -0.008678881388621051,
+     "level": "kernel",
+     "spread": 0.05358967166273526
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8867550540689026,
+     178.3621835423952,
+     30.70907948878377,
+     0.19726854186876014
+    ],
+    "gap": 0.30698629541005
+   }
+  },
+  "q39/0.6b-w8g128_def_128": {
+   "token_us": 4382.471,
+   "token_pred_us": 4152.78894481616,
+   "unpredicted_us": 383.6485,
+   "token_error": 0.03850294550862432,
+   "coverage": 0.912458405315175,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 3.68,
+     "error": 0.04361168233450807,
+     "level": "kernel",
+     "spread": 0.023598558859518965
+    },
+    "rms_norm_quant_kernel<true>": {
+     "n": 1,
+     "us": 3.296,
+     "error": 0.3624595469255669,
+     "level": "kernel",
+     "spread": 0.010473904234922681
+    },
+    "qgemv2_pair_kernel<8, 1, 2, false> q+k": {
+     "n": 28,
+     "us": 19.993214285714288,
+     "error": 0.050999378707096366,
+     "level": "gemv",
+     "spread": 0.0052538966112816565
+    },
+    "qgemv2_kernel<8, 1, 1, false> v": {
+     "n": 28,
+     "us": 8.205714285714285,
+     "error": 0.0924605608713358,
+     "level": "gemv",
+     "spread": 0.011587973230085005
+    },
+    "qgemv2_kernel<8, 1, 1, false> o": {
+     "n": 28,
+     "us": 14.394874999999999,
+     "error": 0.044961030073121355,
+     "level": "gemv",
+     "spread": 0.01236638032547464
+    },
+    "add_rms_norm_quant_ilv_kernel<true, 4>": {
+     "n": 55,
+     "us": 2.7162272727272714,
+     "error": -0.017526873823179634,
+     "level": "regime",
+     "spread": 0.013825159690926871
+    },
+    "qgemv2_pair_kernel<8, 1, 2, false> gate+up": {
+     "n": 28,
+     "us": 37.48805357142858,
+     "error": 0.03833539591715418,
+     "level": "gemv",
+     "spread": 0.004235118023133167
+    },
+    "silu_mul_quant_kernel<true>": {
+     "n": 28,
+     "us": 2.310285714285715,
+     "error": 0.001673739075768621,
+     "level": "kernel",
+     "spread": 0.014569150425605462
+    },
+    "qgemv2_kernel<8, 1, 1, false> down": {
+     "n": 28,
+     "us": 20.468035714285715,
+     "error": 0.03184046966879728,
+     "level": "gemv",
+     "spread": 0.009603680337214263
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 4>": {
+     "n": 1,
+     "us": 2.496,
+     "error": 0.017716772762345734,
+     "level": "kernel",
+     "spread": 0.01704137460954906
+    },
+    "qgemv2_kernel<8, 1, 2, false> embed": {
+     "n": 1,
+     "us": 856.546,
+     "error": 0.037905601384024656,
+     "level": "gemv",
+     "spread": 0.0009364246592858369
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.112,
+     "error": -0.0004624674236782811,
+     "level": "kernel",
+     "spread": 0.008844984583318428
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.92,
+     "error": 0.007843137254901933,
+     "level": "kernel",
+     "spread": 0.02483561729416937
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8867550540689026,
+     178.3621835423952,
+     30.70907948878377,
+     0.19726854186876014
+    ],
+    "gap": 0.30698629541005
+   }
+  },
+  "q39/1.5b_def_128": {
+   "token_us": 5864.486999999999,
+   "token_pred_us": 6062.214175896314,
+   "unpredicted_us": 0,
+   "token_error": 0.03371602254320205,
+   "coverage": 1.0,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 4.736,
+     "error": 0.024164487067712903,
+     "level": "kernel",
+     "spread": 0.027820856275310883
+    },
+    "rms_norm_quant_kernel<true>": {
+     "n": 1,
+     "us": 4.608,
+     "error": -0.1296296296296291,
+     "level": "kernel",
+     "spread": 0.018795688020479765
+    },
+    "qgemv2_tri_kernel<8> q+k+v": {
+     "n": 28,
+     "us": 14.34917857142857,
+     "error": -0.008953367945392365,
+     "level": "gemv",
+     "spread": 0.009156811435790412
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 28,
+     "us": 2.449142857142857,
+     "error": -0.09772116482918947,
+     "level": "kernel",
+     "spread": 0.01553521493669626
+    },
+    "decode_tiled_quant_kernel<2, false, false, true>": {
+     "n": 28,
+     "us": 9.406857142857145,
+     "error": 0.27925592948068956,
+     "level": "regime",
+     "spread": 0.06994736340272384
+    },
+    "qgemv2_kernel<4, 1, 1, false> o": {
+     "n": 28,
+     "us": 10.362303571428571,
+     "error": 0.011985151145066153,
+     "level": "gemv",
+     "spread": 0.014086764466846705
+    },
+    "add_rms_norm_quant_ilv_kernel<true, 8>": {
+     "n": 55,
+     "us": 3.3271363636363653,
+     "error": 0.07456179256685869,
+     "level": "kernel",
+     "spread": 0.01201493935083209
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 28,
+     "us": 88.23560714285713,
+     "error": 0.022579894584831006,
+     "level": "gemv",
+     "spread": 0.004350175049916673
+    },
+    "silu_mul_quant_kernel<true>": {
+     "n": 28,
+     "us": 2.5982857142857143,
+     "error": 0.024053065237388926,
+     "level": "kernel",
+     "spread": 0.016163038768126133
+    },
+    "qgemv2_kernel<4, 1, 1, false> down": {
+     "n": 28,
+     "us": 46.21146428571428,
+     "error": 0.028122082277133753,
+     "level": "gemv",
+     "spread": 0.008779249282989352
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 8>": {
+     "n": 1,
+     "us": 2.912,
+     "error": 0.0769230769230771,
+     "level": "kernel",
+     "spread": 0.01262102921099313
+    },
+    "qgemv2_kernel<4, 1, 2, false> head": {
+     "n": 1,
+     "us": 715.0889999999999,
+     "error": 0.03607254535182092,
+     "level": "gemv",
+     "spread": 0.001337331964550834
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.08,
+     "error": 0.0035978835978836,
+     "level": "kernel",
+     "spread": 0.008476430740060256
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.92,
+     "error": 0.010000000000000009,
+     "level": "kernel",
+     "spread": 0.02966527427636845
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8330122124127715,
+     177.9585559717052,
+     28.736775593996008,
+     0.2038310998634574
+    ],
+    "gap": 0.3067127219654585
+   }
+  },
+  "q39/1.5b_def_1024": {
+   "token_us": 6329.578,
+   "token_pred_us": 6464.208170213264,
+   "unpredicted_us": 0,
+   "token_error": 0.021270007291680937,
+   "coverage": 1.0,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 4.672,
+     "error": 0.03819413757548973,
+     "level": "kernel",
+     "spread": 0.030734198284371964
+    },
+    "rms_norm_quant_kernel<true>": {
+     "n": 1,
+     "us": 4.64,
+     "error": -0.13563218390804543,
+     "level": "kernel",
+     "spread": 0.015603302940199541
+    },
+    "qgemv2_tri_kernel<8> q+k+v": {
+     "n": 28,
+     "us": 14.48171428571428,
+     "error": -0.018023362745619664,
+     "level": "gemv",
+     "spread": 0.008199668912527722
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 28,
+     "us": 2.52,
+     "error": -0.12309136336913984,
+     "level": "kernel",
+     "spread": 0.015883995512274894
+    },
+    "decode_tiled_quant_kernel<6, false, false, true>": {
+     "n": 28,
+     "us": 24.74401785714286,
+     "error": 0.06654894522807031,
+     "level": "regime",
+     "spread": 0.012725786319266928
+    },
+    "qgemv2_kernel<4, 1, 1, false> o": {
+     "n": 28,
+     "us": 10.649750000000001,
+     "error": -0.015329247546355673,
+     "level": "gemv",
+     "spread": 0.017471567659555674
+    },
+    "add_rms_norm_quant_ilv_kernel<true, 8>": {
+     "n": 55,
+     "us": 3.4685363636363657,
+     "error": 0.03075569641001774,
+     "level": "kernel",
+     "spread": 0.011180170922482163
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 28,
+     "us": 88.18983928571427,
+     "error": 0.023110582597322793,
+     "level": "gemv",
+     "spread": 0.004212038329954975
+    },
+    "silu_mul_quant_kernel<true>": {
+     "n": 28,
+     "us": 2.729714285714286,
+     "error": -0.025252399490390043,
+     "level": "kernel",
+     "spread": 0.0154874666975809
+    },
+    "qgemv2_kernel<4, 1, 1, false> down": {
+     "n": 28,
+     "us": 46.33323214285714,
+     "error": 0.025420085955052407,
+     "level": "gemv",
+     "spread": 0.008801462951801564
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 8>": {
+     "n": 1,
+     "us": 2.944,
+     "error": 0.0652173913043479,
+     "level": "kernel",
+     "spread": 0.011532385531720514
+    },
+    "qgemv2_kernel<4, 1, 2, false> head": {
+     "n": 1,
+     "us": 714.817,
+     "error": 0.0364667885390082,
+     "level": "gemv",
+     "spread": 0.0012352584926491228
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.0805,
+     "error": 0.0035481044260370354,
+     "level": "kernel",
+     "spread": 0.008706060982134785
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.92,
+     "error": 0.010000000000000009,
+     "level": "kernel",
+     "spread": 0.03022803626215369
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8330122124127715,
+     177.9585559717052,
+     28.736775593996008,
+     0.2038310998634574
+    ],
+    "gap": 0.3067127219654585
+   }
+  },
+  "q39/1.5b_def_4096": {
+   "token_us": 6930.4315,
+   "token_pred_us": 6984.028753546597,
+   "unpredicted_us": 0,
+   "token_error": 0.0077336098836842115,
+   "coverage": 1.0,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 4.672,
+     "error": 0.03819413757548973,
+     "level": "kernel",
+     "spread": 0.034848746619186535
+    },
+    "rms_norm_quant_kernel<true>": {
+     "n": 1,
+     "us": 4.64,
+     "error": -0.13563218390804543,
+     "level": "kernel",
+     "spread": 0.016454440659179295
+    },
+    "qgemv2_tri_kernel<8> q+k+v": {
+     "n": 28,
+     "us": 14.48003571428572,
+     "error": -0.017909528915418194,
+     "level": "gemv",
+     "spread": 0.008580408661065561
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 28,
+     "us": 2.5074285714285707,
+     "error": -0.11869482963944977,
+     "level": "kernel",
+     "spread": 0.014824475693671568
+    },
+    "decode_tiled_quant_kernel<6, false, false, true>": {
+     "n": 28,
+     "us": 46.341750000000005,
+     "error": -0.029908732847301223,
+     "level": "regime",
+     "spread": 0.015547837173414795
+    },
+    "qgemv2_kernel<4, 1, 1, false> o": {
+     "n": 28,
+     "us": 10.597732142857144,
+     "error": -0.010496094392130506,
+     "level": "gemv",
+     "spread": 0.016109200447442358
+    },
+    "add_rms_norm_quant_ilv_kernel<true, 8>": {
+     "n": 55,
+     "us": 3.4414545454545467,
+     "error": 0.03886701619976174,
+     "level": "kernel",
+     "spread": 0.011620118812885586
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 28,
+     "us": 88.22873214285714,
+     "error": 0.02265957652748729,
+     "level": "gemv",
+     "spread": 0.004564659691494184
+    },
+    "silu_mul_quant_kernel<true>": {
+     "n": 28,
+     "us": 2.714857142857143,
+     "error": -0.01991806195865997,
+     "level": "kernel",
+     "spread": 0.014830719120090995
+    },
+    "qgemv2_kernel<4, 1, 1, false> down": {
+     "n": 28,
+     "us": 46.29844642857143,
+     "error": 0.026190521528692834,
+     "level": "gemv",
+     "spread": 0.008918820522686888
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 8>": {
+     "n": 1,
+     "us": 2.912,
+     "error": 0.0769230769230771,
+     "level": "kernel",
+     "spread": 0.012701311746526429
+    },
+    "qgemv2_kernel<4, 1, 2, false> head": {
+     "n": 1,
+     "us": 714.561,
+     "error": 0.03683811512675361,
+     "level": "gemv",
+     "spread": 0.0013954102662593836
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.096,
+     "error": 0.002007395668251366,
+     "level": "kernel",
+     "spread": 0.00882075575885417
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.92,
+     "error": 0.010000000000000009,
+     "level": "kernel",
+     "spread": 0.02717845941812152
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8330122124127715,
+     177.9585559717052,
+     28.736775593996008,
+     0.2038310998634574
+    ],
+    "gap": 0.3067127219654585
+   }
+  },
+  "q39/1.5b-m0h8_def_128": {
+   "token_us": 6449.226,
+   "token_pred_us": 6676.897200691743,
+   "unpredicted_us": 0,
+   "token_error": 0.03530209682398211,
+   "coverage": 1.0,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 4.704,
+     "error": 0.0311315924219151,
+     "level": "kernel",
+     "spread": 0.03302158891742488
+    },
+    "rms_norm_quant_kernel<true>": {
+     "n": 1,
+     "us": 4.544,
+     "error": -0.1173708920187787,
+     "level": "kernel",
+     "spread": 0.014387872303355332
+    },
+    "qgemv2_tri_kernel<8> q+k+v": {
+     "n": 28,
+     "us": 14.349714285714285,
+     "error": -0.00899036644083484,
+     "level": "gemv",
+     "spread": 0.009005366320443384
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 28,
+     "us": 2.4651428571428573,
+     "error": -0.10357740205329313,
+     "level": "kernel",
+     "spread": 0.015821955884512018
+    },
+    "decode_tiled_quant_kernel<2, false, false, true>": {
+     "n": 28,
+     "us": 9.428017857142857,
+     "error": 0.27638470356319367,
+     "level": "regime",
+     "spread": 0.0695208795192264
+    },
+    "qgemv2_kernel<4, 1, 1, false> o": {
+     "n": 28,
+     "us": 10.326321428571429,
+     "error": 0.015511420836522571,
+     "level": "gemv",
+     "spread": 0.013819615959824264
+    },
+    "add_rms_norm_quant_ilv_kernel<true, 8>": {
+     "n": 55,
+     "us": 3.331209090909093,
+     "error": 0.07324803621011688,
+     "level": "kernel",
+     "spread": 0.010843596000734174
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 28,
+     "us": 88.20637500000001,
+     "error": 0.022918783940178766,
+     "level": "gemv",
+     "spread": 0.004532879411306067
+    },
+    "silu_mul_quant_kernel<true>": {
+     "n": 28,
+     "us": 2.5897142857142863,
+     "error": 0.027442472999648304,
+     "level": "kernel",
+     "spread": 0.016928546939451616
+    },
+    "qgemv2_kernel<4, 1, 1, false> down": {
+     "n": 28,
+     "us": 46.222321428571426,
+     "error": 0.027880587086566155,
+     "level": "gemv",
+     "spread": 0.008718572369689388
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 8>": {
+     "n": 1,
+     "us": 2.912,
+     "error": 0.0769230769230771,
+     "level": "kernel",
+     "spread": 0.01034945264573865
+    },
+    "qgemv2_kernel<8, 1, 2, false> embed": {
+     "n": 1,
+     "us": 1298.402,
+     "error": 0.04402727751383373,
+     "level": "gemv",
+     "spread": 0.0008737734040382217
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.08,
+     "error": 0.0035978835978836,
+     "level": "kernel",
+     "spread": 0.008904622548746795
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.92,
+     "error": 0.010000000000000009,
+     "level": "kernel",
+     "spread": 0.02883441303870068
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8330122124127715,
+     177.9585559717052,
+     28.736775593996008,
+     0.2038310998634574
+    ],
+    "gap": 0.3067127219654585
+   }
+  },
+  "q39/1.5b-mixed_def_128": {
+   "token_us": 7385.419,
+   "token_pred_us": 7655.730363194143,
+   "unpredicted_us": 0,
+   "token_error": 0.036600680773039906,
+   "coverage": 1.0,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 4.688,
+     "error": 0.034650812873866954,
+     "level": "kernel",
+     "spread": 0.032712536948737644
+    },
+    "rms_norm_quant_kernel<false>": {
+     "n": 1,
+     "us": 4.368,
+     "error": -0.15995115995116005,
+     "level": "kernel",
+     "spread": 0.017623031554060035
+    },
+    "qgemv2_tri_kernel<8> q+k+v": {
+     "n": 28,
+     "us": 14.329785714285716,
+     "error": -0.007612159769600724,
+     "level": "gemv",
+     "spread": 0.009108844276493035
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 28,
+     "us": 2.458857142857142,
+     "error": -0.10128582673899744,
+     "level": "kernel",
+     "spread": 0.01594903504259575
+    },
+    "decode_tiled_quant_kernel<2, false, false, false>": {
+     "n": 28,
+     "us": 9.525160714285715,
+     "error": 0.26336742641304456,
+     "level": "regime",
+     "spread": 0.06821009116418048
+    },
+    "qgemv2_kernel<4, 1, 1, false> o": {
+     "n": 28,
+     "us": 10.321142857142858,
+     "error": 0.01602094759166195,
+     "level": "gemv",
+     "spread": 0.01405866145308502
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 8>": {
+     "n": 56,
+     "us": 2.9168750000000014,
+     "error": 0.07512320548532103,
+     "level": "kernel",
+     "spread": 0.013852504174041751
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 28,
+     "us": 88.1949107142857,
+     "error": 0.023051751172717072,
+     "level": "gemv",
+     "spread": 0.004644647871651693
+    },
+    "silu_mul_quant_kernel<false>": {
+     "n": 28,
+     "us": 2.4897142857142853,
+     "error": -0.05974820212684562,
+     "level": "kernel",
+     "spread": 0.01756675786272229
+    },
+    "qgemv2_kernel<8, 1, 1, false> down": {
+     "n": 28,
+     "us": 80.57617857142858,
+     "error": 0.038323127560721426,
+     "level": "gemv",
+     "spread": 0.008189037240243583
+    },
+    "qgemv2_kernel<8, 1, 2, false> embed": {
+     "n": 1,
+     "us": 1298.306,
+     "error": 0.044104475507712904,
+     "level": "gemv",
+     "spread": 0.001154978981650034
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.08,
+     "error": 0.0035978835978836,
+     "level": "kernel",
+     "spread": 0.009383678619032821
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.92,
+     "error": 0.010000000000000009,
+     "level": "kernel",
+     "spread": 0.026833621129617135
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8330122124127715,
+     177.9585559717052,
+     28.736775593996008,
+     0.2038310998634574
+    ],
+    "gap": 0.3067127219654585
+   }
+  },
+  "q39/3b_def_128": {
+   "token_us": 11248.1445,
+   "token_pred_us": 11217.069436203497,
+   "unpredicted_us": 0,
+   "token_error": -0.0027626835516295634,
+   "coverage": 1.0,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 5.696,
+     "error": -0.025932697274957506,
+     "level": "kernel",
+     "spread": 0.03585716226463695
+    },
+    "rms_norm_quant_kernel<true>": {
+     "n": 1,
+     "us": 4.864,
+     "error": 0.21710526315789447,
+     "level": "kernel",
+     "spread": 0.032690417901302594
+    },
+    "qgemv2_tri_kernel<8> q+k+v": {
+     "n": 36,
+     "us": 21.364888888888895,
+     "error": -0.004845322266372687,
+     "level": "gemv",
+     "spread": 0.00975526954652874
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 36,
+     "us": 2.327125,
+     "error": 0.1817615471940628,
+     "level": "kernel",
+     "spread": 0.050159005179574896
+    },
+    "decode_tiled_quant_kernel<4, false, false, true>": {
+     "n": 36,
+     "us": 12.033777777777773,
+     "error": -0.2144324573159142,
+     "level": "regime",
+     "spread": 0.014019092113101136
+    },
+    "qgemv2_kernel<4, 1, 2, false> o": {
+     "n": 36,
+     "us": 16.676458333333336,
+     "error": -0.005165432716449092,
+     "level": "gemv",
+     "spread": 0.009948210648796717
+    },
+    "add_rms_norm_quant_ilv_kernel<true, 8>": {
+     "n": 71,
+     "us": 3.577464788732395,
+     "error": -0.05181901395848176,
+     "level": "kernel",
+     "spread": 0.011009481301766178
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 36,
+     "us": 144.06380555555555,
+     "error": 0.003906267080468151,
+     "level": "gemv",
+     "spread": 0.0042320407677776655
+    },
+    "silu_mul_quant_kernel<true>": {
+     "n": 36,
+     "us": 2.779569444444445,
+     "error": -0.001919538295314993,
+     "level": "kernel",
+     "spread": 0.014840802506136574
+    },
+    "qgemv2_kernel<4, 1, 2, false> down": {
+     "n": 36,
+     "us": 76.00638888888889,
+     "error": 0.010519025676644533,
+     "level": "gemv",
+     "spread": 0.00756338787888354
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 8>": {
+     "n": 1,
+     "us": 3.296,
+     "error": -0.11496258090614886,
+     "level": "kernel",
+     "spread": 0.012015977546831652
+    },
+    "qgemv2_kernel<4, 1, 2, false> head": {
+     "n": 1,
+     "us": 949.4735000000001,
+     "error": 0.029710531878479607,
+     "level": "gemv",
+     "spread": 0.001400920571151143
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.08,
+     "error": 0.0033642623716152453,
+     "level": "kernel",
+     "spread": 0.008942662297406031
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.92,
+     "error": 0.007843137254901933,
+     "level": "kernel",
+     "spread": 0.028175310167098917
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8443005226756357,
+     179.6611333758958,
+     30.346752802897445,
+     0.2527639155775453
+    ],
+    "gap": 0.2999645044227716
+   }
+  },
+  "q39/3b_def_1024": {
+   "token_us": 11861.446,
+   "token_pred_us": 11859.281829025762,
+   "unpredicted_us": 0,
+   "token_error": -0.0001824542281133601,
+   "coverage": 1.0,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 5.952,
+     "error": -0.06782806513409922,
+     "level": "kernel",
+     "spread": 0.035089794135584926
+    },
+    "rms_norm_quant_kernel<true>": {
+     "n": 1,
+     "us": 4.672,
+     "error": 0.2671232876712326,
+     "level": "kernel",
+     "spread": 0.014695922467034963
+    },
+    "qgemv2_tri_kernel<8> q+k+v": {
+     "n": 36,
+     "us": 21.396027777777775,
+     "error": -0.0062936289922306266,
+     "level": "gemv",
+     "spread": 0.009678644981108545
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 36,
+     "us": 2.324,
+     "error": 0.1833506198425059,
+     "level": "kernel",
+     "spread": 0.045277908711464865
+    },
+    "decode_tiled_quant_kernel<8, false, false, true>": {
+     "n": 36,
+     "us": 28.581402777777782,
+     "error": -0.04509311232032309,
+     "level": "regime",
+     "spread": 0.012228849016383343
+    },
+    "qgemv2_kernel<4, 1, 2, false> o": {
+     "n": 36,
+     "us": 16.844458333333332,
+     "error": -0.01508752127496904,
+     "level": "gemv",
+     "spread": 0.010198121064647188
+    },
+    "add_rms_norm_quant_ilv_kernel<true, 8>": {
+     "n": 71,
+     "us": 3.574084507042254,
+     "error": -0.05092224757824071,
+     "level": "kernel",
+     "spread": 0.01082432478862108
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 36,
+     "us": 144.03097222222223,
+     "error": 0.00413511778246578,
+     "level": "gemv",
+     "spread": 0.004350374534805497
+    },
+    "silu_mul_quant_kernel<true>": {
+     "n": 36,
+     "us": 2.7791388888888893,
+     "error": -0.0017649115908358048,
+     "level": "kernel",
+     "spread": 0.016405707786056788
+    },
+    "qgemv2_kernel<4, 1, 2, false> down": {
+     "n": 36,
+     "us": 75.99393055555555,
+     "error": 0.010684688681170229,
+     "level": "gemv",
+     "spread": 0.007604678462505834
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 8>": {
+     "n": 1,
+     "us": 3.072,
+     "error": -0.05042860243055558,
+     "level": "kernel",
+     "spread": 0.012003741435992981
+    },
+    "qgemv2_kernel<4, 1, 2, false> head": {
+     "n": 1,
+     "us": 949.6500000000001,
+     "error": 0.02951915199233568,
+     "level": "gemv",
+     "spread": 0.0011024158317947846
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.08,
+     "error": 0.0033642623716152453,
+     "level": "kernel",
+     "spread": 0.008777553797478731
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.952,
+     "error": -0.008678881388621051,
+     "level": "kernel",
+     "spread": 0.024731320448317624
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8443005226756357,
+     179.6611333758958,
+     30.346752802897445,
+     0.2527639155775453
+    ],
+    "gap": 0.2999645044227716
+   }
+  },
+  "q39/3b_def_4096": {
+   "token_us": 12753.404999999999,
+   "token_pred_us": 12895.972971882906,
+   "unpredicted_us": 0,
+   "token_error": 0.011178816314773021,
+   "coverage": 1.0,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 5.984,
+     "error": -0.07281294179113607,
+     "level": "kernel",
+     "spread": 0.038238081024604964
+    },
+    "rms_norm_quant_kernel<true>": {
+     "n": 1,
+     "us": 4.64,
+     "error": 0.2758620689655169,
+     "level": "kernel",
+     "spread": 0.017909117788330806
+    },
+    "qgemv2_tri_kernel<8> q+k+v": {
+     "n": 36,
+     "us": 21.37519444444445,
+     "error": -0.005325113074564403,
+     "level": "gemv",
+     "spread": 0.01014160462319668
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 36,
+     "us": 2.3249027777777775,
+     "error": 0.18289111562016824,
+     "level": "kernel",
+     "spread": 0.04700633028810692
+    },
+    "decode_tiled_quant_kernel<8, false, false, true>": {
+     "n": 36,
+     "us": 53.33476388888888,
+     "error": 0.051650939701793686,
+     "level": "regime",
+     "spread": 0.015805697035353346
+    },
+    "qgemv2_kernel<4, 1, 2, false> o": {
+     "n": 36,
+     "us": 16.855569444444445,
+     "error": -0.015736770890765528,
+     "level": "gemv",
+     "spread": 0.009922630956489868
+    },
+    "add_rms_norm_quant_ilv_kernel<true, 8>": {
+     "n": 71,
+     "us": 3.574091549295775,
+     "error": -0.050924117604805974,
+     "level": "kernel",
+     "spread": 0.011063061846381098
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 36,
+     "us": 144.13594444444448,
+     "error": 0.00340382001263273,
+     "level": "gemv",
+     "spread": 0.0042272280004026185
+    },
+    "silu_mul_quant_kernel<true>": {
+     "n": 36,
+     "us": 2.7746666666666666,
+     "error": -0.00015595106270549497,
+     "level": "kernel",
+     "spread": 0.015829955359257252
+    },
+    "qgemv2_kernel<4, 1, 2, false> down": {
+     "n": 36,
+     "us": 75.9801388888889,
+     "error": 0.010868144865052276,
+     "level": "gemv",
+     "spread": 0.0075697542173722675
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 8>": {
+     "n": 1,
+     "us": 3.04,
+     "error": -0.04043311403508776,
+     "level": "kernel",
+     "spread": 0.010672863940903795
+    },
+    "qgemv2_kernel<4, 1, 2, false> head": {
+     "n": 1,
+     "us": 949.7785,
+     "error": 0.029379863504513715,
+     "level": "gemv",
+     "spread": 0.0013474801522874275
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.064,
+     "error": 0.004959436079678303,
+     "level": "kernel",
+     "spread": 0.008985415388358111
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.92,
+     "error": 0.007843137254901933,
+     "level": "kernel",
+     "spread": 0.028096167311694134
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8443005226756357,
+     179.6611333758958,
+     30.346752802897445,
+     0.2527639155775453
+    ],
+    "gap": 0.2999645044227716
+   }
+  },
+  "q42a/0.5b_d0_128": {
+   "token_us": 2756.684,
+   "token_pred_us": 2534.1885967133207,
+   "unpredicted_us": 199.35999999999999,
+   "token_error": -0.009046723562082581,
+   "coverage": 0.9276812286065432,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 3.68,
+     "error": -0.07984189723320134,
+     "level": "kernel",
+     "spread": 0.02860213421289296
+    },
+    "rms_norm_quant_kernel<false>": {
+     "n": 1,
+     "us": 3.744,
+     "error": 0.16666666666666674,
+     "level": "kernel",
+     "spread": 0.017727499493156475
+    },
+    "qgemv2_tri_nc1_kernel<4> q+k+v": {
+     "n": 24,
+     "us": 6.444000000000003,
+     "error": -0.030349932663191304,
+     "level": "gemv",
+     "spread": 0.016784415495633215
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 24,
+     "us": 2.028,
+     "error": 0.3564914934305965,
+     "level": "kernel",
+     "spread": 0.020969464122907202
+    },
+    "qgemv2_kernel<4, 1, 1, false> o": {
+     "n": 24,
+     "us": 5.3713333333333315,
+     "error": 0.029782212956234844,
+     "level": "gemv",
+     "spread": 0.023428222046337422
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 4>": {
+     "n": 48,
+     "us": 2.593666666666666,
+     "error": -0.03341472818403701,
+     "level": "kernel",
+     "spread": 0.020288903366361643
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 24,
+     "us": 31.925916666666655,
+     "error": -0.059295477495246884,
+     "level": "gemv",
+     "spread": 0.00994516089122714
+    },
+    "silu_mul_quant_kernel<false>": {
+     "n": 24,
+     "us": 2.365979166666667,
+     "error": 0.05229763676319443,
+     "level": "kernel",
+     "spread": 0.02187558657306561
+    },
+    "qgemv2_kernel<4, 1, 1, false> down": {
+     "n": 24,
+     "us": 17.754625,
+     "error": -0.02341766459081207,
+     "level": "gemv",
+     "spread": 0.015345283083717787
+    },
+    "qgemv2_kernel<8, 1, 2, false> embed": {
+     "n": 1,
+     "us": 760.799,
+     "error": 0.010647434774191611,
+     "level": "gemv",
+     "spread": 0.0010511722914846176
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.352,
+     "error": -0.02542767317690031,
+     "level": "kernel",
+     "spread": 0.015533680700789209
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.984,
+     "error": -0.029325513196481023,
+     "level": "kernel",
+     "spread": 0.030020285975696906
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8432895491494588,
+     183.36063779688146,
+     26.336388645920387,
+     0.3217681987441784
+    ],
+    "gap": 0.3256061543471182
+   }
+  },
+  "q42a/0.5b_d1_128": {
+   "token_us": 2699.184,
+   "token_pred_us": 2534.1885967133207,
+   "unpredicted_us": 200.495,
+   "token_error": 0.014207288987673206,
+   "coverage": 0.9257201435693158,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 3.616,
+     "error": -0.063555913113435,
+     "level": "kernel",
+     "spread": 0.026501919021200363
+    },
+    "rms_norm_quant_kernel<false>": {
+     "n": 1,
+     "us": 3.648,
+     "error": 0.19736842105263164,
+     "level": "kernel",
+     "spread": 0.027264023896539553
+    },
+    "qgemv2_tri_nc1_kernel<4> q+k+v": {
+     "n": 24,
+     "us": 6.372604166666666,
+     "error": -0.019486402968164174,
+     "level": "gemv",
+     "spread": 0.014610390499880171
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 24,
+     "us": 1.9853333333333334,
+     "error": 0.38564376192608263,
+     "level": "kernel",
+     "spread": 0.01715248305917945
+    },
+    "qgemv2_pf_kernel<4, 1> o": {
+     "n": 24,
+     "us": 4.884625,
+     "error": 0.1323906188347288,
+     "level": "gemv",
+     "spread": 0.022090217816542107
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 4>": {
+     "n": 48,
+     "us": 2.523322916666668,
+     "error": -0.006468817985542996,
+     "level": "kernel",
+     "spread": 0.015105302454625331
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 24,
+     "us": 31.79585416666666,
+     "error": -0.055447479535609356,
+     "level": "gemv",
+     "spread": 0.00960296266176158
+    },
+    "silu_mul_quant_kernel<false>": {
+     "n": 24,
+     "us": 2.316666666666667,
+     "error": 0.07469681397738936,
+     "level": "kernel",
+     "spread": 0.018108727898894877
+    },
+    "qgemv2_pf_kernel<4, 1> down": {
+     "n": 24,
+     "us": 16.154645833333333,
+     "error": 0.07330444292610494,
+     "level": "gemv",
+     "spread": 0.009777499052558966
+    },
+    "qgemv2_kernel<8, 1, 2, false> embed": {
+     "n": 1,
+     "us": 760.988,
+     "error": 0.010396429022231812,
+     "level": "gemv",
+     "spread": 0.0012453042907316723
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.08,
+     "error": 0.0008703102453102574,
+     "level": "kernel",
+     "spread": 0.010049174508362988
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.952,
+     "error": -0.013412816691505292,
+     "level": "kernel",
+     "spread": 0.02735368162267557
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8432895491494588,
+     183.36063779688146,
+     26.336388645920387,
+     0.3217681987441784
+    ],
+    "gap": 0.3256061543471182
+   }
+  },
+  "q42a/0.5b_d2_128": {
+   "token_us": 2747.308,
+   "token_pred_us": 2534.1885967133207,
+   "unpredicted_us": 211.2955,
+   "token_error": -0.0007192012210819332,
+   "coverage": 0.9230899848142254,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 3.616,
+     "error": -0.063555913113435,
+     "level": "kernel",
+     "spread": 0.026597435756195612
+    },
+    "rms_norm_quant_kernel<false>": {
+     "n": 1,
+     "us": 3.648,
+     "error": 0.19736842105263164,
+     "level": "kernel",
+     "spread": 0.015530882965890367
+    },
+    "qgemv2_tri_nc1_kernel<4> q+k+v": {
+     "n": 24,
+     "us": 6.383979166666666,
+     "error": -0.021233486076529084,
+     "level": "gemv",
+     "spread": 0.015217448500717167
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 24,
+     "us": 1.9880000000000002,
+     "error": 0.3837850848477111,
+     "level": "kernel",
+     "spread": 0.017008660361525547
+    },
+    "qgemv2_pf_kernel<4, 2> o": {
+     "n": 24,
+     "us": 5.881333333333333,
+     "error": -0.05951538315706406,
+     "level": "gemv",
+     "spread": 0.016092646057770853
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 4>": {
+     "n": 48,
+     "us": 2.527666666666668,
+     "error": -0.008176183568508133,
+     "level": "kernel",
+     "spread": 0.015457292032664618
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 24,
+     "us": 31.799312499999996,
+     "error": -0.05555020431831037,
+     "level": "gemv",
+     "spread": 0.00911888061639511
+    },
+    "silu_mul_quant_kernel<false>": {
+     "n": 24,
+     "us": 2.3213333333333326,
+     "error": 0.07253630918191556,
+     "level": "kernel",
+     "spread": 0.01882107910294032
+    },
+    "qgemv2_pf_kernel<4, 2> down": {
+     "n": 24,
+     "us": 16.759333333333334,
+     "error": 0.034578929958293037,
+     "level": "gemv",
+     "spread": 0.011488897552253586
+    },
+    "qgemv2_kernel<8, 1, 2, false> embed": {
+     "n": 1,
+     "us": 760.751,
+     "error": 0.010711202126280739,
+     "level": "gemv",
+     "spread": 0.0013020369818267056
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.112,
+     "error": -0.0022970008630609495,
+     "level": "kernel",
+     "spread": 0.009055610058342644
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.952,
+     "error": -0.013412816691505292,
+     "level": "kernel",
+     "spread": 0.025434629037633646
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8432895491494588,
+     183.36063779688146,
+     26.336388645920387,
+     0.3217681987441784
+    ],
+    "gap": 0.3256061543471182
+   }
+  },
+  "q42a/0.5b_d3_128": {
+   "token_us": 2778.2039999999997,
+   "token_pred_us": 2534.1885967133207,
+   "unpredicted_us": 192.064,
+   "token_error": -0.02008839555734765,
+   "coverage": 0.9308675676804151,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 3.616,
+     "error": -0.063555913113435,
+     "level": "kernel",
+     "spread": 0.02425699541239365
+    },
+    "rms_norm_quant_kernel<false>": {
+     "n": 1,
+     "us": 3.648,
+     "error": 0.19736842105263164,
+     "level": "kernel",
+     "spread": 0.009393398357556409
+    },
+    "qgemv2_tri_nc1_kernel<4> q+k+v": {
+     "n": 24,
+     "us": 6.418645833333333,
+     "error": -0.0265197370029272,
+     "level": "gemv",
+     "spread": 0.015083527371998341
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 24,
+     "us": 1.984,
+     "error": 0.3865749741316782,
+     "level": "kernel",
+     "spread": 0.016870550489761722
+    },
+    "qgemv2_pf_kernel<4, 3> o": {
+     "n": 24,
+     "us": 6.743312499999999,
+     "error": -0.17973495570232179,
+     "level": "gemv",
+     "spread": 0.014653787654623624
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 4>": {
+     "n": 48,
+     "us": 2.5190000000000006,
+     "error": -0.004763795156807693,
+     "level": "kernel",
+     "spread": 0.015765009370414085
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 24,
+     "us": 31.773291666666662,
+     "error": -0.05477674430091728,
+     "level": "gemv",
+     "spread": 0.00981159325237315
+    },
+    "silu_mul_quant_kernel<false>": {
+     "n": 24,
+     "us": 2.3106458333333335,
+     "error": 0.0774971437845271,
+     "level": "kernel",
+     "spread": 0.01772425408497695
+    },
+    "qgemv2_pf_kernel<4, 3> down": {
+     "n": 24,
+     "us": 17.9133125,
+     "error": -0.03206885120692471,
+     "level": "gemv",
+     "spread": 0.00994670778682287
+    },
+    "qgemv2_kernel<8, 1, 2, false> embed": {
+     "n": 1,
+     "us": 760.991,
+     "error": 0.010392445809175532,
+     "level": "gemv",
+     "spread": 0.0011326406256502019
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.112,
+     "error": -0.0022970008630609495,
+     "level": "kernel",
+     "spread": 0.008030607012739175
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.92,
+     "error": 0.003030303030302939,
+     "level": "kernel",
+     "spread": 0.02605097990270072
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8432895491494588,
+     183.36063779688146,
+     26.336388645920387,
+     0.3217681987441784
+    ],
+    "gap": 0.3256061543471182
+   }
+  },
+  "q42a/0.5b_v0_128": {
+   "token_us": 2818.7635,
+   "token_pred_us": 2624.0542610765733,
+   "unpredicted_us": 192.7515,
+   "token_error": -0.000745517889265912,
+   "coverage": 0.9316184206301805,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 3.6,
+     "error": -0.05939393939393911,
+     "level": "kernel",
+     "spread": 0.022528061187774076
+    },
+    "rms_norm_quant_kernel<false>": {
+     "n": 1,
+     "us": 3.616,
+     "error": 0.2079646017699115,
+     "level": "kernel",
+     "spread": 0.024268230842210723
+    },
+    "qgemv2_pair_kernel<4, 1, 1, false> q+k": {
+     "n": 24,
+     "us": 6.072,
+     "error": -0.029117648009187258,
+     "level": "gemv",
+     "spread": 0.015656727620207405
+    },
+    "qgemv2_kernel<4, 1, 1, false> v": {
+     "n": 24,
+     "us": 3.6686666666666663,
+     "error": 0.028172974764287817,
+     "level": "gemv",
+     "spread": 0.01684930436046938
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 24,
+     "us": 2.017979166666667,
+     "error": 0.3632275268834124,
+     "level": "kernel",
+     "spread": 0.017368280565085076
+    },
+    "qgemv2_kernel<4, 1, 1, false> o": {
+     "n": 24,
+     "us": 5.182666666666667,
+     "error": 0.06726978258147431,
+     "level": "gemv",
+     "spread": 0.02066111869209885
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 4>": {
+     "n": 48,
+     "us": 2.5353229166666678,
+     "error": -0.011171325151710265,
+     "level": "kernel",
+     "spread": 0.015520170516019477
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 24,
+     "us": 31.687270833333333,
+     "error": -0.05221076465032071,
+     "level": "gemv",
+     "spread": 0.009659858118443913
+    },
+    "silu_mul_quant_kernel<false>": {
+     "n": 24,
+     "us": 2.3459999999999996,
+     "error": 0.06125928632322508,
+     "level": "kernel",
+     "spread": 0.018363933395700055
+    },
+    "qgemv2_kernel<4, 1, 1, false> down": {
+     "n": 24,
+     "us": 17.633312500000002,
+     "error": -0.01669903786855964,
+     "level": "gemv",
+     "spread": 0.013528515237756226
+    },
+    "qgemv2_kernel<8, 1, 2, false> embed": {
+     "n": 1,
+     "us": 760.943,
+     "error": 0.010456180986972985,
+     "level": "gemv",
+     "spread": 0.0009017494670898279
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.112,
+     "error": -0.0022970008630609495,
+     "level": "kernel",
+     "spread": 0.008004099228496969
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.952,
+     "error": -0.013412816691505292,
+     "level": "kernel",
+     "spread": 0.027259754442530853
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8432895491494588,
+     183.36063779688146,
+     26.336388645920387,
+     0.3217681987441784
+    ],
+    "gap": 0.3256061543471182
+   }
+  },
+  "q42a/0.5b_v2_128": {
+   "token_us": 2827.451,
+   "token_pred_us": 2624.0542610765733,
+   "unpredicted_us": 211.423,
+   "token_error": 0.0030681097742735197,
+   "coverage": 0.9252248756919218,
+   "classes": {
+    "embed_w8_kernel": {
+     "n": 1,
+     "us": 3.632,
+     "error": -0.0676812174609529,
+     "level": "kernel",
+     "spread": 0.02289640988347936
+    },
+    "rms_norm_quant_kernel<false>": {
+     "n": 1,
+     "us": 3.648,
+     "error": 0.19736842105263164,
+     "level": "kernel",
+     "spread": 0.007312957959765414
+    },
+    "qgemv2_pair_kernel<4, 1, 1, false> q+k": {
+     "n": 24,
+     "us": 6.097999999999999,
+     "error": -0.033257192310886086,
+     "level": "gemv",
+     "spread": 0.01610963267617302
+    },
+    "qgemv2_pf_kernel<4, 2> v": {
+     "n": 24,
+     "us": 3.396666666666667,
+     "error": 0.11050753290046611,
+     "level": "gemv",
+     "spread": 0.01664755220067088
+    },
+    "rope_kv_kv1_kernel": {
+     "n": 24,
+     "us": 2.0173333333333328,
+     "error": 0.36366395340907975,
+     "level": "kernel",
+     "spread": 0.017669879721267077
+    },
+    "qgemv2_pf_kernel<4, 2> o": {
+     "n": 24,
+     "us": 5.862666666666667,
+     "error": -0.05652089040386854,
+     "level": "gemv",
+     "spread": 0.016538589364428313
+    },
+    "add_rms_norm_quant_ilv_kernel<false, 4>": {
+     "n": 48,
+     "us": 2.5370000000000013,
+     "error": -0.011824990145841263,
+     "level": "kernel",
+     "spread": 0.0143737396661315
+    },
+    "qgemv2_pair_kernel<4, 1, 2, false> gate+up": {
+     "n": 24,
+     "us": 31.711958333333325,
+     "error": -0.05294861081238167,
+     "level": "gemv",
+     "spread": 0.00933959678543651
+    },
+    "silu_mul_quant_kernel<false>": {
+     "n": 24,
+     "us": 2.340666666666666,
+     "error": 0.06367742197990012,
+     "level": "kernel",
+     "spread": 0.018420049288057128
+    },
+    "qgemv2_pf_kernel<4, 2> down": {
+     "n": 24,
+     "us": 16.753937499999996,
+     "error": 0.034912130167273236,
+     "level": "gemv",
+     "spread": 0.011539396045437127
+    },
+    "qgemv2_kernel<8, 1, 2, false> embed": {
+     "n": 1,
+     "us": 760.9739999999999,
+     "error": 0.010415017765088352,
+     "level": "gemv",
+     "spread": 0.0008579794989541006
+    },
+    "argmax_partial_kernel": {
+     "n": 1,
+     "us": 10.112,
+     "error": -0.0022970008630609495,
+     "level": "kernel",
+     "spread": 0.008641057488722972
+    },
+    "argmax_final_kernel": {
+     "n": 1,
+     "us": 1.952,
+     "error": -0.013412816691505292,
+     "level": "kernel",
+     "spread": 0.02520674811164507
+    }
+   },
+   "constants": {
+    "gemv": [
+     2.8432895491494588,
+     183.36063779688146,
+     26.336388645920387,
+     0.3217681987441784
+    ],
+    "gap": 0.3256061543471182
+   }
+  }
+ }
+}

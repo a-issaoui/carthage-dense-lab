@@ -14,15 +14,21 @@ compare in allocation units: CUPTI reports the argmax kernels at 16 where ptxas 
 (N5 E75: every other kernel, graph node or eager, matches exactly; the two are the only ones below 16), and occupancy
 depends only on the allocated count."""
 import json
-import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from launch_table import instantiation  # noqa: E402
 
 
 def base(name: str) -> str:
-    return re.sub(r"^void ", "", name).split("<")[0].split("(")[0].strip()
+    return instantiation(name).split("<")[0].strip()
+
+
+def kernel(name: str, full: bool) -> str:
+    """The instantiation when both sides carry template arguments (N5 E81's tables do), else the base name (older
+    launch tables record nsys's truncated 'k<')."""
+    return instantiation(name) if full else base(name)
 
 
 REG_UNIT = 8  # registers per thread per allocation unit: 256 per warp on cc 5.x-9.x (the CUDA occupancy calculator's
@@ -43,8 +49,9 @@ def dims(v, vector: bool):
 
 def diff(plan: dict, launches: dict) -> list[str]:
     vec = all(isinstance(x["grid"], list) for x in launches["slots"])
-    a = [(base(x["kernel"]), dims(x["grid"], vec), dims(x["block"], vec), regs(x["regs"])) for x in plan["launches"]]
-    b = [(base(x["kernel"]), dims(x["grid"], vec), dims(x["block"], vec), regs(x["regs"])) for x in launches["slots"]]
+    full = not any(instantiation(x["kernel"]).endswith("<") for x in launches["slots"])
+    a = [(kernel(x["kernel"], full), dims(x["grid"], vec), dims(x["block"], vec), regs(x["regs"])) for x in plan["launches"]]
+    b = [(kernel(x["kernel"], full), dims(x["grid"], vec), dims(x["block"], vec), regs(x["regs"])) for x in launches["slots"]]
     out = [f"slot {i}: plan {x} != capture {y}" for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y]  # lengths compared below
     if len(a) != len(b):
         out.append(f"plan {len(a)} launches, capture {len(b)}")
