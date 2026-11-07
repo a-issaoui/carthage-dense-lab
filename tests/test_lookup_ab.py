@@ -1,9 +1,12 @@
 """N5 E71 / E68: tools/lookup_ab.py interleaves its arms (round 0 discarded, the order reversed every other round) and
 compares them paired by prompt; tools/lookup_bench.py's per-prompt "cut" closes the token identity."""
+import argparse
 import json
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -17,8 +20,9 @@ def det(secs, draft=(4, 12, 8), plain=1):
             "verify": {"graph_verify_passes": 4, "eager_verify_passes": 0}}
 
 
-def bench(secs_by_prompt, **kw):
-    return {"configs": ["-7:0:3"], "prompts": [{"name": n, "detail": {"plain": det(s, (0, 0, 0), 14), "-7:0:3": det(s, **kw)}}
+def bench(secs_by_prompt, sha="ab12", **kw):
+    return {"configs": ["-7:0:3"], "prompts": [{"name": n, "tokens_sha": sha,
+                                                "detail": {"plain": det(s, (0, 0, 0), 14), "-7:0:3": det(s, **kw)}}
                                                for n, s in secs_by_prompt.items()]}
 
 
@@ -52,3 +56,40 @@ def test_unequal_counters_are_reported():
     base, new = [bench({"a": 1.0})], [bench({"a": 1.0}, draft=(5, 15, 8))]
     v = lookup_ab.compare(base, new, "-7:0:3")
     assert not v["counters_equal"] and v["pass_ratio"] == round(5 / 6, 5)
+
+
+def test_identical_arms_under_a_linear_drift_read_one(tmp_path, monkeypatch):
+    """Codex r1 #1: every call 1 s slower than the last; an even round count gives each arm the same mean slot."""
+    clock = iter(range(1, 100))
+
+    def run(cmd, env, **_):
+        Path(cmd[4]).write_text(json.dumps(bench({"a": float(next(clock))})))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    monkeypatch.setattr(lookup_ab.subprocess, "run", run)
+    assert lookup_ab.main(["m", "p.json", str(tmp_path), "--arm", "x:", "--arm", "y:K=1", "--config=-7:0:3"]) == 0
+    assert json.loads((tmp_path / "summary.json").read_text())["compare"]["y"]["-7:0:3"]["speedup"] == 1.0
+
+
+def test_every_round_and_the_verify_counters_are_compared():
+    same = bench({"a": 1.0})
+    later = bench({"a": 1.0}, draft=(5, 15, 8))  # Codex r1 #3: a mismatch in the second round only
+    v = lookup_ab.compare([same, same], [same, later], "-7:0:3")
+    assert not v["counters_equal"] and v["pass_ratio"] == round(10 / 11, 5)  # (4 + 1) x 2 vs 5 + (5 + 1)
+    flipped = bench({"a": 1.0})
+    flipped["prompts"][0]["detail"]["-7:0:3"]["verify"] = {"graph_verify_passes": 0, "eager_verify_passes": 4}
+    assert not lookup_ab.compare([same], [flipped], "-7:0:3")["counters_equal"]  # Codex r1 #4
+
+
+def test_unequal_outputs_and_duplicate_prompts_are_refused():
+    with pytest.raises(SystemExit, match="outputs differ"):  # Codex r1 #2
+        lookup_ab.compare([bench({"a": 1.0})], [bench({"a": 0.5}, sha="ff00")], "-7:0:3")
+    dup = bench({"a": 1.0})
+    dup["prompts"] *= 2
+    with pytest.raises(SystemExit, match="duplicate"):  # Codex r1 #5
+        lookup_ab.compare([dup], [dup], "-7:0:3")
+
+
+@pytest.mark.parametrize("bad", ["/tmp/x:", "../x:", "a/b:", ".x:", "summary:", "x"])
+def test_arm_names_are_plain_file_names(bad):
+    with pytest.raises(argparse.ArgumentTypeError):  # Codex r1 #6
+        lookup_ab.arm(bad)
