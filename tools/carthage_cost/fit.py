@@ -1,11 +1,13 @@
 """Fit on some captures, predict the others. D19's milestone is one-row decode: captures with more rows per pass are
 joined (data.py) but held for D20's M > 1 stage, and reported as out of scope here, never silently dropped."""
+import json
 import statistics as st
+from pathlib import Path
 
 import numpy as np
 from scipy.optimize import minimize
 
-from carthage_cost import terms
+from carthage_cost import data, terms
 
 LEVELS = ("kernel", "regime", "base")  # the small-kernel fit's keys, most specific first
 STARTS = 3  # Nelder-Mead restarts: the start and two scaled copies (the loss has flat valleys between t0 and BW)
@@ -98,3 +100,21 @@ def validate(caps, hold="shape", form="d19kb"):
                         for k, v in classes.items()},
             "constants": {"gemv": f["gemv"], "gap": f["gap"]}}
     return report
+
+
+def predict_specs(f, specs):
+    """Each spec (a capture still to run: captures.json's fields + tokens, its plan written by plans.py) predicted by
+    the fitted model f (the CLI fits it on every one-row capture). decodeprof's median position is taken at no excluded token (data.positions: the table's E61
+    rule may drop early ones, a shift of a few positions). A launch the fit cannot predict leaves the token None, never
+    guessed: the spec's unpredicted kernels are listed instead."""
+    out = {}
+    for s in specs:
+        plan = json.loads(Path(f"{data.prefix(s)}.plan.json").read_text())
+        held = data.planned(s, plan, s["context"] + (s["tokens"] - 1) / 2)
+        pr = predict(held, f)
+        unk = sorted({l["kernel"] for l, t, _ in pr if t is None})
+        tok = None if unk else sum(t for _, t, _ in pr) + f["gap"] * len(held["launches"])
+        out[s["capture"]] = {"token_us": tok, "unpredicted": unk, "positions": held["positions"],
+                             "levels": dict(sorted({lv: sum(1 for _, t, x in pr if x == lv) for _, _, lv in pr}.items(),
+                                                   key=lambda kv: str(kv[0])))}
+    return {"form": f["form"], "constants": {"gemv": f["gemv"], "gap": f["gap"]}, "specs": out}

@@ -2,6 +2,7 @@ import argparse
 import json
 import statistics as st
 import sys
+from pathlib import Path
 
 from carthage_cost import data, fit
 
@@ -13,7 +14,19 @@ def main(argv: list[str]) -> int:
     v.add_argument("--hold", choices=("cbin", "shape"), default="shape")
     v.add_argument("--form", choices=("d19", "d19kb"), default="d19kb")
     v.add_argument("--out", help="write the report as JSON")
+    q = sub.add_parser("predict", help="captures still to run (a spec manifest whose plans exist), from every capture")
+    q.add_argument("specs", help="a manifest of specs: captures.json's fields + tokens (decodeprof --iterations)")
+    q.add_argument("--form", choices=("d19", "d19kb"), default="d19kb")
+    q.add_argument("--out", required=True, help="write the predictions as JSON")
     a = ap.parse_args(argv)
+    if a.cmd == "predict":
+        m1 = [r for r in (data.rows(c) for c in data.captures()) if r["rows_m"] == 1]
+        rep = fit.predict_specs(fit.fit(m1, a.form), data.captures(Path(a.specs)))
+        with open(a.out, "w") as f:
+            json.dump(rep, f, indent=1)
+        for name, r in rep["specs"].items():
+            print(f"{name:32s} " + (f"token {r['token_us']:8.1f} us" if r["token_us"] else f"UNPREDICTED {r['unpredicted']}"))
+        return 0 if all(r["token_us"] for r in rep["specs"].values()) else 1
     rep = fit.validate([data.rows(c) for c in data.captures()], a.hold, a.form)
     worst = 0.0
     cls = []
