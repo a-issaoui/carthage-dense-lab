@@ -1,0 +1,138 @@
+[
+ {
+  "key": "GEMV reference (PF depths forced) + dispatch kernels: failed",
+  "source": "byte_identical by construction (loads moved only; the plain loop's products and order) [design]; the SASS walk passed offline",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q42a/gpu_tests.log",
+   "re": "'failed': (\\d+)"
+  }
+ },
+ {
+  "key": "0.5B depth 0 one-row decode ms",
+  "source": "[measured] queue 41's g165 arm, 2.649 ms (the same launches: TRI-NC1 on, PF off)",
+  "predicted": 2.649,
+  "tol": 0.01,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q42a/ab_0.5b.json",
+   "key": "d0.median"
+  }
+ },
+ {
+  "key": "0.5B PF depth 1 / depth 0",
+  "source": "[calc, D19 (research/n5/results/d19_launch_model.json: t0 2.94 us, BW 183.7 GB/s, Bsm 21.4, drain 0.196)] o is already below D19's model (5.19 us vs 5.54 per launch); down 17.65 measured vs 17.08 predicted; PF can remove at most the excess plus the drain term (0.80 us per launch), <= ~33 us of 2,649",
+  "predicted": 0.99,
+  "tol": 0.01,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q42a/ab_0.5b.json",
+   "key": "d1.over_base"
+  },
+  "drill": "nsys: profiles/q42a/0.5b_d1_128's launch table (down / o per launch)"
+ },
+ {
+  "key": "0.5B PF depth 2 / depth 0",
+  "source": "[calc, D19] as depth 1: the gain is bounded by D19's excess + drain, not by the depth (a gain > 50 us would mean t0 holds latency a prefetch can hide: a D19 finding)",
+  "predicted": 0.99,
+  "tol": 0.01,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q42a/ab_0.5b.json",
+   "key": "d2.over_base"
+  },
+  "drill": "nsys: profiles/q42a/0.5b_d2_128's launch table"
+ },
+ {
+  "key": "0.5B PF depth 3 / depth 0",
+  "source": "[calc, D19] as depth 2",
+  "predicted": 0.99,
+  "tol": 0.01,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q42a/ab_0.5b.json",
+   "key": "d3.over_base"
+  }
+ },
+ {
+  "key": "0.5B down us per token at depth 2",
+  "source": "[calc, D19] between t0 + bytes / BW (390.7 us, the drain hidden) and D19's 410; plain 423.6 measured (queue 41 / 39)",
+  "predicted": 400,
+  "tol": 0.03,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q42a/table_d2.log",
+   "re": "(?m)^down\\s+\\S+\\s+28\\s+24\\s+([0-9.]+)"
+  }
+ },
+ {
+  "key": "0.5B o us per token at depth 2",
+  "source": "[calc, D19] no gain: o already runs below D19's model (124.5 measured, 133 predicted)",
+  "predicted": 124.5,
+  "tol": 0.04,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q42a/table_d2.log",
+   "re": "(?m)^o\\s+\\S+\\s+28\\s+24\\s+([0-9.]+)"
+  }
+ },
+ {
+  "key": "1.5B PF depth 1 (declined) / depth 0",
+  "source": "[calc] the residency rule declines it: o / down grid 48 need 4 blocks per SM, depth 1 (80 registers) keeps 3: the same launches",
+  "predicted": 1.0,
+  "tol": 0.005,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q42a/ab_1.5b.json",
+   "key": "d1.over_base"
+  }
+ },
+ {
+  "key": "1.5B PF depth 1 forced / depth 0",
+  "source": "[estimate] forced, o / down's 48 blocks get 3 per SM (42 resident + a 6-block second wave): slower, the rule's premise; D19 has no residency-wave term to price it",
+  "predicted": 1.01,
+  "tol": 0.01,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q42a/ab_1.5b.json",
+   "key": "d1f.over_base"
+  }
+ },
+ {
+  "key": "3B hybrid -7:0:3 held-out: depth 2 / depth 0 tok/s",
+  "source": "[calc] the draft -25 us of 2,649 (0.9%) x the draft's share of a pass (~42%) ~ +0.4%",
+  "predicted": 1.004,
+  "tol": 0.01,
+  "measure": {
+   "kind": "json_ratio",
+   "file": "research/n5/results/q42a/lookup_bench_d2.json",
+   "key": "aggregate.-7:0:3.tok_s",
+   "file2": "research/n5/results/q42a/lookup_bench_d0.json",
+   "key2": "aggregate.-7:0:3.tok_s"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "no shipped output changes (PF off by default); X-DET (E52) is the only known flake",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q42a/suite.log",
+   "field": "failed"
+  }
+ },
+ {
+  "key": "E52: racecheck errors on the whole 3B prefill",
+  "source": "[measured] 0 hazards at 24 / 48 rows (queue 41); PA2 audited (E52)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q42a/e52_race_350.log",
+   "re": "RACECHECK SUMMARY: (\\d+) hazards"
+  }
+ }
+]
