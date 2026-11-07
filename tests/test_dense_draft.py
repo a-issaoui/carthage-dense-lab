@@ -71,3 +71,30 @@ def test_draft_speculation_past_the_stored_rows(prompts, tmp_path):
             e.close()
     finally:
         os.environ.pop("CARTHAGE_ROPE_TABLE", None)
+
+
+def test_spec_detail_closes_the_token_identity(prompts):
+    """N5 E68: cdense_spec_detail's plain steps, draft decode steps and merges account for every token and drafted token:
+    tokens = 1 + sum over passes (accepted + 1) + plain steps, less at most the last pass's cut (max_new); each pass
+    drafts K = its DC1 merge (one token) + its one-row decode steps."""
+    e = native_dense.NativeDense(TARGET, max_len=2048)
+    try:
+        e.set_draft(DRAFT, 0)
+        p = prompts["code"][:900]
+        s0 = e.spec_detail()
+        n = len(gen(e, p, 64))
+        s1 = e.spec_detail()
+        assert s1["plain_steps"] - s0["plain_steps"] == n - 1 and s1["draft_decode_steps"] == s0["draft_decode_steps"]
+        k = 4
+        e.set_draft(None, k)
+        d0, s0 = e.draft_counts(), e.spec_detail()
+        n = len(gen(e, p, 96))
+        passes, drafted, accepted = (a - b for a, b in zip(e.draft_counts(), d0, strict=True))
+        s1 = e.spec_detail()
+        ds = {f: s1[f] - s0[f] for f in s1}
+        cut = 1 + accepted + passes + ds["plain_steps"] - n
+        assert 0 <= cut <= k, (n, passes, accepted, ds)
+        assert drafted == ds["draft_decode_steps"] + ds["draft_merges"] and ds["draft_merges"] > 0, (drafted, ds)
+        assert ds["draft_catchup_rows"] >= 0
+    finally:
+        e.close()

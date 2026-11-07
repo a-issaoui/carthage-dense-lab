@@ -67,6 +67,10 @@ struct Dense {
     int lookup_k = 0;              // S6: prompt-lookup drafts per pass (0 off; -K adaptive up to K, as `lookup`)
     int lookup_ngram = 3;          // S6: n-gram matched against the context
     long long l_passes = 0, l_proposed = 0, l_accepted = 0;  // S6: lookup verify passes / drafted / accepted tokens
+    // N5 E68: the pass structure the two counters above do not see (cdense_spec_detail): plain decode steps (no lookup
+    // match and K = 0), the draft's one-row decode_greedy steps (the M == 1 launches G164's PF serves), its catch-up rows
+    // (<= 16 per verify_greedy call) and its DC1 2-row merges
+    long long s_plain = 0, s_draft_decode = 0, s_draft_catchup = 0, s_draft_merges = 0;
     std::vector<int32_t> pred;     // X5 predicted output: token ids for the NEXT stream only (cdense_set_prediction)
     carthage::SampleWorkspace sample_ws;  // sampled streams: per-token sampler buffers, reused
     Dense(const char* path, int max_len) : eng(path, 1, max_len, FRESH_CHUNK, 0, expert_gpu_mb()) {}
@@ -177,7 +181,7 @@ void check_args(Dense& d, const int32_t* prompt, int n, int max_new) {
 extern "C" {
 
 // ABI version: runtime/native_dense.py refuses a library whose version differs (Codex EC1 plan #12). 2: EC1 v1 reuse.
-int cdense_abi_version() { return 11; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction; 10: X5 H03 cdense_warm; 11: G162 cdense_verify_stats
+int cdense_abi_version() { return 12; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction; 10: X5 H03 cdense_warm; 11: G162 cdense_verify_stats; 12: N5 E68 cdense_spec_detail
 
 // v0: one slot, dense models only (no expert placement knob; Codex EC1 plan #15). err: NUL-terminated, may be null.
 void* cdense_create(const char* path, int max_len, char* err, int errlen) {
@@ -306,6 +310,18 @@ int cdense_lookup_counts(void* e, long long* out) {
     const Dense& d = *(Dense*)e;
     out[0] = d.l_passes; out[1] = d.l_proposed; out[2] = d.l_accepted;
     return 0;
+}
+
+// N5 E68: the pass structure since creation: out[0] plain decode steps, out[1] the draft's one-row decode steps, out[2]
+// its catch-up rows, out[3] its DC1 merges; writes min(n, 4) values and returns 4 (a later ABI may append), -1 on a bad
+// argument. With cdense_draft_counts / cdense_lookup_counts a stream's tokens are 1 + sum over passes (accepted + 1) +
+// plain steps, less what a stop or max_new cut from its last pass.
+int cdense_spec_detail(void* e, long long* out, int n) {
+    if (!e || (n > 0 && !out) || n < 0) return -1;
+    const Dense& d = *(Dense*)e;
+    const long long s[4] = {d.s_plain, d.s_draft_decode, d.s_draft_catchup, d.s_draft_merges};
+    for (int i = 0; i < n && i < 4; ++i) out[i] = s[i];
+    return 4;
 }
 
 // N5 G162: the target engine's verifier statistics in Engine::verify_stats' order (max_verify_rows,
@@ -513,11 +529,13 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                 const int target = L - (merge ? 1 : 0);
                 while (dr.seq_len(0) < target) {  // catch-up on accepted tokens the draft has not processed (<= 16 rows a pass)
                     const int c = std::min(16, target - dr.seq_len(0));
+                    d.s_draft_catchup += c;
                     dr.verify_greedy(0, std::vector<int32_t>(fed.begin() + dr.seq_len(0), fed.begin() + dr.seq_len(0) + c));
                 }
                 std::vector<int32_t> rows{cur};
                 if (merge) rows.push_back(dr.verify_greedy(0, {fed[L - 1], cur})[1]);
                 for (int j = merge ? 1 : 0; j < K; ++j) rows.push_back(dr.decode_greedy(0, rows.back()));
+                d.s_draft_merges += merge; d.s_draft_decode += K - (merge ? 1 : 0);
                 const std::vector<int32_t> a = d.eng.verify_greedy(0, rows);
                 int acc = 0;
                 while (acc < K && rows[acc + 1] == a[acc] && !is_stop(a[acc])) ++acc;
@@ -532,6 +550,7 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                 continue;
             }
             if (spec) fed.push_back(cur);
+            d.s_plain += 1;
             if (greedy) {
                 cur = d.eng.decode_greedy(0, cur);  // = session G
             } else {
