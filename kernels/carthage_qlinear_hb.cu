@@ -9,9 +9,9 @@
 // at bit 8 b + HB t. Then ((word >> HB t) & MASK) = 4 bytes = hi of 4 consecutive k, aligned with one activation int32,
 // and the DP4A operand of those 4 k is (lo bytes) | (hi bytes << 4) = q bytes (q <= 63: a valid signed int8).
 // Per 64-k chunk the integer sum is exact (|sum| <= 64 * 127 * 63 < 2^19) and the float expression and its order are
-// those of the certified W4 kernels (these kernels are COPIES with only the weight unpack changed; the certified
-// kernels in carthage_qlinear.cu are untouched). Exactness is tested against a defined-order CPU reference
-// (native/test_hb_ref.cu).
+// those of the certified W4 kernels (the GEMV is the shared body with the HighBit codec, N5 H8; the GEMM below is still
+// a copy of qgemm2 with only the weight unpack changed, H8's next step). Exactness is tested against a defined-order
+// CPU reference (native/test_hb_ref.cu).
 // Bytes per weight with g64 scale + offset: W5 0.6875, W6 0.8125 (W4 0.5625, W8 1.031).
 #include <cstring>
 #include <cstdlib>
@@ -20,6 +20,8 @@
 #include <stdint.h>
 #include <stdexcept>
 #include <string>
+
+#include "carthage_gemv_body.cuh"  // qgemv2_body, w4_unpack (N5 H8)
 
 #define HB_QCHUNK 64
 #define HB_GEMV_KS 8
@@ -34,11 +36,6 @@ static int hb_checked_device_sms() {
     return sms;
 }
 
-__device__ __forceinline__ void hb_w4_unpack(uint32_t w, int32_t& lo, int32_t& hi) {
-    lo = (int32_t)(w & 0x0F0F0F0Fu);
-    hi = (int32_t)((w >> 4) & 0x0F0F0F0Fu);
-}
-
 // operand index i (0..15) of a 64-k chunk covers chunk-k 4i..4i+3; its hi bytes from the chunk's HW qhigh words
 template <int HB>
 __device__ __forceinline__ int32_t hb_hi(const uint32_t* h, int i) {
@@ -48,132 +45,42 @@ __device__ __forceinline__ int32_t hb_hi(const uint32_t* h, int i) {
 }
 
 // ---------------------------------------------------------------------------
-// Decode / verify GEMV (copy of carthage_qlinear.cu qgemv2_body, BITS = 4 path, + the qhigh plane)
+// Decode / verify GEMV: carthage_gemv_body.cuh's qgemv2_body (the W4 spine: BITS 4, the same loop nest, staging,
+// float expressions and reduce) with the HighBit codec (N5 H8; it was a copy with only the unpack changed). The low
+// plane is a W4 qweight, so the body loads it as W4 words; HighBit loads the chunk's HW qhigh words per column first,
+// as the copy did, ORs the high bits into the 16 operands, and has no symmetric offset default (W5 / W6 always carry
+// offsets, or 0).
 // ---------------------------------------------------------------------------
+static_assert(HB_QCHUNK == QCHUNK && HB_GEMV_KS == GEMV_KS, "the W5 / W6 GEMV runs the shared body's chunk and k-slices");
+
+template <int HB>
+struct HighBit {
+    static constexpr int K_PER_WORD = 8;
+    static constexpr bool PLANES = true;
+    static constexpr int HW = HB == 2 ? 4 : 2;  // qhigh words per chunk
+    struct Chunk { uint32_t h[HW]; };
+    __device__ static __forceinline__ void load_chunk(Chunk& st, const uint32_t* __restrict__ qh, int ch, int N, int col) {
+#pragma unroll
+        for (int j = 0; j < HW; ++j) st.h[j] = col < N ? qh[(size_t)(ch * HW + j) * N + col] : 0u;
+    }
+    __device__ static __forceinline__ void unpack(uint32_t x, int32_t* wq, int j) { w4_unpack(x, wq[2 * j], wq[2 * j + 1]); }
+    __device__ static __forceinline__ void finish(const Chunk& st, int32_t* wq) {
+#pragma unroll
+        for (int j = 0; j < 16; ++j) wq[j] |= hb_hi<HB>(st.h, j);
+    }
+    __device__ static __forceinline__ float offset(const __half* offsets, size_t i, float) {
+        return offsets ? __half2float(offsets[i]) : 0.f;
+    }
+};
+
 template <int HB, int MM, int NC, bool FULL>
 __global__ void __launch_bounds__(32 * HB_GEMV_KS) qgemv_hb_kernel(
     const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
     const uint32_t* __restrict__ qw, const uint32_t* __restrict__ qh, const __half* __restrict__ scales,
     const __half* __restrict__ offsets, const __half* __restrict__ bias, __half* __restrict__ y, int M, int N, int K,
     int group) {
-    constexpr int K_PER_WORD = 8;
-    constexpr int HW = HB == 2 ? 4 : 2;  // qhigh words per chunk
-    const int bx = blockIdx.x;
-    const int base = bx * 32 * NC + threadIdx.x;
-    const int ty = threadIdx.y;
-    const int ngroups = K / group, words_per_group = group / K_PER_WORD, chunks_per_group = group / HB_QCHUNK;
-    const int kwords = K / 4, nchunks = K / HB_QCHUNK;
-    float acc[NC][MM];
-#pragma unroll
-    for (int i = 0; i < NC; ++i)
-#pragma unroll
-        for (int m = 0; m < MM; ++m) acc[i][m] = 0.f;
-    constexpr bool STAGE = MM > 1;
-    constexpr int SM_ACT = STAGE ? HB_GEMV_KS * MM * 8 * 16 : 16, SM_F = STAGE ? HB_GEMV_KS * MM * 2 * 4 : 4;
-    constexpr int SM_RED = HB_GEMV_KS * MM * 32 * NC * 4;
-    constexpr int SM_BYTES = (SM_ACT + 2 * SM_F) > SM_RED ? (SM_ACT + 2 * SM_F) : SM_RED;
-    __shared__ __align__(16) unsigned char smem[SM_BYTES];
-    auto s_act = reinterpret_cast<int4 (*)[STAGE ? MM : 1][8]>(smem);
-    auto s_xs = reinterpret_cast<float (*)[STAGE ? MM : 1][2]>(smem + SM_ACT);
-    auto s_as = reinterpret_cast<float (*)[STAGE ? MM : 1][2]>(smem + SM_ACT + SM_F);
-    const bool stage = STAGE && chunks_per_group <= 2;
-    {
-        for (int g = ty; g < ngroups; g += HB_GEMV_KS) {
-            if (stage) {
-                __syncwarp();
-                for (int t = threadIdx.x; t < M * 4 * chunks_per_group; t += 32) {
-                    const int m = t / (4 * chunks_per_group), w = t % (4 * chunks_per_group);
-                    s_act[ty][m][w] = reinterpret_cast<const int4*>(a + (size_t)m * kwords + (size_t)g * chunks_per_group * 16)[w];
-                }
-                for (int t = threadIdx.x; t < M * chunks_per_group; t += 32) {
-                    const int m = t / chunks_per_group, c = t % chunks_per_group;
-                    s_xs[ty][m][c] = xs[(size_t)m * nchunks + g * chunks_per_group + c];
-                    s_as[ty][m][c] = (float)asum[(size_t)m * nchunks + g * chunks_per_group + c];
-                }
-                __syncwarp();
-            }
-            float sc[NC], of[NC];
-#pragma unroll
-            for (int i = 0; i < NC; ++i) {
-                const int col = base + 32 * i;
-                sc[i] = col < N ? __half2float(scales[(size_t)g * N + col]) : 0.f;
-                of[i] = (col < N && offsets) ? __half2float(offsets[(size_t)g * N + col]) : 0.f;
-            }
-            constexpr int WPC = HB_QCHUNK / K_PER_WORD;
-            for (int c = 0; c < chunks_per_group; ++c) {
-                const int w0 = g * words_per_group + c * WPC;
-                const int ch = g * chunks_per_group + c;
-                int32_t wq[NC][16];
-                uint32_t hw[NC][HW];
-#pragma unroll
-                for (int i = 0; i < NC; ++i) {
-                    const int col = base + 32 * i;
-#pragma unroll
-                    for (int j = 0; j < HW; ++j) hw[i][j] = col < N ? qh[(size_t)(ch * HW + j) * N + col] : 0u;
-                }
-#pragma unroll
-                for (int j = 0; j < WPC; ++j)
-#pragma unroll
-                    for (int i = 0; i < NC; ++i) {
-                        const int col = base + 32 * i;
-                        const uint32_t x = col < N ? qw[(size_t)(w0 + j) * N + col] : 0u;
-                        hb_w4_unpack(x, wq[i][2 * j], wq[i][2 * j + 1]);
-                    }
-#pragma unroll
-                for (int i = 0; i < NC; ++i)
-#pragma unroll
-                    for (int j = 0; j < 16; ++j) wq[i][j] |= hb_hi<HB>(hw[i], j);
-#pragma unroll
-                for (int m = 0; m < MM; ++m) {
-                    if (MM == 1 || FULL || m < M) {
-                        int4 a0, a1, a2, a3;
-                        if (MM < 8) {
-                            const int4* ap = stage ? &s_act[ty][m][c * 4]
-                                                   : reinterpret_cast<const int4*>(a + (size_t)m * kwords + (size_t)ch * 16);
-                            a0 = ap[0]; a1 = ap[1]; a2 = ap[2]; a3 = ap[3];
-                        } else if (stage) {
-                            a0 = s_act[ty][m][c * 4]; a1 = s_act[ty][m][c * 4 + 1];
-                            a2 = s_act[ty][m][c * 4 + 2]; a3 = s_act[ty][m][c * 4 + 3];
-                        } else {
-                            const int4* gp = reinterpret_cast<const int4*>(a + (size_t)m * kwords + (size_t)ch * 16);
-                            a0 = gp[0]; a1 = gp[1]; a2 = gp[2]; a3 = gp[3];
-                        }
-                        const int32_t av[16] = {a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w,
-                                                a2.x, a2.y, a2.z, a2.w, a3.x, a3.y, a3.z, a3.w};
-                        const float xsv = stage ? s_xs[ty][m][c] : xs[(size_t)m * nchunks + ch];
-                        const float as = stage ? s_as[ty][m][c] : (float)asum[(size_t)m * nchunks + ch];
-#pragma unroll
-                        for (int i = 0; i < NC; ++i) {
-                            int isum = 0;
-#pragma unroll
-                            for (int j = 0; j < 16; ++j) isum = __dp4a(av[j], wq[i][j], isum);
-                            acc[i][m] = __fmaf_rn(xsv, __fmaf_rn(sc[i], (float)isum, __fmul_rn(of[i], as)), acc[i][m]);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if (STAGE) __syncthreads();
-    auto red = reinterpret_cast<float (*)[MM][32 * NC]>(smem);
-#pragma unroll
-    for (int i = 0; i < NC; ++i)
-#pragma unroll
-        for (int m = 0; m < MM; ++m) red[ty][m][threadIdx.x + 32 * i] = acc[i][m];
-    __syncthreads();
-    if (ty == 0) {
-        for (int i = 0; i < NC; ++i) {
-            const int col = base + 32 * i;
-            if (col >= N) continue;
-            for (int m = 0; m < M; ++m) {
-                float v = 0.f;
-#pragma unroll
-                for (int t = 0; t < HB_GEMV_KS; ++t) v += red[t][m][threadIdx.x + 32 * i];
-                if (bias) v += __half2float(bias[col]);
-                y[(size_t)m * N + col] = __float2half(v);
-            }
-        }
-    }
+    qgemv2_body<4, MM, NC, FULL, HB_GEMV_KS, 0, HighBit<HB>>(a, xs, asum, qw, scales, offsets, bias, y, M, N, K, group,
+                                                              blockIdx.x, qh);
 }
 
 // ---------------------------------------------------------------------------
@@ -244,10 +151,10 @@ __global__ void __launch_bounds__(256) qgemm_hb_kernel(
             const int idx = tid + p * 256, r = idx / (BN / 4), c = (idx % (BN / 4)) * 4;
             if (idx < B_VEC) {
                 int4 lo, hi;
-                hb_w4_unpack(rb[p].x, lo.x, hi.x);
-                hb_w4_unpack(rb[p].y, lo.y, hi.y);
-                hb_w4_unpack(rb[p].z, lo.z, hi.z);
-                hb_w4_unpack(rb[p].w, lo.w, hi.w);
+                w4_unpack(rb[p].x, lo.x, hi.x);
+                w4_unpack(rb[p].y, lo.y, hi.y);
+                w4_unpack(rb[p].z, lo.z, hi.z);
+                w4_unpack(rb[p].w, lo.w, hi.w);
                 // operand rows 2r and 2r + 1 sit in qhigh word (2r) / PER at slots (2r) % PER and (2r + 1) % PER
                 const uint32_t h4[4] = {rh[p].x, rh[p].y, rh[p].z, rh[p].w};
                 int32_t hl[4], hh[4];

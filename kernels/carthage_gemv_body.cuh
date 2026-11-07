@@ -1,0 +1,250 @@
+// The quantised GEMV spine (N5 H8): the weight-word helpers and qgemv2_body, the one GEMV loop nest every decode /
+// verify GEMV symbol runs (carthage_qlinear.cu's qgemv2_* kernels; carthage_qlinear_hb.cu's W5 / W6 through its codec).
+// Moved verbatim from carthage_qlinear.cu (2026-11-07): identical SASS for every symbol (release_gate kernels).
+#pragma once
+#include <cuda_fp16.h>
+#include <stdint.h>
+
+#define QCHUNK 64  // asum granularity; group must be a multiple of this
+#define GEMV_KS 8
+
+// ---------------------------------------------------------------------------
+// Weight word -> two dp4a operands (4 x int8 each) covering 8 consecutive k (W4) / one operand (W8)
+// ---------------------------------------------------------------------------
+__device__ __forceinline__ void w4_unpack(uint32_t w, int32_t& lo, int32_t& hi) {
+    lo = (int32_t)(w & 0x0F0F0F0Fu);
+    hi = (int32_t)((w >> 4) & 0x0F0F0F0Fu);
+}
+
+// One format contract for every CUDA path: W4 without an offsets tensor is signed symmetric W4,
+// encoded as unsigned nibbles q = signed_q + 8, so w = scale * (q - 8). W8 without offsets remains
+// signed int8 with zero offset. Existing asymmetric W4 artifacts always carry offsets; the loader
+// rejects missing metadata for every other bit width. Keep this helper shared by GEMV and GEMM so
+// decode and prefill cannot silently interpret the same serialized tensor differently.
+template <int BITS>
+__device__ __forceinline__ float qweight_offset(const __half* offsets, size_t i, float scale) {
+    return offsets ? __half2float(offsets[i]) : (BITS == 4 ? -8.f * scale : 0.f);
+}
+
+// N5 H8: the body's weight codec. The body loads every chunk's weight words itself (word j of a 64-k chunk at
+// column col: qw[(w0 + j) * N + col], the W4 / W8 qweight layout, which the W5 / W6 low plane shares), so each
+// symbol keeps its load interleaving; the codec turns words into the chunk's 16 dp4a operands (unpack), may load a
+// per-column plane of its own first (load_chunk into its Chunk state, from the body's qx pointer) and combine it
+// (finish), and gives the group offset's default. Packed<BITS> is W4 / W8 (no plane: empty steps, the code as it was);
+// carthage_qlinear_hb.cu's HighBit<HB> adds the W5 / W6 high-bit plane.
+template <int BITS>
+struct Packed {
+    static_assert(BITS == 4 || BITS == 8, "Packed: W4 or W8");
+    static constexpr int K_PER_WORD = BITS == 4 ? 8 : 4;
+    static constexpr bool PLANES = false;
+    struct Chunk {};
+    __device__ static __forceinline__ void load_chunk(Chunk&, const uint32_t*, int, int, int) {}
+    __device__ static __forceinline__ void unpack(uint32_t x, int32_t* wq, int j) {
+        if (BITS == 4) w4_unpack(x, wq[2 * j], wq[2 * j + 1]);
+        else wq[j] = (int32_t)x;
+    }
+    __device__ static __forceinline__ void finish(const Chunk&, int32_t*) {}
+    __device__ static __forceinline__ float offset(const __half* offsets, size_t i, float scale) {
+        return qweight_offset<BITS>(offsets, i, scale);
+    }
+};
+
+// ---------------------------------------------------------------------------
+// The GEMV body: 32 x NC columns x KS k-slices per block (split-K over groups), shared reduce
+// ---------------------------------------------------------------------------
+// Same GEMV with 2 output columns per thread (lane and lane + 32 of a 64-column block): each row's activation /
+// scale loads serve both columns, halving the per-row load instructions. Per column, the accumulation (groups over
+// the k-slices, chunks in order, the same float expressions, the same shared reduce) is identical to qgemv_kernel.
+// Bit-identity rests on the pinned __fmaf_rn / __fmul_rn accumulation and is TESTED against a defined-order reference
+// for every instantiation the engine contains (tests/test_gemv_nc_exact.py), not on the shared source (B12).
+// FULL (step 5.2c C2): M == MM is known at compile time - the per-row guard disappears, so the scheduler can
+// interleave the rows' instructions (a full 8-row tile was 8 basic blocks). Each row's arithmetic is unchanged.
+// The body works on column block bx of one matrix: qgemv2_kernel passes blockIdx.x, qgemv2_pair_kernel (M1) the
+// block's index inside the matrix it serves.
+// PFD (N5 G164): the one-row, 32-column loop software-pipelined PFD (group, chunk) steps ahead - see the PF branch.
+template <int BITS, int MM, int NC, bool FULL, int KS = GEMV_KS, int PFD = 0, typename CODEC = Packed<BITS>>
+__device__ __forceinline__ void qgemv2_body(
+    const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
+    const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
+    const __half* __restrict__ bias, __half* __restrict__ y, int M, int N, int K, int group, int bx,
+    const uint32_t* __restrict__ qx = nullptr) {  // qx: the codec's own plane (HighBit's qhigh), else unused
+    // NC output columns per thread (lane + 32 i of a 32*NC-column block); per column the math and order are those
+    // of qgemv_kernel (bit-identical: pinned intrinsics + reference test, see above)
+    constexpr int K_PER_WORD = CODEC::K_PER_WORD;
+    const int base = bx * 32 * NC + threadIdx.x;
+    const int ty = threadIdx.y;
+    const int ngroups = K / group, words_per_group = group / K_PER_WORD, chunks_per_group = group / QCHUNK;
+    const int kwords = K / 4, nchunks = K / QCHUNK;
+    float acc[NC][MM];
+#pragma unroll
+    for (int i = 0; i < NC; ++i)
+#pragma unroll
+        for (int m = 0; m < MM; ++m) acc[i][m] = 0.f;
+    // multi-row passes: each warp stages its group's activations (all rows) in shared memory once, instead of every
+    // thread fetching them per row and chunk through the global / L1 path (Nsight: 8-row passes stalled ~60% of issue
+    // cycles on those loads). Same values, same math, same order (staging moves data only; tested via the reference). Groups <= 128 (2 chunks of 64).
+    // the staging buffers (main loop) and the reduce buffer (after it) share one shared-memory block
+    constexpr bool STAGE = MM > 1;
+    constexpr int SM_ACT = STAGE ? KS * MM * 8 * 16 : 16, SM_F = STAGE ? KS * MM * 2 * 4 : 4;
+    constexpr int SM_RED = KS * MM * 32 * NC * 4;
+    constexpr int SM_BYTES = (SM_ACT + 2 * SM_F) > SM_RED ? (SM_ACT + 2 * SM_F) : SM_RED;
+    __shared__ __align__(16) unsigned char smem[SM_BYTES];
+    auto s_act = reinterpret_cast<int4 (*)[STAGE ? MM : 1][8]>(smem);                   // [warp][row][128 bytes]
+    auto s_xs = reinterpret_cast<float (*)[STAGE ? MM : 1][2]>(smem + SM_ACT);
+    auto s_as = reinterpret_cast<float (*)[STAGE ? MM : 1][2]>(smem + SM_ACT + SM_F);
+    const bool stage = STAGE && chunks_per_group <= 2;
+    if constexpr (PFD > 0) {
+        // G164 PF v2: step i + PFD's loads are issued into a free buffer BEFORE step i's data is first used, so
+        // PFD + 1 steps of loads are in flight per warp (v1 issued step i + 1's after unpacking step i, i.e. only once
+        // step i's data had arrived: queue 41 measured it 7-12% slower). (group, chunk) advance incrementally
+        // (v1 divided per step). Lanes past N load column N - 1 (an in-bounds address, no branch): their sums are
+        // never stored. Every live column's values, products and order are the plain loop's.
+        static_assert(MM == 1 && NC == 1 && !STAGE, "PF: the one-row, 32-column instantiation only");
+        static_assert(!CODEC::PLANES, "PF: a codec without its own plane");
+        constexpr int WPC = QCHUNK / K_PER_WORD;
+        const int col = base < N ? base : N - 1;
+        const int steps = ty < ngroups ? ((ngroups - 1 - ty) / KS + 1) * chunks_per_group : 0;
+        struct Step { uint32_t w[WPC]; int4 a[4]; float sc, of, xs, as; };
+        int lg = ty, lc = 0, ld = 0;  // the next step to load; past the last one, its addresses again (cache-hot)
+        auto load = [&](Step& s) {
+            const int w0 = lg * words_per_group + lc * WPC, ch = lg * chunks_per_group + lc;
+#pragma unroll
+            for (int j = 0; j < WPC; ++j) s.w[j] = qw[(size_t)(w0 + j) * N + col];
+            s.sc = __half2float(scales[(size_t)lg * N + col]);
+            s.of = CODEC::offset(offsets, (size_t)lg * N + col, s.sc);
+            const int4* ap = reinterpret_cast<const int4*>(a + (size_t)ch * 16);
+#pragma unroll
+            for (int j = 0; j < 4; ++j) s.a[j] = ap[j];
+            s.xs = xs[ch];
+            s.as = (float)asum[ch];
+            if (++ld < steps && ++lc == chunks_per_group) { lc = 0; lg += KS; }
+        };
+        auto use = [&](const Step& s) {
+            int32_t wq[16];
+#pragma unroll
+            for (int j = 0; j < WPC; ++j) CODEC::unpack(s.w[j], wq, j);
+            const int32_t av[16] = {s.a[0].x, s.a[0].y, s.a[0].z, s.a[0].w, s.a[1].x, s.a[1].y, s.a[1].z, s.a[1].w,
+                                    s.a[2].x, s.a[2].y, s.a[2].z, s.a[2].w, s.a[3].x, s.a[3].y, s.a[3].z, s.a[3].w};
+            int isum = 0;
+#pragma unroll
+            for (int j = 0; j < 16; ++j) isum = __dp4a(av[j], wq[j], isum);
+            acc[0][0] = __fmaf_rn(s.xs, __fmaf_rn(s.sc, (float)isum, __fmul_rn(s.of, s.as)), acc[0][0]);  // plain form
+        };
+        // a ring of PFD + 1 step buffers: while a warp waits for step i, steps i + 1 .. i + PFD are in flight. The loads
+        // are unconditional and the passes rounded up to whole rings (past the last step the loads repeat its cache-hot
+        // addresses; only the use is skipped): a branch around a load let ptxas hoist the dot products above it (v2a's
+        // SASS), and a break inside the ring let it sink a buffer's loads below the break, next to their use (v2b's
+        // SASS; tests/test_gemv_pf_sass.py measures the loads in flight at every wait)
+        Step buf[PFD + 1];
+        if (steps) {
+#pragma unroll
+            for (int d = 0; d < PFD; ++d) load(buf[d]);
+            for (int i = 0; i < steps; i += PFD + 1) {
+#pragma unroll
+                for (int k = 0; k <= PFD; ++k) {
+                    load(buf[(k + PFD) % (PFD + 1)]);  // step i + k + PFD
+                    if (i + k < steps) use(buf[k]);
+                }
+            }
+        }
+    } else
+    // every lane runs the loop (the staging syncs are warp-wide; lanes past N load zeros and never store): with the
+    // old "if (base < N)" around it, a width that is not a multiple of 64 hung the warp at __syncwarp
+    {
+        for (int g = ty; g < ngroups; g += KS) {
+            if (stage) {
+                __syncwarp();
+                for (int t = threadIdx.x; t < M * 4 * chunks_per_group; t += 32) {
+                    const int m = t / (4 * chunks_per_group), w = t % (4 * chunks_per_group);
+                    s_act[ty][m][w] = reinterpret_cast<const int4*>(a + (size_t)m * kwords + (size_t)g * chunks_per_group * 16)[w];
+                }
+                for (int t = threadIdx.x; t < M * chunks_per_group; t += 32) {
+                    const int m = t / chunks_per_group, c = t % chunks_per_group;
+                    s_xs[ty][m][c] = xs[(size_t)m * nchunks + g * chunks_per_group + c];
+                    s_as[ty][m][c] = (float)asum[(size_t)m * nchunks + g * chunks_per_group + c];
+                }
+                __syncwarp();
+            }
+            float sc[NC], of[NC];
+#pragma unroll
+            for (int i = 0; i < NC; ++i) {
+                const int col = base + 32 * i;
+                sc[i] = col < N ? __half2float(scales[(size_t)g * N + col]) : 0.f;
+                of[i] = col < N ? CODEC::offset(offsets, (size_t)g * N + col, sc[i]) : 0.f;
+            }
+            constexpr int WPC = QCHUNK / K_PER_WORD;
+            for (int c = 0; c < chunks_per_group; ++c) {
+                const int w0 = g * words_per_group + c * WPC;
+                const int ch = g * chunks_per_group + c;
+                int32_t wq[NC][16];
+                typename CODEC::Chunk cst[NC];
+#pragma unroll
+                for (int i = 0; i < NC; ++i) CODEC::load_chunk(cst[i], qx, ch, N, base + 32 * i);
+#pragma unroll
+                for (int j = 0; j < WPC; ++j)
+#pragma unroll
+                    for (int i = 0; i < NC; ++i) {
+                        const int col = base + 32 * i;
+                        const uint32_t x = col < N ? qw[(size_t)(w0 + j) * N + col] : 0u;
+                        CODEC::unpack(x, wq[i], j);
+                    }
+#pragma unroll
+                for (int i = 0; i < NC; ++i) CODEC::finish(cst[i], wq[i]);
+#pragma unroll
+                for (int m = 0; m < MM; ++m) {
+                    if (MM == 1 || FULL || m < M) {
+                    // step 5.2c (O19): two explicit paths - one pointer that may be shared OR global forced
+                    // GENERIC loads (SASS: 32 LD in the 8-row build); same values, same arithmetic. MM >= 8
+                    // only: diagnostic A/B 2026-10-05 gained 2.5% at 8 rows / 6% at 16 but cost 2.6% at 4
+                    int4 a0, a1, a2, a3;
+                    if (MM < 8) {
+                        const int4* ap = stage ? &s_act[ty][m][c * 4]
+                                               : reinterpret_cast<const int4*>(a + (size_t)m * kwords + (size_t)ch * 16);
+                        a0 = ap[0]; a1 = ap[1]; a2 = ap[2]; a3 = ap[3];
+                    } else if (stage) {
+                        a0 = s_act[ty][m][c * 4]; a1 = s_act[ty][m][c * 4 + 1];
+                        a2 = s_act[ty][m][c * 4 + 2]; a3 = s_act[ty][m][c * 4 + 3];
+                    } else {
+                        const int4* gp = reinterpret_cast<const int4*>(a + (size_t)m * kwords + (size_t)ch * 16);
+                        a0 = gp[0]; a1 = gp[1]; a2 = gp[2]; a3 = gp[3];
+                    }
+                        const int32_t av[16] = {a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w,
+                                                a2.x, a2.y, a2.z, a2.w, a3.x, a3.y, a3.z, a3.w};
+                        const float xsv = stage ? s_xs[ty][m][c] : xs[(size_t)m * nchunks + ch];
+                        const float as = stage ? s_as[ty][m][c] : (float)asum[(size_t)m * nchunks + ch];
+#pragma unroll
+                        for (int i = 0; i < NC; ++i) {
+                            int isum = 0;
+#pragma unroll
+                            for (int j = 0; j < 16; ++j) isum = __dp4a(av[j], wq[i][j], isum);
+                        // contraction pinned explicitly (step 5.2b-3, gate run 3): left to the compiler, NC=1
+                        // fused sc*isum and rounded of*as while NC=2 did the opposite, so offset (GPTQ) models
+                        // differed by one rounding. This is the form every NC=2 instantiation compiled to.
+                            acc[i][m] = __fmaf_rn(xsv, __fmaf_rn(sc[i], (float)isum, __fmul_rn(of[i], as)), acc[i][m]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (STAGE) __syncthreads();  // every warp is done with the staging buffers before they become the reduce buffer
+    auto red = reinterpret_cast<float (*)[MM][32 * NC]>(smem);
+#pragma unroll
+    for (int i = 0; i < NC; ++i)
+#pragma unroll
+        for (int m = 0; m < MM; ++m) red[ty][m][threadIdx.x + 32 * i] = acc[i][m];
+    __syncthreads();
+    if (ty == 0) {
+        for (int i = 0; i < NC; ++i) {
+            const int col = base + 32 * i;
+            if (col >= N) continue;
+            for (int m = 0; m < M; ++m) {
+                float v = 0.f;
+#pragma unroll
+                for (int t = 0; t < KS; ++t) v += red[t][m][threadIdx.x + 32 * i];
+                if (bias) v += __half2float(bias[col]);
+                y[(size_t)m * N + col] = __float2half(v);
+            }
+        }
+    }
+}

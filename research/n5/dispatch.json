@@ -3708,7 +3708,7 @@
    "domain": "linear",
    "anchors": [
     {
-     "file": "kernels/carthage_qlinear.cu",
+     "file": "kernels/carthage_gemv_body.cuh",
      "text": "chunks_per_group <= 2"
     },
     {
@@ -3948,9 +3948,9 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (L.qh) { launch_qlinear_hb(...); return; }",
-   "launcher": "kernels/carthage_qlinear_hb.cu:358 launch_hb",
-   "launcher_predicate": "if (M <= HB_GEMV_MAXM) { int nc = 2; if (M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1; }  (no CARTHAGE_GEMV_NC1 knob; stage = STAGE && chunks_per_group <= 2 :79)",
-   "kernel": "qgemv_hb_kernel<HB 2|1, MM, NC, FULL>",
+   "launcher": "kernels/carthage_qlinear_hb.cu:265 launch_hb",
+   "launcher_predicate": "if (M <= HB_GEMV_MAXM) { int nc = 2; if (M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1; }  (no CARTHAGE_GEMV_NC1 knob; the body's stage = STAGE && chunks_per_group <= 2, kernels/carthage_gemv_body.cuh)",
+   "kernel": "qgemv_hb_kernel<HB 2|1, MM, NC, FULL> = qgemv2_body<4, MM, NC, FULL, 8, 0, HighBit<HB>> (N5 H8: the shared GEMV body with the HighBit codec)",
    "knob": {
     "env": null,
     "default": null
@@ -3964,7 +3964,7 @@
     "qwen2.5-1.5b": "not_taken",
     "qwen2.5-3b": "not_taken"
    },
-   "notes": "No pair / tri / fused variants for W5 / W6. No shipped default user; the 0.6B QUALITY artifact (W6 down) uses it.",
+   "notes": "No pair / tri / fused variants for W5 / W6. No shipped default user; the 0.6B QUALITY artifact (W6 down) uses it. N5 H8 (2026-11-07): no longer a copy: the shared body (kernels/carthage_gemv_body.cuh) with the HighBit codec; test_hb_ref 1,352 cases exact; the pair / tri / PF variants become a codec argument away (PF refuses a codec with a plane until measured).",
    "domain": "linear",
    "anchors": [
     {
@@ -3984,7 +3984,7 @@
      "text": "N + 63) / 64 < 2 * sms) nc = 1"
     },
     {
-     "file": "kernels/carthage_qlinear_hb.cu",
+     "file": "kernels/carthage_gemv_body.cuh",
      "text": "stage = STAGE"
     },
     {
