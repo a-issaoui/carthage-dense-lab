@@ -205,6 +205,17 @@ __global__ void add_kernel(__half* x, const __half* y, size_t n) {  // x += y, o
         x[i] = __float2half(__half2float(x[i]) + __half2float(y[i]));
 }
 
+// N5 E52 (X-DET layer trace): *out += sum_i bits(x[i]) * (2i + 1) * K mod 2^64. Integer addition is associative, so the
+// sum does not depend on the order the threads add in (deterministic); the multipliers are odd, so changing any one
+// element changes it (an odd number is invertible mod 2^64). Debug only: launched by Engine::xdet_mark.
+__global__ void xdet_hash_kernel(const __half* x, size_t n, unsigned long long* out) {
+    unsigned long long acc = 0;
+    for (size_t i = blockIdx.x * (size_t)blockDim.x + threadIdx.x; i < n; i += (size_t)gridDim.x * blockDim.x)
+        acc += (unsigned long long)__half_as_ushort(x[i]) * (2ull * i + 1ull) * 0x9E3779B97F4A7C15ull;
+    for (int o = 16; o > 0; o >>= 1) acc += __shfl_xor_sync(0xffffffff, acc, o);
+    if ((threadIdx.x & 31) == 0) atomicAdd(out, acc);
+}
+
 // argmax over each row of fp16 logits [R, V]; ties -> lowest index (torch.argmax semantics)
 __global__ void argmax_kernel(const __half* logits, int V, int32_t* out) {
     const __half* l = logits + (size_t)blockIdx.x * V;
@@ -352,6 +363,9 @@ void launch_scale(__half* x, float s, size_t n, cudaStream_t st) {
 }
 void launch_add(__half* x, const __half* y, size_t n, cudaStream_t st) {
     add_kernel<<<(unsigned)((n + 255) / 256 < 4096 ? (n + 255) / 256 : 4096), 256, 0, st>>>(x, y, n);
+}
+void launch_xdet_hash(const __half* x, size_t n, unsigned long long* out, cudaStream_t st) {
+    xdet_hash_kernel<<<(unsigned)((n + 255) / 256 < 4096 ? (n + 255) / 256 : 4096), 256, 0, st>>>(x, n, out);
 }
 // pv / pi: the caller's own scratch of 64 * ARGMAX_P entries each (per engine: concurrent engines never share it;
 // allocated once, so the launch stays safe inside CUDA graph capture)

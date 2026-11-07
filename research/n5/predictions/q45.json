@@ -1,0 +1,34 @@
+[
+ {
+  "key": "GPU area (the trace, wrapper, draft ABI 13, plans == 34 captures, dispatch kernels): failed",
+  "source": "[measured ad hoc on this build] tests/test_xdet.py 4 / 4, the wrapper 10 / 10; the rest unchanged by the trace (the path is the same)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q45/gpu_tests.log",
+   "field": "failed"
+  }
+ },
+ {
+  "key": "release gate r2 --sanitize: checks passing with none differing (PASS)",
+  "source": "[design] the production path launches nothing new: the trace is off unless xdet_begin ran (byte_identical)",
+  "bound": ">= 1",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q45/release_gate.log",
+   "re": "\"checks\": (\\d+),\\s*\"differing\": \\[\\],\\s*\"verdict\": \"PASS\""
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "byte_identical production path; E52 X-DET the only known flake (it now records its own layer trace)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q45/suite.log",
+   "field": "failed"
+  }
+ }
+]

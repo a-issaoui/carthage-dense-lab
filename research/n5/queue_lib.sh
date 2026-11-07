@@ -83,10 +83,10 @@ ql_check_models() {  # $1: model names (no .cbin); each must have a pinned hash 
   done
 }
 ql_check_build() {
-  local b o dry
+  local b o
   for b in $BINS; do o=$(python3 tools/src_stamp.py check "$b" 2>&1) || ql_refuse "$b: $o"; done
-  dry=$(make -n build/test_dt1_ref 2>&1) || ql_refuse "make -n build/test_dt1_ref failed (staleness unknown)"
-  ! grep -q "native/test_dt1_ref.cu" <<< "$dry" || ql_refuse "build/test_dt1_ref is older than its sources"
+  # N5 E82: the reference binary by its content stamp too (mtimes move on a checkout that rewrites the same content)
+  o=$(python3 tools/src_stamp.py check build/test_dt1_ref 2>&1) || ql_refuse "build/test_dt1_ref: $o"
 }
 
 ql_wait_idle() {  # $1 seconds: probe at once, sleep <= 30 s between probes, probe once more at the deadline (Codex lib r1 #1 / #5)

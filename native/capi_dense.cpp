@@ -181,7 +181,7 @@ void check_args(Dense& d, const int32_t* prompt, int n, int max_new) {
 extern "C" {
 
 // ABI version: runtime/native_dense.py refuses a library whose version differs (Codex EC1 plan #12). 2: EC1 v1 reuse.
-int cdense_abi_version() { return 12; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction; 10: X5 H03 cdense_warm; 11: G162 cdense_verify_stats; 12: N5 E68 cdense_spec_detail
+int cdense_abi_version() { return 13; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction; 10: X5 H03 cdense_warm; 11: G162 cdense_verify_stats; 12: N5 E68 cdense_spec_detail; 13: N5 E52 cdense_xdet_begin / cdense_xdet_read
 
 // v0: one slot, dense models only (no expert placement knob; Codex EC1 plan #15). err: NUL-terminated, may be null.
 void* cdense_create(const char* path, int max_len, char* err, int errlen) {
@@ -647,6 +647,44 @@ int cdense_stream_ex(void* e, const int32_t* prompt, int n, int max_new, const i
         return emitted;
     } catch (const std::exception& ex) {
         if (dp) dp->valid = false;
+        set_err(err, errlen, ex.what());
+        return -1;
+    }
+}
+
+// TEST ONLY (N5 E52, the X-DET layer trace): from now on every eager prefill pass hashes each of forward's stage points
+// on the GPU, without changing the path (Engine::xdet_begin); cap = the marks kept. 0, or -1 with err.
+int cdense_xdet_begin(void* e, int cap, char* err, int errlen) {
+    try {
+        if (!e) throw std::invalid_argument("bad arguments");
+        ((Dense*)e)->eng.xdet_begin(cap);
+        return 0;
+    } catch (const std::exception& ex) {
+        set_err(err, errlen, ex.what());
+        return -1;
+    }
+}
+
+// TEST ONLY (N5 E52): stops the trace; writes min(n, cap) marks (hashes[i], layers[i]; stage names joined by '\n' into
+// stages, NUL-terminated) and *dropped (marks past xdet_begin's cap); returns n, the marks recorded, or -1 with err.
+int cdense_xdet_read(void* e, unsigned long long* hashes, int* layers, char* stages, int stages_len, int cap,
+                     int* dropped, char* err, int errlen) {
+    try {
+        if (!e || cap < 0 || (cap > 0 && (!hashes || !layers)) || !stages || stages_len < 1 || !dropped)
+            throw std::invalid_argument("bad arguments");
+        carthage::Engine& eng = ((Dense*)e)->eng;
+        std::string names;  // sized and checked before the trace is consumed: a short buffer can retry (Codex xdet r1 #3)
+        for (size_t i = 0; i < eng.xdet_marks().size(); ++i) names += (i ? "\n" : "") + std::string(eng.xdet_marks()[i].second);
+        if (names.size() >= static_cast<size_t>(stages_len)) throw std::length_error("stages buffer too small");  // #4
+        const auto t = eng.xdet_end(dropped);
+        for (size_t i = 0; i < t.size() && i < static_cast<size_t>(cap); ++i) {
+            hashes[i] = std::get<2>(t[i]);
+            layers[i] = std::get<0>(t[i]);
+        }
+        std::copy(names.begin(), names.end(), stages);
+        stages[names.size()] = '\0';
+        return (int)t.size();
+    } catch (const std::exception& ex) {
         set_err(err, errlen, ex.what());
         return -1;
     }

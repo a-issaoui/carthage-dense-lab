@@ -824,6 +824,8 @@ Engine::~Engine() { release(); }
 void Engine::release() {
     if (hg1_flag_) *(volatile unsigned*)hg1_flag_ = hg1_seq_;  // F1: a queued wait_flag must not block the frees below
     for (auto& g : graphs_) cudaGraphExecDestroy(g.second);
+    if (xdet_dev_) cudaFree(xdet_dev_);  // N5 E52's debug trace
+    xdet_dev_ = nullptr;
     for (auto* p : kc_) cudaFree(p);
     for (auto* p : vc_) cudaFree(p);
     for (auto* p : ks_) cudaFree(p);

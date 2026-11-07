@@ -7957,10 +7957,10 @@
     "prefill",
     "decode"
    ],
-   "site": "native/engine_forward.cu (debug_half, debug_quant)",
+   "site": "native/engine_forward.cu (debug_half, debug_quant, xdet_begin, xdet_end)",
    "priority": 1,
    "engine_predicate": "the function's transfers",
-   "launcher": "native/engine_forward.cu (debug_half, debug_quant)",
+   "launcher": "native/engine_forward.cu (debug_half, debug_quant, xdet_begin, xdet_end)",
    "launcher_predicate": "none (always launches)",
    "kernel": "cudaMemcpy / cudaMemcpyAsync / cudaMemset",
    "knob": {
@@ -7977,12 +7977,55 @@
     "qwen2.5-3b": "not_taken",
     "qwen2.5-7b-bpts": "n/a"
    },
-   "notes": "CARTHAGE_STAGE_DEBUG only",
+   "notes": "CARTHAGE_STAGE_DEBUG only; and N5 E52's X-DET trace (cdense_xdet_begin / cdense_xdet_read, test only): its buffer clear and copy-back",
    "domain": "coverage",
    "anchors": [
     {
      "file": "native/engine_forward.cu",
      "text": "Engine::debug_quant"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "Engine::xdet_end"
+    }
+   ]
+  },
+  {
+   "id": "helper.xdet_hash",
+   "op": "other",
+   "phases": [
+    "prefill"
+   ],
+   "site": "native/engine_forward.cu",
+   "priority": 1,
+   "engine_predicate": "debug_half(): if (xdet_prefill_) xdet_mark(...) - only while an N5 E52 trace is on (xdet_begin), during prefill_rows' eager passes, never on a capturing stream",
+   "launcher": "native/ops.cu launch_xdet_hash",
+   "launcher_predicate": "none (always launches)",
+   "kernel": "xdet_hash_kernel",
+   "knob": {
+    "env": null,
+    "default": null
+   },
+   "fallback": null,
+   "numerics": "reference",
+   "numerics_vs": null,
+   "numerics_evidence": "reads the stage tensor only (it writes the trace buffer): the production path launches nothing new (tests/test_xdet.py: outputs byte-identical with the trace on)",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken",
+    "qwen2.5-7b-bpts": "n/a"
+   },
+   "notes": "N5 E52's X-DET layer trace (test only: the EC1 reuse forensics)",
+   "domain": "coverage",
+   "anchors": [
+    {
+     "file": "native/engine_forward.cu",
+     "text": "if (xdet_prefill_) xdet_mark(stage, layer, x, n);"
+    },
+    {
+     "file": "native/ops.cu",
+     "text": "xdet_hash_kernel"
     }
    ]
   },
