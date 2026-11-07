@@ -1,0 +1,11 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| D20: attention DRAM bytes per token, 0.5B ctx 4,096 | [calc] compulsory K + V = 2 x 2 KV heads x 4,096 x 64 x 2 B = 2.10 MB per layer x 24 = 50.3 MB; alpha_DRAM ~ 1 (D20: equal-work blocks start together); queue 43 unmeasured (E77: vprof's CARTHAGE_MAX_LEN) | 5.03e+07 | 5.112e+07 | +1.6% | OK |
+| D20: attention L2 -> L1 read sectors per token, 0.5B ctx 4,096 | [calc] per-query-head blocks re-read their KV head G = 7 times: 7 x 50.3 MB / 32 B = 11.0 M sectors; queue 43 unmeasured (E77: vprof's CARTHAGE_MAX_LEN) | 1.1e+07 | 1.101e+07 | +0.1% | OK |
+| D20: attention DRAM bytes per token, 0.5B ctx 1,024 | [calc] 2 x 2 x 1,024 x 64 x 2 B x 24 layers = 12.6 MB; queue 43 unmeasured (E77: vprof's CARTHAGE_MAX_LEN) | 1.26e+07 | 1.315e+07 | +4.4% | OK |
+| G139 toy: graph arm share (recalibrated on the toy's own body) | [measured, queue 43: same binary arm] 0.619; the D19 constants are the engine's GEMV body, not the toy's (q43 -15.2%) | 0.619 | 0.6547 | +5.8% | MODEL BUG |
+| G139 toy: grid barrier us at 1 block per SM | [measured, queue 43] 0.6176 (the 1-3 us estimate, not measured on this GPU, was -38%) | 0.6176 | 0.6825 | +10.5% | OK |
+| G139 toy: best persistent + L2 prefetch share, one barrier fewer | [calc] queue 43's 0.8378 + 1 barrier (0.69 us) of 1,205 us = +0.06%; run-to-run spread unmeasured: 2% [estimate] | 0.8383 | 0.8252 | -1.6% | OK |
+| full suite: failed | the default flip is byte_identical; ABI 12 / the plan are tested; X-DET (E52) the only known flake | 0 | 0 | +0.0% | OK |
+
+6 / 7 OK, 1 to explain (MODEL BUG or UNMEASURED)
