@@ -7,7 +7,46 @@
 
 namespace carthage {
 
+void Engine::xdet_mark(const char* stage, int layer, const __half* x, size_t n) {
+    cudaStreamCaptureStatus cs = cudaStreamCaptureStatusNone;
+    CK(cudaStreamIsCapturing(st_, &cs));
+    if (cs != cudaStreamCaptureStatusNone) return;  // a captured graph never carries a hash launch (Codex xdet r1 #1)
+    if ((int)xdet_marks_.size() >= xdet_cap_) { ++xdet_dropped_; return; }
+    launch_xdet_hash(x, n, xdet_dev_ + xdet_marks_.size(), st_);
+    xdet_marks_.emplace_back(layer, stage);
+}
+
+void Engine::xdet_begin(int cap) {
+    if (cap < 1) throw std::invalid_argument("xdet_begin: cap must be positive");
+    if (cap != xdet_cap_) {
+        if (xdet_dev_) CK(cudaFree(xdet_dev_));
+        xdet_dev_ = nullptr;
+        xdet_cap_ = 0;
+        CK(cudaMalloc(&xdet_dev_, (size_t)cap * sizeof(unsigned long long)));
+        xdet_cap_ = cap;
+    }
+    CK(cudaMemsetAsync(xdet_dev_, 0, (size_t)cap * sizeof(unsigned long long), st_));
+    xdet_marks_.clear();
+    xdet_dropped_ = 0;
+}
+
+std::vector<std::tuple<int, std::string, uint64_t>> Engine::xdet_end(int* dropped) {
+    std::vector<std::tuple<int, std::string, uint64_t>> out;
+    if (!xdet_dev_) throw std::runtime_error("xdet_end: no trace was begun");
+    std::vector<unsigned long long> h(xdet_marks_.size());
+    if (!h.empty()) CK(cudaMemcpyAsync(h.data(), xdet_dev_, h.size() * sizeof(unsigned long long), cudaMemcpyDeviceToHost, st_));
+    CK(cudaStreamSynchronize(st_));
+    for (size_t i = 0; i < h.size(); ++i) out.emplace_back(xdet_marks_[i].first, xdet_marks_[i].second, h[i]);
+    if (dropped) *dropped = xdet_dropped_;
+    CK(cudaFree(xdet_dev_));
+    xdet_dev_ = nullptr;
+    xdet_cap_ = 0;
+    xdet_marks_.clear();
+    return out;
+}
+
 void Engine::debug_half(const char* stage, int layer, const __half* x, size_t n) {
+    if (xdet_prefill_) xdet_mark(stage, layer, x, n);  // N5 E52: async, in stream order; the path is unchanged
     if (!stage_debug_) return;
     LAUNCH_CHECK();
     hg1_flush();
@@ -886,6 +925,11 @@ void Engine::prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, 
         // CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD=0 is the exact A/B escape hatch; default is the optimized path.
         const bool produce_logits = (final_chunk && final_head) || dump || stage_debug_ || quant_dump_ ||
                                     !prefill_skip_intermediate_head_;
+        struct Xdet {  // N5 E52: the trace records eager prefill passes only, and stops recording on any exit
+            bool& on;
+            ~Xdet() { on = false; }
+        } xdet{xdet_prefill_};
+        xdet_prefill_ = xdet_dev_ != nullptr;
         forward((int)n, true, produce_logits);
         lens_[slot] += n;
     }
