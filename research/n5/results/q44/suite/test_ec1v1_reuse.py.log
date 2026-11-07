@@ -1,0 +1,56 @@
+........F.........                                                       [100%]
+=================================== FAILURES ===================================
+______________________ test_conversations_36_turns[1.5b] _______________________
+
+model = (<runtime.native_dense.NativeDense object at 0x7f6daddef7a0>, Qwen2TokenizerFast(name_or_path='/home/anarchy/Dev/nvidi...51664: AddedToken("<|file_sep|>", rstrip=False, lstrip=False, single_word=False, normalized=False, special=False),
+}
+))
+
+    def test_conversations_36_turns(model):
+        """6 conversations x 6 turns of growing ChatML history (assistant turns = the fresh greedy replies): every reused
+        turn == fresh, tokens and all 65 logit vectors, for both alignments; then H03: after each turn, warm(prompt + its
+        reply tokens) and the next turn must still equal fresh while reusing at least as many rows as without warming."""
+        eng, tok = model
+        prompts = []
+        for conv in CONVS:
+            hist, row = [], []
+            for msg in conv:
+                hist.append({"role": "user", "content": msg})
+                ids = list(tok.apply_chat_template(hist, add_generation_prompt=True))
+                toks, h = fresh(eng, ids)
+                row.append((ids, toks, h))
+                reply = tok.decode([t for t in toks if t not in EOS], skip_special_tokens=True)
+                hist.append({"role": "assistant", "content": reply})
+            prompts.append(row)
+        summary = {}
+        for align in (64, 512):
+            for h03 in (False, True):
+                hits = rows = 0
+                for row in prompts:
+                    eng.set_reuse(align)
+                    prev = None
+                    for i, (ids, toks, h) in enumerate(row):
+                        k, t2, lg = eng.debug_generate(ids, STEPS)
+>                       check(eng, f"align {align} h03 {h03} turn {i} (k {k})", ids, (toks, h), t2, lg)
+
+tests/test_ec1v1_reuse.py:278: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+eng = <runtime.native_dense.NativeDense object at 0x7f6daddef7a0>
+label = 'align 512 h03 True turn 4 (k 0)'
+ids = [151644, 8948, 198, 2610, 525, 1207, ...]
+ref = ([9454, 11, 10130, 14, 18, 374, ...], '55bec2483dad733541b9549333d0fa299b61de22b86d191260742e911a2641a9')
+toks = [9454, 11, 10130, 14, 18, 374, ...]
+lg = b'\x00\xa0\x12A\x00\xa0BA\x00\xc0)A\x00\xa0\xec@\x00`\xdb@\x00 \xeb@\x00\x80\'A\x00\x80.A\x00\xe0\x01A\x00\x003A\x00\x...d6\xbf\x00\x00\xd6\xbf\x00\x00\xd6\xbf\x00\x00\xdd\xbf\x00\x00\xdd\xbf\x00\x00\xdd\xbf\x00\x00\xdd\xbf\x00\x00\xd6\xbf'
+
+    def check(eng, label, ids, ref, toks, lg):
+        h = hashlib.sha256(lg).hexdigest()
+        if (toks, h) != ref:
+            path = forensic(eng, label, ids, ref, toks, lg)
+>           pytest.fail(f"{label} differs from fresh (forensics: {path})")
+E           Failed: align 512 h03 True turn 4 (k 0) differs from fresh (forensics: /home/anarchy/Dev/nvidia/research/x5/results/forensics/ec1v1_20261107_165601.json)
+
+tests/test_ec1v1_reuse.py:116: Failed
+----------------------------- Captured stderr call -----------------------------
+hwtune: OpenMP settings were applied for ('carthage', 'qwen2.5-1.5b-m0'); carthage None runs with them (one OpenMP runtime per process)
+1 failed, 17 passed in 698.96s (0:11:38)
