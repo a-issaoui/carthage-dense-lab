@@ -134,6 +134,48 @@ def _smi_telemetry(index):
             "power_w": float(pw), "temperature_c": int(t)}
 
 
+class Sampler:
+    """N5 E61: telemetry() every period_s in a background thread while a measured process runs (`with Sampler() as s:`),
+    so a capture records the SM / memory clocks it ran at, not an idle snapshot. period_s [stated bound]: 20 ms; one
+    telemetry() round (four NVML queries) took ~9 ms here, so ~35 samples per second [measured, 2026-11-06: 7 in 0.2 s]:
+    ~6 in the shortest capture (the 0.5B's 64 tokens, ~0.18 s), more with --iterations 128."""
+
+    def __init__(self, period_s=0.02, index=0):
+        import threading
+        self.period_s, self.index, self.samples = period_s, index, []
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+
+    def _loop(self):
+        import time
+        t0 = time.monotonic()
+        while not self._stop.is_set():
+            try:
+                self.samples.append({"t_s": round(time.monotonic() - t0, 3), **telemetry(self.index)})
+            except Exception as exc:  # noqa: BLE001 - a failed sample is recorded, never fatal to the measurement
+                self.samples.append({"t_s": round(time.monotonic() - t0, 3), "error": f"{type(exc).__name__}"})
+            self._stop.wait(self.period_s)
+
+    def __enter__(self):
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self._stop.set()
+        self._thread.join(5)
+        return False
+
+    def summary(self):
+        """{field: [min, median, max]} over the samples for the clocks, power and temperature."""
+        import statistics as st
+        out = {"samples": len(self.samples), "period_s": self.period_s}
+        for f in ("clock_sm_mhz", "clock_mem_mhz", "power_w", "temperature_c"):
+            v = [s[f] for s in self.samples if f in s]
+            if v:
+                out[f] = [min(v), st.median(v), max(v)]
+        return out
+
+
 if __name__ == "__main__":
     print(json.dumps({**telemetry(), "compute_pids": compute_pids()}))
     sys.exit(0)

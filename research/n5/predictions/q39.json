@@ -1,0 +1,63 @@
+[
+ {
+  "key": "D19 / E61: 0.5b steady decode token span at context 128, a second capture",
+  "unit": "us",
+  "source": "[calc] queue 38's steady tail 2820.2 us on the same binaries (tools/launch_table.py); the per-slot repeat spread < 2%, so a second capture lands within it unless captures differ run to run",
+  "predicted": 2820.2,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q39/0.5b_def_128.launches.json",
+   "key": "span_us"
+  },
+  "drill": "tools/launch_table.py on both captures: the classes that moved"
+ },
+ {
+  "key": "D19 / E61: 1.5b steady decode token span at context 128, a second capture",
+  "unit": "us",
+  "source": "[calc] queue 38's steady tail 5840.2 us on the same binaries (tools/launch_table.py); the per-slot repeat spread < 2%, so a second capture lands within it unless captures differ run to run",
+  "predicted": 5840.2,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q39/1.5b_def_128.launches.json",
+   "key": "span_us"
+  },
+  "drill": "tools/launch_table.py on both captures: the classes that moved"
+ },
+ {
+  "key": "D19 / E61: 3b steady decode token span at context 128, a second capture",
+  "unit": "us",
+  "source": "[calc] queue 38's steady tail 11238.1 us on the same binaries (tools/launch_table.py); the per-slot repeat spread < 2%, so a second capture lands within it unless captures differ run to run",
+  "predicted": 11238.1,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "profiles/q39/3b_def_128.launches.json",
+   "key": "span_us"
+  },
+  "drill": "tools/launch_table.py on both captures: the classes that moved"
+ },
+ {
+  "key": "full suite: failed",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q39/suite.log",
+   "re": "'failed': (\\d+)"
+  }
+ },
+ {
+  "key": "full suite: error",
+  "source": "merge gate [exact]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q39/suite.log",
+   "re": "'error': (\\d+)"
+  }
+ }
+]
