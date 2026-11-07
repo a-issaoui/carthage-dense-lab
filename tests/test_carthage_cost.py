@@ -5,6 +5,9 @@ import math
 import sys
 from pathlib import Path
 
+import numpy as np
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from carthage_cost import data, fit, terms  # noqa: E402
@@ -43,6 +46,11 @@ def test_the_fit_recovers_known_constants():
     assert all(math.isclose(a, b, rel_tol=0.02) for a, b in zip(got, p, strict=True)), got
 
 
+def test_the_gemv_fit_refuses_no_launches():
+    with pytest.raises(ValueError, match="no GEMV launch"):
+        fit.fit_gemv([{"launches": [{"algo": "small"}]}], "d19kb")
+
+
 def test_small_kernels_fall_back_by_level_and_never_guess():
     cap = {"rows_m": 1, "sms": 14, "config": {"hidden": 896}, "launches": [
         {"algo": "small", "kernel": "k<1>", "regime": "k short", "base": "k", "us": 2.0},
@@ -56,14 +64,41 @@ def test_small_kernels_fall_back_by_level_and_never_guess():
     assert [(t, lv) for _, t, lv in got] == [(2.0, "kernel"), (4.0, "regime"), (3.0, "base"), (None, None)]
 
 
+def test_a_one_point_attention_key_borrows_its_kernels_slope_and_nothing_else_does():
+    """D20 (queue 46): an attention instantiation seen at one context takes its kernel's slope over the attended work and
+    fits only its fixed cost; a small kernel seen at one width keeps c = 0 (another instantiation's slope moved
+    add_rms_norm_quant_ilv 31 classes past 4%)."""
+    def cap(pos, hidden, launches):
+        return {"rows_m": 1, "sms": 14, "positions": pos, "config": {"hidden": hidden, "heads": 2, "head_dim": 4},
+                "launches": launches}
+
+    def att(kernel, us):
+        return {"algo": "attention", "kernel": kernel, "regime": "a short", "base": "a", "grid": 1, "bps": 1, "us": us}
+
+    def small(kernel, us):
+        return {"algo": "small", "kernel": kernel, "regime": "s short", "base": "s", "us": us}
+
+    # a<1> at 10 and 20 positions (n = positions x 2 x 2 x 4 = 160, 320): 1 + 0.05 n; a<2> once, at 10 (n 160): 20 us
+    caps = [cap(10, 64, [att("a<1>", 9.0), small("s<1>", 2.0)]), cap(20, 128, [att("a<1>", 17.0), small("s<2>", 6.0)]),
+            cap(10, 64, [att("a<2>", 20.0)])]
+    f = fit.fit_small(caps)
+    assert math.isclose(f[("kernel", "a<1>")][1], 0.05)  # two contexts: its own line
+    a, c = f[("kernel", "a<2>")]
+    slope = float(np.polyfit([160, 320, 160], [9.0, 17.0, 20.0], 1)[0])  # the context class's line over all three
+    assert c > 0 and math.isclose(c, slope) and math.isclose(a, 20.0 - c * 160)  # borrowed slope, its own fixed cost
+    assert f[("kernel", "s<1>")] == (2.0, 0.0) and f[("kernel", "s<2>")] == (6.0, 0.0)  # no borrowing
+    assert f[("base", "s")][1] > 0  # although the kernel level has a slope
+
+
 def test_held_out_validation_stays_inside_its_recorded_error():
     """D19's progress guard [measured, research/n5/results/carthage_cost_shape.json]: every one-row capture predicted with
-    its whole shape (all quantisation variants) left out, worst token 3.85% over the predicted part; a change that loses
-    accuracy fails here. The target (<= 1-2% per token) is FIXES D19's."""
+    its whole shape (all quantisation variants) left out, worst token 3.71% over the predicted part (45 captures, queue 46
+    in), the least coverage 0.465 (the 0.6B at 4,096: its as1 and rope_kv_norm run on no other shape, FIXES D20); a
+    change that loses accuracy fails here. The target (<= 1-2% per token) is FIXES D19's."""
     rep = fit.validate([data.rows(c) for c in data.captures()], "shape")
     errors = [r["token_error"] for r in rep["captures"].values()]
-    assert all(math.isfinite(e) and abs(e) <= 0.0386 for e in errors), errors  # a NaN fails too (Codex cc r1 #3)
-    assert all(r["coverage"] > 0.5 for r in rep["captures"].values())
+    assert all(math.isfinite(e) and abs(e) <= 0.0372 for e in errors), errors  # a NaN fails too (Codex cc r1 #3)
+    assert all(r["coverage"] >= 0.46 for r in rep["captures"].values())
     assert len(rep["out_of_scope"]) == sum(c["rows"] > 1 for c in data.captures())  # M > 1: reported, not dropped
 
 

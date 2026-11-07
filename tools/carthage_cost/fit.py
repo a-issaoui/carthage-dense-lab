@@ -20,7 +20,11 @@ def gemv_rows(caps):
 def fit_gemv(caps, form):
     f, x0 = terms.GEMV[form]
     rows = gemv_rows(caps)
-    loss = lambda p: sum(((f(x, p) - l["us"]) / l["us"]) ** 2 for l, x in rows) if min(p) > 0 else 1e9  # noqa: E731
+    if not rows:  # Codex n22 r1 #1: nothing to fit is the caller's error, not the start point returned as a fit
+        raise ValueError("fit_gemv: no GEMV launch to fit")
+    x = {k: np.array([r[k] for _, r in rows], dtype=float) for k in rows[0][1]}  # every launch priced at once
+    us = np.array([l["us"] for l, _ in rows])
+    loss = lambda p: float(np.sum(((f(x, p) - us) / us) ** 2)) if min(p) > 0 else 1e9  # noqa: E731
     runs = [minimize(loss, [v * (0.8 + 0.2 * k) for v in x0], method="Nelder-Mead",
                      options={"maxiter": 40000, "xatol": 1e-9, "fatol": 1e-13}) for k in range(STARTS)]
     return [float(v) for v in min(runs, key=lambda r: r.fun).x]
@@ -28,21 +32,27 @@ def fit_gemv(caps, form):
 
 def fit_small(caps):
     """(a, c) of t = a + c x n per instantiation; the fallbacks: the kernel in the same context class (short / long
-    rows run other code paths: O19's split parts), then the kernel; one distinct n gives c = 0."""
+    rows run other code paths: O19's split parts), then the kernel. A key with one distinct n (one context, one shape)
+    cannot separate a fixed cost from a slope: an attention key takes the slope of its first more general level that
+    has one and fits only its own fixed cost, a = mean(t - c x n) (D20, queue 46: n is the attended work, the same
+    algorithm's per element; the 1.5B at 896 held out by cbin -3.5% -> -0.2%); every other key keeps c = 0 (its n is
+    the model width, and another instantiation's slope moved add_rms_norm_quant_ilv 31 classes past 4%)."""
+    pts: dict = {}
+    up: dict = {}  # key -> its more general keys, most specific first
+    for c in caps:
+        for l in c["launches"]:
+            if l["algo"] != "gemv":
+                keys = [(level, l[level]) for level in LEVELS]
+                for i, k in enumerate(keys):
+                    pts.setdefault(k, []).append((terms.size(l, c), l["us"]))
+                    up.setdefault(k, keys[i + 1:] if l["algo"] == "attention" else [])
+    slope = {k: float(np.polyfit([x for x, _ in v], [y for _, y in v], 1)[0]) for k, v in pts.items()
+             if len({x for x, _ in v}) >= 2}
     out = {}
-    for level in LEVELS:
-        pts: dict = {}
-        for c in caps:
-            for l in c["launches"]:
-                if l["algo"] != "gemv":
-                    pts.setdefault(l[level], []).append((terms.size(l, c), l["us"]))
-        for k, v in pts.items():
-            xs = [x for x, _ in v]
-            if len(set(xs)) >= 2:
-                c1, c0 = np.polyfit(xs, [y for _, y in v], 1)
-            else:
-                c1, c0 = 0.0, st.mean(y for _, y in v)
-            out[(level, k)] = (float(c0), float(c1))
+    for k, v in pts.items():
+        c1 = slope.get(k, next((slope[g] for g in up[k] if g in slope), 0.0))
+        out[k] = (float(st.mean(y - c1 * x for x, y in v)) if k not in slope else
+                  float(np.polyfit([x for x, _ in v], [y for _, y in v], 1)[1]), c1)
     return out
 
 
