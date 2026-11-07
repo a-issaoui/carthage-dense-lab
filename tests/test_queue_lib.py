@@ -141,3 +141,9 @@ def test_a_step_keeps_its_own_rc_beside_the_sticky_one(tmp_path):
     rc, out = run(f'R="{tmp_path}"; step a a.log false; echo "after a: $st $ql_rc"; step b b.log true; '
                   'echo "after b: $st $ql_rc"', ROOT, tmp_path / "q.log")
     assert rc == 0 and "after a: 1 1" in out and "after b: 1 0" in out
+
+
+def test_models_need_their_directory(tmp_path):
+    """N5 E83: without M the model check names the missing directory, not a hash mismatch."""
+    rc, out = run('unset M; ql_check_models "qwen2.5-0.5b-rtn-w4g64"', tmp_path, tmp_path / "q.log")
+    assert rc == 1 and "M (the models directory) is not set" in out and "PASSED" not in out
