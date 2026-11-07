@@ -1,8 +1,10 @@
-# shellcheck shell=bash disable=SC2034  # L and st are read by the sourcing queue
+# shellcheck shell=bash disable=SC2034  # L, st and ql_rc are read by the sourcing queue
 # N5 E43 / E44: the shared queue library. A queue sets R (its results dir, created by the queue) and LOG, then sources
 # this file: `. research/n5/queue_lib.sh`. It replaces the inline copies queues 19-24b carried (H: one implementation).
 #   stamp NAME                 one queue-log line: commit, tracked changes, load average, binary hashes (N5 G40)
 #   step NAME LOGFILE CMD...   stamp, run CMD into $R/LOGFILE, log its rc and last line; a failure sets st=1
+#                              (sticky: the queue's rc); ql_rc = this step's own rc, which a correctness gate reads
+#                              (N5 E78: queue 43's failed D20 drill stopped it at the release gate, which had passed)
 #   T STEP [--default S]       the step's timeout (tools/step_timeout.py, E29)
 #   bench CMD...               run CMD and print its JSON output path (E36); wraps the lock, never the reverse (E38)
 #   idle                       wait up to 10 min for no compute process on the GPU (G153); 1 if busy or the probe fails
@@ -19,7 +21,7 @@
 #                              compute process holds the GPU (G39, waiting up to --wait-s, default 2 h).
 # Every check writes its refusal to $LOG and exits; nothing here starts a GPU process.
 
-L="python3 tools/measuring_lock.py run --"; st=0
+L="python3 tools/measuring_lock.py run --"; st=0; ql_rc=0
 BINS="build/carthage-native build/libcarthage_dense.so build/libcarthage_bpts.so build/carthage-server build/carthage-bpts"
 QL_MODELS=research/n5/models.sha256
 QL_DEFAULT_LOCKDIR="$HOME/.cache/carthage/measuring"
@@ -40,7 +42,7 @@ settle() {  # the 1-minute average decays e-fold per minute: 9 -> 1 in ~2.2 min,
 }
 
 stamp() { echo "== $(date '+%F %T') $1 | git $(git rev-parse --short HEAD) $(git status --porcelain --untracked-files=no | wc -l) tracked changes | load $(cut -d' ' -f1-3 /proc/loadavg) | $(sha256sum build/carthage-native build/libcarthage_dense.so build/libcarthage_bpts.so build/carthage-server build/test_dt1_ref | awk '{printf "%s=%s ", $2, substr($1,1,12)}')" >> "$LOG"; }
-step() { local name=$1 log=$2; shift 2; stamp "$name"; "$@" > "$R/$log" 2>&1; local r=$?; [ $r -eq 0 ] || st=1; echo "   rc=$r $(grep -v '^POWER' "$R/$log" | tail -1 | cut -c1-200)" >> "$LOG"; }
+step() { local name=$1 log=$2; shift 2; stamp "$name"; "$@" > "$R/$log" 2>&1; local r=$?; ql_rc=$r; [ $r -eq 0 ] || st=1; echo "   rc=$r $(grep -v '^POWER' "$R/$log" | tail -1 | cut -c1-200)" >> "$LOG"; }
 T() { python3 tools/step_timeout.py "$@" 2>> "$R/timeouts.log" || echo none; }  # "none": timeout refuses (rc 125)
 bench() { "$@"; local r=$?; echo "-> ${*: -1}"; return $r; }
 

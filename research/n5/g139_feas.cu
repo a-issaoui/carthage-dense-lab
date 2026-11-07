@@ -86,7 +86,8 @@ __global__ void __launch_bounds__(32 * KS) chain_kernel(const Stage* st, int n, 
     for (int i = 0; i < n; ++i) {
         const Stage s = st[i];
         for (int t = blockIdx.x; t * 32 < s.N; t += gridDim.x) tile(s, t, red);
-        if (pf_lines && i + 1 < n) prefetch_next(st[i + 1], pf_lines);
+        if (i + 1 == n) break;  // no barrier after the last stage: nothing consumes it (Codex r3 #2)
+        if (pf_lines) prefetch_next(st[i + 1], pf_lines);
         grid.sync();
     }
 }

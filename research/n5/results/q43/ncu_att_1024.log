@@ -1,0 +1,11 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1800 python3 tools/profile_decode.py /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-0.5b-rtn-w4g64.cbin --tool ncu --mode vprof --rows 1 --context 1024 --iterations 1 --kernel regex:decode_atten)
++ ncu --force-overwrite --profile-from-start off --graph-profiling node --replay-mode kernel --set basic --import-source yes --export /home/anarchy/Dev/nvidia/profiles/q43/ncu_att_1024 --kernel-name-base demangled --kernel-name regex:decode_attention --launch-count 24 --metrics gpu__time_duration.sum,dram__bytes_read.sum,lts__t_sectors_srcunit_tex_op_read.sum,launch__grid_size /home/anarchy/Dev/nvidia/build/carthage-native vprof /opt/carthage/nvidia/models/cbin/qwen2.5-0.5b-rtn-w4g64.cbin 1 1 same 1024
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/tools/profile_decode.py", line 188, in <module>
+    main()
+  File "/home/anarchy/Dev/nvidia/tools/profile_decode.py", line 148, in main
+    returncode = run(command, stdout=log, env=target_env)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/anarchy/Dev/nvidia/tools/profile_decode.py", line 52, in run
+    raise subprocess.CalledProcessError(proc.returncode, command)
+subprocess.CalledProcessError: Command '['ncu', '--force-overwrite', '--profile-from-start', 'off', '--graph-profiling', 'node', '--replay-mode', 'kernel', '--set', 'basic', '--import-source', 'yes', '--export', '/home/anarchy/Dev/nvidia/profiles/q43/ncu_att_1024', '--kernel-name-base', 'demangled', '--kernel-name', 'regex:decode_attention', '--launch-count', '24', '--metrics', 'gpu__time_duration.sum,dram__bytes_read.sum,lts__t_sectors_srcunit_tex_op_read.sum,launch__grid_size', '/home/anarchy/Dev/nvidia/build/carthage-native', 'vprof', '/opt/carthage/nvidia/models/cbin/qwen2.5-0.5b-rtn-w4g64.cbin', '1', '1', 'same', '1024']' returned non-zero exit status 1.
