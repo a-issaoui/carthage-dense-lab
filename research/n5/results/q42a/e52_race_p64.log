@@ -1,0 +1,5 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 7200 compute-sanitizer --tool=racecheck --error-exitcode=99 python3 research/n5/e52_case.py research/x5/results/forensics/ec1v1_20261106_225319.json /home/anarchy/Dev/nvidia/models/cbin/qwen2.)
+========= COMPUTE-SANITIZER
+hwtune: carthage qwen2.5-3b-m0: L0 {'OMP_NUM_THREADS': '10', 'OMP_WAIT_POLICY': 'ACTIVE'} (no tuning entry for carthage (model qwen2.5-3b-m0) matching the current keys {'profile_key': '53bf983e51b40656734901bb7f2ccc414cd84b41ea1f9167f82e86c445d208f1', 'stage': 'moe-cpu-experts', 'kernel_digest': '290b471455650c6c', 'compiler': 'GCC: (GNU) 14.3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})
+{"record": "research/x5/results/forensics/ec1v1_20261106_225319.json", "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin", "prompt_tokens": 64, "n": 1, "steps": 0, "mismatches": 0, "secs": 502}
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)

@@ -1,0 +1,17 @@
+Generating SQLite file /home/anarchy/Dev/nvidia/profiles/q42a/0.5b_d1_128.sqlite from /home/anarchy/Dev/nvidia/profiles/q42a/0.5b_d1_128.nsys-rep
+Processing [/home/anarchy/Dev/nvidia/profiles/q42a/0.5b_d1_128.sqlite] with [/opt/nvidia/nsight-systems/2025.6.3/host-linux-x64/reports/cuda_gpu_kern_sum.py]... 
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name
+28.9,99207059,3072,32294.0,32064.0,30688,36288,752.0,"void qgemv2_pair_kernel<(int)4, (int)1, (int)2, (bool)0>(const int *, const float *, const int *, const unsigned int *, const __half *, const __half *, const __half *, __half *, int, int, int, int, const unsigned int *, const __half *, const __half *, const __half *, __half *, int)"
+28.3,97425561,128,761137.2,760955.5,759867,766076,906.2,"void qgemv2_kernel<(int)8, (int)1, (int)2, (bool)0>(const int *, const float *, const int *, const unsigned int *, const __half *, const __half *, const __half *, __half *, int, int, int, int)"
+19.3,66287365,6144,10789.0,11904.0,4608,19072,5641.6,"void qgemv2_pf_kernel<(int)4, (int)1>(const int *, const float *, const int *, const unsigned int *, const __half *, const __half *, const __half *, __half *, int, int, int)"
+6.2,21356508,3072,6952.0,7072.0,6016,8032,438.2,"void decode_attention_kv1_kernel<(int)2, (int)4>(const __half *, const __half *, const __half *, const long *, const long *, __half *, int, int, int, float, int, float)"
+5.9,20446565,3072,6655.8,6464.0,6016,7488,381.0,"void qgemv2_tri_nc1_kernel<(int)4>(const int *, const float *, const int *, const unsigned int *, const __half *, const __half *, const __half *, __half *, int, const unsigned int *, const __half *, const __half *, const __half *, __half *, int, const unsigned int *, const __half *, const __half *, const __half *, __half *, int, int, int)"
+4.9,16736702,6144,2724.1,2560.0,2432,3232,261.7,"void add_rms_norm_quant_ilv_kernel<(bool)0, (int)4>(__half *, const __half *, const __half *, __half *, int *, float *, int *, int, float)"
+2.2,7657078,3072,2492.5,2336.0,2176,3008,234.1,"void silu_mul_quant_kernel<(bool)0>(const __half *, const __half *, __half *, int *, float *, int *, int)"
+1.9,6551707,3072,2132.7,2016.0,1696,2528,189.8,"rope_kv_kv1_kernel(const __half *, const __half *, const __half *, const __half *, const __half *, const long *, const long *, __half *, __half *, __half *, int, int, int, int)"
+1.6,5455806,3072,1776.0,1664.0,1568,2144,178.4,"void quantize_warp_kernel<(bool)0>(const __half *, int *, float *, int *, int)"
+0.4,1388793,128,10849.9,10176.0,9919,12416,1009.5,"argmax_partial_kernel(const __half *, int, float *, int *)"
+0.1,507195,128,3962.5,3680.0,3616,4576,393.8,"void rms_norm_quant_kernel<(bool)0>(const __half *, const __half *, __half *, int *, float *, int *, int, float)"
+0.1,489277,128,3822.5,3664.0,3424,4480,300.7,"embed_w8_kernel(const int *, const __half *, const int *, __half *, int, int, int)"
+0.1,270429,128,2112.7,1984.0,1792,2560,239.1,"argmax_final_kernel(const float *, const int *, int *)"
+

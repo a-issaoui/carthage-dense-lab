@@ -1,0 +1,16 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| GEMV reference (PF depths forced) + dispatch kernels: failed | byte_identical by construction (loads moved only; the plain loop's products and order) [design]; the SASS walk passed offline | 0 | 0 | +0.0% | OK |
+| 0.5B depth 0 one-row decode ms | [measured] queue 41's g165 arm, 2.649 ms (the same launches: TRI-NC1 on, PF off) | 2.649 | 2.645 | -0.2% | OK |
+| 0.5B PF depth 1 / depth 0 | [calc, D19 (research/n5/results/d19_launch_model.json: t0 2.94 us, BW 183.7 GB/s, Bsm 21.4, drain 0.196)] o is already below D19's model (5.19 us vs 5.54 per launch); down 17.65 measured vs 17.08 predicted; PF can remove at most the excess plus the drain term (0.80 us per launch), <= ~33 us of 2,649 | 0.99 | 0.9836 | -0.6% | OK |
+| 0.5B PF depth 2 / depth 0 | [calc, D19] as depth 1: the gain is bounded by D19's excess + drain, not by the depth (a gain > 50 us would mean t0 holds latency a prefetch can hide: a D19 finding) | 0.99 | 0.9955 | +0.6% | OK |
+| 0.5B PF depth 3 / depth 0 | [calc, D19] as depth 2 | 0.99 | 1.016 | +2.6% | MODEL BUG |
+| 0.5B down us per token at depth 2 | [calc, D19] between t0 + bytes / BW (390.7 us, the drain hidden) and D19's 410; plain 423.6 measured (queue 41 / 39) | 400 | 402.2 | +0.6% | OK |
+| 0.5B o us per token at depth 2 | [calc, D19] no gain: o already runs below D19's model (124.5 measured, 133 predicted) | 124.5 | 141.2 | +13.4% | MODEL BUG |
+| 1.5B PF depth 1 (declined) / depth 0 | [calc] the residency rule declines it: o / down grid 48 need 4 blocks per SM, depth 1 (80 registers) keeps 3: the same launches | 1 | 0.9998 | -0.0% | OK |
+| 1.5B PF depth 1 forced / depth 0 | [estimate] forced, o / down's 48 blocks get 3 per SM (42 resident + a 6-block second wave): slower, the rule's premise; D19 has no residency-wave term to price it | 1.01 | 1.016 | +0.6% | OK |
+| 3B hybrid -7:0:3 held-out: depth 2 / depth 0 tok/s | [calc] the draft -25 us of 2,649 (0.9%) x the draft's share of a pass (~42%) ~ +0.4% | 1.004 | 0.9944 | -1.0% | OK |
+| full suite: failed | no shipped output changes (PF off by default); X-DET (E52) is the only known flake | 0 | 0 | +0.0% | OK |
+| E52: racecheck errors on the whole 3B prefill | [measured] 0 hazards at 24 / 48 rows (queue 41); PA2 audited (E52) | 0 | 0 | +0.0% | OK |
+
+10 / 12 OK, 2 to explain (MODEL BUG or UNMEASURED)
