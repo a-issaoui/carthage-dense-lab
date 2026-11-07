@@ -195,7 +195,7 @@ static int run_case(std::mt19937& rng, int bits, int M, int N, int K, int G, boo
 }
 
 // TRI1 (W8 V) and TRI2 (W4 V) must reproduce the exact fp16 buffers from a separate Q/K pair plus V launch, at the
-// q / k / v shapes of Qwen3-0.6B, Qwen2.5-1.5B and Qwen2.5-3B (N5 C3: the 0.6B shape only before).
+// q / k / v shapes of Qwen3-0.6B, Qwen2.5-1.5B, Qwen2.5-3B and Qwen2.5-0.5B (N5 C3, G165).
 struct TriShape { int K, N1, N2, N3; };
 static int tri_vs_separate(std::mt19937& rng, TriShape sh) {
     constexpr int M = 1, G = 64;
@@ -235,6 +235,8 @@ static int tri_vs_separate(std::mt19937& rng, TriShape sh) {
         CK(cudaMemcpy(qr.data(), q.dy, qr.size() * 2, cudaMemcpyDeviceToHost));
         CK(cudaMemcpy(kr.data(), k.dy, kr.size() * 2, cudaMemcpyDeviceToHost));
         CK(cudaMemcpy(vr.data(), v.dy, vr.size() * 2, cudaMemcpyDeviceToHost));
+        // poison the outputs (fp16 NaN): a column the fused launch never writes cannot pass on the separate run's bytes
+        for (Mat* w : {&q, &k, &v}) CK(cudaMemset(w->dy, 0xff, (size_t)w->N * 2));
         if (!launch_qlinear_tri(4, 4, b3, da, dxs, das, q.dqw, q.dsc, q.dof, q.dbi, q.dy, N1,
                                 k.dqw, k.dsc, k.dof, k.dbi, k.dy, N2, v.dqw, v.dsc, v.dof, v.dbi, v.dy, N3,
                                 M, K, K, K, G, G, G, 0)) {
@@ -504,7 +506,9 @@ int main() {
     int cases = 0, bad_cases = 0;
     for (int bits : {4, 8})
         for (int M : {1, 2, 3, 4, 5, 8, 9, 16})
-            for (int N : {96, 1024, 2560})     // 96: not a multiple of 64; 1024: NC=1 eligible; 2560: NC=1 not eligible
+            // 96: not a multiple of 64; 896 (the 0.5B's o / down) and 1024: NC=1 (one row: PF where the occupancy allows,
+            // G164); 1519: a ragged last block; 2560: NC=1 not eligible
+            for (int N : {96, 896, 1024, 1519, 2560})
             for (int G : {64, 128, 256, 512, 1024})
                     for (int offs : {1, 0}) {
                         const int bad = run_case(rng, bits, M, N, 1024, G, offs, (M + N) % 3 == 0);
@@ -527,7 +531,9 @@ int main() {
     // TRI1 / TRI2 run only on the default GEMV=2 path (launch_qlinear_tri refuses others; the engine then launches separately)
     if (!(gv && std::atoi(gv) != 2)) {
         int tri_bad = 0;
-        for (TriShape sh : {TriShape{1024, 2048, 1024, 1024}, TriShape{1536, 1536, 256, 256}, TriShape{2048, 2048, 256, 256}})
+        // + the 0.5B (K 896, q 896, k / v 128: q / k at NC 1, G165)
+        for (TriShape sh : {TriShape{1024, 2048, 1024, 1024}, TriShape{1536, 1536, 256, 256}, TriShape{2048, 2048, 256, 256},
+                            TriShape{896, 896, 128, 128}})
             tri_bad += tri_vs_separate(rng, sh);
         if (tri_bad) return 8;
     }

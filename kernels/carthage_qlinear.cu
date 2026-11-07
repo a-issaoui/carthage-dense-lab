@@ -455,7 +455,8 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv_kernel(
 // interleave the rows' instructions (a full 8-row tile was 8 basic blocks). Each row's arithmetic is unchanged.
 // The body works on column block bx of one matrix: qgemv2_kernel passes blockIdx.x, qgemv2_pair_kernel (M1) the
 // block's index inside the matrix it serves.
-template <int BITS, int MM, int NC, bool FULL, int KS = GEMV_KS>
+// PF (N5 G164): the one-row, 32-column loop software-pipelined one (group, chunk) step ahead - see the PF branch.
+template <int BITS, int MM, int NC, bool FULL, int KS = GEMV_KS, bool PF = false>
 __device__ __forceinline__ void qgemv2_body(
     const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
     const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
@@ -485,6 +486,51 @@ __device__ __forceinline__ void qgemv2_body(
     auto s_xs = reinterpret_cast<float (*)[STAGE ? MM : 1][2]>(smem + SM_ACT);
     auto s_as = reinterpret_cast<float (*)[STAGE ? MM : 1][2]>(smem + SM_ACT + SM_F);
     const bool stage = STAGE && chunks_per_group <= 2;
+    if constexpr (PF) {
+        // G164: step i + 1's loads (weight words, scale, offset, the chunk's activations and their scale / sum) are
+        // issued before step i's dot products, so a warp keeps two steps of loads in flight. For grids of <= 2-3
+        // blocks per SM (the 0.5B's o / down: 16 warps per SM, ncu warps active 48.6%) per-warp memory-level
+        // parallelism, not bandwidth, is the limit (queue 39). Loads only move earlier: every value, product and the
+        // accumulation order are the plain loop's (byte-identical; tests/test_gemv_nc_exact.py's reference).
+        static_assert(MM == 1 && NC == 1 && !STAGE, "PF: the one-row, 32-column instantiation only");
+        constexpr int WPC = QCHUNK / K_PER_WORD;
+        const int col = base;
+        const bool live = col < N;
+        const int steps = ty < ngroups ? ((ngroups - 1 - ty) / KS + 1) * chunks_per_group : 0;
+        uint32_t wn[WPC];
+        int4 an[4];
+        float scn = 0.f, ofn = 0.f, xsn = 0.f, asn = 0.f;
+        auto load = [&](int i) {
+            const int g = ty + KS * (i / chunks_per_group), c = i % chunks_per_group;
+            const int w0 = g * words_per_group + c * WPC, ch = g * chunks_per_group + c;
+#pragma unroll
+            for (int j = 0; j < WPC; ++j) wn[j] = live ? qw[(size_t)(w0 + j) * N + col] : 0u;
+            scn = live ? __half2float(scales[(size_t)g * N + col]) : 0.f;
+            ofn = live ? qweight_offset<BITS>(offsets, (size_t)g * N + col, scn) : 0.f;
+            const int4* ap = reinterpret_cast<const int4*>(a + (size_t)ch * 16);
+#pragma unroll
+            for (int j = 0; j < 4; ++j) an[j] = ap[j];
+            xsn = xs[ch];
+            asn = (float)asum[ch];
+        };
+        if (steps) load(0);
+        for (int i = 0; i < steps; ++i) {
+            int32_t wq[16];
+#pragma unroll
+            for (int j = 0; j < WPC; ++j) {
+                if (BITS == 4) w4_unpack(wn[j], wq[2 * j], wq[2 * j + 1]);
+                else wq[j] = (int32_t)wn[j];
+            }
+            const int32_t av[16] = {an[0].x, an[0].y, an[0].z, an[0].w, an[1].x, an[1].y, an[1].z, an[1].w,
+                                    an[2].x, an[2].y, an[2].z, an[2].w, an[3].x, an[3].y, an[3].z, an[3].w};
+            const float sc = scn, of = ofn, xsv = xsn, as = asn;
+            if (i + 1 < steps) load(i + 1);
+            int isum = 0;
+#pragma unroll
+            for (int j = 0; j < 16; ++j) isum = __dp4a(av[j], wq[j], isum);
+            acc[0][0] = __fmaf_rn(xsv, __fmaf_rn(sc, (float)isum, __fmul_rn(of, as)), acc[0][0]);  // the plain loop's form
+        }
+    } else
     // every lane runs the loop (the staging syncs are warp-wide; lanes past N load zeros and never store): with the
     // old "if (base < N)" around it, a width that is not a multiple of 64 hung the warp at __syncwarp
     {
@@ -588,6 +634,30 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_kernel(
     const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
     const __half* __restrict__ bias, __half* __restrict__ y, int M, int N, int K, int group) {
     qgemv2_body<BITS, MM, NC, FULL>(a, xs, asum, qw, scales, offsets, bias, y, M, N, K, group, blockIdx.x);
+}
+
+// G164: qgemv2_kernel<BITS, 1, 1> with the PF loop; a distinct symbol, so every existing GEMV keeps its name and SASS
+template <int BITS>
+__global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_pf_kernel(
+    const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
+    const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
+    const __half* __restrict__ bias, __half* __restrict__ y, int N, int K, int group) {
+    qgemv2_body<BITS, 1, 1, false, GEMV_KS, true>(a, xs, asum, qw, scales, offsets, bias, y, 1, N, K, group, blockIdx.x);
+}
+
+// G164: the prefetching one-row NC = 1 GEMV costs registers, so it is chosen only where they cost this grid nothing:
+// the blocks each SM must hold for one wave, ceil(grid / SMs), fit as many PF blocks as the plain kernel would keep
+// resident (both from cudaOccupancyMaxActiveBlocksPerMultiprocessor on this device: no register count is assumed).
+// CARTHAGE_GEMV_PF=0 keeps the plain kernel (A/B and the reference test's second setting).
+template <int BITS>
+static bool gemv_pf_fits(int grid, int sms) {
+    static const bool on = [] { const char* e = std::getenv("CARTHAGE_GEMV_PF"); return !(e && !strcmp(e, "0")); }();
+    static const int occ[2] = {[] { int n = 0; return cudaOccupancyMaxActiveBlocksPerMultiprocessor(
+                                        &n, qgemv2_kernel<BITS, 1, 1>, 32 * GEMV_KS, 0) == cudaSuccess ? n : 0; }(),
+                               [] { int n = 0; return cudaOccupancyMaxActiveBlocksPerMultiprocessor(
+                                        &n, qgemv2_pf_kernel<BITS>, 32 * GEMV_KS, 0) == cudaSuccess ? n : 0; }()};
+    const int need = (grid + sms - 1) / sms;
+    return on && occ[0] > 0 && occ[1] > 0 && occ[1] >= std::min(need, occ[0]);  // a failed query: never PF
 }
 
 // HA1: exact one-row W4 head GEMV plus greedy argmax. qgemv2_body still writes every fp16 logit, so callers that
@@ -1220,9 +1290,11 @@ void launch_qlinear(int bits, const int32_t* a, const float* xs, const int32_t* 
         dim3 block(32, GEMV_KS), grid((N + 32 * nc - 1) / (32 * nc));
 #define QGEMV2(B, MMV, NCV) qgemv2_kernel<B, MMV, NCV><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, M, N, K, group)
 #define QGEMV2F(B, MMV, NCV) qgemv2_kernel<B, MMV, NCV, true><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, M, N, K, group)
+#define QGEMV2P(B) qgemv2_pf_kernel<B><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, N, K, group)
         if (nc == 1) {
-            if (bits == 4) { if (M == 1) QGEMV2(4, 1, 1); else QGEMV2(4, 2, 1); }
-            else           { if (M == 1) QGEMV2(8, 1, 1); else QGEMV2(8, 2, 1); }
+            if (bits == 4) { if (M == 1) { if (gemv_pf_fits<4>(grid.x, sms)) QGEMV2P(4); else QGEMV2(4, 1, 1); } else QGEMV2(4, 2, 1); }
+            else           { if (M == 1) { if (gemv_pf_fits<8>(grid.x, sms)) QGEMV2P(8); else QGEMV2(8, 1, 1); } else QGEMV2(8, 2, 1); }
+#undef QGEMV2P
         } else if (nc == 4) {  // only 4 < M <= 8 (see nc above): the MM=4 / NC=4 instantiations were unreachable and
                                // are removed (found by test_reference_covers_every_engine_instantiation)
             if (bits == 4) QGEMV2(4, 8, 4);
@@ -1387,21 +1459,34 @@ bool launch_qlinear_pair_silu_quant(int bits1, int bits2, const int32_t* a, cons
 // TRI1/TRI2: Q + K (W4, NC 2) and V (W8 or W4, NC 1) of one quantised activation in one M = 1 launch.
 // Each block runs the body of its own matrix with the same template arguments as that matrix's separate launch, so the
 // per-column math and order are unchanged (native/test_gemv_ref.cu: byte-identical to the pair + V launches).
-template <int B3>
-__global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_tri_kernel(
-    const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
-    const uint32_t* __restrict__ qw1, const __half* __restrict__ sc1, const __half* __restrict__ of1,
-    const __half* __restrict__ b1, __half* __restrict__ y1, int N1,
-    const uint32_t* __restrict__ qw2, const __half* __restrict__ sc2, const __half* __restrict__ of2,
-    const __half* __restrict__ b2, __half* __restrict__ y2, int N2,
-    const uint32_t* __restrict__ qw3, const __half* __restrict__ sc3, const __half* __restrict__ of3,
-    const __half* __restrict__ b3, __half* __restrict__ y3, int N3, int K, int group) {
-    const int nb1 = (N1 + 63) / 64, nb2 = (N2 + 63) / 64;
+// NCQK (N5 G165): q / k's columns per thread, the separate pair's NC - 1 where q + k are too narrow for 2 blocks per SM
+// at 64 columns (the 0.5B: 896 + 128), else 2.
+// the shipped symbol (q / k at NC 2) keeps its name and SASS; G165's q / k at NC 1 is its own symbol
+#define TRI_PARAMS \
+    const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum, \
+    const uint32_t* __restrict__ qw1, const __half* __restrict__ sc1, const __half* __restrict__ of1, \
+    const __half* __restrict__ b1, __half* __restrict__ y1, int N1, \
+    const uint32_t* __restrict__ qw2, const __half* __restrict__ sc2, const __half* __restrict__ of2, \
+    const __half* __restrict__ b2, __half* __restrict__ y2, int N2, \
+    const uint32_t* __restrict__ qw3, const __half* __restrict__ sc3, const __half* __restrict__ of3, \
+    const __half* __restrict__ b3, __half* __restrict__ y3, int N3, int K, int group
+#define TRI_ARGS a, xs, asum, qw1, sc1, of1, b1, y1, N1, qw2, sc2, of2, b2, y2, N2, qw3, sc3, of3, b3, y3, N3, K, group
+template <int B3, int NCQK>
+__device__ __forceinline__ void qgemv2_tri_body(TRI_PARAMS) {
+    constexpr int cb = 32 * NCQK;
+    const int nb1 = (N1 + cb - 1) / cb, nb2 = (N2 + cb - 1) / cb;
     const int bx = blockIdx.x;
-    if (bx < nb1) qgemv2_body<4, 1, 2, false>(a, xs, asum, qw1, sc1, of1, b1, y1, 1, N1, K, group, bx);
-    else if (bx < nb1 + nb2) qgemv2_body<4, 1, 2, false>(a, xs, asum, qw2, sc2, of2, b2, y2, 1, N2, K, group, bx - nb1);
+    if (bx < nb1) qgemv2_body<4, 1, NCQK, false>(a, xs, asum, qw1, sc1, of1, b1, y1, 1, N1, K, group, bx);
+    else if (bx < nb1 + nb2) qgemv2_body<4, 1, NCQK, false>(a, xs, asum, qw2, sc2, of2, b2, y2, 1, N2, K, group, bx - nb1);
     else qgemv2_body<B3, 1, 1, false>(a, xs, asum, qw3, sc3, of3, b3, y3, 1, N3, K, group, bx - nb1 - nb2);
 }
+
+template <int B3>
+__global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_tri_kernel(TRI_PARAMS) { qgemv2_tri_body<B3, 2>(TRI_ARGS); }
+template <int B3>
+__global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_tri_nc1_kernel(TRI_PARAMS) { qgemv2_tri_body<B3, 1>(TRI_ARGS); }
+#undef TRI_ARGS
+#undef TRI_PARAMS
 
 bool launch_qlinear_tri(int bits1, int bits2, int bits3, const int32_t* a, const float* xs, const int32_t* asum,
                         const uint32_t* qw1, const __half* sc1, const __half* of1, const __half* b1, __half* y1, int N1,
@@ -1410,18 +1495,23 @@ bool launch_qlinear_tri(int bits1, int bits2, int bits3, const int32_t* a, const
                         int M, int K1, int K2, int K3, int g1, int g2, int g3, cudaStream_t st) {
     static const bool on = [] { const char* e = std::getenv("CARTHAGE_TRI1"); return !(e && !strcmp(e, "0")); }();
     static const int sms = checked_device_sms();
-    // only where the separate launches are exactly pair<4, MM 1, NC 2> (q + k: >= 2 blocks per SM) and
-    // qgemv2<B3, 1, NC 1> (v: < 2 blocks per SM); CARTHAGE_TRI1=0 keeps the pair + V launches.
+    static const bool nc1_on = [] { const char* e = std::getenv("CARTHAGE_GEMV_NC1"); return !(e && !strcmp(e, "0")); }();
+    // only where the separate launches are exactly pair<4, MM 1, NC> and qgemv2<B3, 1, NC 1> (v: < 2 blocks per SM at
+    // 64 columns); NC is launch_qlinear_pair's M == 1 rule on q + k (1 below 2 blocks per SM: G165). V's own launch
+    // may run qgemv2_pf_kernel, whose bytes are the plain body's. CARTHAGE_TRI1=0 keeps the pair + V launches.
     if (!on || M != 1 || gemv_variant() != 2 || bits1 != 4 || bits2 != 4 || (bits3 != 4 && bits3 != 8) ||
         K1 != K2 || K1 != K3 || g1 != g2 || g1 != g3) return false;
-    if ((N1 + N2 + 63) / 64 < 2 * sms || (N3 + 63) / 64 >= 2 * sms) return false;
-    dim3 block(32, GEMV_KS), grid((N1 + 63) / 64 + (N2 + 63) / 64 + (N3 + 31) / 32);
-    if (bits3 == 4)
-        qgemv2_tri_kernel<4><<<grid, block, 0, st>>>(a, xs, asum, qw1, sc1, of1, b1, y1, N1, qw2, sc2, of2, b2,
-                                                     y2, N2, qw3, sc3, of3, b3, y3, N3, K1, g1);
-    else
-        qgemv2_tri_kernel<8><<<grid, block, 0, st>>>(a, xs, asum, qw1, sc1, of1, b1, y1, N1, qw2, sc2, of2, b2,
-                                                     y2, N2, qw3, sc3, of3, b3, y3, N3, K1, g1);
+    if ((N3 + 63) / 64 >= 2 * sms) return false;
+    const int ncqk = nc1_on && (N1 + N2 + 63) / 64 < 2 * sms ? 1 : 2, cb = 32 * ncqk;
+    // CARTHAGE_TRI1_NC1=0: refuse the q / k NC 1 case (the pre-G165 dispatch; A/B against master's exact launches)
+    static const bool nc1_tri = [] { const char* e = std::getenv("CARTHAGE_TRI1_NC1"); return !(e && !strcmp(e, "0")); }();
+    if (ncqk == 1 && !nc1_tri) return false;
+    dim3 block(32, GEMV_KS), grid((N1 + cb - 1) / cb + (N2 + cb - 1) / cb + (N3 + 31) / 32);
+#define TRI(KERNEL) KERNEL<<<grid, block, 0, st>>>(a, xs, asum, qw1, sc1, of1, b1, y1, N1, qw2, sc2, of2, b2, y2, N2, \
+                                                 qw3, sc3, of3, b3, y3, N3, K1, g1)
+    if (bits3 == 4) { if (ncqk == 1) TRI(qgemv2_tri_nc1_kernel<4>); else TRI(qgemv2_tri_kernel<4>); }
+    else            { if (ncqk == 1) TRI(qgemv2_tri_nc1_kernel<8>); else TRI(qgemv2_tri_kernel<8>); }
+#undef TRI
     return true;
 }
 
