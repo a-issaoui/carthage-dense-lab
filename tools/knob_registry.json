@@ -489,9 +489,9 @@
       "doc": "A20: a one-row GEMV takes NC 1 also where the PF kernel is taken on the NC 1 grid (the 3B's o / down: PF -6.1% vs NC 2); =0 restores the pre-A20 dispatch for A/B"
     },
     "CARTHAGE_LONG_MIN_POS": {
-      "class": "research",
-      "default": "1024",
-      "doc": "G168: the position from which one-row decode runs the long-context attention class (AS1 / DT1 long parts; DT1R rows switch at the same position); moves the switch for the per-model crossover A/B; reassociation (the part counts differ)"
+      "class": "production",
+      "default": "auto",
+      "doc": "G168: the position from which one-row decode runs the long-context attention class (AS1 / DT1 long parts; DT1R rows switch at the same position). Unset: measured per GPU and shape (engine_load.cu kLongMinPos: the 1.5B 1,515, the 3B 2,940 on the GTX 1650, queue 53), else 1,024; a value 1 .. 2^24 overrides it (the crossover A/B). Reassociation (the part counts differ)"
     }
   }
 }

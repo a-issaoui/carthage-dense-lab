@@ -410,6 +410,7 @@ static int decodebench(const std::string& model, int context, int tg, int reps) 
     if (context < 1 || tg < 1 || reps < 1) throw std::runtime_error("decodebench: context, tokens, reps >= 1");
     const int max_len = context + tg + 8;
     Engine eng(model, 1, max_len, 512, 0, expert_gpu_mb());
+    eng.warm_decode_graph();  // N5 G174: both one-row classes captured before timing (the warm-ups below run short only)
     const int V = eng.config().vocab;
     std::vector<int32_t> ids((size_t)context + tg);
     unsigned seed = 20261019;
@@ -457,6 +458,7 @@ static int decodeprof(const std::string& model, int context, int tg) {
     if (context < 1 || tg < 1) throw std::runtime_error("decodeprof: context and tokens >= 1");
     const int max_len = context + tg + 8;
     Engine eng(model, 1, max_len, 512, 0, expert_gpu_mb());
+    eng.warm_decode_graph();  // N5 G174: both one-row classes captured before timing (the warm-ups below run short only)
     const int V = eng.config().vocab;
     std::vector<int32_t> ids((size_t)context + tg);
     unsigned seed = 20261019;
