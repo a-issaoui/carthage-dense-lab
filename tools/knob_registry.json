@@ -471,7 +471,7 @@
     "CARTHAGE_GEMV_PF": {
       "class": "production",
       "default": "1",
-      "doc": "G164 PF v2: the one-row NC 1 GEMV's prefetch depth (0 = the plain kernel; 1-3 steps of loads in flight ahead), taken only where the PF kernel keeps the plain kernel's residency; byte-identical; default 1 (queue 42a: the 0.5B x0.984; deeper rings lose)"
+      "doc": "G164 PF v2: the one-row NC 1 GEMV's prefetch depth (0 = the plain kernel; 1-3 steps of loads in flight ahead), taken only where the PF kernel runs the grid in no more waves than the plain kernel (A20; before it: kept the plain kernel's residency); byte-identical; default 1 (queue 42a: the 0.5B x0.984; deeper rings lose)"
     },
     "CARTHAGE_GEMV_PF_FORCE": {
       "class": "test",
@@ -482,6 +482,11 @@
       "class": "production",
       "default": "1",
       "doc": "G165: the fused q / k / v launch with q / k at NC 1 below 2 blocks per SM (the 0.5B); =0 restores the pre-G165 refusal for A/B"
+    },
+    "CARTHAGE_GEMV_NC1_PF": {
+      "class": "production",
+      "default": "1",
+      "doc": "A20: a one-row GEMV takes NC 1 also where the PF kernel is taken on the NC 1 grid (the 3B's o / down: PF -6.1% vs NC 2); =0 restores the pre-A20 dispatch for A/B"
     }
   }
 }

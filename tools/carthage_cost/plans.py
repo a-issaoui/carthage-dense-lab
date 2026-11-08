@@ -35,6 +35,7 @@ def main(argv: list[str]) -> int:
     for c in captures(Path(rest[0]) if rest else CAPTURES):
         out = Path(f"{prefix(c)}.plan.json")
         if force or not out.exists():
+            out.parent.mkdir(parents=True, exist_ok=True)  # a spec manifest's captures are not run yet (E90)
             out.write_text(plan(c))
             print(f"wrote {out.relative_to(ROOT)}")
     return 0
