@@ -224,11 +224,12 @@ __global__ void __launch_bounds__(32 * H) mla2_part(const float* __restrict__ ql
 }
 
 // v2 merge: block (head, 64-dim latent chunk) -> attended latent lat[h][R] (fp32, global); then W_uv per head
+constexpr int O20_MAX_PARTS = 1024;  // [stated bound] the merge's shared part-weight array (4 KiB); the launcher refuses more
 __global__ void mla2_merge_v2(const float* __restrict__ part, const int64_t* __restrict__ pos, float* __restrict__ lat, int P) {
     const int h = blockIdx.x, j0 = blockIdx.y * 64;
     const int Pu = min(P, (int)((pos[0] + 1 + PCH - 1) / PCH));
     const float* ph = part + (size_t)h * P * (R + 2);
-    __shared__ float s_w[1024];
+    __shared__ float s_w[O20_MAX_PARTS];
     __shared__ float s_gl;
     // per part weight exp(m_p - gm) (parallel over parts)
     float gm = -INFINITY;
@@ -284,6 +285,7 @@ bool launch_mla_attention_o20(const __half* q, const __half* cosT, const __half*
     using namespace o20;
     if (M != 1 || H != o20::H || DN != o20::DN || DR != o20::DR || DV != o20::DV || R != o20::R) return false;
     const int P = (Tmax + PCH - 1) / PCH;
+    if (P > O20_MAX_PARTS) return false;  // N5 G170: mla2_merge_v2's s_w holds O20_MAX_PARTS part weights (Tmax <= 32,768)
     float* qlp = scratch;
     float* part = qlp + o20::H * RW;
     float* lat = part + (size_t)o20::H * P * (o20::R + 2);
