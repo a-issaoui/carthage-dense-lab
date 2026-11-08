@@ -1,0 +1,10 @@
+28c28
+< #include "../../kernels/carthage_gemv_body.cuh"
+---
+> #include "kernels/carthage_gemv_body.cuh"
+234c234,236
+<             CK(cudaMemset(qw, 0x37, wb));
+---
+>             { std::vector<uint32_t> h(wb / 4); uint64_t z = 0x9e3779b97f4a7c15ull * (l + 1) + n;
+>               for (auto& w : h) { z ^= z << 13; z ^= z >> 7; z ^= z << 17; w = (uint32_t)z; }
+>               CK(cudaMemcpy(qw, h.data(), wb, cudaMemcpyHostToDevice)); }
