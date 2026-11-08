@@ -283,10 +283,11 @@ def test_queue_logs_and_reports_do_not_make_a_check_dirty():
 def test_outputs_gate_the_shipped_qwen25_path_across_1024(tmp_path, monkeypatch):
     """N5 G152: besides the 0.6B and the golden model, every check run covers the shipped Qwen2.5-1.5B / 3B default:
     one-row tfscore from 960 to 1,100 (both sides of O19_MIN_POS 1,024), llscore rows below and from 1,024, detcheck."""
-    calls = []
+    calls, envs = [], []
 
     def fake(argv, env=None, input=None, **k):
         calls.append((argv, input))
+        envs.append(env or {})
         for a in argv[2:]:  # the output files a check reads back
             if Path(a).suffix in (".bin", ".gen", ".join", ".ll", ".gll", ".gdg", ".txt") and str(tmp_path) in a:
                 Path(a).touch()
@@ -302,6 +303,13 @@ def test_outputs_gate_the_shipped_qwen25_path_across_1024(tmp_path, monkeypatch)
     rows = (tmp_path / "shipped_rows.txt").read_text().splitlines()
     assert [len(r.split(" | ")[0].split()) for r in rows] == [516, 1020]
     assert all(len(r.split(" | ")[1].split()) == 8 for r in rows)
+    # N5 E86: the 0.6B quality artifact's W6 path, decode and prefill, by default and under its quality env
+    assert {f"q06_w6/{c}/{k}" for c in ("default", "quality") for k in ("detgen", "llscore")} <= set(res)
+    w6 = [(a, e) for (a, _), e in zip(calls, envs, strict=True) if str(rg.QUALITY_MODEL) in a]
+    assert len(w6) == 4 and "CARTHAGE_D_RESFUSE" not in rg.QUALITY and rg.QUALITY_MODEL.name.endswith("-down6.cbin")
+    # the quality rows run under the quality flags, the default rows under none of them (Codex q48 #4)
+    for i, (a, e) in enumerate(w6):
+        assert all(e.get(k) == v for k, v in rg.QUALITY.items()) == (i >= 2), (a, {k: e.get(k) for k in rg.QUALITY})
 
 
 def _uleb128(v):

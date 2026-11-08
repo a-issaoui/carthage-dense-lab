@@ -65,6 +65,10 @@ CONFIGS = {"default_fp16": {}, "rec_fp16": RECOMMENDED, "rec_kv8v": {**RECOMMEND
            "rec_kv8": {**RECOMMENDED, "CARTHAGE_KV8": "1"}}
 LONG_CONFIGS = ("rec_fp16", "rec_kv8v")
 SHIPPED = {"q25_1.5b": ROOT / "models/cbin/qwen2.5-1.5b-m0.cbin", "q25_3b": ROOT / "models/cbin/qwen2.5-3b-m0.cbin"}
+# N5 E86: the 0.6B quality artifact (runtime/production_config.py QWEN3_06B_QUALITY_ARTIFACT): W6 down projections in
+# all 28 layers, the only shipped user of the W5 / W6 GEMV and GEMM (N5 H8's HighBit codec); its env drops D_RESFUSE
+QUALITY_MODEL = ROOT / "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13-down6.cbin"
+QUALITY = {k: v for k, v in RECOMMENDED.items() if k != "CARTHAGE_D_RESFUSE"}
 SANITIZERS = ("memcheck", "initcheck", "racecheck", "synccheck")
 _INS = re.compile(r"\s*/\*[0-9a-f]{4,}\*/\s*(.*?;)")
 
@@ -446,6 +450,10 @@ def outputs(exe, tmp):
     # N5 G152: the shipped Qwen2.5 default path (the checks above run only the 0.6B and the golden model). One window
     # across O19_MIN_POS (1,024): one-row decode from 960, and two llscore rows of 8 (DT1R) below and from 1,024.
     shipped_checks(run, tmp, {})
+    for c, flags in (("default", {}), ("quality", QUALITY)):  # N5 E86: the W6 path, decode (detgen) and prefill (llscore)
+        o = lambda ext: str(tmp / f"w6_{c}.{ext}")  # noqa: E731, B023
+        run(f"q06_w6/{c}/detgen", ["detgen", str(QUALITY_MODEL), o("gen"), "256"], clean_env(flags, 2304), [o("gen")])
+        run(f"q06_w6/{c}/llscore", ["llscore", str(QUALITY_MODEL), str(items), o("ll")], clean_env(flags, 2304), [o("ll")])
     return res
 
 
