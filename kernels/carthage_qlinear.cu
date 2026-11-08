@@ -478,7 +478,10 @@ static int gemv_pf_depth(int grid, int sms) {
     static const int pf[3] = {gemv_blocks_per_sm(qgemv2_pf_kernel<BITS, 1>), gemv_blocks_per_sm(qgemv2_pf_kernel<BITS, 2>),
                               gemv_blocks_per_sm(qgemv2_pf_kernel<BITS, 3>)};
     const int need = (grid + sms - 1) / sms, have = pf[want - 1];
-    const int d = force || (plain > 0 && have > 0 && have >= std::min(need, plain)) ? want : 0;
+    // A20: PF unless it runs the grid in more waves than the plain kernel (one wave: PF must fit the grid, the rule
+    // before A20; several: the 3B's o / down at NC 1, 64 blocks at 3 vs 4 per SM, two waves either way: PF -6.1%)
+    const auto waves = [&](int b) { return (grid + b * sms - 1) / (b * sms); };
+    const int d = force || (plain > 0 && have > 0 && waves(have) <= waves(plain)) ? want : 0;
     static std::mutex mu;
     static std::set<std::pair<int, int>> seen;
     {
@@ -987,6 +990,14 @@ void launch_qlinear(int bits, const int32_t* a, const float* xs, const int32_t* 
         static const int sms = checked_device_sms();
         static const bool nc1_on = [] { const char* e = std::getenv("CARTHAGE_GEMV_NC1"); return !(e && !strcmp(e, "0")); }();
         if (nc1_on && nc == 2 && M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1;
+        // A20: a one-row GEMV also takes NC 1 when the PF kernel is taken on the NC 1 grid (measured on the four dense
+        // models' 12 one-row shapes: NC 1 + PF beats NC 2 wherever PF is taken; the 3B's o / down -6.1%, the heads keep
+        // NC 2: PF would add waves). Same per-column math and order (tests/test_gemv_nc_exact.py); =0 restores the pre-A20
+        // dispatch, for A/B.
+        static const bool nc1_pf = [] { const char* e = std::getenv("CARTHAGE_GEMV_NC1_PF"); return !(e && !strcmp(e, "0")); }();
+        if (nc1_on && nc1_pf && nc == 2 && M == 1 &&
+            (bits == 4 ? gemv_pf_depth<4>((N + 31) / 32, sms) : gemv_pf_depth<8>((N + 31) / 32, sms)) > 0)
+            nc = 1;
         dim3 block(32, GEMV_KS), grid((N + 32 * nc - 1) / (32 * nc));
 #define QGEMV2(B, MMV, NCV) qgemv2_kernel<B, MMV, NCV><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, M, N, K, group)
 #define QGEMV2F(B, MMV, NCV) qgemv2_kernel<B, MMV, NCV, true><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, M, N, K, group)
