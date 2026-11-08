@@ -1,0 +1,46 @@
+[
+ {
+  "key": "GPU area (HB + GEMV references, qgemm_eq, plans == 59 captures, dispatch kernels): failed",
+  "source": "[measured ad hoc on this build] tests/test_hb_exact.py + tests/test_gemv_nc_exact.py 12 / 12; test_hb_ref 1,352 / 0; W4 / W8 SASS identical (the rest cannot change)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q48/gpu_tests.log",
+   "field": "failed"
+  }
+ },
+ {
+  "key": "H8: the HB GEMV + GEMM time, candidate / r2 (W6 artifact decode at 128 + its prefill, time-weighted)",
+  "source": "[estimate] the same instruction mix (the 4 HB GEMV NC 1 symbols: 1,272 instructions as before, one register fewer; the 2 HB GEMM: 2,112 / 2,128, 67 LDG, 512 IDP each, as before): rescheduling only; tol = the run-to-run floor of one kernel class (~1-2%, q46 / q39 pairs)",
+  "predicted": 1.0,
+  "tol": 0.02,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q48/kernel_ab_w6.json",
+   "key": "total.ratio_median"
+  }
+ },
+ {
+  "key": "release gate r2 --sanitize: checks, PASS with none differing",
+  "source": "[design] byte_identical (W4 / W8 SASS identical; HB exact vs its reference); queue 45's 34 checks + E86's 4 W6 rows",
+  "predicted": 38,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q48/release_gate.log",
+   "re": "\"checks\": (\\d+),\\s*\"differing\": \\[\\],\\s*\"verdict\": \"PASS\""
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "byte_identical production path (+ tests/test_hb_exact.py, tests/test_kernel_ab.py); E52 X-DET the only known flake",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q48/suite.log",
+   "field": "failed"
+  }
+ }
+]
