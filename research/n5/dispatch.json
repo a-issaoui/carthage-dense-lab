@@ -1800,9 +1800,9 @@
    "numerics_vs": "eager forward()",
    "numerics_evidence": "unverified",
    "shipped": {
-    "qwen3-0.6b": "1,024 (not listed: queue 53's 0.6B miss is traced before any change)",
-    "qwen2.5-1.5b": "G168 step 2 (opt-in CARTHAGE_LONG_MIN_POS=auto until its gates pass): the long class from 1,515 (kLongMinPos, GTX 1650; queue 53: the short class 0.988 at 1,088, 1.0006 at 1,536)",
-    "qwen2.5-3b": "G168 step 2 (auto): the long class from 2,940 (queue 53: 0.979 / 0.985 / 0.9865 at 1,088 / 1,536 / 2,048, 1.002 at 3,072)",
+    "qwen3-0.6b": "1,024 (not listed: G183, its crossover ~700 [calc] gains <= 0.6%, under the noise floor)",
+    "qwen2.5-1.5b": "G168 step 2 (the default; gated by queue 54): the long class from 1,515 (kLongMinPos, GTX 1650; queue 53: the short class 0.988 at 1,088, 1.0006 at 1,536)",
+    "qwen2.5-3b": "G168 step 2 (the default): the long class from 2,940 (queue 53: 0.979 / 0.985 / 0.9865 at 1,088 / 1,536 / 2,048, 1.002 at 3,072)",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
    "notes": "Verify passes of 9..16 rows run eagerly (S > GRAPH_MAX_ROWS). N5 A11: a model AS1 refuses outright (D != 128, softcap) no longer captures a second, identical long-context graph; per-layer windows still keep the key (conservative; AS1 is byte-identical to kv1_quant, so the key affects speed only).",
