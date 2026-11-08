@@ -1,0 +1,9 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| CPU area (+ tests/test_carthage_cost.py): failed | [measured ad hoc on this tree] | 0 | 0 | +0.0% | OK |
+| GPU area (GEMV reference x every setting, plans == captures, dispatch kernels): failed | [measured ad hoc on this build] 78 / 0 under the lock | 0 | 0 | +0.0% | OK |
+| A20: the 3B one-row decode at 128, A20 / pre-A20 (median of 5 interleaved) | [calc from the toy, measured] the 3B's o 15.82 -> 14.85 us and down 75.08 -> 70.48 us (A20's first check) x 36 layers = -200.5 us on 11.18 ms (queue 51's decode) = 0.982; carthage_cost d19blk predicts 1.000 (research/n5/predictions/a20_cost.json: the form has no PF term, its wave sums price both grids alike); tol 0.006 = a third of the effect | 0.982 | 0.9825 | +0.1% | OK |
+| release gate r2 --sanitize: checks, PASS with none differing | [design] byte_identical (NC 1 + PF vs NC 2: the same per-column math and order, tests/test_gemv_nc_exact.py); queue 48's 38 checks | 38 | 38 | +0.0% | OK |
+| full suite: failed | byte_identical production path; the CPU and GPU areas above | 0 | 0 | +0.0% | OK |
+
+5 / 5 OK
