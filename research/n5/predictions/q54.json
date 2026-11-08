@@ -1,0 +1,183 @@
+[
+ {
+  "key": "CPU area: failed",
+  "source": "[measured ad hoc on this tree] 222 / 0",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q54/fast_tests.log",
+   "field": "failed"
+  }
+ },
+ {
+  "key": "GPU area (plans == captures, dispatch kernels): failed",
+  "source": "[design] the default path unchanged (auto is opt-in)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q54/gpu_tests.log",
+   "field": "failed"
+  }
+ },
+ {
+  "key": "release gate r2 --sanitize: checks, PASS with none differing",
+  "source": "[design] byte-identical default (CARTHAGE_LONG_MIN_POS unset = 1,024; G171's allocation and G170's bound change no output on the gated models); queue 53's 38",
+  "predicted": 38,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q54/release_gate.log",
+   "re": "\"checks\": (\\d+),\\s*\"differing\": \\[\\],\\s*\"verdict\": \"PASS\""
+  }
+ },
+ {
+  "key": "G168 gate G5: GSM8K set C 1.5b, auto - default (points)",
+  "source": "docs/GATES.md G5: point >= -3.0",
+  "bound": ">= -3.0",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q54/gsm8k_1.5b_delta.log",
+   "re": "= ([+-]?[0-9.]+) pts"
+  }
+ },
+ {
+  "key": "G168 gate G5: GSM8K set C 1.5b, the paired 95% CI's lower end",
+  "source": "docs/GATES.md G5: lower CI >= -5.0",
+  "bound": ">= -5.0",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q54/gsm8k_1.5b_delta.log",
+   "re": "CI \\[([+-]?[0-9.]+),"
+  }
+ },
+ {
+  "key": "G168 gate G4-style: the NLL over the changed positions 1.5b, the largest upper CI (nats)",
+  "source": "docs/GATES.md G4's rule on the positions auto changes ([1,024, switch)); [estimate] a reassociation: |delta| ~1e-3 (queue 13's DT1F arms: +0.0001 / -0.001)",
+  "bound": "<= 0.05",
+  "measure": {
+   "kind": "delta_upper",
+   "file": "research/n5/results/q54/long_nll_1.5b_delta.log"
+  }
+ },
+ {
+  "key": "G168 gate G5: GSM8K set C 3b, auto - default (points)",
+  "source": "docs/GATES.md G5: point >= -3.0",
+  "bound": ">= -3.0",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q54/gsm8k_3b_delta.log",
+   "re": "= ([+-]?[0-9.]+) pts"
+  }
+ },
+ {
+  "key": "G168 gate G5: GSM8K set C 3b, the paired 95% CI's lower end",
+  "source": "docs/GATES.md G5: lower CI >= -5.0",
+  "bound": ">= -5.0",
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q54/gsm8k_3b_delta.log",
+   "re": "CI \\[([+-]?[0-9.]+),"
+  }
+ },
+ {
+  "key": "G168 gate G4-style: the NLL over the changed positions 3b, the largest upper CI (nats)",
+  "source": "docs/GATES.md G4's rule on the positions auto changes ([1,024, switch)); [estimate] a reassociation: |delta| ~1e-3 (queue 13's DT1F arms: +0.0001 / -0.001)",
+  "bound": "<= 0.05",
+  "measure": {
+   "kind": "delta_upper",
+   "file": "research/n5/results/q54/long_nll_3b_delta.log"
+  }
+ },
+ {
+  "key": "G168 confirm: qwen2.5-1.5b-m0 one-row decode at 1088, auto / default (median of 5)",
+  "source": "[measured, queue 53] the same cell (1,088 / 2,048) or the linear interpolation between its neighbours (1,472 / 2,816); tol 0.006",
+  "predicted": 0.988,
+  "tol": 0.006,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q54/ab_qwen2.5-1.5b-m0_1088.json",
+   "key": "auto.over_base"
+  }
+ },
+ {
+  "key": "G168 confirm: qwen2.5-1.5b-m0 one-row decode at 1472, auto / default (median of 5)",
+  "source": "[measured, queue 53] the same cell (1,088 / 2,048) or the linear interpolation between its neighbours (1,472 / 2,816); tol 0.006",
+  "predicted": 0.999,
+  "tol": 0.006,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q54/ab_qwen2.5-1.5b-m0_1472.json",
+   "key": "auto.over_base"
+  }
+ },
+ {
+  "key": "G168 confirm: qwen2.5-3b-m0 one-row decode at 1088, auto / default (median of 5)",
+  "source": "[measured, queue 53] the same cell (1,088 / 2,048) or the linear interpolation between its neighbours (1,472 / 2,816); tol 0.006",
+  "predicted": 0.979,
+  "tol": 0.006,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q54/ab_qwen2.5-3b-m0_1088.json",
+   "key": "auto.over_base"
+  }
+ },
+ {
+  "key": "G168 confirm: qwen2.5-3b-m0 one-row decode at 2048, auto / default (median of 5)",
+  "source": "[measured, queue 53] the same cell (1,088 / 2,048) or the linear interpolation between its neighbours (1,472 / 2,816); tol 0.006",
+  "predicted": 0.9865,
+  "tol": 0.006,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q54/ab_qwen2.5-3b-m0_2048.json",
+   "key": "auto.over_base"
+  }
+ },
+ {
+  "key": "G168 confirm: qwen2.5-3b-m0 one-row decode at 2816, auto / default (median of 5)",
+  "source": "[measured, queue 53] the same cell (1,088 / 2,048) or the linear interpolation between its neighbours (1,472 / 2,816); tol 0.006",
+  "predicted": 0.998,
+  "tol": 0.006,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q54/ab_qwen2.5-3b-m0_2816.json",
+   "key": "auto.over_base"
+  }
+ },
+ {
+  "key": "G168 speed cell: the 3B wlong:2048 decode tok/s, auto / default (bench/baselines/run.py)",
+  "source": "[calc from queue 53] decode positions 2,048-2,304 run the short class under auto: 1 / 0.9865 = 1.0137; tol 0.006",
+  "predicted": 1.0137,
+  "tol": 0.006,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/q54_auto_wlong2048",
+   "base": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/q54_def_wlong2048",
+   "row": "wlong"
+  }
+ },
+ {
+  "key": "llama.cpp anchor: the 0.6B q4km w1 decode tok/s, q54 / its clean October row",
+  "source": "[D12 rule, stage 2] the same binary and artifact: 1.000 within 1.5% (beyond: every reused llama.cpp row is rerun)",
+  "predicted": 1.0,
+  "tol": 0.015,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/llamacpp-q4km/qwen3-0.6b/w1/q54_anchor_w1",
+   "base": "reports/baselines/runs/llamacpp-q4km/qwen3-0.6b/w1/r1",
+   "row": "w1"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "the areas above",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q54/suite.log",
+   "field": "failed"
+  }
+ }
+]
