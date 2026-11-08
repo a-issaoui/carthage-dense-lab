@@ -7,7 +7,12 @@ the same workload captured with a base binary and a candidate binary, interleave
 For each kernel name matching REGEX: its time per launch (Total Time / Instances) in each capture, and per pair the
 candidate / base ratio; the summary is the median ratio with its min / max over the pairs, and under "total" the same
 for the matching kernels' summed time (the time-weighted ratio, what a prediction is stated on). The instance counts
-must agree in every capture (the same launches, or the comparison is refused)."""
+must agree in every capture (the same launches, or the comparison is refused).
+
+The kernels the regex does not select are the control: SASS-identical in an H8 A/B, so their time-weighted ratio
+measures what moved between the captures (clocks, temperature). total.vs_rest_* is the selected kernels' ratio over
+the control's in the same pair (N5 E87: queue 48's identical kernels moved 0.984 [0.955, 1.014], as much as the
+prediction's tolerance)."""
 import argparse
 import csv
 import json
@@ -17,13 +22,14 @@ import sys
 from pathlib import Path
 
 
-def per_launch(prefix: str, pattern: re.Pattern) -> dict[str, tuple[float, int]]:
-    """{kernel name: (ns per launch, instances)} for the kernels of PREFIX.kernels.csv matching pattern."""
+def per_launch(prefix: str, pattern: re.Pattern, select: bool = True) -> dict[str, tuple[float, int]]:
+    """{kernel name: (ns per launch, instances)} for the kernels of PREFIX.kernels.csv matching pattern (with select
+    False, those not matching it)."""
     lines = Path(f"{prefix}.kernels.csv").read_text().splitlines()
     head = next(i for i, l in enumerate(lines) if l.startswith("Time (%),"))  # nsys prints its progress lines first
     out = {}
     for row in csv.DictReader(lines[head:]):
-        if pattern.search(row["Name"]):
+        if bool(pattern.search(row["Name"])) == select:
             n = int(row["Instances"])
             out[row["Name"]] = (float(row["Total Time (ns)"]) / n, n)
     return out
@@ -48,6 +54,16 @@ def compare(base: list[str], cand: list[str], pattern: re.Pattern) -> dict:
                      "base_ns": st.median(b[name][0] for b, _ in pairs), "instances": pairs[0][0][name][1]}
     tot = [sum(t * n for t, n in c.values()) / sum(t * n for t, n in b.values()) for b, c in pairs]
     out["total"] = {"ratio_median": st.median(tot), "ratio_min": min(tot), "ratio_max": max(tot), "kernels": len(names)}
+    rest = [(per_launch(b, pattern, False), per_launch(c, pattern, False)) for b, c in zip(base, cand, strict=True)]
+    if all(b and c for b, c in rest):
+        counts = {k: n for k, (_, n) in rest[0][0].items()}
+        if any({k: n for k, (_, n) in x.items()} != counts for pair in rest for x in pair):
+            # the control is the same launches too, or its ratio is a count ratio (Codex E87 r1 #1)
+            raise SystemExit("kernel_ab: the control kernels' launches differ between captures")
+        ctl = [sum(t * n for t, n in c.values()) / sum(t * n for t, n in b.values()) for b, c in rest]
+        vs = [t / r for t, r in zip(tot, ctl, strict=True)]
+        out["total"].update({"rest_ratio_median": st.median(ctl), "vs_rest_median": st.median(vs),
+                             "vs_rest_min": min(vs), "vs_rest_max": max(vs)})
     return out
 
 
@@ -62,6 +78,9 @@ def main(argv: list[str]) -> int:
     for name, r in rep.items():
         if name == "total":
             print(f"{r['ratio_median']:.4f} [{r['ratio_min']:.4f}, {r['ratio_max']:.4f}]  total over {r['kernels']} kernels")
+            if "vs_rest_median" in r:
+                print(f"{r['vs_rest_median']:.4f} [{r['vs_rest_min']:.4f}, {r['vs_rest_max']:.4f}]  over the other kernels"
+                      f" (they moved {r['rest_ratio_median']:.4f})")
             continue
         print(f"{r['ratio_median']:.4f} [{r['ratio_min']:.4f}, {r['ratio_max']:.4f}]  {r['base_ns']:9.0f} ns x {r['instances']}"
               f"  {name[:100]}")
