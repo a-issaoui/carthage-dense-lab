@@ -5,6 +5,8 @@
                                                              qgemv2_pf_kernel) are SASS-identical to the engine's symbols
   python3 tools/g139_summary.py chain OUT LOG [LOG ...] per model (LOG: g139_body_MODEL_RUN.log), over its runs:
                                                              the graph's ms, each persistent arm's best ms, the gate
+  python3 tools/g139_summary.py stages OUT CAPDIR LOG ...  N5 G169: the toy's stages (g169_MODEL_RUN.log) against the
+                                                             engine's classes in CAPDIR (queue 46's captures)
 For each model the medians over runs of: the graph's ms; per arm (sync / split, register caps), its best ms over the
 residencies; the barrier cost of the best arm = (stages - 1) x its measured us per barrier. The gate (FIXES G139,
 restated by queue 43): (1) the best persistent arm beats the graph by more than its barrier cost; (2) the split barrier
@@ -18,11 +20,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_gate  # noqa: E402
 
-# the graph arm's kernels: launch_qlinear's M = 1 variants, qgemv2_kernel<4, 1, 1> / <4, 1, 2> and qgemv2_pf_kernel<4, 1>
+# the graph arm's kernels: launch_qlinear's M = 1 variants, qgemv2_kernel<B, 1, 1> / <B, 1, 2> and qgemv2_pf_kernel<B, 1>
 # (exactly these: a missing or substituted specialization would not measure the engine's selection; Codex G139 r1 #2)
 ARGS = "EvPKiPKfS1_PKjPK6__halfS8_S8_PS6_"
-GRAPH_KERNELS = (f"_Z13qgemv2_kernelILi4ELi1ELi1ELb0E{ARGS}iiii", f"_Z13qgemv2_kernelILi4ELi1ELi2ELb0E{ARGS}iiii",
-                 f"_Z16qgemv2_pf_kernelILi4ELi1E{ARGS}iii")
+GRAPH_KERNELS = tuple(k for b in (4, 8) for k in (  # W8: N5 G169's stages mode (V at W8 on the 0.6B / 1.5B / 3B)
+    f"_Z13qgemv2_kernelILi{b}ELi1ELi1ELb0E{ARGS}iiii", f"_Z13qgemv2_kernelILi{b}ELi1ELi2ELb0E{ARGS}iiii",
+    f"_Z16qgemv2_pf_kernelILi{b}ELi1E{ARGS}iii"))
 
 
 def sass(toy: str, engine: str) -> list[str]:
@@ -74,6 +77,50 @@ def chain(out: str, logs: list[str]) -> dict:
     return rep
 
 
+# N5 G169: the toy's stage names (research/n5/gpu_queue50.sh's specs, in this order) and queue 46's capture per model
+STAGES = ("q", "k", "v", "o", "gate", "up", "gateup", "down")
+CAPTURES = {"m05": "0.5b", "m06": "0.6b", "m15": "1.5b", "m3": "3b"}
+# per model: the stage specs in STAGES order (the configs' shapes, the cbin headers' formats: W4 with offsets, V at W8 on
+# the 0.6B / 1.5B / 3B, Qwen2.5's q / k / v biases) and the layers. The queue reads them from here (one source), and the
+# read-out checks every logged spec against them (Codex G169 r1 #4: a reordered log would mislabel the stages)
+SPECS = {"m05": ("896x896:b,128x896:b,128x896:b,896x896,4864x896,4864x896,9728x896,896x4864", 24),
+         "m06": ("2048x1024,1024x1024,1024x1024:w8,1024x2048,3072x1024,3072x1024,6144x1024,1024x3072", 28),
+         "m15": ("1536x1536:b,256x1536:b,256x1536:w8:b,1536x1536,8960x1536,8960x1536,17920x1536,1536x8960", 28),
+         "m3": ("2048x2048:b,256x2048:b,256x2048:w8:b,2048x2048,11008x2048,11008x2048,22016x2048,2048x11008", 36)}
+
+
+def stages(out: str, capdir: str, logs: list[str]) -> dict:
+    """Per model, the median over runs of each stage's us per launch, against the engine's class medians (queue 46,
+    context 128): o and down run the engine's own kernels (the calibration: ratio ~1); tri (one launch for q / k / v)
+    and pair (one for gate / up) against the toy's separate and concatenated GEMVs."""
+    by: dict[str, list[dict]] = {}
+    for log in logs:
+        m = re.match(r"g169_(.+)_\d+\.log$", Path(log).name)
+        if not m or m.group(1) not in CAPTURES:
+            raise SystemExit(f"g139_summary: {log}: not g169_MODEL_RUN.log with MODEL in {sorted(CAPTURES)}")
+        rec = next(json.loads(s) for s in open(log) if s.startswith('{"mode": "stages"'))
+        want = SPECS[m.group(1)][0].split(",")
+        if [x.get("spec") for x in rec["stages"]] != want:
+            raise SystemExit(f"g139_summary: {log}: stages {[x.get('spec') for x in rec['stages']]}, expected {want}")
+        by.setdefault(m.group(1), []).append(rec)
+    rep = {}
+    for k, recs in sorted(by.items()):
+        toy = {n: st.median(r["stages"][i]["us"] for r in recs) for i, n in enumerate(STAGES)}
+        cap = json.load(open(Path(capdir) / f"{CAPTURES[k]}_def_128.launches.json"))
+        eng = {c["role"]: c["us_median"] for c in cap["classes"] if c["role"] in ("qkv", "o", "gateup", "down")}
+        sep_qkv, sep_gu = toy["q"] + toy["k"] + toy["v"], toy["gate"] + toy["up"]
+        layers = cap["layers"]
+        rep[k] = {"runs": len(recs), "layers": layers, "toy_us": toy, "engine_us": eng,
+                  "o_ratio": toy["o"] / eng["o"], "down_ratio": toy["down"] / eng["down"],
+                  "tri_over_separate": eng["qkv"] / sep_qkv, "pair_over_separate": eng["gateup"] / sep_gu,
+                  "pair_over_concat": eng["gateup"] / toy["gateup"],
+                  # per token, if the faster form replaced the fused class (negative: the fused class is faster)
+                  "qkv_saving_us": layers * (eng["qkv"] - sep_qkv),
+                  "gateup_saving_us": layers * (eng["gateup"] - min(sep_gu, toy["gateup"]))}
+    Path(out).write_text(json.dumps(rep, indent=1) + "\n")
+    return rep
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["sass"] and len(argv) == 3:
         bad = sass(argv[1], argv[2])
@@ -83,6 +130,16 @@ def main(argv: list[str]) -> int:
         for k, v in chain(argv[1], argv[2:]).items():
             print(f"{k}: graph {v['graph_ms']:.4f} ms, best {v['best_arm']} {v['best_ms']:.4f} ms, saving "
                   f"{v['saving_us']:.1f} us vs barriers {v['barrier_cost_us']:.1f} us, split / sync {v['split_over_sync']:.4f}")
+        return 0
+    if argv[:1] == ["specs"] and len(argv) == 1:  # the queue's loop: NAME SPECS LAYERS per line
+        print("\n".join(f"{k} {v[0]} {v[1]}" for k, v in SPECS.items()))
+        return 0
+    if argv[:1] == ["stages"] and len(argv) >= 4:
+        for k, v in stages(argv[1], argv[2], argv[3:]).items():
+            print(f"{k}: o {v['o_ratio']:.3f} down {v['down_ratio']:.3f} (calibration); tri / separate "
+                  f"{v['tri_over_separate']:.3f}, pair / separate {v['pair_over_separate']:.3f}, pair / concat "
+                  f"{v['pair_over_concat']:.3f}; per token qkv {v['qkv_saving_us']:+.1f} us, gate / up "
+                  f"{v['gateup_saving_us']:+.1f} us")
         return 0
     print(__doc__, file=sys.stderr)
     return 2

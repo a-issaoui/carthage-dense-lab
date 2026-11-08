@@ -1,5 +1,8 @@
 // N5 G139, Phase C (gate restated after queue 43 / 43b): the persistent decode chain on the ENGINE's GEMV body.
 //   build/g139_body chain N1xK1,N2xK2,... LAYERS [reps]
+//   build/g139_body stages N1xK1[:w8][:noff][:b],... LAYERS [reps]   (N5 G169) each stage alone: a CUDA graph of LAYERS
+//                    launches of the engine's selected kernel over separate buffers, in the engine's tensor format (W4
+//                    with offsets unless :noff, W8 without; :b a bias); prints per stage us per launch and GB/s
 // A W4 decode token's GEMV chain (one-row, group 64; shapes from argv), each stage run by qgemv2_body from
 // kernels/carthage_gemv_body.cuh with the engine's own selection (launch_qlinear, M = 1: NC = 1 when the 64-column grid
 // is under 2 waves of SMs, then G164's PF depth 1 when it costs no residency; else NC = 2), three ways:
@@ -19,6 +22,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include "../../kernels/carthage_gemv_body.cuh"
@@ -158,9 +162,122 @@ static int regs(const void* k) {
     return a.numRegs;
 }
 
+// launch_qlinear's M = 1 choice for BITS: (nc, pfd)
+template <int BITS>
+static std::pair<int, int> select(int n, int sms) {
+    const int plain = per_sm((const void*)qgemv2_kernel<BITS, 1, 1>), pf1 = per_sm((const void*)qgemv2_pf_kernel<BITS, 1>);
+    const int nc = (n + 63) / 64 < 2 * sms ? 1 : 2, need = ((n + 31) / 32 + sms - 1) / sms;
+    return {nc, nc == 1 && plain > 0 && pf1 > 0 && pf1 >= std::min(need, plain) ? 1 : 0};
+}
+
+template <int BITS>
+static void launch(int nc, int pfd, int tiles, const Stage& x, const __half* of, const __half* bias, cudaStream_t s) {
+    const dim3 block(32, GEMV_KS);
+    if (nc == 2)
+        qgemv2_kernel<BITS, 1, 2><<<tiles, block, 0, s>>>(x.a, x.xs, x.asum, x.qw, x.sc, of, bias, x.y, 1, x.N, x.K, x.group);
+    else if (pfd)
+        qgemv2_pf_kernel<BITS, 1><<<tiles, block, 0, s>>>(x.a, x.xs, x.asum, x.qw, x.sc, of, bias, x.y, x.N, x.K, x.group);
+    else
+        qgemv2_kernel<BITS, 1, 1><<<tiles, block, 0, s>>>(x.a, x.xs, x.asum, x.qw, x.sc, of, bias, x.y, 1, x.N, x.K, x.group);
+}
+
+// N5 G169: each stage alone, in the engine's tensor format, so its time compares with the engine's capture per class
+static int stages_main(int argc, char** argv, const cudaDeviceProp& prop) {
+    const int sms = prop.multiProcessorCount, layers = std::atoi(argv[3]), reps = argc > 4 ? std::atoi(argv[4]) : 21;
+    if (layers < 1 || reps < 1) {
+        std::fprintf(stderr, "g139_body: LAYERS and reps >= 1\n");
+        return 2;
+    }
+    std::printf("{\"mode\": \"stages\", \"layers\": %d, \"stages\": [", layers);
+    bool first = true;
+    for (char* p = std::strtok(argv[2], ","); p; p = std::strtok(nullptr, ",")) {
+        int n = 0, k = 0;
+        if (std::sscanf(p, "%dx%d", &n, &k) != 2 || n <= 0 || k <= 0 || k % GROUP) {
+            std::fprintf(stderr, "g139_body: a stage is NxK[:w8][:noff][:b] with K a multiple of %d, got %s\n", GROUP, p);
+            return 2;
+        }
+        bool w8 = false, bias = false, noff = false;  // the suffixes, exactly (Codex G169 r1 #5: ':bogus' was a bias)
+        for (const char* q = std::strchr(p, ':'); q; q = std::strchr(q + 1, ':')) {
+            const char* e = std::strchr(q + 1, ':');
+            const std::string t(q + 1, e ? (size_t)(e - q - 1) : std::strlen(q + 1));
+            if (t == "w8") w8 = true;
+            else if (t == "b") bias = true;
+            else if (t == "noff") noff = true;
+            else {
+                std::fprintf(stderr, "g139_body: unknown stage suffix ':%s' in %s (w8, noff, b)\n", t.c_str(), p);
+                return 2;
+            }
+        }
+        const bool off = !w8 && !noff;
+        const int bits = w8 ? 8 : 4;
+        const auto [nc, pfd] = w8 ? select<8>(n, sms) : select<4>(n, sms);
+        const int tiles = (n + 32 * nc - 1) / (32 * nc);
+        int32_t *a, *asum;
+        float* xs;
+        CK(cudaMalloc(&a, k));
+        CK(cudaMalloc(&xs, k / GROUP * 4));
+        CK(cudaMalloc(&asum, k / GROUP * 4));
+        CK(cudaMemset(a, 1, k));
+        CK(cudaMemset(xs, 0, k / GROUP * 4));
+        CK(cudaMemset(asum, 0, k / GROUP * 4));
+        std::vector<Stage> st;
+        std::vector<std::pair<__half*, __half*>> ob;  // offsets, bias per instance
+        std::vector<void*> bufs;
+        const size_t wb = (size_t)n * k * bits / 8, sb = (size_t)n * (k / GROUP) * 2, obytes = off ? sb : 0,
+                     bbytes = bias ? (size_t)n * 2 : 0;
+        for (int l = 0; l < layers; ++l) {
+            uint32_t* qw;
+            __half *sc, *y, *o = nullptr, *b = nullptr;
+            CK(cudaMalloc(&qw, wb));
+            CK(cudaMalloc(&sc, sb));
+            CK(cudaMalloc(&y, (size_t)n * 2));
+            CK(cudaMemset(qw, 0x37, wb));
+            CK(cudaMemset(sc, 0x3c, sb));
+            if (off) {
+                CK(cudaMalloc(&o, obytes));
+                CK(cudaMemset(o, 0, obytes));
+            }
+            if (bias) {
+                CK(cudaMalloc(&b, bbytes));
+                CK(cudaMemset(b, 0, bbytes));
+            }
+            bufs.insert(bufs.end(), {qw, sc, y, o, b});
+            st.push_back({qw, sc, a, xs, asum, y, 1, n, k, GROUP, nc, pfd, tiles});
+            ob.push_back({o, b});
+        }
+        cudaStream_t s;
+        CK(cudaStreamCreate(&s));
+        cudaGraph_t g;
+        cudaGraphExec_t ge;
+        CK(cudaStreamBeginCapture(s, cudaStreamCaptureModeGlobal));
+        for (int l = 0; l < layers; ++l) {
+            if (w8) launch<8>(nc, pfd, tiles, st[l], ob[l].first, ob[l].second, s);
+            else launch<4>(nc, pfd, tiles, st[l], ob[l].first, ob[l].second, s);
+        }
+        CK(cudaStreamEndCapture(s, &g));
+        CK(cudaGraphInstantiate(&ge, g, 0));
+        const double ms = median_ms([&] { CK(cudaGraphLaunch(ge, s)); }, reps);
+        const double per = ms * 1e3 / layers, bytes = (double)(wb + sb + obytes + bbytes);
+        std::printf("%s{\"spec\": \"%s\", \"n\": %d, \"k\": %d, \"bits\": %d, \"offsets\": %d, \"bias\": %d, "
+                    "\"nc\": %d, \"pfd\": %d, \"tiles\": %d, \"bytes\": %.0f, \"us\": %.4f, \"gbs\": %.2f}",
+                    first ? "" : ", ", p, n, k, bits, (int)off, (int)bias, nc, pfd, tiles, bytes, per, bytes / per / 1e3);
+        first = false;
+        CK(cudaGraphExecDestroy(ge));
+        CK(cudaGraphDestroy(g));
+        CK(cudaStreamDestroy(s));
+        for (void* q : bufs)
+            if (q) CK(cudaFree(q));
+        CK(cudaFree(a));
+        CK(cudaFree(xs));
+        CK(cudaFree(asum));
+    }
+    std::printf("]}\n");
+    return 0;
+}
+
 int main(int argc, char** argv) {
-    if (argc < 4 || std::strcmp(argv[1], "chain")) {
-        std::fprintf(stderr, "usage: g139_body chain N1xK1,N2xK2,... LAYERS [reps]\n");
+    if (argc < 4 || (std::strcmp(argv[1], "chain") && std::strcmp(argv[1], "stages"))) {
+        std::fprintf(stderr, "usage: g139_body chain N1xK1,N2xK2,... LAYERS [reps] | stages N1xK1[:w8][:noff][:b],... LAYERS [reps]\n");
         return 2;
     }
     cudaDeviceProp prop{};
@@ -169,6 +286,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "g139_body: this device has no cooperative launch\n");
         return 2;
     }
+    if (!std::strcmp(argv[1], "stages")) return stages_main(argc, argv, prop);
     const int sms = prop.multiProcessorCount, l2 = prop.l2CacheSize;
     std::vector<std::pair<int, int>> shapes;
     for (char* p = std::strtok(argv[2], ","); p; p = std::strtok(nullptr, ",")) {
