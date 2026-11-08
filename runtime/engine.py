@@ -1719,7 +1719,7 @@ def sample(logits: torch.Tensor, history: List[int], temperature: float, top_p: 
         raise ValueError("need finite temperature >= 0, 0 < top_p <= 1, finite repetition_penalty > 0, top_k >= 0")
     logits = logits.float()
     if repetition_penalty != 1.0 and history:
-        idx = torch.tensor(sorted(set(history[-256:])), device=logits.device)
+        idx = torch.tensor(sorted(set(history)), device=logits.device)  # every id, as native/sampling.h and HF (N5 G173)
         vals = logits[idx]
         logits = logits.clone()
         logits[idx] = torch.where(vals > 0, vals / repetition_penalty, vals * repetition_penalty)

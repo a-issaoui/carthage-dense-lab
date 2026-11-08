@@ -12,6 +12,7 @@ def main(argv: list[str]) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     v = sub.add_parser("validate", help="each one-row capture predicted from the others")
     v.add_argument("--hold", choices=("cbin", "shape"), default="shape")
+    v.add_argument("--rows", action="store_true", help="D20's M > 1 stage (held out by shape) instead of one-row decode")
     v.add_argument("--form", choices=("d19", "d19kb", "d19blk"), default="d19blk")
     v.add_argument("--out", help="write the report as JSON")
     q = sub.add_parser("predict", help="captures still to run (a spec manifest whose plans exist), from every capture")
@@ -27,6 +28,17 @@ def main(argv: list[str]) -> int:
         for name, r in rep["specs"].items():
             print(f"{name:32s} " + (f"token {r['token_us']:8.1f} us" if r["token_us"] else f"UNPREDICTED {r['unpredicted']}"))
         return 0 if all(r["token_us"] for r in rep["specs"].values()) else 1
+    if a.rows:
+        rep = fit.validate_rows([data.rows(c) for c in data.captures()], a.form)
+        errs = [abs(r["token_error"]) for r in rep["captures"].values()]
+        for name, r in rep["captures"].items():
+            print(f"{name:32s} M {r['rows']:2d} token {r['token_us']:8.1f} us  pred {r['token_pred_us']:8.1f}  "
+                  f"{r['token_error']:+6.2%}  coverage {r['coverage']:.1%}")
+        print(f"form {a.form}, M > 1 stage, hold shape: mean {st.mean(errs):.2%}, worst {max(errs):.2%}")
+        if a.out:
+            with open(a.out, "w") as f:
+                json.dump(rep, f, indent=1)
+        return 0
     clock = {c["capture"]: data.sm_clock(c) for c in data.captures()}
     rep = fit.validate([data.rows(c) for c in data.captures()], a.hold, a.form)
     worst = 0.0

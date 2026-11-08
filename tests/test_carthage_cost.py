@@ -131,6 +131,17 @@ def test_held_out_validation_stays_inside_its_recorded_error():
     assert len(rep["out_of_scope"]) == sum(c["rows"] > 1 for c in data.captures())  # M > 1: reported, not dropped
 
 
+def test_the_multi_row_stage_stays_inside_its_recorded_error():
+    """D20's M > 1 stage [measured, research/n5/results/carthage_cost_rows.json]: each of the 15 multi-row captures (2-16
+    rows) predicted from the other shapes' multi-row captures on its own constants: mean 4.48%, worst 9.86% (the 8-row
+    passes: MM = 8 FULL, the last graph size). Without the row terms they missed -10 .. -68%."""
+    rep = fit.validate_rows([data.rows(c) for c in data.captures()])
+    errors = [r["token_error"] for r in rep["captures"].values()]
+    assert len(errors) == sum(c["rows"] > 1 for c in data.captures()) >= 15
+    assert all(math.isfinite(e) and abs(e) <= 0.0995 for e in errors), errors
+    assert sum(abs(e) for e in errors) / len(errors) <= 0.046
+
+
 def test_plans_drop_every_inherited_knob(monkeypatch):
     """Codex cc r2 #3: an ambient CARTHAGE_* knob the capture does not name must not reach its plan."""
     from carthage_cost import plans
