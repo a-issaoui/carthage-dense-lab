@@ -2462,3 +2462,25 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
    | G169 Qwen2.5-3B: o, the toy / the engine's capture (calibration) | [calc] the same kernel (SASS-identical), the same bytes and format; tol [estimate]: back-to-back launches of one stage vs the engine's interleaved token, and queue 46's capture vs this run | 1 | 0.9435 | -5.6% | MODEL BUG |
    15 / 18 OK, 3 to explain (MODEL BUG or UNMEASURED)
 == 2026-11-08 06:42:23 queue 50 done (rc 1) | git 75349f2 1 tracked changes | load 2.33 3.57 2.89 | build/carthage-native=586f0e88d99f build/libcarthage_dense.so=a087bdccdbf9 build/libcarthage_bpts.so=1e0697959288 build/carthage-server=2e8d16e90956 build/test_dt1_ref=819179123534 
+== 2026-11-08 07:37:59 preflight | git 774b534 0 tracked changes | load 1.13 1.52 1.37 | build/carthage-native=586f0e88d99f build/libcarthage_dense.so=a087bdccdbf9 build/libcarthage_bpts.so=1e0697959288 build/carthage-server=2e8d16e90956 build/test_dt1_ref=819179123534 
+   preflight OK: clean tree at 774b534, queue_lint clean, shared lock, models pinned (qwen2.5-0.5b-rtn-w4g64 qwen3-0.6b-head-w4g256-prod-gptq qwen2.5-1.5b-m0 qwen2.5-3b-m0), 5 stamps match, kernels: not compared, GPU idle
+== 2026-11-08 07:38:09 pytest area (CPU) | git 774b534 1 tracked changes | load 1.10 1.50 1.36 | build/carthage-native=586f0e88d99f build/libcarthage_dense.so=a087bdccdbf9 build/libcarthage_bpts.so=1e0697959288 build/carthage-server=2e8d16e90956 build/test_dt1_ref=819179123534 
+   rc=0 SUITE: {'passed': 218, 'failed': 0, 'error': 0, 'skipped': 0} - 0 file(s) with failures / errors / kills: []
+== 2026-11-08 07:38:47 E89 clock reasons: qwen2.5-0.5b-rtn-w4g64 | git 774b534 1 tracked changes | load 1.05 1.44 1.35 | build/carthage-native=586f0e88d99f build/libcarthage_dense.so=a087bdccdbf9 build/libcarthage_bpts.so=1e0697959288 build/carthage-server=2e8d16e90956 build/test_dt1_ref=819179123534 
+   rc=0 {"context": 128, "tokens": 128, "ms_per_token": 2.628819}
+== 2026-11-08 07:38:49 E89 clock reasons: qwen3-0.6b-head-w4g256-prod-gptq | git 774b534 1 tracked changes | load 1.13 1.45 1.35 | build/carthage-native=586f0e88d99f build/libcarthage_dense.so=a087bdccdbf9 build/libcarthage_bpts.so=1e0697959288 build/carthage-server=2e8d16e90956 build/test_dt1_ref=819179123534 
+   rc=0 {"context": 128, "tokens": 128, "ms_per_token": 2.854852}
+== 2026-11-08 07:38:51 E89 clock reasons: qwen2.5-1.5b-m0 | git 774b534 1 tracked changes | load 1.13 1.45 1.35 | build/carthage-native=586f0e88d99f build/libcarthage_dense.so=a087bdccdbf9 build/libcarthage_bpts.so=1e0697959288 build/carthage-server=2e8d16e90956 build/test_dt1_ref=819179123534 
+   rc=0 {"context": 128, "tokens": 128, "ms_per_token": 5.795189}
+== 2026-11-08 07:38:53 E89 clock reasons: qwen2.5-3b-m0 | git 774b534 1 tracked changes | load 1.13 1.45 1.35 | build/carthage-native=586f0e88d99f build/libcarthage_dense.so=a087bdccdbf9 build/libcarthage_bpts.so=1e0697959288 build/carthage-server=2e8d16e90956 build/test_dt1_ref=819179123534 
+   rc=0 {"context": 128, "tokens": 128, "ms_per_token": 11.184257}
+== 2026-11-08 07:38:57 E89 summary: the clock event reasons below boost | git 774b534 1 tracked changes | load 1.20 1.46 1.35 | build/carthage-native=586f0e88d99f build/libcarthage_dense.so=a087bdccdbf9 build/libcarthage_bpts.so=1e0697959288 build/carthage-server=2e8d16e90956 build/test_dt1_ref=819179123534 
+   rc=0 all {"sub_boost": 2, "sub_boost_named_share": 0.0}
+   all {"sub_boost": 2, "sub_boost_named_share": 0.0}
+== 2026-11-08 07:38:58 full suite | git 774b534 1 tracked changes | load 1.20 1.46 1.35 | build/carthage-native=586f0e88d99f build/libcarthage_dense.so=a087bdccdbf9 build/libcarthage_bpts.so=1e0697959288 build/carthage-server=2e8d16e90956 build/test_dt1_ref=819179123534 
+   rc=0 SUITE: {'passed': 1710, 'failed': 0, 'error': 0, 'skipped': 7} - 0 file(s) with failures / errors / kills: []
+== 2026-11-08 08:36:50 predicted vs measured: queue 51 | git 774b534 1 tracked changes | load 2.77 2.83 2.24 | build/carthage-native=586f0e88d99f build/libcarthage_dense.so=a087bdccdbf9 build/libcarthage_bpts.so=1e0697959288 build/carthage-server=2e8d16e90956 build/test_dt1_ref=819179123534 
+   rc=1 2 / 3 OK, 1 to explain (MODEL BUG or UNMEASURED)
+   | E89 (2): of the busy decode samples below the top SM clock, the share naming a clock event reason | [estimate] the captures' sub-boost stretches (1,380-1,530 MHz at 46-48 C and ~40 W of 75 W) are a boost decision the driver reports: power, utilisation-driven or sync boost; tol: any share >= 0.5 is a named cause | 1 | 0 | -100.0% | MODEL BUG |
+   2 / 3 OK, 1 to explain (MODEL BUG or UNMEASURED)
+== 2026-11-08 08:36:50 queue 51 done (rc 1) | git 774b534 1 tracked changes | load 2.77 2.83 2.24 | build/carthage-native=586f0e88d99f build/libcarthage_dense.so=a087bdccdbf9 build/libcarthage_bpts.so=1e0697959288 build/carthage-server=2e8d16e90956 build/test_dt1_ref=819179123534 

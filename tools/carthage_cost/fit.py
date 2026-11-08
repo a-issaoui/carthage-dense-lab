@@ -79,7 +79,7 @@ def predict(cap, f):
     return out
 
 
-def validate(caps, hold="shape", form="d19kb"):
+def validate(caps, hold="shape", form="d19blk"):
     """Each capture predicted from the captures of every OTHER model (hold cbin) or every other shape (hold shape: the
     quantisation variants of a shape leave together). Returns per capture: token error, per-class errors, coverage."""
     m1 = [c for c in caps if c["rows_m"] == 1]

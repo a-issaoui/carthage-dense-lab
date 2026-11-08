@@ -114,6 +114,10 @@ def stages(out: str, capdir: str, logs: list[str]) -> dict:
                   "o_ratio": toy["o"] / eng["o"], "down_ratio": toy["down"] / eng["down"],
                   "tri_over_separate": eng["qkv"] / sep_qkv, "pair_over_separate": eng["gateup"] / sep_gu,
                   "pair_over_concat": eng["gateup"] / toy["gateup"],
+                  # normalised by the same-kernel control (N5 E88: a cross-session toy / capture ratio carries common-mode
+                  # drift up to ~11%; the control cancels it): tri by o, pair by down
+                  "tri_over_separate_norm": eng["qkv"] / sep_qkv * toy["o"] / eng["o"],
+                  "pair_over_concat_norm": eng["gateup"] / toy["gateup"] * toy["down"] / eng["down"],
                   # per token, if the faster form replaced the fused class (negative: the fused class is faster)
                   "qkv_saving_us": layers * (eng["qkv"] - sep_qkv),
                   "gateup_saving_us": layers * (eng["gateup"] - min(sep_gu, toy["gateup"]))}
@@ -138,7 +142,8 @@ def main(argv: list[str]) -> int:
         for k, v in stages(argv[1], argv[2], argv[3:]).items():
             print(f"{k}: o {v['o_ratio']:.3f} down {v['down_ratio']:.3f} (calibration); tri / separate "
                   f"{v['tri_over_separate']:.3f}, pair / separate {v['pair_over_separate']:.3f}, pair / concat "
-                  f"{v['pair_over_concat']:.3f}; per token qkv {v['qkv_saving_us']:+.1f} us, gate / up "
+                  f"{v['pair_over_concat']:.3f}; normalised tri {v['tri_over_separate_norm']:.3f}, pair / concat "
+                  f"{v['pair_over_concat_norm']:.3f}; per token qkv {v['qkv_saving_us']:+.1f} us, gate / up "
                   f"{v['gateup_saving_us']:+.1f} us")
         return 0
     print(__doc__, file=sys.stderr)
