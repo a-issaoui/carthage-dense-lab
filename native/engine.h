@@ -234,15 +234,16 @@ class Engine {
     // O19 (results/step5/PREREG_O19.md): long-context single-row decode attention (split parts + merge; NOT
     // byte-identical) at positions >= long_min_pos_; opt-in (CARTHAGE_O19=1). long_rows_ is set by stage_rows.
     // N5 G168: the position from which a one-row decode runs the long-context class (and DT1R rows their long part
-    // count): measured per (GPU, shape) at load (engine_load.cu kLongMinPos, queue 53's crossover), else 1,024;
-    // CARTHAGE_LONG_MIN_POS overrides it (the crossover A/B; a reassociation: the part counts differ on either side).
+    // count): 1,024, or with CARTHAGE_LONG_MIN_POS=auto measured per (GPU, shape) at load (engine_load.cu kLongMinPos,
+    // queue 53's crossover; opt-in until its reassociation gates pass, as A1 was); a number sets it (the crossover A/B).
     int long_min_pos_ = [] {
         const char* e = std::getenv("CARTHAGE_LONG_MIN_POS");
-        if (!e || !*e) return 0;  // 0 = auto: engine_load sets it from kLongMinPos (G168 step 2), else 1,024
+        if (!e || !*e) return 1024;  // the default until G168 step 2's reassociation gates pass (then auto)
+        if (!std::strcmp(e, "auto")) return 0;  // 0 = auto: engine_load sets it from kLongMinPos, else 1,024
         char* end = nullptr;
         const long v = std::strtol(e, &end, 10);
         if (*end || v < 1 || v > (1 << 24))
-            throw std::runtime_error(std::string("CARTHAGE_LONG_MIN_POS='") + e + "': expected a position 1 .. 16777216");
+            throw std::runtime_error(std::string("CARTHAGE_LONG_MIN_POS='") + e + "': expected auto or a position 1 .. 16777216");
         return (int)v;
     }();
     bool o19_ = env_flag("CARTHAGE_O19", false);

@@ -490,8 +490,8 @@
     },
     "CARTHAGE_LONG_MIN_POS": {
       "class": "production",
-      "default": "auto",
-      "doc": "G168: the position from which one-row decode runs the long-context attention class (AS1 / DT1 long parts; DT1R rows switch at the same position). Unset: measured per GPU and shape (engine_load.cu kLongMinPos: the 1.5B 1,515, the 3B 2,940 on the GTX 1650, queue 53), else 1,024; a value 1 .. 2^24 overrides it (the crossover A/B). Reassociation (the part counts differ)"
+      "default": "1024",
+      "doc": "G168: the position from which one-row decode runs the long-context attention class (AS1 / DT1 long parts; DT1R rows switch at the same position). Unset: 1,024. auto: measured per GPU and shape (engine_load.cu kLongMinPos: the 1.5B 1,515, the 3B 2,940 on the GTX 1650, queue 53), else 1,024 - opt-in until its reassociation gates pass, then the default. A value 1 .. 2^24 sets it (the crossover A/B). Reassociation (the part counts differ)"
     }
   }
 }
