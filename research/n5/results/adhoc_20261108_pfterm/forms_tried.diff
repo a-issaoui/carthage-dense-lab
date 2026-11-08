@@ -1,0 +1,56 @@
+diff --git a/tools/carthage_cost/__main__.py b/tools/carthage_cost/__main__.py
+index fe8143d..71f1228 100644
+--- a/tools/carthage_cost/__main__.py
++++ b/tools/carthage_cost/__main__.py
+@@ -12,11 +12,11 @@ def main(argv: list[str]) -> int:
+     sub = ap.add_subparsers(dest="cmd", required=True)
+     v = sub.add_parser("validate", help="each one-row capture predicted from the others")
+     v.add_argument("--hold", choices=("cbin", "shape"), default="shape")
+-    v.add_argument("--form", choices=("d19", "d19kb", "d19blk"), default="d19blk")
++    v.add_argument("--form", choices=("d19", "d19kb", "d19blk", "d19blkpf", "d19blkring"), default="d19blk")
+     v.add_argument("--out", help="write the report as JSON")
+     q = sub.add_parser("predict", help="captures still to run (a spec manifest whose plans exist), from every capture")
+     q.add_argument("specs", help="a manifest of specs: captures.json's fields + tokens (decodeprof --iterations)")
+-    q.add_argument("--form", choices=("d19", "d19kb", "d19blk"), default="d19blk")
++    q.add_argument("--form", choices=("d19", "d19kb", "d19blk", "d19blkpf", "d19blkring"), default="d19blk")
+     q.add_argument("--out", required=True, help="write the predictions as JSON")
+     a = ap.parse_args(argv)
+     if a.cmd == "predict":
+diff --git a/tools/carthage_cost/terms.py b/tools/carthage_cost/terms.py
+index eb06163..7c1e84a 100644
+--- a/tools/carthage_cost/terms.py
++++ b/tools/carthage_cost/terms.py
+@@ -61,7 +61,8 @@ def waves(l: dict, sms: int) -> int:
+ 
+ def gemv_features(cap: dict, l: dict) -> dict:
+     s = gemv_shape(cap, l)
+-    return s | {"b": l["bytes"], "grid": l["grid"], "sms": cap["sms"], "slots": cap["sms"] * l["bps"]}
++    return s | {"b": l["bytes"], "grid": l["grid"], "sms": cap["sms"], "slots": cap["sms"] * l["bps"],
++                "pf": float(l["base"] == "qgemv2_pf_kernel")}
+ 
+ 
+ def gemv_d19(f: dict, p) -> float:
+@@ -98,8 +99,22 @@ def gemv_d19blk(f: dict, p) -> float:
+     return t0 + (full * f["slots"] * per_block / rate(f["slots"]) + tail * per_block / rate(tail)) / 1e3
+ 
+ 
++def gemv_d19blkpf(f: dict, p) -> float:
++    """d19blk with the PF kernel's own per-block window r0pf (D19, found by A20: its loads run PFD steps ahead, so a block
++    holds more bytes in flight than the plain kernel's; the same per-wave sum otherwise)."""
++    t0, bwp, r0, r0pf = p
++    return gemv_d19blk(f | {"bits": f["bits"] * np.where(np.asarray(f["pf"]) > 0, r0pf / r0, 1.0)}, (t0, bwp, r0))
++
++
++def gemv_d19blkring(f: dict, p) -> float:
++    """d19blk with the PF kernel's window from its ring alone: depth d keeps d + 1 steps of loads in flight, so r0pf =
++    (d + 1) x r0 (no new constant; the engine ships d = 1)."""
++    return gemv_d19blk(f | {"bits": f["bits"] * np.where(np.asarray(f["pf"]) > 0, 2.0, 1.0)}, p)
++
++
+ GEMV = {"d19": (gemv_d19, (2.6, 185.0, 15.0, 0.5)), "d19kb": (gemv_d19kb, (2.6, 185.0, 15.0, 0.5)),
+-        "d19blk": (gemv_d19blk, (3.0, 185.0, 90.0))}
++        "d19blk": (gemv_d19blk, (3.0, 185.0, 90.0)), "d19blkpf": (gemv_d19blkpf, (3.0, 185.0, 90.0, 120.0)),
++        "d19blkring": (gemv_d19blkring, (3.0, 185.0, 90.0))}
+ 
+ 
+ def size(l: dict, cap: dict) -> float:
