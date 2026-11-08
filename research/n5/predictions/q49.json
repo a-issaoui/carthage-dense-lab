@@ -1,0 +1,200 @@
+[
+ {
+  "key": "CPU area (+ tests/test_g139_summary.py): failed",
+  "source": "[measured ad hoc on this tree]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q49/fast_tests.log",
+   "field": "failed"
+  }
+ },
+ {
+  "key": "G139 Qwen2.5-0.5B: the graph arm's ms (the engine's GEMV chain in a CUDA graph)",
+  "source": "[calc from queue 46's 128-token capture, measured per-launch medians as proxies] qkv tri_nc1 6.37 + o pf 4.90 + gate/up pair 31.79 + down pf 16.13 us + 4 gaps x 0.29, x 24 layers; tol: the toy's run-to-run spread (~6%, q43b) + the proxies (the engine fuses q / k / v and gate / up; V is W8 there, W4 here)",
+  "predicted": 1.448,
+  "tol": 0.1,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m05.graph_ms"
+  }
+ },
+ {
+  "key": "G139 Qwen2.5-0.5B: the best persistent arm's ms",
+  "source": "[calc] graph - 96 stages x (D19 t0 2.735 + gap 0.29 - barrier 0.68 us) = 1222 us; tol [estimate]: the persistent kernel's residency (~102 registers: 2 blocks per SM vs the graph's 4 for NC = 2) is not in the calc",
+  "predicted": 1.2224,
+  "tol": 0.15,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m05.best_ms"
+  }
+ },
+ {
+  "key": "G139 Qwen2.5-0.5B: gate (1), the persistent chain beats the graph by more than its barriers",
+  "source": "[calc] saving ~226 us vs barriers ~65 us",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m05.gate_beats_graph_by_more_than_barriers"
+  }
+ },
+ {
+  "key": "G139 Qwen2.5-0.5B: gate (2), the split barrier with the L2 prefetch is faster than grid.sync",
+  "source": "[estimate] early blocks fill the barrier and the stage tail with the next stage's weight reads (queue 43's L2 prefetch before a full barrier changed nothing: +-0.3%, so this is the arrive / wait split's test)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m05.gate_split_overlaps"
+  }
+ },
+ {
+  "key": "G139 Qwen3-0.6B: the graph arm's ms (the engine's GEMV chain in a CUDA graph)",
+  "source": "[calc from queue 46's 128-token capture, measured per-launch medians as proxies] qkv tri 18.91 + o pf 9.41 + gate/up pair 23.10 + down pf 12.69 us + gaps, x 28; tol: the toy's run-to-run spread (~6%, q43b) + the proxies (the engine fuses q / k / v and gate / up; V is W8 there, W4 here)",
+  "predicted": 1.8291,
+  "tol": 0.1,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m06.graph_ms"
+  }
+ },
+ {
+  "key": "G139 Qwen3-0.6B: the best persistent arm's ms",
+  "source": "[calc] graph - 112 stages x (D19 t0 2.735 + gap 0.29 - barrier 0.68 us) = 1566 us; tol [estimate]: the persistent kernel's residency (~102 registers: 2 blocks per SM vs the graph's 4 for NC = 2) is not in the calc",
+  "predicted": 1.5659,
+  "tol": 0.15,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m06.best_ms"
+  }
+ },
+ {
+  "key": "G139 Qwen3-0.6B: gate (1), the persistent chain beats the graph by more than its barriers",
+  "source": "[calc] saving ~263 us vs barriers ~75 us",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m06.gate_beats_graph_by_more_than_barriers"
+  }
+ },
+ {
+  "key": "G139 Qwen3-0.6B: gate (2), the split barrier with the L2 prefetch is faster than grid.sync",
+  "source": "[estimate] early blocks fill the barrier and the stage tail with the next stage's weight reads (queue 43's L2 prefetch before a full barrier changed nothing: +-0.3%, so this is the arrive / wait split's test)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m06.gate_split_overlaps"
+  }
+ },
+ {
+  "key": "G139 Qwen2.5-1.5B: the graph arm's ms (the engine's GEMV chain in a CUDA graph)",
+  "source": "[calc from queue 46's 128-token capture, measured per-launch medians as proxies] qkv tri 14.30 + o 10.34 + gate/up pair 88.19 + down 46.23 us + gaps, x 28; tol: the toy's run-to-run spread (~6%, q43b) + the proxies (the engine fuses q / k / v and gate / up; V is W8 there, W4 here)",
+  "predicted": 4.4897,
+  "tol": 0.1,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m15.graph_ms"
+  }
+ },
+ {
+  "key": "G139 Qwen2.5-1.5B: the best persistent arm's ms",
+  "source": "[calc] graph - 112 stages x (D19 t0 2.735 + gap 0.29 - barrier 0.68 us) = 4226 us; tol [estimate]: the persistent kernel's residency (~102 registers: 2 blocks per SM vs the graph's 4 for NC = 2) is not in the calc",
+  "predicted": 4.2265,
+  "tol": 0.15,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m15.best_ms"
+  }
+ },
+ {
+  "key": "G139 Qwen2.5-1.5B: gate (1), the persistent chain beats the graph by more than its barriers",
+  "source": "[calc] saving ~263 us vs barriers ~75 us",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m15.gate_beats_graph_by_more_than_barriers"
+  }
+ },
+ {
+  "key": "G139 Qwen2.5-1.5B: gate (2), the split barrier with the L2 prefetch is faster than grid.sync",
+  "source": "[estimate] early blocks fill the barrier and the stage tail with the next stage's weight reads (queue 43's L2 prefetch before a full barrier changed nothing: +-0.3%, so this is the arrive / wait split's test)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m15.gate_split_overlaps"
+  }
+ },
+ {
+  "key": "G139 Qwen2.5-3B: the graph arm's ms (the engine's GEMV chain in a CUDA graph)",
+  "source": "[calc from queue 46's 128-token capture, measured per-launch medians as proxies] qkv tri 21.38 + o 16.69 + gate/up pair 144.06 + down 75.94 us + gaps, x 36; tol: the toy's run-to-run spread (~6%, q43b) + the proxies (the engine fuses q / k / v and gate / up; V is W8 there, W4 here)",
+  "predicted": 9.3364,
+  "tol": 0.1,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m3.graph_ms"
+  }
+ },
+ {
+  "key": "G139 Qwen2.5-3B: the best persistent arm's ms",
+  "source": "[calc] graph - 144 stages x (D19 t0 2.735 + gap 0.29 - barrier 0.68 us) = 8998 us; tol [estimate]: the persistent kernel's residency (~102 registers: 2 blocks per SM vs the graph's 4 for NC = 2) is not in the calc",
+  "predicted": 8.998,
+  "tol": 0.15,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m3.best_ms"
+  }
+ },
+ {
+  "key": "G139 Qwen2.5-3B: gate (1), the persistent chain beats the graph by more than its barriers",
+  "source": "[calc] saving ~338 us vs barriers ~97 us",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m3.gate_beats_graph_by_more_than_barriers"
+  }
+ },
+ {
+  "key": "G139 Qwen2.5-3B: gate (2), the split barrier with the L2 prefetch is faster than grid.sync",
+  "source": "[estimate] early blocks fill the barrier and the stage tail with the next stage's weight reads (queue 43's L2 prefetch before a full barrier changed nothing: +-0.3%, so this is the arrive / wait split's test)",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q49/g139_body_summary.json",
+   "key": "m3.gate_split_overlaps"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "no engine change (tools, tests and the toy)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q49/suite.log",
+   "field": "failed"
+  }
+ }
+]
