@@ -1,0 +1,70 @@
+{
+  "command": [
+    "ncu",
+    "--force-overwrite",
+    "--profile-from-start",
+    "off",
+    "--graph-profiling",
+    "node",
+    "--replay-mode",
+    "kernel",
+    "--set",
+    "full",
+    "--import-source",
+    "yes",
+    "--export",
+    "/home/anarchy/Dev/nvidia/profiles/att/ncu_3b_4096",
+    "--kernel-name-base",
+    "demangled",
+    "--kernel-name",
+    "regex:decode_tiled_quant_kernel.*",
+    "--launch-skip",
+    "40",
+    "--launch-count",
+    "2",
+    "/home/anarchy/Dev/nvidia/build/carthage-native",
+    "decodeprof",
+    "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+    "4096",
+    "4"
+  ],
+  "context": 4096,
+  "cwd": "/home/anarchy/Dev/nvidia",
+  "device_state_before": {
+    "compute_pids": [],
+    "graphics_processes": [
+      {
+        "name": "/usr/bin/gnome-shell",
+        "pid": 5227,
+        "used_mib": 1
+      }
+    ],
+    "memory_used_mib": 3
+  },
+  "environment": {
+    "CARTHAGE_GPU_LOCK_HELD": "1913537",
+    "CARTHAGE_MAX_LEN": "4192",
+    "CARTHAGE_ROPE_TABLE": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.rope32768.bin"
+  },
+  "executable": "build/carthage-native",
+  "executable_sha256": "b8cbe3db702175ee5dc99e146ebe8243bcbe6edbffc1348086898ed9c2a633c8",
+  "host": "localhost.localdomain",
+  "iterations": 4,
+  "kernel_filter": "regex:decode_tiled_quant_kernel.*",
+  "launch_count": 2,
+  "launch_skip": 40,
+  "measuring_lock_held": true,
+  "metrics": null,
+  "mode": "decodeprof",
+  "model": "/opt/carthage/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+  "model_sha256": "f88968c80997db104dbe70f19d03600a83bf1a470b78d85287bf1d6bbac12dfc",
+  "platform": "Linux-6.12.0-211.47.1.el10_2.x86_64-x86_64-with-glibc2.39",
+  "returncode": 0,
+  "rows": 1,
+  "section_set": "full",
+  "sections": [],
+  "telemetry_during": null,
+  "timestamp_utc": "2026-11-08T19:45:48.867968+00:00",
+  "tool": "ncu",
+  "tool_version": "NVIDIA (R) Nsight Compute Command Line Profiler\nCopyright (c) 2018-2026 NVIDIA Corporation\nVersion 2026.1.0.0 (build 37166530) (public-release)"
+}
