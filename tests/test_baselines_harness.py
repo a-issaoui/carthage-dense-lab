@@ -202,3 +202,15 @@ def test_a_tag_holding_another_length_is_named_in_the_refusal(tmp_path, monkeypa
     monkeypatch.setattr(sys, "argv", ["run.py", engine, cell, "wlong:16384", "t", "{}"])
     with pytest.raises(SystemExit, match=r"holds wlong:8192, not wlong:16384"):
         run.main()
+
+
+def test_full_offload_llamacpp_entries_default_to_the_tuned_config():
+    """N5 G181: queue 54 passed '{}' and timed llama.cpp at the adapter's fa off / ub 512 (the anchor 0.902 of its
+    tuned October row); every full-offload llama.cpp entry now carries campaign.sh's frozen tuned config itself."""
+    import engines
+    tuned = json.loads((ROOT / "bench/baselines/campaign.sh").read_text().split("LLAMA='", 1)[1].split("'", 1)[0])
+    assert engines.LLAMA_TUNED == tuned
+    full = {e: v for e, v in run.ENGINES.items() if v[1] == "llamacpp" and "ngl" not in v[3]}
+    assert {"llamacpp-q4km", "llamacpp-q4km-q25-1.5b", "llamacpp-q4km-q25-3b"} <= set(full)
+    for e, v in full.items():
+        assert {k: v[3].get(k) for k in tuned} == tuned, e

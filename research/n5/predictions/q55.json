@@ -1,0 +1,384 @@
+[
+ {
+  "key": "CPU area: failed",
+  "source": "[measured ad hoc on this tree] test_release_gate 30 / 0, test_knobs + dispatch_table + launch_plan 250 / 0",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q55/fast_tests.log",
+   "field": "failed"
+  }
+ },
+ {
+  "key": "GPU area (plans == captures, dispatch kernels, harness): failed",
+  "source": "[measured ad hoc] test_baselines_harness 15 / 0 under the lock; the kernels are r2-era (host-only change)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q55/gpu_tests.log",
+   "field": "failed"
+  }
+ },
+ {
+  "key": "release gate r2: the differing set is exactly the 1.5B / 3B shipped tfscore + llscore, sanitizers clean (step rc)",
+  "source": "[design] the flip changes positions [1,024, switch) on the 1.5B / 3B only; detcheck stays under 1,024; every 0.6B / golden check unchanged",
+  "predicted": 1,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q55/release_gate_diff.log",
+   "re": "ok=(\\d)"
+  }
+ },
+ {
+  "key": "flags-equal: checks differing between the default and CARTHAGE_LONG_MIN_POS=auto",
+  "source": "[design] unset and auto take the same branch (engine.h long_min_pos_ = 0)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q55/flags_equal.log",
+   "re": "differing checks: (\\d+) of"
+  }
+ },
+ {
+  "key": "G182: build/membw read GB/s before the timed rows",
+  "source": "[measured earlier] reports/performance/membw.jsonl 188.1 GB/s; tol 1% [estimate: a hardware property]",
+  "predicted": 188.1,
+  "tol": 1.9,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q55/membw_before.log",
+   "re": "\"read_gbs\": ([0-9.]+)"
+  }
+ },
+ {
+  "key": "G182: build/membw read GB/s after the timed rows",
+  "source": "as before",
+  "predicted": 188.1,
+  "tol": 1.9,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q55/membw_after.log",
+   "re": "\"read_gbs\": ([0-9.]+)"
+  }
+ },
+ {
+  "key": "G181 anchor: the 0.6B q4km w1 decode tok/s at the tuned config, q55 / its clean October row",
+  "source": "[D12 rule] the same binary, artifact and config: 1.000 within 1.5%",
+  "predicted": 1.0,
+  "tol": 0.015,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/llamacpp-q4km/qwen3-0.6b/w1/q55_anchor_w1",
+   "base": "reports/baselines/runs/llamacpp-q4km/qwen3-0.6b/w1/r1",
+   "row": "w1"
+  }
+ },
+ {
+  "key": "G181: the 0.6B q4km wlong:2048 at the tuned config, q55 / its clean October row",
+  "source": "[D12 rule] the same binary, artifact and config (its rows clean: 705 / 706 boost samples); 1.000 within 1.5%",
+  "predicted": 1.0,
+  "tol": 0.015,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/llamacpp-q4km/qwen3-0.6b/wlong/q55_wlong2048",
+   "base": "reports/baselines/runs/llamacpp-q4km/qwen3-0.6b/wlong/r1-2048",
+   "row": "wlong"
+  }
+ },
+ {
+  "key": "G181: the 0.6B q4km wlong:4096 at the tuned config, q55 / its clean October row",
+  "source": "[D12 rule] the same binary, artifact and config (its rows clean: 705 / 706 boost samples); 1.000 within 1.5%",
+  "predicted": 1.0,
+  "tol": 0.015,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/llamacpp-q4km/qwen3-0.6b/wlong/q55_wlong4096",
+   "base": "reports/baselines/runs/llamacpp-q4km/qwen3-0.6b/wlong/r1-4096",
+   "row": "wlong"
+  }
+ },
+ {
+  "key": "G181: the 1.5b q4km w1 at the tuned config / queue 54's fa-off row",
+  "source": "[calc from the anchor] 1 / 0.9024 = 1.108 (fa off costs the 0.6B 9.8% at w1); tol 0.05 [estimate: the share of attention differs by model]",
+  "predicted": 1.108,
+  "tol": 0.055,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/llamacpp-q4km-q25-1.5b/qwen2.5-1.5b/w1/q55_w1",
+   "base": "reports/baselines/runs/llamacpp-q4km-q25-1.5b/qwen2.5-1.5b/w1/q54_w1",
+   "row": "w1"
+  }
+ },
+ {
+  "key": "G181: the 3b q4km w1 at the tuned config / queue 54's fa-off row",
+  "source": "[calc from the anchor] 1 / 0.9024 = 1.108 (fa off costs the 0.6B 9.8% at w1); tol 0.05 [estimate: the share of attention differs by model]",
+  "predicted": 1.108,
+  "tol": 0.055,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/llamacpp-q4km-q25-3b/qwen2.5-3b/w1/q55_w1",
+   "base": "reports/baselines/runs/llamacpp-q4km-q25-3b/qwen2.5-3b/w1/q54_w1",
+   "row": "w1"
+  }
+ },
+ {
+  "key": "D12 Carthage qwen3-0.6b w128: q55 / q54 decode tok/s (the default flip == queue 54's auto; the same kernels)",
+  "source": "[measured, queue 54] the same path; tol 3% (E88's cross-session drift)",
+  "predicted": 1.0,
+  "tol": 0.03,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage/qwen3-0.6b/w128/q55_w128",
+   "base": "reports/baselines/runs/carthage/qwen3-0.6b/w128/q54_def_w128",
+   "row": "w128"
+  }
+ },
+ {
+  "key": "D12 Carthage qwen3-0.6b w1: q55 / q54 decode tok/s (the default flip == queue 54's auto; the same kernels)",
+  "source": "[measured, queue 54] the same path; tol 3% (E88's cross-session drift)",
+  "predicted": 1.0,
+  "tol": 0.03,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage/qwen3-0.6b/w1/q55_w1",
+   "base": "reports/baselines/runs/carthage/qwen3-0.6b/w1/q54_def_w1",
+   "row": "w1"
+  }
+ },
+ {
+  "key": "D12 Carthage qwen3-0.6b wlong:2048: q55 / q54 decode tok/s (the default flip == queue 54's auto; the same kernels)",
+  "source": "[measured, queue 54] the same path; tol 3% (E88's cross-session drift)",
+  "predicted": 1.0,
+  "tol": 0.03,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage/qwen3-0.6b/wlong/q55_wlong2048",
+   "base": "reports/baselines/runs/carthage/qwen3-0.6b/wlong/q54_def_wlong2048",
+   "row": "wlong"
+  }
+ },
+ {
+  "key": "D12 Carthage qwen3-0.6b wlong:4096: q55 / q54 decode tok/s (the default flip == queue 54's auto; the same kernels)",
+  "source": "[measured, queue 54] the same path; tol 3% (E88's cross-session drift)",
+  "predicted": 1.0,
+  "tol": 0.03,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage/qwen3-0.6b/wlong/q55_wlong4096",
+   "base": "reports/baselines/runs/carthage/qwen3-0.6b/wlong/q54_def_wlong4096",
+   "row": "wlong"
+  }
+ },
+ {
+  "key": "D12 Carthage qwen2.5-1.5b w128: q55 / q54 decode tok/s (the default flip == queue 54's auto; the same kernels)",
+  "source": "[measured, queue 54] the same path; tol 3% (E88's cross-session drift)",
+  "predicted": 1.0,
+  "tol": 0.03,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w128/q55_w128",
+   "base": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w128/q54_auto_w128",
+   "row": "w128"
+  }
+ },
+ {
+  "key": "D12 Carthage qwen2.5-1.5b w1: q55 / q54 decode tok/s (the default flip == queue 54's auto; the same kernels)",
+  "source": "[measured, queue 54] the same path; tol 3% (E88's cross-session drift)",
+  "predicted": 1.0,
+  "tol": 0.03,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w1/q55_w1",
+   "base": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/w1/q54_auto_w1",
+   "row": "w1"
+  }
+ },
+ {
+  "key": "D12 Carthage qwen2.5-1.5b wlong:2048: q55 / q54 decode tok/s (the default flip == queue 54's auto; the same kernels)",
+  "source": "[measured, queue 54] the same path; tol 3% (E88's cross-session drift)",
+  "predicted": 1.0,
+  "tol": 0.03,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/q55_wlong2048",
+   "base": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/q54_auto_wlong2048",
+   "row": "wlong"
+  }
+ },
+ {
+  "key": "D12 Carthage qwen2.5-1.5b wlong:4096: q55 / q54 decode tok/s (the default flip == queue 54's auto; the same kernels)",
+  "source": "[measured, queue 54] the same path; tol 3% (E88's cross-session drift)",
+  "predicted": 1.0,
+  "tol": 0.03,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/q55_wlong4096",
+   "base": "reports/baselines/runs/carthage-m0-q25-1.5b/qwen2.5-1.5b/wlong/q54_auto_wlong4096",
+   "row": "wlong"
+  }
+ },
+ {
+  "key": "D12 Carthage qwen2.5-3b w128: q55 / q54 decode tok/s (the default flip == queue 54's auto; the same kernels)",
+  "source": "[measured, queue 54] the same path; tol 3% (E88's cross-session drift)",
+  "predicted": 1.0,
+  "tol": 0.03,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w128/q55_w128",
+   "base": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w128/q54_auto_w128",
+   "row": "w128"
+  }
+ },
+ {
+  "key": "D12 Carthage qwen2.5-3b w1: q55 / q54 decode tok/s (the default flip == queue 54's auto; the same kernels)",
+  "source": "[measured, queue 54] the same path; tol 3% (E88's cross-session drift)",
+  "predicted": 1.0,
+  "tol": 0.03,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w1/q55_w1",
+   "base": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/w1/q54_auto_w1",
+   "row": "w1"
+  }
+ },
+ {
+  "key": "D12 Carthage qwen2.5-3b wlong:2048: q55 / q54 decode tok/s (the default flip == queue 54's auto; the same kernels)",
+  "source": "[measured, queue 54] the same path; tol 3% (E88's cross-session drift)",
+  "predicted": 1.0,
+  "tol": 0.03,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/q55_wlong2048",
+   "base": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/q54_auto_wlong2048",
+   "row": "wlong"
+  }
+ },
+ {
+  "key": "D12 Carthage qwen2.5-3b wlong:4096: q55 / q54 decode tok/s (the default flip == queue 54's auto; the same kernels)",
+  "source": "[measured, queue 54] the same path; tol 3% (E88's cross-session drift)",
+  "predicted": 1.0,
+  "tol": 0.03,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/q55_wlong4096",
+   "base": "reports/baselines/runs/carthage-m0-q25-3b/qwen2.5-3b/wlong/q54_auto_wlong4096",
+   "row": "wlong"
+  }
+ },
+ {
+  "key": "G181: the 1.5b q4km w128 at the tuned config / queue 54's fa-off row",
+  "source": "[estimate] fa on is never slower at decode (the anchor: fa off -9.8% at w1; the October 32k pair: fa off 0.34x)",
+  "bound": ">= 1.0",
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/llamacpp-q4km-q25-1.5b/qwen2.5-1.5b/w128/q55_w128",
+   "base": "reports/baselines/runs/llamacpp-q4km-q25-1.5b/qwen2.5-1.5b/w128/q54_w128",
+   "row": "w128"
+  }
+ },
+ {
+  "key": "G181: the 1.5b q4km wlong:2048 at the tuned config / queue 54's fa-off row",
+  "source": "[estimate] fa on is never slower at decode (the anchor: fa off -9.8% at w1; the October 32k pair: fa off 0.34x)",
+  "bound": ">= 1.0",
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/llamacpp-q4km-q25-1.5b/qwen2.5-1.5b/wlong/q55_wlong2048",
+   "base": "reports/baselines/runs/llamacpp-q4km-q25-1.5b/qwen2.5-1.5b/wlong/q54_wlong2048",
+   "row": "wlong"
+  }
+ },
+ {
+  "key": "G181: the 1.5b q4km wlong:4096 at the tuned config / queue 54's fa-off row",
+  "source": "[estimate] fa on is never slower at decode (the anchor: fa off -9.8% at w1; the October 32k pair: fa off 0.34x)",
+  "bound": ">= 1.0",
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/llamacpp-q4km-q25-1.5b/qwen2.5-1.5b/wlong/q55_wlong4096",
+   "base": "reports/baselines/runs/llamacpp-q4km-q25-1.5b/qwen2.5-1.5b/wlong/q54_wlong4096",
+   "row": "wlong"
+  }
+ },
+ {
+  "key": "G181: the 1.5b q4km wlong:32000 at the tuned config / the October fa-on row (ub 512)",
+  "source": "[estimate] only the micro-batch differs (a prefill knob); tol 3% (E88)",
+  "predicted": 1.0,
+  "tol": 0.03,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/llamacpp-q4km-q25-1.5b/qwen2.5-1.5b/wlong/q55_wlong32000",
+   "base": "reports/baselines/runs/llamacpp-q4km-q25-1.5b/qwen2.5-1.5b/wlong/n1_long32000_fa",
+   "row": "wlong"
+  }
+ },
+ {
+  "key": "G181: the 3b q4km w128 at the tuned config / queue 54's fa-off row",
+  "source": "[estimate] fa on is never slower at decode (the anchor: fa off -9.8% at w1; the October 32k pair: fa off 0.34x)",
+  "bound": ">= 1.0",
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/llamacpp-q4km-q25-3b/qwen2.5-3b/w128/q55_w128",
+   "base": "reports/baselines/runs/llamacpp-q4km-q25-3b/qwen2.5-3b/w128/q54_w128",
+   "row": "w128"
+  }
+ },
+ {
+  "key": "G181: the 3b q4km wlong:2048 at the tuned config / queue 54's fa-off row",
+  "source": "[estimate] fa on is never slower at decode (the anchor: fa off -9.8% at w1; the October 32k pair: fa off 0.34x)",
+  "bound": ">= 1.0",
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/llamacpp-q4km-q25-3b/qwen2.5-3b/wlong/q55_wlong2048",
+   "base": "reports/baselines/runs/llamacpp-q4km-q25-3b/qwen2.5-3b/wlong/q54_wlong2048",
+   "row": "wlong"
+  }
+ },
+ {
+  "key": "G181: the 3b q4km wlong:4096 at the tuned config / queue 54's fa-off row",
+  "source": "[estimate] fa on is never slower at decode (the anchor: fa off -9.8% at w1; the October 32k pair: fa off 0.34x)",
+  "bound": ">= 1.0",
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/llamacpp-q4km-q25-3b/qwen2.5-3b/wlong/q55_wlong4096",
+   "base": "reports/baselines/runs/llamacpp-q4km-q25-3b/qwen2.5-3b/wlong/q54_wlong4096",
+   "row": "wlong"
+  }
+ },
+ {
+  "key": "G181: the 3b q4km wlong:32000 at the tuned config / the October fa-on row (ub 512)",
+  "source": "[estimate] only the micro-batch differs (a prefill knob); tol 3% (E88)",
+  "predicted": 1.0,
+  "tol": 0.03,
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/llamacpp-q4km-q25-3b/qwen2.5-3b/wlong/q55_wlong32000",
+   "base": "reports/baselines/runs/llamacpp-q4km-q25-3b/qwen2.5-3b/wlong/n1_long32000_fa",
+   "row": "wlong"
+  }
+ },
+ {
+  "key": "G181: the 0.6B q4km w128 at the tuned config / its October row (cfg '{}', fa off)",
+  "source": "[estimate] fa on is never slower at decode",
+  "bound": ">= 1.0",
+  "measure": {
+   "kind": "ratio",
+   "run": "reports/baselines/runs/llamacpp-q4km/qwen3-0.6b/w128/q55_w128",
+   "base": "reports/baselines/runs/llamacpp-q4km/qwen3-0.6b/w128/r1",
+   "row": "w128"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "the areas above",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q55/suite.log",
+   "field": "failed"
+  }
+ }
+]

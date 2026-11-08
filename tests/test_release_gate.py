@@ -280,9 +280,11 @@ def test_queue_logs_and_reports_do_not_make_a_check_dirty():
     assert rg.dirty_files("M research/n5/results/quality/validate.txt") == []
 
 
-def test_outputs_gate_the_shipped_qwen25_path_across_1024(tmp_path, monkeypatch):
-    """N5 G152: besides the 0.6B and the golden model, every check run covers the shipped Qwen2.5-1.5B / 3B default:
-    one-row tfscore from 960 to 1,100 (both sides of O19_MIN_POS 1,024), llscore rows below and from 1,024, detcheck."""
+@pytest.mark.parametrize("sw", [{"q25_1.5b": 1024, "q25_3b": 1024}, {"q25_1.5b": 1515, "q25_3b": 2940}])
+def test_outputs_gate_the_shipped_qwen25_path_across_its_switch(tmp_path, monkeypatch, sw):
+    """N5 G152 / G180: besides the 0.6B and the golden model, every check run covers the shipped Qwen2.5-1.5B / 3B
+    default: one-row tfscore over sw - 64 .. sw + 76 (both decode classes), llscore rows below and from sw, detcheck;
+    at sw 1,024 exactly r2's rows (960 - 1,100; 516 / 1,020)."""
     calls, envs = [], []
 
     def fake(argv, env=None, input=None, **k):
@@ -295,14 +297,18 @@ def test_outputs_gate_the_shipped_qwen25_path_across_1024(tmp_path, monkeypatch)
     monkeypatch.setattr(rg.subprocess, "run", fake)
     monkeypatch.setattr(rg, "ITEMS", tmp_path / "items.llscore")  # data/ is local (untracked); the content is not read
     rg.ITEMS.write_text("1 2 3 | 4\n" * 8)
-    res = rg.outputs(Path("exe"), tmp_path)
-    for name in rg.SHIPPED:
+    res = rg.outputs(Path("exe"), tmp_path, sw)
+    for name, model in rg.SHIPPED.items():
         assert {f"{name}/tfscore", f"{name}/llscore", f"{name}/detcheck"} <= set(res)
-    tf = [(a, i) for a, i in calls if a[1] == "tfscore" and a[2] in map(str, rg.SHIPPED.values())]
-    assert len(tf) == 2 and all(a[3:5] == ["960", "1100"] and len(i.split()) == 1100 for a, i in tf)
-    rows = (tmp_path / "shipped_rows.txt").read_text().splitlines()
-    assert [len(r.split(" | ")[0].split()) for r in rows] == [516, 1020]
-    assert all(len(r.split(" | ")[1].split()) == 8 for r in rows)
+        w = sw[name]
+        tf = [(a, i) for a, i in calls if a[1] == "tfscore" and a[2] == str(model)]
+        assert len(tf) == 1 and tf[0][0][3:5] == [str(w - 64), str(w + 76)] and len(tf[0][1].split()) == w + 76
+        rows = (tmp_path / f"{name}_rows.txt").read_text().splitlines()
+        assert [len(r.split(" | ")[0].split()) for r in rows] == [w - 508, w - 4]
+        assert all(len(r.split(" | ")[1].split()) == 8 for r in rows)
+    if sw["q25_1.5b"] == 1024:
+        assert [len(r.split(" | ")[0].split()) for r in (tmp_path / "q25_1.5b_rows.txt").read_text().splitlines()] == [
+            516, 1020]
     # N5 E86: the 0.6B quality artifact's W6 path, decode and prefill, by default and under its quality env
     assert {f"q06_w6/{c}/{k}" for c in ("default", "quality") for k in ("detgen", "llscore")} <= set(res)
     w6 = [(a, e) for (a, _), e in zip(calls, envs, strict=True) if str(rg.QUALITY_MODEL) in a]
@@ -347,10 +353,30 @@ def test_same_sources_rebuilt_differ_only_in_build_noise():
     assert rg.outside_noise(a, c, b"\x11" * 20, b"\x11" * 20, fb, fb)
 
 
+def test_switches_read_the_plan_and_default_to_r2s_1024(monkeypatch):
+    """N5 G180: the shipped rows' switch comes from the binary's launch plan; a plan without the field (r2) is 1,024;
+    a switch outside the gate's 4,096-token window is refused."""
+    plans = iter(['{"plan_version": 1, "long_min_pos": 1515}'] * 2 + ['{"plan_version": 1}'] * 2)
+    monkeypatch.setattr(rg.subprocess, "run", lambda argv, **k: rg.subprocess.CompletedProcess(argv, 0, next(plans), ""))
+    assert rg.switches(Path("exe")) == {"q25_1.5b": 1515, "q25_3b": 1024}
+    # a cache format switched by the rows' longer MAX_LEN moves the switch: refused (Codex q55 #1)
+    lens, plans = [], iter(['{"long_min_pos": 2940}', '{"long_min_pos": 1024}'])
+
+    def by_len(argv, env, **k):
+        lens.append(env["CARTHAGE_MAX_LEN"])
+        return rg.subprocess.CompletedProcess(argv, 0, next(plans), "")
+    monkeypatch.setattr(rg.subprocess, "run", by_len)
+    with pytest.raises(SystemExit, match="cache path changed"):
+        rg.switches(Path("exe"))
+    assert lens == ["2304", "3016"]
+    with pytest.raises(SystemExit, match="outside the gate's window"):
+        rg.shipped_checks(lambda *a, **k: None, Path("/nonexistent"), {}, {"q25_1.5b": 4021, "q25_3b": 1024})
+
+
 def test_flags_equal_names_every_check_a_flag_set_changes(monkeypatch, tmp_path):
     """N5 A15: flags_equal runs the shipped checks once with no flags, then once per flag set, and lists the checks
     whose digest differs from the default's (CPU only: a fake check runner)."""
-    def fake_shipped(run, tmp, flags):
+    def fake_shipped(run, tmp, flags, sw):
         for name in ("q25_1.5b/tfscore", "q25_1.5b/llscore", "q25_3b/detcheck"):
             changed = flags.get("CARTHAGE_X") == "1" and name.endswith("llscore")
             run(name, ["--changed" if changed else "--same"], {})
@@ -359,5 +385,6 @@ def test_flags_equal_names_every_check_a_flag_set_changes(monkeypatch, tmp_path)
         return lambda name, argv, env, files=(), stdin=None, timeout=0: res.__setitem__(name, argv[0])
     monkeypatch.setattr(rg, "shipped_checks", fake_shipped)
     monkeypatch.setattr(rg, "_runner", fake_runner)
+    monkeypatch.setattr(rg, "switches", lambda exe: {"q25_1.5b": 1515, "q25_3b": 2940})
     base, diff = rg.flags_equal(tmp_path / "exe", [{"CARTHAGE_Y": "1"}, {"CARTHAGE_X": "1"}], tmp_path)
     assert len(base) == 3 and diff == {"CARTHAGE_Y=1": [], "CARTHAGE_X=1": ["q25_1.5b/llscore"]}
