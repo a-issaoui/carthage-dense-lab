@@ -128,7 +128,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "trw1_ && trw_cnt_ && !stage_debug_ && S == 1 && !L.q.qh && !L.k.qh && !L.v.qh && (head_norm || (!cfg_.qk_head_norm && !cfg_.qk_norm)) && (kv8_ || kv1_) && launch_qlinear_tri_rope(...)   with head_norm = cfg_.qk_head_norm && !cfg_.qk_norm && (kv8_ || f2c_) (engine_forward.cu:248); kmode = !kv8_ ? 0 : kv8v_ ? 2 : 1",
-   "launcher": "kernels/carthage_qlinear.cu:1552 launch_qlinear_tri_rope",
+   "launcher": "kernels/carthage_qlinear.cu:1345 launch_qlinear_tri_rope",
    "launcher_predicate": "return false if: !on (CARTHAGE_TRI1=0) || M != 1 || gemv_variant() != 2 || bits1 != 4 || bits2 != 4 || (bits3 != 4 && bits3 != 8) || K1 != K2 || K1 != K3 || g1 != g2 || g1 != g3; (N1 + N2 + 63) / 64 < 2 * sms || (N3 + 63) / 64 >= 2 * sms; !cnt || D <= 0 || D % 64 || D > 256 || N1 != H * D || N2 != KVH * D || N3 != KVH * D || !qn != !kn || kmode < 0 || kmode > 2 || (kmode && (!vsc || (kmode == 1 && !ksc) || (D != 64 && D != 128)))",
    "kernel": "qgemv2_tri_rope_kernel<B = bits3 (4|8), NM = (qn != nullptr), KMD = kmode (0 FP16 KV1, 1 KV8, 2 KV8V)>",
    "knob": {
@@ -138,14 +138,14 @@
    "fallback": "rope.kv8_norm",
    "numerics": "byte_identical",
    "numerics_vs": "rope.f2c / rope.kv8_norm (tri GEMV + the separate writer)",
-   "numerics_evidence": "native/engine.h:243-244 (native/test_trw1_ref.cu)",
+   "numerics_evidence": "native/engine.h (native/test_trw1_ref.cu)",
    "shipped": {
-    "qwen3-0.6b": "taken (QWEN3_06B_ACCEPTED_ENV sets CARTHAGE_TRW1=1, runtime/production_config.py:43; S == 1 rows: kmode 2 under KV8V, 0 under FP16)",
+    "qwen3-0.6b": "taken (QWEN3_06B_ACCEPTED_ENV sets CARTHAGE_TRW1=1, runtime/production_config.py; S == 1 rows: kmode 2 under KV8V, 0 under FP16)",
     "qwen2.5-1.5b": "not_taken (knob off: x1.0045 / x1.0040 measured, below the +1% paired fusion gate, N5 A15)",
     "qwen2.5-3b": "not_taken (knob off: x1.0045 / x1.0040 measured, below the +1% paired fusion gate, N5 A15)",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
-   "notes": "Only S == 1: verify / prefill rows on the 0.6B use the separate writer. Qwen2.5-1.5B / 3B shapes would pass the launcher (1.5B: (1536+256+63)/64 = 28, not < 2*14; v 8-bit allowed) but no opt-in fusion cleared the +1% gate there (runtime/production_config.py:12-13); engine logs refused(\"CARTHAGE_TRW1\") when on and not taken (engine_forward.cu:261). N5 A15 (queue 28, 2026-11-06): on Qwen2.5 1.5B / 3B TRW1 is byte-identical (release_gate flags-equal 0 / 24 digests) and pays x1.0045 / x1.0040 (paired decodebench, positions 129-384): below the +1% paired gate of runtime/production_config.py, so not adopted (the gate's derivation is open: FIXES H25).",
+   "notes": "Only S == 1: verify / prefill rows on the 0.6B use the separate writer. Qwen2.5-1.5B / 3B shapes would pass the launcher (1.5B: (1536+256+63)/64 = 28, not < 2*14; v 8-bit allowed) but no opt-in fusion cleared the +1% gate there (runtime/production_config.py); engine logs refused(\"CARTHAGE_TRW1\") when on and not taken (engine_forward.cu:261). N5 A15 (queue 28, 2026-11-06): on Qwen2.5 1.5B / 3B TRW1 is byte-identical (release_gate flags-equal 0 / 24 digests) and pays x1.0045 / x1.0040 (paired decodebench, positions 129-384): below the +1% paired gate of runtime/production_config.py, so not adopted (the gate's derivation is open: FIXES H25).",
    "domain": "attention",
    "anchors": [
     {
@@ -293,9 +293,9 @@
    "fallback": "rope.f2c",
    "numerics": "precision",
    "numerics_vs": "rope.f2c",
-   "numerics_evidence": "kernels/carthage_kv8.cu:13-16 (q and pre-quantisation K / V bit-identical to the fp16 writer, only the store differs); reports/CLAUDE_DECODE_PROFILE.md:239-241 (test_kv8_ref 0/144: KV8V K rows bit-identical to fp16 writer)",
+   "numerics_evidence": "kernels/carthage_kv8.cu (q and pre-quantisation K / V bit-identical to the fp16 writer, only the store differs); reports/CLAUDE_DECODE_PROFILE.md:239-241 (test_kv8_ref 0/144: KV8V K rows bit-identical to fp16 writer)",
    "shipped": {
-    "qwen3-0.6b": "band:CARTHAGE_KV8V=auto resolves KV8V when max_len >= KV8V_AUTO_MIN_LEN (=2048) (engine_load.cu:546-559; NativeDense default max_len 2048, runtime/native_dense.py:151) and not TRW1 (S > 1, i.e. prefill / verify / prompt tail)",
+    "qwen3-0.6b": "band:CARTHAGE_KV8V=auto resolves KV8V when max_len >= KV8V_AUTO_MIN_LEN (=2048) (engine_load.cu:546-559; NativeDense default max_len 2048, runtime/native_dense.py) and not TRW1 (S > 1, i.e. prefill / verify / prompt tail)",
     "qwen2.5-1.5b": "not_taken",
     "qwen2.5-3b": "not_taken",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
@@ -341,7 +341,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "!trw && !(kv8_ && ...) && cfg_.qk_head_norm && !cfg_.qk_norm && f2c_ && D <= 256",
-   "launcher": "native/ops.cu:335 launch_rope_kv_norm_kv1 (kv1_) / native/ops.cu:324 launch_rope_kv_norm",
+   "launcher": "native/ops.cu:346 launch_rope_kv_norm_kv1 (kv1_) / native/ops.cu:335 launch_rope_kv_norm",
    "launcher_predicate": "none (void launchers, always launch)",
    "kernel": "rope_kv_norm_kv1_kernel (kv1_) | rope_kv_norm_kernel, grid (S, H + KVH), 256 threads",
    "knob": {
@@ -351,7 +351,7 @@
    "fallback": "rope.kv1",
    "numerics": "byte_identical",
    "numerics_vs": "rope.kv1 preceded by launch_rms_norm x 2 (engine_forward.cu:292-293)",
-   "numerics_evidence": "native/ops.cu:97-101 (tested in native/test_gemv_ref.cu); native/engine.h:144-146",
+   "numerics_evidence": "native/ops.cu (tested in native/test_gemv_ref.cu); native/engine.h",
    "shipped": {
     "qwen3-0.6b": "band:max_len < 2048 (KV8V=auto resolves FP16) and not TRW1 (S > 1)",
     "qwen2.5-1.5b": "not_taken (no qk_head_norm)",
@@ -404,7 +404,7 @@
    "fallback": null,
    "numerics": "precision",
    "numerics_vs": "rope.kv1",
-   "numerics_evidence": "kernels/carthage_kv8.cu:13-16",
+   "numerics_evidence": "kernels/carthage_kv8.cu",
    "shipped": {
     "qwen3-0.6b": "not_taken (head norm takes rope.kv8_norm)",
     "qwen2.5-1.5b": "not_taken",
@@ -444,7 +444,7 @@
    "site": "native/engine_forward.cu",
    "priority": 5,
    "engine_predicate": "else-branch && !kv8_ && kv1_",
-   "launcher": "native/ops.cu:330 launch_rope_kv_kv1",
+   "launcher": "native/ops.cu:341 launch_rope_kv_kv1",
    "launcher_predicate": "none (void)",
    "kernel": "rope_kv_kv1_kernel (rope_kv_body<PERM = true>), grid (S, H + KVH), 64 threads",
    "knob": {
@@ -454,7 +454,7 @@
    "fallback": "rope.plain",
    "numerics": "byte_identical",
    "numerics_vs": "rope.plain (only the store index is permuted)",
-   "numerics_evidence": "native/engine.h:213-215 (native/test_kv1_ref.cu); native/ops.cu kv_col",
+   "numerics_evidence": "native/engine.h (native/test_kv1_ref.cu); native/ops.cu kv_col",
    "shipped": {
     "qwen3-0.6b": "not_taken (qk_head_norm -> TRW1 / F2c / KV8 writer)",
     "qwen2.5-1.5b": "taken (every phase)",
@@ -485,7 +485,7 @@
    "site": "native/engine_forward.cu",
    "priority": 6,
    "engine_predicate": "else-branch && !kv8_ && !kv1_ (CARTHAGE_KV1=0)",
-   "launcher": "native/ops.cu:319 launch_rope_kv",
+   "launcher": "native/ops.cu:330 launch_rope_kv",
    "launcher_predicate": "none (void)",
    "kernel": "rope_kv_kernel (rope_kv_body<false>)",
    "knob": {
@@ -495,7 +495,7 @@
    "fallback": null,
    "numerics": "reference",
    "numerics_vs": "rope.plain",
-   "numerics_evidence": "native/ops.cu:30-52",
+   "numerics_evidence": "native/ops.cu",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -536,7 +536,7 @@
    "fallback": null,
    "numerics": "precision",
    "numerics_vs": "rope.kv1",
-   "numerics_evidence": "kernels/carthage_kv8.cu:120-124 (fp16-rounded dequantised value, research only)",
+   "numerics_evidence": "kernels/carthage_kv8.cu (fp16-rounded dequantised value, research only)",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -575,7 +575,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.neox (neox_layer, unconditional); R = cfg_.rotary_dim ? cfg_.rotary_dim : D",
-   "launcher": "native/ops.cu:313 launch_rope_kv_partial",
+   "launcher": "native/ops.cu:324 launch_rope_kv_partial",
    "launcher_predicate": "none (void); KV8 / KV8_SIM refused at load for neox (engine_load.cu:563-564)",
    "kernel": "rope_kv_partial_kernel<PERM = kv1_>",
    "knob": {
@@ -585,7 +585,7 @@
    "fallback": null,
    "numerics": "reference",
    "numerics_vs": "runtime/engine.py _rope",
-   "numerics_evidence": "native/ops.cu:54-56",
+   "numerics_evidence": "native/ops.cu",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -634,7 +634,7 @@
    "fallback": null,
    "numerics": "reference",
    "numerics_vs": "runtime/engine.py _mla",
-   "numerics_evidence": "kernels/carthage_mla.cu:1-12",
+   "numerics_evidence": "kernels/carthage_mla.cu",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -678,7 +678,7 @@
    "fallback": "attn.fp16.pa2",
    "numerics": "byte_identical",
    "numerics_vs": "attn.fp16.decode_kv1 (M > 1, U = 1)",
-   "numerics_evidence": "kernels/carthage_attention.cu:1060-1067; research/x5/README.md:87-90 (98/98, research/x5/test_vatt.cu)",
+   "numerics_evidence": "kernels/carthage_attention.cu; research/x5/README.md:87-90 (98/98, research/x5/test_vatt.cu)",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -733,7 +733,7 @@
    "fallback": "attn.fp16.pa1",
    "numerics": "reassociation",
    "numerics_vs": "attn.fp16.pa1",
-   "numerics_evidence": "kernels/carthage_prefill_flash.cu:17-24 (tier 2, position-determined, chunk-independent); native/engine.h:152-154; research/n1/PLAN.md:29-48 (G = 6 kernel test + 1.5B NLL gate PA1 vs PA2)",
+   "numerics_evidence": "kernels/carthage_prefill_flash.cu (tier 2, position-determined, chunk-independent); native/engine.h; research/n1/PLAN.md:29-48 (G = 6 kernel test + 1.5B NLL gate PA1 vs PA2)",
    "shipped": {
     "qwen3-0.6b": "band:max_len < 2048 (KV8V=auto resolves FP16) and S > 16 contiguous (512-row prefill chunks); RB = 32",
     "qwen2.5-1.5b": "taken for prefill chunks > 16 rows (N1, 2760552; RB = 10, 4 of 64 vectors padding); before it: refused (64 % 6 != 0)",
@@ -793,10 +793,10 @@
    "fallback": "attn.fp16.o19",
    "numerics": "byte_identical",
    "numerics_vs": "attn.fp16.decode_kv1 (M > 1 path)",
-   "numerics_evidence": "kernels/carthage_attention.cu:339-346 (tier 1, native/test_prefill_attn.cu); native/engine.h:149-151",
+   "numerics_evidence": "kernels/carthage_attention.cu (tier 1, native/test_prefill_attn.cu); native/engine.h",
    "shipped": {
     "qwen3-0.6b": "band:max_len < 2048 (KV8V=auto resolves FP16) and S > 16 and PA2 refused (non-contiguous rows: multi-slot harness only)",
-    "qwen2.5-1.5b": "band:S > 16 && !rows_contiguous_ (multi-slot harness only; the C API has n_slots = 1, native/capi_dense.cpp:72)",
+    "qwen2.5-1.5b": "band:S > 16 && !rows_contiguous_ (multi-slot harness only; the C API has n_slots = 1, native/capi_dense.cpp)",
     "qwen2.5-3b": "band:S > 16 && !rows_contiguous_ (multi-slot harness only)",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
@@ -841,7 +841,7 @@
    "fallback": "attn.fp16.as1",
    "numerics": "reassociation",
    "numerics_vs": "attn.fp16.kv1_quant",
-   "numerics_evidence": "kernels/carthage_attention.cu:928-933 (NOT byte-identical, ~1e-5); native/engine.h:201-202",
+   "numerics_evidence": "kernels/carthage_attention.cu (NOT byte-identical, ~1e-5); native/engine.h",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken (knob off)",
@@ -913,7 +913,7 @@
    "fallback": "attn.fp16.kv1_quant",
    "numerics": "byte_identical",
    "numerics_vs": "attn.fp16.kv1_quant",
-   "numerics_evidence": "kernels/carthage_attention.cu:733-740; native/engine.h:157-160; native/test_as1_ref.cu:25 (H/KVH {16,8}, {16,2}, {12,2}, {8,8}: covers the 1.5B and 3B); reports/CLAUDE_DECODE_PROFILE.md:45 (0/384)",
+   "numerics_evidence": "kernels/carthage_attention.cu; native/engine.h; native/test_as1_ref.cu (H/KVH {16,8}, {16,2}, {12,2}, {8,8}: covers the 1.5B and 3B); reports/CLAUDE_DECODE_PROFILE.md:45 (0/384)",
    "shipped": {
     "qwen3-0.6b": "band:max_len < 2048 (KV8V=auto resolves FP16) and S == 1 && pos >= 1024",
     "qwen2.5-1.5b": "band:CARTHAGE_DT1F=0 (r1's chain) and S == 1 && pos >= 1024; by default DT1F (attn.fp16.dt1) runs first",
@@ -989,7 +989,7 @@
    "fallback": "attn.fp16.decode_kv1",
    "numerics": "byte_identical",
    "numerics_vs": "attn.fp16.decode_kv1 + quantize_warp in linear()",
-   "numerics_evidence": "kernels/carthage_attention.cu:684-696 (native/test_u06d_ref.cu); native/engine.h:220-226",
+   "numerics_evidence": "kernels/carthage_attention.cu (native/test_u06d_ref.cu); native/engine.h",
    "shipped": {
     "qwen3-0.6b": "band:max_len < 2048 (KV8V=auto resolves FP16) and S == 1 && pos < 1024",
     "qwen2.5-1.5b": "band:CARTHAGE_DT1F=0 (r1's chain) and S == 1 && pos < 1024; by default DT1F (attn.fp16.dt1) runs first",
@@ -1048,7 +1048,7 @@
    "fallback": "attn.fp16.decode_ext",
    "numerics": "byte_identical",
    "numerics_vs": "attn.fp16.decode_ext",
-   "numerics_evidence": "native/engine.h:213-215 (native/test_kv1_ref.cu); kernels/carthage_attention.cu:27-30; U grouping same order: :217-222",
+   "numerics_evidence": "native/engine.h (native/test_kv1_ref.cu); kernels/carthage_attention.cu; U grouping same order: :217-222",
    "shipped": {
     "qwen3-0.6b": "band:max_len < 2048 (KV8V=auto resolves FP16) and 2 <= S <= 16 (verify / prompt tail <= 16 rows)",
     "qwen2.5-1.5b": "band:2 <= S <= 16 only with CARTHAGE_DT1F=0 (by default those rows take attn.fp16.dt1r); also S == 1 when ATT_QFUSE is off",
@@ -1090,7 +1090,7 @@
    "fallback": null,
    "numerics": "reference",
    "numerics_vs": "attn.fp16.decode_ext",
-   "numerics_evidence": "kernels/carthage_attention.cu:1-12",
+   "numerics_evidence": "kernels/carthage_attention.cu",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -1129,7 +1129,7 @@
    "fallback": "attn.fp16.as1",
    "numerics": "reassociation",
    "numerics_vs": "attn.fp16.kv1_quant",
-   "numerics_evidence": "kernels/carthage_decode_tiled.cu:14-16 (TIER 2, summation order differs); native/test_dt1_ref.cu (mode 0 = fp16 cache, {12,2} and {16,2}; tolerance max(2 x production error, 2^-10 |ref|); queue 11: 0 / 2688 outside, worst DT1 / production error ratio 1.00, research/n5/results/q11/dt1_ref.log)",
+   "numerics_evidence": "kernels/carthage_decode_tiled.cu (TIER 2, summation order differs); native/test_dt1_ref.cu (mode 0 = fp16 cache, {12,2} and {16,2}; tolerance max(2 x production error, 2^-10 |ref|); queue 11: 0 / 2688 outside, worst DT1 / production error ratio 1.00, research/n5/results/q11/dt1_ref.log)",
    "shipped": {
     "qwen3-0.6b": "not_taken (KV8V cache: attn.kv8.dt1)",
     "qwen2.5-1.5b": "taken (DT1F auto: kDt1fShort row 12 / 2 on the GTX 1650)",
@@ -1206,7 +1206,7 @@
    "fallback": "attn.fp16.x5_vatt",
    "numerics": "byte_identical",
    "numerics_vs": "attn.fp16.dt1 (each row vs a one-row launch at its position)",
-   "numerics_evidence": "kernels/carthage_decode_tiled.cu:395-397; native/test_dt1_ref.cu rows_vs_one (mode 0 = fp16; queue 11: 0 / 216 rows differ); tests/test_dt1r_rows.py (CARTHAGE_DT1F cases)",
+   "numerics_evidence": "kernels/carthage_decode_tiled.cu; native/test_dt1_ref.cu rows_vs_one (mode 0 = fp16; queue 11: 0 / 216 rows differ); tests/test_dt1r_rows.py (CARTHAGE_DT1F cases)",
    "shipped": {
     "qwen3-0.6b": "not_taken (KV8V cache: attn.kv8.dt1r)",
     "qwen2.5-1.5b": "taken (DT1F auto: kDt1fShort row 12 / 2 on the GTX 1650)",
@@ -1259,7 +1259,7 @@
    "numerics_vs": "attn.fp16.pa2 on the dequantised cache",
    "numerics_evidence": "reports/CLAUDE_DECODE_PROFILE.md:239-241 (test_kv8_ref 0/144: readers match the fp16 kernels on the dequantised values)",
    "shipped": {
-    "qwen3-0.6b": "band:CARTHAGE_KV8V=auto resolves KV8V when max_len >= KV8V_AUTO_MIN_LEN (=2048) (engine_load.cu:546-559; NativeDense default max_len 2048, runtime/native_dense.py:151) and S > 16 contiguous",
+    "qwen3-0.6b": "band:CARTHAGE_KV8V=auto resolves KV8V when max_len >= KV8V_AUTO_MIN_LEN (=2048) (engine_load.cu:546-559; NativeDense default max_len 2048, runtime/native_dense.py) and S > 16 contiguous",
     "qwen2.5-1.5b": "not_taken (FP16 cache)",
     "qwen2.5-3b": "not_taken (FP16 cache)",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
@@ -1314,7 +1314,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "kv8_ && dt1_ && att_qfuse_ && S == 1 && L.o.k == NH * D && (oq_done = launch_decode_attention_dt1_quant(..., cfg_.hadamard, !kv8v_, true, long_rows_ ? dt1_parts_long_ : dt1_parts_short_, dt1_scr_, dt1_cnt_, st_))",
-   "launcher": "kernels/carthage_decode_tiled.cu:377 launch_decode_attention_dt1_quant",
+   "launcher": "kernels/carthage_decode_tiled.cu:452 launch_decode_attention_dt1_quant",
    "launcher_predicate": "M != 1 || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || P < 1 || KVH < 1 || H % KVH; (k8 && !ksc) || (v8 && !vsc) || (k8 && !v8); switch (H / KVH) instantiates G 1, 2, 4, 6, 7, 8 only",
    "kernel": "decode_tiled_quant_kernel<G, K8 = !kv8v_, V8 = true, ROT>, grid (KVH * GQ / GB' * P, 1) with GQ = H / KVH and GB' = GB, or GQ when GB = 0 (A14: GB query heads per block, byte-identical for every GB; the engine launches GB = dt1_gb_short_ below pos 1024, the whole group from it); P = dt1_parts_short_ = max(1, SMs / (2 KVH)) below pos 1024, dt1_parts_long_ = min(32, max(1, max(1, bps) * SMs / KVH)) from it (engine_load.cu:727-730)",
    "knob": {
@@ -1324,9 +1324,9 @@
    "fallback": "attn.kv8.kv8_quant",
    "numerics": "reassociation",
    "numerics_vs": "attn.kv8.kv8_quant",
-   "numerics_evidence": "kernels/carthage_decode_tiled.cu:14-16; native/test_dt1_ref.cu; reports/CLAUDE_DECODE_PROFILE.md:296-298 (gates at P = 3)",
+   "numerics_evidence": "kernels/carthage_decode_tiled.cu; native/test_dt1_ref.cu; reports/CLAUDE_DECODE_PROFILE.md:296-298 (gates at P = 3)",
    "shipped": {
-    "qwen3-0.6b": "band:CARTHAGE_KV8V=auto resolves KV8V when max_len >= KV8V_AUTO_MIN_LEN (=2048) (engine_load.cu:546-559; NativeDense default max_len 2048, runtime/native_dense.py:151), S == 1 (G = 2; P 1 short / 3 long on the GTX 1650)",
+    "qwen3-0.6b": "band:CARTHAGE_KV8V=auto resolves KV8V when max_len >= KV8V_AUTO_MIN_LEN (=2048) (engine_load.cu:546-559; NativeDense default max_len 2048, runtime/native_dense.py), S == 1 (G = 2; P 1 short / 3 long on the GTX 1650)",
     "qwen2.5-1.5b": "not_taken (FP16 cache)",
     "qwen2.5-3b": "not_taken (FP16 cache)",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
@@ -1434,7 +1434,7 @@
    "site": "native/engine_forward.cu",
    "priority": 4,
    "engine_predicate": "kv8_ && dt1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS (=16) && L.o.k == NH * D && launch_decode_attention_dt1_rows(..., !kv8v_, true, dt1_parts_short_, dt1_parts_long_, O19_MIN_POS, dt1_scr_, dt1_cnt_, st_)",
-   "launcher": "kernels/carthage_decode_tiled.cu:398 launch_decode_attention_dt1_rows",
+   "launcher": "kernels/carthage_decode_tiled.cu:474 launch_decode_attention_dt1_rows",
    "launcher_predicate": "M < 2 || M > DT1R_MAX_ROWS || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || PS < 1 || PL < 1 || KVH < 1 || H % KVH; (k8 && !ksc) || (v8 && !vsc) || (k8 && !v8); G not in {1, 2, 4, 6, 7, 8}",
    "kernel": "decode_tiled_quant_kernel<G, !kv8v_, true, ROT>, grid (KVH * max(PS, PL), M), a = nullptr (no fused quantiser)",
    "knob": {
@@ -1444,9 +1444,9 @@
    "fallback": "attn.kv8.decode",
    "numerics": "byte_identical",
    "numerics_vs": "attn.kv8.dt1 (each row vs a one-row launch at its position)",
-   "numerics_evidence": "kernels/carthage_decode_tiled.cu:395-397; native/test_dt1_ref.cu:184-230 (rows_vs_one)",
+   "numerics_evidence": "kernels/carthage_decode_tiled.cu; native/test_dt1_ref.cu (rows_vs_one)",
    "shipped": {
-    "qwen3-0.6b": "band:CARTHAGE_KV8V=auto resolves KV8V when max_len >= KV8V_AUTO_MIN_LEN (=2048) (engine_load.cu:546-559; NativeDense default max_len 2048, runtime/native_dense.py:151), 2 <= S <= 16 (verify, prompt tail <= 16 rows)",
+    "qwen3-0.6b": "band:CARTHAGE_KV8V=auto resolves KV8V when max_len >= KV8V_AUTO_MIN_LEN (=2048) (engine_load.cu:546-559; NativeDense default max_len 2048, runtime/native_dense.py), 2 <= S <= 16 (verify, prompt tail <= 16 rows)",
     "qwen2.5-1.5b": "not_taken",
     "qwen2.5-3b": "not_taken",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
@@ -1561,9 +1561,9 @@
    "fallback": null,
    "numerics": "precision",
    "numerics_vs": "FP16 cache",
-   "numerics_evidence": "native/engine.h:166-174; reports/CLAUDE_DECODE_PROFILE.md section 4.14",
+   "numerics_evidence": "native/engine.h; reports/CLAUDE_DECODE_PROFILE.md section 4.14",
    "shipped": {
-    "qwen3-0.6b": "band:CARTHAGE_KV8V=auto resolves KV8V when max_len >= KV8V_AUTO_MIN_LEN (=2048) (engine_load.cu:546-559; NativeDense default max_len 2048, runtime/native_dense.py:151)",
+    "qwen3-0.6b": "band:CARTHAGE_KV8V=auto resolves KV8V when max_len >= KV8V_AUTO_MIN_LEN (=2048) (engine_load.cu:546-559; NativeDense default max_len 2048, runtime/native_dense.py)",
     "qwen2.5-1.5b": "not_taken (no flags: FP16)",
     "qwen2.5-3b": "not_taken (no flags: FP16)",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
@@ -1627,7 +1627,7 @@
    "fallback": "attn.mla",
    "numerics": "reassociation",
    "numerics_vs": "attn.mla",
-   "numerics_evidence": "kernels/carthage_mla.cu:161-165 (NOT byte-identical, ~1e-5)",
+   "numerics_evidence": "kernels/carthage_mla.cu (NOT byte-identical, ~1e-5)",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -1700,7 +1700,7 @@
    "fallback": null,
    "numerics": "reference",
    "numerics_vs": "runtime/engine.py _mla",
-   "numerics_evidence": "kernels/carthage_mla.cu:1-12",
+   "numerics_evidence": "kernels/carthage_mla.cu",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -1752,7 +1752,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.neox (neox_layer): kv1_ ? launch_decode_attention_kv1 : launch_decode_attention_ext, window 0, softcap 0; refusal -> throw \"gpt_neox: unsupported head_dim\"",
-   "launcher": "kernels/carthage_attention.cu:672 / :495",
+   "launcher": "kernels/carthage_attention.cu / :495",
    "launcher_predicate": "D not in {32, 64, 96, 128, 160, 192, 256}",
    "kernel": "decode_attention_kv1_kernel<EPL, U>, grid (H, M)",
    "knob": {
@@ -1762,7 +1762,7 @@
    "fallback": null,
    "numerics": "reference",
    "numerics_vs": "runtime/engine.py gpt_neox branch",
-   "numerics_evidence": "native/engine_forward.cu:512-517",
+   "numerics_evidence": "native/engine_forward.cu",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -1850,7 +1850,7 @@
    "fallback": null,
    "numerics": "byte_identical",
    "numerics_vs": "decode_attention_kernel M > 1 path",
-   "numerics_evidence": "kernels/carthage_attention.cu:508-513; native/test_o18b_ref.cu: 0 / 216 cases differ (vs the M-row fallback and one-row decodes; N5 C2)",
+   "numerics_evidence": "kernels/carthage_attention.cu; native/test_o18b_ref.cu: 0 / 216 cases differ (vs the M-row fallback and one-row decodes; N5 C2)",
    "shipped": {
     "qwen3-0.6b": "n/a (dense engine never calls it)",
     "qwen2.5-1.5b": "n/a",
@@ -1894,9 +1894,9 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 1,
-   "engine_predicate": "if (embed_host_)   [resolved native/engine_load.cu:205-206: const bool eh = env_flag(\"CARTHAGE_EMBED_HOST\", cfg_.num_experts > 0); embed_host_ = !cfg_.tied && eh;]",
-   "launcher": "native/ops.cu:309 launch_embed_w8",
-   "launcher_predicate": "none (no refusal); host gather in stage_rows native/engine_forward.cu:591-599",
+   "engine_predicate": "if (embed_host_)   [resolved native/engine_load.cu: const bool eh = env_flag(\"CARTHAGE_EMBED_HOST\", cfg_.num_experts > 0); embed_host_ = !cfg_.tied && eh;]",
+   "launcher": "native/ops.cu:320 launch_embed_w8",
+   "launcher_predicate": "none (no refusal); host gather in stage_rows native/engine_forward.cu",
    "kernel": "embed_w8_kernel<<<S,256>>> on the gathered [K/4, S] columns (V = S, ids = emb_iota_)",
    "knob": {
     "env": "CARTHAGE_EMBED_HOST",
@@ -1905,7 +1905,7 @@
    "fallback": "embed.hb",
    "numerics": "byte_identical",
    "numerics_vs": "embed.w8",
-   "numerics_evidence": "native/engine_load.cu:203 'E2 (exact)'; native/engine_forward.cu:153 'same kernel, same values'",
+   "numerics_evidence": "native/engine_load.cu 'E2 (exact)'; native/engine_forward.cu 'same kernel, same values'",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -1940,8 +1940,8 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "!embed_host_ && embed_.qh",
-   "launcher": "kernels/carthage_qlinear_hb.cu:387 launch_embed_hb",
-   "launcher_predicate": "none; loader requires native/engine_load.cu:277 `if (embed_.bits != 8 && !(embed_.qh && !embed_host_)) throw`",
+   "launcher": "kernels/carthage_qlinear_hb.cu:182 launch_embed_hb",
+   "launcher_predicate": "none; loader requires native/engine_load.cu `if (embed_.bits != 8 && !(embed_.qh && !embed_host_)) throw`",
    "kernel": "embed_hb_kernel<2> (W6) / embed_hb_kernel<1> (W5)",
    "knob": {
     "env": null,
@@ -1950,7 +1950,7 @@
    "fallback": "embed.w8",
    "numerics": "reference",
    "numerics_vs": "linear.hb.gemv (same dequantised weight rounded once to fp16)",
-   "numerics_evidence": "kernels/carthage_qlinear_hb.cu:332-333 comment",
+   "numerics_evidence": "kernels/carthage_qlinear_hb.cu comment",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -1993,7 +1993,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "!embed_host_ && !embed_.qh",
-   "launcher": "native/ops.cu:309 launch_embed_w8",
+   "launcher": "native/ops.cu:320 launch_embed_w8",
    "launcher_predicate": "none",
    "kernel": "embed_w8_kernel<<<S,256>>>(qw [K/4,V], scales [K/g,V])",
    "knob": {
@@ -2003,7 +2003,7 @@
    "fallback": null,
    "numerics": "reference",
    "numerics_vs": null,
-   "numerics_evidence": "native/ops.cu:10-11 (QLinear.embed expression)",
+   "numerics_evidence": "native/ops.cu (QLinear.embed expression)",
    "shipped": {
     "qwen3-0.6b": "taken",
     "qwen2.5-1.5b": "taken",
@@ -2056,7 +2056,7 @@
    "fallback": null,
    "numerics": "byte_identical",
    "numerics_vs": "separate add_kernel + norm",
-   "numerics_evidence": "native/engine.h:144-146 (F2 b, tested in native/test_gemv_ref.cu)",
+   "numerics_evidence": "native/engine.h (F2 b, tested in native/test_gemv_ref.cu)",
    "shipped": {
     "qwen3-0.6b": "taken",
     "qwen2.5-1.5b": "taken",
@@ -2113,7 +2113,7 @@
    "fallback": "norm.add_quant.nq1",
    "numerics": "byte_identical",
    "numerics_vs": "norm.add_quant.nq1",
-   "numerics_evidence": "kernels/carthage_norm.cu:43-45, native/engine.h:220-225 (native/test_u06d_ref.cu)",
+   "numerics_evidence": "kernels/carthage_norm.cu, native/engine.h (native/test_u06d_ref.cu)",
    "shipped": {
     "qwen3-0.6b": "band:S >= 2 (prefill / verify / batch); at S == 1 only where ORF1 / DRF1 refuse (they prepare these quantisations)",
     "qwen2.5-1.5b": "band:every in_norm of layers 1..L-1, every post_norm, final norm when R == S (NPT 8, K 1536)",
@@ -2186,7 +2186,7 @@
    "fallback": "norm.add_quant.base",
    "numerics": "byte_identical",
    "numerics_vs": "norm.add_quant.base",
-   "numerics_evidence": "kernels/carthage_qlinear.cu:272-279 (native/test_nq1_ref.cu)",
+   "numerics_evidence": "kernels/carthage_qlinear.cu (native/test_nq1_ref.cu)",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -2247,7 +2247,7 @@
    "fallback": null,
    "numerics": "reference",
    "numerics_vs": null,
-   "numerics_evidence": "kernels/carthage_qlinear.cu:209-211",
+   "numerics_evidence": "kernels/carthage_qlinear.cu",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -2296,7 +2296,7 @@
    "fallback": "norm.unfused",
    "numerics": "byte_identical",
    "numerics_vs": "norm.unfused",
-   "numerics_evidence": "kernels/carthage_qlinear.cu:174-179 (native/test_gemv_ref.cu fused_vs_unfused)",
+   "numerics_evidence": "kernels/carthage_qlinear.cu (native/test_gemv_ref.cu fused_vs_unfused)",
    "shipped": {
     "qwen3-0.6b": "band:layer 0 in_norm of every pass; prefill final norm (R=1 != S); decode final norm only if DRF1 refused",
     "qwen2.5-1.5b": "band:layer 0 in_norm of every pass; prefill final norm (R=1 != S, after flush_add)",
@@ -2331,7 +2331,7 @@
    "site": "native/engine_forward.cu",
    "priority": 5,
    "engine_predicate": "} else if (!qdone && (flush_add(), L.in_norm)) {  (post: :383 `} else if (!o_res_done && (flush_add(), L.post_norm)) {`; final: :500)",
-   "launcher": "kernels/carthage_norm.cu:35 launch_rms_norm + kernels/carthage_qlinear.cu:1186 launch_quantize_per_token_rot",
+   "launcher": "kernels/carthage_norm.cu:35 launch_rms_norm + kernels/carthage_qlinear.cu:956 launch_quantize_per_token_rot",
    "launcher_predicate": "none",
    "kernel": "rms_norm_kernel + quantize_warp_kernel<ROT>",
    "knob": {
@@ -2376,7 +2376,7 @@
    "site": "native/engine_forward.cu quantize()",
    "priority": 1,
    "engine_predicate": ":242 `if (!qdone) quantize(hin, S, H, cfg_.hadamard);` :370 `linear(L.o, att_, y_, S, cfg_.hadamard)` when !oq_done; :392 `if (!mq) quantize(...)`",
-   "launcher": "kernels/carthage_qlinear.cu:1186 launch_quantize_per_token_rot",
+   "launcher": "kernels/carthage_qlinear.cu:956 launch_quantize_per_token_rot",
    "launcher_predicate": "per_row = CARTHAGE_QUANT==\"row\" -> quantize_per_token_kernel (no refusal)",
    "kernel": "quantize_warp_kernel<ROT> grid ((K/64+3)/4, M) x 128",
    "knob": {
@@ -2386,13 +2386,13 @@
    "fallback": "quant.per_row",
    "numerics": "byte_identical",
    "numerics_vs": "quant.per_row",
-   "numerics_evidence": "unverified (A/B switch, kernels/carthage_qlinear.cu:1188)",
+   "numerics_evidence": "unverified (A/B switch, kernels/carthage_qlinear.cu)",
    "shipped": {
     "qwen3-0.6b": "band:o-proj input at S >= 2 (no fused attention quantiser outside S == 1)",
     "qwen2.5-1.5b": "band:o-proj input at S >= 2 and at S == 1 when the attention launch did not fuse it (oq_done false)",
     "qwen2.5-3b": "band:as 1.5B"
    },
-   "notes": "CARTHAGE_QUANT=row also turns ATT_QFUSE off (native/engine.h:228-230).",
+   "notes": "CARTHAGE_QUANT=row also turns ATT_QFUSE off (native/engine.h).",
    "domain": "linear",
    "anchors": [
     {
@@ -2421,7 +2421,7 @@
    "site": "kernels/carthage_qlinear.cu",
    "priority": 2,
    "engine_predicate": "CARTHAGE_QUANT=row",
-   "launcher": "kernels/carthage_qlinear.cu:1186",
+   "launcher": "kernels/carthage_qlinear.cu",
    "launcher_predicate": "none",
    "kernel": "quantize_per_token_kernel<ROT><<<M,256>>>",
    "knob": {
@@ -2472,7 +2472,7 @@
    "fallback": null,
    "numerics": "reference",
    "numerics_vs": "weights quantised as W R",
-   "numerics_evidence": "kernels/carthage_qlinear.cu:38-41",
+   "numerics_evidence": "kernels/carthage_qlinear.cu",
    "shipped": {
     "qwen3-0.6b": "taken",
     "qwen2.5-1.5b": "taken",
@@ -2496,7 +2496,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "const bool trw = trw1_ && trw_cnt_ && !stage_debug_ && S == 1 && !L.q.qh && !L.k.qh && !L.v.qh && (head_norm || (!cfg_.qk_head_norm && !cfg_.qk_norm)) && (kv8_ || kv1_) && launch_qlinear_tri_rope(...)  [head_norm = cfg_.qk_head_norm && !cfg_.qk_norm && (kv8_ || f2c_)]",
-   "launcher": "kernels/carthage_qlinear.cu:1552 launch_qlinear_tri_rope",
+   "launcher": "kernels/carthage_qlinear.cu:1345 launch_qlinear_tri_rope",
    "launcher_predicate": "if (!on || M != 1 || gemv_variant() != 2 || bits1 != 4 || bits2 != 4 || (bits3 != 4 && bits3 != 8) || K1 != K2 || K1 != K3 || g1 != g2 || g1 != g3) return false; if ((N1 + N2 + 63) / 64 < 2 * sms || (N3 + 63) / 64 >= 2 * sms) return false; if (!cnt || D <= 0 || D % 64 || D > 256 || N1 != H * D || N2 != KVH * D || N3 != KVH * D || !qn != !kn || kmode < 0 || kmode > 2 || (kmode && (!vsc || (kmode == 1 && !ksc) || (D != 64 && D != 128)))) return false;",
    "kernel": "qgemv2_tri_rope_kernel<B3 4|8, NORM, KM 0|1|2> (q,k: qgemv2_body<4,1,2>; v: qgemv2_body<B3,1,1>; vfirst when KM != 0)",
    "knob": {
@@ -2506,7 +2506,7 @@
    "fallback": "linear.qkv.tri",
    "numerics": "byte_identical",
    "numerics_vs": "linear.qkv.tri + rope_kv*_kv1 / rope_kv8 writer",
-   "numerics_evidence": "native/engine.h:242-243 (native/test_trw1_ref.cu); kernels/carthage_qlinear.cu:1435 (native/test_kv8_ref.cu)",
+   "numerics_evidence": "native/engine.h (native/test_trw1_ref.cu); kernels/carthage_qlinear.cu (native/test_kv8_ref.cu)",
    "shipped": {
     "qwen3-0.6b": "taken (S==1: (2048+1024+63)/64 = 48 >= 28, v 16 blocks < 28, D 128, NORM=true, B3 8 in 15 layers / 4 in 13, KM 2 when max_len >= 2048 (KV8V auto) else 0)",
     "qwen2.5-1.5b": "not_taken (knob off; would be accepted, NORM=false, KM 0)",
@@ -2775,7 +2775,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "if (!trw && !tri && !launch_qlinear_pair(L.q..., L.k..., S, ...)) { linear_q(L.q); linear_q(L.k); }",
-   "launcher": "kernels/carthage_qlinear.cu:1270 launch_qlinear_pair",
+   "launcher": "kernels/carthage_qlinear.cu:1045 launch_qlinear_pair",
    "launcher_predicate": "if (!on || bits1 != bits2 || K1 != K2 || group1 != group2 || (bits1 != 4 && bits1 != 8) || M > GEMV_MAXM || gemv_variant() < 2) return false;  NC on N = N1 + N2: nc = (gv != 2 && M > 4 && M <= 8) ? 4 : 2; if (nc1_on && nc == 2 && M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1;",
    "kernel": "qgemv2_pair_kernel<B, MM 1|2|4|8|16, NC, FULL (M==8 / M==16)>",
    "knob": {
@@ -2785,7 +2785,7 @@
    "fallback": "linear.qk.separate",
    "numerics": "byte_identical",
    "numerics_vs": "linear.qk.separate (GEMV path)",
-   "numerics_evidence": "kernels/carthage_qlinear.cu:903-907; native/test_gemv_ref.cu:511-512 (0.6B 2048+1024 and 1.5B 1536+256 shapes)",
+   "numerics_evidence": "kernels/carthage_qlinear.cu; native/test_gemv_ref.cu (0.6B 2048+1024 and 1.5B 1536+256 shapes)",
    "shipped": {
     "qwen3-0.6b": "band:2 <= S <= 16",
     "qwen2.5-1.5b": "band:2 <= S <= 16",
@@ -2869,7 +2869,7 @@
    "site": "native/engine_forward.cu",
    "priority": 4,
    "engine_predicate": "pair refused (M > GEMV_MAXM, or bits/K/group differ)",
-   "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:975 launch_qlinear",
    "launcher_predicate": "see linear.gemv2.* / linear.gemm.*",
    "kernel": "two launches (qgemm2_kernel at S > 16)",
    "knob": {
@@ -2910,7 +2910,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "if (!trw && !tri) linear_q(L.v, vp_, S);",
-   "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:975 launch_qlinear",
    "launcher_predicate": "see linear.gemv2.* / linear.gemm.*",
    "kernel": "qgemv2_kernel<8|4, MM, NC> (S <= 16) / qgemm2_kernel<8|4> (S > 16)",
    "knob": {
@@ -2960,7 +2960,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "const bool o_res_done = o_resfuse_ && oq_done && S == 1 && !L.o.qh && L.post_norm && !L.router && !L.attn_out_norm && cfg_.residual_scale == 1.f && fuse_nq_ && f2b_ && launch_qlinear_resnorm_quant(...)",
-   "launcher": "kernels/carthage_qlinear.cu:868 launch_qlinear_resnorm_quant",
+   "launcher": "kernels/carthage_qlinear.cu:768 launch_qlinear_resnorm_quant",
    "launcher_predicate": "if (M != 1 || group <= 0 || K % group || group % QCHUNK || !nw || !ticket || gemv_variant() < 2) return false; if (bits != 4 || N != 1024 || (N + 63) / 64 >= 2 * sms) { if ((bits != 4 && bits != 8) || N < QCHUNK || N % QCHUNK || N > 4096) return false; ... ORF1-G }",
    "kernel": "qgemv2_resnorm_quant_kernel<ROT> (W4, N 1024, grid 32 = NC1) else qgemv2_resnorm_quant_gen_kernel<ROT, NPT 4|8|16, B, NC>",
    "knob": {
@@ -2970,13 +2970,13 @@
    "fallback": "linear.o.prequant",
    "numerics": "byte_identical",
    "numerics_vs": "linear.o.prequant + norm.add_quant.ilv",
-   "numerics_evidence": "native/test_u06d_ref.cu:229-235 (N 1024 / 1536 / 2048, W4 / W8, g64 / g128)",
+   "numerics_evidence": "native/test_u06d_ref.cu (N 1024 / 1536 / 2048, W4 / W8, g64 / g128)",
    "shipped": {
     "qwen3-0.6b": "band:S == 1 && oq_done (the attention launch quantised att_: kv1_quant / AS1 on FP16, DT1 / kv8_quant on KV8V)",
     "qwen2.5-1.5b": "not_taken (knob off; ORF1-G would accept N 1536)",
     "qwen2.5-3b": "not_taken (knob off)"
    },
-   "notes": "Ticket buffer allocated native/engine_load.cu:707.",
+   "notes": "Ticket buffer allocated native/engine_load.cu.",
    "domain": "linear",
    "anchors": [
     {
@@ -3082,7 +3082,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "if (oq_done) linear_q(L.o, y_, S);",
-   "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:975 launch_qlinear",
    "launcher_predicate": "see linear.gemv2.*",
    "kernel": "qgemv2_kernel<4,1,NC>",
    "knob": {
@@ -3131,7 +3131,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "!oq_done -> linear(L.o, att_, y_, S, cfg_.hadamard);",
-   "launcher": "kernels/carthage_qlinear.cu:1186 + :1205",
+   "launcher": "kernels/carthage_qlinear.cu + :1205",
    "launcher_predicate": "see quant.warp, linear.gemv2.*, linear.gemm.*",
    "kernel": "quantize_warp_kernel + qgemv2 / qgemm2",
    "knob": {
@@ -3165,7 +3165,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (pair_silufuse_ && silu_cnt_ && gu_pair && S == 1 && !cfg_.gelu && f2a_ && I % 64 == 0 && L.gate.n == I && L.up.n == I && L.down.k == I && launch_qlinear_pair_silu_quant(...))",
-   "launcher": "kernels/carthage_qlinear.cu:1360 launch_qlinear_pair_silu_quant",
+   "launcher": "kernels/carthage_qlinear.cu:1135 launch_qlinear_pair_silu_quant",
    "launcher_predicate": "if (!on || M != 1 || !cnt || bits1 != bits2 || K1 != K2 || group1 != group2 || (bits1 != 4 && bits1 != 8) || gemv_variant() < 2 || N1 != N2 || N1 % QCHUNK) return false; ... if (nc != 1 && nc != 2) return false;",
    "kernel": "qgemv2_pair_silu_quant_kernel<B, NC 1|2, ROT>",
    "knob": {
@@ -3175,13 +3175,13 @@
    "fallback": "mlp.gate_up.pair",
    "numerics": "byte_identical",
    "numerics_vs": "mlp.gate_up.pair + mlp.silu_mul_quant",
-   "numerics_evidence": "native/test_u06d_ref.cu:8, 128-226",
+   "numerics_evidence": "native/test_u06d_ref.cu, 128-226",
    "shipped": {
     "qwen3-0.6b": "taken (S==1; W4, gate/up groups equal per layer: g64 in 15, g128 in 13 - checked from the cbin header; (6144+63)/64 = 96 -> NC2)",
     "qwen2.5-1.5b": "not_taken (knob off)",
     "qwen2.5-3b": "not_taken (knob off)"
    },
-   "notes": "Scratch allocated only `if (pair_silufuse_ && !cfg_.num_experts && cfg_.intermediate % 64 == 0)` (native/engine_load.cu:701).",
+   "notes": "Scratch allocated only `if (pair_silufuse_ && !cfg_.num_experts && cfg_.intermediate % 64 == 0)` (native/engine_load.cu).",
    "domain": "linear",
    "anchors": [
     {
@@ -3279,7 +3279,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "(inside the PAIR_SILUFUSE branch) const bool d_res_done = d_resfuse_ && next_norm && !L.down.qh && !L.mlp_out_norm && cfg_.residual_scale == 1.f && fuse_nq_ && f2b_ && launch_qlinear_resnorm_quant(L.down..., qa2_, ..., x_, next_norm, h_, qa_, ..., li + 1 < cfg_.layers ? cfg_.hadamard : false, ...)",
-   "launcher": "kernels/carthage_qlinear.cu:868 launch_qlinear_resnorm_quant",
+   "launcher": "kernels/carthage_qlinear.cu:768 launch_qlinear_resnorm_quant",
    "launcher_predicate": "as linear.o.resfuse",
    "kernel": "qgemv2_resnorm_quant_kernel<ROT> (W4, N 1024) / qgemv2_resnorm_quant_gen_kernel",
    "knob": {
@@ -3289,7 +3289,7 @@
    "fallback": "mlp.down.after_pairsilu",
    "numerics": "byte_identical",
    "numerics_vs": "mlp.down.after_pairsilu + norm.add_quant.ilv",
-   "numerics_evidence": "native/test_u06d_ref.cu:12, 229-300",
+   "numerics_evidence": "native/test_u06d_ref.cu, 229-300",
    "shipped": {
     "qwen3-0.6b": "taken (S==1; last layer: final_norm_, rot false -> final_q_ready)",
     "qwen2.5-1.5b": "not_taken",
@@ -3341,7 +3341,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "if (!d_res_done) linear_q(L.down, y_, S, qa2_, qxs2_, qasum2_);",
-   "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear / kernels/carthage_qlinear_hb.cu:380",
+   "launcher": "kernels/carthage_qlinear.cu:975 launch_qlinear / kernels/carthage_qlinear_hb.cu",
    "launcher_predicate": "none",
    "kernel": "qgemv2_kernel<B,1,NC> or qgemv_hb_kernel",
    "knob": {
@@ -3390,7 +3390,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "if (!gu_pair || !launch_qlinear_pair(L.gate..., L.up..., S, ...)) { linear_q(L.gate, g_, S); linear_q(L.up, u_, S); }",
-   "launcher": "kernels/carthage_qlinear.cu:1270 launch_qlinear_pair",
+   "launcher": "kernels/carthage_qlinear.cu:1045 launch_qlinear_pair",
    "launcher_predicate": "as linear.qk.pair (M > GEMV_MAXM -> false)",
    "kernel": "qgemv2_pair_kernel<4, MM, 2, FULL>",
    "knob": {
@@ -3400,7 +3400,7 @@
    "fallback": "mlp.gate_up.separate",
    "numerics": "byte_identical",
    "numerics_vs": "separate qgemv2",
-   "numerics_evidence": "kernels/carthage_qlinear.cu:903-907; native/test_gemv_ref.cu:511 (3072 + 3072)",
+   "numerics_evidence": "kernels/carthage_qlinear.cu; native/test_gemv_ref.cu (3072 + 3072)",
    "shipped": {
     "qwen3-0.6b": "band:2 <= S <= 16",
     "qwen2.5-1.5b": "band:S <= 16 (S==1: 280 blocks NC2)",
@@ -3440,7 +3440,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "pair refused (S > 16)",
-   "launcher": "kernels/carthage_qlinear.cu:1205",
+   "launcher": "kernels/carthage_qlinear.cu",
    "launcher_predicate": "see linear.gemm.*",
    "kernel": "2 x qgemm2_kernel<4>",
    "knob": {
@@ -3491,13 +3491,13 @@
    "fallback": "mlp.act.unfused",
    "numerics": "byte_identical",
    "numerics_vs": "mlp.act.unfused",
-   "numerics_evidence": "kernels/carthage_qlinear.cu:243-246; native/engine.h:144-146",
+   "numerics_evidence": "kernels/carthage_qlinear.cu; native/engine.h",
    "shipped": {
     "qwen3-0.6b": "band:S >= 2 (decode uses PAIR_SILUFUSE)",
     "qwen2.5-1.5b": "taken",
     "qwen2.5-3b": "taken"
    },
-   "notes": "`I % 64 == 0` is always true: the loader enforces intermediate % 64 (native/engine_load.cu:60-62).",
+   "notes": "`I % 64 == 0` is always true: the loader enforces intermediate % 64 (native/engine_load.cu).",
    "domain": "linear",
    "anchors": [
     {
@@ -3534,7 +3534,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "else { if (cfg_.gelu) launch_gelu_mul(...); else launch_silu_mul(...); ... linear(L.down, m_, y_, S, cfg_.hadamard); }",
-   "launcher": "native/ops.cu:341/344 + kernels/carthage_qlinear.cu:1186 + :1205",
+   "launcher": "native/ops.cu/344 + kernels/carthage_qlinear.cu + :1205",
    "launcher_predicate": "none",
    "kernel": "silu_mul / gelu_mul kernel, quantize_warp_kernel, qgemv2/qgemm2",
    "knob": {
@@ -3627,7 +3627,7 @@
    "site": "native/engine_forward.cu linear_q -> launch_qlinear",
    "priority": 1,
    "engine_predicate": "!L.qh",
-   "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:975 launch_qlinear",
    "launcher_predicate": "if (M <= GEMV_MAXM && gv >= 2) { int nc = (gv != 2 && M > 4 && M <= 8) ? 4 : 2; if (nc1_on && nc == 2 && M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1; }",
    "kernel": "qgemv2_kernel<B, MM 1|2, NC 1> grid ceil(N/32)",
    "knob": {
@@ -3637,7 +3637,7 @@
    "fallback": "linear.gemv2.nc2",
    "numerics": "byte_identical",
    "numerics_vs": "linear.gemv2.nc2",
-   "numerics_evidence": "kernels/carthage_qlinear.cu:446-452; tests/test_gemv_nc_exact.py; native/test_gemv_ref.cu:500-509",
+   "numerics_evidence": "kernels/carthage_qlinear.cu; tests/test_gemv_nc_exact.py; native/test_gemv_ref.cu",
    "shipped": {
     "qwen3-0.6b": "band:S <= 2 for N 1024 (v / o / down / k) when not fused; decode is fully fused",
     "qwen2.5-1.5b": "band:S == 1 o and down (N 1536 -> 24 < 28: 48 blocks); S == 2 v (8 blocks), o, down",
@@ -3688,7 +3688,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "!L.qh",
-   "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:975 launch_qlinear",
    "launcher_predicate": "M <= GEMV_MAXM (16) && gv >= 2; MM band: M==1 ->1, M<=2 ->2, M<=4 ->4, M<8 ->8, M==8 ->8 FULL, M<16 ->16, M==16 ->16 FULL (:1230-1231). Inside qgemv2_body: `const bool stage = STAGE && chunks_per_group <= 2;` (:487) and split-K `for (int g = ty; g < ngroups; g += KS)` (:491, KS 8)",
    "kernel": "qgemv2_kernel<B, MM, 2, FULL> grid ceil(N/64)",
    "knob": {
@@ -3698,7 +3698,7 @@
    "fallback": "linear.gemv2.nc4",
    "numerics": "byte_identical",
    "numerics_vs": "linear.gemv.legacy (defined-order reference)",
-   "numerics_evidence": "tests/test_gemv_nc_exact.py; native/test_gemv_ref.cu:500-509",
+   "numerics_evidence": "tests/test_gemv_nc_exact.py; native/test_gemv_ref.cu",
    "shipped": {
     "qwen3-0.6b": "band:3 <= S <= 16 all linears; S <= 16 head (g256: ngroups 4 -> warps 4..7 idle; S >= 2 unstaged)",
     "qwen2.5-1.5b": "band:S == 1 head (2374 blocks); 3 <= S <= 16 all",
@@ -3708,7 +3708,7 @@
    "domain": "linear",
    "anchors": [
     {
-     "file": "kernels/carthage_qlinear.cu",
+     "file": "kernels/carthage_gemv_body.cuh",
      "text": "chunks_per_group <= 2"
     },
     {
@@ -3739,7 +3739,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "!L.qh",
-   "launcher": "kernels/carthage_qlinear.cu:1213",
+   "launcher": "kernels/carthage_qlinear.cu",
    "launcher_predicate": "int nc = (gv != 2 && M > 4 && M <= 8) ? 4 : 2;",
    "kernel": "qgemv2_kernel<B, 8, 4>",
    "knob": {
@@ -3783,7 +3783,7 @@
    "site": "native/engine_forward.cu",
    "priority": 4,
    "engine_predicate": "!L.qh",
-   "launcher": "kernels/carthage_qlinear.cu:1234",
+   "launcher": "kernels/carthage_qlinear.cu",
    "launcher_predicate": "} else if (M <= GEMV_MAXM) {  (gv < 2)",
    "kernel": "qgemv_kernel<B, MM>",
    "knob": {
@@ -3793,7 +3793,7 @@
    "fallback": null,
    "numerics": "reference",
    "numerics_vs": null,
-   "numerics_evidence": "kernels/carthage_qlinear.cu:384-454",
+   "numerics_evidence": "kernels/carthage_qlinear.cu",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -3818,9 +3818,9 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "!L.qh",
-   "launcher": "kernels/carthage_qlinear.cu:1241-1255",
+   "launcher": "kernels/carthage_qlinear.cu",
    "launcher_predicate": "M > GEMV_MAXM; if (q2_on && K >= 64 && N % 4 == 0 && (((uintptr_t)a | (uintptr_t)qw) & 15) == 0) { const int rem = M % 128, m128 = t64 && rem && rem <= 64 ? M - rem : M; ... }",
-   "kernel": "qgemm2_kernel<B, 128> grid (ceil(N/64), ceil(m128/128)) x (16,16)",
+   "kernel": "qgemm2_kernel<B, 128> grid (ceil(N/64), ceil(m128/128)) x (16,16) (its body: qgemm2_body<B, 128> in kernels/carthage_gemv_body.cuh, N5 H8)",
    "knob": {
     "env": "CARTHAGE_QGEMM2",
     "default": "on"
@@ -3828,7 +3828,7 @@
    "fallback": "linear.gemm.qgemm",
    "numerics": "reassociation",
    "numerics_vs": "linear.gemv2.nc2 (S <= 16 rows of the same tokens)",
-   "numerics_evidence": "native/engine.h:118 ('chunk <= 16 uses only the row-wise kernels'); kernels/carthage_qlinear.cu:931 per-tile float rescale vs GEMV split-K; vs qgemm_kernel byte_identical per kernels/carthage_qlinear.cu:1035-1041 (no test found)",
+   "numerics_evidence": "native/engine.h ('chunk <= 16 uses only the row-wise kernels'); kernels/carthage_qlinear.cu per-tile float rescale vs GEMV split-K; vs qgemm_kernel byte_identical per kernels/carthage_qlinear.cu (no test found)",
    "shipped": {
     "qwen3-0.6b": "band:S > 16 (prefill chunks)",
     "qwen2.5-1.5b": "band:S > 16",
@@ -3873,7 +3873,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "!L.qh",
-   "launcher": "kernels/carthage_qlinear.cu:1246-1253",
+   "launcher": "kernels/carthage_qlinear.cu",
    "launcher_predicate": "t64 && rem && rem <= 64 (rem = M % 128): rows [m128, M) on 64-row tiles",
    "kernel": "qgemm2_kernel<B, 64>",
    "knob": {
@@ -3883,7 +3883,7 @@
    "fallback": "linear.gemm.qgemm2",
    "numerics": "byte_identical",
    "numerics_vs": "linear.gemm.qgemm2",
-   "numerics_evidence": "kernels/carthage_qlinear.cu:1042-1043 comment (unverified test)",
+   "numerics_evidence": "kernels/carthage_qlinear.cu comment (unverified test)",
    "shipped": {
     "qwen3-0.6b": "band:S > 16 && S % 128 in 1..64",
     "qwen2.5-1.5b": "band:S > 16 && S % 128 in 1..64",
@@ -3908,7 +3908,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "!L.qh",
-   "launcher": "kernels/carthage_qlinear.cu:1263-1265",
+   "launcher": "kernels/carthage_qlinear.cu",
    "launcher_predicate": "!q2_on || K < 64 || N % 4 || misaligned a / qw",
    "kernel": "qgemm_kernel<B> 64x64 tile",
    "knob": {
@@ -3918,7 +3918,7 @@
    "fallback": null,
    "numerics": "byte_identical",
    "numerics_vs": "linear.gemm.qgemm2",
-   "numerics_evidence": "kernels/carthage_qlinear.cu:1035-1041 (claimed; no test found)",
+   "numerics_evidence": "kernels/carthage_qlinear.cu (claimed; no test found)",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -3948,9 +3948,9 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (L.qh) { launch_qlinear_hb(...); return; }",
-   "launcher": "kernels/carthage_qlinear_hb.cu:358 launch_hb",
-   "launcher_predicate": "if (M <= HB_GEMV_MAXM) { int nc = 2; if (M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1; }  (no CARTHAGE_GEMV_NC1 knob; stage = STAGE && chunks_per_group <= 2 :79)",
-   "kernel": "qgemv_hb_kernel<HB 2|1, MM, NC, FULL>",
+   "launcher": "kernels/carthage_qlinear_hb.cu:153 launch_hb",
+   "launcher_predicate": "if (M <= HB_GEMV_MAXM) { int nc = 2; if (M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1; }  (no CARTHAGE_GEMV_NC1 knob; the body's stage = STAGE && chunks_per_group <= 2, kernels/carthage_gemv_body.cuh)",
+   "kernel": "qgemv_hb_kernel<HB 2|1, MM, NC, FULL> = qgemv2_body<4, MM, NC, FULL, 8, 0, HighBit<HB>> (N5 H8: the shared GEMV body with the HighBit codec)",
    "knob": {
     "env": null,
     "default": null
@@ -3958,13 +3958,13 @@
    "fallback": "linear.hb.gemm",
    "numerics": "reference",
    "numerics_vs": "CPU defined-order reference",
-   "numerics_evidence": "native/test_hb_ref.cu (kernels/carthage_qlinear_hb.cu:11-14)",
+   "numerics_evidence": "native/test_hb_ref.cu (kernels/carthage_qlinear_hb.cu)",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
     "qwen2.5-3b": "not_taken"
    },
-   "notes": "No pair / tri / fused variants for W5 / W6. No shipped default user; the 0.6B QUALITY artifact (W6 down) uses it.",
+   "notes": "No pair / tri / fused variants for W5 / W6. No shipped default user; the 0.6B QUALITY artifact (W6 down) uses it. N5 H8 (2026-11-07): no longer a copy: the shared body (kernels/carthage_gemv_body.cuh) with the HighBit codec; test_hb_ref 1,352 cases exact; the pair / tri / PF variants become a codec argument away (PF refuses a codec with a plane until measured).",
    "domain": "linear",
    "anchors": [
     {
@@ -3984,7 +3984,7 @@
      "text": "N + 63) / 64 < 2 * sms) nc = 1"
     },
     {
-     "file": "kernels/carthage_qlinear_hb.cu",
+     "file": "kernels/carthage_gemv_body.cuh",
      "text": "stage = STAGE"
     },
     {
@@ -4007,9 +4007,9 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "if (L.qh)",
-   "launcher": "kernels/carthage_qlinear_hb.cu:373",
+   "launcher": "kernels/carthage_qlinear_hb.cu",
    "launcher_predicate": "M > HB_GEMV_MAXM",
-   "kernel": "qgemm_hb_kernel<HB> BM 128 (no 64-row tail split)",
+   "kernel": "qgemm_hb_kernel<HB> = qgemm2_body<4, 128, HighBit<HB>> (N5 H8: the shared GEMM body with the HighBit codec; BM 128, no 64-row tail split)",
    "knob": {
     "env": null,
     "default": null
@@ -4023,7 +4023,7 @@
     "qwen2.5-1.5b": "not_taken",
     "qwen2.5-3b": "not_taken"
    },
-   "notes": "",
+   "notes": "N5 H8 (2026-11-08): no longer a copy of qgemm2: the shared body (kernels/carthage_gemv_body.cuh) with the HighBit codec; test_hb_ref 1,352 cases exact; SASS rescheduled only (2,112 / 2,128 instructions, 67 LDG, 512 IDP each, as before).",
    "domain": "linear",
    "anchors": [
     {
@@ -4046,7 +4046,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (head_argmax_ && R == 1 && !lm_head_.qh && launch_qlinear_head_argmax(...))",
-   "launcher": "kernels/carthage_qlinear.cu:674 launch_qlinear_head_argmax",
+   "launcher": "kernels/carthage_qlinear.cu:574 launch_qlinear_head_argmax",
    "launcher_predicate": "if ((bits != 4 && bits != 8) || group <= 0 || K % group || group % QCHUNK || blocks < 1 || blocks > 4096 || !pv || !pi || !out || !ticket) return false;  (blocks = ceil(N/64))",
    "kernel": "qgemv2_head_argmax_kernel<2, 8, B>",
    "knob": {
@@ -4056,7 +4056,7 @@
    "fallback": "head.gemv",
    "numerics": "byte_identical",
    "numerics_vs": "head.gemv + head.argmax_launch",
-   "numerics_evidence": "native/test_gemv_ref.cu:257-300 (N 1519 / 4097, G 64..1024)",
+   "numerics_evidence": "native/test_gemv_ref.cu (N 1519 / 4097, G 64..1024)",
    "shipped": {
     "qwen3-0.6b": "band:R == 1 (decode, final prefill row): 2374 blocks <= 4096, W4 g256 K 1024 -> ngroups 4 < KS 8",
     "qwen2.5-1.5b": "not_taken (knob off)",
@@ -4131,7 +4131,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "linear_q(lm_head_, logits_, R);  (R = last_only ? 1 : S, :469)",
-   "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:975 launch_qlinear",
    "launcher_predicate": "see linear.gemv2.nc2",
    "kernel": "qgemv2_kernel<4, MM, 2>",
    "knob": {
@@ -4180,9 +4180,9 @@
    "site": "native/engine_forward.cu argmax_to_host / step_greedy / verify_greedy",
    "priority": 1,
    "engine_predicate": "if (!head_argmax_ran_) launch_argmax(logits_, R, cfg_.vocab, ...)",
-   "launcher": "native/ops.cu:358 launch_argmax",
+   "launcher": "native/ops.cu:372 launch_argmax",
    "launcher_predicate": "if (R > 64 || V < ARGMAX_P) { argmax_kernel<<<R, 256>>>; return; }  (ARGMAX_P = 64)",
-   "kernel": "argmax_partial_kernel<<<(64, R),256>>> + argmax_final_kernel<<<R,64>>> | argmax_kernel<<<R, 256>>> when R > 64 || V < ARGMAX_P (native/ops.cu:359)",
+   "kernel": "argmax_partial_kernel<<<(64, R),256>>> + argmax_final_kernel<<<R,64>>> | argmax_kernel<<<R, 256>>> when R > 64 || V < ARGMAX_P (native/ops.cu)",
    "knob": {
     "env": null,
     "default": null
@@ -4248,7 +4248,7 @@
    "fallback": null,
    "numerics": "byte_identical",
    "numerics_vs": "head on every chunk",
-   "numerics_evidence": "native/engine.h:258-260 (dead logits)",
+   "numerics_evidence": "native/engine.h (dead logits)",
    "shipped": {
     "qwen3-0.6b": "band:non-final prefill chunks",
     "qwen2.5-1.5b": "band:non-final prefill chunks",
@@ -4358,7 +4358,7 @@
    "site": "native/engine_bpts.cu (w4_linear), / head, draft",
    "priority": 1,
    "engine_predicate": "main pass: launch_qlinear(4, ..., w4_stage_ ...) after launch_rebuild_w4; draft: launch_gemv3 per q / k / v / gate / up / o / down",
-   "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear; native/bpts.cu:103 launch_gemv3",
+   "launcher": "kernels/carthage_qlinear.cu:975 launch_qlinear; native/bpts.cu:103 launch_gemv3",
    "launcher_predicate": "as linear.gemv2.* / linear.gemm.*",
    "kernel": "qgemv2 / qgemm2 (W4 g128 head, K 3584); gemv3 draft",
    "knob": {
@@ -4395,7 +4395,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "graph_eligible(S, last_only): use_graphs && !dump && !last_only && S <= GRAPH_MAX_ROWS && !cfg_.num_experts (engine_forward.cu:605); GRAPH_MAX_ROWS = 8 (engine_internal.h:223)",
-   "launcher": "native/engine_forward.cu:608 Engine::graph_for",
+   "launcher": "native/engine_forward.cu:666 Engine::graph_for",
    "launcher_predicate": "no return-false path: a throw during capture ends the capture and rethrows (engine_forward.cu:615-623); cudaGraphInstantiate failure throws via CK (engine_forward.cu:626-628) - the request fails, there is no eager retry",
    "kernel": "cudaGraphLaunch of the captured forward(S, false); one graph per key = 2*S + ((o19_ || o20_ || as1_ || (kv8_ && dt1_)) && long_rows_ ? 1 : 0) (engine_forward.cu:610), captured lazily on first use",
    "knob": {
@@ -4405,7 +4405,7 @@
    "fallback": "graph.dense.eager",
    "numerics": "byte_identical",
    "numerics_vs": "graph.dense.eager",
-   "numerics_evidence": "reports/debug/release_audit/qwen15_detcheck1.log:8 (axis 5b_eager_vs_graph identical, 0 of 2,430,976 differ; produced by native/carthage_native.cpp:961-965); also native/carthage_native.cpp:98-100 (oracle test with graphs 0 and 1)",
+   "numerics_evidence": "reports/debug/release_audit/qwen15_detcheck1.log:8 (axis 5b_eager_vs_graph identical, 0 of 2,430,976 differ; produced by native/carthage_native.cpp); also native/carthage_native.cpp (oracle test with graphs 0 and 1)",
    "shipped": {
     "qwen3-0.6b": "band: S <= 8 rows and !last_only: decode_greedy / decode_logits (S = 1), verify_greedy with <= 7 drafts, step / step_greedy with <= 8 rows; never prefill",
     "qwen2.5-1.5b": "band: S <= 8 rows and !last_only: decode_greedy / decode_logits (S = 1), verify_greedy with <= 7 drafts, step / step_greedy with <= 8 rows; never prefill",
@@ -4444,7 +4444,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "!graph_eligible(S, last_only) (engine_forward.cu:605): S > 8, last_only (every prefill chunk goes through forward() directly), use_graphs false, dump set, or an MoE model",
-   "launcher": "native/engine_forward.cu:140 Engine::forward",
+   "launcher": "native/engine_forward.cu:180 Engine::forward",
    "launcher_predicate": "throws on unsupported shapes only (e.g. engine_forward.cu:329, 353)",
    "kernel": "forward(S, last_only) launched kernel by kernel on st_",
    "knob": {
@@ -4482,7 +4482,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "key bit = (o19_ || o20_ || as1_long || ((kv8_ || dt1f_) && dt1_)) && long_rows_, as1_long = as1_ && head_dim == 128 && attn_softcap == 0 (A11); long_rows_ = S == 1 && pos[0] >= O19_MIN_POS (1024)",
-   "launcher": "native/engine_forward.cu:608 Engine::graph_for",
+   "launcher": "native/engine_forward.cu:666 Engine::graph_for",
    "launcher_predicate": "n/a (map lookup; capture on miss)",
    "kernel": "separate captured graph for one-row decode at pos >= 1024 (AS1 / DT1 long parts / O19 / O20 kernels inside)",
    "knob": {
@@ -4528,7 +4528,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "cdense_create calls warm_decode_graph(): graph_eligible(1, false), the short one-row class and, when max_len > O19_MIN_POS, the long-context one; cdense_set_lookup (k != 0) and cdense_set_draft (k > 0) call warm_rows_graphs(|k| + 1) for the 2..8-row verify classes, and the draft engine's own one-row and 2-row graphs (N5 G6)",
-   "launcher": "native/engine_forward.cu:636 Engine::warm_decode_graph",
+   "launcher": "native/engine_forward.cu:833 Engine::warm_decode_graph",
    "launcher_predicate": "returns without capture when !graph_eligible(1,false) (MoE, dump, use_graphs off)",
    "kernel": "captures key 2 only (S = 1, long_rows_ forced false, engine_forward.cu:640-643)",
    "knob": {
@@ -4577,7 +4577,7 @@
    "site": "native/engine_load.cu",
    "priority": 1,
    "engine_predicate": "getenv(\"CARTHAGE_STAGE_DEBUG\") -> use_graphs = false (engine_load.cu:672-675); getenv(\"CARTHAGE_QUANT_DUMP\") -> use_graphs = false (engine_load.cu:692-695)",
-   "launcher": "native/engine_load.cu:672",
+   "launcher": "native/engine_load.cu",
    "launcher_predicate": "n/a",
    "kernel": "eager forward for every pass",
    "knob": {
@@ -4615,7 +4615,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "chunk = std::min(chunk, max_rows_); max_rows_ = FRESH_CHUNK = 512 for every C-ABI engine (capi_dense.cpp:24, 72); chunk = prefill_chunk(): CARTHAGE_DENSE_PREFILL_CHUNK if 1 <= c <= 512 else 512 (capi_dense.cpp:31-40); chunks are relative to lens_ (engine_forward.cu:700-704); the reuse / warm paths cut pieces at absolute multiples of 512 (capi_dense.cpp:127-133, 151-156)",
-   "launcher": "native/engine_forward.cu:693 Engine::prefill_rows",
+   "launcher": "native/engine_forward.cu:909 Engine::prefill_rows",
    "launcher_predicate": "throws on bad slot / empty / chunk < 1 / overflow / bad id (engine_forward.cu:694-698); stage_rows throws if S > max_rows_ (engine_forward.cu:553)",
    "kernel": "forward(n, last_only = true, produce_logits) per chunk of n <= 512 rows",
    "knob": {
@@ -4659,7 +4659,7 @@
    "site": "kernels/carthage_qlinear.cu",
    "priority": 1,
    "engine_predicate": "per pass of M rows: M <= GEMV_MAXM (=16) -> GEMV (carthage_qlinear.cu:1209 / 1234), else GEMM (qgemm2); attention: PA2 / PA1 refuse M <= 16 (carthage_prefill_flash.cu:290, carthage_attention.cu:662) -> decode attention kernels",
-   "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:975 launch_qlinear",
    "launcher_predicate": "GEMM qgemm2 needs K >= 64 && N % 4 == 0 && 16-byte aligned a / qw (carthage_qlinear.cu:1255), else qgemm_kernel (linear domain)",
    "kernel": "GEMV row-wise kernels + decode attention (M <= 16) | GEMM + PA2 / PA1 (M > 16)",
    "knob": {
@@ -4697,7 +4697,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "produce_logits = (final_chunk && final_head) || dump || stage_debug_ || quant_dump_ || !prefill_skip_intermediate_head_ (engine_forward.cu:710-711); forward returns before the final norm / head when false (engine_forward.cu:463-467)",
-   "launcher": "native/engine_forward.cu:140 Engine::forward",
+   "launcher": "native/engine_forward.cu:180 Engine::forward",
    "launcher_predicate": "n/a",
    "kernel": "no final norm / lm_head launch for non-final chunks and for prefill_kv",
    "knob": {
@@ -4794,7 +4794,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "greedy plain stream, no pending verified token, no draft / lookup pass this step (capi_dense.cpp:436-438, 511-513)",
-   "launcher": "native/engine_forward.cu:817 Engine::decode_greedy",
+   "launcher": "native/engine_forward.cu:1038 Engine::decode_greedy",
    "launcher_predicate": "throws on context overflow (engine_forward.cu:819)",
    "kernel": "stage 1 row -> run_rows(1) (graph key 2 / 3) -> argmax_to_host: fused head argmax (CARTHAGE_HEAD_ARGMAX) else launch_argmax (engine_forward.cu:683-690)",
    "knob": {
@@ -4832,7 +4832,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "!greedy (temperature > 0) in cdense_stream, and every step of cdense_stream_ex (capi_dense.cpp:597)",
-   "launcher": "native/engine_forward.cu:734 Engine::decode_logits",
+   "launcher": "native/engine_forward.cu:955 Engine::decode_logits",
    "launcher_predicate": "throws on overflow (engine_forward.cu:736)",
    "kernel": "run_rows(1) then logits_to_host(1): full-vocabulary fp16 D2H into pinned host_logits_, fp32 on the host (engine_forward.cu:662-681)",
    "knob": {
@@ -4874,7 +4874,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "R = toks.size() in 1..16 (engine_forward.cu:800); callers: draft-model pass (capi_dense.cpp:453, R = K + 1 <= 9), lookup / prediction pass (capi_dense.cpp:499, R <= 16), draft catch-up on the draft engine (capi_dense.cpp:448, <= 16 rows)",
-   "launcher": "native/engine_forward.cu:797 Engine::verify_greedy",
+   "launcher": "native/engine_forward.cu:1017 Engine::verify_greedy",
    "launcher_predicate": "throws when R outside 1..16 or overflow (engine_forward.cu:800-801)",
    "kernel": "stage R rows of one slot -> run_rows(R): graph if R <= 8 else eager; device argmax per row (fused head only if R == 1)",
    "knob": {
@@ -4912,7 +4912,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "one token per slot, R = slots in the pass, 1..16 (engine_forward.cu:776)",
-   "launcher": "native/engine_forward.cu:764 Engine::step_greedy",
+   "launcher": "native/engine_forward.cu:985 Engine::step_greedy",
    "launcher_predicate": "throws on duplicate slot / overflow / R outside 1..16 (engine_forward.cu:770-776)",
    "kernel": "run_rows(R) (graph if R <= 8) + launch_argmax over R rows (head_argmax_ran_ only for R == 1)",
    "knob": {
@@ -4955,7 +4955,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "batch of (slot, tokens), total rows <= 16 (engine_forward.cu:757)",
-   "launcher": "native/engine_forward.cu:747 Engine::step",
+   "launcher": "native/engine_forward.cu:968 Engine::step",
    "launcher_predicate": "throws on bad batch / overflow / > 16 rows (engine_forward.cu:752-757)",
    "kernel": "run_rows(rows) + logits_to_host(rows)",
    "knob": {
@@ -4993,7 +4993,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.logits_div != 1.f || cfg_.final_softcap > 0.f -> host fp32 logits + argmax_greedy, else device argmax_to_host",
-   "launcher": "native/engine_forward.cu:722 Engine::prefill_greedy",
+   "launcher": "native/engine_forward.cu:943 Engine::prefill_greedy",
    "launcher_predicate": "n/a",
    "kernel": "launch_final_logits + D2H + argmax_greedy | launch_argmax (or fused head)",
    "knob": {
@@ -5036,7 +5036,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "spec = greedy && d.draft && d.draft_k > 0 (capi_dense.cpp:408); per pass K = min(draft_k, max_new - emitted - 1, max_len - L - 1) and K > 0 (capi_dense.cpp:496-497); draft_k in 0..8 (capi_dense.cpp:215); with lookup on as well (N5 G157c) a pass drafts with the draft model only when lookup found no draft (capi_dense.cpp:446-494 runs first)",
-   "launcher": "native/capi_dense.cpp:212 cdense_set_draft",
+   "launcher": "native/capi_dense.cpp:217 cdense_set_draft",
    "launcher_predicate": "throws: k outside 0..8, draft vocab != target vocab, no draft loaded (capi_dense.cpp:215-222)",
    "kernel": "draft Engine(draft_path, 1 slot, target max_len, max_rows 512) decode_greedy K times (graph S = 1) -> target verify_greedy(K + 1 rows)",
    "knob": {
@@ -5090,7 +5090,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "merge = d.dc1 && dr.seq_len(0) == L - 1 (capi_dense.cpp:444)",
-   "launcher": "native/capi_dense.cpp:451",
+   "launcher": "native/capi_dense.cpp",
    "launcher_predicate": "n/a",
    "kernel": "one 2-row draft verify_greedy({fed[L-1], cur}) instead of catch-up decode + first draft step",
    "knob": {
@@ -5125,7 +5125,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "d.dpr: dk = LCP(dprev, prompt) -> rollback(dk) else reset; prefill prompt[dk:] (capi_dense.cpp:420-430)",
-   "launcher": "native/capi_dense.cpp:237 cdense_set_draft_reuse",
+   "launcher": "native/capi_dense.cpp:246 cdense_set_draft_reuse",
    "launcher_predicate": "n/a",
    "kernel": "draft prefill of the new suffix only",
    "knob": {
@@ -5159,7 +5159,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "look = greedy && lk_set != 0 && (!spec || d.lookup_k != 0), lk_set = lookup_k != 0 ? lookup_k : (pred.empty() ? 0 : -16) (capi_dense.cpp:414-417): an X5 prediction alone does not turn lookup on beside a draft model; want = min(lk_cur, room, 15) (capi_dense.cpp:449); adaptive lk_cur: start min(4, |k|), x2 on full acceptance, acc + 1 on rejection (capi_dense.cpp:419, 484); no draft found -> the draft model when one is on (spec.dense.draft_model), else plain decode (spec.dense.plain)",
-   "launcher": "native/capi_dense.cpp:260 cdense_set_lookup",
+   "launcher": "native/capi_dense.cpp:269 cdense_set_lookup",
    "launcher_predicate": "throws: k outside -16..16, ngram outside 0..8 (capi_dense.cpp:267)",
    "kernel": "verify_greedy([cur] + up to 15 drafts): graph when <= 7 drafts, eager for 8..15",
    "knob": {
@@ -5205,7 +5205,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 2,
    "engine_predicate": "a non-empty prediction for this greedy plain request turns lookup on at -16 when lookup is off (capi_dense.cpp:409); pctx = prompt + prediction (capi_dense.cpp:414); prediction wins ties and fills in when the context has no match (capi_dense.cpp:472-496); server sets it only for temperature <= 0 plain requests (server_main.cpp:223)",
-   "launcher": "native/capi_dense.cpp:280 cdense_set_prediction",
+   "launcher": "native/capi_dense.cpp:289 cdense_set_prediction",
    "launcher_predicate": "throws on n > max_len or out-of-range ids (capi_dense.cpp:286-289); cleared by cdense_stream_ex (capi_dense.cpp:554)",
    "kernel": "verify_greedy([cur] + <= 15 drafts) (eager above 8 rows)",
    "knob": {
@@ -5243,7 +5243,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 3,
    "engine_predicate": "no draft (K <= 0) and no lookup draft this step (draft.empty()) -> fed.push_back / decode_greedy or decode_logits (capi_dense.cpp:511-518)",
-   "launcher": "native/capi_dense.cpp:513",
+   "launcher": "native/capi_dense.cpp",
    "launcher_predicate": "n/a",
    "kernel": "other.dense.decode_greedy / other.dense.decode_logits",
    "knob": {
@@ -5277,7 +5277,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "k = reuse_k(): 0 unless align && valid && prefill_chunk() == FRESH_CHUNK; k = largest multiple of align <= LCP(prev, p), k < n, whose pieces [k, n) cut at absolute 512 boundaries keep every row's GEMM / GEMV class (capi_dense.cpp:85-103); server --reuse 0|64|512, 64 only with a validation record else 512 (server_main.cpp:1880)",
-   "launcher": "native/capi_dense.cpp:107 prepare",
+   "launcher": "native/capi_dense.cpp prepare",
    "launcher_predicate": "k == 0 -> reset + fresh prefill (capi_dense.cpp:121-123)",
    "kernel": "rollback(k) + prefill_kv of absolute pieces + final prefill / prefill_greedy piece (capi_dense.cpp:125-133)",
    "knob": {
@@ -5315,7 +5315,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "server --warm (needs --reuse, server_main.cpp:1647) after a single-choice request; warm() reuses [0, k) under reuse_k and prefill_kv's the rest in absolute 512-row pieces (capi_dense.cpp:146-156)",
-   "launcher": "native/capi_dense.cpp:139 warm",
+   "launcher": "native/capi_dense.cpp warm",
    "launcher_predicate": "throws via cdense_warm on failure; the cached prompt is then invalid (server_main.cpp:247)",
    "kernel": "prefill_kv pieces (no head), then cudaDeviceSynchronize",
    "knob": {
@@ -5354,7 +5354,7 @@
    "site": "native/server_main.cpp",
    "priority": 1,
    "engine_predicate": "plain = top_lp < 0 && no logit bias && repetition_penalty == 1 && presence == 0 && frequency == 0 && (greedy || (top_k == 0 && min_p == 0)) (server_main.cpp:837-839); !plain -> cdense_stream_ex (server_main.cpp:238)",
-   "launcher": "native/capi_dense.cpp:551 cdense_stream_ex",
+   "launcher": "native/capi_dense.cpp:591 cdense_stream_ex",
    "launcher_predicate": "n/a",
    "kernel": "prepare(..., greedy = false) (full prefill logits) then decode_logits every step, host sampling; never lookup / prediction / draft (capi_dense.cpp:554, 580-597)",
    "knob": {
@@ -5410,7 +5410,7 @@
    "site": "native/engine_load.cu",
    "priority": 1,
    "engine_predicate": "CARTHAGE_KV8V=auto: kv8v_ = !kv8_ && supported && dt1_path && max_len_ >= KV8V_AUTO_MIN_LEN, dt1_path = dt1_ && head_dim == 128 && dt1_blocks_per_sm(H, KVH, rot, false, true) > 0 (N5 G4) (=2048), supported = !mla && !windows && kv1_ && !o19_ && !kv8_sim_ && !cfg_.neox && head_dim in {64, 128} (engine_load.cu:546-556); kv8v_ sets kv8_ (engine_load.cu:557-560)",
-   "launcher": "native/engine_load.cu:567",
+   "launcher": "native/engine_load.cu",
    "launcher_predicate": "explicit KV8 refused for MLA / windows / !kv1_ / o19_ / head_dim not 64 / 128 (engine_load.cu:567-573)",
    "kernel": "selects the whole INT8-V attention family (PA2_kv8 / DT1 / DT1R / kv8 decode) instead of the FP16 KV1 family (engine_forward.cu:305-330)",
    "knob": {
@@ -5470,7 +5470,7 @@
    "site": "native/engine_load.cu",
    "priority": 1,
    "engine_predicate": "dt1_ && (kv8_ || (dt1f_ && kv1_ && !mla)): dt1_parts_short_ = max(1, SMs / (2 KVH)); dt1_parts_long_ = min(32, max(1, max(1, bps) * SMs / KVH)), bps from the KV8 / KV8V or (N5 A1) FP16 instantiation; short below O19_MIN_POS, long from it",
-   "launcher": "native/engine_load.cu:723",
+   "launcher": "native/engine_load.cu",
    "launcher_predicate": "n/a",
    "kernel": "DT1 / DT1R part counts",
    "knob": {
@@ -5510,7 +5510,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.neox -> neox_layer() for every layer (engine_forward.cu:197-203)",
-   "launcher": "native/engine_forward.cu:518 Engine::neox_layer",
+   "launcher": "native/engine_forward.cu:576 Engine::neox_layer",
    "launcher_predicate": "throws on unsupported head_dim (engine_forward.cu:529-531)",
    "kernel": "row-wise kernels only: decode attention for every S (no PA1 / PA2 even for prefill chunks)",
    "knob": {
@@ -5547,7 +5547,7 @@
    "site": "native/server_main.cpp",
    "priority": 1,
    "engine_predicate": "!fake.empty() -> Fake; else bpts (--bpts) -> cbpts_create_slots; else cdense_create (server_main.cpp:1852-1888)",
-   "launcher": "native/server_main.cpp:1852",
+   "launcher": "native/server_main.cpp",
    "launcher_predicate": "n/a",
    "kernel": "Fake | BPTS 7B engine | dense Engine (1 slot, max_rows 512)",
    "knob": {
@@ -5587,7 +5587,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "!cfg_.num_experts in graph_eligible",
-   "launcher": "native/engine_forward.cu:603 graph_eligible",
+   "launcher": "native/engine_forward.cu:661 graph_eligible",
    "launcher_predicate": "n/a",
    "kernel": "eager forward for every MoE pass (routing syncs with the host)",
    "knob": {
@@ -5852,7 +5852,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "K <= 0",
-   "launcher": "native/engine_bpts.cu:1644 BptsEngine::stream",
+   "launcher": "native/engine_bpts.cu:1689 BptsEngine::stream",
    "launcher_predicate": "n/a",
    "kernel": "verify({cur}) per token with full-logits readback (no V1 device argmax even when greedy, engine_bpts.cu:1680)",
    "knob": {
@@ -5888,7 +5888,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "K > 0 && temperature <= 0 -> speculate()",
-   "launcher": "native/engine_bpts.cu:1079 BptsEngine::speculate",
+   "launcher": "native/engine_bpts.cu:1124 BptsEngine::speculate",
    "launcher_predicate": "n/a",
    "kernel": "per pass: copy draft, else plane-draft chain; verify K + 1 rows",
    "knob": {
@@ -5924,7 +5924,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 3,
    "engine_predicate": "K > 0 && temperature > 0",
-   "launcher": "native/engine_bpts.cu:1644 BptsEngine::stream",
+   "launcher": "native/engine_bpts.cu:1689 BptsEngine::stream",
    "launcher_predicate": "n/a",
    "kernel": "k single-step chains (start_chain(.., 1), engine_bpts.cu:1706) each with a full draft-logits D2H, then verify(rows) with full logits",
    "knob": {
@@ -5959,7 +5959,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "copy_k_ > 0 && !have; lim = min(copy_cur, max_new - emitted, max_len - len - 2) > 0; copy_draft finds an earlier repeat of the suffix (>= copy_min_ = 2 tokens, <= 32) (engine_bpts.cu:1106-1110, 1057-1066)",
-   "launcher": "native/engine_bpts.cu:1057 copy_draft",
+   "launcher": "native/engine_bpts.cu:1096 copy_draft",
    "launcher_predicate": "empty draft -> plane draft",
    "kernel": "verify_argmax([cur] + <= copy_k_ copied tokens)",
    "knob": {
@@ -6002,7 +6002,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "draft_tau_ == 0 && !have -> start_chain(cur, base, base, k); have && props.size() < k -> extend (engine_bpts.cu:1154-1162)",
-   "launcher": "native/engine_bpts.cu:805 start_chain",
+   "launcher": "native/engine_bpts.cu:844 start_chain",
    "launcher_predicate": "throws n < 1 || n > CHAIN (32) or overflow (engine_bpts.cu:806-807)",
    "kernel": "k steps of forward_draft (graph or direct) on dst_",
    "knob": {
@@ -6037,7 +6037,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "draft_tau_ > 0 (engine_bpts.cu:1146)",
-   "launcher": "native/engine_bpts.cu:836 draft_gated",
+   "launcher": "native/engine_bpts.cu:875 draft_gated",
    "launcher_predicate": "n/a",
    "kernel": "single-step chains, stop after a draft with top-1 p < tau",
    "knob": {
@@ -6072,7 +6072,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "depth = min(pipe_depth_, k + 1) > 0 && props.size() == k && base + k + depth < max_len_ (engine_bpts.cu:1166-1168)",
-   "launcher": "native/engine_bpts.cu:805 start_chain",
+   "launcher": "native/engine_bpts.cu:844 start_chain",
    "launcher_predicate": "n/a",
    "kernel": "draft-ahead chain during verification",
    "knob": {
@@ -6111,7 +6111,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "v1_ (CARTHAGE_V1 not starting with '0', engine_bpts.h:148) in speculate(); not used by batch_round, generate_multi or stream()'s K <= 0 / sampled paths",
-   "launcher": "native/engine_bpts.cu:920 verify_argmax",
+   "launcher": "native/engine_bpts.cu:959 verify_argmax",
    "launcher_predicate": "throws S outside 1..16 (MAXR) or overflow (engine_bpts.cu:922)",
    "kernel": "launch_argmax on device, S ids back (vs verify(): S x V fp16 D2H)",
    "knob": {
@@ -6407,7 +6407,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "S = min(PREF - len_ % PREF, remaining), PREF = PREFILL_CHUNK = 256 (engine_bpts.h:67): chunks end on absolute multiples of 256 (CR1)",
-   "launcher": "native/engine_bpts.cu:1024 BptsEngine::prefill",
+   "launcher": "native/engine_bpts.cu:1063 BptsEngine::prefill",
    "launcher_predicate": "throws on empty / overflow (engine_bpts.cu:1025)",
    "kernel": "forward_prefill(S) per chunk; logits of the last row only",
    "knob": {
@@ -6446,7 +6446,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "per linear: !L.lo_gpu && pf_ov_ -> staged copy issued one linear ahead on pst_; else serial copy on st_ (or none when lo_gpu) (engine_bpts.cu:966-982)",
-   "launcher": "native/engine_bpts.cu:964 w4_linear",
+   "launcher": "native/engine_bpts.cu:1003 w4_linear",
    "launcher_predicate": "throws on copy-order mismatch (engine_bpts.cu:968)",
    "kernel": "launch_rebuild_w4 -> launch_qlinear(4, M = S): GEMV if S <= 16 else qgemm2",
    "knob": {
@@ -6571,7 +6571,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "!draft_graph_ && draft_graphs_on() && !prebuilt_ -> build (cooldown 256 chains after a failure); launch the graph when draft_graph_ (engine_bpts.cu:814-820)",
-   "launcher": "native/engine_bpts.cu:743 build_graph",
+   "launcher": "native/engine_bpts.cu:782 build_graph",
    "launcher_predicate": "false when the server's VRAM cap would be exceeded (used + 4 MiB > limit, engine_bpts.cu:747-753) or instantiation hits cudaErrorMemoryAllocation (engine_bpts.cu:719-734), or the graph pushed the device past the cap (engine_bpts.cu:767-773)",
    "kernel": "captured forward_draft() (one 1-row draft step) per slot",
    "knob": {
@@ -6618,7 +6618,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "no graph kept (disabled, cap, OOM, cooldown, or prebuilt_ with a failed prebuild)",
-   "launcher": "native/engine_bpts.cu:666 forward_draft",
+   "launcher": "native/engine_bpts.cu:705 forward_draft",
    "launcher_predicate": "n/a",
    "kernel": "forward_draft() launched kernel by kernel on dst_",
    "knob": {
@@ -6743,7 +6743,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "always (forward_draft; forward_draft_rows launches it once per row, engine_bpts.cu:880)",
-   "launcher": "native/ops.cu:305 launch_argmax_prob",
+   "launcher": "native/ops.cu:316 launch_argmax_prob",
    "launcher_predicate": "none",
    "kernel": "argmax_prob_kernel<<<1, 1024>>> over V = 152,064 per row (a single block)",
    "knob": {
@@ -6788,7 +6788,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "always",
-   "launcher": "kernels/carthage_qlinear.cu:1205 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:975 launch_qlinear",
    "launcher_predicate": "linear domain",
    "kernel": "W4 GEMV, N = V = 152,064, K = 3584, group 128 (lm_head W4 on the GPU)",
    "knob": {
@@ -6832,7 +6832,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "slots > 1 and >= 1 decoding user: K = kpol[min(users, kpol.size()) - 1], kpol = {3, 1, 1, 0} (capi_bpts.cpp:54, 300); rows > 16 -> shorten the longest k (engine_bpts.cu:1490-1496)",
-   "launcher": "native/engine_bpts.cu:1472 BptsEngine::batch_round",
+   "launcher": "native/engine_bpts.cu:1517 BptsEngine::batch_round",
    "launcher_predicate": "throws on bad user / > 16 users (engine_bpts.cu:1482, 1493)",
    "kernel": "copy drafts where a.k > 0, batched or per-user plane chains, one forward_verify(R) over all users' rows, FULL fp16 logits readback + host argmax_row (engine_bpts.cu:1548-1552)",
    "knob": {
@@ -6876,7 +6876,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "batched = batch_draft_ && !req.empty() && every c.pos + n <= max_len_ (engine_bpts.cu:1513-1514)",
-   "launcher": "native/engine_bpts.cu:884 start_chains",
+   "launcher": "native/engine_bpts.cu:923 start_chains",
    "launcher_predicate": "throws M outside 1..16, n outside 1..32, overflow (engine_bpts.cu:886-889)",
    "kernel": "forward_draft_rows(M) per step (graph bgraph_[M] when built, engine_bpts.cu:899-905)",
    "knob": {
@@ -6969,7 +6969,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "b.piece > 0 (CARTHAGE_BATCH_PIECE 17..4096): a joining prompt prefills <= piece rows per round inside its absolute 256-row chunk, never leaving a <= 16-row remnant (engine_bpts.cu:1451-1456); all at once when nobody decodes (capi_bpts.cpp:204-205)",
-   "launcher": "native/engine_bpts.cu:1448 batch_join_piece",
+   "launcher": "native/engine_bpts.cu:1493 batch_join_piece",
    "launcher_predicate": "throws on bad state or a <= 16-row piece that is not a whole chunk (engine_bpts.cu:1451, 1455-1456)",
    "kernel": "prefill() of the piece",
    "knob": {
@@ -7048,7 +7048,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "CARTHAGE_PREBUILD_GRAPHS starting with '1' (or set by the serve plan, server_main.cpp:1759-1765)",
-   "launcher": "native/engine_bpts.cu:791 prebuild_draft_graphs",
+   "launcher": "native/engine_bpts.cu:830 prebuild_draft_graphs",
    "launcher_predicate": "no-op when draft graphs off",
    "kernel": "every slot's 1-row draft graph and bgraph_[1..slots] at load; prebuilt_ = true disables lazy builds",
    "knob": {
@@ -7485,7 +7485,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "MLP without the fused silu + quantise (not PAIR_SILUFUSE / the fused path); also NeoX and MoE experts",
-   "launcher": "native/ops.cu:341 launch_silu_mul",
+   "launcher": "native/ops.cu:352 launch_silu_mul",
    "launcher_predicate": "none (always launches)",
    "kernel": "silu_mul_kernel",
    "knob": {
@@ -7526,7 +7526,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.gelu (Gemma-style gated GELU)",
-   "launcher": "native/ops.cu:344 launch_gelu_mul",
+   "launcher": "native/ops.cu:355 launch_gelu_mul",
    "launcher_predicate": "none (always launches)",
    "kernel": "gelu_mul_kernel",
    "knob": {
@@ -7567,7 +7567,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "logits_to_host: fp32 logits (logits_div / final softcap) when the host needs full logits (sampling, logprobs, not the device-argmax greedy path)",
-   "launcher": "native/ops.cu:347 launch_final_logits",
+   "launcher": "native/ops.cu:358 launch_final_logits",
    "launcher_predicate": "none (always launches)",
    "kernel": "final_logits_kernel",
    "knob": {
@@ -7608,7 +7608,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.embed_scale != 1 or cfg_.residual_scale != 1 (Gemma / MiniCPM families)",
-   "launcher": "native/ops.cu:350 launch_scale",
+   "launcher": "native/ops.cu:361 launch_scale",
    "launcher_predicate": "none (always launches)",
    "kernel": "scale_kernel",
    "knob": {
@@ -8330,7 +8330,7 @@
    "site": "native/tokenizer.h",
    "priority": 1,
    "engine_predicate": "every request",
-   "launcher": "native/tokenizer.h:323",
+   "launcher": "native/tokenizer.h",
    "launcher_predicate": "none (always launches)",
    "kernel": "CPU",
    "knob": {
@@ -8366,7 +8366,7 @@
    "site": "native/tokenizer.h",
    "priority": 1,
    "engine_predicate": "every request",
-   "launcher": "native/tokenizer.h:339",
+   "launcher": "native/tokenizer.h",
    "launcher_predicate": "none (always launches)",
    "kernel": "CPU",
    "knob": {
@@ -8402,7 +8402,7 @@
    "site": "native/chat_template.h",
    "priority": 1,
    "engine_predicate": "every request",
-   "launcher": "native/chat_template.h:698",
+   "launcher": "native/chat_template.h",
    "launcher_predicate": "none (always launches)",
    "kernel": "CPU",
    "knob": {
@@ -8438,7 +8438,7 @@
    "site": "native/server_main.cpp",
    "priority": 1,
    "engine_predicate": "every request",
-   "launcher": "native/server_main.cpp:451",
+   "launcher": "native/server_main.cpp",
    "launcher_predicate": "none (always launches)",
    "kernel": "CPU",
    "knob": {
@@ -8474,7 +8474,7 @@
    "site": "native/server_main.cpp",
    "priority": 1,
    "engine_predicate": "every request",
-   "launcher": "native/server_main.cpp:716",
+   "launcher": "native/server_main.cpp",
    "launcher_predicate": "none (always launches)",
    "kernel": "CPU",
    "knob": {
@@ -8510,7 +8510,7 @@
    "site": "native/server_main.cpp",
    "priority": 1,
    "engine_predicate": "every request",
-   "launcher": "native/server_main.cpp:1599",
+   "launcher": "native/server_main.cpp",
    "launcher_predicate": "none (always launches)",
    "kernel": "CPU",
    "knob": {
@@ -8546,7 +8546,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "temperature > 0",
-   "launcher": "native/capi_dense.cpp:588",
+   "launcher": "native/capi_dense.cpp",
    "launcher_predicate": "none (always launches)",
    "kernel": "CPU",
    "knob": {
@@ -8582,7 +8582,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "every request",
-   "launcher": "native/capi_dense.cpp:317",
+   "launcher": "native/capi_dense.cpp",
    "launcher_predicate": "none (always launches)",
    "kernel": "CPU",
    "knob": {
@@ -8618,7 +8618,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "every request",
-   "launcher": "native/capi_bpts.cpp:191",
+   "launcher": "native/capi_bpts.cpp",
    "launcher_predicate": "none (always launches)",
    "kernel": "CPU",
    "knob": {
@@ -8654,7 +8654,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "every request",
-   "launcher": "native/engine_bpts.cu:590",
+   "launcher": "native/engine_bpts.cu",
    "launcher_predicate": "none (always launches)",
    "kernel": "CPU",
    "knob": {

@@ -6,11 +6,15 @@ findings name existing entries, numerics classes known. CPU only. The GPU half (
 shipped models) is tests/test_dispatch_kernels.py."""
 import json
 import re
+import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import dispatch_refs  # noqa: E402
+
 TABLE = json.loads((ROOT / "research/n5/dispatch.json").read_text())
 ENTRIES = TABLE["entries"]
 IDS = {e["id"] for e in ENTRIES}
@@ -103,3 +107,22 @@ def test_every_transfer_site_is_in_the_table():
                 if not re.search(rf"\b{re.escape(short)}\b", named):
                     missing.append(f"{p.relative_to(ROOT)}:{i + 1} in {fn}")
     assert not missing, f"transfers without an entry: {missing}"
+
+
+# N5 E84: a FILE:LINE reference must name what is there (tools/dispatch_refs.py: an identifier on its line or the next
+# two); a bare FILE:LINE drifted unseen (72 stale references to carthage_qlinear.cu alone, 2026-11-07).
+def test_line_references_name_what_is_there():
+    bad = dispatch_refs.check(TABLE)
+    assert not bad, bad + ["fix: python3 tools/dispatch_refs.py --fix (moves each to its name's definition)"]
+
+
+def test_the_reference_check_sees_nested_fields_and_whole_names():
+    """Codex E84 r1 #2 / #3: a reference inside a nested field is checked, and a name must match as a whole identifier
+    (launch_qlinear is not at the line of launch_qlinear_pair)."""
+    src = (ROOT / "kernels/carthage_qlinear.cu").read_text().split("\n")
+    pair = next(i + 1 for i, l in enumerate(src) if re.match(r"^\w+ launch_qlinear_pair\(", l))
+    table = {"entries": [{"id": "x", "anchors": [{"source": f"kernels/carthage_qlinear.cu:{pair} launch_qlinear"}]}]}
+    assert dispatch_refs.check(table) == [f"x.anchors[0].source: 'kernels/carthage_qlinear.cu:{pair} launch_qlinear': "
+                                          f"launch_qlinear is not at line {pair}"]
+    assert dispatch_refs.fix(table) == []
+    assert dispatch_refs.check(table) == []  # moved to launch_qlinear's own definition

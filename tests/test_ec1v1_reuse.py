@@ -102,10 +102,12 @@ def step_hashes(lg):
     return [hashlib.sha256(lg[i * n:(i + 1) * n]).hexdigest()[:16] for i in range(STEPS + 1)]
 
 
-def forensic(eng, label, ids, ref, toks, lg, k=None):
+def forensic(eng, label, ids, ref, toks, lg, k=None, replay=None):
     """On an exactness mismatch, before the assert fails: keep the evidence (open issue in research/x5/PLAN.md, a
     one-off 3B cold-prefill logit difference). Re-runs the cold reference twice to tell which side was the outlier,
-    records the first diverging decode step, the ids, tokens, identities and the GPU state."""
+    records the first diverging decode step, the ids, tokens, identities and the GPU state. replay() re-runs a reused
+    request's own sequence and returns its (tokens, logits), its trace in _LAST: the same suffix rows, so its marks
+    are the outlier's tensors (N5 E52's third occurrence, queue 48, had no comparable trace)."""
     got_trace = _LAST.get("xdet")
     reruns = []
     for _ in range(2):
@@ -113,6 +115,11 @@ def forensic(eng, label, ids, ref, toks, lg, k=None):
         _, t, rl = traced(eng, ids, STEPS)
         reruns.append({"tokens": t, "hash": hashlib.sha256(rl).hexdigest(), "steps": step_hashes(rl),
                        "xdet": _LAST["xdet"]})
+    replays = []
+    for _ in range(2):
+        if replay:
+            t, rl = replay()
+            replays.append({"tokens": t, "hash": hashlib.sha256(rl).hexdigest(), "xdet": _LAST["xdet"]})
     got = step_hashes(lg) if lg is not None else None
     first = next((i for i, (a, b) in enumerate(zip(got, reruns[0]["steps"], strict=True)) if a != b), None) if got else None
     smi = subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu,clocks.sm,clocks.mem,power.draw,pstate",
@@ -128,6 +135,9 @@ def forensic(eng, label, ids, ref, toks, lg, k=None):
            "xdet_got": got_trace, "rows_reused": k,
            "first_diverging_mark_vs_rerun0": first_mark(got_trace, reruns[0]["xdet"]) if k == 0 else None,
            "reruns_trace_equal": reruns[0]["xdet"] == reruns[1]["xdet"],
+           "replays": replays,
+           "first_diverging_mark_vs_replay0": first_mark(got_trace, replays[0]["xdet"]) if replays else None,
+           "replays_trace_equal": replays[0]["xdet"] == replays[1]["xdet"] if replays else None,
            "outlier": ("got" if all(r["hash"] == ref[1] for r in reruns) else
                        "ref" if lg is not None and all(r["hash"] == hashlib.sha256(lg).hexdigest() for r in reruns)
                        else "unclear"),
@@ -140,10 +150,10 @@ def forensic(eng, label, ids, ref, toks, lg, k=None):
     return path
 
 
-def check(eng, label, ids, ref, toks, lg, k=None):
+def check(eng, label, ids, ref, toks, lg, k=None, replay=None):
     h = hashlib.sha256(lg).hexdigest()
     if (toks, h) != ref:
-        path = forensic(eng, label, ids, ref, toks, lg, k)
+        path = forensic(eng, label, ids, ref, toks, lg, k, replay)
         pytest.fail(f"{label} differs from fresh (forensics: {path})")
 
 
@@ -185,7 +195,8 @@ def test_boundary_cases_exact(eng, stream_ids, align):
         ref = fresh(eng, new)
         k, toks, _ = reused(eng, prev, new, align)
         assert k == expected_k(prev, new, align), f"{name}: k {k} != rule {expected_k(prev, new, align)}"
-        check(eng, f"{name} align {align} (k {k})", new, ref, toks, _LAST["lg"], k)
+        check(eng, f"{name} align {align} (k {k})", new, ref, toks, _LAST["lg"], k,
+              lambda prev=prev, new=new: (reused(eng, prev, new, align)[1], _LAST["lg"]))
         hits += k > 0
         rows.append((name, k))
     assert hits >= (3 if align == 512 else 8), f"too few verified reuse hits: {rows}"
@@ -253,16 +264,21 @@ def test_warm_guards(eng, stream_ids):
 def test_warm_boundary_cases_exact(eng, stream_ids, align):
     """H03: warm(prev) after a decode left prev's answer rows in the cache (row-wise kernels), then `new`: equal to fresh,
     and k follows the rule against the warmed ids. The decode rows must be replaced, not reused."""
-    hits = 0
-    for name, prev, new in cases(stream_ids):
-        ref = fresh(eng, new)
+    def warmed(prev, new):
         eng.set_reuse(align)
         eng.stream(prev[:-40] if len(prev) > 80 else prev, 40)  # the cache now holds decode-written rows
         eng.warm(prev)
-        k, toks, lg = traced(eng, new, STEPS)
+        out = traced(eng, new, STEPS)
         eng.set_reuse(0)
+        return out
+
+    hits = 0
+    for name, prev, new in cases(stream_ids):
+        ref = fresh(eng, new)
+        k, toks, lg = warmed(prev, new)
         assert k == expected_k(prev, new, align), f"{name}: k {k} != rule {expected_k(prev, new, align)}"
-        check(eng, f"{name} warmed align {align} (k {k})", new, ref, toks, lg, k)
+        check(eng, f"{name} warmed align {align} (k {k})", new, ref, toks, lg, k,
+              lambda prev=prev, new=new: warmed(prev, new)[1:])
         hits += k > 0
     assert hits >= (3 if align == 512 else 8)
 
@@ -328,3 +344,37 @@ def test_first_mark_names_the_first_differing_mark():
     assert first_mark(a, a[:2] + [(0, "attention", "ff")]) == {"index": 2, "layer": 0, "stage": "attention"}
     short = first_mark(a, a[:2])
     assert short is not None and short["stage"] == "length" and first_mark(None, a) is None
+
+
+def test_forensic_compares_a_reused_outlier_with_its_own_replay(tmp_path, monkeypatch):
+    """N5 E52 (CPU, a fake engine): a reused request's trace is compared with its replay's, mark by mark; the cold
+    re-runs (other rows) are not compared with it."""
+    lg = bytes(STEPS + 1)
+    mark = [(0, "layer_input", "aa"), (0, "attention", "bb")]
+
+    class Fake:
+        def set_reuse(self, *_a, **_k):
+            pass
+
+        def xdet_begin(self, _cap):
+            pass
+
+        def debug_generate(self, _ids, _steps):
+            return 0, [1], lg
+
+        def xdet_read(self):
+            return [(0, "layer_input", "cold")]
+
+    def replay():
+        _LAST["xdet"] = list(mark)
+        return [1], lg
+
+    monkeypatch.setattr(sys.modules[__name__], "FORENSICS", str(tmp_path))
+    monkeypatch.setattr(native_dense, "current_identity", lambda: {})
+    _LAST["xdet"] = mark[:1] + [(0, "attention", "ff")]  # the outlier left the replay at its attention
+    rec = json.load(open(forensic(Fake(), "case", [1, 2], ([2], "h"), [1], lg, 512, replay)))
+    assert rec["first_diverging_mark_vs_replay0"] == {"index": 1, "layer": 0, "stage": "attention"}
+    assert rec["replays_trace_equal"] is True and len(rec["replays"]) == 2
+    assert rec["first_diverging_mark_vs_rerun0"] is None and rec["outlier"] == "ref"  # the fake re-runs equal got
+    no = json.load(open(forensic(Fake(), "case", [1, 2], ([2], "h"), [1], lg, 0)))
+    assert no["replays"] == [] and no["first_diverging_mark_vs_replay0"] is None
