@@ -2,9 +2,14 @@
 table. Hardware facts come from the capture's own device (captures.json's gpu, from the nsys sqlite's TARGET_INFO_GPU):
 a capture fitted on another machine keeps the SM count it ran with; never a constant here.
 
-  gemv   d19kb (the default): t = t0 + b / min(BW, min(grid, SMs) x Bsm_b / imb) + drain x imb x (b / grid) / Bsm_b,
+  gemv   d19kb: t = t0 + b / min(BW, min(grid, SMs) x Bsm_b / imb) + drain x imb x (b / grid) / Bsm_b,
          Bsm_b = Bsm x BITS / 4 (issue work per byte ~ weights per byte), imb = ceil(ngroups / KS) x KS / ngroups (the
          busiest k-slice warp: kernels/carthage_qlinear.cu qgemv2_body, warp ty walks groups ty, ty + KS, ...)
+         d19blk (the default, 2026-11-08): per wave, the blocks in flight stream at R(n), 1 / R = 1 / BWp + 1 / (n x r0_b)
+                (Little's law: each block holds a fixed in-flight window, r0_b = r0 x BITS / 4 by d19kb's issue-work
+                argument; BWp the shared asymptote); full waves run n = slots = SMs x blocks per SM, the tail n = grid mod
+                slots; t = t0 + the waves' bytes / R. FIXES D19's bandwidth sweep: equal bytes run alike across grids, and
+                the single-wave occupancy and the tail wave carry the rest (A20)
          d19    D19 v1's form (tools/launch_model.py until carthage_cost replaced it), the baseline the default is
                 validated against
   small  per kernel instantiation t = a + c x n, n the work size its algorithm scales with (size() below); an
@@ -56,7 +61,7 @@ def waves(l: dict, sms: int) -> int:
 
 def gemv_features(cap: dict, l: dict) -> dict:
     s = gemv_shape(cap, l)
-    return s | {"b": l["bytes"], "grid": l["grid"], "sms": cap["sms"]}
+    return s | {"b": l["bytes"], "grid": l["grid"], "sms": cap["sms"], "slots": cap["sms"] * l["bps"]}
 
 
 def gemv_d19(f: dict, p) -> float:
@@ -77,7 +82,24 @@ def gemv_d19kb(f: dict, p) -> float:
     return t0 + f["b"] / (np.minimum(bw, sm) * 1e3) + dr * imb * (f["b"] / f["grid"]) / (bsm_b * 1e3)
 
 
-GEMV = {"d19": (gemv_d19, (2.6, 185.0, 15.0, 0.5)), "d19kb": (gemv_d19kb, (2.6, 185.0, 15.0, 0.5))}
+def gemv_d19blk(f: dict, p) -> float:
+    """The block-level form (the module's doc): full waves at n = slots, a tail at n = grid mod slots."""
+    t0, bwp, r0 = p
+    if np.any(np.asarray(f["slots"]) <= 0):  # blocks_per_sm 0: the kernel cannot launch (Codex D19blk r1 #2)
+        raise ValueError("gemv_d19blk: a launch with no block slots (blocks_per_sm 0)")
+    r0_b = r0 * f["bits"] / 4
+    full = np.floor(f["grid"] / f["slots"])
+    tail = f["grid"] - full * f["slots"]
+    per_block = f["b"] / f["grid"]
+
+    def rate(n):  # GB/s with n blocks in flight; n = 0 (no tail) contributes no bytes
+        return 1.0 / (1.0 / bwp + 1.0 / (np.maximum(n, 1e-9) * r0_b))
+
+    return t0 + (full * f["slots"] * per_block / rate(f["slots"]) + tail * per_block / rate(tail)) / 1e3
+
+
+GEMV = {"d19": (gemv_d19, (2.6, 185.0, 15.0, 0.5)), "d19kb": (gemv_d19kb, (2.6, 185.0, 15.0, 0.5)),
+        "d19blk": (gemv_d19blk, (3.0, 185.0, 90.0))}
 
 
 def size(l: dict, cap: dict) -> float:
