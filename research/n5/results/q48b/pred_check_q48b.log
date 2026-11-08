@@ -1,0 +1,8 @@
+| key | source | predicted | measured | miss | verdict |
+|---|---|---|---|---|---|
+| CPU area (incl. kernel_ab's control): failed | [measured ad hoc on this tree] tests/test_kernel_ab.py 2 / 2 | 0 | 0 | +0.0% | OK |
+| H8 / E87: the HB GEMM time in the W6 prefill, candidate / r2, over the SASS-identical kernels | [estimate] the 2 HB GEMM symbols: 2,112 / 2,128 instructions, 67 LDG, 512 IDP each as before (rescheduling only); tol = one kernel class's run-to-run floor (~1-2%); the HB GEMV in decode measured 0.990 [0.988, 0.991] on the same normalisation (queue 48) | 1 | 0.9894 | -1.1% | OK |
+| EC1 v1: tests passed (21 GPU / CPU + E52's replay test) | byte_identical production path; queue 48 20 / 21 on its X-DET; E52: 3 in all EC1 / G5 runs, all on the 3B | 22 | 22 | +0.0% | OK |
+| full suite: failed | byte_identical production path (+ tests/test_hb_exact.py, tests/test_kernel_ab.py); E52 X-DET the only known flake | 0 | 0 | +0.0% | OK |
+
+4 / 4 OK
