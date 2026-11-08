@@ -34,8 +34,9 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | `CARTHAGE_FUSE_NQ` | `1` | RMSNorm + activation quantization in one launch | `native/engine.h` |
 | `CARTHAGE_GEMV` | `2` | GEMV generation: 1 = original one-column kernel (disables pair/fused paths), 2 = default, 4 = NC4 for 4 < M <= 8 | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GEMV_NC1` | `1` | one column per thread for narrow one/two-row GEMVs | `kernels/carthage_qlinear.cu` |
+| `CARTHAGE_GEMV_NC1_PF` | `1` | A20: a one-row GEMV takes NC 1 also where the PF kernel is taken on the NC 1 grid (the 3B's o / down: PF -6.1% vs NC 2); =0 restores the pre-A20 dispatch for A/B | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GEMV_PAIR` | `pair` | two projections per launch; 0 = off in the launchers, qk = keep gate/up separate | `kernels/carthage_qlinear.cu`, `native/engine_forward.cu` |
-| `CARTHAGE_GEMV_PF` | `1` | G164 PF v2: the one-row NC 1 GEMV's prefetch depth (0 = the plain kernel; 1-3 steps of loads in flight ahead), taken only where the PF kernel keeps the plain kernel's residency; byte-identical; default 1 (queue 42a: the 0.5B x0.984; deeper rings lose) | `kernels/carthage_qlinear.cu` |
+| `CARTHAGE_GEMV_PF` | `1` | G164 PF v2: the one-row NC 1 GEMV's prefetch depth (0 = the plain kernel; 1-3 steps of loads in flight ahead), taken only where the PF kernel runs the grid in no more waves than the plain kernel (A20; before it: kept the plain kernel's residency); byte-identical; default 1 (queue 42a: the 0.5B x0.984; deeper rings lose) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GER` | `1` | 7B PCIe-streamed layers with the CPU residual's exact arithmetic on the GPU (X5 GER: bit-identical to the default path); 0 = the full W4 GEMV (faster, different rounding) | `native/engine_bpts.cu` |
 | `CARTHAGE_KV1` | `1` | permuted KV-cache row layout (one vector load per lane) | `native/engine.h` |
 | `CARTHAGE_NQ1` | `1` | register add + RMSNorm + quantize kernel | `native/engine.h` |
