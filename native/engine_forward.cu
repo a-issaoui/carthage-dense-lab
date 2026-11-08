@@ -877,7 +877,7 @@ void Engine::logits_to_host(int R, std::vector<float>& out) {
     if (cfg_.logits_div != 1.f || cfg_.final_softcap > 0.f) {
         // Granite logits_scaling, Gemma 2 final soft-capping: fp32 on the device, as the Python engine applies them
         // (both keep the argmax, so the device-side greedy path skips them)
-        if (!logits32_) CK(cudaMalloc(&logits32_, (size_t)GRAPH_MAX_ROWS * 2 * cfg_.vocab * 4));
+        if (!logits32_) throw std::runtime_error("logits_to_host: logits32_ not allocated at load (N5 G171)");
         launch_final_logits(logits_, logits32_, n, cfg_.logits_div, cfg_.final_softcap, st_);
         CK(cudaMemcpyAsync(out.data(), logits32_, n * 4, cudaMemcpyDeviceToHost, st_));
         CK(cudaStreamSynchronize(st_));

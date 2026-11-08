@@ -61,7 +61,8 @@ def waves(l: dict, sms: int) -> int:
 
 def gemv_features(cap: dict, l: dict) -> dict:
     s = gemv_shape(cap, l)
-    return s | {"b": l["bytes"], "grid": l["grid"], "sms": cap["sms"], "slots": cap["sms"] * l["bps"]}
+    return s | {"b": l["bytes"], "grid": l["grid"], "sms": cap["sms"], "slots": cap["sms"] * l["bps"],
+                "m": cap["rows_m"]}
 
 
 def gemv_d19(f: dict, p) -> float:
@@ -87,7 +88,7 @@ def gemv_d19blk(f: dict, p) -> float:
     t0, bwp, r0 = p
     if np.any(np.asarray(f["slots"]) <= 0):  # blocks_per_sm 0: the kernel cannot launch (Codex D19blk r1 #2)
         raise ValueError("gemv_d19blk: a launch with no block slots (blocks_per_sm 0)")
-    r0_b = r0 * f["bits"] / 4
+    r0_b = r0 * f["bits"] / 4 / f.get("m", 1)  # D20's M > 1 stage: M rows' dot work per weight byte (M = 1: unchanged)
     full = np.floor(f["grid"] / f["slots"])
     tail = f["grid"] - full * f["slots"]
     per_block = f["b"] / f["grid"]
@@ -103,7 +104,12 @@ GEMV = {"d19": (gemv_d19, (2.6, 185.0, 15.0, 0.5)), "d19kb": (gemv_d19kb, (2.6, 
 
 
 def size(l: dict, cap: dict) -> float:
-    """The work size a small kernel's time scales with, by algorithm (its base name)."""
+    """The work size a small kernel's time scales with, by algorithm (its base name), times the pass's rows (D20's M > 1
+    stage: every row repeats the work; M = 1 unchanged)."""
+    return _size(l, cap) * cap["rows_m"]
+
+
+def _size(l: dict, cap: dict) -> float:
     c, b = cap["config"], l["base"]
     if l["algo"] == "attention":
         # the L2 -> L1 elements each query head reads (D20, queue 43b: x G), per block x the waves over the SMs: the

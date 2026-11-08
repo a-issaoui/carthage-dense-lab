@@ -37,7 +37,7 @@ def test_a_row_streams_weights_and_the_mean_context_kv(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "RUNS", tmp_path / "runs")
     (r,) = R.rows()
     assert r["cell"] == "cell" and r["decode"] == 100.0 and r["weights_mb"] == 1.0
-    assert r["kv_mb"] == pytest.approx(16 * 3 * (512 + 64) / 1e6)  # K fp16 + V int8 over 576 positions
+    assert r["kv_mb"] == pytest.approx(16 * (2 + 1 + 2 / 32) * (512 + 64) / 1e6)  # K fp16 + V int8 + its fp16 scale per 32 (G177)
 
 
 def test_bandwidth_is_the_median_of_the_recorded_runs(tmp_path, monkeypatch):
@@ -71,3 +71,14 @@ def test_mixed_bandwidth_records_and_weightless_checkpoints_are_refused(tmp_path
     (tmp_path / "hf" / "config.json").write_text("{}")
     with pytest.raises(SystemExit, match="no .safetensors"):
         R.hf_bytes(tmp_path / "hf")
+
+
+def test_kv_bytes_follow_the_format_each_run_used():
+    """N5 G177: Carthage's KV8V (fp16 K, INT8 V + one fp16 scale per 32) and llama.cpp's -ctk / -ctv from its arguments."""
+    from roofline import kv_bytes
+    assert kv_bytes({"kv_cache": "kv8v"}) == (2.0, 1 + 2 / 32, "kv8v")
+    assert kv_bytes({"argv": ["llama-server", "-m", "x.gguf"]})[:2] == (2.0, 2.0)
+    assert kv_bytes({"argv": ["llama-server", "-ctk", "q8_0", "-ctv", "q4_0"]})[:2] == (34 / 32, 18 / 32)
+    import pytest
+    with pytest.raises(ValueError, match="no byte size"):
+        kv_bytes({"argv": ["-ctk", "iq4_nl"]})

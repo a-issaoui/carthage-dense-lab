@@ -626,6 +626,9 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     al((void**)&q_, R * QO * 2); al((void**)&att_, R * QO * 2);
     al((void**)&g_, R * Iw * 2); al((void**)&u_, R * Iw * 2); al((void**)&m_, R * Iw * 2);
     al((void**)&logits_, (size_t)GRAPH_MAX_ROWS * 2 * cfg_.vocab * 2);  // up to 16 rows of logits
+    // N5 G171: the fp32 copy logits_to_host scales / soft-caps into, allocated here (not on the first request) so the
+    // post-load VRAM admission measures it; only models with logits scaling or a final soft-cap use it
+    if (cfg_.logits_div != 1.f || cfg_.final_softcap > 0.f) al((void**)&logits32_, (size_t)GRAPH_MAX_ROWS * 2 * cfg_.vocab * 4);
     // F9: the MoE grouped path also quantises up to MOE_ROWS * k rows of width moe_inter into this scratch
     const size_t QN = std::max(R * Kmax, (size_t)MOE_ROWS * cfg_.experts_per_tok * cfg_.moe_inter);
     al((void**)&qa_, QN); al((void**)&qxs_, QN / 64 * 4); al((void**)&qasum_, QN / 64 * 4);
@@ -772,6 +775,28 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         bool windowed = false;
         for (int w : cfg_.windows) windowed |= w != 0;
         dt1f_ = dt1f_row && !cfg_.neox && cfg_.head_dim == 128 && cfg_.attn_softcap == 0.f && !windowed;
+    }
+    // N5 G168 step 2: the position from which one-row decode runs the long class, per GPU and shape. Measured, not
+    // derived (queue 46's attention lines put the 0.6B's crossover at every position; queue 53 measured ~512): queue 53's
+    // paired A/B (research/n5/results/q53/ab_*.json, the short class kept past 1,024 / the default, median of 5): the 1.5B
+    // 0.988 at 1,088, 1.0006 at 1,536; the 3B 0.979 / 0.985 / 0.9865 / 1.002 at 1,088 / 1,536 / 2,048 / 3,072; each value
+    // the linear crossing between its last win and first loss. Only where the measured path runs (DT1F on the FP16
+    // cache); a GPU or shape not listed, or another path, keeps 1,024; an explicit CARTHAGE_LONG_MIN_POS wins.
+    struct LongMinPosRow { int major, minor, sms, heads, kv_heads, pos; };
+    static const LongMinPosRow kLongMinPos[] = {
+        {7, 5, 14, 12, 2, 1515},  // Qwen2.5-1.5B on the GTX 1650
+        {7, 5, 14, 16, 2, 2940},  // Qwen2.5-3B
+    };
+    if (long_min_pos_ == 0) {
+        long_min_pos_ = 1024;
+        int dev = 0;
+        cudaDeviceProp pr{};
+        CK(cudaGetDevice(&dev));
+        CK(cudaGetDeviceProperties(&pr, dev));
+        for (const auto& r : kLongMinPos)
+            if (r.major == pr.major && r.minor == pr.minor && r.sms == pr.multiProcessorCount && r.heads == cfg_.heads &&
+                r.kv_heads == cfg_.kv_heads && dt1f_ && dt1_ && kv1_ && !kv8_ && !mla)
+                long_min_pos_ = r.pos;
     }
     if (dt1_ && (kv8_ || (dt1f_ && kv1_ && !mla))) {  // DT1 scratch: per-part states of every head + self-resetting per-KV-head tickets
         int dev = 0, sms = 0;

@@ -1,0 +1,77 @@
+{
+ "engine": "carthage-m0-q25-1.5b",
+ "cell": "qwen2.5-1.5b",
+ "workload": "wlong:32000",
+ "tag": "q54_auto_wlong32000",
+ "cfg": {
+  "env": {
+   "CARTHAGE_ROPE_TABLE": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.rope32768.bin",
+   "CARTHAGE_LONG_MIN_POS": "auto"
+  },
+  "max_len": 32256
+ },
+ "runs": "3",
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin",
+ "argv": [
+  "run.py",
+  "carthage-m0-q25-1.5b",
+  "qwen2.5-1.5b",
+  "wlong:32000",
+  "q54_auto_wlong32000",
+  "{\"env\": {\"CARTHAGE_ROPE_TABLE\": \"/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.rope32768.bin\", \"CARTHAGE_LONG_MIN_POS\": \"auto\"}, \"max_len\": 32256}",
+  "3"
+ ],
+ "start": 1794157866.670975,
+ "identity": {
+  "python": "/usr/bin/python3",
+  "python_sha256": "92747de3ba7d9636765a2643bdaf1ac569a7c1df4edef68e315bd0fb567d5107",
+  "carthage_bin": "build/carthage-native",
+  "carthage_bin_sha256": "64b3faddcdeb7b48ebbb2234dc651a636773d2c94ce140dd8b8d96e6b036e06b",
+  "git": "e9e68b7aaf03e1b0c8ea20ad7c09a6612e71e2b8",
+  "git_status": "M reports/release/gated.json\n M research/n5/results/gpu_queue.log"
+ },
+ "release_gate": "gated",
+ "artifact_sha256": {
+  "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin": "c47d715f400de097cdd9ca09246b35d9487ae57f9f7482d0f3d6bb89db58e452"
+ },
+ "reference_manifest_sha256": "0fb84ed5b497ece5db6ebd5c7c26a82b59c4ad52e773ffe70781b3abadd75cd3",
+ "system": {
+  "driver": "610.57.04",
+  "kernel": "6.12.0-211.47.1.el10_2.x86_64",
+  "governor": "powersave",
+  "gpu_clocks": "1785 MHz, 6001 MHz, [N/A]",
+  "ac": "1",
+  "epp": "performance",
+  "cap_mib": 3400.0,
+  "cap_judged_mib": 3400.0,
+  "cap_declared": "3400",
+  "env": {
+   "VRAM_KILL_MB": "3400",
+   "CARTHAGE_GPU_LOCK_HELD": "1778018"
+  }
+ },
+ "cooldown": {
+  "waited_s": 10.1,
+  "cpu_c": 56.0,
+  "gpu_c": 55.0
+ },
+ "idle_vram_mib": 3,
+ "telemetry_before": {
+  "source": "nvml",
+  "memory_used_mib": 3,
+  "clock_sm_mhz": 300,
+  "clock_mem_mhz": 405,
+  "power_w": 3.793,
+  "temperature_c": 55
+ },
+ "thermalctl_before": "mode=gpu-active cap=3400MHz cpu=56.0C gpu=55C gpuP=3.7W rapl=30/35W prochot=off ac=1 updated=1794157876",
+ "rc": 0,
+ "seconds": 409.5,
+ "kv_cache": "fp16",
+ "thermalctl_after": "mode=gpu-active cap=3400MHz cpu=75.0C gpu=68C gpuP=50.2W rapl=30/35W prochot=off ac=1 updated=1794158285",
+ "peak_vram_total_mib": 2094,
+ "peak_vram_over_idle_mib": 2091,
+ "over_cap": false,
+ "foreign_gpu_pids": [],
+ "unattributed_gpu_pids": []
+}

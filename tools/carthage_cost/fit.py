@@ -128,3 +128,23 @@ def predict_specs(f, specs):
                              "levels": dict(sorted({lv: sum(1 for _, t, x in pr if x == lv) for _, _, lv in pr}.items(),
                                                    key=lambda kv: str(kv[0])))}
     return {"form": f["form"], "constants": {"gemv": f["gemv"], "gap": f["gap"]}, "specs": out}
+
+
+def validate_rows(caps, form="d19blk"):
+    """D20's M > 1 stage: each multi-row capture predicted from the multi-row captures of every other shape, on its own
+    constants (the one-row model untouched: one fit shared with M = 1 cost the one-row worst 66%, FIXES D20) and the
+    per-launch gap of its own class (graph replay up to GRAPH_MAX_ROWS rows, eager host launches above: E76)."""
+    mm = [c for c in caps if c["rows_m"] > 1]
+    report = {"form": form, "stage": "rows", "captures": {}}
+    for held in mm:
+        train = [c for c in mm if c["shape"] != held["shape"]]
+        f = fit(train, form)
+        same = [c for c in train if c["graph"] == held["graph"]] or train
+        gap = sum(c["gap"] for c in same) / sum(len(c["launches"]) for c in same)
+        pr = predict(held, f)
+        unk = sum(l["us"] for l, t, _ in pr if t is None)
+        tot = sum(t for _, t, _ in pr if t is not None) + gap * len(held["launches"])
+        report["captures"][held["capture"]] = {"rows": held["rows_m"], "token_us": held["span"], "token_pred_us": tot,
+                                               "token_error": tot / (held["span"] - unk) - 1,
+                                               "coverage": 1 - unk / held["span"]}
+    return report

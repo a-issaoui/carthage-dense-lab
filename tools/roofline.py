@@ -106,6 +106,33 @@ def artifact_bytes(model):
     return gguf_bytes(p) if p.suffix == ".gguf" else cbin_bytes(p)
 
 
+# Bytes per cached element by KV format, from each format's own block layout (N5 G177): Carthage's KV8 stores INT8 with
+# one fp16 scale per 32 values (kernels/carthage_kv8.cu KV8_GROUP); GGML's q8_0 / q4_0 / q5_0 blocks hold 32 values in
+# 34 / 18 / 22 bytes (ggml-common.h block_q8_0 / block_q4_0 / block_q5_0).
+ELEM = {"f16": 2.0, "fp16": 2.0, "bf16": 2.0, "f32": 4.0, "kv8": 1 + 2 / 32, "q8_0": 34 / 32, "q4_0": 18 / 32,
+        "q5_0": 22 / 32}
+
+
+def kv_bytes(meta: dict) -> tuple[float, float, str]:
+    """(K bytes, V bytes per cached element, label) for the format the run used: Carthage's from the cache line its server
+    logged (run.json kv_cache: kv8v = INT8 V only, kv8 = both), llama.cpp's from its -ctk / -ctv arguments (default f16)."""
+    kv = meta.get("kv_cache")
+    if kv == "kv8v":
+        return ELEM["fp16"], ELEM["kv8"], "kv8v"
+    if kv == "kv8":
+        return ELEM["kv8"], ELEM["kv8"], "kv8"
+    args = [str(a) for a in meta.get("argv") or []]
+    def arg(*names):
+        for n in names:
+            if n in args and args.index(n) + 1 < len(args):
+                return args[args.index(n) + 1]
+        return "f16"
+    k, v = arg("-ctk", "--cache-type-k"), arg("-ctv", "--cache-type-v")
+    if k not in ELEM or v not in ELEM:
+        raise ValueError(f"{meta.get('engine')}: KV cache type {k} / {v} has no byte size in ELEM")
+    return ELEM[k], ELEM[v], kv or ("fp16" if (k, v) == ("f16", "f16") else f"k {k} / v {v}")
+
+
 def rows():
     cache = {}
     for run in sorted(RUNS.glob("*/*/*/*/run.json")):
@@ -123,11 +150,11 @@ def rows():
             cache[meta["model"]] = artifact_bytes(meta["model"])
         weights, kv_pos, _ = cache[meta["model"]]
         gen = st.median(len(r["tok"]) for r in recs)
-        # K and V per cached position: fp16 both, or INT8 V (KV8V; its per-position scales are under 1%)
-        per_pos = kv_pos * (2 + (1 if meta.get("kv_cache") == "kv8v" else 2))
+        kb, vb, kvname = kv_bytes(meta)
+        per_pos = kv_pos * (kb + vb)
         yield {"engine": meta["engine"], "cell": run.parents[2].name, "workload": wl, "tag": meta["tag"],
                "decode": st.median(r["decode"] for r in recs), "weights_mb": weights / 1e6,
-               "kv_mb": per_pos * (prompt + gen / 2) / 1e6, "kv": meta.get("kv_cache") or "fp16"}
+               "kv_mb": per_pos * (prompt + gen / 2) / 1e6, "kv": kvname}
 
 
 def main():
