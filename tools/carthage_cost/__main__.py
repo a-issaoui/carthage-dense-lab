@@ -12,11 +12,11 @@ def main(argv: list[str]) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     v = sub.add_parser("validate", help="each one-row capture predicted from the others")
     v.add_argument("--hold", choices=("cbin", "shape"), default="shape")
-    v.add_argument("--form", choices=("d19", "d19kb"), default="d19kb")
+    v.add_argument("--form", choices=("d19", "d19kb", "d19blk"), default="d19blk")
     v.add_argument("--out", help="write the report as JSON")
     q = sub.add_parser("predict", help="captures still to run (a spec manifest whose plans exist), from every capture")
     q.add_argument("specs", help="a manifest of specs: captures.json's fields + tokens (decodeprof --iterations)")
-    q.add_argument("--form", choices=("d19", "d19kb"), default="d19kb")
+    q.add_argument("--form", choices=("d19", "d19kb", "d19blk"), default="d19blk")
     q.add_argument("--out", required=True, help="write the predictions as JSON")
     a = ap.parse_args(argv)
     if a.cmd == "predict":
@@ -27,6 +27,7 @@ def main(argv: list[str]) -> int:
         for name, r in rep["specs"].items():
             print(f"{name:32s} " + (f"token {r['token_us']:8.1f} us" if r["token_us"] else f"UNPREDICTED {r['unpredicted']}"))
         return 0 if all(r["token_us"] for r in rep["specs"].values()) else 1
+    clock = {c["capture"]: data.sm_clock(c) for c in data.captures()}
     rep = fit.validate([data.rows(c) for c in data.captures()], a.hold, a.form)
     worst = 0.0
     cls = []
@@ -36,7 +37,8 @@ def main(argv: list[str]) -> int:
         cls += [abs(c["error"]) for _, c in r["classes"].items()]
         print(f"{name:32s} token {r['token_us']:8.1f} us  pred {r['token_pred_us'] + r['unpredicted_us']:8.1f}  {r['token_error']:+6.2%}  "
               f"coverage {r['coverage']:.1%}  GEMV classes worst "
-              f"{max((abs(c['error']) for _, c in g), default=0):.1%}")
+              f"{max((abs(c['error']) for _, c in g), default=0):.1%}  "
+              + (f"SM {ck[0]:6.1f} MHz (min {ck[1]:.0f})" if (ck := clock.get(name)) else "SM clock -"))
     print(f"form {a.form}, hold {a.hold}: worst token {worst:.2%}; launch classes |error| median {st.median(cls):.1%}, "
           f"<= 4%: {sum(e <= 0.04 for e in cls)} / {len(cls)}; out of scope (M > 1): {len(rep['out_of_scope'])}")
     if a.out:

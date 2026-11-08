@@ -73,6 +73,8 @@ def test_g169_stages_against_the_engine_classes(tmp_path):
     assert math.isclose(m["o_ratio"], 1.0) and math.isclose(m["down_ratio"], 16.8 / 16.0)
     assert math.isclose(m["tri_over_separate"], 7.0 / 7.5) and math.isclose(m["pair_over_separate"], 30.0 / 28.0)
     assert math.isclose(m["pair_over_concat"], 30.0 / 27.0)
+    assert math.isclose(m["tri_over_separate_norm"], 7.0 / 7.5 * 1.0)  # o calibrates at 1: unchanged (E88)
+    assert math.isclose(m["pair_over_concat_norm"], 30.0 / 27.0 * 16.8 / 16.0)  # the toy's down ran 5% slow: corrected
     assert math.isclose(m["qkv_saving_us"], 24 * (7.0 - 7.5)) and math.isclose(m["gateup_saving_us"], 24 * 3.0)
     bad = tmp_path / "g169_m05_9.log"
     swapped = g139_summary.SPECS["m05"][0].split(",")
