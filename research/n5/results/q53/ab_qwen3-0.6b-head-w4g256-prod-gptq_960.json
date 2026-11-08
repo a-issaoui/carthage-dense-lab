@@ -1,0 +1,39 @@
+{
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+ "reps": 5,
+ "base": "def",
+ "def": {
+  "ms": [
+   3.4273,
+   3.4233,
+   3.4242,
+   3.4277,
+   3.4252
+  ],
+  "median": 3.4252,
+  "env": {},
+  "selection": [
+   "carthage: GEMV PF W4 grid 32: depth 1 taken (blocks per SM: needed 3, plain 4, PF 3)",
+   "carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)"
+  ],
+  "over_base": 1.0
+ },
+ "other": {
+  "ms": [
+   3.4019,
+   3.4021,
+   3.404,
+   3.4033,
+   3.4049
+  ],
+  "median": 3.4033,
+  "env": {
+   "CARTHAGE_LONG_MIN_POS": "128"
+  },
+  "selection": [
+   "carthage: GEMV PF W4 grid 32: depth 1 taken (blocks per SM: needed 3, plain 4, PF 3)",
+   "carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)"
+  ],
+  "over_base": 0.9936
+ }
+}
