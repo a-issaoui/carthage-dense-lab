@@ -1,0 +1,156 @@
+[
+ {
+  "key": "CPU area (+ tests/test_carthage_cost.py): failed",
+  "source": "[measured ad hoc on this tree]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q53/fast_tests.log",
+   "field": "failed"
+  }
+ },
+ {
+  "key": "GPU area (plans == captures with q43/0.5b_r16, dispatch kernels): failed",
+  "source": "[measured ad hoc] q43/0.5b_r16 plan == capture under the lock",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q53/gpu_tests.log",
+   "field": "failed"
+  }
+ },
+ {
+  "key": "release gate r2 --sanitize: checks, PASS with none differing",
+  "source": "[design] the default path is unchanged (long_min_pos_ 1,024 as the constant was); queue 52's 38 checks",
+  "predicted": 38,
+  "tol": 0,
+  "measure": {
+   "kind": "regex",
+   "file": "research/n5/results/q53/release_gate.log",
+   "re": "\"checks\": (\\d+),\\s*\"differing\": \\[\\],\\s*\"verdict\": \"PASS\""
+  }
+ },
+ {
+  "key": "G168: qwen2.5-3b-m0 one-row decode at 1088, the other attention class / the default (median of 5 interleaved)",
+  "source": "[calc, queue 46's two attention lines per model (G120)] q46 lines: -1.9%; tol 0.006 (the lines' fit, not the A/B floor)",
+  "predicted": 0.981,
+  "tol": 0.006,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q53/ab_qwen2.5-3b-m0_1088.json",
+   "key": "other.over_base"
+  }
+ },
+ {
+  "key": "G168: qwen2.5-3b-m0 one-row decode at 1536, the other attention class / the default (median of 5 interleaved)",
+  "source": "[calc, queue 46's two attention lines per model (G120)] linear between 1,088 and 2,048; tol 0.006 (the lines' fit, not the A/B floor)",
+  "predicted": 0.986,
+  "tol": 0.006,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q53/ab_qwen2.5-3b-m0_1536.json",
+   "key": "other.over_base"
+  }
+ },
+ {
+  "key": "G168: qwen2.5-3b-m0 one-row decode at 2048, the other attention class / the default (median of 5 interleaved)",
+  "source": "[calc, queue 46's two attention lines per model (G120)] q46 lines: -0.9%; tol 0.006 (the lines' fit, not the A/B floor)",
+  "predicted": 0.991,
+  "tol": 0.006,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q53/ab_qwen2.5-3b-m0_2048.json",
+   "key": "other.over_base"
+  }
+ },
+ {
+  "key": "G168: qwen2.5-3b-m0 one-row decode at 3072, the other attention class / the default (median of 5 interleaved)",
+  "source": "[calc, queue 46's two attention lines per model (G120)] the crossover ~3,016; tol 0.006 (the lines' fit, not the A/B floor)",
+  "predicted": 1.0005,
+  "tol": 0.006,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q53/ab_qwen2.5-3b-m0_3072.json",
+   "key": "other.over_base"
+  }
+ },
+ {
+  "key": "G168: qwen2.5-1.5b-m0 one-row decode at 1088, the other attention class / the default (median of 5 interleaved)",
+  "source": "[calc, queue 46's two attention lines per model (G120)] q46 lines: -1.1%; tol 0.006 (the lines' fit, not the A/B floor)",
+  "predicted": 0.989,
+  "tol": 0.006,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q53/ab_qwen2.5-1.5b-m0_1088.json",
+   "key": "other.over_base"
+  }
+ },
+ {
+  "key": "G168: qwen2.5-1.5b-m0 one-row decode at 1536, the other attention class / the default (median of 5 interleaved)",
+  "source": "[calc, queue 46's two attention lines per model (G120)] past the crossover ~1,438; tol 0.006 (the lines' fit, not the A/B floor)",
+  "predicted": 1.003,
+  "tol": 0.006,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q53/ab_qwen2.5-1.5b-m0_1536.json",
+   "key": "other.over_base"
+  }
+ },
+ {
+  "key": "G168: qwen2.5-1.5b-m0 one-row decode at 2048, the other attention class / the default (median of 5 interleaved)",
+  "source": "[calc, queue 46's two attention lines per model (G120)] the lines' slope past the crossover; tol 0.006 (the lines' fit, not the A/B floor)",
+  "predicted": 1.019,
+  "tol": 0.006,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q53/ab_qwen2.5-1.5b-m0_2048.json",
+   "key": "other.over_base"
+  }
+ },
+ {
+  "key": "G168: qwen3-0.6b-head-w4g256-prod-gptq one-row decode at 192, the other attention class / the default (median of 5 interleaved)",
+  "source": "[calc, queue 46's two attention lines per model (G120)] q46 lines: -0.7%; tol 0.006 (the lines' fit, not the A/B floor)",
+  "predicted": 0.993,
+  "tol": 0.006,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q53/ab_qwen3-0.6b-head-w4g256-prod-gptq_192.json",
+   "key": "other.over_base"
+  }
+ },
+ {
+  "key": "G168: qwen3-0.6b-head-w4g256-prod-gptq one-row decode at 512, the other attention class / the default (median of 5 interleaved)",
+  "source": "[calc, queue 46's two attention lines per model (G120)] linear between 192 and 960; tol 0.006 (the lines' fit, not the A/B floor)",
+  "predicted": 0.987,
+  "tol": 0.006,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q53/ab_qwen3-0.6b-head-w4g256-prod-gptq_512.json",
+   "key": "other.over_base"
+  }
+ },
+ {
+  "key": "G168: qwen3-0.6b-head-w4g256-prod-gptq one-row decode at 960, the other attention class / the default (median of 5 interleaved)",
+  "source": "[calc, queue 46's two attention lines per model (G120)] q46 lines: -2.1%; tol 0.006 (the lines' fit, not the A/B floor)",
+  "predicted": 0.979,
+  "tol": 0.006,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q53/ab_qwen3-0.6b-head-w4g256-prod-gptq_960.json",
+   "key": "other.over_base"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "the default path unchanged; the areas above",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q53/suite.log",
+   "field": "failed"
+  }
+ }
+]

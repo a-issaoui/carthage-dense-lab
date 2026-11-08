@@ -364,7 +364,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                     (dt1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS && L.o.k == NH * D &&
                      launch_decode_attention_dt1_rows(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH,
                                                       KVH, max_len_, D, scale, window, cfg_.attn_softcap, cfg_.hadamard,
-                                                      !kv8v_, true, dt1_parts_short_, dt1_parts_long_, O19_MIN_POS,
+                                                      !kv8v_, true, dt1_parts_short_, dt1_parts_long_, long_min_pos_,
                                                       dt1_scr_, dt1_cnt_, st_)) ||
                     launch_decode_attention_kv8(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH, KVH,
                                                 max_len_, D, scale, window, cfg_.attn_softcap, !kv8v_, st_);
@@ -383,7 +383,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                          launch_decode_attention_dt1_rows(q_, kc_[li], vc_[li], nullptr, nullptr, slot_, pos_, att_, S, NH,
                                                           KVH, max_len_, D, scale, window, cfg_.attn_softcap,
                                                           cfg_.hadamard, false, false, dt1f_parts_short_, dt1_parts_long_,
-                                                          O19_MIN_POS, dt1_scr_, dt1_cnt_, st_, dt1f_tpp_short_)) &&
+                                                          long_min_pos_, dt1_scr_, dt1_cnt_, st_, dt1f_tpp_short_)) &&
                        !(x5_vatt_ && kv1_ && launch_verify_attention_kv1(q_, kc_[li], vc_[li], slot_, pos_, x5_part_, att_, S, NH,
                                                                      KVH, max_len_, D, scale, window, cfg_.attn_softcap,
                                                                      st_)) &&
@@ -640,7 +640,7 @@ void Engine::stage_rows(const std::vector<int32_t>& ids, const std::vector<int64
     int64_t* hs = host_rows_ + max_rows_;
     int64_t* hp = host_rows_ + 2 * max_rows_;
     for (size_t i = 0; i < S; ++i) { hid[i] = ids[i]; hs[i] = slots[i]; hp[i] = pos[i]; }
-    long_rows_ = S == 1 && pos[0] >= O19_MIN_POS;  // O19
+    long_rows_ = S == 1 && pos[0] >= long_min_pos_;  // O19
     rows_contiguous_ = true;  // PA2's precondition
     for (size_t i = 1; i < S && rows_contiguous_; ++i) rows_contiguous_ = slots[i] == slots[0] && pos[i] == pos[0] + (int64_t)i;
     // one copy of the three rows' first S entries (the ids row moves S * 8 bytes: its unused upper half is ignored)
@@ -839,7 +839,7 @@ void Engine::warm_decode_graph() {
     try {
         long_rows_ = false;
         graph_for(1);
-        if (max_len_ > O19_MIN_POS) { long_rows_ = true; graph_for(1); }
+        if (max_len_ > long_min_pos_) { long_rows_ = true; graph_for(1); }
     } catch (...) { long_rows_ = saved; throw; }
     long_rows_ = saved;
 }
