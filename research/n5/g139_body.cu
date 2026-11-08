@@ -197,20 +197,25 @@ static int stages_main(int argc, char** argv, const cudaDeviceProp& prop) {
             return 2;
         }
         bool w8 = false, bias = false, noff = false;  // the suffixes, exactly (Codex G169 r1 #5: ':bogus' was a bias)
+        int force = -1;  // N5 A20: :nc2 / :nc1 / :pf1 force one of launch_qlinear's candidates instead of its choice
         for (const char* q = std::strchr(p, ':'); q; q = std::strchr(q + 1, ':')) {
             const char* e = std::strchr(q + 1, ':');
             const std::string t(q + 1, e ? (size_t)(e - q - 1) : std::strlen(q + 1));
             if (t == "w8") w8 = true;
             else if (t == "b") bias = true;
             else if (t == "noff") noff = true;
+            else if (t == "nc1") force = 0;
+            else if (t == "pf1") force = 1;
+            else if (t == "nc2") force = 2;
             else {
-                std::fprintf(stderr, "g139_body: unknown stage suffix ':%s' in %s (w8, noff, b)\n", t.c_str(), p);
+                std::fprintf(stderr, "g139_body: unknown stage suffix ':%s' in %s (w8, noff, b, nc1, pf1, nc2)\n", t.c_str(), p);
                 return 2;
             }
         }
         const bool off = !w8 && !noff;
         const int bits = w8 ? 8 : 4;
-        const auto [nc, pfd] = w8 ? select<8>(n, sms) : select<4>(n, sms);
+        const auto chosen = w8 ? select<8>(n, sms) : select<4>(n, sms);
+        const auto [nc, pfd] = force < 0 ? chosen : std::pair<int, int>{force == 2 ? 2 : 1, force == 1 ? 1 : 0};
         const int tiles = (n + 32 * nc - 1) / (32 * nc);
         int32_t *a, *asum;
         float* xs;
