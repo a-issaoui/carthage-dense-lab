@@ -1,0 +1,52 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 6118 python3 tools/release_gate.py check r2 --sanitize)
+sanitize memcheck short_golden: clean
+sanitize memcheck production_2048: clean
+sanitize memcheck capi_640: clean
+sanitize initcheck short_golden: clean
+sanitize initcheck production_2048: clean
+sanitize initcheck capi_640: clean
+sanitize racecheck short_golden: clean
+sanitize racecheck production_256: clean
+sanitize racecheck capi_256: clean
+sanitize synccheck short_golden: clean
+sanitize synccheck production_256: clean
+sanitize synccheck capi_256: clean
+{
+ "release": "r2",
+ "kernels_changed": [
+  "carthage-native: CHANGED _Z15qgemm_hb_kernelILi1EEvPKiPKfS1_PKjS5_PK6__halfS8_S8_PS6_iiii",
+  "carthage-native: CHANGED _Z15qgemm_hb_kernelILi2EEvPKiPKfS1_PKjS5_PK6__halfS8_S8_PS6_iiii",
+  "carthage-native: CHANGED _Z15qgemv_hb_kernelILi1ELi1ELi1ELb0EEvPKiPKfS1_PKjS5_PK6__halfS8_S8_PS6_iiii",
+  "carthage-native: CHANGED _Z15qgemv_hb_kernelILi1ELi2ELi1ELb0EEvPKiPKfS1_PKjS5_PK6__halfS8_S8_PS6_iiii",
+  "carthage-native: CHANGED _Z15qgemv_hb_kernelILi2ELi1ELi1ELb0EEvPKiPKfS1_PKjS5_PK6__halfS8_S8_PS6_iiii",
+  "carthage-native: CHANGED _Z15qgemv_hb_kernelILi2ELi2ELi1ELb0EEvPKiPKfS1_PKjS5_PK6__halfS8_S8_PS6_iiii",
+  "carthage-native: NEW _Z16qgemv2_pf_kernelILi4ELi1EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iii",
+  "carthage-native: NEW _Z16qgemv2_pf_kernelILi4ELi2EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iii",
+  "carthage-native: NEW _Z16qgemv2_pf_kernelILi4ELi3EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iii",
+  "carthage-native: NEW _Z16qgemv2_pf_kernelILi8ELi1EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iii",
+  "carthage-native: NEW _Z16qgemv2_pf_kernelILi8ELi2EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iii",
+  "carthage-native: NEW _Z16qgemv2_pf_kernelILi8ELi3EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iii",
+  "carthage-native: NEW _Z16xdet_hash_kernelPK6__halfmPy",
+  "carthage-native: NEW _Z21qgemv2_tri_nc1_kernelILi4EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iS5_S8_S8_S8_S9_iS5_S8_S8_S8_S9_iii",
+  "carthage-native: NEW _Z21qgemv2_tri_nc1_kernelILi8EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iS5_S8_S8_S8_S9_iS5_S8_S8_S8_S9_iii",
+  "libcarthage_dense.so: CHANGED _Z15qgemm_hb_kernelILi1EEvPKiPKfS1_PKjS5_PK6__halfS8_S8_PS6_iiii",
+  "libcarthage_dense.so: CHANGED _Z15qgemm_hb_kernelILi2EEvPKiPKfS1_PKjS5_PK6__halfS8_S8_PS6_iiii",
+  "libcarthage_dense.so: CHANGED _Z15qgemv_hb_kernelILi1ELi1ELi1ELb0EEvPKiPKfS1_PKjS5_PK6__halfS8_S8_PS6_iiii",
+  "libcarthage_dense.so: CHANGED _Z15qgemv_hb_kernelILi1ELi2ELi1ELb0EEvPKiPKfS1_PKjS5_PK6__halfS8_S8_PS6_iiii",
+  "libcarthage_dense.so: CHANGED _Z15qgemv_hb_kernelILi2ELi1ELi1ELb0EEvPKiPKfS1_PKjS5_PK6__halfS8_S8_PS6_iiii",
+  "libcarthage_dense.so: CHANGED _Z15qgemv_hb_kernelILi2ELi2ELi1ELb0EEvPKiPKfS1_PKjS5_PK6__halfS8_S8_PS6_iiii",
+  "libcarthage_dense.so: NEW _Z16qgemv2_pf_kernelILi4ELi1EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iii",
+  "libcarthage_dense.so: NEW _Z16qgemv2_pf_kernelILi4ELi2EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iii",
+  "libcarthage_dense.so: NEW _Z16qgemv2_pf_kernelILi4ELi3EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iii",
+  "libcarthage_dense.so: NEW _Z16qgemv2_pf_kernelILi8ELi1EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iii",
+  "libcarthage_dense.so: NEW _Z16qgemv2_pf_kernelILi8ELi2EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iii",
+  "libcarthage_dense.so: NEW _Z16qgemv2_pf_kernelILi8ELi3EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iii",
+  "libcarthage_dense.so: NEW _Z16xdet_hash_kernelPK6__halfmPy",
+  "libcarthage_dense.so: NEW _Z21qgemv2_tri_nc1_kernelILi4EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iS5_S8_S8_S8_S9_iS5_S8_S8_S8_S9_iii",
+  "libcarthage_dense.so: NEW _Z21qgemv2_tri_nc1_kernelILi8EEvPKiPKfS1_PKjPK6__halfS8_S8_PS6_iS5_S8_S8_S8_S9_iS5_S8_S8_S8_S9_iii"
+ ],
+ "checks": 38,
+ "differing": [],
+ "verdict": "PASS"
+}
+-> reports/release/check-r2-2b986f06e8dc.json
