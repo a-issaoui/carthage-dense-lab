@@ -21,6 +21,20 @@ def prefix(c: dict) -> Path:
     return ROOT / "profiles" / c["capture"]
 
 
+def sm_clock(c: dict) -> tuple[float, float] | None:
+    """(mean, min) SM clock in MHz over the capture's busy NVML samples (power above a third of the samples' peak:
+    tools/profile_decode.py's 20 ms timeline also holds the idle start and end), or None without a timeline (N5 E89:
+    the clock moves 1,380-1,785 MHz inside captures; printed beside each error so a clock-driven miss is visible)."""
+    meta = Path(f"{prefix(c)}.metadata.json")
+    tl = (json.loads(meta.read_text()).get("telemetry_during") or {}).get("timeline") if meta.exists() else None
+    if not tl:
+        return None
+    peak = max(s.get("power_w") or 0 for s in tl)
+    busy = [s["clock_sm_mhz"] for s in tl
+            if (s.get("power_w") or 0) > peak / 3 and isinstance(s.get("clock_sm_mhz"), (int, float))]  # Codex r1 #3
+    return (sum(busy) / len(busy), min(busy)) if busy else None
+
+
 def algo(base: str) -> str:
     """The cost term a kernel takes (terms.py): one per algorithm."""
     if base.startswith("qgemv2"):

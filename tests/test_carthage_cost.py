@@ -46,6 +46,35 @@ def test_the_fit_recovers_known_constants():
     assert all(math.isclose(a, b, rel_tol=0.02) for a, b in zip(got, p, strict=True)), got
 
 
+def test_the_block_form_recovers_known_constants_and_prices_the_tail_wave():
+    """d19blk (FIXES D19's bandwidth sweep): synthetic launches priced with known constants are fitted back; a tail wave
+    of a few blocks streams below the shared asymptote (the sweep's 56 + 8 blocks: +9.8%), and equal bytes over equal
+    blocks in flight cost the same whatever the grid."""
+    p = [2.8, 187.0, 68.0]
+    caps = [{"launches": []}]
+    for grid, b, bits, slots in ((28, 451584, 4, 42), (152, 4902912, 4, 56), (28, 2451456, 4, 42), (2374, 140388864, 8, 56),
+                                 (4, 64768, 4, 56), (64, 25362432, 4, 56), (32, 12681216, 4, 56), (280, 15482880, 4, 56)):
+        f = {"grid": grid, "b": b, "bits": bits, "slots": slots}
+        caps[0]["launches"].append({"algo": "gemv", "us": terms.gemv_d19blk(f, p), "_f": f})
+    real = terms.gemv_features
+    try:
+        terms.gemv_features = lambda c, l: l["_f"]
+        got = fit.fit_gemv(caps, "d19blk")
+    finally:
+        terms.gemv_features = real
+    assert all(math.isclose(a, b, rel_tol=0.02) for a, b in zip(got, p, strict=True)), got
+    # units (Codex D19blk r1 #4): one block of 1,000 bytes at 1 / R = 1 / 2 + 1 / 2 GB/s = 1 GB/s is 1 us
+    assert math.isclose(terms.gemv_d19blk({"grid": 1, "slots": 1, "b": 1000, "bits": 4}, [0.0, 2.0, 2.0]), 1.0)
+    with pytest.raises(ValueError, match="no block slots"):
+        terms.gemv_d19blk({"grid": 1, "slots": 0, "b": 1000, "bits": 4}, p)
+    one = {"bits": 4, "slots": 56}
+    full = terms.gemv_d19blk(one | {"grid": 56, "b": 56e6}, p) - p[0]
+    tail = terms.gemv_d19blk(one | {"grid": 64, "b": 64e6}, p) - p[0]  # the same per-block bytes, 8 more blocks
+    assert tail - full > 8 / 56 * full  # the 8 tail blocks cost more than their share of a full wave
+    assert math.isclose(terms.gemv_d19blk(one | {"grid": 112, "b": 9e6}, p),  # two full waves = one at twice the bytes
+                        terms.gemv_d19blk(one | {"grid": 56, "b": 9e6}, p))
+
+
 def test_the_gemv_fit_refuses_no_launches():
     with pytest.raises(ValueError, match="no GEMV launch"):
         fit.fit_gemv([{"launches": [{"algo": "small"}]}], "d19kb")
@@ -92,12 +121,12 @@ def test_a_one_point_attention_key_borrows_its_kernels_slope_and_nothing_else_do
 
 def test_held_out_validation_stays_inside_its_recorded_error():
     """D19's progress guard [measured, research/n5/results/carthage_cost_shape.json]: every one-row capture predicted with
-    its whole shape (all quantisation variants) left out, worst token 3.71% over the predicted part (45 captures, queue 46
-    in), the least coverage 0.465 (the 0.6B at 4,096: its as1 and rope_kv_norm run on no other shape, FIXES D20); a
+    its whole shape (all quantisation variants) left out, worst token 2.20% over the predicted part (45 captures, queue 46
+    in; d19blk, was 3.71% with d19kb), the least coverage 0.465 (the 0.6B at 4,096: its as1 and rope_kv_norm run on no other shape, FIXES D20); a
     change that loses accuracy fails here. The target (<= 1-2% per token) is FIXES D19's."""
     rep = fit.validate([data.rows(c) for c in data.captures()], "shape")
     errors = [r["token_error"] for r in rep["captures"].values()]
-    assert all(math.isfinite(e) and abs(e) <= 0.0372 for e in errors), errors  # a NaN fails too (Codex cc r1 #3)
+    assert all(math.isfinite(e) and abs(e) <= 0.0221 for e in errors), errors  # a NaN fails too (Codex cc r1 #3)
     assert all(r["coverage"] >= 0.46 for r in rep["captures"].values())
     assert len(rep["out_of_scope"]) == sum(c["rows"] > 1 for c in data.captures())  # M > 1: reported, not dropped
 
