@@ -34,6 +34,12 @@ def test_ratios_per_kernel_and_time_weighted_total(tmp_path):
     assert rep[hb]["base_ns"] == 100 and rep[hb]["instances"] == 10
     # the total weighs by time: pair 0 (1100 + 4000) / 5000, pair 1 (900 + 4400) / 5000
     assert math.isclose(rep["total"]["ratio_median"], (5100 / 5000 + 5300 / 5000) / 2) and rep["total"]["kernels"] == 2
+    # the unselected kernels are the control (N5 E87): rope moved 99 / 50 in both pairs
+    assert math.isclose(rep["total"]["rest_ratio_median"], 99 / 50)
+    assert math.isclose(rep["total"]["vs_rest_min"], 5100 / 5000 / (99 / 50))
+    assert math.isclose(rep["total"]["vs_rest_max"], 5300 / 5000 / (99 / 50))
+    alone = kernel_ab.compare(base, cand, re.compile("_kernel"))  # nothing left over: no control
+    assert "vs_rest_median" not in alone["total"]
 
 
 def test_different_launches_or_no_match_are_refused(tmp_path):
@@ -46,6 +52,9 @@ def test_different_launches_or_no_match_are_refused(tmp_path):
     with pytest.raises(SystemExit, match="launches differ"):  # equal within each pair, not across them (Codex q48 #3)
         kernel_ab.compare([b, summary(tmp_path, "b2", [(k, 1100, 11)])], [b, summary(tmp_path, "c2", [(k, 1100, 11)])],
                           re.compile("hb"))
+    with pytest.raises(SystemExit, match="control kernels' launches differ"):  # Codex E87 r1 #1
+        kernel_ab.compare([summary(tmp_path, "e", [(k, 1000, 10), ("void rope(int)", 50, 1)])],
+                          [summary(tmp_path, "f", [(k, 1000, 10), ("void rope(int)", 100, 2)])], re.compile("hb"))
     with pytest.raises(SystemExit, match="no kernel matches"):
         kernel_ab.compare([b], [b], re.compile("nothing"))
     with pytest.raises(SystemExit, match="one candidate capture per base"):
