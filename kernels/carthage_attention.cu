@@ -928,7 +928,7 @@ bool launch_decode_attention_kv8_quant(const __half* q, const void* k, const voi
 // O19 (results/step5/PREREG_O19.md): LONG-context single-row decode attention for the dense engine's KV1 cache - blocks
 // (kv head, 64-position part) of 4 warps serve the G query heads of their kv head (each K / V row read once), a merge
 // kernel combines the parts. NOT byte-identical to decode_attention_kv1 (summation order; ~1e-5): opt-in, used only at
-// positions >= O19_MIN_POS where it wins (3B x1.25 at 1k, x1.40 at 1.9k in a 28-launch graph). Grid sized from Tmax
+// positions >= the engine's long_min_pos_ (1,024 by default) where it wins (3B x1.25 at 1k, x1.40 at 1.9k in a 28-launch graph). Grid sized from Tmax
 // (parts past the position exit), so it is graph-capturable.
 #define O19_CH 64
 #define O19_W 4

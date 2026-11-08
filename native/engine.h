@@ -175,7 +175,7 @@ class Engine {
     bool pa2_ = env_flag("CARTHAGE_PA2", true);
     bool rows_contiguous_ = false;  // stage_rows: every row is one slot at consecutive positions (prefill chunks)
     // AS1 (kernels/carthage_attention.cu): one-row decode attention + o-proj quantiser with each head split over
-    // AS1_PARTS blocks at positions >= O19_MIN_POS (the long_rows_ graph class); byte-identical to the default kernel
+    // AS1_PARTS blocks at positions >= long_min_pos_ (the long_rows_ graph class); byte-identical to the default kernel
     // (native/test_as1_ref.cu), more blocks on the 14 SMs. Default since 2026-10-25: paired decode x1.0145 / x1.0291 /
     // x1.0426 at context 1,024 / 2,048 / 4,096 (P = 2; P = 4 measured equal at 4K and lower at 1K); =0 disables.
     static constexpr int AS1_PARTS = 2;
@@ -210,13 +210,13 @@ class Engine {
         throw std::runtime_error(std::string("CARTHAGE_KV8_SIM='") + e + "': expected 0, k, v or kv");
     }();
     // DT1 (kernels/carthage_decode_tiled.cu): the one-row KV8 decode reader - tiled GQA attention + o-proj quantiser,
-    // one block per (KV head, part): dt1_parts_short_ parts below O19_MIN_POS, dt1_parts_long_ from it (the long_rows_
+    // one block per (KV head, part): dt1_parts_short_ parts below long_min_pos_, dt1_parts_long_ from it (the long_rows_
     // graph class). Set at load: short = max(1, SMs / (2 KVH)) (one part = no merge; a short context is latency-bound),
     // long = one wave, resident blocks per SM * SMs / KVH <= 32 (GTX 1650, Qwen3-0.6B: 1 and 3; test_dt1_ref bench).
     // Tier 2 like KV8 itself; active whenever kv8_ is set (KV8 or KV8V, so the shipped 0.6B with KV8V=auto runs it)
     // and, with CARTHAGE_DT1F (auto since r2), on the FP16 cache; =0 -> decode_attention_kv8_quant (N5 G58).
     int dt1_parts_short_ = 1, dt1_parts_long_ = 8;
-    // N5 A14, the FP16 (DT1F) short class below O19_MIN_POS: dt1_gb_short_ query heads per block of the one-row launch
+    // N5 A14, the FP16 (DT1F) short class below long_min_pos_: dt1_gb_short_ query heads per block of the one-row launch
     // (0 = the whole GQA group; every value is byte-identical), at most dt1f_parts_short_ parts, one per dt1f_tpp_short_
     // KV tiles of the row's own position (0 = always dt1f_parts_short_). DT1R rows use the same part rule (whole
     // groups), so speculation stays exact. Set at load (engine_load.cu kDt1fShort: measured per GPU and shape).
@@ -232,8 +232,19 @@ class Engine {
     float* dt1_scr_ = nullptr;
     int* dt1_cnt_ = nullptr;
     // O19 (results/step5/PREREG_O19.md): long-context single-row decode attention (split parts + merge; NOT
-    // byte-identical) at positions >= O19_MIN_POS; opt-in (CARTHAGE_O19=1). long_rows_ is set by stage_rows.
-    static constexpr int O19_MIN_POS = 1024;
+    // byte-identical) at positions >= long_min_pos_; opt-in (CARTHAGE_O19=1). long_rows_ is set by stage_rows.
+    // N5 G168: the position from which a one-row decode runs the long-context class (and DT1R rows their long part
+    // count): 1,024 by default, a constant where queue 46's lines put the crossover per model (FIXES H3);
+    // CARTHAGE_LONG_MIN_POS moves it, for the crossover A/B (a reassociation: the part counts differ on either side).
+    int long_min_pos_ = [] {
+        const char* e = std::getenv("CARTHAGE_LONG_MIN_POS");
+        if (!e || !*e) return 1024;
+        char* end = nullptr;
+        const long v = std::strtol(e, &end, 10);
+        if (*end || v < 1 || v > (1 << 24))
+            throw std::runtime_error(std::string("CARTHAGE_LONG_MIN_POS='") + e + "': expected a position 1 .. 16777216");
+        return (int)v;
+    }();
     bool o19_ = env_flag("CARTHAGE_O19", false);
     bool long_rows_ = false;
     float* o19_part_ = nullptr;

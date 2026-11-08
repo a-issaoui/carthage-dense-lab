@@ -105,3 +105,28 @@ def test_queue_38_weight_bytes_match_the_cost_model():
     want = sum(x["nbytes"] for n, x in T.items() if n.startswith("lm_head.")
                or (n.startswith("layers.") and n.split(".")[2] in mats))
     assert sum(c["weight_bytes_total"] for c in t["classes"]) == want
+
+
+def test_a_noisy_settled_capture_widens_the_bound_and_a_clock_step_still_leaves():
+    """N5 E76: the 0.5B's 16-row eager pass is settled but jitters (robust sigma ~0.6%, tokens to +1.85%): 3 robust
+    sigmas of its own second half, not the 1.5% the quiet captures set; a 7% clock step stays out."""
+    def tok(us):
+        return [("k", "argmax_final_kernel", 1, 256, 64, 0, 0, int(us * 1e3))]
+    noise = [0.0, 0.006, -0.006, 0.012, -0.004, 0.018, 0.003, -0.008]  # +1.8% outliers, sigma ~0.6%
+    settled = [tok(6800 * (1 + noise[i % len(noise)])) for i in range(96)]
+    toks = [tok(6800 * 1.07)] * 32 + settled
+    spans = [t[0][7] / 1e3 for t in toks]
+    assert lt.steady_bound(spans) > lt.STEADY
+    assert lt.steady_tail(toks)[0] == 32
+    quiet = [tok(6800)] * 64
+    assert lt.steady_bound([t[0][7] / 1e3 for t in quiet]) == lt.STEADY
+
+
+def test_a_late_clock_step_does_not_widen_the_bound():
+    """Codex E76 r1 #1: 96 tokens at 100 us then 32 at 107 us; the step is one outlier difference, so the bound stays
+    STEADY and the tail is the 32 slow tokens (the last state), never the whole capture."""
+    def tok(us):
+        return [("k", "argmax_final_kernel", 1, 256, 64, 0, 0, int(us * 1e3))]
+    toks = [tok(100)] * 96 + [tok(107)] * 32
+    assert lt.steady_bound([t[0][7] / 1e3 for t in toks]) == lt.STEADY
+    assert lt.steady_tail(toks)[0] == 96

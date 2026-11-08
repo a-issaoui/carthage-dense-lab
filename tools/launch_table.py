@@ -18,6 +18,7 @@ fused (TRI1), else the q + k pair and v alone, then o, the gate + up pair and do
 other kernels keep their own name. Weight bytes per launch are exact from the tensor table (qweight, scales, offsets,
 bias of the matrices the role reads). An unexpected launch order stops the tool: nothing is assigned silently."""
 import json
+import math
 import re
 import sqlite3
 import statistics as st
@@ -45,6 +46,7 @@ def instantiation(name: str) -> str:
 STEADY = 0.015  # [stated bound] twice the 1.5B / 3B captures' largest token-span deviation (0.4%), well under the 7% step
 MIN_STEADY = 16  # [stated bound] a slot's median and spread from at least 16 repeats
 STEADY_SHARE = 0.95  # [stated bound] isolated outliers (one in 128 in queue 39's 3B) stay in; a clock state does not
+NOISE_SIGMAS = 3  # [stated bound] a token past 3 robust sigmas of the capture's own settled noise is another state
 GEMV = ("qgemv2_kernel", "qgemv2_pf_kernel", "qgemv2_pair_kernel", "qgemv2_tri_kernel", "qgemv2_tri_nc1_kernel")
 
 
@@ -71,12 +73,23 @@ def tokens(sqlite):
     return out
 
 
+def steady_bound(spans):
+    """STEADY, or the capture's own noise where it is larger: NOISE_SIGMAS robust sigmas of the token-to-token change
+    (1.4826 x MAD of the successive differences / sqrt 2: a clock step is one outlier difference, so it never widens the
+    bound it must fail; Codex E76 r1 #1). N5 E76: the 0.5B's 16-row eager pass jitters on the GPU (tokens to +1.85%; its
+    gaps are steady, 139-151 us), so the 1.5B / 3B-derived 1.5% refused a settled capture."""
+    d = [b - a for a, b in zip(spans[:-1], spans[1:], strict=True)]
+    md = st.median(d)
+    return max(STEADY, NOISE_SIGMAS * 1.4826 * st.median(abs(x - md) for x in d) / math.sqrt(2) / st.median(spans))
+
+
 def steady_tail(toks):
     """(first steady token, [span us per token]): the earliest token from which >= STEADY_SHARE of the remaining tokens
-    lie within STEADY of the tail's median (queue 39's 3B: one +2.2% token near the end must not end the tail)."""
+    lie within steady_bound of the tail's median (queue 39's 3B: one +2.2% token near the end must not end the tail)."""
     spans = [(t[-1][7] - t[0][6]) / 1e3 for t in toks]
     ref = st.median(spans[-MIN_STEADY:])
-    ok = [abs(s / ref - 1) <= STEADY for s in spans]
+    bound = steady_bound(spans)
+    ok = [abs(s / ref - 1) <= bound for s in spans]
     for i in range(len(spans) - MIN_STEADY + 1):
         if ok[i] and sum(ok[i:]) >= STEADY_SHARE * (len(spans) - i):
             return i, spans
