@@ -43,11 +43,40 @@ def test_a_log_not_named_by_model_and_run_is_refused(tmp_path):
 
 def test_the_sass_check_wants_exactly_the_three_engine_kernels(monkeypatch):
     """Codex G139 r1 #2: all three specialisations present in both and equal; a missing or different one fails."""
-    k1, k2, k3 = g139_summary.GRAPH_KERNELS
-    engine = {k1: "a", k2: "b", k3: "c", "_Z13qgemv2_kernelILi8E": "x"}
-    toys = {"same": {k1: "a", k2: "b", k3: "c", "chain": "z"}, "missing": {k1: "a", k2: "b"},
-            "differs": {k1: "a", k2: "b", k3: "d"}}
+    ks = g139_summary.GRAPH_KERNELS
+    assert len(ks) == 6  # W4 and W8 (G169): NC 1, NC 2, PF depth 1
+    engine = {**{k: str(i) for i, k in enumerate(ks)}, "_Z13qgemv2_kernelILi8ELi16E": "x"}
+    last = ks[-1]
+    toys = {"same": {**{k: str(i) for i, k in enumerate(ks)}, "chain": "z"},
+            "missing": {k: str(i) for i, k in enumerate(ks[:-1])},
+            "differs": {**{k: str(i) for i, k in enumerate(ks)}, last: "d"}}
     monkeypatch.setattr(g139_summary.release_gate, "sass_hashes", lambda p: engine if p == "engine" else toys[p])
     assert g139_summary.sass("same", "engine") == []
-    assert g139_summary.sass("missing", "engine") == [f"{k3}: not in the toy"]
-    assert g139_summary.sass("differs", "engine") == [f"{k3}: SASS differs"]
+    assert g139_summary.sass("missing", "engine") == [f"{last}: not in the toy"]
+    assert g139_summary.sass("differs", "engine") == [f"{last}: SASS differs"]
+
+
+def test_g169_stages_against_the_engine_classes(tmp_path):
+    """o / down calibrate (the engine's own kernels); tri and pair against the separate and concatenated GEMVs."""
+    cap = tmp_path / "cap"
+    cap.mkdir()
+    classes = [{"role": "qkv", "us_median": 7.0}, {"role": "o", "us_median": 5.0}, {"role": "gateup", "us_median": 30.0},
+               {"role": "down", "us_median": 16.0}, {"role": "head", "us_median": 700.0}]
+    (cap / "0.5b_def_128.launches.json").write_text(json.dumps({"layers": 24, "classes": classes}))
+    us = [3.0, 2.0, 2.5, 5.0, 14.0, 14.0, 27.0, 16.8]  # q k v o gate up gateup down
+    for r, scale in ((1, 1.0), (2, 1.0), (3, 2.0)):  # the median over runs ignores the outlier run
+        specs = g139_summary.SPECS["m05"][0].split(",")
+        rec = {"mode": "stages", "stages": [{"spec": sp, "us": u * scale} for sp, u in zip(specs, us, strict=True)]}
+        (tmp_path / f"g169_m05_{r}.log").write_text(json.dumps(rec) + "\n")
+    rep = g139_summary.stages(str(tmp_path / "o.json"), str(cap), sorted(str(p) for p in tmp_path.glob("g169_*.log")))
+    m = rep["m05"]
+    assert math.isclose(m["o_ratio"], 1.0) and math.isclose(m["down_ratio"], 16.8 / 16.0)
+    assert math.isclose(m["tri_over_separate"], 7.0 / 7.5) and math.isclose(m["pair_over_separate"], 30.0 / 28.0)
+    assert math.isclose(m["pair_over_concat"], 30.0 / 27.0)
+    assert math.isclose(m["qkv_saving_us"], 24 * (7.0 - 7.5)) and math.isclose(m["gateup_saving_us"], 24 * 3.0)
+    bad = tmp_path / "g169_m05_9.log"
+    swapped = g139_summary.SPECS["m05"][0].split(",")
+    swapped[2], swapped[3] = swapped[3], swapped[2]  # v and o swapped: refused, not mislabelled
+    bad.write_text(json.dumps({"mode": "stages", "stages": [{"spec": sp, "us": 1.0} for sp in swapped]}) + "\n")
+    with pytest.raises(SystemExit, match="expected"):
+        g139_summary.stages(str(tmp_path / "o.json"), str(cap), [str(bad)])

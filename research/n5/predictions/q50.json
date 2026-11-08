@@ -1,0 +1,200 @@
+[
+ {
+  "key": "CPU area (+ tests/test_family_lint.py, tests/test_g139_summary.py): failed",
+  "source": "[measured ad hoc on this tree]",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q50/fast_tests.log",
+   "field": "failed"
+  }
+ },
+ {
+  "key": "G169 Qwen2.5-0.5B: o, the toy / the engine's capture (calibration)",
+  "source": "[calc] the same kernel (SASS-identical), the same bytes and format; tol [estimate]: back-to-back launches of one stage vs the engine's interleaved token, and queue 46's capture vs this run",
+  "predicted": 1.0,
+  "tol": 0.05,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m05.o_ratio"
+  }
+ },
+ {
+  "key": "G169 Qwen2.5-0.5B: down, the toy / the engine's capture (calibration)",
+  "source": "[calc] the same kernel (SASS-identical), the same bytes and format; tol [estimate]: back-to-back launches of one stage vs the engine's interleaved token, and queue 46's capture vs this run",
+  "predicted": 1.0,
+  "tol": 0.05,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m05.down_ratio"
+  }
+ },
+ {
+  "key": "G169 Qwen2.5-0.5B: pair (gate / up in one launch) / the concatenated GEMV",
+  "source": "[estimate] the same bytes and grid (one N = 2 I GEMV); G169's hypothesis is > 1 (A15: the fused gate / up + SiLU + quant cost more than the separate kernels), stated here as no change within the spread",
+  "predicted": 1.0,
+  "tol": 0.1,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m05.pair_over_concat"
+  }
+ },
+ {
+  "key": "G169 Qwen2.5-0.5B: tri (q / k / v in one launch) / q + k + v separate",
+  "source": "[estimate] the separate k and v are latency-bound small grids (each >= D19's t0 2.7 us + its ramp), which tri folds into one launch: tri ~0.6 of the separate sum",
+  "predicted": 0.6,
+  "tol": 0.5,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m05.tri_over_separate"
+  }
+ },
+ {
+  "key": "G169 Qwen3-0.6B: o, the toy / the engine's capture (calibration)",
+  "source": "[calc] the same kernel (SASS-identical), the same bytes and format; tol [estimate]: back-to-back launches of one stage vs the engine's interleaved token, and queue 46's capture vs this run",
+  "predicted": 1.0,
+  "tol": 0.05,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m06.o_ratio"
+  }
+ },
+ {
+  "key": "G169 Qwen3-0.6B: down, the toy / the engine's capture (calibration)",
+  "source": "[calc] the same kernel (SASS-identical), the same bytes and format; tol [estimate]: back-to-back launches of one stage vs the engine's interleaved token, and queue 46's capture vs this run",
+  "predicted": 1.0,
+  "tol": 0.05,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m06.down_ratio"
+  }
+ },
+ {
+  "key": "G169 Qwen3-0.6B: pair (gate / up in one launch) / the concatenated GEMV",
+  "source": "[estimate] the same bytes and grid (one N = 2 I GEMV); G169's hypothesis is > 1 (A15: the fused gate / up + SiLU + quant cost more than the separate kernels), stated here as no change within the spread",
+  "predicted": 1.0,
+  "tol": 0.1,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m06.pair_over_concat"
+  }
+ },
+ {
+  "key": "G169 Qwen3-0.6B: tri (q / k / v in one launch) / q + k + v separate",
+  "source": "[estimate] the separate k and v are latency-bound small grids (each >= D19's t0 2.7 us + its ramp), which tri folds into one launch: tri ~0.6 of the separate sum",
+  "predicted": 0.6,
+  "tol": 0.5,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m06.tri_over_separate"
+  }
+ },
+ {
+  "key": "G169 Qwen2.5-1.5B: o, the toy / the engine's capture (calibration)",
+  "source": "[calc] the same kernel (SASS-identical), the same bytes and format; tol [estimate]: back-to-back launches of one stage vs the engine's interleaved token, and queue 46's capture vs this run",
+  "predicted": 1.0,
+  "tol": 0.05,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m15.o_ratio"
+  }
+ },
+ {
+  "key": "G169 Qwen2.5-1.5B: down, the toy / the engine's capture (calibration)",
+  "source": "[calc] the same kernel (SASS-identical), the same bytes and format; tol [estimate]: back-to-back launches of one stage vs the engine's interleaved token, and queue 46's capture vs this run",
+  "predicted": 1.0,
+  "tol": 0.05,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m15.down_ratio"
+  }
+ },
+ {
+  "key": "G169 Qwen2.5-1.5B: pair (gate / up in one launch) / the concatenated GEMV",
+  "source": "[estimate] the same bytes and grid (one N = 2 I GEMV); G169's hypothesis is > 1 (A15: the fused gate / up + SiLU + quant cost more than the separate kernels), stated here as no change within the spread",
+  "predicted": 1.0,
+  "tol": 0.1,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m15.pair_over_concat"
+  }
+ },
+ {
+  "key": "G169 Qwen2.5-1.5B: tri (q / k / v in one launch) / q + k + v separate",
+  "source": "[estimate] the separate k and v are latency-bound small grids (each >= D19's t0 2.7 us + its ramp), which tri folds into one launch: tri ~0.6 of the separate sum",
+  "predicted": 0.6,
+  "tol": 0.5,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m15.tri_over_separate"
+  }
+ },
+ {
+  "key": "G169 Qwen2.5-3B: o, the toy / the engine's capture (calibration)",
+  "source": "[calc] the same kernel (SASS-identical), the same bytes and format; tol [estimate]: back-to-back launches of one stage vs the engine's interleaved token, and queue 46's capture vs this run",
+  "predicted": 1.0,
+  "tol": 0.05,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m3.o_ratio"
+  }
+ },
+ {
+  "key": "G169 Qwen2.5-3B: down, the toy / the engine's capture (calibration)",
+  "source": "[calc] the same kernel (SASS-identical), the same bytes and format; tol [estimate]: back-to-back launches of one stage vs the engine's interleaved token, and queue 46's capture vs this run",
+  "predicted": 1.0,
+  "tol": 0.05,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m3.down_ratio"
+  }
+ },
+ {
+  "key": "G169 Qwen2.5-3B: pair (gate / up in one launch) / the concatenated GEMV",
+  "source": "[estimate] the same bytes and grid (one N = 2 I GEMV); G169's hypothesis is > 1 (A15: the fused gate / up + SiLU + quant cost more than the separate kernels), stated here as no change within the spread",
+  "predicted": 1.0,
+  "tol": 0.1,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m3.pair_over_concat"
+  }
+ },
+ {
+  "key": "G169 Qwen2.5-3B: tri (q / k / v in one launch) / q + k + v separate",
+  "source": "[estimate] the separate k and v are latency-bound small grids (each >= D19's t0 2.7 us + its ramp), which tri folds into one launch: tri ~0.6 of the separate sum",
+  "predicted": 0.6,
+  "tol": 0.5,
+  "measure": {
+   "kind": "json",
+   "file": "research/n5/results/q50/g169_summary.json",
+   "key": "m3.tri_over_separate"
+  }
+ },
+ {
+  "key": "full suite: failed",
+  "source": "no engine change (tests, tools and the toy)",
+  "predicted": 0,
+  "tol": 0,
+  "measure": {
+   "kind": "pytest",
+   "file": "research/n5/results/q50/suite.log",
+   "field": "failed"
+  }
+ }
+]
