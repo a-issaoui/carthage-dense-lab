@@ -57,3 +57,19 @@ Questions:
 - Kill test (Tier 1, before any engine change): the GEMV body with the fixed-point accumulator under a compile switch;
   bitwise equality across KS 4 / 8, PF 0-3, NC 1 / 2 and M 1-8 on random and adversarial (cancellation) inputs; the
   one-row and 8-row times vs today (kill: > 3% on the one-row shapes after tuning, or any bit mismatch).
+
+## Kill test v1 (2026-11-09) [measured; research/n5/results/g191_fixed/: fixed_v1.diff, fx_probe.py; tier1 fixed-kill]
+- Bit-invariance: PASS. tfscore (one-row decode, the 1.5B, 3 x 192-token windows) under 6 GEMV settings (default, KS 4
+  forced, PF 0, PF 3 forced, NC1 off, NC 4): the fixed-point build gives one hash for all six; the float build differs
+  under KS 4 and NC1 off (the test sees real changes).
+- Cost: FAIL as built. Decode at 128 (median of 5, interleaved): 0.6B 1.0396, 1.5B 1.0251, 3B 1.0191; the 1.5B's
+  8-row verify (vprof) 9.56 -> 16.27 ms (+70%). Causes: a per-launch prologue (the row's max |xs| over all chunks + two
+  block barriers: a fixed cost, worst on the 0.6B) and a per-term F2I.S64 + 64-bit add (slow on sm_75; x8 terms per
+  weight read at 8 rows).
+- One tuning round allowed (the stop rule: '> 3% on the one-row shapes after tuning, or any bit mismatch'): v2 = the row
+  max computed by the activation quantiser that already produces xs (no prologue); int32 accumulation with a TIGHT
+  decomposition-independent bound (the row max x a per-column weight max computed once at load), the term converted by
+  the 1.5 x 2^23 magic add (full-rate FADD + IADD) instead of F2I.S64; resolution ~2^-22 of the column's real max term
+  (comparable to today's fp32 summation: a numerics tier for gate #1, not free accuracy). If v2 still costs > 3% one-row
+  or slows the 8-row verify materially: fixed point is dead; the load-time autotune is then restricted to the
+  byte-identical choices (NC, PF depth) and KS comes from a deterministic rule.
