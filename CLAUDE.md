@@ -60,6 +60,13 @@ A row leaves only with its evidence. Reports say plainly what is fixed, planned 
   Each has its prediction. A miss drills down a level (layer -> kernel via nsys -> ncu) until the level where it
   starts is found and explained. Traces are kept with the results.
 
+## The AI panel for this project (user, 2026-11-09)
+Exactly three providers, at their strongest settings: `mcp__ai-chat__ask_all_ai` with
+`providers=["chatgpt", "deepseek", "gemini"]` and
+`provider_options={"deepseek": {"model": "Expert", "reasoning_effort": "high"}, "gemini": {"model": "3.1 Pro"}}`
+(ChatGPT: GPT-5.6 Sol, its only model). Never the full ten-provider board. Design questions and plan outlines only, never
+secrets or private data.
+
 ## Standing rules (unchanged)
 - Exact greedy decoding.
 - No training.
