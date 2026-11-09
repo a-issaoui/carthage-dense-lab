@@ -1,0 +1,127 @@
+POWER: tuned=m3-balanced EPP=performance (run: ncu --kernel-name regex:qgemv2_kernel --launch-skip 300 --launch-count 1 --section SpeedOfLight --section WarpStateStats --section Occupancy --section LaunchStats build/test_gemv_ref bench 4 64 16)
+==PROF== Connected to process 2988767 (/home/anarchy/Dev/nvidia/build/test_gemv_ref)
+==PROF== Profiling "qgemv2_kernel": 0%....50%....100% - 12 passes
+bits 4 M 16 N  1536 K  1536    136.98 us  hash 62df1f0192061f6e
+bits 4 M 16 N   256 K  1536     65.89 us  hash 1a51ccfbdb87abc8
+bits 4 M 16 N  8960 K  1536    113.77 us  hash ce6ed50933e89008
+bits 4 M 16 N  1536 K  8960    121.93 us  hash ca0208090b99989a
+bits 4 M 16 N  2048 K  2048     64.10 us  hash c52e56cc694fae4a
+bits 4 M 16 N   256 K  2048     50.01 us  hash ac613ff2c426e6fd
+bits 4 M 16 N 11008 K  2048    190.79 us  hash 2800e174346d4785
+bits 4 M 16 N  2048 K 11008    237.46 us  hash 0c723c54da32b553
+bits 4 M 16 N  2048 K  1024     50.30 us  hash a7fc3425b31b127a
+bits 4 M 16 N  1024 K  1024     50.46 us  hash c91d1c94ac5727bb
+bits 4 M 16 N  1024 K  2048     50.22 us  hash e325658a8dacd221
+bits 4 M 16 N  3072 K  1024     50.96 us  hash 4e75c6985d3e401b
+bits 4 M 16 N  1024 K  3072     50.64 us  hash d7cde1823373d41a
+==PROF== Disconnected from process 2988767
+[2988767] test_gemv_ref@127.0.0.1
+  void qgemv2_kernel<4, 16, 2, 1>(const int *, const float *, const int *, const unsigned int *, const __half *, const __half *, const __half *, __half *, int, int, int, int) (24, 1, 1)x(32, 8, 1), Context 1, Stream 7, Device 0, CC 7.5
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ----------- ------------
+    Metric Name             Metric Unit Metric Value
+    ----------------------- ----------- ------------
+    DRAM Frequency                  Ghz         5.98
+    SM Frequency                    Ghz         1.50
+    Elapsed Cycles                cycle       44,523
+    Memory Throughput                 %        45.90
+    DRAM Throughput                   %        25.25
+    Duration                         us        29.70
+    L1/TEX Cache Throughput           %        65.21
+    L2 Cache Throughput               %        17.82
+    SM Active Cycles              cycle    38,213.21
+    Compute (SM) Throughput           %        45.90
+    ----------------------- ----------- ------------
+
+    OPT   This kernel grid is too small to fill the available resources on this device, resulting in only 0.86 full     
+          waves across all SMs. Look at Launch Statistics for more details.                                             
+
+    Section: Warp State Statistics
+    ---------------------------------------- ----------- ------------
+    Metric Name                              Metric Unit Metric Value
+    ---------------------------------------- ----------- ------------
+    Warp Cycles Per Issued Instruction             cycle         8.19
+    Warp Cycles Per Executed Instruction           cycle         8.20
+    Avg. Active Threads Per Warp                                31.26
+    Avg. Not Predicated Off Threads Per Warp                    25.32
+    ---------------------------------------- ----------- ------------
+
+    WRN   The optional metric smsp__pcsamp_sample_count could not be found. Collecting it as an additional metric could 
+          enable the rule to provide more guidance.                                                                     
+    ----- --------------------------------------------------------------------------------------------------------------
+    OPT   Est. Local Speedup: 30.99%                                                                                    
+          On average, each warp of this workload spends 2.5 cycles being stalled waiting for a scoreboard dependency on 
+          a L1TEX (local, global, surface, texture) operation. Find the instruction producing the data being waited     
+          upon to identify the culprit. To reduce the number of cycles waiting on L1TEX data accesses verify the        
+          memory access patterns are optimal for the target architecture, attempt to increase cache hit rates by        
+          increasing data locality (coalescing), or by changing the cache configuration. Consider moving frequently     
+          used data to shared memory. This stall type represents about 31.0% of the total average of 8.2 cycles         
+          between issuing two instructions.                                                                             
+    ----- --------------------------------------------------------------------------------------------------------------
+    INF   Check the Warp Stall Sampling (All Samples) table for the top stall locations in your source based on         
+          sampling data. The Profiling Guide                                                                            
+          (https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html#metrics-reference) provides more details    
+          on each stall reason.                                                                                         
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   256
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                     24
+    Registers Per Thread             register/thread             128
+    Shared Memory Configuration Size           Kbyte           65.54
+    Driver Shared Memory Per Block        byte/block               0
+    Dynamic Shared Memory Per Block       byte/block               0
+    Static Shared Memory Per Block       Kbyte/block           32.77
+    # SMs                                         SM              14
+    Stack Size                                                 1,024
+    Threads                                   thread           6,144
+    # TPCs                                                         7
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                0.86
+    -------------------------------- --------------- ---------------
+
+    OPT   If you execute __syncthreads() to synchronize the threads of a block, it is recommended to have at least two  
+          blocks per multiprocessor (compared to the currently executed 1.7 blocks) This way, blocks that aren't        
+          waiting for __syncthreads() can keep the hardware busy.                                                       
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           16
+    Block Limit Registers                 block            2
+    Block Limit Shared Mem                block            2
+    Block Limit Warps                     block            4
+    Theoretical Active Warps per SM        warp           16
+    Theoretical Occupancy                     %           50
+    Achieved Occupancy                        %        39.82
+    Achieved Active Warps Per SM           warp        12.74
+    ------------------------------- ----------- ------------
+
+    OPT   Est. Local Speedup: 20.36%                                                                                    
+          The difference between calculated theoretical (50.0%) and measured achieved occupancy (39.8%) can be the      
+          result of warp scheduling overheads or workload imbalances during the kernel execution. Load imbalances can   
+          occur between warps within a block as well as across blocks of the same kernel. See the CUDA Best Practices   
+          Guide (https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#occupancy) for more details on     
+          optimizing occupancy.                                                                                         
+    ----- --------------------------------------------------------------------------------------------------------------
+    OPT   Est. Local Speedup: 50%                                                                                       
+          The 4.00 theoretical warps per scheduler this kernel can issue according to its occupancy are below the       
+          hardware maximum of 8. This kernel's theoretical occupancy (50.0%) is limited by the number of required       
+          registers, and the required amount of shared memory.                                                          
+
+Traceback (most recent call last):
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap>", line 1176, in exec_module
+  File "<frozen site>", line 635, in <module>
+  File "<frozen site>", line 621, in main
+  File "<frozen site>", line 364, in addusersitepackages
+  File "<frozen site>", line 247, in addsitedir
+  File "<frozen site>", line 190, in addpackage
+LookupError: unknown encoding: utf-8-sig
