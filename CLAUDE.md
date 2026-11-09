@@ -72,7 +72,7 @@ Every engine change: design -> review of the plan (the panel, or `codex-review -
 implement -> `tools/tier1.py <spec>` (build, lint, the affected tests, the sanitizer smoke and the interleaved timed A/B
 in one deterministic run, one JSON verdict) -> an independent Codex review, rounds until clean -> commit.
 - Preflight: no GPU run longer than ~10 minutes until its tool passes its unit tests and a dry run on the real inputs.
-- Read large files and logs through subagents; keep the main context for decisions.
+- Read large files and logs through subagents; keep the main context for decisions. The register: `python3 tools/fixes_index.py [PATTERN]` (one line per row, ~25 KB) and `--row ID` for one row, never the whole 460 KB file.
 - Workers: Codex (`codex exec --sandbox workspace-write --output-schema`, the ChatGPT plan) takes bounded CPU-only tasks
   in its own git worktree; its sandbox keeps .git read-only, so the orchestrator verifies and commits. GPU work stays
   serialized through the measuring lock.
