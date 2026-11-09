@@ -1,5 +1,5 @@
 // G187 probe: per-launch fixed cost of a dependent kernel chain (CUDA graph) vs a persistent kernel with grid barriers.
-// nvcc -O3 -arch=sm_75 -o mk_bench mk_bench.cu ; ./mk_bench PHASES BYTES_PER_PHASE
+// nvcc -O3 -arch=sm_75 -o mk_bench mk_bench.cu ; ./mk_bench PHASES BYTES_PER_PHASE [GRID]
 #include <cooperative_groups.h>
 #include <cstdio>
 #include <cstdlib>
@@ -30,7 +30,7 @@ int main(int argc, char** argv) {
     const size_t n = bytes / 16;
     cudaDeviceProp pr; CK(cudaGetDeviceProperties(&pr, 0));
     int bps = 0; CK(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&bps, persistent_kernel, 256, 0));
-    const int grid = pr.multiProcessorCount * bps;
+    const int grid = argc > 3 ? atoi(argv[3]) : pr.multiProcessorCount * bps;  // argv[3]: a grid to test (<= resident)
     uint4* buf; unsigned* out;
     CK(cudaMalloc(&buf, std::max<size_t>(16, (size_t)phases * n * 16))); CK(cudaMemset(buf, 1, std::max<size_t>(16, (size_t)phases * n * 16)));
     CK(cudaMalloc(&out, 4096 * 4));
