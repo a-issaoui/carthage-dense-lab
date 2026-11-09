@@ -1,0 +1,84 @@
+{
+ "name": "g196",
+ "status": "fail",
+ "stages": [
+  {
+   "stage": "build",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "-j12",
+      "all",
+      "build/test_dt1_ref",
+      "build/test_dt1_rule"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 0.419921875,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "-j12",
+      "all",
+      "build/test_dt1_ref",
+      "build/test_dt1_rule"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "make: 'build/test_dt1_rule' is up to date.\nmake: 'build/test_dt1_ref' is up to date.\n"
+    }
+   ],
+   "load_after": 0.419921875
+  },
+  {
+   "stage": "lint",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 0.419921875,
+   "status": "fail",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {},
+     "rc": 2,
+     "output": "ruff check\nAll checks passed!\npyright --warnings\n/home/anarchy/Dev/nvidia/tests/test_dt1_rule.py\n  /home/anarchy/Dev/nvidia/tests/test_dt1_rule.py:86:53 - error: Argument of type \"int\" cannot be assigned to parameter \"key\" of type \"Literal[1, 2, 4, 6, 7, 8]\" in function \"__getitem__\"\n  \u00a0\u00a0Type \"int\" is not assignable to type \"Literal[1, 2, 4, 6, 7, 8]\"\n  \u00a0\u00a0\u00a0\u00a0\"int\" is not assignable to type \"Literal[1]\"\n  \u00a0\u00a0\u00a0\u00a0\"int\" is not assignable to type \"Literal[2]\"\n  \u00a0\u00a0\u00a0\u00a0\"int\" is not assignable to type \"Literal[4]\"\n  \u00a0\u00a0\u00a0\u00a0\"int\" is not assignable to type \"Literal[6]\"\n  \u00a0\u00a0\u00a0\u00a0\"int\" is not assignable to type \"Literal[7]\"\n  \u00a0\u00a0\u00a0\u00a0\"int\" is not assignable to type \"Literal[8]\" (reportArgumentType)\n  /home/anarchy/Dev/nvidia/tests/test_dt1_rule.py:113:12 - error: Object of type \"None\" is not subscriptable (reportOptionalSubscript)\n2 errors, 0 warnings, 0 informations\nmake: *** [Makefile:347: lint-py] Error 1\n"
+    }
+   ],
+   "load_after": 1.65673828125
+  },
+  {
+   "stage": "tests",
+   "status": "skipped"
+  },
+  {
+   "stage": "sanitize",
+   "status": "skipped"
+  },
+  {
+   "stage": "ab",
+   "status": "skipped"
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/g196.json",
+  "spec_sha256": "6186e14880d5074e01a996b98ba43fbac0033ecd984095983ec609896af7f251",
+  "head": "0aa69a2528ce13df464e8fdad172cb7377cf5440",
+  "dirty": true,
+  "untracked": 66,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 43, 300 MHz, 405 MHz, 0 %"
+ }
+}

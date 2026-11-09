@@ -1,0 +1,35 @@
+{
+  "name": "g196-06b-fp16",
+  "build": null,
+  "lint": false,
+  "tests": null,
+  "sanitize": null,
+  "ab": {
+    "models": [
+      "qwen3-0.6b-head-w4g256-v4wide13-gu128safe13"
+    ],
+    "context": 8192,
+    "tokens": 64,
+    "reps": 5,
+    "a": {
+      "exe": "build/carthage-native-g196old",
+      "env": {
+        "CARTHAGE_KV8V": "0",
+        "CARTHAGE_ROPE_TABLE": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.rope16384.bin"
+      }
+    },
+    "b": {
+      "exe": "build/carthage-native",
+      "env": {
+        "CARTHAGE_KV8V": "0",
+        "CARTHAGE_ROPE_TABLE": "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.rope16384.bin"
+      }
+    },
+    "predict": {
+      "qwen3-0.6b-head-w4g256-v4wide13-gu128safe13": [
+        0.86,
+        0.91
+      ]
+    }
+  }
+}
