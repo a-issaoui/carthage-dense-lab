@@ -417,7 +417,8 @@ Added 2026-10-28 at the user's direction. Dense only: the historical MoE / MLA o
 `gpu:docs/BPTS_NATIVE.md` and `gpu:results/step5/PREREG_{LC1,O8,R7b3,R7b2p,CS1,O18A,O18B,PFB,PFC,AG1PC,AG1KVQ,WD1}.md`
 (read-only). Historical numbers below are imports to reproduce, never claims of this repository.
 
-Measured there on this GTX 1650, Qwen2.5-7B (GPTQ + Hadamard W4, WikiText-2 ppl 6.896 vs Q4_K_M 6.928): the BPTS
+Measured there on this GTX 1650, Qwen2.5-7B (GPTQ + Hadamard W4, WikiText-2 ppl 6.896 vs Q4_K_M 6.928 on the first 40 chunks;
+re-measured here on all 583: 8.2413 vs 8.1898, 0.63% behind, N5 G204): the BPTS
 engine (3 high bit-planes in VRAM, the low plane in pinned RAM, the 3-bit model as its own exact draft, the CPU adding
 the low-bit residual at verify) decoded **24.16 tok/s vs llama.cpp 10.56** (`-ngl 20`, certified LC1, ratio 2.29),
 28.9 tok/s in the last uncertified build (later revalidated on a certified binary with the served configuration:
