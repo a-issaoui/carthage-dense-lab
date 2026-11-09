@@ -96,7 +96,10 @@ struct Packed {
 // The body works on column block bx of one matrix: qgemv2_kernel passes blockIdx.x, qgemv2_pair_kernel (M1) the
 // block's index inside the matrix it serves.
 // PFD (N5 G164): the one-row, 32-column loop software-pipelined PFD (group, chunk) steps ahead - see the PF branch.
-template <int BITS, int MM, int NC, bool FULL, int KS = GEMV_KS, int PFD = 0, typename CODEC = Packed<BITS>>
+// CLAMP (N5 G202): a partial band (M < MM) computes every row slot, the slots past M on the last real row's data (every
+// row-dependent read uses min(m, M - 1); accumulators stay per slot; never stored), so the loop has no per-row guard.
+// Byte-identical for the real rows; faster on some shapes, slower on others, so it is a load-time candidate (G202).
+template <int BITS, int MM, int NC, bool FULL, int KS = GEMV_KS, int PFD = 0, typename CODEC = Packed<BITS>, bool CLAMP = false>
 __device__ __forceinline__ void qgemv2_body(
     const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
     const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
@@ -244,26 +247,27 @@ __device__ __forceinline__ void qgemv2_body(
                 for (int i = 0; i < NC; ++i) CODEC::finish(cst[i], wq[i]);
 #pragma unroll
                 for (int m = 0; m < MM; ++m) {
-                    if (MM == 1 || FULL || m < M) {
+                    const int mr = CLAMP && !FULL && MM > 1 ? min(m, M - 1) : m;  // G202: the row whose data slot m reads
+                    if (MM == 1 || FULL || CLAMP || m < M) {
                     // step 5.2c (O19): two explicit paths - one pointer that may be shared OR global forced
                     // GENERIC loads (SASS: 32 LD in the 8-row build); same values, same arithmetic. MM >= 8
                     // only: diagnostic A/B 2026-10-05 gained 2.5% at 8 rows / 6% at 16 but cost 2.6% at 4
                     int4 a0, a1, a2, a3;
                     if (MM < 8) {
-                        const int4* ap = stage ? &s_act[ty][m][c * 4]
-                                               : reinterpret_cast<const int4*>(a + (size_t)m * kwords + (size_t)ch * 16);
+                        const int4* ap = stage ? &s_act[ty][mr][c * 4]
+                                               : reinterpret_cast<const int4*>(a + (size_t)mr * kwords + (size_t)ch * 16);
                         a0 = ap[0]; a1 = ap[1]; a2 = ap[2]; a3 = ap[3];
                     } else if (stage) {
-                        a0 = s_act[ty][m][c * 4]; a1 = s_act[ty][m][c * 4 + 1];
-                        a2 = s_act[ty][m][c * 4 + 2]; a3 = s_act[ty][m][c * 4 + 3];
+                        a0 = s_act[ty][mr][c * 4]; a1 = s_act[ty][mr][c * 4 + 1];
+                        a2 = s_act[ty][mr][c * 4 + 2]; a3 = s_act[ty][mr][c * 4 + 3];
                     } else {
-                        const int4* gp = reinterpret_cast<const int4*>(a + (size_t)m * kwords + (size_t)ch * 16);
+                        const int4* gp = reinterpret_cast<const int4*>(a + (size_t)mr * kwords + (size_t)ch * 16);
                         a0 = gp[0]; a1 = gp[1]; a2 = gp[2]; a3 = gp[3];
                     }
                         const int32_t av[16] = {a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w,
                                                 a2.x, a2.y, a2.z, a2.w, a3.x, a3.y, a3.z, a3.w};
-                        const float xsv = stage ? s_xs[ty][m][c] : xs[(size_t)m * nchunks + ch];
-                        const float as = stage ? s_as[ty][m][c] : (float)asum[(size_t)m * nchunks + ch];
+                        const float xsv = stage ? s_xs[ty][mr][c] : xs[(size_t)mr * nchunks + ch];
+                        const float as = stage ? s_as[ty][mr][c] : (float)asum[(size_t)mr * nchunks + ch];
 #pragma unroll
                         for (int i = 0; i < NC; ++i) {
                             int isum = 0;
