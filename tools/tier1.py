@@ -31,6 +31,9 @@ MODELS = ROOT / "models/cbin"
 SANITIZERS = ("memcheck", "racecheck", "synccheck", "initcheck")
 CLEAN = re.compile(r"ERROR SUMMARY: 0 errors|RACECHECK SUMMARY: 0 hazards")
 # per-stage timeouts in seconds (generous bounds against a hang, not performance budgets; the spec may override)
+# Under a sanitizer the load-time GEMV tuning would time every candidate 10-1000x slow and cache those choices for the
+# real build (G198), so the sanitizer runs use the rules.
+SANITIZE_ENV = {"CARTHAGE_GEMV_AUTOTUNE": "off"}
 TIMEOUTS = {"build": 3600, "lint": 3600, "tests": 7200, "sanitize": 3600, "ab": 900}
 KEYS = {"name", "build", "lint", "tests", "sanitize", "ab", "timeouts"}
 
@@ -206,7 +209,7 @@ def run(spec: dict, runner, gpu_wrap=lambda a: a, dry_run: bool = False, clock=N
         z = spec["sanitize"]
         plan.append(("sanitize", [(gpu_wrap(["compute-sanitizer", f"--tool={t}", "--error-exitcode=99", z["exe"],
                                              "decodeprof", f"models/cbin/{z['model']}.cbin", str(z["context"]),
-                                             str(z["tokens"])]), {}) for t in z["tools"]]))
+                                             str(z["tokens"])]), SANITIZE_ENV) for t in z["tools"]]))
     if spec["ab"]:
         a = spec["ab"]
         plan.append(("ab", [(gpu_wrap([a[arm]["exe"], "decodeprof", f"models/cbin/{m}.cbin", str(a["context"]),

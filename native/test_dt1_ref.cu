@@ -121,6 +121,16 @@ static int bench(int H, int KVH) {
         fprintf(stderr, "DT1_BENCH_T must be a comma list of positive contexts up to 1048576 (got \"%s\")\n", tl ? tl : "");
         return 2;
     }
+    // DT1_BENCH_ITERS n: no warm-up, one timed batch of n launches per variant, so a sanitizer sees every variant
+    // without the ~370 launches each that time out racecheck (N5 G198)
+    const char* il = getenv("DT1_BENCH_ITERS");
+    const bool iok = !il || (*il && strspn(il, "0123456789") == strlen(il) && strlen(il) <= 4);  // before atoi (Codex #2)
+    const int iters = il && iok ? atoi(il) : 0;
+    if (il && (!iok || iters < 1 || iters > 1000)) {
+        fprintf(stderr, "DT1_BENCH_ITERS must be 1 to 1000 (got \"%s\")\n", il);
+        return 2;
+    }
+    const int warm = il ? 0 : 20, reps = il ? 1 : 7, per = il ? iters : 50;
     const int TB = std::max(Tmax, *std::max_element(Ts.begin(), Ts.end()) + 8);  // the cache covers every context asked
     const Cache c = make_cache(KVH, false, rng, TB);
     std::normal_distribution<float> nd(0.f, 1.f);
@@ -151,18 +161,18 @@ static int bench(int H, int KVH) {
     for (int T : Ts) {
         int64_t* dp = up(std::vector<int64_t>{T - 1});
         auto time = [&](auto&& f) {
-            for (int i = 0; i < 20; ++i) f();
+            for (int i = 0; i < warm; ++i) f();
             std::vector<float> ms;
-            for (int r = 0; r < 7; ++r) {
+            for (int r = 0; r < reps; ++r) {
                 CK(cudaEventRecord(e0));
-                for (int i = 0; i < 50; ++i) f();
+                for (int i = 0; i < per; ++i) f();
                 CK(cudaEventRecord(e1));
                 CK(cudaEventSynchronize(e1));
                 float m; CK(cudaEventElapsedTime(&m, e0, e1));
-                ms.push_back(m * 1000.f / 50);
+                ms.push_back(m * 1000.f / per);
             }
             std::sort(ms.begin(), ms.end());
-            return ms[3];
+            return ms[reps / 2];
         };
         const float sc = 0.0883883f;
         const float tp = time([&] { launch_decode_attention_kv1_quant(dq, dk, dv, ds, dp, o, a, xs, as, 1, H, KVH, TB, D, sc, 0, 0.f, true, 0); });
@@ -275,8 +285,98 @@ static int rows_vs_one(std::mt19937& rng) {
     return bad;
 }
 
+#ifdef CARTHAGE_DT1_PROBE
+bool dt1_probe_reset();
+int dt1_probe_dump(const char* path);
+// N5 G196 drill-down (probe build only): probe H KVH T P CSV - 50 one-row fp16 DT1 launches at context T with P parts,
+// the per-block phase timeline written for tools/dt1_probe_report.py
+static int probe(int H, int KVH, int T, int P, const char* path) {
+    std::mt19937 rng(7);
+    const int TB = std::max(Tmax, T + 8);
+    const Cache c = make_cache(KVH, false, rng, TB);
+    std::vector<__half> q((size_t)H * D, __float2half(0.5f));
+    __half *dk = up(c.k), *dv = up(c.v), *dq = up(q), *o = up(std::vector<__half>((size_t)H * D));
+    int32_t* a = up(std::vector<int32_t>((size_t)H * D));
+    int32_t* as = up(std::vector<int32_t>((size_t)H * D / 64));
+    float* xs = up(std::vector<float>((size_t)H * D / 64));
+    float* scr = up(std::vector<float>((size_t)dt1_scratch_floats(H, P)));
+    int* cnt = up(std::vector<int>((size_t)std::max(H, 64), 0));
+    int64_t* ds = up(std::vector<int64_t>{1});
+    int64_t* dp = up(std::vector<int64_t>{T - 1});
+    auto run = [&] { return launch_decode_attention_dt1_quant(dq, dk, dv, nullptr, nullptr, ds, dp, o, a, xs, as, 1, H, KVH, TB, D, 0.0883883f, 0, 0.f, true, false, false, P, scr, cnt, 0); };
+    for (int i = 0; i < 20; ++i) if (!run()) return 2;
+    CK(cudaDeviceSynchronize());
+    if (!dt1_probe_reset()) return 2;
+    for (int i = 0; i < 50; ++i) run();
+    CK(cudaDeviceSynchronize());
+    const int n = dt1_probe_dump(path);
+    printf("probe H %d KVH %d T %d P %d: %d records\n", H, KVH, T, P, n);
+    return n > 0 ? 0 : 1;
+}
+#endif
+
+// dumpout PATH: the raw DT1 output bytes (attention + the fused quantiser's codes / scales) over a grid of head shapes,
+// contexts, part counts, GB and cache types, so two builds can be compared byte for byte (N5 G197: a byte_identical
+// rewrite of the merge is checked against the build before it)
+static int dumpout(const char* path) {
+    FILE* f = fopen(path, "wb");
+    if (!f) return 2;
+    const int shapes[][2] = {{12, 2}, {14, 2}, {16, 2}, {16, 8}, {28, 4}, {8, 8}, {32, 4}, {16, 4}};
+    for (const auto& sh : shapes) {
+        const int H = sh[0], KVH = sh[1], GQ = H / KVH;
+        std::mt19937 rng(11 + H * 7 + KVH);
+        const Cache c = make_cache(KVH, true, rng, Tmax);
+        std::normal_distribution<float> nd(0.f, 1.f);
+        std::vector<__half> q((size_t)H * D);
+        for (auto& x : q) x = __float2half(nd(rng) * 1.5f);
+        __half *dk = up(c.k), *dv = up(c.v), *dq = up(q), *o = up(std::vector<__half>((size_t)H * D));
+        int8_t *dk8 = up(c.k8), *dv8 = up(c.v8);
+        __half *dks = up(c.ks), *dvs = up(c.vs);
+        int32_t* a = up(std::vector<int32_t>((size_t)H * D));
+        int32_t* as = up(std::vector<int32_t>((size_t)H * D / 64));
+        float* xs = up(std::vector<float>((size_t)H * D / 64));
+        float* scr = up(std::vector<float>((size_t)dt1_scratch_floats(H, 32)));
+        int* cnt = up(std::vector<int>((size_t)std::max(H, 64), 0));
+        int64_t* ds = up(std::vector<int64_t>{1});
+        for (int T : {1, 63, 64, 65, 300, 1000, 2049, 4100})
+            for (int P : {1, 2, 3, 5, 7, 8, 16, 32})
+                for (int gb : {0, 1, 2})
+                    for (int mode = 0; mode < 3; ++mode) {  // fp16, KV8, KV8V
+                        if (gb && GQ % gb) continue;
+                        int64_t* dp = up(std::vector<int64_t>{T - 1});
+                        const bool k8 = mode == 1, v8 = mode >= 1;
+                        if (!launch_decode_attention_dt1_quant(dq, k8 ? (void*)dk8 : (void*)dk, v8 ? (void*)dv8 : (void*)dv, k8 ? dks : nullptr,
+                                                               v8 ? dvs : nullptr, ds, dp, o, a, xs, as, 1, H, KVH, Tmax, D, 0.0883883f, 0, 0.f,
+                                                               true, k8, v8, P, scr, cnt, 0, gb)) {  // every case is launchable
+                            fprintf(stderr, "dumpout: H %d KVH %d T %d P %d gb %d mode %d not launched\n", H, KVH, T, P, gb, mode);
+                            CK(cudaFree(dp));
+                            fclose(f);
+                            return 1;
+                        }
+                        CK(cudaDeviceSynchronize());
+                        std::vector<__half> ho((size_t)H * D);
+                        std::vector<int32_t> ha((size_t)H * D);
+                        std::vector<float> hx((size_t)H * D / 64);
+                        CK(cudaMemcpy(ho.data(), o, ho.size() * 2, cudaMemcpyDeviceToHost));
+                        CK(cudaMemcpy(ha.data(), a, ha.size() * 4, cudaMemcpyDeviceToHost));
+                        CK(cudaMemcpy(hx.data(), xs, hx.size() * 4, cudaMemcpyDeviceToHost));
+                        fprintf(f, "H %d KVH %d T %d P %d gb %d mode %d\n", H, KVH, T, P, gb, mode);
+                        fwrite(ho.data(), 2, ho.size(), f); fwrite(ha.data(), 4, ha.size(), f); fwrite(hx.data(), 4, hx.size(), f);
+                        CK(cudaFree(dp));
+                    }
+        for (void* x : {(void*)dk, (void*)dv, (void*)dq, (void*)o, (void*)dk8, (void*)dv8, (void*)dks, (void*)dvs, (void*)a, (void*)as,
+                        (void*)xs, (void*)scr, (void*)cnt, (void*)ds})
+            CK(cudaFree(x));
+    }
+    return fclose(f) == 0 ? 0 : 2;
+}
+
 int main(int argc, char** argv) {
     if (argc >= 4 && !strcmp(argv[1], "bench")) return bench(atoi(argv[2]), atoi(argv[3]));
+    if (argc >= 3 && !strcmp(argv[1], "dumpout")) return dumpout(argv[2]);
+#ifdef CARTHAGE_DT1_PROBE
+    if (argc >= 7 && !strcmp(argv[1], "probe")) return probe(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), argv[6]);
+#endif
     std::mt19937 rng(1027);
     std::normal_distribution<float> nd(0.f, 1.f);
     int bad = 0, cases = 0, gb_cases = 0;

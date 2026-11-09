@@ -1121,7 +1121,7 @@
    "engine_predicate": "dt1f_ && dt1_ && kv1_ && att_qfuse_ && S == 1 && L.o.k == NH * D && (oq_done = dt1f_ran = launch_decode_attention_dt1_quant(q_, kc_[li], vc_[li], nullptr, nullptr, ..., cfg_.hadamard, false, false, long_rows_ ? dt1_parts_long_ : dt1_parts_short_, dt1_scr_, dt1_cnt_, st_)); scratch allocated if dt1_ && (kv8_ || (dt1f_ && kv1_ && !mla)) (engine_load.cu); refused -> one notice (refused CARTHAGE_DT1F, bit 128) and the FP16 chain below; dt1f_ resolved at load (engine_load.cu): unset -> dt1f_row && !neox && head_dim 128 && softcap 0 && no window",
    "launcher": "kernels/carthage_decode_tiled.cu launch_decode_attention_dt1_quant (k8 = v8 = false)",
    "launcher_predicate": "M != 1 || D != DT_D (128) || window > 0 || softcap > 0.f || !scr || !cnt || P < 1 || KVH < 1 || H % KVH; G not in {1, 2, 4, 6, 7, 8}",
-   "kernel": "decode_tiled_quant_kernel<G, K8 = false, V8 = false, ROT>, grid (KVH * GQ / GB' * P, 1) with GQ = H / KVH and GB' = GB, or GQ when GB = 0 (A14: GB query heads per block, byte-identical for every GB; the engine launches GB = dt1_gb_short_ below pos 1024, the whole group from it), 256 threads; P = dt1_parts_short_ = max(1, SMs / (2 KVH)) below pos 1024, dt1_parts_long_ = min(32, max(1, bps) * SMs / KVH) from it, bps = dt1_blocks_per_sm(..., false, false) = 1 at 12/2 and 16/2 on the GTX 1650 -> P 3 / 7 (research/n5/results/q12)",
+   "kernel": "decode_tiled_quant_kernel<G, K8 = false, V8 = false, ROT>, grid (KVH * GQ / GB' * P, 1) with GQ = H / KVH and GB' = GB, or GQ when GB = 0 (A14: GB query heads per block, byte-identical for every GB; the engine launches GB = dt1_gb_short_ below pos 1024, the whole group from it), 256 threads; P = dt1_parts_short_ = max(1, SMs / (2 KVH)) below pos 1024, dt1_parts_long_ = min(32, max(1, bps) * SMs / KVH) from it, bps = dt1_blocks_per_sm(..., false, false) = 1 at 12/2 and 16/2 on the GTX 1650 -> P 3 / 7 (research/n5/results/q12) G197 (byte-identical): the merging block's variant is chosen at compile time by G, the query heads per block - G >= 4 puts the parts' weights / l in shared memory once per (head, part), G <= 2 merges per element (research/n5/results/g197/).",
    "knob": {
     "env": "CARTHAGE_DT1F (and CARTHAGE_DT1); CARTHAGE_DT1F_GB",
     "default": "auto: on at load where kDt1fShort has a row for (GPU, H, KVH), head_dim 128, no sliding window, softcap, NeoX or MLA (the gated shapes); =1 forces it on any model, =0 restores r1's chain (the rollback flag); CARTHAGE_DT1F_GB unset = kDt1fShort's GB (N5 D18: an override of the short class's heads per block for the in-graph sweep, bit-identical, refused at load where no short class runs)"
@@ -1198,7 +1198,7 @@
    "engine_predicate": "dt1f_ && dt1_ && kv1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS (=16) && L.o.k == NH * D && launch_decode_attention_dt1_rows(..., cfg_.hadamard, false, false, dt1_parts_short_, dt1_parts_long_, long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides), dt1_scr_, dt1_cnt_, st_); dt1f_ resolved at load (engine_load.cu): unset -> dt1f_row && !neox && head_dim 128 && softcap 0 && no window",
    "launcher": "kernels/carthage_decode_tiled.cu launch_decode_attention_dt1_rows (k8 = v8 = false)",
    "launcher_predicate": "M < 2 || M > DT1R_MAX_ROWS || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || PS < 1 || PL < 1 || KVH < 1 || H % KVH; G not in {1, 2, 4, 6, 7, 8} (the one-row launcher's, M aside)",
-   "kernel": "decode_tiled_quant_kernel<G, false, false, ROT>, grid (KVH * max(PS, PL), M), a = nullptr (no fused quantiser)",
+   "kernel": "decode_tiled_quant_kernel<G, false, false, ROT>, grid (KVH * max(PS, PL), M), a = nullptr (no fused quantiser) G197 (byte-identical): the merging block's variant is chosen at compile time by G, the query heads per block - G >= 4 puts the parts' weights / l in shared memory once per (head, part), G <= 2 merges per element (research/n5/results/g197/).",
    "knob": {
     "env": "CARTHAGE_DT1F (and CARTHAGE_DT1)",
     "default": "auto: on at load where kDt1fShort has a row for (GPU, H, KVH), head_dim 128, no sliding window, softcap, NeoX or MLA (the gated shapes); =1 forces it on any model, =0 restores r1's chain (the rollback flag)"
@@ -1314,9 +1314,9 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "kv8_ && dt1_ && att_qfuse_ && S == 1 && L.o.k == NH * D && (oq_done = launch_decode_attention_dt1_quant(..., cfg_.hadamard, !kv8v_, true, long_rows_ ? dt1_parts_long_ : dt1_parts_short_, dt1_scr_, dt1_cnt_, st_))",
-   "launcher": "kernels/carthage_decode_tiled.cu:452 launch_decode_attention_dt1_quant",
+   "launcher": "kernels/carthage_decode_tiled.cu:489 launch_decode_attention_dt1_quant",
    "launcher_predicate": "M != 1 || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || P < 1 || KVH < 1 || H % KVH; (k8 && !ksc) || (v8 && !vsc) || (k8 && !v8); switch (H / KVH) instantiates G 1, 2, 4, 6, 7, 8 only",
-   "kernel": "decode_tiled_quant_kernel<G, K8 = !kv8v_, V8 = true, ROT>, grid (KVH * GQ / GB' * P, 1) with GQ = H / KVH and GB' = GB, or GQ when GB = 0 (A14: GB query heads per block, byte-identical for every GB; the engine launches GB = dt1_gb_short_ below pos 1024, the whole group from it); P = dt1_parts_short_ = max(1, SMs / (2 KVH)) below pos 1024, dt1_parts_long_ = min(32, max(1, max(1, bps) * SMs / KVH)) from it (engine_load.cu:727-730)",
+   "kernel": "decode_tiled_quant_kernel<G, K8 = !kv8v_, V8 = true, ROT>, grid (KVH * GQ / GB' * P, 1) with GQ = H / KVH and GB' = GB, or GQ when GB = 0 (A14: GB query heads per block, byte-identical for every GB; the engine launches GB = dt1_gb_short_ below pos 1024, the whole group from it); P = dt1_parts_short_ = max(1, SMs / (2 KVH)) below pos 1024, dt1_parts_long_ = min(32, max(1, max(1, bps) * SMs / KVH)) from it (engine_load.cu:727-730) G197 (byte-identical): the merging block's variant is chosen at compile time by G, the query heads per block - G >= 4 puts the parts' weights / l in shared memory once per (head, part), G <= 2 merges per element (research/n5/results/g197/).",
    "knob": {
     "env": "CARTHAGE_DT1",
     "default": "1"
@@ -1434,9 +1434,9 @@
    "site": "native/engine_forward.cu",
    "priority": 4,
    "engine_predicate": "kv8_ && dt1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS (=16) && L.o.k == NH * D && launch_decode_attention_dt1_rows(..., !kv8v_, true, dt1_parts_short_, dt1_parts_long_, long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides), dt1_scr_, dt1_cnt_, st_)",
-   "launcher": "kernels/carthage_decode_tiled.cu:474 launch_decode_attention_dt1_rows",
+   "launcher": "kernels/carthage_decode_tiled.cu:511 launch_decode_attention_dt1_rows",
    "launcher_predicate": "M < 2 || M > DT1R_MAX_ROWS || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || PS < 1 || PL < 1 || KVH < 1 || H % KVH; (k8 && !ksc) || (v8 && !vsc) || (k8 && !v8); G not in {1, 2, 4, 6, 7, 8}",
-   "kernel": "decode_tiled_quant_kernel<G, !kv8v_, true, ROT>, grid (KVH * max(PS, PL), M), a = nullptr (no fused quantiser)",
+   "kernel": "decode_tiled_quant_kernel<G, !kv8v_, true, ROT>, grid (KVH * max(PS, PL), M), a = nullptr (no fused quantiser) G197 (byte-identical): the merging block's variant is chosen at compile time by G, the query heads per block - G >= 4 puts the parts' weights / l in shared memory once per (head, part), G <= 2 merges per element (research/n5/results/g197/).",
    "knob": {
     "env": "CARTHAGE_DT1",
     "default": "1"

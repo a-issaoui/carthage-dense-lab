@@ -1,0 +1,25 @@
+blocks per SM: fp16 1  kv8 2  kv8v 2
+T 256  prod 14.9 us  as1 14.8 us  dt1/P1 14.1  dt1/P2 18.7  dt1/P3 18.4  dt1/P4 20.7  dt1/P5 22.4  dt1/P6 23.8  dt1/P7 25.8  dt1/P8 25.9
+   gb:  g1/P1 17.7  g1/P2 21.2  g1/P3 21.4  g1/P4 21.9  g1/P7 25.4
+   kv8: prod 17.9 us  dt1/P1 12.1  dt1/P2 14.0  dt1/P3 13.3  dt1/P4 15.2  dt1/P5 15.6  dt1/P6 12.7  dt1/P7 13.6  dt1/P8 14.2
+   kv8v: prod 13.2 us  dt1/P1 10.4  dt1/P2 12.3  dt1/P3 11.8  dt1/P4 13.2  dt1/P5 13.5  dt1/P6 14.2  dt1/P7 14.4  dt1/P8 14.9
+T 1024  prod 32.3 us  as1 30.8 us  dt1/P1 30.9  dt1/P2 40.2  dt1/P3 34.1  dt1/P4 36.8  dt1/P5 36.6  dt1/P6 36.2  dt1/P7 38.3  dt1/P8 37.8
+   gb:  g1/P1 43.2  g1/P2 43.9  g1/P3 41.3  g1/P4 41.6  g1/P7 44.1
+   kv8: prod 43.3 us  dt1/P1 27.6  dt1/P2 26.4  dt1/P3 22.7  dt1/P4 24.7  dt1/P5 24.4  dt1/P6 25.1  dt1/P7 26.5  dt1/P8 25.4
+   kv8v: prod 39.7 us  dt1/P1 32.4  dt1/P2 32.3  dt1/P3 29.2  dt1/P4 32.0  dt1/P5 32.8  dt1/P6 31.9  dt1/P7 32.7  dt1/P8 32.7
+T 2048  prod 58.6 us  as1 56.9 us  dt1/P1 58.9  dt1/P2 72.0  dt1/P3 56.5  dt1/P4 62.7  dt1/P5 59.0  dt1/P6 60.6  dt1/P7 60.5  dt1/P8 61.1
+   gb:  g1/P1 82.6  g1/P2 79.0  g1/P3 72.5  g1/P4 75.0  g1/P7 77.7
+   kv8: prod 82.2 us  dt1/P1 50.8  dt1/P2 45.3  dt1/P3 36.3  dt1/P4 40.5  dt1/P5 41.3  dt1/P6 39.3  dt1/P7 40.3  dt1/P8 39.5
+   kv8v: prod 74.4 us  dt1/P1 59.8  dt1/P2 55.3  dt1/P3 48.0  dt1/P4 53.2  dt1/P5 53.4  dt1/P6 52.1  dt1/P7 54.0  dt1/P8 52.7
+T 4096  prod 112.7 us  as1 113.3 us  dt1/P1 111.8  dt1/P2 132.3  dt1/P3 101.5  dt1/P4 113.1  dt1/P5 102.7  dt1/P6 106.5  dt1/P7 114.5  dt1/P8 106.8
+   gb:  g1/P1 160.2  g1/P2 147.5  g1/P3 136.5  g1/P4 139.9  g1/P7 151.2
+   kv8: prod 161.0 us  dt1/P1 97.6  dt1/P2 82.2  dt1/P3 62.6  dt1/P4 71.9  dt1/P5 62.1  dt1/P6 65.5  dt1/P7 64.8  dt1/P8 66.5
+   kv8v: prod 143.6 us  dt1/P1 115.2  dt1/P2 101.2  dt1/P3 85.0  dt1/P4 96.7  dt1/P5 95.1  dt1/P6 89.2  dt1/P7 89.9  dt1/P8 90.4
+T 8192  prod 239.8 us  as1 226.8 us  dt1/P1 213.8  dt1/P2 255.3  dt1/P3 191.1  dt1/P4 213.0  dt1/P5 192.1  dt1/P6 200.0  dt1/P7 209.9  dt1/P8 197.1
+   gb:  g1/P1 316.6  g1/P2 285.6  g1/P3 275.4  g1/P4 273.6  g1/P7 306.7
+   kv8: prod 315.5 us  dt1/P1 188.7  dt1/P2 155.9  dt1/P3 115.5  dt1/P4 133.4  dt1/P5 113.6  dt1/P6 119.5  dt1/P7 113.6  dt1/P8 118.0
+   kv8v: prod 289.6 us  dt1/P1 225.2  dt1/P2 191.4  dt1/P3 156.7  dt1/P4 184.4  dt1/P5 176.4  dt1/P6 164.3  dt1/P7 160.7  dt1/P8 166.8
+T 32768  prod 952.2 us  as1 1024.2 us  dt1/P1 800.9  dt1/P2 989.0  dt1/P3 731.0  dt1/P4 817.9  dt1/P5 727.7  dt1/P6 762.4  dt1/P7 743.8  dt1/P8 742.4
+   gb:  g1/P1 1257.2  g1/P2 1123.0  g1/P3 1130.3  g1/P4 1148.1  g1/P7 1310.6
+   kv8: prod 1237.0 us  dt1/P1 739.0  dt1/P2 596.4  dt1/P3 436.5  dt1/P4 505.7  dt1/P5 423.0  dt1/P6 444.5  dt1/P7 404.5  dt1/P8 430.7
+   kv8v: prod 1172.5 us  dt1/P1 871.3  dt1/P2 735.6  dt1/P3 598.6  dt1/P4 714.2  dt1/P5 674.8  dt1/P6 618.4  dt1/P7 590.4  dt1/P8 625.9
