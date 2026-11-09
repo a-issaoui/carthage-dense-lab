@@ -188,7 +188,7 @@ static int bench(int H, int KVH) {
         printf("\n   gb:");  // N5 A14: the group split over blocks (GB query heads per block), fp16 cache
         for (int gb : {1, 2, 4, 6, 7})
             if (gb < H / KVH && (H / KVH) % gb == 0)
-                for (int P : {1, 2, 3, 4, 7}) {
+                for (int P : {1, 2, 3, 4, 5, 6, 7, 8}) {  // N5 G201: every P <= 8 (the rule can pick any)
                     if (!pon(P)) continue;
                     const float t = time([&] { launch_decode_attention_dt1_quant(dq, dk, dv, nullptr, nullptr, ds, dp, o, a, xs, as, 1, H, KVH, TB, D, sc, 0, 0.f, true, false, false, P, scr, cnt, 0, gb); });
                     printf("  g%d/P%d %.1f", gb, P, t);
