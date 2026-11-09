@@ -1,0 +1,18 @@
+diff --git a/kernels/carthage_gemv_body.cuh b/kernels/carthage_gemv_body.cuh
+index 2b7d50d..b70cfba 100644
+--- a/kernels/carthage_gemv_body.cuh
++++ b/kernels/carthage_gemv_body.cuh
+@@ -245,6 +245,13 @@ __device__ __forceinline__ void qgemv2_body(
+             }
+         }
+     }
++#if 1  // G190 (5) TIMING PROBE ONLY - wrong outputs: no cross-warp reduce (warp 0 writes its own partial)
++    if (ty == 0)
++        for (int i = 0; i < NC; ++i)
++            for (int m = 0; m < M; ++m)
++                if (base + 32 * i < N) y[(size_t)m * N + base + 32 * i] = __float2half(acc[i][m]);
++    return;
++#endif
+     if (STAGE) __syncthreads();  // every warp is done with the staging buffers before they become the reduce buffer
+     auto red = reinterpret_cast<float (*)[MM][32 * NC]>(smem);
+ #pragma unroll
