@@ -36,7 +36,7 @@ class Fake:
 
 
 def spec(**kw):
-    s = {"name": "t", "build": ["all"], "lint": True, "tests": ["tests/test_ktune.py"],
+    s = {"name": "t", "build": ["all"], "lint": True, "tests": ["tests/test_gemv_tune.py"],
          "sanitize": {"model": MODEL, "context": 128, "tokens": 2, "tools": ["memcheck"]},
          "ab": {"models": [MODEL], "context": 128, "tokens": 64, "reps": 4,
                 "a": {"exe": "build/carthage-native", "env": {"ARM": "a"}},

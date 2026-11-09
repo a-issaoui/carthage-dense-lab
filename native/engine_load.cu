@@ -841,6 +841,23 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         CK(cudaMemset(head_argmax_cnt_, 0, 4));
         CK(cudaDeviceSynchronize());
     }
+    // G191 step 2b: the one-row GEMV variant per linear shape, timed on these weights (or read from the per-GPU cache)
+    // before any graph is captured; every variant gives the same bytes, so this choice changes speed only
+    {
+        std::map<std::tuple<int, int, int, int>, GemvTuneShape> by;
+        auto add = [&](const Linear& L) {
+            if (!L.qw || L.qh || (L.bits != 4 && L.bits != 8) || L.n <= 0 || L.k <= 0) return;
+            GemvTuneShape& sh = by[{L.bits, L.n, L.k, L.group}];
+            sh.bits = L.bits; sh.n = L.n; sh.k = L.k; sh.group = L.group;
+            sh.inst.push_back({L.qw, L.scales, L.offsets, L.bias});
+        };
+        for (const LayerW& L : layers_)
+            for (const Linear* q : {&L.q, &L.k, &L.v, &L.o, &L.gate, &L.up, &L.down}) add(*q);
+        add(lm_head_);  // the sampling path's head GEMV (Codex 2b r1 #3)
+        std::vector<GemvTuneShape> shapes;
+        for (auto& kv : by) shapes.push_back(std::move(kv.second));
+        gemv_tune(shapes, qa_, qxs_, qasum_, st_);
+    }
     cleanup.armed = false;
 }
 

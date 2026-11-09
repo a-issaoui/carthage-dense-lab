@@ -1,0 +1,26 @@
+$ compute-sanitizer --tool=memcheck --error-exitcode=99 build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 128 2  (env {}) rc=0
+========= COMPUTE-SANITIZER
+{"context": 128, "tokens": 2, "ms_per_token": 600.295292}
+========= ERROR SUMMARY: 0 errors
+carthage: GEMV PF W4 grid 8: depth 1 taken (blocks per SM: needed 1, plain 4, PF 3)
+carthage: GEMV W4 256 x 1536 (group 64): nc1 192.79 us (timed)
+carthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)
+carthage: GEMV W4 1536 x 1536 (group 64): nc2 673.33 us (timed)
+carthage: GEMV W4 1536 x 8960 (group 64): nc2 3642.45 us (timed)
+carthage: GEMV PF W4 grid 280: depth 1 declined (blocks per SM: needed 20, plain 4, PF 3)
+carthage: GEMV W4 8960 x 1536 (group 64): rule 5681.68 us (timed)
+carthage: GEMV PF W8 grid 8: depth 1 taken (blocks per SM: needed 1, plain 4, PF 2)
+carthage: GEMV W8 256 x 1536 (group 64): nc1 266.65 us (timed)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ compute-sanitizer --tool=racecheck --error-exitcode=99 build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 128 2  (env {}) rc=0
+========= COMPUTE-SANITIZER
+{"context": 128, "tokens": 2, "ms_per_token": 2773.201328}
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+carthage: GEMV W4 256 x 1536 (group 64): nc1 192.79 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): nc2 673.33 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): nc2 3642.45 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): rule 5681.68 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1 266.65 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+

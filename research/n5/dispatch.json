@@ -128,7 +128,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "trw1_ && trw_cnt_ && !stage_debug_ && S == 1 && !L.q.qh && !L.k.qh && !L.v.qh && (head_norm || (!cfg_.qk_head_norm && !cfg_.qk_norm)) && (kv8_ || kv1_) && launch_qlinear_tri_rope(...)   with head_norm = cfg_.qk_head_norm && !cfg_.qk_norm && (kv8_ || f2c_) (engine_forward.cu:248); kmode = !kv8_ ? 0 : kv8v_ ? 2 : 1",
-   "launcher": "kernels/carthage_qlinear.cu:1563 launch_qlinear_tri_rope",
+   "launcher": "kernels/carthage_qlinear.cu:1718 launch_qlinear_tri_rope",
    "launcher_predicate": "return false if: !on (CARTHAGE_TRI1=0) || M != 1 || gemv_variant() != 2 || bits1 != 4 || bits2 != 4 || (bits3 != 4 && bits3 != 8) || K1 != K2 || K1 != K3 || g1 != g2 || g1 != g3; (N1 + N2 + 63) / 64 < 2 * sms || (N3 + 63) / 64 >= 2 * sms; !cnt || D <= 0 || D % 64 || D > 256 || N1 != H * D || N2 != KVH * D || N3 != KVH * D || !qn != !kn || kmode < 0 || kmode > 2 || (kmode && (!vsc || (kmode == 1 && !ksc) || (D != 64 && D != 128)))",
    "kernel": "qgemv2_tri_rope_kernel<B = bits3 (4|8), NM = (qn != nullptr), KMD = kmode (0 FP16 KV1, 1 KV8, 2 KV8V)>",
    "knob": {
@@ -2180,7 +2180,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "add_pending && nq1_ && !(nq_ilv_ && ilv accepted)",
-   "launcher": "kernels/carthage_qlinear.cu:342 launch_add_rms_norm_quant_nq1",
+   "launcher": "kernels/carthage_qlinear.cu:348 launch_add_rms_norm_quant_nq1",
    "launcher_predicate": "if (K % QCHUNK || K > 4096) return false;",
    "kernel": "add_rms_norm_quant_reg_kernel<ROT, NPT 4|8|16>",
    "knob": {
@@ -2241,7 +2241,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "add_pending && (!nq1_ || both register kernels refused: K > 4096)",
-   "launcher": "kernels/carthage_qlinear.cu:359 launch_add_rms_norm_quant",
+   "launcher": "kernels/carthage_qlinear.cu:365 launch_add_rms_norm_quant",
    "launcher_predicate": "none",
    "kernel": "add_rms_norm_quant_kernel<ROT> (global re-reads)",
    "knob": {
@@ -2290,7 +2290,7 @@
    "site": "native/engine_forward.cu",
    "priority": 4,
    "engine_predicate": "norm_quant(...) with !add_pending  (also :495 `else launch_rms_norm_quant(xl, final_norm_, ..., R, ...)`)",
-   "launcher": "kernels/carthage_qlinear.cu:353 launch_rms_norm_quant",
+   "launcher": "kernels/carthage_qlinear.cu:359 launch_rms_norm_quant",
    "launcher_predicate": "none",
    "kernel": "rms_norm_quant_kernel<ROT> (no register/NQ1 variant exists without the add)",
    "knob": {
@@ -2335,7 +2335,7 @@
    "site": "native/engine_forward.cu",
    "priority": 5,
    "engine_predicate": "} else if (!qdone && (flush_add(), L.in_norm)) {  (post: :383 `} else if (!o_res_done && (flush_add(), L.post_norm)) {`; final: :500)",
-   "launcher": "kernels/carthage_norm.cu:35 launch_rms_norm + kernels/carthage_qlinear.cu:1154 launch_quantize_per_token_rot",
+   "launcher": "kernels/carthage_norm.cu:35 launch_rms_norm + kernels/carthage_qlinear.cu:1305 launch_quantize_per_token_rot",
    "launcher_predicate": "none",
    "kernel": "rms_norm_kernel + quantize_warp_kernel<ROT>",
    "knob": {
@@ -2380,7 +2380,7 @@
    "site": "native/engine_forward.cu quantize()",
    "priority": 1,
    "engine_predicate": ":242 `if (!qdone) quantize(hin, S, H, cfg_.hadamard);` :370 `linear(L.o, att_, y_, S, cfg_.hadamard)` when !oq_done; :392 `if (!mq) quantize(...)`",
-   "launcher": "kernels/carthage_qlinear.cu:1154 launch_quantize_per_token_rot",
+   "launcher": "kernels/carthage_qlinear.cu:1305 launch_quantize_per_token_rot",
    "launcher_predicate": "per_row = CARTHAGE_QUANT==\"row\" -> quantize_per_token_kernel (no refusal)",
    "kernel": "quantize_warp_kernel<ROT> grid ((K/64+3)/4, M) x 128",
    "knob": {
@@ -2500,7 +2500,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "const bool trw = trw1_ && trw_cnt_ && !stage_debug_ && S == 1 && !L.q.qh && !L.k.qh && !L.v.qh && (head_norm || (!cfg_.qk_head_norm && !cfg_.qk_norm)) && (kv8_ || kv1_) && launch_qlinear_tri_rope(...)  [head_norm = cfg_.qk_head_norm && !cfg_.qk_norm && (kv8_ || f2c_)]",
-   "launcher": "kernels/carthage_qlinear.cu:1563 launch_qlinear_tri_rope",
+   "launcher": "kernels/carthage_qlinear.cu:1718 launch_qlinear_tri_rope",
    "launcher_predicate": "if (!on || M != 1 || gemv_variant() != 2 || bits1 != 4 || bits2 != 4 || (bits3 != 4 && bits3 != 8) || K1 != K2 || K1 != K3 || g1 != g2 || g1 != g3) return false; if ((N1 + N2 + 63) / 64 < 2 * sms || (N3 + 63) / 64 >= 2 * sms) return false; if (!cnt || D <= 0 || D % 64 || D > 256 || N1 != H * D || N2 != KVH * D || N3 != KVH * D || !qn != !kn || kmode < 0 || kmode > 2 || (kmode && (!vsc || (kmode == 1 && !ksc) || (D != 64 && D != 128)))) return false;",
    "kernel": "qgemv2_tri_rope_kernel<B3 4|8, NORM, KM 0|1|2> (q,k: qgemv2_body<4,1,2>; v: qgemv2_body<B3,1,1>; vfirst when KM != 0)",
    "knob": {
@@ -2779,7 +2779,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "if (!trw && !tri && !launch_qlinear_pair(L.q..., L.k..., S, ...)) { linear_q(L.q); linear_q(L.k); }",
-   "launcher": "kernels/carthage_qlinear.cu:1263 launch_qlinear_pair",
+   "launcher": "kernels/carthage_qlinear.cu:1418 launch_qlinear_pair",
    "launcher_predicate": "if (!on || bits1 != bits2 || K1 != K2 || group1 != group2 || (bits1 != 4 && bits1 != 8) || M > GEMV_MAXM || gemv_variant() < 2) return false;  NC on N = N1 + N2: nc = (gv != 2 && M > 4 && M <= 8) ? 4 : 2; if (nc1_on && nc == 2 && M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1;",
    "kernel": "qgemv2_pair_kernel<B, MM 1|2|4|8|16, NC, FULL (M==8 / M==16)>",
    "knob": {
@@ -2873,7 +2873,7 @@
    "site": "native/engine_forward.cu",
    "priority": 4,
    "engine_predicate": "pair refused (M > GEMV_MAXM, or bits/K/group differ)",
-   "launcher": "kernels/carthage_qlinear.cu:1173 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:1324 launch_qlinear",
    "launcher_predicate": "see linear.gemv2.* / linear.gemm.*",
    "kernel": "two launches (qgemm2_kernel at S > 16)",
    "knob": {
@@ -2914,7 +2914,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "if (!trw && !tri) linear_q(L.v, vp_, S);",
-   "launcher": "kernels/carthage_qlinear.cu:1173 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:1324 launch_qlinear",
    "launcher_predicate": "see linear.gemv2.* / linear.gemm.*",
    "kernel": "qgemv2_kernel<8|4, MM, NC> (S <= 16) / qgemm2_kernel<8|4> (S > 16)",
    "knob": {
@@ -2964,7 +2964,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "const bool o_res_done = o_resfuse_ && oq_done && S == 1 && !L.o.qh && L.post_norm && !L.router && !L.attn_out_norm && cfg_.residual_scale == 1.f && fuse_nq_ && f2b_ && launch_qlinear_resnorm_quant(...)",
-   "launcher": "kernels/carthage_qlinear.cu:966 launch_qlinear_resnorm_quant",
+   "launcher": "kernels/carthage_qlinear.cu:1117 launch_qlinear_resnorm_quant",
    "launcher_predicate": "if (M != 1 || group <= 0 || K % group || group % QCHUNK || !nw || !ticket || gemv_variant() < 2) return false; if (bits != 4 || N != 1024 || (N + 63) / 64 >= 2 * sms) { if ((bits != 4 && bits != 8) || N < QCHUNK || N % QCHUNK || N > 4096) return false; ... ORF1-G }",
    "kernel": "qgemv2_resnorm_quant_kernel<ROT> (W4, N 1024, grid 32 = NC1) else qgemv2_resnorm_quant_gen_kernel<ROT, NPT 4|8|16, B, NC>",
    "knob": {
@@ -3086,7 +3086,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "if (oq_done) linear_q(L.o, y_, S);",
-   "launcher": "kernels/carthage_qlinear.cu:1173 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:1324 launch_qlinear",
    "launcher_predicate": "see linear.gemv2.*",
    "kernel": "qgemv2_kernel<4,1,NC>",
    "knob": {
@@ -3169,7 +3169,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (pair_silufuse_ && silu_cnt_ && gu_pair && S == 1 && !cfg_.gelu && f2a_ && I % 64 == 0 && L.gate.n == I && L.up.n == I && L.down.k == I && launch_qlinear_pair_silu_quant(...))",
-   "launcher": "kernels/carthage_qlinear.cu:1353 launch_qlinear_pair_silu_quant",
+   "launcher": "kernels/carthage_qlinear.cu:1508 launch_qlinear_pair_silu_quant",
    "launcher_predicate": "if (!on || M != 1 || !cnt || bits1 != bits2 || K1 != K2 || group1 != group2 || (bits1 != 4 && bits1 != 8) || gemv_variant() < 2 || N1 != N2 || N1 % QCHUNK) return false; ... if (nc != 1 && nc != 2) return false;",
    "kernel": "qgemv2_pair_silu_quant_kernel<B, NC 1|2, ROT>",
    "knob": {
@@ -3283,7 +3283,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "(inside the PAIR_SILUFUSE branch) const bool d_res_done = d_resfuse_ && next_norm && !L.down.qh && !L.mlp_out_norm && cfg_.residual_scale == 1.f && fuse_nq_ && f2b_ && launch_qlinear_resnorm_quant(L.down..., qa2_, ..., x_, next_norm, h_, qa_, ..., li + 1 < cfg_.layers ? cfg_.hadamard : false, ...)",
-   "launcher": "kernels/carthage_qlinear.cu:966 launch_qlinear_resnorm_quant",
+   "launcher": "kernels/carthage_qlinear.cu:1117 launch_qlinear_resnorm_quant",
    "launcher_predicate": "as linear.o.resfuse",
    "kernel": "qgemv2_resnorm_quant_kernel<ROT> (W4, N 1024) / qgemv2_resnorm_quant_gen_kernel",
    "knob": {
@@ -3345,7 +3345,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "if (!d_res_done) linear_q(L.down, y_, S, qa2_, qxs2_, qasum2_);",
-   "launcher": "kernels/carthage_qlinear.cu:1173 launch_qlinear / kernels/carthage_qlinear_hb.cu",
+   "launcher": "kernels/carthage_qlinear.cu:1324 launch_qlinear / kernels/carthage_qlinear_hb.cu",
    "launcher_predicate": "none",
    "kernel": "qgemv2_kernel<B,1,NC> or qgemv_hb_kernel",
    "knob": {
@@ -3394,7 +3394,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "if (!gu_pair || !launch_qlinear_pair(L.gate..., L.up..., S, ...)) { linear_q(L.gate, g_, S); linear_q(L.up, u_, S); }",
-   "launcher": "kernels/carthage_qlinear.cu:1263 launch_qlinear_pair",
+   "launcher": "kernels/carthage_qlinear.cu:1418 launch_qlinear_pair",
    "launcher_predicate": "as linear.qk.pair (M > GEMV_MAXM -> false)",
    "kernel": "qgemv2_pair_kernel<4, MM, 2, FULL>",
    "knob": {
@@ -3485,7 +3485,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (!cfg_.gelu && f2a_ && I % 64 == 0) { launch_silu_mul_quant(...); linear_q(L.down, y_, S); }",
-   "launcher": "kernels/carthage_qlinear.cu:365 launch_silu_mul_quant",
+   "launcher": "kernels/carthage_qlinear.cu:371 launch_silu_mul_quant",
    "launcher_predicate": "none",
    "kernel": "silu_mul_quant_kernel<ROT> grid (I/256, S) x 128",
    "knob": {
@@ -3575,10 +3575,10 @@
    "priority": 0,
    "engine_predicate": "!L.qh",
    "launcher": "kernels/carthage_qlinear.cu launch_qlinear",
-   "launcher_predicate": "nc == 1 && M == 1 && gemv_table_ks(bits, N, K, group) == 4: a row of the committed kernel table native/ktune.json for the active device (its compute capability and SM count, cached per device) and shape (bits, N, K, group), written by tools/ktune.py from a paired decode A/B; then gemv_pf_depth_ks<B, 4> picks the PF depth by the KS 4 kernels' own occupancies (the A20 waves rule); CARTHAGE_KTUNE=off ignores the table; CARTHAGE_KTUNE_FORCE_KS (tests, the tuner)",
-   "kernel": "qgemv2_pf_ks_kernel<B, d, 4> or qgemv2_ks_kernel<B, 4>, grid ceil(N/32), block (32, 4) (qgemv2_body<B, 1, 1, false, KS = 4, PFD = d>)",
+   "launcher_predicate": "M == 1 && gemv_choice_get(bits, N, K, group) != GC_RULE: the variant chosen at load for this (device, shape) by gemv_tune (every candidate - NC 2, NC 1, NC 1 + PF 1-3, KS 4, KS 4 + PF 1-3 - timed on the model's weights, 7 rounds rotated; the rules' own launch is the incumbent and is replaced only beyond twice the larger round range), cached per GPU UUID / driver / build; CARTHAGE_GEMV_AUTOTUNE=off and CARTHAGE_KTUNE_FORCE_KS (tests) keep the rules",
+   "kernel": "the chosen candidate: qgemv2_kernel<B, 1, 1 | 2>, qgemv2_pf_kernel<B, d>, qgemv2_ks_kernel<B, 4> or qgemv2_pf_ks_kernel<B, d, 4>",
    "knob": {
-    "env": "CARTHAGE_KTUNE",
+    "env": "CARTHAGE_GEMV_AUTOTUNE",
     "default": ""
    },
    "fallback": "linear.gemv2.pf",
@@ -3586,14 +3586,14 @@
    "numerics_vs": "linear.gemv2.pf",
    "numerics_evidence": "G191 step 2, canonical virtual slices (kernels/carthage_gemv_body.cuh, R > 1): a KS 4 block keeps the GEMV_KS partials of a GEMV_KS block (warp w owns residues w, w + KS; groups in increasing order) and the reduce sums them in residue order, so KS 4 gives the GEMV_KS bytes; native/test_gemv_ref (one GEMV_KS-order reference) 0 / 928 with KS 4 forced; tfscore hashes equal across default / KS 4 / KS 8 / KS 4 + PF 0 / table off on the 1.5B and 0.6B (research/n5/results/g191_fixed/); every non-KS kernel's SASS unchanged",
    "shipped": {
-    "all": "native/ktune.json (NVIDIA GeForce GTX 1650, cc 7.5 / 14 SMs, tools/ktune.py run 2026-11-09, research/n5/results/g191_ks/ktune_run2.txt): KS 4 on W4 1024 x 2048 and 1024 x 3072 (the 0.6B's o and down) and 1536 x 8960 (the 1.5B's down); 20 other measured shapes stored as KS 8; every other GPU and shape runs GEMV_KS"
+    "all": "chosen at first load per GPU and shape (cached): on the GTX 1650 e.g. KS 4 + PF 1 on the 0.6B / 1.5B o / down, the rules on the 3B (2026-11-09, research/n5/results/tier1/gemv-tune)"
    },
    "notes": "G188 / G191: N = 1536 on 14 SMs gives 48 column tiles > 42 PF slots at GEMV_KS (PF declined, the plain loop runs); KS 4 holds them in one PF wave (the toy: o -7%, down -5.6%) but loses on other shapes, and the panel's review rules out a timing at load for a numerics choice: hence committed, measured rows per (GPU, shape), never per model. Since the virtual slices (2026-11-09) the choice is byte-identical, so it can be made at load (step 2b).",
    "domain": "linear",
    "anchors": [
     {
      "file": "kernels/carthage_qlinear.cu",
-     "text": "gemv_table_ks(bits, N, K, group)"
+     "text": "gemv_choice_get(bits, N, K, group)"
     },
     {
      "file": "kernels/carthage_qlinear.cu",
@@ -3601,11 +3601,11 @@
     },
     {
      "file": "kernels/carthage_qlinear.cu",
-     "text": "CARTHAGE_KTUNE_FORCE_KS"
+     "text": "CARTHAGE_GEMV_AUTOTUNE"
     },
     {
-     "file": "native/engine_forward.cu",
-     "text": "launch_qlinear("
+     "file": "native/engine_load.cu",
+     "text": "gemv_tune(shapes, qa_, qxs_, qasum_, st_)"
     }
    ]
   },
@@ -3677,7 +3677,7 @@
    "site": "native/engine_forward.cu linear_q -> launch_qlinear",
    "priority": 1,
    "engine_predicate": "!L.qh",
-   "launcher": "kernels/carthage_qlinear.cu:1173 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:1324 launch_qlinear",
    "launcher_predicate": "if (M <= GEMV_MAXM && gv >= 2) { int nc = (gv != 2 && M > 4 && M <= 8) ? 4 : 2; if (nc1_on && nc == 2 && M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1; if (nc1_on && nc1_pf && nc == 2 && M == 1 && gemv_pf_depth<B>((N + 31) / 32, sms) > 0) nc = 1; } (A20: NC 1 also where PF is taken on the NC 1 grid)",
    "kernel": "qgemv2_kernel<B, MM 1|2, NC 1> grid ceil(N/32)",
    "knob": {
@@ -3743,7 +3743,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "!L.qh",
-   "launcher": "kernels/carthage_qlinear.cu:1173 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:1324 launch_qlinear",
    "launcher_predicate": "M <= GEMV_MAXM (16) && gv >= 2; MM band: M==1 ->1, M<=2 ->2, M<=4 ->4, M<8 ->8, M==8 ->8 FULL, M<16 ->16, M==16 ->16 FULL (:1230-1231). Inside qgemv2_body: `const bool stage = STAGE && chunks_per_group <= 2;` (:487) and split-K `for (int g = ty; g < ngroups; g += KS)` (:491, KS 8)",
    "kernel": "qgemv2_kernel<B, MM, 2, FULL> grid ceil(N/64)",
    "knob": {
@@ -4101,7 +4101,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (head_argmax_ && R == 1 && !lm_head_.qh && launch_qlinear_head_argmax(...))",
-   "launcher": "kernels/carthage_qlinear.cu:772 launch_qlinear_head_argmax",
+   "launcher": "kernels/carthage_qlinear.cu:923 launch_qlinear_head_argmax",
    "launcher_predicate": "if ((bits != 4 && bits != 8) || group <= 0 || K % group || group % QCHUNK || blocks < 1 || blocks > 4096 || !pv || !pi || !out || !ticket) return false;  (blocks = ceil(N/64))",
    "kernel": "qgemv2_head_argmax_kernel<2, 8, B>",
    "knob": {
@@ -4186,7 +4186,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "linear_q(lm_head_, logits_, R);  (R = last_only ? 1 : S, :469)",
-   "launcher": "kernels/carthage_qlinear.cu:1173 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:1324 launch_qlinear",
    "launcher_predicate": "see linear.gemv2.nc2",
    "kernel": "qgemv2_kernel<4, MM, 2>",
    "knob": {
@@ -4413,7 +4413,7 @@
    "site": "native/engine_bpts.cu (w4_linear), / head, draft",
    "priority": 1,
    "engine_predicate": "main pass: launch_qlinear(4, ..., w4_stage_ ...) after launch_rebuild_w4; draft: launch_gemv3 per q / k / v / gate / up / o / down",
-   "launcher": "kernels/carthage_qlinear.cu:1173 launch_qlinear; native/bpts.cu:103 launch_gemv3",
+   "launcher": "kernels/carthage_qlinear.cu:1324 launch_qlinear; native/bpts.cu:103 launch_gemv3",
    "launcher_predicate": "as linear.gemv2.* / linear.gemm.*",
    "kernel": "qgemv2 / qgemm2 (W4 g128 head, K 3584); gemv3 draft",
    "knob": {
@@ -4714,7 +4714,7 @@
    "site": "kernels/carthage_qlinear.cu",
    "priority": 1,
    "engine_predicate": "per pass of M rows: M <= GEMV_MAXM (=16) -> GEMV (carthage_qlinear.cu:1209 / 1234), else GEMM (qgemm2); attention: PA2 / PA1 refuse M <= 16 (carthage_prefill_flash.cu:290, carthage_attention.cu:662) -> decode attention kernels",
-   "launcher": "kernels/carthage_qlinear.cu:1173 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:1324 launch_qlinear",
    "launcher_predicate": "GEMM qgemm2 needs K >= 64 && N % 4 == 0 && 16-byte aligned a / qw (carthage_qlinear.cu:1255), else qgemm_kernel (linear domain)",
    "kernel": "GEMV row-wise kernels + decode attention (M <= 16) | GEMM + PA2 / PA1 (M > 16)",
    "knob": {
@@ -6843,7 +6843,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "always",
-   "launcher": "kernels/carthage_qlinear.cu:1173 launch_qlinear",
+   "launcher": "kernels/carthage_qlinear.cu:1324 launch_qlinear",
    "launcher_predicate": "linear domain",
    "kernel": "W4 GEMV, N = V = 152,064, K = 3584, group 128 (lm_head W4 on the GPU)",
    "knob": {
