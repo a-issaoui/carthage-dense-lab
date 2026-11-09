@@ -192,3 +192,28 @@ bench hash equal across forms), test_gemv_nc_exact (whole-model hashes equal acr
 tune unit (version-1 cache ignored). Prediction [calc, from the probe]: 1.5B verify GEMVs at 5-7 rows -8 to -14%, 3B
 unchanged, 0.6B -5 to -12%; plain decode unchanged (M = 1). Tier: byte_identical. A/B: a lookup-speculation stream on the
 1.5B (verify-heavy) old vs new, plus decodeprof equal.
+
+## Step 3(a) / G203: a cross-block split-K verify GEMV in the canonical slice order (2026-11-09) - design for review
+Measured (G203, research/n5/results/g203_verify): the multi-row GEMV is block-starved - 1536 columns -> 24 blocks of 8 warps on
+14 SMs, 126-128 registers per thread so 2 blocks per SM, achieved occupancy 40%; at 16 rows and K 1024 16 / 32 / 48 blocks
+take 15.4 / 27.3 / 33.3 us (saturation near 28 resident blocks), so grids under ~28 blocks leave SMs idle while others run
+two. Today's sum order per output: 8 k-slices (warp ty owns groups g = ty, ty + 8, ...: a sequential fp32 chain), then
+v = 0 + slice 0 + ... + slice 7 + bias. Design: qgemv2_split_kernel<BITS, MM, NC, FULL>: grid (column blocks, P = 2), blocks of
+KS = 4 warps; block (bx, p) warp ty owns slice s = 4 p + ty with the same group chain (g = s, s + 8, ...); each block writes
+its 4 slices' partials for its columns to a global scratch part[s][m][col]; a per-column-block ticket (atomic, threadfence,
+self-resetting like DT1's) makes the last block sum the 8 slices in order 0..7 (+ bias) exactly as today: byte_identical by
+construction (same chains, same final order), checked by the bench hashes. Scratch (8 x 16 x the widest non-head N floats +
+one int per column block) is allocated by gemv_tune at load (before any capture); no scratch (tuning off) -> never taken.
+Selection: step 2(c)'s band mechanism generalised to the bands 3-4, 5-7, 8, 9-15, 16 (candidates per band: rule, split2;
+plus clamp / nc4 at 5-7), timed at the band's row counts; the lm_head is excluded (151,936 columns: grid-rich).
+Prediction [calc]: 1536-column shapes at 9-16 rows 1.3-1.5x (24 -> 48 blocks of half size), 1024-column 1.2-1.4x, 256-column
+k / v 2-3x; wide N (>= 3072 columns: >= 48 blocks) unchanged or slower (the partials' round trip ~2-3 us) -> the tuner keeps the
+rule there. Engine: 1.5B lookup stream (verify-dominated) -5 to -10% decode time. Tier: byte_identical. Tests first: bench
+hashes split vs rule at every M 3-16 W4 / W8; test_gemv_ref forced split; the token test on the stream; memcheck / racecheck.
+Review outcome (Codex plan review, 2026-11-09) - KILLED at [calc] before any code: splitting K across blocks keeps every warp's
+dependent chain (8 slices, groups g = s, s + 8, ...) at its full length - 24 blocks x 8 warps and 48 x 4 are the same 192
+warp-chains, and the busiest SM carries 16 warps either way (24 blocks on 14 SMs: 2 x 8; 48 on 14: 4 x 4), so the gain is
+capped by balance at 16 / 13.7 = 1.17x before the partials' round trip and the ticket; shorter chains need more slices, which
+changes the canonical sum order (not byte_identical). My block-count argument confused blocks with chains. Next candidate
+(byte_identical): hide the load latency inside each chain - the multi-row software pipeline (G164's PF loop, today one row
+only: the next group's weights and scales loaded while the current group computes), gated by registers (126-128 today).
