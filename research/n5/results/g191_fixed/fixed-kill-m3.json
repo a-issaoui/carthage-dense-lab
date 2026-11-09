@@ -1,0 +1,33 @@
+{
+ "name": "fixed-kill-m3",
+ "ab": {
+  "models": [
+   "qwen3-0.6b-head-w4g256-prod-gptq",
+   "qwen2.5-1.5b-m0",
+   "qwen2.5-3b-m0"
+  ],
+  "context": 128,
+  "tokens": 64,
+  "reps": 5,
+  "a": {
+   "exe": "build/ref-fixed-native"
+  },
+  "b": {
+   "exe": "build/fixed3-native"
+  },
+  "predict": {
+   "qwen3-0.6b-head-w4g256-prod-gptq": [
+    0.99,
+    1.03
+   ],
+   "qwen2.5-1.5b-m0": [
+    0.99,
+    1.03
+   ],
+   "qwen2.5-3b-m0": [
+    0.99,
+    1.03
+   ]
+  }
+ }
+}
