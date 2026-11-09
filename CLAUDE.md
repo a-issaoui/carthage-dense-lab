@@ -61,10 +61,10 @@ A row leaves only with its evidence. Reports say plainly what is fixed, planned 
   starts is found and explained. Traces are kept with the results.
 
 ## The AI panel for this project (user, 2026-11-09)
-Exactly three providers, at their strongest settings: `mcp__ai-chat__ask_all_ai` with
-`providers=["chatgpt", "deepseek", "gemini"]` and
-`provider_options={"deepseek": {"model": "Expert", "reasoning_effort": "high"}, "gemini": {"model": "3.1 Pro"}}`
-(ChatGPT: GPT-5.6 Sol, its only model). Never the full ten-provider board. Design questions and plan outlines only, never
+Exactly three providers: `mcp__ai-chat__ask_all_ai` with `providers=["chatgpt", "deepseek", "gemini"]` and
+`provider_options={"deepseek": {"model": "Expert", "reasoning_effort": "high", "web_search": "on"}}` (DeepSeek with DeepThink
+and search). Gemini takes no option: its driver's default is 4 Argon at thinking level Medium (~/Dev/ai-mcp/gemini.py).
+ChatGPT: GPT-5.6 Sol, its only model. Never the full ten-provider board. Design questions and plan outlines only, never
 secrets or private data.
 
 ## Standing rules (unchanged)
