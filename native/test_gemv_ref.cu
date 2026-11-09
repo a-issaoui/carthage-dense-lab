@@ -53,7 +53,9 @@ void launch_argmax(const __half* logits, int R, int V, int32_t* out, float* pv, 
 
 #define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { printf("%s: %s\n", #x, cudaGetErrorString(e_)); exit(2); } } while (0)
 
-static const int KS = 8, QC = 64;
+int qlinear_last_ks();  // G191: the k-slices launch_qlinear last ran (the table's KS on the one-row NC 1 path)
+static int KS = 8;  // the slice order the reference sums in: GEMV_KS, or the launch's KS (qlinear_last_ks)
+static const int QC = 64;
 static long g_sensitive = 0, g_outputs = 0;  // outputs whose fp16 value depends on the contraction order (test power)  // GEMV_KS, QCHUNK of kernels/carthage_qlinear.cu
 
 static int dp4a_ref(uint32_t a, uint32_t b) {
@@ -187,7 +189,9 @@ static int run_case(std::mt19937& rng, int bits, int M, int N, int K, int G, boo
         launch_qlinear(bits, da, dxs, dasum, w1.dqw, w1.dsc, w1.dof, w1.dbi, w1.dy, M, N, K, G, 0);
     }
     CK(cudaDeviceSynchronize());
+    KS = N2 ? 8 : qlinear_last_ks();  // pairs run GEMV_KS
     bad += check_mat(w1, a, asum, xs, bits, M, K, G, N2 ? "pair1" : "single");
+    KS = 8;
     if (N2 > 0) { bad += check_mat(w2, a, asum, xs, bits, M, K, G, "pair2"); free_mat(w2); }
     free_mat(w1);
     for (void* p : {(void*)da, (void*)dasum, (void*)dxs}) cudaFree(p);
@@ -291,6 +295,11 @@ static int head_argmax_vs_plain(std::mt19937& rng) {
                 Mat w = gen_mat(rng, bits, M, N, K, G, offs, true);
                 launch_qlinear(bits, da, dxs, das, w.dqw, w.dsc, w.dof, w.dbi, w.dy, M, N, K, G, 0);
                 CK(cudaDeviceSynchronize());
+                if (qlinear_last_ks() != 8) {  // G191: HA1 sums GEMV_KS slices; a forced KS 4 plain launch is not its twin
+                    free_mat(w);
+                    for (void* q : {(void*)da, (void*)das, (void*)dxs}) cudaFree(q);
+                    continue;
+                }
                 std::vector<__half> plain(N), fused(N);
                 CK(cudaMemcpy(plain.data(), w.dy, N * sizeof(__half), cudaMemcpyDeviceToHost));
                 float* pv = dalloc<float>(blocks); int* pi = dalloc<int>(blocks);

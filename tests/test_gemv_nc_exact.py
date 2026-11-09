@@ -20,6 +20,9 @@ ITEMS = ROOT / "data/wikitext2-test-32x128.llscore"
 # CARTHAGE_GEMV_PF=d with CARTHAGE_GEMV_PF_FORCE=1: the depth-d prefetching kernel on every eligible one-row NC = 1 GEMV (G164)
 GEMV_SETTINGS = [{}, {"CARTHAGE_GEMV_NC1": "0"}, {"CARTHAGE_GEMV": "4"}, {"CARTHAGE_GEMV": "4", "CARTHAGE_GEMV_NC1": "0"},
                  {"CARTHAGE_GEMV": "1"}] + [{"CARTHAGE_GEMV_PF": d, "CARTHAGE_GEMV_PF_FORCE": "1"} for d in "123"]  # G164 / E69
+# G191: the KS 4 one-row kernels on every eligible launch, plain and at each PF depth
+GEMV_SETTINGS += [{"CARTHAGE_KTUNE_FORCE_KS": "4", "CARTHAGE_GEMV_PF": "0"}] + [
+    {"CARTHAGE_KTUNE_FORCE_KS": "4", "CARTHAGE_GEMV_PF": d, "CARTHAGE_GEMV_PF_FORCE": "1"} for d in "123"]
 F2_FAMILIES = ("add_rms_norm_quant_kernel", "silu_mul_quant_kernel", "rope_kv_norm_kernel")
 F2_BASE = ("10add_kernel", "15silu_mul_kernel", "14rope_kv_kernel", "15rms_norm_kernel")
 

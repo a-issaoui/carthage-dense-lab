@@ -22,6 +22,12 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <map>
+#include <tuple>
+#include <fstream>
+#include <sstream>
+#include <dlfcn.h>
+#include "../native/json.h"  // G191: the kernel table (native/ktune.json)
 
 #include "carthage_gemv_body.cuh"  // QCHUNK, GEMV_KS, the weight-word helpers, qgemv2_body (N5 H8)
 #include "carthage_kv8.cuh"  // TRW1: the KV8 writer row helpers
@@ -446,6 +452,25 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_pf_kernel(
     qgemv2_body<BITS, 1, 1, false, GEMV_KS, PFD>(a, xs, asum, qw, scales, offsets, bias, y, 1, N, K, group, blockIdx.x);
 }
 
+// G191 (G188): the one-row NC = 1 GEMV at KS k-slices per block (KS < GEMV_KS: fewer warps per block, so more blocks per SM
+// and the PF kernel can hold a grid the GEMV_KS PF kernel needs two waves for). Distinct symbols: every GEMV_KS kernel keeps
+// its name and SASS. KS is the order of the cross-slice sum (reassociation tier), so it comes only from the committed
+// kernel table (gemv_table_ks), never from a timing at load.
+template <int BITS, int KS>
+__global__ void __launch_bounds__(32 * KS) qgemv2_ks_kernel(
+    const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
+    const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
+    const __half* __restrict__ bias, __half* __restrict__ y, int N, int K, int group) {
+    qgemv2_body<BITS, 1, 1, false, KS>(a, xs, asum, qw, scales, offsets, bias, y, 1, N, K, group, blockIdx.x);
+}
+template <int BITS, int PFD, int KS>
+__global__ void __launch_bounds__(32 * KS) qgemv2_pf_ks_kernel(
+    const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
+    const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
+    const __half* __restrict__ bias, __half* __restrict__ y, int N, int K, int group) {
+    qgemv2_body<BITS, 1, 1, false, KS, PFD>(a, xs, asum, qw, scales, offsets, bias, y, 1, N, K, group, blockIdx.x);
+}
+
 // G164 (PF v2): the prefetching one-row NC = 1 GEMV at depth d (d steps of loads in flight ahead of the one in use)
 // costs registers (ptxas: W4 80 / 102 / 128, W8 99 / 128 / 168 at d 1 / 2 / 3), so a depth is taken only where it costs this grid no
 // residency: the blocks each SM must hold for one wave, ceil(grid / SMs), fit as many PF blocks as the plain kernel
@@ -465,9 +490,9 @@ static int gemv_pf_env() {
     return d;
 }
 template <typename KER>
-static int gemv_blocks_per_sm(KER k) {
+static int gemv_blocks_per_sm(KER k, int ks = GEMV_KS) {
     int n = 0;
-    return cudaOccupancyMaxActiveBlocksPerMultiprocessor(&n, k, 32 * GEMV_KS, 0) == cudaSuccess ? n : 0;
+    return cudaOccupancyMaxActiveBlocksPerMultiprocessor(&n, k, 32 * ks, 0) == cudaSuccess ? n : 0;
 }
 template <int BITS>
 static int gemv_pf_depth(int grid, int sms) {
@@ -492,6 +517,156 @@ static int gemv_pf_depth(int grid, int sms) {
     }
     return d;
 }
+
+// G191: gemv_pf_depth's rule for the KS-slice one-row kernels (their own occupancies; the same env and force switches)
+// the active CUDA device's (compute capability, SM count), cached per device (Codex G191 r2 #1: never the first device's)
+struct KtuneDev { int cc, sms; std::string name; };
+static bool ktune_device(int& cc, int& sms, std::string* name = nullptr) {
+    static std::mutex mu;
+    static std::map<int, KtuneDev> per_dev;
+    int dev = 0;
+    if (cudaGetDevice(&dev) != cudaSuccess) return false;
+    std::lock_guard<std::mutex> g(mu);
+    auto it = per_dev.find(dev);
+    if (it == per_dev.end()) {
+        cudaDeviceProp pr{};
+        if (cudaGetDeviceProperties(&pr, dev) != cudaSuccess) return false;
+        it = per_dev.emplace(dev, KtuneDev{pr.major * 10 + pr.minor, pr.multiProcessorCount, pr.name}).first;
+    }
+    cc = it->second.cc;
+    sms = it->second.sms;
+    if (name) *name = it->second.name;
+    return true;
+}
+
+template <int BITS, int KS>
+static int gemv_pf_depth_ks(int grid) {
+    const int want = gemv_pf_env();
+    if (!want) return 0;
+    static const bool force = [] { const char* e = std::getenv("CARTHAGE_GEMV_PF_FORCE"); return e && !strcmp(e, "1"); }();
+    struct Occ { int plain, pf[3]; };
+    static std::mutex mu;
+    static std::map<int, Occ> per_dev;  // occupancies per CUDA device (Codex G191 #2: not the first device's)
+    int dev = 0;
+    if (cudaGetDevice(&dev) != cudaSuccess) return 0;
+    Occ o;
+    {
+        std::lock_guard<std::mutex> g(mu);
+        auto it = per_dev.find(dev);
+        if (it == per_dev.end())
+            it = per_dev.emplace(dev, Occ{gemv_blocks_per_sm(qgemv2_ks_kernel<BITS, KS>, KS),
+                                          {gemv_blocks_per_sm(qgemv2_pf_ks_kernel<BITS, 1, KS>, KS),
+                                           gemv_blocks_per_sm(qgemv2_pf_ks_kernel<BITS, 2, KS>, KS),
+                                           gemv_blocks_per_sm(qgemv2_pf_ks_kernel<BITS, 3, KS>, KS)}}).first;
+        o = it->second;
+    }
+    int cc = 0, sms = 0;
+    if (!ktune_device(cc, sms)) return 0;
+    const int have = o.pf[want - 1];
+    const auto waves = [&](int b) { return (grid + b * sms - 1) / (b * sms); };
+    return force || (o.plain > 0 && have > 0 && waves(have) <= waves(o.plain)) ? want : 0;
+}
+
+// G191 (the user, 2026-11-09: a general engine - every dense model and format; the kernel chosen per (GPU, shape), never
+// per model): the committed kernel table native/ktune.json lists, per GPU (compute capability and SM count) and one-row
+// linear shape (bits, N, K, group), the k-slices KS that tools/ktune.py measured faster by a margin (the panel's review,
+// research/n5/plans/2026-11-09_ktune.md: KS changes the sum order, so it comes from committed data, never a timing at
+// load: the same GPU and shape always run the same arithmetic). A shape or GPU without a row runs GEMV_KS (today's
+// kernels). CARTHAGE_KTUNE=off ignores the table; CARTHAGE_KTUNE_TABLE=path reads another file (default: native/ktune.json
+// beside the build directory of the binary or library holding this code); CARTHAGE_KTUNE_FORCE_KS=4 (tests, tools/ktune.py)
+// runs KS 4 on every eligible launch.
+static std::string ktune_default_path() {
+    Dl_info info{};
+    if (!dladdr(reinterpret_cast<void*>(&ktune_default_path), &info) || !info.dli_fname) return "";
+    std::string f = info.dli_fname;
+    const size_t slash = f.rfind('/');
+    return (slash == std::string::npos ? std::string(".") : f.substr(0, slash)) + "/../native/ktune.json";
+}
+// CARTHAGE_KTUNE_FORCE_KS: "4" / "8" = every eligible launch; "4@bits:N:K:group[,...]" = only those shapes (tools/ktune.py
+// times one shape at a time inside the real decode graph)
+static int ktune_force_ks(int bits, int N, int K, int group) {
+    using Key = std::tuple<int, int, int, int>;
+    struct Force { int all = 0; std::map<Key, int> shape; };
+    static const Force f = [] {
+        Force r;
+        const char* e = std::getenv("CARTHAGE_KTUNE_FORCE_KS");
+        if (!e || !*e) return r;
+        std::stringstream ss(e);
+        std::string item;
+        while (std::getline(ss, item, ',')) {
+            int ks = 0, b = 0, n = 0, k = 0, g = 0;
+            if ((item == "4" || item == "8") && !r.all) r.all = atoi(item.c_str());
+            else if (sscanf(item.c_str(), "%d@%d:%d:%d:%d", &ks, &b, &n, &k, &g) == 5 && (ks == 4 || ks == 8)) r.shape[Key{b, n, k, g}] = ks;
+            else fprintf(stderr, "carthage: CARTHAGE_KTUNE_FORCE_KS item \"%s\" is not 4, 8 or KS@bits:N:K:group: ignored\n", item.c_str());
+        }
+        return r;
+    }();
+    if (f.all) return f.all;
+    const auto it = f.shape.find(Key{bits, N, K, group});
+    return it == f.shape.end() ? 0 : it->second;
+}
+static int gemv_table_ks(int bits, int N, int K, int group) {
+    // GPU name (cudaDeviceProp.name: the card model, Codex G191 r4 #2), cc, SMs, bits, N, K, group (every GPU's rows, #1)
+    using Row = std::tuple<std::string, int, int, int, int, int, int>;
+    static const std::map<Row, int> table = [] {
+        std::map<Row, int> t;
+        const char* off = std::getenv("CARTHAGE_KTUNE");
+        if (off && !strcmp(off, "off")) return t;
+        const char* env = std::getenv("CARTHAGE_KTUNE_TABLE");
+        const std::string path = env && *env ? std::string(env) : ktune_default_path();
+        std::ifstream f(path);
+        if (!f) {
+            if (env && *env) fprintf(stderr, "carthage: CARTHAGE_KTUNE_TABLE %s cannot be read: GEMV_KS everywhere\n", path.c_str());
+            return t;
+        }
+        std::stringstream ss;
+        ss << f.rdbuf();
+        try {
+            const cj::Value v = cj::parse(ss.str());
+            if (v["version"].i32() != 1) throw std::runtime_error("unknown version");
+            for (const cj::Value& r : v["rows"].arr) {
+                const int ks = r["ks"].i32();
+                if (ks != 4 && ks != GEMV_KS) throw std::runtime_error("ks must be 4 or " + std::to_string(GEMV_KS));
+                if (ks != GEMV_KS) {  // a reassociating row stands only on evidence every measured model accepted (Codex G191 r5 #2)
+                    const cj::Value& ev = r["evidence"];
+                    if (ev.kind != cj::Value::Obj || ev.obj.empty()) throw std::runtime_error("a KS 4 row without evidence");
+                    for (const auto& e : ev.obj) {
+                        // keyed by a model's blob_sha256: 64 lowercase hex digits (Codex G191 r6 #2)
+                        bool sha = e.first.size() == 64;
+                        for (char ch : e.first) sha = sha && ((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'));
+                        if (!sha) throw std::runtime_error("KS 4 evidence not keyed by a model's blob_sha256");
+                        if (e.second["ks4"].kind != cj::Value::Bool || !e.second["ks4"].b)
+                            throw std::runtime_error("a KS 4 row whose evidence does not all accept it");
+                    }
+                }
+                t[Row{r["gpu"].s(), r["cc"].i32(), r["sms"].i32(), r["bits"].i32(), r["n"].i32(), r["k"].i32(),
+                      r["group"].i32()}] = ks;
+            }
+        } catch (const std::exception& e) {
+            fprintf(stderr, "carthage: kernel table %s rejected (%s): GEMV_KS everywhere\n", path.c_str(), e.what());
+            t.clear();
+        }
+        return t;
+    }();
+    using Key = std::tuple<int, int, int, int>;
+    if (const int f = ktune_force_ks(bits, N, K, group)) return f;
+    int cc = 0, sms = 0;
+    std::string gpu;
+    if (!ktune_device(cc, sms, &gpu)) return GEMV_KS;
+    const auto it = table.find(Row{gpu, cc, sms, bits, N, K, group});
+    const int ks = it == table.end() ? GEMV_KS : it->second;
+    if (ks != GEMV_KS) {  // observable, once per shape (E69)
+        static std::mutex mu;
+        static std::set<Key> seen;
+        std::lock_guard<std::mutex> g(mu);
+        if (seen.insert(Key{bits, N, K, group}).second)
+            fprintf(stderr, "carthage: GEMV W%d %d x %d (group %d): KS %d from the kernel table\n", bits, N, K, group, ks);
+    }
+    return ks;
+}
+// the k-slices of the calling thread's last launch_qlinear (tests: the CPU reference sums the slices in that order)
+static thread_local int g_qlinear_last_ks = GEMV_KS;
+int qlinear_last_ks() { return g_qlinear_last_ks; }
 
 // HA1: exact one-row W4 head GEMV plus greedy argmax. qgemv2_body still writes every fp16 logit, so callers that
 // need sampling or diagnostics retain the ordinary full-logits contract. Once the body has completed, warp 0 reads
@@ -1004,9 +1179,21 @@ void launch_qlinear(int bits, const int32_t* a, const float* xs, const int32_t* 
 #define QGEMV2P(B, D) qgemv2_pf_kernel<B, D><<<grid, block, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, N, K, group)
 #define QGEMV2D(B) switch (gemv_pf_depth<B>(grid.x, sms)) { \
             case 1: QGEMV2P(B, 1); break; case 2: QGEMV2P(B, 2); break; case 3: QGEMV2P(B, 3); break; default: QGEMV2(B, 1, 1); }
-        if (nc == 1) {
+        g_qlinear_last_ks = GEMV_KS;
+        const int ks = nc == 1 && M == 1 ? gemv_table_ks(bits, N, K, group) : GEMV_KS;
+#define QGEMV2K(B) qgemv2_ks_kernel<B, 4><<<grid, dim3(32, 4), 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, N, K, group)
+#define QGEMV2PK(B, D) qgemv2_pf_ks_kernel<B, D, 4><<<grid, dim3(32, 4), 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, N, K, group)
+#define QGEMV2DK(B) switch (gemv_pf_depth_ks<B, 4>(grid.x)) { \
+            case 1: QGEMV2PK(B, 1); break; case 2: QGEMV2PK(B, 2); break; case 3: QGEMV2PK(B, 3); break; default: QGEMV2K(B); }
+        if (nc == 1 && M == 1 && ks == 4) {  // G191: the table's KS for this (GPU, shape)
+            g_qlinear_last_ks = 4;
+            if (bits == 4) { QGEMV2DK(4) } else { QGEMV2DK(8) }
+        } else if (nc == 1) {
             if (bits == 4) { if (M == 1) { QGEMV2D(4) } else QGEMV2(4, 2, 1); }
             else           { if (M == 1) { QGEMV2D(8) } else QGEMV2(8, 2, 1); }
+#undef QGEMV2K
+#undef QGEMV2PK
+#undef QGEMV2DK
 #undef QGEMV2P
 #undef QGEMV2D
         } else if (nc == 4) {  // only 4 < M <= 8 (see nc above): the MM=4 / NC=4 instantiations were unreachable and
