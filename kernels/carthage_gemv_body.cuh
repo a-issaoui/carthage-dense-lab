@@ -115,13 +115,22 @@ __device__ __forceinline__ void qgemv2_body(
     for (int i = 0; i < NC; ++i)
 #pragma unroll
         for (int m = 0; m < MM; ++m) acc[i][m] = 0.f;
+    // G191 step 2, canonical virtual slices: a block of KS < GEMV_KS warps keeps the GEMV_KS partials a GEMV_KS block
+    // would (warp w: the residues r = w, w + KS, ... < GEMV_KS; groups g = r, r + GEMV_KS, ... in increasing order) and
+    // the reduce adds the GEMV_KS partials in r order: every KS gives the GEMV_KS bytes (research/n5/plans/
+    // 2026-11-09_dynamic_selection.md). R == 1 (KS == GEMV_KS) is the unchanged code.
+    constexpr int VS = GEMV_KS, R = KS < VS ? VS / KS : 1;
+    static_assert(VS % KS == 0 && (R == 1 || (MM == 1 && NC == 1)), "virtual slices: KS divides GEMV_KS; one row, NC 1");
+    float accv[R];
+#pragma unroll
+    for (int j = 0; j < R; ++j) accv[j] = 0.f;
     // multi-row passes: each warp stages its group's activations (all rows) in shared memory once, instead of every
     // thread fetching them per row and chunk through the global / L1 path (Nsight: 8-row passes stalled ~60% of issue
     // cycles on those loads). Same values, same math, same order (staging moves data only; tested via the reference). Groups <= 128 (2 chunks of 64).
     // the staging buffers (main loop) and the reduce buffer (after it) share one shared-memory block
     constexpr bool STAGE = MM > 1;
     constexpr int SM_ACT = STAGE ? KS * MM * 8 * 16 : 16, SM_F = STAGE ? KS * MM * 2 * 4 : 4;
-    constexpr int SM_RED = KS * MM * 32 * NC * 4;
+    constexpr int SM_RED = (R > 1 ? VS : KS) * MM * 32 * NC * 4;
     constexpr int SM_BYTES = (SM_ACT + 2 * SM_F) > SM_RED ? (SM_ACT + 2 * SM_F) : SM_RED;
     __shared__ __align__(16) unsigned char smem[SM_BYTES];
     auto s_act = reinterpret_cast<int4 (*)[STAGE ? MM : 1][8]>(smem);                   // [warp][row][128 bytes]
@@ -139,7 +148,7 @@ __device__ __forceinline__ void qgemv2_body(
         constexpr int WPC = QCHUNK / K_PER_WORD;
         const int col = base < N ? base : N - 1;
         const int steps = ty < ngroups ? ((ngroups - 1 - ty) / KS + 1) * chunks_per_group : 0;
-        struct Step { uint32_t w[WPC]; int4 a[4]; float sc, of, xs, as; };
+        struct Step { uint32_t w[WPC]; int4 a[4]; float sc, of, xs, as; int j; };
         int lg = ty, lc = 0, ld = 0;  // the next step to load; past the last one, its addresses again (cache-hot)
         auto load = [&](Step& s) {
             const int w0 = lg * words_per_group + lc * WPC, ch = lg * chunks_per_group + lc;
@@ -152,6 +161,7 @@ __device__ __forceinline__ void qgemv2_body(
             for (int j = 0; j < 4; ++j) s.a[j] = ap[j];
             s.xs = xs[ch];
             s.as = (float)asum[ch];
+            s.j = R > 1 ? (lg % VS) / KS : 0;  // the virtual slice of this group (R == 1: unused)
             if (++ld < steps && ++lc == chunks_per_group) { lc = 0; lg += KS; }
         };
         auto use = [&](const Step& s) {
@@ -163,7 +173,14 @@ __device__ __forceinline__ void qgemv2_body(
             int isum = 0;
 #pragma unroll
             for (int j = 0; j < 16; ++j) isum = __dp4a(av[j], wq[j], isum);
-            acc[0][0] = __fmaf_rn(s.xs, __fmaf_rn(s.sc, (float)isum, __fmul_rn(s.of, s.as)), acc[0][0]);  // plain form
+            if constexpr (R == 1) {
+                acc[0][0] = __fmaf_rn(s.xs, __fmaf_rn(s.sc, (float)isum, __fmul_rn(s.of, s.as)), acc[0][0]);  // plain form
+            } else {
+                const float inner = __fmaf_rn(s.sc, (float)isum, __fmul_rn(s.of, s.as));
+#pragma unroll
+                for (int jj = 0; jj < R; ++jj)
+                    if (s.j == jj) accv[jj] = __fmaf_rn(s.xs, inner, accv[jj]);
+            }
         };
         // a ring of PFD + 1 step buffers: while a warp waits for step i, steps i + 1 .. i + PFD are in flight. The loads
         // are unconditional and the passes rounded up to whole rings (past the last step the loads repeat its cache-hot
@@ -255,7 +272,15 @@ __device__ __forceinline__ void qgemv2_body(
                         // contraction pinned explicitly (step 5.2b-3, gate run 3): left to the compiler, NC=1
                         // fused sc*isum and rounded of*as while NC=2 did the opposite, so offset (GPTQ) models
                         // differed by one rounding. This is the form every NC=2 instantiation compiled to.
-                            acc[i][m] = __fmaf_rn(xsv, __fmaf_rn(sc[i], (float)isum, __fmul_rn(of[i], as)), acc[i][m]);
+                            if constexpr (R == 1) {
+                                acc[i][m] = __fmaf_rn(xsv, __fmaf_rn(sc[i], (float)isum, __fmul_rn(of[i], as)), acc[i][m]);
+                            } else {
+                                const float inner = __fmaf_rn(sc[i], (float)isum, __fmul_rn(of[i], as));
+                                const int vj = (g % VS) / KS;
+#pragma unroll
+                                for (int jj = 0; jj < R; ++jj)
+                                    if (vj == jj) accv[jj] = __fmaf_rn(xsv, inner, accv[jj]);
+                            }
                         }
                     }
                 }
@@ -265,10 +290,15 @@ __device__ __forceinline__ void qgemv2_body(
     GP_MARK(c_loop);
     if (STAGE) __syncthreads();  // every warp is done with the staging buffers before they become the reduce buffer
     auto red = reinterpret_cast<float (*)[MM][32 * NC]>(smem);
+    if constexpr (R == 1) {
 #pragma unroll
-    for (int i = 0; i < NC; ++i)
+        for (int i = 0; i < NC; ++i)
 #pragma unroll
-        for (int m = 0; m < MM; ++m) red[ty][m][threadIdx.x + 32 * i] = acc[i][m];
+            for (int m = 0; m < MM; ++m) red[ty][m][threadIdx.x + 32 * i] = acc[i][m];
+    } else {
+#pragma unroll
+        for (int jj = 0; jj < R; ++jj) red[ty + KS * jj][0][threadIdx.x] = accv[jj];  // virtual slice r = ty + KS jj
+    }
     __syncthreads();
     GP_MARK(c_red);
     if (ty == 0) {
@@ -278,7 +308,7 @@ __device__ __forceinline__ void qgemv2_body(
             for (int m = 0; m < M; ++m) {
                 float v = 0.f;
 #pragma unroll
-                for (int t = 0; t < KS; ++t) v += red[t][m][threadIdx.x + 32 * i];
+                for (int t = 0; t < (R > 1 ? VS : KS); ++t) v += red[t][m][threadIdx.x + 32 * i];
                 if (bias) v += __half2float(bias[col]);
                 y[(size_t)m * N + col] = __float2half(v);
             }

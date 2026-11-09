@@ -91,3 +91,20 @@ Then KS 4 / 8 (and 2 / 1), NC and PF are all bit-identical -> the load-time auto
 no table and no token change. Split-K across blocks: the same idea (blocks own residues; an ordered final sum) - later.
 Tests: native/test_gemv_ref with KS forced to 4 must match the KS 8 reference order; tfscore hashes across FORCE_KS 4 /
 8, PF 0-3, NC must be equal (fx_probe.py); the KS 4 kernels' speed must keep G191's measured gains.
+
+## Virtual slices: measured (2026-11-09) [tier1 vslices]
+Bit-identity: native/test_gemv_ref 0 / 928 with KS 4 forced against the one GEMV_KS-order reference (HA1 0 / 30);
+tfscore hashes equal across default / KS 4 / KS 8 / KS 4 + PF 0 / table off on the 1.5B and the 0.6B; every non-KS kernel's
+SASS unchanged (341 functions). Speed kept: table on vs off 0.6B 0.9921, 1.5B 0.9943 (predicted 0.988-0.996 /
+0.990-0.997). Registers unchanged (W4 PF1 72). So every one-row GEMV choice (NC, PF depth, KS) is byte-identical.
+
+## Step 2b: the GEMV choice made at load (no table)
+At engine load, after the weights: for each distinct (bits, N, K, group, offsets) linear shape and row class M (1, and the
+verify / draft classes 2 / 4 / 8), time every feasible candidate - {NC 1 plain, NC 1 + PF 1-3, NC 2} x {KS 8, KS 4}
+(feasibility from the occupancy API) - on the model's real weights: one launch per layer instance of the shape (distinct
+matrices, so the L2 never holds them: decode-like DRAM streaming), the candidates interleaved, median of R rounds by CUDA
+events, before any graph capture. All candidates give the same bytes, so the timing noise can only cost speed, never a
+token. Cache: ~/.cache/carthage/gemv/<GPU UUID>-<driver>-<engine build>.json (atomic tmp + rename), read on later loads;
+the current rules are the fallback (no cache dir, a failed timing). native/ktune.json and tools/ktune.py are removed (the
+user: no hand-written tables). The choice per linear is exported in the launch plan; tests: the reference over every
+candidate (exists), a fake-timer unit test of the chooser, a cache round trip, a corrupt-cache fallback.

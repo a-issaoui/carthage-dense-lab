@@ -1,0 +1,5 @@
+{"name": "vslices-full",
+ "build": ["all"], "lint": true,
+ "tests": ["tests/test_gemv_nc_exact.py", "tests/test_ktune.py", "tests/test_ktune_native.py", "tests/test_dispatch_table.py",
+           "tests/test_dispatch_kernels.py", "tests/test_launch_plan.py", "tests/test_per_device_caches.py"],
+ "sanitize": {"model": "qwen2.5-1.5b-m0", "context": 128, "tokens": 2, "tools": ["memcheck", "racecheck"]}}

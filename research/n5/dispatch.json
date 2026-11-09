@@ -3582,13 +3582,13 @@
     "default": ""
    },
    "fallback": "linear.gemv2.pf",
-   "numerics": "reassociation",
+   "numerics": "byte_identical",
    "numerics_vs": "linear.gemv2.pf",
-   "numerics_evidence": "qgemv2_body sums the k-slices' partials in slice order t = 0..KS-1 with group g in slice g % KS: KS 4 regroups the same products (reassociation); native/test_gemv_ref.cu sums in the launch's KS order (qlinear_last_ks) and tests/test_gemv_nc_exact.py forces KS 4 on every eligible launch (CARTHAGE_KTUNE_FORCE_KS=4, with each PF depth)",
+   "numerics_evidence": "G191 step 2, canonical virtual slices (kernels/carthage_gemv_body.cuh, R > 1): a KS 4 block keeps the GEMV_KS partials of a GEMV_KS block (warp w owns residues w, w + KS; groups in increasing order) and the reduce sums them in residue order, so KS 4 gives the GEMV_KS bytes; native/test_gemv_ref (one GEMV_KS-order reference) 0 / 928 with KS 4 forced; tfscore hashes equal across default / KS 4 / KS 8 / KS 4 + PF 0 / table off on the 1.5B and 0.6B (research/n5/results/g191_fixed/); every non-KS kernel's SASS unchanged",
    "shipped": {
     "all": "native/ktune.json (NVIDIA GeForce GTX 1650, cc 7.5 / 14 SMs, tools/ktune.py run 2026-11-09, research/n5/results/g191_ks/ktune_run2.txt): KS 4 on W4 1024 x 2048 and 1024 x 3072 (the 0.6B's o and down) and 1536 x 8960 (the 1.5B's down); 20 other measured shapes stored as KS 8; every other GPU and shape runs GEMV_KS"
    },
-   "notes": "G188 / G191: N = 1536 on 14 SMs gives 48 column tiles > 42 PF slots at GEMV_KS (PF declined, the plain loop runs); KS 4 holds them in one PF wave (the toy: o -7%, down -5.6%) but loses on other shapes, and the panel's review rules out a timing at load for a numerics choice: hence committed, measured rows per (GPU, shape), never per model.",
+   "notes": "G188 / G191: N = 1536 on 14 SMs gives 48 column tiles > 42 PF slots at GEMV_KS (PF declined, the plain loop runs); KS 4 holds them in one PF wave (the toy: o -7%, down -5.6%) but loses on other shapes, and the panel's review rules out a timing at load for a numerics choice: hence committed, measured rows per (GPU, shape), never per model. Since the virtual slices (2026-11-09) the choice is byte-identical, so it can be made at load (step 2b).",
    "domain": "linear",
    "anchors": [
     {
