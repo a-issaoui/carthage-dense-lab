@@ -73,3 +73,21 @@ Questions:
   (comparable to today's fp32 summation: a numerics tier for gate #1, not free accuracy). If v2 still costs > 3% one-row
   or slows the 8-row verify materially: fixed point is dead; the load-time autotune is then restricted to the
   byte-identical choices (NC, PF depth) and KS comes from a deterministic rule.
+
+## Cost split and the verdict (2026-11-09) [measured; tier1 fixed-kill-m2 / -m3, vprof]
+Decode at 128 vs today (median of 5): int64 without the prologue 0.6B 1.0155 / 1.5B 1.0097 / 3B 1.0068; int32 by the
+magic add (constant exponent) 1.0176 / 1.0179 / 1.0102. The 1.5B's 8-row verify: today 9.555 ms, int64 11.759 (+23%),
+int32 10.753 (+12.5%). The prologue was most of v1's one-row cost (the quantiser could supply it), but the per-term
+conversion and the int accumulation cost the 8-row verify >= 12.5% even at best - the verify is the speculation track's
+multiplier (G195), so by the pre-set rule **fixed point is dead**.
+
+## The replacement: canonical virtual slices (no conversion, no extra traffic)
+The only GEMV choice that changes bits is KS (k-slices per block); NC and PF are byte-identical already
+(test_gemv_nc_exact). A block with KS < 8 can reproduce the KS = 8 arithmetic exactly: keep V = 8 virtual slices - warp
+w owns residues r = w, w + KS, ... (r < 8), one fp32 accumulator per residue, groups g = r, r + 8, r + 16, ... in
+increasing order (the KS 8 warp r's order), then the block sums red[0..7] in order (the KS 8 final sum). Cost: 8 / KS
+accumulators per (column, row) instead of 1 (KS 4: +1 register per column), no extra memory traffic, no conversions.
+Then KS 4 / 8 (and 2 / 1), NC and PF are all bit-identical -> the load-time autotune can choose every GEMV variant with
+no table and no token change. Split-K across blocks: the same idea (blocks own residues; an ordered final sum) - later.
+Tests: native/test_gemv_ref with KS forced to 4 must match the KS 8 reference order; tfscore hashes across FORCE_KS 4 /
+8, PF 0-3, NC must be equal (fx_probe.py); the KS 4 kernels' speed must keep G191's measured gains.
