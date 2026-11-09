@@ -140,3 +140,17 @@ def test_bounds_must_be_finite():  # Codex tier1 r1 #7
     s["ab"]["predict"] = {MODEL: [float("-inf"), 1.0]}
     with pytest.raises(tier1.SpecError):
         tier1.validate(s, check_files=False)
+
+
+def test_cpu_stages_split_from_gpu_stages():  # the build must run before the GPU lock (the Makefile refuses under it)
+    cpu, gpu = tier1.split(tier1.validate(spec(), check_files=False))
+    assert cpu["build"] and cpu["lint"] and not (cpu["tests"] or cpu["sanitize"] or cpu["ab"])
+    assert gpu["tests"] and gpu["sanitize"] and gpu["ab"] and not (gpu["build"] or gpu["lint"])
+
+
+def test_merge_keeps_stage_order_and_failure():
+    a = {"status": "pass", "stages": [{"stage": "build", "status": "pass"}]}
+    b = {"status": "fail", "stages": [{"stage": "tests", "status": "fail"}]}
+    m = tier1.merge_runs(a, b)
+    assert [s["stage"] for s in m["stages"]] == ["build", "tests"] and m["status"] == "fail"
+    assert tier1.merge_runs({"status": "pass", "stages": []}, {"status": "model_bug", "stages": []})["status"] == "model_bug"

@@ -34,13 +34,19 @@
 #include "carthage_carveout.cuh"  // CS2: decode kernels prefer the shared carveout
 #include "carthage_quant_chunk.cuh"  // the fused GEMV tails issue their chunks as NQ_ILV does (resnorm_tail_quant)
 
+// the active device's SM count, cached per CUDA device (G192: never the first device's for the whole process)
 static int checked_device_sms() {
+    static std::mutex mu;
+    static std::map<int, int> per_dev;
     int device = 0, sms = 0;
     cudaError_t e = cudaGetDevice(&device);
-    if (e == cudaSuccess) e = cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, device);
+    if (e != cudaSuccess) throw std::runtime_error(std::string("query CUDA device: ") + cudaGetErrorString(e));
+    std::lock_guard<std::mutex> g(mu);
+    if (const auto it = per_dev.find(device); it != per_dev.end()) return it->second;
+    e = cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, device);
     if (e != cudaSuccess || sms < 1)
         throw std::runtime_error(std::string("query CUDA SM count: ") + cudaGetErrorString(e));
-    return sms;
+    return per_dev[device] = sms;
 }
 
 // ---------------------------------------------------------------------------
@@ -499,9 +505,23 @@ static int gemv_pf_depth(int grid, int sms) {
     const int want = gemv_pf_env();
     if (!want) return 0;
     static const bool force = [] { const char* e = std::getenv("CARTHAGE_GEMV_PF_FORCE"); return e && !strcmp(e, "1"); }();
-    static const int plain = gemv_blocks_per_sm(qgemv2_kernel<BITS, 1, 1>);
-    static const int pf[3] = {gemv_blocks_per_sm(qgemv2_pf_kernel<BITS, 1>), gemv_blocks_per_sm(qgemv2_pf_kernel<BITS, 2>),
-                              gemv_blocks_per_sm(qgemv2_pf_kernel<BITS, 3>)};
+    struct Occ { int plain, pf[3]; };  // occupancies per CUDA device (G192: not the first device's)
+    static std::mutex omu;
+    static std::map<int, Occ> per_dev;
+    int dev = 0;
+    if (cudaGetDevice(&dev) != cudaSuccess) return 0;
+    Occ o;
+    {
+        std::lock_guard<std::mutex> g(omu);
+        auto it = per_dev.find(dev);
+        if (it == per_dev.end())
+            it = per_dev.emplace(dev, Occ{gemv_blocks_per_sm(qgemv2_kernel<BITS, 1, 1>),
+                                          {gemv_blocks_per_sm(qgemv2_pf_kernel<BITS, 1>),
+                                           gemv_blocks_per_sm(qgemv2_pf_kernel<BITS, 2>),
+                                           gemv_blocks_per_sm(qgemv2_pf_kernel<BITS, 3>)}}).first;
+        o = it->second;
+    }
+    const int plain = o.plain, *pf = o.pf;
     const int need = (grid + sms - 1) / sms, have = pf[want - 1];
     // A20: PF unless it runs the grid in more waves than the plain kernel (one wave: PF must fit the grid, the rule
     // before A20; several: the 3B's o / down at NC 1, 64 blocks at 3 vs 4 per SM, two waves either way: PF -6.1%)
@@ -948,7 +968,7 @@ bool launch_qlinear_resnorm_quant(int bits, const int32_t* a, const float* xs, c
                                   const __half* bias, __half* y, int M, int N, int K, int group, __half* x,
                                   const __half* nw, __half* h, int32_t* ao, float* xso, int32_t* aso,
                                   float eps, bool rot, int* ticket, cudaStream_t st) {
-    static const int sms = checked_device_sms();
+    const int sms = checked_device_sms();
     if (M != 1 || group <= 0 || K % group || group % QCHUNK || !nw || !ticket || gemv_variant() < 2) return false;
     if (bits != 4 || N != 1024 || (N + 63) / 64 >= 2 * sms) {  // ORF1-G: other hidden sizes / W8
         if ((bits != 4 && bits != 8) || N < QCHUNK || N % QCHUNK || N > 4096) return false;
@@ -1162,7 +1182,7 @@ void launch_qlinear(int bits, const int32_t* a, const float* xs, const int32_t* 
         // step 5.2b-3: a narrow matrix gives fewer than 2 blocks per SM at 64 columns per block (qwen3-0.6b K/V/O/down:
         // 16 blocks on 14 SMs, ~10 us latency-bound). 32 columns per block doubles the blocks with the same per-column
         // math and order (pinned contraction; tested via the reference: NC=1 once differed by one FMA rounding). SM count from the device, never a constant; CARTHAGE_GEMV_NC1=0 disables.
-        static const int sms = checked_device_sms();
+        const int sms = checked_device_sms();
         static const bool nc1_on = [] { const char* e = std::getenv("CARTHAGE_GEMV_NC1"); return !(e && !strcmp(e, "0")); }();
         if (nc1_on && nc == 2 && M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1;
         // A20: a one-row GEMV also takes NC 1 when the PF kernel is taken on the NC 1 grid (measured on the four dense
@@ -1248,7 +1268,7 @@ bool launch_qlinear_pair(int bits1, int bits2, const int32_t* a, const float* xs
     if (!on || bits1 != bits2 || K1 != K2 || group1 != group2 || (bits1 != 4 && bits1 != 8) || M > GEMV_MAXM || gemv_variant() < 2) return false;
     const int gv = gemv_variant(), bits = bits1, group = group1, K = K1, N = N1 + N2;
     int nc = (gv != 2 && M > 4 && M <= 8) ? 4 : 2;
-    static const int sms = checked_device_sms();
+    const int sms = checked_device_sms();
     static const bool nc1_on = [] { const char* e = std::getenv("CARTHAGE_GEMV_NC1"); return !(e && !strcmp(e, "0")); }();
     if (nc1_on && nc == 2 && M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1;
     const int cb = 32 * nc;
@@ -1342,7 +1362,7 @@ bool launch_qlinear_pair_silu_quant(int bits1, int bits2, const int32_t* a, cons
         return false;
     const int gv = gemv_variant(), bits = bits1, group = group1, K = K1, N = N1 + N2;
     int nc = (gv != 2 && M > 4 && M <= 8) ? 4 : 2;  // launch_qlinear_pair's rule (M == 1: 2, or 1 below)
-    static const int sms = checked_device_sms();
+    const int sms = checked_device_sms();
     static const bool nc1_on = [] { const char* e = std::getenv("CARTHAGE_GEMV_NC1"); return !(e && !strcmp(e, "0")); }();
     if (nc1_on && nc == 2 && M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1;
     if (nc != 1 && nc != 2) return false;
@@ -1395,7 +1415,7 @@ bool launch_qlinear_tri(int bits1, int bits2, int bits3, const int32_t* a, const
                         const uint32_t* qw3, const __half* sc3, const __half* of3, const __half* b3, __half* y3, int N3,
                         int M, int K1, int K2, int K3, int g1, int g2, int g3, cudaStream_t st) {
     static const bool on = [] { const char* e = std::getenv("CARTHAGE_TRI1"); return !(e && !strcmp(e, "0")); }();
-    static const int sms = checked_device_sms();
+    const int sms = checked_device_sms();
     static const bool nc1_on = [] { const char* e = std::getenv("CARTHAGE_GEMV_NC1"); return !(e && !strcmp(e, "0")); }();
     // only where the separate launches are exactly pair<4, MM 1, NC> and qgemv2<B3, 1, NC 1> (v: < 2 blocks per SM at
     // 64 columns); NC is launch_qlinear_pair's M == 1 rule on q + k (1 below 2 blocks per SM: G165). V's own launch
@@ -1549,7 +1569,7 @@ bool launch_qlinear_tri_rope(int bits1, int bits2, int bits3, const int32_t* a, 
                              const int64_t* slot, const int64_t* pos, __half* qo, void* kc, void* vc, __half* ksc,
                              __half* vsc, int H, int KVH, int D, int L, int kmode, int* cnt, cudaStream_t st) {
     static const bool on = [] { const char* e = std::getenv("CARTHAGE_TRI1"); return !(e && !strcmp(e, "0")); }();
-    static const int sms = checked_device_sms();
+    const int sms = checked_device_sms();
     if (!on || M != 1 || gemv_variant() != 2 || bits1 != 4 || bits2 != 4 || (bits3 != 4 && bits3 != 8) ||
         K1 != K2 || K1 != K3 || g1 != g2 || g1 != g3) return false;
     if ((N1 + N2 + 63) / 64 < 2 * sms || (N3 + 63) / 64 >= 2 * sms) return false;

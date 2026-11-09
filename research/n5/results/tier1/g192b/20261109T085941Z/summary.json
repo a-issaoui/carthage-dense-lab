@@ -1,0 +1,609 @@
+{
+ "name": "g192b",
+ "status": "pass",
+ "stages": [
+  {
+   "stage": "tests",
+   "commands": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_dispatch_table.py",
+      "tests/test_per_device_caches.py"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 1.23193359375,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_dispatch_table.py",
+      "tests/test_per_device_caches.py"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "........................................................................ [ 37%]\n........................................................................ [ 75%]\n..............................................                           [100%]\n190 passed in 11.88s\n"
+    }
+   ],
+   "load_after": 1.1796875
+  },
+  {
+   "stage": "sanitize",
+   "commands": [
+    {
+     "argv": [
+      "compute-sanitizer",
+      "--tool=memcheck",
+      "--error-exitcode=99",
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "2"
+     ],
+     "env": {}
+    }
+   ],
+   "exe_sha256": {
+    "build/carthage-native": "32dc6e276f2f7909c352bd264c0f677f9fcefa91c117223d34d6a1c3c15b2d3a"
+   },
+   "load_before": 1.1796875,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "compute-sanitizer",
+      "--tool=memcheck",
+      "--error-exitcode=99",
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "2"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "========= COMPUTE-SANITIZER\n{\"context\": 128, \"tokens\": 2, \"ms_per_token\": 650.440905}\n========= ERROR SUMMARY: 0 errors\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n"
+    }
+   ],
+   "load_after": 1.1513671875
+  },
+  {
+   "stage": "ab",
+   "commands": [
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    }
+   ],
+   "exe_sha256": {
+    "build/carthage-native": "32dc6e276f2f7909c352bd264c0f677f9fcefa91c117223d34d6a1c3c15b2d3a",
+    "build/ref-g192-native": "13b495f37cf60cfb675562448d34a39654c1cc248a61267b97da3077a489f7b1"
+   },
+   "load_before": 1.1513671875,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 2.807454}\ncarthage: GEMV W4 1024 x 2048 (group 64): KS 4 from the kernel table\ncarthage: GEMV W4 1024 x 3072 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 2.807454
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 2.806832}\ncarthage: GEMV W4 1024 x 2048 (group 64): KS 4 from the kernel table\ncarthage: GEMV W4 1024 x 3072 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 2.806832
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 2.808053}\ncarthage: GEMV W4 1024 x 2048 (group 64): KS 4 from the kernel table\ncarthage: GEMV W4 1024 x 3072 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 2.808053
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 2.806239}\ncarthage: GEMV W4 1024 x 2048 (group 64): KS 4 from the kernel table\ncarthage: GEMV W4 1024 x 3072 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 2.806239
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 2.809308}\ncarthage: GEMV W4 1024 x 2048 (group 64): KS 4 from the kernel table\ncarthage: GEMV W4 1024 x 3072 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 2.809308
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 2.811084}\ncarthage: GEMV W4 1024 x 2048 (group 64): KS 4 from the kernel table\ncarthage: GEMV W4 1024 x 3072 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 2.811084
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 2.805748}\ncarthage: GEMV W4 1024 x 2048 (group 64): KS 4 from the kernel table\ncarthage: GEMV W4 1024 x 3072 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 2.805748
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 2.806087}\ncarthage: GEMV W4 1024 x 2048 (group 64): KS 4 from the kernel table\ncarthage: GEMV W4 1024 x 3072 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 2.806087
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 2.806558}\ncarthage: GEMV W4 1024 x 2048 (group 64): KS 4 from the kernel table\ncarthage: GEMV W4 1024 x 3072 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 2.806558
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 2.806637}\ncarthage: GEMV W4 1024 x 2048 (group 64): KS 4 from the kernel table\ncarthage: GEMV W4 1024 x 3072 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 2.806637
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 5.737328}\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 5.737328
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 5.738305}\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 5.738305
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 5.737822}\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 5.737822
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 5.739538}\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 5.739538
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 5.738924}\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 5.738924
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 5.741378}\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 5.741378
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 5.736838}\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 5.736838
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 5.740450}\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 5.74045
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 5.740240}\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 5.74024
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 5.739421}\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 5.739421
+    }
+   ],
+   "models": {
+    "qwen3-0.6b-head-w4g256-prod-gptq": {
+     "a": [
+      2.807454,
+      2.806239,
+      2.809308,
+      2.806087,
+      2.806558
+     ],
+     "b": [
+      2.806832,
+      2.808053,
+      2.811084,
+      2.805748,
+      2.806637
+     ],
+     "median_a": 2.806558,
+     "median_b": 2.806832,
+     "ratio": 1.000097628483003,
+     "noise_ms": 0.0053360000000002294,
+     "verdict": "equal",
+     "in_prediction": true
+    },
+    "qwen2.5-1.5b-m0": {
+     "a": [
+      5.737328,
+      5.739538,
+      5.738924,
+      5.74045,
+      5.74024
+     ],
+     "b": [
+      5.738305,
+      5.737822,
+      5.741378,
+      5.736838,
+      5.739421
+     ],
+     "median_a": 5.739538,
+     "median_b": 5.738305,
+     "ratio": 0.9997851743467856,
+     "noise_ms": 0.004540000000000433,
+     "verdict": "equal",
+     "in_prediction": true
+    }
+   },
+   "load_after": 1.11767578125
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/g192b.json",
+  "spec_sha256": "de273e23f64a127e03e8ffcd3d21ebf2fcf4f51b49f856ab379e36154e968b37",
+  "head": "423c34ef2e9e4521b92a1a582efce3e5f94f6afc",
+  "dirty": true,
+  "untracked": 51,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 45, 300 MHz, 405 MHz, 0 %"
+ }
+}

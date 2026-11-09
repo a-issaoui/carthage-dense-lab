@@ -1,0 +1,333 @@
+{
+ "name": "g192",
+ "status": "fail",
+ "stages": [
+  {
+   "stage": "build",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "-j12"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 0.9775390625,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "-j12"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "engine_hdrs Makefile\n/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings -gencode arch=compute_75,code=sm_75 -shared -Xcompiler -fPIC,-fopenmp -o build/libcarthage_bpts.so native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu native/ops.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu kernels/carthage_decode_tiled.cu kernels/carthage_moe.cu kernels/carthage_mla.cu build/cpu_residual_pic.o -lgomp\n/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings -gencode arch=compute_75,code=sm_75 -shared -Xcompiler -fPIC,-fopenmp -o build/libcarthage_dense.so native/capi_dense.cpp native/capi_tokenizer.cpp native/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu \\\n\tkernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu kernels/carthage_decode_tiled.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_ne1.cu build/cpu_moe_pic.o -lgomp\n/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings -gencode arch=compute_75,code=sm_75 -Xcompiler -fopenmp -o build/carthage-bpts native/bpts_main.cpp native/engine_bpts.cu native/bpts.cu native/ops.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu kernels/carthage_decode_tiled.cu kernels/carthage_moe.cu kernels/carthage_mla.cu build/cpu_residual_pic.o -lgomp\npython3 tools/src_stamp.py commit build/libcarthage_bpts.so\npython3 tools/src_stamp.py commit build/carthage-bpts\npython3 tools/src_stamp.py commit build/libcarthage_dense.so\n"
+    }
+   ],
+   "load_after": 3.69775390625
+  },
+  {
+   "stage": "lint",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 3.69775390625,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "eck\nAll checks passed!\npyright --warnings\n0 errors, 0 warnings, 0 informations\nrm -f compile_commands.json\nbear --output compile_commands.json -- make -s lint-syntax\nprintf '%s\\n' kernels/carthage_cpu.cpp kernels/carthage_dp4a_ops.cpp kernels/carthage_qlinear_ops.cpp kernels/cpu_moe.cpp native/bpts_main.cpp native/capi_bpts.cpp native/capi_dense.cpp native/capi_tokenizer.cpp native/carthage_native.cpp native/chat_template_main.cpp native/cpu_residual.cpp native/server_main.cpp native/test_json.cpp native/test_sampling.cpp native/test_tokenizer.cpp native/tokenize_main.cpp tools/hwprofile/cpp_check.cpp | xargs -P 4 -n 1 clang-tidy -p . --quiet --extra-arg=-Wno-unknown-warning-option\ncppcheck --project=compile_commands.json --enable=warning,portability --inline-suppr -j4 --quiet --error-exitcode=1 -D__GNUC__=14 -D__x86_64__ --suppress=missingIncludeSystem '--suppress=*:/usr/local/cuda-13.2/*' '--suppress=*:/home/anarchy/.local/lib/python3.12/site-packages/torch/*' '--suppress=*:/usr/include/python3.12/*' '--suppress=*:/usr/include/*' --suppress=normalCheckLevelMaxBranches --suppress=dangerousTypeCast --suppress=invalidPointerCast\nfor t in build/asan/test_sampling build/asan/test_json build/asan/test_tokenizer; do ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $t > $t.log 2>&1 \\\n\t|| { cat $t.log; echo \"FAIL $t under ASan/UBSan\"; exit 1; }; echo \"ok $t under ASan/UBSan\"; done\nok build/asan/test_sampling under ASan/UBSan\nok build/asan/test_json under ASan/UBSan\nok build/asan/test_tokenizer under ASan/UBSan\n36713 warnings generated.\n29819 warnings generated.\n25626 warnings generated.\n27279 warnings generated.\n26902 warnings generated.\n59488 warnings generated.\n26735 warnings generated.\n30479 warnings generated.\n29436 warnings generated.\n14979 warnings generated.\n59995 warnings generated.\n19821 warnings generated.\n22979 warnings generated.\n18027 warnings generated.\n23076 warnings generated.\n59977 warnings generated.\n38483 warnings generated.\n"
+    }
+   ],
+   "load_after": 1.83154296875
+  },
+  {
+   "stage": "tests",
+   "commands": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_per_device_caches.py",
+      "tests/test_gemv_nc_exact.py",
+      "tests/test_ktune_native.py",
+      "tests/test_launch_plan.py",
+      "tests/test_dispatch_kernels.py",
+      "tests/test_dispatch_table.py"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 1.83154296875,
+   "status": "fail",
+   "log": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_per_device_caches.py",
+      "tests/test_gemv_nc_exact.py",
+      "tests/test_ktune_native.py",
+      "tests/test_launch_plan.py",
+      "tests/test_dispatch_kernels.py",
+      "tests/test_dispatch_table.py"
+     ],
+     "env": {},
+     "rc": 1,
+     "output": "........................................................................ [ 25%]\n........................................................................ [ 51%]\n........................................................................ [ 76%]\n................................................................F.       [100%]\n=================================== FAILURES ===================================\n___________________ test_line_references_name_what_is_there ____________________\n\n    def test_line_references_name_what_is_there():\n        bad = dispatch_refs.check(TABLE)\n>       assert not bad, bad + [\"fix: python3 tools/dispatch_refs.py --fix (moves each to its name's definition)\"]\nE       AssertionError: [\"rope.trw1.launcher: 'kernels/carthage_qlinear.cu:1543 launch_qlinear_tri_rope': launch_qlinear_tri_rope is not at li...rnels/carthage_qlinear.cu:1134 launch_quantize_per_token_rot': launch_quantize_per_token_rot is not at line 1134\", ...]\nE       assert not [\"rope.trw1.launcher: 'kernels/carthage_qlinear.cu:1543 launch_qlinear_tri_rope': launch_qlinear_tri_rope is not at li...rnels/carthage_qlinear.cu:1134 launch_quantize_per_token_rot': launch_quantize_per_token_rot is not at line 1134\", ...]\n\ntests/test_dispatch_table.py:116: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_dispatch_table.py::test_line_references_name_what_is_there\n1 failed, 281 passed in 337.93s (0:05:37)\n"
+    }
+   ],
+   "load_after": 1.4013671875
+  },
+  {
+   "stage": "sanitize",
+   "commands": [
+    {
+     "argv": [
+      "compute-sanitizer",
+      "--tool=memcheck",
+      "--error-exitcode=99",
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "2"
+     ],
+     "env": {}
+    }
+   ],
+   "status": "skipped"
+  },
+  {
+   "stage": "ab",
+   "commands": [
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    }
+   ],
+   "status": "skipped"
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/g192.json",
+  "spec_sha256": "f358a1a9b8081a44b5c31f81d2e5d73ceb87534dacd2d52a0b51b10ec143ab12",
+  "head": "423c34ef2e9e4521b92a1a582efce3e5f94f6afc",
+  "dirty": true,
+  "untracked": 44,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 44, 300 MHz, 405 MHz, 0 %"
+ }
+}
