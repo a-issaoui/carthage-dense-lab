@@ -846,7 +846,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         add(lm_head_);  // the sampling path's head GEMV (Codex 2b r1 #3)
         std::vector<GemvTuneShape> shapes;
         for (auto& kv : by) shapes.push_back(std::move(kv.second));
-        gemv_tune(shapes, qa_, qxs_, qasum_, st_);
+        gemv_tune(shapes, qa_, qxs_, qasum_, (int)R, st_);
     }
     cleanup.armed = false;
 }

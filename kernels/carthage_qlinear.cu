@@ -456,6 +456,17 @@ __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_kernel(
     qgemv2_body<BITS, MM, NC, FULL>(a, xs, asum, qw, scales, offsets, bias, y, M, N, K, group, blockIdx.x);
 }
 
+// N5 G202: the clamped partial band (rows past M compute on the last real row, never stored): a distinct symbol, so every
+// existing GEMV keeps its name and SASS; byte-identical to qgemv2_kernel<BITS, MM, NC> for the real rows
+template <int BITS, int MM, int NC>
+__global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_clamp_kernel(
+    const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
+    const uint32_t* __restrict__ qw, const __half* __restrict__ scales, const __half* __restrict__ offsets,
+    const __half* __restrict__ bias, __half* __restrict__ y, int M, int N, int K, int group) {
+    qgemv2_body<BITS, MM, NC, false, GEMV_KS, 0, Packed<BITS>, true>(a, xs, asum, qw, scales, offsets, bias, y, M, N, K, group,
+                                                                   blockIdx.x);
+}
+
 // G164: qgemv2_kernel<BITS, 1, 1> with the PF loop; a distinct symbol, so every existing GEMV keeps its name and SASS
 template <int BITS, int PFD>
 __global__ void __launch_bounds__(32 * GEMV_KS) qgemv2_pf_kernel(
@@ -626,17 +637,17 @@ enum GemvCand { GC_RULE = 0, GC_NC2, GC_NC1, GC_NC1_PF1, GC_NC1_PF2, GC_NC1_PF3,
                 GC_KS4_PF3, GC_N };
 static const char* const kGemvCandName[GC_N] = {"rule", "nc2", "nc1", "nc1_pf1", "nc1_pf2", "nc1_pf3", "ks4", "ks4_pf1",
                                                 "ks4_pf2", "ks4_pf3"};
-using GemvShapeKey = std::tuple<int, int, int, int, int>;  // device, bits, N, K, group
+using GemvShapeKey = std::tuple<int, int, int, int, int, int>;  // device, bits, N, K, group, band (0: one row, 8: 5-7 rows)
 static std::mutex g_gemv_choice_mu;
 static std::map<GemvShapeKey, int> g_gemv_choice;
 static thread_local bool g_gemv_rule_only = false;  // the tuner times the rules' own launch (the incumbent)
 
-static int gemv_choice_get(int bits, int N, int K, int group) {
+static int gemv_choice_get(int bits, int N, int K, int group, int band = 0) {
     if (g_gemv_rule_only) return GC_RULE;
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) return GC_RULE;
     std::lock_guard<std::mutex> g(g_gemv_choice_mu);
-    const auto it = g_gemv_choice.find(GemvShapeKey{dev, bits, N, K, group});
+    const auto it = g_gemv_choice.find(GemvShapeKey{dev, bits, N, K, group, band});
     return it == g_gemv_choice.end() ? GC_RULE : it->second;
 }
 
@@ -662,6 +673,41 @@ static bool launch_gemv_cand(int c, int bits, const int32_t* a, const float* xs,
     if (bits == 4) { GC_ONE(4) } else { GC_ONE(8) }
 #undef GC_ONE
     return true;
+}
+
+// N5 G202: the 5-7-row band's candidates, byte-identical for the real rows: the rules' guarded MM-8 NC-2 launch, the clamped
+// form (qgemv2_clamp_kernel) and NC 4; CARTHAGE_GEMV_M8=rule|clamp|nc4 forces one (tests, A/B)
+enum GemvM8Cand { G8_RULE = 0, G8_CLAMP, G8_NC4, G8_N };
+static const char* const kGemvM8Name[G8_N] = {"rule", "clamp", "nc4"};
+static int gemv_m8_force() {
+    static const int f = [] {
+        const char* e = std::getenv("CARTHAGE_GEMV_M8");
+        if (!e || !*e) return -1;
+        for (int c = 0; c < G8_N; ++c)
+            if (!strcmp(e, kGemvM8Name[c])) return c;
+        fprintf(stderr, "carthage: CARTHAGE_GEMV_M8=\"%s\" is not rule, clamp or nc4: ignored\n", e);
+        return -1;
+    }();
+    return f;
+}
+static bool launch_gemv_m8(int c, int bits, const int32_t* a, const float* xs, const int32_t* asum, const uint32_t* qw,
+                           const __half* scales, const __half* offsets, const __half* bias, __half* y, int M, int N, int K,
+                           int group, cudaStream_t st) {
+    if ((bits != 4 && bits != 8) || M <= 4 || M >= 8) return false;
+    const dim3 b8(32, GEMV_KS);
+    if (c == G8_CLAMP) {
+        const dim3 g((N + 63) / 64);
+        if (bits == 4) qgemv2_clamp_kernel<4, 8, 2><<<g, b8, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, M, N, K, group);
+        else           qgemv2_clamp_kernel<8, 8, 2><<<g, b8, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, M, N, K, group);
+        return true;
+    }
+    if (c == G8_NC4) {
+        const dim3 g((N + 127) / 128);
+        if (bits == 4) qgemv2_kernel<4, 8, 4><<<g, b8, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, M, N, K, group);
+        else           qgemv2_kernel<8, 8, 4><<<g, b8, 0, st>>>(a, xs, asum, qw, scales, offsets, bias, y, M, N, K, group);
+        return true;
+    }
+    return false;
 }
 
 // the cache file: per GPU (UUID), driver and engine build (the file holding this code: its path, size and mtime)
@@ -695,7 +741,7 @@ static std::string gemv_cache_path() {
     return dir + name;
 }
 
-void gemv_tune(const std::vector<GemvTuneShape>& shapes, const int32_t* a, const float* xs, const int32_t* asum,
+void gemv_tune(const std::vector<GemvTuneShape>& shapes, int32_t* a, float* xs, int32_t* asum, int max_rows,
                cudaStream_t st) {
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) return;
@@ -708,7 +754,7 @@ void gemv_tune(const std::vector<GemvTuneShape>& shapes, const int32_t* a, const
     if (const char* e = std::getenv("CARTHAGE_KTUNE_FORCE_KS"); e && *e) return;  // tests force the rules (r1 #2)
     if (shapes.empty()) return;
     const std::string path = gemv_cache_path();
-    std::map<std::tuple<int, int, int, int>, std::pair<int, double>> cached;  // bits, N, K, group -> (cand, us)
+    std::map<std::tuple<int, int, int, int, int>, std::pair<int, double>> cached;  // bits, N, K, group, band -> (cand, us)
     if (!path.empty()) {
         std::ifstream f(path);
         std::stringstream ss;
@@ -716,11 +762,11 @@ void gemv_tune(const std::vector<GemvTuneShape>& shapes, const int32_t* a, const
         try {
             if (f) {
                 const cj::Value v = cj::parse(ss.str());
-                if (v["version"].i32() == 1)
+                if (v["version"].i32() == 2)  // version 1 (no band, G191 2b) is ignored: re-tuned
                     for (const cj::Value& r : v["entries"].arr) {
-                        const int c = r["cand"].i32();
-                        if (c >= GC_RULE && c < GC_N)
-                            cached[{r["bits"].i32(), r["n"].i32(), r["k"].i32(), r["group"].i32()}] = {c, r["us"].d()};
+                        const int c = r["cand"].i32(), band = r["band"].i32();
+                        if ((band == 0 && c >= GC_RULE && c < GC_N) || (band == 8 && c >= G8_RULE && c < G8_N))
+                            cached[{r["bits"].i32(), r["n"].i32(), r["k"].i32(), r["group"].i32(), band}] = {c, r["us"].d()};
                     }
             }
         } catch (const std::exception& ex) {  // a corrupt cache is ignored and rewritten, never trusted
@@ -728,12 +774,13 @@ void gemv_tune(const std::vector<GemvTuneShape>& shapes, const int32_t* a, const
             cached.clear();
         }
     }
-    int maxn = 0;
-    for (const auto& s : shapes) maxn = std::max(maxn, s.n);
+    int maxn = 0, maxk = 0;
+    for (const auto& s : shapes) maxn = std::max(maxn, s.n), maxk = std::max(maxk, s.k);
+    const bool band8 = max_rows >= 7;  // the 5-7-row band (G202): only where passes of 5-7 rows can run (Codex #1)
     __half* y = nullptr;
     bool dirty = false;
     cudaEvent_t e0 = nullptr, e1 = nullptr;
-    if (cudaMalloc(&y, (size_t)maxn * sizeof(__half)) != cudaSuccess || cudaEventCreate(&e0) != cudaSuccess ||
+    if (cudaMalloc(&y, (size_t)maxn * (band8 ? 7 : 1) * sizeof(__half)) != cudaSuccess || cudaEventCreate(&e0) != cudaSuccess ||
         cudaEventCreate(&e1) != cudaSuccess) {
         cudaGetLastError();
         if (e0) cudaEventDestroy(e0);
@@ -741,7 +788,7 @@ void gemv_tune(const std::vector<GemvTuneShape>& shapes, const int32_t* a, const
         return;
     }
     for (const auto& s : shapes) {
-        const auto key = std::make_tuple(s.bits, s.n, s.k, s.group);
+        const auto key = std::make_tuple(s.bits, s.n, s.k, s.group, 0);
         int best = GC_RULE;
         double best_us = 0;
         const char* how = "cached";
@@ -806,22 +853,109 @@ void gemv_tune(const std::vector<GemvTuneShape>& shapes, const int32_t* a, const
         }
         {
             std::lock_guard<std::mutex> g(g_gemv_choice_mu);
-            g_gemv_choice[GemvShapeKey{dev, s.bits, s.n, s.k, s.group}] = best;
+            g_gemv_choice[GemvShapeKey{dev, s.bits, s.n, s.k, s.group, 0}] = best;
         }
         fprintf(stderr, "carthage: GEMV W%d %d x %d (group %d): %s %.2f us (%s)\n", s.bits, s.n, s.k, s.group,
                 kGemvCandName[best], best_us, how);
+    }
+    // N5 G202: the 5-7-row band. Each candidate is timed at M = 5, 6 and 7 on zeroed activations (finite, representative
+    // of nothing in particular but the same for every candidate); it replaces the rules' launch only when it beats it at
+    // EVERY row count by more than twice the larger range (Codex G202 plan #6), the smallest summed median kept.
+    if (band8 && cudaMemsetAsync(a, 0, (size_t)7 * maxk, st) == cudaSuccess &&
+        cudaMemsetAsync(xs, 0, (size_t)7 * (maxk / 64) * sizeof(float), st) == cudaSuccess &&
+        cudaMemsetAsync(asum, 0, (size_t)7 * (maxk / 64) * sizeof(int32_t), st) == cudaSuccess) {
+        for (const auto& s : shapes) {
+            const auto key = std::make_tuple(s.bits, s.n, s.k, s.group, 8);
+            int best = G8_RULE;
+            double best_us = 0;
+            const char* how = "cached";
+            if (const auto it = cached.find(key); it != cached.end()) {
+                best = it->second.first;
+                best_us = it->second.second;
+            } else {
+                constexpr int ROUNDS = 7;
+                std::vector<float> t[G8_N][3];
+                bool ok = true;
+                auto pass = [&](int c, int M) {
+                    for (const auto& in : s.inst) {
+                        if (c == G8_RULE) {
+                            g_gemv_rule_only = true;
+                            launch_qlinear(s.bits, a, xs, asum, in.qw, in.scales, in.offsets, in.bias, y, M, s.n, s.k, s.group, st);
+                            g_gemv_rule_only = false;
+                        } else {
+                            launch_gemv_m8(c, s.bits, a, xs, asum, in.qw, in.scales, in.offsets, in.bias, y, M, s.n, s.k, s.group, st);
+                        }
+                    }
+                };
+                for (int c = 0; c < G8_N; ++c) pass(c, 6);
+                ok = cudaStreamSynchronize(st) == cudaSuccess && cudaGetLastError() == cudaSuccess;
+                for (int r = 0; ok && r < ROUNDS; ++r)
+                    for (int mi = 0; ok && mi < 3; ++mi)
+                        for (int i = 0; ok && i < G8_N; ++i) {
+                            const int c = (i + r) % G8_N;
+                            float ms = 0;
+                            ok = cudaEventRecord(e0, st) == cudaSuccess;
+                            pass(c, 5 + mi);
+                            ok = ok && cudaEventRecord(e1, st) == cudaSuccess && cudaEventSynchronize(e1) == cudaSuccess &&
+                                 cudaEventElapsedTime(&ms, e0, e1) == cudaSuccess && cudaGetLastError() == cudaSuccess;
+                            t[c][mi].push_back(ms * 1000.f / (float)s.inst.size());
+                        }
+                if (ok) {
+                    auto stat = [&](int c, int mi, double& med, double& range) {
+                        std::vector<float> v = t[c][mi];
+                        std::sort(v.begin(), v.end());
+                        med = v[v.size() / 2];
+                        range = v.back() - v.front();
+                    };
+                    double rule_sum = 0;
+                    for (int mi = 0; mi < 3; ++mi) {
+                        double med = 0, rng = 0;
+                        stat(G8_RULE, mi, med, rng);
+                        rule_sum += med;
+                    }
+                    best_us = rule_sum / 3;
+                    for (int c = G8_RULE + 1; c < G8_N; ++c) {
+                        bool wins = true;
+                        double sum = 0;
+                        for (int mi = 0; mi < 3; ++mi) {
+                            double rm = 0, rr = 0, med = 0, rng = 0;
+                            stat(G8_RULE, mi, rm, rr);
+                            stat(c, mi, med, rng);
+                            wins = wins && rm - med > 2 * std::max(rr, rng);
+                            sum += med;
+                        }
+                        if (wins && sum / 3 < best_us) { best = c; best_us = sum / 3; }
+                    }
+                    cached[key] = {best, best_us};
+                    dirty = true;
+                    how = "timed";
+                } else {
+                    cudaGetLastError();
+                    best = G8_RULE;
+                    how = "timing failed: the rules decide";
+                }
+            }
+            {
+                std::lock_guard<std::mutex> g(g_gemv_choice_mu);
+                g_gemv_choice[GemvShapeKey{dev, s.bits, s.n, s.k, s.group, 8}] = best;
+            }
+            fprintf(stderr, "carthage: GEMV W%d %d x %d (group %d), 5-7 rows: %s %.2f us (%s)\n", s.bits, s.n, s.k, s.group,
+                    kGemvM8Name[best], best_us, how);
+        }
+    } else if (band8) {
+        cudaGetLastError();
     }
     cudaEventDestroy(e0);
     cudaEventDestroy(e1);
     cudaFree(y);
     if (dirty && !path.empty()) {  // atomic: a reader never sees a partial file; failure only costs a re-tune
-        std::string body = "{\"version\": 1, \"entries\": [";
+        std::string body = "{\"version\": 2, \"entries\": [";
         bool first = true;
         for (const auto& [k, v] : cached) {
             char line[200];
-            snprintf(line, sizeof line, "%s{\"bits\": %d, \"n\": %d, \"k\": %d, \"group\": %d, \"cand\": %d, \"name\": \"%s\", \"us\": %.4f}",
-                     first ? "" : ", ", std::get<0>(k), std::get<1>(k), std::get<2>(k), std::get<3>(k), v.first,
-                     kGemvCandName[v.first], v.second);
+            snprintf(line, sizeof line, "%s{\"bits\": %d, \"n\": %d, \"k\": %d, \"group\": %d, \"band\": %d, \"cand\": %d, \"name\": \"%s\", \"us\": %.4f}",
+                     first ? "" : ", ", std::get<0>(k), std::get<1>(k), std::get<2>(k), std::get<3>(k), std::get<4>(k), v.first,
+                     std::get<4>(k) == 8 ? kGemvM8Name[v.first] : kGemvCandName[v.first], v.second);
             body += line;
             first = false;
         }
@@ -1331,6 +1465,11 @@ void launch_qlinear(int bits, const int32_t* a, const float* xs, const int32_t* 
     if (M == 1 && gv >= 2 && !ktune_force_ks(bits, N, K, group)) {
         const int c = gemv_choice_get(bits, N, K, group);
         if (c != GC_RULE && launch_gemv_cand(c, bits, a, xs, asum, qw, scales, offsets, bias, y, N, K, group, st)) return;
+    }
+    if (M > 4 && M < 8 && gv >= 2) {  // N5 G202: the 5-7-row band chosen at load (or forced), else the rules below
+        const int f = g_gemv_rule_only ? -1 : gemv_m8_force();  // the tuner times the rules' own launch unforced
+        const int c = f >= 0 ? f : gemv_choice_get(bits, N, K, group, 8);
+        if (c != G8_RULE && launch_gemv_m8(c, bits, a, xs, asum, qw, scales, offsets, bias, y, M, N, K, group, st)) return;
     }
     if (M <= GEMV_MAXM && gv >= 2) {
         // NC = 2 by default; CARTHAGE_GEMV=4: 4 columns per thread for multi-row passes (M > 2)

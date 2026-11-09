@@ -176,3 +176,19 @@ alone, from the sweep]: the 14/2 shape at 32k 0.354x of today (no shipped model:
 (the 0.5B / 3B / FP16 0.6B change P) - NLL / long-context rows in gate #1. Timed decode A/B (tier1): 0.5B / 1.5B / 3B at
 2k / 8k / 32k. Coefficients are this GPU's calibration (tools/dt1_rule.py fits them from a sweep; another GPU is re-swept
 and re-fitted, an H row).
+
+## Step 2(c) / G202: the 5-8-row GEMV band chosen at load (2026-11-09) - design for review
+Measured (research/n5/results/g202_mrows, test_gemv_ref bench, interleaved): the partial MM-8 template (5-7 rows) costs up
+to 36% more than the full 8-row launch; a clamped form (row slots past M compute on a copy of the last real row, only the
+store guarded) is byte_identical (0 / 312 output hashes) and faster on the 1.5B / 0.6B shapes (0.84-0.95) but slower on
+N 2048 (1.14-1.34); NC 4 wins only at 5-6 rows on wide N (0.81-0.90). Neither is a rule, all three are byte_identical -> the
+G191 2b protocol applies. Change: (1) gemv body template flag CLAMP (default false: every existing instantiation keeps its
+SASS) and a distinct qgemv2_clamp_kernel<BITS, 8, 2>; (2) gemv_tune gains a band key: band 8 (4 < M < 8) times
+{rule (guarded NC 2), clamp, NC 4} at M = 6 on the engine's own activation buffers (qa_ etc. hold R x Kmax; skipped when
+R < 8) with a 6-row output buffer, the same incumbent + 2 x range protocol, cached (cache version 2 with an "m" field;
+version 1 files ignored, re-tuned); (3) launch_qlinear looks up the band-8 choice for 4 < M < 8; (4) a force switch
+CARTHAGE_GEMV_M8=rule|clamp|nc4 for tests. Tests first: test_gemv_ref (the reference at M 5-7 under each forced form, the
+bench hash equal across forms), test_gemv_nc_exact (whole-model hashes equal across the three forms), test_tier1-style
+tune unit (version-1 cache ignored). Prediction [calc, from the probe]: 1.5B verify GEMVs at 5-7 rows -8 to -14%, 3B
+unchanged, 0.6B -5 to -12%; plain decode unchanged (M = 1). Tier: byte_identical. A/B: a lookup-speculation stream on the
+1.5B (verify-heavy) old vs new, plus decodeprof equal.
