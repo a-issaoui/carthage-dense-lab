@@ -1,12 +1,13 @@
 {
- "_doc": "N5 H28: the timed decode captures carthage_cost fits and validates on, each with the environment that reproduces its launch path (queue 39 predates G164 / G165: CARTHAGE_GEMV_PF=0 CARTHAGE_TRI1_NC1=0) and its plan's row count and context class (long: one row at a position >= O19_MIN_POS = 1,024, native/engine.h). PREFIX = profiles/<capture>; its plan is PREFIX.plan.json (tools/carthage_cost/plans.py writes them). gpu: the device the capture ran on, from its nsys sqlite's TARGET_INFO_GPU (name, smCount, compute capability): the cost terms take the capture's SM count, never the current machine's.",
+ "_doc": "N5 H28: the timed decode captures carthage_cost fits and validates on, each with the environment that reproduces its launch path (queue 39 predates G164 / G165: CARTHAGE_GEMV_PF=0 CARTHAGE_TRI1_NC1=0; every capture predates G191's kernel table: CARTHAGE_KTUNE=off) and its plan's row count and context class (long: one row at a position >= O19_MIN_POS = 1,024, native/engine.h). PREFIX = profiles/<capture>; its plan is PREFIX.plan.json (tools/carthage_cost/plans.py writes them). gpu: the device the capture ran on, from its nsys sqlite's TARGET_INFO_GPU (name, smCount, compute capability): the cost terms take the capture's SM count, never the current machine's.",
  "captures": [
   {
    "capture": "q39/0.5b_def_128",
    "model": "qwen2.5-0.5b-rtn-w4g64",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 128,
@@ -22,7 +23,8 @@
    "model": "qwen2.5-0.5b-rtn-w4g64",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 1024,
@@ -38,7 +40,8 @@
    "model": "qwen2.5-0.5b-rtn-w4g64",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 4096,
@@ -54,7 +57,8 @@
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 128,
@@ -70,7 +74,8 @@
    "model": "qwen3-0.6b-gptq-had",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 128,
@@ -86,7 +91,8 @@
    "model": "qwen3-0.6b-w8g128-had",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 128,
@@ -102,7 +108,8 @@
    "model": "qwen2.5-1.5b-m0",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 128,
@@ -118,7 +125,8 @@
    "model": "qwen2.5-1.5b-m0",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 1024,
@@ -134,7 +142,8 @@
    "model": "qwen2.5-1.5b-m0",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 4096,
@@ -150,7 +159,8 @@
    "model": "qwen2.5-1.5b-m0h8",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 128,
@@ -166,7 +176,8 @@
    "model": "qwen2.5-1.5b-w4g64-v8-vdown-head8",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 128,
@@ -182,7 +193,8 @@
    "model": "qwen2.5-3b-m0",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 128,
@@ -198,7 +210,8 @@
    "model": "qwen2.5-3b-m0",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 1024,
@@ -214,7 +227,8 @@
    "model": "qwen2.5-3b-m0",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 4096,
@@ -229,7 +243,8 @@
    "capture": "q42a/0.5b_d0_128",
    "model": "qwen2.5-0.5b-rtn-w4g64",
    "env": {
-    "CARTHAGE_GEMV_PF": "0"
+    "CARTHAGE_GEMV_PF": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 128,
@@ -243,7 +258,9 @@
   {
    "capture": "q42a/0.5b_d1_128",
    "model": "qwen2.5-0.5b-rtn-w4g64",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 128,
    "long": false,
@@ -257,7 +274,8 @@
    "capture": "q42a/0.5b_d2_128",
    "model": "qwen2.5-0.5b-rtn-w4g64",
    "env": {
-    "CARTHAGE_GEMV_PF": "2"
+    "CARTHAGE_GEMV_PF": "2",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 128,
@@ -272,7 +290,8 @@
    "capture": "q42a/0.5b_d3_128",
    "model": "qwen2.5-0.5b-rtn-w4g64",
    "env": {
-    "CARTHAGE_GEMV_PF": "3"
+    "CARTHAGE_GEMV_PF": "3",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 128,
@@ -288,7 +307,8 @@
    "model": "qwen2.5-0.5b-rtn-w4g64",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 128,
@@ -304,7 +324,8 @@
    "model": "qwen2.5-0.5b-rtn-w4g64",
    "env": {
     "CARTHAGE_GEMV_PF": "2",
-    "CARTHAGE_TRI1_NC1": "0"
+    "CARTHAGE_TRI1_NC1": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 128,
@@ -318,7 +339,9 @@
   {
    "capture": "q43/0.5b_r2",
    "model": "qwen2.5-0.5b-rtn-w4g64",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 2,
    "context": 128,
    "long": false,
@@ -331,7 +354,9 @@
   {
    "capture": "q43/0.5b_r4",
    "model": "qwen2.5-0.5b-rtn-w4g64",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 4,
    "context": 128,
    "long": false,
@@ -344,7 +369,9 @@
   {
    "capture": "q43/0.5b_r8",
    "model": "qwen2.5-0.5b-rtn-w4g64",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 8,
    "context": 128,
    "long": false,
@@ -357,7 +384,9 @@
   {
    "capture": "q43/0.5b_r16",
    "model": "qwen2.5-0.5b-rtn-w4g64",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 16,
    "context": 128,
    "long": false,
@@ -370,7 +399,9 @@
   {
    "capture": "q43/0.6b_r2",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 2,
    "context": 128,
    "long": false,
@@ -383,7 +414,9 @@
   {
    "capture": "q43/0.6b_r4",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 4,
    "context": 128,
    "long": false,
@@ -396,7 +429,9 @@
   {
    "capture": "q43/0.6b_r8",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 8,
    "context": 128,
    "long": false,
@@ -409,7 +444,9 @@
   {
    "capture": "q43/0.6b_r16",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 16,
    "context": 128,
    "long": false,
@@ -422,7 +459,9 @@
   {
    "capture": "q43/1.5b_r2",
    "model": "qwen2.5-1.5b-m0",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 2,
    "context": 128,
    "long": false,
@@ -435,7 +474,9 @@
   {
    "capture": "q43/1.5b_r8",
    "model": "qwen2.5-1.5b-m0",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 8,
    "context": 128,
    "long": false,
@@ -448,7 +489,9 @@
   {
    "capture": "q43/1.5b_r16",
    "model": "qwen2.5-1.5b-m0",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 16,
    "context": 128,
    "long": false,
@@ -461,7 +504,9 @@
   {
    "capture": "q43/3b_r2",
    "model": "qwen2.5-3b-m0",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 2,
    "context": 128,
    "long": false,
@@ -474,7 +519,9 @@
   {
    "capture": "q43/3b_r4",
    "model": "qwen2.5-3b-m0",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 4,
    "context": 128,
    "long": false,
@@ -487,7 +534,9 @@
   {
    "capture": "q43/3b_r8",
    "model": "qwen2.5-3b-m0",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 8,
    "context": 128,
    "long": false,
@@ -500,7 +549,9 @@
   {
    "capture": "q43/3b_r16",
    "model": "qwen2.5-3b-m0",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 16,
    "context": 128,
    "long": false,
@@ -513,7 +564,9 @@
   {
    "capture": "q46/0.5b_def_128",
    "model": "qwen2.5-0.5b-rtn-w4g64",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 128,
    "long": false,
@@ -526,7 +579,9 @@
   {
    "capture": "q46/0.5b_def_512",
    "model": "qwen2.5-0.5b-rtn-w4g64",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 512,
    "long": false,
@@ -539,7 +594,9 @@
   {
    "capture": "q46/0.5b_def_896",
    "model": "qwen2.5-0.5b-rtn-w4g64",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 896,
    "long": false,
@@ -552,7 +609,9 @@
   {
    "capture": "q46/0.5b_def_1024",
    "model": "qwen2.5-0.5b-rtn-w4g64",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 1024,
    "long": true,
@@ -565,7 +624,9 @@
   {
    "capture": "q46/0.5b_def_2048",
    "model": "qwen2.5-0.5b-rtn-w4g64",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 2048,
    "long": true,
@@ -578,7 +639,9 @@
   {
    "capture": "q46/0.5b_def_4096",
    "model": "qwen2.5-0.5b-rtn-w4g64",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 4096,
    "long": true,
@@ -591,7 +654,9 @@
   {
    "capture": "q46/0.6b_def_128",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 128,
    "long": false,
@@ -604,7 +669,9 @@
   {
    "capture": "q46/0.6b_def_512",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 512,
    "long": false,
@@ -617,7 +684,9 @@
   {
    "capture": "q46/0.6b_def_896",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 896,
    "long": false,
@@ -630,7 +699,9 @@
   {
    "capture": "q46/0.6b_def_1024",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 1024,
    "long": true,
@@ -643,7 +714,9 @@
   {
    "capture": "q46/0.6b_def_2048",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 2048,
    "long": true,
@@ -656,7 +729,9 @@
   {
    "capture": "q46/0.6b_def_4096",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 4096,
    "long": true,
@@ -669,7 +744,9 @@
   {
    "capture": "q46/1.5b_def_128",
    "model": "qwen2.5-1.5b-m0",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 128,
    "long": false,
@@ -682,7 +759,9 @@
   {
    "capture": "q46/1.5b_def_512",
    "model": "qwen2.5-1.5b-m0",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 512,
    "long": false,
@@ -695,7 +774,9 @@
   {
    "capture": "q46/1.5b_def_896",
    "model": "qwen2.5-1.5b-m0",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 896,
    "long": false,
@@ -708,7 +789,9 @@
   {
    "capture": "q46/1.5b_def_1024",
    "model": "qwen2.5-1.5b-m0",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 1024,
    "long": true,
@@ -721,7 +804,9 @@
   {
    "capture": "q46/1.5b_def_2048",
    "model": "qwen2.5-1.5b-m0",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 2048,
    "long": true,
@@ -734,7 +819,9 @@
   {
    "capture": "q46/1.5b_def_4096",
    "model": "qwen2.5-1.5b-m0",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 4096,
    "long": true,
@@ -748,7 +835,8 @@
    "capture": "q46/3b_def_128",
    "model": "qwen2.5-3b-m0",
    "env": {
-    "CARTHAGE_GEMV_NC1_PF": "0"
+    "CARTHAGE_GEMV_NC1_PF": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 128,
@@ -763,7 +851,8 @@
    "capture": "q46/3b_def_512",
    "model": "qwen2.5-3b-m0",
    "env": {
-    "CARTHAGE_GEMV_NC1_PF": "0"
+    "CARTHAGE_GEMV_NC1_PF": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 512,
@@ -778,7 +867,8 @@
    "capture": "q46/3b_def_896",
    "model": "qwen2.5-3b-m0",
    "env": {
-    "CARTHAGE_GEMV_NC1_PF": "0"
+    "CARTHAGE_GEMV_NC1_PF": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 896,
@@ -793,7 +883,8 @@
    "capture": "q46/3b_def_1024",
    "model": "qwen2.5-3b-m0",
    "env": {
-    "CARTHAGE_GEMV_NC1_PF": "0"
+    "CARTHAGE_GEMV_NC1_PF": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 1024,
@@ -808,7 +899,8 @@
    "capture": "q46/3b_def_2048",
    "model": "qwen2.5-3b-m0",
    "env": {
-    "CARTHAGE_GEMV_NC1_PF": "0"
+    "CARTHAGE_GEMV_NC1_PF": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 2048,
@@ -823,7 +915,8 @@
    "capture": "q46/3b_def_4096",
    "model": "qwen2.5-3b-m0",
    "env": {
-    "CARTHAGE_GEMV_NC1_PF": "0"
+    "CARTHAGE_GEMV_NC1_PF": "0",
+    "CARTHAGE_KTUNE": "off"
    },
    "rows": 1,
    "context": 4096,
@@ -837,7 +930,9 @@
   {
    "capture": "q46/0.6b-w8g128_def_128",
    "model": "qwen3-0.6b-w8g128-had",
-   "env": {},
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   },
    "rows": 1,
    "context": 128,
    "long": false,
