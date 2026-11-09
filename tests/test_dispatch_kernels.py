@@ -50,7 +50,8 @@ DT1F = (["prefill_flash_kernel", "decode_tiled_quant_kernel"],
          "prefill_attention_kv1_kernel"])
 # (artifact, engine, prompt tokens, kernels that must launch, kernels that must not)
 CASES = {
-    # N5 A1 / A2 / A14, default (auto) since r2 where native/engine_load.cu kDt1fShort lists the GPU and shape
+    # N5 A1 / A2 / A14, default (auto) since r2; since G196 wherever native/dt1_rule.h has a schedule (a compiled G >= 2,
+    # head_dim 128): no per-GPU table
     "qwen2.5-1.5b": ("qwen2.5-1.5b-m0.cbin", "dense", 2100, *DT1F),
     "qwen2.5-3b": ("qwen2.5-3b-m0.cbin", "dense", 2100, *DT1F),
     "qwen3-0.6b": ("qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin", "dense", 2100,
@@ -60,28 +61,14 @@ CASES = {
                         ["prefill_flash_kernel"]),
     # the rollback flag: CARTHAGE_DT1F=0 restores the previous chain
     "qwen2.5-1.5b-dt1f0": ("qwen2.5-1.5b-m0.cbin", "dense", 2100, *R1_FP16),
-    # Codex flip #3: an FP16 shape kDt1fShort does not list (16 / 8) resolves auto off, and =1 still forces DT1F on it
-    "qwen3-0.6b-fp16": ("qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin", "dense", 2100, *R1_FP16),
-    "qwen3-0.6b-fp16-dt1f1": ("qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin", "dense", 2100, *DT1F),
+    # G196: the 0.6B's 16 / 8 shape on the FP16 cache (no table row before) now resolves auto on
+    "qwen3-0.6b-fp16": ("qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin", "dense", 2100, *DT1F),
+    # head_dim 64 (Qwen2.5-0.5B): DT1 needs 128, so auto stays off
+    "qwen2.5-0.5b": ("qwen2.5-0.5b-rtn-w4g64.cbin", "dense", 2100, ["prefill_flash_kernel", "decode_attention_kv1_kernel"],
+                     ["decode_tiled_quant_kernel", "decode_attention_as1_quant_kernel"]),
 }
 ENV = {"qwen2.5-1.5b-dt1f0": {"CARTHAGE_DT1F": "0"},  # the environment of the non-default cases
-       "qwen3-0.6b-fp16": {"CARTHAGE_KV8V": "0"}, "qwen3-0.6b-fp16-dt1f1": {"CARTHAGE_KV8V": "0", "CARTHAGE_DT1F": "1"}}
-AUTO = {"qwen2.5-1.5b", "qwen2.5-3b"}  # cases whose expectation follows kDt1fShort's GPU
-
-
-def dt1f_table_gpu():
-    """Device 0 is the GPU kDt1fShort was measured on (sm_75 with 14 SMs, the GTX 1650), where CARTHAGE_DT1F's auto
-    resolves on for the Qwen2.5 shapes; elsewhere those cases expect the previous chain (Codex flip #1). The driver
-    API's attribute queries create no context."""
-    import ctypes
-    cu = ctypes.CDLL("libcuda.so.1")
-    dev, v = ctypes.c_int(), ctypes.c_int()
-    assert cu.cuInit(0) == 0 and cu.cuDeviceGet(ctypes.byref(dev), 0) == 0
-
-    def attr(a):  # CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR 75, _MINOR 76, MULTIPROCESSOR_COUNT 16
-        assert cu.cuDeviceGetAttribute(ctypes.byref(v), a, dev) == 0
-        return v.value
-    return (attr(75), attr(76), attr(16)) == (7, 5, 14)
+       "qwen3-0.6b-fp16": {"CARTHAGE_KV8V": "0"}}
 
 
 TABLE = json.loads((ROOT / "research/n5/dispatch.json").read_text())
@@ -123,8 +110,6 @@ def kernel_name(demangled):
 @pytest.mark.parametrize("model", sorted(CASES))
 def test_shipped_models_launch_the_tabled_attention_kernels(tmp_path, monkeypatch, model):
     art, kind, n, want, forbid = CASES[model]
-    if model in AUTO and not dt1f_table_gpu():
-        want, forbid = R1_FP16
     assert (M / art).exists(), f"missing {M / art}"
     os.environ.pop("CARTHAGE_ROPE_TABLE", None)
     for k in [k for k in os.environ if k.startswith("CARTHAGE_") and k != "CARTHAGE_GPU_LOCK_HELD"]:

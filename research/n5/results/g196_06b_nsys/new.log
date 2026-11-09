@@ -1,0 +1,17 @@
+POWER: tuned=m3-balanced EPP=performance (run: nsys profile -t cuda --cuda-graph-trace=node --force-overwrite true -o research/n5/results/g196_06b_nsys/new build/carthage-native decodeprof models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cb)
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 2048, 3 parts
+carthage: GEMV W4 1024 x 1024 (group 64): rule 5.52 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64): ks4_pf1 9.00 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64): ks4_pf1 12.20 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64): ks4_pf1 9.07 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64): ks4_pf1 12.04 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128): ks4 11.58 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256): rule 441.54 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64): ks4_pf1 8.19 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+{"context": 8192, "tokens": 32, "ms_per_token": 7.980379}
+Collecting data...
+Generating '/tmp/nsys-report-e641.qdstrm'
+[1/1] [0%                          ] new.nsys-rep[1/1] [0%                          ] new.nsys-rep[1/1] [10%                         ] new.nsys-rep[1/1] [12%                         ] new.nsys-rep[1/1] [14%                         ] new.nsys-rep[1/1] [=15%                        ] new.nsys-rep[1/1] [======33%                   ] new.nsys-rep[1/1] [==========47%               ] new.nsys-rep[1/1] [===========52%              ] new.nsys-rep[1/1] [=============58%            ] new.nsys-rep[1/1] [==============62%           ] new.nsys-rep[1/1] [========================100%] new.nsys-rep[1/1] [========================100%] new.nsys-rep
+Generated:
+	/home/anarchy/Dev/nvidia/research/n5/results/g196_06b_nsys/new.nsys-rep

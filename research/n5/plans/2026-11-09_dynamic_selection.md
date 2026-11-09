@@ -148,3 +148,31 @@ rule from stable inputs (cudaDeviceProp, the occupancy API, the head shape, the 
 G191 panel, unanimous); the tables kDt1fShort / kLongMinPos are replaced by that rule (G196). Offline check of a wave +
 DRAM-roofline cost model on the same sweep (scratchpad pmodel2.py): median error 8.8%, choice regret median 0%, mean
 3.2%, max 21.5% (28/4 at 4k: P 7 vs P 3) - not yet good enough; G196 refines it before any build.
+
+## G196: the DT1F schedule from a cost model (2026-11-09) - design for review
+Data [measured]: research/n5/results/g196_sweep/ (test_dt1_ref bench after G197, 8 head shapes 12/2 14/2 16/2 16/4 16/8
+28/4 32/8 32/32 x T 128-32,768 x P 1-32 (whole group) and GB x P {1,2,3,4,7}; host load <= 1.0). Per tile step a block
+costs max(the block's latency floor, n concurrent blocks x 32 KB / the DRAM rate), plus a per-wave start, the merge
+(m0 + mp P + m1 P GB) and a launch constant; the latency floor is max(L, a + b GB), x (1 + bb (bps - 1)) with 2 blocks per
+SM; blocks per SM from the occupancy API per GB (GB 1: 2, else 1 on the GTX 1650). 13 coefficients fitted on choice
+regret (differential evolution, DRAM efficiency bounded to [0.8, 1]), tools/dt1_rule.py.
+Per-cell choice regret over every (GB, P): mean 0.30%, max 5.8% (3 / 72 cells > 2%); leave one shape out: held-out mean
+0-1.5% except 14/2 (9.8%, at T <= 256: 7-11 us cells). The engine's schedule has today's two-class form (short: GB,
+Pmax, tiles per part; the switch position; long: whole group, P), chosen at load by minimising, over a log grid of
+contexts up to the configured maximum, the model's time summed over positions relative to the per-position best.
+Scored on the measurements with the same objective (1 = the per-position best of any kernel): rule vs today
+12/2 1.008 vs 1.008 (table), 16/2 1.031 vs 1.039 (table), 14/2 1.062 vs 1.594 (production), 16/4 1.003 vs 1.662,
+16/8 1.011 vs 1.153, 28/4 1.063 vs 1.686, 32/8 1.012 vs 1.815; the oracle two-class schedule is within 0.6% of the
+rule on every shape. MHA (32/32): the production kernel 1.021 vs the rule 1.044 -> DT1F only for G >= 2.
+Engine change: native/engine_load.cu computes (GB_s, Pmax_s, tpp_s, switch, P_long) with a pure function
+dt1f_schedule(hw, H, KVH, ctx) (hw = SM count, DRAM peak from cudaDevAttrMemoryClockRate x bus width, blocks per SM per GB
+from dt1_blocks_per_sm); dt1f_ auto = eligible (G >= 2, a compiled G, head_dim 128, no NeoX / softcap / window, FP16 cache);
+kDt1fShort and kLongMinPos removed; CARTHAGE_LONG_MIN_POS and CARTHAGE_DT1F_GB keep overriding. KV8 / KV8V keep their
+parts formula (a later step). Tests first: test_dt1_rule (the C++ function equals tools/dt1_rule.py on the 8 shapes and
+on synthetic hardware - 28 / 40 / 80 SMs, 2 blocks per SM - deterministic, every output a legal launch), test_dt1_ref
+(every P / GB the rule can pick inside tolerance; DT1R rows), test_dispatch_table / _kernels. Prediction [calc, kernel
+alone, from the sweep]: the 14/2 shape at 32k 0.354x of today (no shipped model: the Qwen2.5-0.5B is 14/2 at head_dim 64, never DT1 - corrected at the build), 7B shape (28/4) 0.36x, 0.6B on FP16 (16/8) 0.75x;
+1.5B unchanged within 1%; 3B -0.7% context-integrated (worse at 512-1,024, better at 128-256). Tier: reassociation
+(the 0.5B / 3B / FP16 0.6B change P) - NLL / long-context rows in gate #1. Timed decode A/B (tier1): 0.5B / 1.5B / 3B at
+2k / 8k / 32k. Coefficients are this GPU's calibration (tools/dt1_rule.py fits them from a sweep; another GPU is re-swept
+and re-fitted, an H row).

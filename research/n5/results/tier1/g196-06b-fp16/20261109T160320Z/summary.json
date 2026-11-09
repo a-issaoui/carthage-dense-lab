@@ -1,0 +1,164 @@
+{
+ "name": "g196-06b-fp16",
+ "status": "fail",
+ "stages": [
+  {
+   "stage": "ab",
+   "commands": [
+    {
+     "argv": [
+      "build/carthage-native-g196old",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "8192",
+      "64"
+     ],
+     "env": {
+      "CARTHAGE_KV8V": "0"
+     }
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "8192",
+      "64"
+     ],
+     "env": {
+      "CARTHAGE_KV8V": "0"
+     }
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "8192",
+      "64"
+     ],
+     "env": {
+      "CARTHAGE_KV8V": "0"
+     }
+    },
+    {
+     "argv": [
+      "build/carthage-native-g196old",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "8192",
+      "64"
+     ],
+     "env": {
+      "CARTHAGE_KV8V": "0"
+     }
+    },
+    {
+     "argv": [
+      "build/carthage-native-g196old",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "8192",
+      "64"
+     ],
+     "env": {
+      "CARTHAGE_KV8V": "0"
+     }
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "8192",
+      "64"
+     ],
+     "env": {
+      "CARTHAGE_KV8V": "0"
+     }
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "8192",
+      "64"
+     ],
+     "env": {
+      "CARTHAGE_KV8V": "0"
+     }
+    },
+    {
+     "argv": [
+      "build/carthage-native-g196old",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "8192",
+      "64"
+     ],
+     "env": {
+      "CARTHAGE_KV8V": "0"
+     }
+    },
+    {
+     "argv": [
+      "build/carthage-native-g196old",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "8192",
+      "64"
+     ],
+     "env": {
+      "CARTHAGE_KV8V": "0"
+     }
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "8192",
+      "64"
+     ],
+     "env": {
+      "CARTHAGE_KV8V": "0"
+     }
+    }
+   ],
+   "exe_sha256": {
+    "build/carthage-native": "6933592fdca4867983cf0331d9715c16028b2cb41a888cc1674679be73a574de",
+    "build/carthage-native-g196old": "6d60fdcafb4833cb21234326ddd7fdd8f2750777c71538f5af6847bd0aefcdba"
+   },
+   "load_before": 0.88916015625,
+   "status": "fail",
+   "log": [
+    {
+     "argv": [
+      "build/carthage-native-g196old",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin",
+      "8192",
+      "64"
+     ],
+     "env": {
+      "CARTHAGE_KV8V": "0"
+     },
+     "rc": 1,
+     "output": "error: max_len exceeds the stored RoPE table (a longer one: tools/rope_extend.py, CARTHAGE_ROPE_TABLE)\n",
+     "ms": null
+    }
+   ],
+   "error": "qwen3-0.6b-head-w4g256-v4wide13-gu128safe13 arm a: no valid sample",
+   "load_after": 0.88916015625
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/g196_06b.json",
+  "spec_sha256": "484733ffcac281d322b094b39b28b032f6f79aa0ffbdb39c8aa0c548d99d2eea",
+  "head": "0aa69a2528ce13df464e8fdad172cb7377cf5440",
+  "dirty": true,
+  "untracked": 64,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 42, 300 MHz, 405 MHz, 0 %"
+ }
+}
