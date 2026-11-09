@@ -1,0 +1,89 @@
+POWER: tuned=m3-balanced EPP=performance (run: ncu --kernel-name regex:qgemv2_kernel --launch-skip 1110 --launch-count 1 --metrics smsp__average_warp_latency_issue_stalled_long_scoreboard,smsp__average_warp_latency_issue_stalled_short_scoreboard,s)
+==PROF== Connected to process 2999784 (/home/anarchy/Dev/nvidia/build/test_gemv_ref)
+==PROF== Profiling "qgemv2_kernel": 0%....50%....100% - 6 passes
+bits 4 M 16 N  1536 K  1536    118.03 us  hash 62df1f0192061f6e
+bits 4 M 16 N   256 K  1536    100.42 us  hash 1a51ccfbdb87abc8
+bits 4 M 16 N  8960 K  1536    142.86 us  hash ce6ed50933e89008
+bits 4 M 16 N  1536 K  8960    124.89 us  hash ca0208090b99989a
+bits 4 M 16 N  2048 K  2048     51.38 us  hash c52e56cc694fae4a
+bits 4 M 16 N   256 K  2048     50.68 us  hash ac613ff2c426e6fd
+bits 4 M 16 N 11008 K  2048    196.38 us  hash 2800e174346d4785
+bits 4 M 16 N  2048 K 11008    240.58 us  hash 0c723c54da32b553
+bits 4 M 16 N  2048 K  1024     50.87 us  hash a7fc3425b31b127a
+bits 4 M 16 N  1024 K  1024     50.78 us  hash c91d1c94ac5727bb
+bits 4 M 16 N  1024 K  2048     51.07 us  hash e325658a8dacd221
+bits 4 M 16 N  3072 K  1024     52.92 us  hash 4e75c6985d3e401b
+bits 4 M 16 N  1024 K  3072     52.84 us  hash d7cde1823373d41a
+==PROF== Disconnected from process 2999784
+[2999784] test_gemv_ref@127.0.0.1
+  void qgemv2_kernel<4, 16, 2, 1>(const int *, const float *, const int *, const unsigned int *, const __half *, const __half *, const __half *, __half *, int, int, int, int) (24, 1, 1)x(32, 8, 1), Context 1, Stream 7, Device 0, CC 7.5
+    Section: Command line profiler metrics
+    -------------------------------------------------------------------- ----------- ------------
+    Metric Name                                                          Metric Unit Metric Value
+    -------------------------------------------------------------------- ----------- ------------
+    gpu__time_duration.sum                                                        us       140.74
+    launch__grid_size                                                                          24
+    smsp__average_warp_latency_issue_stalled_barrier.max_rate              inst/warp            1
+    smsp__average_warp_latency_issue_stalled_barrier.pct                           %   661,593.23
+    smsp__average_warp_latency_issue_stalled_barrier.ratio                 inst/warp     6,615.93
+    smsp__average_warp_latency_issue_stalled_branch_resolving.max_rate     inst/warp            1
+    smsp__average_warp_latency_issue_stalled_branch_resolving.pct                  %   143,590.63
+    smsp__average_warp_latency_issue_stalled_branch_resolving.ratio        inst/warp     1,435.91
+    smsp__average_warp_latency_issue_stalled_dispatch_stall.max_rate       inst/warp            1
+    smsp__average_warp_latency_issue_stalled_dispatch_stall.pct                    %   162,010.42
+    smsp__average_warp_latency_issue_stalled_dispatch_stall.ratio          inst/warp     1,620.10
+    smsp__average_warp_latency_issue_stalled_drain.max_rate                inst/warp            1
+    smsp__average_warp_latency_issue_stalled_drain.pct                             %       195.83
+    smsp__average_warp_latency_issue_stalled_drain.ratio                   inst/warp         1.96
+    smsp__average_warp_latency_issue_stalled_imc_miss.max_rate             inst/warp            1
+    smsp__average_warp_latency_issue_stalled_imc_miss.pct                          %   104,282.29
+    smsp__average_warp_latency_issue_stalled_imc_miss.ratio                inst/warp     1,042.82
+    smsp__average_warp_latency_issue_stalled_lg_throttle.max_rate          inst/warp            1
+    smsp__average_warp_latency_issue_stalled_lg_throttle.pct                       %   160,038.02
+    smsp__average_warp_latency_issue_stalled_lg_throttle.ratio             inst/warp     1,600.38
+    smsp__average_warp_latency_issue_stalled_long_scoreboard.max_rate      inst/warp            1
+    smsp__average_warp_latency_issue_stalled_long_scoreboard.pct                   % 5,613,131.77
+    smsp__average_warp_latency_issue_stalled_long_scoreboard.ratio         inst/warp    56,131.32
+    smsp__average_warp_latency_issue_stalled_math_pipe_throttle.max_rate   inst/warp            1
+    smsp__average_warp_latency_issue_stalled_math_pipe_throttle.pct                %   896,885.42
+    smsp__average_warp_latency_issue_stalled_math_pipe_throttle.ratio      inst/warp     8,968.85
+    smsp__average_warp_latency_issue_stalled_membar.max_rate               inst/warp            1
+    smsp__average_warp_latency_issue_stalled_membar.pct                            %            0
+    smsp__average_warp_latency_issue_stalled_membar.ratio                  inst/warp            0
+    smsp__average_warp_latency_issue_stalled_mio_throttle.max_rate         inst/warp            1
+    smsp__average_warp_latency_issue_stalled_mio_throttle.pct                      % 1,256,963.54
+    smsp__average_warp_latency_issue_stalled_mio_throttle.ratio            inst/warp    12,569.64
+    smsp__average_warp_latency_issue_stalled_no_instruction.max_rate       inst/warp            1
+    smsp__average_warp_latency_issue_stalled_no_instruction.pct                    %   981,815.62
+    smsp__average_warp_latency_issue_stalled_no_instruction.ratio          inst/warp     9,818.16
+    smsp__average_warp_latency_issue_stalled_not_selected.max_rate         inst/warp            1
+    smsp__average_warp_latency_issue_stalled_not_selected.pct                      % 1,294,880.21
+    smsp__average_warp_latency_issue_stalled_not_selected.ratio            inst/warp    12,948.80
+    smsp__average_warp_latency_issue_stalled_selected.max_rate             inst/warp            1
+    smsp__average_warp_latency_issue_stalled_selected.pct                          %    2,417,975
+    smsp__average_warp_latency_issue_stalled_selected.ratio                inst/warp    24,179.75
+    smsp__average_warp_latency_issue_stalled_short_scoreboard.max_rate     inst/warp            1
+    smsp__average_warp_latency_issue_stalled_short_scoreboard.pct                  % 1,419,663.02
+    smsp__average_warp_latency_issue_stalled_short_scoreboard.ratio        inst/warp    14,196.63
+    smsp__average_warp_latency_issue_stalled_sleeping.max_rate             inst/warp            1
+    smsp__average_warp_latency_issue_stalled_sleeping.pct                          %            0
+    smsp__average_warp_latency_issue_stalled_sleeping.ratio                inst/warp            0
+    smsp__average_warp_latency_issue_stalled_tex_throttle.max_rate         inst/warp            1
+    smsp__average_warp_latency_issue_stalled_tex_throttle.pct                      %            0
+    smsp__average_warp_latency_issue_stalled_tex_throttle.ratio            inst/warp            0
+    smsp__average_warp_latency_issue_stalled_wait.max_rate                 inst/warp            1
+    smsp__average_warp_latency_issue_stalled_wait.pct                              % 3,558,686.46
+    smsp__average_warp_latency_issue_stalled_wait.ratio                    inst/warp    35,586.86
+    -------------------------------------------------------------------- ----------- ------------
+
+Traceback (most recent call last):
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap>", line 1176, in exec_module
+  File "<frozen site>", line 635, in <module>
+  File "<frozen site>", line 621, in main
+  File "<frozen site>", line 364, in addusersitepackages
+  File "<frozen site>", line 247, in addsitedir
+  File "<frozen site>", line 190, in addpackage
+LookupError: unknown encoding: utf-8-sig
