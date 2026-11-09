@@ -1,0 +1,95 @@
+diff --git a/kernels/carthage_gemv_body.cuh b/kernels/carthage_gemv_body.cuh
+index 2b7d50d..6525e0e 100644
+--- a/kernels/carthage_gemv_body.cuh
++++ b/kernels/carthage_gemv_body.cuh
+@@ -7,6 +7,9 @@
+ 
+ #define QCHUNK 64  // asum granularity; group must be a multiple of this
+ #define GEMV_KS 8
++#ifndef GEMV_PFM  // G190 probe switch: the 8-row pass's next-step weight prefetch (1 on)
++#define GEMV_PFM 1
++#endif
+ 
+ // ---------------------------------------------------------------------------
+ // Weight word -> two dp4a operands (4 x int8 each) covering 8 consecutive k (W4) / one operand (W8)
+@@ -165,6 +168,80 @@ __device__ __forceinline__ void qgemv2_body(
+                 }
+             }
+         }
++    } else if constexpr (MM == 8 && FULL && !CODEC::PLANES && GEMV_PFM) {
++        // G190 PFM: the full 8-row pass with the NEXT (group, chunk) step's weight words, scales and offsets issued before
++        // the current step's dot products (ncu, 1.5B pair at M = 8: long-scoreboard 4.2 stalls per issue, 40% issue: a
++        // warp loaded a step's weights only after finishing the previous step's 256 DP4A). Loads move earlier; every
++        // row's activations, products and accumulation order are the loop's below (byte-identical).
++        constexpr int WPC = QCHUNK / K_PER_WORD;
++        struct Wstep { uint32_t w[NC][WPC]; float sc[NC], of[NC]; };
++        auto fetch = [&](Wstep& st, int g, int c) {
++            const int w0 = g * words_per_group + c * WPC;
++#pragma unroll
++            for (int i = 0; i < NC; ++i) {
++                const int col = base + 32 * i;
++                st.sc[i] = col < N ? __half2float(scales[(size_t)g * N + col]) : 0.f;
++                st.of[i] = col < N ? CODEC::offset(offsets, (size_t)g * N + col, st.sc[i]) : 0.f;
++#pragma unroll
++                for (int j = 0; j < WPC; ++j) st.w[i][j] = col < N ? qw[(size_t)(w0 + j) * N + col] : 0u;
++            }
++        };
++        Wstep cur, nxt;
++        if (ty < ngroups) fetch(cur, ty, 0);
++        for (int g = ty; g < ngroups; g += KS) {
++            if (stage) {
++                __syncwarp();
++                for (int t = threadIdx.x; t < M * 4 * chunks_per_group; t += 32) {
++                    const int m = t / (4 * chunks_per_group), w = t % (4 * chunks_per_group);
++                    s_act[ty][m][w] = reinterpret_cast<const int4*>(a + (size_t)m * kwords + (size_t)g * chunks_per_group * 16)[w];
++                }
++                for (int t = threadIdx.x; t < M * chunks_per_group; t += 32) {
++                    const int m = t / chunks_per_group, c = t % chunks_per_group;
++                    s_xs[ty][m][c] = xs[(size_t)m * nchunks + g * chunks_per_group + c];
++                    s_as[ty][m][c] = (float)asum[(size_t)m * nchunks + g * chunks_per_group + c];
++                }
++                __syncwarp();
++            }
++            for (int c = 0; c < chunks_per_group; ++c) {
++                const int ch = g * chunks_per_group + c;
++                const bool more = c + 1 < chunks_per_group || g + KS < ngroups;
++                if (more) fetch(nxt, c + 1 < chunks_per_group ? g : g + KS, c + 1 < chunks_per_group ? c + 1 : 0);
++                // one weight word at a time across the 8 rows: each (row, column) DP4A chain still runs j = 0..15 in order
++                constexpr int OPW = BITS == 4 ? 2 : 1;  // dp4a operands per weight word
++                int isum[NC][MM];
++#pragma unroll
++                for (int ii = 0; ii < NC; ++ii)
++#pragma unroll
++                    for (int m = 0; m < MM; ++m) isum[ii][m] = 0;
++#pragma unroll
++                for (int w = 0; w < WPC; ++w) {
++                    int32_t op[NC][2];
++#pragma unroll
++                    for (int ii = 0; ii < NC; ++ii) CODEC::unpack(cur.w[ii][w], op[ii] - OPW * w, w);
++#pragma unroll
++                    for (int m = 0; m < MM; ++m) {
++                        const int32_t* ap = stage ? reinterpret_cast<const int32_t*>(&s_act[ty][m][c * 4])
++                                                  : a + (size_t)m * kwords + (size_t)ch * 16;
++                        int32_t av[2];
++                        if (OPW == 2) { const int2 v = reinterpret_cast<const int2*>(ap)[w]; av[0] = v.x; av[1] = v.y; }
++                        else av[0] = ap[w];
++#pragma unroll
++                        for (int ii = 0; ii < NC; ++ii)
++#pragma unroll
++                            for (int o = 0; o < OPW; ++o) isum[ii][m] = __dp4a(av[o], op[ii][o], isum[ii][m]);
++                    }
++                }
++#pragma unroll
++                for (int m = 0; m < MM; ++m) {
++                    const float xsv = stage ? s_xs[ty][m][c] : xs[(size_t)m * nchunks + ch];
++                    const float as = stage ? s_as[ty][m][c] : (float)asum[(size_t)m * nchunks + ch];
++#pragma unroll
++                    for (int ii = 0; ii < NC; ++ii)
++                        acc[ii][m] = __fmaf_rn(xsv, __fmaf_rn(cur.sc[ii], (float)isum[ii][m], __fmul_rn(cur.of[ii], as)), acc[ii][m]);
++                }
++                if (more) cur = nxt;
++            }
++        }
+     } else
+     // every lane runs the loop (the staging syncs are warp-wide; lanes past N load zeros and never store): with the
+     // old "if (base < N)" around it, a width that is not a multiple of 64 hung the warp at __syncwarp
