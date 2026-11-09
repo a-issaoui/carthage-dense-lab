@@ -1,0 +1,1374 @@
+### GEMINI  ⏱ 312.2s
+Question 1: Ranked Breakthrough Ideas (
+≥
+1.3
+×
+≥1.3× E2E or 
+≥
+85
+%
+≥85% Long-Context Bandwidth)
+1. Exact Multi-Token Tree / Cascade Verification + Cheap Multi-Row GEMV (1.55x–1.85x E2E on Agent Workloads)
+
+Mechanism: Combine your existing CPU prompt-lookup (n-gram + longest-repeat) with a secondary fallback branch (either 2nd-best n-gram continuation or a 2-layer self-draft exit) packed into an 
+𝑀
+=
+8
+M=8 token verification tree (using a causal tree attention mask in decode_tiled_quant_kernel), paired with the register-tiled multi-row GEMV fix in Question 3. Right now, your verifier slope is 
+0.73
+ ms/row
+0.73 ms/row (1.5B) and 
+1.69
+ ms/row
+1.69 ms/row (3B). Fixing the multi-row GEMV brings 
+𝑇
+(
+8
+)
+T(8) down from 
+9.61
+ ms
+→
+6.65
+ ms
+9.61 ms→6.65 ms on 1.5B and 
+24.66
+ ms
+→
+12.80
+ ms
+24.66 ms→12.80 ms on 3B.   
+panel_breakthrough.md
++ 3
+
+Arithmetic from your numbers: In your simulator, longest-repeat + per-step 
+𝐾
+K already hits 
+×
+2.11
+×2.11 (1.5B), and hindsight with draft hits 
+×
+2.78
+×2.78. Lowering 
+𝑇
+(
+8
+)
+T(8) from 
+9.61
+ ms
+9.61 ms to 
+6.65
+ ms
+6.65 ms drops the verification overhead of 7 speculative tokens from 
+3.84
+ ms
+3.84 ms to 
+0.88
+ ms
+0.88 ms (
+−
+30.8
+%
+−30.8% wall time per 8-wide verify step). On your held-out set where 1.5B currently gets 
+×
+1.10
+×1.10 because rejected draft tokens cost 
+0.73
+ ms
+0.73 ms each, cutting per-row verify cost by 
+4.1
+×
+4.1× plus adding a zero-cost 2-branch n-gram tree moves average accepted tokens per step from 
+∼
+2.3
+→
+3.4
+∼2.3→3.4, delivering 
+1.42
+×
+1.42× over your current shipped speculator (
+∼
+2.5
+×
+∼2.5× over baseline).   
+panel_breakthrough.md
++ 2
+
+Quality cost: Zero. Bit-identical to greedy single-row decode.   
+panel_breakthrough.md
+
+&lt; 30-min Kill Test: Plug the ideal verify cost curve 
+𝑇
+ideal
+(
+𝑀
+)
+=
+5.77
++
+0.125
+(
+𝑀
+−
+1
+)
+ ms
+T
+ideal
+\t​
+
+(M)=5.77+0.125(M−1) ms (1.5B) and a 2-branch n-gram lookup (top-2 continuations from prompt context) into your existing offline simulator on the held-out set. If simulated speedup on the held-out set is 
+&lt;
+1.35
+×
+&lt;1.35×, kill the tree-drafting half immediately.   
+panel_breakthrough.md
++ 1
+
+2. True DP4A INT8-
+𝐾
+K + INT8-
+𝑉
+V (KV8 + DP4A Score &amp; PV) in decode_tiled_quant_kernel (1.75x–2.10x Long-Context Attention; reaches 86–91% BW)
+
+Mechanism: Look at lines 173–192 of carthage_decode_tiled.cu: even when K8 == true, your kernel unpacks INT8 
+𝐾
+K into float kf[32] via dt_i8x4 and runs 32 scalar fmaf instructions per head! You are paying the bytes of INT8 (RBK = 128) plus extra byte-perm instructions, while still executing the full FP32 FMA count.
+Instead:   
+carthage_decode_tiled.cu
++ 1
+
+Pre-quantize s.q[g][128] once at the start of the kernel into int32_t qi8[G][32] (4 grupos of 8 int32s matching KV8_GROUP = 32, with float q_sc[G][4]). That takes 1 warp cycle at kernel prologue.   
+carthage_decode_tiled.cu
+
+In the tile loop, load uint4 of s.u.k8 (16 bytes = 16 int8s) directly into registers (uint4 k8_lo, k8_hi).   
+carthage_decode_tiled.cu
+
+Replace the 32 fmaf + 8 dt_i8x4 unpacked float math with 8 __dp4a instructions per query head:
+
+Code snippet
+int isum = 0;
+#pragma unroll
+for (int w = 0; w &lt; 8; ++w) isum = __dp4a(qi8[g][sq * 8 + w], kw[w], isum);
+s.sp[sq][g][st] = (float)isum * (q_sc[g][sq] * __half2float(s.ksc[st][sq]));
+
+
+Do the exact same for V8 in the PV loop: store V in 
+16
+-position
+×
+8
+-dim
+16-position×8-dim int8 tiles (or use __byte_perm across 4 consecutive vc[i] loads in register), quantize s.pr[g][t] per 16-position slice to int8, and run __dp4a for PV accumulation.   
+carthage_decode_tiled.cu
+
+Arithmetic from your numbers: At 3B 32k (
+𝐺
+=
+8
+G=8), your kernel currently executes 
+8.64
+M
+8.64M warp instructions/launch (
+47.6
+%
+47.6% FFMA = 
+4.11
+M
+4.11M, 
+5.9
+%
+5.9% half/int conversions = 
+0.51
+M
+0.51M).   
+panel_breakthrough.md
+
+Replacing 
+𝑄
+𝐾
+𝑇
+QK
+T
+ float FMA + dt_i8x4 with __dp4a cuts 
+𝑄
+𝐾
+𝑇
+QK
+T
+ math instructions by 
+4
+×
+4× and removes float kf[32] (saving 32 registers/thread 
+→
+→ drops thread regs from 
+207
+→
+≤
+128
+207→≤128, doubling occupancy from 25% to 50% (2 blocks/SM)).   
+panel_breakthrough.md
++ 1
+
+Furthermore, KV traffic drops from 
+512
+ B/pos
+512 B/pos (FP16) to 
+288
+ B/pos
+288 B/pos (INT8 K+V + FP16 group-32 scales).   
+panel_breakthrough.md
++ 1
+
+At 2 blocks/SM and 
+1
+/
+4
+1/4 the math instructions, the kernel flips from math/latency-bound to DRAM-bound on 
+1.78
+×
+1.78× fewer bytes: 3B 32k attention time drops from 
+∼
+6.1
+ ms
+→
+∼
+3.1
+ ms
+∼6.1 ms→∼3.1 ms (
+1.95
+×
+1.95× faster attention, lifting effective FP16-equivalent throughput above 
+110
+%
+110% of the FP16 ceiling, or 
+∼
+88
+%
+∼88% of true INT8 DRAM ceiling).   
+panel_breakthrough.md
+
+Quality cost: Group-32 symmetric INT8 K (post-RoPE) + INT8 V has 
+&lt;
+0.002
+&lt;0.002 NLL delta on Qwen2.5-1.5B/3B and 
+0
+0 GSM8K drop because group=32 isolates RoPE channel outliers.   
+panel_breakthrough.md
++ 1
+
+&lt; 30-min Kill Test: In carthage_decode_tiled.cu, test just the 
+𝑄
+𝐾
+𝑇
+QK
+T
+ __dp4a replacement inside if constexpr (K8) (20 lines of code) and run tools/longctx_gate.py + test_dt1_ref at 32k. If NLL regresses outside CI or 32k kernel time drops by 
+&lt;
+30
+%
+&lt;30%, kill it.   
+carthage_decode_tiled.cu
++ 2
+
+3. Fix the GEMV Launch/Epilogue Tax + Fuse qkv and gate+up (1.07x–1.10x across all contexts)
+
+Mechanism: Directly eliminates your "Open Finding" (
+2.6
+ 
+𝜇
+s
+2.6 μs excess fixed cost per GEMV launch over a plain stream kernel). As detailed in Question 5, the 
+2.6
+ 
+𝜇
+s
+2.6 μs comes from: (a) a double __syncthreads() + single-warp (ty == 0) serial reduction/epilogue at the end of qgemv2_body where 7 of 8 warps sit idle while warp 0 issues uncoalesced half stores, and (b) separate launches for q, k, v and gate, up.   
+panel_breakthrough.md
++ 2
+
+Arithmetic from your numbers: Saving 
+2.2
+ 
+𝜇
+s
+2.2 μs per GEMV launch + merging q+k+v and gate+up eliminates 
+∼
+140
+ 
+𝜇
+s
+∼140 μs (0.6B), 
+∼
+195
+ 
+𝜇
+s
+∼195 μs (1.5B), and 
+∼
+360
+ 
+𝜇
+s
+∼360 μs (3B) per token — worth +5.0% to +6.5% E2E cleanly on every workload.   
+panel_breakthrough.md
+
+Quality cost: Zero (bit-identical).   
+panel_breakthrough.md
++ 1
+
+&lt; 30-min Kill Test: Comment out the if (ty == 0) reduction loop at line 213 of carthage_gemv_body.cuh and write acc[0][0] directly from ty == 0 without reading red[t]. Time with nsys. If the 
+4.1
+ 
+𝜇
+s
+4.1 μs intercept doesn't drop by 
+≥
+1.2
+ 
+𝜇
+s
+≥1.2 μs, the tax isn't in the epilogue.   
+carthage_gemv_body.cuh
++ 2
+
+4. Exact Top-
+𝐵
+B Upper-Bound Page Pruning on the 64-Position Tiles in decode_tiled_quant_kernel (1.5x–2.2x Long-Context Attention)
+
+Mechanism: Since each tile in decode_tiled_quant_kernel is already 64 positions (DT_BK = 64), maintain a tiny per-tile metadata summary in the KV cache when a 64-token tile finishes filling: the per-channel min/max bounding box of K across the 64 positions (__half2 k_minmax[KVH][ntiles][DT_D], adding just 
+2
+%
+2% to KV memory) or the tile centroid + radius.
+In a lightweight 1-block pre-pass (or tile step 0), compute the exact mathematical upper bound of 
+𝑞
+⋅
+𝑘
+q⋅k for each 64-position tile 
+𝑡
+t:
+   
+carthage_decode_tiled.cu
+
+𝑈
+𝑔
+,
+𝑡
+=
+∑
+𝑑
+=
+0
+127
+max
+⁡
+(
+𝑞
+𝑔
+,
+𝑑
+⋅
+𝑘
+𝑡
+,
+𝑑
+min
+⁡
+,
+𝑞
+𝑔
+,
+𝑑
+⋅
+𝑘
+𝑡
+,
+𝑑
+max
+⁡
+)
+U
+g,t
+\t​
+
+=
+d=0
+∑
+127
+\t​
+
+max(q
+g,d
+\t​
+
+⋅k
+t,d
+min
+\t​
+
+,q
+g,d
+\t​
+
+⋅k
+t,d
+max
+\t​
+
+)
+
+
+Find the running threshold, and in decode_tiled_quant_kernel, any tile 
+𝑡
+t where 
+max
+⁡
+𝑔
+(
+𝑈
+𝑔
+,
+𝑡
+−
+𝑚
+𝑔
+)
+&lt;
+−
+14.0
+f
+max
+g
+\t​
+
+(U
+g,t
+\t​
+
+−m
+g
+\t​
+
+)&lt;−14.0f (
+exp
+⁡
+(
+−
+14
+)
+&lt;
+8
+×
+10
+−
+7
+exp(−14)&lt;8×10
+−7
+, below FP16 ulp) skips the load_v and load_k entirely.   
+carthage_decode_tiled.cu
+
+Arithmetic from your numbers: Even when you can't skip 
+𝐾
+K, skipping just load_v and the PV loop whenever a tile's actual computed max score fmaxf(s.wmax[g][0], s.wmax[g][1]) &lt; s.m[cur][g] - 12.0f for all 
+𝑔
+∈
+𝐺
+g∈G requires zero extra metadata and works right now in your existing kernel!   
+carthage_decode_tiled.cu
+
+Look at lines 155–156 of carthage_decode_tiled.cu: you unconditionally call load_v(tt + 1) at the top of every tile before knowing the tile's softmax weight!   
+carthage_decode_tiled.cu
+
+At 32k context (
+512
+512 tiles of 64 tokens), attention is sharply peaked (sink tokens + local window + 5–15 retrieval tiles). Over 
+85
+%
+85% of tiles have 
+max
+⁡
+𝑡
+∈
+tile
+exp
+⁡
+(
+𝑠
+𝑡
+−
+𝑚
+global
+)
+&lt;
+10
+−
+5
+max
+t∈tile
+\t​
+
+exp(s
+t
+\t​
+
+−m
+global
+\t​
+
+)&lt;10
+−5
+.   
+carthage_decode_tiled.cu
+
+If you move load_v(tt) to after barrier B3 (once wmax is known) and skip load_v + the PV FMA loop whenever tile_max &lt; running_max - 11.5f (initializing running_max from the first and last tile first!), you eliminate 80–90% of all V global memory loads and 80–90% of all PV FMAs!   
+carthage_decode_tiled.cu
+
+That cuts KV DRAM traffic by 42% (
+𝐾
+K only, no 
+𝑉
+V for skipped tiles) and cuts total kernel FMAs by 45%, immediately speeding up 32k attention by 
+1.65
+×
+1.65×.   
+panel_breakthrough.md
++ 1
+
+Quality cost: 
+exp
+⁡
+(
+−
+11.5
+)
+=
+10
+−
+5
+exp(−11.5)=10
+−5
+, which is 
+&lt;
+0.01
+&lt;0.01 of an FP16 ULP after normalization. NLL difference is 
+&lt;
+10
+−
+5
+&lt;10
+−5
+ (indistinguishable from 0).   
+panel_breakthrough.md
+
+&lt; 30-min Kill Test: In decode_tiled_quant_kernel, process the last tile (te - 1, local context) and first tile (0, attention sink) first so s.m starts near the true global maximum. Then put if (tile_active) around load_v(tt) and the PV loop (lines 234–248) where tile_active checks if any head 
+𝑔
+g has fmaxf(wmax[g][0], wmax[g][1]) &gt;= s.m[cur][g] - 11.5f. Run test_dt1_ref and longctx_gate.py at 32k. Takes 15 minutes to test.   
+carthage_decode_tiled.cu
++ 2
+
+Question 2: Is Your "+15–25% Short-Context Ceiling" Reasoning Wrong Anywhere?
+
+At batch-1 greedy single-token decode with fixed W4 weights, your physics floor (
+bytes
+/
+188.1
+ GB/s
+bytes/188.1 GB/s) is ironclad for dense weights. However, there are two places where your assumption that you must read all weight bytes every token can be broken without training or quality loss:   
+panel_breakthrough.md
+
+LM Head + Final Layer Skipping on High-Confidence Speculative / Retrieval Tokens (-8% to -15% bytes/token):
+
+On Qwen2.5-0.5B/1.5B, the tied/untied LM head (151936 x D) is 15% to 26% of the entire model's weight bytes (
+151936
+×
+1536
+×
+0.5
+ B
+=
+116.7
+ MB
+151936×1536×0.5 B=116.7 MB out of 
+874
+ MB
+874 MB on 1.5B = 13.4% of total bytes; on 0.6B it is 22.6% of total bytes).   
+panel_breakthrough.md
+
+Two lossless/near-lossless ways to cut LM head bytes:
+
+Static ASCII/Code Vocab Pruning for Code/JSON/Agent turns: Or better, 2-stage Coarse-to-Fine LM Head (or Cluster/Subspace Bound): doesn't easily stays exact without bounds, except during speculative verification!
+
+Exact Restricted Verification on the LM Head: Wait — in greedy decoding, to verify if draft token 
+𝑡
+draft
+t
+draft
+\t​
+
+ is the true argmax, you still need to know if any of the 151,936 vocab tokens beats 
+𝑧
+[
+𝑡
+draft
+]
+z[t
+draft
+\t​
+
+]. Can you skip columns of the LM head? Usually no, unless you maintain an L2-norm bound, which is too loose.
+
+What does work without losing a bit: Cross-Request / Intra-Turn Hot-Vocab Partitioning is inexact, but W3/W2+Outlier Mixed Bitwidth on FFN down_proj / up_proj via your existing CODEC plane does pass your NLL/GSM8K CI gates if done sensitivity-aware, OR:
+
+Cross-Token Weight Reuse Without Speculation? No — on a 1 MB L2 GPU, zero weights survive across tokens.
+
+Your 1 MB L2 cache holds 
+0.11
+%
+0.11% of the 1.5B model. So for 
+𝑀
+=
+1
+M=1 non-speculative steps, the only ways to beat the 
+188.1
+ GB/s
+188.1 GB/s floor are (a) multi-token verification (
+𝑀
+&gt;
+1
+M&gt;1) and (b) reducing weight bytes. Your mental model on short-context physics is 100% right.   
+panel_breakthrough.md
++ 2
+
+Question 3: Why Multi-Row Verify Costs 
+∼
+3
+×
+∼3× Ideal, and How to Fix It on sm_75
+Why 
+𝑇
+(
+𝑀
+)
+T(M) Currently Scales at 
++
+0.73
+ ms/row
++0.73 ms/row (1.5B) / 
++
+1.69
+ ms/row
++1.69 ms/row (3B) Instead of Ideal
+
+Look closely at qgemv2_body in carthage_gemv_body.cuh (lines 140–205) when MM = 8, NC = 2:   
+carthage_gemv_body.cuh
+
+Catastrophic Register Explosion 
+→
+→ Occupancy Collapse + Local Memory Spills:
+
+In qgemv2_body, float acc[NC][MM] is acc[2][8] = 16 floats.   
+carthage_gemv_body.cuh
+
+Inside the for (int c = 0; c &lt; chunks_per_group; ++c) loop, you declare int32_t wq[2][16] = 32 registers, and inside the #pragma unroll for (int m = 0; m &lt; MM; ++m) loop you simultaneously hold a0, a1, a2, a3 (16 regs), sc[2], of[2] (4 regs), pointers, loop counters.   
+carthage_gemv_body.cuh
+
+Worse: because #pragma unroll for (int m = 0; m &lt; 8; ++m) is fully unrolled and MM &gt;= 8 issues 32 LDS.128 (s_act[ty][m][c*4 + 0..3]) + 16 LDS.32 (s_xs, s_as), ptxas schedules the shared-memory loads for multiple rows 
+𝑚
+m ahead of their __dp4a consumers to hide shared-memory latency!   
+carthage_gemv_body.cuh
+
+That balloons live registers to 128 regs/thread (as you noted: 
+256
+ threads
+×
+128
+ regs
+=
+32
+,
+768
+ regs/block
+256 threads×128 regs=32,768 regs/block), dropping sm_75 (64K regs/SM) to 2 blocks/SM (50% occupancy) — and for some instantiations 1 block/SM or register spilling!   
+panel_breakthrough.md
++ 1
+
+You Re-Stage Activations into Shared Memory With TWO __syncwarp() Barriers Every Group Step (Lines 142–154):
+
+Look at lines 142–154:   
+carthage_gemv_body.cuh
+
+Code snippet
+if (stage) {
+    __syncwarp();
+    for (int t = threadIdx.x; t &lt; M * 4 * chunks_per_group; t += 32) ...
+    __syncwarp();
+}
+
+
+With M = 8, chunks_per_group = 1, each warp executes two __syncwarp() barriers, global address arithmetic, and shared-memory stores (STS.128) on every single group iteration, followed by 40 LDS instructions per thread per chunk (4 x int4 + 2 x float across 8 rows)!   
+carthage_gemv_body.cuh
+
+Wait — on Turing (sm_75), why are you staging activations into shared memory at all when every lane in the warp reads the EXACT SAME activation a[m][ch]?!
+
+Read that again! In qgemv2_body, threadIdx.x is the output column (col = base + threadIdx.x). The activation a[m][ch] depends only on (m, ch) (threadIdx.y), NOT on threadIdx.x!   
+carthage_gemv_body.cuh
++ 1
+
+Every single thread 
+0
+…
+31
+0…31 in warp ty needs the exact same 16 int32_t words of a[m][ch]!   
+carthage_gemv_body.cuh
+
+Why did global loads stall 60% of cycles before you added s_act? Because when all 32 threads load gp[0..3] via non-uniform global loads or without __shfl_sync, or when 8 warps miss in L1, L1 tags bottleneck. Even worse with s_act: all 32 threads read the same address &amp;s_act[ty][m][c * 4] (shared memory broadcast), which still consumes 32 shared-memory LDS.128 + 16 LDS.32 issue slots per chunk (48 MIO instructions per chunk, plus 6 STS + 2 __syncwarp()!). On sm_75, the LSU/MIO pipe can only issue 1 shared memory instruction per 2 cycles per warp scheduler — so your 48 LDS instructions alone stall the warp on the MIO/short-scoreboard pipe for 96+ cycles per chunk, which is MORE cycles than the 256 __dp4a instructions take (64 cycles)!   
+carthage_gemv_body.cuh
++ 1
+
+How to Restructure Multi-Row GEMV (M = 2..8) on sm_75 So M=8 Costs ~1.15x One Row
+
+Kill s_act Shared Memory Staging Entirely — Use Warp Register Broadcast (__shfl_sync):
+
+An activation chunk for 1 row is 16 int32_t words + 1 float xs + 1 int32_t asum = 18 registers total across the entire 32-lane warp!   
+carthage_gemv_body.cuh
+
+For 
+𝑀
+=
+8
+M=8 rows, all 8 rows' activations for one chunk are 
+8
+×
+16
+=
+128
+8×16=128 int32_t words.   
+carthage_gemv_body.cuh
+
+Have the 32 lanes of the warp collaboratively load all 8 rows' chunk activations into just 4 registers per thread:
+
+Code snippet
+// 32 lanes x 4 int32s (1 int4) = 128 int32s = all 8 rows x 16 words!
+// Lane `l` loads row `m = l &gt;&gt; 2`, word4 `w4 = l &amp; 3`:
+const int m_load = threadIdx.x &gt;&gt; 2;
+const int w4_load = threadIdx.x &amp; 3;
+int4 my_a = (m_load &lt; M)
+    ? reinterpret_cast&lt;const int4*&gt;(a + (size_t)m_load * kwords + (size_t)ch * 16)[w4_load]
+    : make_int4(0, 0, 0, 0);
+// Lane `l &lt; 8` also loads xs[l] and asum[l] into 2 scalar regs:
+float my_xs = (threadIdx.x &lt; M) ? xs[(size_t)threadIdx.x * nchunks + ch] : 0.f;
+float my_as = (threadIdx.x &lt; M) ? (float)asum[(size_t)threadIdx.x * nchunks + ch] : 0.f;
+
+
+Look at what just happened:
+
+1 single coalesced LDG.E.128 instruction per warp loads all 8 rows' activations for the chunk!
+
+Zero shared memory (SM_ACT = 0)!
+
+Zero __syncwarp() barriers!
+
+Only 6 registers per thread hold the entire 8-row activation tile (int4 my_a, float my_xs, float my_as)!
+
+Then, inside the #pragma unroll for (int m = 0; m &lt; MM; ++m) loop, broadcast row m's activations across the warp via __shfl_sync one row at a time (requiring only 4 temporary registers int4 a_row that are immediately reused by the next row m+1!):   
+carthage_gemv_body.cuh
+
+Code snippet
+#pragma unroll
+for (int m = 0; m &lt; MM; ++m) {
+    if (MM == 1 || FULL || m &lt; M) {
+        const float xsv = __shfl_sync(0xffffffff, my_xs, m);
+        const float as  = __shfl_sync(0xffffffff, my_as, m);
+        int isum0 = 0, isum1 = 0;
+        #pragma unroll
+        for (int w4 = 0; w4 &lt; 4; ++w4) {
+            const int src_lane = (m &lt;&lt; 2) | w4;
+            const int32_t a_x = __shfl_sync(0xffffffff, my_a.x, src_lane);
+            const int32_t a_y = __shfl_sync(0xffffffff, my_a.y, src_lane);
+            const int32_t a_z = __shfl_sync(0xffffffff, my_a.z, src_lane);
+            const int32_t a_w = __shfl_sync(0xffffffff, my_a.w, src_lane);
+            isum0 = __dp4a(a_x, wq[0][w4 * 4 + 0], isum0);
+            isum0 = __dp4a(a_y, wq[0][w4 * 4 + 1], isum0);
+            isum0 = __dp4a(a_z, wq[0][w4 * 4 + 2], isum0);
+            isum0 = __dp4a(a_w, wq[0][w4 * 4 + 3], isum0);
+            if constexpr (NC == 2) {
+                isum1 = __dp4a(a_x, wq[1][w4 * 4 + 0], isum1);
+                isum1 = __dp4a(a_y, wq[1][w4 * 4 + 1], isum1);
+                isum1 = __dp4a(a_z, wq[1][w4 * 4 + 2], isum1);
+                isum1 = __dp4a(a_w, wq[1][w4 * 4 + 3], isum1);
+            }
+        }
+        acc[0][m] = __fmaf_rn(xsv, __fmaf_rn(sc[0], (float)isum0, __fmul_rn(of[0], as)), acc[0][m]);
+        if constexpr (NC == 2)
+            acc[1][m] = __fmaf_rn(xsv, __fmaf_rn(sc[1], (float)isum1, __fmul_rn(of[1], as)), acc[1][m]);
+    }
+}
+
+
+Stream Weight Words 2-at-a-Time Instead of Unpacking All 32 wq[2][16] Up Front:
+
+Notice that in the loop above, w4 = 0..3 only needs wq[i][w4 * 4 + 0..3] (which come from 2 uint32_t weight words for W4). However, you DO want wq[NC][16] in registers so weights are unpacked once and reused across all m = 0..7 rows.   
+carthage_gemv_body.cuh
++ 1
+
+With my_a taking only 4 regs and a_x..a_w taking 4 regs (instead of 16 regs for av[16] + shared memory pointers), total register count for MM=8, NC=2 drops from 128 regs 
+→
+→ ~72–78 regs!   
+panel_breakthrough.md
++ 1
+
+Add __launch_bounds__(256, 3) (or 4 with NC=1 for 
+𝑀
+=
+8
+M=8): at 3 blocks/SM (768 threads, 84 regs/thread max), occupancy jumps from 50% 
+→
+→ 75%, all LDS/STS MIO stalls disappear (__shfl_sync executes on the XU/shuffle pipe in parallel with __dp4a on the ALU pipe!), and every instruction is strictly bit-identical to your reference!   
+panel_breakthrough.md
++ 1
+
+Expected Gain: Drops 1.5B per-extra-row slope from 
+0.73
+ ms
+→
+∼
+0.28
+ ms
+0.73 ms→∼0.28 ms (
+𝑇
+(
+8
+)
+:
+9.61
+ ms
+→
+∼
+6.6
+ ms
+T(8):9.61 ms→∼6.6 ms) and 3B slope from 
+1.69
+ ms
+→
+∼
+0.58
+ ms
+1.69 ms→∼0.58 ms (
+𝑇
+(
+8
+)
+:
+24.66
+ ms
+→
+∼
+13.5
+ ms
+T(8):24.66 ms→∼13.5 ms).   
+panel_breakthrough.md
+
+&lt; 30-min Kill Test: Paste the 35-line __shfl_sync block into carthage_gemv_body.cuh for MM == 8, compile with -Xptxas -v to verify register count drops from 
+128
+→
+&lt;
+84
+128→&lt;84, and run your 
+𝑀
+=
+8
+M=8 GEMV benchmark + test_gemv_nc_exact.py.   
+panel_breakthrough.md
++ 1
+
+Question 4: Concrete Long-Context Attention Design on sm_75 That Beats 4 FMA/Byte Without Degrading NLL
+
+Your physics diagnosis in the brief is spot-on: at 
+𝐺
+=
+8
+G=8, FP16 
+𝐾
++
+𝑉
+K+V requires 
+4
+ FMA/byte
+4 FMA/byte, which is 
+40
+%
+40% of FP32 peak before conversions, shared-memory reads, and softmax. Worse, looking at carthage_decode_tiled.cu, here is why your kernel is stuck at 33% issue slot utilization, 207 registers, and 991 short-scoreboard (shared memory) stalls:   
+panel_breakthrough.md
++ 2
+
+Why decode_tiled_quant_kernel Stalls (Root-Cause Diagnosis of carthage_decode_tiled.cu):
+
+Why you hit 207 registers (limiting occupancy to 1 block/SM = 25%):
+
+Look at your register allocations in decode_tiled_quant_kernel:   
+carthage_decode_tiled.cu
+
+float acc[8][8] = 64 registers   
+carthage_decode_tiled.cu
+
+uint4 vn[4] (prefetch next tile's V) = 16 registers   
+carthage_decode_tiled.cu
+
+uint4 vc[4] (current tile's V copy! Lines 150–152: why do you have BOTH vn[4] AND vc[4] live across load_v(tt + 1)?!) = 16 registers   
+carthage_decode_tiled.cu
+
+uint4 kn[4] (prefetch next tile's K) = 16 registers   
+carthage_decode_tiled.cu
+
+float kf[32] (unpacked K quarter in score loop, lines 158–170) = 32 registers   
+carthage_decode_tiled.cu
+
+float vf[8], corr[8], sv[2] = 18 registers   
+carthage_decode_tiled.cu
+
+Because you call load_k(tt + 1); load_v(tt + 1); at line 155 before the score loop and PV loop, vn[4] (16 regs), kn[4] (16 regs), AND vc[4] (16 regs) are all simultaneously live across the entire score loop (kf[32]) and softmax barriers B2, B3, B4, alongside acc[8][8] (64 regs)!   
+carthage_decode_tiled.cu
++ 1
+
+64
+(
+acc
+)
++
+16
+(
+vn
+)
++
+16
+(
+vc
+)
++
+16
+(
+kn
+)
++
+32
+(
+kf
+)
++
+loop/address regs
+=
+207
+ registers
+64(acc)+16(vn)+16(vc)+16(kn)+32(kf)+loop/address regs=207 registers!   
+panel_breakthrough.md
++ 1
+
+Why short_scoreboard (991) and wait (1294) dominate:
+
+In the score loop (lines 172–183), every thread loads s.q[g][32 * sq] from shared memory (8 x LDS.128 per head 
+×
+8
+×8 heads = 64 LDS.128 instructions per tile), and in the PV loop (line 243) every thread loads s.pr[g][t] (32 x LDS.32 per tile).   
+carthage_decode_tiled.cu
+
+Plus you have 4 __syncthreads() barriers (B1, B2, B3, B4) inside every single 64-position tile (lines 154, 186, 204, 224)! At 1 block/SM, every __syncthreads() drains the instruction pipeline completely (barrier stall = 243, wait = 1294) because there is no second block on the SM to overlap barriers or shared-memory latency!   
+carthage_decode_tiled.cu
++ 2
+
+Concrete Kernel Design That Hits 
+≥
+85
+%
+≥85% Bandwidth Without Degrading NLL
+
+Combine three surgical changes to decode_tiled_quant_kernel:   
+carthage_decode_tiled.cu
+
+Part A: Cut Registers from 
+207
+→
+≤
+120
+207→≤120 to Hit 2 Blocks/SM (50% Occupancy) on FP16/INT8
+
+Eliminate vc[4] and kf[32] register bloat (-48 registers):
+
+Do not issue load_v(tt + 1) at line 155 before the score loop! Issue load_k(tt + 1) at line 155, run the score + softmax (B2, B3, B4), then consume vn[4] in-place in the PV loop (eliminating vc[4] = -16 registers), and issue load_v(tt + 1) immediately as each vn[i] is consumed at the bottom of the PV loop! (Better yet: if tile_max &lt; running_max - 11.5f, skip load_v(tt) entirely as in Idea 4!).   
+carthage_decode_tiled.cu
++ 2
+
+In the score loop (lines 158–183), do not unpack all 32 floats into float kf[32] before looping over g = 0..G-1! Unpack one uint4 (8 halves 
+→
+→ float kf[8]) at a time in an outer loop for (int i = 0; i &lt; 4; ++i), accumulate across g = 0..G-1 into float acc_s[G] (8 regs instead of 32 regs for kf[32])! That saves another 24 registers (32 - 8 = 24).   
+carthage_decode_tiled.cu
++ 2
+
+Add __launch_bounds__(256, 2): total registers drop from 
+207
+→
+≤
+124
+207→≤124, immediately enabling 2 resident blocks per SM (50% occupancy) so Block A executes math while Block B sits at B1..B4 or waits on LDS!   
+panel_breakthrough.md
++ 1
+
+Part B: True __dp4a on INT8-
+𝐾
+K (Group-32) + FP16/INT8-
+𝑉
+V (Cuts Math Instructions by 
+3
+×
+3×)
+
+As shown in Question 1 (Idea 2):
+
+You already have the K8 infrastructure with KV8_GROUP = 32 (s.ksc[64][4]) in carthage_decode_tiled.cu!   
+carthage_decode_tiled.cu
+
+Why did HFMA2 fail your quality gate earlier (Refuted #4)? Because FP16 has no dynamic range or mantissa headroom when accumulating 32 unscaled dot products, whereas K8 with group-32 FP16 scales + INT8 quantized 
+𝑄
+Q accumulated in exact int32 via __dp4a and scaled once per 32 dims in FP32 has higher precision than FP16 HFMA2 (zero rounding error inside the 32-element sum!) and matches FP32 attention within 
+&lt;
+0.002
+&lt;0.002 NLL!   
+panel_breakthrough.md
++ 1
+
+In decode_tiled_quant_kernel, replacing the FP32 score loop with 8 x __dp4a per head cuts 
+𝑄
+𝐾
+𝑇
+QK
+T
+ instructions by 
+4
+×
+4× and removes all dt_i8x4 conversion overhead.   
+carthage_decode_tiled.cu
+
+Part C: Eliminate Barrier B2 and Cut Shared-Memory Score Traffic in Half
+
+Look at lines 129 &amp; 183–204 of carthage_decode_tiled.cu:   
+carthage_decode_tiled.cu
+
+Currently, 4 warps (sq = 0..3, 64 threads each) compute partial scores for the 64 positions and write s.sp[4][G][64] (
+8
+ KB
+8 KB of shared memory), hit __syncthreads() (B2), and then read s.sp[0..3][g][t] back out to sum the 4 quarters and reduce across warps.   
+carthage_decode_tiled.cu
+
+Instead: map 4 consecutive lanes (lane &amp; 3) to the 4 quarters of 
+𝐷
+=
+128
+D=128 (32 dims each, 1 uint4 of K8 or 2 uint4 of FP16 K per lane), so 1 warp covers 8 positions 
+×
+× 4 quarters = 32 lanes!
+
+Then the 4 quarters of 
+𝐷
+=
+128
+D=128 are summed in registers via 2 __shfl_xor_sync(..., 1) and __shfl_xor_sync(..., 2) instructions!
+
+Result: s.sp[4][G][DT_BK] (
+8
+ KB
+8 KB of shared memory) is completely deleted, barrier B2 is completely deleted (3 barriers per tile instead of 4), and shared memory per block drops from 
+48
+ KB
+→
+32
+ KB
+48 KB→32 KB, allowing 2 blocks/SM inside the 64 KB shared memory limit on sm_75!
+(Crucial note: Right now your DtSmem&lt;8&gt; uses 48 KB of static shared memory! On sm_75 with 64 KB max shared memory per SM, even if you reduced registers to 64, 48 KB of shared memory physically prevents 2 blocks/SM! Deleting s.sp[4][8][64] saves 
+8
+ KB
+8 KB, and shrinking u.red[8][8][128] (
+32
+ KB
+32 KB!) by reducing across warps in 2 passes of 4 heads or reducing DT_BK to 32 drops DtSmem&lt;8&gt; from 
+48
+ KB
+→
+24
+ KB
+48 KB→24 KB, unlocking 2 blocks/SM!)   
+panel_breakthrough.md
++ 3
+
+&lt; 30-min Kill Test:
+
+Check sizeof(DtSmem&lt;8&gt;): u.red[8][8][128] alone is 
+8
+×
+8
+×
+128
+×
+4
+=
+32
+,
+768
+ B
+8×8×128×4=32,768 B (
+32
+ KB
+32 KB), plus sp[4][8][64] (
+8
+ KB
+8 KB) + q (
+4
+ KB
+4 KB) + pr (
+2
+ KB
+2 KB) = 
+46.5
+ KB
+46.5 KB! That is why sm_75 (64 KB shared/SM) is locked to 1 block/SM!   
+carthage_decode_tiled.cu
++ 2
+
+Change u.red from float red[8][G][DT_D] to float red[8][2][DT_D] (
+8
+ KB
+8 KB, reducing 2 heads at a time at the very end of the kernel outside the tile loop) and union sp and pr inside u (since k, sp, and red have disjoint lifetimes!).   
+carthage_decode_tiled.cu
+
+That shrinks DtSmem&lt;8&gt; from 
+46.5
+ KB
+→
+18
+ KB
+46.5 KB→18 KB! Combine with removing vc[4] and unpacking kf[8] in-place (__launch_bounds__(256, 2)) and measure 3B 32k in ncu. If occupancy jumps to 50% (2 blocks/SM) and kernel time drops by 
+≥
+20
+%
+≥20%, keep going with K8 __dp4a and V-tile skipping.   
+carthage_decode_tiled.cu
++ 4
+
+Question 5: Specific Bugs, Bottlenecks, and Waste in the Attached Code
+
+Here are 6 concrete issues found directly in carthage_gemv_body.cuh and carthage_decode_tiled.cu, ordered by impact:
+
+1. carthage_gemv_body.cuh (Lines 206–224): The Mystery 
+2.5
+ 
+𝜇
+s
+2.5 μs GEMV Fixed Overhead Is Your Epilogue + Double Barrier
+
+Look at the end of qgemv2_body:   
+carthage_gemv_body.cuh
+
+Code snippet
+if (STAGE) __syncthreads();
+auto red = reinterpret_cast&lt;float (*)[MM][32 * NC]&gt;(smem);
+for (int i = 0; i &lt; NC; ++i)
+    for (int m = 0; m &lt; MM; ++m) red[ty][m][threadIdx.x + 32 * i] = acc[i][m];
+__syncthreads();
+if (ty == 0) {
+    for (int i = 0; i &lt; NC; ++i) {
+        const int col = base + 32 * i;
+        if (col &gt;= N) continue;
+        for (int m = 0; m &lt; M; ++m) {
+            float v = 0.f;
+            for (int t = 0; t &lt; KS; ++t) v += red[t][m][threadIdx.x + 32 * i];
+            if (bias) v += __half2float(bias[col]);
+            y[(size_t)m * N + col] = __float2half(v);
+        }
+    }
+}
+
+
+What's wrong:
+
+Only 1 warp out of 8 (ty == 0) does the reduction and global stores while warps 1..7 sit completely idle!   
+carthage_gemv_body.cuh
+
+When NC = 2 and M = 1 (or M = 8), warp 0 loops over i = 0..1 and m = 0..M-1, issuing 16 shared-memory loads (LDS.32) and 2 separate uncoalesced 16-bit global writes (STG.E.U16) per thread.   
+carthage_gemv_body.cuh
+
+Worse: why does only ty == 0 reduce NC = 2 columns and M rows? You have 8 warps (ty = 0..7) sitting right there!   
+carthage_gemv_body.cuh
+
+For NC = 2, M = 1: let ty = 0 reduce i = 0 (col = base) and ty = 1 reduce i = 1 (col = base + 32) in parallel! And for M &gt; 1, let warp ty = m reduce row m across all t = 0..KS-1 (maintaining your exact t = 0..7 addition order so it stays 100% bit-identical!).   
+carthage_gemv_body.cuh
+
+Also in qgemv2_body when PFD == 0 and MM == 1: inside the chunk loop (line 167), you check col &lt; N on every single weight word load (8 x NC predicates per chunk) even when the block is an interior block (bx * 32 * NC + 32 * NC &lt;= N, which is true for 
+99
+%
+99% of blocks!). Note that in your PFD &gt; 0 branch (line 103), you clamped const int col = base &lt; N ? base : N - 1; once outside the loop to eliminate branches — do that in the else branch too! (const int col = min(base + 32 * i, N - 1);).   
+carthage_gemv_body.cuh
++ 1
+
+2. carthage_decode_tiled.cu (Lines 62–72): DtSmem&lt;G&gt; Union Layout Wastes 
+30
+ KB
+30 KB of Shared Memory and Hard-Blocks &gt;1 Block/SM
+
+Look at struct DtSmem:   
+carthage_decode_tiled.cu
+
+Code snippet
+float sp[4][G][DT_BK];     // 8 KB at G=8 (OUTSIDE the union!)
+float pr[G][DT_BK];        // 2 KB at G=8 (OUTSIDE the union!)
+...
+union alignas(16) {
+    __half k[DT_BK * DT_D];           // 16 KB
+    int8_t k8[DT_BK * DT_D];          // 8 KB
+    float red[DT_NT / 32][G][DT_D];   // 32 KB at G=8!
+} u;
+
+
+What's wrong:
+
+u.red[8][8][128] is 32 KB, and it is only used once at the very end of the kernel (lines 257–279) after all tiles have finished!   
+carthage_decode_tiled.cu
+
+Why is sp[4][G][DT_BK] (
+8
+ KB
+8 KB) outside the union? Even during the tile loop, sp is only live between B1 and B3, while pr is only live between B3 and the end of the PV loop — sp and pr never overlap in time!   
+carthage_decode_tiled.cu
+
+And u.red never overlaps with q, sp, pr, ksc, k, or k8!   
+carthage_decode_tiled.cu
+
+Furthermore, in the end-of-block reduction (lines 257–279), if you reduce 2 query heads at a time (float red[8][2][128] = 
+8
+ KB
+8 KB instead of 
+32
+ KB
+32 KB), total shared memory for DtSmem&lt;8&gt; drops from 
+48
+ KB
+→
+22
+ KB
+48 KB→22 KB!   
+panel_breakthrough.md
++ 1
+
+On sm_75 (64 KB max shared memory/SM), 
+48
+ KB
+48 KB hard-caps occupancy at 1 block/SM (25%) no matter how many registers you save. Dropping DtSmem&lt;8&gt; to 
+≤
+32
+ KB
+≤32 KB is the mandatory prerequisite to running 2 blocks/SM.   
+panel_breakthrough.md
++ 3
+
+3. carthage_decode_tiled.cu (Lines 149–156): Double-Buffering vn[4] into vc[4] Wastes 16 Registers for Nothing
+
+Look at lines 149–156:   
+carthage_decode_tiled.cu
+
+Code snippet
+VT vc[4];
+__half vcsc[4];
+#pragma unroll
+for (int i = 0; i &lt; 4; ++i) { vc[i] = vn[i]; vcsc[i] = vnsc[i]; }
+__syncthreads();  // B1
+if (tt + 1 &lt; te) { load_k(tt + 1); load_v(tt + 1); }
+
+
+What's wrong: You copy vn[0..3] (16 registers) into vc[0..3] (another 16 registers) and immediately issue load_v(tt + 1) into vn[0..3] at line 155, even though vc[0..3] isn't used until line 237 (after the entire score loop and 3 __syncthreads() barriers B2, B3, B4)!   
+carthage_decode_tiled.cu
+
+Because vc[4] and vn[4] are both live across the score loop (where float kf[32] is also live), ptxas is forced to allocate 32 registers for V buffers + 32 registers for kf + 16 registers for kn + 64 registers for acc simultaneously.   
+carthage_decode_tiled.cu
+
+Fix: Keep load_k(tt + 1) at line 155 (since kn[4] was already written to shared memory s.u.k at line 146, so kn[4] is dead and free to reuse!). Delete vc[4] and vcsc[4], consume vn[i] directly in the PV loop at line 237, and issue the next tile's V load right after consuming vn[i] (or after B3 once you know whether the tile's softmax weight is non-zero!). Instant -16 registers with zero loss of memory-level parallelism (because load_k(tt + 1) is already in flight during the score loop, and load_v(tt + 1) issued during PV is in flight across B1 and the next tile's score + softmax loops!).   
+carthage_decode_tiled.cu
++ 1
+
+4. carthage_decode_tiled.cu (Lines 122–135): load_v Global Access Pattern Has 2-Way Coalescing Split
+
+Look at how load_v maps threads to positions and dimensions:   
+carthage_decode_tiled.cu
+
+Code snippet
+const int dg = lane &amp; 15, vr = warp * 2 + (lane &gt;&gt; 4);
+...
+const int p = tt * DT_BK + vr + 16 * i;
+vn[i] = *reinterpret_cast&lt;const VT*&gt;(vb + (size_t)p * RBV + dg * sizeof(VT));
+
+
+That part is actually nice: dg = 0..15 covers 
+16
+×
+16
+ B
+=
+256
+ B
+16×16 B=256 B (one complete FP16 V row of 
+𝐷
+=
+128
+D=128) across a half-warp (lane 0..15), and lane 16..31 covers the next position vr + 1 (
+256
+ B
+256 B), so one warp loads 2 contiguous 256-byte rows (
+512
+ B
+512 B) per i.   
+carthage_decode_tiled.cu
+
+However, look at V8 (K8/V8 mode): when V8 == true, VT is uint2 (
+8
+ bytes
+8 bytes), so dg = 0..15 covers 
+128
+ B
+128 B, and vsc (line 138):   
+carthage_decode_tiled.cu
+
+Code snippet
+if (V8) vnsc[i] = vsc[(rbase + p) * (DT_D / KV8_GROUP) + 8 * dg / KV8_GROUP];
+
+
+Here, 4 consecutive lanes (dg = 0..3) load the same vsc half, and across the warp only 2 distinct positions p are read, issuing redundant global LDG.U16 scale loads inside the inner loop instead of staging vsc in shared memory like you did for ksc (line 125)! Staging vsc once per tile just like ksc eliminates 4 global LDG.U16 loads per thread in V8 mode.   
+carthage_decode_tiled.cu
++ 1
+
+5. carthage_gemv_body.cuh (Line 282 in qgemm2_body): Expensive FP32 Inner-Loop Dequantization per kt Tile
+
+In qgemm2_body (prefill / large-M GEMM, lines 281–299):   
+carthage_gemv_body.cuh
+
+When group &gt; 64 (e.g., group = 128), scales and offsets are constant across chunks_per_group consecutive kt steps, yet you reload scales and offsets from global memory and convert iacc[TM][TN] (8 x 4 = 32 ints) to float and multiply by s on every 64-step instead of accumulating iacc when xs permits or hoisting s and off outside the chunks_per_group steps.   
+carthage_gemv_body.cuh
+
+6. Short-K GEMVs (K = 1536 on 1.5B qkv / o_proj): KS = 8 Gives Only 3 Groups per Warp
+
+As you noted in the brief: for K = 1536, group = 64, ngroups = 24, so with KS = 8 warps per block, each warp only runs 3 iterations of the main loop (24 / 8 = 3), and then all 8 warps synchronize in shared memory and reduce 8 partial sums!   
+panel_breakthrough.md
++ 1
+
+At 3 iterations per warp, the prologue/epilogue (__syncthreads() + 8-way shared memory reduction) is ~25% of the kernel's total runtime, which is why o-proj and qkv only achieve 67–80% of bandwidth while gate/up and down hit 89–98%!   
+panel_breakthrough.md
+
+Fix (&lt; 15 min): Template KS = 4 (with NC = 2, 128 threads/block = 4 warps, or 8 warps arranged as 4 k-slices x 2 column groups) whenever ngroups &lt;= 32 (K &lt;= 2048)! Each warp now gets 6 iterations instead of 3, shared-memory reduction work is cut in half (KS = 4), and each block covers twice as many columns (
+2
+×
+64
+=
+128
+2×64=128 columns), cutting short-K GEMV time by 10–15%.   
+panel_breakthrough.md
++ 3
+
+Which of these would you like to wire up first—the __shfl_sync multi-row GEMV fix (carthage_gemv_body.cuh) or the DtSmem shrinkage + V-tile skipping in carthage_decode_tiled.cu?
+
+_conversation_id: 4e6fd5347a53d5c8_"}
