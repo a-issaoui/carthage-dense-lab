@@ -127,3 +127,24 @@ short-class P at every position; the kill test is a timed A/B at 128-4,096 and 3
 any measured cell after the grid / GB tuning), plus tfscore hashes equal across grids / GB (the property) and DT1R rows
 equal to one-row (speculation exactness). The canonical P_canon is part of the algorithm's definition (like GEMV_KS = 8),
 chosen once from measurements on several GPUs-worth of shapes, not per host.
+
+## Step 2c: the panel and the kill test (2026-11-09) - canonical position chunking KILLED [measured]
+Panel (ChatGPT, DeepSeek DeepThink + Search, Gemini 4 Argon): conditional pass on the bit-identity (fixed in-tile order,
+one designated merger in chunk order - the last-arriving block is fine, its identity does not touch the arithmetic -
+same SASS; cross-architecture identity NOT guaranteed: __expf / MUFU differ across architectures, so the claim
+'the same tokens on every GPU' is withdrawn - same architecture + build only); ChatGPT warned removing the short / long
+switch could cost at 128-1,024. Kill test: the DT1 kernel with CANON = C0:PMAX (chunks of C0 tiles doubled until at most
+PMAX parts; research/n5/results/g191_2c/canon_v1.patch, reverted), test_dt1_ref bench on 5 head shapes (12/2, 14/2, 16/2,
+16/8, 28/4) x T 128-32,768 x 7 specs; outputs byte-identical across every GB (the property holds). Cost vs the best
+fixed P per cell (bench_*.txt): 1.04-1.35x slower at every cell >= 2,048 on every shape (12/2: 1.11 / 1.32 / 1.35 / 1.20
+at 2k / 4k / 8k / 32k), up to 1.7x at 128-1,024 on 16/8 (the PMAX-wide grid's idle blocks). Kill line was 1%.
+Predicted +-3% at >= 4k: MODEL BUG - the fastest schedule is exactly one wave of blocks each owning one long contiguous
+range (P = 7 for 2 KV heads on 14 SMs); position-only chunks either add waves or cut ranges short so the K / V prefetch
+pipeline restarts per chunk. A v2 (a block looping several chunks, one partial per chunk) is bounded by the per-chunk
+epilogue (reduce + scratch write ~ a tile's cost at 2.5 us / tile, 12% at 8-tile chunks, 3% at 32 tiles, which in turn
+puts T <= 2,048 at P = 1, 2.1x slower at 1,024): killed at [calc].
+Decision (the plan's own fallback for 2(b)): the attention part count stays a numerics choice made by a DETERMINISTIC
+rule from stable inputs (cudaDeviceProp, the occupancy API, the head shape, the row's position), never by timing (the
+G191 panel, unanimous); the tables kDt1fShort / kLongMinPos are replaced by that rule (G196). Offline check of a wave +
+DRAM-roofline cost model on the same sweep (scratchpad pmodel2.py): median error 8.8%, choice regret median 0%, mean
+3.2%, max 21.5% (28/4 at 4k: P 7 vs P 3) - not yet good enough; G196 refines it before any build.
