@@ -234,8 +234,8 @@ class Engine {
     // O19 (results/step5/PREREG_O19.md): long-context single-row decode attention (split parts + merge; NOT
     // byte-identical) at positions >= long_min_pos_; opt-in (CARTHAGE_O19=1). long_rows_ is set by stage_rows.
     // N5 G168: the position from which a one-row decode runs the long-context class (and DT1R rows their long part
-    // count): measured per (GPU, shape) at load (engine_load.cu kLongMinPos, queue 53's crossover, gated by queue 54),
-    // else 1,024; CARTHAGE_LONG_MIN_POS=N sets it (the crossover A/B; 1024 is r2's switch).
+    // count): on the FP16 DT1F path the G196 rule's switch (native/dt1_rule.h, set at load), else 1,024;
+    // CARTHAGE_LONG_MIN_POS=N sets it (the crossover A/B; 1024 is r2's switch).
     int long_min_pos_ = [] {
         const char* e = std::getenv("CARTHAGE_LONG_MIN_POS");
         if (!e || !*e || !std::strcmp(e, "auto")) return 0;  // 0 = auto: engine_load sets it from kLongMinPos, else 1,024

@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <cstring>
 #include <random>
 #include <vector>
@@ -504,7 +505,61 @@ static uint64_t fnv(const void* p, size_t n, uint64_t h) {
     return h;
 }
 
-int main() {
+// bench BITS GROUP M: launch_qlinear's time at M rows on the dense models' projection shapes (N x K), 20 warm-up launches
+// then the median of 7 x 50 (N5 step 2(c): the multi-row NC variants - run once with CARTHAGE_GEMV=2, once with =4)
+static int bench(int bits, int G, int M) {
+    if ((bits != 4 && bits != 8) || G < 64 || M < 1 || M > 16) return 2;
+    std::mt19937 rng(5);
+    const int shapes[][2] = {{1536, 1536}, {256, 1536}, {8960, 1536}, {1536, 8960}, {2048, 2048}, {256, 2048},
+                             {11008, 2048}, {2048, 11008}, {2048, 1024}, {1024, 1024}, {1024, 2048}, {3072, 1024},
+                             {1024, 3072}};
+    for (const auto& sh : shapes) {
+        const int N = sh[0], K = sh[1], kwords = K / 4, nch = K / QC;
+        std::uniform_int_distribution<int> i8(-40, 127);
+        std::uniform_real_distribution<float> uf(0.001f, 0.02f);
+        std::vector<int32_t> a((size_t)M * kwords), asum((size_t)M * nch);
+        std::vector<float> xs((size_t)M * nch);
+        for (auto& v : a) { uint32_t x = 0; for (int b = 0; b < 4; ++b) x |= (uint32_t)(uint8_t)(int8_t)i8(rng) << (8 * b); v = (int32_t)x; }
+        for (int m = 0; m < M; ++m)
+            for (int c = 0; c < nch; ++c) {
+                int t = 0;
+                for (int j = 0; j < 16; ++j) for (int b = 0; b < 4; ++b) t += (int8_t)((uint32_t)a[(size_t)m * kwords + c * 16 + j] >> (8 * b));
+                asum[(size_t)m * nch + c] = t;
+                xs[(size_t)m * nch + c] = uf(rng);
+            }
+        int32_t *da = dev(a), *dasum = dev(asum);
+        float* dxs = dev(xs);
+        Mat w = gen_mat(rng, bits, M, N, K, G, true, false);
+        cudaEvent_t e0, e1;
+        CK(cudaEventCreate(&e0)); CK(cudaEventCreate(&e1));
+        auto run = [&] { launch_qlinear(bits, da, dxs, dasum, w.dqw, w.dsc, w.dof, w.dbi, w.dy, M, N, K, G, 0); };
+        for (int i = 0; i < 20; ++i) run();
+        std::vector<float> ms;
+        for (int r = 0; r < 7; ++r) {
+            CK(cudaEventRecord(e0));
+            for (int i = 0; i < 50; ++i) run();
+            CK(cudaEventRecord(e1));
+            CK(cudaEventSynchronize(e1));
+            float m; CK(cudaEventElapsedTime(&m, e0, e1));
+            ms.push_back(m * 1000.f / 50);
+        }
+        std::sort(ms.begin(), ms.end());
+        std::vector<__half> yh((size_t)M * N);  // the output bytes: an old / new build compare (G202: byte_identical)
+        CK(cudaMemcpy(yh.data(), w.dy, yh.size() * 2, cudaMemcpyDeviceToHost));
+        unsigned long long hsh = 14695981039346656037ull;
+        for (const __half& v : yh) { uint16_t u; memcpy(&u, &v, 2); hsh = (hsh ^ u) * 1099511628211ull; hsh = (hsh ^ (u >> 8)) * 1099511628211ull; }
+        printf("bits %d M %d N %5d K %5d  %8.2f us  hash %016llx\n", bits, M, N, K, ms[3], hsh);
+        CK(cudaGetLastError());
+        cudaFree(da); cudaFree(dasum); cudaFree(dxs);
+        cudaFree(w.dqw); cudaFree(w.dsc); cudaFree(w.dof); cudaFree(w.dbi); cudaFree(w.dy);
+        CK(cudaEventDestroy(e0)); CK(cudaEventDestroy(e1));
+    }
+    return 0;
+}
+
+int main(int argc, char** argv) {
+    if (argc == 5 && !strcmp(argv[1], "bench")) return bench(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]));
+
     std::mt19937 rng(20261004);  // seeded: the case set and the power count are deterministic for a given standard library
     int cases = 0, bad_cases = 0;
     for (int bits : {4, 8})
