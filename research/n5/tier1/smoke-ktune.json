@@ -1,6 +1,39 @@
-{"name": "smoke-ktune",
- "tests": ["tests/test_ktune.py"],
- "sanitize": {"model": "qwen2.5-1.5b-m0", "context": 128, "tokens": 2, "tools": ["memcheck"]},
- "ab": {"models": ["qwen2.5-1.5b-m0"], "context": 128, "tokens": 64, "reps": 2,
-        "a": {"env": {"CARTHAGE_KTUNE": "off"}}, "b": {"env": {}},
-        "predict": {"qwen2.5-1.5b-m0": [0.990, 0.998]}}}
+{
+ "name": "smoke-ktune",
+ "build": [
+  "build/carthage-native"
+ ],
+ "tests": [
+  "tests/test_ktune.py"
+ ],
+ "sanitize": {
+  "model": "qwen2.5-1.5b-m0",
+  "context": 128,
+  "tokens": 2,
+  "tools": [
+   "memcheck"
+  ]
+ },
+ "ab": {
+  "models": [
+   "qwen2.5-1.5b-m0"
+  ],
+  "context": 128,
+  "tokens": 64,
+  "reps": 2,
+  "a": {
+   "env": {
+    "CARTHAGE_KTUNE": "off"
+   }
+  },
+  "b": {
+   "env": {}
+  },
+  "predict": {
+   "qwen2.5-1.5b-m0": [
+    0.99,
+    0.998
+   ]
+  }
+ }
+}

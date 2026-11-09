@@ -1,0 +1,299 @@
+{
+ "name": "g192",
+ "status": "fail",
+ "stages": [
+  {
+   "stage": "build",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "-j12"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 1.3037109375,
+   "status": "fail",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "-j12"
+     ],
+     "env": {},
+     "rc": 2,
+     "output": "e_internal.h native/hwprofile.h native/hwtune.h native/sha256.h native/trace.h build/.engine_hdrs Makefile\n/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings -gencode arch=compute_75,code=sm_75 -Xcompiler -fopenmp -o build/carthage-server native/server_main.cpp native/capi_dense.cpp native/capi_tokenizer.cpp \\\n\tnative/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu kernels/carthage_decode_tiled.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_ne1.cu native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu \\\n\tbuild/cpu_moe_pic.o build/cpu_residual_pic.o -lgomp -lpthread\npython3 tools/src_stamp.py commit build/carthage-server\nREFUSING TO REBUILD: a measurement is using build/ binaries: pid 2487881 (run: /usr/bin/python3 /home/anarchy/Dev/nvidia/tools/tier1.py research/n5/tier1/g192.json). Wait, or build to a separate path.\nREFUSING TO REBUILD: a measurement is using build/ binaries: pid 2487881 (run: /usr/bin/python3 /home/anarchy/Dev/nvidia/tools/tier1.py research/n5/tier1/g192.json). Wait, or build to a separate path.\nREFUSING TO REBUILD: a measurement is using build/ binaries: pid 2487881 (run: /usr/bin/python3 /home/anarchy/Dev/nvidia/tools/tier1.py research/n5/tier1/g192.json). Wait, or build to a separate path.\nREFUSING TO REBUILD: a measurement is using build/ binaries: pid 2487881 (run: /usr/bin/python3 /home/anarchy/Dev/nvidia/tools/tier1.py research/n5/tier1/g192.json). Wait, or build to a separate path.\nmake: *** [Makefile:116: build/libcarthage_bpts.so] Error 1\nmake: *** Waiting for unfinished jobs....\nmake: *** [Makefile:62: build/carthage-native] Error 1\nmake: *** [Makefile:108: build/carthage-bpts] Error 1\nmake: *** [Makefile:91: build/libcarthage_dense.so] Error 1\n"
+    }
+   ],
+   "load_after": 1.32958984375
+  },
+  {
+   "stage": "lint",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {}
+    }
+   ],
+   "status": "skipped"
+  },
+  {
+   "stage": "tests",
+   "commands": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_per_device_caches.py",
+      "tests/test_gemv_nc_exact.py",
+      "tests/test_ktune_native.py",
+      "tests/test_launch_plan.py",
+      "tests/test_dispatch_kernels.py",
+      "tests/test_dispatch_table.py"
+     ],
+     "env": {}
+    }
+   ],
+   "status": "skipped"
+  },
+  {
+   "stage": "sanitize",
+   "commands": [
+    {
+     "argv": [
+      "compute-sanitizer",
+      "--tool=memcheck",
+      "--error-exitcode=99",
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "2"
+     ],
+     "env": {}
+    }
+   ],
+   "status": "skipped"
+  },
+  {
+   "stage": "ab",
+   "commands": [
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/ref-g192-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    }
+   ],
+   "status": "skipped"
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/g192.json",
+  "spec_sha256": "f358a1a9b8081a44b5c31f81d2e5d73ceb87534dacd2d52a0b51b10ec143ab12",
+  "head": "2dfbb55527da27211df0c4973ef00dd2a00101fc",
+  "dirty": true,
+  "untracked": 32,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 40, 300 MHz, 405 MHz, 0 %"
+ }
+}

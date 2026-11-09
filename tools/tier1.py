@@ -266,10 +266,23 @@ def _verdict(t: dict, predict) -> dict:
     return r
 
 
+def split(spec: dict) -> tuple[dict, dict]:
+    """(the CPU stages: build / lint, run BEFORE the GPU lock - the Makefile refuses to rebuild under a measurement;
+    the GPU stages: tests / sanitize / ab, run under it)."""
+    return ({**spec, "tests": None, "sanitize": None, "ab": None}, {**spec, "build": None, "lint": None})
+
+
+def merge_runs(a: dict, b: dict) -> dict:
+    st = [x["status"] for x in (a, b)]
+    status = "fail" if "fail" in st else "model_bug" if "model_bug" in st else "pass"
+    return {"status": status, "stages": a["stages"] + b["stages"]}
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="one deterministic Tier 1 run per lever")
     ap.add_argument("spec", type=Path)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--cpu-result", type=Path, help=argparse.SUPPRESS)  # internal: the CPU stages' result
     a = ap.parse_args(argv)
     try:
         raw = a.spec.read_bytes()
@@ -278,12 +291,25 @@ def main(argv: list[str]) -> int:
         print(json.dumps({"status": "invalid_spec", "error": str(e)}))
         return 2
     gpu = spec["tests"] or spec["sanitize"] or spec["ab"]
-    if gpu and not a.dry_run:
+    cpu_spec, gpu_spec = split(spec)
+    cpu_r = None
+    if a.cpu_result:  # the re-executed process under the lock: the CPU stages already ran
+        cpu_r = json.loads(a.cpu_result.read_text())
+        a.cpu_result.unlink()
+        spec = gpu_spec
+    elif gpu and not a.dry_run:
         sys.path.insert(0, str(ROOT / "tools"))
         import measuring_lock
-        if not measuring_lock._nested():  # one lock for the whole run, verified by the lock tool itself
-            os.execvp(sys.executable, [sys.executable, str(ROOT / "tools/measuring_lock.py"), "run", "--",
-                                       sys.executable, str(Path(__file__).resolve()), *argv])
+        if not measuring_lock._nested():  # one lock for the GPU stages, verified by the lock tool itself
+            cpu_r = run(cpu_spec, real_runner)  # build / lint first, outside the lock
+            if cpu_r["status"] == "pass":
+                OUT.mkdir(parents=True, exist_ok=True)
+                tmp = OUT / f".cpu-{spec['name']}-{os.getpid()}.json"
+                tmp.write_text(json.dumps(cpu_r))
+                os.execvp(sys.executable, [sys.executable, str(ROOT / "tools/measuring_lock.py"), "run", "--",
+                                           sys.executable, str(Path(__file__).resolve()), *argv,
+                                           "--cpu-result", str(tmp)])
+            spec = gpu_spec  # the CPU stages failed: the GPU stages are reported skipped below
     git = lambda *c: subprocess.run(["git", *c], cwd=ROOT, capture_output=True, text=True).stdout.strip()  # noqa: E731
     prov = {"spec": str(a.spec), "spec_sha256": hashlib.sha256(raw).hexdigest(), "head": git("rev-parse", "HEAD"),
             "dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
@@ -293,7 +319,15 @@ def main(argv: list[str]) -> int:
         q = real_runner(["nvidia-smi", "--query-gpu=name,temperature.gpu,clocks.sm,clocks.mem,utilization.gpu",
                          "--format=csv,noheader"], base_env(), 60)
         prov["gpu_before"] = q[1].strip()
-    r = {"name": spec["name"], **run(spec, real_runner, dry_run=a.dry_run), "provenance": prov}
+    if cpu_r is not None and cpu_r["status"] != "pass":
+        rest = {"status": "fail", "stages": [{"stage": n, "status": "skipped"} for n in ("tests", "sanitize", "ab")
+                                             if spec[n]]}
+        body = merge_runs(cpu_r, rest)
+    else:
+        body = run(spec, real_runner, dry_run=a.dry_run)
+        if cpu_r is not None:
+            body = merge_runs(cpu_r, body)
+    r = {"name": spec["name"], **body, "provenance": prov}
     if a.dry_run:
         print(json.dumps(r, indent=1))
         return 0
