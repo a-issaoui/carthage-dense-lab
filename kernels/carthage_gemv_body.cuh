@@ -7,6 +7,22 @@
 
 #define QCHUNK 64  // asum granularity; group must be a multiple of this
 #define GEMV_KS 8
+#ifdef CARTHAGE_GEMV_PROBE  // N5 G188 probe build only (research/n5/g139_body.cu): a per-block timeline; shipped SASS has none
+struct GemvProbeRec { uint32_t blk, smid, grid; uint64_t gt_entry, gt_exit; int64_t c_entry, c_loop, c_red, c_exit; };
+constexpr unsigned kGemvProbeCap = 1u << 16;
+__device__ GemvProbeRec g_gemv_probe[kGemvProbeCap];
+__device__ unsigned g_gemv_probe_n;
+__device__ __forceinline__ uint64_t gp_gt() { uint64_t t; asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(t)); return t; }
+#define GP_BEGIN() GemvProbeRec gp_{}; if (threadIdx.x == 0 && threadIdx.y == 0) { gp_.gt_entry = gp_gt(); gp_.c_entry = clock64(); }
+#define GP_MARK(f) do { if (threadIdx.x == 0 && threadIdx.y == 0) gp_.f = clock64(); } while (0)
+#define GP_END() do { __syncthreads(); if (threadIdx.x == 0 && threadIdx.y == 0) { gp_.c_exit = clock64(); gp_.gt_exit = gp_gt(); \
+        uint32_t sm; asm volatile("mov.u32 %0, %%smid;" : "=r"(sm)); gp_.smid = sm; gp_.blk = blockIdx.x; gp_.grid = gridDim.x; \
+        const unsigned i_ = atomicAdd(&g_gemv_probe_n, 1u); if (i_ < kGemvProbeCap) g_gemv_probe[i_] = gp_; } } while (0)
+#else
+#define GP_BEGIN()
+#define GP_MARK(f) do { } while (0)
+#define GP_END() do { } while (0)
+#endif
 
 // ---------------------------------------------------------------------------
 // Weight word -> two dp4a operands (4 x int8 each) covering 8 consecutive k (W4) / one operand (W8)
@@ -88,6 +104,7 @@ __device__ __forceinline__ void qgemv2_body(
     const uint32_t* __restrict__ qx = nullptr) {  // qx: the codec's own plane (HighBit's qhigh), else unused
     // NC output columns per thread (lane + 32 i of a 32*NC-column block); per column the math and order are those
     // of qgemv_kernel (bit-identical: pinned intrinsics + reference test, see above)
+    GP_BEGIN()
     constexpr int K_PER_WORD = CODEC::K_PER_WORD;
     const int base = bx * 32 * NC + threadIdx.x;
     const int ty = threadIdx.y;
@@ -245,6 +262,7 @@ __device__ __forceinline__ void qgemv2_body(
             }
         }
     }
+    GP_MARK(c_loop);
     if (STAGE) __syncthreads();  // every warp is done with the staging buffers before they become the reduce buffer
     auto red = reinterpret_cast<float (*)[MM][32 * NC]>(smem);
 #pragma unroll
@@ -252,6 +270,7 @@ __device__ __forceinline__ void qgemv2_body(
 #pragma unroll
         for (int m = 0; m < MM; ++m) red[ty][m][threadIdx.x + 32 * i] = acc[i][m];
     __syncthreads();
+    GP_MARK(c_red);
     if (ty == 0) {
         for (int i = 0; i < NC; ++i) {
             const int col = base + 32 * i;
@@ -265,6 +284,7 @@ __device__ __forceinline__ void qgemv2_body(
             }
         }
     }
+    GP_END();
 }
 
 // ---------------------------------------------------------------------------
