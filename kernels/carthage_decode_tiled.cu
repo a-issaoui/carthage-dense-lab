@@ -351,21 +351,58 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
     if (!s_last) { DT1_PROBE_END(part, P); return; }
     __threadfence();  // acquire: the other parts' scratch is read after the ticket
 
-    for (int i = tid; i < G * DT_D; i += DT_NT) {
-        const int g = i / DT_D, j = i % DT_D;
-        const float* sh = scr + (size_t)(h0 + g) * P * PS;
-        float gm = -INFINITY;
-        for (int p = 0; p < P; ++p) gm = fmaxf(gm, __ldcg(sh + p * PS));
-        float gl = 0.f, o = 0.f;
-        for (int p = 0; p < P; ++p) {
+    // N5 G197: with G >= 4 heads per block, each part's weight exp(m_p - gm) and denominator are computed once per (head,
+    // part) in shared memory (the block's own result is already in scratch, so the reduction buffer is free) and the output
+    // loads no longer wait on each other; the per-element merge re-read every part's m / l and branched on a loaded l, a
+    // chain of dependent L2 round trips per part on the launch's critical path. The same operations in the same order:
+    // byte-identical either way. G <= 2 keeps the per-element merge (measured: the shared-memory form cost 0.5-3% there,
+    // research/n5/results/g197/).
+    if constexpr (G >= 4) {
+        float* const mw = &s.u.red[0][0][0];  // [G][P] the parts' weights
+        float* const ml = mw + G * P;         // [G][P] the parts' l (0: an empty part, skipped), then [G] denominators
+        for (int i = tid; i < G * P; i += DT_NT) {
+            const float* sh = scr + (size_t)(h0 + i / P) * P * PS;
+            float gm = -INFINITY;
+            for (int p = 0; p < P; ++p) gm = fmaxf(gm, __ldcg(sh + p * PS));
+            const int p = i % P;
             const float lp = __ldcg(sh + p * PS + 1);
-            if (lp > 0.f) {
-                const float w = __expf(__ldcg(sh + p * PS) - gm);
-                gl += lp * w;
-                o += __ldcg(sh + p * PS + 2 + j) * w;
-            }
+            ml[i] = lp;
+            mw[i] = lp > 0.f ? __expf(__ldcg(sh + p * PS) - gm) : 0.f;  // an empty part is skipped below, as before
         }
-        out[(size_t)(h0 + g) * DT_D + dt_dim(j)] = __float2half(o / gl);
+        __syncthreads();
+        if (tid < G) {
+            float gl = 0.f;
+            for (int p = 0; p < P; ++p)
+                if (ml[tid * P + p] > 0.f) gl += ml[tid * P + p] * mw[tid * P + p];
+            ml[G * P + tid] = gl;
+        }
+        __syncthreads();
+        for (int i = tid; i < G * DT_D; i += DT_NT) {
+            const int g = i / DT_D, j = i % DT_D;
+            const float* sh = scr + (size_t)(h0 + g) * P * PS + 2 + j;
+            float o = 0.f;
+#pragma unroll 4
+            for (int p = 0; p < P; ++p)
+                if (ml[g * P + p] > 0.f) o += __ldcg(sh + p * PS) * mw[g * P + p];
+            out[(size_t)(h0 + g) * DT_D + dt_dim(j)] = __float2half(o / ml[G * P + g]);
+        }
+    } else {
+        for (int i = tid; i < G * DT_D; i += DT_NT) {
+            const int g = i / DT_D, j = i % DT_D;
+            const float* sh = scr + (size_t)(h0 + g) * P * PS;
+            float gm = -INFINITY;
+            for (int p = 0; p < P; ++p) gm = fmaxf(gm, __ldcg(sh + p * PS));
+            float gl = 0.f, o = 0.f;
+            for (int p = 0; p < P; ++p) {
+                const float lp = __ldcg(sh + p * PS + 1);
+                if (lp > 0.f) {
+                    const float w = __expf(__ldcg(sh + p * PS) - gm);
+                    gl += lp * w;
+                    o += __ldcg(sh + p * PS + 2 + j) * w;
+                }
+            }
+            out[(size_t)(h0 + g) * DT_D + dt_dim(j)] = __float2half(o / gl);
+        }
     }
     if (!a) { DT1_PROBE_END(part, P); return; }
     __syncthreads();  // this block's out heads are written and visible to the block
@@ -383,7 +420,8 @@ bool dt1_launch(const __half* q, const void* k, const void* v, const __half* ksc
                 float scale, bool rot, int M, int PS, int PL, int MINPOS, int TPPS, float* scr, int* cnt,
                 cudaStream_t st) {
     const int PG = PS > PL ? PS : PL, GQ = H / KVH;
-    if (GQ % G || (M > 1 && G != GQ)) return false;  // multi-row passes keep whole groups (their tickets: KVH per row)
+    if (GQ % G || (M > 1 && G != GQ)) return false;
+    if (G >= 4 && 2 * PG + 1 > (DT_NT / 32) * DT_D) return false;  // G197: the merge's [G][P] weights / l + [G] sums fit the reduction buffer  // multi-row passes keep whole groups (their tickets: KVH per row)
     const dim3 grid(KVH * (GQ / G) * PG, M);
     if (rot) decode_tiled_quant_kernel<G, K8, V8, true><<<grid, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, GQ, Tmax, scale, PG, PS, PL, MINPOS, TPPS, scr, cnt);
     else decode_tiled_quant_kernel<G, K8, V8, false><<<grid, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, GQ, Tmax, scale, PG, PS, PL, MINPOS, TPPS, scr, cnt);

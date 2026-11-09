@@ -154,3 +154,11 @@ def test_merge_keeps_stage_order_and_failure():
     m = tier1.merge_runs(a, b)
     assert [s["stage"] for s in m["stages"]] == ["build", "tests"] and m["status"] == "fail"
     assert tier1.merge_runs({"status": "pass", "stages": []}, {"status": "model_bug", "stages": []})["status"] == "model_bug"
+
+
+def test_sanitizer_runs_never_tune_or_cache():  # G198: a sanitizer-timed GEMV choice was cached for the real build
+    f = Fake(ms={"a": [10.0], "b": [10.0]})
+    tier1.run(tier1.validate(spec(build=None, lint=None, tests=None, ab=None), check_files=False), f,
+              gpu_wrap=lambda a: a)
+    san = [e for a, e in f.calls if "compute-sanitizer" in a]
+    assert san and all(e.get("CARTHAGE_GEMV_AUTOTUNE") == "off" for e in san)

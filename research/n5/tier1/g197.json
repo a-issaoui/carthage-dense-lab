@@ -1,0 +1,51 @@
+{
+  "name": "g197",
+  "build": [
+    "all",
+    "build/test_dt1_ref"
+  ],
+  "lint": true,
+  "tests": [
+    "tests/test_dispatch_kernels.py",
+    "tests/test_dispatch_table.py",
+    "tests/test_dt1_bench_args.py",
+    "tests/test_fixes_register.py",
+    "tests/test_tier1.py"
+  ],
+  "sanitize": {
+    "model": "qwen2.5-1.5b-m0",
+    "context": 128,
+    "tokens": 2,
+    "tools": [
+      "memcheck",
+      "racecheck"
+    ]
+  },
+  "ab": {
+    "models": [
+      "qwen2.5-1.5b-m0",
+      "qwen2.5-3b-m0"
+    ],
+    "context": 4096,
+    "tokens": 64,
+    "reps": 5,
+    "a": {
+      "exe": "build/carthage-native-g197old",
+      "env": {}
+    },
+    "b": {
+      "exe": "build/carthage-native",
+      "env": {}
+    },
+    "predict": {
+      "qwen2.5-1.5b-m0": [
+        0.985,
+        0.998
+      ],
+      "qwen2.5-3b-m0": [
+        0.985,
+        0.998
+      ]
+    }
+  }
+}

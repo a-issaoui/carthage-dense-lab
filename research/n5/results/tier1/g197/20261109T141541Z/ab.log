@@ -1,0 +1,224 @@
+$ build/carthage-native-g197old decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.796844}
+carthage: GEMV PF W4 grid 8: depth 1 taken (blocks per SM: needed 1, plain 4, PF 3)
+carthage: GEMV W4 256 x 1536 (group 64): nc1_pf2 4.10 us (timed)
+carthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.76 us (timed)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.69 us (timed)
+carthage: GEMV PF W4 grid 280: depth 1 declined (blocks per SM: needed 20, plain 4, PF 3)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 45.02 us (timed)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.80 us (timed)
+carthage: GEMV PF W8 grid 8: depth 1 taken (blocks per SM: needed 1, plain 4, PF 2)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.21 us (timed)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.763583}
+carthage: GEMV PF W4 grid 8: depth 1 taken (blocks per SM: needed 1, plain 4, PF 3)
+carthage: GEMV W4 256 x 1536 (group 64): nc1_pf2 4.08 us (timed)
+carthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.75 us (timed)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.74 us (timed)
+carthage: GEMV PF W4 grid 280: depth 1 declined (blocks per SM: needed 20, plain 4, PF 3)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 45.06 us (timed)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.80 us (timed)
+carthage: GEMV PF W8 grid 8: depth 1 taken (blocks per SM: needed 1, plain 4, PF 2)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.22 us (timed)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.766317}
+carthage: GEMV W4 256 x 1536 (group 64): nc1_pf2 4.08 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.75 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.74 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 45.06 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.80 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.22 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-g197old decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.800660}
+carthage: GEMV W4 256 x 1536 (group 64): nc1_pf2 4.10 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.76 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.69 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 45.02 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.80 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.21 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-g197old decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.800905}
+carthage: GEMV W4 256 x 1536 (group 64): nc1_pf2 4.10 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.76 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.69 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 45.02 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.80 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.21 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.762220}
+carthage: GEMV W4 256 x 1536 (group 64): nc1_pf2 4.08 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.75 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.74 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 45.06 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.80 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.22 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.765028}
+carthage: GEMV W4 256 x 1536 (group 64): nc1_pf2 4.08 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.75 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.74 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 45.06 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.80 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.22 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-g197old decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.799837}
+carthage: GEMV W4 256 x 1536 (group 64): nc1_pf2 4.10 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.76 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.69 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 45.02 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.80 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.21 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-g197old decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.803330}
+carthage: GEMV W4 256 x 1536 (group 64): nc1_pf2 4.10 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.76 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.69 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 45.02 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.80 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.21 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.763388}
+carthage: GEMV W4 256 x 1536 (group 64): nc1_pf2 4.08 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.75 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.74 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 45.06 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.80 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.22 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-g197old decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.500698}
+carthage: GEMV PF W4 grid 8: depth 1 taken (blocks per SM: needed 1, plain 4, PF 3)
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.73 us (timed)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.66 us (timed)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.34 us (timed)
+carthage: GEMV PF W4 grid 344: depth 1 declined (blocks per SM: needed 25, plain 4, PF 3)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.44 us (timed)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 952.48 us (timed)
+carthage: GEMV PF W8 grid 8: depth 1 taken (blocks per SM: needed 1, plain 4, PF 2)
+carthage: GEMV W8 256 x 2048 (group 64): rule 6.04 us (timed)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.419794}
+carthage: GEMV PF W4 grid 8: depth 1 taken (blocks per SM: needed 1, plain 4, PF 3)
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.72 us (timed)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.67 us (timed)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.28 us (timed)
+carthage: GEMV PF W4 grid 344: depth 1 declined (blocks per SM: needed 25, plain 4, PF 3)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.45 us (timed)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 951.36 us (timed)
+carthage: GEMV PF W8 grid 8: depth 1 taken (blocks per SM: needed 1, plain 4, PF 2)
+carthage: GEMV W8 256 x 2048 (group 64): rule 6.04 us (timed)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.420325}
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.72 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.67 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.28 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.45 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 951.36 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 6.04 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-g197old decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.504349}
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.73 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.66 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.34 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.44 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 952.48 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 6.04 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-g197old decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.504171}
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.73 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.66 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.34 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.44 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 952.48 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 6.04 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.422145}
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.72 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.67 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.28 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.45 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 951.36 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 6.04 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.425648}
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.72 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.67 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.28 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.45 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 951.36 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 6.04 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-g197old decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.505861}
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.73 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.66 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.34 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.44 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 952.48 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 6.04 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-g197old decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.501831}
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.73 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.66 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.34 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.44 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 952.48 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 6.04 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.426868}
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.72 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.67 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.28 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.45 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 951.36 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 6.04 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
