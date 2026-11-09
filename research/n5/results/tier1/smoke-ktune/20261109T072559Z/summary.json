@@ -1,0 +1,147 @@
+{
+ "name": "smoke-ktune",
+ "status": "pass",
+ "stages": [
+  {
+   "stage": "tests",
+   "argv": [
+    [
+     "python3",
+     "-m",
+     "pytest",
+     "-q",
+     "tests/test_ktune.py"
+    ]
+   ],
+   "load_before": 0.24169921875,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_ktune.py"
+     ],
+     "rc": 0,
+     "tail": ".........                                                                [100%]\n9 passed in 1.82s\n"
+    }
+   ],
+   "load_after": 0.302734375
+  },
+  {
+   "stage": "sanitize",
+   "argv": [
+    [
+     "compute-sanitizer",
+     "--tool=memcheck",
+     "--error-exitcode=99",
+     "build/carthage-native",
+     "decodeprof",
+     "models/cbin/qwen2.5-1.5b-m0.cbin",
+     "128",
+     "2"
+    ]
+   ],
+   "load_before": 0.302734375,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "compute-sanitizer",
+      "--tool=memcheck",
+      "--error-exitcode=99",
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "2"
+     ],
+     "rc": 0,
+     "tail": "========= COMPUTE-SANITIZER\n{\"context\": 128, \"tokens\": 2, \"ms_per_token\": 650.802772}\n========= ERROR SUMMARY: 0 errors\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n"
+    }
+   ],
+   "load_after": 0.41064453125
+  },
+  {
+   "stage": "ab",
+   "argv": [
+    [
+     "build/carthage-native",
+     "decodeprof",
+     "models/cbin/qwen2.5-1.5b-m0.cbin",
+     "128",
+     "64"
+    ],
+    [
+     "build/carthage-native",
+     "decodeprof",
+     "models/cbin/qwen2.5-1.5b-m0.cbin",
+     "128",
+     "64"
+    ]
+   ],
+   "load_before": 0.41064453125,
+   "status": "pass",
+   "log": [
+    {
+     "model": "qwen2.5-1.5b-m0",
+     "arm": "a",
+     "rc": 0,
+     "ms": 5.775165
+    },
+    {
+     "model": "qwen2.5-1.5b-m0",
+     "arm": "b",
+     "rc": 0,
+     "ms": 5.743894
+    },
+    {
+     "model": "qwen2.5-1.5b-m0",
+     "arm": "b",
+     "rc": 0,
+     "ms": 5.740168
+    },
+    {
+     "model": "qwen2.5-1.5b-m0",
+     "arm": "a",
+     "rc": 0,
+     "ms": 5.775497
+    }
+   ],
+   "models": {
+    "qwen2.5-1.5b-m0": {
+     "a": [
+      5.775165,
+      5.775497
+     ],
+     "b": [
+      5.743894,
+      5.740168
+     ],
+     "median_a": 5.7753309999999995,
+     "median_b": 5.742031,
+     "ratio": 0.994234096712379,
+     "noise_ms": 0.00372600000000034,
+     "verdict": "faster",
+     "in_prediction": true
+    }
+   },
+   "load_after": 0.4580078125
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/smoke-ktune.json",
+  "spec_sha256": "699a176ab5fd2e19c3468f14a64a1adf70f8cf475cd6f81da4aed8724126dc22",
+  "head": "db9df211b64f82554381aae2df34e5bb6bd2520c",
+  "dirty": true,
+  "exe_sha256_before": {
+   "build/carthage-native": "13b495f37cf60cfb675562448d34a39654c1cc248a61267b97da3077a489f7b1"
+  },
+  "gpu_before": "NVIDIA GeForce GTX 1650, 36, 300 MHz, 405 MHz, 0 %",
+  "exe_sha256_after": {
+   "build/carthage-native": "13b495f37cf60cfb675562448d34a39654c1cc248a61267b97da3077a489f7b1"
+  }
+ }
+}
