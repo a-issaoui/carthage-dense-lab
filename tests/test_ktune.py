@@ -37,6 +37,11 @@ def test_decision_needs_a_gain_above_twice_the_noise():
     assert not ktune.decide([10.0, 10.0, 10.0], [10.1, 10.1, 10.1])["ks4"]   # slower
 
 
+def test_equal_arms_never_choose_ks4():
+    assert not ktune.decide([10.0, 10.0, 10.0], [10.0, 10.0, 10.0])["ks4"]
+    assert not ktune.decide([10.0, 10.3, 10.0], [9.8, 9.9, 9.8])["ks4"]
+
+
 def _row(model, ks4, **kw):
     r = {"gpu": "G", "cc": 75, "sms": 14, "bits": 4, "n": 1536, "k": 1536, "group": 64, "ks": 4 if ks4 else 8,
          "evidence": {model: {"ks4": ks4}}}
