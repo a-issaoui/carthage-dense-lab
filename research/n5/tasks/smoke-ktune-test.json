@@ -1,0 +1,6 @@
+{"task_id": "smoke-ktune-test",
+ "objective": "Add one pytest test to tests/test_ktune.py named test_equal_arms_never_choose_ks4 that checks tools/ktune.py's decide() returns ks4 False when both arms have identical timings (e.g. [10.0, 10.0, 10.0] for both), and when arm b is faster by less than twice the noise.",
+ "constraints": ["Change only tests/test_ktune.py", "Do not change tools/ktune.py", "Keep the file's existing style (plain asserts, no new imports unless needed)"],
+ "acceptance_criteria": ["python3 -m pytest -q tests/test_ktune.py passes", "ruff check tests/test_ktune.py is clean"],
+ "files_allowed": ["tests/test_ktune.py"],
+ "timeout_s": 1200}
