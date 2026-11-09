@@ -108,3 +108,22 @@ token. Cache: ~/.cache/carthage/gemv/<GPU UUID>-<driver>-<engine build>.json (at
 the current rules are the fallback (no cache dir, a failed timing). native/ktune.json and tools/ktune.py are removed (the
 user: no hand-written tables). The choice per linear is exported in the launch plan; tests: the reference over every
 candidate (exists), a fake-timer unit test of the chooser, a cache round trip, a corrupt-cache fallback.
+
+## Step 2c design (2026-11-09): attention - canonical position chunking
+Today the decode attention's numerics depend on P, the number of parts a head's KV range is split into: long class
+P = blocks-per-SM x SMs / KV heads (<= 32: GPU-dependent), short class P / tiles-per-part from kDt1fShort (rows for two
+models on one GPU), the switch position from kLongMinPos (same). GB (heads per block) is already byte-identical (A14).
+A canonical fixed tree over 64-position tiles (the panel's option) needs a per-block stack of ~log2(ntiles) x G x 128
+partials (~36 KB of shared memory at 32k beside the kernel's 48 KB) or every tile's partial in memory (+25% of the KV
+bytes at 32k): killed at the design level.
+Proposal: P becomes a function of the row's POSITION only - P_canon(ntiles) - never of the GPU. Each canonical chunk's
+partial (m, l, acc) is computed exactly as one DT1F part today (the same in-tile arithmetic); the chunk partials are
+merged left to right in chunk order by the last block (today's merge). What then changes nothing in the bytes - and so can
+be timed at load like the GEMVs: the grid (how many blocks, each taking one or more chunks in order), GB. Removed: both
+attention tables and the short / long switch. Gained: the same model gives the same tokens on every GPU (today P uses the
+SM count). Cost [calc]: at 32k with 64 chunk partials per KV head ~266 KB of partials vs ~8 MB of KV per KV head per layer
+(<= ~3%); short contexts of one chunk keep today's P = 1 arithmetic exactly. Risk: P_canon cannot match today's tuned
+short-class P at every position; the kill test is a timed A/B at 128-4,096 and 32k against today (kill: > 1% slower at
+any measured cell after the grid / GB tuning), plus tfscore hashes equal across grids / GB (the property) and DT1R rows
+equal to one-row (speculation exactness). The canonical P_canon is part of the algorithm's definition (like GEMV_KS = 8),
+chosen once from measurements on several GPUs-worth of shapes, not per host.
