@@ -493,20 +493,15 @@
       "default": "auto",
       "doc": "G168: the position from which one-row decode runs the long-context attention class (AS1 / DT1 long parts; DT1R rows switch at the same position). Unset or auto: measured per GPU and shape (engine_load.cu kLongMinPos: the 1.5B 1,515, the 3B 2,940 on the GTX 1650, queue 53; gated by queue 54), else 1,024. A value 1 .. 2^24 sets it (the crossover A/B). Reassociation (the part counts differ)"
     },
-    "CARTHAGE_KTUNE": {
-      "class": "production",
-      "default": "",
-      "doc": "G191: the committed kernel table native/ktune.json picks the one-row GEMV k-slices (KS) per (GPU, shape); =off ignores it (every GEMV at GEMV_KS: the pre-table dispatch, for A/B). A row changes the sum order (reassociation tier)"
-    },
-    "CARTHAGE_KTUNE_TABLE": {
-      "class": "serving",
-      "default": "",
-      "doc": "G191: path of the kernel table to read instead of native/ktune.json beside the build directory"
-    },
     "CARTHAGE_KTUNE_FORCE_KS": {
       "class": "test",
       "default": "",
-      "doc": "G191: 4 / 8 forces the one-row NC 1 GEMV k-slices on every eligible launch, KS@bits:N:K:group[,...] on those shapes only (the reference test and tools/ktune.py)"
+      "doc": "4 / 8 forces the one-row NC 1 GEMV k-slices on every eligible launch (bypassing the load-time choice), KS@bits:N:K:group[,...] on those shapes only (tests); every KS gives the same bytes (canonical virtual slices)"
+    },
+    "CARTHAGE_GEMV_AUTOTUNE": {
+      "class": "production",
+      "default": "",
+      "doc": "G191 step 2b: =off skips the load-time GEMV choice (the rules decide); default: every one-row GEMV candidate is timed on the model's weights at load (all byte-identical) and the fastest beyond the noise is cached per GPU / driver / build in $XDG_CACHE_HOME/carthage (else ~/.cache/carthage)"
     }
   }
 }

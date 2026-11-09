@@ -1,0 +1,181 @@
+{
+ "name": "gemv-tune-full",
+ "status": "pass",
+ "stages": [
+  {
+   "stage": "build",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "-j12"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 2.33740234375,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "-j12"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": ""
+    }
+   ],
+   "load_after": 2.22998046875
+  },
+  {
+   "stage": "lint",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 2.22998046875,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "eck\nAll checks passed!\npyright --warnings\n0 errors, 0 warnings, 0 informations\nrm -f compile_commands.json\nbear --output compile_commands.json -- make -s lint-syntax\nprintf '%s\\n' kernels/carthage_cpu.cpp kernels/carthage_dp4a_ops.cpp kernels/carthage_qlinear_ops.cpp kernels/cpu_moe.cpp native/bpts_main.cpp native/capi_bpts.cpp native/capi_dense.cpp native/capi_tokenizer.cpp native/carthage_native.cpp native/chat_template_main.cpp native/cpu_residual.cpp native/server_main.cpp native/test_json.cpp native/test_sampling.cpp native/test_tokenizer.cpp native/tokenize_main.cpp tools/hwprofile/cpp_check.cpp | xargs -P 4 -n 1 clang-tidy -p . --quiet --extra-arg=-Wno-unknown-warning-option\ncppcheck --project=compile_commands.json --enable=warning,portability --inline-suppr -j4 --quiet --error-exitcode=1 -D__GNUC__=14 -D__x86_64__ --suppress=missingIncludeSystem '--suppress=*:/usr/local/cuda-13.2/*' '--suppress=*:/home/anarchy/.local/lib/python3.12/site-packages/torch/*' '--suppress=*:/usr/include/python3.12/*' '--suppress=*:/usr/include/*' --suppress=normalCheckLevelMaxBranches --suppress=dangerousTypeCast --suppress=invalidPointerCast\nfor t in build/asan/test_sampling build/asan/test_json build/asan/test_tokenizer; do ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $t > $t.log 2>&1 \\\n\t|| { cat $t.log; echo \"FAIL $t under ASan/UBSan\"; exit 1; }; echo \"ok $t under ASan/UBSan\"; done\nok build/asan/test_sampling under ASan/UBSan\nok build/asan/test_json under ASan/UBSan\nok build/asan/test_tokenizer under ASan/UBSan\n36713 warnings generated.\n29819 warnings generated.\n25626 warnings generated.\n27279 warnings generated.\n26902 warnings generated.\n59488 warnings generated.\n26735 warnings generated.\n30479 warnings generated.\n29436 warnings generated.\n14979 warnings generated.\n59995 warnings generated.\n19821 warnings generated.\n22979 warnings generated.\n18027 warnings generated.\n23076 warnings generated.\n59977 warnings generated.\n38483 warnings generated.\n"
+    }
+   ],
+   "load_after": 2.5595703125
+  },
+  {
+   "stage": "tests",
+   "commands": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_gemv_tune.py",
+      "tests/test_gemv_nc_exact.py",
+      "tests/test_dispatch_table.py",
+      "tests/test_dispatch_kernels.py",
+      "tests/test_launch_plan.py",
+      "tests/test_per_device_caches.py",
+      "tests/test_knobs.py",
+      "tests/test_tier1.py"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 2.5595703125,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_gemv_tune.py",
+      "tests/test_gemv_nc_exact.py",
+      "tests/test_dispatch_table.py",
+      "tests/test_dispatch_kernels.py",
+      "tests/test_launch_plan.py",
+      "tests/test_per_device_caches.py",
+      "tests/test_knobs.py",
+      "tests/test_tier1.py"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "........................................................................ [ 23%]\n........................................................................ [ 47%]\n........................................................................ [ 71%]\n........................................................................ [ 94%]\n................                                                         [100%]\n304 passed in 353.25s (0:05:53)\n"
+    }
+   ],
+   "load_after": 1.013671875
+  },
+  {
+   "stage": "sanitize",
+   "commands": [
+    {
+     "argv": [
+      "compute-sanitizer",
+      "--tool=memcheck",
+      "--error-exitcode=99",
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "2"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "compute-sanitizer",
+      "--tool=racecheck",
+      "--error-exitcode=99",
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "2"
+     ],
+     "env": {}
+    }
+   ],
+   "exe_sha256": {
+    "build/carthage-native": "2ee133405d1ad072b279e5b2b95c2bba8f69b436fd4c68c12e255b95a5235e66"
+   },
+   "load_before": 1.013671875,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "compute-sanitizer",
+      "--tool=memcheck",
+      "--error-exitcode=99",
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "2"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "========= COMPUTE-SANITIZER\n{\"context\": 128, \"tokens\": 2, \"ms_per_token\": 600.295292}\n========= ERROR SUMMARY: 0 errors\ncarthage: GEMV PF W4 grid 8: depth 1 taken (blocks per SM: needed 1, plain 4, PF 3)\ncarthage: GEMV W4 256 x 1536 (group 64): nc1 192.79 us (timed)\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 1536 (group 64): nc2 673.33 us (timed)\ncarthage: GEMV W4 1536 x 8960 (group 64): nc2 3642.45 us (timed)\ncarthage: GEMV PF W4 grid 280: depth 1 declined (blocks per SM: needed 20, plain 4, PF 3)\ncarthage: GEMV W4 8960 x 1536 (group 64): rule 5681.68 us (timed)\ncarthage: GEMV PF W8 grid 8: depth 1 taken (blocks per SM: needed 1, plain 4, PF 2)\ncarthage: GEMV W8 256 x 1536 (group 64): nc1 266.65 us (timed)\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n"
+    },
+    {
+     "argv": [
+      "compute-sanitizer",
+      "--tool=racecheck",
+      "--error-exitcode=99",
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "2"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "========= COMPUTE-SANITIZER\n{\"context\": 128, \"tokens\": 2, \"ms_per_token\": 2773.201328}\n========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)\ncarthage: GEMV W4 256 x 1536 (group 64): nc1 192.79 us (cached)\ncarthage: GEMV W4 1536 x 1536 (group 64): nc2 673.33 us (cached)\ncarthage: GEMV W4 1536 x 8960 (group 64): nc2 3642.45 us (cached)\ncarthage: GEMV W4 8960 x 1536 (group 64): rule 5681.68 us (cached)\ncarthage: GEMV W8 256 x 1536 (group 64): nc1 266.65 us (cached)\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n"
+    }
+   ],
+   "load_after": 8.01953125
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/gemv-tune-full.json",
+  "spec_sha256": "b7a8c09189239573a0e1757f9f0da56304d6ab4084730e61601b9dc359ee2076",
+  "head": "ba76f777bd5c0924d57a4eafa77b878530b7078a",
+  "dirty": true,
+  "untracked": 38,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 45, 300 MHz, 405 MHz, 0 %"
+ }
+}

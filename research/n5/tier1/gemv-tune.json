@@ -1,0 +1,6 @@
+{"name": "gemv-tune",
+ "ab": {"models": ["qwen2.5-0.5b-rtn-w4g64", "qwen3-0.6b-head-w4g256-prod-gptq", "qwen2.5-1.5b-m0", "qwen2.5-3b-m0"],
+        "context": 128, "tokens": 64, "reps": 5,
+        "a": {"env": {"CARTHAGE_GEMV_AUTOTUNE": "off"}}, "b": {"env": {}},
+        "predict": {"qwen2.5-0.5b-rtn-w4g64": [0.98, 1.003], "qwen3-0.6b-head-w4g256-prod-gptq": [0.985, 0.998],
+                    "qwen2.5-1.5b-m0": [0.985, 0.997], "qwen2.5-3b-m0": [0.985, 1.003]}}}

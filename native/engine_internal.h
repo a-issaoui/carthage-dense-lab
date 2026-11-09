@@ -20,6 +20,7 @@
 void launch_quantize_per_token(const __half* x, int32_t* a, float* xs, int32_t* asum, int M, int K, cudaStream_t st);
 void launch_quantize_per_token_rot(const __half* x, int32_t* a, float* xs, int32_t* asum, int M, int K, bool rot,
                                    cudaStream_t st);
+#include "gemv_tune.h"  // G191 step 2b: the load-time GEMV choice
 void launch_qlinear(int bits, const int32_t* a, const float* xs, const int32_t* asum, const uint32_t* qw,
                     const __half* scales, const __half* offsets, const __half* bias, __half* y, int M, int N, int K,
                     int group, cudaStream_t st);

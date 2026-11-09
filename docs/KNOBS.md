@@ -33,12 +33,12 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | `CARTHAGE_F2` | `abc` | small fusions: a = silu_mul+quant, b = residual add + next norm, c = q/k norm + RoPE; 0 = none | `native/engine.h` |
 | `CARTHAGE_FUSE_NQ` | `1` | RMSNorm + activation quantization in one launch | `native/engine.h` |
 | `CARTHAGE_GEMV` | `2` | GEMV generation: 1 = original one-column kernel (disables pair/fused paths), 2 = default, 4 = NC4 for 4 < M <= 8 | `kernels/carthage_qlinear.cu` |
+| `CARTHAGE_GEMV_AUTOTUNE` | `` | G191 step 2b: =off skips the load-time GEMV choice (the rules decide); default: every one-row GEMV candidate is timed on the model's weights at load (all byte-identical) and the fastest beyond the noise is cached per GPU / driver / build in $XDG_CACHE_HOME/carthage (else ~/.cache/carthage) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GEMV_NC1` | `1` | one column per thread for narrow one/two-row GEMVs | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GEMV_NC1_PF` | `1` | A20: a one-row GEMV takes NC 1 also where the PF kernel is taken on the NC 1 grid (the 3B's o / down: PF -6.1% vs NC 2); =0 restores the pre-A20 dispatch for A/B | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GEMV_PAIR` | `pair` | two projections per launch; 0 = off in the launchers, qk = keep gate/up separate | `kernels/carthage_qlinear.cu`, `native/engine_forward.cu` |
 | `CARTHAGE_GEMV_PF` | `1` | G164 PF v2: the one-row NC 1 GEMV's prefetch depth (0 = the plain kernel; 1-3 steps of loads in flight ahead), taken only where the PF kernel runs the grid in no more waves than the plain kernel (A20; before it: kept the plain kernel's residency); byte-identical; default 1 (queue 42a: the 0.5B x0.984; deeper rings lose) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GER` | `1` | 7B PCIe-streamed layers with the CPU residual's exact arithmetic on the GPU (X5 GER: bit-identical to the default path); 0 = the full W4 GEMV (faster, different rounding) | `native/engine_bpts.cu` |
-| `CARTHAGE_KTUNE` | `` | G191: the committed kernel table native/ktune.json picks the one-row GEMV k-slices (KS) per (GPU, shape); =off ignores it (every GEMV at GEMV_KS: the pre-table dispatch, for A/B). A row changes the sum order (reassociation tier) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_KV1` | `1` | permuted KV-cache row layout (one vector load per lane) | `native/engine.h` |
 | `CARTHAGE_LONG_MIN_POS` | `auto` | G168: the position from which one-row decode runs the long-context attention class (AS1 / DT1 long parts; DT1R rows switch at the same position). Unset or auto: measured per GPU and shape (engine_load.cu kLongMinPos: the 1.5B 1,515, the 3B 2,940 on the GTX 1650, queue 53; gated by queue 54), else 1,024. A value 1 .. 2^24 sets it (the crossover A/B). Reassociation (the part counts differ) | `native/engine.h` |
 | `CARTHAGE_NQ1` | `1` | register add + RMSNorm + quantize kernel | `native/engine.h` |
@@ -103,7 +103,6 @@ deployment setting of the C ABI, CLI or wrapper
 | `CARTHAGE_DRAFT_TAU` | `0` | 7B confidence-gated draft length (R7b): stop drafting below this probability; measured best 0.4 (TAU30 x1.048), but the server does not set it yet (N5 G117); exact | `native/engine_bpts.cu`, `native/server_main.cpp` |
 | `CARTHAGE_FORCE_IR` | `0` | Python reference engine: route a natively supported architecture through the IR path | `runtime/engine.py` |
 | `CARTHAGE_HWTUNE` | `` | CLI OpenMP tuning entry override | `native/hwtune.h` |
-| `CARTHAGE_KTUNE_TABLE` | `` | G191: path of the kernel table to read instead of native/ktune.json beside the build directory | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_LO_CACHE_MB` | `240` | 7B: VRAM for caching whole layers' low planes (certified 240; fewer MB = more CPU residual) | `native/bpts_main.cpp`, `runtime/native_bpts.py` |
 | `CARTHAGE_OMP_REEXEC` | `` | CLI internal: re-exec guard after applying OpenMP settings | `native/hwtune.h` |
 | `CARTHAGE_PREFIX_REUSE` | `off` | carthage-bpts session: AG1-PC prompt reuse (off | prompt | full; full is not exact) | `native/bpts_main.cpp` |
@@ -136,7 +135,7 @@ test-only hook
 | --- | --- | --- | --- |
 | `CARTHAGE_GEMV_PF_FORCE` | `` | =1 runs the CARTHAGE_GEMV_PF depth on every eligible one-row GEMV, skipping the residency rule (the reference test and the sanitizers exercise PF whatever the occupancy query says) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_HWTUNE_EXE` | `` | hwtune test executable override | `native/hwtune.h` |
-| `CARTHAGE_KTUNE_FORCE_KS` | `` | G191: 4 / 8 forces the one-row NC 1 GEMV k-slices on every eligible launch, KS@bits:N:K:group[,...] on those shapes only (the reference test and tools/ktune.py) | `kernels/carthage_qlinear.cu` |
+| `CARTHAGE_KTUNE_FORCE_KS` | `` | 4 / 8 forces the one-row NC 1 GEMV k-slices on every eligible launch (bypassing the load-time choice), KS@bits:N:K:group[,...] on those shapes only (tests); every KS gives the same bytes (canonical virtual slices) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_TEST_HG1_THROW` | `` | inject an HG1 CPU-expert failure | `native/engine_moe.cu` |
 | `CARTHAGE_TEST_ISA_MISSING` | `` | force the CPU-ISA refusal path | `native/cpu_check.h` |
 | `CARTHAGE_TEST_LOAD_DELAY_MS` | `` | carthage-server: sleep this many ms before the engine load (TEST ONLY: the model-file swap test) | `native/server_main.cpp` |
