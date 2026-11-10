@@ -214,3 +214,15 @@ def test_full_offload_llamacpp_entries_default_to_the_tuned_config():
     assert {"llamacpp-q4km", "llamacpp-q4km-q25-1.5b", "llamacpp-q4km-q25-3b"} <= set(full)
     for e, v in full.items():
         assert {k: v[3].get(k) for k in tuned} == tuned, e
+
+
+def test_run_timeout_defaults_and_a_declared_timeout_is_validated():
+    # N5 G211: the 7200 s cap cut llama.cpp's 7B GSM8K D at 236 / 619 items; a long run declares its own budget
+    assert run.run_timeout("tune", {}) == 900
+    assert run.run_timeout("w1", {}) == 7200
+    cfg = {"timeout_s": 25200}
+    assert run.run_timeout("gsm8k:x.json", cfg) == 25200
+    assert "timeout_s" not in cfg  # the driver and adapters never see it
+    for bad in (0, 59, 86401, "3600", 1.5, True):
+        with pytest.raises(SystemExit):
+            run.run_timeout("w1", {"timeout_s": bad})
