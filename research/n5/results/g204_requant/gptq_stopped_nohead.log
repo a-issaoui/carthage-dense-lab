@@ -1,0 +1,5 @@
+POWER: tuned=m3-balanced EPP=performance (run: python3 scripts/gptq_dense.py /models/gpu/Qwen2.5-7B-Instruct --group 128 --w8  --allow-bias --stream --hadamard --act-order --mse --out models/gptq/Qwen2.5-7B-Instruct-w4g128-had-ao-mse.safetensors)
+Token indices sequence length is longer than the specified maximum sequence length for this model (2517232 > 131072). Running this sequence through the model will result in indexing errors
+`torch_dtype` is deprecated! Use `dtype` instead!
+[   209s] layer 0: quantized (7 matrices so far)
+[   410s] layer 1: quantized (14 matrices so far)
