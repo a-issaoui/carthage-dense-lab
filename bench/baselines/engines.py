@@ -69,12 +69,17 @@ for m in ("1.5b", "3b"):
 # X5 L1 (research/x5/PLAN.md): Qwen2.5-7B on GPU + CPU. Carthage BPTS at the historical served config (results/step5/
 # config_of_record.json of the read-only historical tree: K3, low-plane cache 240 MB, tau 0.4, OpenMP 10 active);
 # llama.cpp with partial offload at its frozen tuned config there (fa on, ngl 20, threads 6; cell qwen2.5-7b)
-ENGINES["carthage-bpts-q25-7b"] = (PY, "bpts", str(ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"),
+# N5 G204 Stage 2 (2026-11-10): the served file is the requantized one (act-order + MSE body, GPTQ head, G215) by the
+# frozen serve rule (queue 58, GSM8K C paired vs the previous file +0.2 [-2.8, +3.2]); runs before that date under this
+# name used qwen2.5-7b-bpts-gptq-had.cbin (each run.json records the artifact sha256)
+ENGINES["carthage-bpts-q25-7b"] = (PY, "bpts", str(ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"),
                                    {"K": 3, "env": {"CARTHAGE_LO_CACHE_MB": 240, "CARTHAGE_DRAFT_TAU": 0.4,
                                                     "OMP_WAIT_POLICY": "ACTIVE", "OMP_NUM_THREADS": "10"}})
-# N5 G204 R1 candidate: the same served config on the requantized file (act-order + MSE body, GPTQ head, G215)
-ENGINES["carthage-bpts-r1gh-q25-7b"] = (PY, "bpts", str(ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"),
-                                        {**ENGINES["carthage-bpts-q25-7b"][3]})
+# the R1 candidate's name (queues 56-58), the same file
+ENGINES["carthage-bpts-r1gh-q25-7b"] = (PY, "bpts", ENGINES["carthage-bpts-q25-7b"][2], {**ENGINES["carthage-bpts-q25-7b"][3]})
+# the rollback: the previously served file at the same config
+ENGINES["carthage-bpts-s0-q25-7b"] = (PY, "bpts", str(ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"),
+                                      {**ENGINES["carthage-bpts-q25-7b"][3]})
 ENGINES["carthage-bpts-k0-q25-7b"] = (PY, "bpts", ENGINES["carthage-bpts-q25-7b"][2],
                                       {"K": 0, "env": {"CARTHAGE_LO_CACHE_MB": 240, "OMP_WAIT_POLICY": "ACTIVE",
                                                        "OMP_NUM_THREADS": "10"}})

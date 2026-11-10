@@ -1,7 +1,7 @@
 """ctypes binding of the native BPTS engine (build/libcarthage_bpts.so; historical docs/BPTS_NATIVE.md): no PyTorch involved.
 Copied 2026-11-01 for X5 L1 from the historical tree's runtime/native_bpts.py (gpu:runtime/native_bpts.py, read-only).
 
-    eng = NativeBpts("models/cbin/qwen2.5-7b-bpts-gptq-had.cbin")
+    eng = NativeBpts("models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin")
     n, stats = eng.stream(prompt_ids, max_new=128, K=3, on_token=lambda t: True)
 """
 import ctypes

@@ -57,7 +57,7 @@ CASES = {
     "qwen3-0.6b": ("qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin", "dense", 2100,
                    ["prefill_flash_kernel", "decode_tiled_quant_kernel"],  # KV8V: max_len 4,096 >= 2,048
                    ["prefill_attention_kv1_kernel", "decode_attention_kv8_kernel", "decode_attention_as1_quant_kernel"]),
-    "qwen2.5-7b-bpts": ("qwen2.5-7b-bpts-gptq-had.cbin", "bpts", 1100, ["prefill_attention_kernel"],
+    "qwen2.5-7b-bpts": ("qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin", "bpts", 1100, ["prefill_attention_kernel"],
                         ["prefill_flash_kernel"]),
     # the rollback flag: CARTHAGE_DT1F=0 restores the previous chain
     "qwen2.5-1.5b-dt1f0": ("qwen2.5-1.5b-m0.cbin", "dense", 2100, *R1_FP16),

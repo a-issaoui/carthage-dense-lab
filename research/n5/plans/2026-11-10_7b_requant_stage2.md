@@ -57,3 +57,11 @@ calibration builder + its leak test, tests first), then R2's queue. G214 / G213(
   by sha256 (models.sha256; Q in reports/baselines/runs/llamacpp-q4km-q25-7b/.../d2/run.json).
 - P2 #11 (RoPE sidecars): rope8192 / rope10240 are reused for C1 only if their generator's inputs (config rope_theta,
   head_dim, the length) are identical in C1's header (they are config-only: checked by the switch commit, no regeneration).
+
+## Outcome (queue 58, 2026-11-10, measured)
+GSM8K C at the served config: S0 84.6% (423 / 500), C1 84.8% (424 / 500); paired C1 - S0 +0.2 points [-2.8, +3.2] (seed 0, 95%):
+the lower bound -2.8 >= -3 passes; exactness and K3 passed in queue 56. By the frozen rule C1 is the served file
+(reports/baselines/gsm8k/carthage-bpts-r1gh-q25-7b_vs_s0.json; FIXES G204 (6)). Switch: the `git grep` inventory gave engines.py,
+runtime/native_bpts.py, 15 test files and README (switched) and research/x5 + queues 56-58 (historical, unchanged); the RoPE sidecars
+are symlinked (identical inputs); S0 stays pinned as engine carthage-bpts-s0-q25-7b. The tuning entry's staleness is G220.
+The L1 parity claim vs Q4_K_M stays open (GSM8K D -0.6 [-3.4, +1.9]).
