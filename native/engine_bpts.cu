@@ -1157,11 +1157,15 @@ int BptsEngine::speculate(int32_t cur, int max_new, int K, BptsStats& S, const s
                 rows.insert(rows.end(), d.begin(), d.end());
                 len_ = base;
                 std::vector<int32_t> am;
+                const double tc = now_ms();
+                cpu_ms_ = 0;
                 {
                     carthage::trace::Range vr("bpts.verify_copy");
                     if (v1_) am = verify_argmax(rows);
                     else { const std::vector<float> lg = verify(rows); for (int r = 0; r < (int)rows.size(); ++r) am.push_back(argmax_row(lg, (size_t)r * V_, V_)); }
                 }
+                S.copy_ms += now_ms() - tc;
+                S.copy_cpu_ms += cpu_ms_;
                 int j = 0;
                 while (j < (int)d.size() && am[j] == d[j]) ++j;
                 S.passes += 1; S.drafted += (long)d.size(); S.accepted += j; S.copy_passes += 1; S.copy_accepted += j;
