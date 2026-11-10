@@ -72,6 +72,9 @@ for m in ("1.5b", "3b"):
 ENGINES["carthage-bpts-q25-7b"] = (PY, "bpts", str(ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"),
                                    {"K": 3, "env": {"CARTHAGE_LO_CACHE_MB": 240, "CARTHAGE_DRAFT_TAU": 0.4,
                                                     "OMP_WAIT_POLICY": "ACTIVE", "OMP_NUM_THREADS": "10"}})
+# N5 G204 R1 candidate: the same served config on the requantized file (act-order + MSE body, GPTQ head, G215)
+ENGINES["carthage-bpts-r1gh-q25-7b"] = (PY, "bpts", str(ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"),
+                                        {**ENGINES["carthage-bpts-q25-7b"][3]})
 ENGINES["carthage-bpts-k0-q25-7b"] = (PY, "bpts", ENGINES["carthage-bpts-q25-7b"][2],
                                       {"K": 0, "env": {"CARTHAGE_LO_CACHE_MB": 240, "OMP_WAIT_POLICY": "ACTIVE",
                                                        "OMP_NUM_THREADS": "10"}})

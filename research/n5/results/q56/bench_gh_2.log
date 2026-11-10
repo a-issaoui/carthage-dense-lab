@@ -1,0 +1,10 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1200 build/carthage-bpts bench /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin research/x5/results/l1_specplain_prompts 128)
+BPTS LO cache: 8 layers, nominal 222.2 MiB of the 240 MiB budget, device memory taken 272.0 MiB (cudaMalloc rounding)
+carthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+plain (verify model, 1 token/pass): 20.58 tok/s over 1408 tokens
+K=1: 33.11 tok/s | acceptance 0.625, 2.16 tokens/pass | per plane pass: draft 19.5 ms, verify 50.6 ms (CPU residual 36.9 ms), drafted ahead 0% | copy passes 297 / 652, 59.3 ms (CPU 42.2), accepted 1.42 | timers cover 99.9% of decode
+K=2: 34.30 tok/s | acceptance 0.690, 2.61 tokens/pass | per plane pass: draft 36.6 ms, verify 53.8 ms (CPU residual 38.4 ms), drafted ahead 0% | copy passes 251 / 540, 59.4 ms (CPU 42.3), accepted 1.52 | timers cover 99.9% of decode
+K=3: 34.58 tok/s | acceptance 0.715, 2.95 tokens/pass | per plane pass: draft 51.4 ms, verify 58.6 ms (CPU residual 41.6 ms), drafted ahead 0% | copy passes 232 / 477, 59.3 ms (CPU 42.2), accepted 1.56 | timers cover 100.0% of decode
+K=4: 32.94 tok/s | acceptance 0.705, 3.16 tokens/pass | per plane pass: draft 64.8 ms, verify 67.7 ms (CPU residual 47.7 ms), drafted ahead 0% | copy passes 224 / 446, 59.5 ms (CPU 42.3), accepted 1.55 | timers cover 100.0% of decode
+K=5: 31.90 tok/s | acceptance 0.704, 3.35 tokens/pass | per plane pass: draft 76.5 ms, verify 76.2 ms (CPU residual 52.8 ms), drafted ahead 0% | copy passes 214 / 420, 59.2 ms (CPU 42.1), accepted 1.53 | timers cover 100.0% of decode
+K=6: 31.25 tok/s | acceptance 0.725, 3.62 tokens/pass | per plane pass: draft 86.7 ms, verify 84.0 ms (CPU residual 58.1 ms), drafted ahead 0% | copy passes 192 / 389, 59.4 ms (CPU 42.3), accepted 1.57 | timers cover 100.0% of decode
