@@ -1,0 +1,3 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tests/test_bpts_draftvocab.py:192 — with compact-to-token proposal mapping broken, rejected proposals are replaced by full-head verification tokens, so final `out` can contain IDs ≥64 and this assertion still passes without any drafted ID exceeding 63 -> capture drafted/accepted proposal IDs and assert a fixed-seed proposal is ≥64.

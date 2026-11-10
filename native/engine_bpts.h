@@ -205,6 +205,14 @@ class BptsEngine {
     std::vector<int32_t> finish_chain();
     std::vector<float> chain_p_;       // finish_chain(): the chain's draft top-1 probabilities
     float draft_tau_ = 0.f;            // R7b(2): stop drafting after a token with top-1 p < tau (CARTHAGE_DRAFT_TAU, 0 = off)
+    // N5 G221: the truncated draft head (CARTHAGE_DRAFT_VOCAB_N, native/draft_vocab.h; 0 = the full head drafts): the
+    // lm_head columns of dvn_ ids gathered at load ([H/8][dvn_] words, [H/128][dvn_] scales / offsets), the ids on the
+    // device (draft_advance maps a compact argmax through them) and on the host (the sampled path's logits)
+    int dvn_ = 0;
+    uint32_t* dvqw_ = nullptr;
+    __half *dvs_ = nullptr, *dvo_ = nullptr;
+    int32_t* dvmap_ = nullptr;
+    std::vector<int32_t> hdvmap_;
     // X5 Track L 3, exact copy drafts (default on, below): a pass whose context has an earlier repeat of its suffix (>= copy_min_
     // tokens) verifies the tokens that followed it (<= copy_k_) instead of drafting on the planes
     // default 3 since X5 (2026-11-01; paired A B B A on the 28 b1 trace prompts: code edit x1.92, agent x1.25, rag x1.14,

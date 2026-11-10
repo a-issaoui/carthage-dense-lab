@@ -33,6 +33,7 @@ each) + GER's 3 output buffers (MAXR x intermediate fp32) when stream_layers > 0
     (X5: the largest slots with prediction + idle + margin <= cap; the server's admission check stays the guarantee)
 """
 import json
+import os
 import struct
 import sys
 
@@ -97,7 +98,16 @@ def layer_lo(h, i):
             for n in ("q", "k", "v", "o", "gate", "up", "down")]
 
 
-def allocations(h, max_len, slots, lo_cache_mb, stream_layers=0):
+def draft_vocab_n(n=None):
+    """N5 G221: the truncated draft head's N - the argument, else CARTHAGE_DRAFT_VOCAB_N as the engine reads it (unset or
+    0: off; a malformed value is the engine's refusal, modelled as off)."""
+    if n is None:
+        v = os.environ.get("CARTHAGE_DRAFT_VOCAB_N", "")
+        n = int(v) if v.isdigit() else 0
+    return n
+
+
+def allocations(h, max_len, slots, lo_cache_mb, stream_layers=0, dvocab_n=None):
     c = h["config"]
     H, NH, KVH, D, I, L, V = (c[k] for k in ("hidden", "heads", "kv_heads", "head_dim", "intermediate", "layers", "vocab"))
     QO, KO, KM = NH * D, KVH * D, max(I, H)
@@ -123,22 +133,27 @@ def allocations(h, max_len, slots, lo_cache_mb, stream_layers=0):
     batch += [MAXR * 8] * 3 + [MAXR * CHAIN * 4] * 2
     misc = [NH * (-(-max_len // SPLIT)) * (D + 2) * 4, PREF * 8, PREF * 8, I * H // 2, I * H // 8]
     misc += [MAXR * 4, MAXR * 64 * 4, MAXR * 64 * 4]  # V1 (default on)
+    dvn = draft_vocab_n(dvocab_n)  # N5 G221: the gathered head ([H/8][N] words, [H/128][N] scales, offsets) + the map
+    if dvn % 64 or dvn > V:
+        dvn = 0  # an N the engine refuses (native/draft_vocab.h): no such allocation
+    dvocab = [H // 8 * dvn * 4, H // 128 * dvn * 2, H // 128 * dvn * 2, dvn * 4] if dvn > 0 else []
     stream = []
     if stream_layers > 0:  # X5: the PCIe ring (2 slots of the largest layer's LUT low planes) + GER's outputs
         lin = h["linears"]
         ring = max(sum(lin[f"layers.{i}.{n}"]["n"] * lin[f"layers.{i}.{n}"]["k"] // 8
                        for n in ("q", "k", "v", "o", "gate", "up", "down")) for i in range(L))
         stream = [ring, ring] + [MAXR * I * 4] * 3
-    # in BptsEngine::init's order (the shared chunks make the cost order-dependent); the stream group comes last
+    # in BptsEngine::init's order (the shared chunks make the cost order-dependent; the draft vocabulary is init's last
+    # allocation, after PF-OV's staging in misc); the stream group comes last
     # (set_stream_layers, after init)
     return {"arena": [arena], "lo_cache": lo, "rope": rope, "kv": [kvn * slots * 2] * (2 * L), "activations": act, "draft": draft,
             "draft_ring": [KVH * RING * D * slots * 2] * (2 * L), "draft_slot": [4, 4, 8, 8, CHAIN * 4, CHAIN * 4] * slots,
-            "batch": batch, "misc": misc, "stream": stream}, cached
+            "batch": batch, "misc": misc, "draft_vocab": dvocab, "stream": stream}, cached
 
 
-def predict(path, max_len, slots=1, lo_cache_mb=240.0, stream_layers=0):
+def predict(path, max_len, slots=1, lo_cache_mb=240.0, stream_layers=0, dvocab_n=None):
     h = header(path)
-    groups, cached = allocations(h, max_len, slots, lo_cache_mb, stream_layers)
+    groups, cached = allocations(h, max_len, slots, lo_cache_mb, stream_layers, dvocab_n)
     # one allocation sequence: the shared chunks span groups, as the allocator does; a group's figure is what the
     # sequence grows by while that group allocates (its share of chunks opened earlier is free)
     seq, groups_mib = [], {}

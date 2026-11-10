@@ -1,6 +1,6 @@
 """N5 G221: build the draft-vocabulary sidecar of a 7B BPTS .cbin: every token id of [0, V) ranked by the sum of its
 per-source relative frequencies (each source weighs equally; exploratory coverage on GSM8K C, research/n5/plans/
-2026-11-10_g221_draft_head.md), ties by lower id. The engine drafts with the head's columns for the first N ids
+2026-11-10_g221_draft_head.md), ties by lower id, interleaved with the tokenizer's id (merge) order. The engine drafts with the head's columns for the first N ids
 (CARTHAGE_DRAFT_VOCAB_N), sorted ascending at load; verify keeps the full head, so the emitted tokens never change.
 Inputs come only from ALLOW (canonical name, path, pinned sha256), resolved inside ROOTS; anything in DENY (the
 evaluation streams and the G221 confirmation set) is refused. The file binds the .cbin by its size and the sha256 of
@@ -20,7 +20,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAGIC = b"CDVOCAB1"
 HEADER = 8 + 4 * 4 + 8 + 32 + 32
-GENERATOR = "make_draftvocab 1"
+GENERATOR = "make_draftvocab 2"
 ROOTS = (ROOT, "/models")
 ALLOW = {
     "wikitext2-train": ("data/wikitext2-train.raw",
@@ -67,6 +67,20 @@ def rank(sources: list, V: int) -> np.ndarray:
         if c.sum():
             score += c / c.sum()
     return np.lexsort((np.arange(V), -score)).astype(np.int32)
+
+
+def interleave(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Two rankings of [0, V) merged by taking from each in turn, skipping ids already taken."""
+    V = len(a)
+    if len(b) != V or not (np.sort(a) == np.arange(V)).all() or not (np.sort(b) == np.arange(V)).all():
+        raise ValueError("interleave: two permutations of the same [0, V)")
+    seen, out = np.zeros(V, bool), []
+    for x, y in zip(a.tolist(), b.tolist(), strict=True):
+        for z in (x, y):
+            if not seen[z]:
+                seen[z] = True
+                out.append(z)
+    return np.array(out, np.int32)
 
 
 def cbin_index(path: str) -> tuple:
@@ -128,10 +142,14 @@ def main(argv: list) -> None:
     wt = np.array(tok.encode(data["wikitext2-train"].decode("utf-8"), add_special_tokens=False).ids, np.int64)
     d = np.array([t for line in data["gsm8k-D-outputs-c1"].decode().splitlines() for r in [json.loads(line)]
                   if r["kind"] == "gsm8k" for t in r["tok"]], np.int64)
-    manifest = {"generator": GENERATOR, "weighting": "sum of per-source relative frequencies, ties by lower id",
+    # G221 (4): the corpora lack chat / markdown tokens (' **', '  '), which the served traffic is full of: the corpus
+    # ranking is interleaved with the tokenizer's merge order (id order, the BPE training corpus's frequency prior);
+    # coverage at 32k [measured, exploratory]: GSM8K C 99.54 -> 99.35%, chat outputs 87.5-93.8 -> 97.9%
+    manifest = {"generator": GENERATOR, "weighting": "sum of per-source relative frequencies, ties by lower id, "
+                                                     "interleaved with id order",
                 "inputs": [{"name": k, "path": p, "sha256": s} for k, (p, s) in sorted(ALLOW.items())],
                 "tokens": {"wikitext2-train": len(wt), "gsm8k-D-outputs-c1": len(d)}}
-    write(out, rank([wt, d], V), size, idx, manifest)
+    write(out, interleave(rank([wt, d], V), np.arange(V, dtype=np.int32)), size, idx, manifest)
     print(f"{out}: V {V}, wikitext2-train {len(wt):,} + D outputs {len(d):,} tokens, cbin index {idx[:12]}")
 
 

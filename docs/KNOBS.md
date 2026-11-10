@@ -65,6 +65,9 @@ opt-in research path kept for reproduction; not byte-identical or not a measured
 | `CARTHAGE_COPY_ADAPT` | `0` | 7B copy drafts (X5 Track L 3): adaptive length, doubling on full acceptance (lost to fixed KC3) | `native/engine_bpts.cu` |
 | `CARTHAGE_COPY_MIN` | `2` | 7B copy drafts: the shortest suffix match used (tokens) | `native/engine_bpts.cu` |
 | `CARTHAGE_DRAFT_GRAPH` | `1` | 7B draft chains: 0 = launch without CUDA graphs (A/B; the automatic fallback when a graph cannot be instantiated for lack of device memory) | `native/engine_bpts.cu` |
+| `CARTHAGE_DRAFT_VOCAB` | `<cbin stem>.draftvocab.bin` | 7B draft-vocabulary sidecar path (N5 G221, tools/make_draftvocab.py); only with CARTHAGE_DRAFT_VOCAB_N | `native/engine_bpts.cu` |
+| `CARTHAGE_DRAFT_VOCAB_N` | `unset (off)` | 7B truncated draft head (N5 G221): draft with the lm_head columns of the first N ids of the draft-vocabulary sidecar (a positive multiple of 64; 0 = off); verify keeps the full head, exact | `native/engine_bpts.cu` |
+| `CARTHAGE_DRAFT_VOCAB_SRC` | `unset (explicit)` | N5 G221: 'tuning' when a tuning entry chose CARTHAGE_DRAFT_VOCAB_N: an invalid sidecar or a failed allocation then falls back to the full head instead of failing init | `native/engine_bpts.cu` |
 | `CARTHAGE_KV8` | `0` | INT8 KV cache, one fp16 scale per 32 stored values (tier 2): decode x0.98 at ctx 128, x1.04 at 1K, x1.13 at 2K, x1.27 at 4K, -18% VRAM at 4K; passes NLL / task / perplexity / long-context gates but FAILS GSM8K (-3.4 pts, CI [-6.4, -0.4]); see reports/CLAUDE_DECODE_PROFILE.md sections 4 and 4.7; superseded by KV8V (every gate passes); kept for reproduction and DT1's INT8-K instantiations (N5 G125) | `native/engine.h` |
 | `CARTHAGE_KV8_SIM` | `0` | k / v / kv: round the new K and / or V rows of the FP16 cache through KV8's quantiser in place (attributes KV8's quality loss to K or V); needs CARTHAGE_KV8 off | `native/engine.h` |
 | `CARTHAGE_O19` | `0` | split long-context decode attention (G >= 4, pos >= 1024); not byte-identical | `native/engine.h` |
@@ -133,6 +136,7 @@ test-only hook
 
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
+| `CARTHAGE_GEMV_M8` | `rule` | N5 G202: force the 5-7-row W4 GEMV band's candidate (rule | clamp | nc4) on every eligible launch (tests, A/B) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GEMV_PF_FORCE` | `` | =1 runs the CARTHAGE_GEMV_PF depth on every eligible one-row GEMV, skipping the residency rule (the reference test and the sanitizers exercise PF whatever the occupancy query says) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_HWTUNE_EXE` | `` | hwtune test executable override | `native/hwtune.h` |
 | `CARTHAGE_KTUNE_FORCE_KS` | `` | 4 / 8 forces the one-row NC 1 GEMV k-slices on every eligible launch (bypassing the load-time choice), KS@bits:N:K:group[,...] on those shapes only (tests); every KS gives the same bytes (canonical virtual slices) | `kernels/carthage_qlinear.cu` |

@@ -3,6 +3,7 @@
 #include "bpts_layout.h"
 #include "json.h"
 #include "digest.h"
+#include "draft_vocab.h"
 #include "trace.h"
 
 #include <fcntl.h>
@@ -62,7 +63,8 @@ bool launch_draft_attention_rows(const __half* q, const __half* k, const __half*
                                  const int64_t* pos, const int64_t* split, const int64_t* slot, __half* out, int M,
                                  int H, int KVH, int Tmax, int R, int D, float scale, cudaStream_t st);
 void launch_draft_advance_rows(const int32_t* argmax, const float* prob, int32_t* tok, int64_t* pos, int32_t* step,
-                               int32_t* list, float* plist, int M, int chain, cudaStream_t st);
+                               int32_t* list, float* plist, int M, int chain, cudaStream_t st,
+                               const int32_t* map = nullptr);
 void launch_rope_kv_ring(const __half* qp, const __half* kp, const __half* vp, const __half* cosT, const __half* sinT,
                          const int64_t* pos, __half* qo, __half* kr, __half* vr, int H, int KVH, int D, int R,
                          cudaStream_t st);
@@ -75,7 +77,9 @@ bool launch_draft_attention_gqa(const __half* q, const __half* k, const __half* 
 int draft_split_parts(int Tmax, int CH);
 int draft_split_chunk();
 void launch_draft_advance(const int32_t* argmax, const float* prob, int32_t* tok, int64_t* pos, int32_t* step,
-                          int32_t* list, float* plist, cudaStream_t st);
+                          int32_t* list, float* plist, cudaStream_t st, const int32_t* map = nullptr);
+void launch_gather_cols(const uint32_t* src, uint32_t* dst, int R, int V, const int32_t* map, int N, cudaStream_t st);
+void launch_gather_cols(const __half* src, __half* dst, int R, int V, const int32_t* map, int N, cudaStream_t st);
 namespace carthage {
 void residual_tables(const int8_t* x, int M, int K, uint8_t* tl, uint8_t* th);
 void residual_gemv(const uint8_t* lo, const uint16_t* s16, int N, int K, int M, const uint8_t* tl, const uint8_t* th,
@@ -231,6 +235,27 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     // weights stored as W R (block Hadamard): every layer input is rotated in the quantizer; the head's never
     hadamard_ = c.has("hadamard") && c["hadamard"].kind == cj::Value::Bool && c["hadamard"].tf();
     check_features(c);  // N5 G1: before any allocation and (Codex c3 #2) before the CUDA context
+    // N5 G221: the draft vocabulary, validated here before any allocation (bound to this file's bytes [0, blob)); its
+    // device copy is gathered LAST in init. An explicit CARTHAGE_DRAFT_VOCAB_N fails closed; one a tuning entry chose
+    // (the runtime sets CARTHAGE_DRAFT_VOCAB_SRC=tuning) falls back to the full head, which emits the same tokens
+    const char* dv_src = getenv("CARTHAGE_DRAFT_VOCAB_SRC");
+    const bool dv_soft = dv_src && !strcmp(dv_src, "tuning");
+    try {
+        const carthage::DraftVocabCfg dc =
+            carthage::draft_vocab_config(getenv("CARTHAGE_DRAFT_VOCAB_N"), getenv("CARTHAGE_DRAFT_VOCAB"), path);
+        if (dc.n > 0) {
+            carthage::DraftVocab dv = carthage::draft_vocab_load(dc.path, V_, fsize, (const uint8_t*)base, blob, dc.n);
+            hdvmap_ = std::move(dv.map);
+            dvn_ = dc.n;
+            fprintf(stderr, "BPTS draft vocabulary: N %d of %d (%s), %s sha256 %s\n", dvn_, V_,
+                    dv_soft ? "tuning" : "explicit", dc.path.c_str(), dv.sha256.c_str());
+        }
+    } catch (const std::exception& e) {
+        if (!dv_soft) throw;
+        fprintf(stderr, "BPTS draft vocabulary (tuning) refused, the full head drafts: %s\n", e.what());
+        hdvmap_.clear();
+        dvn_ = 0;
+    }
     if (const cudaError_t e = cudaSetDeviceFlags(cudaDeviceScheduleSpin); e != cudaSuccess) {  // F7: say so, go on
         fprintf(stderr, "BPTS: cudaSetDeviceFlags(spin) failed: %s\n", cudaGetErrorString(e));
         cudaGetLastError();
@@ -500,6 +525,29 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
         for (int i = 0; i < 2; ++i) {
             CK(cudaEventCreateWithFlags(&pf_ready_[i], cudaEventDisableTiming));
             CK(cudaEventCreateWithFlags(&pf_free_[i], cudaEventDisableTiming));
+        }
+    }
+    if (dvn_ > 0) {  // N5 G221: LAST, so the default path keeps its exact allocation trace
+        const int W = H_ / 8, G = H_ / 128;
+        const size_t first = dev_allocs_.size();
+        try {
+            al((void**)&dvqw_, (size_t)W * dvn_ * 4); al((void**)&dvs_, (size_t)G * dvn_ * 2);
+            al((void**)&dvo_, (size_t)G * dvn_ * 2); al((void**)&dvmap_, (size_t)dvn_ * 4);
+        } catch (const std::exception& e) {
+            if (!dv_soft) throw;
+            for (size_t i = first; i < dev_allocs_.size(); ++i) cudaFree(dev_allocs_[i]);
+            dev_allocs_.resize(first);
+            (void)cudaGetLastError();  // clear the failed cudaMalloc's error, so later checks do not see it
+            dvqw_ = nullptr; dvs_ = dvo_ = nullptr; dvmap_ = nullptr; hdvmap_.clear(); dvn_ = 0;
+            fprintf(stderr, "BPTS draft vocabulary (tuning): allocation failed, the full head drafts: %s\n", e.what());
+        }
+        if (dvn_ > 0) {  // a gather error is never recoverable (the context may be unusable): init throws
+            CK(cudaMemcpyAsync(dvmap_, hdvmap_.data(), (size_t)dvn_ * 4, cudaMemcpyHostToDevice, st_));
+            launch_gather_cols(head_qw_, dvqw_, W, V_, dvmap_, dvn_, st_);
+            launch_gather_cols(head_s_, dvs_, G, V_, dvmap_, dvn_, st_);
+            launch_gather_cols(head_o_, dvo_, G, V_, dvmap_, dvn_, st_);
+            CK(cudaGetLastError());
+            CK(cudaStreamSynchronize(st_));
         }
     }
 }
@@ -779,9 +827,14 @@ void BptsEngine::forward_draft() {
     }
     launch_rms_norm(dx_, final_norm_, dh_, 1, H_, eps_, s);
     launch_quantize_per_token_rot(dh_, dqa_, dqxs_, dqasum_, 1, H_, false, s);
-    launch_qlinear(4, dqa_, dqxs_, dqasum_, head_qw_, head_s_, head_o_, nullptr, dlogits_, 1, V_, H_, 128, s);
-    launch_argmax_prob(dlogits_, V_, argmax_, dprob_, s);
-    launch_draft_advance(argmax_, dprob_, dtok_, dpos_, dstep_, dlist_, dplist_, s);
+    if (dvn_ > 0) {  // N5 G221: the truncated head; the compact argmax is mapped to its id in draft_advance
+        launch_qlinear(4, dqa_, dqxs_, dqasum_, dvqw_, dvs_, dvo_, nullptr, dlogits_, 1, dvn_, H_, 128, s);
+        launch_argmax_prob(dlogits_, dvn_, argmax_, dprob_, s);
+    } else {
+        launch_qlinear(4, dqa_, dqxs_, dqasum_, head_qw_, head_s_, head_o_, nullptr, dlogits_, 1, V_, H_, 128, s);
+        launch_argmax_prob(dlogits_, V_, argmax_, dprob_, s);
+    }
+    launch_draft_advance(argmax_, dprob_, dtok_, dpos_, dstep_, dlist_, dplist_, s, dvn_ > 0 ? dvmap_ : nullptr);
 }
 
 // n draft steps from token `tok` at position `pos` (the draft's ring covers positions >= split), asynchronously on
@@ -956,9 +1009,12 @@ void BptsEngine::forward_draft_rows(int M) {
     }
     launch_rms_norm(bx_, final_norm_, bh_, M, H_, eps_, s);
     launch_quantize_per_token_rot(bh_, bqa_, bqxs_, bqasum_, M, H_, false, s);
-    launch_qlinear(4, bqa_, bqxs_, bqasum_, head_qw_, head_s_, head_o_, nullptr, blogits_, M, V_, H_, 128, s);
-    for (int r = 0; r < M; ++r) launch_argmax_prob(blogits_ + (size_t)r * V_, V_, bargmax_ + r, bprob_ + r, s);
-    launch_draft_advance_rows(bargmax_, bprob_, btok_, bpos_, bstep_, blist_, bplist_, M, CHAIN, s);
+    const int NV = dvn_ > 0 ? dvn_ : V_;  // N5 G221: as the single-row draft
+    if (dvn_ > 0) launch_qlinear(4, bqa_, bqxs_, bqasum_, dvqw_, dvs_, dvo_, nullptr, blogits_, M, dvn_, H_, 128, s);
+    else launch_qlinear(4, bqa_, bqxs_, bqasum_, head_qw_, head_s_, head_o_, nullptr, blogits_, M, V_, H_, 128, s);
+    for (int r = 0; r < M; ++r) launch_argmax_prob(blogits_ + (size_t)r * NV, NV, bargmax_ + r, bprob_ + r, s);
+    launch_draft_advance_rows(bargmax_, bprob_, btok_, bpos_, bstep_, blist_, bplist_, M, CHAIN, s,
+                              dvn_ > 0 ? dvmap_ : nullptr);
 }
 
 void BptsEngine::start_chains(const std::vector<ChainReq>& reqs, int n) {
@@ -1796,10 +1852,14 @@ int BptsEngine::stream(const std::vector<int32_t>& prompt, int max_new, int K, f
         for (int i = 0; i < k; ++i) {  // one draft step at a time: the next input is the sampled token
             start_chain(tok, base + i, base, 1);
             finish_chain();
-            CK(cudaMemcpyAsync(hdlog_, dlogits_, (size_t)V_ * 2, cudaMemcpyDeviceToHost, dst_));
+            CK(cudaMemcpyAsync(hdlog_, dlogits_, (size_t)(dvn_ > 0 ? dvn_ : V_) * 2, cudaMemcpyDeviceToHost, dst_));
             CK(cudaStreamSynchronize(dst_));
-            for (int v = 0; v < V_; ++v) dl[v] = __half2float(hdlog_[v]);
-            qs.push_back(nucleus(dl.data(), V_, temperature, top_p));
+            const int NV = dvn_ > 0 ? dvn_ : V_;
+            for (int v = 0; v < NV; ++v) dl[v] = __half2float(hdlog_[v]);
+            qs.push_back(nucleus(dl.data(), NV, temperature, top_p));
+            // N5 G221: the proposal over the kept ids (the rest have probability 0); ascending ids keep nucleus's
+            // lower-index tie rule the full head's lower-id rule
+            if (dvn_ > 0) carthage::draft_vocab_map_proposal(qs.back(), hdvmap_, V_);
             tok = draw(qs.back().id, qs.back().p, 1.0);
             props.push_back(tok);
         }
