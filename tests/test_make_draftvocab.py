@@ -41,6 +41,15 @@ def test_rank_tie_across_the_cutoff_is_by_id():
     assert mdv.rank([a], V=10)[:2].tolist() == [2, 4]
 
 
+def test_interleave_takes_alternately_and_skips_repeats():
+    a = np.array([5, 1, 3, 0, 2, 4], np.int32)
+    b = np.arange(6, dtype=np.int32)
+    # 5, 0 | 1, (1 again) | 3, 2 | (0), (3) | (2), 4 | (4), (5)
+    assert mdv.interleave(a, b).tolist() == [5, 0, 1, 3, 2, 4]
+    with pytest.raises(ValueError):
+        mdv.interleave(a, np.arange(5, dtype=np.int32))  # not two permutations of the same [0, V)
+
+
 def test_rank_refuses_out_of_range_ids():
     with pytest.raises(ValueError):
         mdv.rank([np.array([0, 8], np.int64)], V=8)

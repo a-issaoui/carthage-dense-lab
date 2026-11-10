@@ -70,3 +70,13 @@ def test_planner_is_conservative_and_monotone():
     assert s == sorted(s, reverse=True) and s[0] > s[-1], s
     lo0, lo120 = vm.plan(CBIN, 1024, 3400, IDLE, margin, 0, 0), vm.plan(CBIN, 1024, 3400, IDLE, margin, 120, 0)
     assert lo0 is not None and lo120 is not None and lo0["slots_max"] >= lo120["slots_max"]
+
+
+def test_draft_vocabulary_group():
+    """N5 G221: the truncated draft head's allocations, only for an N the engine accepts."""
+    h = vm.header(CBIN)
+    V, H = h["config"]["vocab"], h["config"]["hidden"]
+    g = vm.allocations(h, 512, 1, 240, 0, 32768)[0]["draft_vocab"]
+    assert g == [H // 8 * 32768 * 4, H // 128 * 32768 * 2, H // 128 * 32768 * 2, 32768 * 4]
+    for n in (0, 100, V + 64):
+        assert vm.allocations(h, 512, 1, 240, 0, n)[0]["draft_vocab"] == []

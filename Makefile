@@ -197,6 +197,13 @@ build/test_ger_ref: native/test_ger_ref.cu native/bpts.cu build/cpu_residual_pic
 	mkdir -p build
 	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Xcompiler -fopenmp -o $@ native/test_ger_ref.cu native/bpts.cu build/cpu_residual_pic.o -lgomp
 
+# N5 G221: the truncated draft head - config matrix, sidecar loader, gather byte identity, draft_advance's map
+build/test_draftvocab: native/test_draftvocab.cu native/draft_vocab.h native/sha256.h native/bpts.cu \
+	kernels/carthage_qlinear.cu build/cpu_residual_pic.o $(KERNEL_CUH) | check-arch
+	mkdir -p build
+	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -Xcompiler -fopenmp -o $@ native/test_draftvocab.cu \
+		native/bpts.cu kernels/carthage_qlinear.cu build/cpu_residual_pic.o -lgomp
+
 build/test_kv8_ref: native/test_kv8_ref.cu native/ops.cu kernels/carthage_attention.cu kernels/carthage_kv8.cu \
 	kernels/carthage_prefill_flash.cu $(KERNEL_CUH) native/engine_internal.h | check-arch
 	mkdir -p build
@@ -281,7 +288,7 @@ head-pruning: build/lh1b_bench build/lh1b_proto
 format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 
 tests: build/test_sampling build/test_json build/test_dt1_rule build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
-	build/test_prefill_flash build/test_prefill_attn build/test_ger_ref build/test_kv8_ref build/test_as1_ref build/test_o18b_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real \
+	build/test_prefill_flash build/test_prefill_attn build/test_ger_ref build/test_draftvocab build/test_kv8_ref build/test_as1_ref build/test_o18b_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real \
 	build/test_qgemm_eq
 
 test: lint tests
@@ -295,6 +302,7 @@ test: lint tests
 	python3 tools/measuring_lock.py run -- ./build/test_prefill_flash
 	python3 tools/measuring_lock.py run -- ./build/test_prefill_attn
 	python3 tools/measuring_lock.py run -- ./build/test_ger_ref
+	python3 tools/measuring_lock.py run -- ./build/test_draftvocab
 	python3 tools/measuring_lock.py run -- ./build/test_kv8_ref
 	python3 tools/measuring_lock.py run -- ./build/test_as1_ref
 	python3 tools/measuring_lock.py run -- ./build/test_o18b_ref

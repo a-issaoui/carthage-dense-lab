@@ -502,6 +502,26 @@
       "class": "production",
       "default": "",
       "doc": "G191 step 2b: =off skips the load-time GEMV choice (the rules decide); default: every one-row GEMV candidate is timed on the model's weights at load (all byte-identical) and the fastest beyond the noise is cached per GPU / driver / build in $XDG_CACHE_HOME/carthage (else ~/.cache/carthage)"
+    },
+    "CARTHAGE_DRAFT_VOCAB_N": {
+      "class": "research",
+      "default": "unset (off)",
+      "doc": "7B truncated draft head (N5 G221): draft with the lm_head columns of the first N ids of the draft-vocabulary sidecar (a positive multiple of 64; 0 = off); verify keeps the full head, exact"
+    },
+    "CARTHAGE_DRAFT_VOCAB": {
+      "class": "research",
+      "default": "<cbin stem>.draftvocab.bin",
+      "doc": "7B draft-vocabulary sidecar path (N5 G221, tools/make_draftvocab.py); only with CARTHAGE_DRAFT_VOCAB_N"
+    },
+    "CARTHAGE_DRAFT_VOCAB_SRC": {
+      "class": "research",
+      "default": "unset (explicit)",
+      "doc": "N5 G221: 'tuning' when a tuning entry chose CARTHAGE_DRAFT_VOCAB_N: an invalid sidecar or a failed allocation then falls back to the full head instead of failing init"
+    },
+    "CARTHAGE_GEMV_M8": {
+      "class": "test",
+      "default": "rule",
+      "doc": "N5 G202: force the 5-7-row W4 GEMV band's candidate (rule | clamp | nc4) on every eligible launch (tests, A/B)"
     }
   }
 }

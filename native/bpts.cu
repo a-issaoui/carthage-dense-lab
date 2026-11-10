@@ -471,13 +471,16 @@ __global__ void draft_merge_kernel(const float* __restrict__ part, __half* __res
     }
 }
 
-// after a draft step: record its token (+ top probability), feed it back as the next input, advance the position
+// after a draft step: record its token (+ top probability), feed it back as the next input, advance the position.
+// N5 G221: with a truncated draft head the argmax is a compact column index; map (non-null) turns it into the token id
+// first, so every later use sees the id
 __global__ void draft_advance_kernel(const int32_t* argmax, const float* prob, int32_t* tok, int64_t* pos,
-                                     int32_t* step, int32_t* list, float* plist) {
+                                     int32_t* step, int32_t* list, float* plist, const int32_t* map) {
     const int s = step[0];
-    list[s] = argmax[0];
+    const int32_t t = map ? map[argmax[0]] : argmax[0];
+    list[s] = t;
     plist[s] = prob[0];
-    tok[0] = argmax[0];
+    tok[0] = t;
     pos[0] += 1;
     step[0] = s + 1;
 }
@@ -512,8 +515,29 @@ bool launch_draft_attention_gqa(const __half* q, const __half* k, const __half* 
     return false;
 }
 void launch_draft_advance(const int32_t* argmax, const float* prob, int32_t* tok, int64_t* pos, int32_t* step,
-                          int32_t* list, float* plist, cudaStream_t st) {
-    draft_advance_kernel<<<1, 1, 0, st>>>(argmax, prob, tok, pos, step, list, plist);
+                          int32_t* list, float* plist, cudaStream_t st, const int32_t* map) {
+    draft_advance_kernel<<<1, 1, 0, st>>>(argmax, prob, tok, pos, step, list, plist, map);
+}
+
+// N5 G221: dst[r][j] = src[r][map[j]] for a [R][V] tensor (the head's qweight words / scales / offsets, column = token):
+// the truncated draft head, gathered once at load. An id outside [0, V) traps (the loader validated the map; this is
+// the device-side guard whose error init turns into a throw)
+template <typename T>
+__global__ void gather_cols_kernel(const T* __restrict__ src, T* __restrict__ dst, int R, int V,
+                                   const int32_t* __restrict__ map, int N) {
+    const size_t i = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= (size_t)R * N) return;
+    const int r = (int)(i / N), j = (int)(i % N), id = map[j];
+    if (id < 0 || id >= V) __trap();
+    dst[i] = src[(size_t)r * V + id];
+}
+void launch_gather_cols(const uint32_t* src, uint32_t* dst, int R, int V, const int32_t* map, int N, cudaStream_t st) {
+    const size_t n = (size_t)R * N;
+    gather_cols_kernel<uint32_t><<<(unsigned)((n + 255) / 256), 256, 0, st>>>(src, dst, R, V, map, N);
+}
+void launch_gather_cols(const __half* src, __half* dst, int R, int V, const int32_t* map, int N, cudaStream_t st) {
+    const size_t n = (size_t)R * N;
+    gather_cols_kernel<__half><<<(unsigned)((n + 255) / 256), 256, 0, st>>>(src, dst, R, V, map, N);
 }
 
 // ---- batched drafting: M users' draft rows in one pass over the 3-bit planes (generate_multi). Row r belongs to
@@ -611,14 +635,16 @@ __global__ void __launch_bounds__(32 * DATT_WARPS) draft_attention_rows_kernel(
 
 // one thread per row: list[r][step] = argmax, feed it back, advance the position; step is shared by all rows
 __global__ void draft_advance_rows_kernel(const int32_t* argmax, const float* prob, int32_t* tok, int64_t* pos,
-                                          int32_t* step, int32_t* list, float* plist, int M, int chain) {
+                                          int32_t* step, int32_t* list, float* plist, int M, int chain,
+                                          const int32_t* map) {
     const int r = threadIdx.x;
     const int s = step[0];
     __syncthreads();
     if (r < M) {
-        list[r * chain + s] = argmax[r];
+        const int32_t t = map ? map[argmax[r]] : argmax[r];  // N5 G221: as draft_advance_kernel
+        list[r * chain + s] = t;
         plist[r * chain + s] = prob[r];
-        tok[r] = argmax[r];
+        tok[r] = t;
         pos[r] += 1;
     }
     if (r == 0) step[0] = s + 1;
@@ -643,6 +669,6 @@ bool launch_draft_attention_rows(const __half* q, const __half* k, const __half*
     }
 }
 void launch_draft_advance_rows(const int32_t* argmax, const float* prob, int32_t* tok, int64_t* pos, int32_t* step,
-                               int32_t* list, float* plist, int M, int chain, cudaStream_t st) {
-    draft_advance_rows_kernel<<<1, 32, 0, st>>>(argmax, prob, tok, pos, step, list, plist, M, chain);
+                               int32_t* list, float* plist, int M, int chain, cudaStream_t st, const int32_t* map) {
+    draft_advance_rows_kernel<<<1, 32, 0, st>>>(argmax, prob, tok, pos, step, list, plist, M, chain, map);
 }
