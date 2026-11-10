@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from runtime import native_bpts  # noqa: E402
 
-CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin")
+CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin")
 MANIFEST = os.path.join(ROOT, "reports/baselines/reference/qwen2.5-7b/manifest.json")
 VOCAB, CHUNK, GEMV_ROWS, N = 152064, 256, 16, 24
 

@@ -266,7 +266,7 @@ def test_native_server_7b_reuse_and_warm_keep_greedy_answers():
     """X5 Track L 1 + 2: build/carthage-server --bpts serves the 7B engine; a 3-turn greedy chat with --reuse --warm
     (whole 256-row chunks, the history re-prefilled while idle) answers exactly as without reuse and reuses more prompt
     rows than --reuse alone; a request the 7B engine cannot serve exactly (top_k) is refused, not approximated."""
-    binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
+    binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"
     model = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"  # the Qwen2.5 tokenizer and chat template (shared by the 7B)
     assert binary.exists() and cbin.exists()
     turns = ["Name three rivers in Africa.", "Which is the longest?", "Give one fact about it."]
@@ -321,7 +321,7 @@ def test_native_server_7b_reuse_and_warm_keep_greedy_answers():
 def test_native_server_7b_batched_requests_equal_single_slot():
     """X5 P3: carthage-server --bpts --bpts-slots 3 serves 4 concurrent greedy chats (one queues) in shared verification
     rounds; every answer equals the 1-slot server's answer to the same request served alone."""
-    binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
+    binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"
     model = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"  # the Qwen2.5 tokenizer and chat template (shared by the 7B)
     assert binary.exists() and cbin.exists()
     asks = ["Name three rivers in Africa.", "Write a Python function that reverses a string.",
@@ -373,7 +373,7 @@ def test_native_server_vram_admission():
     --vram-cap-mib, and serves when it fits. Device-wide memory (other processes count), so the boundary is taken from
     the server's own startup summary: a cap 5 MiB below after-load + reserve refuses, 5 MiB above serves; 7B 4 x 1024
     slots at LO 240 (~3,500 MiB on an idle GPU) is refused at the 3,400 MiB comparison cap."""
-    binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
+    binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"
     model = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"
     env = dict(os.environ, OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")
     env.pop("VRAM_KILL_MB", None)
@@ -424,7 +424,7 @@ def test_native_server_vram_admission():
     assert p.returncode == 2 and "hardware_profiles" in su["cap_source"] and "VRAM admission refused" in su["reason"], out
 
 
-PLAN_CBIN = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
+PLAN_CBIN = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"
 
 
 def plan_server(plan, *flags, env_extra=None, binary=None, cbin=None):

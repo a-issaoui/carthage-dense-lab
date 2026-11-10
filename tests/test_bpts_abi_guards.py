@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from runtime import native_bpts  # noqa: E402
 
-CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin")
+CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin")
 H, I, V, D = 128, 256, 256, 128  # one layer, one head: the smallest BPTS layout (k % 128, n % 32)
 
 

@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import vram_model_bpts as vm  # noqa: E402
 
-CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin")
+CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin")
 IDLE = 4.0  # MiB in use on the idle device when the after-load values were measured
 # (slots, max_len, LO MB, streamed layers) -> MiB in use on the device after load (measured; 7 x 512 and the streamed
 # row re-measured from the --plan startup summary on 2026-11-02 - the streamed row's earlier 3,372 was 5.8 low; the

@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from runtime import native_bpts  # noqa: E402
 
-CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin")
+CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin")
 PROMPTS = os.path.join(ROOT, "research/x5/results/batch_prompts.json")
 N, MAX_LEN, SLOTS = 40, 512, 3
 SAMPLED = (0.7, 0.9, 1234)  # temperature, top_p, seed of the one sampled request

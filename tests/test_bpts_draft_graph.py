@@ -12,7 +12,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ROOT, "build/carthage-bpts")
-CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin")
+CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin")
 PROMPTS = os.path.join(ROOT, "research/x5/results/l1_specplain_prompts.json")
 BATCH = os.path.join(ROOT, "research/x5/results/batch_prompts.json")
 CHILD = r"""
