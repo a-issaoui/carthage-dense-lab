@@ -133,7 +133,12 @@ static void check_features(const cj::Value& c) {
                                   "bos_token_id", "eos_token_ids", "num_experts", "experts_per_tok", "norm_topk_prob",
                                   "qk_norm", "qk_head_norm", "norm_offset", "norm_layout", "act", "embed_scale",
                                   "residual_scale", "attn_scale", "logits_div", "attn_softcap", "final_softcap",
-                                  "windows", "local_rope_theta", "fused", "raw", "hadamard"};
+                                  "windows", "local_rope_theta", "fused", "raw", "hadamard",
+                                  // N5 G218: tools/convert.py's newer keys, accepted at their neutral value only
+                                  "kv_lora_rank", "q_lora_rank", "qk_nope", "qk_rope", "v_head_dim", "qk_permute",
+                                  "mlp_bias", "o_bias", "no_rope", "rope_interleave", "shared_expert", "routed_scale",
+                                  "moe_layers", "mamba_layers", "ssm_conv", "ssm_dt_limit", "ssm_dt_rank", "ssm_groups",
+                                  "ssm_heads", "ssm_inner", "ssm_state"};
     auto refuse = [](const std::string& k, const std::string& v) {
         throw std::runtime_error("BPTS .cbin: config " + k + " = " + v + " is not implemented by this engine");
     };
@@ -153,6 +158,42 @@ static void check_features(const cj::Value& c) {
     num("embed_scale", 1.0); num("residual_scale", 1.0); num("logits_div", 1.0);
     num("attn_softcap", 0.0); num("final_softcap", 0.0);
     null("attn_scale"); null("local_rope_theta");  // the engine uses 1 / sqrt(head_dim) and one RoPE table
+    // N5 G218: the newer keys must hold exactly their neutral value (the right kind too)
+    auto zero = [&](const char* k) {
+        if (c.has(k) && c[k].kind != cj::Value::Null && (c[k].kind != cj::Value::Num || c[k].d() != 0))
+            refuse(k, c[k].kind == cj::Value::Num ? std::to_string(c[k].d()) : "(not 0)");
+    };
+    auto off = [&](const char* k) {
+        if (c.has(k) && c[k].kind != cj::Value::Null && (c[k].kind != cj::Value::Bool || c[k].tf()))
+            refuse(k, c[k].kind == cj::Value::Bool ? "true" : "(not false)");
+    };
+    for (const char* k : {"kv_lora_rank", "q_lora_rank", "qk_nope", "qk_rope", "ssm_conv", "ssm_dt_rank", "ssm_groups",
+                          "ssm_heads", "ssm_inner", "ssm_state"})
+        zero(k);  // no MLA, no SSM
+    for (const char* k : {"mlp_bias", "o_bias", "no_rope", "rope_interleave", "shared_expert"}) off(k);
+    if (c.has("routed_scale") && c["routed_scale"].kind != cj::Value::Null &&
+        (c["routed_scale"].kind != cj::Value::Num || c["routed_scale"].d() != 1.0))
+        refuse("routed_scale", c["routed_scale"].kind == cj::Value::Num ? std::to_string(c["routed_scale"].d()) : "(not 1)");
+    if (c.has("v_head_dim") && c["v_head_dim"].kind != cj::Value::Null &&
+        (c["v_head_dim"].kind != cj::Value::Num || (c["v_head_dim"].d() != 0 && c["v_head_dim"].d() != c["head_dim"].d())))
+        refuse("v_head_dim", c["v_head_dim"].kind == cj::Value::Num ? std::to_string(c["v_head_dim"].d()) : "(not a number)");
+    if (c.has("qk_permute") && c["qk_permute"].kind != cj::Value::Null &&
+        (c["qk_permute"].kind != cj::Value::Str || !c["qk_permute"].s().empty()))
+        refuse("qk_permute", c["qk_permute"].kind == cj::Value::Str ? c["qk_permute"].s() : "(not a string)");
+    if (c.has("moe_layers") && c["moe_layers"].kind != cj::Value::Null) {
+        if (c["moe_layers"].kind != cj::Value::Arr) refuse("moe_layers", "(not a list)");
+        for (auto& m : c["moe_layers"].arr)
+            if (m.kind != cj::Value::Bool || m.tf()) refuse("moe_layers", "an MoE layer");
+    }
+    if (c.has("mamba_layers") && c["mamba_layers"].kind != cj::Value::Null &&
+        (c["mamba_layers"].kind != cj::Value::Arr || !c["mamba_layers"].arr.empty()))
+        refuse("mamba_layers", "(set)");
+    if (c.has("ssm_dt_limit") && c["ssm_dt_limit"].kind != cj::Value::Null) {  // neutral: [0, inf] (no clamp)
+        const auto& a = c["ssm_dt_limit"];
+        if (a.kind != cj::Value::Arr || a.arr.size() != 2 || a.arr[0].kind != cj::Value::Num || a.arr[0].d() != 0 ||
+            a.arr[1].kind != cj::Value::Num || !(std::isinf(a.arr[1].d()) && a.arr[1].d() > 0))
+            refuse("ssm_dt_limit", "(not [0, inf])");
+    }
     if (c.has("windows"))
         for (auto& w : c["windows"].arr)
             if (w.d() != 0) refuse("windows", "a sliding window (" + std::to_string((long long)w.d()) + ")");

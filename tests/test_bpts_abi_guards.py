@@ -89,9 +89,40 @@ def test_malformed_files_are_refused_at_load(tmp_path, mutate, match):
     ({"head_dim": 96}, "config head_dim = 96"),
     ({"raw": {"rope_scaling": {"type": "yarn", "factor": 4.0}}}, "config raw.rope_scaling"),
     ({"a_new_feature": 1}, "config a_new_feature = \\(unknown key\\)"),
+    # N5 G218: the keys the dense converter writes at their neutral value are refused when set
+    ({"mlp_bias": True}, "config mlp_bias = true"),
+    ({"o_bias": True}, "config o_bias = true"),
+    ({"no_rope": True}, "config no_rope = true"),
+    ({"moe_layers": [True]}, "config moe_layers = an MoE layer"),
+    ({"mamba_layers": [0]}, "config mamba_layers = \\(set\\)"),
+    ({"kv_lora_rank": 512}, "config kv_lora_rank = 512"),
+    ({"ssm_heads": 8}, "config ssm_heads = 8"),
+    ({"routed_scale": 2.5}, "config routed_scale = 2.5"),
+    ({"qk_permute": "rotate_half"}, "config qk_permute = rotate_half"),
+    ({"v_head_dim": 64}, "config v_head_dim = 64"),
+    ({"ssm_dt_limit": [1.0, 2.0]}, "config ssm_dt_limit"),  # Codex G218 r1: every key is validated, kinds too
+    ({"ssm_dt_limit": [0.0, 1e300]}, "config ssm_dt_limit"),  # Codex G218 r2: exactly [0, inf]
+    ({"moe_layers": [1]}, "config moe_layers = an MoE layer"),
+    ({"mamba_layers": True}, "config mamba_layers = \\(set\\)"),
+    ({"mlp_bias": 1}, "config mlp_bias = \\(not false\\)"),
+    ({"kv_lora_rank": "512"}, "config kv_lora_rank = \\(not 0\\)"),
 ])
 def test_unimplemented_features_are_refused_at_load(tmp_path, change, match):
     refused(tiny(tmp_path / "feat.cbin", lambda h: h["config"].update(change)), match)
+
+
+# N5 G218: tools/convert.py's config at its neutral values (the 2026-11-10 7B requant's header): accepted
+NEUTRAL = {"kv_lora_rank": 0, "mamba_layers": [], "mlp_bias": False, "moe_layers": [False], "no_rope": False,
+           "o_bias": False, "q_lora_rank": 0, "qk_nope": 0, "qk_permute": "", "qk_rope": 0, "rope_interleave": False,
+           "routed_scale": 1.0, "shared_expert": False, "ssm_conv": 0, "ssm_dt_limit": [0.0, math.inf], "ssm_dt_rank": 0,
+           "ssm_groups": 0, "ssm_heads": 0, "ssm_inner": 0, "ssm_state": 0, "v_head_dim": 0}
+
+
+def test_the_converters_neutral_keys_load(tmp_path):
+    for extra in (NEUTRAL, {"v_head_dim": D}):
+        e = native_bpts.NativeBpts(tiny(tmp_path / "neutral.cbin", lambda h, x=extra: h["config"].update(x)),
+                                   max_len=64, lo_cache_mb=0)
+        e.close()
 
 
 def test_the_shipped_7b_config_passes_the_feature_check(tmp_path):
