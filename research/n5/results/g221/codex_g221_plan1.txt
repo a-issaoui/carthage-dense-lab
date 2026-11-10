@@ -1,0 +1,29 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P0] Sidecar loader trusts ranking entries before the GPU gather — an out-of-range, duplicate, truncated, zero-count, or overflowed entry can cause out-of-bounds GPU reads or invalid launches -> validate exact file length with checked arithmetic, require `64 <= N <= count <= V`, reject duplicate or non-`[0,V)` IDs, and complete all validation before allocation or kernel launch.
+
+2. [SEVERITY: P1] Verify-path isolation — the plan checks that draft qlinear uses `N` but never proves every plain/verify launch still uses `V` and the original buffers, so a shared-pointer or dispatch mistake can destroy the exactness guarantee -> add launch tracing that asserts only the two named draft sites use the gathered head and every verification/plain site uses the full head.
+
+3. [SEVERITY: P1] Runtime tie handling — sidecar count ties by token ID do not control equal-logit ties, and applying `map` only after compact-space argmax makes compact column order decide the draft winner -> make argmax ties follow the existing full-head rule in global token-ID space and test all-equal logits with deliberately permuted maps in single-row and batch paths.
+
+4. [SEVERITY: P1] Tau semantics — `softmax_N` is a conditional probability, not the existing full-vocabulary probability, so existing tau values and tuning records silently change meaning and gate behavior -> version this as explicit kept-vocabulary tau semantics, isolate its tuning/configuration from existing tau records, and add CPU-reference tests including logits exactly on the threshold.
+
+5. [SEVERITY: P1] Exactness gate activation — speculative-versus-plain can pass when the environment variables are ignored, the sidecar fails open, or the old path executes -> make explicit configuration fail closed, log and assert the resolved sidecar hash and active `N`, and require counters proving gathered-head draft launches and mapped tokens occurred during the gate.
+
+6. [SEVERITY: P1] Exactness coverage — ordinary prompt sets need not exercise the dangerous correction paths where the full-head winner is absent from the truncated vocabulary -> add deterministic cases for absent winners, zero/partial/full acceptance, multi-step rollback, EOS absent from the map, maximum-length termination, and mixed batch-row acceptance.
+
+7. [SEVERITY: P1] Winner-selection protocol — selecting the best of three `N` values and then applying an unspecified lower bound from only three runs produces winner’s bias and cannot establish a real speedup -> use randomized paired blocks with warmups, choose `N` on exploratory runs, then compare only that frozen `N` against off on disjoint confirmation runs with a predeclared paired confidence bound.
+
+8. [SEVERITY: P1] Corpus-contamination control — a unit test that merely checks manifest labels cannot prove the ranking inputs exclude evaluation data or mutable dataset revisions -> allowlist immutable dataset split/content hashes, tokenizer hash and generator version, and archive the resolved manifest before any benchmark results are inspected.
+
+9. [SEVERITY: P1] Tuning-store identity and rollout — `(GPU, model)` does not identify the sidecar contents, tau semantics, engine build, batch regime, or explicit environment overrides, so stale tuning can activate an invalid winner -> extend the key with model-weight hash, sidecar payload hash, semantics version and relevant engine/workload identity, and specify override precedence plus automatic fallback to off for a missing non-explicit artifact.
+
+10. [SEVERITY: P1] Load-time publication — the plan does not state stream ordering, launch-error checks, or cleanup if one allocation/gather fails, allowing draft execution to observe incomplete buffers or initialization to leak VRAM -> construct the gathered head transactionally, check every allocation and launch, synchronize or event-order completion before publishing pointers, and free the entire temporary state on failure.
+
+11. [SEVERITY: P1] VRAM gate — adding steady-state tensor sizes to one observed peak misses simultaneous old/new allocations, allocator fragmentation, workspaces, maximum batch/context, and measurement overhead; the 64k estimate leaves almost no margin below 3500 MiB -> measure actual load-time and served peaks at the maximum supported workload, enforce a documented safety reserve using free-device memory, and require clean off-mode recovery from allocation failure.
+
+12. [SEVERITY: P2] Sidecar/model compatibility — `V` and a self-reported source-manifest hash allow a ranking built for another tokenizer or same-sized model to load and invalidate coverage and tuning evidence -> version the format and bind it to model-weight, tokenizer, ranking-payload and immutable source hashes that the loader verifies.
+
+13. [SEVERITY: P2] Unset-path compatibility claim — adding an optional kernel parameter changes the compiled kernel and launch ABI, so “no kernel change” and unchanged performance are not established by comparing off modes within only the new binary -> add old-versus-new binary differential output, launch-count and performance checks for the unset path with a predeclared regression tolerance.
+
+14. [SEVERITY: P2] Gather correctness test distribution — random weights and a random map can miss vector/tile boundaries and the production vocabulary shape -> include the real `V=152064`, IDs `0` and `V-1`, nonmonotonic maps, every packing/tile boundary, and a separate odd-tail synthetic shape while comparing all three gathered tensors and resulting logits.

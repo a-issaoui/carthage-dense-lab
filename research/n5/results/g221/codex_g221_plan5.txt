@@ -1,0 +1,3 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P1] Round 4 GSM8K D confirmation set — its questions may correspond to outputs counted when constructing the frequency ranking, so the throughput confirmation is trained-on-test and can certify an overfit N that does not generalize (unstated assumption / requirement the plan cannot verify) -> freeze disjoint GSM8K D construction and confirmation ID sets, exclude every confirmation record from the sidecar corpus, record both sets in the manifest, and make queue preflight fail on any overlap before regenerating and re-pinning the sidecar.
