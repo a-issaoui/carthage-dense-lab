@@ -272,12 +272,16 @@ static int bench(const std::string& model, const std::string& oracle, int ntok) 
         }
         if (K == 0)
             printf("plain (verify model, 1 token/pass): %.2f tok/s over %ld tokens\n", toks / (decode_ms / 1e3), toks);
-        else
-            printf("K=%d: %.2f tok/s | acceptance %.3f, %.2f tokens/pass | per pass: draft %.1f ms, verify %.1f ms "
-                   "(CPU residual %.1f ms), drafted ahead %.0f%%\n", K, toks / (decode_ms / 1e3),
+        else {
+            const long pp = std::max(1L, st.passes - st.copy_passes), cp = std::max(1L, st.copy_passes);
+            printf("K=%d: %.2f tok/s | acceptance %.3f, %.2f tokens/pass | per plane pass: draft %.1f ms, verify %.1f ms "
+                   "(CPU residual %.1f ms), drafted ahead %.0f%% | copy passes %ld / %ld, %.1f ms (CPU %.1f), accepted %.2f "
+                   "| timers cover %.1f%% of decode\n", K, toks / (decode_ms / 1e3),
                    st.drafted ? (double)st.accepted / st.drafted : 0, (double)st.emitted / st.passes,
-                   st.draft_ms / st.passes, st.verify_ms / st.passes, st.verify_cpu_ms / st.passes,
-                   100.0 * st.chain_hits / st.passes);
+                   st.draft_ms / pp, st.verify_ms / pp, st.verify_cpu_ms / pp, 100.0 * st.chain_hits / pp,
+                   st.copy_passes, st.passes, st.copy_ms / cp, st.copy_cpu_ms / cp, (double)st.copy_accepted / cp,
+                   100.0 * (st.draft_ms + st.verify_ms + st.copy_ms) / decode_ms);
+        }
     }
     return 0;
 }
@@ -317,9 +321,9 @@ int main(int argc, char** argv) {
                 auto out = eng.generate(prompts[it % prompts.size()], 128, K, &st);
                 const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count() - st.prefill_ms;
                 total += out.size();
-                printf("t=%5.0fs gen %3d: %6.2f tok/s (%zu tokens, acceptance %.2f, CPU residual %.0f ms/pass)\n", el, it,
+                printf("t=%5.0fs gen %3d: %6.2f tok/s (%zu tokens, acceptance %.2f, CPU residual %.0f ms / plane pass)\n", el, it,
                        out.size() / (ms / 1e3), out.size(), st.drafted ? (double)st.accepted / st.drafted : 0,
-                       st.verify_cpu_ms / std::max(1L, st.passes));
+                       st.verify_cpu_ms / std::max(1L, st.passes - st.copy_passes));  // plane passes (G212)
                 fflush(stdout);
             }
             return 0;
