@@ -1,0 +1,10 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/test_bpts_kv8v_ref.cu:56 — a kernel writing 1–16 bytes past its final cache/output element lands in allocated padding that `down` and canary checks ignore, while compute-sanitizer sees an in-bounds allocation, so the corrupt kernel passes -> allocate exactly `h.size() * sizeof(T)` or verify the padding canary.
+
+2. [SEVERITY: P1] tests/test_bpts_kv8v_knobs.py:311 — two memory-affecting knobs mapped to the same `bpts_memory` key collapse into one set element, so the second knob gets no increase/certificate case and can allocate extra VRAM at the certified cap while every vector test passes -> assert that every truthy `bpts_memory` mapping is unique.
+
+3. [SEVERITY: P1] tests/test_bpts_kv8v_engine.py:88 — if the cap-sized engine aborts or double-frees during shutdown after answering every command correctly, `communicate()` records the nonzero exit but `close()` ignores it, so the entire engine gate passes -> assert `self.p.returncode == 0` after `communicate()`.
+
+4. [SEVERITY: P1] tests/test_bpts_kv8v_engine.py:198 — an implementation that processes and writes the first N rows before rejecting the N+1 prompt can return `ok=false,len=0` and pass because the rejected prompt shares the already-cached prefix and the following reset/run rewrites all live rows -> use a different token offset and assert `state_fnv` is unchanged across the rejected prefill.
+rc=0

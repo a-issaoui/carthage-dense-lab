@@ -1,0 +1,10 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/test_bpts_kv8v_ref.cu:108 — if `launch_rope_kv` and `launch_rope_kv8` share the same wrong RoPE position/formula, both produce identical corrupt K/Q and the supposed reference passes -> compute K/Q with the existing host RoPE oracle instead of another production launcher.
+
+2. [SEVERITY: P1] tests/test_bpts_kv8v_quality.py:59 — after the KV8V stage lands, omitting all G236 scorer/injection pieces makes `g236()` raise `G208Pending`, so every NaN rejection test XFAILs while quality modes may accept non-finite logits -> include the stage-wide KV knob in `require_feature` so a wholly missing G236 becomes a hard failure once stage 1 exists.
+
+3. [SEVERITY: P1] tests/test_bpts_kv8v_knobs.py:305 — a completed stage with zero `bpts_memory` classifications raises `G208Pending`, masking all code-derived vector checks; an unbound memory-increasing knob can then invalidate the certified cap and cause OOM -> after `CARTHAGE_BPTS_KV` exists, assert that classifications exist instead of raising `G208Pending`.
+
+4. [SEVERITY: P1] tests/test_bpts_kv8v_engine.py:236 — if both clean and poisoned `generate` requests fail and return empty `tok`/`dig` arrays, their outputs compare equal and the stale-row gate passes without exercising a reader -> assert both replies are successful and produced 96 positions before comparing them.
+rc=0
