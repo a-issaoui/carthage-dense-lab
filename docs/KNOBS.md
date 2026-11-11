@@ -51,7 +51,6 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | `CARTHAGE_QGEMM2` | `1` | 128x64-tile prefill GEMM (else the original qgemm) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_QGEMM_T64` | `1` | qgemm2: 64-row tiles for a pass's last <= 64 rows (X5 PF-T64; =0 one 128-tile launch, A/B) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_QUANT` | `warp` | activation quantizer: warp (default) or row (A/B only; disables ATT_QFUSE) | `kernels/carthage_qlinear.cu`, `native/engine.h` |
-| `CARTHAGE_STAGE_AHEAD` | `unset (off: opt-in until b1 passes its timed gate)` | N5 G213 b1 stage-ahead verify (7B): 1 opts in (the eligibility checks and the probe then decide; the dedicated launcher sets EAGER loading and re-execs), 0 or unset runs the old path; exact either way | `native/bpts_main.cpp`, `native/engine_bpts.cu` |
 | `CARTHAGE_TRI1` | `1` | q + k + v projections in one launch | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_TRI1_NC1` | `1` | G165: the fused q / k / v launch with q / k at NC 1 below 2 blocks per SM (the 0.5B); =0 restores the pre-G165 refusal for A/B | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_V1` | `1` | 7B verify: argmax on the device, only token ids back (V1; =0 copies the logits, A/B) | `native/engine_bpts.h` |
@@ -73,7 +72,7 @@ opt-in research path kept for reproduction; not byte-identical or not a measured
 | `CARTHAGE_KV8_SIM` | `0` | k / v / kv: round the new K and / or V rows of the FP16 cache through KV8's quantiser in place (attributes KV8's quality loss to K or V); needs CARTHAGE_KV8 off | `native/engine.h` |
 | `CARTHAGE_O19` | `0` | split long-context decode attention (G >= 4, pos >= 1024); not byte-identical | `native/engine.h` |
 | `CARTHAGE_O20` | `0` | MLA long-context decode attention; not byte-identical | `native/engine.h` |
-| `CARTHAGE_PIPELINE` | `0` | 7B draft steps run during each verification (pipelined drafting; 0 = off, the default since X5) | `native/bpts_main.cpp`, `native/engine_bpts.cu` |
+| `CARTHAGE_PIPELINE` | `0` | 7B draft steps run during each verification (pipelined drafting; 0 = off, the default since X5) | `native/engine_bpts.cu` |
 | `CARTHAGE_PREBUILD_GRAPHS` | `0` | 7B engine: 1 = build every draft CUDA graph (per slot, per batch size) at load, so no device memory is allocated after start; under carthage-server --plan it comes from the plan (serve_plan.py --prebuild-graphs counts the graphs; a contradicting value is refused) | `native/capi_bpts.cpp`, `native/server_main.cpp` |
 | `CARTHAGE_STREAM_LAYERS` | `0` | 7B PCIe tier: stream this many non-cached layers' low planes into VRAM per verification | `native/bpts_main.cpp` |
 | `CARTHAGE_X5_VATT` | `0` | dense research/x5: verify attention over (KV head, stream, pairs) | `native/engine.h` |
@@ -141,17 +140,10 @@ test-only hook
 | `CARTHAGE_GEMV_PF_FORCE` | `` | =1 runs the CARTHAGE_GEMV_PF depth on every eligible one-row GEMV, skipping the residency rule (the reference test and the sanitizers exercise PF whatever the occupancy query says) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_HWTUNE_EXE` | `` | hwtune test executable override | `native/hwtune.h` |
 | `CARTHAGE_KTUNE_FORCE_KS` | `` | 4 / 8 forces the one-row NC 1 GEMV k-slices on every eligible launch (bypassing the load-time choice), KS@bits:N:K:group[,...] on those shapes only (tests); every KS gives the same bytes (canonical virtual slices) | `kernels/carthage_qlinear.cu` |
-| `CARTHAGE_TEST_EXEC_FAIL` | `unset` | N5 G213 b1: =1 build/carthage-bpts behaves as if its stage-ahead re-exec failed (exits 1 before any CUDA call) | `native/bpts_main.cpp` |
-| `CARTHAGE_TEST_FAIL_DRAIN` | `unset` | N5 G213 b1 (TEST ONLY): after an injected stage failure, treat the drain as failed (it still runs) so the terminal engine's refusals can be tested | `native/engine_bpts.cu` |
-| `CARTHAGE_TEST_FAIL_STAGE` | `unset` | N5 G213 b1: N:WHERE[,...] (WHERE wait | evq | publish | flush) throws once each, in order, at that CPU stage of a stage-ahead pass (the failure matrix) | `native/engine_bpts.cu` |
-| `CARTHAGE_TEST_FAKE_CC` | `unset` | N5 G213 b1: the compute capability the stage-ahead eligibility sees (e.g. 6.1: the unsupported-device stub) | `native/engine_bpts.cu` |
 | `CARTHAGE_TEST_HG1_THROW` | `` | inject an HG1 CPU-expert failure | `native/engine_moe.cu` |
 | `CARTHAGE_TEST_ISA_MISSING` | `` | force the CPU-ISA refusal path | `native/cpu_check.h` |
 | `CARTHAGE_TEST_LOAD_DELAY_MS` | `` | carthage-server: sleep this many ms before the engine load (TEST ONLY: the model-file swap test) | `native/server_main.cpp` |
-| `CARTHAGE_TEST_PROBE_HANG` | `unset` | N5 G213 b1: =1 the stage-ahead probe never publishes (the fatal timeout and its process-wide latch) | `native/engine_bpts.cu` |
 | `CARTHAGE_TEST_REUSE64_UNVALIDATED` | `` | carthage-server: allow --reuse 64 without its validation record (the validation run itself) | `native/server_main.cpp` |
-| `CARTHAGE_TEST_SKIP_ENV_CHECKS` | `unset` | N5 G213 b1: =1 skips the CUDA_LAUNCH_BLOCKING / CUDA_INJECTION64_PATH rules, so the probe's serialization check is what catches them | `native/engine_bpts.cu` |
-| `CARTHAGE_TEST_STAGE_HASH` | `unset` | N5 G213 b1: a file path; each verification pass appends the (residual input, output) hash of every linear (both paths; one host sync per pass) | `native/engine_bpts.cu` |
 
 ## cli
 
