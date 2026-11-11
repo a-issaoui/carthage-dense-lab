@@ -1,0 +1,5 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P1] Round 7’s “auto-EAGER only in `build/carthage-bpts`” disposition — the subprocess matrix never exercises `build/carthage-server`, although round 6 explicitly proposed enabling EAGER there; a retained or shared pre-init setter could violate the rollout boundary while every listed test passes -> add `build/carthage-server` cold-start rows with loading unset, caller-set EAGER, and stage-ahead disabled, asserting loading mode, path, and reason.
+
+2. [SEVERITY: P1] Fatal post-publication probe timeout — throwing while retaining the possibly live probe resources does not prevent an embedding caller from catching the exception and attempting another engine initialization in the same compromised CUDA process -> set a process-global terminal latch before throwing, reject subsequent engine initialization without issuing CUDA work, and add a subprocess fault-injection test covering the fatal result and rejected retry.
