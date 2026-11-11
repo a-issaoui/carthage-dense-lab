@@ -12,7 +12,7 @@ def main(tree: str, n: int, limit: int) -> None:
     from runtime import native_bpts
     assert os.path.realpath(native_bpts.LIB).startswith(os.path.realpath(tree)), native_bpts.LIB
     prompts = [c["prompt"] for c in json.load(open(os.path.join(tree, "research/x5/results/l1_specplain_prompts.json")))["cases"]]
-    e = native_bpts.NativeBpts(os.path.join(tree, "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"), max_len=1024,
+    e = native_bpts.NativeBpts(os.path.join(tree, "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"), max_len=2048,
                                lo_cache_mb=240)
     out = {}
     try:

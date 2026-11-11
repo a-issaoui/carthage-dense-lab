@@ -1,0 +1,16 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 1800 python3 research/n5/results/g228/xbuild_tokens.py /tmp/claude-1000/-home-anarchy-Dev-nvidia/0b65eea4-b9e2-4d15-9de9-9c7ecaa061e1/scratchpad/wt_cuda133 32)
+hwprofile.facts: no measured CUDA context for this machine (no cached profile matches this machine (identity / software / policy); run tools/hwprofile/migrate.py or carthage-probe (P4-1c) to create one) - using the 2026-10-02 constant 53.9 MiB (run python3 -m hwprofile.facts probe)
+bpts vram check: skipped (ProfileError('no cached profile matches this machine (identity / software / policy); run tools/hwprofile/migrate.py or carthage-probe (P4-1c) to create one'))
+hwtune: carthage-bpts qwen2.5-7b-bpts-gptq-had-ao-mse-gh: caller  (OMP_* already set by the caller)
+BPTS LO cache: 8 layers, nominal 222.2 MiB of the 240 MiB budget, device memory taken 272.0 MiB (cudaMalloc rounding)
+BPTS module loading: LAZY
+BPTS stage-ahead: off (not enabled (CARTHAGE_STAGE_AHEAD=1 opts in))
+carthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+Traceback (most recent call last):
+  File "/home/anarchy/Dev/nvidia/research/n5/results/g228/xbuild_tokens.py", line 32, in <module>
+    main(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 1000)
+  File "/home/anarchy/Dev/nvidia/research/n5/results/g228/xbuild_tokens.py", line 23, in main
+    e.stream(ids, n, K=K, on_token=lambda t, o=toks: o.append(t) or True)
+  File "/tmp/claude-1000/-home-anarchy-Dev-nvidia/0b65eea4-b9e2-4d15-9de9-9c7ecaa061e1/scratchpad/wt_cuda133/runtime/native_bpts.py", line 178, in stream
+    raise RuntimeError(f"native BPTS engine: {err.value.decode()}")
+RuntimeError: native BPTS engine: bad prefill
