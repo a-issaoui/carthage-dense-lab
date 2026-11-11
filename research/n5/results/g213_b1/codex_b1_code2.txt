@@ -1,0 +1,4 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/engine_bpts.cu:925 — after `sa_abort_and_drain()` fails and marks the engine terminal, `cbpts_set_stream_layers()` passes `SA_IDLE()` because no stage is pending, then synchronizes and reallocates against the poisoned CUDA context instead of refusing the call, potentially hanging or touching deliberately preserved resources -> make `SA_IDLE()` reject `sa_terminal_` and test a post-drain-failure configuration call.
+2. [SEVERITY: P1] native/capi_bpts.cpp:678 — after a CUDA-initialized parent forks, a child calling the newly exported `cbpts_test_device_reset()` enters CUDA without the PID guard, which can hang or corrupt the inherited runtime state despite the stated every-export fork contract -> prepend `if (forked()) return -1;` and cover this hook in the fork test.

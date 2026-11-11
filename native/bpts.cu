@@ -11,6 +11,7 @@
 //   DRAFT   w = (2s) q_hi + (o + s/2)   -> fp16 y (+bias): the draft model, dropped bit at its midpoint
 //   HI      w = (2s) q_hi + o           -> fp32 partial y_hi; the CPU adds s*q_lo·x, then bpts_combine rounds once
 // Row-invariant like the W4 GEMV (M <= 16): a row's result never depends on the other rows.
+#include <cuda/atomic>
 #include <cuda_runtime.h>
 #include <cuda_fp16.h>
 #include <stdint.h>
@@ -671,4 +672,52 @@ bool launch_draft_attention_rows(const __half* q, const __half* k, const __half*
 void launch_draft_advance_rows(const int32_t* argmax, const float* prob, int32_t* tok, int64_t* pos, int32_t* step,
                                int32_t* list, float* plist, int M, int chain, cudaStream_t st, const int32_t* map) {
     draft_advance_rows_kernel<<<1, 32, 0, st>>>(argmax, prob, tok, pos, step, list, plist, M, chain, map);
+}
+
+// N5 G213 b1 (research/n5/plans/2026-11-10_g213_b1_stage_ahead.md, round 14 / 15): the stage-ahead gate. One thread
+// spins on a system-scope acquire load of the epoch word (a plain uint64_t in cudaHostAllocMapped memory that the host
+// only release-stores through the same atomic_ref, after the CPU residual's stores) until it reaches e; stream order
+// then carries the happens-before to the combine that reads the residual (CUDA C++ memory model: host threads are in
+// the system scope). __nanosleep needs sm_70; the engine runs the gate only on CC >= 7.0 (a plain spin below).
+using StageWord = cuda::atomic_ref<uint64_t, cuda::thread_scope_system>;
+static_assert(StageWord::required_alignment <= 8 && StageWord::is_always_lock_free, "the epoch word: 8 bytes, lock-free");
+__global__ void stage_gate_kernel(uint64_t* word, uint64_t e) {
+    StageWord w(*word);
+    while (w.load(cuda::memory_order_acquire) < e) {
+#if __CUDA_ARCH__ >= 700
+        __nanosleep(500);
+#endif
+    }
+}
+void launch_stage_gate(uint64_t* word, uint64_t e, cudaStream_t st) { stage_gate_kernel<<<1, 1, 0, st>>>(word, e); }
+
+// N5 G213 b1, TEST ONLY (CARTHAGE_TEST_STAGE_HASH): a position-mixed 64-bit hash of a stage's residual input (fp32, may
+// be null) and output (fp16); a sum of per-element mixes, so it does not depend on the reduction order
+__device__ __forceinline__ uint64_t stage_mix(uint64_t x) {
+    x += 0x9e3779b97f4a7c15ull;
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
+    return x ^ (x >> 31);
+}
+__global__ void __launch_bounds__(256) stage_hash_kernel(const float* lo, const __half* out, int n, uint64_t* slot) {
+    __shared__ uint64_t part[2][256];
+    uint64_t a = 0, b = 0;
+    for (int i = threadIdx.x; i < n; i += 256) {
+        if (lo) a += stage_mix(((uint64_t)i << 32) | __float_as_uint(lo[i]));
+        b += stage_mix(((uint64_t)i << 32) | __half_as_ushort(out[i]));
+    }
+    part[0][threadIdx.x] = a;
+    part[1][threadIdx.x] = b;
+    __syncthreads();
+    for (int s = 128; s > 0; s >>= 1) {
+        if ((int)threadIdx.x < s) {
+            part[0][threadIdx.x] += part[0][threadIdx.x + s];
+            part[1][threadIdx.x] += part[1][threadIdx.x + s];
+        }
+        __syncthreads();
+    }
+    if (threadIdx.x == 0) { slot[0] = part[0][0]; slot[1] = part[1][0]; }
+}
+void launch_stage_hash(const float* lo, const __half* out, int n, uint64_t* slot, cudaStream_t st) {
+    stage_hash_kernel<<<1, 256, 0, st>>>(lo, out, n, slot);
 }
