@@ -1,0 +1,17 @@
+POWER: tuned=m3-balanced EPP=performance (run: env CARTHAGE_DRAFT_VOCAB_N=32768 timeout 2400 build/carthage-bpts specplain /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin research/x5/results/l1_specplain_prompts.json 1)
+BPTS draft vocabulary: N 32768 of 152064 (explicit), /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.draftvocab.bin sha256 ca765963768b5a43ffeb2c1bb062cb6028386164f3fe26e41b173004efacff27
+BPTS LO cache: 8 layers, nominal 222.2 MiB of the 240 MiB budget, device memory taken 272.0 MiB (cudaMalloc rounding)
+carthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+carthage: GEMV PF W4 grid 1024: depth 1 declined (blocks per SM: needed 74, plain 4, PF 3)
+case 0 (512 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 1 (512 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 2 (512 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 3 (1340 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 4 (548 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 5 (563 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 6 (101 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 7 (44 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 8 (1329 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 9 (509 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 10 (471 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+PASS: speculative output == plain verify-model output on every case
