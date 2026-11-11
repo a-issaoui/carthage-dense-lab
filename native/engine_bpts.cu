@@ -6,8 +6,6 @@
 #include "draft_vocab.h"
 #include "trace.h"
 
-#include <cuda.h>  // driver API types only (CUcontext, CUmoduleLoadingMode): entry points via cudaGetDriverEntryPointByVersion
-#include <cuda/atomic>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -16,14 +14,10 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <map>
 #include <cmath>
 #include <cstring>
-#include <mutex>
-#include <new>
 #include <stdexcept>
-#include <thread>
 
 void launch_quantize_per_token(const __half* x, int32_t* a, float* xs, int32_t* asum, int M, int K, cudaStream_t st);
 void launch_quantize_per_token_rot(const __half* x, int32_t* a, float* xs, int32_t* asum, int M, int K, bool rot,
@@ -86,8 +80,6 @@ void launch_draft_advance(const int32_t* argmax, const float* prob, int32_t* tok
                           int32_t* list, float* plist, cudaStream_t st, const int32_t* map = nullptr);
 void launch_gather_cols(const uint32_t* src, uint32_t* dst, int R, int V, const int32_t* map, int N, cudaStream_t st);
 void launch_gather_cols(const __half* src, __half* dst, int R, int V, const int32_t* map, int N, cudaStream_t st);
-void launch_stage_gate(uint64_t* word, uint64_t e, cudaStream_t st);  // N5 G213 b1 (bpts.cu)
-void launch_stage_hash(const float* lo, const __half* out, int n, uint64_t* slot, cudaStream_t st);  // TEST ONLY
 namespace carthage {
 void residual_tables(const int8_t* x, int M, int K, uint8_t* tl, uint8_t* th);
 void residual_gemv(const uint8_t* lo, const uint16_t* s16, int N, int K, int M, const uint8_t* tl, const uint8_t* th,
@@ -100,254 +92,8 @@ void residual_gemv(const uint8_t* lo, const uint16_t* s16, int N, int K, int M, 
 #else
 #define LAUNCH_CHECK() do {} while (0)
 #endif
-// N5 G213 b1 (round 2 #3 / round 15 #4): no host sync and no compute off st_ while a stage is pending (a gate would
-// hold it: deadlock, or a draft kernel beside a spinning gate). Pending only inside forward_verify; checked always (a
-// bool), not only in a debug build.
-#define SA_IDLE() do { if (sa_terminal_) throw std::runtime_error(std::string("BPTS engine: ") + __func__ + \
-                                                                 ": the engine is unusable after a failed stage-ahead drain"); \
-                      if (sa_pend_.live) throw std::runtime_error(std::string("BPTS stage-ahead: ") + __func__ + \
-                                                                  " while a stage is pending"); } while (0)
 
 namespace carthage {
-
-// ---- N5 G213 b1: the stage-ahead probe, process-wide (research/n5/plans/2026-11-10_g213_b1_stage_ahead.md) ----
-// One per process however the engine is linked (this translation unit). The probe runs once per (device, context,
-// context id) under g_probe_mu (rounds 9 / 10); results live in a fixed array of 16 process-lifetime records (round
-// 15 #3); the lock-free query reads the last published state, an immutable static string (resolution 4: a record's
-// text is the record). A post-publication timeout sets the fatal latch: every later init throws before any CUDA work.
-using StageWord = cuda::atomic_ref<uint64_t, cuda::thread_scope_system>;  // the only access to an epoch word (round 15)
-static_assert(StageWord::required_alignment <= 8 && StageWord::is_always_lock_free, "the epoch word: 8 bytes, lock-free");
-
-namespace {
-struct ProbeRec { int dev; CUcontext ctx; unsigned long long id; const char* text; };  // text: "on" / "off: <reason>"
-std::mutex g_probe_mu;
-ProbeRec g_recs[16];
-int g_nrec = 0;
-std::atomic<bool> g_fatal{false};
-std::atomic<const char*> g_state{"unknown"};
-const char kFatalState[] = "fatal: the stage-ahead probe did not complete after its publication";
-const char kLatched[] = "BPTS: a previous stage-ahead probe left the CUDA context unusable; restart the process "
-                        "(CARTHAGE_STAGE_AHEAD=0 runs the old path)";
-const char kTimeout[] = "BPTS stage-ahead probe: the gate did not complete within 1 s of its publication; the CUDA "
-                        "context may hold a spinning kernel: restart the process with CARTHAGE_STAGE_AHEAD=0";
-
-// resolution 2 / round 15 #2: the driver entry points, resolved once without linking libcuda
-struct DriverFns {
-    CUresult (*mode)(CUmoduleLoadingMode*) = nullptr;
-    CUresult (*cur)(CUcontext*) = nullptr;
-    CUresult (*id)(CUcontext, unsigned long long*) = nullptr;
-    const char* missing = nullptr;  // the off reason, a static string
-};
-const DriverFns& driver_fns() {
-    static const DriverFns f = [] {
-        DriverFns d;
-        auto get = [&d](const char* name, void** fn, const char* why) {
-            cudaDriverEntryPointQueryResult q = cudaDriverEntryPointSymbolNotFound;
-            if (cudaGetDriverEntryPointByVersion(name, fn, 12000, cudaEnableDefault, &q) != cudaSuccess ||
-                q != cudaDriverEntryPointSuccess || !*fn) {
-                *fn = nullptr;
-                (void)cudaGetLastError();
-                if (!d.missing) d.missing = why;
-            }
-        };
-        get("cuModuleGetLoadingMode", (void**)&d.mode, "driver entry point cuModuleGetLoadingMode");
-        get("cuCtxGetCurrent", (void**)&d.cur, "driver entry point cuCtxGetCurrent");
-        get("cuCtxGetId", (void**)&d.id, "driver entry point cuCtxGetId");
-        return d;
-    }();
-    return f;
-}
-
-// N5 G213 b1 (Codex code r3 #2): CUDA reads CUDA_MODULE_LOADING / CUDA_MODULE_DATA_LOADING through getenv when it
-// initialises, which may have happened before this engine. If both match the environment the process was exec'd with
-// (/proc/self/environ, which setenv / os.environ do not change), every CUDA init in the process saw these values; a
-// difference means a variable was changed in-process, perhaps after CUDA started, so getenv cannot be trusted
-bool loading_env_changed() {
-    FILE* f = fopen("/proc/self/environ", "rb");
-    if (!f) return true;
-    std::string env;
-    char buf[4096];
-    for (size_t k; (k = fread(buf, 1, sizeof buf, f)) > 0;) env.append(buf, k);
-    fclose(f);
-    // Codex code r4 #2: lazy function finalization too, and its exec-time value must not enable it
-    for (const char* key : {"CUDA_MODULE_LOADING", "CUDA_MODULE_DATA_LOADING", "CUDA_ENABLE_FUNCTION_LAZY_FINALIZATION"}) {
-        const std::string pre = std::string(key) + "=";
-        const char* initial = nullptr;
-        for (size_t i = 0; i < env.size();) {
-            const size_t j = env.find('\0', i);
-            const size_t e = j == std::string::npos ? env.size() : j;
-            if (env.compare(i, pre.size(), pre) == 0) initial = env.c_str() + i + pre.size();
-            i = e + 1;
-        }
-        const char* now = getenv(key);
-        if ((initial == nullptr) != (now == nullptr) || (initial && strcmp(initial, now))) return true;
-        if (initial && !strcmp(key, "CUDA_ENABLE_FUNCTION_LAZY_FINALIZATION") && !strcmp(initial, "1")) return true;
-    }
-    return false;
-}
-
-double ms_since(std::chrono::steady_clock::time_point t) {
-    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
-}
-
-// round 22: the publisher thread, the mapped word and the payload are one RAII object; every exit path wakes the
-// thread (a still-armed probe is then published by it, so the drain completes), joins it, drains, and only then frees
-// - except after the fatal timeout (leak: a gate may still spin, and cudaFree / synchronisation would block on it)
-struct Probe {
-    static constexpr int N = 1024;
-    uint64_t *word = nullptr, *dword = nullptr;
-    float *payload = nullptr, *dpayload = nullptr, *hcopy = nullptr;
-    __half* hout = nullptr;
-    cudaStream_t s = nullptr;
-    cudaEvent_t a = nullptr, b = nullptr, c = nullptr;
-    std::thread pub;
-    std::mutex m;
-    std::condition_variable cv;
-    bool wake = false, hang = false, leak = false;
-    std::atomic<int> state{0};  // 1 armed -> 2 published by init | 3 published by the fallback (round 22 #3)
-    void publish() {  // the single winner's release store (CARTHAGE_TEST_PROBE_HANG=1: skipped, so B never completes)
-        if (!hang) StageWord(*word).store(1, cuda::memory_order_release);
-    }
-    void arm() {  // round 21: unless init publishes first, the publisher does after 2 s (launch serialization)
-        state.store(1);
-        pub = std::thread([this] {
-            std::unique_lock<std::mutex> g(m);
-            cv.wait_for(g, std::chrono::seconds(2), [this] { return wake; });
-            g.unlock();
-            int armed = 1;
-            if (state.compare_exchange_strong(armed, 3)) publish();
-        });
-    }
-    void stop() {
-        {
-            std::lock_guard<std::mutex> g(m);
-            wake = true;
-        }
-        cv.notify_all();
-        if (pub.joinable()) pub.join();
-    }
-    ~Probe() {
-        stop();
-        if (leak) return;
-        if (s) cudaStreamSynchronize(s);
-        for (cudaEvent_t e : {a, b, c}) if (e) cudaEventDestroy(e);
-        if (s) cudaStreamDestroy(s);
-        for (void* p : {(void*)word, (void*)payload, (void*)hcopy, (void*)hout}) if (p) cudaFreeHost(p);
-    }
-};
-
-// rounds 6 / 7 / 14 / 21 / 22, production-shaped: [event A, gate(word >= 1), event B, the combine reading a host
-// payload zero-copy (yhi = 0, no bias: out = half(payload)), an H2D copy of it, event C] on a private stream. A must
-// complete, B must stay not-ready for 50 ms while the word is 0, then init publishes and C must complete within 1 s
-// (else fatal); both consumers' bytes are compared with the host's. Returns nullptr or the static "off: <reason>".
-const char* run_probe(float* yhi, float* copy, __half* out, double* ms) {
-    Probe p;
-    const char* hg = getenv("CARTHAGE_TEST_PROBE_HANG");
-    p.hang = hg && hg[0] == '1';
-    const int N = Probe::N;
-    CK(cudaHostAlloc((void**)&p.word, 64, cudaHostAllocMapped));
-    new (p.word) uint64_t(0);
-    CK(cudaHostGetDevicePointer((void**)&p.dword, p.word, 0));
-    CK(cudaHostAlloc((void**)&p.payload, N * 4, cudaHostAllocMapped));
-    CK(cudaHostGetDevicePointer((void**)&p.dpayload, p.payload, 0));
-    CK(cudaMallocHost((void**)&p.hcopy, N * 4));
-    CK(cudaMallocHost((void**)&p.hout, N * 2));
-    for (int i = 0; i < N; ++i) p.payload[i] = (float)((i * 37) % 1999 - 999) * 0.125f;  // fully written before arming
-    CK(cudaStreamCreateWithFlags(&p.s, cudaStreamNonBlocking));
-    for (cudaEvent_t* e : {&p.a, &p.b, &p.c}) CK(cudaEventCreateWithFlags(e, cudaEventDisableTiming));
-    CK(cudaMemsetAsync(yhi, 0, N * 4, p.s));
-    CK(cudaStreamSynchronize(p.s));
-    const auto t0 = std::chrono::steady_clock::now();
-    p.arm();
-    CK(cudaEventRecord(p.a, p.s));
-    launch_stage_gate(p.dword, 1, p.s);
-    CK(cudaGetLastError());
-    CK(cudaEventRecord(p.b, p.s));
-    launch_bpts_combine(yhi, p.dpayload, nullptr, out, 1, N, p.s);
-    CK(cudaGetLastError());
-    CK(cudaMemcpyAsync(copy, p.payload, N * 4, cudaMemcpyHostToDevice, p.s));
-    CK(cudaEventRecord(p.c, p.s));
-    CK(cudaEventSynchronize(p.a));  // the stream has reached the gate
-    bool early = false;
-    for (const auto t1 = std::chrono::steady_clock::now(); ms_since(t1) < 50;) {
-        const cudaError_t e = cudaEventQuery(p.b);
-        if (e == cudaSuccess) { early = true; break; }
-        if (e != cudaErrorNotReady) CK(e);
-        std::this_thread::yield();
-    }
-    int armed = 1;
-    if (p.state.compare_exchange_strong(armed, 2)) p.publish();
-    p.stop();
-    bool done = false;
-    for (const auto t2 = std::chrono::steady_clock::now(); ms_since(t2) < 1000;) {
-        const cudaError_t e = cudaEventQuery(p.c);
-        if (e == cudaSuccess) { done = true; break; }
-        if (e != cudaErrorNotReady) CK(e);
-        std::this_thread::yield();
-    }
-    if (!done) {  // round 7 #1 / round 8 #2: fatal, every probe resource kept, the latch set before the throw
-        p.leak = true;
-        g_fatal.store(true);
-        throw std::runtime_error(kTimeout);
-    }
-    CK(cudaMemcpyAsync(p.hout, out, N * 2, cudaMemcpyDeviceToHost, p.s));
-    CK(cudaMemcpyAsync(p.hcopy, copy, N * 4, cudaMemcpyDeviceToHost, p.s));
-    CK(cudaStreamSynchronize(p.s));
-    *ms = ms_since(t0);
-    if (p.state.load(std::memory_order_acquire) == 3) return "off: launch serialization observed";
-    if (early) return "off: the gate did not block";
-    for (int i = 0; i < N; ++i) {
-        const __half want = __float2half(p.payload[i]);
-        if (memcmp(&p.hout[i], &want, 2) || memcmp(&p.hcopy[i], &p.payload[i], 4)) return "off: probe payload mismatch";
-    }
-    return nullptr;
-}
-}  // namespace
-
-const char* stage_ahead_state() { return g_fatal.load() ? kFatalState : g_state.load(std::memory_order_acquire); }
-
-void stage_ahead_check_latch() {
-    if (g_fatal.load()) throw std::runtime_error(kLatched);
-}
-
-const char* stage_ahead_probe(float* yhi, float* copy, __half* out) {
-    std::lock_guard<std::mutex> g(g_probe_mu);
-    stage_ahead_check_latch();
-    const DriverFns& f = driver_fns();
-    if (f.missing) return f.missing;
-    int dev = 0;
-    CK(cudaGetDevice(&dev));
-    CK(cudaFree(nullptr));  // the context exists (cudart creates it lazily)
-    CUcontext ctx = nullptr;
-    unsigned long long id = 0;
-    if (f.cur(&ctx) != CUDA_SUCCESS || !ctx || f.id(ctx, &id) != CUDA_SUCCESS)
-        throw std::runtime_error("BPTS stage-ahead probe: no current CUDA context");
-    for (int i = 0; i < g_nrec; ++i)
-        if (g_recs[i].dev == dev && g_recs[i].ctx == ctx && g_recs[i].id == id) {
-            fprintf(stderr, "BPTS stage-ahead probe: cached, %s (device %d, context id %llu)\n", g_recs[i].text, dev, id);
-            g_state.store(g_recs[i].text, std::memory_order_release);
-            return strcmp(g_recs[i].text, "on") ? g_recs[i].text + 5 : nullptr;
-        }
-    if (g_nrec == 16) {  // round 15 #3: a 17th key is answered by a static record, never written
-        g_state.store("off: probe cache exhausted", std::memory_order_release);
-        return "probe cache exhausted";
-    }
-    double ms = 0;
-    const char* off = run_probe(yhi, copy, out, &ms);
-    const char* text = off ? off : "on";
-    g_recs[g_nrec] = ProbeRec{dev, ctx, id, text};
-    ++g_nrec;
-    g_state.store(text, std::memory_order_release);
-    fprintf(stderr, "BPTS stage-ahead probe: ran, %s in %.1f ms (device %d, context id %llu)\n", text, ms, dev, id);
-    return off ? off + 5 : nullptr;
-}
-
-#ifdef CARTHAGE_BPTS_TEST_HOOKS
-void stage_ahead_test_hold_mutex(bool hold) {
-    if (hold) g_probe_mu.lock();
-    else g_probe_mu.unlock();
-}
-#endif
 
 static const int MAXR = 16;    // rows of a verification pass (fp32 partial buffers, host residual buffers)
 static const int PREF = BptsEngine::PREFILL_CHUNK;  // rows of a prefill chunk (shared activation buffers)
@@ -462,7 +208,6 @@ static void check_features(const cj::Value& c) {
 }
 
 void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
-    stage_ahead_check_latch();  // N5 G213 b1 (round 8 #2): a fatal probe earlier in this process: no CUDA work at all
     require_cpu_isa("BPTS engine (CPU residual)");  // FOUND_ISSUES E1
     // spin-waiting for the CPU<->GPU hand-offs; must precede context creation (cudaSetDevice creates it on CUDA 12+)
     int fd = open(path.c_str(), O_RDONLY);
@@ -805,161 +550,9 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
             CK(cudaStreamSynchronize(st_));
         }
     }
-    sa_setup();  // N5 G213 b1: LAST (its pinned word and events; the probe borrows yhi_[0] / ylo_[0] / y_ as scratch)
-}
-
-// N5 G213 b1: eligibility (rounds 5, 15-18, 21), the cached probe, then the epoch word. Every rule that fails leaves
-// the old path and logs "stage-ahead: off (<reason>)"; the module loading mode is always logged (the startup matrix).
-void BptsEngine::sa_setup() {
-    if (const char* hp = getenv("CARTHAGE_TEST_STAGE_HASH"); hp && *hp) {  // TEST ONLY: both paths hash every linear
-        sa_hash_ = (uint64_t*)dmalloc((size_t)L_ * 7 * 2 * 8);
-        sa_hhash_ = (uint64_t*)hmalloc((size_t)L_ * 7 * 2 * 8);
-        sa_hfile_ = fopen(hp, "a");
-        if (!sa_hfile_) throw std::runtime_error(std::string("CARTHAGE_TEST_STAGE_HASH: cannot open ") + hp);
-    }
-    const DriverFns& f = driver_fns();
-    CUmoduleLoadingMode mode = CU_MODULE_LAZY_LOADING;
-    const bool have_mode = f.mode && f.mode(&mode) == CUDA_SUCCESS;
-    fprintf(stderr, "BPTS module loading: %s\n", !have_mode ? "unknown" : mode == CU_MODULE_EAGER_LOADING ? "EAGER" : "LAZY");
-    auto is = [](const char* k, const char* v) { const char* e = getenv(k); return e && !strcmp(e, v); };
-    auto pinned = [](const void* p) {
-        cudaPointerAttributes a{};
-        const bool ok = cudaPointerGetAttributes(&a, p) == cudaSuccess && a.type == cudaMemoryTypeHost;
-        (void)cudaGetLastError();
-        return ok;
-    };
-    int dev = 0;
-    CK(cudaGetDevice(&dev));
-    cudaDeviceProp pr{};
-    CK(cudaGetDeviceProperties(&pr, dev));
-    double cc = pr.major + pr.minor / 10.0;
-    if (const char* fc = getenv("CARTHAGE_TEST_FAKE_CC")) cc = atof(fc);  // TEST ONLY: the unsupported-device stub
-    const char* sa = getenv("CARTHAGE_STAGE_AHEAD");
-    const char* sk = getenv("CARTHAGE_TEST_SKIP_ENV_CHECKS");  // TEST ONLY (round 21): the probe must catch it
-    const bool skip_env = sk && sk[0] == '1';
-    const char* why = nullptr;
-    // opt-in until b1 passes its timed gate (FIXES G213): unset -> off, 0 -> disabled, 1 -> the checks below
-    if (!sa) why = "not enabled (CARTHAGE_STAGE_AHEAD=1 opts in)";
-    else if (strcmp(sa, "1")) why = "disabled";
-    else if (nslots_ > 1) why = "multi-slot";  // round 15 #4: batched drafting runs on dst_ during verification
-    else if (pipe_depth_ > 0) why = "pipeline";
-    else if (!skip_env && is("CUDA_LAUNCH_BLOCKING", "1")) why = "CUDA_LAUNCH_BLOCKING=1";  // round 5 #1
-    else if (!skip_env && getenv("CUDA_INJECTION64_PATH")) why = "injected tool (CUDA_INJECTION64_PATH)";
-    else if (is("CUDA_ENABLE_FUNCTION_LAZY_FINALIZATION", "1")) why = "lazy function finalization";  // round 18 #1
-    else if (cc < 7.0) why = "compute capability < 7.0";  // round 16 #2: __nanosleep
-    else if (f.missing) why = f.missing;
-    else if (loading_env_changed()) why = "loading variables changed after process start";
-    else if (!have_mode || mode != CU_MODULE_EAGER_LOADING) why = "lazy module loading";  // round 5 #2
-    else if (!is("CUDA_MODULE_DATA_LOADING", "EAGER")) why = "lazy data loading";  // rounds 16 / 17
-    else if (!pinned(ha_) || !pinned(hxs_) || !pinned(hlo_[0]) || !pinned(hlo_[1]) || !pinned(hlo_[2]) ||
-             !pinned(host_.data()))
-        why = "unpinned host buffer";  // round 1 #2 / round 2 #3: no copy in the pass may block the host
-    if (!why) {
-        try {
-            why = stage_ahead_probe(yhi_[0], ylo_[0], y_);
-        } catch (...) {
-            if (g_fatal.load()) sa_terminal_ = true;  // release() keeps everything: a probe gate may still spin
-            throw;
-        }
-    }
-    if (why) {
-        fprintf(stderr, "BPTS stage-ahead: off (%s)\n", why);
-        return;
-    }
-    CK(cudaHostAlloc((void**)&sa_word_, 64, cudaHostAllocMapped));  // one cache line; 8-byte aligned (round 1 #5)
-    pinned_allocs_.push_back(sa_word_);
-    new (sa_word_) uint64_t(0);  // round 15: a plain uint64_t, accessed only through StageWord
-    sa_epoch_ = 0;
-    CK(cudaHostGetDevicePointer((void**)&sa_dword_, sa_word_, 0));
-    for (cudaEvent_t& e : sa_evq_) CK(cudaEventCreateWithFlags(&e, cudaEventDisableTiming));
-    if (const char* fd = getenv("CARTHAGE_TEST_FAIL_DRAIN")) sa_fail_drain_ = fd[0] == '1';  // TEST ONLY
-    if (const char* fs = getenv("CARTHAGE_TEST_FAIL_STAGE")) {  // TEST ONLY: N:WHERE[,N:WHERE...]
-        static const char* where[] = {"wait", "evq", "publish", "flush"};
-        for (const char* c = fs; *c;) {
-            char* end = nullptr;
-            const long n = strtol(c, &end, 10);
-            int w = -1;
-            if (end != c && *end == ':')
-                for (int i = 0; i < 4; ++i)
-                    if (!strncmp(end + 1, where[i], strlen(where[i])) && (end[1 + strlen(where[i])] == ',' || !end[1 + strlen(where[i])]))
-                        w = i;
-            if (w < 0 || n < 0) throw std::runtime_error("CARTHAGE_TEST_FAIL_STAGE: N:wait|evq|publish|flush[,...]");
-            sa_fail_.push_back({(int)n, w});
-            c = end + 1 + strlen(where[w]);
-            if (*c == ',') ++c;
-        }
-    }
-    sa_on_ = true;
-    fprintf(stderr, "BPTS stage-ahead: on (eager)\n");
-}
-
-// TEST ONLY (CARTHAGE_TEST_FAIL_STAGE): the next injection, if it is this one, throws (each fires once, in order;
-// flush ignores the stage number)
-void BptsEngine::sa_inject(int ordinal, int where) {
-    static const char* name[] = {"wait", "evq", "publish", "flush"};
-    if (sa_fail_next_ >= sa_fail_.size()) return;
-    const SaFail f = sa_fail_[sa_fail_next_];
-    if (f.where != where || (where != 3 && f.n != ordinal)) return;
-    ++sa_fail_next_;
-    throw std::runtime_error("CARTHAGE_TEST_FAIL_STAGE: injected failure at stage " + std::to_string(f.n) + " (" +
-                             name[where] + ")");
-}
-
-// TEST ONLY (CARTHAGE_TEST_STAGE_HASH): one (residual input, output) hash pair per linear, stream-ordered on st_
-void BptsEngine::sa_hash(const float* lo, const __half* out, int n) {
-    if (!sa_hash_ || sa_hslot_ >= L_ * 7) return;
-    launch_stage_hash(lo, out, n, sa_hash_ + 2 * sa_hslot_++, st_);
-    ++sa_ops_;
-}
-
-// the pending stage's CPU half: its quantized input reached the host (evq), the residual, then the release store of
-// its epoch as the last host operation (resolution 6), which lets its gate - and everything queued behind it - run
-void BptsEngine::sa_complete_pending() {
-    if (!sa_pend_.live) return;
-    const SaPending p = sa_pend_;
-    {
-        carthage::trace::Range w("bpts.wait_quant");  // dependency wait: the quantized input reaching the host
-        CK(cudaEventSynchronize(sa_evq_[p.ev]));      // its latest record is this stage's (the next one is not yet enqueued)
-    }
-    sa_inject(p.ordinal, 1);
-    carthage::trace::Range cr("bpts.cpu_residual");
-    const double t0 = now_ms();
-    residual_tables(ha_, p.S, p.K, tl_.data(), th_.data());
-    const double t1 = now_ms();
-    for (int i = 0; i < p.n; ++i)
-        residual_gemv(p.lin[i]->lo, p.lin[i]->hs, p.lin[i]->n, p.K, p.S, tl_.data(), th_.data(), hxs_, hlo_[i]);
-    const double t2 = now_ms();
-    cr.end();
-    cpu_ms_ += t2 - t0;
-    prof_[p.prof_stage][0] += t1 - t0;
-    prof_[p.prof_stage][1] += t2 - t1;
-    sa_inject(p.ordinal, 2);
-    const long ops = sa_ops_ - p.ops0;  // round 4 #2: the queue behind one gate is bounded, not assumed
-    sa_max_ops_ = std::max(sa_max_ops_, ops);
-    if (ops > 64)
-        throw std::runtime_error("BPTS stage-ahead: " + std::to_string(ops) + " operations queued behind one gate (> 64)");
-    sa_pend_.live = false;
-    StageWord(*sa_word_).store(p.epoch, cuda::memory_order_release);
-}
-
-// round 2 #1 / round 4 #1: on an exception, publish the greatest enqueued epoch (every gate released: the queued tail
-// runs on stale residuals and the pass is discarded; len_ never advanced), then drain st_, cst_, dst_; a failed drain
-// makes the engine terminal (every resource kept, every later call refused)
-void BptsEngine::sa_abort_and_drain() {
-    sa_pend_.live = false;
-    StageWord(*sa_word_).store(sa_epoch_, cuda::memory_order_release);
-    const cudaError_t a = cudaStreamSynchronize(st_), b = cudaStreamSynchronize(cst_), c = cudaStreamSynchronize(dst_);
-    // CARTHAGE_TEST_FAIL_DRAIN (TEST ONLY): the drain is treated as failed after it really ran, to test the terminal
-    // state's refusals (Codex code r2 #1)
-    if (a != cudaSuccess || b != cudaSuccess || c != cudaSuccess || sa_fail_drain_) {
-        sa_terminal_ = true;
-        fprintf(stderr, "BPTS stage-ahead: the drain after a failure failed (%s / %s / %s): the engine keeps its resources "
-                        "and refuses further calls\n", cudaGetErrorString(a), cudaGetErrorString(b), cudaGetErrorString(c));
-    }
 }
 
 int BptsEngine::set_stream_layers(int n) {
-    SA_IDLE();
     CK(cudaStreamSynchronize(st_));
     CK(cudaStreamSynchronize(cst_));
     const int R = L_ - cached_layers;
@@ -1000,31 +593,6 @@ BptsEngine::~BptsEngine() { release(); }
 
 // frees everything init() / set_stream_layers() allocated (also after a failed init)
 void BptsEngine::release() {
-    // N5 G213 b1: a terminal engine (a failed drain, or a fatal probe whose gate may still spin: cudaFree and stream
-    // syncs would block on it) keeps every resource; so does a release during a call (round 2 #5 / #8)
-    if (sa_terminal_ || in_call_.exchange(true)) {
-        fprintf(stderr, "BPTS engine: resources kept (%s)\n", sa_terminal_ ? "stage-ahead terminal" : "released during a call");
-        // Codex code r1 #1: the device may still read host_ (the registered low planes, zero-copy) behind a gate, and
-        // the engine object is destroyed after this returns: move the planes into a holder that is never freed
-        if (sa_terminal_) new std::vector<uint8_t>(std::move(host_));  // intentional leak (cppcheck: memleak)
-        return;
-    }
-    if (sa_on_) {  // round 3 #2: publish the greatest epoch, drain st_ / cst_ / dst_ (checked), free only after
-        StageWord(*sa_word_).store(sa_epoch_, cuda::memory_order_release);
-        const cudaError_t a = cudaStreamSynchronize(st_), b = cudaStreamSynchronize(cst_), c = cudaStreamSynchronize(dst_);
-        if (a != cudaSuccess || b != cudaSuccess || c != cudaSuccess) {
-            sa_terminal_ = true;
-            new std::vector<uint8_t>(std::move(host_));  // as above: never freed (Codex code r1 #1)
-            fprintf(stderr, "BPTS engine: resources kept (the stage-ahead drain failed: %s / %s / %s)\n",
-                    cudaGetErrorString(a), cudaGetErrorString(b), cudaGetErrorString(c));
-            return;
-        }
-        fprintf(stderr, "BPTS stage-ahead: max %ld operations behind a gate\n", sa_max_ops_);
-        sa_on_ = false;
-        sa_word_ = sa_dword_ = nullptr;  // freed with pinned_allocs_
-    }
-    if (sa_hfile_) fclose(sa_hfile_);
-    sa_hfile_ = nullptr;
     if (st_) cudaStreamSynchronize(st_);
     if (cst_) cudaStreamSynchronize(cst_);
     if (dst_) cudaStreamSynchronize(dst_);
@@ -1048,7 +616,7 @@ void BptsEngine::release() {
     if (host_registered_) cudaHostUnregister(host_.data());
     host_registered_ = false;
     for (cudaEvent_t* e : {&ev_quant_, &ev_ready_[0], &ev_ready_[1], &ev_free_[0], &ev_free_[1], &pf_ready_[0], &pf_ready_[1],
-                           &pf_free_[0], &pf_free_[1], &sa_evq_[0], &sa_evq_[1]})
+                           &pf_free_[0], &pf_free_[1]})
         if (*e) { cudaEventDestroy(*e); *e = nullptr; }
     for (cudaStream_t* t : {&st_, &cst_, &dst_, &pst_})
         if (*t) { cudaStreamDestroy(*t); *t = nullptr; }
@@ -1057,7 +625,6 @@ void BptsEngine::release() {
 void BptsEngine::embed_rows(const std::vector<int32_t>& ids) {
     for (int32_t id : ids)
         if (id < 0 || id >= V_) throw std::runtime_error("token id out of range");
-    SA_IDLE();
     CK(cudaStreamSynchronize(st_));  // hemb_ may still be read by the previous copy
     for (size_t i = 0; i < ids.size(); ++i) memcpy(hemb_ + i * H_, embed_ + (size_t)ids[i] * H_, H_ * 2);
     CK(cudaMemcpyAsync(x_, hemb_, ids.size() * H_ * 2, cudaMemcpyHostToDevice, st_));
@@ -1106,13 +673,9 @@ void BptsEngine::select_slot(int u) {
 void BptsEngine::split_linears(const __half* x_in, int S, int K, const BLinear* const* lin, __half* const* outs, int n) {
     if (lin[0]->lo_gpu) {  // layer's low planes cached in VRAM: the complete W4 product on the GPU, no CPU
         launch_quantize_per_token_rot(x_in, qa_, qxs_, qasum_, S, K, hadamard_, st_);
-        for (int i = 0; i < n; ++i) {
+        for (int i = 0; i < n; ++i)
             launch_gemv4_planes(qa_, qxs_, qasum_, lin[i]->hi, lin[i]->lo_gpu, lin[i]->scales, lin[i]->offsets,
                                 lin[i]->bias, outs[i], S, lin[i]->n, K, lin[i]->group, st_);
-            sa_hash(nullptr, outs[i], S * lin[i]->n);
-        }
-        sa_ops_ += 1 + n;
-        sa_complete_pending();  // N5 G213 b1 (round 1 #8): a pending CPU stage completes at the next split of any path
         return;
     }
     if (cur_ring_ && ger_) {  // X5 GER: a streamed layer computes exactly what the CPU path does (the same gemv3 on the
@@ -1123,10 +686,7 @@ void BptsEngine::split_linears(const __half* x_in, int S, int K, const BLinear* 
                          S, lin[i]->n, K, lin[i]->group, st_);
             launch_ger(cur_ring_ + lin[i]->lo_off, qa_, qxs_, lin[i]->scales, gylo_[i], S, lin[i]->n, K, st_);
             launch_bpts_combine(yhi_[i], gylo_[i], lin[i]->bias, outs[i], S, lin[i]->n, st_);
-            sa_hash(gylo_[i], outs[i], S * lin[i]->n);
         }
-        sa_ops_ += 1 + 3 * n;
-        sa_complete_pending();
         return;
     }
     if (cur_ring_) {  // low planes streamed over PCIe into the ring: to cached-word layout, then the same GEMV
@@ -1136,46 +696,12 @@ void BptsEngine::split_linears(const __half* x_in, int S, int K, const BLinear* 
             launch_lo_lut_to_words(cur_ring_ + lin[i]->lo_off, words, lin[i]->n, K, st_);
             launch_gemv4_planes(qa_, qxs_, qasum_, lin[i]->hi, words, lin[i]->scales, lin[i]->offsets, lin[i]->bias,
                                 outs[i], S, lin[i]->n, K, lin[i]->group, st_);
-            sa_hash(nullptr, outs[i], S * lin[i]->n);
         }
-        sa_ops_ += 1 + 2 * n;
-        sa_complete_pending();
         return;
     }
-    // the combine reads the residual straight from pinned host memory (zero-copy, unified addressing): no H2D copy
-    // that could queue behind PCIe-streamed low planes on the copy engine
-    auto combine = [&] {
-        for (int i = 0; i < n; ++i) {
-            if (!zero_copy_) CK(cudaMemcpyAsync(ylo_[i], hlo_[i], (size_t)S * lin[i]->n * 4, cudaMemcpyHostToDevice, st_));
-            launch_bpts_combine(yhi_[i], zero_copy_ ? hlo_[i] : ylo_[i], lin[i]->bias, outs[i], S, lin[i]->n, st_);
-            sa_hash(zero_copy_ ? hlo_[i] : ylo_[i], outs[i], S * lin[i]->n);
-        }
-        sa_ops_ += zero_copy_ ? n : 2 * n;
-    };
     launch_quantize_per_token_rot(x_in, qa_, qxs_, qasum_, S, K, hadamard_, st_);
     CK(cudaMemcpyAsync(ha_, qa_, (size_t)S * K, cudaMemcpyDeviceToHost, st_));
     CK(cudaMemcpyAsync(hxs_, qxs_, (size_t)S * (K / 64) * 4, cudaMemcpyDeviceToHost, st_));
-    if (sa_on_) {  // N5 G213 b1: quantize -> D2H -> evq(k) -> gemv3(k) -> GATE(e_k) -> combine(k) on st_; the host
-        // completes stage k - 1 (its D2H overwrote nothing: D2H(k) sits behind GATE(e_{k-1})) and returns with k pending
-        SaPending p;
-        for (int i = 0; i < n; ++i) p.lin[i] = lin[i];
-        p.n = n; p.S = S; p.K = K; p.prof_stage = prof_stage_; p.ev = sa_k_ & 1; p.ordinal = sa_k_++;
-        CK(cudaEventRecord(sa_evq_[p.ev], st_));
-        for (int i = 0; i < n; ++i)
-            launch_gemv3(false, qa_, qxs_, qasum_, lin[i]->hi, lin[i]->scales, lin[i]->offsets, nullptr, nullptr, yhi_[i],
-                         S, lin[i]->n, K, lin[i]->group, st_);
-        p.epoch = ++sa_epoch_;
-        launch_stage_gate(sa_dword_, p.epoch, st_);
-        CK(cudaGetLastError());
-        sa_ops_ += 5 + n;  // quantize, 2 D2H, evq, the gemv3s, the gate
-        p.ops0 = sa_ops_;
-        sa_inject(p.ordinal, 0);
-        combine();
-        sa_complete_pending();
-        p.live = true;
-        sa_pend_ = p;
-        return;
-    }
     CK(cudaEventRecord(ev_quant_, st_));
     for (int i = 0; i < n; ++i)
         launch_gemv3(false, qa_, qxs_, qasum_, lin[i]->hi, lin[i]->scales, lin[i]->offsets, nullptr, nullptr, yhi_[i],
@@ -1195,40 +721,16 @@ void BptsEngine::split_linears(const __half* x_in, int S, int K, const BLinear* 
     cpu_ms_ += t2 - t0;
     prof_[prof_stage_][0] += t1 - t0;
     prof_[prof_stage_][1] += t2 - t1;
-    combine();
-}
-
-// N5 G213 b1: the owner guard (round 2 #8), and with stage-ahead on, the flush after the head (no stage is pending when
-// forward_verify returns: every caller's host sync follows it) and the abort on any exception
-void BptsEngine::forward_verify(int S) {
-    if (sa_terminal_) throw std::runtime_error("BPTS engine: a stage-ahead drain failed; the engine is unusable (create a new one)");
-    if (in_call_.exchange(true)) throw std::runtime_error("BPTS engine: forward_verify re-entered (one owner per engine)");
-    struct Exit { std::atomic<bool>& f; ~Exit() { f.store(false); } } exit_guard{in_call_};
-    sa_hslot_ = 0;
-    if (sa_on_) {
-        sa_k_ = 0;
-        try {
-            forward_verify_body(S);
-            sa_inject(-1, 3);
-            sa_complete_pending();
-        } catch (...) {
-            sa_abort_and_drain();
-            throw;
-        }
-    } else {
-        forward_verify_body(S);
-    }
-    if (sa_hash_) {  // TEST ONLY: this pass's hashes, one line (a host sync only in this test mode)
-        CK(cudaMemcpyAsync(sa_hhash_, sa_hash_, (size_t)sa_hslot_ * 16, cudaMemcpyDeviceToHost, st_));
-        CK(cudaStreamSynchronize(st_));
-        for (int i = 0; i < 2 * sa_hslot_; ++i) fprintf(sa_hfile_, i ? " %016llx" : "%016llx", (unsigned long long)sa_hhash_[i]);
-        fputc('\n', sa_hfile_);
-        fflush(sa_hfile_);
+    // the combine reads the residual straight from pinned host memory (zero-copy, unified addressing): no H2D copy
+    // that could queue behind PCIe-streamed low planes on the copy engine
+    for (int i = 0; i < n; ++i) {
+        if (!zero_copy_) CK(cudaMemcpyAsync(ylo_[i], hlo_[i], (size_t)S * lin[i]->n * 4, cudaMemcpyHostToDevice, st_));
+        launch_bpts_combine(yhi_[i], zero_copy_ ? hlo_[i] : ylo_[i], lin[i]->bias, outs[i], S, lin[i]->n, st_);
     }
 }
 
 // full W4 model on S rows (positions len_..len_+S-1); logits for all rows. Mirrors runtime/engine.py's layer.
-void BptsEngine::forward_verify_body(int S) {
+void BptsEngine::forward_verify(int S) {
     LAUNCH_CHECK();
     const float scale = (float)(1.0 / std::sqrt((double)D_));
     if (!prefetched_) {
@@ -1243,10 +745,8 @@ void BptsEngine::forward_verify_body(int S) {
         if (sj >= 0) {
             CK(cudaStreamWaitEvent(st_, ev_ready_[sj % 2], 0));
             cur_ring_ = ring_[sj % 2];
-            ++sa_ops_;
         }
         launch_rms_norm(x_, B.in_norm, h_, S, H_, eps_, st_);
-        ++sa_ops_;  // N5 G213 b1: operations enqueued on st_ (the bound behind a gate, <= 64)
         const BLinear* qkv[3] = {&B.q, &B.k, &B.v};
         __half* qkv_out[3] = {qp_, kp_, vp_};
         prof_stage_ = 0;
@@ -1257,29 +757,24 @@ void BptsEngine::forward_verify_body(int S) {
                           launch_decode_attention_rows(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, st_);
         if (!rows && !launch_decode_attention(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, st_))
             throw std::runtime_error("BPTS: decode attention unsupported for this head_dim");  // F7
-        sa_ops_ += 2;
         const BLinear* o[1] = {&B.o};
         __half* o_out[1] = {y_};
         prof_stage_ = 1;
         split_linears(att_, S, NH_ * D_, o, o_out, 1);
         launch_add(x_, y_, (size_t)S * H_, st_);
         launch_rms_norm(x_, B.post_norm, h_, S, H_, eps_, st_);
-        sa_ops_ += 2;
         const BLinear* gu[2] = {&B.gate, &B.up};
         __half* gu_out[2] = {g_, u_};
         prof_stage_ = 2;
         split_linears(h_, S, H_, gu, gu_out, 2);
         launch_silu_mul(g_, u_, m_, (size_t)S * I_, st_);
-        ++sa_ops_;
         const BLinear* dn[1] = {&B.down};
         __half* dn_out[1] = {y_};
         prof_stage_ = 3;
         split_linears(m_, S, I_, dn, dn_out, 1);
         launch_add(x_, y_, (size_t)S * H_, st_);
-        ++sa_ops_;
         if (sj >= 0) {
             CK(cudaEventRecord(ev_free_[sj % 2], st_));
-            ++sa_ops_;
             issue_stream(sj + 2);
         }
     }
@@ -1291,7 +786,6 @@ void BptsEngine::forward_verify_body(int S) {
     launch_rms_norm(x_, final_norm_, h_, S, H_, eps_, st_);
     launch_quantize_per_token_rot(h_, qa_, qxs_, qasum_, S, H_, false, st_);
     launch_qlinear(4, qa_, qxs_, qasum_, head_qw_, head_s_, head_o_, nullptr, logits_, S, V_, H_, 128, st_);
-    sa_ops_ += 3;
 }
 
 // One draft step on dst_ (captured once as a graph): the 3-bit model with the midpoint of the dropped bit, input token
@@ -1444,7 +938,6 @@ void BptsEngine::prebuild_draft_graphs() {
 void BptsEngine::start_chain(int32_t tok, int pos, int split, int n) {
     if (n < 1 || n > CHAIN) throw std::runtime_error("bad draft chain length");
     if (pos + n > max_len_) throw std::runtime_error("context overflow");
-    SA_IDLE();
     CK(cudaEventSynchronize(chain_done_));  // this slot's previous chain (and its pinned staging copies) are done
     hci32_[0] = tok; hci32_[1] = 0; hci64_[0] = pos; hci64_[1] = split;
     CK(cudaMemcpyAsync(dtok_, &hci32_[0], 4, cudaMemcpyHostToDevice, dst_));
@@ -1527,7 +1020,6 @@ void BptsEngine::forward_draft_rows(int M) {
 void BptsEngine::start_chains(const std::vector<ChainReq>& reqs, int n) {
     const int M = (int)reqs.size();
     if (M < 1 || M > MAXR || n < 1 || n > CHAIN) throw std::runtime_error("bad batched draft chain");
-    SA_IDLE();
     CK(cudaEventSynchronize(bdone_));  // the previous batch and its pinned staging copies are done
     for (int r = 0; r < M; ++r) {
         if (reqs[r].pos + n > max_len_) throw std::runtime_error("context overflow");
