@@ -240,6 +240,33 @@ build/test_dt1_ref: native/test_dt1_ref.cu kernels/carthage_decode_tiled.cu kern
 		kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu native/ops.cu
 	python3 tools/src_stamp.py commit $@
 
+# N5 G208 stage 1, tests first (research/n5/results/g208/tests_first.md). test_kv_layout is host only and builds today
+# (each section is guarded by __has_include of its new header) and test_dt1_g208 builds on today's launchers: both are
+# in `tests`; test_bpts_kv8v_ref and test_kv8_rows_ref need the stage-1 kernels and are not, until stage 1 lands.
+# tests/test_bpts_kv8v_*.py run them (pending sections first check that their code exists).
+build/test_kv_layout: native/test_kv_layout.cpp $(wildcard native/kv_layout.h native/dt1_parts.h native/bpts_score.h)
+	mkdir -p build
+	$(CXX) -O2 $(HOST_WARN) -std=c++17 -Inative -o $@ native/test_kv_layout.cpp
+
+build/test_dt1_g208: native/test_dt1_g208.cu kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu \
+	kernels/carthage_prefill_flash.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu $(KERNEL_CUH) native/ops.cu \
+	$(ENGINE_DEPS) | check-arch
+	mkdir -p build
+	$(NVCC) -O3 -lineinfo -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -o $@ native/test_dt1_g208.cu \
+		kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu \
+		kernels/carthage_qlinear.cu kernels/carthage_norm.cu native/ops.cu
+
+build/test_bpts_kv8v_ref: native/test_bpts_kv8v_ref.cu native/bpts.cu native/kv_layout.h kernels/carthage_kv8.cu \
+	native/ops.cu build/cpu_residual_pic.o $(KERNEL_CUH) $(ENGINE_DEPS) | check-arch
+	mkdir -p build
+	$(NVCC) -O3 -lineinfo -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -Xcompiler -fopenmp -o $@ \
+		native/test_bpts_kv8v_ref.cu native/bpts.cu kernels/carthage_kv8.cu native/ops.cu build/cpu_residual_pic.o -lgomp
+
+build/test_kv8_rows_ref: native/test_kv8_rows_ref.cu kernels/carthage_attention.cu $(KERNEL_CUH) native/engine_internal.h \
+	| check-arch
+	mkdir -p build
+	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -o $@ native/test_kv8_rows_ref.cu kernels/carthage_attention.cu
+
 build/test_hb_ref: native/test_hb_ref.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu $(KERNEL_CUH) \
 	$(ENGINE_DEPS) | check-arch
 	mkdir -p build
@@ -287,7 +314,7 @@ head-pruning: build/lh1b_bench build/lh1b_proto
 
 format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 
-tests: build/test_sampling build/test_json build/test_dt1_rule build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
+tests: build/test_sampling build/test_json build/test_dt1_rule build/test_kv_layout build/test_dt1_g208 build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
 	build/test_prefill_flash build/test_prefill_attn build/test_ger_ref build/test_draftvocab build/test_kv8_ref build/test_as1_ref build/test_o18b_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real \
 	build/test_qgemm_eq
 

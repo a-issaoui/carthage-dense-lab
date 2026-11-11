@@ -20,16 +20,20 @@ CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin")
 H, I, V, D = 128, 256, 256, 128  # one layer, one head: the smallest BPTS layout (k % 128, n % 32)
 
 
-def tiny(path, mutate=None):
-    """A BPTS .cbin with every tensor the engine reads, all zeros, sized by the loader's rules; mutate(header) edits it."""
-    cfg = {"hidden": H, "heads": 1, "kv_heads": 1, "head_dim": D, "intermediate": I, "layers": 1, "vocab": V,
-           "eps": 1e-6, "eos_token_ids": [], "hadamard": False}
-    sizes = {"embed": V * H * 2, "final_norm": H * 2, "lm_head.qweight": H // 8 * V * 4,
-             "lm_head.scales": H // 128 * V * 2, "lm_head.offsets": H // 128 * V * 2, "rope_cos": 64 * D * 2,
-             "rope_sin": 64 * D * 2, "layers.0.in_norm": H * 2, "layers.0.post_norm": H * 2}
+def tiny(path, mutate=None, hidden=H, heads=1, kv_heads=1, head_dim=D):
+    """A BPTS .cbin with every tensor the engine reads, all zeros, sized by the loader's rules; mutate(header) edits it.
+    hidden / heads / kv_heads / head_dim: other attention shapes (N5 G208: the KV8V refusals need G 7, G 3, D 64)."""
+    cfg = {"hidden": hidden, "heads": heads, "kv_heads": kv_heads, "head_dim": head_dim, "intermediate": I, "layers": 1,
+           "vocab": V, "eps": 1e-6, "eos_token_ids": [], "hadamard": False}
+    qo, ko = heads * head_dim, kv_heads * head_dim
+    sizes = {"embed": V * hidden * 2, "final_norm": hidden * 2, "lm_head.qweight": hidden // 8 * V * 4,
+             "lm_head.scales": hidden // 128 * V * 2, "lm_head.offsets": hidden // 128 * V * 2,
+             "rope_cos": 64 * head_dim * 2, "rope_sin": 64 * head_dim * 2, "layers.0.in_norm": hidden * 2,
+             "layers.0.post_norm": hidden * 2}
     linears = {}
-    for name, n, k, bias in (("q", D, H, True), ("k", D, H, True), ("v", D, H, True), ("o", H, D, False),
-                             ("gate", I, H, False), ("up", I, H, False), ("down", H, I, False)):
+    for name, n, k, bias in (("q", qo, hidden, True), ("k", ko, hidden, True), ("v", ko, hidden, True),
+                             ("o", hidden, qo, False), ("gate", I, hidden, False), ("up", I, hidden, False),
+                             ("down", hidden, I, False)):
         p = f"layers.0.{name}"
         linears[p] = {"layout": "bpts", "group": 128, "n": n, "k": k, "has_bias": bias}
         sizes.update({p + ".hi": k * 3 // 32 * n * 4, p + ".lo": k * n // 8, p + ".scales": k // 128 * n * 2,
@@ -40,7 +44,7 @@ def tiny(path, mutate=None):
     for name, nb in sizes.items():
         tensors[name] = {"offset": off, "nbytes": nb, "dtype": "u8", "shape": [nb]}
         off += (nb + 255) // 256 * 256
-    tensors["rope_cos"]["shape"] = tensors["rope_sin"]["shape"] = [64, D]
+    tensors["rope_cos"]["shape"] = tensors["rope_sin"]["shape"] = [64, head_dim]
     h = {"format": 1, "bpts": True, "config": cfg, "linears": linears, "tensors": tensors}
     if mutate:
         mutate(h)
