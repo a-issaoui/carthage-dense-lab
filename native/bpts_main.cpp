@@ -13,9 +13,11 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <cerrno>
 #include <fstream>
 #include <sstream>
 #include <sys/resource.h>
+#include <unistd.h>
 
 using namespace carthage;
 
@@ -286,7 +288,42 @@ static int bench(const std::string& model, const std::string& oracle, int ntok) 
     return 0;
 }
 
+// N5 G213 b1 (plan rounds 6 / 7 / 16-20): this dedicated launcher runs nothing but the 7B, so it alone turns on eager
+// module and data loading (+10 MiB measured) for the stage-ahead verify, before any CUDA call: only when every rule it
+// can know before CUDA init allows b1 (CARTHAGE_STAGE_AHEAD != 0, no CUDA_LAUNCH_BLOCKING=1, no injected tool, no
+// lazy function finalization, CARTHAGE_PIPELINE unset or 0, a single-slot subcommand, and neither loading variable set
+// to something else); it sets each variable only when unset and, when it set one, re-execs itself at once (CUDA reads
+// them at its initialisation; CARTHAGE_STAGE_AHEAD_EXEC=1 marks the re-exec'd process). A failed execv exits 1 before
+// any CUDA call (round 20: fail closed). The engine still checks the loading mode and every other rule at init.
+static void stage_ahead_launch(int argc, char** argv) {
+    auto is = [](const char* k, const char* v) { const char* e = getenv(k); return e && !strcmp(e, v); };
+    auto unset_or = [](const char* k, const char* v) { const char* e = getenv(k); return !e || !strcmp(e, v); };
+    const char* sa = getenv("CARTHAGE_STAGE_AHEAD");
+    const char* pl = getenv("CARTHAGE_PIPELINE");
+    // opt-in until b1 passes its timed gate (FIXES G213): only CARTHAGE_STAGE_AHEAD=1 lets the launcher set EAGER
+    if (!(sa && !strcmp(sa, "1")) || is("CUDA_LAUNCH_BLOCKING", "1") || getenv("CUDA_INJECTION64_PATH") ||
+        is("CUDA_ENABLE_FUNCTION_LAZY_FINALIZATION", "1") || (pl && atoi(pl) != 0) || (argc > 1 && !strcmp(argv[1], "multi")) ||
+        !unset_or("CUDA_MODULE_LOADING", "EAGER") || !unset_or("CUDA_MODULE_DATA_LOADING", "EAGER"))
+        return;
+    bool changed = false;
+    for (const char* k : {"CUDA_MODULE_LOADING", "CUDA_MODULE_DATA_LOADING"})
+        if (!getenv(k)) { setenv(k, "EAGER", 1); changed = true; }
+    if (!changed) return;  // both already EAGER at process start: what CUDA will read
+    setenv("CARTHAGE_STAGE_AHEAD_EXEC", "1", 1);
+    fprintf(stderr, "carthage-bpts: stage-ahead: set CUDA_MODULE_LOADING=EAGER CUDA_MODULE_DATA_LOADING=EAGER, re-exec\n");
+    fflush(stderr);
+    const char* tf = getenv("CARTHAGE_TEST_EXEC_FAIL");  // TEST ONLY: behave as if execv failed
+    int err = EACCES;
+    if (!(tf && tf[0] == '1')) {
+        execv("/proc/self/exe", argv);
+        err = errno;
+    }
+    fprintf(stderr, "stage-ahead re-exec failed (%s); rerun with CARTHAGE_STAGE_AHEAD=0 to use the old path\n", strerror(err));
+    exit(1);
+}
+
 int main(int argc, char** argv) {
+    stage_ahead_launch(argc, argv);  // N5 G213 b1: before hwtune's own re-exec (the child inherits the variables)
     carthage::hwtune_apply(argv);  // HWT1b: L0 OpenMP settings for a direct run (one-shot re-exec)
     try {
         if (argc >= 5 && !strcmp(argv[1], "session")) return session(argv[2], atoi(argv[3]), atoi(argv[4]));

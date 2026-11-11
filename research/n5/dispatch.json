@@ -5923,7 +5923,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "slots == 1 -> cbpts_stream (solo stream()); slots > 1 -> scheduler thread with batch rounds (capi_bpts.cpp:399, 421-422); server always calls cbpts_batch_stream (server_main.cpp:279-281)",
-   "launcher": "native/capi_bpts.cpp:418 cbpts_batch_stream",
+   "launcher": "native/capi_bpts.cpp:453 cbpts_batch_stream",
    "launcher_predicate": "throws K outside 0..15, bad sampling (capi_bpts.cpp:425-426)",
    "kernel": "BptsEngine::stream | batch_round scheduler",
    "knob": {
@@ -5962,7 +5962,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "K <= 0",
-   "launcher": "native/engine_bpts.cu:1789 BptsEngine::stream",
+   "launcher": "native/engine_bpts.cu:2296 BptsEngine::stream",
    "launcher_predicate": "n/a",
    "kernel": "verify({cur}) per token with full-logits readback (no V1 device argmax even when greedy, engine_bpts.cu:1680)",
    "knob": {
@@ -5998,7 +5998,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "K > 0 && temperature <= 0 -> speculate()",
-   "launcher": "native/engine_bpts.cu:1220 BptsEngine::speculate",
+   "launcher": "native/engine_bpts.cu:1727 BptsEngine::speculate",
    "launcher_predicate": "n/a",
    "kernel": "per pass: copy draft, else plane-draft chain; verify K + 1 rows",
    "knob": {
@@ -6034,7 +6034,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 3,
    "engine_predicate": "K > 0 && temperature > 0",
-   "launcher": "native/engine_bpts.cu:1789 BptsEngine::stream",
+   "launcher": "native/engine_bpts.cu:2296 BptsEngine::stream",
    "launcher_predicate": "n/a",
    "kernel": "k single-step chains (start_chain(.., 1), engine_bpts.cu:1706) each with a full draft-logits D2H, then verify(rows) with full logits",
    "knob": {
@@ -6069,7 +6069,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "copy_k_ > 0 && !have; lim = min(copy_cur, max_new - emitted, max_len - len - 2) > 0; copy_draft finds an earlier repeat of the suffix (>= copy_min_ = 2 tokens, <= 32) (engine_bpts.cu:1106-1110, 1057-1066)",
-   "launcher": "native/engine_bpts.cu:1192 copy_draft",
+   "launcher": "native/engine_bpts.cu:1699 copy_draft",
    "launcher_predicate": "empty draft -> plane draft",
    "kernel": "verify_argmax([cur] + <= copy_k_ copied tokens)",
    "knob": {
@@ -6112,7 +6112,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "draft_tau_ == 0 && !have -> start_chain(cur, base, base, k); have && props.size() < k -> extend (engine_bpts.cu:1154-1162)",
-   "launcher": "native/engine_bpts.cu:937 start_chain",
+   "launcher": "native/engine_bpts.cu:1442 start_chain",
    "launcher_predicate": "throws n < 1 || n > CHAIN (32) or overflow (engine_bpts.cu:806-807)",
    "kernel": "k steps of forward_draft (graph or direct) on dst_",
    "knob": {
@@ -6147,7 +6147,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "draft_tau_ > 0 (engine_bpts.cu:1146)",
-   "launcher": "native/engine_bpts.cu:968 draft_gated",
+   "launcher": "native/engine_bpts.cu:1474 draft_gated",
    "launcher_predicate": "n/a",
    "kernel": "single-step chains, stop after a draft with top-1 p < tau",
    "knob": {
@@ -6229,7 +6229,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "depth = min(pipe_depth_, k + 1) > 0 && props.size() == k && base + k + depth < max_len_ (engine_bpts.cu:1166-1168)",
-   "launcher": "native/engine_bpts.cu:937 start_chain",
+   "launcher": "native/engine_bpts.cu:1442 start_chain",
    "launcher_predicate": "n/a",
    "kernel": "draft-ahead chain during verification",
    "knob": {
@@ -6268,7 +6268,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "v1_ (CARTHAGE_V1 not starting with '0', engine_bpts.h:148) in speculate(); not used by batch_round, generate_multi or stream()'s K <= 0 / sampled paths",
-   "launcher": "native/engine_bpts.cu:1055 verify_argmax",
+   "launcher": "native/engine_bpts.cu:1562 verify_argmax",
    "launcher_predicate": "throws S outside 1..16 (MAXR) or overflow (engine_bpts.cu:922)",
    "kernel": "launch_argmax on device, S ids back (vs verify(): S x V fp16 D2H)",
    "knob": {
@@ -6472,6 +6472,65 @@
    ]
   },
   {
+   "id": "bpts.verify.stage_ahead",
+   "op": "bpts",
+   "phases": [
+    "verify"
+   ],
+   "site": "native/engine_bpts.cu (BptsEngine::sa_setup, split_linears, forward_verify, sa_complete_pending)",
+   "priority": 1,
+   "engine_predicate": "sa_on_: CARTHAGE_STAGE_AHEAD != 0, one slot, CARTHAGE_PIPELINE 0, no CUDA_LAUNCH_BLOCKING=1 / CUDA_INJECTION64_PATH / CUDA_ENABLE_FUNCTION_LAZY_FINALIZATION=1, CC >= 7.0, the driver entry points, cuModuleGetLoadingMode EAGER and CUDA_MODULE_DATA_LOADING=EAGER, pinned host buffers, and the process-wide init probe (once per device / context / context id) on; else the old blocking path (logged 'stage-ahead: off (<reason>)')",
+   "launcher": "native/bpts.cu launch_stage_gate",
+   "launcher_predicate": "the CPU-residual branch of split_linears only (lo_gpu, GER and ring layers unchanged); at most one stage pending, completed at the next split_linears of any path or after the head; abort publishes the greatest epoch and drains",
+   "kernel": "stage_gate_kernel (one thread, cuda::atomic_ref system-scope acquire load of the host-mapped epoch word); TEST ONLY stage_hash_kernel (CARTHAGE_TEST_STAGE_HASH)",
+   "knob": {
+    "env": "CARTHAGE_STAGE_AHEAD",
+    "default": "unset (off: opt-in until b1 passes its timed gate, FIXES G213); 1 = on when eligible (build/carthage-bpts then sets CUDA_MODULE_LOADING / CUDA_MODULE_DATA_LOADING=EAGER and re-execs; carthage-server and runtime/native_bpts.py never set them)"
+   },
+   "fallback": "bpts.verify.linear.cpu_residual",
+   "numerics": "byte_identical",
+   "numerics_vs": "bpts.verify.linear.cpu_residual",
+   "numerics_evidence": "the same kernels, arguments and stream order (only host scheduling changes); tests/test_bpts_stage_ahead.py: tokens and every pass's raw-logits digest identical on vs off (11 prompts x 64 tokens, K3 and K0, zero-copy on / off) and per-linear stage hashes identical; native/test_stage_ahead.cu (gate / protocol / probe; memcheck, racecheck, synccheck, initcheck clean)",
+   "shipped": {
+    "qwen3-0.6b": "n/a",
+    "qwen2.5-1.5b": "n/a",
+    "qwen2.5-3b": "n/a",
+    "qwen2.5-7b-bpts": "not_taken (opt-in, CARTHAGE_STAGE_AHEAD=1; the served config leaves it unset)"
+   },
+   "notes": "N5 G213 b1 (research/n5/plans/2026-11-10_g213_b1_stage_ahead.md, final spec + rounds 14-22). Eager loading +10 MiB [measured] (not an allocation: no VRAM model change); 64 B mapped host word + the probe's pinned word / payload (< 1 MiB, freed after the probe). +1 gate launch per CPU stage (80 per pass).",
+   "domain": "control",
+   "anchors": [
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "if (sa_on_) {  // N5 G213 b1: quantize -> D2H -> evq(k) -> gemv3(k) -> GATE(e_k) -> combine(k) on st_;"
+    },
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "launch_stage_gate(sa_dword_, p.epoch, st_);"
+    },
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "else if (strcmp(sa, \"1\")) why = \"disabled\";"
+    },
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "StageWord(*sa_word_).store(p.epoch, cuda::memory_order_release);"
+    },
+    {
+     "file": "native/bpts.cu",
+     "text": "stage_gate_kernel"
+    },
+    {
+     "file": "native/bpts.cu",
+     "text": "stage_hash_kernel"
+    },
+    {
+     "file": "native/bpts_main.cpp",
+     "text": "static void stage_ahead_launch(int argc, char** argv) {"
+    }
+   ]
+  },
+  {
    "id": "bpts.verify.attention.o18b",
    "op": "bpts",
    "phases": [
@@ -6564,7 +6623,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "S = min(PREF - len_ % PREF, remaining), PREF = PREFILL_CHUNK = 256 (engine_bpts.h:67): chunks end on absolute multiples of 256 (CR1)",
-   "launcher": "native/engine_bpts.cu:1159 BptsEngine::prefill",
+   "launcher": "native/engine_bpts.cu:1666 BptsEngine::prefill",
    "launcher_predicate": "throws on empty / overflow (engine_bpts.cu:1025)",
    "kernel": "forward_prefill(S) per chunk; logits of the last row only",
    "knob": {
@@ -6603,7 +6662,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "per linear: !L.lo_gpu && pf_ov_ -> staged copy issued one linear ahead on pst_; else serial copy on st_ (or none when lo_gpu) (engine_bpts.cu:966-982)",
-   "launcher": "native/engine_bpts.cu:1099 w4_linear",
+   "launcher": "native/engine_bpts.cu:1606 w4_linear",
    "launcher_predicate": "throws on copy-order mismatch (engine_bpts.cu:968)",
    "kernel": "launch_rebuild_w4 -> launch_qlinear(4, M = S): GEMV if S <= 16 else qgemm2",
    "knob": {
@@ -6728,7 +6787,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "!draft_graph_ && draft_graphs_on() && !prebuilt_ -> build (cooldown 256 chains after a failure); launch the graph when draft_graph_ (engine_bpts.cu:814-820)",
-   "launcher": "native/engine_bpts.cu:875 build_graph",
+   "launcher": "native/engine_bpts.cu:1380 build_graph",
    "launcher_predicate": "false when the server's VRAM cap would be exceeded (used + 4 MiB > limit, engine_bpts.cu:747-753) or instantiation hits cudaErrorMemoryAllocation (engine_bpts.cu:719-734), or the graph pushed the device past the cap (engine_bpts.cu:767-773)",
    "kernel": "captured forward_draft() (one 1-row draft step) per slot",
    "knob": {
@@ -6775,7 +6834,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "no graph kept (disabled, cap, OOM, cooldown, or prebuilt_ with a failed prebuild)",
-   "launcher": "native/engine_bpts.cu:793 forward_draft",
+   "launcher": "native/engine_bpts.cu:1298 forward_draft",
    "launcher_predicate": "n/a",
    "kernel": "forward_draft() launched kernel by kernel on dst_",
    "knob": {
@@ -6989,7 +7048,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "slots > 1 and >= 1 decoding user: K = kpol[min(users, kpol.size()) - 1], kpol = {3, 1, 1, 0} (capi_bpts.cpp:54, 300); rows > 16 -> shorten the longest k (engine_bpts.cu:1490-1496)",
-   "launcher": "native/engine_bpts.cu:1617 BptsEngine::batch_round",
+   "launcher": "native/engine_bpts.cu:2124 BptsEngine::batch_round",
    "launcher_predicate": "throws on bad user / > 16 users (engine_bpts.cu:1482, 1493)",
    "kernel": "copy drafts where a.k > 0, batched or per-user plane chains, one forward_verify(R) over all users' rows, FULL fp16 logits readback + host argmax_row (engine_bpts.cu:1548-1552)",
    "knob": {
@@ -7033,7 +7092,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "batched = batch_draft_ && !req.empty() && every c.pos + n <= max_len_ (engine_bpts.cu:1513-1514)",
-   "launcher": "native/engine_bpts.cu:1019 start_chains",
+   "launcher": "native/engine_bpts.cu:1525 start_chains",
    "launcher_predicate": "throws M outside 1..16, n outside 1..32, overflow (engine_bpts.cu:886-889)",
    "kernel": "forward_draft_rows(M) per step (graph bgraph_[M] when built, engine_bpts.cu:899-905)",
    "knob": {
@@ -7126,7 +7185,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "b.piece > 0 (CARTHAGE_BATCH_PIECE 17..4096): a joining prompt prefills <= piece rows per round inside its absolute 256-row chunk, never leaving a <= 16-row remnant (engine_bpts.cu:1451-1456); all at once when nobody decodes (capi_bpts.cpp:204-205)",
-   "launcher": "native/engine_bpts.cu:1593 batch_join_piece",
+   "launcher": "native/engine_bpts.cu:2100 batch_join_piece",
    "launcher_predicate": "throws on bad state or a <= 16-row piece that is not a whole chunk (engine_bpts.cu:1451, 1455-1456)",
    "kernel": "prefill() of the piece",
    "knob": {
@@ -7205,7 +7264,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "CARTHAGE_PREBUILD_GRAPHS starting with '1' (or set by the serve plan, server_main.cpp:1759-1765)",
-   "launcher": "native/engine_bpts.cu:923 prebuild_draft_graphs",
+   "launcher": "native/engine_bpts.cu:1428 prebuild_draft_graphs",
    "launcher_predicate": "no-op when draft graphs off",
    "kernel": "every slot's 1-row draft graph and bgraph_[1..slots] at load; prebuilt_ = true disables lazy builds",
    "knob": {
@@ -8327,6 +8386,41 @@
     {
      "file": "native/engine_bpts.cu",
      "text": "BptsEngine::split_linears"
+    }
+   ]
+  },
+  {
+   "id": "xfer.bpts.stage_ahead",
+   "op": "transfer",
+   "phases": [
+    "verify"
+   ],
+   "site": "native/engine_bpts.cu (run_probe, BptsEngine::forward_verify)",
+   "priority": 1,
+   "engine_predicate": "the functions' transfers",
+   "launcher": "native/engine_bpts.cu (run_probe, BptsEngine::forward_verify)",
+   "launcher_predicate": "run_probe: once per process and context key (init); forward_verify: only with CARTHAGE_TEST_STAGE_HASH",
+   "kernel": "cudaMemcpyAsync / cudaMemsetAsync",
+   "knob": {
+    "env": null,
+    "default": null
+   },
+   "fallback": null,
+   "numerics": "reference",
+   "numerics_vs": null,
+   "numerics_evidence": "unconditional step: no alternative path",
+   "shipped": {
+    "qwen3-0.6b": "n/a",
+    "qwen2.5-1.5b": "n/a",
+    "qwen2.5-3b": "n/a",
+    "qwen2.5-7b-bpts": "taken (the probe at init)"
+   },
+   "notes": "N5 G213 b1: the probe's payload H2D and readbacks; the test-only stage-hash readback",
+   "domain": "coverage",
+   "anchors": [
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "const char* run_probe(float* yhi, float* copy, __half* out, double* ms) {"
     }
    ]
   },

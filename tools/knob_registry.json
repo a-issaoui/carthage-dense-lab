@@ -522,6 +522,46 @@
       "class": "test",
       "default": "rule",
       "doc": "N5 G202: force the 5-7-row W4 GEMV band's candidate (rule | clamp | nc4) on every eligible launch (tests, A/B)"
+    },
+    "CARTHAGE_STAGE_AHEAD": {
+      "class": "production",
+      "default": "unset (off: opt-in until b1 passes its timed gate)",
+      "doc": "N5 G213 b1 stage-ahead verify (7B): 1 opts in (the eligibility checks and the probe then decide; the dedicated launcher sets EAGER loading and re-execs), 0 or unset runs the old path; exact either way"
+    },
+    "CARTHAGE_TEST_FAIL_STAGE": {
+      "class": "test",
+      "default": "unset",
+      "doc": "N5 G213 b1: N:WHERE[,...] (WHERE wait | evq | publish | flush) throws once each, in order, at that CPU stage of a stage-ahead pass (the failure matrix)"
+    },
+    "CARTHAGE_TEST_STAGE_HASH": {
+      "class": "test",
+      "default": "unset",
+      "doc": "N5 G213 b1: a file path; each verification pass appends the (residual input, output) hash of every linear (both paths; one host sync per pass)"
+    },
+    "CARTHAGE_TEST_PROBE_HANG": {
+      "class": "test",
+      "default": "unset",
+      "doc": "N5 G213 b1: =1 the stage-ahead probe never publishes (the fatal timeout and its process-wide latch)"
+    },
+    "CARTHAGE_TEST_FAKE_CC": {
+      "class": "test",
+      "default": "unset",
+      "doc": "N5 G213 b1: the compute capability the stage-ahead eligibility sees (e.g. 6.1: the unsupported-device stub)"
+    },
+    "CARTHAGE_TEST_SKIP_ENV_CHECKS": {
+      "class": "test",
+      "default": "unset",
+      "doc": "N5 G213 b1: =1 skips the CUDA_LAUNCH_BLOCKING / CUDA_INJECTION64_PATH rules, so the probe's serialization check is what catches them"
+    },
+    "CARTHAGE_TEST_EXEC_FAIL": {
+      "class": "test",
+      "default": "unset",
+      "doc": "N5 G213 b1: =1 build/carthage-bpts behaves as if its stage-ahead re-exec failed (exits 1 before any CUDA call)"
+    },
+    "CARTHAGE_TEST_FAIL_DRAIN": {
+      "class": "test",
+      "default": "unset",
+      "doc": "N5 G213 b1 (TEST ONLY): after an injected stage failure, treat the drain as failed (it still runs) so the terminal engine's refusals can be tested"
     }
   }
 }

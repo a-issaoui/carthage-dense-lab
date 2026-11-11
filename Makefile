@@ -119,6 +119,23 @@ build/libcarthage_bpts.so: native/capi_bpts.cpp native/engine_bpts.h native/bpts
 	$(NATIVE_NVCC) -shared -Xcompiler -fPIC,-fopenmp -o $@ native/capi_bpts.cpp $(BPTS_SRC) build/cpu_residual_pic.o -lgomp
 	python3 tools/src_stamp.py commit $@
 
+# N5 G213 b1, TEST ONLY: the library with the stage-ahead test hooks (cbpts_test_hold_probe_mutex / cbpts_test_probe /
+# cbpts_test_device_reset; tests/test_bpts_stage_ahead.py). Never shipped, never stamped.
+build/libcarthage_bpts_test.so: native/capi_bpts.cpp native/engine_bpts.h native/bpts_layout.h $(BPTS_SRC) \
+	build/cpu_residual_pic.o $(ENGINE_DEPS) | check-arch
+	@python3 tools/measuring_lock.py check
+	mkdir -p build
+	$(NATIVE_NVCC) -DCARTHAGE_BPTS_TEST_HOOKS -shared -Xcompiler -fPIC,-fopenmp -o $@ native/capi_bpts.cpp $(BPTS_SRC) \
+		build/cpu_residual_pic.o -lgomp
+
+# N5 G213 b1: the gate / protocol / probe harness (native/test_stage_ahead.cu; memcheck target, b1 forced on by
+# calling the probe directly)
+build/test_stage_ahead: native/test_stage_ahead.cu native/engine_bpts.h native/bpts_layout.h $(BPTS_SRC) \
+	build/cpu_residual_pic.o $(ENGINE_DEPS) | check-arch
+	@python3 tools/measuring_lock.py check
+	mkdir -p build
+	$(NATIVE_NVCC) -Inative -Xcompiler -fopenmp -o $@ native/test_stage_ahead.cu $(BPTS_SRC) build/cpu_residual_pic.o -lgomp
+
 build/test_sampling: native/test_sampling.cpp native/sampling.h
 	mkdir -p build
 	$(CXX) -O2 $(HOST_WARN) -fopenmp -std=c++17 -o $@ native/test_sampling.cpp  # -fopenmp: the parallel exp path is the one tested
