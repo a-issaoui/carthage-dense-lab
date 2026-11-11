@@ -1,0 +1,32 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 5400 python3 tools/tier1.py research/n5/tier1/g228-dense.json)
+{
+ "name": "g228-dense",
+ "status": "pass",
+ "results": "research/n5/results/tier1/g228-dense/20261111T113824Z",
+ "stages": [
+  {
+   "stage": "ab",
+   "status": "pass",
+   "models": {
+    "qwen2.5-1.5b-m0": {
+     "ratio": 0.9989720036540517,
+     "verdict": "equal",
+     "noise_ms": 0.018138999999999683,
+     "in_prediction": true
+    },
+    "qwen2.5-3b-m0": {
+     "ratio": 0.999999357522762,
+     "verdict": "equal",
+     "noise_ms": 0.007959999999998857,
+     "in_prediction": true
+    },
+    "qwen3-0.6b-head-w4g256-v4wide13-gu128safe13": {
+     "ratio": 1.0018272340122132,
+     "verdict": "equal",
+     "noise_ms": 0.0069390000000000285,
+     "in_prediction": true
+    }
+   }
+  }
+ ]
+}
