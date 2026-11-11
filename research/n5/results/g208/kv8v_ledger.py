@@ -1,41 +1,48 @@
+"""G208 stage-1 v2 ledger: the final KV8V allocation order (CPU only, reads the .cbin header).
+Order = BptsEngine::init's, with the KV group replaced by 3 slabs (K fp16, V int8, V scales fp16) and the DT1
+scratch + tickets appended LAST (after the draft vocabulary), as the V1 / GER / G221 'LAST' convention."""
 import sys
+sys.stdout.reconfigure(line_buffering=True)
 sys.path.insert(0, "/home/anarchy/Dev/nvidia/tools")
 import vram_model_bpts as vm
-M = "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
+M = "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"
 MIB = 2**20
-h = vm.header(M); c = h["config"]; KVH, D, L, NH = c["kv_heads"], c["head_dim"], c["layers"], c["heads"]
+_H = vm.header(M); vm.header = lambda p: _H; h = _H; c = h["config"]; KVH, D, L, NH = c["kv_heads"], c["head_dim"], c["layers"], c["heads"]
 orig = vm.allocations
-def mk(P, slab, fp16=False):
+MAXR = 16
+def mk(P, fmt):
     def f(h, max_len, slots, lo, stream_layers=0, dvocab_n=None):
         g, cached = orig(h, max_len, slots, lo, stream_layers, dvocab_n)
-        kvn = KVH * max_len * D * slots
-        if fp16:
-            g["kv"] = [kvn * 2 * L, kvn * 2 * L] if slab else g["kv"]
-        elif slab:
-            g["kv"] = [kvn * 2 * L, kvn * L, (kvn // 32) * 2 * L]
-        else:
-            g["kv"] = sum(([kvn * 2, kvn, (kvn // 32) * 2] for _ in range(L)), [])
-        if P: g["misc"] = g["misc"] + [16 * NH * P * (2 + D) * 4, max(16 * KVH, NH) * 4]
+        rows = KVH * max_len * slots          # cache rows per layer
+        if fmt == "kv8v":
+            g["kv"] = [L * rows * D * 2, L * rows * D, L * rows * (D // 32) * 2]
+            g["dt1"] = [MAXR * NH * P * (2 + D) * 4, MAXR * KVH * 4]   # dt1_scratch_floats(H, P) per row, KVH tickets per row
         return g, cached
     return f
-OFF = 3567.8 - vm.predict(M, 10240, 1, 0.0)["process_mib_exact"]
-CAP, RES = 3600, 16
-def maxn(lo, slots=1):
+OFF = 3567.8 - vm.predict(M, 10240, 1, 0.0)["process_mib_exact"]   # measured after-load minus the model at 10,240
+print("model at 10,240 LO0 =", round(vm.predict(M, 10240, 1, 0.0)["process_mib_exact"], 1), "OFF =", round(OFF, 2))
+CAP, RES = 3600.0, 16.0
+def after(n, slots, lo): return vm.predict(M, n, slots, lo)["process_mib_exact"] + OFF
+def maxn(lo, slots=1, step=64, cap=CAP, res=RES):
     best = None
-    for n in range(8192, 40000, 64):
-        p = vm.predict(M, n, slots, lo)
-        if p["process_mib_exact"] + OFF + RES <= CAP: best = (n, p)
+    for n in range(2048, 30000, 256):
+        if after(n, slots, lo) + res <= cap: best = n
+    if best is None: return None
+    for n in range(max(2048, best - 256), best + 1024, step):
+        if after(n, slots, lo) + res <= cap: best = n
     return best
-for name, f in [("fp16 per-layer", mk(0, False, True)), ("fp16 slab", mk(0, True, True)),
-                ("kv8v per-layer P4", mk(4, False)), ("kv8v slab P4", mk(4, True)), ("kv8v slab P8", mk(8, True)), ("kv8v slab P32", mk(32, True))]:
-    vm.allocations = f
-    for lo in (0.0, 240.0):
-        b = maxn(lo)
-        if b: print(f"{name:20s} LO{int(lo):3d}: max_len {b[0]:6d} model {b[1]['process_mib_exact']:.1f} after-load {b[1]['process_mib_exact']+OFF:.1f} kv {b[1]['groups_mib']['kv']} rope {b[1]['groups_mib']['rope']} misc {b[1]['groups_mib']['misc']} act {b[1]['groups_mib']['activations']} lo {b[1]['groups_mib']['lo_cache']}")
-        else: print(f"{name:20s} LO{int(lo):3d}: none >= 8192")
-vm.allocations = mk(4, True)
-for n in (10240, 12288, 14080, 14336):
-    p = vm.predict(M, n, 1, 0.0); print("slab P4", n, round(p["process_mib_exact"] + OFF, 1), p["groups_mib"])
-for n in (4096, 6144, 8192):
-    print("slab P4 LO240", n, round(vm.predict(M, n, 1, 240.0)["process_mib_exact"] + OFF, 1))
-print("2 slots:", maxn(0.0, 2)[0])
+for P in (1, 3, 7, 10, 14, 32):
+    vm.allocations = mk(P, "kv8v")
+    n64 = maxn(0.0); n1 = maxn(0.0, step=1) if P in (3, 7, 32) else None
+    p = vm.predict(M, n64, 1, 0.0)
+    print(f"KV8V P{P:2d} LO0 1 slot: max_len(64-step) {n64} after-load {after(n64,1,0.0):.1f} kv {p['groups_mib']['kv']} dt1 {p['groups_mib'].get('dt1')} 1-step {n1}")
+vm.allocations = mk(3, "kv8v")
+for n in (10240, 12288, 13504, 13568, 13632, 13696, 13760):
+    p = vm.predict(M, n, 1, 0.0)
+    print("KV8V P3", n, "after-load", round(after(n, 1, 0.0), 1), {k: v for k, v in p["groups_mib"].items() if v})
+print("KV8V P3 LO240 1 slot max:", maxn(240.0), " 2 slots LO0 max/slot:", maxn(0.0, 2), " 2 slots LO240:", maxn(240.0, 2))
+print("KV8V P3: 2 slots at 6,848:", round(after(6848, 2, 0.0), 1))
+vm.allocations = orig
+print("fp16 per-layer LO0 max (cap rule):", maxn(0.0), "; 2 slots:", maxn(0.0, 2))
+for n in (10240, 12288, 12800, 13056):
+    print("fp16 per-layer", n, "after-load", round(after(n, 1, 0.0), 1))
