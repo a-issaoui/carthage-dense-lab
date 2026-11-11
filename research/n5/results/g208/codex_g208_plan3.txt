@@ -1,0 +1,13 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P1] H.2 Q5 runs before Q6 — Q5 certifies Family B, but Q6 may select Family A, whose scratch, tickets, modules, and peak behavior never receive Q5’s cold/warm/repeat certification -> select the family before Q5 or rerun Q5 unchanged for the Q6-selected family; publish only that family’s cap.
+
+2. [SEVERITY: P1] H.2 schedules I.2–I.5 only in small-N Q4 — N=2,048/4,096 cannot execute the specified 9,900/12,000/cap prompts, cap-tail cases, extended RoPE positions, N−1/N/N+1 admission, full-cap memcheck, or K3==K0 through the cap; Q5 exercises only K3 capacity -> add a mandatory post-Q5, pre-Q6 gate running all cap-dependent I.2–I.5 cases at the selected N in both families.
+
+3. [SEVERITY: P1] Q5 peak certification — phase-boundary cudaMemGetInfo stamps and 20 ms nvidia-smi sampling cannot observe short-lived allocations, yet the top candidate has only 0.2 MiB beyond its nominal 16 MiB reserve and claims every peak is within 3,600 MiB -> trace allocation high-water at every engine/CUDA-library allocation boundary, measure and freeze the maximum untracked runtime delta, and derive the reserve from that value before accepting a candidate.
+
+4. [SEVERITY: P1] I.6 pre-change oracle — the plan names a tree revision but does not freeze the actual baseline binary, build inputs, environment, model/sidecar checksums, corpora, or expected digests before implementation; rebuilding or regenerating the oracle later can bless a regression -> add a Q0 baseline-freeze step that archives and hashes those artifacts and records the expected digest/VRAM/quality outputs used by every later gate.
+
+5. [SEVERITY: P1] E.2 start_chains validation — checking each request inside the processing loop does not guarantee that a later invalid request is discovered before earlier requests have staged data or launched work, so a rejected batch can partially mutate engine state -> require a separate full-batch preflight loop before any memcpy, staging write, or graph launch, and test a valid first request followed by an invalid span-65 request with zero state change in every slot.
+
+6. [SEVERITY: P1] F.3 incompatible-knob refusal — refusing only the literal CARTHAGE_O18B=1 assumes the early checker and later runtime parser have identical boolean semantics; values such as other nonzero integers can enable the natural-fp16 reader if the existing parser treats them as true -> parse each dispatch-affecting knob once into a validated enum/boolean before allocation, reuse that parsed value for dispatch, and refusal-test every accepted spelling that enables the incompatible path.
