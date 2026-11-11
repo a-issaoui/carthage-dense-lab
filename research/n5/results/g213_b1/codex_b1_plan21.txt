@@ -1,0 +1,3 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P1] Production probe assumes every gate enqueue returns asynchronously — environment checks cannot cover every profiler, interceptor, or launch-serialization mode; an unrecognized mode blocks the init thread inside the gate launch before it can publish the epoch or start its timeout, causing an unbounded startup hang -> amend the production probe to use an independent bounded-delay publisher, detect whether enqueue completion occurred only after publication, and cache b1 off when launch serialization is observed.
