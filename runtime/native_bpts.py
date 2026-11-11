@@ -62,16 +62,7 @@ def _load_lib():
         _lib.cbpts_last_prefill_logits.restype = ctypes.c_int
         _lib.cbpts_last_prefill_logits.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_float), ctypes.c_int]
         _lib.cbpts_eos.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int]
-        _lib.cbpts_stage_ahead_state.restype = ctypes.c_char_p
-        _lib.cbpts_stage_ahead_state.argtypes = []
     return _lib
-
-
-def stage_ahead_state() -> str:
-    """N5 G213 b1: the process's stage-ahead probe state: "unknown", "on", "off: <reason>" or "fatal: <reason>". This
-    binding never sets CUDA_MODULE_LOADING / CUDA_MODULE_DATA_LOADING: b1 runs here only when the caller set both to
-    EAGER before CUDA initialised in the process (else the engine logs "stage-ahead: off (...)" and runs the old path)."""
-    return _load_lib().cbpts_stage_ahead_state().decode()
 
 
 def available() -> bool:

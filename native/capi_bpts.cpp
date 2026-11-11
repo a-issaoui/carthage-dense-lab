@@ -2,8 +2,6 @@
 #include "engine_bpts.h"
 
 #include <cuda_runtime.h>
-#include <sys/types.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
@@ -332,45 +330,11 @@ void set_err(char* err, int errlen, const char* m) {
     if (err && errlen > 0) { strncpy(err, m, errlen - 1); err[errlen - 1] = 0; }
 }
 
-// N5 G213 b1 (plan rounds 12 / 13, resolution 3): the PID guard. CUDA does not survive fork(): the first creating call
-// claims owner_pid; every export first compares getpid() (async-signal-safe) and, in a forked child, returns its error
-// value with a static message (copied by a bounded byte loop) before any construction, allocation, logging, TLS or
-// mutex. Codex code r1 #3: owner_pid is the library-load PID (a static initializer), so a fork before the first
-// create (another component may have initialised CUDA) is caught too; 0 only before that initializer has run.
-std::atomic<pid_t> owner_pid{0};
-const struct OwnerPid { OwnerPid() { owner_pid.store(getpid(), std::memory_order_relaxed); } } owner_pid_at_load;
-static_assert(std::atomic<pid_t>::is_always_lock_free && sizeof(std::atomic<pid_t>) == sizeof(pid_t), "PID guard");
-const char kForked[] = "BPTS: CUDA cannot be used in a forked child";
-
-bool forked() {
-    const pid_t o = owner_pid.load(std::memory_order_relaxed);
-    return o != 0 && o != getpid();
-}
-
-bool forked_err(char* err, int errlen) {  // true in a forked child (message copied)
-    if (!forked()) return false;
-    if (err && errlen > 0) {
-        int i = 0;
-        for (; i < errlen - 1 && kForked[i]; ++i) err[i] = kForked[i];
-        err[i] = 0;
-    }
-    return true;
-}
-
-bool claim(char* err, int errlen) {  // a creating path: 0 -> getpid(); false (message copied) in a forked child
-    pid_t z = 0;
-    const pid_t me = getpid();
-    if (owner_pid.compare_exchange_strong(z, me) || z == me) return true;
-    forked_err(err, errlen);
-    return false;
-}
-
 }  // namespace
 
 extern "C" {
 
 void* cbpts_create(const char* path, int max_len, double lo_cache_mb, char* err, int errlen) {
-    if (!claim(err, errlen)) return nullptr;
     try {
         if (!path) throw std::invalid_argument("null path");
         return new Bpts(path, max_len, lo_cache_mb);
@@ -390,7 +354,6 @@ int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, floa
 // LO cache, exact against its own plain verification).
 void* cbpts_create_slots(const char* path, int max_len, double lo_cache_mb, int slots, int stream_layers, char* err,
                          int errlen) {
-    if (!claim(err, errlen)) return nullptr;
     try {
         if (!path) throw std::invalid_argument("null path");
         if (slots < 1 || slots > 16) throw std::invalid_argument("slots must be 1..16");
@@ -455,7 +418,6 @@ void* cbpts_create_slots(const char* path, int max_len, double lo_cache_mb, int 
 int cbpts_batch_stream(void* e, const int32_t* prompt, int n, int max_new, int K, float temperature, float top_p,
                        unsigned long long seed, int (*cb)(int32_t, void*), void* user, double* stats, char* err,
                        int errlen) {
-    if (forked_err(err, errlen)) return -1;
     if (e && ((Bpts*)e)->slots == 1)
         return cbpts_stream(e, prompt, n, max_new, K, temperature, top_p, seed, cb, user, stats, err, errlen);
     try {
@@ -508,7 +470,6 @@ int cbpts_batch_stream(void* e, const int32_t* prompt, int n, int max_new, int K
 
 // PCIe tier: stream the low planes of n non-cached layers during verification; returns the n actually used
 int cbpts_set_stream_layers(void* e, int n) {
-    if (forked()) return -1;
     try {
         if (!e) return -1;
         Bpts& b = *(Bpts*)e;
@@ -520,21 +481,10 @@ int cbpts_set_stream_layers(void* e, int n) {
     }
 }
 
-void cbpts_destroy(void* e) {
-    if (forked()) return;  // the child cannot touch the parent's CUDA objects: a no-op
-    // Codex code r3 #1 (partial; the contract is FIXES G226: destroy only after every call returned): a destroy while a
-    // verification is in flight on the handle leaks it instead of freeing members that call still uses
-    // (single-slot handles only: a multi-slot engine's own scheduler thread may be mid-round, and ~Bpts joins it first)
-    if (e && !((Bpts*)e)->th.joinable() && ((Bpts*)e)->eng.busy()) {
-        fprintf(stderr, "BPTS: cbpts_destroy during a call on the same handle: the engine is leaked (FIXES G226)\n");
-        return;
-    }
-    delete (Bpts*)e;
-}
+void cbpts_destroy(void* e) { delete (Bpts*)e; }
 
 // X5: prompt reuse 0 off (default: every request resets, the certified path) / 1 whole chunks / 2 class-preserving (CR1). Any change invalidates.
 int cbpts_set_reuse(void* e, int on) {
-    if (forked()) return -1;
     if (!e || on < 0 || on > 2) return -1;
     Bpts& b = *(Bpts*)e;
     std::lock_guard<std::mutex> g(b.mu);
@@ -548,7 +498,6 @@ int cbpts_set_reuse(void* e, int on) {
 // a graph that would go past it is dropped and the chain launches the same kernels itself. Only while nothing is in
 // flight.
 int cbpts_set_graph_limit(void* e, double mib) {
-    if (forked()) return -1;
     if (!e || !(mib >= 0)) return -1;
     Bpts& b = *(Bpts*)e;
     std::lock_guard<std::mutex> g(b.mu);
@@ -562,7 +511,6 @@ int cbpts_set_graph_limit(void* e, double mib) {
 // previous pass), [7] prompt rows reused (X5), [8] copy passes, [9] copy-drafted tokens accepted (X5 Track L 3).
 int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, float temperature, float top_p,
                  unsigned long long seed, int (*cb)(int32_t, void*), void* user, double* stats, char* err, int errlen) {
-    if (forked_err(err, errlen)) return -1;
     Bpts* bp = (Bpts*)e;
     try {
         if (!e || (n > 0 && !prompt) || n < 0 || max_new < 0 || (max_new > 0 && !cb))
@@ -605,7 +553,6 @@ int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, floa
 // rows included: their verify-path KV is not a prefill's, the AG1-PC "full" mode that failed). Needs reuse on.
 // Returns rows reused (>= 0) or -1 (message in err; the cached prefix is then invalid).
 int cbpts_warm(void* e, const int32_t* ids, int n, char* err, int errlen) {
-    if (forked_err(err, errlen)) return -1;
     Bpts* bp = (Bpts*)e;
     try {
         if (!e || !ids || n < 1) throw std::invalid_argument("bad arguments");
@@ -631,7 +578,6 @@ int cbpts_warm(void* e, const int32_t* ids, int n, char* err, int errlen) {
 
 // TEST ONLY: copies the last stream's prefill logits (vocab floats) to out; returns vocab or -1.
 int cbpts_last_prefill_logits(void* e, float* out, int cap) {
-    if (forked()) return -1;
     if (!e || !out) return -1;
     const std::vector<float>& v = ((Bpts*)e)->last_prefill;
     if (v.empty() || (int)v.size() > cap) return -1;
@@ -639,52 +585,13 @@ int cbpts_last_prefill_logits(void* e, float* out, int cap) {
     return (int)v.size();
 }
 
-int cbpts_vocab(void* e) { return !forked() && e ? ((Bpts*)e)->eng.vocab() : -1; }
+int cbpts_vocab(void* e) { return e ? ((Bpts*)e)->eng.vocab() : -1; }
 
 int cbpts_eos(void* e, int32_t* out, int cap) {
-    if (forked()) return -1;
     if (!e || (cap > 0 && !out)) return -1;
     auto& v = ((Bpts*)e)->eng.eos;
     int n = 0;
     for (int x : v) if (n < cap) out[n++] = x;
     return n;
 }
-
-// N5 G213 b1: the process's stage-ahead probe state ("unknown" / "on" / "off: <reason>" / "fatal: <reason>"), a static
-// string read lock-free; in a forked child the PID guard's message
-const char* cbpts_stage_ahead_state() { return forked() ? kForked : carthage::stage_ahead_state(); }
-
-#ifdef CARTHAGE_BPTS_TEST_HOOKS  // TEST ONLY: build/libcarthage_bpts_test.so (tests/test_bpts_stage_ahead.py)
-// the fork test: a parent thread holds the probe mutex across fork() (hold 1, then 0 from the same thread)
-void cbpts_test_hold_probe_mutex(int hold) {
-    if (forked()) return;  // Codex code r1 #4: the PID guard on every export, the test hooks included
-    carthage::stage_ahead_test_hold_mutex(hold != 0);
-}
-
-// the probe of the current device context without an engine (the same mutex / latch / cache path as an init): 0 = on,
-// -1 = off / an error (the state or the message in out). Scratch is kept after any exception (a gate may spin).
-int cbpts_test_probe(char* out, int cap) {
-    if (!claim(out, cap)) return -1;
-    try {
-        carthage::stage_ahead_check_latch();
-        if (cudaSetDevice(0) != cudaSuccess) throw std::runtime_error("cudaSetDevice failed");
-        float *yhi = nullptr, *copy = nullptr;
-        __half* o = nullptr;
-        if (cudaMalloc(&yhi, 4096) != cudaSuccess || cudaMalloc(&copy, 4096) != cudaSuccess || cudaMalloc(&o, 2048) != cudaSuccess)
-            throw std::runtime_error("cudaMalloc failed");
-        const char* why = carthage::stage_ahead_probe(yhi, copy, o);
-        cudaFree(yhi); cudaFree(copy); cudaFree(o);
-        set_err(out, cap, carthage::stage_ahead_state());
-        return why ? -1 : 0;
-    } catch (const std::exception& ex) {
-        set_err(out, cap, ex.what());
-        return -1;
-    }
-}
-
-int cbpts_test_device_reset() {
-    if (forked()) return -1;  // Codex code r2 #2
-    return cudaDeviceReset() == cudaSuccess ? 0 : -1;
-}
-#endif
 }

@@ -6,7 +6,6 @@
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 
-#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <functional>
@@ -15,20 +14,6 @@
 #include <vector>
 
 namespace carthage {
-
-// N5 G213 b1 (research/n5/plans/2026-11-10_g213_b1_stage_ahead.md): the stage-ahead verify's process-wide probe state
-// (engine_bpts.cu). stage_ahead_state: a lock-free read of the last published record - "unknown", "on",
-// "off: <reason>" or "fatal: <reason>" (static strings). stage_ahead_check_latch: throws when an earlier probe timed
-// out after its publication (the context may hold a spinning gate); called before any CUDA work. stage_ahead_probe:
-// under the probe mutex, the cached result for the current (device, context, context id), running the probe once per
-// key on the caller's device scratch (yhi, copy: >= 1024 floats; out: >= 1024 halves); nullptr = b1 may run, else
-// the static reason; throws on the fatal timeout (latch set, every probe resource kept).
-const char* stage_ahead_state();
-void stage_ahead_check_latch();
-const char* stage_ahead_probe(float* yhi, float* copy, __half* out);
-#ifdef CARTHAGE_BPTS_TEST_HOOKS
-void stage_ahead_test_hold_mutex(bool hold);  // TEST ONLY (build/libcarthage_bpts_test.so): the fork test's held mutex
-#endif
 
 struct BLinear {
     int group = 0, n = 0, k = 0;
@@ -260,39 +245,6 @@ class BptsEngine {
     // one quantized input shared by up to 3 linears: GPU hi GEMVs || CPU lo residuals, combined into outs
     void split_linears(const __half* x_in, int S, int K, const BLinear* const* lin, __half* const* outs, int n);
     void forward_verify(int S);
-    void forward_verify_body(int S);
-    // N5 G213 b1, stage-ahead verify (default on when eligible, CARTHAGE_STAGE_AHEAD=0 off): a CPU stage's combine and
-    // everything after it are enqueued behind a gate kernel on st_ (launch_stage_gate) instead of the host blocking;
-    // the stage stays pending until the next split_linears call (or the flush after the head) runs its residual and
-    // release-stores its epoch into sa_word_ (host-mapped; only ever accessed through a system-scope atomic_ref)
-    bool sa_on_ = false;
-    bool sa_terminal_ = false;      // a drain failed (or the probe timed out): every resource is kept, calls refused
-    std::atomic<bool> in_call_{false};  // single-owner guard: forward_verify / release() re-entry throws / leaks
-    uint64_t* sa_word_ = nullptr;   // the epoch word (cudaHostAllocMapped) and its device pointer
-    uint64_t* sa_dword_ = nullptr;
-    uint64_t sa_epoch_ = 0;         // the greatest epoch a gate waits for (an abort publishes it: every gate released)
-    cudaEvent_t sa_evq_[2] = {};    // evq(k % 2): one event would put stage k's record behind stage k - 1's gate
-    struct SaPending {
-        const BLinear* lin[3] = {};
-        int n = 0, S = 0, K = 0, prof_stage = 0, ev = 0, ordinal = 0;
-        uint64_t epoch = 0;
-        long ops0 = 0;              // sa_ops_ when its gate was enqueued
-        bool live = false;
-    } sa_pend_;
-    int sa_k_ = 0;                  // CPU stages enqueued in this pass (the pending ordinal)
-    long sa_ops_ = 0, sa_max_ops_ = 0;  // operations enqueued on st_; the most enqueued behind one gate (<= 64)
-    struct SaFail { int n, where; };    // TEST ONLY: CARTHAGE_TEST_FAIL_STAGE=N:WHERE[,..], each fires once, in order
-    std::vector<SaFail> sa_fail_;
-    size_t sa_fail_next_ = 0;
-    bool sa_fail_drain_ = false;   // CARTHAGE_TEST_FAIL_DRAIN (TEST ONLY): treat the drain after a failure as failed
-    uint64_t *sa_hash_ = nullptr, *sa_hhash_ = nullptr;  // TEST ONLY: CARTHAGE_TEST_STAGE_HASH per-linear hashes
-    int sa_hslot_ = 0;
-    FILE* sa_hfile_ = nullptr;
-    void sa_setup();
-    void sa_inject(int ordinal, int where);
-    void sa_complete_pending();
-    void sa_abort_and_drain();
-    void sa_hash(const float* lo, const __half* out, int n);
     bool o18b_ = false;          // O18b (results/step5/PREREG_O18B.md): multi-row verify attention (default on; CARTHAGE_O18B=0 off)
     bool rows_one_slot_ = false; // every verify row is in one slot (set where the rows are staged)
     void forward_prefill(int S);
@@ -316,7 +268,6 @@ class BptsEngine {
   public:
     double prof_[4][2] = {};  // per stage kind (qkv, o, gate/up, down): [tables ms, residual ms], accumulated
     int prof_stage_ = 0;
-    bool busy() const { return in_call_.load(); }  // N5 G213 b1: a verification is in flight (cbpts_destroy leaks then)
 };
 
 }  // namespace carthage
