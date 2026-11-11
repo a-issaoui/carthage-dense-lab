@@ -3,6 +3,7 @@
 //   carthage-bpts test  model.cbin oracle_prefix   verify model vs the Python W4 engine's greedy tokens
 //   carthage-bpts bench model.cbin oracle_prefix [tokens]   plain vs K = 1..4 on the oracle's prompts
 //   carthage-bpts multi model.cbin prompts.json users K tokens [check]   multi-user BPTS, JSON on stdout
+//   carthage-bpts ppllong model.cbin windows.txt W [score]   long-context NLL of each window's last score tokens
 #include "engine_bpts.h"
 #include "digest.h"
 #include "json.h"
@@ -12,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -375,6 +377,78 @@ int main(int argc, char** argv) {
                 fprintf(stderr, "[chunk %d/%d] ppl so far %.4f\n", c + 1, chunks, std::exp(nll / cnt));
             }
             printf("{\"chunks\": %d, \"scored_tokens\": %ld, \"ppl\": %.4f}\n", chunks, cnt, std::exp(nll / cnt));
+            return 0;
+        }
+        if (argc >= 5 && !strcmp(argv[1], "ppllong")) {  // ppllong model windows.txt W [score]: long-context NLL
+            // N5 G208 R9 (measurement only): each line of windows.txt is one window of W token ids, prefilled to
+            // W - score, its last score tokens teacher-forced in 16-row verify passes (max_len = W; beyond 4,096
+            // positions CARTHAGE_ROPE_TABLE). One line per window in tools/longctx_gate.py's record format, so its
+            // delta pairs two runs; a non-finite logit in a scored row fails the run
+            auto arg = [](const char* a) {  // a positive decimal int, checked (atoi's overflow is undefined)
+                char* e = nullptr;
+                const long v = strtol(a, &e, 10);
+                if (*a == '\0' || *e != '\0' || v < 1 || v > (1L << 30)) throw std::runtime_error(std::string("ppllong: bad number ") + a);
+                return (int)v;
+            };
+            const int W = arg(argv[4]), score = argc > 5 ? arg(argv[5]) : 512, pre = W - score;
+            if (score < 16 || score % 16 || pre < 1) throw std::runtime_error("ppllong: need 16 | score, 0 < score < W");
+            std::ifstream f(argv[3]);
+            if (!f) throw std::runtime_error(std::string("cannot read ") + argv[3]);
+            BptsEngine eng(argv[2], W, 0, lo_cache_mb());
+            stream_layers_env(eng);
+            const int V = eng.vocab();
+            size_t fr = 0, tot = 0;
+            cudaMemGetInfo(&fr, &tot);
+            fprintf(stderr, "ppllong: W %d, scored %d, device used after load %.1f MiB\n", W, score, (tot - fr) / 1048576.0);
+            int nw = 0;
+            for (std::string line; std::getline(f, line);) {
+                std::istringstream a(line);
+                std::vector<int32_t> ids;
+                for (int32_t t; a >> t;) ids.push_back(t);
+                if (!a.eof() || (int)ids.size() != W) throw std::runtime_error("ppllong: window " + std::to_string(nw) + " is not W ids");
+                for (int32_t t : ids)
+                    if (t < 0 || t >= V) throw std::runtime_error("ppllong: window " + std::to_string(nw) + " has an id outside the vocab");
+                std::vector<double> nll;
+                std::vector<int> am;
+                auto row = [&](const float* l, int32_t tgt) {  // tfscore's NLL (carthage_native.cpp) on one logits row
+                    float mx = l[0];
+                    int b = 0;
+                    for (int v = 0; v < V; ++v) {
+                        if (!std::isfinite(l[v])) throw std::runtime_error("ppllong: non-finite logit, window " +
+                                                                           std::to_string(nw) + " row " + std::to_string(am.size()));
+                        if (l[v] > mx) { mx = l[v]; b = v; }
+                    }
+                    double z = std::exp((double)l[0] - mx);  // >= 1 (or the max term); the same sum as from 0
+                    for (int v = 1; v < V; ++v) z += std::exp((double)l[v] - mx);
+                    nll.push_back(-((double)l[tgt] - mx - std::log(z)));
+                    am.push_back(b);
+                };
+                const auto t0 = std::chrono::steady_clock::now();
+                eng.reset();
+                const std::vector<float> lg = eng.prefill(std::vector<int32_t>(ids.begin(), ids.begin() + pre));
+                const auto t1 = std::chrono::steady_clock::now();
+                row(lg.data(), ids[pre]);  // scored token pre: the prefill's last row
+                for (int s = pre; s < W; s += 16) {  // the verify row of position p scores ids[p + 1]; p = W - 1 is unused
+                    const std::vector<float> v = eng.verify(std::vector<int32_t>(ids.begin() + s, ids.begin() + s + 16));
+                    for (int j = 0; j < 16 && s + j + 1 < W; ++j) row(v.data() + (size_t)j * V, ids[s + j + 1]);
+                }
+                const auto t2 = std::chrono::steady_clock::now();
+                printf("{\"nll\": [");
+                for (size_t i = 0; i < nll.size(); ++i) printf("%s%.9g", i ? ", " : "", nll[i]);
+                printf("], \"argmax\": [");
+                for (size_t i = 0; i < am.size(); ++i) printf("%s%d", i ? ", " : "", am[i]);
+                printf("]}\n");
+                fflush(stdout);
+                double m = 0;
+                for (double x : nll) m += x;
+                cudaMemGetInfo(&fr, &tot);
+                fprintf(stderr, "[window %d] mean NLL %.5f, prefill %.1f s, scoring %.1f s, device used %.1f MiB\n", nw,
+                        m / nll.size(), std::chrono::duration<double>(t1 - t0).count(),
+                        std::chrono::duration<double>(t2 - t1).count(), (tot - fr) / 1048576.0);
+                ++nw;
+            }
+            if (f.bad()) throw std::runtime_error(std::string("ppllong: read error in ") + argv[3]);
+            if (!nw) throw std::runtime_error("ppllong: no windows");
             return 0;
         }
         if (argc >= 3 && !strcmp(argv[1], "prefill")) {  // prefill tok/s on a synthetic prompt
