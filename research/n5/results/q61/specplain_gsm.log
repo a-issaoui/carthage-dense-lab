@@ -1,0 +1,26 @@
+POWER: tuned=m3-balanced EPP=performance (run: env CARTHAGE_DRAFT_VOCAB_N=32768 timeout 2400 build/carthage-bpts specplain /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin research/n5/results/g221/confirm_gsm8k_train.js)
+BPTS draft vocabulary: N 32768 of 152064 (explicit), /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.draftvocab.bin sha256 ca765963768b5a43ffeb2c1bb062cb6028386164f3fe26e41b173004efacff27
+BPTS LO cache: 8 layers, nominal 222.2 MiB of the 240 MiB budget, device memory taken 272.0 MiB (cudaMalloc rounding)
+carthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+carthage: GEMV PF W4 grid 1024: depth 1 declined (blocks per SM: needed 74, plain 4, PF 3)
+case 0 (484 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 1 (497 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 2 (494 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 3 (529 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 4 (538 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 5 (505 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 6 (503 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 7 (503 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 8 (497 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 9 (516 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 10 (495 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 11 (477 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 12 (492 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 13 (525 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 14 (491 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 15 (479 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 16 (520 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 17 (544 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 18 (502 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 19 (496 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+PASS: speculative output == plain verify-model output on every case

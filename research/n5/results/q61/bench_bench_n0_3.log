@@ -1,0 +1,7 @@
+POWER: tuned=m3-balanced EPP=performance (run: env CARTHAGE_DRAFT_VOCAB_N=0 CARTHAGE_KMAX=3 timeout 1500 build/carthage-bpts bench /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin research/x5/results/l1_specplain_prompt)
+BPTS LO cache: 8 layers, nominal 222.2 MiB of the 240 MiB budget, device memory taken 272.0 MiB (cudaMalloc rounding)
+carthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+plain (verify model, 1 token/pass): 20.36 tok/s over 1408 tokens
+K=1: 32.78 tok/s | acceptance 0.625, 2.16 tokens/pass | per plane pass: draft 19.5 ms, verify 50.9 ms (CPU residual 37.3 ms), drafted ahead 0% | copy passes 297 / 652, 60.4 ms (CPU 43.3), accepted 1.42 | timers cover 99.9% of decode
+K=2: 33.88 tok/s | acceptance 0.690, 2.61 tokens/pass | per plane pass: draft 36.6 ms, verify 54.5 ms (CPU residual 39.2 ms), drafted ahead 0% | copy passes 251 / 540, 60.6 ms (CPU 43.4), accepted 1.52 | timers cover 99.9% of decode
+K=3: 33.91 tok/s | acceptance 0.715, 2.95 tokens/pass | per plane pass: draft 51.5 ms, verify 60.2 ms (CPU residual 43.1 ms), drafted ahead 0% | copy passes 232 / 477, 61.0 ms (CPU 43.9), accepted 1.56 | timers cover 100.0% of decode
