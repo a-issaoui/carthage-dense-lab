@@ -31,10 +31,13 @@ for b in build/carthage-native-cuda133 build/carthage-bpts-cuda133 "$W/build/lib
 done
 
 # 1. the 7B across builds
-step "7B tokens 13.2" xb_132.json $L timeout 1800 python3 research/n5/results/g228/xbuild_tokens.py "$PWD" 32
-step "7B tokens 13.3" xb_133.json $L timeout 1800 python3 research/n5/results/g228/xbuild_tokens.py "$W" 32
-step "7B tokens identical" xb_cmp.log python3 -c "import json,sys; a,b=(json.load(open(f))['tokens'] for f in sys.argv[1:]); \
-print('identical' if a == b else 'DIFFER'); sys.exit(a != b)" "$R/xb_132.json" "$R/xb_133.json"
+# the step's file holds the engine's stderr too: the result is its '{"lib"' line; a still-valid result is not re-measured
+have() { grep -q '^{"lib"' "$R/$1" 2>/dev/null; }
+have xb_132.json || step "7B tokens 13.2" xb_132.json $L timeout 1800 python3 research/n5/results/g228/xbuild_tokens.py "$PWD" 32
+have xb_133.json || step "7B tokens 13.3" xb_133.json $L timeout 1800 python3 research/n5/results/g228/xbuild_tokens.py "$W" 32
+step "7B tokens identical" xb_cmp.log python3 -c "import json,sys; a,b=(json.loads(next(l for l in open(f) if \
+l.startswith('{\"lib\"')))['tokens'] for f in sys.argv[1:]); print('identical' if a == b else 'DIFFER'); sys.exit(a != b)" \
+  "$R/xb_132.json" "$R/xb_133.json"
 idle || busy; gate "7B cross-build tokens"
 
 # 2. dense across builds
