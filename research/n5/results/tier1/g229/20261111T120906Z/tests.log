@@ -1,0 +1,21 @@
+$ python3 -m pytest -q tests/test_bpts_native.py tests/test_bpts_abi_guards.py tests/test_bpts_draft_graph.py tests/test_bpts_batch.py tests/test_bpts_draftvocab.py tests/test_dispatch_kernels.py tests/test_dispatch_table.py tests/test_vram_plan.py tests/test_knobs.py tests/test_fixes_register.py  (env {}) rc=1
+........................................................................ [ 23%]
+........................................................................ [ 47%]
+........................................................................ [ 71%]
+........................................................................ [ 95%]
+.............F                                                           [100%]
+=================================== FAILURES ===================================
+_________________________ test_done_rows_cite_evidence _________________________
+
+    def test_done_rows_cite_evidence():
+        _, rs = rows()
+        bare = sorted(rid for rid, line in rs.items() if DONE.search(line) and not EVIDENCE.search(line))
+>       assert not bare, f"rows marked done without evidence: {bare}"
+E       AssertionError: rows marked done without evidence: ['G227']
+E       assert not ['G227']
+
+tests/test_fixes_register.py:96: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_fixes_register.py::test_done_rows_cite_evidence - Assertion...
+1 failed, 301 passed in 836.71s (0:13:56)
+
