@@ -1,0 +1,3 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P1] Process-global terminal latch — concurrent engine initializations can both observe the latch clear before one probe times out, allowing the other initialization to succeed after the process is declared terminal; the sequential two-create test cannot expose this TOCTOU failure -> serialize the latch check and probe across engine initialization, then add an overlapping-create fault-injection test proving no initializer commits after the fatal timeout.
