@@ -656,3 +656,13 @@ def test_dt1_grid_from_the_startup_line(tmp_path):
     log.write_text("nothing\n")
     with pytest.raises(SystemExit):
         v.dt1_pg(log)
+
+
+def test_nsys_kernel_names_in_an_anonymous_namespace_are_recognised():
+    """Queue 63, 2026-11-12: nsys prints the anonymous namespace as '<unnamed>::' (seen on the family-A DT1 kernel), not
+    '(anonymous namespace)::'; the name cleaner must strip both, or family A counts zero verify passes."""
+    a = [kern("void <unnamed>::decode_tiled_quant_kernel<(int)7, (bool)0, (bool)1, (bool)0>(const __half *)",
+              28 * 10, 28 * 10 * 600_000)]
+    rec, ok = v.nsys_kern_verdict(a, "A", 9900)
+    assert ok and rec["verify_passes"] == 10, rec
+    assert v.bare("void (anonymous namespace)::k<1>(int)") == v.bare("void <unnamed>::k<1>(int)") == "k<1>(int)"

@@ -578,7 +578,7 @@ ATTN = {"A": [r"^decode_tiled_quant_kernel\b"],
 
 
 def bare(name: str) -> str:
-    name = name.replace("(anonymous namespace)::", "").strip()
+    name = name.replace("(anonymous namespace)::", "").replace("<unnamed>::", "").strip()  # nsys prints the latter
     return name[5:] if name.startswith("void ") else name
 
 
