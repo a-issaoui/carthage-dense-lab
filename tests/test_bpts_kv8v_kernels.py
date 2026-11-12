@@ -10,7 +10,7 @@ import subprocess
 
 import pytest
 
-from g208_pending import ROOT, pending, require, require_feature, require_kv_knob
+from g208_pending import ROOT, require, require_feature, require_kv_knob
 
 SANITIZER = shutil.which("compute-sanitizer") or "/usr/local/cuda/bin/compute-sanitizer"
 
@@ -36,7 +36,6 @@ def test_dt1_attention_only_is_sanitizer_clean(tool):
     section("test_dt1_g208", "attn_only", sanitize=tool)
 
 
-@pending
 def test_dt1_launcher_refuses_mixed_null_quantiser_outputs():
     require_kv_knob()  # the stage-wide marker (round 3 #2): not a literal the contract's implementation may not use
     section("test_dt1_g208", "mixed_null")
@@ -47,21 +46,18 @@ def kv8v_kernels():
                     ("launch_draft_attention_gqa_kv8v", "launch_draft_attention_rows_kv8v", "bool perm")))
 
 
-@pending
 @pytest.mark.parametrize("name", ["write", "ring", "draft"])
 def test_kv8v_writers_and_draft_readers(name):
     kv8v_kernels()
     section("test_bpts_kv8v_ref", name)
 
 
-@pending
 @pytest.mark.parametrize("name", ["write", "draft"])
 def test_kv8v_kernels_are_memcheck_clean(name):
     kv8v_kernels()
     section("test_bpts_kv8v_ref", name, sanitize="memcheck", timeout=3600)
 
 
-@pending
 def test_family_b_rows_kernel_equals_the_per_position_kernel():
     require("kernels/carthage_attention.cu", "launch_decode_attention_rows_kv8")
     section("test_kv8_rows_ref", None)

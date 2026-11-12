@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from g208_pending import CBIN, ROOT, pending, require, require_feature
+from g208_pending import CBIN, ROOT, require, require_feature
 
 sys.path.insert(0, str(ROOT / "tools"))
 import vram_model_bpts as vm  # noqa: E402
@@ -46,7 +46,6 @@ def test_scale_slab_is_its_own_region_from_2341_positions():
     assert per_pos * 2341 >= 2 * MIB > per_pos * 2340
 
 
-@pending
 def test_kv8v_cache_is_three_slabs():
     kv8v_model()
     h = header()
@@ -58,7 +57,6 @@ def test_kv8v_cache_is_three_slabs():
         assert g["kv"] == [L * rows * D * 2, L * rows * D, L * rows * (D // 32) * 2], (n, slots)
 
 
-@pending
 @pytest.mark.parametrize("pg", [0, 3, 7, 32])
 def test_dt1_scratch_is_the_last_init_group(pg):
     """G.1 item 13: DT1 scratch (DT1R_MAX_ROWS x dt1_scratch_floats(NH, PG) floats) + tickets (DT1R_MAX_ROWS x KVH
@@ -73,7 +71,6 @@ def test_dt1_scratch_is_the_last_init_group(pg):
     assert g["dt1"] == want
 
 
-@pending
 def test_pf_overlap_second_stage_is_modelled():
     """G233 (design correction f): lo_stage2_ (I x H / 8 bytes, 8.1 MiB -> a 10 MiB region) is init's allocation after
     the V1 buffers and before the draft vocabulary; CARTHAGE_PF_OVERLAP=0 drops it. The measured after-load rows of
@@ -86,10 +83,10 @@ def test_pf_overlap_second_stage_is_modelled():
     keys = list(g)
     assert g["pf_ov"] == [stage] and keys.index("misc") < keys.index("pf_ov") < keys.index("draft_vocab")
     assert g["misc"].count(stage) == 1  # lo_stage_ stays in misc
-    off, _ = vm.allocations(h, 10240, 1, 0.0, **{"pf_overlap": False})
+    off, _ = vm.allocations(h, 10240, 1, 0.0, pf_overlap=False)
     assert off["pf_ov"] == []
     on = vm.predict(str(CBIN), 10240, 1, 0.0)["process_mib_exact"]
-    assert on - vm.predict(str(CBIN), 10240, 1, 0.0, **{"pf_overlap": False})["process_mib_exact"] == 10.0
+    assert on - vm.predict(str(CBIN), 10240, 1, 0.0, pf_overlap=False)["process_mib_exact"] == 10.0
 
 
 def after_load(n, pg, slots=1, lo=0.0):
@@ -101,14 +98,12 @@ def after_load(n, pg, slots=1, lo=0.0):
 G2 = {10240: 3437.8, 12288: 3523.8, 13504: 3575.8, 13568: 3577.8, 13632: 3581.8, 13696: 3583.8, 13760: 3587.8}
 
 
-@pending
 @pytest.mark.parametrize("n", sorted(G2))
 def test_kv8v_after_load_matches_the_design_ledger(n):
     kv8v_model()
     assert abs(after_load(n, 3) - G2[n]) <= 0.1, (n, after_load(n, 3))
 
 
-@pending
 @pytest.mark.parametrize("pg,cap", [(0, 13696), (3, 13696), (7, 13632), (32, 13504)])
 def test_kv8v_capacity_candidates(pg, cap):
     """G.2 / G.3: the largest 64-step max_len with after-load + 16 <= 3,600 MiB at LO 0, 1 slot - the candidate list

@@ -97,6 +97,11 @@ void launch_kv8_sim(__half* kc, __half* vc, const int64_t* slot, const int64_t* 
 bool launch_decode_attention_kv8(const __half* q, const void* k, const void* v, const __half* ksc, const __half* vsc,
                                  const int64_t* slot, const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax,
                                  int D, float scale, int window, float softcap, bool k8, cudaStream_t st);
+// kv8-rows (N5 G208 C.4): the O18b rows kernel on a KV8 / KV8V cache, byte-identical to launch_decode_attention_kv8's M > 1
+// path; M <= 4 rows of one slot, D 64 / 128; false = not launched
+bool launch_decode_attention_rows_kv8(const __half* q, const void* k, const void* v, const __half* ksc,
+                                      const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out, int M,
+                                      int H, int KVH, int Tmax, int D, float scale, bool k8, cudaStream_t st);
 bool launch_decode_attention_kv8_quant(const __half* q, const void* k, const void* v, const __half* ksc,
                                        const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
                                        int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,

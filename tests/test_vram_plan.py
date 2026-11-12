@@ -40,7 +40,9 @@ def test_rounding_rule_reproduces_the_allocation_probe(sizes, mib):
 @pytest.mark.parametrize("cfg", sorted(REPLAYED))
 def test_modelled_sequence_costs_what_its_replay_measured(cfg):
     slots, max_len, lo, stream = cfg
-    groups, _ = vm.allocations(vm.header(CBIN), max_len, slots, lo, stream)
+    # the 2026-11-02 replay predates the model's pf_ov group (FIXES G233: lo_stage2_ was then inside ENGINE_INIT_MIB), so
+    # it replays the sequence without it
+    groups, _ = vm.allocations(vm.header(CBIN), max_len, slots, lo, stream, pf_overlap=False)
     assert vm.cost([s for v in groups.values() for s in v]) == REPLAYED[cfg] * vm.MIB
 
 

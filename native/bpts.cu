@@ -16,6 +16,8 @@
 #include <stdint.h>
 #include <math.h>
 
+#include "../kernels/carthage_kv8.cuh"  // kv1_col / kv1_dim, kv_load / kv8_load (N5 G208: one implementation)
+
 #define B3_KS 8
 #define QCHUNK 64
 
@@ -275,7 +277,10 @@ __global__ void embed_host_kernel(const __half* __restrict__ emb, const int32_t*
     for (int k = threadIdx.x; k < H; k += blockDim.x) x[k] = row[k];
 }
 
-// rope_kv_kernel for one draft row: q rotated to qo, k/v written to the ring at pos % R (same rounding sequence)
+// rope_kv_kernel for one draft row: q rotated to qo, k/v written to the ring at pos % R (same rounding sequence).
+// PERM (N5 G208 C.1, the 7B's KV8V mode): K and V are stored at the KV1 index kv1_col(d) - the same values, the main
+// cache's row order, so the draft readers see one layout; q stays natural
+template <bool PERM>
 __global__ void rope_kv_ring_kernel(const __half* qp, const __half* kp, const __half* vp, const __half* cosT,
                                     const __half* sinT, const int64_t* pos, __half* qo, __half* kr, __half* vr, int H,
                                     int KVH, int D, int R) {
@@ -295,10 +300,10 @@ __global__ void rope_kv_ring_kernel(const __half* qp, const __half* kp, const __
         const __half b = __float2half(__half2float(rot) * __half2float(sr[d]));
         const __half y = __float2half(__half2float(a) + __half2float(b));
         if (is_q) qo[(size_t)h * D + d] = y;
-        else kr[ro + d] = y;
+        else kr[ro + (PERM ? kv1_col(d, D) : d)] = y;
     }
     if (!is_q)
-        for (int d = threadIdx.x; d < D; d += blockDim.x) vr[ro + d] = vp[(size_t)h * D + d];
+        for (int d = threadIdx.x; d < D; d += blockDim.x) vr[ro + (PERM ? kv1_col(d, D) : d)] = vp[(size_t)h * D + d];
 }
 
 // decode_attention_kernel (kernels/carthage_attention.cu) for one draft row over two KV sources: t < split from the
@@ -370,10 +375,16 @@ __global__ void __launch_bounds__(32 * DATT_WARPS) draft_attention_kernel(
 // group), G accumulators each. Writes unnormalised (m, l, acc[D]) per (query head, part); draft_merge_kernel combines
 // the parts. The grid is sized from Tmax (parts past pos + 1 write l = 0 and exit), so it is graph-capturable.
 // Different rounding than draft_attention_kernel: only the DRAFT changes (proposals), never the verified tokens.
+// KV8V (N5 G208 C.2, the 7B's KV8V cache): main rows t < split are fp16 K + int8 V (v8, scales vs per KV8_GROUP stored
+// elements), both KV1-permuted; ring rows are fp16 KV1 (the PERM ring writers). The stored index j holds natural dim
+// kv1_dim(j) in both sources: q is staged in stored order, the scores and P.V run over stored indices, and the partial
+// output is written back at the natural dim, so the merge (and everything after it) is natural. V is dequantised with
+// kv8_load's expression, fp16(float(c) * s).
 #define DG_CH 256  // positions per part = threads per block
-template <int D, int G>
+template <int D, int G, bool KV8V = false>
 __global__ void __launch_bounds__(DG_CH) draft_attention_gqa_part_kernel(
     const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int8_t* __restrict__ v8, const __half* __restrict__ vs,
     const __half* __restrict__ kr, const __half* __restrict__ vr, const int64_t* __restrict__ pos,
     const int64_t* __restrict__ split, float* __restrict__ part, int KVH, int Tmax, int R, float scale) {
     constexpr int D2 = D / 2, TG = DG_CH / D2;  // half2 lanes per row, position groups in the P.V phase
@@ -388,7 +399,8 @@ __global__ void __launch_bounds__(DG_CH) draft_attention_gqa_part_kernel(
     __shared__ float sc[G][DG_CH];
     __shared__ float red[TG][G][D];
     __shared__ float hm[G], hl[G];
-    for (int i = tid; i < G * D; i += DG_CH) qs[i / D][i % D] = __half2float(q[(size_t)(kvh * G) * D + i]) * scale;
+    for (int i = tid; i < G * D; i += DG_CH)
+        qs[i / D][i % D] = __half2float(q[(size_t)(kvh * G + i / D) * D + (KV8V ? kv1_dim(i % D, D) : i % D)]) * scale;
     __syncthreads();
     auto krow = [&](const __half* main, const __half* ring, int t) {
         return t < sp ? main + ((size_t)kvh * Tmax + t) * D : ring + ((size_t)kvh * R + t % R) * D;
@@ -432,7 +444,21 @@ __global__ void __launch_bounds__(DG_CH) draft_attention_gqa_part_kernel(
 #pragma unroll
     for (int g = 0; g < G; ++g) ax[g] = ay[g] = 0.f;
     for (int i = tg; i < n; i += TG) {
-        const float2 f = __half22float2(reinterpret_cast<const __half2*>(krow(v, vr, t0 + i))[d2]);
+        float2 f;
+        if constexpr (KV8V) {
+            const int t = t0 + i;
+            if (t < sp) {  // stored pair (2 d2, 2 d2 + 1): one 16-bit load, one scale group (KV8_GROUP is even)
+                const size_t r = (size_t)kvh * Tmax + t;
+                const uint16_t c2 = reinterpret_cast<const uint16_t*>(v8 + r * D)[d2];
+                const float sv = __half2float(vs[r * (D / KV8_GROUP) + (2 * d2) / KV8_GROUP]);
+                f.x = __half2float(__float2half((float)(int8_t)(c2 & 0xff) * sv));
+                f.y = __half2float(__float2half((float)(int8_t)(c2 >> 8) * sv));
+            } else {
+                f = __half22float2(reinterpret_cast<const __half2*>(vr + ((size_t)kvh * R + t % R) * D)[d2]);
+            }
+        } else {
+            f = __half22float2(reinterpret_cast<const __half2*>(krow(v, vr, t0 + i))[d2]);
+        }
 #pragma unroll
         for (int g = 0; g < G; ++g) { const float p = sc[g][i]; ax[g] += p * f.x; ay[g] += p * f.y; }
     }
@@ -445,7 +471,7 @@ __global__ void __launch_bounds__(DG_CH) draft_attention_gqa_part_kernel(
 #pragma unroll
         for (int j = 0; j < TG; ++j) o += red[j][g][d];
         float* pm = part + ((size_t)(kvh * G + g) * P + pi) * (D + 2);
-        pm[2 + d] = o;
+        pm[2 + (KV8V ? kv1_dim(d, D) : d)] = o;  // KV8V: d is the stored index; the partial buffer is natural
         if (d == 0) { pm[0] = hm[g]; pm[1] = hl[g]; }
     }
 }
@@ -490,8 +516,9 @@ void launch_embed_host(const __half* emb, const int32_t* tok, __half* x, int H, 
 }
 void launch_rope_kv_ring(const __half* qp, const __half* kp, const __half* vp, const __half* cosT, const __half* sinT,
                          const int64_t* pos, __half* qo, __half* kr, __half* vr, int H, int KVH, int D, int R,
-                         cudaStream_t st) {
-    rope_kv_ring_kernel<<<H + KVH, 64, 0, st>>>(qp, kp, vp, cosT, sinT, pos, qo, kr, vr, H, KVH, D, R);
+                         cudaStream_t st, bool perm) {
+    if (perm) rope_kv_ring_kernel<true><<<H + KVH, 64, 0, st>>>(qp, kp, vp, cosT, sinT, pos, qo, kr, vr, H, KVH, D, R);
+    else rope_kv_ring_kernel<false><<<H + KVH, 64, 0, st>>>(qp, kp, vp, cosT, sinT, pos, qo, kr, vr, H, KVH, D, R);
 }
 bool launch_draft_attention(const __half* q, const __half* k, const __half* v, const __half* kr, const __half* vr,
                             const int64_t* pos, const int64_t* split, __half* out, int H, int KVH, int Tmax, int R,
@@ -504,13 +531,36 @@ bool launch_draft_attention(const __half* q, const __half* k, const __half* v, c
 }
 int draft_split_parts(int Tmax, int CH) { return (Tmax + CH - 1) / CH; }
 int draft_split_chunk() { return DG_CH; }  // FOUND_ISSUES E3: the allocation reads the kernel's own chunk  // scratch: H * parts * (D + 2) floats
+// the (head_dim, G) instantiations of the GQA draft attention (both cache formats); the 7B's KV8V init refuses a shape
+// outside this list (N5 G208 F.2 point 1: there is no fp16 fallback reader in KV8V)
+#define DG_SHAPES(X) X(128, 7) X(128, 4) X(128, 2) X(128, 1) X(64, 2) X(64, 4) X(64, 1) X(64, 7) X(128, 6) X(128, 8)
+bool draft_attention_gqa_shape(int D, int G) {
+#define DG(DD, GG) if (D == DD && G == GG) return true;
+    DG_SHAPES(DG)
+#undef DG
+    return false;
+}
 bool launch_draft_attention_gqa(const __half* q, const __half* k, const __half* v, const __half* kr, const __half* vr,
                                 const int64_t* pos, const int64_t* split, float* part, __half* out, int H, int KVH,
                                 int Tmax, int R, int D, float scale, cudaStream_t st) {
+    if (KVH < 1 || H % KVH) return false;
     const dim3 g(KVH, draft_split_parts(Tmax, DG_CH));
     const int G = H / KVH;
-#define DG(DD, GG) if (D == DD && G == GG) { draft_attention_gqa_part_kernel<DD, GG><<<g, DG_CH, 0, st>>>(q, k, v, kr, vr, pos, split, part, KVH, Tmax, R, scale); draft_merge_kernel<<<H, D, 0, st>>>(part, out, D, (int)g.y); return true; }
-    DG(128, 7) DG(128, 4) DG(128, 2) DG(128, 1) DG(64, 2) DG(64, 4) DG(64, 1) DG(64, 7) DG(128, 6) DG(128, 8)
+#define DG(DD, GG) if (D == DD && G == GG) { draft_attention_gqa_part_kernel<DD, GG><<<g, DG_CH, 0, st>>>(q, k, v, nullptr, nullptr, kr, vr, pos, split, part, KVH, Tmax, R, scale); draft_merge_kernel<<<H, D, 0, st>>>(part, out, D, (int)g.y); return true; }
+    DG_SHAPES(DG)
+#undef DG
+    return false;
+}
+// N5 G208 C.2: the KV8V variant; k / v8 / vs are the slot's base pointers of the main cache, kr / vr the slot's ring
+bool launch_draft_attention_gqa_kv8v(const __half* q, const __half* k, const int8_t* v8, const __half* vs,
+                                     const __half* kr, const __half* vr, const int64_t* pos, const int64_t* split,
+                                     float* part, __half* out, int H, int KVH, int Tmax, int R, int D, float scale,
+                                     cudaStream_t st) {
+    if (KVH < 1 || H % KVH || !v8 || !vs) return false;
+    const dim3 g(KVH, draft_split_parts(Tmax, DG_CH));
+    const int G = H / KVH;
+#define DG(DD, GG) if (D == DD && G == GG) { draft_attention_gqa_part_kernel<DD, GG, true><<<g, DG_CH, 0, st>>>(q, k, nullptr, v8, vs, kr, vr, pos, split, part, KVH, Tmax, R, scale); draft_merge_kernel<<<H, D, 0, st>>>(part, out, D, (int)g.y); return true; }
+    DG_SHAPES(DG)
 #undef DG
     return false;
 }
@@ -547,6 +597,7 @@ __global__ void embed_host_rows_kernel(const __half* __restrict__ emb, const int
     for (int k = threadIdx.x; k < H; k += blockDim.x) x[(size_t)blockIdx.x * H + k] = row[k];
 }
 
+template <bool PERM>  // as rope_kv_ring_kernel
 __global__ void rope_kv_ring_rows_kernel(const __half* qp, const __half* kp, const __half* vp, const __half* cosT,
                                          const __half* sinT, const int64_t* pos, const int64_t* slot, __half* qo,
                                          __half* kr, __half* vr, int H, int KVH, int D, int R) {
@@ -565,16 +616,20 @@ __global__ void rope_kv_ring_rows_kernel(const __half* qp, const __half* kp, con
         const __half b = __float2half(__half2float(rot) * __half2float(sr[d]));
         const __half y = __float2half(__half2float(a) + __half2float(b));
         if (is_q) qo[((size_t)r * H + h) * D + d] = y;
-        else kr[ro + d] = y;
+        else kr[ro + (PERM ? kv1_col(d, D) : d)] = y;
     }
     if (!is_q)
-        for (int d = threadIdx.x; d < D; d += blockDim.x) vr[ro + d] = vp[((size_t)r * KVH + h) * D + d];
+        for (int d = threadIdx.x; d < D; d += blockDim.x) vr[ro + (PERM ? kv1_col(d, D) : d)] = vp[((size_t)r * KVH + h) * D + d];
 }
 
-// draft_attention_kernel per (head, row): the row's slot selects its main-cache and ring sections
-template <int EPL>
+// draft_attention_kernel per (head, row): the row's slot selects its main-cache and ring sections.
+// KV8V (N5 G208 C.2): main rows fp16 K + int8 V (v8, scales vs), ring rows fp16, all KV1-permuted: lane l loads the
+// stored elements l EPL .. l EPL + EPL - 1 (kv_load / kv8_load), which are natural dims l + 32 e, so every register
+// holds the same natural dim as the fp16 path and the output needs no mapping
+template <int EPL, bool KV8V = false>
 __global__ void __launch_bounds__(32 * DATT_WARPS) draft_attention_rows_kernel(
     const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int8_t* __restrict__ v8, const __half* __restrict__ vs,
     const __half* __restrict__ kr, const __half* __restrict__ vr, const int64_t* __restrict__ pos,
     const int64_t* __restrict__ split, const int64_t* __restrict__ slot, __half* __restrict__ out, int H, int KVH,
     int Tmax, int R, float scale) {
@@ -589,6 +644,9 @@ __global__ void __launch_bounds__(32 * DATT_WARPS) draft_attention_rows_kernel(
     const __half* krb = kr + s * R * D;
     const __half* vrb = vr + s * R * D;
     const __half* qrow = q + (size_t)r * H * D;
+    const int8_t* vb8 = KV8V ? v8 + s * Tmax * D : nullptr;
+    const __half* vsb = KV8V ? vs + s * Tmax * (D / KV8_GROUP) : nullptr;
+    (void)vb8; (void)vsb;
     float qr[EPL], acc[EPL];
 #pragma unroll
     for (int e = 0; e < EPL; ++e) {
@@ -599,9 +657,18 @@ __global__ void __launch_bounds__(32 * DATT_WARPS) draft_attention_rows_kernel(
     for (int t = warp; t < T; t += DATT_WARPS) {
         const __half* kt = t < sp ? kb + (size_t)t * D : krb + (size_t)(t % R) * D;
         const __half* vt = t < sp ? vb + (size_t)t * D : vrb + (size_t)(t % R) * D;
+        __half kh[EPL], vh[EPL];
+        if constexpr (KV8V) {
+            kv_load<EPL, true>(kh, kt, lane, true);
+            if (t < sp) kv8_load<EPL>(vh, vb8 + (size_t)t * D, vsb[(size_t)t * (D / KV8_GROUP) + lane * EPL / KV8_GROUP], lane, true);
+            else kv_load<EPL, true>(vh, vt, lane, true);
+        } else {
+#pragma unroll
+            for (int e = 0; e < EPL; ++e) { kh[e] = kt[lane + 32 * e]; vh[e] = vt[lane + 32 * e]; }
+        }
         float sc = 0.f;
 #pragma unroll
-        for (int e = 0; e < EPL; ++e) sc += qr[e] * __half2float(kt[lane + 32 * e]);
+        for (int e = 0; e < EPL; ++e) sc += qr[e] * __half2float(kh[e]);
 #pragma unroll
         for (int o = 16; o > 0; o >>= 1) sc += __shfl_xor_sync(0xffffffff, sc, o);
         const float m_new = fmaxf(m, sc);
@@ -609,7 +676,7 @@ __global__ void __launch_bounds__(32 * DATT_WARPS) draft_attention_rows_kernel(
         const float p = __expf(sc - m_new);
         l = l * corr + p;
 #pragma unroll
-        for (int e = 0; e < EPL; ++e) acc[e] = acc[e] * corr + p * __half2float(vt[lane + 32 * e]);
+        for (int e = 0; e < EPL; ++e) acc[e] = acc[e] * corr + p * __half2float(vh[e]);
         m = m_new;
     }
     __shared__ float s_m[DATT_WARPS], s_l[DATT_WARPS];
@@ -655,16 +722,30 @@ void launch_embed_host_rows(const __half* emb, const int32_t* tok, __half* x, in
 }
 void launch_rope_kv_ring_rows(const __half* qp, const __half* kp, const __half* vp, const __half* cosT,
                               const __half* sinT, const int64_t* pos, const int64_t* slot, __half* qo, __half* kr,
-                              __half* vr, int M, int H, int KVH, int D, int R, cudaStream_t st) {
-    rope_kv_ring_rows_kernel<<<dim3(H + KVH, M), 64, 0, st>>>(qp, kp, vp, cosT, sinT, pos, slot, qo, kr, vr, H, KVH, D, R);
+                              __half* vr, int M, int H, int KVH, int D, int R, cudaStream_t st, bool perm) {
+    if (perm) rope_kv_ring_rows_kernel<true><<<dim3(H + KVH, M), 64, 0, st>>>(qp, kp, vp, cosT, sinT, pos, slot, qo, kr, vr, H, KVH, D, R);
+    else rope_kv_ring_rows_kernel<false><<<dim3(H + KVH, M), 64, 0, st>>>(qp, kp, vp, cosT, sinT, pos, slot, qo, kr, vr, H, KVH, D, R);
 }
 bool launch_draft_attention_rows(const __half* q, const __half* k, const __half* v, const __half* kr, const __half* vr,
                                  const int64_t* pos, const int64_t* split, const int64_t* slot, __half* out, int M,
                                  int H, int KVH, int Tmax, int R, int D, float scale, cudaStream_t st) {
     const dim3 g(H, M);
     switch (D) {
-        case 64: draft_attention_rows_kernel<2><<<g, 32 * DATT_WARPS, 0, st>>>(q, k, v, kr, vr, pos, split, slot, out, H, KVH, Tmax, R, scale); return true;
-        case 128: draft_attention_rows_kernel<4><<<g, 32 * DATT_WARPS, 0, st>>>(q, k, v, kr, vr, pos, split, slot, out, H, KVH, Tmax, R, scale); return true;
+        case 64: draft_attention_rows_kernel<2><<<g, 32 * DATT_WARPS, 0, st>>>(q, k, v, nullptr, nullptr, kr, vr, pos, split, slot, out, H, KVH, Tmax, R, scale); return true;
+        case 128: draft_attention_rows_kernel<4><<<g, 32 * DATT_WARPS, 0, st>>>(q, k, v, nullptr, nullptr, kr, vr, pos, split, slot, out, H, KVH, Tmax, R, scale); return true;
+        default: return false;
+    }
+}
+// N5 G208 C.2: the KV8V variant; k / v8 / vs are the cache's base pointers (indexed by each row's slot), kr / vr the ring's
+bool launch_draft_attention_rows_kv8v(const __half* q, const __half* k, const int8_t* v8, const __half* vs,
+                                      const __half* kr, const __half* vr, const int64_t* pos, const int64_t* split,
+                                      const int64_t* slot, __half* out, int M, int H, int KVH, int Tmax, int R, int D,
+                                      float scale, cudaStream_t st) {
+    if (M < 1 || H < 1 || KVH < 1 || H % KVH || !v8 || !vs) return false;  // a zero grid is a launch error
+    const dim3 g(H, M);
+    switch (D) {
+        case 64: draft_attention_rows_kernel<2, true><<<g, 32 * DATT_WARPS, 0, st>>>(q, k, nullptr, v8, vs, kr, vr, pos, split, slot, out, H, KVH, Tmax, R, scale); return true;
+        case 128: draft_attention_rows_kernel<4, true><<<g, 32 * DATT_WARPS, 0, st>>>(q, k, nullptr, v8, vs, kr, vr, pos, split, slot, out, H, KVH, Tmax, R, scale); return true;
         default: return false;
     }
 }

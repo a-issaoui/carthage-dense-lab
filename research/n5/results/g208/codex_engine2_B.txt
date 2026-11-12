@@ -1,0 +1,6 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/engine_bpts.cu:1081 — KV8V family B runs K0’s single verification row through the M=1/U4 kernel but K3’s same-slot rows through a kernel documented as equivalent to M>1/U1; near-tied logits can round differently and emit different greedy tokens -> add a near-tie K0-vs-K3 test and use identical reduction geometry for both paths.
+
+2. [SEVERITY: P2] native/engine_bpts.cu:362 — a certificate containing `"family":"garbage"` and otherwise matching knobs certifies family B because unknown strings rank above B, so malformed certification is accepted instead of refused -> explicitly reject family values outside `"A"` and `"B"` before ranking.
+rc=0

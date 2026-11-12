@@ -25,78 +25,7 @@
 #define ATT_WARPS 8
 #define ATT_MAX_D 256
 
-// KV1 (2026-10-15): with PERM the cache row stores dim d at (d % 32) * EPL + d / 32 (written by the rope_kv*_kv1
-// kernels), so lane l's EPL values (dims l, l + 32, ...) are contiguous and arrive in one vector load. Same values in the
-// same registers, same arithmetic and order -> byte-identical outputs; only the load instructions change.
-template <int EPL, bool PERM>
-__device__ __forceinline__ void kv_load(__half (&o)[EPL], const __half* __restrict__ row, int lane, bool ok) {
-    if constexpr (EPL == 2 || EPL == 4 || EPL == 8) {
-        using V = typename std::conditional<EPL == 2, unsigned, typename std::conditional<EPL == 4, uint2, uint4>::type>::type;
-        V x;
-        if (ok) x = reinterpret_cast<const V*>(row)[lane];
-        else memset(&x, 0, sizeof x);
-        memcpy(o, &x, sizeof x);
-    } else {
-#pragma unroll
-        for (int e = 0; e < EPL; ++e) o[e] = ok ? row[lane * EPL + e] : __float2half(0.f);
-    }
-}
-
-// KV8 (kernels/carthage_kv8.cu): an INT8 cache stores the KV1-permuted row as int8 codes with one fp16 scale per
-// KV8_GROUP stored elements; lane l's EPL codes are contiguous and inside one group (l EPL / KV8_GROUP). Dequantised to fp16 here, so every kernel body keeps
-// its fp16 arithmetic. Tier 2 (quantised cache), opt-in CARTHAGE_KV8=1.
-template <int EPL>
-__device__ __forceinline__ void kv8_load(__half (&o)[EPL], const int8_t* __restrict__ row, __half sc, int lane, bool ok) {
-    int8_t c[EPL];
-    if constexpr (EPL == 4) {
-        const uint32_t x = ok ? reinterpret_cast<const uint32_t*>(row)[lane] : 0u;
-        memcpy(c, &x, 4);
-    } else if constexpr (EPL == 2) {
-        const uint16_t x = ok ? reinterpret_cast<const uint16_t*>(row)[lane] : (uint16_t)0;
-        memcpy(c, &x, 2);
-    } else {
-#pragma unroll
-        for (int e = 0; e < EPL; ++e) c[e] = ok ? row[lane * EPL + e] : (int8_t)0;
-    }
-    const float s = __half2float(sc);
-#pragma unroll
-    for (int e = 0; e < EPL; ++e) o[e] = __float2half((float)c[e] * s);
-}
-
-// KD1 (2026-10-26): kv8_load in two halves for the per-row decode kernel's prefetch. kv8_load converts right after its
-// load, so the warp waited on the next position's row at once and the one-iteration-ahead prefetch (FP16 path) was lost
-// (KV8V, context 128: 14.2 us vs 8.8 us FP16). kv8_raw only loads (codes in one register, EPL <= 4); kv8_deq runs
-// kv8_load's conversion, same bytes and expression, when the row is used.
-template <int EPL>
-__device__ __forceinline__ uint32_t kv8_raw(const int8_t* __restrict__ row, int lane, bool ok) {
-    static_assert(EPL == 2 || EPL == 4, "one register of codes per lane");
-    if constexpr (EPL == 4) return ok ? reinterpret_cast<const uint32_t*>(row)[lane] : 0u;
-    else return ok ? (uint32_t)reinterpret_cast<const uint16_t*>(row)[lane] : 0u;
-}
-// kv8_deq computes kv8_load's fp16(float(c) * s) in packed half arithmetic. Exact equality: |c| <= 127 and s is fp16,
-// so float(c) * s has at most 7 + 11 significant bits and is exact in fp32; fp16(that) is then the single
-// round-to-nearest-even of the exact product, which is what __hmul2 returns. The codes become halves without a
-// conversion: byte b = c + 128 (x ^ 0x80) under the exponent byte 0x64 is the half 1024 + b, and 1024 + b - 1152 = c
-// exactly (integers below 2048 are exact in fp16).
-template <int EPL>
-__device__ __forceinline__ void kv8_deq(__half (&o)[EPL], uint32_t x, __half sc) {
-    const uint32_t u = x ^ 0x80808080u;
-    const __half2 s2 = __half2half2(sc), bias = __float2half2_rn(1152.f);
-    uint32_t w[2] = {__byte_perm(u, 0x64646464u, 0x4140), __byte_perm(u, 0x64646464u, 0x4342)};  // bytes 0,1 | 2,3
-#pragma unroll
-    for (int i = 0; i < EPL / 2; ++i) {
-        __half2 h;
-        memcpy(&h, &w[i], 4);
-        h = __hmul2(__hsub2(h, bias), s2);
-        o[2 * i] = __low2half(h);
-        o[2 * i + 1] = __high2half(h);
-    }
-}
-template <int EPL>
-struct Kv8Raw {  // one position's row for one lane, loaded but not converted
-    uint32_t kw, vw;
-    __half ks, vs, kh[EPL];  // kh: the fp16 K values of a KV8V cache
-};
+// kv_load / kv8_load / kv8_raw / kv8_deq / Kv8Raw: the shared KV1 row loaders, kernels/carthage_kv8.cuh (N5 G208 C.2)
 
 // elements per lane = D / 32; U = positions per warp iteration; Q8: a KV8 cache (INT8 V), K8: its K is INT8 too (false:
 // KV8V, fp16 K rows in the same KV1 layout)
@@ -131,28 +60,10 @@ __device__ __forceinline__ void decode_attention_body(
     const int8_t* vb8 = reinterpret_cast<const int8_t*>(v) + base;
     const size_t sbase = ((size_t)slot[qi] * KVH + kvh) * Tmax;
     auto raw8 = [&](Kv8Raw<EPL>& r, int t, bool ok) {  // KD1: the loads of kv8_load / kv_load, no conversion
-      if constexpr (Q8) {
-        const int tt = ok ? t : 0;
-        const size_t si = (sbase + tt) * (D / KV8_GROUP) + lane * EPL / KV8_GROUP;
-        if constexpr (K8) {
-            r.kw = kv8_raw<EPL>(kb8 + (size_t)tt * D, lane, ok);
-            r.ks = ok ? ksc[si] : __float2half(0.f);
-        } else {
-            kv_load<EPL, true>(r.kh, kb + (size_t)tt * D, lane, ok);
-        }
-        r.vw = kv8_raw<EPL>(vb8 + (size_t)tt * D, lane, ok);
-        r.vs = ok ? vsc[si] : __float2half(0.f);
-      }
+      if constexpr (Q8) kv8_raw_row<EPL, K8>(r, kb, kb8, vb8, ksc, vsc, sbase, t, lane, ok);
     };
     auto deq8 = [&](const Kv8Raw<EPL>& r, __half (&ko)[EPL], __half (&vo)[EPL]) {
-      if constexpr (Q8) {
-        if constexpr (K8) kv8_deq<EPL>(ko, r.kw, r.ks);
-        else {
-#pragma unroll
-            for (int e = 0; e < EPL; ++e) ko[e] = r.kh[e];
-        }
-        kv8_deq<EPL>(vo, r.vw, r.vs);
-      }
+      if constexpr (Q8) kv8_deq_row<EPL, K8>(r, ko, vo);
     };
     (void)raw8;
     (void)deq8;
@@ -512,11 +423,15 @@ bool launch_decode_attention_ext(const __half* q, const __half* k, const __half*
 // byte-identical outputs (native/test_o18b_ref.cu). Requires window == 0 (t0 = 0 for every row) and slot[r] == slot[0]
 // (the caller guarantees it). Same signature and grid (H, M) as decode_attention_kernel; blocks with blockIdx.y > 0
 // exit at once, so the trace differs from today's only by the kernel symbol.
-template <int EPL, int R>
+// N5 G208 C.4 (kv8-rows, family B of the 7B's KV8V cache): Q8 = a KV8 / KV8V cache (K8: K is INT8 too), loaded and
+// dequantised by decode_attention_body's own row helpers (kv8_raw_row / kv8_deq_row), so each row stays byte-identical to
+// decode_attention_kv8's M > 1 path (native/test_kv8_rows_ref.cu).
+template <int EPL, int R, bool Q8 = false, bool K8 = false>
 __global__ void __launch_bounds__(32 * ATT_WARPS) decode_attention_rows_kernel(
     const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
     const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out, int H, int KVH,
-    int Tmax, float scale, int window, float softcap) {
+    int Tmax, float scale, int window, float softcap, const __half* __restrict__ ksc = nullptr,
+    const __half* __restrict__ vsc = nullptr) {
     if (blockIdx.y > 0) return;
     constexpr int D = EPL * 32;
     const int M = (int)gridDim.y;
@@ -539,31 +454,51 @@ __global__ void __launch_bounds__(32 * ATT_WARPS) decode_attention_rows_kernel(
     }
     const __half* kb = k + base;
     const __half* vb = v + base;
+    const int8_t* kb8 = reinterpret_cast<const int8_t*>(k) + base;  // Q8: byte rows at the same element offsets
+    const int8_t* vb8 = reinterpret_cast<const int8_t*>(v) + base;
+    const size_t sbase = ((size_t)slot[0] * KVH + kvh) * Tmax;
+    (void)kb8; (void)vb8; (void)sbase;
     // PF positions of this warp in flight (a register ring): one position ahead left the loop load-LATENCY bound
     // (~18x its byte floor at 576); only WHEN the loads are issued changes. Two positions (t, t + 8) per iteration and
     // every row's scores first: 2 R independent dot + shuffle chains, then the updates - per row in position order
     // (t before t + 8), with decode_attention_body's arithmetic.
     constexpr int PF = 4, U = 2;
     __half kc[PF][EPL], vc[PF][EPL];
+    Kv8Raw<EPL> rq[PF];  // Q8: the ring of undecoded rows (converted when used, as decode_attention_body's KD1)
+    (void)rq;
 #pragma unroll
     for (int j = 0; j < PF; ++j) {
         const int t = warp + ATT_WARPS * j;
+        if constexpr (Q8) {
+            kv8_raw_row<EPL, K8>(rq[j], kb, kb8, vb8, ksc, vsc, sbase, t, lane, t < Tmx);
+        } else {
 #pragma unroll
-        for (int e = 0; e < EPL; ++e) {
-            kc[j][e] = t < Tmx ? kb[(size_t)t * D + lane + 32 * e] : __float2half(0.f);
-            vc[j][e] = t < Tmx ? vb[(size_t)t * D + lane + 32 * e] : __float2half(0.f);
+            for (int e = 0; e < EPL; ++e) {
+                kc[j][e] = t < Tmx ? kb[(size_t)t * D + lane + 32 * e] : __float2half(0.f);
+                vc[j][e] = t < Tmx ? vb[(size_t)t * D + lane + 32 * e] : __float2half(0.f);
+            }
         }
     }
     for (int t = warp; t < Tmx; t += ATT_WARPS * U) {
         __half kn[U][EPL], vn[U][EPL];
+        Kv8Raw<EPL> rn[U];
+        (void)rn;
 #pragma unroll
         for (int u = 0; u < U; ++u) {
             const int tn = t + ATT_WARPS * (PF + u);
+            if constexpr (Q8) {
+                kv8_raw_row<EPL, K8>(rn[u], kb, kb8, vb8, ksc, vsc, sbase, tn, lane, tn < Tmx);
+            } else {
 #pragma unroll
-            for (int e = 0; e < EPL; ++e) {
-                kn[u][e] = tn < Tmx ? kb[(size_t)tn * D + lane + 32 * e] : __float2half(0.f);
-                vn[u][e] = tn < Tmx ? vb[(size_t)tn * D + lane + 32 * e] : __float2half(0.f);
+                for (int e = 0; e < EPL; ++e) {
+                    kn[u][e] = tn < Tmx ? kb[(size_t)tn * D + lane + 32 * e] : __float2half(0.f);
+                    vn[u][e] = tn < Tmx ? vb[(size_t)tn * D + lane + 32 * e] : __float2half(0.f);
+                }
             }
+        }
+        if constexpr (Q8) {
+#pragma unroll
+            for (int u = 0; u < U; ++u) kv8_deq_row<EPL, K8>(rq[u], kc[u], vc[u]);
         }
         float sr[U][R];
 #pragma unroll
@@ -598,14 +533,21 @@ __global__ void __launch_bounds__(32 * ATT_WARPS) decode_attention_rows_kernel(
                 m[r] = m_new;
             }
         }
+        if constexpr (Q8) {
 #pragma unroll
-        for (int jj = 0; jj < PF - U; ++jj)
+            for (int jj = 0; jj < PF - U; ++jj) rq[jj] = rq[jj + U];
 #pragma unroll
-            for (int e = 0; e < EPL; ++e) { kc[jj][e] = kc[jj + U][e]; vc[jj][e] = vc[jj + U][e]; }
+            for (int u = 0; u < U; ++u) rq[PF - U + u] = rn[u];
+        } else {
 #pragma unroll
-        for (int u = 0; u < U; ++u)
+            for (int jj = 0; jj < PF - U; ++jj)
 #pragma unroll
-            for (int e = 0; e < EPL; ++e) { kc[PF - U + u][e] = kn[u][e]; vc[PF - U + u][e] = vn[u][e]; }
+                for (int e = 0; e < EPL; ++e) { kc[jj][e] = kc[jj + U][e]; vc[jj][e] = vc[jj + U][e]; }
+#pragma unroll
+            for (int u = 0; u < U; ++u)
+#pragma unroll
+                for (int e = 0; e < EPL; ++e) { kc[PF - U + u][e] = kn[u][e]; vc[PF - U + u][e] = vn[u][e]; }
+        }
     }
     __shared__ float s_m[ATT_WARPS], s_l[ATT_WARPS];
     __shared__ float s_acc[ATT_WARPS][ATT_MAX_D];
@@ -646,6 +588,24 @@ bool launch_decode_attention_rows(const __half* q, const __half* k, const __half
         case 128: decode_attention_rows_kernel<4, 4><<<grid, block, 0, st>>>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, 0, 0.f); return true;
         default: return false;
     }
+}
+
+// kv8-rows (N5 G208 C.4): launch_decode_attention_rows on a KV8 cache (k8) or KV8V (k8 = false: fp16 K, INT8 V; the
+// 7B's family B): M <= 4 rows of one slot, D 64 / 128; false (nothing launched) otherwise
+bool launch_decode_attention_rows_kv8(const __half* q, const void* k, const void* v, const __half* ksc,
+                                      const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out, int M,
+                                      int H, int KVH, int Tmax, int D, float scale, bool k8, cudaStream_t st) {
+    if (M < 1 || M > 4 || !vsc || (k8 && !ksc) || KVH < 1 || H % KVH) return false;
+    const __half* kh = static_cast<const __half*>(k);
+    const __half* vh = static_cast<const __half*>(v);
+    dim3 grid(H, M), block(32 * ATT_WARPS);
+#define R8(E, K8) decode_attention_rows_kernel<E, 4, true, K8><<<grid, block, 0, st>>>(q, kh, vh, slot, pos, out, H, KVH, Tmax, scale, 0, 0.f, ksc, vsc)
+    switch (D) {
+        case 64: if (k8) R8(2, true); else R8(2, false); return true;
+        case 128: if (k8) R8(4, true); else R8(4, false); return true;
+        default: return false;
+    }
+#undef R8
 }
 
 bool launch_decode_attention(const __half* q, const __half* k, const __half* v, const int64_t* slot,

@@ -13,7 +13,7 @@ import sys
 import numpy as np
 import pytest
 
-from g208_pending import BIN, CBIN, ROOT, pending, require_feature, require_kv_knob
+from g208_pending import BIN, CBIN, ROOT, require_feature, require_kv_knob
 
 sys.path.insert(0, str(ROOT / "tools"))
 import vram_model_bpts as vm  # noqa: E402  (the .cbin header reader)
@@ -67,7 +67,6 @@ def test_quality_mode_passes_without_the_injection(inputs, mode):
     assert r.returncode == 0, r.stderr[-2000:]
 
 
-@pending
 @pytest.mark.parametrize("where", WHERE)
 @pytest.mark.parametrize("kv", ["fp16", "kv8v"])
 @pytest.mark.parametrize("mode", MODES)
@@ -80,8 +79,20 @@ def test_a_nan_logit_fails_the_quality_mode(inputs, mode, kv, where):
     assert "non-finite logit" in r.stderr, r.stderr[-1500:]
 
 
-@pending
 def test_the_injection_knob_is_a_test_class_knob():
     g236()
     knobs = json.loads((ROOT / "tools/knob_registry.json").read_text())["knobs"]
     assert knobs["CARTHAGE_TEST_NAN_LOGITS"]["class"] == "test"
+
+
+@pytest.mark.parametrize("kv", ["fp16", "kv8v"])
+def test_a_nan_in_a_k3_verify_row_fails_specplain(inputs, kv):
+    """Engine review round 2 (C2): specplain's plain run (16 tokens) produces at most 17 logits rows, so row 30 is a
+    row of the K3 run that follows; the run fails there too, not only in the plain decode. A pass here would mean row 30
+    does not exist or is not checked."""
+    g236()
+    if kv == "kv8v":
+        require_kv_knob()
+    r = run(inputs["specplain"], {"CARTHAGE_TEST_NAN_LOGITS": f"30:{nan_index('middle')}", "CARTHAGE_BPTS_KV": kv})
+    assert r.returncode > 0, f"specplain exited {r.returncode} with a NaN in a K3 row: {r.stdout[-1000:]}"
+    assert "non-finite logit" in r.stderr and "case 0" not in r.stdout, (r.stdout[-500:], r.stderr[-1500:])

@@ -11,7 +11,7 @@ import re
 
 import pytest
 
-from g208_pending import ROOT, CBIN, pending, require_kv_knob
+from g208_pending import ROOT, CBIN, require_kv_knob
 
 # id -> (numerics, a kernel name the entry names, numerics_vs must name this existing entry or kernel)
 KV8V = {
@@ -31,7 +31,6 @@ def table():
     return json.loads((ROOT / "research/n5/dispatch.json").read_text())
 
 
-@pending
 @pytest.mark.parametrize("eid", sorted(KV8V))
 def test_kv8v_entry_is_tabled(eid):
     require_kv_knob()
@@ -46,7 +45,6 @@ def test_kv8v_entry_is_tabled(eid):
     assert e["shipped"]["qwen2.5-7b-bpts"].startswith(("band", "taken", "not_taken")), e["shipped"]
 
 
-@pending
 def test_the_mode_knob_is_registered():
     """F.1: CARTHAGE_BPTS_KV = fp16 | kv8v (default fp16, class candidate until the gates pass); CARTHAGE_BPTS_ATTN =
     auto | dt1 | kv8 (class test); CARTHAGE_TEST_DMALLOC_FAIL (class test, I.7)."""
@@ -69,7 +67,6 @@ FAMILY = {"kv8": (["decode_attention_kv8_kernel", "decode_attention_rows_kernel"
           "dt1": (["decode_tiled_quant_kernel"], ["decode_attention_kv8_kernel", "decode_attention_rows_kernel"])}
 
 
-@pending
 @pytest.mark.parametrize("family", sorted(FAMILY))
 def test_kv8v_launches_no_fp16_reader(tmp_path, monkeypatch, family):
     require_kv_knob()

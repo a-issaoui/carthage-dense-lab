@@ -26,7 +26,7 @@ import sys
 import numpy as np
 import pytest
 
-from g208_pending import BIN, CBIN, Q0A, ROOT, pending, require, require_kv_knob
+from g208_pending import BIN, CBIN, Q0A, ROOT, require, require_kv_knob
 
 N = int(os.environ.get("G208_CAP", "13696"))
 FAMILIES = ["kv8", "dt1"]
@@ -126,7 +126,6 @@ def test_fp16_rollback_unset_equals_the_pre_change_binary():
     q0a_session(None)
 
 
-@pending
 def test_fp16_rollback_explicit_equals_the_pre_change_binary():
     require_kv_knob()
     q0a_session("fp16")
@@ -149,14 +148,12 @@ def exact(d, prompt, n):
     return k3
 
 
-@pending
 @pytest.mark.parametrize("family", FAMILIES)
 @pytest.mark.parametrize("plen", [600, 4000, 9900, 12000, N - 200])
 def test_k3_equals_k0_per_position(drive, rope_n, family, plen):
     exact(drive(N, env_for(family, rope_n)), ids(plen), 128)
 
 
-@pending
 @pytest.mark.parametrize("family", FAMILIES)
 def test_k3_equals_k0_to_the_end_of_the_context(drive, rope_n, family):
     """The run to the end; positions 13,630-13,695 wrap the draft ring (E.2). The admission rule (I.5, :1058): a cache
@@ -167,7 +164,6 @@ def test_k3_equals_k0_to_the_end_of_the_context(drive, rope_n, family):
     assert len(out["tok"]) == 300, len(out["tok"])
 
 
-@pending
 @pytest.mark.parametrize("family", FAMILIES)
 @pytest.mark.parametrize("plen", [60, 124])
 def test_ring_wraps_keep_k3_equal_k0(drive, rope_n, family, plen):
@@ -177,7 +173,6 @@ def test_ring_wraps_keep_k3_equal_k0(drive, rope_n, family, plen):
 
 # --- I.5 admission and tails at the cap ------------------------------------------------------------------------------
 
-@pending
 @pytest.mark.parametrize("family", FAMILIES)
 def test_admission_at_the_cap(drive, rope_n, family):
     d = drive(N, env_for(family, rope_n))  # one engine for the whole sequence (two at the cap do not fit)
@@ -211,7 +206,6 @@ def test_admission_at_the_cap(drive, rope_n, family):
     assert again["tok"] == fresh["tok"] and again["dig"] == fresh["dig"]  # the refusals left the state intact
 
 
-@pending
 @pytest.mark.parametrize("family", FAMILIES)
 @pytest.mark.parametrize("plen", [N, N - 112, N - 127, N - 111])
 def test_prefill_tails_at_the_cap(drive, rope_n, family, plen):
@@ -229,7 +223,6 @@ def test_prefill_tails_at_the_cap(drive, rope_n, family, plen):
 
 # --- I.5 T-STALE ------------------------------------------------------------------------------------------------------
 
-@pending
 @pytest.mark.parametrize("family", FAMILIES)
 def test_stale_rows_past_len_change_nothing(drive, rope_n, family):
     """Rows past len_ filled with codes +-127 and scales 1e4 (poison_stale): tokens and per-position digests equal."""
@@ -319,7 +312,6 @@ def kv8v_of(k_pre, v_pre, cos, sin, D=128):
     return ks, codes, scales
 
 
-@pending
 @pytest.mark.parametrize("family", FAMILIES)
 @pytest.mark.parametrize("case", ["one_token", "tail1", "tail2", "tail16", "tail17", "cross10240", "cap"])
 def test_prefill_cache_is_rope_kv8_of_its_own_rows(drive, rope_n, family, case):
@@ -347,7 +339,7 @@ def test_prefill_cache_is_rope_kv8_of_its_own_rows(drive, rope_n, family, case):
 
 # --- R2: sidecar refusals (existing errors, kept in both modes) --------------------------------------------------------
 
-@pytest.mark.parametrize("kv", [None, pytest.param("kv8v", marks=pending)])
+@pytest.mark.parametrize("kv", [None, "kv8v"])
 @pytest.mark.parametrize("kind", ["short", "truncated", "first_row"])
 def test_rope_sidecar_refusals(tmp_path, kv, kind):
     if kv:
@@ -374,7 +366,6 @@ def test_rope_sidecar_refusals(tmp_path, kv, kind):
 
 # --- E.2 the ring admission check (both modes) and round 3 #5 ---------------------------------------------------------
 
-@pending
 @pytest.mark.parametrize("kv", ["fp16", "kv8v"])
 def test_ring_live_span_is_checked_before_any_state_change(drive, rope_n, kv):
     d = drive(2048, env_for("kv8" if kv == "kv8v" else None, rope_n, kv=kv))
@@ -391,7 +382,6 @@ def test_ring_live_span_is_checked_before_any_state_change(drive, rope_n, kv):
             assert "draft ring: live span 65 exceeds 64" in r["err"]
 
 
-@pending
 def test_start_chains_validates_every_request_first(drive, rope_n):
     """Round 3 #5: a valid first request and a span-65 second one: refused, zero state change in every slot."""
     d = drive(1024, env_for("kv8", rope_n, CARTHAGE_BATCH_DRAFT="1"))
@@ -407,7 +397,6 @@ def test_start_chains_validates_every_request_first(drive, rope_n):
 
 # --- Q2 probe, I.3 acceptance, the dense-only knobs, lifecycle and the multi-slot suite ------------------------------
 
-@pending
 def test_kvprobe_reports_the_family_rule():
     require("native/bpts_main.cpp", '"kvprobe"')
     r = subprocess.run([str(BIN), "kvprobe", str(CBIN)], capture_output=True, text=True, timeout=300)
@@ -428,7 +417,6 @@ def stream_stats(env, prompt, n, K):
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
-@pending
 @pytest.mark.parametrize("family", FAMILIES)
 def test_draft_acceptance_is_not_lost(rope_n, family):
     """I.3: K3 acceptance (accepted / drafted) at 4,000 tokens in KV8V >= the fp16 engine's - 5 points (a permuted
@@ -446,7 +434,7 @@ DENSE_ONLY = {"CARTHAGE_KV8V": "auto", "CARTHAGE_KV8": "1", "CARTHAGE_DT1": "1",
               "CARTHAGE_KV1": "0", "CARTHAGE_O19": "1", "CARTHAGE_X5_VATT": "1"}
 
 
-@pytest.mark.parametrize("kv", [None, pytest.param("kv8v", marks=pending)])
+@pytest.mark.parametrize("kv", [None, "kv8v"])
 def test_dense_only_knobs_change_no_7b_logits(rope_n, kv):
     """F.3 last row: the dense engine's knobs are not read by the 7B: setting them changes no logits digest."""
     if kv:
@@ -465,7 +453,6 @@ MULTI = ["tests/test_bpts_batch.py", "tests/test_bpts_batch_piece.py", "tests/te
          "tests/test_bpts_reuse.py", "tests/test_bpts_reuse_cr1.py", "tests/test_bpts_draft_graph.py"]
 
 
-@pending
 @pytest.mark.parametrize("family", FAMILIES)
 @pytest.mark.parametrize("graph", ["0", "1"])
 def test_multi_slot_suite_under_kv8v(family, graph):
@@ -477,7 +464,6 @@ def test_multi_slot_suite_under_kv8v(family, graph):
     assert r.returncode == 0, r.stdout[-3000:]
 
 
-@pending
 def test_the_family_line_names_the_resolved_family(drive, rope_n):
     """Round 4 #5: every release gate runs through auto and asserts the resolved family in the startup log."""
     require("native/engine_bpts.cu", "CARTHAGE_BPTS_ATTN")  # the feature (F.1's family selector); then plain asserts
@@ -489,7 +475,6 @@ def test_the_family_line_names_the_resolved_family(drive, rope_n):
     assert f"BPTS KV8V: family {f['family']}," in err, err[-2000:]
 
 
-@pending
 def test_auto_runs_exact_and_equals_its_resolved_family(drive, rope_n):
     """Round 4 #3: a release runs through auto, so auto is exercised on a workload, not only on the family op: K3 ==
     K0 per position under auto at 4,000 + 128 and at the cap's last rows, and the tokens and per-position digests equal
@@ -543,3 +528,28 @@ def test_rope_sidecar_through_the_cap(rope_n):
         a = np.concatenate([p * inv] * 2)
         assert np.abs(c[i].astype(np.float64) - np.cos(a)).max() < 1e-3, p
         assert np.abs(s[i].astype(np.float64) - np.sin(a)).max() < 1e-3, p
+
+
+def test_an_out_of_range_token_id_is_refused_before_any_write(drive, rope_n):
+    """Engine review round 2 (C3): a JSON id above int32 (2**32 + 1) would narrow to token 1; the driver refuses it
+    and the cache is unchanged."""
+    d = drive(2048, env_for("kv8", rope_n))
+    assert d(op="prefill", ids=ids(64))["ok"]
+    before = d(op="state")
+    r = d(op="prefill", ids=[1, 2**32 + 1])
+    after = d(op="state")
+    assert not r["ok"] and "out of range" in r["err"], r
+    assert before["state_fnv"] == after["state_fnv"] and before["len"] == after["len"], (before, after)
+
+
+def test_chain_requests_out_of_int_range_are_refused_before_any_write(drive, rope_n):
+    """Engine review round 3 (B1, C2): pos = split = INT_MAX (pos + n overflowed int) and a token above int32 are
+    refused, with no state change."""
+    d = drive(1024, env_for("kv8", rope_n, CARTHAGE_BATCH_DRAFT="1"))
+    d(op="prefill", ids=ids(200))
+    big = 2**31 - 1
+    for req in ({"slot": 0, "tok": 1, "pos": big, "split": big}, {"slot": 0, "tok": 2**32 + 1, "pos": 199, "split": 190}):
+        pre = d(op="state")
+        r = d(op="chains", n=1, reqs=[req])
+        post = d(op="state")
+        assert not r["ok"] and pre["state_fnv"] == post["state_fnv"], (req, r, pre, post)

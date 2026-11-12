@@ -9,7 +9,7 @@ import subprocess
 
 import pytest
 
-from g208_pending import ROOT, pending, require, require_feature
+from g208_pending import ROOT, require, require_feature
 
 EXE = ROOT / "build/test_kv_layout"
 
@@ -24,22 +24,18 @@ def section(name, header):
     assert f"PASS {name}" in r.stdout
 
 
-@pending
 def test_kv_layout_offsets_and_refusals():
     section("layout", "native/kv_layout.h")
 
 
-@pending
 def test_dt1_parts_rule():
     section("parts", "native/dt1_parts.h")
 
 
-@pending
 def test_score_row_refuses_non_finite_logits():
     section("score", "native/bpts_score.h")
 
 
-@pending
 def test_both_engines_call_the_one_dt1_part_rule():
     """G231: the dense engine's inline rule (native/engine_load.cu) is replaced by the shared function, which the 7B
     calls too; no second copy of the formula remains in either engine."""
@@ -48,7 +44,6 @@ def test_both_engines_call_the_one_dt1_part_rule():
     assert "sms / (2 * cfg_.kv_heads)" not in dense, "the inline PS formula is still in engine_load.cu"
 
 
-@pending
 def test_quality_modes_share_the_row_scorer():
     """G236: ppl, ppllong and specplain each reach score_row (or its finite check); ppl's private exp loop is gone."""
     require("native/bpts_score.h")  # the feature; once it exists, every check below is a plain assertion
@@ -83,7 +78,6 @@ def test_unknown_section_is_refused(name):
     assert r.returncode == 2
 
 
-@pending
 def test_one_implementation_of_the_kv1_helpers():
     """Design C.2 / L.3-L.4 (FIXES H): kv1_dim (the inverse KV1 index) and the kv_load / kv8_load row loaders live in
     kernels/carthage_kv8.cuh, used by DT1, PA2, decode_attention and the draft variants; the private copies go."""

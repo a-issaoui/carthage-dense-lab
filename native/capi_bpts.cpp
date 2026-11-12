@@ -502,7 +502,11 @@ int cbpts_set_graph_limit(void* e, double mib) {
     Bpts& b = *(Bpts*)e;
     std::lock_guard<std::mutex> g(b.mu);
     if (b.inflight > 0) return -1;
-    b.eng.set_graph_limit(mib);
+    try {
+        b.eng.set_graph_limit(mib);  // N5 G208: above a certified cap's graph limit it throws
+    } catch (const std::exception&) {
+        return -1;
+    }
     return 0;
 }
 

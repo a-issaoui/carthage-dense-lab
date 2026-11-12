@@ -1,0 +1,10 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P0] native/engine_bpts.cu:372 — a certificate omitting `graph_limit_mib` passes because that field is skipped, then line 389 converts it to `0` (“no limit”), allowing graph allocations beyond the certified VRAM budget and potentially causing OOM -> require a finite, nonnegative numeric `graph_limit_mib` before accepting an entry.
+
+2. [SEVERITY: P1] native/engine_bpts.cu:391 — initializing with a stricter runtime graph limit, such as 128 MiB, and a valid certificate capped at 512 MiB silently replaces the requested limit with 512 MiB, permitting four times the caller’s budget -> retain the stricter limit using minimum-with-`0`-as-infinity semantics.
+
+3. [SEVERITY: P1] native/engine_bpts.cu:284 — the specified inputs `CARTHAGE_BPTS_ATTN=A` and `CARTHAGE_BPTS_ATTN=B` are rejected as unknown because the implementation accepts only `dt1` and `kv8`, so either required reader family cannot be selected through the documented contract -> accept `auto|A|B` and map `A`/`B` internally.
+
+4. [SEVERITY: P1] native/engine_bpts.cu:333 — an engine certified with `draft_graph=1, prebuild_graphs=0` can later call the public `prebuild_draft_graphs()` method and allocate every graph, changing the effective certified knob to `1` without any guard -> refuse `prebuild_draft_graphs()` when the matched certificate did not permit prebuilding.
+rc=0
