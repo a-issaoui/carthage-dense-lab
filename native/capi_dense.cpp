@@ -57,6 +57,7 @@ struct Dense {
     int align = 0;                 // EC1 v1 reuse alignment: 0 off, else 64 / 512
     std::vector<int32_t> prev;     // the previous successful request's prompt ids (bounded by max_len)
     bool valid = false;            // prev's KV is in slot 0 (positions [0, prev.size()))
+    int prefill_reused = -1;       // rows the current request's prefill reused, once it is done (-1: running / none)
     bool unsafe_tail = false;      // TEST ONLY (mutant): skip the kernel-class rule
     std::unique_ptr<carthage::Engine> draft;  // DD1P (results/step5/PREREG_DD1P.md): draft model for greedy speculation
     int draft_k = 0;               // drafted tokens per verification pass (0 = plain decoding)
@@ -113,14 +114,17 @@ std::vector<float> prepare(Dense& d, const int32_t* p, int n, int* k_out, bool g
     carthage::trace::Range r("capi.prepare");
     const int k = reuse_k(d, p, n);
     *k_out = k;
+    d.prefill_reused = -1;
     if (carthage::trace::log_on())  // semantics only (durations: the NVTX ranges on the profiler timeline)
         carthage::trace::log_line("{\"engine\":\"dense\",\"event\":\"prepare\",\"prompt\":" + std::to_string(n) +
                                   ",\"reused\":" + std::to_string(k) + ",\"align\":" + std::to_string(d.align) + "}");
     d.valid = false;  // until this request finishes successfully
     auto last = [&](const std::vector<int32_t>& ids, int chunk) {
-        if (!greedy) return d.eng.prefill(0, ids, chunk);
-        *tok = d.eng.prefill_greedy(0, ids, chunk);
-        return std::vector<float>();
+        std::vector<float> lg;
+        if (!greedy) lg = d.eng.prefill(0, ids, chunk);
+        else *tok = d.eng.prefill_greedy(0, ids, chunk);
+        d.prefill_reused = k;  // the prefill is done (every path ends in this piece)
+        return lg;
     };
     if (!k) {
         d.eng.reset(0);
@@ -181,7 +185,7 @@ void check_args(Dense& d, const int32_t* prompt, int n, int max_new) {
 extern "C" {
 
 // ABI version: runtime/native_dense.py refuses a library whose version differs (Codex EC1 plan #12). 2: EC1 v1 reuse.
-int cdense_abi_version() { return 13; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction; 10: X5 H03 cdense_warm; 11: G162 cdense_verify_stats; 12: N5 E68 cdense_spec_detail; 13: N5 E52 cdense_xdet_begin / cdense_xdet_read
+int cdense_abi_version() { return 14; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction; 10: X5 H03 cdense_warm; 11: G162 cdense_verify_stats; 12: N5 E68 cdense_spec_detail; 13: N5 E52 cdense_xdet_begin / cdense_xdet_read; 14: cdense_prefill_reused + ctok_chat_source (/v1/messages)
 
 // v0: one slot, dense models only (no expert placement knob; Codex EC1 plan #15). err: NUL-terminated, may be null.
 void* cdense_create(const char* path, int max_len, char* err, int errlen) {
@@ -208,6 +212,10 @@ int cdense_draft_counts(void* e, long long* out) {
 }
 
 int cdense_vocab(void* e) { return e ? ((Dense*)e)->eng.config().vocab : -1; }
+// ABI 14: the prompt rows the current (or last) stream's prefill reused (EC1 v1), from the moment its prefill is done
+// (so from its first callback on; stats[4] reports the same at the end); -1 while a prefill runs or before any. Read it
+// from the streaming thread (the server's callback), as every call on a handle.
+int cdense_prefill_reused(void* e) { return e ? ((Dense*)e)->prefill_reused : -1; }
 
 // DD1P: attach a draft model (path, loaded once; null = keep the loaded one) and set K (0..8; 0 = plain decoding).
 // Greedy requests then run exact draft-model speculation: the target verifies [cur, d_1..d_K] in one pass and keeps the

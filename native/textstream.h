@@ -77,7 +77,7 @@ class StopMatcher {
         size_t best = std::string::npos;
         for (const auto& s : stops_) {
             const size_t at = pending_.find(s);
-            if (at != std::string::npos && (best == std::string::npos || at < best)) best = at;
+            if (at != std::string::npos && (best == std::string::npos || at < best)) { best = at; matched_ = s; }
         }
         if (best != std::string::npos) {
             std::string out = pending_.substr(0, best);
@@ -97,10 +97,11 @@ class StopMatcher {
         out.swap(pending_);
         return out;
     }
+    const std::string& matched() const { return matched_; }  // the stop string that hit ("" none yet)
 
   private:
     std::vector<std::string> stops_;
-    std::string pending_;
+    std::string pending_, matched_;
 };
 
 }  // namespace carthage::text

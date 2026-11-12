@@ -101,7 +101,7 @@ returns `{input_tokens}` from the same render + encode (cheap, no engine); it is
   from input_schema (integer / number / boolean / object via JSON parse; failure = malformed).
 **3.4 Output parser, strict and fail-closed** (a state machine over the detokenized stream):
 - TEXT: stream text_delta; hold back any suffix that could start `<tool_call>` (the StopMatcher rule).
-- On `<tool_call>`: close the text block (drop a whitespace-only one), buffer to `</tool_call>`, then validate: exactly
+- On `<tool_call>`: close the text block (drop a whitespace-only one; any other keeps its text exactly, trailing whitespace included), buffer to `</tool_call>`, then validate: exactly
   one JSON object (Hermes) / one function element (XML); `name` in the rendered tools; `arguments` an object; every
   `required` property present; top-level types match the schema; no trailing garbage. Valid -> `tool_use` block with
   id `toolu_` + 24 hex, `content_block_start{input:{}}`, one `input_json_delta` with the full compact JSON, stop.
@@ -111,8 +111,19 @@ returns `{input_tokens}` from the same render + encode (cheap, no engine); it is
   stderr line. Never a guessed or repaired call. Anthropic `tool_choice: none` -> tools still rendered, any call text is
   rejected the same way; `any` / `tool` are refused (400) until constrained decoding exists.
 - stop_reason: `tool_use` if any valid call, else `end_turn` on EOS / `<|im_end|>`, `stop_sequence` on a stop string
-  (with `stop_sequence` set), `max_tokens` on length. usage: input_tokens = prompt ids, output_tokens = generated ids,
-  `cache_read_input_tokens` = rows reused (last_reused()).
+  (with `stop_sequence` set), `max_tokens` on length.
+- usage, with the Messages API's semantics (2026-11-12, decided: Claude Code adds the three input fields up for the
+  context size, so a full-prompt input_tokens double-counts the cache):
+  `cache_read_input_tokens` = rows reused, `input_tokens` = prompt ids - rows reused, `cache_creation_input_tokens` = 0
+  (present, no explicit cache writes), output_tokens = generated ids. Source: the Anthropic prompt-caching guide,
+  "Tracking cache performance" (docs.anthropic.com/en/docs/build-with-claude/prompt-caching: input_tokens counts the
+  tokens after the last cache breakpoint, not read from or written to the cache; total input = cache_read + cache_creation
+  + input), and the Messages API reference's `usage` object (docs.anthropic.com/en/api/messages); cited from the
+  documentation as known, not fetched here (no network). The rows reused come from the engines' prefill getters
+  (cdense_prefill_reused / cbpts_prefill_reused, set once the prefill is done), so message_start already carries the
+  final split. That split lives only in message_start (and in a non-streaming message's usage): message_delta's usage
+  is exactly `{output_tokens}`, the shape the measured session accepted (section 1; Codex r2 #1). count_tokens returns the
+  whole prompt as `input_tokens` (no cache there).
 - Non-streaming: the same state machine, one JSON message at the end.
 **3.5 Prefix reuse.** Measured: turn 2's rendered prompt starts with all 11,187 tokens of turn 1 (system and tools
 byte-identical across turns; Claude Code's system-prompt snapshot is on by default). So `--reuse` + `--warm` cover it
@@ -130,7 +141,8 @@ tests stay. gpt-oss uses the harmony format (a third parser family); North Mini 
 Fixtures: the captured requests (capture_{bare,default,tool}.jsonl), auth redacted, paths normalised.
 - T1 mapping: each fixture -> the context JSON; rendered with the native renderer == transformers' apply_chat_template
   (the reference script render_template.py) byte for byte, for Qwen2.5 and Qwen3 (and Qwen3-Coder once the renderer
-  supports it); token counts 11,187 / 11,325 / 1,157.
+  supports it); token counts on the redacted fixtures 11,010 (default) / 11,142 (tool turn 2) / 1,079 (--bare) [measured,
+  tests_first.md; section 1's 11,187 / 11,325 / 1,157 are the unredacted captures with the billing block kept].
 - T2 mapping edge cases: mid-messages system; tool_result str vs block list vs is_error; image -> 400; thinking blocks
   dropped; defer_loading tool not rendered; unknown field -> 400 naming it; billing block dropped; aliases; x-api-key
   and Bearer accepted, wrong key 401.
@@ -140,7 +152,7 @@ Fixtures: the captured requests (capture_{bare,default,tool}.jsonl), auth redact
 - T4 SSE writer: event order and JSON shape against the sequence above; ids unique; usage numbers; error event.
 - T5 server with --fake-engine (no GPU, tests/test_server_native.py style): fake text containing a Hermes call ->
   the exact SSE byte stream; max_tokens 128000 -> clamped; over-long prompt -> 400 with the numbers; prefix reuse
-  counters on turn 2 (reused >= 11,187 on the dense fake when reuse is on).
+  counters on turn 2 (10,752 rows = 21 whole 512-row blocks of the 11,041-token common prefix on the fake, --reuse 512).
 - E2E-1 (GPU, under the measuring lock, after queue 63): `claude -p` against the real server, the dense 3B and the 7B,
   `--tools Bash,Read,Edit` in a temp repo, a 5-task script (list, read, edit a file, run a test, fix a failing test);
   record tool-call validity rate, rejected calls, TTFT / tok/s per turn, reuse rows, task success.

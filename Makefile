@@ -134,7 +134,7 @@ build/test_json: native/test_json.cpp native/json.h
 
 # ROADMAP R1: the native tokenizer's host-only driver (tests/test_tokenizer_native.py compares it with HF tokenizers)
 # ROADMAP R2a: the single-slot OpenAI-compatible server without Python (the C++ twin of serving/app.py)
-build/carthage-server: native/server_main.cpp native/textstream.h native/json.h native/capi_dense.cpp native/capi_tokenizer.cpp \
+build/carthage-server: native/server_main.cpp native/anthropic_map.h native/textstream.h native/json.h native/capi_dense.cpp native/capi_tokenizer.cpp \
 	native/sampling.h native/tokenizer.h native/chat_template.h native/unicode_tables.h $(ENGINE_SRCS) $(MODEL_KERNELS) \
 	$(NE1_KERNELS) native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu build/cpu_moe_pic.o build/cpu_residual_pic.o \
 	$(ENGINE_DEPS) | check-arch
@@ -152,6 +152,13 @@ build/tokenize: native/tokenize_main.cpp native/tokenizer.h native/unicode_table
 build/chat_template: native/chat_template_main.cpp native/chat_template.h native/tokenizer.h native/unicode_tables.h native/json.h
 	mkdir -p build
 	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/chat_template_main.cpp
+
+# the host-only driver of native/anthropic_map.h (POST /v1/messages: mapping, tool-call family, output parser) for
+# tests/test_server_messages.py
+build/anthropic_map: native/anthropic_map_main.cpp native/anthropic_map.h native/chat_template.h native/tokenizer.h \
+	native/unicode_tables.h native/json.h
+	mkdir -p build
+	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/anthropic_map_main.cpp
 
 build/test_tokenizer: native/test_tokenizer.cpp native/tokenizer.h native/unicode_tables.h native/json.h
 	mkdir -p build

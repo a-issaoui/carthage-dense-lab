@@ -1,0 +1,6 @@
+codex-review: high-stakes paths touched: native/capi_tokenizer.cpp
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/server_main.cpp:1532 — every streamed response repeats `input_tokens` and cache fields in `message_delta.usage`, although the specified/measured event contains only `output_tokens`; clients aggregating usage events can double-count the prompt and compact prematurely -> serialize only `{"output_tokens": c.tokens}` here and assert the exact final-event shape.
+
+2. [SEVERITY: P2] native/anthropic_map.h:353 — output `answer \n<tool_call>…valid call…</tool_call>` becomes a text block containing only `answer`, because `end_of_text` strips whitespace preceding every successful call rather than merely dropping a whitespace-only block -> preserve the suffix when preceding text is nonblank and add an exact-output test.

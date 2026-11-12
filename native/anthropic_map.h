@@ -1,0 +1,563 @@
+// Carthage as a Claude Code backend: the pure parts of the native Anthropic POST /v1/messages endpoint
+// (research/n5/results/claude_backend/design.md 3.2-3.4), host-testable like chat_template.h: build/anthropic_map drives
+// them for tests/test_server_messages.py, native/server_main.cpp serves them.
+//   map_request  an Anthropic Messages body -> the chat-template context (OpenAI-style messages + function tools, which
+//                the model's own template renders) and the generation options; anything outside the mapping is refused
+//                (MapError: a 400 naming the field), never dropped
+//   family       the tool-call format of a chat template, from its text (never the model name): hermes / xml / none
+//   Parser       the strict, fail-closed Hermes output parser over the detokenized stream: text streams as it comes
+//                (a suffix that could start a call is held back), everything from the first call on is buffered and
+//                becomes tool_use blocks when the turn ends; anything invalid goes out as its raw text with a reason
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <random>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "chat_template.h"
+#include "json.h"
+
+namespace carthage::anthropic {
+
+using tmpl::Value;
+
+struct MapError : std::invalid_argument {  // a refused request: HTTP status + Anthropic error type
+    int status;
+    std::string type;
+    explicit MapError(const std::string& m, int s = 400, std::string t = "invalid_request_error")
+        : std::invalid_argument(m), status(s), type(std::move(t)) {}
+};
+[[noreturn]] inline void refuse(const std::string& m) { throw MapError(m); }
+
+// json.dumps(v, ensure_ascii=False) in key order; tight: separators=(",", ":")
+inline std::string dump(const Value& v, bool tight = false) {
+    std::string o;
+    tmpl::json_dump(o, v, false, -1, false, 0, tight);
+    return o;
+}
+inline std::string quote(const std::string& s) {
+    std::string o;
+    tmpl::json_str(o, s, false);
+    return o;
+}
+
+inline std::string random_hex(int n) {
+    static thread_local std::mt19937_64 rng{std::random_device{}()};
+    static const char* hex = "0123456789abcdef";
+    std::string s;
+    for (int i = 0; i < n; ++i) s += hex[rng() & 15];
+    return s;
+}
+
+// ---------------------------------------------------------------- the request mapping (design 3.2)
+
+struct Tool {  // a callable tool: rendered (not defer_loading), so the model was told about it
+    std::string name;
+    cj::Value schema;  // its input_schema
+};
+
+struct Mapped {
+    std::string model;
+    long long max_tokens = -1;  // -1: absent (count_tokens takes none)
+    bool stream = false;
+    bool calls = true;  // false: tool_choice none (tools are still rendered; a call is rejected, design 3.4)
+    double temperature = NAN, top_p = NAN;  // NAN: absent
+    std::vector<std::string> stops;
+    tmpl::List messages, tools;  // the template context's messages and function tools
+    std::vector<Tool> callable;
+
+    std::string messages_json() const {  // the messages array's members (the server's chat context form)
+        std::string o;
+        for (size_t i = 0; i < messages.size(); ++i) o += (i ? ", " : "") + dump(messages[i]);
+        return o;
+    }
+    std::string tools_json() const {  // the template kwarg `"tools": [...]`, "" without tools
+        return tools.empty() ? "" : "\"tools\": " + dump(Value::list(tools));
+    }
+    std::string context() const {
+        const std::string t = tools_json();
+        return "{\"messages\": [" + messages_json() + "], \"add_generation_prompt\": true" + (t.empty() ? "" : ", " + t) + "}";
+    }
+};
+
+inline const char* const BILLING = "x-anthropic-billing-header:";  // changes per CLI version: dropped (it breaks reuse)
+
+inline void only_keys(const cj::Value& o, std::initializer_list<const char*> keys, const std::string& at) {
+    for (const auto& k : o.keys)
+        if (std::find_if(keys.begin(), keys.end(), [&](const char* x) { return k == x; }) == keys.end())
+            refuse(at + k + ": Extra inputs are not permitted");
+}
+
+inline std::string str_field(const cj::Value& o, const char* k, const std::string& at) {
+    if (!o.has(k)) refuse(at + k + ": Field required");
+    if (o[k].kind != cj::Value::Str) refuse(at + k + ": Input should be a valid string");
+    return o[k].str;
+}
+
+// a content block's type, after the checks every block shares; images and documents are refused here
+inline std::string block_type(const cj::Value& b, const std::string& at) {
+    if (b.kind != cj::Value::Obj) refuse(at.substr(0, at.size() - 1) + ": Input should be a valid dictionary");
+    const std::string t = str_field(b, "type", at);
+    if (t == "image" || t == "document") refuse(at + "type: " + t + " blocks are not served: this is a text-only model");
+    if (b.has("cache_control") && b["cache_control"].kind != cj::Value::Obj)  // ignored for semantics (reuse is automatic)
+        refuse(at + "cache_control: Input should be a valid dictionary");
+    return t;
+}
+[[noreturn]] inline void bad_block(const std::string& t, const std::string& at, const std::string& where) {
+    refuse(at + "type: '" + t + "' blocks are not supported " + where);
+}
+
+inline std::string text_block(const cj::Value& b, const std::string& at) {
+    only_keys(b, {"type", "text", "cache_control"}, at);
+    return str_field(b, "text", at);
+}
+
+// a str, or a list of text blocks joined with sep (the top-level system: "\n"; inside a message: "", the OpenAI
+// content-part rule); billing: drop the billing line (top-level system only)
+inline std::string text_of(const cj::Value& c, const char* sep, const std::string& at, bool billing = false) {
+    if (c.kind == cj::Value::Str) return billing && c.str.rfind(BILLING, 0) == 0 ? "" : c.str;
+    if (c.kind != cj::Value::Arr) refuse(at.substr(0, at.size() - 1) + ": Input should be a valid string or list");
+    std::string o;
+    bool first = true;
+    for (size_t i = 0; i < c.arr.size(); ++i) {
+        const std::string bat = at + std::to_string(i) + ".";
+        const std::string t = block_type(c.arr[i], bat);
+        if (t != "text") bad_block(t, bat, "here (text only)");
+        const std::string s = text_block(c.arr[i], bat);
+        if (billing && s.rfind(BILLING, 0) == 0) continue;
+        o += (first ? "" : sep) + s;
+        first = false;
+    }
+    return o;
+}
+
+inline Value msg(const std::string& role, const std::string& content) {
+    return Value::dict({{"role", Value::str(role)}, {"content", Value::str(content)}});
+}
+
+// Anthropic tools -> the rendered function tools and the callable list; defer_loading tools are neither
+inline std::vector<Tool> map_tools(const cj::Value& ts, tmpl::List* rendered) {
+    if (ts.kind != cj::Value::Arr) refuse("tools: Input should be a valid list");
+    std::vector<Tool> out;
+    for (size_t i = 0; i < ts.arr.size(); ++i) {
+        const cj::Value& t = ts.arr[i];
+        const std::string at = "tools." + std::to_string(i) + ".";
+        if (t.kind != cj::Value::Obj) refuse(at.substr(0, at.size() - 1) + ": Input should be a valid dictionary");
+        only_keys(t, {"name", "description", "input_schema", "defer_loading", "cache_control", "type"}, at);
+        if (t.has("type") && (t["type"].kind != cj::Value::Str || t["type"].str != "custom"))
+            refuse(at + "type: only custom (client) tools are served");
+        const std::string name = str_field(t, "name", at);
+        if (name.empty()) refuse(at + "name: must not be empty");
+        if (t.has("description")) str_field(t, "description", at);
+        if (!t.has("input_schema")) refuse(at + "input_schema: Field required");
+        if (t["input_schema"].kind != cj::Value::Obj) refuse(at + "input_schema: Input should be a valid dictionary");
+        if (t.has("defer_loading") && t["defer_loading"].kind != cj::Value::Bool) refuse(at + "defer_loading: Input should be a valid boolean");
+        for (size_t k = 0; k < i; ++k)
+            if (ts.arr[k].has("name") && ts.arr[k]["name"].kind == cj::Value::Str && ts.arr[k]["name"].str == name)
+                refuse(at + "name: tool '" + name + "' is listed twice");
+        if (t.has("defer_loading") && t["defer_loading"].b) continue;  // never rendered, so never callable
+        tmpl::Dict f = {{"name", Value::str(name)}};
+        if (t.has("description")) f.emplace_back("description", Value::str(t["description"].str));
+        f.emplace_back("parameters", tmpl::from_json(t["input_schema"]));
+        if (rendered) rendered->push_back(Value::dict({{"type", Value::str("function")}, {"function", Value::dict(std::move(f))}}));
+        out.push_back({name, t["input_schema"]});
+    }
+    return out;
+}
+
+// An assistant message's content blocks -> the template message: text + tool_use -> content + tool_calls, thinking
+// dropped. The request mapping and the warm of a reply (reply_message_json) share it, so a warmed turn renders as the
+// next request's will.
+inline Value assistant_message(const cj::Value& c, const std::string& cat) {
+    std::string text;
+    tmpl::List calls;
+    for (size_t k = 0; k < c.arr.size(); ++k) {
+        const cj::Value& blk = c.arr[k];
+        const std::string bat = cat + std::to_string(k) + ".";
+        const std::string t = block_type(blk, bat);
+        if (t == "text") {
+            text += text_block(blk, bat);
+        } else if (t == "tool_use") {
+            only_keys(blk, {"type", "id", "name", "input", "cache_control"}, bat);
+            str_field(blk, "id", bat);
+            const std::string name = str_field(blk, "name", bat);
+            if (!blk.has("input") || blk["input"].kind != cj::Value::Obj) refuse(bat + "input: Input should be a valid dictionary");
+            calls.push_back(Value::dict({{"type", Value::str("function")},
+                                         {"function", Value::dict({{"name", Value::str(name)},
+                                                                   {"arguments", tmpl::from_json(blk["input"])}})}}));
+        } else if (t == "thinking") {
+            only_keys(blk, {"type", "thinking", "signature", "cache_control"}, bat);
+        } else if (t == "redacted_thinking") {
+            only_keys(blk, {"type", "data", "cache_control"}, bat);
+        } else {
+            bad_block(t, bat, "in an assistant message");
+        }
+    }
+    Value a = msg("assistant", text);
+    if (!calls.empty()) a.m->emplace_back("tool_calls", Value::list(std::move(calls)));
+    return a;
+}
+
+// A Messages body -> the template context and the options (design 3.2). family: this model's tool-call format (only
+// hermes renders tools); count: count_tokens (max_tokens optional). Throws MapError (or tmpl::TemplateError for an
+// integer outside 64 bits).
+inline Mapped map_request(const cj::Value& b, const std::string& family, bool count) {
+    if (b.kind != cj::Value::Obj) refuse("the request body must be a JSON object");
+    // used, then the Claude Code fields accepted and ignored by name (no effect on a non-thinking model)
+    only_keys(b, {"model", "messages", "max_tokens", "system", "tools", "tool_choice", "stream", "stop_sequences",
+                  "temperature", "top_p", "metadata", "thinking", "context_management", "output_config"}, "");
+    Mapped m;
+    m.model = str_field(b, "model", "");
+    if (b.has("max_tokens")) {
+        const cj::Value& v = b["max_tokens"];
+        if (v.kind != cj::Value::Num || !v.is_int || !v.int_exact || v.ival < 1)
+            refuse("max_tokens: Input should be an integer greater than or equal to 1");
+        m.max_tokens = v.ival;
+    } else if (!count) {
+        refuse("max_tokens: Field required");
+    }
+    if (b.has("stream")) {
+        if (b["stream"].kind != cj::Value::Bool) refuse("stream: Input should be a valid boolean");
+        m.stream = b["stream"].b;
+    }
+    for (const char* k : {"temperature", "top_p"}) {
+        if (!b.has(k)) continue;
+        const cj::Value& v = b[k];
+        if (v.kind != cj::Value::Num || !std::isfinite(v.num)) refuse(std::string(k) + ": Input should be a valid number");
+        (std::string(k) == "temperature" ? m.temperature : m.top_p) = v.num;
+    }
+    // (0, 0.001) is refused as on the OpenAI routes (server_main.cpp parse_request, serving/app.py _temperature: a
+    // near-zero temperature overflows the softmax)
+    if (!std::isnan(m.temperature) && (m.temperature < 0 || m.temperature > 1 || (m.temperature > 0 && m.temperature < 1e-3)))
+        refuse("temperature: must be 0 (greedy) or in [0.001, 1]");
+    if (!std::isnan(m.top_p) && !(m.top_p > 0 && m.top_p <= 1)) refuse("top_p: Input should be in (0, 1]");
+    if (b.has("stop_sequences")) {
+        const cj::Value& v = b["stop_sequences"];
+        if (v.kind != cj::Value::Arr) refuse("stop_sequences: Input should be a valid list");
+        for (const cj::Value& s : v.arr) {
+            if (s.kind != cj::Value::Str) refuse("stop_sequences: Input should be a list of strings");
+            m.stops.push_back(s.str);
+        }
+    }
+    if (b.has("tool_choice")) {
+        const cj::Value& v = b["tool_choice"];
+        if (v.kind != cj::Value::Obj) refuse("tool_choice: Input should be a valid dictionary");
+        only_keys(v, {"type", "name", "disable_parallel_tool_use"}, "tool_choice.");
+        const std::string t = str_field(v, "type", "tool_choice.");
+        if (t == "any" || t == "tool")
+            refuse("tool_choice: '" + t + "' needs constrained decoding, which this server does not have (use auto or none)");
+        if (t != "auto" && t != "none") refuse("tool_choice.type: must be auto, none, any or tool");
+        if (v.has("name")) refuse("tool_choice.name: only for type tool");
+        if (v.has("disable_parallel_tool_use") && (v["disable_parallel_tool_use"].kind != cj::Value::Bool || v["disable_parallel_tool_use"].b))
+            refuse("tool_choice.disable_parallel_tool_use: one call per turn cannot be enforced here (omit it or set false)");
+        m.calls = t == "auto";
+    }
+    if (b.has("system")) m.messages.push_back(msg("system", text_of(b["system"], "\n", "system.", true)));
+    if (!b.has("messages")) refuse("messages: Field required");
+    const cj::Value& ms = b["messages"];
+    if (ms.kind != cj::Value::Arr) refuse("messages: Input should be a valid list");
+    if (ms.arr.empty()) refuse("messages: at least one message is required");
+    for (size_t i = 0; i < ms.arr.size(); ++i) {
+        const cj::Value& x = ms.arr[i];
+        const std::string at = "messages." + std::to_string(i) + ".";
+        if (x.kind != cj::Value::Obj) refuse(at.substr(0, at.size() - 1) + ": Input should be a valid dictionary");
+        only_keys(x, {"role", "content", "output_config"}, at);  // output_config: Claude Code's, ignored by name
+        const std::string role = str_field(x, "role", at);
+        if (role != "user" && role != "assistant" && role != "system") refuse(at + "role: must be user, assistant or system");
+        if (!x.has("content")) refuse(at + "content: Field required");
+        const cj::Value& c = x["content"];
+        const std::string cat = at + "content.";
+        if (role == "assistant" && i + 1 == ms.arr.size())
+            refuse(at + "role: a final assistant message (prefill) is not served");
+        if (role == "system" || c.kind == cj::Value::Str) {  // a system message in place (the template renders it)
+            m.messages.push_back(msg(role, text_of(c, "", cat)));
+            continue;
+        }
+        if (c.kind != cj::Value::Arr) refuse(at + "content: Input should be a valid string or list");
+        // an empty assistant turn is this server's own empty reply sent back (immediate EOS, whitespace only): an
+        // empty turn, as the warm renders it; an empty user turn says nothing
+        if (c.arr.empty() && role == "user") refuse(at + "content: at least one content block is required");
+        if (role == "assistant") {
+            m.messages.push_back(assistant_message(c, cat));
+            continue;
+        }
+        // user: each run of text blocks -> a user message, each tool_result -> a tool message, in block order
+        std::string run;
+        bool in_run = false;
+        for (size_t k = 0; k < c.arr.size(); ++k) {
+            const cj::Value& blk = c.arr[k];
+            const std::string bat = cat + std::to_string(k) + ".";
+            const std::string t = block_type(blk, bat);
+            if (t == "text") {
+                run += text_block(blk, bat);
+                in_run = true;
+                continue;
+            }
+            if (t != "tool_result") bad_block(t, bat, "in a user message");
+            if (in_run) m.messages.push_back(msg("user", run));
+            run.clear();
+            in_run = false;
+            only_keys(blk, {"type", "tool_use_id", "content", "is_error", "cache_control"}, bat);
+            str_field(blk, "tool_use_id", bat);
+            const std::string out = blk.has("content") ? text_of(blk["content"], "", bat + "content.") : "";
+            if (blk.has("is_error") && blk["is_error"].kind != cj::Value::Bool) refuse(bat + "is_error: Input should be a valid boolean");
+            m.messages.push_back(msg("tool", blk.has("is_error") && blk["is_error"].b ? "Error: " + out : out));
+        }
+        if (in_run) m.messages.push_back(msg("user", run));
+    }
+    if (b.has("tools")) m.callable = map_tools(b["tools"], &m.tools);
+    if (!m.tools.empty() && family != "hermes")
+        refuse("tools: this model's chat template has no tool-call format this server parses (family " + family + ")");
+    return m;
+}
+
+// The tool-call format of a chat template, from its text (design 3.3): "xml" (Qwen3-Coder: parameters as elements; its
+// parser is a later deliverable, so its tools are refused for now), "hermes" (a JSON object in <tool_call> tags:
+// Qwen2.5, Qwen3), "none" (the template renders no tools: tools are refused)
+inline std::string family(const std::string& src) {
+    if (src.find("<parameter=") != std::string::npos) return "xml";
+    if (src.find("<tool_call>") != std::string::npos) return "hermes";
+    return "none";
+}
+
+// ---------------------------------------------------------------- the output parser (design 3.4)
+
+enum class Finish { eos, length, stop_sequence };
+
+struct Event {  // what the Anthropic writers send (the SSE frames, or the blocks of one JSON message)
+    enum Kind { TextStart, TextDelta, Stop, ToolUse } kind;  // Stop closes the open text block; a ToolUse is whole
+    int index = 0;
+    std::string text, id, name, input;  // TextDelta: text; ToolUse: id, name, input (compact JSON, the model's key order)
+};
+
+struct Block {  // a content block rebuilt from the events
+    bool tool = false;
+    std::string text, id, name, input;
+    std::string json() const {
+        return tool ? "{\"type\": \"tool_use\", \"id\": " + quote(id) + ", \"name\": " + quote(name) + ", \"input\": " + input + "}"
+                    : "{\"type\": \"text\", \"text\": " + quote(text) + "}";
+    }
+};
+inline void apply(std::vector<Block>& blocks, const Event& e) {
+    if (e.kind == Event::TextStart) blocks.push_back({});
+    else if (e.kind == Event::TextDelta) blocks.back().text += e.text;
+    else if (e.kind == Event::ToolUse) blocks.push_back({true, "", e.id, e.name, e.input});
+}
+
+// the reply's message as the client sends it back (its content blocks) mapped as the next request will map it: the
+// assistant turn H03-T's warm renders (a rejected call stays its raw text, as the client returns it)
+inline std::string reply_message_json(const std::vector<Block>& blocks) {
+    std::string c = "[";
+    for (size_t i = 0; i < blocks.size(); ++i) c += (i ? ", " : "") + blocks[i].json();
+    return dump(assistant_message(cj::parse(c + "]"), "reply."));
+}
+
+class Parser {
+  public:
+    // calls: false = tool_choice none (every call rejected); hermes: false = the family parses no calls (all text)
+    Parser(std::vector<Tool> tools, bool calls, bool hermes) : tools_(std::move(tools)), calls_(calls), hermes_(hermes) {}
+
+    // TEXT: stream all but a held-back tail (trailing whitespace and a suffix that could start the open tag: a
+    // whitespace-only run before a call is held, not dropped, so a rejection can restore it). From the first open tag
+    // on, everything is buffered until finish().
+    std::vector<Event> feed(const std::string& s) {
+        std::vector<Event> ev;
+        if (in_call_) { tail_ += s; return ev; }
+        pending_ += s;
+        const size_t at = hermes_ ? pending_.find(OPEN) : std::string::npos;
+        if (at != std::string::npos) {
+            const size_t body = end_of_text(pending_, at);
+            text(ev, pending_.substr(0, body));
+            held_ = pending_.substr(body, at - body);
+            tail_ = pending_.substr(at);
+            pending_.clear();
+            in_call_ = true;
+            return ev;
+        }
+        size_t hold = 0;
+        if (hermes_)
+            for (size_t n = std::min(OPEN.size() - 1, pending_.size()); n > 0; --n)
+                if (pending_.compare(pending_.size() - n, n, OPEN, 0, n) == 0) { hold = n; break; }
+        const size_t cut = end_of_text(pending_, pending_.size() - hold);
+        text(ev, pending_.substr(0, cut));
+        pending_.erase(0, cut);
+        return ev;
+    }
+
+    // The turn ended (EOS, the length limit or a stop string): the buffered calls become tool_use blocks when every one
+    // is valid and only whitespace follows; else the whole buffered tail goes out as text (never a guessed or repaired
+    // call) and rejected() names the first reason.
+    std::vector<Event> finish(Finish f) {
+        std::vector<Event> ev;
+        finish_ = f;
+        if (!in_call_) {
+            // a held partial opener of >= 2 characters ("<t", "<tool_ca") at the end: out as text, recorded (the model
+            // began a call it never wrote). A lone "<" is common text (code, comparisons, HTML), and <tool_call> is
+            // one token in Qwen2.5 / Qwen3, so a real call never stops at its first character.
+            const size_t k = pending_.find_first_not_of(WS);
+            if (hermes_ && k != std::string::npos && pending_.size() - k >= 2 &&
+                OPEN.compare(0, pending_.size() - k, pending_, k) == 0)
+                rejected_ = "unterminated";
+            const bool blank = pending_.find_first_not_of(WS) == std::string::npos;
+            if (!blank || open_) text(ev, pending_);  // no whitespace-only text block
+            close(ev);
+            return ev;
+        }
+        std::vector<Event> uses;
+        size_t pos = 0;
+        while (rejected_.empty()) {
+            pos = std::min(tail_.find_first_not_of(WS, pos), tail_.size());
+            if (pos == tail_.size()) break;
+            if (tail_.compare(pos, OPEN.size(), OPEN) != 0) { rejected_ = "text_after_call"; break; }
+            if (!calls_) { rejected_ = "tool_choice_none"; break; }
+            const size_t end = close_at(tail_, pos + OPEN.size());
+            if (end == std::string::npos) { rejected_ = "unterminated"; break; }
+            Event u{Event::ToolUse, 0, "", "", "", ""};
+            rejected_ = validate(tail_.substr(pos + OPEN.size(), end - pos - OPEN.size()), &u);
+            uses.push_back(std::move(u));
+            pos = end + CLOSE.size();
+        }
+        if (!rejected_.empty()) {
+            text(ev, held_ + tail_);
+            close(ev);
+            return ev;
+        }
+        if (open_) text(ev, held_);  // the text before the call, exactly as written (a whitespace-only run had no block)
+        close(ev);
+        for (Event& u : uses) {
+            u.index = index_++;
+            u.id = "toolu_" + random_hex(24);
+            ev.push_back(std::move(u));
+        }
+        called_ = true;
+        return ev;
+    }
+
+    const std::string& rejected() const { return rejected_; }  // after finish(): "" or the reason (the metric label)
+    const char* stop_reason() const {  // after finish()
+        if (called_) return "tool_use";
+        return finish_ == Finish::eos ? "end_turn" : finish_ == Finish::length ? "max_tokens" : "stop_sequence";
+    }
+
+  private:
+    inline static const std::string OPEN = "<tool_call>", CLOSE = "</tool_call>";
+    static constexpr const char* WS = " \t\r\n";
+    std::vector<Tool> tools_;
+    bool calls_, hermes_;
+    std::string pending_, held_, tail_;
+    bool in_call_ = false, open_ = false, called_ = false;
+    int index_ = 0;
+    Finish finish_ = Finish::eos;
+    std::string rejected_;
+
+    // the first close tag at or after from outside a JSON string (a call's argument may quote the tag itself), npos if
+    // none: an unclosed string runs to the end, so the call is unterminated (never cut inside an argument)
+    static size_t close_at(const std::string& s, size_t from) {
+        bool in_str = false;
+        for (size_t i = from; i < s.size(); ++i) {
+            if (in_str) {
+                if (s[i] == '\\') ++i;  // the escaped character, a quote included
+                else if (s[i] == '"') in_str = false;
+            } else if (s[i] == '"') {
+                in_str = true;
+            } else if (s.compare(i, CLOSE.size(), CLOSE) == 0) {
+                return i;
+            }
+        }
+        return std::string::npos;
+    }
+    static size_t end_of_text(const std::string& s, size_t n) {  // n, less the whitespace before it
+        while (n > 0 && std::string(WS).find(s[n - 1]) != std::string::npos) --n;
+        return n;
+    }
+    void text(std::vector<Event>& ev, const std::string& s) {
+        if (s.empty()) return;
+        if (!open_) { ev.push_back({Event::TextStart, index_, "", "", "", ""}); open_ = true; }
+        ev.push_back({Event::TextDelta, index_, s, "", "", ""});
+    }
+    void close(std::vector<Event>& ev) {
+        if (!open_) return;
+        ev.push_back({Event::Stop, index_++, "", "", "", ""});
+        open_ = false;
+    }
+    static bool finite(const cj::Value& v) {  // NaN / Infinity (which cj reads) are not JSON
+        if (v.kind == cj::Value::Num) return std::isfinite(v.num) && (!v.is_int || v.int_exact);
+        for (const cj::Value& x : v.arr) if (!finite(x)) return false;
+        for (const auto& kv : v.obj) if (!finite(kv.second)) return false;
+        return true;
+    }
+    static bool is_type(const cj::Value& v, const std::string& t) {  // JSON Schema's type names (a bool is no integer)
+        if (t == "string") return v.kind == cj::Value::Str;
+        if (t == "integer") return v.kind == cj::Value::Num && v.num == std::floor(v.num);  // by value: 1.0 and 1e0 too
+        if (t == "number") return v.kind == cj::Value::Num;
+        if (t == "boolean") return v.kind == cj::Value::Bool;
+        if (t == "array") return v.kind == cj::Value::Arr;
+        if (t == "object") return v.kind == cj::Value::Obj;
+        if (t == "null") return v.kind == cj::Value::Null;
+        return true;  // not a type this check knows: no constraint
+    }
+    static bool type_ok(const cj::Value& t, const cj::Value& v) {  // a schema `type`: a name or a list of names
+        if (t.kind == cj::Value::Str) return is_type(v, t.str);
+        if (t.kind != cj::Value::Arr) return true;
+        return std::any_of(t.arr.begin(), t.arr.end(), [&](const cj::Value& x) { return x.kind == cj::Value::Str && is_type(v, x.str); });
+    }
+    // one call's inner text: exactly one {"name", "arguments"} object, a rendered tool, every required property, the
+    // top-level types of the schema. "" = valid (u filled), else the reason.
+    std::string validate(const std::string& inner, Event* u) const {
+        cj::Value v;
+        try {
+            v = cj::parse(inner);
+        } catch (const std::exception&) {
+            return "malformed_json";
+        }
+        if (v.kind != cj::Value::Obj || v.keys.size() != 2 || !v.has("name") || !v.has("arguments") ||
+            v["name"].kind != cj::Value::Str || !finite(v))
+            return "malformed_json";
+        const auto tool = std::find_if(tools_.begin(), tools_.end(), [&](const Tool& t) { return t.name == v["name"].str; });
+        if (tool == tools_.end()) return "unknown_tool";
+        const cj::Value& args = v["arguments"];
+        if (args.kind != cj::Value::Obj) return "not_an_object";
+        const cj::Value& s = tool->schema;
+        if (s.has("required") && s["required"].kind == cj::Value::Arr)
+            for (const cj::Value& r : s["required"].arr)
+                if (r.kind == cj::Value::Str && !args.has(r.str)) return "missing_required";
+        const cj::Value* props = s.has("properties") && s["properties"].kind == cj::Value::Obj ? &s["properties"] : nullptr;
+        for (const auto& k : args.keys) {
+            if (!props || !props->has(k)) continue;
+            const cj::Value& p = (*props)[k];
+            bool ok = true;
+            if (p.has("type")) {
+                ok = type_ok(p["type"], args[k]);
+            } else {
+                // anyOf / oneOf whose branches all carry a type: at least one (anyOf) / exactly one (oneOf) must match;
+                // a branch without one ($ref, enum) leaves the property unchecked (the client validates its own input)
+                for (const char* comb : {"anyOf", "oneOf"}) {
+                    if (!p.has(comb) || p[comb].kind != cj::Value::Arr) continue;
+                    const auto& br = p[comb].arr;
+                    if (br.empty() || !std::all_of(br.begin(), br.end(), [](const cj::Value& x) { return x.has("type"); })) continue;
+                    const auto hits = std::count_if(br.begin(), br.end(), [&](const cj::Value& x) { return type_ok(x["type"], args[k]); });
+                    ok = std::string(comb) == "oneOf" ? hits == 1 : hits >= 1;
+                    if (!ok) break;
+                }
+            }
+            if (!ok) return "wrong_type";
+        }
+        u->name = v["name"].str;
+        u->input = dump(tmpl::from_json(args), true);
+        return "";
+    }
+};
+
+// a whole answer through the parser: its blocks (the non-streaming writer and the warm)
+inline std::vector<Block> blocks_of(Parser& p, const std::string& text, Finish f) {
+    std::vector<Block> blocks;
+    for (const Event& e : p.feed(text)) apply(blocks, e);
+    for (const Event& e : p.finish(f)) apply(blocks, e);
+    return blocks;
+}
+
+}  // namespace carthage::anthropic
