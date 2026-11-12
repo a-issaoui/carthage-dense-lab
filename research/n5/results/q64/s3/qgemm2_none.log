@@ -1,0 +1,26 @@
+POWER: tuned=m3-balanced EPP=performance (run: env CARTHAGE_LO_CACHE_MB=0 CARTHAGE_DRAFT_TAU=0.4 OMP_NUM_THREADS=10 CARTHAGE_ROPE_TABLE=/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.rope10240.bin OMP_WAIT_POLICY=ACTIVE CA)
+==WARNING== Note: Running with unmodified GPU clocks. If not controlled otherwise, profiling results may be inconsistent.
+==PROF== Connected to process 1981716 (/home/anarchy/Dev/nvidia/build/carthage-bpts)
+BPTS KV8V: family B, SMs 14, bps 1, PS 1, PL 3, MINPOS 1024
+BPTS knobs: {"kv": "kv8v", "family": "B", "dt1_pg": 0, "max_len": 4128, "slots": 1, "lo_mb": 0, "draft_graph": 1, "prebuild_graphs": 0, "graph_limit_mib": 0, "pf_overlap": 1, "v1": 1, "zero_copy": 1, "ger": 1, "stream_layers": 0, "draft_vocab_n": 0}
+READY
+carthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+==PROF== Profiling "qgemm2_kernel": 0%
+==WARNING== Backing up device memory in system memory. Kernel replay might be slow. Consider using "--replay-mode application" to avoid memory save-and-restore.
+....50%....100% - 10 passes
+==PROF== Profiling "qgemm2_kernel": 0%....50%....100% - 10 passes
+==PROF== Profiling "qgemm2_kernel": 0%....50%....100% - 10 passes
+{"t": [31.804223], "tok": [44643]}
+==PROF== Disconnected from process 1981716
+==PROF== Report: /home/anarchy/Dev/nvidia/research/n5/results/q64/s3/qgemm2_none.ncu-rep
+Traceback (most recent call last):
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap>", line 1176, in exec_module
+  File "<frozen site>", line 635, in <module>
+  File "<frozen site>", line 621, in main
+  File "<frozen site>", line 364, in addusersitepackages
+  File "<frozen site>", line 247, in addsitedir
+  File "<frozen site>", line 190, in addpackage
+LookupError: unknown encoding: utf-8-sig

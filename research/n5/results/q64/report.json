@@ -1,0 +1,540 @@
+{
+ "T": 4096,
+ "rows": [
+  {
+   "quantity": "7B TTFT kv8v at 4096",
+   "predicted": 12.285705149985821,
+   "measured": 12.1064,
+   "unit": "s",
+   "label": "calc",
+   "diff_pct": -1.5,
+   "miss_15pct": false,
+   "source": "plan 'Problem, with numbers' (13,496 tokens) scaled by T / T^2"
+  },
+  {
+   "quantity": "7B TTFT fp16 at 4096",
+   "predicted": 17.158357522516933,
+   "measured": 17.0632,
+   "unit": "s",
+   "label": "calc",
+   "diff_pct": -0.6,
+   "miss_15pct": false,
+   "source": "plan 'Problem, with numbers' (13,496 tokens) scaled by T / T^2"
+  },
+  {
+   "quantity": "7B kv8v qgemm2 GPU s",
+   "predicted": 8.106413752222881,
+   "measured": 7.7807,
+   "unit": "s",
+   "label": "calc",
+   "diff_pct": -4.0,
+   "miss_15pct": false,
+   "source": "plan 'Problem, with numbers' (13,496 tokens) scaled by T / T^2"
+  },
+  {
+   "quantity": "7B kv8v prefill_flash GPU s",
+   "predicted": 2.122228935030564,
+   "measured": 2.1381,
+   "unit": "s",
+   "label": "calc",
+   "diff_pct": 0.7,
+   "miss_15pct": false,
+   "source": "plan 'Problem, with numbers' (13,496 tokens) scaled by T / T^2"
+  },
+  {
+   "quantity": "7B kv8v rebuild_w4 GPU s",
+   "predicted": 1.7630188679245282,
+   "measured": 1.6932,
+   "unit": "s",
+   "label": "calc",
+   "diff_pct": -4.0,
+   "miss_15pct": false,
+   "source": "plan 'Problem, with numbers' (13,496 tokens) scaled by T / T^2"
+  },
+  {
+   "quantity": "7B fp16 PA1 (prefill_attention) GPU s",
+   "predicted": 7.003355485600861,
+   "measured": 7.0202,
+   "unit": "s",
+   "label": "calc",
+   "diff_pct": 0.2,
+   "miss_15pct": false,
+   "source": "plan F3: PA1 = 3.3 x PA2"
+  },
+  {
+   "quantity": "7B kv8v SM clock in qgemm2",
+   "predicted": 1605.0,
+   "measured": 1690.076537,
+   "unit": "MHz",
+   "label": "prior",
+   "diff_pct": 5.3,
+   "miss_15pct": false,
+   "source": "plan power section: 1,590-1,620 MHz under the 50 W SW power cap (nvidia-smi, queue 63)"
+  },
+  {
+   "quantity": "7B kv8v memory clock in qgemm2",
+   "predicted": 6001.0,
+   "measured": 6000.0,
+   "unit": "MHz",
+   "label": "prior",
+   "diff_pct": -0.0,
+   "miss_15pct": false,
+   "source": "plan: memory 6,001 MHz max"
+  },
+  {
+   "quantity": "7B kv8v power in qgemm2",
+   "predicted": 50.0,
+   "measured": 49.715,
+   "unit": "W",
+   "label": "prior",
+   "diff_pct": -0.6,
+   "miss_15pct": false,
+   "source": "plan: 49.6-51.4 W in GPU bursts (50 W cap)"
+  },
+  {
+   "quantity": "7B kv8v SM clock in prefill_flash",
+   "predicted": 1605.0,
+   "measured": 1687.325952,
+   "unit": "MHz",
+   "label": "prior",
+   "diff_pct": 5.1,
+   "miss_15pct": false,
+   "source": "plan power section: 1,590-1,620 MHz under the 50 W SW power cap (nvidia-smi, queue 63)"
+  },
+  {
+   "quantity": "7B kv8v memory clock in prefill_flash",
+   "predicted": 6001.0,
+   "measured": 6000.0,
+   "unit": "MHz",
+   "label": "prior",
+   "diff_pct": -0.0,
+   "miss_15pct": false,
+   "source": "plan: memory 6,001 MHz max"
+  },
+  {
+   "quantity": "7B kv8v power in prefill_flash",
+   "predicted": 50.0,
+   "measured": 49.78,
+   "unit": "W",
+   "label": "prior",
+   "diff_pct": -0.4,
+   "miss_15pct": false,
+   "source": "plan: 49.6-51.4 W in GPU bursts (50 W cap)"
+  },
+  {
+   "quantity": "7B kv8v SM clock in rebuild_w4",
+   "predicted": 1605.0,
+   "measured": 1690.111182,
+   "unit": "MHz",
+   "label": "prior",
+   "diff_pct": 5.3,
+   "miss_15pct": false,
+   "source": "plan power section: 1,590-1,620 MHz under the 50 W SW power cap (nvidia-smi, queue 63)"
+  },
+  {
+   "quantity": "7B kv8v memory clock in rebuild_w4",
+   "predicted": 6001.0,
+   "measured": 6000.0,
+   "unit": "MHz",
+   "label": "prior",
+   "diff_pct": -0.0,
+   "miss_15pct": false,
+   "source": "plan: memory 6,001 MHz max"
+  },
+  {
+   "quantity": "7B kv8v power in rebuild_w4",
+   "predicted": 50.0,
+   "measured": 49.815,
+   "unit": "W",
+   "label": "prior",
+   "diff_pct": -0.4,
+   "miss_15pct": false,
+   "source": "plan: 49.6-51.4 W in GPU bursts (50 W cap)"
+  },
+  {
+   "quantity": "dp4a ceiling at the qgemm2 clock",
+   "predicted": 11.509243697478992,
+   "measured": 12.114468617215998,
+   "unit": "TOPS",
+   "label": "calc",
+   "diff_pct": 5.3,
+   "miss_15pct": false,
+   "source": "plan: ~11.5 TOPS under the cap"
+  },
+  {
+   "quantity": "fp32 ceiling at the prefill_flash clock",
+   "predicted": 2.877310924369748,
+   "measured": 3.023688105984,
+   "unit": "TFLOP/s",
+   "label": "calc",
+   "diff_pct": 5.1,
+   "miss_15pct": false,
+   "source": "plan: ~2.9 TFLOP/s"
+  },
+  {
+   "quantity": "qgemm2 rate",
+   "predicted": 6.6,
+   "measured": 6.870225425220866,
+   "unit": "TOPS",
+   "label": "calc",
+   "diff_pct": 4.1,
+   "miss_15pct": false,
+   "source": "plan: 52% of 12.8 TOPS nominal"
+  },
+  {
+   "quantity": "prefill_flash (PA2) rate",
+   "predicted": 1.59,
+   "measured": 1.574881605193396,
+   "unit": "TFLOP/s",
+   "label": "calc",
+   "diff_pct": -1.0,
+   "miss_15pct": false,
+   "source": "plan: 50% of 3.2 TFLOP/s"
+  },
+  {
+   "quantity": "rebuild_w4 bandwidth (nsys)",
+   "predicted": 59.0,
+   "measured": 61.66112400661469,
+   "unit": "GB/s",
+   "label": "calc",
+   "diff_pct": 4.5,
+   "miss_15pct": false,
+   "source": "plan F1: 59 GB/s in q63's nsys"
+  },
+  {
+   "quantity": "1.5B dense TTFT at 4096",
+   "predicted": 2.533846529370017,
+   "measured": 2.6627753,
+   "unit": "s",
+   "label": "calc",
+   "diff_pct": 5.1,
+   "miss_15pct": false,
+   "source": "matmuls at the 7B's 6.6 TOPS + PA2 at 1.59 TFLOP/s, the 1.5B's header"
+  },
+  {
+   "quantity": "1.5B dense TTFT at 13500",
+   "predicted": 15.21927268116638,
+   "measured": 15.3016791,
+   "unit": "s",
+   "label": "calc",
+   "diff_pct": 0.5,
+   "miss_15pct": false,
+   "source": "matmuls at the 7B's 6.6 TOPS + PA2 at 1.59 TFLOP/s, the 1.5B's header"
+  },
+  {
+   "quantity": "ncu qgemm2 gate (none) duration",
+   "predicted": 5.227427301052631,
+   "measured": 4.765792,
+   "unit": "ms",
+   "label": "calc",
+   "diff_pct": -8.8,
+   "miss_15pct": false,
+   "source": "plan class rate (gate/up 6.65, q+o+down 6.73 TOPS) x the header shape"
+  },
+  {
+   "quantity": "ncu qgemm2 gate (locked) duration",
+   "predicted": 5.227427301052631,
+   "measured": 5.619647999999999,
+   "unit": "ms",
+   "label": "calc",
+   "diff_pct": 7.5,
+   "miss_15pct": false,
+   "source": "plan class rate (gate/up 6.65, q+o+down 6.73 TOPS) x the header shape"
+  },
+  {
+   "quantity": "ncu qgemm2 down (none) duration",
+   "predicted": 5.165288492124814,
+   "measured": 4.703168,
+   "unit": "ms",
+   "label": "calc",
+   "diff_pct": -8.9,
+   "miss_15pct": false,
+   "source": "plan class rate (gate/up 6.65, q+o+down 6.73 TOPS) x the header shape"
+  },
+  {
+   "quantity": "ncu qgemm2 down (locked) duration",
+   "predicted": 5.165288492124814,
+   "measured": 5.599296000000001,
+   "unit": "ms",
+   "label": "calc",
+   "diff_pct": 8.4,
+   "miss_15pct": false,
+   "source": "plan class rate (gate/up 6.65, q+o+down 6.73 TOPS) x the header shape"
+  },
+  {
+   "quantity": "ncu qgemm2 launch 0 gate (none) vs its nsys duration",
+   "predicted": 5075.332,
+   "measured": 4765.792,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": -6.1,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu qgemm2 launch 1 up (none) vs its nsys duration",
+   "predicted": 5060.132,
+   "measured": 4777.728,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": -5.6,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu qgemm2 launch 2 down (none) vs its nsys duration",
+   "predicted": 4993.06,
+   "measured": 4703.168,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": -5.8,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu qgemm2 launch 0 gate (locked) vs its nsys duration",
+   "predicted": 5075.332,
+   "measured": 5619.647999999999,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": 10.7,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu qgemm2 launch 1 up (locked) vs its nsys duration",
+   "predicted": 5060.132,
+   "measured": 5615.04,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": 11.0,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu qgemm2 launch 2 down (locked) vs its nsys duration",
+   "predicted": 4993.06,
+   "measured": 5599.296,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": 12.1,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu rebuild_w4 gate (none) GB/s",
+   "predicted": 145.5,
+   "measured": 65.1256330765217,
+   "unit": "GB/s",
+   "label": "estimate",
+   "diff_pct": -55.2,
+   "miss_15pct": true,
+   "source": "x5's ncu 143-148 GB/s (locked); none: the same if F1 is DMA contention, not the clock (1 B per weight)"
+  },
+  {
+   "quantity": "ncu rebuild_w4 down (none) GB/s",
+   "predicted": 145.5,
+   "measured": 65.13163064833006,
+   "unit": "GB/s",
+   "label": "estimate",
+   "diff_pct": -55.2,
+   "miss_15pct": true,
+   "source": "x5's ncu 143-148 GB/s (locked); none: the same if F1 is DMA contention, not the clock (1 B per weight)"
+  },
+  {
+   "quantity": "ncu rebuild_w4 gate (locked) GB/s",
+   "predicted": 145.5,
+   "measured": 55.597924637073525,
+   "unit": "GB/s",
+   "label": "prior",
+   "diff_pct": -61.8,
+   "miss_15pct": true,
+   "source": "x5's ncu 143-148 GB/s (locked); none: the same if F1 is DMA contention, not the clock (1 B per weight)"
+  },
+  {
+   "quantity": "ncu rebuild_w4 down (locked) GB/s",
+   "predicted": 145.5,
+   "measured": 55.546980129329526,
+   "unit": "GB/s",
+   "label": "prior",
+   "diff_pct": -61.8,
+   "miss_15pct": true,
+   "source": "x5's ncu 143-148 GB/s (locked); none: the same if F1 is DMA contention, not the clock (1 B per weight)"
+  },
+  {
+   "quantity": "ncu rebuild launch 0 gate (none) vs its nsys duration",
+   "predicted": 1120.257,
+   "measured": 1042.5279999999998,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": -6.9,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu rebuild launch 1 up (none) vs its nsys duration",
+   "predicted": 1107.425,
+   "measured": 1042.24,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": -5.9,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu rebuild launch 2 down (none) vs its nsys duration",
+   "predicted": 1107.489,
+   "measured": 1042.432,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": -5.9,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu rebuild launch 0 gate (locked) vs its nsys duration",
+   "predicted": 1120.257,
+   "measured": 1221.1840000000002,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": 9.0,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu rebuild launch 1 up (locked) vs its nsys duration",
+   "predicted": 1107.425,
+   "measured": 1221.696,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": 10.3,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu rebuild launch 2 down (locked) vs its nsys duration",
+   "predicted": 1107.489,
+   "measured": 1222.304,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": 10.4,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu prefill_flash late chunk (none) duration",
+   "predicted": 9.160036789937108,
+   "measured": 8.529376000000001,
+   "unit": "ms",
+   "label": "calc",
+   "diff_pct": -6.9,
+   "miss_15pct": false,
+   "source": "the last chunk's causal FLOP at the plan's 1.59 TFLOP/s"
+  },
+  {
+   "quantity": "ncu prefill_flash late chunk (locked) duration",
+   "predicted": 9.160036789937108,
+   "measured": 9.971616,
+   "unit": "ms",
+   "label": "calc",
+   "diff_pct": 8.9,
+   "miss_15pct": false,
+   "source": "the last chunk's causal FLOP at the plan's 1.59 TFLOP/s"
+  },
+  {
+   "quantity": "ncu flash launch 0 L25 (none) vs its nsys duration",
+   "predicted": 9026.151,
+   "measured": 8533.887999999999,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": -5.5,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu flash launch 1 L26 (none) vs its nsys duration",
+   "predicted": 9096.263,
+   "measured": 8515.68,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": -6.4,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu flash launch 2 L27 (none) vs its nsys duration",
+   "predicted": 9106.727,
+   "measured": 8529.376,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": -6.3,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu flash launch 0 L25 (locked) vs its nsys duration",
+   "predicted": 9026.151,
+   "measured": 9975.072000000002,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": 10.5,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu flash launch 1 L26 (locked) vs its nsys duration",
+   "predicted": 9096.263,
+   "measured": 9965.312,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": 9.6,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "ncu flash launch 2 L27 (locked) vs its nsys duration",
+   "predicted": 9106.727,
+   "measured": 9971.616,
+   "unit": "us",
+   "label": "estimate",
+   "diff_pct": 9.5,
+   "miss_15pct": false,
+   "source": "the same launch in step 1's trace (capped clocks, PF-OV DMA alongside)"
+  },
+  {
+   "quantity": "OMP PASSIVE / ACTIVE TTFT",
+   "predicted": 1.0,
+   "measured": 0.99473357262041,
+   "unit": "x",
+   "label": "estimate",
+   "diff_pct": -0.5,
+   "miss_15pct": false,
+   "source": "plan lever 7: 0 to a few %"
+  },
+  {
+   "quantity": "persistence on / off TTFT",
+   "predicted": 1.0,
+   "measured": 1.0022136796366117,
+   "unit": "x",
+   "label": "estimate",
+   "diff_pct": 0.2,
+   "miss_15pct": false,
+   "source": "plan: a cold-start-only lever"
+  },
+  {
+   "quantity": "persistence on / off cold start to READY",
+   "predicted": null,
+   "measured": 1.0488661769402745,
+   "unit": "x",
+   "label": "estimate",
+   "diff_pct": null,
+   "miss_15pct": false,
+   "source": "plan: direction only (on <= off), no number"
+  }
+ ],
+ "calc_misses": [],
+ "unmeasured": [],
+ "ncu_without_nsys": [],
+ "input_problems": [],
+ "complete": true
+}
