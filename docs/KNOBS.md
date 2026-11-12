@@ -40,7 +40,7 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | `CARTHAGE_GEMV_PF` | `1` | G164 PF v2: the one-row NC 1 GEMV's prefetch depth (0 = the plain kernel; 1-3 steps of loads in flight ahead), taken only where the PF kernel runs the grid in no more waves than the plain kernel (A20; before it: kept the plain kernel's residency); byte-identical; default 1 (queue 42a: the 0.5B x0.984; deeper rings lose) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GER` | `1` | 7B PCIe-streamed layers with the CPU residual's exact arithmetic on the GPU (X5 GER: bit-identical to the default path); 0 = the full W4 GEMV (faster, different rounding) | `native/engine_bpts.cu` |
 | `CARTHAGE_KV1` | `1` | permuted KV-cache row layout (one vector load per lane) | `native/engine.h` |
-| `CARTHAGE_LONG_MIN_POS` | `auto` | G168: the position from which one-row decode runs the long-context attention class (AS1 / DT1 long parts; DT1R rows switch at the same position). Unset or auto: measured per GPU and shape (engine_load.cu kLongMinPos: the 1.5B 1,515, the 3B 2,940 on the GTX 1650, queue 53; gated by queue 54), else 1,024. A value 1 .. 2^24 sets it (the crossover A/B). Reassociation (the part counts differ) | `native/engine.h` |
+| `CARTHAGE_LONG_MIN_POS` | `auto` | G168: the position from which one-row decode runs the long-context attention class (AS1 / DT1 long parts; DT1R rows switch at the same position). Unset or auto: measured per GPU and shape (engine_load.cu kLongMinPos: the 1.5B 1,515, the 3B 2,940 on the GTX 1650, queue 53; gated by queue 54), else 1,024. A value 1 .. 2^24 sets it (the crossover A/B). Reassociation (the part counts differ) | `native/dt1_parts.h` |
 | `CARTHAGE_NQ1` | `1` | register add + RMSNorm + quantize kernel | `native/engine.h` |
 | `CARTHAGE_NQ_ILV` | `1` | NQ1 with interleaved chunk quantizations | `native/engine.h` |
 | `CARTHAGE_O18B` | `1` | 7B verify: multi-row attention sharing each K / V load (O18b, byte-identical; =0 off) | `native/engine_bpts.cu` |
@@ -55,6 +55,14 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | `CARTHAGE_TRI1_NC1` | `1` | G165: the fused q / k / v launch with q / k at NC 1 below 2 blocks per SM (the 0.5B); =0 restores the pre-G165 refusal for A/B | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_V1` | `1` | 7B verify: argmax on the device, only token ids back (V1; =0 copies the logits, A/B) | `native/engine_bpts.h` |
 | `CARTHAGE_ZERO_COPY` | `1` | 7B: the combine reads the CPU residual from pinned host memory (=0 copies it, A/B) | `native/engine_bpts.cu` |
+
+## candidate
+
+opt-in path awaiting its quality or performance gate
+
+| Variable | Default | Meaning | Read in |
+| --- | --- | --- | --- |
+| `CARTHAGE_BPTS_KV` | `fp16` | N5 G208 stage 1: the 7B's KV cache format, parsed once at init. fp16 (default) = the per-layer fp16 cache, byte-identical to the pre-G208 engine; kv8v = fp16 K + int8 V (per 32 stored elements fp16 scales) in three slabs, KV1 order (tier precision). Any other value is refused before the CUDA context; in kv8v every knob that could select a non-KV8V reader (CARTHAGE_DRAFT_ATTN=old, CARTHAGE_O18B=1, a head shape without a KV8V draft kernel) is refused | `native/engine_bpts.cu` |
 
 ## research
 
@@ -73,7 +81,7 @@ opt-in research path kept for reproduction; not byte-identical or not a measured
 | `CARTHAGE_O19` | `0` | split long-context decode attention (G >= 4, pos >= 1024); not byte-identical | `native/engine.h` |
 | `CARTHAGE_O20` | `0` | MLA long-context decode attention; not byte-identical | `native/engine.h` |
 | `CARTHAGE_PIPELINE` | `0` | 7B draft steps run during each verification (pipelined drafting; 0 = off, the default since X5) | `native/engine_bpts.cu` |
-| `CARTHAGE_PREBUILD_GRAPHS` | `0` | 7B engine: 1 = build every draft CUDA graph (per slot, per batch size) at load, so no device memory is allocated after start; under carthage-server --plan it comes from the plan (serve_plan.py --prebuild-graphs counts the graphs; a contradicting value is refused) | `native/capi_bpts.cpp`, `native/server_main.cpp` |
+| `CARTHAGE_PREBUILD_GRAPHS` | `0` | 7B engine: 1 = build every draft CUDA graph (per slot, per batch size) at load, so no device memory is allocated after start; under carthage-server --plan it comes from the plan (serve_plan.py --prebuild-graphs counts the graphs; a contradicting value is refused) | `native/capi_bpts.cpp`, `native/engine_bpts.cu`, `native/server_main.cpp` |
 | `CARTHAGE_STREAM_LAYERS` | `0` | 7B PCIe tier: stream this many non-cached layers' low planes into VRAM per verification | `native/bpts_main.cpp` |
 | `CARTHAGE_X5_VATT` | `0` | dense research/x5: verify attention over (KV head, stream, pairs) | `native/engine.h` |
 
@@ -101,6 +109,7 @@ deployment setting of the C ABI, CLI or wrapper
 | --- | --- | --- | --- |
 | `CARTHAGE_BATCH_K` | `3,1,1,0` | 7B batching handle (X5 P3): the rounds' draft depth K by active users 1, 2, 3, 4+ | `native/capi_bpts.cpp` |
 | `CARTHAGE_BATCH_PIECE` | `0` | 7B batching (X5 P3b): a joining prompt prefills this many rows between rounds (17..4096; 0 = all at once); set by carthage-server from a serve plan's batch_piece (the x5 measured presets), so a deployment setting (N5 G125) | `native/capi_bpts.cpp`, `native/server_main.cpp` |
+| `CARTHAGE_BPTS_CERT` | `` | N5 G208 (design round 5 #5 / round 6, FIXES G244): a JSON file {"certified": [{"max_len", "knobs"}]} of the knob vectors a capacity was certified with (the startup line 'BPTS knobs:'); init refuses a vector that takes more memory than every certified one (naming the keys) and applies the certified graph limit; set_stream_layers / set_graph_limit above it are refused | `native/engine_bpts.cu` |
 | `CARTHAGE_DENSE_LIB` | `build/libcarthage_dense.so` | library path override for runtime/native_dense.py (mutant tests) | `runtime/native_dense.py` |
 | `CARTHAGE_DENSE_PREFILL_CHUNK` | `512` | C ABI prefill chunk (16 = row-wise kernels only) | `native/capi_dense.cpp` |
 | `CARTHAGE_DRAFT_TAU` | `0` | 7B confidence-gated draft length (R7b): stop drafting below this probability; measured best 0.4 (TAU30 x1.048), but the server does not set it yet (N5 G117); exact | `native/engine_bpts.cu`, `native/server_main.cpp` |
@@ -136,13 +145,16 @@ test-only hook
 
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
+| `CARTHAGE_BPTS_ATTN` | `auto` | N5 G208 stage 1, KV8V only: the reader family. auto (= kv8 until the Q6 A/B records a per-GPU default) | kv8 = family B (decode_attention_kv8, kv8-rows for 2-4 rows of one slot) | dt1 = family A (one-row DT1 attention-only, DT1R; refused where DT1 is not capable). Any other value refused | `native/engine_bpts.cu` |
 | `CARTHAGE_GEMV_M8` | `rule` | N5 G202: force the 5-7-row W4 GEMV band's candidate (rule | clamp | nc4) on every eligible launch (tests, A/B) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GEMV_PF_FORCE` | `` | =1 runs the CARTHAGE_GEMV_PF depth on every eligible one-row GEMV, skipping the residency rule (the reference test and the sanitizers exercise PF whatever the occupancy query says) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_HWTUNE_EXE` | `` | hwtune test executable override | `native/hwtune.h` |
 | `CARTHAGE_KTUNE_FORCE_KS` | `` | 4 / 8 forces the one-row NC 1 GEMV k-slices on every eligible launch (bypassing the load-time choice), KS@bits:N:K:group[,...] on those shapes only (tests); every KS gives the same bytes (canonical virtual slices) | `kernels/carthage_qlinear.cu` |
+| `CARTHAGE_TEST_DMALLOC_FAIL` | `0` | N5 G208 I.7 fault injection: the n-th device allocation of the 7B engine's construction throws (0 = off) | `native/engine_bpts.cu` |
 | `CARTHAGE_TEST_HG1_THROW` | `` | inject an HG1 CPU-expert failure | `native/engine_moe.cu` |
 | `CARTHAGE_TEST_ISA_MISSING` | `` | force the CPU-ISA refusal path | `native/cpu_check.h` |
 | `CARTHAGE_TEST_LOAD_DELAY_MS` | `` | carthage-server: sleep this many ms before the engine load (TEST ONLY: the model-file swap test) | `native/server_main.cpp` |
+| `CARTHAGE_TEST_NAN_LOGITS` | `` | N5 G208 / FIXES G236, G243: r[:i] puts a NaN at vocabulary index i (default 0) of the r-th logits row the 7B engine produces (prefill and verification rows from 0), on the device before any argmax; the quality modes must fail | `native/engine_bpts.cu` |
 | `CARTHAGE_TEST_REUSE64_UNVALIDATED` | `` | carthage-server: allow --reuse 64 without its validation record (the validation run itself) | `native/server_main.cpp` |
 
 ## cli

@@ -9,9 +9,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <functional>
+#include <map>
 #include <string>
 #include <stdexcept>
 #include <vector>
+
+#include "dt1_parts.h"
+#include "kv_layout.h"
 
 namespace carthage {
 
@@ -29,6 +33,17 @@ struct BLayer {
     const __half *in_norm = nullptr, *post_norm = nullptr;
     BLinear q, k, v, o, gate, up, down;
 };
+
+// N5 G208 F.2 point 2 / H.2 Q2 (carthage-bpts kvprobe): the GPU facts the KV8V family choice depends on (after
+// cudaSetDevice). bps: resident decode_tiled_quant_kernel<G, false, true, false> blocks per SM (0 = no DT1 kernel)
+struct Kv8vProbe {
+    int sms = 0, bps = 0;
+    Dt1Parts parts{1, 1, 1024};
+    bool dt1_capable = false;  // family A: head_dim 128, G in {1, 2, 4, 6, 7, 8}, bps > 0
+    bool kv8_capable = false;  // family B: kv8v_draft_shape
+};
+bool kv8v_draft_shape(int D, int G);
+Kv8vProbe kv8v_probe(int NH, int KVH, int D, int minpos_override);
 
 struct BptsStats {
     long drafted = 0, accepted = 0, passes = 0, emitted = 0, chain_hits = 0;  // chain_hits: passes drafted in advance
@@ -100,7 +115,8 @@ class BptsEngine {
                                                      int K, MultiStats* st = nullptr);
     void select_slot(int u);  // the single-sequence API (prefill / verify / generate / stream) acts on slot u
     void prebuild_draft_graphs();  // X5: every draft graph now (per slot, per batch size), not on first use
-    void set_graph_limit(double mib) { graph_limit_mib_ = mib; }  // X5: the server's VRAM cap for optional graph memory
+    // X5: the server's VRAM cap for optional graph memory (0 = no limit); N5 G208: above a certified cap's limit refused
+    void set_graph_limit(double mib);
     // X5 P3 continuous batching: a request joins a slot (prefill of prompt[keep:] on the slot's kept rows; returns its
     // first greedy token), then takes part in rounds: each round drafts per user (an exact copy draft when its context
     // repeats, else batched plane drafts, at most K), one verification pass carries every user's rows, each user
@@ -127,6 +143,26 @@ class BptsEngine {
     std::vector<int> eos;
     std::vector<float>* prefill_logits_out = nullptr;  // debug (AG1-PC): stream() copies its prefill logits here
 
+    // ---- N5 G208 stage 1: the KV cache format (research/n5/plans/2026-11-11_g208_stage1_design.md) ----
+    // CARTHAGE_BPTS_KV = fp16 (default: per-layer fp16 caches, the pre-G208 engine byte for byte) | kv8v (fp16 K + int8
+    // V in three slabs, native/kv_layout.h); CARTHAGE_BPTS_ATTN = auto | dt1 (family A) | kv8 (family B), KV8V only
+    bool kv8v() const { return kv8v_; }
+    char kv_family() const { return family_; }       // 'A' / 'B' in KV8V, 0 in fp16
+    const std::string& knobs_json() const { return knobs_json_; }  // the memory-affecting knob vector (BPTS knobs:)
+    // specplain (G236 / G243): every logits row the engine produces is checked finite on the host (full readback)
+    bool check_finite_logits = false;
+    // test driver hooks (carthage-bpts kvtest, FIXES G242): no effect unless called
+    uint64_t state_digest();                         // FNV-1a of len_ and every cache byte (KV + draft ring), all slots
+    void poison_stale();                             // the selected slot's rows past len_: V codes +-127, scales / K 1e4
+    struct KvRow { std::vector<uint8_t> k, v8, vs, k_pre, v_pre; };  // one (pos, head) row; *_pre: captured pre-RoPE
+    std::vector<std::vector<KvRow>> kvdump(int layer, int slot, const std::vector<int>& pos);  // [pos][head]
+    void capture_pre_rope(bool on);                  // keep every written row's pre-RoPE K / V on the host (kvdump)
+    std::map<int, uint64_t> row_digests;             // position -> FNV-1a of its logits row (when record_rows is set)
+    bool record_rows = false;
+    void run_chain(int32_t tok, int pos, int split, int n);  // start_chain + finish_chain (the E.2 admission check)
+    struct TestChainReq { int slot; int32_t tok; int pos, split; };
+    void run_chains(const std::vector<TestChainReq>& reqs, int n);
+
   private:
     int H_ = 0, NH_ = 0, KVH_ = 0, D_ = 0, I_ = 0, L_ = 0, V_ = 0, max_len_;
     float eps_ = 1e-6f;
@@ -139,7 +175,42 @@ class BptsEngine {
     const __half *head_s_ = nullptr, *head_o_ = nullptr, *final_norm_ = nullptr, *rope_cos_ = nullptr,
                  *rope_sin_ = nullptr;
     const __half* embed_ = nullptr;    // host [V, H]
+    // the main KV cache. fp16: kc_ / vc_ per-layer allocations (owned through dev_allocs_). KV8V: kc_ / vc8_ / vs_ are
+    // NON-OWNING per-layer views into the three slabs kslab_ / vslab_ / sslab_ (each one dmalloc, freed through
+    // dev_allocs_; release() clears the views and nulls the slabs)
     std::vector<__half*> kc_, vc_;
+    std::vector<int8_t*> vc8_;
+    std::vector<__half*> vs_;
+    void *kslab_ = nullptr, *vslab_ = nullptr, *sslab_ = nullptr;
+    KvLayout lay_;
+    bool kv8v_ = false;
+    char family_ = 0;
+    Dt1Parts dt1p_{1, 1, 1024};  // family A: the shared DT1 part rule (native/dt1_parts.h)
+    float* dt1scr_ = nullptr;    // family A: DT1R_MAX_ROWS x dt1_scratch_floats(NH, PG) floats, LAST in init
+    int* dt1cnt_ = nullptr;      // family A: DT1R_MAX_ROWS x KVH self-resetting tickets
+    std::string knobs_json_;
+    // the memory-affecting knob vector (code-derived: every getenv / init parameter that changes a device or pinned
+    // allocation; tools/knob_registry.json bpts_memory names each knob's key). dir: +1 = a larger value takes more memory,
+    // -1 = a smaller one does, 0 = the ordered strings (kv: kv8v < fp16; family: B < A)
+    struct Knob { std::string key, str; double num; int dir; };
+    std::vector<Knob> knobs_;
+    void build_knobs(int dt1_pg, double lo_mb);
+    void cert_check(bool have_pg);  // CARTHAGE_BPTS_CERT (design round 5 #5 / round 6, FIXES G244)
+    int minpos_ovr_ = 0;            // CARTHAGE_LONG_MIN_POS (native/dt1_parts.h's parser)
+    bool cert_ = false;          // CARTHAGE_BPTS_CERT bound this engine to a certified vector
+    double cert_graph_mib_ = 0;  // its graph limit (0 = none)
+    int cert_stream_ = 0;        // its stream layers
+    int dmalloc_n_ = 0, dmalloc_fail_ = 0;  // CARTHAGE_TEST_DMALLOC_FAIL=n: the n-th dmalloc throws (I.7)
+    long nan_row_ = -1, logits_rows_ = 0;   // CARTHAGE_TEST_NAN_LOGITS=r:i: a NaN at [r][i] of the r-th logits row
+    int nan_idx_ = 0;
+    void inject_nan(int rows);              // the hook, on st_ (rows = rows just written to logits_)
+    void check_rows(const __half* h, int rows, int base);  // check_finite_logits / record_rows on a host copy
+    void write_kv(int li, int S);           // the cache writer of S staged rows (fp16 rope_kv / KV8V rope_kv8)
+    std::vector<__half> pre_k_, pre_v_;     // capture_pre_rope: [slot][layer][pos][KVH][D]
+    bool capture_ = false;
+    void capture_rows(int li, int S);       // copy kp_ / vp_ of S staged rows (hrows_) into pre_k_ / pre_v_
+    void check_kv_format();                 // F.2 point 1 (before the CUDA context)
+    void attention_rows(int li, int S, bool prefill);  // the cache's attention for S staged rows (verify / prefill)
     float* dpart_ = nullptr;  // O18a: per (head, part) softmax partials of the draft attention; null = the old kernel
     // device activations (max 16 rows)
     __half *x_, *h_, *qp_, *kp_, *vp_, *q_, *att_, *g_, *u_, *m_, *y_, *logits_;
@@ -197,6 +268,7 @@ class BptsEngine {
     struct ChainReq { int slot; int32_t tok; int pos, split; };
     void forward_draft_rows(int M);
     void start_chains(const std::vector<ChainReq>& reqs, int n);  // n steps for every request, one batch
+    void check_ring_span(int64_t pos, int n, int64_t split) const;  // E.2 (both modes)
     std::vector<std::vector<int32_t>> finish_chains();
     int pipe_depth_ = 0;               // draft steps run during each verification (CARTHAGE_PIPELINE, 0 = off; X5)
     struct BatchUser { int32_t cur = 0; std::vector<int32_t> hist; };  // P3: the next input token; prompt + emitted

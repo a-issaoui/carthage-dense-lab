@@ -668,7 +668,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "!kv8_ && x5_vatt_ && kv1_ && launch_verify_attention_kv1(q_, kc_[li], vc_[li], slot_, pos_, x5_part_, att_, S, NH, KVH, max_len_, D, scale, window, cfg_.attn_softcap, st_)",
-   "launcher": "kernels/carthage_attention.cu:1155 launch_verify_attention_kv1",
+   "launcher": "kernels/carthage_attention.cu:1115 launch_verify_attention_kv1",
    "launcher_predicate": "M < 2 || M > 16 || window > 0 || H % KVH || !part; D not in {32, 64, 96, 128, 160, 192, 256}",
    "kernel": "verify_attention_kv1_part_kernel<EPL = D/32> grid (KVH, 8, chunks) + verify_attention_merge_kernel grid (H, M)",
    "knob": {
@@ -783,7 +783,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "!kv8_ && pa1_ && (kv1_ ? launch_prefill_attention_kv1 : launch_prefill_attention)(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D, scale, window, cfg_.attn_softcap, st_)",
-   "launcher": "kernels/carthage_attention.cu:659 launch_prefill_attention_kv1 / :482 launch_prefill_attention",
+   "launcher": "kernels/carthage_attention.cu:619 launch_prefill_attention_kv1 / :482 launch_prefill_attention",
    "launcher_predicate": "M <= 16 || window > 0; D not in {32, 64, 96, 128, 160, 192, 256}",
    "kernel": "prefill_attention_kv1_kernel<EPL> | prefill_attention_kernel<EPL>, grid (H, M), blocks with r0 % PA_ROWS (=8) exit at once",
    "knob": {
@@ -831,7 +831,7 @@
    "site": "native/engine_forward.cu",
    "priority": 4,
    "engine_predicate": "!kv8_ && o19_ && long_rows_ && kv1_ && launch_decode_attention_split_kv1(q_, kc_[li], vc_[li], slot_, pos_, o19_part_, att_, S, NH, KVH, max_len_, D, scale, window, cfg_.attn_softcap, st_); long_rows_ = S == 1 && pos[0] >= long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides) (=1024) (engine_forward.cu:585)",
-   "launcher": "kernels/carthage_attention.cu:1041 launch_decode_attention_split_kv1",
+   "launcher": "kernels/carthage_attention.cu:1001 launch_decode_attention_split_kv1",
    "launcher_predicate": "M != 1 || window > 0 || softcap > 0.f || D != 128 || H % KVH || H / KVH < 4; switch (H / KVH) has cases 1, 2, 3, 4, 6, 7, 8 (1-3 unreachable after the G < 4 refusal; G = 5 refused)",
    "kernel": "o19_part_kernel<4, G> grid (KVH, ceil(Tmax / 64)) 128 threads + o19_merge_kernel grid H",
    "knob": {
@@ -903,7 +903,7 @@
    "site": "native/engine_forward.cu",
    "priority": 5,
    "engine_predicate": "!kv8_ && as1_ && long_rows_ && att_qfuse_ && kv1_ && S == 1 && L.o.k == NH * D && (oq_done = launch_decode_attention_as1_quant(q_, kc_[li], vc_[li], slot_, pos_, att_, qa_, qxs_, qasum_, S, NH, KVH, max_len_, D, scale, window, cfg_.attn_softcap, cfg_.hadamard, AS1_PARTS, as1_scr_, as1_cnt_, st_)); long_rows_ = S == 1 && pos[0] >= long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides) (=1024)",
-   "launcher": "kernels/carthage_attention.cu:853 launch_decode_attention_as1_quant",
+   "launcher": "kernels/carthage_attention.cu:813 launch_decode_attention_as1_quant",
    "launcher_predicate": "M != 1 || D != 128 || window > 0 || softcap > 0.f || !scr || !cnt; parts not in {2, 4}",
    "kernel": "decode_attention_as1_quant_kernel<P = AS1_PARTS (=2), ROT = cfg_.hadamard>, grid H * 2, 128 threads (one block per (query head, part))",
    "knob": {
@@ -979,7 +979,7 @@
    "site": "native/engine_forward.cu",
    "priority": 6,
    "engine_predicate": "!kv8_ && att_qfuse_ && kv1_ && S == 1 && L.o.k == NH * D && (oq_done = launch_decode_attention_kv1_quant(...))",
-   "launcher": "kernels/carthage_attention.cu:718 launch_decode_attention_kv1_quant",
+   "launcher": "kernels/carthage_attention.cu:678 launch_decode_attention_kv1_quant",
    "launcher_predicate": "M != 1 || D != 128",
    "kernel": "decode_attention_kv1_quant_kernel<4, 4, ROT = cfg_.hadamard>, grid (H, 1), 256 threads",
    "knob": {
@@ -1038,7 +1038,7 @@
    "site": "native/engine_forward.cu",
    "priority": 7,
    "engine_predicate": "!kv8_ && everything above refused: kv1_ ? launch_decode_attention_kv1 : launch_decode_attention_ext; refusal -> throw \"unsupported head_dim\" (engine_forward.cu:353)",
-   "launcher": "kernels/carthage_attention.cu:672 launch_decode_attention_kv1 / :495 launch_decode_attention_ext",
+   "launcher": "kernels/carthage_attention.cu:632 launch_decode_attention_kv1 / :495 launch_decode_attention_ext",
    "launcher_predicate": "D not in {32, 64, 96, 128, 160, 192, 256} (D = 224 refused although EPL = 7 would work)",
    "kernel": "decode_attention_kv1_kernel<EPL, U> (M == 1: U = EPL <= 4 ? 4 : 2; M > 1: U = 1), grid (H, M), 256 threads",
    "knob": {
@@ -1080,7 +1080,7 @@
    "site": "native/engine_forward.cu",
    "priority": 8,
    "engine_predicate": "!kv1_ (CARTHAGE_KV1=0) and the chain above refused",
-   "launcher": "kernels/carthage_attention.cu:495 launch_decode_attention_ext",
+   "launcher": "kernels/carthage_attention.cu:406 launch_decode_attention_ext",
    "launcher_predicate": "D not in {32, 64, 96, 128, 160, 192, 256}",
    "kernel": "decode_attention_kernel<EPL, U>, grid (H, M)",
    "knob": {
@@ -1322,7 +1322,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "kv8_ && dt1_ && att_qfuse_ && S == 1 && L.o.k == NH * D && (oq_done = launch_decode_attention_dt1_quant(..., cfg_.hadamard, !kv8v_, true, long_rows_ ? dt1_parts_long_ : dt1_parts_short_, dt1_scr_, dt1_cnt_, st_))",
-   "launcher": "kernels/carthage_decode_tiled.cu:489 launch_decode_attention_dt1_quant",
+   "launcher": "kernels/carthage_decode_tiled.cu:493 launch_decode_attention_dt1_quant",
    "launcher_predicate": "M != 1 || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || P < 1 || KVH < 1 || H % KVH; (k8 && !ksc) || (v8 && !vsc) || (k8 && !v8); switch (H / KVH) instantiates G 1, 2, 4, 6, 7, 8 only",
    "kernel": "decode_tiled_quant_kernel<G, K8 = !kv8v_, V8 = true, ROT>, grid (KVH * GQ / GB' * P, 1) with GQ = H / KVH and GB' = GB, or GQ when GB = 0 (A14: GB query heads per block, byte-identical for every GB; the engine launches GB = dt1_gb_short_ below pos 1024, the whole group from it); P = dt1_parts_short_ = max(1, SMs / (2 KVH)) below pos 1024, dt1_parts_long_ = min(32, max(1, max(1, bps) * SMs / KVH)) from it (engine_load.cu:727-730) G197 (byte-identical): the merging block's variant is chosen at compile time by G, the query heads per block - G >= 4 puts the parts' weights / l in shared memory once per (head, part), G <= 2 merges per element (research/n5/results/g197/).",
    "knob": {
@@ -1385,7 +1385,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "kv8_ && att_qfuse_ && S == 1 && L.o.k == NH * D && (oq_done = launch_decode_attention_kv8_quant(..., cfg_.hadamard, !kv8v_, st_))",
-   "launcher": "kernels/carthage_attention.cu:913 launch_decode_attention_kv8_quant",
+   "launcher": "kernels/carthage_attention.cu:873 launch_decode_attention_kv8_quant",
    "launcher_predicate": "M != 1 || D != 128",
    "kernel": "decode_attention_kv8_quant_kernel<4, 4, ROT, K8 = !kv8v_>, grid (H, 1)",
    "knob": {
@@ -1442,7 +1442,7 @@
    "site": "native/engine_forward.cu",
    "priority": 4,
    "engine_predicate": "kv8_ && dt1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS (=16) && L.o.k == NH * D && launch_decode_attention_dt1_rows(..., !kv8v_, true, dt1_parts_short_, dt1_parts_long_, long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides), dt1_scr_, dt1_cnt_, st_)",
-   "launcher": "kernels/carthage_decode_tiled.cu:511 launch_decode_attention_dt1_rows",
+   "launcher": "kernels/carthage_decode_tiled.cu:517 launch_decode_attention_dt1_rows",
    "launcher_predicate": "M < 2 || M > DT1R_MAX_ROWS || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || PS < 1 || PL < 1 || KVH < 1 || H % KVH; (k8 && !ksc) || (v8 && !vsc) || (k8 && !v8); G not in {1, 2, 4, 6, 7, 8}",
    "kernel": "decode_tiled_quant_kernel<G, !kv8v_, true, ROT>, grid (KVH * max(PS, PL), M), a = nullptr (no fused quantiser) G197 (byte-identical): the merging block's variant is chosen at compile time by G, the query heads per block - G >= 4 puts the parts' weights / l in shared memory once per (head, part), G <= 2 merges per element (research/n5/results/g197/).",
    "knob": {
@@ -1512,7 +1512,7 @@
    "site": "native/engine_forward.cu",
    "priority": 5,
    "engine_predicate": "kv8_ && all above refused; refusal -> throw \"KV8: unsupported attention shape\" (engine_forward.cu:329)",
-   "launcher": "kernels/carthage_attention.cu:896 launch_decode_attention_kv8",
+   "launcher": "kernels/carthage_attention.cu:856 launch_decode_attention_kv8",
    "launcher_predicate": "D not in {64, 128}",
    "kernel": "decode_attention_kv8_kernel<EPL, U, K8 = !kv8v_>, grid (H, M)",
    "knob": {
@@ -1852,7 +1852,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "o18b_ && rows_one_slot_ && launch_decode_attention_rows(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, st_); else launch_decode_attention (engine_bpts.cu:630)",
-   "launcher": "kernels/carthage_attention.cu:639 launch_decode_attention_rows",
+   "launcher": "kernels/carthage_attention.cu:581 launch_decode_attention_rows",
    "launcher_predicate": "M < 1 || M > 4; D not in {64, 128}",
    "kernel": "decode_attention_rows_kernel<EPL, 4> (plain, non-KV1 layout), grid (H, M), blocks y > 0 exit",
    "knob": {
@@ -5596,7 +5596,7 @@
     "qwen2.5-1.5b": "band: DT1F auto (short class from kDt1fShort, long P 7)",
     "qwen2.5-3b": "band: DT1F auto (short class from kDt1fShort, long P 7)"
    },
-   "notes": "FP16 (N5 A13, research/n5/results/q12): bps = 1 at 12/2 and 16/2 -> P 3 / 7; P 7 (14 blocks, one per SM) was the fastest part count measured at every context 4k-32k, P 8 (a second partial wave) 1.4-1.6x slower.",
+   "notes": "FP16 (N5 A13, research/n5/results/q12): bps = 1 at 12/2 and 16/2 -> P 3 / 7; P 7 (14 blocks, one per SM) was the fastest part count measured at every context 4k-32k, P 8 (a second partial wave) 1.4-1.6x slower. N5 G208 (G231): the PS / PL formula is native/dt1_parts.h dt1_parts, shared with the 7B (byte-identical part counts).",
    "domain": "control",
    "anchors": [
     {
@@ -5605,7 +5605,7 @@
     },
     {
      "file": "native/engine_load.cu",
-     "text": "dt1_parts_short_ = std::max(1, sms / (2 * cfg_.kv_heads));"
+     "text": "const Dt1Parts dp = dt1_parts(sms, bps, cfg_.kv_heads, long_min_pos_);"
     }
    ]
   },
@@ -5962,7 +5962,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "K <= 0",
-   "launcher": "native/engine_bpts.cu:1790 BptsEngine::stream",
+   "launcher": "native/engine_bpts.cu:2164 BptsEngine::stream",
    "launcher_predicate": "n/a",
    "kernel": "verify({cur}) per token with full-logits readback (no V1 device argmax even when greedy, engine_bpts.cu:1680)",
    "knob": {
@@ -5998,7 +5998,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "K > 0 && temperature <= 0 -> speculate()",
-   "launcher": "native/engine_bpts.cu:1221 BptsEngine::speculate",
+   "launcher": "native/engine_bpts.cu:1595 BptsEngine::speculate",
    "launcher_predicate": "n/a",
    "kernel": "per pass: copy draft, else plane-draft chain; verify K + 1 rows",
    "knob": {
@@ -6034,7 +6034,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 3,
    "engine_predicate": "K > 0 && temperature > 0",
-   "launcher": "native/engine_bpts.cu:1790 BptsEngine::stream",
+   "launcher": "native/engine_bpts.cu:2164 BptsEngine::stream",
    "launcher_predicate": "n/a",
    "kernel": "k single-step chains (start_chain(.., 1), engine_bpts.cu:1706) each with a full draft-logits D2H, then verify(rows) with full logits",
    "knob": {
@@ -6069,7 +6069,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "copy_k_ > 0 && !have; lim = min(copy_cur, max_new - emitted, max_len - len - 2) > 0; copy_draft finds an earlier repeat of the suffix (>= copy_min_ = 2 tokens, <= 32) (engine_bpts.cu:1106-1110, 1057-1066)",
-   "launcher": "native/engine_bpts.cu:1193 copy_draft",
+   "launcher": "native/engine_bpts.cu:1567 copy_draft",
    "launcher_predicate": "empty draft -> plane draft",
    "kernel": "verify_argmax([cur] + <= copy_k_ copied tokens)",
    "knob": {
@@ -6112,7 +6112,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "draft_tau_ == 0 && !have -> start_chain(cur, base, base, k); have && props.size() < k -> extend (engine_bpts.cu:1154-1162)",
-   "launcher": "native/engine_bpts.cu:938 start_chain",
+   "launcher": "native/engine_bpts.cu:1282 start_chain",
    "launcher_predicate": "throws n < 1 || n > CHAIN (32) or overflow (engine_bpts.cu:806-807)",
    "kernel": "k steps of forward_draft (graph or direct) on dst_",
    "knob": {
@@ -6147,7 +6147,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "draft_tau_ > 0 (engine_bpts.cu:1146)",
-   "launcher": "native/engine_bpts.cu:969 draft_gated",
+   "launcher": "native/engine_bpts.cu:1314 draft_gated",
    "launcher_predicate": "n/a",
    "kernel": "single-step chains, stop after a draft with top-1 p < tau",
    "knob": {
@@ -6229,7 +6229,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "depth = min(pipe_depth_, k + 1) > 0 && props.size() == k && base + k + depth < max_len_ (engine_bpts.cu:1166-1168)",
-   "launcher": "native/engine_bpts.cu:938 start_chain",
+   "launcher": "native/engine_bpts.cu:1282 start_chain",
    "launcher_predicate": "n/a",
    "kernel": "draft-ahead chain during verification",
    "knob": {
@@ -6268,7 +6268,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "v1_ (CARTHAGE_V1 not starting with '0', engine_bpts.h:148) in speculate(); not used by batch_round, generate_multi or stream()'s K <= 0 / sampled paths",
-   "launcher": "native/engine_bpts.cu:1056 verify_argmax",
+   "launcher": "native/engine_bpts.cu:1430 verify_argmax",
    "launcher_predicate": "throws S outside 1..16 (MAXR) or overflow (engine_bpts.cu:922)",
    "kernel": "launch_argmax on device, S ids back (vs verify(): S x V fp16 D2H)",
    "knob": {
@@ -6480,8 +6480,8 @@
    ],
    "site": "native/engine_bpts.cu",
    "priority": 1,
-   "engine_predicate": "o18b_ && rows_one_slot_ (stage_rows sets true; batch rounds set act.size() == 1, engine_bpts.cu:1366, 1544)",
-   "launcher": "kernels/carthage_attention.cu:639 launch_decode_attention_rows",
+   "engine_predicate": "fp16 cache only (CARTHAGE_BPTS_KV unset / fp16; KV8V: bpts.kv8v.*): o18b_ && rows_one_slot_ (stage_rows sets true; batch rounds set act.size() == 1, engine_bpts.cu:1366, 1544)",
+   "launcher": "kernels/carthage_attention.cu:581 launch_decode_attention_rows",
    "launcher_predicate": "M < 1 || M > 4 -> false; D not 64 / 128 -> false (carthage_attention.cu:642-648); slot[r] == slot[0] and window 0 are caller-guaranteed (carthage_attention.cu:512)",
    "kernel": "decode_attention_rows_kernel<4, 4> grid (H, M): one block per head serves all rows",
    "knob": {
@@ -6524,8 +6524,8 @@
    ],
    "site": "native/engine_bpts.cu",
    "priority": 2,
-   "engine_predicate": "!rows (S > 4, several slots in one round, or O18b off)",
-   "launcher": "kernels/carthage_attention.cu:651 launch_decode_attention -> launch_decode_attention_ext",
+   "engine_predicate": "fp16 cache only (CARTHAGE_BPTS_KV unset / fp16; KV8V: bpts.kv8v.*): !rows (S > 4, several slots in one round, or O18b off)",
+   "launcher": "kernels/carthage_attention.cu:611 launch_decode_attention -> launch_decode_attention_ext",
    "launcher_predicate": "D outside the switch -> false -> throw (engine_bpts.cu:630-631)",
    "kernel": "decode_attention_kernel M > 1 path: one block per (head, row), every row re-reads the K / V prefix",
    "knob": {
@@ -6564,7 +6564,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "S = min(PREF - len_ % PREF, remaining), PREF = PREFILL_CHUNK = 256 (engine_bpts.h:67): chunks end on absolute multiples of 256 (CR1)",
-   "launcher": "native/engine_bpts.cu:1160 BptsEngine::prefill",
+   "launcher": "native/engine_bpts.cu:1532 BptsEngine::prefill",
    "launcher_predicate": "throws on empty / overflow (engine_bpts.cu:1025)",
    "kernel": "forward_prefill(S) per chunk; logits of the last row only",
    "knob": {
@@ -6603,7 +6603,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "per linear: !L.lo_gpu && pf_ov_ -> staged copy issued one linear ahead on pst_; else serial copy on st_ (or none when lo_gpu) (engine_bpts.cu:966-982)",
-   "launcher": "native/engine_bpts.cu:1100 w4_linear",
+   "launcher": "native/engine_bpts.cu:1476 w4_linear",
    "launcher_predicate": "throws on copy-order mismatch (engine_bpts.cu:968)",
    "kernel": "launch_rebuild_w4 -> launch_qlinear(4, M = S): GEMV if S <= 16 else qgemm2",
    "knob": {
@@ -6641,8 +6641,8 @@
    ],
    "site": "native/engine_bpts.cu",
    "priority": 1,
-   "engine_predicate": "always tried first; no PA2 call exists in the BPTS engine",
-   "launcher": "kernels/carthage_attention.cu:482 launch_prefill_attention",
+   "engine_predicate": "fp16 cache only (CARTHAGE_BPTS_KV unset / fp16; KV8V: bpts.kv8v.*): always tried first; no PA2 call exists in the BPTS engine",
+   "launcher": "kernels/carthage_attention.cu:393 launch_prefill_attention",
    "launcher_predicate": "M <= 16 || window > 0 -> false; D outside {32,64,96,128,160,192,256} -> false (carthage_attention.cu:485-491)",
    "kernel": "prefill_attention_kernel<4> grid (H, M) (PA1 row tiles, plain cache layout)",
    "knob": {
@@ -6684,8 +6684,8 @@
    ],
    "site": "native/engine_bpts.cu",
    "priority": 2,
-   "engine_predicate": "PA1 refused (S <= 16 tail chunk)",
-   "launcher": "kernels/carthage_attention.cu:651 launch_decode_attention",
+   "engine_predicate": "fp16 cache only (CARTHAGE_BPTS_KV unset / fp16; KV8V: bpts.kv8v.*): PA1 refused (S <= 16 tail chunk)",
+   "launcher": "kernels/carthage_attention.cu:611 launch_decode_attention",
    "launcher_predicate": "D unsupported -> throw (engine_bpts.cu:1005)",
    "kernel": "decode_attention_kernel M > 1 path",
    "knob": {
@@ -6728,7 +6728,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "!draft_graph_ && draft_graphs_on() && !prebuilt_ -> build (cooldown 256 chains after a failure); launch the graph when draft_graph_ (engine_bpts.cu:814-820)",
-   "launcher": "native/engine_bpts.cu:876 build_graph",
+   "launcher": "native/engine_bpts.cu:1220 build_graph",
    "launcher_predicate": "false when the server's VRAM cap would be exceeded (used + 4 MiB > limit, engine_bpts.cu:747-753) or instantiation hits cudaErrorMemoryAllocation (engine_bpts.cu:719-734), or the graph pushed the device past the cap (engine_bpts.cu:767-773)",
    "kernel": "captured forward_draft() (one 1-row draft step) per slot",
    "knob": {
@@ -6775,7 +6775,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "no graph kept (disabled, cap, OOM, cooldown, or prebuilt_ with a failed prebuild)",
-   "launcher": "native/engine_bpts.cu:794 forward_draft",
+   "launcher": "native/engine_bpts.cu:1130 forward_draft",
    "launcher_predicate": "n/a",
    "kernel": "forward_draft() launched kernel by kernel on dst_",
    "knob": {
@@ -6813,8 +6813,8 @@
    ],
    "site": "native/engine_bpts.cu",
    "priority": 1,
-   "engine_predicate": "dpart_ (allocated unless CARTHAGE_DRAFT_ATTN=old, engine_bpts.cu:363-364)",
-   "launcher": "native/bpts.cu:507 launch_draft_attention_gqa",
+   "engine_predicate": "fp16 cache only (CARTHAGE_BPTS_KV unset / fp16; KV8V: bpts.kv8v.*): dpart_ (allocated unless CARTHAGE_DRAFT_ATTN=old, engine_bpts.cu:363-364)",
+   "launcher": "native/bpts.cu:543 launch_draft_attention_gqa",
    "launcher_predicate": "returns false unless (D, G) in {(128,7),(128,4),(128,2),(128,1),(64,2),(64,4),(64,1),(64,7),(128,6),(128,8)} (bpts.cu:509-512)",
    "kernel": "draft_attention_gqa_part_kernel<128, 7> grid (KVH, ceil(Tmax / 256)) + draft_merge_kernel",
    "knob": {
@@ -6856,8 +6856,8 @@
    ],
    "site": "native/engine_bpts.cu",
    "priority": 2,
-   "engine_predicate": "!dok",
-   "launcher": "native/bpts.cu:496 launch_draft_attention",
+   "engine_predicate": "fp16 cache only (CARTHAGE_BPTS_KV unset / fp16; KV8V: bpts.kv8v.*): !dok",
+   "launcher": "native/bpts.cu:523 launch_draft_attention",
    "launcher_predicate": "D not 64 / 128 -> false -> throw (bpts.cu:496-499, engine_bpts.cu:688-689)",
    "kernel": "draft_attention_kernel<4> grid H (one block per query head)",
    "knob": {
@@ -6989,7 +6989,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "slots > 1 and >= 1 decoding user: K = kpol[min(users, kpol.size()) - 1], kpol = {3, 1, 1, 0} (capi_bpts.cpp:54, 300); rows > 16 -> shorten the longest k (engine_bpts.cu:1490-1496)",
-   "launcher": "native/engine_bpts.cu:1618 BptsEngine::batch_round",
+   "launcher": "native/engine_bpts.cu:1992 BptsEngine::batch_round",
    "launcher_predicate": "throws on bad user / > 16 users (engine_bpts.cu:1482, 1493)",
    "kernel": "copy drafts where a.k > 0, batched or per-user plane chains, one forward_verify(R) over all users' rows, FULL fp16 logits readback + host argmax_row (engine_bpts.cu:1548-1552)",
    "knob": {
@@ -7033,7 +7033,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "batched = batch_draft_ && !req.empty() && every c.pos + n <= max_len_ (engine_bpts.cu:1513-1514)",
-   "launcher": "native/engine_bpts.cu:1020 start_chains",
+   "launcher": "native/engine_bpts.cu:1369 start_chains",
    "launcher_predicate": "throws M outside 1..16, n outside 1..32, overflow (engine_bpts.cu:886-889)",
    "kernel": "forward_draft_rows(M) per step (graph bgraph_[M] when built, engine_bpts.cu:899-905)",
    "knob": {
@@ -7081,8 +7081,8 @@
    ],
    "site": "native/engine_bpts.cu",
    "priority": 1,
-   "engine_predicate": "always in forward_draft_rows",
-   "launcher": "native/bpts.cu:661 launch_draft_attention_rows",
+   "engine_predicate": "fp16 cache only (CARTHAGE_BPTS_KV unset / fp16; KV8V: bpts.kv8v.*): always in forward_draft_rows",
+   "launcher": "native/bpts.cu:729 launch_draft_attention_rows",
    "launcher_predicate": "D not 64 / 128 -> false -> throw",
    "kernel": "draft_attention_rows_kernel<4> grid (H, M): the pre-O18a per-head kernel, no GQA split variant",
    "knob": {
@@ -7126,7 +7126,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "b.piece > 0 (CARTHAGE_BATCH_PIECE 17..4096): a joining prompt prefills <= piece rows per round inside its absolute 256-row chunk, never leaving a <= 16-row remnant (engine_bpts.cu:1451-1456); all at once when nobody decodes (capi_bpts.cpp:204-205)",
-   "launcher": "native/engine_bpts.cu:1594 batch_join_piece",
+   "launcher": "native/engine_bpts.cu:1968 batch_join_piece",
    "launcher_predicate": "throws on bad state or a <= 16-row piece that is not a whole chunk (engine_bpts.cu:1451, 1455-1456)",
    "kernel": "prefill() of the piece",
    "knob": {
@@ -7205,7 +7205,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "CARTHAGE_PREBUILD_GRAPHS starting with '1' (or set by the serve plan, server_main.cpp:1759-1765)",
-   "launcher": "native/engine_bpts.cu:924 prebuild_draft_graphs",
+   "launcher": "native/engine_bpts.cu:1268 prebuild_draft_graphs",
    "launcher_predicate": "no-op when draft graphs off",
    "kernel": "every slot's 1-row draft graph and bgraph_[1..slots] at load; prebuilt_ = true disables lazy builds",
    "knob": {
@@ -7403,7 +7403,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft (one-row draft chain)",
-   "launcher": "native/bpts.cu:488 launch_embed_host",
+   "launcher": "native/bpts.cu:514 launch_embed_host",
    "launcher_predicate": "none (always launches)",
    "kernel": "embed_host_kernel",
    "knob": {
@@ -7441,8 +7441,8 @@
    ],
    "site": "native/engine_bpts.cu",
    "priority": 1,
-   "engine_predicate": "forward_draft",
-   "launcher": "native/bpts.cu:491 launch_rope_kv_ring",
+   "engine_predicate": "forward_draft; perm = kv8v_ (false in the fp16 cache: the natural ring, unchanged)",
+   "launcher": "native/bpts.cu:517 launch_rope_kv_ring",
    "launcher_predicate": "none (always launches)",
    "kernel": "rope_kv_ring_kernel",
    "knob": {
@@ -7464,7 +7464,7 @@
    "anchors": [
     {
      "file": "native/engine_bpts.cu",
-     "text": "launch_rope_kv_ring(dqp_, dkp_, dvp_, rope_cos_, rope_sin_, dpos_, dq_, kr_[li], vr_[li], NH_, KVH_, D_, RING, s);"
+     "text": "launch_rope_kv_ring(dqp_, dkp_, dvp_, rope_cos_, rope_sin_, dpos_, dq_, kr_[li], vr_[li], NH_, KVH_, D_, RING, s, kv8v_);"
     },
     {
      "file": "native/bpts.cu",
@@ -7481,7 +7481,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft, after the draft head argmax",
-   "launcher": "native/bpts.cu:517 launch_draft_advance",
+   "launcher": "native/bpts.cu:567 launch_draft_advance",
    "launcher_predicate": "none (always launches)",
    "kernel": "draft_advance_kernel",
    "knob": {
@@ -7521,7 +7521,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft_rows (batched drafts)",
-   "launcher": "native/bpts.cu:653 launch_embed_host_rows",
+   "launcher": "native/bpts.cu:720 launch_embed_host_rows",
    "launcher_predicate": "none (always launches)",
    "kernel": "embed_host_rows_kernel",
    "knob": {
@@ -7560,8 +7560,8 @@
    ],
    "site": "native/engine_bpts.cu",
    "priority": 1,
-   "engine_predicate": "forward_draft_rows",
-   "launcher": "native/bpts.cu:656 launch_rope_kv_ring_rows",
+   "engine_predicate": "forward_draft_rows; perm = kv8v_ (false in the fp16 cache: the natural ring, unchanged)",
+   "launcher": "native/bpts.cu:723 launch_rope_kv_ring_rows",
    "launcher_predicate": "none (always launches)",
    "kernel": "rope_kv_ring_rows_kernel",
    "knob": {
@@ -7601,7 +7601,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft_rows",
-   "launcher": "native/bpts.cu:671 launch_draft_advance_rows",
+   "launcher": "native/bpts.cu:752 launch_draft_advance_rows",
    "launcher_predicate": "none (always launches)",
    "kernel": "draft_advance_rows_kernel",
    "knob": {
@@ -8869,6 +8869,331 @@
     {
      "file": "native/engine_bpts.cu",
      "text": "residual_gemv(lin[i]->lo, lin[i]->hs, lin[i]->n, K, S, tl_.data(), th_.data(), hxs_, hlo_[i]);"
+    }
+   ]
+  },
+  {
+   "id": "bpts.kv8v.prefill.writer",
+   "op": "bpts",
+   "phases": [
+    "prefill",
+    "verify"
+   ],
+   "site": "native/engine_bpts.cu (write_kv)",
+   "priority": 1,
+   "engine_predicate": "kv8v_: every prefill chunk and verify pass writes its rows with launch_rope_kv8 (qn = kn = nullptr, k8 = false)",
+   "launcher": "kernels/carthage_kv8.cu launch_rope_kv8",
+   "launcher_predicate": "D 64 / 128",
+   "kernel": "rope_kv8_kernel<false> (fp16 K KV1 row + int8 V codes / fp16 scales per 32 stored elements)",
+   "knob": {
+    "env": "CARTHAGE_BPTS_KV",
+    "default": "fp16"
+   },
+   "fallback": null,
+   "numerics": "precision",
+   "numerics_vs": "rope_kv (the fp16 cache writer; q and the pre-quantisation K / V are bit-identical)",
+   "numerics_evidence": "native/test_bpts_kv8v_ref write (T-W): byte-identical to the host RoPE + quantiser oracle, 0 stray bytes [measured 2026-11-11]",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken",
+    "qwen2.5-7b-bpts": "not_taken"
+   },
+   "notes": "N5 G208 stage 1 (research/n5/plans/2026-11-11_g208_stage1_design.md); KV8V is opt-in (CARTHAGE_BPTS_KV=kv8v, class candidate) until the stage-1 queue's gates pass, so not taken by the shipped 7B config. Predictions: research/n5/results/g208/engine_predictions.md.",
+   "domain": "kv",
+   "anchors": [
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "launch_rope_kv8(qp_, kp_, vp_, nullptr, nullptr, 0.f"
+    }
+   ]
+  },
+  {
+   "id": "bpts.kv8v.prefill.attention.pa2",
+   "op": "bpts",
+   "phases": [
+    "prefill"
+   ],
+   "site": "native/engine_bpts.cu (attention_rows)",
+   "priority": 1,
+   "engine_predicate": "kv8v_ && S > 16 (a prefill chunk, one slot, consecutive positions: stage_rows)",
+   "launcher": "kernels/carthage_prefill_flash.cu launch_prefill_attention_pa2_kv8",
+   "launcher_predicate": "M > 16, window 0, contiguous, G <= PA2_VEC, D 64 / 128",
+   "kernel": "prefill_flash_kernel<D, true, true, false>",
+   "knob": {
+    "env": "CARTHAGE_BPTS_KV",
+    "default": "fp16"
+   },
+   "fallback": null,
+   "numerics": "reassociation",
+   "numerics_vs": "decode_attention_kv8 (the per-position KV8 readers of the same cache)",
+   "numerics_evidence": "test_dt1_g208 ref: PA2_kv8 vs fp64 across 10,240 [measured, tests_first]",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken",
+    "qwen2.5-7b-bpts": "not_taken"
+   },
+   "notes": "N5 G208 stage 1 (research/n5/plans/2026-11-11_g208_stage1_design.md); KV8V is opt-in (CARTHAGE_BPTS_KV=kv8v, class candidate) until the stage-1 queue's gates pass, so not taken by the shipped 7B config. Predictions: research/n5/results/g208/engine_predictions.md.",
+   "domain": "attention",
+   "anchors": [
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "launch_prefill_attention_pa2_kv8("
+    }
+   ]
+  },
+  {
+   "id": "bpts.kv8v.verify.attention.kv8",
+   "op": "bpts",
+   "phases": [
+    "prefill",
+    "verify"
+   ],
+   "site": "native/engine_bpts.cu (attention_rows)",
+   "priority": 1,
+   "engine_predicate": "kv8v_ && family B && S <= 16 and not kv8-rows (S == 1, several slots, or 5-16 rows)",
+   "launcher": "kernels/carthage_attention.cu launch_decode_attention_kv8",
+   "launcher_predicate": "D 64 / 128; M == 1: U 4, else U 1",
+   "kernel": "decode_attention_kv8_kernel<EPL, U, false>",
+   "knob": {
+    "env": "CARTHAGE_BPTS_ATTN",
+    "default": "auto"
+   },
+   "fallback": null,
+   "numerics": "precision",
+   "numerics_vs": "decode_attention_kernel (the fp16 reader; the difference is the cache's V quantisation)",
+   "numerics_evidence": "native/test_kv8_ref; U 4 one-row == U 1 rows (test_kv8_rows_ref one-row checks, 0 / 864 [measured 2026-11-11])",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken",
+    "qwen2.5-7b-bpts": "not_taken"
+   },
+   "notes": "N5 G208 stage 1 (research/n5/plans/2026-11-11_g208_stage1_design.md); KV8V is opt-in (CARTHAGE_BPTS_KV=kv8v, class candidate) until the stage-1 queue's gates pass, so not taken by the shipped 7B config. Predictions: research/n5/results/g208/engine_predictions.md.",
+   "domain": "attention",
+   "anchors": [
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "launch_decode_attention_kv8(q_, kc_[li], vc8_[li]"
+    }
+   ]
+  },
+  {
+   "id": "bpts.kv8v.verify.attention.kv8_rows",
+   "op": "bpts",
+   "phases": [
+    "prefill",
+    "verify"
+   ],
+   "site": "native/engine_bpts.cu (attention_rows)",
+   "priority": 1,
+   "engine_predicate": "kv8v_ && family B && 2 <= S <= 4 && rows_one_slot_ (K3 verify, prefill tails of 2-4 rows)",
+   "launcher": "kernels/carthage_attention.cu launch_decode_attention_rows_kv8",
+   "launcher_predicate": "M 1-4, one slot, D 64 / 128",
+   "kernel": "decode_attention_rows_kernel<EPL, 4, true, false> (O18b with the KV8 row loader)",
+   "knob": {
+    "env": "CARTHAGE_BPTS_ATTN",
+    "default": "auto"
+   },
+   "fallback": null,
+   "numerics": "byte_identical",
+   "numerics_vs": "decode_attention_kv8 M > 1 (U 1)",
+   "numerics_evidence": "native/test_kv8_rows_ref: 0 / 864 rows differ (M 2-4, T to 13,696, D 64 / 128, 3 shapes) [measured 2026-11-11]",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken",
+    "qwen2.5-7b-bpts": "not_taken"
+   },
+   "notes": "N5 G208 stage 1 (research/n5/plans/2026-11-11_g208_stage1_design.md); KV8V is opt-in (CARTHAGE_BPTS_KV=kv8v, class candidate) until the stage-1 queue's gates pass, so not taken by the shipped 7B config. Predictions: research/n5/results/g208/engine_predictions.md.",
+   "domain": "attention",
+   "anchors": [
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "launch_decode_attention_rows_kv8("
+    }
+   ]
+  },
+  {
+   "id": "bpts.kv8v.verify.attention.dt1",
+   "op": "bpts",
+   "phases": [
+    "prefill",
+    "verify"
+   ],
+   "site": "native/engine_bpts.cu (attention_rows)",
+   "priority": 1,
+   "engine_predicate": "kv8v_ && family A (CARTHAGE_BPTS_ATTN=dt1, refused where DT1 is not capable): S == 1 one-row DT1 attention-only with P = pos >= MINPOS ? PL : PS; 2 <= S <= 16 DT1R (PS, PL, MINPOS); dt1_parts (native/dt1_parts.h)",
+   "launcher": "kernels/carthage_decode_tiled.cu launch_decode_attention_dt1_quant (a = xs = asum = nullptr) / launch_decode_attention_dt1_rows",
+   "launcher_predicate": "D 128, G in {1, 2, 4, 6, 7, 8}, v8, rot false, GB 0, TPP 0",
+   "kernel": "decode_tiled_quant_kernel<7, false, true, false>",
+   "knob": {
+    "env": "CARTHAGE_BPTS_ATTN",
+    "default": "auto"
+   },
+   "fallback": null,
+   "numerics": "reassociation",
+   "numerics_vs": "decode_attention_kv8 (the per-position KV8 readers)",
+   "numerics_evidence": "test_dt1_g208 rows: DT1R == one-row DT1, 0 / 810; attn_only == fused 0 / 54; mixed_null refused 6 / 6 [measured 2026-11-11]",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken",
+    "qwen2.5-7b-bpts": "not_taken"
+   },
+   "notes": "Family A reads the prefix once per row in DT1R (B.2: up to 4x the K3 attention bytes of family B); the Q6 A/B decides the default. N5 G208 stage 1 (research/n5/plans/2026-11-11_g208_stage1_design.md); KV8V is opt-in (CARTHAGE_BPTS_KV=kv8v, class candidate) until the stage-1 queue's gates pass, so not taken by the shipped 7B config. Predictions: research/n5/results/g208/engine_predictions.md.",
+   "domain": "attention",
+   "anchors": [
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "launch_decode_attention_dt1_rows(q_, kc_[li], vc8_[li]"
+    },
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "launch_decode_attention_dt1_quant(q_, kc_[li], vc8_[li]"
+    }
+   ]
+  },
+  {
+   "id": "bpts.kv8v.draft.ring_perm",
+   "op": "bpts",
+   "phases": [
+    "draft"
+   ],
+   "site": "native/engine_bpts.cu (forward_draft, forward_draft_rows)",
+   "priority": 1,
+   "engine_predicate": "kv8v_: the draft ring stores K / V at the KV1 index (perm = kv8v_), so the ring and the main cache share one row order",
+   "launcher": "native/bpts.cu launch_rope_kv_ring / launch_rope_kv_ring_rows",
+   "launcher_predicate": "perm",
+   "kernel": "rope_kv_ring_kernel<true> / rope_kv_ring_rows_kernel<true>",
+   "knob": {
+    "env": "CARTHAGE_BPTS_KV",
+    "default": "fp16"
+   },
+   "fallback": null,
+   "numerics": "byte_identical",
+   "numerics_vs": "rope_kv_ring (the natural ring, permuted: same values)",
+   "numerics_evidence": "native/test_bpts_kv8v_ref ring: 0 failures over 262 writes [measured 2026-11-11]",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken",
+    "qwen2.5-7b-bpts": "not_taken"
+   },
+   "notes": "N5 G208 stage 1 (research/n5/plans/2026-11-11_g208_stage1_design.md); KV8V is opt-in (CARTHAGE_BPTS_KV=kv8v, class candidate) until the stage-1 queue's gates pass, so not taken by the shipped 7B config. Predictions: research/n5/results/g208/engine_predictions.md.",
+   "domain": "kv",
+   "anchors": [
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "RING, s, kv8v_);"
+    }
+   ]
+  },
+  {
+   "id": "bpts.kv8v.draft.attention.gqa",
+   "op": "bpts",
+   "phases": [
+    "draft"
+   ],
+   "site": "native/engine_bpts.cu (forward_draft)",
+   "priority": 1,
+   "engine_predicate": "kv8v_: the one-row draft attention (no fallback: the old fp16 kernel is refused at init)",
+   "launcher": "native/bpts.cu launch_draft_attention_gqa_kv8v",
+   "launcher_predicate": "the (D, G) list of draft_attention_gqa_shape",
+   "kernel": "draft_attention_gqa_part_kernel<D, G, true> + draft_merge_kernel",
+   "knob": {
+    "env": "CARTHAGE_BPTS_KV",
+    "default": "fp16"
+   },
+   "fallback": null,
+   "numerics": "precision",
+   "numerics_vs": "draft_attention_gqa (the fp16 draft kernel; drafts only - verified tokens unchanged)",
+   "numerics_evidence": "native/test_bpts_kv8v_ref draft: 0 / 540 cases vs fp64, identity-V within the dequantised step [measured 2026-11-11]",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken",
+    "qwen2.5-7b-bpts": "not_taken"
+   },
+   "notes": "N5 G208 stage 1 (research/n5/plans/2026-11-11_g208_stage1_design.md); KV8V is opt-in (CARTHAGE_BPTS_KV=kv8v, class candidate) until the stage-1 queue's gates pass, so not taken by the shipped 7B config. Predictions: research/n5/results/g208/engine_predictions.md.",
+   "domain": "attention",
+   "anchors": [
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "launch_draft_attention_gqa_kv8v("
+    }
+   ]
+  },
+  {
+   "id": "bpts.kv8v.batch.draft_attention_rows",
+   "op": "bpts",
+   "phases": [
+    "draft"
+   ],
+   "site": "native/engine_bpts.cu (forward_draft_rows)",
+   "priority": 1,
+   "engine_predicate": "kv8v_: the batched draft rows (CARTHAGE_BATCH_DRAFT, several slots)",
+   "launcher": "native/bpts.cu launch_draft_attention_rows_kv8v",
+   "launcher_predicate": "D 64 / 128",
+   "kernel": "draft_attention_rows_kernel<EPL, true>",
+   "knob": {
+    "env": "CARTHAGE_BPTS_KV",
+    "default": "fp16"
+   },
+   "fallback": null,
+   "numerics": "precision",
+   "numerics_vs": "draft_attention_rows (the fp16 rows kernel; drafts only)",
+   "numerics_evidence": "native/test_bpts_kv8v_ref draft (rows, 3 slots): 0 failures [measured 2026-11-11]",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken",
+    "qwen2.5-7b-bpts": "not_taken"
+   },
+   "notes": "N5 G208 stage 1 (research/n5/plans/2026-11-11_g208_stage1_design.md); KV8V is opt-in (CARTHAGE_BPTS_KV=kv8v, class candidate) until the stage-1 queue's gates pass, so not taken by the shipped 7B config. Predictions: research/n5/results/g208/engine_predictions.md.",
+   "domain": "attention",
+   "anchors": [
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "launch_draft_attention_rows_kv8v("
+    }
+   ]
+  },
+  {
+   "id": "xfer.bpts.test_hooks",
+   "op": "transfer",
+   "phases": [],
+   "site": "native/engine_bpts.cu (BptsEngine::inject_nan, BptsEngine::state_digest, BptsEngine::poison_stale, BptsEngine::capture_rows, BptsEngine::kvdump)",
+   "priority": 1,
+   "engine_predicate": "test hooks only: CARTHAGE_TEST_NAN_LOGITS, and carthage-bpts kvtest (N5 G208, FIXES G242); no production path calls them",
+   "launcher": "native/engine_bpts.cu (BptsEngine::inject_nan, BptsEngine::state_digest, BptsEngine::poison_stale, BptsEngine::capture_rows, BptsEngine::kvdump)",
+   "launcher_predicate": "none (always launches)",
+   "kernel": "cudaMemcpy / cudaMemcpyAsync / cudaMemset",
+   "knob": {
+    "env": null,
+    "default": null
+   },
+   "fallback": null,
+   "numerics": "reference",
+   "numerics_vs": null,
+   "numerics_evidence": "unconditional step: no alternative path",
+   "shipped": {
+    "qwen3-0.6b": "n/a",
+    "qwen2.5-1.5b": "n/a",
+    "qwen2.5-3b": "n/a",
+    "qwen2.5-7b-bpts": "not_taken"
+   },
+   "notes": "N5 G208 stage 1 test-driver transfers (synchronous; never timed)",
+   "domain": "coverage",
+   "anchors": [
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "BptsEngine::state_digest"
+    },
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "BptsEngine::inject_nan"
     }
    ]
   }

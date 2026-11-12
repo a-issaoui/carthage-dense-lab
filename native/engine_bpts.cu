@@ -5,6 +5,8 @@
 #include "digest.h"
 #include "draft_vocab.h"
 #include "trace.h"
+#include "bpts_score.h"
+#include "../kernels/carthage_kv8.cuh"  // KV8_GROUP, DT1R_MAX_ROWS
 
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -58,7 +60,7 @@ void launch_embed_host(const __half* emb, const int32_t* tok, __half* x, int H, 
 void launch_embed_host_rows(const __half* emb, const int32_t* tok, __half* x, int M, int H, cudaStream_t st);
 void launch_rope_kv_ring_rows(const __half* qp, const __half* kp, const __half* vp, const __half* cosT,
                               const __half* sinT, const int64_t* pos, const int64_t* slot, __half* qo, __half* kr,
-                              __half* vr, int M, int H, int KVH, int D, int R, cudaStream_t st);
+                              __half* vr, int M, int H, int KVH, int D, int R, cudaStream_t st, bool perm);
 bool launch_draft_attention_rows(const __half* q, const __half* k, const __half* v, const __half* kr, const __half* vr,
                                  const int64_t* pos, const int64_t* split, const int64_t* slot, __half* out, int M,
                                  int H, int KVH, int Tmax, int R, int D, float scale, cudaStream_t st);
@@ -67,7 +69,7 @@ void launch_draft_advance_rows(const int32_t* argmax, const float* prob, int32_t
                                const int32_t* map = nullptr);
 void launch_rope_kv_ring(const __half* qp, const __half* kp, const __half* vp, const __half* cosT, const __half* sinT,
                          const int64_t* pos, __half* qo, __half* kr, __half* vr, int H, int KVH, int D, int R,
-                         cudaStream_t st);
+                         cudaStream_t st, bool perm);
 bool launch_draft_attention(const __half* q, const __half* k, const __half* v, const __half* kr, const __half* vr,
                             const int64_t* pos, const int64_t* split, __half* out, int H, int KVH, int Tmax, int R,
                             int D, float scale, cudaStream_t st);
@@ -78,6 +80,42 @@ int draft_split_parts(int Tmax, int CH);
 int draft_split_chunk();
 void launch_draft_advance(const int32_t* argmax, const float* prob, int32_t* tok, int64_t* pos, int32_t* step,
                           int32_t* list, float* plist, cudaStream_t st, const int32_t* map = nullptr);
+// N5 G208 stage 1, the KV8V cache (declared as in native/engine_internal.h, whose CK this file does not take)
+bool draft_attention_gqa_shape(int D, int G);
+bool launch_draft_attention_gqa_kv8v(const __half* q, const __half* k, const int8_t* v8, const __half* vs,
+                                     const __half* kr, const __half* vr, const int64_t* pos, const int64_t* split,
+                                     float* part, __half* out, int H, int KVH, int Tmax, int R, int D, float scale,
+                                     cudaStream_t st);
+bool launch_draft_attention_rows_kv8v(const __half* q, const __half* k, const int8_t* v8, const __half* vs,
+                                      const __half* kr, const __half* vr, const int64_t* pos, const int64_t* split,
+                                      const int64_t* slot, __half* out, int M, int H, int KVH, int Tmax, int R, int D,
+                                      float scale, cudaStream_t st);
+void launch_rope_kv8(__half* qp, __half* kp, const __half* vp, const __half* qn, const __half* kn, float eps,
+                     const __half* cosT, const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
+                     void* kc, void* vc, __half* ksc, __half* vsc, int S, int H, int KVH, int D, int L, bool k8,
+                     cudaStream_t st);
+bool launch_decode_attention_kv8(const __half* q, const void* k, const void* v, const __half* ksc, const __half* vsc,
+                                 const int64_t* slot, const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax,
+                                 int D, float scale, int window, float softcap, bool k8, cudaStream_t st);
+bool launch_decode_attention_rows_kv8(const __half* q, const void* k, const void* v, const __half* ksc,
+                                      const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out, int M,
+                                      int H, int KVH, int Tmax, int D, float scale, bool k8, cudaStream_t st);
+bool launch_prefill_attention_pa2_kv8(const __half* q, const void* k, const void* v, const __half* ksc,
+                                      const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out, int M,
+                                      int H, int KVH, int Tmax, int D, float scale, int window, float softcap,
+                                      bool contiguous, bool k8, cudaStream_t st);
+int dt1_scratch_floats(int H, int P);
+int dt1_blocks_per_sm(int H, int KVH, bool rot, bool k8, bool v8);
+bool launch_decode_attention_dt1_quant(const __half* q, const void* k, const void* v, const __half* ksc,
+                                       const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
+                                       int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,
+                                       float scale, int window, float softcap, bool rot, bool k8, bool v8, int P,
+                                       float* scr, int* cnt, cudaStream_t st, int GB, int TPP);
+bool launch_decode_attention_dt1_rows(const __half* q, const void* k, const void* v, const __half* ksc,
+                                      const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out, int M,
+                                      int H, int KVH, int Tmax, int D, float scale, int window, float softcap, bool rot,
+                                      bool k8, bool v8, int PS, int PL, int MINPOS, float* scr, int* cnt,
+                                      cudaStream_t st, int TPPS);
 void launch_gather_cols(const uint32_t* src, uint32_t* dst, int R, int V, const int32_t* map, int N, cudaStream_t st);
 void launch_gather_cols(const __half* src, __half* dst, int R, int V, const int32_t* map, int N, cudaStream_t st);
 namespace carthage {
@@ -115,6 +153,8 @@ BptsEngine::BptsEngine(const std::string& path, int max_len, int device, double 
 }
 
 void* BptsEngine::dmalloc(size_t n) {
+    if (dmalloc_fail_ > 0 && ++dmalloc_n_ == dmalloc_fail_)  // N5 G208 I.7 fault injection (test hook)
+        throw std::runtime_error("CARTHAGE_TEST_DMALLOC_FAIL: device allocation " + std::to_string(dmalloc_n_) + " refused");
     void* p;
     CK(cudaMalloc(&p, n));
     dev_allocs_.push_back(p);
@@ -207,6 +247,184 @@ static void check_features(const cj::Value& c) {
     if (D != 64 && D != 128) refuse("head_dim", std::to_string(D));  // the draft attention's instantiations (bpts.cu)
 }
 
+static bool draft_graphs_on();
+
+// family B's (and so KV8V's) shape: the KV8V draft attention variants exist for it (F.2 point 1, and kvprobe)
+bool kv8v_draft_shape(int D, int G) { return (D == 64 || D == 128) && D % KV8_GROUP == 0 && draft_attention_gqa_shape(D, G); }
+
+// N5 G208 F.2 point 2 (and carthage-bpts kvprobe): one probe, the shared part rule
+Kv8vProbe kv8v_probe(int NH, int KVH, int D, int minpos_override) {
+    Kv8vProbe p;
+    int dev = 0;
+    CK(cudaGetDevice(&dev));
+    CK(cudaDeviceGetAttribute(&p.sms, cudaDevAttrMultiProcessorCount, dev));
+    const int G = KVH > 0 && NH % KVH == 0 ? NH / KVH : 0;
+    const bool shape = D == 128 && (G == 1 || G == 2 || G == 4 || G == 6 || G == 7 || G == 8);
+    p.bps = shape ? dt1_blocks_per_sm(NH, KVH, false, false, true) : 0;  // KV8V: fp16 K, int8 V, no rotation (B.3)
+    p.parts = dt1_parts(p.sms, p.bps, KVH, minpos_override);
+    p.dt1_capable = shape && p.bps > 0;
+    p.kv8_capable = kv8v_draft_shape(D, G);
+    return p;
+}
+
+// an integer knob's value e (getenv(name)): unset / empty = def, else a decimal integer in [lo, hi] (refused, named)
+static long env_long(const char* name, const char* e, long def, long lo, long hi) {
+    if (!e || !*e) return def;
+    char* end = nullptr;
+    const long v = strtol(e, &end, 10);
+    if (*end || v < lo || v > hi)
+        throw std::runtime_error(std::string(name) + "=" + e + ": expected an integer " + std::to_string(lo) + " .. " + std::to_string(hi));
+    return v;
+}
+
+// N5 G208 F.1 - F.3, point 1 (before the CUDA context and any allocation): the cache format and every knob that could
+// select another reader or writer, each parsed once into a validated value; an unknown spelling is refused, named
+void BptsEngine::check_kv_format() {
+    const char* kv = getenv("CARTHAGE_BPTS_KV");
+    if (kv && *kv && strcmp(kv, "fp16") && strcmp(kv, "kv8v"))
+        throw std::runtime_error(std::string("CARTHAGE_BPTS_KV=") + kv + ": unknown value (fp16 | kv8v)");
+    kv8v_ = kv && !strcmp(kv, "kv8v");
+    const char* fa = getenv("CARTHAGE_BPTS_ATTN");
+    if (fa && *fa && strcmp(fa, "auto") && strcmp(fa, "dt1") && strcmp(fa, "kv8"))
+        throw std::runtime_error(std::string("CARTHAGE_BPTS_ATTN=") + fa + ": unknown value (auto | dt1 | kv8)");
+    const bool want_dt1 = fa && !strcmp(fa, "dt1");
+    // auto = family B until the stage-1 A/B (Q6) records a per-GPU default (design decision 2)
+    family_ = kv8v_ ? (want_dt1 ? 'A' : 'B') : 0;
+    minpos_ovr_ = long_min_pos_env();
+    dmalloc_fail_ = (int)env_long("CARTHAGE_TEST_DMALLOC_FAIL", getenv("CARTHAGE_TEST_DMALLOC_FAIL"), 0, 0, 1L << 30);
+    dmalloc_n_ = 0;
+    if (const char* nl = getenv("CARTHAGE_TEST_NAN_LOGITS"); nl && *nl) {  // r[:i], design I.6 / FIXES G243 (test hook)
+        char* end = nullptr;
+        nan_row_ = strtol(nl, &end, 10);
+        long idx = 0;
+        if (*end == ':') idx = strtol(end + 1, &end, 10);
+        nan_idx_ = idx >= 0 && idx < V_ ? (int)idx : -1;  // checked before the narrowing
+        if (*end || nan_row_ < 0 || nan_idx_ < 0)
+            throw std::runtime_error(std::string("CARTHAGE_TEST_NAN_LOGITS=") + nl + ": expected r or r:i, 0 <= i < vocab");
+    }
+    lay_ = KvLayout::make(L_, nslots_, KVH_, max_len_, D_);  // the overflow / int-position refusals, both modes
+    if (!kv8v_) return;
+    const std::string mode = " (CARTHAGE_BPTS_KV=kv8v)";
+    if (const char* da = getenv("CARTHAGE_DRAFT_ATTN"); da && *da) {
+        if (!strcmp(da, "old"))
+            throw std::runtime_error("CARTHAGE_DRAFT_ATTN=old selects the fp16 draft attention kernel: refused" + mode);
+        throw std::runtime_error(std::string("CARTHAGE_DRAFT_ATTN=") + da + ": unknown value (unset | old)");
+    }
+    if (const char* o = getenv("CARTHAGE_O18B"); o && *o && strcmp(o, "0")) {
+        if (!strcmp(o, "1")) throw std::runtime_error("CARTHAGE_O18B=1 selects the fp16 O18b verify reader: refused" + mode);
+        throw std::runtime_error(std::string("CARTHAGE_O18B=") + o + ": unknown value (0 | 1)");
+    }
+    const int G = NH_ / KVH_;
+    if (!kv8v_draft_shape(D_, G))
+        throw std::runtime_error("CARTHAGE_BPTS_KV=kv8v: no KV8V draft attention for head_dim " + std::to_string(D_) + ", G " +
+                                 std::to_string(G) + " (refused)");
+    if (family_ == 'A' && (D_ != 128 || !(G == 1 || G == 2 || G == 4 || G == 6 || G == 7 || G == 8)))
+        throw std::runtime_error("CARTHAGE_BPTS_ATTN=dt1: family A (DT1) needs head_dim 128 and G in {1, 2, 4, 6, 7, 8}; "
+                                 "this model has head_dim " + std::to_string(D_) + ", G " + std::to_string(G) + mode);
+}
+
+// the memory-affecting knob vector (round 6: derived from the code, every value that changes a device or pinned
+// allocation; tests/test_bpts_kv8v_knobs.py checks it against the registry's bpts_memory keys)
+void BptsEngine::build_knobs(int dt1_pg, double lo_mb) {
+    auto on = [](const char* n) { const char* e = getenv(n); return !(e && e[0] == '0'); };  // the engine's own rule
+    const char* pb = getenv("CARTHAGE_PREBUILD_GRAPHS");  // capi_bpts.cpp's rule: on only for "1..."
+    knobs_ = {{"kv", kv8v_ ? "kv8v" : "fp16", 0, 0},
+              {"family", kv8v_ ? std::string(1, family_) : "none", 0, 0},
+              {"dt1_pg", "", (double)dt1_pg, 1},
+              {"max_len", "", (double)max_len_, 1},
+              {"slots", "", (double)nslots_, 1},
+              {"lo_mb", "", lo_mb, 1},
+              {"draft_graph", "", draft_graphs_on() ? 1.0 : 0.0, 1},
+              {"prebuild_graphs", "", pb && pb[0] == '1' ? 1.0 : 0.0, 1},
+              {"graph_limit_mib", "", graph_limit_mib_, 1},
+              {"pf_overlap", "", on("CARTHAGE_PF_OVERLAP") ? 1.0 : 0.0, 1},
+              {"v1", "", v1_ ? 1.0 : 0.0, 1},
+              {"zero_copy", "", on("CARTHAGE_ZERO_COPY") ? 1.0 : 0.0, -1},  // off: device copies of the residual
+              {"ger", "", on("CARTHAGE_GER") ? 1.0 : 0.0, 1},
+              {"stream_layers", "", (double)stream_layers(), 1},
+              {"draft_vocab_n", "", (double)dvn_, 1}};
+    std::string j = "{";
+    for (const Knob& k : knobs_) {
+        char num[64];
+        snprintf(num, sizeof num, "%.17g", k.num);
+        j += (j.size() > 1 ? ", \"" : "\"") + k.key + "\": " + (k.dir ? std::string(num) : "\"" + k.str + "\"");
+    }
+    knobs_json_ = j + "}";
+}
+
+void BptsEngine::cert_check(bool have_pg) {
+    const char* cp = getenv("CARTHAGE_BPTS_CERT");
+    if (!cp || !*cp) return;
+    FILE* f = fopen(cp, "rb");
+    if (!f) throw std::runtime_error(std::string("CARTHAGE_BPTS_CERT: cannot open ") + cp);
+    std::string text;
+    char buf[4096];
+    for (size_t n; (n = fread(buf, 1, sizeof buf, f)) > 0;) text.append(buf, n);
+    fclose(f);
+    const cj::Value v = cj::parse(text);
+    if (!v.has("certified") || v["certified"].kind != cj::Value::Arr || v["certified"].arr.empty())
+        throw std::runtime_error(std::string("CARTHAGE_BPTS_CERT: ") + cp + " has no certified vector");
+    auto rank = [](const std::string& key, const std::string& x) {  // the string fields' memory order
+        return key == "kv" ? (x == "fp16" ? 1 : 0) : (x == "B" ? 0 : 1);
+    };
+    std::string best;
+    size_t best_n = SIZE_MAX;
+    for (const cj::Value& e : v["certified"].arr) {
+        if (!e.has("knobs") || e["knobs"].kind != cj::Value::Obj) throw std::runtime_error("CARTHAGE_BPTS_CERT: an entry has no knobs");
+        const cj::Value& c = e["knobs"];
+        std::vector<std::string> bad;
+        for (const Knob& k : knobs_) {
+            if (k.key == "graph_limit_mib") {  // applied, not compared; but required: a missing one would mean "no limit"
+                if (!c.has(k.key) || c[k.key].kind != cj::Value::Num || !(c[k.key].d() >= 0)) bad.push_back(k.key + " (not certified)");
+                continue;
+            }
+            if (k.key == "dt1_pg" && !have_pg) {  // compared after the probe; present in every certified vector
+                if (!c.has(k.key)) bad.push_back(k.key + " (not certified)");
+                continue;
+            }
+            if (!c.has(k.key)) { bad.push_back(k.key + " (not certified)"); continue; }
+            const cj::Value& x = c[k.key];
+            if (k.dir == 0) {
+                const std::string cs = x.kind == cj::Value::Str ? x.s() : "?";
+                const bool known = k.key == "kv" ? (cs == "fp16" || cs == "kv8v") : (cs == "A" || cs == "B" || cs == "none");
+                if (!known) { bad.push_back(k.key + " " + cs + " (not a valid value)"); continue; }
+                if (cs != k.str && rank(k.key, k.str) >= rank(k.key, cs)) bad.push_back(k.key + " " + k.str + " (certified " + cs + ")");
+            } else {
+                const double cn = x.kind == cj::Value::Num ? x.d() : -1e300 * k.dir;
+                if (k.dir * (k.num - cn) > 0) {
+                    char m[160];
+                    snprintf(m, sizeof m, "%s %g (certified %g)", k.key.c_str(), k.num, cn);
+                    bad.push_back(m);
+                }
+            }
+        }
+        if (bad.empty()) {
+            cert_ = true;
+            cert_graph_mib_ = c["graph_limit_mib"].d();
+            cert_stream_ = c.has("stream_layers") && c["stream_layers"].kind == cj::Value::Num ? (int)c["stream_layers"].d() : 0;
+            graph_limit_mib_ = cert_graph_mib_;
+            return;
+        }
+        if (bad.size() < best_n) {
+            best_n = bad.size();
+            best.clear();
+            for (const std::string& b : bad) best += (best.empty() ? "" : ", ") + b;
+        }
+    }
+    throw std::runtime_error(std::string("CARTHAGE_BPTS_CERT=") + cp + ": this knob vector takes more memory than every "
+                             "certified one (" + best + "): refused");
+}
+
+void BptsEngine::set_graph_limit(double mib) {
+    if (cert_) {  // 0 = no limit: above any finite certified limit
+        const double want = mib > 0 ? mib : 1e300, have = cert_graph_mib_ > 0 ? cert_graph_mib_ : 1e300;
+        if (want > have)
+            throw std::runtime_error("CARTHAGE_BPTS_CERT: graph_limit_mib " + std::to_string(mib) + " exceeds the certified " +
+                                     std::to_string(cert_graph_mib_));
+    }
+    graph_limit_mib_ = mib;
+}
+
 void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     require_cpu_isa("BPTS engine (CPU residual)");  // FOUND_ISSUES E1
     // spin-waiting for the CPU<->GPU hand-offs; must precede context creation (cudaSetDevice creates it on CUDA 12+)
@@ -235,6 +453,7 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     // weights stored as W R (block Hadamard): every layer input is rotated in the quantizer; the head's never
     hadamard_ = c.has("hadamard") && c["hadamard"].kind == cj::Value::Bool && c["hadamard"].tf();
     check_features(c);  // N5 G1: before any allocation and (Codex c3 #2) before the CUDA context
+    check_kv_format();  // N5 G208 F.2 point 1: the cache format and its knobs, before the context
     // N5 G221: the draft vocabulary, validated here before any allocation (bound to this file's bytes [0, blob)); its
     // device copy is gathered LAST in init. An explicit CARTHAGE_DRAFT_VOCAB_N fails closed; one a tuning entry chose
     // (the runtime sets CARTHAGE_DRAFT_VOCAB_SRC=tuning) falls back to the full head, which emits the same tokens
@@ -256,11 +475,26 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
         hdvmap_.clear();
         dvn_ = 0;
     }
+    build_knobs(0, lo_cache_mb);  // N5 G208: the vector (KV8V: the family's DT1 grid follows the probe below)
+    if (!kv8v_) fprintf(stderr, "BPTS knobs: %s\n", knobs_json_.c_str());
+    cert_check(false);            // a memory-increasing deviation from a certified vector: refused before the context
     if (const cudaError_t e = cudaSetDeviceFlags(cudaDeviceScheduleSpin); e != cudaSuccess) {  // F7: say so, go on
         fprintf(stderr, "BPTS: cudaSetDeviceFlags(spin) failed: %s\n", cudaGetErrorString(e));
         cudaGetLastError();
     }
     CK(cudaSetDevice(device));
+    if (kv8v_) {  // N5 G208 F.2 point 2: the family probe, after the context and before the arena
+        const Kv8vProbe pr = kv8v_probe(NH_, KVH_, D_, minpos_ovr_);
+        if (family_ == 'A' && !pr.dt1_capable)
+            throw std::runtime_error("CARTHAGE_BPTS_ATTN=dt1: family A has no resident DT1 block on this GPU (bps " +
+                                     std::to_string(pr.bps) + ")");
+        dt1p_ = pr.parts;
+        fprintf(stderr, "BPTS KV8V: family %c, SMs %d, bps %d, PS %d, PL %d, MINPOS %d\n", family_, pr.sms, pr.bps,
+                dt1p_.PS, dt1p_.PL, dt1p_.MINPOS);
+        build_knobs(family_ == 'A' ? std::max(dt1p_.PS, dt1p_.PL) : 0, lo_cache_mb);
+        fprintf(stderr, "BPTS knobs: %s\n", knobs_json_.c_str());
+        cert_check(true);
+    }
     const cj::Value& T = h["tensors"];
     for (auto& [n, t] : T.obj) {  // every tensor must lie inside the file's blob
         const long long o = t["offset"].i(), b = t["nbytes"].i(), bl = (long long)(fsize - blob);
@@ -416,10 +650,21 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
         rope_cos_ = dc;
         rope_sin_ = ds;
     }
-    const size_t kvn = (size_t)KVH_ * max_len_ * D_;
-    for (int i = 0; i < L_; ++i) {  // [slots, KVH, max_len, D] per layer
-        kc_.push_back((__half*)dmalloc(kvn * nslots_ * 2));
-        vc_.push_back((__half*)dmalloc(kvn * nslots_ * 2));
+    if (kv8v_) {  // N5 G208 D.2: three slabs (owned through dev_allocs_), per-layer non-owning views
+        kslab_ = dmalloc(lay_.k_bytes());
+        vslab_ = dmalloc(lay_.v_bytes());
+        sslab_ = dmalloc(lay_.s_bytes());
+        for (int i = 0; i < L_; ++i) {
+            kc_.push_back((__half*)kslab_ + lay_.layer_kv() * i);
+            vc8_.push_back((int8_t*)vslab_ + lay_.layer_kv() * i);
+            vs_.push_back((__half*)sslab_ + lay_.layer_s() * i);
+        }
+    } else {
+        const size_t kvn = (size_t)KVH_ * max_len_ * D_;
+        for (int i = 0; i < L_; ++i) {  // [slots, KVH, max_len, D] per layer
+            kc_.push_back((__half*)dmalloc(kvn * nslots_ * 2));
+            vc_.push_back((__half*)dmalloc(kvn * nslots_ * 2));
+        }
     }
     const size_t QO = (size_t)NH_ * D_, KO = (size_t)KVH_ * D_, KM = std::max((size_t)I_, (size_t)H_);
     auto al = [this](void** p, size_t n) { *p = dmalloc(n); };
@@ -550,9 +795,18 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
             CK(cudaStreamSynchronize(st_));
         }
     }
+    if (family_ == 'A') {  // N5 G208 G.1 item 13: the DT1 scratch + self-resetting tickets, LAST (family B has none)
+        const int PG = std::max(dt1p_.PS, dt1p_.PL);
+        dt1scr_ = (float*)dmalloc((size_t)DT1R_MAX_ROWS * dt1_scratch_floats(NH_, PG) * 4);
+        dt1cnt_ = (int*)dmalloc((size_t)DT1R_MAX_ROWS * KVH_ * 4);
+        CK(cudaMemset(dt1cnt_, 0, (size_t)DT1R_MAX_ROWS * KVH_ * 4));
+    }
 }
 
 int BptsEngine::set_stream_layers(int n) {
+    if (cert_ && n > cert_stream_)
+        throw std::runtime_error("CARTHAGE_BPTS_CERT: stream_layers " + std::to_string(n) + " exceeds the certified " +
+                                 std::to_string(cert_stream_));
     CK(cudaStreamSynchronize(st_));
     CK(cudaStreamSynchronize(cst_));
     const int R = L_ - cached_layers;
@@ -609,6 +863,10 @@ void BptsEngine::release() {
     chain_done_ = nullptr;
     for (auto* p : dev_allocs_) cudaFree(p);
     for (auto* p : pinned_allocs_) cudaFreeHost(p);
+    kc_.clear(); vc_.clear(); vc8_.clear(); vs_.clear();  // N5 G208 D.2: the views die with their slabs
+    kslab_ = vslab_ = sslab_ = nullptr;
+    dt1scr_ = nullptr;
+    dt1cnt_ = nullptr;
     dev_allocs_.clear();
     pinned_allocs_.clear();
     for (auto*& r : ring_) { if (r) cudaFree(r); r = nullptr; }
@@ -732,7 +990,6 @@ void BptsEngine::split_linears(const __half* x_in, int S, int K, const BLinear* 
 // full W4 model on S rows (positions len_..len_+S-1); logits for all rows. Mirrors runtime/engine.py's layer.
 void BptsEngine::forward_verify(int S) {
     LAUNCH_CHECK();
-    const float scale = (float)(1.0 / std::sqrt((double)D_));
     if (!prefetched_) {
         issue_stream(0);
         issue_stream(1);
@@ -751,12 +1008,9 @@ void BptsEngine::forward_verify(int S) {
         __half* qkv_out[3] = {qp_, kp_, vp_};
         prof_stage_ = 0;
         split_linears(h_, S, H_, qkv, qkv_out, 3);
-        launch_rope_kv(qp_, kp_, vp_, rope_cos_, rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], S, NH_, KVH_, D_, max_len_, st_);
-        // O18b (CARTHAGE_O18B=1): the rows of ONE slot share each K / V load (byte-identical, native/test_o18b_ref.cu)
-        const bool rows = o18b_ && rows_one_slot_ &&
-                          launch_decode_attention_rows(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, st_);
-        if (!rows && !launch_decode_attention(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, st_))
-            throw std::runtime_error("BPTS: decode attention unsupported for this head_dim");  // F7
+        if (capture_) capture_rows(li, S);
+        write_kv(li, S);
+        attention_rows(li, S, false);
         const BLinear* o[1] = {&B.o};
         __half* o_out[1] = {y_};
         prof_stage_ = 1;
@@ -786,6 +1040,88 @@ void BptsEngine::forward_verify(int S) {
     launch_rms_norm(x_, final_norm_, h_, S, H_, eps_, st_);
     launch_quantize_per_token_rot(h_, qa_, qxs_, qasum_, S, H_, false, st_);
     launch_qlinear(4, qa_, qxs_, qasum_, head_qw_, head_s_, head_o_, nullptr, logits_, S, V_, H_, 128, st_);
+    inject_nan(S);
+}
+
+// the cache writer of S staged rows (W1 / W2): fp16 rope_kv, or KV8V's rope_kv8 (k8 false: fp16 K + int8 V, KV1)
+void BptsEngine::write_kv(int li, int S) {
+    if (kv8v_)
+        launch_rope_kv8(qp_, kp_, vp_, nullptr, nullptr, 0.f, rope_cos_, rope_sin_, slot_, pos_, q_, kc_[li], vc8_[li],
+                        nullptr, vs_[li], S, NH_, KVH_, D_, max_len_, false, st_);
+    else
+        launch_rope_kv(qp_, kp_, vp_, rope_cos_, rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], S, NH_, KVH_, D_, max_len_, st_);
+}
+
+// The attention of S staged rows (hrows_ / slot_ / pos_) over the main cache (design A, R1 - R4). One family per
+// engine (B.1), so every row of a verify pass and the one-row decode run the same per-row arithmetic (K3 == K0).
+void BptsEngine::attention_rows(int li, int S, bool prefill) {
+    const float scale = (float)(1.0 / std::sqrt((double)D_));
+    if (!kv8v_) {
+        if (prefill) {
+            // PF-B (results/step5/PREREG_PFB.md): PA1 row tiles for chunks of > 16 rows - byte-identical to
+            // decode_attention_kernel's M > 1 path (test_prefill_attn); it refuses smaller passes, which keep that kernel
+            if (!launch_prefill_attention(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, 0, 0.f, st_))
+                if (!launch_decode_attention(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, st_))
+                    throw std::runtime_error("BPTS: prefill attention unsupported for this head_dim");  // F7
+            return;
+        }
+        // O18b (CARTHAGE_O18B=1): the rows of ONE slot share each K / V load (byte-identical, native/test_o18b_ref.cu)
+        const bool rows = o18b_ && rows_one_slot_ &&
+                          launch_decode_attention_rows(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, st_);
+        if (!rows && !launch_decode_attention(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, st_))
+            throw std::runtime_error("BPTS: decode attention unsupported for this head_dim");  // F7
+        return;
+    }
+    bool ok = false;
+    if (S > MAXR) {  // R1: a prefill chunk of > 16 rows, one slot with consecutive positions (stage_rows)
+        ok = prefill && rows_one_slot_ &&
+             launch_prefill_attention_pa2_kv8(q_, kc_[li], vc8_[li], nullptr, vs_[li], slot_, pos_, att_, S, NH_, KVH_,
+                                              max_len_, D_, scale, 0, 0.f, true, false, st_);
+    } else if (family_ == 'A') {  // R2 - R4, family A: one-row DT1 attention-only / DT1R, the same part rule (B.3)
+        if (S == 1) {
+            const int P = hrows_[0] >= dt1p_.MINPOS ? dt1p_.PL : dt1p_.PS;  // the row's position, host-staged
+            ok = launch_decode_attention_dt1_quant(q_, kc_[li], vc8_[li], nullptr, vs_[li], slot_, pos_, att_, nullptr,
+                                                   nullptr, nullptr, 1, NH_, KVH_, max_len_, D_, scale, 0, 0.f, false,
+                                                   false, true, P, dt1scr_, dt1cnt_, st_, 0, 0);
+        } else {
+            ok = launch_decode_attention_dt1_rows(q_, kc_[li], vc8_[li], nullptr, vs_[li], slot_, pos_, att_, S, NH_, KVH_,
+                                                  max_len_, D_, scale, 0, 0.f, false, false, true, dt1p_.PS, dt1p_.PL,
+                                                  dt1p_.MINPOS, dt1scr_, dt1cnt_, st_, 0);
+        }
+    } else {  // family B: kv8-rows for 2 - 4 rows of one slot, else decode_attention_kv8 (M = 1: U 4; M > 1: U 1)
+        ok = S >= 2 && rows_one_slot_ &&
+             launch_decode_attention_rows_kv8(q_, kc_[li], vc8_[li], nullptr, vs_[li], slot_, pos_, att_, S, NH_, KVH_,
+                                              max_len_, D_, scale, false, st_);
+        if (!ok)
+            ok = launch_decode_attention_kv8(q_, kc_[li], vc8_[li], nullptr, vs_[li], slot_, pos_, att_, S, NH_, KVH_,
+                                             max_len_, D_, scale, 0, 0.f, false, st_);
+    }
+    if (!ok) throw std::runtime_error("BPTS KV8V: no attention kernel for " + std::to_string(S) + " rows (refused)");
+}
+
+// CARTHAGE_TEST_NAN_LOGITS=r:i (design I.6, FIXES G243): a NaN at vocabulary index i of the r-th logits row the engine
+// produces (prefill() rows and verification rows, counted from 0), on the device before any argmax or readback
+void BptsEngine::inject_nan(int rows) {
+    if (nan_row_ >= logits_rows_ && nan_row_ < logits_rows_ + rows) {
+        static const uint16_t qnan = 0x7E00;
+        CK(cudaMemcpyAsync(logits_ + (size_t)(nan_row_ - logits_rows_) * V_ + nan_idx_, &qnan, 2, cudaMemcpyHostToDevice, st_));
+        CK(cudaStreamSynchronize(st_));  // the pageable source must outlive the copy
+    }
+    logits_rows_ += rows;
+}
+
+// host copies of logits rows at positions base .. base + rows - 1: the finite check (check_finite_logits) and the
+// per-position digests (record_rows, kvtest's K3 == K0 gate)
+void BptsEngine::check_rows(const __half* h, int rows, int base) {
+    for (int r = 0; r < rows; ++r) {
+        const __half* row = h + (size_t)r * V_;
+        if (record_rows) row_digests[base + r] = fnv1a64(row, (size_t)V_ * 2, 0xcbf29ce484222325ull);
+        if (check_finite_logits) {
+            std::vector<float> f(V_);
+            for (int v = 0; v < V_; ++v) f[v] = __half2float(row[v]);
+            check_finite(f.data(), V_);
+        }
+    }
 }
 
 // One draft step on dst_ (captured once as a graph): the 3-bit model with the midpoint of the dropped bit, input token
@@ -805,11 +1141,19 @@ void BptsEngine::forward_draft() {
         launch_quantize_per_token_rot(dh_, dqa_, dqxs_, dqasum_, 1, H_, hadamard_, s);
         for (auto [L, y] : {std::pair<const BLinear*, __half*>{&B.q, dqp_}, {&B.k, dkp_}, {&B.v, dvp_}})
             launch_gemv3(true, dqa_, dqxs_, dqasum_, L->hi, L->scales, L->offsets, L->bias, y, nullptr, 1, L->n, H_, L->group, s);
-        launch_rope_kv_ring(dqp_, dkp_, dvp_, rope_cos_, rope_sin_, dpos_, dq_, kr_[li], vr_[li], NH_, KVH_, D_, RING, s);
+        launch_rope_kv_ring(dqp_, dkp_, dvp_, rope_cos_, rope_sin_, dpos_, dq_, kr_[li], vr_[li], NH_, KVH_, D_, RING, s, kv8v_);
         // FOUND_ISSUES E8: a head layout the GQA split kernel lacks falls back to the previous kernel (same tokens:
         // drafting only proposes); throw only when neither supports it
-        bool dok = dpart_ && launch_draft_attention_gqa(dq_, kc_[li] + kv_off_, vc_[li] + kv_off_, kr_[li], vr_[li], dpos_,
-                                                        dsplit_, dpart_, datt_, NH_, KVH_, max_len_, RING, D_, scale, s);
+        bool dok;
+        if (kv8v_) {  // N5 G208 C.2: the KV8V variant only (no fp16 reader of this cache; the shape was checked at init)
+            const size_t ko = lay_.slot_kv(cur_slot_), so = lay_.slot_s(cur_slot_);
+            dok = launch_draft_attention_gqa_kv8v(dq_, kc_[li] + ko, vc8_[li] + ko, vs_[li] + so, kr_[li], vr_[li], dpos_,
+                                                  dsplit_, dpart_, datt_, NH_, KVH_, max_len_, RING, D_, scale, s);
+            if (!dok) throw std::runtime_error("BPTS KV8V: no KV8V draft attention for this shape (refused at init)");
+        } else {
+            dok = dpart_ && launch_draft_attention_gqa(dq_, kc_[li] + kv_off_, vc_[li] + kv_off_, kr_[li], vr_[li], dpos_,
+                                                       dsplit_, dpart_, datt_, NH_, KVH_, max_len_, RING, D_, scale, s);
+        }
         if (!dok)
             dok = launch_draft_attention(dq_, kc_[li] + kv_off_, vc_[li] + kv_off_, kr_[li], vr_[li], dpos_, dsplit_, datt_,
                                          NH_, KVH_, max_len_, RING, D_, scale, s);
@@ -938,6 +1282,7 @@ void BptsEngine::prebuild_draft_graphs() {
 void BptsEngine::start_chain(int32_t tok, int pos, int split, int n) {
     if (n < 1 || n > CHAIN) throw std::runtime_error("bad draft chain length");
     if (pos + n > max_len_) throw std::runtime_error("context overflow");
+    check_ring_span(pos, n, split);  // E.2: before any copy or launch
     CK(cudaEventSynchronize(chain_done_));  // this slot's previous chain (and its pinned staging copies) are done
     hci32_[0] = tok; hci32_[1] = 0; hci64_[0] = pos; hci64_[1] = split;
     CK(cudaMemcpyAsync(dtok_, &hci32_[0], 4, cudaMemcpyHostToDevice, dst_));
@@ -993,10 +1338,14 @@ void BptsEngine::forward_draft_rows(int M) {
             launch_gemv3(true, bqa_, bqxs_, bqasum_, L->hi, L->scales, L->offsets, L->bias, y, nullptr, M, L->n, H_, L->group, s);
         // ds_[0]'s ring pointers are the base of each layer's ring buffer (sections indexed by slot)
         launch_rope_kv_ring_rows(bqp_, bkp_, bvp_, rope_cos_, rope_sin_, bpos_, bslot_, bq_, ds_[0].kr[li], ds_[0].vr[li],
-                                 M, NH_, KVH_, D_, RING, s);
-        if (!launch_draft_attention_rows(bq_, kc_[li], vc_[li], ds_[0].kr[li], ds_[0].vr[li], bpos_, bsplit_, bslot_, batt_,
-                                         M, NH_, KVH_, max_len_, RING, D_, scale, s))
-            throw std::runtime_error("draft attention: unsupported head_dim");
+                                 M, NH_, KVH_, D_, RING, s, kv8v_);
+        const bool aok = kv8v_ ? launch_draft_attention_rows_kv8v(bq_, kc_[li], vc8_[li], vs_[li], ds_[0].kr[li], ds_[0].vr[li],
+                                                                  bpos_, bsplit_, bslot_, batt_, M, NH_, KVH_, max_len_,
+                                                                  RING, D_, scale, s)
+                               : launch_draft_attention_rows(bq_, kc_[li], vc_[li], ds_[0].kr[li], ds_[0].vr[li], bpos_,
+                                                             bsplit_, bslot_, batt_, M, NH_, KVH_, max_len_, RING, D_,
+                                                             scale, s);
+        if (!aok) throw std::runtime_error("draft attention: unsupported head_dim");
         lin(B.o, batt_, NH_ * D_, by_);
         launch_add(bx_, by_, (size_t)M * H_, s);
         launch_rms_norm(bx_, B.post_norm, bh_, M, H_, eps_, s);
@@ -1020,9 +1369,13 @@ void BptsEngine::forward_draft_rows(int M) {
 void BptsEngine::start_chains(const std::vector<ChainReq>& reqs, int n) {
     const int M = (int)reqs.size();
     if (M < 1 || M > MAXR || n < 1 || n > CHAIN) throw std::runtime_error("bad batched draft chain");
+    for (const ChainReq& q : reqs) {  // design round 3 #5: every request validated before any staging write or launch
+        check_ring_span(q.pos, n, q.split);
+        if ((int64_t)q.pos + n > max_len_) throw std::runtime_error("context overflow");
+        if (q.slot < 0 || q.slot >= nslots_) throw std::runtime_error("bad slot");
+    }
     CK(cudaEventSynchronize(bdone_));  // the previous batch and its pinned staging copies are done
     for (int r = 0; r < M; ++r) {
-        if (reqs[r].pos + n > max_len_) throw std::runtime_error("context overflow");
         hb32_[r] = reqs[r].tok;
         hb64_[r] = reqs[r].pos; hb64_[MAXR + r] = reqs[r].split; hb64_[2 * MAXR + r] = reqs[r].slot;
     }
@@ -1046,6 +1399,27 @@ void BptsEngine::start_chains(const std::vector<ChainReq>& reqs, int n) {
     bchain_n_ = n;
 }
 
+// N5 G208 E.2: draft step i of a chain runs at pos + i and reads ring rows split .. pos + i; two live positions alias
+// mod RING iff the live span pos + n - split exceeds RING. A production error in both modes (today's flows: <= 31)
+void BptsEngine::check_ring_span(int64_t pos, int n, int64_t split) const {
+    if (split < 0 || split > pos)
+        throw std::runtime_error("draft ring: split " + std::to_string(split) + " outside [0, " + std::to_string(pos) + "]");
+    if (pos + n - split > RING)
+        throw std::runtime_error("draft ring: live span " + std::to_string(pos + n - split) + " exceeds " + std::to_string(RING));
+}
+
+void BptsEngine::run_chain(int32_t tok, int pos, int split, int n) {
+    start_chain(tok, pos, split, n);
+    (void)finish_chain();
+}
+
+void BptsEngine::run_chains(const std::vector<TestChainReq>& reqs, int n) {
+    std::vector<ChainReq> q;
+    for (const TestChainReq& r : reqs) q.push_back({r.slot, r.tok, r.pos, r.split});
+    start_chains(q, n);
+    (void)finish_chains();
+}
+
 std::vector<std::vector<int32_t>> BptsEngine::finish_chains() {
     CK(cudaEventSynchronize(bdone_));
     std::vector<std::vector<int32_t>> out(bchain_m_);
@@ -1062,10 +1436,11 @@ std::vector<int32_t> BptsEngine::verify_argmax(const std::vector<int32_t>& ids) 
     launch_argmax(logits_, S, V_, vam_out_, vam_pv_, vam_pi_, st_);
     CK(cudaMemcpyAsync(vam_host_, vam_out_, S * 4, cudaMemcpyDeviceToHost, st_));
     CK(cudaStreamSynchronize(st_));
-    if (gate_digest_on()) {  // G1: the gate-only full readback (same bytes verify() would fold)
+    if (gate_digest_on() || check_finite_logits || record_rows) {  // G1: the gate-only full readback (verify()'s bytes)
         std::vector<__half> hb((size_t)S * V_);
         CK(cudaMemcpy(hb.data(), logits_, hb.size() * 2, cudaMemcpyDeviceToHost));
-        dig_ = fnv1a64(hb.data(), hb.size() * 2, dig_);
+        if (gate_digest_on()) dig_ = fnv1a64(hb.data(), hb.size() * 2, dig_);
+        check_rows(hb.data(), S, len_);
     }
     len_ += S;
     return std::vector<int32_t>(vam_host_, vam_host_ + S);
@@ -1081,6 +1456,7 @@ std::vector<float> BptsEngine::verify(const std::vector<int32_t>& ids) {
     CK(cudaMemcpyAsync(hb.data(), logits_, hb.size() * 2, cudaMemcpyDeviceToHost, st_));
     CK(cudaStreamSynchronize(st_));
     if (gate_digest_on()) dig_ = fnv1a64(hb.data(), hb.size() * 2, dig_);
+    if (check_finite_logits || record_rows) check_rows(hb.data(), S, len_);
     len_ += S;
     std::vector<float> out(hb.size());
     for (size_t i = 0; i < hb.size(); ++i) out[i] = __half2float(hb[i]);
@@ -1117,7 +1493,6 @@ void BptsEngine::w4_linear(const BLinear& L, int S, int K, __half* out) {
 
 void BptsEngine::forward_prefill(int S) {
     LAUNCH_CHECK();
-    const float scale = (float)(1.0 / std::sqrt((double)D_));
     if (pf_ov_) {  // PF-OV: this chunk's host low planes in launch order; the first two copies start now
         pf_seq_.clear();
         pf_used_ = 0;
@@ -1133,12 +1508,9 @@ void BptsEngine::forward_prefill(int S) {
         w4_linear(B.q, S, H_, qp_);
         w4_linear(B.k, S, H_, kp_);
         w4_linear(B.v, S, H_, vp_);
-        launch_rope_kv(qp_, kp_, vp_, rope_cos_, rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], S, NH_, KVH_, D_, max_len_, st_);
-        // PF-B (results/step5/PREREG_PFB.md): PA1 row tiles for chunks of > 16 rows - byte-identical to
-        // decode_attention_kernel's M > 1 path (test_prefill_attn); it refuses smaller passes, which keep that kernel
-        if (!launch_prefill_attention(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, 0, 0.f, st_))
-            if (!launch_decode_attention(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, st_))
-                throw std::runtime_error("BPTS: prefill attention unsupported for this head_dim");  // F7
+        if (capture_) capture_rows(li, S);
+        write_kv(li, S);
+        attention_rows(li, S, true);
         launch_quantize_per_token_rot(att_, qa_, qxs_, qasum_, S, NH_ * D_, hadamard_, st_);
         w4_linear(B.o, S, NH_ * D_, y_);
         launch_add(x_, y_, (size_t)S * H_, st_);
@@ -1169,10 +1541,12 @@ std::vector<float> BptsEngine::prefill(const std::vector<int32_t>& ids) {
         len_ += S;
         s += S;
     }
+    inject_nan(1);  // the one logits row a prefill produces (its last row)
     std::vector<__half> hb(V_);
     CK(cudaMemcpyAsync(hb.data(), logits_, V_ * 2, cudaMemcpyDeviceToHost, st_));
     CK(cudaStreamSynchronize(st_));
     if (gate_digest_on()) dig_ = fnv1a64(hb.data(), hb.size() * 2, dig_);
+    if (check_finite_logits || record_rows) check_rows(hb.data(), 1, len_ - 1);
     std::vector<float> out(V_);
     for (int i = 0; i < V_; ++i) out[i] = __half2float(hb[i]);
     return out;
@@ -1898,6 +2272,113 @@ int BptsEngine::stream(const std::vector<int32_t>& prompt, int max_new, int K, f
     }
     S.emitted += emitted;
     return emitted;
+}
+
+// ---- N5 G208 test-driver hooks (carthage-bpts kvtest, FIXES G242): no effect on any path unless called ----
+
+// FNV-1a of len_ and every cache byte: the main cache (fp16 per-layer K / V, or the three KV8V slabs) and the draft
+// ring of every layer and slot. Waits for every stream; changes nothing.
+uint64_t BptsEngine::state_digest() {
+    for (cudaStream_t t : {st_, dst_, cst_}) CK(cudaStreamSynchronize(t));
+    uint64_t h = fnv1a64(&len_, sizeof len_, 0xcbf29ce484222325ull);
+    std::vector<uint8_t> buf;
+    auto fold = [&](const void* d, size_t n) {
+        for (size_t o = 0; o < n; o += 64u << 20) {
+            const size_t m = std::min<size_t>(64u << 20, n - o);
+            buf.resize(m);
+            CK(cudaMemcpy(buf.data(), (const uint8_t*)d + o, m, cudaMemcpyDeviceToHost));
+            h = fnv1a64(buf.data(), m, h);
+        }
+    };
+    if (kv8v_) {
+        fold(kslab_, lay_.k_bytes());
+        fold(vslab_, lay_.v_bytes());
+        fold(sslab_, lay_.s_bytes());
+    } else {
+        for (int li = 0; li < L_; ++li) { fold(kc_[li], lay_.layer_kv() * 2); fold(vc_[li], lay_.layer_kv() * 2); }
+    }
+    const size_t ringb = (size_t)KVH_ * RING * D_ * nslots_ * 2;
+    for (int li = 0; li < L_; ++li) { fold(ds_[0].kr[li], ringb); fold(ds_[0].vr[li], ringb); }
+    return h;
+}
+
+// the selected slot's rows past len_ in every layer and head (design I.5 T-STALE): K = fp16 1e4; KV8V V codes
+// +127 / -127 alternating and scales fp16 1e4 (fp16 mode: V = 1e4). The readers must never see them.
+void BptsEngine::poison_stale() {
+    for (cudaStream_t t : {st_, dst_, cst_}) CK(cudaStreamSynchronize(t));
+    const size_t n = (size_t)(max_len_ - len_);
+    if (!n) return;
+    const __half big = __float2half(1e4f);
+    const std::vector<__half> kp(n * D_, big), sp(n * lay_.NG, big);
+    std::vector<int8_t> vp(n * D_);
+    for (size_t i = 0; i < vp.size(); ++i) vp[i] = (int8_t)(i % 2 ? -127 : 127);
+    for (int li = 0; li < L_; ++li)
+        for (int h = 0; h < KVH_; ++h) {
+            const size_t r = lay_.row(cur_slot_, h, len_);
+            CK(cudaMemcpy(kc_[li] + r * D_, kp.data(), kp.size() * 2, cudaMemcpyHostToDevice));
+            if (kv8v_) {
+                CK(cudaMemcpy(vc8_[li] + r * D_, vp.data(), vp.size(), cudaMemcpyHostToDevice));
+                CK(cudaMemcpy(vs_[li] + r * lay_.NG, sp.data(), sp.size() * 2, cudaMemcpyHostToDevice));
+            } else {
+                CK(cudaMemcpy(vc_[li] + r * D_, kp.data(), kp.size() * 2, cudaMemcpyHostToDevice));
+            }
+        }
+}
+
+void BptsEngine::capture_pre_rope(bool on) {
+    capture_ = on;
+    const size_t n = on ? (size_t)nslots_ * L_ * max_len_ * KVH_ * D_ : 0;
+    pre_k_.assign(n, __float2half(0.f));
+    pre_v_.assign(n, __float2half(0.f));
+}
+
+// kp_ / vp_ (the pre-RoPE K / V of S staged rows, before the writer) -> pre_k_ / pre_v_ at each row's (slot, pos)
+void BptsEngine::capture_rows(int li, int S) {
+    const size_t KO = (size_t)KVH_ * D_;
+    std::vector<__half> k(S * KO), v(S * KO);
+    CK(cudaStreamSynchronize(st_));
+    CK(cudaMemcpy(k.data(), kp_, k.size() * 2, cudaMemcpyDeviceToHost));
+    CK(cudaMemcpy(v.data(), vp_, v.size() * 2, cudaMemcpyDeviceToHost));
+    for (int i = 0; i < S; ++i) {
+        const size_t o = (((size_t)hrows_[PREF + i] * L_ + li) * max_len_ + (size_t)hrows_[i]) * KO;
+        std::copy(k.begin() + i * KO, k.begin() + (i + 1) * KO, pre_k_.begin() + o);
+        std::copy(v.begin() + i * KO, v.begin() + (i + 1) * KO, pre_v_.begin() + o);
+    }
+}
+
+// the bytes of rows (layer, slot, pos, head) as stored: K (fp16, D x 2 B), V (KV8V: int8 codes D B + scales; fp16
+// mode: the fp16 V row in v8, no scales), and the captured pre-RoPE K / V (natural fp16; empty without capture)
+std::vector<std::vector<BptsEngine::KvRow>> BptsEngine::kvdump(int layer, int slot, const std::vector<int>& pos) {
+    if (layer < 0 || layer >= L_ || slot < 0 || slot >= nslots_) throw std::runtime_error("kvdump: bad layer or slot");
+    for (cudaStream_t t : {st_, dst_, cst_}) CK(cudaStreamSynchronize(t));
+    std::vector<std::vector<KvRow>> out;
+    const size_t KO = (size_t)KVH_ * D_;
+    for (int p : pos) {
+        if (p < 0 || p >= max_len_) throw std::runtime_error("kvdump: position outside the cache");
+        std::vector<KvRow> heads(KVH_);
+        for (int h = 0; h < KVH_; ++h) {
+            KvRow& r = heads[h];
+            const size_t row = lay_.row(slot, h, p);
+            r.k.resize((size_t)D_ * 2);
+            CK(cudaMemcpy(r.k.data(), kc_[layer] + row * D_, r.k.size(), cudaMemcpyDeviceToHost));
+            if (kv8v_) {
+                r.v8.resize(D_);
+                r.vs.resize((size_t)lay_.NG * 2);
+                CK(cudaMemcpy(r.v8.data(), vc8_[layer] + row * D_, r.v8.size(), cudaMemcpyDeviceToHost));
+                CK(cudaMemcpy(r.vs.data(), vs_[layer] + row * lay_.NG, r.vs.size(), cudaMemcpyDeviceToHost));
+            } else {
+                r.v8.resize((size_t)D_ * 2);
+                CK(cudaMemcpy(r.v8.data(), vc_[layer] + row * D_, r.v8.size(), cudaMemcpyDeviceToHost));
+            }
+            if (capture_) {
+                const size_t o = (((size_t)slot * L_ + layer) * max_len_ + p) * KO + (size_t)h * D_;
+                r.k_pre.assign((const uint8_t*)(pre_k_.data() + o), (const uint8_t*)(pre_k_.data() + o + D_));
+                r.v_pre.assign((const uint8_t*)(pre_v_.data() + o), (const uint8_t*)(pre_v_.data() + o + D_));
+            }
+        }
+        out.push_back(std::move(heads));
+    }
+    return out;
 }
 
 }  // namespace carthage

@@ -1,5 +1,6 @@
 // .cbin loader, placement, allocation (MOD1 pure-move split of native/engine.cu, 2026-10-12)
 #include "cpu_check.h"
+#include "dt1_parts.h"
 #include "dt1_rule.h"
 #include "engine_internal.h"
 #include "../kernels/carthage_carveout.cuh"
@@ -786,11 +787,13 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         int dev = 0, sms = 0;
         CK(cudaGetDevice(&dev));
         CK(cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev));
-        dt1_parts_short_ = std::max(1, sms / (2 * cfg_.kv_heads));
-        // one full wave of resident blocks (dt1_blocks_per_sm); a partial second wave cost 10 - 15%
+        // one full wave of resident blocks (dt1_blocks_per_sm); the one part rule both engines use (dt1_parts.h, G231;
+        // MINPOS stays this engine's long_min_pos_ above)
         const int bps = kv8_ ? dt1_blocks_per_sm(cfg_.heads, cfg_.kv_heads, cfg_.hadamard, !kv8v_, true)
                              : dt1_blocks_per_sm(cfg_.heads, cfg_.kv_heads, cfg_.hadamard, false, false);  // FP16 (A1)
-        dt1_parts_long_ = std::min(32, std::max(1, std::max(1, bps) * sms / cfg_.kv_heads));
+        const Dt1Parts dp = dt1_parts(sms, bps, cfg_.kv_heads, long_min_pos_);
+        dt1_parts_short_ = dp.PS;
+        dt1_parts_long_ = dp.PL;
         dt1f_parts_short_ = dt1_parts_short_;
         if (dt1f_ && dt1f_sched.ok && !kv8_) {  // the FP16 classes from the G196 rule above
             dt1_gb_short_ = dt1f_sched.gb_short;

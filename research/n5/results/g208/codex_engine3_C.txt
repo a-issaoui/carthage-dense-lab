@@ -1,0 +1,12 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/bpts_main.cpp:409 — probing a model with an unsupported KV8V draft shape such as `head_dim=128, G=3` unconditionally reports family `"B"` even though initialization refuses that model -> test `kvprobe` with the existing `g3` fixture and apply the same KV8V shape gate before emitting `"B"`.
+
+2. [SEVERITY: P1] native/bpts_main.cpp:345 — `chain` with `tok=4294967297` narrows to token `1`, executes, and mutates state instead of refusing the out-of-range token before mutation; `chains` repeats the defect at line 350 -> range-check every token before casting to `int32_t` and assert the state digest remains unchanged on rejection.
+
+3. [SEVERITY: P2] native/bpts_main.cpp:323 — `generate` with `n=4294967297` narrows to `1` and returns one token with `"ok": true` rather than rejecting the malformed request; `K` has the same unchecked narrowing -> validate `n` and `K` against their supported `int` ranges before calling `eng.generate`.
+
+4. [SEVERITY: P2] native/bpts_main.cpp:361 — `kvdump` with `layer=4294967296` narrows to layer `0` and returns the wrong cache rows instead of an error; slot and position fields have the same issue -> range-check layer, slot, and positions before narrowing.
+
+5. [SEVERITY: P2] native/bpts_main.cpp:707 — `specplain ... 2147483647` with any nonempty prompt overflows the signed `int` expression `(int)longest + n + 16`, causing undefined behavior or construction with the wrong capacity -> compute in `size_t` and reject values above `INT_MAX` before constructing the engine.
+rc=0

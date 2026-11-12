@@ -20,7 +20,7 @@ import sys
 
 import pytest
 
-from g208_pending import ROOT, pending, require_feature, require_kv_knob
+from g208_pending import ROOT, require_feature, require_kv_knob
 from test_bpts_abi_guards import tiny
 
 CUDART = os.environ.get("CUDA_PATH", "/usr/local/cuda") + "/lib64/libcudart.so"
@@ -123,19 +123,16 @@ def refused_named(files, shape, env, *names, point1=True):
         assert "OFFDEVICE" in no_context_left({"cbin": files[shape]}, env)
 
 
-@pending
 @pytest.mark.parametrize("value", ["kv8", "KV8V", "int8", "1", "fp32"])
 def test_unknown_kv_mode_is_refused(files, value):
     refused_named(files, "g1", {"CARTHAGE_BPTS_KV": value}, "CARTHAGE_BPTS_KV", value)
 
 
-@pending
 @pytest.mark.parametrize("value", ["DT1", "a", "b", "2", "kv8v"])
 def test_unknown_attention_family_is_refused(files, value):
     refused_named(files, "g1", {"CARTHAGE_BPTS_KV": "kv8v", "CARTHAGE_BPTS_ATTN": value}, "CARTHAGE_BPTS_ATTN", value)
 
 
-@pending
 @pytest.mark.parametrize("env,names", [
     ({"CARTHAGE_DRAFT_ATTN": "old"}, ("CARTHAGE_DRAFT_ATTN",)),
     ({"CARTHAGE_O18B": "1"}, ("CARTHAGE_O18B",)),
@@ -146,14 +143,12 @@ def test_kv8v_refuses_a_non_kv8v_reader_knob(files, env, names):
     refused_named(files, "g7", {"CARTHAGE_BPTS_KV": "kv8v", **env}, *names)
 
 
-@pending
 def test_kv8v_refuses_a_shape_outside_the_draft_list(files):
     """(head_dim 128, G 3) has no KV8V draft attention instantiation (design C.2 / F.2 point 1); fp16 loads it (the old
     draft kernel)."""
     refused_named(files, "g3", {"CARTHAGE_BPTS_KV": "kv8v"}, "kv8v", "G 3")
 
 
-@pending
 def test_dt1_family_on_an_incapable_shape_is_refused_at_the_probe(files):
     """F.2 point 2: head_dim 64 is in the KV8V draft list but DT1 needs 128: CARTHAGE_BPTS_ATTN=dt1 is refused after
     the context, before the arena (nothing allocated); auto and kv8 load it with family B."""
@@ -165,7 +160,6 @@ def test_dt1_family_on_an_incapable_shape_is_refused_at_the_probe(files):
         assert re.search(r"BPTS KV8V: family B", err), err[-1000:]
 
 
-@pending
 @pytest.mark.parametrize("env", [{}, {"CARTHAGE_O18B": "0"}, {"CARTHAGE_DRAFT_GRAPH": "0"}, {"CARTHAGE_BATCH_DRAFT": "0"},
                                  {"CARTHAGE_PIPELINE": "2"}, {"CARTHAGE_KV8V": "auto"}, {"CARTHAGE_KV8": "1"},
                                  {"CARTHAGE_DT1F": "1"}, {"CARTHAGE_PA2": "0"}, {"CARTHAGE_LONG_MIN_POS": "2048"}])
@@ -181,7 +175,6 @@ def test_kv8v_accepts_the_compatible_knobs(files, env):
         assert m.group(6) == env["CARTHAGE_LONG_MIN_POS"]
 
 
-@pending
 @pytest.mark.parametrize("value", ["fp16", None])
 def test_fp16_spelling_and_unset_are_the_same_engine(files, value):
     require_kv_knob()
@@ -192,7 +185,6 @@ def test_fp16_spelling_and_unset_are_the_same_engine(files, value):
 
 # --- T-LIFE ----------------------------------------------------------------------------------------------------------
 
-@pending
 @pytest.mark.parametrize("family", ["kv8", "dt1"])
 def test_construct_destroy_cycles_return_every_byte(files, family):
     require_kv_knob()
@@ -219,7 +211,6 @@ def expected_dmallocs(cbin, family, err):
     return sum(len(v) for v in groups.values())
 
 
-@pending
 @pytest.mark.parametrize("family", ["kv8", "dt1"])
 def test_allocation_failure_at_every_dmalloc_frees_everything(files, family):
     """CARTHAGE_TEST_DMALLOC_FAIL=n throws at the n-th dmalloc: every n up to the first construction that succeeds.
@@ -330,7 +321,6 @@ def test_the_bpts_sources_are_derived_from_the_build():
     assert all((ROOT / f).exists() for f in src), src
 
 
-@pending
 def test_every_bpts_knob_is_classified_for_memory():
     """Round 6: the vector is exhaustive by construction - every CARTHAGE_* knob of the 7B's sources (every string
     literal of every source of its build, round 2 #7 / round 3 #4) carries a registry field bpts_memory: false, or the
@@ -339,7 +329,6 @@ def test_every_bpts_knob_is_classified_for_memory():
     assert VECTOR_MIN <= fields, sorted(VECTOR_MIN - fields)
 
 
-@pending
 def test_the_knob_vector_is_printed_at_init(files):
     """Round 3 #5: the printed vector is exactly the code-derived set of memory fields, no more, no fewer."""
     require_feature(("native/engine_bpts.cu", "CARTHAGE_BPTS_KV"), ("native/engine_bpts.cu", "BPTS knobs:"))
@@ -352,7 +341,6 @@ def test_the_knob_vector_is_printed_at_init(files):
     assert vec["kv"] == "kv8v" and vec["family"] in ("A", "B")
 
 
-@pending
 def test_every_code_derived_memory_field_has_an_increase_case():
     """Round 3 #5: a field the code adds to the vector needs its INCREASES case in the same change."""
     fields = memory_fields()
@@ -401,7 +389,6 @@ def draft_vocab_sidecar(cbin, out):
     return str(out)
 
 
-@pending
 @pytest.mark.parametrize("key", sorted(INCREASES))
 def test_a_certified_cap_refuses_a_memory_increasing_knob(files, tmp_path, key):
     """Round 5 #5 / round 6: a cap certified with knob vector X (CARTHAGE_BPTS_CERT, the Q5 record) refuses at that
@@ -438,3 +425,49 @@ def test_a_certified_cap_refuses_a_memory_increasing_knob(files, tmp_path, key):
     if key == "graph_limit_mib":
         unlimited, _ = child({**base_spec, "graph_limit_mib": 0}, with_cert)  # 0 = no limit: an increase too
         assert not unlimited["runs"][0]["ok"] and "graph_limit_mib" in unlimited["runs"][0]["err"], unlimited
+
+
+def test_a_certificate_without_a_graph_limit_is_refused(files, tmp_path):
+    """Engine review round 1 (B1): a certified entry that omits graph_limit_mib would read as 0 (no limit), so it is
+    refused at init, before any allocation."""
+    base_spec = {"cbin": files["g7"], "max_len": CERT_LEN}
+    _, err = child(base_spec, BASE)
+    m = re.search(r"BPTS knobs: (\{.*\})", err)
+    assert m, err[-1500:]
+    vec = json.loads(m.group(1))
+    vec.pop("graph_limit_mib")
+    cert = tmp_path / "cert.json"
+    cert.write_text(json.dumps({"certified": [{"max_len": CERT_LEN, "knobs": vec}]}))
+    bad, _ = child(base_spec, {**BASE, "CARTHAGE_BPTS_CERT": str(cert)})
+    run = bad["runs"][0]
+    assert not run["ok"] and "graph_limit_mib" in run["err"], bad
+    assert run["used"] == bad["before"], bad
+
+
+@pytest.mark.parametrize("field,value", [("family", "garbage"), ("kv", "int4")])
+def test_a_certificate_with_an_unknown_string_value_is_refused(files, tmp_path, field, value):
+    """Engine review round 2 (B2): an unknown family or kv value in a certified entry is refused, not ranked."""
+    base_spec = {"cbin": files["g7"], "max_len": CERT_LEN}
+    _, err = child(base_spec, BASE)
+    m = re.search(r"BPTS knobs: (\{.*\})", err)
+    assert m, err[-1500:]
+    vec = {**json.loads(m.group(1)), "graph_limit_mib": 100, field: value}
+    cert = tmp_path / "cert.json"
+    cert.write_text(json.dumps({"certified": [{"max_len": CERT_LEN, "knobs": vec}]}))
+    bad, _ = child(base_spec, {**BASE, "CARTHAGE_BPTS_CERT": str(cert)})
+    run = bad["runs"][0]
+    assert not run["ok"] and field in run["err"], bad
+    assert run["used"] == bad["before"], bad
+
+
+def test_a_nan_index_beyond_int_is_refused(files):
+    """Engine review round 3 (B5): 0:2**32 wrapped to index 0 before the range check; now refused at point 1."""
+    refused_named(files, "g1", {"CARTHAGE_TEST_NAN_LOGITS": f"0:{2**32}"}, "CARTHAGE_TEST_NAN_LOGITS")
+
+
+def test_kvprobe_does_not_offer_family_b_on_a_shape_kv8v_refuses(files):
+    """Engine review round 3 (C1): G 3 has no KV8V draft attention (init refuses it), so the probe lists no family."""
+    from g208_pending import BIN
+    r = subprocess.run([str(BIN), "kvprobe", files["g3"]], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stderr[-1500:]
+    assert json.loads(r.stdout.strip().splitlines()[-1])["families"] == [], r.stdout

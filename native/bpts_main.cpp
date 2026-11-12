@@ -4,7 +4,10 @@
 //   carthage-bpts bench model.cbin oracle_prefix [tokens]   plain vs K = 1..4 on the oracle's prompts
 //   carthage-bpts multi model.cbin prompts.json users K tokens [check]   multi-user BPTS, JSON on stdout
 //   carthage-bpts ppllong model.cbin windows.txt W [score]   long-context NLL of each window's last score tokens
+//   carthage-bpts kvtest model.cbin MAX_LEN   N5 G208 test driver: JSON commands on stdin, one JSON reply per line
+//   carthage-bpts kvprobe model.cbin   N5 G208 H.2 Q2: the KV8V family facts of this GPU and model (JSON)
 #include "engine_bpts.h"
+#include "bpts_score.h"
 #include "digest.h"
 #include "json.h"
 #include "hwtune.h"
@@ -18,6 +21,8 @@
 #include <fstream>
 #include <sstream>
 #include <sys/resource.h>
+
+#include <type_traits>
 
 using namespace carthage;
 
@@ -243,6 +248,176 @@ static int session(const std::string& model, int K, int max_len) {
     return 0;
 }
 
+// ---- N5 G208 stage 1: the KV8V test driver (FIXES G242; the protocol is tests/test_bpts_kv8v_engine.py's docstring) ----
+static std::string jstr(const std::string& x) {  // a JSON string literal
+    std::string o = "\"";
+    for (unsigned char c : x) {
+        if (c == '"' || c == '\\') { o += '\\'; o += (char)c; }
+        else if (c < 0x20) { char b[8]; snprintf(b, sizeof b, "\\u%04x", c); o += b; }
+        else o += (char)c;
+    }
+    return o + "\"";
+}
+static std::string hex(const void* p, size_t n) {
+    static const char* d = "0123456789abcdef";
+    std::string o;
+    for (size_t i = 0; i < n; ++i) { const unsigned b = ((const uint8_t*)p)[i]; o += d[b >> 4]; o += d[b & 15]; }
+    return o;
+}
+static std::string hex64(uint64_t v) { char b[24]; snprintf(b, sizeof b, "%016llx", (unsigned long long)v); return b; }
+static int i32(const cj::Value& t, const char* what) {  // kvtest: a JSON integer that must fit int, refused before use
+    const long long x = t.i();
+    if (x < INT32_MIN || x > INT32_MAX) throw std::runtime_error(std::string("kvtest: ") + what + " " + std::to_string(x) + " out of range");
+    return (int)x;
+}
+static std::vector<int32_t> ids_of(const cj::Value& c) {
+    std::vector<int32_t> v;
+    for (const cj::Value& t : c["ids"].arr) {
+        const int x = i32(t, "token id");
+        if (x < 0) throw std::runtime_error("kvtest: token id " + std::to_string(x) + " out of range");
+        v.push_back(x);
+    }
+    return v;
+}
+template <class T> static std::string jlist(const std::vector<T>& v, bool quote = false) {
+    std::string o = "[";
+    for (size_t i = 0; i < v.size(); ++i) {
+        o += i ? ", " : "";
+        if constexpr (std::is_same<T, std::string>::value) o += quote ? jstr(v[i]) : v[i];
+        else o += std::to_string(v[i]);
+    }
+    return o + "]";
+}
+
+static int kvtest(const std::string& model, int max_len) {
+    BptsEngine eng(model, max_len, 0, lo_cache_mb());
+    stream_layers_env(eng);
+    eng.eos.clear();
+    eng.capture_pre_rope(true);  // kvdump's pre-RoPE rows (T-PF, design round 5 #4)
+    const int V = eng.vocab();
+    printf("READY\n");
+    fflush(stdout);
+    auto argmaxes = [&](const std::vector<float>& lg) {
+        std::vector<int> am;
+        for (size_t r = 0; r * V < lg.size(); ++r)
+            am.push_back((int)(std::max_element(lg.begin() + r * V, lg.begin() + (r + 1) * V) - (lg.begin() + r * V)));
+        return am;
+    };
+    for (std::string line; std::getline(std::cin, line);) {
+        if (line.empty()) continue;
+        std::string out;
+        try {
+            const cj::Value c = cj::parse(line);
+            const std::string op = c["op"].s();
+            const std::string len = ", \"len\": ";
+            if (op == "prefill" || op == "prefill_verify" || op == "verify") {
+                const std::vector<int32_t> ids = ids_of(c);
+                std::vector<float> lg;
+                try {
+                    lg = op == "prefill" ? eng.prefill(ids) : op == "verify" ? eng.verify(ids) : eng.prefill_verify(ids);
+                } catch (const std::exception& e) {
+                    out = "{\"ok\": false, \"err\": " + jstr(e.what()) + len + std::to_string(eng.seq_len()) + "}";
+                }
+                if (out.empty())
+                    out = "{\"ok\": true" + len + std::to_string(eng.seq_len()) + ", \"argmax\": " + jlist(argmaxes(lg)) +
+                          ", \"fnv\": \"" + hex64(fnv1a64(lg.data(), lg.size() * 4)) + "\"}";
+            } else if (op == "generate") {
+                const std::vector<int32_t> ids = ids_of(c);
+                eng.row_digests.clear();
+                eng.record_rows = true;
+                const std::vector<int32_t> tok = eng.generate(ids, i32(c["n"], "n"), i32(c["K"], "K"));
+                eng.record_rows = false;
+                std::vector<std::string> dig;  // emitted token j: the logits row at position |prompt| - 1 + j
+                for (size_t j = 0; j < tok.size(); ++j) {
+                    const auto it = eng.row_digests.find((int)ids.size() - 1 + (int)j);
+                    if (it == eng.row_digests.end())  // a missing digest would compare equal across runs: refuse it
+                        throw std::runtime_error("kvtest: no row digest for emitted token " + std::to_string(j));
+                    dig.push_back(hex64(it->second));
+                }
+                out = "{\"ok\": true, \"tok\": " + jlist(tok) + ", \"dig\": " + jlist(dig, true) + len +
+                      std::to_string(eng.seq_len()) + "}";
+            } else if (op == "reset" || op == "poison_stale") {
+                if (op == "reset") eng.reset();
+                else eng.poison_stale();
+                out = "{\"ok\": true" + len + std::to_string(eng.seq_len()) + "}";
+            } else if (op == "state") {
+                out = "{\"ok\": true" + len + std::to_string(eng.seq_len()) + ", \"state_fnv\": \"" + hex64(eng.state_digest()) + "\"}";
+            } else if (op == "chain" || op == "chains") {
+                const uint64_t before = eng.state_digest();
+                std::string err;
+                try {
+                    if (op == "chain") {
+                        eng.run_chain(c.has("tok") ? i32(c["tok"], "tok") : 1, i32(c["pos"], "pos"), i32(c["split"], "split"),
+                                      i32(c["n"], "n"));
+                    } else {
+                        std::vector<BptsEngine::TestChainReq> reqs;
+                        for (const cj::Value& r : c["reqs"].arr)
+                            reqs.push_back({i32(r["slot"], "slot"), i32(r["tok"], "tok"), i32(r["pos"], "pos"), i32(r["split"], "split")});
+                        eng.run_chains(reqs, i32(c["n"], "n"));
+                    }
+                } catch (const std::exception& e) {
+                    err = e.what();
+                }
+                const uint64_t after = eng.state_digest();
+                out = "{\"ok\": " + std::string(err.empty() ? "true" : "false") + (err.empty() ? "" : ", \"err\": " + jstr(err)) +
+                      ", \"state_fnv_before\": \"" + hex64(before) + "\", \"state_fnv_after\": \"" + hex64(after) + "\"}";
+            } else if (op == "kvdump") {
+                std::vector<int> pos;
+                for (const cj::Value& p : c["pos"].arr) pos.push_back(i32(p, "pos"));
+                const auto rows = eng.kvdump(i32(c["layer"], "layer"), i32(c["slot"], "slot"), pos);
+                std::string f[5];
+                const char* names[5] = {"k", "v8", "vs", "k_pre", "v_pre"};
+                for (int k = 0; k < 5; ++k) {
+                    std::vector<std::string> per_pos;
+                    for (const auto& heads : rows) {
+                        std::vector<std::string> hs;
+                        for (const BptsEngine::KvRow& r : heads) {
+                            const std::vector<uint8_t>& b = k == 0 ? r.k : k == 1 ? r.v8 : k == 2 ? r.vs : k == 3 ? r.k_pre : r.v_pre;
+                            hs.push_back(hex(b.data(), b.size()));
+                        }
+                        per_pos.push_back(jlist(hs, true));
+                    }
+                    f[k] = std::string(", \"") + names[k] + "\": " + jlist(per_pos);
+                }
+                out = "{\"ok\": true" + f[0] + f[1] + f[2] + f[3] + f[4] + "}";
+            } else if (op == "family") {
+                const char fam = eng.kv_family();
+                out = "{\"ok\": true, \"family\": \"" + std::string(fam ? std::string(1, fam) : "none") + "\", \"knobs\": " +
+                      eng.knobs_json() + "}";
+            } else {
+                throw std::runtime_error("kvtest: unknown op " + op);
+            }
+        } catch (const std::exception& e) {
+            eng.record_rows = false;  // a refused generate must not leave row recording on
+            out = "{\"ok\": false, \"err\": " + jstr(e.what()) + "}";
+        }
+        printf("%s\n", out.c_str());
+        fflush(stdout);
+    }
+    return 0;
+}
+
+// N5 G208 H.2 Q2: SMs, DT1 blocks per SM of the KV8V kernel, the shared part rule, and the families this GPU and model
+// can run (B: the per-position KV8 readers; A: DT1) - the same probe init runs (kv8v_probe)
+static int kvprobe(const std::string& model) {
+    std::ifstream f(model, std::ios::binary);
+    char magic[8];
+    uint64_t hlen = 0;
+    if (!f.read(magic, 8) || memcmp(magic, "CBIN0001", 8) != 0 || !f.read((char*)&hlen, 8) || hlen > (1u << 30))
+        throw std::runtime_error("kvprobe: not a .cbin");
+    std::string h(hlen, '\0');
+    if (!f.read(&h[0], (std::streamsize)hlen)) throw std::runtime_error("kvprobe: truncated header");
+    const cj::Value c = cj::parse(h)["config"];
+    const int NH = (int)c["heads"].i(), KVH = (int)c["kv_heads"].i(), D = (int)c["head_dim"].i();
+    if (cudaSetDevice(0) != cudaSuccess) throw std::runtime_error("kvprobe: no CUDA device");
+    const Kv8vProbe p = kv8v_probe(NH, KVH, D, long_min_pos_env());
+    const std::string fam = std::string(p.kv8_capable ? "\"B\"" : "") + (p.kv8_capable && p.dt1_capable ? ", " : "") +
+                            (p.dt1_capable ? "\"A\"" : "");
+    printf("{\"sms\": %d, \"bps\": %d, \"PS\": %d, \"PL\": %d, \"MINPOS\": %d, \"families\": [%s]}\n", p.sms, p.bps,
+           p.parts.PS, p.parts.PL, p.parts.MINPOS, fam.c_str());
+    return 0;
+}
+
 static int bench(const std::string& model, const std::string& oracle, int ntok) {
     const cj::Value o = cj::parse(slurp(oracle + ".json"));
     auto prompts = prompts_of(o);
@@ -293,6 +468,8 @@ int main(int argc, char** argv) {
     try {
         if (argc >= 5 && !strcmp(argv[1], "session")) return session(argv[2], atoi(argv[3]), atoi(argv[4]));
         if (argc >= 4 && !strcmp(argv[1], "test")) return test(argv[2], argv[3]);
+        if (argc >= 4 && !strcmp(argv[1], "kvtest")) return kvtest(argv[2], atoi(argv[3]));
+        if (argc >= 3 && !strcmp(argv[1], "kvprobe")) return kvprobe(argv[2]);
         if (argc >= 4 && !strcmp(argv[1], "prof")) {  // one verify pass of M rows, CPU residual breakdown
             BptsEngine eng(argv[2], 2048, 0, lo_cache_mb());
     stream_layers_env(eng);
@@ -365,12 +542,9 @@ int main(int argc, char** argv) {
                     for (int j = 0; j < 16; ++j) {
                         const int p = s0 + j;
                         if (p < first || p >= ctx - 1) continue;
-                        const float* l = lg.data() + (size_t)j * V;
-                        double mx = l[0];
-                        for (int v = 1; v < V; ++v) mx = std::max(mx, (double)l[v]);
-                        double z = std::exp(l[0] - mx);  // >= 1 (the max term); the same sum order as from 0
-                        for (int v = 1; v < V; ++v) z += std::exp(l[v] - mx);
-                        nll -= l[ids[c * ctx + p + 1]] - mx - std::log(z);
+                        // G236: the shared row scorer (bpts_score.h; the same arithmetic as before, and a non-finite
+                        // logit fails the run)
+                        nll += score_row(lg.data() + (size_t)j * V, V, ids[c * ctx + p + 1]).nll;
                         ++cnt;
                     }
                 }
@@ -410,18 +584,16 @@ int main(int argc, char** argv) {
                     if (t < 0 || t >= V) throw std::runtime_error("ppllong: window " + std::to_string(nw) + " has an id outside the vocab");
                 std::vector<double> nll;
                 std::vector<int> am;
-                auto row = [&](const float* l, int32_t tgt) {  // tfscore's NLL (carthage_native.cpp) on one logits row
-                    float mx = l[0];
-                    int b = 0;
-                    for (int v = 0; v < V; ++v) {
-                        if (!std::isfinite(l[v])) throw std::runtime_error("ppllong: non-finite logit, window " +
-                                                                           std::to_string(nw) + " row " + std::to_string(am.size()));
-                        if (l[v] > mx) { mx = l[v]; b = v; }
+                auto row = [&](const float* l, int32_t tgt) {  // tfscore's NLL on one logits row (G236: score_row)
+                    RowScore r{};
+                    try {
+                        r = score_row(l, V, tgt);
+                    } catch (const std::exception& e) {
+                        throw std::runtime_error("ppllong: " + std::string(e.what()) + ", window " + std::to_string(nw) +
+                                                 " row " + std::to_string(am.size()));
                     }
-                    double z = std::exp((double)l[0] - mx);  // >= 1 (or the max term); the same sum as from 0
-                    for (int v = 1; v < V; ++v) z += std::exp((double)l[v] - mx);
-                    nll.push_back(-((double)l[tgt] - mx - std::log(z)));
-                    am.push_back(b);
+                    nll.push_back(r.nll);
+                    am.push_back(r.argmax);
                 };
                 const auto t0 = std::chrono::steady_clock::now();
                 eng.reset();
@@ -536,7 +708,13 @@ int main(int argc, char** argv) {
         if (argc >= 4 && !strcmp(argv[1], "specplain")) {  // specplain model prompts.json [tokens] [K]: exactness only
             const auto ps = prompts_of(cj::parse(slurp(argv[3])));
             const int n = argc > 4 ? atoi(argv[4]) : 64, K = argc > 5 ? atoi(argv[5]) : 3;
-            BptsEngine eng(argv[2], 2048, 0, lo_cache_mb());
+            if (n < 1 || n > (1 << 20) || K < 0 || K > 16) throw std::runtime_error("specplain: tokens 1 .. 2^20, K 0 .. 16");
+            // G245: max_len from the prompts (longest + tokens + one verify pass), never below the old 2,048
+            size_t longest = 0;
+            for (const auto& p : ps) longest = std::max(longest, p.size());
+            if (longest > (size_t)(1 << 30)) throw std::runtime_error("specplain: a prompt longer than 2^30 tokens");
+            BptsEngine eng(argv[2], std::max(2048, (int)longest + n + 16), 0, lo_cache_mb());
+            eng.check_finite_logits = true;  // G236 / G243: a non-finite logit in any row fails the run
             int ok = 1;
             for (size_t i = 0; i < ps.size(); ++i) {
                 const auto plain = eng.generate_plain(ps[i], n);

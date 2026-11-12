@@ -1,0 +1,8 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tools/knob_registry.json:579 — setting `CARTHAGE_BPTS_ATTN=A` or `B` as specified is refused because the implemented contract accepts `dt1` or `kv8` instead -> accept and test the specified `A`/`B` spellings, mapping them to DT1/KV8.
+
+2. [SEVERITY: P1] tests/test_vram_plan.py:45 — historical replays previously included the 10 MiB PF-overlap allocation inside `ENGINE_INIT_MIB=14`; after reducing that constant to 4, passing `pf_overlap=False` also removes the extracted allocation, making every replay prediction 10 MiB too low and failing the assertion -> remove `pf_overlap=False`.
+
+3. [SEVERITY: P2] native/bpts_main.cpp:318 — if `eng.generate` throws, such as on a capacity refusal, control skips line 320 and leaves `record_rows=true`, so later commands unexpectedly retain row digests and consume debug memory -> reset `record_rows` in an exception-safe scope guard or catch block.
+rc=0
