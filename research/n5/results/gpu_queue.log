@@ -2862,3 +2862,349 @@ out of sample: 16 artifacts, Spearman 0.985, median |error| 1.64 mnats; 12 with 
 == 2026-11-11 12:36:08 dense A/B (tier1 g228-dense) | git 2e4fc1b 2 tracked changes | load 10.05 10.02 9.37 | build/carthage-native=33556921d349 build/libcarthage_dense.so=04c3ced80223 build/libcarthage_bpts.so=7a2e5e791e28 build/carthage-server=06eb609a5c21 build/test_dt1_ref=1affc0eaa786 
    rc=0 }
 == 2026-11-11 12:38:24 queue 62 done (rc 0) | git 2e4fc1b 2 tracked changes | load 1.94 6.73 8.23 | build/carthage-native=33556921d349 build/libcarthage_dense.so=04c3ced80223 build/libcarthage_bpts.so=7a2e5e791e28 build/carthage-server=06eb609a5c21 build/test_dt1_ref=1affc0eaa786 
+== 2026-11-12 03:31:38 preflight | git 953822b 0 tracked changes | load 1.00 2.82 3.45 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   preflight OK: clean tree at 953822b, queue_lint clean, shared lock, models pinned (qwen2.5-7b-bpts-gptq-had-ao-mse-gh), 5 stamps match, kernels: not compared, GPU idle
+== 2026-11-12 03:31:52 queue 63 start: build/carthage-bpts=235501e9cdb1 | git 953822b 1 tracked changes | load 1.08 2.75 3.41 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+== 2026-11-12 03:31:52 q63 verdict unit tests | git 953822b 1 tracked changes | load 1.08 2.75 3.41 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 64 passed in 6.54s
+== 2026-11-12 03:32:00 alloc_probe build | git 953822b 1 tracked changes | load 1.07 2.69 3.39 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 
+== 2026-11-12 03:32:01 ppl 512 windows | git 953822b 1 tracked changes | load 1.07 2.69 3.39 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 /home/anarchy/Dev/nvidia/research/n5/results/q63/items/ppl512_wt2.txt: 583 chunks of 512
+== 2026-11-12 03:32:02 RoPE sidecar 13,696 | git 953822b 1 tracked changes | load 1.07 2.69 3.39 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 wrote /home/anarchy/Dev/nvidia/research/n5/results/q63/rope13696.bin: 13696 x 128 (computed on cuda)
+== 2026-11-12 03:32:04 RoPE sidecar check (G239) | git 953822b 1 tracked changes | load 1.07 2.69 3.39 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "rope", "rows": 13696, "base_rows": 10240, "base_rows_equal": true, "passes": true}
+== 2026-11-12 03:32:05 Q3 alloc replay 13,696 pg 0 | git 953822b 1 tracked changes | load 1.07 2.69 3.39 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 1 x 8486912 B (8288.0 KiB): +10.0 MiB device (sum 8.09 MiB)
+== 2026-11-12 03:32:06 Q3 verdict pg 0 | git 953822b 1 tracked changes | load 1.14 2.68 3.38 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "Q3 replay", "pairs": 44, "pairs_measured": 44, "model_mib": 3522.0, "measured_mib": 3522.0, "diff_mib": 0.0, "tol_mib": 2.0, "max_len": 13696, "dt1_pg": 0, "kv": "kv8v", "passes": true}
+== 2026-11-12 03:32:06 Q3 alloc replay 13,696 pg 3 | git 953822b 1 tracked changes | load 1.14 2.68 3.38 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 1 x 256 B (0.2 KiB): +0.0 MiB device (sum 0.00 MiB)
+== 2026-11-12 03:32:07 Q3 verdict pg 3 | git 953822b 1 tracked changes | load 1.14 2.68 3.38 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "Q3 replay", "pairs": 46, "pairs_measured": 46, "model_mib": 3522.0, "measured_mib": 3522.0, "diff_mib": 0.0, "tol_mib": 2.0, "max_len": 13696, "dt1_pg": 3, "kv": "kv8v", "passes": true}
+== 2026-11-12 03:32:08 specplain KV8V auto (served LO 240) | git 953822b 1 tracked changes | load 1.14 2.68 3.38 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS: speculative output == plain verify-model output on every case
+== 2026-11-12 03:34:37 specplain family | git 953822b 1 tracked changes | load 9.23 5.49 4.34 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "family", "want": "B", "passes": true}
+== 2026-11-12 03:34:38 G233 load, PF-OV 1 | git 953822b 1 tracked changes | load 9.23 5.49 4.34 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": null, "load_s": 2.1, "device_used_after_load_mib": 3568.0, "process_after_load
+== 2026-11-12 03:34:54 G233 load, PF-OV 0 | git 953822b 1 tracked changes | load 7.41 5.27 4.28 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": null, "load_s": 1.91, "device_used_after_load_mib": 3558.0, "process_after_loa
+== 2026-11-12 03:34:58 G233 verdict | git 953822b 1 tracked changes | load 6.89 5.20 4.27 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "G233 PF-OV / ENGINE_INIT", "max_len": 10240, "pf_ov_on_mib": 3568.0, "pf_ov_off_mib": 3558.0, "diff_mib": 10.0, "diff_pred_mib": 10.0, "offset_measured_mib": 4.1, "offset_pred_mib": 3.9
+== 2026-11-12 03:34:59 Q5 13696 cold start 1 | git 953822b 1 tracked changes | load 6.89 5.20 4.27 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 13696, "family": "B", "load_s": 1.96, "device_used_after_load_mib": 3584.0, "process_after_load
+== 2026-11-12 03:38:24 Q5 13696 cold start 2 | git 953822b 1 tracked changes | load 9.48 6.62 4.94 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 13696, "family": "B", "load_s": 2.05, "device_used_after_load_mib": 3584.0, "process_after_load
+== 2026-11-12 03:41:52 Q5 13696 cold start 3 | git 953822b 1 tracked changes | load 9.55 7.35 5.49 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 13696, "family": "B", "load_s": 2.07, "device_used_after_load_mib": 3584.0, "process_after_load
+== 2026-11-12 03:45:19 Q5 13696 nsys memory | git 953822b 1 tracked changes | load 9.62 7.78 5.96 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 	/home/anarchy/Dev/nvidia/research/n5/results/q63/q5/n_13696.nsys-rep
+== 2026-11-12 03:46:42 Q5 13696 nsys export | git 953822b 1 tracked changes | load 4.53 6.44 5.64 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 [1%                                                                            ][2%                                                                            ][3%                                  
+== 2026-11-12 03:46:44 Q5 13696 nsys growth | git 953822b 1 tracked changes | load 4.53 6.44 5.64 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"pid": 305605663260672, "events": 278, "live_at_ready_mib": 3503.2, "max_live_mib": 3503.2, "growth_after_ready_mib": 0.0}
+== 2026-11-12 03:46:45 Q5 13696 verdict | git 953822b 1 tracked changes | load 4.53 6.44 5.64 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "Q5 capacity", "max_len": 13696, "smi_growth_mib": 4.0, "reserve_mib": 16.0, "model_after_load_mib": 3583.8, "model_diff_mib": 0.2, "passes": true}
+== 2026-11-12 03:46:46 Q5 certification file (cap 13696) | git 953822b 1 tracked changes | load 4.24 6.35 5.61 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "cert", "file": "/home/anarchy/Dev/nvidia/research/n5/results/q63/q5/cert.json", "max_len": 13696, "passes": true}
+== 2026-11-12 03:46:46 Q5 family A at 13696 (information) | git 953822b 1 tracked changes | load 4.24 6.35 5.61 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 13696, "family": "A", "load_s": 1.93, "device_used_after_load_mib": 3584.0, "process_after_load
+== 2026-11-12 03:47:57 ppllong fp16_w12288_wt2 | git 953822b 1 tracked changes | load 3.39 5.52 5.37 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 [window 15] mean NLL 2.47686, prefill 88.0 s, scoring 17.9 s, device used 3679.9 MiB
+== 2026-11-12 04:16:08 ppllong fp16_w12288_src | git 953822b 1 tracked changes | load 10.23 10.22 9.27 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 [window 15] mean NLL 0.46708, prefill 87.7 s, scoring 17.2 s, device used 3679.9 MiB
+== 2026-11-12 04:44:14 ppllong kv8v_w12288_wt2 | git 953822b 1 tracked changes | load 10.24 10.13 9.98 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 [window 15] mean NLL 2.47525, prefill 47.8 s, scoring 16.2 s, device used 3523.9 MiB
+== 2026-11-12 05:01:26 ppllong kv8v_w12288_src | git 953822b 1 tracked changes | load 10.15 10.05 9.94 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 [window 15] mean NLL 0.46646, prefill 47.8 s, scoring 16.4 s, device used 3523.9 MiB
+== 2026-11-12 05:18:38 Q7 long family | git 953822b 1 tracked changes | load 10.17 10.05 9.89 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "family", "want": "B", "passes": true}
+== 2026-11-12 05:18:39 Q7 long record kv8v | git 953822b 1 tracked changes | load 10.17 10.05 9.89 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 record kv8v_w12288: wt2 16 windows, src 16 windows
+== 2026-11-12 05:18:39 Q7 long record fp16 | git 953822b 1 tracked changes | load 10.17 10.05 9.89 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 record fp16_w12288: wt2 16 windows, src 16 windows
+== 2026-11-12 05:18:40 Q7 long NLL gate (W 12288, +0.05 nats) | git 953822b 1 tracked changes | load 10.17 10.05 9.89 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"reference": "fp16_w12288", "candidate": "kv8v_w12288", "threshold_d_nll_max": 0.05, "passes": true, "threshold_upper_nats": 0.05}
+== 2026-11-12 05:18:41 ppllong fp16_ppl512 | git 953822b 1 tracked changes | load 9.44 9.89 9.84 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 [window 582] mean NLL 2.11275, prefill 0.7 s, scoring 5.4 s, device used 3025.9 MiB
+== 2026-11-12 06:18:00 ppllong kv8v_ppl512 | git 953822b 1 tracked changes | load 10.06 10.06 10.09 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+== 2026-11-12 06:18:10 queue 63 stopped at the fp16 ppl boundary by the orchestrator (user: 12 h too long); restart with Q63_SKIP_DIAG=1
+== 2026-11-12 06:18:10 preflight | git 953822b 1 tracked changes | load 8.58 9.74 9.99 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   preflight OK: clean tree at 953822b, queue_lint clean, shared lock, models pinned (qwen2.5-7b-bpts-gptq-had-ao-mse-gh), 5 stamps match, kernels: not compared, GPU idle
+== 2026-11-12 06:18:26 queue 63 start: build/carthage-bpts=235501e9cdb1 | git 953822b 1 tracked changes | load 6.98 9.33 9.85 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+== 2026-11-12 06:18:27 q63 verdict unit tests | git 953822b 1 tracked changes | load 6.98 9.33 9.85 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 64 passed in 7.28s
+== 2026-11-12 06:18:36 ppl 512 windows | git 953822b 1 tracked changes | load 6.06 9.05 9.75 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 /home/anarchy/Dev/nvidia/research/n5/results/q63/items/ppl512_wt2.txt: 583 chunks of 512
+== 2026-11-12 06:18:37 RoPE sidecar check (G239) | git 953822b 1 tracked changes | load 6.06 9.05 9.75 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "rope", "rows": 13696, "base_rows": 10240, "base_rows_equal": true, "passes": true}
+== 2026-11-12 06:18:38 Q3 alloc replay 13,696 pg 0 | git 953822b 1 tracked changes | load 5.66 8.92 9.70 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 1 x 8486912 B (8288.0 KiB): +10.0 MiB device (sum 8.09 MiB)
+== 2026-11-12 06:18:39 Q3 verdict pg 0 | git 953822b 1 tracked changes | load 5.66 8.92 9.70 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "Q3 replay", "pairs": 44, "pairs_measured": 44, "model_mib": 3522.0, "measured_mib": 3522.0, "diff_mib": 0.0, "tol_mib": 2.0, "max_len": 13696, "dt1_pg": 0, "kv": "kv8v", "passes": true}
+== 2026-11-12 06:18:40 Q3 alloc replay 13,696 pg 3 | git 953822b 1 tracked changes | load 5.66 8.92 9.70 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 1 x 256 B (0.2 KiB): +0.0 MiB device (sum 0.00 MiB)
+== 2026-11-12 06:18:41 Q3 verdict pg 3 | git 953822b 1 tracked changes | load 5.66 8.92 9.70 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "Q3 replay", "pairs": 46, "pairs_measured": 46, "model_mib": 3522.0, "measured_mib": 3522.0, "diff_mib": 0.0, "tol_mib": 2.0, "max_len": 13696, "dt1_pg": 3, "kv": "kv8v", "passes": true}
+== 2026-11-12 06:18:41 specplain KV8V auto (served LO 240) | git 953822b 1 tracked changes | load 5.66 8.92 9.70 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS: speculative output == plain verify-model output on every case
+== 2026-11-12 06:21:10 specplain family | git 953822b 1 tracked changes | load 9.70 9.30 9.73 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "family", "want": "B", "passes": true}
+== 2026-11-12 06:21:12 G233 verdict | git 953822b 1 tracked changes | load 9.70 9.30 9.73 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "G233 PF-OV / ENGINE_INIT", "max_len": 10240, "pf_ov_on_mib": 3568.0, "pf_ov_off_mib": 3558.0, "diff_mib": 10.0, "diff_pred_mib": 10.0, "offset_measured_mib": 4.1, "offset_pred_mib": 3.9
+== 2026-11-12 06:21:13 Q5 13696 nsys memory | git 953822b 1 tracked changes | load 9.00 9.16 9.68 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 	/home/anarchy/Dev/nvidia/research/n5/results/q63/q5/n_13696.nsys-rep
+== 2026-11-12 06:22:35 Q5 13696 nsys export | git 953822b 1 tracked changes | load 4.65 7.61 9.08 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 [1%                                                                            ][2%                                                                            ][3%                                  
+== 2026-11-12 06:22:37 Q5 13696 nsys growth | git 953822b 1 tracked changes | load 4.65 7.61 9.08 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"pid": 307766551904256, "events": 278, "live_at_ready_mib": 3503.2, "max_live_mib": 3503.2, "growth_after_ready_mib": 0.0}
+== 2026-11-12 06:22:37 Q5 13696 verdict | git 953822b 1 tracked changes | load 4.35 7.50 9.04 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "Q5 capacity", "max_len": 13696, "smi_growth_mib": 4.0, "reserve_mib": 16.0, "model_after_load_mib": 3583.8, "model_diff_mib": 0.2, "passes": true}
+== 2026-11-12 06:22:38 Q5 certification file (cap 13696) | git 953822b 1 tracked changes | load 4.35 7.50 9.04 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "cert", "file": "/home/anarchy/Dev/nvidia/research/n5/results/q63/q5/cert.json", "max_len": 13696, "passes": true}
+== 2026-11-12 06:22:40 Q7 long family | git 953822b 1 tracked changes | load 4.35 7.50 9.04 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "family", "want": "B", "passes": true}
+== 2026-11-12 06:22:41 Q7 long record kv8v | git 953822b 1 tracked changes | load 4.35 7.50 9.04 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 record kv8v_w12288: wt2 16 windows, src 16 windows
+== 2026-11-12 06:22:42 Q7 long record fp16 | git 953822b 1 tracked changes | load 4.35 7.50 9.04 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 record fp16_w12288: wt2 16 windows, src 16 windows
+== 2026-11-12 06:22:42 Q7 long NLL gate (W 12288, +0.05 nats) | git 953822b 1 tracked changes | load 4.08 7.39 9.00 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"reference": "fp16_w12288", "candidate": "kv8v_w12288", "threshold_d_nll_max": 0.05, "passes": true, "threshold_upper_nats": 0.05}
+== 2026-11-12 06:22:44 ppllong kv8v_ppl512 | git 953822b 1 tracked changes | load 4.08 7.39 9.00 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 [window 582] mean NLL 2.10876, prefill 0.7 s, scoring 5.5 s, device used 3019.9 MiB
+== 2026-11-12 07:22:26 Q7 ppl family | git 953822b 1 tracked changes | load 10.29 10.24 10.38 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "family", "want": "B", "passes": true}
+== 2026-11-12 07:22:27 Q7 ppl record fp16 | git 953822b 1 tracked changes | load 10.29 10.24 10.38 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 record fp16_ppl512: wt2_583 583 windows
+== 2026-11-12 07:22:27 Q7 ppl record kv8v | git 953822b 1 tracked changes | load 10.29 10.24 10.38 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 record kv8v_ppl512: wt2_583 583 windows
+== 2026-11-12 07:22:28 Q7 ppl gate (ratio <= 1.002) | git 953822b 1 tracked changes | load 9.55 10.08 10.33 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"reference": "fp16_ppl512", "candidate": "kv8v_ppl512", "threshold_d_nll_max": 0.05, "passes": true, "threshold_upper_nats": 0.001998002662673058}
+== 2026-11-12 07:22:30 GSM8K D fp16 LO 0 | git 953822b 1 tracked changes | load 9.55 10.08 10.33 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 carthage-bpts-q25-7b qwen2.5-7b gsm8k:../../reports/baselines/gsm8k_D_ids.json g208q63_fp16_dce12a91f3bf4c91: rc=0 peak=3058 MiB 6889.8 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-bp
+== 2026-11-12 09:17:31 GSM8K D KV8V LO 0 | git 953822b 1 tracked changes | load 10.73 11.18 11.24 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 carthage-bpts-q25-7b qwen2.5-7b gsm8k:../../reports/baselines/gsm8k_D_ids.json g208q63_kv8v_12cad997580e8c3f: rc=0 peak=3046 MiB 6857.9 s -> /home/anarchy/Dev/nvidia/reports/baselines/runs/carthage-bp
+== 2026-11-12 11:12:21 GSM8K family | git 953822b 1 tracked changes | load 10.56 10.87 10.79 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "family", "want": "B", "passes": true}
+== 2026-11-12 11:12:21 GSM8K score | git 953822b 1 tracked changes | load 10.56 10.87 10.79 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 reports/baselines/runs/carthage-bpts-q25-7b/qwen2.5-7b/gsm8k/g208q63_kv8v_12cad997580e8c3f: 84.2% (521 / 619)  vs first -0.6 [-2.1, +0.8]
+== 2026-11-12 11:12:30 GSM8K gate (lower bound >= -2 points) | git 953822b 1 tracked changes | load 9.79 10.70 10.74 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=1 FAIL {"step": "GSM8K D", "finite_evidence": "driver.log only (the session path has no finite check)", "delta_pts": -0.6462035541195477, "min_lower_pts": -2.0, "passes": false}
+== 2026-11-12 11:12:30 nsys verify attention A | git 953822b 1 tracked changes | load 9.79 10.70 10.74 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 	/home/anarchy/Dev/nvidia/research/n5/results/q63/prof/nsys_A.nsys-rep
+== 2026-11-12 11:13:29 nsys stats A | git 953822b 1 tracked changes | load 5.14 9.17 10.21 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 
+== 2026-11-12 11:13:31 nsys verdict A | git 953822b 1 tracked changes | load 4.81 9.03 10.16 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=1 FAIL {"step": "nsys verify attention", "family": "A", "T": 9900, "verify_passes": 0.0, "us_per_pass": null, "pred_bytes_per_pass": 1738598400, "measured_over_pred_mid": null, "model_within_15pct": fal
+== 2026-11-12 11:13:31 queue 63 stopped after a failed correctness step: nsys A: no fp16 main-cache reader (and the fp16 row shows one) (rc 1) | git 953822b 1 tracked changes | load 4.81 9.03 10.16 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+== 2026-11-12 11:17:38 preflight | git 97037f9 1 tracked changes | load 1.05 4.52 8.01 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   preflight OK: clean tree at 97037f9, queue_lint clean, shared lock, models pinned (qwen2.5-7b-bpts-gptq-had-ao-mse-gh), 5 stamps match, kernels: not compared, GPU idle
+== 2026-11-12 11:17:51 queue 63 start: build/carthage-bpts=235501e9cdb1 | git 97037f9 1 tracked changes | load 1.12 4.37 7.90 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+== 2026-11-12 11:17:52 q63 verdict unit tests | git 97037f9 1 tracked changes | load 1.12 4.37 7.90 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 65 passed in 6.31s
+== 2026-11-12 11:18:00 ppl 512 windows | git 97037f9 1 tracked changes | load 1.11 4.31 7.87 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 /home/anarchy/Dev/nvidia/research/n5/results/q63/items/ppl512_wt2.txt: 583 chunks of 512
+== 2026-11-12 11:18:00 RoPE sidecar check (G239) | git 97037f9 1 tracked changes | load 1.11 4.31 7.87 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "rope", "rows": 13696, "base_rows": 10240, "base_rows_equal": true, "passes": true}
+== 2026-11-12 11:18:01 Q3 alloc replay 13,696 pg 0 | git 97037f9 1 tracked changes | load 1.10 4.25 7.83 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 1 x 8486912 B (8288.0 KiB): +10.0 MiB device (sum 8.09 MiB)
+== 2026-11-12 11:18:02 Q3 verdict pg 0 | git 97037f9 1 tracked changes | load 1.10 4.25 7.83 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "Q3 replay", "pairs": 44, "pairs_measured": 44, "model_mib": 3522.0, "measured_mib": 3522.0, "diff_mib": 0.0, "tol_mib": 2.0, "max_len": 13696, "dt1_pg": 0, "kv": "kv8v", "passes": true}
+== 2026-11-12 11:18:03 Q3 alloc replay 13,696 pg 3 | git 97037f9 1 tracked changes | load 1.10 4.25 7.83 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 1 x 256 B (0.2 KiB): +0.0 MiB device (sum 0.00 MiB)
+== 2026-11-12 11:18:04 Q3 verdict pg 3 | git 97037f9 1 tracked changes | load 1.10 4.25 7.83 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "Q3 replay", "pairs": 46, "pairs_measured": 46, "model_mib": 3522.0, "measured_mib": 3522.0, "diff_mib": 0.0, "tol_mib": 2.0, "max_len": 13696, "dt1_pg": 3, "kv": "kv8v", "passes": true}
+== 2026-11-12 11:18:04 specplain KV8V auto (served LO 240) | git 97037f9 1 tracked changes | load 1.10 4.25 7.83 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS: speculative output == plain verify-model output on every case
+== 2026-11-12 11:20:32 specplain family | git 97037f9 1 tracked changes | load 9.41 6.52 8.15 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "family", "want": "B", "passes": true}
+== 2026-11-12 11:20:33 G233 verdict | git 97037f9 1 tracked changes | load 9.41 6.52 8.15 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "G233 PF-OV / ENGINE_INIT", "max_len": 10240, "pf_ov_on_mib": 3568.0, "pf_ov_off_mib": 3558.0, "diff_mib": 10.0, "diff_pred_mib": 10.0, "offset_measured_mib": 4.1, "offset_pred_mib": 3.9
+== 2026-11-12 11:20:35 Q5 13696 nsys memory | git 97037f9 1 tracked changes | load 9.41 6.52 8.15 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 	/home/anarchy/Dev/nvidia/research/n5/results/q63/q5/n_13696.nsys-rep
+== 2026-11-12 11:21:58 Q5 13696 nsys export | git 97037f9 1 tracked changes | load 4.31 5.44 7.61 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 [1%                                                                            ][2%                                                                            ][3%                                  
+== 2026-11-12 11:22:00 Q5 13696 nsys growth | git 97037f9 1 tracked changes | load 4.31 5.44 7.61 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"pid": 312431473590272, "events": 278, "live_at_ready_mib": 3503.2, "max_live_mib": 3503.2, "growth_after_ready_mib": 0.0}
+== 2026-11-12 11:22:01 Q5 13696 verdict | git 97037f9 1 tracked changes | load 4.04 5.37 7.58 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "Q5 capacity", "max_len": 13696, "smi_growth_mib": 4.0, "reserve_mib": 16.0, "model_after_load_mib": 3583.8, "model_diff_mib": 0.2, "passes": true}
+== 2026-11-12 11:22:02 Q5 certification file (cap 13696) | git 97037f9 1 tracked changes | load 4.04 5.37 7.58 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "cert", "file": "/home/anarchy/Dev/nvidia/research/n5/results/q63/q5/cert.json", "max_len": 13696, "passes": true}
+== 2026-11-12 11:22:04 Q7 long family | git 97037f9 1 tracked changes | load 4.04 5.37 7.58 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "family", "want": "B", "passes": true}
+== 2026-11-12 11:22:04 Q7 long record kv8v | git 97037f9 1 tracked changes | load 4.04 5.37 7.58 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 record kv8v_w12288: wt2 16 windows, src 16 windows
+== 2026-11-12 11:22:05 Q7 long record fp16 | git 97037f9 1 tracked changes | load 4.04 5.37 7.58 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 record fp16_w12288: wt2 16 windows, src 16 windows
+== 2026-11-12 11:22:06 Q7 long NLL gate (W 12288, +0.05 nats) | git 97037f9 1 tracked changes | load 3.80 5.29 7.54 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"reference": "fp16_w12288", "candidate": "kv8v_w12288", "threshold_d_nll_max": 0.05, "passes": true, "threshold_upper_nats": 0.05}
+== 2026-11-12 11:22:07 Q7 ppl family | git 97037f9 1 tracked changes | load 3.80 5.29 7.54 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "family", "want": "B", "passes": true}
+== 2026-11-12 11:22:08 Q7 ppl record fp16 | git 97037f9 1 tracked changes | load 3.80 5.29 7.54 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 record fp16_ppl512: wt2_583 583 windows
+== 2026-11-12 11:22:08 Q7 ppl record kv8v | git 97037f9 1 tracked changes | load 3.80 5.29 7.54 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 record kv8v_ppl512: wt2_583 583 windows
+== 2026-11-12 11:22:09 Q7 ppl gate (ratio <= 1.002) | git 97037f9 1 tracked changes | load 3.80 5.29 7.54 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"reference": "fp16_ppl512", "candidate": "kv8v_ppl512", "threshold_d_nll_max": 0.05, "passes": true, "threshold_upper_nats": 0.001998002662673058}
+== 2026-11-12 11:22:12 GSM8K family | git 97037f9 1 tracked changes | load 3.57 5.22 7.51 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "family", "want": "B", "passes": true}
+== 2026-11-12 11:22:12 GSM8K score | git 97037f9 1 tracked changes | load 3.57 5.22 7.51 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 reports/baselines/runs/carthage-bpts-q25-7b/qwen2.5-7b/gsm8k/g208q63_kv8v_12cad997580e8c3f: 84.2% (521 / 619)  vs first -0.6 [-2.1, +0.8]
+== 2026-11-12 11:22:19 GSM8K gate (lower bound >= -2 points) | git 97037f9 1 tracked changes | load 3.37 5.15 7.47 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=1 FAIL {"step": "GSM8K D", "finite_evidence": "driver.log only (the session path has no finite check)", "delta_pts": -0.6462035541195477, "min_lower_pts": -2.0, "passes": false}
+== 2026-11-12 11:22:20 nsys verify attention A | git 97037f9 1 tracked changes | load 3.37 5.15 7.47 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 	/home/anarchy/Dev/nvidia/research/n5/results/q63/prof/nsys_A.nsys-rep
+== 2026-11-12 11:23:16 nsys stats A | git 97037f9 1 tracked changes | load 3.22 4.70 7.17 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 
+== 2026-11-12 11:23:17 nsys verdict A | git 97037f9 1 tracked changes | load 3.22 4.70 7.17 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "nsys verify attention", "family": "A", "T": 9900, "verify_passes": 57.0, "us_per_pass": 17489.44507017544, "pred_bytes_per_pass": 1738598400, "measured_over_pred_mid": 1.699104526617083
+== 2026-11-12 11:23:18 ncu A at 9,900 | git 97037f9 1 tracked changes | load 3.22 4.70 7.17 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 LookupError: unknown encoding: utf-8-sig
+== 2026-11-12 11:26:49 ncu export A | git 97037f9 1 tracked changes | load 10.39 7.17 7.60 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 LookupError: unknown encoding: utf-8-sig
+== 2026-11-12 11:26:49 ncu verdict A (B.2, 15%) | git 97037f9 1 tracked changes | load 10.39 7.17 7.60 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "ncu", "kernel": "decode_tiled_quant_kernel", "grid": 48, "rows_M": 4, "launches": 28, "T": 9900, "bytes_measured": 57882720.0, "bytes_one_read": 15523200, "bytes_pred": 62092800, "measu
+== 2026-11-12 11:26:50 nsys verify attention B | git 97037f9 1 tracked changes | load 10.39 7.17 7.60 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 	/home/anarchy/Dev/nvidia/research/n5/results/q63/prof/nsys_B.nsys-rep
+== 2026-11-12 11:27:49 nsys stats B | git 97037f9 1 tracked changes | load 5.07 6.19 7.24 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 
+== 2026-11-12 11:27:51 nsys verdict B | git 97037f9 1 tracked changes | load 4.74 6.10 7.20 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "nsys verify attention", "family": "B", "T": 9900, "verify_passes": 56.0, "us_per_pass": 24851.520839285713, "pred_bytes_per_pass": 434649600, "measured_over_pred_mid": 9.657329064912535
+== 2026-11-12 11:27:51 ncu B at 9,900 | git 97037f9 1 tracked changes | load 4.74 6.10 7.20 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 LookupError: unknown encoding: utf-8-sig
+== 2026-11-12 11:31:21 ncu export B | git 97037f9 1 tracked changes | load 10.41 7.81 7.61 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 LookupError: unknown encoding: utf-8-sig
+== 2026-11-12 11:31:21 ncu verdict B (B.2, 15%) | git 97037f9 1 tracked changes | load 9.65 7.70 7.57 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=1 FAIL {"step": "ncu", "kernel": "decode_attention_rows_kernel", "grid": 112, "rows_M": 1, "launches": 28, "T": 9900, "bytes_measured": 29868160.0, "bytes_one_read": 15523200, "bytes_pred": 15523200, "m
+== 2026-11-12 11:31:22 nsys verify attention fp16 | git 97037f9 1 tracked changes | load 9.65 7.70 7.57 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 	/home/anarchy/Dev/nvidia/research/n5/results/q63/prof/nsys_fp16.nsys-rep
+== 2026-11-12 11:32:49 nsys stats fp16 | git 97037f9 1 tracked changes | load 3.73 6.18 7.04 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 
+== 2026-11-12 11:32:51 nsys verdict fp16 | git 97037f9 1 tracked changes | load 3.59 6.11 7.02 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "nsys verify attention", "family": "fp16", "T": 9900, "verify_passes": 56.0, "us_per_pass": 23928.623660714286, "pred_bytes_per_pass": 567705600, "measured_over_pred_mid": 7.119309668311
+   settle: load 1.69 < 2.05 after 45 s
+== 2026-11-12 11:33:37 Q6 fp16 K3 round 1 | git 97037f9 1 tracked changes | load 1.69 5.25 6.68 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": null, "load_s": 1.92, "device_used_after_load_mib": 3568.0, "process_after_loa
+   settle: load 1.71 < 2.05 after 105 s
+== 2026-11-12 11:37:54 Q6 fp16 K0 round 1 | git 97037f9 1 tracked changes | load 1.71 4.81 6.28 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 10240, "family": null, "load_s": 1.74, "device_used_after_load_mib": 3568.0, "process_after_loa
+   settle: load 1.60 < 2.05 after 105 s
+== 2026-11-12 11:42:18 Q6 A K3 round 1 | git 97037f9 1 tracked changes | load 1.60 4.66 6.00 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": "A", "load_s": 1.76, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.66 < 2.05 after 90 s
+== 2026-11-12 11:45:26 Q6 A K0 round 1 | git 97037f9 1 tracked changes | load 1.66 4.24 5.66 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 10240, "family": "A", "load_s": 1.76, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.84 < 2.05 after 90 s
+== 2026-11-12 11:48:40 Q6 B K3 round 1 | git 97037f9 1 tracked changes | load 1.84 4.23 5.48 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": "B", "load_s": 1.82, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.93 < 2.05 after 90 s
+== 2026-11-12 11:51:50 Q6 B K0 round 1 | git 97037f9 1 tracked changes | load 1.93 4.25 5.34 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 10240, "family": "B", "load_s": 1.76, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.82 < 2.05 after 90 s
+== 2026-11-12 11:55:05 Q6 B K3 round 2 | git 97037f9 1 tracked changes | load 1.82 4.17 5.18 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": "B", "load_s": 1.75, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 2.03 < 2.05 after 90 s
+== 2026-11-12 11:58:15 Q6 B K0 round 2 | git 97037f9 1 tracked changes | load 2.03 4.22 5.09 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 10240, "family": "B", "load_s": 1.74, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.91 < 2.05 after 90 s
+== 2026-11-12 12:01:30 Q6 A K3 round 2 | git 97037f9 1 tracked changes | load 1.91 4.18 4.99 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": "A", "load_s": 1.75, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.90 < 2.05 after 90 s
+== 2026-11-12 12:04:38 Q6 A K0 round 2 | git 97037f9 1 tracked changes | load 1.90 4.12 4.89 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 10240, "family": "A", "load_s": 1.8, "device_used_after_load_mib": 3438.0, "process_after_load_
+   settle: load 1.72 < 2.05 after 105 s
+== 2026-11-12 12:08:06 Q6 fp16 K3 round 2 | git 97037f9 1 tracked changes | load 1.66 3.90 4.73 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": null, "load_s": 1.87, "device_used_after_load_mib": 3568.0, "process_after_loa
+   settle: load 1.89 < 2.05 after 90 s
+== 2026-11-12 12:12:07 Q6 fp16 K0 round 2 | git 97037f9 1 tracked changes | load 1.89 4.39 4.87 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 10240, "family": null, "load_s": 1.75, "device_used_after_load_mib": 3568.0, "process_after_loa
+   settle: load 1.79 < 2.05 after 105 s
+== 2026-11-12 12:16:32 Q6 fp16 K3 round 3 | git 97037f9 1 tracked changes | load 1.79 4.82 5.10 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": null, "load_s": 1.76, "device_used_after_load_mib": 3568.0, "process_after_loa
+   settle: load 1.60 < 2.05 after 105 s
+== 2026-11-12 12:20:48 Q6 fp16 K0 round 3 | git 97037f9 1 tracked changes | load 1.60 4.66 5.11 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 10240, "family": null, "load_s": 1.74, "device_used_after_load_mib": 3568.0, "process_after_loa
+   settle: load 1.89 < 2.05 after 90 s
+== 2026-11-12 12:24:57 Q6 A K3 round 3 | git 97037f9 1 tracked changes | load 1.89 4.71 5.15 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": "A", "load_s": 1.76, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.64 < 2.05 after 106 s
+== 2026-11-12 12:28:21 Q6 A K0 round 3 | git 97037f9 1 tracked changes | load 1.64 4.19 4.94 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 10240, "family": "A", "load_s": 1.75, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.91 < 2.05 after 90 s
+== 2026-11-12 12:31:34 Q6 B K3 round 3 | git 97037f9 1 tracked changes | load 1.91 4.20 4.88 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": "B", "load_s": 1.74, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.94 < 2.05 after 90 s
+== 2026-11-12 12:34:44 Q6 B K0 round 3 | git 97037f9 1 tracked changes | load 1.94 4.20 4.83 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 10240, "family": "B", "load_s": 1.74, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.92 < 2.05 after 90 s
+== 2026-11-12 12:37:59 Q6 B K3 round 4 | git 97037f9 1 tracked changes | load 1.92 4.22 4.81 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": "B", "load_s": 1.78, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.60 < 2.05 after 105 s
+== 2026-11-12 12:41:24 Q6 B K0 round 4 | git 97037f9 1 tracked changes | load 1.60 4.01 4.69 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 10240, "family": "B", "load_s": 1.75, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.82 < 2.05 after 90 s
+== 2026-11-12 12:44:39 Q6 A K3 round 4 | git 97037f9 1 tracked changes | load 1.82 4.06 4.66 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": "A", "load_s": 1.87, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.70 < 2.05 after 90 s
+== 2026-11-12 12:47:47 Q6 A K0 round 4 | git 97037f9 1 tracked changes | load 1.70 3.91 4.57 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 10240, "family": "A", "load_s": 1.79, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.93 < 2.05 after 90 s
+== 2026-11-12 12:51:01 Q6 fp16 K3 round 4 | git 97037f9 1 tracked changes | load 1.93 4.07 4.59 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": null, "load_s": 1.76, "device_used_after_load_mib": 3568.0, "process_after_loa
+   settle: load 1.62 < 2.05 after 105 s
+== 2026-11-12 12:55:17 Q6 fp16 K0 round 4 | git 97037f9 1 tracked changes | load 1.62 4.29 4.69 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 10240, "family": null, "load_s": 1.75, "device_used_after_load_mib": 3568.0, "process_after_loa
+   settle: load 1.63 < 2.05 after 105 s
+== 2026-11-12 12:59:41 Q6 fp16 K3 round 5 | git 97037f9 1 tracked changes | load 1.63 4.44 4.80 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": null, "load_s": 1.79, "device_used_after_load_mib": 3568.0, "process_after_loa
+   settle: load 2.03 < 2.05 after 90 s
+== 2026-11-12 13:03:42 Q6 fp16 K0 round 5 | git 97037f9 1 tracked changes | load 2.03 4.71 4.95 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 10240, "family": null, "load_s": 1.76, "device_used_after_load_mib": 3568.0, "process_after_loa
+   settle: load 1.60 < 2.05 after 105 s
+== 2026-11-12 13:08:06 Q6 A K3 round 5 | git 97037f9 1 tracked changes | load 1.60 4.61 4.99 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": "A", "load_s": 1.76, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.86 < 2.05 after 90 s
+== 2026-11-12 13:11:14 Q6 A K0 round 5 | git 97037f9 1 tracked changes | load 1.86 4.38 4.91 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 10240, "family": "A", "load_s": 1.75, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.66 < 2.05 after 90 s
+== 2026-11-12 13:14:28 Q6 B K3 round 5 | git 97037f9 1 tracked changes | load 1.66 4.14 4.79 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 10240, "family": "B", "load_s": 1.76, "device_used_after_load_mib": 3438.0, "process_after_load
+   settle: load 1.69 < 2.05 after 90 s
+== 2026-11-12 13:17:38 Q6 B K0 round 5 | git 97037f9 1 tracked changes | load 1.69 3.98 4.68 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 10240, "family": "B", "load_s": 1.74, "device_used_after_load_mib": 3438.0, "process_after_load
+== 2026-11-12 13:19:22 Q6 verdict (family rule, I.6 speed gates, K3 == K0, fp16 == Q0a) | git 97037f9 1 tracked changes | load 8.33 5.52 5.16 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "Q6 speed", "rounds": 5, "speed_gates_pass": true, "passes": true}
+   Q6 selected family A (q6/selection.json; persisting it is a post-queue step: README)
+   settle: load 1.80 < 2.05 after 90 s
+== 2026-11-12 13:20:53 Q6 cap 13696 A K3 round 1 | git 97037f9 1 tracked changes | load 1.80 4.06 4.67 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 13696, "family": "A", "load_s": 1.75, "device_used_after_load_mib": 3584.0, "process_after_load
+   settle: load 1.68 < 2.05 after 30 s
+== 2026-11-12 13:22:29 Q6 cap 13696 A K0 round 1 | git 97037f9 1 tracked changes | load 1.68 3.41 4.37 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 13696, "family": "A", "load_s": 1.9, "device_used_after_load_mib": 3584.0, "process_after_load_
+== 2026-11-12 13:23:36 Q6 cap K3 == K0 round 1 | git 97037f9 1 tracked changes | load 1.98 3.10 4.20 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "same tokens", "a": "/home/anarchy/Dev/nvidia/research/n5/results/q63/q6/cap_A_k3_r1.json", "b": "/home/anarchy/Dev/nvidia/research/n5/results/q63/q6/cap_A_k0_r1.json", "passes": true}
+   settle: load 1.90 < 2.05 after 0 s
+== 2026-11-12 13:23:37 Q6 cap 13696 A K3 round 2 | git 97037f9 1 tracked changes | load 1.90 3.06 4.18 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 13696, "family": "A", "load_s": 1.91, "device_used_after_load_mib": 3584.0, "process_after_load
+   settle: load 1.67 < 2.05 after 30 s
+== 2026-11-12 13:25:14 Q6 cap 13696 A K0 round 2 | git 97037f9 1 tracked changes | load 1.67 2.68 3.93 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 13696, "family": "A", "load_s": 1.9, "device_used_after_load_mib": 3584.0, "process_after_load_
+== 2026-11-12 13:26:22 Q6 cap K3 == K0 round 2 | git 97037f9 1 tracked changes | load 1.89 2.49 3.77 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "same tokens", "a": "/home/anarchy/Dev/nvidia/research/n5/results/q63/q6/cap_A_k3_r2.json", "b": "/home/anarchy/Dev/nvidia/research/n5/results/q63/q6/cap_A_k0_r2.json", "passes": true}
+   settle: load 1.89 < 2.05 after 0 s
+== 2026-11-12 13:26:23 Q6 cap 13696 A K3 round 3 | git 97037f9 1 tracked changes | load 1.89 2.49 3.77 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 3, "max_len": 13696, "family": "A", "load_s": 1.88, "device_used_after_load_mib": 3584.0, "process_after_load
+   settle: load 2.02 < 2.05 after 0 s
+== 2026-11-12 13:27:30 Q6 cap 13696 A K0 round 3 | git 97037f9 1 tracked changes | load 2.02 2.35 3.63 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 {"binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4", "K": 0, "max_len": 13696, "family": "A", "load_s": 1.88, "device_used_after_load_mib": 3584.0, "process_after_load
+== 2026-11-12 13:28:39 Q6 cap K3 == K0 round 3 | git 97037f9 1 tracked changes | load 2.77 2.38 3.54 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "same tokens", "a": "/home/anarchy/Dev/nvidia/research/n5/results/q63/q6/cap_A_k3_r3.json", "b": "/home/anarchy/Dev/nvidia/research/n5/results/q63/q6/cap_A_k0_r3.json", "passes": true}
+== 2026-11-12 13:28:39 nsys at the cap A (D12 floor) | git 97037f9 1 tracked changes | load 2.77 2.38 3.54 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 	/home/anarchy/Dev/nvidia/research/n5/results/q63/prof/nsys_cap_A.nsys-rep
+== 2026-11-12 13:29:56 nsys stats cap | git 97037f9 1 tracked changes | load 2.17 2.21 3.39 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 
+== 2026-11-12 13:29:58 nsys verdict cap | git 97037f9 1 tracked changes | load 2.07 2.19 3.37 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 
+   rc=0 PASS {"step": "nsys verify attention", "family": "A", "T": 13552, "verify_passes": 59.0, "us_per_pass": 26288.088389830507, "pred_bytes_per_pass": 2379948032, "measured_over_pred_mid": 1.8656702016505
+== 2026-11-12 13:29:58 queue 63 done (rc 1): cap 13696, family A, oracle 1 | git 97037f9 1 tracked changes | load 2.07 2.19 3.37 | build/carthage-native=8b937f0310e6 build/libcarthage_dense.so=c824e1aee7dc build/libcarthage_bpts.so=902693507e2f build/carthage-server=503e082aef14 build/test_dt1_ref=9872edf21f60 

@@ -1,0 +1,21 @@
+POWER: tuned=m3-balanced EPP=performance (run: env CARTHAGE_LO_CACHE_MB=0 CARTHAGE_DRAFT_TAU=0.4 OMP_WAIT_POLICY=ACTIVE OMP_NUM_THREADS=10 CARTHAGE_BPTS_KV=kv8v CARTHAGE_ROPE_TABLE=/home/anarchy/Dev/nvidia/research/n5/results/q63/rope13696.bin tim)
+BPTS KV8V: family B, SMs 14, bps 1, PS 1, PL 3, MINPOS 1024
+BPTS knobs: {"kv": "kv8v", "family": "B", "dt1_pg": 0, "max_len": 12288, "slots": 1, "lo_mb": 0, "draft_graph": 1, "prebuild_graphs": 0, "graph_limit_mib": 0, "pf_overlap": 1, "v1": 1, "zero_copy": 1, "ger": 1, "stream_layers": 0, "draft_vocab_n": 0}
+ppllong: W 12288, scored 512, device used after load 3523.9 MiB
+carthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+[window 0] mean NLL 1.01779, prefill 47.6 s, scoring 16.3 s, device used 3523.9 MiB
+[window 1] mean NLL 2.31466, prefill 47.7 s, scoring 16.5 s, device used 3523.9 MiB
+[window 2] mean NLL 2.08490, prefill 47.8 s, scoring 16.6 s, device used 3523.9 MiB
+[window 3] mean NLL 1.82048, prefill 47.9 s, scoring 16.4 s, device used 3523.9 MiB
+[window 4] mean NLL 1.72831, prefill 47.8 s, scoring 16.9 s, device used 3523.9 MiB
+[window 5] mean NLL 2.05449, prefill 47.8 s, scoring 16.5 s, device used 3523.9 MiB
+[window 6] mean NLL 2.04929, prefill 47.8 s, scoring 16.5 s, device used 3523.9 MiB
+[window 7] mean NLL 2.14419, prefill 47.8 s, scoring 16.2 s, device used 3523.9 MiB
+[window 8] mean NLL 1.62876, prefill 47.8 s, scoring 16.7 s, device used 3523.9 MiB
+[window 9] mean NLL 1.83737, prefill 47.8 s, scoring 16.5 s, device used 3523.9 MiB
+[window 10] mean NLL 2.17937, prefill 47.8 s, scoring 16.6 s, device used 3523.9 MiB
+[window 11] mean NLL 1.75438, prefill 47.8 s, scoring 16.7 s, device used 3523.9 MiB
+[window 12] mean NLL 1.67121, prefill 47.8 s, scoring 16.6 s, device used 3523.9 MiB
+[window 13] mean NLL 1.40667, prefill 47.8 s, scoring 16.6 s, device used 3523.9 MiB
+[window 14] mean NLL 1.81640, prefill 47.8 s, scoring 16.3 s, device used 3523.9 MiB
+[window 15] mean NLL 2.47525, prefill 47.8 s, scoring 16.2 s, device used 3523.9 MiB
