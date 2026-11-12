@@ -23,6 +23,7 @@ namespace {
 struct Tok {
     carthage::tok::Tokenizer tk;
     std::unique_ptr<carthage::tmpl::Template> chat;  // set when the config has a template (an empty one included)
+    std::string chat_src;  // its source text (/v1/messages reads the tool-call family from it)
     carthage::tmpl::Dict special;  // bos_token, eos_token, ... as transformers passes special_tokens_map
 };
 
@@ -64,7 +65,7 @@ void read_config(Tok& t, const char* path) {
             for (const cj::Value& e : ct.arr) if (e["name"].s() == "default") { src = e["template"].s(); found = true; }
             if (!found) throw std::runtime_error("chat_template list has no 'default' entry");
         } else if (ct.kind != cj::Value::Null) throw std::runtime_error("chat_template is neither a string nor a list");
-        if (found) t.chat = std::make_unique<carthage::tmpl::Template>(src);
+        if (found) { t.chat = std::make_unique<carthage::tmpl::Template>(src); t.chat_src = src; }
     }
     for (const char* k : {"bos_token", "eos_token", "unk_token", "sep_token", "pad_token", "cls_token", "mask_token"}) {
         if (!c.has(k)) continue;
@@ -88,7 +89,7 @@ extern "C" {
 void* ctok_open(const char* tokenizer_json, const char* tokenizer_config, char* err, int errlen) {
     try {
         if (!tokenizer_json) throw std::invalid_argument("tokenizer.json path is null");
-        auto t = std::make_unique<Tok>(Tok{carthage::tok::Tokenizer::from_file(tokenizer_json), nullptr, {}});
+        auto t = std::make_unique<Tok>(Tok{carthage::tok::Tokenizer::from_file(tokenizer_json), nullptr, {}, {}});
         if (tokenizer_config) read_config(*t, tokenizer_config);
         return t.release();
     } catch (const std::exception& e) {
@@ -101,6 +102,8 @@ void ctok_close(void* t) { delete (Tok*)t; }
 
 int ctok_vocab(void* t) { return t ? ((Tok*)t)->tk.vocab_size() : -1; }
 int ctok_has_chat_template(void* t) { return t && ((Tok*)t)->chat ? 1 : 0; }
+// the chat template's source text ("" without one); the length, as every (out, cap) call
+int ctok_chat_source(void* t, char* out, int cap) { return t ? put(((Tok*)t)->chat_src, out, cap) : -1; }
 int ctok_is_special(void* t, int32_t id) { return t && ((Tok*)t)->tk.is_special(id) ? 1 : 0; }
 
 // ids of text (len bytes of UTF-8; U+0000 included); add_special: the post-processor's template (e.g. Llama-3's BOS).

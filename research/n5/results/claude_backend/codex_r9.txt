@@ -1,0 +1,6 @@
+codex-review: high-stakes paths touched: native/capi_tokenizer.cpp
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/anthropic_map.h:542 — `oneOf: [{type:number},{type:integer}]` with argument `1` matches both branches and must fail JSON Schema `oneOf`, but the shared `any_of` check emits a valid `tool_use` -> use exactly-one-match for `oneOf` and add an overlapping-branches test.
+
+2. [SEVERITY: P3] native/server_main.cpp:1566 — a raw body containing `"metadata":{"x":NaN}` is accepted and served with HTTP 200 because `cj::parse` permits non-finite extensions and the field is ignored, although the endpoint requires JSON -> reject non-finite request values or add a strict-JSON parse mode for this endpoint.

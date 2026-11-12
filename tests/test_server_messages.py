@@ -218,7 +218,6 @@ def render(model: Path, b: dict[str, Any]) -> dict[str, Any]:
     return seam([{"op": "render", "template": template(model), "body": b}])[0]
 
 
-@pending
 @pytest.mark.parametrize("model", [QWEN25, QWEN3], ids=["qwen2.5", "qwen3"])
 @pytest.mark.parametrize("name,seq", list(TOKENS), ids=[f"{n}-{s}" for n, s in TOKENS])
 def test_t1_render_matches_the_official_template(model, name, seq):
@@ -268,6 +267,15 @@ ACCEPTED = {  # name -> body: each must render exactly as the reference mapping 
     "tool_choice_none": _bare(tool_choice={"type": "none"}),
     "sampling": _bare(temperature=0, top_p=0.9, stop_sequences=["END"]),
     "no_tools": {k: v for k, v in _bare().items() if k != "tools"},
+    "temperature_floor": _bare(temperature=0.001),
+    # Codex r6 #1: an empty reply (immediate EOS, whitespace only) comes back as content []: an empty assistant turn
+    "empty_assistant_turn": _bare(messages=[{"role": "user", "content": "a"}, {"role": "assistant", "content": []},
+                                            {"role": "user", "content": "b"}]),
+    # Codex r5 #3: cache_control on a thinking block is accepted (ignored, as on every block); the block is dropped
+    "thinking_cache_control": _bare(messages=[TOOL_TURN[0], {"role": "assistant", "content": [
+        {"type": "thinking", "thinking": THINK, "signature": "s", "cache_control": {"type": "ephemeral"}},
+        {"type": "redacted_thinking", "data": "d", "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": "Listing."}]}, {"role": "user", "content": "next"}]),  # the lowest non-greedy temperature (the OpenAI routes' rule)
 }
 REFUSED = {  # name -> (body, HTTP status, the field the message names)
     "unknown_top_level": (_bare(frobnicate=1), 400, "frobnicate"),
@@ -285,10 +293,21 @@ REFUSED = {  # name -> (body, HTTP status, the field the message names)
     "empty_messages": (_bare(messages=[]), 400, "messages"),
     "bad_role": (_bare(messages=[{"role": "tool", "content": "x"}]), 400, "role"),
     "tool_without_schema": (_bare(tools=[{"name": "X", "description": "d"}]), 400, "input_schema"),
+    # N5 G296, decided: outside the mapping, so refused rather than half-served
+    "assistant_prefill": (_bare(messages=[{"role": "user", "content": "x"}, {"role": "assistant", "content": "y"}]), 400,
+                          "prefill"),
+    "one_call_per_turn": (_bare(tool_choice={"type": "auto", "disable_parallel_tool_use": True}), 400,
+                          "disable_parallel_tool_use"),
+    # (0, 0.001): refused as on the OpenAI routes (serving/app.py _temperature: a near-zero temperature overflows the
+    # softmax; native/server_main.cpp parse_request)
+    # Codex r5 #4: an empty user content list says nothing (an empty assistant turn is the server's own empty reply
+    # sent back, accepted: Codex r6 #1; the empty in-message system Claude Code sends is kept too)
+    "empty_user_content": (_bare(messages=[{"role": "user", "content": []}]), 400, "content"),
+    "temperature_near_zero": (_bare(temperature=0.0005), 400, "temperature"),
+    "server_tool": (_bare(tools=[{"type": "web_search_20250305", "name": "web_search"}]), 400, "custom"),
 }
 
 
-@pending
 @pytest.mark.parametrize("name", list(ACCEPTED))
 def test_t2_accepted_shapes(name):
     """T2: mid-messages system, tool_result as str / blocks / is_error, thinking dropped, cache_control ignored,
@@ -300,7 +319,6 @@ def test_t2_accepted_shapes(name):
     assert THINK not in got["text"]
 
 
-@pending
 @pytest.mark.parametrize("name", list(REFUSED))
 def test_t2_refused_shapes(name):
     """T2: anything outside the mapping is refused with a 400 naming the field (fail closed), never dropped."""
@@ -311,7 +329,6 @@ def test_t2_refused_shapes(name):
     assert needle in got["error"]["message"], got["error"]
 
 
-@pending
 def test_t2_known_claude_code_fields_are_ignored_by_name():
     """thinking, context_management, output_config (top level and on a message), metadata: no effect on the prompt."""
     full = body("bare")
@@ -322,7 +339,6 @@ def test_t2_known_claude_code_fields_are_ignored_by_name():
     assert "error" not in a and a["text"] == b["text"]
 
 
-@pending
 def test_family_is_chosen_from_the_template_text():
     """Design 3.3: Hermes for Qwen2.5 / Qwen3 (from the template, never the model name); a template without tools
     renders none (tools are then refused)."""
@@ -336,7 +352,10 @@ def test_family_is_chosen_from_the_template_text():
 PTOOLS = [{"name": "Read", "description": "read", "input_schema": {
               "type": "object", "properties": {"file_path": {"type": "string"}, "limit": {"type": "integer"},
                                                "pages": {"type": "array"}, "opts": {"type": "object"},
-                                               "all": {"type": "boolean"}, "ratio": {"type": "number"}},
+                                               "all": {"type": "boolean"}, "ratio": {"type": "number"},
+                                               "offset": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+                                               "mode": {"oneOf": [{"$ref": "#/$defs/mode"}, {"type": "null"}]},
+                                               "step": {"oneOf": [{"type": "number"}, {"type": "integer"}]}},
               "required": ["file_path"]}},
           {"name": "Bash", "description": "run", "input_schema": {
               "type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}},
@@ -382,10 +401,43 @@ PARSE: dict[str, tuple[str, str, list[tuple[str, dict]], str, list[str]]] = {
                          ["unterminated"]),
     "unterminated_length": ('<tool_call>\n{"name": "Read", "argu', "length", [], "max_tokens", ["unterminated"]),
     "literal_in_code_block": ("Example:\n```\n" + READ + "\n```", "eos", [], "end_turn", ["text_after_call"]),
+    # N5 G294, decided: all or nothing - a bad call after a valid one sends the whole tail back as text
+    "valid_then_malformed": (READ + "\n" + call("Bash", None, '{"name": "Bash"}'), "eos", [], "end_turn",
+                             ["malformed_json"]),
+    # N5 G295, decided: complete calls cut off by the length limit with only whitespace after them are served
+    "complete_call_at_length": (READ + "\n", "length", [("Read", {"file_path": "a.txt"})], "tool_use", []),
+    # Codex r8 #1: anyOf / oneOf branches that all carry a type: the value must match one of them; a branch without one
+    # ($ref) leaves the property unchecked (the client validates its own tools' input)
+    "any_of_wrong": (call("Read", {"file_path": "a", "offset": "wrong"}), "eos", [], "end_turn", ["wrong_type"]),
+    "any_of_null": (call("Read", {"file_path": "a", "offset": None}), "eos",
+                    [("Read", {"file_path": "a", "offset": None})], "tool_use", []),
+    "any_of_integer": (call("Read", {"file_path": "a", "offset": 3}), "eos",
+                       [("Read", {"file_path": "a", "offset": 3})], "tool_use", []),
+    "one_of_ref_unchecked": (call("Read", {"file_path": "a", "mode": 7}), "eos",
+                             [("Read", {"file_path": "a", "mode": 7})], "tool_use", []),
+    # Codex r9 #1: oneOf means exactly one type-bearing branch (1 is a number and an integer: two)
+    "one_of_two_match": (call("Read", {"file_path": "a", "step": 1}), "eos", [], "end_turn", ["wrong_type"]),
+    "one_of_one_match": (call("Read", {"file_path": "a", "step": 1.5}), "eos",
+                         [("Read", {"file_path": "a", "step": 1.5})], "tool_use", []),
+    # Codex r6 #2: a held partial opener at the end goes out as text, recorded as unterminated
+    "partial_opener_eos": ("Sure.\n<tool_ca", "eos", [], "end_turn", ["unterminated"]),
+    "partial_opener_length": ("Sure.\n<tool", "length", [], "max_tokens", ["unterminated"]),
+    "partial_opener_two_chars": ("Sure.\n<t", "eos", [], "end_turn", ["unterminated"]),  # the smallest counted
+    # Codex r3 #2: JSON Schema 2020-12 integers by value (1.0, 1e0 are integers; 1.5 is not)
+    "integer_as_float": (call("Read", None, '{"name": "Read", "arguments": {"file_path": "a", "limit": 1.0}}'), "eos",
+                         [("Read", {"file_path": "a", "limit": 1})], "tool_use", []),
+    "integer_as_exponent": (call("Read", None, '{"name": "Read", "arguments": {"file_path": "a", "limit": 1e0}}'),
+                            "eos", [("Read", {"file_path": "a", "limit": 1})], "tool_use", []),
+    "integer_not_integral": (call("Read", None, '{"name": "Read", "arguments": {"file_path": "a", "limit": 1.5}}'),
+                             "eos", [], "end_turn", ["wrong_type"]),
+    # Codex r1 #2: the close tag inside a JSON string is the argument's text, not the end of the call
+    "close_tag_in_string": (call("Bash", {"command": "grep '</tool_call>' file"}), "eos",
+                            [("Bash", {"command": "grep '</tool_call>' file"})], "tool_use", []),
+    "close_tag_after_escaped_quote": (call("Bash", {"command": 'echo "</tool_call>"'}), "eos",
+                                      [("Bash", {"command": 'echo "</tool_call>"'})], "tool_use", []),
 }
 
 
-@pending
 @pytest.mark.parametrize("name", list(PARSE))
 def test_t3_hermes_parser(name):
     """T3: a valid call becomes a tool_use; anything else goes out as the raw text (exactly, all text blocks joined),
@@ -403,11 +455,36 @@ def test_t3_hermes_parser(name):
     if rejected or not calls:
         assert texts == text  # fail closed: the raw output, verbatim
     else:
-        assert "<tool_call>" not in texts and texts.strip() == text[:text.find("<tool_call>")].strip()
+        pre = text[:text.find("<tool_call>")]  # kept exactly as emitted; dropped only when whitespace-only
+        assert "<tool_call>" not in texts and texts == (pre if pre.strip() else "")
     assert "".join(got["text_deltas"]) == texts
 
 
-@pending
+def test_t3_an_integral_float_keeps_its_value_as_emitted():
+    """The integer check is by value; the tool_use input keeps the number the model wrote (a float stays a float)."""
+    got = seam([{"op": "parse", "family": "hermes", "tools": PTOOLS, "tool_choice": "auto", "finish": "eos",
+                 "chunks": [call("Read", None, '{"name": "Read", "arguments": {"file_path": "a", "limit": %s}}' % x)]}
+                for x in ("1.0", "1e0", "3")])
+    limits = [g["blocks"][0]["input"]["limit"] for g in got]
+    assert limits == [1.0, 1.0, 3] and [type(x) for x in limits] == [float, float, int]
+
+
+def test_t3_integer_arguments_are_exact():
+    """Codex r7 #2: integers keep int64 exactly from the model's text to the input_json_delta (past 2^53, negative,
+    the int64 bounds); one outside int64 is refused (malformed_json), never rounded. A float re-serializes at double
+    precision (N5 G303, declined)."""
+    big = ["9007199254740993", "-9007199254740993", "9223372036854775807", "-9223372036854775808"]
+    raw = '{"name": "Read", "arguments": {"file_path": "a", "limit": %s}}'
+    got = seam([{"op": "parse", "family": "hermes", "tools": PTOOLS, "tool_choice": "auto", "finish": "eos",
+                 "chunks": [call("Read", None, raw % x)]} for x in big + ["9223372036854775808"]])
+    assert [g["blocks"][0]["input"]["limit"] for g in got[:4]] == [int(x) for x in big]
+    assert got[4]["rejected"] == ["malformed_json"]
+    f = seam([{"op": "parse", "family": "hermes", "tools": PTOOLS, "tool_choice": "auto", "finish": "eos",
+               "chunks": [call("Read", None, '{"name": "Read", "arguments": {"file_path": "a", "ratio": '
+                                             '9007199254740993.0}}')]}])[0]
+    assert f["blocks"][0]["input"]["ratio"] == 9007199254740992.0  # G303: the double, not the lexeme
+
+
 def test_t3_tool_choice_none_rejects_every_call():
     got = seam([{"op": "parse", "family": "hermes", "tools": PTOOLS, "tool_choice": "none", "chunks": [READ],
                  "finish": "eos"}])[0]
@@ -415,7 +492,6 @@ def test_t3_tool_choice_none_rejects_every_call():
     assert got["stop_reason"] == "end_turn" and got["rejected"] == ["tool_choice_none"]
 
 
-@pending
 @pytest.mark.parametrize("chunks", [
     ["Sure.", "\n<tool", "_call>\n", '{"name": "Read", "arguments": {"file_path": "a.txt"}}', "\n</tool_call>"],
     ["Sure.\n<", "tool_call>", '\n{"name": "Read", "arguments": {"file_path": "a.txt"}}\n</tool', "_call>"],
@@ -428,11 +504,21 @@ def test_t3_holdback_never_streams_part_of_a_call(chunks):
     assert "<" not in "".join(got["text_deltas"]) and got["blocks"][0]["text"].strip() == "Sure."
 
 
-@pending
+def test_t3_text_before_a_call_is_kept_exactly():
+    """Codex r2 #2 (design 3.4): the text before a valid call keeps its trailing whitespace; the streamed deltas and the
+    final block agree."""
+    got = seam([{"op": "parse", "family": "hermes", "tools": PTOOLS, "tool_choice": "auto", "chunks": ["answer \n" + READ],
+                 "finish": "eos"}])[0]
+    assert [b["type"] for b in got["blocks"]] == ["text", "tool_use"] and got["blocks"][0]["text"] == "answer \n"
+    assert "".join(got["text_deltas"]) == "answer \n" and got["stop_reason"] == "tool_use"
+
+
 def test_t3_holdback_is_released():
     """A held-back '<' that does not become a call is emitted (nothing is lost at a chunk boundary or at the end)."""
     got = seam([{"op": "parse", "family": "hermes", "tools": PTOOLS, "tool_choice": "auto",
                  "chunks": ["a <", "b <tool", "x> c <"], "finish": "eos"}])[0]
+    # the final lone "<" is not counted as a partial opener (common text: code, comparisons, HTML; <tool_call> is one
+    # token in Qwen2.5 / Qwen3, so a real call never arrives as its 1-character prefix): only >= 2 characters ("<t") are
     assert got["blocks"] == [{"type": "text", "text": "a <b <toolx> c <"}] and got["rejected"] == []
     assert "".join(got["text_deltas"]) == "a <b <toolx> c <"
 
@@ -599,6 +685,11 @@ def check_sequence(ev: list[tuple[str, dict]]) -> list[dict[str, Any]]:
     assert len({b["id"] for b in blocks if b["type"] == "tool_use"}) == sum(b["type"] == "tool_use" for b in blocks)
     md = ev[-2][1]
     assert set(md["delta"]) >= {"stop_reason", "stop_sequence"} and md["usage"]["output_tokens"] >= 0
+    # the Messages API's usage: the prompt = input + cache_creation + cache_read (no explicit cache writes here), all in
+    # message_start; message_delta carries exactly {output_tokens} (design 1: the shape the measured session accepted)
+    assert set(m["usage"]) >= {"input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"}, m["usage"]
+    assert m["usage"]["cache_creation_input_tokens"] == 0
+    assert set(md["usage"]) == {"output_tokens"}, md["usage"]
     return blocks
 
 
@@ -610,6 +701,11 @@ def usage_of(ev: list[tuple[str, dict]]) -> dict[str, int]:
     u = dict(next(d for n, d in ev if n == "message_start")["message"]["usage"])
     u["output_tokens"] = next(d for n, d in ev if n == "message_delta")["usage"]["output_tokens"]
     return u
+
+
+def prompt_of(u: dict[str, int]) -> int:
+    """The whole prompt in the Messages API's usage: input_tokens counts only the rows not read from the cache."""
+    return u["input_tokens"] + u["cache_creation_input_tokens"] + u["cache_read_input_tokens"]
 
 
 def metric(url: str, prefix: str) -> float:
@@ -624,9 +720,8 @@ def error_of(r: Any) -> dict[str, Any]:
     return j["error"]
 
 
-@pending
 def test_t4_stream_text(serve):
-    """POST /v1/messages?beta=true with stream true: one text block, end_turn, the pinned input_tokens."""
+    """POST /v1/messages?beta=true with stream true: one text block, end_turn, the pinned prompt size."""
     url = serve(HELLO)
     status, ev, raw = sse(url, body("bare"))
     assert status == 200, raw
@@ -634,10 +729,9 @@ def test_t4_stream_text(serve):
     assert blocks == [{"type": "text", "text": HELLO}]
     assert stop_of(ev) == "end_turn"
     u = usage_of(ev)
-    assert u["input_tokens"] == TOKENS[("bare", 1)] and u["output_tokens"] == len(ids(QWEN25, HELLO))
+    assert prompt_of(u) == TOKENS[("bare", 1)] and u["output_tokens"] == len(ids(QWEN25, HELLO))
 
 
-@pending
 def test_t4_stream_tool_use(serve):
     """A Hermes call in the model's text -> a text block then a tool_use with one input_json_delta (compact JSON, key
     order kept), stop_reason tool_use."""
@@ -652,7 +746,6 @@ def test_t4_stream_tool_use(serve):
     assert stop_of(ev) == "tool_use"
 
 
-@pending
 def test_t4_non_streaming(serve):
     url = serve(CALL, 16384, "--reuse", "512")
     r = post(url, dict(body("bare"), stream=False))
@@ -661,12 +754,12 @@ def test_t4_non_streaming(serve):
     assert m["type"] == "message" and m["role"] == "assistant" and m["stop_reason"] == "tool_use"
     assert [b["type"] for b in m["content"]] == ["text", "tool_use"] and TOOLU.fullmatch(m["content"][1]["id"])
     assert m["content"][1]["input"] == {"command": "ls -la", "description": "List files"}
-    assert m["usage"]["input_tokens"] == TOKENS[("bare", 1)]
+    assert prompt_of(m["usage"]) == TOKENS[("bare", 1)] and m["usage"]["cache_creation_input_tokens"] == 0
 
 
-@pending
-@pytest.mark.parametrize("reply,reason", [(BAD, "malformed_json"), (DEFERRED, "unknown_tool")],
-                         ids=["malformed", "deferred_placeholder"])
+@pytest.mark.parametrize("reply,reason", [(BAD, "malformed_json"), (DEFERRED, "unknown_tool"),
+                                          ("Listing.\n<tool_ca", "unterminated")],
+                         ids=["malformed", "deferred_placeholder", "partial_opener"])
 def test_t4_a_bad_call_never_becomes_a_tool_use(serve, reply, reason):
     """Fail closed: the raw text as text, end_turn, carthage_tool_call_rejected_total{reason} + 1. The deferred
     placeholder is never rendered, so never callable."""
@@ -681,7 +774,6 @@ def test_t4_a_bad_call_never_becomes_a_tool_use(serve, reply, reason):
     assert metric(url, name) == before + 1
 
 
-@pending
 def test_t4_tool_choice_none(serve):
     url = serve(CALL, 16384, "--reuse", "512")
     status, ev, raw = sse(url, dict(body("bare"), tool_choice={"type": "none"}))
@@ -690,7 +782,6 @@ def test_t4_tool_choice_none(serve):
     assert all(b["type"] == "text" for b in blocks) and stop_of(ev) == "end_turn"
 
 
-@pending
 def test_t4_auth(serve):
     """x-api-key (ANTHROPIC_API_KEY) and Authorization: Bearer (ANTHROPIC_AUTH_TOKEN) both accepted; --bare sends
     both. A wrong or missing key: 401 authentication_error; with both headers, every one presented must match."""
@@ -707,7 +798,6 @@ def test_t4_auth(serve):
         assert r.status_code == 401 and error_of(r)["type"] == "authentication_error", (auth, r.text)
 
 
-@pending
 def test_t4_model_alias(serve):
     """Claude Code sends its own model names: --model-id and every --model-alias are served; any other: 404."""
     url = serve(HELLO)
@@ -717,7 +807,6 @@ def test_t4_model_alias(serve):
     assert r.status_code == 404 and error_of(r)["type"] == "not_found_error" and "claude-haiku-9" in error_of(r)["message"]
 
 
-@pending
 def test_t4_max_tokens_is_clamped_to_the_context(serve):
     """max_tokens 128000 is an upper bound: max_new = min(max_tokens, max_len - prompt, --max-tokens-cap)."""
     url = serve(LONG, 2048)
@@ -725,10 +814,9 @@ def test_t4_max_tokens_is_clamped_to_the_context(serve):
     assert status == 200, raw
     check_sequence(ev)
     u = usage_of(ev)
-    assert stop_of(ev) == "max_tokens" and u["output_tokens"] == min(2048 - u["input_tokens"], 4096)
+    assert stop_of(ev) == "max_tokens" and u["output_tokens"] == min(2048 - prompt_of(u), 4096)
 
 
-@pending
 def test_t4_prompt_longer_than_the_context_is_refused_with_the_numbers(serve):
     url = serve(HELLO, 2048)
     r = post(url, body("default"), headers("default"))
@@ -739,7 +827,17 @@ def test_t4_prompt_longer_than_the_context_is_refused_with_the_numbers(serve):
     assert m and (int(m[1]), int(m[2])) == (TOKENS[("default", 1)], 2048), e
 
 
-@pending
+@pytest.mark.parametrize("stops", [["s"] * 9, ["x" * 257], [""]], ids=["nine", "too_long", "empty"])
+def test_t4_stop_sequences_are_bounded(serve, stops):
+    """Codex r5 #1 / #2: stop_sequences take the OpenAI routes' bound (1..8 strings of 1..256 characters, the one rule
+    in generation()), and the error names stop_sequences."""
+    url = serve(HELLO)
+    r = post(url, dict(body("bare"), stop_sequences=stops, stream=False))
+    assert r.status_code == 400 and error_of(r)["type"] == "invalid_request_error", r.text
+    assert "stop_sequences" in error_of(r)["message"], r.text
+    assert post(url, dict(body("bare"), stop_sequences=["s"] * 8, stream=False)).status_code == 200
+
+
 @pytest.mark.parametrize("field", ["frobnicate", "top_k_extra"])
 def test_t4_unknown_field_is_refused_naming_it(serve, field):
     url = serve(HELLO)
@@ -747,7 +845,6 @@ def test_t4_unknown_field_is_refused_naming_it(serve, field):
     assert r.status_code == 400 and error_of(r)["type"] == "invalid_request_error" and field in error_of(r)["message"]
 
 
-@pending
 @pytest.mark.parametrize("name,seq", [("default", 1), ("tool", 1), ("tool", 2)], ids=["default", "tool-1", "tool-2"])
 def test_t4_every_captured_request_is_accepted(serve, name, seq):
     """The whole Claude Code request (thinking, context_management, output_config, metadata, the anthropic-beta
@@ -756,10 +853,97 @@ def test_t4_every_captured_request_is_accepted(serve, name, seq):
     status, ev, raw = sse(url, body(name, seq), headers(name, seq))
     assert status == 200, raw
     check_sequence(ev)
-    assert usage_of(ev)["input_tokens"] == TOKENS[(name, seq)]
+    assert prompt_of(usage_of(ev)) == TOKENS[(name, seq)]
 
 
-@pending
+def test_t4_errors_before_the_body_are_anthropic_errors(serve):
+    """Codex r1 #1: a request refused while it is read (body over 1 MiB: 413; headers over 16 KiB: 431) still gets the
+    Anthropic envelope on the /v1/messages routes: the route is known from the request line."""
+    import httpx
+    url = serve(HELLO)
+    big = json.dumps(dict(body("bare"), metadata={"pad": "x" * (1 << 20)})).encode()
+    counted = 'carthage_requests_total{endpoint="/v1/messages",status="413"}'
+    before = metric(url, counted)
+    r = httpx.post(url + PATH, content=big, headers=dict(headers(), **{"content-type": "application/json"}), timeout=60)
+    assert r.status_code == 413 and error_of(r)["type"] == "request_too_large", r.text
+    assert metric(url, counted) == before + 1  # counted under its route, not "other" (Codex r7 #1)
+    s = socket.create_connection(("127.0.0.1", int(url.rsplit(":", 1)[1])))
+    s.sendall(b"POST /v1/messages/count_tokens?beta=true HTTP/1.1\r\nX-A: " + b"a" * 20000 + b"\r\n\r\n")
+    raw = b""
+    while chunk := s.recv(65536):
+        raw += chunk
+    s.close()
+    head, _, payload = raw.partition(b"\r\n\r\n")
+    assert head.startswith(b"HTTP/1.1 431"), head
+    j = json.loads(payload)
+    assert j["type"] == "error" and j["error"]["type"] == "invalid_request_error", j
+
+
+def test_t4_immediate_eos_reports_its_reuse_in_message_start(serve):
+    """Codex r1 #3: a reused request that ends with no token (the model's first token is EOS) has no first-token
+    callback; message_start (sent at the end) still carries the run's reuse, the same split as message_delta."""
+    url = serve("<|im_end|>", 16384, "--reuse", "512")
+    sse(url, body("bare"))
+    status, ev, raw = sse(url, body("bare"))
+    assert status == 200, raw
+    assert check_sequence(ev) == [] and stop_of(ev) == "end_turn"
+    u = usage_of(ev)
+    assert u["cache_read_input_tokens"] == TOKENS[("bare", 1)] // ALIGN * ALIGN and u["output_tokens"] == 0
+    assert prompt_of(u) == TOKENS[("bare", 1)]
+
+
+def test_t4_a_long_session_is_bounded_by_the_context_only(serve):
+    """Codex r4 (N5 G299): a Claude Code session adds two messages per tool turn; the OpenAI routes' 256-message cap
+    must not refuse one whose prompt still fits: 300 short messages are served (and counted)."""
+    url = serve(HELLO, 16384)
+    msgs = [{"role": "user" if i % 2 == 0 else "assistant", "content": f"m{i}"} for i in range(299)]
+    b = dict(body("bare"), messages=msgs, stream=False)
+    assert len(msgs) + 1 > 256  # with the system message
+    r = post(url, b)
+    assert r.status_code == 200, r.text
+    c = post(url, b, path="/v1/messages/count_tokens")
+    assert c.status_code == 200 and c.json()["input_tokens"] == prompt_of(r.json()["usage"]) < 16384, c.text
+
+
+def test_t4_an_empty_reply_round_trips(serve):
+    """Codex r6 #1: an immediate-EOS reply has content []; Claude Code sends that assistant turn back, which is served,
+    and the warm rendered it as that request does: the next turn reuses the whole history (the LCP aligned to 64)."""
+    url = serve("<|im_end|>", 16384, "--reuse", "64", "--warm", "--warm-delay-ms", "0")
+    b = dict(body("bare"), stream=False)
+    r1 = post(url, b)
+    assert r1.status_code == 200 and r1.json()["content"] == [], r1.text
+    time.sleep(0.5)  # the warm runs once the engine is idle
+    msgs = b["messages"] + [{"role": "assistant", "content": []}, {"role": "user", "content": "next"}]
+    r2 = post(url, dict(b, messages=msgs))
+    assert r2.status_code == 200, r2.text
+    sentinel = "carthage-test-sentinel"
+    text = render(QWEN25, dict(b, messages=msgs[:-1] + [{"role": "user", "content": sentinel}]))["text"]
+    hist = ids(QWEN25, text[:text.index(sentinel)])
+    full = ids(QWEN25, render(QWEN25, dict(b, messages=msgs))["text"])
+    n = 0
+    while n < min(len(hist), len(full)) and hist[n] == full[n]:
+        n += 1
+    assert n >= len(hist) - 1  # the warmed history is the next prompt's prefix (up to the boundary token)
+    assert r2.json()["usage"]["cache_read_input_tokens"] == min(n, len(full) - 1) // 64 * 64
+
+
+def test_t5_an_aborted_run_is_not_reused(serve):
+    """Codex r8 #2: a run the client abandons mid-stream leaves no reusable prompt (the dense rule: a callback stop
+    invalidates the cache), so the identical request that follows reuses nothing."""
+    import httpx
+    url = serve("word " * 60, 4096, "--reuse", "512", "--fake-delay-ms", "30")
+    b = body("bare")
+    with httpx.stream("POST", url + PATH, json=b, headers=headers(), timeout=60) as r:
+        for line in r.iter_lines():
+            if line.startswith("event: content_block_delta"):
+                break  # leave mid-stream: the connection closes
+    time.sleep(1.0)  # the engine sees the hang-up at its next token
+    status, ev, raw = sse(url, b)
+    assert status == 200, raw
+    check_sequence(ev)
+    assert usage_of(ev)["cache_read_input_tokens"] == 0
+
+
 def test_t4_count_tokens(serve):
     """Design 3.1: /v1/messages/count_tokens from the same render + encode, no engine."""
     url = serve(HELLO, 16384)
@@ -768,13 +952,13 @@ def test_t4_count_tokens(serve):
         assert r.status_code == 200 and r.json() == {"input_tokens": TOKENS[(name, 1)]}, r.text
 
 
-@pending
 def test_t5_prefix_reuse_turn2(serve):
     """Design 3.5: turn 2's prompt starts with all of turn 1's tokens, so with --reuse 512 turn 2 reuses every whole
     512-row block of them: cache_read_input_tokens == carthage_prompt_reused_tokens_total's increase ==
     (turn-1 tokens // 512) * 512. The fake engine accounts reuse as the dense engine does (LCP with the cached
     prompt, aligned down). [calc] turn 2 shares 11,010 tokens with turn 1's prompt and 11,041 with prompt + reply (the
-    fake's reply renders back identically), both 21 whole blocks: 10,752 rows, with or without the reply cached."""
+    fake's reply renders back identically), both 21 whole blocks: 10,752 rows, with or without the reply cached. In the
+    Messages API's usage the rest is input_tokens: 11,142 - 10,752 = 390."""
     url = serve(CALL, 16384, "--reuse", "512")
     sse(url, body("bare"))  # another prompt first: turn 1 must not reuse it
     before = metric(url, "carthage_prompt_reused_tokens_total")
@@ -785,11 +969,58 @@ def test_t5_prefix_reuse_turn2(serve):
     assert ev2, raw2
     u2 = usage_of(ev2)
     want = TOKENS[("tool", 1)] // ALIGN * ALIGN
-    assert u1["input_tokens"] == TOKENS[("tool", 1)] and u2["input_tokens"] == TOKENS[("tool", 2)]
-    assert u1.get("cache_read_input_tokens", 0) < ALIGN  # unrelated cached prompt: at most a shared header block
-    assert u2["cache_read_input_tokens"] == want
+    assert prompt_of(u1) == TOKENS[("tool", 1)] and prompt_of(u2) == TOKENS[("tool", 2)]
+    assert u1["cache_read_input_tokens"] < ALIGN  # unrelated cached prompt: at most a shared header block
+    assert u2["cache_read_input_tokens"] == want and u2["input_tokens"] == TOKENS[("tool", 2)] - want
     after = metric(url, "carthage_prompt_reused_tokens_total")
-    assert after - before == u1.get("cache_read_input_tokens", 0) + want
+    assert after - before == u1["cache_read_input_tokens"] + want
+
+
+# a non-canonical call (no spaces in its JSON) after a text block ending in "\n", with a long argument so the call spans
+# more than one 64-row block (the raw-text warm and the mapped one then differ by at least a block)
+WARM_CMD = "echo " + "alpha beta " * 40
+WARM_REPLY = 'Listing.\n<tool_call>\n{"name":"Bash","arguments":{"command":"%s"}}\n</tool_call>' % WARM_CMD
+
+
+def test_t5_warm_maps_the_reply_as_the_next_request_does(serve):
+    """Codex r3 #1 (design 3.5, H03-T): after a reply with a tool call, the idle warm renders the assistant turn from the
+    parsed blocks through the request mapping (content + tool_calls via tojson), not the raw model text, so turn 3
+    reuses every row through turn 2's call: cache_read == the LCP of turn 3's prompt with that rendered history,
+    aligned down to 64 (the fake's dense rule)."""
+    url = serve(WARM_REPLY, 16384, "--reuse", "64", "--warm", "--warm-delay-ms", "0")
+    b = dict(body("bare"), stream=False)
+    msgs: list[Any] = list(b["messages"])
+    last: dict[str, Any] = {}
+    for turn in range(3):
+        r = post(url, dict(b, messages=msgs))
+        assert r.status_code == 200, r.text
+        last = r.json()
+        assert [x["type"] for x in last["content"]] == ["text", "tool_use"] and last["content"][0]["text"] == "Listing.\n"
+        if turn < 2:
+            msgs = msgs + [{"role": "assistant", "content": last["content"]},
+                           {"role": "user", "content": [{"type": "tool_result", "tool_use_id": last["content"][1]["id"],
+                                                         "content": f"out {turn}"}]}]
+        time.sleep(0.5)  # the warm runs once the engine is idle
+    sentinel = "carthage-test-sentinel"
+
+    def history(assistant_content):  # turn 3's prompt up to its last user turn, as rendered_history cuts it
+        h = msgs[:-1] + [{"role": "assistant", "content": assistant_content}, {"role": "user", "content": sentinel}]
+        text = render(QWEN25, dict(b, messages=msgs[:-2] + h[-2:]))["text"]
+        return ids(QWEN25, text[:text.index(sentinel)])
+
+    def lcp(x, y):
+        n = 0
+        while n < min(len(x), len(y)) and x[n] == y[n]:
+            n += 1
+        return n
+    full = ids(QWEN25, render(QWEN25, dict(b, messages=msgs))["text"])
+    mapped, raw = history(msgs[-2]["content"]), history([{"type": "text", "text": WARM_REPLY}])
+    want = min(lcp(full, mapped), len(full) - 1) // 64 * 64
+    assert want > min(lcp(full, raw), len(full) - 1) // 64 * 64  # the test tells the two warms apart
+    call_end = len(ids(QWEN25, render(QWEN25, dict(b, messages=msgs))["text"].rsplit("</tool_call>", 1)[0]))
+    assert want >= call_end - 64  # turn 2's call is covered (up to the alignment)
+    assert last["usage"]["cache_read_input_tokens"] == want
+    assert prompt_of(last["usage"]) == len(full)
 
 
 def test_pending_marker_is_honest():

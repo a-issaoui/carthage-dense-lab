@@ -36,7 +36,14 @@
 //   loads with the model, so the post-load admission counts it. The tokens are plain greedy's either way; the
 //   startup summary names the choice and its evidence.
 //   --fake-engine TEXT [--fake-delay-ms N] [--fake-vocab V]: no GPU; the engine streams TEXT's tokens then EOS
-//   (tests/test_serve.py's FakeEngine), for the differential tests.
+//   (tests/test_serve.py's FakeEngine), for the differential tests; with --reuse it accounts reuse as the dense engine
+//   does (the LCP with the cached prompt + answer, aligned down).
+//   POST /v1/messages (the Anthropic Messages API, so Claude Code can use this server: research/n5/results/
+//   claude_backend/design.md) and /v1/messages/count_tokens: the body is mapped onto the model's own chat template
+//   (native/anthropic_map.h), the shared generation core runs it (max_tokens is an upper bound clamped to the context
+//   room), Hermes tool calls in the output become tool_use blocks or, when invalid, the raw text (fail closed:
+//   carthage_tool_call_rejected_total{reason}). Auth: `x-api-key` or `Authorization: Bearer`; every one presented must
+//   match. --model-alias NAME (repeatable): another model name served (Claude Code sends its own).
 //
 // HTTP/1.1, one request per connection (Connection: close); a request (headers and body, Content-Length or chunked)
 // must arrive within 30 s and fit 1 MiB (16 KiB of headers); at most 64 connections are served at once (503 beyond).
@@ -77,6 +84,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "anthropic_map.h"  // POST /v1/messages: the request mapping and the tool-call parser
 #include "chat_template.h"  // tmpl::json_str / py_float (Python's float repr) for the JSON writer
 #include "json.h"
 #include "engine_internal.h"  // GRAPH_MAX_ROWS: a policy's verify pass stays inside the CUDA graphs (N5 G163)
@@ -106,6 +114,7 @@ int cdense_set_reuse(void* e, int align, int unsafe_tail);
 int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
 int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen);
 int cdense_set_draft(void* e, const char* draft_path, int k, char* err, int errlen);
+int cdense_prefill_reused(void* e);
 // X5 Track L: the 7B GPU + CPU engine (native/capi_bpts.cpp)
 void* cbpts_create(const char* path, int max_len, double lo_cache_mb, char* err, int errlen);
 void* cbpts_create_slots(const char* path, int max_len, double lo_cache_mb, int slots, int stream_layers, char* err,
@@ -119,9 +128,11 @@ int cbpts_vocab(void* e);
 int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, float temperature, float top_p,
                  unsigned long long seed, int (*cb)(int32_t, void*), void* user, double* stats, char* err, int errlen);
 int cbpts_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
+int cbpts_prefill_reused(void* e);
 void* ctok_open(const char* tokenizer_json, const char* tokenizer_config, char* err, int errlen);
 int ctok_vocab(void* t);
 int ctok_has_chat_template(void* t);
+int ctok_chat_source(void* t, char* out, int cap);
 int ctok_is_special(void* t, int32_t id);
 int ctok_encode(void* h, const char* text, int len, int add_special, int32_t* out, int cap, char* err, int errlen);
 int ctok_token_bytes(void* h, int32_t id, char* out, int cap);
@@ -131,6 +142,7 @@ int ctok_chat(void* h, const char* context_json, char* out, int cap, char* err, 
 namespace {
 
 using Clock = std::chrono::steady_clock;
+namespace am = carthage::anthropic;
 std::atomic<bool> g_stop{false};
 
 // ---------------------------------------------------------------- JSON writing
@@ -158,6 +170,14 @@ std::string err_body(const Err& e) {
 Err bad(const std::string& msg, const std::string& param = "", const std::string& code = "") {
     return {400, msg, "invalid_request_error", param, code, {}};
 }
+// the same error on the /v1/messages routes: {"type": "error", "error": {type, message}}, the type from the status
+std::string anthropic_err_body(const Err& e) {
+    const char* t = e.status == 401 ? "authentication_error" : e.status == 403 ? "permission_error"
+                  : e.status == 404 ? "not_found_error" : e.status == 413 ? "request_too_large"
+                  : e.status == 429 ? "rate_limit_error" : e.status == 503 ? "overloaded_error"
+                  : e.status >= 500 ? "api_error" : "invalid_request_error";
+    return "{\"type\": \"error\", \"error\": {\"type\": \"" + std::string(t) + "\", \"message\": " + jstr(e.message) + "}}";
+}
 
 // ---------------------------------------------------------------- tokenizer and engine
 
@@ -165,6 +185,7 @@ struct Tok {
     void* h = nullptr;
     int vocab = 0;
     bool chat = false;
+    std::string family = "none";  // the chat template's tool-call format (anthropic_map.h family())
     std::vector<int32_t> encode(const std::string& text, bool special) const {
         char err[512];
         std::vector<int32_t> out(text.size() + 8);
@@ -214,6 +235,8 @@ struct Backend {
     bool plain_only = false;  // X5 Track L: the engine serves greedy / temperature / top_p only (others refused, 400)
     long reused = 0;  // prompt rows reused by the last run (EC1 v1)
     virtual long last_reused() const { return reused; }  // of this thread's last run (a batching backend's runs overlap)
+    // the current run's reused rows, from its first callback on (-1: not known); /v1/messages puts them in message_start
+    virtual long prefill_reused() const { return -1; }
     int concurrent = 1;  // X5 P3: > 1 = run() may be called from that many threads at once (the backend batches them)
 };
 
@@ -251,6 +274,7 @@ struct Native : Backend {
         reused = (long)stats[4];
         return {n, (int)stats[2]};
     }
+    long prefill_reused() const override { return cdense_prefill_reused(e); }
     void warm(const std::vector<int32_t>& ids) override {
         char err[512];
         if (cdense_warm(e, ids.data(), (int)ids.size(), err, 512) < 0)  // the cached prompt is then invalid: next is cold
@@ -294,6 +318,7 @@ struct Bpts : Backend {
     }
     inline static thread_local long tl_reused = 0;
     long last_reused() const override { return tl_reused; }
+    long prefill_reused() const override { return cbpts_prefill_reused(e); }  // this thread's request
     void warm(const std::vector<int32_t>& ids) override {
         char err[512];
         if (concurrent > 1) return;  // a batching handle keeps per-slot prompts (CR1) but has no idle warm
@@ -305,8 +330,16 @@ struct Bpts : Backend {
 struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, then the first stop id
     std::vector<int32_t> reply;
     int delay_ms = 0;
-    std::pair<int, int> run(const std::vector<int32_t>&, int max_new, const std::vector<int32_t>& stops, const Sampling&,
+    int align = 0;  // --reuse (0: off): reused = the LCP of the prompt with the cached ids, aligned down (the dense rule)
+    std::vector<int32_t> cached;  // what the dense engine's KV would hold: the last prompt + its emitted tokens
+    std::pair<int, int> run(const std::vector<int32_t>& ids, int max_new, const std::vector<int32_t>& stops, const Sampling&,
                             unsigned long long, bool plain, int top_lp, const Cb& cb, const std::vector<int32_t>&) override {
+        if (align) {
+            size_t l = 0;
+            while (l < ids.size() && l < cached.size() && ids[l] == cached[l]) ++l;
+            reused = (long)(std::min(l, ids.size() - 1) / align * align);  // at least one prompt row is prefilled
+            cached = ids;
+        }
         std::vector<int32_t> seq = reply;
         if (!stops.empty()) seq.push_back(stops[0]);
         int n = 0;
@@ -315,18 +348,25 @@ struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, 
             if (n >= max_new) return {n, 0};
             if (delay_ms) std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
             ++n;
+            if (align) cached.push_back(t);
             std::vector<std::pair<int32_t, float>> top;
             for (int i = 0; i < std::max(0, top_lp); ++i) top.emplace_back(t + i, -(float)(t + i) / 1e6f);
-            if (!cb(t, plain ? 0.f : -(float)t / 1e6f, top)) return {n, 2};
+            if (!cb(t, plain ? 0.f : -(float)t / 1e6f, top)) {
+                cached.clear();  // a callback stop leaves nothing reusable (the dense rule, EC1 v1 Amendment 1 #10)
+                return {n, 2};
+            }
         }
         return {n, 0};
     }
+    long prefill_reused() const override { return reused; }  // known before the first token, as the real engines
+    void warm(const std::vector<int32_t>& ids) override { if (align) cached = ids; }
 };
 
 // ---------------------------------------------------------------- configuration
 
 struct Config {
     std::string model_id, api_key, host = "127.0.0.1";
+    std::vector<std::string> aliases;  // --model-alias: further model names served as model_id
     int port = 8000, max_len = 4096, max_queue = 8, rate_per_minute = 120, max_tokens_cap = 4096, max_n = 8;
     int rate_clients = 10000, retry_after_s = 2;
     bool warm = false;  // X5 H03 idle-time re-prefill
@@ -347,8 +387,10 @@ struct Metrics {
     std::vector<long> ttft_counts = std::vector<long>(11, 0);
     double ttft_sum = 0;
     long admitted = 0;
+    std::map<std::string, long> rejected;  // /v1/messages tool calls sent back as text, by reason (anthropic_map.h)
     void request(const std::string& path, int status) {
-        static const std::set<std::string> routes = {"/v1/chat/completions", "/v1/completions", "/v1/models", "/healthz", "/metrics"};
+        static const std::set<std::string> routes = {"/v1/chat/completions", "/v1/completions", "/v1/messages",
+                                                     "/v1/messages/count_tokens", "/v1/models", "/healthz", "/metrics"};
         std::lock_guard<std::mutex> g(mu);
         ++requests[{routes.count(path) ? path : "other", status}];
     }
@@ -376,6 +418,9 @@ struct Metrics {
           << ".0\ncarthage_ttft_seconds_sum " << jnum(ttft_sum) << "\n";
         o << "# HELP carthage_admitted requests running or waiting for the engine\n# TYPE carthage_admitted gauge\n"
           << "carthage_admitted " << admitted << ".0\n";
+        o << "# HELP carthage_tool_call_rejected_total /v1/messages tool calls rejected and sent back as text\n"
+          << "# TYPE carthage_tool_call_rejected_total counter\n";
+        for (const auto& [k, v] : rejected) o << "carthage_tool_call_rejected_total{reason=\"" << k << "\"} " << v << ".0\n";
         return o.str();
     }
 };
@@ -400,6 +445,10 @@ struct Request {
     std::vector<std::pair<std::string, double>> logit_bias;
     bool stream = false, include_usage = false, has_stream_options = false;
     std::optional<cj::Value> prediction;  // X5 predicted output (validated when the request is prepared)
+    // /v1/messages: the mapped chat context's messages JSON (rendered instead of `messages`), and max_tokens as an upper
+    // bound clamped to the context room instead of refused
+    std::string messages_json;
+    bool clamp_max_tokens = false;
 };
 
 
@@ -628,6 +677,8 @@ struct Choice {
     std::string finish = "length";
     bool overflow = false;
     bool warmable = false;     // the engine ran to a stop id or the length limit (its prompt stays cached)
+    std::string stop_string;   // the stop string that ended it ("" none)
+    long reused = 0;           // prompt rows the engine reused (EC1 v1)
     std::vector<int32_t> ids;  // every token the engine emitted (H03 warms prompt + these)
     std::vector<std::tuple<int32_t, float, std::vector<std::pair<int32_t, float>>>> lps;
 };
@@ -654,6 +705,8 @@ struct Job {
     std::vector<int32_t> ids;
     std::vector<int32_t> pred;  // X5 predicted-output ids (exact drafts; plain greedy runs only)
     std::string chat_msgs, chat_kwargs;  // chat requests: the rendered messages JSON and template kwargs (H03-T warm)
+    // /v1/messages: the answer -> its assistant message JSON as the next request maps it (unset: the raw text)
+    std::function<std::string(const std::string&)> reply_turn;
     bool chat = false;
     int max_new = 0, n = 1, top_lp = -1;
     unsigned long long seed = 0;
@@ -669,6 +722,7 @@ struct Job {
     std::string failure;  // set when the engine threw
     std::vector<Choice> choices;
     double ttft = -1;
+    std::atomic<long> prefill_reused{-1};  // the first choice's reused rows, set before its first event when known
 };
 
 struct Server {
@@ -775,7 +829,15 @@ struct Server {
             job->finished = true;
         }
         if (!next.empty() && job->chat) {  // H03-T: the history as the NEXT request's template will render it
-            std::vector<int32_t> t = rendered_history(*job, answer);
+            std::string turn = "{\"role\": \"assistant\", \"content\": " + jstr(answer) + "}";
+            if (job->reply_turn) {
+                try {
+                    turn = job->reply_turn(answer);
+                } catch (const std::exception& ex) {  // never expected (our own blocks); the raw text is still exact
+                    std::fprintf(stderr, "carthage-server: the warm's reply mapping failed: %s\n", ex.what());
+                }
+            }
+            std::vector<int32_t> t = rendered_history(*job, turn);
             if (!t.empty() && t.size() <= (size_t)eng->max_len) next = std::move(t);
         }
         job->notify();
@@ -798,12 +860,12 @@ struct Server {
 
     // X5 H03-T: the ids the chat template gives the history including this answer when a further user turn follows
     // (templates such as Qwen3's render an earlier assistant turn differently from the latest one): render messages +
-    // the answer + a sentinel user turn, keep the text before the sentinel. Empty when the sentinel is not found (the
-    // caller then warms prompt + emitted ids). Exactness does not depend on it: reuse is still LCP-checked.
-    std::vector<int32_t> rendered_history(const Job& job, const std::string& answer) {
+    // the answer's assistant message (turn: JSON) + a sentinel user turn, keep the text before the sentinel. Empty when
+    // the sentinel is not found (the caller then warms prompt + emitted ids). Exactness does not depend on it: reuse is
+    // still LCP-checked.
+    std::vector<int32_t> rendered_history(const Job& job, const std::string& turn) {
         static const std::string sentinel = "carthage-h03-sentinel-7f3a9c";
-        const std::string ctx = "{\"messages\": [" + job.chat_msgs + ", {\"role\": \"assistant\", \"content\": " +
-                                jstr(answer) + "}, {\"role\": \"user\", \"content\": " + jstr(sentinel) +
+        const std::string ctx = "{\"messages\": [" + job.chat_msgs + ", " + turn + ", {\"role\": \"user\", \"content\": " + jstr(sentinel) +
                                 "}], \"add_generation_prompt\": false" + (job.chat_kwargs.empty() ? "" : ", " + job.chat_kwargs) + "}";
         std::string e;
         const std::string text = tok.chat_text(ctx, &e);
@@ -847,7 +909,10 @@ struct Server {
                            job.s.presence_penalty == 0.f && job.s.frequency_penalty == 0.f &&
                            (greedy || (job.s.top_k == 0 && job.s.min_p == 0.f));
         Backend::Cb cb = [&](int32_t t, float lp, const std::vector<std::pair<int32_t, float>>& top) {
-            if (job.ttft < 0) job.ttft = std::chrono::duration<double>(Clock::now() - t0).count();
+            if (job.ttft < 0) {
+                job.ttft = std::chrono::duration<double>(Clock::now() - t0).count();
+                if (index == 0) job.prefill_reused = eng->prefill_reused();
+            }
             if (cfg.warm && job.n == 1) c.ids.push_back(t);  // only what H03 needs (Codex H03 r1 #2)
             if (job.top_lp >= 0) {
                 c.lps.emplace_back(t, lp, top);
@@ -869,6 +934,9 @@ struct Server {
         if (!stopped) emit("", true);
         c.lps.resize(sent);  // a stop string's tokens are not part of the answer
         c.tokens = n;
+        c.reused = eng->last_reused();
+        if (index == 0 && job.prefill_reused < 0) job.prefill_reused = c.reused;  // no token: no first callback
+        if (stopped) c.stop_string = stopper.matched();
         c.warmable = !stopped && !c.overflow && (finish == 0 || finish == 1 || finish == 3);
         c.finish = stopped || finish == 1 ? "stop" : "length";
         {
@@ -924,8 +992,9 @@ void respond(int fd, int status, const std::string& body, const std::string& typ
 
 void respond_err(int fd, const Err& e) { respond(fd, e.status, err_body(e), "application/json", e.headers); }
 
-// Reads one request within the deadline; throws Err for a malformed / oversized / slow one.
-HttpRequest read_request(int fd, size_t max_body) {
+// Reads one request within the deadline; throws Err for a malformed / oversized / slow one. *route: the request line's
+// path (query cut) as soon as that line has arrived, so an error thrown later still answers in its route's form.
+HttpRequest read_request(int fd, size_t max_body, std::string* route) {
     const auto deadline = Clock::now() + std::chrono::seconds(30);
     std::string buf;
     auto fill = [&]() {
@@ -939,6 +1008,9 @@ HttpRequest read_request(int fd, size_t max_body) {
         const ssize_t n = recv(fd, tmp, sizeof tmp, 0);
         if (n <= 0) throw Err{0, "", "", "", "", {}};  // the client went away: no response
         buf.append(tmp, (size_t)n);
+        const size_t eol = route->empty() ? buf.find("\r\n") : std::string::npos;
+        const size_t a = eol == std::string::npos ? eol : buf.find(' '), b = a < eol ? buf.find(' ', a + 1) : eol;
+        if (b < eol) *route = buf.substr(a + 1, std::min(b, buf.find('?', a + 1)) - a - 1);
     };
     size_t hend;
     while ((hend = buf.find("\r\n\r\n")) == std::string::npos) {
@@ -1035,14 +1107,6 @@ HttpRequest read_request(int fd, size_t max_body) {
 
 // ---------------------------------------------------------------- handlers
 
-std::string rand_hex(int n) {
-    static thread_local std::mt19937_64 rng{std::random_device{}()};
-    static const char* hex = "0123456789abcdef";
-    std::string s;
-    for (int i = 0; i < n; ++i) s += hex[rng() & 15];
-    return s;
-}
-
 std::string tok_text(Server& srv, int32_t t) { return carthage::text::lossy(srv.tok.bytes(t)); }
 
 std::string bytes_list(const std::string& b) {
@@ -1109,31 +1173,64 @@ bool wait_wake(const Job& job, int fd, int ms) {
     return false;
 }
 
-void generation(Server& srv, int fd, const Request& r) {
+// The connection thread's next engine event: false once the job is finished and drained. No lock is held while
+// waiting; a hang-up cancels the job (the engine stops at its next token), which the caller sees as job.cancel.
+bool next_event(Job& job, int fd, Event* ev) {
+    for (;;) {
+        {
+            std::lock_guard<std::mutex> g(job.mu);
+            if (!job.events.empty()) {
+                *ev = std::move(job.events.front());
+                job.events.pop_front();
+                job.buffered -= ev->size;
+                return true;
+            }
+            if (job.finished) return false;
+        }
+        if (wait_wake(job, fd, 1000)) job.cancel = true;
+    }
+}
+
+void check_model(const Server& srv, const std::string& model) {  // --model-id or a --model-alias
+    const auto& a = srv.cfg.aliases;
+    if (model != srv.cfg.model_id && std::find(a.begin(), a.end(), model) == a.end())
+        throw Err{404, "model '" + model + "' does not exist; this server serves '" + srv.cfg.model_id + "'",
+                  "invalid_request_error", "model", "model_not_found", {}};
+}
+
+// a chat context (the messages array's members + template kwargs) -> the prompt ids, through the model's own template
+std::vector<int32_t> chat_ids(Server& srv, const std::string& msgs, const std::string& kwargs) {
+    std::string ctx = "{\"messages\": [" + msgs + "], \"add_generation_prompt\": true";
+    if (!kwargs.empty()) ctx += ", " + kwargs;
+    ctx += "}";
+    std::string e;
+    const std::string text = srv.tok.chat_text(ctx, &e);
+    if (!e.empty()) throw bad(e, "messages");
+    return srv.tok.encode(text, false);
+}
+
+void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t prompt);
+
+// am: a /v1/messages request (r is its mapping onto this core; the Anthropic writers answer it)
+void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nullptr) {
     // serving/app.py's order: message count, content parts, reserved template keywords, then the model
-    if (r.chat && (r.messages.empty() || r.messages.size() > srv.cfg.max_messages))
+    // the OpenAI routes' message cap; /v1/messages (map_request refuses an empty list) is bounded by the context check
+    // and the body cap only: a Claude Code session adds two messages per tool turn while its prompt still fits (G299)
+    if (r.chat && !am && (r.messages.empty() || r.messages.size() > srv.cfg.max_messages))
         throw bad("messages must hold 1.." + std::to_string(srv.cfg.max_messages) + " entries", "messages");
     for (const auto& m : r.messages)
         if (m.content == std::string("\0bad", 4)) throw bad("only text content parts are supported", "messages");
     if (!r.reserved_kwarg.empty()) throw bad("chat_template_kwargs may not set " + r.reserved_kwarg, "chat_template_kwargs");
-    if (r.model != srv.cfg.model_id)
-        throw Err{404, "model '" + r.model + "' does not exist; this server serves '" + srv.cfg.model_id + "'",
-                  "invalid_request_error", "model", "model_not_found", {}};
+    check_model(srv, r.model);
     srv.admit();
     bool handed = false;
     try {
         std::vector<int32_t> ids;
-        std::string msgs;
+        std::string msgs = r.messages_json;
         if (r.chat) {
             for (size_t i = 0; i < r.messages.size(); ++i)
                 msgs += (i ? ", " : "") + std::string("{\"role\": ") + jstr(r.messages[i].role) + ", \"content\": " + jstr(r.messages[i].content) + "}";
-            std::string ctx = "{\"messages\": [" + msgs + "], \"add_generation_prompt\": true";
-            if (!r.template_kwargs.empty()) ctx += ", " + r.template_kwargs;
-            ctx += "}";
-            std::string e;
-            const std::string text = srv.tok.chat_text(ctx, &e);
-            if (!e.empty()) throw bad(e, "messages");
-            ids = srv.tok.encode(text, false);
+            ids = chat_ids(srv, msgs, r.template_kwargs);
         } else {
             ids = srv.tok.encode(r.prompt, true);
         }
@@ -1145,12 +1242,19 @@ void generation(Server& srv, int fd, const Request& r) {
         if (room < 1)
             throw bad("the prompt is " + std::to_string(ids.size()) + " tokens; the context limit is " + std::to_string(srv.eng->max_len), "messages", "context_length_exceeded");
         const long long want = r.max_completion_tokens > 0 ? r.max_completion_tokens : r.max_tokens;
-        if (want > 0 && want > room)
+        if (want > 0 && want > room && !r.clamp_max_tokens)
             throw bad("max_tokens " + std::to_string(want) + " + the " + std::to_string(ids.size()) + "-token prompt exceed the " +
                       std::to_string(srv.eng->max_len) + "-token context", "max_tokens", "context_length_exceeded");
         auto job = std::make_shared<Job>();
         job->ids = ids;
         if (r.chat) { job->chat = true; job->chat_msgs = msgs; job->chat_kwargs = r.template_kwargs; }
+        if (am) {  // the warm maps the reply as the next request will (the same parser and mapping as the writer)
+            const bool hermes = srv.tok.family == "hermes";
+            job->reply_turn = [tools = am->callable, calls = am->calls, hermes](const std::string& text) {
+                am::Parser p(tools, calls, hermes);
+                return am::reply_message_json(am::blocks_of(p, text, am::Finish::eos));
+            };
+        }
         job->max_new = (int)std::min<long long>({want > 0 ? want : srv.cfg.max_tokens_cap, room, (long long)srv.cfg.max_tokens_cap});
         const auto& d = srv.cfg.defaults;
         auto pick = [&](double v, const char* k, double dflt) { return !std::isnan(v) ? v : d.count(k) ? d.at(k) : dflt; };
@@ -1195,9 +1299,12 @@ void generation(Server& srv, int fd, const Request& r) {
                           std::to_string(srv.eng->max_len), "prediction");
         }
         job->stops = r.stops;
-        if (job->stops.size() > 8) throw bad("stop: 1..8 strings of 1..256 characters", "stop");
+        // one bound for both routes (serving/app.py MAX_STOPS / MAX_STOP_CHARS), named as each route calls the field
+        const std::string stop_field = am ? "stop_sequences" : "stop";
+        const Err stop_err = bad(stop_field + ": 1..8 strings of 1..256 characters", stop_field);
+        if (job->stops.size() > 8) throw stop_err;
         for (const auto& s : job->stops)
-            if (s.empty() || carthage::tok::utf8_decode(s).size() > 256) throw bad("stop: 1..8 strings of 1..256 characters", "stop");
+            if (s.empty() || carthage::tok::utf8_decode(s).size() > 256) throw stop_err;
         if (r.chat) {  // logprobs: a boolean; top_logprobs needs it
             if (r.logprobs_kind == 2) throw bad("logprobs is a boolean for chat completions", "logprobs");
             if (r.top_logprobs >= 0 && r.logprobs_kind != 1) throw bad("top_logprobs requires logprobs=true", "top_logprobs");
@@ -1225,7 +1332,7 @@ void generation(Server& srv, int fd, const Request& r) {
                 throw bad(std::string("this engine serves greedy and temperature / top_p sampling only: ") + f +
                           " is not exact here (set it to its neutral value; generation_config defaults apply)", f);
         }
-        const std::string rid = (r.chat ? "chatcmpl-" : "cmpl-") + rand_hex(24);
+        const std::string rid = (r.chat ? "chatcmpl-" : "cmpl-") + am::random_hex(24);
         const std::string created = std::to_string((long long)std::time(nullptr));
         const std::string model = jstr(srv.cfg.model_id);
         const bool want_lp = job->top_lp >= 0;
@@ -1236,6 +1343,10 @@ void generation(Server& srv, int fd, const Request& r) {
         }
         srv.q_cv.notify_one();
         handed = true;  // the engine releases the admission
+        if (am) {
+            messages_reply(srv, fd, *am, *job, ids.size());
+            return;
+        }
         auto usage = [&]() {
             long done = 0;
             for (const auto& c : job->choices) done += c.tokens;
@@ -1243,13 +1354,7 @@ void generation(Server& srv, int fd, const Request& r) {
                    ", \"total_tokens\": " + std::to_string(ids.size() + done) + "}";
         };
         if (!r.stream) {
-            for (;;) {
-                {
-                    std::lock_guard<std::mutex> g(job->mu);
-                    if (job->finished) break;
-                }
-                if (wait_wake(*job, fd, 1000)) job->cancel = true;  // a hang-up stops the engine at its next token
-            }
+            for (Event ev; next_event(*job, fd, &ev);) {}  // (a hang-up stops the engine at its next token)
             if (!job->failure.empty()) throw Err{500, "internal server error", "server_error", "", "", {}};
             std::string out = "{\"id\": " + jstr(rid) + ", \"object\": " + (r.chat ? "\"chat.completion\"" : "\"text_completion\"") +
                               ", \"created\": " + created + ", \"model\": " + model + ", \"choices\": [";
@@ -1293,25 +1398,8 @@ void generation(Server& srv, int fd, const Request& r) {
         };
         std::set<int> started;
         std::map<int, size_t> offsets;
-        for (;;) {
-            Event ev;
-            bool have = false, done = false;
-            {
-                std::lock_guard<std::mutex> g(job->mu);
-                if (!job->events.empty()) {
-                    ev = std::move(job->events.front());
-                    job->events.pop_front();
-                    job->buffered -= ev.size;
-                    have = true;
-                } else {
-                    done = job->finished;
-                }
-            }
-            if (done) break;  // finished and drained
-            if (!have) {
-                if (wait_wake(*job, fd, 1000)) { job->cancel = true; ok = false; }
-                continue;
-            }
+        for (Event ev; next_event(*job, fd, &ev);) {  // until finished and drained
+            if (job->cancel) ok = false;  // the client hung up
             if (!ok) { job->cancel = true; continue; }
             if (r.chat && !started.count(ev.index)) {
                 started.insert(ev.index);
@@ -1349,20 +1437,186 @@ void generation(Server& srv, int fd, const Request& r) {
     }
 }
 
+// ---------------------------------------------------------------- POST /v1/messages (design 3.1-3.4)
+
+// the mapped request on the shared core's terms: greedy unless temperature is set, every penalty neutral (no
+// generation_config defaults: not Anthropic semantics), max_tokens an upper bound
+Request messages_request(const am::Mapped& m) {
+    Request r;
+    r.chat = true;
+    r.model = m.model;
+    r.messages_json = m.messages_json();
+    r.template_kwargs = m.tools_json();  // the tools ride as a template kwarg, so H03-T's warm renders them too
+    r.max_tokens = m.max_tokens;
+    r.clamp_max_tokens = true;
+    r.temperature = std::isnan(m.temperature) ? 0 : m.temperature;
+    r.top_p = std::isnan(m.top_p) ? 1 : m.top_p;
+    r.top_k = 0;
+    r.min_p = 0;
+    r.repetition_penalty = 1;
+    r.presence_penalty = 0;
+    r.frequency_penalty = 0;
+    r.stops = m.stops;
+    r.stream = m.stream;
+    return r;
+}
+
+std::string sse(const char* name, const std::string& data) { return std::string("event: ") + name + "\ndata: " + data + "\n\n"; }
+
+std::string sse_frames(const am::Event& e) {  // a parser event as the stream's content_block_* events
+    const std::string i = "\"index\": " + std::to_string(e.index);
+    const auto start = [&](const std::string& block) {
+        return sse("content_block_start", "{\"type\": \"content_block_start\", " + i + ", \"content_block\": " + block + "}");
+    };
+    const auto delta = [&](const std::string& d) {
+        return sse("content_block_delta", "{\"type\": \"content_block_delta\", " + i + ", \"delta\": " + d + "}");
+    };
+    const std::string stop = sse("content_block_stop", "{\"type\": \"content_block_stop\", " + i + "}");
+    switch (e.kind) {
+        case am::Event::TextStart: return start("{\"type\": \"text\", \"text\": \"\"}");
+        case am::Event::TextDelta: return delta("{\"type\": \"text_delta\", \"text\": " + jstr(e.text) + "}");
+        case am::Event::Stop: return stop;
+        case am::Event::ToolUse:  // whole: an empty input, then the full compact JSON in one delta (design 3.4)
+            return start("{\"type\": \"tool_use\", \"id\": " + jstr(e.id) + ", \"name\": " + jstr(e.name) + ", \"input\": {}}") +
+                   delta("{\"type\": \"input_json_delta\", \"partial_json\": " + jstr(e.input) + "}") + stop;
+    }
+    return "";
+}
+
+// The Anthropic writers on the job the shared core queued: the parser runs here, on the detokenized text (streamed:
+// each engine event; else the whole answer). usage, as the Messages API counts it (the total prompt is input_tokens +
+// cache_creation_input_tokens + cache_read_input_tokens): cache_read = the rows reused, input = the rest of the
+// prompt, cache_creation = 0 (no explicit cache writes).
+void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t prompt) {
+    am::Parser parser(m.callable, m.calls, srv.tok.family == "hermes");
+    const std::string id = "msg_" + am::random_hex(24);
+    const auto usage = [&](long reused, long out) {
+        reused = std::clamp(reused, 0L, (long)prompt);
+        return "{\"input_tokens\": " + std::to_string((long)prompt - reused) + ", \"cache_creation_input_tokens\": 0, "
+               "\"cache_read_input_tokens\": " + std::to_string(reused) + ", \"output_tokens\": " + std::to_string(out) + "}";
+    };
+    const auto finish = [&](const Choice& c) {
+        return !c.stop_string.empty() ? am::Finish::stop_sequence : c.finish == "stop" ? am::Finish::eos : am::Finish::length;
+    };
+    const auto ending = [&](const Choice& c) {  // the stop_reason / stop_sequence pair
+        const std::string why = parser.stop_reason();
+        return "\"stop_reason\": " + jstr(why) + ", \"stop_sequence\": " + (why == "stop_sequence" ? jstr(c.stop_string) : "null");
+    };
+    const auto count_rejection = [&] {
+        if (parser.rejected().empty()) return;
+        std::fprintf(stderr, "carthage-server: tool call rejected (%s): sent as text\n", parser.rejected().c_str());
+        std::lock_guard<std::mutex> g(srv.metrics.mu);
+        ++srv.metrics.rejected[parser.rejected()];
+    };
+    const std::string head = "{\"id\": " + jstr(id) + ", \"type\": \"message\", \"role\": \"assistant\", \"model\": " + jstr(m.model);
+    if (!m.stream) {
+        for (Event ev; next_event(job, fd, &ev);) {}
+        if (!job.failure.empty()) throw Err{500, "internal server error", "server_error", "", "", {}};
+        const Choice& c = job.choices.at(0);
+        const std::vector<am::Block> blocks = am::blocks_of(parser, c.text, finish(c));
+        count_rejection();
+        std::string content;
+        for (size_t i = 0; i < blocks.size(); ++i) content += (i ? ", " : "") + blocks[i].json();
+        respond(fd, 200, head + ", \"content\": [" + content + "], " + ending(c) + ", \"usage\": " + usage(c.reused, c.tokens) + "}");
+        srv.metrics.request("/v1/messages", 200);
+        return;
+    }
+    srv.metrics.request("/v1/messages", 200);
+    bool ok = write_all(fd, "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream; charset=utf-8\r\ncache-control: no-cache\r\n"
+                            "x-accel-buffering: no\r\nconnection: close\r\n\r\n");
+    bool started = false;  // message_start waits for the first event: every engine knows its reuse by then
+    const auto send = [&](const std::vector<am::Event>& evs) {
+        std::string o;
+        if (!started) {
+            o = sse("message_start", "{\"type\": \"message_start\", \"message\": " + head + ", \"content\": [], "
+                    "\"stop_reason\": null, \"stop_sequence\": null, \"usage\": " + usage(job.prefill_reused, 0) + "}}");
+            started = true;
+        }
+        for (const am::Event& e : evs) o += sse_frames(e);
+        if (ok && !o.empty()) ok = write_all(fd, o);
+    };
+    for (Event ev; next_event(job, fd, &ev);) {
+        if (job.cancel) ok = false;  // the client hung up
+        if (!ok) { job.cancel = true; continue; }
+        if (!ev.done) send(parser.feed(ev.text));
+    }
+    if (!ok) return;
+    send({});
+    const bool overflow = job.failure.empty() && job.choices.at(0).overflow;
+    if (!job.failure.empty() || overflow) {
+        write_all(fd, sse("error", anthropic_err_body({500, overflow ? "the client did not read the stream; generation stopped"
+                                                                     : "generation failed", "server_error", "", "", {}})));
+        return;
+    }
+    const Choice& c = job.choices.at(0);
+    send(parser.finish(finish(c)));
+    count_rejection();
+    // message_delta's usage: output_tokens only (the shape the measured Claude Code session accepted, design 1); the
+    // prompt split is message_start's
+    write_all(fd, sse("message_delta", "{\"type\": \"message_delta\", \"delta\": {" + ending(c) + "}, \"usage\": "
+                                           "{\"output_tokens\": " + std::to_string(c.tokens) + "}}") +
+                      sse("message_stop", "{\"type\": \"message_stop\"}"));
+}
+
+// POST /v1/messages and /v1/messages/count_tokens (the same mapping and render; count_tokens runs no engine)
+void messages(Server& srv, int fd, const std::string& body, bool count) {
+    if (!srv.tok.chat) throw bad("this tokenizer has no chat template", "messages");
+    cj::Value j;
+    try {
+        j = cj::parse(body);
+    } catch (const std::exception&) {
+        throw bad("invalid request: the body is not valid JSON");
+    }
+    am::Mapped m;
+    try {
+        m = am::map_request(j, srv.tok.family, count);
+    } catch (const am::MapError& e) {
+        throw Err{e.status, e.what(), e.type, "", "", {}};
+    } catch (const std::invalid_argument& e) {  // TemplateError: a value the template context cannot hold
+        throw bad(e.what());
+    }
+    if (!count) {
+        generation(srv, fd, messages_request(m), &m);
+        return;
+    }
+    check_model(srv, m.model);
+    respond(fd, 200, "{\"input_tokens\": " + std::to_string(chat_ids(srv, m.messages_json(), m.tools_json()).size()) + "}");
+    srv.metrics.request("/v1/messages/count_tokens", 200);
+}
+
+// constant time in the key's length
+bool same_key(const std::string& got, const std::string& want) {
+    unsigned diff = got.size() != want.size();
+    for (size_t i = 0; i < want.size(); ++i) diff |= (unsigned char)want[i] ^ (unsigned char)(i < got.size() ? got[i] : 0);
+    return diff == 0;
+}
+
 void handle(Server& srv, int fd, const std::string& peer) {
     HttpRequest req;
     std::string label = "other";
+    std::string route;  // from the request line, before the rest is read (or refused)
+    bool anthropic = false;  // the /v1/messages routes answer errors in the Anthropic form, those of reading it included
     try {
-        req = read_request(fd, srv.cfg.max_body);
+        try {
+            req = read_request(fd, srv.cfg.max_body, &route);
+        } catch (const Err&) {
+            anthropic = route == "/v1/messages" || route == "/v1/messages/count_tokens";
+            if (anthropic) label = route;  // counted under its route (the OpenAI routes keep "other", as serving/app.py)
+            throw;
+        }
         req.peer = peer;
         label = req.path;
+        anthropic = req.path == "/v1/messages" || req.path == "/v1/messages/count_tokens";
         if (req.path != "/healthz" && !srv.cfg.api_key.empty()) {
-            const auto it = req.headers.find("authorization");
-            const std::string got = it == req.headers.end() ? "" : it->second, want = "Bearer " + srv.cfg.api_key;
-            // constant time in the key's length
-            unsigned diff = got.size() != want.size();
-            for (size_t i = 0; i < want.size(); ++i) diff |= (unsigned char)want[i] ^ (unsigned char)(i < got.size() ? got[i] : 0);
-            if (diff) throw Err{401, "invalid or missing API key", "authentication_error", "", "invalid_api_key", {}};
+            // Bearer; on the /v1/messages routes also x-api-key (Claude Code's ANTHROPIC_API_KEY): at least one, and
+            // every one presented must match
+            const auto a = req.headers.find("authorization"), x = anthropic ? req.headers.find("x-api-key") : req.headers.end();
+            // both compares always run, combined without short-circuit: no timing difference between the headers
+            const bool has_a = a != req.headers.end(), has_x = x != req.headers.end();
+            const bool ok_a = same_key(has_a ? a->second : "", "Bearer " + srv.cfg.api_key);
+            const bool ok_x = same_key(has_x ? x->second : "", srv.cfg.api_key);
+            const bool ok = has_x ? ((ok_a | !has_a) & ok_x) : ok_a;
+            if (!ok) throw Err{401, "invalid or missing API key", "authentication_error", "", "invalid_api_key", {}};
         }
         srv.rate_limit(client_of(srv, req));
         const bool post = req.method == "POST", get = req.method == "GET";
@@ -1383,14 +1637,20 @@ void handle(Server& srv, int fd, const std::string& peer) {
             generation(srv, fd, parse_request(req.body, chat));
             return;
         }
+        if (anthropic) {  // the query string (Claude Code's ?beta=true) is already cut from the path
+            if (!post) throw Err{405, "Method Not Allowed", "invalid_request_error", "", "", {}};
+            messages(srv, fd, req.body, req.path == "/v1/messages/count_tokens");
+            return;
+        }
         throw Err{404, "Not Found", "invalid_request_error", "", "", {}};
     } catch (const Err& e) {
         if (e.status == 0) return;  // the client went away before its request was complete
-        respond_err(fd, e);
+        respond(fd, e.status, anthropic ? anthropic_err_body(e) : err_body(e), "application/json", e.headers);
         srv.metrics.request(label, e.status);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "carthage-server: internal error: %s\n", e.what());
-        respond_err(fd, Err{500, "internal server error", "server_error", "", "", {}});
+        const Err ie{500, "internal server error", "server_error", "", "", {}};
+        respond(fd, 500, anthropic ? anthropic_err_body(ie) : err_body(ie));
         srv.metrics.request(label, 500);
     }
 }
@@ -1697,6 +1957,7 @@ int main(int argc, char** argv) {
         if (a == "--model-dir") model_dir = str(i);
         else if (a == "--cbin") cbin = str(i);
         else if (a == "--model-id") cfg.model_id = str(i);
+        else if (a == "--model-alias") cfg.aliases.push_back(str(i));
         else if (a == "--host") cfg.host = str(i);
         else if (a == "--port") cfg.port = (int)num(i, 1, 65535);
         else if (a == "--max-len") cfg.max_len = (int)num(i, 2, 1 << 20);
@@ -1914,6 +2175,11 @@ int main(int argc, char** argv) {
     if (!srv->tok.h) fail(std::string("tokenizer: ") + err);
     srv->tok.vocab = ctok_vocab(srv->tok.h);
     srv->tok.chat = ctok_has_chat_template(srv->tok.h) != 0;
+    {
+        std::string src(ctok_chat_source(srv->tok.h, nullptr, 0) + 1, '\0');
+        src.resize(ctok_chat_source(srv->tok.h, src.data(), (int)src.size()));
+        srv->tok.family = am::family(src);
+    }
     // X5 VRAM admission, before load: the cap (--vram-cap-mib > VRAM_KILL_MB > this GPU's hardware profile > refuse
     // to start; 0 = explicitly unenforced), the plan's GPU and cap, and the device memory in use now (the CUDA context
     // included) + the plan's predicted engine allocation + reserve + margin against the cap
@@ -1977,6 +2243,8 @@ int main(int argc, char** argv) {
             f->delay_ms = fake_delay;
             f->vocab = fake_vocab;
             f->max_len = cfg.max_len;
+            f->align = reuse;
+            if (reuse) srv->metrics.reused = 0;
             srv->eng = std::move(f);
         } else if (bpts) {  // X5 Track L: --reuse turns on the 7B rule (whole 256-row prefill chunks), whatever its value
             auto b = std::make_unique<Bpts>();

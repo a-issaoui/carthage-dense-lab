@@ -1,0 +1,8 @@
+codex-review: high-stakes paths touched: native/capi_tokenizer.cpp
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/anthropic_map.h:525 — a valid JSON Schema property using `anyOf: [{type: integer}, {type: null}]` accepts model output `{"n":"wrong"}` and emits it as a `tool_use`, violating the required top-level type check -> fail closed on unsupported `$ref`/`anyOf`/`oneOf` constraints or add a T3 case requiring `wrong_type`.
+
+2. [SEVERITY: P1] native/anthropic_map.h:313 — a Qwen3-Coder template containing `<parameter=` is classified as `xml`, but every request with a rendered tool is immediately rejected with HTTP 400, so the specified XML tool-call family and XML T3 cases are not implemented -> enable the XML mapping/parser tests and require a valid XML call to produce `tool_use`.
+
+3. [SEVERITY: P2] native/server_main.cpp:354 — with `--fake-engine --reuse`, a client disconnect or buffer cancellation makes the callback return false after `cached` was replaced and extended, so the next request reports reuse from an aborted run even though the dense engine invalidates unsuccessful requests -> clear `cached` before the callback-failure return and test disconnect followed by an identical request.
