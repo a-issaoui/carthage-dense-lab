@@ -229,6 +229,16 @@ def gpu_metrics(con) -> dict[str, list[tuple[int, float]]]:
     q = f"select {tcol}, metricId, value from GPU_METRICS where metricId in ({','.join(map(str, want))}) order by {tcol}"
     for t, mid, v in con.execute(q):
         out[want[mid]].append((int(t), float(v)))
+    # DR4 (2026-11-12): nsys labels the clocks [MHz] but stores Hz on this driver; the unit is read from the
+    # series' median against the physical range of a GPU clock (50 MHz - 10 GHz), anything else is refused
+    for key, s in out.items():
+        if not s:
+            continue
+        m = statistics.median(v for _, v in s)
+        if 5e7 <= m <= 1e10:
+            out[key] = [(ts, v / 1e6) for ts, v in s]
+        elif not 50 <= m <= 1e4:
+            raise SystemExit(f"{key.split('_')[0].upper()} clock median {m:g} is neither MHz nor Hz of a GPU clock")
     return out
 
 

@@ -1277,3 +1277,21 @@ def test_r10_2_pm_ab_records_each_runs_requests(tmp_path):
     rec, ok = t.pm_ab(tmp_path, Path("bin"), 3, 4128, ["4096:8"], 0, run=_Sys(), cold_fn=cold_fn,
                       sleep=lambda s: None)
     assert ok and all(r["requests"] == [[4096, 8]] for r in rec["runs"])
+
+
+def test_dr4_gpc_clock_in_hz_despite_its_mhz_label_is_converted(tmp_path):
+    # DR4, 2026-11-12: nsys 2026.x on the GTX 1650 labels the metric 'GPC Clock Frequency [MHz]' but stores Hz
+    # (median 1.70e9 against nvidia-smi's 1,695 MHz); the ceilings came out 1e6 too large
+    db = _db(tmp_path / "hz.sqlite", [(0, 10 * MS, "qgemm2_kernel", 296, 2)],
+             samples=[(1 * MS, 0, 1605000000), (2 * MS, 0, 1605000000), (1 * MS, 1, 1100000000)])
+    g = t.gpu_metrics(sqlite3.connect(db))
+    assert [v for _, v in g["gpc_mhz"]] == [1605.0, 1605.0] and [v for _, v in g["sys_mhz"]] == [1100.0]
+    c = t.clocks(db, "")
+    assert c["classes"]["qgemm2"]["gpc_mhz_median"] == 1605
+    assert abs(c["classes"]["qgemm2"]["dp4a_ceiling_tops"] - 14 * 64 * 8 * 1605e6 / 1e12) < 1e-9
+
+
+def test_dr4_a_clock_in_neither_mhz_nor_hz_range_is_refused(tmp_path):
+    db = _db(tmp_path / "bad.sqlite", [(0, 10 * MS, "qgemm2_kernel", 296, 2)], samples=[(1 * MS, 0, 1605000)])
+    with pytest.raises(SystemExit, match="GPC clock"):
+        t.gpu_metrics(sqlite3.connect(db))
