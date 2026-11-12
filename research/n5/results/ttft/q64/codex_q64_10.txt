@@ -1,0 +1,6 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/results/ttft/q64/q64_tools.py:299 — with window `[100,140)`, a kernel `[95,105)`, and the only nsys/nvidia-smi sample at `96`, the untrimmed timeline credits that out-of-window sample and can falsely satisfy clock coverage -> build `timeline` from intervals clipped to `[lo, hi)` and add samples immediately outside both boundaries to the test.
+
+2. [SEVERITY: P1] research/n5/results/ttft/q64/q64_tools.py:773 — a `pm.json` whose four arms are `off,on,on,off` and flags are true but whose runs measured `1024:8` is accepted because only `arm` is checked and the new `PM_REQ` is unused -> require every run’s request shape to equal `PM_REQ` and add a wrong-shape report test.
+rc=0

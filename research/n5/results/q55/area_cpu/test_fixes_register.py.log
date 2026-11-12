@@ -1,0 +1,14 @@
+..F..                                                                    [100%]
+=================================== FAILURES ===================================
+_____________________ test_every_open_row_is_in_the_order ______________________
+
+    def test_every_open_row_is_in_the_order():
+        text, rs = rows()
+        named = order_ids(text)
+        missing = sorted(rid for rid, line in rs.items() if not DONE.search(line) and rid not in named)
+>       assert not missing, f"open rows the Order does not place: {missing}"
+E       AssertionError: open rows the Order does not place: ['G186']
+E       assert not ['G186']
+
+tests/test_fixes_register.py:61: AssertionError
+1 failed, 4 passed in 1.51s

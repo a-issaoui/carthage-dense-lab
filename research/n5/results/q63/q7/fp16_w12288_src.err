@@ -1,0 +1,20 @@
+POWER: tuned=m3-balanced EPP=performance (run: env CARTHAGE_LO_CACHE_MB=0 CARTHAGE_DRAFT_TAU=0.4 OMP_WAIT_POLICY=ACTIVE OMP_NUM_THREADS=10 CARTHAGE_ROPE_TABLE=/home/anarchy/Dev/nvidia/research/n5/results/q63/rope13696.bin timeout 3600 build/cartha)
+BPTS knobs: {"kv": "fp16", "family": "none", "dt1_pg": 0, "max_len": 12288, "slots": 1, "lo_mb": 0, "draft_graph": 1, "prebuild_graphs": 0, "graph_limit_mib": 0, "pf_overlap": 1, "v1": 1, "zero_copy": 1, "ger": 1, "stream_layers": 0, "draft_vocab_n": 0}
+ppllong: W 12288, scored 512, device used after load 3679.9 MiB
+carthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+[window 0] mean NLL 0.09595, prefill 87.3 s, scoring 17.6 s, device used 3679.9 MiB
+[window 1] mean NLL 0.72311, prefill 87.4 s, scoring 18.3 s, device used 3679.9 MiB
+[window 2] mean NLL 0.00995, prefill 87.6 s, scoring 18.4 s, device used 3679.9 MiB
+[window 3] mean NLL 1.74566, prefill 87.7 s, scoring 17.6 s, device used 3679.9 MiB
+[window 4] mean NLL 1.27953, prefill 87.7 s, scoring 17.7 s, device used 3679.9 MiB
+[window 5] mean NLL 1.86333, prefill 87.5 s, scoring 17.6 s, device used 3679.9 MiB
+[window 6] mean NLL 0.24535, prefill 87.6 s, scoring 17.1 s, device used 3679.9 MiB
+[window 7] mean NLL 0.44833, prefill 87.7 s, scoring 17.4 s, device used 3679.9 MiB
+[window 8] mean NLL 2.26212, prefill 87.7 s, scoring 17.5 s, device used 3679.9 MiB
+[window 9] mean NLL 0.58939, prefill 87.6 s, scoring 17.5 s, device used 3679.9 MiB
+[window 10] mean NLL 0.88977, prefill 87.5 s, scoring 17.2 s, device used 3679.9 MiB
+[window 11] mean NLL 1.96807, prefill 87.6 s, scoring 17.5 s, device used 3679.9 MiB
+[window 12] mean NLL 0.41811, prefill 87.6 s, scoring 17.3 s, device used 3679.9 MiB
+[window 13] mean NLL 1.18197, prefill 87.7 s, scoring 17.5 s, device used 3679.9 MiB
+[window 14] mean NLL 0.28046, prefill 87.7 s, scoring 17.6 s, device used 3679.9 MiB
+[window 15] mean NLL 0.46708, prefill 87.7 s, scoring 17.2 s, device used 3679.9 MiB

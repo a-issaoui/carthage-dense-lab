@@ -1,0 +1,78 @@
+{
+ "name": "g218-bpts-config",
+ "status": "pass",
+ "stages": [
+  {
+   "stage": "build",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "-j12",
+      "build/libcarthage_bpts.so",
+      "build/carthage-bpts"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 0.765625,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "-j12",
+      "build/libcarthage_bpts.so",
+      "build/carthage-bpts"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "make: 'build/carthage-bpts' is up to date.\n"
+    }
+   ],
+   "load_after": 0.78466796875
+  },
+  {
+   "stage": "tests",
+   "commands": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_bpts_abi_guards.py",
+      "tests/test_bpts_native.py"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 0.78466796875,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_bpts_abi_guards.py",
+      "tests/test_bpts_native.py"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": ".........................................                                [100%]\n41 passed in 22.29s\n"
+    }
+   ],
+   "load_after": 2.03466796875
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/g218-bpts-config.json",
+  "spec_sha256": "ef5e7dbd987365be9eae8354afe9922e83f8211cb22fffaa69f7c672a0380ad1",
+  "head": "30b81c51f11366f1f3162987eaa3b9ed259e4e75",
+  "dirty": true,
+  "untracked": 47,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 40, 300 MHz, 405 MHz, 0 %"
+ }
+}

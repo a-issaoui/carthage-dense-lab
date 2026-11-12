@@ -1,0 +1,50 @@
+POWER: tuned=m3-balanced EPP=performance (run: env CARTHAGE_LO_CACHE_MB=0 CARTHAGE_DRAFT_TAU=0.4 OMP_WAIT_POLICY=ACTIVE OMP_NUM_THREADS=10 CARTHAGE_BPTS_KV=kv8v CARTHAGE_BPTS_ATTN=dt1 CARTHAGE_ROPE_TABLE=/home/anarchy/Dev/nvidia/models/cbin/qwen2.)
+==PROF== Connected to process 1851207 (/home/anarchy/Dev/nvidia/build/carthage-bpts)
+BPTS KV8V: family A, SMs 14, bps 1, PS 1, PL 3, MINPOS 1024
+BPTS knobs: {"kv": "kv8v", "family": "A", "dt1_pg": 3, "max_len": 10240, "slots": 1, "lo_mb": 0, "draft_graph": 1, "prebuild_graphs": 0, "graph_limit_mib": 0, "pf_overlap": 1, "v1": 1, "zero_copy": 1, "ger": 1, "stream_layers": 0, "draft_vocab_n": 0}
+READY
+carthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+==PROF== Profiling "decode_tiled_quant_kernel": 0%.
+==WARNING== Backing up device memory in system memory. Kernel replay might be slow. Consider using "--replay-mode application" to avoid memory save-and-restore.
+...50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+==PROF== Profiling "decode_tiled_quant_kernel": 0%....50%....100% - 3 passes
+{"t": [37.354805, 37.634756, 37.634757, 37.634757, 37.799878, 38.105275, 38.105275, 38.105275, 38.105276, 38.285026, 38.285026, 38.500084, 38.671381, 38.671382, 38.827418, 38.998485, 201.846400, 201.846402, 201.846402, 201.846403, 201.998657, 202.162965, 202.358863, 202.358864, 202.499423, 202.734988, 202.734988, 202.896528, 202.896528, 202.896528, 202.896528, 203.049130, 203.280613, 203.280613, 203.528615, 203.722125, 203.722125, 204.044481, 204.044481, 204.044481, 204.044481, 204.218400, 204.474798, 204.474799, 204.652953, 204.798182, 204.947290, 205.192463, 205.192463, 205.192463, 205.512797, 205.512797, 205.512798, 205.778454, 205.778455, 205.987049, 206.206502, 206.206502, 206.474719, 206.474719, 206.784123, 206.784123, 206.784124, 206.917469], "tok": [6716, 315, 24554, 33222, 315, 279, 29913, 10769, 19036, 1154, 279, 1156, 315, 279, 330, 33554, 4330, 330, 536, 659, 2379, 1033, 279, 1156, 24554, 33222, 315, 279, 29913, 10769, 19036, 311, 387, 5798, 448, 264, 2480, 569, 12, 31, 3084, 2256, 7837, 1154, 892, 572, 10602, 311, 3410, 9135, 369, 279, 14164, 323, 3210, 12261, 504, 76795, 323, 40784, 3359, 659, 715, 576]}
+==PROF== Disconnected from process 1851207
+==PROF== Report: /home/anarchy/Dev/nvidia/research/n5/results/q63/prof/ncu_A.ncu-rep
+Traceback (most recent call last):
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap>", line 1176, in exec_module
+  File "<frozen site>", line 635, in <module>
+  File "<frozen site>", line 621, in main
+  File "<frozen site>", line 364, in addusersitepackages
+  File "<frozen site>", line 247, in addsitedir
+  File "<frozen site>", line 190, in addpackage
+LookupError: unknown encoding: utf-8-sig

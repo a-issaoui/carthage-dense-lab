@@ -1,0 +1,6 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/results/ttft/q64/q64_tools.py:505 — four A/B records containing only one successful request each, with identical hashes and finite TTFTs, pass even though the experiment requires three requests per process -> add a test requiring every run to contain exactly three cases.
+2. [SEVERITY: P1] research/n5/results/ttft/q64/q64_lib.sh:35 — a matching cached S5 `.fp`/`.rc` plus a nonempty `pm.json` whose `tokens_identical`, `states_ok`, or `restored_ok` fields are false or missing is reused without validation; the report reads only its positive ratios, so the queue can exit 0 despite an invalid persistence A/B -> mutate a sealed `pm.json` in a test and require cache rejection or report failure.
+3. [SEVERITY: P2] research/n5/results/ttft/q64/q64_tools.py:483 — dense output with `"first_token": true` passes because Python booleans are integers, accepting a malformed token result -> replace `isinstance(..., int)` with `type(...) is int` and add a boolean-token test.
+rc=0
