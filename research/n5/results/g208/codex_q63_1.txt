@@ -1,0 +1,25 @@
+codex-review: high-stakes paths touched: research/n5/results/g208/q63/q63_session.py
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P0] research/n5/results/g208/q63/q63_verdict.py:437 — every speed ratio can miss its floor while exact tokens match, yet `emit(..., exact)` writes `"passes": true` and exits 0 -> emit/return `exact and rec["speed_gates_pass"]` and test `cmd_speed`, not only `speed`.
+
+2. [SEVERITY: P0] research/n5/gpu_queue63.sh:280 — after any non-gated quality verdict sets `st=1`, the final successful `stamp` becomes the script’s exit status, so automation sees exit 0 -> append `exit "$st"` after the stamp.
+
+3. [SEVERITY: P0] research/n5/results/g208/q63/q63_verdict.py:202 — JSON `device_peak_mib: NaN` makes `max(peaks) > 3600` false and can produce a passing capacity certificate despite an invalid peak -> reject every non-finite capacity/peak/nsys value before arithmetic and add a NaN test.
+
+4. [SEVERITY: P1] research/n5/gpu_queue63.sh:148 — a candidate whose NLL rises uniformly by 0.01 passes the `+0.05 nats` gate although its ratio is `exp(0.01)≈1.0101`, above the specified 1.002 bound -> use the specified ratio threshold (`--max-ppl-ratio 1.002`) for long NLL.
+
+5. [SEVERITY: P1] research/n5/gpu_queue63.sh:228 — when `settle` fails under host load, the contaminated timed row still runs and participates in family selection and speed gates -> retry/abort on `settle` failure or make any `.disturbed` row fail the verdict.
+
+6. [SEVERITY: P1] research/n5/results/g208/q63/q63_verdict.py:202 — three rc-0 session records with empty `cases` still satisfy capacity using load-only peaks, so Q5 can certify without executing its required three full requests -> require exactly three cases per session with prompt `N-200` and 184 generated tokens.
+
+7. [SEVERITY: P1] research/n5/gpu_queue63.sh:40 — replacing the model or changing arguments/environment while retaining the same executable causes `haves` to reuse stale measurements as valid -> validate a fingerprint covering binary, model, inputs, arguments, and relevant environment.
+
+8. [SEVERITY: P1] research/n5/results/g208/q63/q63_verdict.py:340 — a two-row GSM8K score with `n=1` and CI lower bound above -2 passes despite the required 619 paired items -> require both rows to report `n == 619`.
+
+9. [SEVERITY: P1] research/n5/results/g208/q63/q63_items.py:20 — a truncated source containing only 582 complete chunks silently creates a 582-row dataset that is later labelled `wt2_583` and can pass -> assert `n == 583` before writing.
+
+10. [SEVERITY: P1] research/n5/results/g208/q63/q63_verdict.py:276 — accuracy records reject non-finite target NLL only; a non-finite non-target logit is never represented or checked and can therefore be certified -> emit a non-finite-logit count for every accuracy row and reject missing or nonzero counts.
+
+11. [SEVERITY: P1] research/n5/gpu_queue63.sh:245 — the cap timing runs only the selected family, with no fp16/A/B paired cap rows or speed comparison, so the specified `/cap` speed gate versus fp16 is absent -> collect paired cap variants and include the cap in the speed verdict.
+rc=0
