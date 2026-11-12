@@ -4,6 +4,9 @@
   python3 bench/baselines/gsm8k.py prep [SET]            tokenize the pinned prompts -> reports/baselines/gsm8k_SET_ids.json
   python3 bench/baselines/gsm8k.py score [--set SET] OUT.json RUN_DIR [...]   accuracy of driver gsm8k rows; paired
                                                                   delta vs the first run (bootstrap 95% CI) -> OUT.json
+  python3 bench/baselines/gsm8k.py pooled OUT.json --look interim|final --lower L SET:BASE:CAND [...]   FIXES G266:
+      the sequential non-inferiority gate over the sets' pooled paired diffs (Pocock, 2 looks); exit 0 PASS,
+      3 CONTINUE, 1 FAIL
 SET: C (default, 500 items) or D (the 619 remaining test items, docs/GATES.md amendment 2026-10-27).
 
 Every engine generates exactly 256 tokens greedily with EOS ignored (driver.py gsm8k:FILE); the text is decoded with
@@ -111,6 +114,33 @@ def score(dirs, n_boot=10000, seed=0, s: str = "C", tail: float = 0.025):
     return summary
 
 
+# Pocock's constant per-look level for 2 equally spaced looks at an overall two-sided 0.05 (Pocock 1977, Biometrika
+# 64(2): 191-199, table 1: nominal 0.0294 per look), as a one-side bootstrap tail
+POCOCK_2_TAIL = 0.0147
+
+
+def pooled_decision(diffs, tail: float, lower: float, final: bool, n_boot: int = 10000, seed: int = 0) -> dict:
+    """FIXES G266: the sequential non-inferiority gate over several sets' paired diffs (candidate - base, one array
+    per set, values in {-1, 0, 1}); the bootstrap resamples within each set (stratified), so every resample keeps the
+    sets' sizes. PASS iff the CI's lower bound >= lower; FAIL iff its upper bound < lower, or at the final look when
+    it is still undecided; else CONTINUE."""
+    if not diffs or any(len(d) == 0 for d in diffs):
+        raise SystemExit("pooled: no paired items")
+    ds = [np.asarray(d, dtype=float) for d in diffs]
+    if any(not np.isin(d, (-1.0, 0.0, 1.0)).all() for d in ds):
+        raise SystemExit("pooled: paired diffs must be -1, 0 or 1 per item")
+    n = sum(len(d) for d in ds)
+    rng = np.random.default_rng(seed)
+    boots = np.zeros(n_boot)
+    for d in ds:
+        boots += d[rng.integers(0, len(d), (n_boot, len(d)))].sum(axis=1)
+    boots = np.sort(boots / n)
+    ci = [float(boots[int(tail * n_boot)] * 100), float(boots[int((1 - tail) * n_boot)] * 100)]
+    decision = "PASS" if ci[0] >= lower else "FAIL" if ci[1] < lower or final else "CONTINUE"
+    return {"n": n, "sets": [len(d) for d in ds], "delta_pts": float(sum(d.sum() for d in ds) / n * 100), "ci": ci,
+            "ci_level": 1 - 2 * tail, "lower": lower, "final": final, "decision": decision}
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["prep"] and len(a) <= 2:
@@ -120,5 +150,21 @@ if __name__ == "__main__":
         if a[1] == "--set":
             st, a = a[2], a[:1] + a[3:]
         Path(a[1]).write_text(json.dumps(score(a[2:], s=st), indent=1) + "\n")
+    elif a[:1] == ["pooled"] and len(a) >= 6 and a[2] == "--look" and a[3] in ("interim", "final") and a[4] == "--lower":
+        pairs = [x.split(":", 2) for x in a[6:]]
+        if not pairs or any(len(p) != 3 for p in pairs):
+            raise SystemExit("pooled: pairs are SET:BASE_RUN:CANDIDATE_RUN")
+        ds = []
+        for st, b, c in pairs:
+            (rb, shb), (rc, shc) = results(b, st), results(c, st)
+            if shb != shc:
+                raise SystemExit(f"pooled: {b} and {c} scored different items")
+            ds.append(rc - rb)
+        r = pooled_decision(ds, tail=POCOCK_2_TAIL, lower=float(a[5]), final=a[3] == "final")
+        r["pairs"] = [":".join(p) for p in pairs]
+        Path(a[1]).write_text(json.dumps(r, indent=1) + "\n")
+        print(f"pooled n {r['n']}: {r['delta_pts']:+.2f} [{r['ci'][0]:+.2f}, {r['ci'][1]:+.2f}] "
+              f"({r['ci_level'] * 100:.2f}%) -> {r['decision']}")
+        sys.exit(0 if r["decision"] == "PASS" else 3 if r["decision"] == "CONTINUE" else 1)
     else:
         raise SystemExit(__doc__)

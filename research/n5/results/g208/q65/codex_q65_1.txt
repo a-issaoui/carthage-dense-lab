@@ -1,0 +1,9 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/gpu_queue65.sh:97 — if fingerprint generation fails with empty stdout while a prior `.rc` contains `0` and `.fp` is missing/empty, both sides compare equal and stale Q7 output is reused -> require successful, nonempty fingerprint generation before the reuse check.
+
+2. [SEVERITY: P1] research/n5/gpu_queue65.sh:138 — if `$V fp` fails, `cut` still returns success and produces an empty tag; an existing `g208q65_kv8vA_D_` run with `rc=0` is then reused without matching the current binary/input fingerprint -> capture and validate the full fingerprint before constructing TKD/TFC/TKC.
+
+3. [SEVERITY: P1] research/n5/gpu_queue65.sh:70 — if mandatory current Q5 runs fail before overwriting old JSON/nsys artifacts, later successful verdict steps overwrite `ql_rc`, pass `gate`, and create a certificate from stale evidence despite the required immediate STOP -> call `gate` immediately after every mandatory `run_s` and nsys producer.
+
+4. [SEVERITY: P2] tests/test_gsm8k_pooled.py:45 — replacing the required per-set stratified bootstrap with one pooled resample would still pass every added test because this test checks only total mean/count/metadata, not the CI -> add a seeded two-stratum case whose stratified and unstratified CIs or decisions differ.

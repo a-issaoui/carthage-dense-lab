@@ -579,13 +579,19 @@
     "CARTHAGE_BPTS_ATTN": {
       "class": "test",
       "default": "auto",
-      "doc": "N5 G208 stage 1, KV8V only: the reader family. auto (= kv8 until the Q6 A/B records a per-GPU default) | kv8 = family B (decode_attention_kv8, kv8-rows for 2-4 rows of one slot) | dt1 = family A (one-row DT1 attention-only, DT1R; refused where DT1 is not capable). Any other value refused",
+      "doc": "N5 G208 stage 1, KV8V only: the reader family. auto (= the family Q6 measured on this GPU where it is capable: dt1 on the GTX 1650 cc 7.5 / 14 SMs, FIXES G285; kv8 on any unmeasured GPU or shape; resolved after the probe, printed as `BPTS KV8V auto:`) | kv8 = family B (decode_attention_kv8, kv8-rows for 2-4 rows of one slot) | dt1 = family A (one-row DT1 attention-only, DT1R; refused where DT1 is not capable). Any other value refused",
       "bpts_memory": "family"
     },
     "CARTHAGE_BPTS_CERT": {
       "class": "serving",
       "default": "",
       "doc": "N5 G208 (design round 5 #5 / round 6, FIXES G244): a JSON file {\"certified\": [{\"max_len\", \"knobs\"}]} of the knob vectors a capacity was certified with (the startup line 'BPTS knobs:'); init refuses a vector that takes more memory than every certified one (naming the keys) and applies the certified graph limit; set_stream_layers / set_graph_limit above it are refused",
+      "bpts_memory": false
+    },
+    "CARTHAGE_TEST_AUTO_GPU": {
+      "class": "test",
+      "default": "",
+      "doc": "N5 G208 / FIXES G285 test hook: major.minor.sms replaces the GPU identity CARTHAGE_BPTS_ATTN=auto looks up in kAutoFamily (nothing else); a malformed value is refused",
       "bpts_memory": false
     },
     "CARTHAGE_TEST_DMALLOC_FAIL": {
