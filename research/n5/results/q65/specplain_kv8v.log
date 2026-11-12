@@ -1,0 +1,18 @@
+POWER: tuned=m3-balanced EPP=performance (run: env CARTHAGE_LO_CACHE_MB=240 CARTHAGE_DRAFT_TAU=0.4 OMP_WAIT_POLICY=ACTIVE OMP_NUM_THREADS=10 CARTHAGE_BPTS_KV=kv8v timeout 900 build/carthage-bpts specplain /home/anarchy/Dev/nvidia/models/cbin/qwen2)
+BPTS KV8V auto: family A (measured, cc 7.5, 14 SMs: q63 Q6, A / B 1.044 [1.015, 1.053])
+BPTS KV8V: family A, SMs 14, bps 1, PS 1, PL 3, MINPOS 1024
+BPTS knobs: {"kv": "kv8v", "family": "A", "dt1_pg": 3, "max_len": 2048, "slots": 1, "lo_mb": 240, "draft_graph": 1, "prebuild_graphs": 0, "graph_limit_mib": 0, "pf_overlap": 1, "v1": 1, "zero_copy": 1, "ger": 1, "stream_layers": 0, "draft_vocab_n": 0}
+BPTS LO cache: 8 layers, nominal 222.2 MiB of the 240 MiB budget, device memory taken 272.0 MiB (cudaMalloc rounding)
+carthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+case 0 (512 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 1 (512 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 2 (512 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 3 (1340 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 4 (548 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 5 (563 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 6 (101 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 7 (44 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 8 (1329 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 9 (509 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+case 10 (471 prompt tokens): 128 tokens, speculative (K=3) == plain: yes
+PASS: speculative output == plain verify-model output on every case

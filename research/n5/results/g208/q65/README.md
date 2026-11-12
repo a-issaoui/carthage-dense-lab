@@ -54,3 +54,23 @@ written (CPU only). No row is timed, so CPU work (builds, tests, reviews) may ru
   against the admission model (G269).
 - Any FAIL: fp16 stays the default; TTFT lever 1 becomes fp16 prefill on PA2 (reassociation tier).
 - Register: the verdicts, any 15% model miss, and engine_predictions.md's predicted-vs-measured rows.
+
+## Result (2026-11-13 00:27, rc 1) [measured]
+Third launch (the first two stopped on queue-script bugs, G292 / G293; attempt 1 kept in `results/q65_attempt1_g292/`).
+| gate | result |
+|---|---|
+| fp16 guard (3,952 / 8,048 / 9,900 == q63 Q6 fp16) | PASS: q63's fp16 references valid on this binary |
+| specplain KV8V auto, family | PASS, family A |
+| Q5 at 13,696 through auto (A), certificate | PASS |
+| K3 == K0 at the cap, 3 rounds; all six cap runs family A | PASS |
+| long NLL W 12,288 (wt2 + src) vs fp16, +0.05 nats | PASS |
+| ppl512, 583 windows vs fp16, ratio <= 1.002 | PASS |
+| GSM8K look 1, D (619): -0.81 [-2.42, +0.81] | CONTINUE |
+| GSM8K look 2 (final), C + D (1,119): **-1.07 [-2.41, +0.18]** | **FAIL** (non-inferiority at -2.0 not shown) |
+
+Per set: C fp16 85.6% (428 / 500) vs KV8V-A 84.2% (421); D fp16 84.8% (525 / 619) vs KV8V-A 84.0% (520); queue 63's
+family B on D: 84.2% (521). Both sets lean the same way (-1.4, -0.8 points).
+
+**Decision (as written before the queue):** fp16 stays the 7B's served default; KV8V stays opt-in (`CARTHAGE_BPTS_KV=kv8v`,
+auto = family A on this GPU). The margin is not loosened. TTFT lever 1 is now fp16 prefill on PA2 (G274, reassociation
+tier), then the order the user set on 2026-11-12: every speed step before GATE #1 (FIXES Order).
