@@ -12,7 +12,7 @@ is the 7B's TTFT lever: 37.3 s vs fp16's 65.5 s at 9,900 tokens (G284) [measured
 ## What is reused, and why that is valid
 - **q63's fp16 references** (the 12,288 long-NLL oracle, the 583 ppl chunks, GSM8K D at LO 0). G285 changes only how
   KV8V's auto picks a family; fp16 mode never reads it (family_ 0, family_auto_ false). Step 1 checks it: a fresh fp16
-  run at 3,952 on the new binary must reproduce q63's Q6 fp16 tokens, else the queue stops.
+  run at 3,952 / 8,048 / 9,900 (q63 Q6 fp16 r1's three requests) on the new binary must reproduce q63's Q6 fp16 tokens, else the queue stops.
 - **q63's RoPE sidecar to 13,696** and its checked 583 ppl windows.
 
 ## The sequential GSM8K (G266)
