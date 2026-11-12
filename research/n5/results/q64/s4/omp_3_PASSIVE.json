@@ -1,0 +1,103 @@
+{
+ "binary": "build/carthage-bpts",
+ "binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4",
+ "K": 3,
+ "max_len": 4128,
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin",
+ "tokens_file": "/home/anarchy/Dev/nvidia/models/wikitext2-test.qwen25.i32",
+ "sample_ms": 100,
+ "fingerprint": "7377b63bbcae0bdb21ccf80ab23c91dd835dd0b2699f5620ffdba8c603ed4cab",
+ "env": {
+  "CARTHAGE_BPTS_KV": "kv8v",
+  "CARTHAGE_DRAFT_TAU": "0.4",
+  "CARTHAGE_GPU_LOCK_HELD": "1990181",
+  "CARTHAGE_LO_CACHE_MB": "0",
+  "CARTHAGE_ROPE_TABLE": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.rope10240.bin",
+  "OMP_NUM_THREADS": "10",
+  "OMP_WAIT_POLICY": "PASSIVE"
+ },
+ "loadavg_start": [
+  "1.67",
+  "1.76",
+  "1.79"
+ ],
+ "device_used_before_mib": 4.0,
+ "cases": [
+  {
+   "prompt_tokens": 4096,
+   "n_tokens": 8,
+   "start_ns": 1794488021835721724,
+   "tokens_sha256": "f1b371846ca9748aa2f6916fa2f2319ae4fd8c2ebba86ee3a2071405f85bf08b",
+   "logits_fnv64": null,
+   "ttft_s": 12.4671,
+   "prefill_tok_s": 328.546,
+   "decode_tok_s": 13.0656,
+   "wall_s": 13.0,
+   "device_used_after_mib": 3180.0
+  },
+  {
+   "prompt_tokens": 4096,
+   "n_tokens": 8,
+   "start_ns": 1794488034859662407,
+   "tokens_sha256": "f1b371846ca9748aa2f6916fa2f2319ae4fd8c2ebba86ee3a2071405f85bf08b",
+   "logits_fnv64": null,
+   "ttft_s": 12.5162,
+   "prefill_tok_s": 327.257,
+   "decode_tok_s": 13.2802,
+   "wall_s": 13.05,
+   "device_used_after_mib": 3180.0
+  },
+  {
+   "prompt_tokens": 4096,
+   "n_tokens": 8,
+   "start_ns": 1794488047924646550,
+   "tokens_sha256": "f1b371846ca9748aa2f6916fa2f2319ae4fd8c2ebba86ee3a2071405f85bf08b",
+   "logits_fnv64": null,
+   "ttft_s": 12.5558,
+   "prefill_tok_s": 326.224,
+   "decode_tok_s": 13.2797,
+   "wall_s": 13.08,
+   "device_used_after_mib": 3180.0
+  }
+ ],
+ "rc": 0,
+ "ready_ns": 1794488021795905874,
+ "load_s": 1.55,
+ "device_used_after_load_mib": 3176.0,
+ "process_after_load_mib": 3166.0,
+ "process_end_mib": 3170.0,
+ "device_peak_mib": 3180.0,
+ "process_peak_mib": 3170.0,
+ "device_samples": 410,
+ "stderr": "BPTS KV8V: family B, SMs 14, bps 1, PS 1, PL 3, MINPOS 1024\nBPTS knobs: {\"kv\": \"kv8v\", \"family\": \"B\", \"dt1_pg\": 0, \"max_len\": 4128, \"slots\": 1, \"lo_mb\": 0, \"draft_graph\": 1, \"prebuild_graphs\": 0, \"graph_limit_mib\": 0, \"pf_overlap\": 1, \"v1\": 1, \"zero_copy\": 1, \"ger\": 1, \"stream_layers\": 0, \"draft_vocab_n\": 0}\ncarthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+ "family": "B",
+ "probe": {
+  "sms": 14,
+  "bps": 1,
+  "PS": 1,
+  "PL": 3,
+  "MINPOS": 1024
+ },
+ "knobs": {
+  "kv": "kv8v",
+  "family": "B",
+  "dt1_pg": 0,
+  "max_len": 4128,
+  "slots": 1,
+  "lo_mb": 0,
+  "draft_graph": 1,
+  "prebuild_graphs": 0,
+  "graph_limit_mib": 0,
+  "pf_overlap": 1,
+  "v1": 1,
+  "zero_copy": 1,
+  "ger": 1,
+  "stream_layers": 0,
+  "draft_vocab_n": 0
+ },
+ "loadavg_end": [
+  "1.95",
+  "1.80",
+  "1.80"
+ ]
+}

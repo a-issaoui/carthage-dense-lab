@@ -1,0 +1,186 @@
+{
+ "kernel": "qgemm2_kernel",
+ "skip": 3133,
+ "grids": [
+  "296x2",
+  "296x2",
+  "56x2"
+ ],
+ "expected_grids": [
+  "296x2",
+  "296x2",
+  "56x2"
+ ],
+ "grids_match": true,
+ "missing": [],
+ "launches": [
+  {
+   "id": 0,
+   "kernel": "void qgemm2_kernel<4, 128>(const int *, const float *, const int *, const unsigned int *, const __half *, const __half *, const __half *, __half *, int, int, int, int)",
+   "grid": "296x2",
+   "dur_us": 5619.647999999999,
+   "sm_mhz": 1524.075,
+   "dram_mhz": 5983.213,
+   "issue_active_pct": 52.92055,
+   "warps_active_pct": 49.483675,
+   "dram_pct": 9.486413,
+   "dram_bytes": 102069408.0,
+   "dram_gbps": 18.162953978612187,
+   "pipes": {
+    "alu": 36734784.0,
+    "fma": 175440384.0,
+    "fp16": 2121728.0,
+    "lsu": 22439168.0
+   },
+   "inst": 249771904.0,
+   "pipe_share": {
+    "alu": 0.14707332334704867,
+    "fma": 0.7024023967083183,
+    "fp16": 0.008494662394053736,
+    "lsu": 0.08983863933711295
+   },
+   "bank_conflicts": {
+    "ld": 21392.0,
+    "st": 2247292.0
+   },
+   "regs": 128.0,
+   "stalls_top": [
+    [
+     "mio_throttle",
+     1.521394
+    ],
+    [
+     "not_selected",
+     1.274702
+    ],
+    [
+     "math_pipe_throttle",
+     1.098095
+    ],
+    [
+     "selected",
+     1.0
+    ],
+    [
+     "wait",
+     0.990327
+    ]
+   ],
+   "opcodes": "249,771,904",
+   "role": "gate",
+   "nsys_us": 5075.332
+  },
+  {
+   "id": 1,
+   "kernel": "void qgemm2_kernel<4, 128>(const int *, const float *, const int *, const unsigned int *, const __half *, const __half *, const __half *, __half *, int, int, int, int)",
+   "grid": "296x2",
+   "dur_us": 5615.04,
+   "sm_mhz": 1524.08,
+   "dram_mhz": 5995.783,
+   "issue_active_pct": 52.924498,
+   "warps_active_pct": 49.487271,
+   "dram_pct": 9.470513,
+   "dram_bytes": 102028672.0,
+   "dram_gbps": 18.170604661765545,
+   "pipes": {
+    "alu": 36734784.0,
+    "fma": 175440384.0,
+    "fp16": 2121728.0,
+    "lsu": 22439168.0
+   },
+   "inst": 249771904.0,
+   "pipe_share": {
+    "alu": 0.14707332334704867,
+    "fma": 0.7024023967083183,
+    "fp16": 0.008494662394053736,
+    "lsu": 0.08983863933711295
+   },
+   "bank_conflicts": {
+    "ld": 20141.0,
+    "st": 2250703.0
+   },
+   "regs": 128.0,
+   "stalls_top": [
+    [
+     "mio_throttle",
+     1.533816
+    ],
+    [
+     "not_selected",
+     1.274617
+    ],
+    [
+     "math_pipe_throttle",
+     1.095992
+    ],
+    [
+     "selected",
+     1.0
+    ],
+    [
+     "wait",
+     0.990369
+    ]
+   ],
+   "opcodes": "249,771,904",
+   "role": "up",
+   "nsys_us": 5060.132
+  },
+  {
+   "id": 2,
+   "kernel": "void qgemm2_kernel<4, 128>(const int *, const float *, const int *, const unsigned int *, const __half *, const __half *, const __half *, __half *, int, int, int, int)",
+   "grid": "56x2",
+   "dur_us": 5599.296,
+   "sm_mhz": 1509.48,
+   "dram_mhz": 5939.078,
+   "issue_active_pct": 52.625902,
+   "warps_active_pct": 47.489998,
+   "dram_pct": 9.008119,
+   "dram_bytes": 95859808.0,
+   "dram_gbps": 17.11997508258181,
+   "pipes": {
+    "alu": 35765184.0,
+    "fma": 175332864.0,
+    "fp16": 2121728.0,
+    "lsu": 22308608.0
+   },
+   "inst": 248209024.0,
+   "pipe_share": {
+    "alu": 0.14409300445095824,
+    "fma": 0.7063919803334789,
+    "fp16": 0.008548150126886603,
+    "lsu": 0.08987831159595551
+   },
+   "bank_conflicts": {
+    "ld": 4417.0,
+    "st": 2226620.0
+   },
+   "regs": 128.0,
+   "stalls_top": [
+    [
+     "mio_throttle",
+     1.487064
+    ],
+    [
+     "not_selected",
+     1.20377
+    ],
+    [
+     "math_pipe_throttle",
+     1.03912
+    ],
+    [
+     "selected",
+     1.0
+    ],
+    [
+     "wait",
+     0.986357
+    ]
+   ],
+   "opcodes": "248,209,024",
+   "role": "down",
+   "nsys_us": 4993.06
+  }
+ ]
+}
