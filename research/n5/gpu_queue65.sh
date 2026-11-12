@@ -4,7 +4,7 @@
 # so B's Q5 / Q7 evidence does not transfer (q63 README, post-queue step 1 "If A"). Accuracy and capacity only: no
 # timed row (the host need not be quiet; CPU work may run beside it). Plan: research/n5/results/g208/q65/README.md.
 #  0. CPU: the verdict and pooled-gate unit tests. STOP on a failure.
-#  1. fail-fast GPU: the fp16 guard (the fp16 path is unchanged by G285: a fresh fp16 run at 3,952 must reproduce
+#  1. fail-fast GPU: the fp16 guard (the fp16 path is unchanged by G285: a fresh fp16 run at 3,952 / 8,048 / 9,900 must reproduce
 #     queue 63's Q6 tokens, so q63's fp16 references stay valid on this binary), specplain KV8V auto at the served
 #     config (exactness + NaN), auto resolves to family A. STOP on a failure.
 #  2. Q5 at 13,696 through auto (A): 3 cold starts + nsys memory, the verdict and the certificate (bound to this
@@ -55,10 +55,10 @@ step "q65 unit tests" unit.log timeout 600 python3 -m pytest -q -p no:cacheprovi
 gate "unit tests"
 
 # 1. fail-fast GPU
-run_s "fp16 guard 3,952 K3" fp16_guard.json 900 "$B7 $(rope 10240)" 3 10240 --sample-ms 100 3952:128
+run_s "fp16 guard 3,952 / 8,048 / 9,900 K3" fp16_guard.json 900 "$B7 $(rope 10240)" 3 10240 --sample-ms 100 3952:128 8048:128 9900:128
 gate "fp16 guard run"
 step "fp16 guard == q63 Q6 fp16 tokens" fp16_guard_same.log $V same-tokens "$R/fp16_guard.json" \
-  "$Q63/q6/q6_fp16_k3_r1.json" 3952:128
+  "$Q63/q6/q6_fp16_k3_r1.json" 3952:128 8048:128 9900:128
 gate "the fp16 path changed: q63's fp16 references are not valid on this binary"
 step "specplain KV8V auto (served LO 240)" specplain_kv8v.log $L env $SERVED $KV timeout 900 "$BIN" specplain "$F" \
   research/x5/results/l1_specplain_prompts.json 128 3
