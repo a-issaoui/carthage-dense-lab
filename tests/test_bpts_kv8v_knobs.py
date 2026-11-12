@@ -11,6 +11,7 @@ it leaves behind is measured on its own (cudaMemGetInfo through the CUDA runtime
 - The memory-affecting knob vector is derived from the code and printed at init; a certified vector binds a cap.
 - T-LIFE: construct / destroy cycles and CARTHAGE_TEST_DMALLOC_FAIL=n at every allocation leave 0 MiB behind.
 Needs the GPU and build/libcarthage_bpts.so; run under tools/measuring_lock.py run --."""
+import ctypes
 import json
 import os
 import pathlib
@@ -158,6 +159,72 @@ def test_dt1_family_on_an_incapable_shape_is_refused_at_the_probe(files):
         res, err = child({"cbin": files["d64"]}, {"CARTHAGE_BPTS_KV": "kv8v", "CARTHAGE_BPTS_ATTN": fam})
         assert res["runs"][0]["ok"], res
         assert re.search(r"BPTS KV8V: family B", err), err[-1000:]
+
+
+def gpu_identity():
+    """(cc major, cc minor, SMs) of device 0, from the CUDA runtime (the engine's own probe inputs)."""
+    rt = ctypes.CDLL(CUDART)
+    vals = []
+    for attr in (75, 76, 16):  # cudaDevAttrComputeCapabilityMajor / Minor, cudaDevAttrMultiProcessorCount
+        v = ctypes.c_int()
+        assert rt.cudaDeviceGetAttribute(ctypes.byref(v), attr, 0) == 0
+        vals.append(v.value)
+    return tuple(vals)
+
+
+# FIXES G285: Q6 (research/n5/results/q63/q6/selection.json) measured family A faster on this GPU only
+MEASURED_AUTO = {(7, 5, 14): "A"}
+
+
+@pytest.mark.parametrize("fam", ["auto", None])
+def test_auto_resolves_to_the_measured_per_gpu_family(files, fam):
+    """G285: auto (and unset) take the family Q6 measured on this GPU (cc, SMs) where that family is capable, else
+    B; the source is printed on its own line, the `BPTS KV8V: family X, SMs ...` line keeps its format."""
+    env = {"CARTHAGE_BPTS_KV": "kv8v", **({"CARTHAGE_BPTS_ATTN": fam} if fam else {})}
+    res, err = child({"cbin": files["g7"]}, env)
+    assert res["runs"][0]["ok"], res
+    measured = gpu_identity() in MEASURED_AUTO and (MEASURED_AUTO[gpu_identity()] != "A" or dt1_capable_here(files)[0])
+    want = MEASURED_AUTO[gpu_identity()] if measured else "B"
+    assert re.search(rf"^BPTS KV8V: family {want}, SMs \d+", err, re.M), err[-1500:]
+    src = "measured" if measured else "unmeasured"
+    assert re.search(rf"^BPTS KV8V auto: family {want} \({src}", err, re.M), err[-1500:]
+
+
+def dt1_capable_here(files):
+    res, err = child({"cbin": files["g7"]}, {"CARTHAGE_BPTS_KV": "kv8v", "CARTHAGE_BPTS_ATTN": "dt1"})
+    return res["runs"][0]["ok"], res, err
+
+
+@pytest.mark.parametrize("gpu,shape,want,src", [("7.5.14", "g7", "A", "measured"), ("9.9.99", "g7", "B", "unmeasured"),
+                                                ("7.5.14", "d64", "B", "unmeasured")])
+def test_auto_table_lookup_by_identity(files, gpu, shape, want, src):
+    """G285 (Codex r1 #2): the table itself, on any GPU, through the CARTHAGE_TEST_AUTO_GPU identity hook: the
+    measured GPU gives A, an unmeasured one B, and the measured GPU on a DT1-incapable shape (head_dim 64) B."""
+    if want == "A" and not dt1_capable_here(files)[0]:
+        pytest.skip("DT1 is not resident on this GPU for the G7 shape: family A cannot be selected")
+    res, err = child({"cbin": files[shape]}, {"CARTHAGE_BPTS_KV": "kv8v", "CARTHAGE_TEST_AUTO_GPU": gpu})
+    assert res["runs"][0]["ok"], res
+    assert re.search(rf"^BPTS KV8V: family {want}, SMs", err, re.M), err[-1500:]
+    assert re.search(rf"^BPTS KV8V auto: family {want} \({src}", err, re.M), err[-1500:]
+
+
+@pytest.mark.parametrize("bad", ["7.5", "7.5.14x", "a.b.c", "-1.5.14", "7.-1.14", "7.5.0", "4294967303.5.14", "7..14", " 7.5.14"])
+def test_a_malformed_auto_gpu_hook_is_refused(files, bad):
+    res, _ = child({"cbin": files["g7"]}, {"CARTHAGE_BPTS_KV": "kv8v", "CARTHAGE_TEST_AUTO_GPU": bad})
+    assert not res["runs"][0]["ok"] and "CARTHAGE_TEST_AUTO_GPU" in res["runs"][0]["err"], res
+
+
+@pytest.mark.parametrize("fam,want", [("kv8", "B"), ("dt1", "A")])
+def test_a_forced_family_is_not_resolved_by_auto(files, fam, want):
+    """Codex r1 #3: dt1 is required to load only where DT1 is capable; elsewhere it is the named refusal."""
+    res, err = child({"cbin": files["g7"]}, {"CARTHAGE_BPTS_KV": "kv8v", "CARTHAGE_BPTS_ATTN": fam,
+                                             "CARTHAGE_TEST_AUTO_GPU": "7.5.14"})
+    assert "BPTS KV8V auto:" not in err
+    if fam == "dt1" and not res["runs"][0]["ok"]:
+        assert "CARTHAGE_BPTS_ATTN=dt1" in res["runs"][0]["err"], res
+        return
+    assert res["runs"][0]["ok"], res
+    assert re.search(rf"^BPTS KV8V: family {want}, SMs", err, re.M), err[-1500:]
 
 
 @pytest.mark.parametrize("env", [{}, {"CARTHAGE_O18B": "0"}, {"CARTHAGE_DRAFT_GRAPH": "0"}, {"CARTHAGE_BATCH_DRAFT": "0"},
@@ -425,6 +492,30 @@ def test_a_certified_cap_refuses_a_memory_increasing_knob(files, tmp_path, key):
     if key == "graph_limit_mib":
         unlimited, _ = child({**base_spec, "graph_limit_mib": 0}, with_cert)  # 0 = no limit: an increase too
         assert not unlimited["runs"][0]["ok"] and "graph_limit_mib" in unlimited["runs"][0]["err"], unlimited
+
+
+def test_auto_resolving_to_a_is_checked_against_the_certificate_after_the_probe(files, tmp_path):
+    """G285 (Codex r1 #1): auto is provisionally B before the context, so only the post-probe check sees A: on the
+    measured identity a family-B certificate refuses auto (before the arena: nothing allocated) and a family-A one loads."""
+    if not dt1_capable_here(files)[0]:
+        pytest.skip("DT1 is not resident on this GPU for the G7 shape: auto cannot resolve to A")
+    base_spec = {"cbin": files["g7"], "max_len": CERT_LEN}
+    auto = {k: v for k, v in BASE.items() if k != "CARTHAGE_BPTS_ATTN"} | {"CARTHAGE_TEST_AUTO_GPU": "7.5.14"}
+    certs = {}
+    for fam, env in (("B", BASE), ("A", auto)):
+        _, err = child(base_spec, env)
+        m = re.findall(r"BPTS knobs: (\{.*\})", err)
+        assert m, err[-1500:]
+        vec = {**json.loads(m[-1]), "graph_limit_mib": 100}  # the post-probe vector (the last line)
+        assert vec["family"] == fam, vec
+        certs[fam] = tmp_path / f"cert_{fam}.json"
+        certs[fam].write_text(json.dumps({"certified": [{"max_len": CERT_LEN, "knobs": vec}]}))
+    bad, _ = child(base_spec, {**auto, "CARTHAGE_BPTS_CERT": str(certs["B"])})
+    run = bad["runs"][0]
+    assert not run["ok"] and "family" in run["err"], bad
+    assert run["used"] == bad["before"], bad  # refused after the context, before the arena: nothing allocated
+    ok, _ = child(base_spec, {**auto, "CARTHAGE_BPTS_CERT": str(certs["A"])})
+    assert ok["runs"][0]["ok"], ok
 
 
 def test_a_certificate_without_a_graph_limit_is_refused(files, tmp_path):

@@ -1,0 +1,3 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/engine_bpts.cu:284 — a non-GTX-1650 GPU reporting compute capability 7.5 and 14 SMs with KV8V auto and DT1 capability matches the GTX 1650 row, selects/logs measured family A despite being unmeasured, violating the required B fallback -> include a product/device discriminator in the lookup key and test that a different GPU with the same CC/SM tuple resolves to B.

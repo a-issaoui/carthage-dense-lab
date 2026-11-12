@@ -145,11 +145,12 @@ test-only hook
 
 | Variable | Default | Meaning | Read in |
 | --- | --- | --- | --- |
-| `CARTHAGE_BPTS_ATTN` | `auto` | N5 G208 stage 1, KV8V only: the reader family. auto (= kv8 until the Q6 A/B records a per-GPU default) | kv8 = family B (decode_attention_kv8, kv8-rows for 2-4 rows of one slot) | dt1 = family A (one-row DT1 attention-only, DT1R; refused where DT1 is not capable). Any other value refused | `native/engine_bpts.cu` |
+| `CARTHAGE_BPTS_ATTN` | `auto` | N5 G208 stage 1, KV8V only: the reader family. auto (= the family Q6 measured on this GPU where it is capable: dt1 on the GTX 1650 cc 7.5 / 14 SMs, FIXES G285; kv8 on any unmeasured GPU or shape; resolved after the probe, printed as `BPTS KV8V auto:`) | kv8 = family B (decode_attention_kv8, kv8-rows for 2-4 rows of one slot) | dt1 = family A (one-row DT1 attention-only, DT1R; refused where DT1 is not capable). Any other value refused | `native/engine_bpts.cu` |
 | `CARTHAGE_GEMV_M8` | `rule` | N5 G202: force the 5-7-row W4 GEMV band's candidate (rule | clamp | nc4) on every eligible launch (tests, A/B) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_GEMV_PF_FORCE` | `` | =1 runs the CARTHAGE_GEMV_PF depth on every eligible one-row GEMV, skipping the residency rule (the reference test and the sanitizers exercise PF whatever the occupancy query says) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_HWTUNE_EXE` | `` | hwtune test executable override | `native/hwtune.h` |
 | `CARTHAGE_KTUNE_FORCE_KS` | `` | 4 / 8 forces the one-row NC 1 GEMV k-slices on every eligible launch (bypassing the load-time choice), KS@bits:N:K:group[,...] on those shapes only (tests); every KS gives the same bytes (canonical virtual slices) | `kernels/carthage_qlinear.cu` |
+| `CARTHAGE_TEST_AUTO_GPU` | `` | N5 G208 / FIXES G285 test hook: major.minor.sms replaces the GPU identity CARTHAGE_BPTS_ATTN=auto looks up in kAutoFamily (nothing else); a malformed value is refused | `native/engine_bpts.cu` |
 | `CARTHAGE_TEST_DMALLOC_FAIL` | `0` | N5 G208 I.7 fault injection: the n-th device allocation of the 7B engine's construction throws (0 = off) | `native/engine_bpts.cu` |
 | `CARTHAGE_TEST_HG1_THROW` | `` | inject an HG1 CPU-expert failure | `native/engine_moe.cu` |
 | `CARTHAGE_TEST_ISA_MISSING` | `` | force the CPU-ISA refusal path | `native/cpu_check.h` |

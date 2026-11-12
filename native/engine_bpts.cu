@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <map>
 #include <cmath>
@@ -258,6 +259,8 @@ Kv8vProbe kv8v_probe(int NH, int KVH, int D, int minpos_override) {
     int dev = 0;
     CK(cudaGetDevice(&dev));
     CK(cudaDeviceGetAttribute(&p.sms, cudaDevAttrMultiProcessorCount, dev));
+    CK(cudaDeviceGetAttribute(&p.cc_major, cudaDevAttrComputeCapabilityMajor, dev));
+    CK(cudaDeviceGetAttribute(&p.cc_minor, cudaDevAttrComputeCapabilityMinor, dev));
     const int G = KVH > 0 && NH % KVH == 0 ? NH / KVH : 0;
     const bool shape = D == 128 && (G == 1 || G == 2 || G == 4 || G == 6 || G == 7 || G == 8);
     p.bps = shape ? dt1_blocks_per_sm(NH, KVH, false, false, true) : 0;  // KV8V: fp16 K, int8 V, no rotation (B.3)
@@ -265,6 +268,25 @@ Kv8vProbe kv8v_probe(int NH, int KVH, int D, int minpos_override) {
     p.dt1_capable = shape && p.bps > 0;
     p.kv8_capable = kv8v_draft_shape(D, G);
     return p;
+}
+
+// FIXES G285: the families Q6 measured per GPU (cc, SMs) - a measured choice, not derived: A / B decode at 10,240 =
+// 1.044 [1.015, 1.053] on the GTX 1650 (research/n5/results/q63/q6/selection.json). Any other GPU keeps B, design
+// decision 2's default, until its own Q6 row is added here.
+struct AutoFamily { int cc_major, cc_minor, sms; char family; const char* evidence; };
+static constexpr AutoFamily kAutoFamily[] = {
+    {7, 5, 14, 'A', "cc 7.5, 14 SMs: q63 Q6, A / B 1.044 [1.015, 1.053]"},
+};
+
+char kv8v_auto_family(const Kv8vProbe& p, const char** measured) {
+    *measured = nullptr;
+    for (const AutoFamily& a : kAutoFamily)
+        if (a.cc_major == p.cc_major && a.cc_minor == p.cc_minor && a.sms == p.sms) {
+            if (a.family == 'A' && !p.dt1_capable) return 'B';  // the measured family cannot run this shape
+            *measured = a.evidence;
+            return a.family;
+        }
+    return 'B';
 }
 
 // an integer knob's value e (getenv(name)): unset / empty = def, else a decimal integer in [lo, hi] (refused, named)
@@ -288,7 +310,9 @@ void BptsEngine::check_kv_format() {
     if (fa && *fa && strcmp(fa, "auto") && strcmp(fa, "dt1") && strcmp(fa, "kv8"))
         throw std::runtime_error(std::string("CARTHAGE_BPTS_ATTN=") + fa + ": unknown value (auto | dt1 | kv8)");
     const bool want_dt1 = fa && !strcmp(fa, "dt1");
-    // auto = family B until the stage-1 A/B (Q6) records a per-GPU default (design decision 2)
+    // auto / unset: provisionally B (the lower-memory value, so the pre-context certificate check stays safe) until
+    // the probe resolves the per-GPU measured family (kv8v_auto_family, FIXES G285); kv8 / dt1 force B / A
+    family_auto_ = kv8v_ && !want_dt1 && !(fa && !strcmp(fa, "kv8"));
     family_ = kv8v_ ? (want_dt1 ? 'A' : 'B') : 0;
     minpos_ovr_ = long_min_pos_env();
     dmalloc_fail_ = (int)env_long("CARTHAGE_TEST_DMALLOC_FAIL", getenv("CARTHAGE_TEST_DMALLOC_FAIL"), 0, 0, 1L << 30);
@@ -485,6 +509,27 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     CK(cudaSetDevice(device));
     if (kv8v_) {  // N5 G208 F.2 point 2: the family probe, after the context and before the arena
         const Kv8vProbe pr = kv8v_probe(NH_, KVH_, D_, minpos_ovr_);
+        if (family_auto_) {
+            Kv8vProbe id = pr;  // CARTHAGE_TEST_AUTO_GPU=major.minor.sms (test hook): the identity auto looks up, only
+            if (const char* t = getenv("CARTHAGE_TEST_AUTO_GPU"); t && *t) {
+                const char* p = t;
+                long v[3] = {};
+                bool ok = true;
+                for (int i = 0; i < 3 && ok; ++i) {  // three dot-separated decimals, each range-checked (no %d wrap)
+                    char* end = nullptr;
+                    errno = 0;
+                    v[i] = strtol(p, &end, 10);
+                    ok = *p >= '0' && *p <= '9' && end != p && errno == 0 && v[i] >= (i == 1 ? 0 : 1) && v[i] <= 1024 && *end == (i < 2 ? '.' : '\0');
+                    p = end + (i < 2);
+                }
+                if (!ok) throw std::runtime_error(std::string("CARTHAGE_TEST_AUTO_GPU=") + t + ": expected major.minor.sms");
+                id.cc_major = (int)v[0], id.cc_minor = (int)v[1], id.sms = (int)v[2];
+            }
+            const char* measured = nullptr;
+            family_ = kv8v_auto_family(id, &measured);
+            fprintf(stderr, "BPTS KV8V auto: family %c (%s)\n", family_,
+                    measured ? (std::string("measured, ") + measured).c_str() : "unmeasured GPU or shape: B");
+        }
         if (family_ == 'A' && !pr.dt1_capable)
             throw std::runtime_error("CARTHAGE_BPTS_ATTN=dt1: family A has no resident DT1 block on this GPU (bps " +
                                      std::to_string(pr.bps) + ")");

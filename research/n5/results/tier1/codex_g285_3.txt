@@ -1,0 +1,4 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P2] native/engine_bpts.cu:515 — `CARTHAGE_TEST_AUTO_GPU=4294967303.5.14` overflows `%d` to `7` on glibc, is accepted as the measured `7.5.14` GPU, and incorrectly selects family A instead of refusing the malformed value -> add this value to the malformed-hook test and use range-checked integer parsing.
+2. [SEVERITY: P2] research/n5/dispatch.json:9633 — the comma-continued `engine_bpts.cu:676-701` evidence range was not shifted after the 36 inserted lines, so it now points into the wrong code and violates the required anchor remap -> change `:676-701` to `:712-737`.
