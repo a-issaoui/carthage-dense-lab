@@ -94,7 +94,10 @@ for r in 1 2 3; do
     $((CAP - 144)):128
   gate "K3 == K0 at the cap"
 done
-step "cap family" q6/cap_family.log $V family A "$R"/q6/cap_k3_r1.log; gate "the cap rows ran family A"
+for x in "$R"/q6/cap_k[03]_r[123].json; do  # G293: the session record keeps the engine's stderr as a JSON string
+  python3 -c 'import json, sys; sys.stdout.write(json.load(open(sys.argv[1]))["stderr"])' "$x" > "${x%.json}.err"
+done
+step "cap family" q6/cap_family.log $V family A "$R"/q6/cap_k[03]_r[123].err; gate "the cap rows ran family A"
 
 # 3. Q7 vs queue 63's fp16 references (valid: step 1's guard)
 pl() {  # as queue 63's: TAG ITEMS W SCORE TIMEOUT ENV...
