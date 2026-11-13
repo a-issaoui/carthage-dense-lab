@@ -45,6 +45,8 @@ def family_bytes(cbin, ctx):
     """Compulsory bytes per decoded token by family, from the tensor table (exact; the KV term from the config)."""
     h = header(cbin)
     c, T = h["config"], h["tensors"]
+    if c.get("moe"):  # the routed experts are not in these families (N5 G356 f): refused, never zero MLP bytes
+        raise SystemExit("a MoE model: its bytes are tools/carthage_cost/moe.py's (python3 -m tools.carthage_cost.moe)")
     fam = {"qkv": 0, "gateup": 0, "o": 0, "down": 0, "head": 0, "embed": 0, "norm": 0, "attn": 0}
     for name, t in T.items():
         b, parts = t["nbytes"], name.split(".")
