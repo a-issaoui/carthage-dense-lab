@@ -66,8 +66,9 @@ Paired on the 1,119 items:
    swing only.
 
 ## Next
-- G333: one predeclared replication on fresh paired items (both arms, the same margin and level), designed and
-  plan-reviewed first, run in a GPU-idle window. Queue 66's verdict stands whatever it shows; a later flip would need
-  its own passed gate.
+- G333: the replication first planned here is withdrawn as underpowered (~2,740 paired items, ~16.6 h, to separate 0
+  from -1.0 [calc]). Replaced by the reassociation-tier gate of `research/n5/plans/2026-11-13_g333_reassociation_gate.md`
+  (oracle error, paired NLL, the direction of the argmax flips, GSM8K as the alarm). Queue 66's verdict stands until
+  that reviewed gate is applied.
 - The speed list continues with G271 (prefix reuse), then the levers that keep PA1's numerics (G288 and G289 are
   byte_identical), per the Order in FIXES.md.
