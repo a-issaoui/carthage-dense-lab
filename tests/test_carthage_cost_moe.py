@@ -33,7 +33,7 @@ MIB = 2**20
 
 def test_the_engines_constants_are_read_from_its_source():
     assert (moe.MOE_ROWS, moe.GRAPH_MAX_ROWS, moe.BATCH_MIN, moe.RING_N) == (16, 8, 48, 32)
-    assert (moe.KV8_GROUP, moe.DT1R_MAX_ROWS) == (32, 16)
+    assert (moe.KV8_GROUP, moe.DT1R_MAX_ROWS, moe.ARGMAX_P, moe.ATT_WARPS) == (32, 16, 64, 8)
     with pytest.raises(RuntimeError):
         moe._const("native/engine.h", r"no_such_member_ = (\d+);")
 
@@ -82,6 +82,10 @@ def test_the_batched_prefill_copies_every_expert_whatever_the_routing():
     assert moe.prefill_pass(s, 512, touched=0)["vram"] == L * 512 * E * H * 2  # the router's reads
     assert a["launches"] == L * (4 + 14 * 128) and b["launches"] == L * (4 + 14 * 40)
     assert moe.prefill_pass(s, 192, touched=8)["launches"] == L * (4 + 17 * 8)  # 192 rows each: 128 + 64, two launches
+    skew = [129] + [31] * 125 + [46, 46]  # 128 experts, 4,096 picks: one expert over a 128-row tile
+    assert moe.prefill_pass(s, 512, counts=skew)["launches"] == a["launches"] + L * 3
+    with pytest.raises(ValueError):
+        moe.prefill_pass(s, 512, counts=[129] * 3)
     assert [moe.qlinear_launches(n) for n in (1, 64, 128, 129, 192, 193, 256)] == [1, 1, 1, 2, 2, 1, 1]
     assert a["stream"] == L * E * RAW  # copied while the experts compute: the longer of the two counts
     quiet = dict(a, launches=0, syncs=0)
@@ -133,6 +137,7 @@ def test_allocations_follow_the_loader():
     assert a["tail"] == [32 * 8 * 130 * 4, 32 * 4, 16 * 32 * 8 * 130 * 4, 16 * 4 * 4]  # AS1, then DT1
     assert 512 * 4096 * 2 in a["scratch"]  # q / att rows: 32 heads x 128
     assert 8 * 2 * 151936 * 2 in a["scratch"]  # logits_
+    assert a["scratch"].count(64 * 64 * 4) == 2  # am_pv_, am_pi_: 64 rows x ARGMAX_P
 
 
 def test_vram_groups_add_up_and_ne1_fit_respects_the_cap(monkeypatch):
@@ -176,7 +181,7 @@ def test_the_cli_reports_the_fitted_cache_and_labels_its_rates(tmp_path, monkeyp
     body = json.dumps(hdr()).encode()
     f.write_bytes(b"CBIN0001" + struct.pack("<Q", len(body)) + body)
     monkeypatch.setattr(moe, "context", lambda: (50.0, "test"))
-    monkeypatch.setattr(sys, "argv", ["moe", str(f), "--hit", "0.02", "--default-placement"])
+    monkeypatch.setattr(sys, "argv", ["moe", str(f), "--hit", "0.02"])
     moe.main()
     out = json.loads(capsys.readouterr().out)
     n = out["ne1_blocks_fit"]
@@ -195,7 +200,7 @@ def test_the_cli_refuses_a_hit_share_its_fitted_cache_cannot_give(tmp_path, monk
     body = json.dumps(hdr()).encode()
     f.write_bytes(b"CBIN0001" + struct.pack("<Q", len(body)) + body)
     monkeypatch.setattr(moe, "context", lambda: (50.0, "test"))
-    for argv in (["--hit", "0.5", "--default-placement"], ["--hit", "0.5", "--cap-mib", "1"]):
+    for argv in (["--hit", "0.5"], ["--hit", "0.5", "--cap-mib", "1"], ["--placement-layers", "49"]):
         monkeypatch.setattr(sys, "argv", ["moe", str(f), *argv])
         with pytest.raises(ValueError):
             moe.main()
