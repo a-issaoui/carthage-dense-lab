@@ -15,6 +15,7 @@
 #include <cuda_fp16.h>
 #include <stdint.h>
 #include <math.h>
+#include <stdexcept>
 
 #include "../kernels/carthage_kv8.cuh"  // kv1_col / kv1_dim, kv_load / kv8_load (N5 G208: one implementation)
 
@@ -136,40 +137,48 @@ void launch_bpts_combine(const float* yhi, const float* ylo, const __half* bias,
 // Prefill (M > 16 rows) runs the W4 GEMM: rebuild one matrix's W4 weights [K/8, N] (kernel nibble layout: byte b of
 // word w = q[8w+b] | q[8w+b+4] << 4) from the 3-bit planes (VRAM) + the low plane, given either in the host LUT layout
 // streamed over PCIe (lo_lut, [K/64][N/32][16][16]) or as VRAM-cached words (lo_w, [K/32][N]).
+// N5 G289: four output bytes at a time. Byte b of output word w holds codes (j = 2w, b) | (j = 2w + 1, b) << 4, where
+// code (j, b) = k 4j + b of the block, and every source keeps code (j, b)'s bits in byte b of a 32-bit word:
+//   U(j) = j < 4 ? U0 : U1, its 2 bits at 8b + 2 (j & 3);  V, its bit at 8b + j;  the low word, its bit at 8b + j.
+// So, per j: hi2 = (U(j) >> (2 (j & 3))) & 0x03030303, v1 = (V >> j) & 0x01010101, l1 = the low bits at bit 0 of each
+// byte, and nib(j) = (hi2 << 2) | (v1 << 1) | l1 (each byte 0..15). From the LUT layout, the low bits of j are the 4 bits
+// of one nibble (byte g0 + j, n % 32 < 16 ? low : high nibble), spread to bit 8i by (nib * 0x00204081) & 0x01010101
+// (nib < 16: the partial products' bits outside 0, 8, 16, 24 are masked off). Same codes as the per-code loop it
+// replaces (tests/test_rebuild_w4.py: bit for bit against that loop, both layouts, every 7B shape).
 __global__ void rebuild_w4_kernel(const uint32_t* __restrict__ plane, const uint8_t* __restrict__ lo_lut,
                                   const uint32_t* __restrict__ lo_w, uint32_t* __restrict__ w4, int N, int K) {
     const int n = blockIdx.x * blockDim.x + threadIdx.x, blk = blockIdx.y;  // 32-k block
     if (n >= N) return;
     const uint32_t U0 = plane[((size_t)blk * 3 + 0) * N + n], U1 = plane[((size_t)blk * 3 + 1) * N + n];
     const uint32_t V = plane[((size_t)blk * 3 + 2) * N + n];
-    uint8_t q[32];
+    uint32_t lw = 0;
+    const uint8_t* lb = nullptr;
+    int lsh = 0;
+    if (lo_w) {
+        lw = lo_w[(size_t)blk * N + n];
+    } else {  // group g0 + j of the 64-k chunk c = blk / 2 (g0 = 8 for the chunk's second half), column byte n % 16
+        const int c = blk >> 1, g0 = (blk & 1) * 8, jj = n & 31;
+        lb = lo_lut + (((size_t)c * (N / 32) + (n >> 5)) * 16 + g0) * 16 + (jj & 15);
+        lsh = jj < 16 ? 0 : 4;
+    }
+    uint32_t nib[8];
 #pragma unroll
-    for (int kk = 0; kk < 32; ++kk) {
-        const int j = kk / 4, b = kk % 4;
+    for (int j = 0; j < 8; ++j) {
         const uint32_t U = j < 4 ? U0 : U1;
-        const int qhi = (int)(((U >> (8 * b + 2 * (j & 3))) & 3u) << 1 | ((V >> (8 * b + j)) & 1u));
-        int lo;
-        if (lo_w) {
-            lo = (lo_w[(size_t)blk * N + n] >> (8 * b + j)) & 1;
-        } else {
-            const int k = blk * 32 + kk, c = k / 64, g = (k % 64) / 4, i = k % 4;
-            const int NB = N / 32, nb = n / 32, jj = n % 32;
-            const uint8_t byte = lo_lut[(((size_t)c * NB + nb) * 16 + g) * 16 + (jj % 16)];
-            lo = (byte >> ((jj < 16 ? 0 : 4) + i)) & 1;
-        }
-        q[kk] = (uint8_t)(qhi * 2 + lo);
+        const uint32_t hi2 = (U >> (2 * (j & 3))) & 0x03030303u;
+        const uint32_t v1 = (V >> j) & 0x01010101u;
+        const uint32_t l1 = lb ? (((uint32_t)(lb[j * 16] >> lsh) & 15u) * 0x00204081u) & 0x01010101u
+                               : (lw >> j) & 0x01010101u;
+        nib[j] = (hi2 << 2) | (v1 << 1) | l1;
     }
 #pragma unroll
-    for (int w = 0; w < 4; ++w) {
-        uint32_t v = 0;
-#pragma unroll
-        for (int b = 0; b < 4; ++b) v |= (uint32_t)(q[w * 8 + b] | (q[w * 8 + b + 4] << 4)) << (8 * b);
-        w4[((size_t)blk * 4 + w) * N + n] = v;
-    }
+    for (int w = 0; w < 4; ++w) w4[((size_t)blk * 4 + w) * N + n] = nib[2 * w] | (nib[2 * w + 1] << 4);
 }
 
 void launch_rebuild_w4(const uint32_t* plane, const uint8_t* lo_lut, const uint32_t* lo_w, uint32_t* w4, int N, int K,
                        cudaStream_t st) {
+    // the layouts' contract (G289 review #2): columns in whole 32-column LUT blocks, k in whole 64-k chunks
+    if (N <= 0 || N % 32 || K <= 0 || K % 64) throw std::runtime_error("launch_rebuild_w4: needs N % 32 == 0, K % 64 == 0");
     dim3 grid((N + 127) / 128, K / 32);
     rebuild_w4_kernel<<<grid, 128, 0, st>>>(plane, lo_lut, lo_w, w4, N, K);
 }
