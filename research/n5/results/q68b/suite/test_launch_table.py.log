@@ -1,0 +1,21 @@
+..F......                                                                [100%]
+=================================== FAILURES ===================================
+__________ test_every_decode_gemv_in_the_dispatch_table_has_a_family ___________
+
+    def test_every_decode_gemv_in_the_dispatch_table_has_a_family():
+        """N5 E64: a GEMV symbol added to research/n5/dispatch.json without a cost-model family fails here, on the CPU,
+        not in a queue's launch table."""
+        import json
+        import re
+        import cost_model
+        entries = json.loads((ROOT / "research/n5/dispatch.json").read_text())["entries"]
+        names = {n for e in entries if "decode" in e.get("phases", ())
+                 for n in re.findall(r"\b(q?gemv\w*_kernel)\b", str(e.get("kernel", "")))}
+>       assert names and not names - set(cost_model.KERNEL_FAMILY), sorted(names - set(cost_model.KERNEL_FAMILY))
+E       AssertionError: ['qgemv2_ks_kernel', 'qgemv2_pf_ks_kernel']
+E       assert ({'qgemv2_head_argmax_kernel', 'qgemv2_kernel', 'qgemv2_ks_kernel', 'qgemv2_pair_kernel', 'qgemv2_pair_silu_quant_kernel', 'qgemv2_pf_kernel', ...} and not ({'qgemv2_head_argmax_kernel', 'qgemv2_kernel', 'qgemv2_ks_kernel', 'qgemv2_pair_kernel', 'qgemv2_pair_silu_quant_kernel', 'qgemv2_pf_kernel', ...} - {'qgemv2_head_argmax_kernel', 'qgemv2_kernel', 'qgemv2_pair_kernel', 'qgemv2_pair_silu_quant_kernel', 'qgemv2_pf_kernel', 'qgemv2_resnorm_quant_gen_kernel', ...}))
+E        +  where {'qgemv2_head_argmax_kernel', 'qgemv2_kernel', 'qgemv2_pair_kernel', 'qgemv2_pair_silu_quant_kernel', 'qgemv2_pf_kernel', 'qgemv2_resnorm_quant_gen_kernel', ...} = set({'qgemv2_head_argmax_kernel': 'head', 'qgemv2_kernel': 'linear', 'qgemv2_pair_kernel': 'gateup', 'qgemv2_pair_silu_quant_kernel': 'gateup', ...})
+E        +    where {'qgemv2_head_argmax_kernel': 'head', 'qgemv2_kernel': 'linear', 'qgemv2_pair_kernel': 'gateup', 'qgemv2_pair_silu_quant_kernel': 'gateup', ...} = <module 'cost_model' from '/home/anarchy/Dev/nvidia/tools/cost_model.py'>.KERNEL_FAMILY
+
+tests/test_launch_table.py:67: AssertionError
+1 failed, 8 passed in 2.73s

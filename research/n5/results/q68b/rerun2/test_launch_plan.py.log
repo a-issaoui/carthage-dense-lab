@@ -1,0 +1,20 @@
+.......................................................F.....            [100%]
+=================================== FAILURES ===================================
+________________ test_plan_equals_the_capture[q68b/3b_def_896] _________________
+
+c = {'capture': 'q68b/3b_def_896', 'context': 896, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off', 'CARTHAGE_GEMV_NC1_PF': '0'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ['slot 4: pla...56, 26)', ...] == []
+E         
+E         Left contains 36 more items, first extra item: "slot 4: plan ('decode_tiled_quant_kernel<2, false, false, true>', 8, 256, 20) != capture ('decode_tiled_quant_kernel<8, false, false, true>', 14, 256, 26)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+1 failed, 60 passed in 39.94s

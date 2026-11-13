@@ -4468,7 +4468,7 @@
    "site": "native/engine_bpts.cu (w4_linear), / head, draft",
    "priority": 1,
    "engine_predicate": "main pass: launch_qlinear(4, ..., w4_stage_ ...) after launch_rebuild_w4; draft: launch_gemv3 per q / k / v / gate / up / o / down",
-   "launcher": "kernels/carthage_qlinear.cu:1460 launch_qlinear; native/bpts.cu:103 launch_gemv3",
+   "launcher": "kernels/carthage_qlinear.cu:1460 launch_qlinear; native/bpts.cu:106 launch_gemv3",
    "launcher_predicate": "as linear.gemv2.* / linear.gemm.*",
    "kernel": "qgemv2 / qgemm2 (W4 g128 head, K 3584); gemv3 draft",
    "knob": {
@@ -5962,7 +5962,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "K <= 0",
-   "launcher": "native/engine_bpts.cu:2225 BptsEngine::stream",
+   "launcher": "native/engine_bpts.cu:2234 BptsEngine::stream",
    "launcher_predicate": "n/a",
    "kernel": "verify({cur}) per token with full-logits readback (no V1 device argmax even when greedy, engine_bpts.cu:1725)",
    "knob": {
@@ -5998,7 +5998,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "K > 0 && temperature <= 0 -> speculate()",
-   "launcher": "native/engine_bpts.cu:1656 BptsEngine::speculate",
+   "launcher": "native/engine_bpts.cu:1665 BptsEngine::speculate",
    "launcher_predicate": "n/a",
    "kernel": "per pass: copy draft, else plane-draft chain; verify K + 1 rows",
    "knob": {
@@ -6034,7 +6034,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 3,
    "engine_predicate": "K > 0 && temperature > 0",
-   "launcher": "native/engine_bpts.cu:2225 BptsEngine::stream",
+   "launcher": "native/engine_bpts.cu:2234 BptsEngine::stream",
    "launcher_predicate": "n/a",
    "kernel": "k single-step chains (start_chain(.., 1), engine_bpts.cu:1751) each with a full draft-logits D2H, then verify(rows) with full logits",
    "knob": {
@@ -6069,7 +6069,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "copy_k_ > 0 && !have; lim = min(copy_cur, max_new - emitted, max_len - len - 2) > 0; copy_draft finds an earlier repeat of the suffix (>= copy_min_ = 2 tokens, <= 32) (engine_bpts.cu:1151-1155, 1102-1111)",
-   "launcher": "native/engine_bpts.cu:1628 copy_draft",
+   "launcher": "native/engine_bpts.cu:1637 copy_draft",
    "launcher_predicate": "empty draft -> plane draft",
    "kernel": "verify_argmax([cur] + <= copy_k_ copied tokens)",
    "knob": {
@@ -6112,7 +6112,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "draft_tau_ == 0 && !have -> start_chain(cur, base, base, k); have && props.size() < k -> extend (engine_bpts.cu:1199-1207)",
-   "launcher": "native/engine_bpts.cu:1343 start_chain",
+   "launcher": "native/engine_bpts.cu:1352 start_chain",
    "launcher_predicate": "throws n < 1 || n > CHAIN (32) or overflow (engine_bpts.cu:851-852)",
    "kernel": "k steps of forward_draft (graph or direct) on dst_",
    "knob": {
@@ -6147,7 +6147,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "draft_tau_ > 0 (engine_bpts.cu:1191)",
-   "launcher": "native/engine_bpts.cu:1375 draft_gated",
+   "launcher": "native/engine_bpts.cu:1384 draft_gated",
    "launcher_predicate": "n/a",
    "kernel": "single-step chains, stop after a draft with top-1 p < tau",
    "knob": {
@@ -6229,7 +6229,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "depth = min(pipe_depth_, k + 1) > 0 && props.size() == k && base + k + depth < max_len_ (engine_bpts.cu:1211-1213)",
-   "launcher": "native/engine_bpts.cu:1343 start_chain",
+   "launcher": "native/engine_bpts.cu:1352 start_chain",
    "launcher_predicate": "n/a",
    "kernel": "draft-ahead chain during verification",
    "knob": {
@@ -6268,7 +6268,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "v1_ (CARTHAGE_V1 not starting with '0', engine_bpts.h:150) in speculate(); not used by batch_round, generate_multi or stream()'s K <= 0 / sampled paths",
-   "launcher": "native/engine_bpts.cu:1491 verify_argmax",
+   "launcher": "native/engine_bpts.cu:1500 verify_argmax",
    "launcher_predicate": "throws S outside 1..16 (MAXR) or overflow (engine_bpts.cu:967)",
    "kernel": "launch_argmax on device, S ids back (vs verify(): S x V fp16 D2H)",
    "knob": {
@@ -6308,7 +6308,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "lin[0]->lo_gpu (layer's low planes cached in VRAM: layers 0 .. cached_layers - 1 while lo_cache_mb lasts, engine_bpts.cu:259-297)",
-   "launcher": "native/bpts.cu:117 launch_gemv4_planes",
+   "launcher": "native/bpts.cu:120 launch_gemv4_planes",
    "launcher_predicate": "no predicate (M switch: exact templates 1..8 else 16, bpts.cu:124-125)",
    "kernel": "gemv3_kernel<MM, false, true> (complete W4, fp16 out)",
    "knob": {
@@ -6351,7 +6351,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "cur_ring_ && ger_ (layer in stream_order_, CARTHAGE_GER not '0')",
-   "launcher": "native/bpts.cu:259 launch_ger",
+   "launcher": "native/bpts.cu:270 launch_ger",
    "launcher_predicate": "unverified (no return value)",
    "kernel": "gemv3 hi (fp32) + launch_ger lo on GPU + bpts_combine",
    "knob": {
@@ -6394,7 +6394,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 3,
    "engine_predicate": "cur_ring_ && !ger_",
-   "launcher": "native/bpts.cu:117 launch_gemv4_planes (after launch_lo_lut_to_words)",
+   "launcher": "native/bpts.cu:120 launch_gemv4_planes (after launch_lo_lut_to_words)",
    "launcher_predicate": "n/a",
    "kernel": "lo LUT -> words, gemv3_kernel FULL",
    "knob": {
@@ -6564,7 +6564,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "S = min(PREF - len_ % PREF, remaining), PREF = PREFILL_CHUNK = 256 (engine_bpts.h:69): chunks end on absolute multiples of 256 (CR1)",
-   "launcher": "native/engine_bpts.cu:1593 BptsEngine::prefill",
+   "launcher": "native/engine_bpts.cu:1602 BptsEngine::prefill",
    "launcher_predicate": "throws on empty / overflow (engine_bpts.cu:1070)",
    "kernel": "forward_prefill(S) per chunk; logits of the last row only",
    "knob": {
@@ -6603,7 +6603,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "per linear: !L.lo_gpu && pf_ov_ -> staged copy issued one linear ahead on pst_; else serial copy on st_ (or none when lo_gpu) (engine_bpts.cu:1011-1027)",
-   "launcher": "native/engine_bpts.cu:1537 w4_linear",
+   "launcher": "native/engine_bpts.cu:1546 w4_linear",
    "launcher_predicate": "throws on copy-order mismatch (engine_bpts.cu:1013)",
    "kernel": "launch_rebuild_w4 -> launch_qlinear(4, M = S): GEMV if S <= 16 else qgemm2",
    "knob": {
@@ -6783,7 +6783,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "!draft_graph_ && draft_graphs_on() && !prebuilt_ -> build (cooldown 256 chains after a failure); launch the graph when draft_graph_ (engine_bpts.cu:859-865)",
-   "launcher": "native/engine_bpts.cu:1281 build_graph",
+   "launcher": "native/engine_bpts.cu:1290 build_graph",
    "launcher_predicate": "false when the server's VRAM cap would be exceeded (used + 4 MiB > limit, engine_bpts.cu:792-798) or instantiation hits cudaErrorMemoryAllocation (engine_bpts.cu:764-779), or the graph pushed the device past the cap (engine_bpts.cu:812-818)",
    "kernel": "captured forward_draft() (one 1-row draft step) per slot",
    "knob": {
@@ -6830,7 +6830,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "no graph kept (disabled, cap, OOM, cooldown, or prebuilt_ with a failed prebuild)",
-   "launcher": "native/engine_bpts.cu:1191 forward_draft",
+   "launcher": "native/engine_bpts.cu:1200 forward_draft",
    "launcher_predicate": "n/a",
    "kernel": "forward_draft() launched kernel by kernel on dst_",
    "knob": {
@@ -6869,7 +6869,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "fp16 cache only (CARTHAGE_BPTS_KV unset / fp16; KV8V: bpts.kv8v.*): dpart_ (allocated unless CARTHAGE_DRAFT_ATTN=old, engine_bpts.cu:387-388)",
-   "launcher": "native/bpts.cu:543 launch_draft_attention_gqa",
+   "launcher": "native/bpts.cu:552 launch_draft_attention_gqa",
    "launcher_predicate": "returns false unless (D, G) in {(128,7),(128,4),(128,2),(128,1),(64,2),(64,4),(64,1),(64,7),(128,6),(128,8)} (bpts.cu:509-512)",
    "kernel": "draft_attention_gqa_part_kernel<128, 7> grid (KVH, ceil(Tmax / 256)) + draft_merge_kernel",
    "knob": {
@@ -6912,7 +6912,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "fp16 cache only (CARTHAGE_BPTS_KV unset / fp16; KV8V: bpts.kv8v.*): !dok",
-   "launcher": "native/bpts.cu:523 launch_draft_attention",
+   "launcher": "native/bpts.cu:532 launch_draft_attention",
    "launcher_predicate": "D not 64 / 128 -> false -> throw (bpts.cu:496-499, engine_bpts.cu:733-734)",
    "kernel": "draft_attention_kernel<4> grid H (one block per query head)",
    "knob": {
@@ -7044,7 +7044,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "slots > 1 and >= 1 decoding user: K = kpol[min(users, kpol.size()) - 1], kpol = {3, 1, 1, 0} (capi_bpts.cpp:54, 300); rows > 16 -> shorten the longest k (engine_bpts.cu:1535-1541)",
-   "launcher": "native/engine_bpts.cu:2053 BptsEngine::batch_round",
+   "launcher": "native/engine_bpts.cu:2062 BptsEngine::batch_round",
    "launcher_predicate": "throws on bad user / > 16 users (engine_bpts.cu:1527, 1538)",
    "kernel": "copy drafts where a.k > 0, batched or per-user plane chains, one forward_verify(R) over all users' rows, FULL fp16 logits readback + host argmax_row (engine_bpts.cu:1593-1597)",
    "knob": {
@@ -7088,7 +7088,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "batched = batch_draft_ && !req.empty() && every c.pos + n <= max_len_ (engine_bpts.cu:1558-1559)",
-   "launcher": "native/engine_bpts.cu:1430 start_chains",
+   "launcher": "native/engine_bpts.cu:1439 start_chains",
    "launcher_predicate": "throws M outside 1..16, n outside 1..32, overflow (engine_bpts.cu:931-934)",
    "kernel": "forward_draft_rows(M) per step (graph bgraph_[M] when built, engine_bpts.cu:944-950)",
    "knob": {
@@ -7137,7 +7137,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "fp16 cache only (CARTHAGE_BPTS_KV unset / fp16; KV8V: bpts.kv8v.*): always in forward_draft_rows",
-   "launcher": "native/bpts.cu:729 launch_draft_attention_rows",
+   "launcher": "native/bpts.cu:738 launch_draft_attention_rows",
    "launcher_predicate": "D not 64 / 128 -> false -> throw",
    "kernel": "draft_attention_rows_kernel<4> grid (H, M): the pre-O18a per-head kernel, no GQA split variant",
    "knob": {
@@ -7181,7 +7181,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "b.piece > 0 (CARTHAGE_BATCH_PIECE 17..4096): a joining prompt prefills <= piece rows per round inside its absolute 256-row chunk, never leaving a <= 16-row remnant (engine_bpts.cu:1496-1501); all at once when nobody decodes (capi_bpts.cpp:204-205)",
-   "launcher": "native/engine_bpts.cu:2029 batch_join_piece",
+   "launcher": "native/engine_bpts.cu:2038 batch_join_piece",
    "launcher_predicate": "throws on bad state or a <= 16-row piece that is not a whole chunk (engine_bpts.cu:1496, 1500-1501)",
    "kernel": "prefill() of the piece",
    "knob": {
@@ -7260,7 +7260,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "CARTHAGE_PREBUILD_GRAPHS starting with '1' (or set by the serve plan, server_main.cpp:1759-1765)",
-   "launcher": "native/engine_bpts.cu:1329 prebuild_draft_graphs",
+   "launcher": "native/engine_bpts.cu:1338 prebuild_draft_graphs",
    "launcher_predicate": "no-op when draft graphs off",
    "kernel": "every slot's 1-row draft graph and bgraph_[1..slots] at load; prebuilt_ = true disables lazy builds",
    "knob": {
@@ -7301,7 +7301,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "split_linears GPU low-plane path (the low planes resident or streamed in the ring)",
-   "launcher": "native/bpts.cu:259 launch_ger",
+   "launcher": "native/bpts.cu:270 launch_ger",
    "launcher_predicate": "none (always launches)",
    "kernel": "ger_kernel",
    "knob": {
@@ -7341,7 +7341,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "after every split linear (GPU or CPU low planes)",
-   "launcher": "native/bpts.cu:129 launch_bpts_combine",
+   "launcher": "native/bpts.cu:132 launch_bpts_combine",
    "launcher_predicate": "none (always launches)",
    "kernel": "bpts_combine_kernel",
    "knob": {
@@ -7380,7 +7380,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "split_linears: low planes converted to words for the rebuilt W4 path",
-   "launcher": "native/bpts.cu:193 launch_lo_lut_to_words",
+   "launcher": "native/bpts.cu:204 launch_lo_lut_to_words",
    "launcher_predicate": "none (always launches)",
    "kernel": "lo_lut_to_words_kernel",
    "knob": {
@@ -7419,7 +7419,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "w4_linear (prefill chunks): hi + lo planes rebuilt into W4 words per linear",
-   "launcher": "native/bpts.cu:169 launch_rebuild_w4",
+   "launcher": "native/bpts.cu:178 launch_rebuild_w4",
    "launcher_predicate": "none (always launches)",
    "kernel": "rebuild_w4_kernel",
    "knob": {
@@ -7458,7 +7458,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft (one-row draft chain)",
-   "launcher": "native/bpts.cu:514 launch_embed_host",
+   "launcher": "native/bpts.cu:523 launch_embed_host",
    "launcher_predicate": "none (always launches)",
    "kernel": "embed_host_kernel",
    "knob": {
@@ -7497,7 +7497,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft; perm = kv8v_ (false in the fp16 cache: the natural ring, unchanged)",
-   "launcher": "native/bpts.cu:517 launch_rope_kv_ring",
+   "launcher": "native/bpts.cu:526 launch_rope_kv_ring",
    "launcher_predicate": "none (always launches)",
    "kernel": "rope_kv_ring_kernel",
    "knob": {
@@ -7536,7 +7536,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft, after the draft head argmax",
-   "launcher": "native/bpts.cu:567 launch_draft_advance",
+   "launcher": "native/bpts.cu:576 launch_draft_advance",
    "launcher_predicate": "none (always launches)",
    "kernel": "draft_advance_kernel",
    "knob": {
@@ -7576,7 +7576,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft_rows (batched drafts)",
-   "launcher": "native/bpts.cu:720 launch_embed_host_rows",
+   "launcher": "native/bpts.cu:729 launch_embed_host_rows",
    "launcher_predicate": "none (always launches)",
    "kernel": "embed_host_rows_kernel",
    "knob": {
@@ -7616,7 +7616,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft_rows; perm = kv8v_ (false in the fp16 cache: the natural ring, unchanged)",
-   "launcher": "native/bpts.cu:723 launch_rope_kv_ring_rows",
+   "launcher": "native/bpts.cu:732 launch_rope_kv_ring_rows",
    "launcher_predicate": "none (always launches)",
    "kernel": "rope_kv_ring_rows_kernel",
    "knob": {
@@ -7656,7 +7656,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "forward_draft_rows",
-   "launcher": "native/bpts.cu:752 launch_draft_advance_rows",
+   "launcher": "native/bpts.cu:761 launch_draft_advance_rows",
    "launcher_predicate": "none (always launches)",
    "kernel": "draft_advance_rows_kernel",
    "knob": {

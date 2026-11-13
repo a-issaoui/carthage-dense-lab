@@ -40,7 +40,9 @@ def session(extra):
             prompts_raw.append(prompt)
     # two prompts in one process: the second replays the captured decode graphs
     prompts = "".join("G 64 " + " ".join(map(str, p[:256])) + "\n" for p in prompts_raw)
-    env = dict(SE.without_omp(dict(os.environ)), **SE.omp(CBIN), **extra)
+    # CARTHAGE_DT1F=0: since G196 the default fp16 decode takes the tiled DT1F kernel (reassociation tier), which
+    # ATT_QFUSE=0 also deselects (engine_forward.cu); U06d's byte-identity claim is about the fused kv1 path (q68b)
+    env = dict(SE.without_omp(dict(os.environ)), **SE.omp(CBIN), CARTHAGE_DT1F="0", **extra)
     r = subprocess.run([str(EXE), "session", str(CBIN), "1", "1024"], input=prompts, capture_output=True, text=True,
                        env=env, timeout=600)
     assert r.returncode == 0, r.stderr[-800:]
