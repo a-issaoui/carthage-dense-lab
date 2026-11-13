@@ -585,7 +585,7 @@
     "CARTHAGE_BPTS_PREFILL_ATTN": {
       "class": "candidate",
       "default": "pa1",
-      "doc": "N5 G274: the 7B's fp16-KV prefill attention for chunks of > 16 rows, parsed once at init. pa1 (default until queue 66's gates) = PA1 row tiles, byte-identical to the decode kernel; pa2 = PA2 (prefill_flash_kernel, plain layout; tier reassociation), PA1 then the decode kernel as fallbacks. Unset or empty = pa1 (the CARTHAGE_BPTS_KV / CARTHAGE_BPTS_ATTN convention: an empty value is unset); any other value is refused before the CUDA context; KV8V always prefills on PA2 kv8 and refuses an explicit pa1. The effective choice is printed at init as `BPTS prefill attention: pa1 | pa2 | pa2-kv8`. No allocation",
+      "doc": "N5 G274: the 7B's fp16-KV prefill attention for chunks of > 16 rows, parsed once at init. pa1 (the default: queue 66's final GSM8K look failed, 2026-11-13, so pa2 stays opt-in) = PA1 row tiles, byte-identical to the decode kernel; pa2 = PA2 (prefill_flash_kernel, plain layout; tier reassociation), PA1 then the decode kernel as fallbacks. Unset or empty = pa1 (the CARTHAGE_BPTS_KV / CARTHAGE_BPTS_ATTN convention: an empty value is unset); any other value is refused before the CUDA context; KV8V always prefills on PA2 kv8 and refuses an explicit pa1. The effective choice is printed at init as `BPTS prefill attention: pa1 | pa2 | pa2-kv8`. No allocation",
       "bpts_memory": false
     },
     "CARTHAGE_BPTS_CERT": {

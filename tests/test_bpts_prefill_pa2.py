@@ -1,7 +1,7 @@
 """N5 G274, tests first (research/n5/plans/2026-11-13_g274_fp16_prefill_pa2.md and its Plan review section): the 7B
 engine's fp16-KV prefill attention on PA2 (prefill_flash_kernel, the dense engine's launcher, kv1 = false: the fp16
 cache is written by launch_rope_kv in the plain layout) for chunks of > 16 rows, behind CARTHAGE_BPTS_PREFILL_ATTN =
-pa1 (the default until queue 66's gates pass) | pa2. PA1 then the decode kernel stay the fallbacks. Tier:
+pa1 (the default; queue 66's final GSM8K look failed, so pa2 stays opt-in) | pa2. PA1 then the decode kernel stay the fallbacks. Tier:
 reassociation (PA2's online-softmax order differs from PA1, which is byte-identical to the decode kernel).
 - knob: unset = pa1, pa1 / pa2 accepted, anything else refused before the CUDA context; KV8V (always PA2 kv8) refuses an
   explicit pa1 (F.3: no knob may select a non-KV8V reader there); the startup line names the effective prefill

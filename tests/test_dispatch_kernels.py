@@ -60,7 +60,7 @@ CASES = {
                    ["prefill_attention_kv1_kernel", "decode_attention_kv8_kernel", "decode_attention_as1_quant_kernel"]),
     "qwen2.5-7b-bpts": ("qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin", "bpts", 1100, ["prefill_attention_kernel"],
                         ["prefill_flash_kernel"]),
-    # G274: CARTHAGE_BPTS_PREFILL_ATTN=pa2 (opt-in until queue 66): every > 16-row chunk on PA2, none on PA1
+    # G274: CARTHAGE_BPTS_PREFILL_ATTN=pa2 (opt-in; queue 66 kept pa1 the default): every > 16-row chunk on PA2, none on PA1
     "qwen2.5-7b-bpts-pa2": ("qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin", "bpts", 1100, ["prefill_flash_kernel"],
                             ["prefill_attention_kernel"]),
     # the rollback flag: CARTHAGE_DT1F=0 restores the previous chain
