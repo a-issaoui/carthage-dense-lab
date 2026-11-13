@@ -209,6 +209,11 @@ build/test_ger_ref: native/test_ger_ref.cu native/bpts.cu build/cpu_residual_pic
 	mkdir -p build
 	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Xcompiler -fopenmp -o $@ native/test_ger_ref.cu native/bpts.cu build/cpu_residual_pic.o -lgomp
 
+# N5 G289: launch_rebuild_w4 vs the pre-G289 per-code oracle, both low-plane layouts, every 7B shape (tests/test_rebuild_w4.py)
+build/test_rebuild_w4: native/test_rebuild_w4.cu native/bpts.cu build/cpu_residual_pic.o | check-arch
+	mkdir -p build
+	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Xcompiler -fopenmp -o $@ native/test_rebuild_w4.cu native/bpts.cu build/cpu_residual_pic.o -lgomp
+
 # N5 G221: the truncated draft head - config matrix, sidecar loader, gather byte identity, draft_advance's map
 build/test_draftvocab: native/test_draftvocab.cu native/draft_vocab.h native/sha256.h native/bpts.cu \
 	kernels/carthage_qlinear.cu build/cpu_residual_pic.o $(KERNEL_CUH) | check-arch
@@ -328,7 +333,7 @@ format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 
 tests: build/test_sampling build/test_json build/test_dt1_rule build/test_kv_layout build/test_dt1_g208 build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
 	build/test_prefill_flash build/test_prefill_attn build/test_ger_ref build/test_draftvocab build/test_kv8_ref build/test_as1_ref build/test_o18b_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real \
-	build/test_qgemm_eq
+	build/test_qgemm_eq build/test_rebuild_w4
 
 test: lint tests
 	./build/test_sampling
