@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""N5 E38: refuse a queue script that hands one of its own shell functions to `timeout` or to the measuring lock.
+"""N5 E38: refuse a queue script that hands one of its own shell functions to `timeout` or to the measuring lock;
+FIXES G336: or that compiles a binary into a results directory.
 
   python3 tools/queue_lint.py SCRIPT...
 
@@ -15,6 +16,10 @@ FUNC = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(\)\s*\{", re.M)
 # the command word after `timeout DURATION` (the queues' "$(T ...)" or a literal) and after `$L` (the lock prefix)
 AFTER_TIMEOUT = re.compile(r"\btimeout\s+(?:\"\$\(T [^)]*\)\"|\S+)\s+([^\s\"'$-]\S*)")
 AFTER_LOCK = re.compile(r"\$L\s+(?!timeout\b)([^\s\"'$-]\S*)")
+# FIXES G336: a compiler's -o target in a results directory ($R is the queues' results directory); the compiler may
+# carry a path (/usr/bin/g++), the target may quote $R alone ("$R"/probe)
+BUILD_INTO_RESULTS = re.compile(r"(?<![\w.-])(?:\S*/)?(?:nvcc|g\+\+|c\+\+|gcc|clang\+\+|clang)(?:-[\d.]+)?(?=\s)\S*?.*?\s-o\s*"
+                                r"((?:\"?(?:\$R|\$\{R\})\"?|\S*research/[^\s\"]*/results)/[^\s\"]*)")
 
 
 def problems(text: str) -> list[tuple[int, str]]:
@@ -35,9 +40,36 @@ def problems(text: str) -> list[tuple[int, str]]:
     return out
 
 
+def code_of(line: str) -> str:
+    return "" if line.lstrip().startswith("#") else line.split(" #", 1)[0]
+
+
+def logical_lines(text: str) -> list[tuple[int, str]]:
+    """[(first line number, the command with continuations joined and its comments removed)]. A backslash inside a
+    comment does not continue the line (review r2 #1)."""
+    out, lines, i = [], text.splitlines(), 0
+    while i < len(lines):
+        start, cmd = i, code_of(lines[i])
+        while cmd.endswith("\\") and i + 1 < len(lines):
+            i += 1
+            cmd = cmd[:-1] + " " + code_of(lines[i])
+        out.append((start + 1, cmd))
+        i += 1
+    return out
+
+
+def builds_into_results(text: str) -> list[tuple[int, str]]:
+    """[(line number, target)] for each compiler output written into a results directory (FIXES G336: probes build
+    into build/, which is ignored; a binary in the results tree keeps `git status` from being clean)."""
+    return [(n, m.group(1).replace('"', "")) for n, code in logical_lines(text) for m in BUILD_INTO_RESULTS.finditer(code)]
+
+
 def main(argv: list[str]) -> int:
     bad = 0
     for p in argv:
+        for n, w in builds_into_results(Path(p).read_text()):
+            print(f"{p}:{n}: '{w}' is a build output in a results directory; build into build/probes/ (FIXES G336)")
+            bad += 1
         for n, w in problems(Path(p).read_text()):
             print(f"{p}:{n}: the shell function '{w}' is the command of timeout / the lock (they exec it: rc 127); "
                   f"put the function outside the lock prefix")
