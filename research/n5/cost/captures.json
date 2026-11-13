@@ -1,5 +1,5 @@
 {
- "_doc": "N5 H28: the timed decode captures carthage_cost fits and validates on, each with the environment that reproduces its launch path (queue 39 predates G164 / G165: CARTHAGE_GEMV_PF=0 CARTHAGE_TRI1_NC1=0; every capture predates G191's load-time GEMV choice: CARTHAGE_GEMV_AUTOTUNE=off) and its plan's row count and context class (long: one row at a position >= O19_MIN_POS = 1,024, native/engine.h). PREFIX = profiles/<capture>; its plan is PREFIX.plan.json (tools/carthage_cost/plans.py writes them). gpu: the device the capture ran on, from its nsys sqlite's TARGET_INFO_GPU (name, smCount, compute capability): the cost terms take the capture's SM count, never the current machine's.",
+ "_doc": "N5 H28: the timed decode captures carthage_cost fits and validates on, each with the environment that reproduces its launch path (queue 39 predates G164 / G165: CARTHAGE_GEMV_PF=0 CARTHAGE_TRI1_NC1=0; every capture predates G191's load-time GEMV choice: CARTHAGE_GEMV_AUTOTUNE=off) and its plan's row count and context class (long: one row at a position >= O19_MIN_POS = 1,024, native/engine.h). PREFIX = profiles/<capture>; its plan is PREFIX.plan.json (tools/carthage_cost/plans.py writes them). gpu: the device the capture ran on, from its nsys sqlite's TARGET_INFO_GPU (name, smCount, compute capability): the cost terms take the capture's SM count, never the current machine's. Queue 68b (2026-11-13): G196's DT1F schedule became the default fp16 decode attention after these captures: the 0.6B captures pin their path with CARTHAGE_DT1F=0; the 3B's short captures (DT1F with the pre-G196 tile count, which no knob restores) were re-recorded as q68b/3b_* with the same environment. q68b/3b_def_896 is long: since G168 the long class starts at the engine's long_min_pos (below 896 on the 3B), not at 1,024.",
  "captures": [
   {
    "capture": "q39/0.5b_def_128",
@@ -58,7 +58,8 @@
    "env": {
     "CARTHAGE_GEMV_PF": "0",
     "CARTHAGE_TRI1_NC1": "0",
-    "CARTHAGE_GEMV_AUTOTUNE": "off"
+    "CARTHAGE_GEMV_AUTOTUNE": "off",
+    "CARTHAGE_DT1F": "0"
    },
    "rows": 1,
    "context": 128,
@@ -75,7 +76,8 @@
    "env": {
     "CARTHAGE_GEMV_PF": "0",
     "CARTHAGE_TRI1_NC1": "0",
-    "CARTHAGE_GEMV_AUTOTUNE": "off"
+    "CARTHAGE_GEMV_AUTOTUNE": "off",
+    "CARTHAGE_DT1F": "0"
    },
    "rows": 1,
    "context": 128,
@@ -92,7 +94,8 @@
    "env": {
     "CARTHAGE_GEMV_PF": "0",
     "CARTHAGE_TRI1_NC1": "0",
-    "CARTHAGE_GEMV_AUTOTUNE": "off"
+    "CARTHAGE_GEMV_AUTOTUNE": "off",
+    "CARTHAGE_DT1F": "0"
    },
    "rows": 1,
    "context": 128,
@@ -189,7 +192,7 @@
    }
   },
   {
-   "capture": "q39/3b_def_128",
+   "capture": "q68b/3b_q39env_128",
    "model": "qwen2.5-3b-m0",
    "env": {
     "CARTHAGE_GEMV_PF": "0",
@@ -400,7 +403,8 @@
    "capture": "q43/0.6b_r2",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
    "env": {
-    "CARTHAGE_GEMV_AUTOTUNE": "off"
+    "CARTHAGE_GEMV_AUTOTUNE": "off",
+    "CARTHAGE_DT1F": "0"
    },
    "rows": 2,
    "context": 128,
@@ -415,7 +419,8 @@
    "capture": "q43/0.6b_r4",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
    "env": {
-    "CARTHAGE_GEMV_AUTOTUNE": "off"
+    "CARTHAGE_GEMV_AUTOTUNE": "off",
+    "CARTHAGE_DT1F": "0"
    },
    "rows": 4,
    "context": 128,
@@ -430,7 +435,8 @@
    "capture": "q43/0.6b_r8",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
    "env": {
-    "CARTHAGE_GEMV_AUTOTUNE": "off"
+    "CARTHAGE_GEMV_AUTOTUNE": "off",
+    "CARTHAGE_DT1F": "0"
    },
    "rows": 8,
    "context": 128,
@@ -445,7 +451,8 @@
    "capture": "q43/0.6b_r16",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
    "env": {
-    "CARTHAGE_GEMV_AUTOTUNE": "off"
+    "CARTHAGE_GEMV_AUTOTUNE": "off",
+    "CARTHAGE_DT1F": "0"
    },
    "rows": 16,
    "context": 128,
@@ -655,7 +662,8 @@
    "capture": "q46/0.6b_def_128",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
    "env": {
-    "CARTHAGE_GEMV_AUTOTUNE": "off"
+    "CARTHAGE_GEMV_AUTOTUNE": "off",
+    "CARTHAGE_DT1F": "0"
    },
    "rows": 1,
    "context": 128,
@@ -670,7 +678,8 @@
    "capture": "q46/0.6b_def_512",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
    "env": {
-    "CARTHAGE_GEMV_AUTOTUNE": "off"
+    "CARTHAGE_GEMV_AUTOTUNE": "off",
+    "CARTHAGE_DT1F": "0"
    },
    "rows": 1,
    "context": 512,
@@ -685,7 +694,8 @@
    "capture": "q46/0.6b_def_896",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
    "env": {
-    "CARTHAGE_GEMV_AUTOTUNE": "off"
+    "CARTHAGE_GEMV_AUTOTUNE": "off",
+    "CARTHAGE_DT1F": "0"
    },
    "rows": 1,
    "context": 896,
@@ -700,7 +710,8 @@
    "capture": "q46/0.6b_def_1024",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
    "env": {
-    "CARTHAGE_GEMV_AUTOTUNE": "off"
+    "CARTHAGE_GEMV_AUTOTUNE": "off",
+    "CARTHAGE_DT1F": "0"
    },
    "rows": 1,
    "context": 1024,
@@ -715,7 +726,8 @@
    "capture": "q46/0.6b_def_2048",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
    "env": {
-    "CARTHAGE_GEMV_AUTOTUNE": "off"
+    "CARTHAGE_GEMV_AUTOTUNE": "off",
+    "CARTHAGE_DT1F": "0"
    },
    "rows": 1,
    "context": 2048,
@@ -730,7 +742,8 @@
    "capture": "q46/0.6b_def_4096",
    "model": "qwen3-0.6b-head-w4g256-prod-gptq",
    "env": {
-    "CARTHAGE_GEMV_AUTOTUNE": "off"
+    "CARTHAGE_GEMV_AUTOTUNE": "off",
+    "CARTHAGE_DT1F": "0"
    },
    "rows": 1,
    "context": 4096,
@@ -832,7 +845,7 @@
    }
   },
   {
-   "capture": "q46/3b_def_128",
+   "capture": "q68b/3b_def_128",
    "model": "qwen2.5-3b-m0",
    "env": {
     "CARTHAGE_GEMV_NC1_PF": "0",
@@ -848,7 +861,7 @@
    }
   },
   {
-   "capture": "q46/3b_def_512",
+   "capture": "q68b/3b_def_512",
    "model": "qwen2.5-3b-m0",
    "env": {
     "CARTHAGE_GEMV_NC1_PF": "0",
@@ -864,7 +877,7 @@
    }
   },
   {
-   "capture": "q46/3b_def_896",
+   "capture": "q68b/3b_def_896",
    "model": "qwen2.5-3b-m0",
    "env": {
     "CARTHAGE_GEMV_NC1_PF": "0",
@@ -872,7 +885,7 @@
    },
    "rows": 1,
    "context": 896,
-   "long": false,
+   "long": true,
    "gpu": {
     "name": "NVIDIA GeForce GTX 1650",
     "sms": 14,
@@ -931,7 +944,8 @@
    "capture": "q46/0.6b-w8g128_def_128",
    "model": "qwen3-0.6b-w8g128-had",
    "env": {
-    "CARTHAGE_GEMV_AUTOTUNE": "off"
+    "CARTHAGE_GEMV_AUTOTUNE": "off",
+    "CARTHAGE_DT1F": "0"
    },
    "rows": 1,
    "context": 128,

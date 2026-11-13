@@ -39,4 +39,4 @@ def test_a_corrupt_cache_is_ignored_and_rewritten(tmp_path):
     f.write_text("{not json")
     r = run(tmp_path)
     assert r.returncode == 0 and "ignored" in r.stderr and "(timed)" in r.stderr
-    assert f.read_text().startswith('{"version": 1')
+    assert f.read_text().startswith('{"version": 2')
