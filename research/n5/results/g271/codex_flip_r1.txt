@@ -1,0 +1,4 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/server_main.cpp:1996 — `--reuse 0 --warm --no-warm` starts successfully because final `cfg.warm == false` bypasses validation, despite the contract requiring any explicit `--warm` with reuse disabled to be refused -> remove `cfg.warm &&` from the condition and add this flag-order test.
+2. [SEVERITY: P1] research/n5/results/g271/q67_arms.py:43 — the inline comment consumes the `"W200"` dictionary entry, so iterating either `ORDER` sequence reaches `"W200"` and crashes with `KeyError: 'W200'` -> move the comment after the complete `"R"` entry and restore `"W200"` as a separate key.

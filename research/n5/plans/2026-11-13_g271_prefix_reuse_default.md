@@ -142,3 +142,8 @@ server counts as up only when our child is alive and printed its reuse line, #3 
 fails the arm, #4 / #5 the monitor starts inside the try and the server is stopped even if the monitor's stop fails,
 #6 `timeout -k 60` escalates; a server ignoring SIGTERM is not a real case (the server's handler sets g_stop, and
 setpriv --pdeathsig TERM covers a killed driver).
+
+## The flip (2026-11-13, after queues 67 / 67b; results/g271/README.md)
+Every engine: `--reuse 64` + warm after 200 ms by default (the rule picked W200 on all three). Codex r1
+(results/g271/codex_flip_r1.txt): #2 the driver's ARMS dict lost W200 to a comment: fixed (dry run); #1 `--reuse 0 --warm
+--no-warm` starts: declined, flags apply in order and nothing is left to refuse (tested). r2: clean.

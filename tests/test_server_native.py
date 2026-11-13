@@ -272,7 +272,7 @@ def test_cli_startup_policy(tmp_path):
     assert "at least 16" in run("--api-key-file", str(key)).stderr
     assert "out of range" in run("--insecure-local", "--rate-per-minute", "-1").stderr
     assert "--reuse must be 0, 64 or 512" in run("--insecure-local", "--reuse", "100").stderr
-    assert "--warm needs --reuse" in run("--insecure-local", "--warm").stderr
+    assert "--warm needs --reuse" in run("--insecure-local", "--reuse", "0", "--warm").stderr
     # N5 G163: a policy file excludes the lookup flags it sets and is dense-only (the fake engine and --bpts refuse it);
     # a draft comes only from a policy (no free K); --lookup with --bpts is refused instead of ignored (N5 E58)
     for args in (["--lookup", "-7"], ["--lookup-ngram", "0"], []):
@@ -302,11 +302,16 @@ def reuse_line(*args: str) -> dict:
 
 
 def test_reuse_line_states_the_effective_rule():
-    assert reuse_line() == {"reuse": "off", "warm": False, "warm_delay_ms": None}
-    assert reuse_line("--reuse", "512") == {"reuse": "align512", "warm": False, "warm_delay_ms": None}
+    # G271's default (queue 67 / 67b): reuse 64 + warm after 200 ms; --reuse 0 and --no-warm are the off switches
+    assert reuse_line() == {"reuse": "align64", "warm": True, "warm_delay_ms": 200}
+    assert reuse_line("--reuse", "0") == {"reuse": "off", "warm": False, "warm_delay_ms": None}
+    assert reuse_line("--no-warm") == {"reuse": "align64", "warm": False, "warm_delay_ms": None}
+    assert reuse_line("--reuse", "512", "--no-warm") == {"reuse": "align512", "warm": False, "warm_delay_ms": None}
     assert reuse_line("--reuse", "64", "--warm") == {"reuse": "align64", "warm": True, "warm_delay_ms": 200}
     assert reuse_line("--reuse", "64", "--warm", "--warm-delay-ms", "0")["warm_delay_ms"] == 0
     assert reuse_line("--reuse", "64", "--warm", "--no-warm")["warm"] is False  # the last flag wins
+    # the last flag wins here too (G271 flip review r1 #1, declined): --warm then --no-warm leaves no warm to refuse
+    assert reuse_line("--reuse", "0", "--warm", "--no-warm") == {"reuse": "off", "warm": False, "warm_delay_ms": None}
 
 
 @pytest.fixture()

@@ -58,7 +58,7 @@ The user's own config (plugins, MCP servers, skills list) is larger and was not 
   (tools/serve_plan.py:38-45); KV8V stage 1 (queue 63) measured 13,696-token prompts at TTFT 56-57 s.
 - Limits: prompt >= max_len and `max_tokens + prompt > max_len` are refused with the numbers (1144-1150): Claude
   Code's `max_tokens: 128000` would be refused. Body 1 MiB, headers 16 KiB, 30 s to arrive (41-42).
-- Prefix reuse: --reuse 0|64|512 (EC1 v1, LCP-checked, 18-21), --warm re-prefills prompt + answer in the shape the next
+- Prefix reuse: --reuse 0|64|512 (EC1 v1, LCP-checked, 18-21; since N5 G271 the default is 64 + warm after 200 ms, results/g271/README.md), --warm re-prefills prompt + answer in the shape the next
   turn's template renders (H03-T, 777-812); the 7B: --reuse 64 = class-preserving (23-24).
 - Auth: only `Authorization: Bearer <key>`, constant time (1359-1366); `x-api-key` is not read. Loopback-only without a
   key (--insecure-local). Concurrency: one engine thread, admission 1 + --max-queue (690-697, 429 beyond); the 7B
