@@ -57,6 +57,11 @@ build/membw: tools/hwprofile/membw.cu | check-arch
 	mkdir -p build
 	$(NVCC) -O2 $(NVCC_WARN) -arch=$(CUDA_ARCH) -o $@ $<
 
+# N5 G326 / G328: the 7B's CPU residual kernel (the engine's own object) on 7B-shaped planes: DRAM-bound pass vs cache-resident.
+build/residual_bench: tools/hwprofile/residual_bench.cpp build/cpu_residual_pic.o Makefile
+	mkdir -p build
+	$(CXX) -O3 $(HOST_WARN) -fopenmp -std=c++17 -o $@ $< build/cpu_residual_pic.o
+
 build/carthage-native: native/carthage_native.cpp $(ENGINE_SRCS) $(MODEL_KERNELS) $(NE1_KERNELS) \
 	build/cpu_moe_pic.o $(ENGINE_DEPS) | check-arch
 	@python3 tools/measuring_lock.py check

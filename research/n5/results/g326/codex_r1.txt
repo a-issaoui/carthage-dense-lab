@@ -1,0 +1,7 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tools/perf_stat.py:20 — on a CPU where `dtlb_load_misses.walk_active` is not a recognized PMU event, `perf stat` rejects the entire event list before launching the command, producing perf’s error status instead of the command’s status and no benchmark output -> test with a fake/unsupported event and require the workload still runs while that counter becomes `null`.
+
+2. [SEVERITY: P1] tools/hwprofile/residual_bench.cpp:75 — the checker exercises only `N<=96, K<=512`, while timings use `N=37888, K=18944`; an indexing or loop-bound defect beyond the first few N/K blocks therefore passes with zero mismatches but corrupts every measured 7B-shaped call -> add sampled boundary checks using the real shapes, including the last N row and last 128-K scale group.
+
+3. [SEVERITY: P1] tools/perf_stat.py:31 — on hybrid CPUs, perf can emit generic events as `cpu_core/cycles/`, `cpu_atom/cycles/`, and corresponding instruction events; the parser preserves those names while `derived()` searches for `cycles` and `instructions`, yielding `ipc: null` despite valid counters -> add a hybrid-PMU CSV fixture and normalize/sum expanded aliases into the requested event names.

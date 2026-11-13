@@ -1,0 +1,3 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tools/perf_stat.py:91 — `PATH=""` with `--pid 123 --seconds 0 --out o.json` makes `supported()` correctly return no events, but the fallback then tries to execute unavailable `sleep`, raising `FileNotFoundError` and writing no JSON -> add a PID-mode empty-`PATH` test requiring successful output with all counters `null`, and use Python’s `time.sleep()` for the fallback.
