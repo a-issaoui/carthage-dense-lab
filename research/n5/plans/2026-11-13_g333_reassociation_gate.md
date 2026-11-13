@@ -64,7 +64,7 @@ All four must hold. Thresholds are stated correctness bounds, derived from the t
 Text sets for R2 / R3:
 - general: the 583 ppl512 WikiText-2 windows (149,248 scored tokens) - **both arms exist** (q63 fp16 / PA1, q66 pa2).
 - task: GSM8K in the benchmark's own format, `Question: ...\nAnswer: <gold solution>\n\n` for the pinned test items in
-  set D's order, tokenised as one stream, cut into 512-id windows at stride 256, the last 256 scored; the first 400
+  set D's order, then set C's (amended before any run: D alone is 97,704 tokens = 380 windows), tokenised as one stream, cut into 512-id windows at stride 256, the last 256 scored; the first 400
   windows (102,400 scored tokens). Both arms are new: ~41 min each [calc, 6.1 s per window measured in q66].
   No test item is trained on (no training exists here); the gold solutions are used only as reference text.
 
@@ -89,3 +89,26 @@ Text sets for R2 / R3:
 4. GPU, one short run under the measuring lock: R1 (seconds), then the task text under pa1 and pa2 (~82 min [calc]).
    Preflight: 2 windows per arm first. The served binary is queue 66's (no engine source changes), checked by hash.
 5. Read-out in research/n5/results/g333/README.md: predicted vs measured, then the decision by the rules above.
+
+## Plan review (Codex, 2026-11-13; research/n5/results/g333/codex_plan.txt): the gate is not adopted
+Codex returned 14 findings, 4 of them P0. **The P0s are accepted, so this gate decides nothing: queue 66's FAIL stays
+binding, pa1 stays the 7B's default, pa2 stays opt-in.** R1-R3 are kept as diagnostics only.
+- #1 (P0) accepted: a gate written after its candidate failed cannot promote that candidate. Committing the thresholds
+  before the new quantities does not undo the choice of a rule under which queue 66 passes.
+- #2 / #3 (P0) accepted: R3 is teacher-forced and per position. It does not bound free-running accuracy, and the
+  (2s - 1) x d transfer is not valid (it assumes teacher-forced flips are exchangeable with item-changing flips). The
+  0.95-point figure above is withdrawn.
+- #4 (P0) accepted: R4 as an alarm would pass a true 1-point loss ~65% of the time. The acceptance rule stays a
+  non-inferiority bound.
+- #6 / #7 / #8 (P1) accepted as limits of the diagnostics: windows of one stream are not independent units, the task
+  stream crosses items, and the 400 / 0.60 thresholds came from the invalid transfer. R3 is reported with its window
+  bootstrap as a description, with no pass / fail.
+- #9 / #10 / #14 (P1 / P2) accepted: NLL and oracle error are diagnostics; a miss on either is numerical evidence, not
+  task-level harm, and the reverse.
+- #11 accepted: any result here is for this model file, this binary (508f5f33bdc6) and this GPU only.
+- #5 / #12 / #13 apply to a future flip and are carried into FIXES G343: a fresh run of both arms on one binary with
+  hashes, a single fixed look, and a staged flip with a tested pa1 rollback.
+
+The only route to a pa2 default is FIXES G343: a preregistered free-running replication on GSM8K items no arm has seen
+(the train split), both arms fresh. It is optional idle-GPU work after the MoE step; pa2 is available by knob meanwhile.
+Diagnostics read-out: research/n5/results/g333/README.md.
