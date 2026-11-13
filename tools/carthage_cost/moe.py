@@ -1,0 +1,259 @@
+"""N5 G354: the MoE section of the cost / VRAM model. It mirrors native/engine_moe.cu, kernels/cpu_moe.cpp and the MoE
+allocations of native/engine_load.cu path by path, from the .cbin header alone (the dense per-launch model cannot: MoE
+has no launch plan, engine_forward.cu launch_plan refuses it).
+
+  python3 -m tools.carthage_cost.moe MODEL.cbin [--max-len N] [--cap-mib M] [--hit H]
+
+Inputs: the header's config (hidden, moe.inter, moe.group, moe.slot_bytes, num_experts, experts_per_tok) and tensor
+table; a routing summary (hit = share of routed experts resident in VRAM, touched = experts a prefill pass routes to per
+layer); RATES. Outputs are bytes by medium, launches and syncs [calc]; times are bytes / rate + counts x cost, and
+every rate says whether it is measured or an estimate awaiting the calibration run.
+
+The engine's constants are read from its source, so a changed constant changes the model or fails the import."""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from cost_model import header  # noqa: E402
+from vram_model_bpts import MIB, context, cost  # noqa: E402
+
+
+def _const(path: str, pattern: str) -> int:
+    m = re.search(pattern, (ROOT / path).read_text())
+    if not m:
+        raise RuntimeError(f"{path} no longer matches {pattern!r}")
+    return int(m.group(1))
+
+
+MOE_ROWS = _const("native/engine_internal.h", r"MOE_ROWS = (\d+);")
+GRAPH_MAX_ROWS = _const("native/engine_internal.h", r"GRAPH_MAX_ROWS = (\d+);")
+ATT_WARPS = _const("kernels/carthage_attention.cu", r"#define ATT_WARPS (\d+)")
+BATCH_MIN = _const("native/engine.h", r"moe_batch_min_ = (\d+);")
+RING_N = _const("native/engine.h", r"ring_n_ = (\d+);")
+KV8_GROUP = _const("kernels/carthage_kv8.cuh", r"KV8_GROUP = (\d+);")
+DT1R_MAX_ROWS = _const("kernels/carthage_kv8.cuh", r"DT1R_MAX_ROWS = (\d+);")
+STAGE_SLOTS = 2  # engine_load.cu: for (int i = 0; i < 2; ++i) al(&stage_slot_[i], slot_bytes)
+MAX_ROWS = 512  # capi_dense.cpp's default prefill chunk (CARTHAGE_DENSE_PREFILL_CHUNK)
+
+# (value, label). dram / pcie / launch / sync / fixed are replaced by the calibration run's values (G354).
+RATES = {
+    "dram_gbs": (14.09, "measured: CPU expert bytes per second, DeepSeek-V2-Lite cpuexp (docs/ROADMAP.md)"),
+    "vram_gbs": (188.1 * 0.85, "calc: 85% of the measured 188.1 GB/s read ceiling (the decode floor, FIXES D12)"),
+    "pcie_gbs": (6.4, "estimate: 15.4 GB per pass in 2.4 s"),
+    "launch_us": (6.0, "estimate: one eager host launch"),
+    "sync_us": (20.0, "estimate: one blocking event / stream sync"),
+    "fixed_ms": (10.0, "estimate: the dense part of 48 layers + head per token"),
+}
+
+
+def rate(name: str) -> float:
+    return RATES[name][0]
+
+
+def expert_raw_bytes(hidden: int, inter: int, group: int, symmetric: bool = True) -> int:
+    """engine_load.cu's CPU layout of one expert: three W4 matrices, fp16 scales, offsets only when not symmetric."""
+    wb = inter * hidden // 2
+    s_gu, s_d = inter * (hidden // group) * 2, hidden * (inter // group) * 2
+    o = 0 if symmetric else 2 * s_gu + s_d
+    return -(-(3 * wb + 2 * s_gu + s_d + o) // 256) * 256
+
+
+def shape(h: dict, symmetric: bool = True) -> dict:
+    """The numbers every function below needs, from a .cbin header (refuses a model without experts)."""
+    c = h["config"]
+    if "moe" not in c:
+        raise SystemExit("not a MoE .cbin (no config.moe)")
+    mo = c["moe"]
+    return {
+        "layers": sum(bool(x) for x in mo["layers"]), "all_layers": len(mo["layers"]), "E": c["num_experts"],
+        "k": c["experts_per_tok"], "H": c["hidden"], "I": mo["inter"], "group": mo["group"],
+        "slot_bytes": mo["slot_bytes"], "raw": expert_raw_bytes(c["hidden"], mo["inter"], mo["group"], symmetric),
+    }
+
+
+def decode_token(s: dict, hit: float = 0.0, ne1_layers: int | None = None) -> dict:
+    """One decoded token on the default path (HG1, CF1; engine_moe.cu moe_block), all layers. hit = share of the
+    routed experts resident in the NE1 cache; ne1_layers = layers holding at least one resident block (all when hit).
+    A layer without a resident block has no hit, so hit <= ne1_layers / layers."""
+    L, k, H, E = s["layers"], s["k"], s["H"], s["E"]
+    n1 = (L if hit > 0 else 0) if ne1_layers is None else ne1_layers
+    if not 0 <= n1 <= L or not 0.0 <= hit <= n1 / L + 1e-12:
+        raise ValueError(f"hit {hit}, ne1_layers {n1}: 0 <= ne1_layers <= {L} and 0 <= hit <= ne1_layers / layers")
+    routed = L * k * s["raw"]
+    return {
+        "dram": round((1 - hit) * routed),  # routed experts read whole from host memory (cm_experts_accumulate_row_y)
+        "vram": round(hit * routed) + L * E * H * 2,  # resident experts + the router's weights
+        # the resident experts' reads are queued before the CPU experts start and joined at ne1_ev_: concurrent
+        "overlap": round(hit * routed),
+        "d2h": L * (2 * k * 4 + H * 2) + n1 * k * H * 4,  # ridx, rw, h (+ NE1's k outputs)
+        "h2d": L * H * 4,  # the CPU result
+        "launches": L * 5 + n1 * 6,  # logits, route, wait_flag, f32_to_f16, add (+ NE1's six)
+        "syncs": L + n1,  # hg1 event (+ NE1's event before the combine)
+    }
+
+
+def qlinear_launches(n: float) -> int:
+    """launch_qlinear's launches for n rows: PF-T64 runs the whole 128-row tiles, then a last <= 64 rows on their own."""
+    return 2 if n > 128 and 0 < n % 128 <= 64 else 1
+
+
+def prefill_pass(s: dict, rows: int, touched: float | None = None) -> dict:
+    """One prefill pass of `rows` rows over all layers. At or above BATCH_MIN: moe_block_batch, whose ring copies
+    every expert of every layer over PCIe whatever the routing (FIXES G356 a). Below: MOE_ROWS sub-chunks on the CPU
+    (G356 c). touched = experts a layer's pass routes to (default: the bound min(E, rows * k)); the rows are taken as
+    spread evenly over them (rows x k / touched each) until a routing trace gives the counts."""
+    L, k, H, E, raw = s["layers"], s["k"], s["H"], s["E"], s["raw"]
+    if rows < 1 or (touched is not None and not 0 <= touched <= min(E, min(rows, MOE_ROWS if rows < BATCH_MIN else rows) * k)):
+        raise ValueError("rows >= 1 and 0 <= touched <= min(experts, rows x k) (per sub-chunk below BATCH_MIN)")
+    if rows == 1:  # the one-row pass is the decode path (HG1: wait_flag, an event instead of the stream sync)
+        return dict(decode_token(s), path="decode", pcie=0)
+    if rows >= BATCH_MIN:
+        t = min(E, rows * k) if touched is None else touched
+        return {
+            "path": "batch", "pcie": L * E * raw + L * 2 * rows * k * 4, "dram": 0,
+            "stream": L * E * raw,  # the ring's copies run on their own stream while the experts compute
+            # the router's weights per row; per touched expert the ring read, the stage slot written then read
+            "vram": L * rows * E * H * 2 + round(L * t * (raw + 2 * s["slot_bytes"])),
+            "d2h": L * 2 * rows * k * 4, "syncs": L,
+            # 2 route, f32_to_f16, add; per expert 3 conversions, gather, 2 quantise (2 each), silu, scatter and 3 qlinear
+            "launches": round(L * (4 + (11 + 3 * qlinear_launches(-(-rows * k // t) if t else 0)) * t)),
+        }
+    chunks = [min(MOE_ROWS, rows - r) for r in range(0, rows, MOE_ROWS)]
+    t = sum(min(E, m * k) if touched is None else min(touched, m * k) for m in chunks)  # touched: per sub-chunk
+    return {
+        "path": "cpu", "pcie": 0, "dram": round(L * t * raw), "vram": L * rows * E * H * 2,
+        "d2h": L * rows * (2 * k * 4 + H * 2), "h2d": L * rows * H * 4,
+        "launches": L * len(chunks) * 3 + L, "syncs": L * len(chunks),  # 2 route + f32_to_f16 per sub-chunk, one add
+    }
+
+
+def seconds(b: dict, fixed: bool = False) -> float:
+    """Time of a byte / count record under RATES (the CPU and the GPU parts are serial on these paths)."""
+    ov = b.get("overlap", 0)  # VRAM bytes read while the CPU reads its DRAM bytes: the longer of the two counts
+    t = max(b.get("dram", 0) / (rate("dram_gbs") * 1e9), ov / (rate("vram_gbs") * 1e9))
+    st = b.get("stream", 0)  # PCIe bytes copied while the GPU computes: again the longer of the two
+    t += max((b.get("vram", 0) - ov) / (rate("vram_gbs") * 1e9), st / (rate("pcie_gbs") * 1e9))
+    t += (b.get("pcie", 0) - st + b.get("d2h", 0) + b.get("h2d", 0)) / (rate("pcie_gbs") * 1e9)
+    t += b["launches"] * rate("launch_us") * 1e-6 + b["syncs"] * rate("sync_us") * 1e-6
+    return t + (rate("fixed_ms") * 1e-3 if fixed else 0.0)
+
+
+def allocations(h: dict, max_len: int, slots: int = 1, kv: str = "fp16", ne1_blocks: int = 0, gpu_layers: int = 0,
+                rows: int = MAX_ROWS, embed_host: bool = True, argmax_parts: int = 1, dt1_parts: int = 8,
+                symmetric: bool = True) -> dict:
+    """Engine::load's device allocations in its order, by group (engine_load.cu; the NE1 cache: engine_moe.cu
+    ne1_setup, called before the KV cache). kv: fp16 | kv8v. gpu_layers: whole layers in expert_buf_
+    (CARTHAGE_EXPERT_GPU_MB without NE1; exclusive with ne1_blocks, as in the loader). dt1_parts: the largest DT1 part
+    count hwtune resolves (its scratch; the other per-kernel tickets are a few KB and share one chunk). Dense-attention
+    MoE models only (no MLA)."""
+    c, s = h["config"], shape(h, symmetric)
+    if c.get("kv_lora_rank", 0) > 0:
+        raise SystemExit("MLA models are not modelled")
+    if ne1_blocks and gpu_layers:
+        raise ValueError("NE1 keeps every layer's experts on the host: no whole GPU layers with it")
+    if kv not in ("fp16", "kv8v") or min(slots, rows, argmax_parts, dt1_parts) < 1:
+        raise ValueError("kv: fp16 | kv8v; slots, rows, argmax_parts and dt1_parts >= 1")
+    if max_len < 1 or not 0 <= gpu_layers <= s["layers"] or not 0 <= ne1_blocks <= s["layers"] * s["E"]:
+        raise ValueError("max_len >= 1, 0 <= gpu_layers <= MoE layers, 0 <= ne1_blocks <= layers x experts")
+    H, E, k, I, R = s["H"], s["E"], s["k"], s["I"], rows
+    host = {"embed.qweight", "embed.scales"} if embed_host and not c.get("tied_embeddings", False) else set()
+    arena = sum(-(-t["nbytes"] // 256) * 256 for n, t in h["tensors"].items()
+                if not n.endswith(".experts") and n not in host)
+    experts = [gpu_layers * E * s["slot_bytes"]] if gpu_layers else []
+    if ne1_blocks:
+        km = k * max(H, I)
+        experts = [max(b, 256) for b in (ne1_blocks * s["raw"], s["all_layers"] * E * 4, km, km // 64 * 4, km // 64 * 4,
+                                         k * I * 4, k * I * 4, k * H * 4)]  # ne1_setup's al: at least 256 bytes each
+    heads, kvh, hd = c["heads"], c["kv_heads"], c["head_dim"]
+    kvn = slots * max_len * kvh * hd
+    # KV8V: fp16 K, int8 V + one fp16 scale per KV8_GROUP values
+    per_layer = [kvn * 2, kvn * 2] if kv == "fp16" else [kvn * 2, kvn, kvn // KV8_GROUP * 2]
+    shared = [v["n"] for n, v in h.get("linears", {}).items() if n.endswith(".sh_gate")]
+    iw, qo, ko = max([c.get("intermediate", 0), I] + shared), heads * max(hd, c.get("v_head_dim", 0)), kvh * hd
+    qn = max(R * max(H, iw, qo), MOE_ROWS * k * I)
+    logits = GRAPH_MAX_ROWS * 2 * c["vocab"]
+    scratch = [R * H * 2] * 3 + [R * qo * 2, R * ko * 2, R * ko * 2, R * qo * 2, R * qo * 2] + [R * iw * 2] * 3
+    scratch += [logits * 2] + ([logits * 4] if c.get("logits_div", 1.0) != 1.0 or c.get("final_softcap", 0.0) > 0 else [])
+    scratch += [qn, qn // 64 * 4, qn // 64 * 4, 3 * R * 8, 64 * 4] + [64 * argmax_parts * 4] * 2
+    if host:
+        e = h["linears"]["embed"]
+        scratch += [R * (e["k"] // 4) * 4, R * (e["k"] // e["group"]) * 2, R * 4]
+    pm = MOE_ROWS * k
+    ring = [RING_N * s["raw"]] if gpu_layers < s["layers"] else []  # no ring when every MoE layer is in VRAM
+    moe = [(3 * E + 2 * pm) * 4, pm * I * 2, pm * H * 4, MOE_ROWS * H * 2, R * 4, R * E * 4, R * k * 4, R * k * 4,
+           R * H * 4, R * k * 4, R * k * 4, R * H * 2, R * H * 2] + ring + [s["slot_bytes"]] * STAGE_SLOTS
+    # AS1's per-warp states and tickets (CARTHAGE_AS1, on by default), then DT1's
+    tail = [heads * ATT_WARPS * (2 + 128) * 4, heads * 4, DT1R_MAX_ROWS * heads * dt1_parts * (2 + hd) * 4, max(DT1R_MAX_ROWS * kvh, heads) * 4]
+    return {"arena": [max(arena, 256)], "experts": experts, "kv": per_layer * s["all_layers"], "scratch": scratch,
+            "moe": moe, "tail": tail}
+
+
+def vram_mib(groups: dict) -> dict:
+    """MiB by group under the driver's chunk rule (vram_model_bpts.cost), one allocation sequence: a group's figure is
+    what the sequence grows by while it allocates. Plus the CUDA context."""
+    out, seq, prev = {}, [], 0
+    for name, sizes in groups.items():
+        seq += sizes
+        now = cost(seq)
+        out[name], prev = (now - prev) / MIB, now
+    out["context"] = context()[0]
+    out["total"] = sum(out.values())
+    return out
+
+
+def ne1_fit(h: dict, max_len: int, cap_mib: float, margin_mib: float = 64.0, **kw) -> int:
+    """The most expert blocks the NE1 cache can hold under cap_mib with margin_mib left free (0 if the engine itself
+    does not fit). The cache is one allocation, so the total is monotonic in the block count: bisection."""
+    def total(n: int) -> float:
+        return vram_mib(allocations(h, max_len, ne1_blocks=n, **kw))["total"]
+    s = shape(h, kw.get("symmetric", True))
+    lo, hi = 0, s["layers"] * s["E"]
+    if total(0) + margin_mib > cap_mib:
+        return 0
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        lo, hi = (mid, hi) if total(mid) + margin_mib <= cap_mib else (lo, mid - 1)
+    return lo
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="the MoE cost / VRAM model of a .cbin (N5 G354)")
+    ap.add_argument("cbin")
+    ap.add_argument("--max-len", type=int, default=8192)
+    ap.add_argument("--cap-mib", type=float, default=4096.0)
+    ap.add_argument("--kv", default="fp16", choices=["fp16", "kv8v"])
+    ap.add_argument("--hit", type=float, default=0.0)
+    ap.add_argument("--default-placement", action="store_true",
+                    help="NE1 fills whole layers from the last one down (no CARTHAGE_NE1_PLACEMENT file)")
+    ap.add_argument("--store-offsets", action="store_true", help="asymmetric experts: the offsets are kept")
+    a = ap.parse_args()
+    h = header(a.cbin)
+    sym = not a.store_offsets
+    s = shape(h, sym)
+    blocks = ne1_fit(h, a.max_len, a.cap_mib, kv=a.kv, symmetric=sym)
+    # layers with a resident block: whole layers from the last one down, or (a placement file's hot experts) the
+    # bound of one block in every layer
+    n1 = min(s["layers"], -(-blocks // s["E"]) if a.default_placement else blocks)
+    d = decode_token(s, a.hit, n1)
+    p = prefill_pass(s, MAX_ROWS)
+    out = {
+        "labels": {"shape": "measured (the header)", "rates": "each with its own label",
+                   "vram_mib": "calc (the loader's allocations, 2 MiB chunks)", "ne1_blocks_fit": "calc",
+                   "ne1_share_of_experts": "calc", "decode": "calc (bytes, launches, syncs); tok_s: estimate (rates)",
+                   "prefill_512": "calc (bytes, launches, syncs); seconds, rows_s: estimate (rates)"},
+        "shape": s, "rates": {k: list(v) for k, v in RATES.items()},
+        "vram_mib": vram_mib(allocations(h, a.max_len, kv=a.kv, ne1_blocks=blocks, symmetric=sym)), "ne1_blocks_fit": blocks,
+        "ne1_share_of_experts": blocks / (s["layers"] * s["E"]),
+        "decode": dict(d, tok_s=1 / seconds(d, fixed=True)),
+        "prefill_512": dict(p, seconds=seconds(p), rows_s=MAX_ROWS / seconds(p)),
+    }
+    json.dump(out, sys.stdout, indent=1)
+    sys.stdout.write("\n")
+
+
+if __name__ == "__main__":
+    main()

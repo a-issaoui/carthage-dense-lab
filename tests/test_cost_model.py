@@ -3,6 +3,8 @@ achieved bandwidth = bytes / profiled time, and the leave-one-out fit predicts a
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import cost_model  # noqa: E402
@@ -76,3 +78,11 @@ def test_a_separate_head_kernel_keeps_its_own_bytes(monkeypatch):
     monkeypatch.setattr(cost_model, "measured", lambda prefix, names: (1024, {"linear": 1.0, "head": 0.5, "attn": 0.2}, 2.0, 0.1))
     f = cost_model.achieved("x", "p")["families"]
     assert f["linear"]["bytes"] == 70 and f["head"]["bytes"] == 500
+
+
+def test_a_moe_model_is_refused_not_counted_with_zero_mlp_bytes(monkeypatch):
+    """N5 G356 f: the routed experts' bytes are tools/carthage_cost/moe.py's."""
+    cfg = {"layers": 1, "kv_heads": 2, "head_dim": 128, "vocab": 10, "moe": {"slot_bytes": 256}}
+    monkeypatch.setattr(cost_model, "header", lambda cbin: {"config": cfg, "tensors": {}})
+    with pytest.raises(SystemExit, match="carthage_cost/moe.py"):
+        cost_model.family_bytes("x", 1024)
