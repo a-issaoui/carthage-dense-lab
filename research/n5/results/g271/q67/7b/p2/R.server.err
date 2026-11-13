@@ -1,0 +1,6 @@
+BPTS knobs: {"kv": "fp16", "family": "none", "dt1_pg": 0, "max_len": 10240, "slots": 1, "lo_mb": 0, "draft_graph": 1, "prebuild_graphs": 0, "graph_limit_mib": 0, "pf_overlap": 1, "v1": 1, "zero_copy": 1, "ger": 1, "stream_layers": 0, "draft_vocab_n": 0}
+BPTS prefill attention: pa1
+carthage-server: reuse {"reuse": "cr1", "warm": false, "warm_delay_ms": null}
+carthage-server: startup {"decision": "serving", "stage": "post-load", "reason": null, "plan": null, "preset": null, "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a", "cap_mib": 3600.0, "cap_source": "VRAM_KILL_MB", "slots": 1, "max_len": 10240, "lo_cache_mb": 0.0, "stream_layers": 0, "batch_piece": 0, "device_before_load_mib": 57.9, "device_after_load_mib": 3567.9, "engine_measured_mib": 3510.0, "engine_predicted_mib": null, "margin_mib": null, "reserve_mib": 16.0, "draft_tau": 0.4, "lookup": null, "draft": null, "draft_k": 0, "spec_policy": null, "reuse": "cr1", "warm": false, "warm_delay_ms": null}
+carthage-server: serving qwen2.5 on 127.0.0.1:39309 (native engine)
+carthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
