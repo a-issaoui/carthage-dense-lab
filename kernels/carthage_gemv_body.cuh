@@ -324,6 +324,15 @@ __device__ __forceinline__ void qgemv2_body(
 // ---------------------------------------------------------------------------
 // The prefill GEMM body (qgemm2, N5 H8: moved from carthage_qlinear.cu, the weight work through the codec)
 // ---------------------------------------------------------------------------
+// N5 G288: element (k, r) of the shared A tile sits at column r ^ ((k >> 2) << 3). A warp's scalar stores cover 8 rows
+// x k = 4 c4 + q for c4 0..3; with the 132-word row pitch they hit banks (16 c4 + r) mod 32, a 2-way conflict on every
+// store (2.12 M of 2.25 M per gate / up launch at M 256, research/n5/plans/2026-11-13_g288_qgemm2_swizzle.md). Each
+// group of 4 k-rows starts 8 words later: element (k, r) at k * PA + 8 (k >> 2) + r, so the four c4 land on banks
+// {0, 24, 16, 8} + r (disjoint). Additive, not an XOR: with k unrolled the read offset folds into the load's immediate
+// (an XOR swizzle needed 2 more registers, 130 > 128, and lost the second resident block: +16% time, measured).
+template <int PA>
+__device__ __forceinline__ int qgemm2_sa(int k, int r) { return k * PA + ((k >> 2) << 3) + r; }
+
 template <int BITS, int BM = 128, typename CODEC = Packed<BITS>>
 __device__ __forceinline__ void qgemm2_body(
     const int32_t* __restrict__ a, const float* __restrict__ xs, const int32_t* __restrict__ asum,
@@ -337,8 +346,10 @@ __device__ __forceinline__ void qgemm2_body(
     constexpr int WROWS = 64 / CODEC::K_PER_WORD;             // weight word rows per 64-k step (W4 8, W8 16)
     constexpr int B_VEC = WROWS * BN / 4;                     // uint4 loads of B per step
     constexpr int B_LD = (B_VEC + 255) / 256;
-    __shared__ __align__(16) int32_t sA[2][16][PA];
+    __shared__ __align__(16) int32_t sA[2][16 * PA + 24];  // 16 k-rows, 8 extra words per 4 rows (G288)
     __shared__ __align__(16) int32_t sB[2][16][BN];
+    // the int4 reads stay 16-byte aligned (PA % 4, the 8-word group offset), and the last element fits
+    static_assert(PA % 4 == 0 && PA >= BM && 15 * PA + 24 + BM <= 16 * PA + 24, "qgemm2: the A tile layout");
 
     const int tid = threadIdx.y * 16 + threadIdx.x;  // blockDim = (16, 16)
     const int tx = threadIdx.x, ty = threadIdx.y;
@@ -377,10 +388,10 @@ __device__ __forceinline__ void qgemm2_body(
 #pragma unroll
         for (int p = 0; p < A_LD; ++p) {
             const int idx = tid + p * 256, r = idx >> 2, c4 = idx & 3;
-            sA[buf][c4 * 4 + 0][r] = ra[p].x;
-            sA[buf][c4 * 4 + 1][r] = ra[p].y;
-            sA[buf][c4 * 4 + 2][r] = ra[p].z;
-            sA[buf][c4 * 4 + 3][r] = ra[p].w;
+            sA[buf][qgemm2_sa<PA>(c4 * 4 + 0, r)] = ra[p].x;
+            sA[buf][qgemm2_sa<PA>(c4 * 4 + 1, r)] = ra[p].y;
+            sA[buf][qgemm2_sa<PA>(c4 * 4 + 2, r)] = ra[p].z;
+            sA[buf][qgemm2_sa<PA>(c4 * 4 + 3, r)] = ra[p].w;
         }
 #pragma unroll
         for (int p = 0; p < B_LD; ++p) {
@@ -405,7 +416,7 @@ __device__ __forceinline__ void qgemm2_body(
             int32_t va[TM], vb[TN];
 #pragma unroll
             for (int g = 0; g < GM; ++g) {
-                const int4 t = *reinterpret_cast<const int4*>(&sA[buf][k][g * (BM / GM) + ty * 4]);
+                const int4 t = *reinterpret_cast<const int4*>(&sA[buf][qgemm2_sa<PA>(k, g * (BM / GM) + ty * 4)]);
                 va[g * 4 + 0] = t.x; va[g * 4 + 1] = t.y; va[g * 4 + 2] = t.z; va[g * 4 + 3] = t.w;
             }
 #pragma unroll
