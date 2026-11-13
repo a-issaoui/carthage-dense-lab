@@ -318,6 +318,12 @@ static int kvtest(const std::string& model, int max_len) {
                 } catch (const std::exception& e) {
                     out = "{\"ok\": false, \"err\": " + jstr(e.what()) + len + std::to_string(eng.seq_len()) + "}";
                 }
+                if (out.empty() && c.has("dump")) {  // N5 G274: the logits rows as raw float32 (tests compare values)
+                    FILE* f = fopen(c["dump"].s().c_str(), "wb");
+                    bool ok = f && fwrite(lg.data(), 4, lg.size(), f) == lg.size();
+                    if (f) ok = fclose(f) == 0 && ok;  // a delayed write error surfaces at the close
+                    if (!ok) throw std::runtime_error("kvtest: cannot write " + c["dump"].s());
+                }
                 if (out.empty())
                     out = "{\"ok\": true" + len + std::to_string(eng.seq_len()) + ", \"argmax\": " + jlist(argmaxes(lg)) +
                           ", \"fnv\": \"" + hex64(fnv1a64(lg.data(), lg.size() * 4)) + "\"}";

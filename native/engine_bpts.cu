@@ -101,6 +101,9 @@ bool launch_decode_attention_kv8(const __half* q, const void* k, const void* v, 
 bool launch_decode_attention_rows_kv8(const __half* q, const void* k, const void* v, const __half* ksc,
                                       const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out, int M,
                                       int H, int KVH, int Tmax, int D, float scale, bool k8, cudaStream_t st);
+bool launch_prefill_attention_pa2(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                  const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
+                                  int window, float softcap, bool kv1, bool contiguous, cudaStream_t st);
 bool launch_prefill_attention_pa2_kv8(const __half* q, const void* k, const void* v, const __half* ksc,
                                       const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out, int M,
                                       int H, int KVH, int Tmax, int D, float scale, int window, float softcap,
@@ -314,6 +317,11 @@ void BptsEngine::check_kv_format() {
     // the probe resolves the per-GPU measured family (kv8v_auto_family, FIXES G285); kv8 / dt1 force B / A
     family_auto_ = kv8v_ && !want_dt1 && !(fa && !strcmp(fa, "kv8"));
     family_ = kv8v_ ? (want_dt1 ? 'A' : 'B') : 0;
+    // G274: the fp16 cache's prefill attention for > 16-row chunks (KV8V always prefills on PA2 kv8)
+    const char* pa = getenv("CARTHAGE_BPTS_PREFILL_ATTN");
+    if (pa && *pa && strcmp(pa, "pa1") && strcmp(pa, "pa2"))
+        throw std::runtime_error(std::string("CARTHAGE_BPTS_PREFILL_ATTN=") + pa + ": unknown value (pa1 | pa2)");
+    pa2_prefill_ = !kv8v_ && pa && !strcmp(pa, "pa2");
     minpos_ovr_ = long_min_pos_env();
     dmalloc_fail_ = (int)env_long("CARTHAGE_TEST_DMALLOC_FAIL", getenv("CARTHAGE_TEST_DMALLOC_FAIL"), 0, 0, 1L << 30);
     dmalloc_n_ = 0;
@@ -338,6 +346,8 @@ void BptsEngine::check_kv_format() {
         if (!strcmp(o, "1")) throw std::runtime_error("CARTHAGE_O18B=1 selects the fp16 O18b verify reader: refused" + mode);
         throw std::runtime_error(std::string("CARTHAGE_O18B=") + o + ": unknown value (0 | 1)");
     }
+    if (pa && !strcmp(pa, "pa1"))
+        throw std::runtime_error("CARTHAGE_BPTS_PREFILL_ATTN=pa1 selects the fp16 PA1 prefill reader: refused" + mode);
     const int G = NH_ / KVH_;
     if (!kv8v_draft_shape(D_, G))
         throw std::runtime_error("CARTHAGE_BPTS_KV=kv8v: no KV8V draft attention for head_dim " + std::to_string(D_) + ", G " +
@@ -501,6 +511,7 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     }
     build_knobs(0, lo_cache_mb);  // N5 G208: the vector (KV8V: the family's DT1 grid follows the probe below)
     if (!kv8v_) fprintf(stderr, "BPTS knobs: %s\n", knobs_json_.c_str());
+    fprintf(stderr, "BPTS prefill attention: %s\n", kv8v_ ? "pa2-kv8" : pa2_prefill_ ? "pa2" : "pa1");  // G274
     cert_check(false);            // a memory-increasing deviation from a certified vector: refused before the context
     if (const cudaError_t e = cudaSetDeviceFlags(cudaDeviceScheduleSpin); e != cudaSuccess) {  // F7: say so, go on
         fprintf(stderr, "BPTS: cudaSetDeviceFlags(spin) failed: %s\n", cudaGetErrorString(e));
@@ -1103,6 +1114,11 @@ void BptsEngine::attention_rows(int li, int S, bool prefill) {
     const float scale = (float)(1.0 / std::sqrt((double)D_));
     if (!kv8v_) {
         if (prefill) {
+            // G274 (CARTHAGE_BPTS_PREFILL_ATTN=pa2): PA2 for chunks of > 16 rows of one slot (tier reassociation; plain
+            // layout: kv1 false); it refuses before any launch otherwise (<= 16 rows, D not 64 / 128), PA1 / decode follow.
+            if (pa2_prefill_ && launch_prefill_attention_pa2(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_,
+                                                             D_, scale, 0, 0.f, false, rows_one_slot_, st_))
+                return;
             // PF-B (results/step5/PREREG_PFB.md): PA1 row tiles for chunks of > 16 rows - byte-identical to
             // decode_attention_kernel's M > 1 path (test_prefill_attn); it refuses smaller passes, which keep that kernel
             if (!launch_prefill_attention(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, 0, 0.f, st_))

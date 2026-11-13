@@ -4,6 +4,7 @@ N, the claimed cap, is Q5's measurement; until then the design's expected 13,696
 Most rows drive the engine through a test-only stdin driver, `carthage-bpts kvtest MODEL MAX_LEN` (tests_first.md
 lists it as an interface the design needs and does not name): one JSON command per line, one JSON reply per line -
   {"op": "prefill" | "prefill_verify" | "verify", "ids": [...]}   -> {"ok", "err"?, "len", "argmax": [...], "fnv"}
+                                       ("dump": PATH also writes the logits rows there as raw float32, G274)
   {"op": "generate", "K": k, "n": n, "ids": [...]}                 -> {"ok", "tok": [...], "dig": [...] per position}
   {"op": "reset"} / {"op": "poison_stale"}                          -> {"ok", "len"}; poison_stale writes codes +-127 and
                                                                        scales 1e4 into every row past len (all layers)

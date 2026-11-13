@@ -130,8 +130,20 @@ static int run(std::mt19937& rng, const Case& c, double* worst_pa2, double* wors
     return bad;
 }
 
-int main() {
+// N5 G274: the 7B's fp16 prefill (H 28, KVH 4, G 7, D 128, plain layout: launch_rope_kv): S 17 / 63 / 64 / 65, ragged
+// last key tiles, chunks ending at Tmax (= the engine's max_len). `bpts` runs only these (the compute-sanitizer smoke).
+static const Case kBpts[] = {
+    {28, 4, 128, 17, 0, 64, false, 0.f},     // the smallest PA2 chunk, first rows
+    {28, 4, 128, 63, 100, 256, false, 0.f},  // ragged last key tile
+    {28, 4, 128, 64, 192, 256, false, 0.f},  // ends at Tmax on a tile boundary
+    {28, 4, 128, 65, 37, 160, false, 0.f},   // one row past a 64-row tile, ragged
+    {28, 4, 128, 17, 239, 256, false, 0.f},  // a 17-row chunk ending at Tmax
+    {28, 4, 128, 65, 191, 256, false, 0.f},  // a 65-row chunk ending at Tmax
+};
+
+int main(int argc, char** argv) {
     std::mt19937 rng(20261025);
+    const bool bpts_only = argc > 1 && !strcmp(argv[1], "bpts");
     const Case cases[] = {
         {16, 8, 128, 64, 0, 64, true, 0.f},     // Qwen3-0.6B shape, first chunk
         {16, 8, 128, 77, 150, 240, true, 0.f},  // later chunk, ragged rows, K tile boundary crossings
@@ -145,7 +157,9 @@ int main() {
     };
     int bad = 0, n = 0;
     double w2 = 0, w1 = 0;
-    for (const Case& c : cases) {
+    std::vector<Case> all(kBpts, kBpts + sizeof kBpts / sizeof kBpts[0]);
+    if (!bpts_only) all.insert(all.begin(), cases, cases + sizeof cases / sizeof cases[0]);
+    for (const Case& c : all) {
         const int b = run(rng, c, &w2, &w1);
         printf("case H %d KVH %d D %d M %d p0 %d %s softcap %g: %s\n", c.H, c.KVH, c.D, c.M, c.p0, c.kv1 ? "kv1" : "plain",
                c.softcap, b ? "FAIL" : "ok");

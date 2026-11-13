@@ -1,0 +1,5 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tests/test_bpts_prefill_pa2.py:257 — a PA2 defect appearing only when K3 generation reaches the 10,240-token fp16 cap can change tokens versus K0 while this suite passes, because `exact()` exercises only the 4,096 + 128 case and the near-cap CR1 test compares K3 against K3 -> add the required K3-vs-K0 cap case before enabling `pa2`.
+
+2. [SEVERITY: P2] native/capi_bpts.cpp:607 — after one thread streams successfully on multi-slot handle A, `cbpts_last_prefill_logits(B, ...)` on a different multi-slot handle B returns A’s logits because the TLS vector is not keyed to the supplied handle; with different vocabularies this returns the wrong size and data -> record the owning handle alongside `tl_last_prefill` and return `-1` unless it equals `e`.

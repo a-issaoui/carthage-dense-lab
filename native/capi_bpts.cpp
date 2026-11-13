@@ -41,6 +41,7 @@ struct Req {
     std::atomic<bool> cancel{false};
     int emitted = 0;  // handed over (scheduler side)
     double stats[10] = {0};
+    std::vector<float> prefill;  // TEST ONLY: its prefill logits (cbpts_last_prefill_logits in the request's thread)
 };
 
 // The handle: the engine, the reuse state per slot and, with > 1 slot, the batch scheduler (one thread owns the engine)
@@ -205,10 +206,12 @@ void schedule(Bpts& b) {
             const bool all = ndec() == 0;  // nobody decodes: no one to stall, prefill the rest at once
             const int rows = all ? (int)r->prompt.size() : b.piece;
             bool done = false;
+            b.eng.prefill_logits_out = &r->prefill;  // written by the piece that completes the prompt
             while (!done) {
                 done = b.eng.batch_join_piece(u, r->prompt, jpos[u], std::max(rows, carthage::BptsEngine::PREFILL_GEMV_ROWS + 1), &cur);
                 if (!all) break;
             }
+            b.eng.prefill_logits_out = nullptr;
             jms[u] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
             if (!done) return;
             r->stats[3] = jms[u];
@@ -219,6 +222,7 @@ void schedule(Bpts& b) {
             jpos[u] = -1;
             if (!give(b, r, cur)) { finish(r); act[u] = nullptr; }
         } catch (const std::exception& ex) {
+            b.eng.prefill_logits_out = nullptr;  // never left pointing into a finished request
             rs.valid = false;
             finish(r, ex.what());
             act[u] = nullptr;
@@ -274,7 +278,9 @@ void schedule(Bpts& b) {
                 const int keep = keep_for(mode, rs, b.eng.seq_len(), r->prompt.data(), n);
                 rs.valid = false;
                 const auto t0 = std::chrono::steady_clock::now();
+                b.eng.prefill_logits_out = &r->prefill;
                 const int32_t cur = b.eng.batch_join(u, r->prompt, keep);
+                b.eng.prefill_logits_out = nullptr;
                 r->stats[3] = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
                 r->stats[7] = keep;
                 rs.prev = r->prompt;
@@ -283,6 +289,7 @@ void schedule(Bpts& b) {
                 if (give(b, r, cur)) act[u] = r;
                 else finish(r);
             } catch (const std::exception& ex) {
+                b.eng.prefill_logits_out = nullptr;
                 rs.valid = false;
                 finish(r, ex.what());
             }
@@ -334,6 +341,8 @@ void set_err(char* err, int errlen, const char* m) {
 // the rows the calling thread's current request reused, once its prefill is done (-1 before): per thread, since a
 // batching handle serves concurrent requests, each in its own caller thread (cbpts_prefill_reused)
 thread_local int tl_prefill_reused = -1;
+thread_local std::vector<float> tl_last_prefill;  // TEST ONLY: the calling thread's last batch request's prefill logits
+thread_local const void* tl_last_prefill_owner = nullptr;  // ... and the handle that request ran on
 
 }  // namespace
 
@@ -469,6 +478,8 @@ int cbpts_batch_stream(void* e, const int32_t* prompt, int n, int max_new, int K
             b.cv.notify_all();  // a destroy waiting for the last request to leave (b is not touched after the unlock)
         }
         if (!r.err.empty()) throw std::runtime_error(r.err);
+        tl_last_prefill = std::move(r.prefill);  // the scheduler wrote it before the request's first token / end
+        tl_last_prefill_owner = e;
         if (stats) std::copy(r.stats, r.stats + 10, stats);
         return delivered;
     } catch (const std::exception& ex) {
@@ -591,10 +602,14 @@ int cbpts_warm(void* e, const int32_t* ids, int n, char* err, int errlen) {
     }
 }
 
-// TEST ONLY: copies the last stream's prefill logits (vocab floats) to out; returns vocab or -1.
+// TEST ONLY: copies the last stream's prefill logits (vocab floats) to out; returns vocab or -1. A batching handle:
+// the calling thread's last request on this handle (G274: solo vs batch-joined logits). Limits (G322): -1 for a sampled
+// request there (run_solo does not fill it), and the owner check is the handle pointer (an address reused by a new handle
+// could read stale logits); the greedy determinism tests it serves hit neither.
 int cbpts_last_prefill_logits(void* e, float* out, int cap) {
     if (!e || !out) return -1;
-    const std::vector<float>& v = ((Bpts*)e)->last_prefill;
+    if (((Bpts*)e)->slots > 1 && tl_last_prefill_owner != e) return -1;  // another handle's request (Codex G274 r2)
+    const std::vector<float>& v = ((Bpts*)e)->slots > 1 ? tl_last_prefill : ((Bpts*)e)->last_prefill;
     if (v.empty() || (int)v.size() > cap) return -1;
     std::copy(v.begin(), v.end(), out);
     return (int)v.size();
