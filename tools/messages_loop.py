@@ -10,7 +10,8 @@ The script (JSON):
      "gaps_ms": [50, 2000],          the wait before turn t of a task (t >= 2), cycled
      "tool_results": {"Read": ["..."], "*": ["ok"]},   canned results per tool name, cycled per task
      "cost_model": [c0_s, a_ms, b_us],                  optional: TTFT = c0 + a (n - k) + b (n^2 - k^2), per turn
-     "tasks": [{"name": "list", "user": ["first user text", "a follow-up when the model calls no tool"]}]}
+     "tasks": [{"name": "list", "user": ["first user text", "a follow-up when the model calls no tool"],
+                "tool_results": {...}}]}   optional: this task's own canned results (else the script's)
 
 Each task is its own conversation (as one `claude -p` run). A turn sends the history with "stream": true; the answer's
 blocks go back as the assistant turn, followed by one tool_result per tool_use (canned) or the task's next user text;
@@ -184,7 +185,7 @@ def run(client: Any, script: dict[str, Any], sleep: Any = time.sleep) -> dict[st
                           "sha256": answer_hash(a["content"], a["stop_reason"], int(u.get("output_tokens", 0))), "ttft_client_s": a["ttft_client_s"],
                           "ttft_server_s": a["ttft_server_s"], "wall_s": a["wall_s"],
                           "ttft_predicted_s": None if p is None else round(p, 4)})
-            nxt = reply_to(a["content"], script.get("tool_results", {}), used, texts)
+            nxt = reply_to(a["content"], task.get("tool_results", script.get("tool_results", {})), used, texts)
             if nxt is None:
                 break
             msgs = msgs + [{"role": "assistant", "content": a["content"]}, nxt]

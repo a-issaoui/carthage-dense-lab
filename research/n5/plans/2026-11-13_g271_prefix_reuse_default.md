@@ -133,3 +133,12 @@ Checked against the code before accepting or declining (Codex saw no code). Amen
 terminal-path reuse tests (review #5, fake engine). Codex diff review: r1 (results/g271/codex_step1_r1.txt) #1 `warm`
 missing from the startup JSON: fixed. r2 (codex_step1_r2.txt) #1 a refused start reports reuse null: declined, a
 refused server serves nothing, so no rule is in effect and null is the correct value; clean otherwise.
+
+## Queue 67 (the measurement), Codex reviews of its driver
+r1 (results/g271/codex_q67_r1.txt): 8 findings, all fixed (a free port per start, nvidia-smi -i 0, per-task canned
+tool results so the test task's Bash returns the test log, the startup reuse line required, the monitor and server
+checked alive after the arm, kill-and-reap on stop). r2 (codex_q67_r2.txt): #1 CUDA_VISIBLE_DEVICES=0 forced, #2 the
+server counts as up only when our child is alive and printed its reuse line, #3 a dead server with a failure status
+fails the arm, #4 / #5 the monitor starts inside the try and the server is stopped even if the monitor's stop fails,
+#6 `timeout -k 60` escalates; a server ignoring SIGTERM is not a real case (the server's handler sets g_stop, and
+setpriv --pdeathsig TERM covers a killed driver).

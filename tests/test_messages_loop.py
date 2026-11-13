@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import messages_loop as ml  # noqa: E402
 
 SERVER = Path(os.environ.get("CARTHAGE_SERVER_BIN", ROOT / "build/carthage-server"))
+PDEATH = ["setpriv", "--pdeathsig", "TERM"]  # FIXES G344: a killed pytest takes its servers with it
 QWEN25 = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"
 FIX = ROOT / "tests/fixtures/claude_code/capture_bare.jsonl"
 KEY = "test-key-0123456789abcdef"
@@ -127,6 +128,16 @@ def test_run_follows_the_script():
     assert res["total_ttft_server_s"] == pytest.approx(2.0) and res["total_wall_s"] == pytest.approx(5 + 2.1)
 
 
+def test_a_task_can_carry_its_own_tool_results():
+    """G271 queue review r1 #3: the counters restart per task, so a task's own results decide what its tools get."""
+    c = Scripted(calls=1)
+    s = dict(SCRIPT, tasks=[{"name": "a", "user": ["do a"]},
+                            {"name": "b", "user": ["do b"], "tool_results": {"Read": ["tests passed"]}}])
+    ml.run(c, s, sleep=lambda _s: None)
+    got = [m["content"][0]["content"] for b in c.bodies for m in b["messages"][-1:] if isinstance(m["content"], list)]
+    assert got == ["file one", "tests passed"]
+
+
 def test_compare_reports_the_first_difference():
     ref = ml.run(Scripted(calls=1), SCRIPT, sleep=lambda _s: None)
     same = ml.run(Scripted(calls=1), SCRIPT, sleep=lambda _s: None)
@@ -168,7 +179,7 @@ def test_loop_on_the_fake_engine(tmp_path):
     script = {"base": base, "max_turns": 3, "gaps_ms": [10], "tool_results": {"Read": ["one", "two " * 40]},
               "cost_model": [0.0, 1.0, 0.0], "tasks": [{"name": "t", "user": ["Read a.txt"]}]}
     (tmp_path / "script.json").write_text(json.dumps(script))
-    p = subprocess.Popen([str(SERVER), "--model-dir", str(QWEN25), "--fake-engine", CALL, "--max-len", "4096",
+    p = subprocess.Popen([*PDEATH, str(SERVER), "--model-dir", str(QWEN25), "--fake-engine", CALL, "--max-len", "4096",
                           "--api-key-file", str(key), "--port", str(port), "--model-id", "qwen2.5", "--model-alias",
                           base["model"], "--rate-per-minute", "0", "--reuse", "512"],
                          stdout=subprocess.DEVNULL, stderr=(tmp_path / "server.log").open("w"))

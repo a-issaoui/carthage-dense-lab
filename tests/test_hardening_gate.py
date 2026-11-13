@@ -9,6 +9,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / "build/carthage-server"
+PDEATH = ["setpriv", "--pdeathsig", "TERM"]  # FIXES G344: a killed pytest takes its servers with it
 pytestmark = pytest.mark.skipif(not BIN.exists(), reason="needs build/carthage-server")
 
 
@@ -30,7 +31,7 @@ def test_gate_fails_a_server_that_takes_requests_without_a_key(tmp_path):
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
     s.close()
-    p = subprocess.Popen([str(BIN), "--model-dir", str(ROOT / "models/hf/Qwen3-0.6B"), "--fake-engine", "x",
+    p = subprocess.Popen([*PDEATH, str(BIN), "--model-dir", str(ROOT / "models/hf/Qwen3-0.6B"), "--fake-engine", "x",
                           "--insecure-local", "--port", str(port), "--model-id", "qwen3"], stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL)
     try:
