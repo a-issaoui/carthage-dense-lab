@@ -77,3 +77,30 @@ the user's decision, made with that data.
 - B1 (M): the server refuses `tools` (P5): no agent backend without it.
 - B2 (S): research/x5/PLAN.md:378's 14B note and the frozen-hybrid scope need the updates above (MoE after dense;
   DeltaNet as a research family).
+
+## Revision 2026-11-13 (the user's Hugging Face research, reviewed together; supersedes the target table above)
+Every candidate checked on Hugging Face (repo, size, config.json, 2026-11-13):
+| rank | model | architecture | 4-bit file | Carthage cost |
+|---|---|---|---|---|
+| 1 (control) | Qwen3-Coder-30B-A3B-Instruct (commit b2cff646) | qwen3_moe, 128 experts / 8 active, standard attention | GGUF Q4_K_M 18.0 GB (ggml-org), Q3_K_M 14.7 / Q4_K_M 18.6 GB (AlexAtomic, imatrix) | none (supported) |
+| 2 (challenger) | GLM-4.7-Flash | glm4_moe_lite: MLA (q_lora 768, kv_lora 512, rope 64, nope 192, v 256), 64 experts + 1 shared, 4 active, first layer dense, 1 MTP layer | Q4_K_M 19.0 GB (OpenCode variant; its card states Claude Code is not yet supported) | low-medium: MLA exists for DeepSeek-V2, but GLM's projections / RoPE split / cache layout are validated on their own; KV ~54 KB / token [calc] to check against the real allocation |
+| 3 | gpt-oss-20b | gpt_oss, MXFP4 | repo 27.5 GB (not the runtime footprint) | medium (new family + MXFP4): measure loaded bytes, routing overhead, KV, transfers, tool calls |
+| 4 | Qwen3.6-35B-A3B (+ the rafw007 Claude Coder fine-tune, Q4_K_M 23.9 GB) | qwen3_5_moe: Gated DeltaNet hybrid | 23.9 GB (tight in ~30 GB usable RAM) | high (DeltaNet) |
+| 5 | KAT-Coder-V2.5-Dev | Qwen3.6-based hybrid | - | high |
+| 6 | Nemotron-3-Nano-30B-A3B Nexus Agents (LoRA; self-reported 27 / 27 scenarios on its own tools) | nemotron_h: Mamba2 + 6 attention + MoE, relu2 | Q4_K_M 24.5 GB | high (Mamba frozen) |
+| 7 | North Mini Code 1.0 | MoE, sliding + NoPE global | - | medium |
+Dropped for this machine: Devstral Small 1.1 (dense 24B: ~10 GB from RAM per token, ~2 tok/s [calc]), MiniMax-M2 (230B).
+
+**Rules (the user, 2026-11-13):** the architecture roadmap is frozen until the baseline exists; llama.cpp (/opt/llama.cpp) is
+the reference runtime and no Carthage family is built just to benchmark it; a model earns its implementation by measured
+results. Separate model quality from engine quality (template, special tokens, tool parsing, stop conditions,
+quantization, implementation are excluded first; Carthage vs llama.cpp on Qwen3-Coder; every Carthage quantization vs its
+Python reference). Three layers: base intelligence, agent specialization, harness compatibility (real Claude Code).
+**Reproducibility gate per run:** HF repo + commit + file hashes; quantization recipe (+ cbin hash, converter commit);
+runtime hash / commit, flags, environment; Claude Code version, system prompt hash, tools, permission mode; pinned task
+repositories; raw transcripts, tool calls, errors, timings (extends claude_backend/e2e1/e2e1.py). Runs compare only when
+equal except the variable. **Success = hidden tests pass.** Metrics: successful tasks / hour (primary), autonomous
+completion rate, resources per successful task (peak RAM / VRAM, bytes moved, energy: nvidia-smi + RAPL via
+tools/perf_stat.py). Goal: the fastest reliable local inference engine for real coding agents on constrained hardware.
+Expected rate for the control on this machine [estimate]: decode ~12-20 tok/s (0.96 GB of active experts per token from
+~20 GB/s single-channel RAM, less what the GPU's hot experts serve); the binding limit is context (~98 KB / token KV).
