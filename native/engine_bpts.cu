@@ -575,7 +575,7 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     }
     gpu_bytes_ = gpu;
     arena_ = dmalloc(gpu);
-    host_.resize(host);
+    host_ = HostBuffer(host, false);  // N5 G327 variant: no advice: advised before the first touch; no zero-fill pass (the copy below writes it)
     std::map<std::string, const void*> ptr, hptr;
     for (auto& [n, o] : goff) {
         const cj::Value& t = T[n];
@@ -584,9 +584,14 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
     }
     for (auto& [n, o] : hoff) {
         const cj::Value& t = T[n];
-        memcpy(host_.data() + o, base + blob + t["offset"].i(), t["nbytes"].i());
+        const size_t nb = t["nbytes"].i();
+        memcpy(host_.data() + o, base + blob + t["offset"].i(), nb);
+        memset(host_.data() + o + nb, 0, (nb + 255) / 256 * 256 - nb);  // the alignment gap: zero, as resize left it
         (is_host(n) ? ptr : hptr)[n] = host_.data() + o;
     }
+    memset(host_.data() + host, 0, host_.rounded() - host);  // the 2 MB tail: every advised page is touched before the pin
+    std::fprintf(stderr, "BPTS host tensors: %.0f MB, huge pages %.0f%%\n", host / 1048576.0,
+                 100 * huge_share(host_.data(), host));
     munmap((void*)base, fsize);
     map_guard.p = nullptr;
     auto P = [&](const std::string& n) -> const void* { auto it = ptr.find(n); return it == ptr.end() ? nullptr : it->second; };
@@ -927,8 +932,12 @@ void BptsEngine::release() {
     pinned_allocs_.clear();
     for (auto*& r : ring_) { if (r) cudaFree(r); r = nullptr; }
     for (float*& g : gylo_) { if (g) cudaFree(g); g = nullptr; }
-    if (host_registered_) cudaHostUnregister(host_.data());
+    if (host_registered_ && cudaHostUnregister(host_.data()) != cudaSuccess) {
+        std::fprintf(stderr, "BPTS: cudaHostUnregister of the host tensors failed; the buffer is kept (not freed)\n");
+        host_.abandon();  // freeing memory CUDA may still hold pinned would be a use after free (G334 review r1 #1)
+    }
     host_registered_ = false;
+    host_ = HostBuffer();  // freed after the unpin (G334); release() may run again (destructor after a failed init)
     for (cudaEvent_t* e : {&ev_quant_, &ev_ready_[0], &ev_ready_[1], &ev_free_[0], &ev_free_[1], &pf_ready_[0], &pf_ready_[1],
                            &pf_free_[0], &pf_free_[1]})
         if (*e) { cudaEventDestroy(*e); *e = nullptr; }
