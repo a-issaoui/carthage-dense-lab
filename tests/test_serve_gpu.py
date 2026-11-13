@@ -253,8 +253,8 @@ def test_native_server_reuse_and_warm_keep_greedy_answers(model, cbin):
             assert "warm failed" not in out, out
 
     warm, warm_rows = chat(["--reuse", "64", "--warm"])
-    plain, plain_rows = chat(["--reuse", "64"])
-    off, off_rows = chat([])
+    plain, plain_rows = chat(["--reuse", "64", "--no-warm"])  # warm is on by default since N5 G271
+    off, off_rows = chat(["--reuse", "0"])  # reuse is on by default since N5 G271
     tight, tight_rows = chat(["--reuse", "64", "--warm"], pace=0)  # back-to-back turns: the delay skips every warm
     assert warm == plain == off == tight
     assert tight_rows == plain_rows, (tight_rows, plain_rows)
@@ -308,9 +308,9 @@ def test_native_server_7b_reuse_and_warm_keep_greedy_answers():
             assert "warm failed" not in out, out
 
     warm, warm_rows, refused = chat(["--reuse", "512", "--warm"])
-    plain, plain_rows, _ = chat(["--reuse", "512"])
+    plain, plain_rows, _ = chat(["--reuse", "512", "--no-warm"])  # warm is on by default since N5 G271
     cr1, cr1_rows, _ = chat(["--reuse", "64", "--warm"])  # X5 CR1: class-preserving reuse
-    off, off_rows, _ = chat([])
+    off, off_rows, _ = chat(["--reuse", "0"])  # reuse is on by default since N5 G271
     assert warm == plain == cr1 == off
     assert off_rows is None and warm_rows is not None and plain_rows is not None and warm_rows > plain_rows, \
         (warm_rows, plain_rows)
@@ -831,7 +831,8 @@ def test_native_server_spec_policy_keeps_greedy_answers(tmp_path):
 
     plain, su, _ = run([])
     assert su["lookup"] is None and su["draft"] is None and su["spec_policy"] is None, su
-    assert su["reuse"] == "off" and su["warm"] is False and su["warm_delay_ms"] is None, su  # N5 G271 / G341
+    # N5 G271 / G341: the default (reuse 64 + warm 200 ms); this binary has no 64-row validation record, so 512 (G337)
+    assert su["reuse"] in ("align64", "align512") and su["warm"] is True and su["warm_delay_ms"] == 200, su
     got, su, _ = run(["--spec-policy", str(policy)])
     assert got == plain
     assert su["decision"] == "serving" and su["lookup"] == [-7, 0] and su["draft_k"] == 3, su

@@ -15,9 +15,9 @@
 //                         after (and the model header again); every GPU start writes ONE "carthage-server: startup {json}"
 //                         stderr line: decision, stage (plan / tokenizer / cap / pre-load / load / post-load), reason, cap
 //                         and its source, the configuration, device MiB before / after load, engine measured / predicted
-//   --reuse A: EC1 v1 prompt-prefix reuse at alignment A (default 0, off; 512 is exact by construction; 64 only when
+//   --reuse A: EC1 v1 prompt-prefix reuse at alignment A (default 64 since N5 G271, 0 = off; 512 is exact by construction; 64 only when
 //   results/step5/ec1v1/validated_identity.json, written by tools/ec1v1_validate.py after the exactness suites pass,
-//   holds this executable's sha256, else 512). --warm (X5 H03, needs --reuse): after a single-choice request,
+//   holds this executable's sha256, else 512). --warm (X5 H03, needs --reuse; on by default since N5 G271): after a single-choice request,
 //   when no request arrives within --warm-delay-ms (default 200), re-prefill its prompt + answer so the next turn
 //   prefills only its new tail (a request arriving during the warm waits for that prefill); --no-warm turns it off
 //   again (the last flag wins). One stderr line at startup states the effective rule (N5 G271): reuse off / cr1 /
@@ -370,7 +370,7 @@ struct Config {
     std::vector<std::string> aliases;  // --model-alias: further model names served as model_id
     int port = 8000, max_len = 4096, max_queue = 8, rate_per_minute = 120, max_tokens_cap = 4096, max_n = 8;
     int rate_clients = 10000, retry_after_s = 2;
-    bool warm = false;  // X5 H03 idle-time re-prefill
+    bool warm = true;  // X5 H03 idle-time re-prefill (on by default since N5 G271: queue 67 / 67b)
     int warm_delay_ms = 200;  // idle time before a warm starts (a request arriving first skips it)
     size_t max_body = 1 << 20, stream_buffer = 1 << 20, max_messages = 256;
     std::vector<std::string> trusted;
@@ -1934,7 +1934,7 @@ int main(int argc, char** argv) {
     Config cfg;
     std::string model_dir, cbin, key_file, fake;
     bool insecure = false;
-    int fake_delay = 0, fake_vocab = 151936, reuse = 0, bpts_k = 3, bpts_slots = 1, bpts_stream = 0, lookup_k = 0, lookup_ngram = 0;
+    int fake_delay = 0, fake_vocab = 151936, reuse = 64, bpts_k = 3, bpts_slots = 1, bpts_stream = 0, lookup_k = 0, lookup_ngram = 0;
     bool bpts = false;
     double lo_cache = 240;  // the 7B engine's certified low-plane cache (MB)
     // X5 admission: the device MiB cap (-1: VRAM_KILL_MB, else this GPU's hardware profile, else refuse to start; 0:
@@ -1993,7 +1993,8 @@ int main(int argc, char** argv) {
     if (model_dir.empty() || (cbin.empty() && fake.empty())) usage("--model-dir and --cbin (or --fake-engine) are required");
     if (given.count("--plan") && plan_path.empty()) usage("--plan: an empty path");
     if (reuse != 0 && reuse != 64 && reuse != 512) usage("--reuse must be 0, 64 or 512");
-    if (cfg.warm && !reuse) usage("--warm needs --reuse 64 or 512");
+    if (given.count("--warm") && cfg.warm && !reuse) usage("--warm needs --reuse 64 or 512");
+    if (!reuse) cfg.warm = false;  // the default warm follows the default reuse; --reuse 0 turns both off
     if (given.count("--spec-policy") && (spec_policy.empty() || given.count("--lookup") || given.count("--lookup-ngram")))
         usage("--spec-policy FILE chooses the lookup and the draft itself: drop --lookup / --lookup-ngram");
     if (given.count("--spec-policy") && (bpts || !fake.empty()))

@@ -39,7 +39,9 @@ ENGINES = {
     "3b": (["--cbin", str(ROOT / "models/cbin/qwen2.5-3b-m0.cbin")],
            {"VRAM_KILL_MB": "3600", "CARTHAGE_ROPE_TABLE": str(ROOT / "models/cbin/qwen2.5-3b-m0.rope32768.bin")}),
 }
-ARMS = {"OFF": ["--reuse", "0"], "R": ["--reuse", "64"], "W200": ["--reuse", "64", "--warm", "--warm-delay-ms", "200"],
+# R passes --no-warm explicitly: warm is on by default since G271
+ARMS = {"OFF": ["--reuse", "0"], "R": ["--reuse", "64", "--no-warm"],
+        "W200": ["--reuse", "64", "--warm", "--warm-delay-ms", "200"],
         "W0": ["--reuse", "64", "--warm", "--warm-delay-ms", "0"]}
 ORDER = [["OFF", "R", "W200", "W0"], ["W0", "W200", "R", "OFF"]]
 

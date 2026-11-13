@@ -937,7 +937,7 @@ def test_t5_without_warm_only_the_prompt_is_reused(serve):
     msgs2 = msgs1 + [{"role": "assistant", "content": [{"type": "text", "text": reply.strip()}]},
                      {"role": "user", "content": "next"}]
     got = {}
-    for name, extra in (("cold", ()), ("warm", ("--warm", "--warm-delay-ms", "0"))):
+    for name, extra in (("cold", ("--no-warm",)), ("warm", ("--warm", "--warm-delay-ms", "0"))):
         url = serve(reply, 16384, "--reuse", "64", *extra)
         r1 = post(url, dict(body("bare"), stream=False, messages=msgs1))
         assert r1.status_code == 200, r1.text
