@@ -15,6 +15,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -26,6 +27,7 @@ import messages_loop as ml  # noqa: E402
 SERVER = ROOT / "build/carthage-server"
 TOK = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"  # the Qwen2.5 tokenizer and template (the 3B / 7B share both)
 KEY = "g271-dummy-loopback-key"  # not a secret: the loopback server's own dummy key
+KEYFILE = Path("/nonexistent")  # set by main(): a temporary directory outside the results tree (FIXES G336)
 MAX_LEN = 10240
 ENGINES = {
     "7b": (["--cbin", str(ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"), "--bpts", "--lo-cache-mb", "0"],
@@ -84,7 +86,7 @@ def start(engine: str, arm: str, port: int, work: Path) -> tuple[subprocess.Pope
     args, extra_env = ENGINES[engine]
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CARTHAGE_", "ANTHROPIC_"))} | extra_env
     env["CUDA_VISIBLE_DEVICES"] = "0"  # review r2 #1: the device nvidia-smi -i 0 samples
-    cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), "--model-dir", str(TOK), "--api-key-file", str(work / "key"),
+    cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), "--model-dir", str(TOK), "--api-key-file", str(KEYFILE),
            "--port", str(port), "--model-id", "qwen2.5", "--model-alias", "claude-opus-5-5", "--rate-per-minute", "0",
            "--max-tokens-cap", "4096", "--max-len", str(MAX_LEN), *args, *ARMS[arm]]
     log = work / f"{arm}.server.err"
@@ -122,12 +124,19 @@ def main() -> int:
     if engine != "7b":
         script["cost_model"] = None  # the cost model is the 7B's; the dense engines report measured values only
     outdir.mkdir(parents=True, exist_ok=True)
+    global KEYFILE
+    with tempfile.TemporaryDirectory(prefix="g271-") as tmp:  # removed on every exit (review #5)
+        KEYFILE = Path(tmp) / "key"
+        KEYFILE.write_text(KEY + "\n")
+        os.chmod(KEYFILE, 0o600)
+        return arms(engine, outdir, passes, script)
+
+
+def arms(engine: str, outdir: Path, passes: int, script: dict) -> int:
     for i in range(passes):
         work = outdir / f"p{i + 1}"
         work.mkdir(exist_ok=True)
         for arm in ORDER[i % 2]:
-            (work / "key").write_text(KEY + "\n")
-            os.chmod(work / "key", 0o600)
             stamp = {"engine": engine, "pass": i + 1, "arm": arm, "load_before": load()}
             port = free_port()
             p, log = start(engine, arm, port, work)
