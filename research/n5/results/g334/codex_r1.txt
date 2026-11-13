@@ -1,0 +1,6 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/engine_bpts.cu:936 — when `host_registered_` is true and `cudaHostUnregister()` fails, the code still clears the flag and frees memory that may remain registered, violating the no-use-after-free contract -> inject an unregister failure and assert the buffer is retained.
+2. [SEVERITY: P1] native/host_buffer.h:26 — constructing the replacement with `bytes == 0` throws, whereas `std::vector::resize(0)` succeeded; an empty host-tensor layout now aborts initialization -> treat zero bytes as an empty buffer or add an engine-level test proving this state is forbidden.
+3. [SEVERITY: P2] tests/test_host_buffer.py:34 — on a Linux host without the THP sysfs file, `read_text()` raises during test collection instead of skipping, even though the implementation supports hosts without THP -> guard the path with `exists()` before reading it.
+4. [SEVERITY: P2] tests/test_host_buffer.py:38 — with THP enabled but fragmented memory or unavailable huge pages, a correct optional-advice implementation returns less than `0.5` and fails nondeterministically -> do not enforce a huge-page allocation ratio in the portable unit test.

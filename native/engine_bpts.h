@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "dt1_parts.h"
+#include "host_buffer.h"
 #include "kv_layout.h"
 
 namespace carthage {
@@ -171,7 +172,7 @@ class BptsEngine {
     int len_ = 0;
     void* arena_ = nullptr;
     size_t gpu_bytes_ = 0;
-    std::vector<uint8_t> host_;        // host-side tensors (lo planes, host copy of the group scales, embedding)
+    HostBuffer host_;                  // host-side tensors (lo planes, host copy of the group scales, embedding): huge pages (G327)
     std::vector<BLayer> layers_;
     const uint32_t* head_qw_ = nullptr;
     const __half *head_s_ = nullptr, *head_o_ = nullptr, *final_norm_ = nullptr, *rope_cos_ = nullptr,
