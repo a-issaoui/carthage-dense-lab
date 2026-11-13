@@ -1,0 +1,3 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tools/perf_stat.py:95 — when perf is unavailable and `--pid` names a nonexistent or exited process, the fallback fabricates return code 0 after sleeping, recording a successful measurement of no process -> add a no-perf test requiring a guaranteed-nonexistent PID to return nonzero.
