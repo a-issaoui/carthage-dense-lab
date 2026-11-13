@@ -7,6 +7,7 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -279,6 +280,32 @@ def test_cli_startup_policy(tmp_path):
     assert "--spec-policy is for the dense engine" in run("--insecure-local", "--spec-policy", "p.json").stderr
     assert "unknown option --draft" in run("--insecure-local", "--draft", "d.cbin").stderr
     assert "--lookup is for the dense engine" in run("--insecure-local", "--bpts", "--lookup", "-7").stderr
+
+
+def reuse_line(*args: str) -> dict:
+    """FIXES G271 / G337 / G341: the server states the effective reuse rule and warm on one stderr line at startup."""
+    p = subprocess.Popen([str(BIN), "--model-dir", str(MODEL), "--fake-engine", "x", "--insecure-local", "--port",
+                          str(free_port()), *args], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    timer = threading.Timer(15, p.terminate)  # a server that never prints the line ends the read
+    timer.start()
+    try:
+        assert p.stderr is not None
+        for line in p.stderr:
+            if line.startswith("carthage-server: reuse {"):
+                return json.loads(line.split(" ", 2)[2])
+        raise AssertionError("no reuse line")
+    finally:
+        timer.cancel()
+        p.terminate()
+        p.wait(10)
+
+
+def test_reuse_line_states_the_effective_rule():
+    assert reuse_line() == {"reuse": "off", "warm": False, "warm_delay_ms": None}
+    assert reuse_line("--reuse", "512") == {"reuse": "align512", "warm": False, "warm_delay_ms": None}
+    assert reuse_line("--reuse", "64", "--warm") == {"reuse": "align64", "warm": True, "warm_delay_ms": 200}
+    assert reuse_line("--reuse", "64", "--warm", "--warm-delay-ms", "0")["warm_delay_ms"] == 0
+    assert reuse_line("--reuse", "64", "--warm", "--no-warm")["warm"] is False  # the last flag wins
 
 
 @pytest.fixture()

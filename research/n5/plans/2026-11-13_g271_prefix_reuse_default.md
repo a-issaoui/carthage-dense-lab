@@ -127,3 +127,9 @@ Checked against the code before accepting or declining (Codex saw no code). Amen
 - #14 checked: the engines allocate once at load (tools/vram_model_bpts.py; dense post-load admission) and reuse keeps
   rows inside the KV buffer already allocated. The startup line's measured MiB and nvidia-smi's peak per arm are
   recorded to show it.
+
+## Step 1 (capability, no default change), 2026-11-13
+`--no-warm`, the startup reuse line + JSON fields (reuse / warm / warm_delay_ms), the fake's prompt-only cache (G339),
+terminal-path reuse tests (review #5, fake engine). Codex diff review: r1 (results/g271/codex_step1_r1.txt) #1 `warm`
+missing from the startup JSON: fixed. r2 (codex_step1_r2.txt) #1 a refused start reports reuse null: declined, a
+refused server serves nothing, so no rule is in effect and null is the correct value; clean otherwise.

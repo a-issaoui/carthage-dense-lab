@@ -831,6 +831,7 @@ def test_native_server_spec_policy_keeps_greedy_answers(tmp_path):
 
     plain, su, _ = run([])
     assert su["lookup"] is None and su["draft"] is None and su["spec_policy"] is None, su
+    assert su["reuse"] == "off" and su["warm"] is False and su["warm_delay_ms"] is None, su  # N5 G271 / G341
     got, su, _ = run(["--spec-policy", str(policy)])
     assert got == plain
     assert su["decision"] == "serving" and su["lookup"] == [-7, 0] and su["draft_k"] == 3, su
