@@ -19,7 +19,9 @@
 //   results/step5/ec1v1/validated_identity.json, written by tools/ec1v1_validate.py after the exactness suites pass,
 //   holds this executable's sha256, else 512). --warm (X5 H03, needs --reuse): after a single-choice request,
 //   when no request arrives within --warm-delay-ms (default 200), re-prefill its prompt + answer so the next turn
-//   prefills only its new tail (a request arriving during the warm waits for that prefill). --bpts [--bpts-k 3] [--lo-cache-mb 240] [--bpts-slots 1] [--bpts-stream-layers 0]: CBIN is a 7B BPTS artifact (GPU
+//   prefills only its new tail (a request arriving during the warm waits for that prefill); --no-warm turns it off
+//   again (the last flag wins). One stderr line at startup states the effective rule (N5 G271): reuse off / cr1 /
+//   chunk256 / align64 / align512, and the warm's delay or false (a --bpts-slots > 1 handle has no warm). --bpts [--bpts-k 3] [--lo-cache-mb 240] [--bpts-slots 1] [--bpts-stream-layers 0]: CBIN is a 7B BPTS artifact (GPU
 //   high planes + CPU residual, exact self-speculation); greedy and temperature / top_p only; --reuse 64 on it means
 //   class-preserving reuse (X5 CR1), any other value whole 256-row prefill chunks (the AG1-PC rule); --bpts-slots N
 //   (X5 P3): N sequences of --max-len each, concurrent greedy requests decode in shared verification rounds (exact per
@@ -37,7 +39,7 @@
 //   startup summary names the choice and its evidence.
 //   --fake-engine TEXT [--fake-delay-ms N] [--fake-vocab V]: no GPU; the engine streams TEXT's tokens then EOS
 //   (tests/test_serve.py's FakeEngine), for the differential tests; with --reuse it accounts reuse as the dense engine
-//   does (the LCP with the cached prompt + answer, aligned down).
+//   does (the LCP with the cached prompt, aligned down; the answer's ids only after a warm: N5 G339).
 //   POST /v1/messages (the Anthropic Messages API, so Claude Code can use this server: research/n5/results/
 //   claude_backend/design.md) and /v1/messages/count_tokens: the body is mapped onto the model's own chat template
 //   (native/anthropic_map.h), the shared generation core runs it (max_tokens is an upper bound clamped to the context
@@ -331,7 +333,7 @@ struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, 
     std::vector<int32_t> reply;
     int delay_ms = 0;
     int align = 0;  // --reuse (0: off): reused = the LCP of the prompt with the cached ids, aligned down (the dense rule)
-    std::vector<int32_t> cached;  // what the dense engine's KV would hold: the last prompt + its emitted tokens
+    std::vector<int32_t> cached;  // what the dense engine's reuse record holds: the last prompt (a warm: prompt + answer)
     std::pair<int, int> run(const std::vector<int32_t>& ids, int max_new, const std::vector<int32_t>& stops, const Sampling&,
                             unsigned long long, bool plain, int top_lp, const Cb& cb, const std::vector<int32_t>&) override {
         if (align) {
@@ -348,7 +350,6 @@ struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, 
             if (n >= max_new) return {n, 0};
             if (delay_ms) std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
             ++n;
-            if (align) cached.push_back(t);
             std::vector<std::pair<int32_t, float>> top;
             for (int i = 0; i < std::max(0, top_lp); ++i) top.emplace_back(t + i, -(float)(t + i) / 1e6f);
             if (!cb(t, plain ? 0.f : -(float)t / 1e6f, top)) {
@@ -1750,9 +1751,9 @@ std::string header_fnv(const std::string& path, long long* bytes) {
 // device memory before / after load with the engine's measured and predicted allocation, and the decision (with the
 // refusal reason and the stage it happened at: plan / cap / pre-load / post-load)
 struct Startup {
-    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec;
+    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse;
     double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1, tau = -1;
-    int slots = 1, max_len = 0, stream = -1, piece = -1, lookup_k = 0, lookup_ngram = 0, draft_k = 0;
+    int slots = 1, max_len = 0, stream = -1, piece = -1, lookup_k = 0, lookup_ngram = 0, draft_k = 0, warm_ms = -1;
     void print(const char* decision, const std::string& why) const {
         auto num = [](double x) { return x < 0 ? std::string("null") : jnum(std::round(x * 10) / 10); };
         auto str = [](const std::string& s) { return s.empty() ? std::string("null") : jstr(s); };
@@ -1761,7 +1762,7 @@ struct Startup {
                      "\"lo_cache_mb\": %s, \"stream_layers\": %s, \"batch_piece\": %s, \"device_before_load_mib\": %s, "
                      "\"device_after_load_mib\": %s, \"engine_measured_mib\": %s, \"engine_predicted_mib\": %s, "
                      "\"margin_mib\": %s, \"reserve_mib\": %s, \"draft_tau\": %s, \"lookup\": %s, \"draft\": %s, "
-                     "\"draft_k\": %d, \"spec_policy\": %s}\n",
+                     "\"draft_k\": %d, \"spec_policy\": %s, \"reuse\": %s, \"warm\": %s, \"warm_delay_ms\": %s}\n",
                      decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
                      cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
                      stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
@@ -1769,7 +1770,8 @@ struct Startup {
                      num(pred_engine).c_str(), num(margin).c_str(), num(reserve).c_str(),
                      tau < 0 ? "null" : jnum(tau).c_str(),
                      lookup_k ? ("[" + std::to_string(lookup_k) + ", " + std::to_string(lookup_ngram) + "]").c_str() : "null",
-                     str(draft).c_str(), draft_k, str(spec).c_str());
+                     str(draft).c_str(), draft_k, str(spec).c_str(), str(reuse).c_str(), warm_ms < 0 ? "false" : "true",
+                     warm_ms < 0 ? "null" : std::to_string(warm_ms).c_str());
     }
     [[noreturn]] void refuse(const std::string& why) const {
         print("refused", why);
@@ -1970,6 +1972,7 @@ int main(int argc, char** argv) {
         else if (a == "--trusted-proxy") cfg.trusted.push_back(str(i));
         else if (a == "--reuse") reuse = (int)num(i, 0, 512);
         else if (a == "--warm") cfg.warm = true;
+        else if (a == "--no-warm") cfg.warm = false;
         else if (a == "--warm-delay-ms") cfg.warm_delay_ms = (int)num(i, 0, 60000);
         else if (a == "--lookup") lookup_k = (int)num(i, -16, 16);
         else if (a == "--lookup-ngram") lookup_ngram = (int)num(i, 0, 8);
@@ -2279,6 +2282,12 @@ int main(int argc, char** argv) {
             srv->eng = std::move(n);
         }
     }).join();
+    // N5 G271 / G337 / G341: the effective reuse rule (the 7B: CR1 or whole 256-row chunks; the dense and fake engines:
+    // the alignment, 64 only with its validation record) and whether the idle warm runs (a batching handle has none)
+    su.reuse = !reuse ? "off" : bpts ? (reuse == 64 ? "cr1" : "chunk256") : "align" + std::to_string(reuse);
+    su.warm_ms = cfg.warm && srv->eng->concurrent <= 1 ? cfg.warm_delay_ms : -1;
+    std::fprintf(stderr, "carthage-server: reuse {\"reuse\": \"%s\", \"warm\": %s, \"warm_delay_ms\": %s}\n", su.reuse.c_str(),
+                 su.warm_ms < 0 ? "false" : "true", su.warm_ms < 0 ? "null" : std::to_string(su.warm_ms).c_str());
 
     // X5 VRAM admission, after load: every engine allocates its buffers at load (KV for slots x max_len, low-plane
     // cache, PCIe ring, workspaces), so the device memory in use now plus a reserve for what appears only while serving

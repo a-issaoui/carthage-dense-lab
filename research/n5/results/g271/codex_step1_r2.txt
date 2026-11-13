@@ -1,0 +1,3 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/server_main.cpp:2285 — `--reuse 512 --warm` followed by a plan/cap/pre-load refusal exits before these assignments, so the dedicated reuse line is never emitted and the startup JSON reports `reuse: null, warm: false, warm_delay_ms: null` -> add a refusal-path test and populate/print the effective fields before the first possible refusal.

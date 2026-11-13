@@ -927,6 +927,29 @@ def test_t4_an_empty_reply_round_trips(serve):
     assert r2.json()["usage"]["cache_read_input_tokens"] == min(n, len(full) - 1) // 64 * 64
 
 
+def test_t5_without_warm_only_the_prompt_is_reused(serve):
+    """FIXES G339: the fake engine caches the prompt only, as the dense and 7B engines do; the answer's rows are
+    reusable only after a warm. Turn 2 = turn 1 + its ~300-token answer + a user turn: without a warm it reuses at most
+    turn 1's prompt (aligned down), with a warm it reuses past it."""
+    reply = "word " * 300
+    msgs1 = body("bare")["messages"]
+    msgs2 = msgs1 + [{"role": "assistant", "content": [{"type": "text", "text": reply.strip()}]},
+                     {"role": "user", "content": "next"}]
+    got = {}
+    for name, extra in (("cold", ()), ("warm", ("--warm", "--warm-delay-ms", "0"))):
+        url = serve(reply, 16384, "--reuse", "64", *extra)
+        r1 = post(url, dict(body("bare"), stream=False, messages=msgs1))
+        assert r1.status_code == 200, r1.text
+        n1 = prompt_of(r1.json()["usage"])
+        time.sleep(0.5)  # a warm runs once the engine is idle
+        r2 = post(url, dict(body("bare"), stream=False, messages=msgs2))
+        assert r2.status_code == 200, r2.text
+        got[name] = (n1, r2.json()["usage"]["cache_read_input_tokens"])
+    n1, k = got["cold"]
+    assert n1 // 64 * 64 - 64 <= k <= n1 // 64 * 64, got  # the prompt's LCP, aligned down
+    assert got["warm"][1] > n1 + 200, got  # the warmed answer rows
+
+
 def test_t5_an_aborted_run_is_not_reused(serve):
     """Codex r8 #2: a run the client abandons mid-stream leaves no reusable prompt (the dense rule: a callback stop
     invalidates the cache), so the identical request that follows reuses nothing."""
@@ -942,6 +965,24 @@ def test_t5_an_aborted_run_is_not_reused(serve):
     assert status == 200, raw
     check_sequence(ev)
     assert usage_of(ev)["cache_read_input_tokens"] == 0
+
+
+@pytest.mark.parametrize("end,extra,reused", [
+    ("eos", {}, True), ("max_tokens", {"max_tokens": 5}, True),
+    ("stop_sequence", {"stop_sequences": ["word word"]}, False)])
+def test_t5_reuse_after_each_terminal_path(serve, end, extra, reused):
+    """G271 plan review #5: what the next identical request reuses after each way a run ends. A run that reaches EOS
+    or the length limit keeps its prompt; a callback stop (a stop string, as a client cancel above) leaves nothing on
+    the dense rule the fake follows (the 7B keeps its prompt: FIXES G340 decides one rule)."""
+    url = serve("word " * 20, 4096, "--reuse", "64")
+    b = dict(body("bare"), stream=False, **extra)
+    r1 = post(url, b)
+    assert r1.status_code == 200, r1.text
+    assert r1.json()["stop_reason"] == {"eos": "end_turn"}.get(end, end), r1.text
+    r2 = post(url, b)
+    assert r2.status_code == 200 and r2.json()["content"] == r1.json()["content"], r2.text
+    n = prompt_of(r2.json()["usage"])
+    assert r2.json()["usage"]["cache_read_input_tokens"] == ((n - 1) // 64 * 64 if reused else 0)
 
 
 def test_t4_count_tokens(serve):
