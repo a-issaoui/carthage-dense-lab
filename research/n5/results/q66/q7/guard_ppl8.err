@@ -1,0 +1,13 @@
+POWER: tuned=m3-balanced EPP=performance (run: env CARTHAGE_LO_CACHE_MB=0 CARTHAGE_DRAFT_TAU=0.4 OMP_WAIT_POLICY=ACTIVE OMP_NUM_THREADS=10 timeout 600 build/carthage-bpts ppllong /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse)
+BPTS knobs: {"kv": "fp16", "family": "none", "dt1_pg": 0, "max_len": 512, "slots": 1, "lo_mb": 0, "draft_graph": 1, "prebuild_graphs": 0, "graph_limit_mib": 0, "pf_overlap": 1, "v1": 1, "zero_copy": 1, "ger": 1, "stream_layers": 0, "draft_vocab_n": 0}
+BPTS prefill attention: pa1
+ppllong: W 512, scored 256, device used after load 3025.9 MiB
+carthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+[window 0] mean NLL 1.73605, prefill 0.7 s, scoring 5.3 s, device used 3025.9 MiB
+[window 1] mean NLL 2.33664, prefill 0.7 s, scoring 5.4 s, device used 3025.9 MiB
+[window 2] mean NLL 1.67267, prefill 0.7 s, scoring 5.4 s, device used 3025.9 MiB
+[window 3] mean NLL 1.70339, prefill 0.7 s, scoring 5.4 s, device used 3025.9 MiB
+[window 4] mean NLL 1.81541, prefill 0.7 s, scoring 5.4 s, device used 3025.9 MiB
+[window 5] mean NLL 1.95291, prefill 0.7 s, scoring 5.4 s, device used 3025.9 MiB
+[window 6] mean NLL 2.01856, prefill 0.7 s, scoring 5.4 s, device used 3025.9 MiB
+[window 7] mean NLL 2.21483, prefill 0.7 s, scoring 5.4 s, device used 3025.9 MiB

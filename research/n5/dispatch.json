@@ -6657,7 +6657,7 @@
     "qwen3-0.6b": "n/a",
     "qwen2.5-1.5b": "n/a",
     "qwen2.5-3b": "n/a",
-    "qwen2.5-7b-bpts": "not_taken (opt-in until queue 66's gates; then the default flip)"
+    "qwen2.5-7b-bpts": "not_taken (opt-in: queue 66's final GSM8K look failed, -0.98 [-2.23, +0.18], 2026-11-13; pa1 stays the default)"
    },
    "notes": "N5 G274 (research/n5/plans/2026-11-13_g274_fp16_prefill_pa2.md), capability commit: default pa1, nothing served changes. CR1 / warm / batch_join_piece reuse only GEMM-class (> 16-row) chunk rows, exactly the rows PA2 serves, and a PA2 row depends only on its position and the cache (chunk-independent), so the reuse rules hold (tests/test_bpts_prefill_pa2.py). Prediction [calc]: TTFT 3,952: 16.0 -> ~11.7 s, 8,048: 46.4 -> ~28 s, 9,900: 65.5 -> ~37.5 s (the KV8V proxy, G284). Measured at 3,952 (5 interleaved rounds, research/n5/results/g274/ttft_ab): pa1 16.46 s, pa2 11.99 s (x0.728), +2.5% vs the prediction [measured].",
    "domain": "attention",
@@ -6696,7 +6696,7 @@
    ],
    "site": "native/engine_bpts.cu",
    "priority": 1,
-   "engine_predicate": "fp16 cache only (CARTHAGE_BPTS_KV unset / fp16; KV8V: bpts.kv8v.*): tried first under CARTHAGE_BPTS_PREFILL_ATTN unset / pa1 (the default until queue 66), else after bpts.prefill.attention.pa2 refused",
+   "engine_predicate": "fp16 cache only (CARTHAGE_BPTS_KV unset / fp16; KV8V: bpts.kv8v.*): tried first under CARTHAGE_BPTS_PREFILL_ATTN unset / pa1 (the default; queue 66 kept it), else after bpts.prefill.attention.pa2 refused",
    "launcher": "kernels/carthage_attention.cu:393 launch_prefill_attention",
    "launcher_predicate": "M <= 16 || window > 0 -> false; D outside {32,64,96,128,160,192,256} -> false (carthage_attention.cu:485-491)",
    "kernel": "prefill_attention_kernel<4> grid (H, M) (PA1 row tiles, plain cache layout)",
@@ -9708,8 +9708,8 @@
    "why_it_matters": "Track L long context (the L4 RoPE sidecar lets the 7B run to 32k) pays PA1's quadratic per-head cost; on the 1.5B PA1 was 88% of a 16k prefill. One line: try launch_prefill_attention_pa2(..., kv1 = false, contiguous = rows_one_slot_) before PA1 in forward_prefill, behind the 7B's own quality gate (PA2 is reassociation vs PA1; it is chunk-independent, so the CR1 / AG1-PC reuse rules should still hold - verify).",
    "confidence": "certain (path); likely (speed-up magnitude, unmeasured on the 7B)",
    "domain": "control",
-   "status": "open",
-   "status_evidence": "G274 capability in (CARTHAGE_BPTS_PREFILL_ATTN=pa2, opt-in, tests/test_bpts_prefill_pa2.py); open until queue 66's gates flip the default."
+   "status": "decided",
+   "status_evidence": "G274 capability in (CARTHAGE_BPTS_PREFILL_ATTN=pa2, opt-in, tests/test_bpts_prefill_pa2.py). Queue 66 (research/n5/results/q66/README.md, 2026-11-13): TTFT x0.727 / x0.602 / x0.566 at 3,952 / 8,048 / 9,900 [measured], NLL neutral, GSM8K final look -0.98 [-2.23, +0.18] FAIL at the -2.0 margin: pa1 stays the default (FIXES G274, G332, G333)."
   },
   {
    "id": "F2.dense_graphs_cap_8_rows",
