@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "tools"))
 BIN = Path(os.environ.get("CARTHAGE_SERVER_BIN", ROOT / "build/carthage-server"))
+PDEATH = ["setpriv", "--pdeathsig", "TERM"]  # FIXES G344: a killed pytest takes its servers with it
 MODEL = ROOT / "models/hf/Qwen3-0.6B"
 REPLY = "Hello \U0001f600 world! STOP here."
 KEY = "test-key-0123456789abcdef"
@@ -39,7 +40,7 @@ def servers(tmp_path_factory):
     key.write_text(KEY + "\n")
     os.chmod(key, 0o600)
     port = free_port()
-    p = subprocess.Popen([str(BIN), "--model-dir", str(MODEL), "--fake-engine", REPLY, "--max-len", "256",
+    p = subprocess.Popen([*PDEATH, str(BIN), "--model-dir", str(MODEL), "--fake-engine", REPLY, "--max-len", "256",
                           "--api-key-file", str(key), "--port", str(port), "--model-id", "qwen3",
                           "--rate-per-minute", "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     url = f"http://127.0.0.1:{port}"
@@ -284,7 +285,7 @@ def test_cli_startup_policy(tmp_path):
 
 def reuse_line(*args: str) -> dict:
     """FIXES G271 / G337 / G341: the server states the effective reuse rule and warm on one stderr line at startup."""
-    p = subprocess.Popen([str(BIN), "--model-dir", str(MODEL), "--fake-engine", "x", "--insecure-local", "--port",
+    p = subprocess.Popen([*PDEATH, str(BIN), "--model-dir", str(MODEL), "--fake-engine", "x", "--insecure-local", "--port",
                           str(free_port()), *args], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     timer = threading.Timer(15, p.terminate)  # a server that never prints the line ends the read
     timer.start()
@@ -311,7 +312,7 @@ def test_reuse_line_states_the_effective_rule():
 @pytest.fixture()
 def slow_server(tmp_path):
     port = free_port()
-    p = subprocess.Popen([str(BIN), "--model-dir", str(MODEL), "--fake-engine", "word " * 100, "--fake-delay-ms", "20",
+    p = subprocess.Popen([*PDEATH, str(BIN), "--model-dir", str(MODEL), "--fake-engine", "word " * 100, "--fake-delay-ms", "20",
                           "--max-len", "1024", "--insecure-local", "--port", str(port), "--model-id", "qwen3",
                           "--max-queue", "0", "--rate-per-minute", "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     url = f"http://127.0.0.1:{port}"
@@ -407,7 +408,7 @@ def test_round1_key_file_symlink_and_clean_shutdown(tmp_path):
                        capture_output=True, text=True, timeout=30)
     assert r.returncode != 0 and "cannot open" in r.stderr
     port = free_port()
-    p = subprocess.Popen([str(BIN), "--model-dir", str(MODEL), "--fake-engine", "x", "--insecure-local", "--port", str(port)],
+    p = subprocess.Popen([*PDEATH, str(BIN), "--model-dir", str(MODEL), "--fake-engine", "x", "--insecure-local", "--port", str(port)],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     for _ in range(100):
         try:

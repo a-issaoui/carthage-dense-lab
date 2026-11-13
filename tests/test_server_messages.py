@@ -35,6 +35,7 @@ from messages_pending import MessagesPending, pending, require_later, require_se
 ROOT = Path(__file__).resolve().parents[1]
 FIX = ROOT / "tests/fixtures/claude_code"
 SERVER = Path(os.environ.get("CARTHAGE_SERVER_BIN", ROOT / "build/carthage-server"))
+PDEATH = ["setpriv", "--pdeathsig", "TERM"]  # FIXES G344: a killed pytest takes its servers with it
 SEAM_BIN = ROOT / "build/anthropic_map"
 QWEN25 = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"  # the Qwen2.5 tokenizer and template (the 3B / 7B share both)
 QWEN3 = ROOT / "models/hf/Qwen3-0.6B"
@@ -570,7 +571,7 @@ class Servers:
         if k not in self.procs:
             port = free_port()
             log = self.logs / f"server{len(self.procs)}.log"
-            p = subprocess.Popen([str(SERVER), "--model-dir", str(QWEN25), "--fake-engine", reply, "--max-len",
+            p = subprocess.Popen([*PDEATH, str(SERVER), "--model-dir", str(QWEN25), "--fake-engine", reply, "--max-len",
                                   str(max_len), "--api-key-file", str(self.keyfile), "--port", str(port), "--model-id",
                                   MODEL_ID, "--model-alias", ALIAS, "--rate-per-minute", "0", *extra],
                                  stdout=subprocess.DEVNULL, stderr=log.open("w"))
