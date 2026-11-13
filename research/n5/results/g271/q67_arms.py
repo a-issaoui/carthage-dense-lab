@@ -33,8 +33,11 @@ ENGINES = {
             "CARTHAGE_ROPE_TABLE": str(ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.rope10240.bin")}),
     "fake": (["--fake-engine", 'Running.\n<tool_call>\n{"name": "Bash", "arguments": {"command": "ls"}}\n</tool_call>',
               "--fake-delay-ms", "5"], {}),  # the preflight dry run (no GPU)
-    "1.5b": (["--cbin", str(ROOT / "models/cbin/qwen2.5-1.5b-m0.cbin")], {"VRAM_KILL_MB": "3600"}),
-    "3b": (["--cbin", str(ROOT / "models/cbin/qwen2.5-3b-m0.cbin")], {"VRAM_KILL_MB": "3600"}),
+    # FIXES G345: the dense m0 files store RoPE for 4,096 positions; --max-len 10,240 needs the 32,768 sidecar
+    "1.5b": (["--cbin", str(ROOT / "models/cbin/qwen2.5-1.5b-m0.cbin")],
+             {"VRAM_KILL_MB": "3600", "CARTHAGE_ROPE_TABLE": str(ROOT / "models/cbin/qwen2.5-1.5b-m0.rope32768.bin")}),
+    "3b": (["--cbin", str(ROOT / "models/cbin/qwen2.5-3b-m0.cbin")],
+           {"VRAM_KILL_MB": "3600", "CARTHAGE_ROPE_TABLE": str(ROOT / "models/cbin/qwen2.5-3b-m0.rope32768.bin")}),
 }
 ARMS = {"OFF": ["--reuse", "0"], "R": ["--reuse", "64"], "W200": ["--reuse", "64", "--warm", "--warm-delay-ms", "200"],
         "W0": ["--reuse", "64", "--warm", "--warm-delay-ms", "0"]}

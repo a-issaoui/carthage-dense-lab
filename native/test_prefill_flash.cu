@@ -29,9 +29,10 @@ template <class T> static T* dev(const std::vector<T>& h) {
     CK(cudaMemcpy(d, h.data(), h.size() * sizeof(T), cudaMemcpyHostToDevice)); return d;
 }
 
-struct Case { int H, KVH, D, M, p0, T; bool kv1; float softcap; };
+struct Case { int H, KVH, D, M, p0, T; bool kv1; float softcap; float ksd = 0.f; };  // ksd: the keys' sd (0 = 1.5)
 
-static int run(std::mt19937& rng, const Case& c, double* worst_pa2, double* worst_pa1) {
+// rms[0] / rms[1]: this case's RMS error vs fp64 of PA2 / PA1 (N5 G333: the max alone sits on fp16's output rounding)
+static int run(std::mt19937& rng, const Case& c, double* worst_pa2, double* worst_pa1, double* rms) {
     const int NS = 2, slotv = 1, Tmax = c.T, D = c.D, EPL = D / 32;
     const float scale = 1.f / std::sqrt((float)D);
     std::normal_distribution<float> nd(0.f, 1.f);
@@ -39,7 +40,7 @@ static int run(std::mt19937& rng, const Case& c, double* worst_pa2, double* wors
     std::vector<__half> kc((size_t)NS * c.KVH * Tmax * D), vc(kc.size());
     std::vector<float> kl(kc.size()), vl(kc.size());
     for (size_t i = 0; i < kc.size(); ++i) {
-        kl[i] = __half2float(__float2half(nd(rng) * 1.5f));
+        kl[i] = __half2float(__float2half(nd(rng) * (c.ksd > 0 ? c.ksd : 1.5f)));
         vl[i] = __half2float(__float2half(nd(rng)));
     }
     for (size_t r = 0; r < kc.size() / D; ++r)
@@ -73,7 +74,7 @@ static int run(std::mt19937& rng, const Case& c, double* worst_pa2, double* wors
 
     // fp64 reference
     const int G = c.H / c.KVH;
-    double e2 = 0, e1 = 0;
+    double e2 = 0, e1 = 0, q2 = 0, q1 = 0;
     for (int i = 0; i < c.M; ++i)
         for (int h = 0; h < c.H; ++h) {
             const int kvh = h / G;
@@ -97,10 +98,12 @@ static int run(std::mt19937& rng, const Case& c, double* worst_pa2, double* wors
                 const double a2 = std::fabs(__half2float(h2[idx]) - o), a1 = std::fabs(__half2float(h1[idx]) - o);
                 if (!(a2 == a2) || a2 > 4e-3) { if (bad < 3) printf("  PA2 row %d head %d dim %d: %g vs %g\n", i, h, d, __half2float(h2[idx]), o); ++bad; }
                 e2 = std::max(e2, a2); e1 = std::max(e1, a1);
+                q2 += a2 * a2; q1 += a1 * a1;
             }
         }
     *worst_pa2 = std::max(*worst_pa2, e2);
     *worst_pa1 = std::max(*worst_pa1, e1);
+    rms[0] = std::sqrt(q2 / q.size()); rms[1] = std::sqrt(q1 / q.size());
 
     // repeat launch: byte-identical
     std::vector<__half> h3(q.size());
@@ -141,9 +144,20 @@ static const Case kBpts[] = {
     {28, 4, 128, 65, 191, 256, false, 0.f},  // a 65-row chunk ending at Tmax
 };
 
+// N5 G333 (plans/2026-11-13_g333_reassociation_gate.md R1): `oracle` adds long key lengths (the fp16 cap's last tile)
+// and peaked scores (key sd x4: a few keys carry the weight) at the 7B shape and reports PA2's RMS error against
+// PA1's; a ratio above 1.10 on any case fails. Kept out of `bpts` (the sanitizer smoke: 10k keys under memcheck).
+static const Case kOracle[] = {
+    {28, 4, 128, 64, 10176, 10240, false, 0.f},     // the last 64 rows of a 10,240-row cache
+    {28, 4, 128, 64, 4032, 4096, false, 0.f},       // mid length
+    {28, 4, 128, 65, 191, 256, false, 0.f, 6.f},    // peaked, short
+    {28, 4, 128, 64, 10176, 10240, false, 0.f, 6.f},  // peaked, long
+};
+
 int main(int argc, char** argv) {
     std::mt19937 rng(20261025);
-    const bool bpts_only = argc > 1 && !strcmp(argv[1], "bpts");
+    const bool oracle = argc > 1 && !strcmp(argv[1], "oracle");
+    const bool bpts_only = oracle || (argc > 1 && !strcmp(argv[1], "bpts"));
     const Case cases[] = {
         {16, 8, 128, 64, 0, 64, true, 0.f},     // Qwen3-0.6B shape, first chunk
         {16, 8, 128, 77, 150, 240, true, 0.f},  // later chunk, ragged rows, K tile boundary crossings
@@ -159,8 +173,13 @@ int main(int argc, char** argv) {
     double w2 = 0, w1 = 0;
     std::vector<Case> all(kBpts, kBpts + sizeof kBpts / sizeof kBpts[0]);
     if (!bpts_only) all.insert(all.begin(), cases, cases + sizeof cases / sizeof cases[0]);
+    if (oracle) all.insert(all.end(), kOracle, kOracle + sizeof kOracle / sizeof kOracle[0]);
     for (const Case& c : all) {
-        const int b = run(rng, c, &w2, &w1);
+        double rms[2] = {0, 0};
+        int b = run(rng, c, &w2, &w1, rms);
+        if (oracle && !(rms[0] <= 1.10 * rms[1])) { printf("  PA2's RMS error is above 1.10 x PA1's\n"); ++b; }
+        printf("  rms error vs fp64: PA2 %.4g, PA1 %.4g (x%.3f), key sd %g\n", rms[0], rms[1],
+               rms[1] > 0 ? rms[0] / rms[1] : 0.0, c.ksd > 0 ? c.ksd : 1.5f);
         printf("case H %d KVH %d D %d M %d p0 %d %s softcap %g: %s\n", c.H, c.KVH, c.D, c.M, c.p0, c.kv1 ? "kv1" : "plain",
                c.softcap, b ? "FAIL" : "ok");
         bad += b > 0; ++n;
