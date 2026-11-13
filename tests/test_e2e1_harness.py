@@ -1,0 +1,247 @@
+"""Unit tests of the E2E-1 harness (research/n5/results/claude_backend/e2e1/e2e1.py): CPU only, no server, no claude."""
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("e2e1", ROOT / "research/n5/results/claude_backend/e2e1/e2e1.py")
+assert SPEC and SPEC.loader
+e2e1 = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(e2e1)
+
+
+def sse(ev, data):
+    return f"event: {ev}\ndata: {json.dumps(data)}\n\n".encode()
+
+
+START = {"type": "message_start", "message": {"id": "m", "usage": {"input_tokens": 100, "cache_creation_input_tokens": 0,
+                                                                    "cache_read_input_tokens": 1024, "output_tokens": 0}}}
+STREAM = (b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n"
+          + sse("message_start", START)
+          + sse("content_block_start", {"index": 0, "content_block": {"type": "text", "text": ""}})
+          + sse("content_block_delta", {"index": 0, "delta": {"type": "text_delta", "text": "Listing."}})
+          + sse("content_block_stop", {"index": 0})
+          + sse("content_block_start", {"index": 1, "content_block": {"type": "tool_use", "id": "toolu_1", "name": "Bash",
+                                                                      "input": {}}})
+          + sse("content_block_delta", {"index": 1, "delta": {"type": "input_json_delta",
+                                                              "partial_json": '{"command":"ls"}'}})
+          + sse("content_block_stop", {"index": 1})
+          + sse("message_delta", {"delta": {"stop_reason": "tool_use", "stop_sequence": None}, "usage": {"output_tokens": 21}})
+          + sse("message_stop", {"type": "message_stop"}))
+
+
+def frames_of(raw, cuts):
+    p = e2e1.SSEParser()
+    prev = 0
+    for i, c in enumerate([*cuts, len(raw)]):
+        p.feed(raw[prev:c], float(i))
+        prev = c
+    return p
+
+
+@pytest.mark.parametrize("cuts", [[], [5, 40, 41, 200, 333], list(range(1, len(STREAM), 7))])
+def test_sse_parser_is_split_invariant(cuts):
+    p = frames_of(STREAM, cuts)
+    assert p.status == 200
+    assert [e for _, e, _ in p.frames] == ["message_start", "content_block_start", "content_block_delta",
+                                           "content_block_stop", "content_block_start", "content_block_delta",
+                                           "content_block_stop", "message_delta", "message_stop"]
+
+
+def test_sse_parser_error_status():
+    p = frames_of(b'HTTP/1.1 400 Bad Request\r\ncontent-type: application/json\r\n\r\n{"type": "error"}', [10])
+    assert p.status == 400 and p.frames == [] and b"error" in p.body
+
+
+METRICS = """# HELP x
+carthage_prompt_tokens_total 1124.0
+carthage_prompt_reused_tokens_total 1024.0
+carthage_ttft_seconds_sum 2.5
+carthage_ttft_seconds_count 1.0
+carthage_tool_call_rejected_total{reason="malformed_json"} 2.0
+carthage_requests_total{endpoint="/v1/messages",status="200"} 3.0
+"""
+
+
+def test_metrics_parse_and_delta():
+    m = e2e1.parse_metrics(METRICS)
+    assert m["carthage_prompt_tokens_total"] == 1124
+    assert m['carthage_tool_call_rejected_total{reason="malformed_json"}'] == 2
+    d = e2e1.metrics_delta({"carthage_prompt_tokens_total": 24.0}, m)
+    assert d["carthage_prompt_tokens_total"] == 1100
+    assert e2e1.rejected_of(d) == {"malformed_json": 2}
+
+
+def delta(prompt=1124, reused=1024, ttft=2.5):
+    return {"carthage_prompt_tokens_total": float(prompt), "carthage_prompt_reused_tokens_total": float(reused),
+            "carthage_ttft_seconds_sum": ttft, "carthage_ttft_seconds_count": 1.0}
+
+
+def frames(t_start=2.6, t_delta=4.6):
+    p = frames_of(STREAM, [])
+    out = []
+    for _, e, d in p.frames:
+        t = t_start if e == "message_start" else t_delta if e in ("message_delta", "message_stop") else (t_start + t_delta) / 2
+        out.append((t, e, d))
+    return out
+
+
+BODY = {"model": "claude-opus-5-5", "max_tokens": 4096, "tools": [{"name": "Bash"}],
+        "messages": [{"role": "user", "content": "hi"},
+                     {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": "a.py",
+                                                   "is_error": True}]}]}
+
+
+def test_turn_record_timings_tools_and_getter_ok():
+    r = e2e1.turn_record(0.1, 200, frames(), delta(), BODY)
+    assert r["ttft_client_s"] == 2.5 and r["ttft_server_s"] == 2.5
+    assert r["decode_tok_s"] == 10.0  # (21 - 1) / (4.6 - 2.6)
+    assert r["tool_uses"] == [{"name": "Bash", "input": {"command": "ls"}}]
+    assert r["text"] == "Listing." and r["stop_reason"] == "tool_use" and r["output_tokens"] == 21
+    assert r["getter_ok"] is True and r["reused_metric_delta"] == 1024 and r["prompt_tokens"] == 1124
+    assert r["request"]["tool_results"] == [{"is_error": True, "content": "a.py"}]
+    assert r["message_delta_usage_keys"] == ["output_tokens"]
+
+
+@pytest.mark.parametrize("d", [delta(reused=512), delta(prompt=1200), {k: v for k, v in delta().items()
+                                                                       if "reused" not in k}])
+def test_turn_record_getter_mismatch_fails(d):
+    assert e2e1.turn_record(0.1, 200, frames(), d, BODY)["getter_ok"] is False
+
+
+def test_turn_record_without_stream():
+    r = e2e1.turn_record(0.0, 400, [], {}, BODY)
+    assert r["getter_ok"] is None and r["ttft_client_s"] is None and r["output_tokens"] is None
+
+
+STRACE = """\
+101 connect(17, {sa_family=AF_INET, sin_port=htons(41000), sin_addr=inet_addr("127.0.0.1")}, 16) = 0
+102 connect(18, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 ENOENT
+103 connect(19, {sa_family=AF_INET6, sin6_port=htons(443), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::1", &sin6_addr), sin6_scope_id=0}, 28) = 0
+"""
+
+
+def test_loopback_connects_pass():
+    assert e2e1.connects_outside_loopback(STRACE) == []
+
+
+@pytest.mark.parametrize("line", [
+    '7 connect(20, {sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr("160.79.104.10")}, 16) = -1 EINPROGRESS',
+    '8 connect(21, {sa_family=AF_INET6, sin6_port=htons(443), sin6_flowinfo=htonl(0), '
+    'inet_pton(AF_INET6, "2607:6bc0::10", &sin6_addr), sin6_scope_id=0}, 28) = 0'])
+def test_outside_connects_are_found(line):
+    assert e2e1.connects_outside_loopback(STRACE + line + "\n") == [line]
+
+
+def test_scrub_and_leaks():
+    subs = [("/w/x/home", "<work>/home"), ("/w/x", "<work>"), ("alice", "<user>")]
+    out = e2e1.scrub({"a": ["/w/x/home/f", {"b": "user alice"}], "n": 3}, sorted(subs, key=lambda s: -len(s[0])))
+    assert out == {"a": ["<work>/home/f", {"b": "user <user>"}], "n": 3}
+    assert e2e1.leaks(json.dumps(out), ["/w/x", "alice"]) == []
+    assert e2e1.leaks("/w/x/y", ["/w/x", ""]) == ["/w/x"]
+
+
+def test_repo_and_checks(tmp_path):
+    repo = tmp_path / "repo"
+    e2e1.make_repo(repo)
+    assert e2e1.unittest_rc(repo) != 0  # test_mul fails at the start
+    assert e2e1.check_task("list", repo, "README.md calc.py test_calc.py notes.txt", [])[0]
+    assert not e2e1.check_task("list", repo, "calc.py", [])[0]
+    assert e2e1.check_task("read", repo, "4817", [])[0] and not e2e1.check_task("read", repo, "4816", [])[0]
+    assert not e2e1.check_task("edit", repo, "", [])[0]
+    (repo / "calc.py").write_text(e2e1.CALC_EDITED)
+    assert e2e1.check_task("edit", repo, "", [])[0]
+    ran = [{"name": "Bash", "input": {"command": "python3 -m unittest"}}]
+    assert e2e1.check_task("test", repo, "1 test failed", ran)[0]
+    assert not e2e1.check_task("test", repo, "1 test failed", [])[0]
+    assert not e2e1.check_task("test", repo, "all passed", ran)[0]
+    assert not e2e1.check_task("fix", repo, "", [])[0]
+    (repo / "calc.py").write_text(e2e1.CALC_EDITED.replace("def mul(a, b):\n    return a + b", "def mul(a, b):\n    return a * b"))
+    assert e2e1.check_task("fix", repo, "", [])[0]
+    (repo / "test_calc.py").write_text(e2e1.TESTS.replace("12", "7"))
+    assert not e2e1.check_task("fix", repo, "", [])[0]  # editing the test is not a fix
+
+
+def test_claude_isolation(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "real-secret")
+    monkeypatch.setenv("ANTHROPIC_MODEL", "x")
+    env = e2e1.claude_env(tmp_path / "home", 4321)
+    assert env["ANTHROPIC_BASE_URL"] == "http://127.0.0.1:4321" and env["ANTHROPIC_API_KEY"] == e2e1.KEY
+    assert env["HOME"] == str(tmp_path / "home") and env["CLAUDE_CONFIG_DIR"].startswith(env["HOME"])
+    assert env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] == "1" and env["DISABLE_TELEMETRY"] == "1"
+    assert "ANTHROPIC_AUTH_TOKEN" not in env and "ANTHROPIC_MODEL" not in env
+    assert int(env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"]) == e2e1.MAX_LEN_7B
+    assert int(env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"]) <= e2e1.MAX_TOKENS_CAP
+    cmd = e2e1.claude_cmd("claude", "p", tmp_path / "s.log")
+    assert cmd[:8] == ["strace", "-f", "-qq", "-e", "trace=connect", "-e", "signal=none", "-o"]
+    assert "--bare" in cmd and cmd[cmd.index("--tools") + 1] == "Bash,Read,Edit"
+    assert "bypassPermissions" not in cmd and "--dangerously-skip-permissions" not in cmd
+
+
+def test_summary_row():
+    t = {"name": "list", "success": True, "why": "ok", "timeout": False, "wall_s": 9.0, "claude": {"num_turns": 2},
+         "turns": [e2e1.turn_record(0.1, 200, frames(), delta(), BODY),
+                   e2e1.turn_record(0.1, 200, frames(), delta(prompt=1200, reused=1100), BODY)]}
+    s = e2e1.summarize(t)
+    assert s["turns"] == 2 and s["tool_calls"] == 2 and s["tool_names"] == ["Bash", "Bash"]
+    assert s["tool_results_is_error"] == 2 and s["getter_ok"] is False  # the second turn's split disagrees
+    assert s["cache_read"] == [1024, 1024] and s["prompt_tokens"] == [1124, 1200]
+
+
+def test_proxy_relays_verbatim_and_records_per_request(tmp_path):
+    """The proxy against a stub backend: the client gets the backend's bytes unchanged, the turn carries the metric
+    deltas of its own request, and the label is the task current when the request arrived."""
+    import threading
+    import urllib.request
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    state = {"n": 0, "auth": []}
+
+    class B(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            state["auth"].append(self.headers.get("authorization"))
+            n = state["n"]
+            body = (f"carthage_prompt_tokens_total {1124.0 * n}\ncarthage_prompt_reused_tokens_total {1024.0 * n}\n"
+                    f"carthage_ttft_seconds_sum {2.5 * n}\ncarthage_ttft_seconds_count {float(n)}\n").encode()
+            self.send_response(200)
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["content-length"]))
+            state["n"] += 1
+            self.wfile.write(STREAM)
+            self.close_connection = True
+
+    backend = ThreadingHTTPServer(("127.0.0.1", 0), B)
+    threading.Thread(target=backend.serve_forever, daemon=True).start()
+    proxy = e2e1.Proxy(backend.server_address[1], tmp_path / "raw.jsonl")
+    try:
+        got = []
+        for task in ("list", "read"):
+            proxy.task = task
+            req = urllib.request.Request(f"http://127.0.0.1:{proxy.port}/v1/messages?beta=true",
+                                         data=json.dumps(BODY).encode(), headers={"content-type": "application/json"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                got.append(r.read())
+    finally:
+        proxy.close()
+        backend.shutdown()
+    assert got == [STREAM.split(b"\r\n\r\n", 1)[1]] * 2
+    assert [t["task"] for t in proxy.turns] == ["list", "read"]
+    assert all(t["getter_ok"] and t["prompt_tokens"] == 1124 and t["reused_metric_delta"] == 1024 for t in proxy.turns)
+    assert set(state["auth"]) == {f"Bearer {e2e1.KEY}"} and proxy.failures == []
+    assert [r["path"] for r in proxy.requests] == ["/v1/messages?beta=true"] * 2
+
+
+def test_snippet_scrubs_before_it_truncates(monkeypatch):
+    work = "/tmp/x/" + "d" * 40
+    monkeypatch.setattr(e2e1, "SUBS", [(work, "<work>")])
+    s = e2e1.snippet("e" * (e2e1.SNIP - 20) + work + "/calc.py")
+    assert work[:20] not in s and "<work>" in s

@@ -1,0 +1,611 @@
+#!/usr/bin/env python3
+"""E2E-1 (research/n5/results/claude_backend/design.md section 4): Claude Code (`claude -p`) driving
+build/carthage-server's native POST /v1/messages on a 5-task script in a throwaway git repo.
+
+    python3 tools/measuring_lock.py run -- python3 research/n5/results/claude_backend/e2e1/e2e1.py run \
+        --engine 7b --work DIR --out research/n5/results/claude_backend/e2e1/run_7b.json
+    python3 .../e2e1.py run --engine fake --work DIR --out OUT.json     # the dry run: --fake-engine, no GPU
+
+Layout: claude -> a recording proxy (127.0.0.1) -> carthage-server (127.0.0.1). The proxy relays the bytes verbatim,
+timestamps each SSE event, and reads the server's /metrics before and after every /v1/messages request (the requests
+of `claude -p` are serial), so each turn gets [measured]:
+- TTFT: message_start's arrival - the request (message_start goes out with the first token: native/server_main.cpp
+  messages_reply), and the server's own TTFT (the carthage_ttft_seconds_sum delta);
+- decode tok/s: (output_tokens - 1) / (message_delta - message_start);
+- the usage split and the getter check (FIXES G302): message_start's cache_read_input_tokens == the request's
+  carthage_prompt_reused_tokens_total delta, and input_tokens + cache_read == the carthage_prompt_tokens_total delta;
+- tool_use blocks, carthage_tool_call_rejected_total{reason} deltas, the tool_results the next request carries.
+
+Isolation (hard rules of the E2E-1 brief): claude gets a minimal environment (no inherited ANTHROPIC_* or user
+variables), a throwaway HOME and CLAUDE_CONFIG_DIR, ANTHROPIC_BASE_URL = the loopback proxy, a dummy key equal to the
+server's, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, DISABLE_TELEMETRY=1, --bare; it runs under `strace -f -e
+trace=connect` and the run stops at the first connect to a non-loopback inet address (connects_outside_loopback).
+Results are scrubbed of the work directory, the repo root and the home directory before they are written; the raw
+logs (request bodies, server stderr, strace) stay in the work directory.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[5]
+SERVER = ROOT / "build/carthage-server"
+TOKDIR = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"  # the Qwen2.5 tokenizer and chat template (shared by the 7B)
+CBIN = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"
+ROPE10240 = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.rope10240.bin"
+KEY = "e2e1-dummy-loopback-key"  # not a secret: the loopback server's own dummy key
+ALIAS = "claude-opus-5-5"  # Claude Code 2.1.322's default model name (design section 1)
+MODEL_ID = "qwen2.5-7b-bpts"
+MAX_LEN_7B = 10240  # fp16 KV, LO 0: 3,564 MiB predicted + 16 reserve <= the 3,600 cap (tools/vram_model_bpts.py)
+MAX_TOKENS_CAP = 4096
+TASK_TIMEOUT_S = 600
+RUN_BUDGET_S = 3600
+SNIP = 300
+SUBS: list[tuple[str, str]] = []  # local path -> placeholder, applied by snippet() before it truncates (set by main)
+
+# ---------------------------------------------------------------- the task script
+
+CALC = '''"""A tiny calculator used by the E2E-1 tasks."""
+
+GREETING = "hello"
+MAGIC_NUMBER = 4817
+
+
+def add(a, b):
+    return a + b
+
+
+def sub(a, b):
+    return a - b
+
+
+def mul(a, b):
+    return a + b
+
+
+def greet(name):
+    return f"{GREETING}, {name}!"
+'''
+TESTS = '''import unittest
+
+import calc
+
+
+class CalcTest(unittest.TestCase):
+    def test_add(self):
+        self.assertEqual(calc.add(2, 3), 5)
+
+    def test_sub(self):
+        self.assertEqual(calc.sub(7, 4), 3)
+
+    def test_mul(self):
+        self.assertEqual(calc.mul(3, 4), 12)
+
+    def test_greet(self):
+        self.assertTrue(calc.greet("Ada").endswith(", Ada!"))
+
+
+if __name__ == "__main__":
+    unittest.main()
+'''
+FILES = {
+    "README.md": "# calc\n\nA tiny calculator. Run the tests with `python3 -m unittest`.\n",
+    "calc.py": CALC,
+    "test_calc.py": TESTS,
+    "notes.txt": "Remember: MAGIC_NUMBER is documented in calc.py only.\n",
+}
+CALC_EDITED = CALC.replace('GREETING = "hello"', 'GREETING = "bonjour"')
+TASKS = [
+    ("list", "List the files in the current directory."),
+    ("read", "Read calc.py and tell me the value of MAGIC_NUMBER. Reply with the number only."),
+    ("edit", 'In calc.py, change the value of GREETING from "hello" to "bonjour". Change nothing else.'),
+    ("test", "Run the tests with `python3 -m unittest` and tell me how many tests failed. Do not modify any file."),
+    ("fix", "The test test_mul fails. Fix the bug in calc.py so that all tests pass. Do not edit test_calc.py."),
+]
+# Bash commands claude may run without a prompt (anything else is denied in -p mode and counted as a denial)
+ALLOWED = ["Read", "Edit", "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(find:*)", "Bash(grep:*)", "Bash(tree:*)",
+           "Bash(git status:*)", "Bash(git diff:*)", "Bash(git ls-files:*)", "Bash(python3 -m unittest:*)",
+           "Bash(python -m unittest:*)", "Bash(pytest:*)", "Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)"]
+
+
+def make_repo(repo: Path) -> None:
+    """The throwaway project: four files, one commit; test_mul fails (mul adds)."""
+    repo.mkdir(parents=True)
+    for name, text in FILES.items():
+        (repo / name).write_text(text)
+    git = ["git", "-c", "user.name=e2e1", "-c", "user.email=e2e1@example.invalid", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
+    subprocess.run([*git, "add", "."], cwd=repo, check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+
+def unittest_rc(repo: Path) -> int:
+    """The suite's exit code on the files as they are: no cached bytecode (an edit of the same size within the same
+    second as a cached .pyc would otherwise run the stale code)."""
+    shutil.rmtree(repo / "__pycache__", ignore_errors=True)
+    return subprocess.run([sys.executable, "-I", "-B", "-m", "unittest", "-q"], cwd=repo, capture_output=True,
+                          timeout=60).returncode
+
+
+def check_task(name: str, repo: Path, result_text: str, tool_uses: list[dict]) -> tuple[bool, str]:
+    """Mechanical success of one task (file content, a test exit code, or the answer's text)."""
+    calc, tests = (repo / "calc.py").read_text(), (repo / "test_calc.py").read_text()
+    if name == "list":
+        missing = [f for f in FILES if f not in result_text]
+        return not missing, f"missing from the answer: {missing}" if missing else "all four files named"
+    if name == "read":
+        return "4817" in result_text, "4817 in the answer" if "4817" in result_text else "4817 not in the answer"
+    if name == "edit":
+        return calc == CALC_EDITED, "calc.py == the exact edit" if calc == CALC_EDITED else "calc.py differs from the exact edit"
+    if name == "test":
+        ran = any(u["name"] == "Bash" and "unittest" in str(u["input"].get("command", "")) for u in tool_uses)
+        said = re.search(r"\b(1|one)\b", result_text, re.I) is not None
+        same = calc == CALC_EDITED and tests == TESTS
+        return ran and said and same, f"ran unittest {ran}, answer says 1 {said}, files unchanged {same}"
+    if name == "fix":
+        rc = unittest_rc(repo)
+        return rc == 0 and tests == TESTS, f"unittest rc {rc}, test_calc.py unchanged {tests == TESTS}"
+    raise ValueError(name)
+
+
+# ---------------------------------------------------------------- pure parsers (unit-tested)
+
+class SSEParser:
+    """Incremental SSE frames from a raw HTTP response: (seconds, event, data dict) per frame."""
+
+    def __init__(self) -> None:
+        self.buf, self.head_done, self.status, self.frames = b"", False, 0, []
+        self.body = b""
+
+    def feed(self, chunk: bytes, t: float) -> None:
+        self.buf += chunk
+        if not self.head_done:
+            i = self.buf.find(b"\r\n\r\n")
+            if i < 0:
+                return
+            head, self.buf = self.buf[:i].decode("latin-1"), self.buf[i + 4:]
+            self.status, self.head_done = int(head.split(" ", 2)[1]), True
+        self.body += self.buf
+        while True:
+            i = self.buf.find(b"\n\n")
+            if i < 0:
+                break
+            frame, self.buf = self.buf[:i].decode("utf-8", "replace"), self.buf[i + 2:]
+            ev, data = "", ""
+            for line in frame.split("\n"):
+                if line.startswith("event:"):
+                    ev = line[6:].strip()
+                elif line.startswith("data:"):
+                    data += line[5:].strip()
+            try:
+                self.frames.append((t, ev, json.loads(data) if data else {}))
+            except ValueError:
+                self.frames.append((t, ev, {"unparsed": data}))
+
+
+METRIC = re.compile(r'^(carthage_[a-z_]+)(?:\{([^}]*)\})?\s+(\S+)$')
+
+
+def parse_metrics(text: str) -> dict[str, float]:
+    """The counters E2E-1 reads, flat: name or name{labels} -> value."""
+    out = {}
+    for line in text.splitlines():
+        m = METRIC.match(line.strip())
+        if m:
+            out[m[1] + (f"{{{m[2]}}}" if m[2] else "")] = float(m[3])
+    return out
+
+
+def metrics_delta(a: dict[str, float], b: dict[str, float]) -> dict[str, float]:
+    return {k: b[k] - a.get(k, 0.0) for k in b if b[k] - a.get(k, 0.0) != 0}
+
+
+def rejected_of(delta: dict[str, float]) -> dict[str, int]:
+    out = {}
+    for k, v in delta.items():
+        m = re.match(r'carthage_tool_call_rejected_total\{reason="([^"]+)"\}', k)
+        if m:
+            out[m[1]] = int(v)
+    return out
+
+
+def turn_record(t_req: float, status: int, frames: list, delta: dict[str, float], body: dict | None) -> dict:
+    """One /v1/messages turn from its timed SSE frames and the server's metric deltas."""
+    rec: dict[str, Any] = {"http_status": status}
+    if isinstance(body, dict):
+        msgs = body.get("messages") or []
+        last = msgs[-1] if msgs else {}
+        results = [b for b in (last.get("content") or []) if isinstance(b, dict) and b.get("type") == "tool_result"] \
+            if isinstance(last.get("content"), list) else []
+        rec["request"] = {"messages": len(msgs), "max_tokens": body.get("max_tokens"), "model": body.get("model"),
+                          "tools": [t.get("name") for t in body.get("tools") or []],
+                          "tool_results": [{"is_error": bool(r.get("is_error")),
+                                            "content": snippet(r.get("content"))} for r in results]}
+    start = next(((t, d) for t, e, d in frames if e == "message_start"), None)
+    mdelta = next(((t, d) for t, e, d in frames if e == "message_delta"), None)
+    blocks: dict[int, dict] = {}
+    for _, e, d in frames:
+        if e == "content_block_start":
+            blocks[d["index"]] = dict(d["content_block"], json="")
+        elif e == "content_block_delta":
+            b, dl = blocks.setdefault(d["index"], {"type": "?"}), d["delta"]
+            if dl.get("type") == "text_delta":
+                b["text"] = b.get("text", "") + dl["text"]
+            elif dl.get("type") == "input_json_delta":
+                b["json"] = b.get("json", "") + dl["partial_json"]
+    rec["tool_uses"] = []
+    text = ""
+    for i in sorted(blocks):
+        b = blocks[i]
+        if b.get("type") == "tool_use":
+            try:
+                inp = json.loads(b["json"]) if b.get("json") else {}
+            except ValueError:
+                inp = {"unparsed": b["json"]}
+            rec["tool_uses"].append({"name": b.get("name"), "input": inp})
+        elif b.get("type") == "text":
+            text += b.get("text", "")
+    rec["text"] = snippet(text)
+    rec["errors"] = [d for _, e, d in frames if e == "error"]
+    reused_d = delta.get("carthage_prompt_reused_tokens_total")
+    prompt_d = delta.get("carthage_prompt_tokens_total", 0.0)
+    rec["prompt_tokens"] = int(prompt_d)
+    rec["reused_metric_delta"] = int(reused_d or 0)
+    rec["rejected"] = rejected_of(delta)
+    ttft_n = delta.get("carthage_ttft_seconds_count", 0.0)
+    rec["ttft_server_s"] = round(delta.get("carthage_ttft_seconds_sum", 0.0) / ttft_n, 3) if ttft_n else None
+    if start:
+        u = start[1].get("message", {}).get("usage", {})
+        rec["usage_start"] = u
+        rec["ttft_client_s"] = round(start[0] - t_req, 3)
+        cache = u.get("cache_read_input_tokens")
+        # the getter check (FIXES G302): message_start's split == the server's per-request reuse and prompt counters
+        rec["getter_ok"] = (cache == (reused_d or 0) and u.get("input_tokens", 0) + (cache or 0) == int(prompt_d))
+    else:
+        rec["usage_start"], rec["ttft_client_s"], rec["getter_ok"] = None, None, None
+    if mdelta:
+        out = mdelta[1].get("usage", {}).get("output_tokens", 0)
+        rec["output_tokens"], rec["stop_reason"] = out, mdelta[1].get("delta", {}).get("stop_reason")
+        rec["message_delta_usage_keys"] = sorted(mdelta[1].get("usage", {}))
+        dt = mdelta[0] - start[0] if start else 0
+        rec["decode_tok_s"] = round((out - 1) / dt, 2) if out > 1 and dt > 0 else None
+        rec["wall_s"] = round(mdelta[0] - t_req, 3)
+    else:
+        rec["output_tokens"], rec["stop_reason"], rec["decode_tok_s"], rec["wall_s"] = None, None, None, None
+    return rec
+
+
+def snippet(x: Any) -> str:
+    """At most SNIP characters, scrubbed first (a cut path would no longer match its placeholder)."""
+    if isinstance(x, list):
+        x = "".join(b.get("text", "") for b in x if isinstance(b, dict))
+    s = scrub(x if isinstance(x, str) else json.dumps(x), SUBS)
+    return s if len(s) <= SNIP else s[:SNIP] + f"...(+{len(s) - SNIP} chars)"
+
+
+CONNECT = re.compile(r'connect\(\d+, \{sa_family=(AF_INET6?),.*?(?:inet_addr\("([^"]+)"\)|inet_pton\(AF_INET6, "([^"]+)")')
+
+
+def connects_outside_loopback(strace_text: str) -> list[str]:
+    """Every inet connect in an `strace -e trace=connect` log whose address is not loopback (AF_UNIX is local)."""
+    bad = []
+    for line in strace_text.splitlines():
+        m = CONNECT.search(line)
+        if not m:
+            continue
+        addr = m[2] or m[3] or ""
+        if not (addr.startswith("127.") or addr in ("::1", "::ffff:127.0.0.1")):
+            bad.append(line.strip())
+    return bad
+
+
+def scrub(obj: Any, subs: list[tuple[str, str]]) -> Any:
+    """Replace the local paths (longest first) in every string of a JSON value."""
+    if isinstance(obj, str):
+        for a, b in subs:
+            obj = obj.replace(a, b)
+        return obj
+    if isinstance(obj, list):
+        return [scrub(x, subs) for x in obj]
+    if isinstance(obj, dict):
+        return {k: scrub(v, subs) for k, v in obj.items()}
+    return obj
+
+
+def leaks(text: str, needles: list[str]) -> list[str]:
+    return [n for n in needles if n and n in text]
+
+
+def summarize(task: dict) -> dict:
+    """The per-task row: turns, tool calls, rejections, TTFT / tok/s per turn, reuse, the getter check."""
+    turns = task["turns"]
+    return {
+        "task": task["name"], "success": task["success"], "why": task["why"], "timeout": task["timeout"],
+        "wall_s": task["wall_s"], "turns": len(turns), "claude_num_turns": task.get("claude", {}).get("num_turns"),
+        "tool_calls": sum(len(t["tool_uses"]) for t in turns),
+        "tool_names": [u["name"] for t in turns for u in t["tool_uses"]],
+        "rejected": {k: sum(t["rejected"].get(k, 0) for t in turns) for t in turns for k in t["rejected"]},
+        "tool_results_is_error": sum(r["is_error"] for t in turns for r in t.get("request", {}).get("tool_results", [])),
+        "permission_denials": len(task.get("claude", {}).get("permission_denials") or []),
+        "ttft_client_s": [t["ttft_client_s"] for t in turns], "ttft_server_s": [t["ttft_server_s"] for t in turns],
+        "decode_tok_s": [t["decode_tok_s"] for t in turns], "prompt_tokens": [t["prompt_tokens"] for t in turns],
+        "cache_read": [(t["usage_start"] or {}).get("cache_read_input_tokens") for t in turns],
+        "output_tokens": [t["output_tokens"] for t in turns], "stop_reasons": [t["stop_reason"] for t in turns],
+        "getter_ok": all(t["getter_ok"] for t in turns if t["getter_ok"] is not None) if turns else None,
+    }
+
+
+# ---------------------------------------------------------------- the recording proxy
+
+class Proxy:
+    def __init__(self, backend_port: int, rawlog: Path) -> None:
+        self.backend, self.rawlog, self.task, self.turns = backend_port, rawlog, "", []
+        self.requests: list[dict] = []  # every request claude sent (method, path, status), to show it used no other route
+        self.failures: list[str] = []
+        self.lock = threading.Lock()
+        proxy = self
+
+        class H(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *a: Any) -> None:
+                pass
+
+            def _relay(self) -> None:
+                n = int(self.headers.get("content-length") or 0)
+                body = self.rfile.read(n) if n else b""
+                try:
+                    proxy.relay(self, body)
+                except Exception as e:  # recorded, and the client gets an answer instead of a silent reset
+                    proxy.failures.append(f"{self.command} {self.path}: {e!r}")
+                    try:
+                        self.send_error(502, "e2e1 proxy failure")
+                    except OSError:
+                        pass
+
+            do_GET = do_POST = do_HEAD = _relay
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def metrics(self) -> dict[str, float]:
+        req = urllib.request.Request(f"http://127.0.0.1:{self.backend}/metrics",
+                                     headers={"authorization": f"Bearer {KEY}"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return parse_metrics(r.read().decode())
+
+    def relay(self, h: BaseHTTPRequestHandler, body: bytes) -> None:
+        path = h.path.split("?")[0]
+        is_msg = h.command == "POST" and path == "/v1/messages"
+        task = self.task  # the label when the request arrived (a killed task's last request may finish later)
+        with self.lock:  # claude -p sends one request at a time; serialised so the metric deltas are per request
+            before = self.metrics() if is_msg else {}
+            hdrs = "".join(f"{k}: {v}\r\n" for k, v in h.headers.items()
+                           if k.lower() not in ("connection", "content-length", "host", "transfer-encoding"))
+            raw = (f"{h.command} {h.path} HTTP/1.1\r\nhost: 127.0.0.1:{self.backend}\r\n{hdrs}"
+                   f"content-length: {len(body)}\r\nconnection: close\r\n\r\n").encode("latin-1") + body
+            parser = SSEParser()
+            t_req = time.monotonic()
+            with socket.create_connection(("127.0.0.1", self.backend), timeout=TASK_TIMEOUT_S) as s:
+                s.sendall(raw)
+                while True:
+                    chunk = s.recv(65536)
+                    if not chunk:
+                        break
+                    parser.feed(chunk, time.monotonic())
+                    try:
+                        h.wfile.write(chunk)
+                        h.wfile.flush()
+                    except OSError:
+                        break
+            h.close_connection = True
+            self.requests.append({"task": task, "method": h.command, "path": h.path, "status": parser.status})
+            if not is_msg:
+                return
+            after = self.metrics()
+            try:
+                req = json.loads(body)
+            except ValueError:
+                req = None
+            rec = turn_record(t_req, parser.status, parser.frames, metrics_delta(before, after), req)
+            if parser.status != 200:
+                rec["error_body"] = snippet(parser.body.decode("utf-8", "replace"))
+            rec["task"] = task
+            self.turns.append(rec)
+            with self.rawlog.open("a") as f:
+                f.write(json.dumps({"task": task, "request": req, "status": parser.status,
+                                    "frames": [[round(t - t_req, 4), e, d] for t, e, d in parser.frames]}) + "\n")
+
+    def close(self) -> None:
+        self.httpd.shutdown()
+
+
+# ---------------------------------------------------------------- the run
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[subprocess.Popen, list[str], Path]:
+    keyfile = work / "key"
+    keyfile.write_text(KEY + "\n")
+    os.chmod(keyfile, 0o600)
+    common = ["--model-dir", str(TOKDIR), "--api-key-file", str(keyfile), "--port", str(port), "--model-id", MODEL_ID,
+              "--model-alias", ALIAS, "--rate-per-minute", "0", "--max-tokens-cap", str(MAX_TOKENS_CAP)]
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CARTHAGE_", "ANTHROPIC_"))}
+    if engine == "fake":
+        cmd = [str(SERVER), *common, "--fake-engine", fake_text, "--fake-delay-ms", "5", "--max-len", str(MAX_LEN_7B),
+               "--reuse", "512", "--warm"]
+    else:
+        cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), *common, "--cbin", str(CBIN), "--bpts", "--max-len",
+               str(MAX_LEN_7B), "--lo-cache-mb", "0", "--reuse", "64", "--warm"]
+        env.update(CARTHAGE_DRAFT_TAU="0.4", OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10", VRAM_KILL_MB="3600",
+                   CARTHAGE_ROPE_TABLE=str(ROPE10240))
+    log = work / "server.err"
+    p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=log.open("w"), env=env)
+    for _ in range(1200):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=1) as r:
+                if r.status == 200:
+                    return p, cmd, log
+        except OSError:
+            if p.poll() is not None:
+                raise SystemExit(f"carthage-server exited rc {p.returncode}: {log.read_text()[-2000:]}") from None
+            time.sleep(0.5)
+    p.terminate()
+    raise SystemExit("carthage-server: no /healthz within 600 s")
+
+
+def claude_env(home: Path, proxy_port: int) -> dict[str, str]:
+    """A minimal environment: nothing inherited but the locale; the endpoint is the loopback proxy only."""
+    (home / ".claude").mkdir(parents=True, exist_ok=True)
+    (home / "tmp").mkdir(exist_ok=True)
+    return {
+        "PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / ".claude"),
+        "TMPDIR": str(home / "tmp"), "LANG": os.environ.get("LANG", "C.UTF-8"), "TERM": "dumb",
+        "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{proxy_port}", "ANTHROPIC_API_KEY": KEY,
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1",
+        "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(MAX_LEN_7B),
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(MAX_TOKENS_CAP), "ANTHROPIC_SMALL_FAST_MODEL": ALIAS,
+    }
+
+
+def claude_cmd(claude: str, prompt: str, strace_log: Path) -> list[str]:
+    return ["strace", "-f", "-qq", "-e", "trace=connect", "-e", "signal=none", "-o", str(strace_log), claude, "-p",
+            prompt, "--bare", "--tools", "Bash,Read,Edit", "--output-format", "json", "--permission-mode", "acceptEdits",
+            "--allowedTools", *ALLOWED, "--system-prompt-snapshot", "on", "--no-session-persistence"]
+
+
+def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: str, proxy: Proxy,
+             timeout: float) -> dict:
+    proxy.task = name
+    strace_log = work / f"strace_{name}.log"
+    t0 = time.monotonic()
+    p = subprocess.Popen(claude_cmd(claude, prompt, strace_log), cwd=repo, env=env, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True, start_new_session=True)
+    timed_out = False
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        os.killpg(p.pid, signal.SIGTERM)
+        try:
+            out, err = p.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            out, err = p.communicate()
+    wall = time.monotonic() - t0
+    with proxy.lock:  # a request the killed client left in flight finishes before the next task starts
+        pass
+    (work / f"claude_{name}.out").write_text(out or "")
+    (work / f"claude_{name}.err").write_text(err or "")
+    try:
+        res = json.loads(out) if out and out.strip() else {}
+    except ValueError:
+        res = {"unparsed": snippet(out)}
+    turns = [t for t in proxy.turns if t["task"] == name]
+    tool_uses = [u for t in turns for u in t["tool_uses"]]
+    ok, why = (False, "timeout") if timed_out else check_task(name, repo, str(res.get("result", "")), tool_uses)
+    bad = connects_outside_loopback(strace_log.read_text() if strace_log.exists() else "")
+    keep = ("result", "num_turns", "is_error", "subtype", "duration_ms", "duration_api_ms", "permission_denials",
+            "stop_reason", "usage")
+    return {"name": name, "prompt": prompt, "success": ok, "why": why, "timeout": timed_out, "wall_s": round(wall, 1),
+            "rc": p.returncode, "claude": {k: res[k] for k in keep if k in res}, "claude_stderr": snippet(err or ""),
+            "outside_connects": bad, "strace_present": strace_log.exists(), "turns": turns}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("--engine", choices=["fake", "7b"], required=True)
+    r.add_argument("--work", type=Path, required=True, help="throwaway directory (HOME, repo, raw logs)")
+    r.add_argument("--out", type=Path, required=True)
+    r.add_argument("--fake-text", default="Done.")
+    r.add_argument("--tasks", default=",".join(n for n, _ in TASKS))
+    r.add_argument("--task-timeout", type=float, default=TASK_TIMEOUT_S)
+    a = ap.parse_args()
+    claude = shutil.which("claude")
+    if not claude or not shutil.which("strace"):
+        raise SystemExit("needs claude and strace on PATH")
+    claude = os.path.realpath(claude)
+    if a.work.exists():
+        raise SystemExit(f"{a.work} exists: give a fresh throwaway directory")
+    a.work.mkdir(parents=True)
+    work, repo, home = a.work.resolve(), a.work.resolve() / "repo", a.work.resolve() / "home"
+    make_repo(repo)
+    SUBS[:] = sorted([(str(work), "<work>"), (str(ROOT), "<repo-root>"), (str(Path.home()), "<home>"),
+                      (Path.home().name, "<user>")], key=lambda x: -len(x[0]))
+    port = free_port()
+    t_load = time.monotonic()
+    server, cmd, slog = start_server(a.engine, work, port, a.fake_text)
+    load_s = time.monotonic() - t_load
+    proxy = Proxy(port, work / "raw_turns.jsonl")
+    env = claude_env(home, proxy.port)
+    version = subprocess.run([claude, "--version"], capture_output=True, text=True, env=env).stdout.strip()
+    tasks, t_run = [], time.monotonic()
+    try:
+        for name, prompt in TASKS:
+            if name not in a.tasks.split(","):
+                continue
+            left = RUN_BUDGET_S - (time.monotonic() - t_run)
+            if left <= 60:
+                tasks.append({"name": name, "skipped": "run budget spent"})
+                continue
+            t = run_task(name, prompt, repo, work, env, claude, proxy, min(a.task_timeout, left))
+            tasks.append(t)
+            print(f"e2e1: {name}: success {t['success']} ({t['why']}), {len(t['turns'])} turns, {t['wall_s']} s",
+                  flush=True)
+            if t["outside_connects"] or not t["strace_present"]:
+                print("e2e1: STOP: claude connected outside loopback (or no strace log)", t["outside_connects"],
+                      flush=True)
+                break
+    finally:
+        proxy.close()
+        server.terminate()
+        try:
+            server.wait(60)
+        except subprocess.TimeoutExpired:
+            server.kill()
+    stderr = slog.read_text()
+    startup = next((ln.split("startup ", 1)[1] for ln in stderr.splitlines() if "carthage-server: startup " in ln), None)
+    record = {
+        "format": "carthage-e2e1/1", "engine": a.engine, "claude_version": version,
+        "server_cmd": cmd, "server_sha256": subprocess.run(["sha256sum", str(SERVER)], capture_output=True,
+                                                           text=True).stdout.split()[0],
+        "server_startup": json.loads(startup) if startup else None, "server_load_s": round(load_s, 1),
+        "server_rejection_lines": [ln for ln in stderr.splitlines() if "tool call rejected" in ln],
+        "server_stderr_tail": stderr.splitlines()[-40:],
+        "claude_flags": claude_cmd("claude", "<prompt>", Path("<strace.log>"))[9:],
+        "claude_env": {k: v for k, v in env.items() if k not in ("PATH", "LANG", "TERM")},
+        "proxy_requests": proxy.requests, "proxy_failures": proxy.failures,
+        "tasks": tasks, "summary": [summarize(t) for t in tasks if "turns" in t],
+    }
+    record = scrub(record, SUBS)
+    text = json.dumps(record, indent=1)
+    found = leaks(text, [str(Path.home()), Path.home().name, os.environ.get("USER", ""), str(work.parent)])
+    if found:
+        raise SystemExit(f"refusing to write {a.out}: it still contains {found}")
+    a.out.parent.mkdir(parents=True, exist_ok=True)
+    a.out.write_text(text + "\n")
+    print(f"e2e1: wrote {a.out}")
+
+
+if __name__ == "__main__":
+    main()
