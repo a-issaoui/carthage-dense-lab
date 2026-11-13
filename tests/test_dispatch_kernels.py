@@ -2,7 +2,8 @@
 each shipped model under nsys through a prefill that the PA2 tiler handles (512-row chunks), one-row decode past
 position 1,024 (the long-row graph class), lookup-speculative and sampled decoding (the 7B: K = 0 and K = 3), and assert which attention kernels actually launch, including the ones that
 must NOT (the slow fallbacks). The case that motivated it: Qwen2.5-1.5B (G = 6) prefilled with PA1 because PA2 required
-64 % G == 0. The 7B row records the current dispatch (PA1 prefill: research/n5 finding F1); change it with the engine.
+64 % G == 0. The 7B row records the current dispatch (PA1 prefill by default: research/n5 finding F1; PA2 under
+CARTHAGE_BPTS_PREFILL_ATTN=pa2, G274); change it with the engine.
 Runtime coverage, 100%: every kernel that launches must be named by a table entry, and every kind of memory operation
 nsys records (H2D / D2H / D2D copies, memsets) must have a transfer entry. Needs the GPU and nsys; run under
 tools/measuring_lock.py run --."""
@@ -59,6 +60,9 @@ CASES = {
                    ["prefill_attention_kv1_kernel", "decode_attention_kv8_kernel", "decode_attention_as1_quant_kernel"]),
     "qwen2.5-7b-bpts": ("qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin", "bpts", 1100, ["prefill_attention_kernel"],
                         ["prefill_flash_kernel"]),
+    # G274: CARTHAGE_BPTS_PREFILL_ATTN=pa2 (opt-in until queue 66): every > 16-row chunk on PA2, none on PA1
+    "qwen2.5-7b-bpts-pa2": ("qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin", "bpts", 1100, ["prefill_flash_kernel"],
+                            ["prefill_attention_kernel"]),
     # the rollback flag: CARTHAGE_DT1F=0 restores the previous chain
     "qwen2.5-1.5b-dt1f0": ("qwen2.5-1.5b-m0.cbin", "dense", 2100, *R1_FP16),
     # G196: the 0.6B's 16 / 8 shape on the FP16 cache (no table row before) now resolves auto on
@@ -68,7 +72,8 @@ CASES = {
                      ["decode_tiled_quant_kernel", "decode_attention_as1_quant_kernel"]),
 }
 ENV = {"qwen2.5-1.5b-dt1f0": {"CARTHAGE_DT1F": "0"},  # the environment of the non-default cases
-       "qwen3-0.6b-fp16": {"CARTHAGE_KV8V": "0"}}
+       "qwen3-0.6b-fp16": {"CARTHAGE_KV8V": "0"},
+       "qwen2.5-7b-bpts-pa2": {"CARTHAGE_BPTS_PREFILL_ATTN": "pa2"}}
 
 
 TABLE = json.loads((ROOT / "research/n5/dispatch.json").read_text())

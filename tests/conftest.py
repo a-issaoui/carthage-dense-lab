@@ -46,7 +46,7 @@ def _free_gpu_memory():
     yield
     gc.collect()
     torch = _torch()
-    if torch is not None and torch.cuda.is_available():
+    if torch is not None and torch.cuda.is_initialized():  # never initialises CUDA itself (G313)
         torch.cuda.empty_cache()
 
 
@@ -68,7 +68,7 @@ def make_engine():
     built.clear()
     gc.collect()
     torch = _torch()
-    if torch is not None and torch.cuda.is_available():
+    if torch is not None and torch.cuda.is_initialized():  # never initialises CUDA itself (G313)
         torch.cuda.empty_cache()
 
 

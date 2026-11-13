@@ -188,6 +188,7 @@ class BptsEngine {
     bool kv8v_ = false;
     char family_ = 0;
     bool family_auto_ = false;  // CARTHAGE_BPTS_ATTN auto / unset: resolved after the probe (FIXES G285)
+    bool pa2_prefill_ = false;  // fp16: CARTHAGE_BPTS_PREFILL_ATTN=pa2, > 16-row prefill chunks on PA2 (FIXES G274)
     Dt1Parts dt1p_{1, 1, 1024};  // family A: the shared DT1 part rule (native/dt1_parts.h)
     float* dt1scr_ = nullptr;    // family A: DT1R_MAX_ROWS x dt1_scratch_floats(NH, PG) floats, LAST in init
     int* dt1cnt_ = nullptr;      // family A: DT1R_MAX_ROWS x KVH self-resetting tickets

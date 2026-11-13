@@ -5146,7 +5146,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "spec = greedy && d.draft && d.draft_k > 0 (capi_dense.cpp:408); per pass K = min(draft_k, max_new - emitted - 1, max_len - L - 1) and K > 0 (capi_dense.cpp:496-497); draft_k in 0..8 (capi_dense.cpp:215); with lookup on as well (N5 G157c) a pass drafts with the draft model only when lookup found no draft (capi_dense.cpp:446-494 runs first)",
-   "launcher": "native/capi_dense.cpp:217 cdense_set_draft",
+   "launcher": "native/capi_dense.cpp:225 cdense_set_draft",
    "launcher_predicate": "throws: k outside 0..8, draft vocab != target vocab, no draft loaded (capi_dense.cpp:215-222)",
    "kernel": "draft Engine(draft_path, 1 slot, target max_len, max_rows 512) decode_greedy K times (graph S = 1) -> target verify_greedy(K + 1 rows)",
    "knob": {
@@ -5235,7 +5235,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "d.dpr: dk = LCP(dprev, prompt) -> rollback(dk) else reset; prefill prompt[dk:] (capi_dense.cpp:420-430)",
-   "launcher": "native/capi_dense.cpp:246 cdense_set_draft_reuse",
+   "launcher": "native/capi_dense.cpp:254 cdense_set_draft_reuse",
    "launcher_predicate": "n/a",
    "kernel": "draft prefill of the new suffix only",
    "knob": {
@@ -5269,7 +5269,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "look = greedy && lk_set != 0 && (!spec || d.lookup_k != 0), lk_set = lookup_k != 0 ? lookup_k : (pred.empty() ? 0 : -16) (capi_dense.cpp:414-417): an X5 prediction alone does not turn lookup on beside a draft model; want = min(lk_cur, room, 15) (capi_dense.cpp:449); adaptive lk_cur: start min(4, |k|), x2 on full acceptance, acc + 1 on rejection (capi_dense.cpp:419, 484); no draft found -> the draft model when one is on (spec.dense.draft_model), else plain decode (spec.dense.plain)",
-   "launcher": "native/capi_dense.cpp:269 cdense_set_lookup",
+   "launcher": "native/capi_dense.cpp:277 cdense_set_lookup",
    "launcher_predicate": "throws: k outside -16..16, ngram outside 0..8 (capi_dense.cpp:267)",
    "kernel": "verify_greedy([cur] + up to 15 drafts): graph when <= 7 drafts, eager for 8..15",
    "knob": {
@@ -5315,7 +5315,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 2,
    "engine_predicate": "a non-empty prediction for this greedy plain request turns lookup on at -16 when lookup is off (capi_dense.cpp:409); pctx = prompt + prediction (capi_dense.cpp:414); prediction wins ties and fills in when the context has no match (capi_dense.cpp:472-496); server sets it only for temperature <= 0 plain requests (server_main.cpp:223)",
-   "launcher": "native/capi_dense.cpp:289 cdense_set_prediction",
+   "launcher": "native/capi_dense.cpp:297 cdense_set_prediction",
    "launcher_predicate": "throws on n > max_len or out-of-range ids (capi_dense.cpp:286-289); cleared by cdense_stream_ex (capi_dense.cpp:554)",
    "kernel": "verify_greedy([cur] + <= 15 drafts) (eager above 8 rows)",
    "knob": {
@@ -5464,7 +5464,7 @@
    "site": "native/server_main.cpp",
    "priority": 1,
    "engine_predicate": "plain = top_lp < 0 && no logit bias && repetition_penalty == 1 && presence == 0 && frequency == 0 && (greedy || (top_k == 0 && min_p == 0)) (server_main.cpp:837-839); !plain -> cdense_stream_ex (server_main.cpp:238)",
-   "launcher": "native/capi_dense.cpp:591 cdense_stream_ex",
+   "launcher": "native/capi_dense.cpp:599 cdense_stream_ex",
    "launcher_predicate": "n/a",
    "kernel": "prepare(..., greedy = false) (full prefill logits) then decode_logits every step, host sampling; never lookup / prediction / draft (capi_dense.cpp:554, 580-597)",
    "knob": {
@@ -5923,7 +5923,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "slots == 1 -> cbpts_stream (solo stream()); slots > 1 -> scheduler thread with batch rounds (capi_bpts.cpp:399, 421-422); server always calls cbpts_batch_stream (server_main.cpp:279-281)",
-   "launcher": "native/capi_bpts.cpp:418 cbpts_batch_stream",
+   "launcher": "native/capi_bpts.cpp:431 cbpts_batch_stream",
    "launcher_predicate": "throws K outside 0..15, bad sampling (capi_bpts.cpp:425-426)",
    "kernel": "BptsEngine::stream | batch_round scheduler",
    "knob": {
@@ -5962,7 +5962,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "K <= 0",
-   "launcher": "native/engine_bpts.cu:2209 BptsEngine::stream",
+   "launcher": "native/engine_bpts.cu:2225 BptsEngine::stream",
    "launcher_predicate": "n/a",
    "kernel": "verify({cur}) per token with full-logits readback (no V1 device argmax even when greedy, engine_bpts.cu:1725)",
    "knob": {
@@ -5998,7 +5998,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "K > 0 && temperature <= 0 -> speculate()",
-   "launcher": "native/engine_bpts.cu:1640 BptsEngine::speculate",
+   "launcher": "native/engine_bpts.cu:1656 BptsEngine::speculate",
    "launcher_predicate": "n/a",
    "kernel": "per pass: copy draft, else plane-draft chain; verify K + 1 rows",
    "knob": {
@@ -6034,7 +6034,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 3,
    "engine_predicate": "K > 0 && temperature > 0",
-   "launcher": "native/engine_bpts.cu:2209 BptsEngine::stream",
+   "launcher": "native/engine_bpts.cu:2225 BptsEngine::stream",
    "launcher_predicate": "n/a",
    "kernel": "k single-step chains (start_chain(.., 1), engine_bpts.cu:1751) each with a full draft-logits D2H, then verify(rows) with full logits",
    "knob": {
@@ -6069,7 +6069,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "copy_k_ > 0 && !have; lim = min(copy_cur, max_new - emitted, max_len - len - 2) > 0; copy_draft finds an earlier repeat of the suffix (>= copy_min_ = 2 tokens, <= 32) (engine_bpts.cu:1151-1155, 1102-1111)",
-   "launcher": "native/engine_bpts.cu:1612 copy_draft",
+   "launcher": "native/engine_bpts.cu:1628 copy_draft",
    "launcher_predicate": "empty draft -> plane draft",
    "kernel": "verify_argmax([cur] + <= copy_k_ copied tokens)",
    "knob": {
@@ -6112,7 +6112,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "draft_tau_ == 0 && !have -> start_chain(cur, base, base, k); have && props.size() < k -> extend (engine_bpts.cu:1199-1207)",
-   "launcher": "native/engine_bpts.cu:1327 start_chain",
+   "launcher": "native/engine_bpts.cu:1343 start_chain",
    "launcher_predicate": "throws n < 1 || n > CHAIN (32) or overflow (engine_bpts.cu:851-852)",
    "kernel": "k steps of forward_draft (graph or direct) on dst_",
    "knob": {
@@ -6147,7 +6147,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "draft_tau_ > 0 (engine_bpts.cu:1191)",
-   "launcher": "native/engine_bpts.cu:1359 draft_gated",
+   "launcher": "native/engine_bpts.cu:1375 draft_gated",
    "launcher_predicate": "n/a",
    "kernel": "single-step chains, stop after a draft with top-1 p < tau",
    "knob": {
@@ -6229,7 +6229,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "depth = min(pipe_depth_, k + 1) > 0 && props.size() == k && base + k + depth < max_len_ (engine_bpts.cu:1211-1213)",
-   "launcher": "native/engine_bpts.cu:1327 start_chain",
+   "launcher": "native/engine_bpts.cu:1343 start_chain",
    "launcher_predicate": "n/a",
    "kernel": "draft-ahead chain during verification",
    "knob": {
@@ -6268,7 +6268,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "v1_ (CARTHAGE_V1 not starting with '0', engine_bpts.h:150) in speculate(); not used by batch_round, generate_multi or stream()'s K <= 0 / sampled paths",
-   "launcher": "native/engine_bpts.cu:1475 verify_argmax",
+   "launcher": "native/engine_bpts.cu:1491 verify_argmax",
    "launcher_predicate": "throws S outside 1..16 (MAXR) or overflow (engine_bpts.cu:967)",
    "kernel": "launch_argmax on device, S ids back (vs verify(): S x V fp16 D2H)",
    "knob": {
@@ -6564,7 +6564,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "S = min(PREF - len_ % PREF, remaining), PREF = PREFILL_CHUNK = 256 (engine_bpts.h:69): chunks end on absolute multiples of 256 (CR1)",
-   "launcher": "native/engine_bpts.cu:1577 BptsEngine::prefill",
+   "launcher": "native/engine_bpts.cu:1593 BptsEngine::prefill",
    "launcher_predicate": "throws on empty / overflow (engine_bpts.cu:1070)",
    "kernel": "forward_prefill(S) per chunk; logits of the last row only",
    "knob": {
@@ -6603,7 +6603,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "per linear: !L.lo_gpu && pf_ov_ -> staged copy issued one linear ahead on pst_; else serial copy on st_ (or none when lo_gpu) (engine_bpts.cu:1011-1027)",
-   "launcher": "native/engine_bpts.cu:1521 w4_linear",
+   "launcher": "native/engine_bpts.cu:1537 w4_linear",
    "launcher_predicate": "throws on copy-order mismatch (engine_bpts.cu:1013)",
    "kernel": "launch_rebuild_w4 -> launch_qlinear(4, M = S): GEMV if S <= 16 else qgemm2",
    "knob": {
@@ -6634,6 +6634,61 @@
    ]
   },
   {
+   "id": "bpts.prefill.attention.pa2",
+   "op": "bpts",
+   "phases": [
+    "prefill"
+   ],
+   "site": "native/engine_bpts.cu (attention_rows)",
+   "priority": 1,
+   "engine_predicate": "!kv8v_ && prefill && pa2_prefill_ (CARTHAGE_BPTS_PREFILL_ATTN=pa2, parsed in check_kv_format); contiguous = rows_one_slot_ (every prefill chunk: stage_rows); kv1 = false (the fp16 cache is written by launch_rope_kv, plain layout)",
+   "launcher": "kernels/carthage_prefill_flash.cu:287 launch_prefill_attention_pa2",
+   "launcher_predicate": "M <= 16 || window > 0 || !contiguous || KVH < 1 || H % KVH || H / KVH > PA2_VEC (=64) -> false; D not in {64, 128} -> false; the smem attribute failure -> false; every false is before any launch (the caller then runs PA1)",
+   "kernel": "prefill_flash_kernel<128, false> grid (KVH, ceil(M / RB)), RB = 64 / G = 9 at the 7B's G 7 (1 of 64 vectors padding), 64 KB dynamic smem",
+   "knob": {
+    "env": "CARTHAGE_BPTS_PREFILL_ATTN",
+    "default": "pa1"
+   },
+   "fallback": "bpts.prefill.attention.pa1",
+   "numerics": "reassociation",
+   "numerics_vs": "bpts.prefill.attention.pa1",
+   "numerics_evidence": "native/test_prefill_flash.cu bpts (the 7B shape vs fp64 within 4e-3, PA1 too; chunk independence; repeat launches byte-identical); tests/test_bpts_prefill_pa2.py (logits vs pa1 at 7 lengths: RMS no larger than prefill vs prefill_verify, top-1 equal, max-abs <= 2x, G311; CR1 resume == fresh, K3 == K0, determinism)",
+   "shipped": {
+    "qwen3-0.6b": "n/a",
+    "qwen2.5-1.5b": "n/a",
+    "qwen2.5-3b": "n/a",
+    "qwen2.5-7b-bpts": "not_taken (opt-in until queue 66's gates; then the default flip)"
+   },
+   "notes": "N5 G274 (research/n5/plans/2026-11-13_g274_fp16_prefill_pa2.md), capability commit: default pa1, nothing served changes. CR1 / warm / batch_join_piece reuse only GEMM-class (> 16-row) chunk rows, exactly the rows PA2 serves, and a PA2 row depends only on its position and the cache (chunk-independent), so the reuse rules hold (tests/test_bpts_prefill_pa2.py). Prediction [calc]: TTFT 3,952: 16.0 -> ~11.7 s, 8,048: 46.4 -> ~28 s, 9,900: 65.5 -> ~37.5 s (the KV8V proxy, G284). Measured at 3,952 (5 interleaved rounds, research/n5/results/g274/ttft_ab): pa1 16.46 s, pa2 11.99 s (x0.728), +2.5% vs the prediction [measured].",
+   "domain": "attention",
+   "anchors": [
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "pa2_prefill_ && launch_prefill_attention_pa2(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH_, KVH_, max_len_, D_, scale, 0, 0.f, false, rows_one_slot_, st_)"
+    },
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "pa2_prefill_ = !kv8v_ && pa && !strcmp(pa, \"pa2\");"
+    },
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "getenv(\"CARTHAGE_BPTS_PREFILL_ATTN\")"
+    },
+    {
+     "file": "native/engine_bpts.cu",
+     "text": "\"BPTS prefill attention: %s\\n\""
+    },
+    {
+     "file": "kernels/carthage_prefill_flash.cu",
+     "text": "if (M <= 16 || window > 0 || !contiguous || KVH < 1 || H % KVH || H / KVH > PA2_VEC) return false;"
+    },
+    {
+     "file": "kernels/carthage_prefill_flash.cu",
+     "text": "prefill_flash_kernel"
+    }
+   ]
+  },
+  {
    "id": "bpts.prefill.attention.pa1",
    "op": "bpts",
    "phases": [
@@ -6641,13 +6696,13 @@
    ],
    "site": "native/engine_bpts.cu",
    "priority": 1,
-   "engine_predicate": "fp16 cache only (CARTHAGE_BPTS_KV unset / fp16; KV8V: bpts.kv8v.*): always tried first; no PA2 call exists in the BPTS engine",
+   "engine_predicate": "fp16 cache only (CARTHAGE_BPTS_KV unset / fp16; KV8V: bpts.kv8v.*): tried first under CARTHAGE_BPTS_PREFILL_ATTN unset / pa1 (the default until queue 66), else after bpts.prefill.attention.pa2 refused",
    "launcher": "kernels/carthage_attention.cu:393 launch_prefill_attention",
    "launcher_predicate": "M <= 16 || window > 0 -> false; D outside {32,64,96,128,160,192,256} -> false (carthage_attention.cu:485-491)",
    "kernel": "prefill_attention_kernel<4> grid (H, M) (PA1 row tiles, plain cache layout)",
    "knob": {
-    "env": null,
-    "default": null
+    "env": "CARTHAGE_BPTS_PREFILL_ATTN",
+    "default": "pa1"
    },
    "fallback": "bpts.prefill.attention.decode",
    "numerics": "byte_identical",
@@ -6659,7 +6714,7 @@
     "qwen2.5-3b": "n/a",
     "qwen2.5-7b-bpts": "band: chunk S > 16 (every full 256-row chunk)"
    },
-   "notes": "PA2's plain-layout variant launch_pa2<128, false> exists (carthage_prefill_flash.cu:294-295) and supports G = 7 after the N1 change (G <= 64; research/n1/PLAN.md:23-31), but BPTS never calls it.",
+   "notes": "Since G274 the PA2 plain-layout call (launch_pa2<128, false>, carthage_prefill_flash.cu) is tried first under CARTHAGE_BPTS_PREFILL_ATTN=pa2 (bpts.prefill.attention.pa2); PA1 is the default and that entry's fallback.",
    "domain": "control",
    "anchors": [
     {
@@ -6728,7 +6783,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "!draft_graph_ && draft_graphs_on() && !prebuilt_ -> build (cooldown 256 chains after a failure); launch the graph when draft_graph_ (engine_bpts.cu:859-865)",
-   "launcher": "native/engine_bpts.cu:1265 build_graph",
+   "launcher": "native/engine_bpts.cu:1281 build_graph",
    "launcher_predicate": "false when the server's VRAM cap would be exceeded (used + 4 MiB > limit, engine_bpts.cu:792-798) or instantiation hits cudaErrorMemoryAllocation (engine_bpts.cu:764-779), or the graph pushed the device past the cap (engine_bpts.cu:812-818)",
    "kernel": "captured forward_draft() (one 1-row draft step) per slot",
    "knob": {
@@ -6775,7 +6830,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 2,
    "engine_predicate": "no graph kept (disabled, cap, OOM, cooldown, or prebuilt_ with a failed prebuild)",
-   "launcher": "native/engine_bpts.cu:1175 forward_draft",
+   "launcher": "native/engine_bpts.cu:1191 forward_draft",
    "launcher_predicate": "n/a",
    "kernel": "forward_draft() launched kernel by kernel on dst_",
    "knob": {
@@ -6989,7 +7044,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "slots > 1 and >= 1 decoding user: K = kpol[min(users, kpol.size()) - 1], kpol = {3, 1, 1, 0} (capi_bpts.cpp:54, 300); rows > 16 -> shorten the longest k (engine_bpts.cu:1535-1541)",
-   "launcher": "native/engine_bpts.cu:2037 BptsEngine::batch_round",
+   "launcher": "native/engine_bpts.cu:2053 BptsEngine::batch_round",
    "launcher_predicate": "throws on bad user / > 16 users (engine_bpts.cu:1527, 1538)",
    "kernel": "copy drafts where a.k > 0, batched or per-user plane chains, one forward_verify(R) over all users' rows, FULL fp16 logits readback + host argmax_row (engine_bpts.cu:1593-1597)",
    "knob": {
@@ -7033,7 +7088,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "batched = batch_draft_ && !req.empty() && every c.pos + n <= max_len_ (engine_bpts.cu:1558-1559)",
-   "launcher": "native/engine_bpts.cu:1414 start_chains",
+   "launcher": "native/engine_bpts.cu:1430 start_chains",
    "launcher_predicate": "throws M outside 1..16, n outside 1..32, overflow (engine_bpts.cu:931-934)",
    "kernel": "forward_draft_rows(M) per step (graph bgraph_[M] when built, engine_bpts.cu:944-950)",
    "knob": {
@@ -7126,7 +7181,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "b.piece > 0 (CARTHAGE_BATCH_PIECE 17..4096): a joining prompt prefills <= piece rows per round inside its absolute 256-row chunk, never leaving a <= 16-row remnant (engine_bpts.cu:1496-1501); all at once when nobody decodes (capi_bpts.cpp:204-205)",
-   "launcher": "native/engine_bpts.cu:2013 batch_join_piece",
+   "launcher": "native/engine_bpts.cu:2029 batch_join_piece",
    "launcher_predicate": "throws on bad state or a <= 16-row piece that is not a whole chunk (engine_bpts.cu:1496, 1500-1501)",
    "kernel": "prefill() of the piece",
    "knob": {
@@ -7205,7 +7260,7 @@
    "site": "native/capi_bpts.cpp",
    "priority": 1,
    "engine_predicate": "CARTHAGE_PREBUILD_GRAPHS starting with '1' (or set by the serve plan, server_main.cpp:1759-1765)",
-   "launcher": "native/engine_bpts.cu:1313 prebuild_draft_graphs",
+   "launcher": "native/engine_bpts.cu:1329 prebuild_draft_graphs",
    "launcher_predicate": "no-op when draft graphs off",
    "kernel": "every slot's 1-row draft graph and bgraph_[1..slots] at load; prebuilt_ = true disables lazy builds",
    "knob": {
@@ -9641,6 +9696,7 @@
    "severity": "high",
    "entry_ids": [
     "bpts.prefill.attention.pa1",
+    "bpts.prefill.attention.pa2",
     "bpts.prefill.chunking"
    ],
    "models": [
@@ -9652,7 +9708,8 @@
    "why_it_matters": "Track L long context (the L4 RoPE sidecar lets the 7B run to 32k) pays PA1's quadratic per-head cost; on the 1.5B PA1 was 88% of a 16k prefill. One line: try launch_prefill_attention_pa2(..., kv1 = false, contiguous = rows_one_slot_) before PA1 in forward_prefill, behind the 7B's own quality gate (PA2 is reassociation vs PA1; it is chunk-independent, so the CR1 / AG1-PC reuse rules should still hold - verify).",
    "confidence": "certain (path); likely (speed-up magnitude, unmeasured on the 7B)",
    "domain": "control",
-   "status": "open"
+   "status": "open",
+   "status_evidence": "G274 capability in (CARTHAGE_BPTS_PREFILL_ATTN=pa2, opt-in, tests/test_bpts_prefill_pa2.py); open until queue 66's gates flip the default."
   },
   {
    "id": "F2.dense_graphs_cap_8_rows",

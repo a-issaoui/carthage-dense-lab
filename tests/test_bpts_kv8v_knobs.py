@@ -11,7 +11,6 @@ it leaves behind is measured on its own (cudaMemGetInfo through the CUDA runtime
 - The memory-affecting knob vector is derived from the code and printed at init; a certified vector binds a cap.
 - T-LIFE: construct / destroy cycles and CARTHAGE_TEST_DMALLOC_FAIL=n at every allocation leave 0 MiB behind.
 Needs the GPU and build/libcarthage_bpts.so; run under tools/measuring_lock.py run --."""
-import ctypes
 import json
 import os
 import pathlib
@@ -162,14 +161,16 @@ def test_dt1_family_on_an_incapable_shape_is_refused_at_the_probe(files):
 
 
 def gpu_identity():
-    """(cc major, cc minor, SMs) of device 0, from the CUDA runtime (the engine's own probe inputs)."""
-    rt = ctypes.CDLL(CUDART)
-    vals = []
-    for attr in (75, 76, 16):  # cudaDevAttrComputeCapabilityMajor / Minor, cudaDevAttrMultiProcessorCount
-        v = ctypes.c_int()
-        assert rt.cudaDeviceGetAttribute(ctypes.byref(v), attr, 0) == 0
-        vals.append(v.value)
-    return tuple(vals)
+    """(cc major, cc minor, SMs) of device 0, from the CUDA runtime (the engine's own probe inputs), read in a child
+    process: the pytest process holds no CUDA context (FIXES G313)."""
+    code = ("import ctypes, sys\nrt = ctypes.CDLL(sys.argv[1])\nvals = []\n"
+            "for attr in (75, 76, 16):  # cudaDevAttrComputeCapabilityMajor / Minor, cudaDevAttrMultiProcessorCount\n"
+            "    v = ctypes.c_int()\n    assert rt.cudaDeviceGetAttribute(ctypes.byref(v), attr, 0) == 0\n"
+            "    vals.append(v.value)\nprint(*vals)\n")
+    r = subprocess.run([sys.executable, "-c", code, CUDART], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr[-1500:]
+    major, minor, sms = map(int, r.stdout.split())
+    return major, minor, sms
 
 
 # FIXES G285: Q6 (research/n5/results/q63/q6/selection.json) measured family A faster on this GPU only

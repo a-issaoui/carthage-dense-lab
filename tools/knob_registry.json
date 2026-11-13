@@ -582,6 +582,12 @@
       "doc": "N5 G208 stage 1, KV8V only: the reader family. auto (= the family Q6 measured on this GPU where it is capable: dt1 on the GTX 1650 cc 7.5 / 14 SMs, FIXES G285; kv8 on any unmeasured GPU or shape; resolved after the probe, printed as `BPTS KV8V auto:`) | kv8 = family B (decode_attention_kv8, kv8-rows for 2-4 rows of one slot) | dt1 = family A (one-row DT1 attention-only, DT1R; refused where DT1 is not capable). Any other value refused",
       "bpts_memory": "family"
     },
+    "CARTHAGE_BPTS_PREFILL_ATTN": {
+      "class": "candidate",
+      "default": "pa1",
+      "doc": "N5 G274: the 7B's fp16-KV prefill attention for chunks of > 16 rows, parsed once at init. pa1 (default until queue 66's gates) = PA1 row tiles, byte-identical to the decode kernel; pa2 = PA2 (prefill_flash_kernel, plain layout; tier reassociation), PA1 then the decode kernel as fallbacks. Unset or empty = pa1 (the CARTHAGE_BPTS_KV / CARTHAGE_BPTS_ATTN convention: an empty value is unset); any other value is refused before the CUDA context; KV8V always prefills on PA2 kv8 and refuses an explicit pa1. The effective choice is printed at init as `BPTS prefill attention: pa1 | pa2 | pa2-kv8`. No allocation",
+      "bpts_memory": false
+    },
     "CARTHAGE_BPTS_CERT": {
       "class": "serving",
       "default": "",
