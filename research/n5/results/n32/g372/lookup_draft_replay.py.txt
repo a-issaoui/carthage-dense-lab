@@ -1,0 +1,52 @@
+import json, re, sys, collections
+sys.path.insert(0, sys.argv[2]); 
+raw = [json.loads(l) for l in open(sys.argv[1])]
+TOK = re.compile(r"\w+|[^\w\s]|\s+")
+def strings(x):
+    if isinstance(x, str): yield x
+    elif isinstance(x, dict):
+        for v in x.values(): yield from strings(v)
+    elif isinstance(x, list):
+        for v in x: yield from strings(v)
+def sim(prompt, outp, n, K):
+    passes = i = 0
+    hist = prompt + ["\x00"] + outp
+    base = len(prompt) + 1
+    idx = collections.defaultdict(list)
+    for j in range(len(hist) - n): idx[tuple(hist[j:j + n])].append(j)
+    while i < len(outp):
+        passes += 1
+        pos = base + i
+        key = tuple(hist[pos - n:pos]); acc = 0
+        for j in reversed(idx.get(key, [])):
+            if j + n <= pos - 1 or j + n < pos:
+                if j + n >= pos: continue
+                cand = hist[j + n:min(j + n + K, pos)]
+                while acc < len(cand) and i + acc < len(outp) and cand[acc] == outp[i + acc]: acc += 1
+                break
+        i += acc + 1
+    return passes
+cat = collections.Counter(); names = collections.Counter(); res = collections.defaultdict(lambda: [0, 0])
+sys_tok = None; ex = []
+for r in raw:
+    req = r["request"] or {}
+    if sys_tok is None: sys_tok = len(TOK.findall("\n".join(strings(req.get("system"))))), len(TOK.findall(json.dumps(req.get("tools"))))
+    prompt = TOK.findall("\n".join(strings({"s": req.get("system"), "m": req.get("messages")})))
+    text, js, nm = [], {}, {}
+    for _, e, d in r["frames"]:
+        if e == "content_block_start" and d["content_block"]["type"] == "tool_use": nm[d["index"]] = d["content_block"]["name"]
+        if e == "content_block_delta":
+            dl = d.get("delta", {})
+            if dl.get("type") == "text_delta": text.append(dl["text"])
+            elif dl.get("type") == "input_json_delta": js.setdefault(d.get("index"), []).append(dl["partial_json"])
+    parts = [("text", "".join(text))] + [(nm.get(k, "?"), "\n".join(strings(json.loads("".join(v))))) for k, v in js.items()]
+    for kind, t in parts:
+        o = TOK.findall(t)
+        if not o: continue
+        cat[kind] += len(o)
+        for n, K in ((2, 16), (3, 8), (3, 16)):
+            res[(kind, n, K)][0] += len(o); res[(kind, n, K)][1] += sim(prompt, o, n, K)
+        if kind == "text" and len(ex) < 4 and len(t) > 300: ex.append(t[:500])
+print("system/tools regex tokens:", sys_tok); print("output regex tokens by kind:", dict(cat))
+for k, (a, b) in sorted(res.items()): print(k, f"{a/b:.2f} tok/pass")
+for e in ex: print("---", e.replace("\n", "\\n")[:500])
