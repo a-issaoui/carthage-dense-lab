@@ -117,6 +117,7 @@ int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
 int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen);
 int cdense_set_draft(void* e, const char* draft_path, int k, char* err, int errlen);
 int cdense_prefill_reused(void* e);
+int cdense_lookup_hist(void* e, long long* out);
 int cdense_expert_fit(void* e, double cap_mib, long long* blocks, char* err, int errlen);
 // X5 Track L: the 7B GPU + CPU engine (native/capi_bpts.cpp)
 void* cbpts_create(const char* path, int max_len, double lo_cache_mb, char* err, int errlen);
@@ -241,6 +242,8 @@ struct Backend {
     virtual long last_reused() const { return reused; }  // of this thread's last run (a batching backend's runs overlap)
     // the current run's reused rows, from its first callback on (-1: not known); /v1/messages puts them in message_start
     virtual long prefill_reused() const { return -1; }
+    // N5 G374: the lookup verify passes since the load, out[(drafted - 1) * 16 + accepted] (false: no lookup)
+    virtual bool lookup_hist(long long*) const { return false; }
     int concurrent = 1;  // X5 P3: > 1 = run() may be called from that many threads at once (the backend batches them)
 };
 
@@ -279,6 +282,7 @@ struct Native : Backend {
         return {n, (int)stats[2]};
     }
     long prefill_reused() const override { return cdense_prefill_reused(e); }
+    bool lookup_hist(long long* out) const override { return cdense_lookup_hist(e, out) == 0; }
     void warm(const std::vector<int32_t>& ids) override {
         char err[512];
         if (cdense_warm(e, ids.data(), (int)ids.size(), err, 512) < 0)  // the cached prompt is then invalid: next is cold
@@ -392,6 +396,7 @@ struct Metrics {
     long admitted = 0;
     long warm_run = -1, warm_skipped = 0;  // idle warms (-1: no warm, not reported); skipped: N5 G365
     std::map<std::string, long> rejected;  // /v1/messages tool calls sent back as text, by reason (anthropic_map.h)
+    long long lookup[240] = {};  // N5 G374: lookup verify passes, [(drafted - 1) * 16 + accepted], as of the last run
     void request(const std::string& path, int status) {
         static const std::set<std::string> routes = {"/v1/chat/completions", "/v1/completions", "/v1/messages",
                                                      "/v1/messages/count_tokens", "/v1/models", "/healthz", "/metrics"};
@@ -429,6 +434,12 @@ struct Metrics {
         o << "# HELP carthage_tool_call_rejected_total /v1/messages tool calls rejected and sent back as text\n"
           << "# TYPE carthage_tool_call_rejected_total counter\n";
         for (const auto& [k, v] : rejected) o << "carthage_tool_call_rejected_total{reason=\"" << k << "\"} " << v << ".0\n";
+        o << "# HELP carthage_lookup_passes_total lookup verify passes by drafted and accepted tokens\n"
+          << "# TYPE carthage_lookup_passes_total counter\n";
+        for (int i = 0; i < 240; ++i)
+            if (lookup[i])
+                o << "carthage_lookup_passes_total{drafted=\"" << i / 16 + 1 << "\",accepted=\"" << i % 16 << "\"} "
+                  << lookup[i] << ".0\n";
         return o.str();
     }
 };
@@ -967,6 +978,7 @@ struct Server {
             metrics.tokens += n;
             if (index == 0) metrics.prompt += (long)job.ids.size();  // the prompt once per request, not per choice
             if (metrics.reused >= 0) metrics.reused += eng->last_reused();
+            eng->lookup_hist(metrics.lookup);  // cumulative in the engine: the latest read is the total
             if (index == 0 && job.ttft >= 0) {
                 size_t b = 0;
                 while (b < metrics.ttft_bounds.size() && job.ttft > metrics.ttft_bounds[b]) ++b;

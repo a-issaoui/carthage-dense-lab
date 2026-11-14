@@ -1,0 +1,3 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tests/test_serve_gpu.py:792 — a valid byte-identical lookup run where every pass accepts zero or one token makes `sum(a * n) <= sum(look.values())`, failing this mandatory GPU test and aborting the queue even though the histogram satisfies the contract -> remove the non-contractual average-acceptance assertion; the preceding bounds/nonzero assertion is sufficient.

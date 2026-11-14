@@ -228,6 +228,12 @@ def metrics_delta(a: dict[str, float], b: dict[str, float]) -> dict[str, float]:
     return {k: b[k] - a.get(k, 0.0) for k in b if b[k] - a.get(k, 0.0) != 0}
 
 
+def lookup_of(delta: dict[str, float]) -> list[list[int]]:
+    """The turn's lookup verify passes as [drafted, accepted, count] (N5 G374)."""
+    pat = r'carthage_lookup_passes_total\{drafted="(\d+)",accepted="(\d+)"\}'
+    return sorted([int(m[1]), int(m[2]), int(v)] for k, v in delta.items() if (m := re.match(pat, k)))
+
+
 def rejected_of(delta: dict[str, float]) -> dict[str, int]:
     out = {}
     for k, v in delta.items():
@@ -280,6 +286,8 @@ def turn_record(t_req: float, status: int, frames: list, delta: dict[str, float]
     rec["prompt_tokens"] = int(prompt_d)
     rec["reused_metric_delta"] = int(reused_d or 0)
     rec["rejected"] = rejected_of(delta)
+    if lookup_of(delta):
+        rec["lookup_passes"] = lookup_of(delta)
     ttft_n = delta.get("carthage_ttft_seconds_count", 0.0)
     rec["ttft_server_s"] = round(delta.get("carthage_ttft_seconds_sum", 0.0) / ttft_n, 3) if ttft_n else None
     if start:
