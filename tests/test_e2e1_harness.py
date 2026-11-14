@@ -254,6 +254,20 @@ def test_variants_change_only_their_flags(tmp_path):
     run = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("run",))
     assert "Bash(python3:*)" in run and "--append-system-prompt" not in run
     assert [x for x in run if x not in base] == e2e1.VARIANTS["run"]
+    # G378: 'open' replaces the permission filter (only ever inside the box), the texts join in one flag
+    wide = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("terse,short,open,edits,check"))
+    assert wide[wide.index("--permission-mode") + 1] == "bypassPermissions" and "--allowedTools" not in wide
+    assert wide.count("--append-system-prompt") == 1 and cmd_tools(wide) == "Bash,Read,Edit"
+    assert wide[-1] == " ".join([e2e1.CHECK, e2e1.EDITS, e2e1.OPEN, e2e1.TERSE])
+    assert e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("short",)) == base
+    assert e2e1.parse_variant("terse,terse,short") == ("short", "terse")
+    with pytest.raises(SystemExit, match="short"):  # a repository the host bind would still show under its long path
+        e2e1.sandbox_cmd(Path("/opt/x/repo"), tmp_path, tmp_path / "s.log", "claude", 1, tmp_path, True)
+    with pytest.raises(SystemExit, match="short"):  # Codex r2 #1: the home bind would show it too
+        e2e1.sandbox_cmd(tmp_path / "repo", tmp_path, tmp_path / "s.log", "claude", 1, tmp_path, True)
+    with pytest.raises(SystemExit, match="short"):  # Codex r3 #2: SHORT would cover the work directory
+        e2e1.sandbox_cmd(Path(e2e1.SHORT, "j/repo"), Path(e2e1.SHORT, "j/home"), Path(e2e1.SHORT, "j/s.log"), "claude", 1,
+                         tmp_path, True)
     both = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("run", "terse"))
     assert both[both.index("--append-system-prompt") + 1] == e2e1.TERSE and "Bash(python3:*)" in both
     assert "bypassPermissions" not in both and cmd_tools(both) == "Bash,Read,Edit"
@@ -314,6 +328,17 @@ def test_sandbox_confines_writes_and_the_network(tmp_path):
         r = sh(get % other.server_address[1])  # any other host loopback service
         assert r.returncode != 0 and "hello" not in r.stdout
         assert sh("exit 7").returncode == 7  # the relay passes the command's status
+        # G378 a: the short bind shows the repository at SHORT only, and nothing else opens
+        short = e2e1.sandbox_cmd(repo, home, work / "strace_a.log", "/usr/bin/true", proxy.server_address[1], sock, True)
+        r = subprocess.run([*short, "sh", "-c", f"pwd && echo s > short_in && ! test -e {repo} && ! touch {outside}/y "
+                            f"{other_repo}/y /usr/y && " + get % proxy.server_address[1]], cwd=repo,
+                           capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0 and r.stdout.startswith(e2e1.SHORT + "\n") and "hello" in r.stdout, r.stderr
+        assert (repo / "short_in").read_text() == "s\n" and not (outside / "y").exists()
+        assert not (other_repo / "y").exists()
+        r = subprocess.run([*short, "sh", "-c", get % other.server_address[1]], cwd=repo, capture_output=True, text=True,
+                           timeout=60)
+        assert r.returncode != 0 and "hello" not in r.stdout
         assert sh("touch /tmp/e2e1/x; rm /tmp/e2e1/proxy.sock").returncode != 0 and (sock / "proxy.sock").exists()
         host = socket.socket(socket.AF_UNIX)  # r5 #1: a host service's pathname socket
         host.bind(f"/var/tmp/e2e1_test_{os.getpid()}.sock")
