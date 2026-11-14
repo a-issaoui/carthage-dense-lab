@@ -54,6 +54,11 @@ MAX_LEN_7B = 10240  # fp16 KV, LO 0: 3,564 MiB predicted + 16 reserve <= the 3,6
 TOKDIR_30B = Path("/models/carthage-archive/models/Qwen3-Coder-30B-A3B-Instruct")
 CBIN_30B = Path("/models/carthage-archive/models/cbin/qwen3-coder-30b-a3b-w4g128.cbin")
 MAX_LEN_30B = 8192
+# the reference runtime on the same model (G368 (1): model versus engine): llama.cpp's server, its own /v1/messages
+LLAMA_SERVER = Path("/usr/local/bin/llama-server")
+GGUF_30B = Path(os.environ.get("E2E1_GGUF", "/models/carthage-archive/gguf/qwen3-coder-30b/"
+                                           "Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf"))
+LLAMA_NGL = os.environ.get("E2E1_LLAMA_NGL", "0")  # layers on the GPU: the reference's answers, not its speed
 MAX_TOKENS_CAP = 4096
 TASK_TIMEOUT_S = 600
 RUN_BUDGET_S = 3600
@@ -447,7 +452,7 @@ def free_port() -> int:
 
 
 def max_len(engine: str) -> int:
-    return MAX_LEN_30B if engine == "30b" else MAX_LEN_7B
+    return MAX_LEN_30B if engine in ("30b", "llama30b") else MAX_LEN_7B
 
 
 def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[subprocess.Popen, list[str], Path]:
@@ -466,6 +471,10 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
                str(MAX_LEN_30B), "--reuse", "512", "--warm"]
         # G359 / G360: the default placement is the session-adaptive expert cache, sized by the server under the cap
         env.update(VRAM_KILL_MB="3600")
+    elif engine == "llama30b":  # greedy (temperature 0 unless a request sets one); no carthage_* metrics: those fields stay empty
+        cmd = ["setpriv", "--pdeathsig", "TERM", str(LLAMA_SERVER), "-m", str(GGUF_30B), "--host", "127.0.0.1", "--port",
+               str(port), "--api-key-file", str(keyfile), "-a", ALIAS, "-c", str(MAX_LEN_30B), "-np", "1", "--metrics",
+               "--temp", "0", "--seed", "0", "-ngl", LLAMA_NGL, "--jinja"]
     else:
         cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), *common, "--cbin", str(CBIN), "--bpts", "--max-len",
                str(MAX_LEN_7B), "--lo-cache-mb", "0", "--reuse", "64", "--warm"]
@@ -475,7 +484,8 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
     p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=log.open("w"), env=env)
     for _ in range(1200):
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=1) as r:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/{'health' if engine == 'llama30b' else 'healthz'}",
+                                        timeout=1) as r:
                 if r.status == 200:
                     return p, cmd, log
         except OSError:
@@ -548,7 +558,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
-    r.add_argument("--engine", choices=["fake", "7b", "30b"], required=True)
+    r.add_argument("--engine", choices=["fake", "7b", "30b", "llama30b"], required=True)
     r.add_argument("--work", type=Path, required=True, help="throwaway directory (HOME, repo, raw logs)")
     r.add_argument("--out", type=Path, required=True)
     r.add_argument("--fake-text", default="Done.")
@@ -601,7 +611,7 @@ def main() -> None:
     startup = next((ln.split("startup ", 1)[1] for ln in stderr.splitlines() if "carthage-server: startup " in ln), None)
     record = {
         "format": "carthage-e2e1/1", "engine": a.engine, "claude_version": version,
-        "server_cmd": cmd, "server_sha256": subprocess.run(["sha256sum", str(SERVER)], capture_output=True,
+        "server_cmd": cmd, "server_sha256": subprocess.run(["sha256sum", cmd[3] if cmd[0] == "setpriv" else cmd[0]], capture_output=True,
                                                            text=True).stdout.split()[0],
         "server_startup": json.loads(startup) if startup else None, "server_load_s": round(load_s, 1),
         "server_rejection_lines": [ln for ln in stderr.splitlines() if "tool call rejected" in ln],
