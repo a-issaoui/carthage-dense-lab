@@ -5,6 +5,7 @@
 #include "engine_internal.h"
 #include "../kernels/carthage_carveout.cuh"
 
+#include <gnu/libc-version.h>
 #include <cfloat>
 
 int argmax_parts();  // native/ops.cu
@@ -13,7 +14,9 @@ namespace carthage {
 Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, int device, double expert_gpu_mb)
     : n_slots_(n_slots), max_len_(max_len), max_rows_(max_rows), lens_(n_slots, 0) {
     // NaN / inf / a huge budget would reach a double -> long long cast (undefined) in the expert placement below
-    if (!(expert_gpu_mb >= 0.0 && expert_gpu_mb <= 1e12)) throw std::runtime_error("expert_gpu_mb must be in [0, 1e12]");
+    if (!(expert_gpu_mb <= 1e12)) throw std::runtime_error("expert_gpu_mb must be <= 1e12 (< 0: auto)");  // NaN too
+    const bool expert_auto = expert_gpu_mb < 0.0;  // N5 G360
+    if (expert_auto) expert_gpu_mb = 0.0;
     CK(cudaSetDevice(device));
     // ---- file: magic | u64 header_len | JSON | pad 256 | blobs
     int fd = open(path.c_str(), O_RDONLY);
@@ -485,7 +488,14 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         std::vector<int> moe;
         for (int i = 0; i < cfg_.layers; ++i) if (layers_[i].router) moe.push_back(i);
         const long long per_layer = (long long)E * cfg_.slot_bytes;
-        ne1_ = env_flag("CARTHAGE_NE1", false);
+        // N5 G360: with the budget on auto NE1 is the default on the libm its GPU expf port is validated against
+        // (ne1_setup's warning: a stable input); elsewhere auto keeps every expert on the CPU (the same bits)
+        const bool ne1_libm = strcmp(gnu_get_libc_version(), "2.39") == 0;
+        ne1_ = env_flag("CARTHAGE_NE1", expert_auto && ne1_libm);
+        ne1_auto_ = expert_auto && ne1_;
+        if (expert_auto && !ne1_)
+            fprintf(stderr, "carthage: expert budget auto -> every expert on the CPU (%s)\n",
+                    ne1_libm ? "CARTHAGE_NE1=0" : "NE1 is validated against glibc 2.39 only");
         // NE1: no whole GPU layers - every layer keeps host experts; the VRAM budget becomes the NE1 cache (below)
         const int n_gpu = ne1_ ? 0 : (int)std::min<long long>(moe.size(), (long long)(expert_gpu_mb * 1048576.0) / per_layer);
         if (n_gpu) CK(cudaMalloc(&expert_buf_, (size_t)n_gpu * per_layer));
@@ -556,7 +566,6 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
                 L.cpu_experts.push_back(P);
             }
         }
-        if (ne1_) ne1_setup(expert_gpu_mb);
     }
     munmap(map, fsize);
     map_guard.p = nullptr;
@@ -851,7 +860,32 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         for (auto& kv : by) shapes.push_back(std::move(kv.second));
         gemv_tune(shapes, qa_, qxs_, qasum_, (int)R, st_);
     }
+    // N5 G360: the NE1 expert cache comes after every other allocation, so a budget that does not fit is refused by
+    // name instead of failing the KV allocation; on auto it stays empty until expert_fit
+    if (ne1_) {
+        ne1_setup();
+        if (!ne1_auto_) {
+            const long long want = (long long)(expert_gpu_mb * 1048576.0) / (long long)expert_raw_bytes_;
+            const long long nblk = std::min<long long>(want, (long long)ne1_routers_ * cfg_.num_experts);
+            ne1_fit(nblk);  // refuses a cache above the free device memory by name (G360)
+        }
+    }
     cleanup.armed = false;
+}
+
+long long Engine::expert_fit(double cap_mib) {
+    const auto held = [this] { return ne1_adapt_ ? (long long)ne1_owner_.size() : (long long)ne1_static_n_; };
+    if (!ne1_auto_) return held();
+    if (!(cap_mib >= 0.0 && cap_mib <= 1e9)) throw std::runtime_error("expert_fit: cap_mib must be in [0, 1e9]");
+    if (ne1_calls_ || ne1_picks_ || std::any_of(lens_.begin(), lens_.end(), [](int n) { return n > 0; })) throw std::runtime_error("expert_fit: the engine has already run a pass");
+    size_t f, t;
+    CK(cudaMemGetInfo(&f, &t));
+    const double room = std::min(cap_mib * 1048576.0 - (double)(t - f), (double)f);  // never above what is free
+    const long long nblk = room <= 0 ? 0 : std::min<long long>((long long)(room / (double)expert_raw_bytes_),
+                                                                (long long)ne1_routers_ * cfg_.num_experts);
+    ne1_fit(nblk);  // throws with the cache still empty (its allocation comes first)
+    ne1_auto_ = false;
+    return held();  // a static placement file shorter than the room holds fewer
 }
 
 Engine::~Engine() { release(); }

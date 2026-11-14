@@ -5146,7 +5146,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "spec = greedy && d.draft && d.draft_k > 0 (capi_dense.cpp:408); per pass K = min(draft_k, max_new - emitted - 1, max_len - L - 1) and K > 0 (capi_dense.cpp:496-497); draft_k in 0..8 (capi_dense.cpp:215); with lookup on as well (N5 G157c) a pass drafts with the draft model only when lookup found no draft (capi_dense.cpp:446-494 runs first)",
-   "launcher": "native/capi_dense.cpp:225 cdense_set_draft",
+   "launcher": "native/capi_dense.cpp:249 cdense_set_draft",
    "launcher_predicate": "throws: k outside 0..8, draft vocab != target vocab, no draft loaded (capi_dense.cpp:215-222)",
    "kernel": "draft Engine(draft_path, 1 slot, target max_len, max_rows 512) decode_greedy K times (graph S = 1) -> target verify_greedy(K + 1 rows)",
    "knob": {
@@ -5235,7 +5235,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "d.dpr: dk = LCP(dprev, prompt) -> rollback(dk) else reset; prefill prompt[dk:] (capi_dense.cpp:420-430)",
-   "launcher": "native/capi_dense.cpp:254 cdense_set_draft_reuse",
+   "launcher": "native/capi_dense.cpp:278 cdense_set_draft_reuse",
    "launcher_predicate": "n/a",
    "kernel": "draft prefill of the new suffix only",
    "knob": {
@@ -5269,7 +5269,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "look = greedy && lk_set != 0 && (!spec || d.lookup_k != 0), lk_set = lookup_k != 0 ? lookup_k : (pred.empty() ? 0 : -16) (capi_dense.cpp:414-417): an X5 prediction alone does not turn lookup on beside a draft model; want = min(lk_cur, room, 15) (capi_dense.cpp:449); adaptive lk_cur: start min(4, |k|), x2 on full acceptance, acc + 1 on rejection (capi_dense.cpp:419, 484); no draft found -> the draft model when one is on (spec.dense.draft_model), else plain decode (spec.dense.plain)",
-   "launcher": "native/capi_dense.cpp:277 cdense_set_lookup",
+   "launcher": "native/capi_dense.cpp:301 cdense_set_lookup",
    "launcher_predicate": "throws: k outside -16..16, ngram outside 0..8 (capi_dense.cpp:267)",
    "kernel": "verify_greedy([cur] + up to 15 drafts): graph when <= 7 drafts, eager for 8..15",
    "knob": {
@@ -5315,7 +5315,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 2,
    "engine_predicate": "a non-empty prediction for this greedy plain request turns lookup on at -16 when lookup is off (capi_dense.cpp:409); pctx = prompt + prediction (capi_dense.cpp:414); prediction wins ties and fills in when the context has no match (capi_dense.cpp:472-496); server sets it only for temperature <= 0 plain requests (server_main.cpp:223)",
-   "launcher": "native/capi_dense.cpp:297 cdense_set_prediction",
+   "launcher": "native/capi_dense.cpp:321 cdense_set_prediction",
    "launcher_predicate": "throws on n > max_len or out-of-range ids (capi_dense.cpp:286-289); cleared by cdense_stream_ex (capi_dense.cpp:554)",
    "kernel": "verify_greedy([cur] + <= 15 drafts) (eager above 8 rows)",
    "knob": {
@@ -5464,7 +5464,7 @@
    "site": "native/server_main.cpp",
    "priority": 1,
    "engine_predicate": "plain = top_lp < 0 && no logit bias && repetition_penalty == 1 && presence == 0 && frequency == 0 && (greedy || (top_k == 0 && min_p == 0)) (server_main.cpp:837-839); !plain -> cdense_stream_ex (server_main.cpp:238)",
-   "launcher": "native/capi_dense.cpp:599 cdense_stream_ex",
+   "launcher": "native/capi_dense.cpp:623 cdense_stream_ex",
    "launcher_predicate": "n/a",
    "kernel": "prepare(..., greedy = false) (full prefill logits) then decode_logits every step, host sampling; never lookup / prediction / draft (capi_dense.cpp:554, 580-597)",
    "knob": {
@@ -5850,13 +5850,13 @@
    ],
    "site": "native/engine_moe.cu",
    "priority": 1,
-   "engine_predicate": "ne1_pending_ = ne1_ && ne1_layer_n_[li] > 0 (inside the HG1 branch)",
+   "engine_predicate": "ne1_pending_ = ne1_ && ne1_layer_n_[li] > 0 (inside the HG1 branch); ne1_ = CARTHAGE_NE1, default on when the expert budget is auto (the C API's default, G360) and glibc is 2.39; the cache is sized by expert_fit under the server's cap (empty without one: moe.hg1)",
    "launcher": "native/engine_moe.cu:65 launch_ne1_experts",
    "launcher_predicate": "launcher false -> throw (unverified)",
    "kernel": "VRAM-cached expert blocks via NE1 kernels",
    "knob": {
     "env": "CARTHAGE_NE1",
-    "default": "0"
+    "default": "1 with CARTHAGE_EXPERT_GPU_MB=auto (C API, server) on glibc 2.39, else 0"
    },
    "fallback": "moe.hg1",
    "numerics": "byte_identical",
@@ -5918,7 +5918,7 @@
     },
     {
      "file": "native/engine_moe.cu",
-     "text": "ne1_adapt_ = env_flag(\"CARTHAGE_NE1_ADAPT\", true)"
+     "text": "const bool adapt = env_flag(\"CARTHAGE_NE1_ADAPT\", true) && nblk > 0;"
     }
    ]
   },
@@ -8510,10 +8510,10 @@
     "prefill",
     "decode"
    ],
-   "site": "native/engine_moe.cu (moe_block, moe_block_batch, ring_issue, ne1_setup, ne1_apply)",
+   "site": "native/engine_moe.cu (moe_block, moe_block_batch, ring_issue, ne1_setup, ne1_fit, ne1_apply)",
    "priority": 1,
    "engine_predicate": "the function's transfers",
-   "launcher": "native/engine_moe.cu (moe_block, moe_block_batch, ring_issue, ne1_setup, ne1_apply)",
+   "launcher": "native/engine_moe.cu (moe_block, moe_block_batch, ring_issue, ne1_setup, ne1_fit, ne1_apply)",
    "launcher_predicate": "none (always launches)",
    "kernel": "cudaMemcpy / cudaMemcpyAsync / cudaMemset",
    "knob": {

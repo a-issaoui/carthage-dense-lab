@@ -3,6 +3,7 @@
 engine's picks, hits and uploads equal tools/moe_route_stats.py's replay of the same run's routing."""
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -89,3 +90,63 @@ def test_adaptive_parameters_are_validated(cbin):
         p = subprocess.run([EXE, "session", cbin, "1", "256"], input="", capture_output=True, text=True, timeout=600,
                            env=dict(os.environ, CARTHAGE_NE1="1", CARTHAGE_EXPERT_GPU_MB="1", **env))
         assert p.returncode != 0 and "CARTHAGE_NE1_" in p.stderr, env
+
+
+# N5 G360: the C API's default budget ("auto") leaves the cache empty at create; cdense_expert_fit sizes it under a cap
+FIT = r"""
+import ctypes, json, sys
+sys.path.insert(0, sys.argv[1])
+from runtime.native_dense import NativeDense
+cbin, mode, value = sys.argv[2], sys.argv[3], float(sys.argv[4])
+d = NativeDense(cbin, 256)
+fit = d._lib.cdense_expert_fit
+fit.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.POINTER(ctypes.c_longlong), ctypes.c_char_p, ctypes.c_int]
+used = d._lib.cdense_device_used_mib
+used.argtypes, used.restype = [ctypes.c_void_p], ctypes.c_double
+cap = used(d._h) + value if mode == "over_use" else value
+out = {"fits": [], "tokens": []}
+def do_fit():
+    n, err = ctypes.c_longlong(-7), ctypes.create_string_buffer(512)
+    rc = fit(d._h, cap, ctypes.byref(n), err, 512)
+    out["fits"].append([rc, n.value, err.value.decode()])
+if mode != "late":
+    do_fit()
+    do_fit()
+for new, ids in ((40, [1000 + 37 * i for i in range(8)]), (24, [2000 + 11 * i for i in range(60)])):
+    toks = []
+    d.stream(ids, new, on_token=lambda t: toks.append(t) or True)
+    out["tokens"].append(toks)
+if mode == "late":
+    do_fit()
+d.close()
+print(json.dumps(out))
+"""
+
+
+def fit_run(cbin: str, mode: str, value: float, **env: str) -> dict:
+    e = {k: v for k, v in os.environ.items() if not k.startswith("CARTHAGE_")}
+    p = subprocess.run([sys.executable, "-c", FIT, ROOT, cbin, mode, str(value)], capture_output=True, text=True,
+                       timeout=600, env=dict(e, **env))
+    assert p.returncode == 0, p.stderr[-2000:]
+    c = re.search(r"NE1: (\d+) routed experts served from the cache, (\d+) picks, (\d+) uploads", p.stderr)
+    return dict(json.loads(p.stdout.splitlines()[-1]), counters=tuple(int(x) for x in c.groups()) if c else None)
+
+
+def test_the_default_budget_is_fitted_under_a_cap(cbin):
+    if not os.path.exists(os.path.join(ROOT, "build", "libcarthage_dense.so")):
+        pytest.skip("native build missing (make native)")
+    mb = block_mb(cbin)
+    ref = fit_run(cbin, "abs", 1e6, CARTHAGE_EXPERT_GPU_MB="0")  # every expert on the CPU: nothing to fit
+    assert ref["fits"] == [[0, 0, ""], [0, 0, ""]] and ref["counters"] is None and len(ref["tokens"][0]) == 40
+    auto = fit_run(cbin, "over_use", 3.5 * mb)  # no variable set: the cap leaves 3.5 blocks -> 3, a second call keeps them
+    if platform.libc_ver()[1] != "2.39":  # the GPU expf port is validated against glibc 2.39 only: auto keeps the CPU
+        assert auto["fits"] == [[0, 0, ""], [0, 0, ""]] and auto["counters"] is None and auto["tokens"] == ref["tokens"]
+        return
+    assert auto["fits"] == [[0, 3, ""], [0, 3, ""]] and auto["tokens"] == ref["tokens"]
+    assert auto["counters"][0] > 0 and auto["counters"][2] > 0  # the adaptive cache served and replaced blocks
+    whole = fit_run(cbin, "abs", 1e6, CARTHAGE_EXPERT_GPU_MB="auto")  # a cap far above the model: every block
+    assert whole["fits"][0] == [0, LAYERS * EXPERTS, ""] and whole["tokens"] == ref["tokens"]
+    none = fit_run(cbin, "abs", 0.0)  # a cap under the memory in use: an empty cache, not an error
+    assert none["fits"][0] == [0, 0, ""] and none["tokens"] == ref["tokens"] and none["counters"][0] == 0
+    late = fit_run(cbin, "late", 1e6)  # after a request the fit is refused and the cache stays empty
+    assert late["fits"][0][0] == -1 and "already run a pass" in late["fits"][0][2] and late["tokens"] == ref["tokens"]

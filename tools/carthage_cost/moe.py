@@ -268,7 +268,9 @@ def vram_mib(groups: dict) -> dict:
 
 def ne1_fit(h: dict, max_len: int, cap_mib: float, margin_mib: float = 64.0, **kw) -> int:
     """The most expert blocks the NE1 cache can hold under cap_mib with margin_mib left free (0 if the engine itself
-    does not fit). The cache is one allocation, so the total is monotonic in the block count: bisection."""
+    does not fit). The cache is one allocation, so the total is monotonic in the block count: bisection. The loader
+    measures instead (N5 G360, Engine::expert_fit): floor((cap - device memory in use after every other allocation) /
+    block bytes), the cap being the server's less its 16 MiB reserve; this is its prediction before a load."""
     def total(n: int) -> float:
         return vram_mib(allocations(h, max_len, ne1_blocks=n, **kw))["total"]
     s = shape(h, kw.get("symmetric", True))

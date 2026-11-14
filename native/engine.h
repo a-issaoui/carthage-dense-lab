@@ -89,7 +89,8 @@ struct Config {
 class Engine {
   public:
     // n_slots sequences of max_len tokens each; max_rows = largest pass (prefill chunk)
-    // expert_gpu_mb: MoE experts of the last layers that fit this budget stay in VRAM, the others run on the CPU
+    // expert_gpu_mb: MoE experts of the last layers that fit this budget stay in VRAM, the others run on the CPU;
+    // < 0 = auto (G360): NE1 with an empty cache that expert_fit sizes under the caller's device cap
     // (the Python engine's expert_policy "cpu" with the same expert_cache_mb places them identically)
     Engine(const std::string& cbin_path, int n_slots = 1, int max_len = 4096, int max_rows = 512, int device = 0,
            double expert_gpu_mb = 0);
@@ -158,6 +159,10 @@ class Engine {
     size_t weight_bytes() const { return blob_bytes_; }
     void report_stream(FILE* f);  // profiling: when the expert stream started / ended relative to the pass
     size_t vram_bytes() const;
+    // N5 G360: size the NE1 expert cache of an engine created with expert_gpu_mb < 0 ("auto") to what a device cap
+    // leaves: blocks = (cap_mib - the device memory in use now) / one expert block. Before the first pass; a no-op once
+    // fitted, on a dense model or when NE1 is off. Returns the cache's blocks.
+    long long expert_fit(double cap_mib);
 
   private:
     // step 5.2b-2: RMSNorm + activation quantisation fused into one launch (bit-identical); CARTHAGE_FUSE_NQ=0 disables
@@ -400,7 +405,10 @@ class Engine {
     cudaEvent_t ne1_ev_ = nullptr;          // after the D2H of ne1_hy_
     bool ne1_pending_ = false;
     long long ne1_hits_ = 0;                // routed experts served from the cache (reported at release)              // the pending HG1 job has GPU experts (wait ne1_ev_ before its combine)
-    void ne1_setup(double budget_mb);
+    void ne1_setup();                       // parameters, tables, the small buffers: an empty cache
+    void ne1_fit(long long nblk);           // the cache of nblk blocks: placement, uploads (once, before any pass)
+    int ne1_static_n_ = 0;                  // the static cache's blocks (CARTHAGE_NE1_ADAPT=0)
+    bool ne1_auto_ = false;                 // G360: the cache waits for expert_fit (budget "auto")
     // G359: the cache adapts to the session (CARTHAGE_NE1_ADAPT, on with NE1). Every one-row layer call counts its
     // routed experts; a non-resident one whose count exceeds the least used resident block's by ne1_margin_ replaces it
     // (upload queued on the compute stream after the layer's flag release); every ne1_half_life_ tokens the counts

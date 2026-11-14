@@ -136,8 +136,8 @@
     },
     "CARTHAGE_EXPERT_GPU_MB": {
       "class": "moe",
-      "default": "0",
-      "doc": "VRAM budget for whole GPU expert layers"
+      "default": "auto (C API, server); 0 (carthage-native)",
+      "doc": "VRAM budget (MiB) for whole GPU expert layers, or for the NE1 cache with CARTHAGE_NE1=1; auto (G360): NE1 with a cache sized at load to what the server's VRAM cap leaves (cdense_expert_fit)"
     },
     "CARTHAGE_EMBED_HOST": {
       "class": "moe",
@@ -156,7 +156,7 @@
     },
     "CARTHAGE_NE1": {
       "class": "moe",
-      "default": "0",
+      "default": "1 with CARTHAGE_EXPERT_GPU_MB=auto on glibc 2.39, else 0",
       "doc": "per-expert GPU cache instead of whole GPU layers"
     },
     "CARTHAGE_NE1_PLACEMENT": {

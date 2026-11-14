@@ -477,7 +477,7 @@ void Engine::moe_block_batch(const LayerW& L, const __half* h, int S) {
 // NE1 cache: (layer, expert) blocks in the CPU layout, copied from the host experts. Placement: CARTHAGE_NE1_PLACEMENT
 // = a file of "layer expert" lines in priority order (MOE6's popularity lists), else whole layers from the last one
 // down (today's GPU-layer set). Any placement gives the same output (the cache only moves work to the GPU).
-void Engine::ne1_setup(double budget_mb) {
+void Engine::ne1_setup() {
     // FOUND_ISSUES B6: the GPU expf port (kernels/carthage_ne1.cu) was validated bit-for-bit against glibc 2.39's expf on
     // all 2^32 inputs (test_ne1_expf); NE1's placement invariance (a resident expert == the CPU expert, bit for bit)
     // holds only for that libm - on another glibc say so instead of silently diverging
@@ -489,9 +489,6 @@ void Engine::ne1_setup(double budget_mb) {
     ne1_tab_h_.assign((size_t)NL * E, -1);
     ne1_layer_n_.assign(NL, 0);
     for (const LayerW& L : layers_) ne1_routers_ += L.router != nullptr;
-    const long long nblk = std::min<long long>((long long)(budget_mb * 1048576.0) / (long long)expert_raw_bytes_,
-                                               (long long)ne1_routers_ * E);
-    ne1_adapt_ = env_flag("CARTHAGE_NE1_ADAPT", true) && nblk > 0;  // G359 (engine.h)
     auto env_pos = [](const char* name, const char* e, int def) {
         if (!e || !*e) return def;
         char* end = nullptr;
@@ -501,6 +498,21 @@ void Engine::ne1_setup(double budget_mb) {
     };
     ne1_margin_ = env_pos("CARTHAGE_NE1_MARGIN", std::getenv("CARTHAGE_NE1_MARGIN"), ne1_margin_);
     ne1_half_life_ = env_pos("CARTHAGE_NE1_HALF_LIFE", std::getenv("CARTHAGE_NE1_HALF_LIFE"), ne1_half_life_);
+    ne1_cand_.reserve(k); ne1_promo_.reserve(k);  // ne1_plan runs while the GPU waits on the flag: no allocation there
+    auto al = [](void** p, size_t b) { CK(cudaMalloc(p, std::max<size_t>(b, 256))); };
+    al((void**)&ne1_cache_, 0);  // empty until ne1_fit: no layer has a resident expert, no kernel reads it
+    al((void**)&ne1_tab_, ne1_tab_h_.size() * 4);
+    CK(cudaMemcpy(ne1_tab_, ne1_tab_h_.data(), ne1_tab_h_.size() * 4, cudaMemcpyHostToDevice));
+    const size_t KM = (size_t)k * std::max(H, I);
+    al((void**)&ne1_a_, KM); al((void**)&ne1_xs_, KM / 64 * 4); al((void**)&ne1_as_, KM / 64 * 4);
+    al((void**)&ne1_g_, (size_t)k * I * 4); al((void**)&ne1_u_, (size_t)k * I * 4); al((void**)&ne1_y_, (size_t)k * H * 4);
+    CK(cudaHostAlloc((void**)&ne1_hy_, (size_t)k * H * 4, cudaHostAllocDefault));
+    CK(cudaEventCreateWithFlags(&ne1_ev_, cudaEventDisableTiming));
+}
+
+void Engine::ne1_fit(long long nblk) {
+    const int E = cfg_.num_experts, NL = (int)layers_.size();
+    const bool adapt = env_flag("CARTHAGE_NE1_ADAPT", true) && nblk > 0;  // G359 (engine.h)
     std::vector<std::pair<int, int>> want;
     if (const char* pf = std::getenv("CARTHAGE_NE1_PLACEMENT")) {
         std::ifstream f(pf);
@@ -523,36 +535,52 @@ void Engine::ne1_setup(double budget_mb) {
             if (layers_[l].router)
                 for (int e = 0; e < E; ++e) want.push_back({l, e});
     }
+    std::vector<int> tab(ne1_tab_h_.size(), -1), layer_n(NL, 0);
     int n = 0;
     for (auto [l, e] : want) {
         if (n >= nblk) break;
-        if (ne1_tab_h_[(size_t)l * E + e] >= 0) continue;  // a duplicate line
-        ne1_tab_h_[(size_t)l * E + e] = n++;
-        ne1_layer_n_[l] += 1;
+        if (tab[(size_t)l * E + e] >= 0) continue;  // a duplicate line
+        tab[(size_t)l * E + e] = n++;
+        layer_n[l] += 1;
     }
-    auto al = [](void** p, size_t b) { CK(cudaMalloc(p, std::max<size_t>(b, 256))); };
-    const int cap = ne1_adapt_ ? (int)nblk : n;  // adaptive: the whole budget, the blocks past n are filled in use
-    ne1_cnt_.assign(ne1_adapt_ ? ne1_tab_h_.size() : 0, 0);
-    ne1_owner_.assign(ne1_adapt_ ? cap : 0, -1);
-    ne1_cand_.reserve(k); ne1_promo_.reserve(k);  // ne1_plan runs while the GPU waits on the flag: no allocation there
-    for (size_t id = 0; id < ne1_tab_h_.size() && ne1_adapt_; ++id)
-        if (ne1_tab_h_[id] >= 0) ne1_owner_[ne1_tab_h_[id]] = (int)id;
-    al((void**)&ne1_cache_, (size_t)cap * expert_raw_bytes_);
-    for (int l = 0; l < NL; ++l)
-        for (int e = 0; e < E; ++e)
-            if (const int b = ne1_tab_h_[(size_t)l * E + e]; b >= 0)
-                CK(cudaMemcpy(ne1_cache_ + (size_t)b * expert_raw_bytes_, layers_[l].cpu_raw + (size_t)e * expert_raw_bytes_,
-                              expert_raw_bytes_, cudaMemcpyHostToDevice));
-    al((void**)&ne1_tab_, ne1_tab_h_.size() * 4);
-    CK(cudaMemcpy(ne1_tab_, ne1_tab_h_.data(), ne1_tab_h_.size() * 4, cudaMemcpyHostToDevice));
-    const size_t KM = (size_t)k * std::max(H, I);
-    al((void**)&ne1_a_, KM); al((void**)&ne1_xs_, KM / 64 * 4); al((void**)&ne1_as_, KM / 64 * 4);
-    al((void**)&ne1_g_, (size_t)k * I * 4); al((void**)&ne1_u_, (size_t)k * I * 4); al((void**)&ne1_y_, (size_t)k * H * 4);
-    CK(cudaHostAlloc((void**)&ne1_hy_, (size_t)k * H * 4, cudaHostAllocDefault));
-    CK(cudaEventCreateWithFlags(&ne1_ev_, cudaEventDisableTiming));
+    const int cap = adapt ? (int)nblk : n;  // adaptive: the whole budget, the blocks past n are filled in use
+    std::vector<uint32_t> cnt(adapt ? tab.size() : 0, 0);  // every host allocation before the device state changes
+    std::vector<int> owner(adapt ? cap : 0, -1);
+    for (size_t id = 0; id < tab.size() && adapt; ++id)
+        if (tab[id] >= 0) owner[tab[id]] = (int)id;
+    size_t free_b, total_b;
+    CK(cudaMemGetInfo(&free_b, &total_b));
+    if ((size_t)cap * expert_raw_bytes_ > free_b)  // G360: by name, not a raw out of memory (the blocks it would hold)
+        throw std::runtime_error("expert budget: " + std::to_string(cap) + " blocks (" +
+                                 std::to_string((size_t)cap * expert_raw_bytes_ >> 20) + " MiB) exceed the " +
+                                 std::to_string(free_b >> 20) + " MiB free on the device after the engine's other "
+                                 "allocations (lower CARTHAGE_EXPERT_GPU_MB)");
+    uint8_t* cache = nullptr;
+    CK(cudaMalloc((void**)&cache, std::max<size_t>((size_t)cap * expert_raw_bytes_, 256)));
+    // from here nothing throws before the engine's state is whole again (G360: a failed fit leaves the empty cache)
+    cudaError_t st = cudaSuccess;
+    for (int l = 0; l < NL && st == cudaSuccess; ++l)
+        for (int e = 0; e < E && st == cudaSuccess; ++e)
+            if (const int b = tab[(size_t)l * E + e]; b >= 0)
+                st = cudaMemcpy(cache + (size_t)b * expert_raw_bytes_, layers_[l].cpu_raw + (size_t)e * expert_raw_bytes_,
+                                expert_raw_bytes_, cudaMemcpyHostToDevice);
+    if (st == cudaSuccess) st = cudaMemcpy(ne1_tab_, tab.data(), tab.size() * 4, cudaMemcpyHostToDevice);
+    if (st != cudaSuccess) {
+        cudaMemcpy(ne1_tab_, ne1_tab_h_.data(), ne1_tab_h_.size() * 4, cudaMemcpyHostToDevice);  // the old (empty) table
+        cudaFree(cache);
+        throw std::runtime_error(std::string("NE1 cache upload: ") + cudaGetErrorString(st));
+    }
+    cudaFree(ne1_cache_);
+    ne1_cache_ = cache;
+    ne1_tab_h_.swap(tab);
+    ne1_layer_n_.swap(layer_n);
+    ne1_adapt_ = adapt;
+    ne1_static_n_ = adapt ? 0 : n;
+    ne1_cnt_.swap(cnt);
+    ne1_owner_.swap(owner);
     fprintf(stderr, "NE1: %d expert blocks (%.1f MiB) resident over %d layers\n", n, n * expert_raw_bytes_ / 1048576.0,
             (int)std::count_if(ne1_layer_n_.begin(), ne1_layer_n_.end(), [](int c) { return c > 0; }));
-    if (n < nblk && !ne1_adapt_)  // FOUND_ISSUES #4: a placement file shorter than the budget leaves VRAM unused - never silently
+    if (n < nblk && !adapt)  // FOUND_ISSUES #4: a placement file shorter than the budget leaves VRAM unused - never silently
         fprintf(stderr, "ne1 warning: the placement lists %d distinct pairs, the budget holds %lld blocks - %lld blocks "
                         "(%.1f MiB) of the expert budget stay unused\n", n, nblk, nblk - n,
                 (nblk - n) * expert_raw_bytes_ / 1048576.0);
