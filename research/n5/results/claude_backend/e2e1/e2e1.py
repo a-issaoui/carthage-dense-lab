@@ -513,6 +513,17 @@ class VramSampler:
 
 # ---------------------------------------------------------------- the recording proxy
 
+# G389: Claude Code writes today's date after the CWD line of its environment block, so the same task on two days is
+# two prompts (queue n32t against n32u: no turn identical, one task flipped). The proxy relays everything verbatim
+# except that one line, pinned so rows compare turn for turn across days. The record names it (pinned_date).
+PINNED_DATE = "2026-11-14"
+_DATE_LINE = re.compile(rb'(CWD: [^"\\]*\\nDate: )\d{4}-\d{2}-\d{2}(?=\\n)')
+
+
+def pin_date(body: bytes) -> bytes:
+    return _DATE_LINE.sub(rb"\g<1>" + PINNED_DATE.encode(), body)
+
+
 class Proxy:
     def __init__(self, backend_port: int, rawlog: Path) -> None:
         self.backend, self.rawlog, self.task, self.turns = backend_port, rawlog, "", []
@@ -554,6 +565,8 @@ class Proxy:
     def relay(self, h: BaseHTTPRequestHandler, body: bytes) -> None:
         path = h.path.split("?")[0]
         is_msg = h.command == "POST" and path == "/v1/messages"
+        if is_msg:
+            body = pin_date(body)
         task = self.task  # the label when the request arrived (a killed task's last request may finish later)
         with self.lock:  # claude -p sends one request at a time; serialised so the metric deltas are per request
             before = self.metrics() if is_msg else {}
@@ -870,7 +883,7 @@ def main() -> None:
         "model_file": model.name if model else None, "model_bytes": model.stat().st_size if model else None,
         "model_sha256": file_sha256(model) if model else None,
         "system_prompt_sha256": hashlib.sha256(system.encode()).hexdigest() if first else None,
-        "server_cmd": cmd, "server_sha256": subprocess.run(["sha256sum", cmd[3] if cmd[0] == "setpriv" else cmd[0]], capture_output=True,
+        "pinned_date": PINNED_DATE, "server_cmd": cmd, "server_sha256": subprocess.run(["sha256sum", cmd[3] if cmd[0] == "setpriv" else cmd[0]], capture_output=True,
                                                            text=True).stdout.split()[0],
         "server_startup": json.loads(startup) if startup else None, "server_load_s": round(load_s, 1),
         "server_rejection_lines": [ln for ln in stderr.splitlines() if "tool call rejected" in ln],

@@ -201,7 +201,7 @@ def test_proxy_relays_verbatim_and_records_per_request(tmp_path):
     import urllib.request
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-    state = {"n": 0, "auth": []}
+    state = {"n": 0, "auth": [], "bodies": []}
 
     class B(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -218,7 +218,7 @@ def test_proxy_relays_verbatim_and_records_per_request(tmp_path):
             self.wfile.write(body)
 
         def do_POST(self):
-            self.rfile.read(int(self.headers["content-length"]))
+            state["bodies"].append(self.rfile.read(int(self.headers["content-length"])))
             state["n"] += 1
             self.wfile.write(STREAM)
             self.close_connection = True
@@ -242,6 +242,17 @@ def test_proxy_relays_verbatim_and_records_per_request(tmp_path):
     assert all(t["getter_ok"] and t["prompt_tokens"] == 1124 and t["reused_metric_delta"] == 1024 for t in proxy.turns)
     assert set(state["auth"]) == {f"Bearer {e2e1.KEY}"} and proxy.failures == []
     assert [r["path"] for r in proxy.requests] == ["/v1/messages?beta=true"] * 2
+    assert state["bodies"] == [json.dumps(BODY).encode()] * 2  # no date line: the request is relayed byte for byte
+
+
+def test_pin_date_rewrites_only_the_environment_line():
+    """G389: Claude Code's 'Date:' line is the one part of the prompt that changes between days; the proxy pins it."""
+    body = json.dumps({"system": [{"type": "text", "text": "CWD: /tmp/w\nDate: 2026-11-15\n\nDo not trace"}],
+                       "messages": [{"role": "user", "content": "Date: 2031-01-02 is in my file, 2026-11-15 too"}]}).encode()
+    out = json.loads(e2e1.pin_date(body))
+    assert out["system"][0]["text"] == f"CWD: /tmp/w\nDate: {e2e1.PINNED_DATE}\n\nDo not trace"
+    assert out["messages"][0]["content"] == "Date: 2031-01-02 is in my file, 2026-11-15 too"
+    assert e2e1.pin_date(e2e1.pin_date(body)) == e2e1.pin_date(body) and e2e1.pin_date(b"{}") == b"{}"
 
 
 def test_snippet_scrubs_before_it_truncates(monkeypatch):
