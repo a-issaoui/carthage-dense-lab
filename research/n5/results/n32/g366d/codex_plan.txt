@@ -1,0 +1,29 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P0] Deferred `lens_` advancement — piece B cannot reliably use the correct positions, mask, or KV extent while global length still describes piece A’s starting state -> add a group-local cumulative sequence cursor passed explicitly to every attention, RoPE, mask, and KV-write operation; commit `lens_` only after success and test every boundary offset.
+
+2. [SEVERITY: P0] Ring and converted-weight retirement — the existing ring may consider a slot consumed after one conversion or expert launch, allowing wraparound to overwrite quantized or converted weights while later pieces still read them -> specify CUDA events for copy-complete, conversion-read-complete, and completion of every piece’s expert consumer before either ring slot or conversion workspace is reused; test forced wrap with delayed consumers.
+
+3. [SEVERITY: P1] “Everything else is scratch dead” assumption — layer-by-layer interleaving extends lifetimes that were previously bounded by one complete pass, while logically completed residual or routing operations may still be asynchronous -> add an operation-by-operation buffer/stream lifetime table to the plan, allocate every overlapping value per piece, and poison supposedly dead scratch between switches in debug tests.
+
+4. [SEVERITY: P1] KV producer/consumer stream ordering — piece order on the host does not make piece A’s asynchronous KV writes visible to piece B when kernels can use different CUDA streams -> require either one documented compute stream or explicit write-complete/read-wait events, and add a test that intentionally separates producer and consumer streams.
+
+5. [SEVERITY: P1] Mid-group failure handling — restoring piece 0 and withholding `lens_` does not undo KV writes, adaptive-cache state, counters, outstanding ring copies, or already-launched kernels, so retrying can consume corrupted state -> define failure as session-invalidating or add explicit rollback/reset semantics, drain outstanding work, and test injected failures after attention, routing, conversion, and expert launch.
+
+6. [SEVERITY: P1] Byte-identity claim — kernel scheduling order changes, one conversion replaces several, and only final logits/tokens are checked, so the plan cannot establish that KV state or intermediate outputs are byte-identical -> define the exact identity scope and compare full bytes for per-layer KV, routing, expert output, final hidden state, and logits against share=1 before advertising `byte_identical`.
+
+7. [SEVERITY: P1] Tiny-model routing coverage — natural prompts cannot guarantee experts used only by A, only by B, by all pieces, or not at all, and a two-slot ring does not prove wraparound occurred while consumers remained active -> add deterministic gate fixtures covering those combinations, mixed resident/streamed experts, heterogeneous row counts, consecutive wraps, and empty buckets.
+
+8. [SEVERITY: P1] Eligibility breadth — “every layer has a router and a ring exists” can admit untested quantization formats, expert layouts, conversion kernels, and row-shape specializations -> initially restrict eligibility to the validated model/quantization/kernel combinations or add byte-identity and ring-ordering coverage for every admitted combination.
+
+9. [SEVERITY: P1] `prefill_rows` partition equivalence — moving absolute-cut logic out of C API loops can duplicate, omit, or reposition rows around reuse offsets, CPU tails, and exact boundaries -> add property tests over initial lengths and prompt sizes around 0, 47/48, and chunk boundaries, asserting an exact row partition, positions, final-logit ownership, and unchanged reuse/warm results.
+
+10. [SEVERITY: P1] C API loop removal — existing prepare/warm loops may own cancellation, progress, error propagation, telemetry, cache updates, or per-piece synchronization that the engine grouping plan does not mention -> inventory every loop side effect and preserve it explicitly, with cancellation and injected-error parity tests for grouped and fallback paths.
+
+11. [SEVERITY: P1] Mutable member-pointer switching — `use_piece(p)` assumes the engine is non-reentrant and that no callback, warm operation, or concurrent request can observe the temporary selection -> document and enforce serialization at the engine boundary, prohibit nested selection, and test attempted concurrent entry plus restoration on every exit path.
+
+12. [SEVERITY: P1] Load-time allocation and cache fitting — allocating extra piece buffers after cache or ring sizing can exceed peak VRAM or invalidate the promised resident-block count before fallback is possible -> include group buffers in the initial memory fit, verify peak as well as post-load usage, and make allocation failure safely select share=1.
+
+13. [SEVERITY: P2] Adaptive state and accounting order — layer-major execution changes when usage counters, promotions, residency decisions, profiling, and copy counts are observed relative to today’s pass-major execution -> specify whether residency is frozen per group while preserving per-piece accounting, then test threshold-crossing groups and the immediately following request.
+
+14. [SEVERITY: P2] `CARTHAGE_MOE_SHARE` rollout semantics — the plan ambiguously treats the variable as both an enable flag and `P_max`, while the value three is justified only for one host/model -> define parsing, bounds, and fallback behavior; default the new path off until its supported matrix passes, and gate broader enablement on measured latency, memory, and identity checks.

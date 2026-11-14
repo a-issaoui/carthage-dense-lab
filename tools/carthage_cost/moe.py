@@ -38,6 +38,7 @@ GRAPH_MAX_ROWS = _const("native/engine_internal.h", r"GRAPH_MAX_ROWS = (\d+);")
 ARGMAX_P = _const("native/ops.cu", r"#define ARGMAX_P (\d+)")
 ATT_WARPS = _const("kernels/carthage_attention.cu", r"#define ATT_WARPS (\d+)")
 BATCH_MIN = _const("native/engine.h", r"moe_batch_min_ = (\d+);")
+SHARE = _const("native/engine.h", r"share_ = (\d+);")  # prefill pieces per expert stream (G366 d)
 RING_N = _const("native/engine.h", r"ring_n_ = (\d+);")
 KV8_GROUP = _const("kernels/carthage_kv8.cuh", r"KV8_GROUP = (\d+);")
 DT1R_MAX_ROWS = _const("kernels/carthage_kv8.cuh", r"DT1R_MAX_ROWS = (\d+);")
@@ -190,6 +191,23 @@ def prefill_pass(s: dict, rows: int, touched: float | None = None, counts: list[
     }
 
 
+def prefill_group(s: dict, pieces: list[tuple[int, int]], resident: int = 0) -> dict:
+    """Batched passes sharing one expert stream (G366 d, Engine::forward on a group of pieces): `pieces` = (rows, pos) of each pass,
+    all at or above BATCH_MIN. The layers run piece after piece; each layer's streamed experts are copied and
+    converted once and run for every piece. The record is the passes' sum, with one stream and, per layer, one
+    conversion (the ring read, the stage slot written: 3 launches) per expert instead of one per piece touching it."""
+    if not pieces or any(rows < BATCH_MIN for rows, _ in pieces):
+        raise ValueError(f"a group is one or more passes of at least {BATCH_MIN} rows")
+    recs = [prefill_pass(s, rows, pos=pos, resident=resident) for rows, pos in pieces]
+    out: dict = {key: sum(r[key] for r in recs) for key in recs[0] if key != "path"}
+    touched = [min(s["E"], rows * s["k"]) for rows, _ in pieces]
+    again = sum(touched) - max(touched)  # conversions the later pieces do not repeat, per layer
+    out.update(path="group", stream=recs[0]["stream"], pcie=out["pcie"] - out["stream"] + recs[0]["stream"],
+               vram=out["vram"] - s["layers"] * again * (s["raw"] + s["slot_bytes"]),
+               launches=out["launches"] - s["layers"] * 3 * again)
+    return out
+
+
 def seconds(b: dict, fixed: bool = False) -> float:
     """Time of a byte / count record under RATES (the CPU and the GPU parts are serial on these paths)."""
     ov = b.get("overlap", 0)  # VRAM bytes read while the CPU reads its DRAM bytes: the longer of the two counts
@@ -205,19 +223,22 @@ def seconds(b: dict, fixed: bool = False) -> float:
 
 def allocations(h: dict, max_len: int, slots: int = 1, kv: str = "fp16", ne1_blocks: int = 0, gpu_layers: int = 0,
                 rows: int = MAX_ROWS, embed_host: bool = True, argmax_parts: int = ARGMAX_P, dt1_parts: int = 8,
-                symmetric: bool = True) -> dict:
+                symmetric: bool = True, share: int = SHARE) -> dict:
     """Engine::load's device allocations in its order, by group (engine_load.cu; the NE1 cache: engine_moe.cu
     ne1_setup, called before the KV cache). kv: fp16 | kv8v. gpu_layers: whole layers in expert_buf_
     (CARTHAGE_EXPERT_GPU_MB without NE1; exclusive with ne1_blocks, as in the loader). dt1_parts (an upper bound by default; the load log's "parts" give this GPU's): the largest DT1 part
     count hwtune resolves (its scratch; the other per-kernel tickets are a few KB and share one chunk). Dense-attention
-    MoE models only (no MLA)."""
+    MoE models only (no MLA). share (CARTHAGE_MOE_SHARE): each piece of a prefill group past the first has its own
+    hidden state, branch, routing buckets, row metadata and embedding columns (engine.h Piece)."""
     c, s = h["config"], shape(h, symmetric)
     if c.get("kv_lora_rank", 0) > 0:
         raise SystemExit("MLA models are not modelled")
     if ne1_blocks and gpu_layers:
         raise ValueError("NE1 keeps every layer's experts on the host: no whole GPU layers with it")
-    if kv not in ("fp16", "kv8v") or min(slots, rows, argmax_parts, dt1_parts) < 1:
-        raise ValueError("kv: fp16 | kv8v; slots, rows, argmax_parts and dt1_parts >= 1")
+    if kv not in ("fp16", "kv8v") or min(slots, rows, argmax_parts, dt1_parts) < 1 or not 1 <= share <= 64:
+        raise ValueError("kv: fp16 | kv8v; slots, rows, argmax_parts and dt1_parts >= 1; share in 1..64 (the loader's)")
+    if c.get("model_type") in ("gpt_neox", "stablelm"):
+        share = 1  # the loader's rule: a NeoX layer has its own path
     if max_len < 1 or not 0 <= gpu_layers <= s["layers"] or not 0 <= ne1_blocks <= s["layers"] * s["E"]:
         raise ValueError("max_len >= 1, 0 <= gpu_layers <= MoE layers, 0 <= ne1_blocks <= layers x experts")
     H, E, k, I, R = s["H"], s["E"], s["k"], s["I"], rows
@@ -246,7 +267,11 @@ def allocations(h: dict, max_len: int, slots: int = 1, kv: str = "fp16", ne1_blo
     pm = MOE_ROWS * k
     ring = [RING_N * s["raw"]] if gpu_layers < s["layers"] else []  # no ring when every MoE layer is in VRAM
     moe = [(3 * E + 2 * pm) * 4, pm * I * 2, pm * H * 4, MOE_ROWS * H * 2, R * 4, R * E * 4, R * k * 4, R * k * 4,
-           R * H * 4, R * k * 4, R * k * 4, R * H * 2, R * H * 2] + ring + [s["slot_bytes"]] * STAGE_SLOTS
+           R * H * 4, R * k * 4, R * k * 4, R * H * 2, R * H * 2]
+    piece = [R * H * 2] * 3 + [R * H * 4, R * k * 4, R * k * 4, 3 * R * 8]  # x, h, y, the expert sum, buckets, rows
+    if host:
+        piece += [R * (e["k"] // 4) * 4, R * (e["k"] // e["group"]) * 2]
+    moe += piece * (share - 1) + ring + [s["slot_bytes"]] * STAGE_SLOTS
     # AS1's per-warp states and tickets (CARTHAGE_AS1, on by default), then DT1's
     tail = [heads * ATT_WARPS * (2 + 128) * 4, heads * 4, DT1R_MAX_ROWS * heads * dt1_parts * (2 + hd) * 4, max(DT1R_MAX_ROWS * kvh, heads) * 4]
     return {"arena": [max(arena, 256)], "experts": experts, "kv": per_layer * s["all_layers"], "scratch": scratch,

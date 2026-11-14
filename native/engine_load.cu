@@ -612,6 +612,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     if (kv8_sim_ && (kv8_ || mla || !kv1_ || (cfg_.head_dim != 64 && cfg_.head_dim != 128)))
         throw std::runtime_error("CARTHAGE_KV8_SIM needs the FP16 KV1 cache (CARTHAGE_KV8 off), no MLA, head_dim 64 / 128");
     const size_t k_elem = kv8_ && !kv8v_ ? 1 : 2, v_elem = kv8_ ? 1 : 2;  // bytes per cached value
+    kc_bytes_ = kvn * k_elem; vc_bytes_ = mla ? 0 : kvn * v_elem;
     for (int i = 0; i < cfg_.layers; ++i) {
         __half *k, *v = nullptr;
         CK(cudaMalloc(&k, kvn * k_elem)); CK(cudaMemset(k, 0, kvn * k_elem));
@@ -687,6 +688,29 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         al((void**)&brow_, R * k * 4); al((void**)&bw_, R * k * 4);
         CK(cudaMallocHost(&host_brow_, R * k * 4)); CK(cudaMallocHost(&host_bw_, R * k * 4));
         al((void**)&bh_, R * H * 2); al((void**)&bexp_y_, R * H * 2);
+        // G366 d: the buffers of the other pieces of a prefill group (engine.h Piece). 3 = the smallest count that
+        // splits every run of two or more full passes into groups of two or three, each bound by its expert work
+        // and not by the stream (plans/2026-11-14_g366d_shared_stream.md); MLA and GPT-NeoX layers are not grouped.
+        if (const char* sh = getenv("CARTHAGE_MOE_SHARE")) {
+            char* end = nullptr;
+            const long v = std::strtol(sh, &end, 10);
+            if (end == sh || *end || v < 1 || v > 64) throw std::runtime_error("CARTHAGE_MOE_SHARE must be 1..64");
+            share_ = (int)v;
+        }
+        if (cfg_.kv_lora_rank || cfg_.neox) share_ = 1;
+        pc_.assign(share_, Piece{x_, h_, y_, moe_out_, brow_, bw_, rows_dev_, emb_qw_dev_, emb_sc_dev_, 0, false, false, false});
+        for (int p = 1; p < share_; ++p) {
+            Piece& pb = pc_[p];
+            al((void**)&pb.x, R * H * 2); al((void**)&pb.h, R * H * 2); al((void**)&pb.y, R * H * 2);
+            al((void**)&pb.moe_out, R * H * 4);
+            al((void**)&pb.brow, R * k * 4); al((void**)&pb.bw, R * k * 4);
+            al((void**)&pb.rows, 3 * R * 8);
+            if (embed_host_) {
+                al((void**)&pb.emb_qw, R * ((size_t)embed_.k / 4) * 4);
+                al((void**)&pb.emb_sc, R * ((size_t)embed_.k / embed_.group) * 2);
+            }
+        }
+        grp_h_.resize(share_);
         CK(cudaStreamCreateWithFlags(&cst_, cudaStreamNonBlocking));
         if (cfg_.moe_inter % 128 || H % 128)
             throw std::runtime_error("native MoE prompt path: hidden / expert width must be multiples of 128");
@@ -895,6 +919,12 @@ void Engine::release() {
     for (auto& g : graphs_) cudaGraphExecDestroy(g.second);
     if (xdet_dev_) cudaFree(xdet_dev_);  // N5 E52's debug trace
     xdet_dev_ = nullptr;
+    for (size_t p = 1; p < pc_.size(); ++p)  // the other pieces' buffers (the members below are piece 0's)
+        for (void* q : {(void*)pc_[p].x, (void*)pc_[p].h, (void*)pc_[p].y, (void*)pc_[p].moe_out, (void*)pc_[p].brow,
+                        (void*)pc_[p].bw, (void*)pc_[p].rows, (void*)pc_[p].emb_qw, (void*)pc_[p].emb_sc})
+            if (q) cudaFree(q);
+    if (moe_passes_)
+        fprintf(stderr, "MoE prefill: %lld batched passes on %lld expert streams\n", moe_passes_, moe_streams_);
     for (auto* p : kc_) cudaFree(p);
     for (auto* p : vc_) cudaFree(p);
     for (auto* p : ks_) cudaFree(p);

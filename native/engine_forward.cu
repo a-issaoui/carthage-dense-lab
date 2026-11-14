@@ -189,16 +189,37 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
     };
     const int H = cfg_.hidden, NH = cfg_.heads, KVH = cfg_.kv_heads, D = cfg_.head_dim, I = cfg_.intermediate;
     const float scale = cfg_.attn_scale > 0.f ? cfg_.attn_scale : (float)(1.0 / std::sqrt((double)D));
-    if (cfg_.num_experts && S >= moe_batch_min_) ring_start();  // prompt pass: start streaming CPU-layer experts now
-    if (embed_host_)  // the pass's gathered columns (stage_rows): same kernel, same values, V = S
-        launch_embed_w8(emb_qw_dev_, emb_sc_dev_, emb_iota_, x_, S, H, S, embed_.group, st_);
-    else
-        embed_.qh ? launch_embed_hb(embed_.bits, embed_.qw, embed_.qh, embed_.scales, embed_.offsets, ids_, x_, S, H,
-                                    embed_.n, embed_.group, st_)
-                  : launch_embed_w8((const int32_t*)embed_.qw, embed_.scales, ids_, x_, S, H, embed_.n, embed_.group, st_);
-    if (cfg_.embed_scale != 1.f)  // the Python engine multiplies by the scale as an fp16 tensor
-        launch_scale(x_, __half2float(__float2half(cfg_.embed_scale)), (size_t)S * H, st_);
-    debug_half("embedding", -1, x_, (size_t)S * H);
+    // G366 d: a group of P staged pieces (prefill_rows) runs layer by layer, piece after piece, so the pieces share
+    // each layer's expert stream. A piece's launches are those of its own pass, on its own buffers (engine.h Piece);
+    // piece p + 1 reads the KV rows piece p wrote in the same layer, queued before it on the one compute stream.
+    const int P = grp_n_ ? grp_n_ : 1;
+    if (cfg_.num_experts && S >= moe_batch_min_) {
+        ring_start();  // prompt pass: start streaming CPU-layer experts now
+        moe_passes_ += P;
+        ++moe_streams_;
+    }
+    bool add_pending = false;  // F2b below
+    int cur = 0;
+    auto piece = [&](int p) {  // the launches that follow are piece p's
+        if (!grp_n_) return;
+        pc_[cur].pending = add_pending;
+        cur = p;
+        use_piece(p);
+        S = pc_[p].S;
+        add_pending = pc_[p].pending;
+    };
+    for (int pi = 0; pi < P; ++pi) {
+        piece(pi);
+        if (embed_host_)  // the pass's gathered columns (stage_rows): same kernel, same values, V = S
+            launch_embed_w8(emb_qw_dev_, emb_sc_dev_, emb_iota_, x_, S, H, S, embed_.group, st_);
+        else
+            embed_.qh ? launch_embed_hb(embed_.bits, embed_.qw, embed_.qh, embed_.scales, embed_.offsets, ids_, x_, S, H,
+                                        embed_.n, embed_.group, st_)
+                      : launch_embed_w8((const int32_t*)embed_.qw, embed_.scales, ids_, x_, S, H, embed_.n, embed_.group, st_);
+        if (cfg_.embed_scale != 1.f)  // the Python engine multiplies by the scale as an fp16 tensor
+            launch_scale(x_, __half2float(__float2half(cfg_.embed_scale)), (size_t)S * H, st_);
+        debug_half("embedding", -1, x_, (size_t)S * H);
+    }
     auto dump_x = [&] {
         if (!dump) return;
         hg1_flush();
@@ -211,7 +232,6 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
     // F2b: a plain residual add (no output norm, no residual scale) is left PENDING and done by the next
     // norm + quantise launch (add_rms_norm_quant_kernel) when that launch covers the same rows; flush_add() runs it
     // as its own launch wherever anything else reads x_ first. Off under the hidden-state dump (it reads x_).
-    bool add_pending = false;
     auto flush_add = [&] {
         if (add_pending) launch_add(x_, y_, (size_t)S * H, st_);
         add_pending = false;
@@ -234,6 +254,8 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
     bool layer_q_ready = false, final_q_ready = false;
     for (int li = 0; li < cfg_.layers; ++li) {
         const LayerW& L = layers_[li];
+        for (int pi = 0; pi < P; ++pi) {  // (the body keeps the layer's indentation: one piece outside a group)
+        piece(pi);
         if (cfg_.neox) {  // GPT-NeoX: its own layer (no fused paths; x_ in, x_ out)
             dump_x();
             debug_half("layer_input", li, x_, (size_t)S * H);
@@ -442,6 +464,16 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
             launch_rms_norm(x_, L.post_norm, h_, S, H, cfg_.eps, st_);
             hm = h_;
         }
+        if (L.router && P > 1) {  // the group's MoE layer: every piece's attention half first, then one expert step
+            grp_h_[pi] = hm;
+            if (pi + 1 < P) continue;
+            moe_block_batch(L, grp_h_.data(), P, S);
+            for (int p = 0; p < P; ++p) {
+                piece(p);
+                launch_add(x_, y_, (size_t)S * H, st_);
+            }
+            continue;
+        }
         if (L.router) {  // MoE layer (runtime/engine.py: x = x + experts(h) [+ gated shared expert])
             moe_block(L, hm, S);
             launch_add(x_, y_, (size_t)S * H, st_);
@@ -513,6 +545,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
         debug_half("mlp_down", li, y_, (size_t)S * H);
         branch_out(L.mlp_out_norm);
         debug_half("layer_output", li, x_, (size_t)S * H);
+        }
     }
     // PH1: a non-final prefill chunk contributes KV rows but its vocabulary logits are dead.  In the accepted
     // fused-down configuration the final residual/RMSNorm/A8 epilogue has already run above; deliberately leave it
@@ -907,42 +940,84 @@ int32_t Engine::argmax_to_host() {
     return host_argmax_[0];
 }
 
-void Engine::prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head) {
+void Engine::prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head, bool align) {
     if (slot < 0 || slot >= n_slots_ || ids.empty() || chunk < 1) throw std::runtime_error("bad prefill");
     if (lens_[slot] + (long long)ids.size() > max_len_) throw std::runtime_error("context overflow");
     // every id before the first chunk: a bad id in a later chunk must not leave earlier chunks committed (lens_)
     for (const int32_t id : ids)
         if (id < 0 || id >= cfg_.vocab) throw std::runtime_error("token id out of range");
     chunk = std::min(chunk, max_rows_);
-    for (size_t s = 0; s < ids.size(); s += chunk) {
-        const size_t n = std::min((size_t)chunk, ids.size() - s);
-        std::vector<int32_t> part(ids.begin() + s, ids.begin() + s + n);
-        std::vector<int64_t> sl(n, slot), pos(n);
-        for (size_t i = 0; i < n; ++i) pos[i] = lens_[slot] + i;
+    std::vector<size_t> cut{0};  // the pieces' bounds in ids
+    while (cut.back() < ids.size()) {
+        size_t n = std::min((size_t)chunk, ids.size() - cut.back());
+        if (align) n = std::min(n, (size_t)chunk - (size_t)((lens_[slot] + (long long)cut.back()) % chunk));
+        cut.push_back(cut.back() + n);
+    }
+    const size_t parts = cut.size() - 1;
+    // Debug/dump modes define records through final_norm/logits for every forward call, so retain the old path.
+    // CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD=0 is the exact A/B escape hatch; default is the optimized path.
+    const bool every_head = dump || stage_debug_ || quant_dump_ || !prefill_skip_intermediate_head_;
+    // G366 d: consecutive batched pieces run as groups of up to share_ on one expert stream (forward). A run one
+    // longer than a group splits evenly (2 + 2, not 3 + 1): a lone piece would pay a whole stream for itself.
+    // Not with CARTHAGE_D_RESFUSE: a dense layer's fused epilogue leaves the next layer's quantised input in the
+    // scratch every piece shares (Codex G366 d #1).
+    const bool share = pc_.size() > 1 && !every_head && !xdet_dev_ && !d_resfuse_;
+    auto batched = [&](size_t i) { return (int)(cut[i + 1] - cut[i]) >= moe_batch_min_; };
+    struct Grp {  // the engine is back on its own buffers on every exit
+        Engine& e;
+        ~Grp() {
+            if (!e.grp_n_) return;
+            e.grp_n_ = 0;
+            e.use_piece(0);
+        }
+    } grp{*this};
+    for (size_t i = 0; i < parts;) {
+        size_t g = 1;
+        if (share && batched(i)) {
+            size_t run = 1;
+            while (i + run < parts && batched(i + run)) ++run;
+            const size_t pm = pc_.size();
+            g = run <= pm ? run : pm >= 3 && run - pm == 1 ? pm - 1 : pm;
+        }
         trace::Range pr("dense.prefill_chunk");
-        stage_rows(part, sl, pos);
-        const bool final_chunk = s + n == ids.size();
-        // Debug/dump modes define records through final_norm/logits for every forward call, so retain the old path.
-        // CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD=0 is the exact A/B escape hatch; default is the optimized path.
-        const bool produce_logits = (final_chunk && final_head) || dump || stage_debug_ || quant_dump_ ||
-                                    !prefill_skip_intermediate_head_;
+        if (g > 1) grp_n_ = (int)g;
+        size_t rows = 0;
+        for (size_t j = 0; j < g; ++j) {
+            const size_t s = cut[i + j], n = cut[i + j + 1] - s;
+            std::vector<int32_t> part(ids.begin() + s, ids.begin() + s + n);
+            std::vector<int64_t> sl(n, slot), pos(n);
+            for (size_t r = 0; r < n; ++r) pos[r] = lens_[slot] + rows + r;
+            if (g > 1) use_piece((int)j);
+            stage_rows(part, sl, pos);
+            if (g > 1) {
+                Piece& c = pc_[j];
+                c.S = (int)n; c.contiguous = rows_contiguous_; c.long_rows = long_rows_; c.pending = false;
+            }
+            rows += n;
+        }
+        const bool produce_logits = (i + g == parts && final_head) || every_head;
         struct Xdet {  // N5 E52: the trace records eager prefill passes only, and stops recording on any exit
             bool& on;
             ~Xdet() { on = false; }
         } xdet{xdet_prefill_};
         xdet_prefill_ = xdet_dev_ != nullptr;
-        forward((int)n, true, produce_logits);
-        lens_[slot] += n;
+        forward(g > 1 ? pc_[0].S : (int)rows, true, produce_logits);
+        if (g > 1) {
+            grp_n_ = 0;
+            use_piece(0);
+        }
+        lens_[slot] += rows;
+        i += g;
     }
 }
 
-std::vector<float> Engine::prefill(int slot, const std::vector<int32_t>& ids, int chunk) {
-    prefill_rows(slot, ids, chunk, true);
+std::vector<float> Engine::prefill(int slot, const std::vector<int32_t>& ids, int chunk, bool align) {
+    prefill_rows(slot, ids, chunk, true, align);
     return logits_to_host(1);
 }
 
-int32_t Engine::prefill_greedy(int slot, const std::vector<int32_t>& ids, int chunk) {
-    prefill_rows(slot, ids, chunk, true);
+int32_t Engine::prefill_greedy(int slot, const std::vector<int32_t>& ids, int chunk, bool align) {
+    prefill_rows(slot, ids, chunk, true, align);
     if (cfg_.logits_div != 1.f || cfg_.final_softcap > 0.f) {
         // Exactly the historical argmax of the transformed fp32 logits: a saturating soft-cap can make distinct fp16
         // logits equal after the transform, and that tie must resolve as before (lowest index of the capped values).
@@ -962,8 +1037,8 @@ void Engine::decode_logits(int slot, int32_t token, std::vector<float>& out) {
     logits_to_host(1, out);
 }
 
-void Engine::prefill_kv(int slot, const std::vector<int32_t>& ids, int chunk) {
-    prefill_rows(slot, ids, chunk, false);
+void Engine::prefill_kv(int slot, const std::vector<int32_t>& ids, int chunk, bool align) {
+    prefill_rows(slot, ids, chunk, false, align);
 }
 
 std::vector<float> Engine::step(const std::vector<std::pair<int, std::vector<int32_t>>>& batch) {
@@ -1013,6 +1088,20 @@ uint64_t Engine::logits_digest(int R, uint64_t h) {
     CK(cudaMemcpyAsync(lg.data(), logits_, lg.size() * 2, cudaMemcpyDeviceToHost, st_));
     CK(cudaStreamSynchronize(st_));
     return fnv1a64(lg.data(), lg.size() * 2, h);
+}
+
+uint64_t Engine::kv_digest(uint64_t h) {
+    std::vector<unsigned char> b(std::max(kc_bytes_, vc_bytes_));
+    const size_t ns = kv8_ ? kc_bytes_ / (kv8v_ ? 2 : 1) / KV8_GROUP * 2 : 0;  // KV8: one fp16 scale per group
+    for (size_t i = 0; i < kc_.size(); ++i)
+        for (const auto& [p, n] : {std::pair<const void*, size_t>{kc_[i], kc_bytes_}, {vc_[i], vc_bytes_},
+                                   {kv8_ ? ks_[i] : nullptr, ns}, {kv8_ ? vs_[i] : nullptr, ns}}) {
+            if (!p) continue;  // MLA: no value cache; KV8V: no key scales
+            CK(cudaMemcpyAsync(b.data(), p, n, cudaMemcpyDeviceToHost, st_));
+            CK(cudaStreamSynchronize(st_));
+            h = fnv1a64(b.data(), n, h);
+        }
+    return h;
 }
 
 std::vector<int32_t> Engine::verify_greedy(int slot, const std::vector<int32_t>& toks) {

@@ -98,6 +98,7 @@ MoE expert placement / CPU-expert scheduling
 | `CARTHAGE_HG1` | `1` | overlap one-row CPU experts with the next GPU work | `native/engine_moe.cu` |
 | `CARTHAGE_MOE_BATCH_MIN` | `48` | rows from which the batched MoE prompt path is used | `native/engine_load.cu` |
 | `CARTHAGE_MOE_RING` | `32` | expert streaming ring size (prompt path) | `native/engine_load.cu` |
+| `CARTHAGE_MOE_SHARE` | `3` | batched prefill pieces of a request run on one expert stream (1..64; 1 = every pass streams alone) | `native/engine_load.cu` |
 | `CARTHAGE_MOE_STORE_OFFSETS` | `` | keep W4 offsets in the CPU expert layout even when symmetric | `native/engine_load.cu` |
 | `CARTHAGE_NE1` | `1 with CARTHAGE_EXPERT_GPU_MB=auto on glibc 2.39, else 0` | per-expert GPU cache instead of whole GPU layers | `native/engine_load.cu` |
 | `CARTHAGE_NE1_ADAPT` | `1` | NE1 cache follows the session's routing (G359); 0 keeps the load-time placement | `native/engine_moe.cu` |

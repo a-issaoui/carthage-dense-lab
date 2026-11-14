@@ -112,12 +112,13 @@ class Engine {
 
     // Appends tokens to a slot in chunks of `chunk` rows; returns the fp32 logits of the last token.
     // chunk <= 16 uses only the row-wise kernels (bit-exact with the Python oracle's chunk=16 prefill).
-    std::vector<float> prefill(int slot, const std::vector<int32_t>& ids, int chunk = 512);
+    // align: pieces cut at the context's absolute multiples of chunk (the C API's reuse rule) instead of from the first id
+    std::vector<float> prefill(int slot, const std::vector<int32_t>& ids, int chunk = 512, bool align = false);
     // The same prefill, returning only argmax(logits of the last token) computed on the device (ties -> lowest index,
     // NaN never selected): a 4-byte copy instead of the full-vocabulary logits (greedy time to first token).
-    int32_t prefill_greedy(int slot, const std::vector<int32_t>& ids, int chunk = 512);
+    int32_t prefill_greedy(int slot, const std::vector<int32_t>& ids, int chunk = 512, bool align = false);
     // The same prefill without any vocabulary projection (KV rows only; e.g. a prompt piece followed by more rows).
-    void prefill_kv(int slot, const std::vector<int32_t>& ids, int chunk = 512);
+    void prefill_kv(int slot, const std::vector<int32_t>& ids, int chunk = 512, bool align = false);
     // One pass over rows of several slots: batch = [(slot, tokens)], each slot once, tokens appended at the
     // slot's current length. Returns fp32 logits [total rows, vocab] (decode / speculative verification).
     std::vector<float> step(const std::vector<std::pair<int, std::vector<int32_t>>>& batch);
@@ -138,6 +139,8 @@ class Engine {
     std::vector<int32_t> step_greedy(const std::vector<std::pair<int, int32_t>>& batch);
     // G1 (gate v3, CARTHAGE_GATE_DIGEST=1 only): fold the last pass's fp16 logits of R rows into h (native/digest.h)
     uint64_t logits_digest(int R, uint64_t h);
+    // the whole KV cache (every layer's keys and values and their KV8 scales, zero at load) folded into h: tests of byte_identical paths
+    uint64_t kv_digest(uint64_t h);
 
     bool use_graphs = true;
     // Captures the one-row decode graph now (no kernel runs, no state changes) so the first request does not pay for
@@ -320,6 +323,7 @@ class Engine {
     std::vector<LayerW> layers_;
     // KV cache: per layer [NS, KVH, L, D]
     std::vector<__half*> kc_, vc_;
+    size_t kc_bytes_ = 0, vc_bytes_ = 0;  // one layer's allocation
     // activations
     __half *x_ = nullptr, *h_ = nullptr, *qp_ = nullptr, *kp_ = nullptr, *vp_ = nullptr, *q_ = nullptr,
            *att_ = nullptr, *g_ = nullptr, *u_ = nullptr, *m_ = nullptr, *y_ = nullptr, *logits_ = nullptr;
@@ -363,7 +367,28 @@ class Engine {
     int *brow_ = nullptr, *host_brow_ = nullptr;
     float *bw_ = nullptr, *host_bw_ = nullptr;
     __half *bh_ = nullptr, *bexp_y_ = nullptr;
-    void moe_block_batch(const LayerW& L, const __half* h, int S);
+    void moe_block_batch(const LayerW& L, const __half* const* hs, int n, int S);  // n pieces' rows (S: outside a group)
+    // G366 d: up to share_ batched prefill pieces of one request run layer by layer on ONE expert stream (forward's
+    // group). Each piece owns the buffers that live across a piece switch; pc_[0] is the engine's own set, the others
+    // are allocated at load. use_piece(p) points the members at piece p's. byte_identical to separate passes.
+    struct Piece {
+        __half *x, *h, *y;
+        float* moe_out;
+        int* brow;
+        float* bw;
+        int64_t* rows;
+        int32_t* emb_qw;
+        __half* emb_sc;
+        int S;
+        bool contiguous, long_rows, pending;  // pending: forward's fused residual add (y into x) not yet launched
+    };
+    std::vector<Piece> pc_;
+    std::vector<std::vector<int>> pstart_;  // per piece: its bucket offsets per expert in the current layer
+    std::vector<const __half*> grp_h_;      // per piece: the current layer's expert input
+    int share_ = 3;   // pieces per group (CARTHAGE_MOE_SHARE; 1 = every pass streams alone): plans/2026-11-14_g366d
+    int grp_n_ = 0;   // pieces of the group forward() is running (0: a plain pass)
+    long long moe_passes_ = 0, moe_streams_ = 0;  // batched prefill passes and the expert streams they ran on
+    void use_piece(int p);
     void run_expert(const uint8_t* slot, const int* rows, const float* w, int n, const __half* h);
     void shared_expert(const LayerW& L, const __half* h, __half* y, int M);
     // MOE1: the same work split in two - compute (into moe_y16_ / bexp_y_, sg_) and the add into y
@@ -470,7 +495,7 @@ class Engine {
     void greedy_argmax(int R);  // R rows' greedy tokens into argmax_ (skipped when the fused head wrote them)
     std::vector<float> logits_to_host(int R);
     void logits_to_host(int R, std::vector<float>& out);
-    void prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head);  // prefill / _greedy / _kv
+    void prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head, bool align);  // prefill / _greedy / _kv
     int32_t argmax_to_host();  // argmax of the last single-row pass (fused head result, else launch_argmax)
 };
 

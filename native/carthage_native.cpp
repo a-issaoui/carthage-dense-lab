@@ -260,7 +260,10 @@ static int tfscore(const std::string& model, int pre, int max_len) {
     return 0;
 }
 
-static int session(const std::string& model, int n_slots, int max_len) {
+// G n ids: reset slot 0, prefill, n greedy tokens. C n ids: the same without the reset, the prompt appended to the
+// context in pieces cut at its absolute multiples of chunk (the served reuse path). B n k: k slots stepped together.
+static int session(const std::string& model, int n_slots, int max_len, int chunk) {
+    if (chunk < 1) throw std::runtime_error("session: chunk >= 1");
     Engine eng(model, n_slots, max_len, 512, 0, expert_gpu_mb());
     auto now = [] { return std::chrono::steady_clock::now(); };
     auto sec = [](auto a, auto b) { return std::chrono::duration<double>(b - a).count(); };
@@ -277,13 +280,14 @@ static int session(const std::string& model, int n_slots, int max_len) {
         std::vector<double> t;
         std::vector<int32_t> tok;
         uint64_t dig = 0xcbf29ce484222325ull;
-        if (cmd == "G") {
+        if (cmd == "G" || cmd == "C") {
             const auto ids = ids_of(a);
-            if (ids.empty() || (int)ids.size() + n > max_len) throw std::runtime_error("session: bad prompt length");
-            eng.reset(0);
+            if (cmd == "G") eng.reset(0);
+            if (ids.empty() || eng.seq_len(0) + (int)ids.size() + n > max_len)
+                throw std::runtime_error("session: bad prompt length");
             const auto t0 = now();
             {
-                const std::vector<float> lg = eng.prefill(0, ids);
+                const std::vector<float> lg = eng.prefill(0, ids, chunk, cmd == "C");
                 if (gate_digest_on()) dig = fnv1a64(lg.data(), lg.size() * 4, dig);  // Codex NE1 #1: the prefill row too
                 tok.push_back(argmax_host(lg));
             }
@@ -327,7 +331,9 @@ static int session(const std::string& model, int n_slots, int max_len) {
             throw std::runtime_error("session: unknown command " + cmd);
         }
         print_run(-1, -1, t, tok);
-        if (gate_digest_on()) printf("{\"logits_fnv64\": \"%016llx\"}\n", (unsigned long long)dig);
+        if (gate_digest_on())
+            printf("{\"logits_fnv64\": \"%016llx\", \"kv_fnv64\": \"%016llx\"}\n", (unsigned long long)dig,
+                   (unsigned long long)eng.kv_digest(0xcbf29ce484222325ull));
         fflush(stdout);
     }
     if (eng.route_dump) checked_fclose(eng.route_dump, "route dump");
@@ -1656,7 +1662,8 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (argc >= 4 && !strcmp(argv[1], "tfscore")) return tfscore(argv[2], atoi(argv[3]), argc > 4 ? atoi(argv[4]) : 2048);
-        if (argc >= 5 && !strcmp(argv[1], "session")) return session(argv[2], atoi(argv[3]), atoi(argv[4]));
+        if (argc >= 5 && !strcmp(argv[1], "session"))
+            return session(argv[2], atoi(argv[3]), atoi(argv[4]), argc >= 6 ? atoi(argv[5]) : 512);
         if (argc >= 6 && (!strcmp(argv[1], "w1") || !strcmp(argv[1], "w2")))
             return harness(argv[1], argv[2], argv[3], atoi(argv[4]), atoi(argv[5]));
         if (argc >= 3 && !strcmp(argv[1], "bench"))
