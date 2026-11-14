@@ -265,6 +265,7 @@ static int session(const std::string& model, int n_slots, int max_len) {
     auto now = [] { return std::chrono::steady_clock::now(); };
     auto sec = [](auto a, auto b) { return std::chrono::duration<double>(b - a).count(); };
     auto ids_of = [](std::istringstream& a) { return parse_ids(a, "session"); };
+    if (const char* rd = getenv("CARTHAGE_ROUTE_DUMP")) eng.route_dump = checked_fopen(rd, "wb");  // G359: the replay's input
     printf("READY\n");
     fflush(stdout);
     for (std::string line; std::getline(std::cin, line);) {
@@ -329,6 +330,7 @@ static int session(const std::string& model, int n_slots, int max_len) {
         if (gate_digest_on()) printf("{\"logits_fnv64\": \"%016llx\"}\n", (unsigned long long)dig);
         fflush(stdout);
     }
+    if (eng.route_dump) checked_fclose(eng.route_dump, "route dump");
     return 0;
 }
 

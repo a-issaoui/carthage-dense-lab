@@ -88,6 +88,10 @@ def test_the_batched_prefill_copies_every_expert_whatever_the_routing():
         moe.prefill_pass(s, 512, counts=[129] * 3)
     assert [moe.qlinear_launches(n) for n in (1, 64, 128, 129, 192, 193, 256)] == [1, 1, 1, 2, 2, 1, 1]
     assert a["stream"] == L * E * RAW  # copied while the experts compute: the longer of the two counts
+    c = moe.prefill_pass(s, 512, touched=128, resident=716)  # G359: the NE1 cache's blocks are read there
+    assert a["stream"] - c["stream"] == a["pcie"] - c["pcie"] == 716 * RAW and c["vram"] == a["vram"]
+    with pytest.raises(ValueError):
+        moe.prefill_pass(s, 512, resident=L * E + 1)
     quiet = dict(a, launches=0, syncs=0)
     assert moe.seconds(quiet) == pytest.approx(
         max(a["vram"] / (moe.rate("vram_gbs") * 1e9) + a["macs"] / moe.rate("gpu_macs"),
@@ -194,6 +198,13 @@ def test_the_cli_reports_the_fitted_cache_and_labels_its_rates(tmp_path, monkeyp
     assert set(out["labels"]) == set(out) - {"labels"}  # every section says measured / calc / estimate
     assert all(any(w in v for w in ("measured", "calc", "estimate", "label")) for v in out["labels"].values())
     assert out["decode"]["launches"] == L * 5 + -(-n // E) * 6  # NE1's launches only on the layers it fills
+    # the batched pass skips the cache's blocks in NE1 mode whatever the decode hit share; all-CPU streams every expert
+    passes = []
+    for extra in (["--ne1"], []):
+        monkeypatch.setattr(sys, "argv", ["moe", str(f), *extra])
+        moe.main()
+        passes.append(json.loads(capsys.readouterr().out)["prefill_512"])
+    assert passes[0] == out["prefill_512"] != passes[1]
 
 
 def test_the_cli_refuses_a_hit_share_its_fitted_cache_cannot_give(tmp_path, monkeypatch):

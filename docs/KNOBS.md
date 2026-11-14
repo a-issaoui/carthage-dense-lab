@@ -100,6 +100,9 @@ MoE expert placement / CPU-expert scheduling
 | `CARTHAGE_MOE_RING` | `32` | expert streaming ring size (prompt path) | `native/engine_load.cu` |
 | `CARTHAGE_MOE_STORE_OFFSETS` | `` | keep W4 offsets in the CPU expert layout even when symmetric | `native/engine_load.cu` |
 | `CARTHAGE_NE1` | `0` | per-expert GPU cache instead of whole GPU layers | `native/engine_load.cu` |
+| `CARTHAGE_NE1_ADAPT` | `1` | NE1 cache follows the session's routing (G359); 0 keeps the load-time placement | `native/engine_moe.cu` |
+| `CARTHAGE_NE1_HALF_LIFE` | `128` | adaptive NE1: decoded tokens between halvings of the pick counts | `native/engine_moe.cu` |
+| `CARTHAGE_NE1_MARGIN` | `3` | adaptive NE1: count lead a routed expert needs over the least used block to replace it | `native/engine_moe.cu` |
 | `CARTHAGE_NE1_PLACEMENT` | `` | NE1 placement file | `native/engine_moe.cu` |
 
 ## serving

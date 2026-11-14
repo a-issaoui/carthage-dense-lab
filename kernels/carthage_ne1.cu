@@ -135,6 +135,16 @@ __global__ void ne1_silu_mul_kernel(float* g, const float* u, int I, const int* 
     gr[i] = __fmul_rn(__fdiv_rn(gr[i], __fadd_rn(1.f, ne1_expf<NE1_EXPF_V>(-gr[i]))), ur[i]);
 }
 
+// G359: one cache replacement's table update, by value in stream order (old_id < 0: the block was empty)
+__global__ void ne1_tab_set_kernel(int* tab, int old_id, int new_id, int block) {
+    if (old_id >= 0) tab[old_id] = -1;
+    tab[new_id] = block;
+}
+
+void launch_ne1_tab_set(int* tab, int old_id, int new_id, int block, cudaStream_t st) {
+    ne1_tab_set_kernel<<<1, 1, 0, st>>>(tab, old_id, new_id, block);
+}
+
 // One decode row's resident routed experts: h (fp16 [H]) -> y[k][H] (fp32; rows of non-resident experts untouched).
 // Scratch: a [k * max(H, I)] int8, xs / asum [k * max(H, I) / 64], g / u [k * I] fp32.
 // part offsets: off[0..8] = gate w, up w, down w, gate s, gate o, up s, up o, down s, down o (o < 0: symmetric).

@@ -2,6 +2,7 @@
 #include <gnu/libc-version.h>
 #include "engine_internal.h"
 
+#include <climits>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -214,13 +215,71 @@ void Engine::hg1_flush() {
         throw;
     }
     moe_prof_[1] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
+    // G359: host_ridx_ is this layer's only until the release (the next layer's D2H is queued behind the wait)
+    if (ne1_ && hg1_M_ == 1) {
+        ne1_picks_ += cfg_.experts_per_tok;
+        if (ne1_adapt_) ne1_plan(layer_index(*hg1_L_));
+    }
     std::atomic_thread_fence(std::memory_order_release);  // host_out before the flag (x86: stores in order)
     *(volatile unsigned*)hg1_flag_ = hg1_seq_;
     hg1_L_ = nullptr;
+    // the uploads go to the end of the compute stream: after this layer's NE1 kernels (queued before its wait), before
+    // the next NE1 launch and any batched pass's reads of the cache (both queued after this flush returns)
+    if (!ne1_promo_.empty()) ne1_apply();
     if (*(volatile unsigned*)(hg1_flag_ + 1) == 1) {  // diagnostic only: the GPU kept waiting, the output is intact
         fprintf(stderr, "HG1: a GPU wait for CPU experts exceeded 10 s\n");
         hg1_flag_[1] = 2;
     }
+}
+
+// G359 (engine.h): the policy on one one-row layer call, host side only. The replay: tools/moe_route_stats.py adaptive().
+void Engine::ne1_plan(int li) {
+    const int E = cfg_.num_experts, k = cfg_.experts_per_tok;
+    std::vector<int>& c = ne1_cand_;
+    c.clear();
+    for (int j = 0; j < k; ++j) {  // a row's routed experts are distinct (top-k)
+        const int id = li * E + host_ridx_[j];
+        ++ne1_cnt_[id];
+        if (ne1_tab_h_[id] < 0) c.push_back(id);
+    }
+    std::sort(c.begin(), c.end(), [&](int a, int b) { return ne1_cnt_[a] != ne1_cnt_[b] ? ne1_cnt_[a] > ne1_cnt_[b] : a < b; });
+    for (int x : c) {
+        if (ne1_owner_.empty()) break;
+        int v = 0;
+        long long least = LLONG_MAX;  // the least used block, the lowest index on a tie; an empty block counts -1
+        for (int b = 0; b < (int)ne1_owner_.size(); ++b) {
+            const long long key = ne1_owner_[b] < 0 ? -1 : (long long)ne1_cnt_[ne1_owner_[b]];
+            if (key < least) { least = key; v = b; }
+        }
+        if ((long long)ne1_cnt_[x] - least < ne1_margin_) break;  // the candidates' counts only fall from here
+        const int old = ne1_owner_[v];
+        if (old >= 0) { ne1_tab_h_[old] = -1; --ne1_layer_n_[old / E]; }
+        ne1_owner_[v] = x;
+        ne1_tab_h_[x] = v;
+        ++ne1_layer_n_[li];
+        ne1_promo_.push_back({x, old, v});
+    }
+    if (++ne1_calls_ % ((long long)ne1_half_life_ * ne1_routers_) == 0)
+        for (uint32_t& n : ne1_cnt_) n >>= 1;
+}
+
+void Engine::ne1_apply() {
+    const int E = cfg_.num_experts;
+    try {
+        for (const Ne1Promo& p : ne1_promo_) {
+            CK(cudaMemcpyAsync(ne1_cache_ + (size_t)p.block * expert_raw_bytes_,
+                               layers_[p.id / E].cpu_raw + (size_t)(p.id % E) * expert_raw_bytes_, expert_raw_bytes_,
+                               cudaMemcpyHostToDevice, st_));
+            launch_ne1_tab_set(ne1_tab_, p.old, p.id, p.block, st_);
+            LAUNCH_CHECK();
+        }
+    } catch (...) {  // the host tables are ahead of the device: the cache is never read again (CPU experts only)
+        ne1_ = ne1_adapt_ = false;
+        ne1_promo_.clear();
+        throw;
+    }
+    ne1_uploads_ += (long long)ne1_promo_.size();
+    ne1_promo_.clear();
 }
 
 // shared expert: SiLU(gate) * up -> down, scaled by sigmoid(h . w_gate) (Qwen2-MoE) or ungated (DeepSeek-V2),
@@ -293,12 +352,14 @@ int Engine::layer_index(const LayerW& L) const { return (int)(&L - layers_.data(
 // queue every expert of every CPU MoE layer in execution order and start copying (the copy engine then runs ahead of
 // the compute, across attention and GPU-resident layers, as far as the ring allows)
 void Engine::ring_start() {
+    hg1_flush();  // G359: a pending one-row job may still replace cache blocks; the table below is the pass's
     jobs_.clear();
     next_issue_ = next_consume_ = 0;
     if (!ring_n_) return;
     for (int li = 0; li < cfg_.layers; ++li)
         if (layers_[li].router && layers_[li].gpu_slot0 < 0)
-            for (int e = 0; e < cfg_.num_experts; ++e) jobs_.emplace_back(li, e);
+            for (int e = 0; e < cfg_.num_experts; ++e)  // a block resident in the NE1 cache is read there, not streamed
+                if (!ne1_ || ne1_tab_h_[(size_t)li * cfg_.num_experts + e] < 0) jobs_.emplace_back(li, e);
     for (int b = 0; b < ring_n_; ++b) CK(cudaEventRecord(ring_free_[b], st_));
     if (moe_prof_on_) {
         if (!copy_t0_) { CK(cudaEventCreate(&copy_t0_)); CK(cudaEventCreate(&copy_t1_)); CK(cudaEventCreate(&pass_t0_)); }
@@ -358,17 +419,26 @@ void Engine::moe_block_batch(const LayerW& L, const __half* h, int S) {
     if (L.gpu_slot0 >= 0) {
         for (int e : used) run(expert_buf_ + (size_t)(L.gpu_slot0 + e) * cfg_.slot_bytes, e);
     } else {
-        // consume this layer's jobs in order: every expert of the layer was queued (routing was unknown then)
+        // consume this layer's jobs in order: every expert of the layer not resident in the NE1 cache was queued
+        // (routing was unknown then); a resident block has the same bytes in the cache (no promotion during a pass:
+        // only one-row calls replace blocks, and ring_start flushed the last one)
         const long long* o = cfg_.slot_offs;
+        const int li = layer_index(L);
         int conv = 0;
         for (int e = 0; e < E; ++e) {
-            const size_t q = next_consume_++;
-            if (q >= jobs_.size() || jobs_[q] != std::make_pair(layer_index(L), e))
-                throw std::runtime_error("MoE stream out of order");
-            const int b = (int)(q % ring_n_);
+            const int rb = ne1_ ? ne1_tab_h_[(size_t)li * E + e] : -1;
+            if (rb >= 0 && start[e + 1] == start[e]) continue;
+            int b = -1;
+            if (rb < 0) {
+                const size_t q = next_consume_++;
+                if (q >= jobs_.size() || jobs_[q] != std::make_pair(li, e))
+                    throw std::runtime_error("MoE stream out of order");
+                b = (int)(q % ring_n_);
+            }
             if (start[e + 1] > start[e]) {
-                CK(cudaStreamWaitEvent(st_, ring_ready_[b], 0));
-                const uint8_t* raw = ring_raw_ + (size_t)b * expert_raw_bytes_;
+                if (b >= 0) CK(cudaStreamWaitEvent(st_, ring_ready_[b], 0));
+                const uint8_t* raw = b >= 0 ? ring_raw_ + (size_t)b * expert_raw_bytes_
+                                            : ne1_cache_ + (size_t)rb * expert_raw_bytes_;
                 uint8_t* slot = stage_slot_[conv ^= 1];
                 for (int p3 = 0; p3 < 3; ++p3) {  // CPU layout -> slot format (lossless)
                     const int K = p3 < 2 ? H : Ie, N = p3 < 2 ? Ie : H;
@@ -377,7 +447,7 @@ void Engine::moe_block_batch(const LayerW& L, const __half* h, int S) {
                                          (int32_t*)(slot + o[3 * p3]), (__half*)(slot + o[3 * p3 + 1]),
                                          (__half*)(slot + o[3 * p3 + 2]), st_);
                 }
-                CK(cudaEventRecord(ring_free_[b], st_));  // the raw slot is free once converted
+                if (b >= 0) CK(cudaEventRecord(ring_free_[b], st_));  // the raw slot is free once converted
                 run(slot, e);
             } else {
                 CK(cudaStreamWaitEvent(st_, ring_ready_[b], 0));  // untouched: release after its copy landed
@@ -418,7 +488,19 @@ void Engine::ne1_setup(double budget_mb) {
     const int NL = (int)layers_.size();
     ne1_tab_h_.assign((size_t)NL * E, -1);
     ne1_layer_n_.assign(NL, 0);
-    const long long nblk = (long long)(budget_mb * 1048576.0) / (long long)expert_raw_bytes_;
+    for (const LayerW& L : layers_) ne1_routers_ += L.router != nullptr;
+    const long long nblk = std::min<long long>((long long)(budget_mb * 1048576.0) / (long long)expert_raw_bytes_,
+                                               (long long)ne1_routers_ * E);
+    ne1_adapt_ = env_flag("CARTHAGE_NE1_ADAPT", true) && nblk > 0;  // G359 (engine.h)
+    auto env_pos = [](const char* name, const char* e, int def) {
+        if (!e || !*e) return def;
+        char* end = nullptr;
+        const long v = strtol(e, &end, 10);
+        if (*end || v < 1 || v > 1000000) throw std::runtime_error(std::string(name) + "='" + e + "': expected 1..1000000");
+        return (int)v;
+    };
+    ne1_margin_ = env_pos("CARTHAGE_NE1_MARGIN", std::getenv("CARTHAGE_NE1_MARGIN"), ne1_margin_);
+    ne1_half_life_ = env_pos("CARTHAGE_NE1_HALF_LIFE", std::getenv("CARTHAGE_NE1_HALF_LIFE"), ne1_half_life_);
     std::vector<std::pair<int, int>> want;
     if (const char* pf = std::getenv("CARTHAGE_NE1_PLACEMENT")) {
         std::ifstream f(pf);
@@ -449,7 +531,13 @@ void Engine::ne1_setup(double budget_mb) {
         ne1_layer_n_[l] += 1;
     }
     auto al = [](void** p, size_t b) { CK(cudaMalloc(p, std::max<size_t>(b, 256))); };
-    al((void**)&ne1_cache_, (size_t)n * expert_raw_bytes_);
+    const int cap = ne1_adapt_ ? (int)nblk : n;  // adaptive: the whole budget, the blocks past n are filled in use
+    ne1_cnt_.assign(ne1_adapt_ ? ne1_tab_h_.size() : 0, 0);
+    ne1_owner_.assign(ne1_adapt_ ? cap : 0, -1);
+    ne1_cand_.reserve(k); ne1_promo_.reserve(k);  // ne1_plan runs while the GPU waits on the flag: no allocation there
+    for (size_t id = 0; id < ne1_tab_h_.size() && ne1_adapt_; ++id)
+        if (ne1_tab_h_[id] >= 0) ne1_owner_[ne1_tab_h_[id]] = (int)id;
+    al((void**)&ne1_cache_, (size_t)cap * expert_raw_bytes_);
     for (int l = 0; l < NL; ++l)
         for (int e = 0; e < E; ++e)
             if (const int b = ne1_tab_h_[(size_t)l * E + e]; b >= 0)
@@ -464,7 +552,7 @@ void Engine::ne1_setup(double budget_mb) {
     CK(cudaEventCreateWithFlags(&ne1_ev_, cudaEventDisableTiming));
     fprintf(stderr, "NE1: %d expert blocks (%.1f MiB) resident over %d layers\n", n, n * expert_raw_bytes_ / 1048576.0,
             (int)std::count_if(ne1_layer_n_.begin(), ne1_layer_n_.end(), [](int c) { return c > 0; }));
-    if (n < nblk)  // FOUND_ISSUES #4: a placement file shorter than the budget leaves VRAM unused - never silently
+    if (n < nblk && !ne1_adapt_)  // FOUND_ISSUES #4: a placement file shorter than the budget leaves VRAM unused - never silently
         fprintf(stderr, "ne1 warning: the placement lists %d distinct pairs, the budget holds %lld blocks - %lld blocks "
                         "(%.1f MiB) of the expert budget stay unused\n", n, nblk, nblk - n,
                 (nblk - n) * expert_raw_bytes_ / 1048576.0);

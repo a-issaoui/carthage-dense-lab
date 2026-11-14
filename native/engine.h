@@ -401,6 +401,23 @@ class Engine {
     bool ne1_pending_ = false;
     long long ne1_hits_ = 0;                // routed experts served from the cache (reported at release)              // the pending HG1 job has GPU experts (wait ne1_ev_ before its combine)
     void ne1_setup(double budget_mb);
+    // G359: the cache adapts to the session (CARTHAGE_NE1_ADAPT, on with NE1). Every one-row layer call counts its
+    // routed experts; a non-resident one whose count exceeds the least used resident block's by ne1_margin_ replaces it
+    // (upload queued on the compute stream after the layer's flag release); every ne1_half_life_ tokens the counts
+    // halve. Deterministic in the token sequence; tools/moe_route_stats.py adaptive() is its replay. The output never
+    // depends on the placement (byte_identical), only the speed does.
+    bool ne1_adapt_ = false;
+    int ne1_margin_ = 3;                    // = ceil(one upload / the time a hit saves) on this host (plan G359; H3)
+    int ne1_half_life_ = 128;               // tokens (sweep: results/n32/g359/sweep.json)
+    int ne1_routers_ = 0;                   // MoE layers: half_life tokens = half_life * routers one-row calls
+    std::vector<uint32_t> ne1_cnt_;         // [layers][E] decayed picks
+    std::vector<int> ne1_owner_;            // block -> layer * E + expert, or -1
+    struct Ne1Promo { int id, old, block; };
+    std::vector<Ne1Promo> ne1_promo_;       // the pending layer's replacements, planned before the flag release
+    std::vector<int> ne1_cand_;
+    long long ne1_calls_ = 0, ne1_picks_ = 0, ne1_uploads_ = 0;
+    void ne1_plan(int li);                  // count this one-row call's picks (host_ridx_) and plan its replacements
+    void ne1_apply();                       // queue the planned uploads and table updates
   public:
     // CARTHAGE_MOE_PROF: ms in [routing sync wait, CPU experts, -, calls, batched GPU-layer experts, batched streamed
     // (CPU-layer) experts incl. PCIe, batched shared experts]; the batched entries are timed with CUDA events (profiling
