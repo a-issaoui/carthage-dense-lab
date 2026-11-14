@@ -181,13 +181,15 @@ def test_the_cli_reports_the_fitted_cache_and_labels_its_rates(tmp_path, monkeyp
     body = json.dumps(hdr()).encode()
     f.write_bytes(b"CBIN0001" + struct.pack("<Q", len(body)) + body)
     monkeypatch.setattr(moe, "context", lambda: (50.0, "test"))
+    monkeypatch.setattr(moe, "symmetric_experts", lambda path, h: True)
+    monkeypatch.setattr(moe, "usable_vram_mib", lambda: 4096.0)  # the default cap: what the device reports
     monkeypatch.setattr(sys, "argv", ["moe", str(f), "--hit", "0.02"])
     moe.main()
     out = json.loads(capsys.readouterr().out)
     n = out["ne1_blocks_fit"]
     assert n > 0 and out["vram_mib"]["experts"] == pytest.approx(n * RAW / MIB, abs=4.0)
-    assert out["vram_mib"]["total"] + 64.0 <= 4096.0
-    assert out["rates"]["pcie_gbs"][1].startswith("estimate")
+    assert out["vram_mib"]["total"] + 64.0 <= 4096.0 and out["cap_mib"] == 4096.0 and out["shape"]["symmetric"]
+    assert out["rates"]["pcie_gbs"][1].startswith("measured") and out["rates"]["launch_us"][1].startswith("estimate")
     assert set(out["labels"]) == set(out) - {"labels"}  # every section says measured / calc / estimate
     assert all(any(w in v for w in ("measured", "calc", "estimate", "label")) for v in out["labels"].values())
     assert out["decode"]["launches"] == L * 5 + -(-n // E) * 6  # NE1's launches only on the layers it fills
@@ -200,7 +202,62 @@ def test_the_cli_refuses_a_hit_share_its_fitted_cache_cannot_give(tmp_path, monk
     body = json.dumps(hdr()).encode()
     f.write_bytes(b"CBIN0001" + struct.pack("<Q", len(body)) + body)
     monkeypatch.setattr(moe, "context", lambda: (50.0, "test"))
+    monkeypatch.setattr(moe, "symmetric_experts", lambda path, h: True)
+    monkeypatch.setattr(moe, "usable_vram_mib", lambda: 4096.0)
     for argv in (["--hit", "0.5"], ["--hit", "0.5", "--cap-mib", "1"], ["--placement-layers", "49"]):
         monkeypatch.setattr(sys, "argv", ["moe", str(f), *argv])
         with pytest.raises(ValueError):
             moe.main()
+
+
+def test_symmetric_experts_follows_the_loaders_rule(tmp_path):
+    """Offsets == -8 * scale on every expert and projection, read from the blobs (engine_load.cu); one offset off -> not."""
+    import json
+    import struct
+
+    import numpy as np
+    hid, inter, g, n_e = 128, 64, 64, 2
+    n_gu, n_d = hid // g * inter, inter // g * hid
+    sizes = [16, 2 * n_gu, 2 * n_gu, 16, 2 * n_gu, 2 * n_gu, 16, 2 * n_d, 2 * n_d]  # (qweight, scales, offsets) x 3
+    offs = [sum(sizes[:i]) for i in range(9)]
+    slot = sum(sizes)
+    rng = np.random.default_rng(354)
+    ex = np.zeros((n_e, slot), dtype=np.uint8)
+    for e in range(n_e):
+        for p3, n in enumerate((n_gu, n_gu, n_d)):
+            sc = rng.uniform(0.01, 1.0, n).astype(np.float16)
+            ex[e, offs[3 * p3 + 1]:offs[3 * p3 + 1] + 2 * n] = sc.view(np.uint8)
+            ex[e, offs[3 * p3 + 2]:offs[3 * p3 + 2] + 2 * n] = (-8.0 * sc.astype(np.float32)).astype(np.float16).view(np.uint8)
+    h = {"config": {"hidden": hid, "moe": {"slot_bytes": slot, "inter": inter, "group": g, "offs": offs,
+                                           "layers": [False, True]}},
+         "tensors": {"layers.1.experts": {"offset": 256, "nbytes": ex.size, "shape": [n_e, slot]}}}
+    body = json.dumps(h).encode()
+
+    def write(blob):
+        f = tmp_path / "m.cbin"
+        head = b"CBIN0001" + struct.pack("<Q", len(body)) + body
+        f.write_bytes(head + b"\0" * (-len(head) % 256) + b"\xff" * 256 + blob.tobytes())
+        return str(f)
+
+    assert moe.symmetric_experts(write(ex), h)
+    bad = ex.copy()
+    bad[1, offs[8] + 2 * n_d - 1] ^= 0x01  # the last offset of the last expert's down projection
+    assert not moe.symmetric_experts(write(bad), h)
+
+
+def test_the_default_cap_is_what_the_device_reports(monkeypatch):
+    import subprocess
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
+        a, 0, '{"devices": [{"vram_bytes": 3904372736}]}', ""))
+    assert moe.usable_vram_mib() == pytest.approx(3723.5, abs=0.1)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, "", "no device"))
+    with pytest.raises(SystemExit, match="cudaprops"):
+        moe.usable_vram_mib()
+
+
+def test_a_streamed_pass_takes_the_longer_of_its_stream_and_its_launches():
+    """The host launches while the expert stream copies (the 30B's 512-row pass: 2.44 s measured = its 15.4 GB stream)."""
+    b = {"vram": 0, "stream": int(6.32e9), "pcie": int(6.32e9), "launches": 1000, "syncs": 0}
+    assert moe.seconds(b) == pytest.approx(1.0)
+    assert moe.seconds(dict(b, launches=1_000_000)) == pytest.approx(1_000_000 * moe.rate("launch_us") * 1e-6)
+    assert moe.seconds(dict(b, stream=0, pcie=0)) == pytest.approx(1000 * moe.rate("launch_us") * 1e-6)

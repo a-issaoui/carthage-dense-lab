@@ -1,0 +1,44 @@
+POWER: tuned=m3-balanced EPP=performance (run: bash -c uptime; nvidia-smi --query-gpu=memory.used --format=csv,noheader; /usr/bin/time -v timeout 1500 ./build/carthage-native bench /models/carthage-archive/models/cbin/qwen3-coder-30b-a3b-w4g128.cb)
+ 01:36:34 up 13 days, 20:49,  1 user,  load average: 1.58, 3.95, 4.26
+4 MiB
+carthage: DT1F schedule (G196 rule): short GB 4, at most 1 parts, one per 1 tiles; long from position 512, 3 parts
+carthage: GEMV PF W4 grid 16: depth 1 taken (blocks per SM: needed 2, plain 4, PF 3)
+carthage: GEMV W4 512 x 2048 (group 128): rule 6.80 us (timed)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV W4 2048 x 4096 (group 128): rule 27.43 us (timed)
+carthage: GEMV PF W4 grid 128: depth 1 declined (blocks per SM: needed 10, plain 4, PF 3)
+carthage: GEMV W4 4096 x 2048 (group 128): rule 27.90 us (timed)
+carthage: GEMV PF W8 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 2)
+carthage: GEMV W8 151936 x 2048 (group 128): rule 1703.01 us (timed)
+carthage: GEMV W4 512 x 2048 (group 128), 5-7 rows: rule 13.99 us (timed)
+carthage: GEMV W4 2048 x 4096 (group 128), 5-7 rows: rule 42.89 us (timed)
+carthage: GEMV W4 4096 x 2048 (group 128), 5-7 rows: rule 39.42 us (timed)
+carthage: GEMV W8 151936 x 2048 (group 128), 5-7 rows: rule 1801.91 us (timed)
+carthage: GEMV PF W4 grid 24: depth 1 taken (blocks per SM: needed 2, plain 4, PF 3)
+HG1: this GPU reports a kernel run-time limit; the HG1 spin is bounded by one layer's CPU-expert time (CARTHAGE_HG1=0 turns it off)
+{"pp512_tok_s": 209.8, "tg64_tok_s": 16.3, "pp512_tok_s_median": 209.7, "tg64_tok_s_median": 16.3, "statistic": "best of 3 (median fields: median of 3); decode starts at context 1", "weights_mb": 788.8, "vram_used_mb": 1083.8}
+	Command being timed: "timeout 1500 ./build/carthage-native bench /models/carthage-archive/models/cbin/qwen3-coder-30b-a3b-w4g128.cbin 512 64"
+	User time (seconds): 541.42
+	System time (seconds): 36.52
+	Percent of CPU this job got: 829%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:09.69
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 19435320
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 76491
+	Minor (reclaiming a frame) page faults: 4529640
+	Voluntary context switches: 1107106
+	Involuntary context switches: 5210
+	Swaps: 0
+	File system inputs: 32924368
+	File system outputs: 24
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+rc 0
+ 01:37:44 up 13 days, 20:50,  1 user,  load average: 7.44, 5.23, 4.69
