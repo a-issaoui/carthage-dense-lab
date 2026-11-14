@@ -357,3 +357,36 @@ def test_sandbox_confines_writes_and_the_network(tmp_path):
         e2e1.shutil.rmtree(sock, ignore_errors=True)
         proxy.shutdown()
         other.shutdown()
+
+
+def test_e2e2_suite_keeps_its_continuity_subset_first():
+    # N5 G382: the 12 tasks of the first E2E-2 suite are unchanged and first in the 32-task one, so a run of the
+    # larger suite compares with the recorded 12-task runs (their suite_sha256) on that subset
+    suite = e2e1.e2e2_tasks()
+    names = [t["name"] for t in suite.TASKS]
+    assert len(names) == len(set(names)) == 32
+    assert suite.CONTINUITY == tuple(names[:12]) == (
+        "slugify", "median", "lru", "csvreport", "roman", "paginate", "rename", "intervals", "config", "inventory",
+        "wordfreq", "flatten")
+    assert suite.CONTINUITY_SHA256 == "05609ab9ab3eaa78fb4e1ce45b386b1c56fcbfe361d493dfb9712cbd380dcec3"
+    assert suite.SUITE_SHA256 == suite.suite_sha256(suite.TASKS) != suite.CONTINUITY_SHA256
+
+
+def test_score_reports_the_interval_and_the_continuity_subset():
+    # N5 G382: 8 and 10 of 12 are not separable (the intervals overlap); the larger suite reports the old 12 apart
+    assert e2e1.wilson95(0, 0) == [0.0, 0.0]
+    lo8, hi8 = e2e1.wilson95(8, 12)
+    lo10, hi10 = e2e1.wilson95(10, 12)
+    assert (lo8, hi8) == (0.391, 0.862) and (lo10, hi10) == (0.552, 0.953) and lo10 < hi8
+    tasks = [{"name": n, "success": ok, "wall_s": 10.0, "turns": [{"output_tokens": 5, "prompt_tokens": 7}]}
+             for n, ok in (("a", True), ("b", False), ("c", True))] + [{"name": "d", "skipped": "run budget spent"}]
+    s = e2e1.score(tasks, ("a", "b"))
+    assert (s["tasks"], s["passed"], s["completion_ci95"]) == (4, 2, e2e1.wilson95(2, 4))
+    assert s["continuity"] == e2e1.score(tasks[:2]) and s["continuity"]["passed"] == 1
+    assert "continuity" not in e2e1.score(tasks)
+    # only a run holding the whole earlier suite and more reports it (Codex G382 r1)
+    suite = e2e1.e2e2_tasks()
+    names = [t["name"] for t in suite.TASKS]
+    assert e2e1.continuity_of(suite, names) == suite.CONTINUITY
+    assert e2e1.continuity_of(suite, names[1:]) == e2e1.continuity_of(suite, names[:12]) == ()
+    assert e2e1.continuity_of(None, names) == ()

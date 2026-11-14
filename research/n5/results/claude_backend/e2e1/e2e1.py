@@ -29,6 +29,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import math
 import os
 import re
 import shutil
@@ -435,15 +436,34 @@ def check_hidden(task: dict, repo: Path) -> tuple[bool, str]:
     return last[1:] == [str(want), "0"], f"hidden tests: {last[1]} of {want} ran, {last[2]} not passed"
 
 
-def score(tasks: list[dict]) -> dict:
+def wilson95(passed: int, n: int) -> list[float]:
+    """The 95% Wilson interval of a pass rate: what a suite of n tasks can and cannot separate (N5 G382)."""
+    if not n:
+        return [0.0, 0.0]
+    z, p = 1.959964, passed / n
+    mid, half = p + z * z / (2 * n), z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return [round(max(0.0, (mid - half) / (1 + z * z / n)), 3), round(min(1.0, (mid + half) / (1 + z * z / n)), 3)]
+
+
+def continuity_of(suite, names: list[str]) -> tuple[str, ...]:
+    """The earlier suite's task names when the run holds all of them and more (a filtered run has no such subset)."""
+    c = tuple(suite.CONTINUITY) if suite else ()
+    return c if c and set(c) < set(names) else ()
+
+
+def score(tasks: list[dict], continuity: tuple[str, ...] = ()) -> dict:
     """The suite's figures: successful tasks per hour of agent wall time (the primary metric), the completion rate
-    over every task of the run (a timed-out or skipped task is a failure), and the tokens spent."""
+    over every task of the run (a timed-out or skipped task is a failure) with its 95% interval, and the tokens
+    spent. `continuity` names the tasks of an earlier, smaller suite: their own figures compare with its runs."""
+    if continuity:
+        return {**score(tasks), "continuity": score([t for t in tasks if t["name"] in continuity])}
     ran = [t for t in tasks if "turns" in t]
     # a task that connected outside loopback (or ran without its strace log) is not a success, whatever its tests say
     passed = sum(bool(t["success"]) and not t.get("outside_connects") and t.get("strace_present", True) for t in ran)
     wall = round(sum(t["wall_s"] for t in ran), 1)
     turns = [x for t in ran for x in t["turns"]]
     return {"tasks": len(tasks), "passed": passed, "completion_rate": round(passed / len(tasks), 3) if tasks else 0.0,
+            "completion_ci95": wilson95(passed, len(tasks)),
             "timeouts": sum(bool(t.get("timeout")) for t in ran), "skipped": len(tasks) - len(ran), "wall_s": wall,
             "successful_tasks_per_hour": round(passed * 3600 / wall, 2) if wall else 0.0, "turns": len(turns),
             "output_tokens": sum(x.get("output_tokens") or 0 for x in turns),
@@ -775,7 +795,9 @@ def main() -> None:
         plan = [x for x in plan if x[0] in a.tasks.split(",")]
     default_timeout = E2E2_TASK_TIMEOUT_S if suite else TASK_TIMEOUT_S
     timeout = a.task_timeout or default_timeout
-    budget = RUN_BUDGET_S * max(1.0, timeout / default_timeout)  # a scaled task limit scales the run's (G377 b)
+    # a scaled task limit scales the run's (G377 b); every planned task can use its own limit and its hidden
+    # tests' (G382)
+    budget = max(RUN_BUDGET_S * max(1.0, timeout / default_timeout), len(plan) * (timeout + HIDDEN_TIMEOUT_S))
     if suite:
         for _, _, r_, t_ in plan:
             make_repo(r_, t_["files"])
@@ -832,7 +854,7 @@ def main() -> None:
     record = {
         "format": "carthage-e2e1/1", "engine": a.engine, "claude_version": version,
         "suite": a.suite, "suite_sha256": suite.SUITE_SHA256 if suite else None, "variant": list(variant), "sandbox": "bwrap, own network namespace",
-        "score": score(tasks),
+        "score": score(tasks, continuity_of(suite, [n for n, *_ in plan])),
         "peak_vram_mib": peak, "task_timeout_s": timeout,
         # reproducibility (G371): the weights' bytes and the first request's system prompt (local paths scrubbed)
         "model_file": model.name if model else None, "model_bytes": model.stat().st_size if model else None,
