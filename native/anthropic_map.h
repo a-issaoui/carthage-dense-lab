@@ -398,7 +398,7 @@ class Parser {
 
     // The turn ended (EOS, the length limit or a stop string): the buffered calls become tool_use blocks when every one
     // is valid and only whitespace follows; else the whole buffered tail goes out as text (never a guessed or repaired
-    // call) and rejected() names the first reason.
+    // call; a bare opener after text is dropped) and rejected() names the first reason.
     std::vector<Event> finish(Finish f) {
         std::vector<Event> ev;
         finish_ = f;
@@ -437,7 +437,11 @@ class Parser {
             pos = end + CLOSE.size();
         }
         if (!rejected_.empty()) {
-            text(ev, held_ + tail_);
+            // N5 G368: a bare opener ending an answer (Qwen3-Coder writes the tag, then stops) is no text to show: the
+            // answer ends where its text did, the rejection stays counted. An answer of nothing else stays its raw text.
+            const bool bare_end = open_ && tail_.compare(0, OPEN.size(), OPEN) == 0 &&
+                                  tail_.find_first_not_of(WS, OPEN.size()) == std::string::npos;
+            if (!bare_end) text(ev, held_ + tail_);
             close(ev);
             return ev;
         }
