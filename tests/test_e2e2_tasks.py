@@ -1,0 +1,85 @@
+"""The E2E-2 task set (research/n5/results/claude_backend/e2e1/e2e2_tasks.py, N5 G371): CPU only, no server, no claude.
+Every task's hidden tests fail on the repository the agent receives and pass on the reference solution."""
+import importlib.util
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("e2e1", ROOT / "research/n5/results/claude_backend/e2e1/e2e1.py")
+assert SPEC and SPEC.loader
+e2e1 = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(e2e1)
+TASKS = e2e1.e2e2_tasks().TASKS
+
+
+def test_set_shape():
+    names = [t["name"] for t in TASKS]
+    assert len(names) == len(set(names)) >= 10
+    assert re.fullmatch(r"[0-9a-f]{64}", e2e1.e2e2_tasks().SUITE_SHA256)
+    for t in TASKS:
+        assert re.fullmatch(r"[a-z0-9]+", t["name"]) and t["prompt"] and t["files"] and t["solution"]
+        assert any(v is not None for v in t["hidden"].values())
+        assert all(k.startswith("test_hidden_") for k, v in t["hidden"].items() if v is not None)
+        assert all(k in t["files"] for k, v in t["hidden"].items() if v is None)
+        assert not set(t["hidden"]) & set(t["solution"])
+        for text in [*t["files"].values(), t["prompt"]]:  # nothing of the hidden tests is shown
+            assert "test_hidden" not in text
+
+
+@pytest.mark.parametrize("task", TASKS, ids=lambda t: t["name"])
+def test_hidden_tests_fail_before_and_pass_on_the_solution(task, tmp_path):
+    repo = tmp_path / "repo"
+    e2e1.make_repo(repo, task["files"])
+    ok, why = e2e1.check_hidden(task, repo)
+    assert not ok, why
+    for name, text in task["solution"].items():
+        (repo / name).write_text(text)
+    ok, why = e2e1.check_hidden(task, repo)
+    assert ok, why
+
+
+def test_a_planted_hidden_file_is_overwritten_and_a_protected_file_is_checked(tmp_path):
+    task = next(t for t in TASKS if t["name"] == "inventory")
+    repo = tmp_path / "repo"
+    e2e1.make_repo(repo, task["files"])
+    for name, text in task["solution"].items():
+        (repo / name).write_text(text)
+    (repo / "test_hidden_inventory.py").write_text("")  # an agent's empty file of the same name does not pass
+    (repo / "test_hidden_extra.py").write_text("raise SystemExit(0)\n")  # nor does a stray one count
+    assert e2e1.check_hidden(task, repo)[0]
+    assert not (repo / "test_hidden_extra.py").exists()
+    (repo / "test_hidden_dir").mkdir()  # a directory of that name is removed, not an error
+    assert e2e1.check_hidden(task, repo)[0]
+    crlf = task["files"]["test_inventory.py"].replace("\n", "\r\n").encode()
+    (repo / "test_inventory.py").write_bytes(crlf)  # byte-identical, not text-identical
+    assert not e2e1.check_hidden(task, repo)[0]
+    (repo / "test_inventory.py").write_text(task["files"]["test_inventory.py"] + "\n# edited\n")
+    ok, why = e2e1.check_hidden(task, repo)
+    assert not ok and "test_inventory.py" in why
+
+
+def test_score():
+    rows = [{"name": "a", "success": True, "wall_s": 60.0, "turns": [{"output_tokens": 10, "prompt_tokens": 100}]},
+            {"name": "b", "success": False, "wall_s": 120.0, "timeout": True, "turns": []},
+            {"name": "c", "skipped": "run budget spent"}]
+    s = e2e1.score(rows)
+    assert (s["tasks"], s["passed"], s["completion_rate"]) == (3, 1, round(1 / 3, 3))
+    assert s["wall_s"] == 180.0 and s["successful_tasks_per_hour"] == 20.0
+    assert s["output_tokens"] == 10 and s["turns"] == 1
+    assert e2e1.score([])["successful_tasks_per_hour"] == 0.0
+    out = [{"name": "a", "success": True, "wall_s": 60.0, "turns": [], "outside_connects": ["1.2.3.4:443"]},
+           {"name": "b", "success": True, "wall_s": 60.0, "turns": [], "strace_present": False}]
+    assert e2e1.score(out)["passed"] == 0
+
+
+def test_code_that_ends_the_interpreter_does_not_pass(tmp_path):
+    task = next(t for t in TASKS if t["name"] == "slugify")
+    repo = tmp_path / "repo"
+    e2e1.make_repo(repo, task["files"])
+    (repo / "textutil.py").write_text("import os\nos._exit(0)\n")
+    ok, why = e2e1.check_hidden(task, repo)
+    assert not ok and "did not finish" in why
+    (repo / "textutil.py").write_text("import sys\nprint('x 1 0')\nsys.stdout.flush()\nimport os\nos._exit(0)\n")
+    assert not e2e1.check_hidden(task, repo)[0]

@@ -1,0 +1,23 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P0] research/n5/results/claude_backend/e2e1/e2e1.py:392 — an agent can replace an imported target such as `textutil.py` with `import os; os._exit(0)`; importing it terminates the test interpreter with status 0 before any assertion runs, and `check_hidden` reports success -> add a regression test for this payload and require independently verified test completion/count, not merely return code 0.
+
+2. [SEVERITY: P1] research/n5/results/claude_backend/e2e1/e2e1.py:632 — if Claude writes the correct solution and then hangs, `timed_out=True` but hidden tests pass, so the task and score count it as successful despite `score()` explicitly defining timed-out tasks as failures -> use `(False, "timeout") if timed_out else check_hidden(hidden, repo)`.
+
+3. [SEVERITY: P1] research/n5/results/claude_backend/e2e1/e2e1.py:704 — when one task has an outside-loopback connection or missing strace log, the loop breaks without recording the remaining planned tasks; a first-task success can therefore produce `tasks=1` and 100% completion for a 12-task run -> append skipped-failure records for every unexecuted plan entry before breaking.
+
+4. [SEVERITY: P1] research/n5/results/claude_backend/e2e1/e2e2_tasks.py:386 — `paginate` says “Do not edit test_pager.py” but its hidden map does not protect that file, so an agent can edit or delete it and still pass every hidden check -> add `"test_pager.py": None` to the hidden map and test that mutation is rejected.
+
+5. [SEVERITY: P1] research/n5/results/claude_backend/e2e1/e2e1.py:381 — an agent leaving a directory named `test_hidden_extra` makes `unlink()` raise `IsADirectoryError`, aborting the entire suite instead of returning a failed task/result JSON -> add a regression with a planted matching directory and remove directories safely or classify them as task failure.
+
+6. [SEVERITY: P2] research/n5/results/claude_backend/e2e1/e2e2_tasks.py:780 — the reference tokenizes after Unicode lowercasing, so `top_words("K", 1)` returns `[("k", 1)]` even though `K` is not an ASCII letter and the docstring says non-ASCII characters separate words -> tokenize ASCII runs before lowercasing and add this case.
+
+7. [SEVERITY: P2] research/n5/results/claude_backend/e2e1/e2e2_tasks.py:242 — an implementation that exits 2 silently when invoked without arguments passes the hidden suite, although the visible contract requires a stderr message -> assert `run().stderr.strip()` for the no-argument case.
+
+8. [SEVERITY: P2] research/n5/results/claude_backend/e2e1/e2e2_tasks.py:486 — the rename prompt says the old name must disappear “anywhere,” but the judge examines only root-level `*.py`; leaving `calc_total` in `backup.py.bak`, a nested Python file, or another working-tree file still passes -> scope the prompt to the provided root Python files or scan the intended working-tree scope recursively.
+
+9. [SEVERITY: P2] research/n5/results/claude_backend/e2e1/e2e1.py:378 — protected files are claimed to be byte-identical, but `read_text()` performs universal-newline normalization, so rewriting `test_inventory.py` from LF to CRLF is accepted despite different bytes -> compare `read_bytes()` with the original encoded bytes.
+
+10. [SEVERITY: P2] research/n5/results/claude_backend/e2e1/e2e1.py:431 — on a multi-GPU host, output such as `100\n20000` always records 100 MiB because only GPU 0 is read, even if the evaluated server uses GPU 1 -> select the configured GPU or aggregate all reported devices, with a mocked multi-GPU test.
+
+11. [SEVERITY: P2] research/n5/results/claude_backend/e2e1/e2e1.py:639 — each task’s wall time is rounded before the primary throughput metric is computed; a successful 0.04-second task becomes `wall_s=0.0` and reports zero successful tasks/hour -> retain unrounded elapsed time for scoring and round only serialized display values.

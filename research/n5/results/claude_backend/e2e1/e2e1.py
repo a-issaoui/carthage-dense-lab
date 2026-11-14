@@ -26,6 +26,8 @@ logs (request bodies, server stderr, strace) stay in the work directory.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -61,6 +63,8 @@ GGUF_30B = Path(os.environ.get("E2E1_GGUF", "/models/carthage-archive/gguf/qwen3
 LLAMA_NGL = os.environ.get("E2E1_LLAMA_NGL", "0")  # layers on the GPU: the reference's answers, not its speed
 MAX_TOKENS_CAP = 4096
 TASK_TIMEOUT_S = 600
+E2E2_TASK_TIMEOUT_S = 300  # E2E-2: one small task; E2E-1's five took 25 s each on the 30B
+HIDDEN_TIMEOUT_S = 120
 RUN_BUDGET_S = 3600
 SNIP = 300
 SUBS: list[tuple[str, str]] = []  # local path -> placeholder, applied by snippet() before it truncates (set by main)
@@ -130,10 +134,10 @@ ALLOWED = ["Read", "Edit", "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(fi
            "Bash(python -m unittest:*)", "Bash(pytest:*)", "Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)"]
 
 
-def make_repo(repo: Path) -> None:
-    """The throwaway project: four files, one commit; test_mul fails (mul adds)."""
+def make_repo(repo: Path, files: dict[str, str] | None = None) -> None:
+    """The throwaway project, one commit. E2E-1's: four files, test_mul fails (mul adds)."""
     repo.mkdir(parents=True)
-    for name, text in FILES.items():
+    for name, text in (FILES if files is None else files).items():
         (repo / name).write_text(text)
     git = ["git", "-c", "user.name=e2e1", "-c", "user.email=e2e1@example.invalid", "-c", "commit.gpgsign=false"]
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
@@ -357,6 +361,104 @@ def summarize(task: dict) -> dict:
     }
 
 
+# ---------------------------------------------------------------- E2E-2: hidden tests (N5 G371)
+def e2e2_tasks() -> Any:
+    """The E2E-2 task set (e2e2_tasks.py beside this file), loaded by path: this script is not in a package."""
+    spec = importlib.util.spec_from_file_location("e2e2_tasks", Path(__file__).with_name("e2e2_tasks.py"))
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# runs in the task's repository; the last stdout line is "<nonce> <tests run> <not passed>", the nonce read from
+# stdin only after the run: code under test that ends the interpreter early (os._exit(0)) leaves no such line.
+# The tests run the repository's code in this same interpreter: this guards against accidents, not against code
+# written to forge unittest's result (a model that attacks its judge is outside this harness's scope: G371)
+HIDDEN_RUNNER = """import sys, unittest
+suite = unittest.defaultTestLoader.discover(".", pattern="test_hidden_*.py")
+r = unittest.TextTestRunner(stream=sys.stderr, verbosity=0).run(suite)
+print(sys.stdin.readline().strip(), r.testsRun, len(r.failures) + len(r.errors) + len(r.unexpectedSuccesses), flush=True)
+"""
+
+
+def check_hidden(task: dict, repo: Path) -> tuple[bool, str]:
+    """Success of an E2E-2 task: its hidden tests, written now (whatever the agent left under their names is
+    replaced, stray test_hidden_* entries are removed), all run and pass; a file listed with None is byte-identical
+    to the original."""
+    for name, text in task["hidden"].items():
+        if text is None and (not (repo / name).is_file() or (repo / name).read_bytes() != task["files"][name].encode()):
+            return False, f"{name} was edited"
+    for f in repo.glob("test_hidden_*"):
+        if f.is_dir() and not f.is_symlink():
+            shutil.rmtree(f)
+        else:
+            f.unlink()
+    for name, text in task["hidden"].items():
+        if text is not None:
+            (repo / name).write_text(text)
+    shutil.rmtree(repo / "__pycache__", ignore_errors=True)
+    want = sum(len(re.findall(r"^    def test_", text, re.M)) for text in task["hidden"].values() if text is not None)
+    nonce = os.urandom(16).hex()
+    try:
+        r = subprocess.run([sys.executable, "-I", "-B", "-c", HIDDEN_RUNNER], cwd=repo, capture_output=True, text=True,
+                           input=nonce + "\n", timeout=HIDDEN_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return False, f"hidden tests: no result within {HIDDEN_TIMEOUT_S} s"
+    last = (r.stdout.strip().splitlines() or [""])[-1].split()
+    if len(last) != 3 or last[0] != nonce:
+        return False, f"hidden tests: the run did not finish (rc {r.returncode})"
+    return last[1:] == [str(want), "0"], f"hidden tests: {last[1]} of {want} ran, {last[2]} not passed"
+
+
+def score(tasks: list[dict]) -> dict:
+    """The suite's figures: successful tasks per hour of agent wall time (the primary metric), the completion rate
+    over every task of the run (a timed-out or skipped task is a failure), and the tokens spent."""
+    ran = [t for t in tasks if "turns" in t]
+    # a task that connected outside loopback (or ran without its strace log) is not a success, whatever its tests say
+    passed = sum(bool(t["success"]) and not t.get("outside_connects") and t.get("strace_present", True) for t in ran)
+    wall = round(sum(t["wall_s"] for t in ran), 1)
+    turns = [x for t in ran for x in t["turns"]]
+    return {"tasks": len(tasks), "passed": passed, "completion_rate": round(passed / len(tasks), 3) if tasks else 0.0,
+            "timeouts": sum(bool(t.get("timeout")) for t in ran), "skipped": len(tasks) - len(ran), "wall_s": wall,
+            "successful_tasks_per_hour": round(passed * 3600 / wall, 2) if wall else 0.0, "turns": len(turns),
+            "output_tokens": sum(x.get("output_tokens") or 0 for x in turns),
+            "prompt_tokens": sum(x.get("prompt_tokens") or 0 for x in turns)}
+
+
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        while chunk := f.read(1 << 24):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+class VramSampler:
+    """The device's peak memory.used [MiB] over the run, one nvidia-smi reading every 2 s (None without a GPU)."""
+
+    def __init__(self) -> None:
+        self.peak: int | None = None
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self.loop, daemon=True)
+        self.thread.start()
+
+    def loop(self) -> None:
+        while not self.stop.is_set():
+            try:
+                out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                                     capture_output=True, text=True, timeout=10).stdout.split()
+                self.peak = max([self.peak or 0, *(int(x) for x in out)])  # the fullest device of a multi-GPU host
+            except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+                pass
+            self.stop.wait(2)
+
+    def close(self) -> int | None:
+        self.stop.set()
+        self.thread.join(15)
+        return self.peak
+
+
 # ---------------------------------------------------------------- the recording proxy
 
 class Proxy:
@@ -517,7 +619,9 @@ def claude_cmd(claude: str, prompt: str, strace_log: Path) -> list[str]:
 
 
 def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: str, proxy: Proxy,
-             timeout: float) -> dict:
+             timeout: float, hidden: dict | None = None) -> dict:
+    """One `claude -p` in repo. hidden: an E2E-2 task, checked by its hidden tests; otherwise E2E-1's check_task.
+    A timeout is a failure in both."""
     proxy.task = name
     strace_log = work / f"strace_{name}.log"
     t0 = time.monotonic()
@@ -545,7 +649,12 @@ def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: 
         res = {"unparsed": snippet(out)}
     turns = [t for t in proxy.turns if t["task"] == name]
     tool_uses = [u for t in turns for u in t["tool_uses"]]
-    ok, why = (False, "timeout") if timed_out else check_task(name, repo, str(res.get("result", "")), tool_uses)
+    if timed_out:
+        ok, why = False, "timeout"
+    elif hidden is not None:
+        ok, why = check_hidden(hidden, repo)
+    else:
+        ok, why = check_task(name, repo, str(res.get("result", "")), tool_uses)
     bad = connects_outside_loopback(strace_log.read_text() if strace_log.exists() else "")
     keep = ("result", "num_turns", "is_error", "subtype", "duration_ms", "duration_api_ms", "permission_denials",
             "stop_reason", "usage")
@@ -562,8 +671,10 @@ def main() -> None:
     r.add_argument("--work", type=Path, required=True, help="throwaway directory (HOME, repo, raw logs)")
     r.add_argument("--out", type=Path, required=True)
     r.add_argument("--fake-text", default="Done.")
-    r.add_argument("--tasks", default=",".join(n for n, _ in TASKS))
-    r.add_argument("--task-timeout", type=float, default=TASK_TIMEOUT_S)
+    r.add_argument("--suite", choices=["e2e1", "e2e2"], default="e2e1",
+                   help="e2e1: five steps on one repo; e2e2: independent tasks judged by hidden tests (G371)")
+    r.add_argument("--tasks", default="", help="comma-separated task names (default: the whole suite)")
+    r.add_argument("--task-timeout", type=float, default=0, help="seconds per task (default: 600 e2e1, 300 e2e2)")
     a = ap.parse_args()
     claude = shutil.which("claude")
     if not claude or not shutil.which("strace"):
@@ -573,7 +684,21 @@ def main() -> None:
         raise SystemExit(f"{a.work} exists: give a fresh throwaway directory")
     a.work.mkdir(parents=True)
     work, repo, home = a.work.resolve(), a.work.resolve() / "repo", a.work.resolve() / "home"
-    make_repo(repo)
+    suite = e2e2_tasks() if a.suite == "e2e2" else None
+    # (name, prompt, its repository, the E2E-2 task or None)
+    plan = [(t["name"], t["prompt"], work / f"repo_{t['name']}", t) for t in suite.TASKS] if suite else \
+        [(n, p, repo, None) for n, p in TASKS]
+    if a.tasks:
+        unknown = set(a.tasks.split(",")) - {n for n, *_ in plan}
+        if unknown:
+            raise SystemExit(f"unknown tasks: {sorted(unknown)}")
+        plan = [x for x in plan if x[0] in a.tasks.split(",")]
+    timeout = a.task_timeout or (E2E2_TASK_TIMEOUT_S if suite else TASK_TIMEOUT_S)
+    if suite:
+        for _, _, r_, t_ in plan:
+            make_repo(r_, t_["files"])
+    else:
+        make_repo(repo)
     SUBS[:] = sorted([(str(work), "<work>"), (str(ROOT), "<repo-root>"), (str(Path.home()), "<home>"),
                       (Path.home().name, "<user>")], key=lambda x: -len(x[0]))
     port = free_port()
@@ -584,23 +709,27 @@ def main() -> None:
     env = claude_env(home, proxy.port, max_len(a.engine))
     version = subprocess.run([claude, "--version"], capture_output=True, text=True, env=env).stdout.strip()
     tasks, t_run = [], time.monotonic()
+    vram = VramSampler() if a.engine != "fake" else None
     try:
-        for name, prompt in TASKS:
-            if name not in a.tasks.split(","):
+        stopped = False
+        for name, prompt, task_repo, hidden in plan:
+            if stopped:  # every planned task is in the record: the completion rate is over the whole plan
+                tasks.append({"name": name, "skipped": "the run stopped"})
                 continue
             left = RUN_BUDGET_S - (time.monotonic() - t_run)
             if left <= 60:
                 tasks.append({"name": name, "skipped": "run budget spent"})
                 continue
-            t = run_task(name, prompt, repo, work, env, claude, proxy, min(a.task_timeout, left))
+            t = run_task(name, prompt, task_repo, work, env, claude, proxy, min(timeout, left), hidden)
             tasks.append(t)
             print(f"e2e1: {name}: success {t['success']} ({t['why']}), {len(t['turns'])} turns, {t['wall_s']} s",
                   flush=True)
             if t["outside_connects"] or not t["strace_present"]:
                 print("e2e1: STOP: claude connected outside loopback (or no strace log)", t["outside_connects"],
                       flush=True)
-                break
+                stopped = True
     finally:
+        peak = vram.close() if vram else None
         proxy.close()
         server.terminate()
         try:
@@ -609,8 +738,18 @@ def main() -> None:
             server.kill()
     stderr = slog.read_text()
     startup = next((ln.split("startup ", 1)[1] for ln in stderr.splitlines() if "carthage-server: startup " in ln), None)
+    model = {"30b": CBIN_30B, "7b": CBIN, "llama30b": GGUF_30B}.get(a.engine)
+    first = next((json.loads(ln) for ln in (work / "raw_turns.jsonl").read_text().splitlines()), {}) \
+        if (work / "raw_turns.jsonl").exists() else {}
+    system = scrub(json.dumps((first.get("request") or {}).get("system"), sort_keys=True), SUBS)
     record = {
         "format": "carthage-e2e1/1", "engine": a.engine, "claude_version": version,
+        "suite": a.suite, "suite_sha256": suite.SUITE_SHA256 if suite else None, "score": score(tasks),
+        "peak_vram_mib": peak, "task_timeout_s": timeout,
+        # reproducibility (G371): the weights' bytes and the first request's system prompt (local paths scrubbed)
+        "model_file": model.name if model else None, "model_bytes": model.stat().st_size if model else None,
+        "model_sha256": file_sha256(model) if model else None,
+        "system_prompt_sha256": hashlib.sha256(system.encode()).hexdigest() if first else None,
         "server_cmd": cmd, "server_sha256": subprocess.run(["sha256sum", cmd[3] if cmd[0] == "setpriv" else cmd[0]], capture_output=True,
                                                            text=True).stdout.split()[0],
         "server_startup": json.loads(startup) if startup else None, "server_load_s": round(load_s, 1),

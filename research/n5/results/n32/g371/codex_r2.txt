@@ -1,0 +1,7 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P0] research/n5/results/claude_backend/e2e1/e2e1.py:378 — unsolved `textutil.py` can replace `unittest.TextTestRunner.run` during discovery with a fake returning `testsRun=suite.countTestCases()` and empty failure lists, causing `check_hidden()` to report success without executing any assertion -> add a regression with that malicious module and require rejection; the verifier must not trust unittest state mutated by repository code.
+
+2. [SEVERITY: P1] research/n5/results/claude_backend/e2e1/e2e1.py:416 — a task that passes hidden tests after making an outside-network connection retains `success=True`, so the primary score counts an externally assisted result even though line 724 stops the run for that integrity violation -> count success only when `not t.get("outside_connects") and t.get("strace_present", True)`.
+
+3. [SEVERITY: P2] research/n5/results/claude_backend/e2e1/e2e1.py:448 — if one `nvidia-smi` sample returns empty stdout transiently, `max(0)` raises an uncaught `TypeError`, permanently killing the sampler thread and recording `None` even when later samples would show GPU usage -> add `TypeError` to the caught exceptions and test an empty sample followed by a numeric sample.
