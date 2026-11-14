@@ -3,7 +3,7 @@
 build/carthage-server's native POST /v1/messages on a 5-task script in a throwaway git repo.
 
     python3 tools/measuring_lock.py run -- python3 research/n5/results/claude_backend/e2e1/e2e1.py run \
-        --engine 7b --work DIR --out research/n5/results/claude_backend/e2e1/run_7b.json
+        --engine 7b|30b --work DIR --out research/n5/results/claude_backend/e2e1/run_7b.json
     python3 .../e2e1.py run --engine fake --work DIR --out OUT.json     # the dry run: --fake-engine, no GPU
 
 Layout: claude -> a recording proxy (127.0.0.1) -> carthage-server (127.0.0.1). The proxy relays the bytes verbatim,
@@ -50,6 +50,13 @@ KEY = "e2e1-dummy-loopback-key"  # not a secret: the loopback server's own dummy
 ALIAS = "claude-opus-5-5"  # Claude Code 2.1.322's default model name (design section 1)
 MODEL_ID = "qwen2.5-7b-bpts"
 MAX_LEN_7B = 10240  # fp16 KV, LO 0: 3,564 MiB predicted + 16 reserve <= the 3,600 cap (tools/vram_model_bpts.py)
+# the 30B MoE (N5 G355): fp16 KV at 8,192 and the hot-expert cache the VRAM model fits under the 3,600 cap
+# (tools/carthage_cost/moe.py --max-len 8192 --cap-mib 3540: 716 blocks = 1,712 MiB, 3,476 MiB + ~28 unmodelled + the
+# ~58 MiB the device holds before load + 16 reserve)
+TOKDIR_30B = Path("/models/carthage-archive/models/Qwen3-Coder-30B-A3B-Instruct")
+CBIN_30B = Path("/models/carthage-archive/models/cbin/qwen3-coder-30b-a3b-w4g128.cbin")
+MAX_LEN_30B = 8192
+EXPERT_GPU_MB_30B = "1712"
 MAX_TOKENS_CAP = 4096
 TASK_TIMEOUT_S = 600
 RUN_BUDGET_S = 3600
@@ -442,16 +449,25 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
+def max_len(engine: str) -> int:
+    return MAX_LEN_30B if engine == "30b" else MAX_LEN_7B
+
+
 def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[subprocess.Popen, list[str], Path]:
     keyfile = work / "key"
     keyfile.write_text(KEY + "\n")
     os.chmod(keyfile, 0o600)
-    common = ["--model-dir", str(TOKDIR), "--api-key-file", str(keyfile), "--port", str(port), "--model-id", MODEL_ID,
+    tokdir, model_id = (TOKDIR_30B, "qwen3-coder-30b-a3b") if engine == "30b" else (TOKDIR, MODEL_ID)
+    common = ["--model-dir", str(tokdir), "--api-key-file", str(keyfile), "--port", str(port), "--model-id", model_id,
               "--model-alias", ALIAS, "--rate-per-minute", "0", "--max-tokens-cap", str(MAX_TOKENS_CAP)]
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CARTHAGE_", "ANTHROPIC_"))}
     if engine == "fake":
         cmd = [str(SERVER), *common, "--fake-engine", fake_text, "--fake-delay-ms", "5", "--max-len", str(MAX_LEN_7B),
                "--reuse", "512", "--warm"]
+    elif engine == "30b":  # whole 512-row chunks are reused: exact by construction (no MoE row class yet, G355 c)
+        cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), *common, "--cbin", str(CBIN_30B), "--max-len",
+               str(MAX_LEN_30B), "--reuse", "512", "--warm"]
+        env.update(VRAM_KILL_MB="3600", CARTHAGE_EXPERT_GPU_MB=EXPERT_GPU_MB_30B)
     else:
         cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), *common, "--cbin", str(CBIN), "--bpts", "--max-len",
                str(MAX_LEN_7B), "--lo-cache-mb", "0", "--reuse", "64", "--warm"]
@@ -472,7 +488,7 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
     raise SystemExit("carthage-server: no /healthz within 600 s")
 
 
-def claude_env(home: Path, proxy_port: int) -> dict[str, str]:
+def claude_env(home: Path, proxy_port: int, window: int = MAX_LEN_7B) -> dict[str, str]:
     """A minimal environment: nothing inherited but the locale; the endpoint is the loopback proxy only."""
     (home / ".claude").mkdir(parents=True, exist_ok=True)
     (home / "tmp").mkdir(exist_ok=True)
@@ -481,7 +497,7 @@ def claude_env(home: Path, proxy_port: int) -> dict[str, str]:
         "TMPDIR": str(home / "tmp"), "LANG": os.environ.get("LANG", "C.UTF-8"), "TERM": "dumb",
         "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{proxy_port}", "ANTHROPIC_API_KEY": KEY,
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1",
-        "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(MAX_LEN_7B),
+        "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(window),
         "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(MAX_TOKENS_CAP), "ANTHROPIC_SMALL_FAST_MODEL": ALIAS,
     }
 
@@ -534,7 +550,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
-    r.add_argument("--engine", choices=["fake", "7b"], required=True)
+    r.add_argument("--engine", choices=["fake", "7b", "30b"], required=True)
     r.add_argument("--work", type=Path, required=True, help="throwaway directory (HOME, repo, raw logs)")
     r.add_argument("--out", type=Path, required=True)
     r.add_argument("--fake-text", default="Done.")
@@ -557,7 +573,7 @@ def main() -> None:
     server, cmd, slog = start_server(a.engine, work, port, a.fake_text)
     load_s = time.monotonic() - t_load
     proxy = Proxy(port, work / "raw_turns.jsonl")
-    env = claude_env(home, proxy.port)
+    env = claude_env(home, proxy.port, max_len(a.engine))
     version = subprocess.run([claude, "--version"], capture_output=True, text=True, env=env).stdout.strip()
     tasks, t_run = [], time.monotonic()
     try:

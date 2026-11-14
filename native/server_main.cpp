@@ -236,6 +236,7 @@ struct Backend {
     virtual void warm(const std::vector<int32_t>&) {}  // X5 H03: make ids the cached prompt (no-op without reuse)
     bool plain_only = false;  // X5 Track L: the engine serves greedy / temperature / top_p only (others refused, 400)
     long reused = 0;  // prompt rows reused by the last run (EC1 v1)
+    int reuse_align = 0;  // the reuse boundary is a multiple of this many rows of the LCP (0: another rule, or off)
     virtual long last_reused() const { return reused; }  // of this thread's last run (a batching backend's runs overlap)
     // the current run's reused rows, from its first callback on (-1: not known); /v1/messages puts them in message_start
     virtual long prefill_reused() const { return -1; }
@@ -388,6 +389,7 @@ struct Metrics {
     std::vector<long> ttft_counts = std::vector<long>(11, 0);
     double ttft_sum = 0;
     long admitted = 0;
+    long warm_run = -1, warm_skipped = 0;  // idle warms (-1: no warm, not reported); skipped: N5 G365
     std::map<std::string, long> rejected;  // /v1/messages tool calls sent back as text, by reason (anthropic_map.h)
     void request(const std::string& path, int status) {
         static const std::set<std::string> routes = {"/v1/chat/completions", "/v1/completions", "/v1/messages",
@@ -408,6 +410,10 @@ struct Metrics {
         if (reused >= 0)
             o << "# HELP carthage_prompt_reused_tokens_total prompt tokens reused from the cache\n"
               << "# TYPE carthage_prompt_reused_tokens_total counter\ncarthage_prompt_reused_tokens_total " << reused << ".0\n";
+        if (warm_run >= 0)
+            o << "# HELP carthage_warm_total idle re-prefills of a finished request's history (skipped: no reuse "
+                 "boundary to gain)\n# TYPE carthage_warm_total counter\ncarthage_warm_total{result=\"run\"} " << warm_run
+              << ".0\ncarthage_warm_total{result=\"skipped\"} " << warm_skipped << ".0\n";
         o << "# HELP carthage_ttft_seconds time to first token\n# TYPE carthage_ttft_seconds histogram\n";
         long cum = 0;
         for (size_t i = 0; i < ttft_bounds.size(); ++i) {
@@ -841,6 +847,19 @@ struct Server {
             std::vector<int32_t> t = rendered_history(*job, turn);
             if (!t.empty() && t.size() <= (size_t)eng->max_len) next = std::move(t);
         }
+        // N5 G365: the next request reuses whole blocks of reuse_align rows of its LCP with the cached ids, which are
+        // this prompt's without a warm and `next` after one. When both end in the same block the warm moves no boundary
+        // and a request arriving meanwhile waits for nothing (a whole expert stream per pass on a MoE): skipped.
+        // (counted for every request that could have warmed, without waiting to see whether the engine stays idle)
+        if (!next.empty() && may_warm && eng->reuse_align > 0) {
+            size_t l = 0;
+            while (l < next.size() && l < job->ids.size() && next[l] == job->ids[l]) ++l;
+            if (next.size() / eng->reuse_align == l / eng->reuse_align) {
+                next.clear();
+                std::lock_guard<std::mutex> g(metrics.mu);
+                ++metrics.warm_skipped;
+            }
+        }
         job->notify();
         release();  // the place frees when the engine does
         jr.end();
@@ -856,6 +875,8 @@ struct Server {
         if (!next.empty() && idle) {
             carthage::trace::Range wr("server.warm");  // a request arriving now waits for this range
             eng->warm(next);
+            std::lock_guard<std::mutex> g(metrics.mu);
+            ++metrics.warm_run;
         }
     }
 
@@ -2165,6 +2186,7 @@ int main(int argc, char** argv) {
     su.draft_k = draft_k;
 
     auto srv = std::make_shared<Server>();  // connection threads share it: none outlives the state it uses
+    if (cfg.warm) srv->metrics.warm_run = 0;
     srv->cfg = cfg;
     char err[1024];
     const std::string tj = model_dir + "/tokenizer.json", tc = model_dir + "/tokenizer_config.json";
@@ -2247,7 +2269,7 @@ int main(int argc, char** argv) {
             f->delay_ms = fake_delay;
             f->vocab = fake_vocab;
             f->max_len = cfg.max_len;
-            f->align = reuse;
+            f->align = f->reuse_align = reuse;
             if (reuse) srv->metrics.reused = 0;
             srv->eng = std::move(f);
         } else if (bpts) {  // X5 Track L: --reuse turns on the 7B rule (whole 256-row prefill chunks), whatever its value
@@ -2274,6 +2296,7 @@ int main(int argc, char** argv) {
             n->vocab = cdense_vocab(n->e);
             if (reuse == 64 && !reuse64_validated(argv[0])) reuse = 512;
             if (cdense_set_reuse(n->e, reuse, 0) != 0) fail("engine: set_reuse failed");
+            n->reuse_align = reuse;
             if (reuse) srv->metrics.reused = 0;
             if (lookup_k && cdense_set_lookup(n->e, lookup_k, lookup_ngram, err, 1024) != 0)
                 fail(std::string("engine: --lookup: ") + err);
