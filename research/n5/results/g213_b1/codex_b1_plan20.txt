@@ -1,0 +1,3 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P1] execv-failure fallback — if setting `CARTHAGE_STAGE_AHEAD=0` fails, the current process retains apparently EAGER loading variables that may not have taken effect before re-exec, allowing b1 to start under lazy data loading; the injected exec failure does not test this second failure -> check every environment mutation; after `execv` failure, terminate before CUDA initialization if disabling b1 fails, and add an injected disable-`setenv` failure test asserting no probe or engine startup.

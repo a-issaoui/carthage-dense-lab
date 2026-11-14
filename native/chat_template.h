@@ -240,10 +240,11 @@ inline void json_str(std::string& o, const std::string& s, bool ascii) {
 }
 
 // indent < 0 = None (compact); Python indents negative or zero widths with newlines and no spaces, so the caller
-// passes max(indent, 0) for any given indent
-inline void json_dump(std::string& o, const Value& v, bool ascii, int indent, bool sort, int depth) {
+// passes max(indent, 0) for any given indent. tight: separators=(",", ":") (with indent < 0; the /v1/messages
+// input_json_delta, native/anthropic_map.h)
+inline void json_dump(std::string& o, const Value& v, bool ascii, int indent, bool sort, int depth, bool tight = false) {
     auto nl = [&](int d) { if (indent >= 0) { o += '\n'; o += std::string((size_t)indent * d, ' '); } };
-    const char* item_sep = indent >= 0 ? "," : ", ";
+    const char* item_sep = indent >= 0 || tight ? "," : ", ";
     switch (v.kind) {
         case Value::Undef: throw TemplateError("chat template: tojson of an undefined value");
         case Value::None: o += "null"; return;
@@ -261,7 +262,7 @@ inline void json_dump(std::string& o, const Value& v, bool ascii, int indent, bo
             for (size_t k = 0; k < v.l->size(); ++k) {
                 if (k) o += item_sep;
                 nl(depth + 1);
-                json_dump(o, (*v.l)[k], ascii, indent, sort, depth + 1);
+                json_dump(o, (*v.l)[k], ascii, indent, sort, depth + 1, tight);
             }
             nl(depth);
             o += ']';
@@ -276,8 +277,8 @@ inline void json_dump(std::string& o, const Value& v, bool ascii, int indent, bo
                 if (k) o += item_sep;
                 nl(depth + 1);
                 json_str(o, items[k]->first, ascii);
-                o += ": ";
-                json_dump(o, items[k]->second, ascii, indent, sort, depth + 1);
+                o += tight ? ":" : ": ";
+                json_dump(o, items[k]->second, ascii, indent, sort, depth + 1, tight);
             }
             nl(depth);
             o += '}';

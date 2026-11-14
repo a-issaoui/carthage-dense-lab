@@ -1,0 +1,12 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/bpts_main.cpp:414 — a window with `ids[pre] = -1` or `ids[pre] >= V` indexes outside `l`, causing an out-of-bounds read or crash before `verify` can reject the token -> validate every ID is in `[0, V)` before `prefill`.
+
+2. [SEVERITY: P1] native/bpts_main.cpp:386 — `W=-2147483648 score=16` overflows `W - score`, while out-of-range decimal arguments make `atoi` undefined; the guard can be bypassed or the engine constructed with invalid dimensions -> parse into a wider integer with checked conversion and range-check before subtraction.
+
+3. [SEVERITY: P2] native/bpts_main.cpp:400 — a line containing exactly `W` integers followed by `garbage` is accepted because extraction stops at the suffix and the size check still passes -> add a test requiring malformed trailing input to fail.
+
+4. [SEVERITY: P2] native/bpts_main.cpp:397 — if the input stream reports an I/O error after one valid window, the loop ends and returns success with silently incomplete measurements because only `nw` is checked -> after the loop, throw when `f.bad()` is set.
+
+5. [SEVERITY: P2] native/bpts_main.cpp:428 — `%.9g` truncates the float64 NLL result to roughly float32 precision, so distinct double-precision measurements can serialize identically -> print with `%.17g`.
+rc=0

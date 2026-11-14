@@ -12,6 +12,7 @@ or error, was killed, or timed out. Skips are counted and listed, not failed: `m
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -20,6 +21,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 COUNT = re.compile(r"(\d+) (passed|failed|skipped|errors?|xfailed|xpassed|deselected)")
 TIMEOUT = 3600
+# files measured over the default, with the measurement: 6,990 s alone on the GTX 1650 with the nested multi-slot node
+# deselected (N5 G291, results/q68b/g291/run.log: test_prefill_tails_at_the_cap 3,936 s of it), +30%
+BUDGET = {"test_bpts_kv8v_engine.py": 9000}
 
 
 def files():
@@ -30,7 +34,17 @@ def counts(tail):
     return {("error" if k.startswith("error") else k): int(n) for n, k in COUNT.findall(tail)}
 
 
+def kill_group(p):
+    if p is None:  # interrupted before the file's process existed
+        return
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except ProcessLookupError:  # it exited between the timeout and the kill
+        pass
+
+
 def main():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # `timeout` ends the suite: the running file's group too
     a = sys.argv[1:]
     extra = a[a.index("--") + 1:] if "--" in a else []
     if any(x in ("--collect-only", "--co") for x in extra):
@@ -49,14 +63,25 @@ def main():
     t0 = time.time()
     for f in sel if sel is not None else every:
         argv = [sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", f"tests/{f}", *extra]
+        p = None
+        cap = max(TIMEOUT, BUDGET.get(f, 0)) if TIMEOUT >= 3600 else TIMEOUT  # a shortened cap (tests) wins
         try:
             env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}  # --collect-only would pass everything
-            r = subprocess.run(argv, cwd=ROOT, env=env, capture_output=True, text=True, timeout=TIMEOUT)
-            log, rc = r.stdout + r.stderr, r.returncode
-            tail = (r.stdout.strip().splitlines() or [""])[-1]
-        except subprocess.TimeoutExpired as e:
-            text = lambda b: b.decode(errors="replace") if isinstance(b, bytes) else (b or "")  # bytes in 3.12
-            log, rc, tail = f"{text(e.stdout)}{text(e.stderr)}\nTIMEOUT after {TIMEOUT} s\n", "timeout", "timeout"
+            # its own session: a timeout kills the whole group (a test's GPU subprocess left alive held VRAM and
+            # failed the next files with out-of-memory, queue 68b)
+            p = subprocess.Popen(argv, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                 start_new_session=True)
+            so, se = p.communicate(timeout=cap)
+            log, rc = so + se, p.returncode
+            tail = (so.strip().splitlines() or [""])[-1]
+        except subprocess.TimeoutExpired:
+            assert p is not None  # the timeout comes from communicate()
+            kill_group(p)
+            so, se = p.communicate()
+            log, rc, tail = f"{so}{se}\nTIMEOUT after {cap} s\n", "timeout", "timeout"
+        except BaseException:  # Ctrl-C, or the queue's SIGTERM (main): the group is its own session, so it dies here
+            kill_group(p)
+            raise
         lp = out / f"{f}.log"  # mirrors tests/: nested files cannot collide
         lp.parent.mkdir(parents=True, exist_ok=True)
         lp.write_text(log)

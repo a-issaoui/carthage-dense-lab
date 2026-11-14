@@ -1,0 +1,3 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/gpu_queue65.sh:146 — a fingerprint such as `0123456789abcdefERROR` passes the prefix-only regex, producing a valid-looking tag that can reuse an unrelated cached successful run instead of stopping on the non-hex fingerprint -> require the entire fingerprint to match, e.g. `[[ "$f" =~ ^[0-9a-f]+$ && ${#f} -ge 16 ]]`, and test a hex prefix followed by junk.

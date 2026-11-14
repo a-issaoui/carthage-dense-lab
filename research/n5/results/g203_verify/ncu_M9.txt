@@ -1,0 +1,120 @@
+POWER: tuned=m3-balanced EPP=performance (run: ncu --kernel-name regex:qgemv2_kernel --launch-skip 300 --launch-count 1 --section SpeedOfLight --section WarpStateStats --section Occupancy --section LaunchStats build/test_gemv_ref bench 4 64 9)
+==PROF== Connected to process 2988584 (/home/anarchy/Dev/nvidia/build/test_gemv_ref)
+==PROF== Profiling "qgemv2_kernel": 0%....50%....100% - 12 passes
+bits 4 M 9 N  1536 K  1536    111.30 us  hash 57bfd605f4b8ae93
+bits 4 M 9 N   256 K  1536     50.09 us  hash f2d10bf4c1337151
+bits 4 M 9 N  8960 K  1536     87.82 us  hash df356b17db508c81
+bits 4 M 9 N  1536 K  8960     92.57 us  hash fa013cb542d11e44
+bits 4 M 9 N  2048 K  2048     50.58 us  hash 603eb13f9691c8f1
+bits 4 M 9 N   256 K  2048     67.09 us  hash ebe59b65bf6a2626
+bits 4 M 9 N 11008 K  2048    146.38 us  hash eebde5b3246107c0
+bits 4 M 9 N  2048 K 11008    192.39 us  hash f6be1854aa8bf3ba
+bits 4 M 9 N  2048 K  1024     64.68 us  hash 13d18abc8e6d4353
+bits 4 M 9 N  1024 K  1024     50.28 us  hash debafd10649ebfd5
+bits 4 M 9 N  1024 K  2048     50.73 us  hash c959a804ae71f8e6
+bits 4 M 9 N  3072 K  1024     50.45 us  hash 179f42f1de464f28
+bits 4 M 9 N  1024 K  3072     50.99 us  hash cb49a4e2677cfe76
+==PROF== Disconnected from process 2988584
+[2988584] test_gemv_ref@127.0.0.1
+  void qgemv2_kernel<4, 16, 2, 0>(const int *, const float *, const int *, const unsigned int *, const __half *, const __half *, const __half *, __half *, int, int, int, int) (24, 1, 1)x(32, 8, 1), Context 1, Stream 7, Device 0, CC 7.5
+    Section: GPU Speed Of Light Throughput
+    ----------------------- ----------- ------------
+    Metric Name             Metric Unit Metric Value
+    ----------------------- ----------- ------------
+    DRAM Frequency                  Ghz         5.99
+    SM Frequency                    Ghz         1.50
+    Elapsed Cycles                cycle       35,283
+    Memory Throughput                 %        39.32
+    DRAM Throughput                   %        31.55
+    Duration                         us        23.49
+    L1/TEX Cache Throughput           %        52.81
+    L2 Cache Throughput               %        19.61
+    SM Active Cycles              cycle    29,876.43
+    Compute (SM) Throughput           %        39.32
+    ----------------------- ----------- ------------
+
+    OPT   This kernel grid is too small to fill the available resources on this device, resulting in only 0.86 full     
+          waves across all SMs. Look at Launch Statistics for more details.                                             
+
+    Section: Warp State Statistics
+    ---------------------------------------- ----------- ------------
+    Metric Name                              Metric Unit Metric Value
+    ---------------------------------------- ----------- ------------
+    Warp Cycles Per Issued Instruction             cycle         8.74
+    Warp Cycles Per Executed Instruction           cycle         8.76
+    Avg. Active Threads Per Warp                                29.71
+    Avg. Not Predicated Off Threads Per Warp                    24.86
+    ---------------------------------------- ----------- ------------
+
+    WRN   The optional metric smsp__pcsamp_sample_count could not be found. Collecting it as an additional metric could 
+          enable the rule to provide more guidance.                                                                     
+    ----- --------------------------------------------------------------------------------------------------------------
+    OPT   Est. Local Speedup: 30.97%                                                                                    
+          On average, each warp of this workload spends 2.7 cycles being stalled waiting for a scoreboard dependency on 
+          a L1TEX (local, global, surface, texture) operation. Find the instruction producing the data being waited     
+          upon to identify the culprit. To reduce the number of cycles waiting on L1TEX data accesses verify the        
+          memory access patterns are optimal for the target architecture, attempt to increase cache hit rates by        
+          increasing data locality (coalescing), or by changing the cache configuration. Consider moving frequently     
+          used data to shared memory. This stall type represents about 31.0% of the total average of 8.7 cycles         
+          between issuing two instructions.                                                                             
+    ----- --------------------------------------------------------------------------------------------------------------
+    INF   Check the Warp Stall Sampling (All Samples) table for the top stall locations in your source based on         
+          sampling data. The Profiling Guide                                                                            
+          (https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html#metrics-reference) provides more details    
+          on each stall reason.                                                                                         
+
+    Section: Launch Statistics
+    -------------------------------- --------------- ---------------
+    Metric Name                          Metric Unit    Metric Value
+    -------------------------------- --------------- ---------------
+    Block Size                                                   256
+    Function Cache Configuration                     CachePreferNone
+    Grid Size                                                     24
+    Registers Per Thread             register/thread             126
+    Shared Memory Configuration Size           Kbyte           65.54
+    Driver Shared Memory Per Block        byte/block               0
+    Dynamic Shared Memory Per Block       byte/block               0
+    Static Shared Memory Per Block       Kbyte/block           32.77
+    # SMs                                         SM              14
+    Stack Size                                                 1,024
+    Threads                                   thread           6,144
+    # TPCs                                                         7
+    Enabled TPC IDs                                              all
+    Uses Green Context                                             0
+    Waves Per SM                                                0.86
+    -------------------------------- --------------- ---------------
+
+    OPT   If you execute __syncthreads() to synchronize the threads of a block, it is recommended to have at least two  
+          blocks per multiprocessor (compared to the currently executed 1.7 blocks) This way, blocks that aren't        
+          waiting for __syncthreads() can keep the hardware busy.                                                       
+
+    Section: Occupancy
+    ------------------------------- ----------- ------------
+    Metric Name                     Metric Unit Metric Value
+    ------------------------------- ----------- ------------
+    Block Limit SM                        block           16
+    Block Limit Registers                 block            2
+    Block Limit Shared Mem                block            2
+    Block Limit Warps                     block            4
+    Theoretical Active Warps per SM        warp           16
+    Theoretical Occupancy                     %           50
+    Achieved Occupancy                        %        40.13
+    Achieved Active Warps Per SM           warp        12.84
+    ------------------------------- ----------- ------------
+
+    OPT   Est. Local Speedup: 50%                                                                                       
+          The 4.00 theoretical warps per scheduler this kernel can issue according to its occupancy are below the       
+          hardware maximum of 8. This kernel's theoretical occupancy (50.0%) is limited by the number of required       
+          registers, and the required amount of shared memory.                                                          
+
+Traceback (most recent call last):
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap>", line 1176, in exec_module
+  File "<frozen site>", line 635, in <module>
+  File "<frozen site>", line 621, in main
+  File "<frozen site>", line 364, in addusersitepackages
+  File "<frozen site>", line 247, in addsitedir
+  File "<frozen site>", line 190, in addpackage
+LookupError: unknown encoding: utf-8-sig

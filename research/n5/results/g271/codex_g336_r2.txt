@@ -1,0 +1,7 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tools/queue_lint.py:48 — `true # ignored \` followed by `nvcc x.cu -o "$R/probe"` is joined because the backslash inside the comment is treated as a continuation, then discarded at `" #"`, so the real build is not flagged -> add this two-line test and determine continuation after stripping shell comments.
+
+2. [SEVERITY: P1] tools/queue_lint.py:21 — `echo "g++ x.cpp -o $R/example"` or the same text inside a heredoc is reported as an actual build, causing valid queue scripts to fail lint -> test quoted/heredoc command text and restrict matching to executable shell tokens.
+
+3. [SEVERITY: P1] tools/queue_lint.py:21 — `clang x.c -o "$R/probe"` and `g++-13 x.cpp -o "$R/probe"` create binaries in results but return no finding because the compiler allowlist omits `clang` and rejects versioned executable names -> add these cases and accept `clang` plus compiler version suffixes.

@@ -7,6 +7,7 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -17,6 +18,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "tools"))
 BIN = Path(os.environ.get("CARTHAGE_SERVER_BIN", ROOT / "build/carthage-server"))
+PDEATH = ["setpriv", "--pdeathsig", "TERM"]  # FIXES G344: a killed pytest takes its servers with it
 MODEL = ROOT / "models/hf/Qwen3-0.6B"
 REPLY = "Hello \U0001f600 world! STOP here."
 KEY = "test-key-0123456789abcdef"
@@ -38,7 +40,7 @@ def servers(tmp_path_factory):
     key.write_text(KEY + "\n")
     os.chmod(key, 0o600)
     port = free_port()
-    p = subprocess.Popen([str(BIN), "--model-dir", str(MODEL), "--fake-engine", REPLY, "--max-len", "256",
+    p = subprocess.Popen([*PDEATH, str(BIN), "--model-dir", str(MODEL), "--fake-engine", REPLY, "--max-len", "256",
                           "--api-key-file", str(key), "--port", str(port), "--model-id", "qwen3",
                           "--rate-per-minute", "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     url = f"http://127.0.0.1:{port}"
@@ -270,7 +272,7 @@ def test_cli_startup_policy(tmp_path):
     assert "at least 16" in run("--api-key-file", str(key)).stderr
     assert "out of range" in run("--insecure-local", "--rate-per-minute", "-1").stderr
     assert "--reuse must be 0, 64 or 512" in run("--insecure-local", "--reuse", "100").stderr
-    assert "--warm needs --reuse" in run("--insecure-local", "--warm").stderr
+    assert "--warm needs --reuse" in run("--insecure-local", "--reuse", "0", "--warm").stderr
     # N5 G163: a policy file excludes the lookup flags it sets and is dense-only (the fake engine and --bpts refuse it);
     # a draft comes only from a policy (no free K); --lookup with --bpts is refused instead of ignored (N5 E58)
     for args in (["--lookup", "-7"], ["--lookup-ngram", "0"], []):
@@ -281,10 +283,41 @@ def test_cli_startup_policy(tmp_path):
     assert "--lookup is for the dense engine" in run("--insecure-local", "--bpts", "--lookup", "-7").stderr
 
 
+def reuse_line(*args: str) -> dict:
+    """FIXES G271 / G337 / G341: the server states the effective reuse rule and warm on one stderr line at startup."""
+    p = subprocess.Popen([*PDEATH, str(BIN), "--model-dir", str(MODEL), "--fake-engine", "x", "--insecure-local", "--port",
+                          str(free_port()), *args], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    timer = threading.Timer(15, p.terminate)  # a server that never prints the line ends the read
+    timer.start()
+    try:
+        assert p.stderr is not None
+        for line in p.stderr:
+            if line.startswith("carthage-server: reuse {"):
+                return json.loads(line.split(" ", 2)[2])
+        raise AssertionError("no reuse line")
+    finally:
+        timer.cancel()
+        p.terminate()
+        p.wait(10)
+
+
+def test_reuse_line_states_the_effective_rule():
+    # G271's default (queue 67 / 67b): reuse 64 + warm after 200 ms; --reuse 0 and --no-warm are the off switches
+    assert reuse_line() == {"reuse": "align64", "warm": True, "warm_delay_ms": 200}
+    assert reuse_line("--reuse", "0") == {"reuse": "off", "warm": False, "warm_delay_ms": None}
+    assert reuse_line("--no-warm") == {"reuse": "align64", "warm": False, "warm_delay_ms": None}
+    assert reuse_line("--reuse", "512", "--no-warm") == {"reuse": "align512", "warm": False, "warm_delay_ms": None}
+    assert reuse_line("--reuse", "64", "--warm") == {"reuse": "align64", "warm": True, "warm_delay_ms": 200}
+    assert reuse_line("--reuse", "64", "--warm", "--warm-delay-ms", "0")["warm_delay_ms"] == 0
+    assert reuse_line("--reuse", "64", "--warm", "--no-warm")["warm"] is False  # the last flag wins
+    # the last flag wins here too (G271 flip review r1 #1, declined): --warm then --no-warm leaves no warm to refuse
+    assert reuse_line("--reuse", "0", "--warm", "--no-warm") == {"reuse": "off", "warm": False, "warm_delay_ms": None}
+
+
 @pytest.fixture()
 def slow_server(tmp_path):
     port = free_port()
-    p = subprocess.Popen([str(BIN), "--model-dir", str(MODEL), "--fake-engine", "word " * 100, "--fake-delay-ms", "20",
+    p = subprocess.Popen([*PDEATH, str(BIN), "--model-dir", str(MODEL), "--fake-engine", "word " * 100, "--fake-delay-ms", "20",
                           "--max-len", "1024", "--insecure-local", "--port", str(port), "--model-id", "qwen3",
                           "--max-queue", "0", "--rate-per-minute", "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     url = f"http://127.0.0.1:{port}"
@@ -380,7 +413,7 @@ def test_round1_key_file_symlink_and_clean_shutdown(tmp_path):
                        capture_output=True, text=True, timeout=30)
     assert r.returncode != 0 and "cannot open" in r.stderr
     port = free_port()
-    p = subprocess.Popen([str(BIN), "--model-dir", str(MODEL), "--fake-engine", "x", "--insecure-local", "--port", str(port)],
+    p = subprocess.Popen([*PDEATH, str(BIN), "--model-dir", str(MODEL), "--fake-engine", "x", "--insecure-local", "--port", str(port)],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     for _ in range(100):
         try:

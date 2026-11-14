@@ -1,0 +1,4 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tools/perf_stat.py:53 — when `perf` is absent from `PATH`, `supported(EVENTS)` raises `FileNotFoundError`, so `-- COMMAND` never reaches the promised direct-command/null-counter fallback -> catch `FileNotFoundError` in `supported()` and return `[]`, with an unmocked missing-binary test.
+2. [SEVERITY: P1] tests/test_perf_stat.py:36 — on a host where `perf stat -e cycles -- true` exits zero but reports `<not counted>`/`<not supported>`, `PERF` becomes true and the real tests run despite having no usable cycle counter, then fail at the positive-counter assertions -> make the probe require a parsed numeric `cycles` value, not merely return code zero.

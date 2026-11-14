@@ -1,0 +1,22 @@
+{
+ "step": "nsys verify attention",
+ "family": "fp16",
+ "T": 9900,
+ "kernels": [
+  "decode_attention_rows_kernel<"
+ ],
+ "verify_passes": 56.0,
+ "us_per_pass": 23928.623660714286,
+ "pred_us_per_pass_at_floor": [
+  3281.535260115607,
+  3440.64
+ ],
+ "pred_bytes_per_pass": 567705600,
+ "measured_over_pred_mid": 7.11930966831197,
+ "fp16_readers": [
+  "decode_attention_rows_kernel<",
+  "prefill_attention_kernel<"
+ ],
+ "model_within_15pct": false,
+ "passes": true
+}

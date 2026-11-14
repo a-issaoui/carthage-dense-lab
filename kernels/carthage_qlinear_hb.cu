@@ -18,6 +18,8 @@
 #include <cuda_fp16.h>
 #include <stdint.h>
 #include <stdexcept>
+#include <mutex>
+#include <map>
 #include <string>
 
 #include "carthage_gemv_body.cuh"  // qgemv2_body, w4_unpack (N5 H8)
@@ -26,13 +28,19 @@
 #define HB_GEMV_KS 8
 #define HB_GEMV_MAXM 16
 
+// the active device's SM count, cached per CUDA device (G192: never the first device's for the whole process)
 static int hb_checked_device_sms() {
+    static std::mutex mu;
+    static std::map<int, int> per_dev;
     int device = 0, sms = 0;
     cudaError_t e = cudaGetDevice(&device);
-    if (e == cudaSuccess) e = cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, device);
+    if (e != cudaSuccess) throw std::runtime_error(std::string("query CUDA device: ") + cudaGetErrorString(e));
+    std::lock_guard<std::mutex> g(mu);
+    if (const auto it = per_dev.find(device); it != per_dev.end()) return it->second;
+    e = cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, device);
     if (e != cudaSuccess || sms < 1)
         throw std::runtime_error(std::string("query CUDA SM count: ") + cudaGetErrorString(e));
-    return sms;
+    return per_dev[device] = sms;
 }
 
 // operand index i (0..15) of a 64-k chunk covers chunk-k 4i..4i+3; its hi bytes from the chunk's HW qhigh words
@@ -155,7 +163,7 @@ static void launch_hb(const int32_t* a, const float* xs, const int32_t* asum, co
                       int group, cudaStream_t st) {
     if (M <= HB_GEMV_MAXM) {
         int nc = 2;
-        static const int sms = hb_checked_device_sms();
+        const int sms = hb_checked_device_sms();
         if (M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1;
         dim3 block(32, HB_GEMV_KS), grid((N + 32 * nc - 1) / (32 * nc));
 #define QH(MMV, NCV, F) qgemv_hb_kernel<HB, MMV, NCV, F><<<grid, block, 0, st>>>(a, xs, asum, qw, qh, scales, offsets, bias, y, M, N, K, group)

@@ -1,5 +1,7 @@
 // .cbin loader, placement, allocation (MOD1 pure-move split of native/engine.cu, 2026-10-12)
 #include "cpu_check.h"
+#include "dt1_parts.h"
+#include "dt1_rule.h"
 #include "engine_internal.h"
 #include "../kernels/carthage_carveout.cuh"
 
@@ -750,68 +752,57 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         CK(cudaMemset(as1_cnt_, 0, (size_t)cfg_.heads * 4));
         CK(cudaDeviceSynchronize());
     }
-    // N5 A14: the FP16 (DT1F) short class's launch per GPU and shape. Measured, not derived (D17: the linear cost model
-    // misses by a median 16%): research/n5/results/q17/dt1_bench_*.log, test_dt1_ref bench, kernel alone, positions
-    // 64 - 896. Each row is the launch with the least time summed over those positions; both beat the production
-    // kernel's (12 / 2: 101.3 vs 100.0 us, within 1.3%; 16 / 2: 113.5 vs 138.4). A GPU or shape not listed keeps
-    // today's launch under CARTHAGE_DT1F=1 (H22: hwtune).
-    struct Dt1fShortRow { int major, minor, sms, heads, kv_heads, gb, parts, tpp; };
-    static const Dt1fShortRow kDt1fShort[] = {
-        {7, 5, 14, 12, 2, 2, 2, 7},  // Qwen2.5-1.5B on the GTX 1650: 2 heads / block, P = 1 up to 384, 2 from 512
-        {7, 5, 14, 16, 2, 4, 3, 2},  // Qwen2.5-3B: 4 heads / block, P = 1 / 2 / 3 at 64-192 / 256 / 384-896
-    };
-    const Dt1fShortRow* dt1f_row = nullptr;
-    if (dt1_ && kv1_ && !kv8_ && !mla) {
-        int dev = 0;
-        cudaDeviceProp pr{};
+    // N5 G196: the FP16 (DT1F) schedule from the cost model (native/dt1_rule.h; reference and coefficients
+    // tools/dt1_rule.py; research/n5/plans/2026-11-09_dynamic_selection.md): the short class's GB / parts / tiles per
+    // part, the switch to the long class and its parts, from the SM count, the DRAM peak and each GB's blocks per SM
+    // (occupancy API) - stable inputs only, so the same GPU and model give the same tokens. Eligible: a compiled G >= 2
+    // (MHA measured faster on the production kernel). Replaces the per-GPU tables kDt1fShort / kLongMinPos.
+    Dt1fSchedule dt1f_sched;
+    if (dt1_ && kv1_ && !kv8_ && !mla && cfg_.kv_heads > 0 && cfg_.heads % cfg_.kv_heads == 0) {
+        int dev = 0, sms = 0, khz = 0, bus = 0;
         CK(cudaGetDevice(&dev));
-        CK(cudaGetDeviceProperties(&pr, dev));
-        for (const auto& r : kDt1fShort)
-            if (r.major == pr.major && r.minor == pr.minor && r.sms == pr.multiProcessorCount &&
-                r.heads == cfg_.heads && r.kv_heads == cfg_.kv_heads)
-                dt1f_row = &r;
+        CK(cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev));
+        CK(cudaDeviceGetAttribute(&khz, cudaDevAttrMemoryClockRate, dev));
+        CK(cudaDeviceGetAttribute(&bus, cudaDevAttrGlobalMemoryBusWidth, dev));
+        const int gq = cfg_.heads / cfg_.kv_heads;
+        int bps[dt1_rule::kNGbs] = {};
+        for (int i = 0; i < dt1_rule::kNGbs; ++i) {
+            const int gb = dt1_rule::kGbs[i];
+            if (gb <= gq && gq % gb == 0)
+                bps[i] = dt1_blocks_per_sm(gb * cfg_.kv_heads, cfg_.kv_heads, cfg_.hadamard, false, false);
+        }
+        dt1f_sched = dt1f_schedule(sms, khz, bus, bps, cfg_.heads, cfg_.kv_heads);
     }
-    if (dt1f_auto_) {  // stage 2 (r2): on only where the launch is measured and the gates ran (FIXES A1 / A14)
+    if (dt1f_auto_) {  // on wherever the rule has a schedule and the kernel's limits hold (FIXES A1 / A14 / G196)
         bool windowed = false;
         for (int w : cfg_.windows) windowed |= w != 0;
-        dt1f_ = dt1f_row && !cfg_.neox && cfg_.head_dim == 128 && cfg_.attn_softcap == 0.f && !windowed;
+        dt1f_ = dt1f_sched.ok && !cfg_.neox && cfg_.head_dim == 128 && cfg_.attn_softcap == 0.f && !windowed;
     }
-    // N5 G168 step 2: the position from which one-row decode runs the long class, per GPU and shape. Measured, not
-    // derived (queue 46's attention lines put the 0.6B's crossover at every position; queue 53 measured ~512): queue 53's
-    // paired A/B (research/n5/results/q53/ab_*.json, the short class kept past 1,024 / the default, median of 5): the 1.5B
-    // 0.988 at 1,088, 1.0006 at 1,536; the 3B 0.979 / 0.985 / 0.9865 / 1.002 at 1,088 / 1,536 / 2,048 / 3,072; each value
-    // the linear crossing between its last win and first loss. Only where the measured path runs (DT1F on the FP16
-    // cache); a GPU or shape not listed, or another path, keeps 1,024; an explicit CARTHAGE_LONG_MIN_POS wins.
-    struct LongMinPosRow { int major, minor, sms, heads, kv_heads, pos; };
-    static const LongMinPosRow kLongMinPos[] = {
-        {7, 5, 14, 12, 2, 1515},  // Qwen2.5-1.5B on the GTX 1650
-        {7, 5, 14, 16, 2, 2940},  // Qwen2.5-3B
-    };
-    if (long_min_pos_ == 0) {
-        long_min_pos_ = 1024;
-        int dev = 0;
-        cudaDeviceProp pr{};
-        CK(cudaGetDevice(&dev));
-        CK(cudaGetDeviceProperties(&pr, dev));
-        for (const auto& r : kLongMinPos)
-            if (r.major == pr.major && r.minor == pr.minor && r.sms == pr.multiProcessorCount && r.heads == cfg_.heads &&
-                r.kv_heads == cfg_.kv_heads && dt1f_ && dt1_ && kv1_ && !kv8_ && !mla)
-                long_min_pos_ = r.pos;
-    }
+    // the position from which one-row decode runs the long class: the rule's switch on the DT1F path (0: no long
+    // class, so max_len_: no position reaches it, as with CARTHAGE_LONG_MIN_POS >= max_len), else 1,024; an explicit
+    // CARTHAGE_LONG_MIN_POS wins
+    if (long_min_pos_ == 0)
+        long_min_pos_ = dt1f_ && dt1f_sched.ok ? (dt1f_sched.sw > 0 ? dt1f_sched.sw : max_len_) : 1024;
     if (dt1_ && (kv8_ || (dt1f_ && kv1_ && !mla))) {  // DT1 scratch: per-part states of every head + self-resetting per-KV-head tickets
         int dev = 0, sms = 0;
         CK(cudaGetDevice(&dev));
         CK(cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev));
-        dt1_parts_short_ = std::max(1, sms / (2 * cfg_.kv_heads));
-        // one full wave of resident blocks (dt1_blocks_per_sm); a partial second wave cost 10 - 15%
+        // one full wave of resident blocks (dt1_blocks_per_sm); the one part rule both engines use (dt1_parts.h, G231;
+        // MINPOS stays this engine's long_min_pos_ above)
         const int bps = kv8_ ? dt1_blocks_per_sm(cfg_.heads, cfg_.kv_heads, cfg_.hadamard, !kv8v_, true)
                              : dt1_blocks_per_sm(cfg_.heads, cfg_.kv_heads, cfg_.hadamard, false, false);  // FP16 (A1)
-        dt1_parts_long_ = std::min(32, std::max(1, std::max(1, bps) * sms / cfg_.kv_heads));
+        const Dt1Parts dp = dt1_parts(sms, bps, cfg_.kv_heads, long_min_pos_);
+        dt1_parts_short_ = dp.PS;
+        dt1_parts_long_ = dp.PL;
         dt1f_parts_short_ = dt1_parts_short_;
-        if (dt1f_ && dt1f_row) {  // the FP16 short class (A14), from kDt1fShort above
-            dt1_gb_short_ = dt1f_row->gb;
-            dt1f_parts_short_ = dt1f_row->parts;
-            dt1f_tpp_short_ = dt1f_row->tpp;
+        if (dt1f_ && dt1f_sched.ok && !kv8_) {  // the FP16 classes from the G196 rule above
+            dt1_gb_short_ = dt1f_sched.gb_short;
+            dt1f_parts_short_ = dt1f_sched.parts_short;
+            dt1f_tpp_short_ = dt1f_sched.tpp_short;
+            dt1_parts_long_ = dt1f_sched.parts_long;
+            fprintf(stderr, "carthage: DT1F schedule (G196 rule): short GB %d, at most %d parts, one per %d tiles; "
+                            "long from position %d, %d parts\n", dt1_gb_short_, dt1f_parts_short_, dt1f_tpp_short_,
+                    long_min_pos_, dt1_parts_long_);
         }
         // DT1R_MAX_ROWS rows: the multi-row DT1 (row r at offset r); the one-row launch uses row 0
         al((void**)&dt1_scr_, (size_t)DT1R_MAX_ROWS *
@@ -830,16 +821,35 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         char* end = nullptr;
         const long gb = std::strtol(e, &end, 10);
         const bool compiled = gb == 1 || gb == 2 || gb == 4 || gb == 6 || gb == 7 || gb == 8;
-        if (!(dt1_ && dt1f_ && dt1f_row && kv1_ && !kv8_ && !mla))
-            throw std::runtime_error("CARTHAGE_DT1F_GB needs the DT1F FP16 short class (a kDt1fShort row for this GPU and shape)");
+        if (!(dt1_ && dt1f_ && dt1f_sched.ok && kv1_ && !kv8_ && !mla))
+            throw std::runtime_error("CARTHAGE_DT1F_GB needs the DT1F FP16 short class (a G196 schedule for this GPU and shape)");
         if (*end || !compiled || gb > gq || gq % gb)
             throw std::runtime_error("CARTHAGE_DT1F_GB must be a compiled GB (1, 2, 4, 6, 7, 8) dividing H / KVH = " + std::to_string(gq));
+        if (dt1_blocks_per_sm((int)gb * cfg_.kv_heads, cfg_.kv_heads, cfg_.hadamard, false, false) < 1)
+            throw std::runtime_error("CARTHAGE_DT1F_GB=" + std::to_string(gb) + " has no resident block on this GPU");  // Codex G196 #3
         dt1_gb_short_ = (int)gb;
     }
     if (head_argmax_) {
         al((void**)&head_argmax_cnt_, 4);
         CK(cudaMemset(head_argmax_cnt_, 0, 4));
         CK(cudaDeviceSynchronize());
+    }
+    // G191 step 2b: the one-row GEMV variant per linear shape, timed on these weights (or read from the per-GPU cache)
+    // before any graph is captured; every variant gives the same bytes, so this choice changes speed only
+    {
+        std::map<std::tuple<int, int, int, int>, GemvTuneShape> by;
+        auto add = [&](const Linear& L) {
+            if (!L.qw || L.qh || (L.bits != 4 && L.bits != 8) || L.n <= 0 || L.k <= 0) return;
+            GemvTuneShape& sh = by[{L.bits, L.n, L.k, L.group}];
+            sh.bits = L.bits; sh.n = L.n; sh.k = L.k; sh.group = L.group;
+            sh.inst.push_back({L.qw, L.scales, L.offsets, L.bias});
+        };
+        for (const LayerW& L : layers_)
+            for (const Linear* q : {&L.q, &L.k, &L.v, &L.o, &L.gate, &L.up, &L.down}) add(*q);
+        add(lm_head_);  // the sampling path's head GEMV (Codex 2b r1 #3)
+        std::vector<GemvTuneShape> shapes;
+        for (auto& kv : by) shapes.push_back(std::move(kv.second));
+        gemv_tune(shapes, qa_, qxs_, qasum_, (int)R, st_);
     }
     cleanup.armed = false;
 }

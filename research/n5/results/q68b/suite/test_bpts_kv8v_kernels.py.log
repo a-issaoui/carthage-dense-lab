@@ -1,0 +1,262 @@
+.FFFF.F.FFFF                                                             [100%]
+=================================== FAILURES ===================================
+_____________________ test_dt1_family_on_the_7b_shape[ref] _____________________
+
+name = 'ref'
+
+    @pytest.mark.parametrize("name", ["rows", "ref", "attn_only"])
+    def test_dt1_family_on_the_7b_shape(name):
+>       section("test_dt1_g208", name)
+
+tests/test_bpts_kv8v_kernels.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+exe = 'test_dt1_g208', name = 'ref', sanitize = None, timeout = 1200
+
+    def section(exe, name, sanitize=None, timeout=1200):
+        path = ROOT / "build" / exe
+        assert path.exists(), f"missing {path} (make build/{exe})"  # fail, not skip (ROADMAP V7)
+        cmd = ([SANITIZER, "--tool", sanitize, "--error-exitcode", "9"] if sanitize else []) + [str(path)] + ([name] if name else [])
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+>       assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+E       AssertionError: 
+E       assert -15 == 0
+E        +  where -15 = CompletedProcess(args=['/home/anarchy/Dev/nvidia/build/test_dt1_g208', 'ref'], returncode=-15, stdout='', stderr='').returncode
+
+tests/test_bpts_kv8v_kernels.py:23: AssertionError
+__________________ test_dt1_family_on_the_7b_shape[attn_only] __________________
+
+name = 'attn_only'
+
+    @pytest.mark.parametrize("name", ["rows", "ref", "attn_only"])
+    def test_dt1_family_on_the_7b_shape(name):
+>       section("test_dt1_g208", name)
+
+tests/test_bpts_kv8v_kernels.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+exe = 'test_dt1_g208', name = 'attn_only', sanitize = None, timeout = 1200
+
+    def section(exe, name, sanitize=None, timeout=1200):
+        path = ROOT / "build" / exe
+        assert path.exists(), f"missing {path} (make build/{exe})"  # fail, not skip (ROADMAP V7)
+        cmd = ([SANITIZER, "--tool", sanitize, "--error-exitcode", "9"] if sanitize else []) + [str(path)] + ([name] if name else [])
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+>       assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+E       AssertionError: FAIL attn_only pos 10240 P 7 GB 0 (fused 1, attention-only 1)
+E         FAIL attn_only graph pos 10240 P 7 GB 0 replay 1
+E         FAIL attn_only graph pos 10240 P 7 GB 0 replay 2
+E         FAIL attn_only: attention-only DT1 vs fused, eager and graph: 3 / 54 cases differ
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/home/anarchy/Dev/nvidia/build/test_dt1_g208', 'attn_only'], returncode=1, stdout='FAIL attn_o...240 P 7 GB 0 replay 2\nFAIL attn_only: attention-only DT1 vs fused, eager and graph: 3 / 54 cases differ\n', stderr='').returncode
+
+tests/test_bpts_kv8v_kernels.py:23: AssertionError
+_____________ test_dt1_attention_only_is_sanitizer_clean[memcheck] _____________
+
+tool = 'memcheck'
+
+    @pytest.mark.parametrize("tool", ["memcheck", "initcheck"])
+    def test_dt1_attention_only_is_sanitizer_clean(tool):
+>       section("test_dt1_g208", "attn_only", sanitize=tool)
+
+tests/test_bpts_kv8v_kernels.py:36: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+exe = 'test_dt1_g208', name = 'attn_only', sanitize = 'memcheck', timeout = 1200
+
+    def section(exe, name, sanitize=None, timeout=1200):
+        path = ROOT / "build" / exe
+        assert path.exists(), f"missing {path} (make build/{exe})"  # fail, not skip (ROADMAP V7)
+        cmd = ([SANITIZER, "--tool", sanitize, "--error-exitcode", "9"] if sanitize else []) + [str(path)] + ([name] if name else [])
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+>       assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+E       AssertionError: ========= COMPUTE-SANITIZER
+E         ========= Program hit cudaErrorMemoryAllocation (error 2) due to "out of memory" on CUDA API call to cudaMalloc.
+E         =========     Saved host backtrace up to driver entry point at error
+E         =========         Host Frame: Dev::Dev(Cache const&) [0x12866] in test_dt1_g208
+E         =========         Host Frame: attn_only() [0xf6ae] in test_dt1_g208
+E         =========         Host Frame: main [0x9fb3] in test_dt1_g208
+E         ========= 
+E         CUDA out of memory line 38
+E         ========= Target application returned an error
+E         ========= ERROR SUMMARY: 1 error
+E         
+E       assert 9 == 0
+E        +  where 9 = CompletedProcess(args=['/usr/local/cuda/bin/compute-sanitizer', '--tool', 'memcheck', '--error-exitcode', '9', '/home/... out of memory line 38\n========= Target application returned an error\n========= ERROR SUMMARY: 1 error\n', stderr='').returncode
+
+tests/test_bpts_kv8v_kernels.py:23: AssertionError
+____________ test_dt1_attention_only_is_sanitizer_clean[initcheck] _____________
+
+tool = 'initcheck'
+
+    @pytest.mark.parametrize("tool", ["memcheck", "initcheck"])
+    def test_dt1_attention_only_is_sanitizer_clean(tool):
+>       section("test_dt1_g208", "attn_only", sanitize=tool)
+
+tests/test_bpts_kv8v_kernels.py:36: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+exe = 'test_dt1_g208', name = 'attn_only', sanitize = 'initcheck'
+timeout = 1200
+
+    def section(exe, name, sanitize=None, timeout=1200):
+        path = ROOT / "build" / exe
+        assert path.exists(), f"missing {path} (make build/{exe})"  # fail, not skip (ROADMAP V7)
+        cmd = ([SANITIZER, "--tool", sanitize, "--error-exitcode", "9"] if sanitize else []) + [str(path)] + ([name] if name else [])
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+>       assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+E       AssertionError: ========= COMPUTE-SANITIZER
+E         CUDA out of memory line 38
+E         ========= Target application returned an error
+E         ========= ERROR SUMMARY: 0 errors
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/usr/local/cuda/bin/compute-sanitizer', '--tool', 'initcheck', '--error-exitcode', '9', '/home...out of memory line 38\n========= Target application returned an error\n========= ERROR SUMMARY: 0 errors\n', stderr='').returncode
+
+tests/test_bpts_kv8v_kernels.py:23: AssertionError
+__________________ test_kv8v_writers_and_draft_readers[write] __________________
+
+name = 'write'
+
+    @pytest.mark.parametrize("name", ["write", "ring", "draft"])
+    def test_kv8v_writers_and_draft_readers(name):
+        kv8v_kernels()
+>       section("test_bpts_kv8v_ref", name)
+
+tests/test_bpts_kv8v_kernels.py:52: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+exe = 'test_bpts_kv8v_ref', name = 'write', sanitize = None, timeout = 1200
+
+    def section(exe, name, sanitize=None, timeout=1200):
+        path = ROOT / "build" / exe
+        assert path.exists(), f"missing {path} (make build/{exe})"  # fail, not skip (ROADMAP V7)
+        cmd = ([SANITIZER, "--tool", sanitize, "--error-exitcode", "9"] if sanitize else []) + [str(path)] + ([name] if name else [])
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+>       assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+E       AssertionError: CUDA out of memory line 107
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/home/anarchy/Dev/nvidia/build/test_bpts_kv8v_ref', 'write'], returncode=1, stdout='CUDA out of memory line 107\n', stderr='').returncode
+
+tests/test_bpts_kv8v_kernels.py:23: AssertionError
+__________________ test_kv8v_writers_and_draft_readers[draft] __________________
+
+name = 'draft'
+
+    @pytest.mark.parametrize("name", ["write", "ring", "draft"])
+    def test_kv8v_writers_and_draft_readers(name):
+        kv8v_kernels()
+>       section("test_bpts_kv8v_ref", name)
+
+tests/test_bpts_kv8v_kernels.py:52: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+exe = 'test_bpts_kv8v_ref', name = 'draft', sanitize = None, timeout = 1200
+
+    def section(exe, name, sanitize=None, timeout=1200):
+        path = ROOT / "build" / exe
+        assert path.exists(), f"missing {path} (make build/{exe})"  # fail, not skip (ROADMAP V7)
+        cmd = ([SANITIZER, "--tool", sanitize, "--error-exitcode", "9"] if sanitize else []) + [str(path)] + ([name] if name else [])
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+>       assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+E       AssertionError: 
+E       assert -15 == 0
+E        +  where -15 = CompletedProcess(args=['/home/anarchy/Dev/nvidia/build/test_bpts_kv8v_ref', 'draft'], returncode=-15, stdout='', stderr='').returncode
+
+tests/test_bpts_kv8v_kernels.py:23: AssertionError
+_________________ test_kv8v_kernels_are_memcheck_clean[write] __________________
+
+name = 'write'
+
+    @pytest.mark.parametrize("name", ["write", "draft"])
+    def test_kv8v_kernels_are_memcheck_clean(name):
+        kv8v_kernels()
+>       section("test_bpts_kv8v_ref", name, sanitize="memcheck", timeout=3600)
+
+tests/test_bpts_kv8v_kernels.py:58: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+exe = 'test_bpts_kv8v_ref', name = 'write', sanitize = 'memcheck'
+timeout = 3600
+
+    def section(exe, name, sanitize=None, timeout=1200):
+        path = ROOT / "build" / exe
+        assert path.exists(), f"missing {path} (make build/{exe})"  # fail, not skip (ROADMAP V7)
+        cmd = ([SANITIZER, "--tool", sanitize, "--error-exitcode", "9"] if sanitize else []) + [str(path)] + ([name] if name else [])
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+>       assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+E       AssertionError: ========= COMPUTE-SANITIZER
+E         ========= Program hit cudaErrorMemoryAllocation (error 2) due to "out of memory" on CUDA API call to cudaMalloc.
+E         =========     Saved host backtrace up to driver entry point at error
+E         =========         Host Frame: write_test() [0xdb6e] in test_bpts_kv8v_ref
+E         =========         Host Frame: main [0x65a7] in test_bpts_kv8v_ref
+E         ========= 
+E         CUDA out of memory line 107
+E         ========= Target application returned an error
+E         ========= ERROR SUMMARY: 1 error
+E         
+E       assert 9 == 0
+E        +  where 9 = CompletedProcess(args=['/usr/local/cuda/bin/compute-sanitizer', '--tool', 'memcheck', '--error-exitcode', '9', '/home/...out of memory line 107\n========= Target application returned an error\n========= ERROR SUMMARY: 1 error\n', stderr='').returncode
+
+tests/test_bpts_kv8v_kernels.py:23: AssertionError
+_________________ test_kv8v_kernels_are_memcheck_clean[draft] __________________
+
+name = 'draft'
+
+    @pytest.mark.parametrize("name", ["write", "draft"])
+    def test_kv8v_kernels_are_memcheck_clean(name):
+        kv8v_kernels()
+>       section("test_bpts_kv8v_ref", name, sanitize="memcheck", timeout=3600)
+
+tests/test_bpts_kv8v_kernels.py:58: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+exe = 'test_bpts_kv8v_ref', name = 'draft', sanitize = 'memcheck'
+timeout = 3600
+
+    def section(exe, name, sanitize=None, timeout=1200):
+        path = ROOT / "build" / exe
+        assert path.exists(), f"missing {path} (make build/{exe})"  # fail, not skip (ROADMAP V7)
+        cmd = ([SANITIZER, "--tool", sanitize, "--error-exitcode", "9"] if sanitize else []) + [str(path)] + ([name] if name else [])
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+>       assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+E       AssertionError: ========= COMPUTE-SANITIZER
+E         ========= Program hit cudaErrorMemoryAllocation (error 2) due to "out of memory" on CUDA API call to cudaMalloc.
+E         =========     Saved host backtrace up to driver entry point at error
+E         =========         Host Frame: draft_test() [0x9357] in test_bpts_kv8v_ref
+E         =========         Host Frame: main [0x655f] in test_bpts_kv8v_ref
+E         ========= 
+E         CUDA out of memory line 57
+E         ========= Target application returned an error
+E         ========= ERROR SUMMARY: 1 error
+E         
+E       assert 9 == 0
+E        +  where 9 = CompletedProcess(args=['/usr/local/cuda/bin/compute-sanitizer', '--tool', 'memcheck', '--error-exitcode', '9', '/home/... out of memory line 57\n========= Target application returned an error\n========= ERROR SUMMARY: 1 error\n', stderr='').returncode
+
+tests/test_bpts_kv8v_kernels.py:23: AssertionError
+___________ test_family_b_rows_kernel_equals_the_per_position_kernel ___________
+
+    def test_family_b_rows_kernel_equals_the_per_position_kernel():
+        require("kernels/carthage_attention.cu", "launch_decode_attention_rows_kv8")
+>       section("test_kv8_rows_ref", None)
+
+tests/test_bpts_kv8v_kernels.py:63: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+exe = 'test_kv8_rows_ref', name = None, sanitize = None, timeout = 1200
+
+    def section(exe, name, sanitize=None, timeout=1200):
+        path = ROOT / "build" / exe
+        assert path.exists(), f"missing {path} (make build/{exe})"  # fail, not skip (ROADMAP V7)
+        cmd = ([SANITIZER, "--tool", sanitize, "--error-exitcode", "9"] if sanitize else []) + [str(path)] + ([name] if name else [])
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+>       assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+E       AssertionError: CUDA out of memory line 27
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/home/anarchy/Dev/nvidia/build/test_kv8_rows_ref'], returncode=1, stdout='CUDA out of memory line 27\n', stderr='').returncode
+
+tests/test_bpts_kv8v_kernels.py:23: AssertionError
+9 failed, 3 passed in 52.45s

@@ -1,0 +1,111 @@
+diff --git a/kernels/carthage_gemv_body.cuh b/kernels/carthage_gemv_body.cuh
+index 2b9e832..f8152e0 100644
+--- a/kernels/carthage_gemv_body.cuh
++++ b/kernels/carthage_gemv_body.cuh
+@@ -7,6 +7,18 @@
+ 
+ #define QCHUNK 64  // asum granularity; group must be a multiple of this
+ #define GEMV_KS 8
++#ifndef GEMV_FIXED  // G191 step 2 kill test (research/n5/plans/2026-11-09_dynamic_selection.md): exact int64 accumulation
++#define GEMV_FIXED 0
++#endif
++#if GEMV_FIXED
++// a model-wide bound on |s * isum + o * asum| per 64-k chunk (kill test: a conservative constant; the build sets it per model
++// at load); with the row's max |xs| it fixes the exponent E, identical for every decomposition of the same GEMV
++#define GEMV_FIXED_WMAX 16777216.f
++using gacc_t = long long;
++__device__ __forceinline__ gacc_t gemv_fx(float t, float sc) { return __float2ll_rn(__fmul_rn(t, sc)); }
++#else
++using gacc_t = float;
++#endif
+ #ifdef CARTHAGE_GEMV_PROBE  // N5 G188 probe build only (research/n5/g139_body.cu): a per-block timeline; shipped SASS has none
+ struct GemvProbeRec { uint32_t blk, smid, grid; uint64_t gt_entry, gt_exit; int64_t c_entry, c_loop, c_red, c_exit; };
+ constexpr unsigned kGemvProbeCap = 1u << 16;
+@@ -110,11 +122,33 @@ __device__ __forceinline__ void qgemv2_body(
+     const int ty = threadIdx.y;
+     const int ngroups = K / group, words_per_group = group / K_PER_WORD, chunks_per_group = group / QCHUNK;
+     const int kwords = K / 4, nchunks = K / QCHUNK;
+-    float acc[NC][MM];
++    gacc_t acc[NC][MM];
+ #pragma unroll
+     for (int i = 0; i < NC; ++i)
+ #pragma unroll
+-        for (int m = 0; m < MM; ++m) acc[i][m] = 0.f;
++        for (int m = 0; m < MM; ++m) acc[i][m] = 0;
++#if GEMV_FIXED
++    // the exponent per row from the row's max |xs| (every block of any decomposition reads the same K / 64 values): the
++    // sum of nchunks terms, each <= xmax * WMAX, stays below 2^62 after the 2^E scale
++    __shared__ int s_xmax[MM];
++    __shared__ unsigned long long s_red[MM][32 * NC];
++    if (threadIdx.x == 0 && ty == 0)
++        for (int m = 0; m < MM; ++m) s_xmax[m] = 0;
++    for (int i = threadIdx.x + 32 * ty; i < MM * 32 * NC; i += 32 * KS) (&s_red[0][0])[i] = 0ull;
++    __syncthreads();
++    for (int m = 0; m < M && m < MM; ++m)
++        for (int ch = threadIdx.x + 32 * ty; ch < nchunks; ch += 32 * KS)
++            atomicMax(&s_xmax[m], __float_as_int(fabsf(xs[(size_t)m * nchunks + ch])));
++    __syncthreads();
++    float fxs[MM], fxi[MM];
++#pragma unroll
++    for (int m = 0; m < MM; ++m) {
++        const float bound = __int_as_float(s_xmax[m]) * GEMV_FIXED_WMAX * (float)nchunks;
++        const int e = bound > 0.f ? min(100, 61 - ilogbf(bound)) : 0;
++        fxs[m] = ldexpf(1.f, e);
++        fxi[m] = ldexpf(1.f, -e);
++    }
++#endif
+     // multi-row passes: each warp stages its group's activations (all rows) in shared memory once, instead of every
+     // thread fetching them per row and chunk through the global / L1 path (Nsight: 8-row passes stalled ~60% of issue
+     // cycles on those loads). Same values, same math, same order (staging moves data only; tested via the reference). Groups <= 128 (2 chunks of 64).
+@@ -163,7 +197,11 @@ __device__ __forceinline__ void qgemv2_body(
+             int isum = 0;
+ #pragma unroll
+             for (int j = 0; j < 16; ++j) isum = __dp4a(av[j], wq[j], isum);
++#if GEMV_FIXED
++            acc[0][0] += gemv_fx(__fmul_rn(s.xs, __fmaf_rn(s.sc, (float)isum, __fmul_rn(s.of, s.as))), fxs[0]);
++#else
+             acc[0][0] = __fmaf_rn(s.xs, __fmaf_rn(s.sc, (float)isum, __fmul_rn(s.of, s.as)), acc[0][0]);  // plain form
++#endif
+         };
+         // a ring of PFD + 1 step buffers: while a warp waits for step i, steps i + 1 .. i + PFD are in flight. The loads
+         // are unconditional and the passes rounded up to whole rings (past the last step the loads repeat its cache-hot
+@@ -255,7 +293,11 @@ __device__ __forceinline__ void qgemv2_body(
+                         // contraction pinned explicitly (step 5.2b-3, gate run 3): left to the compiler, NC=1
+                         // fused sc*isum and rounded of*as while NC=2 did the opposite, so offset (GPTQ) models
+                         // differed by one rounding. This is the form every NC=2 instantiation compiled to.
++#if GEMV_FIXED
++                            acc[i][m] += gemv_fx(__fmul_rn(xsv, __fmaf_rn(sc[i], (float)isum, __fmul_rn(of[i], as))), fxs[m]);
++#else
+                             acc[i][m] = __fmaf_rn(xsv, __fmaf_rn(sc[i], (float)isum, __fmul_rn(of[i], as)), acc[i][m]);
++#endif
+                         }
+                     }
+                 }
+@@ -263,6 +305,27 @@ __device__ __forceinline__ void qgemv2_body(
+         }
+     }
+     GP_MARK(c_loop);
++#if GEMV_FIXED
++    // exact int64 partials: any summation order (here shared atomics) gives the same bits
++#pragma unroll
++    for (int i = 0; i < NC; ++i)
++#pragma unroll
++        for (int m = 0; m < MM; ++m) atomicAdd(&s_red[m][threadIdx.x + 32 * i], (unsigned long long)acc[i][m]);
++    __syncthreads();
++    if (ty == 0) {
++        for (int i = 0; i < NC; ++i) {
++            const int col = base + 32 * i;
++            if (col >= N) continue;
++            for (int m = 0; m < M; ++m) {
++                float v = __fmul_rn(__ll2float_rn((long long)s_red[m][threadIdx.x + 32 * i]), fxi[m]);
++                if (bias) v += __half2float(bias[col]);
++                y[(size_t)m * N + col] = __float2half(v);
++            }
++        }
++    }
++    GP_END();
++    return;
++#endif
+     if (STAGE) __syncthreads();  // every warp is done with the staging buffers before they become the reduce buffer
+     auto red = reinterpret_cast<float (*)[MM][32 * NC]>(smem);
+ #pragma unroll

@@ -1,0 +1,8 @@
+$ make -j12 all build/libcarthage_bpts_test.so build/test_stage_ahead build/test_draftvocab  (env {}) rc=0
+make: 'build/libcarthage_bpts_test.so' is up to date.
+mkdir -p build
+/usr/local/cuda-13.2/bin/nvcc -O3 -std=c++17 -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings -arch=sm_75 -Inative -Xcompiler -fopenmp -o build/test_draftvocab native/test_draftvocab.cu \
+	native/bpts.cu kernels/carthage_qlinear.cu build/cpu_residual_pic.o -lgomp
+mkdir -p build
+/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings -gencode arch=compute_75,code=sm_75 -Inative -Xcompiler -fopenmp -o build/test_stage_ahead native/test_stage_ahead.cu native/engine_bpts.cu native/bpts.cu native/ops.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu kernels/carthage_decode_tiled.cu kernels/carthage_moe.cu kernels/carthage_mla.cu build/cpu_residual_pic.o -lgomp
+

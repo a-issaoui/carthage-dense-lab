@@ -1,0 +1,12 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/results/ttft/q64/q64_lib.sh:23 — with `CUDA_VISIBLE_DEVICES=1` on a multi-GPU host, the engine’s logical GPU 0 is physical GPU 1 while the hard-coded nvidia-smi sampler observes physical GPU 0; timestamp-only attribution can still report valid-looking clocks and pass coverage -> unset/refuse `CUDA_VISIBLE_DEVICES` or resolve the same physical device for every tool.
+
+2. [SEVERITY: P1] research/n5/results/ttft/q64/q64_tools.py:745 — production records containing one successful `1024:8` request in both S1 arms pass validation, and `report()` silently recalculates the plan at 1,024 instead of rejecting an experiment that was required to be `4096:16` -> test wrong-but-matching request shapes; require `prompt_tokens == 4096` and `n_tokens == 16`.
+
+3. [SEVERITY: P1] research/n5/results/ttft/q64/q64_tools.py:762 — deleting the `runs` array from an otherwise valid `pm.json` leaves the four cached booleans and ratios intact, so the report accepts a persistence result with no A-B-B-A measurements despite the fail-closed requirement -> test a missing/short/reordered `runs`; require exactly `off,on,on,off` before accepting the file.
+
+4. [SEVERITY: P1] research/n5/gpu_queue64.sh:77 — after the measuring lock is released, another compliant queue can acquire it and start GPU work before `idle`, causing this queue to report “GPU is not idle after a step” and abort even though its own step completed cleanly -> keep the post-command idle check inside the same lock hold.
+
+5. [SEVERITY: P2] research/n5/results/ttft/q64/q64_tools.py:296 — a kernel spanning a window boundary is either excluded when it starts before `lo` or charged its full duration when it ends after `hi`; e.g. `[hi-1ms, hi+9ms]` contributes 10 ms instead of 1 ms -> select overlapping kernels and accumulate `min(end, hi) - max(start, lo)`.
+rc=0

@@ -1,0 +1,49 @@
+$ python3 -m pytest -q tests/test_dispatch_kernels.py tests/test_dispatch_table.py tests/test_dt1_bench_args.py tests/test_dt1_rule.py tests/test_fixes_register.py tests/test_tier1.py  (env {}) rc=1
+F....................................................................... [ 20%]
+........................................................................ [ 41%]
+........................................................................ [ 62%]
+........................................................................ [ 83%]
+.........................F..............................                 [100%]
+=================================== FAILURES ===================================
+____ test_shipped_models_launch_the_tabled_attention_kernels[qwen2.5-0.5b] _____
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-6736/test_shipped_models_launch_the0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f4d8da9b9e0>
+model = 'qwen2.5-0.5b'
+
+    @pytest.mark.parametrize("model", sorted(CASES))
+    def test_shipped_models_launch_the_tabled_attention_kernels(tmp_path, monkeypatch, model):
+        art, kind, n, want, forbid = CASES[model]
+        assert (M / art).exists(), f"missing {M / art}"
+        os.environ.pop("CARTHAGE_ROPE_TABLE", None)
+        for k in [k for k in os.environ if k.startswith("CARTHAGE_") and k != "CARTHAGE_GPU_LOCK_HELD"]:
+            monkeypatch.delenv(k)  # Codex flip #2 / round 2: an inherited knob (DT1F, DT1, ATT_QFUSE, KV8V...) is not the default
+        for k, v in ENV.get(model, {}).items():
+            monkeypatch.setenv(k, v)
+        names, mem, err = kernels(tmp_path, kind, M / art, n)
+        assert "CARTHAGE_DT1F is enabled but" not in err, (model, "a DT1F refusal notice")
+        base = {kernel_name(x) for x in names}
+>       assert set(want) <= base, (model, sorted(set(want) - base), sorted(base))
+E       AssertionError: ('qwen2.5-0.5b', ['decode_attention_as1_quant_kernel'], ['add_kernel', 'add_rms_norm_quant_ilv_kernel', 'argmax_final_kernel', 'argmax_partial_kernel', 'decode_attention_kv1_kernel', 'embed_w8_kernel', ...])
+E       assert {'decode_atte...flash_kernel'} <= {'add_kernel'..._kernel', ...}
+E         
+E         Extra items in the left set:
+E         'decode_attention_as1_quant_kernel'
+
+tests/test_dispatch_kernels.py:121: AssertionError
+_____________________ test_every_open_row_is_in_the_order ______________________
+
+    def test_every_open_row_is_in_the_order():
+        text, rs = rows()
+        named = order_ids(text)
+        missing = sorted(rid for rid, line in rs.items() if not DONE.search(line) and rid not in named)
+>       assert not missing, f"open rows the Order does not place: {missing}"
+E       AssertionError: open rows the Order does not place: ['G199', 'G200']
+E       assert not ['G199', 'G200']
+
+tests/test_fixes_register.py:61: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_dispatch_kernels.py::test_shipped_models_launch_the_tabled_attention_kernels[qwen2.5-0.5b]
+FAILED tests/test_fixes_register.py::test_every_open_row_is_in_the_order - As...
+2 failed, 342 passed in 88.47s (0:01:28)
+

@@ -21,6 +21,11 @@ Groups: fixed (arena, verify / draft / batch workspaces, stages), context-depend
 beyond the stored RoPE table the CARTHAGE_ROPE_TABLE sidecar's max_len rows, cos + sin - X5 L4),
 slot-dependent (KV, draft KV rings, per-slot draft state), lo cache (whole layers from layer 0, the engine's own nominal
 budget loop). K changes nothing (verify buffers are MAXR = 16 rows).
+N5 G208 stage 1 (research/n5/plans/2026-11-11_g208_stage1_design.md G.1): kv="kv8v" (CARTHAGE_BPTS_KV) replaces the 2L
+per-layer fp16 KV allocations by three slabs (K fp16, V int8, V scales fp16 per 32 stored elements; native/kv_layout.h)
+in the same place, and family A's DT1 scratch + tickets (dt1_parts = its grid PG = max(PS, PL); 0 = family B, none)
+are init's LAST allocations, after the draft vocabulary. PF-OV's lo_stage2_ (CARTHAGE_PF_OVERLAP, default on) is its
+own group after misc (FIXES G233).
 NOT modelled (no correction constant - a miss beyond the tolerance is reported, never absorbed): CUDA graphs instantiated
 lazily on the first passes (draft graph, batched graphs per M), kernel module code, allocator fragmentation, streams /
 events. Constants mirrored from the source: MAXR 16, PREF 256, CHAIN 32, RING 64, split chunk 256; V1 and the GQA draft
@@ -33,12 +38,15 @@ each) + GER's 3 output buffers (MAXR x intermediate fp32) when stream_layers > 0
     (X5: the largest slots with prediction + idle + margin <= cap; the server's admission check stays the guarantee)
 """
 import json
+import os
 import struct
 import sys
 
 MIB = 2**20
 CONTEXT_MIB = 53.9
-ENGINE_INIT_MIB = 14.0  # measured, see the docstring (qwen2.5-7b-bpts on this GTX 1650 / driver, 2026-11-02)
+# measured, see the docstring (qwen2.5-7b-bpts on this GTX 1650 / driver, 2026-11-02): 14.0 MiB then, of which 10 MiB
+# was PF-OV's second staging buffer lo_stage2_ (FIXES G233: now its own "pf_ov" group), so 4.0 remain
+ENGINE_INIT_MIB = 4.0
 MAXR, PREF, CHAIN, RING, SPLIT = 16, 256, 32, 64, 256
 GRAPH_MIB = 4.0  # one draft CUDA graph, MEASURED (prebuilt 1 / 4 / 8 graphs = +4 / +16 / +32 MiB after load,
 #                  research/x5/results/post_load_growth_r2.jsonl); native/engine_bpts.cu GRAPH_MIB
@@ -97,7 +105,16 @@ def layer_lo(h, i):
             for n in ("q", "k", "v", "o", "gate", "up", "down")]
 
 
-def allocations(h, max_len, slots, lo_cache_mb, stream_layers=0):
+def draft_vocab_n(n=None):
+    """N5 G221: the truncated draft head's N - the argument, else CARTHAGE_DRAFT_VOCAB_N as the engine reads it (unset or
+    0: off; a malformed value is the engine's refusal, modelled as off)."""
+    if n is None:
+        v = os.environ.get("CARTHAGE_DRAFT_VOCAB_N", "")
+        n = int(v) if v.isdigit() else 0
+    return n
+
+
+def allocations(h, max_len, slots, lo_cache_mb, stream_layers=0, dvocab_n=None, kv="fp16", dt1_parts=0, pf_overlap=True):
     c = h["config"]
     H, NH, KVH, D, I, L, V = (c[k] for k in ("hidden", "heads", "kv_heads", "head_dim", "intermediate", "layers", "vocab"))
     QO, KO, KM = NH * D, KVH * D, max(I, H)
@@ -123,22 +140,38 @@ def allocations(h, max_len, slots, lo_cache_mb, stream_layers=0):
     batch += [MAXR * 8] * 3 + [MAXR * CHAIN * 4] * 2
     misc = [NH * (-(-max_len // SPLIT)) * (D + 2) * 4, PREF * 8, PREF * 8, I * H // 2, I * H // 8]
     misc += [MAXR * 4, MAXR * 64 * 4, MAXR * 64 * 4]  # V1 (default on)
+    dvn = draft_vocab_n(dvocab_n)  # N5 G221: the gathered head ([H/8][N] words, [H/128][N] scales, offsets) + the map
+    if dvn % 64 or dvn > V:
+        dvn = 0  # an N the engine refuses (native/draft_vocab.h): no such allocation
+    dvocab = [H // 8 * dvn * 4, H // 128 * dvn * 2, H // 128 * dvn * 2, dvn * 4] if dvn > 0 else []
     stream = []
     if stream_layers > 0:  # X5: the PCIe ring (2 slots of the largest layer's LUT low planes) + GER's outputs
         lin = h["linears"]
         ring = max(sum(lin[f"layers.{i}.{n}"]["n"] * lin[f"layers.{i}.{n}"]["k"] // 8
                        for n in ("q", "k", "v", "o", "gate", "up", "down")) for i in range(L))
         stream = [ring, ring] + [MAXR * I * 4] * 3
-    # in BptsEngine::init's order (the shared chunks make the cost order-dependent); the stream group comes last
-    # (set_stream_layers, after init)
-    return {"arena": [arena], "lo_cache": lo, "rope": rope, "kv": [kvn * slots * 2] * (2 * L), "activations": act, "draft": draft,
+    if kv == "fp16":
+        kvg = [kvn * slots * 2] * (2 * L)
+    elif kv == "kv8v":  # native/kv_layout.h: rows = slots x KVH x max_len per layer
+        rows = KVH * max_len * slots
+        kvg = [L * rows * D * 2, L * rows * D, L * rows * (D // 32) * 2]
+    else:
+        raise ValueError(f"kv must be fp16 or kv8v, not {kv!r}")
+    # DT1 (family A): DT1R_MAX_ROWS x dt1_scratch_floats(NH, PG) floats + DT1R_MAX_ROWS x KVH tickets
+    dt1 = [MAXR * NH * dt1_parts * (2 + D) * 4, MAXR * KVH * 4] if kv == "kv8v" and dt1_parts > 0 else []
+    # in BptsEngine::init's order (the shared chunks make the cost order-dependent): PF-OV's second staging buffer after
+    # misc, then the draft vocabulary, then the DT1 scratch (init's last); the stream group comes last (set_stream_layers,
+    # after init)
+    return {"arena": [arena], "lo_cache": lo, "rope": rope, "kv": kvg, "activations": act, "draft": draft,
             "draft_ring": [KVH * RING * D * slots * 2] * (2 * L), "draft_slot": [4, 4, 8, 8, CHAIN * 4, CHAIN * 4] * slots,
-            "batch": batch, "misc": misc, "stream": stream}, cached
+            "batch": batch, "misc": misc, "pf_ov": [I * H // 8] if pf_overlap else [], "draft_vocab": dvocab, "dt1": dt1,
+            "stream": stream}, cached
 
 
-def predict(path, max_len, slots=1, lo_cache_mb=240.0, stream_layers=0):
+def predict(path, max_len, slots=1, lo_cache_mb=240.0, stream_layers=0, dvocab_n=None, kv="fp16", dt1_parts=0,
+            pf_overlap=True):
     h = header(path)
-    groups, cached = allocations(h, max_len, slots, lo_cache_mb, stream_layers)
+    groups, cached = allocations(h, max_len, slots, lo_cache_mb, stream_layers, dvocab_n, kv, dt1_parts, pf_overlap)
     # one allocation sequence: the shared chunks span groups, as the allocator does; a group's figure is what the
     # sequence grows by while that group allocates (its share of chunks opened earlier is free)
     seq, groups_mib = [], {}

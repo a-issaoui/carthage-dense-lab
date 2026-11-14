@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 from runtime import native_bpts  # noqa: E402
 from test_bpts_batch import cases, concurrent, run  # noqa: E402
 
-CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin")
+CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin")
 N, MAX_LEN, LO, STREAM = 40, 512, 60, 14
 
 

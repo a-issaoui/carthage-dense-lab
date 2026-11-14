@@ -81,32 +81,38 @@
     "CARTHAGE_TRI1": {
       "class": "production",
       "default": "1",
-      "doc": "q + k + v projections in one launch"
+      "doc": "q + k + v projections in one launch",
+      "bpts_memory": false
     },
     "CARTHAGE_QGEMM2": {
       "class": "production",
       "default": "1",
-      "doc": "128x64-tile prefill GEMM (else the original qgemm)"
+      "doc": "128x64-tile prefill GEMM (else the original qgemm)",
+      "bpts_memory": false
     },
     "CARTHAGE_GEMV_NC1": {
       "class": "production",
       "default": "1",
-      "doc": "one column per thread for narrow one/two-row GEMVs"
+      "doc": "one column per thread for narrow one/two-row GEMVs",
+      "bpts_memory": false
     },
     "CARTHAGE_GEMV_PAIR": {
       "class": "production",
       "default": "pair",
-      "doc": "two projections per launch; 0 = off in the launchers, qk = keep gate/up separate"
+      "doc": "two projections per launch; 0 = off in the launchers, qk = keep gate/up separate",
+      "bpts_memory": false
     },
     "CARTHAGE_GEMV": {
       "class": "production",
       "default": "2",
-      "doc": "GEMV generation: 1 = original one-column kernel (disables pair/fused paths), 2 = default, 4 = NC4 for 4 < M <= 8"
+      "doc": "GEMV generation: 1 = original one-column kernel (disables pair/fused paths), 2 = default, 4 = NC4 for 4 < M <= 8",
+      "bpts_memory": false
     },
     "CARTHAGE_QUANT": {
       "class": "production",
       "default": "warp",
-      "doc": "activation quantizer: warp (default) or row (A/B only; disables ATT_QFUSE)"
+      "doc": "activation quantizer: warp (default) or row (A/B only; disables ATT_QFUSE)",
+      "bpts_memory": false
     },
     "CARTHAGE_PA2": {
       "class": "production",
@@ -186,12 +192,14 @@
     "CARTHAGE_HWTUNE": {
       "class": "serving",
       "default": "",
-      "doc": "CLI OpenMP tuning entry override"
+      "doc": "CLI OpenMP tuning entry override",
+      "bpts_memory": false
     },
     "CARTHAGE_OMP_REEXEC": {
       "class": "serving",
       "default": "",
-      "doc": "CLI internal: re-exec guard after applying OpenMP settings"
+      "doc": "CLI internal: re-exec guard after applying OpenMP settings",
+      "bpts_memory": false
     },
     "CARTHAGE_FORCE_IR": {
       "class": "serving",
@@ -216,7 +224,8 @@
     "CARTHAGE_GATE_DIGEST": {
       "class": "debug",
       "default": "0",
-      "doc": "logits digest records in session / llscore output"
+      "doc": "logits digest records in session / llscore output",
+      "bpts_memory": false
     },
     "CARTHAGE_MOE_PROF": {
       "class": "debug",
@@ -251,12 +260,14 @@
     "CARTHAGE_TEST_ISA_MISSING": {
       "class": "test",
       "default": "",
-      "doc": "force the CPU-ISA refusal path"
+      "doc": "force the CPU-ISA refusal path",
+      "bpts_memory": false
     },
     "CARTHAGE_HWTUNE_EXE": {
       "class": "test",
       "default": "",
-      "doc": "hwtune test executable override"
+      "doc": "hwtune test executable override",
+      "bpts_memory": false
     },
     "CARTHAGE_BATCH_IDS": {
       "class": "cli",
@@ -321,107 +332,128 @@
     "CARTHAGE_CACHECFG": {
       "class": "production",
       "default": "1",
-      "doc": "CS2: the one-row decode kernels prefer the larger shared-memory carveout (byte-identical; decode +0.5% at 128-512 context); 0 = driver default, A/B only"
+      "doc": "CS2: the one-row decode kernels prefer the larger shared-memory carveout (byte-identical; decode +0.5% at 128-512 context); 0 = driver default, A/B only",
+      "bpts_memory": false
     },
     "CARTHAGE_BATCH_DRAFT": {
       "class": "production",
       "default": "1",
-      "doc": "7B: batched drafting of several users' chains in one draft pass (=0: per-user chains, A/B)"
+      "doc": "7B: batched drafting of several users' chains in one draft pass (=0: per-user chains, A/B)",
+      "bpts_memory": false
     },
     "CARTHAGE_BATCH_K": {
       "class": "serving",
       "default": "3,1,1,0",
-      "doc": "7B batching handle (X5 P3): the rounds' draft depth K by active users 1, 2, 3, 4+"
+      "doc": "7B batching handle (X5 P3): the rounds' draft depth K by active users 1, 2, 3, 4+",
+      "bpts_memory": false
     },
     "CARTHAGE_BATCH_PIECE": {
       "class": "serving",
       "default": "0",
-      "doc": "7B batching (X5 P3b): a joining prompt prefills this many rows between rounds (17..4096; 0 = all at once); set by carthage-server from a serve plan's batch_piece (the x5 measured presets), so a deployment setting (N5 G125)"
+      "doc": "7B batching (X5 P3b): a joining prompt prefills this many rows between rounds (17..4096; 0 = all at once); set by carthage-server from a serve plan's batch_piece (the x5 measured presets), so a deployment setting (N5 G125)",
+      "bpts_memory": false
     },
     "CARTHAGE_COPY_ADAPT": {
       "class": "research",
       "default": "0",
-      "doc": "7B copy drafts (X5 Track L 3): adaptive length, doubling on full acceptance (lost to fixed KC3)"
+      "doc": "7B copy drafts (X5 Track L 3): adaptive length, doubling on full acceptance (lost to fixed KC3)",
+      "bpts_memory": false
     },
     "CARTHAGE_COPY_DRAFT": {
       "class": "production",
       "default": "3",
-      "doc": "7B exact copy drafts (X5 Track L 3): up to this many tokens of an earlier repeat of the suffix (0 = off)"
+      "doc": "7B exact copy drafts (X5 Track L 3): up to this many tokens of an earlier repeat of the suffix (0 = off)",
+      "bpts_memory": false
     },
     "CARTHAGE_COPY_MIN": {
       "class": "research",
       "default": "2",
-      "doc": "7B copy drafts: the shortest suffix match used (tokens)"
+      "doc": "7B copy drafts: the shortest suffix match used (tokens)",
+      "bpts_memory": false
     },
     "CARTHAGE_DRAFT_GRAPH": {
       "class": "research",
       "default": "1",
-      "doc": "7B draft chains: 0 = launch without CUDA graphs (A/B; the automatic fallback when a graph cannot be instantiated for lack of device memory)"
+      "doc": "7B draft chains: 0 = launch without CUDA graphs (A/B; the automatic fallback when a graph cannot be instantiated for lack of device memory)",
+      "bpts_memory": "draft_graph"
     },
     "CARTHAGE_DRAFT_ATTN": {
       "class": "production",
       "default": "",
-      "doc": "7B draft attention: O18a GQA split-context kernel by default; old = the previous kernel (A/B)"
+      "doc": "7B draft attention: O18a GQA split-context kernel by default; old = the previous kernel (A/B)",
+      "bpts_memory": false
     },
     "CARTHAGE_DRAFT_TAU": {
       "class": "serving",
       "default": "0",
-      "doc": "7B confidence-gated draft length (R7b): stop drafting below this probability; measured best 0.4 (TAU30 x1.048), but the server does not set it yet (N5 G117); exact"
+      "doc": "7B confidence-gated draft length (R7b): stop drafting below this probability; measured best 0.4 (TAU30 x1.048), but the server does not set it yet (N5 G117); exact",
+      "bpts_memory": false
     },
     "CARTHAGE_KMAX": {
       "class": "cli",
       "default": "6",
-      "doc": "carthage-bpts bench: the largest K of the K sweep"
+      "doc": "carthage-bpts bench: the largest K of the K sweep",
+      "bpts_memory": false
     },
     "CARTHAGE_LO_CACHE_MB": {
       "class": "serving",
       "default": "240",
-      "doc": "7B: VRAM for caching whole layers' low planes (certified 240; fewer MB = more CPU residual)"
+      "doc": "7B: VRAM for caching whole layers' low planes (certified 240; fewer MB = more CPU residual)",
+      "bpts_memory": "lo_mb"
     },
     "CARTHAGE_O18B": {
       "class": "production",
       "default": "1",
-      "doc": "7B verify: multi-row attention sharing each K / V load (O18b, byte-identical; =0 off)"
+      "doc": "7B verify: multi-row attention sharing each K / V load (O18b, byte-identical; =0 off)",
+      "bpts_memory": false
     },
     "CARTHAGE_PF_OVERLAP": {
       "class": "production",
       "default": "1",
-      "doc": "7B prefill: low-plane H2D copies one linear ahead on their own stream (X5 PF-OV; =0 serial, A/B)"
+      "doc": "7B prefill: low-plane H2D copies one linear ahead on their own stream (X5 PF-OV; =0 serial, A/B)",
+      "bpts_memory": "pf_overlap"
     },
     "CARTHAGE_PIPELINE": {
       "class": "research",
       "default": "0",
-      "doc": "7B draft steps run during each verification (pipelined drafting; 0 = off, the default since X5)"
+      "doc": "7B draft steps run during each verification (pipelined drafting; 0 = off, the default since X5)",
+      "bpts_memory": false
     },
     "CARTHAGE_PREBUILD_GRAPHS": {
       "class": "research",
       "default": "0",
-      "doc": "7B engine: 1 = build every draft CUDA graph (per slot, per batch size) at load, so no device memory is allocated after start; under carthage-server --plan it comes from the plan (serve_plan.py --prebuild-graphs counts the graphs; a contradicting value is refused)"
+      "doc": "7B engine: 1 = build every draft CUDA graph (per slot, per batch size) at load, so no device memory is allocated after start; under carthage-server --plan it comes from the plan (serve_plan.py --prebuild-graphs counts the graphs; a contradicting value is refused)",
+      "bpts_memory": "prebuild_graphs"
     },
     "CARTHAGE_PREFIX_REUSE": {
       "class": "serving",
       "default": "off",
-      "doc": "carthage-bpts session: AG1-PC prompt reuse (off | prompt | full; full is not exact)"
+      "doc": "carthage-bpts session: AG1-PC prompt reuse (off | prompt | full; full is not exact)",
+      "bpts_memory": false
     },
     "CARTHAGE_QGEMM_T64": {
       "class": "production",
       "default": "1",
-      "doc": "qgemm2: 64-row tiles for a pass's last <= 64 rows (X5 PF-T64; =0 one 128-tile launch, A/B)"
+      "doc": "qgemm2: 64-row tiles for a pass's last <= 64 rows (X5 PF-T64; =0 one 128-tile launch, A/B)",
+      "bpts_memory": false
     },
     "CARTHAGE_ROPE_TABLE": {
       "class": "serving",
       "default": "",
-      "doc": "an extended RoPE table (tools/rope_extend.py) for max_len beyond the stored table, dense (N1) and 7B (X5 L4); a ':'-separated list gives a target and its draft model one file each (N5 B4)"
+      "doc": "an extended RoPE table (tools/rope_extend.py) for max_len beyond the stored table, dense (N1) and 7B (X5 L4); a ':'-separated list gives a target and its draft model one file each (N5 B4)",
+      "bpts_memory": false
     },
     "CARTHAGE_SESSION_DEBUG": {
       "class": "debug",
       "default": "",
-      "doc": "carthage-bpts session: directory for per-request prefill logits dumps (AG1-PC forensics)"
+      "doc": "carthage-bpts session: directory for per-request prefill logits dumps (AG1-PC forensics)",
+      "bpts_memory": false
     },
     "CARTHAGE_STREAM_LAYERS": {
       "class": "research",
       "default": "0",
-      "doc": "7B PCIe tier: stream this many non-cached layers' low planes into VRAM per verification"
+      "doc": "7B PCIe tier: stream this many non-cached layers' low planes into VRAM per verification",
+      "bpts_memory": "stream_layers"
     },
     "CARTHAGE_TEST_LOAD_DELAY_MS": {
       "class": "test",
@@ -436,12 +468,14 @@
     "CARTHAGE_TRACE": {
       "class": "debug",
       "default": "",
-      "doc": "semantic trace log file (passes, drafts, targets; never durations: those come from nsys)"
+      "doc": "semantic trace log file (passes, drafts, targets; never durations: those come from nsys)",
+      "bpts_memory": false
     },
     "CARTHAGE_V1": {
       "class": "production",
       "default": "1",
-      "doc": "7B verify: argmax on the device, only token ids back (V1; =0 copies the logits, A/B)"
+      "doc": "7B verify: argmax on the device, only token ids back (V1; =0 copies the logits, A/B)",
+      "bpts_memory": "v1"
     },
     "CARTHAGE_X5_VATT": {
       "class": "research",
@@ -451,12 +485,14 @@
     "CARTHAGE_ZERO_COPY": {
       "class": "production",
       "default": "1",
-      "doc": "7B: the combine reads the CPU residual from pinned host memory (=0 copies it, A/B)"
+      "doc": "7B: the combine reads the CPU residual from pinned host memory (=0 copies it, A/B)",
+      "bpts_memory": "zero_copy"
     },
     "CARTHAGE_GER": {
       "class": "production",
       "default": "1",
-      "doc": "7B PCIe-streamed layers with the CPU residual's exact arithmetic on the GPU (X5 GER: bit-identical to the default path); 0 = the full W4 GEMV (faster, different rounding)"
+      "doc": "7B PCIe-streamed layers with the CPU residual's exact arithmetic on the GPU (X5 GER: bit-identical to the default path); 0 = the full W4 GEMV (faster, different rounding)",
+      "bpts_memory": "ger"
     },
     "CARTHAGE_DT1F_GB": {
       "class": "production",
@@ -471,27 +507,110 @@
     "CARTHAGE_GEMV_PF": {
       "class": "production",
       "default": "1",
-      "doc": "G164 PF v2: the one-row NC 1 GEMV's prefetch depth (0 = the plain kernel; 1-3 steps of loads in flight ahead), taken only where the PF kernel runs the grid in no more waves than the plain kernel (A20; before it: kept the plain kernel's residency); byte-identical; default 1 (queue 42a: the 0.5B x0.984; deeper rings lose)"
+      "doc": "G164 PF v2: the one-row NC 1 GEMV's prefetch depth (0 = the plain kernel; 1-3 steps of loads in flight ahead), taken only where the PF kernel runs the grid in no more waves than the plain kernel (A20; before it: kept the plain kernel's residency); byte-identical; default 1 (queue 42a: the 0.5B x0.984; deeper rings lose)",
+      "bpts_memory": false
     },
     "CARTHAGE_GEMV_PF_FORCE": {
       "class": "test",
       "default": "",
-      "doc": "=1 runs the CARTHAGE_GEMV_PF depth on every eligible one-row GEMV, skipping the residency rule (the reference test and the sanitizers exercise PF whatever the occupancy query says)"
+      "doc": "=1 runs the CARTHAGE_GEMV_PF depth on every eligible one-row GEMV, skipping the residency rule (the reference test and the sanitizers exercise PF whatever the occupancy query says)",
+      "bpts_memory": false
     },
     "CARTHAGE_TRI1_NC1": {
       "class": "production",
       "default": "1",
-      "doc": "G165: the fused q / k / v launch with q / k at NC 1 below 2 blocks per SM (the 0.5B); =0 restores the pre-G165 refusal for A/B"
+      "doc": "G165: the fused q / k / v launch with q / k at NC 1 below 2 blocks per SM (the 0.5B); =0 restores the pre-G165 refusal for A/B",
+      "bpts_memory": false
     },
     "CARTHAGE_GEMV_NC1_PF": {
       "class": "production",
       "default": "1",
-      "doc": "A20: a one-row GEMV takes NC 1 also where the PF kernel is taken on the NC 1 grid (the 3B's o / down: PF -6.1% vs NC 2); =0 restores the pre-A20 dispatch for A/B"
+      "doc": "A20: a one-row GEMV takes NC 1 also where the PF kernel is taken on the NC 1 grid (the 3B's o / down: PF -6.1% vs NC 2); =0 restores the pre-A20 dispatch for A/B",
+      "bpts_memory": false
     },
     "CARTHAGE_LONG_MIN_POS": {
       "class": "production",
-      "default": "1024",
-      "doc": "G168: the position from which one-row decode runs the long-context attention class (AS1 / DT1 long parts; DT1R rows switch at the same position). Unset: 1,024. auto: measured per GPU and shape (engine_load.cu kLongMinPos: the 1.5B 1,515, the 3B 2,940 on the GTX 1650, queue 53), else 1,024 - opt-in until its reassociation gates pass, then the default. A value 1 .. 2^24 sets it (the crossover A/B). Reassociation (the part counts differ)"
+      "default": "auto",
+      "doc": "G168: the position from which one-row decode runs the long-context attention class (AS1 / DT1 long parts; DT1R rows switch at the same position). Unset or auto: measured per GPU and shape (engine_load.cu kLongMinPos: the 1.5B 1,515, the 3B 2,940 on the GTX 1650, queue 53; gated by queue 54), else 1,024. A value 1 .. 2^24 sets it (the crossover A/B). Reassociation (the part counts differ)",
+      "bpts_memory": false
+    },
+    "CARTHAGE_KTUNE_FORCE_KS": {
+      "class": "test",
+      "default": "",
+      "doc": "4 / 8 forces the one-row NC 1 GEMV k-slices on every eligible launch (bypassing the load-time choice), KS@bits:N:K:group[,...] on those shapes only (tests); every KS gives the same bytes (canonical virtual slices)",
+      "bpts_memory": false
+    },
+    "CARTHAGE_GEMV_AUTOTUNE": {
+      "class": "production",
+      "default": "",
+      "doc": "G191 step 2b: =off skips the load-time GEMV choice (the rules decide); default: every one-row GEMV candidate is timed on the model's weights at load (all byte-identical) and the fastest beyond the noise is cached per GPU / driver / build in $XDG_CACHE_HOME/carthage (else ~/.cache/carthage)",
+      "bpts_memory": false
+    },
+    "CARTHAGE_DRAFT_VOCAB_N": {
+      "class": "research",
+      "default": "unset (off)",
+      "doc": "7B truncated draft head (N5 G221): draft with the lm_head columns of the first N ids of the draft-vocabulary sidecar (a positive multiple of 64; 0 = off); verify keeps the full head, exact",
+      "bpts_memory": "draft_vocab_n"
+    },
+    "CARTHAGE_DRAFT_VOCAB": {
+      "class": "research",
+      "default": "<cbin stem>.draftvocab.bin",
+      "doc": "7B draft-vocabulary sidecar path (N5 G221, tools/make_draftvocab.py); only with CARTHAGE_DRAFT_VOCAB_N",
+      "bpts_memory": false
+    },
+    "CARTHAGE_DRAFT_VOCAB_SRC": {
+      "class": "research",
+      "default": "unset (explicit)",
+      "doc": "N5 G221: 'tuning' when a tuning entry chose CARTHAGE_DRAFT_VOCAB_N: an invalid sidecar or a failed allocation then falls back to the full head instead of failing init",
+      "bpts_memory": false
+    },
+    "CARTHAGE_GEMV_M8": {
+      "class": "test",
+      "default": "rule",
+      "doc": "N5 G202: force the 5-7-row W4 GEMV band's candidate (rule | clamp | nc4) on every eligible launch (tests, A/B)",
+      "bpts_memory": false
+    },
+    "CARTHAGE_BPTS_KV": {
+      "class": "candidate",
+      "default": "fp16",
+      "doc": "N5 G208 stage 1: the 7B's KV cache format, parsed once at init. fp16 (default) = the per-layer fp16 cache, byte-identical to the pre-G208 engine; kv8v = fp16 K + int8 V (per 32 stored elements fp16 scales) in three slabs, KV1 order (tier precision). Any other value is refused before the CUDA context; in kv8v every knob that could select a non-KV8V reader (CARTHAGE_DRAFT_ATTN=old, CARTHAGE_O18B=1, a head shape without a KV8V draft kernel) is refused",
+      "bpts_memory": "kv"
+    },
+    "CARTHAGE_BPTS_ATTN": {
+      "class": "test",
+      "default": "auto",
+      "doc": "N5 G208 stage 1, KV8V only: the reader family. auto (= the family Q6 measured on this GPU where it is capable: dt1 on the GTX 1650 cc 7.5 / 14 SMs, FIXES G285; kv8 on any unmeasured GPU or shape; resolved after the probe, printed as `BPTS KV8V auto:`) | kv8 = family B (decode_attention_kv8, kv8-rows for 2-4 rows of one slot) | dt1 = family A (one-row DT1 attention-only, DT1R; refused where DT1 is not capable). Any other value refused",
+      "bpts_memory": "family"
+    },
+    "CARTHAGE_BPTS_PREFILL_ATTN": {
+      "class": "candidate",
+      "default": "pa1",
+      "doc": "N5 G274: the 7B's fp16-KV prefill attention for chunks of > 16 rows, parsed once at init. pa1 (the default: queue 66's final GSM8K look failed, 2026-11-13, so pa2 stays opt-in) = PA1 row tiles, byte-identical to the decode kernel; pa2 = PA2 (prefill_flash_kernel, plain layout; tier reassociation), PA1 then the decode kernel as fallbacks. Unset or empty = pa1 (the CARTHAGE_BPTS_KV / CARTHAGE_BPTS_ATTN convention: an empty value is unset); any other value is refused before the CUDA context; KV8V always prefills on PA2 kv8 and refuses an explicit pa1. The effective choice is printed at init as `BPTS prefill attention: pa1 | pa2 | pa2-kv8`. No allocation",
+      "bpts_memory": false
+    },
+    "CARTHAGE_BPTS_CERT": {
+      "class": "serving",
+      "default": "",
+      "doc": "N5 G208 (design round 5 #5 / round 6, FIXES G244): a JSON file {\"certified\": [{\"max_len\", \"knobs\"}]} of the knob vectors a capacity was certified with (the startup line 'BPTS knobs:'); init refuses a vector that takes more memory than every certified one (naming the keys) and applies the certified graph limit; set_stream_layers / set_graph_limit above it are refused",
+      "bpts_memory": false
+    },
+    "CARTHAGE_TEST_AUTO_GPU": {
+      "class": "test",
+      "default": "",
+      "doc": "N5 G208 / FIXES G285 test hook: major.minor.sms replaces the GPU identity CARTHAGE_BPTS_ATTN=auto looks up in kAutoFamily (nothing else); a malformed value is refused",
+      "bpts_memory": false
+    },
+    "CARTHAGE_TEST_DMALLOC_FAIL": {
+      "class": "test",
+      "default": "0",
+      "doc": "N5 G208 I.7 fault injection: the n-th device allocation of the 7B engine's construction throws (0 = off)",
+      "bpts_memory": false
+    },
+    "CARTHAGE_TEST_NAN_LOGITS": {
+      "class": "test",
+      "default": "",
+      "doc": "N5 G208 / FIXES G236, G243: r[:i] puts a NaN at vocabulary index i (default 0) of the r-th logits row the 7B engine produces (prefill and verification rows from 0), on the device before any argmax; the quality modes must fail",
+      "bpts_memory": false
     }
   }
 }

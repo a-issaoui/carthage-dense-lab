@@ -1,0 +1,6 @@
+codex-review: high-stakes paths touched: native/capi_tokenizer.cpp
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P2] native/anthropic_map.h:533 — tool output `{"n":9007199254740993.0}` is accepted but serialized as `{"n":9007199254740992.0}`, silently changing a valid numeric tool argument and potentially targeting the wrong resource -> add a parser test pinning this value and preserve numeric lexemes when producing `input_json_delta`.
+
+2. [SEVERITY: P3] native/server_main.cpp:1599 — an oversized `/v1/messages` request is recognized as Anthropic and returned as 413, but `read_request` throws before `label = req.path`, so metrics record it under `path="other"` instead of `/v1/messages` -> set `label = route` before rethrowing.

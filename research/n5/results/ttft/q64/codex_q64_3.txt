@@ -1,0 +1,6 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/gpu_queue64.sh:157 — if both host-settle attempts fail, `quiet` creates `s5/pm.disturbed`, but a successful `pm-ab` is sealed with rc 0 and subsequently reused, so a disturbed persistence A/B incorrectly passes -> before `seal`, fail when `$R/$t.disturbed` exists and add the equivalent of the OMP disturbed-row test.
+
+2. [SEVERITY: P2] research/n5/gpu_queue64.sh:70 — after S1 is cached, changing either executed 100 ms sampler interval leaves the fingerprint unchanged because neither interval is passed to `fresh`, so telemetry collected with different command arguments is reused contrary to the fingerprint contract -> add both sampler intervals to the fingerprint arguments and test that changing either invalidates the cache.
+rc=0

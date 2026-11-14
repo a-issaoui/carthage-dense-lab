@@ -1,7 +1,7 @@
 """N5 H28: the launch plan (build/carthage-native plan: one pass captured as a graph, its kernel nodes read back) equals
 the nsys captures launch for launch, with each capture's environment, rows and context class
 (research/n5/cost/captures.json; queue 39's captures predate G164 / G165, so CARTHAGE_GEMV_PF=0 CARTHAGE_TRI1_NC1=0
-restores their path). GPU: run under tools/measuring_lock.py."""
+restores their path; every capture predates G191's load-time GEMV choice, so CARTHAGE_GEMV_AUTOTUNE=off). GPU: run under tools/measuring_lock.py."""
 import json
 import sys
 from pathlib import Path

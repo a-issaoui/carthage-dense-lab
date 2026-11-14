@@ -12,7 +12,7 @@ sys.path.insert(0, ROOT)
 from runtime import native_bpts, native_dense  # noqa: E402
 
 DENSE = os.path.join(ROOT, "models/cbin/qwen2.5-1.5b-m0.cbin")
-BPTS = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin")
+BPTS = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin")
 MANIFEST = os.path.join(ROOT, "reports/baselines/reference/qwen2.5-7b/manifest.json")
 
 DENSE_CASE = f"""

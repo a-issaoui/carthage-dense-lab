@@ -1,0 +1,3 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/server_main.cpp:1765 — with `--reuse 64 --warm`, the stderr record contains `"warm": true`, but the startup JSON has no `warm` field at all—only `warm_delay_ms`—violating the contract and breaking consumers expecting the effective boolean state -> add `"warm": warm_ms >= 0` to `Startup::print` and test enabled and disabled startup JSON.

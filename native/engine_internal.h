@@ -20,6 +20,7 @@
 void launch_quantize_per_token(const __half* x, int32_t* a, float* xs, int32_t* asum, int M, int K, cudaStream_t st);
 void launch_quantize_per_token_rot(const __half* x, int32_t* a, float* xs, int32_t* asum, int M, int K, bool rot,
                                    cudaStream_t st);
+#include "gemv_tune.h"  // G191 step 2b: the load-time GEMV choice
 void launch_qlinear(int bits, const int32_t* a, const float* xs, const int32_t* asum, const uint32_t* qw,
                     const __half* scales, const __half* offsets, const __half* bias, __half* y, int M, int N, int K,
                     int group, cudaStream_t st);
@@ -96,6 +97,11 @@ void launch_kv8_sim(__half* kc, __half* vc, const int64_t* slot, const int64_t* 
 bool launch_decode_attention_kv8(const __half* q, const void* k, const void* v, const __half* ksc, const __half* vsc,
                                  const int64_t* slot, const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax,
                                  int D, float scale, int window, float softcap, bool k8, cudaStream_t st);
+// kv8-rows (N5 G208 C.4): the O18b rows kernel on a KV8 / KV8V cache, byte-identical to launch_decode_attention_kv8's M > 1
+// path; M <= 4 rows of one slot, D 64 / 128; false = not launched
+bool launch_decode_attention_rows_kv8(const __half* q, const void* k, const void* v, const __half* ksc,
+                                      const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out, int M,
+                                      int H, int KVH, int Tmax, int D, float scale, bool k8, cudaStream_t st);
 bool launch_decode_attention_kv8_quant(const __half* q, const void* k, const void* v, const __half* ksc,
                                        const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
                                        int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,

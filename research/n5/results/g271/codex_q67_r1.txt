@@ -1,0 +1,17 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P0] research/n5/results/g271/q67_arms.py:59 — if port 37900 already hosts any service returning 200 from `/healthz`, the newly spawned server can fail to bind while `start()` accepts the unrelated service, runs measurements against it, and attributes them to the requested arm -> test with a pre-bound fake `/healthz` server and require `start()` to reject an occupied port before spawning.
+
+2. [SEVERITY: P0] research/n5/results/g271/q67_arms.py:69 — on a multi-GPU host, `nvidia-smi` emits rows for every GPU, so `gpu_busy_s` sums unrelated devices and `peak_mib` may come from another GPU -> pin both server and monitor to the same explicit GPU, e.g. add the corresponding `-i 0`.
+
+3. [SEVERITY: P1] research/n5/results/g271/make_s1.py:21 — when the `test` task makes its first Bash call, the reviewed loop’s per-task result counter starts at zero, so it receives `LS` instead of `TESTS`; the measured transcript is not the scripted test workload -> run the fake engine and assert the test task’s first Bash result contains `12 passed`.
+
+4. [SEVERITY: P1] research/n5/results/g271/q67_arms.py:101 — if an engine omits or renames its startup reuse record, the run stores `"reuse_line": null` and still passes, violating the required startup-record measurement -> fail immediately when `line is None`.
+
+5. [SEVERITY: P1] research/n5/results/g271/q67_arms.py:98 — if `nvidia-smi` exits early from a driver/query error, its status is never checked and partial or zero samples are accepted; it is also never waited for before its file is parsed -> test an immediately failing monitor and require it to be running before termination, reaped afterward, and to have at least one valid sample.
+
+6. [SEVERITY: P1] research/n5/results/g271/q67_arms.py:100 — if the server crashes after returning the final response but before cleanup, `p.wait()` returns its failure status and that status is ignored, so the arm and queue can be reported successful -> test a server that exits nonzero after its final response and require the run to fail.
+
+7. [SEVERITY: P1] research/n5/results/g271/q67_arms.py:100 — if the server ignores or cannot complete SIGTERM within 60 seconds, `p.wait(60)` raises while the child remains alive, violating the no-orphan contract -> on timeout, kill the exact child and wait for it again.
+
+8. [SEVERITY: P1] research/n5/results/g271/q67_arms.py:64 — the readiness-timeout path sends SIGTERM and immediately exits without waiting or escalating, so a hung server that ignores SIGTERM survives the failed arm -> test a non-ready SIGTERM-ignoring server and require kill-and-wait cleanup before raising.

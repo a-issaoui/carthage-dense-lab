@@ -60,6 +60,24 @@ A row leaves only with its evidence. Reports say plainly what is fixed, planned 
   Each has its prediction. A miss drills down a level (layer -> kernel via nsys -> ncu) until the level where it
   starts is found and explained. Traces are kept with the results.
 
+## The AI panel for this project (user, 2026-11-09)
+Exactly three providers: `mcp__ai-chat__ask_all_ai` with `providers=["chatgpt", "deepseek", "gemini"]` and
+`provider_options={"deepseek": {"reasoning_effort": "high", "web_search": "on"}}` (DeepSeek with DeepThink and search; its
+site has no model switch since 2026-11-09). Gemini takes no option: its driver's default is 4 Argon at thinking level Medium (~/Dev/ai-mcp/gemini.py).
+ChatGPT: GPT-5.6 Sol, its only model. Never the full ten-provider board. Design questions and plan outlines only, never
+secrets or private data.
+
+## The engineering workflow (user, 2026-11-09: 'faster, perfect code, less context, deterministic, a senior team')
+Every engine change: design -> review of the plan (the panel, or `codex-review --plan`) -> tests written first ->
+implement -> `tools/tier1.py <spec>` (build, lint, the affected tests, the sanitizer smoke and the interleaved timed A/B
+in one deterministic run, one JSON verdict) -> an independent Codex review, rounds until clean -> commit.
+- Preflight: no GPU run longer than ~10 minutes until its tool passes its unit tests and a dry run on the real inputs.
+- Read large files and logs through subagents; keep the main context for decisions. The register: `python3 tools/fixes_index.py [PATTERN]` (one line per row, ~25 KB) and `--row ID` for one row, never the whole 460 KB file.
+- Workers: Codex (`codex exec --sandbox workspace-write --output-schema`, the ChatGPT plan) takes bounded CPU-only tasks
+  in its own git worktree; its sandbox keeps .git read-only, so the orchestrator verifies and commits. GPU work stays
+  serialized through the measuring lock.
+- Antigravity (`agy`) is never automated: its FAQ and Terms (section 6) forbid third-party tools driving a consumer login.
+
 ## Standing rules (unchanged)
 - Exact greedy decoding.
 - No training.

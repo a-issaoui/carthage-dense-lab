@@ -1,0 +1,11 @@
+units us Gbyte/s
+steps 1 full 1 [438]
+step: 438 kernels, 15.66 ms (ncu clocks), 2265.5 MB, 144.6 GB/s
+  gemv3_kernel<1, 1, 0>                    n  161  13.915 ms   2225.9 MB  160.0 GB/s   85.1% of peak
+  draft_attention_gqa_part_kernel<128, 7>  n   23   0.925 ms     31.0 MB   33.5 GB/s   18.1% of peak
+  rms_norm_kernel                          n   46   0.244 ms      1.2 MB    5.1 GB/s    2.7% of peak
+  quantize_warp_kernel<1>                  n   92   0.235 ms      2.3 MB    9.7 GB/s    5.3% of peak
+  add_kernel                               n   46   0.090 ms      0.8 MB    9.4 GB/s    5.3% of peak
+  draft_merge_kernel                       n   23   0.087 ms      1.7 MB   19.4 GB/s   10.4% of peak
+  rope_kv_ring_kernel                      n   23   0.079 ms      0.5 MB    5.8 GB/s    3.2% of peak
+  silu_mul_kernel                          n   23   0.077 ms      2.1 MB   27.7 GB/s   15.5% of peak

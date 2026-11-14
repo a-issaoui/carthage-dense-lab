@@ -1,0 +1,81 @@
+{
+ "binary": "build/carthage-bpts",
+ "binary_sha256": "235501e9cdb100cbcf3e416e8c2ac3eead61d04f213ff0e8d518c6457977b0c4",
+ "K": 3,
+ "max_len": 10240,
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin",
+ "tokens_file": "/home/anarchy/Dev/nvidia/models/wikitext2-test.qwen25.i32",
+ "sample_ms": 20,
+ "fingerprint": "5af565104bb03fa83eafc40eb3fcc81cc658d26870c40aa45f4eb52229097ae2",
+ "env": {
+  "CARTHAGE_BPTS_ATTN": "dt1",
+  "CARTHAGE_BPTS_KV": "kv8v",
+  "CARTHAGE_DRAFT_TAU": "0.4",
+  "CARTHAGE_GPU_LOCK_HELD": "1849787",
+  "CARTHAGE_LO_CACHE_MB": "0",
+  "CARTHAGE_ROPE_TABLE": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.rope10240.bin",
+  "CUDA_INJECTION64_PATH": "/opt/nvidia/nsight-systems/2025.6.3/target-linux-x64/libToolsInjection64.so",
+  "OMP_NUM_THREADS": "10",
+  "OMP_WAIT_POLICY": "ACTIVE"
+ },
+ "loadavg_start": [
+  "3.18",
+  "5.08",
+  "7.44"
+ ],
+ "device_used_before_mib": 6.0,
+ "cases": [
+  {
+   "prompt_tokens": 9900,
+   "n_tokens": 128,
+   "start_ns": 1794478948420548684,
+   "tokens_sha256": "b865b311f238a3308fcf60f7e5eb26ec6e37726c70441ed6ea2ee1b32736e996",
+   "logits_fnv64": null,
+   "ttft_s": 37.1865,
+   "prefill_tok_s": 266.226,
+   "decode_tok_s": 20.1597,
+   "wall_s": 43.49,
+   "device_used_after_mib": 3470.0
+  }
+ ],
+ "rc": 0,
+ "ready_ns": 1794478948212466034,
+ "load_s": 2.37,
+ "device_used_after_load_mib": 3466.0,
+ "process_after_load_mib": 3456.0,
+ "process_end_mib": 3460.0,
+ "device_peak_mib": 3470.0,
+ "process_peak_mib": 3460.0,
+ "device_samples": 2308,
+ "stderr": "BPTS KV8V: family A, SMs 14, bps 1, PS 1, PL 3, MINPOS 1024\nBPTS knobs: {\"kv\": \"kv8v\", \"family\": \"A\", \"dt1_pg\": 3, \"max_len\": 10240, \"slots\": 1, \"lo_mb\": 0, \"draft_graph\": 1, \"prebuild_graphs\": 0, \"graph_limit_mib\": 0, \"pf_overlap\": 1, \"v1\": 1, \"zero_copy\": 1, \"ger\": 1, \"stream_layers\": 0, \"draft_vocab_n\": 0}\ncarthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+ "family": "A",
+ "probe": {
+  "sms": 14,
+  "bps": 1,
+  "PS": 1,
+  "PL": 3,
+  "MINPOS": 1024
+ },
+ "knobs": {
+  "kv": "kv8v",
+  "family": "A",
+  "dt1_pg": 3,
+  "max_len": 10240,
+  "slots": 1,
+  "lo_mb": 0,
+  "draft_graph": 1,
+  "prebuild_graphs": 0,
+  "graph_limit_mib": 0,
+  "pf_overlap": 1,
+  "v1": 1,
+  "zero_copy": 1,
+  "ger": 1,
+  "stream_layers": 0,
+  "draft_vocab_n": 0
+ },
+ "loadavg_end": [
+  "3.33",
+  "4.75",
+  "7.20"
+ ]
+}

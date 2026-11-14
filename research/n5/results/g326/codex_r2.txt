@@ -1,0 +1,5 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tools/perf_stat.py:76 — when every requested event is unavailable, `events == []` produces `perf stat -e ""`, which exits 129 without executing the target, so the reported status is not the command’s and unsupported counters are not merely `null` -> add a test with `supported()` returning `[]` and execute the target directly without `perf`.
+
+2. [SEVERITY: P1] tests/test_perf_stat.py:35 — on hosts where `perf` is installed but `perf_event_open` is prohibited, the skip condition is false while the test deterministically fails because no counter is usable -> skip real-perf tests unless a `cycles` probe succeeds.

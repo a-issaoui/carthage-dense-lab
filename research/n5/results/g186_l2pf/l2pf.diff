@@ -1,0 +1,84 @@
+diff --git a/native/engine.h b/native/engine.h
+index c4cac50..58c4baa 100644
+--- a/native/engine.h
++++ b/native/engine.h
+@@ -281,6 +281,10 @@ class Engine {
+     // ORF1: O-projection + residual add + post-attention RMSNorm/quantise. Opt-in; part of the accepted 0.6B
+     // configuration (runtime/production_config.py, N5 G59); supported only by the one-row W4/N=1024 launcher.
+     bool o_resfuse_ = env_flag("CARTHAGE_O_RESFUSE", false);
++    // G186 probe: KB of the next GEMV's weights prefetched into L2 on a side branch during attention (0 = off)
++    int l2pf_kb_ = std::getenv("CARTHAGE_L2PF") ? std::atoi(std::getenv("CARTHAGE_L2PF")) : 0;
++    cudaStream_t pf_st_ = nullptr;
++    cudaEvent_t pf_fork_ = nullptr, pf_join_ = nullptr;
+     // DRF1: down projection + residual add + the next layer's input norm/quantise (or final norm on the last layer).
+     bool d_resfuse_ = env_flag("CARTHAGE_D_RESFUSE", false);
+     int* resfuse_cnt_ = nullptr;
+diff --git a/native/engine_forward.cu b/native/engine_forward.cu
+index 3c5de98..b8e9e96 100644
+--- a/native/engine_forward.cu
++++ b/native/engine_forward.cu
+@@ -5,6 +5,14 @@
+ #include "trace.h"
+ #include <cxxabi.h>
+ 
++// G186 probe: prefetch [p, p + n) into L2, one 128-byte line per step (fire and forget)
++static __global__ void l2pf_kernel(const char* p0, size_t n0, const char* p1, size_t n1, const char* p2, size_t n2) {
++    const size_t step = (size_t)gridDim.x * blockDim.x * 128, i0 = ((size_t)blockIdx.x * blockDim.x + threadIdx.x) * 128;
++    for (size_t i = i0; i < n0; i += step) asm volatile("prefetch.global.L2 [%0];" ::"l"(p0 + i));
++    for (size_t i = i0; i < n1; i += step) asm volatile("prefetch.global.L2 [%0];" ::"l"(p1 + i));
++    for (size_t i = i0; i < n2; i += step) asm volatile("prefetch.global.L2 [%0];" ::"l"(p2 + i));
++}
++
+ namespace carthage {
+ 
+ void Engine::xdet_mark(const char* stage, int layer, const __half* x, size_t n) {
+@@ -232,6 +240,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
+         add_pending = false;
+     };
+     bool layer_q_ready = false, final_q_ready = false;
++    bool pf_pending = false;  // G186 probe: a prefetch branch to join before the o GEMV
+     for (int li = 0; li < cfg_.layers; ++li) {
+         const LayerW& L = layers_[li];
+         if (cfg_.neox) {  // GPT-NeoX: its own layer (no fused paths; x_ in, x_ out)
+@@ -343,6 +352,17 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
+                 (kv1_ ? launch_rope_kv_kv1 : launch_rope_kv)(qp_, kp_, vp_, local ? rope_cos_l_ : rope_cos_, local ? rope_sin_l_ : rope_sin_, slot_,
+                                pos_, q_, kc_[li], vc_[li], S, NH, KVH, D, max_len_, st_);
+             }
++            if (l2pf_kb_ > 0 && S == 1 && L.o.qw) {  // G186 probe: o's first bytes into L2 while attention runs
++                const size_t qb = (size_t)L.o.k * L.o.n * L.o.bits / 8, sb = (size_t)(L.o.k / L.o.group) * L.o.n * 2;
++                const double fr = std::min(1.0, (double)l2pf_kb_ * 1024 / qb);
++                CK(cudaEventRecord(pf_fork_, st_));
++                CK(cudaStreamWaitEvent(pf_st_, pf_fork_, 0));
++                l2pf_kernel<<<2, 256, 0, pf_st_>>>(reinterpret_cast<const char*>(L.o.qw), (size_t)(fr * qb),
++                                                   reinterpret_cast<const char*>(L.o.scales), (size_t)(fr * sb),
++                                                   reinterpret_cast<const char*>(L.o.offsets), L.o.offsets ? (size_t)(fr * sb) : 0);
++                CK(cudaEventRecord(pf_join_, pf_st_));
++                pf_pending = true;
++            }
+             if (kv8_sim_) launch_kv8_sim(kc_[li], vc_[li], slot_, pos_, S, KVH, D, max_len_, kv8_sim_, st_);
+             if (kv8_) {  // INT8 cache readers: PA2 for prompt chunks, fused decode + quantiser, else per-row
+                 const bool done =
+@@ -415,6 +435,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
+         // ORF1: the fused O GEMV may overwrite qa_ only after its last-block ticket proves every GEMV block has
+         // finished reading the attention quantisation. Its tail also performs the residual add and prepares the MLP
+         // quantisation, replacing branch_out + norm_quant below.
++        if (pf_pending) { CK(cudaStreamWaitEvent(st_, pf_join_, 0)); pf_pending = false; }
+         const bool o_res_done = o_resfuse_ && oq_done && S == 1 && !L.o.qh && L.post_norm && !L.router &&
+                                 !L.attn_out_norm && cfg_.residual_scale == 1.f && fuse_nq_ && f2b_ &&
+                                 launch_qlinear_resnorm_quant(L.o.bits, qa_, qxs_, qasum_, L.o.qw, L.o.scales,
+diff --git a/native/engine_load.cu b/native/engine_load.cu
+index 5fc01ee..b2f42a6 100644
+--- a/native/engine_load.cu
++++ b/native/engine_load.cu
+@@ -697,6 +697,11 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows,
+     CK(cudaMallocHost(&host_argmax_, 64 * 4));
+     CK(cudaMallocHost(&host_logits_, (size_t)GRAPH_MAX_ROWS * 2 * cfg_.vocab * 2));
+     CK(cudaStreamCreateWithFlags(&st_, cudaStreamNonBlocking));
++    if (l2pf_kb_ > 0) {  // G186 probe
++        CK(cudaStreamCreateWithFlags(&pf_st_, cudaStreamNonBlocking));
++        CK(cudaEventCreateWithFlags(&pf_fork_, cudaEventDisableTiming));
++        CK(cudaEventCreateWithFlags(&pf_join_, cudaEventDisableTiming));
++    }
+     CK(cudaEventCreateWithFlags(&staged_, cudaEventDisableTiming));
+     CK(cudaEventRecord(staged_, st_));
+     if (const char* p = std::getenv("CARTHAGE_STAGE_DEBUG")) {

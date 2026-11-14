@@ -23,6 +23,9 @@ GGUF = {
 }
 LLAMA_NEW = str(THIRD / "llama.cpp/build/bin")
 LLAMA_OLD = OLD + "/llama.cpp/build/bin"
+# N5 G181: llama.cpp's frozen tuned config (campaign.sh LLAMA, tuning pass t0: t1 / t3 within 0.2%, fa off -13%), the
+# default of every full-offload llama.cpp entry, so a run given '{}' times the tuned opponent, not the adapter's fa off
+LLAMA_TUNED = {"fa": "on", "ub": 256, "threads": 6}
 PY = "/usr/bin/python3"
 
 ENGINES = {
@@ -62,13 +65,21 @@ for m in ("1.5b", "3b"):
     # M0b (amendment 2026-10-28c): M0's body, the tied head and lookup as one W8 table
     ENGINES[f"carthage-m0h8-q25-{m}"] = (PY, "carthage", str(ROOT / f"models/cbin/qwen2.5-{m}-m0h8.cbin"), {"env": {}})
     g = f"/models/carthage-archive/gguf/qwen2.5-{m}-instruct-q4_k_m.gguf"
-    ENGINES[f"llamacpp-q4km-q25-{m}"] = (PY, "llamacpp", g, {"bin": LLAMA_NEW, "gguf": g})
+    ENGINES[f"llamacpp-q4km-q25-{m}"] = (PY, "llamacpp", g, {"bin": LLAMA_NEW, "gguf": g, **LLAMA_TUNED})
 # X5 L1 (research/x5/PLAN.md): Qwen2.5-7B on GPU + CPU. Carthage BPTS at the historical served config (results/step5/
 # config_of_record.json of the read-only historical tree: K3, low-plane cache 240 MB, tau 0.4, OpenMP 10 active);
 # llama.cpp with partial offload at its frozen tuned config there (fa on, ngl 20, threads 6; cell qwen2.5-7b)
-ENGINES["carthage-bpts-q25-7b"] = (PY, "bpts", str(ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"),
+# N5 G204 Stage 2 (2026-11-10): the served file is the requantized one (act-order + MSE body, GPTQ head, G215) by the
+# frozen serve rule (queue 58, GSM8K C paired vs the previous file +0.2 [-2.8, +3.2]); runs before that date under this
+# name used qwen2.5-7b-bpts-gptq-had.cbin (each run.json records the artifact sha256)
+ENGINES["carthage-bpts-q25-7b"] = (PY, "bpts", str(ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"),
                                    {"K": 3, "env": {"CARTHAGE_LO_CACHE_MB": 240, "CARTHAGE_DRAFT_TAU": 0.4,
                                                     "OMP_WAIT_POLICY": "ACTIVE", "OMP_NUM_THREADS": "10"}})
+# the R1 candidate's name (queues 56-58), the same file
+ENGINES["carthage-bpts-r1gh-q25-7b"] = (PY, "bpts", ENGINES["carthage-bpts-q25-7b"][2], {**ENGINES["carthage-bpts-q25-7b"][3]})
+# the rollback: the previously served file at the same config
+ENGINES["carthage-bpts-s0-q25-7b"] = (PY, "bpts", str(ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"),
+                                      {**ENGINES["carthage-bpts-q25-7b"][3]})
 ENGINES["carthage-bpts-k0-q25-7b"] = (PY, "bpts", ENGINES["carthage-bpts-q25-7b"][2],
                                       {"K": 0, "env": {"CARTHAGE_LO_CACHE_MB": 240, "OMP_WAIT_POLICY": "ACTIVE",
                                                        "OMP_NUM_THREADS": "10"}})
@@ -76,5 +87,5 @@ _g7 = "/models/carthage-archive/gguf/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.g
 ENGINES["llamacpp-q4km-q25-7b"] = (PY, "llamacpp", _g7, {"bin": LLAMA_NEW, "gguf": _g7, "fa": "on", "ngl": 20,
                                                          "threads": 6})
 for q, path in GGUF.items():
-    ENGINES[f"llamacpp-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_NEW, "gguf": path})
-    ENGINES[f"llamacpp-oct02-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_OLD, "gguf": path})
+    ENGINES[f"llamacpp-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_NEW, "gguf": path, **LLAMA_TUNED})
+    ENGINES[f"llamacpp-oct02-{q}"] = (PY, "llamacpp", path, {"bin": LLAMA_OLD, "gguf": path, **LLAMA_TUNED})

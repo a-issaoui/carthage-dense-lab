@@ -1,0 +1,7 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/results/g274/q66/q66_verdict.py:130 — five rc-0 pa2 records with the correct request shape but `tokens_sha256: null` or `""` compare equal across rounds, so nondeterministic tokens can pass exactness and authorize the default flip -> require every reference and result digest to match `^[0-9a-f]{64}$`; test null digests return rc 2.
+
+2. [SEVERITY: P1] research/n5/gpu_queue66.sh:96 — load is averaged across the entire 95–148 s row, so an 8-core foreign burst lasting 10 s during the first TTFT adds only about 0.54–0.84 average cores and stays below `base + 1`; repeated contamination of pa1 rows can inflate its median and falsely pass the flip rule -> test an actual-length row with an 8-core 10 s burst during the first request and require `.disturbed`.
+
+3. [SEVERITY: P2] research/n5/results/g274/q66/q66_verdict.py:174 — `same-nll` compares decoded Python objects rather than bytes, so rows differing in key order or numeric representation such as `1.0` versus `1.00` pass despite the specified byte-for-byte guard -> after JSON validation, compare the original first-N lines instead of reconstructed dictionaries.

@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import vram_model_bpts as vm  # noqa: E402
 
-CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin")
+CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin")
 IDLE = 4.0  # MiB in use on the idle device when the after-load values were measured
 # (slots, max_len, LO MB, streamed layers) -> MiB in use on the device after load (measured; 7 x 512 and the streamed
 # row re-measured from the --plan startup summary on 2026-11-02 - the streamed row's earlier 3,372 was 5.8 low; the
@@ -40,7 +40,9 @@ def test_rounding_rule_reproduces_the_allocation_probe(sizes, mib):
 @pytest.mark.parametrize("cfg", sorted(REPLAYED))
 def test_modelled_sequence_costs_what_its_replay_measured(cfg):
     slots, max_len, lo, stream = cfg
-    groups, _ = vm.allocations(vm.header(CBIN), max_len, slots, lo, stream)
+    # the 2026-11-02 replay predates the model's pf_ov group (FIXES G233: lo_stage2_ was then inside ENGINE_INIT_MIB), so
+    # it replays the sequence without it
+    groups, _ = vm.allocations(vm.header(CBIN), max_len, slots, lo, stream, pf_overlap=False)
     assert vm.cost([s for v in groups.values() for s in v]) == REPLAYED[cfg] * vm.MIB
 
 
@@ -70,3 +72,13 @@ def test_planner_is_conservative_and_monotone():
     assert s == sorted(s, reverse=True) and s[0] > s[-1], s
     lo0, lo120 = vm.plan(CBIN, 1024, 3400, IDLE, margin, 0, 0), vm.plan(CBIN, 1024, 3400, IDLE, margin, 120, 0)
     assert lo0 is not None and lo120 is not None and lo0["slots_max"] >= lo120["slots_max"]
+
+
+def test_draft_vocabulary_group():
+    """N5 G221: the truncated draft head's allocations, only for an N the engine accepts."""
+    h = vm.header(CBIN)
+    V, H = h["config"]["vocab"], h["config"]["hidden"]
+    g = vm.allocations(h, 512, 1, 240, 0, 32768)[0]["draft_vocab"]
+    assert g == [H // 8 * 32768 * 4, H // 128 * 32768 * 2, H // 128 * 32768 * 2, 32768 * 4]
+    for n in (0, 100, V + 64):
+        assert vm.allocations(h, 512, 1, 240, 0, n)[0]["draft_vocab"] == []

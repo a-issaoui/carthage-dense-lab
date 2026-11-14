@@ -1,0 +1,17 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P1] ncu conflict prediction and acceptance gate — the unexplained 2.12 M calculated versus 2.25 M measured baseline gap invalidates the claim that removing these A-store conflicts makes the kernel-wide counter zero (requirement the plan cannot verify) -> record exact unrounded baseline counts, account for every residual conflict, and gate on the reconciled predicted post-change count or exact 2.12 M delta rather than an unsupported zero.
+
+2. [SEVERITY: P1] Byte-identical and arithmetic-order verification — equality with a separate legacy kernel does not prove identity to the pre-change qgemm2, while final hashes cannot prove unchanged dp4a accumulation order (unstated assumption) -> freeze pre-change qgemm2 hashes for every case, compare them directly after the change, and inspect generated PTX/SASS to confirm the dp4a operand/dependency sequence is unchanged.
+
+3. [SEVERITY: P1] Alignment and bounds proof — “BM is a multiple of 32” is insufficient unless every instantiated kernel also guarantees a 16-byte-aligned shared-array base, `PA % 4 == 0`, and `0 <= base <= BM - 4` (compat or rollout failure) -> enumerate all qgemm2 template instantiations, add compile-time assertions for the dimensional invariants, and derive the maximum swizzled `int4` address including all four words and both buffers.
+
+4. [SEVERITY: P1] Complete shared-A access conversion — changing the stated store and main read expressions can silently corrupt any predicated load, tail path, alternate consumer, or HighBit specialization that still uses the linear row index (missing subsystem) -> inventory every producer and consumer of `sA`, apply one common row-mapping helper to all of them, and explicitly run byte-identity coverage for the 64-row tail and HighBit path.
+
+5. [SEVERITY: P2] Conflict-count calculation — the fixed `592 × 56 × 64` estimate assumes every selected block executes every store instruction without predication and that the compiler emits the assumed scalar operations (unstated assumption) -> derive the count from the exact profiled launch dimensions and executed K/tail paths, then confirm the emitted shared-store instruction count before declaring the expected excessive-wavefront delta.
+
+6. [SEVERITY: P2] ncu measurement procedure — “one gate / up launch” does not identify the metric, GPU architecture, replay mode, kernel filter, or launch selector, so unrelated invocations or metric semantics can pass or fail the gate (requirement the plan cannot verify) -> pin the GPU and ncu version, exact bank-conflict/excess-wavefront metric, kernel-name filter, and launch-skip/count command, and capture identical before/after workloads.
+
+7. [SEVERITY: P2] Bank-model deployment scope — the proof assumes 32 four-byte banks, but the unchanged dispatch may expose the kernel on architectures or configurations outside the measured target (compat or rollout failure) -> state the supported SM/configuration scope and either run the ncu gate once per dispatched architecture class or constrain rollout to the verified class.
+
+8. [SEVERITY: P3] TTFT performance gate — three interleaved rounds cannot substantiate a 1.5–2.5% prediction and token equality is already covered more directly by byte comparison (added complexity) -> mark TTFT as non-gating exploratory evidence or define repetitions, variance reporting, and a confidence threshold before retaining the performance claim.

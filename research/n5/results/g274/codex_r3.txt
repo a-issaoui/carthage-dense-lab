@@ -1,0 +1,5 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P2] native/capi_bpts.cpp:481 — a `slots > 1`, `temperature > 0` request takes `run_solo`, which never points `prefill_logits_out` at `r.prefill`; the successful request therefore moves an empty vector into TLS and `cbpts_last_prefill_logits` returns `-1` -> set/clear `prefill_logits_out = &r->prefill` around `run_solo` and test a sampled batching request.
+
+2. [SEVERITY: P3] native/capi_bpts.cpp:609 — after batching handle A records logits and is destroyed, a new handle B allocated at the same address passes the raw-pointer ownership check before B has served any request, exposing A’s stale logits as B’s -> tag handles with a unique generation and compare that alongside the pointer, with an address-reuse regression test.

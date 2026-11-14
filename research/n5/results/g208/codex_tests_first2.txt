@@ -1,0 +1,18 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/test_bpts_kv8v_ref.cu:137 — for D=128, a writer returning correct scales for groups 0 and 3 but corrupting groups 1 and 2 passes because only the endpoint scales are compared and line 141 marks every group as owned, suppressing the canary -> compare `g = 0..NG-1`.
+
+2. [SEVERITY: P1] native/test_dt1_g208.cu:185 — the fp64 oracle starts near position 1,024, so a shared reader defect at positions 0/63/64/65 passes all lower-boundary tests because those only compare implementations with each other -> add oracle batches ending at 4, 64, 65, and 66.
+
+3. [SEVERITY: P1] native/test_dt1_g208.cu:332 — invalid tuples `{a,null,null}` and `{null,xs,null}` are untested, so a launcher accepting either violates `(a==nullptr)==(xs==nullptr)==(asum==nullptr)` while all four cases pass -> add the two missing mixed-null cases.
+
+4. [SEVERITY: P1] tests/test_bpts_kv8v_engine.py:171 — `drive()` retains the first cap-sized process until fixture teardown, then line 173 starts a second; similarly line 206 starts `exact()` while the first engine remains alive, so two approximately 3.6-GiB engines coexist and OOM on the target 4-GiB GPU before testing behavior -> reuse the existing `Drive` for each sequence.
+
+5. [SEVERITY: P1] tests/test_bpts_kv8v_quality.py:3 — every end-to-end injection targets vocabulary index 0, so a broken device finite check that inspects only `logits[0]` passes while NaNs elsewhere remain undetected, particularly on `specplain`’s device-argmax path -> parameterize injection over indices 0, V/2, and V-1.
+
+6. [SEVERITY: P1] tests/test_bpts_kv8v_quality.py:54 — if `bpts_score.h` and mode wiring exist but `CARTHAGE_TEST_NAN_LOGITS` is omitted, `require()` still converts the critical end-to-end finite-check coverage into expected G208Pending instead of failing the partial implementation -> gate the helper and injection hook together with `require_feature`.
+
+7. [SEVERITY: P1] tests/test_bpts_kv8v_knobs.py:228 — a memory-affecting knob read through `env_int("CARTHAGE_X")`, a macro, or a named constant is invisible to the exact `getenv("...")` regex, allowing it to escape classification and the certified vector -> scan every `CARTHAGE_*` string literal in the listed sources.
+
+8. [SEVERITY: P1] tests/test_bpts_kv8v_knobs.py:248 — certification is tested against only five increases, so a validator that ignores other declared memory fields such as `max_len`, `slots`, `lo_mb`, or `graph_limit_mib` passes while accepting an over-cap allocation vector -> add an increasing deviation case for every memory-increasing field in `VECTOR_MIN`.
+rc=0

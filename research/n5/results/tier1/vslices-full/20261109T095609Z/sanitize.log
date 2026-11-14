@@ -1,0 +1,16 @@
+$ compute-sanitizer --tool=memcheck --error-exitcode=99 build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 128 2  (env {}) rc=0
+========= COMPUTE-SANITIZER
+{"context": 128, "tokens": 2, "ms_per_token": 650.340963}
+========= ERROR SUMMARY: 0 errors
+carthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)
+carthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ compute-sanitizer --tool=racecheck --error-exitcode=99 build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 128 2  (env {}) rc=0
+========= COMPUTE-SANITIZER
+{"context": 128, "tokens": 2, "ms_per_token": 2801.191661}
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+carthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)
+carthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+

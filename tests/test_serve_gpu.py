@@ -253,8 +253,8 @@ def test_native_server_reuse_and_warm_keep_greedy_answers(model, cbin):
             assert "warm failed" not in out, out
 
     warm, warm_rows = chat(["--reuse", "64", "--warm"])
-    plain, plain_rows = chat(["--reuse", "64"])
-    off, off_rows = chat([])
+    plain, plain_rows = chat(["--reuse", "64", "--no-warm"])  # warm is on by default since N5 G271
+    off, off_rows = chat(["--reuse", "0"])  # reuse is on by default since N5 G271
     tight, tight_rows = chat(["--reuse", "64", "--warm"], pace=0)  # back-to-back turns: the delay skips every warm
     assert warm == plain == off == tight
     assert tight_rows == plain_rows, (tight_rows, plain_rows)
@@ -266,7 +266,7 @@ def test_native_server_7b_reuse_and_warm_keep_greedy_answers():
     """X5 Track L 1 + 2: build/carthage-server --bpts serves the 7B engine; a 3-turn greedy chat with --reuse --warm
     (whole 256-row chunks, the history re-prefilled while idle) answers exactly as without reuse and reuses more prompt
     rows than --reuse alone; a request the 7B engine cannot serve exactly (top_k) is refused, not approximated."""
-    binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
+    binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"
     model = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"  # the Qwen2.5 tokenizer and chat template (shared by the 7B)
     assert binary.exists() and cbin.exists()
     turns = ["Name three rivers in Africa.", "Which is the longest?", "Give one fact about it."]
@@ -308,9 +308,9 @@ def test_native_server_7b_reuse_and_warm_keep_greedy_answers():
             assert "warm failed" not in out, out
 
     warm, warm_rows, refused = chat(["--reuse", "512", "--warm"])
-    plain, plain_rows, _ = chat(["--reuse", "512"])
+    plain, plain_rows, _ = chat(["--reuse", "512", "--no-warm"])  # warm is on by default since N5 G271
     cr1, cr1_rows, _ = chat(["--reuse", "64", "--warm"])  # X5 CR1: class-preserving reuse
-    off, off_rows, _ = chat([])
+    off, off_rows, _ = chat(["--reuse", "0"])  # reuse is on by default since N5 G271
     assert warm == plain == cr1 == off
     assert off_rows is None and warm_rows is not None and plain_rows is not None and warm_rows > plain_rows, \
         (warm_rows, plain_rows)
@@ -321,7 +321,7 @@ def test_native_server_7b_reuse_and_warm_keep_greedy_answers():
 def test_native_server_7b_batched_requests_equal_single_slot():
     """X5 P3: carthage-server --bpts --bpts-slots 3 serves 4 concurrent greedy chats (one queues) in shared verification
     rounds; every answer equals the 1-slot server's answer to the same request served alone."""
-    binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
+    binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"
     model = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"  # the Qwen2.5 tokenizer and chat template (shared by the 7B)
     assert binary.exists() and cbin.exists()
     asks = ["Name three rivers in Africa.", "Write a Python function that reverses a string.",
@@ -373,7 +373,7 @@ def test_native_server_vram_admission():
     --vram-cap-mib, and serves when it fits. Device-wide memory (other processes count), so the boundary is taken from
     the server's own startup summary: a cap 5 MiB below after-load + reserve refuses, 5 MiB above serves; 7B 4 x 1024
     slots at LO 240 (~3,500 MiB on an idle GPU) is refused at the 3,400 MiB comparison cap."""
-    binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
+    binary, cbin = ROOT / "build/carthage-server", ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"
     model = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"
     env = dict(os.environ, OMP_WAIT_POLICY="ACTIVE", OMP_NUM_THREADS="10")
     env.pop("VRAM_KILL_MB", None)
@@ -424,7 +424,7 @@ def test_native_server_vram_admission():
     assert p.returncode == 2 and "hardware_profiles" in su["cap_source"] and "VRAM admission refused" in su["reason"], out
 
 
-PLAN_CBIN = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin"
+PLAN_CBIN = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"
 
 
 def plan_server(plan, *flags, env_extra=None, binary=None, cbin=None):
@@ -831,6 +831,8 @@ def test_native_server_spec_policy_keeps_greedy_answers(tmp_path):
 
     plain, su, _ = run([])
     assert su["lookup"] is None and su["draft"] is None and su["spec_policy"] is None, su
+    # N5 G271 / G341: the default (reuse 64 + warm 200 ms); this binary has no 64-row validation record, so 512 (G337)
+    assert su["reuse"] in ("align64", "align512") and su["warm"] is True and su["warm_delay_ms"] == 200, su
     got, su, _ = run(["--spec-policy", str(policy)])
     assert got == plain
     assert su["decision"] == "serving" and su["lookup"] == [-7, 0] and su["draft_k"] == 3, su

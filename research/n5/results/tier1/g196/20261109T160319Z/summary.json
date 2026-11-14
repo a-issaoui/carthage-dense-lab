@@ -1,0 +1,84 @@
+{
+ "name": "g196",
+ "status": "fail",
+ "stages": [
+  {
+   "stage": "build",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "-j12",
+      "all",
+      "build/test_dt1_ref",
+      "build/test_dt1_rule"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 0.27880859375,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "-j12",
+      "all",
+      "build/test_dt1_ref",
+      "build/test_dt1_rule"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "make: 'build/test_dt1_rule' is up to date.\nmkdir -p build\nSTAMP_NVCC=\"/usr/local/cuda-13.2/bin/nvcc\" STAMP_CXX=\"g++\" python3 tools/src_stamp.py begin build/test_dt1_ref native/test_dt1_ref.cu kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh kernels/carthage_carveout.cuh kernels/carthage_gemv_body.cuh native/ops.cu kernels/cpu_moe.h kernels/w3c_gemv.h native/bpts_layout.h native/chat_template.h native/cpu_check.h native/digest.h native/dt1_rule.h native/engine.h native/engine_bpts.h native/engine_internal.h native/gemv_tune.h native/hwprofile.h native/hwtune.h native/json.h native/sampling.h native/sha256.h native/textstream.h native/tokenizer.h native/trace.h native/unicode_tables.h build/.engine_hdrs Makefile  # N5 E82: a content stamp over\n#                                         every header, so make rebuilds on what the stamp covers (kernels/carthage_carveout.cuh kernels/carthage_gemv_body.cuh kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh kernels/cpu_moe.h kernels/w3c_gemv.h native/bpts_layout.h native/chat_template.h native/cpu_check.h native/digest.h native/dt1_rule.h native/engine.h native/engine_bpts.h native/engine_internal.h native/gemv_tune.h native/hwprofile.h native/hwtune.h native/json.h native/sampling.h native/sha256.h native/textstream.h native/tokenizer.h native/trace.h native/unicode_tables.h build/.engine_hdrs Makefile)\n/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings -arch=sm_75 -Inative -o build/test_dt1_ref native/test_dt1_ref.cu \\\n\tkernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu native/ops.cu\npython3 tools/src_stamp.py commit build/test_dt1_ref\n"
+    }
+   ],
+   "load_after": 0.87939453125
+  },
+  {
+   "stage": "lint",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 0.87939453125,
+   "status": "fail",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {},
+     "rc": 2,
+     "output": "ruff check\nB905 `zip()` without an explicit `strict=` parameter\n  --> tests/test_dt1_rule.py:29:50\n   |\n28 | def py(sms, khz, bus, bps, h, kvh):\n29 |     return dt1_rule.schedule(sms, khz, bus, dict(zip(dt1_rule.GBS, bps)), h, kvh)\n   |                                                  ^^^^^^^^^^^^^^^^^^^^^^\n   |\nhelp: Add explicit value for parameter `strict=`\n\nB905 `zip()` without an explicit `strict=` parameter\n  --> tests/test_dt1_rule.py:81:19\n   |\n79 |     per-switch decomposition).\"\"\"\n80 |     g = h // kvh\n81 |     bps_of = dict(zip(dt1_rule.GBS, bps))\n   |                   ^^^^^^^^^^^^^^^^^^^^^^\n82 |     gbs = [x for x in dt1_rule.GBS if x <= g and g % x == 0 and bps_of[x] >= 1]\n83 |     peak = 2.0 * khz * bus / 8.0 / 1000.0\n   |\nhelp: Add explicit value for parameter `strict=`\n\nB905 `zip()` without an explicit `strict=` parameter\n   --> tests/test_dt1_rule.py:102:53\n    |\n100 |                             a += wt[j] * (cost[(gb, dt1_rule.short_parts(pm, tpp, t))][j] if j < i else cost[(g, pl)][j])\n101 |                             x.append(a)\n102 |                         v = sum(xx / c for xx, c in zip(x, cb)) / len(T)\n    |                                                     ^^^^^^^^^^\n103 |                         if best is None or v < best:\n104 |                             best = v\n    |\nhelp: Add explicit value for parameter `strict=`\n\nB905 `zip()` without an explicit `strict=` parameter\n   --> tools/dt1_rule.py:141:17\n    |\n139 | def _bps(arg):\n140 |     v = [int(x) for x in arg.split(\",\")]\n141 |     return dict(zip(GBS, v))\n    |                 ^^^^^^^^^^^\n    |\nhelp: Add explicit value for parameter `strict=`\n\nFound 4 errors.\nNo fixes available (4 hidden fixes can be enabled with the `--unsafe-fixes` option).\nmake: *** [Makefile:346: lint-py] Error 1\n"
+    }
+   ],
+   "load_after": 0.88916015625
+  },
+  {
+   "stage": "tests",
+   "status": "skipped"
+  },
+  {
+   "stage": "sanitize",
+   "status": "skipped"
+  },
+  {
+   "stage": "ab",
+   "status": "skipped"
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/g196.json",
+  "spec_sha256": "6186e14880d5074e01a996b98ba43fbac0033ecd984095983ec609896af7f251",
+  "head": "0aa69a2528ce13df464e8fdad172cb7377cf5440",
+  "dirty": true,
+  "untracked": 58,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 42, 300 MHz, 405 MHz, 0 %"
+ }
+}

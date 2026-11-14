@@ -1,0 +1,16 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P0] research/n5/gpu_queue64.sh:58 — original state is inactive, step 5 leaves the daemon active, then TERM triggers an EXIT restore whose `sudo systemctl stop` fails; the failure is ignored and the host remains mutated -> make the EXIT handler retry and verify `is-active == "$PM0"`, returning failure otherwise.
+
+2. [SEVERITY: P1] research/n5/gpu_queue64.sh:114 — step 1 is remeasured with the same numeric skip but different grids/durations, while an old S3 cache remains; `fresh` fingerprints only `$SK`, so stale NCU data and stale embedded `nsys_us` are reused against the new trace -> include the current skip JSON hash/path in the S3 fingerprint.
+
+3. [SEVERITY: P1] research/n5/gpu_queue64.sh:136 — three OMP runs are cached from yesterday and one is stale; only that run executes today, yet the verdict labels the files A-B-B-A and reports a drift-contaminated ratio although no A-B-B-A sequence occurred -> add a test requiring all four runs to rerun when any member is stale.
+
+4. [SEVERITY: P1] research/n5/results/ttft/q64/q64_tools.py:413 — four rc-0 records with finite TTFTs but missing `tokens_sha256` all produce identical `[null, ...]` lists, so the byte-identical verdict passes missing input -> require every token hash to be a non-empty string before comparing lists.
+
+5. [SEVERITY: P1] research/n5/results/ttft/q64/q64_tools.py:269 — `nvidia-smi` remains alive but emits only `[N/A]`; `smi_rows` becomes empty, `clocks` still returns success, and the dense trace can pass because its clock output is never required by the report -> fail `clocks` when no valid sampler rows are assigned to required kernel classes.
+
+6. [SEVERITY: P2] research/n5/results/ttft/q64/q64_tools.py:108 — on a two-NVIDIA-GPU host, the unscoped `nvidia-smi` query emits both devices and the parser mixes their clocks and power while nsys profiles device 0 -> add `-i 0` to the sampler command.
+
+7. [SEVERITY: P2] research/n5/results/ttft/q64/q64_tools.py:217 — with one long kernel overlapped by three later short kernels, a sample taken after the short kernels finish checks only the two most recent launches and drops the still-running long kernel -> search backward until starts precede the sample without assuming at most two overlaps.
+rc=0

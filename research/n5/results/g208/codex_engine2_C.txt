@@ -1,0 +1,8 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/bpts_main.cpp:324 — if row-digest recording breaks, both K0 and K3 return full-length `dig: ["missing", ...]`, and the equality assertions still certify per-position exactness -> throw when a requested digest is absent, or assert every digest is 16 hex digits.
+
+2. [SEVERITY: P1] tests/test_bpts_kv8v_quality.py:73 — the `specplain` NaN is injected during `generate_plain`, which aborts before K3 runs; an implementation that checks plain logits but omits the check from speculative verification passes this gate -> add a test targeting a K3 verification row independently of the preceding plain run.
+
+3. [SEVERITY: P2] native/bpts_main.cpp:270 — JSON token ID `4294967297` narrows to `int32_t(1)`, so the driver processes and caches token 1 instead of refusing the invalid request -> range-check `t.i()` before casting and test that overflow leaves state unchanged.
+rc=0

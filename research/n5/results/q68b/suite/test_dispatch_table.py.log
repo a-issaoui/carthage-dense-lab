@@ -1,0 +1,14 @@
+........................................................................ [ 35%]
+........................................................................ [ 71%]
+.......................................................F.                [100%]
+=================================== FAILURES ===================================
+___________________ test_line_references_name_what_is_there ____________________
+
+    def test_line_references_name_what_is_there():
+        bad = dispatch_refs.check(TABLE)
+>       assert not bad, bad + ["fix: python3 tools/dispatch_refs.py --fix (moves each to its name's definition)"]
+E       AssertionError: ["bpts.linear.launcher: 'native/bpts.cu:103 launch_gemv3': launch_gemv3 is not at line 103", "bpts.stream.plain_k0.lau..."bpts.spec.plane_draft_chain.launcher: 'native/engine_bpts.cu:1343 start_chain': start_chain is not at line 1343", ...]
+E       assert not ["bpts.linear.launcher: 'native/bpts.cu:103 launch_gemv3': launch_gemv3 is not at line 103", "bpts.stream.plain_k0.lau..."bpts.spec.plane_draft_chain.launcher: 'native/engine_bpts.cu:1343 start_chain': start_chain is not at line 1343", ...]
+
+tests/test_dispatch_table.py:116: AssertionError
+1 failed, 200 passed in 12.23s

@@ -24,3 +24,31 @@ def test_a_function_after_timeout_or_the_lock_is_refused_and_one_outside_is_not(
 def test_queue_23_is_the_only_queue_script_with_the_fault():
     flagged = {p.name for p in sorted(ROOT.glob("research/*/gpu_queue*.sh")) if queue_lint.problems(p.read_text())}
     assert flagged == {"gpu_queue23.sh"}  # its sweep step, the case E38 records
+
+
+def test_a_build_into_a_results_directory_is_refused():
+    """FIXES G336: compiler outputs go to build/ (ignored), never into research/*/results."""
+    text = """step "b" b.log nvcc -O2 -o "$R/alloc_probe" research/x5/alloc_probe.cu
+g++ -O2 -o research/n5/results/g190_dp4a/score_bench x.cpp
+nvcc -O2 -o build/probes/alloc_probe research/x5/alloc_probe.cu
+python3 x.py -o "$R/out.json"  # not a compiler
+nvcc x.cu -o "$R"/quoted_probe
+/usr/bin/g++ x.cpp -o "$R/abs_compiler"
+nvcc x.cu \\
+  -O2 -o "${R}/continued"
+# nvcc x.cu -o "$R/commented"
+true # g++ x.cpp -o "$R/after_a_comment"
+true # a comment ending in a backslash \\
+nvcc x.cu -o "$R/after_backslash_comment"
+clang x.c -o "$R/clang_probe"
+g++-13 x.cpp -o "$R/versioned"
+"""
+    assert queue_lint.builds_into_results(text) == [
+        (1, "$R/alloc_probe"), (2, "research/n5/results/g190_dp4a/score_bench"), (5, "$R/quoted_probe"),
+        (6, "$R/abs_compiler"), (7, "${R}/continued"), (12, "$R/after_backslash_comment"), (13, "$R/clang_probe"),
+        (14, "$R/versioned")]
+
+
+def test_queue_63_is_the_only_queue_script_that_builds_into_results():
+    flagged = {p.name for p in sorted(ROOT.glob("research/*/gpu_queue*.sh")) if queue_lint.builds_into_results(p.read_text())}
+    assert flagged == {"gpu_queue63.sh"}  # its alloc_probe build (FIXES G336), kept as recorded history

@@ -1,0 +1,565 @@
+$ build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.805522}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 2 parts, one per 5 tiles; long from position 1722, 7 parts
+carthage: GEMV W4 256 x 1536 (group 64): nc1_pf2 4.11 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.70 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.54 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 44.98 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.74 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 4.98 us (cached)
+carthage: GEMV W4 256 x 1536 (group 64), 5-7 rows: clamp 12.28 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64), 5-7 rows: rule 17.46 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64), 5-7 rows: clamp 71.76 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64), 5-7 rows: rule 68.37 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64), 5-7 rows: rule 1045.96 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64), 5-7 rows: rule 12.91 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-cuda133 decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.799949}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 2 parts, one per 5 tiles; long from position 1722, 7 parts
+carthage: GEMV W4 256 x 1536 (group 64): rule 4.40 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.76 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.59 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 44.99 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 717.15 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.06 us (cached)
+carthage: GEMV W4 256 x 1536 (group 64), 5-7 rows: rule 13.16 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64), 5-7 rows: rule 17.53 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64), 5-7 rows: clamp 71.75 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64), 5-7 rows: rule 68.20 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64), 5-7 rows: rule 1049.80 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64), 5-7 rows: rule 12.85 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-cuda133 decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.798094}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 2 parts, one per 5 tiles; long from position 1722, 7 parts
+carthage: GEMV W4 256 x 1536 (group 64): rule 4.40 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.76 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.59 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 44.99 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 717.15 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.06 us (cached)
+carthage: GEMV W4 256 x 1536 (group 64), 5-7 rows: rule 13.16 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64), 5-7 rows: rule 17.53 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64), 5-7 rows: clamp 71.75 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64), 5-7 rows: rule 68.20 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64), 5-7 rows: rule 1049.80 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64), 5-7 rows: rule 12.85 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.797494}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 2 parts, one per 5 tiles; long from position 1722, 7 parts
+carthage: GEMV W4 256 x 1536 (group 64): nc1_pf2 4.11 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.70 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.54 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 44.98 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.74 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 4.98 us (cached)
+carthage: GEMV W4 256 x 1536 (group 64), 5-7 rows: clamp 12.28 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64), 5-7 rows: rule 17.46 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64), 5-7 rows: clamp 71.76 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64), 5-7 rows: rule 68.37 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64), 5-7 rows: rule 1045.96 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64), 5-7 rows: rule 12.91 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.795744}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 2 parts, one per 5 tiles; long from position 1722, 7 parts
+carthage: GEMV W4 256 x 1536 (group 64): nc1_pf2 4.11 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.70 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.54 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 44.98 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.74 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 4.98 us (cached)
+carthage: GEMV W4 256 x 1536 (group 64), 5-7 rows: clamp 12.28 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64), 5-7 rows: rule 17.46 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64), 5-7 rows: clamp 71.76 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64), 5-7 rows: rule 68.37 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64), 5-7 rows: rule 1045.96 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64), 5-7 rows: rule 12.91 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-cuda133 decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.787590}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 2 parts, one per 5 tiles; long from position 1722, 7 parts
+carthage: GEMV W4 256 x 1536 (group 64): rule 4.40 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.76 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.59 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 44.99 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 717.15 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.06 us (cached)
+carthage: GEMV W4 256 x 1536 (group 64), 5-7 rows: rule 13.16 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64), 5-7 rows: rule 17.53 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64), 5-7 rows: clamp 71.75 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64), 5-7 rows: rule 68.20 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64), 5-7 rows: rule 1049.80 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64), 5-7 rows: rule 12.85 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-cuda133 decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.788758}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 2 parts, one per 5 tiles; long from position 1722, 7 parts
+carthage: GEMV W4 256 x 1536 (group 64): rule 4.40 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.76 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.59 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 44.99 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 717.15 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.06 us (cached)
+carthage: GEMV W4 256 x 1536 (group 64), 5-7 rows: rule 13.16 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64), 5-7 rows: rule 17.53 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64), 5-7 rows: clamp 71.75 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64), 5-7 rows: rule 68.20 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64), 5-7 rows: rule 1049.80 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64), 5-7 rows: rule 12.85 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.787383}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 2 parts, one per 5 tiles; long from position 1722, 7 parts
+carthage: GEMV W4 256 x 1536 (group 64): nc1_pf2 4.11 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.70 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.54 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 44.98 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.74 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 4.98 us (cached)
+carthage: GEMV W4 256 x 1536 (group 64), 5-7 rows: clamp 12.28 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64), 5-7 rows: rule 17.46 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64), 5-7 rows: clamp 71.76 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64), 5-7 rows: rule 68.37 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64), 5-7 rows: rule 1045.96 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64), 5-7 rows: rule 12.91 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.789785}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 2 parts, one per 5 tiles; long from position 1722, 7 parts
+carthage: GEMV W4 256 x 1536 (group 64): nc1_pf2 4.11 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.70 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.54 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 44.98 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.74 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 4.98 us (cached)
+carthage: GEMV W4 256 x 1536 (group 64), 5-7 rows: clamp 12.28 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64), 5-7 rows: rule 17.46 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64), 5-7 rows: clamp 71.76 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64), 5-7 rows: rule 68.37 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64), 5-7 rows: rule 1045.96 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64), 5-7 rows: rule 12.91 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-cuda133 decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 6.787532}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 2 parts, one per 5 tiles; long from position 1722, 7 parts
+carthage: GEMV W4 256 x 1536 (group 64): rule 4.40 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 9.76 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): ks4_pf1 44.59 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 44.99 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 717.15 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.06 us (cached)
+carthage: GEMV W4 256 x 1536 (group 64), 5-7 rows: rule 13.16 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64), 5-7 rows: rule 17.53 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64), 5-7 rows: clamp 71.75 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64), 5-7 rows: rule 68.20 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64), 5-7 rows: rule 1049.80 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64), 5-7 rows: rule 12.85 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.453066}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 861, 7 parts
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.77 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.65 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.16 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.24 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 951.01 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 5.86 us (cached)
+carthage: GEMV W4 256 x 2048 (group 64), 5-7 rows: rule 16.67 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64), 5-7 rows: rule 26.72 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64), 5-7 rows: rule 118.41 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64), 5-7 rows: rule 110.12 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64), 5-7 rows: rule 1412.29 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64), 5-7 rows: rule 16.32 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-cuda133 decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.450903}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 861, 7 parts
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.77 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.64 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.27 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.27 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 951.97 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 5.97 us (cached)
+carthage: GEMV W4 256 x 2048 (group 64), 5-7 rows: rule 16.77 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64), 5-7 rows: rule 26.78 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64), 5-7 rows: rule 118.35 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64), 5-7 rows: rule 111.51 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64), 5-7 rows: rule 1413.10 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64), 5-7 rows: rule 16.45 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-cuda133 decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.451795}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 861, 7 parts
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.77 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.64 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.27 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.27 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 951.97 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 5.97 us (cached)
+carthage: GEMV W4 256 x 2048 (group 64), 5-7 rows: rule 16.77 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64), 5-7 rows: rule 26.78 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64), 5-7 rows: rule 118.35 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64), 5-7 rows: rule 111.51 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64), 5-7 rows: rule 1413.10 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64), 5-7 rows: rule 16.45 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.454574}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 861, 7 parts
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.77 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.65 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.16 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.24 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 951.01 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 5.86 us (cached)
+carthage: GEMV W4 256 x 2048 (group 64), 5-7 rows: rule 16.67 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64), 5-7 rows: rule 26.72 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64), 5-7 rows: rule 118.41 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64), 5-7 rows: rule 110.12 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64), 5-7 rows: rule 1412.29 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64), 5-7 rows: rule 16.32 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.450369}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 861, 7 parts
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.77 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.65 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.16 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.24 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 951.01 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 5.86 us (cached)
+carthage: GEMV W4 256 x 2048 (group 64), 5-7 rows: rule 16.67 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64), 5-7 rows: rule 26.72 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64), 5-7 rows: rule 118.41 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64), 5-7 rows: rule 110.12 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64), 5-7 rows: rule 1412.29 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64), 5-7 rows: rule 16.32 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-cuda133 decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.456299}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 861, 7 parts
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.77 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.64 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.27 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.27 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 951.97 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 5.97 us (cached)
+carthage: GEMV W4 256 x 2048 (group 64), 5-7 rows: rule 16.77 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64), 5-7 rows: rule 26.78 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64), 5-7 rows: rule 118.35 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64), 5-7 rows: rule 111.51 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64), 5-7 rows: rule 1413.10 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64), 5-7 rows: rule 16.45 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-cuda133 decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.455672}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 861, 7 parts
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.77 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.64 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.27 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.27 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 951.97 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 5.97 us (cached)
+carthage: GEMV W4 256 x 2048 (group 64), 5-7 rows: rule 16.77 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64), 5-7 rows: rule 26.78 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64), 5-7 rows: rule 118.35 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64), 5-7 rows: rule 111.51 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64), 5-7 rows: rule 1413.10 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64), 5-7 rows: rule 16.45 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.451803}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 861, 7 parts
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.77 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.65 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.16 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.24 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 951.01 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 5.86 us (cached)
+carthage: GEMV W4 256 x 2048 (group 64), 5-7 rows: rule 16.67 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64), 5-7 rows: rule 26.72 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64), 5-7 rows: rule 118.41 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64), 5-7 rows: rule 110.12 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64), 5-7 rows: rule 1412.29 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64), 5-7 rows: rule 16.32 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.450587}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 861, 7 parts
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.77 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.65 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.16 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.24 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 951.01 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 5.86 us (cached)
+carthage: GEMV W4 256 x 2048 (group 64), 5-7 rows: rule 16.67 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64), 5-7 rows: rule 26.72 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64), 5-7 rows: rule 118.41 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64), 5-7 rows: rule 110.12 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64), 5-7 rows: rule 1412.29 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64), 5-7 rows: rule 16.32 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-cuda133 decodeprof models/cbin/qwen2.5-3b-m0.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 12.448339}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 861, 7 parts
+carthage: GEMV W4 256 x 2048 (group 64): rule 4.77 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64): rule 15.64 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64): rule 71.27 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64): nc1_pf1 73.27 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64): rule 951.97 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64): rule 5.97 us (cached)
+carthage: GEMV W4 256 x 2048 (group 64), 5-7 rows: rule 16.77 us (cached)
+carthage: GEMV W4 2048 x 2048 (group 64), 5-7 rows: rule 26.78 us (cached)
+carthage: GEMV W4 2048 x 11008 (group 64), 5-7 rows: rule 118.35 us (cached)
+carthage: GEMV W4 11008 x 2048 (group 64), 5-7 rows: rule 111.51 us (cached)
+carthage: GEMV W4 151936 x 2048 (group 64), 5-7 rows: rule 1413.10 us (cached)
+carthage: GEMV W8 256 x 2048 (group 64), 5-7 rows: rule 16.45 us (cached)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 5.384220}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 2048, 3 parts
+carthage: GEMV W4 1024 x 1024 (group 64): rule 5.54 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64): ks4_pf1 8.96 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64): ks4_pf1 12.21 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64): rule 9.31 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64): ks4_pf1 12.07 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128): ks4_pf1 11.64 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256): rule 441.92 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64): ks4_pf1 8.22 us (cached)
+carthage: GEMV W4 1024 x 1024 (group 64), 5-7 rows: rule 12.12 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64), 5-7 rows: rule 20.32 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64), 5-7 rows: rule 28.24 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64), 5-7 rows: rule 15.71 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64), 5-7 rows: nc4 20.93 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128), 5-7 rows: nc4 18.86 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256), 5-7 rows: rule 841.82 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64), 5-7 rows: rule 13.40 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-cuda133 decodeprof models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 5.395577}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 2048, 3 parts
+carthage: GEMV W4 1024 x 1024 (group 64): rule 5.49 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64): rule 9.37 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64): ks4_pf1 12.21 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64): ks4_pf1 9.06 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64): ks4_pf1 12.06 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128): rule 11.82 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256): rule 441.89 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64): ks4_pf1 8.30 us (cached)
+carthage: GEMV W4 1024 x 1024 (group 64), 5-7 rows: rule 12.01 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64), 5-7 rows: rule 20.31 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64), 5-7 rows: rule 28.29 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64), 5-7 rows: rule 15.76 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64), 5-7 rows: nc4 20.90 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128), 5-7 rows: nc4 18.85 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256), 5-7 rows: rule 846.83 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64), 5-7 rows: rule 13.39 us (cached)
+carthage: GEMV PF W4 grid 32: depth 1 taken (blocks per SM: needed 3, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-cuda133 decodeprof models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 5.397469}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 2048, 3 parts
+carthage: GEMV W4 1024 x 1024 (group 64): rule 5.49 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64): rule 9.37 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64): ks4_pf1 12.21 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64): ks4_pf1 9.06 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64): ks4_pf1 12.06 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128): rule 11.82 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256): rule 441.89 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64): ks4_pf1 8.30 us (cached)
+carthage: GEMV W4 1024 x 1024 (group 64), 5-7 rows: rule 12.01 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64), 5-7 rows: rule 20.31 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64), 5-7 rows: rule 28.29 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64), 5-7 rows: rule 15.76 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64), 5-7 rows: nc4 20.90 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128), 5-7 rows: nc4 18.85 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256), 5-7 rows: rule 846.83 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64), 5-7 rows: rule 13.39 us (cached)
+carthage: GEMV PF W4 grid 32: depth 1 taken (blocks per SM: needed 3, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 5.383068}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 2048, 3 parts
+carthage: GEMV W4 1024 x 1024 (group 64): rule 5.54 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64): ks4_pf1 8.96 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64): ks4_pf1 12.21 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64): rule 9.31 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64): ks4_pf1 12.07 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128): ks4_pf1 11.64 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256): rule 441.92 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64): ks4_pf1 8.22 us (cached)
+carthage: GEMV W4 1024 x 1024 (group 64), 5-7 rows: rule 12.12 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64), 5-7 rows: rule 20.32 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64), 5-7 rows: rule 28.24 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64), 5-7 rows: rule 15.71 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64), 5-7 rows: nc4 20.93 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128), 5-7 rows: nc4 18.86 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256), 5-7 rows: rule 841.82 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64), 5-7 rows: rule 13.40 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 5.385736}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 2048, 3 parts
+carthage: GEMV W4 1024 x 1024 (group 64): rule 5.54 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64): ks4_pf1 8.96 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64): ks4_pf1 12.21 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64): rule 9.31 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64): ks4_pf1 12.07 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128): ks4_pf1 11.64 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256): rule 441.92 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64): ks4_pf1 8.22 us (cached)
+carthage: GEMV W4 1024 x 1024 (group 64), 5-7 rows: rule 12.12 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64), 5-7 rows: rule 20.32 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64), 5-7 rows: rule 28.24 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64), 5-7 rows: rule 15.71 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64), 5-7 rows: nc4 20.93 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128), 5-7 rows: nc4 18.86 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256), 5-7 rows: rule 841.82 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64), 5-7 rows: rule 13.40 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-cuda133 decodeprof models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 5.393730}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 2048, 3 parts
+carthage: GEMV W4 1024 x 1024 (group 64): rule 5.49 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64): rule 9.37 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64): ks4_pf1 12.21 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64): ks4_pf1 9.06 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64): ks4_pf1 12.06 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128): rule 11.82 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256): rule 441.89 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64): ks4_pf1 8.30 us (cached)
+carthage: GEMV W4 1024 x 1024 (group 64), 5-7 rows: rule 12.01 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64), 5-7 rows: rule 20.31 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64), 5-7 rows: rule 28.29 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64), 5-7 rows: rule 15.76 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64), 5-7 rows: nc4 20.90 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128), 5-7 rows: nc4 18.85 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256), 5-7 rows: rule 846.83 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64), 5-7 rows: rule 13.39 us (cached)
+carthage: GEMV PF W4 grid 32: depth 1 taken (blocks per SM: needed 3, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-cuda133 decodeprof models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 5.395629}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 2048, 3 parts
+carthage: GEMV W4 1024 x 1024 (group 64): rule 5.49 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64): rule 9.37 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64): ks4_pf1 12.21 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64): ks4_pf1 9.06 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64): ks4_pf1 12.06 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128): rule 11.82 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256): rule 441.89 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64): ks4_pf1 8.30 us (cached)
+carthage: GEMV W4 1024 x 1024 (group 64), 5-7 rows: rule 12.01 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64), 5-7 rows: rule 20.31 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64), 5-7 rows: rule 28.29 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64), 5-7 rows: rule 15.76 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64), 5-7 rows: nc4 20.90 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128), 5-7 rows: nc4 18.85 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256), 5-7 rows: rule 846.83 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64), 5-7 rows: rule 13.39 us (cached)
+carthage: GEMV PF W4 grid 32: depth 1 taken (blocks per SM: needed 3, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 5.390007}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 2048, 3 parts
+carthage: GEMV W4 1024 x 1024 (group 64): rule 5.54 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64): ks4_pf1 8.96 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64): ks4_pf1 12.21 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64): rule 9.31 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64): ks4_pf1 12.07 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128): ks4_pf1 11.64 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256): rule 441.92 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64): ks4_pf1 8.22 us (cached)
+carthage: GEMV W4 1024 x 1024 (group 64), 5-7 rows: rule 12.12 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64), 5-7 rows: rule 20.32 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64), 5-7 rows: rule 28.24 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64), 5-7 rows: rule 15.71 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64), 5-7 rows: nc4 20.93 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128), 5-7 rows: nc4 18.86 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256), 5-7 rows: rule 841.82 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64), 5-7 rows: rule 13.40 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 5.388337}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 2048, 3 parts
+carthage: GEMV W4 1024 x 1024 (group 64): rule 5.54 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64): ks4_pf1 8.96 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64): ks4_pf1 12.21 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64): rule 9.31 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64): ks4_pf1 12.07 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128): ks4_pf1 11.64 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256): rule 441.92 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64): ks4_pf1 8.22 us (cached)
+carthage: GEMV W4 1024 x 1024 (group 64), 5-7 rows: rule 12.12 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64), 5-7 rows: rule 20.32 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64), 5-7 rows: rule 28.24 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64), 5-7 rows: rule 15.71 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64), 5-7 rows: nc4 20.93 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128), 5-7 rows: nc4 18.86 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256), 5-7 rows: rule 841.82 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64), 5-7 rows: rule 13.40 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native-cuda133 decodeprof models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin 4096 64  (env {}) rc=0
+{"context": 4096, "tokens": 64, "ms_per_token": 5.395155}
+carthage: DT1F schedule (G196 rule): short GB 2, at most 1 parts, one per 1 tiles; long from position 2048, 3 parts
+carthage: GEMV W4 1024 x 1024 (group 64): rule 5.49 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64): rule 9.37 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64): ks4_pf1 12.21 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64): ks4_pf1 9.06 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64): ks4_pf1 12.06 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128): rule 11.82 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256): rule 441.89 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64): ks4_pf1 8.30 us (cached)
+carthage: GEMV W4 1024 x 1024 (group 64), 5-7 rows: rule 12.01 us (cached)
+carthage: GEMV W4 1024 x 2048 (group 64), 5-7 rows: rule 20.31 us (cached)
+carthage: GEMV W4 1024 x 3072 (group 64), 5-7 rows: rule 28.29 us (cached)
+carthage: GEMV W4 2048 x 1024 (group 64), 5-7 rows: rule 15.76 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 64), 5-7 rows: nc4 20.90 us (cached)
+carthage: GEMV W4 3072 x 1024 (group 128), 5-7 rows: nc4 18.85 us (cached)
+carthage: GEMV W4 151936 x 1024 (group 256), 5-7 rows: rule 846.83 us (cached)
+carthage: GEMV W8 1024 x 1024 (group 64), 5-7 rows: rule 13.39 us (cached)
+carthage: GEMV PF W4 grid 32: depth 1 taken (blocks per SM: needed 3, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+

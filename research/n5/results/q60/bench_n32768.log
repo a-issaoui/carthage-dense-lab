@@ -1,0 +1,12 @@
+POWER: tuned=m3-balanced EPP=performance (run: env CARTHAGE_DRAFT_VOCAB_N=32768 timeout 1200 build/carthage-bpts bench /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin research/x5/results/l1_specplain_prompts 128)
+BPTS draft vocabulary: N 32768 of 152064 (explicit), /home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.draftvocab.bin sha256 ca765963768b5a43ffeb2c1bb062cb6028386164f3fe26e41b173004efacff27
+BPTS LO cache: 8 layers, nominal 222.2 MiB of the 240 MiB budget, device memory taken 272.0 MiB (cudaMalloc rounding)
+carthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+carthage: GEMV PF W4 grid 1024: depth 1 declined (blocks per SM: needed 74, plain 4, PF 3)
+plain (verify model, 1 token/pass): 20.25 tok/s over 1408 tokens
+K=1: 32.87 tok/s | acceptance 0.619, 2.15 tokens/pass | per plane pass: draft 18.2 ms, verify 51.4 ms (CPU residual 37.7 ms), drafted ahead 0% | copy passes 299 / 655, 60.3 ms (CPU 43.1), accepted 1.41 | timers cover 99.9% of decode
+K=2: 34.22 tok/s | acceptance 0.681, 2.58 tokens/pass | per plane pass: draft 34.1 ms, verify 54.4 ms (CPU residual 39.0 ms), drafted ahead 0% | copy passes 253 / 545, 60.4 ms (CPU 43.1), accepted 1.51 | timers cover 99.9% of decode
+K=3: 34.37 tok/s | acceptance 0.697, 2.90 tokens/pass | per plane pass: draft 48.1 ms, verify 59.3 ms (CPU residual 42.2 ms), drafted ahead 0% | copy passes 236 / 485, 60.2 ms (CPU 43.0), accepted 1.53 | timers cover 100.0% of decode
+K=4: 32.84 tok/s | acceptance 0.693, 3.12 tokens/pass | per plane pass: draft 60.7 ms, verify 68.4 ms (CPU residual 48.4 ms), drafted ahead 0% | copy passes 223 / 451, 60.1 ms (CPU 42.9), accepted 1.57 | timers cover 100.0% of decode
+K=5: 31.27 tok/s | acceptance 0.688, 3.31 tokens/pass | per plane pass: draft 71.2 ms, verify 78.4 ms (CPU residual 54.9 ms), drafted ahead 0% | copy passes 211 / 426, 60.9 ms (CPU 43.7), accepted 1.54 | timers cover 100.0% of decode
+K=6: 30.88 tok/s | acceptance 0.708, 3.57 tokens/pass | per plane pass: draft 81.3 ms, verify 85.9 ms (CPU residual 60.0 ms), drafted ahead 0% | copy passes 191 / 394, 60.9 ms (CPU 43.7), accepted 1.61 | timers cover 100.0% of decode

@@ -1,0 +1,4 @@
+codex-review: high-stakes paths touched: native/capi_tokenizer.cpp
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/server_main.cpp:1615 — with both auth headers present and an intentionally wrong `x-api-key`, a wrong Bearer candidate skips `same_key(x-api-key)` while a correct candidate executes its full key-length loop, creating a remote timing oracle despite the constant-time contract -> evaluate both comparisons unconditionally before combining their booleans.
