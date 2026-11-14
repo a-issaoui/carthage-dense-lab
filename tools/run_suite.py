@@ -21,6 +21,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 COUNT = re.compile(r"(\d+) (passed|failed|skipped|errors?|xfailed|xpassed|deselected)")
 TIMEOUT = 3600
+# files measured over the default, with the measurement: 6,990 s alone on the GTX 1650 with the nested multi-slot node
+# deselected (N5 G291, results/q68b/g291/run.log: test_prefill_tails_at_the_cap 3,936 s of it), +30%
+BUDGET = {"test_bpts_kv8v_engine.py": 9000}
 
 
 def files():
@@ -61,20 +64,21 @@ def main():
     for f in sel if sel is not None else every:
         argv = [sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", f"tests/{f}", *extra]
         p = None
+        cap = max(TIMEOUT, BUDGET.get(f, 0)) if TIMEOUT >= 3600 else TIMEOUT  # a shortened cap (tests) wins
         try:
             env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}  # --collect-only would pass everything
             # its own session: a timeout kills the whole group (a test's GPU subprocess left alive held VRAM and
             # failed the next files with out-of-memory, queue 68b)
             p = subprocess.Popen(argv, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                  start_new_session=True)
-            so, se = p.communicate(timeout=TIMEOUT)
+            so, se = p.communicate(timeout=cap)
             log, rc = so + se, p.returncode
             tail = (so.strip().splitlines() or [""])[-1]
         except subprocess.TimeoutExpired:
             assert p is not None  # the timeout comes from communicate()
             kill_group(p)
             so, se = p.communicate()
-            log, rc, tail = f"{so}{se}\nTIMEOUT after {TIMEOUT} s\n", "timeout", "timeout"
+            log, rc, tail = f"{so}{se}\nTIMEOUT after {cap} s\n", "timeout", "timeout"
         except BaseException:  # Ctrl-C, or the queue's SIGTERM (main): the group is its own session, so it dies here
             kill_group(p)
             raise
