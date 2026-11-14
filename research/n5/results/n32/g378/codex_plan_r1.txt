@@ -1,0 +1,33 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P0] Step b permission boundary — “dangerously-skip-permissions-equivalent Bash” does not establish that Write, Edit, test execution, hooks, and other Claude Code subprocesses remain inside bubblewrap; wrapping only Bash leaves direct tools able to mutate the host -> require every agent-controlled executor to share the same mount and network namespaces, enumerate the writable allowlist, and test every enabled tool against host-write and network canaries.
+
+2. [SEVERITY: P0] Post-agent test execution — the plan does not say where hidden tests or import-time test discovery execute, so agent-written code can regain host filesystem and network access when evaluated outside bubblewrap -> run all imports, tests, checkers, and cleanup touching agent output in a fresh sandbox with the same confinement, exporting only structured results.
+
+3. [SEVERITY: P0] Bubblewrap confinement assumption — “no network, host read-only” omits inherited file descriptors, Unix sockets, proxy variables, shared host PIDs, writable pseudo-filesystems, and mounted credentials; `--unshare-net` alone does not close those escape surfaces -> add an explicit namespace/mount/environment/FD contract and a mandatory adversarial preflight covering IPv4, IPv6, Unix sockets, inherited sockets, `/proc`, and writes outside the allowlist.
+
+4. [SEVERITY: P0] Writable `/w` bind — the plan does not require the bound task repository to be disposable, so unrestricted Bash can destroy a live checkout or modify external content through unsafe links -> bind a fresh per-run copy or overlay at `/w`, reject external symlinks and hardlinks, verify its initial hash, and export only the resulting diff.
+
+5. [SEVERITY: P1] Sandbox resource safety — bubblewrap does not prevent fork bombs, memory exhaustion, disk filling, runaway subprocesses, or orphaned children, so opening Bash can deny service to the host without escaping its mount namespace -> add PID, memory, CPU, file-size, writable-space, and wall-time limits plus process-group termination and classify limit hits as failures.
+
+6. [SEVERITY: P1] Row attribution — `a+b+c` changes permission policy, command guidance, Edit guidance, and multi-call behavior together, so the row cannot attribute an observed change to dead-turn removal versus shorter edits -> add isolated `a+b` and `a+c` rows before the combined row, or explicitly limit the claim to the inseparable `b+c` bundle.
+
+7. [SEVERITY: P1] Re-based control — comparing `/w` against the historical 1,087-second run confounds the path change with engine state, cache warmth, machine load, and any harness drift -> rerun the unchanged long-path control and the `/w` control in the same experiment with identical binaries, context limits, task snapshots, and cache-reset policy.
+
+8. [SEVERITY: P1] Variance assumption — exact greedy decoding removes sampling variance but not scheduling, thermal, expert-cache, filesystem-cache, timeout, or service variance; variation across tasks measures treatment heterogeneity rather than repeatability -> repeat at least the control at the end, reset mutable engine and repository state between runs, and interleave or counterbalance row order.
+
+9. [SEVERITY: P1] Step e context limit — “the next size” is unspecified and omitted from the row definitions, so it can independently change pass rate, runtime, truncation, and OOM behavior while being silently attributed to `b+c+d` -> calculate and record the exact limit and headroom before running, freeze it across comparison rows, and evaluate the increase in a separate row if its effect is desired.
+
+10. [SEVERITY: P1] Multiple-tool-call hint — the evidence says every observed turn carried one call, but the plan assumes the local model, Claude Code protocol, parser, permission broker, and result ordering all support several calls in one response -> add a capability probe that verifies multiple calls are parsed, authorized, executed, and returned correctly; remove the hint if any layer serializes or drops them.
+
+11. [SEVERITY: P1] Decision rule — “most passes, ties by wall” can select a variant below the stated 10-of-12 floor or one that violates confinement, and it leaves timeout, OOM, malformed output, and partial checks undefined -> make sandbox tests and baseline pass-count non-regression hard gates, predeclare failure classification, then use wall time only among qualifying rows.
+
+12. [SEVERITY: P1] “Does not pay” cost argument — a fixed 2.15-second batch floor plus 42 ms per token does not prove batching loses without the decoded-token cost and actual contiguous span-length distribution; long copied spans may amortize the floor even before two-lane prefill -> replay the observed wrapper and copy spans through both paths, publish the crossover by span length, and shelve the work only if the measured workload falls below it.
+
+13. [SEVERITY: P2] Step a compatibility — rebinding the repository to `/w` can invalidate absolute fixture paths, virtual-environment prefixes, interpreter discovery, source-root assumptions, and diagnostics used by the tasks -> add a pre-row smoke test for the exact Python executable, Claude Code launch, imports, fixtures, and test commands from `/w`.
+
+14. [SEVERITY: P2] Step b command prescriptions — “never pytest” and “scripts in files” are global prompt rules not justified for every task, and helper files can pollute the submitted repository while permission bypass already removes the cited command refusal -> select the available test runner from each task’s metadata, place transient scripts under sandbox `/tmp`, and retain only restrictions demonstrated to remove a measured failure.
+
+15. [SEVERITY: P2] Step d finish rule — model self-attestation against a docstring cannot verify that every requirement was met, and tasks with missing or ambiguous docstrings can spend the predicted extra turn without improving correctness -> apply the instruction only where a requirements docstring exists, record whether it was followed, and judge completion exclusively through independent checks.
+
+16. [SEVERITY: P2] Prediction arithmetic and reporting — the stated component bounds imply roughly 687–807 seconds, while 45–51 “tasks/hour” counts only ten passing tasks rather than all twelve attempted tasks -> report attempted tasks/hour and passing tasks/hour separately, retain the full predicted range, and publish per-task tokens, turns, wall time, pass state, and failure reason.
