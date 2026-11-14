@@ -35,6 +35,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -362,13 +363,18 @@ def summarize(task: dict) -> dict:
 
 
 # ---------------------------------------------------------------- E2E-2: hidden tests (N5 G371)
-def e2e2_tasks() -> Any:
-    """The E2E-2 task set (e2e2_tasks.py beside this file), loaded by path: this script is not in a package."""
-    spec = importlib.util.spec_from_file_location("e2e2_tasks", Path(__file__).with_name("e2e2_tasks.py"))
+def beside(name: str) -> Any:
+    """A module beside this file, loaded by path: this script is not in a package."""
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def e2e2_tasks() -> Any:
+    """The E2E-2 task set (e2e2_tasks.py)."""
+    return beside("e2e2_tasks")
 
 
 # runs in the task's repository; the last stdout line is "<nonce> <tests run> <not passed>", the nonce read from
@@ -380,6 +386,19 @@ suite = unittest.defaultTestLoader.discover(".", pattern="test_hidden_*.py")
 r = unittest.TextTestRunner(stream=sys.stderr, verbosity=0).run(suite)
 print(sys.stdin.readline().strip(), r.testsRun, len(r.failures) + len(r.errors) + len(r.unexpectedSuccesses), flush=True)
 """
+
+
+def box(rw: list[Path], ro: tuple[Path, ...] | list[Path] = ()) -> list[str]:
+    """A bubblewrap prefix for code the model wrote or chose: the host is read-only, /home, /run, /tmp and /var are
+    empty in-memory mounts private to the command (so the host's pathname sockets there are out of reach too), the PID and network namespaces are its own (no host service, loopback
+    included). rw / ro: the only host paths bound back writable / readable over the hidden ones."""
+    cmd = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/home", "--tmpfs", "/run",
+           "--tmpfs", "/tmp", "--tmpfs", "/var"]
+    for p in ro:
+        cmd += ["--ro-bind", str(p), str(p)]
+    for p in rw:
+        cmd += ["--bind", str(p), str(p)]
+    return [*cmd, "--unshare-pid", "--unshare-net", "--die-with-parent"]
 
 
 def check_hidden(task: dict, repo: Path) -> tuple[bool, str]:
@@ -401,8 +420,9 @@ def check_hidden(task: dict, repo: Path) -> tuple[bool, str]:
     want = sum(len(re.findall(r"^    def test_", text, re.M)) for text in task["hidden"].values() if text is not None)
     nonce = os.urandom(16).hex()
     try:
-        r = subprocess.run([sys.executable, "-I", "-B", "-c", HIDDEN_RUNNER], cwd=repo, capture_output=True, text=True,
-                           input=nonce + "\n", timeout=HIDDEN_TIMEOUT_S)
+        # boxed: the hidden tests import the agent's code (Codex G372 r4 #1)
+        r = subprocess.run([*box([repo], [Path(sys.base_prefix), Path(sys.prefix)]), sys.executable, "-I", "-B", "-c", HIDDEN_RUNNER],
+                           cwd=repo, capture_output=True, text=True, input=nonce + "\n", timeout=HIDDEN_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         return False, f"hidden tests: no result within {HIDDEN_TIMEOUT_S} s"
     last = (r.stdout.strip().splitlines() or [""])[-1].split()
@@ -612,21 +632,50 @@ def claude_env(home: Path, proxy_port: int, window: int = MAX_LEN_7B) -> dict[st
     }
 
 
-def claude_cmd(claude: str, prompt: str, strace_log: Path) -> list[str]:
+# G372: prompt / permission variants judged by E2E-2 against the plain run (the record carries the variant and the
+# system prompt's hash). 'run': the agent may execute python3, so it tests code instead of tracing it in prose.
+TERSE = ("Do not trace code by hand or narrate your reasoning in prose: act with tools. Keep text between tool calls "
+         "to one short sentence and the final answer to two sentences.")
+VARIANTS = {"run": ["Bash(python3:*)", "Bash(python:*)"], "terse": ["--append-system-prompt", TERSE]}
+
+
+def parse_variant(text: str) -> tuple[str, ...]:
+    names = tuple(sorted(x for x in text.split(",") if x))
+    if set(names) - set(VARIANTS):
+        raise SystemExit(f"unknown variants: {sorted(set(names) - set(VARIANTS))}")
+    return names
+
+
+def claude_cmd(claude: str, prompt: str, strace_log: Path, variant: tuple[str, ...] = ()) -> list[str]:
     return ["strace", "-f", "-qq", "-e", "trace=connect", "-e", "signal=none", "-o", str(strace_log), claude, "-p",
             prompt, "--bare", "--tools", "Bash,Read,Edit", "--output-format", "json", "--permission-mode", "acceptEdits",
-            "--allowedTools", *ALLOWED, "--system-prompt-snapshot", "on", "--no-session-persistence"]
+            "--allowedTools", *ALLOWED, *(VARIANTS["run"] if "run" in variant else []),
+            "--system-prompt-snapshot", "on", "--no-session-persistence",
+            *(VARIANTS["terse"] if "terse" in variant else [])]
 
 
-def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: str, proxy: Proxy,
-             timeout: float, hidden: dict | None = None) -> dict:
+def sandbox_cmd(repo: Path, home: Path, strace_log: Path, claude: str, port: int, sock: Path) -> list[str]:
+    """The agent's box (G372, Codex r1-r4): its tools execute code (pytest, python3 with 'run'). Writable: its HOME,
+    this task's repository and its strace log, nothing else (not the other tasks' repositories). The one route out of
+    its network namespace is net_relay.py: 127.0.0.1:port inside -> the Unix socket in sock (a short path: sun_path
+    holds 108 bytes) -> the harness's proxy."""
+    relay = strace_log.with_name("net_relay.py")
+    strace_log.touch()
+    return [*box([home, repo, strace_log], [Path(claude), relay]), "--ro-bind", str(sock), "/tmp/e2e1", "python3", "-I",
+            str(relay), str(port), "/tmp/e2e1/proxy.sock"]
+
+
+def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: str, proxy: Proxy, sock: Path,
+             timeout: float, hidden: dict | None = None, variant: tuple[str, ...] = ()) -> dict:
     """One `claude -p` in repo. hidden: an E2E-2 task, checked by its hidden tests; otherwise E2E-1's check_task.
     A timeout is a failure in both."""
     proxy.task = name
     strace_log = work / f"strace_{name}.log"
     t0 = time.monotonic()
-    p = subprocess.Popen(claude_cmd(claude, prompt, strace_log), cwd=repo, env=env, stdout=subprocess.PIPE,
-                         stderr=subprocess.PIPE, text=True, start_new_session=True)
+    boxed = sandbox_cmd(repo, Path(env["HOME"]), strace_log, claude, proxy.port, sock)
+    p = subprocess.Popen(boxed + claude_cmd(claude, prompt, strace_log, variant), cwd=repo,
+                         env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         start_new_session=True)  # no stdin: claude -p otherwise waits 3 s for piped input (G377)
     timed_out = False
     try:
         out, err = p.communicate(timeout=timeout)
@@ -675,10 +724,12 @@ def main() -> None:
                    help="e2e1: five steps on one repo; e2e2: independent tasks judged by hidden tests (G371)")
     r.add_argument("--tasks", default="", help="comma-separated task names (default: the whole suite)")
     r.add_argument("--task-timeout", type=float, default=0, help="seconds per task (default: 600 e2e1, 300 e2e2)")
+    r.add_argument("--variant", default="", help=f"comma-separated, of {sorted(VARIANTS)} (G372; default: none)")
     a = ap.parse_args()
+    variant = parse_variant(a.variant)
     claude = shutil.which("claude")
-    if not claude or not shutil.which("strace"):
-        raise SystemExit("needs claude and strace on PATH")
+    if not claude or not shutil.which("strace") or not shutil.which("bwrap"):
+        raise SystemExit("needs claude, strace and bwrap on PATH")
     claude = os.path.realpath(claude)
     if a.work.exists():
         raise SystemExit(f"{a.work} exists: give a fresh throwaway directory")
@@ -693,7 +744,9 @@ def main() -> None:
         if unknown:
             raise SystemExit(f"unknown tasks: {sorted(unknown)}")
         plan = [x for x in plan if x[0] in a.tasks.split(",")]
-    timeout = a.task_timeout or (E2E2_TASK_TIMEOUT_S if suite else TASK_TIMEOUT_S)
+    default_timeout = E2E2_TASK_TIMEOUT_S if suite else TASK_TIMEOUT_S
+    timeout = a.task_timeout or default_timeout
+    budget = RUN_BUDGET_S * max(1.0, timeout / default_timeout)  # a scaled task limit scales the run's (G377 b)
     if suite:
         for _, _, r_, t_ in plan:
             make_repo(r_, t_["files"])
@@ -706,6 +759,9 @@ def main() -> None:
     server, cmd, slog = start_server(a.engine, work, port, a.fake_text)
     load_s = time.monotonic() - t_load
     proxy = Proxy(port, work / "raw_turns.jsonl")
+    shutil.copy(Path(__file__).with_name("net_relay.py"), work / "net_relay.py")  # the repo is under /home: hidden in the sandbox
+    sock = Path(tempfile.mkdtemp(prefix="e2e1-"))
+    unix = beside("net_relay").serve_unix(str(sock / "proxy.sock"), proxy.port)
     env = claude_env(home, proxy.port, max_len(a.engine))
     version = subprocess.run([claude, "--version"], capture_output=True, text=True, env=env).stdout.strip()
     tasks, t_run = [], time.monotonic()
@@ -716,11 +772,11 @@ def main() -> None:
             if stopped:  # every planned task is in the record: the completion rate is over the whole plan
                 tasks.append({"name": name, "skipped": "the run stopped"})
                 continue
-            left = RUN_BUDGET_S - (time.monotonic() - t_run)
+            left = budget - (time.monotonic() - t_run)
             if left <= 60:
                 tasks.append({"name": name, "skipped": "run budget spent"})
                 continue
-            t = run_task(name, prompt, task_repo, work, env, claude, proxy, min(timeout, left), hidden)
+            t = run_task(name, prompt, task_repo, work, env, claude, proxy, sock, min(timeout, left), hidden, variant)
             tasks.append(t)
             print(f"e2e1: {name}: success {t['success']} ({t['why']}), {len(t['turns'])} turns, {t['wall_s']} s",
                   flush=True)
@@ -730,6 +786,8 @@ def main() -> None:
                 stopped = True
     finally:
         peak = vram.close() if vram else None
+        unix.close()
+        shutil.rmtree(sock, ignore_errors=True)
         proxy.close()
         server.terminate()
         try:
@@ -744,7 +802,8 @@ def main() -> None:
     system = scrub(json.dumps((first.get("request") or {}).get("system"), sort_keys=True), SUBS)
     record = {
         "format": "carthage-e2e1/1", "engine": a.engine, "claude_version": version,
-        "suite": a.suite, "suite_sha256": suite.SUITE_SHA256 if suite else None, "score": score(tasks),
+        "suite": a.suite, "suite_sha256": suite.SUITE_SHA256 if suite else None, "variant": list(variant), "sandbox": "bwrap, own network namespace",
+        "score": score(tasks),
         "peak_vram_mib": peak, "task_timeout_s": timeout,
         # reproducibility (G371): the weights' bytes and the first request's system prompt (local paths scrubbed)
         "model_file": model.name if model else None, "model_bytes": model.stat().st_size if model else None,
@@ -755,7 +814,7 @@ def main() -> None:
         "server_startup": json.loads(startup) if startup else None, "server_load_s": round(load_s, 1),
         "server_rejection_lines": [ln for ln in stderr.splitlines() if "tool call rejected" in ln],
         "server_stderr_tail": stderr.splitlines()[-40:],
-        "claude_flags": claude_cmd("claude", "<prompt>", Path("<strace.log>"))[9:],
+        "claude_flags": claude_cmd("claude", "<prompt>", Path("<strace.log>"), variant)[9:],
         "claude_env": {k: v for k, v in env.items() if k not in ("PATH", "LANG", "TERM")},
         "proxy_requests": proxy.requests, "proxy_failures": proxy.failures,
         "tasks": tasks, "summary": [summarize(t) for t in tasks if "turns" in t],
