@@ -47,7 +47,10 @@ void Engine::moe_block(const LayerW& L, const __half* h, int S) {
                                 "CPU-expert time (CARTHAGE_HG1=0 turns it off)\n");
             return true;
         }();
-        if (hg1 && S == 1 && !on_gpu) {
+        // G356 c: the 2..16-row pass (a lookup verify) takes the same path, its resident experts' rows on the GPU
+        // (CARTHAGE_ROWS_HG1=0: one row only, as before)
+        static const int hg1_rows = [] { const char* e = std::getenv("CARTHAGE_ROWS_HG1"); return e && !strcmp(e, "0") ? 1 : MOE_ROWS; }();
+        if (hg1 && S <= hg1_rows && !on_gpu) {
             if (!hg1_flag_) {  // first use (lazy: with CARTHAGE_HG1=0 nothing is allocated - the gate's check A)
                 CK(cudaHostAlloc((void**)&hg1_flag_, 64, cudaHostAllocMapped));  // flag + error word
                 hg1_flag_[0] = hg1_flag_[1] = 0;
@@ -63,11 +66,11 @@ void Engine::moe_block(const LayerW& L, const __half* h, int S) {
                 long long off[9];
                 for (int i = 0; i < 9; ++i) off[i] = (long long)raw_off_[i];
                 if (moe_sym_) off[4] = off[6] = off[8] = -1;
-                if (!launch_ne1_experts(hs, H, Ie, cfg_.moe_group, k, ne1_cache_, (long long)expert_raw_bytes_, off,
+                if (!launch_ne1_experts(hs, M, H, Ie, cfg_.moe_group, k, ne1_cache_, (long long)expert_raw_bytes_, off,
                                         ne1_tab_ + (size_t)li * E, ridx_, ne1_a_, ne1_xs_, ne1_as_, ne1_g_, ne1_u_,
                                         ne1_y_, st_))
                     throw std::runtime_error("NE1: unsupported expert shapes");
-                CK(cudaMemcpyAsync(ne1_hy_, ne1_y_, (size_t)k * H * 4, cudaMemcpyDeviceToHost, st_));
+                CK(cudaMemcpyAsync(ne1_hy_, ne1_y_, (size_t)M * k * H * 4, cudaMemcpyDeviceToHost, st_));
                 CK(cudaEventRecord(ne1_ev_, st_));
             }
             if (L.sh_gate.n) shared_expert_compute(L, hs, M);
@@ -144,6 +147,8 @@ void Engine::cpu_experts(const LayerW& L, int M) {
     const int H = cfg_.hidden, k = cfg_.experts_per_tok;
     const __half* host_h = (const __half*)host_moe_;
     float* host_out = host_moe_ + MOE_ROWS * H;
+    const bool pend = ne1_pending_;  // this call's only: cleared here, so a throw below leaves no stale state
+    ne1_pending_ = false;
     std::vector<int>& uni = cx_uni_;  // cpu_experts' own scratch (moe_block's moe_uni_ is a separate buffer)
     uni.assign(host_ridx_, host_ridx_ + M * k);
     std::sort(uni.begin(), uni.end());
@@ -161,7 +166,7 @@ void Engine::cpu_experts(const LayerW& L, int M) {
         std::vector<float>& wts = cx_wts_;
         std::vector<const float*>& yg = cx_yg_;  // NE1: a resident expert's y_e from the GPU (same numerics), else here
         ex.clear(); wts.clear(); yg.clear();
-        const int* tab = ne1_pending_ ? ne1_tab_h_.data() + (size_t)layer_index(L) * cfg_.num_experts : nullptr;
+        const int* tab = pend ? ne1_tab_h_.data() + (size_t)layer_index(L) * cfg_.num_experts : nullptr;
         for (int e : uni) {
             int jj = 0;
             for (int j = 0; j < k; ++j)
@@ -176,26 +181,47 @@ void Engine::cpu_experts(const LayerW& L, int M) {
                                                  host_out, wait, &ne1_ev_)
                    : cm_experts_accumulate_row(hf.data(), H, (int)uni.size(), ex.data(), wts.data(), host_out);
     }
-    ne1_pending_ = false;
     // Rows (N5 G385): 2..47 rows -> the experts in one OpenMP region, one expert per thread, combined in ascending
-    // expert order: bit-identical to the per-expert loop below (CARTHAGE_ROWS=0 keeps the loop)
+    // expert order: bit-identical to the per-expert loop below (CARTHAGE_ROWS=0 keeps the loop). G356 c: a resident
+    // expert's rows come from the GPU (NE1, same numerics) and only the others are computed here
     static const bool rows_par = [] { const char* e = std::getenv("CARTHAGE_ROWS"); return !(e && !strcmp(e, "0")); }();
     if (rows_par && M > 1) {
         std::vector<const W4Cpu*>& ex = cx_ex_;
         std::vector<int64_t>& rows = cx_rows_;
         std::vector<int64_t>& off = cx_off_;
         std::vector<float>& wts = cx_wts_;
-        ex.clear(); rows.clear(); wts.clear(); off.assign(1, 0);
+        std::vector<const float*>& yg = cx_yg_;
+        ex.clear(); rows.clear(); wts.clear(); yg.clear(); off.assign(1, 0);
+        const int* tab = pend ? ne1_tab_h_.data() + (size_t)layer_index(L) * cfg_.num_experts : nullptr;
         for (int e : uni) {
             for (int r = 0; r < M; ++r)
                 for (int j = 0; j < k; ++j)
-                    if (host_ridx_[r * k + j] == e) { rows.push_back(r); wts.push_back(host_rw_[r * k + j]); break; }
+                    if (host_ridx_[r * k + j] == e) {
+                        rows.push_back(r);
+                        wts.push_back(host_rw_[r * k + j]);
+                        yg.push_back(tab && tab[e] >= 0 ? ne1_hy_ + (size_t)(r * k + j) * H : nullptr);
+                        break;
+                    }
             const auto& P = L.cpu_experts[e];
             ex.insert(ex.end(), {&P[0], &P[1], &P[2]});
             off.push_back((int64_t)rows.size());
         }
-        done = cm_experts_accumulate_rows(hf.data(), H, (int)uni.size(), ex.data(), rows.data(), wts.data(), off.data(),
-                                          host_out);
+        auto wait = [](void* self) {
+            Engine* e = (Engine*)self;
+            const auto t0 = std::chrono::steady_clock::now();
+            CK(cudaEventSynchronize(e->ne1_ev_));
+            e->ne1_rows_wait_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        };
+        done = tab ? cm_experts_accumulate_rows(hf.data(), H, (int)uni.size(), ex.data(), rows.data(), wts.data(),
+                                                off.data(), host_out, yg.data(), wait, this)
+                   : cm_experts_accumulate_rows(hf.data(), H, (int)uni.size(), ex.data(), rows.data(), wts.data(),
+                                                off.data(), host_out);
+        if (done && tab) {
+            ne1_rows_picks_ += (long long)rows.size();
+            for (const float* p : yg) ne1_rows_hits_ += p != nullptr;
+            ne1_rows_blocks_ += (long long)uni.size();
+            for (size_t e = 0; e < uni.size(); ++e) ne1_rows_bhits_ += off[e + 1] > off[e] && yg[off[e]] != nullptr;
+        }
     }
     if (!done)
     for (int e : uni) {  // ascending experts, rows ascending (runtime/moe.py _cpu_forward)
@@ -560,10 +586,10 @@ void Engine::ne1_setup() {
     al((void**)&ne1_cache_, 0);  // empty until ne1_fit: no layer has a resident expert, no kernel reads it
     al((void**)&ne1_tab_, ne1_tab_h_.size() * 4);
     CK(cudaMemcpy(ne1_tab_, ne1_tab_h_.data(), ne1_tab_h_.size() * 4, cudaMemcpyHostToDevice));
-    const size_t KM = (size_t)k * std::max(H, I);
+    const size_t S = (size_t)MOE_ROWS * k, KM = S * std::max(H, I);  // the slots of one <= 16-row pass (G356 c)
     al((void**)&ne1_a_, KM); al((void**)&ne1_xs_, KM / 64 * 4); al((void**)&ne1_as_, KM / 64 * 4);
-    al((void**)&ne1_g_, (size_t)k * I * 4); al((void**)&ne1_u_, (size_t)k * I * 4); al((void**)&ne1_y_, (size_t)k * H * 4);
-    CK(cudaHostAlloc((void**)&ne1_hy_, (size_t)k * H * 4, cudaHostAllocDefault));
+    al((void**)&ne1_g_, S * I * 4); al((void**)&ne1_u_, S * I * 4); al((void**)&ne1_y_, S * H * 4);
+    CK(cudaHostAlloc((void**)&ne1_hy_, S * H * 4, cudaHostAllocDefault));
     CK(cudaEventCreateWithFlags(&ne1_ev_, cudaEventDisableTiming));
 }
 

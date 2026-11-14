@@ -192,7 +192,7 @@ def test_the_cli_reports_the_fitted_cache_and_labels_its_rates(tmp_path, monkeyp
     moe.main()
     out = json.loads(capsys.readouterr().out)
     n = out["ne1_blocks_fit"]
-    assert n > 0 and out["vram_mib"]["experts"] == pytest.approx(n * RAW / MIB, abs=4.0)
+    assert n > 0 and out["vram_mib"]["experts"] == pytest.approx(n * RAW / MIB, abs=6.0)  # + the table and the 16-row scratch (5.2 MiB)
     assert out["vram_mib"]["total"] + 64.0 <= 4096.0 and out["cap_mib"] == 4096.0 and out["shape"]["symmetric"]
     assert out["rates"]["pcie_gbs"][1].startswith("measured") and out["rates"]["launch_us"][1].startswith("estimate")
     assert set(out["labels"]) == set(out) - {"labels"}  # every section says measured / calc / estimate

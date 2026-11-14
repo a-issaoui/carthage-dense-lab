@@ -5812,7 +5812,7 @@
    ],
    "site": "native/engine_moe.cu",
    "priority": 2,
-   "engine_predicate": "S < moe_batch_min_: sub-chunks of MOE_ROWS = 16 (engine_internal.h:224)",
+   "engine_predicate": "S < moe_batch_min_: sub-chunks of MOE_ROWS = 16 (engine_internal.h:224); 2..16 rows on a CPU-expert layer: moe.rows_hg1 first (17..47, GPU-expert layers and CARTHAGE_ROWS_HG1=0 stay here)",
    "launcher": "kernels/carthage_moe.cu:288 launch_moe_route",
    "launcher_predicate": "E > ROUTE_MAX_E || k > E -> false -> throw (carthage_moe.cu:290, engine_moe.cu:26-27)",
    "kernel": "route + GPU grouped experts or CPU experts",
@@ -5854,8 +5854,8 @@
    ],
    "site": "native/engine_moe.cu",
    "priority": 1,
-   "engine_predicate": "hg1 && S == 1 && !on_gpu (CPU-expert layer)",
-   "launcher": "native/engine_moe.cu:215 hg1_flush",
+   "engine_predicate": "hg1 && S == 1 && !on_gpu (CPU-expert layer); S = 2..16: moe.rows_hg1",
+   "launcher": "native/engine_moe.cu:241 hg1_flush",
    "launcher_predicate": "n/a",
    "kernel": "deferred CPU experts + launch_wait_flag on the GPU",
    "knob": {
@@ -5885,15 +5885,60 @@
    ]
   },
   {
+   "id": "moe.rows_hg1",
+   "op": "moe",
+   "phases": [
+    "prefill",
+    "verify"
+   ],
+   "site": "native/engine_moe.cu",
+   "priority": 1,
+   "engine_predicate": "hg1 && 2 <= S <= hg1_rows (MOE_ROWS = 16) && !on_gpu: a verify pass or a prefill piece of 2..16 rows takes the HG1 branch; its resident experts' rows run on the GPU (moe.ne1), the others in cm_experts_accumulate_rows (moe.rows)",
+   "launcher": "native/engine_moe.cu hg1_flush",
+   "launcher_predicate": "n/a",
+   "kernel": "deferred CPU experts (rows) + NE1 kernels over M x k slots + launch_wait_flag",
+   "knob": {
+    "env": "CARTHAGE_ROWS_HG1",
+    "default": "1"
+   },
+   "fallback": "moe.subchunk16",
+   "numerics": "byte_identical",
+   "numerics_vs": "moe.subchunk16",
+   "numerics_evidence": "tests/test_ne1_adaptive.py test_verify_passes_of_2_to_16_rows_equal_one_row_decode (tokens and every row's logits digest equal to one-row decode: no cache, static, adaptive, full cache, knob off); N5 G356 c",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken"
+   },
+   "notes": "N5 G356 c: the placement (ne1_plan) is driven by one-row passes only, so it does not depend on drafts",
+   "domain": "control",
+   "anchors": [
+    {
+     "file": "native/engine_moe.cu",
+     "text": "CARTHAGE_ROWS_HG1"
+    },
+    {
+     "file": "native/engine_moe.cu",
+     "text": "if (hg1 && S <= hg1_rows && !on_gpu) {"
+    },
+    {
+     "file": "kernels/carthage_ne1.cu",
+     "text": "bool launch_ne1_experts("
+    }
+   ]
+  },
+  {
    "id": "moe.ne1",
    "op": "moe",
    "phases": [
-    "decode"
+    "prefill",
+    "decode",
+    "verify"
    ],
    "site": "native/engine_moe.cu",
    "priority": 1,
    "engine_predicate": "ne1_pending_ = ne1_ && ne1_layer_n_[li] > 0 (inside the HG1 branch); ne1_ = CARTHAGE_NE1, default on when the expert budget is auto (the C API's default, G360) and glibc is 2.39; the cache is sized by expert_fit under the server's cap (empty without one: moe.hg1)",
-   "launcher": "native/engine_moe.cu:65 launch_ne1_experts",
+   "launcher": "native/engine_moe.cu:69 launch_ne1_experts",
    "launcher_predicate": "launcher false -> throw (unverified)",
    "kernel": "VRAM-cached expert blocks via NE1 kernels",
    "knob": {
@@ -5909,7 +5954,7 @@
     "qwen2.5-1.5b": "not_taken",
     "qwen2.5-3b": "not_taken"
    },
-   "notes": "frozen scope",
+   "notes": "frozen scope; N5 G356 c: also the 2..16-row passes (moe.rows_hg1)",
    "domain": "control",
    "anchors": [
     {
@@ -5973,7 +6018,7 @@
    "site": "native/engine_moe.cu",
    "priority": 1,
    "engine_predicate": "cf1 && M == 1",
-   "launcher": "native/engine_moe.cu:143 cpu_experts",
+   "launcher": "native/engine_moe.cu:146 cpu_experts",
    "launcher_predicate": "n/a",
    "kernel": "all routed experts in two OpenMP regions",
    "knob": {

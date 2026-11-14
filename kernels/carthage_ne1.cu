@@ -3,7 +3,8 @@
 // kernels/cpu_moe.cpp cm_experts_accumulate_row at the MoE shapes; glibc expf port: native/test_ne1_expf.cu), driven
 // by the DEVICE routing (ridx) so the work can be queued before the host knows the routing (HG1). Experts are in the
 // CPU layout in a VRAM cache of blocks; tab[e] = this layer's block of expert e, or -1 (not resident: skipped).
-// One row (M = 1 decode). Routed slot j of the row: e = ridx[j]; outputs y[j][N] (fp32).
+// M rows (1 = decode, 2..16 = a verify pass, N5 G356 c), k routed slots per row. Slot j = row * k + i: e = ridx[j];
+// outputs y[j][N] (fp32). Every slot is computed by the same threads' arithmetic whatever M is.
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 #include <stdint.h>
@@ -76,8 +77,9 @@ __global__ void ne1_quantize_kernel(const T* x, int K, int xstride, int8_t* a, f
 }
 
 // y[j][n] = cm_col_pair_row's column n for routed slot j's expert; one warp per column. part: byte offsets of this
-// matrix's w / s / o inside an expert block (o < 0: symmetric, o = -8 s). a_rows: 0 = one shared input row, 1 = row j.
-__global__ void ne1_routed_gemv_kernel(const int8_t* a, const float* xs, const float* asum, int a_rows,
+// matrix's w / s / o inside an expert block (o < 0: symmetric, o = -8 s). Slot j reads input row j / a_div (k: the
+// slots of a row share its input; 1: one input row per slot).
+__global__ void ne1_routed_gemv_kernel(const int8_t* a, const float* xs, const float* asum, int a_div,
                                        const uint8_t* cache, long long block_bytes, long long off_w, long long off_s,
                                        long long off_o, const int* tab, const int32_t* ridx, int N, int K, int group,
                                        float* y) {
@@ -90,9 +92,9 @@ __global__ void ne1_routed_gemv_kernel(const int8_t* a, const float* xs, const f
     const __half* s = (const __half*)(base + off_s);
     const __half* o = off_o >= 0 ? (const __half*)(base + off_o) : nullptr;
     const int C = K / 64, G = K / group, cpg = group / 64;
-    const int8_t* ar = a + (size_t)(a_rows ? j : 0) * K;
-    const float* xr = xs + (size_t)(a_rows ? j : 0) * C;
-    const float* sr = asum + (size_t)(a_rows ? j : 0) * C;
+    const int8_t* ar = a + (size_t)(j / a_div) * K;
+    const float* xr = xs + (size_t)(j / a_div) * C;
+    const float* sr = asum + (size_t)(j / a_div) * C;
     float acc = 0.f;
     for (int c0 = 0; c0 < C; c0 += 32) {
         const int ch = c0 + lane;
@@ -145,22 +147,23 @@ void launch_ne1_tab_set(int* tab, int old_id, int new_id, int block, cudaStream_
     ne1_tab_set_kernel<<<1, 1, 0, st>>>(tab, old_id, new_id, block);
 }
 
-// One decode row's resident routed experts: h (fp16 [H]) -> y[k][H] (fp32; rows of non-resident experts untouched).
-// Scratch: a [k * max(H, I)] int8, xs / asum [k * max(H, I) / 64], g / u [k * I] fp32.
+// The resident routed experts of M rows: h (fp16 [M][H]) -> y[M * k][H] (fp32; slots of non-resident experts untouched).
+// Scratch: a [M * k * max(H, I)] int8, xs / asum [M * k * max(H, I) / 64], g / u [M * k * I] fp32.
 // part offsets: off[0..8] = gate w, up w, down w, gate s, gate o, up s, up o, down s, down o (o < 0: symmetric).
-bool launch_ne1_experts(const __half* h, int H, int I, int group, int k, const uint8_t* cache, long long block_bytes,
-                        const long long* off, const int* tab, const int32_t* ridx, int8_t* a, float* xs, float* asum,
-                        float* g, float* u, float* y, cudaStream_t st) {
-    if (H % 64 || I % 64 || group % 64 || H % group || I % group || k < 1) return false;
+bool launch_ne1_experts(const __half* h, int M, int H, int I, int group, int k, const uint8_t* cache,
+                        long long block_bytes, const long long* off, const int* tab, const int32_t* ridx, int8_t* a,
+                        float* xs, float* asum, float* g, float* u, float* y, cudaStream_t st) {
+    if (H % 64 || I % 64 || group % 64 || H % group || I % group || k < 1 || M < 1) return false;
     if (block_bytes % 16 || off[0] % 16 || off[1] % 16 || off[2] % 16) return false;  // uint4 weight loads (Codex NE1 #2)
-    ne1_quantize_kernel<__half><<<dim3(H / 64, 1), 32, 0, st>>>(h, H, 0, a, xs, asum, nullptr, nullptr);
-    const dim3 gi((I + 7) / 8, k), gh((H + 7) / 8, k);
-    ne1_routed_gemv_kernel<<<gi, 256, 0, st>>>(a, xs, asum, 0, cache, block_bytes, off[0], off[3], off[4], tab, ridx,
+    const int S = M * k;
+    ne1_quantize_kernel<__half><<<dim3(H / 64, M), 32, 0, st>>>(h, H, H, a, xs, asum, nullptr, nullptr);
+    const dim3 gi((I + 7) / 8, S), gh((H + 7) / 8, S);
+    ne1_routed_gemv_kernel<<<gi, 256, 0, st>>>(a, xs, asum, k, cache, block_bytes, off[0], off[3], off[4], tab, ridx,
                                                I, H, group, g);
-    ne1_routed_gemv_kernel<<<gi, 256, 0, st>>>(a, xs, asum, 0, cache, block_bytes, off[1], off[5], off[6], tab, ridx,
+    ne1_routed_gemv_kernel<<<gi, 256, 0, st>>>(a, xs, asum, k, cache, block_bytes, off[1], off[5], off[6], tab, ridx,
                                                I, H, group, u);
-    ne1_silu_mul_kernel<<<dim3((I + 255) / 256, k), 256, 0, st>>>(g, u, I, tab, ridx);
-    ne1_quantize_kernel<float><<<dim3(I / 64, k), 32, 0, st>>>(g, I, I, a, xs, asum, tab, ridx);
+    ne1_silu_mul_kernel<<<dim3((I + 255) / 256, S), 256, 0, st>>>(g, u, I, tab, ridx);
+    ne1_quantize_kernel<float><<<dim3(I / 64, S), 32, 0, st>>>(g, I, I, a, xs, asum, tab, ridx);
     ne1_routed_gemv_kernel<<<gh, 256, 0, st>>>(a, xs, asum, 1, cache, block_bytes, off[2], off[7], off[8], tab, ridx,
                                                H, I, group, y);
     return true;

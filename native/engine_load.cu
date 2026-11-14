@@ -962,6 +962,10 @@ void Engine::release() {
     if (ne1_tab_)
         fprintf(stderr, "NE1: %lld routed experts served from the cache, %lld picks, %lld uploads\n", ne1_hits_,
                 ne1_picks_, ne1_uploads_);
+    if (ne1_rows_picks_)
+        fprintf(stderr, "NE1 rows: %lld of %lld routed expert rows of 2..16-row passes served from the cache (%lld of "
+                        "%lld distinct experts), %.0f ms waiting for the GPU rows\n",
+                ne1_rows_hits_, ne1_rows_picks_, ne1_rows_bhits_, ne1_rows_blocks_, ne1_rows_wait_ms_);
     if (ne1_ev_) cudaEventDestroy(ne1_ev_);
     if (st_) cudaStreamDestroy(st_);
     if (stage_debug_) { fclose(stage_debug_); stage_debug_ = nullptr; }
