@@ -777,12 +777,19 @@ def test_native_server_lookup_keeps_greedy_answers():
                            json={"model": "q", "messages": msgs, "max_tokens": 160, "temperature": 0,
                                  "repetition_penalty": 1})
             assert r.status_code == 200, r.text
+            passes.append({(int(m[1]), int(m[2])): float(m[3]) for m in re.finditer(
+                r'carthage_lookup_passes_total\{drafted="(\d+)",accepted="(\d+)"\} (\S+)',
+                httpx.get(url + "/metrics", timeout=5).text)})
             return r.json()["choices"][0]["message"]["content"]
         finally:
             p.terminate()
             p.communicate(timeout=30)
 
+    passes = []
     assert ask(["--lookup", "-16", "--lookup-ngram", "0"]) == ask([])
+    # N5 G374: /metrics carries the verify passes by drafted and accepted tokens (none without lookup)
+    look, plain = passes
+    assert plain == {} and look and all(1 <= d <= 15 and 0 <= a <= d and n > 0 for (d, a), n in look.items())
 
 
 def test_native_server_spec_policy_keeps_greedy_answers(tmp_path):

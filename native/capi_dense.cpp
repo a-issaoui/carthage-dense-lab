@@ -69,6 +69,7 @@ struct Dense {
     int lookup_k = 0;              // S6: prompt-lookup drafts per pass (0 off; -K adaptive up to K, as `lookup`)
     int lookup_ngram = 3;          // S6: n-gram matched against the context
     long long l_passes = 0, l_proposed = 0, l_accepted = 0;  // S6: lookup verify passes / drafted / accepted tokens
+    long long l_hist[15][16] = {};  // N5 G374: the same passes by [drafted - 1][accepted]
     // N5 E68: the pass structure the two counters above do not see (cdense_spec_detail): plain decode steps (no lookup
     // match and K = 0), the draft's one-row decode_greedy steps (the M == 1 launches G164's PF serves), its catch-up rows
     // (<= 16 per verify_greedy call) and its DC1 2-row merges
@@ -177,7 +178,7 @@ void check_args(Dense& d, const int32_t* prompt, int n, int max_new) {
 extern "C" {
 
 // ABI version: runtime/native_dense.py refuses a library whose version differs (Codex EC1 plan #12). 2: EC1 v1 reuse.
-int cdense_abi_version() { return 14; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction; 10: X5 H03 cdense_warm; 11: G162 cdense_verify_stats; 12: N5 E68 cdense_spec_detail; 13: N5 E52 cdense_xdet_begin / cdense_xdet_read; 14: cdense_prefill_reused + ctok_chat_source (/v1/messages)
+int cdense_abi_version() { return 15; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction; 10: X5 H03 cdense_warm; 11: G162 cdense_verify_stats; 12: N5 E68 cdense_spec_detail; 13: N5 E52 cdense_xdet_begin / cdense_xdet_read; 14: cdense_prefill_reused + ctok_chat_source (/v1/messages); 15: N5 G374 cdense_lookup_hist
 
 // v0: one slot, dense models only (no expert placement knob; Codex EC1 plan #15). err: NUL-terminated, may be null.
 void* cdense_create(const char* path, int max_len, char* err, int errlen) {
@@ -332,6 +333,16 @@ int cdense_lookup_counts(void* e, long long* out) {
     if (!e || !out) return -1;
     const Dense& d = *(Dense*)e;
     out[0] = d.l_passes; out[1] = d.l_proposed; out[2] = d.l_accepted;
+    return 0;
+}
+
+// N5 G374: the lookup verify passes since creation by drafted (1..15) and accepted (0..drafted) tokens:
+// out[(drafted - 1) * 16 + accepted], 240 entries
+int cdense_lookup_hist(void* e, long long* out) {
+    if (!e || !out) return -1;
+    const Dense& d = *(Dense*)e;
+    for (int m = 0; m < 15; ++m)
+        for (int a = 0; a < 16; ++a) out[m * 16 + a] = d.l_hist[m][a];
     return 0;
 }
 
@@ -531,6 +542,7 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                     int acc = 0;
                     while (acc < (int)draft.size() && draft[acc] == a[acc] && !is_stop(a[acc])) ++acc;
                     d.l_passes += 1; d.l_proposed += (long long)draft.size(); d.l_accepted += acc;
+                    d.l_hist[draft.size() - 1][acc] += 1;
                     if (lk_set < 0) lk_cur = acc == (int)draft.size() ? std::min(lk_max, 2 * lk_cur) : std::max(1, acc + 1);
                     d.eng.rollback(0, L + 1 + acc);
                     for (int j = 0; j < acc; ++j) ctx.push_back(a[j]);

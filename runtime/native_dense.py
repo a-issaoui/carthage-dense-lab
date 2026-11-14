@@ -33,7 +33,7 @@ class _CSampling(ctypes.Structure):  # native/capi_dense.cpp CSampling
 _lib = None
 _LOAD_LOCK = threading.Lock()  # concurrent first constructors: one loads, the others wait for the configured library
 FINISH = {0: "length", 1: "stop", 2: "callback", 3: "context"}
-ABI_VERSION = 14
+ABI_VERSION = 15
 
 
 def _load(model=None):
@@ -87,6 +87,8 @@ def _load_lib():
         lib.cdense_set_lookup.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
         lib.cdense_lookup_counts.restype = ctypes.c_int
         lib.cdense_lookup_counts.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_longlong)]
+        lib.cdense_lookup_hist.restype = ctypes.c_int
+        lib.cdense_lookup_hist.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_longlong)]
         lib.cdense_spec_detail.restype = ctypes.c_int
         lib.cdense_spec_detail.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_longlong), ctypes.c_int]
         lib.cdense_verify_stats.restype = ctypes.c_int
@@ -374,6 +376,13 @@ class NativeDense:
         if self._call("cdense_lookup_counts", out) != 0:
             raise RuntimeError("lookup_counts failed")
         return int(out[0]), int(out[1]), int(out[2])
+
+    def lookup_hist(self) -> Dict[Tuple[int, int], int]:
+        """N5 G374: the lookup verify passes since creation as (drafted, accepted) -> count (non-zero entries)."""
+        out = (ctypes.c_longlong * 240)()
+        if self._call("cdense_lookup_hist", out) != 0:
+            raise RuntimeError("lookup_hist failed")
+        return {(i // 16 + 1, i % 16): int(n) for i, n in enumerate(out) if n}
 
     def spec_detail(self) -> Dict[str, int]:
         """N5 E68: the pass structure since creation, beside draft_counts / lookup_counts: plain decode steps, the draft's

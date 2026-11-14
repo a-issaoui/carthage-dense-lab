@@ -72,6 +72,10 @@ def test_metrics_parse_and_delta():
     d = e2e1.metrics_delta({"carthage_prompt_tokens_total": 24.0}, m)
     assert d["carthage_prompt_tokens_total"] == 1100
     assert e2e1.rejected_of(d) == {"malformed_json": 2}
+    # N5 G374: lookup verify passes as [drafted, accepted, count], in that order
+    look = {'carthage_lookup_passes_total{drafted="12",accepted="0"}': 3.0,
+            'carthage_lookup_passes_total{drafted="2",accepted="2"}': 1.0, "carthage_generated_tokens_total": 9.0}
+    assert e2e1.lookup_of(look) == [[2, 2, 1], [12, 0, 3]] and e2e1.lookup_of(d) == []
 
 
 def delta(prompt=1124, reused=1024, ttft=2.5):
