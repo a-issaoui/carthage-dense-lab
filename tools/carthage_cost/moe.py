@@ -50,6 +50,9 @@ RATES = {
     # gave 14.09 (docs/ROADMAP.md): the rate depends on the expert's shape, one figure per model until it is modelled
     "dram_gbs": (17.37, "measured: CPU expert bytes per second, Qwen3-Coder-30B decode (results/n32/qa)"),
     "vram_gbs": (188.1 * 0.85, "calc: 85% of the measured 188.1 GB/s read ceiling (the decode floor, FIXES D12)"),
+    # multiply-accumulates per second of a batched pass (projections, experts, router, attention): the slope of the
+    # 30B's 4,096-token prefill between passes of 2,048 and 4,096 rows, where the GPU's work exceeds the expert stream
+    "gpu_macs": (1.75e12, "measured: fit to the 30B's work-bound prefill passes (results/n32/qd), one model"),
     "pcie_gbs": (6.32, "measured: the expert stream of a 512-row pass, 15.4 GB over 2,436 ms (results/n32/qa)"),
     "launch_us": (6.0, "estimate: one eager host launch"),
     "sync_us": (20.0, "estimate: one blocking event / stream sync"),
@@ -112,6 +115,7 @@ def shape(h: dict, symmetric: bool = True) -> dict:
         "layers": sum(bool(x) for x in mo["layers"]), "all_layers": len(mo["layers"]), "E": c["num_experts"],
         "k": c["experts_per_tok"], "H": c["hidden"], "I": mo["inter"], "group": mo["group"],
         "slot_bytes": mo["slot_bytes"], "raw": expert_raw_bytes(c["hidden"], mo["inter"], mo["group"], symmetric),
+        "heads": c["heads"], "kv_heads": c["kv_heads"], "head_dim": c["head_dim"],
     }
 
 
@@ -141,13 +145,16 @@ def qlinear_launches(n: float) -> int:
     return 2 if n > 128 and 0 < n % 128 <= 64 else 1
 
 
-def prefill_pass(s: dict, rows: int, touched: float | None = None, counts: list[int] | None = None) -> dict:
+def prefill_pass(s: dict, rows: int, touched: float | None = None, counts: list[int] | None = None,
+                 pos: int = 0) -> dict:
     """One prefill pass of `rows` rows over all layers. At or above BATCH_MIN: moe_block_batch, whose ring copies
     every expert of every layer over PCIe whatever the routing (FIXES G356 a). Below: MOE_ROWS sub-chunks on the CPU
     (G356 c). touched = experts a layer's pass routes to (default: the bound min(E, rows * k)); the rows are taken as
     spread evenly over them (rows x k / touched each) unless counts gives a layer's rows per touched expert (a routing
-    trace's histogram, batched path)."""
+    trace's histogram, batched path). pos = rows already in the context (the attention's work grows with it)."""
     L, k, H, E, raw = s["layers"], s["k"], s["H"], s["E"], s["raw"]
+    if pos < 0:
+        raise ValueError("pos >= 0")
     if rows < 1 or (touched is not None and not 0 <= touched <= min(E, min(rows, MOE_ROWS if rows < BATCH_MIN else rows) * k)):
         raise ValueError("rows >= 1 and 0 <= touched <= min(experts, rows x k) (per sub-chunk below BATCH_MIN)")
     if rows == 1:  # the one-row pass is the decode path (HG1: wait_flag, an event instead of the stream sync)
@@ -158,6 +165,7 @@ def prefill_pass(s: dict, rows: int, touched: float | None = None, counts: list[
                 raise ValueError("counts: the rows of each touched expert, summing to rows x k (and no touched with it)")
             touched = len(counts)
         t = min(E, rows * k) if touched is None else touched
+        qo, ko = s["heads"] * s["head_dim"], s["kv_heads"] * s["head_dim"]
         ql = sum(qlinear_launches(n) for n in counts) if counts is not None else qlinear_launches(-(-rows * k // t) if t else 0) * t
         return {
             "path": "batch", "pcie": L * E * raw + L * 2 * rows * k * 4, "dram": 0,
@@ -167,6 +175,10 @@ def prefill_pass(s: dict, rows: int, touched: float | None = None, counts: list[
             "d2h": L * 2 * rows * k * 4, "syncs": L,
             # 2 route, f32_to_f16, add; per expert 3 conversions, gather, 2 quantise (2 each), silu, scatter and 3 qlinear
             "launches": round(L * (4 + 11 * t + 3 * ql)),
+            # per row: q and o, k and v, its k experts' three matrices, the router; the attention's scores and values
+            # over the rows before it (a mean of pos + (rows + 1) / 2)
+            "macs": L * rows * (2 * H * qo + 2 * H * ko + k * 3 * s["I"] * H + E * H)
+                    + L * 2 * qo * (rows * pos + rows * (rows + 1) // 2),
         }
     chunks = [min(MOE_ROWS, rows - r) for r in range(0, rows, MOE_ROWS)]
     t = sum(min(E, m * k) if touched is None else min(touched, m * k) for m in chunks)  # touched: per sub-chunk
@@ -183,7 +195,8 @@ def seconds(b: dict, fixed: bool = False) -> float:
     t = max(b.get("dram", 0) / (rate("dram_gbs") * 1e9), ov / (rate("vram_gbs") * 1e9))
     st = b.get("stream", 0)  # PCIe bytes copied while the host launches and the GPU computes: the longer of the two
     work = (b.get("vram", 0) - ov) / (rate("vram_gbs") * 1e9) + b["launches"] * rate("launch_us") * 1e-6
-    t += max(work, st / (rate("pcie_gbs") * 1e9)) if st else work  # (the 30B's 512-row pass is its stream: 2.44 s)
+    work += b.get("macs", 0) / rate("gpu_macs")
+    t += max(work, st / (rate("pcie_gbs") * 1e9)) if st else work  # (the 30B: its stream up to 512 rows, its work from 1,024)
     t += (b.get("pcie", 0) - st + b.get("d2h", 0) + b.get("h2d", 0)) / (rate("pcie_gbs") * 1e9)
     t += b["syncs"] * rate("sync_us") * 1e-6
     return t + (rate("fixed_ms") * 1e-3 if fixed else 0.0)

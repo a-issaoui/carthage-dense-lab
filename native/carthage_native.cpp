@@ -1405,7 +1405,7 @@ static int llscore(const std::string& model, const std::string& items, const std
 
 // prefillprof model S1,S2,... reps [chunk=512]: prompt (prefill) time on the real path for each prompt length (placement via
 // CARTHAGE_EXPERT_GPU_MB). Tokens from CARTHAGE_BATCH_IDS (or synthetic); the slot is reset between repetitions; the median of
-// reps timed runs after one warm-up is printed per length (and the minimum).
+// reps timed runs after one warm-up is printed per length (and the minimum). The engine is built for passes of max(512, chunk) rows.
 static int prefillprof(const std::string& model, const std::string& lens, int reps, int chunk) {
     std::vector<int> L;
     std::stringstream ss(lens);
@@ -1419,7 +1419,8 @@ static int prefillprof(const std::string& model, const std::string& lens, int re
         *std::max_element(L.begin(), L.end()) > INT_MAX - 8)
         throw std::runtime_error("prefillprof: non-empty lengths >= 1, reps >= 1, chunk >= 1");
     const int Lmax = *std::max_element(L.begin(), L.end());
-    Engine eng(model, 1, std::max(test_max_len(), Lmax + 8), 512, 0, expert_gpu_mb());
+    // the pass size under test is the engine's largest pass too (N5 G363: the MoE expert stream is paid per pass)
+    Engine eng(model, 1, std::max(test_max_len(), Lmax + 8), std::max(512, chunk), 0, expert_gpu_mb());
     std::vector<int32_t> ids;
     if (const char* fp = getenv("CARTHAGE_BATCH_IDS")) { std::ifstream fin(fp); for (int32_t t; fin >> t;) ids.push_back(t); }
     unsigned seed = 3;
@@ -1428,6 +1429,7 @@ static int prefillprof(const std::string& model, const std::string& lens, int re
         std::vector<int32_t> p(ids.begin(), ids.begin() + S);
         std::vector<double> t, ttft;
         int first_token = -1;  // every repetition must produce the same greedy token (else -2 is reported)
+        uint64_t digest = 0;   // the last repetition's logits, bit for bit (pass sizes are compared by it, N5 G363)
         for (int r = 0; r <= reps; ++r) {
             eng.reset(0);
             CLI_CK(cudaDeviceSynchronize());
@@ -1437,6 +1439,7 @@ static int prefillprof(const std::string& model, const std::string& lens, int re
             const auto t1 = std::chrono::steady_clock::now();
             const int tok = argmax_host(logits);
             first_token = first_token == -1 ? tok : (first_token == tok ? tok : -2);
+            digest = fnv1a64(logits.data(), logits.size() * sizeof(logits[0]));
             const auto t2 = std::chrono::steady_clock::now();
             if (r) {
                 t.push_back(std::chrono::duration<double, std::milli>(t1 - t0).count());
@@ -1446,8 +1449,10 @@ static int prefillprof(const std::string& model, const std::string& lens, int re
         std::sort(t.begin(), t.end());
         std::sort(ttft.begin(), ttft.end());
         printf("{\"S\": %d, \"chunk\": %d, \"prefill_ms_median\": %.4f, \"prefill_ms_min\": %.4f, "
-               "\"ttft_ms_median\": %.4f, \"ttft_ms_min\": %.4f, \"reps\": %d, \"first_token\": %d}\n",
-               S, chunk, t[(t.size() - 1) / 2], t[0], ttft[(ttft.size() - 1) / 2], ttft[0], reps, first_token);
+               "\"ttft_ms_median\": %.4f, \"ttft_ms_min\": %.4f, \"reps\": %d, \"first_token\": %d, "
+               "\"logits_fnv\": \"%016llx\"}\n",
+               S, chunk, t[(t.size() - 1) / 2], t[0], ttft[(ttft.size() - 1) / 2], ttft[0], reps, first_token,
+               (unsigned long long)digest);
     }
     return 0;
 }
