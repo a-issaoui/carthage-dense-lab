@@ -1,0 +1,3 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/anthropic_map.h:388 — XML input ending with a partial bare opener such as `"<func"` is withheld during streaming but emitted at finish with no rejection reason, violating the invalid-call contract -> extend the finish-time partial-opener check to `FN_OPEN` for XML and test every multi-byte prefix at EOS/length.

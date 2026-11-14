@@ -470,6 +470,7 @@ def xcall(name: str, params: list[tuple[str, str]], raw: str | None = None) -> s
 
 
 XREAD = xcall("Read", [("file_path", "a.txt")])
+XBARE = XREAD[len("<tool_call>\n"):]  # the same call without its opening tag
 # MoE step: Qwen3-Coder's XML family. Values convert by the tool's schema type as the model's reference parser does
 # (qwen3coder_tool_parser.py) for well-formed values; a value that does not convert, or any shape the template never
 # writes, is rejected (the raw text goes back), never degraded to a string or repaired.
@@ -528,6 +529,25 @@ XPARSE: dict[str, tuple[str, str, list[tuple[str, dict]], str, list[str]]] = {
     "double_underscore_rejected": (xcall("Read", [("file_path", "a"), ("limit", "1__0")]), "eos", [], "end_turn", ["wrong_type"]),
     "nullable_type_list": (xcall("Read", [("file_path", "a"), ("count", "4")]), "eos",
                            [("Read", {"file_path": "a", "count": 4})], "tool_use", []),
+    # N5 G364: the 30B often writes a call without its opening <tool_call> (3 of 5 E2E-1 tasks, queue n32e); the
+    # model's reference parser takes <function= as the call's start (qwen3coder_tool_parser.py: tool_call_prefix and
+    # its back-off). The structural close stays required.
+    "bare_call": (XBARE, "eos", [("Read", {"file_path": "a.txt"})], "tool_use", []),
+    "bare_call_after_text": ("I'll read it.\n\n" + XBARE, "eos", [("Read", {"file_path": "a.txt"})], "tool_use", []),
+    "bare_then_tagged": (XBARE + "\n" + xcall("Bash", [("command", "ls")]), "eos",
+                         [("Read", {"file_path": "a.txt"}), ("Bash", {"command": "ls"})], "tool_use", []),
+    "tagged_then_bare": (XREAD + "\n" + XBARE, "eos",
+                         [("Read", {"file_path": "a.txt"}), ("Read", {"file_path": "a.txt"})], "tool_use", []),
+    "bare_wrong_type": (xcall("Read", [("file_path", "a"), ("limit", "ten")])[len("<tool_call>\n"):], "eos", [],
+                        "end_turn", ["wrong_type"]),
+    "bare_unterminated": ("<function=Read>\n<parameter=file_path>\na", "length", [], "max_tokens", ["unterminated"]),
+    "bare_without_call_close": (XBARE[:-len("\n</tool_call>")], "eos", [], "end_turn", ["unterminated"]),
+    "bare_text_after_call": (XBARE + "\nDone.", "eos", [], "end_turn", ["text_after_call"]),
+    "function_tag_as_text": ("Calls start with <function=NAME> in this format.", "eos", [], "end_turn", ["unterminated"]),
+    # Codex G364 r2 #1: a held partial bare opener at the end goes out as text, recorded like <tool_call>'s
+    **{f"partial_bare_opener_{n}": ("Sure.\n" + "<function="[:n], "eos" if n % 2 else "length", [],
+                                    "end_turn" if n % 2 else "max_tokens", ["unterminated"]) for n in range(2, 10)},
+    "partial_bare_opener_one_char": ("a <", "eos", [], "end_turn", []),
 }
 
 
@@ -555,6 +575,21 @@ def test_t3_xml_family_streams_text_like_hermes():
     got = seam([{"op": "parse", "family": "xml", "tools": PTOOLS, "tool_choice": "auto", "chunks": chunks, "finish": "eos"}])[0]
     assert [b["type"] for b in got["blocks"]] == ["text", "tool_use"] and got["blocks"][0]["text"] == "Reading the file.\n"  # as hermes: kept as emitted
     assert got["blocks"][1]["input"] == {"file_path": "a.txt"}
+
+
+def test_t3_xml_bare_call_streams_its_text_first():
+    """N5 G364: a call without <tool_call>, its <function= split across chunks: the text before streams, exactly."""
+    chunks = ["Reading.\n\n<func", "tion=Read>\n<parameter=file_path>\na.txt\n</parameter>\n", "</function>\n</tool_call>"]
+    got = seam([{"op": "parse", "family": "xml", "tools": PTOOLS, "tool_choice": "auto", "chunks": chunks, "finish": "eos"}])[0]
+    assert [b["type"] for b in got["blocks"]] == ["text", "tool_use"] and got["blocks"][0]["text"] == "Reading.\n\n"
+    assert "".join(got["text_deltas"]) == "Reading.\n\n" and got["blocks"][1]["input"] == {"file_path": "a.txt"}
+
+
+def test_t3_a_function_tag_is_text_in_the_hermes_family():
+    """<function= opens a call only in the XML family."""
+    got = seam([{"op": "parse", "family": "hermes", "tools": PTOOLS, "tool_choice": "auto", "chunks": [XBARE],
+                 "finish": "eos"}])[0]
+    assert got["blocks"] == [{"type": "text", "text": XBARE}] and got["rejected"] == []
 
 
 def test_t3_an_integral_float_keeps_its_value_as_emitted():
@@ -1044,6 +1079,22 @@ def test_t5_without_warm_only_the_prompt_is_reused(serve):
     n1, k = got["cold"]
     assert n1 // 64 * 64 - 64 <= k <= n1 // 64 * 64, got  # the prompt's LCP, aligned down
     assert got["warm"][1] > n1 + 200, got  # the warmed answer rows
+
+
+def warms(url: str) -> dict[str, float]:
+    return {r: metric(url, 'carthage_warm_total{result="%s"}' % r) for r in ("run", "skipped")}
+
+
+def test_t5_a_warm_that_moves_no_reuse_boundary_is_skipped(serve):
+    """N5 G365: the next request reuses whole --reuse blocks of its LCP with the cached ids; a warm whose history ends
+    in the block the prompt already ended in gains nothing and only makes the next request wait (2.1 s per turn on
+    the 30B, queue n32e), so it is skipped and counted. A history that crosses a block boundary is warmed."""
+    for reply, align, want in (("ok", "512", {"run": 0.0, "skipped": 1.0}), ("word " * 300, "64", {"run": 1.0, "skipped": 0.0})):
+        url = serve(reply, 16384, "--reuse", align, "--warm", "--warm-delay-ms", "0")
+        before = warms(url)  # the fixture may hand back a server an earlier test used
+        assert post(url, dict(body("bare"), stream=False)).status_code == 200
+        time.sleep(0.5)  # the warm, or its skip, happens once the engine is idle
+        assert {r: v - before[r] for r, v in warms(url).items()} == want, (reply[:8], align)
 
 
 def test_t5_an_aborted_run_is_not_reused(serve):

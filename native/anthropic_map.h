@@ -374,7 +374,7 @@ class Parser {
         std::vector<Event> ev;
         if (in_call_) { tail_ += s; return ev; }
         pending_ += s;
-        const size_t at = hermes_ ? pending_.find(OPEN) : std::string::npos;
+        const size_t at = open_at(pending_);
         if (at != std::string::npos) {
             const size_t body = end_of_text(pending_, at);
             text(ev, pending_.substr(0, body));
@@ -385,9 +385,11 @@ class Parser {
             return ev;
         }
         size_t hold = 0;
-        if (hermes_)
-            for (size_t n = std::min(OPEN.size() - 1, pending_.size()); n > 0; --n)
-                if (pending_.compare(pending_.size() - n, n, OPEN, 0, n) == 0) { hold = n; break; }
+        for (const std::string* o : {&OPEN, &FN_OPEN}) {
+            if (!(o == &OPEN ? hermes_ : xml_)) continue;
+            for (size_t n = std::min(o->size() - 1, pending_.size()); n > hold; --n)
+                if (pending_.compare(pending_.size() - n, n, *o, 0, n) == 0) { hold = n; break; }
+        }
         const size_t cut = end_of_text(pending_, pending_.size() - hold);
         text(ev, pending_.substr(0, cut));
         pending_.erase(0, cut);
@@ -405,9 +407,10 @@ class Parser {
             // began a call it never wrote). A lone "<" is common text (code, comparisons, HTML), and <tool_call> is
             // one token in Qwen2.5 / Qwen3, so a real call never stops at its first character.
             const size_t k = pending_.find_first_not_of(WS);
-            if (hermes_ && k != std::string::npos && pending_.size() - k >= 2 &&
-                OPEN.compare(0, pending_.size() - k, pending_, k) == 0)
-                rejected_ = "unterminated";
+            for (const std::string* o : {&OPEN, &FN_OPEN})
+                if ((o == &OPEN ? hermes_ : xml_) && k != std::string::npos && pending_.size() - k >= 2 &&
+                    o->compare(0, pending_.size() - k, pending_, k) == 0)
+                    rejected_ = "unterminated";
             const bool blank = pending_.find_first_not_of(WS) == std::string::npos;
             if (!blank || open_) text(ev, pending_);  // no whitespace-only text block
             close(ev);
@@ -418,13 +421,17 @@ class Parser {
         while (rejected_.empty()) {
             pos = std::min(tail_.find_first_not_of(WS, pos), tail_.size());
             if (pos == tail_.size()) break;
-            if (tail_.compare(pos, OPEN.size(), OPEN) != 0) { rejected_ = "text_after_call"; break; }
+            // an XML call may come without its opening tag (N5 G364: Qwen3-Coder omits it often; its reference
+            // parser starts a call at <function=): the body then starts here, the structural close stays required
+            const bool bare = xml_ && tail_.compare(pos, FN_OPEN.size(), FN_OPEN) == 0;
+            if (!bare && tail_.compare(pos, OPEN.size(), OPEN) != 0) { rejected_ = "text_after_call"; break; }
             if (!calls_) { rejected_ = "tool_choice_none"; break; }
-            size_t end = xml_ ? xml_close_at(tail_, pos + OPEN.size()) : close_at(tail_, pos + OPEN.size());
-            if (xml_ && end == std::string::npos) end = tail_.find(CLOSE, pos + OPEN.size());  // closed but malformed
+            const size_t body = bare ? pos : pos + OPEN.size();
+            size_t end = xml_ ? xml_close_at(tail_, body) : close_at(tail_, body);
+            if (xml_ && end == std::string::npos) end = tail_.find(CLOSE, body);  // closed but malformed
             if (end == std::string::npos) { rejected_ = "unterminated"; break; }
             Event u{Event::ToolUse, 0, "", "", "", ""};
-            const std::string inner = tail_.substr(pos + OPEN.size(), end - pos - OPEN.size());
+            const std::string inner = tail_.substr(body, end - body);
             rejected_ = xml_ ? validate_xml(inner, &u) : validate(inner, &u);
             uses.push_back(std::move(u));
             pos = end + CLOSE.size();
@@ -452,7 +459,7 @@ class Parser {
     }
 
   private:
-    inline static const std::string OPEN = "<tool_call>", CLOSE = "</tool_call>";
+    inline static const std::string OPEN = "<tool_call>", CLOSE = "</tool_call>", FN_OPEN = "<function=";
     static constexpr const char* WS = " \t\r\n";
     std::vector<Tool> tools_;
     bool calls_, hermes_, xml_;  // hermes_: the family has <tool_call> calls (hermes or xml); xml_: their body is XML
@@ -487,6 +494,11 @@ class Parser {
             if (nx != std::string::npos && s.compare(nx, CLOSE.size(), CLOSE) == 0) return nx;
         }
         return std::string::npos;
+    }
+    // where the first call opens: <tool_call>, or in the XML family a <function= before it
+    size_t open_at(const std::string& s) const {
+        const size_t a = hermes_ ? s.find(OPEN) : std::string::npos;
+        return xml_ ? std::min(a, s.find(FN_OPEN)) : a;
     }
     static size_t end_of_text(const std::string& s, size_t n) {  // n, less the whitespace before it
         while (n > 0 && std::string(WS).find(s[n - 1]) != std::string::npos) --n;
