@@ -16,7 +16,7 @@ namespace carthage {
 // (_cpu_forward); both accumulate in fp32 and round to fp16 once.
 void Engine::moe_block(const LayerW& L, const __half* h, int S) {
     if (S >= moe_batch_min_) {
-        moe_block_batch(L, h, S);
+        moe_block_batch(L, &h, 1, S);
         return;
     }
     const int H = cfg_.hidden, E = cfg_.num_experts, k = cfg_.experts_per_tok, Ie = cfg_.moe_inter;
@@ -382,34 +382,64 @@ void Engine::ring_issue() {
     }
 }
 
-void Engine::moe_block_batch(const LayerW& L, const __half* h, int S) {
+// G366 d: n pieces (forward's group; one outside a group) share the layer's experts: each piece is routed and
+// bucketed into its own buffers (use_piece), then every expert is waited for and converted once and run for each piece
+// that routed rows to it. A piece's launches, inputs and order are those of its own pass.
+void Engine::use_piece(int p) {
+    const Piece& c = pc_[p];
+    x_ = c.x; h_ = c.h; y_ = c.y; moe_out_ = c.moe_out; brow_ = c.brow; bw_ = c.bw;
+    rows_dev_ = c.rows; ids_ = (int32_t*)rows_dev_; slot_ = rows_dev_ + max_rows_; pos_ = rows_dev_ + 2 * max_rows_;
+    emb_qw_dev_ = c.emb_qw; emb_sc_dev_ = c.emb_sc;
+    rows_contiguous_ = c.contiguous; long_rows_ = c.long_rows;
+}
+
+void Engine::moe_block_batch(const LayerW& L, const __half* const* hs, int n, int S) {
     hg1_flush();  // F1: a pending one-row job never crosses a batched layer (no-op when nothing is pending)
     const int H = cfg_.hidden, E = cfg_.num_experts, k = cfg_.experts_per_tok, Ie = cfg_.moe_inter, g = cfg_.moe_group;
-    if (!launch_moe_route(h, L.router, S, E, H, k, cfg_.norm_topk, cfg_.routed_scale, probs_, ridx_, rw_, st_))
-        throw std::runtime_error("moe_route: unsupported sizes");
-    CK(cudaMemcpyAsync(host_ridx_, ridx_, (size_t)S * k * 4, cudaMemcpyDeviceToHost, st_));
-    CK(cudaMemcpyAsync(host_rw_, rw_, (size_t)S * k * 4, cudaMemcpyDeviceToHost, st_));
-    auto t0 = std::chrono::steady_clock::now();
-    CK(cudaStreamSynchronize(st_));
-    moe_prof_[0] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    moe_prof_[3] += 1;
-    std::vector<int> start(E + 1, 0), fill(E, 0);
-    for (int i = 0; i < S * k; ++i) ++start[host_ridx_[i] + 1];
-    for (int e = 0; e < E; ++e) start[e + 1] += start[e];
-    for (int r = 0; r < S; ++r)  // rows ascending within each expert
-        for (int j = 0; j < k; ++j) {
-            const int e = host_ridx_[r * k + j], p = start[e] + fill[e]++;
-            host_brow_[p] = r;
-            host_bw_[p] = host_rw_[r * k + j];
-        }
-    CK(cudaMemcpyAsync(brow_, host_brow_, (size_t)S * k * 4, cudaMemcpyHostToDevice, st_));
-    CK(cudaMemcpyAsync(bw_, host_bw_, (size_t)S * k * 4, cudaMemcpyHostToDevice, st_));
-    CK(cudaMemsetAsync(moe_out_, 0, (size_t)S * H * 4, st_));
-    std::vector<int> used;
-    for (int e = 0; e < E; ++e) if (start[e + 1] > start[e]) used.push_back(e);
-    (void)used;
+    auto sel = [&](int p) {
+        if (!grp_n_) return;
+        use_piece(p);
+        S = pc_[p].S;
+    };
+    if ((int)pstart_.size() < n) pstart_.resize(n);
+    std::vector<int> fill;
+    for (int p = 0; p < n; ++p) {
+        sel(p);
+        if (!launch_moe_route(hs[p], L.router, S, E, H, k, cfg_.norm_topk, cfg_.routed_scale, probs_, ridx_, rw_, st_))
+            throw std::runtime_error("moe_route: unsupported sizes");
+        CK(cudaMemcpyAsync(host_ridx_, ridx_, (size_t)S * k * 4, cudaMemcpyDeviceToHost, st_));
+        CK(cudaMemcpyAsync(host_rw_, rw_, (size_t)S * k * 4, cudaMemcpyDeviceToHost, st_));
+        auto t0 = std::chrono::steady_clock::now();
+        // also ends the previous piece's bucket copies: the pinned host_brow_ / host_bw_ are rewritten below
+        CK(cudaStreamSynchronize(st_));
+        moe_prof_[0] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        moe_prof_[3] += 1;
+        std::vector<int>& start = pstart_[p];
+        start.assign(E + 1, 0);
+        fill.assign(E, 0);
+        for (int i = 0; i < S * k; ++i) ++start[host_ridx_[i] + 1];
+        for (int e = 0; e < E; ++e) start[e + 1] += start[e];
+        for (int r = 0; r < S; ++r)  // rows ascending within each expert
+            for (int j = 0; j < k; ++j) {
+                const int e = host_ridx_[r * k + j], q = start[e] + fill[e]++;
+                host_brow_[q] = r;
+                host_bw_[q] = host_rw_[r * k + j];
+            }
+        CK(cudaMemcpyAsync(brow_, host_brow_, (size_t)S * k * 4, cudaMemcpyHostToDevice, st_));
+        CK(cudaMemcpyAsync(bw_, host_bw_, (size_t)S * k * 4, cudaMemcpyHostToDevice, st_));
+        CK(cudaMemsetAsync(moe_out_, 0, (size_t)S * H * 4, st_));
+    }
+    auto routed = [&](int e) {  // some piece routed rows to expert e
+        for (int p = 0; p < n; ++p) if (pstart_[p][e + 1] > pstart_[p][e]) return true;
+        return false;
+    };
     auto run = [&](const uint8_t* slot, int e) {
-        run_expert(slot, brow_ + start[e], bw_ + start[e], start[e + 1] - start[e], h);
+        for (int p = 0; p < n; ++p) {
+            const std::vector<int>& start = pstart_[p];
+            if (start[e + 1] == start[e]) continue;
+            sel(p);
+            run_expert(slot, brow_ + start[e], bw_ + start[e], start[e + 1] - start[e], hs[p]);
+        }
     };
     cudaEvent_t pe[4] = {};
     if (moe_prof_on_) {
@@ -417,7 +447,7 @@ void Engine::moe_block_batch(const LayerW& L, const __half* h, int S) {
         CK(cudaEventRecord(pe[0], st_));
     }
     if (L.gpu_slot0 >= 0) {
-        for (int e : used) run(expert_buf_ + (size_t)(L.gpu_slot0 + e) * cfg_.slot_bytes, e);
+        for (int e = 0; e < E; ++e) if (routed(e)) run(expert_buf_ + (size_t)(L.gpu_slot0 + e) * cfg_.slot_bytes, e);
     } else {
         // consume this layer's jobs in order: every expert of the layer not resident in the NE1 cache was queued
         // (routing was unknown then); a resident block has the same bytes in the cache (no promotion during a pass:
@@ -427,7 +457,8 @@ void Engine::moe_block_batch(const LayerW& L, const __half* h, int S) {
         int conv = 0;
         for (int e = 0; e < E; ++e) {
             const int rb = ne1_ ? ne1_tab_h_[(size_t)li * E + e] : -1;
-            if (rb >= 0 && start[e + 1] == start[e]) continue;
+            const bool use = routed(e);
+            if (rb >= 0 && !use) continue;
             int b = -1;
             if (rb < 0) {
                 const size_t q = next_consume_++;
@@ -435,7 +466,7 @@ void Engine::moe_block_batch(const LayerW& L, const __half* h, int S) {
                     throw std::runtime_error("MoE stream out of order");
                 b = (int)(q % ring_n_);
             }
-            if (start[e + 1] > start[e]) {
+            if (use) {
                 if (b >= 0) CK(cudaStreamWaitEvent(st_, ring_ready_[b], 0));
                 const uint8_t* raw = b >= 0 ? ring_raw_ + (size_t)b * expert_raw_bytes_
                                             : ne1_cache_ + (size_t)rb * expert_raw_bytes_;
@@ -457,9 +488,15 @@ void Engine::moe_block_batch(const LayerW& L, const __half* h, int S) {
         }
     }
     if (moe_prof_on_) CK(cudaEventRecord(pe[1], st_));
-    launch_f32_to_f16(moe_out_, y_, (size_t)S * H, st_);
+    for (int p = 0; p < n; ++p) {
+        sel(p);
+        launch_f32_to_f16(moe_out_, y_, (size_t)S * H, st_);
+    }
     if (moe_prof_on_) CK(cudaEventRecord(pe[2], st_));
-    if (L.sh_gate.n) shared_expert(L, h, y_, S);
+    for (int p = 0; p < n && L.sh_gate.n; ++p) {
+        sel(p);
+        shared_expert(L, hs[p], y_, S);
+    }
     if (moe_prof_on_) {
         CK(cudaEventRecord(pe[3], st_));
         CK(cudaEventSynchronize(pe[3]));

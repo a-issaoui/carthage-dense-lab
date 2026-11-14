@@ -120,10 +120,10 @@ std::vector<float> prepare(Dense& d, const int32_t* p, int n, int* k_out, bool g
         carthage::trace::log_line("{\"engine\":\"dense\",\"event\":\"prepare\",\"prompt\":" + std::to_string(n) +
                                   ",\"reused\":" + std::to_string(k) + ",\"align\":" + std::to_string(d.align) + "}");
     d.valid = false;  // until this request finishes successfully
-    auto last = [&](const std::vector<int32_t>& ids, int chunk) {
+    auto last = [&](const std::vector<int32_t>& ids, int chunk, bool align = false) {
         std::vector<float> lg;
-        if (!greedy) lg = d.eng.prefill(0, ids, chunk);
-        else *tok = d.eng.prefill_greedy(0, ids, chunk);
+        if (!greedy) lg = d.eng.prefill(0, ids, chunk, align);
+        else *tok = d.eng.prefill_greedy(0, ids, chunk, align);
         d.prefill_reused = k;  // the prefill is done (every path ends in this piece)
         return lg;
     };
@@ -133,14 +133,8 @@ std::vector<float> prepare(Dense& d, const int32_t* p, int n, int* k_out, bool g
     }
     d.eng.rollback(0, k);  // engine.h: keep the first k positions
     if (d.eng.seq_len(0) != k) throw std::runtime_error("reuse: rollback did not leave k positions");
-    for (int s = k; s < n;) {  // pieces cut at absolute FRESH_CHUNK boundaries
-        const int e = std::min(n, (s / FRESH_CHUNK + 1) * FRESH_CHUNK);
-        const std::vector<int32_t> piece(p + s, p + e);
-        if (e == n) return last(piece, FRESH_CHUNK);
-        d.eng.prefill_kv(0, piece, FRESH_CHUNK);
-        s = e;
-    }
-    throw std::logic_error("prepare: no final piece");  // unreachable: reuse_k returns k < n
+    // pieces cut at absolute FRESH_CHUNK boundaries (reuse_k returns k < n); the engine groups them (G366 d)
+    return last(std::vector<int32_t>(p + k, p + n), FRESH_CHUNK, true);
 }
 
 // X5 H03: KV of ids into slot 0 as a fresh prefill of ids would leave it (no logits), reusing [0, k) under the same
@@ -158,11 +152,8 @@ int warm(Dense& d, const int32_t* p, int n) {
     } else {
         d.eng.reset(0);
     }
-    for (int s = k; s < n;) {  // pieces cut at absolute FRESH_CHUNK boundaries, as a fresh prefill of n rows
-        const int e = std::min(n, (s / FRESH_CHUNK + 1) * FRESH_CHUNK);
-        d.eng.prefill_kv(0, std::vector<int32_t>(p + s, p + e), FRESH_CHUNK);
-        s = e;
-    }
+    // pieces cut at absolute FRESH_CHUNK boundaries, as a fresh prefill of n rows
+    if (k < n) d.eng.prefill_kv(0, std::vector<int32_t>(p + k, p + n), FRESH_CHUNK, true);
     // prefill_kv only queues: finish here, so the warm is done when the call returns (idle time, not the next TTFT)
     const cudaError_t st = cudaDeviceSynchronize();
     if (st != cudaSuccess) throw std::runtime_error(std::string("warm: ") + cudaGetErrorString(st));

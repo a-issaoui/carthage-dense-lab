@@ -1,0 +1,3 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/engine_forward.cu:1097 — with `CARTHAGE_KV8=1`, corrupting only a key/value scale entry in `ks_`/`vs_` leaves `kv_fnv64` unchanged because `kv_digest()` hashes only `kc_`/`vc_`, so the “whole KV cache” gate can certify non-byte-identical state that later produces different logits -> hash every layer’s `ks_`/`vs_` allocation too and add a share-1-versus-2 KV8 digest test.

@@ -297,3 +297,37 @@ def test_large_passes_are_bound_by_the_gpus_work_not_the_stream():
         assert abs(t / m - 1) < 0.10, (rows, t, m)
     one = moe.prefill_pass(s, 512)
     assert moe.seconds(one) == pytest.approx(one["stream"] / (moe.rate("pcie_gbs") * 1e9), rel=0.01)  # still its stream
+
+
+def test_a_group_of_passes_streams_and_converts_the_experts_once():
+    """G366 d: the pieces of a group keep their own work; the stream and each expert's conversion are paid once."""
+    s = moe.shape(hdr())
+    a, b = moe.prefill_pass(s, 512), moe.prefill_pass(s, 99, pos=512)
+    g = moe.prefill_group(s, [(512, 0), (99, 512)])
+    assert g["stream"] == a["stream"] and g["pcie"] == a["pcie"] + b["pcie"] - b["stream"]
+    assert g["macs"] == a["macs"] + b["macs"]
+    again = min(E, 99 * K)  # the experts the smaller piece touches: converted by the other piece already
+    assert g["launches"] == a["launches"] + b["launches"] - L * 3 * again
+    assert moe.seconds(g) < moe.seconds(a) + moe.seconds(b)
+    one = moe.prefill_group(s, [(512, 0)])
+    assert {k: v for k, v in one.items() if k != "path"} == {k: v for k, v in a.items() if k != "path"}
+    for bad in ([], [(512, 0), (47, 512)]):
+        with pytest.raises(ValueError):
+            moe.prefill_group(s, bad)
+
+
+def test_each_further_piece_of_a_group_has_its_own_buffers():
+    """engine.h Piece: x, h, y, the expert sum, the buckets, the row metadata and the gathered embedding columns."""
+    h = hdr()
+    one, three = moe.allocations(h, 8192, share=1), moe.allocations(h, 8192, share=3)
+    R, e = 512, h["linears"]["embed"]
+    piece = 3 * R * H * 2 + R * H * 4 + 2 * R * K * 4 + 3 * R * 8 + R * (e["k"] // 4) * 4 + R * (e["k"] // e["group"]) * 2
+    assert sum(three["moe"]) - sum(one["moe"]) == 2 * piece
+    assert moe.allocations(h, 8192) == three  # the engine's default share
+    assert all(three[g] == one[g] for g in one if g != "moe")
+    for bad in (0, 65):  # the loader's bounds (CARTHAGE_MOE_SHARE must be 1..64)
+        with pytest.raises(ValueError):
+            moe.allocations(h, 8192, share=bad)
+    assert sum(moe.allocations(h, 8192, share=64)["moe"]) - sum(one["moe"]) == 63 * piece
+    neox = dict(h, config=dict(h["config"], model_type="gpt_neox"))  # the loader keeps a NeoX model at one piece
+    assert moe.allocations(neox, 8192) == moe.allocations(neox, 8192, share=1)
