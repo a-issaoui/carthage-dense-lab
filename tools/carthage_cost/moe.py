@@ -247,9 +247,10 @@ def allocations(h: dict, max_len: int, slots: int = 1, kv: str = "fp16", ne1_blo
                 if not n.endswith(".experts") and n not in host)
     experts = [gpu_layers * E * s["slot_bytes"]] if gpu_layers else []
     if ne1_blocks:
-        km = k * max(H, I)
+        sl = MOE_ROWS * k  # the slots of one <= MOE_ROWS-row pass (N5 G356 c)
+        km = sl * max(H, I)
         experts = [max(b, 256) for b in (ne1_blocks * s["raw"], s["all_layers"] * E * 4, km, km // 64 * 4, km // 64 * 4,
-                                         k * I * 4, k * I * 4, k * H * 4)]  # ne1_setup's al: at least 256 bytes each
+                                         sl * I * 4, sl * I * 4, sl * H * 4)]  # ne1_setup's al: at least 256 bytes each
     heads, kvh, hd = c["heads"], c["kv_heads"], c["head_dim"]
     kvn = slots * max_len * kvh * hd
     # KV8V: fp16 K, int8 V + one fp16 scale per KV8_GROUP values

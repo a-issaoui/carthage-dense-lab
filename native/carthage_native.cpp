@@ -262,6 +262,8 @@ static int tfscore(const std::string& model, int pre, int max_len) {
 
 // G n ids: reset slot 0, prefill, n greedy tokens. C n ids: the same without the reset, the prompt appended to the
 // context in pieces cut at its absolute multiples of chunk (the served reuse path). B n k: k slots stepped together.
+// V n ids: G's n tokens decoded plainly, then again after a reset through verify passes of 2, 3, 8, 16, ... rows
+// drafted with those tokens (N5 G356 c); it prints the second run, which must equal G's line: tokens and digests.
 static int session(const std::string& model, int n_slots, int max_len, int chunk) {
     if (chunk < 1) throw std::runtime_error("session: chunk >= 1");
     Engine eng(model, n_slots, max_len, 512, 0, expert_gpu_mb());
@@ -296,6 +298,30 @@ static int session(const std::string& model, int n_slots, int max_len, int chunk
                 tok.push_back(eng.decode_greedy(0, tok.back()));
                 if (gate_digest_on()) dig = eng.logits_digest(1, dig);  // G1 / NE1 test: every decoded row's logits
                 t.push_back(sec(t0, now()));
+            }
+        } else if (cmd == "V") {
+            const auto ids = ids_of(a);
+            if (ids.empty() || (int)ids.size() + n > max_len) throw std::runtime_error("session: bad prompt length");
+            eng.reset(0);
+            std::vector<int32_t> plain{argmax_host(eng.prefill(0, ids, chunk, false))};
+            for (int i = 1; i < n; ++i) plain.push_back(eng.decode_greedy(0, plain.back()));
+            eng.reset(0);
+            const auto t0 = now();
+            {
+                const std::vector<float> lg = eng.prefill(0, ids, chunk, false);
+                if (gate_digest_on()) dig = fnv1a64(lg.data(), lg.size() * 4, dig);
+                tok.push_back(argmax_host(lg));
+            }
+            t.push_back(sec(t0, now()));
+            const int sizes[] = {2, 3, 8, 16};
+            for (int i = 1, p = 0; i < n; ++p) {  // rows = the tokens i - 1 .. i + R - 2; row j's argmax is token i + j
+                const int R = std::min(sizes[p % 4], n - i);
+                const std::vector<int32_t> out =
+                    eng.verify_greedy(0, std::vector<int32_t>(plain.begin() + i - 1, plain.begin() + i - 1 + R));
+                if (gate_digest_on()) dig = eng.logits_digest(R, dig);  // R rows = R chained one-row digests
+                tok.insert(tok.end(), out.begin(), out.end());
+                t.insert(t.end(), R, sec(t0, now()));
+                i += R;
             }
         } else if (cmd == "B") {
             int k = 0;
@@ -752,8 +778,15 @@ static int vprof(const std::string& model, int K, int iters, bool distinct, int 
     Engine eng(model, 1, test_max_len(), 512, 0, expert_gpu_mb());
     std::vector<int32_t> ids(context);
     for (int i = 0; i < context; ++i) ids[i] = 1000 + i;
-    eng.prefill(0, ids);
+    int32_t warm = argmax_host(eng.prefill(0, ids));
     const int base = eng.seq_len(0);
+    // CARTHAGE_VPROF_WARM=n: n one-row greedy steps first (rolled back), so an adaptive expert cache holds this
+    // context's hot experts as it would in a served session (N5 G356 c)
+    if (const char* w = getenv("CARTHAGE_VPROF_WARM")) {
+        const int n = std::min(atoi(w), test_max_len() - base);
+        for (int i = 0; i < n; ++i) warm = eng.decode_greedy(0, warm);
+        eng.rollback(0, base);
+    }
     std::vector<int32_t> rows(K, 1234);  // distinct: different tokens per row, so MoE rows route to different experts
     if (distinct)
         for (int i = 0; i < K; ++i) rows[i] = 1234 + 997 * i;

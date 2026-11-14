@@ -85,6 +85,33 @@ def test_adaptive_cache_keeps_the_logits_and_matches_the_replay(cbin, tmp_path):
     assert run["counters"] == (sim["hits"], sim["picks"], sim["uploads"]) and sim["uploads"] >= 4
 
 
+def test_verify_passes_of_2_to_16_rows_equal_one_row_decode(cbin):
+    """N5 G356 c: a 2..16-row pass takes HG1 with its resident experts' rows on the GPU; every row's logits equal the
+    one-row decode's for any placement, and CARTHAGE_ROWS_HG1=0 keeps the all-CPU rows path."""
+    mb = block_mb(cbin)
+    vlines = ["V" + ln[1:] for ln in LINES]
+    ref = session(cbin, LINES, CARTHAGE_EXPERT_GPU_MB="0")
+    seen = []
+    for env in ({"CARTHAGE_EXPERT_GPU_MB": "0"},
+                {"CARTHAGE_NE1": "1", "CARTHAGE_EXPERT_GPU_MB": str(3.5 * mb), "CARTHAGE_NE1_ADAPT": "0"},
+                {"CARTHAGE_NE1": "1", "CARTHAGE_EXPERT_GPU_MB": str(3.5 * mb), "CARTHAGE_NE1_ADAPT": "0",
+                 "CARTHAGE_ROWS_HG1": "0"},
+                {"CARTHAGE_NE1": "1", "CARTHAGE_EXPERT_GPU_MB": str(2.5 * mb)},
+                {"CARTHAGE_NE1": "1", "CARTHAGE_EXPERT_GPU_MB": str(64 * mb)}):
+        got = session(cbin, vlines, **env)
+        assert got["tokens"] == ref["tokens"], env
+        assert got["digests"] == ref["digests"], env
+        m = re.search(r"NE1 rows: (\d+) of (\d+) routed expert rows", got["stderr"])
+        seen.append(tuple(int(x) for x in m.groups()) if m else None)
+    # 77 tokens after the prefill rows, all through 2..16-row passes, and the 8- and 5-row prompts (two prefills each;
+    # the 60-row one is batched): 2 experts per row in 2 MoE layers
+    rows = 2 * LAYERS * (sum(int(ln.split()[1]) - 1 for ln in LINES) + 2 * (8 + 5))
+    assert seen[0] is None and seen[2] is None  # no cache, and the knob off: the CPU rows path
+    assert seen[4] == (rows, rows), seen  # a full cache serves every routed expert row
+    for hits, picks in (seen[1], seen[3]):  # a partial one some; a layer with no resident expert routed is not counted
+        assert 0 < hits < picks <= rows, seen
+
+
 def test_adaptive_parameters_are_validated(cbin):
     for env in ({"CARTHAGE_NE1_MARGIN": "0"}, {"CARTHAGE_NE1_HALF_LIFE": "0"}, {"CARTHAGE_NE1_MARGIN": "x"}):
         p = subprocess.run([EXE, "session", cbin, "1", "256"], input="", capture_output=True, text=True, timeout=600,

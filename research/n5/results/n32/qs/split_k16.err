@@ -1,0 +1,21 @@
+POWER: tuned=m3-balanced EPP=performance (run: ./build/carthage-native vprof /models/carthage-archive/models/cbin/qwen3-coder-30b-a3b-w4g128.cbin 16 8 distinct 3000)
+carthage: DT1F schedule (G196 rule): short GB 4, at most 1 parts, one per 1 tiles; long from position 512, 3 parts
+carthage: GEMV PF W4 grid 16: depth 1 taken (blocks per SM: needed 2, plain 4, PF 3)
+carthage: GEMV W4 512 x 2048 (group 128): rule 6.82 us (timed)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV W4 2048 x 4096 (group 128): rule 27.44 us (timed)
+carthage: GEMV PF W4 grid 128: depth 1 declined (blocks per SM: needed 10, plain 4, PF 3)
+carthage: GEMV W4 4096 x 2048 (group 128): ks4_pf1 27.47 us (timed)
+carthage: GEMV PF W8 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 2)
+carthage: GEMV W8 151936 x 2048 (group 128): rule 1703.07 us (timed)
+carthage: GEMV W4 512 x 2048 (group 128), 5-7 rows: rule 14.02 us (timed)
+carthage: GEMV W4 2048 x 4096 (group 128), 5-7 rows: rule 42.82 us (timed)
+carthage: GEMV W4 4096 x 2048 (group 128), 5-7 rows: rule 39.35 us (timed)
+carthage: GEMV W8 151936 x 2048 (group 128), 5-7 rows: rule 1803.85 us (timed)
+NE1: 716 expert blocks (1711.7 MiB) resident over 6 layers
+carthage: GEMV PF W4 grid 24: depth 1 taken (blocks per SM: needed 2, plain 4, PF 3)
+HG1: this GPU reports a kernel run-time limit; the HG1 spin is bounded by one layer's CPU-expert time (CARTHAGE_HG1=0 turns it off)
+{"argmax": [198, 198, 198, 832, 78, 349, 198, 198, 198, 198, 220, 198, 220, 198, 198, 198]}
+MoE prefill: 6 batched passes on 2 expert streams
+NE1: 20495 routed experts served from the cache, 24576 picks, 762 uploads
+NE1 rows: 40391 of 79872 routed expert rows of 2..16-row passes served from the cache (5161 of 21203 distinct experts), 17 ms waiting for the GPU rows

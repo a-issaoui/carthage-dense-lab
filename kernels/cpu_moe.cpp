@@ -161,7 +161,8 @@ void cm_expert_accumulate(const float* h, int64_t H, const int64_t* rows, int64_
 }
 
 bool cm_experts_accumulate_rows(const float* h, int64_t H, int n, const W4Cpu* const* ex, const int64_t* rows,
-                                const float* wts, const int64_t* off, float* out) {
+                                const float* wts, const int64_t* off, float* out, const float* const* yg,
+                                void (*before_combine)(void*), void* arg) {
     auto fits = [](const W4Cpu& L, int64_t N, int64_t K) {  // cm_qlinear's shapes: nothing throws inside the region
         return L.N == N && L.K == K && K % 64 == 0 && L.group >= 64 && L.group <= 256 && L.group % 64 == 0 &&
                K % L.group == 0;
@@ -172,6 +173,9 @@ bool cm_experts_accumulate_rows(const float* h, int64_t H, int n, const W4Cpu* c
     for (int e = 0; e < n; ++e) {
         const int64_t m = off[e + 1] - off[e], I = ex[3 * e]->N;
         if (m < 0 || m > 64) return false;
+        if (yg)  // an expert is computed elsewhere for all of its rows or for none
+            for (int64_t i = off[e] + 1; i < off[e + 1]; ++i)
+                if (!yg[i] != !yg[off[e]]) return false;
         if (!fits(*ex[3 * e], I, H) || !fits(*ex[3 * e + 1], I, H) || !fits(*ex[3 * e + 2], H, I)) return false;
     }
     std::vector<float> y;
@@ -194,7 +198,7 @@ bool cm_experts_accumulate_rows(const float* h, int64_t H, int n, const W4Cpu* c
 #pragma omp for schedule(dynamic)
         for (int i = 0; i < n; ++i) {
             const int e = order[i];
-            if (off[e + 1] == off[e] || failed.load(std::memory_order_relaxed)) continue;
+            if (off[e + 1] == off[e] || (yg && yg[off[e]]) || failed.load(std::memory_order_relaxed)) continue;
             try {
                 cm_expert_y(h, H, rows + off[e], off[e + 1] - off[e], *ex[3 * e], *ex[3 * e + 1], *ex[3 * e + 2], s,
                             y.data() + (size_t)off[e] * H);
@@ -203,12 +207,14 @@ bool cm_experts_accumulate_rows(const float* h, int64_t H, int n, const W4Cpu* c
             }
         }
     }
+    if (before_combine) before_combine(arg);  // also after a failure: the caller's GPU work is then complete
     if (failed.load()) return false;
     for (int e = 0; e < n; ++e)  // the combine: experts in the given order, each expert's rows in its order
         for (int64_t i = off[e]; i < off[e + 1]; ++i) {
             float* o = out + rows[i] * H;
             const float w = wts[i];
-            for (int64_t k = 0; k < H; ++k) o[k] += w * y[(size_t)i * H + k];
+            const float* yi = yg && yg[i] ? yg[i] : y.data() + (size_t)i * H;
+            for (int64_t k = 0; k < H; ++k) o[k] += w * yi[k];
         }
     return true;
 }

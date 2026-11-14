@@ -417,8 +417,9 @@ class Engine {
     unsigned hg1_seq_ = 0;
     cudaEvent_t hg1_ev_ = nullptr;
     // NE1 (results/step5/PREREG_MOE6R.md, CARTHAGE_NE1=1): every MoE layer is a CPU layer (host copies of all
-    // experts); a VRAM cache of (layer, expert) blocks in the CPU layout serves one-row (HG1) decode through the
-    // exact NE1 kernels (kernels/carthage_ne1.cu) -> the output does not depend on the placement
+    // experts); a VRAM cache of (layer, expert) blocks in the CPU layout serves HG1 passes (one-row decode, and the
+    // 2..16-row verify pass: N5 G356 c) through the exact NE1 kernels (kernels/carthage_ne1.cu) -> the output does
+    // not depend on the placement. Only one-row passes drive the placement (ne1_plan), so it does not depend on drafts
     bool ne1_ = false;
     uint8_t* ne1_cache_ = nullptr;          // blocks of expert_raw_bytes_
     int* ne1_tab_ = nullptr;                // device [layers][E] -> block or -1
@@ -426,7 +427,10 @@ class Engine {
     std::vector<int> ne1_layer_n_;          // resident experts per layer
     int8_t* ne1_a_ = nullptr;
     float *ne1_xs_ = nullptr, *ne1_as_ = nullptr, *ne1_g_ = nullptr, *ne1_u_ = nullptr, *ne1_y_ = nullptr;
-    float* ne1_hy_ = nullptr;               // pinned [k][H]: the resident experts' y of the pending row
+    float* ne1_hy_ = nullptr;               // pinned [MOE_ROWS * k][H]: the resident experts' y of the pending rows
+    long long ne1_rows_hits_ = 0, ne1_rows_picks_ = 0;  // 2..16-row passes: routed expert rows from the cache / all
+    long long ne1_rows_bhits_ = 0, ne1_rows_blocks_ = 0;  // the same in distinct experts per layer call
+    double ne1_rows_wait_ms_ = 0;                       // the CPU's wait for the GPU rows after its own experts
     cudaEvent_t ne1_ev_ = nullptr;          // after the D2H of ne1_hy_
     bool ne1_pending_ = false;
     long long ne1_hits_ = 0;                // routed experts served from the cache (reported at release)              // the pending HG1 job has GPU experts (wait ne1_ev_ before its combine)
