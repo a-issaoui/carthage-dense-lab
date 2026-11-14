@@ -1,0 +1,3 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/engine_load.cu:491 — on a glibc 2.39 host whose CPU-selected `expf` implementation differs from the validated CPU variant, auto enables NE1 anyway; a rounding-edge activation can then produce placement-dependent logits/tokens -> require a startup host-vs-GPU `expf` conformance check before enabling NE1, falling back to CPU on mismatch.

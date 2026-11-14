@@ -117,6 +117,7 @@ int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
 int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen);
 int cdense_set_draft(void* e, const char* draft_path, int k, char* err, int errlen);
 int cdense_prefill_reused(void* e);
+int cdense_expert_fit(void* e, double cap_mib, long long* blocks, char* err, int errlen);
 // X5 Track L: the 7B GPU + CPU engine (native/capi_bpts.cpp)
 void* cbpts_create(const char* path, int max_len, double lo_cache_mb, char* err, int errlen);
 void* cbpts_create_slots(const char* path, int max_len, double lo_cache_mb, int slots, int stream_layers, char* err,
@@ -1775,6 +1776,7 @@ struct Startup {
     std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse;
     double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1, tau = -1;
     int slots = 1, max_len = 0, stream = -1, piece = -1, lookup_k = 0, lookup_ngram = 0, draft_k = 0, warm_ms = -1;
+    long long expert_blocks = -1;  // N5 G360: the MoE expert cache the load fitted under the cap (-1: not asked)
     void print(const char* decision, const std::string& why) const {
         auto num = [](double x) { return x < 0 ? std::string("null") : jnum(std::round(x * 10) / 10); };
         auto str = [](const std::string& s) { return s.empty() ? std::string("null") : jstr(s); };
@@ -1783,7 +1785,8 @@ struct Startup {
                      "\"lo_cache_mb\": %s, \"stream_layers\": %s, \"batch_piece\": %s, \"device_before_load_mib\": %s, "
                      "\"device_after_load_mib\": %s, \"engine_measured_mib\": %s, \"engine_predicted_mib\": %s, "
                      "\"margin_mib\": %s, \"reserve_mib\": %s, \"draft_tau\": %s, \"lookup\": %s, \"draft\": %s, "
-                     "\"draft_k\": %d, \"spec_policy\": %s, \"reuse\": %s, \"warm\": %s, \"warm_delay_ms\": %s}\n",
+                     "\"draft_k\": %d, \"spec_policy\": %s, \"reuse\": %s, \"warm\": %s, \"warm_delay_ms\": %s, "
+                     "\"expert_cache_blocks\": %s}\n",
                      decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
                      cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
                      stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
@@ -1792,7 +1795,8 @@ struct Startup {
                      tau < 0 ? "null" : jnum(tau).c_str(),
                      lookup_k ? ("[" + std::to_string(lookup_k) + ", " + std::to_string(lookup_ngram) + "]").c_str() : "null",
                      str(draft).c_str(), draft_k, str(spec).c_str(), str(reuse).c_str(), warm_ms < 0 ? "false" : "true",
-                     warm_ms < 0 ? "null" : std::to_string(warm_ms).c_str());
+                     warm_ms < 0 ? "null" : std::to_string(warm_ms).c_str(),
+                     expert_blocks < 0 ? "null" : std::to_string(expert_blocks).c_str());
     }
     [[noreturn]] void refuse(const std::string& why) const {
         print("refused", why);
@@ -2302,6 +2306,13 @@ int main(int argc, char** argv) {
                 fail(std::string("engine: --lookup: ") + err);
             if (draft_k && cdense_set_draft(n->e, draft_path.c_str(), draft_k, err, 1024) != 0)  // inside the load
                 fail(std::string("engine: the policy's draft: ") + err);  // thread: the post-load admission counts the draft
+            // N5 G360: a MoE model's expert cache takes what the cap leaves after every other allocation of the load (the
+            // draft included) and
+            // the reserve (0 blocks on a dense model); without an enforced cap, or under a plan (its prediction has no
+            // cache), it stays empty: every expert on the CPU
+            if (vram_cap > 0 && plan_path.empty() &&
+                cdense_expert_fit(n->e, vram_cap - vram_reserve, &su.expert_blocks, err, 1024) != 0)
+                su.refuse(std::string("engine: the expert cache: ") + err);
             n->max_len = cfg.max_len;
             srv->eng = std::move(n);
         }

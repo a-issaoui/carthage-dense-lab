@@ -50,13 +50,10 @@ KEY = "e2e1-dummy-loopback-key"  # not a secret: the loopback server's own dummy
 ALIAS = "claude-opus-5-5"  # Claude Code 2.1.322's default model name (design section 1)
 MODEL_ID = "qwen2.5-7b-bpts"
 MAX_LEN_7B = 10240  # fp16 KV, LO 0: 3,564 MiB predicted + 16 reserve <= the 3,600 cap (tools/vram_model_bpts.py)
-# the 30B MoE (N5 G355): fp16 KV at 8,192 and the hot-expert cache the VRAM model fits under the 3,600 cap
-# (tools/carthage_cost/moe.py --max-len 8192 --cap-mib 3540: 716 blocks = 1,712 MiB, 3,476 MiB + ~28 unmodelled + the
-# ~58 MiB the device holds before load + 16 reserve)
+# the 30B MoE (N5 G355): fp16 KV at 8,192; the server fits the expert cache under its cap at load (G360), no knob here
 TOKDIR_30B = Path("/models/carthage-archive/models/Qwen3-Coder-30B-A3B-Instruct")
 CBIN_30B = Path("/models/carthage-archive/models/cbin/qwen3-coder-30b-a3b-w4g128.cbin")
 MAX_LEN_30B = 8192
-EXPERT_GPU_MB_30B = "1712"
 MAX_TOKENS_CAP = 4096
 TASK_TIMEOUT_S = 600
 RUN_BUDGET_S = 3600
@@ -467,8 +464,8 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
     elif engine == "30b":  # whole 512-row chunks are reused: exact by construction (no MoE row class yet, G355 c)
         cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), *common, "--cbin", str(CBIN_30B), "--max-len",
                str(MAX_LEN_30B), "--reuse", "512", "--warm"]
-        # G359: the budget is a session-adaptive cache of expert blocks (NE1), not whole last layers
-        env.update(VRAM_KILL_MB="3600", CARTHAGE_EXPERT_GPU_MB=EXPERT_GPU_MB_30B, CARTHAGE_NE1="1")
+        # G359 / G360: the default placement is the session-adaptive expert cache, sized by the server under the cap
+        env.update(VRAM_KILL_MB="3600")
     else:
         cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), *common, "--cbin", str(CBIN), "--bpts", "--max-len",
                str(MAX_LEN_7B), "--lo-cache-mb", "0", "--reuse", "64", "--warm"]

@@ -94,12 +94,12 @@ MoE expert placement / CPU-expert scheduling
 | --- | --- | --- | --- |
 | `CARTHAGE_CF1` | `1` | one-row CPU experts in two OpenMP regions | `native/engine_moe.cu` |
 | `CARTHAGE_EMBED_HOST` | `untied && MoE` | keep an untied embedding table in host RAM | `native/engine_load.cu` |
-| `CARTHAGE_EXPERT_GPU_MB` | `0` | VRAM budget for whole GPU expert layers | `native/capi_dense.cpp`, `native/carthage_native.cpp` |
+| `CARTHAGE_EXPERT_GPU_MB` | `auto (C API, server); 0 (carthage-native)` | VRAM budget (MiB) for whole GPU expert layers, or for the NE1 cache with CARTHAGE_NE1=1; auto (G360): NE1 with a cache sized at load to what the server's VRAM cap leaves (cdense_expert_fit) | `native/capi_dense.cpp`, `native/carthage_native.cpp` |
 | `CARTHAGE_HG1` | `1` | overlap one-row CPU experts with the next GPU work | `native/engine_moe.cu` |
 | `CARTHAGE_MOE_BATCH_MIN` | `48` | rows from which the batched MoE prompt path is used | `native/engine_load.cu` |
 | `CARTHAGE_MOE_RING` | `32` | expert streaming ring size (prompt path) | `native/engine_load.cu` |
 | `CARTHAGE_MOE_STORE_OFFSETS` | `` | keep W4 offsets in the CPU expert layout even when symmetric | `native/engine_load.cu` |
-| `CARTHAGE_NE1` | `0` | per-expert GPU cache instead of whole GPU layers | `native/engine_load.cu` |
+| `CARTHAGE_NE1` | `1 with CARTHAGE_EXPERT_GPU_MB=auto on glibc 2.39, else 0` | per-expert GPU cache instead of whole GPU layers | `native/engine_load.cu` |
 | `CARTHAGE_NE1_ADAPT` | `1` | NE1 cache follows the session's routing (G359); 0 keeps the load-time placement | `native/engine_moe.cu` |
 | `CARTHAGE_NE1_HALF_LIFE` | `128` | adaptive NE1: decoded tokens between halvings of the pick counts | `native/engine_moe.cu` |
 | `CARTHAGE_NE1_MARGIN` | `3` | adaptive NE1: count lead a routed expert needs over the least used block to replace it | `native/engine_moe.cu` |

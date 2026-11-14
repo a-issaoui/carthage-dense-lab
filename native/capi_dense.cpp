@@ -42,7 +42,8 @@ int prefill_chunk() {
 // hard-coded 0, so a served MoE model kept every expert on the CPU whatever its measured config said.
 double expert_gpu_mb() {
     const char* e = std::getenv("CARTHAGE_EXPERT_GPU_MB");
-    const double v = e ? std::atof(e) : 0.0;
+    if (!e || !std::strcmp(e, "auto")) return -1.0;  // N5 G360: auto = the NE1 cache, sized by cdense_expert_fit
+    const double v = std::atof(e);
     return v > 0.0 ? v : 0.0;
 }
 double now_ms() {
@@ -202,6 +203,29 @@ void* cdense_create(const char* path, int max_len, char* err, int errlen) {
 }
 
 void cdense_destroy(void* e) { delete (Dense*)e; }
+
+// N5 G360: with CARTHAGE_EXPERT_GPU_MB unset or "auto", a MoE model's expert cache (NE1) is empty after create; this
+// sizes it to what cap_mib (the device's budget, the caller's reserve already taken off) leaves beyond the device
+// memory in use now. Once, before the first request; a no-op on a dense model, an explicit budget or a second call.
+// *blocks = the cache's expert blocks. 0, or -1 with err (the cache then stays empty: every expert on the CPU).
+// The device memory in use now (every process), MiB: what cdense_expert_fit measures the cap against. -1 on error.
+double cdense_device_used_mib(void* e) {
+    try {
+        return e ? (double)((Dense*)e)->eng.vram_bytes() / 1048576.0 : -1.0;
+    } catch (const std::exception&) {
+        return -1.0;
+    }
+}
+int cdense_expert_fit(void* e, double cap_mib, long long* blocks, char* err, int errlen) {
+    if (!e || !blocks) { set_err(err, errlen, "null argument"); return -1; }
+    try {
+        *blocks = ((Dense*)e)->eng.expert_fit(cap_mib);
+        return 0;
+    } catch (const std::exception& ex) {
+        set_err(err, errlen, ex.what());
+        return -1;
+    }
+}
 
 // T3: cumulative draft-model speculation counters since creation: out[0] passes, out[1] drafted, out[2] accepted
 int cdense_draft_counts(void* e, long long* out) {

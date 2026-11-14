@@ -833,6 +833,7 @@ def test_native_server_spec_policy_keeps_greedy_answers(tmp_path):
     assert su["lookup"] is None and su["draft"] is None and su["spec_policy"] is None, su
     # N5 G271 / G341: the default (reuse 64 + warm 200 ms); this binary has no 64-row validation record, so 512 (G337)
     assert su["reuse"] in ("align64", "align512") and su["warm"] is True and su["warm_delay_ms"] == 200, su
+    assert su["expert_cache_blocks"] in (0, None), su  # N5 G360: a dense model has no expert cache (None: no cap)
     got, su, _ = run(["--spec-policy", str(policy)])
     assert got == plain
     assert su["decision"] == "serving" and su["lookup"] == [-7, 0] and su["draft_k"] == 3, su
