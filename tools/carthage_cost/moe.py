@@ -13,8 +13,12 @@ The engine's constants are read from its source, so a changed constant changes t
 import argparse
 import json
 import re
+import struct
+import subprocess
 import sys
 from pathlib import Path
+
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -42,12 +46,16 @@ MAX_ROWS = 512  # capi_dense.cpp's default prefill chunk (CARTHAGE_DENSE_PREFILL
 
 # (value, label). dram / pcie / launch / sync / fixed are replaced by the calibration run's values (G354).
 RATES = {
-    "dram_gbs": (14.09, "measured: CPU expert bytes per second, DeepSeek-V2-Lite cpuexp (docs/ROADMAP.md)"),
+    # 962.6 MB of routed experts in 55.4 ms per token (results/n32/qa, CARTHAGE_MOE_PROF); DeepSeek-V2-Lite's cpuexp
+    # gave 14.09 (docs/ROADMAP.md): the rate depends on the expert's shape, one figure per model until it is modelled
+    "dram_gbs": (17.37, "measured: CPU expert bytes per second, Qwen3-Coder-30B decode (results/n32/qa)"),
     "vram_gbs": (188.1 * 0.85, "calc: 85% of the measured 188.1 GB/s read ceiling (the decode floor, FIXES D12)"),
-    "pcie_gbs": (6.4, "estimate: 15.4 GB per pass in 2.4 s"),
+    "pcie_gbs": (6.32, "measured: the expert stream of a 512-row pass, 15.4 GB over 2,436 ms (results/n32/qa)"),
     "launch_us": (6.0, "estimate: one eager host launch"),
     "sync_us": (20.0, "estimate: one blocking event / stream sync"),
-    "fixed_ms": (10.0, "estimate: the dense part of 48 layers + head per token"),
+    # the measured 6.4 ms of a decoded token outside its CPU experts, less this model's own launches and syncs there
+    # (288 x 6 us + 56 x 20 us = 2.8 ms, both estimates)
+    "fixed_ms": (3.6, "calc: the measured 6.4 ms outside the CPU experts (results/n32/qa) less the launch and sync terms"),
 }
 
 
@@ -61,6 +69,37 @@ def expert_raw_bytes(hidden: int, inter: int, group: int, symmetric: bool = True
     s_gu, s_d = inter * (hidden // group) * 2, hidden * (inter // group) * 2
     o = 0 if symmetric else 2 * s_gu + s_d
     return -(-(3 * wb + 2 * s_gu + s_d + o) // 256) * 256
+
+
+def symmetric_experts(path: str, h: dict) -> bool:
+    """engine_load.cu's rule (cm_offsets_symmetric): the CPU layout drops the offsets only when every routed expert's
+    offsets are exactly -8 * scale; read from the file as the loader does (stops at the first expert that is not)."""
+    c, mo = h["config"], h["config"]["moe"]
+    with open(path, "rb") as f:
+        f.seek(8)
+        base = 16 + struct.unpack("<Q", f.read(8))[0]
+    base += -base % 256
+    g, hid, inter = mo["group"], c["hidden"], mo["inter"]
+    for li, is_moe in enumerate(mo["layers"]):
+        if not is_moe:
+            continue
+        t = h["tensors"][f"layers.{li}.experts"]
+        ex = np.memmap(path, dtype=np.uint8, mode="r", offset=base + t["offset"], shape=tuple(t["shape"]))
+        for p3 in range(3):
+            n = (hid // g if p3 < 2 else inter // g) * (inter if p3 < 2 else hid)
+            sc = ex[:, mo["offs"][3 * p3 + 1]:][:, :2 * n].copy().view(np.float16).astype(np.float32)
+            of = ex[:, mo["offs"][3 * p3 + 2]:][:, :2 * n].copy().view(np.float16).astype(np.float32)
+            if not np.array_equal(of, -8.0 * sc):
+                return False
+    return True
+
+
+def usable_vram_mib() -> float:
+    """The device's usable memory (build/cudaprops' vram_bytes: what CUDA reports, below the card's nominal size)."""
+    r = subprocess.run([str(ROOT / "build" / "cudaprops")], capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise SystemExit(f"build/cudaprops: rc {r.returncode}: {r.stderr[-300:]} (or pass --cap-mib)")
+    return json.loads(r.stdout)["devices"][0]["vram_bytes"] / MIB
 
 
 def shape(h: dict, symmetric: bool = True) -> dict:
@@ -142,10 +181,11 @@ def seconds(b: dict, fixed: bool = False) -> float:
     """Time of a byte / count record under RATES (the CPU and the GPU parts are serial on these paths)."""
     ov = b.get("overlap", 0)  # VRAM bytes read while the CPU reads its DRAM bytes: the longer of the two counts
     t = max(b.get("dram", 0) / (rate("dram_gbs") * 1e9), ov / (rate("vram_gbs") * 1e9))
-    st = b.get("stream", 0)  # PCIe bytes copied while the GPU computes: again the longer of the two
-    t += max((b.get("vram", 0) - ov) / (rate("vram_gbs") * 1e9), st / (rate("pcie_gbs") * 1e9))
+    st = b.get("stream", 0)  # PCIe bytes copied while the host launches and the GPU computes: the longer of the two
+    work = (b.get("vram", 0) - ov) / (rate("vram_gbs") * 1e9) + b["launches"] * rate("launch_us") * 1e-6
+    t += max(work, st / (rate("pcie_gbs") * 1e9)) if st else work  # (the 30B's 512-row pass is its stream: 2.44 s)
     t += (b.get("pcie", 0) - st + b.get("d2h", 0) + b.get("h2d", 0)) / (rate("pcie_gbs") * 1e9)
-    t += b["launches"] * rate("launch_us") * 1e-6 + b["syncs"] * rate("sync_us") * 1e-6
+    t += b["syncs"] * rate("sync_us") * 1e-6
     return t + (rate("fixed_ms") * 1e-3 if fixed else 0.0)
 
 
@@ -231,19 +271,21 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="the MoE cost / VRAM model of a .cbin (N5 G354)")
     ap.add_argument("cbin")
     ap.add_argument("--max-len", type=int, default=8192)
-    ap.add_argument("--cap-mib", type=float, default=4096.0)
+    ap.add_argument("--cap-mib", type=float, help="usable VRAM (default: build/cudaprops' vram_bytes)")
     ap.add_argument("--kv", default="fp16", choices=["fp16", "kv8v"])
     ap.add_argument("--hit", type=float, default=0.0)
     ap.add_argument("--placement-layers", type=int,
                     help="layers holding a resident block under a CARTHAGE_NE1_PLACEMENT file (default: the engine's "
                          "own placement, whole layers from the last one down)")
     ap.add_argument("--dt1-parts", type=int, default=8, help="the load log's largest DT1 part count (default: a bound)")
-    ap.add_argument("--store-offsets", action="store_true", help="asymmetric experts: the offsets are kept")
+    ap.add_argument("--store-offsets", action="store_true",
+                    help="CARTHAGE_MOE_STORE_OFFSETS: the offsets are kept even when the experts are symmetric")
     a = ap.parse_args()
     h = header(a.cbin)
-    sym = not a.store_offsets
+    sym = not a.store_offsets and symmetric_experts(a.cbin, h)
+    cap = usable_vram_mib() if a.cap_mib is None else a.cap_mib
     s = shape(h, sym)
-    blocks = ne1_fit(h, a.max_len, a.cap_mib, kv=a.kv, dt1_parts=a.dt1_parts, symmetric=sym)
+    blocks = ne1_fit(h, a.max_len, cap, kv=a.kv, dt1_parts=a.dt1_parts, symmetric=sym)
     n1 = min(s["layers"], -(-blocks // s["E"])) if a.placement_layers is None else a.placement_layers
     if n1 > min(s["layers"], blocks):
         raise ValueError("--placement-layers: at most one layer per fitted block")
@@ -252,9 +294,10 @@ def main() -> None:
     out = {
         "labels": {"shape": "measured (the header)", "rates": "each with its own label",
                    "vram_mib": "calc (the loader's allocations, 2 MiB chunks)", "ne1_blocks_fit": "calc",
+                   "cap_mib": "measured (build/cudaprops) unless --cap-mib",
                    "ne1_share_of_experts": "calc", "decode": "calc (bytes, launches, syncs); tok_s: estimate (rates)",
                    "prefill_512": "calc (bytes, launches, syncs); seconds, rows_s: estimate (rates)"},
-        "shape": s, "rates": {k: list(v) for k, v in RATES.items()},
+        "shape": dict(s, symmetric=sym), "cap_mib": cap, "rates": {k: list(v) for k, v in RATES.items()},
         "vram_mib": vram_mib(allocations(h, a.max_len, kv=a.kv, ne1_blocks=blocks, dt1_parts=a.dt1_parts, symmetric=sym)), "ne1_blocks_fit": blocks,
         "ne1_share_of_experts": blocks / (s["layers"] * s["E"]),
         "decode": dict(d, tok_s=1 / seconds(d, fixed=True)),
