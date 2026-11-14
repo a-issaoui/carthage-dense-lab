@@ -8,8 +8,10 @@
 #include <omp.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <new>
 #include <stdexcept>
 #include <vector>
 
@@ -40,35 +42,52 @@ void cm_quantize(const float* xp, int64_t M, int64_t K, int8_t* ap, float* sp) {
         }
 }
 
+// The 32-bit lane sums of four int16 accumulators as fp32 (exact: below 2^24), lane i = p[i].
+static inline __m128 hsum4_ps(const __m256i* p, __m256i ones16) {
+    const __m256i h01 = _mm256_hadd_epi32(_mm256_madd_epi16(p[0], ones16), _mm256_madd_epi16(p[1], ones16));
+    const __m256i h23 = _mm256_hadd_epi32(_mm256_madd_epi16(p[2], ones16), _mm256_madd_epi16(p[3], ones16));
+    const __m256i h = _mm256_hadd_epi32(h01, h23);  // per 128-bit half: the half sums of p[0..3]
+    return _mm_cvtepi32_ps(_mm_add_epi32(_mm256_castsi256_si128(h), _mm256_extracti128_si256(h, 1)));
+}
+
 void cm_qlinear(const int8_t* ap, const float* xsp, int64_t M, const W4Cpu& L, const float* bias_p, float* yp) {
     const int64_t K = L.K, N = L.N, group = L.group, G = K / group;
     if (M < 1 || M > 64 || K % 64 || group % 64 || group > 256) throw std::runtime_error("cm_qlinear: bad shape");
     const uint8_t* wp = L.w;
     const uint16_t *sp = L.s, *op = L.o;
     const int64_t C = K / 64, cpg = group / 64;
-    std::vector<float> asum(M * C);  // per-row, per-64-chunk activation sums (the offset term)
+    // Per-row, per-64-chunk activation sums (the offset term) and scales, chunk-major and padded to whole tiles of 4
+    // rows: the fp32 tail runs 4 rows per instruction (N5 G385: as scalars it was 69% of a 16-row call). A padding
+    // lane computes on zeros and is never stored.
+    const int64_t M4 = (M + 3) & ~(int64_t)3;
+    std::vector<float> asum(C * M4, 0.f), xst(C * M4, 0.f);
     for (int64_t m = 0; m < M; ++m)
         for (int64_t c = 0; c < C; ++c) {
             int s = 0;
             for (int64_t k = c * 64; k < (c + 1) * 64; ++k) s += ap[m * K + k];
-            asum[m * C + c] = (float)s;
+            asum[c * M4 + m] = (float)s;
+            xst[c * M4 + m] = xsp[m * C + c];
         }
     const __m256i ones16 = _mm256_set1_epi16(1);
     const __m256i lo_mask = _mm256_set1_epi8(0x0F);
     const int64_t half_k = K / 2;
-    // Two output columns per iteration (each activation load serves both), rows in register tiles of 4.
-#pragma omp parallel for num_threads(cm_threads()) schedule(static)
+    // Two output columns per iteration (each activation load serves both), rows in register tiles of 4. The tile is
+    // the inner loop, so a block of weights is unpacked once for all rows (N5 G385: with the tile outermost, 16 rows
+    // measured +9%).
+// serial when called from a region (cm_experts_accumulate_rows: one expert per thread)
+#pragma omp parallel for num_threads(cm_threads()) schedule(static) if(!omp_in_parallel())
     for (int64_t n0 = 0; n0 < N; n0 += 2) {
         const int64_t ncols = (n0 + 1 < N) ? 2 : 1;
         float acc[2][64];
         for (int64_t c = 0; c < 2; ++c)
-            for (int64_t m = 0; m < M; ++m) acc[c][m] = 0.f;
+            for (int64_t m = 0; m < M4; ++m) acc[c][m] = 0.f;
         const uint8_t* w0 = wp + n0 * half_k;
         const uint8_t* w1 = w0 + (ncols == 2 ? half_k : 0);
         for (int64_t g = 0; g < G; ++g) {
             const float s0 = _cvtsh_ss(sp[n0 * G + g]), o0 = op ? _cvtsh_ss(op[n0 * G + g]) : -8.f * s0;
             const float s1 = ncols == 2 ? _cvtsh_ss(sp[(n0 + 1) * G + g]) : 0.f;
             const float o1 = ncols == 2 ? (op ? _cvtsh_ss(op[(n0 + 1) * G + g]) : -8.f * s1) : 0.f;
+            const __m128 s0v = _mm_set1_ps(s0), o0v = _mm_set1_ps(o0), s1v = _mm_set1_ps(s1), o1v = _mm_set1_ps(o1);
             for (int64_t cc = 0; cc < cpg; ++cc) {  // 64-wide chunks (2 blocks of 32) within the group
                 const int64_t ch = g * cpg + cc;
                 for (int64_t m0 = 0; m0 < M; m0 += 4) {
@@ -88,11 +107,12 @@ void cm_qlinear(const int8_t* ap, const float* xsp, int64_t M, const W4Cpu& L, c
                         ROW(0) ROW(1) ROW(2) ROW(3)
 #undef ROW
                     }
-                    for (int64_t i = 0; i < mt; ++i) {
-                        const float as = asum[(m0 + i) * C + ch], xsc = xsp[(m0 + i) * C + ch];
-                        acc[0][m0 + i] += xsc * (s0 * (float)hsum_epi32(_mm256_madd_epi16(p0[i], ones16)) + o0 * as);
-                        acc[1][m0 + i] += xsc * (s1 * (float)hsum_epi32(_mm256_madd_epi16(p1[i], ones16)) + o1 * as);
-                    }
+                    // per row: acc += xs * (s * (float)dot + o * asum), the same fp32 operations in the same order
+                    const __m128 as = _mm_loadu_ps(&asum[ch * M4 + m0]), xsc = _mm_loadu_ps(&xst[ch * M4 + m0]);
+                    const __m128 t0 = _mm_add_ps(_mm_mul_ps(s0v, hsum4_ps(p0, ones16)), _mm_mul_ps(o0v, as));
+                    const __m128 t1 = _mm_add_ps(_mm_mul_ps(s1v, hsum4_ps(p1, ones16)), _mm_mul_ps(o1v, as));
+                    _mm_storeu_ps(acc[0] + m0, _mm_add_ps(_mm_loadu_ps(acc[0] + m0), _mm_mul_ps(xsc, t0)));
+                    _mm_storeu_ps(acc[1] + m0, _mm_add_ps(_mm_loadu_ps(acc[1] + m0), _mm_mul_ps(xsc, t1)));
                 }
             }
         }
@@ -102,29 +122,95 @@ void cm_qlinear(const int8_t* ap, const float* xsp, int64_t M, const W4Cpu& L, c
     }
 }
 
+namespace {
+struct ExpertScratch {  // one thread's buffers for cm_expert_y
+    std::vector<float> x, g, u, xs, xs2;
+    std::vector<int8_t> a, a2;
+};
+}  // namespace
+
+// One expert's y [m, H] on rows rows[0..m) of h, m <= 64: quantise, gate, up, SiLU(gate) * up, quantise, down
+static void cm_expert_y(const float* h, int64_t H, const int64_t* rows, int64_t m, const W4Cpu& gate, const W4Cpu& up,
+                        const W4Cpu& down, ExpertScratch& s, float* y) {
+    const int64_t I = gate.N;
+    s.x.resize(m * H); s.g.resize(m * I); s.u.resize(m * I);
+    s.a.resize(m * H); s.xs.resize(m * (H / 64)); s.a2.resize(m * I); s.xs2.resize(m * (I / 64));
+    for (int64_t i = 0; i < m; ++i) std::copy(h + rows[i] * H, h + (rows[i] + 1) * H, s.x.begin() + i * H);
+    cm_quantize(s.x.data(), m, H, s.a.data(), s.xs.data());
+    cm_qlinear(s.a.data(), s.xs.data(), m, gate, nullptr, s.g.data());
+    cm_qlinear(s.a.data(), s.xs.data(), m, up, nullptr, s.u.data());
+    for (int64_t j = 0; j < m * I; ++j) s.g[j] = s.g[j] / (1.f + std::exp(-s.g[j])) * s.u[j];  // SiLU(gate) * up
+    cm_quantize(s.g.data(), m, I, s.a2.data(), s.xs2.data());
+    cm_qlinear(s.a2.data(), s.xs2.data(), m, down, nullptr, y);
+}
+
 void cm_expert_accumulate(const float* h, int64_t H, const int64_t* rows, int64_t n_rows, const float* wts,
                           const W4Cpu& gate, const W4Cpu& up, const W4Cpu& down, float* out) {
-    const int64_t I = gate.N;
-    std::vector<float> x, g, u, y;
-    std::vector<int8_t> a, a2;
-    std::vector<float> xs, xs2;
+    ExpertScratch s;
+    std::vector<float> y;
     for (int64_t r0 = 0; r0 < n_rows; r0 += 64) {
         const int64_t m = std::min<int64_t>(64, n_rows - r0);
-        x.resize(m * H); g.resize(m * I); u.resize(m * I); y.resize(m * H);
-        a.resize(m * H); xs.resize(m * (H / 64)); a2.resize(m * I); xs2.resize(m * (I / 64));
-        for (int64_t i = 0; i < m; ++i) std::copy(h + rows[r0 + i] * H, h + (rows[r0 + i] + 1) * H, x.begin() + i * H);
-        cm_quantize(x.data(), m, H, a.data(), xs.data());
-        cm_qlinear(a.data(), xs.data(), m, gate, nullptr, g.data());
-        cm_qlinear(a.data(), xs.data(), m, up, nullptr, u.data());
-        for (int64_t j = 0; j < m * I; ++j) g[j] = g[j] / (1.f + std::exp(-g[j])) * u[j];  // SiLU(gate) * up
-        cm_quantize(g.data(), m, I, a2.data(), xs2.data());
-        cm_qlinear(a2.data(), xs2.data(), m, down, nullptr, y.data());
+        y.resize(m * H);
+        cm_expert_y(h, H, rows + r0, m, gate, up, down, s, y.data());
         for (int64_t i = 0; i < m; ++i) {
             float* o = out + rows[r0 + i] * H;
             const float w = wts[r0 + i];
             for (int64_t k = 0; k < H; ++k) o[k] += w * y[i * H + k];
         }
     }
+}
+
+bool cm_experts_accumulate_rows(const float* h, int64_t H, int n, const W4Cpu* const* ex, const int64_t* rows,
+                                const float* wts, const int64_t* off, float* out) {
+    auto fits = [](const W4Cpu& L, int64_t N, int64_t K) {  // cm_qlinear's shapes: nothing throws inside the region
+        return L.N == N && L.K == K && K % 64 == 0 && L.group >= 64 && L.group <= 256 && L.group % 64 == 0 &&
+               K % L.group == 0;
+    };
+    if (n < 0) return false;
+    if (n == 0) return true;
+    if (off[0] != 0) return false;
+    for (int e = 0; e < n; ++e) {
+        const int64_t m = off[e + 1] - off[e], I = ex[3 * e]->N;
+        if (m < 0 || m > 64) return false;
+        if (!fits(*ex[3 * e], I, H) || !fits(*ex[3 * e + 1], I, H) || !fits(*ex[3 * e + 2], H, I)) return false;
+    }
+    std::vector<float> y;
+    std::vector<int> order;
+    try {
+        y.resize((size_t)off[n] * H);
+        order.resize(n);
+    } catch (const std::bad_alloc&) {
+        return false;  // the caller's per-expert loop needs one expert's rows at a time
+    }
+    // Experts with the most rows first, so the long ones do not end the region alone (the compute order is free:
+    // each expert writes its own y; the combine below fixes the order of the adds)
+    for (int e = 0; e < n; ++e) order[e] = e;
+    std::stable_sort(order.begin(), order.end(),
+                     [&](int a, int b) { return off[a + 1] - off[a] > off[b + 1] - off[b]; });
+    std::atomic<bool> failed{false};  // an exception (bad_alloc) must not leave a worker: out is untouched until the combine
+#pragma omp parallel num_threads(cm_threads())
+    {
+        ExpertScratch s;
+#pragma omp for schedule(dynamic)
+        for (int i = 0; i < n; ++i) {
+            const int e = order[i];
+            if (off[e + 1] == off[e] || failed.load(std::memory_order_relaxed)) continue;
+            try {
+                cm_expert_y(h, H, rows + off[e], off[e + 1] - off[e], *ex[3 * e], *ex[3 * e + 1], *ex[3 * e + 2], s,
+                            y.data() + (size_t)off[e] * H);
+            } catch (...) {
+                failed.store(true, std::memory_order_relaxed);
+            }
+        }
+    }
+    if (failed.load()) return false;
+    for (int e = 0; e < n; ++e)  // the combine: experts in the given order, each expert's rows in its order
+        for (int64_t i = off[e]; i < off[e + 1]; ++i) {
+            float* o = out + rows[i] * H;
+            const float w = wts[i];
+            for (int64_t k = 0; k < H; ++k) o[k] += w * y[(size_t)i * H + k];
+        }
+    return true;
 }
 
 // cm_qlinear's per-column-pair body for M = 1 (mt = 1: ROW(0) only), the store included ('+ 0.f' without a bias)

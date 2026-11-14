@@ -177,6 +177,26 @@ void Engine::cpu_experts(const LayerW& L, int M) {
                    : cm_experts_accumulate_row(hf.data(), H, (int)uni.size(), ex.data(), wts.data(), host_out);
     }
     ne1_pending_ = false;
+    // Rows (N5 G385): 2..47 rows -> the experts in one OpenMP region, one expert per thread, combined in ascending
+    // expert order: bit-identical to the per-expert loop below (CARTHAGE_ROWS=0 keeps the loop)
+    static const bool rows_par = [] { const char* e = std::getenv("CARTHAGE_ROWS"); return !(e && !strcmp(e, "0")); }();
+    if (rows_par && M > 1) {
+        std::vector<const W4Cpu*>& ex = cx_ex_;
+        std::vector<int64_t>& rows = cx_rows_;
+        std::vector<int64_t>& off = cx_off_;
+        std::vector<float>& wts = cx_wts_;
+        ex.clear(); rows.clear(); wts.clear(); off.assign(1, 0);
+        for (int e : uni) {
+            for (int r = 0; r < M; ++r)
+                for (int j = 0; j < k; ++j)
+                    if (host_ridx_[r * k + j] == e) { rows.push_back(r); wts.push_back(host_rw_[r * k + j]); break; }
+            const auto& P = L.cpu_experts[e];
+            ex.insert(ex.end(), {&P[0], &P[1], &P[2]});
+            off.push_back((int64_t)rows.size());
+        }
+        done = cm_experts_accumulate_rows(hf.data(), H, (int)uni.size(), ex.data(), rows.data(), wts.data(), off.data(),
+                                          host_out);
+    }
     if (!done)
     for (int e : uni) {  // ascending experts, rows ascending (runtime/moe.py _cpu_forward)
         std::vector<int64_t>& rows = cx_rows_;

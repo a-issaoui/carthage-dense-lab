@@ -1,0 +1,14 @@
+POWER: tuned=m3-balanced EPP=performance (run: perf record -q -o <scratch>/perf2.data ./build/carthage-native cpuexp /models/carthage-archive/models/cbin/qwen3-coder-3)
+Couldn't record kernel reference relocation symbol
+Symbol resolution may be skewed if relocation was used (e.g. kexec).
+Check /proc/kallsyms permission or run as root.
+carthage: DT1F schedule (G196 rule): short GB 4, at most 1 parts, one per 1 tiles; long from position 512, 3 parts
+carthage: GEMV W4 512 x 2048 (group 128): rule 6.81 us (cached)
+carthage: GEMV W4 2048 x 4096 (group 128): rule 27.25 us (cached)
+carthage: GEMV W4 4096 x 2048 (group 128): rule 27.87 us (cached)
+carthage: GEMV W8 151936 x 2048 (group 128): rule 1704.22 us (cached)
+carthage: GEMV W4 512 x 2048 (group 128), 5-7 rows: rule 13.91 us (cached)
+carthage: GEMV W4 2048 x 4096 (group 128), 5-7 rows: rule 42.67 us (cached)
+carthage: GEMV W4 4096 x 2048 (group 128), 5-7 rows: rule 39.35 us (cached)
+carthage: GEMV W8 151936 x 2048 (group 128), 5-7 rows: rule 1799.29 us (cached)
+{"window_epoch_ms": [1794685987808.8, 1794686014117.6]}

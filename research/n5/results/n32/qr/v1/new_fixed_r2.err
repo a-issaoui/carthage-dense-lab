@@ -1,0 +1,11 @@
+POWER: tuned=m3-balanced EPP=performance (run: ./build/carthage-native cpuexp /models/carthage-archive/models/cbin/qwen3-coder-30b-a3b-w4g128.cbin fixed 10)
+carthage: DT1F schedule (G196 rule): short GB 4, at most 1 parts, one per 1 tiles; long from position 512, 3 parts
+carthage: GEMV W4 512 x 2048 (group 128): rule 6.88 us (cached)
+carthage: GEMV W4 2048 x 4096 (group 128): rule 27.25 us (cached)
+carthage: GEMV W4 4096 x 2048 (group 128): rule 27.96 us (cached)
+carthage: GEMV W8 151936 x 2048 (group 128): rule 1703.71 us (cached)
+carthage: GEMV W4 512 x 2048 (group 128), 5-7 rows: rule 14.00 us (cached)
+carthage: GEMV W4 2048 x 4096 (group 128), 5-7 rows: rule 42.80 us (cached)
+carthage: GEMV W4 4096 x 2048 (group 128), 5-7 rows: rule 39.36 us (cached)
+carthage: GEMV W8 151936 x 2048 (group 128), 5-7 rows: rule 1797.22 us (cached)
+{"window_epoch_ms": [1794685282209.8, 1794685282915.1]}
