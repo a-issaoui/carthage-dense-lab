@@ -1,0 +1,6 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/results/claude_backend/e2e1/e2e1.py:850 — a filtered 13-task run omitting legacy tasks still satisfies `len(plan) > 12`, producing a “continuity” score over fewer than 12 tasks with an incomparable denominator -> require every `suite.CONTINUITY` name to be present before reporting continuity, and test a 13-task filtered run.
+
+2. [SEVERITY: P1] research/n5/results/claude_backend/e2e1/e2e2_tasks.py:1955 — a reasonable implementation validating the documented date/time fields marks `"d t DEBUG"` malformed, but the hidden test requires it to count as valid despite no documented placeholder grammar, falsely failing a conforming solution -> replace `d t` fixtures with valid timestamps or explicitly state that the first two fields are arbitrary and unvalidated.
+rc 0
