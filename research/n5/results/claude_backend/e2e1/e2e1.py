@@ -625,6 +625,8 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
                str(MAX_LEN_30B), "--reuse", "512", "--warm", *os.environ.get("E2E1_SERVER_ARGS", "").split()]
         # G359 / G360: the default placement is the session-adaptive expert cache, sized by the server under the cap
         env.update(VRAM_KILL_MB="3600")
+        if os.environ.get("E2E1_LOOKUP_TRACE"):  # N5 G387: each lookup request's ids and timed steps, in the work dir
+            env["CARTHAGE_LOOKUP_TRACE"] = str(work / "lookup_trace.jsonl")
     elif engine == "llama30b":  # greedy (temperature 0 unless a request sets one); no carthage_* metrics: those fields stay empty
         cmd = ["setpriv", "--pdeathsig", "TERM", str(LLAMA_SERVER), "-m", str(GGUF_30B), "--host", "127.0.0.1", "--port",
                str(port), "--api-key-file", str(keyfile), "-a", ALIAS, "-c", str(MAX_LEN_30B), "-np", "1", "--metrics",

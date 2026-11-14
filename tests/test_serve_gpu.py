@@ -752,9 +752,9 @@ def test_native_server_draft_graphs_stay_within_the_cap():
     assert "a draft graph would take the device past the" in log, log
 
 
-def test_native_server_lookup_keeps_greedy_answers():
+def test_native_server_lookup_keeps_greedy_answers(tmp_path):
     """X5: carthage-server --lookup -16 --lookup-ngram 0 (P1, exact prompt-lookup drafts) answers a copy-heavy greedy
-    request exactly as without lookup."""
+    request exactly as without lookup. N5 G387: CARTHAGE_LOOKUP_TRACE writes each lookup request's ids and steps."""
     binary = ROOT / "build/carthage-server"
     model, cbin = ROOT / "models/hf/Qwen2.5-1.5B-Instruct", ROOT / "models/cbin/qwen2.5-1.5b-m0.cbin"
     code = (ROOT / "research/x5/agent_bench.py").read_text()[:1500]
@@ -764,7 +764,8 @@ def test_native_server_lookup_keeps_greedy_answers():
         port = free_port()
         p = subprocess.Popen([*PDEATH, str(binary), "--model-dir", str(model), "--cbin", str(cbin), "--max-len", "2048",
                               "--insecure-local", "--port", str(port), "--model-id", "q", "--rate-per-minute", "0",
-                              *flags], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                              *flags], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                             env={**os.environ, "CARTHAGE_LOOKUP_TRACE": str(tmp_path / f"trace{len(passes)}.jsonl")})
         try:
             url = f"http://127.0.0.1:{port}"
             for _ in range(240):
@@ -790,6 +791,20 @@ def test_native_server_lookup_keeps_greedy_answers():
     # N5 G374: /metrics carries the verify passes by drafted and accepted tokens (none without lookup)
     look, plain = passes
     assert plain == {} and look and all(1 <= d <= 15 and 0 <= a <= d and n > 0 for (d, a), n in look.items())
+    # N5 G387: the trace of the lookup server holds the request's token stream and every step: a pass of d drafts is
+    # [d + 1, accepted, match length, ms], a plain step [1, 0, 0, ms]; the steps account for every token after the first
+    assert not (tmp_path / "trace1.jsonl").exists()
+    (req,) = [json.loads(ln) for ln in (tmp_path / "trace0.jsonl").read_text().splitlines()]
+    ev = req["events"]
+    assert len(req["prompt"]) > 300 and 0 <= sum(a + 1 for _, a, _, _ in ev) - (len(req["out"]) - 1) <= 15
+    assert len(req["out"]) > 1  # one event per step: only the last pass may verify tokens the request did not emit
+    assert all(ms > 0 and (rows == 1 and (a, m) == (0, 0) or 2 <= rows <= 16 and a < rows and 2 <= m <= 16)
+               for rows, a, m, ms in ev)
+    got: dict = {}
+    for rows, a, _, _ in ev:
+        if rows > 1:
+            got[(rows - 1, a)] = got.get((rows - 1, a), 0) + 1
+    assert got == look
 
 
 def test_native_server_spec_policy_keeps_greedy_answers(tmp_path):

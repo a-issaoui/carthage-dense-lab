@@ -8,14 +8,17 @@
 #include "trace.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <exception>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 int gemv_max_rows();  // kernels/carthage_qlinear.cu GEMV_MAXM (global, like the kernel)
@@ -70,6 +73,9 @@ struct Dense {
     int lookup_ngram = 3;          // S6: n-gram matched against the context
     long long l_passes = 0, l_proposed = 0, l_accepted = 0;  // S6: lookup verify passes / drafted / accepted tokens
     long long l_hist[15][16] = {};  // N5 G374: the same passes by [drafted - 1][accepted]
+    // N5 G387: CARTHAGE_LOOKUP_TRACE=path appends one JSON line per lookup request: its prompt and emitted ids and every
+    // step as [rows, accepted, match length, ms] (a plain step is [1, 0, 0, ms]); read once, when the engine is created
+    std::string l_trace = [] { const char* e = std::getenv("CARTHAGE_LOOKUP_TRACE"); return std::string(e ? e : ""); }();
     // N5 E68: the pass structure the two counters above do not see (cdense_spec_detail): plain decode steps (no lookup
     // match and K = 0), the draft's one-row decode_greedy steps (the M == 1 launches G164's PF serves), its catch-up rows
     // (<= 16 per verify_greedy call) and its DC1 2-row merges
@@ -482,6 +488,9 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
         if (look && !pred.empty()) { pctx.assign(prompt, prompt + n); pctx.insert(pctx.end(), pred.begin(), pred.end()); }
         std::vector<int32_t> ctx;
         if (look) ctx.assign(prompt, prompt + n);
+        const bool trace = look && !d.l_trace.empty();  // N5 G387
+        std::vector<int32_t> tout;
+        std::vector<std::array<double, 4>> tev;
         int dk = 0;  // DPR: draft rows reused
         if (spec) {
             carthage::Engine& dr = *d.draft;
@@ -499,6 +508,7 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
         while (emitted < max_new) {
             if (is_stop(cur)) { finish = 1; break; }
             ++emitted;
+            if (trace) tout.push_back(cur);
             if (!cb(cur, user)) { finish = 2; break; }
             if (emitted >= max_new) break;
             if ((spec || look) && !pending.empty()) { cur = pending.front(); pending.pop_front(); continue; }  // already verified
@@ -510,6 +520,7 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                 const int want = std::min({lk_cur, room, 15}), ng = d.lookup_k != 0 ? d.lookup_ngram : 0;
                 const int C = (int)ctx.size();
                 std::vector<int32_t> draft;
+                int mlen = ng;  // the match the draft follows (N5 G387's trace)
                 int pbest = 1, pat = -1;  // X5: the longest repeat of the context's suffix in prompt + prediction
                 for (int end = (int)pctx.size(); end >= 1 && pbest < 16 && want > 0; --end) {
                     int m = 0;
@@ -532,12 +543,16 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                         if (m > best) { best = m; at = end; }
                     }
                     if (at >= 0 && best > pbest) for (int j = at; j < C && (int)draft.size() < want; ++j) draft.push_back(ctx[j]);
+                    mlen = best;
                 }
-                if (draft.empty() && pat >= 0)  // the prediction wins ties and fills in when the context has no match
+                if (draft.empty() && pat >= 0) {  // the prediction wins ties and fills in when the context has no match
                     for (int j = pat; j < (int)pctx.size() && (int)draft.size() < want; ++j) draft.push_back(pctx[j]);
+                    mlen = pbest;
+                }
                 if (!draft.empty()) {
                     std::vector<int32_t> rows{cur};
                     rows.insert(rows.end(), draft.begin(), draft.end());
+                    const double tp = trace ? now_ms() : 0;
                     const std::vector<int32_t> a = d.eng.verify_greedy(0, rows);
                     int acc = 0;
                     while (acc < (int)draft.size() && draft[acc] == a[acc] && !is_stop(a[acc])) ++acc;
@@ -545,6 +560,7 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                     d.l_hist[draft.size() - 1][acc] += 1;
                     if (lk_set < 0) lk_cur = acc == (int)draft.size() ? std::min(lk_max, 2 * lk_cur) : std::max(1, acc + 1);
                     d.eng.rollback(0, L + 1 + acc);
+                    if (trace) tev.push_back({(double)rows.size(), (double)acc, (double)mlen, now_ms() - tp});
                     for (int j = 0; j < acc; ++j) ctx.push_back(a[j]);
                     if (spec) {  // G157c: the draft catches up on these later (fed = the tokens in the target's cache)
                         fed.push_back(cur);
@@ -571,11 +587,13 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                 if (merge) rows.push_back(dr.verify_greedy(0, {fed[L - 1], cur})[1]);
                 for (int j = merge ? 1 : 0; j < K; ++j) rows.push_back(dr.decode_greedy(0, rows.back()));
                 d.s_draft_merges += merge; d.s_draft_decode += K - (merge ? 1 : 0);
+                const double tp = trace ? now_ms() : 0;
                 const std::vector<int32_t> a = d.eng.verify_greedy(0, rows);
                 int acc = 0;
                 while (acc < K && rows[acc + 1] == a[acc] && !is_stop(a[acc])) ++acc;
                 d.d_passes += 1; d.d_drafted += K; d.d_accepted += acc;
                 d.eng.rollback(0, L + 1 + acc);
+                if (trace) tev.push_back({(double)rows.size(), (double)acc, 0., now_ms() - tp});  // a draft model's pass
                 dr.rollback(0, std::min(dr.seq_len(0), L + 1 + acc));
                 fed.push_back(cur);
                 for (int j = 0; j < acc; ++j) fed.push_back(a[j]);
@@ -587,7 +605,9 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
             if (spec) fed.push_back(cur);
             d.s_plain += 1;
             if (greedy) {
+                const double tp = trace ? now_ms() : 0;
                 cur = d.eng.decode_greedy(0, cur);  // = session G
+                if (trace) tev.push_back({1., 0., 0., now_ms() - tp});
             } else {
                 d.eng.decode_logits(0, cur, lg);  // the same pass as step(), into the reused buffer
                 cur = carthage::sample_token(lg.data(), V, temperature, top_p, rng, d.sample_ws);
@@ -601,6 +621,19 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
         if (stats) {
             stats[0] = t1 - t0; stats[1] = now_ms() - t1; stats[2] = finish; stats[3] = emitted; stats[4] = k; stats[5] = n;
             stats[6] = dk;
+        }
+        if (trace && !tev.empty()) {
+            if (FILE* f = std::fopen(d.l_trace.c_str(), "a")) {
+                std::fprintf(f, "{\"prompt\": [");
+                for (int i = 0; i < n; ++i) std::fprintf(f, i ? ", %d" : "%d", (int)prompt[i]);
+                std::fprintf(f, "], \"out\": [");
+                for (size_t i = 0; i < tout.size(); ++i) std::fprintf(f, i ? ", %d" : "%d", (int)tout[i]);
+                std::fprintf(f, "], \"events\": [");
+                for (size_t i = 0; i < tev.size(); ++i)
+                    std::fprintf(f, "%s[%d, %d, %d, %.3f]", i ? ", " : "", (int)tev[i][0], (int)tev[i][1], (int)tev[i][2], tev[i][3]);
+                std::fprintf(f, "]}\n");
+                std::fclose(f);
+            }
         }
         return emitted;
     } catch (const std::exception& ex) {

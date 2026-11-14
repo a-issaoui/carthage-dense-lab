@@ -1,0 +1,21 @@
+pass ms by rows [median, n]: 1: 42 (3623), 2: 82 (808), 3: 113 (546), 4: 140 (68), 5: 155 (328), 6: 192 (14), 7: 217 (25), 8: 242 (11), 9: 239 (114), 10: 270 (7), 11: 293 (6), 12: 289 (4), 13: 304 (9), 14: 320 (2), 15: 371 (4), 16: 361 (126)
+requests 54, output tokens 9434, measured decode 426.2 s
+plain                              decode   395.5 s  plain  9380  passes     0  accepted     0
+blind adaptive (the server's)      decode   428.3 s  plain  3623  passes  2043  accepted  3714
+adaptive, match >= 3               decode   402.9 s  plain  4787  passes  1313  accepted  3280
+adaptive, match >= 4               decode   391.9 s  plain  5472  passes   948  accepted  2960
+adaptive, match >= 6               decode   384.3 s  plain  6310  passes   648  accepted  2422
+adaptive, match >= 8               decode   383.2 s  plain  6869  passes   461  accepted  2050
+adaptive, match >= 12              decode   377.9 s  plain  7490  passes   258  accepted  1632
+adaptive, match >= 16              decode   380.3 s  plain  7866  passes   200  accepted  1314
+15 drafts at match >= 4, else none decode   460.1 s  plain  5447  passes   684  accepted  3249
+15 drafts at match >= 6, else none decode   415.0 s  plain  6308  passes   443  accepted  2629
+15 drafts at match >= 8, else none decode   394.2 s  plain  6869  passes   295  accepted  2216
+15 drafts at match >= 12, else none decode   378.4 s  plain  7490  passes   176  accepted  1714
+15 drafts at match >= 16, else none decode   380.1 s  plain  7865  passes   136  accepted  1379
+15 at match >= 6, else adaptive    decode   449.8 s  plain  3623  passes  1963  accepted  3794
+15 at match >= 8, else adaptive    decode   437.4 s  plain  3624  passes  2008  accepted  3748
+15 at match >= 12, else adaptive   decode   431.2 s  plain  3623  passes  2035  accepted  3722
+15 at match >= 16, else adaptive   decode   428.6 s  plain  3623  passes  2043  accepted  3714
+oracle (bound)                     decode   327.4 s  passes   846  accepted  4209
+blind: mean accepted by match length (drafts >= 8 only): 2: 3.7 (39), 3: 4.7 (3), 4: 3.7 (3), 5: 2.0 (3), 7: 5.4 (19), 8: 5.5 (4), 9: 8.5 (2), 10: 6.3 (24), 11: 6.0 (7), 12: 5.6 (38), 13: 5.4 (8), 14: 3.0 (3), 16: 10.7 (108)
