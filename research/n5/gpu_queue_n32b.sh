@@ -18,7 +18,7 @@ mkdir -p "$R"
 cp "$1" "$R/prompt_ids.txt"
 head -793 research/n5/results/n32/qa/place_code.txt > "$R/place_code_793.txt"
 echo "== start $(date +%T) load $(cut -d' ' -f1-3 /proc/loadavg)" | tee -a "$R/queue.log"
-python3 research/n5/n32_session_ab.py "$M" "$R/prompt_ids.txt" 128 8192 "$R" \
+python3 tools/moe_session_ab.py "$M" "$R/prompt_ids.txt" 128 8192 "$R" \
     cpu \
     "ne1_code:CARTHAGE_NE1=1,CARTHAGE_EXPERT_GPU_MB=1896,CARTHAGE_NE1_PLACEMENT=$R/place_code_793.txt" \
     "ne1_last:CARTHAGE_NE1=1,CARTHAGE_EXPERT_GPU_MB=1896" 2>&1 | tee -a "$R/queue.log"

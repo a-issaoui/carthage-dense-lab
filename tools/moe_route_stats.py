@@ -41,6 +41,8 @@ def passes(calls: list[np.ndarray], layers: int) -> list[list[np.ndarray]]:
     for p in out:
         if len({c.shape for c in p}) != 1:
             raise ValueError("a pass whose layers differ in rows or k: wrong LAYERS?")
+    if len({p[0].shape[1] for p in out}) > 1:
+        raise ValueError("passes with different k: not one model's trace")
     return out
 
 
@@ -59,9 +61,12 @@ def served(chosen: set, c: Counter) -> float:
     return sum(v for b, v in c.items() if b in chosen) / total if total else 0.0
 
 
-def top(c: Counter, n: int) -> list:
-    """The n most used blocks, ties by (layer, expert): the same trace gives the same placement."""
-    return [b for b, _ in sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))[:n]]
+def top(c: Counter, n: int, layers: int = 0, experts: int = 0) -> list:
+    """The n most used blocks, ties by (layer, expert): the same trace gives the same placement. With the block
+    universe given, blocks the trace never used fill what is left of the budget (a placement leaves no slot empty)."""
+    seen = sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))
+    rest = ((layer, e) for layer in range(layers) for e in range(experts) if (layer, e) not in c)
+    return ([b for b, _ in seen] + list(rest))[:n]
 
 
 def stats(ps: list[list[np.ndarray]], blocks: list[int], experts: int) -> dict:
@@ -82,8 +87,8 @@ def stats(ps: list[list[np.ndarray]], blocks: list[int], experts: int) -> dict:
         "touched": {"mean": float(np.mean(touched)), "max": int(np.max(touched))},
         "rows_hist": {str(r): n for r, n in sorted(rows_hist.items())},
         "top_share": {str(pc): sum(ranked[:max(1, n_blocks * pc // 100)]) / total for pc in (1, 5, 10, 20, 50)},
-        "placement": {str(n): {"held_out": served(set(top(fit, n)), held) if half else None,
-                               "in_sample": served(set(top(allc, n)), allc)} for n in blocks},
+        "placement": {str(n): {"held_out": served(set(top(fit, n, layers, experts)), held) if half else None,
+                               "in_sample": served(set(top(allc, n, layers, experts)), allc)} for n in blocks},
     }
 
 
@@ -106,7 +111,7 @@ def main() -> None:
         if a.place_blocks < 1:
             raise SystemExit("--place needs --place-blocks N")
         with open(a.place, "w") as f:
-            f.writelines(f"{layer} {e}\n" for layer, e in top(block_counts(ps), a.place_blocks))
+            f.writelines(f"{layer} {e}\n" for layer, e in top(block_counts(ps), a.place_blocks, a.layers, experts))
 
 
 if __name__ == "__main__":
