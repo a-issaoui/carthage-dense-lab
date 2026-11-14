@@ -260,6 +260,9 @@ def test_variants_change_only_their_flags(tmp_path):
     assert wide.count("--append-system-prompt") == 1 and cmd_tools(wide) == "Bash,Read,Edit"
     assert wide[-1] == " ".join([e2e1.CHECK, e2e1.EDITS, e2e1.OPEN, e2e1.TERSE])
     assert e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("short",)) == base
+    free = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("free,terse,verify"))  # G378 g
+    assert free[free.index("--permission-mode") + 1] == "bypassPermissions" and "--allowedTools" not in free
+    assert free[-1] == " ".join([e2e1.TERSE, e2e1.VERIFY]) and cmd_tools(free) == "Bash,Read,Edit"
     assert e2e1.parse_variant("terse,terse,short") == ("short", "terse")
     with pytest.raises(SystemExit, match="short"):  # a repository the host bind would still show under its long path
         e2e1.sandbox_cmd(Path("/opt/x/repo"), tmp_path, tmp_path / "s.log", "claude", 1, tmp_path, True)
