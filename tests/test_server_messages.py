@@ -568,6 +568,24 @@ def test_t3_xml_parser(name):
     assert "".join(got["text_deltas"]) == texts
 
 
+@pytest.mark.parametrize("family", ["hermes", "xml"])
+def test_t3_a_bare_opener_ending_an_answer_is_not_shown(family):
+    """N5 G368: Qwen3-Coder ends some final answers with <tool_call> and stops. The tag (and the whitespace around it)
+    is no text to show: it is dropped and still counted. An answer that is nothing but the tag stays its raw text
+    (a message is never left empty), and a call with any body is still shown whole."""
+    def parse(text, finish="eos"):
+        got = seam([{"op": "parse", "family": family, "tools": PTOOLS, "tool_choice": "auto", "chunks": [text],
+                     "finish": finish}])[0]
+        texts = "".join(b["text"] for b in got["blocks"])
+        assert all(b["type"] == "text" for b in got["blocks"]) and "".join(got["text_deltas"]) == texts
+        return texts, got["stop_reason"], got["rejected"]
+    for text in ("The value is updated.\n<tool_call>", "The value is updated.\n\n<tool_call>\n \n"):
+        assert parse(text) == ("The value is updated.", "end_turn", ["unterminated"])
+    assert parse("Done.\n<tool_call>", "length") == ("Done.", "max_tokens", ["unterminated"])
+    assert parse("<tool_call>\n") == ("<tool_call>\n", "end_turn", ["unterminated"])
+    assert parse("Done.\n<tool_call>\n{") == ("Done.\n<tool_call>\n{", "end_turn", ["unterminated"])
+
+
 def test_t3_xml_family_streams_text_like_hermes():
     """Chunked arrival: the text before a call streams, the call is buffered whole (the same rule as hermes)."""
     chunks = ["Reading ", "the file.\n<tool", "_call>\n<function=Read>\n<parameter=file_path>\na.txt\n</parameter>\n",
