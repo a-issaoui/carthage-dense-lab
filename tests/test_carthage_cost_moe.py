@@ -90,7 +90,8 @@ def test_the_batched_prefill_copies_every_expert_whatever_the_routing():
     assert a["stream"] == L * E * RAW  # copied while the experts compute: the longer of the two counts
     quiet = dict(a, launches=0, syncs=0)
     assert moe.seconds(quiet) == pytest.approx(
-        max(a["vram"] / (moe.rate("vram_gbs") * 1e9), a["stream"] / (moe.rate("pcie_gbs") * 1e9))
+        max(a["vram"] / (moe.rate("vram_gbs") * 1e9) + a["macs"] / moe.rate("gpu_macs"),
+            a["stream"] / (moe.rate("pcie_gbs") * 1e9))
         + 2 * (a["pcie"] - a["stream"]) / (moe.rate("pcie_gbs") * 1e9))
     assert moe.prefill_pass(s, 48)["path"] == "batch" and moe.prefill_pass(s, 47)["path"] == "cpu"
 
@@ -261,3 +262,27 @@ def test_a_streamed_pass_takes_the_longer_of_its_stream_and_its_launches():
     assert moe.seconds(b) == pytest.approx(1.0)
     assert moe.seconds(dict(b, launches=1_000_000)) == pytest.approx(1_000_000 * moe.rate("launch_us") * 1e-6)
     assert moe.seconds(dict(b, stream=0, pcie=0)) == pytest.approx(1000 * moe.rate("launch_us") * 1e-6)
+
+
+def test_a_batched_pass_counts_its_multiply_accumulates():
+    """Per row the projections, its k experts and the router; the attention over the rows before each row."""
+    s = moe.shape(hdr())
+    lin = 2 * H * 32 * 128 + 2 * H * 4 * 128 + K * 3 * I * H + E * H
+    a = moe.prefill_pass(s, 512)
+    assert a["macs"] == L * 512 * lin + L * 2 * 32 * 128 * (512 * 513 // 2)
+    b = moe.prefill_pass(s, 512, pos=1024)
+    assert b["macs"] - a["macs"] == L * 2 * 32 * 128 * 512 * 1024
+    assert "macs" not in moe.prefill_pass(s, 16)  # the CPU sub-chunk path: its experts are DRAM bytes
+    with pytest.raises(ValueError):
+        moe.prefill_pass(s, 512, pos=-1)
+
+
+def test_large_passes_are_bound_by_the_gpus_work_not_the_stream():
+    """Queue n32d on the 30B (4,096 tokens): 20.58 / 13.19 / 10.85 / 9.56 s at 512 / 1,024 / 2,048 / 4,096 rows per pass."""
+    s = moe.shape(hdr(slot_bytes=2_506_752), symmetric=False)
+    measured = {512: 20.5837, 1024: 13.1858, 2048: 10.8487, 4096: 9.5553}
+    for rows, m in measured.items():
+        t = sum(moe.seconds(moe.prefill_pass(s, rows, pos=p)) for p in range(0, 4096, rows))
+        assert abs(t / m - 1) < 0.10, (rows, t, m)
+    one = moe.prefill_pass(s, 512)
+    assert moe.seconds(one) == pytest.approx(one["stream"] / (moe.rate("pcie_gbs") * 1e9), rel=0.01)  # still its stream
