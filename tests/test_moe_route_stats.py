@@ -58,3 +58,15 @@ def test_cli_writes_the_placement_in_the_engines_format(tmp_path):
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["placement"]["1"]["in_sample"] == 3 / 8
     assert out.read_text() == "1 3\n0 0\n"  # "layer expert" lines, most used first (CARTHAGE_NE1_PLACEMENT)
+
+
+def test_a_placement_fills_its_budget_and_passes_share_one_k(tmp_path):
+    # the first half routes expert 0 only, the second expert 1: a two-block budget holds both (Codex n32 round 1 #1)
+    p = tmp_path / "r.bin"
+    dump(p, [[[0]], [[0]], [[1]], [[1]]])
+    s = mrs.stats(mrs.passes(mrs.read_calls(str(p)), 1), [1, 2], experts=2)
+    assert s["placement"]["1"]["held_out"] == 0.0 and s["placement"]["2"]["held_out"] == 1.0
+    assert mrs.top(mrs.block_counts([[np.array([[1]])]]), 3, layers=2, experts=2) == [(0, 1), (0, 0), (1, 0)]
+    dump(p, [[[0, 1]], [[0]]])
+    with pytest.raises(ValueError, match="different k"):
+        mrs.passes(mrs.read_calls(str(p)), 1)
