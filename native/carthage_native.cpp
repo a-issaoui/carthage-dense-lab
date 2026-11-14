@@ -788,11 +788,18 @@ static int vprof(const std::string& model, int K, int iters, bool distinct, int 
     CLI_CK(cudaProfilerStart());
     const double w0 = eng.moe_prof_[0], c0 = eng.moe_prof_[1], n0 = eng.moe_prof_[3];
     const auto t0 = std::chrono::steady_clock::now();
-    for (int i = 0; i < iters; ++i) { eng.verify_greedy(0, rows); eng.rollback(0, base); }
+    std::string toks;  // the last pass's argmax per row: an A/B of a byte_identical path compares them (N5 G385)
+    for (int i = 0; i < iters; ++i) {
+        const auto out = eng.verify_greedy(0, rows);
+        eng.rollback(0, base);
+        if (i + 1 == iters)
+            for (size_t j = 0; j < out.size(); ++j) toks += (j ? ", " : "") + std::to_string(out[j]);
+    }
     CLI_CK(cudaDeviceSynchronize());
     const double t = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / iters;
     CLI_CK(cudaProfilerStop());
     if (eng.route_dump) checked_fclose(eng.route_dump, "route dump");
+    fprintf(stderr, "{\"argmax\": [%s]}\n", toks.c_str());  // stderr: stdout stays the one result line
     if (eng.moe_prof_[3] > n0)  // MoE: host-timed routing-sync wait and CPU expert time per pass (engine moe_prof_)
         printf("{\"K\": %d, \"ms\": %.4f, \"moe_sync_wait_ms\": %.4f, \"moe_cpu_ms\": %.4f, \"moe_layers\": %.1f}\n", K,
                t, (eng.moe_prof_[0] - w0) / iters, (eng.moe_prof_[1] - c0) / iters, (eng.moe_prof_[3] - n0) / iters);
@@ -1245,6 +1252,7 @@ static int cpuexp(const std::string& model, const std::string& mode, int passes,
     const int NE = NE_env ? atoi(NE_env) : 80;
     const char* R_env = getenv("CPUEXP_ROWS");
     const int R = R_env ? atoi(R_env) : 1;
+    if (R < 1 || R > 16) throw std::runtime_error("cpuexp: CPUEXP_ROWS is 1..16 (h and out hold 16 rows)");
     const char* gap_us_env = getenv("CPUEXP_GAP_US");
     const int gap_us = gap_us_env ? atoi(gap_us_env) : 0;
     std::vector<float> h((size_t)16 * H), out((size_t)16 * H);
@@ -1287,12 +1295,15 @@ static int cpuexp(const std::string& model, const std::string& mode, int passes,
         for (size_t i = 0; i + 2 <= all.size();) {
             const int32_t M = all[i], rk = all[i + 1];
             if (M < 0 || rk < 0 || (size_t)M * (size_t)rk > all.size() - i - 2) break;  // a truncated or corrupt tail
+            if (M > 16) throw std::runtime_error("cpuexp: a route record of more than 16 rows (h and out hold 16)");
             rec.push_back({M, std::vector<int32_t>(all.begin() + i + 2, all.begin() + i + 2 + (size_t)M * rk)});
             last_k = rk;
             i += 2 + (size_t)M * rk;
         }
         if (rec.size() < moe.size() || last_k != k) throw std::runtime_error("route dump does not match the model");
     }
+    const char* rows_env = getenv("CARTHAGE_ROWS");  // as Engine::cpu_experts: 0 keeps the per-expert loop
+    const bool rows_par = !(rows_env && !strcmp(rows_env, "0"));
     const size_t n_pass_rec = rec.size() / std::max<size_t>(1, moe.size());
     std::vector<double> ms, bytes;
     auto one_pass = [&](int p) {
@@ -1309,6 +1320,9 @@ static int cpuexp(const std::string& model, const std::string& mode, int passes,
                 std::sort(uni.begin(), uni.end());
                 uni.erase(std::unique(uni.begin(), uni.end()), uni.end());
                 std::fill(out.begin(), out.begin() + (size_t)M * H, 0.f);
+                std::vector<const W4Cpu*> ex;  // the rows function's arguments (Engine::cpu_experts, N5 G385)
+                std::vector<int64_t> all_rows, off{0};
+                std::vector<float> all_wts;
                 for (int e : uni) {
                     std::vector<int64_t> rows;
                     std::vector<float> wts;
@@ -1316,9 +1330,19 @@ static int cpuexp(const std::string& model, const std::string& mode, int passes,
                         for (int jj = 0; jj < k; ++jj)
                             if (ids[r * k + jj] == e) { rows.push_back(r); wts.push_back(0.25f); break; }
                     const auto& P = L.cpu_experts[e];
-                    cm_expert_accumulate(h.data(), H, rows.data(), (int64_t)rows.size(), wts.data(), P[0], P[1], P[2], out.data());
+                    if (rows_par && M > 1) {
+                        ex.insert(ex.end(), {&P[0], &P[1], &P[2]});
+                        all_rows.insert(all_rows.end(), rows.begin(), rows.end());
+                        all_wts.insert(all_wts.end(), wts.begin(), wts.end());
+                        off.push_back((int64_t)all_rows.size());
+                    } else {
+                        cm_expert_accumulate(h.data(), H, rows.data(), (int64_t)rows.size(), wts.data(), P[0], P[1], P[2], out.data());
+                    }
                     b += ex_bytes(P);
                 }
+                if (!ex.empty() && !cm_experts_accumulate_rows(h.data(), H, (int)uni.size(), ex.data(), all_rows.data(),
+                                                               all_wts.data(), off.data(), out.data()))
+                    throw std::runtime_error("cpuexp: the rows function refused the model's shapes");
                 t += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
                 if (gap_us) std::this_thread::sleep_for(std::chrono::microseconds(gap_us));
             }
@@ -1327,6 +1351,25 @@ static int cpuexp(const std::string& model, const std::string& mode, int passes,
             std::vector<float> wts(R, 0.25f);
             for (int r = 0; r < R; ++r) rows[r] = r;
             const auto t0 = std::chrono::steady_clock::now();
+            if (rows_par && R > 1) {  // layer-sized calls of 32 experts through the rows function
+                std::vector<const W4Cpu*> ex;
+                std::vector<int64_t> all_rows, off{0};
+                std::vector<float> all_wts;
+                for (size_t i = 0; i < fixed_ex.size(); ++i) {
+                    const auto& P = fixed_ex[i];
+                    ex.insert(ex.end(), {&P[0], &P[1], &P[2]});
+                    all_rows.insert(all_rows.end(), rows.begin(), rows.end());
+                    all_wts.insert(all_wts.end(), wts.begin(), wts.end());
+                    off.push_back((int64_t)all_rows.size());
+                    b += ex_bytes(P);
+                    if (ex.size() == 96 || i + 1 == fixed_ex.size()) {
+                        if (!cm_experts_accumulate_rows(h.data(), H, (int)(ex.size() / 3), ex.data(), all_rows.data(),
+                                                        all_wts.data(), off.data(), out.data()))
+                            throw std::runtime_error("cpuexp: the rows function refused the model's shapes");
+                        ex.clear(); all_rows.clear(); all_wts.clear(); off.assign(1, 0);
+                    }
+                }
+            } else
             for (const auto& P : fixed_ex) {
                 cm_expert_accumulate(h.data(), H, rows.data(), R, wts.data(), P[0], P[1], P[2], out.data());
                 b += ex_bytes(P);

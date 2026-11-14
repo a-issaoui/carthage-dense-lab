@@ -5464,7 +5464,7 @@
    "site": "native/server_main.cpp",
    "priority": 1,
    "engine_predicate": "plain = top_lp < 0 && no logit bias && repetition_penalty == 1 && presence == 0 && frequency == 0 && (greedy || (top_k == 0 && min_p == 0)) (server_main.cpp:837-839); !plain -> cdense_stream_ex (server_main.cpp:238)",
-   "launcher": "native/capi_dense.cpp:614 cdense_stream_ex",
+   "launcher": "native/capi_dense.cpp:626 cdense_stream_ex",
    "launcher_predicate": "n/a",
    "kernel": "prepare(..., greedy = false) (full prefill logits) then decode_logits every step, host sampling; never lookup / prediction / draft (capi_dense.cpp:554, 580-597)",
    "knob": {
@@ -5855,7 +5855,7 @@
    "site": "native/engine_moe.cu",
    "priority": 1,
    "engine_predicate": "hg1 && S == 1 && !on_gpu (CPU-expert layer)",
-   "launcher": "native/engine_moe.cu:194 hg1_flush",
+   "launcher": "native/engine_moe.cu:215 hg1_flush",
    "launcher_predicate": "n/a",
    "kernel": "deferred CPU experts + launch_wait_flag on the GPU",
    "knob": {
@@ -5998,6 +5998,51 @@
     }
    ],
    "fallback_note": "per-expert loop (engine_moe.cu:179)"
+  },
+  {
+   "id": "moe.rows",
+   "op": "moe",
+   "phases": [
+    "prefill",
+    "decode",
+    "verify"
+   ],
+   "site": "native/engine_moe.cu",
+   "priority": 1,
+   "engine_predicate": "rows_par && M > 1 (2..47 rows: below moe_batch_min_)",
+   "launcher": "native/engine_moe.cu cpu_experts",
+   "launcher_predicate": "n/a",
+   "kernel": "cm_experts_accumulate_rows: the experts of the call in one OpenMP region, one expert per thread, combined in ascending expert order",
+   "knob": {
+    "env": "CARTHAGE_ROWS",
+    "default": "1"
+   },
+   "fallback": null,
+   "numerics": "byte_identical",
+   "numerics_vs": "per-expert loop",
+   "numerics_evidence": "tests/test_qlinear.py test_cpu_moe_experts_rows_equals_the_per_expert_loop (bytes, 1..16 rows, 1 / 3 / all threads); N5 G385",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken"
+   },
+   "notes": "N5 G385: the per-expert loop left the team idle 39% of a 16-row call (serial quantise / SiLU / combine, three regions per expert)",
+   "domain": "control",
+   "anchors": [
+    {
+     "file": "native/engine_moe.cu",
+     "text": "if (rows_par && M > 1) {"
+    },
+    {
+     "file": "native/engine_moe.cu",
+     "text": "cm_experts_accumulate_rows("
+    },
+    {
+     "file": "kernels/cpu_moe.cpp",
+     "text": "bool cm_experts_accumulate_rows("
+    }
+   ],
+   "fallback_note": "per-expert loop (cm_expert_accumulate), also for shapes the function refuses"
   },
   {
    "id": "bpts.capi.stream_vs_batch",

@@ -300,7 +300,7 @@ class Engine {
     std::vector<float> cx_hf_, cx_wts_;
     std::vector<const W4Cpu*> cx_ex_;
     std::vector<const float*> cx_yg_;
-    std::vector<int64_t> cx_rows_;
+    std::vector<int64_t> cx_rows_, cx_off_;
     // PH1: non-final prefill chunks only contribute KV rows; their vocabulary logits are dead.  =0 is the A/B
     // escape hatch for exactness/performance comparison with the historical behavior.
     bool prefill_skip_intermediate_head_ = env_flag("CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD", true);

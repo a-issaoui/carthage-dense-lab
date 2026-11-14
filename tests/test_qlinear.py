@@ -241,6 +241,89 @@ def test_cpu_qlinear_matches_reference(M, K, N, use_bias):
     assert F.cosine_similarity(y.flatten(), y_gpu.flatten(), dim=0) > 0.999
 
 
+@pytest.mark.parametrize("M", [1, 2, 3, 4, 5, 8, 13, 16])
+@pytest.mark.parametrize("K,N,use_bias", [(2048, 768, False), (768, 2048, False), (256, 71, True)])
+def test_cpu_qlinear_is_byte_exact_in_the_kernel_order(M, K, N, use_bias):
+    """N5 G374: cm_qlinear's result is fixed to the bit by its fp32 order, whatever its row tiling: per output and
+    row, acc += xs * (s * (float)(integer dot of the 64-chunk) + o * (integer sum of the chunk's activations)), chunks
+    ascending, then + bias (or + 0)."""
+    import carthage_cpu
+    from runtime.qlinear import to_cpu_layout
+    torch.manual_seed(7 * M + K + N)
+    qw, s, off = quantize_weight(torch.randn(N, K) * 0.05, 4, 128)
+    w_c, s_c, o_c = to_cpu_layout(qw, s, off, 4)
+    a, xs = carthage_cpu.quantize_per_token(torch.randn(M, K) * 2)
+    bias = torch.randn(N) * 0.1 if use_bias else None
+    y = carthage_cpu.qlinear(a, xs, w_c, s_c, o_c, bias, 128)
+    # the CPU layout: byte j of a 32-weight block holds weight j (low nibble) and weight 16 + j (high nibble)
+    b = w_c.view(N, K // 32, 16).long()
+    q = torch.cat([b & 15, b >> 4], dim=2).view(N, K // 64, 64)
+    ai = a.long().view(M, K // 64, 64)
+    dot = torch.einsum("mck,nck->mnc", ai, q).float()  # exact: below 2^24
+    asum = ai.sum(-1).float()
+    sf, of = s_c.float().repeat_interleave(2, 1), o_c.float().repeat_interleave(2, 1)  # [N, K/64]: 2 chunks per group
+    acc = torch.zeros(M, N)
+    for c in range(K // 64):
+        acc = acc + xs[:, c, None] * (sf[None, :, c] * dot[:, :, c] + of[None, :, c] * asum[:, c, None])
+    ref = acc + (bias if bias is not None else torch.zeros(N))
+    assert y.numpy().tobytes() == ref.numpy().tobytes()
+    for m in (0, M - 1):  # a row's bytes do not depend on the rows beside it
+        alone = carthage_cpu.qlinear(a[m:m + 1].contiguous(), xs[m:m + 1].contiguous(), w_c, s_c, o_c, bias, 128)
+        assert alone.numpy().tobytes() == y[m:m + 1].numpy().tobytes()
+
+
+@pytest.mark.parametrize("M,n_exp,seed", [(1, 3, 0), (2, 13, 1), (4, 20, 2), (8, 32, 3), (16, 40, 4), (16, 1, 5)])
+def test_cpu_moe_experts_rows_equals_the_per_expert_loop(M, n_exp, seed):
+    """N5 G385: the experts of one layer call computed in parallel, one per thread, then combined in the given
+    order, give the bytes of sequential moe_expert calls in that order (uneven row sets, 1..16 rows)."""
+    import carthage_cpu
+    from runtime.qlinear import to_cpu_layout
+    g = torch.Generator().manual_seed(seed)
+    H, inter = 256, 128
+
+    def lin(n, k):
+        return to_cpu_layout(*quantize_weight(torch.randn(n, k, generator=g) * 0.05, 4, 128), 4)
+
+    experts = [[*lin(inter, H), *lin(inter, H), *lin(H, inter)] for _ in range(n_exp)]
+    h = torch.randn(M, H, generator=g)
+    rows, wts = [], []
+    for e in range(n_exp):
+        r = torch.nonzero(torch.rand(M, generator=g) < 0.5).flatten()
+        if e == 0 or (e == 1 and M > 1):
+            r = torch.arange(M)  # every row at least once, one expert on all rows
+        rows.append(r.contiguous())  # may be empty: an expert no row routes to
+        wts.append(torch.rand(len(r), generator=g))
+    ref = torch.randn(M, H, generator=g)  # accumulates into existing values
+    out = ref.clone()
+    for P, r, w in zip(experts, rows, wts, strict=True):
+        carthage_cpu.moe_expert(h, r, w, *P, 128, ref)
+    assert carthage_cpu.moe_experts_rows(h, experts, rows, wts, 128, out)
+    assert out.numpy().tobytes() == ref.numpy().tobytes()
+    threads = carthage_cpu.num_threads()
+    try:
+        for t in (1, 3):  # the thread count does not change the bytes
+            carthage_cpu.set_threads(t)
+            o = out * 0
+            assert carthage_cpu.moe_experts_rows(h, experts, rows, wts, 128, o)
+            z = torch.zeros(M, H)
+            for P, r, w in zip(experts, rows, wts, strict=True):
+                carthage_cpu.moe_expert(h, r, w, *P, 128, z)
+            assert o.numpy().tobytes() == z.numpy().tobytes()
+    finally:
+        carthage_cpu.set_threads(threads)
+    with pytest.raises(RuntimeError):  # a row index outside h is refused before any work
+        carthage_cpu.moe_experts_rows(h, experts[:1], [torch.tensor([M])], [torch.ones(1)], 128, out)
+    with pytest.raises(RuntimeError, match="overlap"):  # sequential calls would read the updated rows
+        carthage_cpu.moe_experts_rows(h, experts, rows, wts, 128, h)
+    before = out.clone()
+    for group in (0, -64, 96, 512):  # refused before any work or division, out untouched
+        try:
+            assert not carthage_cpu.moe_experts_rows(h, experts, rows, wts, group, out)
+        except RuntimeError:
+            pass
+        assert torch.equal(out, before)
+
+
 def test_cpu_to_cpu_layout_rejects_misshaped_scales():
     """Red-team 15.1: scales / offsets were read as [K/group, N] without a shape check (an out-of-bounds host read
     for an undersized tensor)."""
