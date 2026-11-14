@@ -667,12 +667,14 @@ class ExprParser {
 struct Stmt;
 using StmtP = std::shared_ptr<Stmt>;
 struct Stmt {
-    enum K { Text, Output, If, For, Set } k;
+    enum K { Text, Output, If, For, Set, Macro } k;
     std::string text;                                   // Text
     NodeP expr;                                         // Output / For iterable / Set value
     std::vector<std::pair<NodeP, std::vector<StmtP>>> branches;  // If: (condition or null for else, body)
-    std::string var, attr;                              // For target / Set name (attr: namespace attribute)
-    std::vector<StmtP> body;                            // For body
+    std::string var, attr;                              // For target / Set name (attr: namespace attribute) / Macro name
+    std::vector<std::string> vars;                      // For targets (1 or 2: a pair unpacks) / Macro parameters
+    NodeP cond;                                         // For: the loop filter (for x in y if cond), or null
+    std::vector<StmtP> body;                            // For / Macro body
     // For: the names the body assigns, and whether each starts from the enclosing value (the body reads it before
     // assigning it) or undefined (jinja2's frame symbols; see Template::frame_locals)
     std::vector<std::pair<std::string, bool>> locals;
@@ -708,6 +710,7 @@ class Template {
     std::vector<Piece> pieces_;
     std::vector<StmtP> body_;
     std::vector<std::pair<std::string, bool>> root_locals_;
+    std::vector<std::pair<std::string, StmtP>> macros_;  // defined at parse time, top level
 
     // jinja2 (compiler / idtracking) gives each frame (the template, each for body) one symbol per name it assigns.
     // Its start value: the enclosing value when the frame's first reference to the name is a read, or an assignment
@@ -736,7 +739,8 @@ class Template {
                     loads(st->expr);
                     note(st->var, st->attr.empty() ? (cond ? CondStore : Store) : Load);
                     break;
-                case Stmt::For: loads(st->expr); break;  // its body is another frame
+                case Stmt::For: loads(st->expr); break;  // its body (and its filter) is another frame
+                case Stmt::Macro: break;                 // a definition: its body is its own frame
             }
         }
     }
@@ -802,6 +806,8 @@ class Template {
             if (w == "if") out.push_back(if_stmt(p.body, i));
             else if (w == "for") out.push_back(for_stmt(p.body, i));
             else if (w == "set") out.push_back(set_stmt(p.body));
+            else if (w == "macro" && ends.empty()) out.push_back(macro_stmt(p.body, i));
+            else if (w == "macro") throw TemplateError("chat template: a macro inside a block is not supported");
             else throw TemplateError("chat template: unsupported tag '" + w + "'");
         }
         if (!ends.empty()) throw TemplateError("chat template: missing {% " + ends[0] + " %}");
@@ -836,14 +842,30 @@ class Template {
         auto s = std::make_shared<Stmt>();
         s->k = Stmt::For;
         ExprParser e(tokenize(after_word(head)));
-        s->var = e.name();
-        if (e.at_op(",")) throw TemplateError("chat template: for with several targets is not supported");
+        s->vars.push_back(e.name());
+        while (e.at_op(",")) { e.expect_op(","); s->vars.push_back(e.name()); }
+        if (s->vars.size() > 2) throw TemplateError("chat template: for with more than two targets is not supported");
+        s->var = s->vars[0];
         if (!e.at_name("in")) e.err("expected 'in'");
         std::vector<Tok> rest = tokenize(after_word(head));
         size_t k = 0;
         while (!(rest[k].k == Tok::Name && rest[k].s == "in")) ++k;
         std::vector<Tok> it(rest.begin() + k + 1, rest.end());
-        for (const Tok& x : it) if (x.k == Tok::Name && (x.s == "if" || x.s == "recursive")) throw TemplateError("chat template: for ... if / recursive is not supported");
+        // the loop filter: a top-level `if` (outside brackets) splits the iterable from the condition (jinja2 filters
+        // before iterating, so loop.index / length count only the kept items)
+        size_t f = 0;
+        for (int depth = 0; f < it.size(); ++f) {
+            const Tok& x = it[f];
+            if (x.k == Tok::Op && (x.s == "(" || x.s == "[" || x.s == "{")) ++depth;
+            if (x.k == Tok::Op && (x.s == ")" || x.s == "]" || x.s == "}")) --depth;
+            if (x.k == Tok::Name && x.s == "recursive") throw TemplateError("chat template: for ... recursive is not supported");
+            if (depth == 0 && x.k == Tok::Name && x.s == "if") break;
+        }
+        if (f < it.size()) {
+            std::vector<Tok> c(it.begin() + f + 1, it.end());  // keeps the End token
+            it.erase(it.begin() + f, it.end() - 1);
+            s->cond = ExprParser(c, false).parse_all();
+        }
         s->expr = ExprParser(it, false).parse_all();
         s->body = block(i, {"endfor", "else"});
         if (i >= pieces_.size() || word(pieces_[i].body) != "endfor") throw TemplateError("chat template: for ... else is not supported");
@@ -867,6 +889,52 @@ class Template {
         if (!tgt.done()) throw TemplateError("chat template: unsupported set target");
         s->expr = ExprParser(tokenize(b.substr(eq + 1))).parse_all();
         return s;
+    }
+
+    // {% macro name(a, b) %} ... {% endmacro %}: positional parameters without defaults, no caller (jinja2's other
+    // macro features are refused); top level only. A call renders the body in its own frame: the parameters, the
+    // body's own sets, and every other name from the render context and the template's top-level frame.
+    StmtP macro_stmt(const std::string& head, size_t& i) {
+        auto s = std::make_shared<Stmt>();
+        s->k = Stmt::Macro;
+        ExprParser e(tokenize(after_word(head)));
+        s->var = e.name();
+        e.expect_op("(");
+        while (!e.at_op(")")) {
+            s->vars.push_back(e.name());
+            if (e.at_op("=")) throw TemplateError("chat template: macro parameter defaults are not supported");
+            if (!e.at_op(")")) e.expect_op(",");
+        }
+        e.expect_op(")");
+        if (!e.done()) throw TemplateError("chat template: unexpected tokens after the macro's parameters");
+        for (const auto& m : macros_) if (m.first == s->var) throw TemplateError("chat template: macro " + s->var + " defined twice");
+        s->body = block(i, {"endmacro"});
+        if (i >= pieces_.size()) throw TemplateError("chat template: missing {% endmacro %}");
+        if (after_word(pieces_[i].body).find_first_not_of(" \t\n\r") != std::string::npos)
+            throw TemplateError("chat template: unexpected tokens after {% endmacro %}");
+        ++i;
+        std::vector<std::string> calls;
+        caller_free(s->body, calls);
+        s->locals = frame_locals(s->body, {s->vars});
+        macros_.emplace_back(s->var, s);
+        return s;
+    }
+    static void caller_free(const std::vector<StmtP>& body, std::vector<std::string>& seen) {  // caller() is refused
+        auto chk = [&](const NodeP& n) {
+            std::vector<const Node*> st{n.get()};
+            while (!st.empty()) {
+                const Node* x = st.back(); st.pop_back();
+                if (!x) continue;
+                if (x->k == Node::Call && !x->method && x->name == "caller") throw TemplateError("chat template: macro caller() is not supported");
+                for (const auto& a : x->args) st.push_back(a.get());
+                for (const auto& kv : x->kwargs) st.push_back(kv.second.get());
+            }
+        };
+        for (const StmtP& s : body) {
+            chk(s->expr); chk(s->cond);
+            for (const auto& [c, b] : s->branches) { chk(c); caller_free(b, seen); }
+            caller_free(s->body, seen);
+        }
     }
 
     // ---- evaluation
@@ -902,6 +970,7 @@ class Template {
                     if (!found) ns.m->emplace_back(s->attr, v);
                     break;
                 }
+                case Stmt::Macro: assign(sc, "macro " + s->var, Value::boolean(true)); break;  // callable from here on
                 case Stmt::For: {
                     const Value it = eval(*s->expr, sc);
                     List items;
@@ -911,11 +980,29 @@ class Template {
                     else if (it.kind == Value::Undef || it.kind == Value::None) {
                         if (it.kind == Value::None) throw TemplateError("chat template: 'NoneType' object is not iterable");
                     } else throw TemplateError("chat template: value is not iterable");
+                    auto bind = [&](Dict& d, const Value& x) {  // the targets: one name, or a pair unpacked
+                        if (s->vars.size() == 1) { d.emplace_back(s->var, x); return; }
+                        if (x.kind != Value::Lst || x.l->size() != s->vars.size())
+                            throw TemplateError("chat template: cannot unpack a value into " + std::to_string(s->vars.size()) + " targets");
+                        for (size_t q = 0; q < s->vars.size(); ++q) d.emplace_back(s->vars[q], (*x.l)[q]);
+                    };
+                    if (s->cond) {
+                        List kept;
+                        for (const Value& x : items) {
+                            sc.push_back(std::make_shared<Dict>());
+                            bind(*sc.back(), x);
+                            const bool keep = truthy(eval(*s->cond, sc));
+                            sc.pop_back();
+                            if (keep) kept.push_back(x);
+                        }
+                        items = std::move(kept);
+                    }
                     const long long n = (long long)items.size();
                     for (long long k = 0; k < n; ++k) {
                         auto frame = std::make_shared<Dict>();  // a loop body's sets stay in its iteration
                         for (const auto& [nm, from_outer] : s->locals)  // the target and `loop` are parameters
-                            if (nm != s->var && nm != "loop") frame->emplace_back(nm, from_outer ? lookup(sc, nm) : Value());
+                            if (std::find(s->vars.begin(), s->vars.end(), nm) == s->vars.end() && nm != "loop")
+                                frame->emplace_back(nm, from_outer ? lookup(sc, nm) : Value());
                         sc.push_back(frame);
                         Dict loop{{"index0", Value::integer(k)}, {"index", Value::integer(k + 1)},
                                   {"revindex0", Value::integer(n - k - 1)}, {"revindex", Value::integer(n - k)},
@@ -924,7 +1011,7 @@ class Template {
                         if (k > 0) loop.emplace_back("previtem", items[k - 1]);
                         if (k + 1 < n) loop.emplace_back("nextitem", items[k + 1]);
                         sc.back()->emplace_back("loop", Value::dict(std::move(loop)));
-                        sc.back()->emplace_back(s->var, items[k]);
+                        bind(*sc.back(), items[k]);
                         exec(s->body, sc, out);
                         sc.pop_back();
                     }
@@ -1144,10 +1231,16 @@ class Template {
                 for (const auto& kv : *self.m) l.push_back(m == "keys" ? Value::str(kv.first) : kv.second);
                 return Value::list(std::move(l));
             }
-            if (m == "items") throw TemplateError("chat template: .items() needs tuple unpacking (not supported)");
+            if (m == "items") return items_of(self);
         }
         if (self.kind == Value::Undef) throw TemplateError("chat template: ." + m + "() of an undefined value");
         throw TemplateError("chat template: unsupported method ." + m + "()");
+    }
+
+    static Value items_of(const Value& m) {  // a mapping's (key, value) pairs, in order, as 2-item lists
+        List l;
+        for (const auto& kv : *m.m) l.push_back(Value::list({Value::str(kv.first), kv.second}));
+        return Value::list(std::move(l));
     }
 
     static Value filter(const std::string& f, const Value& v, const List& a, const Dict& kw) {
@@ -1181,6 +1274,11 @@ class Template {
             return Value::str(py_strip(py_str(v), nullptr, 0));
         }
         if (f == "string") return Value::str(py_str(v));
+        if (f == "safe") return Value::str(py_str(v));  // Markup(str(v)); no autoescaping in transformers' environment
+        if (f == "items") {
+            if (v.kind != Value::Map) throw TemplateError("chat template: |items of a non-mapping");
+            return items_of(v);
+        }
         if (f == "lower" || f == "upper") return call_method(Value::str(py_str(v)), f, {}, {});
         if (f == "list") {
             if (v.kind == Value::Lst) return Value::list(*v.l);
@@ -1312,6 +1410,8 @@ class Template {
                 for (size_t k = n.method ? 1 : 0; k < n.args.size(); ++k) a.push_back(eval(*n.args[k], sc));
                 for (const auto& [k, v] : n.kwargs) kw.emplace_back(k, eval(*v, sc));
                 if (n.method) return call_method(eval(*n.args[0], sc), n.name, a, kw);
+                for (const auto& [nm, m] : macros_)  // a macro is callable once its definition has run (jinja2)
+                    if (nm == n.name && lookup(sc, "macro " + nm).kind != Value::Undef) return call_macro(*m, a, kw, sc);
                 return call_global(n.name, a, kw, sc);
             }
             case Node::Filter: {
@@ -1352,6 +1452,20 @@ class Template {
             case Node::Not: return Value::boolean(!truthy(eval(*n.args[0], sc)));
         }
         return Value();
+    }
+
+    Value call_macro(const Stmt& m, const List& a, const Dict& kw, const Scopes& sc) const {
+        if (!kw.empty()) throw TemplateError("chat template: keyword arguments to macro " + m.var + "()");
+        if (a.size() > m.vars.size()) throw TemplateError("chat template: macro " + m.var + "() takes " + std::to_string(m.vars.size()) + " arguments");
+        Scopes ms{sc[0], sc[1]};  // the render context and the template's top-level frame
+        auto frame = std::make_shared<Dict>();
+        for (size_t k = 0; k < m.vars.size(); ++k) frame->emplace_back(m.vars[k], k < a.size() ? a[k] : Value());
+        for (const auto& [nm, from_outer] : m.locals)
+            if (std::find(m.vars.begin(), m.vars.end(), nm) == m.vars.end()) frame->emplace_back(nm, from_outer ? lookup(ms, nm) : Value());
+        ms.push_back(frame);
+        std::string out;
+        exec(m.body, ms, out);
+        return Value::str(out);
     }
 
     static bool compare_op(const std::string& op, const Value& a, const Value& b) {

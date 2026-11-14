@@ -1250,9 +1250,9 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
         job->ids = ids;
         if (r.chat) { job->chat = true; job->chat_msgs = msgs; job->chat_kwargs = r.template_kwargs; }
         if (am) {  // the warm maps the reply as the next request will (the same parser and mapping as the writer)
-            const bool hermes = srv.tok.family == "hermes";
-            job->reply_turn = [tools = am->callable, calls = am->calls, hermes](const std::string& text) {
-                am::Parser p(tools, calls, hermes);
+            const std::string fam = srv.tok.family;
+            job->reply_turn = [tools = am->callable, calls = am->calls, fam](const std::string& text) {
+                am::Parser p(tools, calls, fam);
                 return am::reply_message_json(am::blocks_of(p, text, am::Finish::eos));
             };
         }
@@ -1489,7 +1489,7 @@ std::string sse_frames(const am::Event& e) {  // a parser event as the stream's 
 // cache_creation_input_tokens + cache_read_input_tokens): cache_read = the rows reused, input = the rest of the
 // prompt, cache_creation = 0 (no explicit cache writes).
 void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t prompt) {
-    am::Parser parser(m.callable, m.calls, srv.tok.family == "hermes");
+    am::Parser parser(m.callable, m.calls, srv.tok.family);
     const std::string id = "msg_" + am::random_hex(24);
     const auto usage = [&](long reused, long out) {
         reused = std::clamp(reused, 0L, (long)prompt);

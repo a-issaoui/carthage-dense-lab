@@ -161,9 +161,63 @@ def test_random_templates_render_identically():
     assert not bad, f"{len(bad)} / {len(cases)} differ; first {json.dumps(bad[0], ensure_ascii=False)[:2000]}"
 
 
+QWEN3_CODER = ROOT / "tests/fixtures/templates/qwen3-coder-30b-a3b-instruct.jinja"  # (fixtures/templates/README.md)
+
+
+def test_qwen3_coder_template_renders_identically():
+    """The MoE target's template (macros, two-target loops over |items, a loop filter, is mapping / sequence / string,
+    tojson | safe): the same 400 random conversations as the shipped models, plus XML-family tool calls whose arguments
+    are objects with nested values."""
+    tmpl = QWEN3_CODER.read_text()
+    cases = [{"template": tmpl, "context": ctx} for ctx in conversations(random.Random(30))]
+    tools = [{"type": "function", "function": {"name": "Bash", "description": " Run a command \n",
+                                               "parameters": {"type": "object", "properties": {
+                                                   "command": {"type": "string", "description": "the command"},
+                                                   "timeout": {"type": "integer", "minimum": 0},
+                                                   "opts": {"type": "object", "enum": ["a", "b"], "items": {"x": 1}}},
+                                                   "required": ["command"], "additionalProperties": False}}},
+             {"name": "Read", "parameters": {"type": "object", "properties": {"file_path": {"type": "string"}}}}]
+    for args in ({"command": "ls -la"}, {"command": "echo 'a<b>'", "timeout": 30, "opts": {"cwd": "/tmp", "n": [1, 2.5, None]}},
+                 {"file_path": "é/中.txt", "flag": True}):
+        msgs = [{"role": "system", "content": "sys"}, {"role": "user", "content": "go"},
+                {"role": "assistant", "content": "Calling.", "tool_calls": [{"type": "function", "function": {"name": "Bash", "arguments": args}}] * 2},
+                {"role": "tool", "content": "out1"}, {"role": "tool", "content": "out2"}, {"role": "user", "content": "next"}]
+        for gen in (True, False):
+            cases.append({"template": tmpl, "context": {"messages": msgs, "tools": tools, "add_generation_prompt": gen}})
+            cases.append({"template": tmpl, "context": {"messages": msgs[1:], "tools": tools, "add_generation_prompt": gen}})
+    bad = agree(cases)
+    assert not bad, f"{len(bad)} / {len(cases)} differ; first {json.dumps(bad[0], ensure_ascii=False)[:2000]}"
+
+
+def test_macros_loop_filters_and_pair_targets_match_jinja2():
+    """The constructs Qwen3-Coder's template brought (MoE step): each against jinja2, incl. the scoping rules (a macro
+    sees the render context and its parameters, not the caller's sets; a loop filter counts loop.index over the kept
+    items; a set inside a macro does not leak)."""
+    ctx = {"d": {"a": 1, "b": [2, 3], "c": {"x": "y"}}, "items": [0, 1, 2, 3, 4], "s": "str", "g": "global"}
+    temps = [
+        "{% macro m(x, y) %}[{{ x }}|{{ y }}]{% endmacro %}{{ m(1, 'two') }}{{ m(d.a, s) }}",
+        "{% macro m(x) %}{{ x }}{{ g }}{% endmacro %}{% set g = 'local' %}{{ m(1) }}",
+        "{% macro m(x) %}{% set q = x %}{{ q }}{% endmacro %}{% set q = 'outer' %}{{ m(5) }}{{ q }}",
+        "{% macro m(x, y) %}{{ x }}-{{ y is defined }}{% endmacro %}{{ m(1) }}",
+        "{%- macro m(k) %}\n  <{{ k }}>\n{% endmacro %}\n{{- m('a') }}{{- m('b') -}}",
+        "{% for k, v in d|items %}{{ k }}={{ v }};{% endfor %}",
+        "{% for k, v in d.items() %}{{ loop.index }}{{ k }}{% endfor %}",
+        "{% for v in items if v is odd %}{{ loop.index }}:{{ v }}{{ ',' if not loop.last }}{% endfor %}",
+        "{% for k in d if k not in ['b'] %}{{ k }}{% endfor %}",
+        "{% for k, v in d|items if v is mapping or (v is sequence and v is not string) %}<{{ k }}>{{ v | tojson | safe }}{% endfor %}",
+        "{{ s | safe }}{{ d | tojson | safe }}{{ 123 | safe | length }}",
+        "{% macro a() %}A{{ b() }}{% endmacro %}{% macro b() %}B{% endmacro %}{{ a() }}",
+        "{% macro r(j, h) %}{% for k in j if k not in h %}{{ k }}{% endfor %}{% endmacro %}{{ r(d, ['a']) }}{{ r(d, []) }}",
+    ]
+    bad = agree([{"template": t, "context": ctx} for t in temps])
+    assert not bad, f"{len(bad)} differ; first {json.dumps(bad[0], ensure_ascii=False)[:1500]}"
+
+
 def test_unsupported_constructs_are_refused():
-    for t in ("{% macro m() %}{% endmacro %}", "{% for a, b in d.items() %}{% endfor %}", "{{ s.format(1) }}",
-              "{{ s | wordcount }}", "{% for v in items if v %}{% endfor %}", "{% filter upper %}x{% endfilter %}"):
+    for t in ("{{ s.format(1) }}", "{{ s | wordcount }}", "{% filter upper %}x{% endfilter %}",
+              "{% macro m(x=1) %}{% endmacro %}", "{% macro m() %}{{ caller() }}{% endmacro %}",
+              "{% for a, b, c in d|items %}{% endfor %}", "{% if 1 %}{% macro m() %}{% endmacro %}{% endif %}",
+              "{{ m() }}{% macro m() %}ok{% endmacro %}"):  # called before its definition ran: undefined (jinja2)
         got = native([{"template": t, "context": CTX}])[0]
         assert "error" in got, t
 
