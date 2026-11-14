@@ -388,12 +388,16 @@ print(sys.stdin.readline().strip(), r.testsRun, len(r.failures) + len(r.errors) 
 """
 
 
+HIDDEN = (Path("/home"), Path("/run"), Path("/tmp"), Path("/var"))  # replaced by empty mounts in every box
+
+
 def box(rw: list[Path], ro: tuple[Path, ...] | list[Path] = ()) -> list[str]:
     """A bubblewrap prefix for code the model wrote or chose: the host is read-only, /home, /run, /tmp and /var are
     empty in-memory mounts private to the command (so the host's pathname sockets there are out of reach too), the PID and network namespaces are its own (no host service, loopback
     included). rw / ro: the only host paths bound back writable / readable over the hidden ones."""
-    cmd = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/home", "--tmpfs", "/run",
-           "--tmpfs", "/tmp", "--tmpfs", "/var"]
+    cmd = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+    for p in HIDDEN:
+        cmd += ["--tmpfs", str(p)]
     for p in ro:
         cmd += ["--ro-bind", str(p), str(p)]
     for p in rw:
@@ -636,33 +640,54 @@ def claude_env(home: Path, proxy_port: int, window: int = MAX_LEN_7B) -> dict[st
 # system prompt's hash). 'run': the agent may execute python3, so it tests code instead of tracing it in prose.
 TERSE = ("Do not trace code by hand or narrate your reasoning in prose: act with tools. Keep text between tool calls "
          "to one short sentence and the final answer to two sentences.")
-VARIANTS = {"run": ["Bash(python3:*)", "Bash(python:*)"], "terse": ["--append-system-prompt", TERSE]}
+# G378 (the transcript review of queue n32k): 'short' binds the repository at SHORT inside the box (the work
+# directory's absolute path was 16% of the output tokens), 'open' drops the Bash permission filter (the box is the
+# guard) and names the tools that exist there, 'edits' and 'check' are one instruction each.
+SHORT = "/tmp/w"
+OPEN = ("Bash runs any command. There is no pytest: run tests with python3 -m unittest. Put a script of more than one "
+        "line in a file and run the file.")
+EDITS = ("In Edit, old_string is the shortest unique snippet around the change, never a whole function. Send "
+         "independent tool calls together in one message.")
+CHECK = ("Before the final answer, run code that checks every requirement stated in the task and the docstrings, "
+         "and fix what fails.")
+VARIANTS = {"run": ["Bash(python3:*)", "Bash(python:*)"], "terse": TERSE, "short": None,
+            "open": OPEN, "edits": EDITS, "check": CHECK}
 
 
 def parse_variant(text: str) -> tuple[str, ...]:
-    names = tuple(sorted(x for x in text.split(",") if x))
+    names = tuple(sorted({x for x in text.split(",") if x}))
     if set(names) - set(VARIANTS):
         raise SystemExit(f"unknown variants: {sorted(set(names) - set(VARIANTS))}")
     return names
 
 
 def claude_cmd(claude: str, prompt: str, strace_log: Path, variant: tuple[str, ...] = ()) -> list[str]:
+    allowed = ["--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED,
+               *(VARIANTS["run"] if "run" in variant else [])]
+    text = " ".join(v for v in (VARIANTS[n] for n in variant) if isinstance(v, str))
     return ["strace", "-f", "-qq", "-e", "trace=connect", "-e", "signal=none", "-o", str(strace_log), claude, "-p",
-            prompt, "--bare", "--tools", "Bash,Read,Edit", "--output-format", "json", "--permission-mode", "acceptEdits",
-            "--allowedTools", *ALLOWED, *(VARIANTS["run"] if "run" in variant else []),
+            prompt, "--bare", "--tools", "Bash,Read,Edit", "--output-format", "json",
+            *(["--permission-mode", "bypassPermissions"] if "open" in variant else allowed),
             "--system-prompt-snapshot", "on", "--no-session-persistence",
-            *(VARIANTS["terse"] if "terse" in variant else [])]
+            *(["--append-system-prompt", text] if text else [])]
 
 
-def sandbox_cmd(repo: Path, home: Path, strace_log: Path, claude: str, port: int, sock: Path) -> list[str]:
+def sandbox_cmd(repo: Path, home: Path, strace_log: Path, claude: str, port: int, sock: Path,
+                short: bool = False) -> list[str]:
     """The agent's box (G372, Codex r1-r4): its tools execute code (pytest, python3 with 'run'). Writable: its HOME,
     this task's repository and its strace log, nothing else (not the other tasks' repositories). The one route out of
     its network namespace is net_relay.py: 127.0.0.1:port inside -> the Unix socket in sock (a short path: sun_path
-    holds 108 bytes) -> the harness's proxy."""
+    holds 108 bytes) -> the harness's proxy. short: the repository is bound at SHORT only, and the agent starts there."""
+    if short and (Path(*repo.resolve().parts[:2]) not in HIDDEN or repo.resolve().is_relative_to(home.resolve())
+                  or any(p.resolve().is_relative_to(SHORT) for p in (repo, home, strace_log))):
+        # the read-only host bind, or the home bind, would still show it under its long path; SHORT would cover the rest
+        raise SystemExit(f"--variant short: the repository must be under one of {sorted(map(str, HIDDEN))}, outside "
+                         f"HOME, and the work directory outside {SHORT}")
     relay = strace_log.with_name("net_relay.py")
     strace_log.touch()
-    return [*box([home, repo, strace_log], [Path(claude), relay]), "--ro-bind", str(sock), "/tmp/e2e1", "python3", "-I",
-            str(relay), str(port), "/tmp/e2e1/proxy.sock"]
+    at = ["--bind", str(repo), SHORT, "--chdir", SHORT] if short else []
+    return [*box([home, strace_log] if short else [home, repo, strace_log], [Path(claude), relay]), *at,
+            "--ro-bind", str(sock), "/tmp/e2e1", "python3", "-I", str(relay), str(port), "/tmp/e2e1/proxy.sock"]
 
 
 def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: str, proxy: Proxy, sock: Path,
@@ -672,7 +697,7 @@ def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: 
     proxy.task = name
     strace_log = work / f"strace_{name}.log"
     t0 = time.monotonic()
-    boxed = sandbox_cmd(repo, Path(env["HOME"]), strace_log, claude, proxy.port, sock)
+    boxed = sandbox_cmd(repo, Path(env["HOME"]), strace_log, claude, proxy.port, sock, "short" in variant)
     p = subprocess.Popen(boxed + claude_cmd(claude, prompt, strace_log, variant), cwd=repo,
                          env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          start_new_session=True)  # no stdin: claude -p otherwise waits 3 s for piped input (G377)

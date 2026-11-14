@@ -595,6 +595,15 @@ def test_t3_xml_family_streams_text_like_hermes():
     assert got["blocks"][1]["input"] == {"file_path": "a.txt"}
 
 
+def test_t3_xml_two_calls_in_one_message():
+    """N5 G378 c: the harness asks for independent tool calls in one message; both become tool_use blocks, in order."""
+    call = "<tool_call>\n<function=Read>\n<parameter=file_path>\n%s\n</parameter>\n</function>\n</tool_call>"
+    got = seam([{"op": "parse", "family": "xml", "tools": PTOOLS, "tool_choice": "auto",
+                 "chunks": ["Reading both.\n" + call % "a.txt" + "\n" + call % "b.txt"], "finish": "eos"}])[0]
+    assert [b.get("input") for b in got["blocks"]] == [None, {"file_path": "a.txt"}, {"file_path": "b.txt"}]
+    assert got["stop_reason"] == "tool_use" and got["rejected"] == []
+
+
 def test_t3_xml_bare_call_streams_its_text_first():
     """N5 G364: a call without <tool_call>, its <function= split across chunks: the text before streams, exactly."""
     chunks = ["Reading.\n\n<func", "tion=Read>\n<parameter=file_path>\na.txt\n</parameter>\n", "</function>\n</tool_call>"]

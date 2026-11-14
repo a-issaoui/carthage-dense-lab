@@ -1,0 +1,4 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P0] research/n5/results/claude_backend/e2e1/e2e1.py:686 — with `short=True`, `repo=/tmp/job/repo`, and `home=/tmp/job`, rebinding `home` exposes the repository at its original path and makes sibling host files writable, defeating both `/tmp/w only` and sandbox isolation -> reject short-mode calls where `repo.resolve().is_relative_to(home.resolve())`.
+2. [SEVERITY: P1] tests/test_e2e1_harness.py:328 — if the short sandbox accidentally makes `other_repo` writable, `touch other_repo/y` succeeds but the combined `touch` still fails on the other operands, so `! touch ...` passes and the confinement regression goes undetected -> run each `touch` behind its own `!` or explicitly assert that `other_repo/y` does not exist.
