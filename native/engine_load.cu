@@ -895,7 +895,9 @@ void Engine::release() {
                     (void*)ne1_u_, (void*)ne1_y_})
         if (p) cudaFree(p);
     if (ne1_hy_) cudaFreeHost(ne1_hy_);
-    if (ne1_) fprintf(stderr, "NE1: %lld routed experts served from the cache\n", ne1_hits_);
+    if (ne1_tab_)
+        fprintf(stderr, "NE1: %lld routed experts served from the cache, %lld picks, %lld uploads\n", ne1_hits_,
+                ne1_picks_, ne1_uploads_);
     if (ne1_ev_) cudaEventDestroy(ne1_ev_);
     if (st_) cudaStreamDestroy(st_);
     if (stage_debug_) { fclose(stage_debug_); stage_debug_ = nullptr; }

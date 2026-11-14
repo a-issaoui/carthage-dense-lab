@@ -467,7 +467,8 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
     elif engine == "30b":  # whole 512-row chunks are reused: exact by construction (no MoE row class yet, G355 c)
         cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), *common, "--cbin", str(CBIN_30B), "--max-len",
                str(MAX_LEN_30B), "--reuse", "512", "--warm"]
-        env.update(VRAM_KILL_MB="3600", CARTHAGE_EXPERT_GPU_MB=EXPERT_GPU_MB_30B)
+        # G359: the budget is a session-adaptive cache of expert blocks (NE1), not whole last layers
+        env.update(VRAM_KILL_MB="3600", CARTHAGE_EXPERT_GPU_MB=EXPERT_GPU_MB_30B, CARTHAGE_NE1="1")
     else:
         cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), *common, "--cbin", str(CBIN), "--bpts", "--max-len",
                str(MAX_LEN_7B), "--lo-cache-mb", "0", "--reuse", "64", "--warm"]

@@ -200,6 +200,7 @@ void launch_wait_flag(const unsigned* f, unsigned v, unsigned* err, cudaStream_t
 bool launch_ne1_experts(const __half* h, int H, int I, int group, int k, const uint8_t* cache, long long block_bytes,
                         const long long* off, const int* tab, const int32_t* ridx, int8_t* a, float* xs, float* asum,
                         float* g, float* u, float* y, cudaStream_t st);
+void launch_ne1_tab_set(int* tab, int old_id, int new_id, int block, cudaStream_t st);
 void launch_add_gated(__half* y, const __half* s, const float* g, int M, int N, cudaStream_t st);
 void launch_cpu_to_gpu_w4(const uint8_t* w, const __half* s, const __half* o, int N, int K, int G, int32_t* qw,
                           __half* sc, __half* of, cudaStream_t st);

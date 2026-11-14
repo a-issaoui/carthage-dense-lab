@@ -5733,7 +5733,7 @@
    "engine_predicate": "S >= moe_batch_min_ (default 48, CARTHAGE_MOE_BATCH_MIN; engine.h:307, engine_load.cu:636-642)",
    "launcher": "native/engine_moe.cu moe_block_batch",
    "launcher_predicate": "load refuses moe_inter % 128 || hidden % 128 (engine_load.cu:650-651)",
-   "kernel": "batched GPU experts + streamed CPU-layer experts (ring_start at engine_forward.cu:152)",
+   "kernel": "batched GPU experts + streamed CPU-layer experts (ring_start at engine_forward.cu:192); a block resident in the NE1 cache is converted from the cache, not streamed (G359)",
    "knob": {
     "env": "CARTHAGE_MOE_BATCH_MIN",
     "default": "48"
@@ -5753,6 +5753,10 @@
     {
      "file": "native/engine_moe.cu",
      "text": "moe_block_batch("
+    },
+    {
+     "file": "native/engine_moe.cu",
+     "text": "ne1_cache_ + (size_t)rb * expert_raw_bytes_"
     }
    ]
   },
@@ -5877,6 +5881,48 @@
    ]
   },
   {
+   "id": "moe.ne1_adapt",
+   "op": "moe",
+   "phases": [
+    "decode"
+   ],
+   "site": "native/engine_moe.cu",
+   "priority": 1,
+   "engine_predicate": "ne1_adapt_ = CARTHAGE_NE1_ADAPT (default on) && budget blocks > 0; per one-row call: a non-resident routed expert whose decayed count exceeds the least used block's by ne1_margin_ (inside hg1_flush, G359)",
+   "launcher": "native/engine_moe.cu ne1_apply -> launch_ne1_tab_set",
+   "launcher_predicate": "n/a (a failed enqueue turns NE1 off and rethrows)",
+   "kernel": "cudaMemcpyAsync(cache block <- pinned host expert) + ne1_tab_set_kernel, on the compute stream",
+   "knob": {
+    "env": "CARTHAGE_NE1_ADAPT",
+    "default": "1 with CARTHAGE_NE1 (margin CARTHAGE_NE1_MARGIN 3, half-life CARTHAGE_NE1_HALF_LIFE 128 tokens)"
+   },
+   "fallback": "moe.ne1",
+   "numerics": "byte_identical",
+   "numerics_vs": "moe.ne1",
+   "numerics_evidence": "tests/test_ne1_adaptive.py (digests equal on all-CPU, static, adaptive at 5 budgets; counters equal tools/moe_route_stats.py adaptive())",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken"
+   },
+   "notes": "G359: placement only, depends on the session's token history; the output does not",
+   "domain": "control",
+   "anchors": [
+    {
+     "file": "native/engine_moe.cu",
+     "text": "ne1_plan(layer_index(*hg1_L_))"
+    },
+    {
+     "file": "native/engine_moe.cu",
+     "text": "launch_ne1_tab_set("
+    },
+    {
+     "file": "native/engine_moe.cu",
+     "text": "ne1_adapt_ = env_flag(\"CARTHAGE_NE1_ADAPT\", true)"
+    }
+   ]
+  },
+  {
    "id": "moe.cf1",
    "op": "moe",
    "phases": [
@@ -5885,7 +5931,7 @@
    "site": "native/engine_moe.cu",
    "priority": 1,
    "engine_predicate": "cf1 && M == 1",
-   "launcher": "native/engine_moe.cu:144 cpu_experts",
+   "launcher": "native/engine_moe.cu:143 cpu_experts",
    "launcher_predicate": "n/a",
    "kernel": "all routed experts in two OpenMP regions",
    "knob": {
@@ -8464,10 +8510,10 @@
     "prefill",
     "decode"
    ],
-   "site": "native/engine_moe.cu (moe_block, moe_block_batch, ring_issue, ne1_setup)",
+   "site": "native/engine_moe.cu (moe_block, moe_block_batch, ring_issue, ne1_setup, ne1_apply)",
    "priority": 1,
    "engine_predicate": "the function's transfers",
-   "launcher": "native/engine_moe.cu (moe_block, moe_block_batch, ring_issue, ne1_setup)",
+   "launcher": "native/engine_moe.cu (moe_block, moe_block_batch, ring_issue, ne1_setup, ne1_apply)",
    "launcher_predicate": "none (always launches)",
    "kernel": "cudaMemcpy / cudaMemcpyAsync / cudaMemset",
    "knob": {

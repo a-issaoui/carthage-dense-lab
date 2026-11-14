@@ -146,15 +146,16 @@ def qlinear_launches(n: float) -> int:
 
 
 def prefill_pass(s: dict, rows: int, touched: float | None = None, counts: list[int] | None = None,
-                 pos: int = 0) -> dict:
+                 pos: int = 0, resident: int = 0) -> dict:
     """One prefill pass of `rows` rows over all layers. At or above BATCH_MIN: moe_block_batch, whose ring copies
-    every expert of every layer over PCIe whatever the routing (FIXES G356 a). Below: MOE_ROWS sub-chunks on the CPU
+    every expert of every layer over PCIe whatever the routing (FIXES G356 a), but the `resident` blocks of the NE1
+    cache, read there (G359). Below: MOE_ROWS sub-chunks on the CPU
     (G356 c). touched = experts a layer's pass routes to (default: the bound min(E, rows * k)); the rows are taken as
     spread evenly over them (rows x k / touched each) unless counts gives a layer's rows per touched expert (a routing
     trace's histogram, batched path). pos = rows already in the context (the attention's work grows with it)."""
     L, k, H, E, raw = s["layers"], s["k"], s["H"], s["E"], s["raw"]
-    if pos < 0:
-        raise ValueError("pos >= 0")
+    if pos < 0 or not 0 <= resident <= L * E:
+        raise ValueError("pos >= 0 and 0 <= resident <= layers x experts")
     if rows < 1 or (touched is not None and not 0 <= touched <= min(E, min(rows, MOE_ROWS if rows < BATCH_MIN else rows) * k)):
         raise ValueError("rows >= 1 and 0 <= touched <= min(experts, rows x k) (per sub-chunk below BATCH_MIN)")
     if rows == 1:  # the one-row pass is the decode path (HG1: wait_flag, an event instead of the stream sync)
@@ -168,8 +169,8 @@ def prefill_pass(s: dict, rows: int, touched: float | None = None, counts: list[
         qo, ko = s["heads"] * s["head_dim"], s["kv_heads"] * s["head_dim"]
         ql = sum(qlinear_launches(n) for n in counts) if counts is not None else qlinear_launches(-(-rows * k // t) if t else 0) * t
         return {
-            "path": "batch", "pcie": L * E * raw + L * 2 * rows * k * 4, "dram": 0,
-            "stream": L * E * raw,  # the ring's copies run on their own stream while the experts compute
+            "path": "batch", "pcie": (L * E - resident) * raw + L * 2 * rows * k * 4, "dram": 0,
+            "stream": (L * E - resident) * raw,  # the ring's copies run on their own stream while the experts compute
             # the router's weights per row; per touched expert the ring read, the stage slot written then read
             "vram": L * rows * E * H * 2 + round(L * t * (raw + 2 * s["slot_bytes"])),
             "d2h": L * 2 * rows * k * 4, "syncs": L,
@@ -287,6 +288,8 @@ def main() -> None:
     ap.add_argument("--cap-mib", type=float, help="usable VRAM (default: build/cudaprops' vram_bytes)")
     ap.add_argument("--kv", default="fp16", choices=["fp16", "kv8v"])
     ap.add_argument("--hit", type=float, default=0.0)
+    ap.add_argument("--ne1", action="store_true", help="CARTHAGE_NE1=1 with a cache no decode pick hits yet (--hit 0): "
+                    "a batched pass still skips its blocks (--hit > 0 implies it)")
     ap.add_argument("--placement-layers", type=int,
                     help="layers holding a resident block under a CARTHAGE_NE1_PLACEMENT file (default: the engine's "
                          "own placement, whole layers from the last one down)")
@@ -303,7 +306,7 @@ def main() -> None:
     if n1 > min(s["layers"], blocks):
         raise ValueError("--placement-layers: at most one layer per fitted block")
     d = decode_token(s, a.hit, n1)
-    p = prefill_pass(s, MAX_ROWS)
+    p = prefill_pass(s, MAX_ROWS, resident=blocks if a.ne1 or a.hit > 0 else 0)  # NE1 mode: its cache is not streamed
     out = {
         "labels": {"shape": "measured (the header)", "rates": "each with its own label",
                    "vram_mib": "calc (the loader's allocations, 2 MiB chunks)", "ne1_blocks_fit": "calc",
