@@ -614,7 +614,7 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
                "--reuse", "512", "--warm"]
     elif engine == "30b":  # whole 512-row chunks are reused: exact by construction (no MoE row class yet, G355 c)
         cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), *common, "--cbin", str(CBIN_30B), "--max-len",
-               str(MAX_LEN_30B), "--reuse", "512", "--warm"]
+               str(MAX_LEN_30B), "--reuse", "512", "--warm", *os.environ.get("E2E1_SERVER_ARGS", "").split()]
         # G359 / G360: the default placement is the session-adaptive expert cache, sized by the server under the cap
         env.update(VRAM_KILL_MB="3600")
     elif engine == "llama30b":  # greedy (temperature 0 unless a request sets one); no carthage_* metrics: those fields stay empty
