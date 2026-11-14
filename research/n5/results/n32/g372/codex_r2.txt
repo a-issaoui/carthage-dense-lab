@@ -1,0 +1,5 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/results/claude_backend/e2e1/e2e1.py:641 — an agent running `mkdir -p /tmp/escape /run/escape /home/escape && touch /tmp/escape/x /run/escape/x /home/escape/x /dev/x` succeeds because `--tmpfs` and `--dev` are writable, violating the contract that only `work` is writable; the current test merely touches a hidden, nonexistent parent and misses this -> add the same `mkdir -p`/`touch` assertion and remount these filesystems read-only after binding `work`.
+
+2. [SEVERITY: P1] research/n5/results/claude_backend/e2e1/e2e1.py:642 — when `claude` is a home-installed script or executable requiring sibling files under `/home`—for example a launcher importing `../node_modules/...`—only the resolved executable is rebound after `/home` is hidden, so every task exits before the engine starts with a missing interpreter/module -> test with a fake home-installed launcher that reads a sibling dependency inside the sandbox.

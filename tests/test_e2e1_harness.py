@@ -245,3 +245,87 @@ def test_snippet_scrubs_before_it_truncates(monkeypatch):
     monkeypatch.setattr(e2e1, "SUBS", [(work, "<work>")])
     s = e2e1.snippet("e" * (e2e1.SNIP - 20) + work + "/calc.py")
     assert work[:20] not in s and "<work>" in s
+
+
+def test_variants_change_only_their_flags(tmp_path):
+    # G372: 'run' lets the agent execute python3 (instead of tracing code in prose), 'terse' appends one instruction
+    base = e2e1.claude_cmd("claude", "p", tmp_path / "s.log")
+    assert "Bash(python3:*)" not in base and "--append-system-prompt" not in base
+    run = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("run",))
+    assert "Bash(python3:*)" in run and "--append-system-prompt" not in run
+    assert [x for x in run if x not in base] == e2e1.VARIANTS["run"]
+    both = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("run", "terse"))
+    assert both[both.index("--append-system-prompt") + 1] == e2e1.TERSE and "Bash(python3:*)" in both
+    assert "bypassPermissions" not in both and cmd_tools(both) == "Bash,Read,Edit"
+    assert e2e1.parse_variant("") == () and e2e1.parse_variant("terse,run") == ("run", "terse")
+    with pytest.raises(SystemExit):
+        e2e1.parse_variant("run,fast")
+
+
+def cmd_tools(cmd):
+    return cmd[cmd.index("--tools") + 1]
+
+
+@pytest.mark.skipif(not e2e1.shutil.which("bwrap"), reason="no bubblewrap")
+def test_sandbox_confines_writes_and_the_network(tmp_path):
+    # G372 (Codex r1 / r3): code the agent runs can write only under the throwaway directory, cannot read the real
+    # home, and reaches no host service: only the relayed port answers
+    import http.server
+    import os
+    import socket
+    import subprocess
+    import threading
+    import tempfile
+    work, outside, sock = tmp_path / "work", tmp_path / "outside", Path(tempfile.mkdtemp(prefix="e2e1-"))
+    repo, home, other_repo = work / "repo_a", work / "home", work / "repo_b"
+    for d in (repo, home, other_repo, outside):
+        d.mkdir(parents=True)
+    relay = e2e1.beside("net_relay")
+    e2e1.shutil.copy(ROOT / "research/n5/results/claude_backend/e2e1/net_relay.py", work / "net_relay.py")
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("content-length", "5")
+            self.end_headers()
+            self.wfile.write(b"hello")
+
+        def log_message(self, *a):
+            pass
+
+    proxy, other = (http.server.ThreadingHTTPServer(("127.0.0.1", 0), H) for _ in range(2))
+    for s in (proxy, other):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    unix = relay.serve_unix(str(sock / "proxy.sock"), proxy.server_address[1])
+    box = e2e1.sandbox_cmd(repo, home, work / "strace_a.log", "/usr/bin/true", proxy.server_address[1], sock)
+
+    def sh(script):
+        return subprocess.run([*box, "sh", "-c", script], cwd=repo, capture_output=True, text=True, timeout=60)
+
+    get = "python3 -c 'import sys, urllib.request as u; print(u.urlopen(\"http://127.0.0.1:%d/\", timeout=5).read())'"
+    try:
+        assert sh(f"echo ok > in && touch {home}/h && test -e /usr/bin/python3").returncode == 0
+        assert (repo / "in").read_text() == "ok\n" and (home / "h").exists()
+        assert sh(f"touch {other_repo}/x {work}/x").returncode != 0 and not (other_repo / "x").exists()  # r4 #3
+        assert sh(f"touch {outside}/x").returncode != 0 and not (outside / "x").exists()
+        assert sh(f"ls {Path.home()}/.ssh {Path.home()}/.claude").returncode != 0
+        assert sh("touch /usr/x /var/tmp/x /models/x").returncode != 0
+        assert "hello" in sh(get % proxy.server_address[1]).stdout  # the relayed proxy
+        r = sh(get % other.server_address[1])  # any other host loopback service
+        assert r.returncode != 0 and "hello" not in r.stdout
+        assert sh("exit 7").returncode == 7  # the relay passes the command's status
+        assert sh("touch /tmp/e2e1/x; rm /tmp/e2e1/proxy.sock").returncode != 0 and (sock / "proxy.sock").exists()
+        host = socket.socket(socket.AF_UNIX)  # r5 #1: a host service's pathname socket
+        host.bind(f"/var/tmp/e2e1_test_{os.getpid()}.sock")
+        host.listen(1)
+        try:
+            r = sh("python3 -c 'import socket; socket.socket(socket.AF_UNIX).connect(\"%s\")'" % host.getsockname())
+            assert r.returncode != 0
+        finally:
+            host.close()
+            Path(f"/var/tmp/e2e1_test_{os.getpid()}.sock").unlink()
+    finally:
+        unix.close()
+        e2e1.shutil.rmtree(sock, ignore_errors=True)
+        proxy.shutdown()
+        other.shutdown()

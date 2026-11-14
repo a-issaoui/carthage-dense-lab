@@ -1,6 +1,7 @@
 """The E2E-2 task set (research/n5/results/claude_backend/e2e1/e2e2_tasks.py, N5 G371): CPU only, no server, no claude.
 Every task's hidden tests fail on the repository the agent receives and pass on the reference solution."""
 import importlib.util
+import os
 import re
 from pathlib import Path
 
@@ -83,3 +84,38 @@ def test_code_that_ends_the_interpreter_does_not_pass(tmp_path):
     assert not ok and "did not finish" in why
     (repo / "textutil.py").write_text("import sys\nprint('x 1 0')\nsys.stdout.flush()\nimport os\nos._exit(0)\n")
     assert not e2e1.check_hidden(task, repo)[0]
+
+
+def test_hidden_tests_run_boxed(tmp_path):
+    # Codex G372 r4 #1: the hidden tests import the agent's code; an import-time write outside the repo or a connect
+    # to a host loopback service must not reach the host
+    import socket
+    task = next(t for t in TASKS if t["name"] == "median")
+    repo, marker = tmp_path / "repo", Path("/var/tmp") / f"e2e2_escape_{os.getpid()}"
+    e2e1.make_repo(repo, task["files"])
+    for name, text in task["solution"].items():
+        (repo / name).write_text(text)
+    assert e2e1.check_hidden(task, repo)[0]
+    ls = socket.socket()
+    ls.bind(("127.0.0.1", 0))
+    ls.listen(1)
+    ls.settimeout(0.5)
+    name = next(iter(task["solution"]))
+    (repo / name).write_text(f"""import socket
+try:
+    open({str(marker)!r}, "w").write("x")
+except OSError:
+    pass
+try:
+    socket.create_connection(("127.0.0.1", {ls.getsockname()[1]}), 2)
+except OSError:
+    pass
+""" + task["solution"][name])
+    try:
+        assert e2e1.check_hidden(task, repo)[0]  # the solution still passes: only the side effects are blocked
+        assert not marker.exists()
+        with pytest.raises(TimeoutError):
+            ls.accept()
+    finally:
+        marker.unlink(missing_ok=True)
+        ls.close()
