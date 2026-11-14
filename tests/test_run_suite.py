@@ -150,3 +150,31 @@ def test_a_sigterm_kills_the_running_files_subprocesses(tmp_path):
             return
         time.sleep(0.1)
     raise AssertionError(f"subprocess {child} survived the suite's SIGTERM")
+
+
+def test_a_measured_slow_file_gets_its_recorded_budget(tmp_path, monkeypatch):
+    """N5 G291: the KV8V engine file runs 6,990 s alone [measured]; its budget is above the default cap."""
+    assert rs.BUDGET["test_bpts_kv8v_engine.py"] > 6990 > rs.TIMEOUT
+    assert all((rs.ROOT / "tests" / f).exists() for f in rs.BUDGET)
+    seen = []
+
+    class P:
+        returncode = 0
+
+        def __init__(self, *a, **k):
+            pass
+
+        def communicate(self, timeout=None):
+            seen.append(timeout)
+            return "1 passed in 0.1s\n", ""
+
+    budget = dict(rs.BUDGET)
+    (tmp_path / "tests").mkdir()
+    for name in ("test_a.py", "test_bpts_kv8v_engine.py"):
+        (tmp_path / "tests" / name).write_text("def test_ok():\n    pass\n")
+    monkeypatch.setattr(rs, "ROOT", tmp_path)
+    monkeypatch.setattr(rs.subprocess, "Popen", P)
+    monkeypatch.setattr(sys, "argv", ["run_suite.py", str(tmp_path / "out")])
+    with pytest.raises(SystemExit):
+        rs.main()
+    assert seen == [rs.TIMEOUT, budget["test_bpts_kv8v_engine.py"]]
