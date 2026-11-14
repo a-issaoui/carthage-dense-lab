@@ -1,0 +1,20 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/test_dt1_g208.cu:99 — a DT1/PA2 kernel returning NaN is silently ignored because `std::max(e, fabs(NaN))` retains `e`, so even an all-NaN output reports zero error and passes -> make `max_err` return infinity when either value is non-finite.
+
+2. [SEVERITY: P1] native/test_bpts_kv8v_ref.cu:300 — a draft reader returning NaN passes because `fabs(NaN) > tolerance` is false in both identity and fp64-reference branches -> include `!std::isfinite(y)` in `fail`.
+
+3. [SEVERITY: P1] native/test_dt1_g208.cu:320 — a mixed-null launcher can enqueue a kernel, mutate `o`/`scr`/`cnt`, then return false, and all four cases still pass despite the contract requiring “not launched” -> fill those buffers with canaries and assert byte-identical after each refusal.
+
+4. [SEVERITY: P1] native/test_kv8_rows_ref.cu:88 — unsupported M=5 or D=96 launches may write output and return false; the test checks only the Boolean and never verifies “nothing launched” -> canary `o5` and assert it remains unchanged after each refusal separately.
+
+5. [SEVERITY: P1] tests/test_bpts_kv8v_engine.py:177 — at length N, `verify` may write row N or otherwise mutate cache state before returning `"bad verify"` while preserving `len == N`; the subsequent reset/re-prefill overwrites evidence, so the admission test passes -> compare full state hashes immediately before and after the refused verify.
+
+6. [SEVERITY: P1] tests/test_bpts_kv8v_dispatch.py:39 — once `CARTHAGE_BPTS_KV` exists, omitting any required dispatch entry raises `G208Pending`, converting a real incomplete implementation into an expected failure indefinitely -> replace this branch with `assert eid in entries`.
+
+7. [SEVERITY: P1] tests/test_bpts_kv8v_dispatch.py:57 — after the engine knob is implemented, omitting its required registry entry still raises `G208Pending` and is masked as expected -> assert every registry entry exists once `require_kv_knob()` succeeds.
+
+8. [SEVERITY: P1] tests/test_bpts_kv8v_host.py:62 — with `bpts_score.h` present, leaving any quality mode on its private scorer raises `G208Pending`, so the exact consolidation defect this test targets remains xfailed -> replace the conditional raise with a normal assertion.
+
+9. [SEVERITY: P1] native/test_bpts_kv8v_ref.cu:286 — draft-reader cases omit direct positions 10,239/10,240/10,241; a boundary-specific indexing defect can be diluted among 13,696 attention rows at the only long-position case and remain below tolerance -> add 10,239, 10,240, and 10,241 to the position list.
+rc=0

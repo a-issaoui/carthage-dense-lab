@@ -1,0 +1,7 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P1] `pthread_atfork` child handler — reinitializing a C++ mutex and mutating keyed cache/string state after a multithreaded fork invokes non-async-signal-safe operations, making the handler itself undefined or deadlock-prone -> have the child handler only set a `volatile sig_atomic_t` process-wide fork flag; make the state query and every engine initialization check that flag before touching mutexes, cache state, CUDA, or allocators, returning the static result `"off: forked child"`.
+
+2. [SEVERITY: P1] Per-key fork disposition — marking only existing cache keys off does not prevent a child from presenting a new context key and running the probe, contradicting “a forked child never runs b1”; the proposed test misses this because it creates no child engine -> make the fork flag override every current and future key, and add a child `cbpts_create` test asserting no probe or CUDA work occurs and initialization reports stage-ahead off.
+
+3. [SEVERITY: P1] `pthread_atfork` registration — the plan does not require checking registration failure, so b1 can remain enabled without the fork protection it assumes -> register once before the first probe/cache use, check the return value, and permanently force b1 off with a reported reason if registration fails.

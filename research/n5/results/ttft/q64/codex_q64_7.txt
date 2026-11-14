@@ -1,0 +1,6 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/gpu_queue64.sh:148 — another GPU job can acquire the measuring lock after `quiet` succeeds but before this timed run acquires `$L`, so the OMP measurement starts immediately after that workload and is accepted without the required quiet state -> test with a fake lock that inserts a competing workload between `quiet` and acquisition; acquire the lock before settling and retain it through measurement.
+
+2. [SEVERITY: P1] research/n5/results/ttft/q64/q64_tools.py:118 — when the outer timeout sends SIGTERM and a hung nsys child ignores it, this handler forwards SIGTERM but swallows termination, leaving `child.wait()` blocked indefinitely because `timeout 900` has no kill-after deadline -> add `--kill-after=30s` to the outer timeout invocations or test with a SIGTERM-ignoring child and require bounded exit.
+rc=0

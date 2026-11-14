@@ -1,0 +1,108 @@
+F......FF...                                                             [100%]
+=================================== FAILURES ===================================
+______________________ test_every_capture_joins_its_plan _______________________
+
+    def test_every_capture_joins_its_plan():
+        """Each capture's launches are its plan's, slot by slot (plan_vs_capture's diff), and every launch has a term."""
+        for c in data.captures():
+>           r = data.rows(c)
+                ^^^^^^^^^^^^
+
+tests/test_carthage_cost.py:19: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tools/carthage_cost/data.py:64: in rows
+    plan = json.loads(Path(f"{p}.plan.json").read_text())
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib64/python3.12/pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/anarchy/Dev/nvidia/profiles/q68b/3b_q39env_128.plan.json')
+mode = 'r', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/profiles/q68b/3b_q39env_128.plan.json'
+
+/usr/lib64/python3.12/pathlib.py:1013: FileNotFoundError
+___________ test_held_out_validation_stays_inside_its_recorded_error ___________
+
+    def test_held_out_validation_stays_inside_its_recorded_error():
+        """D19's progress guard [measured, research/n5/results/carthage_cost_shape.json]: every one-row capture predicted with
+        its whole shape (all quantisation variants) left out, worst token 2.20% over the predicted part (45 captures, queue 46
+        in; d19blk, was 3.71% with d19kb), the least coverage 0.465 (the 0.6B at 4,096: its as1 and rope_kv_norm run on no other shape, FIXES D20); a
+        change that loses accuracy fails here. The target (<= 1-2% per token) is FIXES D19's."""
+>       rep = fit.validate([data.rows(c) for c in data.captures()], "shape")
+                            ^^^^^^^^^^^^
+
+tests/test_carthage_cost.py:127: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tools/carthage_cost/data.py:64: in rows
+    plan = json.loads(Path(f"{p}.plan.json").read_text())
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib64/python3.12/pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/anarchy/Dev/nvidia/profiles/q68b/3b_q39env_128.plan.json')
+mode = 'r', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/profiles/q68b/3b_q39env_128.plan.json'
+
+/usr/lib64/python3.12/pathlib.py:1013: FileNotFoundError
+___________ test_the_multi_row_stage_stays_inside_its_recorded_error ___________
+
+    def test_the_multi_row_stage_stays_inside_its_recorded_error():
+        """D20's M > 1 stage [measured, research/n5/results/carthage_cost_rows.json]: each of the 15 multi-row captures (2-16
+        rows) predicted from the other shapes' multi-row captures on its own constants: mean 4.48%, worst 9.86% (the 8-row
+        passes: MM = 8 FULL, the last graph size). Without the row terms they missed -10 .. -68%."""
+>       rep = fit.validate_rows([data.rows(c) for c in data.captures()])
+                                 ^^^^^^^^^^^^
+
+tests/test_carthage_cost.py:138: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tools/carthage_cost/data.py:64: in rows
+    plan = json.loads(Path(f"{p}.plan.json").read_text())
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib64/python3.12/pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/home/anarchy/Dev/nvidia/profiles/q68b/3b_q39env_128.plan.json')
+mode = 'r', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/home/anarchy/Dev/nvidia/profiles/q68b/3b_q39env_128.plan.json'
+
+/usr/lib64/python3.12/pathlib.py:1013: FileNotFoundError
+3 failed, 9 passed in 3.89s

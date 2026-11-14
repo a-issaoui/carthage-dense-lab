@@ -1,0 +1,58 @@
+diff --git a/kernels/carthage_decode_tiled.cu b/kernels/carthage_decode_tiled.cu
+index 62087b9..38a328d 100644
+--- a/kernels/carthage_decode_tiled.cu
++++ b/kernels/carthage_decode_tiled.cu
+@@ -132,6 +132,7 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
+     if (part >= P) { DT1_PROBE_END(part, P); return; }  // block-uniform
+     DT1_MARK(c_work);
+     const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
++    const float H2S_PS = exp2f(floorf(log2f(scale)));  // G185 H2S: q pre-scale, the largest power of two <= scale
+     const int tb = (int)((int64_t)ntiles * part / P), te = (int)((int64_t)ntiles * (part + 1) / P);
+     const size_t rbase = ((size_t)slot[0] * KVH + kvh) * Tmax;
+     const uint8_t* kb = reinterpret_cast<const uint8_t*>(kv_k) + rbase * RBK;
+@@ -139,7 +140,9 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
+ 
+     for (int i = tid; i < G * DT_D; i += DT_NT) {
+         const int g = i / DT_D, j = i % DT_D;
+-        s.q[g][j] = __half2float(q[(size_t)(h0 + g) * DT_D + dt_dim(j)]) * scale;
++        const float qv = __half2float(q[(size_t)(h0 + g) * DT_D + dt_dim(j)]);
++        if (K8) s.q[g][j] = qv * scale;
++        else reinterpret_cast<__half*>(&s.q[g][0])[j] = __float2half_rn(qv * H2S_PS);  // exact: a power of two
+     }
+     if (tid < G) s.m[0][tid] = -INFINITY;
+ 
+@@ -200,6 +203,26 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
+         if (tt + 1 < te) { load_k(tt + 1); load_v(tt + 1); }
+ 
+         {   // scores: thread (st, sq) over physical elements 32 sq .. 32 sq + 31 for every head
++            if constexpr (!K8) {  // G185 H2S probe: half2 dot over the quarter, one fp32 flush
++                uint4 kc[4];
++#pragma unroll
++                for (int i = 0; i < 4; ++i) kc[i] = reinterpret_cast<const uint4*>(s.u.k)[st * CPR + ((4 * sq + i) ^ (st & 7))];
++                const __half2* kh = reinterpret_cast<const __half2*>(kc);
++#pragma unroll
++                for (int g = 0; g < G; ++g) {
++                    const uint4* qv = reinterpret_cast<const uint4*>(reinterpret_cast<const __half*>(&s.q[g][0]) + 32 * sq);
++                    __half2 a2 = __float2half2_rn(0.f);
++#pragma unroll
++                    for (int i = 0; i < 4; ++i) {
++                        const uint4 qq = qv[i];
++                        const __half2* q2 = reinterpret_cast<const __half2*>(&qq);
++#pragma unroll
++                        for (int m = 0; m < 4; ++m) a2 = __hfma2(q2[m], kh[4 * i + m], a2);
++                    }
++                    const float2 f = __half22float2(a2);
++                    s.sp[sq][g][st] = (f.x + f.y) * (scale / H2S_PS);
++                }
++            } else {
+             float kf[32];
+             if constexpr (K8) {
+ #pragma unroll
+@@ -227,6 +250,7 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
+                 }
+                 s.sp[sq][g][st] = K8 ? acc_s * __half2float(s.ksc[st][sq]) : acc_s;  // K8: quarter sq = group sq
+             }
++            }
+         }
+         __syncthreads();  // B2: partial scores visible
+ 

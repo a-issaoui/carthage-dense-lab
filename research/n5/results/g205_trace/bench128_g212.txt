@@ -1,0 +1,7 @@
+POWER: tuned=m3-balanced EPP=performance (run: build/carthage-bpts bench models/cbin/qwen2.5-7b-bpts-gptq-had.cbin research/x5/results/l1_specplain_prompts 128)
+BPTS LO cache: 8 layers, nominal 222.2 MiB of the 240 MiB budget, device memory taken 272.0 MiB (cudaMalloc rounding)
+plain (verify model, 1 token/pass): 19.78 tok/s over 1408 tokens
+K=1: 31.52 tok/s | acceptance 0.607, 2.13 tokens/pass | per plane pass: draft 19.4 ms, verify 52.3 ms (CPU residual 38.6 ms), drafted ahead 0% | copy passes 286 / 662, 61.8 ms (CPU 44.4), accepted 1.42 | timers cover 99.9% of decode
+K=2: 32.91 tok/s | acceptance 0.666, 2.58 tokens/pass | per plane pass: draft 36.1 ms, verify 55.5 ms (CPU residual 40.2 ms), drafted ahead 0% | copy passes 247 / 545, 62.6 ms (CPU 45.1), accepted 1.54 | timers cover 100.0% of decode
+K=3: 33.12 tok/s | acceptance 0.695, 2.94 tokens/pass | per plane pass: draft 51.1 ms, verify 60.8 ms (CPU residual 43.8 ms), drafted ahead 0% | copy passes 223 / 479, 62.1 ms (CPU 44.6), accepted 1.58 | timers cover 100.0% of decode
+ 07:41:33 up 10 days,  2:54,  1 user,  load average: 10.27, 7.35, 6.08

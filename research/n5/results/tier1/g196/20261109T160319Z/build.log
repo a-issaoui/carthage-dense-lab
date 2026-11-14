@@ -1,0 +1,9 @@
+$ make -j12 all build/test_dt1_ref build/test_dt1_rule  (env {}) rc=0
+make: 'build/test_dt1_rule' is up to date.
+mkdir -p build
+STAMP_NVCC="/usr/local/cuda-13.2/bin/nvcc" STAMP_CXX="g++" python3 tools/src_stamp.py begin build/test_dt1_ref native/test_dt1_ref.cu kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh kernels/carthage_carveout.cuh kernels/carthage_gemv_body.cuh native/ops.cu kernels/cpu_moe.h kernels/w3c_gemv.h native/bpts_layout.h native/chat_template.h native/cpu_check.h native/digest.h native/dt1_rule.h native/engine.h native/engine_bpts.h native/engine_internal.h native/gemv_tune.h native/hwprofile.h native/hwtune.h native/json.h native/sampling.h native/sha256.h native/textstream.h native/tokenizer.h native/trace.h native/unicode_tables.h build/.engine_hdrs Makefile  # N5 E82: a content stamp over
+#                                         every header, so make rebuilds on what the stamp covers (kernels/carthage_carveout.cuh kernels/carthage_gemv_body.cuh kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh kernels/cpu_moe.h kernels/w3c_gemv.h native/bpts_layout.h native/chat_template.h native/cpu_check.h native/digest.h native/dt1_rule.h native/engine.h native/engine_bpts.h native/engine_internal.h native/gemv_tune.h native/hwprofile.h native/hwtune.h native/json.h native/sampling.h native/sha256.h native/textstream.h native/tokenizer.h native/trace.h native/unicode_tables.h build/.engine_hdrs Makefile)
+/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings -arch=sm_75 -Inative -o build/test_dt1_ref native/test_dt1_ref.cu \
+	kernels/carthage_decode_tiled.cu kernels/carthage_attention.cu kernels/carthage_qlinear.cu kernels/carthage_norm.cu native/ops.cu
+python3 tools/src_stamp.py commit build/test_dt1_ref
+

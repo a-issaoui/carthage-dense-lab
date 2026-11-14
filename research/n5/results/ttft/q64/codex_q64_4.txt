@@ -1,0 +1,10 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/results/ttft/q64/q64_lib.sh:29 — a cache miss leaves the previous `.rc=0` and fingerprint intact; if the producer overwrites an output and is interrupted before `seal`, a later run matching the old fingerprint reuses partial or wrong-configuration data -> test miss B/overwrite/interrupt/retry A, and invalidate `TAG.rc` immediately on every cache miss.
+
+2. [SEVERITY: P1] research/n5/results/ttft/q64/q64_tools.py:400 — an ncu CSV containing only durations and the expected grids passes even when clocks, pipes, issue/stall, occupancy, DRAM, and conflict measurements are absent, sealing an incomplete trace as valid -> add a minimal expected-grid CSV test and require every configured metric/section output before setting `ok`.
+
+3. [SEVERITY: P1] research/n5/results/ttft/q64/q64_tools.py:489 — a cold session returning zero or fewer than the requested eight tokens with rc 0 still produces a non-empty hash, so all four broken runs can pass the persistence A/B as “tokens identical” -> test `tok=[]` for an `:8` request and reject unless `len(r["tok"]) == n`.
+
+4. [SEVERITY: P2] research/n5/results/ttft/q64/q64_tools.py:701 — if the 1.5B header disappears after preflight while cached dense measurements remain, both calculated predictions become `None` but `complete` still becomes true because it checks measurements only -> test a missing `M15` with otherwise complete results and require every `calc` row to have a finite positive prediction.
+rc=0

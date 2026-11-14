@@ -8,6 +8,7 @@
 #include <cuda_runtime.h>
 
 #include "../kernels/cpu_moe.h"
+#include "dt1_parts.h"
 #include <cstdint>
 #include <cstdio>
 #include <array>
@@ -234,18 +235,9 @@ class Engine {
     // O19 (results/step5/PREREG_O19.md): long-context single-row decode attention (split parts + merge; NOT
     // byte-identical) at positions >= long_min_pos_; opt-in (CARTHAGE_O19=1). long_rows_ is set by stage_rows.
     // N5 G168: the position from which a one-row decode runs the long-context class (and DT1R rows their long part
-    // count): 1,024, or with CARTHAGE_LONG_MIN_POS=auto measured per (GPU, shape) at load (engine_load.cu kLongMinPos,
-    // queue 53's crossover; opt-in until its reassociation gates pass, as A1 was); a number sets it (the crossover A/B).
-    int long_min_pos_ = [] {
-        const char* e = std::getenv("CARTHAGE_LONG_MIN_POS");
-        if (!e || !*e) return 1024;  // the default until G168 step 2's reassociation gates pass (then auto)
-        if (!std::strcmp(e, "auto")) return 0;  // 0 = auto: engine_load sets it from kLongMinPos, else 1,024
-        char* end = nullptr;
-        const long v = std::strtol(e, &end, 10);
-        if (*end || v < 1 || v > (1 << 24))
-            throw std::runtime_error(std::string("CARTHAGE_LONG_MIN_POS='") + e + "': expected auto or a position 1 .. 16777216");
-        return (int)v;
-    }();
+    // count): on the FP16 DT1F path the G196 rule's switch (native/dt1_rule.h, set at load), else 1,024;
+    // CARTHAGE_LONG_MIN_POS=N sets it (the crossover A/B; 1024 is r2's switch).
+    int long_min_pos_ = long_min_pos_env();  // 0 = auto: engine_load sets it (native/dt1_parts.h, shared with the 7B)
     bool o19_ = env_flag("CARTHAGE_O19", false);
     bool long_rows_ = false;
     float* o19_part_ = nullptr;

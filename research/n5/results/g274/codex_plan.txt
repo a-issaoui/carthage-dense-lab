@@ -1,0 +1,23 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P1] Reassociation tier permits tokens to differ from current fp16 behavior — changed prefill logits can change the first greedy token and every subsequent token, contradicting “greedy decoding exact” despite leaving the decode kernel untouched -> define the exactness oracle before implementation and require zero PA1-versus-PA2 greedy-token divergence across representative prompts and boundary lengths; if “exact” means only deterministic within PA2, amend the requirement explicitly before proceeding.
+
+2. [SEVERITY: P1] PA2 eligibility is broader in the requirement than in the proposed dispatch — non-contiguous rows and other refused shapes leave some >16-row 7B prefills on PA1, so the plan cannot prove it actually routes the required served paths -> inventory every 7B prefill, CR1, warm, K3, and batch-join shape; either prove they satisfy PA2’s complete preconditions or explicitly approve and test each exception.
+
+3. [SEVERITY: P1] Silent PA1 fallback under the `pa2` knob — correctness and quality gates can pass while CR1, K3, or production-like rows never exercise PA2 -> expose per-kernel dispatch counts and make PA2 tests and queue gates fail unless every expected eligible call launched PA2, while separately verifying that `pa1` never launches it.
+
+4. [SEVERITY: P1] CR1 equivalence assumes row independence proves execution equivalence — resumed and fresh prefills can differ in absolute positions, chunk partitioning, contiguity, masking tails, and kernel selection, none of which follows from the online-softmax argument -> add exact fresh-versus-resumed digest checks with asserted dispatch parity around prefix and tile residues 0, 1, 15, 16, 17, 63, 64, and 65, ragged final tiles, and the context cap.
+
+5. [SEVERITY: P1] Reusing the dense engine’s PA2 kernel assumes only the listed rejection conditions matter — hidden contracts for tensor strides, alignment, cache layout, slot/position semantics, causal masking, stream ownership, or supported GQA ratios can silently corrupt attention -> enumerate the kernel’s complete caller contract and add runtime assertions plus reference-output tests for every 7B shape before enabling the new call site.
+
+6. [SEVERITY: P1] “PA2 returns false, then PA1” leaves the failure contract unstated — falling back after any launch, output mutation, or asynchronous CUDA failure can double-write output or conceal a poisoned stream -> require `false` to mean “rejected before launch and before mutation,” and treat launch/configuration/runtime failures as hard errors rather than fallback opportunities.
+
+7. [SEVERITY: P1] Quality gates reuse q63/q65 baselines from other runs — binary, host, driver, prompt-order, or sampling drift can make a historical comparison pass without demonstrating PA2 non-inferiority -> run contemporaneous, interleaved PA1 and PA2 arms from the same candidate artifact and inputs; predeclare sample sizes, exact non-inferiority decisions, and handling of the two GSM8K looks.
+
+8. [SEVERITY: P1] Default activation edits the knob default, `dispatch.json`, and server configuration together — disagreement among those authorities can enable PA2 unintentionally or make rollback incomplete -> land the capability with PA1 effective everywhere, then perform a separate atomic default flip with one authoritative setting, startup reporting of the effective mode, and a verified PA1 rollback.
+
+9. [SEVERITY: P2] The safety matrix contains only one sanitizer shape — D=64, the minimum eligible row count, tile boundaries, ragged tails, and near-cap positions remain unchecked for indexing and race defects -> extend sanitizer coverage minimally to D=64 and D=128 at S=17, 63, 64, and 65, including a partial final key tile and a chunk ending at `max_len_`.
+
+10. [SEVERITY: P2] “Accept within 15%; a miss is a model bug” is not an enablement decision — PA2 could miss the prediction or regress a served length yet still become the default after accuracy passes -> state an explicit TTFT pass threshold at each gated length, require a material aggregate improvement, and prevent the default flip on any unexplained regression.
+
+11. [SEVERITY: P2] Two identical runs are the entire determinism test — this checks immediate repetition but not uninitialized state, process-lifetime state, warm/cold execution, or batch scheduling differences -> compare full output digests across fresh processes, cold and warm runs, and the supported single-request and joined-batch paths using the same inputs.

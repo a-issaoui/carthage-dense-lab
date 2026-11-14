@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import serve_plan as sp  # noqa: E402
 import vram_model_bpts as vm  # noqa: E402
 
-CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had.cbin")
+CBIN = os.path.join(ROOT, "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin")
 UUID = "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a"
 
 

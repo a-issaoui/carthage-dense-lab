@@ -1,0 +1,6 @@
+codex-review: high-stakes paths touched: native/capi_tokenizer.cpp
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/anthropic_map.h:281 — an immediate-EOS or whitespace-only response produces `content: []`; when Claude Code appends that assistant turn before the next user message, this unconditional empty-array rejection returns HTTP 400, so the server cannot consume its own valid output -> allow `[]` for non-final assistant history while retaining the empty-user rejection, and add an immediate-EOS round-trip test.
+
+2. [SEVERITY: P2] native/anthropic_map.h:395 — output ending with a held partial opener such as `<tool_call` at EOS or `max_tokens` is flushed as ordinary text with `rejected()` empty, so the required rejection counter and stderr record are omitted -> test partial openers at EOS/length and mark them `unterminated` before flushing the raw text.

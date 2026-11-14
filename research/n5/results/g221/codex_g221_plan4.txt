@@ -1,0 +1,5 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P1] tuning identity binds only the model stem, kernel digest, and sidecar/header-index hash — replacing the cbin tensor payload under the same stem/index preserves the key even though acceptance and the winning N depend on those weights, so a stale tuning result can auto-enable a regression (unstated assumption / rollout failure) -> record the already-pinned full cbin SHA-256 from `models.sha256` in the tuning entry and require an exact pin match during resolution without rehashing the 4 GB file.
+
+2. [SEVERITY: P1] globally enabling the K3-winning N for a GPU/model — truncation coverage and acceptance are workload-dependent, but the gate measures only K3 while the tuning key has no workload scope, so an N that wins K3 can reduce throughput on other served prompt distributions (unstated assumption / rollout failure) -> either explicitly limit the tuning entry to a K3-only deployment or add the declared representative serving workloads to confirmation and require the aggregate lower bound above zero with no workload exceeding a stated regression tolerance.

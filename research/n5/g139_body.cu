@@ -262,6 +262,32 @@ static int stages_main(int argc, char** argv, const cudaDeviceProp& prop) {
         CK(cudaStreamEndCapture(s, &g));
         CK(cudaGraphInstantiate(&ge, g, 0));
         const double ms = median_ms([&] { CK(cudaGraphLaunch(ge, s)); }, reps);
+#ifdef CARTHAGE_GEMV_PROBE  // G188: one more replay with the per-block timeline recorded, written to $CARTHAGE_GEMV_PROBE_OUT.<spec>
+        {
+            const unsigned z = 0;
+            CK(cudaDeviceSynchronize());
+            CK(cudaMemcpyToSymbol(g_gemv_probe_n, &z, sizeof z));
+            CK(cudaGraphLaunch(ge, s));
+            CK(cudaStreamSynchronize(s));
+            unsigned nr = 0;
+            CK(cudaMemcpyFromSymbol(&nr, g_gemv_probe_n, sizeof nr));
+            nr = std::min(nr, kGemvProbeCap);
+            std::vector<GemvProbeRec> rec(nr);
+            if (nr) CK(cudaMemcpyFromSymbol(rec.data(), g_gemv_probe, nr * sizeof(GemvProbeRec)));
+            const char* pre = std::getenv("CARTHAGE_GEMV_PROBE_OUT");
+            const std::string path = std::string(pre ? pre : "gemv_probe") + "." + p + ".csv";
+            FILE* f = std::fopen(path.c_str(), "w");
+            if (!f) { std::fprintf(stderr, "g139_body: cannot write %s\n", path.c_str()); return 1; }
+            std::fprintf(f, "seq,blk,smid,grid,gt_entry,gt_exit,c_entry,c_loop,c_red,c_exit\n");
+            for (unsigned i = 0; i < nr; ++i) {
+                const GemvProbeRec& r = rec[i];
+                std::fprintf(f, "%u,%u,%u,%u,%llu,%llu,%lld,%lld,%lld,%lld\n", i, r.blk, r.smid, r.grid,
+                             (unsigned long long)r.gt_entry, (unsigned long long)r.gt_exit, (long long)r.c_entry,
+                             (long long)r.c_loop, (long long)r.c_red, (long long)r.c_exit);
+            }
+            std::fclose(f);
+        }
+#endif
         const double per = ms * 1e3 / layers, bytes = (double)(wb + sb + obytes + bbytes);
         std::printf("%s{\"spec\": \"%s\", \"n\": %d, \"k\": %d, \"bits\": %d, \"offsets\": %d, \"bias\": %d, "
                     "\"nc\": %d, \"pfd\": %d, \"tiles\": %d, \"bytes\": %.0f, \"us\": %.4f, \"gbs\": %.2f}",

@@ -57,7 +57,7 @@ __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
     int Tmax, float scale, float softcap, const __half* __restrict__ ksc = nullptr,
     const __half* __restrict__ vsc = nullptr) {
     static_assert(!Q8 || PERM, "KV8 caches use the KV1 layout");
-    constexpr int EPL = D / 32;   // KV1 permutation: storage index j holds dim (j % EPL) * 32 + j / EPL
+    // KV1 permutation: storage index j holds dim kv1_dim(j, D) (kernels/carthage_kv8.cuh)
     constexpr int DP = D / 64;    // half2 output pairs per lane
     extern __shared__ __align__(16) unsigned char smem_raw[];
     __half* Qh = reinterpret_cast<__half*>(smem_raw);                        // [D][PA2_VEC]
@@ -164,7 +164,7 @@ __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
 #pragma unroll
             for (int e = 0; e < 4; ++e) {
                 const int je = j + e;
-                const int d = PERM ? (je % EPL) * 32 + je / EPL : je;
+                const int d = PERM ? kv1_dim(je, D) : je;
                 Ks[kswz<D>(c, d)] = __half2float(kh[e]);
                 Vh[c * D + d] = vh[e];
             }

@@ -17,3 +17,12 @@ def test_bench_refuses_a_bad_context_list(value):
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 2, r.stdout + r.stderr
     assert "DT1_BENCH_T must be a comma list of positive contexts" in r.stderr
+
+
+@pytest.mark.parametrize("value", ["", "abc", "0", "-1", "1001", "999999999999999999999999", "0001x"])
+def test_bench_refuses_a_bad_iteration_count(value):  # G198: DT1_BENCH_ITERS=1 lets a sanitizer see each launch once
+    assert EXE.exists(), f"missing {EXE}"
+    r = subprocess.run([str(EXE), "bench", "12", "2"], env={**os.environ, "DT1_BENCH_T": "300", "DT1_BENCH_ITERS": value},
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "DT1_BENCH_ITERS must be 1 to 1000" in r.stderr

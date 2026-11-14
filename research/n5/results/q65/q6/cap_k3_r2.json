@@ -1,0 +1,79 @@
+{
+ "binary": "build/carthage-bpts",
+ "binary_sha256": "23646ae991506d879a5503746efa61cf7ebcad6a3557c2eddc1b327ec481fed6",
+ "K": 3,
+ "max_len": 13696,
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin",
+ "tokens_file": "/home/anarchy/Dev/nvidia/models/wikitext2-test.qwen25.i32",
+ "sample_ms": 100,
+ "fingerprint": "818cb8f4310241e235c8b39ede206318f5e74a247938bc19f3bfe4509a307288",
+ "env": {
+  "CARTHAGE_BPTS_KV": "kv8v",
+  "CARTHAGE_DRAFT_TAU": "0.4",
+  "CARTHAGE_GPU_LOCK_HELD": "2235672",
+  "CARTHAGE_LO_CACHE_MB": "0",
+  "CARTHAGE_ROPE_TABLE": "/home/anarchy/Dev/nvidia/research/n5/results/q63/rope13696.bin",
+  "OMP_NUM_THREADS": "10",
+  "OMP_WAIT_POLICY": "ACTIVE"
+ },
+ "loadavg_start": [
+  "3.89",
+  "5.77",
+  "6.45"
+ ],
+ "device_used_before_mib": 4.0,
+ "cases": [
+  {
+   "prompt_tokens": 13552,
+   "n_tokens": 128,
+   "start_ns": 1794500908304463662,
+   "tokens_sha256": "90758798b0a46cbdc4eccf1106892e98a16e71bbb7d1e09928513e90fb69ce8a",
+   "logits_fnv64": null,
+   "ttft_s": 57.6965,
+   "prefill_tok_s": 234.884,
+   "decode_tok_s": 19.183,
+   "wall_s": 64.32,
+   "device_used_after_mib": 3588.0
+  }
+ ],
+ "rc": 0,
+ "ready_ns": 1794500908262372550,
+ "load_s": 1.9,
+ "device_used_after_load_mib": 3584.0,
+ "process_after_load_mib": 3574.0,
+ "process_end_mib": 3578.0,
+ "device_peak_mib": 3588.0,
+ "process_peak_mib": 3578.0,
+ "device_samples": 664,
+ "stderr": "BPTS KV8V auto: family A (measured, cc 7.5, 14 SMs: q63 Q6, A / B 1.044 [1.015, 1.053])\nBPTS KV8V: family A, SMs 14, bps 1, PS 1, PL 3, MINPOS 1024\nBPTS knobs: {\"kv\": \"kv8v\", \"family\": \"A\", \"dt1_pg\": 3, \"max_len\": 13696, \"slots\": 1, \"lo_mb\": 0, \"draft_graph\": 1, \"prebuild_graphs\": 0, \"graph_limit_mib\": 0, \"pf_overlap\": 1, \"v1\": 1, \"zero_copy\": 1, \"ger\": 1, \"stream_layers\": 0, \"draft_vocab_n\": 0}\ncarthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+ "family": "A",
+ "probe": {
+  "sms": 14,
+  "bps": 1,
+  "PS": 1,
+  "PL": 3,
+  "MINPOS": 1024
+ },
+ "knobs": {
+  "kv": "kv8v",
+  "family": "A",
+  "dt1_pg": 3,
+  "max_len": 13696,
+  "slots": 1,
+  "lo_mb": 0,
+  "draft_graph": 1,
+  "prebuild_graphs": 0,
+  "graph_limit_mib": 0,
+  "pf_overlap": 1,
+  "v1": 1,
+  "zero_copy": 1,
+  "ger": 1,
+  "stream_layers": 0,
+  "draft_vocab_n": 0
+ },
+ "loadavg_end": [
+  "3.20",
+  "5.12",
+  "6.17"
+ ]
+}

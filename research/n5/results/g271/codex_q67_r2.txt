@@ -1,0 +1,13 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P0] research/n5/results/g271/q67_arms.py:67 — with `CUDA_VISIBLE_DEVICES=1` on a two-GPU host, the server uses physical GPU 1 while `nvidia-smi -i 0` samples physical GPU 0, silently attributing unrelated utilization and memory to every arm -> force `env["CUDA_VISIBLE_DEVICES"] = "0"` and test with an inherited nonzero value.
+
+2. [SEVERITY: P0] research/n5/results/g271/q67_arms.py:76 — after `free_port()` releases its socket, another loopback service can claim the port and answer health, metrics, and messages while the real child is still loading; `start()` accepts that service without proving ownership and can write measurements for the wrong server -> test a delayed-binding child plus a competing fake service on the selected port.
+
+3. [SEVERITY: P1] research/n5/results/g271/q67_arms.py:123 — if the server exits nonzero after the liveness check at line 118 while the monitor is being stopped, `stop(p)` observes and ignores that exit status, so the failed arm is written as successful -> test a server exiting between the poll and cleanup and require `stop()` to report an already-dead child.
+
+4. [SEVERITY: P1] research/n5/results/g271/q67_arms.py:114 — if spawning `nvidia-smi` raises after the server starts, execution has not entered the `try/finally`; explicit kill-and-reap is skipped, and a server that ignores the parent-death `SIGTERM` survives -> mock `smi()` to raise and assert the server is killed and reaped.
+
+5. [SEVERITY: P1] research/n5/results/g271/q67_arms.py:123 — if the monitor cannot be reaped after `SIGKILL`, `stop(mon)` raises before `stop(p)` executes, leaving a hung server dependent on an un-escalated `SIGTERM` -> use `try: stop(mon) finally: stop(p)`.
+
+6. [SEVERITY: P1] research/n5/gpu_queue67.sh:23 — when the 3600-second timeout terminates Python, its normal `finally` cleanup does not run; a hung server that ignores the single parent-death `SIGTERM` is never killed or reaped -> test the timeout path with a `SIGTERM`-ignoring server and require signal-aware cleanup with kill escalation.

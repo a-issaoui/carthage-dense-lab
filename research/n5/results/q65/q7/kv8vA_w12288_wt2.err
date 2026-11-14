@@ -1,0 +1,22 @@
+POWER: tuned=m3-balanced EPP=performance (run: env CARTHAGE_LO_CACHE_MB=0 CARTHAGE_DRAFT_TAU=0.4 OMP_WAIT_POLICY=ACTIVE OMP_NUM_THREADS=10 CARTHAGE_BPTS_KV=kv8v CARTHAGE_ROPE_TABLE=/home/anarchy/Dev/nvidia/research/n5/results/q63/rope13696.bin tim)
+BPTS KV8V auto: family A (measured, cc 7.5, 14 SMs: q63 Q6, A / B 1.044 [1.015, 1.053])
+BPTS KV8V: family A, SMs 14, bps 1, PS 1, PL 3, MINPOS 1024
+BPTS knobs: {"kv": "kv8v", "family": "A", "dt1_pg": 3, "max_len": 12288, "slots": 1, "lo_mb": 0, "draft_graph": 1, "prebuild_graphs": 0, "graph_limit_mib": 0, "pf_overlap": 1, "v1": 1, "zero_copy": 1, "ger": 1, "stream_layers": 0, "draft_vocab_n": 0}
+ppllong: W 12288, scored 512, device used after load 3523.9 MiB
+carthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+[window 0] mean NLL 1.01928, prefill 47.3 s, scoring 13.7 s, device used 3523.9 MiB
+[window 1] mean NLL 2.31340, prefill 47.6 s, scoring 13.3 s, device used 3523.9 MiB
+[window 2] mean NLL 2.08624, prefill 47.7 s, scoring 13.3 s, device used 3523.9 MiB
+[window 3] mean NLL 1.81945, prefill 47.7 s, scoring 14.2 s, device used 3523.9 MiB
+[window 4] mean NLL 1.73132, prefill 47.7 s, scoring 15.0 s, device used 3523.9 MiB
+[window 5] mean NLL 2.05158, prefill 47.8 s, scoring 13.1 s, device used 3523.9 MiB
+[window 6] mean NLL 2.04886, prefill 47.8 s, scoring 13.1 s, device used 3523.9 MiB
+[window 7] mean NLL 2.14323, prefill 47.8 s, scoring 12.8 s, device used 3523.9 MiB
+[window 8] mean NLL 1.62784, prefill 47.8 s, scoring 13.0 s, device used 3523.9 MiB
+[window 9] mean NLL 1.83935, prefill 47.8 s, scoring 12.8 s, device used 3523.9 MiB
+[window 10] mean NLL 2.17846, prefill 47.8 s, scoring 12.7 s, device used 3523.9 MiB
+[window 11] mean NLL 1.75745, prefill 47.8 s, scoring 13.1 s, device used 3523.9 MiB
+[window 12] mean NLL 1.67082, prefill 47.8 s, scoring 13.4 s, device used 3523.9 MiB
+[window 13] mean NLL 1.40538, prefill 47.7 s, scoring 13.4 s, device used 3523.9 MiB
+[window 14] mean NLL 1.81730, prefill 47.7 s, scoring 13.4 s, device used 3523.9 MiB
+[window 15] mean NLL 2.47717, prefill 47.8 s, scoring 13.6 s, device used 3523.9 MiB

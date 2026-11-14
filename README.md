@@ -96,8 +96,8 @@ Serving (OpenAI-compatible, no Python at serving time; `build/carthage-server`, 
 ```bash
 ./build/carthage-server --model-dir models/hf/Qwen3-0.6B --cbin MODEL.cbin --insecure-local --port 8000
 # 7B on GPU + CPU with continuous batching, from a measured plan validated at launch (research/x5/PLAN.md):
-python3 tools/serve_plan.py --cbin models/cbin/qwen2.5-7b-bpts-gptq-had.cbin --preset general -o plan.json
-./build/carthage-server --model-dir models/hf/Qwen2.5-1.5B-Instruct --cbin models/cbin/qwen2.5-7b-bpts-gptq-had.cbin \
+python3 tools/serve_plan.py --cbin models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin --preset general -o plan.json
+./build/carthage-server --model-dir models/hf/Qwen2.5-1.5B-Instruct --cbin models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin \
   --bpts --plan plan.json --insecure-local --port 8000
 ```
 

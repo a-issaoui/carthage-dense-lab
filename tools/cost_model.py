@@ -28,7 +28,8 @@ KERNEL_FAMILY = {  # base kernel name -> family; attention kernels come from dis
     "qgemv2_tri_rope_kernel": "qkv", "qgemv2_tri_kernel": "qkv", "qgemv2_tri_nc1_kernel": "qkv",
     "qgemv2_pair_silu_quant_kernel": "gateup", "qgemv2_pair_kernel": "gateup", "qgemv2_resnorm_quant_kernel": "o+down",
     "qgemv2_resnorm_quant_gen_kernel": "o+down", "qgemv2_head_argmax_kernel": "head", "qgemv2_kernel": "linear",
-    "qgemv2_pf_kernel": "linear", "qgemv_kernel": "linear", "qgemv_hb_kernel": "linear",
+    "qgemv2_pf_kernel": "linear", "qgemv2_ks_kernel": "linear", "qgemv2_pf_ks_kernel": "linear",
+    "qgemv_kernel": "linear", "qgemv_hb_kernel": "linear",
 }
 
 
@@ -44,6 +45,8 @@ def family_bytes(cbin, ctx):
     """Compulsory bytes per decoded token by family, from the tensor table (exact; the KV term from the config)."""
     h = header(cbin)
     c, T = h["config"], h["tensors"]
+    if c.get("moe"):  # the routed experts are not in these families (N5 G356 f): refused, never zero MLP bytes
+        raise SystemExit("a MoE model: its bytes are tools/carthage_cost/moe.py's (python3 -m tools.carthage_cost.moe)")
     fam = {"qkv": 0, "gateup": 0, "o": 0, "down": 0, "head": 0, "embed": 0, "norm": 0, "attn": 0}
     for name, t in T.items():
         b, parts = t["nbytes"], name.split(".")

@@ -2,6 +2,7 @@
 gpu:tests/test_gemv_nc_exact.py, which native/test_gemv_ref.cu cites). Not ported: the CUPTI launch-coverage test
 (needs gpu:build/libcutrace.so). Inputs missing is a failure (ROADMAP rule 8). GPU: run under the measuring lock."""
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +21,11 @@ ITEMS = ROOT / "data/wikitext2-test-32x128.llscore"
 # CARTHAGE_GEMV_PF=d with CARTHAGE_GEMV_PF_FORCE=1: the depth-d prefetching kernel on every eligible one-row NC = 1 GEMV (G164)
 GEMV_SETTINGS = [{}, {"CARTHAGE_GEMV_NC1": "0"}, {"CARTHAGE_GEMV": "4"}, {"CARTHAGE_GEMV": "4", "CARTHAGE_GEMV_NC1": "0"},
                  {"CARTHAGE_GEMV": "1"}] + [{"CARTHAGE_GEMV_PF": d, "CARTHAGE_GEMV_PF_FORCE": "1"} for d in "123"]  # G164 / E69
+# G191: the KS 4 one-row kernels on every eligible launch, plain and at each PF depth
+GEMV_SETTINGS += [{"CARTHAGE_KTUNE_FORCE_KS": "4", "CARTHAGE_GEMV_PF": "0"}] + [
+    {"CARTHAGE_KTUNE_FORCE_KS": "4", "CARTHAGE_GEMV_PF": d, "CARTHAGE_GEMV_PF_FORCE": "1"} for d in "123"]
+# N5 G202: the 5-7-row band's load-time candidates forced on every eligible launch (the clamped form, NC 4)
+GEMV_SETTINGS += [{"CARTHAGE_GEMV_M8": "clamp"}, {"CARTHAGE_GEMV_M8": "nc4"}]
 F2_FAMILIES = ("add_rms_norm_quant_kernel", "silu_mul_quant_kernel", "rope_kv_norm_kernel")
 F2_BASE = ("10add_kernel", "15silu_mul_kernel", "14rope_kv_kernel", "15rms_norm_kernel")
 
@@ -75,3 +81,42 @@ def test_nc1_matches_nc2_on_an_offset_model(tmp_path):
         assert r.returncode == 0, r.stderr[-1000:]
         out[nc1] = o.read_bytes()
     assert out["1"] and out["1"] == out["0"]
+
+
+SPEC = r"""
+import sys
+sys.path.insert(0, sys.argv[1])
+from runtime import native_dense
+e = native_dense.NativeDense(sys.argv[2], max_len=2048)
+ids = [1000 + (i * 7919) % 50000 for i in range(200)] * 3   # repeats: the lookup proposer drafts, verify runs 2-8 rows
+# (measured 2026-11-09: 48 tokens in ~72 ms decode = ~1.5 ms / token vs ~6.4 one-row: multi-row verify dominates)
+toks = []
+n, st = e.stream(ids, 48, lookup=-8, on_token=lambda t: toks.append(t) or True)
+print(toks)
+e.close()
+"""
+
+
+def test_the_5_to_7_row_forms_give_the_same_tokens():  # N5 G202: a verify-heavy stream, every band form
+    model = ROOT / "models/cbin/qwen2.5-1.5b-m0.cbin"
+    assert model.exists(), f"missing {model}"
+    out = {}
+    for form in ("rule", "clamp", "nc4"):
+        r = subprocess.run([sys.executable, "-c", SPEC, str(ROOT), str(model)],
+                           env=clean_env(CARTHAGE_GEMV_M8=form), capture_output=True, text=True, timeout=900)
+        assert r.returncode == 0, r.stderr[-1500:]
+        out[form] = r.stdout.strip().splitlines()[-1]
+    assert out["rule"] and out["rule"] == out["clamp"] == out["nc4"], out
+
+
+@pytest.mark.parametrize("bits", ["4", "8"])
+def test_the_5_to_7_row_forms_give_the_same_bytes(bits):  # N5 G202, Codex #2: raw output bytes, random inputs
+    hashes = {}
+    for form in ("rule", "clamp", "nc4"):
+        for m in ("5", "6", "7"):
+            r = subprocess.run([str(REF), "bench", bits, "64", m], env=clean_env(CARTHAGE_GEMV_M8=form,
+                               CARTHAGE_GEMV_AUTOTUNE="off"), capture_output=True, text=True, timeout=600)
+            assert r.returncode == 0, r.stderr[-500:]
+            for b, mm, n, k, h in re.findall(r"bits (\d) M (\d+) N\s+(\d+) K\s+(\d+)\s+[\d.]+ us  hash (\w+)", r.stdout):
+                hashes.setdefault((b, mm, n, k), {})[form] = h
+    assert len(hashes) == 39 and all(len(set(v.values())) == 1 and len(v) == 3 for v in hashes.values()), hashes

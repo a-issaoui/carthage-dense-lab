@@ -57,7 +57,7 @@ def serve(a, flags: list[str], max_len: int):
     port = free_port()
     p = subprocess.Popen([*PDEATH, str(ROOT / "build/carthage-server"), "--model-dir", str(a.model_dir), "--cbin",
                           str(a.cbin), "--max-len", str(max_len), "--insecure-local", "--port", str(port),
-                          "--model-id", "q", "--rate-per-minute", "0", *flags],
+                          "--model-id", "q", "--rate-per-minute", "0", "--reuse", "0", *flags],  # cold prefill, as its G163 records
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     url = f"http://127.0.0.1:{port}"
     import httpx

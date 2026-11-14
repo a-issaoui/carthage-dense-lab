@@ -1,0 +1,39 @@
+$ make lint  (env {}) rc=0
+ruff check
+All checks passed!
+pyright --warnings
+0 errors, 0 warnings, 0 informations
+rm -f compile_commands.json
+bear --output compile_commands.json -- make -s lint-syntax
+printf '%s\n' kernels/carthage_cpu.cpp kernels/carthage_dp4a_ops.cpp kernels/carthage_qlinear_ops.cpp kernels/cpu_moe.cpp native/bpts_main.cpp native/capi_bpts.cpp native/capi_dense.cpp native/capi_tokenizer.cpp native/carthage_native.cpp native/chat_template_main.cpp native/cpu_residual.cpp native/server_main.cpp native/test_dt1_rule.cpp native/test_json.cpp native/test_sampling.cpp native/test_tokenizer.cpp native/tokenize_main.cpp tools/hwprofile/cpp_check.cpp | xargs -P 4 -n 1 clang-tidy -p . --quiet --extra-arg=-Wno-unknown-warning-option
+cppcheck --project=compile_commands.json --enable=warning,portability --inline-suppr -j4 --quiet --error-exitcode=1 -D__GNUC__=14 -D__x86_64__ --suppress=missingIncludeSystem '--suppress=*:/usr/local/cuda-13.2/*' '--suppress=*:/home/anarchy/.local/lib/python3.12/site-packages/torch/*' '--suppress=*:/usr/include/python3.12/*' '--suppress=*:/usr/include/*' --suppress=normalCheckLevelMaxBranches --suppress=dangerousTypeCast --suppress=invalidPointerCast
+mkdir -p build/asan
+g++ -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Wshadow=local -Werror -std=c++17 -fopenmp -o build/asan/test_sampling native/test_sampling.cpp  # -fopenmp: sampling.h parallelises its exp terms
+mkdir -p build/asan
+g++ -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Wshadow=local -Werror -std=c++17 -fopenmp -o build/asan/test_json native/test_json.cpp  # -fopenmp: sampling.h parallelises its exp terms
+mkdir -p build/asan
+g++ -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Wshadow=local -Werror -std=c++17 -fopenmp -o build/asan/test_tokenizer native/test_tokenizer.cpp  # -fopenmp: sampling.h parallelises its exp terms
+for t in build/asan/test_sampling build/asan/test_json build/asan/test_tokenizer; do ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $t > $t.log 2>&1 \
+	|| { cat $t.log; echo "FAIL $t under ASan/UBSan"; exit 1; }; echo "ok $t under ASan/UBSan"; done
+ok build/asan/test_sampling under ASan/UBSan
+ok build/asan/test_json under ASan/UBSan
+ok build/asan/test_tokenizer under ASan/UBSan
+36713 warnings generated.
+29819 warnings generated.
+25626 warnings generated.
+27279 warnings generated.
+26902 warnings generated.
+59488 warnings generated.
+26735 warnings generated.
+30479 warnings generated.
+29436 warnings generated.
+15191 warnings generated.
+59995 warnings generated.
+14979 warnings generated.
+19821 warnings generated.
+22979 warnings generated.
+18027 warnings generated.
+59977 warnings generated.
+23076 warnings generated.
+38483 warnings generated.
+

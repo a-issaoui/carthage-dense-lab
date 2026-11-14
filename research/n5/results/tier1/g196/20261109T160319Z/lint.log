@@ -1,0 +1,49 @@
+$ make lint  (env {}) rc=2
+ruff check
+B905 `zip()` without an explicit `strict=` parameter
+  --> tests/test_dt1_rule.py:29:50
+   |
+28 | def py(sms, khz, bus, bps, h, kvh):
+29 |     return dt1_rule.schedule(sms, khz, bus, dict(zip(dt1_rule.GBS, bps)), h, kvh)
+   |                                                  ^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: Add explicit value for parameter `strict=`
+
+B905 `zip()` without an explicit `strict=` parameter
+  --> tests/test_dt1_rule.py:81:19
+   |
+79 |     per-switch decomposition)."""
+80 |     g = h // kvh
+81 |     bps_of = dict(zip(dt1_rule.GBS, bps))
+   |                   ^^^^^^^^^^^^^^^^^^^^^^
+82 |     gbs = [x for x in dt1_rule.GBS if x <= g and g % x == 0 and bps_of[x] >= 1]
+83 |     peak = 2.0 * khz * bus / 8.0 / 1000.0
+   |
+help: Add explicit value for parameter `strict=`
+
+B905 `zip()` without an explicit `strict=` parameter
+   --> tests/test_dt1_rule.py:102:53
+    |
+100 |                             a += wt[j] * (cost[(gb, dt1_rule.short_parts(pm, tpp, t))][j] if j < i else cost[(g, pl)][j])
+101 |                             x.append(a)
+102 |                         v = sum(xx / c for xx, c in zip(x, cb)) / len(T)
+    |                                                     ^^^^^^^^^^
+103 |                         if best is None or v < best:
+104 |                             best = v
+    |
+help: Add explicit value for parameter `strict=`
+
+B905 `zip()` without an explicit `strict=` parameter
+   --> tools/dt1_rule.py:141:17
+    |
+139 | def _bps(arg):
+140 |     v = [int(x) for x in arg.split(",")]
+141 |     return dict(zip(GBS, v))
+    |                 ^^^^^^^^^^^
+    |
+help: Add explicit value for parameter `strict=`
+
+Found 4 errors.
+No fixes available (4 hidden fixes can be enabled with the `--unsafe-fixes` option).
+make: *** [Makefile:346: lint-py] Error 1
+

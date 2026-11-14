@@ -1,0 +1,10 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/results/ttft/q64/q64_tools.py:500 — an engine writing more than the pipe buffer to stderr before `READY` or a response blocks forever because stderr is never drained, causing the persistence A/B to time out -> redirect stderr to the inherited queue log instead of `PIPE`.
+
+2. [SEVERITY: P1] research/n5/results/ttft/q64/q64_tools.py:262 — when different kernel classes overlap, a clock/power sample is assigned only to the latest-started kernel, so a qgemm2 sample during an overlapping rebuild is incorrectly excluded from qgemm2 and corrupts both classes’ medians -> add an overlapping-class trace test and attribute the sample to every active class or reject it as ambiguous.
+
+3. [SEVERITY: P2] research/n5/results/ttft/q64/q64_lib.sh:31 — after fingerprint A succeeds, fingerprint B misses and its producer fails before overwriting outputs, the old A files remain and S6 can report them as B’s measurements despite the fingerprint mismatch -> add an A→failed-B regression test and delete declared outputs on every cache miss.
+
+4. [SEVERITY: P2] research/n5/results/ttft/q64/q64_tools.py:296 — one launch receiving only nsys samples and another launch of the same class receiving only nvidia-smi samples satisfies the aggregate counters, falsely passing the stated requirement that one launch have both -> track coverage per launch and test split coverage across two launches.
+rc=0

@@ -1,0 +1,5 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/gpu_queue66.sh:88 — every timed row overwrites `FC`, which previously holds the q65 GSM8K-C reference path; when look 1 returns CONTINUE, line 234 passes a numeric CPU-load value as the C baseline, so the final pooled verdict cannot PASS -> rename either `FC` variable and add a CONTINUE-path shell test.
+
+2. [SEVERITY: P1] research/n5/results/g274/q66/q66_verdict.py:209 — a foreign load starting after `settle()` and occupying four cores throughout both the baseline and timed row produces `base=4,row=4`, which is accepted and can let contaminated TTFT flip the default -> reject a non-idle baseline or absolute foreign load, with a `rowload 4 4` regression test.

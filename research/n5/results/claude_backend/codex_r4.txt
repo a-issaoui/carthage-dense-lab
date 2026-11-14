@@ -1,0 +1,8 @@
+codex-review: high-stakes paths touched: native/capi_tokenizer.cpp
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/anthropic_map.h:211 — a Qwen3 request with `thinking: {"type":"adaptive"}` on a template whose `enable_thinking` default is false is silently rendered with thinking disabled because the field is always ignored -> add a render test proving `thinking` sets `enable_thinking` when the template supports it.
+
+2. [SEVERITY: P1] native/anthropic_map.h:276 — a captured-style `user, system, user` conversation against any strict template that permits system content only first reaches the renderer unchanged and returns 400 instead of the specified merge fallback -> test a strict template and merge the non-leading system content into its leading system turn.
+
+3. [SEVERITY: P1] native/server_main.cpp:1215 — 257 short mapped messages whose rendered prompt remains below `--max-len` are rejected by the unrelated 256-message limit before tokenization, so long tool sessions can fail before `CLAUDE_CODE_AUTO_COMPACT_WINDOW` triggers -> apply `max_messages` only to the legacy routes and let the Anthropic context-length check bound these requests.

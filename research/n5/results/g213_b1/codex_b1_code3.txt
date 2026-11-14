@@ -1,0 +1,5 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P0] native/engine_bpts.cu:974 — thread A is inside `forward_verify` with `in_call_ == true` while thread B calls `cbpts_destroy`; `release()` returns early, but `delete` still destroys the engine and its C++ members, so thread A resumes through freed memory -> test concurrent destroy while verification is blocked, and make destroy wait or refuse until the active call exits.
+
+2. [SEVERITY: P1] native/engine_bpts.cu:822 — start with module loading eager but data loading lazy, initialize CUDA, then set `CUDA_MODULE_DATA_LOADING=EAGER` before creating the engine; the environment check reports stage-ahead “on” although CUDA already captured the lazy data mode, violating eligibility and risking a first-use launch blocking behind the gate -> add that late-mutation test and fail closed when CUDA was initialized before eager data loading was established.

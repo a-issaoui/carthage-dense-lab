@@ -1,0 +1,9 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tests/test_bpts_kv8v_knobs.py:514 — with auto resolving to A, `cert_check(true)` could reject every valid family-A certificate while this test still passes because `certs["A"]` is created but never exercised -> load with `certs["A"]` and assert the run succeeds.
+
+2. [SEVERITY: P2] native/engine_bpts.cu:515 — `CARTHAGE_TEST_AUTO_GPU=-1.5.14` is accepted by `%d` and silently treated as an unmeasured GPU instead of being refused as malformed -> reject negative major/minor and nonpositive SM counts after parsing.
+
+3. [SEVERITY: P2] tests/test_bpts_kv8v_knobs.py:186 — on a `(7,5,14)` device where `dt1_blocks_per_sm` returns zero, the engine correctly falls back to B but the test unconditionally expects A and fails -> include `dt1_capable_here(files)` when deriving `want` and `src`.
+
+4. [SEVERITY: P2] research/n5/dispatch.json:6483 — after the 35-line insertion, several references remain unmapped (`1544` here; also `1366`, `1370-1373`, `1680`, and `880` in later changed hunks), so consumers land on unrelated code -> apply the same line-diff remap to every remaining `engine_bpts.cu` reference.

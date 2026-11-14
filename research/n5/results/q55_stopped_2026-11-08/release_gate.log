@@ -1,0 +1,10 @@
+POWER: tuned=m3-balanced EPP=performance (run: timeout 6118 bash -c "$@"; r=$?; echo "release gate rc=$r (1 expected)"; [ $r -le 1 ] _ python3 tools/release_gate.py check r2 --sanitize)
+sanitize memcheck short_golden: clean
+sanitize memcheck production_2048: clean
+sanitize memcheck capi_640: clean
+sanitize initcheck short_golden: clean
+sanitize initcheck production_2048: clean
+sanitize initcheck capi_640: clean
+sanitize racecheck short_golden: clean
+GPU CONTAMINATION: foreign compute process pid 1907276 () while the lock is held by: run: timeout 6118 bash -c "$@"; r=$?; echo "release gate rc=$r (1 expected)"; [ $r -le 1 ] _ python3 tools/release_gate.py check r2 --sanitize
+GPU CONTAMINATION SUMMARY: 1 foreign compute process(es) ran during: run: timeout 6118 bash -c "$@"; r=$?; echo "release gate rc=$r (1 expected)"; [ $r -le 1 ] _ python3 tools/release_gate.py check r2 --sanitize - treat its timings as contaminated (/home/anarchy/.cache/carthage/measuring/contamination.log)

@@ -1,0 +1,73 @@
+{
+ "binary": "build/carthage-bpts",
+ "binary_sha256": "508f5f33bdc67b593e6669e8f70e150524a35443466bfc0d2141a81bf3896086",
+ "K": 3,
+ "max_len": 10240,
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin",
+ "tokens_file": "/home/anarchy/Dev/nvidia/models/wikitext2-test.qwen25.i32",
+ "sample_ms": 100,
+ "fingerprint": "4a23692d7a0d2d1f65d9c5da2fceab0d6e0aa9567a37bd5e1845b971170d32e3",
+ "env": {
+  "CARTHAGE_BPTS_PREFILL_ATTN": "pa2",
+  "CARTHAGE_DRAFT_TAU": "0.4",
+  "CARTHAGE_GPU_LOCK_HELD": "3028663",
+  "CARTHAGE_LO_CACHE_MB": "0",
+  "CARTHAGE_ROPE_TABLE": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.rope10240.bin",
+  "OMP_NUM_THREADS": "10",
+  "OMP_WAIT_POLICY": "ACTIVE"
+ },
+ "loadavg_start": [
+  "4.96",
+  "4.91",
+  "3.72"
+ ],
+ "device_used_before_mib": 4.0,
+ "cases": [
+  {
+   "prompt_tokens": 512,
+   "n_tokens": 16,
+   "start_ns": 1794544864994443235,
+   "tokens_sha256": "b48f397e179422e7be62311b2ab0868851721f7256921d5285015f76144204b3",
+   "logits_fnv64": null,
+   "ttft_s": 1.3832,
+   "prefill_tok_s": 370.144,
+   "decode_tok_s": 52.5984,
+   "wall_s": 1.67,
+   "device_used_after_mib": 3568.0
+  }
+ ],
+ "rc": 0,
+ "ready_ns": 1794544864957825209,
+ "load_s": 1.98,
+ "device_used_after_load_mib": 3568.0,
+ "process_after_load_mib": 3558.0,
+ "process_end_mib": 3558.0,
+ "device_peak_mib": 3568.0,
+ "process_peak_mib": 3558.0,
+ "device_samples": 40,
+ "stderr": "BPTS knobs: {\"kv\": \"fp16\", \"family\": \"none\", \"dt1_pg\": 0, \"max_len\": 10240, \"slots\": 1, \"lo_mb\": 0, \"draft_graph\": 1, \"prebuild_graphs\": 0, \"graph_limit_mib\": 0, \"pf_overlap\": 1, \"v1\": 1, \"zero_copy\": 1, \"ger\": 1, \"stream_layers\": 0, \"draft_vocab_n\": 0}\nBPTS prefill attention: pa2\ncarthage: GEMV PF W4 grid 4752: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+ "family": null,
+ "probe": null,
+ "knobs": {
+  "kv": "fp16",
+  "family": "none",
+  "dt1_pg": 0,
+  "max_len": 10240,
+  "slots": 1,
+  "lo_mb": 0,
+  "draft_graph": 1,
+  "prebuild_graphs": 0,
+  "graph_limit_mib": 0,
+  "pf_overlap": 1,
+  "v1": 1,
+  "zero_copy": 1,
+  "ger": 1,
+  "stream_layers": 0,
+  "draft_vocab_n": 0
+ },
+ "loadavg_end": [
+  "4.64",
+  "4.85",
+  "3.71"
+ ]
+}

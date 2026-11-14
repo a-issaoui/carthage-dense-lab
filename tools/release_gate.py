@@ -14,7 +14,8 @@ check below gives the same bytes on both binaries:
              teacher-forced decode (FP16 and KV8V caches)
   golden     tests/golden/v1 outputs (the reader-compatibility test)
   shipped    the shipped Qwen2.5-1.5B / 3B FP16 default path (N5 G152; DT1F where kDt1fShort lists the GPU): one-row
-             tfscore over positions 960 - 1,099 (both decode classes), llscore rows in both classes (DT1R) and detcheck
+             tfscore over the 140 positions around each model's switch (both decode classes; G180: the switch from the
+             candidate's launch plan), llscore rows in both classes (DT1R) and detcheck
 
 Configurations: defaults (FP16), the recommended launch flags with FP16, KV8V and KV8 caches. `--sanitize` adds Compute
 Sanitizer (memcheck, initcheck, racecheck, synccheck) on the candidate: the golden model (short) and the production
@@ -397,15 +398,39 @@ def _runner(exe, res):
     return run
 
 
-def shipped_checks(run, tmp, flags):
-    """N5 G152: the shipped Qwen2.5 rows (tfscore one-row decode from 960, llscore rows below and from 1,024 (DT1R),
-    detcheck) under `flags` ({} = the shipped default)."""
-    window = (LONG / "items_wt2.txt").read_text().splitlines()[0].split()
-    rows = tmp / "shipped_rows.txt"
-    rows.write_text("".join(" ".join(window[:n]) + " | " + " ".join(window[n:n + 8]) + "\n" for n in (516, 1020)))
+def switches(exe):
+    """N5 G180: {shipped model: the position its one-row decode switches to the long class} from exe's launch plan
+    (the engine's long_min_pos_, never a copy); a plan without the field (r2 and older) predates G168: 1,024."""
+    def plan(name, model, max_len):
+        r = subprocess.run([str(exe), "plan", str(model), "1"], env=clean_env({}, max_len), capture_output=True,
+                           text=True, timeout=600)
+        if r.returncode:
+            raise RuntimeError(f"{name}/plan: rc {r.returncode}: {r.stderr[-500:]}")
+        return int(json.loads(r.stdout).get("long_min_pos", 1024))
+    out = {}
     for name, model in SHIPPED.items():
-        env = clean_env(flags, 1100)
-        run(f"{name}/tfscore", ["tfscore", str(model), "960", "1100"], env, stdin=" ".join(window[:1100]) + "\n")
+        w = plan(name, model, 2304)
+        # the rows run at MAX_LEN w + 76: a cache format chosen by length there must keep the same switch (Codex q55 #1)
+        if plan(name, model, w + 76) != w:
+            raise SystemExit(f"{name}: the switch at MAX_LEN {w + 76} differs from {w} at 2,304 (the cache path changed)")
+        out[name] = w
+    return out
+
+
+def shipped_checks(run, tmp, flags, sw):
+    """N5 G152: the shipped Qwen2.5 rows under `flags` ({} = the shipped default): tfscore one-row decode over
+    sw - 64 .. sw + 76 and llscore rows below and from sw (DT1R), sw = the model's switch (G180; at 1,024 exactly r2's
+    rows: 960 - 1,100, 516 / 1,020), and detcheck."""
+    window = (LONG / "items_wt2.txt").read_text().splitlines()[0].split()
+    for name, model in SHIPPED.items():
+        w = sw[name]
+        if not 512 <= w <= len(window) - 76:
+            raise SystemExit(f"{name}: switch {w} outside the gate's window (512 .. {len(window) - 76})")
+        rows = tmp / f"{name}_rows.txt"
+        rows.write_text("".join(" ".join(window[:n]) + " | " + " ".join(window[n:n + 8]) + "\n" for n in (w - 508, w - 4)))
+        env = clean_env(flags, w + 76)
+        run(f"{name}/tfscore", ["tfscore", str(model), str(w - 64), str(w + 76)], env,
+            stdin=" ".join(window[:w + 76]) + "\n")
         run(f"{name}/llscore", ["llscore", str(model), str(rows), str(tmp / f"{name}.ll")], env, [tmp / f"{name}.ll"])
         run(f"{name}/detcheck", ["detcheck", str(model), str(tmp / f"{name}.bin"), "4"], clean_env(flags, 2304),
             [tmp / f"{name}.bin"])
@@ -414,18 +439,19 @@ def shipped_checks(run, tmp, flags):
 def flags_equal(exe, flagsets, tmp):
     """N5 A15: {flag set: [checks whose outputs differ from the shipped default's]} over the shipped Qwen2.5 rows: a
     byte_identical fusion enabled on a model must leave every digest (logits, scores, tokens) unchanged."""
-    base = {}
-    shipped_checks(_runner(exe, base), tmp, {})
+    base, sw = {}, switches(exe)
+    shipped_checks(_runner(exe, base), tmp, {}, sw)
     out = {}
     for fs in flagsets:
         got = {}
-        shipped_checks(_runner(exe, got), tmp, fs)
+        shipped_checks(_runner(exe, got), tmp, fs, sw)
         out[",".join(f"{k}={v}" for k, v in sorted(fs.items()))] = sorted(k for k in base if got.get(k) != base[k])
     return base, out
 
 
-def outputs(exe, tmp):
-    """{check name: bytes} of one binary over every check (deterministic inputs, fixed configurations)."""
+def outputs(exe, tmp, sw):
+    """{check name: bytes} of one binary over every check (deterministic inputs, fixed configurations; sw: the
+    shipped models' switches, the candidate's, so both binaries run the same rows)."""
     res = {}
     run = _runner(exe, res)
     items = tmp / "items.txt"
@@ -448,8 +474,8 @@ def outputs(exe, tmp):
             run(f"tfscore/{c}/{corpus}", ["tfscore", str(MODEL), str(4096 - 512), str(4096 + 8)],
                 clean_env(CONFIGS[c], 4104), stdin=lines)
     # N5 G152: the shipped Qwen2.5 default path (the checks above run only the 0.6B and the golden model). One window
-    # across O19_MIN_POS (1,024): one-row decode from 960, and two llscore rows of 8 (DT1R) below and from 1,024.
-    shipped_checks(run, tmp, {})
+    # across each model's switch (G180): one-row decode from sw - 64, and two llscore rows of 8 (DT1R) below and from sw.
+    shipped_checks(run, tmp, {}, sw)
     for c, flags in (("default", {}), ("quality", QUALITY)):  # N5 E86: the W6 path, decode (detgen) and prefill (llscore)
         o = lambda ext: str(tmp / f"w6_{c}.{ext}")  # noqa: E731, B023
         run(f"q06_w6/{c}/detgen", ["detgen", str(QUALITY_MODEL), o("gen"), "256"], clean_env(flags, 2304), [o("gen")])
@@ -534,7 +560,8 @@ def check(tag, do_sanitize, build=ROOT / "build"):
         ref_dir, cand_dir = Path(t) / "ref", Path(t) / "cand"
         ref_dir.mkdir()
         cand_dir.mkdir()
-        ref, got = outputs(d / "carthage-native", ref_dir), outputs(cand, cand_dir)
+        sw = switches(cand)
+        ref, got = outputs(d / "carthage-native", ref_dir, sw), outputs(cand, cand_dir, sw)
         san = sanitize(cand, cand_dir) if do_sanitize else {}
     diffs = sorted(k for k in ref if ref[k] != got.get(k))
     unchanged = cand_sha == {b: sha(build / b) for b in BINS}  # a rebuild during the run would gate untested bytes
@@ -543,6 +570,7 @@ def check(tag, do_sanitize, build=ROOT / "build"):
            "candidate_dirty_files": dirty_files(git("status", "--porcelain", "--untracked-files=no")),
            "candidate": str(build), "candidate_sha256": cand_sha,
            "candidate_unchanged_during_run": unchanged, "kernels_changed": kd, "library_kernels_equal_executable": lib_same, "checks": len(ref), "differing": diffs,
+           "shipped_switch": sw,
            "sanitizer": san or "not run", "verdict": verdict,
            "note": "byte-identical tier; a FAIL with differing outputs means the candidate changes numerics and needs "
                    "the docs/GATES.md quality gates"}
@@ -553,7 +581,8 @@ def check(tag, do_sanitize, build=ROOT / "build"):
     if verdict == "PASS":
         record_gated(f"check vs {tag}", rep["candidate_commit"] + ("+dirty" if rep["candidate_dirty"] else ""),
                      {b: kernels_digest(h) for b, h in now.items()}, cand_sha)
-    print(json.dumps({k: rep[k] for k in ("release", "kernels_changed", "checks", "differing", "verdict")}, indent=1))
+    print(json.dumps({k: rep[k] for k in ("release", "kernels_changed", "checks", "differing", "shipped_switch", "verdict")},
+                     indent=1))
     print(f"-> {out.relative_to(ROOT)}")
     return 0 if verdict == "PASS" else 1
 

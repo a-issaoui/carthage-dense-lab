@@ -1,0 +1,8 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tests/test_bpts_kv8v_engine.py:384 — an invalid `chain` can mutate the ring and then compute both reported digests after mutation, making `state_fnv_before == state_fnv_after` pass despite state corruption; the batched check at line 399 has the same hole -> compare independent `d(op="state")` results immediately before and after each refused command.
+
+2. [SEVERITY: P1] tests/test_bpts_kv8v_engine.py:143 — if both K0 and K3 incorrectly return `{"ok": true, "tok": [], "dig": []}`, every ordinary exactness and ring-wrap case passes because only equality is checked -> assert both token and digest lengths equal `min(n, N - len(prompt))`.
+
+3. [SEVERITY: P1] tests/test_bpts_abi_guards.py:29 — `tiny(..., hidden=896)` still sizes `embed` as `V * H * 2` with fixed `H=128`, producing a truncated model that is rejected before the intended G7/G3 dispatch and lifecycle paths are exercised -> size it as `V * hidden * 2`.
+rc=0

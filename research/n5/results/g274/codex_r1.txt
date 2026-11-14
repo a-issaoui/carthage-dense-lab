@@ -1,0 +1,15 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] tests/test_bpts_prefill_pa2.py:145 — the `join` dispatch probe runs only one request while nobody is decoding, so it exercises whole-chunk prefill rather than the configured 64-row batch-join pieces; a sliced `batch_join_piece` incorrectly falling back to PA1 still passes -> keep one request decoding while a second joins, then assert the PA2/PA1 launch counts for every 64-row piece.
+
+2. [SEVERITY: P1] tests/test_bpts_prefill_pa2.py:350 — solo and batch-joined runs compare only greedy tokens, so different PA2 logits/digests with unchanged argmax pass despite the required solo-vs-batch determinism -> capture and compare the corresponding logits digest for each solo and joined request.
+
+3. [SEVERITY: P1] tests/test_bpts_prefill_pa2.py:227 — K3==K0 is tested only for a 4,096-token prompt in a 4,352-row engine; divergence appearing across the additional PA2 chunks near the stated fp16 cap of 10,240 is undetected -> add the required K3/K0 comparison at the 10,240 cap.
+
+4. [SEVERITY: P1] research/n5/results/g274/ttft_ab.sh:24 — after a prior run with more rounds, rerunning with fewer rounds includes stale `${arm}_r*.json` files in the median, so results from another binary or configuration can determine the verdict -> enumerate exactly rounds `1..ROUNDS` or write every run into a fresh directory.
+
+5. [SEVERITY: P1] research/n5/results/g274/ttft_ab.sh:18 — the gate harness hard-codes only `3952:32`, so a PA2 regression at the required 8,048- or 9,900-token rows produces a passing-looking 3,952 result -> run and report all three specified prompt lengths, with the per-length gate assertions.
+
+6. [SEVERITY: P2] native/engine_bpts.cu:322 — `CARTHAGE_BPTS_PREFILL_ATTN=""` bypasses validation and selects PA1 even though the contract says only `pa1` and `pa2` are accepted and everything else is refused -> remove the `*pa` exemption or document empty as an accepted alias for unset.
+
+7. [SEVERITY: P2] native/bpts_main.cpp:324 — on a buffered filesystem where `fwrite` accepts the logits but `fclose` reports ENOSPC or a delayed I/O error, kvtest returns `ok:true` for an incomplete dump -> include `fclose(f) == 0` in the success condition.

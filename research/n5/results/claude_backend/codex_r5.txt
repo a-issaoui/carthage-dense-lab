@@ -1,0 +1,10 @@
+codex-review: high-stakes paths touched: native/capi_tokenizer.cpp
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/anthropic_map.h:243 — a near-1 MiB `stop_sequences` array of thousands of nonmatching strings is accepted, causing `StopMatcher` to rescan every sequence and its prefixes for every generated fragment on the single engine thread, effectively enabling request-level CPU denial of service -> cap the sequence count and aggregate length, with a worst-case nonmatching-stop test.
+
+2. [SEVERITY: P2] native/anthropic_map.h:243 — `stop_sequences: [""]` is accepted but the matcher silently removes the empty sequence, so the requested stop is ignored and generation continues to EOS/length -> reject empty stop strings and test the 400 response.
+
+3. [SEVERITY: P2] native/anthropic_map.h:193 — an assistant `thinking` block carrying `cache_control: {"type":"ephemeral"}` is rejected as an extra field even though the spec says `cache_control` is semantically ignored -> include `cache_control` in the allowed keys for thinking and redacted-thinking blocks and add a mapping test.
+
+4. [SEVERITY: P2] native/anthropic_map.h:288 — `messages:[{"role":"user","content":[]}]` is accepted but emits no mapped user message, so the model receives a different conversation rather than a validation error -> reject empty content arrays or map them to the required empty user turn, with a prompt-equivalence test.

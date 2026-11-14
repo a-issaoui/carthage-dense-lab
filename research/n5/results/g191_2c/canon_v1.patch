@@ -1,0 +1,140 @@
+diff --git a/kernels/carthage_decode_tiled.cu b/kernels/carthage_decode_tiled.cu
+index 62087b9..f967c3e 100644
+--- a/kernels/carthage_decode_tiled.cu
++++ b/kernels/carthage_decode_tiled.cu
+@@ -98,7 +98,7 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
+     const __half* __restrict__ ksc, const __half* __restrict__ vsc, const int64_t* __restrict__ slot,
+     const int64_t* __restrict__ pos, __half* __restrict__ out, int32_t* __restrict__ a, float* __restrict__ xs,
+     int32_t* __restrict__ asum, int H, int KVH, int GQ, int Tmax, float scale, int PG, int PSHORT, int PLONG,
+-    int MINPOS, int TPPS, float* __restrict__ scr, int* __restrict__ cnt) {
++    int MINPOS, int TPPS, int CANON, float* __restrict__ scr, int* __restrict__ cnt) {
+     constexpr int RBK = K8 ? DT_D : 2 * DT_D;           // bytes per K / V cache row
+     constexpr int RBV = V8 ? DT_D : 2 * DT_D;
+     constexpr int CPR = RBK / 16;                       // 16-byte chunks per K row (16 fp16, 8 int8)
+@@ -124,7 +124,13 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
+     const int ntiles = (T + DT_BK - 1) / DT_BK;
+     // parts: PLONG from MINPOS; below it PSHORT, or with TPPS > 0 (N5 A14) one part per TPPS tiles, at most PSHORT.
+     // A function of the row's own position only, so a DT1R row and a one-row launch at that position agree.
+-    const int P = pos[0] >= MINPOS ? PLONG : TPPS > 0 ? min(PSHORT, max(1, (ntiles + TPPS - 1) / TPPS)) : PSHORT;
++    // CANON > 0 (N5 G191 2c kill test): canonical chunks of CT tiles, CT = C0 doubled until ceil(ntiles / CT) <= PMAX
++    // (C0 = CANON & 255, PMAX = CANON >> 8 <= PG): the parts and their tile ranges are a function of ntiles only, so the
++    // result does not depend on the grid
++    int ct = 0;
++    if (CANON > 0) { ct = CANON & 255; while ((ntiles + ct - 1) / ct > (CANON >> 8)) ct *= 2; }
++    const int P = ct ? (ntiles + ct - 1) / ct
++                     : pos[0] >= MINPOS ? PLONG : TPPS > 0 ? min(PSHORT, max(1, (ntiles + TPPS - 1) / TPPS)) : PSHORT;
+     // N5 A14: a block runs G of the GQA group's GQ query heads (GQ / G sub-groups per KV head). Each head's arithmetic
+     // does not depend on G, so every split of a group gives byte-identical results (test_dt1_ref checks it).
+     const int nsub = GQ / G, grp = blockIdx.x / PG, part = blockIdx.x % PG;
+@@ -132,7 +138,8 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
+     if (part >= P) { DT1_PROBE_END(part, P); return; }  // block-uniform
+     DT1_MARK(c_work);
+     const int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5;
+-    const int tb = (int)((int64_t)ntiles * part / P), te = (int)((int64_t)ntiles * (part + 1) / P);
++    const int tb = ct ? part * ct : (int)((int64_t)ntiles * part / P);
++    const int te = ct ? min(ntiles, tb + ct) : (int)((int64_t)ntiles * (part + 1) / P);
+     const size_t rbase = ((size_t)slot[0] * KVH + kvh) * Tmax;
+     const uint8_t* kb = reinterpret_cast<const uint8_t*>(kv_k) + rbase * RBK;
+     const uint8_t* vb = reinterpret_cast<const uint8_t*>(kv_v) + rbase * RBV;
+@@ -381,12 +388,12 @@ template <int G, bool K8, bool V8>
+ bool dt1_launch(const __half* q, const void* k, const void* v, const __half* ksc, const __half* vsc, const int64_t* slot,
+                 const int64_t* pos, __half* out, int32_t* a, float* xs, int32_t* asum, int H, int KVH, int Tmax,
+                 float scale, bool rot, int M, int PS, int PL, int MINPOS, int TPPS, float* scr, int* cnt,
+-                cudaStream_t st) {
+-    const int PG = PS > PL ? PS : PL, GQ = H / KVH;
++                cudaStream_t st, int CANON = 0) {
++    const int PG = CANON > 0 ? CANON >> 8 : PS > PL ? PS : PL, GQ = H / KVH;
+     if (GQ % G || (M > 1 && G != GQ)) return false;  // multi-row passes keep whole groups (their tickets: KVH per row)
+     const dim3 grid(KVH * (GQ / G) * PG, M);
+-    if (rot) decode_tiled_quant_kernel<G, K8, V8, true><<<grid, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, GQ, Tmax, scale, PG, PS, PL, MINPOS, TPPS, scr, cnt);
+-    else decode_tiled_quant_kernel<G, K8, V8, false><<<grid, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, GQ, Tmax, scale, PG, PS, PL, MINPOS, TPPS, scr, cnt);
++    if (rot) decode_tiled_quant_kernel<G, K8, V8, true><<<grid, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, GQ, Tmax, scale, PG, PS, PL, MINPOS, TPPS, CANON, scr, cnt);
++    else decode_tiled_quant_kernel<G, K8, V8, false><<<grid, DT_NT, 0, st>>>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, GQ, Tmax, scale, PG, PS, PL, MINPOS, TPPS, CANON, scr, cnt);
+     return true;
+ }
+ 
+@@ -453,11 +460,12 @@ bool launch_decode_attention_dt1_quant(const __half* q, const void* k, const voi
+                                        const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
+                                        int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,
+                                        float scale, int window, float softcap, bool rot, bool k8, bool v8, int P,
+-                                       float* scr, int* cnt, cudaStream_t st, int GB, int TPP) {
++                                       float* scr, int* cnt, cudaStream_t st, int GB, int TPP, int CANON) {
+     if (M != 1 || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || P < 1 || KVH < 1 || H % KVH) return false;
+     if ((k8 && !ksc) || (v8 && !vsc) || (k8 && !v8) || GB < 0 || (GB && (H / KVH) % GB) || TPP < 0) return false;
++    if (CANON < 0 || (CANON > 0 && ((CANON & 255) < 1 || (CANON >> 8) < 1 || (CANON >> 8) > P))) return false;
+     // TPP > 0: the parts follow the position, at most P (every position below MINPOS = INT_MAX); else P parts
+-#define DT1_L(GG, K8, V8) dt1_launch<GG, K8, V8>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, rot, 1, P, P, TPP > 0 ? INT_MAX : 0, TPP, scr, cnt, st)
++#define DT1_L(GG, K8, V8) dt1_launch<GG, K8, V8>(q, k, v, ksc, vsc, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, rot, 1, P, P, TPP > 0 ? INT_MAX : 0, TPP, scr, cnt, st, CANON)
+ #define DT1_G(GG) \
+     case GG: return k8 ? DT1_L(GG, true, true) : v8 ? DT1_L(GG, false, true) : DT1_L(GG, false, false);
+     switch (GB ? GB : H / KVH) {
+diff --git a/native/engine_internal.h b/native/engine_internal.h
+index 377cbdc..228d161 100644
+--- a/native/engine_internal.h
++++ b/native/engine_internal.h
+@@ -77,8 +77,10 @@ bool launch_decode_attention_dt1_quant(const __half* q, const void* k, const voi
+                                        const __half* vsc, const int64_t* slot, const int64_t* pos, __half* out,
+                                        int32_t* a, float* xs, int32_t* asum, int M, int H, int KVH, int Tmax, int D,
+                                        float scale, int window, float softcap, bool rot, bool k8, bool v8, int P,
+-                                       float* scr, int* cnt, cudaStream_t st, int GB = 0, int TPP = 0);
++                                       float* scr, int* cnt, cudaStream_t st, int GB = 0, int TPP = 0, int CANON = 0);
+ // TPP > 0 (N5 A14): the parts follow the position, ceil(tiles / TPP) clamped to [1, P]; 0 = P parts.
++// CANON > 0 (N5 G191 2c kill test): canonical chunks, C0 = CANON & 255 tiles doubled until at most PMAX = CANON >> 8 <= P
++// parts; the result is then a function of the position only (any grid, any GB)
+ // DT1R: 2 .. DT1R_MAX_ROWS decode rows, each bit-identical to the one-row DT1 at its position (PL parts from MINPOS, else
+ // PS, or with TPPS > 0 the one-row TPP rule capped at PS); attention output only. Scratch and tickets per row (DT1R_MAX_ROWS, carthage_kv8.cuh, x the one-row amounts)
+ bool launch_decode_attention_dt1_rows(const __half* q, const void* k, const void* v, const __half* ksc,
+diff --git a/native/test_dt1_ref.cu b/native/test_dt1_ref.cu
+index ec55311..7eb7529 100644
+--- a/native/test_dt1_ref.cu
++++ b/native/test_dt1_ref.cu
+@@ -134,7 +134,7 @@ static int bench(int H, int KVH) {
+     int32_t* a = up(std::vector<int32_t>((size_t)H * D));
+     int32_t* as = up(std::vector<int32_t>((size_t)H * D / 64));
+     float* xs = up(std::vector<float>((size_t)H * D / 64));
+-    float* scr = up(std::vector<float>((size_t)dt1_scratch_floats(H, 32) + as1_scratch_floats(H)));
++    float* scr = up(std::vector<float>((size_t)dt1_scratch_floats(H, 64) + as1_scratch_floats(H)));  // G191 2c: PMAX <= 64
+     int* cnt = up(std::vector<int>((size_t)std::max(H, 64), 0));  // Codex A14 #1: up to H tickets (GB = 1)
+     std::vector<int64_t> sl{1};
+     int64_t* ds = up(sl);
+@@ -183,6 +183,40 @@ static int bench(int H, int KVH) {
+                     const float t = time([&] { launch_decode_attention_dt1_quant(dq, dk, dv, nullptr, nullptr, ds, dp, o, a, xs, as, 1, H, KVH, TB, D, sc, 0, 0.f, true, false, false, P, scr, cnt, 0, gb); });
+                     printf("  g%d/P%d %.1f", gb, P, t);
+                 }
++        // N5 G191 2c kill test: DT1_BENCH_CANON = comma list of C0:PMAX (canonical chunks, the result a function of the
++        // position only); prints the time per spec and checks the output is byte-identical across every GB
++        if (const char* cl = getenv("DT1_BENCH_CANON")) {
++            printf("\n   canon:");
++            for (const char* p = cl; *p;) {
++                const int c0 = atoi(p);
++                while (*p && *p != ':' && *p != ',') ++p;
++                const int pm = *p == ':' ? atoi(++p) : 0;
++                while (*p && *p != ',') ++p;
++                if (*p) ++p;
++                if (c0 < 1 || c0 > 255 || pm < 1 || pm > 64) { fprintf(stderr, "bad DT1_BENCH_CANON spec\n"); return 2; }
++                const int cn = c0 | pm << 8;
++                auto run = [&](int gb, bool q8) {
++                    return launch_decode_attention_dt1_quant(dq, q8 ? (void*)dk8 : (void*)dk, q8 ? (void*)dv8 : (void*)dv, q8 ? dks : nullptr,
++                                                             q8 ? dvs : nullptr, ds, dp, o, a, xs, as, 1, H, KVH, TB, D, sc, 0, 0.f, true, q8, q8, pm,
++                                                             scr, cnt, 0, gb, 0, cn);
++                };
++                for (bool q8 : {false, true}) {
++                    if (!run(0, q8)) { fprintf(stderr, "canon %d:%d not launched\n", c0, pm); return 2; }
++                    CK(cudaDeviceSynchronize());
++                    std::vector<__half> ref((size_t)H * D), got((size_t)H * D);
++                    CK(cudaMemcpy(ref.data(), o, ref.size() * 2, cudaMemcpyDeviceToHost));
++                    bool same_all = true;
++                    for (int gb : {1, 2, 4, 6, 7})
++                        if (gb < H / KVH && (H / KVH) % gb == 0) {
++                            if (!run(gb, q8)) return 2;
++                            CK(cudaMemcpy(got.data(), o, got.size() * 2, cudaMemcpyDeviceToHost));
++                            same_all = same_all && same(ref, got);
++                        }
++                    printf("  %s%d:%d %.1f%s", q8 ? "kv8/" : "", c0, pm, time([&] { run(0, q8); }), same_all ? "" : " GB-DIFF");
++                    if (!same_all) { fprintf(stderr, "FAIL canon %d:%d not byte-identical across GB\n", c0, pm); return 1; }
++                }
++            }
++        }
+         printf("\n   kv8: prod %.1f us", time([&] { launch_decode_attention_kv8_quant(dq, dk8, dv8, dks, dvs, ds, dp, o, a, xs, as, 1, H, KVH, TB, D, sc, 0, 0.f, true, true, 0); }));
+         for (int P : {1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 32}) {
+             if (!pon(P)) continue;

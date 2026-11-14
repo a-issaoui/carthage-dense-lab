@@ -1,0 +1,12 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/engine_bpts.cu:1366 — `run_chains` with `pos=INT_MAX`, `split=INT_MAX`, `n=1`, and a valid slot overflows `q.pos + n`, can bypass the context check, and launches with an out-of-range position -> compare using widened arithmetic, e.g. `(int64_t)q.pos + n > max_len_`, and add an `INT_MAX` rejection test.
+
+2. [SEVERITY: P1] native/engine_bpts.cu:2310 — in KV8V with `KVH_ > 1`, copying `(max_len_-len_)*D_` contiguous elements from one `lay_.row(slot,h,len_)` walks KV1-permuted rows belonging to other heads instead of every future position for head `h`, leaving stale rows unpoisoned and allowing the stale-read test to pass falsely -> copy each `(position, head)` row separately using `lay_.row`.
+
+3. [SEVERITY: P1] native/engine_bpts.cu:2353 — `kvdump` unconditionally indexes `kc_`/`vc_` with the KV1-permuted `lay_.row`, but fp16 mode explicitly retains natural `[slot, head, position]` order, so with multiple KV heads it returns bytes from the wrong row and invalidates fp16-versus-KV8V writer tests -> use the natural offset in fp16 mode and `lay_.row` only in KV8V mode.
+
+4. [SEVERITY: P2] native/engine_bpts.cu:376 — an fp16 certificate missing `dt1_pg` is accepted because fp16 calls only `cert_check(false)`, violating the required 15-field certified vector -> require the field’s presence in every certificate and skip only its value comparison when no GPU probe exists.
+
+5. [SEVERITY: P2] native/engine_bpts.cu:296 — `CARTHAGE_TEST_NAN_LOGITS=0:4294967296` is converted to `int` before validation and can wrap to index `0`, injecting the NaN at the wrong vocabulary entry instead of refusing the malformed hook -> validate the parsed `long` against `[0, V_)` before casting.
+rc=0

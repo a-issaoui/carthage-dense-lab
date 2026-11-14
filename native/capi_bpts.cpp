@@ -41,6 +41,7 @@ struct Req {
     std::atomic<bool> cancel{false};
     int emitted = 0;  // handed over (scheduler side)
     double stats[10] = {0};
+    std::vector<float> prefill;  // TEST ONLY: its prefill logits (cbpts_last_prefill_logits in the request's thread)
 };
 
 // The handle: the engine, the reuse state per slot and, with > 1 slot, the batch scheduler (one thread owns the engine)
@@ -155,6 +156,7 @@ void run_solo(Bpts& b, Req* r, int slot, int mode) {
         const int n = (int)r->prompt.size();
         const int keep = keep_for(mode, rs, b.eng.seq_len(), r->prompt.data(), n);
         rs.valid = false;
+        r->stats[7] = keep;  // before the first token: the caller reads it then (cbpts_prefill_reused)
         carthage::BptsStats st;
         auto fn = [](int32_t t, void* u) -> bool {
             Req* q = (Req*)u;
@@ -169,7 +171,7 @@ void run_solo(Bpts& b, Req* r, int slot, int mode) {
         rs.gemm_rows = gemm_prefix(keep, n);
         rs.valid = mode != 0;
         r->stats[0] = st.drafted; r->stats[1] = st.accepted; r->stats[2] = st.passes; r->stats[3] = st.prefill_ms;
-        r->stats[4] = st.draft_ms; r->stats[5] = st.verify_ms; r->stats[7] = keep;
+        r->stats[4] = st.draft_ms; r->stats[5] = st.verify_ms;
         r->stats[8] = st.copy_passes; r->stats[9] = st.copy_accepted;
         bool closing;
         {
@@ -204,10 +206,12 @@ void schedule(Bpts& b) {
             const bool all = ndec() == 0;  // nobody decodes: no one to stall, prefill the rest at once
             const int rows = all ? (int)r->prompt.size() : b.piece;
             bool done = false;
+            b.eng.prefill_logits_out = &r->prefill;  // written by the piece that completes the prompt
             while (!done) {
                 done = b.eng.batch_join_piece(u, r->prompt, jpos[u], std::max(rows, carthage::BptsEngine::PREFILL_GEMV_ROWS + 1), &cur);
                 if (!all) break;
             }
+            b.eng.prefill_logits_out = nullptr;
             jms[u] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
             if (!done) return;
             r->stats[3] = jms[u];
@@ -218,6 +222,7 @@ void schedule(Bpts& b) {
             jpos[u] = -1;
             if (!give(b, r, cur)) { finish(r); act[u] = nullptr; }
         } catch (const std::exception& ex) {
+            b.eng.prefill_logits_out = nullptr;  // never left pointing into a finished request
             rs.valid = false;
             finish(r, ex.what());
             act[u] = nullptr;
@@ -273,7 +278,9 @@ void schedule(Bpts& b) {
                 const int keep = keep_for(mode, rs, b.eng.seq_len(), r->prompt.data(), n);
                 rs.valid = false;
                 const auto t0 = std::chrono::steady_clock::now();
+                b.eng.prefill_logits_out = &r->prefill;
                 const int32_t cur = b.eng.batch_join(u, r->prompt, keep);
+                b.eng.prefill_logits_out = nullptr;
                 r->stats[3] = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
                 r->stats[7] = keep;
                 rs.prev = r->prompt;
@@ -282,6 +289,7 @@ void schedule(Bpts& b) {
                 if (give(b, r, cur)) act[u] = r;
                 else finish(r);
             } catch (const std::exception& ex) {
+                b.eng.prefill_logits_out = nullptr;
                 rs.valid = false;
                 finish(r, ex.what());
             }
@@ -329,6 +337,12 @@ void schedule(Bpts& b) {
 void set_err(char* err, int errlen, const char* m) {
     if (err && errlen > 0) { strncpy(err, m, errlen - 1); err[errlen - 1] = 0; }
 }
+
+// the rows the calling thread's current request reused, once its prefill is done (-1 before): per thread, since a
+// batching handle serves concurrent requests, each in its own caller thread (cbpts_prefill_reused)
+thread_local int tl_prefill_reused = -1;
+thread_local std::vector<float> tl_last_prefill;  // TEST ONLY: the calling thread's last batch request's prefill logits
+thread_local const void* tl_last_prefill_owner = nullptr;  // ... and the handle that request ran on
 
 }  // namespace
 
@@ -420,6 +434,7 @@ int cbpts_batch_stream(void* e, const int32_t* prompt, int n, int max_new, int K
                        int errlen) {
     if (e && ((Bpts*)e)->slots == 1)
         return cbpts_stream(e, prompt, n, max_new, K, temperature, top_p, seed, cb, user, stats, err, errlen);
+    tl_prefill_reused = -1;
     try {
         if (!e || n < 1 || !prompt || max_new < 0 || (max_new > 0 && !cb)) throw std::invalid_argument("bad arguments");
         if (K < 0 || K > 15) throw std::invalid_argument("K must be 0..15 (verify rows <= 16)");
@@ -444,6 +459,9 @@ int cbpts_batch_stream(void* e, const int32_t* prompt, int n, int max_new, int K
             {
                 std::unique_lock<std::mutex> g(r.mu);
                 r.cv.wait(g, [&] { return !r.toks.empty() || r.done; });
+                // the scheduler wrote stats[7] (rows reused) before it queued the first token or finished the
+                // request (an end of sequence as the first token queues none)
+                if (tl_prefill_reused < 0 && (!r.toks.empty() || r.done)) tl_prefill_reused = (int)r.stats[7];
                 got.swap(r.toks);
                 done = r.done;
             }
@@ -460,6 +478,8 @@ int cbpts_batch_stream(void* e, const int32_t* prompt, int n, int max_new, int K
             b.cv.notify_all();  // a destroy waiting for the last request to leave (b is not touched after the unlock)
         }
         if (!r.err.empty()) throw std::runtime_error(r.err);
+        tl_last_prefill = std::move(r.prefill);  // the scheduler wrote it before the request's first token / end
+        tl_last_prefill_owner = e;
         if (stats) std::copy(r.stats, r.stats + 10, stats);
         return delivered;
     } catch (const std::exception& ex) {
@@ -502,7 +522,11 @@ int cbpts_set_graph_limit(void* e, double mib) {
     Bpts& b = *(Bpts*)e;
     std::lock_guard<std::mutex> g(b.mu);
     if (b.inflight > 0) return -1;
-    b.eng.set_graph_limit(mib);
+    try {
+        b.eng.set_graph_limit(mib);  // N5 G208: above a certified cap's graph limit it throws
+    } catch (const std::exception&) {
+        return -1;
+    }
     return 0;
 }
 
@@ -523,7 +547,9 @@ int cbpts_stream(void* e, const int32_t* prompt, int n, int max_new, int K, floa
         auto fn = [](int32_t t, void* u) -> bool { Ctx* c = (Ctx*)u; return c->cb(t, c->user) != 0; };
         if (b.slots > 1) throw std::invalid_argument("a batching handle serves through cbpts_batch_stream");
         Reuse& rs = b.rs[0];
+        tl_prefill_reused = -1;
         const int keep = n > 0 ? keep_for(b.reuse, rs, b.eng.seq_len(), prompt, n) : 0;
+        tl_prefill_reused = keep;  // decided here; the stream's first callback comes after its prefill
         rs.valid = false;  // until this request's prefill is done
         b.eng.prefill_logits_out = &b.last_prefill;
         const int r = b.eng.stream(std::vector<int32_t>(prompt, prompt + n), max_new, K, temperature, top_p, seed, fn,
@@ -576,16 +602,23 @@ int cbpts_warm(void* e, const int32_t* ids, int n, char* err, int errlen) {
     }
 }
 
-// TEST ONLY: copies the last stream's prefill logits (vocab floats) to out; returns vocab or -1.
+// TEST ONLY: copies the last stream's prefill logits (vocab floats) to out; returns vocab or -1. A batching handle:
+// the calling thread's last request on this handle (G274: solo vs batch-joined logits). Limits (G322): -1 for a sampled
+// request there (run_solo does not fill it), and the owner check is the handle pointer (an address reused by a new handle
+// could read stale logits); the greedy determinism tests it serves hit neither.
 int cbpts_last_prefill_logits(void* e, float* out, int cap) {
     if (!e || !out) return -1;
-    const std::vector<float>& v = ((Bpts*)e)->last_prefill;
+    if (((Bpts*)e)->slots > 1 && tl_last_prefill_owner != e) return -1;  // another handle's request (Codex G274 r2)
+    const std::vector<float>& v = ((Bpts*)e)->slots > 1 ? tl_last_prefill : ((Bpts*)e)->last_prefill;
     if (v.empty() || (int)v.size() > cap) return -1;
     std::copy(v.begin(), v.end(), out);
     return (int)v.size();
 }
 
 int cbpts_vocab(void* e) { return e ? ((Bpts*)e)->eng.vocab() : -1; }
+// the prompt rows the calling thread's current (or last) request reused (stats[7] at the end), available from its
+// first callback on (cbpts_stream / cbpts_batch_stream call cb in the caller's thread); -1 before
+int cbpts_prefill_reused(void* e) { return e ? tl_prefill_reused : -1; }
 
 int cbpts_eos(void* e, int32_t* out, int cap) {
     if (!e || (cap > 0 && !out)) return -1;

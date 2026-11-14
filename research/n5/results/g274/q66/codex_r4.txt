@@ -1,0 +1,3 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/results/g274/q66/q66_verdict.py:252 — with accepted 1.49-second sampler gaps, a foreign 1.2-core load lasting exactly two seconds during a pa1 row is diluted across a 2.98-second interval (`peak_2s_cores` becomes 0.872 against a 1.1 threshold), so the row is marked clean and can falsely satisfy the flip gate -> add a 1.49-second-cadence regression test and reject sampling gaps too large to evaluate an actual two-second window.

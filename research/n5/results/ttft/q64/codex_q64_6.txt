@@ -1,0 +1,8 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/results/ttft/q64/q64_lib.sh:31 — with a matching fingerprint/rc, an earlier declared output missing but the final output present makes the `for` loop return success, so e.g. a missing S3 CSV with an existing summary JSON is silently reused and the queue can pass -> add a two-output test where the first is missing and require `fresh` to miss, or return immediately when any output fails `-s`.
+
+2. [SEVERITY: P1] research/n5/results/ttft/q64/q64_tools.py:575 — if `nvidia-persistenced` changes state during the 20-second settle, `got` still records the pre-settle state and the cold run is mislabeled while `states_ok` passes -> test a fake `sleep` that flips the service state and require failure; verify the state immediately before and after `cold_fn`.
+
+3. [SEVERITY: P2] research/n5/results/ttft/q64/q64_tools.py:732 — if an NCU summary lacks `nsys_us` for a launch, the comparison row is silently omitted, so `complete()` can still report success despite the required per-launch NCU-versus-nsys comparison being missing -> test a three-launch summary with one absent `nsys_us` and require the report to be incomplete.
+rc=0

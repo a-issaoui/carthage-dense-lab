@@ -1,0 +1,246 @@
+{
+ "name": "smoke-ktune",
+ "status": "pass",
+ "stages": [
+  {
+   "stage": "build",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "-j12",
+      "build/carthage-native"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 0.43212890625,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "-j12",
+      "build/carthage-native"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "mkdir -p build\nSTAMP_NVCC=\"/usr/local/cuda-13.2/bin/nvcc\" STAMP_CXX=\"g++\" python3 tools/src_stamp.py begin build/carthage-native native/carthage_native.cpp native/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu kernels/carthage_decode_tiled.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_ne1.cu build/cpu_moe_pic.o kernels/carthage_carveout.cuh kernels/carthage_gemv_body.cuh kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh kernels/cpu_moe.h kernels/w3c_gemv.h native/bpts_layout.h native/chat_template.h native/cpu_check.h native/digest.h native/engine.h native/engine_bpts.h native/engine_internal.h native/hwprofile.h native/hwtune.h native/json.h native/sampling.h native/sha256.h native/textstream.h native/tokenizer.h native/trace.h native/unicode_tables.h build/.engine_hdrs Makefile\n/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings -gencode arch=compute_75,code=sm_75 -Xcompiler -fopenmp -o build/carthage-native native/carthage_native.cpp native/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu \\\n\tkernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu kernels/carthage_decode_tiled.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_ne1.cu build/cpu_moe_pic.o -lgomp\npython3 tools/src_stamp.py commit build/carthage-native\n"
+    }
+   ],
+   "load_after": 0.96728515625
+  },
+  {
+   "stage": "tests",
+   "commands": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_ktune.py"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 0.96728515625,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_ktune.py"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "..........                                                               [100%]\n10 passed in 1.79s\n"
+    }
+   ],
+   "load_after": 0.96728515625
+  },
+  {
+   "stage": "sanitize",
+   "commands": [
+    {
+     "argv": [
+      "compute-sanitizer",
+      "--tool=memcheck",
+      "--error-exitcode=99",
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "2"
+     ],
+     "env": {}
+    }
+   ],
+   "exe_sha256": {
+    "build/carthage-native": "32dc6e276f2f7909c352bd264c0f677f9fcefa91c117223d34d6a1c3c15b2d3a"
+   },
+   "load_before": 0.96728515625,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "compute-sanitizer",
+      "--tool=memcheck",
+      "--error-exitcode=99",
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "2"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "========= COMPUTE-SANITIZER\n{\"context\": 128, \"tokens\": 2, \"ms_per_token\": 650.677638}\n========= ERROR SUMMARY: 0 errors\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n"
+    }
+   ],
+   "load_after": 0.97509765625
+  },
+  {
+   "stage": "ab",
+   "commands": [
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {
+      "CARTHAGE_KTUNE": "off"
+     }
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {}
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {
+      "CARTHAGE_KTUNE": "off"
+     }
+    }
+   ],
+   "exe_sha256": {
+    "build/carthage-native": "32dc6e276f2f7909c352bd264c0f677f9fcefa91c117223d34d6a1c3c15b2d3a"
+   },
+   "load_before": 0.97509765625,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {
+      "CARTHAGE_KTUNE": "off"
+     },
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 5.776765}\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 5.776765
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 5.755919}\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 5.755919
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 5.739495}\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 5.739495
+    },
+    {
+     "argv": [
+      "build/carthage-native",
+      "decodeprof",
+      "models/cbin/qwen2.5-1.5b-m0.cbin",
+      "128",
+      "64"
+     ],
+     "env": {
+      "CARTHAGE_KTUNE": "off"
+     },
+     "rc": 0,
+     "output": "{\"context\": 128, \"tokens\": 64, \"ms_per_token\": 5.774626}\ncarthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)\ncarthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)\n",
+     "ms": 5.774626
+    }
+   ],
+   "models": {
+    "qwen2.5-1.5b-m0": {
+     "a": [
+      5.776765,
+      5.774626
+     ],
+     "b": [
+      5.755919,
+      5.739495
+     ],
+     "median_a": 5.775695499999999,
+     "median_b": 5.747707,
+     "ratio": 0.995154090100491,
+     "noise_ms": 0.016423999999999772,
+     "verdict": "equal",
+     "in_prediction": true
+    }
+   },
+   "load_after": 0.9775390625
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/smoke-ktune.json",
+  "spec_sha256": "85a993e02c91801ab0cd871cfbae3ca1504756d191d92fbf11ad3d295ea10a10",
+  "head": "423c34ef2e9e4521b92a1a582efce3e5f94f6afc",
+  "dirty": true,
+  "untracked": 38,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 42, 300 MHz, 405 MHz, 0 %"
+ }
+}

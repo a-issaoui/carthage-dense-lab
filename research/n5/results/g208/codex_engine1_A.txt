@@ -1,0 +1,4 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/bpts.cu:745 — `launch_draft_attention_rows_kv8v` with `M=0` or `H=0` passes validation, launches a zero-dimensional CUDA grid, returns `true`, and leaves a sticky `cudaErrorInvalidConfiguration` plus stale output -> add `M < 1 || H < 1` to the pre-launch guard and test that zero-row input returns `false` without setting a CUDA error.
+rc=0

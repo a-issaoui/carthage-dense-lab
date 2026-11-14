@@ -1,0 +1,5 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P1] Re-exec sentinel state machine — `CARTHAGE_STAGE_AHEAD_EXEC` is inherited and user-settable, so a stale marker can suppress re-exec after this invocation changes a loading variable, while valid pre-set EAGER/EAGER launches receive no marker and remain off -> require `changed_loading_env => exec` regardless of an incoming sentinel; when eligible and both variables were already EAGER but the sentinel is absent, perform one proof re-exec; add stale-sentinel and pre-set-EAGER matrix rows.
+
+2. [SEVERITY: P1] `execv` failure fallback — failure leaves the sentinel and newly EAGER variables in the current process, but no engine-visible mechanism or test guarantees the promised `off("re-exec failed")`, so later eligibility can authorize b1 despite the missing clean-process boundary -> set a persistent failure latch checked before sentinel/loading eligibility, and add an injected-`execv`-failure subprocess test asserting no probe, the old path, and the exact reason.

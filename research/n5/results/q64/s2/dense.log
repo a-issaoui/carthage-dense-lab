@@ -1,0 +1,23 @@
+POWER: tuned=m3-balanced EPP=performance (run: env CARTHAGE_BATCH_IDS=/home/anarchy/Dev/nvidia/research/n5/results/q64/ids_13500.txt CARTHAGE_ROPE_TABLE=/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.rope32768.bin timeout --kill-after=30s 90)
+carthage: DT1F schedule (G196 rule): short GB 2, at most 2 parts, one per 5 tiles; long from position 1722, 7 parts
+carthage: GEMV W4 256 x 1536 (group 64): rule 5.20 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64): ks4_pf1 10.45 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64): rule 46.26 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64): ks4_pf1 44.99 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64): rule 716.77 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64): nc1_pf2 5.05 us (cached)
+carthage: GEMV W4 256 x 1536 (group 64), 5-7 rows: clamp 12.27 us (cached)
+carthage: GEMV W4 1536 x 1536 (group 64), 5-7 rows: rule 17.49 us (cached)
+carthage: GEMV W4 1536 x 8960 (group 64), 5-7 rows: clamp 71.66 us (cached)
+carthage: GEMV W4 8960 x 1536 (group 64), 5-7 rows: rule 68.37 us (cached)
+carthage: GEMV W4 151936 x 1536 (group 64), 5-7 rows: rule 1058.84 us (cached)
+carthage: GEMV W8 256 x 1536 (group 64), 5-7 rows: rule 12.94 us (cached)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+{"S": 4096, "chunk": 512, "prefill_ms_median": 2662.5903, "prefill_ms_min": 2662.5903, "ttft_ms_median": 2662.7753, "ttft_ms_min": 2662.7753, "reps": 1, "first_token": 55980}
+{"S": 13500, "chunk": 512, "prefill_ms_median": 15301.4913, "prefill_ms_min": 15301.4913, "ttft_ms_median": 15301.6791, "ttft_ms_min": 15301.6791, "reps": 1, "first_token": 220}
+GPU 0: General Metrics for NVIDIA TU11x
+Collecting data...
+Generating '/tmp/nsys-report-f62f.qdstrm'
+[1/1] [0%                          ] dense.nsys-rep[1/1] [0%                          ] dense.nsys-rep[1/1] [5%                          ] dense.nsys-rep[1/1] [8%                          ] dense.nsys-rep[1/1] [9%                          ] dense.nsys-rep[1/1] [11%                         ] dense.nsys-rep[1/1] [12%                         ] dense.nsys-rep[1/1] [14%                         ] dense.nsys-rep[1/1] [=15%                        ] dense.nsys-rep[1/1] [=17%                        ] dense.nsys-rep[1/1] [==19%                       ] dense.nsys-rep[1/1] [==21%                       ] dense.nsys-rep[1/1] [===22%                      ] dense.nsys-rep[1/1] [===24%                      ] dense.nsys-rep[1/1] [====25%                     ] dense.nsys-rep[1/1] [====27%                     ] dense.nsys-rep[1/1] [=====29%                    ] dense.nsys-rep[1/1] [=====31%                    ] dense.nsys-rep[1/1] [=====32%                    ] dense.nsys-rep[1/1] [======33%                   ] dense.nsys-rep[1/1] [=======36%                  ] dense.nsys-rep[1/1] [=======38%                  ] dense.nsys-rep[1/1] [=======39%                  ] dense.nsys-rep[1/1] [========40%                 ] dense.nsys-rep[1/1] [=========43%                ] dense.nsys-rep[1/1] [=========44%                ] dense.nsys-rep[1/1] [=========45%                ] dense.nsys-rep[1/1] [=========46%                ] dense.nsys-rep[1/1] [==========48%               ] dense.nsys-rep[1/1] [==========49%               ] dense.nsys-rep[1/1] [===========50%              ] dense.nsys-rep[1/1] [========================100%] dense.nsys-rep[1/1] [========================100%] dense.nsys-rep
+Generated:
+	/home/anarchy/Dev/nvidia/research/n5/results/q64/s2/dense.nsys-rep

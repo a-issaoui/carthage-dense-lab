@@ -1,0 +1,126 @@
+{
+ "name": "g213b1",
+ "status": "fail",
+ "stages": [
+  {
+   "stage": "build",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "-j12",
+      "all",
+      "build/libcarthage_bpts_test.so",
+      "build/test_stage_ahead",
+      "build/test_draftvocab"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 1.70947265625,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "-j12",
+      "all",
+      "build/libcarthage_bpts_test.so",
+      "build/test_stage_ahead",
+      "build/test_draftvocab"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "make: 'build/libcarthage_bpts_test.so' is up to date.\nmkdir -p build\n/usr/local/cuda-13.2/bin/nvcc -O3 -std=c++17 -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings -arch=sm_75 -Inative -Xcompiler -fopenmp -o build/test_draftvocab native/test_draftvocab.cu \\\n\tnative/bpts.cu kernels/carthage_qlinear.cu build/cpu_residual_pic.o -lgomp\nmkdir -p build\n/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings -gencode arch=compute_75,code=sm_75 -Inative -Xcompiler -fopenmp -o build/test_stage_ahead native/test_stage_ahead.cu native/engine_bpts.cu native/bpts.cu native/ops.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu kernels/carthage_decode_tiled.cu kernels/carthage_moe.cu kernels/carthage_mla.cu build/cpu_residual_pic.o -lgomp\n"
+    }
+   ],
+   "load_after": 1.3388671875
+  },
+  {
+   "stage": "lint",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 1.3388671875,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": " 0 warnings, 0 informations\nrm -f compile_commands.json\nbear --output compile_commands.json -- make -s lint-syntax\nprintf '%s\\n' kernels/carthage_cpu.cpp kernels/carthage_dp4a_ops.cpp kernels/carthage_qlinear_ops.cpp kernels/cpu_moe.cpp native/bpts_main.cpp native/capi_bpts.cpp native/capi_dense.cpp native/capi_tokenizer.cpp native/carthage_native.cpp native/chat_template_main.cpp native/cpu_residual.cpp native/server_main.cpp native/test_dt1_rule.cpp native/test_json.cpp native/test_sampling.cpp native/test_tokenizer.cpp native/tokenize_main.cpp tools/hwprofile/cpp_check.cpp | xargs -P 4 -n 1 clang-tidy -p . --quiet --extra-arg=-Wno-unknown-warning-option\ncppcheck --project=compile_commands.json --enable=warning,portability --inline-suppr -j4 --quiet --error-exitcode=1 -D__GNUC__=14 -D__x86_64__ --suppress=missingIncludeSystem '--suppress=*:/usr/local/cuda-13.2/*' '--suppress=*:/home/anarchy/.local/lib/python3.12/site-packages/torch/*' '--suppress=*:/usr/include/python3.12/*' '--suppress=*:/usr/include/*' --suppress=normalCheckLevelMaxBranches --suppress=dangerousTypeCast --suppress=invalidPointerCast\nfor t in build/asan/test_sampling build/asan/test_json build/asan/test_tokenizer; do ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $t > $t.log 2>&1 \\\n\t|| { cat $t.log; echo \"FAIL $t under ASan/UBSan\"; exit 1; }; echo \"ok $t under ASan/UBSan\"; done\nok build/asan/test_sampling under ASan/UBSan\nok build/asan/test_json under ASan/UBSan\nok build/asan/test_tokenizer under ASan/UBSan\n36713 warnings generated.\n30235 warnings generated.\n26601 warnings generated.\n27279 warnings generated.\n26902 warnings generated.\n59488 warnings generated.\n26735 warnings generated.\n30479 warnings generated.\n29436 warnings generated.\n15191 warnings generated.\n14979 warnings generated.\n59995 warnings generated.\n19821 warnings generated.\n22979 warnings generated.\n18027 warnings generated.\n23076 warnings generated.\n59977 warnings generated.\n38483 warnings generated.\n"
+    }
+   ],
+   "load_after": 2.5498046875
+  },
+  {
+   "stage": "tests",
+   "commands": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_bpts_stage_ahead.py",
+      "tests/test_bpts_native.py",
+      "tests/test_bpts_abi_guards.py",
+      "tests/test_bpts_draft_graph.py",
+      "tests/test_bpts_batch.py",
+      "tests/test_bpts_draftvocab.py",
+      "tests/test_dispatch_kernels.py",
+      "tests/test_dispatch_table.py",
+      "tests/test_vram_plan.py",
+      "tests/test_knobs.py",
+      "tests/test_fixes_register.py"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 2.5498046875,
+   "status": "fail",
+   "log": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_bpts_stage_ahead.py",
+      "tests/test_bpts_native.py",
+      "tests/test_bpts_abi_guards.py",
+      "tests/test_bpts_draft_graph.py",
+      "tests/test_bpts_batch.py",
+      "tests/test_bpts_draftvocab.py",
+      "tests/test_dispatch_kernels.py",
+      "tests/test_dispatch_table.py",
+      "tests/test_vram_plan.py",
+      "tests/test_knobs.py",
+      "tests/test_fixes_register.py"
+     ],
+     "env": {},
+     "rc": 1,
+     "output": "t line 22... 1404\", \"bpts.spec.draft_tau.launcher: 'native/engine_bpts.cu:1436 draft_gated': draft_gated is not at line 1436\", ...]\n\ntests/test_dispatch_table.py:116: AssertionError\n________________________ test_the_knob_table_is_current ________________________\n\n    def test_the_knob_table_is_current():\n        \"\"\"docs/KNOBS.md is generated; a source change that moves where a knob is read regenerates it (N5 E9: B4's\n        CARTHAGE_ROPE_TABLE read in native/engine_load.cu was missing from the table).\"\"\"\n        sys.path.insert(0, str(ROOT / \"tools\"))\n        import knob_inventory\n        registry = knob_inventory.json.loads(knob_inventory.REG.read_text())\n        want = knob_inventory.report(registry, knob_inventory.found_variables()) + \"\\n\"\n>       assert knob_inventory.OUT.read_text() == want, \"docs/KNOBS.md is stale: run python3 tools/knob_inventory.py report\"\nE       AssertionError: docs/KNOBS.md is stale: run python3 tools/knob_inventory.py report\nE       assert 'wrote docs/K...oe.cpp` |\\n\\n' == '# Environmen...oe.cpp` |\\n\\n'\nE         \nE         + wrote docs/KNOBS.md: 110 knobs\nE         - # Environment knobs\nE         - \nE         - Generated by `python3 tools/knob_inventory.py report` from `tools/knob_registry.json`; do not edit by hand. Engine flags are read once when an engine is constructed; on/off flags accept only `0` or `1`.\nE         ? ----------\nE         + by `python3 tools/knob_inventory.py report` from `tools/knob_registry.json`; do not edit by hand. Engine flags are read once when an engine is constructed; on/off flags accept only `0` or `1`....\nE         \nE         ...Full output truncated (174 lines hidden), use '-vv' to show\n\ntests/test_knobs.py:22: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_dispatch_table.py::test_line_references_name_what_is_there\nFAILED tests/test_knobs.py::test_the_knob_table_is_current - AssertionError: ...\n2 failed, 344 passed in 1018.00s (0:16:57)\n"
+    }
+   ],
+   "load_after": 2.14697265625
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/g213b1.json",
+  "spec_sha256": "777718b2d44a027ace6b44aa136dbca9dcb2104bd3b149875bf5c31f4ef3bec2",
+  "head": "c66f60b2e2b082238da2b43d2b778d733687c0a2",
+  "dirty": true,
+  "untracked": 47,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 46, 300 MHz, 405 MHz, 0 %"
+ }
+}

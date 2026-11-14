@@ -773,7 +773,8 @@ std::string Engine::launch_plan(int S, bool long_ctx) {
         nodes.push_back(next);
     }
     std::string js = "{\"plan_version\": 1, \"rows\": " + std::to_string(S) + ", \"long_ctx\": " + (long_ctx ? "true" : "false") +
-                     ", \"layers\": " + std::to_string(layers_.size()) + ", \"launches\": [";
+                     ", \"layers\": " + std::to_string(layers_.size()) + ", \"long_min_pos\": " + std::to_string(long_min_pos_) +
+                     ", \"launches\": [";  // long_min_pos: the release gate's shipped rows straddle it (N5 G180)
     int k = 0;
     for (size_t i = 0; i < n; ++i) {
         cudaGraphNodeType ty;

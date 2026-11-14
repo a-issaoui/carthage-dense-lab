@@ -1,0 +1,4 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P0] native/engine_bpts.cu:1052 — building any configuration fails because `launch_rope_kv` now requires a trailing `bool perm`, but the FP16 branch still calls it with only `cudaStream_t` -> append `false` after `st_` and add a build test.
+rc=0

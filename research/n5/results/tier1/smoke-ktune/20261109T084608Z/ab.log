@@ -1,0 +1,22 @@
+$ build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 128 64  (env {'CARTHAGE_KTUNE': 'off'}) rc=0
+{"context": 128, "tokens": 64, "ms_per_token": 5.776765}
+carthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 128 64  (env {}) rc=0
+{"context": 128, "tokens": 64, "ms_per_token": 5.755919}
+carthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)
+carthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 128 64  (env {}) rc=0
+{"context": 128, "tokens": 64, "ms_per_token": 5.739495}
+carthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)
+carthage: GEMV W4 1536 x 8960 (group 64): KS 4 from the kernel table
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
+$ build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 128 64  (env {'CARTHAGE_KTUNE': 'off'}) rc=0
+{"context": 128, "tokens": 64, "ms_per_token": 5.774626}
+carthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+

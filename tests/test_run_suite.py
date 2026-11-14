@@ -1,6 +1,8 @@
 """ROADMAP V7: tools/run_suite.py (one pytest process per test file), GPU-free."""
 import json
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -101,3 +103,78 @@ def test_files_refuses_an_unknown_or_empty_selection(tmp_path, monkeypatch):
         monkeypatch.setattr(sys, "argv", ["run_suite.py", str(tmp_path / "out"), "--files", *sel])
         with pytest.raises(SystemExit, match="no such test file"):
             rs.main()
+
+
+def test_a_timeout_kills_the_tests_own_subprocesses(tmp_path, monkeypatch):
+    """Queue 68b: a timed-out file's GPU subprocess outlived pytest and held VRAM through the next files."""
+    pid = tmp_path / "pid"
+    body = ("import subprocess, sys\n\ndef test_hang():\n"
+            f"    p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])\n"
+            f"    open({str(pid)!r}, 'w').write(str(p.pid))\n    p.wait()\n")
+    code, s = suite(tmp_path, monkeypatch, {"test_b.py": body}, timeout=3)
+    assert code == 1 and s["files"]["test_b.py"]["rc"] == "timeout"
+    child = int(pid.read_text())
+    for _ in range(50):  # reaped by init shortly after the kill
+        try:
+            if "Z" in Path(f"/proc/{child}/stat").read_text().split(")")[-1][:3]:
+                return
+        except FileNotFoundError:
+            return
+        time.sleep(0.1)
+    raise AssertionError(f"subprocess {child} survived the timeout")
+
+
+def test_a_sigterm_kills_the_running_files_subprocesses(tmp_path):
+    """`timeout` SIGTERMs the suite (a queue's cap): the running file's own session must not outlive it (G348 r1)."""
+    (tmp_path / "tests").mkdir()
+    pid = tmp_path / "pid"
+    (tmp_path / "tests/test_b.py").write_text(
+        "import subprocess, sys\n\ndef test_hang():\n"
+        "    p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])\n"
+        f"    open({str(pid)!r}, 'w').write(str(p.pid))\n    p.wait()\n")
+    code = (f"import sys; sys.path.insert(0, {str(ROOT / 'tools')!r}); import run_suite as rs; from pathlib import Path; "
+            f"rs.ROOT = Path({str(tmp_path)!r}); sys.argv = ['run_suite.py', {str(tmp_path / 'out')!r}]; rs.main()")
+    p = subprocess.Popen([sys.executable, "-c", code])
+    for _ in range(200):
+        if pid.exists() and pid.read_text():
+            break
+        time.sleep(0.1)
+    child = int(pid.read_text())
+    p.terminate()
+    assert p.wait(timeout=20) == 143
+    for _ in range(50):
+        try:
+            if "Z" in Path(f"/proc/{child}/stat").read_text().split(")")[-1][:3]:
+                return
+        except FileNotFoundError:
+            return
+        time.sleep(0.1)
+    raise AssertionError(f"subprocess {child} survived the suite's SIGTERM")
+
+
+def test_a_measured_slow_file_gets_its_recorded_budget(tmp_path, monkeypatch):
+    """N5 G291: the KV8V engine file runs 6,990 s alone [measured]; its budget is above the default cap."""
+    assert rs.BUDGET["test_bpts_kv8v_engine.py"] > 6990 > rs.TIMEOUT
+    assert all((rs.ROOT / "tests" / f).exists() for f in rs.BUDGET)
+    seen = []
+
+    class P:
+        returncode = 0
+
+        def __init__(self, *a, **k):
+            pass
+
+        def communicate(self, timeout=None):
+            seen.append(timeout)
+            return "1 passed in 0.1s\n", ""
+
+    budget = dict(rs.BUDGET)
+    (tmp_path / "tests").mkdir()
+    for name in ("test_a.py", "test_bpts_kv8v_engine.py"):
+        (tmp_path / "tests" / name).write_text("def test_ok():\n    pass\n")
+    monkeypatch.setattr(rs, "ROOT", tmp_path)
+    monkeypatch.setattr(rs.subprocess, "Popen", P)
+    monkeypatch.setattr(sys, "argv", ["run_suite.py", str(tmp_path / "out")])
+    with pytest.raises(SystemExit):
+        rs.main()
+    assert seen == [rs.TIMEOUT, budget["test_bpts_kv8v_engine.py"]]

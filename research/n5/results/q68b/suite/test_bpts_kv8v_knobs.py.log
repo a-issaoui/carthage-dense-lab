@@ -1,0 +1,568 @@
+....FFFFFFFFFFFFFFFF..............................FF.................... [ 93%]
+.....                                                                    [100%]
+=================================== FAILURES ===================================
+_____________________ test_unknown_kv_mode_is_refused[kv8] _____________________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+value = 'kv8'
+
+    @pytest.mark.parametrize("value", ["kv8", "KV8V", "int8", "1", "fp32"])
+    def test_unknown_kv_mode_is_refused(files, value):
+>       refused_named(files, "g1", {"CARTHAGE_BPTS_KV": value}, "CARTHAGE_BPTS_KV", value)
+
+tests/test_bpts_kv8v_knobs.py:128: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'g1', env = {'CARTHAGE_BPTS_KV': 'kv8'}, point1 = True
+names = ('CARTHAGE_BPTS_KV', 'kv8')
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_BPTS_KV=kv8: unknown value (fp16 | kv8v)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': 'kv8'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+____________________ test_unknown_kv_mode_is_refused[KV8V] _____________________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+value = 'KV8V'
+
+    @pytest.mark.parametrize("value", ["kv8", "KV8V", "int8", "1", "fp32"])
+    def test_unknown_kv_mode_is_refused(files, value):
+>       refused_named(files, "g1", {"CARTHAGE_BPTS_KV": value}, "CARTHAGE_BPTS_KV", value)
+
+tests/test_bpts_kv8v_knobs.py:128: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'g1', env = {'CARTHAGE_BPTS_KV': 'KV8V'}, point1 = True
+names = ('CARTHAGE_BPTS_KV', 'KV8V')
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_BPTS_KV=KV8V: unknown value (fp16 | kv8v)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': 'KV8V'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+____________________ test_unknown_kv_mode_is_refused[int8] _____________________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+value = 'int8'
+
+    @pytest.mark.parametrize("value", ["kv8", "KV8V", "int8", "1", "fp32"])
+    def test_unknown_kv_mode_is_refused(files, value):
+>       refused_named(files, "g1", {"CARTHAGE_BPTS_KV": value}, "CARTHAGE_BPTS_KV", value)
+
+tests/test_bpts_kv8v_knobs.py:128: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'g1', env = {'CARTHAGE_BPTS_KV': 'int8'}, point1 = True
+names = ('CARTHAGE_BPTS_KV', 'int8')
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_BPTS_KV=int8: unknown value (fp16 | kv8v)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': 'int8'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+______________________ test_unknown_kv_mode_is_refused[1] ______________________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+value = '1'
+
+    @pytest.mark.parametrize("value", ["kv8", "KV8V", "int8", "1", "fp32"])
+    def test_unknown_kv_mode_is_refused(files, value):
+>       refused_named(files, "g1", {"CARTHAGE_BPTS_KV": value}, "CARTHAGE_BPTS_KV", value)
+
+tests/test_bpts_kv8v_knobs.py:128: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'g1', env = {'CARTHAGE_BPTS_KV': '1'}, point1 = True
+names = ('CARTHAGE_BPTS_KV', '1')
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_BPTS_KV=1: unknown value (fp16 | kv8v)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': '1'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+____________________ test_unknown_kv_mode_is_refused[fp32] _____________________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+value = 'fp32'
+
+    @pytest.mark.parametrize("value", ["kv8", "KV8V", "int8", "1", "fp32"])
+    def test_unknown_kv_mode_is_refused(files, value):
+>       refused_named(files, "g1", {"CARTHAGE_BPTS_KV": value}, "CARTHAGE_BPTS_KV", value)
+
+tests/test_bpts_kv8v_knobs.py:128: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'g1', env = {'CARTHAGE_BPTS_KV': 'fp32'}, point1 = True
+names = ('CARTHAGE_BPTS_KV', 'fp32')
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_BPTS_KV=fp32: unknown value (fp16 | kv8v)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': 'fp32'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+________________ test_unknown_attention_family_is_refused[DT1] _________________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+value = 'DT1'
+
+    @pytest.mark.parametrize("value", ["DT1", "a", "b", "2", "kv8v"])
+    def test_unknown_attention_family_is_refused(files, value):
+>       refused_named(files, "g1", {"CARTHAGE_BPTS_KV": "kv8v", "CARTHAGE_BPTS_ATTN": value}, "CARTHAGE_BPTS_ATTN", value)
+
+tests/test_bpts_kv8v_knobs.py:133: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'g1', env = {'CARTHAGE_BPTS_ATTN': 'DT1', 'CARTHAGE_BPTS_KV': 'kv8v'}
+point1 = True, names = ('CARTHAGE_BPTS_ATTN', 'DT1')
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_BPTS_ATTN=DT1: unknown value (auto | dt1 | kv8)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': 'kv8v', 'CARTHAGE_BPTS_ATTN': 'DT1'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+_________________ test_unknown_attention_family_is_refused[a] __________________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+value = 'a'
+
+    @pytest.mark.parametrize("value", ["DT1", "a", "b", "2", "kv8v"])
+    def test_unknown_attention_family_is_refused(files, value):
+>       refused_named(files, "g1", {"CARTHAGE_BPTS_KV": "kv8v", "CARTHAGE_BPTS_ATTN": value}, "CARTHAGE_BPTS_ATTN", value)
+
+tests/test_bpts_kv8v_knobs.py:133: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'g1', env = {'CARTHAGE_BPTS_ATTN': 'a', 'CARTHAGE_BPTS_KV': 'kv8v'}
+point1 = True, names = ('CARTHAGE_BPTS_ATTN', 'a')
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_BPTS_ATTN=a: unknown value (auto | dt1 | kv8)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': 'kv8v', 'CARTHAGE_BPTS_ATTN': 'a'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+_________________ test_unknown_attention_family_is_refused[b] __________________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+value = 'b'
+
+    @pytest.mark.parametrize("value", ["DT1", "a", "b", "2", "kv8v"])
+    def test_unknown_attention_family_is_refused(files, value):
+>       refused_named(files, "g1", {"CARTHAGE_BPTS_KV": "kv8v", "CARTHAGE_BPTS_ATTN": value}, "CARTHAGE_BPTS_ATTN", value)
+
+tests/test_bpts_kv8v_knobs.py:133: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'g1', env = {'CARTHAGE_BPTS_ATTN': 'b', 'CARTHAGE_BPTS_KV': 'kv8v'}
+point1 = True, names = ('CARTHAGE_BPTS_ATTN', 'b')
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_BPTS_ATTN=b: unknown value (auto | dt1 | kv8)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': 'kv8v', 'CARTHAGE_BPTS_ATTN': 'b'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+_________________ test_unknown_attention_family_is_refused[2] __________________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+value = '2'
+
+    @pytest.mark.parametrize("value", ["DT1", "a", "b", "2", "kv8v"])
+    def test_unknown_attention_family_is_refused(files, value):
+>       refused_named(files, "g1", {"CARTHAGE_BPTS_KV": "kv8v", "CARTHAGE_BPTS_ATTN": value}, "CARTHAGE_BPTS_ATTN", value)
+
+tests/test_bpts_kv8v_knobs.py:133: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'g1', env = {'CARTHAGE_BPTS_ATTN': '2', 'CARTHAGE_BPTS_KV': 'kv8v'}
+point1 = True, names = ('CARTHAGE_BPTS_ATTN', '2')
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_BPTS_ATTN=2: unknown value (auto | dt1 | kv8)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': 'kv8v', 'CARTHAGE_BPTS_ATTN': '2'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+________________ test_unknown_attention_family_is_refused[kv8v] ________________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+value = 'kv8v'
+
+    @pytest.mark.parametrize("value", ["DT1", "a", "b", "2", "kv8v"])
+    def test_unknown_attention_family_is_refused(files, value):
+>       refused_named(files, "g1", {"CARTHAGE_BPTS_KV": "kv8v", "CARTHAGE_BPTS_ATTN": value}, "CARTHAGE_BPTS_ATTN", value)
+
+tests/test_bpts_kv8v_knobs.py:133: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'g1', env = {'CARTHAGE_BPTS_ATTN': 'kv8v', 'CARTHAGE_BPTS_KV': 'kv8v'}
+point1 = True, names = ('CARTHAGE_BPTS_ATTN', 'kv8v')
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_BPTS_ATTN=kv8v: unknown value (auto | dt1 | kv8)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': 'kv8v', 'CARTHAGE_BPTS_ATTN': 'kv8v'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+____________ test_kv8v_refuses_a_non_kv8v_reader_knob[env0-names0] _____________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+env = {'CARTHAGE_DRAFT_ATTN': 'old'}, names = ('CARTHAGE_DRAFT_ATTN',)
+
+    @pytest.mark.parametrize("env,names", [
+        ({"CARTHAGE_DRAFT_ATTN": "old"}, ("CARTHAGE_DRAFT_ATTN",)),
+        ({"CARTHAGE_O18B": "1"}, ("CARTHAGE_O18B",)),
+        ({"CARTHAGE_O18B": "yes"}, ("CARTHAGE_O18B",)),  # round 3 #6: an unknown spelling is refused, not read as "on"
+        ({"CARTHAGE_DRAFT_ATTN": "bogus"}, ("CARTHAGE_DRAFT_ATTN",)),
+    ])
+    def test_kv8v_refuses_a_non_kv8v_reader_knob(files, env, names):
+>       refused_named(files, "g7", {"CARTHAGE_BPTS_KV": "kv8v", **env}, *names)
+
+tests/test_bpts_kv8v_knobs.py:143: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'g7', env = {'CARTHAGE_BPTS_KV': 'kv8v', 'CARTHAGE_DRAFT_ATTN': 'old'}
+point1 = True, names = ('CARTHAGE_DRAFT_ATTN',)
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_DRAFT_ATTN=old selects the fp16 draft attention kernel: refused (CARTHAGE_BPTS_KV=kv8v)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': 'kv8v', 'CARTHAGE_DRAFT_ATTN': 'old'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+____________ test_kv8v_refuses_a_non_kv8v_reader_knob[env1-names1] _____________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+env = {'CARTHAGE_O18B': '1'}, names = ('CARTHAGE_O18B',)
+
+    @pytest.mark.parametrize("env,names", [
+        ({"CARTHAGE_DRAFT_ATTN": "old"}, ("CARTHAGE_DRAFT_ATTN",)),
+        ({"CARTHAGE_O18B": "1"}, ("CARTHAGE_O18B",)),
+        ({"CARTHAGE_O18B": "yes"}, ("CARTHAGE_O18B",)),  # round 3 #6: an unknown spelling is refused, not read as "on"
+        ({"CARTHAGE_DRAFT_ATTN": "bogus"}, ("CARTHAGE_DRAFT_ATTN",)),
+    ])
+    def test_kv8v_refuses_a_non_kv8v_reader_knob(files, env, names):
+>       refused_named(files, "g7", {"CARTHAGE_BPTS_KV": "kv8v", **env}, *names)
+
+tests/test_bpts_kv8v_knobs.py:143: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'g7', env = {'CARTHAGE_BPTS_KV': 'kv8v', 'CARTHAGE_O18B': '1'}
+point1 = True, names = ('CARTHAGE_O18B',)
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_O18B=1 selects the fp16 O18b verify reader: refused (CARTHAGE_BPTS_KV=kv8v)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': 'kv8v', 'CARTHAGE_O18B': '1'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+____________ test_kv8v_refuses_a_non_kv8v_reader_knob[env2-names2] _____________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+env = {'CARTHAGE_O18B': 'yes'}, names = ('CARTHAGE_O18B',)
+
+    @pytest.mark.parametrize("env,names", [
+        ({"CARTHAGE_DRAFT_ATTN": "old"}, ("CARTHAGE_DRAFT_ATTN",)),
+        ({"CARTHAGE_O18B": "1"}, ("CARTHAGE_O18B",)),
+        ({"CARTHAGE_O18B": "yes"}, ("CARTHAGE_O18B",)),  # round 3 #6: an unknown spelling is refused, not read as "on"
+        ({"CARTHAGE_DRAFT_ATTN": "bogus"}, ("CARTHAGE_DRAFT_ATTN",)),
+    ])
+    def test_kv8v_refuses_a_non_kv8v_reader_knob(files, env, names):
+>       refused_named(files, "g7", {"CARTHAGE_BPTS_KV": "kv8v", **env}, *names)
+
+tests/test_bpts_kv8v_knobs.py:143: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'g7', env = {'CARTHAGE_BPTS_KV': 'kv8v', 'CARTHAGE_O18B': 'yes'}
+point1 = True, names = ('CARTHAGE_O18B',)
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_O18B=yes: unknown value (0 | 1)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': 'kv8v', 'CARTHAGE_O18B': 'yes'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+____________ test_kv8v_refuses_a_non_kv8v_reader_knob[env3-names3] _____________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+env = {'CARTHAGE_DRAFT_ATTN': 'bogus'}, names = ('CARTHAGE_DRAFT_ATTN',)
+
+    @pytest.mark.parametrize("env,names", [
+        ({"CARTHAGE_DRAFT_ATTN": "old"}, ("CARTHAGE_DRAFT_ATTN",)),
+        ({"CARTHAGE_O18B": "1"}, ("CARTHAGE_O18B",)),
+        ({"CARTHAGE_O18B": "yes"}, ("CARTHAGE_O18B",)),  # round 3 #6: an unknown spelling is refused, not read as "on"
+        ({"CARTHAGE_DRAFT_ATTN": "bogus"}, ("CARTHAGE_DRAFT_ATTN",)),
+    ])
+    def test_kv8v_refuses_a_non_kv8v_reader_knob(files, env, names):
+>       refused_named(files, "g7", {"CARTHAGE_BPTS_KV": "kv8v", **env}, *names)
+
+tests/test_bpts_kv8v_knobs.py:143: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'g7', env = {'CARTHAGE_BPTS_KV': 'kv8v', 'CARTHAGE_DRAFT_ATTN': 'bogus'}
+point1 = True, names = ('CARTHAGE_DRAFT_ATTN',)
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_DRAFT_ATTN=bogus: unknown value (unset | old)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': 'kv8v', 'CARTHAGE_DRAFT_ATTN': 'bogus'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+_______________ test_kv8v_refuses_a_shape_outside_the_draft_list _______________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+
+    def test_kv8v_refuses_a_shape_outside_the_draft_list(files):
+        """(head_dim 128, G 3) has no KV8V draft attention instantiation (design C.2 / F.2 point 1); fp16 loads it (the old
+        draft kernel)."""
+>       refused_named(files, "g3", {"CARTHAGE_BPTS_KV": "kv8v"}, "kv8v", "G 3")
+
+tests/test_bpts_kv8v_knobs.py:149: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'g3', env = {'CARTHAGE_BPTS_KV': 'kv8v'}, point1 = True
+names = ('kv8v', 'G 3')
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_BPTS_KV=kv8v: no KV8V draft attention for head_dim 128, G 3 (refused)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': 'kv8v'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+________ test_dt1_family_on_an_incapable_shape_is_refused_at_the_probe _________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+
+    def test_dt1_family_on_an_incapable_shape_is_refused_at_the_probe(files):
+        """F.2 point 2: head_dim 64 is in the KV8V draft list but DT1 needs 128: CARTHAGE_BPTS_ATTN=dt1 is refused after
+        the context, before the arena (nothing allocated); auto and kv8 load it with family B."""
+>       refused_named(files, "d64", {"CARTHAGE_BPTS_KV": "kv8v", "CARTHAGE_BPTS_ATTN": "dt1"}, "CARTHAGE_BPTS_ATTN", "dt1",
+                      point1=False)
+
+tests/test_bpts_kv8v_knobs.py:155: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+shape = 'd64', env = {'CARTHAGE_BPTS_ATTN': 'dt1', 'CARTHAGE_BPTS_KV': 'kv8v'}
+point1 = False, names = ('CARTHAGE_BPTS_ATTN', 'dt1')
+res = {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_BPTS_ATTN=dt1: family A (DT1) needs head_dim 128 and G in {1, 2, 4, 6, 7, 8}; this model has head_dim 64, G 2 (CARTHAGE_BPTS_KV=kv8v)', 'ok': False, 'used': 3635.875}]}
+err = "bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforc....3.1 20251022 (Red Hat 14.3.1-4); GCC: (GNU) 8.5.0 20210514 (Red Hat 8.5.0-20)', 'omp_runtime': 'libgomp.so.1.0.0'})\n"
+
+    def refused_named(files, shape, env, *names, point1=True):
+        require_kv_knob()
+        res, err = child({"cbin": files[shape]}, env)
+        run = res["runs"][0]
+        assert not run["ok"], f"{env} on {shape} was accepted"
+        for n in names:
+            assert n.lower() in run["err"].lower(), (n, run["err"])
+>       assert run["used"] == res["before"], f"{env}: {run['used'] - res['before']} MiB left after the refusal"
+E       AssertionError: {'CARTHAGE_BPTS_KV': 'kv8v', 'CARTHAGE_BPTS_ATTN': 'dt1'}: 0.0625 MiB left after the refusal
+E       assert 3635.875 == 3635.8125
+
+tests/test_bpts_kv8v_knobs.py:121: AssertionError
+________ test_allocation_failure_at_every_dmalloc_frees_everything[kv8] ________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+family = 'kv8'
+
+    @pytest.mark.parametrize("family", ["kv8", "dt1"])
+    def test_allocation_failure_at_every_dmalloc_frees_everything(files, family):
+        """CARTHAGE_TEST_DMALLOC_FAIL=n throws at the n-th dmalloc: every n up to the first construction that succeeds.
+        Each failure propagates (named), leaves 0 MiB, and the next construction in the same process succeeds. The sweep
+        ends at exactly n = (the model's allocation count) + 1 (round 4 #7): an allocation that bypasses dmalloc (raw
+        cudaMalloc) shortens the sweep, and one the model lacks lengthens it - either fails."""
+        require_feature(("native/engine_bpts.cu", "CARTHAGE_BPTS_KV"), ("native/engine_bpts.cu", "CARTHAGE_TEST_DMALLOC_FAIL"))
+        env = {"CARTHAGE_BPTS_KV": "kv8v", "CARTHAGE_BPTS_ATTN": family}
+        _, err = child({"cbin": files["g1"]}, env)
+        want = expected_dmallocs(files["g1"], family, err)
+        n = 1
+        while True:
+>           res, _ = child({"cbin": files["g1"], "cycles": 2, "env_each": [{"CARTHAGE_TEST_DMALLOC_FAIL": str(n)},
+                                                                           {"CARTHAGE_TEST_DMALLOC_FAIL": "0"}]}, env)
+
+tests/test_bpts_kv8v_knobs.py:294: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+spec = {'cbin': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'cycles': 2, 'env_each': [{'CARTHAGE_TEST_DMALLOC_FAIL': '15'}, {'CARTHAGE_TEST_DMALLOC_FAIL': '0'}]}
+env = {'CARTHAGE_BPTS_ATTN': 'kv8', 'CARTHAGE_BPTS_KV': 'kv8v'}
+
+    def child(spec, env):
+        e = {k: v for k, v in os.environ.items() if not k.startswith("CARTHAGE_") or k == "CARTHAGE_GPU_LOCK_HELD"}
+        e.update(env)
+        r = subprocess.run([sys.executable, "-c", CHILD, str(ROOT), CUDART, json.dumps(spec)], capture_output=True, text=True,
+                           env=e, timeout=600)
+>       assert r.returncode == 0, r.stderr[-3000:]
+E       AssertionError: bpts vram check: OVER CAP, outside the validated envelope (1 slot, max_len 512-4096, no streamed layers) - not enforced: LO 0 MB = 0 cached layers; predicted 60 MiB + 3636 in use + margin 20 = 3716 vs cap 3600 MiB
+E         
+E       assert -15 == 0
+E        +  where -15 = CompletedProcess(args=['/usr/bin/python3', '-c', '\nimport ctypes, json, os, sys\nsys.path.insert(0, sys.argv[1])\nrt ...ayers) - not enforced: LO 0 MB = 0 cached layers; predicted 60 MiB + 3636 in use + margin 20 = 3716 vs cap 3600 MiB\n').returncode
+
+tests/test_bpts_kv8v_knobs.py:74: AssertionError
+________ test_allocation_failure_at_every_dmalloc_frees_everything[dt1] ________
+
+files = {'d64': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/d64.cbin', 'g1': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g1.cbin', 'g3': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g3.cbin', 'g7': '/tmp/pytest-of-anarchy/pytest-7115/kv8v0/g7.cbin'}
+family = 'dt1'
+
+    @pytest.mark.parametrize("family", ["kv8", "dt1"])
+    def test_allocation_failure_at_every_dmalloc_frees_everything(files, family):
+        """CARTHAGE_TEST_DMALLOC_FAIL=n throws at the n-th dmalloc: every n up to the first construction that succeeds.
+        Each failure propagates (named), leaves 0 MiB, and the next construction in the same process succeeds. The sweep
+        ends at exactly n = (the model's allocation count) + 1 (round 4 #7): an allocation that bypasses dmalloc (raw
+        cudaMalloc) shortens the sweep, and one the model lacks lengthens it - either fails."""
+        require_feature(("native/engine_bpts.cu", "CARTHAGE_BPTS_KV"), ("native/engine_bpts.cu", "CARTHAGE_TEST_DMALLOC_FAIL"))
+        env = {"CARTHAGE_BPTS_KV": "kv8v", "CARTHAGE_BPTS_ATTN": family}
+        _, err = child({"cbin": files["g1"]}, env)
+        want = expected_dmallocs(files["g1"], family, err)
+        n = 1
+        while True:
+            res, _ = child({"cbin": files["g1"], "cycles": 2, "env_each": [{"CARTHAGE_TEST_DMALLOC_FAIL": str(n)},
+                                                                           {"CARTHAGE_TEST_DMALLOC_FAIL": "0"}]}, env)
+            first, second = res["runs"]
+>           assert second["ok"] and 0 <= second["used"] - res["before"] < RESIDUE_MIB, (n, res)
+E           AssertionError: (32, {'before': 3635.8125, 'runs': [{'err': 'native BPTS engine: CARTHAGE_TEST_DMALLOC_FAIL: device allocation 32 refused', 'ok': False, 'used': 3635.875}, {'ok': True, 'used': 59.875}]})
+E           assert (True and 0 <= (59.875 - 3635.8125))
+
+tests/test_bpts_kv8v_knobs.py:297: AssertionError
+18 failed, 59 passed in 125.91s (0:02:05)

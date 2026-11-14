@@ -202,3 +202,27 @@ def test_a_tag_holding_another_length_is_named_in_the_refusal(tmp_path, monkeypa
     monkeypatch.setattr(sys, "argv", ["run.py", engine, cell, "wlong:16384", "t", "{}"])
     with pytest.raises(SystemExit, match=r"holds wlong:8192, not wlong:16384"):
         run.main()
+
+
+def test_full_offload_llamacpp_entries_default_to_the_tuned_config():
+    """N5 G181: queue 54 passed '{}' and timed llama.cpp at the adapter's fa off / ub 512 (the anchor 0.902 of its
+    tuned October row); every full-offload llama.cpp entry now carries campaign.sh's frozen tuned config itself."""
+    import engines
+    tuned = json.loads((ROOT / "bench/baselines/campaign.sh").read_text().split("LLAMA='", 1)[1].split("'", 1)[0])
+    assert engines.LLAMA_TUNED == tuned
+    full = {e: v for e, v in run.ENGINES.items() if v[1] == "llamacpp" and "ngl" not in v[3]}
+    assert {"llamacpp-q4km", "llamacpp-q4km-q25-1.5b", "llamacpp-q4km-q25-3b"} <= set(full)
+    for e, v in full.items():
+        assert {k: v[3].get(k) for k in tuned} == tuned, e
+
+
+def test_run_timeout_defaults_and_a_declared_timeout_is_validated():
+    # N5 G211: the 7200 s cap cut llama.cpp's 7B GSM8K D at 236 / 619 items; a long run declares its own budget
+    assert run.run_timeout("tune", {}) == 900
+    assert run.run_timeout("w1", {}) == 7200
+    cfg = {"timeout_s": 25200}
+    assert run.run_timeout("gsm8k:x.json", cfg) == 25200
+    assert "timeout_s" not in cfg  # the driver and adapters never see it
+    for bad in (0, 59, 86401, "3600", 1.5, True):
+        with pytest.raises(SystemExit):
+            run.run_timeout("w1", {"timeout_s": bad})

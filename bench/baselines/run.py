@@ -91,6 +91,18 @@ def artifact_identity(path):
     return {str(q): file_sha(q) for q in files}
 
 
+def run_timeout(workload, cfg):
+    """The driver's wall-clock budget in seconds: 900 for tune, 7200 otherwise, or the config's declared timeout_s
+    (an int in 60 .. 86400, removed from cfg) for a run known to be longer (N5 G211: a 619-item 7B GSM8K D on llama.cpp
+    partial offload needs ~5.3 h)."""
+    t = cfg.pop("timeout_s", None)
+    if t is None:
+        return 900 if workload == "tune" else 7200
+    if type(t) is not int or not 60 <= t <= 86400:
+        sys.exit(f"run.py REFUSED: timeout_s={t!r} must be an int of seconds in 60 .. 86400")
+    return t
+
+
 def engine_identity(py, cfg, engine="", adapter="carthage"):
     ident = {"python": py, "python_sha256": file_sha(os.path.realpath(py))}
     if "bin" in cfg:  # llama.cpp: binaries + its shared libraries
@@ -212,6 +224,7 @@ def main():
         cfg.setdefault(key, need)
         if not isinstance(cfg[key], int) or cfg[key] < need:  # round-2 H6: a shorter limit truncates the prompt
             sys.exit(f"run.py REFUSED: {key}={cfg[key]!r} is below the {need} positions {workload} needs")
+    limit = run_timeout(workload, cfg)  # popped before cfg is recorded and handed to the driver
     meta = {"engine": engine, "cell": cell, "workload": workload, "tag": tag, "cfg": cfg, "runs": runs,
             "model": model, "argv": sys.argv, "start": time.time()}
     meta["identity"] = engine_identity(py, cfg, engine, adapter)
@@ -264,7 +277,7 @@ def main():
     watcher = threading.Thread(target=watch_foreign, args=(d.pid, stop, foreign, own), daemon=True)
     watcher.start()
     try:
-        rc = d.wait(timeout=900 if workload == "tune" else 7200)
+        rc = d.wait(timeout=limit)
     except subprocess.TimeoutExpired:
         rc = "timeout"
     finally:

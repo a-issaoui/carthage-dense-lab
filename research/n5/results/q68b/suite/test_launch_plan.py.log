@@ -1,0 +1,309 @@
+...FFF.....F............FFFF.............FFFFFF......FFF...F.            [100%]
+=================================== FAILURES ===================================
+___________ test_plan_equals_the_capture[q39/0.6b-g256head_def_128] ____________
+
+c = {'capture': 'q39/0.6b-g256head_def_128', 'context': 128, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off', 'CARTHAGE_GEMV_PF': '0', 'CARTHAGE_TRI1_NC1': '0'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ["slot 4: pla...256, 8)", ...] == []
+E         
+E         Left contains 28 more items, first extra item: "slot 4: plan ('decode_tiled_quant_kernel<2, false, false, true>', 8, 256, 20) != capture ('decode_attention_kv1_quant_kernel<4, 4, true>', 16, 256, 8)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+____________ test_plan_equals_the_capture[q39/0.6b-g64had_def_128] _____________
+
+c = {'capture': 'q39/0.6b-g64had_def_128', 'context': 128, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off', 'CARTHAGE_GEMV_PF': '0', 'CARTHAGE_TRI1_NC1': '0'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ["slot 4: pla...256, 8)", ...] == []
+E         
+E         Left contains 28 more items, first extra item: "slot 4: plan ('decode_tiled_quant_kernel<2, false, false, true>', 8, 256, 20) != capture ('decode_attention_kv1_quant_kernel<4, 4, true>', 16, 256, 8)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+____________ test_plan_equals_the_capture[q39/0.6b-w8g128_def_128] _____________
+
+c = {'capture': 'q39/0.6b-w8g128_def_128', 'context': 128, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off', 'CARTHAGE_GEMV_PF': '0', 'CARTHAGE_TRI1_NC1': '0'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ["slot 5: pla...256, 8)", ...] == []
+E         
+E         Left contains 28 more items, first extra item: "slot 5: plan ('decode_tiled_quant_kernel<2, false, false, true>', 8, 256, 20) != capture ('decode_attention_kv1_quant_kernel<4, 4, true>', 16, 256, 8)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+_________________ test_plan_equals_the_capture[q39/3b_def_128] _________________
+
+c = {'capture': 'q39/3b_def_128', 'context': 128, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off', 'CARTHAGE_GEMV_PF': '0', 'CARTHAGE_TRI1_NC1': '0'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ['slot 4: pla...56, 22)', ...] == []
+E         
+E         Left contains 36 more items, first extra item: "slot 4: plan ('decode_tiled_quant_kernel<2, false, false, true>', 8, 256, 20) != capture ('decode_tiled_quant_kernel<4, false, false, true>', 12, 256, 22)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+__________________ test_plan_equals_the_capture[q43/0.6b_r2] ___________________
+
+c = {'capture': 'q43/0.6b_r2', 'context': 128, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ["slot 5: pla...256, 6)", ...] == []
+E         
+E         Left contains 28 more items, first extra item: "slot 5: plan ('decode_tiled_quant_kernel<2, false, false, true>', 48, 256, 20) != capture ('decode_attention_kv1_kernel<4, 1>', 32, 256, 6)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+__________________ test_plan_equals_the_capture[q43/0.6b_r4] ___________________
+
+c = {'capture': 'q43/0.6b_r4', 'context': 128, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ["slot 5: pla...256, 6)", ...] == []
+E         
+E         Left contains 28 more items, first extra item: "slot 5: plan ('decode_tiled_quant_kernel<2, false, false, true>', 96, 256, 20) != capture ('decode_attention_kv1_kernel<4, 1>', 64, 256, 6)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+__________________ test_plan_equals_the_capture[q43/0.6b_r8] ___________________
+
+c = {'capture': 'q43/0.6b_r8', 'context': 128, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ['slot 5: pla...256, 6)', ...] == []
+E         
+E         Left contains 28 more items, first extra item: "slot 5: plan ('decode_tiled_quant_kernel<2, false, false, true>', 192, 256, 20) != capture ('decode_attention_kv1_kernel<4, 1>', 128, 256, 6)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+__________________ test_plan_equals_the_capture[q43/0.6b_r16] __________________
+
+c = {'capture': 'q43/0.6b_r16', 'context': 128, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ['slot 5: pla...256, 6)', ...] == []
+E         
+E         Left contains 28 more items, first extra item: "slot 5: plan ('decode_tiled_quant_kernel<2, false, false, true>', 384, 256, 20) != capture ('decode_attention_kv1_kernel<4, 1>', 256, 256, 6)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+________________ test_plan_equals_the_capture[q46/0.6b_def_128] ________________
+
+c = {'capture': 'q46/0.6b_def_128', 'context': 128, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ["slot 4: pla...256, 8)", ...] == []
+E         
+E         Left contains 28 more items, first extra item: "slot 4: plan ('decode_tiled_quant_kernel<2, false, false, true>', 8, 256, 20) != capture ('decode_attention_kv1_quant_kernel<4, 4, true>', 16, 256, 8)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+________________ test_plan_equals_the_capture[q46/0.6b_def_512] ________________
+
+c = {'capture': 'q46/0.6b_def_512', 'context': 512, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ["slot 4: pla...256, 8)", ...] == []
+E         
+E         Left contains 28 more items, first extra item: "slot 4: plan ('decode_tiled_quant_kernel<2, false, false, true>', 8, 256, 20) != capture ('decode_attention_kv1_quant_kernel<4, 4, true>', 16, 256, 8)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+________________ test_plan_equals_the_capture[q46/0.6b_def_896] ________________
+
+c = {'capture': 'q46/0.6b_def_896', 'context': 896, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ["slot 4: pla...256, 8)", ...] == []
+E         
+E         Left contains 28 more items, first extra item: "slot 4: plan ('decode_tiled_quant_kernel<2, false, false, true>', 8, 256, 20) != capture ('decode_attention_kv1_quant_kernel<4, 4, true>', 16, 256, 8)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+_______________ test_plan_equals_the_capture[q46/0.6b_def_1024] ________________
+
+c = {'capture': 'q46/0.6b_def_1024', 'context': 1024, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ["slot 4: pla...128, 8)", ...] == []
+E         
+E         Left contains 28 more items, first extra item: "slot 4: plan ('decode_tiled_quant_kernel<2, false, false, true>', 24, 256, 20) != capture ('decode_attention_as1_quant_kernel<2, true, 8>', 32, 128, 8)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+_______________ test_plan_equals_the_capture[q46/0.6b_def_2048] ________________
+
+c = {'capture': 'q46/0.6b_def_2048', 'context': 2048, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ["slot 4: pla...128, 8)", ...] == []
+E         
+E         Left contains 28 more items, first extra item: "slot 4: plan ('decode_tiled_quant_kernel<2, false, false, true>', 24, 256, 20) != capture ('decode_attention_as1_quant_kernel<2, true, 8>', 32, 128, 8)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+_______________ test_plan_equals_the_capture[q46/0.6b_def_4096] ________________
+
+c = {'capture': 'q46/0.6b_def_4096', 'context': 4096, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ["slot 4: pla...128, 8)", ...] == []
+E         
+E         Left contains 28 more items, first extra item: "slot 4: plan ('decode_tiled_quant_kernel<2, false, false, true>', 24, 256, 20) != capture ('decode_attention_as1_quant_kernel<2, true, 8>', 32, 128, 8)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+_________________ test_plan_equals_the_capture[q46/3b_def_128] _________________
+
+c = {'capture': 'q46/3b_def_128', 'context': 128, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off', 'CARTHAGE_GEMV_NC1_PF': '0'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ['slot 4: pla...56, 22)', ...] == []
+E         
+E         Left contains 36 more items, first extra item: "slot 4: plan ('decode_tiled_quant_kernel<2, false, false, true>', 8, 256, 20) != capture ('decode_tiled_quant_kernel<4, false, false, true>', 12, 256, 22)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+_________________ test_plan_equals_the_capture[q46/3b_def_512] _________________
+
+c = {'capture': 'q46/3b_def_512', 'context': 512, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off', 'CARTHAGE_GEMV_NC1_PF': '0'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ['slot 4: pla...56, 22)', ...] == []
+E         
+E         Left contains 36 more items, first extra item: "slot 4: plan ('decode_tiled_quant_kernel<2, false, false, true>', 8, 256, 20) != capture ('decode_tiled_quant_kernel<4, false, false, true>', 12, 256, 22)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+_________________ test_plan_equals_the_capture[q46/3b_def_896] _________________
+
+c = {'capture': 'q46/3b_def_896', 'context': 896, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off', 'CARTHAGE_GEMV_NC1_PF': '0'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ['slot 4: pla...56, 22)', ...] == []
+E         
+E         Left contains 36 more items, first extra item: "slot 4: plan ('decode_tiled_quant_kernel<2, false, false, true>', 8, 256, 20) != capture ('decode_tiled_quant_kernel<4, false, false, true>', 12, 256, 22)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+____________ test_plan_equals_the_capture[q46/0.6b-w8g128_def_128] _____________
+
+c = {'capture': 'q46/0.6b-w8g128_def_128', 'context': 128, 'env': {'CARTHAGE_GEMV_AUTOTUNE': 'off'}, 'gpu': {'cc': '7.5', 'name': 'NVIDIA GeForce GTX 1650', 'sms': 14}, ...}
+
+    @pytest.mark.parametrize("c", CASES, ids=[c["capture"] for c in CASES])
+    def test_plan_equals_the_capture(c):
+        launches = ROOT / "profiles" / f"{c['capture']}.launches.json"
+        for p in (launches, M / f"{c['model']}.cbin"):
+            assert p.exists(), f"missing {p}"  # fail, not skip (ROADMAP V7)
+        pl = plan(c)
+>       assert plan_vs_capture.diff(pl, json.loads(launches.read_text())) == []
+E       assert ["slot 5: pla...256, 8)", ...] == []
+E         
+E         Left contains 28 more items, first extra item: "slot 5: plan ('decode_tiled_quant_kernel<2, false, false, true>', 8, 256, 20) != capture ('decode_attention_kv1_quant_kernel<4, 4, true>', 16, 256, 8)"
+E         Use -v to get more diff
+
+tests/test_launch_plan.py:32: AssertionError
+18 failed, 43 passed in 42.72s

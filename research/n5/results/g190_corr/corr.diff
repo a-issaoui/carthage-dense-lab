@@ -1,0 +1,42 @@
+diff --git a/kernels/carthage_decode_tiled.cu b/kernels/carthage_decode_tiled.cu
+index 62087b9..304e149 100644
+--- a/kernels/carthage_decode_tiled.cu
++++ b/kernels/carthage_decode_tiled.cu
+@@ -70,6 +70,7 @@ struct DtSmem {
+     float sp[4][G][DT_BK];     // partial scores per dim quarter
+     float pr[G][DT_BK];        // tile probabilities
+     float m[2][G];             // running max, double-buffered by tile parity
++    float corr[G];             // G190: exp(old max - new max) per head, computed once per tile by its t == 0 thread
+     float wmax[G][2], wsum[G][2];
+     float ksc[DT_BK][DT_D / KV8_GROUP];  // K8: K scales of the tile
+     union alignas(16) {
+@@ -260,19 +261,22 @@ __global__ void __launch_bounds__(DT_NT) decode_tiled_quant_kernel(
+ #pragma unroll
+                 for (int o = 16; o > 0; o >>= 1) sum += __shfl_xor_sync(0xffffffff, sum, o);
+                 if (lane == 0) s.wsum[g][t >> 5] = sum;
+-                if (t == 0) s.m[cur ^ 1][g] = mn;
++                if (t == 0) { s.m[cur ^ 1][g] = mn; s.corr[g] = __expf(s.m[cur][g] - mn); }  // exp(-inf) = 0 on the first tile
+             }
+         }
+         __syncthreads();  // B4: probabilities, sums, new maxima visible
+ 
+-        float corr[G];
++        // G190: the factor once per head (the same expression on the same values), and no rescale when the max did not
++        // move (corr == 1: x * 1 == x exactly; block-uniform per head)
++        if (tid < G) lsum = lsum * s.corr[tid] + (s.wsum[tid][0] + s.wsum[tid][1]);
+ #pragma unroll
+-        for (int g = 0; g < G; ++g) corr[g] = __expf(s.m[cur][g] - s.m[cur ^ 1][g]);  // exp(-inf) = 0 on the first tile
+-        if (tid < G) lsum = lsum * __expf(s.m[cur][tid] - s.m[cur ^ 1][tid]) + (s.wsum[tid][0] + s.wsum[tid][1]);
++        for (int g = 0; g < G; ++g) {
++            const float cg = s.corr[g];
++            if (cg != 1.f) {
+ #pragma unroll
+-        for (int g = 0; g < G; ++g)
+-#pragma unroll
+-            for (int e = 0; e < 8; ++e) acc[g][e] *= corr[g];
++                for (int e = 0; e < 8; ++e) acc[g][e] *= cg;
++            }
++        }
+ #pragma unroll
+         for (int i = 0; i < 4; ++i) {
+             const int t = vr + 16 * i;

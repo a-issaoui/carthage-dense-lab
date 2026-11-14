@@ -1,0 +1,1963 @@
+### CHATGPT  ⏱ 602.4s
+Carthage inference engine — breakthrough review
+
+My assessment: Carthage's next major speedup is more likely to come from changing how much work is performed per weight read than from making its existing GEMV kernels marginally faster. But the attached code reveals two opportunities worth investigating before committing to a new quantization tier:
+
+The eight-row verifier appears constrained by its thread ownership and live register state, not just insufficient memory bandwidth. A different multi-row kernel could recover a meaningful fraction of its excess cost.
+
+The long-context attention kernel performs considerably more work than its nominal 4 FMA/byte suggests. The FP32 accumulator footprint, per-tile rescaling, score reductions, and synchronization are part of the bottleneck.
+
+I would not retry GQA splitting, the alternative PV layout, half2 score accumulation, or graph-level prefetching without a fundamentally different mechanism. Your measured counterexamples are strong enough to reject those approaches in their tested forms.
+
+There are also two distinctions that matter throughout this review:
+
+Exact decoding means the final generated tokens match the reference greedy decoder. It does not automatically mean the kernels perform bit-identical intermediate floating-point operations.
+
+No demonstrated quality regression is different from mathematical losslessness. INT8 K, INT8 V, and lower-bit weights require their own quality evidence, even when exact speculative verification is maintained.
+
+I have treated your measurements as authoritative. The performance figures below are analytical predictions or target thresholds, not new measurements. I inspected both attached CUDA files; I did not compile or benchmark them on your GPU.
+
+1. Ranked opportunities: what I would actually build
+
+The ranking below is based on your current workloads, not generic GPU optimization advice.
+
+Predictions are conditional and should not be interpreted as measured speedups. Effort assumes the existing Carthage benchmarking and validation infrastructure.
+
+Rank
+
+	
+
+Hypothesis
+
+	
+
+Plausible gain
+
+	
+
+Effort
+
+	
+
+Priority
+
+
+
+
+1
+
+	
+
+Better exact drafting decisions using existing prompt-lookup machinery
+
+	
+
+1.1–1.3× on repetition-rich held-out workloads
+
+	
+
+Low–medium
+
+	
+
+Highest
+
+
+
+
+2
+
+	
+
+Rewrite M=2–8 verification around row tiling and lower register pressure
+
+	
+
+Up to 1.29× 1.5B verifier; 1.70× 3B verifier
+
+	
+
+Medium–high
+
+	
+
+High
+
+
+
+
+3
+
+	
+
+INT8-K DP4A attention, with FP16-V retained
+
+	
+
+Potential 1.2–1.6× attention, conditional on kernel efficiency
+
+	
+
+High
+
+	
+
+High-risk
+
+
+
+
+4
+
+	
+
+Remove redundant per-tile attention work; redesign head ownership inside one CTA
+
+	
+
+Target 1.3–1.6× attention
+
+	
+
+High
+
+	
+
+Experimental
+
+
+
+
+5
+
+	
+
+Attack the unexplained GEMV fixed overhead
+
+	
+
+3.6–6.6% token-time opportunity as measured
+
+	
+
+Low
+
+	
+
+Diagnostic first
+
+The gain/effort winner is rank 1. The largest structural opportunity is rank 2. Rank 3 has the most interesting long-context physics, but also the greatest quality uncertainty.
+
+Rank 1 — Improve draft selection rather than adding a new draft model
+
+Your existing simulator is unusually useful because it has already been checked against actual execution within approximately 3%.
+
+For 1.5B, its predictions are:
+
+Strategy
+
+	
+
+Predicted speedup
+
+
+
+
+Existing S6
+
+	
+
+1.80×
+
+
+
+
+Longest repeat
+
+	
+
+2.04×
+
+
+
+
+Per-step K
+
+	
+
+2.11×
+
+
+
+
+Hindsight n-gram optimum
+
+	
+
+2.14×
+
+
+
+
+Hindsight with longest repeat
+
+	
+
+2.35×
+
+
+
+
+Hindsight including draft model
+
+	
+
+2.78×
+
+The largest practical gap is between the shipped S6 strategy and the 2.11× per-step candidate. The hindsight numbers are upper bounds, not directly achievable policies.
+
+For a workload currently delivering 303.8 tok/s at 1.77× baseline, a hypothetical improvement to 2.11× would yield:
+
+303.8
+×
+2.11
+1.77
+≈
+362
+ tok/s
+.
+303.8×
+1.77
+2.11
+	​
+
+≈362 tok/s.
+
+That is approximately 19% additional throughput, without changing the GPU kernels.
+
+I would investigate a CPU-side decision policy with three pieces of information:
+
+Longest matching prompt substring, not merely a fixed n-gram match.
+
+Recent agreement and rejection rates for each drafting source.
+
+The measured verifier cost 
+𝑇
+(
+𝑀
+)
+T(M), so K is chosen by expected accepted tokens per millisecond, rather than acceptance probability alone.
+
+For a proposed verification length 
+𝑀
+M, approximate the objective as
+
+𝑅
+(
+𝑀
+)
+=
+𝐸
+[
+tokens committed
+∣
+𝑀
+]
+𝑇
+v
+e
+r
+i
+f
+y
+(
+𝑀
+)
++
+𝑇
+d
+r
+a
+f
+t
+(
+𝑀
+)
+.
+R(M)=
+T
+verify
+	​
+
+(M)+T
+draft
+	​
+
+(M)
+E[tokens committed∣M]
+	​
+
+.
+
+The numerator must include the verifier's possible extra token when all drafts are accepted, according to your actual protocol. The acceptance distribution matters more than the average acceptance rate.
+
+A fixed K=8 policy can lose to K=4 even with high draft agreement if the final few candidates contribute less value than their verification cost.
+
+Quality cost: None, provided the proposals are always verified against the exact target greedy continuation.
+
+Cheapest kill test (under 30 minutes): Run an offline paired replay on the 10 existing agent-like traces plus the held-out set. Use only information available before each proposal; never let the policy observe the true future acceptance length. Charge it the measured 
+𝑇
+(
+𝑀
+)
+T(M), CPU drafting cost and any selection overhead. Reject this direction if improvement is below 5% on held-out throughput or if its apparent gains depend on hindsight.
+
+Important limitation: Your held-out 1.5B result is only 1.10×. Even a 19% policy improvement takes that to approximately 1.31×, and only if the relative gain transfers. The reported evidence does not yet establish a reliable 1.3× gain across general agent workloads. Your current 3B hybrid result of 1.38× is already above that threshold for the measured held-out workload.
+
+Rank 2 — Design a verifier specifically for small M, not eight simultaneous GEMVs
+
+Your 1.5B verifier costs:
+
+Measured vs idealized multi-row verification
+
+1.5B, context 128. Idealized curve uses 5.77 ms + 0.24 ms per additional row.
+
+Measured
+Idealized
+5 ms
+7 ms
+9 ms
+11 ms
+12 ms
+1
+2
+3
+4
+5
+6
+7
+8
+1: Measured 5.8 ms, Idealized 5.8 ms
+2: Measured 6.9 ms, Idealized 6 ms
+3: Measured 7.3 ms, Idealized 6.3 ms
+4: Measured 7.7 ms, Idealized 6.5 ms
+5: Measured 8.9 ms, Idealized 6.7 ms
+6: Measured 9.6 ms, Idealized 7 ms
+7: Measured 10.3 ms, Idealized 7.2 ms
+8: Measured 9.6 ms, Idealized 7.5 ms
+
+Your eight-row time is 9.61 ms versus a projected 7.45 ms, leaving 2.16 ms of recoverable time under that idealized model.
+
+But the fact that M=8 is faster than M=7 is informative. It suggests occupancy, graph specialization, instruction scheduling or dispatch-path discontinuities—not simply a linear per-row cost.
+
+In your GEMV source:
+
+acc[NC][MM] is live across the group loop.
+
+wq[NC][16] is decoded per 64-element chunk.
+
+For each row, sixteen activation words and their associated scaling values feed sixteen DP4As.
+
+The loop nests the eight rows inside each chunk.
+
+At M=8, you report 128 registers/thread and occupancy halving.
+
+That is consistent with excessive live state and long dependency chains.
+
+My preferred replacement is a row-tiled DP4A GEMV, initially with two or four rows per microtile rather than eight floating-point accumulators per column per thread. The details and numerical-order caveat are in question 3.
+
+Quality cost: None if each row's quantized arithmetic and required reduction order remain unchanged.
+
+Cheapest kill test (under 30 minutes): Build only one representative gate/up projection at M=8 with the same weight layout and row outputs, using a four-row microtile. Compare exact outputs, registers/thread, local-memory spills, DRAM bytes, and isolated kernel time against the existing symbol. Kill the design if the register reduction fails to eliminate the relevant occupancy cliff, or if elapsed kernel time improves less than 10%.
+
+This is more promising than trying another general-purpose GEMV software prefetch depth.
+
+Rank 3 — INT8 K + DP4A, but keep V in FP16 for the first experiment
+
+Your instinct is physically reasonable, with one critical qualification: the current K8 path in the attached kernel does not use DP4A.
+
+It expands INT8 K to FP32 values and performs FP32 FMAs. Therefore, timing that path cannot tell you whether integer dot-product attention would be faster.
+
+For G=8, D=128:
+
+KV representation
+
+	
+
+K+V bytes/position
+
+	
+
+Fraction of FP16 baseline
+
+
+
+
+FP16 K + FP16 V
+
+	
+
+512
+
+	
+
+100%
+
+
+
+
+INT8 K + FP16 V
+
+	
+
+384 plus K scales
+
+	
+
+~75%
+
+
+
+
+INT8 K + INT8 V
+
+	
+
+256 plus scales
+
+	
+
+~50%
+
+The exact scale overhead depends on physical layout; four FP16 scales for K and four for V would add 8 or 16 bytes per position respectively.
+
+For INT8 K, quantize each query into four signed INT8 groups of 32 values. Then calculate:
+
+𝑠
+𝑔
+,
+𝑡
+=
+𝛼
+∑
+𝑐
+=
+0
+3
+𝑠
+𝑔
+,
+𝑐
+𝑄
+𝑠
+𝑡
+,
+𝑐
+𝐾
+DP4A
+⁡
+32
+(
+𝑄
+𝑔
+,
+𝑐
+,
+𝐾
+𝑡
+,
+𝑐
+)
+.
+s
+g,t
+	​
+
+=α
+c=0
+∑
+3
+	​
+
+s
+g,c
+Q
+	​
+
+s
+t,c
+K
+	​
+
+DP4A
+32
+	​
+
+(Q
+g,c
+	​
+
+,K
+t,c
+	​
+
+).
+
+Here 
+𝛼
+α is the attention scaling factor.
+
+Each 32-dimensional score group needs eight DP4A operations. Four groups produce 32 DP4As per query head per position, in place of 128 FP32 FMAs.
+
+At G=8, this replaces 1,024 score FMAs per position with 256 DP4A instructions plus dequantization arithmetic. It does not reduce the 1,024 FP32 FMAs needed for the FP16-V accumulation.
+
+The theoretical score-compute reduction is attractive. But speed is not determined by instruction count alone: DP4A throughput, query quantization, scale arithmetic, register pressure and the global FP32 accumulation remain.
+
+For a concrete 3B example, assuming two KV heads and 32k context:
+
+𝐵
+F
+P
+16
+=
+32768
+×
+2
+×
+512
+=
+33.55
+ MB/layer
+.
+B
+FP16
+	​
+
+=32768×2×512=33.55 MB/layer.
+
+Your fitted 67%-of-bandwidth slope implies about 266 µs of variable work per layer, plus 20.4 µs fixed.
+
+A hypothetical INT8-K kernel reaching 85% of bandwidth on approximately 25.7 MB (including K-scale bytes) would take about 161 µs of streaming time. Including the same fixed term:
+
+𝑆
+a
+t
+t
+n
+≈
+266
++
+20.4
+161
++
+20.4
+=
+1.58
+×
+.
+S
+attn
+	​
+
+≈
+161+20.4
+266+20.4
+	​
+
+=1.58×.
+
+That is a conditional target, not a prediction that the proposed kernel will attain 85%.
+
+Quality cost: INT8 K changes the attention scores. Unlike the DP4A verifier rewrite, it cannot be considered quality-free. Your previous evidence against INT8 K+V also makes this particularly risky. Keeping FP16 V isolates the K contribution.
+
+Cheapest kill test (under 30 minutes): First avoid building a complete kernel. Quantize a sample of real K and Q tensors into the intended per-32 format and compute score errors against the existing FP16/FP32 score path. Compare attention-output errors and greedy top-two logit margins on the same pinned contexts. Kill this format early if K-only quantization already produces errors or greedy mismatches outside the predeclared numerical acceptance criteria. Passing this cheap test only justifies implementing the kernel; it does not replace NLL/GSM8K validation.
+
+Rank 4 — Change the attention CTA's internal head ownership
+
+Your experiments already establish something important:
+
+More CTAs are not automatically better when they force the same KV data to be fetched from DRAM again.
+
+Instead, I would test reducing per-thread FP32 accumulator state while keeping the entire GQA group in one CTA.
+
+Currently, for G=8:
+
+accumulator state
+=
+8
+×
+8
+=
+64
+ FP32 values/thread
+.
+accumulator state=8×8=64 FP32 values/thread.
+
+That accounts for at least 64 logical registers/thread before compiler temporaries. With 207 registers/thread measured overall, it is a significant pressure source.
+
+A new CTA mapping could assign subsets of query heads to warps, with a shared K/V tile, so each thread owns fewer accumulators. This is not the same as your failed cross-CTA GQA split: the KV tile would still be fetched from DRAM once per CTA.
+
+The risk is extra shared-memory traffic, precisely what made your previous PV redesign slower. I would therefore test an isolated PV microkernel before integrating online softmax.
+
+Quality cost: None in principle for preserving FP32 arithmetic, but changed reduction order still needs verification.
+
+Cheapest kill test (under 30 minutes): Feed fixed probabilities and FP16 V values into two isolated PV implementations: current mapping and warp-owned head groups with on-chip V reuse. Remove score calculation and softmax from both. Compare effective throughput and register allocation at G=8. Kill if the new layout is not at least 20% faster on the isolated PV work or if additional shared-memory stalls erase the occupancy gains.
+
+Rank 5 — Explain the 2.6 µs GEMV intercept before changing the algorithm
+
+Your fitted models are:
+
+𝑡
+G
+E
+M
+V
+=
+4.1
+ 
+𝜇
+𝑠
++
+𝐵
+185
+ 
+G
+B
+/
+s
+t
+GEMV
+	​
+
+=4.1 μs+
+185 GB/s
+B
+	​
+
+𝑡
+s
+t
+r
+e
+a
+m
+=
+1.5
+ 
+𝜇
+𝑠
++
+𝐵
+182
+ 
+G
+B
+/
+s
+.
+t
+stream
+	​
+
+=1.5 μs+
+182 GB/s
+B
+	​
+
+.
+
+The apparent GEMV-specific intercept difference is 2.6 µs, but it need not be a single literal per-launch cost. It may aggregate short-loop execution, scale/offset dependencies, instruction latency and final reduction work.
+
+The most useful question is whether it is sensitive to K-loop length or to quantized arithmetic.
+
+For your K=1536 example, group=64 and KS=8 give only three group iterations per warp. That is a poor opportunity for deep software pipelining: instruction setup, dependency latency and final reduction can dominate.
+
+I would use three synthetic variants of the same launch geometry:
+
+Pure streaming reads using the existing quantized weight addresses.
+
+The same reads and unpacking, but no DP4A.
+
+Full DP4A with fixed resident activations/scales.
+
+The first point at which the intercept jumps substantially identifies which part of the kernel deserves attention.
+
+Quality cost: None; diagnostics are nonproduction.
+
+Cheapest kill test (under 30 minutes): Fit latency against byte count across four representative N/K shapes and compare SASS instruction mix. Kill a proposed loop optimization if the excess fixed cost persists even after its targeted arithmetic or loads are removed. Do not spend another validation queue on a change whose isolated theoretical benefit is below your measured 3.6–6.6% opportunity.
+
+2. Is the 15–25% short-context ceiling wrong?
+
+Yes, as stated. It is directionally correct for the 1.5B and 3B models, but it conflates the absolute bandwidth ceiling with the remaining opportunity after realistic kernels.
+
+Using your measured token times and weight-byte floors:
+
+Model
+
+	
+
+Actual
+
+	
+
+Weight-read floor
+
+	
+
+Absolute ideal speedup
+
+	
+
+Ideal time saved
+
+
+
+
+0.6B
+
+	
+
+2.94 ms
+
+	
+
+1.82 ms
+
+	
+
+1.62×
+
+	
+
+1.12 ms
+
+
+
+
+1.5B
+
+	
+
+5.87 ms
+
+	
+
+4.64 ms
+
+	
+
+1.27×
+
+	
+
+1.23 ms
+
+
+
+
+3B
+
+	
+
+11.25 ms
+
+	
+
+9.28 ms
+
+	
+
+1.21×
+
+	
+
+1.97 ms
+
+For 0.6B, the theoretical improvement is 62%, not 15–25%. For 1.5B and 3B, the approximate 21–27% ideal is consistent with your argument.
+
+But these are ideal speedup factors relative to weight traffic alone. The whole token cannot simultaneously achieve peak weight bandwidth and execute all non-GEMV operations for free. Therefore, they are loose upper bounds, not credible engineering forecasts.
+
+There are three ways to escape those bounds.
+
+A. Reduce compulsory weight bytes
+
+Weight bytes are compulsory only under a particular representation and cache state.
+
+A lossless transformation of the existing quantized artifact—such as a secondary entropy code—could reduce bytes transferred from VRAM. But decompression must cost less than the bandwidth it saves.
+
+For 3B:
+
+1.745
+ 
+G
+B
+/
+188.1
+ 
+G
+B
+/
+s
+≈
+9.28
+ 
+m
+s
+.
+1.745 GB/188.1 GB/s≈9.28 ms.
+
+Suppose a lossless representation reduced weights by 20%, while preserving the exact W4 values. The saving ceiling would be:
+
+0.20
+×
+9.28
+=
+1.86
+ 
+m
+s
+.
+0.20×9.28=1.86 ms.
+
+If decompression adds 0.6 ms without affecting other execution, then:
+
+𝑇
+n
+e
+w
+≈
+11.25
+−
+1.86
++
+0.60
+=
+9.99
+ 
+m
+s
+,
+T
+new
+	​
+
+≈11.25−1.86+0.60=9.99 ms,
+
+or just 1.13×. To reach 1.3× by this mechanism alone, with the same 0.6 ms penalty, weight traffic would need to fall by roughly 35%.
+
+That is an aggressive lossless compression target for already packed W4 weights. A 20% compression ratio is only illustrative; it is not established by your data.
+
+Cheapest kill measurement: Compress a stratified sample of actual packed gate/up, down, attention and head weight buffers with a few fast lossless codecs, using block sizes representative of GPU decoding. Kill this direction if the weighted total saving is below 15%, or if its format makes independent, coalesced warp access impractical. This requires no GPU validation queue.
+
+A source-representation change to W3/W5/W6 is a different question: it changes model numerics and needs quality gates. Your previous W3+C result does not support retrying that particular scheme without new evidence.
+
+B. Reuse weights across multiple verification rows
+
+This is your strongest escape route.
+
+Your weight-byte floor applies per independently decoded token. With eight verification rows processed together, one resident weight tile can serve all eight rows.
+
+The cost becomes approximately:
+
+𝑇
+(
+𝑀
+)
+≈
+𝑇
+w
+e
+i
+g
+h
+t
+s
++
+𝑇
+c
+o
+m
+p
+u
+t
+e
+(
+𝑀
+)
++
+𝑇
+o
+t
+h
+e
+r
+(
+𝑀
+)
+,
+T(M)≈T
+weights
+	​
+
++T
+compute
+	​
+
+(M)+T
+other
+	​
+
+(M),
+
+not 
+𝑀
+×
+𝑇
+(
+1
+)
+M×T(1).
+
+This is why changing the verifier can produce a larger per committed token improvement than perfecting a single-row GEMV.
+
+However, one weight read does not mean one token's total work. Eight rows still require eight sets of integer dot products, normalization, attention, and intermediate activations.
+
+C. Increase effective cache reuse
+
+Your 1 MB L2 cannot retain hundreds of MB of weight data between independent decode steps. A general cross-token weight cache is therefore not plausible at batch 1.
+
+There are narrower exceptions: shared or tied tensors, multiple verification rows, repeated subcomputations with identical inputs, and models with substantial conditional computation. None can be assumed broadly for the dense architectures in your brief.
+
+Conclusion: Your bandwidth argument is sound for ordinary 1.5B/3B single-token decode. It is not a universal limit on exact decoding because it assumes the same weight bytes must be read once per output token.
+
+3. Why is multi-row verification approximately 3× too expensive per added row?
+
+I think your proposed 0.24/0.48 ms extra-row ideals are worth retaining as engineering targets, but they need an independent compute-throughput bound.
+
+First, separate the observed inefficiency
+
+For 1.5B at M=8:
+
+𝑇
+a
+c
+t
+u
+a
+l
+(
+8
+)
+=
+9.61
+ 
+m
+s
+T
+actual
+	​
+
+(8)=9.61 ms
+𝑇
+i
+d
+e
+a
+l
+(
+8
+)
+=
+5.77
++
+7
+(
+0.24
+)
+=
+7.45
+ 
+m
+s
+.
+T
+ideal
+	​
+
+(8)=5.77+7(0.24)=7.45 ms.
+
+The extra-row work is:
+
+9.61
+−
+5.77
+7
+=
+0.549
+ 
+m
+s
+/
+r
+o
+w
+,
+7
+9.61−5.77
+	​
+
+=0.549 ms/row,
+
+which is 2.29× your ideal, not 3×.
+
+For the 3B model, using the supplied M=8 endpoint:
+
+24.66
+−
+11.16
+7
+=
+1.929
+ 
+m
+s
+/
+r
+o
+w
+.
+7
+24.66−11.16
+	​
+
+=1.929 ms/row.
+
+That is approximately 4.02× the stated 0.48 ms ideal.
+
+The general statement that verification is around three times too expensive is reasonable as an informal aggregate, but the models are different enough to justify separate optimization hypotheses.
+
+The likely causes, in priority order
+
+1. Register-pressure cliff. acc[NC][MM] keeps all row accumulators live; activation temporaries and the decoded wq array add pressure. The measured 128-register point directly supports this.
+
+2. Insufficient parallelism across independent row arithmetic. The kernel runs through rows serially within the thread while maintaining several accumulators. It exposes some instruction-level parallelism, but may not schedule DP4A and scaling operations efficiently.
+
+3. Repeated activation loading and staging synchronization. The source already stages activations in shared memory for MM greater than one. That is a useful optimization, but it introduces per-group synchronization and additional stores/loads.
+
+4. Too much floating-point epilogue arithmetic per 64-element chunk. The expression
+
+C++
+acc[i][m] = __fmaf_rn(
+    xsv,
+    __fmaf_rn(sc[i], (float)isum, __fmul_rn(of[i], as)),
+    acc[i][m]
+);
+
+is evaluated separately for every row and output column. It is essential for your defined numerical contract, but it limits opportunities for blindly replacing GEMV with a conventional integer GEMM.
+
+5. The kernel may be running into an integer-instruction throughput ceiling. DP4A is available, but eight rows multiply the required dot-product work. A bandwidth-only ideal is incomplete until DP4A issue throughput has been measured under the same occupancy and instruction mix.
+
+My proposed kernel: GEMV-M8 with four-row microtiles
+
+Conceptual execution schedule
+
+Logical decomposition, not a literal instruction schedule. A naive sequential implementation would reload the weights and defeat the purpose.
+
+The crucial detail is this: the weight operands must remain live long enough to serve both row microtiles.
+
+A naive implementation that fully processes rows 0–3 and then rows 4–7 will reload weights unless they remain in registers or are staged once in shared memory. The correct implementation must make weight traffic an explicit invariant.
+
+I would prototype two variations.
+
+Variation A: four-row register tile.
+
+Each thread processes four rows at a time. The same decoded weights are used for both halves of M=8, with partial accumulators stored between phases.
+
+This reduces live accumulator requirements, but risks additional accumulator stores and loads. To preserve exact results, maintain each row's original group/chunk accumulation order.
+
+Variation B: four-row warp ownership.
+
+Assign row subsets to different warps inside one CTA. Load each weight tile once into shared memory, and let each row-owning warp consume it.
+
+This increases shared-memory traffic, but avoids duplicating DRAM reads across CTAs and reduces per-thread accumulator count. The same numerical reduction scheme can be retained per row.
+
+Neither layout is guaranteed faster. Variation B is particularly vulnerable to the shared-memory bottleneck observed in your attention experiments, though the access pattern is different.
+
+Quantitative targets
+
+For 1.5B:
+
+Measured M=8: 9.61 ms.
+
+Idealized target: 7.45 ms.
+
+A 10% verifier improvement yields 8.65 ms.
+
+A 20% improvement yields 7.69 ms.
+
+For 3B:
+
+Measured M=8: 24.66 ms.
+
+Idealized target: 14.52 ms.
+
+A 20% improvement yields 19.73 ms.
+
+A 30% improvement yields 17.26 ms.
+
+The 3B model offers more absolute potential, but the 14.52 ms ideal may be physically unattainable if integer compute or instruction issue is already constraining.
+
+The critical acceptance criterion should be total verifier milliseconds, not just bytes read. A kernel achieving one weight read but spending twice as long on shared-memory synchronization has not solved the problem.
+
+Cheapest kill test: Implement an isolated M=8 gate/up kernel, force row-tile sizes 2 and 4 at compile time, and test only a pinned matrix and activation set. Compare register count, local spills, DRAM bytes, and isolated elapsed time. If total DRAM bytes increase materially or a register reduction fails to reduce runtime, abandon that variant.
+
+One important caution: the attached prefill qgemm2_body uses a different floating-point accumulation expression from qgemv2_body. Reusing that kernel for verification without changing its arithmetic would risk violating your bit-identity requirement. It is a structural reference, not a drop-in verifier.
+
+4. Long-context attention: a kernel design that could beat the current one
+
+I would pursue two independent paths: one preserving the FP16 KV representation, the other introducing a genuinely new INT8-K DP4A format.
+
+First, calibrate the 85% bandwidth target
+
+At 3B/32k, attention represents 54% of token time. If an optimization speeds attention up by a factor 
+𝑠
+s, the end-to-end gain is
+
+𝑆
+t
+o
+k
+e
+n
+=
+1
+0.46
++
+0.54
+/
+𝑠
+.
+S
+token
+	​
+
+=
+0.46+0.54/s
+1
+	​
+
+.
+End-to-end benefit of faster attention
+
+3B at 32k, using the measured 54% attention share and Amdahl's law.
+
+1×
+1.15×
+1.3×
+1.5×
+1.0×
+1.2×
+1.4×
+1.6×
+1.8×
+2.0×
+2.4×
+1.0×: Token speedup 1×
+1.2×: Token speedup 1.1×
+1.4×: Token speedup 1.2×
+1.6×: Token speedup 1.3×
+1.8×: Token speedup 1.3×
+2.0×: Token speedup 1.4×
+2.4×: Token speedup 1.5×
+
+To reach 1.3× end-to-end, attention must run approximately 1.81× faster.
+
+Reaching 85% of raw KV bandwidth is a separate goal. If attention were purely bandwidth-bound, going from 62% to 85% would yield 1.37× attention speed, or approximately 1.17× overall.
+
+Your fitted per-layer fixed cost makes that estimate optimistic. At 32k, using the 67% fitted slope and 20.4 µs intercept, improving the variable term to 85% gives approximately 1.24× attention speed—or about 1.12× overall.
+
+That does not mean 85% is a bad target. It means 85% KV bandwidth alone is probably insufficient for a 1.3× end-to-end breakthrough at 3B/32k.
+
+Design A — Remove the redundant online-softmax work
+
+The attached kernel currently has four block synchronizations per 64-position tile and these principal phases:
+
+Current attention tile
+
+Stage K in shared memory
+Compute G query scores, partial reductions
+Tile maxima, probabilities, sums
+Rescale FP32 accumulators and accumulate V
+
+The most suspicious detail is in lines 268–275:
+
+C++
+float corr[G];
+for (int g = 0; g < G; ++g)
+    corr[g] = __expf(s.m[cur][g] - s.m[cur ^ 1][g]);
+
+for (int g = 0; g < G; ++g)
+    for (int e = 0; e < 8; ++e)
+        acc[g][e] *= corr[g];
+
+Every thread calculates the same G correction factors.
+
+For G=8 and 256 threads, that is nominally 2,048 exponential evaluations per tile, although there are only eight distinct correction factors. The compiler could remove some local redundancy, but it cannot automatically share results among arbitrary threads.
+
+At 32k:
+
+32768
+/
+64
+=
+512
+ tiles
+.
+32768/64=512 tiles.
+
+Across two KV heads, the logical minimum is approximately
+
+512
+×
+2
+×
+8
+=
+8192
+512×2×8=8192
+
+correction-factor exponentials. The source-level formulation instead describes up to roughly 2.1 million thread-local evaluations.
+
+This is not proof that exponentials dominate runtime. Special-function throughput and memory/compute overlap matter. But it is a much more concrete target than another generic shared-memory reduction.
+
+Proposed change: During the existing softmax phase, compute the correction factors using one designated thread per head, store them in a small shared array, and let all threads reuse them after the already-required synchronization.
+
+The critical implementation constraint is avoiding an extra barrier. Compute and publish the factors before B4 so B4 provides visibility.
+
+The same FP32 arguments and __expf operation can be used. Within the intended execution model, this need not change the numerical expression, though exact equivalence still requires testing.
+
+Expected gain: Unknown. There is enough instruction redundancy to justify a focused test, but I would not claim a large speedup without inspecting SASS. I would set a 10% attention-kernel improvement as the minimum worthwhile initial target.
+
+Cheapest kill measurement: One compile-time variant, one isolated 3B/32k attention benchmark, plus SASS inspection of exponentials and shared loads. Kill if timing improves less than 5%, or if the extra shared-memory pressure offsets the reduced special-function work.
+
+Design B — Reduce accumulator footprint without rereading V from DRAM
+
+This is the higher-risk structural experiment.
+
+Current per-thread accumulator count:
+
+𝐺
+×
+8
+=
+64
+ floats for G=8
+.
+G×8=64 floats for G=8.
+
+The block also holds register-resident K and V prefetch buffers, score temporaries and scaling values.
+
+A potential replacement is to partition the 256 threads into warp groups responsible for subsets of query heads.
+
+Alternative CTA mapping, G=8
+
+Single global load of each K/V tile into on-chip staging
+
+Heads 0–1
+
+Warp group
+
+Heads 2–3
+
+Warp group
+
+Heads 4–5
+
+Warp group
+
+Heads 6–7
+
+Warp group
+
+Independent FP32 head accumulators, merged in fixed order
+
+Each thread could have approximately 16 rather than 64 output accumulator values, depending on the exact vector layout.
+
+The intent is to trade some shared-memory or register-shuffle traffic for higher occupancy and fewer spills or long dependency chains.
+
+However, your prior PV-layout experiment is a serious warning. It increased occupancy from 25% to 49%, yet was slower because L1/TEX traffic rose and DRAM throughput fell.
+
+Therefore I would impose three conditions before integrating the design:
+
+Keep each K/V row to a single global read per CTA.
+
+Avoid extra DRAM transactions between warp groups.
+
+Demonstrate that register savings exceed the cost of distributing on-chip V data.
+
+The union in DtSmem<G> offers one implementation possibility: reuse the K tile's shared-memory storage for V after all K score readers finish. This requires carefully placed synchronization, and the final reduction storage cannot overlap live values.
+
+For G=8, the union's FP32 reduction member occupies:
+
+8
+ warps
+×
+8
+ heads
+×
+128
+×
+4
+ bytes
+=
+32
+ KB
+.
+8 warps×8 heads×128×4 bytes=32 KB.
+
+The FP16 K tile itself is only 16 KB. The lifetime layout deserves redesign rather than simply adding a second 16 KB V buffer.
+
+Quality cost: In principle zero if accumulation arithmetic and head-specific reduction order are preserved, but the mapping changes need numerical verification.
+
+Cheapest kill measurement: Implement only the PV part with fixed probabilities, compare register count, effective on-chip traffic and microkernel throughput. Kill if no meaningful isolated PV speedup appears; do not first build the entire attention path.
+
+Design C — Real INT8-K DP4A with FP16-V
+
+This is the only proposed format change I would prioritize before another full precision-tier search.
+
+The current code explicitly prohibits K8 without V8:
+
+C++
+if ((k8 && !ksc) || (v8 && !vsc) ||
+    (k8 && !v8) || ...)
+    return false;
+
+That coupling makes it difficult to isolate the numerical effect of INT8 K.
+
+I recommend adding an independent K8=true, V8=false instantiation first, then replacing the current K8 FP32 scoring inner loop with DP4A.
+
+The intended sequence is:
+
+Quantize query heads per 32 physical elements, with scale and INT8 values prepared once per query.
+
+Read K as signed INT8 with its per-32 scales.
+
+Perform eight DP4As per 32-element chunk.
+
+Convert integer partial sums to FP32, apply the corresponding Q/K scales, and combine the four chunks.
+
+Retain FP32 online softmax and FP16-V accumulation.
+
+A key numerical distinction is where scaling occurs. The four integer partial sums should be scaled separately because K and Q scales differ by group. Combining all 128 integer products before applying one scale would generally be wrong.
+
+I would not implement custom INT8 exponentials or approximate softmax in this experiment. Keep the change restricted to the score calculation and K format.
+
+The pure bandwidth target for K8/FP16-V is about 75% of the original KV bytes, before scale overhead. The arithmetic savings may be larger, but the existing K8 decode path's FP32 expansion is not evidence of that gain.
+
+Cheapest performance kill test: Benchmark an isolated score kernel on pinned 4k, 16k and 32k K buffers, with query quantization cost included. Compare against the FP16 score path. Kill the DP4A design if score throughput fails to improve substantially—I'd require at least 1.5× on isolated score work to justify the complexity, given that PV and softmax remain.
+
+Then perform the quality gates separately. A clean microbenchmark does not establish numerical acceptability.
+
+What about INT8 V?
+
+Your prior INT8-V result is important: it achieved a useful memory reduction with small measured quality differences and increasing speedups at long contexts. That makes it a reasonable existing tier, not a new breakthrough hypothesis.
+
+For G=8, INT8 K+V reduces nominal KV payload from 512 to 256 bytes per position, plus scales. If it also successfully reduces score arithmetic, the potential is substantially larger than INT8 K alone.
+
+But the combined quality effect is not simply the sum of independent K and V errors. It needs a complete paired quality gate, and your previous INT8 K+V GSM8K regression argues against assuming success.
+
+For an initial kernel-design experiment, I would keep FP16 V specifically so any K-induced numerical changes can be measured independently.
+
+5. Code audit — suspicious or wasteful details
+
+I found several actionable issues, including one particularly interesting attention optimization, one numerical-contract risk, and two interface concerns.
+
+I did not find enough evidence to claim a confirmed output-corrupting bug. The code is specialized, and several seemingly unusual choices are explicitly documented as preserving measured performance or numerical identity.
+
+Findings ranked by investigation value
+
+Severity
+
+	
+
+File / lines
+
+	
+
+Finding
+
+
+
+
+High opportunity
+
+	
+
+decode_tiled 268–275
+
+	
+
+Redundant per-thread exponentials
+
+
+
+
+High opportunity
+
+	
+
+decode_tiled 148–152
+
+	
+
+Large per-thread accumulator state
+
+
+
+
+High opportunity
+
+	
+
+decode_tiled 203–229
+
+	
+
+K8 scores still use FP32 FMAs
+
+
+
+
+Medium
+
+	
+
+gemv_body 96–109, 212–244
+
+	
+
+Multi-row accumulator/temporary pressure
+
+
+
+
+Medium
+
+	
+
+decode_tiled 342–368
+
+	
+
+Last-CTA merge and scratch traffic
+
+
+
+
+Numerical risk
+
+	
+
+gemv_body 241 vs 380–381
+
+	
+
+GEMV/GEMM floating-point order differs
+
+
+
+
+Interface risk
+
+	
+
+decode_tiled 386, 430–445
+
+	
+
+Split-G occupancy/counter configuration assumptions
+
+
+
+
+Correctness audit
+
+	
+
+decode_tiled 343–352
+
+	
+
+Ticketed synchronization assumptions
+
+Finding 1 — Redundant exponentials are a real structural opportunity
+
+As discussed above, lines 268–275 compute correction factors independently per thread.
+
+The code also performs a separate exponential for lsum at line 271.
+
+For the one thread responsible for each head's denominator, the correction factor already exists mathematically. The denominator and numerator can consume the same value.
+
+I would calculate each correction once per head per tile, make it available using the existing barrier, and inspect whether the generated SASS actually eliminates redundant instructions.
+
+This is the first attention source change I would test because its objective is simple and measurable.
+
+Finding 2 — Current K8 implementation is not exploiting INT8 arithmetic
+
+Lines 203–229:
+
+C++
+dt_i8x4(...);
+...
+acc_s = fmaf(qq.x, kf[4 * i], acc_s);
+
+You store compressed K, unpack to floats and execute the same FP32 dot-product structure.
+
+That gives a bandwidth optimization, but not the computational advantage of DP4A.
+
+For G=8, each score thread executes 256 FP32 FMAs per tile position across its 32-dimensional quarter. A DP4A-native implementation would require eight DP4A instructions per head for that quarter, followed by the required scale corrections.
+
+This is a large difference in score instruction count. It is not automatically an equal improvement in elapsed time.
+
+Falsification: Compare isolated FP16, current K8 and genuine DP4A K8 score throughput on exactly the same inputs. If DP4A cannot exceed the current K8 score path by a substantial margin, terminate the experiment.
+
+Finding 3 — The shared-memory union has a significant lifetime opportunity
+
+Lines 67–80 allocate a union containing K storage and the final warp-reduction storage.
+
+For G=8:
+
+K storage: 16 KB at FP16.
+
+Reduction storage: 32 KB.
+
+Union footprint: 32 KB.
+
+The reduction storage is needed only after tile processing ends.
+
+That is a natural opportunity for lifetime-aware shared-memory reuse, particularly if a different reduction mapping can reduce the 32 KB requirement.
+
+However, saving shared memory alone does not improve throughput while the kernel remains limited to one resident block per SM by its 207-register footprint.
+
+Falsification: Determine occupancy with both resource constraints independently. If reducing shared memory from approximately 48 KB to 32 KB still leaves one CTA/SM because of registers, do not pursue a shared-memory-only optimization.
+
+Finding 4 — The GEMV source is not a simple memory-streaming kernel
+
+At lines 193–244, each chunk has a combination of packed-word loads, unpacking, activation loads, DP4A, scale correction and accumulation.
+
+For group=64, KS=8 and K=1536, a warp performs only three group iterations. Any overhead that occurs once per iteration can materially increase fixed time.
+
+The most likely low-cost improvement is not another prefetch ring. It is reducing the work required to begin and end each short-K loop.
+
+Investigate whether the compiler produces expensive dynamic index arithmetic, per-column predicates or shared-reduction setup even when dimensions are fixed.
+
+The existing FULL specialization eliminates row guards, but the col < N tests remain in the weight and scale loading paths. For common N values divisible by the output tile width, an explicitly full-column specialization could remove those predicates.
+
+Falsification: Compile one common aligned-N GEMV with column guards statically removed and compare SASS plus isolated kernel latency. Kill if the instruction reduction is negligible or the measured fixed overhead remains.
+
+This is a diagnostic, not a claim that predication currently costs 2.6 µs.
+
+Finding 5 — GEMV and GEMM have different numerical expressions
+
+Your GEMV uses:
+
+C++
+acc[i][m] = __fmaf_rn(
+    xsv,
+    __fmaf_rn(sc[i], (float)isum, __fmul_rn(of[i], as)),
+    acc[i][m]
+);
+
+But the GEMM path uses:
+
+C++
+facc[i][j] += xsv[i] * (s * fi + off * asv[i]);
+
+Those expressions are not guaranteed bit-identical.
+
+The GEMM path can generate different contraction and rounding behavior. Your own comments explain why the GEMV expression is explicitly pinned.
+
+That matters if the prefill GEMM is considered as a candidate for speculative verification.
+
+It does not prove that the current engine violates its contract; the provided source doesn't establish which symbols every verifier path invokes.
+
+Falsification: On identical quantized inputs, compare GEMV and GEMM output bits for M=1, 2, 4 and 8, including asymmetric W4. If differences exist, exclude the current GEMM implementation from exact verification unless its arithmetic is changed and revalidated.
+
+Finding 6 — Last-block merge has a nontrivial serialized tail
+
+Lines 342–368 use:
+
+A device-wide fence.
+
+A synchronization barrier.
+
+An atomic ticket.
+
+A last-arriving CTA.
+
+A second synchronization.
+
+Scratch reads and final normalization.
+
+The protocol avoids a second launch, which is sensible given your measured launch cost.
+
+But it can create a critical-path tail: the last CTA must read partial results and finish the merge after the other CTAs have completed their scratch writes.
+
+A useful measurement is the interval between the final ticket arrival and the last block's exit.
+
+If that interval is significant, reducing the number of parts P, improving scratch layout, or mapping the merge differently may matter more than accelerating the main score loop.
+
+Falsification: Your existing CARTHAGE_DT1_PROBE instrumentation should make this fairly cheap. Measure the last CTA's merge interval and its fraction of full-kernel latency at 4k, 16k and 32k. Kill merge-specific optimization if it contributes less than 5% of elapsed attention time.
+
+Finding 7 — Ticket and occupancy interfaces deserve a focused correctness check
+
+dt1_launch permits subgroup splitting when GQ / G > 1, and uses:
+
+C++
+const int nsub = GQ / G;
+const int grp = blockIdx.x / PG;
+...
+atomicAdd(&cnt[grp], 1);
+
+That requires the counter allocation to accommodate KVH * nsub groups.
+
+Your comments explicitly describe this contract. The supplied code does not include the caller's counter allocator, so I cannot determine whether the allocation is correct.
+
+Separately, dt1_blocks_per_sm queries occupancy for the full GQA group, not an arbitrary subgroup chosen through GB. That can misrepresent the actual occupancy of split-group launches if a scheduler reuses this result for those variants.
+
+The multi-row restriction G == GQ avoids the subgroup counter issue for that path.
+
+For the ticket protocol, the writer-side fence before the atomic ticket is sensible, and __ldcg avoids ordinary L1 caching for scratch reads. Nevertheless, correctness across overlapping launches or streams depends on the external ownership of cnt and scr, their initialization and the required execution ordering. The trailing __threadfence() should not be treated as a substitute for a documented acquire/release proof.
+
+Falsification: Use a small adversarial test with the supported subgroup sizes, deliberately varied block completion order, and repeated graph replays. Verify counter bounds, zeroed counters at safe reuse points, scratch isolation and exact reference outputs. Run under a race-checking tool if available. Do not change the synchronization protocol solely for performance without a correctness proof.
+
+What I would not spend GPU time on
+
+Given your refuted experiments, these approaches have poor expected return:
+
+Repeating the exact half2 scoring design that failed your numerical accuracy comparison.
+
+Splitting GQA across separate CTAs without solving the duplicated KV DRAM traffic.
+
+Increasing occupancy by changing the PV layout while ignoring its extra on-chip traffic.
+
+Another CUDA-graph fork/join prefetch implementation targeting a sub-1% theoretical gain.
+
+A persistent megakernel whose measured synchronization saving is only approximately 0.6 µs per phase.
+
+Full training, fine-tuning or approximate speculative acceptance; all violate your constraints or solve a different problem.
+
+I also would not treat a 1.3× isolated kernel improvement as a breakthrough until it moves end-to-end throughput by a useful amount.
+
+6. The measurement sequence I recommend
+
+This order minimizes scarce GPU validation time. Each experiment should use a pinned, warmed-up fixture, the existing clock/thermal controls, paired comparisons, and a predefined kill threshold.
+
+Order
+
+	
+
+Test
+
+	
+
+Maximum investigation time
+
+	
+
+Kill threshold
+
+
+
+
+1
+
+	
+
+Offline adaptive draft-policy replay
+
+	
+
+15 min
+
+	
+
+Less than 5% held-out improvement
+
+
+
+
+2
+
+	
+
+M=8 register/occupancy microbenchmark
+
+	
+
+25 min
+
+	
+
+Less than 10% isolated GEMV improvement
+
+
+
+
+3
+
+	
+
+Attention correction-factor sharing
+
+	
+
+20 min
+
+	
+
+Less than 5% isolated attention improvement
+
+
+
+
+4
+
+	
+
+DP4A K8 score microkernel
+
+	
+
+25 min
+
+	
+
+Less than 1.5× isolated score speed
+
+
+
+
+5
+
+	
+
+FP16 PV warp-group microkernel
+
+	
+
+25 min
+
+	
+
+Less than 1.2× isolated PV speed
+
+
+
+
+6
+
+	
+
+GEMV intercept decomposition
+
+	
+
+20 min
+
+	
+
+No dominant, removable instruction class
+
+These are cheap falsification experiments, not substitutes for the full release gates. If a test is not ready within its allotted time, record it as unresolved rather than declaring success.
+
+Priority after the microbenchmarks
+
+I would only launch a multi-hour end-to-end validation queue if the isolated measurements support a credible improvement of at least 5% overall, or if a numerical format experiment opens a plausible route to a much larger speedup.
+
+For the 3B/32k attention workload, for example, a 10% reduction in attention latency saves roughly 5.4% of total token time before accounting for interactions. A 5% reduction in attention latency saves only about 2.7%.
+
+For M=8 speculative verification, improvements need to be weighted by how frequently the workload actually requests eight-row verification. Improving the uncommon verifier length might have little effect on typical agent tasks, even if its microbenchmark looks impressive.
+
+Final verdict
+
+The strongest hypotheses are not all equally ambitious. My recommendations are:
+
+Best immediate investment: Test better draft selection on held-out traces. Your simulator already supports this and the implementation risk is relatively low.
+
+Best kernel-engineering investment: Investigate an M=8 verifier that retains one weight read while reducing per-thread register pressure. It addresses a measured limitation with a substantial possible payoff.
+
+Best long-context research bet: Genuine DP4A K scoring with INT8 K and FP16 V, preceded by a cheap numerical feasibility test. Treat this as a new quality tier, not a free optimization.
+
+Most interesting code-specific finding: The attention kernel's repeated correction-factor exponentials deserve a microbenchmark before a major kernel rewrite.
+
+The main challenge is that Carthage has already approached the memory limits of this GPU for large single-row GEMVs. The numbers do not justify expecting another 30% from ordinary GEMV polishing. They do justify testing a more efficient eight-row verifier and a structurally different long-context score kernel.
+
+If I had to place one engineering bet, it would be on making the multi-row verifier substantially closer to its one-weight-read potential, because that attacks the core batch-1 limitation while preserving the exact-greedy contract and avoids introducing a new model-quality dependency.
+
+_conversation_id: 6af134ae-ebc0-83ea-9111-072617402078_
+
+---
+
+### DEEPSEEK  ⏱ 272.8s  ⚙ reasoning_effort=high, web_search=on
+Answers to the five questions
+Q1 — Ranked step‑change ideas (≥1.3× E2E on agents, or ≥85% BW at long context)
+#1 (do this first): Fix the multi‑row verify GEMV — it is the single biggest lever, because it multiplies the speculation you already shipped
+
+Mechanism. Your verify is 2.7–3.5× its ideal marginal cost not because of redundant weight reads (the code already reads each weight word once for all M rows — see the wq unpack outside the m loop in qgemv2_body), but because at M=8 the kernel hits 128 regs/thread → 2 blocks/SM → 25% occupancy, halving memory‑level parallelism relative to the M=1 path (which runs 4+ blocks/SM). The inner loop materialises wq[NC][16] + av[16] + a0..a3 = 48+ live registers per row group just for one 64‑k chunk. That is what the 128‑reg cap is paying for.
+
+Restructure. Process one weight word (8 k) at a time, not a whole 64‑k chunk:
+
+per weight word: 1 uint32 load, w4_unpack → 2 DP4A operands (lo, hi) = 2 regs;
+
+per row m: 2 int32 activations (from shared if staged, else L1) = 2 regs × 8 rows = 16;
+
+2 DP4A per row into acc[m] = 8 regs.
+Working set ≈ 26 regs + overhead, target ≤64 → 4 blocks/SM (50% occupancy). Keep the staging buffer, but read 2 int32/row/word from it instead of materialising av[16]. The 8 independent accumulator chains give plenty of ILP to hide DP4A latency; the weight loads across 8 words give MLP.
+
+Expected gain (arithmetic from your numbers). 1.5B: T(1)=5.77, T(8)=10.27, marginal 0.643 ms/row vs ideal 0.24 (2.68×). At 50% occupancy the marginal should fall toward the DP4A‑bound floor (~1.1 ms for 8 rows of gate+up, which overlaps the 4.64 ms weight stream). Conservative T(8) ≈ 7.5–8.3 ms → 1.24–1.38× on the verify pass. 3B is worse today (marginal 1.69 vs 0.48 ideal, 3.5×), so T(8) ≈ 14.5–17 ms → 1.35–1.57×. Since throughput on the speculative path ∝ tokens/(verify time), this multiplies your shipped speculation: 1.5B agent x1.77 → x2.2–x2.4; 3B x1.51 → x2.1–x2.3; held‑out 1.5B x1.10 → x1.4–x1.5. That is your ≥1.3× on agents.
+
+Quality cost. None — arithmetic and order are bit‑identical (you already have test_gemv_nc_exact.py); only the loop nest changes.
+
+Cheapest kill (<30 min). Compile qgemv2_body<4,8,1,true> with the one‑word inner loop and __launch_bounds__(256,4), check ptxas -v regs ≤64 (no local spills), run one context‑128 verify at M=8 and compare T(8). If regs >64 with spills, or T(8) ≥ 9.5 ms, kill.
+
+#2: W3 (or mixed W3/W4 with a Hadamard rotation) on the big matrices — attacks "bytes per token"
+
+Mechanism. Gate+up is 42–46% of the token and streams at 89–98% of BW; down is next. Dropping those from W4→W3 removes 25% of their bytes. A Hadamard/QuaRot‑style rotation folded into the weights offline (post‑training, no fine‑tune) is the known way to make W3 survive NLL on Qwen‑class models; without it, 0.6B almost certainly fails.
+
+Expected gain. If ~80% of weight bytes go W3: 1.5B floor 4.64 → 3.71 ms; at 79% eff → 4.70 ms vs 5.87 = 1.25×; 3B 9.28 → 7.42, at 82% → 9.05 vs 11.25 = 1.24×. 0.6B is the risk case (already GPTQ W4, small matrices) — expect the gate to reject it there.
+
+Quality cost. Real. NLL/GSM8K gate is the arbiter. W3 without rotation will likely fail; W3+rotation is the only credible path.
+
+Cheapest kill (<30 min). Truncate one existing W4 GPTQ artifact to W3 (drop the 4th bit, re‑derive scales/zeros per group 64) on 1.5B, run your longctx_gate.py NLL on 200 held‑out tokens + a 200‑question GSM8K slice. If NLL Δ > CI, deprioritise unless you commit to the rotation pipeline.
+
+#3: INT8‑K attention with pure DP4A scores (your K8 path is currently a trap — see Q4/Q5)
+
+Mechanism. Your K8 branch calls dt_i8x4 to convert K back to float, then does FP32 FMA. That is strictly worse than fp16: same FMA count, more conversion instructions (dt_i8x4 is 8 instr / 4 values vs dt_h8 4 instr / 8 values). The real win is: quantise q to int8 per 32‑group (matching KV8_GROUP=32), pack it, and do the score dot entirely in DP4A — 8 DP4A per 32‑dim quarter per head instead of 32 FMA, and no conversion. K tile in shared drops from 16 KB (fp16) to 8 KB (int8), which also relieves the short scoreboard 991 stalls (LDS 10.8%) and frees shared for a second block.
+
+Expected gain. Score dot is ~half of the 47.6% FFMA. 4× fewer score instructions → FFMA → ~30% of warp instr; K LDS halves. Attention at 3B/32k is 54% of an 11.25 ms token (6.1 ms); expect 0.65–0.75× → 4.0–4.6 ms, token 1.15–1.24× at 32k, ~1.03× at 4k. It is not enough alone for 85% BW — pair with #4.
+
+Quality cost. K int8 with per‑32 scales, q int8 with per‑32 scales. Note this is a different error profile from your refuted Half2 (idea 4): int32 accumulation is exact; only input quantisation rounds, and softmax is forgiving. It may pass where Half2 did not — test it, don't assume it inherits the rejection.
+
+Cheapest kill (<30 min). Implement the pure‑DP4A score loop (q int8, no dt_i8x4) for one G; run 3B at 32k and measure attention time. If ≥0.9× of the fp16 kernel, conversion/other instructions dominate and DP4A isn't the answer. In parallel, NLL at 4k vs fp16 K — if it regresses past CI, kill.
+
+#4: Two blocks/SM for the attention kernel via register and shared reduction
+
+Mechanism. ncu: 207 regs, 48 KB smem, 1 block/SM, 25% occupancy, 33% issue — latency‑bound. Big consumers: acc[G][8] = 64 regs; red[8][G][128] = 32 KB smem (only needed at the end, but statically sized into the union).
+
+With INT8 K (#3), kf[32] → ki[8] saves ~24 regs.
+
+Split the PV accumulator: each thread owns 4 dims of the 8‑dim group (acc[G][4] = 32 regs), two threads cooperate per group with one final shuffle. Saves 32 regs.
+
+Reduce red by using G/2 per pass with the same K tile in shared (no DRAM re‑read — this avoids your refuted idea 1, which re‑read KV from DRAM).
+Target ≤128 regs + ≤32 KB → 2 blocks/SM. Then add score/PV software pipelining across tiles (score tile t+1 while PV tile t), which is the classic flash‑attention latency hider.
+
+Expected gain. Doubling occupancy on a 33%‑issue latency‑bound kernel typically yields 1.2–1.35× on its own; combined with #3, 0.55–0.65× attention at 32k (6.1 → 3.4–4.0 ms) → token 1.2–1.35× at 3B/32k, BW from 62% to 75–82%. Honest caveat: 85% is at the edge; you may land at 80%.
+
+Quality cost. None (same arithmetic; the acc split is exact).
+
+Cheapest kill (<30 min). __launch_bounds__(256,2) on the current kernel, check ptxas spills. If it spills >16 regs/thread to local, the compiler can't do it without the acc split — measure anyway; if attention time rises, you know spilling to L1 is fatal and you must do the explicit 4‑dim split.
+
+#5: Hybrid draft‑model + n‑gram speculation (recovers the held‑out collapse)
+
+Mechanism. Your prompt‑lookup is x1.77 on agents but x1.10 held‑out — it is brittle. Your own simulator says draft‑model‑alone x1.32, +n‑gram +longest hindsight x2.78. A confidence‑gated hybrid (n‑gram when it fires with high support, 0.5B draft otherwise) should pull held‑out toward the x1.5–1.8 range without hurting the agent case.
+
+Expected gain. Held‑out 1.5B x1.10 → x1.4–1.6; 3B x1.38 → x1.7–1.9. On top of #1's verify fix, this compounds.
+
+Quality cost. None — speculation is already exact and verified.
+
+Cheapest kill (<30 min). Run your validated offline simulator with a hybrid policy (n‑gram support threshold, else draft) on the held‑out set. If simulated held‑out < x1.3, kill.
+
+Ranking by expected gain / effort: #1 (verify restructure) ≫ #2 (W3) ≈ #5 (hybrid draft) > #3+#4 (INT8 attention) > GEMV launch overhead (below).
+
+Q2 — Is your "+15–25% ceiling at short context" reasoning wrong?
+
+Mostly right, with one correction and one omission.
+
+Right: for 1.5B/3B, a perfect GEMV gives ~1.14–1.20× because attention (3.8–4.5%) and norm/SiLU/RoPE (3.9–5.5%) don't shrink, and the GEMV is already at 81–82% of BW. Your ceiling is real.
+
+Wrong for 0.6B, but not in the direction you'd hope: at 62% of floor the weight headroom looks like 1.5×, but attention (10%) + norm/SiLU/RoPE (10%) + gaps (2.6%) are 22.6% of the token and won't improve with GEMV work. Perfect GEMV + halved elementwise gives 1.91 + 0.15 + 0.15 + 0.08 ≈ 2.29 ms vs 2.94 → ~1.28×. So 0.6B is also ~1.25–1.3× capped, not 1.5×. Your "+15–25%" is defensible; I'd say "+25–30% if you also fuse/halve the elementwise."
+
+Omission: your category (b) "more exact tokens per weight read" currently has a 2.7–3.5× inefficiency inside it — the verify pass. You are counting the multiplier but not the cost of realising it. Fixing verify (#1) is the highest‑leverage action in (b), and it does not require new bytes or new speculation.
+
+One genuinely untapped byte reduction: the LM head is 13% of 1.5B weights; it is read every token and is not needed at full precision for exact argmax if you have a margin bound from the draft. A W3 or W2 LM head with a verified margin (compute only the draft's top‑k + a calibrated offset) is exact‑safe if the margin holds; otherwise it silently breaks exactness. This is the only "fewer bytes without quality loss" idea I'd actually pursue, and it is 13% × 25–50% = 3–6% — small, but real.
+
+Q3 — Why the verify pass costs ~3× its ideal, and how to restructure
+
+Why (three compounding causes, all visible in the code):
+
+Occupancy collapse: M=8 → 128 regs → 2 blocks/SM (25%) vs 4+ (50%+) at M=1. Memory‑level parallelism halves; the weight stream can't be saturated.
+
+Register bloat from chunk‑at‑a‑time processing: wq[NC][16] + av[16] + a0..a3 = 48+ regs live per chunk, inflated further by the if (MM==1 || FULL || m<M) row branch and the col<N ? … : 0u load guard preventing the compiler from narrowing live ranges.
+
+Staging round‑trip cost: STAGE adds __syncwarp + STS/LDS per group. At 25% occupancy the global‑path stalls it was added to hide are back; the staging now costs more than it saves. (Your own comment says global stalled 60% — that was the 25%‑occupancy symptom, not the cause.)
+
+Restructure (concrete):
+
+One weight word at a time; wq = 2 regs, av = 16 regs (8 rows × 2), acc = 8 regs. No a0..a3 materialisation; load 2 int32 per row per word directly from shared/global inside the j loop.
+
+Replace the per‑row guard with a compile‑time FULL and a min(M,MM) clamp; use min(col, N-1) for the load address (branchless).
+
+Try STAGE=false at 50% occupancy — the L1 path may now win; A/B it.
+
+Keep split‑K=8; the final shared reduce is 8×32 floats/warp = 1 KB, cheap.
+
+Why this gets close to one weight read: the weight word is loaded once and used for 8 rows × 2 DP4A = 16 DP4A before eviction; the 8 accumulator chains + 8‑word weight prefetch give enough ILP/MLP that the DP4A (1.1 ms for 8 rows) hides under the 4.64 ms stream. That is the "one weight read + one row's DP4A" ideal.
+
+Cheapest kill: as in #1 — ptxas regs ≤64, no spills, T(8) < 9.5 ms on 1.5B. If the one‑word loop increases LDS traffic enough to stall (check short scoreboard in ncu), fall back to 2 words at a time (4‑reg wq, 32‑reg av) — still ≤96 regs, 3 blocks/SM.
+
+Q4 — Long‑context attention design that beats 4 FMA/byte GQA‑8
+
+The kernel is latency/instruction‑bound, not DRAM‑bound (long scoreboard 64, issue 33%). The physics says FMA is only ~20% of FP32 instruction throughput at 85% BW — so the path is not "do fewer FLOPs per byte," it is fewer instructions and better latency hiding.
+
+Design (DT2):
+
+INT8 K, pure DP4A scores, q quantised per 32‑group. No float conversion of K in the inner loop. Score becomes 8 DP4A per (quarter, head, position) instead of 32 FMA; K shared tile halves (8 KB). kf[32] → ki[8], saving ~24 regs.
+
+Two blocks/SM: split acc[G][8] → acc[G][4] (4‑dim per thread, shuffle‑combine at end) and use the INT8‑K smem saving to get ≤32 KB / ≤128 regs. This is not your refuted idea 1: the K tile stays in one block's shared memory, so there is no KV re‑read from DRAM.
+
+Software‑pipeline score(t+1) with PV(t): score reads K from shared, PV reads V from registers — independent. Issue score loads for tile t+1 before the PV of tile t, hiding the ~1294 wait stalls.
+
+Keep V fp16 (V8 int8 conversion via dt_i8x4 is the same trap as K8 — only adopt V8 if you also quantise probabilities, which is a quality risk; skip for now).
+
+Expected: attention 0.55–0.65× at 32k → 3B token 1.20–1.35×; achieved BW 75–82% (not 85% — 85% would need the pipelining to be near‑perfect; be honest with the gate).
+
+Quality cost: K int8 per‑32; q int8 per‑32. Exact int32 accumulation. Gate on long‑ctx NLL.
+
+Cheapest kill (<30 min): measure the score loop alone (microbenchmark: one tile, G=8, fp16‑FMA vs int8‑DP4A, same shared layout). If DP4A is <1.5× faster in isolation, the rest of the kernel's instructions dominate and #3/#4 won't reach 85%; pivot to #1/#2 (short context) where the money is.
+
+Q5 — What looks wrong or wasteful in the attached code
+
+Definite waste (high impact):
+
+K8 path converts int8 K to float (dt_i8x4 in the score block) and then does FP32 FMA. dt_i8x4 is ~8 instructions / 4 values vs dt_h8 4 / 8 — the "INT8 K" path is more instructions than fp16 for the score dot and gains nothing. It should use __dp4a on packed int8 q (and q should be quantised to int8 at the same 32‑group granularity). This is the single clearest "wrong" thing in carthage_decode_tiled.cu.
+
+V8 PV path does the same (dt_i8x4 into vf[8], then fmaf(p, vf[e], acc)). If you keep V8, either quantise probabilities (quality risk) and DP4A, or accept that V8 costs more instructions than fp16 V and drop it as a default.
+
+Register/occupancy waste:
+
+qgemv2_body multi‑row: wq[NC][16] + av[16] + a0..a3 per chunk → 128 regs at M=8. Process one weight word at a time (Q3).
+
+s_act is typed [STAGE?MM:1][8] even when chunks_per_group==1 (only 4 int4 needed) — wastes 4 int4 × KS × MM smem. Minor but free to fix.
+
+if (MM == 1 || FULL || m < M) inside the m loop is a runtime branch for the FULL=false build; hoist to a compile‑time template plus a min(M,MM) clamp.
+
+Minor:
+
+col < N ? qw[...] : 0u per weight load — branch per load; use min(col, N-1) (in‑bounds, masked result) to help the scheduler.
+
+if (col >= N) continue in the output loop is fine but prevents some vectorisation of the store; a predicated store is likely equivalent.
+
+Attention corr[g] = __expf(s.m[cur][g] - s.m[cur^1][g]) is computed per thread for all G; only tid<G needs it for lsum, but all threads need it for acc rescale — so it's needed; however __expf is an SFU op and the max often doesn't change, so a branch if (mn != oldmax) would skip most exps (divergence is warp‑uniform since mn is per‑head block‑uniform). Cheap ~1–2% at long context.
+
+s.wmax[g][t>>5] uses only 2 slots per head; the fmaxf(wmax[0], wmax[1]) is correct but you could reduce over the warp directly into one value with one fewer shared write.
+
+Not wrong, but worth stating: your refuted idea 1 (split GQA group over smaller blocks → KV re‑reads hit DRAM) is correct for DRAM, but the INT8‑K design in Q4 keeps the K tile in shared for both halves of G, so the 2‑block/SM occupancy win is available without the DRAM re‑read — that's the distinction that makes it not a repeat of the refutation.
+
+On your refuted Half2 (idea 4): the rejection is sound for Half2 because intermediate sums round. Do not let it pre‑empt INT8‑DP4A: int32 accumulation is exact, the error is only input quantisation, and the softmax is far more tolerant of that. They are different experiments.
+
+One‑line summary
+
+Your ceiling reasoning is right; the breakthrough is not a faster GEMV, it is making the verify pass cost what it should (1.3–1.5× on the speculative path, ×1.77 → ×2.2–2.4 on agents), then W3+rotation for bytes and pure‑DP4A INT8‑K + 2 blocks/SM + score/PV pipelining for long context. The K8/V8 paths as written are a net loss because they convert int8 back to float — that is the bug to fix before anything else in attention.
+
+_conversation_id: 06770528-5086-4e87-b4c6-e47def35ccc9_

@@ -1,0 +1,13 @@
+K3 passes 115, draft ranges 78, kernels 109214 (in graph 109214); per draft range: GPU span 51.40 ms, kernel busy 50.84 ms, gaps 0.56 ms, NVTX wall 51.48 ms
+ 42.128 ms/range   510.1 launches/range      82.6 us avg  gemv3_kernel
+  4.059 ms/range     2.6 launches/range    1559.6 us avg  qgemv2_kernel
+  2.333 ms/range    72.9 launches/range      32.0 us avg  draft_attention_gqa_part_kernel
+  0.625 ms/range   294.1 launches/range       2.1 us avg  quantize_warp_kernel
+  0.612 ms/range   148.3 launches/range       4.1 us avg  rms_norm_kernel
+  0.238 ms/range   145.7 launches/range       1.6 us avg  add_kernel
+  0.214 ms/range    72.9 launches/range       2.9 us avg  silu_mul_kernel
+  0.203 ms/range     2.6 launches/range      78.0 us avg  argmax_prob_kernel
+  0.201 ms/range    72.9 launches/range       2.8 us avg  rope_kv_ring_kernel
+  0.197 ms/range    72.9 launches/range       2.7 us avg  draft_merge_kernel
+  0.026 ms/range     2.6 launches/range       9.8 us avg  embed_host_kernel
+  0.008 ms/range     2.6 launches/range       3.2 us avg  draft_advance_kernel

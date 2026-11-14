@@ -1,0 +1,5 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P1] process-global cached probe result — the probe validates one CUDA device/context, but a later engine may use another device or a recreated context and incorrectly inherit `ok`, enabling an unverified wait protocol that can hang or corrupt execution -> cache the probed device/context identity and force the old path on any mismatch or context replacement; add a two-context/device test.
+
+2. [SEVERITY: P1] process-global mutex/cache across `fork()` — a child can inherit either a locked mutex and deadlock before initialization or an `ok` result belonging to the parent’s CUDA context, violating “once per process” -> record the owning PID and, before touching the mutex or CUDA, fail closed to the old path after a PID change; add a fork-while-probe-active subprocess test.

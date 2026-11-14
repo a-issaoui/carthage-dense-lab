@@ -1,0 +1,7 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P0] research/n5/results/g271/q67_arms.py:81 — a competing service can bind the released port after `free_port()` while the real child remains alive long enough to print its reuse line, causing `start()` to accept the competitor’s `/healthz` and attribute its responses to the requested arm -> test a delayed-binding child plus a competing loopback service and require readiness to prove the responding process owns the port.
+
+2. [SEVERITY: P1] research/n5/results/g271/q67_arms.py:58 — if the server exits nonzero after the initial `poll()` but before or during `terminate()`, the subsequent `wait()` return code is ignored and the failed arm is recorded as successful -> test a child exiting with status 1 between `poll()` and `wait()`, or validate the final return code after reaping.
+
+3. [SEVERITY: P1] research/n5/gpu_queue67.sh:19 — if the GPU pytest process ignores SIGTERM, `timeout 900` never escalates and queue 67 can hang indefinitely despite its advertised bound -> add `timeout -k 60 900`.

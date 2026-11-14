@@ -1,0 +1,29 @@
+SCOPE: reviewed the plan/requirement text only; did NOT see the codebase.
+
+1. [SEVERITY: P0] Exactness oracle based on the answer’s SHA-256 — hashing an unspecified “answer” can miss content-block structure, tool-call arguments/IDs, stop reason, emitted token bytes, streaming boundaries, and usage-visible differences, so it cannot verify the byte-identical requirement -> define the exact observable byte surface, capture it before parsing, and compare that plus generated token IDs against OFF at the first differing byte/token.
+
+2. [SEVERITY: P0] Reuse validity keyed by prompt-prefix tokens — token equality alone is unsafe if any supported state affecting KV or logits differs, including model/weights, adapter, tokenizer/template, position/attention configuration, or request processors -> add an explicit reuse-record identity and invalidation matrix covering every supported state dimension, with negative tests proving each mismatch forces zero reuse.
+
+3. [SEVERITY: P0] Foreground requests arriving during warm — “waits only for rows it needed anyway” does not define atomic ownership when the request branches, is unrelated, or races a partially committed warm; foreground code could observe mixed or stale KV state -> require generation-tagged staging with commit-on-complete, serialize ownership transitions, and add deterministic race tests where requests arrive before, during, and at warm completion.
+
+4. [SEVERITY: P0] Exactness established by S1 and unchanged existing tests — a few naturally generated answers cannot expose segmentation-dependent numerical divergence near an argmax tie or corruption at 64/256/512/context-limit boundaries -> add a full-prefill differential suite over boundary lengths, shorter and branched prefixes, near-limit contexts, and adversarial near-tie logits; any token or defined output-byte difference blocks the flip.
+
+5. [SEVERITY: P0] Reuse-record commit after callback stop — stop strings are only one termination path; EOS, max-tokens, cancellation, disconnect, timeout, decode error, and context overflow can leave partial answer/KV state that a warm later publishes -> specify commit/clear behavior for every terminal path and test that only a successfully finalized canonical sequence becomes reusable.
+
+6. [SEVERITY: P1] Deferring cancellable warm while allowing a 0 ms default — an unrelated or branched request pays for useless warm work, and sustained arrivals can create queueing and availability regressions absent from the same-history claim -> add disjoint, branched, and concurrent-arrival gates; W0 may become default only if foreground work can preempt warm or those gates show a bounded regression, otherwise retain 200 ms or keep warm off.
+
+7. [SEVERITY: P1] Two timing observations per arm with a deterministic order — two samples cannot distinguish the 0 ms/200 ms decision from GPU clocks, thermal drift, JIT, or measurement noise, and the rule has no tie or uncertainty handling -> predeclare warm-up treatment, enough repetitions for a stable median and tail bound, and choose the safer 200 ms arm whenever the measured difference overlaps the noise bound.
+
+8. [SEVERITY: P1] Dry-running numeric predictions before model-generated turns exist — later prompts, token counts, tool branches, and reusable rows depend on answers that have not yet been generated, so the claimed pre-GPU totals cannot be produced without hidden prior observations -> preregister the symbolic prediction and LCP calculation, derive numeric `k` only from the observed canonical token stream, and stop all timing interpretation at the first output divergence.
+
+9. [SEVERITY: P1] Per-engine delay selection while 3B inherits 1.5B and multi-slot has no warm — this neither measures the 3B default as required nor reconciles the advertised default with configurations where warm is effectively disabled -> run the same preregistered arm rule on every engine receiving the default, or keep unmeasured/unsupported engines unchanged and document the exact supported configuration matrix.
+
+10. [SEVERITY: P1] Single-client, same-conversation wall-time gate — fixed gaps hide warm GPU consumption, omit the final warm, and cannot detect reduced throughput, foreground starvation, or tail-latency harm under concurrent clients -> add GPU-busy time, completed-request throughput, peak/p95 foreground TTFT, final quiescence, and an unrelated-client workload to the warm gate.
+
+11. [SEVERITY: P1] Global reuse-record ownership is unstated — in a multi-user server, cross-principal reuse and exposed `cache_read` timing can violate isolation or reveal that another client used the same prefix -> bind records to the server’s security/conversation boundary, or explicitly restrict this default to single-tenant deployments and test that boundary.
+
+12. [SEVERITY: P1] Flipping all defaults in one commit after the queue — startup reporting provides no production protection against workload-specific stalls, cache-state faults, or capacity loss -> retain the existing kill switches, stage the default by engine/configuration, emit hit/miss/warm-wait/error telemetry, and predeclare automatic rollback thresholds before rollout.
+
+13. [SEVERITY: P2] Client TTFT joined to cumulative `/metrics` — without request-level correlation, warm activity or another request can be attributed to the wrong turn and silently satisfy the decision rule -> attach a unique request ID to per-request server timing/cache counters and validate the client/server pairing before accepting an arm.
+
+14. [SEVERITY: P2] “VRAM: no allocation” treated as sufficient capacity analysis — retaining or pinning existing KV rows can still delay reclamation, reduce usable slot capacity, or increase allocator pressure without allocating a new buffer -> measure resident/reclaimable KV, allocator headroom, and slot availability through warm completion instead of accepting the allocation claim analytically.

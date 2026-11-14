@@ -1,0 +1,51 @@
+{
+ "model": "/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin",
+ "reps": 3,
+ "base": "def",
+ "def": {
+  "ms": [
+   16.0561,
+   16.0827,
+   16.0819
+  ],
+  "median": 16.0819,
+  "env": {},
+  "selection": [
+   "carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)",
+   "carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)"
+  ],
+  "over_base": 1.0
+ },
+ "gb4": {
+  "ms": [
+   17.4851,
+   17.4895,
+   17.5076
+  ],
+  "median": 17.4895,
+  "env": {
+   "CARTHAGE_DT1F_GB_LONG": "4"
+  },
+  "selection": [
+   "carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)",
+   "carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)"
+  ],
+  "over_base": 1.0875
+ },
+ "gb2": {
+  "ms": [
+   24.4629,
+   24.4669,
+   24.4903
+  ],
+  "median": 24.4669,
+  "env": {
+   "CARTHAGE_DT1F_GB_LONG": "2"
+  },
+  "selection": [
+   "carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)",
+   "carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)"
+  ],
+  "over_base": 1.5214
+ }
+}

@@ -1,0 +1,21 @@
+.F                                                                       [100%]
+=================================== FAILURES ===================================
+________________ test_a_corrupt_cache_is_ignored_and_rewritten _________________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-7139/test_a_corrupt_cache_is_ignore0')
+
+    def test_a_corrupt_cache_is_ignored_and_rewritten(tmp_path):
+        assert run(tmp_path).returncode == 0
+        f = next((tmp_path / "carthage").glob("gemv-*.json"))
+        f.write_text("{not json")
+        r = run(tmp_path)
+        assert r.returncode == 0 and "ignored" in r.stderr and "(timed)" in r.stderr
+>       assert f.read_text().startswith('{"version": 1')
+E       assert False
+E        +  where False = <built-in method startswith of str object at 0x557d4fdf8f10>('{"version": 1')
+E        +    where <built-in method startswith of str object at 0x557d4fdf8f10> = '{"version": 2, "entries": [{"bits": 4, "n": 128, "k": 896, "group": 64, "band": 0, "cand": 0, "name": "rule", "us": 3...: 762.8160}, {"bits": 8, "n": 151936, "k": 896, "group": 64, "band": 8, "cand": 0, "name": "rule", "us": 865.9947}]}\n'.startswith
+E        +      where '{"version": 2, "entries": [{"bits": 4, "n": 128, "k": 896, "group": 64, "band": 0, "cand": 0, "name": "rule", "us": 3...: 762.8160}, {"bits": 8, "n": 151936, "k": 896, "group": 64, "band": 8, "cand": 0, "name": "rule", "us": 865.9947}]}\n' = read_text()
+E        +        where read_text = PosixPath('/tmp/pytest-of-anarchy/pytest-7139/test_a_corrupt_cache_is_ignore0/carthage/gemv-770aac93bf4d5d5783bc7f0937c8971a-13030-c927ea028f8024a6.json').read_text
+
+tests/test_gemv_tune.py:42: AssertionError
+1 failed, 1 passed in 9.33s
