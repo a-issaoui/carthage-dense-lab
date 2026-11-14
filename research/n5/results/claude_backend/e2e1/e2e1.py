@@ -650,8 +650,12 @@ EDITS = ("In Edit, old_string is the shortest unique snippet around the change, 
          "independent tool calls together in one message.")
 CHECK = ("Before the final answer, run code that checks every requirement stated in the task and the docstrings, "
          "and fix what fails.")
+# G378 g (queue n32l): OPEN's unittest sentence sent the model writing test suites (+63 turns), CHECK was unbounded.
+# 'free' is the permission bypass alone, 'verify' one bounded check.
+VERIFY = ("After the last edit, run exactly one python3 command that asserts each requirement and example stated in the "
+          "task and the docstrings; after a rename, grep for the old name. If it passes, answer. Do not write test files.")
 VARIANTS = {"run": ["Bash(python3:*)", "Bash(python:*)"], "terse": TERSE, "short": None,
-            "open": OPEN, "edits": EDITS, "check": CHECK}
+            "open": OPEN, "edits": EDITS, "check": CHECK, "free": None, "verify": VERIFY}
 
 
 def parse_variant(text: str) -> tuple[str, ...]:
@@ -667,7 +671,7 @@ def claude_cmd(claude: str, prompt: str, strace_log: Path, variant: tuple[str, .
     text = " ".join(v for v in (VARIANTS[n] for n in variant) if isinstance(v, str))
     return ["strace", "-f", "-qq", "-e", "trace=connect", "-e", "signal=none", "-o", str(strace_log), claude, "-p",
             prompt, "--bare", "--tools", "Bash,Read,Edit", "--output-format", "json",
-            *(["--permission-mode", "bypassPermissions"] if "open" in variant else allowed),
+            *(["--permission-mode", "bypassPermissions"] if {"open", "free"} & set(variant) else allowed),
             "--system-prompt-snapshot", "on", "--no-session-persistence",
             *(["--append-system-prompt", text] if text else [])]
 
