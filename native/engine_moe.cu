@@ -11,7 +11,7 @@
 
 namespace carthage {
 // TEST ONLY (N5 G420 / G421): CARTHAGE_TEST_FAULT=SITE:N throws once, at the Nth time SITE is reached in this
-// process (sites: hg1_init, hg1_before_wait, hg1_after_wait); unset: one cached pointer comparison per call
+// process (sites: hg1_init, hg1_before_wait, hg1_after_wait, hg1_cpu); unset: one cached pointer comparison per call
 static void test_fault(const char* site) {
     static const char* spec = std::getenv("CARTHAGE_TEST_FAULT");
     static long hits = 0;
@@ -86,7 +86,9 @@ void Engine::moe_block(const LayerW& L, const __half* h, int S) {
                 ~Undo() {
                     if (!armed) return;
                     e.ne1_pending_ = false;
-                    if (waiting) *(volatile unsigned*)e.hg1_flag_ = e.hg1_seq_;
+                    if (!waiting) return;
+                    std::atomic_thread_fence(std::memory_order_release);  // as hg1_flush's release
+                    *(volatile unsigned*)e.hg1_flag_ = e.hg1_seq_;
                 }
             } undo{*this};
             // NE1: this layer's resident routed experts on the GPU (device routing), y back to the host before the wait
@@ -285,8 +287,7 @@ void Engine::hg1_flush() {
         fwrite(host_ridx_, 4, (size_t)hg1_M_ * cfg_.experts_per_tok, route_dump);
     }
     try {
-        static const bool inject = std::getenv("CARTHAGE_TEST_HG1_THROW") != nullptr;  // F1 test hook (read once)
-        if (inject) throw std::runtime_error("HG1 test: injected CPU-expert failure");
+        test_fault("hg1_cpu");  // F1's hook, now one of CARTHAGE_TEST_FAULT's sites (N5 G420: one mechanism)
         cpu_experts(*hg1_L_, hg1_M_);
     } catch (...) {  // F1 (cloud review): never leave the GPU spinning in wait_flag - release it, then fail
         std::atomic_thread_fence(std::memory_order_release);
