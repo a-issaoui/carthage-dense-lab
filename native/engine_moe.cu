@@ -762,14 +762,15 @@ void Engine::kv_resize(int cap, int live) {
                 evicted = true;
             }
             ne1_floor_ = nf;
-            if (evicted) CK(cudaMemcpy(ne1_tab_, ne1_tab_h_.data(), ne1_tab_h_.size() * 4, cudaMemcpyHostToDevice));
+            if (evicted)  // on st_ like the moves: a pageable copy returns once staged, not once it has landed
+                CK(cudaMemcpyAsync(ne1_tab_, ne1_tab_h_.data(), ne1_tab_h_.size() * 4, cudaMemcpyHostToDevice, st_));
             for (size_t it = items - 1; it >= 1; --it) {
                 const size_t shift = it * (size_t)(cap - old) * hb;
                 uint8_t* s = kv_slab_ + it * (size_t)old * hb;
                 for (size_t o = n; o > 0;) {
                     const size_t c = std::min(o, shift);
                     o -= c;
-                    CK(cudaMemcpy(s + shift + o, s + o, c, cudaMemcpyDeviceToDevice));
+                    CK(cudaMemcpyAsync(s + shift + o, s + o, c, cudaMemcpyDeviceToDevice, st_));
                 }
             }
             ++kv_grows_;
@@ -779,13 +780,16 @@ void Engine::kv_resize(int cap, int live) {
                 uint8_t* s = kv_slab_ + it * (size_t)old * hb;
                 for (size_t o = 0; o < n;) {
                     const size_t c = std::min(n - o, shift);
-                    CK(cudaMemcpy(s - shift + o, s + o, c, cudaMemcpyDeviceToDevice));
+                    CK(cudaMemcpyAsync(s - shift + o, s + o, c, cudaMemcpyDeviceToDevice, st_));
                     o += c;
                 }
             }
             ne1_floor_ = std::min(ne1_floor_for(cap), P);  // the freed blocks are empty: the policy takes them first
             ++kv_shrinks_;
         }
+        // G397: the moves are queued on the compute stream. A device-to-device cudaMemcpy returns before the copy
+        // is done and the default stream does not order it against st_, so the next pass read rows not yet moved
+        CK(cudaStreamSynchronize(st_));
     } catch (...) {
         kv_dead_ = true;
         throw;

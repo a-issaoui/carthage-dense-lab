@@ -874,6 +874,7 @@ def main() -> None:
             server.kill()
     stderr = slog.read_text()
     startup = next((ln.split("startup ", 1)[1] for ln in stderr.splitlines() if "carthage-server: startup " in ln), None)
+    shutdown = next((ln.split("shutdown ", 1)[1] for ln in stderr.splitlines() if "carthage-server: shutdown " in ln), None)
     model = {"30b": CBIN_30B, "7b": CBIN, "llama30b": GGUF_30B}.get(a.engine)
     first = next((json.loads(ln) for ln in (work / "raw_turns.jsonl").read_text().splitlines()), {}) \
         if (work / "raw_turns.jsonl").exists() else {}
@@ -890,6 +891,7 @@ def main() -> None:
         "pinned_date": PINNED_DATE, "server_cmd": cmd, "server_sha256": subprocess.run(["sha256sum", cmd[3] if cmd[0] == "setpriv" else cmd[0]], capture_output=True,
                                                            text=True).stdout.split()[0],
         "server_startup": json.loads(startup) if startup else None, "server_load_s": round(load_s, 1),
+        "server_shutdown": json.loads(shutdown) if shutdown else None,  # G398: the KV's growths over the row
         "server_rejection_lines": [ln for ln in stderr.splitlines() if "tool call rejected" in ln],
         "server_stderr_tail": stderr.splitlines()[-40:],
         "claude_flags": claude_cmd("claude", "<prompt>", Path("<strace.log>"), variant)[9:],

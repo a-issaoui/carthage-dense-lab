@@ -849,6 +849,12 @@ def test_native_server_spec_policy_keeps_greedy_answers(tmp_path):
             if p.poll() is None:
                 p.terminate()
             out = p.communicate(timeout=60)[0]
+        # N5 G398: a stopped server reports the KV's layout and its growths (none in the fixed layout)
+        down = [ln for ln in out.splitlines() if ln.startswith("carthage-server: shutdown {")]
+        assert len(down) == 1 if serve else len(down) <= 1, out[-2000:]  # a refused server never serves
+        if down:
+            kv = json.loads(down[0].split("shutdown ", 1)[1])
+            assert (kv["kv_mode"], kv["kv_cap"], kv["kv_growths"], kv["kv_shrinks"]) == ("fixed", 2048, 0, 0), kv
         return answers, startup(out), p.returncode
 
     plain, su, _ = run([])

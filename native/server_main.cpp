@@ -237,6 +237,7 @@ struct Backend {
                                     const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb,
                                     const std::vector<int32_t>& pred) = 0;
     virtual void warm(const std::vector<int32_t>&) {}  // X5 H03: make ids the cached prompt (no-op without reuse)
+    virtual bool kv_state(long long*) { return false; }  // N5 G398: cdense_kv_state's six values (dense engines)
     bool plain_only = false;  // X5 Track L: the engine serves greedy / temperature / top_p only (others refused, 400)
     long reused = 0;  // prompt rows reused by the last run (EC1 v1)
     int reuse_align = 0;  // the reuse boundary is a multiple of this many rows of the LCP (0: another rule, or off)
@@ -250,6 +251,7 @@ struct Backend {
 
 struct Native : Backend {
     void* e = nullptr;
+    bool kv_state(long long* out) override { return cdense_kv_state(e, out) == 0; }
     std::pair<int, int> run(const std::vector<int32_t>& ids, int max_new, const std::vector<int32_t>& stops,
                             const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb,
                             const std::vector<int32_t>& pred) override {
@@ -2426,6 +2428,11 @@ int main(int argc, char** argv) {
     close(ls);
     srv->q_cv.notify_all();
     engine.join();
+    // N5 G398: the engine is never released here, so its own closing lines are not printed: the elastic KV's work
+    if (long long kv[6]; srv->eng && srv->eng->kv_state(kv))
+        std::fprintf(stderr, "carthage-server: shutdown {\"kv_mode\": \"%s\", \"kv_cap\": %lld, \"expert_cache_blocks\": %lld, "
+                     "\"kv_growths\": %lld, \"kv_shrinks\": %lld, \"kv_evicted_blocks\": %lld}\n",
+                     kv[0] ? "elastic" : "fixed", kv[1], kv[2], kv[3], kv[4], kv[5]);
     for (int i = 0; i < 350 && srv->connections > 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     std::fflush(nullptr);
     std::_Exit(0);
