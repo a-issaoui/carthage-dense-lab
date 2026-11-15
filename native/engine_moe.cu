@@ -10,6 +10,20 @@
 #include <atomic>
 
 namespace carthage {
+// TEST ONLY (N5 G420 / G421): CARTHAGE_TEST_FAULT=SITE:N throws once, at the Nth time SITE is reached in this
+// process (sites: hg1_init, hg1_before_wait, hg1_after_wait); unset: one cached pointer comparison per call
+static void test_fault(const char* site) {
+    static const char* spec = std::getenv("CARTHAGE_TEST_FAULT");
+    static long hits = 0;
+    if (!spec) return;
+    const char* colon = std::strchr(spec, ':');
+    const size_t n = colon ? (size_t)(colon - spec) : std::strlen(spec);
+    if (std::strncmp(spec, site, n) != 0 || site[n] != 0) return;
+    if (++hits == (colon ? std::atol(colon + 1) : 1)) throw std::runtime_error(std::string("test fault: ") + site);
+}
+}  // namespace carthage
+
+namespace carthage {
 
 // Routed experts (+ the gated shared expert) of h [S, H] into y_, in <= 16-row sub-chunks; mirrors runtime/moe.py:
 // GPU layers run the grouped kernels on the resident slots (_run_grouped), CPU layers the shared CPU expert routine
@@ -51,14 +65,30 @@ void Engine::moe_block(const LayerW& L, const __half* h, int S) {
         // (CARTHAGE_ROWS_HG1=0: one row only, as before)
         static const int hg1_rows = [] { const char* e = std::getenv("CARTHAGE_ROWS_HG1"); return e && !strcmp(e, "0") ? 1 : MOE_ROWS; }();
         if (hg1 && S <= hg1_rows && !on_gpu) {
-            if (!hg1_flag_) {  // first use (lazy: with CARTHAGE_HG1=0 nothing is allocated - the gate's check A)
-                CK(cudaHostAlloc((void**)&hg1_flag_, 64, cudaHostAllocMapped));  // flag + error word
-                hg1_flag_[0] = hg1_flag_[1] = 0;
+            if (!hg1_ev_) {  // first use (lazy: with CARTHAGE_HG1=0 nothing is allocated - the gate's check A); the
+                             // event is made last, so a failed step is retried on the next use (N5 G421)
+                if (!hg1_flag_) {
+                    CK(cudaHostAlloc((void**)&hg1_flag_, 64, cudaHostAllocMapped));  // flag + error word
+                    hg1_flag_[0] = hg1_flag_[1] = 0;
+                }
+                test_fault("hg1_init");
                 CK(cudaHostGetDevicePointer((void**)&hg1_flag_dev_, hg1_flag_, 0));
                 CK(cudaEventCreateWithFlags(&hg1_ev_, cudaEventDisableTiming));
             }
             hg1_flush();  // the previous layer: its GPU tail is queued before this layer's D2H copies (buffer order)
             CK(cudaEventRecord(hg1_ev_, st_));
+            // N5 G420: a throw before the job is registered (hg1_L_) clears ne1_pending_ (else the next direct
+            // cpu_experts would combine this failed layer's stale rows) and, once the wait kernel is queued, releases
+            // it (else nothing writes the flag and the next stream sync never returns)
+            struct Undo {
+                Engine& e;
+                bool armed = true, waiting = false;
+                ~Undo() {
+                    if (!armed) return;
+                    e.ne1_pending_ = false;
+                    if (waiting) *(volatile unsigned*)e.hg1_flag_ = e.hg1_seq_;
+                }
+            } undo{*this};
             // NE1: this layer's resident routed experts on the GPU (device routing), y back to the host before the wait
             const int li = layer_index(L);
             ne1_pending_ = ne1_ && ne1_layer_n_[li] > 0;
@@ -74,12 +104,16 @@ void Engine::moe_block(const LayerW& L, const __half* h, int S) {
                 CK(cudaEventRecord(ne1_ev_, st_));
             }
             if (L.sh_gate.n) shared_expert_compute(L, hs, M);
+            test_fault("hg1_before_wait");
             launch_wait_flag(hg1_flag_dev_, ++hg1_seq_, hg1_flag_dev_ + 1, st_);
+            undo.waiting = true;
+            test_fault("hg1_after_wait");
             CK(cudaMemcpyAsync(moe_out_, host_out, (size_t)M * H * 4, cudaMemcpyHostToDevice, st_));
             launch_f32_to_f16(moe_out_, ys, (size_t)M * H, st_);
             if (L.sh_gate.n) shared_expert_add(L, ys, M);
             hg1_L_ = &L;
             hg1_M_ = M;
+            undo.armed = false;
             continue;
         }
         hg1_flush();
