@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <map>
 #include <memory>
@@ -1511,9 +1512,21 @@ class Template {
                 if (k >= fmt.size() || std::string("aAbBdHIjmMpSUwWyY%").find(fmt[k]) == std::string::npos)
                     throw TemplateError("chat template: strftime_now directive %" + fmt.substr(k, 1) + " is not supported");
             }
-            const std::time_t t = std::time(nullptr);
             std::tm tm{};
-            localtime_r(&t, &tm);
+            if (const char* pin = std::getenv("CARTHAGE_TEMPLATE_DATE")) {  // N5 G419: a fixed date (YYYY-MM-DD, 00:00)
+                int y = 0, mo = 0, d = 0, used = 0;
+                if (std::sscanf(pin, "%4d-%2d-%2d%n", &y, &mo, &d, &used) != 3 || pin[used] || mo < 1 || mo > 12 || d < 1 ||
+                    d > 31)
+                    throw TemplateError("CARTHAGE_TEMPLATE_DATE must be YYYY-MM-DD");
+                tm.tm_year = y - 1900; tm.tm_mon = mo - 1; tm.tm_mday = d; tm.tm_isdst = -1;
+                std::time_t t = timegm(&tm);  // normalises and fills the weekday and day of the year
+                gmtime_r(&t, &tm);
+                if (tm.tm_year != y - 1900 || tm.tm_mon != mo - 1 || tm.tm_mday != d)  // 2026-02-31 is no date (Codex)
+                    throw TemplateError("CARTHAGE_TEMPLATE_DATE must be YYYY-MM-DD");
+            } else {
+                const std::time_t t = std::time(nullptr);
+                localtime_r(&t, &tm);
+            }
             std::string out;
             for (const char* q = fmt.c_str(); *q;) {  // one directive or literal run at a time: no buffer limit
                 std::string part;

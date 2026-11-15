@@ -634,7 +634,8 @@ def serve_30b(keyfile: Path, port: int, window: int) -> tuple[list[str], dict[st
     # whole 512-row chunks are reused: exact by construction (no MoE row class yet, G355 c)
     cmd = [str(SERVER), "--model-dir", str(TOKDIR_30B), "--api-key-file", str(keyfile), "--port", str(port),
            "--model-id", "qwen3-coder-30b-a3b", "--model-alias", ALIAS, "--rate-per-minute", "0", "--max-tokens-cap",
-           str(MAX_TOKENS_CAP), "--cbin", str(CBIN_30B), "--max-len", str(window), "--reuse", "512", "--warm"]
+           str(MAX_TOKENS_CAP), "--cbin", str(CBIN_30B), "--max-len", str(window), "--reuse", "512", "--warm",
+           "--messages-greedy"]  # G417: a client that asks for sampling still gets the same tokens on a rerun
     # G359 / G360: the default placement is the session-adaptive expert cache, sized by the server under the cap
     env = {"VRAM_KILL_MB": "3600"}
     if window > 8192:

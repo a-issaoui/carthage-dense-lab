@@ -1305,6 +1305,17 @@ def test_g410_a_cancel_during_prefill_frees_the_engine_and_keeps_the_pieces_done
     assert t2 - t1 < rest + 1.5 + 1.0 + 3.0, (t1 - t0, t2 - t1, rest)
 
 
+def test_g417_messages_greedy_pins_sampling_and_counts_it(serve):
+    """N5 G417: under --messages-greedy a request asking for sampling decodes greedily (same tokens on a rerun) and
+    carthage_sampling_pinned_total counts it; a greedy request is not counted."""
+    url = serve(HELLO, 16384, "--messages-greedy")
+    before = metric(url, "carthage_sampling_pinned_total")
+    assert post(url, dict(body("bare"), stream=False)).status_code == 200
+    assert metric(url, "carthage_sampling_pinned_total") == before
+    r = post(url, dict(body("bare"), stream=False, temperature=0.7, top_k=5))
+    assert r.status_code == 200 and metric(url, "carthage_sampling_pinned_total") == before + 1, r.text
+
+
 def test_t4_count_tokens(serve):
     """Design 3.1: /v1/messages/count_tokens from the same render + encode, no engine."""
     url = serve(HELLO, 16384)

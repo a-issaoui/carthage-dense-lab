@@ -52,7 +52,9 @@ def test_client_is_the_measured_one(tmp_path, monkeypatch):
     cmd, env = cc.client(e2e1, tmp_path, 8765, 24576, ["-p", "hi"])
     assert cmd == ["claude", "--bare", "--tools", "Bash,Read,Edit", "--append-system-prompt", e2e1.TERSE, "-p", "hi"]
     row = e2e1.claude_env(tmp_path / "home", 8765, 24576)
-    assert {k: v for k, v in env.items() if k not in ("ANTHROPIC_AUTH_TOKEN", "SHELL", "ZDOTDIR")} == {
+    side = ("CLAUDE_CODE_ENABLE_AWAY_SUMMARY", "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION", "CLAUDE_CODE_DISABLE_TERMINAL_TITLE")
+    assert (env[side[0]], env[side[1]], env[side[2]]) == ("0", "false", "1")  # G412: interactive side generations off
+    assert {k: v for k, v in env.items() if k not in ("ANTHROPIC_AUTH_TOKEN", "SHELL", "ZDOTDIR", *side)} == {
         k: v for k, v in row.items() if k in env and k != "ANTHROPIC_AUTH_TOKEN"}
     assert env["ANTHROPIC_AUTH_TOKEN"] == cc.key_file(tmp_path).read_text().strip()
     assert env["SHELL"] == "/bin/zsh" and (Path(env["ZDOTDIR"]) / ".zshenv").read_text() == e2e1.ZSHENV

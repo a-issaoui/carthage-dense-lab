@@ -40,6 +40,7 @@
 //   --fake-engine TEXT [--fake-delay-ms N] [--fake-prefill-ms N] [--fake-vocab V]: no GPU; the engine streams TEXT's tokens
 //   then EOS (--fake-prefill-ms: per 512-row prompt piece after the reused rows, stoppable by a cancel, N5 G410)
 //   --ping-s N (default 10, 1..290): /v1/messages streams write a ping after N s without an event (N5 G409)
+//   --messages-greedy: /v1/messages decodes greedily whatever temperature / top_p / top_k it asks (counted; N5 G417)
 //   (tests/test_serve.py's FakeEngine), for the differential tests; with --reuse it accounts reuse as the dense engine
 //   does (the LCP with the cached prompt, aligned down; the answer's ids only after a warm: N5 G339).
 //   POST /v1/messages (the Anthropic Messages API, so Claude Code can use this server: research/n5/results/
@@ -395,6 +396,7 @@ struct Config {
     int port = 8000, max_len = 4096, max_queue = 8, rate_per_minute = 120, max_tokens_cap = 4096, max_n = 8;
     int rate_clients = 10000, retry_after_s = 2;
     bool warm = true;  // X5 H03 idle-time re-prefill (on by default since N5 G271: queue 67 / 67b)
+    bool messages_greedy = false;  // N5 G417: /v1/messages decodes greedily whatever sampling a request asks
     int ping_s = 10;  // N5 G409: the interval cc_trace t5b measured accepted (Claude Code drops a stream after 300 s)
     int warm_delay_ms = 200;  // idle time before a warm starts (a request arriving first skips it)
     size_t max_body = 1 << 20, stream_buffer = 1 << 20, max_messages = 256;
@@ -418,6 +420,7 @@ struct Metrics {
     long admitted = 0;
     long warm_run = -1, warm_skipped = 0;  // idle warms (-1: no warm, not reported); skipped: N5 G365
     std::map<std::string, long> rejected;  // /v1/messages tool calls sent back as text, by reason (anthropic_map.h)
+    long sampling_pinned = 0;  // N5 G417: /v1/messages requests that asked for sampling under --messages-greedy
     std::map<std::string, long> ignored;  // N5 G411: /v1/messages body keys accepted with no effect, by path (bounded)
     long long lookup[240] = {};  // N5 G374: lookup verify passes, [(drafted - 1) * 16 + accepted], as of the last run
     void request(const std::string& path, int status) {
@@ -457,6 +460,9 @@ struct Metrics {
         o << "# HELP carthage_tool_call_rejected_total /v1/messages tool calls rejected and sent back as text\n"
           << "# TYPE carthage_tool_call_rejected_total counter\n";
         for (const auto& [k, v] : rejected) o << "carthage_tool_call_rejected_total{reason=\"" << k << "\"} " << v << ".0\n";
+        o << "# HELP carthage_sampling_pinned_total /v1/messages requests that asked for sampling, decoded greedily "
+             "(--messages-greedy, N5 G417)\n# TYPE carthage_sampling_pinned_total counter\ncarthage_sampling_pinned_total "
+          << sampling_pinned << ".0\n";
         o << "# HELP carthage_request_field_ignored_total /v1/messages body keys this server does not know, accepted "
              "with no effect (N5 G411)\n# TYPE carthage_request_field_ignored_total counter\n";
         for (const auto& [k, v] : ignored) o << "carthage_request_field_ignored_total{field=\"" << k << "\"} " << v << ".0\n";
@@ -1680,7 +1686,13 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
         }
     }
     if (!count) {
-        generation(srv, fd, messages_request(m), &m);
+        Request r = messages_request(m);
+        if (srv.cfg.messages_greedy && (r.temperature > 0 || r.top_k > 0 || r.top_p < 1)) {  // same tokens on a rerun
+            r.temperature = 0; r.top_p = 1; r.top_k = 0;
+            std::lock_guard<std::mutex> g(srv.metrics.mu);
+            ++srv.metrics.sampling_pinned;
+        }
+        generation(srv, fd, r, &m);
         return;
     }
     check_model(srv, m.model);
@@ -2083,6 +2095,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-warm") cfg.warm = false;
         else if (a == "--warm-delay-ms") cfg.warm_delay_ms = (int)num(i, 0, 60000);
         else if (a == "--ping-s") cfg.ping_s = (int)num(i, 1, 290);
+        else if (a == "--messages-greedy") cfg.messages_greedy = true;
         else if (a == "--lookup") lookup_k = (int)num(i, -16, 16);
         else if (a == "--lookup-ngram") lookup_ngram = (int)num(i, 0, 8);
         else if (a == "--spec-policy") spec_policy = str(i);
@@ -2294,6 +2307,10 @@ int main(int argc, char** argv) {
         std::string src(ctok_chat_source(srv->tok.h, nullptr, 0) + 1, '\0');
         src.resize(ctok_chat_source(srv->tok.h, src.data(), (int)src.size()));
         srv->tok.family = am::family(src);
+        if (src.find("strftime_now") != std::string::npos)  // N5 G419: the prompt then holds the date
+            std::fprintf(stderr, "carthage-server: the chat template writes the date (strftime_now): %s\n",
+                         std::getenv("CARTHAGE_TEMPLATE_DATE") ? "pinned by CARTHAGE_TEMPLATE_DATE"
+                                                              : "the local date: a prompt changes at midnight");
     }
     // X5 VRAM admission, before load: the cap (--vram-cap-mib > VRAM_KILL_MB > this GPU's hardware profile > refuse
     // to start; 0 = explicitly unenforced), the plan's GPU and cap, and the device memory in use now (the CUDA context
