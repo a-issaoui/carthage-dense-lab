@@ -73,6 +73,8 @@ struct Mapped {
     std::vector<std::string> stops;
     tmpl::List messages, tools;  // the template context's messages and function tools
     std::vector<Tool> callable;
+    long long top_k = 0;  // 0: absent or off
+    std::vector<std::string> ignored;  // N5 G411: the body's unknown keys, as paths (no effect; counted by the server)
 
     std::string messages_json() const {  // the messages array's members (the server's chat context form)
         std::string o;
@@ -94,6 +96,18 @@ inline void only_keys(const cj::Value& o, std::initializer_list<const char*> key
     for (const auto& k : o.keys)
         if (std::find_if(keys.begin(), keys.end(), [&](const char* x) { return k == x; }) == keys.end())
             refuse(at + k + ": Extra inputs are not permitted");
+}
+
+// N5 G411: an open list (the gateway protocol: clients add body fields and broke strict gateways twice): a key not in
+// keys is recorded in *ignored (at + key) and has no effect; a key in refused changes the meaning and is refused
+inline void open_keys(const cj::Value& o, std::initializer_list<const char*> keys, const std::string& at,
+                      std::vector<std::string>* ignored, std::initializer_list<const char*> refused = {}) {
+    for (const auto& k : o.keys) {
+        if (std::find_if(keys.begin(), keys.end(), [&](const char* x) { return k == x; }) != keys.end()) continue;
+        if (std::find_if(refused.begin(), refused.end(), [&](const char* x) { return k == x; }) != refused.end())
+            refuse(at + k + ": not served here (it changes what the request means)");
+        if (ignored) ignored->push_back(at + k);
+    }
 }
 
 inline std::string str_field(const cj::Value& o, const char* k, const std::string& at) {
@@ -153,14 +167,14 @@ inline Value msg(const std::string& role, const std::string& content) {
 }
 
 // Anthropic tools -> the rendered function tools and the callable list; defer_loading tools are neither
-inline std::vector<Tool> map_tools(const cj::Value& ts, tmpl::List* rendered) {
+inline std::vector<Tool> map_tools(const cj::Value& ts, tmpl::List* rendered, std::vector<std::string>* ignored = nullptr) {
     if (ts.kind != cj::Value::Arr) refuse("tools: Input should be a valid list");
     std::vector<Tool> out;
     for (size_t i = 0; i < ts.arr.size(); ++i) {
         const cj::Value& t = ts.arr[i];
         const std::string at = "tools." + std::to_string(i) + ".";
         if (t.kind != cj::Value::Obj) refuse(at.substr(0, at.size() - 1) + ": Input should be a valid dictionary");
-        only_keys(t, {"name", "description", "input_schema", "defer_loading", "cache_control", "type"}, at);
+        open_keys(t, {"name", "description", "input_schema", "defer_loading", "cache_control", "type"}, at, ignored);
         if (t.has("type") && (t["type"].kind != cj::Value::Str || t["type"].str != "custom"))
             refuse(at + "type: only custom (client) tools are served");
         const std::string name = str_field(t, "name", at);
@@ -221,9 +235,10 @@ inline Value assistant_message(const cj::Value& c, const std::string& cat) {
 inline Mapped map_request(const cj::Value& b, const std::string& family, bool count) {
     if (b.kind != cj::Value::Obj) refuse("the request body must be a JSON object");
     // used, then the Claude Code fields accepted and ignored by name (no effect on a non-thinking model)
-    only_keys(b, {"model", "messages", "max_tokens", "system", "tools", "tool_choice", "stream", "stop_sequences",
-                  "temperature", "top_p", "metadata", "thinking", "context_management", "output_config"}, "");
     Mapped m;
+    open_keys(b, {"model", "messages", "max_tokens", "system", "tools", "tool_choice", "stream", "stop_sequences",
+                  "temperature", "top_p", "top_k", "metadata", "thinking", "context_management", "output_config"}, "",
+              &m.ignored, {"mcp_servers", "container"});
     m.model = str_field(b, "model", "");
     if (b.has("max_tokens")) {
         const cj::Value& v = b["max_tokens"];
@@ -236,6 +251,12 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
     if (b.has("stream")) {
         if (b["stream"].kind != cj::Value::Bool) refuse("stream: Input should be a valid boolean");
         m.stream = b["stream"].b;
+    }
+    if (b.has("top_k")) {
+        const cj::Value& v = b["top_k"];
+        if (v.kind != cj::Value::Num || !v.is_int || !v.int_exact || v.ival < 0)
+            refuse("top_k: Input should be an integer greater than or equal to 0");
+        m.top_k = v.ival;
     }
     for (const char* k : {"temperature", "top_p"}) {
         if (!b.has(k)) continue;
@@ -278,7 +299,7 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
         const cj::Value& x = ms.arr[i];
         const std::string at = "messages." + std::to_string(i) + ".";
         if (x.kind != cj::Value::Obj) refuse(at.substr(0, at.size() - 1) + ": Input should be a valid dictionary");
-        only_keys(x, {"role", "content", "output_config"}, at);  // output_config: Claude Code's, ignored by name
+        open_keys(x, {"role", "content", "output_config"}, at, &m.ignored);  // output_config: Claude Code's
         const std::string role = str_field(x, "role", at);
         if (role != "user" && role != "assistant" && role != "system") refuse(at + "role: must be user, assistant or system");
         if (!x.has("content")) refuse(at + "content: Field required");
@@ -326,7 +347,7 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
         }
         if (in_run) m.messages.push_back(msg("user", run));
     }
-    if (b.has("tools")) m.callable = map_tools(b["tools"], &m.tools);
+    if (b.has("tools")) m.callable = map_tools(b["tools"], &m.tools, &m.ignored);
     if (!m.tools.empty() && family != "hermes" && family != "xml")
         refuse("tools: this model's chat template has no tool-call format this server parses (family " + family + ")");
     return m;
