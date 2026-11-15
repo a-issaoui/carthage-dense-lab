@@ -1277,9 +1277,19 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
         const int V = srv.eng->vocab;
         for (int32_t t : ids) if (t < 0 || t >= V) throw bad("the prompt has token ids outside the model's " + std::to_string(V) + "-token vocabulary", "prompt");
         const long long room = srv.eng->max_len - (long long)ids.size();
+        const long long want = r.max_completion_tokens > 0 ? r.max_completion_tokens : r.max_tokens;
+        if (room < 1 && am) {
+            // N5 G407: the wording Claude Code's reactive compaction reads (any other: the same request three times,
+            // then the session ends). The client sizes its summary request to the stated maximum, so that is the
+            // largest prompt that leaves the reply its whole max_tokens; a window too small to reserve one and keep
+            // half for the prompt states the last prompt that is served.
+            const long long W = srv.eng->max_len;
+            const long long R = std::min<long long>(want > 0 ? want : srv.cfg.max_tokens_cap, srv.cfg.max_tokens_cap);
+            throw bad("prompt is too long: " + std::to_string(ids.size()) + " tokens > " + std::to_string(W >= 2 * R ? W - R : W - 1) +
+                      " maximum", "messages", "context_length_exceeded");
+        }
         if (room < 1)
             throw bad("the prompt is " + std::to_string(ids.size()) + " tokens; the context limit is " + std::to_string(srv.eng->max_len), "messages", "context_length_exceeded");
-        const long long want = r.max_completion_tokens > 0 ? r.max_completion_tokens : r.max_tokens;
         if (want > 0 && want > room && !r.clamp_max_tokens)
             throw bad("max_tokens " + std::to_string(want) + " + the " + std::to_string(ids.size()) + "-token prompt exceed the " +
                       std::to_string(srv.eng->max_len) + "-token context", "max_tokens", "context_length_exceeded");

@@ -278,7 +278,11 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
         if (role == "assistant" && i + 1 == ms.arr.size())
             refuse(at + "role: a final assistant message (prefill) is not served");
         if (role == "system" || c.kind == cj::Value::Str) {  // a system message in place (the template renders it)
-            m.messages.push_back(msg(role, text_of(c, "", cat)));
+            std::string t = text_of(c, "", cat);
+            // N5 G446: Claude Code sends an empty system message after the first user turn under a claude- model name
+            // only (cc_trace claudealias); it says nothing, so the prompt does not depend on the name
+            if (role == "system" && t.empty()) continue;
+            m.messages.push_back(msg(role, std::move(t)));
             continue;
         }
         if (c.kind != cj::Value::Arr) refuse(at + "content: Input should be a valid string or list");

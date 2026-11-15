@@ -51,7 +51,8 @@ TOKDIR = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"  # the Qwen2.5 tokenizer and c
 CBIN = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"
 ROPE10240 = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.rope10240.bin"
 KEY = "e2e1-dummy-loopback-key"  # not a secret: the loopback server's own dummy key
-ALIAS = "claude-opus-5-5"  # Claude Code 2.1.322's default model name (design section 1)
+ALIAS = "carthage"  # the model name every row serves and the client sends; not claude-: with a claude- name the client
+# ignores CLAUDE_CODE_MAX_CONTEXT_TOKENS (N5 G408, results/claude_backend/cc_trace)
 MODEL_ID = "qwen2.5-7b-bpts"
 MAX_LEN_7B = 10240  # fp16 KV, LO 0: 3,564 MiB predicted + 16 reserve <= the 3,600 cap (tools/vram_model_bpts.py)
 # the 30B MoE (N5 G355): fp16 KV at 8,192; the server fits the expert cache under its cap at load (G360), no knob here
@@ -692,13 +693,42 @@ ZSHENV = ("TRAPDEBUG() { [[ ${functions[grep]} == *--ignore-files* && ${function
           "functions[grep]=${functions[grep]//--ignore-files/--sort --ignore-files} }\n")
 
 
+# Claude Code 2.1.322's compaction (N5 G408, results/claude_backend/cc_trace, runs f1-f5) [measured]: with a model name
+# that does not start with claude- and CLAUDE_CODE_MAX_CONTEXT_TOKENS=D, it summarises once the last reply's input +
+# output usage and its estimate of the new messages reach D - max_out - CLIENT_COMPACT_MARGIN; the estimate fired up to
+# CLIENT_LATE_TOKENS early or late of the server's count. The summary request is the conversation + an instruction of
+# SUMMARY_INSTRUCTION_TOKENS (the 30B tokenizer's count of cc_trace/summary_instruction.txt) asking max_out.
+TRACED_CLIENT = "2.1.322"  # the Claude Code these rules were measured on
+CLIENT_COMPACT_MARGIN = 13000
+CLIENT_LATE_TOKENS = 535
+SUMMARY_INSTRUCTION_TOKENS = 1293
+FIRST_REQUEST_TOKENS = 1178  # a --bare session's first request: the larger of the server's count of the fixture
+# (1,074, tests/test_server_messages.py TOKENS["bare"]) and cc_trace's estimate of 2.1.322's (1,178)
+# the largest tool result a summary can keep (the reactive path keeps the newest turns): the client's default Bash
+# output cap, 30,000 characters, at 3.5 characters a token [estimate]; G413 sets the server's own cap
+KEPT_RESULT_TOKENS = 8572
+
+
+def declared_window(window: int) -> int | None:
+    """The CLAUDE_CODE_MAX_CONTEXT_TOKENS that makes the client compact at T, the largest prompt whose summary request
+    still gets its whole reply in the window: T = window - max_out - instruction - late, D = T + max_out + margin.
+    None when T would not exceed a first request + a summary + one kept tool result: a summary could be over T again
+    (D 8,192 thrashed); then the server's refusal (G407) is the only compaction."""
+    t = window - MAX_TOKENS_CAP - SUMMARY_INSTRUCTION_TOKENS - CLIENT_LATE_TOKENS
+    ok = t > FIRST_REQUEST_TOKENS + MAX_TOKENS_CAP + KEPT_RESULT_TOKENS
+    return t + MAX_TOKENS_CAP + CLIENT_COMPACT_MARGIN if ok else None
+
+
 def client_env(port: int, key: str, window: int) -> dict[str, str]:
-    """What points Claude Code at a loopback server: the one definition, shared with tools/claude_code.py (N5 G402)."""
+    """What points Claude Code at a loopback server: the one definition, shared with tools/claude_code.py (N5 G402).
+    The key is a bearer token: as ANTHROPIC_API_KEY the client asks on first use whether to take it (No preselected) and
+    otherwise uses a stored subscription login (N5 G442)."""
+    d = declared_window(window)
     return {
-        "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{port}", "ANTHROPIC_API_KEY": key,
+        "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{port}", "ANTHROPIC_AUTH_TOKEN": key,
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1",
-        "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(window),
-        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(MAX_TOKENS_CAP), "ANTHROPIC_SMALL_FAST_MODEL": ALIAS,
+        "DISABLE_AUTOUPDATER": "1", **({"CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(d)} if d else {}),
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(MAX_TOKENS_CAP), "ANTHROPIC_MODEL": ALIAS, "ANTHROPIC_SMALL_FAST_MODEL": ALIAS,
     }
 
 

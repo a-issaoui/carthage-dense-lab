@@ -78,8 +78,10 @@ returns `{input_tokens}` from the same render + encode (cheap, no engine); it is
 - Defaults: greedy (`temperature` absent -> 0, the standing rule), every penalty neutral (generation_config's
   repetition_penalty 1.1 is not applied: it is refused on plain_only engines and not part of Anthropic semantics).
 - `max_tokens` is an upper bound: `max_new = min(max_tokens, max_len - prompt, --max-tokens-cap)`; only a prompt with
-  no room left is refused (400 `invalid_request_error`, "prompt is N tokens; context limit is M", HTTP 400 so Claude
-  Code shows it; CLAUDE_CODE_AUTO_COMPACT_WINDOW=max_len makes it compact before that).
+  no room left is refused (400 `invalid_request_error`; on /v1/messages "prompt is too long: N tokens > M maximum", the
+  wording Claude Code's reactive compaction reads, N5 G407). Corrected 2026-11-15 (G408): CLAUDE_CODE_AUTO_COMPACT_WINDOW
+  does not make it compact (values under 100,000 read as 100,000); the client compacts before the window with a model
+  name not starting with claude- and CLAUDE_CODE_MAX_CONTEXT_TOKENS (e2e1.py declared_window, results/claude_backend/cc_trace).
 - system blocks -> one system message (text joined with "\n"; the `x-anthropic-billing-header` block is dropped: it
   changes per CLI version and would break reuse). `role: system` inside messages -> a system message in place (the
   Qwen2.5 template renders a non-first system turn natively; templates that raise get it merged, per template, tested).
@@ -132,7 +134,7 @@ the LCP check keeps it exact when the model's own JSON spacing differs. Serve th
 long enough that tool runs (seconds) do not race the warm (measured: immediate warm cost +46-55% in tight loops).
 **3.6 Context budget [calc].** Prompt turn 1: 11.2 k (default tools) or 1.2 k (`--bare` / `--tools Bash,Read,Edit,Write,
 Glob,Grep`). 7B KV8V cold TTFT: ~46 s at 11.2 k (47.8 s measured at 11,776) vs ~3 s at 1.2 k (linear 33.5 s x 0.086 +
-attention 23 s x 0.086²). The recommended launch: a reduced tool set, CLAUDE_CODE_AUTO_COMPACT_WINDOW = max_len,
+attention 23 s x 0.086²). The recommended launch: a reduced tool set, CLAUDE_CODE_MAX_CONTEXT_TOKENS from e2e1.py declared_window (G408; not AUTO_COMPACT_WINDOW),
 CLAUDE_CODE_MAX_OUTPUT_TOKENS <= --max-tokens-cap, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1.
 **3.7 MoE later.** Only the template (already data) and the parser family change (3.3); the mapping, writer, reuse and
 tests stay. gpt-oss uses the harmony format (a third parser family); North Mini Code: read its template when chosen.
@@ -156,5 +158,5 @@ Fixtures: the captured requests (capture_{bare,default,tool}.jsonl), auth redact
 - E2E-1 (GPU, under the measuring lock, after queue 63): `claude -p` against the real server, the dense 3B and the 7B,
   `--tools Bash,Read,Edit` in a temp repo, a 5-task script (list, read, edit a file, run a test, fix a failing test);
   record tool-call validity rate, rejected calls, TTFT / tok/s per turn, reuse rows, task success.
-- E2E-2: the default tool set (11.2 k prompt) on the 7B: TTFT, compaction behaviour with AUTO_COMPACT_WINDOW.
+- E2E-2: the default tool set (11.2 k prompt) on the 7B: TTFT, compaction behaviour (G408: MAX_CONTEXT_TOKENS, not AUTO_COMPACT_WINDOW).
 - E2E-3: interactive `claude` (TTY) once against capture_server.py to list the side calls and their model names.

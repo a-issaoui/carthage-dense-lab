@@ -1,0 +1,6686 @@
+{
+ "name": "h2",
+ "args": {
+  "name": "h2",
+  "work": "<work>",
+  "env": [],
+  "unset": [],
+  "turns": 60,
+  "file_kb": 1,
+  "limit": 8000,
+  "overflow_msg": "prompt is too long: {n} tokens > 6000 maximum",
+  "usage_scale": 1.0,
+  "usage_out": 8,
+  "first_byte_s": 0.0,
+  "ping_s": 0.0,
+  "timeout": 240.0,
+  "window": 24576,
+  "prompt": "Read the data files one at a time and then say Done.",
+  "text_only": false,
+  "flags": "",
+  "png_kb": 0,
+  "no_bare": false,
+  "unseed_key": false,
+  "script": ""
+ },
+ "env": {
+  "PATH": "/usr/local/bin:/usr/bin:/bin",
+  "LANG": "en_US.UTF-8",
+  "TERM": "dumb",
+  "ANTHROPIC_BASE_URL": "http://127.0.0.1:37535",
+  "ANTHROPIC_API_KEY": "e2e1-dummy-loopback-key",
+  "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+  "DISABLE_TELEMETRY": "1",
+  "DISABLE_ERROR_REPORTING": "1",
+  "DISABLE_AUTOUPDATER": "1",
+  "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "24576",
+  "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+  "ANTHROPIC_SMALL_FAST_MODEL": "claude-opus-5-5"
+ },
+ "wall_s": 7.7,
+ "rc": 0,
+ "timeout": false,
+ "claude": {
+  "result": "Done.",
+  "num_turns": 68,
+  "is_error": false,
+  "subtype": "success",
+  "stop_reason": "end_turn",
+  "usage": {
+   "input_tokens": 354422,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 488,
+   "output_tokens_details": {
+    "thinking_tokens": 0
+   },
+   "server_tool_use": {
+    "web_search_requests": 0,
+    "web_fetch_requests": 0
+   },
+   "service_tier": "standard",
+   "cache_creation": {
+    "ephemeral_1h_input_tokens": 0,
+    "ephemeral_5m_input_tokens": 0
+   },
+   "inference_geo": "",
+   "iterations": [],
+   "speed": "standard",
+   "fallback_credit": null
+  },
+  "modelUsage": {
+   "claude-opus-5-5": {
+    "inputTokens": 396563,
+    "outputTokens": 544,
+    "cacheReadInputTokens": 0,
+    "cacheCreationInputTokens": 0,
+    "webSearchRequests": 0,
+    "costUSD": 1.5971319999999998,
+    "contextWindow": 1000000,
+    "maxOutputTokens": 128000,
+    "thinkingTokens": 0,
+    "cacheCreationEphemeral5mInputTokens": 0,
+    "cacheCreationEphemeral1hInputTokens": 0,
+    "canonicalModel": "claude-opus-5-5",
+    "provider": "firstParty",
+    "costBasis": "list"
+   }
+  }
+ },
+ "stderr": "",
+ "outside_connects": [],
+ "requests": [
+  {
+   "seq": 1,
+   "t": 1.11,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "4426"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 2,
+   "roles": "us",
+   "blocks": {
+    "text": 1
+   },
+   "est_tokens": 1176,
+   "first_sha": "6d84f52825ef",
+   "last": "[]",
+   "answer": "tool Read data00.txt",
+   "usage_in": 1176,
+   "sent_s": 1.11
+  },
+  {
+   "seq": 2,
+   "t": 1.5,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "5824"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 4,
+   "roles": "usau",
+   "blocks": {
+    "tool_use": 1,
+    "tool_result": 1
+   },
+   "est_tokens": 1581,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0001\", \"type\": \"tool_result\", \"content\": \"1\\tline 0 0 the quick brown fox jumps over the lazy dog\\n2\\tline 0 1 the quick brown fox jumps over the lazy dog\\n3\\tline 0 2 the quic",
+   "answer": "tool Read data01.txt",
+   "usage_in": 1581,
+   "sent_s": 1.5
+  },
+  {
+   "seq": 3,
+   "t": 1.58,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "7247"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 6,
+   "roles": "usauau",
+   "blocks": {
+    "tool_use": 2,
+    "tool_result": 2
+   },
+   "est_tokens": 1994,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0002\", \"type\": \"tool_result\", \"content\": \"1\\tline 1 0 the quick brown fox jumps over the lazy dog\\n2\\tline 1 1 the quick brown fox jumps over the lazy dog\\n3\\tline 1 2 the quic",
+   "answer": "tool Read data02.txt",
+   "usage_in": 1994,
+   "sent_s": 1.58
+  },
+  {
+   "seq": 4,
+   "t": 1.67,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "8670"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 8,
+   "roles": "usauauau",
+   "blocks": {
+    "tool_use": 3,
+    "tool_result": 3
+   },
+   "est_tokens": 2406,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0003\", \"type\": \"tool_result\", \"content\": \"1\\tline 2 0 the quick brown fox jumps over the lazy dog\\n2\\tline 2 1 the quick brown fox jumps over the lazy dog\\n3\\tline 2 2 the quic",
+   "answer": "tool Read data03.txt",
+   "usage_in": 2406,
+   "sent_s": 1.67
+  },
+  {
+   "seq": 5,
+   "t": 1.72,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "10093"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 10,
+   "roles": "usauauauau",
+   "blocks": {
+    "tool_use": 4,
+    "tool_result": 4
+   },
+   "est_tokens": 2819,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0004\", \"type\": \"tool_result\", \"content\": \"1\\tline 3 0 the quick brown fox jumps over the lazy dog\\n2\\tline 3 1 the quick brown fox jumps over the lazy dog\\n3\\tline 3 2 the quic",
+   "answer": "tool Read data04.txt",
+   "usage_in": 2819,
+   "sent_s": 1.73
+  },
+  {
+   "seq": 6,
+   "t": 1.79,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "11516"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 12,
+   "roles": "usauauauauau",
+   "blocks": {
+    "tool_use": 5,
+    "tool_result": 5
+   },
+   "est_tokens": 3231,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0005\", \"type\": \"tool_result\", \"content\": \"1\\tline 4 0 the quick brown fox jumps over the lazy dog\\n2\\tline 4 1 the quick brown fox jumps over the lazy dog\\n3\\tline 4 2 the quic",
+   "answer": "tool Read data05.txt",
+   "usage_in": 3231,
+   "sent_s": 1.79
+  },
+  {
+   "seq": 7,
+   "t": 1.85,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "12939"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 14,
+   "roles": "usauauauauauau",
+   "blocks": {
+    "tool_use": 6,
+    "tool_result": 6
+   },
+   "est_tokens": 3644,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0006\", \"type\": \"tool_result\", \"content\": \"1\\tline 5 0 the quick brown fox jumps over the lazy dog\\n2\\tline 5 1 the quick brown fox jumps over the lazy dog\\n3\\tline 5 2 the quic",
+   "answer": "tool Read data06.txt",
+   "usage_in": 3644,
+   "sent_s": 1.86
+  },
+  {
+   "seq": 8,
+   "t": 1.92,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "14362"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 16,
+   "roles": "usauauauauauauau",
+   "blocks": {
+    "tool_use": 7,
+    "tool_result": 7
+   },
+   "est_tokens": 4056,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0007\", \"type\": \"tool_result\", \"content\": \"1\\tline 6 0 the quick brown fox jumps over the lazy dog\\n2\\tline 6 1 the quick brown fox jumps over the lazy dog\\n3\\tline 6 2 the quic",
+   "answer": "tool Read data07.txt",
+   "usage_in": 4056,
+   "sent_s": 1.92
+  },
+  {
+   "seq": 9,
+   "t": 1.98,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "15785"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 18,
+   "roles": "usauauauauauauauau",
+   "blocks": {
+    "tool_use": 8,
+    "tool_result": 8
+   },
+   "est_tokens": 4469,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0008\", \"type\": \"tool_result\", \"content\": \"1\\tline 7 0 the quick brown fox jumps over the lazy dog\\n2\\tline 7 1 the quick brown fox jumps over the lazy dog\\n3\\tline 7 2 the quic",
+   "answer": "tool Read data08.txt",
+   "usage_in": 4469,
+   "sent_s": 1.98
+  },
+  {
+   "seq": 10,
+   "t": 2.04,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "17208"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 20,
+   "roles": "usauauauauauauauauau",
+   "blocks": {
+    "tool_use": 9,
+    "tool_result": 9
+   },
+   "est_tokens": 4882,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0009\", \"type\": \"tool_result\", \"content\": \"1\\tline 8 0 the quick brown fox jumps over the lazy dog\\n2\\tline 8 1 the quick brown fox jumps over the lazy dog\\n3\\tline 8 2 the quic",
+   "answer": "tool Read data09.txt",
+   "usage_in": 4882,
+   "sent_s": 2.04
+  },
+  {
+   "seq": 11,
+   "t": 2.18,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "18631"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 22,
+   "roles": "usauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 10,
+    "tool_result": 10
+   },
+   "est_tokens": 5294,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0010\", \"type\": \"tool_result\", \"content\": \"1\\tline 9 0 the quick brown fox jumps over the lazy dog\\n2\\tline 9 1 the quick brown fox jumps over the lazy dog\\n3\\tline 9 2 the quic",
+   "answer": "tool Read data10.txt",
+   "usage_in": 5294,
+   "sent_s": 2.18
+  },
+  {
+   "seq": 12,
+   "t": 2.3,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "20073"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 24,
+   "roles": "usauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 11,
+    "tool_result": 11
+   },
+   "est_tokens": 5712,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0011\", \"type\": \"tool_result\", \"content\": \"1\\tline 10 0 the quick brown fox jumps over the lazy dog\\n2\\tline 10 1 the quick brown fox jumps over the lazy dog\\n3\\tline 10 2 the q",
+   "answer": "tool Read data11.txt",
+   "usage_in": 5712,
+   "sent_s": 2.31
+  },
+  {
+   "seq": 13,
+   "t": 2.37,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "21515"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 26,
+   "roles": "usauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 12,
+    "tool_result": 12
+   },
+   "est_tokens": 6130,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0012\", \"type\": \"tool_result\", \"content\": \"1\\tline 11 0 the quick brown fox jumps over the lazy dog\\n2\\tline 11 1 the quick brown fox jumps over the lazy dog\\n3\\tline 11 2 the q",
+   "answer": "tool Read data12.txt",
+   "usage_in": 6130,
+   "sent_s": 2.37
+  },
+  {
+   "seq": 14,
+   "t": 2.45,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "22957"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 28,
+   "roles": "usauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 13,
+    "tool_result": 13
+   },
+   "est_tokens": 6548,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0013\", \"type\": \"tool_result\", \"content\": \"1\\tline 12 0 the quick brown fox jumps over the lazy dog\\n2\\tline 12 1 the quick brown fox jumps over the lazy dog\\n3\\tline 12 2 the q",
+   "answer": "tool Read data13.txt",
+   "usage_in": 6548,
+   "sent_s": 2.45
+  },
+  {
+   "seq": 15,
+   "t": 2.51,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "24399"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 30,
+   "roles": "usauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 14,
+    "tool_result": 14
+   },
+   "est_tokens": 6966,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0014\", \"type\": \"tool_result\", \"content\": \"1\\tline 13 0 the quick brown fox jumps over the lazy dog\\n2\\tline 13 1 the quick brown fox jumps over the lazy dog\\n3\\tline 13 2 the q",
+   "answer": "tool Read data14.txt",
+   "usage_in": 6966,
+   "sent_s": 2.51
+  },
+  {
+   "seq": 16,
+   "t": 2.59,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "25841"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 32,
+   "roles": "usauauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 15,
+    "tool_result": 15
+   },
+   "est_tokens": 7384,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0015\", \"type\": \"tool_result\", \"content\": \"1\\tline 14 0 the quick brown fox jumps over the lazy dog\\n2\\tline 14 1 the quick brown fox jumps over the lazy dog\\n3\\tline 14 2 the q",
+   "answer": "tool Read data15.txt",
+   "usage_in": 7384,
+   "sent_s": 2.59
+  },
+  {
+   "seq": 17,
+   "t": 2.69,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "27283"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 34,
+   "roles": "usauauauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 16,
+    "tool_result": 16
+   },
+   "est_tokens": 7802,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0016\", \"type\": \"tool_result\", \"content\": \"1\\tline 15 0 the quick brown fox jumps over the lazy dog\\n2\\tline 15 1 the quick brown fox jumps over the lazy dog\\n3\\tline 15 2 the q",
+   "answer": "tool Read data16.txt",
+   "usage_in": 7802,
+   "sent_s": 2.7
+  },
+  {
+   "seq": 18,
+   "t": 2.76,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "28725"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 36,
+   "roles": "usauauauauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 17,
+    "tool_result": 17
+   },
+   "est_tokens": 8220,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0017\", \"type\": \"tool_result\", \"content\": \"1\\tline 16 0 the quick brown fox jumps over the lazy dog\\n2\\tline 16 1 the quick brown fox jumps over the lazy dog\\n3\\tline 16 2 the q",
+   "answer": "400 prompt is too long: 8220 tokens > 6000 maximum"
+  },
+  {
+   "seq": 19,
+   "t": 2.8,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,fallback-credit-2026-06-01",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "19443"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "680b386a6e98",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 14,
+   "roles": "usauauauauauau",
+   "blocks": {
+    "tool_use": 6,
+    "tool_result": 6,
+    "text": 1
+   },
+   "est_tokens": 5501,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"tool_use_id\": \"toolu_0006\", \"type\": \"tool_result\", \"content\": \"1\\tline 5 0 the quick brown fox jumps over the lazy dog\\n2\\tline 5 1 the quick brown fox jumps over the lazy dog\\n3\\tline 5 2 the quic",
+   "answer": "SUMMARY",
+   "usage_in": 5501,
+   "sent_s": 2.8
+  },
+  {
+   "seq": 20,
+   "t": 2.97,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "21011"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 24,
+   "roles": "usauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 11,
+    "tool_result": 11
+   },
+   "est_tokens": 5980,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0017\", \"type\": \"tool_result\", \"content\": \"1\\tline 16 0 the quick brown fox jumps over the lazy dog\\n2\\tline 16 1 the quick brown fox jumps over the lazy dog\\n3\\tline 16 2 the q",
+   "answer": "tool Read data17.txt",
+   "usage_in": 5980,
+   "sent_s": 2.97
+  },
+  {
+   "seq": 21,
+   "t": 3.05,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "22453"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 26,
+   "roles": "usauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 12,
+    "tool_result": 12
+   },
+   "est_tokens": 6398,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0020\", \"type\": \"tool_result\", \"content\": \"1\\tline 17 0 the quick brown fox jumps over the lazy dog\\n2\\tline 17 1 the quick brown fox jumps over the lazy dog\\n3\\tline 17 2 the q",
+   "answer": "tool Read data18.txt",
+   "usage_in": 6398,
+   "sent_s": 3.05
+  },
+  {
+   "seq": 22,
+   "t": 3.11,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "23895"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 28,
+   "roles": "usauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 13,
+    "tool_result": 13
+   },
+   "est_tokens": 6816,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0021\", \"type\": \"tool_result\", \"content\": \"1\\tline 18 0 the quick brown fox jumps over the lazy dog\\n2\\tline 18 1 the quick brown fox jumps over the lazy dog\\n3\\tline 18 2 the q",
+   "answer": "tool Read data19.txt",
+   "usage_in": 6816,
+   "sent_s": 3.12
+  },
+  {
+   "seq": 23,
+   "t": 3.19,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "25337"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 30,
+   "roles": "usauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 14,
+    "tool_result": 14
+   },
+   "est_tokens": 7234,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0022\", \"type\": \"tool_result\", \"content\": \"1\\tline 19 0 the quick brown fox jumps over the lazy dog\\n2\\tline 19 1 the quick brown fox jumps over the lazy dog\\n3\\tline 19 2 the q",
+   "answer": "tool Read data20.txt",
+   "usage_in": 7234,
+   "sent_s": 3.19
+  },
+  {
+   "seq": 24,
+   "t": 3.32,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "26779"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 32,
+   "roles": "usauauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 15,
+    "tool_result": 15
+   },
+   "est_tokens": 7652,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0023\", \"type\": \"tool_result\", \"content\": \"1\\tline 20 0 the quick brown fox jumps over the lazy dog\\n2\\tline 20 1 the quick brown fox jumps over the lazy dog\\n3\\tline 20 2 the q",
+   "answer": "tool Read data21.txt",
+   "usage_in": 7652,
+   "sent_s": 3.32
+  },
+  {
+   "seq": 25,
+   "t": 3.39,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "28221"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 34,
+   "roles": "usauauauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 16,
+    "tool_result": 16
+   },
+   "est_tokens": 8070,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0024\", \"type\": \"tool_result\", \"content\": \"1\\tline 21 0 the quick brown fox jumps over the lazy dog\\n2\\tline 21 1 the quick brown fox jumps over the lazy dog\\n3\\tline 21 2 the q",
+   "answer": "400 prompt is too long: 8070 tokens > 6000 maximum"
+  },
+  {
+   "seq": 26,
+   "t": 3.43,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,fallback-credit-2026-06-01",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "26073"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 22,
+   "roles": "usauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 10,
+    "tool_result": 10,
+    "text": 1
+   },
+   "est_tokens": 7419,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0016\", \"type\": \"tool_result\", \"content\": \"1\\tline 15 0 the quick brown fox jumps over the lazy dog\\n2\\tline 15 1 the quick brown fox jumps over the lazy dog\\n3\\tline 15 2 the q",
+   "answer": "SUMMARY",
+   "usage_in": 7419,
+   "sent_s": 3.43
+  },
+  {
+   "seq": 27,
+   "t": 3.6,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "13877"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 14,
+   "roles": "usauauauauauau",
+   "blocks": {
+    "tool_use": 6,
+    "tool_result": 6
+   },
+   "est_tokens": 3911,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0024\", \"type\": \"tool_result\", \"content\": \"1\\tline 21 0 the quick brown fox jumps over the lazy dog\\n2\\tline 21 1 the quick brown fox jumps over the lazy dog\\n3\\tline 21 2 the q",
+   "answer": "tool Read data22.txt",
+   "usage_in": 3911,
+   "sent_s": 3.6
+  },
+  {
+   "seq": 28,
+   "t": 3.69,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "15319"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 16,
+   "roles": "usauauauauauauau",
+   "blocks": {
+    "tool_use": 7,
+    "tool_result": 7
+   },
+   "est_tokens": 4329,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0027\", \"type\": \"tool_result\", \"content\": \"1\\tline 22 0 the quick brown fox jumps over the lazy dog\\n2\\tline 22 1 the quick brown fox jumps over the lazy dog\\n3\\tline 22 2 the q",
+   "answer": "tool Read data23.txt",
+   "usage_in": 4329,
+   "sent_s": 3.69
+  },
+  {
+   "seq": 29,
+   "t": 3.77,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "16761"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 18,
+   "roles": "usauauauauauauauau",
+   "blocks": {
+    "tool_use": 8,
+    "tool_result": 8
+   },
+   "est_tokens": 4747,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0028\", \"type\": \"tool_result\", \"content\": \"1\\tline 23 0 the quick brown fox jumps over the lazy dog\\n2\\tline 23 1 the quick brown fox jumps over the lazy dog\\n3\\tline 23 2 the q",
+   "answer": "tool Read data24.txt",
+   "usage_in": 4747,
+   "sent_s": 3.77
+  },
+  {
+   "seq": 30,
+   "t": 3.85,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "18203"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 20,
+   "roles": "usauauauauauauauauau",
+   "blocks": {
+    "tool_use": 9,
+    "tool_result": 9
+   },
+   "est_tokens": 5165,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0029\", \"type\": \"tool_result\", \"content\": \"1\\tline 24 0 the quick brown fox jumps over the lazy dog\\n2\\tline 24 1 the quick brown fox jumps over the lazy dog\\n3\\tline 24 2 the q",
+   "answer": "tool Read data25.txt",
+   "usage_in": 5165,
+   "sent_s": 3.86
+  },
+  {
+   "seq": 31,
+   "t": 3.92,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "19645"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 22,
+   "roles": "usauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 10,
+    "tool_result": 10
+   },
+   "est_tokens": 5583,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0030\", \"type\": \"tool_result\", \"content\": \"1\\tline 25 0 the quick brown fox jumps over the lazy dog\\n2\\tline 25 1 the quick brown fox jumps over the lazy dog\\n3\\tline 25 2 the q",
+   "answer": "tool Read data26.txt",
+   "usage_in": 5583,
+   "sent_s": 3.92
+  },
+  {
+   "seq": 32,
+   "t": 3.99,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "21087"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 24,
+   "roles": "usauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 11,
+    "tool_result": 11
+   },
+   "est_tokens": 6001,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0031\", \"type\": \"tool_result\", \"content\": \"1\\tline 26 0 the quick brown fox jumps over the lazy dog\\n2\\tline 26 1 the quick brown fox jumps over the lazy dog\\n3\\tline 26 2 the q",
+   "answer": "tool Read data27.txt",
+   "usage_in": 6001,
+   "sent_s": 3.99
+  },
+  {
+   "seq": 33,
+   "t": 4.06,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "22529"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 26,
+   "roles": "usauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 12,
+    "tool_result": 12
+   },
+   "est_tokens": 6419,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0032\", \"type\": \"tool_result\", \"content\": \"1\\tline 27 0 the quick brown fox jumps over the lazy dog\\n2\\tline 27 1 the quick brown fox jumps over the lazy dog\\n3\\tline 27 2 the q",
+   "answer": "tool Read data28.txt",
+   "usage_in": 6419,
+   "sent_s": 4.06
+  },
+  {
+   "seq": 34,
+   "t": 4.12,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "23971"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 28,
+   "roles": "usauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 13,
+    "tool_result": 13
+   },
+   "est_tokens": 6837,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0033\", \"type\": \"tool_result\", \"content\": \"1\\tline 28 0 the quick brown fox jumps over the lazy dog\\n2\\tline 28 1 the quick brown fox jumps over the lazy dog\\n3\\tline 28 2 the q",
+   "answer": "tool Read data29.txt",
+   "usage_in": 6837,
+   "sent_s": 4.12
+  },
+  {
+   "seq": 35,
+   "t": 4.18,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "25413"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 30,
+   "roles": "usauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 14,
+    "tool_result": 14
+   },
+   "est_tokens": 7255,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0034\", \"type\": \"tool_result\", \"content\": \"1\\tline 29 0 the quick brown fox jumps over the lazy dog\\n2\\tline 29 1 the quick brown fox jumps over the lazy dog\\n3\\tline 29 2 the q",
+   "answer": "tool Read data30.txt",
+   "usage_in": 7255,
+   "sent_s": 4.18
+  },
+  {
+   "seq": 36,
+   "t": 4.24,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "26855"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 32,
+   "roles": "usauauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 15,
+    "tool_result": 15
+   },
+   "est_tokens": 7673,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0035\", \"type\": \"tool_result\", \"content\": \"1\\tline 30 0 the quick brown fox jumps over the lazy dog\\n2\\tline 30 1 the quick brown fox jumps over the lazy dog\\n3\\tline 30 2 the q",
+   "answer": "tool Read data31.txt",
+   "usage_in": 7673,
+   "sent_s": 4.24
+  },
+  {
+   "seq": 37,
+   "t": 4.33,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "28297"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 34,
+   "roles": "usauauauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 16,
+    "tool_result": 16
+   },
+   "est_tokens": 8091,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0036\", \"type\": \"tool_result\", \"content\": \"1\\tline 31 0 the quick brown fox jumps over the lazy dog\\n2\\tline 31 1 the quick brown fox jumps over the lazy dog\\n3\\tline 31 2 the q",
+   "answer": "400 prompt is too long: 8091 tokens > 6000 maximum"
+  },
+  {
+   "seq": 38,
+   "t": 4.35,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,fallback-credit-2026-06-01",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "18939"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 12,
+   "roles": "usauauauauau",
+   "blocks": {
+    "tool_use": 5,
+    "tool_result": 5,
+    "text": 1
+   },
+   "est_tokens": 5350,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0023\", \"type\": \"tool_result\", \"content\": \"1\\tline 20 0 the quick brown fox jumps over the lazy dog\\n2\\tline 20 1 the quick brown fox jumps over the lazy dog\\n3\\tline 20 2 the q",
+   "answer": "SUMMARY",
+   "usage_in": 5350,
+   "sent_s": 4.35
+  },
+  {
+   "seq": 39,
+   "t": 4.51,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "21087"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 24,
+   "roles": "usauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 11,
+    "tool_result": 11
+   },
+   "est_tokens": 6001,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0036\", \"type\": \"tool_result\", \"content\": \"1\\tline 31 0 the quick brown fox jumps over the lazy dog\\n2\\tline 31 1 the quick brown fox jumps over the lazy dog\\n3\\tline 31 2 the q",
+   "answer": "tool Read data32.txt",
+   "usage_in": 6001,
+   "sent_s": 4.51
+  },
+  {
+   "seq": 40,
+   "t": 4.59,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "22529"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 26,
+   "roles": "usauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 12,
+    "tool_result": 12
+   },
+   "est_tokens": 6419,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0039\", \"type\": \"tool_result\", \"content\": \"1\\tline 32 0 the quick brown fox jumps over the lazy dog\\n2\\tline 32 1 the quick brown fox jumps over the lazy dog\\n3\\tline 32 2 the q",
+   "answer": "tool Read data33.txt",
+   "usage_in": 6419,
+   "sent_s": 4.6
+  },
+  {
+   "seq": 41,
+   "t": 4.66,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "23971"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 28,
+   "roles": "usauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 13,
+    "tool_result": 13
+   },
+   "est_tokens": 6837,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0040\", \"type\": \"tool_result\", \"content\": \"1\\tline 33 0 the quick brown fox jumps over the lazy dog\\n2\\tline 33 1 the quick brown fox jumps over the lazy dog\\n3\\tline 33 2 the q",
+   "answer": "tool Read data34.txt",
+   "usage_in": 6837,
+   "sent_s": 4.66
+  },
+  {
+   "seq": 42,
+   "t": 4.74,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "25413"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 30,
+   "roles": "usauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 14,
+    "tool_result": 14
+   },
+   "est_tokens": 7255,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0041\", \"type\": \"tool_result\", \"content\": \"1\\tline 34 0 the quick brown fox jumps over the lazy dog\\n2\\tline 34 1 the quick brown fox jumps over the lazy dog\\n3\\tline 34 2 the q",
+   "answer": "tool Read data35.txt",
+   "usage_in": 7255,
+   "sent_s": 4.74
+  },
+  {
+   "seq": 43,
+   "t": 4.81,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "26855"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 32,
+   "roles": "usauauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 15,
+    "tool_result": 15
+   },
+   "est_tokens": 7673,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0042\", \"type\": \"tool_result\", \"content\": \"1\\tline 35 0 the quick brown fox jumps over the lazy dog\\n2\\tline 35 1 the quick brown fox jumps over the lazy dog\\n3\\tline 35 2 the q",
+   "answer": "tool Read data36.txt",
+   "usage_in": 7673,
+   "sent_s": 4.81
+  },
+  {
+   "seq": 44,
+   "t": 4.87,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "28297"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 34,
+   "roles": "usauauauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 16,
+    "tool_result": 16
+   },
+   "est_tokens": 8091,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0043\", \"type\": \"tool_result\", \"content\": \"1\\tline 36 0 the quick brown fox jumps over the lazy dog\\n2\\tline 36 1 the quick brown fox jumps over the lazy dog\\n3\\tline 36 2 the q",
+   "answer": "400 prompt is too long: 8091 tokens > 6000 maximum"
+  },
+  {
+   "seq": 45,
+   "t": 4.89,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,fallback-credit-2026-06-01",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "24707"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 20,
+   "roles": "usauauauauauauauauau",
+   "blocks": {
+    "tool_use": 9,
+    "tool_result": 9,
+    "text": 1
+   },
+   "est_tokens": 7022,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0034\", \"type\": \"tool_result\", \"content\": \"1\\tline 29 0 the quick brown fox jumps over the lazy dog\\n2\\tline 29 1 the quick brown fox jumps over the lazy dog\\n3\\tline 29 2 the q",
+   "answer": "SUMMARY",
+   "usage_in": 7022,
+   "sent_s": 4.9
+  },
+  {
+   "seq": 46,
+   "t": 5.04,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "15319"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 16,
+   "roles": "usauauauauauauau",
+   "blocks": {
+    "tool_use": 7,
+    "tool_result": 7
+   },
+   "est_tokens": 4329,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0043\", \"type\": \"tool_result\", \"content\": \"1\\tline 36 0 the quick brown fox jumps over the lazy dog\\n2\\tline 36 1 the quick brown fox jumps over the lazy dog\\n3\\tline 36 2 the q",
+   "answer": "tool Read data37.txt",
+   "usage_in": 4329,
+   "sent_s": 5.04
+  },
+  {
+   "seq": 47,
+   "t": 5.1,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "16761"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 18,
+   "roles": "usauauauauauauauau",
+   "blocks": {
+    "tool_use": 8,
+    "tool_result": 8
+   },
+   "est_tokens": 4747,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0046\", \"type\": \"tool_result\", \"content\": \"1\\tline 37 0 the quick brown fox jumps over the lazy dog\\n2\\tline 37 1 the quick brown fox jumps over the lazy dog\\n3\\tline 37 2 the q",
+   "answer": "tool Read data38.txt",
+   "usage_in": 4747,
+   "sent_s": 5.1
+  },
+  {
+   "seq": 48,
+   "t": 5.15,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "18203"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 20,
+   "roles": "usauauauauauauauauau",
+   "blocks": {
+    "tool_use": 9,
+    "tool_result": 9
+   },
+   "est_tokens": 5165,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0047\", \"type\": \"tool_result\", \"content\": \"1\\tline 38 0 the quick brown fox jumps over the lazy dog\\n2\\tline 38 1 the quick brown fox jumps over the lazy dog\\n3\\tline 38 2 the q",
+   "answer": "tool Read data39.txt",
+   "usage_in": 5165,
+   "sent_s": 5.15
+  },
+  {
+   "seq": 49,
+   "t": 5.21,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "19645"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 22,
+   "roles": "usauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 10,
+    "tool_result": 10
+   },
+   "est_tokens": 5583,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0048\", \"type\": \"tool_result\", \"content\": \"1\\tline 39 0 the quick brown fox jumps over the lazy dog\\n2\\tline 39 1 the quick brown fox jumps over the lazy dog\\n3\\tline 39 2 the q",
+   "answer": "tool Read data00.txt",
+   "usage_in": 5583,
+   "sent_s": 5.21
+  },
+  {
+   "seq": 50,
+   "t": 5.27,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "21068"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 24,
+   "roles": "usauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 11,
+    "tool_result": 11
+   },
+   "est_tokens": 5996,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0049\", \"type\": \"tool_result\", \"content\": \"1\\tline 0 0 the quick brown fox jumps over the lazy dog\\n2\\tline 0 1 the quick brown fox jumps over the lazy dog\\n3\\tline 0 2 the quic",
+   "answer": "tool Read data01.txt",
+   "usage_in": 5996,
+   "sent_s": 5.27
+  },
+  {
+   "seq": 51,
+   "t": 5.51,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "22491"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 26,
+   "roles": "usauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 12,
+    "tool_result": 12
+   },
+   "est_tokens": 6408,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0050\", \"type\": \"tool_result\", \"content\": \"1\\tline 1 0 the quick brown fox jumps over the lazy dog\\n2\\tline 1 1 the quick brown fox jumps over the lazy dog\\n3\\tline 1 2 the quic",
+   "answer": "tool Read data02.txt",
+   "usage_in": 6408,
+   "sent_s": 5.51
+  },
+  {
+   "seq": 52,
+   "t": 5.57,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "23914"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 28,
+   "roles": "usauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 13,
+    "tool_result": 13
+   },
+   "est_tokens": 6821,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0051\", \"type\": \"tool_result\", \"content\": \"1\\tline 2 0 the quick brown fox jumps over the lazy dog\\n2\\tline 2 1 the quick brown fox jumps over the lazy dog\\n3\\tline 2 2 the quic",
+   "answer": "tool Read data03.txt",
+   "usage_in": 6821,
+   "sent_s": 5.57
+  },
+  {
+   "seq": 53,
+   "t": 5.63,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "25337"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 30,
+   "roles": "usauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 14,
+    "tool_result": 14
+   },
+   "est_tokens": 7234,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0052\", \"type\": \"tool_result\", \"content\": \"1\\tline 3 0 the quick brown fox jumps over the lazy dog\\n2\\tline 3 1 the quick brown fox jumps over the lazy dog\\n3\\tline 3 2 the quic",
+   "answer": "tool Read data04.txt",
+   "usage_in": 7234,
+   "sent_s": 5.64
+  },
+  {
+   "seq": 54,
+   "t": 5.69,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "26760"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 32,
+   "roles": "usauauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 15,
+    "tool_result": 15
+   },
+   "est_tokens": 7646,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0053\", \"type\": \"tool_result\", \"content\": \"1\\tline 4 0 the quick brown fox jumps over the lazy dog\\n2\\tline 4 1 the quick brown fox jumps over the lazy dog\\n3\\tline 4 2 the quic",
+   "answer": "tool Read data05.txt",
+   "usage_in": 7646,
+   "sent_s": 5.69
+  },
+  {
+   "seq": 55,
+   "t": 5.75,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "28183"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 34,
+   "roles": "usauauauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 16,
+    "tool_result": 16
+   },
+   "est_tokens": 8059,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0054\", \"type\": \"tool_result\", \"content\": \"1\\tline 5 0 the quick brown fox jumps over the lazy dog\\n2\\tline 5 1 the quick brown fox jumps over the lazy dog\\n3\\tline 5 2 the quic",
+   "answer": "400 prompt is too long: 8059 tokens > 6000 maximum"
+  },
+  {
+   "seq": 56,
+   "t": 5.77,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,fallback-credit-2026-06-01",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "20381"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 14,
+   "roles": "usauauauauauau",
+   "blocks": {
+    "tool_use": 6,
+    "tool_result": 6,
+    "text": 1
+   },
+   "est_tokens": 5768,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0042\", \"type\": \"tool_result\", \"content\": \"1\\tline 35 0 the quick brown fox jumps over the lazy dog\\n2\\tline 35 1 the quick brown fox jumps over the lazy dog\\n3\\tline 35 2 the q",
+   "answer": "SUMMARY",
+   "usage_in": 5768,
+   "sent_s": 5.78
+  },
+  {
+   "seq": 57,
+   "t": 5.89,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "19531"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 22,
+   "roles": "usauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 10,
+    "tool_result": 10
+   },
+   "est_tokens": 5551,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0054\", \"type\": \"tool_result\", \"content\": \"1\\tline 5 0 the quick brown fox jumps over the lazy dog\\n2\\tline 5 1 the quick brown fox jumps over the lazy dog\\n3\\tline 5 2 the quic",
+   "answer": "tool Read data06.txt",
+   "usage_in": 5551,
+   "sent_s": 5.89
+  },
+  {
+   "seq": 58,
+   "t": 5.97,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "20954"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 24,
+   "roles": "usauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 11,
+    "tool_result": 11
+   },
+   "est_tokens": 5963,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0057\", \"type\": \"tool_result\", \"content\": \"1\\tline 6 0 the quick brown fox jumps over the lazy dog\\n2\\tline 6 1 the quick brown fox jumps over the lazy dog\\n3\\tline 6 2 the quic",
+   "answer": "tool Read data07.txt",
+   "usage_in": 5963,
+   "sent_s": 5.97
+  },
+  {
+   "seq": 59,
+   "t": 6.05,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "22377"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 26,
+   "roles": "usauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 12,
+    "tool_result": 12
+   },
+   "est_tokens": 6376,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0058\", \"type\": \"tool_result\", \"content\": \"1\\tline 7 0 the quick brown fox jumps over the lazy dog\\n2\\tline 7 1 the quick brown fox jumps over the lazy dog\\n3\\tline 7 2 the quic",
+   "answer": "tool Read data08.txt",
+   "usage_in": 6376,
+   "sent_s": 6.05
+  },
+  {
+   "seq": 60,
+   "t": 6.14,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "23800"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 28,
+   "roles": "usauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 13,
+    "tool_result": 13
+   },
+   "est_tokens": 6788,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0059\", \"type\": \"tool_result\", \"content\": \"1\\tline 8 0 the quick brown fox jumps over the lazy dog\\n2\\tline 8 1 the quick brown fox jumps over the lazy dog\\n3\\tline 8 2 the quic",
+   "answer": "tool Read data09.txt",
+   "usage_in": 6788,
+   "sent_s": 6.14
+  },
+  {
+   "seq": 61,
+   "t": 6.22,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "25223"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 30,
+   "roles": "usauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 14,
+    "tool_result": 14
+   },
+   "est_tokens": 7201,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0060\", \"type\": \"tool_result\", \"content\": \"1\\tline 9 0 the quick brown fox jumps over the lazy dog\\n2\\tline 9 1 the quick brown fox jumps over the lazy dog\\n3\\tline 9 2 the quic",
+   "answer": "tool Read data10.txt",
+   "usage_in": 7201,
+   "sent_s": 6.22
+  },
+  {
+   "seq": 62,
+   "t": 6.29,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "26665"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 32,
+   "roles": "usauauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 15,
+    "tool_result": 15
+   },
+   "est_tokens": 7619,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0061\", \"type\": \"tool_result\", \"content\": \"1\\tline 10 0 the quick brown fox jumps over the lazy dog\\n2\\tline 10 1 the quick brown fox jumps over the lazy dog\\n3\\tline 10 2 the q",
+   "answer": "tool Read data11.txt",
+   "usage_in": 7619,
+   "sent_s": 6.29
+  },
+  {
+   "seq": 63,
+   "t": 6.43,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "28107"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 34,
+   "roles": "usauauauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 16,
+    "tool_result": 16
+   },
+   "est_tokens": 8037,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0062\", \"type\": \"tool_result\", \"content\": \"1\\tline 11 0 the quick brown fox jumps over the lazy dog\\n2\\tline 11 1 the quick brown fox jumps over the lazy dog\\n3\\tline 11 2 the q",
+   "answer": "400 prompt is too long: 8037 tokens > 6000 maximum"
+  },
+  {
+   "seq": 64,
+   "t": 6.45,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,fallback-credit-2026-06-01",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "18920"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 12,
+   "roles": "usauauauauau",
+   "blocks": {
+    "tool_use": 5,
+    "tool_result": 5,
+    "text": 1
+   },
+   "est_tokens": 5345,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0049\", \"type\": \"tool_result\", \"content\": \"1\\tline 0 0 the quick brown fox jumps over the lazy dog\\n2\\tline 0 1 the quick brown fox jumps over the lazy dog\\n3\\tline 0 2 the quic",
+   "answer": "SUMMARY",
+   "usage_in": 5345,
+   "sent_s": 6.46
+  },
+  {
+   "seq": 65,
+   "t": 6.58,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "20916"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 24,
+   "roles": "usauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 11,
+    "tool_result": 11
+   },
+   "est_tokens": 5952,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0062\", \"type\": \"tool_result\", \"content\": \"1\\tline 11 0 the quick brown fox jumps over the lazy dog\\n2\\tline 11 1 the quick brown fox jumps over the lazy dog\\n3\\tline 11 2 the q",
+   "answer": "tool Read data12.txt",
+   "usage_in": 5952,
+   "sent_s": 6.58
+  },
+  {
+   "seq": 66,
+   "t": 6.62,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "22358"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 26,
+   "roles": "usauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 12,
+    "tool_result": 12
+   },
+   "est_tokens": 6370,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0065\", \"type\": \"tool_result\", \"content\": \"1\\tline 12 0 the quick brown fox jumps over the lazy dog\\n2\\tline 12 1 the quick brown fox jumps over the lazy dog\\n3\\tline 12 2 the q",
+   "answer": "tool Read data13.txt",
+   "usage_in": 6370,
+   "sent_s": 6.63
+  },
+  {
+   "seq": 67,
+   "t": 6.68,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "23800"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 28,
+   "roles": "usauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 13,
+    "tool_result": 13
+   },
+   "est_tokens": 6788,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0066\", \"type\": \"tool_result\", \"content\": \"1\\tline 13 0 the quick brown fox jumps over the lazy dog\\n2\\tline 13 1 the quick brown fox jumps over the lazy dog\\n3\\tline 13 2 the q",
+   "answer": "tool Read data14.txt",
+   "usage_in": 6788,
+   "sent_s": 6.68
+  },
+  {
+   "seq": 68,
+   "t": 6.75,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "25242"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 30,
+   "roles": "usauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 14,
+    "tool_result": 14
+   },
+   "est_tokens": 7206,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0067\", \"type\": \"tool_result\", \"content\": \"1\\tline 14 0 the quick brown fox jumps over the lazy dog\\n2\\tline 14 1 the quick brown fox jumps over the lazy dog\\n3\\tline 14 2 the q",
+   "answer": "tool Read data15.txt",
+   "usage_in": 7206,
+   "sent_s": 6.75
+  },
+  {
+   "seq": 69,
+   "t": 6.82,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "26684"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 32,
+   "roles": "usauauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 15,
+    "tool_result": 15
+   },
+   "est_tokens": 7624,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0068\", \"type\": \"tool_result\", \"content\": \"1\\tline 15 0 the quick brown fox jumps over the lazy dog\\n2\\tline 15 1 the quick brown fox jumps over the lazy dog\\n3\\tline 15 2 the q",
+   "answer": "tool Read data16.txt",
+   "usage_in": 7624,
+   "sent_s": 6.83
+  },
+  {
+   "seq": 70,
+   "t": 6.88,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "28126"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 34,
+   "roles": "usauauauauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 16,
+    "tool_result": 16
+   },
+   "est_tokens": 8042,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0069\", \"type\": \"tool_result\", \"content\": \"1\\tline 16 0 the quick brown fox jumps over the lazy dog\\n2\\tline 16 1 the quick brown fox jumps over the lazy dog\\n3\\tline 16 2 the q",
+   "answer": "400 prompt is too long: 8042 tokens > 6000 maximum"
+  },
+  {
+   "seq": 71,
+   "t": 6.91,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,fallback-credit-2026-06-01",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "20267"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 14,
+   "roles": "usauauauauauau",
+   "blocks": {
+    "tool_use": 6,
+    "tool_result": 6,
+    "text": 1
+   },
+   "est_tokens": 5736,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0057\", \"type\": \"tool_result\", \"content\": \"1\\tline 6 0 the quick brown fox jumps over the lazy dog\\n2\\tline 6 1 the quick brown fox jumps over the lazy dog\\n3\\tline 6 2 the quic",
+   "answer": "SUMMARY",
+   "usage_in": 5736,
+   "sent_s": 6.91
+  },
+  {
+   "seq": 72,
+   "t": 7.01,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "19588"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 22,
+   "roles": "usauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 10,
+    "tool_result": 10
+   },
+   "est_tokens": 5567,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0069\", \"type\": \"tool_result\", \"content\": \"1\\tline 16 0 the quick brown fox jumps over the lazy dog\\n2\\tline 16 1 the quick brown fox jumps over the lazy dog\\n3\\tline 16 2 the q",
+   "answer": "tool Read data17.txt",
+   "usage_in": 5567,
+   "sent_s": 7.02
+  },
+  {
+   "seq": 73,
+   "t": 7.08,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "21030"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 24,
+   "roles": "usauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 11,
+    "tool_result": 11
+   },
+   "est_tokens": 5985,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0072\", \"type\": \"tool_result\", \"content\": \"1\\tline 17 0 the quick brown fox jumps over the lazy dog\\n2\\tline 17 1 the quick brown fox jumps over the lazy dog\\n3\\tline 17 2 the q",
+   "answer": "tool Read data18.txt",
+   "usage_in": 5985,
+   "sent_s": 7.08
+  },
+  {
+   "seq": 74,
+   "t": 7.14,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "22472"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 26,
+   "roles": "usauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 12,
+    "tool_result": 12
+   },
+   "est_tokens": 6403,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0073\", \"type\": \"tool_result\", \"content\": \"1\\tline 18 0 the quick brown fox jumps over the lazy dog\\n2\\tline 18 1 the quick brown fox jumps over the lazy dog\\n3\\tline 18 2 the q",
+   "answer": "tool Read data19.txt",
+   "usage_in": 6403,
+   "sent_s": 7.15
+  },
+  {
+   "seq": 75,
+   "t": 7.2,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:37535",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "23914"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "02f0f79e4471",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 28,
+   "roles": "usauauauauauauauauauauauauau",
+   "blocks": {
+    "tool_use": 13,
+    "tool_result": 13
+   },
+   "est_tokens": 6821,
+   "first_sha": "4b5b917f4a94",
+   "last": "[{\"tool_use_id\": \"toolu_0074\", \"type\": \"tool_result\", \"content\": \"1\\tline 19 0 the quick brown fox jumps over the lazy dog\\n2\\tline 19 1 the quick brown fox jumps over the lazy dog\\n3\\tline 19 2 the q",
+   "answer": "text",
+   "usage_in": 6821,
+   "sent_s": 7.2
+  }
+ ]
+}

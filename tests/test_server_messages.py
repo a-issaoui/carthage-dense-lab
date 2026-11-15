@@ -49,7 +49,7 @@ ALIGN = 512  # --reuse 512 (64 needs the EC1 v1 validation record, else the serv
 # [measured 2026-11-12, this file's reference mapping on the redacted fixtures, Qwen2.5 tokenizer + template]. The
 # design's 11,187 / 11,325 / 1,157 were measured on the unredacted captures with the billing block kept and system
 # blocks joined with "" (render_template.py); redaction shortens the paths and 3.2 drops the billing line.
-TOKENS = {("default", 1): 11010, ("bare", 1): 1079, ("tool", 1): 11010, ("tool", 2): 11142}
+TOKENS = {("default", 1): 11010, ("bare", 1): 1074, ("tool", 1): 11010, ("tool", 2): 11142}
 
 
 def capture(name: str, seq: int = 1) -> dict[str, Any]:
@@ -84,6 +84,8 @@ def reference_context(b: dict[str, Any]) -> dict[str, Any]:
                                                              if not x["text"].startswith(BILLING))})
     for m in b["messages"]:
         c = m["content"]
+        if m["role"] == "system" and not _text(c):  # an empty system message says nothing (N5 G446)
+            continue
         if m["role"] == "system" or isinstance(c, str):
             msgs.append({"role": m["role"], "content": _text(c)})
         elif m["role"] == "assistant":
@@ -975,14 +977,44 @@ def test_t4_max_tokens_is_clamped_to_the_context(serve):
     assert stop_of(ev) == "max_tokens" and u["output_tokens"] == min(2048 - prompt_of(u), 4096)
 
 
-def test_t4_prompt_longer_than_the_context_is_refused_with_the_numbers(serve):
-    url = serve(HELLO, 2048)
-    r = post(url, body("default"), headers("default"))
+TOO_LONG = re.compile(r"^prompt is too long: (\d+) tokens > (\d+) maximum$")
+
+
+@pytest.mark.parametrize("max_len,max_tokens,stated", [
+    (2048, None, 2047),    # a window too small to reserve a reply (W < 2R): the last prompt that is served
+    (8192, None, 4096),    # W = 2R (llama.cpp's reference window): half for the prompt, half for the reply
+    (11010, None, 6914),   # N = W, the first prompt refused: M = W - min(max_tokens, the 4096 cap)
+    (11010, 1000, 10010),  # a smaller max_tokens is the reserve
+], ids=["small_window", "half", "boundary", "max_tokens"])
+def test_t4_prompt_longer_than_the_context_is_refused_with_the_numbers(serve, max_len, max_tokens, stated):
+    """N5 G407: the refusal reads as Claude Code's reactive compaction expects, `prompt is too long: N tokens > M
+    maximum` (results/claude_backend/cc_trace/README.md: with another wording the client re-sends the request three
+    times and stops; it sizes its summary request to M, so M leaves the reply its max_tokens)."""
+    url = serve(HELLO, max_len)
+    b = body("default") if max_tokens is None else dict(body("default"), max_tokens=max_tokens)
+    r = post(url, b, headers("default"))
     assert r.status_code == 400
     e = error_of(r)
     assert e["type"] == "invalid_request_error"
-    m = re.search(r"prompt is (\d+) tokens; (?:the )?context limit is (\d+)", e["message"])
-    assert m and (int(m[1]), int(m[2])) == (TOKENS[("default", 1)], 2048), e
+    m = TOO_LONG.match(e["message"])
+    assert m and (int(m[1]), int(m[2])) == (TOKENS[("default", 1)], stated), e
+
+
+def test_g407_the_last_prompt_that_fits_is_still_served(serve):
+    """What is served does not change: N = W - 1 gets its one token (the clamp), and only N >= W is refused."""
+    url = serve(LONG, TOKENS[("default", 1)] + 1)
+    status, ev, raw = sse(url, body("default"), headers("default"))
+    assert status == 200, raw
+    u = usage_of(ev)
+    assert (prompt_of(u), u["output_tokens"], stop_of(ev)) == (TOKENS[("default", 1)], 1, "max_tokens")
+
+
+@pytest.mark.parametrize("max_len", [11011, 11010, 2048], ids=["fits", "boundary", "four_times_over"])
+def test_g407_count_tokens_answers_past_the_window(serve, max_len):
+    """The client counts a file before it reads it (cc_trace: read caps), so the count is never refused on the window."""
+    url = serve(HELLO, max_len)
+    r = post(url, body("default"), headers("default"), path="/v1/messages/count_tokens?beta=true")
+    assert r.status_code == 200 and r.json() == {"input_tokens": TOKENS[("default", 1)]}, r.text
 
 
 @pytest.mark.parametrize("stops", [["s"] * 9, ["x" * 257], [""]], ids=["nine", "too_long", "empty"])
@@ -1165,6 +1197,25 @@ def test_t4_count_tokens(serve):
     for name in ("bare", "default"):
         r = post(url, body(name), headers(name), path="/v1/messages/count_tokens?beta=true")
         assert r.status_code == 200 and r.json() == {"input_tokens": TOKENS[(name, 1)]}, r.text
+
+
+@pytest.mark.parametrize("model", [QWEN25, QWEN3], ids=["qwen25", "qwen3"])
+def test_g408_the_model_name_and_effort_do_not_reach_the_prompt(model):
+    """N5 G408 changes the name the client sends (not claude-), and with it output_config.effort (medium -> high) and
+    the empty system-role message it sends under a claude- name only (cc_trace claudealias, N5 G446): the rendered
+    prompt is byte-equal under all of them."""
+    cases = []
+    for alias in (ALIAS, "carthage"):
+        for effort in ("medium", "high"):
+            for drop_empty_system in (False, True):
+                b = dict(body("bare"), model=alias, output_config={"effort": effort})
+                if drop_empty_system:
+                    b["messages"] = [m for m in b["messages"] if not (m["role"] == "system" and not m["content"])]
+                cases.append({"op": "render", "template": template(model), "body": b})
+    assert any(m["role"] == "system" and not m["content"] for m in body("bare")["messages"])  # the captured bare request
+    got = seam(cases)
+    assert all("error" not in g for g in got), got[0]
+    assert len({g["text"] for g in got}) == 1
 
 
 def test_t5_prefix_reuse_turn2(serve):

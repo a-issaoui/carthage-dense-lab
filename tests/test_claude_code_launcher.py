@@ -52,9 +52,9 @@ def test_client_is_the_measured_one(tmp_path, monkeypatch):
     cmd, env = cc.client(e2e1, tmp_path, 8765, 24576, ["-p", "hi"])
     assert cmd == ["claude", "--bare", "--tools", "Bash,Read,Edit", "--append-system-prompt", e2e1.TERSE, "-p", "hi"]
     row = e2e1.claude_env(tmp_path / "home", 8765, 24576)
-    assert {k: v for k, v in env.items() if k not in ("ANTHROPIC_API_KEY", "SHELL", "ZDOTDIR")} == {
-        k: v for k, v in row.items() if k in env and k != "ANTHROPIC_API_KEY"}
-    assert env["ANTHROPIC_API_KEY"] == cc.key_file(tmp_path).read_text().strip()
+    assert {k: v for k, v in env.items() if k not in ("ANTHROPIC_AUTH_TOKEN", "SHELL", "ZDOTDIR")} == {
+        k: v for k, v in row.items() if k in env and k != "ANTHROPIC_AUTH_TOKEN"}
+    assert env["ANTHROPIC_AUTH_TOKEN"] == cc.key_file(tmp_path).read_text().strip()
     assert env["SHELL"] == "/bin/zsh" and (Path(env["ZDOTDIR"]) / ".zshenv").read_text() == e2e1.ZSHENV
 
 
@@ -71,7 +71,10 @@ def test_dry_run_starts_nothing_and_hides_the_key(tmp_path):
 def test_inherited_environment_drops_redirects(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "real")
     monkeypatch.setenv("CARTHAGE_KV_ELASTIC", "0")
-    assert not [k for k in cc.inherited() if k.startswith(("ANTHROPIC_", "CARTHAGE_"))]
+    monkeypatch.setenv("CLAUDE_CODE_MAX_CONTEXT_TOKENS", "8192")
+    monkeypatch.setenv("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "8192")
+    assert not [k for k in cc.inherited() if k.startswith(("ANTHROPIC_", "CARTHAGE_")) or "COMPACT" in k
+                or k == "CLAUDE_CODE_MAX_CONTEXT_TOKENS"]
 
 
 def test_what_follows_run_is_claudes(tmp_path):
@@ -81,7 +84,7 @@ def test_what_follows_run_is_claudes(tmp_path):
                         "--port", "1", "--dry-run", "--window", "7"], env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     assert r.stdout.rstrip().endswith("-p hi --port 1 --dry-run --window 7")
-    assert "127.0.0.1:9000" in r.stdout and f"WINDOW={e2e1.MAX_LEN_30B}" in r.stdout
+    assert "127.0.0.1:9000" in r.stdout and f"CLAUDE_CODE_MAX_CONTEXT_TOKENS={e2e1.declared_window(e2e1.MAX_LEN_30B)}" in r.stdout
 
 
 def test_a_loose_or_empty_key_is_refused(tmp_path):
@@ -107,3 +110,17 @@ def test_no_zsh_refuses(tmp_path, monkeypatch):
     monkeypatch.setattr(cc.shutil, "which", lambda name: None)
     with pytest.raises(SystemExit):
         cc.client(e2e1, tmp_path, 1, 4096, [])
+
+
+def test_g408_a_small_window_is_said(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cc.shutil, "which", lambda name: "/bin/zsh")
+    _, env = cc.client(e2e1, tmp_path, 8765, 8192, [])
+    assert "CLAUDE_CODE_MAX_CONTEXT_TOKENS" not in env and "too small" in capsys.readouterr().err
+    _, env = cc.client(e2e1, tmp_path, 8765, 24576, [])
+    assert int(env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]) == e2e1.declared_window(24576) and not capsys.readouterr().err
+
+
+def test_g408_another_client_version_is_said():
+    assert cc.version_notice(e2e1, f"{e2e1.TRACED_CLIENT} (Claude Code)\n") == ""
+    assert "2.2.0 is installed" in cc.version_notice(e2e1, "2.2.0 (Claude Code)")
+    assert "version unknown" in cc.version_notice(e2e1, "")
