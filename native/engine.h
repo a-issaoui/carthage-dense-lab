@@ -89,7 +89,8 @@ struct Config {
 class Engine {
   public:
     // n_slots sequences of max_len tokens each; max_rows = largest pass (prefill chunk)
-    // expert_gpu_mb: MoE experts of the last layers that fit this budget stay in VRAM, the others run on the CPU
+    // expert_gpu_mb: MoE experts of the last layers that fit this budget stay in VRAM, the others run on the CPU;
+    // < 0 = auto (G360): NE1 with an empty cache that expert_fit sizes under the caller's device cap
     // (the Python engine's expert_policy "cpu" with the same expert_cache_mb places them identically)
     Engine(const std::string& cbin_path, int n_slots = 1, int max_len = 4096, int max_rows = 512, int device = 0,
            double expert_gpu_mb = 0);
@@ -111,12 +112,13 @@ class Engine {
 
     // Appends tokens to a slot in chunks of `chunk` rows; returns the fp32 logits of the last token.
     // chunk <= 16 uses only the row-wise kernels (bit-exact with the Python oracle's chunk=16 prefill).
-    std::vector<float> prefill(int slot, const std::vector<int32_t>& ids, int chunk = 512);
+    // align: pieces cut at the context's absolute multiples of chunk (the C API's reuse rule) instead of from the first id
+    std::vector<float> prefill(int slot, const std::vector<int32_t>& ids, int chunk = 512, bool align = false);
     // The same prefill, returning only argmax(logits of the last token) computed on the device (ties -> lowest index,
     // NaN never selected): a 4-byte copy instead of the full-vocabulary logits (greedy time to first token).
-    int32_t prefill_greedy(int slot, const std::vector<int32_t>& ids, int chunk = 512);
+    int32_t prefill_greedy(int slot, const std::vector<int32_t>& ids, int chunk = 512, bool align = false);
     // The same prefill without any vocabulary projection (KV rows only; e.g. a prompt piece followed by more rows).
-    void prefill_kv(int slot, const std::vector<int32_t>& ids, int chunk = 512);
+    void prefill_kv(int slot, const std::vector<int32_t>& ids, int chunk = 512, bool align = false);
     // One pass over rows of several slots: batch = [(slot, tokens)], each slot once, tokens appended at the
     // slot's current length. Returns fp32 logits [total rows, vocab] (decode / speculative verification).
     std::vector<float> step(const std::vector<std::pair<int, std::vector<int32_t>>>& batch);
@@ -137,6 +139,8 @@ class Engine {
     std::vector<int32_t> step_greedy(const std::vector<std::pair<int, int32_t>>& batch);
     // G1 (gate v3, CARTHAGE_GATE_DIGEST=1 only): fold the last pass's fp16 logits of R rows into h (native/digest.h)
     uint64_t logits_digest(int R, uint64_t h);
+    // the whole KV cache (every layer's keys and values and their KV8 scales, zero at load) folded into h: tests of byte_identical paths
+    uint64_t kv_digest(uint64_t h);
 
     bool use_graphs = true;
     // Captures the one-row decode graph now (no kernel runs, no state changes) so the first request does not pay for
@@ -158,6 +162,13 @@ class Engine {
     size_t weight_bytes() const { return blob_bytes_; }
     void report_stream(FILE* f);  // profiling: when the expert stream started / ended relative to the pass
     size_t vram_bytes() const;
+    // N5 G360: size the NE1 expert cache of an engine created with expert_gpu_mb < 0 ("auto") to what a device cap
+    // leaves: blocks = (cap_mib - the device memory in use now) / one expert block. Before the first pass; a no-op once
+    // fitted, on a dense model or when NE1 is off. Returns the cache's blocks.
+    long long expert_fit(double cap_mib);
+    // N5 G380 b: the KV / expert-cache boundary (kv_reserve). out: elastic layout (0 / 1), the KV stride in
+    // positions, the cache's usable blocks, growths, shrinks, the resident blocks the growths evicted
+    void kv_state(long long out[6]) const;
 
   private:
     // step 5.2b-2: RMSNorm + activation quantisation fused into one launch (bit-identical); CARTHAGE_FUSE_NQ=0 disables
@@ -292,7 +303,7 @@ class Engine {
     std::vector<float> cx_hf_, cx_wts_;
     std::vector<const W4Cpu*> cx_ex_;
     std::vector<const float*> cx_yg_;
-    std::vector<int64_t> cx_rows_;
+    std::vector<int64_t> cx_rows_, cx_off_;
     // PH1: non-final prefill chunks only contribute KV rows; their vocabulary logits are dead.  =0 is the A/B
     // escape hatch for exactness/performance comparison with the historical behavior.
     bool prefill_skip_intermediate_head_ = env_flag("CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD", true);
@@ -315,6 +326,30 @@ class Engine {
     std::vector<LayerW> layers_;
     // KV cache: per layer [NS, KVH, L, D]
     std::vector<__half*> kc_, vc_;
+    size_t kc_bytes_ = 0, vc_bytes_ = 0;  // one layer's allocation
+    // N5 G380 b, the elastic boundary (MoE with the fitted adaptive NE1 cache, fp16 KV, one slot): expert_fit moves
+    // the KV into one slab shared with the cache. The KV sits at the bottom with a stride of kv_cap_ positions (a
+    // multiple of kv_step_, never above max_len_), kc_ / vc_ are views into it; the cache's blocks are counted from
+    // the slab's top, and the blocks below ne1_floor_ are the ones the KV covers at this cap. kv_reserve(n) runs
+    // before a pass writes position n - 1: it grows the cap (evicting the covered blocks, then moving the live rows
+    // to the new stride, a byte copy) and, at the start of a request only, shrinks it. Every kernel reads the stride
+    // from kv_cap_ (= max_len_ in the fixed layout) and the tokens do not depend on the cache's content (NE1), so
+    // both layouts give the same bytes.
+    int kv_cap_ = 0;
+    uint8_t* kv_slab_ = nullptr;
+    size_t kv_slab_bytes_ = 0, kv_off0_ = 0;  // block 0's offset in the slab
+    int kv_step_ = 0;
+    int kv_top_ = 0;   // rows [0, kv_top_) of the slot may have been written under this cap
+    int ne1_floor_ = 0;
+    bool kv_dead_ = false;  // a resize failed half way: the rows are lost
+    long long kv_grows_ = 0, kv_shrinks_ = 0, kv_evicted_ = 0;
+    double kv_ms_ = 0;
+    size_t kv_pos_bytes() const { return kc_.size() * 2 * cfg_.kv_heads * cfg_.head_dim * 2; }  // one position, every buffer
+    int ne1_floor_for(int cap) const;
+    bool kv_slab_fit(long long nblk);       // false: the fixed layout stays (the caller fits the cache as before)
+    void kv_place();                        // kc_ / vc_ at kv_cap_
+    void kv_resize(int cap, int live);
+    void kv_reserve(long long need, bool request_start);
     // activations
     __half *x_ = nullptr, *h_ = nullptr, *qp_ = nullptr, *kp_ = nullptr, *vp_ = nullptr, *q_ = nullptr,
            *att_ = nullptr, *g_ = nullptr, *u_ = nullptr, *m_ = nullptr, *y_ = nullptr, *logits_ = nullptr;
@@ -358,7 +393,28 @@ class Engine {
     int *brow_ = nullptr, *host_brow_ = nullptr;
     float *bw_ = nullptr, *host_bw_ = nullptr;
     __half *bh_ = nullptr, *bexp_y_ = nullptr;
-    void moe_block_batch(const LayerW& L, const __half* h, int S);
+    void moe_block_batch(const LayerW& L, const __half* const* hs, int n, int S);  // n pieces' rows (S: outside a group)
+    // G366 d: up to share_ batched prefill pieces of one request run layer by layer on ONE expert stream (forward's
+    // group). Each piece owns the buffers that live across a piece switch; pc_[0] is the engine's own set, the others
+    // are allocated at load. use_piece(p) points the members at piece p's. byte_identical to separate passes.
+    struct Piece {
+        __half *x, *h, *y;
+        float* moe_out;
+        int* brow;
+        float* bw;
+        int64_t* rows;
+        int32_t* emb_qw;
+        __half* emb_sc;
+        int S;
+        bool contiguous, long_rows, pending;  // pending: forward's fused residual add (y into x) not yet launched
+    };
+    std::vector<Piece> pc_;
+    std::vector<std::vector<int>> pstart_;  // per piece: its bucket offsets per expert in the current layer
+    std::vector<const __half*> grp_h_;      // per piece: the current layer's expert input
+    int share_ = 3;   // pieces per group (CARTHAGE_MOE_SHARE; 1 = every pass streams alone): plans/2026-11-14_g366d
+    int grp_n_ = 0;   // pieces of the group forward() is running (0: a plain pass)
+    long long moe_passes_ = 0, moe_streams_ = 0;  // batched prefill passes and the expert streams they ran on
+    void use_piece(int p);
     void run_expert(const uint8_t* slot, const int* rows, const float* w, int n, const __half* h);
     void shared_expert(const LayerW& L, const __half* h, __half* y, int M);
     // MOE1: the same work split in two - compute (into moe_y16_ / bexp_y_, sg_) and the add into y
@@ -387,8 +443,9 @@ class Engine {
     unsigned hg1_seq_ = 0;
     cudaEvent_t hg1_ev_ = nullptr;
     // NE1 (results/step5/PREREG_MOE6R.md, CARTHAGE_NE1=1): every MoE layer is a CPU layer (host copies of all
-    // experts); a VRAM cache of (layer, expert) blocks in the CPU layout serves one-row (HG1) decode through the
-    // exact NE1 kernels (kernels/carthage_ne1.cu) -> the output does not depend on the placement
+    // experts); a VRAM cache of (layer, expert) blocks in the CPU layout serves HG1 passes (one-row decode, and the
+    // 2..16-row verify pass: N5 G356 c) through the exact NE1 kernels (kernels/carthage_ne1.cu) -> the output does
+    // not depend on the placement. Only one-row passes drive the placement (ne1_plan), so it does not depend on drafts
     bool ne1_ = false;
     uint8_t* ne1_cache_ = nullptr;          // blocks of expert_raw_bytes_
     int* ne1_tab_ = nullptr;                // device [layers][E] -> block or -1
@@ -396,11 +453,36 @@ class Engine {
     std::vector<int> ne1_layer_n_;          // resident experts per layer
     int8_t* ne1_a_ = nullptr;
     float *ne1_xs_ = nullptr, *ne1_as_ = nullptr, *ne1_g_ = nullptr, *ne1_u_ = nullptr, *ne1_y_ = nullptr;
-    float* ne1_hy_ = nullptr;               // pinned [k][H]: the resident experts' y of the pending row
+    float* ne1_hy_ = nullptr;               // pinned [MOE_ROWS * k][H]: the resident experts' y of the pending rows
+    long long ne1_rows_hits_ = 0, ne1_rows_picks_ = 0;  // 2..16-row passes: routed expert rows from the cache / all
+    long long ne1_rows_bhits_ = 0, ne1_rows_blocks_ = 0;  // the same in distinct experts per layer call
+    double ne1_rows_wait_ms_ = 0;                       // the CPU's wait for the GPU rows after its own experts
     cudaEvent_t ne1_ev_ = nullptr;          // after the D2H of ne1_hy_
     bool ne1_pending_ = false;
     long long ne1_hits_ = 0;                // routed experts served from the cache (reported at release)              // the pending HG1 job has GPU experts (wait ne1_ev_ before its combine)
-    void ne1_setup(double budget_mb);
+    void ne1_setup();                       // parameters, tables, the small buffers: an empty cache
+    // the cache of nblk blocks: placement, uploads (once, before any pass). slab: the blocks live there (G380 b),
+    // filled from the top down to block floor
+    void ne1_fit(long long nblk, uint8_t* slab = nullptr, int floor = 0);
+    int ne1_static_n_ = 0;                  // the static cache's blocks (CARTHAGE_NE1_ADAPT=0)
+    bool ne1_auto_ = false;                 // G360: the cache waits for expert_fit (budget "auto")
+    // G359: the cache adapts to the session (CARTHAGE_NE1_ADAPT, on with NE1). Every one-row layer call counts its
+    // routed experts; a non-resident one whose count exceeds the least used resident block's by ne1_margin_ replaces it
+    // (upload queued on the compute stream after the layer's flag release); every ne1_half_life_ tokens the counts
+    // halve. Deterministic in the token sequence; tools/moe_route_stats.py adaptive() is its replay. The output never
+    // depends on the placement (byte_identical), only the speed does.
+    bool ne1_adapt_ = false;
+    int ne1_margin_ = 3;                    // = ceil(one upload / the time a hit saves) on this host (plan G359; H3)
+    int ne1_half_life_ = 128;               // tokens (sweep: results/n32/g359/sweep.json)
+    int ne1_routers_ = 0;                   // MoE layers: half_life tokens = half_life * routers one-row calls
+    std::vector<uint32_t> ne1_cnt_;         // [layers][E] decayed picks
+    std::vector<int> ne1_owner_;            // block -> layer * E + expert, or -1
+    struct Ne1Promo { int id, old, block; };
+    std::vector<Ne1Promo> ne1_promo_;       // the pending layer's replacements, planned before the flag release
+    std::vector<int> ne1_cand_;
+    long long ne1_calls_ = 0, ne1_picks_ = 0, ne1_uploads_ = 0;
+    void ne1_plan(int li);                  // count this one-row call's picks (host_ridx_) and plan its replacements
+    void ne1_apply();                       // queue the planned uploads and table updates
   public:
     // CARTHAGE_MOE_PROF: ms in [routing sync wait, CPU experts, -, calls, batched GPU-layer experts, batched streamed
     // (CPU-layer) experts incl. PCIe, batched shared experts]; the batched entries are timed with CUDA events (profiling
@@ -445,7 +527,7 @@ class Engine {
     void greedy_argmax(int R);  // R rows' greedy tokens into argmax_ (skipped when the fused head wrote them)
     std::vector<float> logits_to_host(int R);
     void logits_to_host(int R, std::vector<float>& out);
-    void prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head);  // prefill / _greedy / _kv
+    void prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head, bool align);  // prefill / _greedy / _kv
     int32_t argmax_to_host();  // argmax of the last single-row pass (fused head result, else launch_argmax)
 };
 

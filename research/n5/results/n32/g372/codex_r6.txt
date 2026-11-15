@@ -1,0 +1,3 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/results/claude_backend/e2e1/e2e1.py:422 — launching the harness from `/home/user/project/.venv/bin/python` hides `sys.executable` behind the `/home` tmpfs while rebinding only `sys.base_prefix`, so every hidden-test invocation exits without running and valid solutions receive failures -> also read-only-bind `Path(sys.prefix)` or add a regression test executed from a home-hosted virtualenv.

@@ -61,6 +61,10 @@ def test_longest_suffix_lookup_equals_plain_greedy_on_every_prompt(eng, data):
         gen(eng, code["ids"], 128, stops)
         passes, drafted, accepted = (a - b for a, b in zip(eng.lookup_counts(), before, strict=True))
         assert passes > 0 and drafted >= accepted > passes
+        hist = eng.lookup_hist()  # N5 G374: the same passes by (drafted, accepted); cumulative, as the counts
+        assert all(1 <= d <= 15 and 0 <= a <= d for d, a in hist)
+        assert (sum(hist.values()), sum(d * n for (d, _), n in hist.items()),
+                sum(a * n for (_, a), n in hist.items())) == eng.lookup_counts()
     finally:
         eng.set_lookup(0)
 

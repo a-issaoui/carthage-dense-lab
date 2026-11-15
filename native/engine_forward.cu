@@ -189,16 +189,37 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
     };
     const int H = cfg_.hidden, NH = cfg_.heads, KVH = cfg_.kv_heads, D = cfg_.head_dim, I = cfg_.intermediate;
     const float scale = cfg_.attn_scale > 0.f ? cfg_.attn_scale : (float)(1.0 / std::sqrt((double)D));
-    if (cfg_.num_experts && S >= moe_batch_min_) ring_start();  // prompt pass: start streaming CPU-layer experts now
-    if (embed_host_)  // the pass's gathered columns (stage_rows): same kernel, same values, V = S
-        launch_embed_w8(emb_qw_dev_, emb_sc_dev_, emb_iota_, x_, S, H, S, embed_.group, st_);
-    else
-        embed_.qh ? launch_embed_hb(embed_.bits, embed_.qw, embed_.qh, embed_.scales, embed_.offsets, ids_, x_, S, H,
-                                    embed_.n, embed_.group, st_)
-                  : launch_embed_w8((const int32_t*)embed_.qw, embed_.scales, ids_, x_, S, H, embed_.n, embed_.group, st_);
-    if (cfg_.embed_scale != 1.f)  // the Python engine multiplies by the scale as an fp16 tensor
-        launch_scale(x_, __half2float(__float2half(cfg_.embed_scale)), (size_t)S * H, st_);
-    debug_half("embedding", -1, x_, (size_t)S * H);
+    // G366 d: a group of P staged pieces (prefill_rows) runs layer by layer, piece after piece, so the pieces share
+    // each layer's expert stream. A piece's launches are those of its own pass, on its own buffers (engine.h Piece);
+    // piece p + 1 reads the KV rows piece p wrote in the same layer, queued before it on the one compute stream.
+    const int P = grp_n_ ? grp_n_ : 1;
+    if (cfg_.num_experts && S >= moe_batch_min_) {
+        ring_start();  // prompt pass: start streaming CPU-layer experts now
+        moe_passes_ += P;
+        ++moe_streams_;
+    }
+    bool add_pending = false;  // F2b below
+    int cur = 0;
+    auto piece = [&](int p) {  // the launches that follow are piece p's
+        if (!grp_n_) return;
+        pc_[cur].pending = add_pending;
+        cur = p;
+        use_piece(p);
+        S = pc_[p].S;
+        add_pending = pc_[p].pending;
+    };
+    for (int pi = 0; pi < P; ++pi) {
+        piece(pi);
+        if (embed_host_)  // the pass's gathered columns (stage_rows): same kernel, same values, V = S
+            launch_embed_w8(emb_qw_dev_, emb_sc_dev_, emb_iota_, x_, S, H, S, embed_.group, st_);
+        else
+            embed_.qh ? launch_embed_hb(embed_.bits, embed_.qw, embed_.qh, embed_.scales, embed_.offsets, ids_, x_, S, H,
+                                        embed_.n, embed_.group, st_)
+                      : launch_embed_w8((const int32_t*)embed_.qw, embed_.scales, ids_, x_, S, H, embed_.n, embed_.group, st_);
+        if (cfg_.embed_scale != 1.f)  // the Python engine multiplies by the scale as an fp16 tensor
+            launch_scale(x_, __half2float(__float2half(cfg_.embed_scale)), (size_t)S * H, st_);
+        debug_half("embedding", -1, x_, (size_t)S * H);
+    }
     auto dump_x = [&] {
         if (!dump) return;
         hg1_flush();
@@ -211,7 +232,6 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
     // F2b: a plain residual add (no output norm, no residual scale) is left PENDING and done by the next
     // norm + quantise launch (add_rms_norm_quant_kernel) when that launch covers the same rows; flush_add() runs it
     // as its own launch wherever anything else reads x_ first. Off under the hidden-state dump (it reads x_).
-    bool add_pending = false;
     auto flush_add = [&] {
         if (add_pending) launch_add(x_, y_, (size_t)S * H, st_);
         add_pending = false;
@@ -234,6 +254,8 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
     bool layer_q_ready = false, final_q_ready = false;
     for (int li = 0; li < cfg_.layers; ++li) {
         const LayerW& L = layers_[li];
+        for (int pi = 0; pi < P; ++pi) {  // (the body keeps the layer's indentation: one piece outside a group)
+        piece(pi);
         if (cfg_.neox) {  // GPT-NeoX: its own layer (no fused paths; x_ in, x_ out)
             dump_x();
             debug_half("layer_input", li, x_, (size_t)S * H);
@@ -272,13 +294,13 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
             CK(cudaMemcpy2DAsync(mc_, (size_t)R * 2, mkv_, (size_t)(R + DR) * 2, (size_t)R * 2, S,
                                  cudaMemcpyDeviceToDevice, st_));
             launch_rms_norm(mc_, L.kv_a_norm, mc_, S, R, MLA_NORM_EPS, st_);
-            launch_mla_cache_write(mc_, mkv_, rope_cos_, rope_sin_, slot_, pos_, kc_[li], S, R, DR, max_len_,
+            launch_mla_cache_write(mc_, mkv_, rope_cos_, rope_sin_, slot_, pos_, kc_[li], S, R, DR, kv_cap_,
                                    cfg_.rope_interleave, st_);
             if (!(o20_ && long_rows_ && o20_scratch_ &&  // O20: long-context single row
                   launch_mla_attention_o20(mq_, rope_cos_, rope_sin_, kc_[li], L.w_uk, L.w_uv, slot_, pos_, att_, o20_scratch_,
-                                           S, NH, cfg_.qk_nope, DR, cfg_.v_head_dim, R, max_len_, scale, cfg_.rope_interleave, st_)) &&
+                                           S, NH, cfg_.qk_nope, DR, cfg_.v_head_dim, R, kv_cap_, scale, cfg_.rope_interleave, st_)) &&
                 !launch_mla_attention(mq_, rope_cos_, rope_sin_, kc_[li], L.w_uk, L.w_uv, slot_, pos_, att_, S, NH,
-                                      cfg_.qk_nope, DR, cfg_.v_head_dim, R, max_len_, scale, cfg_.rope_interleave, st_))
+                                      cfg_.qk_nope, DR, cfg_.v_head_dim, R, kv_cap_, scale, cfg_.rope_interleave, st_))
                 throw std::runtime_error("MLA: unsupported sizes");
         } else {
             if (!qdone) quantize(hin, S, H, cfg_.hadamard);
@@ -298,7 +320,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                                                      head_norm ? L.k_norm : nullptr, cfg_.eps,
                                                      local ? rope_cos_l_ : rope_cos_, local ? rope_sin_l_ : rope_sin_,
                                                      slot_, pos_, q_, kc_[li], vc_[li], kv8_ ? ks_[li] : nullptr,
-                                                     kv8_ ? vs_[li] : nullptr, NH, KVH, D, max_len_,
+                                                     kv8_ ? vs_[li] : nullptr, NH, KVH, D, kv_cap_,
                                                      !kv8_ ? 0 : kv8v_ ? 2 : 1, trw_cnt_, st_);
             if (trw1_ && !trw) refused("CARTHAGE_TRW1", 64u);
             const bool tri = !trw && !L.q.qh && !L.k.qh && !L.v.qh &&  // TRI1: q + k + v in one M = 1 launch (byte-identical)
@@ -322,11 +344,11 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
             } else if (kv8_ && cfg_.qk_head_norm && !cfg_.qk_norm) {  // KV8: per-head q / k norm + RoPE + INT8 cache write
                 launch_rope_kv8(qp_, kp_, vp_, L.q_norm, L.k_norm, cfg_.eps, local ? rope_cos_l_ : rope_cos_,
                                 local ? rope_sin_l_ : rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], ks_[li], vs_[li], S,
-                                NH, KVH, D, max_len_, !kv8v_, st_);
+                                NH, KVH, D, kv_cap_, !kv8v_, st_);
             } else if (cfg_.qk_head_norm && !cfg_.qk_norm && f2c_ && D <= 256) {  // F2c: per-head q / k norm in the RoPE launch (Codex: qk_norm wins)
                 (kv1_ ? launch_rope_kv_norm_kv1 : launch_rope_kv_norm)(qp_, kp_, vp_, L.q_norm, L.k_norm, cfg_.eps, local ? rope_cos_l_ : rope_cos_,
                                     local ? rope_sin_l_ : rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], S, NH, KVH, D,
-                                    max_len_, st_);
+                                    kv_cap_, st_);
             } else {
                 if (cfg_.qk_norm) {            // over the whole projection
                     launch_rms_norm(qp_, L.q_norm, qp_, S, NH * D, cfg_.eps, st_);
@@ -338,74 +360,74 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                 if (kv8_)
                     launch_rope_kv8(qp_, kp_, vp_, nullptr, nullptr, cfg_.eps, local ? rope_cos_l_ : rope_cos_,
                                     local ? rope_sin_l_ : rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], ks_[li],
-                                    vs_[li], S, NH, KVH, D, max_len_, !kv8v_, st_);
+                                    vs_[li], S, NH, KVH, D, kv_cap_, !kv8v_, st_);
                 else
                 (kv1_ ? launch_rope_kv_kv1 : launch_rope_kv)(qp_, kp_, vp_, local ? rope_cos_l_ : rope_cos_, local ? rope_sin_l_ : rope_sin_, slot_,
-                               pos_, q_, kc_[li], vc_[li], S, NH, KVH, D, max_len_, st_);
+                               pos_, q_, kc_[li], vc_[li], S, NH, KVH, D, kv_cap_, st_);
             }
-            if (kv8_sim_) launch_kv8_sim(kc_[li], vc_[li], slot_, pos_, S, KVH, D, max_len_, kv8_sim_, st_);
+            if (kv8_sim_) launch_kv8_sim(kc_[li], vc_[li], slot_, pos_, S, KVH, D, kv_cap_, kv8_sim_, st_);
             if (kv8_) {  // INT8 cache readers: PA2 for prompt chunks, fused decode + quantiser, else per-row
                 const bool done =
                     (pa2_ && launch_prefill_attention_pa2_kv8(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH,
-                                                     KVH, max_len_, D, scale, window, cfg_.attn_softcap,
+                                                     KVH, kv_cap_, D, scale, window, cfg_.attn_softcap,
                                                      rows_contiguous_, !kv8v_, st_)) ||
                     (dt1_ && att_qfuse_ && S == 1 && L.o.k == NH * D &&
                      (oq_done = launch_decode_attention_dt1_quant(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_,
-                                                                  att_, qa_, qxs_, qasum_, S, NH, KVH, max_len_, D,
+                                                                  att_, qa_, qxs_, qasum_, S, NH, KVH, kv_cap_, D,
                                                                   scale, window, cfg_.attn_softcap, cfg_.hadamard,
                                                                   !kv8v_, true, long_rows_ ? dt1_parts_long_ : dt1_parts_short_,
                                                                   dt1_scr_, dt1_cnt_, st_))) ||
                     (att_qfuse_ && S == 1 && L.o.k == NH * D &&
                      (oq_done = launch_decode_attention_kv8_quant(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_,
-                                                                  att_, qa_, qxs_, qasum_, S, NH, KVH, max_len_, D,
+                                                                  att_, qa_, qxs_, qasum_, S, NH, KVH, kv_cap_, D,
                                                                   scale, window, cfg_.attn_softcap, cfg_.hadamard,
                                                                   !kv8v_, st_))) ||
                     // DT1R: 2 - 16 decode rows (speculative verify, batches), each bit-identical to one-row DT1
                     (dt1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS && L.o.k == NH * D &&
                      launch_decode_attention_dt1_rows(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH,
-                                                      KVH, max_len_, D, scale, window, cfg_.attn_softcap, cfg_.hadamard,
+                                                      KVH, kv_cap_, D, scale, window, cfg_.attn_softcap, cfg_.hadamard,
                                                       !kv8v_, true, dt1_parts_short_, dt1_parts_long_, long_min_pos_,
                                                       dt1_scr_, dt1_cnt_, st_)) ||
                     launch_decode_attention_kv8(q_, kc_[li], vc_[li], ks_[li], vs_[li], slot_, pos_, att_, S, NH, KVH,
-                                                max_len_, D, scale, window, cfg_.attn_softcap, !kv8v_, st_);
+                                                kv_cap_, D, scale, window, cfg_.attn_softcap, !kv8v_, st_);
                 if (!done) throw std::runtime_error("KV8: unsupported attention shape");
             } else if (  // N5 A1 / A2: DT1 on the FP16 KV1 cache, opt-in. First, so every 1 - DT1R_MAX_ROWS-row
                        // decode pass is DT1 / DT1R (each row bit-identical to one-row DT1): speculation stays exact
                        // whatever else is enabled. The two launchers refuse the same shapes, M aside.
                        !(dt1f_ && dt1_ && kv1_ && att_qfuse_ && S == 1 && L.o.k == NH * D &&
                          (oq_done = dt1f_ran = launch_decode_attention_dt1_quant(q_, kc_[li], vc_[li], nullptr, nullptr, slot_, pos_,
-                                                                      att_, qa_, qxs_, qasum_, S, NH, KVH, max_len_, D,
+                                                                      att_, qa_, qxs_, qasum_, S, NH, KVH, kv_cap_, D,
                                                                       scale, window, cfg_.attn_softcap, cfg_.hadamard,
                                                                       false, false, long_rows_ ? dt1_parts_long_ : dt1f_parts_short_,
                                                                       dt1_scr_, dt1_cnt_, st_, long_rows_ ? 0 : dt1_gb_short_,
                                                                       long_rows_ ? 0 : dt1f_tpp_short_))) &&
                        !(dt1f_ && dt1_ && kv1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS && L.o.k == NH * D &&
                          launch_decode_attention_dt1_rows(q_, kc_[li], vc_[li], nullptr, nullptr, slot_, pos_, att_, S, NH,
-                                                          KVH, max_len_, D, scale, window, cfg_.attn_softcap,
+                                                          KVH, kv_cap_, D, scale, window, cfg_.attn_softcap,
                                                           cfg_.hadamard, false, false, dt1f_parts_short_, dt1_parts_long_,
                                                           long_min_pos_, dt1_scr_, dt1_cnt_, st_, dt1f_tpp_short_)) &&
                        !(x5_vatt_ && kv1_ && launch_verify_attention_kv1(q_, kc_[li], vc_[li], slot_, pos_, x5_part_, att_, S, NH,
-                                                                     KVH, max_len_, D, scale, window, cfg_.attn_softcap,
+                                                                     KVH, kv_cap_, D, scale, window, cfg_.attn_softcap,
                                                                      st_)) &&
-                       !(pa2_ && launch_prefill_attention_pa2(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
+                       !(pa2_ && launch_prefill_attention_pa2(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, kv_cap_, D,
                                                        scale, window, cfg_.attn_softcap, kv1_, rows_contiguous_, st_)) &&
-                !(pa1_ && (kv1_ ? launch_prefill_attention_kv1 : launch_prefill_attention)(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D,
+                !(pa1_ && (kv1_ ? launch_prefill_attention_kv1 : launch_prefill_attention)(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, kv_cap_, D,
                                                    scale, window, cfg_.attn_softcap, st_)) &&
                 !(o19_ && long_rows_ && kv1_ &&  // O19: long-context single row (split parts + merge)
-                  launch_decode_attention_split_kv1(q_, kc_[li], vc_[li], slot_, pos_, o19_part_, att_, S, NH, KVH, max_len_,
+                  launch_decode_attention_split_kv1(q_, kc_[li], vc_[li], slot_, pos_, o19_part_, att_, S, NH, KVH, kv_cap_,
                                                     D, scale, window, cfg_.attn_softcap, st_)) &&
                 // AS1: the same fused attention + quantiser, each head split over AS1_PARTS blocks (long context)
                 !(as1_ && long_rows_ && att_qfuse_ && kv1_ && S == 1 && L.o.k == NH * D &&
                   (oq_done = launch_decode_attention_as1_quant(q_, kc_[li], vc_[li], slot_, pos_, att_, qa_, qxs_, qasum_,
-                                                               S, NH, KVH, max_len_, D, scale, window, cfg_.attn_softcap,
+                                                               S, NH, KVH, kv_cap_, D, scale, window, cfg_.attn_softcap,
                                                                cfg_.hadamard, AS1_PARTS, as1_scr_, as1_cnt_, st_))) &&
                 // U06d-1: single row, KV1 cache, o_proj reads exactly the [NH D] attention output -> attention + its
                 // quantiser in one launch (att_ still written); else the attention here and the quantiser in linear()
                 !(att_qfuse_ && kv1_ && S == 1 && L.o.k == NH * D &&
                   (oq_done = launch_decode_attention_kv1_quant(q_, kc_[li], vc_[li], slot_, pos_, att_, qa_, qxs_, qasum_, S, NH,
-                                                               KVH, max_len_, D, scale, window, cfg_.attn_softcap,
+                                                               KVH, kv_cap_, D, scale, window, cfg_.attn_softcap,
                                                                cfg_.hadamard, st_))) &&
-                !(kv1_ ? launch_decode_attention_kv1 : launch_decode_attention_ext)(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, max_len_, D, scale,
+                !(kv1_ ? launch_decode_attention_kv1 : launch_decode_attention_ext)(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, kv_cap_, D, scale,
                                              window, cfg_.attn_softcap, st_))
                 throw std::runtime_error("unsupported head_dim");
         }
@@ -441,6 +463,16 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
         } else if (!o_res_done && (flush_add(), L.post_norm)) {
             launch_rms_norm(x_, L.post_norm, h_, S, H, cfg_.eps, st_);
             hm = h_;
+        }
+        if (L.router && P > 1) {  // the group's MoE layer: every piece's attention half first, then one expert step
+            grp_h_[pi] = hm;
+            if (pi + 1 < P) continue;
+            moe_block_batch(L, grp_h_.data(), P, S);
+            for (int p = 0; p < P; ++p) {
+                piece(p);
+                launch_add(x_, y_, (size_t)S * H, st_);
+            }
+            continue;
         }
         if (L.router) {  // MoE layer (runtime/engine.py: x = x + experts(h) [+ gated shared expert])
             moe_block(L, hm, S);
@@ -513,6 +545,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
         debug_half("mlp_down", li, y_, (size_t)S * H);
         branch_out(L.mlp_out_norm);
         debug_half("layer_output", li, x_, (size_t)S * H);
+        }
     }
     // PH1: a non-final prefill chunk contributes KV rows but its vocabulary logits are dead.  In the accepted
     // fused-down configuration the final residual/RMSNorm/A8 epilogue has already run above; deliberately leave it
@@ -583,9 +616,9 @@ void Engine::neox_layer(const LayerW& L, int li, int S, float scale) {
     linear_q(L.k, kp_, S);
     linear_q(L.v, vp_, S);
     launch_rope_kv_partial(qp_, kp_, vp_, rope_cos_, rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], S, NH, KVH, D, R,
-                           max_len_, kv1_, st_);
+                           kv_cap_, kv1_, st_);
     if (!(kv1_ ? launch_decode_attention_kv1 : launch_decode_attention_ext)(q_, kc_[li], vc_[li], slot_, pos_, att_, S,
-                                                                           NH, KVH, max_len_, D, scale, 0, 0.f, st_))
+                                                                           NH, KVH, kv_cap_, D, scale, 0, 0.f, st_))
         throw std::runtime_error("gpt_neox: unsupported head_dim");
     debug_half("attention", li, att_, (size_t)S * NH * D);
     linear(L.o, att_, y_, S, false);
@@ -615,6 +648,12 @@ void Engine::stage_rows(const std::vector<int32_t>& ids, const std::vector<int64
         if (id < 0 || id >= cfg_.vocab) throw std::runtime_error("token id out of range");
         if (slots[i] < 0 || slots[i] >= n_slots_) throw std::runtime_error("row slot out of range");
         if (pos[i] < 0 || pos[i] >= max_len_) throw std::runtime_error("row position out of range");
+    }
+    if (kv_slab_ || kv_dead_) {  // G380 b: the stride covers every row of this pass before any of them is written
+        int64_t top = 0;
+        for (const int64_t p : pos) top = std::max(top, p + 1);
+        kv_reserve(top, false);
+        kv_top_ = std::max(kv_top_, (int)top);
     }
     if (stage_debug_) {
         auto hash_bytes = [](const void* p, size_t n) {
@@ -907,42 +946,85 @@ int32_t Engine::argmax_to_host() {
     return host_argmax_[0];
 }
 
-void Engine::prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head) {
+void Engine::prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head, bool align) {
     if (slot < 0 || slot >= n_slots_ || ids.empty() || chunk < 1) throw std::runtime_error("bad prefill");
     if (lens_[slot] + (long long)ids.size() > max_len_) throw std::runtime_error("context overflow");
     // every id before the first chunk: a bad id in a later chunk must not leave earlier chunks committed (lens_)
     for (const int32_t id : ids)
         if (id < 0 || id >= cfg_.vocab) throw std::runtime_error("token id out of range");
+    kv_reserve(lens_[slot] + (long long)ids.size(), true);  // G380 b: once for the whole prompt; a request may shrink
     chunk = std::min(chunk, max_rows_);
-    for (size_t s = 0; s < ids.size(); s += chunk) {
-        const size_t n = std::min((size_t)chunk, ids.size() - s);
-        std::vector<int32_t> part(ids.begin() + s, ids.begin() + s + n);
-        std::vector<int64_t> sl(n, slot), pos(n);
-        for (size_t i = 0; i < n; ++i) pos[i] = lens_[slot] + i;
+    std::vector<size_t> cut{0};  // the pieces' bounds in ids
+    while (cut.back() < ids.size()) {
+        size_t n = std::min((size_t)chunk, ids.size() - cut.back());
+        if (align) n = std::min(n, (size_t)chunk - (size_t)((lens_[slot] + (long long)cut.back()) % chunk));
+        cut.push_back(cut.back() + n);
+    }
+    const size_t parts = cut.size() - 1;
+    // Debug/dump modes define records through final_norm/logits for every forward call, so retain the old path.
+    // CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD=0 is the exact A/B escape hatch; default is the optimized path.
+    const bool every_head = dump || stage_debug_ || quant_dump_ || !prefill_skip_intermediate_head_;
+    // G366 d: consecutive batched pieces run as groups of up to share_ on one expert stream (forward). A run one
+    // longer than a group splits evenly (2 + 2, not 3 + 1): a lone piece would pay a whole stream for itself.
+    // Not with CARTHAGE_D_RESFUSE: a dense layer's fused epilogue leaves the next layer's quantised input in the
+    // scratch every piece shares (Codex G366 d #1).
+    const bool share = pc_.size() > 1 && !every_head && !xdet_dev_ && !d_resfuse_;
+    auto batched = [&](size_t i) { return (int)(cut[i + 1] - cut[i]) >= moe_batch_min_; };
+    struct Grp {  // the engine is back on its own buffers on every exit
+        Engine& e;
+        ~Grp() {
+            if (!e.grp_n_) return;
+            e.grp_n_ = 0;
+            e.use_piece(0);
+        }
+    } grp{*this};
+    for (size_t i = 0; i < parts;) {
+        size_t g = 1;
+        if (share && batched(i)) {
+            size_t run = 1;
+            while (i + run < parts && batched(i + run)) ++run;
+            const size_t pm = pc_.size();
+            g = run <= pm ? run : pm >= 3 && run - pm == 1 ? pm - 1 : pm;
+        }
         trace::Range pr("dense.prefill_chunk");
-        stage_rows(part, sl, pos);
-        const bool final_chunk = s + n == ids.size();
-        // Debug/dump modes define records through final_norm/logits for every forward call, so retain the old path.
-        // CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD=0 is the exact A/B escape hatch; default is the optimized path.
-        const bool produce_logits = (final_chunk && final_head) || dump || stage_debug_ || quant_dump_ ||
-                                    !prefill_skip_intermediate_head_;
+        if (g > 1) grp_n_ = (int)g;
+        size_t rows = 0;
+        for (size_t j = 0; j < g; ++j) {
+            const size_t s = cut[i + j], n = cut[i + j + 1] - s;
+            std::vector<int32_t> part(ids.begin() + s, ids.begin() + s + n);
+            std::vector<int64_t> sl(n, slot), pos(n);
+            for (size_t r = 0; r < n; ++r) pos[r] = lens_[slot] + rows + r;
+            if (g > 1) use_piece((int)j);
+            stage_rows(part, sl, pos);
+            if (g > 1) {
+                Piece& c = pc_[j];
+                c.S = (int)n; c.contiguous = rows_contiguous_; c.long_rows = long_rows_; c.pending = false;
+            }
+            rows += n;
+        }
+        const bool produce_logits = (i + g == parts && final_head) || every_head;
         struct Xdet {  // N5 E52: the trace records eager prefill passes only, and stops recording on any exit
             bool& on;
             ~Xdet() { on = false; }
         } xdet{xdet_prefill_};
         xdet_prefill_ = xdet_dev_ != nullptr;
-        forward((int)n, true, produce_logits);
-        lens_[slot] += n;
+        forward(g > 1 ? pc_[0].S : (int)rows, true, produce_logits);
+        if (g > 1) {
+            grp_n_ = 0;
+            use_piece(0);
+        }
+        lens_[slot] += rows;
+        i += g;
     }
 }
 
-std::vector<float> Engine::prefill(int slot, const std::vector<int32_t>& ids, int chunk) {
-    prefill_rows(slot, ids, chunk, true);
+std::vector<float> Engine::prefill(int slot, const std::vector<int32_t>& ids, int chunk, bool align) {
+    prefill_rows(slot, ids, chunk, true, align);
     return logits_to_host(1);
 }
 
-int32_t Engine::prefill_greedy(int slot, const std::vector<int32_t>& ids, int chunk) {
-    prefill_rows(slot, ids, chunk, true);
+int32_t Engine::prefill_greedy(int slot, const std::vector<int32_t>& ids, int chunk, bool align) {
+    prefill_rows(slot, ids, chunk, true, align);
     if (cfg_.logits_div != 1.f || cfg_.final_softcap > 0.f) {
         // Exactly the historical argmax of the transformed fp32 logits: a saturating soft-cap can make distinct fp16
         // logits equal after the transform, and that tie must resolve as before (lowest index of the capped values).
@@ -962,8 +1044,8 @@ void Engine::decode_logits(int slot, int32_t token, std::vector<float>& out) {
     logits_to_host(1, out);
 }
 
-void Engine::prefill_kv(int slot, const std::vector<int32_t>& ids, int chunk) {
-    prefill_rows(slot, ids, chunk, false);
+void Engine::prefill_kv(int slot, const std::vector<int32_t>& ids, int chunk, bool align) {
+    prefill_rows(slot, ids, chunk, false, align);
 }
 
 std::vector<float> Engine::step(const std::vector<std::pair<int, std::vector<int32_t>>>& batch) {
@@ -1013,6 +1095,33 @@ uint64_t Engine::logits_digest(int R, uint64_t h) {
     CK(cudaMemcpyAsync(lg.data(), logits_, lg.size() * 2, cudaMemcpyDeviceToHost, st_));
     CK(cudaStreamSynchronize(st_));
     return fnv1a64(lg.data(), lg.size() * 2, h);
+}
+
+uint64_t Engine::kv_digest(uint64_t h) {
+    if (cfg_.num_experts > 0 && !kv8_ && !cfg_.kv_lora_rank && n_slots_ == 1) {
+        // G380 b: an MoE engine's committed rows, by (buffer, head, position): the same bytes in the fixed layout
+        // (stride max_len) and the elastic one (stride kv_cap), so the two compare
+        const size_t hb = (size_t)cfg_.head_dim * 2, n = (size_t)lens_[0] * hb, stride = (size_t)kv_cap_ * hb;
+        std::vector<unsigned char> b(n);
+        for (size_t i = 0; n && i < kc_.size(); ++i)
+            for (const __half* p : {kc_[i], vc_[i]})
+                for (int hd = 0; hd < cfg_.kv_heads; ++hd) {
+                    CK(cudaMemcpy(b.data(), (const uint8_t*)p + hd * stride, n, cudaMemcpyDeviceToHost));
+                    h = fnv1a64(b.data(), n, h);
+                }
+        return h;
+    }
+    std::vector<unsigned char> b(std::max(kc_bytes_, vc_bytes_));
+    const size_t ns = kv8_ ? kc_bytes_ / (kv8v_ ? 2 : 1) / KV8_GROUP * 2 : 0;  // KV8: one fp16 scale per group
+    for (size_t i = 0; i < kc_.size(); ++i)
+        for (const auto& [p, n] : {std::pair<const void*, size_t>{kc_[i], kc_bytes_}, {vc_[i], vc_bytes_},
+                                   {kv8_ ? ks_[i] : nullptr, ns}, {kv8_ ? vs_[i] : nullptr, ns}}) {
+            if (!p) continue;  // MLA: no value cache; KV8V: no key scales
+            CK(cudaMemcpyAsync(b.data(), p, n, cudaMemcpyDeviceToHost, st_));
+            CK(cudaStreamSynchronize(st_));
+            h = fnv1a64(b.data(), n, h);
+        }
+    return h;
 }
 
 std::vector<int32_t> Engine::verify_greedy(int slot, const std::vector<int32_t>& toks) {

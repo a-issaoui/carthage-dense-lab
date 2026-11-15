@@ -1,0 +1,13 @@
+== start 05:49:00 load 0.25 3.92 4.99
+cpu: 61.7 ms/token median (16.2 tok/s), VRAM 1790 MiB, tokens equal the first run: True
+ne1_static: 56.1 ms/token median (17.8 tok/s), VRAM 3502 MiB, tokens equal the first run: True
+ne1_adapt: 39.7 ms/token median (25.2 tok/s), VRAM 3502 MiB, tokens equal the first run: True
+== ab rc 0 05:52:39 load 10.11 7.34 6.15
+== e2e rc 0 vram_peak_mib 3506 05:55:50 load 4.75 5.83 5.77
+e2e1: list: success True (all four files named), 2 turns, 18.6 s
+e2e1: read: success True (4817 in the answer), 2 turns, 10.9 s
+e2e1: edit: success True (calc.py == the exact edit), 4 turns, 23.2 s
+e2e1: test: success True (ran unittest True, answer says 1 True, files unchanged True), 3 turns, 19.3 s
+e2e1: fix: success True (unittest rc 0, test_calc.py unchanged True), 9 turns, 75.5 s
+e2e1: wrote research/n5/results/n32/qg/e2e_30b.json
+== end 05:55:50

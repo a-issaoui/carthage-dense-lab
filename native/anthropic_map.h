@@ -11,7 +11,11 @@
 #pragma once
 
 #include <algorithm>
+#include <cctype>
+#include <cerrno>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -310,14 +314,14 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
         if (in_run) m.messages.push_back(msg("user", run));
     }
     if (b.has("tools")) m.callable = map_tools(b["tools"], &m.tools);
-    if (!m.tools.empty() && family != "hermes")
+    if (!m.tools.empty() && family != "hermes" && family != "xml")
         refuse("tools: this model's chat template has no tool-call format this server parses (family " + family + ")");
     return m;
 }
 
-// The tool-call format of a chat template, from its text (design 3.3): "xml" (Qwen3-Coder: parameters as elements; its
-// parser is a later deliverable, so its tools are refused for now), "hermes" (a JSON object in <tool_call> tags:
-// Qwen2.5, Qwen3), "none" (the template renders no tools: tools are refused)
+// The tool-call format of a chat template, from its text (design 3.3): "xml" (Qwen3-Coder: <function=NAME> with one
+// <parameter=KEY> element per argument, inside <tool_call> tags), "hermes" (a JSON object in <tool_call> tags: Qwen2.5,
+// Qwen3), "none" (the template renders no tools: tools are refused)
 inline std::string family(const std::string& src) {
     if (src.find("<parameter=") != std::string::npos) return "xml";
     if (src.find("<tool_call>") != std::string::npos) return "hermes";
@@ -358,8 +362,10 @@ inline std::string reply_message_json(const std::vector<Block>& blocks) {
 
 class Parser {
   public:
-    // calls: false = tool_choice none (every call rejected); hermes: false = the family parses no calls (all text)
-    Parser(std::vector<Tool> tools, bool calls, bool hermes) : tools_(std::move(tools)), calls_(calls), hermes_(hermes) {}
+    // calls: false = tool_choice none (every call rejected); family: "hermes" / "xml" parse calls in <tool_call> tags,
+    // anything else parses none (all text)
+    Parser(std::vector<Tool> tools, bool calls, const std::string& family)
+        : tools_(std::move(tools)), calls_(calls), hermes_(family == "hermes" || family == "xml"), xml_(family == "xml") {}
 
     // TEXT: stream all but a held-back tail (trailing whitespace and a suffix that could start the open tag: a
     // whitespace-only run before a call is held, not dropped, so a rejection can restore it). From the first open tag
@@ -368,7 +374,7 @@ class Parser {
         std::vector<Event> ev;
         if (in_call_) { tail_ += s; return ev; }
         pending_ += s;
-        const size_t at = hermes_ ? pending_.find(OPEN) : std::string::npos;
+        const size_t at = open_at(pending_);
         if (at != std::string::npos) {
             const size_t body = end_of_text(pending_, at);
             text(ev, pending_.substr(0, body));
@@ -379,9 +385,11 @@ class Parser {
             return ev;
         }
         size_t hold = 0;
-        if (hermes_)
-            for (size_t n = std::min(OPEN.size() - 1, pending_.size()); n > 0; --n)
-                if (pending_.compare(pending_.size() - n, n, OPEN, 0, n) == 0) { hold = n; break; }
+        for (const std::string* o : {&OPEN, &FN_OPEN}) {
+            if (!(o == &OPEN ? hermes_ : xml_)) continue;
+            for (size_t n = std::min(o->size() - 1, pending_.size()); n > hold; --n)
+                if (pending_.compare(pending_.size() - n, n, *o, 0, n) == 0) { hold = n; break; }
+        }
         const size_t cut = end_of_text(pending_, pending_.size() - hold);
         text(ev, pending_.substr(0, cut));
         pending_.erase(0, cut);
@@ -390,7 +398,7 @@ class Parser {
 
     // The turn ended (EOS, the length limit or a stop string): the buffered calls become tool_use blocks when every one
     // is valid and only whitespace follows; else the whole buffered tail goes out as text (never a guessed or repaired
-    // call) and rejected() names the first reason.
+    // call; a bare opener after text is dropped) and rejected() names the first reason.
     std::vector<Event> finish(Finish f) {
         std::vector<Event> ev;
         finish_ = f;
@@ -399,9 +407,10 @@ class Parser {
             // began a call it never wrote). A lone "<" is common text (code, comparisons, HTML), and <tool_call> is
             // one token in Qwen2.5 / Qwen3, so a real call never stops at its first character.
             const size_t k = pending_.find_first_not_of(WS);
-            if (hermes_ && k != std::string::npos && pending_.size() - k >= 2 &&
-                OPEN.compare(0, pending_.size() - k, pending_, k) == 0)
-                rejected_ = "unterminated";
+            for (const std::string* o : {&OPEN, &FN_OPEN})
+                if ((o == &OPEN ? hermes_ : xml_) && k != std::string::npos && pending_.size() - k >= 2 &&
+                    o->compare(0, pending_.size() - k, pending_, k) == 0)
+                    rejected_ = "unterminated";
             const bool blank = pending_.find_first_not_of(WS) == std::string::npos;
             if (!blank || open_) text(ev, pending_);  // no whitespace-only text block
             close(ev);
@@ -412,17 +421,27 @@ class Parser {
         while (rejected_.empty()) {
             pos = std::min(tail_.find_first_not_of(WS, pos), tail_.size());
             if (pos == tail_.size()) break;
-            if (tail_.compare(pos, OPEN.size(), OPEN) != 0) { rejected_ = "text_after_call"; break; }
+            // an XML call may come without its opening tag (N5 G364: Qwen3-Coder omits it often; its reference
+            // parser starts a call at <function=): the body then starts here, the structural close stays required
+            const bool bare = xml_ && tail_.compare(pos, FN_OPEN.size(), FN_OPEN) == 0;
+            if (!bare && tail_.compare(pos, OPEN.size(), OPEN) != 0) { rejected_ = "text_after_call"; break; }
             if (!calls_) { rejected_ = "tool_choice_none"; break; }
-            const size_t end = close_at(tail_, pos + OPEN.size());
+            const size_t body = bare ? pos : pos + OPEN.size();
+            size_t end = xml_ ? xml_close_at(tail_, body) : close_at(tail_, body);
+            if (xml_ && end == std::string::npos) end = tail_.find(CLOSE, body);  // closed but malformed
             if (end == std::string::npos) { rejected_ = "unterminated"; break; }
             Event u{Event::ToolUse, 0, "", "", "", ""};
-            rejected_ = validate(tail_.substr(pos + OPEN.size(), end - pos - OPEN.size()), &u);
+            const std::string inner = tail_.substr(body, end - body);
+            rejected_ = xml_ ? validate_xml(inner, &u) : validate(inner, &u);
             uses.push_back(std::move(u));
             pos = end + CLOSE.size();
         }
         if (!rejected_.empty()) {
-            text(ev, held_ + tail_);
+            // N5 G368: a bare opener ending an answer (Qwen3-Coder writes the tag, then stops) is no text to show: the
+            // answer ends where its text did, the rejection stays counted. An answer of nothing else stays its raw text.
+            const bool bare_end = open_ && tail_.compare(0, OPEN.size(), OPEN) == 0 &&
+                                  tail_.find_first_not_of(WS, OPEN.size()) == std::string::npos;
+            if (!bare_end) text(ev, held_ + tail_);
             close(ev);
             return ev;
         }
@@ -444,10 +463,10 @@ class Parser {
     }
 
   private:
-    inline static const std::string OPEN = "<tool_call>", CLOSE = "</tool_call>";
+    inline static const std::string OPEN = "<tool_call>", CLOSE = "</tool_call>", FN_OPEN = "<function=";
     static constexpr const char* WS = " \t\r\n";
     std::vector<Tool> tools_;
-    bool calls_, hermes_;
+    bool calls_, hermes_, xml_;  // hermes_: the family has <tool_call> calls (hermes or xml); xml_: their body is XML
     std::string pending_, held_, tail_;
     bool in_call_ = false, open_ = false, called_ = false;
     int index_ = 0;
@@ -469,6 +488,21 @@ class Parser {
             }
         }
         return std::string::npos;
+    }
+    // an XML call's structural close: the first </tool_call> that follows a </function> with only whitespace between
+    // (a value may contain either tag's text; Codex xml r3), npos if none
+    static size_t xml_close_at(const std::string& s, size_t from) {
+        static const std::string FN_END = "</function>";
+        for (size_t f = s.find(FN_END, from); f != std::string::npos; f = s.find(FN_END, f + 1)) {
+            const size_t nx = s.find_first_not_of(WS, f + FN_END.size());
+            if (nx != std::string::npos && s.compare(nx, CLOSE.size(), CLOSE) == 0) return nx;
+        }
+        return std::string::npos;
+    }
+    // where the first call opens: <tool_call>, or in the XML family a <function= before it
+    size_t open_at(const std::string& s) const {
+        const size_t a = hermes_ ? s.find(OPEN) : std::string::npos;
+        return xml_ ? std::min(a, s.find(FN_OPEN)) : a;
     }
     static size_t end_of_text(const std::string& s, size_t n) {  // n, less the whitespace before it
         while (n > 0 && std::string(WS).find(s[n - 1]) != std::string::npos) --n;
@@ -521,6 +555,11 @@ class Parser {
         if (tool == tools_.end()) return "unknown_tool";
         const cj::Value& args = v["arguments"];
         if (args.kind != cj::Value::Obj) return "not_an_object";
+        return check(*tool, args, u);
+    }
+    // the schema checks of a call's arguments (both families): every required property, the top-level types
+    std::string check(const Tool& tool_, const cj::Value& args, Event* u) const {
+        const Tool* tool = &tool_;
         const cj::Value& s = tool->schema;
         if (s.has("required") && s["required"].kind == cj::Value::Arr)
             for (const cj::Value& r : s["required"].arr)
@@ -546,9 +585,166 @@ class Parser {
             }
             if (!ok) return "wrong_type";
         }
-        u->name = v["name"].str;
+        u->name = tool->name;
         u->input = dump(tmpl::from_json(args), true);
         return "";
+    }
+
+    // MoE step: one XML call's inner text, exactly as Qwen3-Coder's template writes it: <function=NAME> then
+    // <parameter=KEY>VALUE</parameter> elements (whitespace between) then </function>. A value loses one leading and one
+    // trailing newline (the template's); it converts by its property's schema type as the model's reference parser
+    // does for well-formed values (qwen3coder_tool_parser.py _convert_param_value): "null" -> null, string as is,
+    // integer, number (integral -> integer), boolean (true / false, any case), object / array as JSON; a property the
+    // schema does not declare, or declares without a type, stays a string unless it is JSON matching one of its
+    // anyOf / oneOf types. A value that does not convert, a duplicate key or any other shape is rejected (the
+    // reference would degrade it to a string or guess; this server never repairs a call).
+    std::string validate_xml(const std::string& inner, Event* u) const {
+        static const std::string FN = "<function=", FN_END = "</function>", PA = "<parameter=", PA_END = "</parameter>";
+        size_t i = inner.find_first_not_of(WS);
+        size_t j = inner.find_last_not_of(WS);
+        if (i == std::string::npos || inner.compare(i, FN.size(), FN) != 0 || j + 1 < FN_END.size() ||
+            inner.compare(j + 1 - FN_END.size(), FN_END.size(), FN_END) != 0)
+            return "malformed_call";
+        const size_t gt = inner.find('>', i + FN.size());
+        if (gt == std::string::npos || gt == i + FN.size()) return "malformed_call";
+        const std::string name = inner.substr(i + FN.size(), gt - i - FN.size());
+        if (name.find_first_of("<\n") != std::string::npos) return "malformed_call";
+        const size_t body_end = j + 1 - FN_END.size();
+        std::vector<std::pair<std::string, std::string>> params;
+        size_t k = gt + 1;
+        for (;;) {
+            k = inner.find_first_not_of(WS, k);
+            if (k == std::string::npos || k >= body_end) break;
+            if (inner.compare(k, PA.size(), PA) != 0) return "malformed_call";
+            const size_t kg = inner.find('>', k + PA.size());
+            if (kg == std::string::npos || kg >= body_end || kg == k + PA.size()) return "malformed_call";
+            std::string key = inner.substr(k + PA.size(), kg - k - PA.size());
+            if (key.find_first_of("<\n") != std::string::npos) return "malformed_call";
+            // the structural close: the first </parameter> followed (after whitespace) by the next <parameter= or by
+            // the end of the body, so a value may contain the tag's text (Codex xml r2; the reference cuts at the first)
+            size_t ve = kg + 1;
+            for (;; ++ve) {
+                ve = inner.find(PA_END, ve);
+                if (ve == std::string::npos || ve > body_end) return "malformed_call";
+                const size_t nx = inner.find_first_not_of(WS, ve + PA_END.size());
+                if (nx == std::string::npos || nx >= body_end || inner.compare(nx, PA.size(), PA) == 0) break;
+            }
+            std::string val = inner.substr(kg + 1, ve - kg - 1);
+            if (!val.empty() && val.front() == '\n') val.erase(0, 1);
+            if (!val.empty() && val.back() == '\n') val.pop_back();
+            for (const auto& p : params) if (p.first == key) return "malformed_call";
+            params.emplace_back(std::move(key), std::move(val));
+            k = ve + PA_END.size();
+        }
+        const auto tool = std::find_if(tools_.begin(), tools_.end(), [&](const Tool& t) { return t.name == name; });
+        if (tool == tools_.end()) return "unknown_tool";
+        const cj::Value& s = tool->schema;
+        const cj::Value* props = s.has("properties") && s["properties"].kind == cj::Value::Obj ? &s["properties"] : nullptr;
+        cj::Value args;
+        args.kind = cj::Value::Obj;
+        for (const auto& [key, val] : params) {
+            cj::Value v;
+            if (!convert(props && props->has(key) ? &(*props)[key] : nullptr, val, &v)) return "wrong_type";
+            args.keys.push_back(key);
+            args.obj[key] = v;
+        }
+        return check(*tool, args, u);
+    }
+    static std::string lower(std::string x) {
+        for (char& c : x) c = (char)std::tolower((unsigned char)c);
+        return x;
+    }
+    static bool parse_json(const std::string& s, cj::Value* out) {
+        try {
+            *out = cj::parse(s);
+        } catch (const std::exception&) {
+            return false;
+        }
+        return finite(*out);
+    }
+    static cj::Value str_value(const std::string& s) {
+        cj::Value v;
+        v.kind = cj::Value::Str;
+        v.str = s;
+        return v;
+    }
+    // false: the value does not convert to its declared type
+    static bool convert(const cj::Value* prop, const std::string& val, cj::Value* out) {
+        if (lower(val) == "null") { out->kind = cj::Value::Null; return true; }
+        if (prop && prop->has("type") && (*prop)["type"].kind == cj::Value::Arr) {  // a type list (e.g. nullable): the
+            for (const cj::Value& ty : (*prop)["type"].arr) {                        // first type the value converts to
+                if (ty.kind != cj::Value::Str) continue;
+                cj::Value one;
+                one.kind = cj::Value::Obj;
+                one.keys = {"type"};
+                one.obj["type"] = ty;
+                if (lower(ty.str) != "null" && convert(&one, val, out)) return true;
+            }
+            return false;
+        }
+        const std::string type = prop && prop->has("type") && (*prop)["type"].kind == cj::Value::Str ? lower((*prop)["type"].str) : "";
+        if (type == "string") { *out = str_value(val); return true; }
+        // Python int() / float() strip surrounding whitespace; the number syntax itself is checked here (decimal only)
+        const size_t nb = val.find_first_not_of(" \t\r\n"), ne = val.find_last_not_of(" \t\r\n");
+        std::string num = nb == std::string::npos ? "" : val.substr(nb, ne - nb + 1);
+        for (size_t q = 1; q + 1 < num.size(); ++q)  // Python's digit grouping: one '_' between two digits (Codex xml r4)
+            if (num[q] == '_' && std::isdigit((unsigned char)num[q - 1]) && std::isdigit((unsigned char)num[q + 1])) num.erase(q--, 1);
+        if (type == "integer") {  // an optional sign then digits (leading zeros allowed), 64-bit here
+            const size_t d = !num.empty() && (num[0] == '-' || num[0] == '+') ? 1 : 0;
+            if (d >= num.size() || num.find_first_not_of("0123456789", d) != std::string::npos) return false;
+            errno = 0;
+            const long long x = std::strtoll(num.c_str(), nullptr, 10);
+            return errno == 0 && parse_json(std::to_string(x), out);
+        }
+        if (type == "number") {
+            if (!decimal(num)) return false;
+            const double x = std::strtod(num.c_str(), nullptr);
+            if (!std::isfinite(x)) return false;
+            if (x == std::floor(x) && std::fabs(x) < 9007199254740992.0) return parse_json(std::to_string((long long)x), out);
+            return parse_json(dump_number(x), out);
+        }
+        if (type == "boolean") {
+            const std::string b = lower(val);
+            if (b != "true" && b != "false") return false;
+            out->kind = cj::Value::Bool;
+            out->b = b == "true";
+            return true;
+        }
+        if (type == "object" || type == "array") {
+            return parse_json(val, out) && out->kind == (type == "object" ? cj::Value::Obj : cj::Value::Arr);
+        }
+        // undeclared, untyped or an unknown type: a string, unless it is JSON that one of its anyOf / oneOf types accepts
+        cj::Value j;
+        if (prop && parse_json(val, &j) && j.kind != cj::Value::Str)
+            for (const char* comb : {"anyOf", "oneOf"})
+                if (prop->has(comb) && (*prop)[comb].kind == cj::Value::Arr)
+                    for (const cj::Value& br : (*prop)[comb].arr)
+                        if (br.has("type") && type_ok(br["type"], j)) { *out = j; return true; }
+        *out = str_value(val);
+        return true;
+    }
+    static bool decimal(const std::string& s) {  // [+-] digits [. digits] [e [+-] digits], at least one digit before e
+        size_t i = 0, digits = 0;
+        if (i < s.size() && (s[i] == '+' || s[i] == '-')) ++i;
+        while (i < s.size() && std::isdigit((unsigned char)s[i])) ++i, ++digits;
+        if (i < s.size() && s[i] == '.') { ++i; while (i < s.size() && std::isdigit((unsigned char)s[i])) ++i, ++digits; }
+        if (!digits) return false;
+        if (i < s.size() && (s[i] == 'e' || s[i] == 'E')) {
+            ++i;
+            if (i < s.size() && (s[i] == '+' || s[i] == '-')) ++i;
+            const size_t k = i;
+            while (i < s.size() && std::isdigit((unsigned char)s[i])) ++i;
+            if (i == k) return false;
+        }
+        return i == s.size();
+    }
+    static std::string dump_number(double x) {  // the shortest text that reads back as x
+        char buf[32];
+        for (int p = 1; p <= 17; ++p) {
+            std::snprintf(buf, sizeof buf, "%.*g", p, x);
+            if (std::strtod(buf, nullptr) == x) break;
+        }
+        return buf;
     }
 };
 

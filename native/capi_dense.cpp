@@ -8,14 +8,17 @@
 #include "trace.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <exception>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 int gemv_max_rows();  // kernels/carthage_qlinear.cu GEMV_MAXM (global, like the kernel)
@@ -42,7 +45,8 @@ int prefill_chunk() {
 // hard-coded 0, so a served MoE model kept every expert on the CPU whatever its measured config said.
 double expert_gpu_mb() {
     const char* e = std::getenv("CARTHAGE_EXPERT_GPU_MB");
-    const double v = e ? std::atof(e) : 0.0;
+    if (!e || !std::strcmp(e, "auto")) return -1.0;  // N5 G360: auto = the NE1 cache, sized by cdense_expert_fit
+    const double v = std::atof(e);
     return v > 0.0 ? v : 0.0;
 }
 double now_ms() {
@@ -68,6 +72,10 @@ struct Dense {
     int lookup_k = 0;              // S6: prompt-lookup drafts per pass (0 off; -K adaptive up to K, as `lookup`)
     int lookup_ngram = 3;          // S6: n-gram matched against the context
     long long l_passes = 0, l_proposed = 0, l_accepted = 0;  // S6: lookup verify passes / drafted / accepted tokens
+    long long l_hist[15][16] = {};  // N5 G374: the same passes by [drafted - 1][accepted]
+    // N5 G387: CARTHAGE_LOOKUP_TRACE=path appends one JSON line per lookup request: its prompt and emitted ids and every
+    // step as [rows, accepted, match length, ms] (a plain step is [1, 0, 0, ms]); read once, when the engine is created
+    std::string l_trace = [] { const char* e = std::getenv("CARTHAGE_LOOKUP_TRACE"); return std::string(e ? e : ""); }();
     // N5 E68: the pass structure the two counters above do not see (cdense_spec_detail): plain decode steps (no lookup
     // match and K = 0), the draft's one-row decode_greedy steps (the M == 1 launches G164's PF serves), its catch-up rows
     // (<= 16 per verify_greedy call) and its DC1 2-row merges
@@ -119,10 +127,10 @@ std::vector<float> prepare(Dense& d, const int32_t* p, int n, int* k_out, bool g
         carthage::trace::log_line("{\"engine\":\"dense\",\"event\":\"prepare\",\"prompt\":" + std::to_string(n) +
                                   ",\"reused\":" + std::to_string(k) + ",\"align\":" + std::to_string(d.align) + "}");
     d.valid = false;  // until this request finishes successfully
-    auto last = [&](const std::vector<int32_t>& ids, int chunk) {
+    auto last = [&](const std::vector<int32_t>& ids, int chunk, bool align = false) {
         std::vector<float> lg;
-        if (!greedy) lg = d.eng.prefill(0, ids, chunk);
-        else *tok = d.eng.prefill_greedy(0, ids, chunk);
+        if (!greedy) lg = d.eng.prefill(0, ids, chunk, align);
+        else *tok = d.eng.prefill_greedy(0, ids, chunk, align);
         d.prefill_reused = k;  // the prefill is done (every path ends in this piece)
         return lg;
     };
@@ -132,14 +140,8 @@ std::vector<float> prepare(Dense& d, const int32_t* p, int n, int* k_out, bool g
     }
     d.eng.rollback(0, k);  // engine.h: keep the first k positions
     if (d.eng.seq_len(0) != k) throw std::runtime_error("reuse: rollback did not leave k positions");
-    for (int s = k; s < n;) {  // pieces cut at absolute FRESH_CHUNK boundaries
-        const int e = std::min(n, (s / FRESH_CHUNK + 1) * FRESH_CHUNK);
-        const std::vector<int32_t> piece(p + s, p + e);
-        if (e == n) return last(piece, FRESH_CHUNK);
-        d.eng.prefill_kv(0, piece, FRESH_CHUNK);
-        s = e;
-    }
-    throw std::logic_error("prepare: no final piece");  // unreachable: reuse_k returns k < n
+    // pieces cut at absolute FRESH_CHUNK boundaries (reuse_k returns k < n); the engine groups them (G366 d)
+    return last(std::vector<int32_t>(p + k, p + n), FRESH_CHUNK, true);
 }
 
 // X5 H03: KV of ids into slot 0 as a fresh prefill of ids would leave it (no logits), reusing [0, k) under the same
@@ -157,11 +159,8 @@ int warm(Dense& d, const int32_t* p, int n) {
     } else {
         d.eng.reset(0);
     }
-    for (int s = k; s < n;) {  // pieces cut at absolute FRESH_CHUNK boundaries, as a fresh prefill of n rows
-        const int e = std::min(n, (s / FRESH_CHUNK + 1) * FRESH_CHUNK);
-        d.eng.prefill_kv(0, std::vector<int32_t>(p + s, p + e), FRESH_CHUNK);
-        s = e;
-    }
+    // pieces cut at absolute FRESH_CHUNK boundaries, as a fresh prefill of n rows
+    if (k < n) d.eng.prefill_kv(0, std::vector<int32_t>(p + k, p + n), FRESH_CHUNK, true);
     // prefill_kv only queues: finish here, so the warm is done when the call returns (idle time, not the next TTFT)
     const cudaError_t st = cudaDeviceSynchronize();
     if (st != cudaSuccess) throw std::runtime_error(std::string("warm: ") + cudaGetErrorString(st));
@@ -185,7 +184,7 @@ void check_args(Dense& d, const int32_t* prompt, int n, int max_new) {
 extern "C" {
 
 // ABI version: runtime/native_dense.py refuses a library whose version differs (Codex EC1 plan #12). 2: EC1 v1 reuse.
-int cdense_abi_version() { return 14; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction; 10: X5 H03 cdense_warm; 11: G162 cdense_verify_stats; 12: N5 E68 cdense_spec_detail; 13: N5 E52 cdense_xdet_begin / cdense_xdet_read; 14: cdense_prefill_reused + ctok_chat_source (/v1/messages)
+int cdense_abi_version() { return 15; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction; 10: X5 H03 cdense_warm; 11: G162 cdense_verify_stats; 12: N5 E68 cdense_spec_detail; 13: N5 E52 cdense_xdet_begin / cdense_xdet_read; 14: cdense_prefill_reused + ctok_chat_source (/v1/messages); 15: N5 G374 cdense_lookup_hist
 
 // v0: one slot, dense models only (no expert placement knob; Codex EC1 plan #15). err: NUL-terminated, may be null.
 void* cdense_create(const char* path, int max_len, char* err, int errlen) {
@@ -202,6 +201,37 @@ void* cdense_create(const char* path, int max_len, char* err, int errlen) {
 }
 
 void cdense_destroy(void* e) { delete (Dense*)e; }
+
+// N5 G360: with CARTHAGE_EXPERT_GPU_MB unset or "auto", a MoE model's expert cache (NE1) is empty after create; this
+// sizes it to what cap_mib (the device's budget, the caller's reserve already taken off) leaves beyond the device
+// memory in use now. Once, before the first request; a no-op on a dense model, an explicit budget or a second call.
+// *blocks = the cache's expert blocks. 0, or -1 with err (the cache then stays empty: every expert on the CPU).
+// The device memory in use now (every process), MiB: what cdense_expert_fit measures the cap against. -1 on error.
+double cdense_device_used_mib(void* e) {
+    try {
+        return e ? (double)((Dense*)e)->eng.vram_bytes() / 1048576.0 : -1.0;
+    } catch (const std::exception&) {
+        return -1.0;
+    }
+}
+int cdense_expert_fit(void* e, double cap_mib, long long* blocks, char* err, int errlen) {
+    if (!e || !blocks) { set_err(err, errlen, "null argument"); return -1; }
+    try {
+        *blocks = ((Dense*)e)->eng.expert_fit(cap_mib);
+        return 0;
+    } catch (const std::exception& ex) {
+        set_err(err, errlen, ex.what());
+        return -1;
+    }
+}
+
+// N5 G380 b: the KV / expert-cache boundary: out[0] elastic layout (0 / 1), out[1] the KV stride in positions, out[2]
+// the cache's usable blocks, out[3] growths, out[4] shrinks, out[5] the resident blocks the growths evicted
+int cdense_kv_state(void* e, long long* out) {
+    if (!e || !out) return -1;
+    ((Dense*)e)->eng.kv_state(out);
+    return 0;
+}
 
 // T3: cumulative draft-model speculation counters since creation: out[0] passes, out[1] drafted, out[2] accepted
 int cdense_draft_counts(void* e, long long* out) {
@@ -317,6 +347,16 @@ int cdense_lookup_counts(void* e, long long* out) {
     if (!e || !out) return -1;
     const Dense& d = *(Dense*)e;
     out[0] = d.l_passes; out[1] = d.l_proposed; out[2] = d.l_accepted;
+    return 0;
+}
+
+// N5 G374: the lookup verify passes since creation by drafted (1..15) and accepted (0..drafted) tokens:
+// out[(drafted - 1) * 16 + accepted], 240 entries
+int cdense_lookup_hist(void* e, long long* out) {
+    if (!e || !out) return -1;
+    const Dense& d = *(Dense*)e;
+    for (int m = 0; m < 15; ++m)
+        for (int a = 0; a < 16; ++a) out[m * 16 + a] = d.l_hist[m][a];
     return 0;
 }
 
@@ -456,6 +496,9 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
         if (look && !pred.empty()) { pctx.assign(prompt, prompt + n); pctx.insert(pctx.end(), pred.begin(), pred.end()); }
         std::vector<int32_t> ctx;
         if (look) ctx.assign(prompt, prompt + n);
+        const bool trace = look && !d.l_trace.empty();  // N5 G387
+        std::vector<int32_t> tout;
+        std::vector<std::array<double, 4>> tev;
         int dk = 0;  // DPR: draft rows reused
         if (spec) {
             carthage::Engine& dr = *d.draft;
@@ -473,6 +516,7 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
         while (emitted < max_new) {
             if (is_stop(cur)) { finish = 1; break; }
             ++emitted;
+            if (trace) tout.push_back(cur);
             if (!cb(cur, user)) { finish = 2; break; }
             if (emitted >= max_new) break;
             if ((spec || look) && !pending.empty()) { cur = pending.front(); pending.pop_front(); continue; }  // already verified
@@ -484,6 +528,7 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                 const int want = std::min({lk_cur, room, 15}), ng = d.lookup_k != 0 ? d.lookup_ngram : 0;
                 const int C = (int)ctx.size();
                 std::vector<int32_t> draft;
+                int mlen = ng;  // the match the draft follows (N5 G387's trace)
                 int pbest = 1, pat = -1;  // X5: the longest repeat of the context's suffix in prompt + prediction
                 for (int end = (int)pctx.size(); end >= 1 && pbest < 16 && want > 0; --end) {
                     int m = 0;
@@ -506,18 +551,24 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                         if (m > best) { best = m; at = end; }
                     }
                     if (at >= 0 && best > pbest) for (int j = at; j < C && (int)draft.size() < want; ++j) draft.push_back(ctx[j]);
+                    mlen = best;
                 }
-                if (draft.empty() && pat >= 0)  // the prediction wins ties and fills in when the context has no match
+                if (draft.empty() && pat >= 0) {  // the prediction wins ties and fills in when the context has no match
                     for (int j = pat; j < (int)pctx.size() && (int)draft.size() < want; ++j) draft.push_back(pctx[j]);
+                    mlen = pbest;
+                }
                 if (!draft.empty()) {
                     std::vector<int32_t> rows{cur};
                     rows.insert(rows.end(), draft.begin(), draft.end());
+                    const double tp = trace ? now_ms() : 0;
                     const std::vector<int32_t> a = d.eng.verify_greedy(0, rows);
                     int acc = 0;
                     while (acc < (int)draft.size() && draft[acc] == a[acc] && !is_stop(a[acc])) ++acc;
                     d.l_passes += 1; d.l_proposed += (long long)draft.size(); d.l_accepted += acc;
+                    d.l_hist[draft.size() - 1][acc] += 1;
                     if (lk_set < 0) lk_cur = acc == (int)draft.size() ? std::min(lk_max, 2 * lk_cur) : std::max(1, acc + 1);
                     d.eng.rollback(0, L + 1 + acc);
+                    if (trace) tev.push_back({(double)rows.size(), (double)acc, (double)mlen, now_ms() - tp});
                     for (int j = 0; j < acc; ++j) ctx.push_back(a[j]);
                     if (spec) {  // G157c: the draft catches up on these later (fed = the tokens in the target's cache)
                         fed.push_back(cur);
@@ -544,11 +595,13 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                 if (merge) rows.push_back(dr.verify_greedy(0, {fed[L - 1], cur})[1]);
                 for (int j = merge ? 1 : 0; j < K; ++j) rows.push_back(dr.decode_greedy(0, rows.back()));
                 d.s_draft_merges += merge; d.s_draft_decode += K - (merge ? 1 : 0);
+                const double tp = trace ? now_ms() : 0;
                 const std::vector<int32_t> a = d.eng.verify_greedy(0, rows);
                 int acc = 0;
                 while (acc < K && rows[acc + 1] == a[acc] && !is_stop(a[acc])) ++acc;
                 d.d_passes += 1; d.d_drafted += K; d.d_accepted += acc;
                 d.eng.rollback(0, L + 1 + acc);
+                if (trace) tev.push_back({(double)rows.size(), (double)acc, 0., now_ms() - tp});  // a draft model's pass
                 dr.rollback(0, std::min(dr.seq_len(0), L + 1 + acc));
                 fed.push_back(cur);
                 for (int j = 0; j < acc; ++j) fed.push_back(a[j]);
@@ -560,7 +613,9 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
             if (spec) fed.push_back(cur);
             d.s_plain += 1;
             if (greedy) {
+                const double tp = trace ? now_ms() : 0;
                 cur = d.eng.decode_greedy(0, cur);  // = session G
+                if (trace) tev.push_back({1., 0., 0., now_ms() - tp});
             } else {
                 d.eng.decode_logits(0, cur, lg);  // the same pass as step(), into the reused buffer
                 cur = carthage::sample_token(lg.data(), V, temperature, top_p, rng, d.sample_ws);
@@ -574,6 +629,19 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
         if (stats) {
             stats[0] = t1 - t0; stats[1] = now_ms() - t1; stats[2] = finish; stats[3] = emitted; stats[4] = k; stats[5] = n;
             stats[6] = dk;
+        }
+        if (trace && !tev.empty()) {
+            if (FILE* f = std::fopen(d.l_trace.c_str(), "a")) {
+                std::fprintf(f, "{\"prompt\": [");
+                for (int i = 0; i < n; ++i) std::fprintf(f, i ? ", %d" : "%d", (int)prompt[i]);
+                std::fprintf(f, "], \"out\": [");
+                for (size_t i = 0; i < tout.size(); ++i) std::fprintf(f, i ? ", %d" : "%d", (int)tout[i]);
+                std::fprintf(f, "], \"events\": [");
+                for (size_t i = 0; i < tev.size(); ++i)
+                    std::fprintf(f, "%s[%d, %d, %d, %.3f]", i ? ", " : "", (int)tev[i][0], (int)tev[i][1], (int)tev[i][2], tev[i][3]);
+                std::fprintf(f, "]}\n");
+                std::fclose(f);
+            }
         }
         return emitted;
     } catch (const std::exception& ex) {

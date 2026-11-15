@@ -1,0 +1,18 @@
+carthage: DT1F schedule (G196 rule): short GB 4, at most 1 parts, one per 1 tiles; long from position 512, 3 parts
+carthage: GEMV W4 512 x 2048 (group 128): rule 6.80 us (cached)
+carthage: GEMV W4 2048 x 4096 (group 128): rule 27.22 us (cached)
+carthage: GEMV W4 4096 x 2048 (group 128): rule 27.99 us (cached)
+carthage: GEMV W8 151936 x 2048 (group 128): rule 1703.20 us (cached)
+carthage: GEMV W4 512 x 2048 (group 128), 5-7 rows: rule 14.00 us (cached)
+carthage: GEMV W4 2048 x 4096 (group 128), 5-7 rows: rule 42.84 us (cached)
+carthage: GEMV W4 4096 x 2048 (group 128), 5-7 rows: rule 39.40 us (cached)
+carthage: GEMV W8 151936 x 2048 (group 128), 5-7 rows: rule 1801.39 us (cached)
+NE1: 716 expert blocks (1711.7 MiB) resident over 6 layers
+carthage: GEMV PF W4 grid 24: depth 1 taken (blocks per SM: needed 2, plain 4, PF 3)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W8 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 2)
+HG1: this GPU reports a kernel run-time limit; the HG1 spin is bounded by one layer's CPU-expert time (CARTHAGE_HG1=0 turns it off)
+{"argmax": [198, 198, 198, 832]}
+MoE prefill: 6 batched passes on 2 expert streams
+NE1: 20495 routed experts served from the cache, 24576 picks, 762 uploads
+NE1 rows: 9646 of 19968 routed expert rows of 2..16-row passes served from the cache

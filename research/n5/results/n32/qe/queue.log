@@ -1,0 +1,11 @@
+== start 03:29:46 load 0.35 1.52 2.66
+== chunk 512 rc 0 {"S": 4096, "chunk": 512, "prefill_ms_median": 20557.5995, "prefill_ms_min": 20557.5995, "ttft_ms_median": 20558.5056, "ttft_ms_min": 20558.5056, "reps": 1, "first_token": 1460, "logits_fnv": "116b06ad49afd7b7"} 03:31:03 load 7.38 3.47 3.26
+== chunk 2048 rc 0 {"S": 4096, "chunk": 2048, "prefill_ms_median": 10802.8756, "prefill_ms_min": 10802.8756, "ttft_ms_median": 10803.7761, "ttft_ms_min": 10803.7761, "reps": 1, "first_token": 1460, "logits_fnv": "f14c00076f7538bc"} 03:32:05 load 8.97 4.67 3.69
+== e2e rc 0 vram_peak_mib 3322 03:35:23 load 4.25 4.52 3.83
+e2e1: list: success False (missing from the answer: ['README.md', 'calc.py', 'test_calc.py', 'notes.txt']), 1 turns, 9.7 s
+e2e1: read: success False (4817 not in the answer), 1 turns, 10.2 s
+e2e1: edit: success True (calc.py == the exact edit), 4 turns, 32.4 s
+e2e1: test: success False (ran unittest False, answer says 1 False, files unchanged True), 1 turns, 8.7 s
+e2e1: fix: success True (unittest rc 0, test_calc.py unchanged True), 8 turns, 94.1 s
+e2e1: wrote research/n5/results/n32/qe/e2e_30b.json
+== end 03:35:23

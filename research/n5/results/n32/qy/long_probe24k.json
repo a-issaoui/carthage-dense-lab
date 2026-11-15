@@ -1,0 +1,33 @@
+{
+ "env": {
+  "CARTHAGE_ROPE_TABLE": "/models/carthage-archive/models/cbin/qwen3-coder-30b-a3b-w4g128.rope32768.bin",
+  "CARTHAGE_KV_ELASTIC": "1"
+ },
+ "max_len": 24576,
+ "vram_used_mib_after_each_turn": [
+  3584
+ ],
+ "turns": [
+  {
+   "chars": 3000,
+   "wall_s": 4.74,
+   "usage": {
+    "prompt_tokens": 884,
+    "completion_tokens": 48,
+    "total_tokens": 932
+   },
+   "text": "fig)\n    bool qk_norm = false;\n    bool mlp_norm = false;\n    bool attn_norm = false;\n    bool mlp_act = false;\n    bool mlp_bias = false;\n    bool attn_bias = false;\n"
+  }
+ ],
+ "server_lines": [
+  "NE1: 1015 expert blocks (2426.5 MiB) resident over 8 layers",
+  "KV: elastic in steps of 1024 positions, 1015 expert blocks at 1024 positions, 92 at 24576"
+ ],
+ "rc": 0,
+ "startup": {
+  "kv_mode": "elastic",
+  "kv_cap": 1024,
+  "expert_cache_blocks": 1015,
+  "max_len": 24576
+ }
+}

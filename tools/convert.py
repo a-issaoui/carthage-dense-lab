@@ -121,7 +121,10 @@ def main():
             add(f"{p}.router", L.router)
             if st is None:  # MoE layers exist only with an expert store
                 raise SystemExit(f"{p}: MoE layer without an expert store")
-            tensors[f"{p}.experts"] = torch.stack([st.host[(i, e)] for e in range(cfg.num_experts)]).contiguous()
+            # popped as stacked and the pinned blocks returned to the OS per layer: the store and the stack never both
+            # hold the model (N5 G355 a: ~31 GB peak for the 30B on a 30 GB host, one extra layer with the pops)
+            tensors[f"{p}.experts"] = torch.stack([st.host.pop((i, e)) for e in range(cfg.num_experts)]).contiguous()
+            torch._C._host_emptyCache()
             if L.sh_gate is not None:
                 for n in ("gate", "up", "down"):
                     add_linear(f"{p}.sh_{n}", getattr(L, f"sh_{n}"),

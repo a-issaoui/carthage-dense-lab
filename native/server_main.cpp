@@ -117,6 +117,9 @@ int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
 int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen);
 int cdense_set_draft(void* e, const char* draft_path, int k, char* err, int errlen);
 int cdense_prefill_reused(void* e);
+int cdense_lookup_hist(void* e, long long* out);
+int cdense_expert_fit(void* e, double cap_mib, long long* blocks, char* err, int errlen);
+int cdense_kv_state(void* e, long long* out);
 // X5 Track L: the 7B GPU + CPU engine (native/capi_bpts.cpp)
 void* cbpts_create(const char* path, int max_len, double lo_cache_mb, char* err, int errlen);
 void* cbpts_create_slots(const char* path, int max_len, double lo_cache_mb, int slots, int stream_layers, char* err,
@@ -234,16 +237,21 @@ struct Backend {
                                     const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb,
                                     const std::vector<int32_t>& pred) = 0;
     virtual void warm(const std::vector<int32_t>&) {}  // X5 H03: make ids the cached prompt (no-op without reuse)
+    virtual bool kv_state(long long*) { return false; }  // N5 G398: cdense_kv_state's six values (dense engines)
     bool plain_only = false;  // X5 Track L: the engine serves greedy / temperature / top_p only (others refused, 400)
     long reused = 0;  // prompt rows reused by the last run (EC1 v1)
+    int reuse_align = 0;  // the reuse boundary is a multiple of this many rows of the LCP (0: another rule, or off)
     virtual long last_reused() const { return reused; }  // of this thread's last run (a batching backend's runs overlap)
     // the current run's reused rows, from its first callback on (-1: not known); /v1/messages puts them in message_start
     virtual long prefill_reused() const { return -1; }
+    // N5 G374: the lookup verify passes since the load, out[(drafted - 1) * 16 + accepted] (false: no lookup)
+    virtual bool lookup_hist(long long*) const { return false; }
     int concurrent = 1;  // X5 P3: > 1 = run() may be called from that many threads at once (the backend batches them)
 };
 
 struct Native : Backend {
     void* e = nullptr;
+    bool kv_state(long long* out) override { return cdense_kv_state(e, out) == 0; }
     std::pair<int, int> run(const std::vector<int32_t>& ids, int max_new, const std::vector<int32_t>& stops,
                             const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb,
                             const std::vector<int32_t>& pred) override {
@@ -277,6 +285,7 @@ struct Native : Backend {
         return {n, (int)stats[2]};
     }
     long prefill_reused() const override { return cdense_prefill_reused(e); }
+    bool lookup_hist(long long* out) const override { return cdense_lookup_hist(e, out) == 0; }
     void warm(const std::vector<int32_t>& ids) override {
         char err[512];
         if (cdense_warm(e, ids.data(), (int)ids.size(), err, 512) < 0)  // the cached prompt is then invalid: next is cold
@@ -388,7 +397,9 @@ struct Metrics {
     std::vector<long> ttft_counts = std::vector<long>(11, 0);
     double ttft_sum = 0;
     long admitted = 0;
+    long warm_run = -1, warm_skipped = 0;  // idle warms (-1: no warm, not reported); skipped: N5 G365
     std::map<std::string, long> rejected;  // /v1/messages tool calls sent back as text, by reason (anthropic_map.h)
+    long long lookup[240] = {};  // N5 G374: lookup verify passes, [(drafted - 1) * 16 + accepted], as of the last run
     void request(const std::string& path, int status) {
         static const std::set<std::string> routes = {"/v1/chat/completions", "/v1/completions", "/v1/messages",
                                                      "/v1/messages/count_tokens", "/v1/models", "/healthz", "/metrics"};
@@ -408,6 +419,10 @@ struct Metrics {
         if (reused >= 0)
             o << "# HELP carthage_prompt_reused_tokens_total prompt tokens reused from the cache\n"
               << "# TYPE carthage_prompt_reused_tokens_total counter\ncarthage_prompt_reused_tokens_total " << reused << ".0\n";
+        if (warm_run >= 0)
+            o << "# HELP carthage_warm_total idle re-prefills of a finished request's history (skipped: no reuse "
+                 "boundary to gain)\n# TYPE carthage_warm_total counter\ncarthage_warm_total{result=\"run\"} " << warm_run
+              << ".0\ncarthage_warm_total{result=\"skipped\"} " << warm_skipped << ".0\n";
         o << "# HELP carthage_ttft_seconds time to first token\n# TYPE carthage_ttft_seconds histogram\n";
         long cum = 0;
         for (size_t i = 0; i < ttft_bounds.size(); ++i) {
@@ -422,6 +437,12 @@ struct Metrics {
         o << "# HELP carthage_tool_call_rejected_total /v1/messages tool calls rejected and sent back as text\n"
           << "# TYPE carthage_tool_call_rejected_total counter\n";
         for (const auto& [k, v] : rejected) o << "carthage_tool_call_rejected_total{reason=\"" << k << "\"} " << v << ".0\n";
+        o << "# HELP carthage_lookup_passes_total lookup verify passes by drafted and accepted tokens\n"
+          << "# TYPE carthage_lookup_passes_total counter\n";
+        for (int i = 0; i < 240; ++i)
+            if (lookup[i])
+                o << "carthage_lookup_passes_total{drafted=\"" << i / 16 + 1 << "\",accepted=\"" << i % 16 << "\"} "
+                  << lookup[i] << ".0\n";
         return o.str();
     }
 };
@@ -841,6 +862,19 @@ struct Server {
             std::vector<int32_t> t = rendered_history(*job, turn);
             if (!t.empty() && t.size() <= (size_t)eng->max_len) next = std::move(t);
         }
+        // N5 G365: the next request reuses whole blocks of reuse_align rows of its LCP with the cached ids, which are
+        // this prompt's without a warm and `next` after one. When both end in the same block the warm moves no boundary
+        // and a request arriving meanwhile waits for nothing (a whole expert stream per pass on a MoE): skipped.
+        // (counted for every request that could have warmed, without waiting to see whether the engine stays idle)
+        if (!next.empty() && may_warm && eng->reuse_align > 0) {
+            size_t l = 0;
+            while (l < next.size() && l < job->ids.size() && next[l] == job->ids[l]) ++l;
+            if (next.size() / eng->reuse_align == l / eng->reuse_align) {
+                next.clear();
+                std::lock_guard<std::mutex> g(metrics.mu);
+                ++metrics.warm_skipped;
+            }
+        }
         job->notify();
         release();  // the place frees when the engine does
         jr.end();
@@ -856,6 +890,8 @@ struct Server {
         if (!next.empty() && idle) {
             carthage::trace::Range wr("server.warm");  // a request arriving now waits for this range
             eng->warm(next);
+            std::lock_guard<std::mutex> g(metrics.mu);
+            ++metrics.warm_run;
         }
     }
 
@@ -945,6 +981,7 @@ struct Server {
             metrics.tokens += n;
             if (index == 0) metrics.prompt += (long)job.ids.size();  // the prompt once per request, not per choice
             if (metrics.reused >= 0) metrics.reused += eng->last_reused();
+            eng->lookup_hist(metrics.lookup);  // cumulative in the engine: the latest read is the total
             if (index == 0 && job.ttft >= 0) {
                 size_t b = 0;
                 while (b < metrics.ttft_bounds.size() && job.ttft > metrics.ttft_bounds[b]) ++b;
@@ -1250,9 +1287,9 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
         job->ids = ids;
         if (r.chat) { job->chat = true; job->chat_msgs = msgs; job->chat_kwargs = r.template_kwargs; }
         if (am) {  // the warm maps the reply as the next request will (the same parser and mapping as the writer)
-            const bool hermes = srv.tok.family == "hermes";
-            job->reply_turn = [tools = am->callable, calls = am->calls, hermes](const std::string& text) {
-                am::Parser p(tools, calls, hermes);
+            const std::string fam = srv.tok.family;
+            job->reply_turn = [tools = am->callable, calls = am->calls, fam](const std::string& text) {
+                am::Parser p(tools, calls, fam);
                 return am::reply_message_json(am::blocks_of(p, text, am::Finish::eos));
             };
         }
@@ -1489,7 +1526,7 @@ std::string sse_frames(const am::Event& e) {  // a parser event as the stream's 
 // cache_creation_input_tokens + cache_read_input_tokens): cache_read = the rows reused, input = the rest of the
 // prompt, cache_creation = 0 (no explicit cache writes).
 void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t prompt) {
-    am::Parser parser(m.callable, m.calls, srv.tok.family == "hermes");
+    am::Parser parser(m.callable, m.calls, srv.tok.family);
     const std::string id = "msg_" + am::random_hex(24);
     const auto usage = [&](long reused, long out) {
         reused = std::clamp(reused, 0L, (long)prompt);
@@ -1754,6 +1791,8 @@ struct Startup {
     std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse;
     double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1, tau = -1;
     int slots = 1, max_len = 0, stream = -1, piece = -1, lookup_k = 0, lookup_ngram = 0, draft_k = 0, warm_ms = -1;
+    long long expert_blocks = -1;  // N5 G360: the MoE expert cache the load fitted under the cap (-1: not asked)
+    long long kv_cap = -1;         // N5 G380 b: the elastic KV's stride after the load (-1: the fixed layout, max_len)
     void print(const char* decision, const std::string& why) const {
         auto num = [](double x) { return x < 0 ? std::string("null") : jnum(std::round(x * 10) / 10); };
         auto str = [](const std::string& s) { return s.empty() ? std::string("null") : jstr(s); };
@@ -1762,7 +1801,8 @@ struct Startup {
                      "\"lo_cache_mb\": %s, \"stream_layers\": %s, \"batch_piece\": %s, \"device_before_load_mib\": %s, "
                      "\"device_after_load_mib\": %s, \"engine_measured_mib\": %s, \"engine_predicted_mib\": %s, "
                      "\"margin_mib\": %s, \"reserve_mib\": %s, \"draft_tau\": %s, \"lookup\": %s, \"draft\": %s, "
-                     "\"draft_k\": %d, \"spec_policy\": %s, \"reuse\": %s, \"warm\": %s, \"warm_delay_ms\": %s}\n",
+                     "\"draft_k\": %d, \"spec_policy\": %s, \"reuse\": %s, \"warm\": %s, \"warm_delay_ms\": %s, "
+                     "\"expert_cache_blocks\": %s, \"kv_mode\": \"%s\", \"kv_cap\": %lld}\n",
                      decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
                      cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
                      stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
@@ -1771,7 +1811,9 @@ struct Startup {
                      tau < 0 ? "null" : jnum(tau).c_str(),
                      lookup_k ? ("[" + std::to_string(lookup_k) + ", " + std::to_string(lookup_ngram) + "]").c_str() : "null",
                      str(draft).c_str(), draft_k, str(spec).c_str(), str(reuse).c_str(), warm_ms < 0 ? "false" : "true",
-                     warm_ms < 0 ? "null" : std::to_string(warm_ms).c_str());
+                     warm_ms < 0 ? "null" : std::to_string(warm_ms).c_str(),
+                     expert_blocks < 0 ? "null" : std::to_string(expert_blocks).c_str(), kv_cap < 0 ? "fixed" : "elastic",
+                     kv_cap < 0 ? (long long)max_len : kv_cap);
     }
     [[noreturn]] void refuse(const std::string& why) const {
         print("refused", why);
@@ -2165,6 +2207,7 @@ int main(int argc, char** argv) {
     su.draft_k = draft_k;
 
     auto srv = std::make_shared<Server>();  // connection threads share it: none outlives the state it uses
+    if (cfg.warm) srv->metrics.warm_run = 0;
     srv->cfg = cfg;
     char err[1024];
     const std::string tj = model_dir + "/tokenizer.json", tc = model_dir + "/tokenizer_config.json";
@@ -2247,7 +2290,7 @@ int main(int argc, char** argv) {
             f->delay_ms = fake_delay;
             f->vocab = fake_vocab;
             f->max_len = cfg.max_len;
-            f->align = reuse;
+            f->align = f->reuse_align = reuse;
             if (reuse) srv->metrics.reused = 0;
             srv->eng = std::move(f);
         } else if (bpts) {  // X5 Track L: --reuse turns on the 7B rule (whole 256-row prefill chunks), whatever its value
@@ -2274,11 +2317,20 @@ int main(int argc, char** argv) {
             n->vocab = cdense_vocab(n->e);
             if (reuse == 64 && !reuse64_validated(argv[0])) reuse = 512;
             if (cdense_set_reuse(n->e, reuse, 0) != 0) fail("engine: set_reuse failed");
+            n->reuse_align = reuse;
             if (reuse) srv->metrics.reused = 0;
             if (lookup_k && cdense_set_lookup(n->e, lookup_k, lookup_ngram, err, 1024) != 0)
                 fail(std::string("engine: --lookup: ") + err);
             if (draft_k && cdense_set_draft(n->e, draft_path.c_str(), draft_k, err, 1024) != 0)  // inside the load
                 fail(std::string("engine: the policy's draft: ") + err);  // thread: the post-load admission counts the draft
+            // N5 G360: a MoE model's expert cache takes what the cap leaves after every other allocation of the load (the
+            // draft included) and
+            // the reserve (0 blocks on a dense model); without an enforced cap, or under a plan (its prediction has no
+            // cache), it stays empty: every expert on the CPU
+            if (vram_cap > 0 && plan_path.empty() &&
+                cdense_expert_fit(n->e, vram_cap - vram_reserve, &su.expert_blocks, err, 1024) != 0)
+                su.refuse(std::string("engine: the expert cache: ") + err);
+            if (long long kv[6]; su.expert_blocks > 0 && cdense_kv_state(n->e, kv) == 0 && kv[0]) su.kv_cap = kv[1];
             n->max_len = cfg.max_len;
             srv->eng = std::move(n);
         }
@@ -2376,6 +2428,11 @@ int main(int argc, char** argv) {
     close(ls);
     srv->q_cv.notify_all();
     engine.join();
+    // N5 G398: the engine is never released here, so its own closing lines are not printed: the elastic KV's work
+    if (long long kv[6]; srv->eng && srv->eng->kv_state(kv))
+        std::fprintf(stderr, "carthage-server: shutdown {\"kv_mode\": \"%s\", \"kv_cap\": %lld, \"expert_cache_blocks\": %lld, "
+                     "\"kv_growths\": %lld, \"kv_shrinks\": %lld, \"kv_evicted_blocks\": %lld}\n",
+                     kv[0] ? "elastic" : "fixed", kv[1], kv[2], kv[3], kv[4], kv[5]);
     for (int i = 0; i < 350 && srv->connections > 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     std::fflush(nullptr);
     std::_Exit(0);

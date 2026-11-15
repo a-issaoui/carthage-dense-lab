@@ -77,6 +77,45 @@ void cpu_moe_expert(torch::Tensor h, torch::Tensor rows, torch::Tensor wts, torc
                          wts.data_ptr<float>(), G, U, D, out.data_ptr<float>());
 }
 
+// experts[e] = the 9 tensors of moe_expert (gate, up, down: w, scales, offsets); rows[e] / wts[e] as moe_expert's.
+// The experts in one parallel region, combined in list order: the bytes of moe_expert per expert in that order.
+bool cpu_moe_experts_rows(torch::Tensor h, std::vector<std::vector<torch::Tensor>> experts,
+                          std::vector<torch::Tensor> rows, std::vector<torch::Tensor> wts, int64_t group,
+                          torch::Tensor out) {
+    CHECK_CPU_CONTIG(h, torch::kFloat32);
+    CHECK_CPU_CONTIG(out, torch::kFloat32);
+    TORCH_CHECK(h.dim() == 2 && h.sizes() == out.sizes() && rows.size() == experts.size() &&
+                wts.size() == experts.size(), "shapes");
+    // every expert reads the h of the call: an out that overlaps h would differ from sequential moe_expert calls
+    const float *h0 = h.data_ptr<float>(), *o0 = out.data_ptr<float>();
+    TORCH_CHECK(h0 + h.numel() <= o0 || o0 + out.numel() <= h0, "h and out must not overlap");
+    std::vector<W4Cpu> lin;
+    std::vector<int64_t> r, off{0};
+    std::vector<float> w;
+    for (size_t e = 0; e < experts.size(); ++e) {
+        const auto& P = experts[e];
+        TORCH_CHECK(P.size() == 9, "an expert is 9 tensors");
+        CHECK_CPU_CONTIG(rows[e], torch::kInt64);
+        CHECK_CPU_CONTIG(wts[e], torch::kFloat32);
+        TORCH_CHECK(rows[e].numel() == wts[e].numel(), "rows / wts");
+        for (int i = 0; i < 3; ++i) lin.push_back(w4(P[3 * i], P[3 * i + 1], P[3 * i + 2], group));
+        const W4Cpu *G = &lin[3 * e], *U = G + 1, *D = G + 2;
+        TORCH_CHECK(G->K == h.size(1) && D->N == h.size(1) && U->N == G->N && U->K == G->K && D->K == G->N,
+                    "expert shapes");
+        for (int64_t i = 0; i < rows[e].numel(); ++i) {
+            const int64_t v = rows[e].data_ptr<int64_t>()[i];
+            TORCH_CHECK(v >= 0 && v < h.size(0), "row index out of range");
+            r.push_back(v);
+            w.push_back(wts[e].data_ptr<float>()[i]);
+        }
+        off.push_back((int64_t)r.size());
+    }
+    std::vector<const W4Cpu*> ex;
+    for (const auto& L : lin) ex.push_back(&L);
+    return cm_experts_accumulate_rows(h.data_ptr<float>(), h.size(1), (int)experts.size(), ex.data(), r.data(),
+                                      w.data(), off.data(), out.data_ptr<float>());
+}
+
 // GPU W4 layout -> CPU layout (same as runtime/qlinear.py to_cpu_layout, done in C++ by both runtimes).
 // symmetric=true: offsets must equal -8 * scale everywhere (checked) and are returned empty (not stored)
 std::vector<torch::Tensor> cpu_to_cpu_layout(torch::Tensor qweight, torch::Tensor scales, torch::Tensor offsets,
@@ -118,6 +157,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("qlinear", &cpu_qlinear, "W4A8 linear on the CPU (AVX2 + OpenMP)", py::arg("a"), py::arg("xs"),
           py::arg("w"), py::arg("scales"), py::arg("offsets"), py::arg("bias") = py::none(), py::arg("group") = 128);
     m.def("moe_expert", &cpu_moe_expert, "One MoE expert on rows of h, accumulated into out (CPU W4A8)");
+    m.def("moe_experts_rows", &cpu_moe_experts_rows, "MoE experts of one layer call, in parallel, combined in order");
     m.def("to_cpu_layout", &cpu_to_cpu_layout, "GPU W4 packing -> CPU kernel layout", py::arg("qweight"),
           py::arg("scales"), py::arg("offsets"), py::arg("group"), py::arg("symmetric") = false);
     m.def("offsets_symmetric", &cpu_offsets_symmetric, "every offset == -8 * scale (fp16 [G, N] tensors)");

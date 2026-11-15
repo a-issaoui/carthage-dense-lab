@@ -10,7 +10,8 @@ measurements (the old build/.measuring was per checkout). Children of a holder i
 nesting is honoured only while that PID is a live ancestor holding the lock.
 
   python3 tools/measuring_lock.py check            exit 1 (with the holders) if a live measurement holds the lock
-  python3 tools/measuring_lock.py run -- CMD ...   take the lock atomically, run CMD, release; exit 75 if busy
+  python3 tools/measuring_lock.py run -- CMD ...   take the lock atomically, run CMD, release; exit 75 if busy or
+                                                   if a process outside the lock is on the GPU (N5 G401)
 """
 import contextlib
 import fcntl
@@ -231,6 +232,30 @@ def _watch_foreign(what, stop, seen):
             return
 
 
+def occupied(wait=5.0):
+    """N5 G401: the foreign compute processes on the GPU, [(pid, cmdline)], before a top-level `run` starts its command.
+    2026-11-15: another project's weekly cron held 768 MiB when queue n32z started; the 30B was refused at load, and a
+    smaller model would have been timed beside it. Polled for `wait` seconds so a process of the previous step that is
+    still exiting does not refuse the next one. No probe (no NVML, no nvidia-smi): [] - the watch reports that."""
+    me, end = os.getpid(), time.monotonic() + wait
+    while True:
+        try:
+            pids = [int(p) for p in _gpu_probe().compute_pids() if not _descends_from(int(p), me)]
+        except Exception:  # noqa: BLE001 - _watch_foreign prints the reason
+            return []
+        if not pids or time.monotonic() >= end:
+            break
+        time.sleep(0.5)
+    out = []
+    for p in pids:
+        try:
+            cmd = Path(f"/proc/{p}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")[:200]
+        except OSError:
+            cmd = "?"
+        out.append((p, cmd))
+    return out
+
+
 @contextlib.contextmanager
 def measuring(what):
     """Hold the machine-wide GPU lock for the block. Nested inside a holder (CARTHAGE_GPU_LOCK_HELD=1): register only.
@@ -313,6 +338,13 @@ if __name__ == "__main__":
     elif len(sys.argv) > 3 and sys.argv[1] == "run" and sys.argv[2] == "--":
         try:
             with measuring("run: " + " ".join(sys.argv[3:])[:200]):
+                # G401: a top-level run refuses an occupied GPU (CARTHAGE_GPU_SHARED=1: run beside it, contaminated)
+                top = os.environ.get(HELD) == str(os.getpid())  # set by measuring() for the holder; nested: its siblings are not foreign
+                occ = occupied() if top and os.environ.get("CARTHAGE_GPU_SHARED") != "1" else []
+                if occ:
+                    raise Busy("GPU OCCUPIED by a process outside the lock: " +
+                               "; ".join(f"pid {p} ({c.strip()})" for p, c in occ) + ". Wait for it, or "
+                               "CARTHAGE_GPU_SHARED=1 for an untimed run.")
                 sys.exit(_run(sys.argv[3:]))
         except Busy as e:
             print(e, file=sys.stderr)

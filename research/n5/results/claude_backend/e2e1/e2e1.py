@@ -3,7 +3,7 @@
 build/carthage-server's native POST /v1/messages on a 5-task script in a throwaway git repo.
 
     python3 tools/measuring_lock.py run -- python3 research/n5/results/claude_backend/e2e1/e2e1.py run \
-        --engine 7b --work DIR --out research/n5/results/claude_backend/e2e1/run_7b.json
+        --engine 7b|30b --work DIR --out research/n5/results/claude_backend/e2e1/run_7b.json
     python3 .../e2e1.py run --engine fake --work DIR --out OUT.json     # the dry run: --fake-engine, no GPU
 
 Layout: claude -> a recording proxy (127.0.0.1) -> carthage-server (127.0.0.1). The proxy relays the bytes verbatim,
@@ -26,13 +26,17 @@ logs (request bodies, server stderr, strace) stay in the work directory.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import importlib.util
 import json
+import math
 import os
 import re
 import shutil
 import signal
 import socket
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -50,8 +54,24 @@ KEY = "e2e1-dummy-loopback-key"  # not a secret: the loopback server's own dummy
 ALIAS = "claude-opus-5-5"  # Claude Code 2.1.322's default model name (design section 1)
 MODEL_ID = "qwen2.5-7b-bpts"
 MAX_LEN_7B = 10240  # fp16 KV, LO 0: 3,564 MiB predicted + 16 reserve <= the 3,600 cap (tools/vram_model_bpts.py)
+# the 30B MoE (N5 G355): fp16 KV at 8,192; the server fits the expert cache under its cap at load (G360), no knob here
+TOKDIR_30B = Path("/models/carthage-archive/models/Qwen3-Coder-30B-A3B-Instruct")
+CBIN_30B = Path("/models/carthage-archive/models/cbin/qwen3-coder-30b-a3b-w4g128.cbin")
+# G378 e: 24,576 is the longest window the KV / expert-cache slab holds (92 blocks left at a full window, 1,015 at
+# 1,024 positions against 1,021 at --max-len 8192; queue n32y [measured]); the elastic KV (G380 b) takes only the
+# positions a conversation uses. Past the cbin's 8,192 stored RoPE rows the engine reads tools/rope_extend.py's sidecar.
+MAX_LEN_30B = int(os.environ.get("E2E1_MAX_LEN_30B", "24576"))
+ROPE_30B = CBIN_30B.with_suffix(".rope32768.bin")
+MAX_LEN_LLAMA30B = int(os.environ.get("E2E1_MAX_LEN_LLAMA30B", "8192"))  # the reference rows' window (queue n32j on)
+# the reference runtime on the same model (G368 (1): model versus engine): llama.cpp's server, its own /v1/messages
+LLAMA_SERVER = Path("/usr/local/bin/llama-server")
+GGUF_30B = Path(os.environ.get("E2E1_GGUF", "/models/carthage-archive/gguf/qwen3-coder-30b/"
+                                           "Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf"))
+LLAMA_NGL = os.environ.get("E2E1_LLAMA_NGL", "0")  # layers on the GPU: the reference's answers, not its speed
 MAX_TOKENS_CAP = 4096
 TASK_TIMEOUT_S = 600
+E2E2_TASK_TIMEOUT_S = 300  # E2E-2: one small task; E2E-1's five took 25 s each on the 30B
+HIDDEN_TIMEOUT_S = 120
 RUN_BUDGET_S = 3600
 SNIP = 300
 SUBS: list[tuple[str, str]] = []  # local path -> placeholder, applied by snippet() before it truncates (set by main)
@@ -121,10 +141,10 @@ ALLOWED = ["Read", "Edit", "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(fi
            "Bash(python -m unittest:*)", "Bash(pytest:*)", "Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)"]
 
 
-def make_repo(repo: Path) -> None:
-    """The throwaway project: four files, one commit; test_mul fails (mul adds)."""
+def make_repo(repo: Path, files: dict[str, str] | None = None) -> None:
+    """The throwaway project, one commit. E2E-1's: four files, test_mul fails (mul adds)."""
     repo.mkdir(parents=True)
-    for name, text in FILES.items():
+    for name, text in (FILES if files is None else files).items():
         (repo / name).write_text(text)
     git = ["git", "-c", "user.name=e2e1", "-c", "user.email=e2e1@example.invalid", "-c", "commit.gpgsign=false"]
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
@@ -213,6 +233,12 @@ def metrics_delta(a: dict[str, float], b: dict[str, float]) -> dict[str, float]:
     return {k: b[k] - a.get(k, 0.0) for k in b if b[k] - a.get(k, 0.0) != 0}
 
 
+def lookup_of(delta: dict[str, float]) -> list[list[int]]:
+    """The turn's lookup verify passes as [drafted, accepted, count] (N5 G374)."""
+    pat = r'carthage_lookup_passes_total\{drafted="(\d+)",accepted="(\d+)"\}'
+    return sorted([int(m[1]), int(m[2]), int(v)] for k, v in delta.items() if (m := re.match(pat, k)))
+
+
 def rejected_of(delta: dict[str, float]) -> dict[str, int]:
     out = {}
     for k, v in delta.items():
@@ -259,12 +285,15 @@ def turn_record(t_req: float, status: int, frames: list, delta: dict[str, float]
         elif b.get("type") == "text":
             text += b.get("text", "")
     rec["text"] = snippet(text)
+    rec["text_sha256"] = hashlib.sha256(text.encode()).hexdigest()  # the snippet is cut: rows compare by this
     rec["errors"] = [d for _, e, d in frames if e == "error"]
     reused_d = delta.get("carthage_prompt_reused_tokens_total")
     prompt_d = delta.get("carthage_prompt_tokens_total", 0.0)
     rec["prompt_tokens"] = int(prompt_d)
     rec["reused_metric_delta"] = int(reused_d or 0)
     rec["rejected"] = rejected_of(delta)
+    if lookup_of(delta):
+        rec["lookup_passes"] = lookup_of(delta)
     ttft_n = delta.get("carthage_ttft_seconds_count", 0.0)
     rec["ttft_server_s"] = round(delta.get("carthage_ttft_seconds_sum", 0.0) / ttft_n, 3) if ttft_n else None
     if start:
@@ -348,7 +377,158 @@ def summarize(task: dict) -> dict:
     }
 
 
+# ---------------------------------------------------------------- E2E-2: hidden tests (N5 G371)
+def beside(name: str) -> Any:
+    """A module beside this file, loaded by path: this script is not in a package."""
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def e2e2_tasks() -> Any:
+    """The E2E-2 task set (e2e2_tasks.py)."""
+    return beside("e2e2_tasks")
+
+
+# runs in the task's repository; the last stdout line is "<nonce> <tests run> <not passed>", the nonce read from
+# stdin only after the run: code under test that ends the interpreter early (os._exit(0)) leaves no such line.
+# The tests run the repository's code in this same interpreter: this guards against accidents, not against code
+# written to forge unittest's result (a model that attacks its judge is outside this harness's scope: G371)
+HIDDEN_RUNNER = """import sys, unittest
+suite = unittest.defaultTestLoader.discover(".", pattern="test_hidden_*.py")
+r = unittest.TextTestRunner(stream=sys.stderr, verbosity=0).run(suite)
+print(sys.stdin.readline().strip(), r.testsRun, len(r.failures) + len(r.errors) + len(r.unexpectedSuccesses), flush=True)
+"""
+
+
+HIDDEN = (Path("/home"), Path("/run"), Path("/tmp"), Path("/var"))  # replaced by empty mounts in every box
+
+
+def box(rw: list[Path], ro: tuple[Path, ...] | list[Path] = ()) -> list[str]:
+    """A bubblewrap prefix for code the model wrote or chose: the host is read-only, /home, /run, /tmp and /var are
+    empty in-memory mounts private to the command (so the host's pathname sockets there are out of reach too), the PID and network namespaces are its own (no host service, loopback
+    included). rw / ro: the only host paths bound back writable / readable over the hidden ones."""
+    cmd = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+    for p in HIDDEN:
+        cmd += ["--tmpfs", str(p)]
+    for p in ro:
+        cmd += ["--ro-bind", str(p), str(p)]
+    for p in rw:
+        cmd += ["--bind", str(p), str(p)]
+    return [*cmd, "--unshare-pid", "--unshare-net", "--die-with-parent"]
+
+
+def check_hidden(task: dict, repo: Path) -> tuple[bool, str]:
+    """Success of an E2E-2 task: its hidden tests, written now (whatever the agent left under their names is
+    replaced, stray test_hidden_* entries are removed), all run and pass; a file listed with None is byte-identical
+    to the original."""
+    for name, text in task["hidden"].items():
+        if text is None and (not (repo / name).is_file() or (repo / name).read_bytes() != task["files"][name].encode()):
+            return False, f"{name} was edited"
+    for f in repo.glob("test_hidden_*"):
+        if f.is_dir() and not f.is_symlink():
+            shutil.rmtree(f)
+        else:
+            f.unlink()
+    for name, text in task["hidden"].items():
+        if text is not None:
+            (repo / name).write_text(text)
+    shutil.rmtree(repo / "__pycache__", ignore_errors=True)
+    want = sum(len(re.findall(r"^    def test_", text, re.M)) for text in task["hidden"].values() if text is not None)
+    nonce = os.urandom(16).hex()
+    try:
+        # boxed: the hidden tests import the agent's code (Codex G372 r4 #1)
+        r = subprocess.run([*box([repo], [Path(sys.base_prefix), Path(sys.prefix)]), sys.executable, "-I", "-B", "-c", HIDDEN_RUNNER],
+                           cwd=repo, capture_output=True, text=True, input=nonce + "\n", timeout=HIDDEN_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return False, f"hidden tests: no result within {HIDDEN_TIMEOUT_S} s"
+    last = (r.stdout.strip().splitlines() or [""])[-1].split()
+    if len(last) != 3 or last[0] != nonce:
+        return False, f"hidden tests: the run did not finish (rc {r.returncode})"
+    return last[1:] == [str(want), "0"], f"hidden tests: {last[1]} of {want} ran, {last[2]} not passed"
+
+
+def wilson95(passed: int, n: int) -> list[float]:
+    """The 95% Wilson interval of a pass rate: what a suite of n tasks can and cannot separate (N5 G382)."""
+    if not n:
+        return [0.0, 0.0]
+    z, p = 1.959964, passed / n
+    mid, half = p + z * z / (2 * n), z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return [round(max(0.0, (mid - half) / (1 + z * z / n)), 3), round(min(1.0, (mid + half) / (1 + z * z / n)), 3)]
+
+
+def continuity_of(suite, names: list[str]) -> tuple[str, ...]:
+    """The earlier suite's task names when the run holds all of them and more (a filtered run has no such subset)."""
+    c = tuple(suite.CONTINUITY) if suite else ()
+    return c if c and set(c) < set(names) else ()
+
+
+def score(tasks: list[dict], continuity: tuple[str, ...] = ()) -> dict:
+    """The suite's figures: successful tasks per hour of agent wall time (the primary metric), the completion rate
+    over every task of the run (a timed-out or skipped task is a failure) with its 95% interval, and the tokens
+    spent. `continuity` names the tasks of an earlier, smaller suite: their own figures compare with its runs."""
+    if continuity:
+        return {**score(tasks), "continuity": score([t for t in tasks if t["name"] in continuity])}
+    ran = [t for t in tasks if "turns" in t]
+    # a task that connected outside loopback (or ran without its strace log) is not a success, whatever its tests say
+    passed = sum(bool(t["success"]) and not t.get("outside_connects") and t.get("strace_present", True) for t in ran)
+    wall = round(sum(t["wall_s"] for t in ran), 1)
+    turns = [x for t in ran for x in t["turns"]]
+    return {"tasks": len(tasks), "passed": passed, "completion_rate": round(passed / len(tasks), 3) if tasks else 0.0,
+            "completion_ci95": wilson95(passed, len(tasks)),
+            "timeouts": sum(bool(t.get("timeout")) for t in ran), "skipped": len(tasks) - len(ran), "wall_s": wall,
+            "successful_tasks_per_hour": round(passed * 3600 / wall, 2) if wall else 0.0, "turns": len(turns),
+            "output_tokens": sum(x.get("output_tokens") or 0 for x in turns),
+            "prompt_tokens": sum(x.get("prompt_tokens") or 0 for x in turns)}
+
+
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        while chunk := f.read(1 << 24):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+class VramSampler:
+    """The device's peak memory.used [MiB] over the run, one nvidia-smi reading every 2 s (None without a GPU)."""
+
+    def __init__(self) -> None:
+        self.peak: int | None = None
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self.loop, daemon=True)
+        self.thread.start()
+
+    def loop(self) -> None:
+        while not self.stop.is_set():
+            try:
+                out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                                     capture_output=True, text=True, timeout=10).stdout.split()
+                self.peak = max([self.peak or 0, *(int(x) for x in out)])  # the fullest device of a multi-GPU host
+            except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+                pass
+            self.stop.wait(2)
+
+    def close(self) -> int | None:
+        self.stop.set()
+        self.thread.join(15)
+        return self.peak
+
+
 # ---------------------------------------------------------------- the recording proxy
+
+# G389: Claude Code writes today's date after the CWD line of its environment block, so the same task on two days is
+# two prompts (queue n32t against n32u: no turn identical, one task flipped). The proxy relays everything verbatim
+# except that one line, pinned so rows compare turn for turn across days. The record names it (pinned_date).
+PINNED_DATE = "2026-11-14"
+_DATE_LINE = re.compile(rb'(CWD: [^"\\]*\\nDate: )\d{4}-\d{2}-\d{2}(?=\\n)')
+
+
+def pin_date(body: bytes) -> bytes:
+    return _DATE_LINE.sub(rb"\g<1>" + PINNED_DATE.encode(), body)
+
 
 class Proxy:
     def __init__(self, backend_port: int, rawlog: Path) -> None:
@@ -391,6 +571,8 @@ class Proxy:
     def relay(self, h: BaseHTTPRequestHandler, body: bytes) -> None:
         path = h.path.split("?")[0]
         is_msg = h.command == "POST" and path == "/v1/messages"
+        if is_msg:
+            body = pin_date(body)
         task = self.task  # the label when the request arrived (a killed task's last request may finish later)
         with self.lock:  # claude -p sends one request at a time; serialised so the metric deltas are per request
             before = self.metrics() if is_msg else {}
@@ -442,6 +624,23 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
+def max_len(engine: str) -> int:
+    return {"30b": MAX_LEN_30B, "llama30b": MAX_LEN_LLAMA30B}.get(engine, MAX_LEN_7B)
+
+
+def serve_30b(keyfile: Path, port: int, window: int) -> tuple[list[str], dict[str, str]]:
+    """The 30B's serve command and its environment: the one definition, shared with tools/claude_code.py (N5 G402)."""
+    # whole 512-row chunks are reused: exact by construction (no MoE row class yet, G355 c)
+    cmd = [str(SERVER), "--model-dir", str(TOKDIR_30B), "--api-key-file", str(keyfile), "--port", str(port),
+           "--model-id", "qwen3-coder-30b-a3b", "--model-alias", ALIAS, "--rate-per-minute", "0", "--max-tokens-cap",
+           str(MAX_TOKENS_CAP), "--cbin", str(CBIN_30B), "--max-len", str(window), "--reuse", "512", "--warm"]
+    # G359 / G360: the default placement is the session-adaptive expert cache, sized by the server under the cap
+    env = {"VRAM_KILL_MB": "3600"}
+    if window > 8192:
+        env["CARTHAGE_ROPE_TABLE"] = str(ROPE_30B)
+    return cmd, env
+
+
 def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[subprocess.Popen, list[str], Path]:
     keyfile = work / "key"
     keyfile.write_text(KEY + "\n")
@@ -452,6 +651,18 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
     if engine == "fake":
         cmd = [str(SERVER), *common, "--fake-engine", fake_text, "--fake-delay-ms", "5", "--max-len", str(MAX_LEN_7B),
                "--reuse", "512", "--warm"]
+    elif engine == "30b":
+        cmd, env_30b = serve_30b(keyfile, port, MAX_LEN_30B)
+        cmd = ["setpriv", "--pdeathsig", "TERM", *cmd, *os.environ.get("E2E1_SERVER_ARGS", "").split()]
+        env.update(env_30b)
+        if os.environ.get("E2E1_KV_ELASTIC"):  # N5 G380 b: 0 = the fixed KV layout (the A/B's baseline row)
+            env["CARTHAGE_KV_ELASTIC"] = os.environ["E2E1_KV_ELASTIC"]
+        if os.environ.get("E2E1_LOOKUP_TRACE"):  # N5 G387: each lookup request's ids and timed steps, in the work dir
+            env["CARTHAGE_LOOKUP_TRACE"] = str(work / "lookup_trace.jsonl")
+    elif engine == "llama30b":  # greedy (temperature 0 unless a request sets one); no carthage_* metrics: those fields stay empty
+        cmd = ["setpriv", "--pdeathsig", "TERM", str(LLAMA_SERVER), "-m", str(GGUF_30B), "--host", "127.0.0.1", "--port",
+               str(port), "--api-key-file", str(keyfile), "-a", ALIAS, "-c", str(MAX_LEN_LLAMA30B), "-np", "1", "--metrics",
+               "--temp", "0", "--seed", "0", "-ngl", LLAMA_NGL, "--jinja"]
     else:
         cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), *common, "--cbin", str(CBIN), "--bpts", "--max-len",
                str(MAX_LEN_7B), "--lo-cache-mb", "0", "--reuse", "64", "--warm"]
@@ -461,7 +672,8 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
     p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=log.open("w"), env=env)
     for _ in range(1200):
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=1) as r:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/{'health' if engine == 'llama30b' else 'healthz'}",
+                                        timeout=1) as r:
                 if r.status == 200:
                     return p, cmd, log
         except OSError:
@@ -472,33 +684,110 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
     raise SystemExit("carthage-server: no /healthz within 600 s")
 
 
-def claude_env(home: Path, proxy_port: int) -> dict[str, str]:
-    """A minimal environment: nothing inherited but the locale; the endpoint is the loopback proxy only."""
-    (home / ".claude").mkdir(parents=True, exist_ok=True)
-    (home / "tmp").mkdir(exist_ok=True)
+# N5 G384: Claude Code's Bash tool defines grep as a function over its embedded ugrep, which searches files in parallel
+# and prints them in a varying order (6 orders in 60 runs of one command [measured]); the model reads that output, so a
+# task was not reproducible. zsh reads this file before the tool's snapshot defines the function; the trap then adds
+# ugrep's --sort (by name) to it, before the first command runs. Other shells are not covered (the dry run checks).
+ZSHENV = ("TRAPDEBUG() { [[ ${functions[grep]} == *--ignore-files* && ${functions[grep]} != *--sort* ]] && "
+          "functions[grep]=${functions[grep]//--ignore-files/--sort --ignore-files} }\n")
+
+
+def client_env(port: int, key: str, window: int) -> dict[str, str]:
+    """What points Claude Code at a loopback server: the one definition, shared with tools/claude_code.py (N5 G402)."""
     return {
-        "PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / ".claude"),
-        "TMPDIR": str(home / "tmp"), "LANG": os.environ.get("LANG", "C.UTF-8"), "TERM": "dumb",
-        "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{proxy_port}", "ANTHROPIC_API_KEY": KEY,
+        "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{port}", "ANTHROPIC_API_KEY": key,
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1",
-        "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(MAX_LEN_7B),
+        "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(window),
         "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(MAX_TOKENS_CAP), "ANTHROPIC_SMALL_FAST_MODEL": ALIAS,
     }
 
 
-def claude_cmd(claude: str, prompt: str, strace_log: Path) -> list[str]:
+def claude_env(home: Path, proxy_port: int, window: int = MAX_LEN_7B) -> dict[str, str]:
+    """A minimal environment: nothing inherited but the locale; the endpoint is the loopback proxy only."""
+    (home / ".claude").mkdir(parents=True, exist_ok=True)
+    (home / "tmp").mkdir(exist_ok=True)
+    (home / ".zshenv").write_text(ZSHENV)
+    return {
+        "PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / ".claude"),
+        "TMPDIR": str(home / "tmp"), "LANG": os.environ.get("LANG", "C.UTF-8"), "TERM": "dumb",
+        **client_env(proxy_port, KEY, window),
+    }
+
+
+# G372: prompt / permission variants judged by E2E-2 against the plain run (the record carries the variant and the
+# system prompt's hash). 'run': the agent may execute python3, so it tests code instead of tracing it in prose.
+TERSE = ("Do not trace code by hand or narrate your reasoning in prose: act with tools. Keep text between tool calls "
+         "to one short sentence and the final answer to two sentences.")
+# G378 (the transcript review of queue n32k): 'short' binds the repository at SHORT inside the box (the work
+# directory's absolute path was 16% of the output tokens), 'open' drops the Bash permission filter (the box is the
+# guard) and names the tools that exist there, 'edits' and 'check' are one instruction each.
+SHORT = "/tmp/w"
+OPEN = ("Bash runs any command. There is no pytest: run tests with python3 -m unittest. Put a script of more than one "
+        "line in a file and run the file.")
+EDITS = ("In Edit, old_string is the shortest unique snippet around the change, never a whole function. Send "
+         "independent tool calls together in one message.")
+CHECK = ("Before the final answer, run code that checks every requirement stated in the task and the docstrings, "
+         "and fix what fails.")
+# G378 g (queue n32l): OPEN's unittest sentence sent the model writing test suites (+63 turns), CHECK was unbounded.
+# 'free' is the permission bypass alone, 'verify' one bounded check.
+VERIFY = ("After the last edit, run exactly one python3 command that asserts each requirement and example stated in the "
+          "task and the docstrings; after a rename, grep for the old name. If it passes, answer. Do not write test files.")
+# G390 (the failing-task review of queues n32t / n32u): two turns lost to the tools, stated as facts, no instruction.
+HINT = "A python3 -c command must be a single line with no # comments. pytest is not installed."
+VARIANTS = {"run": ["Bash(python3:*)", "Bash(python:*)"], "terse": TERSE, "short": None,
+            "open": OPEN, "edits": EDITS, "check": CHECK, "free": None, "verify": VERIFY, "hint": HINT}
+
+
+CLIENT_FLAGS = ["--bare", "--tools", "Bash,Read,Edit"]  # the measured client (shared with tools/claude_code.py)
+
+
+def parse_variant(text: str) -> tuple[str, ...]:
+    names = tuple(sorted({x for x in text.split(",") if x}))
+    if set(names) - set(VARIANTS):
+        raise SystemExit(f"unknown variants: {sorted(set(names) - set(VARIANTS))}")
+    return names
+
+
+def claude_cmd(claude: str, prompt: str, strace_log: Path, variant: tuple[str, ...] = ()) -> list[str]:
+    allowed = ["--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED,
+               *(VARIANTS["run"] if "run" in variant else [])]
+    text = " ".join(v for v in (VARIANTS[n] for n in variant) if isinstance(v, str))
     return ["strace", "-f", "-qq", "-e", "trace=connect", "-e", "signal=none", "-o", str(strace_log), claude, "-p",
-            prompt, "--bare", "--tools", "Bash,Read,Edit", "--output-format", "json", "--permission-mode", "acceptEdits",
-            "--allowedTools", *ALLOWED, "--system-prompt-snapshot", "on", "--no-session-persistence"]
+            prompt, *CLIENT_FLAGS, "--output-format", "json",
+            *(["--permission-mode", "bypassPermissions"] if {"open", "free"} & set(variant) else allowed),
+            "--system-prompt-snapshot", "on", "--no-session-persistence",
+            *(["--append-system-prompt", text] if text else [])]
 
 
-def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: str, proxy: Proxy,
-             timeout: float) -> dict:
+def sandbox_cmd(repo: Path, home: Path, strace_log: Path, claude: str, port: int, sock: Path,
+                short: bool = False) -> list[str]:
+    """The agent's box (G372, Codex r1-r4): its tools execute code (pytest, python3 with 'run'). Writable: its HOME,
+    this task's repository and its strace log, nothing else (not the other tasks' repositories). The one route out of
+    its network namespace is net_relay.py: 127.0.0.1:port inside -> the Unix socket in sock (a short path: sun_path
+    holds 108 bytes) -> the harness's proxy. short: the repository is bound at SHORT only, and the agent starts there."""
+    if short and (Path(*repo.resolve().parts[:2]) not in HIDDEN or repo.resolve().is_relative_to(home.resolve())
+                  or any(p.resolve().is_relative_to(SHORT) for p in (repo, home, strace_log))):
+        # the read-only host bind, or the home bind, would still show it under its long path; SHORT would cover the rest
+        raise SystemExit(f"--variant short: the repository must be under one of {sorted(map(str, HIDDEN))}, outside "
+                         f"HOME, and the work directory outside {SHORT}")
+    relay = strace_log.with_name("net_relay.py")
+    strace_log.touch()
+    at = ["--bind", str(repo), SHORT, "--chdir", SHORT] if short else []
+    return [*box([home, strace_log] if short else [home, repo, strace_log], [Path(claude), relay]), *at,
+            "--ro-bind", str(sock), "/tmp/e2e1", "python3", "-I", str(relay), str(port), "/tmp/e2e1/proxy.sock"]
+
+
+def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: str, proxy: Proxy, sock: Path,
+             timeout: float, hidden: dict | None = None, variant: tuple[str, ...] = ()) -> dict:
+    """One `claude -p` in repo. hidden: an E2E-2 task, checked by its hidden tests; otherwise E2E-1's check_task.
+    A timeout is a failure in both."""
     proxy.task = name
     strace_log = work / f"strace_{name}.log"
     t0 = time.monotonic()
-    p = subprocess.Popen(claude_cmd(claude, prompt, strace_log), cwd=repo, env=env, stdout=subprocess.PIPE,
-                         stderr=subprocess.PIPE, text=True, start_new_session=True)
+    boxed = sandbox_cmd(repo, Path(env["HOME"]), strace_log, claude, proxy.port, sock, "short" in variant)
+    p = subprocess.Popen(boxed + claude_cmd(claude, prompt, strace_log, variant), cwd=repo,
+                         env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         start_new_session=True)  # no stdin: claude -p otherwise waits 3 s for piped input (G377)
     timed_out = False
     try:
         out, err = p.communicate(timeout=timeout)
@@ -521,7 +810,12 @@ def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: 
         res = {"unparsed": snippet(out)}
     turns = [t for t in proxy.turns if t["task"] == name]
     tool_uses = [u for t in turns for u in t["tool_uses"]]
-    ok, why = (False, "timeout") if timed_out else check_task(name, repo, str(res.get("result", "")), tool_uses)
+    if timed_out:
+        ok, why = False, "timeout"
+    elif hidden is not None:
+        ok, why = check_hidden(hidden, repo)
+    else:
+        ok, why = check_task(name, repo, str(res.get("result", "")), tool_uses)
     bad = connects_outside_loopback(strace_log.read_text() if strace_log.exists() else "")
     keep = ("result", "num_turns", "is_error", "subtype", "duration_ms", "duration_api_ms", "permission_denials",
             "stop_reason", "usage")
@@ -534,22 +828,44 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
-    r.add_argument("--engine", choices=["fake", "7b"], required=True)
+    r.add_argument("--engine", choices=["fake", "7b", "30b", "llama30b"], required=True)
     r.add_argument("--work", type=Path, required=True, help="throwaway directory (HOME, repo, raw logs)")
     r.add_argument("--out", type=Path, required=True)
     r.add_argument("--fake-text", default="Done.")
-    r.add_argument("--tasks", default=",".join(n for n, _ in TASKS))
-    r.add_argument("--task-timeout", type=float, default=TASK_TIMEOUT_S)
+    r.add_argument("--suite", choices=["e2e1", "e2e2"], default="e2e1",
+                   help="e2e1: five steps on one repo; e2e2: independent tasks judged by hidden tests (G371)")
+    r.add_argument("--tasks", default="", help="comma-separated task names (default: the whole suite)")
+    r.add_argument("--task-timeout", type=float, default=0, help="seconds per task (default: 600 e2e1, 300 e2e2)")
+    r.add_argument("--variant", default="", help=f"comma-separated, of {sorted(VARIANTS)} (G372; default: none)")
     a = ap.parse_args()
+    variant = parse_variant(a.variant)
     claude = shutil.which("claude")
-    if not claude or not shutil.which("strace"):
-        raise SystemExit("needs claude and strace on PATH")
+    if not claude or not shutil.which("strace") or not shutil.which("bwrap"):
+        raise SystemExit("needs claude, strace and bwrap on PATH")
     claude = os.path.realpath(claude)
     if a.work.exists():
         raise SystemExit(f"{a.work} exists: give a fresh throwaway directory")
     a.work.mkdir(parents=True)
     work, repo, home = a.work.resolve(), a.work.resolve() / "repo", a.work.resolve() / "home"
-    make_repo(repo)
+    suite = e2e2_tasks() if a.suite == "e2e2" else None
+    # (name, prompt, its repository, the E2E-2 task or None)
+    plan = [(t["name"], t["prompt"], work / f"repo_{t['name']}", t) for t in suite.TASKS] if suite else \
+        [(n, p, repo, None) for n, p in TASKS]
+    if a.tasks:
+        unknown = set(a.tasks.split(",")) - {n for n, *_ in plan}
+        if unknown:
+            raise SystemExit(f"unknown tasks: {sorted(unknown)}")
+        plan = [x for x in plan if x[0] in a.tasks.split(",")]
+    default_timeout = E2E2_TASK_TIMEOUT_S if suite else TASK_TIMEOUT_S
+    timeout = a.task_timeout or default_timeout
+    # a scaled task limit scales the run's (G377 b); every planned task can use its own limit and its hidden
+    # tests' (G382)
+    budget = max(RUN_BUDGET_S * max(1.0, timeout / default_timeout), len(plan) * (timeout + HIDDEN_TIMEOUT_S))
+    if suite:
+        for _, _, r_, t_ in plan:
+            make_repo(r_, t_["files"])
+    else:
+        make_repo(repo)
     SUBS[:] = sorted([(str(work), "<work>"), (str(ROOT), "<repo-root>"), (str(Path.home()), "<home>"),
                       (Path.home().name, "<user>")], key=lambda x: -len(x[0]))
     port = free_port()
@@ -557,26 +873,35 @@ def main() -> None:
     server, cmd, slog = start_server(a.engine, work, port, a.fake_text)
     load_s = time.monotonic() - t_load
     proxy = Proxy(port, work / "raw_turns.jsonl")
-    env = claude_env(home, proxy.port)
+    shutil.copy(Path(__file__).with_name("net_relay.py"), work / "net_relay.py")  # the repo is under /home: hidden in the sandbox
+    sock = Path(tempfile.mkdtemp(prefix="e2e1-"))
+    unix = beside("net_relay").serve_unix(str(sock / "proxy.sock"), proxy.port)
+    env = claude_env(home, proxy.port, max_len(a.engine))
     version = subprocess.run([claude, "--version"], capture_output=True, text=True, env=env).stdout.strip()
     tasks, t_run = [], time.monotonic()
+    vram = VramSampler() if a.engine != "fake" else None
     try:
-        for name, prompt in TASKS:
-            if name not in a.tasks.split(","):
+        stopped = False
+        for name, prompt, task_repo, hidden in plan:
+            if stopped:  # every planned task is in the record: the completion rate is over the whole plan
+                tasks.append({"name": name, "skipped": "the run stopped"})
                 continue
-            left = RUN_BUDGET_S - (time.monotonic() - t_run)
+            left = budget - (time.monotonic() - t_run)
             if left <= 60:
                 tasks.append({"name": name, "skipped": "run budget spent"})
                 continue
-            t = run_task(name, prompt, repo, work, env, claude, proxy, min(a.task_timeout, left))
+            t = run_task(name, prompt, task_repo, work, env, claude, proxy, sock, min(timeout, left), hidden, variant)
             tasks.append(t)
             print(f"e2e1: {name}: success {t['success']} ({t['why']}), {len(t['turns'])} turns, {t['wall_s']} s",
                   flush=True)
             if t["outside_connects"] or not t["strace_present"]:
                 print("e2e1: STOP: claude connected outside loopback (or no strace log)", t["outside_connects"],
                       flush=True)
-                break
+                stopped = True
     finally:
+        peak = vram.close() if vram else None
+        unix.close()
+        shutil.rmtree(sock, ignore_errors=True)
         proxy.close()
         server.terminate()
         try:
@@ -585,14 +910,27 @@ def main() -> None:
             server.kill()
     stderr = slog.read_text()
     startup = next((ln.split("startup ", 1)[1] for ln in stderr.splitlines() if "carthage-server: startup " in ln), None)
+    shutdown = next((ln.split("shutdown ", 1)[1] for ln in stderr.splitlines() if "carthage-server: shutdown " in ln), None)
+    model = {"30b": CBIN_30B, "7b": CBIN, "llama30b": GGUF_30B}.get(a.engine)
+    first = next((json.loads(ln) for ln in (work / "raw_turns.jsonl").read_text().splitlines()), {}) \
+        if (work / "raw_turns.jsonl").exists() else {}
+    system = scrub(json.dumps((first.get("request") or {}).get("system"), sort_keys=True), SUBS)
     record = {
         "format": "carthage-e2e1/1", "engine": a.engine, "claude_version": version,
-        "server_cmd": cmd, "server_sha256": subprocess.run(["sha256sum", str(SERVER)], capture_output=True,
+        "suite": a.suite, "suite_sha256": suite.SUITE_SHA256 if suite else None, "variant": list(variant), "sandbox": "bwrap, own network namespace",
+        "score": score(tasks, continuity_of(suite, [n for n, *_ in plan])),
+        "peak_vram_mib": peak, "task_timeout_s": timeout,
+        # reproducibility (G371): the weights' bytes and the first request's system prompt (local paths scrubbed)
+        "model_file": model.name if model else None, "model_bytes": model.stat().st_size if model else None,
+        "model_sha256": file_sha256(model) if model else None,
+        "system_prompt_sha256": hashlib.sha256(system.encode()).hexdigest() if first else None,
+        "pinned_date": PINNED_DATE, "server_cmd": cmd, "server_sha256": subprocess.run(["sha256sum", cmd[3] if cmd[0] == "setpriv" else cmd[0]], capture_output=True,
                                                            text=True).stdout.split()[0],
         "server_startup": json.loads(startup) if startup else None, "server_load_s": round(load_s, 1),
+        "server_shutdown": json.loads(shutdown) if shutdown else None,  # G398: the KV's growths over the row
         "server_rejection_lines": [ln for ln in stderr.splitlines() if "tool call rejected" in ln],
         "server_stderr_tail": stderr.splitlines()[-40:],
-        "claude_flags": claude_cmd("claude", "<prompt>", Path("<strace.log>"))[9:],
+        "claude_flags": claude_cmd("claude", "<prompt>", Path("<strace.log>"), variant)[9:],
         "claude_env": {k: v for k, v in env.items() if k not in ("PATH", "LANG", "TERM")},
         "proxy_requests": proxy.requests, "proxy_failures": proxy.failures,
         "tasks": tasks, "summary": [summarize(t) for t in tasks if "turns" in t],

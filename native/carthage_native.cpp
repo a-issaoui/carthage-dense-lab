@@ -34,6 +34,7 @@ using carthage::Engine;
 
 static double expert_gpu_mb() {  // MoE: VRAM for experts (CARTHAGE_EXPERT_GPU_MB, default 0 = all on the CPU)
     const char* e = getenv("CARTHAGE_EXPERT_GPU_MB");
+    if (e && !strcmp(e, "auto")) return -1.0;  // G360: the cache waits for expert_fit (session's test knob below)
     return e ? std::max(0.0, atof(e)) : 0.0;  // round-2 C11 (the C API clamps too)
 }
 
@@ -260,11 +261,22 @@ static int tfscore(const std::string& model, int pre, int max_len) {
     return 0;
 }
 
-static int session(const std::string& model, int n_slots, int max_len) {
+// G n ids: reset slot 0, prefill, n greedy tokens. C n ids: the same without the reset, the prompt appended to the
+// context in pieces cut at its absolute multiples of chunk (the served reuse path). B n k: k slots stepped together.
+// V n ids: G's n tokens decoded plainly, then again after a reset through verify passes of 2, 3, 8, 16, ... rows
+// drafted with those tokens (N5 G356 c); it prints the second run, which must equal G's line: tokens and digests.
+// R k: roll slot 0 back to its first k rows (the served prefix reuse), no output.
+// CARTHAGE_TEST_EXPERT_FIT_MIB=x with CARTHAGE_EXPERT_GPU_MB=auto: the served fit (cdense_expert_fit) with x MiB of
+// room above the device memory in use; the session then ends with a kv_state line (N5 G380 b).
+static int session(const std::string& model, int n_slots, int max_len, int chunk) {
+    if (chunk < 1) throw std::runtime_error("session: chunk >= 1");
     Engine eng(model, n_slots, max_len, 512, 0, expert_gpu_mb());
     auto now = [] { return std::chrono::steady_clock::now(); };
     auto sec = [](auto a, auto b) { return std::chrono::duration<double>(b - a).count(); };
     auto ids_of = [](std::istringstream& a) { return parse_ids(a, "session"); };
+    if (const char* rd = getenv("CARTHAGE_ROUTE_DUMP")) eng.route_dump = checked_fopen(rd, "wb");  // G359: the replay's input
+    const char* fit = getenv("CARTHAGE_TEST_EXPERT_FIT_MIB");
+    if (fit) eng.expert_fit((double)eng.vram_bytes() / 1048576.0 + atof(fit));
     printf("READY\n");
     fflush(stdout);
     for (std::string line; std::getline(std::cin, line);) {
@@ -273,16 +285,18 @@ static int session(const std::string& model, int n_slots, int max_len) {
         int n = 0;
         a >> cmd >> n;
         if (n < 1) throw std::runtime_error("session: n >= 1");
+        if (cmd == "R") { eng.rollback(0, n); continue; }
         std::vector<double> t;
         std::vector<int32_t> tok;
         uint64_t dig = 0xcbf29ce484222325ull;
-        if (cmd == "G") {
+        if (cmd == "G" || cmd == "C") {
             const auto ids = ids_of(a);
-            if (ids.empty() || (int)ids.size() + n > max_len) throw std::runtime_error("session: bad prompt length");
-            eng.reset(0);
+            if (cmd == "G") eng.reset(0);
+            if (ids.empty() || eng.seq_len(0) + (int)ids.size() + n > max_len)
+                throw std::runtime_error("session: bad prompt length");
             const auto t0 = now();
             {
-                const std::vector<float> lg = eng.prefill(0, ids);
+                const std::vector<float> lg = eng.prefill(0, ids, chunk, cmd == "C");
                 if (gate_digest_on()) dig = fnv1a64(lg.data(), lg.size() * 4, dig);  // Codex NE1 #1: the prefill row too
                 tok.push_back(argmax_host(lg));
             }
@@ -291,6 +305,30 @@ static int session(const std::string& model, int n_slots, int max_len) {
                 tok.push_back(eng.decode_greedy(0, tok.back()));
                 if (gate_digest_on()) dig = eng.logits_digest(1, dig);  // G1 / NE1 test: every decoded row's logits
                 t.push_back(sec(t0, now()));
+            }
+        } else if (cmd == "V") {
+            const auto ids = ids_of(a);
+            if (ids.empty() || (int)ids.size() + n > max_len) throw std::runtime_error("session: bad prompt length");
+            eng.reset(0);
+            std::vector<int32_t> plain{argmax_host(eng.prefill(0, ids, chunk, false))};
+            for (int i = 1; i < n; ++i) plain.push_back(eng.decode_greedy(0, plain.back()));
+            eng.reset(0);
+            const auto t0 = now();
+            {
+                const std::vector<float> lg = eng.prefill(0, ids, chunk, false);
+                if (gate_digest_on()) dig = fnv1a64(lg.data(), lg.size() * 4, dig);
+                tok.push_back(argmax_host(lg));
+            }
+            t.push_back(sec(t0, now()));
+            const int sizes[] = {2, 3, 8, 16};
+            for (int i = 1, p = 0; i < n; ++p) {  // rows = the tokens i - 1 .. i + R - 2; row j's argmax is token i + j
+                const int R = std::min(sizes[p % 4], n - i);
+                const std::vector<int32_t> out =
+                    eng.verify_greedy(0, std::vector<int32_t>(plain.begin() + i - 1, plain.begin() + i - 1 + R));
+                if (gate_digest_on()) dig = eng.logits_digest(R, dig);  // R rows = R chained one-row digests
+                tok.insert(tok.end(), out.begin(), out.end());
+                t.insert(t.end(), R, sec(t0, now()));
+                i += R;
             }
         } else if (cmd == "B") {
             int k = 0;
@@ -326,9 +364,17 @@ static int session(const std::string& model, int n_slots, int max_len) {
             throw std::runtime_error("session: unknown command " + cmd);
         }
         print_run(-1, -1, t, tok);
-        if (gate_digest_on()) printf("{\"logits_fnv64\": \"%016llx\"}\n", (unsigned long long)dig);
+        if (gate_digest_on())
+            printf("{\"logits_fnv64\": \"%016llx\", \"kv_fnv64\": \"%016llx\"}\n", (unsigned long long)dig,
+                   (unsigned long long)eng.kv_digest(0xcbf29ce484222325ull));
         fflush(stdout);
     }
+    if (fit) {
+        long long k[6];
+        eng.kv_state(k);
+        printf("{\"kv_state\": [%lld, %lld, %lld, %lld, %lld, %lld]}\n", k[0], k[1], k[2], k[3], k[4], k[5]);
+    }
+    if (eng.route_dump) checked_fclose(eng.route_dump, "route dump");
     return 0;
 }
 
@@ -744,8 +790,15 @@ static int vprof(const std::string& model, int K, int iters, bool distinct, int 
     Engine eng(model, 1, test_max_len(), 512, 0, expert_gpu_mb());
     std::vector<int32_t> ids(context);
     for (int i = 0; i < context; ++i) ids[i] = 1000 + i;
-    eng.prefill(0, ids);
+    int32_t warm = argmax_host(eng.prefill(0, ids));
     const int base = eng.seq_len(0);
+    // CARTHAGE_VPROF_WARM=n: n one-row greedy steps first (rolled back), so an adaptive expert cache holds this
+    // context's hot experts as it would in a served session (N5 G356 c)
+    if (const char* w = getenv("CARTHAGE_VPROF_WARM")) {
+        const int n = std::min(atoi(w), test_max_len() - base);
+        for (int i = 0; i < n; ++i) warm = eng.decode_greedy(0, warm);
+        eng.rollback(0, base);
+    }
     std::vector<int32_t> rows(K, 1234);  // distinct: different tokens per row, so MoE rows route to different experts
     if (distinct)
         for (int i = 0; i < K; ++i) rows[i] = 1234 + 997 * i;
@@ -780,11 +833,18 @@ static int vprof(const std::string& model, int K, int iters, bool distinct, int 
     CLI_CK(cudaProfilerStart());
     const double w0 = eng.moe_prof_[0], c0 = eng.moe_prof_[1], n0 = eng.moe_prof_[3];
     const auto t0 = std::chrono::steady_clock::now();
-    for (int i = 0; i < iters; ++i) { eng.verify_greedy(0, rows); eng.rollback(0, base); }
+    std::string toks;  // the last pass's argmax per row: an A/B of a byte_identical path compares them (N5 G385)
+    for (int i = 0; i < iters; ++i) {
+        const auto out = eng.verify_greedy(0, rows);
+        eng.rollback(0, base);
+        if (i + 1 == iters)
+            for (size_t j = 0; j < out.size(); ++j) toks += (j ? ", " : "") + std::to_string(out[j]);
+    }
     CLI_CK(cudaDeviceSynchronize());
     const double t = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / iters;
     CLI_CK(cudaProfilerStop());
     if (eng.route_dump) checked_fclose(eng.route_dump, "route dump");
+    fprintf(stderr, "{\"argmax\": [%s]}\n", toks.c_str());  // stderr: stdout stays the one result line
     if (eng.moe_prof_[3] > n0)  // MoE: host-timed routing-sync wait and CPU expert time per pass (engine moe_prof_)
         printf("{\"K\": %d, \"ms\": %.4f, \"moe_sync_wait_ms\": %.4f, \"moe_cpu_ms\": %.4f, \"moe_layers\": %.1f}\n", K,
                t, (eng.moe_prof_[0] - w0) / iters, (eng.moe_prof_[1] - c0) / iters, (eng.moe_prof_[3] - n0) / iters);
@@ -1237,6 +1297,7 @@ static int cpuexp(const std::string& model, const std::string& mode, int passes,
     const int NE = NE_env ? atoi(NE_env) : 80;
     const char* R_env = getenv("CPUEXP_ROWS");
     const int R = R_env ? atoi(R_env) : 1;
+    if (R < 1 || R > 16) throw std::runtime_error("cpuexp: CPUEXP_ROWS is 1..16 (h and out hold 16 rows)");
     const char* gap_us_env = getenv("CPUEXP_GAP_US");
     const int gap_us = gap_us_env ? atoi(gap_us_env) : 0;
     std::vector<float> h((size_t)16 * H), out((size_t)16 * H);
@@ -1279,12 +1340,15 @@ static int cpuexp(const std::string& model, const std::string& mode, int passes,
         for (size_t i = 0; i + 2 <= all.size();) {
             const int32_t M = all[i], rk = all[i + 1];
             if (M < 0 || rk < 0 || (size_t)M * (size_t)rk > all.size() - i - 2) break;  // a truncated or corrupt tail
+            if (M > 16) throw std::runtime_error("cpuexp: a route record of more than 16 rows (h and out hold 16)");
             rec.push_back({M, std::vector<int32_t>(all.begin() + i + 2, all.begin() + i + 2 + (size_t)M * rk)});
             last_k = rk;
             i += 2 + (size_t)M * rk;
         }
         if (rec.size() < moe.size() || last_k != k) throw std::runtime_error("route dump does not match the model");
     }
+    const char* rows_env = getenv("CARTHAGE_ROWS");  // as Engine::cpu_experts: 0 keeps the per-expert loop
+    const bool rows_par = !(rows_env && !strcmp(rows_env, "0"));
     const size_t n_pass_rec = rec.size() / std::max<size_t>(1, moe.size());
     std::vector<double> ms, bytes;
     auto one_pass = [&](int p) {
@@ -1301,6 +1365,9 @@ static int cpuexp(const std::string& model, const std::string& mode, int passes,
                 std::sort(uni.begin(), uni.end());
                 uni.erase(std::unique(uni.begin(), uni.end()), uni.end());
                 std::fill(out.begin(), out.begin() + (size_t)M * H, 0.f);
+                std::vector<const W4Cpu*> ex;  // the rows function's arguments (Engine::cpu_experts, N5 G385)
+                std::vector<int64_t> all_rows, off{0};
+                std::vector<float> all_wts;
                 for (int e : uni) {
                     std::vector<int64_t> rows;
                     std::vector<float> wts;
@@ -1308,9 +1375,19 @@ static int cpuexp(const std::string& model, const std::string& mode, int passes,
                         for (int jj = 0; jj < k; ++jj)
                             if (ids[r * k + jj] == e) { rows.push_back(r); wts.push_back(0.25f); break; }
                     const auto& P = L.cpu_experts[e];
-                    cm_expert_accumulate(h.data(), H, rows.data(), (int64_t)rows.size(), wts.data(), P[0], P[1], P[2], out.data());
+                    if (rows_par && M > 1) {
+                        ex.insert(ex.end(), {&P[0], &P[1], &P[2]});
+                        all_rows.insert(all_rows.end(), rows.begin(), rows.end());
+                        all_wts.insert(all_wts.end(), wts.begin(), wts.end());
+                        off.push_back((int64_t)all_rows.size());
+                    } else {
+                        cm_expert_accumulate(h.data(), H, rows.data(), (int64_t)rows.size(), wts.data(), P[0], P[1], P[2], out.data());
+                    }
                     b += ex_bytes(P);
                 }
+                if (!ex.empty() && !cm_experts_accumulate_rows(h.data(), H, (int)uni.size(), ex.data(), all_rows.data(),
+                                                               all_wts.data(), off.data(), out.data()))
+                    throw std::runtime_error("cpuexp: the rows function refused the model's shapes");
                 t += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
                 if (gap_us) std::this_thread::sleep_for(std::chrono::microseconds(gap_us));
             }
@@ -1319,6 +1396,25 @@ static int cpuexp(const std::string& model, const std::string& mode, int passes,
             std::vector<float> wts(R, 0.25f);
             for (int r = 0; r < R; ++r) rows[r] = r;
             const auto t0 = std::chrono::steady_clock::now();
+            if (rows_par && R > 1) {  // layer-sized calls of 32 experts through the rows function
+                std::vector<const W4Cpu*> ex;
+                std::vector<int64_t> all_rows, off{0};
+                std::vector<float> all_wts;
+                for (size_t i = 0; i < fixed_ex.size(); ++i) {
+                    const auto& P = fixed_ex[i];
+                    ex.insert(ex.end(), {&P[0], &P[1], &P[2]});
+                    all_rows.insert(all_rows.end(), rows.begin(), rows.end());
+                    all_wts.insert(all_wts.end(), wts.begin(), wts.end());
+                    off.push_back((int64_t)all_rows.size());
+                    b += ex_bytes(P);
+                    if (ex.size() == 96 || i + 1 == fixed_ex.size()) {
+                        if (!cm_experts_accumulate_rows(h.data(), H, (int)(ex.size() / 3), ex.data(), all_rows.data(),
+                                                        all_wts.data(), off.data(), out.data()))
+                            throw std::runtime_error("cpuexp: the rows function refused the model's shapes");
+                        ex.clear(); all_rows.clear(); all_wts.clear(); off.assign(1, 0);
+                    }
+                }
+            } else
             for (const auto& P : fixed_ex) {
                 cm_expert_accumulate(h.data(), H, rows.data(), R, wts.data(), P[0], P[1], P[2], out.data());
                 b += ex_bytes(P);
@@ -1405,7 +1501,7 @@ static int llscore(const std::string& model, const std::string& items, const std
 
 // prefillprof model S1,S2,... reps [chunk=512]: prompt (prefill) time on the real path for each prompt length (placement via
 // CARTHAGE_EXPERT_GPU_MB). Tokens from CARTHAGE_BATCH_IDS (or synthetic); the slot is reset between repetitions; the median of
-// reps timed runs after one warm-up is printed per length (and the minimum).
+// reps timed runs after one warm-up is printed per length (and the minimum). The engine is built for passes of max(512, chunk) rows.
 static int prefillprof(const std::string& model, const std::string& lens, int reps, int chunk) {
     std::vector<int> L;
     std::stringstream ss(lens);
@@ -1419,7 +1515,8 @@ static int prefillprof(const std::string& model, const std::string& lens, int re
         *std::max_element(L.begin(), L.end()) > INT_MAX - 8)
         throw std::runtime_error("prefillprof: non-empty lengths >= 1, reps >= 1, chunk >= 1");
     const int Lmax = *std::max_element(L.begin(), L.end());
-    Engine eng(model, 1, std::max(test_max_len(), Lmax + 8), 512, 0, expert_gpu_mb());
+    // the pass size under test is the engine's largest pass too (N5 G363: the MoE expert stream is paid per pass)
+    Engine eng(model, 1, std::max(test_max_len(), Lmax + 8), std::max(512, chunk), 0, expert_gpu_mb());
     std::vector<int32_t> ids;
     if (const char* fp = getenv("CARTHAGE_BATCH_IDS")) { std::ifstream fin(fp); for (int32_t t; fin >> t;) ids.push_back(t); }
     unsigned seed = 3;
@@ -1428,6 +1525,7 @@ static int prefillprof(const std::string& model, const std::string& lens, int re
         std::vector<int32_t> p(ids.begin(), ids.begin() + S);
         std::vector<double> t, ttft;
         int first_token = -1;  // every repetition must produce the same greedy token (else -2 is reported)
+        uint64_t digest = 0;   // the last repetition's logits, bit for bit (pass sizes are compared by it, N5 G363)
         for (int r = 0; r <= reps; ++r) {
             eng.reset(0);
             CLI_CK(cudaDeviceSynchronize());
@@ -1437,6 +1535,7 @@ static int prefillprof(const std::string& model, const std::string& lens, int re
             const auto t1 = std::chrono::steady_clock::now();
             const int tok = argmax_host(logits);
             first_token = first_token == -1 ? tok : (first_token == tok ? tok : -2);
+            digest = fnv1a64(logits.data(), logits.size() * sizeof(logits[0]));
             const auto t2 = std::chrono::steady_clock::now();
             if (r) {
                 t.push_back(std::chrono::duration<double, std::milli>(t1 - t0).count());
@@ -1446,8 +1545,10 @@ static int prefillprof(const std::string& model, const std::string& lens, int re
         std::sort(t.begin(), t.end());
         std::sort(ttft.begin(), ttft.end());
         printf("{\"S\": %d, \"chunk\": %d, \"prefill_ms_median\": %.4f, \"prefill_ms_min\": %.4f, "
-               "\"ttft_ms_median\": %.4f, \"ttft_ms_min\": %.4f, \"reps\": %d, \"first_token\": %d}\n",
-               S, chunk, t[(t.size() - 1) / 2], t[0], ttft[(ttft.size() - 1) / 2], ttft[0], reps, first_token);
+               "\"ttft_ms_median\": %.4f, \"ttft_ms_min\": %.4f, \"reps\": %d, \"first_token\": %d, "
+               "\"logits_fnv\": \"%016llx\"}\n",
+               S, chunk, t[(t.size() - 1) / 2], t[0], ttft[(ttft.size() - 1) / 2], ttft[0], reps, first_token,
+               (unsigned long long)digest);
     }
     return 0;
 }
@@ -1649,7 +1750,8 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (argc >= 4 && !strcmp(argv[1], "tfscore")) return tfscore(argv[2], atoi(argv[3]), argc > 4 ? atoi(argv[4]) : 2048);
-        if (argc >= 5 && !strcmp(argv[1], "session")) return session(argv[2], atoi(argv[3]), atoi(argv[4]));
+        if (argc >= 5 && !strcmp(argv[1], "session"))
+            return session(argv[2], atoi(argv[3]), atoi(argv[4]), argc >= 6 ? atoi(argv[5]) : 512);
         if (argc >= 6 && (!strcmp(argv[1], "w1") || !strcmp(argv[1], "w2")))
             return harness(argv[1], argv[2], argv[3], atoi(argv[4]), atoi(argv[5]));
         if (argc >= 3 && !strcmp(argv[1], "bench"))

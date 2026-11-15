@@ -88,9 +88,14 @@ def test_the_batched_prefill_copies_every_expert_whatever_the_routing():
         moe.prefill_pass(s, 512, counts=[129] * 3)
     assert [moe.qlinear_launches(n) for n in (1, 64, 128, 129, 192, 193, 256)] == [1, 1, 1, 2, 2, 1, 1]
     assert a["stream"] == L * E * RAW  # copied while the experts compute: the longer of the two counts
+    c = moe.prefill_pass(s, 512, touched=128, resident=716)  # G359: the NE1 cache's blocks are read there
+    assert a["stream"] - c["stream"] == a["pcie"] - c["pcie"] == 716 * RAW and c["vram"] == a["vram"]
+    with pytest.raises(ValueError):
+        moe.prefill_pass(s, 512, resident=L * E + 1)
     quiet = dict(a, launches=0, syncs=0)
     assert moe.seconds(quiet) == pytest.approx(
-        max(a["vram"] / (moe.rate("vram_gbs") * 1e9), a["stream"] / (moe.rate("pcie_gbs") * 1e9))
+        max(a["vram"] / (moe.rate("vram_gbs") * 1e9) + a["macs"] / moe.rate("gpu_macs"),
+            a["stream"] / (moe.rate("pcie_gbs") * 1e9))
         + 2 * (a["pcie"] - a["stream"]) / (moe.rate("pcie_gbs") * 1e9))
     assert moe.prefill_pass(s, 48)["path"] == "batch" and moe.prefill_pass(s, 47)["path"] == "cpu"
 
@@ -155,6 +160,25 @@ def test_vram_groups_add_up_and_ne1_fit_respects_the_cap(monkeypatch):
     assert moe.ne1_fit(h, 8192, cap_mib=4096.0, kv="kv8v") > n  # a smaller cache leaves room for more experts
 
 
+
+def test_the_elastic_kv_gives_its_unused_positions_to_the_cache():
+    """N5 G380 b: at the full context the cache is the fitted one; each step the KV does not cover is expert blocks."""
+    h = hdr()
+    raw = moe.shape(h)["raw"]
+    pos = L * 2 * h["config"]["kv_heads"] * h["config"]["head_dim"] * 2
+    assert moe.elastic_blocks(h, 8192, 740, 8192) in (739, 740)
+    by_cap = [moe.elastic_blocks(h, 8192, 740, cap) for cap in range(1024, 8193, 1024)]
+    assert by_cap == sorted(by_cap, reverse=True)
+    for cap, n in zip(range(1024, 8193, 1024), by_cap, strict=True):
+        assert abs(n - (740 + pos * (8192 - cap) / raw)) <= 1  # the KV's bytes below max_len, in blocks
+    assert moe.elastic_blocks(h, 8192, L * E - 1, 1024) == L * E  # never more than every expert
+    assert moe.elastic_blocks(h, 8192, 0, 1024) == 0 and moe.elastic_blocks(h, 8192, L * E, 1024) == L * E  # fixed
+    assert moe.elastic_blocks(h, 256, 6, 256, step=48) <= 6 < moe.elastic_blocks(h, 256, 6, 96, step=48)
+    for bad in ((8192, 1000, 1024), (8192, 512, 1024), (8192, 9216, 1024), (1024, 1024, 1024)):
+        with pytest.raises(ValueError):
+            moe.elastic_blocks(h, bad[0], 740, bad[1], step=bad[2])
+
+
 def test_bad_inputs_are_refused():
     with pytest.raises(SystemExit):
         moe.shape({"config": {"hidden": 8}})
@@ -181,16 +205,25 @@ def test_the_cli_reports_the_fitted_cache_and_labels_its_rates(tmp_path, monkeyp
     body = json.dumps(hdr()).encode()
     f.write_bytes(b"CBIN0001" + struct.pack("<Q", len(body)) + body)
     monkeypatch.setattr(moe, "context", lambda: (50.0, "test"))
+    monkeypatch.setattr(moe, "symmetric_experts", lambda path, h: True)
+    monkeypatch.setattr(moe, "usable_vram_mib", lambda: 4096.0)  # the default cap: what the device reports
     monkeypatch.setattr(sys, "argv", ["moe", str(f), "--hit", "0.02"])
     moe.main()
     out = json.loads(capsys.readouterr().out)
     n = out["ne1_blocks_fit"]
-    assert n > 0 and out["vram_mib"]["experts"] == pytest.approx(n * RAW / MIB, abs=4.0)
-    assert out["vram_mib"]["total"] + 64.0 <= 4096.0
-    assert out["rates"]["pcie_gbs"][1].startswith("estimate")
+    assert n > 0 and out["vram_mib"]["experts"] == pytest.approx(n * RAW / MIB, abs=6.0)  # + the table and the 16-row scratch (5.2 MiB)
+    assert out["vram_mib"]["total"] + 64.0 <= 4096.0 and out["cap_mib"] == 4096.0 and out["shape"]["symmetric"]
+    assert out["rates"]["pcie_gbs"][1].startswith("measured") and out["rates"]["launch_us"][1].startswith("estimate")
     assert set(out["labels"]) == set(out) - {"labels"}  # every section says measured / calc / estimate
     assert all(any(w in v for w in ("measured", "calc", "estimate", "label")) for v in out["labels"].values())
     assert out["decode"]["launches"] == L * 5 + -(-n // E) * 6  # NE1's launches only on the layers it fills
+    # the batched pass skips the cache's blocks in NE1 mode whatever the decode hit share; all-CPU streams every expert
+    passes = []
+    for extra in (["--ne1"], []):
+        monkeypatch.setattr(sys, "argv", ["moe", str(f), *extra])
+        moe.main()
+        passes.append(json.loads(capsys.readouterr().out)["prefill_512"])
+    assert passes[0] == out["prefill_512"] != passes[1]
 
 
 def test_the_cli_refuses_a_hit_share_its_fitted_cache_cannot_give(tmp_path, monkeypatch):
@@ -200,7 +233,120 @@ def test_the_cli_refuses_a_hit_share_its_fitted_cache_cannot_give(tmp_path, monk
     body = json.dumps(hdr()).encode()
     f.write_bytes(b"CBIN0001" + struct.pack("<Q", len(body)) + body)
     monkeypatch.setattr(moe, "context", lambda: (50.0, "test"))
+    monkeypatch.setattr(moe, "symmetric_experts", lambda path, h: True)
+    monkeypatch.setattr(moe, "usable_vram_mib", lambda: 4096.0)
     for argv in (["--hit", "0.5"], ["--hit", "0.5", "--cap-mib", "1"], ["--placement-layers", "49"]):
         monkeypatch.setattr(sys, "argv", ["moe", str(f), *argv])
         with pytest.raises(ValueError):
             moe.main()
+
+
+def test_symmetric_experts_follows_the_loaders_rule(tmp_path):
+    """Offsets == -8 * scale on every expert and projection, read from the blobs (engine_load.cu); one offset off -> not."""
+    import json
+    import struct
+
+    import numpy as np
+    hid, inter, g, n_e = 128, 64, 64, 2
+    n_gu, n_d = hid // g * inter, inter // g * hid
+    sizes = [16, 2 * n_gu, 2 * n_gu, 16, 2 * n_gu, 2 * n_gu, 16, 2 * n_d, 2 * n_d]  # (qweight, scales, offsets) x 3
+    offs = [sum(sizes[:i]) for i in range(9)]
+    slot = sum(sizes)
+    rng = np.random.default_rng(354)
+    ex = np.zeros((n_e, slot), dtype=np.uint8)
+    for e in range(n_e):
+        for p3, n in enumerate((n_gu, n_gu, n_d)):
+            sc = rng.uniform(0.01, 1.0, n).astype(np.float16)
+            ex[e, offs[3 * p3 + 1]:offs[3 * p3 + 1] + 2 * n] = sc.view(np.uint8)
+            ex[e, offs[3 * p3 + 2]:offs[3 * p3 + 2] + 2 * n] = (-8.0 * sc.astype(np.float32)).astype(np.float16).view(np.uint8)
+    h = {"config": {"hidden": hid, "moe": {"slot_bytes": slot, "inter": inter, "group": g, "offs": offs,
+                                           "layers": [False, True]}},
+         "tensors": {"layers.1.experts": {"offset": 256, "nbytes": ex.size, "shape": [n_e, slot]}}}
+    body = json.dumps(h).encode()
+
+    def write(blob):
+        f = tmp_path / "m.cbin"
+        head = b"CBIN0001" + struct.pack("<Q", len(body)) + body
+        f.write_bytes(head + b"\0" * (-len(head) % 256) + b"\xff" * 256 + blob.tobytes())
+        return str(f)
+
+    assert moe.symmetric_experts(write(ex), h)
+    bad = ex.copy()
+    bad[1, offs[8] + 2 * n_d - 1] ^= 0x01  # the last offset of the last expert's down projection
+    assert not moe.symmetric_experts(write(bad), h)
+
+
+def test_the_default_cap_is_what_the_device_reports(monkeypatch):
+    import subprocess
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
+        a, 0, '{"devices": [{"vram_bytes": 3904372736}]}', ""))
+    assert moe.usable_vram_mib() == pytest.approx(3723.5, abs=0.1)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, "", "no device"))
+    with pytest.raises(SystemExit, match="cudaprops"):
+        moe.usable_vram_mib()
+
+
+def test_a_streamed_pass_takes_the_longer_of_its_stream_and_its_launches():
+    """The host launches while the expert stream copies (the 30B's 512-row pass: 2.44 s measured = its 15.4 GB stream)."""
+    b = {"vram": 0, "stream": int(6.32e9), "pcie": int(6.32e9), "launches": 1000, "syncs": 0}
+    assert moe.seconds(b) == pytest.approx(1.0)
+    assert moe.seconds(dict(b, launches=1_000_000)) == pytest.approx(1_000_000 * moe.rate("launch_us") * 1e-6)
+    assert moe.seconds(dict(b, stream=0, pcie=0)) == pytest.approx(1000 * moe.rate("launch_us") * 1e-6)
+
+
+def test_a_batched_pass_counts_its_multiply_accumulates():
+    """Per row the projections, its k experts and the router; the attention over the rows before each row."""
+    s = moe.shape(hdr())
+    lin = 2 * H * 32 * 128 + 2 * H * 4 * 128 + K * 3 * I * H + E * H
+    a = moe.prefill_pass(s, 512)
+    assert a["macs"] == L * 512 * lin + L * 2 * 32 * 128 * (512 * 513 // 2)
+    b = moe.prefill_pass(s, 512, pos=1024)
+    assert b["macs"] - a["macs"] == L * 2 * 32 * 128 * 512 * 1024
+    assert "macs" not in moe.prefill_pass(s, 16)  # the CPU sub-chunk path: its experts are DRAM bytes
+    with pytest.raises(ValueError):
+        moe.prefill_pass(s, 512, pos=-1)
+
+
+def test_large_passes_are_bound_by_the_gpus_work_not_the_stream():
+    """Queue n32d on the 30B (4,096 tokens): 20.58 / 13.19 / 10.85 / 9.56 s at 512 / 1,024 / 2,048 / 4,096 rows per pass."""
+    s = moe.shape(hdr(slot_bytes=2_506_752), symmetric=False)
+    measured = {512: 20.5837, 1024: 13.1858, 2048: 10.8487, 4096: 9.5553}
+    for rows, m in measured.items():
+        t = sum(moe.seconds(moe.prefill_pass(s, rows, pos=p)) for p in range(0, 4096, rows))
+        assert abs(t / m - 1) < 0.10, (rows, t, m)
+    one = moe.prefill_pass(s, 512)
+    assert moe.seconds(one) == pytest.approx(one["stream"] / (moe.rate("pcie_gbs") * 1e9), rel=0.01)  # still its stream
+
+
+def test_a_group_of_passes_streams_and_converts_the_experts_once():
+    """G366 d: the pieces of a group keep their own work; the stream and each expert's conversion are paid once."""
+    s = moe.shape(hdr())
+    a, b = moe.prefill_pass(s, 512), moe.prefill_pass(s, 99, pos=512)
+    g = moe.prefill_group(s, [(512, 0), (99, 512)])
+    assert g["stream"] == a["stream"] and g["pcie"] == a["pcie"] + b["pcie"] - b["stream"]
+    assert g["macs"] == a["macs"] + b["macs"]
+    again = min(E, 99 * K)  # the experts the smaller piece touches: converted by the other piece already
+    assert g["launches"] == a["launches"] + b["launches"] - L * 3 * again
+    assert moe.seconds(g) < moe.seconds(a) + moe.seconds(b)
+    one = moe.prefill_group(s, [(512, 0)])
+    assert {k: v for k, v in one.items() if k != "path"} == {k: v for k, v in a.items() if k != "path"}
+    for bad in ([], [(512, 0), (47, 512)]):
+        with pytest.raises(ValueError):
+            moe.prefill_group(s, bad)
+
+
+def test_each_further_piece_of_a_group_has_its_own_buffers():
+    """engine.h Piece: x, h, y, the expert sum, the buckets, the row metadata and the gathered embedding columns."""
+    h = hdr()
+    one, three = moe.allocations(h, 8192, share=1), moe.allocations(h, 8192, share=3)
+    R, e = 512, h["linears"]["embed"]
+    piece = 3 * R * H * 2 + R * H * 4 + 2 * R * K * 4 + 3 * R * 8 + R * (e["k"] // 4) * 4 + R * (e["k"] // e["group"]) * 2
+    assert sum(three["moe"]) - sum(one["moe"]) == 2 * piece
+    assert moe.allocations(h, 8192) == three  # the engine's default share
+    assert all(three[g] == one[g] for g in one if g != "moe")
+    for bad in (0, 65):  # the loader's bounds (CARTHAGE_MOE_SHARE must be 1..64)
+        with pytest.raises(ValueError):
+            moe.allocations(h, 8192, share=bad)
+    assert sum(moe.allocations(h, 8192, share=64)["moe"]) - sum(one["moe"]) == 63 * piece
+    neox = dict(h, config=dict(h["config"], model_type="gpt_neox"))  # the loader keeps a NeoX model at one piece
+    assert moe.allocations(neox, 8192) == moe.allocations(neox, 8192, share=1)

@@ -1,6 +1,9 @@
 """Unit tests of the E2E-1 harness (research/n5/results/claude_backend/e2e1/e2e1.py): CPU only, no server, no claude."""
 import importlib.util
 import json
+import hashlib
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -72,6 +75,10 @@ def test_metrics_parse_and_delta():
     d = e2e1.metrics_delta({"carthage_prompt_tokens_total": 24.0}, m)
     assert d["carthage_prompt_tokens_total"] == 1100
     assert e2e1.rejected_of(d) == {"malformed_json": 2}
+    # N5 G374: lookup verify passes as [drafted, accepted, count], in that order
+    look = {'carthage_lookup_passes_total{drafted="12",accepted="0"}': 3.0,
+            'carthage_lookup_passes_total{drafted="2",accepted="2"}': 1.0, "carthage_generated_tokens_total": 9.0}
+    assert e2e1.lookup_of(look) == [[2, 2, 1], [12, 0, 3]] and e2e1.lookup_of(d) == []
 
 
 def delta(prompt=1124, reused=1024, ttft=2.5):
@@ -100,6 +107,7 @@ def test_turn_record_timings_tools_and_getter_ok():
     assert r["decode_tok_s"] == 10.0  # (21 - 1) / (4.6 - 2.6)
     assert r["tool_uses"] == [{"name": "Bash", "input": {"command": "ls"}}]
     assert r["text"] == "Listing." and r["stop_reason"] == "tool_use" and r["output_tokens"] == 21
+    assert r["text_sha256"] == hashlib.sha256(b"Listing.").hexdigest()  # the whole answer, not the cut snippet
     assert r["getter_ok"] is True and r["reused_metric_delta"] == 1024 and r["prompt_tokens"] == 1124
     assert r["request"]["tool_results"] == [{"is_error": True, "content": "a.py"}]
     assert r["message_delta_usage_keys"] == ["output_tokens"]
@@ -197,7 +205,7 @@ def test_proxy_relays_verbatim_and_records_per_request(tmp_path):
     import urllib.request
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-    state = {"n": 0, "auth": []}
+    state = {"n": 0, "auth": [], "bodies": []}
 
     class B(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -214,7 +222,7 @@ def test_proxy_relays_verbatim_and_records_per_request(tmp_path):
             self.wfile.write(body)
 
         def do_POST(self):
-            self.rfile.read(int(self.headers["content-length"]))
+            state["bodies"].append(self.rfile.read(int(self.headers["content-length"])))
             state["n"] += 1
             self.wfile.write(STREAM)
             self.close_connection = True
@@ -238,6 +246,17 @@ def test_proxy_relays_verbatim_and_records_per_request(tmp_path):
     assert all(t["getter_ok"] and t["prompt_tokens"] == 1124 and t["reused_metric_delta"] == 1024 for t in proxy.turns)
     assert set(state["auth"]) == {f"Bearer {e2e1.KEY}"} and proxy.failures == []
     assert [r["path"] for r in proxy.requests] == ["/v1/messages?beta=true"] * 2
+    assert state["bodies"] == [json.dumps(BODY).encode()] * 2  # no date line: the request is relayed byte for byte
+
+
+def test_pin_date_rewrites_only_the_environment_line():
+    """G389: Claude Code's 'Date:' line is the one part of the prompt that changes between days; the proxy pins it."""
+    body = json.dumps({"system": [{"type": "text", "text": "CWD: /tmp/w\nDate: 2026-11-15\n\nDo not trace"}],
+                       "messages": [{"role": "user", "content": "Date: 2031-01-02 is in my file, 2026-11-15 too"}]}).encode()
+    out = json.loads(e2e1.pin_date(body))
+    assert out["system"][0]["text"] == f"CWD: /tmp/w\nDate: {e2e1.PINNED_DATE}\n\nDo not trace"
+    assert out["messages"][0]["content"] == "Date: 2031-01-02 is in my file, 2026-11-15 too"
+    assert e2e1.pin_date(e2e1.pin_date(body)) == e2e1.pin_date(body) and e2e1.pin_date(b"{}") == b"{}"
 
 
 def test_snippet_scrubs_before_it_truncates(monkeypatch):
@@ -245,3 +264,208 @@ def test_snippet_scrubs_before_it_truncates(monkeypatch):
     monkeypatch.setattr(e2e1, "SUBS", [(work, "<work>")])
     s = e2e1.snippet("e" * (e2e1.SNIP - 20) + work + "/calc.py")
     assert work[:20] not in s and "<work>" in s
+
+
+def both_base(tmp_path):
+    return e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("run", "terse"))[:-1]
+
+
+def test_variants_change_only_their_flags(tmp_path):
+    # G372: 'run' lets the agent execute python3 (instead of tracing code in prose), 'terse' appends one instruction
+    base = e2e1.claude_cmd("claude", "p", tmp_path / "s.log")
+    assert "Bash(python3:*)" not in base and "--append-system-prompt" not in base
+    run = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("run",))
+    assert "Bash(python3:*)" in run and "--append-system-prompt" not in run
+    assert [x for x in run if x not in base] == e2e1.VARIANTS["run"]
+    # G378: 'open' replaces the permission filter (only ever inside the box), the texts join in one flag
+    wide = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("terse,short,open,edits,check"))
+    assert wide[wide.index("--permission-mode") + 1] == "bypassPermissions" and "--allowedTools" not in wide
+    assert wide.count("--append-system-prompt") == 1 and cmd_tools(wide) == "Bash,Read,Edit"
+    assert wide[-1] == " ".join([e2e1.CHECK, e2e1.EDITS, e2e1.OPEN, e2e1.TERSE])
+    assert e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("short",)) == base
+    free = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("free,terse,verify"))  # G378 g
+    assert free[free.index("--permission-mode") + 1] == "bypassPermissions" and "--allowedTools" not in free
+    assert free[-1] == " ".join([e2e1.TERSE, e2e1.VERIFY]) and cmd_tools(free) == "Bash,Read,Edit"
+    assert e2e1.parse_variant("terse,terse,short") == ("short", "terse")
+    hint = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("run,short,terse,hint"))  # G390
+    assert hint[-1] == " ".join([e2e1.HINT, e2e1.TERSE]) and [x for x in hint if x not in both_base(tmp_path)] == [hint[-1]]
+    with pytest.raises(SystemExit, match="short"):  # a repository the host bind would still show under its long path
+        e2e1.sandbox_cmd(Path("/opt/x/repo"), tmp_path, tmp_path / "s.log", "claude", 1, tmp_path, True)
+    with pytest.raises(SystemExit, match="short"):  # Codex r2 #1: the home bind would show it too
+        e2e1.sandbox_cmd(tmp_path / "repo", tmp_path, tmp_path / "s.log", "claude", 1, tmp_path, True)
+    with pytest.raises(SystemExit, match="short"):  # Codex r3 #2: SHORT would cover the work directory
+        e2e1.sandbox_cmd(Path(e2e1.SHORT, "j/repo"), Path(e2e1.SHORT, "j/home"), Path(e2e1.SHORT, "j/s.log"), "claude", 1,
+                         tmp_path, True)
+    both = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("run", "terse"))
+    assert both[both.index("--append-system-prompt") + 1] == e2e1.TERSE and "Bash(python3:*)" in both
+    assert "bypassPermissions" not in both and cmd_tools(both) == "Bash,Read,Edit"
+    assert e2e1.parse_variant("") == () and e2e1.parse_variant("terse,run") == ("run", "terse")
+    with pytest.raises(SystemExit):
+        e2e1.parse_variant("run,fast")
+
+
+def cmd_tools(cmd):
+    return cmd[cmd.index("--tools") + 1]
+
+
+@pytest.mark.skipif(not e2e1.shutil.which("bwrap"), reason="no bubblewrap")
+def test_sandbox_confines_writes_and_the_network(tmp_path):
+    # G372 (Codex r1 / r3): code the agent runs can write only under the throwaway directory, cannot read the real
+    # home, and reaches no host service: only the relayed port answers
+    import http.server
+    import os
+    import socket
+    import subprocess
+    import threading
+    import tempfile
+    work, outside, sock = tmp_path / "work", tmp_path / "outside", Path(tempfile.mkdtemp(prefix="e2e1-"))
+    repo, home, other_repo = work / "repo_a", work / "home", work / "repo_b"
+    for d in (repo, home, other_repo, outside):
+        d.mkdir(parents=True)
+    relay = e2e1.beside("net_relay")
+    e2e1.shutil.copy(ROOT / "research/n5/results/claude_backend/e2e1/net_relay.py", work / "net_relay.py")
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("content-length", "5")
+            self.end_headers()
+            self.wfile.write(b"hello")
+
+        def log_message(self, *a):
+            pass
+
+    proxy, other = (http.server.ThreadingHTTPServer(("127.0.0.1", 0), H) for _ in range(2))
+    for s in (proxy, other):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    unix = relay.serve_unix(str(sock / "proxy.sock"), proxy.server_address[1])
+    box = e2e1.sandbox_cmd(repo, home, work / "strace_a.log", "/usr/bin/true", proxy.server_address[1], sock)
+
+    def sh(script):
+        return subprocess.run([*box, "sh", "-c", script], cwd=repo, capture_output=True, text=True, timeout=60)
+
+    get = "python3 -c 'import sys, urllib.request as u; print(u.urlopen(\"http://127.0.0.1:%d/\", timeout=5).read())'"
+    try:
+        assert sh(f"echo ok > in && touch {home}/h && test -e /usr/bin/python3").returncode == 0
+        assert (repo / "in").read_text() == "ok\n" and (home / "h").exists()
+        assert sh(f"touch {other_repo}/x {work}/x").returncode != 0 and not (other_repo / "x").exists()  # r4 #3
+        assert sh(f"touch {outside}/x").returncode != 0 and not (outside / "x").exists()
+        assert sh(f"ls {Path.home()}/.ssh {Path.home()}/.claude").returncode != 0
+        assert sh("touch /usr/x /var/tmp/x /models/x").returncode != 0
+        assert "hello" in sh(get % proxy.server_address[1]).stdout  # the relayed proxy
+        r = sh(get % other.server_address[1])  # any other host loopback service
+        assert r.returncode != 0 and "hello" not in r.stdout
+        assert sh("exit 7").returncode == 7  # the relay passes the command's status
+        # G378 a: the short bind shows the repository at SHORT only, and nothing else opens
+        short = e2e1.sandbox_cmd(repo, home, work / "strace_a.log", "/usr/bin/true", proxy.server_address[1], sock, True)
+        r = subprocess.run([*short, "sh", "-c", f"pwd && echo s > short_in && ! test -e {repo} && ! touch {outside}/y "
+                            f"{other_repo}/y /usr/y && " + get % proxy.server_address[1]], cwd=repo,
+                           capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0 and r.stdout.startswith(e2e1.SHORT + "\n") and "hello" in r.stdout, r.stderr
+        assert (repo / "short_in").read_text() == "s\n" and not (outside / "y").exists()
+        assert not (other_repo / "y").exists()
+        r = subprocess.run([*short, "sh", "-c", get % other.server_address[1]], cwd=repo, capture_output=True, text=True,
+                           timeout=60)
+        assert r.returncode != 0 and "hello" not in r.stdout
+        assert sh("touch /tmp/e2e1/x; rm /tmp/e2e1/proxy.sock").returncode != 0 and (sock / "proxy.sock").exists()
+        host = socket.socket(socket.AF_UNIX)  # r5 #1: a host service's pathname socket
+        host.bind(f"/var/tmp/e2e1_test_{os.getpid()}.sock")
+        host.listen(1)
+        try:
+            r = sh("python3 -c 'import socket; socket.socket(socket.AF_UNIX).connect(\"%s\")'" % host.getsockname())
+            assert r.returncode != 0
+        finally:
+            host.close()
+            Path(f"/var/tmp/e2e1_test_{os.getpid()}.sock").unlink()
+    finally:
+        unix.close()
+        e2e1.shutil.rmtree(sock, ignore_errors=True)
+        proxy.shutdown()
+        other.shutdown()
+
+
+def test_e2e2_suite_keeps_its_continuity_subset_first():
+    # N5 G382: the 12 tasks of the first E2E-2 suite are unchanged and first in the 32-task one, so a run of the
+    # larger suite compares with the recorded 12-task runs (their suite_sha256) on that subset
+    suite = e2e1.e2e2_tasks()
+    names = [t["name"] for t in suite.TASKS]
+    assert len(names) == len(set(names)) == 32
+    assert suite.CONTINUITY == tuple(names[:12]) == (
+        "slugify", "median", "lru", "csvreport", "roman", "paginate", "rename", "intervals", "config", "inventory",
+        "wordfreq", "flatten")
+    assert suite.CONTINUITY_SHA256 == "05609ab9ab3eaa78fb4e1ce45b386b1c56fcbfe361d493dfb9712cbd380dcec3"
+    assert suite.SUITE_SHA256 == suite.suite_sha256(suite.TASKS) != suite.CONTINUITY_SHA256
+
+
+def test_score_reports_the_interval_and_the_continuity_subset():
+    # N5 G382: 8 and 10 of 12 are not separable (the intervals overlap); the larger suite reports the old 12 apart
+    assert e2e1.wilson95(0, 0) == [0.0, 0.0]
+    lo8, hi8 = e2e1.wilson95(8, 12)
+    lo10, hi10 = e2e1.wilson95(10, 12)
+    assert (lo8, hi8) == (0.391, 0.862) and (lo10, hi10) == (0.552, 0.953) and lo10 < hi8
+    tasks = [{"name": n, "success": ok, "wall_s": 10.0, "turns": [{"output_tokens": 5, "prompt_tokens": 7}]}
+             for n, ok in (("a", True), ("b", False), ("c", True))] + [{"name": "d", "skipped": "run budget spent"}]
+    s = e2e1.score(tasks, ("a", "b"))
+    assert (s["tasks"], s["passed"], s["completion_ci95"]) == (4, 2, e2e1.wilson95(2, 4))
+    assert s["continuity"] == e2e1.score(tasks[:2]) and s["continuity"]["passed"] == 1
+    assert "continuity" not in e2e1.score(tasks)
+    # only a run holding the whole earlier suite and more reports it (Codex G382 r1)
+    suite = e2e1.e2e2_tasks()
+    names = [t["name"] for t in suite.TASKS]
+    assert e2e1.continuity_of(suite, names) == suite.CONTINUITY
+    assert e2e1.continuity_of(suite, names[1:]) == e2e1.continuity_of(suite, names[:12]) == ()
+    assert e2e1.continuity_of(None, names) == ()
+
+
+def test_30b_window_and_rope_sidecar(tmp_path, monkeypatch):
+    """N5 G378 e: the 30B serves the 24,576 window through the RoPE sidecar; the llama.cpp reference keeps its own."""
+    assert (e2e1.max_len("30b"), e2e1.max_len("llama30b"), e2e1.max_len("7b")) == (24576, 8192, e2e1.MAX_LEN_7B)
+
+    class Launched(Exception):
+        pass
+
+    def popen(cmd, **kw):
+        raise Launched(cmd, kw["env"])
+
+    monkeypatch.setattr(e2e1.subprocess, "Popen", popen)
+    for engine, flag, window in (("30b", "--max-len", "24576"), ("llama30b", "-c", "8192")):
+        with pytest.raises(Launched) as x:
+            e2e1.start_server(engine, tmp_path, 1, "")
+        cmd, env = x.value.args
+        assert cmd[cmd.index(flag) + 1] == window
+        assert env.get("CARTHAGE_ROPE_TABLE") == (str(e2e1.ROPE_30B) if engine == "30b" else None)
+    assert e2e1.ROPE_30B.name == "qwen3-coder-30b-a3b-w4g128.rope32768.bin"
+
+
+@pytest.mark.skipif(not e2e1.shutil.which("zsh"), reason="no zsh")
+def test_zshenv_orders_the_tool_grep(tmp_path):
+    """N5 G384: the throwaway home's .zshenv adds --sort to the grep function a later-sourced snapshot defines."""
+    home = tmp_path / "home"
+    e2e1.claude_env(home, 1)
+    assert (home / ".zshenv").read_text() == e2e1.ZSHENV
+    snap = tmp_path / "snap.sh"  # the shape of Claude Code 2.1.322's shell snapshot
+    snap.write_text('unalias -a 2>/dev/null || true\nfunction grep {\n  echo ugrep -G --ignore-files --hidden "$@"\n}\n'
+                    'function find {\n  echo bfs "$@"\n}\n')
+    out = subprocess.run(["zsh", "-c", f"source {snap} && eval 'grep -r x . | cat; grep y; find .'"],
+                         env={"HOME": str(home), "PATH": os.environ["PATH"]}, capture_output=True, text=True, check=True)
+    assert out.stdout.splitlines() == ["ugrep -G --sort --ignore-files --hidden -r x .",
+                                       "ugrep -G --sort --ignore-files --hidden y", "bfs ."]
+
+
+def test_qz_compare_tells_rows_apart_past_the_snippet():
+    spec = importlib.util.spec_from_file_location("qz_compare", ROOT / "research/n5/results/n32/qz_compare.py")
+    assert spec and spec.loader
+    qz = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(qz)
+    t = {"text": "same", "text_sha256": "a", "tool_uses": [], "prompt_tokens": 5, "output_tokens": 2,
+         "stop_reason": "end_turn", "wall_s": 1.0, "decode_tok_s": 20.0}
+    old = {k: v for k, v in t.items() if k != "text_sha256"}  # a row recorded before the digest
+    assert qz.first_diff([t], [dict(t)]) == "" and qz.first_diff([t], [old], legacy=True) == ""
+    assert qz.first_diff([t], [old]) == "turn 0 text_sha256 missing"
+    res = [{"request": {"tool_results": [{"is_error": False, "content": c}]}, **t} for c in ("a.py b.py", "b.py a.py")]
+    assert qz.first_diff([res[0]], [res[1]]) == "turn 0 tool_results" and qz.first_diff([res[0]], [res[0]]) == ""
+    assert qz.first_diff([t], [dict(t, text_sha256="b")]) == "turn 0 text_sha256"
+    assert qz.first_diff([t, t], [t]) == "2 turns against 1"
+    assert qz.compare("x", {"a": [t]}, {"a": [dict(t)]}) is True
+    assert qz.compare("x", {"a": [t]}, {"a": [dict(t, output_tokens=3)]}) is False
+    assert qz.compare("x", {"a": [t], "b": [t]}, {"a": [t]}) is False

@@ -5,7 +5,9 @@
 #include "engine_internal.h"
 #include "../kernels/carthage_carveout.cuh"
 
+#include <gnu/libc-version.h>
 #include <cfloat>
+#include <filesystem>
 
 int argmax_parts();  // native/ops.cu
 namespace carthage {
@@ -13,7 +15,9 @@ namespace carthage {
 Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, int device, double expert_gpu_mb)
     : n_slots_(n_slots), max_len_(max_len), max_rows_(max_rows), lens_(n_slots, 0) {
     // NaN / inf / a huge budget would reach a double -> long long cast (undefined) in the expert placement below
-    if (!(expert_gpu_mb >= 0.0 && expert_gpu_mb <= 1e12)) throw std::runtime_error("expert_gpu_mb must be in [0, 1e12]");
+    if (!(expert_gpu_mb <= 1e12)) throw std::runtime_error("expert_gpu_mb must be <= 1e12 (< 0: auto)");  // NaN too
+    const bool expert_auto = expert_gpu_mb < 0.0;  // N5 G360
+    if (expert_auto) expert_gpu_mb = 0.0;
     CK(cudaSetDevice(device));
     // ---- file: magic | u64 header_len | JSON | pad 256 | blobs
     int fd = open(path.c_str(), O_RDONLY);
@@ -295,9 +299,28 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     rope_len_ = T["rope_cos"]["shape"][0].i32();
     rope_cos_l_ = (const __half*)ptr("rope_cos_local");
     rope_sin_l_ = (const __half*)ptr("rope_sin_local");
-    if (max_len_ > rope_len_ && !std::getenv("CARTHAGE_ROPE_TABLE"))  // N1: else the sidecar, after the checks below
-        throw std::runtime_error("max_len exceeds the stored RoPE table (a longer one: tools/rope_extend.py, "
-                                 "CARTHAGE_ROPE_TABLE)");
+    // N1: beyond the stored rows a sidecar is needed (loaded after the checks below). N5 G400: without the variable,
+    // the candidates are MODEL.rope*.bin next to the cbin (the path as given: a link is not resolved), in name order,
+    // through the same checks as a named file.
+    const char* rope_env = std::getenv("CARTHAGE_ROPE_TABLE");
+    const bool rope_named = rope_env != nullptr;
+    std::vector<std::string> rope_paths;
+    if (max_len_ > rope_len_ && !rope_named) {
+        namespace fs = std::filesystem;
+        const fs::path cbin(path);
+        const std::string stem = cbin.stem().string() + ".rope";
+        std::error_code ec;
+        for (const auto& de : fs::directory_iterator(cbin.has_parent_path() ? cbin.parent_path() : fs::path("."), ec)) {
+            const std::string name = de.path().filename().string();
+            if (name.size() >= stem.size() + 4 && !name.compare(0, stem.size(), stem) &&
+                !name.compare(name.size() - 4, 4, ".bin"))
+                rope_paths.push_back(de.path().string());
+        }
+        std::sort(rope_paths.begin(), rope_paths.end());
+        if (rope_paths.empty())
+            throw std::runtime_error("max_len exceeds the stored RoPE table (a longer one: tools/rope_extend.py, "
+                                     "CARTHAGE_ROPE_TABLE or MODEL.rope*.bin next to the model)");
+    }
     for (int i = 0; i < cfg_.layers; ++i) {
         const std::string p = "layers." + std::to_string(i);
         LayerW L;
@@ -360,7 +383,6 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             throw std::runtime_error("CARTHAGE_ROPE_TABLE: not supported for MLA or a second (local) RoPE table");
         // N5 B4: a ':'-separated list, so a target and its draft model (another head_dim) share the variable; each engine
         // takes the first file that passes every check below. One file: exactly the single-file refusals.
-        const std::string list = std::getenv("CARTHAGE_ROPE_TABLE");
         const size_t n0 = (size_t)rope_len_, d = (size_t)rope_dim;
         std::vector<__half> tc, ts;
         auto attempt = [&](const std::string& rp) -> std::string {  // "" = loaded into tc / ts, else the refusal
@@ -386,14 +408,21 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
                 return "CARTHAGE_ROPE_TABLE: its first rows differ from the model's table (refused)";
             return "";
         };
-        std::vector<std::string> paths;
-        for (size_t at = 0, end; at <= list.size(); at = end + 1) {
+        std::vector<std::string>& paths = rope_paths;
+        const std::string list = rope_named ? rope_env : "";
+        for (size_t at = 0, end; rope_named && at <= list.size(); at = end + 1) {
             end = std::min(list.find(':', at), list.size());
             paths.push_back(list.substr(at, end - at));
         }
         std::string why;
         for (const auto& p : paths)
-            if ((why = attempt(p)).empty()) break;
+            if ((why = attempt(p)).empty()) {
+                if (!rope_named) fprintf(stderr, "carthage: RoPE table extended to max_len %d by %s\n", max_len_, p.c_str());
+                break;
+            }
+        if (!why.empty() && !rope_named)  // G400: none of the files found next to the model passes: the refusal above
+            throw std::runtime_error("max_len exceeds the stored RoPE table (a longer one: tools/rope_extend.py, "
+                                     "CARTHAGE_ROPE_TABLE or MODEL.rope*.bin next to the model; last tried: " + why + ")");
         if (!why.empty())
             throw std::runtime_error(paths.size() == 1 ? why : "CARTHAGE_ROPE_TABLE: no file of the list extends this "
                                                                "model's table to max_len (last: " + why + ")");
@@ -485,7 +514,14 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         std::vector<int> moe;
         for (int i = 0; i < cfg_.layers; ++i) if (layers_[i].router) moe.push_back(i);
         const long long per_layer = (long long)E * cfg_.slot_bytes;
-        ne1_ = env_flag("CARTHAGE_NE1", false);
+        // N5 G360: with the budget on auto NE1 is the default on the libm its GPU expf port is validated against
+        // (ne1_setup's warning: a stable input); elsewhere auto keeps every expert on the CPU (the same bits)
+        const bool ne1_libm = strcmp(gnu_get_libc_version(), "2.39") == 0;
+        ne1_ = env_flag("CARTHAGE_NE1", expert_auto && ne1_libm);
+        ne1_auto_ = expert_auto && ne1_;
+        if (expert_auto && !ne1_)
+            fprintf(stderr, "carthage: expert budget auto -> every expert on the CPU (%s)\n",
+                    ne1_libm ? "CARTHAGE_NE1=0" : "NE1 is validated against glibc 2.39 only");
         // NE1: no whole GPU layers - every layer keeps host experts; the VRAM budget becomes the NE1 cache (below)
         const int n_gpu = ne1_ ? 0 : (int)std::min<long long>(moe.size(), (long long)(expert_gpu_mb * 1048576.0) / per_layer);
         if (n_gpu) CK(cudaMalloc(&expert_buf_, (size_t)n_gpu * per_layer));
@@ -556,7 +592,6 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
                 L.cpu_experts.push_back(P);
             }
         }
-        if (ne1_) ne1_setup(expert_gpu_mb);
     }
     munmap(map, fsize);
     map_guard.p = nullptr;
@@ -603,6 +638,19 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     if (kv8_sim_ && (kv8_ || mla || !kv1_ || (cfg_.head_dim != 64 && cfg_.head_dim != 128)))
         throw std::runtime_error("CARTHAGE_KV8_SIM needs the FP16 KV1 cache (CARTHAGE_KV8 off), no MLA, head_dim 64 / 128");
     const size_t k_elem = kv8_ && !kv8v_ ? 1 : 2, v_elem = kv8_ ? 1 : 2;  // bytes per cached value
+    kc_bytes_ = kvn * k_elem; vc_bytes_ = mla ? 0 : kvn * v_elem;
+    kv_cap_ = max_len_;
+    {  // N5 G400: a window whose cache cannot fit is refused with what fits, not by cudaMalloc (the loop below's bytes)
+        const size_t scales = kv8_ ? kvn / KV8_GROUP * 2 * (kv8v_ ? 1 : 2) : 0;
+        const double need = (double)cfg_.layers * (double)(kc_bytes_ + vc_bytes_ + scales);
+        size_t f, t;
+        CK(cudaMemGetInfo(&f, &t));
+        if (need > (double)f)  // the cache is linear in max_len; the activations come after it: an upper bound
+            throw std::runtime_error("max_len " + std::to_string(max_len_) + ": the KV cache needs " +
+                                     std::to_string((long long)(need / 1048576.0)) + " MiB and " +
+                                     std::to_string((long long)(f >> 20)) + " MiB of device memory are free; at most " +
+                                     std::to_string((long long)((double)max_len_ * (double)f / need)) + " positions fit");
+    }
     for (int i = 0; i < cfg_.layers; ++i) {
         __half *k, *v = nullptr;
         CK(cudaMalloc(&k, kvn * k_elem)); CK(cudaMemset(k, 0, kvn * k_elem));
@@ -678,6 +726,29 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         al((void**)&brow_, R * k * 4); al((void**)&bw_, R * k * 4);
         CK(cudaMallocHost(&host_brow_, R * k * 4)); CK(cudaMallocHost(&host_bw_, R * k * 4));
         al((void**)&bh_, R * H * 2); al((void**)&bexp_y_, R * H * 2);
+        // G366 d: the buffers of the other pieces of a prefill group (engine.h Piece). 3 = the smallest count that
+        // splits every run of two or more full passes into groups of two or three, each bound by its expert work
+        // and not by the stream (plans/2026-11-14_g366d_shared_stream.md); MLA and GPT-NeoX layers are not grouped.
+        if (const char* sh = getenv("CARTHAGE_MOE_SHARE")) {
+            char* end = nullptr;
+            const long v = std::strtol(sh, &end, 10);
+            if (end == sh || *end || v < 1 || v > 64) throw std::runtime_error("CARTHAGE_MOE_SHARE must be 1..64");
+            share_ = (int)v;
+        }
+        if (cfg_.kv_lora_rank || cfg_.neox) share_ = 1;
+        pc_.assign(share_, Piece{x_, h_, y_, moe_out_, brow_, bw_, rows_dev_, emb_qw_dev_, emb_sc_dev_, 0, false, false, false});
+        for (int p = 1; p < share_; ++p) {
+            Piece& pb = pc_[p];
+            al((void**)&pb.x, R * H * 2); al((void**)&pb.h, R * H * 2); al((void**)&pb.y, R * H * 2);
+            al((void**)&pb.moe_out, R * H * 4);
+            al((void**)&pb.brow, R * k * 4); al((void**)&pb.bw, R * k * 4);
+            al((void**)&pb.rows, 3 * R * 8);
+            if (embed_host_) {
+                al((void**)&pb.emb_qw, R * ((size_t)embed_.k / 4) * 4);
+                al((void**)&pb.emb_sc, R * ((size_t)embed_.k / embed_.group) * 2);
+            }
+        }
+        grp_h_.resize(share_);
         CK(cudaStreamCreateWithFlags(&cst_, cudaStreamNonBlocking));
         if (cfg_.moe_inter % 128 || H % 128)
             throw std::runtime_error("native MoE prompt path: hidden / expert width must be multiples of 128");
@@ -834,6 +905,9 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         CK(cudaMemset(head_argmax_cnt_, 0, 4));
         CK(cudaDeviceSynchronize());
     }
+    // G399: the load's blocking copies and memsets run on the default stream, which st_ (non-blocking) is not
+    // ordered against; a small pageable upload returns once staged: all of it has landed before the first launch
+    CK(cudaDeviceSynchronize());
     // G191 step 2b: the one-row GEMV variant per linear shape, timed on these weights (or read from the per-GPU cache)
     // before any graph is captured; every variant gives the same bytes, so this choice changes speed only
     {
@@ -851,7 +925,32 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         for (auto& kv : by) shapes.push_back(std::move(kv.second));
         gemv_tune(shapes, qa_, qxs_, qasum_, (int)R, st_);
     }
+    // N5 G360: the NE1 expert cache comes after every other allocation, so a budget that does not fit is refused by
+    // name instead of failing the KV allocation; on auto it stays empty until expert_fit
+    if (ne1_) {
+        ne1_setup();
+        if (!ne1_auto_) {
+            const long long want = (long long)(expert_gpu_mb * 1048576.0) / (long long)expert_raw_bytes_;
+            const long long nblk = std::min<long long>(want, (long long)ne1_routers_ * cfg_.num_experts);
+            ne1_fit(nblk);  // refuses a cache above the free device memory by name (G360)
+        }
+    }
     cleanup.armed = false;
+}
+
+long long Engine::expert_fit(double cap_mib) {
+    const auto held = [this] { return ne1_adapt_ ? (long long)ne1_owner_.size() - ne1_floor_ : (long long)ne1_static_n_; };
+    if (!ne1_auto_) return held();
+    if (!(cap_mib >= 0.0 && cap_mib <= 1e9)) throw std::runtime_error("expert_fit: cap_mib must be in [0, 1e9]");
+    if (ne1_calls_ || ne1_picks_ || std::any_of(lens_.begin(), lens_.end(), [](int n) { return n > 0; })) throw std::runtime_error("expert_fit: the engine has already run a pass");
+    size_t f, t;
+    CK(cudaMemGetInfo(&f, &t));
+    const double room = std::min(cap_mib * 1048576.0 - (double)(t - f), (double)f);  // never above what is free
+    const long long nblk = room <= 0 ? 0 : std::min<long long>((long long)(room / (double)expert_raw_bytes_),
+                                                                (long long)ne1_routers_ * cfg_.num_experts);
+    if (!kv_slab_fit(nblk)) ne1_fit(nblk);  // throws with the cache still empty (its allocation comes first)
+    ne1_auto_ = false;
+    return held();  // a static placement file shorter than the room holds fewer
 }
 
 Engine::~Engine() { release(); }
@@ -861,6 +960,21 @@ void Engine::release() {
     for (auto& g : graphs_) cudaGraphExecDestroy(g.second);
     if (xdet_dev_) cudaFree(xdet_dev_);  // N5 E52's debug trace
     xdet_dev_ = nullptr;
+    for (size_t p = 1; p < pc_.size(); ++p)  // the other pieces' buffers (the members below are piece 0's)
+        for (void* q : {(void*)pc_[p].x, (void*)pc_[p].h, (void*)pc_[p].y, (void*)pc_[p].moe_out, (void*)pc_[p].brow,
+                        (void*)pc_[p].bw, (void*)pc_[p].rows, (void*)pc_[p].emb_qw, (void*)pc_[p].emb_sc})
+            if (q) cudaFree(q);
+    if (moe_passes_)
+        fprintf(stderr, "MoE prefill: %lld batched passes on %lld expert streams\n", moe_passes_, moe_streams_);
+    if (kv_slab_) {  // G380 b: kc_ / vc_ and the cache are views into the slab
+        if (kv_grows_ + kv_shrinks_)
+            fprintf(stderr, "KV: %lld growths, %lld shrinks, %lld expert blocks evicted, %.0f ms\n", kv_grows_, kv_shrinks_,
+                    kv_evicted_, kv_ms_);
+        kc_.clear(); vc_.clear();
+        ne1_cache_ = nullptr;
+        cudaFree(kv_slab_);
+        kv_slab_ = nullptr;
+    }
     for (auto* p : kc_) cudaFree(p);
     for (auto* p : vc_) cudaFree(p);
     for (auto* p : ks_) cudaFree(p);
@@ -895,7 +1009,13 @@ void Engine::release() {
                     (void*)ne1_u_, (void*)ne1_y_})
         if (p) cudaFree(p);
     if (ne1_hy_) cudaFreeHost(ne1_hy_);
-    if (ne1_) fprintf(stderr, "NE1: %lld routed experts served from the cache\n", ne1_hits_);
+    if (ne1_tab_)
+        fprintf(stderr, "NE1: %lld routed experts served from the cache, %lld picks, %lld uploads\n", ne1_hits_,
+                ne1_picks_, ne1_uploads_);
+    if (ne1_rows_picks_)
+        fprintf(stderr, "NE1 rows: %lld of %lld routed expert rows of 2..16-row passes served from the cache (%lld of "
+                        "%lld distinct experts), %.0f ms waiting for the GPU rows\n",
+                ne1_rows_hits_, ne1_rows_picks_, ne1_rows_bhits_, ne1_rows_blocks_, ne1_rows_wait_ms_);
     if (ne1_ev_) cudaEventDestroy(ne1_ev_);
     if (st_) cudaStreamDestroy(st_);
     if (stage_debug_) { fclose(stage_debug_); stage_debug_ = nullptr; }

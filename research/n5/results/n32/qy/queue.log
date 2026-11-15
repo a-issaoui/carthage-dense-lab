@@ -1,0 +1,53 @@
+== start 05:44:56 git ce04b481 load 0.57 1.39 2.37
+== long conversation fixed rc 0 05:46:27 load 1.70 1.70 2.40
+== long conversation elastic rc 0 05:48:01 load 2.61 2.12 2.48
+== long conversation elastic16k rc 1 05:48:03 load 2.61 2.12 2.48
+Traceback (most recent call last):
+  File "<repo-root>/research/n5/results/n32/qx/long_conv.py", line 88, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "<repo-root>/research/n5/results/n32/qx/long_conv.py", line 53, in main
+    raise RuntimeError("the server exited: " + err.read_text()[-2000:]) from None
+RuntimeError: the server exited: carthage-server: startup {"decision": "refused", "stage": "load", "reason": "engine: max_len exceeds the stored RoPE table (a longer one: tools/rope_extend.py, CARTHAGE_ROPE_TABLE)", "plan": null, "preset": null, "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a", "cap_mib": 3600.0, "cap_source": "VRAM_KILL_MB", "slots": 1, "max_len": 16384, "lo_cache_mb": null, "stream_layers": null, "batch_piece": null, "device_before_load_mib": 57.8, "device_after_load_mib": null, "engine_measured_mib": null, "engine_predicted_mib": null, "margin_mib": null, "reserve_mib": 16.0, "draft_tau": null, "lookup": null, "draft": null, "draft_k": 0, "spec_policy": null, "reuse": null, "warm": false, "warm_delay_ms": null, "expert_cache_blocks": null, "kv_mode": "fixed", "kv_cap": 16384}
+
+== long conversation probe24k rc 1 05:48:04 load 2.48 2.10 2.48
+Traceback (most recent call last):
+  File "<repo-root>/research/n5/results/n32/qx/long_conv.py", line 88, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "<repo-root>/research/n5/results/n32/qx/long_conv.py", line 53, in main
+    raise RuntimeError("the server exited: " + err.read_text()[-2000:]) from None
+RuntimeError: the server exited: carthage-server: startup {"decision": "refused", "stage": "load", "reason": "engine: max_len exceeds the stored RoPE table (a longer one: tools/rope_extend.py, CARTHAGE_ROPE_TABLE)", "plan": null, "preset": null, "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a", "cap_mib": 3600.0, "cap_source": "VRAM_KILL_MB", "slots": 1, "max_len": 24576, "lo_cache_mb": null, "stream_layers": null, "batch_piece": null, "device_before_load_mib": 57.8, "device_after_load_mib": null, "engine_measured_mib": null, "engine_predicted_mib": null, "margin_mib": null, "reserve_mib": 16.0, "draft_tau": null, "lookup": null, "draft": null, "draft_k": 0, "spec_policy": null, "reuse": null, "warm": false, "warm_delay_ms": null, "expert_cache_blocks": null, "kv_mode": "fixed", "kv_cap": 24576}
+
+== long conversation probe32k rc 1 05:48:05 load 2.48 2.10 2.48
+Traceback (most recent call last):
+  File "<repo-root>/research/n5/results/n32/qx/long_conv.py", line 88, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "<repo-root>/research/n5/results/n32/qx/long_conv.py", line 53, in main
+    raise RuntimeError("the server exited: " + err.read_text()[-2000:]) from None
+RuntimeError: the server exited: carthage-server: startup {"decision": "refused", "stage": "load", "reason": "engine: max_len exceeds the stored RoPE table (a longer one: tools/rope_extend.py, CARTHAGE_ROPE_TABLE)", "plan": null, "preset": null, "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a", "cap_mib": 3600.0, "cap_source": "VRAM_KILL_MB", "slots": 1, "max_len": 32768, "lo_cache_mb": null, "stream_layers": null, "batch_piece": null, "device_before_load_mib": 57.8, "device_after_load_mib": null, "engine_measured_mib": null, "engine_predicted_mib": null, "margin_mib": null, "reserve_mib": 16.0, "draft_tau": null, "lookup": null, "draft": null, "draft_k": 0, "spec_policy": null, "reuse": null, "warm": false, "warm_delay_ms": null, "expert_cache_blocks": null, "kv_mode": "fixed", "kv_cap": 32768}
+
+== 8,192: answers equal [True, True, True, True] elastic {'kv_mode': 'elastic', 'kv_cap': 1024, 'expert_cache_blocks': 1021, 'max_len': 8192} fixed {'kv_mode': 'fixed', 'kv_cap': 8192, 'expert_cache_blocks': 740, 'max_len': 8192}
+== 16,384: the conversation failed, rc 1
+== end 05:48:06 rc 0
+== start 05:48:38 git ce04b481 load 1.66 1.93 2.40
+== long conversation elastic16k rc 0 05:50:53 load 2.52 2.50 2.58
+== long conversation probe24k rc 0 05:51:49 load 5.49 3.39 2.88
+== long conversation probe32k rc 1 05:52:33 load 6.16 3.85 3.06
+Traceback (most recent call last):
+  File "<repo-root>/research/n5/results/n32/qx/long_conv.py", line 88, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "<repo-root>/research/n5/results/n32/qx/long_conv.py", line 53, in main
+    raise RuntimeError("the server exited: " + err.read_text()[-2000:]) from None
+RuntimeError: the server exited: carthage-server: startup {"decision": "refused", "stage": "load", "reason": "engine: cudaMalloc(&k, kvn * k_elem): out of memory", "plan": null, "preset": null, "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a", "cap_mib": 3600.0, "cap_source": "VRAM_KILL_MB", "slots": 1, "max_len": 32768, "lo_cache_mb": null, "stream_layers": null, "batch_piece": null, "device_before_load_mib": 57.8, "device_after_load_mib": null, "engine_measured_mib": null, "engine_predicted_mib": null, "margin_mib": null, "reserve_mib": 16.0, "draft_tau": null, "lookup": null, "draft": null, "draft_k": 0, "spec_policy": null, "reuse": null, "warm": false, "warm_delay_ms": null, "expert_cache_blocks": null, "kv_mode": "fixed", "kv_cap": 32768}
+
+== 8,192: answers equal [True, True, True, True] elastic {'kv_mode': 'elastic', 'kv_cap': 1024, 'expert_cache_blocks': 1021, 'max_len': 8192} fixed {'kv_mode': 'fixed', 'kv_cap': 8192, 'expert_cache_blocks': 740, 'max_len': 8192}
+== 16,384: first four equal [True, True, True, True] startup {'kv_mode': 'elastic', 'kv_cap': 1024, 'expert_cache_blocks': 1017, 'max_len': 16384} fifth {'prompt_tokens': 9100, 'completion_tokens': 48, 'total_tokens': 9148} VRAM [3586, 3586, 3586, 3586, 3586] against [3586, 3586, 3586, 3586]
+== end 05:52:33 rc 0
+== start 05:53:28 git ce04b481 load 2.49 3.22 2.89
+== long conversation fixed24k rc 0 05:57:18 load 1.96 2.99 2.93
+== long conversation elastic24k rc 0 06:01:10 load 1.60 2.52 2.79
+== 24,576: answers equal [True, True, True, True] elastic {'kv_mode': 'elastic', 'kv_cap': 1024, 'expert_cache_blocks': 1015, 'max_len': 24576} [3584, 3584, 3584, 3584] fixed {'kv_mode': 'fixed', 'kv_cap': 24576, 'expert_cache_blocks': 92, 'max_len': 24576} [3584, 3584, 3584, 3584]
+== end 06:01:10 rc 0
