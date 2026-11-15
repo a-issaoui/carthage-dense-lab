@@ -281,6 +281,11 @@ def merge_runs(a: dict, b: dict) -> dict:
     return {"status": status, "stages": a["stages"] + b["stages"]}
 
 
+def scrub_paths(text: str) -> str:
+    """N5 G403: the repository's and the home directory's absolute paths out of a committed log (as the E2E records)."""
+    return text.replace(str(ROOT), "<repo-root>").replace(str(Path.home()), "<home>")
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="one deterministic Tier 1 run per lever")
     ap.add_argument("spec", type=Path)
@@ -344,12 +349,12 @@ def main(argv: list[str]) -> int:
             n += 1
             d = base.with_name(f"{base.name}-{n}")
     for s in r["stages"]:  # the complete output of every command, one file per stage; the summary keeps the tail
-        (d / f"{s['stage']}.log").write_text("".join(f"$ {' '.join(e['argv'])}  (env {e['env']}) rc={e['rc']}\n"
+        (d / f"{s['stage']}.log").write_text(scrub_paths("".join(f"$ {' '.join(e['argv'])}  (env {e['env']}) rc={e['rc']}\n"
                                                      f"{e['output']}\n" for e in s.get("log", []))
-                                             or f"{s['stage']}: {s['status']} (no command ran)\n")
+                                             or f"{s['stage']}: {s['status']} (no command ran)\n"))
         for e in s.get("log", []):
             e["output"] = e["output"][-2000:]
-    (d / "summary.json").write_text(json.dumps(r, indent=1) + "\n")
+    (d / "summary.json").write_text(scrub_paths(json.dumps(r, indent=1)) + "\n")
     short = {"name": r["name"], "status": r["status"], "results": str(d.relative_to(ROOT)),
              "stages": [{k: s[k] for k in ("stage", "status", "error") if k in s} | (
                  {"models": {m: {k: v[k] for k in ("ratio", "verdict", "noise_ms", "in_prediction") if k in v}

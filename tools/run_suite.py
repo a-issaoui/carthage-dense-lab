@@ -22,8 +22,28 @@ ROOT = Path(__file__).resolve().parents[1]
 COUNT = re.compile(r"(\d+) (passed|failed|skipped|errors?|xfailed|xpassed|deselected)")
 TIMEOUT = 3600
 # files measured over the default, with the measurement: 6,990 s alone on the GTX 1650 with the nested multi-slot node
-# deselected (N5 G291, results/q68b/g291/run.log: test_prefill_tails_at_the_cap 3,936 s of it), +30%
+# deselected (N5 G291, results/q68b/g291/run.log: test_prefill_tails_at_the_cap 3,936 s of it), +30%; used until a
+# summary has the file's own time
 BUDGET = {"test_bpts_kv8v_engine.py": 9000}
+# N5 G445: a file's cap is its last recorded time (the previous summary.json in OUT_DIR) x this margin, never under
+# TIMEOUT or its BUDGET: the measured time, with room for a slower host (the 9,000 s budget ran out at 60 of 68 tests
+# with the load average at 7-17)
+MARGIN = 1.5
+
+
+def recorded_seconds(out: Path) -> dict[str, float]:
+    try:
+        return {f: float(v["seconds"]) for f, v in json.loads((out / "summary.json").read_text())["files"].items()
+                if isinstance(v, dict) and "seconds" in v}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def load() -> str:
+    try:
+        return " ".join(Path("/proc/loadavg").read_text().split()[:3])
+    except OSError:
+        return "?"
 
 
 def files():
@@ -63,10 +83,13 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     summary, bad = {}, []
     t0 = time.time()
+    last = recorded_seconds(out)
     for f in sel if sel is not None else every:
         argv = [sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", f"tests/{f}", *extra]
         p = None
-        cap = max(TIMEOUT, BUDGET.get(f, 0)) if TIMEOUT >= 3600 else TIMEOUT  # a shortened cap (tests) wins
+        cap = (max(TIMEOUT, BUDGET.get(f, 0), round(MARGIN * last.get(f, 0))) if TIMEOUT >= 3600
+               else TIMEOUT)  # a shortened cap (tests) wins
+        tf, l0 = time.time(), load()
         try:
             env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}  # --collect-only would pass everything
             # its own session: a timeout kills the whole group (a test's GPU subprocess left alive held VRAM and
@@ -88,7 +111,9 @@ def main():
         lp.parent.mkdir(parents=True, exist_ok=True)
         lp.write_text(log)
         c = counts(tail)
-        summary[f] = {"rc": rc, **c}
+        # N5 G445: the file's time (the next run's budget) and the load average at its start and end (a slow file
+        # under a busy host shows here)
+        summary[f] = {"rc": rc, **c, "seconds": round(time.time() - tf, 1), "cap": cap, "load": [l0, load()]}
         if rc not in (0, 5) or c.get("failed") or c.get("error"):  # 5 = no tests collected
             bad.append(f)
         print(f"{f:45s} rc={rc} {tail[-90:]}", flush=True)

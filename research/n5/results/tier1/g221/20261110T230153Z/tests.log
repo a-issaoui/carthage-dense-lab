@@ -28,7 +28,7 @@ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-6796/test_shipped_models_launch_the0')
 kind = 'dense'
-cbin = PosixPath('/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-0.5b-rtn-w4g64.cbin')
+cbin = PosixPath('<repo-root>/models/cbin/qwen2.5-0.5b-rtn-w4g64.cbin')
 n = 2100
 
     def kernels(tmp_path, kind, cbin, n):
@@ -87,17 +87,17 @@ E         Traceback (most recent call last):
 E           File "/tmp/pytest-of-anarchy/pytest-6796/test_shipped_models_launch_the0/probe.py", line 10, in <module>
 E             e = native_dense.NativeDense(cbin, max_len=4096)
 E                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 191, in __init__
+E           File "<repo-root>/runtime/native_dense.py", line 191, in __init__
 E             self._lib = lib = _load(cbin)
 E                               ^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 44, in _load
+E           File "<repo-root>/runtime/native_dense.py", line 44, in _load
 E             return _load_lib()
 E                    ^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 57, in _load_lib
+E           File "<repo-root>/runtime/native_dense.py", line 57, in _load_lib
 E             require_current(LIB)
-E           File "/home/anarchy/Dev/nvidia/runtime/lib_stamp.py", line 17, in require_current
+E           File "<repo-root>/runtime/lib_stamp.py", line 17, in require_current
 E             raise RuntimeError(f"{lib}: {msg} - rebuild it with make (the served library must be the stamped build)")
-E         RuntimeError: /home/anarchy/Dev/nvidia/build/libcarthage_dense.so: source changed since the build: Makefile, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)
+E         RuntimeError: <repo-root>/build/libcarthage_dense.so: source changed since the build: Makefile, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)
 E         
 E       assert 1 == 0
 E        +  where 1 = CompletedProcess(args=['/usr/local/cuda/bin/nsys', 'profile', '-o', '/tmp/pytest-of-anarchy/pytest-6796/test_shipped_m...e, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)\n').returncode
@@ -126,7 +126,7 @@ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-6796/test_shipped_models_launch_the1')
 kind = 'dense'
-cbin = PosixPath('/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin')
+cbin = PosixPath('<repo-root>/models/cbin/qwen2.5-1.5b-m0.cbin')
 n = 2100
 
     def kernels(tmp_path, kind, cbin, n):
@@ -183,17 +183,17 @@ E         Traceback (most recent call last):
 E           File "/tmp/pytest-of-anarchy/pytest-6796/test_shipped_models_launch_the1/probe.py", line 10, in <module>
 E             e = native_dense.NativeDense(cbin, max_len=4096)
 E                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 191, in __init__
+E           File "<repo-root>/runtime/native_dense.py", line 191, in __init__
 E             self._lib = lib = _load(cbin)
 E                               ^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 44, in _load
+E           File "<repo-root>/runtime/native_dense.py", line 44, in _load
 E             return _load_lib()
 E                    ^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 57, in _load_lib
+E           File "<repo-root>/runtime/native_dense.py", line 57, in _load_lib
 E             require_current(LIB)
-E           File "/home/anarchy/Dev/nvidia/runtime/lib_stamp.py", line 17, in require_current
+E           File "<repo-root>/runtime/lib_stamp.py", line 17, in require_current
 E             raise RuntimeError(f"{lib}: {msg} - rebuild it with make (the served library must be the stamped build)")
-E         RuntimeError: /home/anarchy/Dev/nvidia/build/libcarthage_dense.so: source changed since the build: Makefile, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)
+E         RuntimeError: <repo-root>/build/libcarthage_dense.so: source changed since the build: Makefile, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)
 E         
 E       assert 1 == 0
 E        +  where 1 = CompletedProcess(args=['/usr/local/cuda/bin/nsys', 'profile', '-o', '/tmp/pytest-of-anarchy/pytest-6796/test_shipped_m...e, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)\n').returncode
@@ -222,7 +222,7 @@ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-6796/test_shipped_models_launch_the2')
 kind = 'dense'
-cbin = PosixPath('/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-1.5b-m0.cbin')
+cbin = PosixPath('<repo-root>/models/cbin/qwen2.5-1.5b-m0.cbin')
 n = 2100
 
     def kernels(tmp_path, kind, cbin, n):
@@ -282,17 +282,17 @@ E         Traceback (most recent call last):
 E           File "/tmp/pytest-of-anarchy/pytest-6796/test_shipped_models_launch_the2/probe.py", line 10, in <module>
 E             e = native_dense.NativeDense(cbin, max_len=4096)
 E                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 191, in __init__
+E           File "<repo-root>/runtime/native_dense.py", line 191, in __init__
 E             self._lib = lib = _load(cbin)
 E                               ^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 44, in _load
+E           File "<repo-root>/runtime/native_dense.py", line 44, in _load
 E             return _load_lib()
 E                    ^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 57, in _load_lib
+E           File "<repo-root>/runtime/native_dense.py", line 57, in _load_lib
 E             require_current(LIB)
-E           File "/home/anarchy/Dev/nvidia/runtime/lib_stamp.py", line 17, in require_current
+E           File "<repo-root>/runtime/lib_stamp.py", line 17, in require_current
 E             raise RuntimeError(f"{lib}: {msg} - rebuild it with make (the served library must be the stamped build)")
-E         RuntimeError: /home/anarchy/Dev/nvidia/build/libcarthage_dense.so: source changed since the build: Makefile, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)
+E         RuntimeError: <repo-root>/build/libcarthage_dense.so: source changed since the build: Makefile, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)
 E         
 E       assert 1 == 0
 E        +  where 1 = CompletedProcess(args=['/usr/local/cuda/bin/nsys', 'profile', '-o', '/tmp/pytest-of-anarchy/pytest-6796/test_shipped_m...e, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)\n').returncode
@@ -321,7 +321,7 @@ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-6796/test_shipped_models_launch_the3')
 kind = 'dense'
-cbin = PosixPath('/home/anarchy/Dev/nvidia/models/cbin/qwen2.5-3b-m0.cbin')
+cbin = PosixPath('<repo-root>/models/cbin/qwen2.5-3b-m0.cbin')
 n = 2100
 
     def kernels(tmp_path, kind, cbin, n):
@@ -378,17 +378,17 @@ E         Traceback (most recent call last):
 E           File "/tmp/pytest-of-anarchy/pytest-6796/test_shipped_models_launch_the3/probe.py", line 10, in <module>
 E             e = native_dense.NativeDense(cbin, max_len=4096)
 E                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 191, in __init__
+E           File "<repo-root>/runtime/native_dense.py", line 191, in __init__
 E             self._lib = lib = _load(cbin)
 E                               ^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 44, in _load
+E           File "<repo-root>/runtime/native_dense.py", line 44, in _load
 E             return _load_lib()
 E                    ^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 57, in _load_lib
+E           File "<repo-root>/runtime/native_dense.py", line 57, in _load_lib
 E             require_current(LIB)
-E           File "/home/anarchy/Dev/nvidia/runtime/lib_stamp.py", line 17, in require_current
+E           File "<repo-root>/runtime/lib_stamp.py", line 17, in require_current
 E             raise RuntimeError(f"{lib}: {msg} - rebuild it with make (the served library must be the stamped build)")
-E         RuntimeError: /home/anarchy/Dev/nvidia/build/libcarthage_dense.so: source changed since the build: Makefile, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)
+E         RuntimeError: <repo-root>/build/libcarthage_dense.so: source changed since the build: Makefile, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)
 E         
 E       assert 1 == 0
 E        +  where 1 = CompletedProcess(args=['/usr/local/cuda/bin/nsys', 'profile', '-o', '/tmp/pytest-of-anarchy/pytest-6796/test_shipped_m...e, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)\n').returncode
@@ -417,7 +417,7 @@ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-6796/test_shipped_models_launch_the5')
 kind = 'dense'
-cbin = PosixPath('/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin')
+cbin = PosixPath('<repo-root>/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin')
 n = 2100
 
     def kernels(tmp_path, kind, cbin, n):
@@ -474,17 +474,17 @@ E         Traceback (most recent call last):
 E           File "/tmp/pytest-of-anarchy/pytest-6796/test_shipped_models_launch_the5/probe.py", line 10, in <module>
 E             e = native_dense.NativeDense(cbin, max_len=4096)
 E                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 191, in __init__
+E           File "<repo-root>/runtime/native_dense.py", line 191, in __init__
 E             self._lib = lib = _load(cbin)
 E                               ^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 44, in _load
+E           File "<repo-root>/runtime/native_dense.py", line 44, in _load
 E             return _load_lib()
 E                    ^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 57, in _load_lib
+E           File "<repo-root>/runtime/native_dense.py", line 57, in _load_lib
 E             require_current(LIB)
-E           File "/home/anarchy/Dev/nvidia/runtime/lib_stamp.py", line 17, in require_current
+E           File "<repo-root>/runtime/lib_stamp.py", line 17, in require_current
 E             raise RuntimeError(f"{lib}: {msg} - rebuild it with make (the served library must be the stamped build)")
-E         RuntimeError: /home/anarchy/Dev/nvidia/build/libcarthage_dense.so: source changed since the build: Makefile, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)
+E         RuntimeError: <repo-root>/build/libcarthage_dense.so: source changed since the build: Makefile, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)
 E         
 E       assert 1 == 0
 E        +  where 1 = CompletedProcess(args=['/usr/local/cuda/bin/nsys', 'profile', '-o', '/tmp/pytest-of-anarchy/pytest-6796/test_shipped_m...e, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)\n').returncode
@@ -513,7 +513,7 @@ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-6796/test_shipped_models_launch_the6')
 kind = 'dense'
-cbin = PosixPath('/home/anarchy/Dev/nvidia/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin')
+cbin = PosixPath('<repo-root>/models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin')
 n = 2100
 
     def kernels(tmp_path, kind, cbin, n):
@@ -570,17 +570,17 @@ E         Traceback (most recent call last):
 E           File "/tmp/pytest-of-anarchy/pytest-6796/test_shipped_models_launch_the6/probe.py", line 10, in <module>
 E             e = native_dense.NativeDense(cbin, max_len=4096)
 E                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 191, in __init__
+E           File "<repo-root>/runtime/native_dense.py", line 191, in __init__
 E             self._lib = lib = _load(cbin)
 E                               ^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 44, in _load
+E           File "<repo-root>/runtime/native_dense.py", line 44, in _load
 E             return _load_lib()
 E                    ^^^^^^^^^^^
-E           File "/home/anarchy/Dev/nvidia/runtime/native_dense.py", line 57, in _load_lib
+E           File "<repo-root>/runtime/native_dense.py", line 57, in _load_lib
 E             require_current(LIB)
-E           File "/home/anarchy/Dev/nvidia/runtime/lib_stamp.py", line 17, in require_current
+E           File "<repo-root>/runtime/lib_stamp.py", line 17, in require_current
 E             raise RuntimeError(f"{lib}: {msg} - rebuild it with make (the served library must be the stamped build)")
-E         RuntimeError: /home/anarchy/Dev/nvidia/build/libcarthage_dense.so: source changed since the build: Makefile, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)
+E         RuntimeError: <repo-root>/build/libcarthage_dense.so: source changed since the build: Makefile, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)
 E         
 E       assert 1 == 0
 E        +  where 1 = CompletedProcess(args=['/usr/local/cuda/bin/nsys', 'profile', '-o', '/tmp/pytest-of-anarchy/pytest-6796/test_shipped_m...e, native/draft_vocab.h, native/engine_bpts.h - rebuild it with make (the served library must be the stamped build)\n').returncode
