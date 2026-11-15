@@ -1,0 +1,109 @@
+"""tools/claude_code.py (N5 G402): the launcher runs the E2E harness's own serve command and client environment."""
+import importlib.util
+import os
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("claude_code", ROOT / "tools/claude_code.py")
+assert SPEC and SPEC.loader
+cc = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(cc)
+e2e1 = cc.harness()
+
+
+def test_serve_is_the_harness_command_under_the_lock(tmp_path, monkeypatch):
+    """The served command is the one the E2E rows record in server_startup, behind the measuring lock."""
+    cmd, env = cc.serve(e2e1, tmp_path, 8765, e2e1.MAX_LEN_30B)
+    assert cmd[1:4] == [str(ROOT / "tools/measuring_lock.py"), "run", "--"]
+
+    class Launched(Exception):
+        pass
+
+    def popen(c, **kw):
+        raise Launched(c, kw["env"])
+
+    monkeypatch.setattr(e2e1.subprocess, "Popen", popen)
+    try:
+        e2e1.start_server("30b", tmp_path, 8765, "")
+    except Launched as x:
+        row_cmd, row_env = x.args
+    assert cmd[4:] == row_cmd[row_cmd.index(str(e2e1.SERVER)):]
+    assert env == {k: row_env[k] for k in ("VRAM_KILL_MB", "CARTHAGE_ROPE_TABLE")}
+
+
+def test_key_is_random_private_and_kept(tmp_path):
+    key = cc.key_file(tmp_path / "state")
+    assert stat.S_IMODE(key.stat().st_mode) == 0o600 and len(key.read_text().strip()) >= 32
+    assert key.read_text() != e2e1.KEY + "\n" and cc.key_file(tmp_path / "state").read_text() == key.read_text()
+
+
+def test_short_window_needs_no_sidecar(tmp_path):
+    cmd, env = cc.serve(e2e1, tmp_path, 1, 4096)
+    assert cmd[cmd.index("--max-len") + 1] == "4096" and "CARTHAGE_ROPE_TABLE" not in env
+
+
+def test_client_is_the_measured_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(cc.shutil, "which", lambda name: "/bin/zsh")
+    cmd, env = cc.client(e2e1, tmp_path, 8765, 24576, ["-p", "hi"])
+    assert cmd == ["claude", "--bare", "--tools", "Bash,Read,Edit", "--append-system-prompt", e2e1.TERSE, "-p", "hi"]
+    row = e2e1.claude_env(tmp_path / "home", 8765, 24576)
+    assert {k: v for k, v in env.items() if k not in ("ANTHROPIC_API_KEY", "SHELL", "ZDOTDIR")} == {
+        k: v for k, v in row.items() if k in env and k != "ANTHROPIC_API_KEY"}
+    assert env["ANTHROPIC_API_KEY"] == cc.key_file(tmp_path).read_text().strip()
+    assert env["SHELL"] == "/bin/zsh" and (Path(env["ZDOTDIR"]) / ".zshenv").read_text() == e2e1.ZSHENV
+
+
+def test_dry_run_starts_nothing_and_hides_the_key(tmp_path):
+    env = {**os.environ, "XDG_STATE_HOME": str(tmp_path), "ANTHROPIC_AUTH_TOKEN": "real"}
+    for mode in ("serve", "run"):
+        r = subprocess.run([sys.executable, str(ROOT / "tools/claude_code.py"), "--dry-run", mode], env=env,
+                           capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, r.stderr
+        assert (tmp_path / "carthage/claude_code/key").read_text().strip() not in r.stdout
+    assert "claude --bare" in r.stdout and "ANTHROPIC_BASE_URL=http://127.0.0.1:8765" in r.stdout
+
+
+def test_inherited_environment_drops_redirects(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "real")
+    monkeypatch.setenv("CARTHAGE_KV_ELASTIC", "0")
+    assert not [k for k in cc.inherited() if k.startswith(("ANTHROPIC_", "CARTHAGE_"))]
+
+
+def test_what_follows_run_is_claudes(tmp_path):
+    """Option names the launcher also has are not consumed after the mode."""
+    env = {**os.environ, "XDG_STATE_HOME": str(tmp_path)}
+    r = subprocess.run([sys.executable, str(ROOT / "tools/claude_code.py"), "--port", "9000", "env", "-p", "hi",
+                        "--port", "1", "--dry-run", "--window", "7"], env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.rstrip().endswith("-p hi --port 1 --dry-run --window 7")
+    assert "127.0.0.1:9000" in r.stdout and f"WINDOW={e2e1.MAX_LEN_30B}" in r.stdout
+
+
+def test_a_loose_or_empty_key_is_refused(tmp_path):
+    for text, mode in (("x" * 40 + "\n", 0o644), ("", 0o600)):
+        (tmp_path / "key").write_text(text)
+        os.chmod(tmp_path / "key", mode)
+        with pytest.raises(SystemExit):
+            cc.key_file(tmp_path)
+
+
+def test_concurrent_first_use_gives_one_key(tmp_path):
+    code = ("import importlib.util, sys; from pathlib import Path; "
+            "s = importlib.util.spec_from_file_location('cc', sys.argv[1]); m = importlib.util.module_from_spec(s); "
+            "s.loader.exec_module(m); print(m.key_file(Path(sys.argv[2])).read_text().strip())")
+    ps = [subprocess.Popen([sys.executable, "-c", code, str(ROOT / "tools/claude_code.py"), str(tmp_path / "s")],
+                           stdout=subprocess.PIPE, text=True) for _ in range(8)]
+    keys = {p.communicate(timeout=60)[0].strip() for p in ps}
+    assert all(p.returncode == 0 for p in ps) and len(keys) == 1 and len(next(iter(keys))) >= 32
+    assert [x.name for x in (tmp_path / "s").iterdir()] == ["key"]
+
+
+def test_no_zsh_refuses(tmp_path, monkeypatch):
+    monkeypatch.setattr(cc.shutil, "which", lambda name: None)
+    with pytest.raises(SystemExit):
+        cc.client(e2e1, tmp_path, 1, 4096, [])
