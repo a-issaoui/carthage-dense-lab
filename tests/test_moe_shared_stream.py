@@ -87,3 +87,41 @@ def test_the_fused_dense_epilogue_keeps_one_piece_per_stream(cbin):
     """CARTHAGE_D_RESFUSE leaves the next layer's quantised input in scratch the pieces share: no group with it."""
     run = session(cbin, CARTHAGE_D_RESFUSE="1", CARTHAGE_EXPERT_GPU_MB="0")
     assert run["streams"] == (PASSES, STREAMS[1])
+
+
+@pytest.fixture(scope="module")
+def cbin_long(tmp_path_factory):
+    """The tiny Qwen3-MoE at a 4,096 window: a prompt of five 512-row pieces runs as groups of 3 and 2 (G366 d)."""
+    if not os.path.exists(EXE):
+        pytest.skip("native build missing (make native)")
+    d = tmp_path_factory.mktemp("stop")
+    for a in (["tools/make_tiny.py", "qwen3_moe", "--out-dir", str(d)],
+              ["tools/convert.py", str(d / "qwen3_moe"), str(d / "m.cbin"), "--bits", "4", "--max-len", "4096"]):
+        r = subprocess.run([sys.executable, *a], capture_output=True, text=True, cwd=ROOT, timeout=900)
+        assert r.returncode == 0, r.stderr[-2000:]
+    return str(d / "m.cbin")
+
+
+def test_g410_a_prefill_stopped_between_shared_groups_keeps_them_exactly(cbin_long):
+    """N5 G410 on the MoE path: stopped after its first group (3 pieces), a 2,100-row prefill keeps 1,536 rows; the next
+    request reuses exactly those and its tokens and logits equal a fresh prefill's."""
+    import hashlib
+    sys.path.insert(0, ROOT)
+    from runtime import native_dense
+    prompt = [100 + (11 + 37 * i) % 3000 for i in range(2100)]
+    e = native_dense.NativeDense(cbin_long, max_len=4096)
+    try:
+        e.set_reuse(0)
+        _, toks0, lg0 = e.debug_generate(prompt, 4)
+        e.set_reuse(64)
+        e.stream(prompt[1500:1600], 1)  # a record with nothing in common
+        e.set_stop_after(1)
+        try:
+            n, st = e.stream(prompt, 4)
+        finally:
+            e.set_stop_after(-1)
+        assert n == 0 and st["finish"] == "callback"
+        k, toks, lg = e.debug_generate(prompt, 4)
+        assert k == 1536 and (toks, hashlib.sha256(lg).hexdigest()) == (toks0, hashlib.sha256(lg0).hexdigest())
+    finally:
+        e.close()

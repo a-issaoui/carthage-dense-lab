@@ -1229,9 +1229,9 @@ def test_t5_a_warm_that_moves_no_reuse_boundary_is_skipped(serve):
         assert {r: v - before[r] for r, v in warms(url).items()} == want, (reply[:8], align)
 
 
-def test_t5_an_aborted_run_is_not_reused(serve):
-    """Codex r8 #2: a run the client abandons mid-stream leaves no reusable prompt (the dense rule: a callback stop
-    invalidates the cache), so the identical request that follows reuses nothing."""
+def test_t5_an_aborted_run_keeps_its_prompt(serve):
+    """Codex r8 #2, rule changed by N5 G340: a run the client abandons mid-stream keeps its prompt reusable (rows
+    [0, n) are its prefill; the decode rows above are never reused), so the identical request that follows reuses it."""
     import httpx
     url = serve("word " * 60, 4096, "--reuse", "512", "--fake-delay-ms", "30")
     b = body("bare")
@@ -1243,16 +1243,15 @@ def test_t5_an_aborted_run_is_not_reused(serve):
     status, ev, raw = sse(url, b)
     assert status == 200, raw
     check_sequence(ev)
-    assert usage_of(ev)["cache_read_input_tokens"] == 0
+    n = prompt_of(usage_of(ev))
+    assert usage_of(ev)["cache_read_input_tokens"] == (n - 1) // 512 * 512 > 0
 
 
-@pytest.mark.parametrize("end,extra,reused", [
-    ("eos", {}, True), ("max_tokens", {"max_tokens": 5}, True),
-    ("stop_sequence", {"stop_sequences": ["word word"]}, False)])
-def test_t5_reuse_after_each_terminal_path(serve, end, extra, reused):
-    """G271 plan review #5: what the next identical request reuses after each way a run ends. A run that reaches EOS
-    or the length limit keeps its prompt; a callback stop (a stop string, as a client cancel above) leaves nothing on
-    the dense rule the fake follows (the 7B keeps its prompt: FIXES G340 decides one rule)."""
+@pytest.mark.parametrize("end,extra", [
+    ("eos", {}), ("max_tokens", {"max_tokens": 5}), ("stop_sequence", {"stop_sequences": ["word word"]})])
+def test_t5_reuse_after_each_terminal_path(serve, end, extra):
+    """G271 plan review #5, one rule since N5 G340: whatever way a run ends (EOS, the length limit, a callback stop
+    such as a stop string), the next identical request reuses its prompt."""
     url = serve("word " * 20, 4096, "--reuse", "64")
     b = dict(body("bare"), stream=False, **extra)
     r1 = post(url, b)
@@ -1261,7 +1260,29 @@ def test_t5_reuse_after_each_terminal_path(serve, end, extra, reused):
     r2 = post(url, b)
     assert r2.status_code == 200 and r2.json()["content"] == r1.json()["content"], r2.text
     n = prompt_of(r2.json()["usage"])
-    assert r2.json()["usage"]["cache_read_input_tokens"] == ((n - 1) // 64 * 64 if reused else 0)
+    assert r2.json()["usage"]["cache_read_input_tokens"] == (n - 1) // 64 * 64
+
+
+def test_g410_a_cancel_during_prefill_frees_the_engine_and_keeps_the_pieces_done(serve):
+    """N5 G410: a client that leaves during a long prefill frees the engine within one piece (+ the writer's 1 s
+    check), and the identical request that follows reuses the pieces done (whole 512-row pieces)."""
+    import httpx
+    url = serve(HELLO, 16384, "--reuse", "512", "--fake-prefill-ms", "1500")
+    b = dict(body("default"), stream=True)  # 11,010 tokens: 22 pieces, 33 s of prefill
+    t0 = time.monotonic()
+    with pytest.raises(httpx.TimeoutException):
+        with httpx.stream("POST", url + PATH, json=b, headers=headers("default"), timeout=4) as r:
+            for _ in r.iter_lines():
+                pass
+    t1 = time.monotonic()
+    status, ev, raw = sse(url, b, headers("default"))
+    t2 = time.monotonic()
+    assert status == 200, raw
+    reused = usage_of(ev)["cache_read_input_tokens"]
+    assert reused % 512 == 0 and 0 < reused < TOKENS[("default", 1)], reused
+    # the second request waited for at most one piece of the first plus the 1 s hang-up check, then prefilled the rest
+    rest = -(-(TOKENS[("default", 1)] - reused) // 512) * 1.5
+    assert t2 - t1 < rest + 1.5 + 1.0 + 3.0, (t1 - t0, t2 - t1, rest)
 
 
 def test_t4_count_tokens(serve):
