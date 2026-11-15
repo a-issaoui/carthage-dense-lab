@@ -868,6 +868,9 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         CK(cudaMemset(head_argmax_cnt_, 0, 4));
         CK(cudaDeviceSynchronize());
     }
+    // G399: the load's blocking copies and memsets run on the default stream, which st_ (non-blocking) is not
+    // ordered against; a small pageable upload returns once staged: all of it has landed before the first launch
+    CK(cudaDeviceSynchronize());
     // G191 step 2b: the one-row GEMV variant per linear shape, timed on these weights (or read from the per-GPU cache)
     // before any graph is captured; every variant gives the same bytes, so this choice changes speed only
     {
