@@ -144,6 +144,9 @@ int ctok_has_chat_template(void* t);
 int ctok_chat_source(void* t, char* out, int cap);
 int ctok_is_special(void* t, int32_t id);
 int ctok_encode(void* h, const char* text, int len, int add_special, int32_t* out, int cap, char* err, int errlen);
+int ctok_contains_added(void* h, const char* text, int len);
+int ctok_encode_spans(void* h, const char* text, int len, const int* spans, int n, int32_t* out, int cap, char* err,
+                      int errlen);
 int ctok_token_bytes(void* h, int32_t id, char* out, int cap);
 int ctok_chat(void* h, const char* context_json, char* out, int cap, char* err, int errlen);
 }
@@ -205,6 +208,18 @@ struct Tok {
             out.resize(n);
         }
     }
+    bool contains_added(const std::string& text) const { return ctok_contains_added(h, text.data(), (int)text.size()) == 1; }
+    std::vector<int32_t> encode_spans(const std::string& text, const std::vector<int>& spans) const {
+        char err[512];
+        std::vector<int32_t> out(text.size() + 8);
+        for (;;) {
+            const int n = ctok_encode_spans(h, text.data(), (int)text.size(), spans.data(), (int)spans.size() / 2,
+                                            out.data(), (int)out.size(), err, 512);
+            if (n < 0) throw Err{400, std::string("prompt: ") + err, "invalid_request_error", "prompt", "", {}};
+            if (n <= (int)out.size()) { out.resize(n); return out; }
+            out.resize(n);
+        }
+    }
     std::string bytes(int32_t id) const {
         std::string b(64, '\0');
         int n = ctok_token_bytes(h, id, b.data(), (int)b.size());
@@ -224,6 +239,77 @@ struct Tok {
         }
     }
 };
+
+// N5 G405: the text of a control token (an end-of-turn, a turn start, a call tag: an added token's string) inside a
+// user or tool message's content (a file, a command's output) is encoded as text, so it cannot end its turn or forge
+// one. Each such content is replaced by a sentinel unique to the request (private-use code points around a random
+// nonce) before the template renders, then put back where its sentinel landed: the span is exact. A content whose
+// sentinel is not found exactly once (the template changed it) leaves the whole prompt as before (counted). Assistant
+// contents are the model's own and their template may transform them: not covered. A prompt with no such content is
+// encoded exactly as before.
+struct Guarded {
+    std::string msgs;                                      // the messages JSON with sentinels
+    std::vector<std::pair<std::string, std::string>> subs;  // (sentinel, original content), in message order
+    long missed = 0;  // contents holding a control string not found in the messages JSON (left as before)
+};
+
+Guarded guard_contents(const Tok& tok, const std::string& msgs) {
+    Guarded g{msgs, {}};
+    const cj::Value ms = cj::parse("[" + msgs + "]");
+    const std::string nonce = am::random_hex(16);
+    size_t at = 0;
+    for (const cj::Value& m : ms.arr) {
+        if (m.kind != cj::Value::Obj || !m.has("role") || m["role"].kind != cj::Value::Str || !m.has("content") ||
+            m["content"].kind != cj::Value::Str)
+            continue;
+        const std::string& role = m["role"].str;
+        const std::string& c = m["content"].str;
+        if ((role != "user" && role != "tool") || c.empty() || !tok.contains_added(c)) continue;
+        // the message's own role and content, as both routes write a message (json_str, ", " / ": "): a nested
+        // tool argument with the same text is no match (reviewer)
+        const std::string head = "\"role\": " + jstr(role) + ", \"content\": ";
+        const std::string needle = head + jstr(c);
+        const size_t p = g.msgs.find(needle, at);
+        if (p == std::string::npos) {
+            ++g.missed;
+            continue;
+        }
+        const std::string sentinel = "\xEE\x80\x80" + nonce + std::to_string(g.subs.size()) + "\xEE\x80\x81";
+        const std::string with = head + jstr(sentinel);
+        g.msgs.replace(p, needle.size(), with);
+        at = p + with.size();
+        g.subs.emplace_back(sentinel, c);
+    }
+    return g;
+}
+
+// text rendered from g.msgs -> ids with each original content encoded as text; false when a sentinel is not found
+// exactly once, or when the text with the contents put back is not byte for byte `original` (the render of the
+// original messages: a template that trims, escapes or tests the content), and the caller encodes `original` as before
+bool encode_guarded(const Tok& tok, const std::string& text, const Guarded& g, const std::string& original,
+                    std::vector<int32_t>* ids) {
+    std::vector<std::pair<size_t, size_t>> where;  // (position of the sentinel, its index in subs)
+    for (size_t i = 0; i < g.subs.size(); ++i) {
+        const size_t p = text.find(g.subs[i].first);
+        if (p == std::string::npos || text.find(g.subs[i].first, p + 1) != std::string::npos) return false;
+        where.emplace_back(p, i);
+    }
+    std::sort(where.begin(), where.end());
+    std::string out;
+    std::vector<int> spans;
+    size_t from = 0;
+    for (const auto& [p, i] : where) {
+        out += text.substr(from, p - from);
+        spans.push_back((int)out.size());
+        out += g.subs[i].second;
+        spans.push_back((int)out.size());
+        from = p + g.subs[i].first.size();
+    }
+    out += text.substr(from);
+    if (out != original) return false;
+    *ids = tok.encode_spans(out, spans);
+    return true;
+}
 
 struct Sampling {
     float temperature = 1, top_p = 1, min_p = 0, repetition_penalty = 1, presence_penalty = 0, frequency_penalty = 0;
@@ -420,6 +506,7 @@ struct Metrics {
     long admitted = 0;
     long warm_run = -1, warm_skipped = 0;  // idle warms (-1: no warm, not reported); skipped: N5 G365
     std::map<std::string, long> rejected;  // /v1/messages tool calls sent back as text, by reason (anthropic_map.h)
+    long control_text_protected = 0, control_text_unprotected = 0;  // N5 G405: contents holding a control string
     long sampling_pinned = 0;  // N5 G417: /v1/messages requests that asked for sampling under --messages-greedy
     std::map<std::string, long> ignored;  // N5 G411: /v1/messages body keys accepted with no effect, by path (bounded)
     long long lookup[240] = {};  // N5 G374: lookup verify passes, [(drafted - 1) * 16 + accepted], as of the last run
@@ -460,6 +547,11 @@ struct Metrics {
         o << "# HELP carthage_tool_call_rejected_total /v1/messages tool calls rejected and sent back as text\n"
           << "# TYPE carthage_tool_call_rejected_total counter\n";
         for (const auto& [k, v] : rejected) o << "carthage_tool_call_rejected_total{reason=\"" << k << "\"} " << v << ".0\n";
+        o << "# HELP carthage_control_text_total message contents holding a control string, encoded as text "
+             "(protected) or left as before because the template changed them (unprotected) (N5 G405)\n"
+             "# TYPE carthage_control_text_total counter\ncarthage_control_text_total{result=\"protected\"} "
+          << control_text_protected << ".0\ncarthage_control_text_total{result=\"unprotected\"} "
+          << control_text_unprotected << ".0\n";
         o << "# HELP carthage_sampling_pinned_total /v1/messages requests that asked for sampling, decoded greedily "
              "(--messages-greedy, N5 G417)\n# TYPE carthage_sampling_pinned_total counter\ncarthage_sampling_pinned_total "
           << sampling_pinned << ".0\n";
@@ -931,13 +1023,24 @@ struct Server {
     // still LCP-checked.
     std::vector<int32_t> rendered_history(const Job& job, const std::string& turn) {
         static const std::string sentinel = "carthage-h03-sentinel-7f3a9c";
-        const std::string ctx = "{\"messages\": [" + job.chat_msgs + ", " + turn + ", {\"role\": \"user\", \"content\": " + jstr(sentinel) +
-                                "}], \"add_generation_prompt\": false" + (job.chat_kwargs.empty() ? "" : ", " + job.chat_kwargs) + "}";
-        std::string e;
-        const std::string text = tok.chat_text(ctx, &e);
-        const size_t at = text.find(sentinel);
-        if (!e.empty() || at == std::string::npos) return {};
-        return tok.encode(text.substr(0, at), false);
+        const Guarded g = guard_contents(tok, job.chat_msgs);  // N5 G405: as chat_ids encodes the next request
+        const auto prefix = [&](const std::string& ms) -> std::string {
+            const std::string ctx = "{\"messages\": [" + ms + ", " + turn + ", {\"role\": \"user\", \"content\": " +
+                                    jstr(sentinel) + "}], \"add_generation_prompt\": false" +
+                                    (job.chat_kwargs.empty() ? "" : ", " + job.chat_kwargs) + "}";
+            std::string e;
+            const std::string text = tok.chat_text(ctx, &e);
+            const size_t at = text.find(sentinel);
+            return !e.empty() || at == std::string::npos ? std::string() : text.substr(0, at);
+        };
+        std::vector<int32_t> ids;
+        const std::string t = prefix(job.chat_msgs);
+        if (t.empty()) return {};
+        if (!g.subs.empty()) {
+            const std::string gt = prefix(g.msgs);
+            if (!gt.empty() && encode_guarded(tok, gt, g, t, &ids)) return ids;
+        }
+        return tok.encode(t, false);
     }
 
     bool push(Job& job, Event ev) {  // false: the client stopped reading (its buffer is full)
@@ -1275,13 +1378,25 @@ void check_model(const Server& srv, const std::string& model) {  // --model-id o
 
 // a chat context (the messages array's members + template kwargs) -> the prompt ids, through the model's own template
 std::vector<int32_t> chat_ids(Server& srv, const std::string& msgs, const std::string& kwargs) {
-    std::string ctx = "{\"messages\": [" + msgs + "], \"add_generation_prompt\": true";
-    if (!kwargs.empty()) ctx += ", " + kwargs;
-    ctx += "}";
-    std::string e;
-    const std::string text = srv.tok.chat_text(ctx, &e);
-    if (!e.empty()) throw bad(e, "messages");
-    return srv.tok.encode(text, false);
+    const auto render = [&](const std::string& ms) {
+        std::string ctx = "{\"messages\": [" + ms + "], \"add_generation_prompt\": true";
+        if (!kwargs.empty()) ctx += ", " + kwargs;
+        ctx += "}";
+        std::string e;
+        std::string text = srv.tok.chat_text(ctx, &e);
+        if (!e.empty()) throw bad(e, "messages");
+        return text;
+    };
+    const Guarded g = guard_contents(srv.tok, msgs);  // N5 G405
+    const std::string original = render(msgs);
+    std::vector<int32_t> ids;
+    const bool ok = !g.subs.empty() && encode_guarded(srv.tok, render(g.msgs), g, original, &ids);
+    if (!g.subs.empty() || g.missed) {
+        std::lock_guard<std::mutex> lk(srv.metrics.mu);
+        srv.metrics.control_text_protected += ok ? (long)g.subs.size() : 0;
+        srv.metrics.control_text_unprotected += (ok ? 0 : (long)g.subs.size()) + g.missed;
+    }
+    return ok ? ids : srv.tok.encode(original, false);
 }
 
 void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t prompt);

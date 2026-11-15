@@ -466,6 +466,22 @@ def continuity_of(suite, names: list[str]) -> tuple[str, ...]:
     return c if c and set(c) < set(names) else ()
 
 
+def comparable(a: dict, b: dict) -> list[str]:
+    """N5 G422: why two records' timings must not be compared ([] = they may): the expert cache's size at load (it sets
+    the hit rate, so tok/s) depends on other processes' device memory, so rows are compared at equal block counts on
+    the same engine, model, window and server binary only."""
+    why = []
+    for k in ("engine", "model_sha256", "server_sha256"):
+        if a.get(k) != b.get(k):
+            why.append(f"{k} differs")
+    sa, sb = a.get("server_startup") or {}, b.get("server_startup") or {}
+    for k in ("max_len", "expert_cache_blocks"):
+        if sa.get(k) != sb.get(k):
+            why.append(f"{k} {sa.get(k)} != {sb.get(k)} (device memory before load {sa.get('device_before_load_mib')} "
+                       f"vs {sb.get('device_before_load_mib')} MiB)")
+    return why
+
+
 def score(tasks: list[dict], continuity: tuple[str, ...] = ()) -> dict:
     """The suite's figures: successful tasks per hour of agent wall time (the primary metric), the completion rate
     over every task of the run (a timed-out or skipped task is a failure) with its 95% interval, and the tokens
@@ -986,6 +1002,10 @@ def main() -> None:
         raise SystemExit(f"refusing to write {a.out}: it still contains {found}")
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text(text + "\n")
+    st = record["server_startup"] or {}
+    if st.get("expert_cache_blocks") is not None:  # G422: the figure two rows' timings are compared at
+        print(f"e2e1: expert cache {st['expert_cache_blocks']} blocks at load, {st.get('device_before_load_mib')} MiB of "
+              "device memory in use before it")
     print(f"e2e1: wrote {a.out}")
 
 

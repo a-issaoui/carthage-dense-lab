@@ -527,3 +527,14 @@ def test_g413_tool_results_are_capped_to_fit_after_a_summary():
     assert env["CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS"] == env["BASH_MAX_OUTPUT_LENGTH"] == str(cap)
     small = e2e1.client_env(1, "k", 8192)
     assert "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS" not in small and "BASH_MAX_OUTPUT_LENGTH" not in small
+
+
+def test_g422_rows_are_compared_at_equal_expert_cache_blocks():
+    base = {"engine": "30b", "model_sha256": "m", "server_sha256": "s",
+            "server_startup": {"max_len": 24576, "expert_cache_blocks": 1015, "device_before_load_mib": 57.8}}
+    assert e2e1.comparable(base, json.loads(json.dumps(base))) == []
+    other = json.loads(json.dumps(base))
+    other["server_startup"].update(expert_cache_blocks=973, device_before_load_mib=158.0)
+    why = e2e1.comparable(base, other)
+    assert len(why) == 1 and "expert_cache_blocks 1015 != 973" in why[0] and "158.0" in why[0]
+    assert e2e1.comparable(base, dict(base, server_sha256="t")) == ["server_sha256 differs"]
