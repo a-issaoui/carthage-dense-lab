@@ -162,3 +162,11 @@ def test_sanitizer_runs_never_tune_or_cache():  # G198: a sanitizer-timed GEMV c
               gpu_wrap=lambda a: a)
     san = [e for a, e in f.calls if "compute-sanitizer" in a]
     assert san and all(e.get("CARTHAGE_GEMV_AUTOTUNE") == "off" for e in san)
+
+
+def test_g403_logs_are_written_without_local_paths():
+    """N5 G403: Tier 1's committed logs name <repo-root> and <home>, not the machine's absolute paths."""
+    home = str(Path.home())
+    text = f"{tier1.ROOT}/build/x and {home}/.cache/y"
+    out = tier1.scrub_paths(text)
+    assert str(tier1.ROOT) not in out and home not in out and out == "<repo-root>/build/x and <home>/.cache/y"

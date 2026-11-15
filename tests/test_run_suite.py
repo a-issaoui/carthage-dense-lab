@@ -190,3 +190,16 @@ def test_a_measured_slow_file_gets_its_recorded_budget(tmp_path, monkeypatch):
     with pytest.raises(SystemExit):
         rs.main()
     assert seen == [rs.TIMEOUT, budget["test_bpts_kv8v_engine.py"]]
+
+
+def test_g445_each_file_records_its_time_and_load_and_the_next_cap_follows_it(tmp_path, monkeypatch):
+    """N5 G445: summary.json keeps each file's seconds, cap and load average; the next run's cap is the recorded time x
+    MARGIN when that is above TIMEOUT and the file's BUDGET."""
+    code, s = suite(tmp_path, monkeypatch, {"test_a.py": "def test_ok():\n    pass\n"}, timeout=3600)
+    f = s["files"]["test_a.py"]
+    assert code == 0 and f["seconds"] >= 0 and f["cap"] == 3600 and len(f["load"]) == 2
+    s["files"]["test_a.py"]["seconds"] = 10_000.0
+    (tmp_path / "out/summary.json").write_text(json.dumps(s))
+    code, s = suite(tmp_path, monkeypatch, {"test_a.py": "def test_ok():\n    pass\n"}, timeout=3600)
+    assert s["files"]["test_a.py"]["cap"] == round(rs.MARGIN * 10_000)
+    assert rs.recorded_seconds(tmp_path / "nowhere") == {}

@@ -5,10 +5,10 @@ STAMP_NVCC="/usr/local/cuda-13.2/bin/nvcc" STAMP_CXX="g++" python3 tools/src_sta
 	native/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu kernels/carthage_decode_tiled.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_ne1.cu native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu \
 	build/cpu_moe_pic.o build/cpu_residual_pic.o -lgomp -lpthread
 python3 tools/src_stamp.py commit build/carthage-server
-REFUSING TO REBUILD: a measurement is using build/ binaries: pid 2487881 (run: /usr/bin/python3 /home/anarchy/Dev/nvidia/tools/tier1.py research/n5/tier1/g192.json). Wait, or build to a separate path.
-REFUSING TO REBUILD: a measurement is using build/ binaries: pid 2487881 (run: /usr/bin/python3 /home/anarchy/Dev/nvidia/tools/tier1.py research/n5/tier1/g192.json). Wait, or build to a separate path.
-REFUSING TO REBUILD: a measurement is using build/ binaries: pid 2487881 (run: /usr/bin/python3 /home/anarchy/Dev/nvidia/tools/tier1.py research/n5/tier1/g192.json). Wait, or build to a separate path.
-REFUSING TO REBUILD: a measurement is using build/ binaries: pid 2487881 (run: /usr/bin/python3 /home/anarchy/Dev/nvidia/tools/tier1.py research/n5/tier1/g192.json). Wait, or build to a separate path.
+REFUSING TO REBUILD: a measurement is using build/ binaries: pid 2487881 (run: /usr/bin/python3 <repo-root>/tools/tier1.py research/n5/tier1/g192.json). Wait, or build to a separate path.
+REFUSING TO REBUILD: a measurement is using build/ binaries: pid 2487881 (run: /usr/bin/python3 <repo-root>/tools/tier1.py research/n5/tier1/g192.json). Wait, or build to a separate path.
+REFUSING TO REBUILD: a measurement is using build/ binaries: pid 2487881 (run: /usr/bin/python3 <repo-root>/tools/tier1.py research/n5/tier1/g192.json). Wait, or build to a separate path.
+REFUSING TO REBUILD: a measurement is using build/ binaries: pid 2487881 (run: /usr/bin/python3 <repo-root>/tools/tier1.py research/n5/tier1/g192.json). Wait, or build to a separate path.
 make: *** [Makefile:116: build/libcarthage_bpts.so] Error 1
 make: *** Waiting for unfinished jobs....
 make: *** [Makefile:62: build/carthage-native] Error 1
