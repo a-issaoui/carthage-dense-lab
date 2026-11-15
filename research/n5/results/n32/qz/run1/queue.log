@@ -1,0 +1,23 @@
+== start 06:30:41 git a469f82b load 1.06 0.96 1.09
+== dry run rc 0 06:30:43
+== grep dry run: 75 turns, 1 distinct tool results ['{"is_error": false, "content": "cart.py:from pricing import calc_total']
+== e2e2 carthage row a rc 1 06:31:52 load 5.15 2.03 1.44
+carthage-server: startup {"decision": "refused", "stage": "load", "reason": "engine: cudaMalloc(&k, kvn * k_elem): out of memory", "plan": null, "preset": null, "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a", "cap_mib": 3600.0, "cap_source": "VRAM_KILL_MB", "slots": 1, "max_len": 24576, "lo_cache_mb": null, "stream_layers": null, "batch_piece": null, "device_before_load_mib": 825.8, "devic
+== e2e2 carthage row b rc 1 06:32:43 load 6.72 2.94 1.78
+carthage-server: startup {"decision": "refused", "stage": "load", "reason": "engine: cudaMalloc(&k, kvn * k_elem): out of memory", "plan": null, "preset": null, "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a", "cap_mib": 3600.0, "cap_source": "VRAM_KILL_MB", "slots": 1, "max_len": 24576, "lo_cache_mb": null, "stream_layers": null, "batch_piece": null, "device_before_load_mib": 825.8, "devic
+Traceback (most recent call last):
+  File "<repo-root>/research/n5/results/n32/qz_compare.py", line 60, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "<repo-root>/research/n5/results/n32/qz_compare.py", line 52, in main
+    a, b, ref = (tasks(p) for p in sys.argv[1:4])
+    ^^^^^^^^^
+  File "<repo-root>/research/n5/results/n32/qz_compare.py", line 52, in <genexpr>
+    a, b, ref = (tasks(p) for p in sys.argv[1:4])
+                 ^^^^^^^^
+  File "<repo-root>/research/n5/results/n32/qz_compare.py", line 13, in tasks
+    return {t["name"]: t["turns"] for t in json.load(open(path))["tasks"]}
+                                                     ^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'research/n5/results/n32/qz/e2e2_30b_a.json'
+== rows a and b differ (rc 1)
+== end 06:32:43
