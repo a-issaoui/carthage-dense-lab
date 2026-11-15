@@ -285,6 +285,7 @@ def turn_record(t_req: float, status: int, frames: list, delta: dict[str, float]
         elif b.get("type") == "text":
             text += b.get("text", "")
     rec["text"] = snippet(text)
+    rec["text_sha256"] = hashlib.sha256(text.encode()).hexdigest()  # the snippet is cut: rows compare by this
     rec["errors"] = [d for _, e, d in frames if e == "error"]
     reused_d = delta.get("carthage_prompt_reused_tokens_total")
     prompt_d = delta.get("carthage_prompt_tokens_total", 0.0)
@@ -674,10 +675,19 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
     raise SystemExit("carthage-server: no /healthz within 600 s")
 
 
+# N5 G384: Claude Code's Bash tool defines grep as a function over its embedded ugrep, which searches files in parallel
+# and prints them in a varying order (6 orders in 60 runs of one command [measured]); the model reads that output, so a
+# task was not reproducible. zsh reads this file before the tool's snapshot defines the function; the trap then adds
+# ugrep's --sort (by name) to it, before the first command runs. Other shells are not covered (the dry run checks).
+ZSHENV = ("TRAPDEBUG() { [[ ${functions[grep]} == *--ignore-files* && ${functions[grep]} != *--sort* ]] && "
+          "functions[grep]=${functions[grep]//--ignore-files/--sort --ignore-files} }\n")
+
+
 def claude_env(home: Path, proxy_port: int, window: int = MAX_LEN_7B) -> dict[str, str]:
     """A minimal environment: nothing inherited but the locale; the endpoint is the loopback proxy only."""
     (home / ".claude").mkdir(parents=True, exist_ok=True)
     (home / "tmp").mkdir(exist_ok=True)
+    (home / ".zshenv").write_text(ZSHENV)
     return {
         "PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / ".claude"),
         "TMPDIR": str(home / "tmp"), "LANG": os.environ.get("LANG", "C.UTF-8"), "TERM": "dumb",
