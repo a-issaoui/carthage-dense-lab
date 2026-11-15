@@ -45,6 +45,13 @@ both runs are equal turn for turn on all 12 tasks, and equal to the 8,192-window
 window costs nothing measurable there: request wall -0.03% and -0.15%, inside the 0.12% difference between the two
 runs.
 
+With the current client settings (model name `carthage`, the bearer key, the compaction window: N5 G407, G408, G442,
+G446), queue n33a (`research/n5/results/n33/qa`) [measured]: 8 of 12 pass, 615.6 s, 67 turns, 140,710 prompt and
+10,738 output tokens; no request refused, no compaction needed (largest prompt 3,588 tokens). Every prompt is 5 tokens
+shorter (the empty system message the client sends only under a `claude-` name), which changed the first reply in 7 of
+12 tasks: greedy decoding then follows other trajectories, so the row differs by one task (rename) and by its number of
+turns, not by speed (57.3 against 56.7 ms of wall per output token).
+
 Not the same as the launcher, and stated so:
 - The rows run the agent in a box with the repository bound at a short path (`short`) and python3 allowed without a
   prompt (`run`). The launcher runs claude in your directory with your permissions; nothing is boxed.

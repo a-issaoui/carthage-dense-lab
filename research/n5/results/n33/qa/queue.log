@@ -1,0 +1,24 @@
+== start 15:01:16 git f1fa0e5f load 2.37 2.66 1.74
+== dry run rc 0 15:01:18
+== e2e2 carthage row a rc 0 15:13:02 load 3.11 4.01 3.07
+e2e1: slugify: success True (hidden tests: 1 of 1 ran, 0 not passed), 3 turns, 28.8 s
+e2e1: median: success True (hidden tests: 3 of 3 ran, 0 not passed), 3 turns, 24.8 s
+e2e1: lru: success True (hidden tests: 4 of 4 ran, 0 not passed), 3 turns, 46.5 s
+e2e1: csvreport: success True (hidden tests: 3 of 3 ran, 0 not passed), 8 turns, 58.0 s
+e2e1: roman: success False (hidden tests: 3 of 3 ran, 1 not passed), 9 turns, 95.1 s
+e2e1: paginate: success True (hidden tests: 2 of 2 ran, 0 not passed), 6 turns, 47.8 s
+e2e1: rename: success False (hidden tests: 3 of 3 ran, 1 not passed), 7 turns, 41.0 s
+e2e1: intervals: success False (hidden tests: 2 of 2 ran, 2 not passed), 3 turns, 31.6 s
+e2e1: config: success True (hidden tests: 4 of 4 ran, 0 not passed), 7 turns, 74.9 s
+e2e1: inventory: success True (hidden tests: 3 of 3 ran, 0 not passed), 7 turns, 48.5 s
+e2e1: wordfreq: success True (hidden tests: 1 of 1 ran, 0 not passed), 3 turns, 29.1 s
+e2e1: flatten: success False (hidden tests: 3 of 3 ran, 2 not passed), 8 turns, 89.5 s
+e2e1: wrote research/n5/results/n33/qa/e2e2_30b_a.json
+NE1: 1015 expert blocks (2426.5 MiB) resident over 8 layers
+KV: elastic in steps of 1024 positions, 1015 expert blocks at 1024 positions, 92 at 24576
+carthage-server: startup {"decision": "serving", "stage": "post-load", "reason": null, "plan": null, "preset": null, "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a", "cap_mib": 3600.0, "cap_source": "VRAM_KILL_MB", "slots": 1, "max_len": 24576, "lo_cache_mb": null, "stream_layers": null, "batch_piece": null, "device_before_load_mib": 57.8, "device_after_load_mib": 3581.8, "engine_measured_m
+carthage-server: shutdown {"kv_mode": "elastic", "kv_cap": 4096, "expert_cache_blocks": 895, "kv_growths": 5, "kv_shrinks": 2, "kv_evicted_blocks": 200}
+== G446/G408/G442 row: {'passed': 8, 'wall_s': 615.6, 'turns': 67, 'prompt_tokens': 140710, 'output_tokens': 10738} against n32z b {'passed': 9, 'wall_s': 527.1, 'turns': 57, 'prompt_tokens': 109190, 'output_tokens': 9303}
+== largest prompt 3588, refusals 0, summary requests 0, model names ['carthage']
+== per task (new / n32z b): [('slugify', True, True), ('median', True, True), ('lru', True, True), ('csvreport', True, True), ('roman', False, False), ('paginate', True, True), ('rename', False, True), ('intervals', False, False), ('config', True, True), ('inventory', True, True), ('wordfreq', True, True), ('flatten', False, False)]
+== end 15:13:02 rc 0
