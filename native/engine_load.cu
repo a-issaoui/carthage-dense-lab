@@ -7,6 +7,7 @@
 
 #include <gnu/libc-version.h>
 #include <cfloat>
+#include <filesystem>
 
 int argmax_parts();  // native/ops.cu
 namespace carthage {
@@ -298,9 +299,28 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     rope_len_ = T["rope_cos"]["shape"][0].i32();
     rope_cos_l_ = (const __half*)ptr("rope_cos_local");
     rope_sin_l_ = (const __half*)ptr("rope_sin_local");
-    if (max_len_ > rope_len_ && !std::getenv("CARTHAGE_ROPE_TABLE"))  // N1: else the sidecar, after the checks below
-        throw std::runtime_error("max_len exceeds the stored RoPE table (a longer one: tools/rope_extend.py, "
-                                 "CARTHAGE_ROPE_TABLE)");
+    // N1: beyond the stored rows a sidecar is needed (loaded after the checks below). N5 G400: without the variable,
+    // the candidates are MODEL.rope*.bin next to the cbin (the path as given: a link is not resolved), in name order,
+    // through the same checks as a named file.
+    const char* rope_env = std::getenv("CARTHAGE_ROPE_TABLE");
+    const bool rope_named = rope_env != nullptr;
+    std::vector<std::string> rope_paths;
+    if (max_len_ > rope_len_ && !rope_named) {
+        namespace fs = std::filesystem;
+        const fs::path cbin(path);
+        const std::string stem = cbin.stem().string() + ".rope";
+        std::error_code ec;
+        for (const auto& de : fs::directory_iterator(cbin.has_parent_path() ? cbin.parent_path() : fs::path("."), ec)) {
+            const std::string name = de.path().filename().string();
+            if (name.size() >= stem.size() + 4 && !name.compare(0, stem.size(), stem) &&
+                !name.compare(name.size() - 4, 4, ".bin"))
+                rope_paths.push_back(de.path().string());
+        }
+        std::sort(rope_paths.begin(), rope_paths.end());
+        if (rope_paths.empty())
+            throw std::runtime_error("max_len exceeds the stored RoPE table (a longer one: tools/rope_extend.py, "
+                                     "CARTHAGE_ROPE_TABLE or MODEL.rope*.bin next to the model)");
+    }
     for (int i = 0; i < cfg_.layers; ++i) {
         const std::string p = "layers." + std::to_string(i);
         LayerW L;
@@ -363,7 +383,6 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             throw std::runtime_error("CARTHAGE_ROPE_TABLE: not supported for MLA or a second (local) RoPE table");
         // N5 B4: a ':'-separated list, so a target and its draft model (another head_dim) share the variable; each engine
         // takes the first file that passes every check below. One file: exactly the single-file refusals.
-        const std::string list = std::getenv("CARTHAGE_ROPE_TABLE");
         const size_t n0 = (size_t)rope_len_, d = (size_t)rope_dim;
         std::vector<__half> tc, ts;
         auto attempt = [&](const std::string& rp) -> std::string {  // "" = loaded into tc / ts, else the refusal
@@ -389,14 +408,21 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
                 return "CARTHAGE_ROPE_TABLE: its first rows differ from the model's table (refused)";
             return "";
         };
-        std::vector<std::string> paths;
-        for (size_t at = 0, end; at <= list.size(); at = end + 1) {
+        std::vector<std::string>& paths = rope_paths;
+        const std::string list = rope_named ? rope_env : "";
+        for (size_t at = 0, end; rope_named && at <= list.size(); at = end + 1) {
             end = std::min(list.find(':', at), list.size());
             paths.push_back(list.substr(at, end - at));
         }
         std::string why;
         for (const auto& p : paths)
-            if ((why = attempt(p)).empty()) break;
+            if ((why = attempt(p)).empty()) {
+                if (!rope_named) fprintf(stderr, "carthage: RoPE table extended to max_len %d by %s\n", max_len_, p.c_str());
+                break;
+            }
+        if (!why.empty() && !rope_named)  // G400: none of the files found next to the model passes: the refusal above
+            throw std::runtime_error("max_len exceeds the stored RoPE table (a longer one: tools/rope_extend.py, "
+                                     "CARTHAGE_ROPE_TABLE or MODEL.rope*.bin next to the model; last tried: " + why + ")");
         if (!why.empty())
             throw std::runtime_error(paths.size() == 1 ? why : "CARTHAGE_ROPE_TABLE: no file of the list extends this "
                                                                "model's table to max_len (last: " + why + ")");
@@ -614,6 +640,17 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     const size_t k_elem = kv8_ && !kv8v_ ? 1 : 2, v_elem = kv8_ ? 1 : 2;  // bytes per cached value
     kc_bytes_ = kvn * k_elem; vc_bytes_ = mla ? 0 : kvn * v_elem;
     kv_cap_ = max_len_;
+    {  // N5 G400: a window whose cache cannot fit is refused with what fits, not by cudaMalloc (the loop below's bytes)
+        const size_t scales = kv8_ ? kvn / KV8_GROUP * 2 * (kv8v_ ? 1 : 2) : 0;
+        const double need = (double)cfg_.layers * (double)(kc_bytes_ + vc_bytes_ + scales);
+        size_t f, t;
+        CK(cudaMemGetInfo(&f, &t));
+        if (need > (double)f)  // the cache is linear in max_len; the activations come after it: an upper bound
+            throw std::runtime_error("max_len " + std::to_string(max_len_) + ": the KV cache needs " +
+                                     std::to_string((long long)(need / 1048576.0)) + " MiB and " +
+                                     std::to_string((long long)(f >> 20)) + " MiB of device memory are free; at most " +
+                                     std::to_string((long long)((double)max_len_ * (double)f / need)) + " positions fit");
+    }
     for (int i = 0; i < cfg_.layers; ++i) {
         __half *k, *v = nullptr;
         CK(cudaMalloc(&k, kvn * k_elem)); CK(cudaMemset(k, 0, kvn * k_elem));

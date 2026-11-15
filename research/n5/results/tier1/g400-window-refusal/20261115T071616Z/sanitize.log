@@ -1,0 +1,8 @@
+$ compute-sanitizer --tool=memcheck --error-exitcode=99 build/carthage-native decodeprof models/cbin/qwen2.5-1.5b-m0.cbin 128 2  (env {'CARTHAGE_GEMV_AUTOTUNE': 'off'}) rc=0
+========= COMPUTE-SANITIZER
+{"context": 128, "tokens": 2, "ms_per_token": 723.029670}
+========= ERROR SUMMARY: 0 errors
+carthage: DT1F schedule (G196 rule): short GB 2, at most 2 parts, one per 5 tiles; long from position 1722, 7 parts
+carthage: GEMV PF W4 grid 48: depth 1 declined (blocks per SM: needed 4, plain 4, PF 3)
+carthage: GEMV PF W4 grid 4748: depth 1 declined (blocks per SM: needed 340, plain 4, PF 3)
+
