@@ -80,6 +80,11 @@ def client(e: Any, state: Path, port: int, window: int, args: list[str]) -> tupl
     (state / "zsh").mkdir(parents=True, exist_ok=True)
     (state / "zsh/.zshenv").write_text(e.ZSHENV)
     env.update(SHELL=zsh, ZDOTDIR=str(state / "zsh"))
+    # N5 G412: an interactive session's side generations, off (the -p rows never send them, so the rows stay valid):
+    # the recap after 3 minutes away (traced: one request, gone with the switch: cc_trace r_on / r_off), the prompt
+    # suggestion and the terminal title
+    env.update(CLAUDE_CODE_ENABLE_AWAY_SUMMARY="0", CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION="false",
+               CLAUDE_CODE_DISABLE_TERMINAL_TITLE="1")
     return ["claude", *e.CLIENT_FLAGS, "--append-system-prompt", e.TERSE, *args], env
 
 

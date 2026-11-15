@@ -56,6 +56,8 @@ t3e, not the earlier runs.
 | i9 | `--turns 1 --unseed-key --script (6 steps)` | -15 | yes | 33.4 | 2 | 0 |
 | p85 | `--turns 40 --file-kb 2 --unset CLAUDE_CODE_AUTO_COMPACT_WINDOW --env ANTHROPIC_MODEL=qwen3-coder-30b --env CLAUDE_CODE_MAX_CONTEXT_TOKENS=24576 --env CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=85` | 0 | no | 4.2 | 45 | 0 |
 | p95 | `--turns 40 --file-kb 2 --unset CLAUDE_CODE_AUTO_COMPACT_WINDOW --env ANTHROPIC_MODEL=qwen3-coder-30b --env CLAUDE_CODE_MAX_CONTEXT_TOKENS=24576 --env CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=95` | 0 | no | 4.4 | 45 | 0 |
+| r_off | `--env CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 --env CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false --env CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1 --script (17 steps)` | -15 | yes | 285.2 | 7 | 0 |
+| r_on | `--script (17 steps)` | -15 | yes | 285.0 | 8 | 0 |
 | s1 | `--turns 1 --unseed-key --script (7 steps)` | -15 | yes | 34.5 | 0 | 0 |
 | s2 | `--turns 1 --unseed-key --unset ANTHROPIC_API_KEY --env ANTHROPIC_AUTH_TOKEN=e2e1-dummy-loopback-key --script (7 steps)` | -15 | yes | 34.3 | 2 | 0 |
 | s3 | `--turns 1 --script (7 steps)` | -15 | yes | 34.8 | 2 | 0 |
@@ -171,3 +173,8 @@ last servable prompt leaves the summary almost no reply room.
   in the session and the result is a `<persisted-output>` preview of 2,410 characters.
 - BASH_MAX_OUTPUT_LENGTH=20000: the 20 kB output (21,504 characters) is already saved and previewed. So the variable is
   the threshold, and every Bash result is at most that many characters (N5 G413 sets it to tool_result_cap).
+
+## Recap switch (r_on / r_off: 3 turns, focus out, 215 s idle) [measured]
+- r_on: one recap request ("The user stepped away...") among 8 requests.
+- r_off (CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0, CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false,
+  CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1): no recap, 7 requests. The launcher sets the three (N5 G412).

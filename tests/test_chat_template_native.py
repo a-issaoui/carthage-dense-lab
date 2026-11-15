@@ -258,3 +258,21 @@ def test_round2_regressions():
     p = subprocess.run([str(BIN)], input='[{"template": "x", "context": null}, {"template": "y", "context": {}}]',
                        capture_output=True, text=True)
     assert p.returncode == 0 and json.loads(p.stdout)[0].keys() == {"error"} and json.loads(p.stdout)[1] == {"text": "y"}
+
+
+def test_g419_the_template_date_can_be_pinned():
+    """N5 G419: strftime_now puts the local date in the prompt (Llama-3.2's template does); CARTHAGE_TEMPLATE_DATE
+    (YYYY-MM-DD) pins it, as the E2E harness pins the client's own date line (G389). A bad value is refused."""
+    import os
+    case = [{"template": "{{ strftime_now('%d %b %Y') }}|{{ strftime_now('%Y-%m-%d %H') }}", "context": {}}]
+    p = subprocess.run([str(BIN)], input=json.dumps(case), capture_output=True, text=True, timeout=60,
+                       env=dict(os.environ, CARTHAGE_TEMPLATE_DATE="2026-11-14"))
+    assert p.returncode == 0, p.stderr
+    assert json.loads(p.stdout)[0]["text"] == "14 Nov 2026|2026-11-14 00"
+    for bad in ("14/11/2026", "2026-02-31", "2025-02-29"):
+        p = subprocess.run([str(BIN)], input=json.dumps(case), capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, CARTHAGE_TEMPLATE_DATE=bad))
+        assert "CARTHAGE_TEMPLATE_DATE" in p.stdout + p.stderr, bad
+    p = subprocess.run([str(BIN)], input=json.dumps(case), capture_output=True, text=True, timeout=60,
+                       env=dict(os.environ, CARTHAGE_TEMPLATE_DATE="2028-02-29"))  # a leap day is a date
+    assert json.loads(p.stdout)[0]["text"].startswith("29 Feb 2028"), p.stdout
