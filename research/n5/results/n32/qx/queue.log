@@ -1,0 +1,39 @@
+== start 03:22:42 git 94bd8d64 load 2.20 2.14 1.71
+== dry run rc 0 03:22:44
+== long conversation fixed rc 0 03:24:14 load 3.88 2.85 2.01
+== long conversation elastic rc 0 03:25:47 load 4.04 3.54 2.36
+== long conversation answers equal: [True, True, True, True] elastic startup {'kv_mode': 'elastic', 'kv_cap': 1024, 'expert_cache_blocks': 1021, 'max_len': 8192} fixed {'kv_mode': 'fixed', 'kv_cap': 8192, 'expert_cache_blocks': 740, 'max_len': 8192}
+== e2e2 carthage row e (KV elastic 'default') rc 0 03:39:48 load 2.73 4.33 3.64
+e2e1: slugify: success True (hidden tests: 1 of 1 ran, 0 not passed), 3 turns, 27.8 s
+e2e1: median: success True (hidden tests: 3 of 3 ran, 0 not passed), 3 turns, 26.5 s
+e2e1: lru: success True (hidden tests: 4 of 4 ran, 0 not passed), 3 turns, 38.3 s
+e2e1: csvreport: success True (hidden tests: 3 of 3 ran, 0 not passed), 9 turns, 58.1 s
+e2e1: roman: success False (hidden tests: 3 of 3 ran, 1 not passed), 3 turns, 60.0 s
+e2e1: paginate: success False (hidden tests: 2 of 2 ran, 1 not passed), 6 turns, 46.3 s
+e2e1: rename: success True (hidden tests: 3 of 3 ran, 0 not passed), 18 turns, 112.3 s
+e2e1: intervals: success False (hidden tests: 2 of 2 ran, 2 not passed), 3 turns, 31.5 s
+e2e1: config: success True (hidden tests: 4 of 4 ran, 0 not passed), 3 turns, 43.1 s
+e2e1: inventory: success True (hidden tests: 3 of 3 ran, 0 not passed), 7 turns, 56.2 s
+e2e1: wordfreq: success True (hidden tests: 1 of 1 ran, 0 not passed), 3 turns, 29.4 s
+e2e1: flatten: success False (hidden tests: 1 of 3 ran, 1 not passed), 9 turns, 204.6 s
+e2e1: wrote research/n5/results/n32/qx/e2e2_30b_e.json
+NE1: 1021 expert blocks (2440.8 MiB) resident over 8 layers
+KV: elastic in steps of 1024 positions, 1021 expert blocks at 1024 positions, 740 at 8192
+carthage-server: startup {"decision": "serving", "stage": "post-load", "reason": null, "plan": null, "preset": null, "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a", "cap_mib": 3600.0, "cap_source": "VRAM_KILL_MB", "slots": 1, "max_len": 8192, "lo_cache_mb": null, "stream_layers": null, "batch_piece": null, "device_before_load_mib": 57.8, "device_after_load_mib": 3583.8, "engine_measured_mi
+== e2e2 carthage row f (KV elastic '0') rc 0 03:50:21 load 2.95 4.37 4.12
+e2e1: slugify: success True (hidden tests: 1 of 1 ran, 0 not passed), 3 turns, 29.8 s
+e2e1: median: success True (hidden tests: 3 of 3 ran, 0 not passed), 3 turns, 28.5 s
+e2e1: lru: success True (hidden tests: 4 of 4 ran, 0 not passed), 3 turns, 41.2 s
+e2e1: csvreport: success True (hidden tests: 3 of 3 ran, 0 not passed), 5 turns, 49.1 s
+e2e1: roman: success False (hidden tests: 3 of 3 ran, 1 not passed), 3 turns, 57.5 s
+e2e1: paginate: success True (hidden tests: 2 of 2 ran, 0 not passed), 6 turns, 53.7 s
+e2e1: rename: success False (hidden tests: 3 of 3 ran, 1 not passed), 7 turns, 47.0 s
+e2e1: intervals: success False (hidden tests: 2 of 2 ran, 2 not passed), 4 turns, 45.0 s
+e2e1: config: success True (hidden tests: 4 of 4 ran, 0 not passed), 3 turns, 40.3 s
+e2e1: inventory: success True (hidden tests: 3 of 3 ran, 0 not passed), 7 turns, 48.3 s
+e2e1: wordfreq: success True (hidden tests: 1 of 1 ran, 0 not passed), 3 turns, 31.9 s
+e2e1: flatten: success False (hidden tests: 3 of 3 ran, 2 not passed), 6 turns, 71.5 s
+e2e1: wrote research/n5/results/n32/qx/e2e2_30b_f.json
+NE1: 740 expert blocks (1769.1 MiB) resident over 6 layers
+carthage-server: startup {"decision": "serving", "stage": "post-load", "reason": null, "plan": null, "preset": null, "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a", "cap_mib": 3600.0, "cap_source": "VRAM_KILL_MB", "slots": 1, "max_len": 8192, "lo_cache_mb": null, "stream_layers": null, "batch_piece": null, "device_before_load_mib": 57.8, "device_after_load_mib": 3583.8, "engine_measured_mi
+== end 03:50:21

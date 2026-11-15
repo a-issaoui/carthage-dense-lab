@@ -19,6 +19,7 @@
 # Run: python3 tools/measuring_lock.py run -- research/n5/gpu_queue_n32x.sh WORKDIR   (WORKDIR: fresh, outside the
 #   repo and not directly under /tmp: G383)
 # Env: QP_OUT (default results/n32/qx); a dry run: QP_ENGINE=fake QP_TASKS=roman.
+#   QP_ROWS (default 'e: f:0'; 'e:' reruns the elastic row alone, G397), QP_LONG=0 skips the long conversations.
 set -u
 W=${1:?a fresh work directory outside the repo}
 cd "$(dirname "$0")/../.." || exit 2
@@ -36,7 +37,7 @@ if [ "$r" != 0 ] || ! grep -q 'CWD: /tmp/w\\nDate: 2026-11-14' "$W.dry/raw_turns
     echo "== dry run failed or the date is not pinned: stop" | tee -a "$R/queue.log"; exit 2
 fi
 rc=0
-if [ "${QP_ENGINE:-30b}" = 30b ]; then
+if [ "${QP_ENGINE:-30b}" = 30b ] && [ "${QP_LONG:-1}" = 1 ]; then
     for m in fixed:CARTHAGE_KV_ELASTIC=0 elastic:CARTHAGE_KV_ELASTIC=1; do
         timeout --kill-after=30 1500 python3 "$R/long_conv.py" "$R/long_${m%%:*}.json" "${m##*:}" \
             > "$R/long_${m%%:*}.log" 2>&1
@@ -54,7 +55,7 @@ sys.exit(0 if all(same) and b["startup"]["kv_mode"] == "elastic" and a["startup"
 PY
     [ "${PIPESTATUS[0]}" = 0 ] || { echo "== the layouts disagree: stop" | tee -a "$R/queue.log"; exit 4; }
 fi
-for row in e: f:0; do
+for row in ${QP_ROWS:-e: f:0}; do
     n=${row%%:*}; el=${row##*:}
     E2E1_KV_ELASTIC=$el timeout --kill-after=30 2400 python3 "$E2E" run --engine "${QP_ENGINE:-30b}" --suite e2e2 \
         --tasks "${QP_TASKS:-$T}" --variant run,short,terse --work "$W.$n" --out "$R/e2e2_30b_$n.json" \
@@ -63,7 +64,7 @@ for row in e: f:0; do
     echo "== e2e2 carthage row $n (KV elastic '${el:-default}') rc $r $(date +%T) load $(load)" | tee -a "$R/queue.log"
     grep "^e2e1:" "$R/e2e2_30b_$n.log" | tee -a "$R/queue.log"
     [ "$r" = 0 ] || rc=$r
-    [ "${QP_ENGINE:-30b}" != 30b ] || grep "^NE1\|^KV:\|startup {" "$W.$n/server.err" | cut -c1-400 | tee -a "$R/queue.log"
+    [ "${QP_ENGINE:-30b}" != 30b ] || grep "^NE1\|^KV:\|startup {\|shutdown {" "$W.$n/server.err" | cut -c1-400 | tee -a "$R/queue.log"
 done
 echo "== end $(date +%T)" | tee -a "$R/queue.log"
 exit "$rc"

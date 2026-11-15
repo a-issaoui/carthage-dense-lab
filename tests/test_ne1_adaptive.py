@@ -244,3 +244,30 @@ def test_elastic_kv_stays_off_outside_its_scope(cbin):
                 {"CARTHAGE_TEST_EXPERT_FIT_MIB": str(64 * mb)}):  # a static cache; no step below max_len; all fit
         run = kv_run(cbin, mb, **env)
         assert run["state"][0] == 0 and run["state"][1] == 256 and "KV: elastic" not in run["stderr"], env
+
+
+# N5 G397: the tiny model's moves are too small to show a copy the next pass does not wait for; the 30B's are not
+CODER_30B = "/models/carthage-archive/models/cbin/qwen3-coder-30b-a3b-w4g128.cbin"
+
+
+@pytest.mark.skipif(not (os.path.exists(EXE) and os.path.exists(CODER_30B)), reason="needs the build and the 30B")
+def test_elastic_kv_is_exact_on_the_30b_when_a_decode_crosses_a_step():
+    """The lines that split before the fix: a decode growing 2,048 -> 3,072 at position 2,048, a rollback and an
+    append, a new conversation (a shrink), and a second growth under live rows."""
+    lines = open(os.path.join(ROOT, "tests", "fixtures", "g397_kv_lines.txt")).read()
+    runs = []
+    for elastic in ("0", "1"):
+        p = subprocess.run([EXE, "session", CODER_30B, "1", "8192", "512"], input=lines, capture_output=True,
+                           text=True, timeout=900,
+                           env={**os.environ, "CARTHAGE_GATE_DIGEST": "1", "CARTHAGE_EXPERT_GPU_MB": "auto",
+                                "CARTHAGE_TEST_EXPERT_FIT_MIB": "1700", "CARTHAGE_KV_ELASTIC": elastic})
+        assert p.returncode == 0, p.stderr[-2000:]
+        out = [json.loads(ln) for ln in p.stdout.splitlines() if ln.startswith("{")]
+        runs.append({"tokens": [o["tok"] for o in out if "tok" in o],
+                     "digests": [(o["logits_fnv64"], o["kv_fnv64"]) for o in out if "logits_fnv64" in o],
+                     "state": next(o["kv_state"] for o in out if "kv_state" in o)})
+    fixed, elastic = runs
+    assert fixed["state"][0] == 0 and elastic["state"][0] == 1
+    assert elastic["state"][3] >= 3 and elastic["state"][4] >= 1, elastic["state"]  # growths, shrinks
+    assert len(fixed["digests"]) == 4 and elastic["digests"] == fixed["digests"]
+    assert elastic["tokens"] == fixed["tokens"]
