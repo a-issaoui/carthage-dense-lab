@@ -384,6 +384,9 @@ struct Config {
     int ping_s = 10;  // N5 G409: the interval cc_trace t5b measured accepted (Claude Code drops a stream after 300 s)
     int warm_delay_ms = 200;  // idle time before a warm starts (a request arriving first skips it)
     size_t max_body = 1 << 20, stream_buffer = 1 << 20, max_messages = 256;
+    // the /v1/messages routes: the client's own request limit (Claude Code reports 'Request too large (max 32MB)'): a
+    // session's images stay in its history, each about 620 kB of base64 (cc_trace i-runs), dropped by the mapping (G406)
+    size_t max_body_messages = 32u << 20;
     std::vector<std::string> trusted;
     std::vector<int32_t> stop_ids;
     std::map<std::string, double> defaults;  // generation_config: temperature, top_p, top_k, min_p, repetition_penalty
@@ -1034,7 +1037,7 @@ void respond_err(int fd, const Err& e) { respond(fd, e.status, err_body(e), "app
 
 // Reads one request within the deadline; throws Err for a malformed / oversized / slow one. *route: the request line's
 // path (query cut) as soon as that line has arrived, so an error thrown later still answers in its route's form.
-HttpRequest read_request(int fd, size_t max_body, std::string* route) {
+HttpRequest read_request(int fd, size_t max_body, size_t max_body_messages, std::string* route) {
     const auto deadline = Clock::now() + std::chrono::seconds(30);
     std::string buf;
     auto fill = [&]() {
@@ -1090,6 +1093,7 @@ HttpRequest read_request(int fd, size_t max_body, std::string* route) {
     std::string rest = buf.substr(hend + 4);
     const auto te = req.headers.find("transfer-encoding");
     const auto cl = req.headers.find("content-length");
+    if (*route == "/v1/messages" || *route == "/v1/messages/count_tokens") max_body = max_body_messages;  // N5 G406
     const Err too_big{413, "request body over " + std::to_string(max_body) + " bytes", "invalid_request_error", "", "", {}};
     if (te != req.headers.end()) {
         std::string t = te->second;
@@ -1662,7 +1666,7 @@ void handle(Server& srv, int fd, const std::string& peer) {
     bool anthropic = false;  // the /v1/messages routes answer errors in the Anthropic form, those of reading it included
     try {
         try {
-            req = read_request(fd, srv.cfg.max_body, &route);
+            req = read_request(fd, srv.cfg.max_body, srv.cfg.max_body_messages, &route);
         } catch (const Err&) {
             anthropic = route == "/v1/messages" || route == "/v1/messages/count_tokens";
             if (anthropic) label = route;  // counted under its route (the OpenAI routes keep "other", as serving/app.py)

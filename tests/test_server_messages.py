@@ -285,10 +285,9 @@ REFUSED = {  # name -> (body, HTTP status, the field the message names)
     "unknown_top_level": (_bare(frobnicate=1), 400, "frobnicate"),
     "unknown_message_key": (_bare(messages=[{"role": "user", "content": "x", "frob": 1}]), 400, "frob"),
     "unknown_block_type": (_bare(messages=_user({"type": "server_tool_use", "id": "x"})), 400, "server_tool_use"),
-    "image": (_bare(messages=_user({"type": "image", "source": {"type": "base64", "media_type": "image/png",
-                                                                 "data": "AA=="}})), 400, "text-only"),
-    "document": (_bare(messages=_user({"type": "document", "source": {"type": "text", "media_type": "text/plain",
-                                                                       "data": "x"}})), 400, "text-only"),
+    # N5 G406: an image or document is served as a placeholder text; one without its source is still refused
+    "image_without_source": (_bare(messages=_user({"type": "image"})), 400, "source"),
+    "document_without_source": (_bare(messages=_user({"type": "document", "title": "t"})), 400, "source"),
     "tool_choice_any": (_bare(tool_choice={"type": "any"}), 400, "tool_choice"),
     "tool_choice_tool": (_bare(tool_choice={"type": "tool", "name": "Bash"}), 400, "tool_choice"),
     "missing_max_tokens": ({k: v for k, v in _bare().items() if k != "max_tokens"}, 400, "max_tokens"),
@@ -341,6 +340,32 @@ def test_t2_known_claude_code_fields_are_ignored_by_name():
     stripped["messages"] = [{k: v for k, v in m.items() if k != "output_config"} for m in full["messages"]]
     a, b = seam([{"op": "render", "template": template(QWEN25), "body": x} for x in (full, stripped)])
     assert "error" not in a and a["text"] == b["text"]
+
+
+IMAGE = {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "A" * 4000}}
+DOC = {"type": "document", "source": {"type": "text", "media_type": "text/plain", "data": "x"}, "title": "t"}
+
+
+@pytest.mark.parametrize("model", [QWEN25, QWEN3], ids=["qwen25", "qwen3"])
+def test_g406_images_and_documents_render_a_placeholder(model):
+    """N5 G406: Claude Code's Read of an image sends it nested in a tool_result (cc_trace i-runs); it stays in the
+    history, so a refusal ended the session. Each block becomes one line of text in its place; no base64 reaches the
+    prompt, and a body without such blocks renders as before."""
+    tool_turn = [{"role": "user", "content": "look"},
+                 {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Read",
+                                                    "input": {"file_path": "a.png"}}]},
+                 {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1",
+                                               "content": [{"type": "text", "text": "before"}, IMAGE]}]},
+                 {"role": "user", "content": [{"type": "text", "text": "and this"}, DOC, IMAGE]}]
+    got = seam([{"op": "render", "template": template(model), "body": _bare(messages=tool_turn)}])[0]
+    assert "error" not in got, got
+    text = got["text"]
+    assert "before" + IMAGE_OMITTED in text and "and this" + DOCUMENT_OMITTED + IMAGE_OMITTED in text
+    assert "AAAA" not in text
+
+
+IMAGE_OMITTED = "\n[image omitted: this model reads text only]\n"
+DOCUMENT_OMITTED = "\n[document omitted: this model reads text only]\n"
 
 
 def test_family_is_chosen_from_the_template_text():
@@ -1050,11 +1075,12 @@ def test_t4_every_captured_request_is_accepted(serve, name, seq):
 
 
 def test_t4_errors_before_the_body_are_anthropic_errors(serve):
-    """Codex r1 #1: a request refused while it is read (body over 1 MiB: 413; headers over 16 KiB: 431) still gets the
-    Anthropic envelope on the /v1/messages routes: the route is known from the request line."""
+    """Codex r1 #1: a request refused while it is read (body over 32 MiB on these routes, N5 G406: 413; headers over
+    16 KiB: 431) still gets the Anthropic envelope on the /v1/messages routes: the route is known from the request
+    line."""
     import httpx
     url = serve(HELLO)
-    big = json.dumps(dict(body("bare"), metadata={"pad": "x" * (1 << 20)})).encode()
+    big = json.dumps(dict(body("bare"), metadata={"pad": "x" * (32 << 20)})).encode()
     counted = 'carthage_requests_total{endpoint="/v1/messages",status="413"}'
     before = metric(url, counted)
     r = httpx.post(url + PATH, content=big, headers=dict(headers(), **{"content-type": "application/json"}), timeout=60)
@@ -1070,6 +1096,21 @@ def test_t4_errors_before_the_body_are_anthropic_errors(serve):
     assert head.startswith(b"HTTP/1.1 431"), head
     j = json.loads(payload)
     assert j["type"] == "error" and j["error"]["type"] == "invalid_request_error", j
+
+
+def test_g406_a_session_with_images_fits_the_body_cap(serve):
+    """Two images of the measured size (620 kB of base64 each, cc_trace i-runs) in one request: served, not a 413."""
+    url = serve(HELLO)
+    img = {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "A" * 620_000}}
+    b = dict(body("bare"), stream=False)
+    b["messages"] = [*b["messages"], {"role": "assistant", "content": "ok"},
+                     {"role": "user", "content": [img, img, {"type": "text", "text": "what is this?"}]}]
+    r = post(url, b)
+    assert r.status_code == 200, r.text[:300]
+    # the allowance is the two routes' only: a near name keeps the 1 MiB cap (Codex)
+    import httpx
+    r = httpx.post(url + "/v1/messages-x", content=b"x" * (2 << 20), headers=headers(), timeout=60)
+    assert r.status_code == 413, r.status_code
 
 
 def test_t4_immediate_eos_reports_its_reuse_in_message_start(serve):

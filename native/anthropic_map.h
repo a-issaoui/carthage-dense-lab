@@ -102,17 +102,26 @@ inline std::string str_field(const cj::Value& o, const char* k, const std::strin
     return o[k].str;
 }
 
-// a content block's type, after the checks every block shares; images and documents are refused here
+// a content block's type, after the checks every block shares
 inline std::string block_type(const cj::Value& b, const std::string& at) {
     if (b.kind != cj::Value::Obj) refuse(at.substr(0, at.size() - 1) + ": Input should be a valid dictionary");
     const std::string t = str_field(b, "type", at);
-    if (t == "image" || t == "document") refuse(at + "type: " + t + " blocks are not served: this is a text-only model");
+    if ((t == "image" || t == "document") && (!b.has("source") || b["source"].kind != cj::Value::Obj))
+        refuse(at + "source: Field required");
     if (b.has("cache_control") && b["cache_control"].kind != cj::Value::Obj)  // ignored for semantics (reuse is automatic)
         refuse(at + "cache_control: Input should be a valid dictionary");
     return t;
 }
 [[noreturn]] inline void bad_block(const std::string& t, const std::string& at, const std::string& where) {
     refuse(at + "type: '" + t + "' blocks are not supported " + where);
+}
+
+// N5 G406: an image or a document (Claude Code's Read of one) is one line of text in its place: the model reads text
+// only, and a refusal would end the session (the block stays in the history); its own line, so it never fuses with the
+// text around it
+inline const char* omitted(const std::string& t) {
+    return t == "image" ? "\n[image omitted: this model reads text only]\n"
+         : t == "document" ? "\n[document omitted: this model reads text only]\n" : nullptr;
 }
 
 inline std::string text_block(const cj::Value& b, const std::string& at) {
@@ -130,8 +139,8 @@ inline std::string text_of(const cj::Value& c, const char* sep, const std::strin
     for (size_t i = 0; i < c.arr.size(); ++i) {
         const std::string bat = at + std::to_string(i) + ".";
         const std::string t = block_type(c.arr[i], bat);
-        if (t != "text") bad_block(t, bat, "here (text only)");
-        const std::string s = text_block(c.arr[i], bat);
+        if (t != "text" && !omitted(t)) bad_block(t, bat, "here (text only)");
+        const std::string s = omitted(t) ? omitted(t) : text_block(c.arr[i], bat);
         if (billing && s.rfind(BILLING, 0) == 0) continue;
         o += (first ? "" : sep) + s;
         first = false;
@@ -300,8 +309,8 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
             const cj::Value& blk = c.arr[k];
             const std::string bat = cat + std::to_string(k) + ".";
             const std::string t = block_type(blk, bat);
-            if (t == "text") {
-                run += text_block(blk, bat);
+            if (t == "text" || omitted(t)) {
+                run += omitted(t) ? omitted(t) : text_block(blk, bat);
                 in_run = true;
                 continue;
             }
