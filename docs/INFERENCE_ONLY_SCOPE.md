@@ -1,8 +1,9 @@
 # Inference-only scope contract
 
-This repository builds a reusable dense-model inference engine.  Its runtime
-must not depend on retraining a model or learning an auxiliary model for each
-checkpoint.
+This repository builds a reusable inference engine for dense and MoE models (MoE in scope since
+2026-11-12/13; the served model is Qwen3-Coder-30B-A3B, G402).  Its runtime must not depend on
+retraining a model.  A per-checkpoint auxiliary model (predictor, draft head) is allowed only under
+the 2026-11-14 mandate below, with its own gates.
 
 ## Hard exclusions
 
@@ -11,13 +12,21 @@ The research and production roadmaps exclude:
 - pretraining, continued training, recovery training, fine-tuning, QAT,
   LoRA/QLoRA, and distillation;
 - learned speculative heads, learned routers, learned shortlists, or learned
-  token predictors;
+  token predictors, except as small auxiliary modules under the mandate below;
 - architecture changes whose quality depends on updating the model weights;
 - performance claims from a simulator or a different accelerator presented as
   GTX 1650 measurements.
 
 Historical reports retain earlier experiments and recommendations for
 provenance.  Those recommendations do not override this contract.
+
+## Breakthrough mandate (2026-11-14)
+
+For the agent workload the user allows small auxiliary training (predictors, draft heads, calibration)
+and model-file edits (expert precision, pruning) when they uplift the engine or the model (the user's
+instruction of 2026-11-14; the register rows it produced start at G372).
+Exact greedy decoding and the numerics-tier gates still hold. Every idea is judged by E2E-2 (G371).
+Pretraining and full fine-tuning stay excluded (a reading of 'small', not a quoted rule).
 
 ## Allowed offline preparation
 
@@ -42,7 +51,7 @@ model with gradient descent or introduce a checkpoint-specific neural module.
 
 ## Portability requirement
 
-"Any dense model" means that the engine and file format accept supported dense
+"Any dense or MoE model" means that the engine and file format accept supported dense and MoE
 architectures and tensor shapes.  It does not mean that one quantization recipe
 is safe for every checkpoint.  Each artifact still requires held-out quality
 validation, and each hardware/shape combination may require measured kernel
@@ -51,6 +60,8 @@ the generic deployment interface.
 
 ## Performance decision rule
 
+For the agent workload the decision metric is E2E-2: successful hidden-test tasks per hour of agent
+wall time (G371, G382). Tokens per second and TTFT are its components and do not decide alone.
 Every speed claim must be labelled measured, calculated, or estimated.  A new
 runtime path is promoted only after:
 
