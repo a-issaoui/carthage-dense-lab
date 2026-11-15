@@ -20,6 +20,7 @@ per case:
    "finish": "eos" | "length"}               -> {"blocks": [text | tool_use], "stop_reason", "rejected": [reason],
                                                  "text_deltas": [str, in emission order]}
 """
+import itertools
 import json
 import os
 import re
@@ -764,6 +765,8 @@ def serve(tmp_path_factory):
 
 
 HELLO = "Hello world."
+# a short tool call: the parser holds it from the tag to the finish, so nothing is written while it is generated
+TOOL_REPLY = '<tool_call>\n{"name": "Read", "arguments": {"file_path": "a.txt"}}\n</tool_call>'
 LONG = "word " * 3000
 CALL = "Listing.\n" + call("Bash", {"command": "ls -la", "description": "List files"})
 BAD = "Listing.\n" + call("Bash", None, '{"name": "Bash", "arguments": {"command": "ls"')
@@ -1216,6 +1219,49 @@ def test_g408_the_model_name_and_effort_do_not_reach_the_prompt(model):
     got = seam(cases)
     assert all("error" not in g for g in got), got[0]
     assert len({g["text"] for g in got}) == 1
+
+
+def timed_frames(url: str, b: dict[str, Any], h: dict[str, str]) -> list[tuple[float, str]]:
+    """(seconds since the request, event name) of every SSE frame, as it arrives."""
+    import httpx
+    t0, out, buf = time.monotonic(), [], ""
+    with httpx.stream("POST", url + PATH, json=b, headers=h, timeout=60) as r:
+        assert r.status_code == 200
+        for chunk in r.iter_text():
+            buf += chunk
+            while "\n\n" in buf:
+                frame, buf = buf.split("\n\n", 1)
+                out.append((time.monotonic() - t0, frame.split("\n")[0][7:]))
+    return out
+
+
+@pytest.mark.parametrize("reply", [HELLO, TOOL_REPLY], ids=["text", "buffered_tool_call"])
+def test_g409_a_silent_stream_is_kept_alive_with_pings(serve, reply):
+    """N5 G409: no gap above --ping-s on the wire, before message_start (prefill) and while the parser holds a tool
+    call; pings before message_start are accepted by Claude Code 2.1.322 (cc_trace t5b). The event sequence is
+    otherwise unchanged."""
+    url = serve(reply, 16384, "--fake-delay-ms", "1500", "--ping-s", "1")
+    frames = timed_frames(url, dict(body("bare"), stream=True), headers("bare"))
+    times = [0.0] + [t for t, _ in frames]
+    # the writer looks every second, so a gap is at most --ping-s + 1 s (and a 1.5 s token interval)
+    assert max(b - a for a, b in itertools.pairwise(times)) < 2.2, frames
+    assert any(n == "ping" for _, n in frames) and frames[-1][1] == "message_stop"
+    _, ev, _ = sse(url, dict(body("bare"), stream=True), headers("bare"))
+    check_sequence(ev)
+
+
+def test_g409_a_tool_call_held_by_the_parser_is_pinged_between_tokens(serve):
+    """Codex: tokens every 0.5 s never leave a whole idle second, and the parser writes nothing while it holds the
+    call: the ping after each event keeps the wire alive (about 30 tokens over 15 s)."""
+    url = serve(TOOL_REPLY, 16384, "--fake-delay-ms", "500", "--ping-s", "1")
+    frames = timed_frames(url, dict(body("bare"), stream=True), headers("bare"))
+    times = [0.0] + [t for t, _ in frames]
+    assert sum(n == "ping" for _, n in frames) >= 5 and max(b - a for a, b in itertools.pairwise(times)) < 2.2, frames
+
+
+def test_g409_no_ping_when_events_flow(serve):
+    url = serve(HELLO, 16384, "--ping-s", "1")
+    assert "ping" not in [n for _, n in timed_frames(url, dict(body("bare"), stream=True), headers("bare"))]
 
 
 def test_t5_prefix_reuse_turn2(serve):

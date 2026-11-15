@@ -38,6 +38,7 @@
 //   loads with the model, so the post-load admission counts it. The tokens are plain greedy's either way; the
 //   startup summary names the choice and its evidence.
 //   --fake-engine TEXT [--fake-delay-ms N] [--fake-vocab V]: no GPU; the engine streams TEXT's tokens then EOS
+//   --ping-s N (default 10, 1..290): /v1/messages streams write a ping after N s without an event (N5 G409)
 //   (tests/test_serve.py's FakeEngine), for the differential tests; with --reuse it accounts reuse as the dense engine
 //   does (the LCP with the cached prompt, aligned down; the answer's ids only after a warm: N5 G339).
 //   POST /v1/messages (the Anthropic Messages API, so Claude Code can use this server: research/n5/results/
@@ -380,6 +381,7 @@ struct Config {
     int port = 8000, max_len = 4096, max_queue = 8, rate_per_minute = 120, max_tokens_cap = 4096, max_n = 8;
     int rate_clients = 10000, retry_after_s = 2;
     bool warm = true;  // X5 H03 idle-time re-prefill (on by default since N5 G271: queue 67 / 67b)
+    int ping_s = 10;  // N5 G409: the interval cc_trace t5b measured accepted (Claude Code drops a stream after 300 s)
     int warm_delay_ms = 200;  // idle time before a warm starts (a request arriving first skips it)
     size_t max_body = 1 << 20, stream_buffer = 1 << 20, max_messages = 256;
     std::vector<std::string> trusted;
@@ -1213,7 +1215,8 @@ bool wait_wake(const Job& job, int fd, int ms) {
 
 // The connection thread's next engine event: false once the job is finished and drained. No lock is held while
 // waiting; a hang-up cancels the job (the engine stops at its next token), which the caller sees as job.cancel.
-bool next_event(Job& job, int fd, Event* ev) {
+// idle: called after every second without an event (the /v1/messages writer pings from it, N5 G409)
+bool next_event(Job& job, int fd, Event* ev, const std::function<void()>& idle = {}) {
     for (;;) {
         {
             std::lock_guard<std::mutex> g(job.mu);
@@ -1226,6 +1229,7 @@ bool next_event(Job& job, int fd, Event* ev) {
             if (job.finished) return false;
         }
         if (wait_wake(job, fd, 1000)) job.cancel = true;
+        else if (idle) idle();
     }
 }
 
@@ -1573,6 +1577,14 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
     bool ok = write_all(fd, "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream; charset=utf-8\r\ncache-control: no-cache\r\n"
                             "x-accel-buffering: no\r\nconnection: close\r\n\r\n");
     bool started = false;  // message_start waits for the first event: every engine knows its reuse by then
+    // N5 G409: a ping whenever nothing was written for --ping-s (prefill, queue wait, a tool call the parser holds):
+    // Claude Code drops a stream silent for 300 s and accepts pings before message_start (cc_trace t5b)
+    auto last_write = std::chrono::steady_clock::now();
+    const auto ping = [&] {
+        if (!ok || std::chrono::steady_clock::now() - last_write < std::chrono::seconds(srv.cfg.ping_s)) return;
+        ok = write_all(fd, sse("ping", "{\"type\": \"ping\"}"));
+        last_write = std::chrono::steady_clock::now();
+    };
     const auto send = [&](const std::vector<am::Event>& evs) {
         std::string o;
         if (!started) {
@@ -1581,12 +1593,16 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
             started = true;
         }
         for (const am::Event& e : evs) o += sse_frames(e);
-        if (ok && !o.empty()) ok = write_all(fd, o);
+        if (ok && !o.empty()) {
+            ok = write_all(fd, o);
+            last_write = std::chrono::steady_clock::now();
+        }
     };
-    for (Event ev; next_event(job, fd, &ev);) {
+    for (Event ev; next_event(job, fd, &ev, ping);) {
         if (job.cancel) ok = false;  // the client hung up
         if (!ok) { job.cancel = true; continue; }
         if (!ev.done) send(parser.feed(ev.text));
+        ping();
     }
     if (!ok) return;
     send({});
@@ -2026,6 +2042,7 @@ int main(int argc, char** argv) {
         else if (a == "--warm") cfg.warm = true;
         else if (a == "--no-warm") cfg.warm = false;
         else if (a == "--warm-delay-ms") cfg.warm_delay_ms = (int)num(i, 0, 60000);
+        else if (a == "--ping-s") cfg.ping_s = (int)num(i, 1, 290);
         else if (a == "--lookup") lookup_k = (int)num(i, -16, 16);
         else if (a == "--lookup-ngram") lookup_ngram = (int)num(i, 0, 8);
         else if (a == "--spec-policy") spec_policy = str(i);
