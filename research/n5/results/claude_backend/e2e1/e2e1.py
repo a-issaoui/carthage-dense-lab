@@ -628,24 +628,33 @@ def max_len(engine: str) -> int:
     return {"30b": MAX_LEN_30B, "llama30b": MAX_LEN_LLAMA30B}.get(engine, MAX_LEN_7B)
 
 
+def serve_30b(keyfile: Path, port: int, window: int) -> tuple[list[str], dict[str, str]]:
+    """The 30B's serve command and its environment: the one definition, shared with tools/claude_code.py (N5 G402)."""
+    # whole 512-row chunks are reused: exact by construction (no MoE row class yet, G355 c)
+    cmd = [str(SERVER), "--model-dir", str(TOKDIR_30B), "--api-key-file", str(keyfile), "--port", str(port),
+           "--model-id", "qwen3-coder-30b-a3b", "--model-alias", ALIAS, "--rate-per-minute", "0", "--max-tokens-cap",
+           str(MAX_TOKENS_CAP), "--cbin", str(CBIN_30B), "--max-len", str(window), "--reuse", "512", "--warm"]
+    # G359 / G360: the default placement is the session-adaptive expert cache, sized by the server under the cap
+    env = {"VRAM_KILL_MB": "3600"}
+    if window > 8192:
+        env["CARTHAGE_ROPE_TABLE"] = str(ROPE_30B)
+    return cmd, env
+
+
 def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[subprocess.Popen, list[str], Path]:
     keyfile = work / "key"
     keyfile.write_text(KEY + "\n")
     os.chmod(keyfile, 0o600)
-    tokdir, model_id = (TOKDIR_30B, "qwen3-coder-30b-a3b") if engine == "30b" else (TOKDIR, MODEL_ID)
-    common = ["--model-dir", str(tokdir), "--api-key-file", str(keyfile), "--port", str(port), "--model-id", model_id,
+    common = ["--model-dir", str(TOKDIR), "--api-key-file", str(keyfile), "--port", str(port), "--model-id", MODEL_ID,
               "--model-alias", ALIAS, "--rate-per-minute", "0", "--max-tokens-cap", str(MAX_TOKENS_CAP)]
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CARTHAGE_", "ANTHROPIC_"))}
     if engine == "fake":
         cmd = [str(SERVER), *common, "--fake-engine", fake_text, "--fake-delay-ms", "5", "--max-len", str(MAX_LEN_7B),
                "--reuse", "512", "--warm"]
-    elif engine == "30b":  # whole 512-row chunks are reused: exact by construction (no MoE row class yet, G355 c)
-        cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), *common, "--cbin", str(CBIN_30B), "--max-len",
-               str(MAX_LEN_30B), "--reuse", "512", "--warm", *os.environ.get("E2E1_SERVER_ARGS", "").split()]
-        # G359 / G360: the default placement is the session-adaptive expert cache, sized by the server under the cap
-        env.update(VRAM_KILL_MB="3600")
-        if MAX_LEN_30B > 8192:
-            env["CARTHAGE_ROPE_TABLE"] = str(ROPE_30B)
+    elif engine == "30b":
+        cmd, env_30b = serve_30b(keyfile, port, MAX_LEN_30B)
+        cmd = ["setpriv", "--pdeathsig", "TERM", *cmd, *os.environ.get("E2E1_SERVER_ARGS", "").split()]
+        env.update(env_30b)
         if os.environ.get("E2E1_KV_ELASTIC"):  # N5 G380 b: 0 = the fixed KV layout (the A/B's baseline row)
             env["CARTHAGE_KV_ELASTIC"] = os.environ["E2E1_KV_ELASTIC"]
         if os.environ.get("E2E1_LOOKUP_TRACE"):  # N5 G387: each lookup request's ids and timed steps, in the work dir
@@ -683,6 +692,16 @@ ZSHENV = ("TRAPDEBUG() { [[ ${functions[grep]} == *--ignore-files* && ${function
           "functions[grep]=${functions[grep]//--ignore-files/--sort --ignore-files} }\n")
 
 
+def client_env(port: int, key: str, window: int) -> dict[str, str]:
+    """What points Claude Code at a loopback server: the one definition, shared with tools/claude_code.py (N5 G402)."""
+    return {
+        "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{port}", "ANTHROPIC_API_KEY": key,
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1",
+        "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(window),
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(MAX_TOKENS_CAP), "ANTHROPIC_SMALL_FAST_MODEL": ALIAS,
+    }
+
+
 def claude_env(home: Path, proxy_port: int, window: int = MAX_LEN_7B) -> dict[str, str]:
     """A minimal environment: nothing inherited but the locale; the endpoint is the loopback proxy only."""
     (home / ".claude").mkdir(parents=True, exist_ok=True)
@@ -691,10 +710,7 @@ def claude_env(home: Path, proxy_port: int, window: int = MAX_LEN_7B) -> dict[st
     return {
         "PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / ".claude"),
         "TMPDIR": str(home / "tmp"), "LANG": os.environ.get("LANG", "C.UTF-8"), "TERM": "dumb",
-        "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{proxy_port}", "ANTHROPIC_API_KEY": KEY,
-        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1",
-        "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(window),
-        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(MAX_TOKENS_CAP), "ANTHROPIC_SMALL_FAST_MODEL": ALIAS,
+        **client_env(proxy_port, KEY, window),
     }
 
 
@@ -722,6 +738,9 @@ VARIANTS = {"run": ["Bash(python3:*)", "Bash(python:*)"], "terse": TERSE, "short
             "open": OPEN, "edits": EDITS, "check": CHECK, "free": None, "verify": VERIFY, "hint": HINT}
 
 
+CLIENT_FLAGS = ["--bare", "--tools", "Bash,Read,Edit"]  # the measured client (shared with tools/claude_code.py)
+
+
 def parse_variant(text: str) -> tuple[str, ...]:
     names = tuple(sorted({x for x in text.split(",") if x}))
     if set(names) - set(VARIANTS):
@@ -734,7 +753,7 @@ def claude_cmd(claude: str, prompt: str, strace_log: Path, variant: tuple[str, .
                *(VARIANTS["run"] if "run" in variant else [])]
     text = " ".join(v for v in (VARIANTS[n] for n in variant) if isinstance(v, str))
     return ["strace", "-f", "-qq", "-e", "trace=connect", "-e", "signal=none", "-o", str(strace_log), claude, "-p",
-            prompt, "--bare", "--tools", "Bash,Read,Edit", "--output-format", "json",
+            prompt, *CLIENT_FLAGS, "--output-format", "json",
             *(["--permission-mode", "bypassPermissions"] if {"open", "free"} & set(variant) else allowed),
             "--system-prompt-snapshot", "on", "--no-session-persistence",
             *(["--append-system-prompt", text] if text else [])]
