@@ -638,6 +638,8 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
                str(MAX_LEN_30B), "--reuse", "512", "--warm", *os.environ.get("E2E1_SERVER_ARGS", "").split()]
         # G359 / G360: the default placement is the session-adaptive expert cache, sized by the server under the cap
         env.update(VRAM_KILL_MB="3600")
+        if os.environ.get("E2E1_KV_ELASTIC"):  # N5 G380 b: 0 = the fixed KV layout (the A/B's baseline row)
+            env["CARTHAGE_KV_ELASTIC"] = os.environ["E2E1_KV_ELASTIC"]
         if os.environ.get("E2E1_LOOKUP_TRACE"):  # N5 G387: each lookup request's ids and timed steps, in the work dir
             env["CARTHAGE_LOOKUP_TRACE"] = str(work / "lookup_trace.jsonl")
     elif engine == "llama30b":  # greedy (temperature 0 unless a request sets one); no carthage_* metrics: those fields stay empty
