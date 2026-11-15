@@ -418,6 +418,7 @@ struct Metrics {
     long admitted = 0;
     long warm_run = -1, warm_skipped = 0;  // idle warms (-1: no warm, not reported); skipped: N5 G365
     std::map<std::string, long> rejected;  // /v1/messages tool calls sent back as text, by reason (anthropic_map.h)
+    std::map<std::string, long> ignored;  // N5 G411: /v1/messages body keys accepted with no effect, by path (bounded)
     long long lookup[240] = {};  // N5 G374: lookup verify passes, [(drafted - 1) * 16 + accepted], as of the last run
     void request(const std::string& path, int status) {
         static const std::set<std::string> routes = {"/v1/chat/completions", "/v1/completions", "/v1/messages",
@@ -456,6 +457,9 @@ struct Metrics {
         o << "# HELP carthage_tool_call_rejected_total /v1/messages tool calls rejected and sent back as text\n"
           << "# TYPE carthage_tool_call_rejected_total counter\n";
         for (const auto& [k, v] : rejected) o << "carthage_tool_call_rejected_total{reason=\"" << k << "\"} " << v << ".0\n";
+        o << "# HELP carthage_request_field_ignored_total /v1/messages body keys this server does not know, accepted "
+             "with no effect (N5 G411)\n# TYPE carthage_request_field_ignored_total counter\n";
+        for (const auto& [k, v] : ignored) o << "carthage_request_field_ignored_total{field=\"" << k << "\"} " << v << ".0\n";
         o << "# HELP carthage_lookup_passes_total lookup verify passes by drafted and accepted tokens\n"
           << "# TYPE carthage_lookup_passes_total counter\n";
         for (int i = 0; i < 240; ++i)
@@ -1526,7 +1530,9 @@ Request messages_request(const am::Mapped& m) {
     r.clamp_max_tokens = true;
     r.temperature = std::isnan(m.temperature) ? 0 : m.temperature;
     r.top_p = std::isnan(m.top_p) ? 1 : m.top_p;
-    r.top_k = 0;
+    // 0: off (N5 G411: the Anthropic field, accepted); any value at or above the vocabulary keeps every token, so the
+    // bound (above any vocabulary) changes nothing (Codex: not a silent change)
+    r.top_k = (int)std::min<long long>(m.top_k, 1 << 20);
     r.min_p = 0;
     r.repetition_penalty = 1;
     r.presence_penalty = 0;
@@ -1662,6 +1668,16 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
         throw Err{e.status, e.what(), e.type, "", "", {}};
     } catch (const std::invalid_argument& e) {  // TemplateError: a value the template context cannot hold
         throw bad(e.what());
+    }
+    if (!m.ignored.empty()) {  // a label is the key's path in [A-Za-z0-9_.], at most 64 characters, 64 distinct, else "other"
+        std::lock_guard<std::mutex> g(srv.metrics.mu);
+        for (const std::string& k : m.ignored) {
+            std::string l;
+            for (char ch : k.substr(0, 64))  // ASCII only, whatever the locale (Codex)
+                l += (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '.' ? ch : '_';
+            auto& map = srv.metrics.ignored;
+            ++map[map.count(l) || map.size() < 64 ? l : "other"];
+        }
     }
     if (!count) {
         generation(srv, fd, messages_request(m), &m);

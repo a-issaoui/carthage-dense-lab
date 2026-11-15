@@ -282,8 +282,8 @@ ACCEPTED = {  # name -> body: each must render exactly as the reference mapping 
         {"type": "text", "text": "Listing."}]}, {"role": "user", "content": "next"}]),  # the lowest non-greedy temperature (the OpenAI routes' rule)
 }
 REFUSED = {  # name -> (body, HTTP status, the field the message names)
-    "unknown_top_level": (_bare(frobnicate=1), 400, "frobnicate"),
-    "unknown_message_key": (_bare(messages=[{"role": "user", "content": "x", "frob": 1}]), 400, "frob"),
+    "mcp_servers": (_bare(mcp_servers=[{"type": "url", "url": "http://x", "name": "x"}]), 400, "mcp_servers"),
+    "top_k_negative": (_bare(top_k=-1), 400, "top_k"),
     "unknown_block_type": (_bare(messages=_user({"type": "server_tool_use", "id": "x"})), 400, "server_tool_use"),
     # N5 G406: an image or document is served as a placeholder text; one without its source is still refused
     "image_without_source": (_bare(messages=_user({"type": "image"})), 400, "source"),
@@ -1066,11 +1066,31 @@ def test_t4_stop_sequences_are_bounded(serve, stops):
     assert post(url, dict(body("bare"), stop_sequences=["s"] * 8, stream=False)).status_code == 200
 
 
-@pytest.mark.parametrize("field", ["frobnicate", "top_k_extra"])
-def test_t4_unknown_field_is_refused_naming_it(serve, field):
+@pytest.mark.parametrize("where", ["top", "message", "tool"])
+def test_g411_unknown_keys_are_ignored_and_counted(serve, where):
+    """N5 G411: body keys are an open list (the gateway protocol; two client releases broke strict gateways): an unknown
+    key is served with no effect and counted by its path in /metrics; the prompt is the same without it."""
     url = serve(HELLO)
-    r = post(url, dict(body("bare"), **{field: 1}))
-    assert r.status_code == 400 and error_of(r)["type"] == "invalid_request_error" and field in error_of(r)["message"]
+    b = dict(body("bare"), stream=False)
+    if where == "top":
+        b["frobnicate"] = 1
+    elif where == "message":
+        b["messages"] = [dict(b["messages"][0], frob=1), *b["messages"][1:]]
+    else:
+        b["tools"] = [dict(b["tools"][0], strict=True, eager_input_streaming=True), *b["tools"][1:]]
+    r = post(url, b)
+    assert r.status_code == 200, r.text
+    assert prompt_of(r.json()["usage"]) == TOKENS[("bare", 1)]
+    import httpx
+    text = httpx.get(url + "/metrics", headers={"Authorization": f"Bearer {KEY}"}, timeout=10).text
+    field = {"top": "frobnicate", "message": "messages.0.frob", "tool": "tools.0.strict"}[where]
+    assert f'carthage_request_field_ignored_total{{field="{field}"}}' in text, text[-800:]
+
+
+def test_g411_top_k_is_accepted(serve):
+    url = serve(HELLO)
+    r = post(url, dict(body("bare"), stream=False, top_k=5))
+    assert r.status_code == 200, r.text
 
 
 @pytest.mark.parametrize("name,seq", [("default", 1), ("tool", 1), ("tool", 2)], ids=["default", "tool-1", "tool-2"])
