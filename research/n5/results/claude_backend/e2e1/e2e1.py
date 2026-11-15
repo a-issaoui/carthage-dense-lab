@@ -704,30 +704,43 @@ CLIENT_LATE_TOKENS = 535
 SUMMARY_INSTRUCTION_TOKENS = 1293
 FIRST_REQUEST_TOKENS = 1178  # a --bare session's first request: the larger of the server's count of the fixture
 # (1,074, tests/test_server_messages.py TOKENS["bare"]) and cc_trace's estimate of 2.1.322's (1,178)
-# the largest tool result a summary can keep (the reactive path keeps the newest turns): the client's default Bash
-# output cap, 30,000 characters, at 3.5 characters a token [estimate]; G413 sets the server's own cap
-KEPT_RESULT_TOKENS = 8572
+# N5 G413: one tool result is capped so that after a summary (first request + summary) it still fits under T: the
+# Read cap in tokens (the client counts with the server's count_tokens, exactly) and the Bash cap in characters at
+# the 30B tokenizer's floor of 1.0 character a token (the 1st percentile of 23,871 chunks of this repository's text:
+# numbers and JSON [measured]). A Bash output above its cap still arrives as a preview of up to 2,412 characters
+# (cc_trace b_* runs [measured]), so the cap is never below that: under TOOL_RESULT_FLOOR neither cap nor proactive
+# compaction is set, the window is too small for them and the server's refusal (G407) is the path.
+TOOL_RESULT_FLOOR = 2412
+
+
+def compact_point(window: int) -> int:
+    """T: the largest prompt whose summary request (prompt + instruction + the client's late estimate) still gets
+    its whole reply in the window."""
+    return window - MAX_TOKENS_CAP - SUMMARY_INSTRUCTION_TOKENS - CLIENT_LATE_TOKENS
+
+
+def tool_result_cap(window: int) -> int | None:
+    """The largest tool result (tokens) that still fits under T after a summary: T - first request - summary - 1."""
+    c = compact_point(window) - FIRST_REQUEST_TOKENS - MAX_TOKENS_CAP - 1
+    return c if c >= TOOL_RESULT_FLOOR else None
 
 
 def declared_window(window: int) -> int | None:
-    """The CLAUDE_CODE_MAX_CONTEXT_TOKENS that makes the client compact at T, the largest prompt whose summary request
-    still gets its whole reply in the window: T = window - max_out - instruction - late, D = T + max_out + margin.
-    None when T would not exceed a first request + a summary + one kept tool result: a summary could be over T again
-    (D 8,192 thrashed); then the server's refusal (G407) is the only compaction."""
-    t = window - MAX_TOKENS_CAP - SUMMARY_INSTRUCTION_TOKENS - CLIENT_LATE_TOKENS
-    ok = t > FIRST_REQUEST_TOKENS + MAX_TOKENS_CAP + KEPT_RESULT_TOKENS
-    return t + MAX_TOKENS_CAP + CLIENT_COMPACT_MARGIN if ok else None
+    """The CLAUDE_CODE_MAX_CONTEXT_TOKENS that makes the client compact at T: D = T + max_out + margin. None when no
+    capped tool result fits after a summary (a summary could be over T again: D 8,192 thrashed)."""
+    return compact_point(window) + MAX_TOKENS_CAP + CLIENT_COMPACT_MARGIN if tool_result_cap(window) else None
 
 
 def client_env(port: int, key: str, window: int) -> dict[str, str]:
     """What points Claude Code at a loopback server: the one definition, shared with tools/claude_code.py (N5 G402).
     The key is a bearer token: as ANTHROPIC_API_KEY the client asks on first use whether to take it (No preselected) and
     otherwise uses a stored subscription login (N5 G442)."""
-    d = declared_window(window)
+    d, cap = declared_window(window), tool_result_cap(window)
+    caps = {"CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS": str(cap), "BASH_MAX_OUTPUT_LENGTH": str(cap)} if cap else {}
     return {
         "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{port}", "ANTHROPIC_AUTH_TOKEN": key,
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1",
-        "DISABLE_AUTOUPDATER": "1", **({"CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(d)} if d else {}),
+        "DISABLE_AUTOUPDATER": "1", **({"CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(d)} if d else {}), **caps,
         "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(MAX_TOKENS_CAP), "ANTHROPIC_MODEL": ALIAS, "ANTHROPIC_SMALL_FAST_MODEL": ALIAS,
     }
 

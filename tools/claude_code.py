@@ -96,7 +96,8 @@ def inherited() -> dict[str, str]:
     """The caller's environment without what would redirect the client or change the engine's numerics."""
     # the window settings too: client_env omits CLAUDE_CODE_MAX_CONTEXT_TOKENS under its bound, and an inherited value
     # would put it back (Codex, N5 G408)
-    drop = ("CLAUDE_CODE_MAX_CONTEXT_TOKENS", "CLAUDE_CODE_AUTO_COMPACT_WINDOW", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE")
+    drop = ("CLAUDE_CODE_MAX_CONTEXT_TOKENS", "CLAUDE_CODE_AUTO_COMPACT_WINDOW", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
+            "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS", "BASH_MAX_OUTPUT_LENGTH")
     return {k: v for k, v in os.environ.items() if not k.startswith(("CARTHAGE_", "ANTHROPIC_")) and k not in drop}
 
 

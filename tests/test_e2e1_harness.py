@@ -488,7 +488,7 @@ def test_g408_the_alias_lets_the_client_read_the_window():
     assert int(env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"]) == e2e1.MAX_TOKENS_CAP
 
 
-@pytest.mark.parametrize("window", [20480, 24576, 32768])
+@pytest.mark.parametrize("window", [13611, 16384, 24576, 32768])
 def test_g408_declared_window(window):
     """The client compacts when usage reaches D - max_out - 13,000 (cc_trace f1-f5): that point T leaves the summary
     request (T + the instruction) its whole reply in the window."""
@@ -496,15 +496,16 @@ def test_g408_declared_window(window):
     assert d is not None
     t = d - out - e2e1.CLIENT_COMPACT_MARGIN
     assert t + e2e1.SUMMARY_INSTRUCTION_TOKENS + e2e1.CLIENT_LATE_TOKENS + out == window
-    # after a summary (and one kept tool result) the next request is under T again (no thrash)
-    assert t > e2e1.FIRST_REQUEST_TOKENS + out + e2e1.KEPT_RESULT_TOKENS
+    # after a summary and one capped tool result the next request is under T again (no thrash)
+    cap = e2e1.tool_result_cap(window)
+    assert cap and t > e2e1.FIRST_REQUEST_TOKENS + out + cap
 
 
 def test_g408_declared_window_golden_and_bound():
     assert e2e1.declared_window(24576) == 24576 - 1293 - 535 + 13000
     # under the bound a summary would leave the next request over T again (cc_trace D 8,192: 'Autocompact is
     # thrashing'): no proactive compaction, the server's refusal (G407) is the path
-    for window in (4096, 8192, 10240, 16384):
+    for window in (4096, 8192, 10240, 13610):
         assert e2e1.declared_window(window) is None
 
 
@@ -517,3 +518,12 @@ def test_g408_summary_instruction_count():
     text = (ROOT / "research/n5/results/claude_backend/cc_trace/summary_instruction.txt").read_text()
     n = len(tok.Tokenizer.from_file(str(path)).encode(text, add_special_tokens=False).ids)
     assert n == e2e1.SUMMARY_INSTRUCTION_TOKENS
+
+
+def test_g413_tool_results_are_capped_to_fit_after_a_summary():
+    env = e2e1.client_env(1, "k", 24576)
+    cap = e2e1.tool_result_cap(24576)
+    assert cap == 24576 - 4096 - 1293 - 535 - 1178 - 4096 - 1 == 13377
+    assert env["CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS"] == env["BASH_MAX_OUTPUT_LENGTH"] == str(cap)
+    small = e2e1.client_env(1, "k", 8192)
+    assert "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS" not in small and "BASH_MAX_OUTPUT_LENGTH" not in small
