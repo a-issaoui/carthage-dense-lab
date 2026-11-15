@@ -159,7 +159,7 @@ NE1_ENV = {"CARTHAGE_NE1": "1", "CARTHAGE_EXPERT_GPU_MB": "0.2", "CARTHAGE_NE1_A
 
 
 @pytest.mark.parametrize("site,ne1", [("hg1_init:1", False), ("hg1_before_wait:3", False), ("hg1_after_wait:3", False),
-                                      ("hg1_before_wait:3", True), ("hg1_after_wait:3", True)])
+                                      ("hg1_before_wait:3", True), ("hg1_after_wait:3", True), ("hg1_cpu:3", False)])
 def test_g420_g421_a_throw_in_the_hg1_block_leaves_a_working_engine(cbin_long, site, ne1):
     """N5 G420 / G421: a fault at each HG1 site fails that request only; the next requests run (no hang: the wait
     kernel is released; no stale NE1 rows: the pending flag is cleared) and give the tokens of an engine that never

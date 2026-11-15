@@ -128,6 +128,7 @@ deployment setting of the C ABI, CLI or wrapper
 | `CARTHAGE_OMP_REEXEC` | `` | CLI internal: re-exec guard after applying OpenMP settings | `native/hwtune.h` |
 | `CARTHAGE_PREFIX_REUSE` | `off` | carthage-bpts session: AG1-PC prompt reuse (off | prompt | full; full is not exact) | `native/bpts_main.cpp` |
 | `CARTHAGE_ROPE_TABLE` | `` | an extended RoPE table (tools/rope_extend.py) for max_len beyond the stored table, dense (N1) and 7B (X5 L4); a ':'-separated list gives a target and its draft model one file each (N5 B4) | `native/engine_bpts.cu`, `native/engine_load.cu` |
+| `CARTHAGE_TEMPLATE_DATE` | `` | YYYY-MM-DD: a chat template's strftime_now writes this date instead of the local one (N5 G419: timed rows reproducible across midnight) | `native/chat_template.h`, `native/server_main.cpp` |
 
 ## debug
 
@@ -164,7 +165,7 @@ test-only hook
 | `CARTHAGE_TEST_AUTO_GPU` | `` | N5 G208 / FIXES G285 test hook: major.minor.sms replaces the GPU identity CARTHAGE_BPTS_ATTN=auto looks up in kAutoFamily (nothing else); a malformed value is refused | `native/engine_bpts.cu` |
 | `CARTHAGE_TEST_DMALLOC_FAIL` | `0` | N5 G208 I.7 fault injection: the n-th device allocation of the 7B engine's construction throws (0 = off) | `native/engine_bpts.cu` |
 | `CARTHAGE_TEST_EXPERT_FIT_MIB` | `` | carthage-native session with CARTHAGE_EXPERT_GPU_MB=auto: fit the expert cache as the server does, with this many MiB of room above the device memory in use | `native/carthage_native.cpp` |
-| `CARTHAGE_TEST_HG1_THROW` | `` | inject an HG1 CPU-expert failure | `native/engine_moe.cu` |
+| `CARTHAGE_TEST_FAULT` | `` | SITE:N: the engine throws once at the Nth time it reaches SITE (hg1_init, hg1_before_wait, hg1_after_wait, hg1_cpu; N5 G420 / G421) | `native/engine_moe.cu` |
 | `CARTHAGE_TEST_ISA_MISSING` | `` | force the CPU-ISA refusal path | `native/cpu_check.h` |
 | `CARTHAGE_TEST_LOAD_DELAY_MS` | `` | carthage-server: sleep this many ms before the engine load (TEST ONLY: the model-file swap test) | `native/server_main.cpp` |
 | `CARTHAGE_TEST_NAN_LOGITS` | `` | N5 G208 / FIXES G236, G243: r[:i] puts a NaN at vocabulary index i (default 0) of the r-th logits row the 7B engine produces (prefill and verification rows from 0), on the device before any argmax; the quality modes must fail | `native/engine_bpts.cu` |
