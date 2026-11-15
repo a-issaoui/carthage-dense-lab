@@ -13,7 +13,7 @@ python3 tools/claude_code.py env              # print the client's environment a
 
 The launcher's own options (`--port`, `--window`, `--dry-run`) come before the mode.
 
-`serve` takes about 45 s to load [measured, queue n32x run 2] and refuses to start while another process is on the
+`serve` takes 47 s to load, 80 s when the model file is not in the page cache [measured, queue n32z run 2] and refuses to start while another process is on the
 GPU (N5 G401). The key is random, made once, in `~/.local/state/carthage/claude_code/key` (mode 0600). The server
 listens on 127.0.0.1 only.
 
@@ -30,20 +30,21 @@ holds the launcher to them.
 | Window | 24,576 tokens (`--window N` for another) | The elastic KV slab with the RoPE sidecar (N5 G378 e): answers equal in both KV layouts to 22,327 tokens, VRAM unchanged [measured, queue n32y]. 32,768 does not fit (N5 G400). A window of 8,192 or less needs no sidecar. |
 | Output cap | 4,096 tokens per answer | The harness's cap. |
 | Tool shell | zsh, with a trap that orders the tool's `grep` | The Bash tool's `grep` prints files in a varying order under zsh and bash (6 orders in 46 runs under bash [measured]); the model reads that output, so a session was not reproducible (N5 G384). The trap is zsh only: `BASH_ENV` does not reach the tool's shell [measured]. Without zsh the launcher refuses to start. |
-| VRAM cap | 3,600 MiB (`VRAM_KILL_MB`) | Peak 3,586 MiB [measured, queue n32x run 2]. |
+| VRAM cap | 3,600 MiB (`VRAM_KILL_MB`) | Peak 3,584 MiB [measured, queue n32z run 2]. |
 
 Decoding is exact greedy: the same host, model and configuration give the same tokens.
 
 ## What is measured
 
-E2E-2 (12 small repository tasks, hidden tests, the agent boxed), profile `run,short,terse`, an 8,192 window, queue
-n32x run 2 (`research/n5/results/n32/qx2/e2e2_30b_e.json`) [measured]: 9 of 12 tasks pass (95% interval 47% to 91%),
-61.4 successful tasks per hour, 57 turns, 109,190 prompt and 9,303 output tokens in 528 s, peak VRAM 3,586 MiB.
+E2E-2 (12 small repository tasks, hidden tests, the agent boxed), profile `run,short,terse`, the 24,576 window, queue
+n32z run 2 (`research/n5/results/n32/qz`) [measured]: 9 of 12 tasks pass (95% interval 47% to 91%), 61.4 successful
+tasks per hour, 57 turns, 109,190 prompt and 9,303 output tokens in 528 s, peak VRAM 3,584 MiB. The row was run twice:
+both runs are equal turn for turn on all 12 tasks, and equal to the 8,192-window row of queue n32x run 2. The long
+window costs nothing measurable there: request wall -0.03% and -0.15%, inside the 0.12% difference between the two
+runs.
 
 Not the same as the launcher, and stated so:
 - The rows run the agent in a box with the repository bound at a short path (`short`) and python3 allowed without a
   prompt (`run`). The launcher runs claude in your directory with your permissions; nothing is boxed.
-- The 24,576-window row is queue n32z (pending at the time of writing); its prediction is decode +0.2% and wall within
-  1.5% of the 8,192 row [calc, N5 G378 e].
 - A long conversation costs prefill: 11,996 new prompt tokens took 62 s [measured, queue n32y]. Reused prefixes are
   not paid again (`--reuse 512`).
