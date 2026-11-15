@@ -1,0 +1,15 @@
+cpu ms per pass = 4.18 x blocks per layer + 2.86 x expert-rows per layer
+distinct_k1_c3000    cpu   54.99 fit   56.3 (+2%)  wait   5.90  rest 4.4
+distinct_k2_c3000    cpu   95.08 fit   93.4 (-2%)  wait  10.12  rest 4.0
+distinct_k4_c3000    cpu  162.41 fit  162.6 (+0%)  wait  17.32  rest 4.7
+distinct_k8_c3000    cpu  278.86 fit  281.0 (+1%)  wait  33.59  rest 5.3
+distinct_k12_c3000   cpu  385.01 fit  398.1 (+3%)  wait  52.17  rest 5.4
+distinct_k16_c3000   cpu  517.84 fit  508.6 (-2%)  wait  65.80  rest 6.8
+distinct_k16_c500    cpu  516.14 fit  506.9 (-2%)  wait  24.74  rest 6.8
+same_k16_c3000       cpu  441.64 fit  448.0 (+1%)  wait  66.05  rest 6.4
+same_k4_c3000        cpu  141.46 fit  146.8 (+4%)  wait  17.00  rest 4.7
+G356 c [calc] 16 rows distinct  cpu  270  pass  342 ms (wait as measured) /  282 ms (wait overlapped to 6 ms)
+G356 c [calc] 16 rows same      cpu  237  pass  310 ms (wait as measured) /  250 ms (wait overlapped to 6 ms)
+G356 c [calc] 8 rows            cpu  149  pass  188 ms (wait as measured) /  160 ms (wait overlapped to 6 ms)
+G356 c [calc] 4 rows            cpu   86  pass  108 ms (wait as measured) /   97 ms (wait overlapped to 6 ms)
+G356 c [calc] 2 rows            cpu   50  pass   64 ms (wait as measured) /   60 ms (wait overlapped to 6 ms)

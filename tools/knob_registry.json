@@ -136,8 +136,8 @@
     },
     "CARTHAGE_EXPERT_GPU_MB": {
       "class": "moe",
-      "default": "0",
-      "doc": "VRAM budget for whole GPU expert layers"
+      "default": "auto (C API, server); 0 (carthage-native)",
+      "doc": "VRAM budget (MiB) for whole GPU expert layers, or for the NE1 cache with CARTHAGE_NE1=1; auto (G360): NE1 with a cache sized at load to what the server's VRAM cap leaves (cdense_expert_fit)"
     },
     "CARTHAGE_EMBED_HOST": {
       "class": "moe",
@@ -156,7 +156,7 @@
     },
     "CARTHAGE_NE1": {
       "class": "moe",
-      "default": "0",
+      "default": "1 with CARTHAGE_EXPERT_GPU_MB=auto on glibc 2.39, else 0",
       "doc": "per-expert GPU cache instead of whole GPU layers"
     },
     "CARTHAGE_NE1_PLACEMENT": {
@@ -164,10 +164,65 @@
       "default": "",
       "doc": "NE1 placement file"
     },
+    "CARTHAGE_KV_ELASTIC": {
+      "class": "moe",
+      "default": "1",
+      "doc": "the fitted adaptive NE1 cache and the fp16 KV share one slab: the KV's stride follows the context in steps and the cache holds what the KV does not cover (G380 b); 0 keeps one buffer of max_len per cache"
+    },
+    "CARTHAGE_KV_STEP": {
+      "class": "moe",
+      "default": "1024",
+      "doc": "elastic KV: positions per step of the stride (below max_len, else the fixed layout)"
+    },
+    "CARTHAGE_TEST_EXPERT_FIT_MIB": {
+      "class": "test",
+      "default": "",
+      "doc": "carthage-native session with CARTHAGE_EXPERT_GPU_MB=auto: fit the expert cache as the server does, with this many MiB of room above the device memory in use"
+    },
+    "CARTHAGE_LOOKUP_TRACE": {
+      "class": "debug",
+      "default": "",
+      "doc": "C API: append one JSON line per lookup request to this path: its prompt and emitted ids and every pass (rows, accepted, match length, ms) (G387)"
+    },
+    "CARTHAGE_ROWS": {
+      "class": "moe",
+      "default": "1",
+      "doc": "CPU experts of a 2..47-row pass: 1 runs each expert's rows in one parallel region, 0 keeps the per-expert loop"
+    },
+    "CARTHAGE_ROWS_HG1": {
+      "class": "moe",
+      "default": "1",
+      "doc": "2..16-row passes take the HG1 path with their resident experts' rows on the GPU (G356 c); 0: one-row passes only"
+    },
+    "CARTHAGE_VPROF_WARM": {
+      "class": "debug",
+      "default": "",
+      "doc": "carthage-native vprof: this many one-row greedy steps first (rolled back), so an adaptive expert cache holds the prompt's experts"
+    },
+    "CARTHAGE_NE1_ADAPT": {
+      "class": "moe",
+      "default": "1",
+      "doc": "NE1 cache follows the session's routing (G359); 0 keeps the load-time placement"
+    },
+    "CARTHAGE_NE1_MARGIN": {
+      "class": "moe",
+      "default": "3",
+      "doc": "adaptive NE1: count lead a routed expert needs over the least used block to replace it"
+    },
+    "CARTHAGE_NE1_HALF_LIFE": {
+      "class": "moe",
+      "default": "128",
+      "doc": "adaptive NE1: decoded tokens between halvings of the pick counts"
+    },
     "CARTHAGE_MOE_BATCH_MIN": {
       "class": "moe",
       "default": "48",
       "doc": "rows from which the batched MoE prompt path is used"
+    },
+    "CARTHAGE_MOE_SHARE": {
+      "class": "moe",
+      "default": "3",
+      "doc": "batched prefill pieces of a request run on one expert stream (1..64; 1 = every pass streams alone)"
     },
     "CARTHAGE_MOE_RING": {
       "class": "moe",

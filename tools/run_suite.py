@@ -52,6 +52,8 @@ def main():
     head = a[:a.index("--")] if "--" in a else a
     sel = head[head.index("--files") + 1:] if "--files" in head else None
     head = head[:head.index("--files")] if sel is not None else head
+    if len(head) > 1 or any(h.startswith("-") for h in head):  # N5 G404: --help was taken for OUT_DIR
+        raise SystemExit("usage: run_suite.py [OUT_DIR] [--files F ...] [-- extra pytest args]")
     out = Path(head[0]) if head else ROOT / "build/suite"
     every = files()
     if sel is not None:

@@ -18,6 +18,7 @@ NESTED = ("import subprocess, sys, time; subprocess.Popen([sys.executable, %r, '
 def test_the_holder_waits_for_a_nested_holder_that_outlives_it(tmp_path):
     env = {k: v for k, v in os.environ.items() if k != "CARTHAGE_GPU_LOCK_HELD"}
     env["CARTHAGE_LOCKDIR"] = str(tmp_path / "lock")
+    env["CARTHAGE_GPU_SHARED"] = "1"  # N5 G401: these runs use no GPU; another job on it must not refuse them
     t0 = time.monotonic()
     outer = subprocess.Popen([sys.executable, LOCK, "run", "--", sys.executable, "-c", NESTED], env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)

@@ -1,0 +1,5 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P0] research/n5/results/claude_backend/e2e1/e2e1.py:392 — with a host pathname Unix socket such as `/var/tmp/control.sock`, sandboxed code can connect to it despite `--unshare-net` because `--ro-bind / /` exposes pathname AF_UNIX sockets, allowing a host service to be mutated outside the intended relay -> add a regression test proving a sandbox process cannot connect to a host Unix listener outside the relay directory.
+
+2. [SEVERITY: P1] research/n5/results/claude_backend/e2e1/e2e1.py:661 — sandboxed code writing `/tmp/e2e1/escape` creates a real host file under `sock`, and it can unlink `proxy.sock`, violating the stated writable-path boundary and breaking subsequent proxy connections -> change this mount from `--bind` to `--ro-bind` and test that relay connections still work while file creation fails.

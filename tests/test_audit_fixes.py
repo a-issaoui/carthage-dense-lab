@@ -184,7 +184,7 @@ def test_moe_slot_overflow_rejected(tmp_path):
 
 
 @needs_small
-@pytest.mark.parametrize("env,msg", [({"CARTHAGE_EXPERT_GPU_MB": "inf"}, "expert_gpu_mb must be in"),
+@pytest.mark.parametrize("env,msg", [({"CARTHAGE_EXPERT_GPU_MB": "inf"}, "expert_gpu_mb must be"),
                                      ({"CARTHAGE_EMBED_HOST": "yes"}, "expected 0 or 1")])
 def test_bad_launch_values_rejected(env, msg):
     proc = subprocess.run([str(EXE), "decodebench", str(SMALL), "8", "2", "1"], capture_output=True, text=True,

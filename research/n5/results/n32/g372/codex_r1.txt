@@ -1,0 +1,3 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P0] research/n5/results/claude_backend/e2e1/e2e1.py:636 — with `--variant run`, an agent can invoke `python3 -c 'import os; os.system(...)'`, bypassing all Bash command restrictions and accessing or destroying files outside the throwaway HOME/repo because `cwd` and `HOME` are not OS isolation -> remove the `run` permissions until the Claude subprocess is filesystem-sandboxed to the throwaway directories.

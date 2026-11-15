@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from messages_pending import MessagesPending, pending, require_later, require_seam, require_server
+from messages_pending import MessagesPending, require_later, require_seam, require_server
 
 ROOT = Path(__file__).resolve().parents[1]
 FIX = ROOT / "tests/fixtures/claude_code"
@@ -356,7 +356,8 @@ PTOOLS = [{"name": "Read", "description": "read", "input_schema": {
                                                "all": {"type": "boolean"}, "ratio": {"type": "number"},
                                                "offset": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
                                                "mode": {"oneOf": [{"$ref": "#/$defs/mode"}, {"type": "null"}]},
-                                               "step": {"oneOf": [{"type": "number"}, {"type": "integer"}]}},
+                                               "step": {"oneOf": [{"type": "number"}, {"type": "integer"}]},
+                                               "count": {"type": ["integer", "null"]}},
               "required": ["file_path"]}},
           {"name": "Bash", "description": "run", "input_schema": {
               "type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}},
@@ -461,6 +462,163 @@ def test_t3_hermes_parser(name):
     assert "".join(got["text_deltas"]) == texts
 
 
+def xcall(name: str, params: list[tuple[str, str]], raw: str | None = None) -> str:
+    """Qwen3-Coder's XML call, as its chat template writes one (a newline around every value)."""
+    inner = raw if raw is not None else f"<function={name}>\n" + "".join(f"<parameter={k}>\n{v}\n</parameter>\n"
+                                                                        for k, v in params) + "</function>"
+    return f"<tool_call>\n{inner}\n</tool_call>"
+
+
+XREAD = xcall("Read", [("file_path", "a.txt")])
+XBARE = XREAD[len("<tool_call>\n"):]  # the same call without its opening tag
+# MoE step: Qwen3-Coder's XML family. Values convert by the tool's schema type as the model's reference parser does
+# (qwen3coder_tool_parser.py) for well-formed values; a value that does not convert, or any shape the template never
+# writes, is rejected (the raw text goes back), never degraded to a string or repaired.
+XPARSE: dict[str, tuple[str, str, list[tuple[str, dict]], str, list[str]]] = {
+    "one_call": (XREAD, "eos", [("Read", {"file_path": "a.txt"})], "tool_use", []),
+    "typed_values": (xcall("Read", [("file_path", "a"), ("limit", "3"), ("pages", "[1, 2]"), ("opts", '{"x": 1}'),
+                                    ("all", "True"), ("ratio", "0.5")]), "eos",
+                     [("Read", {"file_path": "a", "limit": 3, "pages": [1, 2], "opts": {"x": 1}, "all": True,
+                                "ratio": 0.5})], "tool_use", []),
+    "number_integral_is_int": (xcall("Read", [("file_path", "a"), ("ratio", "2.0")]), "eos",
+                               [("Read", {"file_path": "a", "ratio": 2})], "tool_use", []),
+    "null_value": (xcall("Read", [("file_path", "a"), ("offset", "null")]), "eos",
+                   [("Read", {"file_path": "a", "offset": None})], "tool_use", []),
+    "multiline_string_kept": (xcall("Bash", [("command", "cat <<EOF\nline1\n  line2\nEOF")]), "eos",
+                              [("Bash", {"command": "cat <<EOF\nline1\n  line2\nEOF"})], "tool_use", []),
+    "markup_in_value": (xcall("Bash", [("command", "echo '<b>' && grep '<tool_call>' f")]), "eos",
+                        [("Bash", {"command": "echo '<b>' && grep '<tool_call>' f"})], "tool_use", []),
+    "undeclared_param_is_string": (xcall("Read", [("file_path", "a"), ("extra", "5")]), "eos",
+                                   [("Read", {"file_path": "a", "extra": "5"})], "tool_use", []),
+    "two_calls": (XREAD + "\n" + xcall("Bash", [("command", "ls -la")]), "eos",
+                  [("Read", {"file_path": "a.txt"}), ("Bash", {"command": "ls -la"})], "tool_use", []),
+    "call_after_text": ("Let me look.\n" + XREAD, "eos", [("Read", {"file_path": "a.txt"})], "tool_use", []),
+    "integer_not_integer": (xcall("Read", [("file_path", "a"), ("limit", "ten")]), "eos", [], "end_turn", ["wrong_type"]),
+    "boolean_not_boolean": (xcall("Read", [("file_path", "a"), ("all", "yes")]), "eos", [], "end_turn", ["wrong_type"]),
+    "array_not_json": (xcall("Read", [("file_path", "a"), ("pages", "[1, 2")]), "eos", [], "end_turn", ["wrong_type"]),
+    "missing_required": (xcall("Read", [("limit", "3")]), "eos", [], "end_turn", ["missing_required"]),
+    "unknown_tool": (xcall("Write", [("file_path", "a")]), "eos", [], "end_turn", ["unknown_tool"]),
+    "unclosed_parameter": (xcall("Read", [], "<function=Read>\n<parameter=file_path>\na.txt\n</function>"), "eos", [],
+                           "end_turn", ["malformed_call"]),
+    "no_function_close": (xcall("Read", [], "<function=Read>\n<parameter=file_path>\na.txt\n</parameter>"), "eos", [],
+                          "end_turn", ["malformed_call"]),
+    "text_between_parameters": (xcall("Read", [], "<function=Read>\nhello\n<parameter=file_path>\na\n</parameter>\n</function>"),
+                                "eos", [], "end_turn", ["malformed_call"]),
+    "duplicate_parameter": (xcall("Read", [("file_path", "a"), ("file_path", "b")]), "eos", [], "end_turn",
+                            ["malformed_call"]),
+    "json_body_in_xml_family": (call("Read", {"file_path": "a.txt"}), "eos", [], "end_turn", ["malformed_call"]),
+    "unterminated": ("<tool_call>\n<function=Read>\n<parameter=file_path>\na", "length", [], "max_tokens", ["unterminated"]),
+    "text_after_call": (XREAD + "\nDone.", "eos", [], "end_turn", ["text_after_call"]),
+    # Codex xml r1: decimal numbers only (Python float() rejects hex floats), Python's surrounding-space rule for
+    # int() / float(), a nullable type list
+    "number_hex_rejected": (xcall("Read", [("file_path", "a"), ("ratio", "0x1p2")]), "eos", [], "end_turn", ["wrong_type"]),
+    "integer_with_spaces": (xcall("Read", [("file_path", "a"), ("limit", " 3 ")]), "eos",
+                            [("Read", {"file_path": "a", "limit": 3})], "tool_use", []),
+    "close_tag_in_value": (xcall("Bash", [("command", "printf '</parameter>' && echo '</function>'")]), "eos",
+                           [("Bash", {"command": "printf '</parameter>' && echo '</function>'"})], "tool_use", []),
+    "call_close_tag_in_value": (xcall("Bash", [("command", "printf '</tool_call>'")]), "eos",
+                                [("Bash", {"command": "printf '</tool_call>'"})], "tool_use", []),
+    # a value holding the structural sequence itself is ambiguous: fail closed (the raw text goes back)
+    "structural_sequence_in_value": (xcall("Bash", [("command", "printf '</function></tool_call>'")]), "eos", [],
+                                     "end_turn", ["malformed_call"]),
+    # declined (Codex xml r3 #2): the reference's int('3.0') raises, so it never converts an integral float for an
+    # integer field (it keeps the string); strict here: rejected
+    "integer_as_float_rejected": (xcall("Read", [("file_path", "a"), ("limit", "3.0")]), "eos", [], "end_turn", ["wrong_type"]),
+    "integer_digit_groups": (xcall("Read", [("file_path", "a"), ("limit", "1_000")]), "eos",
+                             [("Read", {"file_path": "a", "limit": 1000})], "tool_use", []),
+    "double_underscore_rejected": (xcall("Read", [("file_path", "a"), ("limit", "1__0")]), "eos", [], "end_turn", ["wrong_type"]),
+    "nullable_type_list": (xcall("Read", [("file_path", "a"), ("count", "4")]), "eos",
+                           [("Read", {"file_path": "a", "count": 4})], "tool_use", []),
+    # N5 G364: the 30B often writes a call without its opening <tool_call> (3 of 5 E2E-1 tasks, queue n32e); the
+    # model's reference parser takes <function= as the call's start (qwen3coder_tool_parser.py: tool_call_prefix and
+    # its back-off). The structural close stays required.
+    "bare_call": (XBARE, "eos", [("Read", {"file_path": "a.txt"})], "tool_use", []),
+    "bare_call_after_text": ("I'll read it.\n\n" + XBARE, "eos", [("Read", {"file_path": "a.txt"})], "tool_use", []),
+    "bare_then_tagged": (XBARE + "\n" + xcall("Bash", [("command", "ls")]), "eos",
+                         [("Read", {"file_path": "a.txt"}), ("Bash", {"command": "ls"})], "tool_use", []),
+    "tagged_then_bare": (XREAD + "\n" + XBARE, "eos",
+                         [("Read", {"file_path": "a.txt"}), ("Read", {"file_path": "a.txt"})], "tool_use", []),
+    "bare_wrong_type": (xcall("Read", [("file_path", "a"), ("limit", "ten")])[len("<tool_call>\n"):], "eos", [],
+                        "end_turn", ["wrong_type"]),
+    "bare_unterminated": ("<function=Read>\n<parameter=file_path>\na", "length", [], "max_tokens", ["unterminated"]),
+    "bare_without_call_close": (XBARE[:-len("\n</tool_call>")], "eos", [], "end_turn", ["unterminated"]),
+    "bare_text_after_call": (XBARE + "\nDone.", "eos", [], "end_turn", ["text_after_call"]),
+    "function_tag_as_text": ("Calls start with <function=NAME> in this format.", "eos", [], "end_turn", ["unterminated"]),
+    # Codex G364 r2 #1: a held partial bare opener at the end goes out as text, recorded like <tool_call>'s
+    **{f"partial_bare_opener_{n}": ("Sure.\n" + "<function="[:n], "eos" if n % 2 else "length", [],
+                                    "end_turn" if n % 2 else "max_tokens", ["unterminated"]) for n in range(2, 10)},
+    "partial_bare_opener_one_char": ("a <", "eos", [], "end_turn", []),
+}
+
+
+@pytest.mark.parametrize("name", list(XPARSE))
+def test_t3_xml_parser(name):
+    """The XML family through the same parser: valid calls become tool_use blocks in the model's parameter order,
+    anything else goes out as the raw text with a reason."""
+    text, finish, calls, stop, rejected = XPARSE[name]
+    got = seam([{"op": "parse", "family": "xml", "tools": PTOOLS, "tool_choice": "auto", "chunks": [text],
+                 "finish": finish}])[0]
+    uses = [b for b in got["blocks"] if b["type"] == "tool_use"]
+    assert [(u["name"], u["input"]) for u in uses] == calls
+    assert [list(u["input"]) for u in uses] == [list(c[1]) for c in calls]
+    assert got["stop_reason"] == stop and got["rejected"] == rejected
+    texts = "".join(b["text"] for b in got["blocks"] if b["type"] == "text")
+    if rejected or not calls:
+        assert texts == text
+    assert "".join(got["text_deltas"]) == texts
+
+
+@pytest.mark.parametrize("family", ["hermes", "xml"])
+def test_t3_a_bare_opener_ending_an_answer_is_not_shown(family):
+    """N5 G368: Qwen3-Coder ends some final answers with <tool_call> and stops. The tag (and the whitespace around it)
+    is no text to show: it is dropped and still counted. An answer that is nothing but the tag stays its raw text
+    (a message is never left empty), and a call with any body is still shown whole."""
+    def parse(text, finish="eos"):
+        got = seam([{"op": "parse", "family": family, "tools": PTOOLS, "tool_choice": "auto", "chunks": [text],
+                     "finish": finish}])[0]
+        texts = "".join(b["text"] for b in got["blocks"])
+        assert all(b["type"] == "text" for b in got["blocks"]) and "".join(got["text_deltas"]) == texts
+        return texts, got["stop_reason"], got["rejected"]
+    for text in ("The value is updated.\n<tool_call>", "The value is updated.\n\n<tool_call>\n \n"):
+        assert parse(text) == ("The value is updated.", "end_turn", ["unterminated"])
+    assert parse("Done.\n<tool_call>", "length") == ("Done.", "max_tokens", ["unterminated"])
+    assert parse("<tool_call>\n") == ("<tool_call>\n", "end_turn", ["unterminated"])
+    assert parse("Done.\n<tool_call>\n{") == ("Done.\n<tool_call>\n{", "end_turn", ["unterminated"])
+
+
+def test_t3_xml_family_streams_text_like_hermes():
+    """Chunked arrival: the text before a call streams, the call is buffered whole (the same rule as hermes)."""
+    chunks = ["Reading ", "the file.\n<tool", "_call>\n<function=Read>\n<parameter=file_path>\na.txt\n</parameter>\n",
+              "</function>\n</tool_call>"]
+    got = seam([{"op": "parse", "family": "xml", "tools": PTOOLS, "tool_choice": "auto", "chunks": chunks, "finish": "eos"}])[0]
+    assert [b["type"] for b in got["blocks"]] == ["text", "tool_use"] and got["blocks"][0]["text"] == "Reading the file.\n"  # as hermes: kept as emitted
+    assert got["blocks"][1]["input"] == {"file_path": "a.txt"}
+
+
+def test_t3_xml_two_calls_in_one_message():
+    """N5 G378 c: the harness asks for independent tool calls in one message; both become tool_use blocks, in order."""
+    call = "<tool_call>\n<function=Read>\n<parameter=file_path>\n%s\n</parameter>\n</function>\n</tool_call>"
+    got = seam([{"op": "parse", "family": "xml", "tools": PTOOLS, "tool_choice": "auto",
+                 "chunks": ["Reading both.\n" + call % "a.txt" + "\n" + call % "b.txt"], "finish": "eos"}])[0]
+    assert [b.get("input") for b in got["blocks"]] == [None, {"file_path": "a.txt"}, {"file_path": "b.txt"}]
+    assert got["stop_reason"] == "tool_use" and got["rejected"] == []
+
+
+def test_t3_xml_bare_call_streams_its_text_first():
+    """N5 G364: a call without <tool_call>, its <function= split across chunks: the text before streams, exactly."""
+    chunks = ["Reading.\n\n<func", "tion=Read>\n<parameter=file_path>\na.txt\n</parameter>\n", "</function>\n</tool_call>"]
+    got = seam([{"op": "parse", "family": "xml", "tools": PTOOLS, "tool_choice": "auto", "chunks": chunks, "finish": "eos"}])[0]
+    assert [b["type"] for b in got["blocks"]] == ["text", "tool_use"] and got["blocks"][0]["text"] == "Reading.\n\n"
+    assert "".join(got["text_deltas"]) == "Reading.\n\n" and got["blocks"][1]["input"] == {"file_path": "a.txt"}
+
+
+def test_t3_a_function_tag_is_text_in_the_hermes_family():
+    """<function= opens a call only in the XML family."""
+    got = seam([{"op": "parse", "family": "hermes", "tools": PTOOLS, "tool_choice": "auto", "chunks": [XBARE],
+                 "finish": "eos"}])[0]
+    assert got["blocks"] == [{"type": "text", "text": XBARE}] and got["rejected"] == []
+
+
 def test_t3_an_integral_float_keeps_its_value_as_emitted():
     """The integer check is by value; the tool_use input keeps the number the model wrote (a float stays a float)."""
     got = seam([{"op": "parse", "family": "hermes", "tools": PTOOLS, "tool_choice": "auto", "finish": "eos",
@@ -535,7 +693,6 @@ XML_PARSE = {  # the Qwen3-Coder family (design 3.3): values are strings, typed 
 }
 
 
-@pending
 @pytest.mark.parametrize("name", list(XML_PARSE))
 def test_t3_xml_family(name):
     require_later()
@@ -949,6 +1106,22 @@ def test_t5_without_warm_only_the_prompt_is_reused(serve):
     n1, k = got["cold"]
     assert n1 // 64 * 64 - 64 <= k <= n1 // 64 * 64, got  # the prompt's LCP, aligned down
     assert got["warm"][1] > n1 + 200, got  # the warmed answer rows
+
+
+def warms(url: str) -> dict[str, float]:
+    return {r: metric(url, 'carthage_warm_total{result="%s"}' % r) for r in ("run", "skipped")}
+
+
+def test_t5_a_warm_that_moves_no_reuse_boundary_is_skipped(serve):
+    """N5 G365: the next request reuses whole --reuse blocks of its LCP with the cached ids; a warm whose history ends
+    in the block the prompt already ended in gains nothing and only makes the next request wait (2.1 s per turn on
+    the 30B, queue n32e), so it is skipped and counted. A history that crosses a block boundary is warmed."""
+    for reply, align, want in (("ok", "512", {"run": 0.0, "skipped": 1.0}), ("word " * 300, "64", {"run": 1.0, "skipped": 0.0})):
+        url = serve(reply, 16384, "--reuse", align, "--warm", "--warm-delay-ms", "0")
+        before = warms(url)  # the fixture may hand back a server an earlier test used
+        assert post(url, dict(body("bare"), stream=False)).status_code == 200
+        time.sleep(0.5)  # the warm, or its skip, happens once the engine is idle
+        assert {r: v - before[r] for r, v in warms(url).items()} == want, (reply[:8], align)
 
 
 def test_t5_an_aborted_run_is_not_reused(serve):

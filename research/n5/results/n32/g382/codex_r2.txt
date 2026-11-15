@@ -1,0 +1,5 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] research/n5/results/claude_backend/e2e1/e2e1.py:799 — when `len(plan) * timeout` is the controlling budget, 32 tasks consuming their limits plus any positive model-load/setup overhead cannot all receive their promised per-task limit, so the final task is prematurely skipped or curtailed -> add a fake-clock test with 32 near-timeout tasks and setup overhead asserting that every task starts with a full timeout remaining.
+2. [SEVERITY: P1] research/n5/gpu_queue_n32n.sh:38 — an unresponsive engine can consume 10,200 seconds for each profile, making the declared 80-minute queue run for over 5½ hours -> impose one overall deadline consistent with the queue budget or add a stub-engine test asserting the total cap.
+3. [SEVERITY: P1] research/n5/gpu_queue_n32n.sh:38 — GNU `timeout` sends `TERM` but, without `--kill-after`, an engine that traps or ignores `TERM` can hold the GPU and measuring lock indefinitely -> use `timeout --kill-after=30s 10200 ...` and likewise harden the dry-run timeout.

@@ -1,0 +1,50 @@
+# Claude Code on Carthage
+
+Claude Code runs against the Qwen3-Coder-30B-A3B served by Carthage on the GTX 1650 (4 GB). One tool starts both
+sides from the definitions the end-to-end rows use (N5 G402; what those rows measured, and at which window, is
+stated at the end):
+
+```
+python3 tools/claude_code.py serve            # terminal 1: the server, on loopback, under the measuring lock
+python3 tools/claude_code.py run              # terminal 2: claude, in the directory to work in
+python3 tools/claude_code.py run -p "..."     # one prompt; everything after `run` goes to claude
+python3 tools/claude_code.py env              # print the client's environment and command instead
+```
+
+The launcher's own options (`--port`, `--window`, `--dry-run`) come before the mode.
+
+`serve` takes 47 s to load, 80 s when the model file is not in the page cache [measured, queue n32z run 2] and refuses to start while another process is on the
+GPU (N5 G401). The key is random, made once, in `~/.local/state/carthage/claude_code/key` (mode 0600). The server
+listens on 127.0.0.1 only.
+
+## The profile
+
+The serve command and the client's environment are the harness's own definitions (`serve_30b`, `client_env`,
+`CLIENT_FLAGS` and `TERSE` in `research/n5/results/claude_backend/e2e1/e2e1.py`); `tests/test_claude_code_launcher.py`
+holds the launcher to them.
+
+| Setting | Value | Why |
+|---|---|---|
+| Client | `--bare --tools Bash,Read,Edit` | The first request is 1,212 prompt tokens and 3 tools. Without `--bare` it is 11,375 tokens and 12 tools [measured, fake engine]: about 59 s before the first token at the 30B's 192 tokens/s prefill, against 6 s [calc], and 46% of the window. Only `--bare` is measured. |
+| System prompt | the `terse` sentence, appended | Fewer narrated tokens (N5 G372, G378). |
+| Window | 24,576 tokens (`--window N` for another) | The elastic KV slab with the RoPE sidecar (N5 G378 e): answers equal in both KV layouts to 22,327 tokens, VRAM unchanged [measured, queue n32y]. 32,768 is refused at load: its KV cache alone is 3,072 MiB against 2,831 MiB free, and every 1,024 positions take 40 expert blocks from the cache, so the longest window that loads is not the fastest (N5 G400). A window of 8,192 or less needs no sidecar; a longer one finds `MODEL.rope*.bin` next to the model when `CARTHAGE_ROPE_TABLE` is unset. |
+| Output cap | 4,096 tokens per answer | The harness's cap. |
+| Tool shell | zsh, with a trap that orders the tool's `grep` | The Bash tool's `grep` prints files in a varying order under zsh and bash (6 orders in 46 runs under bash [measured]); the model reads that output, so a session was not reproducible (N5 G384). The trap is zsh only: `BASH_ENV` does not reach the tool's shell [measured]. Without zsh the launcher refuses to start. |
+| VRAM cap | 3,600 MiB (`VRAM_KILL_MB`) | Peak 3,584 MiB [measured, queue n32z run 2]. |
+
+Decoding is exact greedy: the same host, model and configuration give the same tokens.
+
+## What is measured
+
+E2E-2 (12 small repository tasks, hidden tests, the agent boxed), profile `run,short,terse`, the 24,576 window, queue
+n32z run 2 (`research/n5/results/n32/qz`) [measured]: 9 of 12 tasks pass (95% interval 47% to 91%), 61.4 successful
+tasks per hour, 57 turns, 109,190 prompt and 9,303 output tokens in 528 s, peak VRAM 3,584 MiB. The row was run twice:
+both runs are equal turn for turn on all 12 tasks, and equal to the 8,192-window row of queue n32x run 2. The long
+window costs nothing measurable there: request wall -0.03% and -0.15%, inside the 0.12% difference between the two
+runs.
+
+Not the same as the launcher, and stated so:
+- The rows run the agent in a box with the repository bound at a short path (`short`) and python3 allowed without a
+  prompt (`run`). The launcher runs claude in your directory with your permissions; nothing is boxed.
+- A long conversation costs prefill: 11,996 new prompt tokens took 62 s [measured, queue n32y]. Reused prefixes are
+  not paid again (`--reuse 512`).

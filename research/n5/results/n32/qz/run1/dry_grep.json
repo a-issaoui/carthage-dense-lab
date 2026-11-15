@@ -1,0 +1,4938 @@
+{
+ "format": "carthage-e2e1/1",
+ "engine": "fake",
+ "claude_version": "2.1.322 (Claude Code)",
+ "suite": "e2e2",
+ "suite_sha256": "7fdcc9deb60f53c41020826c460510a524f1d867194f3003ddcae06c6d30e857",
+ "variant": [
+  "run",
+  "short",
+  "terse"
+ ],
+ "sandbox": "bwrap, own network namespace",
+ "score": {
+  "tasks": 1,
+  "passed": 0,
+  "completion_rate": 0.0,
+  "completion_ci95": [
+   0.0,
+   0.793
+  ],
+  "timeouts": 0,
+  "skipped": 0,
+  "wall_s": 15.0,
+  "successful_tasks_per_hour": 0.0,
+  "turns": 75,
+  "output_tokens": 2281,
+  "prompt_tokens": 409464
+ },
+ "peak_vram_mib": null,
+ "task_timeout_s": 300,
+ "model_file": null,
+ "model_bytes": null,
+ "model_sha256": null,
+ "system_prompt_sha256": "8d3e72557f0cf0f55137d878ce110728ebfc9d09f73bcc89958bce463b6aceb9",
+ "pinned_date": "2026-11-14",
+ "server_cmd": [
+  "<repo-root>/build/carthage-server",
+  "--model-dir",
+  "<repo-root>/models/hf/Qwen2.5-1.5B-Instruct",
+  "--api-key-file",
+  "<work>/key",
+  "--port",
+  "55113",
+  "--model-id",
+  "qwen2.5-7b-bpts",
+  "--model-alias",
+  "claude-opus-5-5",
+  "--rate-per-minute",
+  "0",
+  "--max-tokens-cap",
+  "4096",
+  "--fake-engine",
+  "<tool_call>\n{\"name\": \"Bash\", \"arguments\": {\"command\": \"grep -r \\\"calc_total\\\" . --include=\\\"*.py\\\"\"}}\n</tool_call>",
+  "--fake-delay-ms",
+  "5",
+  "--max-len",
+  "10240",
+  "--reuse",
+  "512",
+  "--warm"
+ ],
+ "server_sha256": "0e5bb5fa508c8f46780e8ffb6d01550ba3639457245325c23ef32631452674a1",
+ "server_startup": null,
+ "server_load_s": 0.5,
+ "server_shutdown": null,
+ "server_rejection_lines": [
+  "carthage-server: tool call rejected (unterminated): sent as text"
+ ],
+ "server_stderr_tail": [
+  "carthage-server: reuse {\"reuse\": \"align512\", \"warm\": true, \"warm_delay_ms\": 200}",
+  "carthage-server: serving qwen2.5-7b-bpts on 127.0.0.1:55113 (fake engine)",
+  "carthage-server: tool call rejected (unterminated): sent as text"
+ ],
+ "claude_flags": [
+  "claude",
+  "-p",
+  "<prompt>",
+  "--bare",
+  "--tools",
+  "Bash,Read,Edit",
+  "--output-format",
+  "json",
+  "--permission-mode",
+  "acceptEdits",
+  "--allowedTools",
+  "Read",
+  "Edit",
+  "Bash(ls:*)",
+  "Bash(cat:*)",
+  "Bash(head:*)",
+  "Bash(find:*)",
+  "Bash(grep:*)",
+  "Bash(tree:*)",
+  "Bash(git status:*)",
+  "Bash(git diff:*)",
+  "Bash(git ls-files:*)",
+  "Bash(python3 -m unittest:*)",
+  "Bash(python -m unittest:*)",
+  "Bash(pytest:*)",
+  "Bash(python3 -m pytest:*)",
+  "Bash(python -m pytest:*)",
+  "Bash(python3:*)",
+  "Bash(python:*)",
+  "--system-prompt-snapshot",
+  "on",
+  "--no-session-persistence",
+  "--append-system-prompt",
+  "Do not trace code by hand or narrate your reasoning in prose: act with tools. Keep text between tool calls to one short sentence and the final answer to two sentences."
+ ],
+ "claude_env": {
+  "HOME": "<work>/home",
+  "CLAUDE_CONFIG_DIR": "<work>/home/.claude",
+  "TMPDIR": "<work>/home/tmp",
+  "ANTHROPIC_BASE_URL": "http://127.0.0.1:40963",
+  "ANTHROPIC_API_KEY": "e2e1-dummy-loopback-key",
+  "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+  "DISABLE_TELEMETRY": "1",
+  "DISABLE_ERROR_REPORTING": "1",
+  "DISABLE_AUTOUPDATER": "1",
+  "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "10240",
+  "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+  "ANTHROPIC_SMALL_FAST_MODEL": "claude-opus-5-5"
+ },
+ "proxy_requests": [
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 400
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 400
+  },
+  {
+   "task": "rename",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 400
+  }
+ ],
+ "proxy_failures": [],
+ "tasks": [
+  {
+   "name": "rename",
+   "prompt": "Rename the function calc_total to compute_total everywhere in this project (its definition in pricing.py and every use). Behaviour must not change and the old name must not remain in any .py file.",
+   "success": false,
+   "why": "hidden tests: 3 of 3 ran, 2 not passed",
+   "timeout": false,
+   "wall_s": 15.0,
+   "rc": 1,
+   "claude": {
+    "result": "API Error: 400 the prompt is 10289 tokens; the context limit is 10240",
+    "num_turns": 73,
+    "is_error": true,
+    "subtype": "success",
+    "duration_ms": 14709,
+    "duration_api_ms": 12935,
+    "permission_denials": [],
+    "stop_reason": "stop_sequence",
+    "usage": {
+     "input_tokens": 32120,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 377344,
+     "output_tokens": 2281,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 2,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 1143,
+     "reused_metric_delta": 0,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 1143,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.007,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 192.98,
+     "wall_s": 0.168,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 4,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 1271,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.007,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 192.74,
+     "wall_s": 0.168,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 6,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 1399,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.007,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 192.24,
+     "wall_s": 0.169,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 8,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 1527,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.007,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 195.26,
+     "wall_s": 0.166,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 10,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 1655,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 196.7,
+     "wall_s": 0.165,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 12,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 1783,
+     "reused_metric_delta": 1536,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1536,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 197.14,
+     "wall_s": 0.165,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 14,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 1911,
+     "reused_metric_delta": 1536,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1536,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 195.73,
+     "wall_s": 0.166,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 16,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 2039,
+     "reused_metric_delta": 1536,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1536,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 196.67,
+     "wall_s": 0.165,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 18,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 2167,
+     "reused_metric_delta": 1536,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1536,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 196.95,
+     "wall_s": 0.166,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 20,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 2295,
+     "reused_metric_delta": 2048,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2048,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 195.35,
+     "wall_s": 0.167,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 22,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 2423,
+     "reused_metric_delta": 2048,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2048,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 194.61,
+     "wall_s": 0.167,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 24,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 2551,
+     "reused_metric_delta": 2048,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2048,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.48,
+     "wall_s": 0.17,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 26,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 2679,
+     "reused_metric_delta": 2048,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2048,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 192.85,
+     "wall_s": 0.169,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 28,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 2807,
+     "reused_metric_delta": 2560,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2560,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.4,
+     "wall_s": 0.17,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 30,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 2935,
+     "reused_metric_delta": 2560,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2560,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.009,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.54,
+     "wall_s": 0.17,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 32,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 3063,
+     "reused_metric_delta": 2560,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2560,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.009,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 193.5,
+     "wall_s": 0.169,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 34,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 3191,
+     "reused_metric_delta": 2560,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2560,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.009,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.75,
+     "wall_s": 0.17,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 36,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 3319,
+     "reused_metric_delta": 3072,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 3072,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.009,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 192.75,
+     "wall_s": 0.17,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 38,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 3447,
+     "reused_metric_delta": 3072,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 3072,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.009,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.06,
+     "wall_s": 0.171,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 40,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 3575,
+     "reused_metric_delta": 3072,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 3072,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.009,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 190.97,
+     "wall_s": 0.171,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 42,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 3703,
+     "reused_metric_delta": 3072,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 3072,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.009,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 193.08,
+     "wall_s": 0.17,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 44,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 3831,
+     "reused_metric_delta": 3584,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 3584,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.009,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.72,
+     "wall_s": 0.171,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 46,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 3959,
+     "reused_metric_delta": 3584,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 3584,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.009,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 193.28,
+     "wall_s": 0.17,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 48,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 4087,
+     "reused_metric_delta": 3584,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 3584,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.01,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.75,
+     "wall_s": 0.171,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 50,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 4215,
+     "reused_metric_delta": 3584,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 3584,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.01,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 190.78,
+     "wall_s": 0.172,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 52,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 4343,
+     "reused_metric_delta": 4096,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 4096,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.01,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 192.66,
+     "wall_s": 0.171,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 54,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 4471,
+     "reused_metric_delta": 4096,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 4096,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.01,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 189.94,
+     "wall_s": 0.173,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 56,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 4599,
+     "reused_metric_delta": 4096,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 4096,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.01,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 193.04,
+     "wall_s": 0.17,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 58,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 4727,
+     "reused_metric_delta": 4096,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 4096,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.01,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 193.13,
+     "wall_s": 0.171,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 60,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 4855,
+     "reused_metric_delta": 4608,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 4608,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.01,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.16,
+     "wall_s": 0.172,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 62,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 4983,
+     "reused_metric_delta": 4608,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 4608,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.01,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 194.36,
+     "wall_s": 0.17,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 64,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 5111,
+     "reused_metric_delta": 4608,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 4608,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.01,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 196.55,
+     "wall_s": 0.168,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 66,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 5239,
+     "reused_metric_delta": 4608,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 4608,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.01,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 196.97,
+     "wall_s": 0.168,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 68,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 5367,
+     "reused_metric_delta": 5120,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 5120,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.011,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 194.51,
+     "wall_s": 0.17,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 70,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 5495,
+     "reused_metric_delta": 5120,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 5120,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.011,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 192.53,
+     "wall_s": 0.172,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 72,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 5623,
+     "reused_metric_delta": 5120,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 5120,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.011,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 194.35,
+     "wall_s": 0.17,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 74,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 5751,
+     "reused_metric_delta": 5120,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 5120,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.011,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 192.71,
+     "wall_s": 0.172,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 76,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 5879,
+     "reused_metric_delta": 5632,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 5632,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.011,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 194.47,
+     "wall_s": 0.17,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 78,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 6007,
+     "reused_metric_delta": 5632,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 5632,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.011,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 193.53,
+     "wall_s": 0.171,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 80,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 6135,
+     "reused_metric_delta": 5632,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 5632,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.011,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.57,
+     "wall_s": 0.173,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 82,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 6263,
+     "reused_metric_delta": 5632,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 5632,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.011,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 195.01,
+     "wall_s": 0.17,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 84,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 6391,
+     "reused_metric_delta": 6144,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 6144,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.012,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 193.87,
+     "wall_s": 0.171,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 86,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 6519,
+     "reused_metric_delta": 6144,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 6144,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.011,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 193.08,
+     "wall_s": 0.172,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 88,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 6647,
+     "reused_metric_delta": 6144,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 6144,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.012,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 190.51,
+     "wall_s": 0.174,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 90,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 6775,
+     "reused_metric_delta": 6144,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 6144,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.012,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 190.51,
+     "wall_s": 0.174,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 92,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 6903,
+     "reused_metric_delta": 6656,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 6656,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.012,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 192.01,
+     "wall_s": 0.173,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 94,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 7031,
+     "reused_metric_delta": 6656,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 6656,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.012,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 190.79,
+     "wall_s": 0.174,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 96,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 7159,
+     "reused_metric_delta": 6656,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 6656,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.012,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 194.08,
+     "wall_s": 0.172,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 98,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 7287,
+     "reused_metric_delta": 6656,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 6656,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.012,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.58,
+     "wall_s": 0.174,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 100,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 7415,
+     "reused_metric_delta": 7168,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 7168,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.012,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 190.63,
+     "wall_s": 0.175,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 102,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 7543,
+     "reused_metric_delta": 7168,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 7168,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.012,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 193.82,
+     "wall_s": 0.172,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 104,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 7671,
+     "reused_metric_delta": 7168,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 7168,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.012,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.41,
+     "wall_s": 0.174,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 106,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 7799,
+     "reused_metric_delta": 7168,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 7168,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.013,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 192.93,
+     "wall_s": 0.173,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 108,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 7927,
+     "reused_metric_delta": 7680,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 7680,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.012,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 193.38,
+     "wall_s": 0.173,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 110,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 8055,
+     "reused_metric_delta": 7680,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 7680,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.013,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 194.18,
+     "wall_s": 0.172,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 112,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 8183,
+     "reused_metric_delta": 7680,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 7680,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.013,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 196.7,
+     "wall_s": 0.171,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 114,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 8311,
+     "reused_metric_delta": 7680,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 7680,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.013,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 197.38,
+     "wall_s": 0.17,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 116,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 8439,
+     "reused_metric_delta": 8192,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 8192,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.013,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 193.92,
+     "wall_s": 0.173,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 118,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 8567,
+     "reused_metric_delta": 8192,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 8192,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.013,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 190.74,
+     "wall_s": 0.176,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 120,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 8695,
+     "reused_metric_delta": 8192,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 8192,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.013,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 192.63,
+     "wall_s": 0.174,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 122,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 8823,
+     "reused_metric_delta": 8192,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 8192,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.013,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 192.95,
+     "wall_s": 0.174,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 124,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 8951,
+     "reused_metric_delta": 8704,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 8704,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.013,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 190.6,
+     "wall_s": 0.176,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 126,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 9079,
+     "reused_metric_delta": 8704,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 8704,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.013,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 193.09,
+     "wall_s": 0.174,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 128,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 9207,
+     "reused_metric_delta": 8704,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 8704,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.014,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 190.55,
+     "wall_s": 0.176,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 130,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 9335,
+     "reused_metric_delta": 8704,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 8704,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.014,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 192.95,
+     "wall_s": 0.174,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 132,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 9463,
+     "reused_metric_delta": 9216,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 9216,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.014,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 193.13,
+     "wall_s": 0.174,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 134,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 9591,
+     "reused_metric_delta": 9216,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 9216,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.014,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 190.67,
+     "wall_s": 0.176,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 136,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 9719,
+     "reused_metric_delta": 9216,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 9216,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.015,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.87,
+     "wall_s": 0.177,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 138,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 9847,
+     "reused_metric_delta": 9216,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 631,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 9216,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.014,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.37,
+     "wall_s": 0.176,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 140,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 9975,
+     "reused_metric_delta": 9728,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 247,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 9728,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.014,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.54,
+     "wall_s": 0.176,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 142,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "grep -r \"calc_total\" . --include=\"*.py\""
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 10103,
+     "reused_metric_delta": 9728,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 375,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 9728,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.014,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 190.99,
+     "wall_s": 0.177,
+     "task": "rename"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 144,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "cart.py:from pricing import calc_total\ncart.py:        return calc_total(self.prices, discount)\ninvoice.py:    \"\"\"One line per price and a final total line (uses pricing.calc_total).\"\"\"\ninvoice.py:    lines.append(f\"total: {pricing.calc_total(prices):.2f}\")\npricing.py:def calc_total(prices, discount...(+6 chars)"
+       }
+      ]
+     },
+     "tool_uses": [],
+     "text": "<tool_call>\n{\"name\": \"Bash\",",
+     "text_sha256": "e9cc86882f0bf054a22c3b4d87b95e583cf4325cb00f2e49ac02d00c529550ab",
+     "errors": [],
+     "prompt_tokens": 10231,
+     "reused_metric_delta": 9728,
+     "rejected": {
+      "unterminated": 1
+     },
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 503,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 9728,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.015,
+     "getter_ok": true,
+     "output_tokens": 9,
+     "stop_reason": "max_tokens",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.19,
+     "wall_s": 0.056,
+     "task": "rename"
+    },
+    {
+     "http_status": 400,
+     "request": {
+      "messages": 146,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 0,
+     "reused_metric_delta": 0,
+     "rejected": {},
+     "ttft_server_s": null,
+     "usage_start": null,
+     "ttft_client_s": null,
+     "getter_ok": null,
+     "output_tokens": null,
+     "stop_reason": null,
+     "decode_tok_s": null,
+     "wall_s": null,
+     "error_body": "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"the prompt is 10289 tokens; the context limit is 10240\"}}",
+     "task": "rename"
+    },
+    {
+     "http_status": 400,
+     "request": {
+      "messages": 146,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 0,
+     "reused_metric_delta": 0,
+     "rejected": {},
+     "ttft_server_s": null,
+     "usage_start": null,
+     "ttft_client_s": null,
+     "getter_ok": null,
+     "output_tokens": null,
+     "stop_reason": null,
+     "decode_tok_s": null,
+     "wall_s": null,
+     "error_body": "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"the prompt is 10289 tokens; the context limit is 10240\"}}",
+     "task": "rename"
+    },
+    {
+     "http_status": 400,
+     "request": {
+      "messages": 146,
+      "max_tokens": 4096,
+      "model": "claude-opus-5-5",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 0,
+     "reused_metric_delta": 0,
+     "rejected": {},
+     "ttft_server_s": null,
+     "usage_start": null,
+     "ttft_client_s": null,
+     "getter_ok": null,
+     "output_tokens": null,
+     "stop_reason": null,
+     "decode_tok_s": null,
+     "wall_s": null,
+     "error_body": "{\"type\": \"error\", \"error\": {\"type\": \"invalid_request_error\", \"message\": \"the prompt is 10289 tokens; the context limit is 10240\"}}",
+     "task": "rename"
+    }
+   ]
+  }
+ ],
+ "summary": [
+  {
+   "task": "rename",
+   "success": false,
+   "why": "hidden tests: 3 of 3 ran, 2 not passed",
+   "timeout": false,
+   "wall_s": 15.0,
+   "turns": 75,
+   "claude_num_turns": 73,
+   "tool_calls": 71,
+   "tool_names": [
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash"
+   ],
+   "rejected": {
+    "unterminated": 1
+   },
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.007,
+    0.007,
+    0.007,
+    0.007,
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.009,
+    0.009,
+    0.009,
+    0.009,
+    0.009,
+    0.009,
+    0.009,
+    0.009,
+    0.009,
+    0.01,
+    0.01,
+    0.01,
+    0.01,
+    0.01,
+    0.01,
+    0.01,
+    0.01,
+    0.01,
+    0.01,
+    0.011,
+    0.011,
+    0.011,
+    0.011,
+    0.011,
+    0.011,
+    0.011,
+    0.011,
+    0.012,
+    0.011,
+    0.012,
+    0.012,
+    0.012,
+    0.012,
+    0.012,
+    0.012,
+    0.012,
+    0.012,
+    0.012,
+    0.013,
+    0.012,
+    0.013,
+    0.013,
+    0.013,
+    0.013,
+    0.013,
+    0.013,
+    0.013,
+    0.013,
+    0.013,
+    0.014,
+    0.014,
+    0.014,
+    0.014,
+    0.015,
+    0.014,
+    0.014,
+    0.014,
+    0.015,
+    null,
+    null,
+    null
+   ],
+   "ttft_server_s": [
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    0.005,
+    null,
+    null,
+    null
+   ],
+   "decode_tok_s": [
+    192.98,
+    192.74,
+    192.24,
+    195.26,
+    196.7,
+    197.14,
+    195.73,
+    196.67,
+    196.95,
+    195.35,
+    194.61,
+    191.48,
+    192.85,
+    191.4,
+    191.54,
+    193.5,
+    191.75,
+    192.75,
+    191.06,
+    190.97,
+    193.08,
+    191.72,
+    193.28,
+    191.75,
+    190.78,
+    192.66,
+    189.94,
+    193.04,
+    193.13,
+    191.16,
+    194.36,
+    196.55,
+    196.97,
+    194.51,
+    192.53,
+    194.35,
+    192.71,
+    194.47,
+    193.53,
+    191.57,
+    195.01,
+    193.87,
+    193.08,
+    190.51,
+    190.51,
+    192.01,
+    190.79,
+    194.08,
+    191.58,
+    190.63,
+    193.82,
+    191.41,
+    192.93,
+    193.38,
+    194.18,
+    196.7,
+    197.38,
+    193.92,
+    190.74,
+    192.63,
+    192.95,
+    190.6,
+    193.09,
+    190.55,
+    192.95,
+    193.13,
+    190.67,
+    191.87,
+    191.37,
+    191.54,
+    190.99,
+    191.19,
+    null,
+    null,
+    null
+   ],
+   "prompt_tokens": [
+    1143,
+    1271,
+    1399,
+    1527,
+    1655,
+    1783,
+    1911,
+    2039,
+    2167,
+    2295,
+    2423,
+    2551,
+    2679,
+    2807,
+    2935,
+    3063,
+    3191,
+    3319,
+    3447,
+    3575,
+    3703,
+    3831,
+    3959,
+    4087,
+    4215,
+    4343,
+    4471,
+    4599,
+    4727,
+    4855,
+    4983,
+    5111,
+    5239,
+    5367,
+    5495,
+    5623,
+    5751,
+    5879,
+    6007,
+    6135,
+    6263,
+    6391,
+    6519,
+    6647,
+    6775,
+    6903,
+    7031,
+    7159,
+    7287,
+    7415,
+    7543,
+    7671,
+    7799,
+    7927,
+    8055,
+    8183,
+    8311,
+    8439,
+    8567,
+    8695,
+    8823,
+    8951,
+    9079,
+    9207,
+    9335,
+    9463,
+    9591,
+    9719,
+    9847,
+    9975,
+    10103,
+    10231,
+    0,
+    0,
+    0
+   ],
+   "cache_read": [
+    0,
+    1024,
+    1024,
+    1024,
+    1024,
+    1536,
+    1536,
+    1536,
+    1536,
+    2048,
+    2048,
+    2048,
+    2048,
+    2560,
+    2560,
+    2560,
+    2560,
+    3072,
+    3072,
+    3072,
+    3072,
+    3584,
+    3584,
+    3584,
+    3584,
+    4096,
+    4096,
+    4096,
+    4096,
+    4608,
+    4608,
+    4608,
+    4608,
+    5120,
+    5120,
+    5120,
+    5120,
+    5632,
+    5632,
+    5632,
+    5632,
+    6144,
+    6144,
+    6144,
+    6144,
+    6656,
+    6656,
+    6656,
+    6656,
+    7168,
+    7168,
+    7168,
+    7168,
+    7680,
+    7680,
+    7680,
+    7680,
+    8192,
+    8192,
+    8192,
+    8192,
+    8704,
+    8704,
+    8704,
+    8704,
+    9216,
+    9216,
+    9216,
+    9216,
+    9728,
+    9728,
+    9728,
+    null,
+    null,
+    null
+   ],
+   "output_tokens": [
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    32,
+    9,
+    null,
+    null,
+    null
+   ],
+   "stop_reasons": [
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "max_tokens",
+    null,
+    null,
+    null
+   ],
+   "getter_ok": true
+  }
+ ]
+}

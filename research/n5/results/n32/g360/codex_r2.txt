@@ -1,0 +1,3 @@
+SCOPE: reviewed the provided spec + diff (+ tests); did NOT see callers, other files, migrations, runtime config, or repo history.
+
+1. [SEVERITY: P1] native/engine_load.cu:872 — with `CARTHAGE_NE1=1`, `CARTHAGE_NE1_ADAPT=0`, a placement file containing one distinct pair, and an explicit budget whose theoretical `nblk` exceeds free VRAM, construction refuses even though `ne1_fit` would allocate only the single listed block, regressing previously valid explicit budgets -> move the free-memory check into `ne1_fit` after `cap` is computed; test that a short static placement with an over-free nominal budget loads its one block.

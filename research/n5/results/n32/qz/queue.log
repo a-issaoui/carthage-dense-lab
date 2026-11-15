@@ -1,0 +1,46 @@
+== start 07:17:30 git b49e1b74 load 1.27 0.60 0.60
+== dry run rc 0 07:17:32
+== grep dry run: 75 turns, 1 distinct tool results ['{"is_error": false, "content": "cart.py:from pricing import calc_total']
+== e2e2 carthage row a rc 0 07:28:45 load 3.04 4.09 2.86
+e2e1: slugify: success True (hidden tests: 1 of 1 ran, 0 not passed), 3 turns, 28.1 s
+e2e1: median: success True (hidden tests: 3 of 3 ran, 0 not passed), 3 turns, 27.0 s
+e2e1: lru: success True (hidden tests: 4 of 4 ran, 0 not passed), 3 turns, 38.4 s
+e2e1: csvreport: success True (hidden tests: 3 of 3 ran, 0 not passed), 5 turns, 46.3 s
+e2e1: roman: success False (hidden tests: 3 of 3 ran, 1 not passed), 3 turns, 54.4 s
+e2e1: paginate: success True (hidden tests: 2 of 2 ran, 0 not passed), 6 turns, 50.8 s
+e2e1: rename: success True (hidden tests: 3 of 3 ran, 0 not passed), 11 turns, 59.0 s
+e2e1: intervals: success False (hidden tests: 2 of 2 ran, 2 not passed), 4 turns, 42.4 s
+e2e1: config: success True (hidden tests: 4 of 4 ran, 0 not passed), 3 turns, 38.1 s
+e2e1: inventory: success True (hidden tests: 3 of 3 ran, 0 not passed), 7 turns, 45.4 s
+e2e1: wordfreq: success True (hidden tests: 1 of 1 ran, 0 not passed), 3 turns, 30.1 s
+e2e1: flatten: success False (hidden tests: 3 of 3 ran, 2 not passed), 6 turns, 67.8 s
+e2e1: wrote research/n5/results/n32/qz/e2e2_30b_a.json
+NE1: 1015 expert blocks (2426.5 MiB) resident over 8 layers
+KV: elastic in steps of 1024 positions, 1015 expert blocks at 1024 positions, 92 at 24576
+carthage-server: startup {"decision": "serving", "stage": "post-load", "reason": null, "plan": null, "preset": null, "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a", "cap_mib": 3600.0, "cap_source": "VRAM_KILL_MB", "slots": 1, "max_len": 24576, "lo_cache_mb": null, "stream_layers": null, "batch_piece": null, "device_before_load_mib": 57.8, "device_after_load_mib": 3581.8, "engine_measured_m
+carthage-server: shutdown {"kv_mode": "elastic", "kv_cap": 3072, "expert_cache_blocks": 935, "kv_growths": 2, "kv_shrinks": 0, "kv_evicted_blocks": 80}
+== e2e2 carthage row b rc 0 07:39:05 load 2.89 4.23 3.63
+e2e1: slugify: success True (hidden tests: 1 of 1 ran, 0 not passed), 3 turns, 27.8 s
+e2e1: median: success True (hidden tests: 3 of 3 ran, 0 not passed), 3 turns, 26.5 s
+e2e1: lru: success True (hidden tests: 4 of 4 ran, 0 not passed), 3 turns, 38.3 s
+e2e1: csvreport: success True (hidden tests: 3 of 3 ran, 0 not passed), 5 turns, 46.5 s
+e2e1: roman: success False (hidden tests: 3 of 3 ran, 1 not passed), 3 turns, 54.4 s
+e2e1: paginate: success True (hidden tests: 2 of 2 ran, 0 not passed), 6 turns, 50.8 s
+e2e1: rename: success True (hidden tests: 3 of 3 ran, 0 not passed), 11 turns, 59.1 s
+e2e1: intervals: success False (hidden tests: 2 of 2 ran, 2 not passed), 4 turns, 42.4 s
+e2e1: config: success True (hidden tests: 4 of 4 ran, 0 not passed), 3 turns, 38.1 s
+e2e1: inventory: success True (hidden tests: 3 of 3 ran, 0 not passed), 7 turns, 45.4 s
+e2e1: wordfreq: success True (hidden tests: 1 of 1 ran, 0 not passed), 3 turns, 30.1 s
+e2e1: flatten: success False (hidden tests: 3 of 3 ran, 2 not passed), 6 turns, 67.7 s
+e2e1: wrote research/n5/results/n32/qz/e2e2_30b_b.json
+NE1: 1015 expert blocks (2426.5 MiB) resident over 8 layers
+KV: elastic in steps of 1024 positions, 1015 expert blocks at 1024 positions, 92 at 24576
+carthage-server: startup {"decision": "serving", "stage": "post-load", "reason": null, "plan": null, "preset": null, "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a", "cap_mib": 3600.0, "cap_source": "VRAM_KILL_MB", "slots": 1, "max_len": 24576, "lo_cache_mb": null, "stream_layers": null, "batch_piece": null, "device_before_load_mib": 57.8, "device_after_load_mib": 3581.8, "engine_measured_m
+carthage-server: shutdown {"kv_mode": "elastic", "kv_cap": 3072, "expert_cache_blocks": 935, "kv_growths": 2, "kv_shrinks": 0, "kv_evicted_blocks": 80}
+== row a against row b: 12 of 12 tasks equal turn for turn; differing: none
+   on the equal tasks (9303 output tokens): request wall 519.7 s against 519.0 s (+0.12%), decode 40.48 ms/token against 40.40 (+0.20%) [measured]
+== row a against the reference: 12 of 12 tasks equal turn for turn; differing: none
+   on the equal tasks (9303 output tokens): request wall 519.7 s against 519.8 s (-0.03%), decode 40.48 ms/token against 40.48 (+0.01%) [measured]
+== row b against the reference: 12 of 12 tasks equal turn for turn; differing: none
+   on the equal tasks (9303 output tokens): request wall 519.0 s against 519.8 s (-0.15%), decode 40.40 ms/token against 40.48 (-0.19%) [measured]
+== end 07:39:05

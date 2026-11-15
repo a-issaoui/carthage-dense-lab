@@ -36,7 +36,7 @@ std::string render(const cj::Value& c) {
 }
 
 std::string parse(const cj::Value& c) {
-    am::Parser p(am::map_tools(c["tools"], nullptr), c["tool_choice"].s() != "none", c["family"].s() == "hermes");
+    am::Parser p(am::map_tools(c["tools"], nullptr), c["tool_choice"].s() != "none", c["family"].s());
     std::vector<am::Block> blocks;
     std::string deltas;
     auto take = [&](const std::vector<am::Event>& ev) {

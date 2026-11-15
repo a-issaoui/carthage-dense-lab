@@ -1,0 +1,16 @@
+== start git 6ab555ae 21:12:54 load 0.75 3.35 4.06
+== vprof_rows1_k16_c3000 rc 0 {"K": 16, "ms": 388.9214, "moe_sync_wait_ms": 65.6027, "moe_cpu_ms": 316.2751, "moe_layers": 48.0} 21:13:50 load 6.46 4.52 4.42
+== vprof_rows0_k16_c3000 rc 0 {"K": 16, "ms": 455.6182, "moe_sync_wait_ms": 65.9194, "moe_cpu_ms": 383.1215, "moe_layers": 48.0} 21:14:45 load 8.67 5.47 4.75
+== vprof_rows1_k4_c3000 rc 0 {"K": 4, "ms": 156.2126, "moe_sync_wait_ms": 16.5412, "moe_cpu_ms": 134.8605, "moe_layers": 48.0} 21:15:35 load 9.57 6.22 5.04
+== vprof_rows0_k4_c3000 rc 0 {"K": 4, "ms": 165.7441, "moe_sync_wait_ms": 16.6969, "moe_cpu_ms": 144.3971, "moe_layers": 48.0} 21:16:24 load 10.01 6.86 5.33
+== vprof_rows1_k2_c3000 rc 0 {"K": 2, "ms": 100.9971, "moe_sync_wait_ms": 10.2233, "moe_cpu_ms": 86.9791, "moe_layers": 48.0} 21:17:12 load 10.17 7.35 5.57
+== vprof_rows1_k8_c3000 rc 0 {"K": 8, "ms": 227.3064, "moe_sync_wait_ms": 31.7867, "moe_cpu_ms": 190.4065, "moe_layers": 48.0} 21:18:01 load 9.86 7.66 5.77
+== tokens K=16 equal: {"argmax": [198, 198, 198, 832, 78, 349, 198, 198, 198, 198, 220, 198, 220, 198, 198, 198]} 21:18:01 load 9.86 7.66 5.77
+== tokens K=4 equal: {"argmax": [198, 198, 198, 832]} 21:18:01 load 9.86 7.66 5.77
+== replay_rows1_k16 rc 0 "expert_ms_median": 323.2789 21:18:43 load 9.57 7.86 5.92
+== replay_rows0_k16 rc 0 "expert_ms_median": 375.1102 21:19:26 load 9.98 8.18 6.11
+== end 21:19:26 load 9.98 8.18 6.11
+== sorted schedule (prediction [calc]: replay 323 -> 295-305 ms) 21:24:16 load 2.18 4.45 5.04
+== replay_sorted_k16 "expert_ms_median": 305.4294 21:25:03 load 6.58 5.27 5.29
+== vprof_sorted_k16 {"K": 16, "ms": 372.8157, "moe_sync_wait_ms": 65.7365, "moe_cpu_ms": 300.0471, "moe_layers": 48.0} {"argmax": [198, 198, 198, 832, 78, 349, 198, 198, 198, 198, 220, 198, 220, 198, 198, 198]} 21:26:01 load 8.89 6.14 5.59
+== vprof_sorted_k8 {"K": 8, "ms": 228.3671, "moe_sync_wait_ms": 31.3009, "moe_cpu_ms": 191.4775, "moe_layers": 48.0} {"argmax": [198, 198, 198, 832, 78, 349, 198, 198]} 21:26:53 load 9.33 6.70 5.81
