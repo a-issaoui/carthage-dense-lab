@@ -4,6 +4,7 @@ one shorter than max_len, a truncated one and a missing file. With it, positions
 logits and greedy tokens bit-identical at max_len 4,096 without the sidecar and 8,192 with it) and generation runs past
 4,096. GPU: run under tools/measuring_lock.py run --."""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -37,19 +38,28 @@ def rope(tmp_path_factory):
     return d
 
 
-def engine(max_len, table=None):
+def engine(max_len, table=None, cbin=CBIN):
     os.environ.pop("CARTHAGE_ROPE_TABLE", None)
     if table is not None:
         os.environ["CARTHAGE_ROPE_TABLE"] = str(table)
     try:
-        return native_dense.NativeDense(CBIN, max_len=max_len)
+        return native_dense.NativeDense(str(cbin), max_len=max_len)
     finally:
         os.environ.pop("CARTHAGE_ROPE_TABLE", None)
 
 
+def alone(d):
+    """The model in a directory of its own: no sidecar next to it (the shipped directory holds one, N5 G400)."""
+    d.mkdir(exist_ok=True)
+    link = d / os.path.basename(CBIN)
+    if not link.exists():
+        link.symlink_to(CBIN)
+    return link
+
+
 def test_refusals(rope, tmp_path):
     with pytest.raises(RuntimeError, match="exceeds the stored RoPE table"):
-        engine(8192)
+        engine(8192, cbin=alone(tmp_path / "alone"))
     with pytest.raises(RuntimeError, match="cannot open"):
         engine(8192, tmp_path / "missing.bin")
     with pytest.raises(RuntimeError, match="not an extension"):
@@ -105,3 +115,45 @@ def test_a_list_of_sidecars_takes_the_one_that_extends_this_model(rope, ids):
         assert listed.debug_generate(ids[:5000], 4)[1:] == ref  # tokens and every logit byte
     finally:
         listed.close()
+
+
+def test_the_sidecar_next_to_the_model_is_found(rope, ids, tmp_path):
+    """N5 G400: without the variable, MODEL.rope*.bin next to the cbin is tried through the same checks."""
+    named = engine(8192, rope / "r8192.bin")
+    try:
+        ref = named.debug_generate(ids[:5000], 4)[1:]
+    finally:
+        named.close()
+    cbin = alone(tmp_path / "m")
+    stem = cbin.name[:-len(".cbin")]
+    shutil.copy(rope / "r6144.bin", tmp_path / "m" / f"{stem}.rope6144.bin")  # too short: skipped, today's refusal
+    shutil.copy(rope / "r8192.bin", tmp_path / "m" / "other.rope8192.bin")  # another model's name: not a candidate
+    with pytest.raises(RuntimeError, match="exceeds the stored RoPE table"):
+        engine(8192, cbin=cbin)
+    shutil.copy(rope / "r8192.bin", tmp_path / "m" / f"{stem}.rope8192.bin")
+    found = engine(8192, cbin=cbin)
+    try:
+        assert found.debug_generate(ids[:5000], 4)[1:] == ref  # tokens and every logit byte
+    finally:
+        found.close()
+    os.rename(tmp_path / "m" / f"{stem}.rope8192.bin", tmp_path / "m" / f"{stem}.rope.bin")  # the bare name counts
+    engine(8192, cbin=cbin).close()
+    with pytest.raises(RuntimeError, match="cannot open"):  # a named file is the only one tried
+        engine(8192, tmp_path / "missing.bin", cbin=cbin)
+
+
+def test_a_window_whose_kv_cannot_fit_is_refused_with_the_longest(monkeypatch):
+    """N5 G400: fp16 K and V of 40,960 positions are 4.4 GiB on this model; the refusal names what fits, not CUDA's error."""
+    sidecar = os.path.join(ROOT, "models/cbin/qwen3-0.6b-gptq-had.rope40960.bin")
+    assert os.path.exists(sidecar), f"missing {sidecar}"
+    monkeypatch.setenv("CARTHAGE_KV8V", "0")
+    try:
+        e = engine(40960, sidecar)
+    except RuntimeError as x:
+        m = re.search(r"max_len 40960: the KV cache needs \d+ MiB and \d+ MiB of device memory are free; at most (\d+) "
+                      r"positions fit", str(x))
+        assert m, str(x)
+        assert 1024 <= int(m.group(1)) < 40960
+    else:
+        e.close()
+        pytest.skip("this device holds the fp16 KV of 40,960 positions")
