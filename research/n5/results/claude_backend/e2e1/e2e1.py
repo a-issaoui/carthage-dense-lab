@@ -57,7 +57,7 @@ MAX_LEN_7B = 10240  # fp16 KV, LO 0: 3,564 MiB predicted + 16 reserve <= the 3,6
 # the 30B MoE (N5 G355): fp16 KV at 8,192; the server fits the expert cache under its cap at load (G360), no knob here
 TOKDIR_30B = Path("/models/carthage-archive/models/Qwen3-Coder-30B-A3B-Instruct")
 CBIN_30B = Path("/models/carthage-archive/models/cbin/qwen3-coder-30b-a3b-w4g128.cbin")
-MAX_LEN_30B = 8192
+MAX_LEN_30B = int(os.environ.get("E2E1_MAX_LEN_30B", "8192"))  # G380: the KV not reserved goes to the expert cache
 # the reference runtime on the same model (G368 (1): model versus engine): llama.cpp's server, its own /v1/messages
 LLAMA_SERVER = Path("/usr/local/bin/llama-server")
 GGUF_30B = Path(os.environ.get("E2E1_GGUF", "/models/carthage-archive/gguf/qwen3-coder-30b/"
