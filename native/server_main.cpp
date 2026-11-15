@@ -37,7 +37,8 @@
 //   entry: no speculation. A draft is served only from a recorded entry, never a free K (the 8-row graph rule); it
 //   loads with the model, so the post-load admission counts it. The tokens are plain greedy's either way; the
 //   startup summary names the choice and its evidence.
-//   --fake-engine TEXT [--fake-delay-ms N] [--fake-vocab V]: no GPU; the engine streams TEXT's tokens then EOS
+//   --fake-engine TEXT [--fake-delay-ms N] [--fake-prefill-ms N] [--fake-vocab V]: no GPU; the engine streams TEXT's tokens
+//   then EOS (--fake-prefill-ms: per 512-row prompt piece after the reused rows, stoppable by a cancel, N5 G410)
 //   --ping-s N (default 10, 1..290): /v1/messages streams write a ping after N s without an event (N5 G409)
 //   (tests/test_serve.py's FakeEngine), for the differential tests; with --reuse it accounts reuse as the dense engine
 //   does (the LCP with the cached prompt, aligned down; the answer's ids only after a warm: N5 G339).
@@ -114,6 +115,7 @@ int cdense_stream_ex(void* e, const int32_t* prompt, int n, int max_new, const i
                      char* err, int errlen);
 int cdense_set_prediction(void* e, const int32_t* ids, int n, char* err, int errlen);
 int cdense_set_reuse(void* e, int align, int unsafe_tail);
+int cdense_set_stop(void* e, const void* flag, int groups);
 int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
 int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen);
 int cdense_set_draft(void* e, const char* draft_path, int k, char* err, int errlen);
@@ -238,6 +240,9 @@ struct Backend {
                                     const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb,
                                     const std::vector<int32_t>& pred) = 0;
     virtual void warm(const std::vector<int32_t>&) {}  // X5 H03: make ids the cached prompt (no-op without reuse)
+    // N5 G410: a cancel flag the engine reads between prefill groups (null: none); engines without a stoppable prefill
+    // ignore it (the token callback still stops them)
+    virtual void set_stop(const std::atomic<bool>*) {}
     virtual bool kv_state(long long*) { return false; }  // N5 G398: cdense_kv_state's six values (dense engines)
     bool plain_only = false;  // X5 Track L: the engine serves greedy / temperature / top_p only (others refused, 400)
     long reused = 0;  // prompt rows reused by the last run (EC1 v1)
@@ -286,6 +291,7 @@ struct Native : Backend {
         return {n, (int)stats[2]};
     }
     long prefill_reused() const override { return cdense_prefill_reused(e); }
+    void set_stop(const std::atomic<bool>* flag) override { cdense_set_stop(e, flag, -1); }
     bool lookup_hist(long long* out) const override { return cdense_lookup_hist(e, out) == 0; }
     void warm(const std::vector<int32_t>& ids) override {
         char err[512];
@@ -342,6 +348,9 @@ struct Bpts : Backend {
 struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, then the first stop id
     std::vector<int32_t> reply;
     int delay_ms = 0;
+    int prefill_ms = 0;  // N5 G410: per 512-row piece of the prompt after the reused rows, each preceded by the stop check
+    const std::atomic<bool>* stop = nullptr;
+    void set_stop(const std::atomic<bool>* f) override { stop = f; }
     int align = 0;  // --reuse (0: off): reused = the LCP of the prompt with the cached ids, aligned down (the dense rule)
     std::vector<int32_t> cached;  // what the dense engine's reuse record holds: the last prompt (a warm: prompt + answer)
     std::pair<int, int> run(const std::vector<int32_t>& ids, int max_new, const std::vector<int32_t>& stops, const Sampling&,
@@ -352,6 +361,14 @@ struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, 
             reused = (long)(std::min(l, ids.size() - 1) / align * align);  // at least one prompt row is prefilled
             cached = ids;
         }
+        if (prefill_ms)  // pieces cut at absolute multiples of 512 after the reused rows, as the dense engine's
+            for (size_t s = (size_t)reused; s < ids.size(); s = (s / 512 + 1) * 512) {
+                if (stop && stop->load()) {  // stopped: the pieces done are the record (the engine's G410 rule)
+                    if (align) cached.assign(ids.begin(), ids.begin() + (long)s);
+                    return {0, 2};
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(prefill_ms));
+            }
         std::vector<int32_t> seq = reply;
         if (!stops.empty()) seq.push_back(stops[0]);
         int n = 0;
@@ -362,10 +379,7 @@ struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, 
             ++n;
             std::vector<std::pair<int32_t, float>> top;
             for (int i = 0; i < std::max(0, top_lp); ++i) top.emplace_back(t + i, -(float)(t + i) / 1e6f);
-            if (!cb(t, plain ? 0.f : -(float)t / 1e6f, top)) {
-                cached.clear();  // a callback stop leaves nothing reusable (the dense rule, EC1 v1 Amendment 1 #10)
-                return {n, 2};
-            }
+            if (!cb(t, plain ? 0.f : -(float)t / 1e6f, top)) return {n, 2};  // the prompt stays reusable (G340)
         }
         return {n, 0};
     }
@@ -965,6 +979,11 @@ struct Server {
             if (hit) { stopped = true; return false; }
             return !(c.overflow || job.cancel);
         };
+        struct Stop {  // N5 G410: the engine reads job.cancel between prefill groups during this run only
+            Backend& b;
+            ~Stop() { b.set_stop(nullptr); }
+        } stop_guard{*eng};
+        eng->set_stop(&job.cancel);
         const auto [n, finish] = eng->run(job.ids, job.max_new, cfg.stop_ids, job.s, job.seed + index, plain, job.top_lp, cb,
                                           job.pred);
         if (!stopped) {
@@ -2007,7 +2026,7 @@ int main(int argc, char** argv) {
     Config cfg;
     std::string model_dir, cbin, key_file, fake;
     bool insecure = false;
-    int fake_delay = 0, fake_vocab = 151936, reuse = 64, bpts_k = 3, bpts_slots = 1, bpts_stream = 0, lookup_k = 0, lookup_ngram = 0;
+    int fake_delay = 0, fake_prefill = 0, fake_vocab = 151936, reuse = 64, bpts_k = 3, bpts_slots = 1, bpts_stream = 0, lookup_k = 0, lookup_ngram = 0;
     bool bpts = false;
     double lo_cache = 240;  // the 7B engine's certified low-plane cache (MB)
     // X5 admission: the device MiB cap (-1: VRAM_KILL_MB, else this GPU's hardware profile, else refuse to start; 0:
@@ -2061,6 +2080,7 @@ int main(int argc, char** argv) {
         else if (a == "--plan") plan_path = str(i);
         else if (a == "--fake-engine") fake = str(i);
         else if (a == "--fake-delay-ms") fake_delay = (int)num(i, 0, 10000);
+        else if (a == "--fake-prefill-ms") fake_prefill = (int)num(i, 0, 60000);
         else if (a == "--fake-vocab") fake_vocab = (int)num(i, 1, 1 << 24);
         else usage(("unknown option " + a).c_str());
     }
@@ -2320,6 +2340,7 @@ int main(int argc, char** argv) {
             auto f = std::make_unique<Fake>();
             f->reply = srv->tok.encode(fake, false);
             f->delay_ms = fake_delay;
+            f->prefill_ms = fake_prefill;
             f->vocab = fake_vocab;
             f->max_len = cfg.max_len;
             f->align = f->reuse_align = reuse;
