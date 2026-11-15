@@ -697,8 +697,10 @@ CHECK = ("Before the final answer, run code that checks every requirement stated
 # 'free' is the permission bypass alone, 'verify' one bounded check.
 VERIFY = ("After the last edit, run exactly one python3 command that asserts each requirement and example stated in the "
           "task and the docstrings; after a rename, grep for the old name. If it passes, answer. Do not write test files.")
+# G390 (the failing-task review of queues n32t / n32u): two turns lost to the tools, stated as facts, no instruction.
+HINT = "A python3 -c command must be a single line with no # comments. pytest is not installed."
 VARIANTS = {"run": ["Bash(python3:*)", "Bash(python:*)"], "terse": TERSE, "short": None,
-            "open": OPEN, "edits": EDITS, "check": CHECK, "free": None, "verify": VERIFY}
+            "open": OPEN, "edits": EDITS, "check": CHECK, "free": None, "verify": VERIFY, "hint": HINT}
 
 
 def parse_variant(text: str) -> tuple[str, ...]:
