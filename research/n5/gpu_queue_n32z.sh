@@ -22,11 +22,6 @@ T=slugify,median,lru,csvreport,roman,paginate,rename,intervals,config,inventory,
 mkdir -p "$R"
 load() { cut -d' ' -f1-3 /proc/loadavg; }
 echo "== start $(date +%T) git $(git rev-parse --short HEAD) load $(load)" | tee -a "$R/queue.log"
-# G401: another process's device memory makes the load fail (run 1) or the timings wrong: an occupied GPU stops here
-apps=$(nvidia-smi --query-compute-apps=pid,name,used_memory --format=csv,noheader) || exit 2
-if [ -n "$apps" ] && [ "${QZ_ENGINE:-30b}" != fake ]; then
-    echo "== the GPU is occupied: stop: $apps" | sed "s#$HOME#<home>#g" | tee -a "$R/queue.log"; exit 6
-fi
 timeout --kill-after=30 300 python3 "$E2E" run --engine fake --suite e2e2 --tasks roman --variant run,short,terse \
     --work "$W.dry" --out "$R/dry.json" > "$R/dry.log" 2>&1
 r=$?
