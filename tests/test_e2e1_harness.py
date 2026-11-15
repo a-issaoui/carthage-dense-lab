@@ -1,6 +1,9 @@
 """Unit tests of the E2E-1 harness (research/n5/results/claude_backend/e2e1/e2e1.py): CPU only, no server, no claude."""
 import importlib.util
 import json
+import hashlib
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -104,6 +107,7 @@ def test_turn_record_timings_tools_and_getter_ok():
     assert r["decode_tok_s"] == 10.0  # (21 - 1) / (4.6 - 2.6)
     assert r["tool_uses"] == [{"name": "Bash", "input": {"command": "ls"}}]
     assert r["text"] == "Listing." and r["stop_reason"] == "tool_use" and r["output_tokens"] == 21
+    assert r["text_sha256"] == hashlib.sha256(b"Listing.").hexdigest()  # the whole answer, not the cut snippet
     assert r["getter_ok"] is True and r["reused_metric_delta"] == 1024 and r["prompt_tokens"] == 1124
     assert r["request"]["tool_results"] == [{"is_error": True, "content": "a.py"}]
     assert r["message_delta_usage_keys"] == ["output_tokens"]
@@ -431,3 +435,37 @@ def test_30b_window_and_rope_sidecar(tmp_path, monkeypatch):
         assert cmd[cmd.index(flag) + 1] == window
         assert env.get("CARTHAGE_ROPE_TABLE") == (str(e2e1.ROPE_30B) if engine == "30b" else None)
     assert e2e1.ROPE_30B.name == "qwen3-coder-30b-a3b-w4g128.rope32768.bin"
+
+
+@pytest.mark.skipif(not e2e1.shutil.which("zsh"), reason="no zsh")
+def test_zshenv_orders_the_tool_grep(tmp_path):
+    """N5 G384: the throwaway home's .zshenv adds --sort to the grep function a later-sourced snapshot defines."""
+    home = tmp_path / "home"
+    e2e1.claude_env(home, 1)
+    assert (home / ".zshenv").read_text() == e2e1.ZSHENV
+    snap = tmp_path / "snap.sh"  # the shape of Claude Code 2.1.322's shell snapshot
+    snap.write_text('unalias -a 2>/dev/null || true\nfunction grep {\n  echo ugrep -G --ignore-files --hidden "$@"\n}\n'
+                    'function find {\n  echo bfs "$@"\n}\n')
+    out = subprocess.run(["zsh", "-c", f"source {snap} && eval 'grep -r x . | cat; grep y; find .'"],
+                         env={"HOME": str(home), "PATH": os.environ["PATH"]}, capture_output=True, text=True, check=True)
+    assert out.stdout.splitlines() == ["ugrep -G --sort --ignore-files --hidden -r x .",
+                                       "ugrep -G --sort --ignore-files --hidden y", "bfs ."]
+
+
+def test_qz_compare_tells_rows_apart_past_the_snippet():
+    spec = importlib.util.spec_from_file_location("qz_compare", ROOT / "research/n5/results/n32/qz_compare.py")
+    assert spec and spec.loader
+    qz = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(qz)
+    t = {"text": "same", "text_sha256": "a", "tool_uses": [], "prompt_tokens": 5, "output_tokens": 2,
+         "stop_reason": "end_turn", "wall_s": 1.0, "decode_tok_s": 20.0}
+    old = {k: v for k, v in t.items() if k != "text_sha256"}  # a row recorded before the digest
+    assert qz.first_diff([t], [dict(t)]) == "" and qz.first_diff([t], [old], legacy=True) == ""
+    assert qz.first_diff([t], [old]) == "turn 0 text_sha256 missing"
+    res = [{"request": {"tool_results": [{"is_error": False, "content": c}]}, **t} for c in ("a.py b.py", "b.py a.py")]
+    assert qz.first_diff([res[0]], [res[1]]) == "turn 0 tool_results" and qz.first_diff([res[0]], [res[0]]) == ""
+    assert qz.first_diff([t], [dict(t, text_sha256="b")]) == "turn 0 text_sha256"
+    assert qz.first_diff([t, t], [t]) == "2 turns against 1"
+    assert qz.compare("x", {"a": [t]}, {"a": [dict(t)]}) is True
+    assert qz.compare("x", {"a": [t]}, {"a": [dict(t, output_tokens=3)]}) is False
+    assert qz.compare("x", {"a": [t], "b": [t]}, {"a": [t]}) is False
