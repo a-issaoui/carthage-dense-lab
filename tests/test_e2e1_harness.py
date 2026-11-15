@@ -262,6 +262,10 @@ def test_snippet_scrubs_before_it_truncates(monkeypatch):
     assert work[:20] not in s and "<work>" in s
 
 
+def both_base(tmp_path):
+    return e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("run", "terse"))[:-1]
+
+
 def test_variants_change_only_their_flags(tmp_path):
     # G372: 'run' lets the agent execute python3 (instead of tracing code in prose), 'terse' appends one instruction
     base = e2e1.claude_cmd("claude", "p", tmp_path / "s.log")
@@ -279,6 +283,8 @@ def test_variants_change_only_their_flags(tmp_path):
     assert free[free.index("--permission-mode") + 1] == "bypassPermissions" and "--allowedTools" not in free
     assert free[-1] == " ".join([e2e1.TERSE, e2e1.VERIFY]) and cmd_tools(free) == "Bash,Read,Edit"
     assert e2e1.parse_variant("terse,terse,short") == ("short", "terse")
+    hint = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("run,short,terse,hint"))  # G390
+    assert hint[-1] == " ".join([e2e1.HINT, e2e1.TERSE]) and [x for x in hint if x not in both_base(tmp_path)] == [hint[-1]]
     with pytest.raises(SystemExit, match="short"):  # a repository the host bind would still show under its long path
         e2e1.sandbox_cmd(Path("/opt/x/repo"), tmp_path, tmp_path / "s.log", "claude", 1, tmp_path, True)
     with pytest.raises(SystemExit, match="short"):  # Codex r2 #1: the home bind would show it too
