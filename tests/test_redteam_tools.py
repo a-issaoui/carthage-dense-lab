@@ -93,6 +93,22 @@ def test_contamination_watch_probes_before_the_first_wait(monkeypatch, tmp_path,
     assert "GPU CONTAMINATION" in capsys.readouterr().err
 
 
+def test_occupied_lists_foreign_compute_processes_only(monkeypatch):
+    """N5 G401: a top-level run refuses a GPU that a process outside the lock is on."""
+    import tools.measuring_lock as ml
+    monkeypatch.setattr(ml._gpu_probe(), "_nvml", False)
+    _fake_smi(monkeypatch, 0, f"1\n{os.getpid()}\n")  # pid 1 is foreign; this process is the holder
+    occ = ml.occupied(wait=0)
+    assert [p for p, _ in occ] == [1] and occ[0][1]
+    _fake_smi(monkeypatch, 0, f"{os.getpid()}\n")
+    assert ml.occupied(wait=0) == []
+    calls = _fake_smi(monkeypatch, 0, "1\n")
+    monkeypatch.setattr(ml.time, "sleep", lambda s: None)
+    assert ml.occupied(wait=0.05) and len(calls) >= 2  # polled: an exiting process of the previous step gets its time
+    _fake_smi(monkeypatch, 9, "")  # no probe: the watch reports it, the run is not refused
+    assert ml.occupied(wait=0) == []
+
+
 def test_contamination_watch_reports_nvidia_smi_failure(monkeypatch, tmp_path, capsys):
     import tools.measuring_lock as ml
     monkeypatch.setattr(ml, "LOCKDIR", tmp_path)
