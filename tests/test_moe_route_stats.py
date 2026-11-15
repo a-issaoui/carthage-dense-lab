@@ -119,7 +119,8 @@ def test_adaptive_cache_refuses_bad_parameters():
     calls = one_row([[[0]]])
     for kw in ({"margin": 0}, {"half_life": 0}, {"blocks": -1}, {"margin": 1000001}, {"half_life": 1000001}):
         with pytest.raises(ValueError):
-            mrs.adaptive(calls, 1, 2, [], **{"blocks": 1, "margin": 1, "half_life": 1, **kw})
+            a = {"blocks": 1, "margin": 1, "half_life": 1, **kw}
+            mrs.adaptive(calls, 1, 2, [], blocks=a["blocks"], margin=a["margin"], half_life=a["half_life"])
     with pytest.raises(ValueError, match="twice"):
         mrs.adaptive(calls, 1, 2, [(0, 0), (0, 0)], 2, 1, 1)
     for pair in ((-1, 0), (1, 0), (0, -1), (0, 2)):  # the engine refuses a pair outside the model
