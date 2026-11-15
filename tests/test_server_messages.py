@@ -368,6 +368,16 @@ IMAGE_OMITTED = "\n[image omitted: this model reads text only]\n"
 DOCUMENT_OMITTED = "\n[document omitted: this model reads text only]\n"
 
 
+def test_g418_a_template_that_raises_is_a_400_with_its_message():
+    """N5 G418 b: a chat template's raise_exception reaches the client as a 400 with the template's own words (the
+    generation and count_tokens routes share chat_ids, which turns the render error into bad(); the 35B's template
+    raises on two request shapes, G435)."""
+    src = "{%- if messages[-1].role == 'user' %}{{ raise_exception('a final user message is refused here') }}{%- endif %}"
+    b = {k: v for k, v in _bare(messages=[{"role": "user", "content": "x"}]).items() if k != "tools"}
+    got = seam([{"op": "render", "template": src, "body": b}])[0]
+    assert "error" in got and "a final user message is refused here" in got["error"]["message"], got
+
+
 def test_family_is_chosen_from_the_template_text():
     """Design 3.3: Hermes for Qwen2.5 / Qwen3 (from the template, never the model name); a template without tools
     renders none (tools are then refused)."""
@@ -1111,6 +1121,25 @@ def test_g406_a_session_with_images_fits_the_body_cap(serve):
     import httpx
     r = httpx.post(url + "/v1/messages-x", content=b"x" * (2 << 20), headers=headers(), timeout=60)
     assert r.status_code == 413, r.status_code
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_stream", "stream"])
+def test_g418_a_request_cancelled_while_queued_ends_quietly(serve, stream):
+    """N5 G418 a: a client that leaves while its request waits behind another gets nothing written and the server
+    logs no internal error (job.choices was read with at(0) though no choice had run)."""
+    import threading
+
+    import httpx
+    url = serve(LONG, 16384, "--fake-delay-ms", "5")
+    log = serve.logs / f"server{list(serve.procs).index((LONG, 16384, ('--fake-delay-ms', '5')))}.log"
+    first = threading.Thread(target=lambda: sse(url, body("bare")))
+    first.start()
+    time.sleep(0.5)  # the first request holds the engine (3,000 words at 5 ms)
+    with pytest.raises(httpx.TimeoutException):
+        httpx.post(url + PATH, json=dict(body("bare"), stream=stream), headers=headers(), timeout=1)
+    first.join()
+    time.sleep(1)
+    assert "internal error" not in log.read_text(), log.read_text()[-500:]
 
 
 def test_t4_immediate_eos_reports_its_reuse_in_message_start(serve):

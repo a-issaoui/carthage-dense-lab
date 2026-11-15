@@ -1568,6 +1568,7 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
     if (!m.stream) {
         for (Event ev; next_event(job, fd, &ev);) {}
         if (!job.failure.empty()) throw Err{500, "internal server error", "server_error", "", "", {}};
+        if (job.choices.empty()) return;  // cancelled while queued: the client is gone and nothing ran (N5 G418 a)
         const Choice& c = job.choices.at(0);
         const std::vector<am::Block> blocks = am::blocks_of(parser, c.text, finish(c));
         count_rejection();
@@ -1608,7 +1609,7 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
         if (!ev.done) send(parser.feed(ev.text));
         ping();
     }
-    if (!ok) return;
+    if (!ok || (job.failure.empty() && job.choices.empty())) return;  // gone, or cancelled while queued (G418 a)
     send({});
     const bool overflow = job.failure.empty() && job.choices.at(0).overflow;
     if (!job.failure.empty() || overflow) {
