@@ -24,6 +24,12 @@ t3e, not the earlier runs.
 
 | run | options | rc | timed out | wall s | requests | count |
 |---|---|---|---|---|---|---|
+| b_cap20k_20 | `--turns 1 --file-kb 20 --env BASH_MAX_OUTPUT_LENGTH=20000` | 0 | no | 1.0 | 2 | 0 |
+| b_cap20k_28 | `--turns 1 --file-kb 28 --env BASH_MAX_OUTPUT_LENGTH=20000` | 0 | no | 1.1 | 2 | 0 |
+| b_cap20k_40 | `--turns 1 --file-kb 40 --env BASH_MAX_OUTPUT_LENGTH=20000` | 0 | no | 1.0 | 2 | 0 |
+| b_nocap_20 | `--turns 1 --file-kb 20 --unset BASH_MAX_OUTPUT_LENGTH` | 0 | no | 1.0 | 2 | 0 |
+| b_nocap_28 | `--turns 1 --file-kb 28 --unset BASH_MAX_OUTPUT_LENGTH` | 0 | no | 1.0 | 2 | 0 |
+| b_nocap_40 | `--turns 1 --file-kb 40 --unset BASH_MAX_OUTPUT_LENGTH` | 0 | no | 1.0 | 2 | 0 |
 | base | `(defaults)` | 0 | no | 1.7 | 4 | 0 |
 | c0 | `--turns 1 --file-kb 60` | 0 | no | 1.0 | 3 | 1 |
 | c1 | `--turns 1 --file-kb 60 --env CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=2000` | 0 | no | 0.9 | 3 | 1 |
@@ -159,3 +165,9 @@ last servable prompt leaves the summary almost no reply room.
 - s3 (the key approved), s2 (`--bare`) and s5 (default) with ANTHROPIC_AUTH_TOKEN: no question, the banner reads 'API
   Usage Billing', every request reaches the loopback server (s2, s5 with `Authorization: Bearer`), no outside
   connection. So the launcher passes the key as ANTHROPIC_AUTH_TOKEN (N5 G442).
+
+## Tool-result caps (b_* runs, the fake calls Bash `cat data00.txt`) [measured]
+- No BASH_MAX_OUTPUT_LENGTH: a 21,504-character output comes back whole; 28 kB and 40 kB outputs are saved to a file
+  in the session and the result is a `<persisted-output>` preview of 2,410 characters.
+- BASH_MAX_OUTPUT_LENGTH=20000: the 20 kB output (21,504 characters) is already saved and previewed. So the variable is
+  the threshold, and every Bash result is at most that many characters (N5 G413 sets it to tool_result_cap).

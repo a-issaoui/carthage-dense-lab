@@ -206,9 +206,15 @@ class Fake:
         elif agent and self.issued < a.turns:
             name = a.files[self.issued % len(a.files)]
             self.issued += 1
-            block = {"type": "tool_use", "id": f"toolu_{rec['seq']:04d}", "name": "Read", "input": {"file_path": name}}
+            if a.bash:  # the Bash tool instead of Read, with this command each turn
+                block = {"type": "tool_use", "id": f"toolu_{rec['seq']:04d}", "name": "Bash",
+                         "input": {"command": a.bash, "description": "trace"}}
+                rec["answer"] = "tool Bash"
+            else:
+                block = {"type": "tool_use", "id": f"toolu_{rec['seq']:04d}", "name": "Read",
+                         "input": {"file_path": name}}
+                rec["answer"] = f"tool Read {Path(name).name}"
             stop = "tool_use"
-            rec["answer"] = f"tool Read {Path(name).name}"
         else:
             block = {"type": "text", "text": "Done."}
             stop = "end_turn"
@@ -427,8 +433,10 @@ def scrub_trace(e: Any, trace: dict, work: Path) -> dict:
     replaced (e2e1.scrub, as the E2E records), ids and credentials replaced (redact), each request without last_all
     and with LAST_KEPT characters of last. Refuses when a local name is still there."""
     home = Path.home()
-    subs = sorted([(str(work), "<work>"), (str(ROOT), "<repo-root>"), (str(home), "<home>"), (home.name, "<user>")],
-                  key=lambda x: -len(x[0]))
+    paths = [(str(work / "home"), "<work-home>"), (str(work), "<work>"), (str(ROOT), "<repo-root>"), (str(home), "<home>")]
+    # Claude Code names a session's project directory after its path with '/' as '-' (persisted outputs cite it)
+    dashed = [(p.replace("/", "-"), f"<{n.strip('<>')}-dashed>") for p, n in paths]
+    subs = sorted([*paths, *dashed, (home.name, "<user>")], key=lambda x: -len(x[0]))
     requests = []
     for r in trace.get("requests", []):
         r = {k: v for k, v in r.items() if k != "last_all"}
@@ -438,7 +446,8 @@ def scrub_trace(e: Any, trace: dict, work: Path) -> dict:
     out = redact(e.scrub({**trace, "requests": requests}, subs), e.KEY)
     if "work" in out.get("args", {}):
         out["args"]["work"] = "<work>"  # also when it was given as a relative path
-    found = e.leaks(json.dumps(out), [str(home), home.name, os.environ.get("USER", ""), str(work.parent)])
+    found = e.leaks(json.dumps(out), [str(home), home.name, os.environ.get("USER", ""), str(work.parent),
+                                      str(work.parent).replace("/", "-")])
     if found:
         raise SystemExit(f"cc_trace: the scrubbed trace still contains {found}")
     return out
@@ -470,6 +479,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--window", type=int, default=24576, help="the window client_env derives CLAUDE_CODE_MAX_CONTEXT_TOKENS from (N5 G408)")
     ap.add_argument("--prompt", default="Read the data files one at a time and then say Done.")
     ap.add_argument("--text-only", action="store_true", help="the fake never asks for a tool")
+    ap.add_argument("--bash", default="", help="the fake calls Bash with this command instead of Read")
     ap.add_argument("--flags", default="", help="extra client flags, space separated")
     ap.add_argument("--png-kb", type=int, default=0, help="the first file is a noise PNG of about this size")
     ap.add_argument("--no-bare", action="store_true", help="the client without --bare")

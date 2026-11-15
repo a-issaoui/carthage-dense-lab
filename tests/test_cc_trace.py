@@ -247,6 +247,16 @@ def test_scrub_replaces_a_path_cut_by_the_record(tmp_path, monkeypatch):
     assert ct.scrub_cut(e2e1, f"{work}/a " + "b" * 300, subs, 12) == "<work>/a bbb"
 
 
+def test_scrub_replaces_the_dashed_project_path(tmp_path, monkeypatch):
+    """Claude Code names a project directory after its path with '/' as '-'; a persisted output cites it (b_* runs)."""
+    work = tmp_path / "w"
+    dashed = str(work).replace("/", "-")
+    trace = {"name": "t", "args": {"work": str(work)}, "requests": [
+        {"seq": 1, "last": f"Full output saved to: {work}/home/.claude/projects/{dashed}-repo/x.txt"}]}
+    out = json.dumps(ct.scrub_trace(ct.harness(), trace, work))
+    assert dashed not in out and str(tmp_path) not in out and "<work-dashed>" in out
+
+
 def test_scrub_refuses_what_it_cannot_clean(tmp_path, monkeypatch):
     home, work = tmp_path / "home/alice", tmp_path / "home/alice/scratch/w/run1"
     monkeypatch.setenv("HOME", str(home))

@@ -76,3 +76,24 @@ def test_reactive_compaction_keeps_the_newest_turns(tmp_path):
     assert len(text) > 500 and newest["tool_use_id"] in after and text in after
     assert "continued from a previous conversation" in after
     assert d["rc"] == 0 and answers[-1] == "text"
+
+
+def test_tool_results_are_capped(tmp_path):
+    """N5 G413: the harness's caps reach the client: a 40 kB file through cat (saved to a file, a preview sent) and a 12 kB one (whole) and a 60 kB Read come back within
+    tool_result_cap (Bash in characters, Read refused above the cap in tokens: an error result, not the file)."""
+    cap = e2e1.tool_result_cap(24576)
+    _, rs = trace(tmp_path / "b", "--turns", "1", "--file-kb", "40", "--bash", "cat data00.txt")
+    out = [b for m in rs[-1]["body"]["messages"] if isinstance(m["content"], list) for b in m["content"]
+           if b.get("type") == "tool_result"][-1]
+    text = out["content"] if isinstance(out["content"], str) else "".join(x.get("text", "") for x in out["content"])
+    # above the cap the client saves the output to a file and sends a preview of about 2.4 kB (cc_trace b_* runs)
+    assert "quick brown fox" in text and "<persisted-output>" in text and len(text) < 4000, (len(text), text[-200:])
+    _, rs = trace(tmp_path / "s", "--turns", "1", "--file-kb", "12", "--bash", "cat data00.txt")
+    out = [b for m in rs[-1]["body"]["messages"] if isinstance(m["content"], list) for b in m["content"]
+           if b.get("type") == "tool_result"][-1]
+    text = out["content"] if isinstance(out["content"], str) else "".join(x.get("text", "") for x in out["content"])
+    assert "<persisted-output>" not in text and 12000 < len(text) <= cap  # under the cap: the whole output
+    _, rs = trace(tmp_path / "r", "--turns", "1", "--file-kb", "60")
+    out = [b for m in rs[-1]["body"]["messages"] if isinstance(m["content"], list) for b in m["content"]
+           if b.get("type") == "tool_result"][-1]
+    assert len(json.dumps(out["content"])) < 4 * cap
