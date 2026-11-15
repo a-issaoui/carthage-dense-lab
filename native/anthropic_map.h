@@ -308,7 +308,7 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
         if (role == "assistant" && i + 1 == ms.arr.size())
             refuse(at + "role: a final assistant message (prefill) is not served");
         if (role == "system" || c.kind == cj::Value::Str) {  // a system message in place (the template renders it)
-            std::string t = text_of(c, "", cat);
+            std::string t = text_of(c, "\n", cat);  // N5 G416: blocks of one message on their own lines
             // N5 G446: Claude Code sends an empty system message after the first user turn under a claude- model name
             // only (cc_trace claudealias); it says nothing, so the prompt does not depend on the name
             if (role == "system" && t.empty()) continue;
@@ -331,6 +331,8 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
             const std::string bat = cat + std::to_string(k) + ".";
             const std::string t = block_type(blk, bat);
             if (t == "text" || omitted(t)) {
+                // N5 G416: one newline between the blocks of a run (a <system-reminder> block and the prompt were glued)
+                if (in_run) run += "\n";
                 run += omitted(t) ? omitted(t) : text_block(blk, bat);
                 in_run = true;
                 continue;
@@ -341,7 +343,7 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
             in_run = false;
             only_keys(blk, {"type", "tool_use_id", "content", "is_error", "cache_control"}, bat);
             str_field(blk, "tool_use_id", bat);
-            const std::string out = blk.has("content") ? text_of(blk["content"], "", bat + "content.") : "";
+            const std::string out = blk.has("content") ? text_of(blk["content"], "\n", bat + "content.") : "";  // G416
             if (blk.has("is_error") && blk["is_error"].kind != cj::Value::Bool) refuse(bat + "is_error: Input should be a valid boolean");
             m.messages.push_back(msg("tool", blk.has("is_error") && blk["is_error"].b ? "Error: " + out : out));
         }

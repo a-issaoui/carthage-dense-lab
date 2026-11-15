@@ -67,9 +67,10 @@ def body(name: str, seq: int = 1) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- the reference mapping (design 3.2)
 
-def _text(c: Any) -> str:
-    """A str, or the text of a list of text blocks joined with "" (the server's OpenAI content-part rule)."""
-    return c if isinstance(c, str) else "".join(x["text"] for x in c if x["type"] == "text")
+def _text(c: Any, sep: str = "") -> str:
+    """A str, or the text of a list of text blocks joined with sep ("": an assistant's own text; "\n": the blocks of
+    a user, tool or in-place system message, N5 G416)."""
+    return c if isinstance(c, str) else sep.join(x["text"] for x in c if x["type"] == "text")
 
 
 def reference_context(b: dict[str, Any]) -> dict[str, Any]:
@@ -88,7 +89,7 @@ def reference_context(b: dict[str, Any]) -> dict[str, Any]:
         if m["role"] == "system" and not _text(c):  # an empty system message says nothing (N5 G446)
             continue
         if m["role"] == "system" or isinstance(c, str):
-            msgs.append({"role": m["role"], "content": _text(c)})
+            msgs.append({"role": m["role"], "content": _text(c, "\n")})
         elif m["role"] == "assistant":
             calls = [{"type": "function", "function": {"name": x["name"], "arguments": x["input"]}}
                      for x in c if x["type"] == "tool_use"]
@@ -100,10 +101,10 @@ def reference_context(b: dict[str, Any]) -> dict[str, Any]:
                     run.append(x["text"])
                     continue
                 if run:
-                    msgs.append({"role": "user", "content": "".join(run)})
+                    msgs.append({"role": "user", "content": "\n".join(run)})
                     run = []
                 if x["type"] == "tool_result":
-                    t = _text(x.get("content", ""))
+                    t = _text(x.get("content", ""), "\n")
                     msgs.append({"role": "tool", "content": "Error: " + t if x.get("is_error") else t})
     tools = []
     for t in b.get("tools", []):
@@ -360,7 +361,8 @@ def test_g406_images_and_documents_render_a_placeholder(model):
     got = seam([{"op": "render", "template": template(model), "body": _bare(messages=tool_turn)}])[0]
     assert "error" not in got, got
     text = got["text"]
-    assert "before" + IMAGE_OMITTED in text and "and this" + DOCUMENT_OMITTED + IMAGE_OMITTED in text
+    # each block on its own line (N5 G416: one newline between a message's blocks)
+    assert "before\n" + IMAGE_OMITTED in text and "and this\n" + DOCUMENT_OMITTED + "\n" + IMAGE_OMITTED in text
     assert "AAAA" not in text
 
 
