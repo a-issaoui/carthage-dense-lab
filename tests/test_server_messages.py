@@ -650,6 +650,45 @@ def test_t3_xml_bare_call_streams_its_text_first():
     assert "".join(got["text_deltas"]) == "Reading.\n\n" and got["blocks"][1]["input"] == {"file_path": "a.txt"}
 
 
+@pytest.mark.parametrize("family", ["hermes", "xml"])
+def test_g415_a_tag_quoted_in_prose_does_not_swallow_the_real_call(family):
+    """N5 G415: prose that quotes a call tag and then makes a valid call yields the prose as text and one tool_use; a
+    candidate that fails to parse is released as text when another call start follows it."""
+    real = READ if family == "hermes" else XREAD
+    tag = "<tool_call>" if family == "hermes" else "<function="
+    prose = f"The parser starts a call at the {tag} tag, so I will look at the file first.\n"
+    got = seam([{"op": "parse", "family": family, "tools": PTOOLS, "tool_choice": "auto", "chunks": [prose + real],
+                 "finish": "eos"}])[0]
+    uses = [b for b in got["blocks"] if b["type"] == "tool_use"]
+    assert [(u["name"], u["input"]) for u in uses] == [("Read", {"file_path": "a.txt"})], got
+    texts = "".join(b["text"] for b in got["blocks"] if b["type"] == "text")
+    assert texts == prose and got["stop_reason"] == "tool_use" and got["rejected"] == []
+    assert "".join(got["text_deltas"]) == texts
+
+
+@pytest.mark.parametrize("family", ["hermes", "xml"])
+def test_g415_a_whole_call_quoted_in_prose_is_text(family):
+    """Codex: an example call followed by prose and then a real call: calls end an answer, so the example is text."""
+    real = READ if family == "hermes" else XREAD
+    example = BASH if family == "hermes" else xcall("Bash", [("command", "ls")])
+    prose = "For example:\n" + example + "\nis how a call looks. Now the real one:\n"
+    got = seam([{"op": "parse", "family": family, "tools": PTOOLS, "tool_choice": "auto", "chunks": [prose + real],
+                 "finish": "eos"}])[0]
+    uses = [b for b in got["blocks"] if b["type"] == "tool_use"]
+    assert [(u["name"], u["input"]) for u in uses] == [("Read", {"file_path": "a.txt"})], got
+    assert "".join(b["text"] for b in got["blocks"] if b["type"] == "text") == prose and got["rejected"] == []
+
+
+@pytest.mark.parametrize("family", ["hermes", "xml"])
+def test_g415_prose_that_only_quotes_a_tag_is_text(family):
+    tag = "<tool_call>" if family == "hermes" else "<function="
+    prose = f"A call starts with {tag} and ends with its close tag."
+    got = seam([{"op": "parse", "family": family, "tools": PTOOLS, "tool_choice": "auto", "chunks": [prose],
+                 "finish": "eos"}])[0]
+    assert [b["type"] for b in got["blocks"]] == ["text"] and got["blocks"][0]["text"] == prose
+    assert got["stop_reason"] == "end_turn"
+
+
 def test_t3_a_function_tag_is_text_in_the_hermes_family():
     """<function= opens a call only in the XML family."""
     got = seam([{"op": "parse", "family": "hermes", "tools": PTOOLS, "tool_choice": "auto", "chunks": [XBARE],

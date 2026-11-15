@@ -458,15 +458,29 @@ class Parser {
             // an XML call may come without its opening tag (N5 G364: Qwen3-Coder omits it often; its reference
             // parser starts a call at <function=): the body then starts here, the structural close stays required
             const bool bare = xml_ && tail_.compare(pos, FN_OPEN.size(), FN_OPEN) == 0;
-            if (!bare && tail_.compare(pos, OPEN.size(), OPEN) != 0) { rejected_ = "text_after_call"; break; }
+            if (!bare && tail_.compare(pos, OPEN.size(), OPEN) != 0) {
+                // N5 G415: prose went on after a quoted tag or a quoted whole call: calls end an answer, so what
+                // prose follows is prose too (Codex), up to the next call start
+                if (release(pos)) { uses.clear(); pos = 0; continue; }
+                rejected_ = "text_after_call";
+                break;
+            }
             if (!calls_) { rejected_ = "tool_choice_none"; break; }
             const size_t body = bare ? pos : pos + OPEN.size();
             size_t end = xml_ ? xml_close_at(tail_, body) : close_at(tail_, body);
             if (xml_ && end == std::string::npos) end = tail_.find(CLOSE, body);  // closed but malformed
-            if (end == std::string::npos) { rejected_ = "unterminated"; break; }
+            if (end == std::string::npos) {
+                if (uses.empty() && release(pos)) { pos = 0; continue; }  // N5 G415
+                rejected_ = "unterminated";
+                break;
+            }
             Event u{Event::ToolUse, 0, "", "", "", ""};
             const std::string inner = tail_.substr(body, end - body);
             rejected_ = xml_ ? validate_xml(inner, &u) : validate(inner, &u);
+            if (!rejected_.empty() && uses.empty() && release(pos)) {  // N5 G415: a tag quoted in prose
+                pos = 0;
+                continue;
+            }
             uses.push_back(std::move(u));
             pos = end + CLOSE.size();
         }
@@ -479,7 +493,8 @@ class Parser {
             close(ev);
             return ev;
         }
-        if (open_) text(ev, held_);  // the text before the call, exactly as written (a whitespace-only run had no block)
+        // the text before the call, exactly as written (a whitespace-only run had no block; released prose has one)
+        if (open_ || held_.find_first_not_of(WS) != std::string::npos) text(ev, held_);
         close(ev);
         for (Event& u : uses) {
             u.index = index_++;
@@ -497,6 +512,18 @@ class Parser {
     }
 
   private:
+    // N5 G415: the candidate at pos (before any call was accepted) is prose that quotes a tag when another call start
+    // follows it: everything before that start becomes text (held_), and the scan restarts there; false: none follows
+    bool release(size_t pos) {
+        size_t next = std::string::npos;
+        for (const std::string* o : {&OPEN, &FN_OPEN})
+            if (o == &OPEN || xml_) next = std::min(next, tail_.find(*o, pos + 1));
+        if (next == std::string::npos) return false;
+        held_ += tail_.substr(0, next);
+        tail_.erase(0, next);
+        rejected_.clear();
+        return true;
+    }
     inline static const std::string OPEN = "<tool_call>", CLOSE = "</tool_call>", FN_OPEN = "<function=";
     static constexpr const char* WS = " \t\r\n";
     std::vector<Tool> tools_;
