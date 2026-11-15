@@ -591,6 +591,7 @@ void Engine::ne1_setup() {
     al((void**)&ne1_g_, S * I * 4); al((void**)&ne1_u_, S * I * 4); al((void**)&ne1_y_, S * H * 4);
     CK(cudaHostAlloc((void**)&ne1_hy_, S * H * 4, cudaHostAllocDefault));
     CK(cudaEventCreateWithFlags(&ne1_ev_, cudaEventDisableTiming));
+    CK(cudaDeviceSynchronize());  // G399: the table has landed before a launch on st_
 }
 
 void Engine::ne1_fit(long long nblk, uint8_t* slab, int floor) {
@@ -662,6 +663,7 @@ void Engine::ne1_fit(long long nblk, uint8_t* slab, int floor) {
     ne1_static_n_ = adapt ? 0 : n;
     ne1_cnt_.swap(cnt);
     ne1_owner_.swap(owner);
+    cudaDeviceSynchronize();  // G399: the blocks and the table have landed before a launch on st_ (nothing throws here)
     fprintf(stderr, "NE1: %d expert blocks (%.1f MiB) resident over %d layers\n", n, n * expert_raw_bytes_ / 1048576.0,
             (int)std::count_if(ne1_layer_n_.begin(), ne1_layer_n_.end(), [](int c) { return c > 0; }));
     if (n < nblk && !adapt)  // FOUND_ISSUES #4: a placement file shorter than the budget leaves VRAM unused - never silently
@@ -705,6 +707,7 @@ bool Engine::kv_slab_fit(long long nblk) {
         kv_dead_ = true;
         for (auto* v : {&kc_, &vc_})
             for (__half*& q : *v) { q = nullptr; CK(cudaMalloc(&q, fixed)); CK(cudaMemset(q, 0, fixed)); }
+        CK(cudaDeviceSynchronize());  // G399: zeroed before a launch on st_
         kv_dead_ = false;
     };
     for (auto* v : {&kc_, &vc_})

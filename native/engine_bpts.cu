@@ -862,6 +862,7 @@ void BptsEngine::init(const std::string& path, int device, double lo_cache_mb) {
         dt1cnt_ = (int*)dmalloc((size_t)DT1R_MAX_ROWS * KVH_ * 4);
         CK(cudaMemset(dt1cnt_, 0, (size_t)DT1R_MAX_ROWS * KVH_ * 4));
     }
+    CK(cudaDeviceSynchronize());  // G399: the load's blocking copies and memsets have landed before a launch on st_
 }
 
 int BptsEngine::set_stream_layers(int n) {
@@ -2393,6 +2394,7 @@ void BptsEngine::poison_stale() {
                 CK(cudaMemcpy(vc_[li] + r * D_, kp.data(), kp.size() * 2, cudaMemcpyHostToDevice));
             }
         }
+    CK(cudaDeviceSynchronize());  // G399: small pageable uploads return once staged
 }
 
 void BptsEngine::capture_pre_rope(bool on) {
