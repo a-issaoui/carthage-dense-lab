@@ -1,12 +1,18 @@
 # N5: dispatch and cost model
 
+**Scope and priority (2026-11-16):** the cost model covers the MoE path as well as dense models (tools/carthage_cost/moe.py).
+The priority is Claude Code on Carthage, served by Qwen3-Coder-30B-A3B (G402); the judge is E2E-2, successful hidden-test
+tasks per hour of agent wall time (G371, G382). A term is kept only if it is derived from the hardware and the model
+config or measured (H3). The MoE host-DRAM term is priced first (G330, G362).
+
 Stages (agreed with the user, 2026-11-03):
 - **N5.1 dispatch audit (this file):** every kernel-selection decision, machine-readable and tested. Read-only: no
   kernel changes, no GPU profiling.
 - **N5.2 cost annotation:** on tools/ir's nodes. FLOPs and DRAM / L2 / PCIe bytes are analytical; the launch and sync
   terms and the efficiency factors are calibrated from ncu / nsys on this GPU only, and labelled so.
-- **N5.3 validation:** predict existing measurements (decode, prefill; 0.6B / 1.5B / 3B / 7B; several lengths) within
-  10-15% before ranking anything.
+- **N5.3 validation:** predict existing measurements (decode, prefill; 0.6B / 1.5B / 3B / 7B; the 30B MoE; several
+  lengths) within 10-15% before ranking anything. The MoE launch and sync terms (6 us, 20 us) are estimates until one
+  nsys capture of a served token (G381 (3)).
 - **N5.4 plan ranking:** enumeration with dominance pruning and the exactness tier as a constraint. Byte-identical
   candidates are eligible by default; reassociation and precision changes need their gates. A solver (CP-SAT / MILP)
   only once per-layer decisions push the space past ~10^5 plans.

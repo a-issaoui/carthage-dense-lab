@@ -11,15 +11,22 @@ This file is the single plan and stays the active view: closed items are removed
 logged in the append-only changelog at the end (date, item, amendment, commit, preregistration, raw result,
 disposition), and results go to [RESEARCH_LOG.md](RESEARCH_LOG.md) or a report.
 
-## 0. Scope and definition of done
+## 0. Scope, priority and definition of done
 
-**In scope:** dense decoder-only transformers on the GTX 1650 first, then other NVIDIA GPUs. Inference only
+**Priority (2026-11-16):** Claude Code on Carthage. The served model is Qwen3-Coder-30B-A3B (MoE, experts on the CPU;
+launcher and client setup in [CLAUDE_CODE.md](CLAUDE_CODE.md), G402). The judging metric is **E2E-2: successful
+hidden-test tasks per hour of agent wall time** (G371, G382), with reproducibility (G384); speed and quality are judged
+through it. Dense families follow the MoE path (Track A, section 7b).
+
+**In scope:** MoE and dense decoder-only transformers on the GTX 1650 first, then other NVIDIA GPUs. Inference only
 ([INFERENCE_ONLY_SCOPE.md](INFERENCE_ONLY_SCOPE.md)): calibration-only PTQ and static transforms folded into weights
-are allowed; training, fine-tuning, distillation, learned draft heads and pretrained draft models are not.
+are allowed. Since 2026-11-14 (the user's breakthrough mandate; its register rows start at G372), small auxiliary training (predictors, draft heads) and
+model-file edits (expert precision, pruning) are allowed when they uplift the engine or the model, under the
+exact-greedy and numerics-tier gates. Pretraining, full fine-tuning and distillation are not in scope.
 
-**Frozen (kept compiling and tested, not developed):** MoE, MLA, Mamba / hybrid models, MoE expert offload, the
-historical planner / cost-model / economics programme, the C++ HTTP daemon prototype. Dense models larger than VRAM
-(CPU-resident weight planes, BPTS) are Track L (unfrozen 2026-10-28).
+**Frozen (kept compiling and tested, not developed):** MLA, Mamba / hybrid models, the historical planner / cost-model /
+economics programme, the C++ HTTP daemon prototype. Dense models larger than VRAM (CPU-resident weight planes, BPTS) are
+Track L (unfrozen 2026-10-28).
 
 **The dense engine is complete when:**
 1. **Models:** at least eight dense models from at least five families each have a full baseline row at matched
@@ -49,6 +56,9 @@ historical planner / cost-model / economics programme, the C++ HTTP daemon proto
 7. **Bandwidth floor (2026-11-04):** single-user decode of every model at every supported context runs at >= 85-90% of
    the measured read bandwidth (188.1 GB/s), or its gap is explained by the cost model and recorded (FIXES D12).
    Measured 2026-11-04: 74-77% (1.5B / 3B, 8k-32k), 68.5% (0.6B, older build).
+   **MoE:** decode is bound by host DRAM, not GPU bandwidth, so the floor is stated against host DRAM: the CPU-expert
+   bytes per token at 85-90% of the measured host read bandwidth (18.7-21.2 GB/s [measured], G330). Host DRAM is 30.3
+   of the 39.7 ms per token [calc, G381 (2)]; a shortfall is explained by the cost model and recorded (FIXES D12, G362).
 
 ## 1. Starting point
 

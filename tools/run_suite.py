@@ -22,9 +22,10 @@ ROOT = Path(__file__).resolve().parents[1]
 COUNT = re.compile(r"(\d+) (passed|failed|skipped|errors?|xfailed|xpassed|deselected)")
 TIMEOUT = 3600
 # files measured over the default, with the measurement: 6,990 s alone on the GTX 1650 with the nested multi-slot node
-# deselected (N5 G291, results/q68b/g291/run.log: test_prefill_tails_at_the_cap 3,936 s of it), +30%; used until a
-# summary has the file's own time
-BUDGET = {"test_bpts_kv8v_engine.py": 9000}
+# deselected (N5 G291, results/q68b/g291/run.log: test_prefill_tails_at_the_cap 3,936 s of it); used until a summary
+# has the file's own time. The merge suite of 9149c3de ran 60 of its 68 tests in 9,000 s under load and the last 8
+# alone in 2,285 s (N5 G445): 11,285 s, +6%
+BUDGET = {"test_bpts_kv8v_engine.py": 12000}
 # N5 G445: a file's cap is its last recorded time (the previous summary.json in OUT_DIR) x this margin, never under
 # TIMEOUT or its BUDGET: the measured time, with room for a slower host (the 9,000 s budget ran out at 60 of 68 tests
 # with the load average at 7-17)
