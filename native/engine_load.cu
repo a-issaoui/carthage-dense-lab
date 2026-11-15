@@ -613,6 +613,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         throw std::runtime_error("CARTHAGE_KV8_SIM needs the FP16 KV1 cache (CARTHAGE_KV8 off), no MLA, head_dim 64 / 128");
     const size_t k_elem = kv8_ && !kv8v_ ? 1 : 2, v_elem = kv8_ ? 1 : 2;  // bytes per cached value
     kc_bytes_ = kvn * k_elem; vc_bytes_ = mla ? 0 : kvn * v_elem;
+    kv_cap_ = max_len_;
     for (int i = 0; i < cfg_.layers; ++i) {
         __half *k, *v = nullptr;
         CK(cudaMalloc(&k, kvn * k_elem)); CK(cudaMemset(k, 0, kvn * k_elem));
@@ -898,7 +899,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
 }
 
 long long Engine::expert_fit(double cap_mib) {
-    const auto held = [this] { return ne1_adapt_ ? (long long)ne1_owner_.size() : (long long)ne1_static_n_; };
+    const auto held = [this] { return ne1_adapt_ ? (long long)ne1_owner_.size() - ne1_floor_ : (long long)ne1_static_n_; };
     if (!ne1_auto_) return held();
     if (!(cap_mib >= 0.0 && cap_mib <= 1e9)) throw std::runtime_error("expert_fit: cap_mib must be in [0, 1e9]");
     if (ne1_calls_ || ne1_picks_ || std::any_of(lens_.begin(), lens_.end(), [](int n) { return n > 0; })) throw std::runtime_error("expert_fit: the engine has already run a pass");
@@ -907,7 +908,7 @@ long long Engine::expert_fit(double cap_mib) {
     const double room = std::min(cap_mib * 1048576.0 - (double)(t - f), (double)f);  // never above what is free
     const long long nblk = room <= 0 ? 0 : std::min<long long>((long long)(room / (double)expert_raw_bytes_),
                                                                 (long long)ne1_routers_ * cfg_.num_experts);
-    ne1_fit(nblk);  // throws with the cache still empty (its allocation comes first)
+    if (!kv_slab_fit(nblk)) ne1_fit(nblk);  // throws with the cache still empty (its allocation comes first)
     ne1_auto_ = false;
     return held();  // a static placement file shorter than the room holds fewer
 }
@@ -925,6 +926,15 @@ void Engine::release() {
             if (q) cudaFree(q);
     if (moe_passes_)
         fprintf(stderr, "MoE prefill: %lld batched passes on %lld expert streams\n", moe_passes_, moe_streams_);
+    if (kv_slab_) {  // G380 b: kc_ / vc_ and the cache are views into the slab
+        if (kv_grows_ + kv_shrinks_)
+            fprintf(stderr, "KV: %lld growths, %lld shrinks, %lld expert blocks evicted, %.0f ms\n", kv_grows_, kv_shrinks_,
+                    kv_evicted_, kv_ms_);
+        kc_.clear(); vc_.clear();
+        ne1_cache_ = nullptr;
+        cudaFree(kv_slab_);
+        kv_slab_ = nullptr;
+    }
     for (auto* p : kc_) cudaFree(p);
     for (auto* p : vc_) cudaFree(p);
     for (auto* p : ks_) cudaFree(p);

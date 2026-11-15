@@ -1,0 +1,21 @@
+{
+ "name": "g380b-elastic-kv",
+ "build": ["all"],
+ "lint": true,
+ "tests": [
+  "tests/test_ne1_adaptive.py",
+  "tests/test_moe_shared_stream.py",
+  "tests/test_carthage_cost_moe.py",
+  "tests/test_dispatch_table.py",
+  "tests/test_dispatch_kernels.py",
+  "tests/test_knobs.py",
+  "tests/test_fixes_register.py",
+  "tests/test_serve_gpu.py::test_native_server_spec_policy_keeps_greedy_answers"
+ ],
+ "sanitize": {
+  "model": "qwen2.5-1.5b-m0",
+  "context": 128,
+  "tokens": 2,
+  "tools": ["memcheck"]
+ }
+}

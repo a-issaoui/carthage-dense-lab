@@ -309,6 +309,26 @@ def ne1_fit(h: dict, max_len: int, cap_mib: float, margin_mib: float = 64.0, **k
     return lo
 
 
+
+def elastic_blocks(h: dict, max_len: int, fitted: int, cap: int, step: int = 1024, symmetric: bool = True) -> int:
+    """The expert blocks the cache can use while the elastic KV's stride is cap positions (N5 G380 b,
+    Engine::kv_slab_fit / ne1_floor_for): one slab of the fixed layout's bytes (the fp16 KV at max_len + the fitted
+    blocks), the KV at its bottom, the blocks counted from its top. step: CARTHAGE_KV_STEP. The slab replaces the
+    per-cache KV allocations and the cache's own; its total is theirs, so allocations() keeps the VRAM figure."""
+    s, c = shape(h, symmetric), h["config"]
+    if not 0 < step < max_len or cap % step and cap != max_len or not step <= cap <= max_len:
+        raise ValueError("0 < step < max_len; cap: a multiple of step, or max_len")
+    every = s["layers"] * s["E"]
+    if not 0 < fitted < every:
+        return fitted  # the engine keeps the fixed layout
+    pos = s["all_layers"] * 2 * c["kv_heads"] * c["head_dim"] * 2  # one position in every K and V buffer
+    total = pos * max_len + fitted * s["raw"]
+    blocks = min(every, (total - pos * step) // s["raw"])
+    off0 = (total - blocks * s["raw"]) // 256 * 256
+    floor = 0 if pos * cap <= off0 else -(-(pos * cap - off0) // s["raw"])
+    return blocks - min(blocks, floor)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="the MoE cost / VRAM model of a .cbin (N5 G354)")
     ap.add_argument("cbin")

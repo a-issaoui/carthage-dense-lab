@@ -290,10 +290,10 @@ void Engine::ne1_plan(int li) {
     }
     std::sort(c.begin(), c.end(), [&](int a, int b) { return ne1_cnt_[a] != ne1_cnt_[b] ? ne1_cnt_[a] > ne1_cnt_[b] : a < b; });
     for (int x : c) {
-        if (ne1_owner_.empty()) break;
-        int v = 0;
+        if (ne1_floor_ >= (int)ne1_owner_.size()) break;  // G380 b: the blocks below the floor are under the KV
+        int v = ne1_floor_;
         long long least = LLONG_MAX;  // the least used block, the lowest index on a tie; an empty block counts -1
-        for (int b = 0; b < (int)ne1_owner_.size(); ++b) {
+        for (int b = ne1_floor_; b < (int)ne1_owner_.size(); ++b) {
             const long long key = ne1_owner_[b] < 0 ? -1 : (long long)ne1_cnt_[ne1_owner_[b]];
             if (key < least) { least = key; v = b; }
         }
@@ -593,7 +593,7 @@ void Engine::ne1_setup() {
     CK(cudaEventCreateWithFlags(&ne1_ev_, cudaEventDisableTiming));
 }
 
-void Engine::ne1_fit(long long nblk) {
+void Engine::ne1_fit(long long nblk, uint8_t* slab, int floor) {
     const int E = cfg_.num_experts, NL = (int)layers_.size();
     const bool adapt = env_flag("CARTHAGE_NE1_ADAPT", true) && nblk > 0;  // G359 (engine.h)
     std::vector<std::pair<int, int>> want;
@@ -621,9 +621,10 @@ void Engine::ne1_fit(long long nblk) {
     std::vector<int> tab(ne1_tab_h_.size(), -1), layer_n(NL, 0);
     int n = 0;
     for (auto [l, e] : want) {
-        if (n >= nblk) break;
+        if (n >= nblk - floor) break;
         if (tab[(size_t)l * E + e] >= 0) continue;  // a duplicate line
-        tab[(size_t)l * E + e] = n++;
+        tab[(size_t)l * E + e] = slab ? (int)nblk - 1 - n : n;  // G380 b: the slab's blocks fill from the top
+        ++n;
         layer_n[l] += 1;
     }
     const int cap = adapt ? (int)nblk : n;  // adaptive: the whole budget, the blocks past n are filled in use
@@ -633,13 +634,13 @@ void Engine::ne1_fit(long long nblk) {
         if (tab[id] >= 0) owner[tab[id]] = (int)id;
     size_t free_b, total_b;
     CK(cudaMemGetInfo(&free_b, &total_b));
-    if ((size_t)cap * expert_raw_bytes_ > free_b)  // G360: by name, not a raw out of memory (the blocks it would hold)
+    if (!slab && (size_t)cap * expert_raw_bytes_ > free_b)  // G360: by name, not a raw out of memory (the blocks it would hold)
         throw std::runtime_error("expert budget: " + std::to_string(cap) + " blocks (" +
                                  std::to_string((size_t)cap * expert_raw_bytes_ >> 20) + " MiB) exceed the " +
                                  std::to_string(free_b >> 20) + " MiB free on the device after the engine's other "
                                  "allocations (lower CARTHAGE_EXPERT_GPU_MB)");
-    uint8_t* cache = nullptr;
-    CK(cudaMalloc((void**)&cache, std::max<size_t>((size_t)cap * expert_raw_bytes_, 256)));
+    uint8_t* cache = slab;
+    if (!slab) CK(cudaMalloc((void**)&cache, std::max<size_t>((size_t)cap * expert_raw_bytes_, 256)));
     // from here nothing throws before the engine's state is whole again (G360: a failed fit leaves the empty cache)
     cudaError_t st = cudaSuccess;
     for (int l = 0; l < NL && st == cudaSuccess; ++l)
@@ -650,7 +651,7 @@ void Engine::ne1_fit(long long nblk) {
     if (st == cudaSuccess) st = cudaMemcpy(ne1_tab_, tab.data(), tab.size() * 4, cudaMemcpyHostToDevice);
     if (st != cudaSuccess) {
         cudaMemcpy(ne1_tab_, ne1_tab_h_.data(), ne1_tab_h_.size() * 4, cudaMemcpyHostToDevice);  // the old (empty) table
-        cudaFree(cache);
+        if (!slab) cudaFree(cache);
         throw std::runtime_error(std::string("NE1 cache upload: ") + cudaGetErrorString(st));
     }
     cudaFree(ne1_cache_);
@@ -667,6 +668,153 @@ void Engine::ne1_fit(long long nblk) {
         fprintf(stderr, "ne1 warning: the placement lists %d distinct pairs, the budget holds %lld blocks - %lld blocks "
                         "(%.1f MiB) of the expert budget stay unused\n", n, nblk, nblk - n,
                 (nblk - n) * expert_raw_bytes_ / 1048576.0);
+}
+
+// ---- N5 G380 b (engine.h): the elastic boundary between the KV and the expert cache
+int Engine::ne1_floor_for(int cap) const {
+    const size_t kv = kv_pos_bytes() * (size_t)cap;
+    return kv <= kv_off0_ ? 0 : (int)((kv - kv_off0_ + expert_raw_bytes_ - 1) / expert_raw_bytes_);
+}
+
+void Engine::kv_place() {
+    const size_t buf = (size_t)cfg_.kv_heads * kv_cap_ * cfg_.head_dim * 2;  // today's order: K then V of each layer
+    for (size_t i = 0; i < kc_.size(); ++i) {
+        kc_[i] = (__half*)(kv_slab_ + 2 * i * buf);
+        vc_[i] = (__half*)(kv_slab_ + (2 * i + 1) * buf);
+    }
+    kc_bytes_ = vc_bytes_ = buf;
+}
+
+bool Engine::kv_slab_fit(long long nblk) {
+    const long long all = (long long)ne1_routers_ * cfg_.num_experts;
+    int step = 1024;  // positions (FIXES G394: chosen, not measured); the tests cross boundaries with a small one
+    if (const char* s = std::getenv("CARTHAGE_KV_STEP")) step = atoi(s);
+    bool windows = false;
+    for (int w : cfg_.windows) windows |= w > 0;
+    // the scope: the fitted adaptive cache that does not hold every expert, the fp16 KV of one slot, no graph (a
+    // captured graph bakes kc_ and the stride; MoE engines capture none), no scratch sized by max_len (O19 / O20)
+    if (kv_slab_ || !env_flag("CARTHAGE_KV_ELASTIC", true) || !env_flag("CARTHAGE_NE1_ADAPT", true) ||
+        std::getenv("CARTHAGE_NE1_PLACEMENT") || nblk < 1 || nblk >= all || n_slots_ != 1 || kv8_ || kv8_sim_ ||
+        cfg_.kv_lora_rank || windows || o19_ || o20_ || !graphs_.empty() || step < 1 || step >= max_len_)
+        return false;
+    const size_t B = expert_raw_bytes_, pos_b = kv_pos_bytes(), fixed = kc_bytes_;
+    const size_t bytes = pos_b * (size_t)max_len_ + (size_t)nblk * B;  // what the fixed layout holds at this budget
+    const auto fixed_layout = [&] {  // back to one zeroed buffer per cache; kv_dead_ until every buffer is back
+        kc_bytes_ = vc_bytes_ = fixed;
+        kv_cap_ = max_len_;
+        kv_dead_ = true;
+        for (auto* v : {&kc_, &vc_})
+            for (__half*& q : *v) { q = nullptr; CK(cudaMalloc(&q, fixed)); CK(cudaMemset(q, 0, fixed)); }
+        kv_dead_ = false;
+    };
+    for (auto* v : {&kc_, &vc_})
+        for (__half*& q : *v) { cudaFree(q); q = nullptr; }  // no pass has run (expert_fit): they hold zeros
+    uint8_t* slab = nullptr;
+    if (cudaMalloc((void**)&slab, bytes) != cudaSuccess) {
+        cudaGetLastError();
+        fprintf(stderr, "KV: the device refused one slab of %zu MiB, the fixed layout stays\n", bytes >> 20);
+        fixed_layout();
+        return false;
+    }
+    // the rows are not zeroed: every row is written before a kernel reads it (T is clamped to pos + 1)
+    kv_slab_ = slab; kv_slab_bytes_ = bytes;
+    kv_step_ = kv_cap_ = step;
+    kv_top_ = 0;
+    const long long P = std::min<long long>(all, (long long)((bytes - pos_b * (size_t)step) / B));
+    kv_off0_ = (bytes - (size_t)P * B) / 256 * 256;  // the blocks keep cudaMalloc's alignment
+    ne1_floor_ = ne1_floor_for(kv_cap_);
+    kv_place();
+    try {
+        ne1_fit(P, kv_slab_ + kv_off0_, ne1_floor_);
+    } catch (...) {
+        cudaFree(kv_slab_);
+        kv_slab_ = nullptr;
+        kv_slab_bytes_ = kv_off0_ = 0;
+        ne1_floor_ = 0;
+        fixed_layout();
+        throw;
+    }
+    fprintf(stderr, "KV: elastic in steps of %d positions, %lld expert blocks at %d positions, %lld at %d\n", step,
+            P - ne1_floor_, kv_cap_, P - std::min<long long>(P, ne1_floor_for(max_len_)), max_len_);
+    return true;
+}
+
+void Engine::kv_resize(int cap, int live) {
+    if (hg1_L_ || !ne1_promo_.empty()) throw std::runtime_error("kv_resize: an expert job is pending");
+    const auto t0 = std::chrono::steady_clock::now();
+    const int E = cfg_.num_experts, old = kv_cap_, P = (int)ne1_owner_.size();
+    const size_t hb = (size_t)cfg_.head_dim * 2, items = kc_.size() * 2 * cfg_.kv_heads, n = (size_t)live * hb;
+    try {
+        CK(cudaDeviceSynchronize());  // nothing reads the cache or the rows while they move
+        // item it = one (buffer, kv head): live rows at it * stride. A chunk no longer than the item's shift never
+        // overlaps its own source, and the order keeps every unmoved item whole: growth runs from the last item
+        // and each item's end (new start >= every earlier item's old end), a shrink from the first and its start
+        if (cap > old) {
+            const int nf = std::min(ne1_floor_for(cap), P);
+            bool evicted = false;
+            for (int b = ne1_floor_; b < nf; ++b) {
+                const int id = ne1_owner_[b];
+                if (id < 0) continue;
+                ne1_tab_h_[id] = -1;  // its count stays: the policy may bring it back into another block
+                --ne1_layer_n_[id / E];
+                ne1_owner_[b] = -1;
+                ++kv_evicted_;
+                evicted = true;
+            }
+            ne1_floor_ = nf;
+            if (evicted) CK(cudaMemcpy(ne1_tab_, ne1_tab_h_.data(), ne1_tab_h_.size() * 4, cudaMemcpyHostToDevice));
+            for (size_t it = items - 1; it >= 1; --it) {
+                const size_t shift = it * (size_t)(cap - old) * hb;
+                uint8_t* s = kv_slab_ + it * (size_t)old * hb;
+                for (size_t o = n; o > 0;) {
+                    const size_t c = std::min(o, shift);
+                    o -= c;
+                    CK(cudaMemcpy(s + shift + o, s + o, c, cudaMemcpyDeviceToDevice));
+                }
+            }
+            ++kv_grows_;
+        } else {
+            for (size_t it = 1; it < items; ++it) {
+                const size_t shift = it * (size_t)(old - cap) * hb;
+                uint8_t* s = kv_slab_ + it * (size_t)old * hb;
+                for (size_t o = 0; o < n;) {
+                    const size_t c = std::min(n - o, shift);
+                    CK(cudaMemcpy(s - shift + o, s + o, c, cudaMemcpyDeviceToDevice));
+                    o += c;
+                }
+            }
+            ne1_floor_ = std::min(ne1_floor_for(cap), P);  // the freed blocks are empty: the policy takes them first
+            ++kv_shrinks_;
+        }
+    } catch (...) {
+        kv_dead_ = true;
+        throw;
+    }
+    kv_cap_ = cap;
+    kv_place();
+    kv_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+}
+
+void Engine::kv_reserve(long long need, bool request_start) {
+    if (kv_dead_) throw std::runtime_error("the KV was lost in a failed resize or fit: reload the engine");
+    if (!kv_slab_) return;
+    const long long step = kv_step_;
+    const int want = (int)std::min<long long>(max_len_, (std::max(need, 1LL) + step - 1) / step * step);
+    if (!request_start) {  // inside a request: growth only, every row a pass of this request wrote moves
+        if (want > kv_cap_) kv_resize(want, std::min(kv_top_, kv_cap_));
+        return;
+    }
+    kv_top_ = lens_[0];  // the rows past the committed length are rewritten before they are read
+    const int roomy = (int)std::min<long long>(max_len_, want + step);  // a shrink leaves one step for the reply
+    if (want > kv_cap_) kv_resize(want, lens_[0]);
+    else if (roomy < kv_cap_) kv_resize(roomy, lens_[0]);
+}
+
+void Engine::kv_state(long long out[6]) const {
+    out[0] = kv_slab_ != nullptr;
+    out[1] = kv_cap_;
+    out[2] = ne1_adapt_ ? (long long)ne1_owner_.size() - ne1_floor_ : (long long)ne1_static_n_;
+    out[3] = kv_grows_; out[4] = kv_shrinks_; out[5] = kv_evicted_;
 }
 
 }  // namespace carthage

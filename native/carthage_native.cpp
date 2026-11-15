@@ -34,6 +34,7 @@ using carthage::Engine;
 
 static double expert_gpu_mb() {  // MoE: VRAM for experts (CARTHAGE_EXPERT_GPU_MB, default 0 = all on the CPU)
     const char* e = getenv("CARTHAGE_EXPERT_GPU_MB");
+    if (e && !strcmp(e, "auto")) return -1.0;  // G360: the cache waits for expert_fit (session's test knob below)
     return e ? std::max(0.0, atof(e)) : 0.0;  // round-2 C11 (the C API clamps too)
 }
 
@@ -264,6 +265,9 @@ static int tfscore(const std::string& model, int pre, int max_len) {
 // context in pieces cut at its absolute multiples of chunk (the served reuse path). B n k: k slots stepped together.
 // V n ids: G's n tokens decoded plainly, then again after a reset through verify passes of 2, 3, 8, 16, ... rows
 // drafted with those tokens (N5 G356 c); it prints the second run, which must equal G's line: tokens and digests.
+// R k: roll slot 0 back to its first k rows (the served prefix reuse), no output.
+// CARTHAGE_TEST_EXPERT_FIT_MIB=x with CARTHAGE_EXPERT_GPU_MB=auto: the served fit (cdense_expert_fit) with x MiB of
+// room above the device memory in use; the session then ends with a kv_state line (N5 G380 b).
 static int session(const std::string& model, int n_slots, int max_len, int chunk) {
     if (chunk < 1) throw std::runtime_error("session: chunk >= 1");
     Engine eng(model, n_slots, max_len, 512, 0, expert_gpu_mb());
@@ -271,6 +275,8 @@ static int session(const std::string& model, int n_slots, int max_len, int chunk
     auto sec = [](auto a, auto b) { return std::chrono::duration<double>(b - a).count(); };
     auto ids_of = [](std::istringstream& a) { return parse_ids(a, "session"); };
     if (const char* rd = getenv("CARTHAGE_ROUTE_DUMP")) eng.route_dump = checked_fopen(rd, "wb");  // G359: the replay's input
+    const char* fit = getenv("CARTHAGE_TEST_EXPERT_FIT_MIB");
+    if (fit) eng.expert_fit((double)eng.vram_bytes() / 1048576.0 + atof(fit));
     printf("READY\n");
     fflush(stdout);
     for (std::string line; std::getline(std::cin, line);) {
@@ -279,6 +285,7 @@ static int session(const std::string& model, int n_slots, int max_len, int chunk
         int n = 0;
         a >> cmd >> n;
         if (n < 1) throw std::runtime_error("session: n >= 1");
+        if (cmd == "R") { eng.rollback(0, n); continue; }
         std::vector<double> t;
         std::vector<int32_t> tok;
         uint64_t dig = 0xcbf29ce484222325ull;
@@ -361,6 +368,11 @@ static int session(const std::string& model, int n_slots, int max_len, int chunk
             printf("{\"logits_fnv64\": \"%016llx\", \"kv_fnv64\": \"%016llx\"}\n", (unsigned long long)dig,
                    (unsigned long long)eng.kv_digest(0xcbf29ce484222325ull));
         fflush(stdout);
+    }
+    if (fit) {
+        long long k[6];
+        eng.kv_state(k);
+        printf("{\"kv_state\": [%lld, %lld, %lld, %lld, %lld, %lld]}\n", k[0], k[1], k[2], k[3], k[4], k[5]);
     }
     if (eng.route_dump) checked_fclose(eng.route_dump, "route dump");
     return 0;

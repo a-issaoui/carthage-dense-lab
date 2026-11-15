@@ -166,6 +166,9 @@ class Engine {
     // leaves: blocks = (cap_mib - the device memory in use now) / one expert block. Before the first pass; a no-op once
     // fitted, on a dense model or when NE1 is off. Returns the cache's blocks.
     long long expert_fit(double cap_mib);
+    // N5 G380 b: the KV / expert-cache boundary (kv_reserve). out: elastic layout (0 / 1), the KV stride in
+    // positions, the cache's usable blocks, growths, shrinks, the resident blocks the growths evicted
+    void kv_state(long long out[6]) const;
 
   private:
     // step 5.2b-2: RMSNorm + activation quantisation fused into one launch (bit-identical); CARTHAGE_FUSE_NQ=0 disables
@@ -324,6 +327,29 @@ class Engine {
     // KV cache: per layer [NS, KVH, L, D]
     std::vector<__half*> kc_, vc_;
     size_t kc_bytes_ = 0, vc_bytes_ = 0;  // one layer's allocation
+    // N5 G380 b, the elastic boundary (MoE with the fitted adaptive NE1 cache, fp16 KV, one slot): expert_fit moves
+    // the KV into one slab shared with the cache. The KV sits at the bottom with a stride of kv_cap_ positions (a
+    // multiple of kv_step_, never above max_len_), kc_ / vc_ are views into it; the cache's blocks are counted from
+    // the slab's top, and the blocks below ne1_floor_ are the ones the KV covers at this cap. kv_reserve(n) runs
+    // before a pass writes position n - 1: it grows the cap (evicting the covered blocks, then moving the live rows
+    // to the new stride, a byte copy) and, at the start of a request only, shrinks it. Every kernel reads the stride
+    // from kv_cap_ (= max_len_ in the fixed layout) and the tokens do not depend on the cache's content (NE1), so
+    // both layouts give the same bytes.
+    int kv_cap_ = 0;
+    uint8_t* kv_slab_ = nullptr;
+    size_t kv_slab_bytes_ = 0, kv_off0_ = 0;  // block 0's offset in the slab
+    int kv_step_ = 0;
+    int kv_top_ = 0;   // rows [0, kv_top_) of the slot may have been written under this cap
+    int ne1_floor_ = 0;
+    bool kv_dead_ = false;  // a resize failed half way: the rows are lost
+    long long kv_grows_ = 0, kv_shrinks_ = 0, kv_evicted_ = 0;
+    double kv_ms_ = 0;
+    size_t kv_pos_bytes() const { return kc_.size() * 2 * cfg_.kv_heads * cfg_.head_dim * 2; }  // one position, every buffer
+    int ne1_floor_for(int cap) const;
+    bool kv_slab_fit(long long nblk);       // false: the fixed layout stays (the caller fits the cache as before)
+    void kv_place();                        // kc_ / vc_ at kv_cap_
+    void kv_resize(int cap, int live);
+    void kv_reserve(long long need, bool request_start);
     // activations
     __half *x_ = nullptr, *h_ = nullptr, *qp_ = nullptr, *kp_ = nullptr, *vp_ = nullptr, *q_ = nullptr,
            *att_ = nullptr, *g_ = nullptr, *u_ = nullptr, *m_ = nullptr, *y_ = nullptr, *logits_ = nullptr;
@@ -435,7 +461,9 @@ class Engine {
     bool ne1_pending_ = false;
     long long ne1_hits_ = 0;                // routed experts served from the cache (reported at release)              // the pending HG1 job has GPU experts (wait ne1_ev_ before its combine)
     void ne1_setup();                       // parameters, tables, the small buffers: an empty cache
-    void ne1_fit(long long nblk);           // the cache of nblk blocks: placement, uploads (once, before any pass)
+    // the cache of nblk blocks: placement, uploads (once, before any pass). slab: the blocks live there (G380 b),
+    // filled from the top down to block floor
+    void ne1_fit(long long nblk, uint8_t* slab = nullptr, int floor = 0);
     int ne1_static_n_ = 0;                  // the static cache's blocks (CARTHAGE_NE1_ADAPT=0)
     bool ne1_auto_ = false;                 // G360: the cache waits for expert_fit (budget "auto")
     // G359: the cache adapts to the session (CARTHAGE_NE1_ADAPT, on with NE1). Every one-row layer call counts its

@@ -96,6 +96,8 @@ MoE expert placement / CPU-expert scheduling
 | `CARTHAGE_EMBED_HOST` | `untied && MoE` | keep an untied embedding table in host RAM | `native/engine_load.cu` |
 | `CARTHAGE_EXPERT_GPU_MB` | `auto (C API, server); 0 (carthage-native)` | VRAM budget (MiB) for whole GPU expert layers, or for the NE1 cache with CARTHAGE_NE1=1; auto (G360): NE1 with a cache sized at load to what the server's VRAM cap leaves (cdense_expert_fit) | `native/capi_dense.cpp`, `native/carthage_native.cpp` |
 | `CARTHAGE_HG1` | `1` | overlap one-row CPU experts with the next GPU work | `native/engine_moe.cu` |
+| `CARTHAGE_KV_ELASTIC` | `1` | the fitted adaptive NE1 cache and the fp16 KV share one slab: the KV's stride follows the context in steps and the cache holds what the KV does not cover (G380 b); 0 keeps one buffer of max_len per cache | `native/engine_moe.cu` |
+| `CARTHAGE_KV_STEP` | `1024` | elastic KV: positions per step of the stride (below max_len, else the fixed layout) | `native/engine_moe.cu` |
 | `CARTHAGE_MOE_BATCH_MIN` | `48` | rows from which the batched MoE prompt path is used | `native/engine_load.cu` |
 | `CARTHAGE_MOE_RING` | `32` | expert streaming ring size (prompt path) | `native/engine_load.cu` |
 | `CARTHAGE_MOE_SHARE` | `3` | batched prefill pieces of a request run on one expert stream (1..64; 1 = every pass streams alone) | `native/engine_load.cu` |
@@ -105,6 +107,8 @@ MoE expert placement / CPU-expert scheduling
 | `CARTHAGE_NE1_HALF_LIFE` | `128` | adaptive NE1: decoded tokens between halvings of the pick counts | `native/engine_moe.cu` |
 | `CARTHAGE_NE1_MARGIN` | `3` | adaptive NE1: count lead a routed expert needs over the least used block to replace it | `native/engine_moe.cu` |
 | `CARTHAGE_NE1_PLACEMENT` | `` | NE1 placement file | `native/engine_moe.cu` |
+| `CARTHAGE_ROWS` | `1` | CPU experts of a 2..47-row pass: 1 runs each expert's rows in one parallel region, 0 keeps the per-expert loop | `native/carthage_native.cpp`, `native/engine_moe.cu` |
+| `CARTHAGE_ROWS_HG1` | `1` | 2..16-row passes take the HG1 path with their resident experts' rows on the GPU (G356 c); 0: one-row passes only | `native/engine_moe.cu` |
 
 ## serving
 
@@ -134,6 +138,7 @@ forensic tracing, dumps or diagnostics; synchronizes, never for timing
 | `CARTHAGE_CHECK_INDICES` | `0` | 1 = the legacy carthage_dp4a / carthage_qlinear bindings range-check device index tensors (slot, pos, token ids, block table) with a device sync per call; the engine owns these values | `kernels/carthage_dp4a_ops.cpp`, `kernels/carthage_qlinear_ops.cpp` |
 | `CARTHAGE_DT1_PROBE_OUT` | `dt1_probe.csv` | N5 D18d: build/carthage-native-probe decodeprof writes the DT1 per-block phase timeline (CSV) here; read only by the probe build (CARTHAGE_DT1_PROBE), never by a shipped binary | `native/carthage_native.cpp` |
 | `CARTHAGE_GATE_DIGEST` | `0` | logits digest records in session / llscore output | `native/digest.h` |
+| `CARTHAGE_LOOKUP_TRACE` | `` | C API: append one JSON line per lookup request to this path: its prompt and emitted ids and every pass (rows, accepted, match length, ms) (G387) | `native/capi_dense.cpp` |
 | `CARTHAGE_MOE_PROF` | `` | MoE timing breakdown (adds synchronization) | `native/carthage_native.cpp`, `native/engine_load.cu` |
 | `CARTHAGE_PASS_DETAIL` | `` | batchprof per-pass detail | `native/carthage_native.cpp` |
 | `CARTHAGE_QUANT_DUMP` | `` | binary dump of MLP activation quantizations | `native/engine_load.cu` |
@@ -143,6 +148,7 @@ forensic tracing, dumps or diagnostics; synchronizes, never for timing
 | `CARTHAGE_TRACE` | `` | semantic trace log file (passes, drafts, targets; never durations: those come from nsys) | `native/trace.h` |
 | `CARTHAGE_VPROF_BLOCKS` | `` | vprof block selection | `native/carthage_native.cpp` |
 | `CARTHAGE_VPROF_PASSES_OUT` | `` | vprof per-pass output path | `native/carthage_native.cpp` |
+| `CARTHAGE_VPROF_WARM` | `` | carthage-native vprof: this many one-row greedy steps first (rolled back), so an adaptive expert cache holds the prompt's experts | `native/carthage_native.cpp` |
 
 ## test
 
@@ -157,6 +163,7 @@ test-only hook
 | `CARTHAGE_KTUNE_FORCE_KS` | `` | 4 / 8 forces the one-row NC 1 GEMV k-slices on every eligible launch (bypassing the load-time choice), KS@bits:N:K:group[,...] on those shapes only (tests); every KS gives the same bytes (canonical virtual slices) | `kernels/carthage_qlinear.cu` |
 | `CARTHAGE_TEST_AUTO_GPU` | `` | N5 G208 / FIXES G285 test hook: major.minor.sms replaces the GPU identity CARTHAGE_BPTS_ATTN=auto looks up in kAutoFamily (nothing else); a malformed value is refused | `native/engine_bpts.cu` |
 | `CARTHAGE_TEST_DMALLOC_FAIL` | `0` | N5 G208 I.7 fault injection: the n-th device allocation of the 7B engine's construction throws (0 = off) | `native/engine_bpts.cu` |
+| `CARTHAGE_TEST_EXPERT_FIT_MIB` | `` | carthage-native session with CARTHAGE_EXPERT_GPU_MB=auto: fit the expert cache as the server does, with this many MiB of room above the device memory in use | `native/carthage_native.cpp` |
 | `CARTHAGE_TEST_HG1_THROW` | `` | inject an HG1 CPU-expert failure | `native/engine_moe.cu` |
 | `CARTHAGE_TEST_ISA_MISSING` | `` | force the CPU-ISA refusal path | `native/cpu_check.h` |
 | `CARTHAGE_TEST_LOAD_DELAY_MS` | `` | carthage-server: sleep this many ms before the engine load (TEST ONLY: the model-file swap test) | `native/server_main.cpp` |

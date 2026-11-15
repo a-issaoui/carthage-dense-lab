@@ -160,6 +160,25 @@ def test_vram_groups_add_up_and_ne1_fit_respects_the_cap(monkeypatch):
     assert moe.ne1_fit(h, 8192, cap_mib=4096.0, kv="kv8v") > n  # a smaller cache leaves room for more experts
 
 
+
+def test_the_elastic_kv_gives_its_unused_positions_to_the_cache():
+    """N5 G380 b: at the full context the cache is the fitted one; each step the KV does not cover is expert blocks."""
+    h = hdr()
+    raw = moe.shape(h)["raw"]
+    pos = L * 2 * h["config"]["kv_heads"] * h["config"]["head_dim"] * 2
+    assert moe.elastic_blocks(h, 8192, 740, 8192) in (739, 740)
+    by_cap = [moe.elastic_blocks(h, 8192, 740, cap) for cap in range(1024, 8193, 1024)]
+    assert by_cap == sorted(by_cap, reverse=True)
+    for cap, n in zip(range(1024, 8193, 1024), by_cap, strict=True):
+        assert abs(n - (740 + pos * (8192 - cap) / raw)) <= 1  # the KV's bytes below max_len, in blocks
+    assert moe.elastic_blocks(h, 8192, L * E - 1, 1024) == L * E  # never more than every expert
+    assert moe.elastic_blocks(h, 8192, 0, 1024) == 0 and moe.elastic_blocks(h, 8192, L * E, 1024) == L * E  # fixed
+    assert moe.elastic_blocks(h, 256, 6, 256, step=48) <= 6 < moe.elastic_blocks(h, 256, 6, 96, step=48)
+    for bad in ((8192, 1000, 1024), (8192, 512, 1024), (8192, 9216, 1024), (1024, 1024, 1024)):
+        with pytest.raises(ValueError):
+            moe.elastic_blocks(h, bad[0], 740, bad[1], step=bad[2])
+
+
 def test_bad_inputs_are_refused():
     with pytest.raises(SystemExit):
         moe.shape({"config": {"hidden": 8}})

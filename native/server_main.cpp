@@ -119,6 +119,7 @@ int cdense_set_draft(void* e, const char* draft_path, int k, char* err, int errl
 int cdense_prefill_reused(void* e);
 int cdense_lookup_hist(void* e, long long* out);
 int cdense_expert_fit(void* e, double cap_mib, long long* blocks, char* err, int errlen);
+int cdense_kv_state(void* e, long long* out);
 // X5 Track L: the 7B GPU + CPU engine (native/capi_bpts.cpp)
 void* cbpts_create(const char* path, int max_len, double lo_cache_mb, char* err, int errlen);
 void* cbpts_create_slots(const char* path, int max_len, double lo_cache_mb, int slots, int stream_layers, char* err,
@@ -1789,6 +1790,7 @@ struct Startup {
     double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1, tau = -1;
     int slots = 1, max_len = 0, stream = -1, piece = -1, lookup_k = 0, lookup_ngram = 0, draft_k = 0, warm_ms = -1;
     long long expert_blocks = -1;  // N5 G360: the MoE expert cache the load fitted under the cap (-1: not asked)
+    long long kv_cap = -1;         // N5 G380 b: the elastic KV's stride after the load (-1: the fixed layout, max_len)
     void print(const char* decision, const std::string& why) const {
         auto num = [](double x) { return x < 0 ? std::string("null") : jnum(std::round(x * 10) / 10); };
         auto str = [](const std::string& s) { return s.empty() ? std::string("null") : jstr(s); };
@@ -1798,7 +1800,7 @@ struct Startup {
                      "\"device_after_load_mib\": %s, \"engine_measured_mib\": %s, \"engine_predicted_mib\": %s, "
                      "\"margin_mib\": %s, \"reserve_mib\": %s, \"draft_tau\": %s, \"lookup\": %s, \"draft\": %s, "
                      "\"draft_k\": %d, \"spec_policy\": %s, \"reuse\": %s, \"warm\": %s, \"warm_delay_ms\": %s, "
-                     "\"expert_cache_blocks\": %s}\n",
+                     "\"expert_cache_blocks\": %s, \"kv_mode\": \"%s\", \"kv_cap\": %lld}\n",
                      decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
                      cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
                      stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
@@ -1808,7 +1810,8 @@ struct Startup {
                      lookup_k ? ("[" + std::to_string(lookup_k) + ", " + std::to_string(lookup_ngram) + "]").c_str() : "null",
                      str(draft).c_str(), draft_k, str(spec).c_str(), str(reuse).c_str(), warm_ms < 0 ? "false" : "true",
                      warm_ms < 0 ? "null" : std::to_string(warm_ms).c_str(),
-                     expert_blocks < 0 ? "null" : std::to_string(expert_blocks).c_str());
+                     expert_blocks < 0 ? "null" : std::to_string(expert_blocks).c_str(), kv_cap < 0 ? "fixed" : "elastic",
+                     kv_cap < 0 ? (long long)max_len : kv_cap);
     }
     [[noreturn]] void refuse(const std::string& why) const {
         print("refused", why);
@@ -2325,6 +2328,7 @@ int main(int argc, char** argv) {
             if (vram_cap > 0 && plan_path.empty() &&
                 cdense_expert_fit(n->e, vram_cap - vram_reserve, &su.expert_blocks, err, 1024) != 0)
                 su.refuse(std::string("engine: the expert cache: ") + err);
+            if (long long kv[6]; su.expert_blocks > 0 && cdense_kv_state(n->e, kv) == 0 && kv[0]) su.kv_cap = kv[1];
             n->max_len = cfg.max_len;
             srv->eng = std::move(n);
         }

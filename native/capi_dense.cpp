@@ -225,6 +225,14 @@ int cdense_expert_fit(void* e, double cap_mib, long long* blocks, char* err, int
     }
 }
 
+// N5 G380 b: the KV / expert-cache boundary: out[0] elastic layout (0 / 1), out[1] the KV stride in positions, out[2]
+// the cache's usable blocks, out[3] growths, out[4] shrinks, out[5] the resident blocks the growths evicted
+int cdense_kv_state(void* e, long long* out) {
+    if (!e || !out) return -1;
+    ((Dense*)e)->eng.kv_state(out);
+    return 0;
+}
+
 // T3: cumulative draft-model speculation counters since creation: out[0] passes, out[1] drafted, out[2] accepted
 int cdense_draft_counts(void* e, long long* out) {
     if (!e || !out) return -1;
