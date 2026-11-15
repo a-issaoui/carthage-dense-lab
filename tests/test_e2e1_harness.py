@@ -411,3 +411,23 @@ def test_score_reports_the_interval_and_the_continuity_subset():
     assert e2e1.continuity_of(suite, names) == suite.CONTINUITY
     assert e2e1.continuity_of(suite, names[1:]) == e2e1.continuity_of(suite, names[:12]) == ()
     assert e2e1.continuity_of(None, names) == ()
+
+
+def test_30b_window_and_rope_sidecar(tmp_path, monkeypatch):
+    """N5 G378 e: the 30B serves the 24,576 window through the RoPE sidecar; the llama.cpp reference keeps its own."""
+    assert (e2e1.max_len("30b"), e2e1.max_len("llama30b"), e2e1.max_len("7b")) == (24576, 8192, e2e1.MAX_LEN_7B)
+
+    class Launched(Exception):
+        pass
+
+    def popen(cmd, **kw):
+        raise Launched(cmd, kw["env"])
+
+    monkeypatch.setattr(e2e1.subprocess, "Popen", popen)
+    for engine, flag, window in (("30b", "--max-len", "24576"), ("llama30b", "-c", "8192")):
+        with pytest.raises(Launched) as x:
+            e2e1.start_server(engine, tmp_path, 1, "")
+        cmd, env = x.value.args
+        assert cmd[cmd.index(flag) + 1] == window
+        assert env.get("CARTHAGE_ROPE_TABLE") == (str(e2e1.ROPE_30B) if engine == "30b" else None)
+    assert e2e1.ROPE_30B.name == "qwen3-coder-30b-a3b-w4g128.rope32768.bin"

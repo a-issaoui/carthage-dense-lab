@@ -57,7 +57,12 @@ MAX_LEN_7B = 10240  # fp16 KV, LO 0: 3,564 MiB predicted + 16 reserve <= the 3,6
 # the 30B MoE (N5 G355): fp16 KV at 8,192; the server fits the expert cache under its cap at load (G360), no knob here
 TOKDIR_30B = Path("/models/carthage-archive/models/Qwen3-Coder-30B-A3B-Instruct")
 CBIN_30B = Path("/models/carthage-archive/models/cbin/qwen3-coder-30b-a3b-w4g128.cbin")
-MAX_LEN_30B = int(os.environ.get("E2E1_MAX_LEN_30B", "8192"))  # G380: the KV not reserved goes to the expert cache
+# G378 e: 24,576 is the longest window the KV / expert-cache slab holds (92 blocks left at a full window, 1,015 at
+# 1,024 positions against 1,021 at --max-len 8192; queue n32y [measured]); the elastic KV (G380 b) takes only the
+# positions a conversation uses. Past the cbin's 8,192 stored RoPE rows the engine reads tools/rope_extend.py's sidecar.
+MAX_LEN_30B = int(os.environ.get("E2E1_MAX_LEN_30B", "24576"))
+ROPE_30B = CBIN_30B.with_suffix(".rope32768.bin")
+MAX_LEN_LLAMA30B = int(os.environ.get("E2E1_MAX_LEN_LLAMA30B", "8192"))  # the reference rows' window (queue n32j on)
 # the reference runtime on the same model (G368 (1): model versus engine): llama.cpp's server, its own /v1/messages
 LLAMA_SERVER = Path("/usr/local/bin/llama-server")
 GGUF_30B = Path(os.environ.get("E2E1_GGUF", "/models/carthage-archive/gguf/qwen3-coder-30b/"
@@ -619,7 +624,7 @@ def free_port() -> int:
 
 
 def max_len(engine: str) -> int:
-    return MAX_LEN_30B if engine in ("30b", "llama30b") else MAX_LEN_7B
+    return {"30b": MAX_LEN_30B, "llama30b": MAX_LEN_LLAMA30B}.get(engine, MAX_LEN_7B)
 
 
 def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[subprocess.Popen, list[str], Path]:
@@ -638,13 +643,15 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
                str(MAX_LEN_30B), "--reuse", "512", "--warm", *os.environ.get("E2E1_SERVER_ARGS", "").split()]
         # G359 / G360: the default placement is the session-adaptive expert cache, sized by the server under the cap
         env.update(VRAM_KILL_MB="3600")
+        if MAX_LEN_30B > 8192:
+            env["CARTHAGE_ROPE_TABLE"] = str(ROPE_30B)
         if os.environ.get("E2E1_KV_ELASTIC"):  # N5 G380 b: 0 = the fixed KV layout (the A/B's baseline row)
             env["CARTHAGE_KV_ELASTIC"] = os.environ["E2E1_KV_ELASTIC"]
         if os.environ.get("E2E1_LOOKUP_TRACE"):  # N5 G387: each lookup request's ids and timed steps, in the work dir
             env["CARTHAGE_LOOKUP_TRACE"] = str(work / "lookup_trace.jsonl")
     elif engine == "llama30b":  # greedy (temperature 0 unless a request sets one); no carthage_* metrics: those fields stay empty
         cmd = ["setpriv", "--pdeathsig", "TERM", str(LLAMA_SERVER), "-m", str(GGUF_30B), "--host", "127.0.0.1", "--port",
-               str(port), "--api-key-file", str(keyfile), "-a", ALIAS, "-c", str(MAX_LEN_30B), "-np", "1", "--metrics",
+               str(port), "--api-key-file", str(keyfile), "-a", ALIAS, "-c", str(MAX_LEN_LLAMA30B), "-np", "1", "--metrics",
                "--temp", "0", "--seed", "0", "-ngl", LLAMA_NGL, "--jinja"]
     else:
         cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), *common, "--cbin", str(CBIN), "--bpts", "--max-len",
