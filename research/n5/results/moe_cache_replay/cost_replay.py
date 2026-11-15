@@ -47,38 +47,8 @@ def _tokens(n_calls: int, layers: int) -> dict:
 
 def adaptive_tokens(calls: list, layers: int, experts: int, initial: list, blocks: int, margin: int,
                     half_life: int) -> dict:
-    """moe_route_stats.adaptive (the engine's ne1_plan) with per-token counters; its totals must equal adaptive()'s."""
-    calls = [c for c in calls if c.shape[0] == 1]
-    out = _tokens(len(calls), layers)
-    cnt = np.zeros(layers * experts, dtype=np.int64)
-    owner = np.full(blocks, -1, dtype=np.int64)
-    where = np.full(layers * experts, -1, dtype=np.int64)
-    layer_n = np.zeros(layers, dtype=np.int64)
-    for b, (layer, e) in enumerate(initial):
-        owner[b], where[layer * experts + e] = layer * experts + e, b
-        layer_n[layer] += 1
-    for i, c in enumerate(calls):
-        t, li = i // layers, i % layers
-        ids = li * experts + c[0].astype(np.int64)
-        res = where[ids] >= 0
-        out["hits"][t] += int(res.sum())
-        out["picks"][t] += ids.size
-        out["n1"][t] += layer_n[li] > 0
-        cnt[ids] += 1
-        for x in sorted(ids[~res].tolist(), key=lambda x: (-cnt[x], x)) if blocks else ():
-            key = np.where(owner >= 0, cnt[np.maximum(owner, 0)], -1)
-            v = int(np.argmin(key))
-            if cnt[x] - key[v] < margin:
-                break
-            if owner[v] >= 0:
-                where[owner[v]] = -1
-                layer_n[owner[v] // experts] -= 1
-            owner[v], where[x] = x, v
-            layer_n[li] += 1
-            out["uploads"][t] += 1
-        if (i + 1) % (half_life * layers) == 0:
-            cnt >>= 1
-    return out
+    """The engine's adaptive cache with per-token counters: moe_route_stats.adaptive itself (N5 G453: one copy)."""
+    return mrs.adaptive(calls, layers, experts, initial, blocks, margin, half_life, per_token=True)["per_token"]
 
 
 def lru_tokens(calls: list, layers: int, capacity: int, per_layer: bool, initial: list | None = None,
