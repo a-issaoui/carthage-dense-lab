@@ -125,3 +125,48 @@ def test_g410_a_prefill_stopped_between_shared_groups_keeps_them_exactly(cbin_lo
         assert k == 1536 and (toks, hashlib.sha256(lg).hexdigest()) == (toks0, hashlib.sha256(lg0).hexdigest())
     finally:
         e.close()
+
+
+FAULT_RUN = """
+import json, sys
+sys.path.insert(0, {root!r})
+from runtime import native_dense
+e = native_dense.NativeDense({cbin!r}, max_len=4096)
+prompt = [100 + (5 + 37 * i) % 3000 for i in range(40)]
+out = {{}}
+try:
+    e.stream(prompt, 6)
+    out["first"] = "ok"
+except RuntimeError as ex:
+    out["first"] = str(ex)
+n, st = e.stream(prompt, 6)
+toks = []
+e.stream(prompt, 6, on_token=lambda t: toks.append(t) or True)
+out["tokens"] = toks
+print(json.dumps(out))
+e.close()
+"""
+
+
+def fault_run(cbin, **env):
+    p = subprocess.run([sys.executable, "-c", FAULT_RUN.format(root=ROOT, cbin=cbin)], capture_output=True, text=True,
+                       timeout=300, env={**os.environ, "CARTHAGE_EXPERT_GPU_MB": "0", **env})
+    assert p.returncode == 0, p.stderr[-1500:]
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+NE1_ENV = {"CARTHAGE_NE1": "1", "CARTHAGE_EXPERT_GPU_MB": "0.2", "CARTHAGE_NE1_ADAPT": "0"}  # some experts resident
+
+
+@pytest.mark.parametrize("site,ne1", [("hg1_init:1", False), ("hg1_before_wait:3", False), ("hg1_after_wait:3", False),
+                                      ("hg1_before_wait:3", True), ("hg1_after_wait:3", True)])
+def test_g420_g421_a_throw_in_the_hg1_block_leaves_a_working_engine(cbin_long, site, ne1):
+    """N5 G420 / G421: a fault at each HG1 site fails that request only; the next requests run (no hang: the wait
+    kernel is released; no stale NE1 rows: the pending flag is cleared) and give the tokens of an engine that never
+    failed."""
+    env = NE1_ENV if ne1 else {}
+    ref = fault_run(cbin_long, **env)
+    assert ref["first"] == "ok"
+    got = fault_run(cbin_long, CARTHAGE_TEST_FAULT=site, **env)
+    assert "test fault" in got["first"], got
+    assert got["tokens"] == ref["tokens"]

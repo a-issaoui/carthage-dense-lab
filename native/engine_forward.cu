@@ -150,6 +150,9 @@ void Engine::debug_quant(const char* stage, uint32_t dump_stage, int layer, cons
 void Engine::rollback(int slot, int n) {
     if (slot < 0 || slot >= n_slots_ || n < 0 || n > lens_[slot]) throw std::runtime_error("bad rollback");
     lens_[slot] = n;
+    // N5 G423: the rows above n are dead (rewritten before they are read), so a later elastic growth need not move
+    // them (kv_resize moves [0, min(kv_top_, kv_cap_))); one slot only: kv_top_ is the elastic slab's (G380 b)
+    if (n_slots_ == 1) kv_top_ = std::min(kv_top_, n);
 }
 
 // rot: block-Hadamard rotation of the input (Hadamard-quantized models: every layer linear; never the head)
@@ -1107,6 +1110,7 @@ uint64_t Engine::logits_digest(int R, uint64_t h) {
 }
 
 uint64_t Engine::kv_digest(uint64_t h) {
+    CK(cudaStreamSynchronize(st_));  // N5 G425: the blocking copies below run on the default stream, unordered with st_
     if (cfg_.num_experts > 0 && !kv8_ && !cfg_.kv_lora_rank && n_slots_ == 1) {
         // G380 b: an MoE engine's committed rows, by (buffer, head, position): the same bytes in the fixed layout
         // (stride max_len) and the elastic one (stride kv_cap), so the two compare
