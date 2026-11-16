@@ -1,0 +1,239 @@
+{
+ "format": "carthage-e2e1/1",
+ "engine": "fake",
+ "claude_version": "2.1.322 (Claude Code)",
+ "suite": "e2e2",
+ "suite_sha256": "7fdcc9deb60f53c41020826c460510a524f1d867194f3003ddcae06c6d30e857",
+ "variant": [
+  "free",
+  "nodesc",
+  "nohdr",
+  "run",
+  "short",
+  "terse"
+ ],
+ "sandbox": "bwrap, own network namespace",
+ "score": {
+  "tasks": 1,
+  "passed": 0,
+  "completion_rate": 0.0,
+  "completion_ci95": [
+   0.0,
+   0.793
+  ],
+  "timeouts": 0,
+  "skipped": 0,
+  "wall_s": 0.4,
+  "successful_tasks_per_hour": 0.0,
+  "turns": 1,
+  "output_tokens": 2,
+  "prompt_tokens": 1156
+ },
+ "peak_vram_mib": null,
+ "task_timeout_s": 300,
+ "model_file": null,
+ "model_bytes": null,
+ "model_sha256": null,
+ "system_prompt_sha256": "30897ec778167ead2dce311f811429a14eb2f767295e894b599e03ab0c98f45d",
+ "pinned_date": "2026-11-14",
+ "server_cmd": [
+  "<repo-root>/build/carthage-server",
+  "--model-dir",
+  "<repo-root>/models/hf/Qwen2.5-1.5B-Instruct",
+  "--api-key-file",
+  "<work>/key",
+  "--port",
+  "42527",
+  "--model-id",
+  "qwen2.5-7b-bpts",
+  "--model-alias",
+  "carthage",
+  "--rate-per-minute",
+  "0",
+  "--max-tokens-cap",
+  "4096",
+  "--fake-engine",
+  "Done.",
+  "--fake-delay-ms",
+  "5",
+  "--max-len",
+  "10240",
+  "--reuse",
+  "512",
+  "--warm"
+ ],
+ "server_sha256": "e0043a62ea14baeee41396afa87c82088a05c7f38bc1cd8bf8cd6615dda28ab9",
+ "server_startup": null,
+ "server_load_s": 0.5,
+ "server_shutdown": null,
+ "server_rejection_lines": [],
+ "server_stderr_tail": [
+  "carthage-server: reuse {\"reuse\": \"align512\", \"warm\": true, \"warm_delay_ms\": 200}",
+  "carthage-server: serving qwen2.5-7b-bpts on 127.0.0.1:42527 (fake engine)"
+ ],
+ "claude_flags": [
+  "claude",
+  "-p",
+  "<prompt>",
+  "--bare",
+  "--tools",
+  "Bash,Read,Edit",
+  "--output-format",
+  "json",
+  "--permission-mode",
+  "bypassPermissions",
+  "--system-prompt-snapshot",
+  "on",
+  "--no-session-persistence",
+  "--append-system-prompt",
+  "Never fill the description field of a Bash call. Do not trace code by hand or narrate your reasoning in prose: act with tools. Keep text between tool calls to one short sentence and the final answer to two sentences."
+ ],
+ "claude_env": {
+  "HOME": "<work>/home",
+  "CLAUDE_CONFIG_DIR": "<work>/home/.claude",
+  "TMPDIR": "<work>/home/tmp",
+  "ANTHROPIC_BASE_URL": "http://127.0.0.1:36767",
+  "ANTHROPIC_AUTH_TOKEN": "e2e1-dummy-loopback-key",
+  "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+  "DISABLE_TELEMETRY": "1",
+  "DISABLE_ERROR_REPORTING": "1",
+  "DISABLE_AUTOUPDATER": "1",
+  "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+  "ANTHROPIC_MODEL": "carthage",
+  "ANTHROPIC_SMALL_FAST_MODEL": "carthage",
+  "CLAUDE_CODE_ATTRIBUTION_HEADER": "0"
+ },
+ "proxy_requests": [
+  {
+   "task": "roman",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  }
+ ],
+ "proxy_failures": [],
+ "tasks": [
+  {
+   "name": "roman",
+   "prompt": "Add a function from_roman(s) to roman.py: the inverse of to_roman. It must raise ValueError for any string that to_roman never produces (for example '', 'IIII', 'VX', 'iv').",
+   "success": false,
+   "why": "hidden tests: 3 of 3 ran, 2 not passed",
+   "timeout": false,
+   "wall_s": 0.4,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 78,
+    "duration_api_ms": 23,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 1156,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1156,
+     "reused_metric_delta": 0,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 1156,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.007,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 194.9,
+     "wall_s": 0.012,
+     "task": "roman"
+    }
+   ]
+  }
+ ],
+ "summary": [
+  {
+   "task": "roman",
+   "success": false,
+   "why": "hidden tests: 3 of 3 ran, 2 not passed",
+   "timeout": false,
+   "wall_s": 0.4,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.007
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    194.9
+   ],
+   "prompt_tokens": [
+    1156
+   ],
+   "cache_read": [
+    0
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  }
+ ]
+}
