@@ -1,0 +1,276 @@
+[
+ {
+  "name": "base",
+  "args": [
+   "--n-cpu-moe",
+   "39"
+  ],
+  "load": [
+   "1.73",
+   "2.38",
+   "3.95"
+  ],
+  "edit": {
+   "wall_s": 53.97,
+   "tokens": 700,
+   "tok_s": 17.82,
+   "prompt_tok_s": 77.2,
+   "draft_n": null,
+   "draft_n_accepted": null,
+   "sha": "435321a07c1bf334"
+  },
+  "device_mib": 3132,
+  "new": {
+   "wall_s": 25.08,
+   "tokens": 422,
+   "tok_s": 18.26,
+   "prompt_tok_s": 24.1,
+   "draft_n": null,
+   "draft_n_accepted": null,
+   "sha": "e724167ca762455d"
+  },
+  "batch_curve": [
+   {
+    "lines": 1,
+    "prompt_n": 7,
+    "prompt_ms": 297.4,
+    "ms_per_row": 42.49,
+    "decode_ms": 0.0
+   },
+   {
+    "lines": 4,
+    "prompt_n": 18,
+    "prompt_ms": 544.3,
+    "ms_per_row": 30.24,
+    "decode_ms": 0.0
+   },
+   {
+    "lines": 16,
+    "prompt_n": 120,
+    "prompt_ms": 3280.9,
+    "ms_per_row": 27.34,
+    "decode_ms": 0.0
+   },
+   {
+    "lines": 64,
+    "prompt_n": 502,
+    "prompt_ms": 5742.5,
+    "ms_per_row": 11.44,
+    "decode_ms": 0.0
+   },
+   {
+    "lines": 128,
+    "prompt_n": 962,
+    "prompt_ms": 11259.0,
+    "ms_per_row": 11.7,
+    "decode_ms": 0.0
+   }
+  ]
+ },
+ {
+  "name": "ngram",
+  "args": [
+   "--n-cpu-moe",
+   "39",
+   "--spec-type",
+   "ngram-mod"
+  ],
+  "load": [
+   "3.16",
+   "2.87",
+   "3.96"
+  ],
+  "edit": {
+   "wall_s": 77.3,
+   "tokens": 700,
+   "tok_s": 11.13,
+   "prompt_tok_s": 78.7,
+   "draft_n": 884,
+   "draft_n_accepted": 603,
+   "sha": "435321a07c1bf334"
+  },
+  "device_mib": 3160,
+  "new": {
+   "wall_s": 25.03,
+   "tokens": 422,
+   "tok_s": 18.27,
+   "prompt_tok_s": 24.8,
+   "draft_n": null,
+   "draft_n_accepted": null,
+   "sha": "e724167ca762455d"
+  }
+ },
+ {
+  "name": "draft_cpu",
+  "args": [
+   "--n-cpu-moe",
+   "39",
+   "-md",
+   "/models/carthage-archive/gguf/qwen3.5-0.8b/Qwen3.5-0.8B-Q4_0.gguf",
+   "-ngld",
+   "0",
+   "--spec-draft-n-max",
+   "16"
+  ],
+  "load": [
+   "3.38",
+   "2.86",
+   "3.83"
+  ],
+  "edit": {
+   "wall_s": 57.53,
+   "tokens": 700,
+   "tok_s": 16.24,
+   "prompt_tok_s": 78.7,
+   "draft_n": null,
+   "draft_n_accepted": null,
+   "sha": "435321a07c1bf334"
+  },
+  "device_mib": 3132,
+  "new": {
+   "wall_s": 31.99,
+   "tokens": 422,
+   "tok_s": 16.4,
+   "prompt_tok_s": 7.6,
+   "draft_n": null,
+   "draft_n_accepted": null,
+   "sha": "e724167ca762455d"
+  }
+ },
+ {
+  "name": "draft_gpu",
+  "args": [
+   "--n-cpu-moe",
+   "40",
+   "-md",
+   "/models/carthage-archive/gguf/qwen3.5-0.8b/Qwen3.5-0.8B-Q4_0.gguf",
+   "-ngld",
+   "99",
+   "--spec-draft-n-max",
+   "16"
+  ],
+  "load": [
+   "4.90",
+   "3.50",
+   "3.96"
+  ],
+  "edit": {
+   "wall_s": 53.89,
+   "tokens": 700,
+   "tok_s": 17.72,
+   "prompt_tok_s": 78.8,
+   "draft_n": null,
+   "draft_n_accepted": null,
+   "sha": "435321a07c1bf334"
+  },
+  "device_mib": 2634,
+  "new": {
+   "wall_s": 25.43,
+   "tokens": 422,
+   "tok_s": 17.96,
+   "prompt_tok_s": 24.5,
+   "draft_n": null,
+   "draft_n_accepted": null,
+   "sha": "e724167ca762455d"
+  }
+ },
+ {
+  "name": "nommap",
+  "args": [
+   "--n-cpu-moe",
+   "39",
+   "--load-mode",
+   "none"
+  ],
+  "load": [
+   "5.19",
+   "3.87",
+   "4.05"
+  ],
+  "edit": {
+   "wall_s": 53.61,
+   "tokens": 700,
+   "tok_s": 17.45,
+   "prompt_tok_s": 84.1,
+   "draft_n": null,
+   "draft_n_accepted": null,
+   "sha": "435321a07c1bf334"
+  },
+  "device_mib": 3168,
+  "new": {
+   "wall_s": 25.3,
+   "tokens": 422,
+   "tok_s": 17.89,
+   "prompt_tok_s": 28.0,
+   "draft_n": null,
+   "draft_n_accepted": null,
+   "sha": "e724167ca762455d"
+  }
+ },
+ {
+  "name": "k7",
+  "args": [
+   "--n-cpu-moe",
+   "39",
+   "--override-kv",
+   "qwen35moe.expert_used_count=int:7"
+  ],
+  "load": [
+   "4.89",
+   "4.10",
+   "4.11"
+  ],
+  "edit": {
+   "wall_s": 49.76,
+   "tokens": 700,
+   "tok_s": 19.59,
+   "prompt_tok_s": 80.9,
+   "draft_n": null,
+   "draft_n_accepted": null,
+   "sha": "435321a07c1bf334"
+  },
+  "device_mib": 3128,
+  "new": {
+   "wall_s": 23.68,
+   "tokens": 431,
+   "tok_s": 19.68,
+   "prompt_tok_s": 26.9,
+   "draft_n": null,
+   "draft_n_accepted": null,
+   "sha": "2d84c8a62222deac"
+  }
+ },
+ {
+  "name": "k6",
+  "args": [
+   "--n-cpu-moe",
+   "39",
+   "--override-kv",
+   "qwen35moe.expert_used_count=int:6"
+  ],
+  "load": [
+   "5.12",
+   "4.24",
+   "4.14"
+  ],
+  "edit": {
+   "wall_s": 44.26,
+   "tokens": 700,
+   "tok_s": 22.76,
+   "prompt_tok_s": 84.1,
+   "draft_n": null,
+   "draft_n_accepted": null,
+   "sha": "435321a07c1bf334"
+  },
+  "device_mib": 3128,
+  "new": {
+   "wall_s": 15.28,
+   "tokens": 313,
+   "tok_s": 22.91,
+   "prompt_tok_s": 29.6,
+   "draft_n": null,
+   "draft_n_accepted": null,
+   "sha": "9c8f0b620b95f82a"
+  }
+ }
+]
