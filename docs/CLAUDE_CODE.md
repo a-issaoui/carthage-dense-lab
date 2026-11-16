@@ -58,3 +58,34 @@ Not the same as the launcher, and stated so:
   prompt (`run`). The launcher runs claude in your directory with your permissions; nothing is boxed.
 - A long conversation costs prefill: 11,996 new prompt tokens took 62 s [measured, queue n32y]. Reused prefixes are
   not paid again (`--reuse 512`).
+
+## KAT-Coder-V2.5-Dev through llama.cpp
+
+Carthage does not run the `qwen3_5_moe` family yet (plan: `research/n5/plans/2026-11-16_kat_master_plan.md`), so
+KAT is served by llama.cpp (build 5a4afd8) with the settings the rows of queues n34a to n34d measured:
+
+```
+llama-server -m Kwaipilot_KAT-Coder-V2.5-Dev-Q4_K_M.gguf --host 127.0.0.1 --port 8765 --api-key-file KEYFILE \
+    -a carthage -c 24576 -np 1 --temp 0 --seed 0 -ngl 99 --n-cpu-moe 39 --jinja \
+    --chat-template-kwargs '{"enable_thinking":false}' --reasoning-budget 0
+
+ANTHROPIC_BASE_URL=http://127.0.0.1:8765 ANTHROPIC_AUTH_TOKEN=$(cat KEYFILE) ANTHROPIC_MODEL=carthage \
+ANTHROPIC_SMALL_FAST_MODEL=carthage CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_ATTRIBUTION_HEADER=0 \
+CLAUDE_CODE_MAX_OUTPUT_TOKENS=4096 claude --bare --tools Bash,Read,Edit
+```
+
+`--n-cpu-moe 39` is the fit for 4 GB at this window (peak 3,162 MiB); the client sends no temperature, so the
+server's `--temp 0` makes every reply greedy.
+
+What is measured (E2E-2, 32 tasks, profile `run,short,terse`, `research/n5/results/n34`) [measured]:
+- Decode 18.3 tok/s. Eight rows of this model pass 22 to 26 of 32 (mean 23.6, standard deviation 1.6) at 16 to 25
+  successful tasks per hour; the Qwen3-Coder-30B on Carthage passes 20 to 21 at 37 to 41 per hour (two rows).
+- One row does not rank two settings: a prompt change with no intended effect moved the count by 4 (N5 G473).
+- `CLAUDE_CODE_ATTRIBUTION_HEADER=0` removes a first system block that differs per conversation; with it the server
+  reuses the system prompt, and a new conversation's first reply starts after 0.6 to 3.4 s instead of 6.4 to 9.1 s
+  (N5 G461).
+- Tried and not kept: thinking on (24, and 23 with `preserve_thinking`), a verify instruction (23, slower), the
+  model card's sampling (26, a tie with greedy), `--load-mode none` (no gain), every drafting mode (`--spec-type
+  ngram-mod`, a 0.8B draft model: slower or equal).
+- Open: 6 experts per token (`--override-kv qwen35moe.expert_used_count=int:6`) decodes 25% faster and passed 23 in
+  its one row; its quality is not yet read (N5 G464).
