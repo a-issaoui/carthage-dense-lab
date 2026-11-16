@@ -71,6 +71,8 @@ def _load_lib():
         lib.cdense_device_cc.argtypes = []
         lib.cdense_set_reuse.restype = ctypes.c_int
         lib.cdense_set_reuse.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+        lib.cdense_set_stop.restype = ctypes.c_int
+        lib.cdense_set_stop.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int]
         lib.cdense_warm.restype = ctypes.c_int
         lib.cdense_warm.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32), ctypes.c_int, ctypes.c_char_p,
                                     ctypes.c_int]
@@ -343,6 +345,11 @@ class NativeDense:
         unsafe_tail is the TEST-ONLY mutant. Serving uses set_reuse_locked()."""
         if self._call("cdense_set_reuse", int(align), 1 if unsafe_tail else 0) != 0:
             raise ValueError(f"unsupported reuse alignment {align}")
+
+    def set_stop_after(self, groups: int) -> None:
+        """TEST ONLY (N5 G410): the next prefills stop after this many groups of pieces (-1: off), as a cancel would."""
+        if self._call("cdense_set_stop", None, int(groups)) != 0:
+            raise ValueError("set_stop failed")
 
     def set_draft(self, draft_cbin: Optional[str], k: int) -> None:
         """DD1P: attach a draft model (loaded once; None keeps the loaded one) and set K (0 = plain decoding). Greedy

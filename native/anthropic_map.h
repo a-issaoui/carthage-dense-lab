@@ -73,6 +73,8 @@ struct Mapped {
     std::vector<std::string> stops;
     tmpl::List messages, tools;  // the template context's messages and function tools
     std::vector<Tool> callable;
+    long long top_k = 0;  // 0: absent or off
+    std::vector<std::string> ignored;  // N5 G411: the body's unknown keys, as paths (no effect; counted by the server)
 
     std::string messages_json() const {  // the messages array's members (the server's chat context form)
         std::string o;
@@ -96,23 +98,44 @@ inline void only_keys(const cj::Value& o, std::initializer_list<const char*> key
             refuse(at + k + ": Extra inputs are not permitted");
 }
 
+// N5 G411: an open list (the gateway protocol: clients add body fields and broke strict gateways twice): a key not in
+// keys is recorded in *ignored (at + key) and has no effect; a key in refused changes the meaning and is refused
+inline void open_keys(const cj::Value& o, std::initializer_list<const char*> keys, const std::string& at,
+                      std::vector<std::string>* ignored, std::initializer_list<const char*> refused = {}) {
+    for (const auto& k : o.keys) {
+        if (std::find_if(keys.begin(), keys.end(), [&](const char* x) { return k == x; }) != keys.end()) continue;
+        if (std::find_if(refused.begin(), refused.end(), [&](const char* x) { return k == x; }) != refused.end())
+            refuse(at + k + ": not served here (it changes what the request means)");
+        if (ignored) ignored->push_back(at + k);
+    }
+}
+
 inline std::string str_field(const cj::Value& o, const char* k, const std::string& at) {
     if (!o.has(k)) refuse(at + k + ": Field required");
     if (o[k].kind != cj::Value::Str) refuse(at + k + ": Input should be a valid string");
     return o[k].str;
 }
 
-// a content block's type, after the checks every block shares; images and documents are refused here
+// a content block's type, after the checks every block shares
 inline std::string block_type(const cj::Value& b, const std::string& at) {
     if (b.kind != cj::Value::Obj) refuse(at.substr(0, at.size() - 1) + ": Input should be a valid dictionary");
     const std::string t = str_field(b, "type", at);
-    if (t == "image" || t == "document") refuse(at + "type: " + t + " blocks are not served: this is a text-only model");
+    if ((t == "image" || t == "document") && (!b.has("source") || b["source"].kind != cj::Value::Obj))
+        refuse(at + "source: Field required");
     if (b.has("cache_control") && b["cache_control"].kind != cj::Value::Obj)  // ignored for semantics (reuse is automatic)
         refuse(at + "cache_control: Input should be a valid dictionary");
     return t;
 }
 [[noreturn]] inline void bad_block(const std::string& t, const std::string& at, const std::string& where) {
     refuse(at + "type: '" + t + "' blocks are not supported " + where);
+}
+
+// N5 G406: an image or a document (Claude Code's Read of one) is one line of text in its place: the model reads text
+// only, and a refusal would end the session (the block stays in the history); its own line, so it never fuses with the
+// text around it
+inline const char* omitted(const std::string& t) {
+    return t == "image" ? "\n[image omitted: this model reads text only]\n"
+         : t == "document" ? "\n[document omitted: this model reads text only]\n" : nullptr;
 }
 
 inline std::string text_block(const cj::Value& b, const std::string& at) {
@@ -130,8 +153,8 @@ inline std::string text_of(const cj::Value& c, const char* sep, const std::strin
     for (size_t i = 0; i < c.arr.size(); ++i) {
         const std::string bat = at + std::to_string(i) + ".";
         const std::string t = block_type(c.arr[i], bat);
-        if (t != "text") bad_block(t, bat, "here (text only)");
-        const std::string s = text_block(c.arr[i], bat);
+        if (t != "text" && !omitted(t)) bad_block(t, bat, "here (text only)");
+        const std::string s = omitted(t) ? omitted(t) : text_block(c.arr[i], bat);
         if (billing && s.rfind(BILLING, 0) == 0) continue;
         o += (first ? "" : sep) + s;
         first = false;
@@ -144,14 +167,14 @@ inline Value msg(const std::string& role, const std::string& content) {
 }
 
 // Anthropic tools -> the rendered function tools and the callable list; defer_loading tools are neither
-inline std::vector<Tool> map_tools(const cj::Value& ts, tmpl::List* rendered) {
+inline std::vector<Tool> map_tools(const cj::Value& ts, tmpl::List* rendered, std::vector<std::string>* ignored = nullptr) {
     if (ts.kind != cj::Value::Arr) refuse("tools: Input should be a valid list");
     std::vector<Tool> out;
     for (size_t i = 0; i < ts.arr.size(); ++i) {
         const cj::Value& t = ts.arr[i];
         const std::string at = "tools." + std::to_string(i) + ".";
         if (t.kind != cj::Value::Obj) refuse(at.substr(0, at.size() - 1) + ": Input should be a valid dictionary");
-        only_keys(t, {"name", "description", "input_schema", "defer_loading", "cache_control", "type"}, at);
+        open_keys(t, {"name", "description", "input_schema", "defer_loading", "cache_control", "type"}, at, ignored);
         if (t.has("type") && (t["type"].kind != cj::Value::Str || t["type"].str != "custom"))
             refuse(at + "type: only custom (client) tools are served");
         const std::string name = str_field(t, "name", at);
@@ -212,9 +235,10 @@ inline Value assistant_message(const cj::Value& c, const std::string& cat) {
 inline Mapped map_request(const cj::Value& b, const std::string& family, bool count) {
     if (b.kind != cj::Value::Obj) refuse("the request body must be a JSON object");
     // used, then the Claude Code fields accepted and ignored by name (no effect on a non-thinking model)
-    only_keys(b, {"model", "messages", "max_tokens", "system", "tools", "tool_choice", "stream", "stop_sequences",
-                  "temperature", "top_p", "metadata", "thinking", "context_management", "output_config"}, "");
     Mapped m;
+    open_keys(b, {"model", "messages", "max_tokens", "system", "tools", "tool_choice", "stream", "stop_sequences",
+                  "temperature", "top_p", "top_k", "metadata", "thinking", "context_management", "output_config"}, "",
+              &m.ignored, {"mcp_servers", "container"});
     m.model = str_field(b, "model", "");
     if (b.has("max_tokens")) {
         const cj::Value& v = b["max_tokens"];
@@ -227,6 +251,12 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
     if (b.has("stream")) {
         if (b["stream"].kind != cj::Value::Bool) refuse("stream: Input should be a valid boolean");
         m.stream = b["stream"].b;
+    }
+    if (b.has("top_k")) {
+        const cj::Value& v = b["top_k"];
+        if (v.kind != cj::Value::Num || !v.is_int || !v.int_exact || v.ival < 0)
+            refuse("top_k: Input should be an integer greater than or equal to 0");
+        m.top_k = v.ival;
     }
     for (const char* k : {"temperature", "top_p"}) {
         if (!b.has(k)) continue;
@@ -269,7 +299,7 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
         const cj::Value& x = ms.arr[i];
         const std::string at = "messages." + std::to_string(i) + ".";
         if (x.kind != cj::Value::Obj) refuse(at.substr(0, at.size() - 1) + ": Input should be a valid dictionary");
-        only_keys(x, {"role", "content", "output_config"}, at);  // output_config: Claude Code's, ignored by name
+        open_keys(x, {"role", "content", "output_config"}, at, &m.ignored);  // output_config: Claude Code's
         const std::string role = str_field(x, "role", at);
         if (role != "user" && role != "assistant" && role != "system") refuse(at + "role: must be user, assistant or system");
         if (!x.has("content")) refuse(at + "content: Field required");
@@ -278,7 +308,11 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
         if (role == "assistant" && i + 1 == ms.arr.size())
             refuse(at + "role: a final assistant message (prefill) is not served");
         if (role == "system" || c.kind == cj::Value::Str) {  // a system message in place (the template renders it)
-            m.messages.push_back(msg(role, text_of(c, "", cat)));
+            std::string t = text_of(c, "\n", cat);  // N5 G416: blocks of one message on their own lines
+            // N5 G446: Claude Code sends an empty system message after the first user turn under a claude- model name
+            // only (cc_trace claudealias); it says nothing, so the prompt does not depend on the name
+            if (role == "system" && t.empty()) continue;
+            m.messages.push_back(msg(role, std::move(t)));
             continue;
         }
         if (c.kind != cj::Value::Arr) refuse(at + "content: Input should be a valid string or list");
@@ -296,8 +330,10 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
             const cj::Value& blk = c.arr[k];
             const std::string bat = cat + std::to_string(k) + ".";
             const std::string t = block_type(blk, bat);
-            if (t == "text") {
-                run += text_block(blk, bat);
+            if (t == "text" || omitted(t)) {
+                // N5 G416: one newline between the blocks of a run (a <system-reminder> block and the prompt were glued)
+                if (in_run) run += "\n";
+                run += omitted(t) ? omitted(t) : text_block(blk, bat);
                 in_run = true;
                 continue;
             }
@@ -307,13 +343,13 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
             in_run = false;
             only_keys(blk, {"type", "tool_use_id", "content", "is_error", "cache_control"}, bat);
             str_field(blk, "tool_use_id", bat);
-            const std::string out = blk.has("content") ? text_of(blk["content"], "", bat + "content.") : "";
+            const std::string out = blk.has("content") ? text_of(blk["content"], "\n", bat + "content.") : "";  // G416
             if (blk.has("is_error") && blk["is_error"].kind != cj::Value::Bool) refuse(bat + "is_error: Input should be a valid boolean");
             m.messages.push_back(msg("tool", blk.has("is_error") && blk["is_error"].b ? "Error: " + out : out));
         }
         if (in_run) m.messages.push_back(msg("user", run));
     }
-    if (b.has("tools")) m.callable = map_tools(b["tools"], &m.tools);
+    if (b.has("tools")) m.callable = map_tools(b["tools"], &m.tools, &m.ignored);
     if (!m.tools.empty() && family != "hermes" && family != "xml")
         refuse("tools: this model's chat template has no tool-call format this server parses (family " + family + ")");
     return m;
@@ -424,15 +460,29 @@ class Parser {
             // an XML call may come without its opening tag (N5 G364: Qwen3-Coder omits it often; its reference
             // parser starts a call at <function=): the body then starts here, the structural close stays required
             const bool bare = xml_ && tail_.compare(pos, FN_OPEN.size(), FN_OPEN) == 0;
-            if (!bare && tail_.compare(pos, OPEN.size(), OPEN) != 0) { rejected_ = "text_after_call"; break; }
+            if (!bare && tail_.compare(pos, OPEN.size(), OPEN) != 0) {
+                // N5 G415: prose went on after a quoted tag or a quoted whole call: calls end an answer, so what
+                // prose follows is prose too (Codex), up to the next call start
+                if (release(pos)) { uses.clear(); pos = 0; continue; }
+                rejected_ = "text_after_call";
+                break;
+            }
             if (!calls_) { rejected_ = "tool_choice_none"; break; }
             const size_t body = bare ? pos : pos + OPEN.size();
             size_t end = xml_ ? xml_close_at(tail_, body) : close_at(tail_, body);
             if (xml_ && end == std::string::npos) end = tail_.find(CLOSE, body);  // closed but malformed
-            if (end == std::string::npos) { rejected_ = "unterminated"; break; }
+            if (end == std::string::npos) {
+                if (uses.empty() && release(pos)) { pos = 0; continue; }  // N5 G415
+                rejected_ = "unterminated";
+                break;
+            }
             Event u{Event::ToolUse, 0, "", "", "", ""};
             const std::string inner = tail_.substr(body, end - body);
             rejected_ = xml_ ? validate_xml(inner, &u) : validate(inner, &u);
+            if (!rejected_.empty() && uses.empty() && release(pos)) {  // N5 G415: a tag quoted in prose
+                pos = 0;
+                continue;
+            }
             uses.push_back(std::move(u));
             pos = end + CLOSE.size();
         }
@@ -445,7 +495,8 @@ class Parser {
             close(ev);
             return ev;
         }
-        if (open_) text(ev, held_);  // the text before the call, exactly as written (a whitespace-only run had no block)
+        // the text before the call, exactly as written (a whitespace-only run had no block; released prose has one)
+        if (open_ || held_.find_first_not_of(WS) != std::string::npos) text(ev, held_);
         close(ev);
         for (Event& u : uses) {
             u.index = index_++;
@@ -463,6 +514,18 @@ class Parser {
     }
 
   private:
+    // N5 G415: the candidate at pos (before any call was accepted) is prose that quotes a tag when another call start
+    // follows it: everything before that start becomes text (held_), and the scan restarts there; false: none follows
+    bool release(size_t pos) {
+        size_t next = std::string::npos;
+        for (const std::string* o : {&OPEN, &FN_OPEN})
+            if (o == &OPEN || xml_) next = std::min(next, tail_.find(*o, pos + 1));
+        if (next == std::string::npos) return false;
+        held_ += tail_.substr(0, next);
+        tail_.erase(0, next);
+        rejected_.clear();
+        return true;
+    }
     inline static const std::string OPEN = "<tool_call>", CLOSE = "</tool_call>", FN_OPEN = "<function=";
     static constexpr const char* WS = " \t\r\n";
     std::vector<Tool> tools_;

@@ -121,6 +121,47 @@ int ctok_encode(void* h, const char* text, int len, int add_special, int32_t* ou
     }
 }
 
+// N5 G405: 1 when text (len bytes) holds an added token's string, 0 if not, -1 on bad arguments
+int ctok_contains_added(void* h, const char* text, int len) {
+    if (!h || len < 0 || (len > 0 && !text)) return -1;
+    try {
+        return ((Tok*)h)->tk.contains_added(std::string(text ? text : "", (size_t)len)) ? 1 : 0;
+    } catch (const std::exception&) {
+        return -1;
+    }
+}
+
+// N5 G405: ids of text (len bytes) where the n byte ranges spans[2i, 2i+1) (sorted, disjoint) are encoded as text only
+// (no added-token matching) and the rest as ctok_encode with add_special 0. Returns the id count, or -1 (err).
+int ctok_encode_spans(void* h, const char* text, int len, const int* spans, int n, int32_t* out, int cap, char* err,
+                      int errlen) {
+    try {
+        if (!h || len < 0 || (len > 0 && !text) || n < 0 || (n > 0 && !spans) || cap < 0 || (cap > 0 && !out))
+            throw std::invalid_argument("bad arguments");
+        const std::string t(text ? text : "", (size_t)len);
+        const auto& tk = ((Tok*)h)->tk;
+        std::vector<int32_t> ids;
+        int at = 0;
+        for (int i = 0; i < n; ++i) {
+            const int b = spans[2 * i], e = spans[2 * i + 1];
+            if (b < at || e < b || e > len) throw std::invalid_argument("spans must be sorted, disjoint and inside the text");
+            const auto pre = tk.encode(t.substr((size_t)at, (size_t)(b - at)), false);
+            const auto mid = tk.encode_text_only(t.substr((size_t)b, (size_t)(e - b)));
+            ids.insert(ids.end(), pre.begin(), pre.end());
+            ids.insert(ids.end(), mid.begin(), mid.end());
+            at = e;
+        }
+        const auto rest = tk.encode(t.substr((size_t)at), false);
+        ids.insert(ids.end(), rest.begin(), rest.end());
+        if (ids.size() > (size_t)INT32_MAX) throw std::length_error("too many tokens");
+        if ((int)ids.size() <= cap) std::memcpy(out, ids.data(), ids.size() * sizeof(int32_t));
+        return (int)ids.size();
+    } catch (const std::exception& e) {
+        set_err(err, errlen, e.what());
+        return -1;
+    }
+}
+
 // the raw bytes one id stands for (no terminator needed: may be partial UTF-8); -1 for an unknown id
 int ctok_token_bytes(void* h, int32_t id, char* out, int cap) {
     try {

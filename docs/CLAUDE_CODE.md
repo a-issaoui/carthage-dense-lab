@@ -29,6 +29,9 @@ holds the launcher to them.
 | System prompt | the `terse` sentence, appended | Fewer narrated tokens (N5 G372, G378). |
 | Window | 24,576 tokens (`--window N` for another) | The elastic KV slab with the RoPE sidecar (N5 G378 e): answers equal in both KV layouts to 22,327 tokens, VRAM unchanged [measured, queue n32y]. 32,768 is refused at load: its KV cache alone is 3,072 MiB against 2,831 MiB free, and every 1,024 positions take 40 expert blocks from the cache, so the longest window that loads is not the fastest (N5 G400). A window of 8,192 or less needs no sidecar; a longer one finds `MODEL.rope*.bin` next to the model when `CARTHAGE_ROPE_TABLE` is unset. |
 | Output cap | 4,096 tokens per answer | The harness's cap. |
+| Tool-result caps | Read 13,377 tokens, Bash 13,377 characters at the 24,576 window (`tool_result_cap`) | One tool result must fit under the compaction point after a summary; by default Read returns up to 25,000 tokens and Bash about 30,000 characters, so one large result could pass the window by itself. Bash is capped in characters at the tokenizer's floor of one character a token (numbers and JSON [measured]); the client counts a Read with the server's exact count. N5 G413. |
+| Key | `ANTHROPIC_AUTH_TOKEN` (a bearer token), model name `carthage` | No Anthropic login, subscription or network is used: as `ANTHROPIC_API_KEY` the client asks on first use whether to take the key, with No preselected, and answered No it uses a stored subscription login instead; as a bearer token it never asks [measured, an expired login in the home, no route to Anthropic: N5 G442, `research/n5/results/claude_backend/cc_trace`]. |
+| Compaction | `CLAUDE_CODE_MAX_CONTEXT_TOKENS` = 35,748 at the 24,576 window (`declared_window` in the harness) | The client summarises the conversation once a prompt reaches about 18,650 tokens, early enough for the summary request to get its whole reply; if a prompt still passes the window, the server answers `prompt is too long: N tokens > M maximum` and the client summarises then (N5 G407, G408) [measured on a fake server, Claude Code 2.1.322]. `CLAUDE_CODE_AUTO_COMPACT_WINDOW` has no effect below 100,000, and with a model name starting with `claude-` the client ignores the window. Below a window of about 13,600 tokens (a summary, the first request and one capped tool result must fit under the trigger) no proactive compaction fits and the launcher says so. These rules are the traced client's, not documented ones: a new client version is re-traced with `tools/cc_trace.py`. |
 | Tool shell | zsh, with a trap that orders the tool's `grep` | The Bash tool's `grep` prints files in a varying order under zsh and bash (6 orders in 46 runs under bash [measured]); the model reads that output, so a session was not reproducible (N5 G384). The trap is zsh only: `BASH_ENV` does not reach the tool's shell [measured]. Without zsh the launcher refuses to start. |
 | VRAM cap | 3,600 MiB (`VRAM_KILL_MB`) | Peak 3,584 MiB [measured, queue n32z run 2]. |
 
@@ -42,6 +45,13 @@ tasks per hour, 57 turns, 109,190 prompt and 9,303 output tokens in 528 s, peak 
 both runs are equal turn for turn on all 12 tasks, and equal to the 8,192-window row of queue n32x run 2. The long
 window costs nothing measurable there: request wall -0.03% and -0.15%, inside the 0.12% difference between the two
 runs.
+
+With the current client settings (model name `carthage`, the bearer key, the compaction window: N5 G407, G408, G442,
+G446), queue n33a (`research/n5/results/n33/qa`) [measured]: 8 of 12 pass, 615.6 s, 67 turns, 140,710 prompt and
+10,738 output tokens; no request refused, no compaction needed (largest prompt 3,588 tokens). Every prompt is 5 tokens
+shorter (the empty system message the client sends only under a `claude-` name), which changed the first reply in 7 of
+12 tasks: greedy decoding then follows other trajectories, so the row differs by one task (rename) and by its number of
+turns, not by speed (57.3 against 56.7 ms of wall per output token).
 
 Not the same as the launcher, and stated so:
 - The rows run the agent in a box with the repository bound at a short path (`short`) and python3 allowed without a

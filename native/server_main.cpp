@@ -37,7 +37,10 @@
 //   entry: no speculation. A draft is served only from a recorded entry, never a free K (the 8-row graph rule); it
 //   loads with the model, so the post-load admission counts it. The tokens are plain greedy's either way; the
 //   startup summary names the choice and its evidence.
-//   --fake-engine TEXT [--fake-delay-ms N] [--fake-vocab V]: no GPU; the engine streams TEXT's tokens then EOS
+//   --fake-engine TEXT [--fake-delay-ms N] [--fake-prefill-ms N] [--fake-vocab V]: no GPU; the engine streams TEXT's tokens
+//   then EOS (--fake-prefill-ms: per 512-row prompt piece after the reused rows, stoppable by a cancel, N5 G410)
+//   --ping-s N (default 10, 1..290): /v1/messages streams write a ping after N s without an event (N5 G409)
+//   --messages-greedy: /v1/messages decodes greedily whatever temperature / top_p / top_k it asks (counted; N5 G417)
 //   (tests/test_serve.py's FakeEngine), for the differential tests; with --reuse it accounts reuse as the dense engine
 //   does (the LCP with the cached prompt, aligned down; the answer's ids only after a warm: N5 G339).
 //   POST /v1/messages (the Anthropic Messages API, so Claude Code can use this server: research/n5/results/
@@ -113,6 +116,7 @@ int cdense_stream_ex(void* e, const int32_t* prompt, int n, int max_new, const i
                      char* err, int errlen);
 int cdense_set_prediction(void* e, const int32_t* ids, int n, char* err, int errlen);
 int cdense_set_reuse(void* e, int align, int unsafe_tail);
+int cdense_set_stop(void* e, const void* flag, int groups);
 int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
 int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen);
 int cdense_set_draft(void* e, const char* draft_path, int k, char* err, int errlen);
@@ -140,6 +144,9 @@ int ctok_has_chat_template(void* t);
 int ctok_chat_source(void* t, char* out, int cap);
 int ctok_is_special(void* t, int32_t id);
 int ctok_encode(void* h, const char* text, int len, int add_special, int32_t* out, int cap, char* err, int errlen);
+int ctok_contains_added(void* h, const char* text, int len);
+int ctok_encode_spans(void* h, const char* text, int len, const int* spans, int n, int32_t* out, int cap, char* err,
+                      int errlen);
 int ctok_token_bytes(void* h, int32_t id, char* out, int cap);
 int ctok_chat(void* h, const char* context_json, char* out, int cap, char* err, int errlen);
 }
@@ -201,6 +208,18 @@ struct Tok {
             out.resize(n);
         }
     }
+    bool contains_added(const std::string& text) const { return ctok_contains_added(h, text.data(), (int)text.size()) == 1; }
+    std::vector<int32_t> encode_spans(const std::string& text, const std::vector<int>& spans) const {
+        char err[512];
+        std::vector<int32_t> out(text.size() + 8);
+        for (;;) {
+            const int n = ctok_encode_spans(h, text.data(), (int)text.size(), spans.data(), (int)spans.size() / 2,
+                                            out.data(), (int)out.size(), err, 512);
+            if (n < 0) throw Err{400, std::string("prompt: ") + err, "invalid_request_error", "prompt", "", {}};
+            if (n <= (int)out.size()) { out.resize(n); return out; }
+            out.resize(n);
+        }
+    }
     std::string bytes(int32_t id) const {
         std::string b(64, '\0');
         int n = ctok_token_bytes(h, id, b.data(), (int)b.size());
@@ -221,6 +240,77 @@ struct Tok {
     }
 };
 
+// N5 G405: the text of a control token (an end-of-turn, a turn start, a call tag: an added token's string) inside a
+// user or tool message's content (a file, a command's output) is encoded as text, so it cannot end its turn or forge
+// one. Each such content is replaced by a sentinel unique to the request (private-use code points around a random
+// nonce) before the template renders, then put back where its sentinel landed: the span is exact. A content whose
+// sentinel is not found exactly once (the template changed it) leaves the whole prompt as before (counted). Assistant
+// contents are the model's own and their template may transform them: not covered. A prompt with no such content is
+// encoded exactly as before.
+struct Guarded {
+    std::string msgs;                                      // the messages JSON with sentinels
+    std::vector<std::pair<std::string, std::string>> subs;  // (sentinel, original content), in message order
+    long missed = 0;  // contents holding a control string not found in the messages JSON (left as before)
+};
+
+Guarded guard_contents(const Tok& tok, const std::string& msgs) {
+    Guarded g{msgs, {}};
+    const cj::Value ms = cj::parse("[" + msgs + "]");
+    const std::string nonce = am::random_hex(16);
+    size_t at = 0;
+    for (const cj::Value& m : ms.arr) {
+        if (m.kind != cj::Value::Obj || !m.has("role") || m["role"].kind != cj::Value::Str || !m.has("content") ||
+            m["content"].kind != cj::Value::Str)
+            continue;
+        const std::string& role = m["role"].str;
+        const std::string& c = m["content"].str;
+        if ((role != "user" && role != "tool") || c.empty() || !tok.contains_added(c)) continue;
+        // the message's own role and content, as both routes write a message (json_str, ", " / ": "): a nested
+        // tool argument with the same text is no match (reviewer)
+        const std::string head = "\"role\": " + jstr(role) + ", \"content\": ";
+        const std::string needle = head + jstr(c);
+        const size_t p = g.msgs.find(needle, at);
+        if (p == std::string::npos) {
+            ++g.missed;
+            continue;
+        }
+        const std::string sentinel = "\xEE\x80\x80" + nonce + std::to_string(g.subs.size()) + "\xEE\x80\x81";
+        const std::string with = head + jstr(sentinel);
+        g.msgs.replace(p, needle.size(), with);
+        at = p + with.size();
+        g.subs.emplace_back(sentinel, c);
+    }
+    return g;
+}
+
+// text rendered from g.msgs -> ids with each original content encoded as text; false when a sentinel is not found
+// exactly once, or when the text with the contents put back is not byte for byte `original` (the render of the
+// original messages: a template that trims, escapes or tests the content), and the caller encodes `original` as before
+bool encode_guarded(const Tok& tok, const std::string& text, const Guarded& g, const std::string& original,
+                    std::vector<int32_t>* ids) {
+    std::vector<std::pair<size_t, size_t>> where;  // (position of the sentinel, its index in subs)
+    for (size_t i = 0; i < g.subs.size(); ++i) {
+        const size_t p = text.find(g.subs[i].first);
+        if (p == std::string::npos || text.find(g.subs[i].first, p + 1) != std::string::npos) return false;
+        where.emplace_back(p, i);
+    }
+    std::sort(where.begin(), where.end());
+    std::string out;
+    std::vector<int> spans;
+    size_t from = 0;
+    for (const auto& [p, i] : where) {
+        out += text.substr(from, p - from);
+        spans.push_back((int)out.size());
+        out += g.subs[i].second;
+        spans.push_back((int)out.size());
+        from = p + g.subs[i].first.size();
+    }
+    out += text.substr(from);
+    if (out != original) return false;
+    *ids = tok.encode_spans(out, spans);
+    return true;
+}
+
 struct Sampling {
     float temperature = 1, top_p = 1, min_p = 0, repetition_penalty = 1, presence_penalty = 0, frequency_penalty = 0;
     int top_k = 0;
@@ -237,6 +327,9 @@ struct Backend {
                                     const Sampling& s, unsigned long long seed, bool plain, int top_lp, const Cb& cb,
                                     const std::vector<int32_t>& pred) = 0;
     virtual void warm(const std::vector<int32_t>&) {}  // X5 H03: make ids the cached prompt (no-op without reuse)
+    // N5 G410: a cancel flag the engine reads between prefill groups (null: none); engines without a stoppable prefill
+    // ignore it (the token callback still stops them)
+    virtual void set_stop(const std::atomic<bool>*) {}
     virtual bool kv_state(long long*) { return false; }  // N5 G398: cdense_kv_state's six values (dense engines)
     bool plain_only = false;  // X5 Track L: the engine serves greedy / temperature / top_p only (others refused, 400)
     long reused = 0;  // prompt rows reused by the last run (EC1 v1)
@@ -285,6 +378,7 @@ struct Native : Backend {
         return {n, (int)stats[2]};
     }
     long prefill_reused() const override { return cdense_prefill_reused(e); }
+    void set_stop(const std::atomic<bool>* flag) override { cdense_set_stop(e, flag, -1); }
     bool lookup_hist(long long* out) const override { return cdense_lookup_hist(e, out) == 0; }
     void warm(const std::vector<int32_t>& ids) override {
         char err[512];
@@ -341,6 +435,9 @@ struct Bpts : Backend {
 struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, then the first stop id
     std::vector<int32_t> reply;
     int delay_ms = 0;
+    int prefill_ms = 0;  // N5 G410: per 512-row piece of the prompt after the reused rows, each preceded by the stop check
+    const std::atomic<bool>* stop = nullptr;
+    void set_stop(const std::atomic<bool>* f) override { stop = f; }
     int align = 0;  // --reuse (0: off): reused = the LCP of the prompt with the cached ids, aligned down (the dense rule)
     std::vector<int32_t> cached;  // what the dense engine's reuse record holds: the last prompt (a warm: prompt + answer)
     std::pair<int, int> run(const std::vector<int32_t>& ids, int max_new, const std::vector<int32_t>& stops, const Sampling&,
@@ -351,6 +448,14 @@ struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, 
             reused = (long)(std::min(l, ids.size() - 1) / align * align);  // at least one prompt row is prefilled
             cached = ids;
         }
+        if (prefill_ms)  // pieces cut at absolute multiples of 512 after the reused rows, as the dense engine's
+            for (size_t s = (size_t)reused; s < ids.size(); s = (s / 512 + 1) * 512) {
+                if (stop && stop->load()) {  // stopped: the pieces done are the record (the engine's G410 rule)
+                    if (align) cached.assign(ids.begin(), ids.begin() + (long)s);
+                    return {0, 2};
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(prefill_ms));
+            }
         std::vector<int32_t> seq = reply;
         if (!stops.empty()) seq.push_back(stops[0]);
         int n = 0;
@@ -361,10 +466,7 @@ struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, 
             ++n;
             std::vector<std::pair<int32_t, float>> top;
             for (int i = 0; i < std::max(0, top_lp); ++i) top.emplace_back(t + i, -(float)(t + i) / 1e6f);
-            if (!cb(t, plain ? 0.f : -(float)t / 1e6f, top)) {
-                cached.clear();  // a callback stop leaves nothing reusable (the dense rule, EC1 v1 Amendment 1 #10)
-                return {n, 2};
-            }
+            if (!cb(t, plain ? 0.f : -(float)t / 1e6f, top)) return {n, 2};  // the prompt stays reusable (G340)
         }
         return {n, 0};
     }
@@ -380,8 +482,13 @@ struct Config {
     int port = 8000, max_len = 4096, max_queue = 8, rate_per_minute = 120, max_tokens_cap = 4096, max_n = 8;
     int rate_clients = 10000, retry_after_s = 2;
     bool warm = true;  // X5 H03 idle-time re-prefill (on by default since N5 G271: queue 67 / 67b)
+    bool messages_greedy = false;  // N5 G417: /v1/messages decodes greedily whatever sampling a request asks
+    int ping_s = 10;  // N5 G409: the interval cc_trace t5b measured accepted (Claude Code drops a stream after 300 s)
     int warm_delay_ms = 200;  // idle time before a warm starts (a request arriving first skips it)
     size_t max_body = 1 << 20, stream_buffer = 1 << 20, max_messages = 256;
+    // the /v1/messages routes: the client's own request limit (Claude Code reports 'Request too large (max 32MB)'): a
+    // session's images stay in its history, each about 620 kB of base64 (cc_trace i-runs), dropped by the mapping (G406)
+    size_t max_body_messages = 32u << 20;
     std::vector<std::string> trusted;
     std::vector<int32_t> stop_ids;
     std::map<std::string, double> defaults;  // generation_config: temperature, top_p, top_k, min_p, repetition_penalty
@@ -399,6 +506,9 @@ struct Metrics {
     long admitted = 0;
     long warm_run = -1, warm_skipped = 0;  // idle warms (-1: no warm, not reported); skipped: N5 G365
     std::map<std::string, long> rejected;  // /v1/messages tool calls sent back as text, by reason (anthropic_map.h)
+    long control_text_protected = 0, control_text_unprotected = 0;  // N5 G405: contents holding a control string
+    long sampling_pinned = 0;  // N5 G417: /v1/messages requests that asked for sampling under --messages-greedy
+    std::map<std::string, long> ignored;  // N5 G411: /v1/messages body keys accepted with no effect, by path (bounded)
     long long lookup[240] = {};  // N5 G374: lookup verify passes, [(drafted - 1) * 16 + accepted], as of the last run
     void request(const std::string& path, int status) {
         static const std::set<std::string> routes = {"/v1/chat/completions", "/v1/completions", "/v1/messages",
@@ -437,6 +547,17 @@ struct Metrics {
         o << "# HELP carthage_tool_call_rejected_total /v1/messages tool calls rejected and sent back as text\n"
           << "# TYPE carthage_tool_call_rejected_total counter\n";
         for (const auto& [k, v] : rejected) o << "carthage_tool_call_rejected_total{reason=\"" << k << "\"} " << v << ".0\n";
+        o << "# HELP carthage_control_text_total message contents holding a control string, encoded as text "
+             "(protected) or left as before because the template changed them (unprotected) (N5 G405)\n"
+             "# TYPE carthage_control_text_total counter\ncarthage_control_text_total{result=\"protected\"} "
+          << control_text_protected << ".0\ncarthage_control_text_total{result=\"unprotected\"} "
+          << control_text_unprotected << ".0\n";
+        o << "# HELP carthage_sampling_pinned_total /v1/messages requests that asked for sampling, decoded greedily "
+             "(--messages-greedy, N5 G417)\n# TYPE carthage_sampling_pinned_total counter\ncarthage_sampling_pinned_total "
+          << sampling_pinned << ".0\n";
+        o << "# HELP carthage_request_field_ignored_total /v1/messages body keys this server does not know, accepted "
+             "with no effect (N5 G411)\n# TYPE carthage_request_field_ignored_total counter\n";
+        for (const auto& [k, v] : ignored) o << "carthage_request_field_ignored_total{field=\"" << k << "\"} " << v << ".0\n";
         o << "# HELP carthage_lookup_passes_total lookup verify passes by drafted and accepted tokens\n"
           << "# TYPE carthage_lookup_passes_total counter\n";
         for (int i = 0; i < 240; ++i)
@@ -902,13 +1023,24 @@ struct Server {
     // still LCP-checked.
     std::vector<int32_t> rendered_history(const Job& job, const std::string& turn) {
         static const std::string sentinel = "carthage-h03-sentinel-7f3a9c";
-        const std::string ctx = "{\"messages\": [" + job.chat_msgs + ", " + turn + ", {\"role\": \"user\", \"content\": " + jstr(sentinel) +
-                                "}], \"add_generation_prompt\": false" + (job.chat_kwargs.empty() ? "" : ", " + job.chat_kwargs) + "}";
-        std::string e;
-        const std::string text = tok.chat_text(ctx, &e);
-        const size_t at = text.find(sentinel);
-        if (!e.empty() || at == std::string::npos) return {};
-        return tok.encode(text.substr(0, at), false);
+        const Guarded g = guard_contents(tok, job.chat_msgs);  // N5 G405: as chat_ids encodes the next request
+        const auto prefix = [&](const std::string& ms) -> std::string {
+            const std::string ctx = "{\"messages\": [" + ms + ", " + turn + ", {\"role\": \"user\", \"content\": " +
+                                    jstr(sentinel) + "}], \"add_generation_prompt\": false" +
+                                    (job.chat_kwargs.empty() ? "" : ", " + job.chat_kwargs) + "}";
+            std::string e;
+            const std::string text = tok.chat_text(ctx, &e);
+            const size_t at = text.find(sentinel);
+            return !e.empty() || at == std::string::npos ? std::string() : text.substr(0, at);
+        };
+        std::vector<int32_t> ids;
+        const std::string t = prefix(job.chat_msgs);
+        if (t.empty()) return {};
+        if (!g.subs.empty()) {
+            const std::string gt = prefix(g.msgs);
+            if (!gt.empty() && encode_guarded(tok, gt, g, t, &ids)) return ids;
+        }
+        return tok.encode(t, false);
     }
 
     bool push(Job& job, Event ev) {  // false: the client stopped reading (its buffer is full)
@@ -960,6 +1092,11 @@ struct Server {
             if (hit) { stopped = true; return false; }
             return !(c.overflow || job.cancel);
         };
+        struct Stop {  // N5 G410: the engine reads job.cancel between prefill groups during this run only
+            Backend& b;
+            ~Stop() { b.set_stop(nullptr); }
+        } stop_guard{*eng};
+        eng->set_stop(&job.cancel);
         const auto [n, finish] = eng->run(job.ids, job.max_new, cfg.stop_ids, job.s, job.seed + index, plain, job.top_lp, cb,
                                           job.pred);
         if (!stopped) {
@@ -1032,7 +1169,7 @@ void respond_err(int fd, const Err& e) { respond(fd, e.status, err_body(e), "app
 
 // Reads one request within the deadline; throws Err for a malformed / oversized / slow one. *route: the request line's
 // path (query cut) as soon as that line has arrived, so an error thrown later still answers in its route's form.
-HttpRequest read_request(int fd, size_t max_body, std::string* route) {
+HttpRequest read_request(int fd, size_t max_body, size_t max_body_messages, std::string* route) {
     const auto deadline = Clock::now() + std::chrono::seconds(30);
     std::string buf;
     auto fill = [&]() {
@@ -1088,6 +1225,7 @@ HttpRequest read_request(int fd, size_t max_body, std::string* route) {
     std::string rest = buf.substr(hend + 4);
     const auto te = req.headers.find("transfer-encoding");
     const auto cl = req.headers.find("content-length");
+    if (*route == "/v1/messages" || *route == "/v1/messages/count_tokens") max_body = max_body_messages;  // N5 G406
     const Err too_big{413, "request body over " + std::to_string(max_body) + " bytes", "invalid_request_error", "", "", {}};
     if (te != req.headers.end()) {
         std::string t = te->second;
@@ -1213,7 +1351,8 @@ bool wait_wake(const Job& job, int fd, int ms) {
 
 // The connection thread's next engine event: false once the job is finished and drained. No lock is held while
 // waiting; a hang-up cancels the job (the engine stops at its next token), which the caller sees as job.cancel.
-bool next_event(Job& job, int fd, Event* ev) {
+// idle: called after every second without an event (the /v1/messages writer pings from it, N5 G409)
+bool next_event(Job& job, int fd, Event* ev, const std::function<void()>& idle = {}) {
     for (;;) {
         {
             std::lock_guard<std::mutex> g(job.mu);
@@ -1226,6 +1365,7 @@ bool next_event(Job& job, int fd, Event* ev) {
             if (job.finished) return false;
         }
         if (wait_wake(job, fd, 1000)) job.cancel = true;
+        else if (idle) idle();
     }
 }
 
@@ -1238,13 +1378,25 @@ void check_model(const Server& srv, const std::string& model) {  // --model-id o
 
 // a chat context (the messages array's members + template kwargs) -> the prompt ids, through the model's own template
 std::vector<int32_t> chat_ids(Server& srv, const std::string& msgs, const std::string& kwargs) {
-    std::string ctx = "{\"messages\": [" + msgs + "], \"add_generation_prompt\": true";
-    if (!kwargs.empty()) ctx += ", " + kwargs;
-    ctx += "}";
-    std::string e;
-    const std::string text = srv.tok.chat_text(ctx, &e);
-    if (!e.empty()) throw bad(e, "messages");
-    return srv.tok.encode(text, false);
+    const auto render = [&](const std::string& ms) {
+        std::string ctx = "{\"messages\": [" + ms + "], \"add_generation_prompt\": true";
+        if (!kwargs.empty()) ctx += ", " + kwargs;
+        ctx += "}";
+        std::string e;
+        std::string text = srv.tok.chat_text(ctx, &e);
+        if (!e.empty()) throw bad(e, "messages");
+        return text;
+    };
+    const Guarded g = guard_contents(srv.tok, msgs);  // N5 G405
+    const std::string original = render(msgs);
+    std::vector<int32_t> ids;
+    const bool ok = !g.subs.empty() && encode_guarded(srv.tok, render(g.msgs), g, original, &ids);
+    if (!g.subs.empty() || g.missed) {
+        std::lock_guard<std::mutex> lk(srv.metrics.mu);
+        srv.metrics.control_text_protected += ok ? (long)g.subs.size() : 0;
+        srv.metrics.control_text_unprotected += (ok ? 0 : (long)g.subs.size()) + g.missed;
+    }
+    return ok ? ids : srv.tok.encode(original, false);
 }
 
 void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t prompt);
@@ -1277,9 +1429,19 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
         const int V = srv.eng->vocab;
         for (int32_t t : ids) if (t < 0 || t >= V) throw bad("the prompt has token ids outside the model's " + std::to_string(V) + "-token vocabulary", "prompt");
         const long long room = srv.eng->max_len - (long long)ids.size();
+        const long long want = r.max_completion_tokens > 0 ? r.max_completion_tokens : r.max_tokens;
+        if (room < 1 && am) {
+            // N5 G407: the wording Claude Code's reactive compaction reads (any other: the same request three times,
+            // then the session ends). The client sizes its summary request to the stated maximum, so that is the
+            // largest prompt that leaves the reply its whole max_tokens; a window too small to reserve one and keep
+            // half for the prompt states the last prompt that is served.
+            const long long W = srv.eng->max_len;
+            const long long R = std::min<long long>(want > 0 ? want : srv.cfg.max_tokens_cap, srv.cfg.max_tokens_cap);
+            throw bad("prompt is too long: " + std::to_string(ids.size()) + " tokens > " + std::to_string(W >= 2 * R ? W - R : W - 1) +
+                      " maximum", "messages", "context_length_exceeded");
+        }
         if (room < 1)
             throw bad("the prompt is " + std::to_string(ids.size()) + " tokens; the context limit is " + std::to_string(srv.eng->max_len), "messages", "context_length_exceeded");
-        const long long want = r.max_completion_tokens > 0 ? r.max_completion_tokens : r.max_tokens;
         if (want > 0 && want > room && !r.clamp_max_tokens)
             throw bad("max_tokens " + std::to_string(want) + " + the " + std::to_string(ids.size()) + "-token prompt exceed the " +
                       std::to_string(srv.eng->max_len) + "-token context", "max_tokens", "context_length_exceeded");
@@ -1489,7 +1651,9 @@ Request messages_request(const am::Mapped& m) {
     r.clamp_max_tokens = true;
     r.temperature = std::isnan(m.temperature) ? 0 : m.temperature;
     r.top_p = std::isnan(m.top_p) ? 1 : m.top_p;
-    r.top_k = 0;
+    // 0: off (N5 G411: the Anthropic field, accepted); any value at or above the vocabulary keeps every token, so the
+    // bound (above any vocabulary) changes nothing (Codex: not a silent change)
+    r.top_k = (int)std::min<long long>(m.top_k, 1 << 20);
     r.min_p = 0;
     r.repetition_penalty = 1;
     r.presence_penalty = 0;
@@ -1550,6 +1714,7 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
     if (!m.stream) {
         for (Event ev; next_event(job, fd, &ev);) {}
         if (!job.failure.empty()) throw Err{500, "internal server error", "server_error", "", "", {}};
+        if (job.choices.empty()) return;  // cancelled while queued: the client is gone and nothing ran (N5 G418 a)
         const Choice& c = job.choices.at(0);
         const std::vector<am::Block> blocks = am::blocks_of(parser, c.text, finish(c));
         count_rejection();
@@ -1563,6 +1728,14 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
     bool ok = write_all(fd, "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream; charset=utf-8\r\ncache-control: no-cache\r\n"
                             "x-accel-buffering: no\r\nconnection: close\r\n\r\n");
     bool started = false;  // message_start waits for the first event: every engine knows its reuse by then
+    // N5 G409: a ping whenever nothing was written for --ping-s (prefill, queue wait, a tool call the parser holds):
+    // Claude Code drops a stream silent for 300 s and accepts pings before message_start (cc_trace t5b)
+    auto last_write = std::chrono::steady_clock::now();
+    const auto ping = [&] {
+        if (!ok || std::chrono::steady_clock::now() - last_write < std::chrono::seconds(srv.cfg.ping_s)) return;
+        ok = write_all(fd, sse("ping", "{\"type\": \"ping\"}"));
+        last_write = std::chrono::steady_clock::now();
+    };
     const auto send = [&](const std::vector<am::Event>& evs) {
         std::string o;
         if (!started) {
@@ -1571,14 +1744,18 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
             started = true;
         }
         for (const am::Event& e : evs) o += sse_frames(e);
-        if (ok && !o.empty()) ok = write_all(fd, o);
+        if (ok && !o.empty()) {
+            ok = write_all(fd, o);
+            last_write = std::chrono::steady_clock::now();
+        }
     };
-    for (Event ev; next_event(job, fd, &ev);) {
+    for (Event ev; next_event(job, fd, &ev, ping);) {
         if (job.cancel) ok = false;  // the client hung up
         if (!ok) { job.cancel = true; continue; }
         if (!ev.done) send(parser.feed(ev.text));
+        ping();
     }
-    if (!ok) return;
+    if (!ok || (job.failure.empty() && job.choices.empty())) return;  // gone, or cancelled while queued (G418 a)
     send({});
     const bool overflow = job.failure.empty() && job.choices.at(0).overflow;
     if (!job.failure.empty() || overflow) {
@@ -1613,8 +1790,24 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
     } catch (const std::invalid_argument& e) {  // TemplateError: a value the template context cannot hold
         throw bad(e.what());
     }
+    if (!m.ignored.empty()) {  // a label is the key's path in [A-Za-z0-9_.], at most 64 characters, 64 distinct, else "other"
+        std::lock_guard<std::mutex> g(srv.metrics.mu);
+        for (const std::string& k : m.ignored) {
+            std::string l;
+            for (char ch : k.substr(0, 64))  // ASCII only, whatever the locale (Codex)
+                l += (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '.' ? ch : '_';
+            auto& map = srv.metrics.ignored;
+            ++map[map.count(l) || map.size() < 64 ? l : "other"];
+        }
+    }
     if (!count) {
-        generation(srv, fd, messages_request(m), &m);
+        Request r = messages_request(m);
+        if (srv.cfg.messages_greedy && (r.temperature > 0 || r.top_k > 0 || r.top_p < 1)) {  // same tokens on a rerun
+            r.temperature = 0; r.top_p = 1; r.top_k = 0;
+            std::lock_guard<std::mutex> g(srv.metrics.mu);
+            ++srv.metrics.sampling_pinned;
+        }
+        generation(srv, fd, r, &m);
         return;
     }
     check_model(srv, m.model);
@@ -1636,7 +1829,7 @@ void handle(Server& srv, int fd, const std::string& peer) {
     bool anthropic = false;  // the /v1/messages routes answer errors in the Anthropic form, those of reading it included
     try {
         try {
-            req = read_request(fd, srv.cfg.max_body, &route);
+            req = read_request(fd, srv.cfg.max_body, srv.cfg.max_body_messages, &route);
         } catch (const Err&) {
             anthropic = route == "/v1/messages" || route == "/v1/messages/count_tokens";
             if (anthropic) label = route;  // counted under its route (the OpenAI routes keep "other", as serving/app.py)
@@ -1976,7 +2169,7 @@ int main(int argc, char** argv) {
     Config cfg;
     std::string model_dir, cbin, key_file, fake;
     bool insecure = false;
-    int fake_delay = 0, fake_vocab = 151936, reuse = 64, bpts_k = 3, bpts_slots = 1, bpts_stream = 0, lookup_k = 0, lookup_ngram = 0;
+    int fake_delay = 0, fake_prefill = 0, fake_vocab = 151936, reuse = 64, bpts_k = 3, bpts_slots = 1, bpts_stream = 0, lookup_k = 0, lookup_ngram = 0;
     bool bpts = false;
     double lo_cache = 240;  // the 7B engine's certified low-plane cache (MB)
     // X5 admission: the device MiB cap (-1: VRAM_KILL_MB, else this GPU's hardware profile, else refuse to start; 0:
@@ -2016,6 +2209,8 @@ int main(int argc, char** argv) {
         else if (a == "--warm") cfg.warm = true;
         else if (a == "--no-warm") cfg.warm = false;
         else if (a == "--warm-delay-ms") cfg.warm_delay_ms = (int)num(i, 0, 60000);
+        else if (a == "--ping-s") cfg.ping_s = (int)num(i, 1, 290);
+        else if (a == "--messages-greedy") cfg.messages_greedy = true;
         else if (a == "--lookup") lookup_k = (int)num(i, -16, 16);
         else if (a == "--lookup-ngram") lookup_ngram = (int)num(i, 0, 8);
         else if (a == "--spec-policy") spec_policy = str(i);
@@ -2029,6 +2224,7 @@ int main(int argc, char** argv) {
         else if (a == "--plan") plan_path = str(i);
         else if (a == "--fake-engine") fake = str(i);
         else if (a == "--fake-delay-ms") fake_delay = (int)num(i, 0, 10000);
+        else if (a == "--fake-prefill-ms") fake_prefill = (int)num(i, 0, 60000);
         else if (a == "--fake-vocab") fake_vocab = (int)num(i, 1, 1 << 24);
         else usage(("unknown option " + a).c_str());
     }
@@ -2226,6 +2422,10 @@ int main(int argc, char** argv) {
         std::string src(ctok_chat_source(srv->tok.h, nullptr, 0) + 1, '\0');
         src.resize(ctok_chat_source(srv->tok.h, src.data(), (int)src.size()));
         srv->tok.family = am::family(src);
+        if (src.find("strftime_now") != std::string::npos)  // N5 G419: the prompt then holds the date
+            std::fprintf(stderr, "carthage-server: the chat template writes the date (strftime_now): %s\n",
+                         std::getenv("CARTHAGE_TEMPLATE_DATE") ? "pinned by CARTHAGE_TEMPLATE_DATE"
+                                                              : "the local date: a prompt changes at midnight");
     }
     // X5 VRAM admission, before load: the cap (--vram-cap-mib > VRAM_KILL_MB > this GPU's hardware profile > refuse
     // to start; 0 = explicitly unenforced), the plan's GPU and cap, and the device memory in use now (the CUDA context
@@ -2288,6 +2488,7 @@ int main(int argc, char** argv) {
             auto f = std::make_unique<Fake>();
             f->reply = srv->tok.encode(fake, false);
             f->delay_ms = fake_delay;
+            f->prefill_ms = fake_prefill;
             f->vocab = fake_vocab;
             f->max_len = cfg.max_len;
             f->align = f->reuse_align = reuse;

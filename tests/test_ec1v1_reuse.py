@@ -227,7 +227,8 @@ def test_invalidation(eng, stream_ids):
     eng.stream(a[:600], 8, on_token=lambda t: seen.append(t) or len(seen) < 2)  # callback stop
     k, toks, lg = eng.debug_generate(a[:640], STEPS)
     h = hashlib.sha256(lg).hexdigest()
-    assert k == 0, "a callback-stopped request must not leave its prompt reusable"
+    # N5 G340: a callback stop keeps the prompt reusable (rows [0, n) are its prefill; decode rows sit above n)
+    assert k == expected_k(a[:600], a[:640], 64) > 0
     with pytest.raises(RuntimeError):
         eng.stream([10**9], 4)  # bad token -> error
     k2, _, _ = eng.debug_generate(a[:680], 1)
@@ -236,6 +237,40 @@ def test_invalidation(eng, stream_ids):
     assert st["reused"] > 0 and st["finish"] == "length"
     eng.set_reuse(0)
     assert (toks, h) == fresh(eng, a[:640])
+
+
+@pytest.mark.parametrize("stop_after", [1, 2])
+def test_g340_callback_stop_after_some_tokens_reuses_exactly(eng, stream_ids, stop_after):
+    """N5 G340 (Codex): a callback stop after 0, 1 or several tokens leaves only the prompt reusable, exactly."""
+    a = stream_ids[:1200]
+    for cut in (1, 3, 9):
+        eng.set_reuse(64)
+        seen = []
+        _, st = eng.stream(a[:700], 16, on_token=lambda t, seen=seen, cut=cut: seen.append(t) or len(seen) < cut)
+        assert st["finish"] == "callback" and st["emitted"] == cut
+        k, toks, lg = eng.debug_generate(a[:700 + 64 * stop_after], STEPS)
+        assert k == expected_k(a[:700], a[:700 + 64 * stop_after], 64) > 0
+        eng.set_reuse(0)
+        assert (toks, hashlib.sha256(lg).hexdigest()) == fresh(eng, a[:700 + 64 * stop_after])
+
+
+@pytest.mark.parametrize("groups", [0, 1, 2])
+def test_g410_a_stopped_prefill_keeps_its_whole_groups_exactly(eng, stream_ids, groups):
+    """N5 G410: a prefill stopped before group `groups` returns no token (finish 'callback'), and the next request
+    reuses only the rows done (whole 512-row pieces) with tokens and logits equal to a fresh prefill's."""
+    a = stream_ids[:1700]
+    eng.set_reuse(64)
+    eng.stream(a[1000:1100], 1)  # a record with nothing in common: the stopped request starts from row 0
+    eng.set_stop_after(groups)
+    try:
+        n, st = eng.stream(a, 8)
+    finally:
+        eng.set_stop_after(-1)
+    assert n == 0 and st["finish"] == "callback" and st["emitted"] == 0
+    k, toks, lg = eng.debug_generate(a, STEPS)
+    assert k == 512 * groups, k  # the dense models run one piece per group (no G366 d sharing)
+    eng.set_reuse(0)
+    assert (toks, hashlib.sha256(lg).hexdigest()) == fresh(eng, a)
 
 
 def test_off_is_v0(eng, stream_ids):

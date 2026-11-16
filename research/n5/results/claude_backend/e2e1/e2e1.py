@@ -51,7 +51,8 @@ TOKDIR = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"  # the Qwen2.5 tokenizer and c
 CBIN = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"
 ROPE10240 = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.rope10240.bin"
 KEY = "e2e1-dummy-loopback-key"  # not a secret: the loopback server's own dummy key
-ALIAS = "claude-opus-5-5"  # Claude Code 2.1.322's default model name (design section 1)
+ALIAS = "carthage"  # the model name every row serves and the client sends; not claude-: with a claude- name the client
+# ignores CLAUDE_CODE_MAX_CONTEXT_TOKENS (N5 G408, results/claude_backend/cc_trace)
 MODEL_ID = "qwen2.5-7b-bpts"
 MAX_LEN_7B = 10240  # fp16 KV, LO 0: 3,564 MiB predicted + 16 reserve <= the 3,600 cap (tools/vram_model_bpts.py)
 # the 30B MoE (N5 G355): fp16 KV at 8,192; the server fits the expert cache under its cap at load (G360), no knob here
@@ -465,6 +466,22 @@ def continuity_of(suite, names: list[str]) -> tuple[str, ...]:
     return c if c and set(c) < set(names) else ()
 
 
+def comparable(a: dict, b: dict) -> list[str]:
+    """N5 G422: why two records' timings must not be compared ([] = they may): the expert cache's size at load (it sets
+    the hit rate, so tok/s) depends on other processes' device memory, so rows are compared at equal block counts on
+    the same engine, model, window and server binary only."""
+    why = []
+    for k in ("engine", "model_sha256", "server_sha256"):
+        if a.get(k) != b.get(k):
+            why.append(f"{k} differs")
+    sa, sb = a.get("server_startup") or {}, b.get("server_startup") or {}
+    for k in ("max_len", "expert_cache_blocks"):
+        if sa.get(k) != sb.get(k):
+            why.append(f"{k} {sa.get(k)} != {sb.get(k)} (device memory before load {sa.get('device_before_load_mib')} "
+                       f"vs {sb.get('device_before_load_mib')} MiB)")
+    return why
+
+
 def score(tasks: list[dict], continuity: tuple[str, ...] = ()) -> dict:
     """The suite's figures: successful tasks per hour of agent wall time (the primary metric), the completion rate
     over every task of the run (a timed-out or skipped task is a failure) with its 95% interval, and the tokens
@@ -633,7 +650,8 @@ def serve_30b(keyfile: Path, port: int, window: int) -> tuple[list[str], dict[st
     # whole 512-row chunks are reused: exact by construction (no MoE row class yet, G355 c)
     cmd = [str(SERVER), "--model-dir", str(TOKDIR_30B), "--api-key-file", str(keyfile), "--port", str(port),
            "--model-id", "qwen3-coder-30b-a3b", "--model-alias", ALIAS, "--rate-per-minute", "0", "--max-tokens-cap",
-           str(MAX_TOKENS_CAP), "--cbin", str(CBIN_30B), "--max-len", str(window), "--reuse", "512", "--warm"]
+           str(MAX_TOKENS_CAP), "--cbin", str(CBIN_30B), "--max-len", str(window), "--reuse", "512", "--warm",
+           "--messages-greedy"]  # G417: a client that asks for sampling still gets the same tokens on a rerun
     # G359 / G360: the default placement is the session-adaptive expert cache, sized by the server under the cap
     env = {"VRAM_KILL_MB": "3600"}
     if window > 8192:
@@ -692,13 +710,55 @@ ZSHENV = ("TRAPDEBUG() { [[ ${functions[grep]} == *--ignore-files* && ${function
           "functions[grep]=${functions[grep]//--ignore-files/--sort --ignore-files} }\n")
 
 
+# Claude Code 2.1.322's compaction (N5 G408, results/claude_backend/cc_trace, runs f1-f5) [measured]: with a model name
+# that does not start with claude- and CLAUDE_CODE_MAX_CONTEXT_TOKENS=D, it summarises once the last reply's input +
+# output usage and its estimate of the new messages reach D - max_out - CLIENT_COMPACT_MARGIN; the estimate fired up to
+# CLIENT_LATE_TOKENS early or late of the server's count. The summary request is the conversation + an instruction of
+# SUMMARY_INSTRUCTION_TOKENS (the 30B tokenizer's count of cc_trace/summary_instruction.txt) asking max_out.
+TRACED_CLIENT = "2.1.322"  # the Claude Code these rules were measured on
+CLIENT_COMPACT_MARGIN = 13000
+CLIENT_LATE_TOKENS = 535
+SUMMARY_INSTRUCTION_TOKENS = 1293
+FIRST_REQUEST_TOKENS = 1178  # a --bare session's first request: the larger of the server's count of the fixture
+# (1,074, tests/test_server_messages.py TOKENS["bare"]) and cc_trace's estimate of 2.1.322's (1,178)
+# N5 G413: one tool result is capped so that after a summary (first request + summary) it still fits under T: the
+# Read cap in tokens (the client counts with the server's count_tokens, exactly) and the Bash cap in characters at
+# the 30B tokenizer's floor of 1.0 character a token (the 1st percentile of 23,871 chunks of this repository's text:
+# numbers and JSON [measured]). A Bash output above its cap still arrives as a preview of up to 2,412 characters
+# (cc_trace b_* runs [measured]), so the cap is never below that: under TOOL_RESULT_FLOOR neither cap nor proactive
+# compaction is set, the window is too small for them and the server's refusal (G407) is the path.
+TOOL_RESULT_FLOOR = 2412
+
+
+def compact_point(window: int) -> int:
+    """T: the largest prompt whose summary request (prompt + instruction + the client's late estimate) still gets
+    its whole reply in the window."""
+    return window - MAX_TOKENS_CAP - SUMMARY_INSTRUCTION_TOKENS - CLIENT_LATE_TOKENS
+
+
+def tool_result_cap(window: int) -> int | None:
+    """The largest tool result (tokens) that still fits under T after a summary: T - first request - summary - 1."""
+    c = compact_point(window) - FIRST_REQUEST_TOKENS - MAX_TOKENS_CAP - 1
+    return c if c >= TOOL_RESULT_FLOOR else None
+
+
+def declared_window(window: int) -> int | None:
+    """The CLAUDE_CODE_MAX_CONTEXT_TOKENS that makes the client compact at T: D = T + max_out + margin. None when no
+    capped tool result fits after a summary (a summary could be over T again: D 8,192 thrashed)."""
+    return compact_point(window) + MAX_TOKENS_CAP + CLIENT_COMPACT_MARGIN if tool_result_cap(window) else None
+
+
 def client_env(port: int, key: str, window: int) -> dict[str, str]:
-    """What points Claude Code at a loopback server: the one definition, shared with tools/claude_code.py (N5 G402)."""
+    """What points Claude Code at a loopback server: the one definition, shared with tools/claude_code.py (N5 G402).
+    The key is a bearer token: as ANTHROPIC_API_KEY the client asks on first use whether to take it (No preselected) and
+    otherwise uses a stored subscription login (N5 G442)."""
+    d, cap = declared_window(window), tool_result_cap(window)
+    caps = {"CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS": str(cap), "BASH_MAX_OUTPUT_LENGTH": str(cap)} if cap else {}
     return {
-        "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{port}", "ANTHROPIC_API_KEY": key,
+        "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{port}", "ANTHROPIC_AUTH_TOKEN": key,
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1",
-        "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(window),
-        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(MAX_TOKENS_CAP), "ANTHROPIC_SMALL_FAST_MODEL": ALIAS,
+        "DISABLE_AUTOUPDATER": "1", **({"CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(d)} if d else {}), **caps,
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(MAX_TOKENS_CAP), "ANTHROPIC_MODEL": ALIAS, "ANTHROPIC_SMALL_FAST_MODEL": ALIAS,
     }
 
 
@@ -942,6 +1002,10 @@ def main() -> None:
         raise SystemExit(f"refusing to write {a.out}: it still contains {found}")
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text(text + "\n")
+    st = record["server_startup"] or {}
+    if st.get("expert_cache_blocks") is not None:  # G422: the figure two rows' timings are compared at
+        print(f"e2e1: expert cache {st['expert_cache_blocks']} blocks at load, {st.get('device_before_load_mib')} MiB of "
+              "device memory in use before it")
     print(f"e2e1: wrote {a.out}")
 
 

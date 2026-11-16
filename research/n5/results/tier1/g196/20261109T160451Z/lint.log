@@ -2,8 +2,8 @@ $ make lint  (env {}) rc=2
 ruff check
 All checks passed!
 pyright --warnings
-/home/anarchy/Dev/nvidia/tests/test_dt1_rule.py
-  /home/anarchy/Dev/nvidia/tests/test_dt1_rule.py:86:53 - error: Argument of type "int" cannot be assigned to parameter "key" of type "Literal[1, 2, 4, 6, 7, 8]" in function "__getitem__"
+<repo-root>/tests/test_dt1_rule.py
+  <repo-root>/tests/test_dt1_rule.py:86:53 - error: Argument of type "int" cannot be assigned to parameter "key" of type "Literal[1, 2, 4, 6, 7, 8]" in function "__getitem__"
     Type "int" is not assignable to type "Literal[1, 2, 4, 6, 7, 8]"
       "int" is not assignable to type "Literal[1]"
       "int" is not assignable to type "Literal[2]"
@@ -11,7 +11,7 @@ pyright --warnings
       "int" is not assignable to type "Literal[6]"
       "int" is not assignable to type "Literal[7]"
       "int" is not assignable to type "Literal[8]" (reportArgumentType)
-  /home/anarchy/Dev/nvidia/tests/test_dt1_rule.py:113:12 - error: Object of type "None" is not subscriptable (reportOptionalSubscript)
+  <repo-root>/tests/test_dt1_rule.py:113:12 - error: Object of type "None" is not subscriptable (reportOptionalSubscript)
 2 errors, 0 warnings, 0 informations
 make: *** [Makefile:347: lint-py] Error 1
 

@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <array>
+#include <atomic>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -119,6 +120,12 @@ class Engine {
     int32_t prefill_greedy(int slot, const std::vector<int32_t>& ids, int chunk = 512, bool align = false);
     // The same prefill without any vocabulary projection (KV rows only; e.g. a prompt piece followed by more rows).
     void prefill_kv(int slot, const std::vector<int32_t>& ids, int chunk = 512, bool align = false);
+    // N5 G410: a prefill (prefill / prefill_greedy) stops before its next group of pieces once *stop is true, or once
+    // stop_after groups ran (a test knob; -1: off). It then returns with seq_len at the rows done (whole groups) and
+    // no logits read (prefill: empty, prefill_greedy: -1); prefill_stopped() says so until the next prefill.
+    void set_stop(const std::atomic<bool>* stop) { stop_ = stop; }
+    void set_stop_after(int groups) { stop_after_ = groups; }
+    bool prefill_stopped() const { return prefill_stopped_; }
     // One pass over rows of several slots: batch = [(slot, tokens)], each slot once, tokens appended at the
     // slot's current length. Returns fp32 logits [total rows, vocab] (decode / speculative verification).
     std::vector<float> step(const std::vector<std::pair<int, std::vector<int32_t>>>& batch);
@@ -527,7 +534,12 @@ class Engine {
     void greedy_argmax(int R);  // R rows' greedy tokens into argmax_ (skipped when the fused head wrote them)
     std::vector<float> logits_to_host(int R);
     void logits_to_host(int R, std::vector<float>& out);
-    void prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head, bool align);  // prefill / _greedy / _kv
+    // prefill / _greedy / _kv; stoppable: the G410 check before each group (prefill and _greedy only); returns stopped
+    bool prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head, bool align,
+                      bool stoppable = false);
+    const std::atomic<bool>* stop_ = nullptr;
+    int stop_after_ = -1;
+    bool prefill_stopped_ = false;
     int32_t argmax_to_host();  // argmax of the last single-row pass (fused head result, else launch_argmax)
 };
 

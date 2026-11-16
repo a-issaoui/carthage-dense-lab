@@ -176,11 +176,13 @@ def test_claude_isolation(tmp_path, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "real-secret")
     monkeypatch.setenv("ANTHROPIC_MODEL", "x")
     env = e2e1.claude_env(tmp_path / "home", 4321)
-    assert env["ANTHROPIC_BASE_URL"] == "http://127.0.0.1:4321" and env["ANTHROPIC_API_KEY"] == e2e1.KEY
+    assert env["ANTHROPIC_BASE_URL"] == "http://127.0.0.1:4321" and env["ANTHROPIC_AUTH_TOKEN"] == e2e1.KEY
     assert env["HOME"] == str(tmp_path / "home") and env["CLAUDE_CONFIG_DIR"].startswith(env["HOME"])
     assert env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] == "1" and env["DISABLE_TELEMETRY"] == "1"
-    assert "ANTHROPIC_AUTH_TOKEN" not in env and "ANTHROPIC_MODEL" not in env
-    assert int(env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"]) == e2e1.MAX_LEN_7B
+    assert "ANTHROPIC_API_KEY" not in env and env["ANTHROPIC_MODEL"] == e2e1.ALIAS
+    assert "CLAUDE_CODE_AUTO_COMPACT_WINDOW" not in env
+    assert e2e1.declared_window(e2e1.MAX_LEN_7B) is None and "CLAUDE_CODE_MAX_CONTEXT_TOKENS" not in env
+    assert int(e2e1.claude_env(tmp_path / "h", 1, 24576)["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]) == e2e1.declared_window(24576)
     assert int(env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"]) <= e2e1.MAX_TOKENS_CAP
     cmd = e2e1.claude_cmd("claude", "p", tmp_path / "s.log")
     assert cmd[:8] == ["strace", "-f", "-qq", "-e", "trace=connect", "-e", "signal=none", "-o"]
@@ -469,3 +471,70 @@ def test_qz_compare_tells_rows_apart_past_the_snippet():
     assert qz.compare("x", {"a": [t]}, {"a": [dict(t)]}) is True
     assert qz.compare("x", {"a": [t]}, {"a": [dict(t, output_tokens=3)]}) is False
     assert qz.compare("x", {"a": [t], "b": [t]}, {"a": [t]}) is False
+
+
+def test_g442_the_key_is_a_bearer_token():
+    """N5 G442: as ANTHROPIC_API_KEY the key is a question on first use (No preselected) and, answered No, the client
+    uses the stored subscription login; as ANTHROPIC_AUTH_TOKEN it is never asked (cc_trace runs s1-s5)."""
+    env = e2e1.client_env(1, "k" * 40, 24576)
+    assert env["ANTHROPIC_AUTH_TOKEN"] == "k" * 40 and "ANTHROPIC_API_KEY" not in env
+
+
+def test_g408_the_alias_lets_the_client_read_the_window():
+    """With a name starting with claude- the client ignores CLAUDE_CODE_MAX_CONTEXT_TOKENS (cc_trace claudealias)."""
+    env = e2e1.client_env(1, "k", 24576)
+    assert not e2e1.ALIAS.startswith("claude-")
+    assert env["ANTHROPIC_MODEL"] == env["ANTHROPIC_SMALL_FAST_MODEL"] == e2e1.ALIAS
+    assert int(env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"]) == e2e1.MAX_TOKENS_CAP
+
+
+@pytest.mark.parametrize("window", [13611, 16384, 24576, 32768])
+def test_g408_declared_window(window):
+    """The client compacts when usage reaches D - max_out - 13,000 (cc_trace f1-f5): that point T leaves the summary
+    request (T + the instruction) its whole reply in the window."""
+    d, out = e2e1.declared_window(window), e2e1.MAX_TOKENS_CAP
+    assert d is not None
+    t = d - out - e2e1.CLIENT_COMPACT_MARGIN
+    assert t + e2e1.SUMMARY_INSTRUCTION_TOKENS + e2e1.CLIENT_LATE_TOKENS + out == window
+    # after a summary and one capped tool result the next request is under T again (no thrash)
+    cap = e2e1.tool_result_cap(window)
+    assert cap and t > e2e1.FIRST_REQUEST_TOKENS + out + cap
+
+
+def test_g408_declared_window_golden_and_bound():
+    assert e2e1.declared_window(24576) == 24576 - 1293 - 535 + 13000
+    # under the bound a summary would leave the next request over T again (cc_trace D 8,192: 'Autocompact is
+    # thrashing'): no proactive compaction, the server's refusal (G407) is the path
+    for window in (4096, 8192, 10240, 13610):
+        assert e2e1.declared_window(window) is None
+
+
+def test_g408_summary_instruction_count():
+    """SUMMARY_INSTRUCTION_TOKENS is the 30B tokenizer's count of the captured instruction (Claude Code 2.1.322)."""
+    tok = pytest.importorskip("tokenizers")
+    path = e2e1.TOKDIR_30B / "tokenizer.json"
+    if not path.exists():
+        pytest.skip(f"{path} is not on this host")
+    text = (ROOT / "research/n5/results/claude_backend/cc_trace/summary_instruction.txt").read_text()
+    n = len(tok.Tokenizer.from_file(str(path)).encode(text, add_special_tokens=False).ids)
+    assert n == e2e1.SUMMARY_INSTRUCTION_TOKENS
+
+
+def test_g413_tool_results_are_capped_to_fit_after_a_summary():
+    env = e2e1.client_env(1, "k", 24576)
+    cap = e2e1.tool_result_cap(24576)
+    assert cap == 24576 - 4096 - 1293 - 535 - 1178 - 4096 - 1 == 13377
+    assert env["CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS"] == env["BASH_MAX_OUTPUT_LENGTH"] == str(cap)
+    small = e2e1.client_env(1, "k", 8192)
+    assert "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS" not in small and "BASH_MAX_OUTPUT_LENGTH" not in small
+
+
+def test_g422_rows_are_compared_at_equal_expert_cache_blocks():
+    base = {"engine": "30b", "model_sha256": "m", "server_sha256": "s",
+            "server_startup": {"max_len": 24576, "expert_cache_blocks": 1015, "device_before_load_mib": 57.8}}
+    assert e2e1.comparable(base, json.loads(json.dumps(base))) == []
+    other = json.loads(json.dumps(base))
+    other["server_startup"].update(expert_cache_blocks=973, device_before_load_mib=158.0)
+    why = e2e1.comparable(base, other)
+    assert len(why) == 1 and "expert_cache_blocks 1015 != 973" in why[0] and "158.0" in why[0]
+    assert e2e1.comparable(base, dict(base, server_sha256="t")) == ["server_sha256 differs"]
