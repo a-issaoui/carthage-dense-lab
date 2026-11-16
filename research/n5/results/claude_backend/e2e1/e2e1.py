@@ -797,8 +797,19 @@ VERIFY = ("After the last edit, run exactly one python3 command that asserts eac
           "task and the docstrings; after a rename, grep for the old name. If it passes, answer. Do not write test files.")
 # G390 (the failing-task review of queues n32t / n32u): two turns lost to the tools, stated as facts, no instruction.
 HINT = "A python3 -c command must be a single line with no # comments. pytest is not installed."
+# G461 (the transcript study of queue n34a's kat_off): 'nohdr' removes the client's per-conversation first system
+# block (a billing header whose suffix differs per prompt, so no prefix is shared across tasks); 'nodesc' drops the
+# Bash description nobody reads (7.0% of kat_off's output characters).
+NODESC = "Never fill the description field of a Bash call."
+VARIANT_ENV = {"nohdr": {"CLAUDE_CODE_ATTRIBUTION_HEADER": "0"}}
 VARIANTS = {"run": ["Bash(python3:*)", "Bash(python:*)"], "terse": TERSE, "short": None,
-            "open": OPEN, "edits": EDITS, "check": CHECK, "free": None, "verify": VERIFY, "hint": HINT}
+            "open": OPEN, "edits": EDITS, "check": CHECK, "free": None, "verify": VERIFY, "hint": HINT,
+            "nohdr": None, "nodesc": NODESC}
+
+
+def variant_env(variant: tuple[str, ...]) -> dict[str, str]:
+    """The environment a variant adds to the client's."""
+    return {k: v for n in variant for k, v in VARIANT_ENV.get(n, {}).items()}
 
 
 CLIENT_FLAGS = ["--bare", "--tools", "Bash,Read,Edit"]  # the measured client (shared with tools/claude_code.py)
@@ -939,7 +950,7 @@ def main() -> None:
     shutil.copy(Path(__file__).with_name("net_relay.py"), work / "net_relay.py")  # the repo is under /home: hidden in the sandbox
     sock = Path(tempfile.mkdtemp(prefix="e2e1-"))
     unix = beside("net_relay").serve_unix(str(sock / "proxy.sock"), proxy.port)
-    env = claude_env(home, proxy.port, max_len(a.engine))
+    env = {**claude_env(home, proxy.port, max_len(a.engine)), **variant_env(variant)}
     version = subprocess.run([claude, "--version"], capture_output=True, text=True, env=env).stdout.strip()
     tasks, t_run = [], time.monotonic()
     vram = VramSampler() if a.engine != "fake" else None

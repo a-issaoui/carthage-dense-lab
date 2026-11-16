@@ -291,6 +291,12 @@ def test_variants_change_only_their_flags(tmp_path):
     assert e2e1.parse_variant("terse,terse,short") == ("short", "terse")
     hint = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("run,short,terse,hint"))  # G390
     assert hint[-1] == " ".join([e2e1.HINT, e2e1.TERSE]) and [x for x in hint if x not in both_base(tmp_path)] == [hint[-1]]
+    # G461: 'nohdr' is an environment switch only (no flag, no text); 'nodesc' is one sentence
+    nohdr = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("run,short,terse,nohdr"))
+    assert nohdr == e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("run,short,terse"))
+    assert e2e1.variant_env(("nohdr", "run")) == {"CLAUDE_CODE_ATTRIBUTION_HEADER": "0"} and e2e1.variant_env(("run",)) == {}
+    nodesc = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("nodesc,terse"))
+    assert nodesc[-1] == " ".join([e2e1.NODESC, e2e1.TERSE])
     with pytest.raises(SystemExit, match="short"):  # a repository the host bind would still show under its long path
         e2e1.sandbox_cmd(Path("/opt/x/repo"), tmp_path, tmp_path / "s.log", "claude", 1, tmp_path, True)
     with pytest.raises(SystemExit, match="short"):  # Codex r2 #1: the home bind would show it too
