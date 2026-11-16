@@ -1,0 +1,1338 @@
+{
+ "what": "eviction policies on the decode-only rows of KAT-Coder-V2.5-Dev's routing (G493): hit rate, copies per token, share of the next-use (Belady) gain over LRU",
+ "label": "measured on routes10.npz; bytes calc",
+ "engine_constants": {
+  "expert_bytes": 1671168,
+  "hidden": 2048,
+  "inter": 512,
+  "group": 128,
+  "margin": 3,
+  "half_life": 128,
+  "sources": {
+   "expert_bytes": "tools/carthage_cost/moe.py expert_raw_bytes(hidden, inter, group, symmetric=False), imported",
+   "hidden, inter": "the checkpoint's config.json (hidden_size, moe_intermediate_size)",
+   "group": "tools/convert.py --group default, parsed from its source",
+   "margin, half_life": "native/engine.h ne1_margin_, ne1_half_life_, parsed from its source"
+  }
+ },
+ "tasks": [
+  "unique",
+  "slugify",
+  "undo",
+  "median",
+  "grep",
+  "validate",
+  "rename",
+  "roman",
+  "weekdays",
+  "movefn"
+ ],
+ "runs": [
+  "e2e2_kat_off.json",
+  "e2e2_kat_off.json",
+  "e2e2_kat_off.json",
+  "e2e2_kat_off.json",
+  "e2e2_kat_off.json",
+  "e2e2_kat_off.json",
+  "e2e2_kat_off.json",
+  "e2e2_kat_card.json",
+  "e2e2_kat_card.json",
+  "e2e2_kat_card.json"
+ ],
+ "check_against_q35_route_stats": {
+  "lru": {
+   "this_replay_hits": 981903,
+   "q35_route_stats_hits": 981103,
+   "identical_per_row": false
+  },
+  "belady": {
+   "this_replay_hits": 1435606,
+   "q35_route_stats_hits": 1436261,
+   "identical_per_row": false
+  },
+  "note": "the step replay keeps a step's own 8 blocks resident (a layer needs them together); the access-level replays may evict one before its use in the same step: within 1%"
+ },
+ "fold_A": {
+  "fitting_tasks": [
+   "unique",
+   "slugify",
+   "undo",
+   "median",
+   "grep"
+  ],
+  "scored_tasks": [
+   "validate",
+   "rename",
+   "roman",
+   "weekdays",
+   "movefn"
+  ],
+  "fitting_output_rows": 6205,
+  "scored_output_rows": 6320,
+  "table_rows": 10001,
+  "predictors": {
+   "what": "mean number of a row's 8 routed experts named by 8 guesses, over the scored output rows; chance 0.25",
+   "label": "measured",
+   "rows": 6320,
+   "same_token_id_rows_with_an_earlier_occurrence": 0.9457278481012659,
+   "prev_token": {
+    "mean_of_8": 2.2282001582278483,
+    "min_layer": 0.46329113924050636,
+    "max_layer": 2.7737341772151898
+   },
+   "same_token_id": {
+    "mean_of_8": 2.7723774468797053,
+    "min_layer": 2.030450058557805,
+    "max_layer": 5.8172996486531705
+   },
+   "layer_below_table": {
+    "mean_of_8": 2.9340960727036682,
+    "min_layer": 2.4544303797468356,
+    "max_layer": 3.4514240506329115
+   },
+   "transition_table": {
+    "mean_of_8": 2.092583069620253,
+    "min_layer": 1.6210443037974684,
+    "max_layer": 2.7384493670886076
+   }
+  },
+  "sizes": {
+   "512": {
+    "lru": {
+     "hit_rate": 0.29096815664556963,
+     "copies_per_token": 226.8901898734177,
+     "copy_mib_per_token_calc": 361.6062401107595,
+     "past_only": true,
+     "hit_by_task": {
+      "validate": 0.29110243055555557,
+      "rename": 0.2669096112886049,
+      "roman": 0.31618672520661156,
+      "weekdays": 0.2974622483221476,
+      "movefn": 0.2794699367088608
+     },
+     "share_of_belady_gap": 0.0
+    },
+    "belady": {
+     "hit_rate": 0.5715120648734178,
+     "copies_per_token": 137.11613924050633,
+     "copy_mib_per_token_calc": 218.52884691455696,
+     "past_only": false,
+     "hit_by_task": {
+      "validate": 0.5699978298611111,
+      "rename": 0.5557574547390841,
+      "roman": 0.5847268853305785,
+      "weekdays": 0.5804862276286353,
+      "movefn": 0.5615005274261603
+     },
+     "share_of_belady_gap": 1.0
+    },
+    "belady_h4": {
+     "hit_rate": 0.5011506131329114,
+     "copies_per_token": 159.63180379746836,
+     "copy_mib_per_token_calc": 254.4131873022152,
+     "past_only": false,
+     "hit_by_task": {
+      "validate": 0.49599609375,
+      "rename": 0.48351970181043663,
+      "roman": 0.516457902892562,
+      "weekdays": 0.5128425615212528,
+      "movefn": 0.49123945147679327
+     },
+     "share_of_belady_gap": 0.7491962944946172
+    },
+    "belady_h16": {
+     "hit_rate": 0.5715120648734178,
+     "copies_per_token": 137.11613924050633,
+     "copy_mib_per_token_calc": 218.52884691455696,
+     "past_only": false,
+     "hit_by_task": {
+      "validate": 0.5699978298611111,
+      "rename": 0.5557574547390841,
+      "roman": 0.5847268853305785,
+      "weekdays": 0.5804862276286353,
+      "movefn": 0.5615005274261603
+     },
+     "share_of_belady_gap": 1.0
+    },
+    "belady_h64": {
+     "hit_rate": 0.5715120648734178,
+     "copies_per_token": 137.11613924050633,
+     "copy_mib_per_token_calc": 218.52884691455696,
+     "past_only": false,
+     "hit_by_task": {
+      "validate": 0.5699978298611111,
+      "rename": 0.5557574547390841,
+      "roman": 0.5847268853305785,
+      "weekdays": 0.5804862276286353,
+      "movefn": 0.5615005274261603
+     },
+     "share_of_belady_gap": 1.0
+    },
+    "freq": {
+     "hit_rate": 0.3491341969936709,
+     "copies_per_token": 208.2770569620253,
+     "copy_mib_per_token_calc": 331.94155953322786,
+     "past_only": true,
+     "hit_by_task": {
+      "validate": 0.3487738715277778,
+      "rename": 0.31729898828541003,
+      "roman": 0.3721687758264463,
+      "weekdays": 0.36431942114093957,
+      "movefn": 0.33306962025316456
+     },
+     "tau": 8.0,
+     "share_of_belady_gap": 0.20733310773178787
+    },
+    "trans": {
+     "hit_rate": 0.39154618275316455,
+     "copies_per_token": 194.70522151898734,
+     "copy_mib_per_token_calc": 310.31144679588607,
+     "past_only": true,
+     "hit_by_task": {
+      "validate": 0.39056857638888887,
+      "rename": 0.3656150159744409,
+      "roman": 0.4144143853305785,
+      "weekdays": 0.4012129474272931,
+      "movefn": 0.3800158227848101
+     },
+     "tau": 8.0,
+     "alpha": 2.0,
+     "share_of_belady_gap": 0.35851081829910525
+    },
+    "tokmem": {
+     "hit_rate": 0.3258722310126582,
+     "copies_per_token": 215.72088607594938,
+     "copy_mib_per_token_calc": 343.8051621835443,
+     "past_only": true,
+     "hit_by_task": {
+      "validate": 0.3238693576388889,
+      "rename": 0.3035742811501597,
+      "roman": 0.34634555785123966,
+      "weekdays": 0.3360843120805369,
+      "movefn": 0.3138422995780591
+     },
+     "share_of_belady_gap": 0.12441572724773156
+    },
+    "below": {
+     "hit_rate": 0.31236946202531646,
+     "copies_per_token": 220.04177215189873,
+     "copy_mib_per_token_calc": 350.6915743670886,
+     "past_only": true,
+     "hit_by_task": {
+      "validate": 0.31428819444444445,
+      "rename": 0.2901956869009585,
+      "roman": 0.33477208161157024,
+      "weekdays": 0.3165250978747204,
+      "movefn": 0.3030379746835443
+     },
+     "share_of_belady_gap": 0.07628504755257569
+    },
+    "verify_oracle_4": {
+     "hit_rate": 0.4363488924050633,
+     "copies_per_token": 180.36835443037975,
+     "copy_mib_per_token_calc": 287.4620648734177,
+     "past_only": "no: the batch's routing before its layers run",
+     "hit_by_task": {
+      "validate": 0.4317990451388889,
+      "rename": 0.415971112886049,
+      "roman": 0.45417742768595043,
+      "weekdays": 0.44830816554809844,
+      "movefn": 0.42541666666666667
+     },
+     "share_of_belady_gap": 0.518210274740382
+    },
+    "verify_layer_4": {
+     "hit_rate": 0.26943433544303796,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.00037331882911392403,
+     "copies_per_token": 233.78101265822784,
+     "copy_mib_per_token_calc": 372.58848892405064,
+     "past_only": "batched pass",
+     "eviction": "lru",
+     "batches": 1594,
+     "mean_batch_rows": 3.9648682559598494,
+     "share_of_rows_in_full_batches": 0.9917721518987341,
+     "full_batches": {
+      "count": 1567,
+      "picks": 1280,
+      "picks_not_resident": 1279.7983407785578,
+      "copies": 933.7626037013401,
+      "distinct_blocks": 933.9208679004468
+     },
+     "share_of_belady_gap": -0.07675740078819547
+    },
+    "verify_layer_sweep_4": {
+     "hit_rate": 0.4053777689873418,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.22236698971518987,
+     "copies_per_token": 190.27911392405062,
+     "copy_mib_per_token_calc": 303.2573378164557,
+     "past_only": "batched pass",
+     "eviction": "sweep order",
+     "batches": 1594,
+     "mean_batch_rows": 3.9648682559598494,
+     "share_of_rows_in_full_batches": 0.9917721518987341,
+     "full_batches": {
+      "count": 1567,
+      "picks": 1280,
+      "picks_not_resident": 994.992342054882,
+      "copies": 759.773452456924,
+      "distinct_blocks": 933.9208679004468
+     },
+     "share_of_belady_gap": 0.40781356852294437
+    },
+    "verify_oracle_8": {
+     "hit_rate": 0.5008840981012658,
+     "copies_per_token": 159.71708860759495,
+     "copy_mib_per_token_calc": 254.54910996835446,
+     "past_only": "no: the batch's routing before its layers run",
+     "hit_by_task": {
+      "validate": 0.4964691840277778,
+      "rename": 0.48264443556975506,
+      "roman": 0.515963972107438,
+      "weekdays": 0.5111664569351231,
+      "movefn": 0.4928691983122363
+     },
+     "share_of_belady_gap": 0.748246300487158
+    },
+    "verify_layer_8": {
+     "hit_rate": 0.39482743275316456,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.00013152689873417722,
+     "copies_per_token": 193.65522151898733,
+     "copy_mib_per_token_calc": 308.63800929588604,
+     "past_only": "batched pass",
+     "eviction": "lru",
+     "batches": 808,
+     "mean_batch_rows": 7.821782178217822,
+     "share_of_rows_in_full_batches": 0.9835443037974684,
+     "full_batches": {
+      "count": 777,
+      "picks": 2560,
+      "picks_not_resident": 2559.8519948519947,
+      "copies": 1542.4324324324325,
+      "distinct_blocks": 1542.5418275418276
+     },
+     "share_of_belady_gap": 0.3702068484169116
+    },
+    "verify_layer_sweep_8": {
+     "hit_rate": 0.47240803006329113,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.15556665348101265,
+     "copies_per_token": 168.82943037974684,
+     "copy_mib_per_token_calc": 269.0719046677215,
+     "past_only": "batched pass",
+     "eviction": "sweep order",
+     "batches": 808,
+     "mean_batch_rows": 7.821782178217822,
+     "share_of_rows_in_full_batches": 0.9835443037974684,
+     "full_batches": {
+      "count": 777,
+      "picks": 2560,
+      "picks_not_resident": 2161.7619047619046,
+      "copies": 1344.993564993565,
+      "distinct_blocks": 1542.5418275418276
+     },
+     "share_of_belady_gap": 0.6467432301911267
+    },
+    "verify_oracle_16": {
+     "hit_rate": 0.5354850672468354,
+     "copies_per_token": 148.64477848101265,
+     "copy_mib_per_token_calc": 236.9026157041139,
+     "past_only": "no: the batch's routing before its layers run",
+     "hit_by_task": {
+      "validate": 0.5338975694444444,
+      "rename": 0.5191227369542066,
+      "roman": 0.5496416580578513,
+      "weekdays": 0.5442481124161074,
+      "movefn": 0.5255933544303798
+     },
+     "share_of_belady_gap": 0.8715816078340134
+    },
+    "verify_layer_16": {
+     "hit_rate": 0.5183143789556962,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 7.8125e-05,
+     "copies_per_token": 154.1393987341772,
+     "copy_mib_per_token_calc": 245.65966673259493,
+     "past_only": "batched pass",
+     "eviction": "lru",
+     "batches": 412,
+     "mean_batch_rows": 15.339805825242719,
+     "share_of_rows_in_full_batches": 0.959493670886076,
+     "full_batches": {
+      "count": 379,
+      "picks": 5120,
+      "picks_not_resident": 5119.781002638522,
+      "copies": 2436.1002638522427,
+      "distinct_blocks": 2436.234828496042
+     },
+     "share_of_belady_gap": 0.810376613579803
+    },
+    "verify_layer_sweep_16": {
+     "hit_rate": 0.5633133900316456,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.11068334651898734,
+     "copies_per_token": 139.7397151898734,
+     "copy_mib_per_token_calc": 222.71017108386076,
+     "past_only": "batched pass",
+     "eviction": "sweep order",
+     "batches": 412,
+     "mean_batch_rows": 15.339805825242719,
+     "share_of_rows_in_full_batches": 0.959493670886076,
+     "full_batches": {
+      "count": 379,
+      "picks": 5120,
+      "picks_not_resident": 4552.984168865435,
+      "copies": 2208.8496042216357,
+      "distinct_blocks": 2436.234828496042
+     },
+     "share_of_belady_gap": 0.970775787314143
+    },
+    "adaptive": {
+     "hit_rate": 0.2816846321202532,
+     "copies_per_token": 1.9686708860759494,
+     "copy_mib_per_token_calc": 3.1375692246835443,
+     "ne1_layers": 39.9117088607595,
+     "margin": 3,
+     "half_life": 128,
+     "past_only": true,
+     "demand_loading": false,
+     "hit_by_task": {
+      "validate": 0.2884700520833333,
+      "rename": 0.2593916400425985,
+      "roman": 0.2909058626033058,
+      "weekdays": 0.2931050755033557,
+      "movefn": 0.2663396624472574
+     },
+     "share_of_belady_gap": -0.03309116417447455
+    }
+   },
+   "1069": {
+    "lru": {
+     "hit_rate": 0.4855137460443038,
+     "copies_per_token": 164.63560126582277,
+     "copy_mib_per_token_calc": 262.38798951740506,
+     "past_only": true,
+     "hit_by_task": {
+      "validate": 0.4776953125,
+      "rename": 0.4638411874334398,
+      "roman": 0.5046745867768595,
+      "weekdays": 0.5007637723713646,
+      "movefn": 0.47352584388185653
+     },
+     "share_of_belady_gap": 0.0
+    },
+    "belady": {
+     "hit_rate": 0.7098526503164557,
+     "copies_per_token": 92.84715189873418,
+     "copy_mib_per_token_calc": 147.9751483386076,
+     "past_only": false,
+     "hit_by_task": {
+      "validate": 0.7080642361111111,
+      "rename": 0.6939929446219383,
+      "roman": 0.7245028409090909,
+      "weekdays": 0.7183340324384787,
+      "movefn": 0.6998285864978903
+     },
+     "share_of_belady_gap": 1.0
+    },
+    "belady_h4": {
+     "hit_rate": 0.5846222310126582,
+     "copies_per_token": 132.92088607594937,
+     "copy_mib_per_token_calc": 211.84266218354432,
+     "past_only": false,
+     "hit_by_task": {
+      "validate": 0.5845399305555555,
+      "rename": 0.5637380191693291,
+      "roman": 0.6031927944214877,
+      "weekdays": 0.5939702181208054,
+      "movefn": 0.5719963080168776
+     },
+     "share_of_belady_gap": 0.44178019541418045
+    },
+    "belady_h16": {
+     "hit_rate": 0.702151404272152,
+     "copies_per_token": 95.31155063291139,
+     "copy_mib_per_token_calc": 151.90278382120252,
+     "past_only": false,
+     "hit_by_task": {
+      "validate": 0.7005208333333334,
+      "rename": 0.6866746538871139,
+      "roman": 0.7162997159090909,
+      "weekdays": 0.7098696168903803,
+      "movefn": 0.6931935654008439
+     },
+     "share_of_belady_gap": 0.9656713753270312
+    },
+    "belady_h64": {
+     "hit_rate": 0.7098526503164557,
+     "copies_per_token": 92.84715189873418,
+     "copy_mib_per_token_calc": 147.9751483386076,
+     "past_only": false,
+     "hit_by_task": {
+      "validate": 0.7080642361111111,
+      "rename": 0.6939929446219383,
+      "roman": 0.7245028409090909,
+      "weekdays": 0.7183340324384787,
+      "movefn": 0.6998285864978903
+     },
+     "share_of_belady_gap": 1.0
+    },
+    "freq": {
+     "hit_rate": 0.5108756922468355,
+     "copies_per_token": 156.51977848101265,
+     "copy_mib_per_token_calc": 249.4533969541139,
+     "past_only": true,
+     "hit_by_task": {
+      "validate": 0.5095073784722223,
+      "rename": 0.48247137912673055,
+      "roman": 0.534972236570248,
+      "weekdays": 0.5242641918344519,
+      "movefn": 0.49516086497890294
+     },
+     "tau": 8.0,
+     "share_of_belady_gap": 0.11305193044789227
+    },
+    "trans": {
+     "hit_rate": 0.5413320806962025,
+     "copies_per_token": 146.7737341772152,
+     "copy_mib_per_token_calc": 233.92063884493672,
+     "past_only": true,
+     "hit_by_task": {
+      "validate": 0.5382183159722222,
+      "rename": 0.5174420926517572,
+      "roman": 0.5647501291322314,
+      "weekdays": 0.552043134787472,
+      "movefn": 0.5287552742616034
+     },
+     "tau": 8.0,
+     "alpha": 2.0,
+     "share_of_belady_gap": 0.24881254917864765
+    },
+    "tokmem": {
+     "hit_rate": 0.49568433544303797,
+     "copies_per_token": 161.38101265822786,
+     "copy_mib_per_token_calc": 257.20098892405065,
+     "past_only": true,
+     "hit_by_task": {
+      "validate": 0.49033203125,
+      "rename": 0.47153554313099044,
+      "roman": 0.5168452995867768,
+      "weekdays": 0.5090796280760627,
+      "movefn": 0.48382647679324897
+     },
+     "share_of_belady_gap": 0.0453358254188312
+    },
+    "below": {
+     "hit_rate": 0.4924189082278481,
+     "copies_per_token": 162.4259493670886,
+     "copy_mib_per_token_calc": 258.8663568037975,
+     "past_only": true,
+     "hit_by_task": {
+      "validate": 0.4853689236111111,
+      "rename": 0.46771831735889247,
+      "roman": 0.5135814824380165,
+      "weekdays": 0.5078369686800895,
+      "movefn": 0.48000791139240506
+     },
+     "share_of_belady_gap": 0.03078004774048224
+    },
+    "tokmem_draft4": {
+     "hit_rate": 0.5249011075949367,
+     "copies_per_token": 152.03164556962025,
+     "copy_mib_per_token_calc": 242.30043512658227,
+     "past_only": "no: the next tokens' ids (a perfect draft)",
+     "hit_by_task": {
+      "validate": 0.5259266493055555,
+      "rename": 0.49696485623003195,
+      "roman": 0.5479274276859504,
+      "weekdays": 0.5338786353467562,
+      "movefn": 0.5134361814345991
+     },
+     "share_of_belady_gap": 0.17557080292614316
+    },
+    "tokmem_draft16": {
+     "hit_rate": 0.4746914556962025,
+     "copies_per_token": 168.0987341772152,
+     "copy_mib_per_token_calc": 267.9073575949367,
+     "past_only": "no: the next tokens' ids (a perfect draft)",
+     "hit_by_task": {
+      "validate": 0.4763585069444444,
+      "rename": 0.4455770766773163,
+      "roman": 0.5003099173553719,
+      "weekdays": 0.48727978187919463,
+      "movefn": 0.45581487341772153
+     },
+     "share_of_belady_gap": -0.04824080951635769
+    },
+    "verify_oracle_4": {
+     "hit_rate": 0.544987638449367,
+     "copies_per_token": 145.60395569620252,
+     "copy_mib_per_token_calc": 232.05630439082276,
+     "past_only": "no: the batch's routing before its layers run",
+     "hit_by_task": {
+      "validate": 0.5419205729166666,
+      "rename": 0.5219615282215122,
+      "roman": 0.565599173553719,
+      "weekdays": 0.5567236437360179,
+      "movefn": 0.532415611814346
+     },
+     "share_of_belady_gap": 0.2651073499624201
+    },
+    "verify_layer_4": {
+     "hit_rate": 0.5157604825949367,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.40358237737341773,
+     "copies_per_token": 154.95664556962026,
+     "copy_mib_per_token_calc": 246.9621538765823,
+     "past_only": "batched pass",
+     "eviction": "lru",
+     "batches": 1594,
+     "mean_batch_rows": 3.9648682559598494,
+     "share_of_rows_in_full_batches": 0.9917721518987341,
+     "full_batches": {
+      "count": 1567,
+      "picks": 1280,
+      "picks_not_resident": 762.9610721123165,
+      "copies": 618.9195915762604,
+      "distinct_blocks": 933.9208679004468
+     },
+     "share_of_belady_gap": 0.13482608666903217
+    },
+    "verify_layer_sweep_4": {
+     "hit_rate": 0.5425538963607595,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.4398778678797468,
+     "copies_per_token": 146.38275316455696,
+     "copy_mib_per_token_calc": 233.29751285601264,
+     "past_only": "batched pass",
+     "eviction": "sweep order",
+     "batches": 1594,
+     "mean_batch_rows": 3.9648682559598494,
+     "share_of_rows_in_full_batches": 0.9917721518987341,
+     "full_batches": {
+      "count": 1567,
+      "picks": 1280,
+      "picks_not_resident": 716.3484365028718,
+      "copies": 584.5379706445437,
+      "distinct_blocks": 933.9208679004468
+     },
+     "share_of_belady_gap": 0.25425884334024657
+    },
+    "verify_oracle_8": {
+     "hit_rate": 0.5847186511075949,
+     "copies_per_token": 132.89003164556962,
+     "copy_mib_per_token_calc": 211.7934879351266,
+     "past_only": "no: the batch's routing before its layers run",
+     "hit_by_task": {
+      "validate": 0.5818381076388889,
+      "rename": 0.5616280617678381,
+      "roman": 0.6041612861570248,
+      "weekdays": 0.5953194910514541,
+      "movefn": 0.5746387130801688
+     },
+     "share_of_belady_gap": 0.44220999199917105
+    },
+    "verify_layer_8": {
+     "hit_rate": 0.39743868670886073,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.004658821202531646,
+     "copies_per_token": 192.81962025316454,
+     "copy_mib_per_token_calc": 307.306269778481,
+     "past_only": "batched pass",
+     "eviction": "lru",
+     "batches": 808,
+     "mean_batch_rows": 7.821782178217822,
+     "share_of_rows_in_full_batches": 0.9835443037974684,
+     "full_batches": {
+      "count": 777,
+      "picks": 2560,
+      "picks_not_resident": 2551.8185328185327,
+      "copies": 1538.7837837837837,
+      "distinct_blocks": 1542.5418275418276
+     },
+     "share_of_belady_gap": -0.39259824158094625
+    },
+    "verify_layer_sweep_8": {
+     "hit_rate": 0.5651374604430379,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.3457416930379747,
+     "copies_per_token": 139.15601265822784,
+     "copy_mib_per_token_calc": 221.7798951740506,
+     "past_only": "batched pass",
+     "eviction": "sweep order",
+     "batches": 808,
+     "mean_batch_rows": 7.821782178217822,
+     "share_of_rows_in_full_batches": 0.9835443037974684,
+     "full_batches": {
+      "count": 777,
+      "picks": 2560,
+      "picks_not_resident": 1674.4041184041184,
+      "copies": 1108.962676962677,
+      "distinct_blocks": 1542.5418275418276
+     },
+     "share_of_belady_gap": 0.354926019885255
+    },
+    "verify_oracle_16": {
+     "hit_rate": 0.6413820213607595,
+     "copies_per_token": 114.75775316455696,
+     "copy_mib_per_token_calc": 182.89516910601264,
+     "past_only": "no: the batch's routing before its layers run",
+     "hit_by_task": {
+      "validate": 0.6405685763888889,
+      "rename": 0.6217551916932907,
+      "roman": 0.6556915030991736,
+      "weekdays": 0.6516691135346756,
+      "movefn": 0.6307120253164556
+     },
+     "share_of_belady_gap": 0.6947893225303777
+    },
+    "verify_layer_16": {
+     "hit_rate": 0.5187702729430379,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.000797567246835443,
+     "copies_per_token": 153.99351265822784,
+     "copy_mib_per_token_calc": 245.42716079905063,
+     "past_only": "batched pass",
+     "eviction": "lru",
+     "batches": 412,
+     "mean_batch_rows": 15.339805825242719,
+     "share_of_rows_in_full_batches": 0.959493670886076,
+     "full_batches": {
+      "count": 379,
+      "picks": 5120,
+      "picks_not_resident": 5117.546174142481,
+      "copies": 2435.1002638522427,
+      "distinct_blocks": 2436.234828496042
+     },
+     "share_of_belady_gap": 0.14824235237589312
+    },
+    "verify_layer_sweep_16": {
+     "hit_rate": 0.6197379351265823,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.25560818829113924,
+     "copies_per_token": 121.68386075949367,
+     "copy_mib_per_token_calc": 193.93365308544304,
+     "past_only": "batched pass",
+     "eviction": "sweep order",
+     "batches": 412,
+     "mean_batch_rows": 15.339805825242719,
+     "share_of_rows_in_full_batches": 0.959493670886076,
+     "full_batches": {
+      "count": 379,
+      "picks": 5120,
+      "picks_not_resident": 3808.9656992084433,
+      "copies": 1923.8891820580475,
+      "distinct_blocks": 2436.234828496042
+     },
+     "share_of_belady_gap": 0.5983099075827136
+    },
+    "adaptive": {
+     "hit_rate": 0.42661244066455695,
+     "copies_per_token": 3.2367088607594936,
+     "copy_mib_per_token_calc": 5.158504746835443,
+     "ne1_layers": 39.97816455696203,
+     "margin": 3,
+     "half_life": 128,
+     "past_only": true,
+     "demand_loading": false,
+     "hit_by_task": {
+      "validate": 0.4328342013888889,
+      "rename": 0.4121705271565495,
+      "roman": 0.43105307334710746,
+      "weekdays": 0.43552153243847874,
+      "movefn": 0.4134256329113924
+     },
+     "share_of_belady_gap": -0.2625550194730915
+    },
+    "adaptive_fit": {
+     "hit_rate": 0.47324070411392405,
+     "copies_per_token": 19.599208860759493,
+     "copy_mib_per_token_calc": 31.236239121835442,
+     "ne1_layers": 39.994303797468355,
+     "margin": 1,
+     "half_life": 32,
+     "past_only": true,
+     "demand_loading": false,
+     "hit_by_task": {
+      "validate": 0.4787825520833333,
+      "rename": 0.4519502129925453,
+      "roman": 0.4932625258264463,
+      "weekdays": 0.47886779921700223,
+      "movefn": 0.4585311181434599
+     },
+     "fit_grid": {
+      "margin1_half32": 0.47885374697824334,
+      "margin1_half128": 0.44918815471394036,
+      "margin1_half512": 0.41893432715551976,
+      "margin2_half32": 0.46535052377115227,
+      "margin2_half128": 0.4430957896857373,
+      "margin2_half512": 0.41634468170829975,
+      "margin3_half32": 0.4559533642224013,
+      "margin3_half128": 0.4382740733279613,
+      "margin3_half512": 0.4141498791297341,
+      "margin5_half32": 0.4447950241740532,
+      "margin5_half128": 0.4311784850926672,
+      "margin5_half512": 0.4104079371474617
+     },
+     "share_of_belady_gap": -0.05470759505667809
+    }
+   },
+   "2048": {
+    "lru": {
+     "hit_rate": 0.6468166534810127,
+     "copies_per_token": 113.01867088607595,
+     "copy_mib_per_token_calc": 180.12350672468355,
+     "past_only": true,
+     "hit_by_task": {
+      "validate": 0.6441124131944445,
+      "rename": 0.619542066027689,
+      "roman": 0.668307722107438,
+      "weekdays": 0.6609846895973155,
+      "movefn": 0.6327821729957805
+     },
+     "share_of_belady_gap": 0.0
+    },
+    "belady": {
+     "hit_rate": 0.8234864517405063,
+     "copies_per_token": 56.48433544303798,
+     "copy_mib_per_token_calc": 90.02190961234177,
+     "past_only": false,
+     "hit_by_task": {
+      "validate": 0.8230729166666667,
+      "rename": 0.8117844781682642,
+      "roman": 0.8348592458677686,
+      "weekdays": 0.8285444630872483,
+      "movefn": 0.8163396624472574
+     },
+     "share_of_belady_gap": 1.0
+    },
+    "belady_h4": {
+     "hit_rate": 0.6931704905063291,
+     "copies_per_token": 98.18544303797468,
+     "copy_mib_per_token_calc": 156.48304984177216,
+     "past_only": false,
+     "hit_by_task": {
+      "validate": 0.6910308159722223,
+      "rename": 0.667645101171459,
+      "roman": 0.7136589617768595,
+      "weekdays": 0.7043991191275167,
+      "movefn": 0.6823180379746835
+     },
+     "share_of_belady_gap": 0.2623755587088609
+    },
+    "belady_h16": {
+     "hit_rate": 0.7690585443037975,
+     "copies_per_token": 73.90126582278481,
+     "copy_mib_per_token_calc": 117.78014240506329,
+     "past_only": false,
+     "hit_by_task": {
+      "validate": 0.7709114583333333,
+      "rename": 0.7533413205537807,
+      "roman": 0.7837454803719008,
+      "weekdays": 0.7736979166666667,
+      "movefn": 0.7602637130801688
+     },
+     "share_of_belady_gap": 0.6919229660478541
+    },
+    "belady_h64": {
+     "hit_rate": 0.8234864517405063,
+     "copies_per_token": 56.48433544303798,
+     "copy_mib_per_token_calc": 90.02190961234177,
+     "past_only": false,
+     "hit_by_task": {
+      "validate": 0.8230729166666667,
+      "rename": 0.8117844781682642,
+      "roman": 0.8348592458677686,
+      "weekdays": 0.8285444630872483,
+      "movefn": 0.8163396624472574
+     },
+     "share_of_belady_gap": 1.0
+    },
+    "freq": {
+     "hit_rate": 0.6601424050632911,
+     "copies_per_token": 108.75443037974684,
+     "copy_mib_per_token_calc": 173.32737341772153,
+     "past_only": true,
+     "hit_by_task": {
+      "validate": 0.6596180555555555,
+      "rename": 0.6341886315228967,
+      "roman": 0.6831385588842975,
+      "weekdays": 0.6706183585011186,
+      "movefn": 0.6467536919831224
+     },
+     "tau": 8.0,
+     "share_of_belady_gap": 0.07542744551451576
+    },
+    "trans": {
+     "hit_rate": 0.682620154272152,
+     "copies_per_token": 101.56155063291139,
+     "copy_mib_per_token_calc": 161.86372132120252,
+     "past_only": true,
+     "hit_by_task": {
+      "validate": 0.6802473958333334,
+      "rename": 0.6634451544195953,
+      "roman": 0.7041483729338843,
+      "weekdays": 0.6900552293064877,
+      "movefn": 0.6718934599156118
+     },
+     "tau": 8.0,
+     "alpha": 2.0,
+     "share_of_belady_gap": 0.20265773292247083
+    },
+    "tokmem": {
+     "hit_rate": 0.6553871637658227,
+     "copies_per_token": 110.2761075949367,
+     "copy_mib_per_token_calc": 175.75254647943038,
+     "past_only": true,
+     "hit_by_task": {
+      "validate": 0.6527582465277778,
+      "rename": 0.6297257720979765,
+      "roman": 0.6781282283057851,
+      "weekdays": 0.6672469239373602,
+      "movefn": 0.6424446202531645
+     },
+     "share_of_belady_gap": 0.0485114624528049
+    },
+    "below": {
+     "hit_rate": 0.6542167721518988,
+     "copies_per_token": 110.6506329113924,
+     "copy_mib_per_token_calc": 176.34944620253165,
+     "past_only": true,
+     "hit_by_task": {
+      "validate": 0.6522873263888889,
+      "rename": 0.627432774227902,
+      "roman": 0.6763074638429752,
+      "weekdays": 0.6660374720357942,
+      "movefn": 0.6419040084388186
+     },
+     "share_of_belady_gap": 0.04188672169091824
+    },
+    "verify_oracle_4": {
+     "hit_rate": 0.6733460245253164,
+     "copies_per_token": 104.52927215189874,
+     "copy_mib_per_token_calc": 166.5935274920886,
+     "past_only": "no: the batch's routing before its layers run",
+     "hit_by_task": {
+      "validate": 0.6709027777777777,
+      "rename": 0.646884984025559,
+      "roman": 0.6940534607438017,
+      "weekdays": 0.6861717002237137,
+      "movefn": 0.6610152953586498
+     },
+     "share_of_belady_gap": 0.150163589394817
+    },
+    "verify_layer_4": {
+     "hit_rate": 0.6427417919303797,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.571699960443038,
+     "copies_per_token": 114.32262658227847,
+     "copy_mib_per_token_calc": 182.2016861155063,
+     "past_only": "batched pass",
+     "eviction": "lru",
+     "batches": 1594,
+     "mean_batch_rows": 3.9648682559598494,
+     "share_of_rows_in_full_batches": 0.9917721518987341,
+     "full_batches": {
+      "count": 1567,
+      "picks": 1280,
+      "picks_not_resident": 548.2278238672623,
+      "copies": 456.9304403318443,
+      "distinct_blocks": 933.9208679004468
+     },
+     "share_of_belady_gap": -0.023064845212806488
+    },
+    "verify_layer_sweep_4": {
+     "hit_rate": 0.6716653481012658,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.608359375,
+     "copies_per_token": 105.06708860759494,
+     "copy_mib_per_token_calc": 167.45067246835444,
+     "past_only": "batched pass",
+     "eviction": "sweep order",
+     "batches": 1594,
+     "mean_batch_rows": 3.9648682559598494,
+     "share_of_rows_in_full_batches": 0.9917721518987341,
+     "full_batches": {
+      "count": 1567,
+      "picks": 1280,
+      "picks_not_resident": 501.0127632418634,
+      "copies": 419.69240587109124,
+      "distinct_blocks": 933.9208679004468
+     },
+     "share_of_belady_gap": 0.14065049524625128
+    },
+    "verify_oracle_8": {
+     "hit_rate": 0.6953085443037975,
+     "copies_per_token": 97.50126582278482,
+     "copy_mib_per_token_calc": 155.3926424050633,
+     "past_only": "no: the batch's routing before its layers run",
+     "hit_by_task": {
+      "validate": 0.6946506076388889,
+      "rename": 0.670949813631523,
+      "roman": 0.7150826446280992,
+      "weekdays": 0.7059930788590604,
+      "movefn": 0.6831355485232068
+     },
+     "share_of_belady_gap": 0.27447753549568027
+    },
+    "verify_layer_8": {
+     "hit_rate": 0.6470154272151899,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.5089116890822785,
+     "copies_per_token": 112.95506329113924,
+     "copy_mib_per_token_calc": 180.02213212025316,
+     "past_only": "batched pass",
+     "eviction": "lru",
+     "batches": 808,
+     "mean_batch_rows": 7.821782178217822,
+     "share_of_rows_in_full_batches": 0.9835443037974684,
+     "full_batches": {
+      "count": 777,
+      "picks": 2560,
+      "picks_not_resident": 1258.3204633204634,
+      "copies": 902.0205920205921,
+      "distinct_blocks": 1542.5418275418276
+     },
+     "share_of_belady_gap": 0.0011251144006246302
+    },
+    "verify_layer_sweep_8": {
+     "hit_rate": 0.692939082278481,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.5793596716772151,
+     "copies_per_token": 98.25949367088607,
+     "copy_mib_per_token_calc": 156.60106803797467,
+     "past_only": "batched pass",
+     "eviction": "sweep order",
+     "batches": 808,
+     "mean_batch_rows": 7.821782178217822,
+     "share_of_rows_in_full_batches": 0.9835443037974684,
+     "full_batches": {
+      "count": 777,
+      "picks": 2560,
+      "picks_not_resident": 1076.5238095238096,
+      "copies": 783.7065637065637,
+      "distinct_blocks": 1542.5418275418276
+     },
+     "share_of_belady_gap": 0.261065724033507
+    },
+    "verify_oracle_16": {
+     "hit_rate": 0.7281531843354431,
+     "copies_per_token": 86.99098101265822,
+     "copy_mib_per_token_calc": 138.64187598892406,
+     "past_only": "no: the batch's routing before its layers run",
+     "hit_by_task": {
+      "validate": 0.728984375,
+      "rename": 0.7097044728434505,
+      "roman": 0.7434465392561983,
+      "weekdays": 0.7359165268456376,
+      "movefn": 0.7175553797468355
+     },
+     "share_of_belady_gap": 0.4603872968426829
+    },
+    "verify_layer_16": {
+     "hit_rate": 0.5381962025316456,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.05660996835443038,
+     "copies_per_token": 147.77721518987343,
+     "copy_mib_per_token_calc": 235.51993670886077,
+     "past_only": "batched pass",
+     "eviction": "lru",
+     "batches": 412,
+     "mean_batch_rows": 15.339805825242719,
+     "share_of_rows_in_full_batches": 0.959493670886076,
+     "full_batches": {
+      "count": 379,
+      "picks": 5120,
+      "picks_not_resident": 4848.862796833773,
+      "copies": 2348.1240105540896,
+      "distinct_blocks": 2436.234828496042
+     },
+     "share_of_belady_gap": -0.614821842892608
+    },
+    "verify_layer_sweep_16": {
+     "hit_rate": 0.7186328125,
+     "hit_rate_is": "1 - copies / picks (a block copied once serves the whole batch)",
+     "picks_on_a_block_resident_before_the_batch_step": 0.5133821202531645,
+     "copies_per_token": 90.0375,
+     "copy_mib_per_token_calc": 143.49726562499998,
+     "past_only": "batched pass",
+     "eviction": "sweep order",
+     "batches": 412,
+     "mean_batch_rows": 15.339805825242719,
+     "share_of_rows_in_full_batches": 0.959493670886076,
+     "full_batches": {
+      "count": 379,
+      "picks": 5120,
+      "picks_not_resident": 2486.3667546174142,
+      "copies": 1424.8654353562006,
+      "distinct_blocks": 2436.234828496042
+     },
+     "share_of_belady_gap": 0.40649935487843447
+    },
+    "adaptive": {
+     "hit_rate": 0.5942751186708861,
+     "copies_per_token": 4.540348101265823,
+     "copy_mib_per_token_calc": 7.236179786392405,
+     "ne1_layers": 39.98006329113924,
+     "margin": 3,
+     "half_life": 128,
+     "past_only": true,
+     "demand_loading": false,
+     "hit_by_task": {
+      "validate": 0.5958268229166667,
+      "rename": 0.5900459265175719,
+      "roman": 0.5914353047520661,
+      "weekdays": 0.6020326482102908,
+      "movefn": 0.5863554852320675
+     },
+     "share_of_belady_gap": -0.29739964231437727
+    }
+   }
+  },
+  "fit": {
+   "size": 1069,
+   "lru": 0.4646253021756648,
+   "freq_tau_grid": {
+    "2.0": 0.4723549556809025,
+    "4.0": 0.48435535858178885,
+    "8.0": 0.5024748186946011,
+    "32.0": 0.4935465350523771,
+    "128.0": 0.46163980660757453,
+    "512.0": 0.42766619661563254,
+    "inf": 0.3918911160354553
+   },
+   "tau": 8.0,
+   "trans_alpha_grid": {
+    "0.5": 0.5331446414182112,
+    "1.0": 0.5428535455278002,
+    "2.0": 0.5495608380338437,
+    "8.0": 0.5476667002417406,
+    "32.0": 0.5385777598710717
+   },
+   "alpha": 2.0
+  }
+ },
+ "fold_B": {
+  "fitting_tasks": [
+   "validate",
+   "rename",
+   "roman",
+   "weekdays",
+   "movefn"
+  ],
+  "scored_tasks": [
+   "unique",
+   "slugify",
+   "undo",
+   "median",
+   "grep"
+  ],
+  "fitting_output_rows": 6320,
+  "scored_output_rows": 6205,
+  "table_rows": 10908,
+  "predictors": {
+   "what": "mean number of a row's 8 routed experts named by 8 guesses, over the scored output rows; chance 0.25",
+   "label": "measured",
+   "rows": 6205,
+   "same_token_id_rows_with_an_earlier_occurrence": 0.9439161966156325,
+   "prev_token": {
+    "mean_of_8": 2.135024174053183,
+    "min_layer": 0.3869460112812248,
+    "max_layer": 2.7242546333601934
+   },
+   "same_token_id": {
+    "mean_of_8": 3.035969779750726,
+    "min_layer": 2.332593477889705,
+    "max_layer": 6.23066416254055
+   },
+   "layer_below_table": {
+    "mean_of_8": 2.9872146118721465,
+    "min_layer": 2.527639000805802,
+    "max_layer": 3.5461724415793716
+   },
+   "transition_table": {
+    "mean_of_8": 2.1204391619661562,
+    "min_layer": 1.821917808219178,
+    "max_layer": 2.729734085414988
+   }
+  },
+  "sizes": {
+   "1069": {
+    "lru": {
+     "hit_rate": 0.4646253021756648,
+     "copies_per_token": 171.31990330378727,
+     "copy_mib_per_token_calc": 273.041095890411,
+     "past_only": true,
+     "hit_by_task": {
+      "unique": 0.4742679195804196,
+      "slugify": 0.48540996784565915,
+      "undo": 0.4521271898841481,
+      "median": 0.48220419847328244,
+      "grep": 0.4797775205761317
+     },
+     "share_of_belady_gap": 0.0
+    },
+    "belady": {
+     "hit_rate": 0.7077306607574536,
+     "copies_per_token": 93.52618855761483,
+     "copy_mib_per_token_calc": 149.05736301369865,
+     "past_only": false,
+     "hit_by_task": {
+      "unique": 0.7025677447552447,
+      "slugify": 0.7091187700964631,
+      "undo": 0.7095039205990393,
+      "median": 0.7049419529262086,
+      "grep": 0.7041602366255144
+     },
+     "share_of_belady_gap": 1.0
+    },
+    "belady_h4": {
+     "hit_rate": 0.5780932715551974,
+     "copies_per_token": 135.01015310233683,
+     "copy_mib_per_token_calc": 215.17243150684934,
+     "past_only": false,
+     "hit_by_task": {
+      "unique": 0.5887237762237763,
+      "slugify": 0.582315112540193,
+      "undo": 0.5774706838089856,
+      "median": 0.5775962150127226,
+      "grep": 0.5749324845679012
+     },
+     "share_of_belady_gap": 0.466744007789356
+    },
+    "belady_h16": {
+     "hit_rate": 0.7011291297340854,
+     "copies_per_token": 95.63867848509267,
+     "copy_mib_per_token_calc": 152.42414383561643,
+     "past_only": false,
+     "hit_by_task": {
+      "unique": 0.6965253496503496,
+      "slugify": 0.7004873392282959,
+      "undo": 0.7043850664029386,
+      "median": 0.6961951335877863,
+      "grep": 0.6950295781893004
+     },
+     "share_of_belady_gap": 0.9728449793872097
+    },
+    "belady_h64": {
+     "hit_rate": 0.7077306607574536,
+     "copies_per_token": 93.52618855761483,
+     "copy_mib_per_token_calc": 149.05736301369865,
+     "past_only": false,
+     "hit_by_task": {
+      "unique": 0.7025677447552447,
+      "slugify": 0.7091187700964631,
+      "undo": 0.7095039205990393,
+      "median": 0.7049419529262086,
+      "grep": 0.7041602366255144
+     },
+     "share_of_belady_gap": 1.0
+    },
+    "freq": {
+     "hit_rate": 0.5024748186946011,
+     "copies_per_token": 159.20805801772764,
+     "copy_mib_per_token_calc": 253.73784246575343,
+     "past_only": true,
+     "hit_by_task": {
+      "unique": 0.5039554195804196,
+      "slugify": 0.5127260852090032,
+      "undo": 0.49993995478948855,
+      "median": 0.5011410623409669,
+      "grep": 0.5057870370370371
+     },
+     "tau": 8.0,
+     "share_of_belady_gap": 0.15569182324791273
+    },
+    "trans": {
+     "hit_rate": 0.5349803585817888,
+     "copies_per_token": 148.80628525382755,
+     "copy_mib_per_token_calc": 237.16001712328767,
+     "past_only": true,
+     "hit_by_task": {
+      "unique": 0.5314466783216784,
+      "slugify": 0.5487439710610933,
+      "undo": 0.5299016318168974,
+      "median": 0.5397344147582697,
+      "grep": 0.5418595679012346
+     },
+     "tau": 8.0,
+     "alpha": 2.0,
+     "share_of_belady_gap": 0.2894015040086179
+    },
+    "tokmem": {
+     "hit_rate": 0.4778993755036261,
+     "copies_per_token": 167.07219983883965,
+     "copy_mib_per_token_calc": 266.2713184931507,
+     "past_only": true,
+     "hit_by_task": {
+      "unique": 0.48439685314685316,
+      "slugify": 0.4960058279742765,
+      "undo": 0.46734776773099745,
+      "median": 0.4925413486005089,
+      "grep": 0.4909786522633745
+     },
+     "share_of_belady_gap": 0.05460214207288021
+    },
+    "below": {
+     "hit_rate": 0.474487308622079,
+     "copies_per_token": 168.16406124093473,
+     "copy_mib_per_token_calc": 268.01147260273973,
+     "past_only": true,
+     "hit_by_task": {
+      "unique": 0.4784418706293706,
+      "slugify": 0.49732717041800645,
+      "undo": 0.4613026278609777,
+      "median": 0.492561227735369,
+      "grep": 0.49209747942386833
+     },
+     "share_of_belady_gap": 0.04056679994199431
+    },
+    "adaptive": {
+     "hit_rate": 0.4382740733279613,
+     "copies_per_token": 3.051248992747784,
+     "copy_mib_per_token_calc": 4.862928082191781,
+     "ne1_layers": 39.977115229653506,
+     "margin": 3,
+     "half_life": 128,
+     "past_only": true,
+     "demand_loading": false,
+     "hit_by_task": {
+      "unique": 0.3969624125874126,
+      "slugify": 0.42043307877813507,
+      "undo": 0.44881587312800225,
+      "median": 0.4051566475826972,
+      "grep": 0.450244341563786
+     },
+     "share_of_belady_gap": -0.10839427399473807
+    }
+   }
+  },
+  "fit": {
+   "size": 1069,
+   "lru": 0.4855137460443038,
+   "freq_tau_grid": {
+    "2.0": 0.49119115901898736,
+    "4.0": 0.49976809731012656,
+    "8.0": 0.5108756922468355,
+    "32.0": 0.49102551424050633,
+    "128.0": 0.4521583267405063,
+    "512.0": 0.41363380142405065,
+    "inf": 0.3807214200949367
+   },
+   "tau": 8.0,
+   "trans_alpha_grid": {
+    "0.5": 0.5377393196202531,
+    "1.0": 0.5469120846518988,
+    "2.0": 0.5537727452531646,
+    "8.0": 0.5516248022151898,
+    "32.0": 0.5414903085443038
+   },
+   "alpha": 2.0
+  }
+ },
+ "limits": "10 tasks of two E2E-2 runs, one client and system prompt, Python edit tasks; 5 scored tasks per fold; teacher-forced fp32 routing on transcripts whose tool results are cut at 300 characters; a session is the scored tasks back to back; verify batches are the true tokens (every draft accepted)",
+ "seconds": 996.3,
+ "peak_rss_gib": 0.39
+}

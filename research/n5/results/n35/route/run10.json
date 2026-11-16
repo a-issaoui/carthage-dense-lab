@@ -1,0 +1,123 @@
+{
+ "what": "per layer per token: the 8 routed experts (descending weight), their renormalised weights, the 8th-9th gap in probability and in router logit, the 8th probability, the top-8's raw probability mass",
+ "label": "measured",
+ "model": "KAT-Coder-V2.5-Dev",
+ "oracle": "runtime.engine.FloatOracle fp32 CPU, layer-streamed",
+ "layers": 40,
+ "k": 8,
+ "experts": 256,
+ "threads": 8,
+ "torch": "2.11.0+cu130",
+ "sequences": {
+  "unique": {
+   "tokens": 1732,
+   "prefix": 1238,
+   "input": 208,
+   "output": 286,
+   "run": "e2e2_kat_off.json"
+  },
+  "slugify": {
+   "tokens": 2278,
+   "prefix": 1238,
+   "input": 418,
+   "output": 622,
+   "run": "e2e2_kat_off.json"
+  },
+  "undo": {
+   "tokens": 5601,
+   "prefix": 1238,
+   "input": 824,
+   "output": 3539,
+   "run": "e2e2_kat_off.json"
+  },
+  "median": {
+   "tokens": 2529,
+   "prefix": 1238,
+   "input": 505,
+   "output": 786,
+   "run": "e2e2_kat_off.json"
+  },
+  "grep": {
+   "tokens": 2813,
+   "prefix": 1238,
+   "input": 603,
+   "output": 972,
+   "run": "e2e2_kat_off.json"
+  },
+  "validate": {
+   "tokens": 3224,
+   "prefix": 1238,
+   "input": 546,
+   "output": 1440,
+   "run": "e2e2_kat_off.json"
+  },
+  "rename": {
+   "tokens": 3014,
+   "prefix": 1238,
+   "input": 837,
+   "output": 939,
+   "run": "e2e2_kat_off.json"
+  },
+  "roman": {
+   "tokens": 2755,
+   "prefix": 1238,
+   "input": 549,
+   "output": 968,
+   "run": "e2e2_kat_card.json"
+  },
+  "weekdays": {
+   "tokens": 3519,
+   "prefix": 1238,
+   "input": 493,
+   "output": 1788,
+   "run": "e2e2_kat_card.json"
+  },
+  "movefn": {
+   "tokens": 3348,
+   "prefix": 1238,
+   "input": 925,
+   "output": 1185,
+   "run": "e2e2_kat_card.json"
+  }
+ },
+ "tokens": 30813,
+ "topk9_first8_differs_rows": 1,
+ "oracle_runs": [
+  {
+   "sequences": [
+    "unique",
+    "slugify",
+    "undo"
+   ],
+   "tokens": 9611,
+   "seconds": 444.1,
+   "peak_rss_gib": 4.32,
+   "load1_first_last": [
+    6.70947265625,
+    8.18896484375
+   ]
+  },
+  {
+   "sequences": [
+    "median",
+    "grep",
+    "validate",
+    "rename",
+    "roman",
+    "weekdays",
+    "movefn"
+   ],
+   "tokens": 21202,
+   "seconds": 928.5,
+   "peak_rss_gib": 4.05,
+   "load1_first_last": [
+    6.86474609375,
+    8.4375
+   ]
+  }
+ ],
+ "seconds": 1372.6,
+ "peak_rss_gib": 4.32,
+ "stored": "idx uint8; weights and row scalars float16 (Q35_COMPACT)",
+ "npz_bytes": 29803898
+}
