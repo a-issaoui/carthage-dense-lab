@@ -1,5 +1,14 @@
 # KAT + Carthage + Claude Code: ordered plan (2026-11-16, 10:45). Draft; moves to research/n5/plans/ when queue n34b ends.
 
+**Status 2026-11-16 16:40 (queues n34b-d read; register G457, G460-G477).** Part A's rows are run: none of thinking,
+verify, the card's sampling, the lean bundle or the header switch alone beats plain KAT, and no llama.cpp drafting
+mode pays. The start gate is restated (G477): KAT passes 23.6 of 32 on average over eight rows (sd 1.6; the 26 was
+the top draw) against the control's 20-21 (two rows). A single row ranks nothing (G473): variant reads need at least
+3 rows a side. Kept: the header switch for interactive use (first reply 0.6-3.4 s instead of 6.4-9.1 s); open: 6
+experts per token (+25% decode, quality unread). Batch verification costs 11.4 ms per row at 500 rows against 54.8 ms
+per decoded token: stage 8.1's copy-run batching is sized from that curve. Next: the merge of this branch, then part B
+from stage 1.
+
 ## A. Today on llama.cpp (no engine work; each step decides the next)
 A1. Queue n34b ends ~11:15: read kat_verify against kat_off (26 of 32, 24.62/h); kat_keep is 23 of 32 (not adopted).
     Commit results; register from G460: copy share 46.2%, refused commands 17.3% of output, descriptions 7%,
