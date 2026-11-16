@@ -83,14 +83,16 @@ def last_layers(layers: int, experts: int, blocks: int) -> list:
 
 
 def adaptive(calls: list[np.ndarray], layers: int, experts: int, initial: list, blocks: int, margin: int,
-             half_life: int) -> dict:
+             half_life: int, *, per_token: bool = False) -> dict:
     """The engine's session-adaptive expert cache (N5 G359, native/engine_moe.cu ne1_adapt) replayed on a trace: the
     engine's hits and uploads on the same tokens must equal these. Only one-row layer calls count (batched passes
     neither count nor promote); a call's layer is its position in its pass. Per call: the hits are scored on the
     cache as it stands, each pick adds 1 to its (layer, expert) count, then the call's non-resident picks, in
     descending count (ties: ascending id), each replace the resident block with the smallest count (ties: the lowest
     block; an empty block counts -1) when their count exceeds it by at least margin, the victim looked up again after
-    every replacement over the whole cache. After every half_life * layers one-row calls every count is halved."""
+    every replacement over the whole cache. After every half_life * layers one-row calls every count is halved.
+    per_token: also "per_token": {hits, picks, uploads, n1 (layers with a resident block)} per token, as arrays (the
+    cost replay's input, N5 G453: one implementation of the policy)."""
     if not (1 <= margin <= 1000000 and 1 <= half_life <= 1000000) or blocks < 0 or len(initial) > blocks:
         raise ValueError("margin and half_life in 1..1,000,000 (the engine's bounds), blocks >= 0, an initial "
                          "placement within the blocks")
@@ -99,21 +101,30 @@ def adaptive(calls: list[np.ndarray], layers: int, experts: int, initial: list, 
     cnt = np.zeros(layers * experts, dtype=np.int64)
     owner = np.full(blocks, -1, dtype=np.int64)
     where = np.full(layers * experts, -1, dtype=np.int64)
+    layer_n = np.zeros(layers, dtype=np.int64)  # resident blocks per layer
     for b, (layer, e) in enumerate(initial):
         if where[layer * experts + e] >= 0:
             raise ValueError(f"initial placement: ({layer}, {e}) twice")
         owner[b], where[layer * experts + e] = layer * experts + e, b
+        layer_n[layer] += 1
     picks = hits = uploads = one_row = 0
     hit_tokens: list[int] = []  # hits per token (a token = layers one-row calls)
+    tok: dict[str, list[int]] = {"hits": [], "picks": [], "uploads": [], "n1": []}
     for i, c in enumerate(calls):
         if c.shape[0] != 1:
             continue
-        ids = (i % layers) * experts + c[0].astype(np.int64)
+        li = i % layers
+        ids = li * experts + c[0].astype(np.int64)
         res = where[ids] >= 0
         if one_row % layers == 0:
             hit_tokens.append(0)
+            for v in tok.values():
+                v.append(0)
         picks, hits = picks + ids.size, hits + int(res.sum())
         hit_tokens[-1] += int(res.sum())
+        tok["hits"][-1] += int(res.sum())
+        tok["picks"][-1] += ids.size
+        tok["n1"][-1] += int(layer_n[li] > 0)
         cnt[ids] += 1
         for x in sorted(ids[~res].tolist(), key=lambda x: (-cnt[x], x)) if blocks else ():
             key = np.where(owner >= 0, cnt[np.maximum(owner, 0)], -1)
@@ -122,14 +133,18 @@ def adaptive(calls: list[np.ndarray], layers: int, experts: int, initial: list, 
                 break  # the candidates' counts only fall from here
             if owner[v] >= 0:
                 where[owner[v]] = -1
+                layer_n[owner[v] // experts] -= 1
             owner[v], where[x] = x, v
+            layer_n[li] += 1
             uploads += 1
+            tok["uploads"][-1] += 1
         one_row += 1
         if one_row % (half_life * layers) == 0:
             cnt >>= 1
     q = max(1, len(hit_tokens) // 4)
     k = int(calls[0].shape[1]) if calls else 0
-    return {"blocks": blocks, "margin": margin, "half_life": half_life, "tokens": one_row // layers, "picks": picks,
+    extra = {"per_token": {k: np.array(v, dtype=np.int64) for k, v in tok.items()}} if per_token else {}
+    return {**extra, "blocks": blocks, "margin": margin, "half_life": half_life, "tokens": one_row // layers, "picks": picks,
             "hits": hits, "uploads": uploads, "hit_share": hits / picks if picks else 0.0,
             "hit_share_by_quarter": [sum(hit_tokens[j:j + q]) / (len(hit_tokens[j:j + q]) * layers * k)
                                      for j in range(0, 4 * q, q) if hit_tokens[j:j + q]]}

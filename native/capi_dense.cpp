@@ -172,6 +172,17 @@ void commit(Dense& d, const int32_t* p, int n) {
     d.valid = d.align != 0;
 }
 
+// N5 G410: a prefill stopped by the cancel flag ends the run with no token (finish 2, the callback-stop code); the rows
+// it did (whole groups of 512-row pieces cut at absolute multiples, after the reused [0, k)) are kept as the record
+bool stopped_prefill(Dense& d, const int32_t* p, int n, int k, double ms, double* stats) {
+    if (!d.eng.prefill_stopped()) return false;
+    commit(d, p, std::min(n, d.eng.seq_len(0)));
+    if (stats) {
+        stats[0] = ms; stats[1] = 0; stats[2] = 2; stats[3] = 0; stats[4] = k; stats[5] = n; stats[6] = 0;
+    }
+    return true;
+}
+
 void check_args(Dense& d, const int32_t* prompt, int n, int max_new) {
     if (n <= 0 || !prompt || max_new < 0) throw std::invalid_argument("bad arguments");
     if ((long long)n + max_new > d.eng.max_len()) throw std::invalid_argument("prompt + max_new exceeds max_len");
@@ -394,6 +405,19 @@ int cdense_device_cc() {
 
 // EC1 v1: prompt reuse alignment 0 (off, default) / 64 / 512; unsafe_tail != 0 is the TEST-ONLY mutant. Any change
 // invalidates the cached prompt. Returns 0, or -1 for an unsupported value.
+// N5 G410: the run's cancel flag (a std::atomic<bool> the caller owns and keeps alive while it is set; null: none),
+// read by the prefill between groups; groups >= 0 also stops after that many groups (a test knob; -1: off)
+int cdense_set_stop(void* e, const void* flag, int groups) {
+    if (!e) return -1;
+    auto& d = *static_cast<Dense*>(e);
+    d.eng.set_stop(static_cast<const std::atomic<bool>*>(flag));
+    d.eng.set_stop_after(groups);
+    // the draft's prompt prefill too (Codex): stopped, it leaves a prefix of the prompt, which the run's end records as
+    // dprev (clamped to the draft's length); the first token's callback then ends the run
+    if (d.draft) d.draft->set_stop(static_cast<const std::atomic<bool>*>(flag));
+    return 0;
+}
+
 int cdense_set_reuse(void* e, int align, int unsafe_tail) {
     if (!e || (align != 0 && align != 64 && align != 512)) return -1;
     Dense& d = *(Dense*)e;
@@ -476,6 +500,7 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
         const double t0 = now_ms();
         int32_t cur = 0;
         std::vector<float> lg = prepare(d, prompt, n, &k, greedy, &cur);  // greedy: device argmax into cur
+        if (stopped_prefill(d, prompt, n, k, now_ms() - t0, stats)) return 0;
         if (!greedy) cur = carthage::sample_token(lg.data(), V, temperature, top_p, rng, d.sample_ws);
         const double t1 = now_ms();
         // DD1P: greedy + a draft -> verified tokens queue up in `pending` (all but the last already in the target's cache);
@@ -621,7 +646,7 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                 cur = carthage::sample_token(lg.data(), V, temperature, top_p, rng, d.sample_ws);
             }
         }
-        if (finish != 2) commit(d, prompt, n);
+        commit(d, prompt, n);  // every finish: rows [0, n) are the prompt's prefill, decode rows sit above (G340)
         if (spec && d.dpr) {  // the draft's cache = a prefix of fed (every rollback is to <= fed.size(); clamped anyway)
             if (d.draft->seq_len(0) > (int)fed.size()) d.draft->rollback(0, (int)fed.size());
             d.dprev.assign(fed.begin(), fed.begin() + d.draft->seq_len(0));
@@ -696,6 +721,7 @@ int cdense_stream_ex(void* e, const int32_t* prompt, int n, int max_new, const i
         const double t0 = now_ms();
         int32_t unused = 0;
         std::vector<float> lg = prepare(d, prompt, n, &k, false, &unused);
+        if (stopped_prefill(d, prompt, n, k, now_ms() - t0, stats)) return 0;
         std::vector<float> work;
         std::vector<int32_t> top_ids;
         std::vector<float> top_lps;
@@ -715,7 +741,7 @@ int cdense_stream_ex(void* e, const int32_t* prompt, int n, int max_new, const i
             d.eng.decode_logits(0, cur, lg);
         }
         if (t1 < 0) t1 = now_ms();
-        if (finish != 2) commit(d, prompt, n);
+        commit(d, prompt, n);  // every finish: rows [0, n) are the prompt's prefill, decode rows sit above (G340)
         if (stats) {
             stats[0] = t1 - t0; stats[1] = now_ms() - t1; stats[2] = finish; stats[3] = emitted; stats[4] = k; stats[5] = n;
             stats[6] = 0;
@@ -780,6 +806,7 @@ int cdense_debug_generate(void* e, const int32_t* prompt, int n, int steps, int3
         int k = 0;
         int32_t unused = 0;
         std::vector<float> lg = prepare(d, prompt, n, &k, false, &unused);
+        if (d.eng.prefill_stopped()) throw std::runtime_error("debug_generate: the prefill was stopped (cdense_set_stop)");
         for (int i = 0; i <= steps; ++i) {
             std::copy(lg.begin(), lg.end(), logits + (size_t)i * V);
             if (i == steps) break;

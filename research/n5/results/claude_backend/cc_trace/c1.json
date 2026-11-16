@@ -1,0 +1,327 @@
+{
+ "name": "c1",
+ "args": {
+  "name": "c1",
+  "work": "<work>",
+  "env": [
+   "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=2000"
+  ],
+  "unset": [],
+  "turns": 1,
+  "file_kb": 60,
+  "limit": 0,
+  "overflow_msg": "prompt is too long: {n} tokens > {m} maximum",
+  "usage_scale": 1.0,
+  "first_byte_s": 0.0,
+  "ping_s": 0.0,
+  "timeout": 80.0,
+  "window": 24576,
+  "prompt": "Read the data files one at a time and then say Done.",
+  "text_only": false,
+  "flags": "",
+  "png_kb": 0,
+  "no_bare": false,
+  "unseed_key": false,
+  "script": ""
+ },
+ "env": {
+  "PATH": "/usr/local/bin:/usr/bin:/bin",
+  "LANG": "en_US.UTF-8",
+  "TERM": "dumb",
+  "ANTHROPIC_BASE_URL": "http://127.0.0.1:35639",
+  "ANTHROPIC_API_KEY": "e2e1-dummy-loopback-key",
+  "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+  "DISABLE_TELEMETRY": "1",
+  "DISABLE_ERROR_REPORTING": "1",
+  "DISABLE_AUTOUPDATER": "1",
+  "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "24576",
+  "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+  "ANTHROPIC_SMALL_FAST_MODEL": "claude-opus-5-5",
+  "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS": "2000"
+ },
+ "wall_s": 0.9,
+ "rc": 0,
+ "timeout": false,
+ "claude": {
+  "result": "Done.",
+  "num_turns": 2,
+  "is_error": false,
+  "subtype": "success",
+  "stop_reason": "end_turn",
+  "usage": {
+   "input_tokens": 4328,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 16,
+   "output_tokens_details": {
+    "thinking_tokens": 0
+   },
+   "server_tool_use": {
+    "web_search_requests": 0,
+    "web_fetch_requests": 0
+   },
+   "service_tier": "standard",
+   "cache_creation": {
+    "ephemeral_1h_input_tokens": 0,
+    "ephemeral_5m_input_tokens": 0
+   },
+   "inference_geo": "",
+   "iterations": [],
+   "speed": "standard",
+   "fallback_credit": null
+  },
+  "modelUsage": {
+   "claude-opus-5-5": {
+    "inputTokens": 4328,
+    "outputTokens": 16,
+    "cacheReadInputTokens": 0,
+    "cacheCreationInputTokens": 0,
+    "webSearchRequests": 0,
+    "costUSD": 0.017632000000000002,
+    "contextWindow": 1000000,
+    "maxOutputTokens": 128000,
+    "thinkingTokens": 0,
+    "cacheCreationEphemeral5mInputTokens": 0,
+    "cacheCreationEphemeral1hInputTokens": 0,
+    "canonicalModel": "claude-opus-5-5",
+    "provider": "firstParty",
+    "costBasis": "list"
+   }
+  }
+ },
+ "stderr": "",
+ "outside_connects": [],
+ "requests": [
+  {
+   "seq": 1,
+   "t": 0.41,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:35639",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "4426"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "cb2b484db365",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 2,
+   "roles": "us",
+   "blocks": {
+    "text": 1
+   },
+   "est_tokens": 1176,
+   "first_sha": "6d84f52825ef",
+   "last": "[]",
+   "answer": "tool Read data00.txt",
+   "usage_in": 1176,
+   "sent_s": 0.42
+  },
+  {
+   "seq": 2,
+   "t": 0.45,
+   "method": "POST",
+   "path": "/v1/messages/count_tokens?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,token-counting-2024-11-01",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:35639",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "66287"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "messages",
+    "model",
+    "tools"
+   ],
+   "max_tokens": null,
+   "stream": null,
+   "thinking": null,
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": null,
+   "output_config": null,
+   "system_sha": "12ae32cb1ec0",
+   "system_chars": 2,
+   "system_kind": "NoneType",
+   "tools": [],
+   "tool_keys": [],
+   "tools_chars": 2,
+   "n_messages": 1,
+   "roles": "u",
+   "blocks": {},
+   "est_tokens": 18926,
+   "first_sha": "cc0260cf6f91",
+   "last": "\"line 0 0 the quick brown fox jumps over the lazy dog\\nline 0 1 the quick brown fox jumps over the lazy dog\\nline 0 2 the quick brown fox jumps over the lazy dog\\nline 0 3 the quick brown fox jumps ov",
+   "answer": "count"
+  },
+  {
+   "seq": 3,
+   "t": 0.47,
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "user-agent": "claude-cli/2.1.322 (external, sdk-cli)",
+    "x-claude-code-session-id": "<id>",
+    "x-stainless-arch": "x64",
+    "x-stainless-lang": "js",
+    "x-stainless-os": "Linux",
+    "x-stainless-package-version": "0.128.0",
+    "x-stainless-retry-count": "0",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v26.12.1",
+    "x-stainless-timeout": "600",
+    "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,per-turn-control-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24",
+    "anthropic-dangerous-direct-browser-access": "true",
+    "anthropic-version": "2023-06-01",
+    "x-api-key": "<key>",
+    "x-app": "cli",
+    "connection": "keep-alive",
+    "host": "127.0.0.1:35639",
+    "accept-encoding": "gzip, deflate, br, zstd",
+    "content-length": "11316"
+   },
+   "model": "claude-opus-5-5",
+   "keys": [
+    "context_management",
+    "max_tokens",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "stream",
+    "system",
+    "thinking",
+    "tools"
+   ],
+   "max_tokens": 4096,
+   "stream": true,
+   "thinking": {
+    "type": "adaptive",
+    "display": "omitted"
+   },
+   "temperature": null,
+   "top_k": null,
+   "tool_choice": null,
+   "context_management": {
+    "edits": [
+     {
+      "type": "clear_thinking_20251015",
+      "keep": "all"
+     }
+    ]
+   },
+   "output_config": {
+    "effort": "medium"
+   },
+   "system_sha": "cb2b484db365",
+   "system_chars": 434,
+   "system_kind": "list",
+   "tools": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tool_keys": [
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "tools_chars": 3488,
+   "n_messages": 5,
+   "roles": "usaus",
+   "blocks": {
+    "tool_use": 1,
+    "tool_result": 1,
+    "text": 1
+   },
+   "est_tokens": 3152,
+   "first_sha": "45dd66ada9fc",
+   "last": "[{\"type\": \"text\", \"text\": \"[Truncated: PARTIAL view \u2014 <work>/repo/data00.txt: showing 106 of 1182 lines. Call Read with offset/limit to page through. Do NOT answer from this page alone if the answer m",
+   "answer": "text",
+   "usage_in": 3152,
+   "sent_s": 0.47
+  }
+ ]
+}

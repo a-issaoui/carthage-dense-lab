@@ -329,6 +329,24 @@ class Tokenizer {
         return ids;
     }
 
+    // N5 G405: does text hold an added token's string anywhere (a control string a message's content must not turn into)
+    bool contains_added(const std::string& text) const {
+        const std::u32string s = utf8_decode(text);
+        for (const Added& a : added_)
+            if (!a.content.empty() && s.find(a.content) != std::u32string::npos) return true;
+        return false;
+    }
+
+    // N5 G405: ids of text with no added-token matching: every character is text (a control string's characters
+    // included), through the normalizer, the pre-tokenizer and the merges as any other text
+    std::vector<int32_t> encode_text_only(const std::string& text) const {
+        std::vector<int32_t> ids;
+        const std::u32string s0 = utf8_decode(text);
+        const std::u32string s = nfc_ ? nfc(s0) : s0;
+        for (const auto& [b, e] : pretokenize(s, ndig_)) bpe(utf8_encode(s, b, e), ids);
+        return ids;
+    }
+
     // the bytes token id stands for (an added token: its UTF-8 content); streaming detokenizers join these
     const std::string& token_bytes(int32_t id) const {
         if (id < 0 || id >= (int32_t)id_to_bytes_.size() || !have_[id]) throw std::out_of_range("tokenizer: bad token id");

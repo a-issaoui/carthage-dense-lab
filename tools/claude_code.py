@@ -14,6 +14,8 @@ what the rows measured. docs/CLAUDE_CODE.md states the profile and its numbers.
 from __future__ import annotations
 
 import argparse
+import re
+import subprocess
 import importlib.util
 import os
 import secrets
@@ -66,6 +68,9 @@ def serve(e: Any, state: Path, port: int, window: int) -> tuple[list[str], dict[
 
 def client(e: Any, state: Path, port: int, window: int, args: list[str]) -> tuple[list[str], dict[str, str]]:
     env = e.client_env(port, key_file(state).read_text().strip(), window)
+    if "CLAUDE_CODE_MAX_CONTEXT_TOKENS" not in env:  # N5 G408: under the bound a summary would not fit below its trigger
+        print(f"claude_code: a {window}-token window is too small for Claude Code to compact before it fills; the "
+              "server's 'prompt is too long' refusal is the only compaction", file=sys.stderr)
     # N5 G384: the Bash tool's grep prints files in a varying order; the harness's fix is a zsh trap. Under bash the
     # order varies too and BASH_ENV does not reach the tool's shell [measured, G402], so the tool is given zsh.
     zsh = shutil.which("zsh")
@@ -75,12 +80,30 @@ def client(e: Any, state: Path, port: int, window: int, args: list[str]) -> tupl
     (state / "zsh").mkdir(parents=True, exist_ok=True)
     (state / "zsh/.zshenv").write_text(e.ZSHENV)
     env.update(SHELL=zsh, ZDOTDIR=str(state / "zsh"))
+    # N5 G412: an interactive session's side generations, off (the -p rows never send them, so the rows stay valid):
+    # the recap after 3 minutes away (traced: one request, gone with the switch: cc_trace r_on / r_off), the prompt
+    # suggestion and the terminal title
+    env.update(CLAUDE_CODE_ENABLE_AWAY_SUMMARY="0", CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION="false",
+               CLAUDE_CODE_DISABLE_TERMINAL_TITLE="1")
     return ["claude", *e.CLIENT_FLAGS, "--append-system-prompt", e.TERSE, *args], env
+
+
+def version_notice(e: Any, version_out: str) -> str:
+    """N5 G408: the compaction settings are the traced client's behaviour, not documented: another version is said."""
+    m = re.match(r"\s*(\d+\.\d+\.\d+)", version_out)
+    if m and m[1] == e.TRACED_CLIENT:
+        return ""
+    return (f"claude_code: Claude Code {m[1] if m else '(version unknown)'} is installed; the window and compaction "
+            f"settings were traced on {e.TRACED_CLIENT} (re-trace with tools/cc_trace.py)")
 
 
 def inherited() -> dict[str, str]:
     """The caller's environment without what would redirect the client or change the engine's numerics."""
-    return {k: v for k, v in os.environ.items() if not k.startswith(("CARTHAGE_", "ANTHROPIC_"))}
+    # the window settings too: client_env omits CLAUDE_CODE_MAX_CONTEXT_TOKENS under its bound, and an inherited value
+    # would put it back (Codex, N5 G408)
+    drop = ("CLAUDE_CODE_MAX_CONTEXT_TOKENS", "CLAUDE_CODE_AUTO_COMPACT_WINDOW", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
+            "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS", "BASH_MAX_OUTPUT_LENGTH")
+    return {k: v for k, v in os.environ.items() if not k.startswith(("CARTHAGE_", "ANTHROPIC_")) and k not in drop}
 
 
 def main() -> None:
@@ -99,9 +122,16 @@ def main() -> None:
     if a.mode == "serve" and rest:
         ap.error(f"unknown arguments: {rest}")
     if a.dry_run or a.mode == "env":
-        shown = {k: ("<the key in " + str(state / "key") + ">" if k == "ANTHROPIC_API_KEY" else v) for k, v in env.items()}
+        shown = {k: ("<the key in " + str(state / "key") + ">" if k == "ANTHROPIC_AUTH_TOKEN" else v) for k, v in env.items()}
         sys.stdout.write("".join(f"export {k}={shlex.quote(v)}\n" for k, v in shown.items()) + shlex.join(cmd) + "\n")
         return
+    if a.mode == "run":
+        try:
+            out = subprocess.run(["claude", "--version"], capture_output=True, text=True, timeout=60).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            out = ""
+        if note := version_notice(e, out):
+            print(note, file=sys.stderr)
     os.execvpe(cmd[0], cmd, {**inherited(), **env})
 
 
