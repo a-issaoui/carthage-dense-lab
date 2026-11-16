@@ -1,0 +1,1137 @@
+{
+ "what": "KAT-Coder-V2.5-Dev native decode, predicted per token before the engine exists (N35, FIXES G490 / G455)",
+ "labels": "every figure: measured (file named) / calc / estimate; tok_s are calc from the rates below unless said",
+ "rates": {
+  "r_cpu_gbs": [
+   17.37,
+   "measured: CPU expert bytes per second, Qwen3-Coder-30B decode (results/n32/qa)"
+  ],
+  "r_vram_gbs": [
+   159.885,
+   "calc: 85% of the measured 188.1 GB/s read ceiling (the decode floor, FIXES D12)"
+  ],
+  "r_pcie_gbs": [
+   6.32,
+   "measured: the expert stream of a 512-row pass, 15.4 GB over 2,436 ms (results/n32/qa)"
+  ],
+  "r_res_gbs": [
+   125.5,
+   "calc: fitted on the 30B's all-CPU token (calibration)"
+  ],
+  "c_ne1_ms": [
+   0.0664,
+   "estimate: 6 launches x 6 us + 1 sync x 20 us + 64 KB D2H (moe.py)"
+  ],
+  "served_over_bare": [
+   [
+    0.89,
+    0.94
+   ],
+   "measured on the 30B: 22.5 (results/n32/qw) and 23.7 (FIXES G360) over 25.2 tok/s (results/n32/qg)"
+  ]
+ },
+ "calibration_30b": {
+  "what": "this model on Qwen3-Coder-30B-A3B: R_cpu is the profiled CPU-expert rate, the resident rate is fitted on the n32g all-CPU token (one figure), the hybrid points are predicted from their measured hit rates",
+  "routed_bytes_per_token": 962592768,
+  "routed_label": "calc (48 x 8 x 2,506,752 B; equals the 962.6 MB of FIXES G430)",
+  "r_cpu_gbs": 17.37,
+  "resident_ms": 6.283,
+  "resident_label": "calc from measured: 61.7 ms - 962.6 MB / 17.37 GB/s",
+  "r_res_gbs": 125.5,
+  "r_res_share_of_188.1_ceiling": 0.667,
+  "r_res_label": "calc from measured: 788.8 MB of resident weights over that remainder (launches, syncs, small copies inside)",
+  "c_ne1_ms": 0.0664,
+  "c_ne1_label": "estimate (moe.py's launch and sync costs, not fitted)",
+  "points": [
+   {
+    "point": "all-CPU, n32g",
+    "hit": 0.0,
+    "ne1_layers": 0,
+    "measured_ms": 61.7,
+    "measured_tok_s": 16.21,
+    "predicted_ms": 61.7,
+    "predicted_tok_s": 16.21,
+    "miss_pct": 0.0,
+    "moe_py_ms": 61.67,
+    "moe_py_miss_pct": -0.05,
+    "source": "results/n32/qg/queue.log"
+   },
+   {
+    "point": "all-CPU, n32b",
+    "hit": 0.0,
+    "ne1_layers": 0,
+    "measured_ms": 61.5,
+    "measured_tok_s": 16.26,
+    "predicted_ms": 61.7,
+    "predicted_tok_s": 16.21,
+    "miss_pct": 0.33,
+    "moe_py_ms": 61.67,
+    "moe_py_miss_pct": 0.27,
+    "source": "results/n32/qb/queue.log"
+   },
+   {
+    "point": "static last layers 716 blocks, hit 11.5%",
+    "hit": 0.115,
+    "ne1_layers": 6,
+    "measured_ms": 56.1,
+    "measured_tok_s": 17.83,
+    "predicted_ms": 55.73,
+    "predicted_tok_s": 17.95,
+    "miss_pct": -0.67,
+    "moe_py_ms": 55.69,
+    "moe_py_miss_pct": -0.72,
+    "source": "results/n32/qg/queue.log; hit: FIXES G359"
+   },
+   {
+    "point": "static last layers 793 blocks, hit 12.9%",
+    "hit": 0.129,
+    "ne1_layers": 7,
+    "measured_ms": 55.9,
+    "measured_tok_s": 17.89,
+    "predicted_ms": 55.02,
+    "predicted_tok_s": 18.18,
+    "miss_pct": -1.58,
+    "moe_py_ms": 54.98,
+    "moe_py_miss_pct": -1.64,
+    "source": "results/n32/qb/queue.log; hit: FIXES G354"
+   },
+   {
+    "point": "trace placement 793 blocks, hit 19.7% (layers with a block not recorded: 7..48)",
+    "hit": 0.197,
+    "ne1_layers": 48,
+    "measured_ms": 51.4,
+    "measured_tok_s": 19.46,
+    "predicted_ms": 53.97,
+    "predicted_tok_s": 18.53,
+    "miss_pct": 5.0,
+    "moe_py_ms": 53.94,
+    "moe_py_miss_pct": 4.94,
+    "source": "results/n32/qb/queue.log; hit: FIXES G359"
+   },
+   {
+    "point": "adaptive 716 blocks, hit 45.3%",
+    "hit": 0.453,
+    "ne1_layers": 48,
+    "measured_ms": 39.7,
+    "measured_tok_s": 25.19,
+    "predicted_ms": 39.78,
+    "predicted_tok_s": 25.14,
+    "miss_pct": 0.21,
+    "moe_py_ms": 39.75,
+    "moe_py_miss_pct": 0.13,
+    "source": "results/n32/qg/queue.log; hit: FIXES G359"
+   }
+  ],
+  "worst_abs_miss_pct": 5.0,
+  "within_15pct": true,
+  "limits": "all six points are bare runs of 128-512 tokens at short context on one model and one expert shape; the all-CPU points fix two of the three parameters, so the test is the four hybrid points; no served run records its hit rate (FIXES G366 b), so the served rate (22.5-23.7 tok/s) cannot be predicted: only its ratio to the bare 25.2 is used"
+ },
+ "kat": {
+  "expert_bytes": [
+   1671168,
+   "calc: the 30B's stored layout (W4, group 128, fp16 scales + offsets) at 2048 x 512; the routing study's 1,572,864 B is the weights alone"
+  ],
+  "routed_mb_per_token": [
+   534.8,
+   "calc: 320 x expert_bytes (FIXES G430: 534.8)"
+  ],
+  "blocks": {
+   "value": {
+    "w8_head": 917,
+    "w4_head": 1069
+   },
+   "label": "calc from the plan, not recomputed: tools/carthage_cost/moe.py needs a .cbin header and has no DeltaNet / per-type KV terms yet (FIXES G436). Arithmetic: W8 head 1,263.8 MiB resident + 480 KV + 63 state + 917 x 1.594 MiB = 3,268 MiB; W4 head frees 242.8 MiB = 152 blocks -> 1,069; the ~330 MiB left under the 3,600 MiB cap is context + scratch, the scratch share an estimate (G436)"
+  },
+  "resident": {
+   "w8_head": {
+    "bytes": {
+     "weights": 1325190348.8,
+     "state_read_write": 131701145.6,
+     "kv_read": 83886080
+    },
+    "total_bytes": 1540777574.3999999,
+    "ms": 12.272758371089596
+   },
+   "w4_head": {
+    "bytes": {
+     "weights": 1070596096.0,
+     "state_read_write": 131701145.6,
+     "kv_read": 83886080
+    },
+    "total_bytes": 1286183321.6,
+    "ms": 10.244838313582754
+   }
+  },
+  "resident_label": "calc: plan's resident MiB + 2 x 62.8 MiB state + KV at the central context, over r_res",
+  "ctx_central": [
+   4096,
+   "estimate"
+  ]
+ },
+ "hit_rates": {
+  "label": "measured on routes.npz (session replay, 9,611 tokens; hit over the 4,447 generated tokens); nextuse_budget is an oracle (calc bound)",
+  "rows": {
+   "k8_n512": {
+    "lru_demand": {
+     "hit_output": 0.2736704519901057,
+     "hit_all": 0.2590674097388409,
+     "loads_per_token_output": 232.42545536316618
+    },
+    "belady_demand": {
+     "hit_output": 0.5612793737351023,
+     "hit_all": 0.5538315471855166,
+     "loads_per_token_output": 140.39060040476727
+    },
+    "adaptive_m3": {
+     "hit_output": 0.2909433325837643,
+     "hit_all": 0.25101966496722505,
+     "uploads_per_token_output": 1.8425905104564875,
+     "ne1_layers": 39.91319991005172
+    },
+    "nextuse_budget": {
+     "2": {
+      "hit_output": 0.20722256577467957,
+      "uploads_per_token_output": 2.0
+     },
+     "4": {
+      "hit_output": 0.26744012817629864,
+      "uploads_per_token_output": 4.0
+     },
+     "8": {
+      "hit_output": 0.34033407353271866,
+      "uploads_per_token_output": 8.0
+     },
+     "16": {
+      "hit_output": 0.42566126040026986,
+      "uploads_per_token_output": 16.0
+     },
+     "32": {
+      "hit_output": 0.515126068135822,
+      "uploads_per_token_output": 31.861929390600405
+     },
+     "64": {
+      "hit_output": 0.5583279458061614,
+      "uploads_per_token_output": 52.14481673038003
+     },
+     "320": {
+      "hit_output": 0.5642223690128176,
+      "uploads_per_token_output": 57.284911176073756
+     }
+    }
+   },
+   "k8_n917": {
+    "lru_demand": {
+     "hit_output": 0.4210176804587362,
+     "hit_all": 0.4172240791801061,
+     "loads_per_token_output": 185.2743422532044
+    },
+    "belady_demand": {
+     "hit_output": 0.6808002586013042,
+     "hit_all": 0.6699680054104672,
+     "loads_per_token_output": 102.14391724758264
+    },
+    "adaptive_m3": {
+     "hit_output": 0.4024742804137621,
+     "hit_all": 0.3564415123296223,
+     "uploads_per_token_output": 2.7290308072858105,
+     "ne1_layers": 40.0
+    },
+    "nextuse_budget": {
+     "2": {
+      "hit_output": 0.30502796829323137,
+      "uploads_per_token_output": 2.0
+     },
+     "4": {
+      "hit_output": 0.38304123566449294,
+      "uploads_per_token_output": 4.0
+     },
+     "8": {
+      "hit_output": 0.46488292669215203,
+      "uploads_per_token_output": 8.0
+     },
+     "16": {
+      "hit_output": 0.5504673094220823,
+      "uploads_per_token_output": 15.998425905104565
+     },
+     "32": {
+      "hit_output": 0.6388190071958624,
+      "uploads_per_token_output": 31.555655498088598
+     },
+     "64": {
+      "hit_output": 0.6783702496064763,
+      "uploads_per_token_output": 48.075556554980885
+     },
+     "320": {
+      "hit_output": 0.6822513773330335,
+      "uploads_per_token_output": 51.44659320890488
+     }
+    }
+   },
+   "k8_n1069": {
+    "lru_demand": {
+     "hit_output": 0.45952608500112435,
+     "hit_all": 0.4556075070232026,
+     "loads_per_token_output": 172.95165279964021
+    },
+    "belady_demand": {
+     "hit_output": 0.7113812682707443,
+     "hit_all": 0.699699888148996,
+     "loads_per_token_output": 92.35799415336183
+    },
+    "adaptive_m3": {
+     "hit_output": 0.43627094108387676,
+     "hit_all": 0.38922100978045987,
+     "uploads_per_token_output": 3.0373285360917475,
+     "ne1_layers": 40.0
+    },
+    "nextuse_budget": {
+     "2": {
+      "hit_output": 0.33630045536316616,
+      "uploads_per_token_output": 2.0
+     },
+     "4": {
+      "hit_output": 0.4193515291207556,
+      "uploads_per_token_output": 4.0
+     },
+     "8": {
+      "hit_output": 0.5027518551832696,
+      "uploads_per_token_output": 8.0
+     },
+     "16": {
+      "hit_output": 0.5873011299752642,
+      "uploads_per_token_output": 15.99797616370587
+     },
+     "32": {
+      "hit_output": 0.6722959298403418,
+      "uploads_per_token_output": 31.26804587362267
+     },
+     "64": {
+      "hit_output": 0.7087833089723409,
+      "uploads_per_token_output": 46.36991230042725
+     },
+     "320": {
+      "hit_output": 0.7125815156285136,
+      "uploads_per_token_output": 49.30245109062289
+     }
+    }
+   },
+   "k8_n2048": {
+    "lru_demand": {
+     "hit_output": 0.6545023330335057,
+     "hit_all": 0.636817188638019,
+     "loads_per_token_output": 110.55925342927816
+    },
+    "belady_demand": {
+     "hit_output": 0.8304221947380256,
+     "hit_all": 0.8192100847986682,
+     "loads_per_token_output": 54.264897683831805
+    },
+    "adaptive_m3": {
+     "hit_output": 0.6025185518326962,
+     "hit_all": 0.5532248205181562,
+     "uploads_per_token_output": 4.257252080053969,
+     "ne1_layers": 40.0
+    },
+    "nextuse_budget": {
+     "2": {
+      "hit_output": 0.5076456037778277,
+      "uploads_per_token_output": 2.0
+     },
+     "4": {
+      "hit_output": 0.5978855127051945,
+      "uploads_per_token_output": 4.0
+     },
+     "8": {
+      "hit_output": 0.6837804980885991,
+      "uploads_per_token_output": 7.998650775803913
+     },
+     "16": {
+      "hit_output": 0.7563525972565774,
+      "uploads_per_token_output": 15.828423656397572
+     },
+     "32": {
+      "hit_output": 0.8101746964245559,
+      "uploads_per_token_output": 27.600629637958175
+     },
+     "64": {
+      "hit_output": 0.8288607488194288,
+      "uploads_per_token_output": 34.77243085225995
+     },
+     "320": {
+      "hit_output": 0.8308529626714639,
+      "uploads_per_token_output": 36.00314818979087
+     }
+    }
+   },
+   "k7_n512": {
+    "lru_demand": {
+     "hit_output": 0.3184088791801857,
+     "hit_all": 0.29917245120917996,
+     "loads_per_token_output": 190.845513829548
+    },
+    "belady_demand": {
+     "hit_output": 0.5780502104147258,
+     "hit_all": 0.5681027691484459,
+     "loads_per_token_output": 118.14594108387678
+    },
+    "adaptive_m3": {
+     "hit_output": 0.30669391885380193,
+     "hit_all": 0.262774796735883,
+     "uploads_per_token_output": 1.7749044299527772,
+     "ne1_layers": 39.9784124128626
+    },
+    "nextuse_budget": {
+     "2": {
+      "hit_output": 0.23332021587587137,
+      "uploads_per_token_output": 2.0
+     },
+     "4": {
+      "hit_output": 0.2994313983745061,
+      "uploads_per_token_output": 4.0
+     },
+     "8": {
+      "hit_output": 0.3730661119856083,
+      "uploads_per_token_output": 8.0
+     },
+     "16": {
+      "hit_output": 0.45982363712294,
+      "uploads_per_token_output": 16.0
+     },
+     "32": {
+      "hit_output": 0.5452247100774198,
+      "uploads_per_token_output": 31.55745446368338
+     },
+     "64": {
+      "hit_output": 0.5775779819460953,
+      "uploads_per_token_output": 46.72250955700472
+     },
+     "320": {
+      "hit_output": 0.5807534774647435,
+      "uploads_per_token_output": 49.63121205306948
+     }
+    }
+   },
+   "k7_n917": {
+    "lru_demand": {
+     "hit_output": 0.4405634617237945,
+     "hit_all": 0.4336255332431589,
+     "loads_per_token_output": 156.64223071733753
+    },
+    "belady_demand": {
+     "hit_output": 0.6948978444537248,
+     "hit_all": 0.6807110899713126,
+     "loads_per_token_output": 85.42860355295704
+    },
+    "adaptive_m3": {
+     "hit_output": 0.42066722348935076,
+     "hit_all": 0.36970509981122823,
+     "uploads_per_token_output": 2.6037778277490444,
+     "ne1_layers": 40.0
+    },
+    "nextuse_budget": {
+     "2": {
+      "hit_output": 0.3359327315365094,
+      "uploads_per_token_output": 2.0
+     },
+     "4": {
+      "hit_output": 0.4180217803334511,
+      "uploads_per_token_output": 4.0
+     },
+     "8": {
+      "hit_output": 0.49974461113431207,
+      "uploads_per_token_output": 8.0
+     },
+     "16": {
+      "hit_output": 0.5841859680683607,
+      "uploads_per_token_output": 15.988981335731955
+     },
+     "32": {
+      "hit_output": 0.6654767258826175,
+      "uploads_per_token_output": 30.72161007420733
+     },
+     "64": {
+      "hit_output": 0.6938072215618877,
+      "uploads_per_token_output": 42.61052394872948
+     },
+     "320": {
+      "hit_output": 0.6960824311735038,
+      "uploads_per_token_output": 44.28671014166854
+     }
+    }
+   },
+   "k7_n1069": {
+    "lru_demand": {
+     "hit_output": 0.47986764753124095,
+     "hit_all": 0.47070878606358785,
+     "loads_per_token_output": 145.63705869125252
+    },
+    "belady_demand": {
+     "hit_output": 0.7241976934691124,
+     "hit_all": 0.7094675743567638,
+     "loads_per_token_output": 77.22464582864853
+    },
+    "adaptive_m3": {
+     "hit_output": 0.454925471425359,
+     "hit_all": 0.4025859506220551,
+     "uploads_per_token_output": 2.8947605127051945,
+     "ne1_layers": 40.0
+    },
+    "nextuse_budget": {
+     "2": {
+      "hit_output": 0.368588775739664,
+      "uploads_per_token_output": 2.0
+     },
+     "4": {
+      "hit_output": 0.45482990137813617,
+      "uploads_per_token_output": 4.0
+     },
+     "8": {
+      "hit_output": 0.5375783031899515,
+      "uploads_per_token_output": 8.0
+     },
+     "16": {
+      "hit_output": 0.6205740627710495,
+      "uploads_per_token_output": 15.981110861254779
+     },
+     "32": {
+      "hit_output": 0.6971104115133798,
+      "uploads_per_token_output": 30.21475151787722
+     },
+     "64": {
+      "hit_output": 0.7229769668155096,
+      "uploads_per_token_output": 40.87677085675737
+     },
+     "320": {
+      "hit_output": 0.7252104147258184,
+      "uploads_per_token_output": 42.37800764560378
+     }
+    }
+   },
+   "k7_n2048": {
+    "lru_demand": {
+     "hit_output": 0.6720549969481834,
+     "hit_all": 0.6497376517977912,
+     "loads_per_token_output": 91.82460085450865
+    },
+    "belady_demand": {
+     "hit_output": 0.8371823701371711,
+     "hit_all": 0.8257093806204201,
+     "loads_per_token_output": 45.58893636159209
+    },
+    "adaptive_m3": {
+     "hit_output": 0.6202214976388577,
+     "hit_all": 0.5664707106440537,
+     "uploads_per_token_output": 3.983809309646953,
+     "ne1_layers": 40.0
+    },
+    "nextuse_budget": {
+     "2": {
+      "hit_output": 0.5437164701725079,
+      "uploads_per_token_output": 2.0
+     },
+     "4": {
+      "hit_output": 0.6308779594590254,
+      "uploads_per_token_output": 4.0
+     },
+     "8": {
+      "hit_output": 0.7151972437277138,
+      "uploads_per_token_output": 7.9862828873397795
+     },
+     "16": {
+      "hit_output": 0.7822151370105047,
+      "uploads_per_token_output": 15.533843040251854
+     },
+     "32": {
+      "hit_output": 0.8240659834880658,
+      "uploads_per_token_output": 25.0737575893861
+     },
+     "64": {
+      "hit_output": 0.8362065919239294,
+      "uploads_per_token_output": 29.791095120305823
+     },
+     "320": {
+      "hit_output": 0.837577500080311,
+      "uploads_per_token_output": 30.304025185518327
+     }
+    }
+   }
+  },
+  "checks_against_summary_json": {
+   "lru_1069_output_vs_summary": [
+    0.45952608500112435,
+    0.45952608500112435
+   ],
+   "belady_1069_output_vs_summary": [
+    0.7113812682707443,
+    0.7113812682707443
+   ],
+   "adaptive_margin1_1069_all_vs_summary": [
+    0.4031659686817189,
+    0.4031659686817189
+   ]
+  },
+  "distinct_blocks_over_K_generated_tokens": {
+   "1": 320.0,
+   "2": 553.9875311720698,
+   "4": 949.2608695652174,
+   "8": 1578.71261682243,
+   "16": 2459.0461165048546,
+   "32": 3602.035629453682
+  }
+ },
+ "predictions_central": {
+  "w4_head_1069": {
+   "resident_ms": 10.24,
+   "routed_mb": 534.8,
+   "a_copy_lru_demand": {
+    "hit": 0.4595,
+    "resident_ms": 10.24,
+    "pcie_copy_ms": 45.73,
+    "gpu_expert_ms": 3.34,
+    "launch_ms": 1.44,
+    "ms": 60.76,
+    "tok_s": 16.5
+   },
+   "b_cpu_lru_demand_state": {
+    "hit": 0.4595,
+    "resident_ms": 10.24,
+    "cpu_expert_ms": 33.28,
+    "gpu_expert_ms": 1.54,
+    "ne1_ms": 2.65,
+    "upload_stream_ms": 45.73,
+    "ms": 46.18,
+    "bound": "serial path",
+    "tok_s": 21.7
+   },
+   "a_copy_belady_demand": {
+    "hit": 0.7114,
+    "resident_ms": 10.24,
+    "pcie_copy_ms": 24.42,
+    "gpu_expert_ms": 3.34,
+    "launch_ms": 1.44,
+    "ms": 39.45,
+    "tok_s": 25.3
+   },
+   "b_cpu_belady_demand_state": {
+    "hit": 0.7114,
+    "resident_ms": 10.24,
+    "cpu_expert_ms": 17.77,
+    "gpu_expert_ms": 2.38,
+    "ne1_ms": 2.65,
+    "upload_stream_ms": 24.42,
+    "ms": 30.67,
+    "bound": "serial path",
+    "tok_s": 32.6
+   },
+   "b_cpu_adaptive": {
+    "hit": 0.4363,
+    "resident_ms": 10.24,
+    "cpu_expert_ms": 17.36,
+    "gpu_expert_ms": 1.46,
+    "ne1_ms": 2.65,
+    "upload_stream_ms": 0.8,
+    "ms": 30.26,
+    "bound": "serial path",
+    "tok_s": 33.1,
+    "uploads_per_token": 3.04
+   },
+   "b_cpu_all": {
+    "hit": 0.0,
+    "resident_ms": 10.24,
+    "cpu_expert_ms": 30.79,
+    "gpu_expert_ms": 0.0,
+    "ne1_ms": 0.0,
+    "upload_stream_ms": 0.0,
+    "ms": 41.03,
+    "bound": "serial path",
+    "tok_s": 24.4
+   },
+   "c_split_nextuse": {
+    "hit": 0.7126,
+    "resident_ms": 10.24,
+    "cpu_expert_ms": 8.85,
+    "gpu_expert_ms": 2.38,
+    "ne1_ms": 2.65,
+    "upload_stream_ms": 13.04,
+    "ms": 21.75,
+    "bound": "serial path",
+    "tok_s": 46.0,
+    "budget": 320,
+    "uploads_per_token": 49.3
+   },
+   "c_split_nextuse_contended": {
+    "hit": 0.6723,
+    "resident_ms": 10.24,
+    "cpu_expert_ms": 13.1,
+    "gpu_expert_ms": 2.25,
+    "ne1_ms": 2.65,
+    "upload_stream_ms": 8.27,
+    "ms": 26.0,
+    "bound": "serial path",
+    "tok_s": 38.5,
+    "budget": 32,
+    "uploads_per_token": 31.27
+   }
+  },
+  "w8_head_917": {
+   "resident_ms": 12.27,
+   "routed_mb": 534.8,
+   "a_copy_lru_demand": {
+    "hit": 0.421,
+    "resident_ms": 12.27,
+    "pcie_copy_ms": 48.99,
+    "gpu_expert_ms": 3.34,
+    "launch_ms": 1.44,
+    "ms": 66.05,
+    "tok_s": 15.1
+   },
+   "b_cpu_lru_demand_state": {
+    "hit": 0.421,
+    "resident_ms": 12.27,
+    "cpu_expert_ms": 35.65,
+    "gpu_expert_ms": 1.41,
+    "ne1_ms": 2.65,
+    "upload_stream_ms": 48.99,
+    "ms": 50.58,
+    "bound": "serial path",
+    "tok_s": 19.8
+   },
+   "a_copy_belady_demand": {
+    "hit": 0.6808,
+    "resident_ms": 12.27,
+    "pcie_copy_ms": 27.01,
+    "gpu_expert_ms": 3.34,
+    "launch_ms": 1.44,
+    "ms": 44.07,
+    "tok_s": 22.7
+   },
+   "b_cpu_belady_demand_state": {
+    "hit": 0.6808,
+    "resident_ms": 12.27,
+    "cpu_expert_ms": 19.65,
+    "gpu_expert_ms": 2.28,
+    "ne1_ms": 2.65,
+    "upload_stream_ms": 27.01,
+    "ms": 34.58,
+    "bound": "serial path",
+    "tok_s": 28.9
+   },
+   "b_cpu_adaptive": {
+    "hit": 0.4025,
+    "resident_ms": 12.27,
+    "cpu_expert_ms": 18.4,
+    "gpu_expert_ms": 1.35,
+    "ne1_ms": 2.65,
+    "upload_stream_ms": 0.72,
+    "ms": 33.32,
+    "bound": "serial path",
+    "tok_s": 30.0,
+    "uploads_per_token": 2.73
+   },
+   "b_cpu_all": {
+    "hit": 0.0,
+    "resident_ms": 12.27,
+    "cpu_expert_ms": 30.79,
+    "gpu_expert_ms": 0.0,
+    "ne1_ms": 0.0,
+    "upload_stream_ms": 0.0,
+    "ms": 43.06,
+    "bound": "serial path",
+    "tok_s": 23.2
+   },
+   "c_split_nextuse": {
+    "hit": 0.6823,
+    "resident_ms": 12.27,
+    "cpu_expert_ms": 9.78,
+    "gpu_expert_ms": 2.28,
+    "ne1_ms": 2.65,
+    "upload_stream_ms": 13.6,
+    "ms": 24.71,
+    "bound": "serial path",
+    "tok_s": 40.5,
+    "budget": 320,
+    "uploads_per_token": 51.45
+   },
+   "c_split_nextuse_contended": {
+    "hit": 0.6388,
+    "resident_ms": 12.27,
+    "cpu_expert_ms": 14.16,
+    "gpu_expert_ms": 2.14,
+    "ne1_ms": 2.65,
+    "upload_stream_ms": 8.34,
+    "ms": 29.08,
+    "bound": "serial path",
+    "tok_s": 34.4,
+    "budget": 32,
+    "uploads_per_token": 31.56
+   }
+  }
+ },
+ "sensitivity_tok_s_w4_head": {
+  "n512_k8_hit-0.05": {
+   "a_copy_lru_demand": 12.4,
+   "a_copy_belady_demand": 17.7,
+   "b_cpu_adaptive": 27.6,
+   "c_split_nextuse": 35.9,
+   "c_split_nextuse_contended": 30.8
+  },
+  "n512_k8_hit+0.00": {
+   "a_copy_lru_demand": 13.1,
+   "a_copy_belady_demand": 19.2,
+   "b_cpu_adaptive": 28.8,
+   "c_split_nextuse": 38.0,
+   "c_split_nextuse_contended": 32.4
+  },
+  "n512_k8_hit+0.05": {
+   "a_copy_lru_demand": 13.8,
+   "a_copy_belady_demand": 20.9,
+   "b_cpu_adaptive": 30.1,
+   "c_split_nextuse": 40.4,
+   "c_split_nextuse_contended": 34.1
+  },
+  "n512_k7_hit-0.05": {
+   "a_copy_lru_demand": 14.5,
+   "a_copy_belady_demand": 20.2,
+   "b_cpu_adaptive": 30.4,
+   "c_split_nextuse": 39.2,
+   "c_split_nextuse_contended": 33.9
+  },
+  "n512_k7_hit+0.00": {
+   "a_copy_lru_demand": 15.4,
+   "a_copy_belady_demand": 21.8,
+   "b_cpu_adaptive": 31.7,
+   "c_split_nextuse": 41.3,
+   "c_split_nextuse_contended": 35.5
+  },
+  "n512_k7_hit+0.05": {
+   "a_copy_lru_demand": 16.3,
+   "a_copy_belady_demand": 23.7,
+   "b_cpu_adaptive": 33.1,
+   "c_split_nextuse": 43.8,
+   "c_split_nextuse_contended": 37.3
+  },
+  "n1069_k8_hit-0.05": {
+   "a_copy_lru_demand": 15.4,
+   "a_copy_belady_demand": 22.9,
+   "b_cpu_adaptive": 31.5,
+   "c_split_nextuse": 42.9,
+   "c_split_nextuse_contended": 36.3
+  },
+  "n1069_k8_hit+0.00": {
+   "a_copy_lru_demand": 16.5,
+   "a_copy_belady_demand": 25.3,
+   "b_cpu_adaptive": 33.1,
+   "c_split_nextuse": 46.0,
+   "c_split_nextuse_contended": 38.5
+  },
+  "n1069_k8_hit+0.05": {
+   "a_copy_lru_demand": 17.7,
+   "a_copy_belady_demand": 28.4,
+   "b_cpu_adaptive": 34.8,
+   "c_split_nextuse": 49.5,
+   "c_split_nextuse_contended": 40.9
+  },
+  "n1069_k7_hit-0.05": {
+   "a_copy_lru_demand": 17.6,
+   "a_copy_belady_demand": 25.8,
+   "b_cpu_adaptive": 34.6,
+   "c_split_nextuse": 46.2,
+   "c_split_nextuse_contended": 39.5
+  },
+  "n1069_k7_hit+0.00": {
+   "a_copy_lru_demand": 18.8,
+   "a_copy_belady_demand": 28.5,
+   "b_cpu_adaptive": 36.3,
+   "c_split_nextuse": 49.3,
+   "c_split_nextuse_contended": 41.7
+  },
+  "n1069_k7_hit+0.05": {
+   "a_copy_lru_demand": 20.2,
+   "a_copy_belady_demand": 31.9,
+   "b_cpu_adaptive": 38.1,
+   "c_split_nextuse": 52.8,
+   "c_split_nextuse_contended": 44.2
+  },
+  "n2048_k8_hit-0.05": {
+   "a_copy_lru_demand": 20.6,
+   "a_copy_belady_demand": 29.8,
+   "b_cpu_adaptive": 37.5,
+   "c_split_nextuse": 50.9,
+   "c_split_nextuse_contended": 43.6
+  },
+  "n2048_k8_hit+0.00": {
+   "a_copy_lru_demand": 22.6,
+   "a_copy_belady_demand": 34.0,
+   "b_cpu_adaptive": 39.8,
+   "c_split_nextuse": 55.2,
+   "c_split_nextuse_contended": 46.7
+  },
+  "n2048_k8_hit+0.05": {
+   "a_copy_lru_demand": 25.0,
+   "a_copy_belady_demand": 39.8,
+   "b_cpu_adaptive": 42.4,
+   "c_split_nextuse": 60.4,
+   "c_split_nextuse_contended": 50.4
+  },
+  "n2048_k7_hit-0.05": {
+   "a_copy_lru_demand": 23.5,
+   "a_copy_belady_demand": 32.9,
+   "b_cpu_adaptive": 40.9,
+   "c_split_nextuse": 53.7,
+   "c_split_nextuse_contended": 46.7
+  },
+  "n2048_k7_hit+0.00": {
+   "a_copy_lru_demand": 25.7,
+   "a_copy_belady_demand": 37.5,
+   "b_cpu_adaptive": 43.2,
+   "c_split_nextuse": 57.9,
+   "c_split_nextuse_contended": 49.9
+  },
+  "n2048_k7_hit+0.05": {
+   "a_copy_lru_demand": 28.4,
+   "a_copy_belady_demand": 43.5,
+   "b_cpu_adaptive": 45.9,
+   "c_split_nextuse": 62.8,
+   "c_split_nextuse_contended": 53.5
+  }
+ },
+ "sensitivity_other_b_cpu_adaptive_tok_s": {
+  "r_cpu_14.09 (DeepSeek-V2-Lite's rate, FIXES G362)": 29.2,
+  "r_cpu_15.2 (17.37 scaled by llama.cpp's 30B -> KAT expert-rate change, estimate)": 30.6,
+  "r_cpu_20.0 (host bandwidth 18.7-21.2, FIXES G326)": 35.7,
+  "ctx_24576": 29.8,
+  "ctx_1024": 33.6,
+  "resident_rate_x0.7": 28.9,
+  "resident_rate_x1.3": 35.8
+ },
+ "levers": {
+  "base": {
+   "what": "option (b), adaptive policy, 1,069 blocks, W4 head, 8 experts",
+   "ms": 30.26,
+   "tok_s": 33.1
+  },
+  "next_use_eviction": {
+   "tok_s_bound": [
+    38.5,
+    46.0
+   ],
+   "gain_bound": [
+    1.164,
+    1.391
+   ],
+   "by_lookahead_tokens_budget16": {
+    "4": {
+     "hit_output": 0.5012677085675736,
+     "uploads_per_token_output": 15.583539464807735,
+     "tok_s": 33.6
+    },
+    "16": {
+     "hit_output": 0.5401197436474028,
+     "uploads_per_token_output": 15.986957499437823,
+     "tok_s": 35.0
+    },
+    "64": {
+     "hit_output": 0.5874325387901956,
+     "uploads_per_token_output": 15.99797616370587,
+     "tok_s": 36.9
+    },
+    "256": {
+     "hit_output": 0.5873011299752642,
+     "uploads_per_token_output": 15.99797616370587,
+     "tok_s": 36.8
+    },
+    "1024": {
+     "hit_output": 0.5873011299752642,
+     "uploads_per_token_output": 15.99797616370587,
+     "tok_s": 36.8
+    }
+   },
+   "label": "calc; assumes KAT's own routing of future tokens is known that far ahead. A draft model gives draft tokens, not KAT's routing of them (that needs KAT's hidden states layer by layer): the source of the lookahead is an open assumption, see assumptions"
+  },
+  "seven_experts": {
+   "tok_s": 36.3,
+   "gain": 1.097,
+   "hit": 0.4549,
+   "label": "calc: the 8th (lightest) pick dropped, hit rate re-replayed on the 7 kept; tier precision"
+  },
+  "w4_head_vs_w8_head": {
+   "tok_s": [
+    30.0,
+    33.1
+   ],
+   "gain": 1.101,
+   "label": "calc: 242.8 MiB fewer resident bytes per token and 152 more blocks"
+  },
+  "speculative_copy_runs": {
+   "by_rows": {
+    "2": {
+     "distinct_blocks": 554.0,
+     "expert_read_saving": 1.16,
+     "pass_ms": 44.4,
+     "accept_1": {
+      "gain_on_copy_runs": 1.36,
+      "decode_gain_at_46pct_copied": 1.14
+     },
+     "accept_0.5": {
+      "gain_on_copy_runs": 0.68,
+      "decode_gain_at_46pct_copied": 0.82
+     }
+    },
+    "4": {
+     "distinct_blocks": 949.3,
+     "expert_read_saving": 1.35,
+     "pass_ms": 69.2,
+     "accept_1": {
+      "gain_on_copy_runs": 1.75,
+      "decode_gain_at_46pct_copied": 1.25
+     },
+     "accept_0.5": {
+      "gain_on_copy_runs": 0.87,
+      "decode_gain_at_46pct_copied": 0.94
+     }
+    },
+    "8": {
+     "distinct_blocks": 1578.7,
+     "expert_read_saving": 1.62,
+     "pass_ms": 111.0,
+     "accept_1": {
+      "gain_on_copy_runs": 2.18,
+      "decode_gain_at_46pct_copied": 1.33
+     },
+     "accept_0.5": {
+      "gain_on_copy_runs": 1.09,
+      "decode_gain_at_46pct_copied": 1.04
+     }
+    },
+    "16": {
+     "distinct_blocks": 2459.0,
+     "expert_read_saving": 2.08,
+     "pass_ms": 176.0,
+     "accept_1": {
+      "gain_on_copy_runs": 2.75,
+      "decode_gain_at_46pct_copied": 1.42
+     },
+     "accept_0.5": {
+      "gain_on_copy_runs": 1.38,
+      "decode_gain_at_46pct_copied": 1.14
+     }
+    },
+    "32": {
+     "distinct_blocks": 3602.0,
+     "expert_read_saving": 2.84,
+     "pass_ms": 276.2,
+     "accept_1": {
+      "gain_on_copy_runs": 3.51,
+      "decode_gain_at_46pct_copied": 1.49
+     },
+     "accept_0.5": {
+      "gain_on_copy_runs": 1.75,
+      "decode_gain_at_46pct_copied": 1.25
+     }
+    }
+   },
+   "c_row_ms": 0.00998,
+   "rho_ms": 0.988,
+   "label": "calc. Assumes: a 2..47-row class that keeps cache hits (FIXES G356 c, not built), the missed share of distinct blocks equal to the missed share of picks (optimistic: the hot blocks are the resident ones), drafts free (prompt lookup), accept = share of the K rows accepted. llama.cpp's measured batch curve saved 2.0 at 120 rows where the union model gave 3.9 (FIXES G460), and the 30B's lookup run was x0.75 (FIXES G374)"
+  }
+ },
+ "verdict_vs_llama_18.92": {
+  "b_cpu_all": {
+   "bare_tok_s": 24.4,
+   "served_tok_s_estimate": [
+    21.7,
+    22.9
+   ],
+   "over_llama_served": [
+    1.15,
+    1.21
+   ]
+  },
+  "a_copy_lru_demand": {
+   "bare_tok_s": 16.5,
+   "served_tok_s_estimate": [
+    14.7,
+    15.5
+   ],
+   "over_llama_served": [
+    0.78,
+    0.82
+   ]
+  },
+  "a_copy_belady_demand": {
+   "bare_tok_s": 25.3,
+   "served_tok_s_estimate": [
+    22.5,
+    23.8
+   ],
+   "over_llama_served": [
+    1.19,
+    1.26
+   ]
+  },
+  "b_cpu_adaptive": {
+   "bare_tok_s": 33.1,
+   "served_tok_s_estimate": [
+    29.5,
+    31.1
+   ],
+   "over_llama_served": [
+    1.56,
+    1.64
+   ]
+  },
+  "c_split_nextuse_contended": {
+   "bare_tok_s": 38.5,
+   "served_tok_s_estimate": [
+    34.3,
+    36.2
+   ],
+   "over_llama_served": [
+    1.81,
+    1.91
+   ]
+  },
+  "c_split_nextuse": {
+   "bare_tok_s": 46.0,
+   "served_tok_s_estimate": [
+    40.9,
+    43.2
+   ],
+   "over_llama_served": [
+    2.16,
+    2.29
+   ]
+  },
+  "w8_head_917_b_cpu_adaptive": {
+   "bare_tok_s": 30.0,
+   "served_tok_s_estimate": [
+    26.7,
+    28.2
+   ],
+   "over_llama_served": [
+    1.41,
+    1.49
+   ]
+  },
+  "token_split_central": {
+   "resident_ms": 10.24,
+   "cpu_expert_ms": 17.36,
+   "ne1_ms": 2.65,
+   "share": {
+    "resident_ms": 0.338,
+    "cpu_expert_ms": 0.574,
+    "ne1_ms": 0.088
+   }
+  }
+ },
+ "llama": {
+  "kat_tok_s": [
+   18.92,
+   "measured, queue n34a (FIXES G443)"
+  ],
+  "30b_tok_s": [
+   13.37,
+   "measured (FIXES G443)"
+  ]
+ }
+}
