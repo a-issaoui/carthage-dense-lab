@@ -291,6 +291,12 @@ def test_variants_change_only_their_flags(tmp_path):
     assert e2e1.parse_variant("terse,terse,short") == ("short", "terse")
     hint = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("run,short,terse,hint"))  # G390
     assert hint[-1] == " ".join([e2e1.HINT, e2e1.TERSE]) and [x for x in hint if x not in both_base(tmp_path)] == [hint[-1]]
+    # G461: 'nohdr' is an environment switch only (no flag, no text); 'nodesc' is one sentence
+    nohdr = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("run,short,terse,nohdr"))
+    assert nohdr == e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("run,short,terse"))
+    assert e2e1.variant_env(("nohdr", "run")) == {"CLAUDE_CODE_ATTRIBUTION_HEADER": "0"} and e2e1.variant_env(("run",)) == {}
+    nodesc = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("nodesc,terse"))
+    assert nodesc[-1] == " ".join([e2e1.NODESC, e2e1.TERSE])
     with pytest.raises(SystemExit, match="short"):  # a repository the host bind would still show under its long path
         e2e1.sandbox_cmd(Path("/opt/x/repo"), tmp_path, tmp_path / "s.log", "claude", 1, tmp_path, True)
     with pytest.raises(SystemExit, match="short"):  # Codex r2 #1: the home bind would show it too
@@ -538,3 +544,20 @@ def test_g422_rows_are_compared_at_equal_expert_cache_blocks():
     why = e2e1.comparable(base, other)
     assert len(why) == 1 and "expert_cache_blocks 1015 != 973" in why[0] and "158.0" in why[0]
     assert e2e1.comparable(base, dict(base, server_sha256="t")) == ["server_sha256 differs"]
+
+
+def test_g443_the_llama_build_and_its_arguments_are_settable(tmp_path, monkeypatch):
+    """N5 G443: the Qwen3.6 / KAT rows run another llama.cpp build with --n-cpu-moe and template arguments."""
+    class Launched(Exception):
+        pass
+
+    def popen(cmd, **kw):
+        raise Launched(cmd)
+
+    monkeypatch.setattr(e2e1.subprocess, "Popen", popen)
+    monkeypatch.setattr(e2e1, "LLAMA_SERVER", tmp_path / "llama-server")
+    monkeypatch.setattr(e2e1, "LLAMA_ARGS", ["--n-cpu-moe", "30", "--reasoning-budget", "0"])
+    with pytest.raises(Launched) as x:
+        e2e1.start_server("llama30b", tmp_path, 1, "")
+    cmd = x.value.args[0]
+    assert str(tmp_path / "llama-server") in cmd and cmd[-4:] == ["--n-cpu-moe", "30", "--reasoning-budget", "0"]

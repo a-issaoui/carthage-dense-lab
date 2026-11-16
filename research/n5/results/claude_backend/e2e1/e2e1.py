@@ -65,7 +65,10 @@ MAX_LEN_30B = int(os.environ.get("E2E1_MAX_LEN_30B", "24576"))
 ROPE_30B = CBIN_30B.with_suffix(".rope32768.bin")
 MAX_LEN_LLAMA30B = int(os.environ.get("E2E1_MAX_LEN_LLAMA30B", "8192"))  # the reference rows' window (queue n32j on)
 # the reference runtime on the same model (G368 (1): model versus engine): llama.cpp's server, its own /v1/messages
-LLAMA_SERVER = Path("/usr/local/bin/llama-server")
+# E2E1_LLAMA_SERVER: another build (N5 G443: 5a4afd8 for the qwen3_5_moe family, in its own prefix; the default stays
+# the reference rows' 98e57ca); E2E1_LLAMA_ARGS: extra server arguments, split on spaces (e.g. --n-cpu-moe N)
+LLAMA_SERVER = Path(os.environ.get("E2E1_LLAMA_SERVER", "/usr/local/bin/llama-server"))
+LLAMA_ARGS = os.environ.get("E2E1_LLAMA_ARGS", "").split()
 GGUF_30B = Path(os.environ.get("E2E1_GGUF", "/models/carthage-archive/gguf/qwen3-coder-30b/"
                                            "Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf"))
 LLAMA_NGL = os.environ.get("E2E1_LLAMA_NGL", "0")  # layers on the GPU: the reference's answers, not its speed
@@ -680,7 +683,7 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
     elif engine == "llama30b":  # greedy (temperature 0 unless a request sets one); no carthage_* metrics: those fields stay empty
         cmd = ["setpriv", "--pdeathsig", "TERM", str(LLAMA_SERVER), "-m", str(GGUF_30B), "--host", "127.0.0.1", "--port",
                str(port), "--api-key-file", str(keyfile), "-a", ALIAS, "-c", str(MAX_LEN_LLAMA30B), "-np", "1", "--metrics",
-               "--temp", "0", "--seed", "0", "-ngl", LLAMA_NGL, "--jinja"]
+               "--temp", "0", "--seed", "0", "-ngl", LLAMA_NGL, "--jinja", *LLAMA_ARGS]
     else:
         cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), *common, "--cbin", str(CBIN), "--bpts", "--max-len",
                str(MAX_LEN_7B), "--lo-cache-mb", "0", "--reuse", "64", "--warm"]
@@ -794,8 +797,19 @@ VERIFY = ("After the last edit, run exactly one python3 command that asserts eac
           "task and the docstrings; after a rename, grep for the old name. If it passes, answer. Do not write test files.")
 # G390 (the failing-task review of queues n32t / n32u): two turns lost to the tools, stated as facts, no instruction.
 HINT = "A python3 -c command must be a single line with no # comments. pytest is not installed."
+# G461 (the transcript study of queue n34a's kat_off): 'nohdr' removes the client's per-conversation first system
+# block (a billing header whose suffix differs per prompt, so no prefix is shared across tasks); 'nodesc' drops the
+# Bash description nobody reads (7.0% of kat_off's output characters).
+NODESC = "Never fill the description field of a Bash call."
+VARIANT_ENV = {"nohdr": {"CLAUDE_CODE_ATTRIBUTION_HEADER": "0"}}
 VARIANTS = {"run": ["Bash(python3:*)", "Bash(python:*)"], "terse": TERSE, "short": None,
-            "open": OPEN, "edits": EDITS, "check": CHECK, "free": None, "verify": VERIFY, "hint": HINT}
+            "open": OPEN, "edits": EDITS, "check": CHECK, "free": None, "verify": VERIFY, "hint": HINT,
+            "nohdr": None, "nodesc": NODESC}
+
+
+def variant_env(variant: tuple[str, ...]) -> dict[str, str]:
+    """The environment a variant adds to the client's."""
+    return {k: v for n in variant for k, v in VARIANT_ENV.get(n, {}).items()}
 
 
 CLIENT_FLAGS = ["--bare", "--tools", "Bash,Read,Edit"]  # the measured client (shared with tools/claude_code.py)
@@ -936,7 +950,7 @@ def main() -> None:
     shutil.copy(Path(__file__).with_name("net_relay.py"), work / "net_relay.py")  # the repo is under /home: hidden in the sandbox
     sock = Path(tempfile.mkdtemp(prefix="e2e1-"))
     unix = beside("net_relay").serve_unix(str(sock / "proxy.sock"), proxy.port)
-    env = claude_env(home, proxy.port, max_len(a.engine))
+    env = {**claude_env(home, proxy.port, max_len(a.engine)), **variant_env(variant)}
     version = subprocess.run([claude, "--version"], capture_output=True, text=True, env=env).stdout.strip()
     tasks, t_run = [], time.monotonic()
     vram = VramSampler() if a.engine != "fake" else None

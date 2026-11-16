@@ -1,0 +1,21 @@
+0.00.040.295 W Setting 'enable_thinking' via --chat-template-kwargs is deprecated. Use --reasoning on / --reasoning off instead.
+0.00.040.554 I srv  llama_server: initializing ...
+0.00.040.564 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.040.996 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.043.024 I srv    load_model: loading model '/models/carthage-archive/gguf/kat-coder-v2.5-dev/Kwaipilot_KAT-Coder-V2.5-Dev-Q4_K_M.gguf'
+0.00.604.358 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort
+0.00.857.817 W llama_model_loader: tensor overrides to CPU are used with mmap enabled - consider using --load-mode none for better performance
+0.02.046.397 I cmn          init: llama threadpool init, n_threads = 6
+0.02.287.647 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 24576, kv_unified = 'false'
+0.02.290.211 W srv          init: chat template supports preserving reasoning, it is enabled by default (may use more tokens, disable via --no-reasoning-preserve)
+0.02.290.264 I srv  server_run_i: model loaded
+0.02.290.271 I srv  server_on_li: listening on http://127.0.0.1:18592
+0.02.524.146 I slot get_availabl: id  0 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1
+0.02.524.182 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+0.06.087.600 I slot print_timing: id  0 | task 0 | prompt eval time =     199.43 ms /     5 tokens (   39.89 ms per token,    25.07 tokens per second)
+0.06.087.605 I slot print_timing: id  0 | task 0 |        eval time =    3363.95 ms /    64 tokens (   53.40 ms per token,    18.73 tokens per second)
+0.06.087.606 I slot print_timing: id  0 | task 0 |       total time =    3563.39 ms /    69 tokens
+0.06.087.609 I slot print_timing: id  0 | task 0 |    graphs reused =         63
+0.06.087.610 I slot print_timing: id  0 | task 0 |   graph reallocs =          1    /     0        (same size) / (changed size)
+0.06.087.630 I slot      release: id  0 | task 0 | stop processing: n_tokens = 68, truncated = 0
+0.06.240.683 I srv    operator(): operator(): cleaning up before exit...
