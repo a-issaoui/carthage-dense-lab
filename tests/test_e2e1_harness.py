@@ -538,3 +538,20 @@ def test_g422_rows_are_compared_at_equal_expert_cache_blocks():
     why = e2e1.comparable(base, other)
     assert len(why) == 1 and "expert_cache_blocks 1015 != 973" in why[0] and "158.0" in why[0]
     assert e2e1.comparable(base, dict(base, server_sha256="t")) == ["server_sha256 differs"]
+
+
+def test_g443_the_llama_build_and_its_arguments_are_settable(tmp_path, monkeypatch):
+    """N5 G443: the Qwen3.6 / KAT rows run another llama.cpp build with --n-cpu-moe and template arguments."""
+    class Launched(Exception):
+        pass
+
+    def popen(cmd, **kw):
+        raise Launched(cmd)
+
+    monkeypatch.setattr(e2e1.subprocess, "Popen", popen)
+    monkeypatch.setattr(e2e1, "LLAMA_SERVER", tmp_path / "llama-server")
+    monkeypatch.setattr(e2e1, "LLAMA_ARGS", ["--n-cpu-moe", "30", "--reasoning-budget", "0"])
+    with pytest.raises(Launched) as x:
+        e2e1.start_server("llama30b", tmp_path, 1, "")
+    cmd = x.value.args[0]
+    assert str(tmp_path / "llama-server") in cmd and cmd[-4:] == ["--n-cpu-moe", "30", "--reasoning-budget", "0"]
