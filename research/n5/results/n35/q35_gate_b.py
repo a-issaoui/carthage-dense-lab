@@ -167,7 +167,7 @@ def ref_logits(tp, lp, qb, cfg, seq, dtype, model_dir):
                 gu[e, :I], gu[e, I:] = W.read(f"{p}mlp.experts.{e}.gate_proj.weight"), W.read(f"{p}mlp.experts.{e}.up_proj.weight")
                 dn[e] = W.read(f"{p}mlp.experts.{e}.down_proj.weight")
             seen = []
-            h = layer.mlp.gate.register_forward_hook(lambda _m, _i, out: seen.append(out[2].clone()))
+            h = layer.mlp.gate.register_forward_hook(lambda _m, _i, out, seen=seen: seen.append(out[2].clone()))
             x = layer(x, position_embeddings=pe, attention_mask=amask, past_key_values=None)
             x = (x[0] if isinstance(x, tuple) else x).clone()
             h.remove()

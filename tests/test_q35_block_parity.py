@@ -1,29 +1,34 @@
 """N35 stage 1b: tests/q35_blocks_ref.py against transformers' own qwen3_5_moe modules on real weights (KAT plan stage
-1, gate a). CPU only, and no engine import, so any Python with torch, safetensors and transformers >= 5.2 (the first
+1, gate a). CPU only, and no engine import, so any Python with torch and transformers >= 5.2 (the first
 release with the family) can run it:
   CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=4 <python> -m pytest -q tests/test_q35_block_parity.py
 Skipped when transformers has no qwen3_5_moe (the repository's pin, 4.56.2, has none) or the checkpoint
 (KAT-Coder-V2.5-Dev in the model archive, ARCHIVE below) is absent.
 
-The checkpoint is read as data only (json + safetensors, tensors by key). For each tested layer and dtype only that
+The checkpoint is read as data only (json + the safetensors files' own layout, tensors by key). For each tested layer
+and dtype only that
 layer's tensors are loaded, and of its 256 experts only the ones the router selects.
 
 Four runs per layer: mine fp32, reference fp32, mine fp64, reference fp64. The reference casts to float32 inside the
 delta rule, the norms and the softmaxes whatever the module dtype; ref_true_fp64 redirects those casts to float64, so
-the fp64 reference is fp64 end to end and |ref32 - ref64| is the reference's own rounding error: the tolerance.
-Peak RSS about 6.9 GiB [measured 2026-11-16, transformers 5.23.0].
+the fp64 reference is fp64 end to end. The tolerance is q35_blocks_ref's parity rule (derived there): fp64 to
+FP64_REL of the block's largest output, fp32 within C x 2^-24 x S of the fp64 reference, S = max(layer input, the
+block's fp64 reference output). Each case builds the reference layer before the experts are used, so they exist once,
+and hands its pages back before the next dtype loads (N5 G485); its peak RSS is in NUMBERS["peak_rss_gib"]:
+4.13 GiB at the fp64 DeltaNet case [measured 2026-11-16, transformers 5.23.0, 6 threads; 6.9 GiB before the reorder].
 """
 import contextlib
+import ctypes
 import gc
 import importlib.util
 import json
 import os
+import struct
 from pathlib import Path
 
 import numpy as np
 import pytest
 import torch
-from safetensors import safe_open
 
 import q35_blocks_ref as qb
 
@@ -31,9 +36,31 @@ ARCHIVE = Path("/models/carthage-archive/models")
 MODEL_DIR = str(ARCHIVE / "KAT-Coder-V2.5-Dev")
 N, SPLIT, SEED = 48, 20, 0  # tokens; prefill SPLIT of them, then single steps
 LIN, ATT = 0, 3             # a DeltaNet layer and an attention layer
-TOL_MULT = 4.0      # mine-fp32 may sit this many reference rounding errors from the fp64 reference
-FP64_REL = 1e-10    # mine-fp64 against reference-fp64, relative to the block's largest output
+FP64_REL = qb.FP64_REL  # mine-fp64 against reference-fp64, relative to the block's largest output (the shared rule)
 DT = {"fp32": torch.float32, "fp64": torch.float64}
+LIBC = ctypes.CDLL("libc.so.6")
+
+
+def rss_gib(field="VmHWM"):
+    with open("/proc/self/status") as f:
+        for line in f:
+            if line.startswith(field + ":"):
+                return int(line.split()[1]) / 2**20
+    return float("nan")
+
+
+def reset_peak():
+    """VmHWM restarts from the current RSS (best effort: an unwritable clear_refs leaves the process-wide peak)."""
+    try:
+        Path("/proc/self/clear_refs").write_text("5")
+    except OSError:
+        pass
+
+
+def release():
+    """Collect, then hand the freed heap pages back to the kernel (glibc keeps them otherwise)."""
+    gc.collect()
+    LIBC.malloc_trim(0)
 
 
 def _has_family():
@@ -56,8 +83,13 @@ def _no_grad():
         yield
 
 
+ST = {"BF16": torch.bfloat16, "F16": torch.float16, "F32": torch.float32, "F64": torch.float64}
+
+
 class Weights(dict):
-    """Tensors by checkpoint name, loaded on first use from the shard the index names, converted to one dtype."""
+    """Tensors by checkpoint name, read on first use from the shard the index names and converted to one dtype.
+    Each tensor is read from the file (safetensors layout: 8-byte header length, json header, data): no mmap of the
+    5 GiB shards, so the address space stays near the RSS."""
 
     def __init__(self, model_dir, dtype):
         super().__init__()
@@ -68,16 +100,35 @@ class Weights(dict):
     def handle(self, name):
         shard = self.where[name]
         if shard not in self.handles:
-            self.handles[shard] = safe_open(os.path.join(self.dir, shard), "pt", device="cpu")
+            f = open(Path(self.dir) / shard, "rb")  # kept open until close()
+            n = struct.unpack("<Q", f.read(8))[0]
+            self.handles[shard] = (f, json.loads(f.read(n)), 8 + n)
         return self.handles[shard]
 
+    def read(self, name, row=None):
+        f, head, base = self.handle(name)
+        e = head[name]
+        a, b = e["data_offsets"]
+        shape = list(e["shape"])
+        if row is not None:
+            step = (b - a) // shape[0]
+            a, b, shape = a + row * step, a + (row + 1) * step, [1] + shape[1:]
+        f.seek(base + a)
+        buf = bytearray(f.read(b - a))
+        return torch.frombuffer(buf, dtype=ST[e["dtype"]]).view(shape).to(self.dtype)
+
     def __missing__(self, name):
-        self[name] = t = self.handle(name).get_tensor(name).to(self.dtype)
+        self[name] = t = self.read(name)
         return t
 
     def rows(self, name, ids):
-        s = self.handle(name).get_slice(name)
-        return torch.cat([s[j:j + 1] for j in ids]).to(self.dtype)
+        return torch.cat([self.read(name, j) for j in ids])
+
+    def close(self):
+        for f, _, _ in self.handles.values():
+            f.close()
+        self.handles.clear()
+        self.clear()
 
 
 def text_config():
@@ -156,21 +207,30 @@ def causal_mask(n, total, dtype):
 
 
 def run_case(cfg, i, name, x32):
-    """Everything for one (layer, dtype): returns small tensors only."""
+    """Everything for one (layer, dtype): returns small tensors only. Order (N5 G485): route first (no expert is read),
+    then the reference layer, which reads each routed expert once into its stacked storage and re-points W at it, then
+    mine and the reference on that one copy."""
+    reset_peak()
     dtype, f64 = DT[name], name == "fp64"
     kind, p, eps = cfg["layer_types"][i], qb.LAYER.format(i), cfg["rms_norm_eps"]
     W, x, out = Weights(MODEL_DIR, dtype), x32.to(dtype), {}
     n = x.shape[0]
-    # mine: the whole layer in one pass, and its pieces
+    mixer = qb.deltanet_forward if kind == "linear_attention" else qb.gated_attention
+    # mine: the mixer and the router, on all n tokens and on the prefill alone (its rows round differently)
     u = qb.rms_norm(x, W[p + "input_layernorm.weight"], eps)
-    if kind == "linear_attention":
-        mix, st = qb.deltanet_forward(W, cfg, i, u)
-    else:
-        mix, st = qb.gated_attention(W, cfg, i, u, 0)
+    mix, st = mixer(W, cfg, i, u)
     h = x + mix
     u2 = qb.rms_norm(h, W[p + "post_attention_layernorm.weight"], eps)
     idx, wts, probs = qb.moe_route(W, cfg, i, u2)
-    out.update({"mine_norm1": u, "mine_mixer": mix, "mine_norm2": u2, "mine_moe": qb.moe_block(W, cfg, i, u2),
+    hit = set(idx.flatten().tolist()) | set(qb.moe_route(W, cfg, i, qb.rms_norm(
+        x[:SPLIT] + mixer(W, cfg, i, u[:SPLIT])[0], W[p + "post_attention_layernorm.weight"], eps))[0].flatten().tolist())
+    out["experts_hit"] = len(hit)
+    with ref_true_fp64(f64):
+        rc = ref_config(cfg)
+        layer, rot = build_ref_layer(rc, W, i, hit), _mq().Qwen3_5MoeTextRotaryEmbedding(rc)
+    release()
+    # mine: the MoE block, then the whole layer in one pass
+    out.update({"layer_in": x, "mine_norm1": u, "mine_mixer": mix, "mine_norm2": u2, "mine_moe": qb.moe_block(W, cfg, i, u2),
                 "mine_route_idx": idx, "mine_route_w": wts})
     out["mine_layer"], st_full = qb.layer_forward(W, cfg, i, x)
     srt = probs.sort(dim=-1, descending=True).values
@@ -184,10 +244,6 @@ def run_case(cfg, i, name, x32):
         y, st2 = qb.layer_forward(W, cfg, i, x[t:t + 1], st2, pos=t)
         ys.append(y)
     out["mine_layer_split"] = torch.cat(ys)
-    hit = set(idx.flatten().tolist()) | set(qb.moe_route(W, cfg, i, qb.rms_norm(
-        x[:SPLIT] + (qb.deltanet_forward(W, cfg, i, u[:SPLIT])[0] if kind == "linear_attention" else qb.gated_attention(W, cfg, i, u[:SPLIT], 0)[0]),
-        W[p + "post_attention_layernorm.weight"], eps))[0].flatten().tolist())
-    out["experts_hit"] = len(hit)
     if kind == "linear_attention":
         out["mine_S"], out["mine_conv"] = st_full
         out["split_state_equal"] = bool(torch.equal(st2[0], st_full[0]) and torch.equal(st2[1], st_full[1]))
@@ -196,10 +252,7 @@ def run_case(cfg, i, name, x32):
         out["mine_K_split"], out["mine_V_split"] = st2
     # the reference
     from transformers.cache_utils import DynamicCache
-    mq = _mq()
     with ref_true_fp64(f64):
-        rc = ref_config(cfg)
-        layer, rot = build_ref_layer(rc, W, i, hit), mq.Qwen3_5MoeTextRotaryEmbedding(rc)
         out["ref_norm1"] = layer.input_layernorm(x[None])[0]
         pe = ref_positions(rot, 0, n, x[None])
         if kind == "linear_attention":
@@ -228,10 +281,10 @@ def run_case(cfg, i, name, x32):
         else:
             out["ref_K"], out["ref_V"] = cache.layers[i].keys[0].clone(), cache.layers[i].values[0].clone()
     out = {k: (v.clone() if torch.is_tensor(v) else v) for k, v in out.items()}
-    W.handles.clear()
-    W.clear()
+    W.close()
     del layer, W
-    gc.collect()
+    release()
+    out["peak_rss_gib"] = round(rss_gib(), 2)
     return out
 
 
@@ -240,8 +293,8 @@ def build_inputs(cfg):
     itself, fp32): not text."""
     W = Weights(MODEL_DIR, torch.float32)
     r = qb.seeded_inputs(W, lambda ids: W.rows(qb.EMBED, ids), cfg, N, SEED, (LIN, ATT))
-    W.handles.clear()
-    gc.collect()
+    W.close()
+    release()
     return {"ids": r["ids"], "lin": r[LIN], "att": r[ATT]}
 
 
@@ -258,7 +311,12 @@ def runs(cfg):
     for which, i in (("lin", LIN), ("att", ATT)):
         for name in ("fp32", "fp64"):
             r[which, name] = run_case(cfg, i, name, inp[which])
-    return r
+            release()  # run_case's frame is gone: this dtype's copies leave before the next one loads
+    NUMBERS["peak_rss_gib"] = {f"{which}/{name}": v["peak_rss_gib"] for (which, name), v in r.items()}
+    NUMBERS["peak_rss_gib"]["process"] = round(rss_gib(), 2)
+    yield r
+    if os.environ.get("Q35_NUMBERS"):  # the measured rows, for a report
+        Path(os.environ["Q35_NUMBERS"]).write_text(json.dumps(NUMBERS, indent=1) + "\n")
 
 
 def md(a, b):
@@ -268,29 +326,33 @@ def md(a, b):
 NUMBERS = {}
 
 
-def check(runs, which, block, mine=None, ref=None):
-    """mine-fp64 == ref-fp64 to rounding of fp64; mine-fp32 within TOL_MULT reference rounding errors of ref-fp64."""
+def check(runs, cfg, which, block, mine=None, ref=None):
+    """q35_blocks_ref's parity rule: mine-fp64 == ref-fp64 to rounding of fp64; mine-fp32 within C x 2^-24 x S of
+    ref-fp64, S = max(the layer's input, this block's fp64 reference output); the layer row is the rule as derived,
+    the pieces use the same form with their own output."""
     mine, ref = mine or "mine_" + block, ref or "ref_" + block
     a32, a64 = runs[which, "fp32"], runs[which, "fp64"]
     scale = float(a64[ref].abs().max())
-    row = {"max_abs_ref": scale,
+    row = {"max_abs_ref": scale, "max_abs_layer_in": float(a64["layer_in"].abs().max()),
            "fp32_mine_vs_ref32": md(a32[mine], a32[ref]), "fp64_mine_vs_ref64": md(a64[mine], a64[ref]),
            "ref32_vs_ref64": md(a32[ref], a64[ref]), "mine32_vs_ref64": md(a32[mine], a64[ref])}
     row["rel_fp32_mine_vs_ref32"] = row["fp32_mine_vs_ref32"] / scale
     row["rel_fp64_mine_vs_ref64"] = row["fp64_mine_vs_ref64"] / scale
     row["rel_ref32_vs_ref64"] = row["ref32_vs_ref64"] / scale
-    row["tolerance_abs"] = TOL_MULT * row["ref32_vs_ref64"]
+    row["tolerance_abs"] = qb.fp32_bound(cfg, a64["layer_in"], a64[ref])
+    row["mine32_over_bound"] = row["mine32_vs_ref64"] / row["tolerance_abs"]
+    row["ref32_over_bound"] = row["ref32_vs_ref64"] / row["tolerance_abs"]  # the reference's own fp32: recorded, not asserted
     NUMBERS[f"{which}/{block if mine == 'mine_' + block else mine + '~' + ref}"] = row
     assert row["rel_fp64_mine_vs_ref64"] <= FP64_REL, row
     assert row["mine32_vs_ref64"] <= row["tolerance_abs"], row
-    assert row["fp32_mine_vs_ref32"] <= (TOL_MULT + 1) * row["ref32_vs_ref64"], row
+    assert row["fp32_mine_vs_ref32"] <= 2 * row["tolerance_abs"], row  # two fp32 results, each within the bound of fp64
     return row
 
 
 @pytest.mark.parametrize("which", ["lin", "att"])
 @pytest.mark.parametrize("block", ["norm1", "norm2", "mixer", "moe", "layer"])
-def test_block(runs, which, block):
-    check(runs, which, block)
+def test_block(runs, cfg, which, block):
+    check(runs, cfg, which, block)
 
 
 @pytest.mark.parametrize("which", ["lin", "att"])
@@ -306,10 +368,10 @@ def test_routing_identical(runs, which, name):
     assert md(r["mine_route_w"], r["ref_route_w"]) <= (1e-6 if name == "fp32" else 1e-14)
 
 
-def test_recurrence_equals_full_sequence(runs):
+def test_recurrence_equals_full_sequence(runs, cfg):
     """(i) token by token (mine) against the reference's chunked full-sequence kernel: the mixer rows of test_block,
     plus the reference's own per-token kernel (cache path) against its chunked pass."""
-    check(runs, "lin", "mixer")
+    check(runs, cfg, "lin", "mixer")
     for name in ("fp32", "fp64"):
         r = runs["lin", name]
         NUMBERS[f"lin/ref_chunked_vs_ref_per_token_{name}"] = {"max_abs": md(r["ref_layer"], r["ref_layer_split"]),
@@ -318,23 +380,24 @@ def test_recurrence_equals_full_sequence(runs):
 
 
 @pytest.mark.parametrize("which", ["lin", "att"])
-def test_prefill_then_step(runs, which):
+def test_prefill_then_step(runs, cfg, which):
     """(ii) prefill SPLIT tokens then step the rest from the returned state == one pass over all N: mine against
     itself, mine against the reference's cache path, and the final states against the reference's cache."""
-    check(runs, which, "layer_split")
-    check(runs, which, "layer", mine="mine_layer_split", ref="ref_layer")
+    check(runs, cfg, which, "layer_split")
+    bound = check(runs, cfg, which, "layer", mine="mine_layer_split", ref="ref_layer")["tolerance_abs"]
     for name in ("fp32", "fp64"):
         r = runs[which, name]
         NUMBERS[f"{which}/mine_split_vs_mine_one_pass_{name}"] = {"max_abs": md(r["mine_layer_split"], r["mine_layer"])}
     if which == "lin":
         r32, r64 = runs[which, "fp32"], runs[which, "fp64"]
         # The mixer is the same per-token code either way, so its state is bit-equal. The layer output is not:
-        # the norms and the MoE router run on [1, hidden] or [n, hidden] and torch rounds the two differently.
+        # the norms, the MoE router and out_proj run on [1, hidden] or [n, hidden] and torch rounds the two
+        # differently. Each is within the layer's bound of the fp64 reference, so the two are within twice it.
         assert r32["split_state_equal"] and r64["split_state_equal"]
-        assert md(r32["mine_layer_split"], r32["mine_layer"]) <= TOL_MULT * NUMBERS[f"{which}/layer"]["ref32_vs_ref64"]
+        assert md(r32["mine_layer_split"], r32["mine_layer"]) <= 2 * bound
         assert r32["ref_conv_cols"] == 4                                          # the reference keeps `kernel` columns
         for k, mine, ref in (("state_S", "mine_S", "ref_S"),):
-            check(runs, which, k, mine=mine, ref=ref)
+            check(runs, cfg, which, k, mine=mine, ref=ref)
         for name in ("fp32", "fp64"):                                             # conv buffer: pre-activation qkv rows
             r = runs[which, name]
             d = md(r["mine_conv"], r["ref_conv"][:, 1:])
@@ -342,9 +405,9 @@ def test_prefill_then_step(runs, which):
             assert d <= (1e-4 if name == "fp32" else 1e-12) * float(r["ref_conv"].abs().max())
     else:
         for k in ("K", "V"):
-            check(runs, which, "state_" + k, mine="mine_" + k, ref="ref_" + k)
-            check(runs, which, "state_" + k + "_split", mine=f"mine_{k}_split", ref="ref_" + k)
-        assert md(runs[which, "fp32"]["mine_layer_split"], runs[which, "fp32"]["mine_layer"]) <= TOL_MULT * NUMBERS[f"{which}/layer"]["ref32_vs_ref64"]
+            check(runs, cfg, which, "state_" + k, mine="mine_" + k, ref="ref_" + k)
+            check(runs, cfg, which, "state_" + k + "_split", mine=f"mine_{k}_split", ref="ref_" + k)
+        assert md(runs[which, "fp32"]["mine_layer_split"], runs[which, "fp32"]["mine_layer"]) <= 2 * bound
 
 
 def test_rope_is_plain_1d(runs, cfg):
@@ -360,7 +423,9 @@ def test_final_norm(cfg):
     x = torch.randn(N, cfg["hidden_size"], generator=torch.Generator().manual_seed(SEED)) * 3.0
     ref = mq.Qwen3_5MoeRMSNorm(cfg["hidden_size"], eps=cfg["rms_norm_eps"])
     ref.weight.data = W[qb.FINAL_NORM]
-    assert md(qb.final_norm(W, cfg, x), ref(x)) <= 4e-6 * float(ref(x).abs().max())
+    d, scale = md(qb.final_norm(W, cfg, x), ref(x)), float(ref(x).abs().max())
+    W.close()
+    assert d <= 4e-6 * scale  # no fp64 reference is built for this one norm: the fixed relative bound it had
 
 
 def test_state_bytes(cfg):

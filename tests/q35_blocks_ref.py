@@ -23,6 +23,39 @@ FINAL_NORM = "model.language_model.norm.weight"
 HEAD = "lm_head.weight"
 L2_EPS = 1e-6  # the reference's l2norm default; not a config field
 
+# ---- the parity rule (shared by tests/test_q35_block_parity.py, tests/test_q35_oracle.py and
+# research/n5/results/n35/q35_layer_parity.py) ---------------------------------------------------------------------
+# fp64: |a64 - ref64| <= FP64_REL x max|ref64|.
+# fp32: |a32 - ref64| <= C x U32 x S, with U32 = 2^-24 (fp32 unit roundoff), S = max(max|layer input|,
+# max|layer output|) and C = SIGMAS x sqrt(n / (3 x LANES)) + 2 (29.7 for this family). Derivation (N5 G488,
+# research/n5/results/n35/q35_layer10.json "rule"):
+#   - layer output = x + m + e: each of the two fp32 additions rounds by at most U32 x S, the "+ 2";
+#   - m ends in a dot product of n terms (out_proj / o_proj in-features: 4096, from the config) summed in LANES SIMD
+#     accumulators, n / LANES additions each. When one product carries the value (the massive activation of layer
+#     10: sum|w x| / |value| = 1.01 [measured]), each later addition in its accumulator rounds a partial sum of that
+#     magnitude: an error uniform in +-U32 x |value|, variance (U32 |value|)^2 / 3; n / LANES of them add as a random
+#     walk, sigma <= U32 x |value| x sqrt(n / (3 x LANES)) = 9.2 U32 |value|; SIGMAS = 3 of them is 27.7;
+#   - S takes the input as well as the output: a layer that removes a large activation (layer 31: 27.9 in, 3.7 out)
+#     still rounds at the scale it read;
+#   - LANES is the BLAS kernel's accumulator count, not read from the build [estimate]: 8 gives C = 41.2, 32 gives
+#     21.6, all above every measured value (largest over 40 layers: 8.5 mine, 10.1 the reference);
+#   - the worst-case bound (gamma_n x sum|w x|, Higham 2002 section 3.1) is 140 times looser and would hide a defect.
+# It replaces "|a32 - ref64| <= 4 x |ref32 - ref64|", whose denominator is one draw of a maximum over 163,840
+# elements and moved by a factor of 5 between seeds on one layer (G484).
+U32, FP64_REL = 2.0 ** -24, 1e-10
+RULE_SIGMAS, RULE_LANES = 3.0, 16
+
+
+def fp32_rule_c(cfg):
+    """C of the fp32 rule above; n is the longer of the two projections that write the mixer into the stream."""
+    n = max(cfg["linear_num_value_heads"] * cfg["linear_value_head_dim"], cfg["num_attention_heads"] * cfg["head_dim"])
+    return RULE_SIGMAS * (n / (3 * RULE_LANES)) ** 0.5 + 2
+
+
+def fp32_bound(cfg, *tensors):
+    """C x U32 x S, S = the largest |element| of `tensors` (a layer's input and its fp64 reference output)."""
+    return fp32_rule_c(cfg) * U32 * max(float(t.abs().max()) for t in tensors)
+
 
 # ---- norms -------------------------------------------------------------------------------------------------------
 def rms_norm(x, w, eps):
@@ -54,8 +87,9 @@ def deltanet_init_state(cfg, dtype=torch.float32):
     return (torch.zeros(vh, dk, dv, dtype=dtype), torch.zeros(conv_dim, cfg["linear_conv_kernel_dim"] - 1, dtype=dtype))
 
 
-def deltanet_step(T, cfg, i, x, state):
-    """One token through layer i's mixer. x [hidden] is the input_layernorm output; returns (y [hidden], state).
+def deltanet_read(T, cfg, i, x, state):
+    """One token through layer i's mixer up to out_proj. x [hidden] is the input_layernorm output; returns
+    (o [value_dim], state): the gated-norm output, out_proj's input.
     The recurrence is torch_recurrent_gated_delta_rule; the conv is causal_conv1d_update."""
     p = LAYER.format(i) + "linear_attn."
     kh, vh, dk, dv, key_dim, value_dim, _ = deltanet_dims(cfg)
@@ -77,17 +111,25 @@ def deltanet_step(T, cfg, i, x, state):
     S = S + k[:, :, None] * delta[:, None, :]                               # rank-1 write
     o = torch.einsum("hkv,hk->hv", S, q)                                    # read with the updated state
     o = rms_norm_gated(o, z, T[p + "norm.weight"], cfg["rms_norm_eps"])     # per value head, over dv
-    return T[p + "out_proj.weight"] @ o.reshape(value_dim), (S, conv)
+    return o.reshape(value_dim), (S, conv)
 
 
 def deltanet_forward(T, cfg, i, x, state=None):
-    """x [n, hidden] token by token from state (None: zeros). Returns (y [n, hidden], state)."""
+    """x [n, hidden] token by token from state (None: zeros). Returns (y [n, hidden], state). Only out_proj is
+    batched: one F.linear over the n rows, as the reference does, which is bit-equal to it in fp32 on this torch
+    build (a per-token matrix-vector product sums in another order: N5 G484, G488)."""
     state = deltanet_init_state(cfg, x.dtype) if state is None else state
-    ys = []
+    os_ = []
     for t in range(x.shape[0]):
-        y, state = deltanet_step(T, cfg, i, x[t], state)
-        ys.append(y)
-    return torch.stack(ys), state
+        o, state = deltanet_read(T, cfg, i, x[t], state)
+        os_.append(o)
+    return F.linear(torch.stack(os_), T[LAYER.format(i) + "linear_attn.out_proj.weight"]), state
+
+
+def deltanet_step(T, cfg, i, x, state):
+    """One token (decode continuation): x [hidden] -> (y [hidden], state); deltanet_forward on one row."""
+    y, state = deltanet_forward(T, cfg, i, x[None], state)
+    return y[0], state
 
 
 # ---- gated full attention ----------------------------------------------------------------------------------------

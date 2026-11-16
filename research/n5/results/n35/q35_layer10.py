@@ -39,8 +39,8 @@ import q35_layer_parity as lp
 import test_q35_block_parity as tp
 
 LAYER, N, SEEDS = 10, 80, (1, 2, 3)
-U32 = 2.0 ** -24          # fp32 unit roundoff
-DOT_TERMS, LANES, SIGMAS = 4096, 16, 3.0   # RULE below: the longest dot product into the stream; SIMD accumulators [estimate]
+U32 = qb.U32              # fp32 unit roundoff
+DOT_TERMS, LANES, SIGMAS = 4096, qb.RULE_LANES, qb.RULE_SIGMAS   # the rule now lives in tests/q35_blocks_ref.py (fp32_rule_c)
 RULE_C = SIGMAS * (DOT_TERMS / (3 * LANES)) ** 0.5 + 2    # 29.7; |mine32 - ref64| <= RULE_C * U32 * S, see RULE
 POINTS = ("norm1", "in_proj_qkv", "conv_act", "o", "gated_norm", "out_proj", "h", "post_norm", "route_probs",
           "route_w", "experts", "shared", "moe", "layer")
@@ -232,7 +232,7 @@ def one_seed(cfg, seed):
     row["chain"] = {k: {"max_abs": float(r64[k].abs().max()), "mine32_vs_ref32": md(m32[k], r32[k]),
                         "ref32_vs_ref64": md(r32[k], r64[k]), "mine32_vs_ref64": md(m32[k], r64[k]),
                         "mine64_vs_ref64": md(m64[k], r64[k])} for k in POINTS}
-    for k, c in row["chain"].items():
+    for c in row["chain"].values():
         c["ratio"] = c["mine32_vs_ref64"] / c["ref32_vs_ref64"] if c["ref32_vs_ref64"] else None
         c["mine32_over_u_scale"], c["ref32_over_u_scale"] = c["mine32_vs_ref64"] / (U32 * c["max_abs"]), c["ref32_vs_ref64"] / (U32 * c["max_abs"])
     # where the layer-output error sits
@@ -310,7 +310,7 @@ def one_seed(cfg, seed):
 def rule_check():
     """The 40 layers of q35_layer_parity.json against |mine32 - ref64| <= RULE_C * U32 * S, S = the larger of the
     layer's input and output max |activation| (the input's is the previous layer's output's; layer 0: its own output)."""
-    rows = json.loads((HERE / "q35_layer_parity.json").read_text())["layers"]
+    rows = json.loads((HERE / "q35_layer_parity.json").read_text())["runs"][0]["layers"]  # seed 1, the first run
     out, prev = [], None
     for r in rows:
         s = max(r["max_abs_ref"], prev if prev is not None else r["max_abs_ref"])

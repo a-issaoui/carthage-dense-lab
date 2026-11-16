@@ -6,13 +6,15 @@ transformers. Reads the checkpoint's json and safetensors, nothing else.
 The checkpoint is KAT-Coder-V2.5-Dev in the model archive (ARCHIVE below, as the tokenizer tests); the tests that
 need it skip when it is absent, the config and guard tests run on synthetic configs.
 
-Tolerance (stage 1b's rule): fp64 against fp64 to 1e-10 of the block's largest output; the fp32 result within
-TOL_MULT reference rounding errors (|ref32 - ref64|, max abs) of the fp64 reference. Bit equality where the code path
-is the same (norm, RoPE, routing). Peak RSS about 6.6 GiB [measured 2026-11-16]."""
+Tolerance (q35_blocks_ref's parity rule, derived there): fp64 against fp64 to 1e-10 of the block's largest output; the
+fp32 result within C x 2^-24 x S of the fp64 reference, S = max(layer input, the fp64 reference output). The head's
+logits have no fp64 reference (it does not fit the RAM limit) and keep the earlier relative check, said at that
+line. Bit equality where the code path is the same (norm, RoPE, routing). Peak RSS about 6.6 GiB [measured 2026-11-16]."""
 import copy
 import dataclasses
 import gc
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -23,7 +25,7 @@ import runtime.engine as E
 
 ARCHIVE = Path("/models/carthage-archive/models")
 MODEL_DIR = str(ARCHIVE / "KAT-Coder-V2.5-Dev")
-TOL_MULT, FP64_REL = 4.0, 1e-10
+FP64_REL = qb.FP64_REL
 DT = {"fp32": torch.float32, "fp64": torch.float64}
 N_TOKENS, SEED, LIN, ATT = 48, 0, 0, 3  # 48 seeded tokens; layer 0 is a DeltaNet layer, layer 3 the first attention
 N_STACK, N_PRE, N_STEP = 4, 8, 5  # layers 0-3 (three DeltaNet + one attention); prefill 8 tokens, then 5 steps
@@ -37,6 +39,8 @@ needs_model = pytest.mark.skipif(not all((Path(MODEL_DIR) / f).is_file() for f i
 def _no_grad():
     with torch.no_grad():
         yield
+    if os.environ.get("Q35_NUMBERS"):  # the measured rows, for a report
+        Path(os.environ["Q35_NUMBERS"]).write_text(json.dumps(NUMBERS, indent=1) + "\n")
 
 
 def md(a, b):
@@ -114,13 +118,15 @@ def layer_runs(raw, inputs):
     return r
 
 
-def check(runs, which, key):
+def check(runs, raw, x, which, key):
+    """The shared rule; S = max(the layer's input x, this row's fp64 reference)."""
     a32, a64 = runs[which, "fp32"], runs[which, "fp64"]
     mine, ref = "mine" + key, "ref" + key
     scale = float(a64[ref].abs().max())
     row = {"max_abs_ref": scale, "mine64_vs_ref64": md(a64[mine], a64[ref]), "ref32_vs_ref64": md(a32[ref], a64[ref]),
            "mine32_vs_ref64": md(a32[mine], a64[ref]), "mine32_vs_ref32": md(a32[mine], a32[ref])}
-    row["tolerance_abs"] = TOL_MULT * row["ref32_vs_ref64"]
+    row["tolerance_abs"] = qb.fp32_bound(raw, x, a64[ref])
+    row["mine32_over_bound"] = row["mine32_vs_ref64"] / row["tolerance_abs"]
     NUMBERS[f"{which}/layer{key}"] = row
     assert row["mine64_vs_ref64"] <= FP64_REL * scale, row
     assert row["mine32_vs_ref64"] <= row["tolerance_abs"], row
@@ -237,15 +243,15 @@ def test_canonical_names():
 # ---- the ported layer against q35_blocks ---------------------------------------------------------------------------
 @needs_model
 @pytest.mark.parametrize("which", ["lin", "att"])
-def test_layer_equals_q35_blocks(layer_runs, which):
-    check(layer_runs, which, "")
+def test_layer_equals_q35_blocks(layer_runs, raw, inputs, which):
+    check(layer_runs, raw, inputs[which], which, "")
 
 
 @needs_model
-def test_layer_state_equals_q35_blocks(layer_runs):
-    check(layer_runs, "lin", "_S")
-    check(layer_runs, "att", "_K")
-    check(layer_runs, "att", "_V")
+def test_layer_state_equals_q35_blocks(layer_runs, raw, inputs):
+    check(layer_runs, raw, inputs["lin"], "lin", "_S")
+    check(layer_runs, raw, inputs["att"], "att", "_K")
+    check(layer_runs, raw, inputs["att"], "att", "_V")
     for name in DT:
         r = layer_runs["lin", name]
         d = md(r["mine_conv"], r["ref_conv"])
@@ -280,7 +286,7 @@ def test_shared_blocks_are_bit_equal_where_the_path_is_the_same(layer_runs, raw,
 
 @needs_model
 @pytest.mark.parametrize("field,value", [("norm_offset", False), ("norm_topk_prob", False), ("attn_gate", False), ("rotary_dim", 0)])
-def test_a_wrong_attribute_is_caught(layer_runs, inputs, field, value):
+def test_a_wrong_attribute_is_caught(layer_runs, raw, inputs, field, value):
     """The silent failure modes of reusing the existing defaults: each one moves layer 3 beyond the tolerance."""
     good = layer_runs["att", "fp32"]["eng"]
     eng = E.FloatOracle(MODEL_DIR, max_len=64)
@@ -293,7 +299,8 @@ def test_a_wrong_attribute_is_caught(layer_runs, inputs, field, value):
             eng.layer(3, inputs["att"], 0)
         return
     bad = md(eng.layer(3, inputs["att"], 0), layer_runs["att", "fp64"]["ref"])
-    assert bad > 10 * TOL_MULT * md(layer_runs["att", "fp32"]["ref"], layer_runs["att", "fp64"]["ref"]), bad
+    ref = layer_runs["att", "fp64"]["ref"]
+    assert bad > 10 * qb.fp32_bound(raw, inputs["att"], ref), bad  # ten times what the rule accepts
 
 
 # ---- prefill / step / snapshot on layers 0-3 + the head ------------------------------------------------------------
@@ -307,8 +314,10 @@ def stack(layer_runs, inputs):
     ids = inputs["ids"][:N_PRE + N_STEP].tolist()
     e64 = E.FloatOracle(MODEL_DIR, dtype=torch.float64, max_len=32, n_layers=N_STACK, ram_budget_mb=600)
     x = e64.ckpt.get("model.embed_tokens.weight", rows=ids).to(torch.float64)
+    scale = float(x.abs().max())
     for li in range(N_STACK):
         x = e64.layer(li, x, 0)
+        scale = max(scale, float(x.abs().max()))  # S of the rule, over every layer boundary of the stack
     kept64 = len(e64._kept)
     del e64
     gc.collect()
@@ -325,22 +334,29 @@ def stack(layer_runs, inputs):
         hid.append(cap[-1])
     eng._capture_hidden = None
     return {"eng": eng, "ids": ids, "full": full, "one32": one, "one64": x, "split32": torch.cat(hid), "steps": torch.stack(steps),
-            "kept64": kept64}
+            "kept64": kept64, "scale64": scale}
 
 
 @needs_model
-def test_prefill_then_step_equals_one_pass(stack):
+def test_prefill_then_step_equals_one_pass(stack, raw):
     s = stack
     assert s["eng"].seq_len == N_PRE + N_STEP and s["eng"].tokens == s["ids"]
     row = {"max_abs_ref": float(s["one64"].abs().max()), "one32_vs_one64": md(s["one32"], s["one64"]),
            "split32_vs_one64": md(s["split32"], s["one64"]), "split32_vs_one32": md(s["split32"], s["one32"])}
-    row["tolerance_abs"] = TOL_MULT * row["one32_vs_one64"]
+    # The shared rule once per layer: N_STACK layers each add at most C x 2^-24 x S, S the largest |element| at any
+    # layer boundary of the fp64 pass (a later layer amplifying an earlier one's rounding is not modelled).
+    row["tolerance_abs"] = N_STACK * qb.fp32_rule_c(raw) * qb.U32 * s["scale64"]
+    row["split32_over_bound"], row["one32_over_bound"] = row["split32_vs_one64"] / row["tolerance_abs"], row["one32_vs_one64"] / row["tolerance_abs"]
     logits_one = s["full"][N_PRE - 1:]
     row["logits_max_abs"], row["logits_split_vs_one"] = float(logits_one.abs().max()), md(s["steps"], logits_one)
     NUMBERS["stack/prefill_then_step"] = row
     assert row["split32_vs_one64"] <= row["tolerance_abs"], row                 # the residual stream after layer 3
     assert torch.equal(s["steps"].argmax(-1), logits_one.argmax(-1))
-    assert row["logits_split_vs_one"] <= row["tolerance_abs"] / row["max_abs_ref"] * row["logits_max_abs"] * 10, row
+    assert row["one32_vs_one64"] <= row["tolerance_abs"], row
+    # The logits have no fp64 reference (the fp64 head does not fit the RAM limit), so the scale-relative rule has
+    # nothing to measure against: this line keeps what it had, 10 x the stream's fp32 error (4 x |one32 - one64|,
+    # relative) at the logits' scale.
+    assert row["logits_split_vs_one"] <= 4.0 * row["one32_vs_one64"] / row["max_abs_ref"] * row["logits_max_abs"] * 10, row
     assert s["kept64"] < N_STACK + 1  # the RAM budget dropped earlier layers; the result above did not move
 
 
