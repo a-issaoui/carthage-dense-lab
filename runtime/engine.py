@@ -10,6 +10,7 @@ import re
 import math
 import os
 import time
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Set, Tuple, Union, cast
 
@@ -28,10 +29,11 @@ if TYPE_CHECKING:  # runtime.moe imports this module
 REFERENCE_MATH = False
 
 SUPPORTED_ARCHS = {"qwen2", "llama", "mistral", "olmoe", "qwen3", "gemma2", "gemma3_text", "phi3", "granite", "olmo2",
-                   "mixtral", "qwen3_moe", "minicpm3", "deepseek_v2", "qwen2_moe", "mamba", "mamba2", "jamba"}
+                   "mixtral", "qwen3_moe", "minicpm3", "deepseek_v2", "qwen2_moe", "mamba", "mamba2", "jamba", "qwen3_5_moe"}
 DEFAULT_RMS_EPS = {"qwen2": 1e-6, "llama": 1e-6, "mistral": 1e-6, "olmoe": 1e-5, "qwen3": 1e-6, "gemma2": 1e-6,
                    "gemma3_text": 1e-6, "phi3": 1e-5, "granite": 1e-6, "olmo2": 1e-6, "mixtral": 1e-5,
-                   "qwen3_moe": 1e-6, "minicpm3": 1e-6, "deepseek_v2": 1e-6, "qwen2_moe": 1e-6, "mamba": 1e-5, "mamba2": 1e-5, "jamba": 1e-6}  # transformers config defaults
+                   "qwen3_moe": 1e-6, "minicpm3": 1e-6, "deepseek_v2": 1e-6, "qwen2_moe": 1e-6, "mamba": 1e-5, "mamba2": 1e-5, "jamba": 1e-6,
+                   "qwen3_5_moe": 1e-6}  # transformers config defaults
 
 
 def qk_permute_rows(w: torch.Tensor, b: Optional[torch.Tensor], head_dim: int, kind: str):
@@ -64,10 +66,10 @@ def ir_lowering(path: str):
 
 
 def rope_frequencies(c: dict, head_dim: int, theta: float, scaling: Optional[dict], max_len: int,
-                     device: str) -> Tuple[torch.Tensor, float]:
+                     device: str, dtype: torch.dtype = torch.float32) -> Tuple[torch.Tensor, float]:
     """(inverse frequencies [head_dim / 2], cos/sin scale) for a config's RoPE variant; the formulas of
     transformers' modeling_rope_utils (default, linear, dynamic within the trained length, llama3, yarn, longrope)."""
-    base = torch.arange(0, head_dim, 2, device=device).float() / head_dim
+    base = torch.arange(0, head_dim, 2, device=device).to(dtype) / head_dim
     kind = (scaling or {}).get("rope_type", (scaling or {}).get("type", "default"))
     if kind == "default" or scaling is None:
         return 1.0 / (theta ** base), 1.0
@@ -226,6 +228,14 @@ class ModelConfig:
     norm_kind: str = "rms"         # rms | layer (LayerNorm with a bias)
     rotary_dim: int = 0            # rotated width of each head (0: all of it); the rest passes through
     mlp_gated: bool = True         # False: up -> activation -> down (no gate projection)
+    # --- Gated DeltaNet hybrid (Qwen3.5-MoE): a recurrent linear-attention mixer on most layers, attention on the rest
+    deltanet_layers: tuple = ()    # per layer: a Gated DeltaNet mixer instead of attention
+    dn_key_heads: int = 0          # key heads (each serves dn_value_heads / dn_key_heads value heads)
+    dn_value_heads: int = 0
+    dn_key_dim: int = 0            # per head
+    dn_value_dim: int = 0
+    dn_conv: int = 0               # causal depthwise conv kernel over the q | k | v channels
+    attn_gate: bool = False        # q_proj rows per head are [query | gate]; attention output times sigmoid(gate)
     # weight transform from the IR lowering (tools/ir/lower.py): "interleave_to_half" = interleaved-pair RoPE run as
     # half-layout RoPE by permuting each q / k head's projection rows with P_D = [0, 2, .., D-2, 1, 3, .., D-1]
     qk_permute: str = ""
@@ -252,7 +262,10 @@ class ModelConfig:
         mt = c["model_type"]
         if mt not in SUPPORTED_ARCHS:
             raise ValueError(f"unsupported architecture {mt!r}; supported: {sorted(SUPPORTED_ARCHS)}")
-        if c.get("partial_rotary_factor", 1.0) != 1.0:
+        q35 = mt == "qwen3_5_moe"
+        if q35:  # nested text_config / rope_parameters: read explicitly, top-level defaults would be silently wrong
+            c = cls._q35_text_config(c)
+        elif c.get("partial_rotary_factor", 1.0) != 1.0:
             raise ValueError("partial rotary embeddings are not supported yet")
         if mt in ("mamba", "mamba2"):  # attention-free: one mixer per layer, no MLP (heads / head_dim: placeholders)
             eos = c.get("eos_token_id")
@@ -316,7 +329,8 @@ class ModelConfig:
             o_bias=bool(c.get("attention_bias", False)), mlp_bias=bool(c.get("mlp_bias", False)),
             eos_token_ids=eos_ids, num_experts=n_exp, experts_per_tok=c.get("num_experts_per_tok", 0) or 0,
             # Mixtral always renormalizes; transformers' DeepSeek-V2 gate never does (its norm_topk_prob is unused)
-            norm_topk_prob=True if mt == "mixtral" else (False if mt == "deepseek_v2" else c.get("norm_topk_prob", False)),
+            # Qwen3.5-MoE: no config field, its router always renormalizes the kept probabilities
+            norm_topk_prob=True if mt == "mixtral" or q35 else (False if mt == "deepseek_v2" else c.get("norm_topk_prob", False)),
             routed_scale=float(c.get("routed_scaling_factor") or 1.0) if mt == "deepseek_v2" else 1.0,
             moe_layers=moe_layers,
             shared_expert=bool(c.get("shared_expert_intermediate_size") or (mt == "deepseek_v2" and c.get("n_shared_experts"))),
@@ -325,8 +339,13 @@ class ModelConfig:
             ssm_state=c.get("mamba_d_state", 0) if mt == "jamba" else 0,
             ssm_conv=c.get("mamba_d_conv", 0) if mt == "jamba" else 0,
             ssm_dt_rank=c.get("mamba_dt_rank", 0) if mt == "jamba" else 0, no_rope=mt == "jamba",
-            qk_norm=mt in ("olmoe", "olmo2"), qk_head_norm=mt in ("qwen3", "qwen3_moe", "gemma3_text"),
-            norm_offset=gemma,
+            qk_norm=mt in ("olmoe", "olmo2"), qk_head_norm=mt in ("qwen3", "qwen3_moe", "gemma3_text") or q35,
+            norm_offset=gemma or q35,  # Qwen3.5-MoE: every norm but the DeltaNet mixer's own gated norm
+            rotary_dim=c["rotary_dim"] if q35 else 0,
+            deltanet_layers=tuple(t == "linear_attention" for t in c["layer_types"]) if q35 else (),
+            dn_key_heads=c["linear_num_key_heads"] if q35 else 0, dn_value_heads=c["linear_num_value_heads"] if q35 else 0,
+            dn_key_dim=c["linear_key_head_dim"] if q35 else 0, dn_value_dim=c["linear_value_head_dim"] if q35 else 0,
+            dn_conv=c["linear_conv_kernel_dim"] if q35 else 0, attn_gate=bool(q35 and c.get("attn_output_gate", True)),
             norm_layout="sandwich" if gemma else ("post" if mt == "olmo2" else "pre"),
             act="gelu_tanh" if gemma else "silu",
             embed_scale=c["hidden_size"] ** 0.5 if gemma else float(c.get("embedding_multiplier", 1.0)),
@@ -357,6 +376,54 @@ class ModelConfig:
                                       tie_embeddings=c.get("tie_word_embeddings", True))
         return cfg
 
+    @staticmethod
+    def _q35_text_config(c: dict) -> dict:
+        """Qwen3.5-MoE (qwen3_5_moe): config.json nests the text model under text_config and the rotary settings under
+        text_config.rope_parameters. Returns the text config with them lifted to the keys from_dir reads; refuses what
+        the engine does not implement. Text-only positions make the three mrope axes equal, so "default" is 1-D RoPE."""
+        mt = c["model_type"]
+        if not isinstance(c.get("text_config"), dict):
+            raise ValueError(f"{mt}: config.json has no text_config")
+        t = dict(c["text_config"])
+        missing = [k for k in ("hidden_size", "num_hidden_layers", "vocab_size", "num_attention_heads", "head_dim",
+                               "num_experts", "num_experts_per_tok", "moe_intermediate_size", "linear_num_key_heads",
+                               "linear_num_value_heads", "linear_key_head_dim", "linear_value_head_dim",
+                               "linear_conv_kernel_dim") if k not in t]
+        if missing:  # every key read below or by from_dir without a default: named here, never a bare KeyError
+            raise ValueError(f"{mt}: text_config lacks {missing}")
+        rp = t.pop("rope_parameters", None)
+        if not isinstance(rp, dict) or "rope_theta" not in rp:
+            raise ValueError(f"{mt}: text_config.rope_parameters.rope_theta is missing")
+        if rp.get("rope_type") != "default":
+            raise ValueError(f"{mt}: unsupported rope_type {rp.get('rope_type')!r}")
+        prf = rp.get("partial_rotary_factor", t.get("partial_rotary_factor", 1.0))
+        if t.get("partial_rotary_factor", prf) != prf:
+            raise ValueError(f"{mt}: partial_rotary_factor differs between text_config and rope_parameters")
+        types = t.get("layer_types")
+        if not types or len(types) != t["num_hidden_layers"] or set(types) - {"full_attention", "linear_attention"}:
+            raise ValueError(f"{mt}: layer_types must name full_attention / linear_attention for every layer")
+        if t.get("mtp_num_hidden_layers", 0):
+            raise ValueError(f"{mt}: multi-token-prediction layers are not supported")
+        rot = t["head_dim"] * prf
+        if rot != int(rot) or int(rot) % 2:
+            raise ValueError(f"{mt}: head_dim * partial_rotary_factor = {rot} is not an even integer")
+        if t["linear_num_value_heads"] % t["linear_num_key_heads"]:
+            raise ValueError(f"{mt}: value heads must be a multiple of key heads")
+        if t["linear_conv_kernel_dim"] < 2:  # the conv state holds kernel - 1 columns
+            raise ValueError(f"{mt}: linear_conv_kernel_dim {t['linear_conv_kernel_dim']} is below 2")
+        if not 1 <= t["num_experts_per_tok"] <= t["num_experts"]:
+            raise ValueError(f"{mt}: num_experts_per_tok {t['num_experts_per_tok']} is outside 1 .. num_experts "
+                             f"{t['num_experts']}")
+        if t["num_attention_heads"] % t.get("num_key_value_heads", t["num_attention_heads"]):
+            raise ValueError(f"{mt}: num_attention_heads {t['num_attention_heads']} is not a multiple of "
+                             f"num_key_value_heads {t['num_key_value_heads']}")
+        if t.get("hidden_act", "silu") != "silu":
+            raise ValueError(f"{mt}: unsupported hidden_act {t['hidden_act']!r}")
+        t.update(model_type=mt, rope_theta=float(rp["rope_theta"]), partial_rotary_factor=prf, rotary_dim=int(rot),
+                 tie_word_embeddings=c.get("tie_word_embeddings", t.get("tie_word_embeddings", False)),
+                 intermediate_size=t.get("intermediate_size", t["moe_intermediate_size"]))  # every MLP is an expert
+        return t
+
     @property
     def standard(self) -> bool:
         """True for the Llama/Qwen2 layer layout (the only one the streaming, CPU-layer and native paths handle)."""
@@ -365,7 +432,7 @@ class ModelConfig:
                 and self.embed_scale == 1.0 and self.residual_scale == 1.0 and self.attn_scale is None
                 and self.logits_div == 1.0 and not self.attn_softcap and not self.final_softcap
                 and not any(self.windows) and self.local_rope_theta is None and not self.fused
-                and not self.kv_lora_rank and not any(self.mamba_layers))
+                and not self.kv_lora_rank and not any(self.mamba_layers) and not any(self.deltanet_layers))
 
 
 # canonical tensor name -> file, or -> (file, name in the file) for renamed checkpoints (Mamba's backbone.*)
@@ -419,6 +486,8 @@ def canonical_name(k: str) -> str:
     final_layernorm is the final norm."""
     if k == "model.final_layernorm.weight":
         return "model.norm.weight"
+    if k.startswith("model.language_model."):  # Qwen3.5-MoE: the text model inside the multimodal wrapper
+        return "model." + k[len("model.language_model."):]
     if k.startswith("gpt_neox.") or k == "embed_out.weight":  # GPT-NeoX under the Llama names (q/k/v split at load)
         k = k.replace("gpt_neox.embed_in.", "model.embed_tokens.").replace("gpt_neox.final_layer_norm.", "model.norm.")
         k = k.replace("embed_out.", "lm_head.").replace("gpt_neox.layers.", "model.layers.")
@@ -597,6 +666,38 @@ def rms_norm(x: torch.Tensor, w: torch.Tensor, eps: float) -> torch.Tensor:
     return carthage_qlinear.rms_norm(x.contiguous(), w.contiguous(), eps)
 
 
+def rms_norm_ref(x: torch.Tensor, w: torch.Tensor, eps: float) -> torch.Tensor:
+    # the float oracle only (fp32 / fp64 on the CPU): the plain formula; a row's last bit may depend on the row count
+    return x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + eps) * w
+
+
+def rope_rotate(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
+    # x: [S, heads, D]; cos/sin: [S, R] with R = the rotated width (D, or a partial width: GPT-NeoX, Qwen3.5-MoE); the
+    # rest of each head passes through unchanged
+    R = cos.shape[-1]
+    xr = x[..., :R]
+    half = R // 2
+    rot = torch.cat([-xr[..., half:], xr[..., :half]], -1)
+    out = xr * cos[:, None] + rot * sin[:, None]
+    return out if R == x.shape[-1] else torch.cat([out, x[..., R:]], -1)
+
+
+def rope_tables(cfg: ModelConfig, theta: float, scaling: Optional[dict], max_len: int, device: str,
+                dtype: torch.dtype = torch.float16) -> Tuple[torch.Tensor, torch.Tensor]:
+    """(cos, sin) [max_len, rotated width] in `dtype`, computed in fp32 (fp64 when dtype is fp64)."""
+    if cfg.no_rope:  # cos = 1, sin = 0: the rotation is the identity
+        return (torch.ones(max_len, cfg.head_dim, dtype=dtype, device=device),
+                torch.zeros(max_len, cfg.head_dim, dtype=dtype, device=device))
+    calc = torch.float64 if dtype == torch.float64 else torch.float32
+    inv_freq, att = rope_frequencies(cfg.raw, cfg.qk_rope or cfg.rotary_dim or cfg.head_dim, theta, scaling,
+                                     max_len, device, calc)
+    freqs = torch.outer(torch.arange(max_len, device=device).to(calc), inv_freq)
+    emb = torch.cat([freqs, freqs], -1)
+    if att == 1.0:
+        return emb.cos().to(dtype), emb.sin().to(dtype)
+    return (emb.cos() * att).to(dtype), (emb.sin() * att).to(dtype)
+
+
 class CarthageEngine:
     """prefill(), decode(), verify(), generate() act on the active KV slot (select()); step() runs rows of several
     slots (sequences) in one batched pass. Each slot remembers the tokens its KV cache holds, so a new prompt that
@@ -614,6 +715,8 @@ class CarthageEngine:
         self.path = resolve_model_path(model)
         self.name = model
         self.cfg = cfg = ModelConfig.resolve(self.path)
+        if any(cfg.deltanet_layers):  # no quantised DeltaNet mixer / gated attention yet: never run them as attention
+            raise NotImplementedError("Gated DeltaNet layers run in FloatOracle only; the quantised path is not ported")
         self.bits, self.head_bits, self.group, self.max_len, self.device = bits, head_bits, group, max_len, device
         self.vram_budget = vram_budget_mb * 2**20 if vram_budget_mb else None
         self.interleave = interleave
@@ -669,20 +772,9 @@ class CarthageEngine:
             else:
                 cache_mb = expert_cache_mb
             self.experts.finalize(int(cache_mb * 2**20), expert_policy)
-        def rope_tables(theta: float, scaling: Optional[dict]):
-            if cfg.no_rope:  # cos = 1, sin = 0: the rotation is the identity
-                return (torch.ones(max_len, cfg.head_dim, dtype=torch.float16, device=device),
-                        torch.zeros(max_len, cfg.head_dim, dtype=torch.float16, device=device))
-            inv_freq, att = rope_frequencies(cfg.raw, cfg.qk_rope or cfg.rotary_dim or cfg.head_dim, theta, scaling,
-                                             max_len, device)
-            freqs = torch.outer(torch.arange(max_len, device=device).float(), inv_freq)
-            emb = torch.cat([freqs, freqs], -1)
-            if att == 1.0:
-                return emb.cos().half(), emb.sin().half()
-            return (emb.cos() * att).half(), (emb.sin() * att).half()
-        self.rope_cos, self.rope_sin = rope_tables(cfg.rope_theta, cfg.raw.get("rope_scaling"))
+        self.rope_cos, self.rope_sin = rope_tables(cfg, cfg.rope_theta, cfg.raw.get("rope_scaling"), max_len, device)
         # Gemma 3: the sliding-window layers use their own base and no scaling
-        self.rope_local = rope_tables(cfg.local_rope_theta, None) if cfg.local_rope_theta else None
+        self.rope_local = rope_tables(cfg, cfg.local_rope_theta, None, max_len, device) if cfg.local_rope_theta else None
         self.scale = cfg.attn_scale if cfg.attn_scale is not None else 1.0 / math.sqrt(cfg.head_dim)
         # a device tensor made once: creating it inside _forward would copy from the host during CUDA-graph capture
         self.embed_scale = (torch.tensor(cfg.embed_scale, dtype=torch.float16, device=device)
@@ -1068,14 +1160,7 @@ class CarthageEngine:
         return carthage_qlinear.layer_norm(x.contiguous(), w.contiguous(), b.contiguous(), self.cfg.eps)
 
     def _rope(self, x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
-        # x: [S, heads, D]; cos/sin: [S, R] with R = the rotated width (D, or GPT-NeoX's partial width); the rest of
-        # each head passes through unchanged
-        R = cos.shape[-1]
-        xr = x[..., :R]
-        half = R // 2
-        rot = torch.cat([-xr[..., half:], xr[..., :half]], -1)
-        out = xr * cos[:, None] + rot * sin[:, None]
-        return out if R == x.shape[-1] else torch.cat([out, x[..., R:]], -1)
+        return rope_rotate(x, cos, sin)
 
     def _mamba(self, L: "Layer", h: torch.Tensor, li: int, start: int) -> torch.Tensor:
         """Mamba-1 mixer (transformers' MambaMixer.slow_forward) for rows at positions start.. of the active slot:
@@ -1736,3 +1821,320 @@ def sample(logits: torch.Tensor, history: List[int], temperature: float, top_p: 
         probs = torch.zeros_like(probs).scatter_(0, si[keep], sp[keep])
         probs = probs / probs.sum()
     return int(torch.multinomial(probs, 1, generator=gen))
+
+
+# ---------------------------------------------------------------------- the float oracle (no quantisation)
+DELTANET_L2_EPS = 1e-6  # transformers' l2norm default inside the delta rule: a constant of the reference, not a config field
+_ST_FLOAT = {"BF16": torch.bfloat16, "F16": torch.float16, "F32": torch.float32, "F64": torch.float64}
+
+
+class FloatCheckpoint:
+    """A checkpoint's float tensors under the engine's canonical names, in their stored dtype, read one tensor (or a
+    few rows of one) at a time with plain file reads: no shard is mapped, so nothing but what is asked for is held."""
+
+    def __init__(self, path: str):
+        self.where: Dict[str, Tuple[str, int, str, Tuple[int, ...]]] = {}  # name -> (file, offset, dtype, shape)
+        for f in sorted(os.listdir(path)):
+            if not f.endswith(".safetensors"):
+                continue
+            full = os.path.join(path, f)
+            with open(full, "rb") as h:
+                n = int.from_bytes(h.read(8), "little")
+                if n > os.path.getsize(full):
+                    raise ValueError(f"{full}: header length {n} beyond the file")
+                head = json.loads(h.read(n))
+            for k, v in head.items():
+                if k == "__metadata__":
+                    continue
+                c = canonical_name(k)
+                if c in self.where:
+                    raise ValueError(f"{path}: checkpoint tensors {k!r} and another both map to {c!r}")
+                a, b = v["data_offsets"]
+                shape = tuple(int(s) for s in v["shape"])
+                if v["dtype"] not in _ST_FLOAT or b - a != math.prod(shape) * _ST_FLOAT[v["dtype"]].itemsize:
+                    raise ValueError(f"{full}: {k}: not a float tensor of its stated size ({v['dtype']}, {shape})")
+                self.where[c] = (full, 8 + n + a, v["dtype"], shape)
+
+    def get(self, name: str, rows: Optional[List[int]] = None) -> torch.Tensor:
+        """The tensor, or its given rows ([len(rows), ...]: embedding rows without the table)."""
+        full, off, dt, shape = self.where[name]
+        dtype = _ST_FLOAT[dt]
+        row = math.prod(shape[1:]) * dtype.itemsize
+        spans = [(off, math.prod(shape) * dtype.itemsize)] if rows is None else [(off + r * row, row) for r in rows]
+        if rows is not None and not all(0 <= r < shape[0] for r in rows):
+            raise IndexError(f"{name}: row outside [0, {shape[0]})")
+        buf = bytearray(sum(n for _, n in spans))
+        view, at = memoryview(buf), 0
+        with open(full, "rb") as h:
+            for o, n in spans:
+                h.seek(o)
+                if h.readinto(view[at:at + n]) != n:
+                    raise ValueError(f"{full}: {name}: short read")
+                at += n
+        if not buf:
+            return torch.empty(shape if rows is None else (0,) + shape[1:], dtype=dtype)
+        return torch.frombuffer(buf, dtype=dtype).view(shape if rows is None else (len(rows),) + shape[1:])
+
+
+def moe_route_ref(h: torch.Tensor, router: torch.Tensor, k: int, norm: bool, scale: float = 1.0):
+    """carthage_qlinear.moe_route's contract in plain torch, any dtype: softmax over every expert, the k largest
+    probabilities (descending), divided by their sum when `norm`, times `scale`. Returns (indices [S, k], weights)."""
+    w, idx = torch.topk(torch.softmax(h @ router.T, -1), k, -1)
+    if norm:
+        w = w / w.sum(-1, keepdim=True)
+    return idx, (w * scale if scale != 1.0 else w)
+
+
+def deltanet_mix(P: Dict[str, torch.Tensor], h: torch.Tensor, S: torch.Tensor, conv: torch.Tensor,
+                 cfg: ModelConfig) -> torch.Tensor:
+    """Gated DeltaNet mixer (transformers' torch_recurrent_gated_delta_rule after causal_conv1d_update).
+    h [n, hidden]: the normed input. State, updated in place: S [value heads, key dim, value dim] and conv
+    [conv channels, kernel - 1] (the last pre-activation q | k | v rows). P: the mixer's tensors in h.dtype.
+    Per token: qkv = SiLU(causal depthwise conv, no bias); q, k L2-normalised per key head (q also / sqrt(key dim)),
+    each key head serving value_heads / key_heads value heads; S decays by exp(-exp(A_log) * softplus(a + dt_bias)),
+    takes the rank-1 write k (v - S^T k) sigmoid(b), and is read with q. The output norm is RMS with the stored
+    weight as the gain (no 1 +), then times SiLU(z): norm first, gate second (Mamba-2's gated norm is the reverse)."""
+    n, KH, VH, DK, DV = h.shape[0], cfg.dn_key_heads, cfg.dn_value_heads, cfg.dn_key_dim, cfg.dn_value_dim
+    kd = KH * DK
+    pre = h @ P["qkv"].T                                          # [n, 2 kd + VH DV], order q | k | v
+    z = (h @ P["z"].T).view(n, VH, DV)
+    beta = torch.sigmoid(h @ P["b"].T)                            # [n, VH] write strength
+    decay = (-P["A_log"].exp() * F.softplus(h @ P["a"].T + P["dt_bias"])).exp()  # [n, VH] in (0, 1]
+    win = torch.cat([conv, pre.T], 1)                             # [channels, kernel - 1 + n], oldest first
+    conv.copy_(win[:, n:])
+    qkv = F.silu((win.unfold(1, cfg.dn_conv, 1) * P["conv"][:, None, :]).sum(-1)).T  # tap kernel - 1 = this token
+
+    def l2(x):
+        return x * torch.rsqrt((x * x).sum(-1, keepdim=True) + DELTANET_L2_EPS)
+    q = l2(qkv[:, :kd].view(n, KH, DK)).repeat_interleave(VH // KH, dim=1) * DK ** -0.5
+    k = l2(qkv[:, kd:2 * kd].view(n, KH, DK)).repeat_interleave(VH // KH, dim=1)
+    v = qkv[:, 2 * kd:].view(n, VH, DV)
+    out = []
+    for t in range(n):
+        S.mul_(decay[t][:, None, None])
+        delta = (v[t] - torch.einsum("hkv,hk->hv", S, k[t])) * beta[t][:, None]  # what the decayed state misses
+        S.add_(k[t][:, :, None] * delta[:, None, :])
+        out.append(torch.einsum("hkv,hk->hv", S, q[t]))           # read with the updated state
+    o = rms_norm_ref(torch.stack(out), P["norm"], cfg.eps) * F.silu(z)
+    return o.reshape(n, VH * DV) @ P["out"].T
+
+
+class FloatOracle:
+    """The unquantised reference of a model: fp32 or fp64 math on the checkpoint's own float weights, on the CPU or a
+    GPU, one sequence. It runs on ModelConfig's attributes and the shared blocks (rms_norm, rope_tables / rope_rotate,
+    moe_route_ref, deltanet_mix). Implemented: pre-norm layers whose mixer is a Gated DeltaNet or attention with
+    per-head q / k norms, (partial) RoPE and an optional output gate, each followed by routed experts plus a gated
+    shared expert; every other option is refused at load.
+    Weights are read on first use and kept in their stored dtype (bf16: half the fp32 bytes), cast when used. Of a
+    layer's experts only the routed ones are ever read. ram_budget_mb: when a pass enters a layer, the least recently
+    used other layers are dropped until the kept weights fit (None: keep everything read)."""
+
+    def __init__(self, model: str, dtype: torch.dtype = torch.float32, max_len: int = 4096, device: str = "cpu",
+                 n_layers: Optional[int] = None, ram_budget_mb: Optional[float] = None):
+        """n_layers: run only the first n layers, then the final norm and the head (stage gates on a truncated stack)."""
+        if dtype not in (torch.float32, torch.float64):  # the reference runs the recurrence, norms and router in fp32
+            raise ValueError(f"FloatOracle runs in float32 or float64, not {dtype}")
+        self.path = resolve_model_path(model)
+        self.cfg = cfg = ModelConfig.from_dir(self.path)
+        refused = [name for name, on in (
+            ("a layout other than pre-norm RMS / SiLU", cfg.norm_layout != "pre" or cfg.norm_kind != "rms" or cfg.act != "silu"),
+            ("scaled embeddings / residuals / logits / softmax", cfg.embed_scale != 1.0 or cfg.residual_scale != 1.0
+             or cfg.logits_div != 1.0 or cfg.attn_scale is not None),
+            ("soft-capping", cfg.attn_softcap or cfg.final_softcap), ("sliding windows", any(cfg.windows)),
+            ("biases", cfg.qkv_bias or cfg.o_bias or cfg.mlp_bias), ("fused projections", cfg.fused),
+            ("MLA", cfg.kv_lora_rank), ("Mamba layers", any(cfg.mamba_layers)), ("whole-projection q / k norm", cfg.qk_norm),
+            ("attention without q / k head norms", not cfg.qk_head_norm), ("no RoPE / interleaved RoPE", cfg.no_rope or cfg.rope_interleave),
+            ("dense MLP layers", not (cfg.num_experts and all(cfg.moe_layers))), ("no gated shared expert", not cfg.shared_expert),
+            ("tied embeddings", cfg.tie_embeddings), ("a weight transform", cfg.qk_permute)) if on]
+        if refused:
+            raise NotImplementedError(f"FloatOracle does not implement: {', '.join(refused)}")
+        self.dtype, self.device, self.max_len = dtype, device, max_len
+        self.n_layers = cfg.layers if n_layers is None else n_layers
+        self.ram_budget = None if ram_budget_mb is None else ram_budget_mb * 2**20
+        self.ckpt = FloatCheckpoint(self.path)
+        unknown = sorted(set(self.ckpt.where) - self._names())
+        unknown = [k for k in unknown if not any(p.fullmatch(k) for p, _ in UNREAD_OK)]
+        missing = sorted(self._names(routed=False) - set(self.ckpt.where))
+        if unknown or missing:  # never run a model with weights the oracle ignores, or without one it needs
+            raise ValueError(f"{self.path}: {len(unknown)} tensor(s) the oracle does not use {unknown[:8]}, "
+                             f"{len(missing)} it needs and the checkpoint lacks {missing[:8]}")
+        dn = cfg.deltanet_layers or (False,) * cfg.layers
+
+        def zeros(*shape: int) -> torch.Tensor:
+            return torch.zeros(*shape, dtype=dtype, device=device)
+        # KV per attention layer [KVH, max_len, D]; per DeltaNet layer the recurrent state instead (see deltanet_mix)
+        self.k_cache: List[Optional[torch.Tensor]] = [None if d else zeros(cfg.kv_heads, max_len, cfg.head_dim) for d in dn]
+        self.v_cache: List[Optional[torch.Tensor]] = [None if d else zeros(cfg.kv_heads, max_len, cfg.head_dim) for d in dn]
+        self.dn_S: List[Optional[torch.Tensor]] = [
+            zeros(cfg.dn_value_heads, cfg.dn_key_dim, cfg.dn_value_dim) if d else None for d in dn]
+        self.dn_conv: List[Optional[torch.Tensor]] = [
+            zeros(2 * cfg.dn_key_heads * cfg.dn_key_dim + cfg.dn_value_heads * cfg.dn_value_dim, cfg.dn_conv - 1)
+            if d else None for d in dn]
+        self.rope_cos, self.rope_sin = rope_tables(cfg, cfg.rope_theta, cfg.raw.get("rope_scaling"), max_len, device, dtype)
+        self.scale = 1.0 / math.sqrt(cfg.head_dim)
+        self.len = 0                 # tokens held (KV rows written, recurrent state advanced)
+        self.tokens: List[int] = []
+        self._kept: "OrderedDict[int, Dict[str, torch.Tensor]]" = OrderedDict()  # layer (-1: norm, head) -> tensors
+        self.kept_bytes = 0
+        # analysis hook: list collecting each layer's input residual stream, then the last output
+        self._capture_hidden: Optional[List[torch.Tensor]] = None
+        self._torn = False           # a pass failed part-way: see _forward
+
+    def _names(self, routed: bool = True) -> Set[str]:
+        """Every tensor name the oracle reads (routed=False: without the experts, which are read only when routed)."""
+        cfg = self.cfg
+        names = {"model.embed_tokens.weight", "model.norm.weight", "lm_head.weight"}
+        mlp = ("gate_proj", "up_proj", "down_proj")
+        for i in range(cfg.layers):
+            p = f"model.layers.{i}."
+            own = ["input_layernorm.weight", "post_attention_layernorm.weight", "mlp.gate.weight",
+                   "mlp.shared_expert_gate.weight"] + [f"mlp.shared_expert.{m}.weight" for m in mlp]
+            if cfg.deltanet_layers and cfg.deltanet_layers[i]:
+                own += ["linear_attn." + s for s in ("in_proj_qkv.weight", "in_proj_z.weight", "in_proj_b.weight",
+                                                     "in_proj_a.weight", "dt_bias", "A_log", "conv1d.weight",
+                                                     "norm.weight", "out_proj.weight")]
+            else:
+                own += [f"self_attn.{s}.weight" for s in ("q_proj", "k_proj", "v_proj", "o_proj", "q_norm", "k_norm")]
+            if routed:
+                own += [f"mlp.experts.{e}.{m}.weight" for e in range(cfg.num_experts) for m in mlp]
+            names.update(p + s for s in own)
+        return names
+
+    # ------------------------------------------------------------------ weights
+    def _enter(self, li: int) -> None:
+        """Marks layer li as the one in use; drops the least recently used others while over the budget."""
+        self._kept.setdefault(li, {})
+        self._kept.move_to_end(li)
+        while self.ram_budget is not None and self.kept_bytes > self.ram_budget and len(self._kept) > 1:
+            _, gone = self._kept.popitem(last=False)
+            self.kept_bytes -= sum(t.numel() * t.element_size() for t in gone.values())
+
+    def _t(self, li: int, name: str, gain: bool = False) -> torch.Tensor:
+        """Layer li's tensor (li -1: a model-level name) in the working dtype; gain: a norm weight, 1 + w if stored so."""
+        kept = self._kept.setdefault(li, {})
+        if name not in kept:
+            kept[name] = t = self.ckpt.get(name if li < 0 else f"model.layers.{li}.{name}").to(self.device)
+            self.kept_bytes += t.numel() * t.element_size()
+        w = kept[name].to(self.dtype)
+        return 1.0 + w if gain and self.cfg.norm_offset else w
+
+    def _mlp(self, li: int, p: str, h: torch.Tensor) -> torch.Tensor:
+        return (F.silu(h @ self._t(li, p + "gate_proj.weight").T) * (h @ self._t(li, p + "up_proj.weight").T)) \
+            @ self._t(li, p + "down_proj.weight").T
+
+    # ------------------------------------------------------------------ forward
+    def layer(self, li: int, x: torch.Tensor, start: int) -> torch.Tensor:
+        """One layer on x [n, hidden] at positions start .. start + n - 1; writes its KV rows / advances its state."""
+        cfg = self.cfg
+        n, H, KVH, D = x.shape[0], cfg.heads, cfg.kv_heads, cfg.head_dim
+        self._enter(li)
+        h = rms_norm_ref(x, self._t(li, "input_layernorm.weight", gain=True), cfg.eps)
+        if cfg.deltanet_layers and cfg.deltanet_layers[li]:
+            S, conv = cast(torch.Tensor, self.dn_S[li]), cast(torch.Tensor, self.dn_conv[li])
+            if start == 0:  # a fresh sequence
+                S.zero_()
+                conv.zero_()
+            P = {k: self._t(li, "linear_attn." + s) for k, s in (
+                ("qkv", "in_proj_qkv.weight"), ("z", "in_proj_z.weight"), ("b", "in_proj_b.weight"),
+                ("a", "in_proj_a.weight"), ("dt_bias", "dt_bias"), ("A_log", "A_log"), ("out", "out_proj.weight"))}
+            P["conv"] = self._t(li, "linear_attn.conv1d.weight")[:, 0, :]
+            P["norm"] = self._t(li, "linear_attn.norm.weight")  # the gain itself: never 1 + w
+            x = x + deltanet_mix(P, h, S, conv, cfg)
+        else:
+            qp = h @ self._t(li, "self_attn.q_proj.weight").T
+            gate = None
+            if cfg.attn_gate:  # rows per head: [query D | gate D]
+                qp = qp.view(n, H, 2 * D)
+                qp, gate = qp[..., :D], qp[..., D:].reshape(n, H * D)
+            q = rms_norm_ref(qp.view(n, H, D), self._t(li, "self_attn.q_norm.weight", gain=True), cfg.eps)
+            k = rms_norm_ref((h @ self._t(li, "self_attn.k_proj.weight").T).view(n, KVH, D),
+                         self._t(li, "self_attn.k_norm.weight", gain=True), cfg.eps)
+            cos, sin = self.rope_cos[start:start + n], self.rope_sin[start:start + n]
+            q, k = rope_rotate(q, cos, sin), rope_rotate(k, cos, sin)
+            v = (h @ self._t(li, "self_attn.v_proj.weight").T).view(n, KVH, D)
+            kc, vc = cast(torch.Tensor, self.k_cache[li]), cast(torch.Tensor, self.v_cache[li])
+            kc[:, start:start + n] = k.transpose(0, 1)
+            vc[:, start:start + n] = v.transpose(0, 1)
+            T = start + n  # new tokens attend to all cached tokens + causally among themselves
+            mask = torch.ones(n, T, dtype=torch.bool, device=x.device).tril(diagonal=start)
+            att = F.scaled_dot_product_attention(q.transpose(0, 1).unsqueeze(0), kc[:, :T].unsqueeze(0),
+                                                 vc[:, :T].unsqueeze(0), attn_mask=mask, scale=self.scale, enable_gqa=True)
+            att = att[0].transpose(0, 1).reshape(n, H * D)
+            if gate is not None:
+                att = att * torch.sigmoid(gate)
+            x = x + att @ self._t(li, "self_attn.o_proj.weight").T
+        h = rms_norm_ref(x, self._t(li, "post_attention_layernorm.weight", gain=True), cfg.eps)
+        idx, w = moe_route_ref(h, self._t(li, "mlp.gate.weight"), cfg.experts_per_tok, cfg.norm_topk_prob, cfg.routed_scale)
+        y = torch.zeros_like(h)
+        for e in idx.unique().tolist():  # ascending expert order, as ExpertStore.forward accumulates
+            rows, col = (idx == e).nonzero(as_tuple=True)
+            y.index_add_(0, rows, w[rows, col][:, None] * self._mlp(li, f"mlp.experts.{e}.", h[rows]))
+        y = y + torch.sigmoid(h @ self._t(li, "mlp.shared_expert_gate.weight").T) * self._mlp(li, "mlp.shared_expert.", h)
+        return x + y
+
+    def _forward(self, ids: List[int], last_only: bool = False) -> torch.Tensor:
+        """Appends ids to the sequence; logits [len(ids), vocab] (or [1, vocab]) in the working dtype."""
+        start = self.len
+        if not ids or start + len(ids) > self.max_len:
+            raise ValueError(f"{len(ids)} token(s) at position {start}: empty, or beyond max_len {self.max_len}")
+        if self._torn:
+            raise RuntimeError("FloatOracle: an earlier pass failed part-way; reset() (prefill / forward) or "
+                               "restore_state() before continuing")
+        x = self.ckpt.get("model.embed_tokens.weight", rows=list(ids)).to(self.device, self.dtype)
+        # A layer that raises leaves the DeltaNet layers before it advanced by these tokens (their state is updated in
+        # place) while len is not: continuing would apply the tokens twice. The sequence is refused until its state is
+        # rebuilt from zero (reset) or from a snapshot (restore_state); the KV rows written above len are overwritten.
+        self._torn = True
+        for li in range(self.n_layers):
+            if self._capture_hidden is not None:
+                self._capture_hidden.append(x)
+            x = self.layer(li, x, start)
+        if self._capture_hidden is not None:
+            self._capture_hidden.append(x)
+        self.len, self.tokens = start + len(ids), self.tokens + list(ids)
+        self._torn = False
+        self._enter(-1)
+        x = rms_norm_ref(x[-1:] if last_only else x, self._t(-1, "model.norm.weight", gain=True), self.cfg.eps)
+        return x @ self._t(-1, "lm_head.weight").T
+
+    # ------------------------------------------------------------------ the engine's single-sequence API
+    @property
+    def seq_len(self) -> int:
+        return self.len
+
+    def reset(self) -> None:
+        self.len, self.tokens, self._torn = 0, [], False  # position 0 zeroes each DeltaNet layer's state
+
+    def forward(self, ids: List[int]) -> torch.Tensor:
+        """Teacher-forced logits [len(ids), vocab] of a fresh sequence."""
+        self.reset()
+        return self._forward(ids)
+
+    def prefill(self, ids: List[int]) -> torch.Tensor:
+        """Fresh sequence; logits [vocab] of the last position."""
+        self.reset()
+        return self._forward(ids, last_only=True)[0]
+
+    def decode(self, token: int) -> torch.Tensor:
+        return self._forward([token], last_only=True)[0]
+
+
+def snapshot_state(eng: FloatOracle) -> dict:
+    """What a later restore_state needs: the position and tokens, and a copy of S and the conv buffer of every
+    DeltaNet layer. KV rows are not copied: the cache is append-only, so the rows below the position stay valid."""
+    return {"len": eng.len, "tokens": list(eng.tokens),
+            "S": [None if s is None else s.clone() for s in eng.dn_S],
+            "conv": [None if c is None else c.clone() for c in eng.dn_conv]}
+
+
+def restore_state(eng: FloatOracle, snap: dict) -> None:
+    """Rewinds eng to the snapshot. Refused when the sequence no longer starts with the snapshot's tokens: the KV rows
+    below its position would then belong to another sequence."""
+    n = snap["len"]
+    if n > eng.len or eng.tokens[:n] != snap["tokens"]:
+        raise ValueError("restore_state: the engine's sequence does not extend the snapshot's")
+    for li, (s, c) in enumerate(zip(snap["S"], snap["conv"], strict=True)):
+        if s is not None:
+            cast(torch.Tensor, eng.dn_S[li]).copy_(s)
+            cast(torch.Tensor, eng.dn_conv[li]).copy_(c)
+    eng.len, eng.tokens, eng._torn = n, list(snap["tokens"]), False
