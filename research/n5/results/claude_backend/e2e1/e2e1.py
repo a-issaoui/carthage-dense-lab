@@ -65,7 +65,10 @@ MAX_LEN_30B = int(os.environ.get("E2E1_MAX_LEN_30B", "24576"))
 ROPE_30B = CBIN_30B.with_suffix(".rope32768.bin")
 MAX_LEN_LLAMA30B = int(os.environ.get("E2E1_MAX_LEN_LLAMA30B", "8192"))  # the reference rows' window (queue n32j on)
 # the reference runtime on the same model (G368 (1): model versus engine): llama.cpp's server, its own /v1/messages
-LLAMA_SERVER = Path("/usr/local/bin/llama-server")
+# E2E1_LLAMA_SERVER: another build (N5 G443: 5a4afd8 for the qwen3_5_moe family, in its own prefix; the default stays
+# the reference rows' 98e57ca); E2E1_LLAMA_ARGS: extra server arguments, split on spaces (e.g. --n-cpu-moe N)
+LLAMA_SERVER = Path(os.environ.get("E2E1_LLAMA_SERVER", "/usr/local/bin/llama-server"))
+LLAMA_ARGS = os.environ.get("E2E1_LLAMA_ARGS", "").split()
 GGUF_30B = Path(os.environ.get("E2E1_GGUF", "/models/carthage-archive/gguf/qwen3-coder-30b/"
                                            "Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf"))
 LLAMA_NGL = os.environ.get("E2E1_LLAMA_NGL", "0")  # layers on the GPU: the reference's answers, not its speed
@@ -680,7 +683,7 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
     elif engine == "llama30b":  # greedy (temperature 0 unless a request sets one); no carthage_* metrics: those fields stay empty
         cmd = ["setpriv", "--pdeathsig", "TERM", str(LLAMA_SERVER), "-m", str(GGUF_30B), "--host", "127.0.0.1", "--port",
                str(port), "--api-key-file", str(keyfile), "-a", ALIAS, "-c", str(MAX_LEN_LLAMA30B), "-np", "1", "--metrics",
-               "--temp", "0", "--seed", "0", "-ngl", LLAMA_NGL, "--jinja"]
+               "--temp", "0", "--seed", "0", "-ngl", LLAMA_NGL, "--jinja", *LLAMA_ARGS]
     else:
         cmd = ["setpriv", "--pdeathsig", "TERM", str(SERVER), *common, "--cbin", str(CBIN), "--bpts", "--max-len",
                str(MAX_LEN_7B), "--lo-cache-mb", "0", "--reuse", "64", "--warm"]
