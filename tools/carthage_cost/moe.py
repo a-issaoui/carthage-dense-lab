@@ -75,10 +75,25 @@ def expert_raw_bytes(hidden: int, inter: int, group: int, symmetric: bool = True
     return -(-(3 * wb + 2 * s_gu + s_d + o) // 256) * 256
 
 
+def expert_cpu_offs(hidden: int, inter: int, group: int, symmetric: bool = True) -> list[int]:
+    """Byte offsets inside that slot in the header's order, offs[3 * part + field] (part: gate, up, down; field:
+    weights, scales, offsets). The slot is [gate w | up w | down w | gate s | gate o | up s | up o | down s | down o];
+    a symmetric slot has no offsets (-1)."""
+    wb = inter * hidden // 2
+    s_gu, s_d = inter * (hidden // group) * 2, hidden * (inter // group) * 2
+    offs, at = [], 3 * wb
+    for part, s in enumerate((s_gu, s_gu, s_d)):
+        offs += [part * wb, at, -1 if symmetric else at + s]
+        at += s if symmetric else 2 * s
+    return offs
+
+
 def symmetric_experts(path: str, h: dict) -> bool:
     """engine_load.cu's rule (cm_offsets_symmetric): the CPU layout drops the offsets only when every routed expert's
     offsets are exactly -8 * scale; read from the file as the loader does (stops at the first expert that is not)."""
     c, mo = h["config"], h["config"]["moe"]
+    if mo.get("layout") == "cpu":  # tools/convert_q35.py stores the CPU layout itself and states its symmetry
+        return bool(mo["symmetric"])
     with open(path, "rb") as f:
         f.seek(8)
         base = 16 + struct.unpack("<Q", f.read(8))[0]

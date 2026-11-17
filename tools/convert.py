@@ -141,7 +141,9 @@ def main():
     config.pop("raw")  # the source config.json: not needed by the runtime
     # options added after format 1 shipped are written only when they differ from their defaults: every existing model's
     # file stays byte-identical, and the native loader reads an absent key as the default
-    for k, default in (("norm_kind", "rms"), ("rotary_dim", 0), ("mlp_gated", True)):
+    for k, default in (("norm_kind", "rms"), ("rotary_dim", 0), ("mlp_gated", True), ("attn_gate", False),
+                       ("deltanet_layers", ()), ("dn_key_heads", 0), ("dn_value_heads", 0), ("dn_key_dim", 0),
+                       ("dn_value_dim", 0), ("dn_conv", 0)):
         if config.get(k) == default:
             config.pop(k)
     config["eos_token_ids"] = list(cfg.eos_token_ids)
