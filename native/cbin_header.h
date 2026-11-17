@@ -331,6 +331,12 @@ inline void check_q35(const cj::Value& h, size_t blob_bytes, Description& d) {
     if (CK < 2) throw std::runtime_error("qwen3_5_moe: dn_conv must be at least 2");
     // MoE: the CPU kernel layout, exactly as cpu_expert_layout places it
     if (!d.moe || d.moe_layout != "cpu") throw std::runtime_error("qwen3_5_moe: experts must be stored in the CPU layout");
+    // the family's files carry the offsets (tools/convert_q35.py); the offset-less slot has no reader here
+    if (d.moe_symmetric)
+        throw std::runtime_error("qwen3_5_moe: symmetric expert slots (moe.symmetric) are not implemented");
+    // the family renormalises the routed weights (runtime/engine.py); the engine reads the flag, default off
+    if (!c.has("norm_topk_prob") || !c["norm_topk_prob"].tf())
+        throw std::runtime_error("qwen3_5_moe: norm_topk_prob must be true");
     const cj::Value& mo = c["moe"];
     const long long E = c["num_experts"].i32(), topk = c["experts_per_tok"].i32();
     const long long Ie = mo["inter"].i32(), g = mo["group"].i32();
@@ -353,12 +359,12 @@ inline void check_q35(const cj::Value& h, size_t blob_bytes, Description& d) {
     for (auto& e : c["eos_token_ids"].arr)
         if (e.i() < 0 || e.i() >= V) throw std::runtime_error("qwen3_5_moe: eos_token_ids outside the vocabulary");
     size_t want[9];
-    const size_t want_bytes = cpu_expert_layout((size_t)H, (size_t)Ie, (size_t)g, d.moe_symmetric, want);
+    const size_t want_bytes = cpu_expert_layout((size_t)H, (size_t)Ie, (size_t)g, false, want);
     long long got[9];
     map_expert_offs(d.offs, got);
     for (int p = 0; p < 3; ++p) {
-        const bool o_ok = d.moe_symmetric ? got[4 + 2 * p] == -1 : got[4 + 2 * p] == (long long)want[4 + 2 * p];
-        if (got[p] != (long long)want[p] || got[3 + 2 * p] != (long long)want[3 + 2 * p] || !o_ok)
+        if (got[p] != (long long)want[p] || got[3 + 2 * p] != (long long)want[3 + 2 * p] ||
+            got[4 + 2 * p] != (long long)want[4 + 2 * p])
             throw std::runtime_error("MoE expert slot layout: part " + std::to_string(p) + " is not at the CPU layout's offsets");
     }
     if ((size_t)d.slot_bytes != want_bytes)

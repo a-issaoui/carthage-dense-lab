@@ -1,6 +1,7 @@
 // MoE: routing, CPU / GPU experts, shared expert, expert stream ring (MOD1 pure-move split of native/engine.cu, 2026-10-12)
 #include <gnu/libc-version.h>
 #include "engine_internal.h"
+#include "digest.h"
 
 #include <climits>
 #include <cstdlib>
@@ -430,6 +431,45 @@ void Engine::report_stream(FILE* f) {
 
 int Engine::layer_index(const LayerW& L) const { return (int)(&L - layers_.data()); }
 
+// engine.h: one layer's block alone. The input goes where forward's norm leaves it (h_), the block runs as forward
+// calls it, and the pending one-row job is flushed and joined here instead of at the next layer's head: the same
+// kernels on the same buffers in the same order. A batched pass streams every layer's experts in layer order from
+// the first MoE layer on (ring_start), so batched calls come as whole passes: that layer first, the others in order.
+Engine::MoeDebug Engine::debug_moe_layer(int layer, const std::vector<uint16_t>& rows, int S) {
+    const int H = cfg_.hidden, k = cfg_.experts_per_tok;
+    // checked on this family only (its forward refuses by name); the shipped families are tested through forward
+    if (!q35_) throw std::runtime_error("debug_moe_layer: the qwen3_5_moe test entry (CARTHAGE_Q35_LAYOUT=1) only");
+    if (layer < 0 || layer >= cfg_.layers || !layers_[layer].router)
+        throw std::runtime_error("debug_moe_layer: not a MoE layer");
+    if (S < 1 || S > max_rows_ || rows.size() != (size_t)S * H)
+        throw std::runtime_error("debug_moe_layer: 1..max_rows rows of hidden fp16 values");
+    const LayerW& L = layers_[layer];
+    int first = 0;
+    while (!layers_[first].router) ++first;
+    CK(cudaMemcpyAsync(h_, rows.data(), rows.size() * 2, cudaMemcpyHostToDevice, st_));
+    CK(cudaStreamSynchronize(st_));  // rows is the caller's pageable memory
+    if (S >= moe_batch_min_ && layer == first) ring_start();
+    moe_block(L, h_, S);
+    hg1_flush();
+    CK(cudaStreamSynchronize(st_));
+    MoeDebug out;
+    out.y.resize((size_t)S * H);
+    CK(cudaMemcpy(out.y.data(), y_, out.y.size() * 2, cudaMemcpyDeviceToHost));
+    if (S <= MOE_ROWS || S >= moe_batch_min_) {  // between the two the route buffers hold the last sub-chunk only
+        out.ids.resize((size_t)S * k);
+        out.w.resize((size_t)S * k);
+        CK(cudaMemcpy(out.ids.data(), ridx_, out.ids.size() * 4, cudaMemcpyDeviceToHost));
+        CK(cudaMemcpy(out.w.data(), rw_, out.w.size() * 4, cudaMemcpyDeviceToHost));
+    }
+    return out;
+}
+
+uint64_t Engine::expert_block_fnv(int layer) const {
+    if (layer < 0 || layer >= cfg_.layers || !layers_[layer].cpu_raw)
+        throw std::runtime_error("expert_block_fnv: not a layer with host experts");
+    return fnv1a64(layers_[layer].cpu_raw, (size_t)cfg_.num_experts * expert_raw_bytes_);
+}
+
 // queue every expert of every CPU MoE layer in execution order and start copying (the copy engine then runs ahead of
 // the compute, across attention and GPU-resident layers, as far as the ring allows)
 void Engine::ring_start() {
@@ -617,7 +657,10 @@ void Engine::ne1_setup() {
     ne1_margin_ = env_pos("CARTHAGE_NE1_MARGIN", std::getenv("CARTHAGE_NE1_MARGIN"), ne1_margin_);
     ne1_half_life_ = env_pos("CARTHAGE_NE1_HALF_LIFE", std::getenv("CARTHAGE_NE1_HALF_LIFE"), ne1_half_life_);
     ne1_cand_.reserve(k); ne1_promo_.reserve(k);  // ne1_plan runs while the GPU waits on the flag: no allocation there
-    auto al = [](void** p, size_t b) { CK(cudaMalloc(p, std::max<size_t>(b, 256))); };
+    auto al = [this](void** p, size_t b) {
+        CK(cudaMalloc(p, std::max<size_t>(b, 256)));
+        ne1_alloc_.push_back(std::max<size_t>(b, 256));
+    };
     al((void**)&ne1_cache_, 0);  // empty until ne1_fit: no layer has a resident expert, no kernel reads it
     al((void**)&ne1_tab_, ne1_tab_h_.size() * 4);
     CK(cudaMemcpy(ne1_tab_, ne1_tab_h_.data(), ne1_tab_h_.size() * 4, cudaMemcpyHostToDevice));
@@ -692,6 +735,7 @@ void Engine::ne1_fit(long long nblk, uint8_t* slab, int floor) {
     }
     cudaFree(ne1_cache_);
     ne1_cache_ = cache;
+    if (!slab) ne1_alloc_[0] = std::max<size_t>((size_t)cap * expert_raw_bytes_, 256);
     ne1_tab_h_.swap(tab);
     ne1_layer_n_.swap(layer_n);
     ne1_adapt_ = adapt;

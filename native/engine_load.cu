@@ -13,6 +13,24 @@
 int argmax_parts();  // native/ops.cu
 namespace carthage {
 
+// One layer's host block of CPU experts: 2 MB-aligned, transparent huge pages (the AVX2 kernel streams ~GBs: 4 KB
+// pages cost ~25% of CPU-expert time in TLB misses), then page-locked in place with cudaHostRegister so prompts and
+// the cache's uploads DMA it directly. Owned by cpu_pinned_.
+uint8_t* Engine::expert_block(size_t want) {
+    const size_t bytes = (want + (2u << 20) - 1) / (2u << 20) * (2u << 20);
+    void* mem = nullptr;
+    if (posix_memalign(&mem, 2u << 20, bytes)) throw std::runtime_error("out of host memory for experts");
+    madvise(mem, bytes, MADV_HUGEPAGE);
+    memset(mem, 0, bytes);  // fault the pages in now (as huge pages where possible)
+    if (const cudaError_t re = cudaHostRegister(mem, bytes, cudaHostRegisterDefault); re != cudaSuccess) {
+        free(mem);  // round-2 C5: GBs of host RAM leaked per failed load before
+        throw std::runtime_error(std::string("cudaHostRegister (expert block): ") + cudaGetErrorString(re));
+    }
+    cpu_pinned_.push_back(mem);
+    cpu_pinned_bytes_ += bytes;
+    return (uint8_t*)mem;
+}
+
 Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, int device, double expert_gpu_mb)
     : n_slots_(n_slots), max_len_(max_len), max_rows_(max_rows), lens_(n_slots, 0) {
     // NaN / inf / a huge budget would reach a double -> long long cast (undefined) in the expert placement below
@@ -34,9 +52,10 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     const char* base = (const char*)map;
     // the header is read and refused on the CPU, before a device is selected (native/cbin_header.h, N35 P4)
     // N35 P6: qwen3_5_moe stays refused (by its `requires`) until every package of the native decode has landed.
-    // CARTHAGE_Q35_LAYOUT=1 (tests/test_q35_layout.py only) reads the header against the family's full feature list
-    // and loads what P6 covers: the per-layer K / V and recurrent state, rollback and kv_digest. No expert is read
-    // and forward() refuses by name at the first layer.
+    // CARTHAGE_Q35_LAYOUT=1 (tests/test_q35_layout.py, test_q35_moe.py) reads the header against the family's full
+    // feature list and loads what has landed: the per-layer K / V and recurrent state, rollback and kv_digest (P6),
+    // the experts and their cache (P9, driven by debug_moe_layer). forward() refuses by name at the first layer's
+    // mixer.
     const bool q35_layout = env_flag("CARTHAGE_Q35_LAYOUT", false);
     const cbin::Header cb = cbin::read_header(base, fsize, fsize,
                                               q35_layout ? &cbin::q35_features() : &cbin::engine_features());
@@ -66,9 +85,6 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         cfg_.dn_key_heads = c["dn_key_heads"].i32(); cfg_.dn_value_heads = c["dn_value_heads"].i32();
         cfg_.dn_key_dim = c["dn_key_dim"].i32(); cfg_.dn_value_dim = c["dn_value_dim"].i32();
         cfg_.dn_conv = c["dn_conv"].i32(); cfg_.attn_gate = c["attn_gate"].tf();
-        if (expert_auto || expert_gpu_mb > 0.0 || env_flag("CARTHAGE_NE1", false))
-            throw std::runtime_error("qwen3_5_moe: experts on the GPU (expert_gpu_mb, auto, CARTHAGE_NE1) are not "
-                                     "implemented (P9)");
     }
     static const char* kArchs[] = {"qwen2", "llama", "mistral", "qwen3", "gemma2", "gemma3_text", "phi3", "granite",
                                    "olmo2", "minicpm3", "deepseek_v2", "qwen2_moe", "qwen3_moe", "olmoe", "mixtral",
@@ -491,12 +507,11 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         }
     }
     // ---- MoE experts: the last layers that fit expert_gpu_mb keep all experts in VRAM (slot format, grouped kernels);
-    // the others are converted to the CPU kernel's layout (runtime/moe.py _place_cpu does the same)
-    if (q35_) {  // P6 reads no expert: the stored slots are the CPU kernel's already (P9 maps them)
-        moe_sym_ = q35_desc.moe_symmetric;
-        expert_raw_bytes_ = q35_desc.raw_bytes;
-        std::copy(std::begin(q35_desc.raw_off), std::end(q35_desc.raw_off), raw_off_);
-    } else if (cfg_.num_experts) {
+    // the others are converted to the CPU kernel's layout (runtime/moe.py _place_cpu does the same). A file that
+    // stores that layout (N35 P9: the header's moe.layout "cpu") is copied into the host blocks as it is: no scan, no
+    // conversion, and no whole GPU layer (its slots are not the grouped kernels' format; the cache serves the GPU)
+    if (cfg_.num_experts) {
+        const bool stored_cpu = q35_desc.moe_layout == "cpu";
         require_cpu_isa("MoE engine (CPU experts)");  // FOUND_ISSUES E1
         const int E = cfg_.num_experts, Hd = cfg_.hidden, Ie = cfg_.moe_inter, g = cfg_.moe_group;
         std::vector<int> moe;
@@ -512,6 +527,9 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
                     ne1_libm ? "CARTHAGE_NE1=0" : "NE1 is validated against glibc 2.39 only");
         // NE1: no whole GPU layers - every layer keeps host experts; the VRAM budget becomes the NE1 cache (below)
         const int n_gpu = ne1_ ? 0 : (int)std::min<long long>(moe.size(), (long long)(expert_gpu_mb * 1048576.0) / per_layer);
+        if (n_gpu && stored_cpu)
+            throw std::runtime_error("experts stored in the CPU layout: whole expert layers on the GPU are not "
+                                     "implemented (expert_gpu_mb needs CARTHAGE_NE1=1, the per-expert cache)");
         if (n_gpu) CK(cudaMalloc(&expert_buf_, (size_t)n_gpu * per_layer));
         const long long* o = cfg_.slot_offs;
         for (int li : moe) {  // F2: each layer's expert blob is exactly E slots
@@ -521,8 +539,8 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         }
         // symmetric quantization (every offset == -8 * scale, e.g. GPTQ sym): the CPU layout drops the offsets
         // (the kernel recomputes them exactly) - fewer bytes per decoded token, same bits
-        moe_sym_ = std::getenv("CARTHAGE_MOE_STORE_OFFSETS") == nullptr;
-        for (size_t j = 0; j < moe.size() && moe_sym_; ++j) {
+        moe_sym_ = stored_cpu ? q35_desc.moe_symmetric : std::getenv("CARTHAGE_MOE_STORE_OFFSETS") == nullptr;
+        for (size_t j = 0; j < moe.size() && moe_sym_ && !stored_cpu; ++j) {
             const uint8_t* ex = host_ptr("layers." + std::to_string(moe[j]) + ".experts");
             for (int e = 0; ex && e < E && moe_sym_; ++e)
                 for (int p3 = 0; p3 < 3 && moe_sym_; ++p3) {
@@ -532,8 +550,11 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
                                                     (const uint16_t*)(sl + o[3 * p3 + 2]), n);
                 }
         }
-        {  // CPU layout of one expert (fp16 scales / offsets, offsets absent when symmetric):
-           // [gate w | up w | down w | gate s | gate o | up s | up o | down s | down o]
+        if (stored_cpu) {  // the header's own offsets, checked against the layout below by cbin::describe
+            expert_raw_bytes_ = q35_desc.raw_bytes;
+            std::copy(std::begin(q35_desc.raw_off), std::end(q35_desc.raw_off), raw_off_);
+        } else {  // CPU layout of one expert (fp16 scales / offsets, offsets absent when symmetric):
+                  // [gate w | up w | down w | gate s | gate o | up s | up o | down s | down o]
             expert_raw_bytes_ = cbin::cpu_expert_layout((size_t)Hd, (size_t)Ie, (size_t)g, moe_sym_, raw_off_);
         }
         for (size_t j = 0; j < moe.size(); ++j) {
@@ -545,20 +566,9 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
                 CK(cudaMemcpy(expert_buf_ + (size_t)L.gpu_slot0 * cfg_.slot_bytes, ex, per_layer, cudaMemcpyHostToDevice));
                 continue;
             }
-            // 2 MB-aligned, transparent huge pages (the AVX2 kernel streams ~GBs: 4 KB pages cost ~25% of CPU-expert
-            // time in TLB misses), then page-locked in place with cudaHostRegister so prompts DMA it directly
-            const size_t bytes = ((size_t)E * expert_raw_bytes_ + (2u << 20) - 1) / (2u << 20) * (2u << 20);
-            void* mem = nullptr;
-            if (posix_memalign(&mem, 2u << 20, bytes)) throw std::runtime_error("out of host memory for experts");
-            madvise(mem, bytes, MADV_HUGEPAGE);
-            memset(mem, 0, bytes);  // fault the pages in now (as huge pages where possible)
-            if (const cudaError_t re = cudaHostRegister(mem, bytes, cudaHostRegisterDefault); re != cudaSuccess) {
-                free(mem);  // round-2 C5: GBs of host RAM leaked per failed load before
-                throw std::runtime_error(std::string("cudaHostRegister (expert block): ") + cudaGetErrorString(re));
-            }
-            uint8_t* blk = (uint8_t*)mem;
-            cpu_pinned_.push_back(blk);
+            uint8_t* blk = expert_block((size_t)E * expert_raw_bytes_);
             L.cpu_raw = blk;
+            if (stored_cpu) memcpy(blk, ex, (size_t)per_layer);  // the E slots, as stored
             for (int e = 0; e < E; ++e) {
                 const uint8_t* sl = ex + (size_t)e * cfg_.slot_bytes;
                 uint8_t* raw = blk + (size_t)e * expert_raw_bytes_;
@@ -568,8 +578,9 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
                     uint8_t* w = raw + raw_off_[p3];
                     uint16_t* sc = (uint16_t*)(raw + raw_off_[3 + 2 * p3]);
                     uint16_t* of = moe_sym_ ? nullptr : (uint16_t*)(raw + raw_off_[4 + 2 * p3]);
-                    cm_to_cpu_layout((const int32_t*)(sl + o[3 * p3]), (const uint16_t*)(sl + o[3 * p3 + 1]),
-                                     (const uint16_t*)(sl + o[3 * p3 + 2]), K, N, g, w, sc, of);
+                    if (!stored_cpu)
+                        cm_to_cpu_layout((const int32_t*)(sl + o[3 * p3]), (const uint16_t*)(sl + o[3 * p3 + 1]),
+                                         (const uint16_t*)(sl + o[3 * p3 + 2]), K, N, g, w, sc, of);
                     P[p3] = W4Cpu{w, sc, of, N, K, g};
                 }
                 L.cpu_experts.push_back(P);

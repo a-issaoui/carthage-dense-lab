@@ -675,7 +675,7 @@
     "CARTHAGE_Q35_LAYOUT": {
       "class": "test",
       "default": "0",
-      "doc": "tests/test_q35_layout.py only: load a qwen3_5_moe file far enough to allocate (K / V on the attention layers, the DeltaNet state) and exercise rollback and kv_digest; no expert is read and forward refuses by name. Refused on any other family; without it the family is refused at its header"
+      "doc": "tests/test_q35_layout.py and tests/test_q35_moe.py only: load a qwen3_5_moe file far enough to allocate (K / V on the attention layers, the DeltaNet state), exercise rollback and kv_digest and run one layer's MoE block (the experts in their stored CPU layout, the cache); forward refuses by name at the mixers. Refused on any other family; without it the family is refused at its header"
     }
   }
 }

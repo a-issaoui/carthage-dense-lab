@@ -503,3 +503,23 @@ def test_the_30b_header_gives_its_previous_numbers(monkeypatch):
                  "launches": 528, "syncs": 96}
     assert moe.seconds(d, fixed=True) == pytest.approx(0.047087895296928736)
     assert moe.seconds(moe.prefill_pass(moe.shape(h), 512)) == pytest.approx(2.3667266430379748)
+
+
+def test_the_shared_expert_adds_its_launches_and_the_host_blocks_are_whole_huge_pages():
+    """N35 P9: a layer with a shared expert launches 7 more per decoded token (8 when gated); the 30B has none and
+    its record is unchanged. The CPU experts' pinned host blocks: per layer, E experts rounded up to 2 MiB."""
+    h = hdr()
+    plain = moe.decode_token(moe.shape(h))
+    assert moe.shared_launches(moe.shape(h)) == 0 and plain["launches"] == L * 5
+    for li in range(3):
+        h["tensors"][f"layers.{li}.sh_down.qweight"] = {"nbytes": 256, "shape": [1]}
+        h["tensors"][f"layers.{li}.sh_down.scales"] = {"nbytes": 256, "shape": [1]}
+    h["tensors"]["layers.0.sh_router"] = {"nbytes": H * 4, "shape": [H]}
+    s = moe.shape(h)
+    assert (s["shared"], s["shared_gated"], moe.shared_launches(s)) == (3, 1, 3 * 7 + 1)
+    assert moe.decode_token(s)["launches"] == plain["launches"] + 22
+    assert moe.host_expert_bytes(s) == L * 153 * 2 * MIB  # 128 x 2,506,752 B = 153 huge pages exactly
+    assert moe.host_expert_bytes(dict(s, raw=RAW + 256)) == L * 154 * 2 * MIB  # one page more for 32,768 B more
+    assert moe.host_expert_bytes(s, gpu_layers=8) == (L - 8) * 153 * 2 * MIB
+    kat = dict(s, layers=40, E=256, raw=1_671_168)  # the real file's header (build/cbin_header): 204 huge pages a layer
+    assert moe.host_expert_bytes(kat) == 40 * 256 * 1_671_168 == 17_112_760_320

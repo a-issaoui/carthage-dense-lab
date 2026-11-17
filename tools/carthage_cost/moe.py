@@ -154,6 +154,9 @@ def shape(h: dict, symmetric: bool = True) -> dict:
         "attn_layers": types.count("attention"), "dn_layers": dn, "dn_qkv": qkv, "dn_z": z, "dn_state": state,
         "dn_value_heads": c["dn_value_heads"] if dn else 0,
         "router": max(routers) if routers else E * H * 2,  # one layer's router as stored (fp16; f32 in this family)
+        # layers with a shared expert, and those whose shared expert is gated (sigmoid of its own router row)
+        "shared": len({n.split(".sh_down.")[0] for n in T if ".sh_down." in n}),
+        "shared_gated": sum(n.endswith(".sh_router") for n in T),
     }
     if "layer_types" in c:
         # bytes of weights a decoded token reads: every device tensor but the experts and the routers (their own
@@ -192,10 +195,24 @@ def decode_token(s: dict, hit: float = 0.0, ne1_layers: int | None = None, pos: 
         "overlap": round(hit * routed),
         "d2h": L * (2 * k * 4 + H * 2) + n1 * k * H * 4,  # ridx, rw, h (+ NE1's k outputs)
         "h2d": L * H * 4,  # the CPU result
-        # logits, route, wait_flag, f32_to_f16, add (+ NE1's six)
-        "launches": L * 5 + n1 * 6 + mix.get("mixer_launches", 0),
+        # logits, route, wait_flag, f32_to_f16, add (+ NE1's six; + the shared expert's)
+        "launches": L * 5 + n1 * 6 + shared_launches(s) + mix.get("mixer_launches", 0),
         "syncs": L + n1,  # hg1 event (+ NE1's event before the combine)
     }
+
+
+def shared_launches(s: dict) -> int:
+    """The shared expert's launches of a one-row pass, all layers (engine_moe.cu shared_expert_compute and
+    shared_expert_add): the quantiser, gate, up, SiLU * up, the quantiser and down, its add; a gated one also the
+    gate's sigmoid. 8 per gated layer [measured, nsys on the tiny qwen3_5_moe:
+    research/n5/results/n35/p9/moeblock_nsys_counts.json]; the ungated 7 is [calc]."""
+    return 7 * s.get("shared", 0) + s.get("shared_gated", 0)
+
+
+def host_expert_bytes(s: dict, gpu_layers: int = 0) -> int:
+    """Pinned host memory of the CPU experts (engine_load.cu expert_block): one block per layer that keeps its
+    experts on the host, E experts in the CPU layout, rounded up to the 2 MiB huge page."""
+    return (s["layers"] - gpu_layers) * -(-s["E"] * s["raw"] // (2 << 20)) * (2 << 20)
 
 
 def qlinear_launches(n: float) -> int:

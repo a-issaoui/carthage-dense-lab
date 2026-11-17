@@ -147,7 +147,7 @@ def test_engine_order_in_the_header_is_refused(parts, mutated):
 def test_symmetric_comes_from_the_header(parts, mutated):
     c = parts[0]["config"]
     mo = c["moe"]
-    refused(mutated(lambda h: h["config"]["moe"].update(symmetric=True)), "MoE expert slot layout")
+    refused(mutated(lambda h: h["config"]["moe"].update(symmetric=True)), "symmetric expert slots", "not implemented")
     want, slot = cpu_layout(c["hidden"], mo["inter"], mo["group"], True)
 
     def symmetric(h: Header) -> None:  # a consistent symmetric file: no offsets fields, shorter slots
@@ -156,11 +156,17 @@ def test_symmetric_comes_from_the_header(parts, mutated):
         for n, t in h["tensors"].items():
             if n.endswith(".experts"):
                 t.update(nbytes=c["num_experts"] * slot, shape=[c["num_experts"], slot])
-    rc, d, err = run(mutated(symmetric))
-    assert rc == 0, err
-    assert d["moe"]["symmetric"] is True and d["moe"]["raw_off"] == want and d["moe"]["raw_bytes"] == slot
+    # a consistent one too: refused by name on the CPU, not by the engine's generic slot check after a device is up
+    refused(mutated(symmetric), "qwen3_5_moe: symmetric expert slots (moe.symmetric) are not implemented")
     assert want[4] == want[5] and slot < mo["slot_bytes"]
     refused(mutated(lambda h: h["config"]["moe"].pop("symmetric")), "json: missing key 'symmetric'")
+
+
+def test_the_family_requires_renormalised_routing(parts, mutated):
+    """The engine reads norm_topk_prob from the header (default off): the family's files must carry it, true."""
+    assert parts[0]["config"]["norm_topk_prob"] is True
+    refused(mutated(lambda h: h["config"].pop("norm_topk_prob")), "qwen3_5_moe: norm_topk_prob must be true")
+    refused(mutated(lambda h: h["config"].update(norm_topk_prob=False)), "qwen3_5_moe: norm_topk_prob must be true")
 
 
 def test_unknown_requires_entry_refused_by_name(mutated):

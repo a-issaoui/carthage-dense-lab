@@ -6028,7 +6028,7 @@
    ],
    "site": "native/engine_moe.cu",
    "priority": 1,
-   "engine_predicate": "S >= moe_batch_min_ (default 48, CARTHAGE_MOE_BATCH_MIN; engine.h:307, engine_load.cu:636-642); the prompt pass's expert stream (ring_start) starts under cfg_.num_experts && S >= moe_batch_min_ && !q35_ (qwen3_5_moe loads no expert before N35 P9)",
+   "engine_predicate": "S >= moe_batch_min_ (default 48, CARTHAGE_MOE_BATCH_MIN; engine.h:307, engine_load.cu:636-642); the prompt pass's expert stream (ring_start) starts under cfg_.num_experts && S >= moe_batch_min_",
    "launcher": "native/engine_moe.cu moe_block_batch",
    "launcher_predicate": "load refuses moe_inter % 128 || hidden % 128 (engine_load.cu:650-651)",
    "kernel": "batched GPU experts + streamed CPU-layer experts (ring_start at engine_forward.cu:192); a block resident in the NE1 cache is converted from the cache, not streamed (G359)",
@@ -6058,7 +6058,7 @@
     },
     {
      "file": "native/engine_forward.cu",
-     "text": "if (cfg_.num_experts && S >= moe_batch_min_ && !q35_) {"
+     "text": "if (cfg_.num_experts && S >= moe_batch_min_) {"
     }
    ]
   },
@@ -6157,7 +6157,7 @@
    "site": "native/engine_moe.cu",
    "priority": 1,
    "engine_predicate": "hg1 && S == 1 && !on_gpu (CPU-expert layer); S = 2..16: moe.rows_hg1",
-   "launcher": "native/engine_moe.cu:275 hg1_flush",
+   "launcher": "native/engine_moe.cu:278 hg1_flush",
    "launcher_predicate": "n/a",
    "kernel": "deferred CPU experts + launch_wait_flag on the GPU",
    "knob": {
@@ -6240,7 +6240,7 @@
    "site": "native/engine_moe.cu",
    "priority": 1,
    "engine_predicate": "ne1_pending_ = ne1_ && ne1_layer_n_[li] > 0 (inside the HG1 branch); ne1_ = CARTHAGE_NE1, default on when the expert budget is auto (the C API's default, G360) and glibc is 2.39; the cache is sized by expert_fit under the server's cap (empty without one: moe.hg1)",
-   "launcher": "native/engine_moe.cu:99 launch_ne1_experts",
+   "launcher": "native/engine_moe.cu:102 launch_ne1_experts",
    "launcher_predicate": "launcher false -> throw (unverified)",
    "kernel": "VRAM-cached expert blocks via NE1 kernels",
    "knob": {
@@ -6312,6 +6312,46 @@
    ]
   },
   {
+   "id": "moe.cpu_layout",
+   "op": "moe",
+   "phases": [
+    "prefill",
+    "decode",
+    "verify"
+   ],
+   "site": "native/engine_load.cu",
+   "priority": 1,
+   "engine_predicate": "stored_cpu = the header's moe.layout == \"cpu\" (cbin::describe; qwen3_5_moe files, tools/convert_q35.py): each layer's E expert slots are copied into its pinned host block as stored (no symmetry scan, no cm_to_cpu_layout), raw_off_ / expert_raw_bytes_ / moe_sym_ come from the header; whole GPU expert layers are refused by name",
+   "launcher": "native/engine_load.cu expert_block + memcpy",
+   "launcher_predicate": "n/a (host only)",
+   "kernel": "none: the CPU kernels, the NE1 cache and the batched path's cpu_to_gpu_w4 read the stored slots",
+   "knob": {
+    "env": null,
+    "default": null
+   },
+   "fallback": null,
+   "numerics": "byte_identical",
+   "numerics_vs": "the re-laid path (the same CPU layout produced at load)",
+   "numerics_evidence": "tests/test_q35_moe.py (ids, weights and output equal the kernel-backed reference on the file's slots; the host blocks' FNV equals the file's bytes; cache at 0, half and all blocks and 1 / physical threads give equal bytes)",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken"
+   },
+   "notes": "N35 P9: no second copy and no re-lay of the experts (the real KAT file: 40 x 256 x 1,671,168 B = 17,112,760,320 B pinned [calc]); symmetric CPU-layout slots are refused by name on the CPU, before a device is selected (cbin_header.h check_q35), so the header's moe.symmetric is always false here; a slot-format file takes the load-time conversion (cm_to_cpu_layout) as before",
+   "domain": "control",
+   "anchors": [
+    {
+     "file": "native/engine_load.cu",
+     "text": "const bool stored_cpu = q35_desc.moe_layout == \"cpu\";"
+    },
+    {
+     "file": "native/engine_load.cu",
+     "text": "if (stored_cpu) memcpy(blk, ex, (size_t)per_layer);"
+    }
+   ]
+  },
+  {
    "id": "moe.cf1",
    "op": "moe",
    "phases": [
@@ -6320,7 +6360,7 @@
    "site": "native/engine_moe.cu",
    "priority": 1,
    "engine_predicate": "cf1 && M == 1",
-   "launcher": "native/engine_moe.cu:180 cpu_experts",
+   "launcher": "native/engine_moe.cu:183 cpu_experts",
    "launcher_predicate": "n/a",
    "kernel": "all routed experts in two OpenMP regions",
    "knob": {
@@ -9032,10 +9072,10 @@
     "prefill",
     "decode"
    ],
-   "site": "native/engine_moe.cu (moe_block, moe_block_batch, ring_issue, ne1_setup, ne1_fit, ne1_apply, kv_slab_fit, kv_resize)",
+   "site": "native/engine_moe.cu (moe_block, moe_block_batch, ring_issue, ne1_setup, ne1_fit, ne1_apply, debug_moe_layer, kv_slab_fit, kv_resize)",
    "priority": 1,
    "engine_predicate": "the function's transfers",
-   "launcher": "native/engine_moe.cu (moe_block, moe_block_batch, ring_issue, ne1_setup, ne1_fit, ne1_apply, kv_slab_fit, kv_resize)",
+   "launcher": "native/engine_moe.cu (moe_block, moe_block_batch, ring_issue, ne1_setup, ne1_fit, ne1_apply, debug_moe_layer, kv_slab_fit, kv_resize)",
    "launcher_predicate": "none (always launches)",
    "kernel": "cudaMemcpy / cudaMemcpyAsync / cudaMemset",
    "knob": {
@@ -9052,12 +9092,16 @@
     "qwen2.5-3b": "not_taken",
     "qwen2.5-7b-bpts": "n/a"
    },
-   "notes": "MoE routing / expert streaming (frozen)",
+   "notes": "MoE routing / expert streaming (frozen); N35 P9: the cache's direct block upload (ne1_apply) reads the file's stored slots",
    "domain": "coverage",
    "anchors": [
     {
      "file": "native/engine_moe.cu",
      "text": "Engine::moe_block_batch"
+    },
+    {
+     "file": "native/engine_moe.cu",
+     "text": "layers_[p.id / E].cpu_raw + (size_t)(p.id % E) * expert_raw_bytes_, expert_raw_bytes_,"
     }
    ]
   },

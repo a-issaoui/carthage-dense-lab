@@ -1672,6 +1672,53 @@ static int verify(const std::string& path) {
     return got == want ? 0 : 1;
 }
 
+// moeblock model in.bin out.bin max_len max_rows expert_gpu_mb (N35 P9, tests/test_q35_moe.py; a qwen3_5_moe file
+// under CARTHAGE_Q35_LAYOUT=1 only, any other family is refused): one engine over a script of MoE layer calls
+// (Engine::debug_moe_layer). in: per call int32 layer, int32 rows, the rows' fp16 input [rows, H].
+// out: per call int32 n, n int32 routed ids, n fp32 weights (n = rows * k, or 0 where the engine holds only a
+// sub-chunk's), the block's fp16 output [rows, H]. One JSON object on stdout: the cache's counters, the bytes the
+// engine asked its allocators for and each layer's host block digest.
+static int moeblock(const char* model, const char* in_path, const char* out_path, int max_len, int max_rows,
+                    double mb) {
+    Engine eng(model, 1, max_len, max_rows, 0, mb);
+    if (const char* rd = getenv("CARTHAGE_ROUTE_DUMP")) eng.route_dump = checked_fopen(rd, "wb");
+    const std::string in = slurp(in_path);
+    const size_t H = (size_t)eng.config().hidden;
+    FILE* out = checked_fopen(out_path, "wb");
+    std::vector<int> layers;
+    for (size_t at = 0; at < in.size();) {
+        int32_t hd[2];
+        if (in.size() - at < 8) throw std::runtime_error("moeblock: truncated call header");
+        memcpy(hd, in.data() + at, 8);
+        at += 8;
+        if (hd[1] < 1 || (in.size() - at) / (2 * H) < (size_t)hd[1])
+            throw std::runtime_error("moeblock: truncated rows");
+        std::vector<uint16_t> rows((size_t)hd[1] * H);
+        memcpy(rows.data(), in.data() + at, rows.size() * 2);
+        at += rows.size() * 2;
+        const Engine::MoeDebug r = eng.debug_moe_layer(hd[0], rows, hd[1]);
+        const int32_t n = (int32_t)r.ids.size();
+        if (fwrite(&n, 4, 1, out) != 1 || fwrite(r.ids.data(), 4, r.ids.size(), out) != r.ids.size() ||
+            fwrite(r.w.data(), 4, r.w.size(), out) != r.w.size() ||
+            fwrite(r.y.data(), 2, r.y.size(), out) != r.y.size())
+            throw std::runtime_error("moeblock: short write");
+        if (std::find(layers.begin(), layers.end(), hd[0]) == layers.end()) layers.push_back(hd[0]);
+    }
+    checked_fclose(out, "moeblock output");
+    if (eng.route_dump) checked_fclose(eng.route_dump, "route dump");
+    std::sort(layers.begin(), layers.end());
+    long long c[3];
+    eng.ne1_counters(c);
+    printf("{\"ne1\": [%lld, %lld, %lld], \"expert_alloc\": [", c[0], c[1], c[2]);
+    const std::vector<size_t>& al = eng.expert_alloc_bytes();
+    for (size_t i = 0; i < al.size(); ++i) printf("%s%zu", i ? ", " : "", al[i]);
+    printf("], \"host_expert_bytes\": %zu, \"expert_fnv64\": [", eng.host_expert_bytes());
+    for (size_t i = 0; i < layers.size(); ++i)
+        printf("%s\"%016llx\"", i ? ", " : "", (unsigned long long)eng.expert_block_fnv(layers[i]));
+    printf("]}\n");
+    return 0;
+}
+
 // Profiling subcommands historically default to context 300, unlike decodebench's explicit context: keep the default
 // (scripts depend on it) but never silently - a profile at an unintended context is not the measured configuration.
 // layout model slots max_len (N35 P6, tests/test_q35_layout.py): the engine's own accounting of its per-layer buffers
@@ -1805,6 +1852,8 @@ int main(int argc, char** argv) {
         if (argc >= 4 && !strcmp(argv[1], "chunkcheck")) return chunkcheck(argv[2], argv[3]);
         if (argc >= 5 && !strcmp(argv[1], "layout")) return layout(argv[2], atoi(argv[3]), atoi(argv[4]));
         if (argc >= 7 && !strcmp(argv[1], "attnlayer")) return attnlayer(argv[2], atoi(argv[3]), atoi(argv[4]), argv[5], argv[6]);
+        if (argc >= 8 && !strcmp(argv[1], "moeblock"))
+            return moeblock(argv[2], argv[3], argv[4], atoi(argv[5]), atoi(argv[6]), std::max(0.0, atof(argv[7])));
         if (argc >= 3 && !strcmp(argv[1], "rowcost")) return rowcost(argv[2], context_arg(argc, argv, 3, "rowcost"));
         if (argc >= 5 && !strcmp(argv[1], "routedump")) {  // routedump model ids.txt out.bin: 16-row decode-path passes
             Engine eng(argv[2], 1, test_max_len(), 512, 0, expert_gpu_mb());

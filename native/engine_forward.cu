@@ -217,7 +217,8 @@ void Engine::dn_mixer(int li) {
 
 void Engine::gated_attention(int li) {
     throw std::runtime_error("qwen3_5_moe: layer " + std::to_string(li) +
-                             ": the layer after its gated attention is not implemented (P9)");
+                             ": the layer after its gated attention is not implemented in forward (the MoE block "
+                             "alone: debug_moe_layer)");
 }
 
 // q, k and v of a layer on the staged quantisation (qa_ / qxs_ / qasum_) into qp_ / kp_ / vp_, the one selection of
@@ -331,8 +332,8 @@ void Engine::linear(const Linear& L, const __half* x, __half* y, int S, bool rot
 // ids_/slot_/pos_. The Llama layout takes exactly the original sequence of kernels (bit-exact with the oracle).
 void Engine::forward(int S, bool last_only, bool produce_logits) {
     LAUNCH_CHECK();
-    // N35 P6: until P7 / P8 the first layer's mixer refuses; here, before the embedding launches (the layer loop's
-    // selection below is the one they fill)
+    // N35 P6: until P8 and the layer's tail in forward the first layer's mixer refuses; here, before the embedding
+    // launches (the layer loop's selection below is the one they fill)
     if (q35_) layers_[0].mixer == Mixer::DeltaNet ? dn_mixer(0) : gated_attention(0);
     head_argmax_ran_ = false;  // head() sets it when the fused head wrote argmax_
     // An enabled one-row fusion that its launcher refuses would silently measure the unfused path: say so
@@ -348,7 +349,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
     // each layer's expert stream. A piece's launches are those of its own pass, on its own buffers (engine.h Piece);
     // piece p + 1 reads the KV rows piece p wrote in the same layer, queued before it on the one compute stream.
     const int P = grp_n_ ? grp_n_ : 1;
-    if (cfg_.num_experts && S >= moe_batch_min_ && !q35_) {  // (qwen3_5_moe: no expert is loaded before P9)
+    if (cfg_.num_experts && S >= moe_batch_min_) {
         ring_start();  // prompt pass: start streaming CPU-layer experts now
         moe_passes_ += P;
         ++moe_streams_;
@@ -417,7 +418,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
         else if (cfg_.attn_gate) {  // never the dense attention chain below (dispatch.json: !cfg_.attn_gate on its entries)
             flush_add();
             gated_attention(li, S);
-            gated_attention(li);  // the layer's tail is P9's: refused by name
+            gated_attention(li);  // the layer's tail (the MoE block, P9) is not wired here yet: refused by name
             continue;
         }
         if (cfg_.neox) {  // GPT-NeoX: its own layer (no fused paths; x_ in, x_ out)

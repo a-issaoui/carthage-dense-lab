@@ -136,6 +136,20 @@ class Engine {
     // [S, hidden] fp16, written at positions start .. start + S - 1 of a slot; the code forward() will run for the layer
     struct AttentionRows { std::vector<uint16_t> att, y, x; };  // gated attention [S, heads * head_dim], o's output, x + y
     AttentionRows debug_attention(int layer, int slot, int start, const std::vector<uint16_t>& x);
+    // N35 P9, tests only, qwen3_5_moe only (tests/test_q35_moe.py: the family's forward refuses by name until the
+    // DeltaNet mixer and the layer's tail are wired; any other family is refused here, its MoE block is tested
+    // through forward): one
+    // layer's MoE block on rows [S, H] fp16, as forward runs it (moe_block, the batched pass from moe_batch_min_
+    // rows), flushed and joined. ids / w [S, k]: the routing, for S <= MOE_ROWS (one sub-chunk); y [S, H] fp16.
+    struct MoeDebug { std::vector<int32_t> ids; std::vector<float> w; std::vector<uint16_t> y; };
+    MoeDebug debug_moe_layer(int layer, const std::vector<uint16_t>& rows, int S);
+    // the per-expert cache: routed experts served from it, one-row picks, uploads (the release log's three)
+    void ne1_counters(long long out[3]) const { out[0] = ne1_hits_; out[1] = ne1_picks_; out[2] = ne1_uploads_; }
+    // the sizes passed to the allocators (the VRAM model's `experts` group: the cache, its table, the six row
+    // buffers; empty without the cache) and the pinned host blocks of the CPU experts, all layers
+    const std::vector<size_t>& expert_alloc_bytes() const { return ne1_alloc_; }
+    size_t host_expert_bytes() const { return cpu_pinned_bytes_; }
+    uint64_t expert_block_fnv(int layer) const;  // FNV-1a 64 of a layer's host block, its E experts as held
 
     // Appends tokens to a slot in chunks of `chunk` rows; returns the fp32 logits of the last token.
     // chunk <= 16 uses only the row-wise kernels (bit-exact with the Python oracle's chunk=16 prefill).
@@ -376,7 +390,7 @@ class Engine {
     uint64_t dn_digest(uint64_t h);  // kv_digest's tail
     std::pair<float*, size_t> dn_span(int layer, int slot, bool window) const;  // a slot's floats in a layer's buffer
     void dn_mixer(int li);         // P8: the Gated DeltaNet mixer (refuses by name until then)
-    void gated_attention(int li);  // forward()'s call: refuses by name until the layer's tail exists (P9)
+    void gated_attention(int li);  // forward()'s call: refuses by name until it runs the layer's tail (P9's block)
     void gated_attention(int li, int S);  // P7: attention with the output gate and the partial rotary, x_ += o(att)
     bool qkv(const LayerW& L, int S);     // q, k, v on the staged quantisation: TRI1 (true), else pair / single launches
     // N5 G380 b, the elastic boundary (MoE with the fitted adaptive NE1 cache, fp16 KV, one slot): expert_fit moves
@@ -426,6 +440,8 @@ class Engine {
     // MoE
     uint8_t* expert_buf_ = nullptr;                                  // GPU layers' experts, slot format
     std::vector<void*> cpu_pinned_;                                  // CPU layers' experts (pinned CPU layout)
+    size_t cpu_pinned_bytes_ = 0;                                    // their bytes (2 MiB multiples per layer)
+    uint8_t* expert_block(size_t bytes);                             // one layer's block: aligned, faulted in, pinned
     size_t expert_raw_bytes_ = 0;                                    // one expert in the CPU layout
     size_t raw_off_[9] = {};                                         // gate/up/down w, s, o inside it
     bool moe_sym_ = false;                                           // offsets not stored (= -8 * scale)
@@ -500,6 +516,7 @@ class Engine {
     // not depend on the placement. Only one-row passes drive the placement (ne1_plan), so it does not depend on drafts
     bool ne1_ = false;
     uint8_t* ne1_cache_ = nullptr;          // blocks of expert_raw_bytes_
+    std::vector<size_t> ne1_alloc_;         // the bytes of ne1_setup's device allocations, the cache first
     int* ne1_tab_ = nullptr;                // device [layers][E] -> block or -1
     std::vector<int> ne1_tab_h_;            // host copy
     std::vector<int> ne1_layer_n_;          // resident experts per layer

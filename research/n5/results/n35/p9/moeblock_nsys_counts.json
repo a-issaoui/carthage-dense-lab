@@ -1,0 +1,61 @@
+{
+ "what": "nsys counts of one-row MoE layer calls on the tiny qwen3_5_moe of tests/test_q35_moe.py (carthage-native moeblock, 50 tokens x 3 layers, every layer with a gated shared expert) [measured]",
+ "date": "2026-11-17",
+ "gpu": "GTX 1650",
+ "calls": 150,
+ "runs": {
+  "cache0": {
+   "note": "no expert cache: the routed experts on the CPU",
+   "kernels": {
+    "wait_flag_kernel": 150,
+    "qgemv2_pf_kernel": 450,
+    "moe_route_kernel": 150,
+    "quantize_warp_kernel": 300,
+    "gate_sigmoid_kernel": 150,
+    "moe_logits_kernel": 150,
+    "add_gated_kernel": 150,
+    "silu_mul_kernel": 150,
+    "f32_to_f16_kernel": 150
+   },
+   "launches": 1800,
+   "api": {
+    "cudaLaunchKernel": 1800,
+    "cudaMemcpy": 542,
+    "cudaStreamSynchronize": 300,
+    "cudaMemcpyAsync": 750,
+    "cudaEventSynchronize": 150,
+    "cudaDeviceSynchronize": 2
+   },
+   "launches_per_call": 12.0,
+   "event_syncs_per_call": 1.0
+  },
+  "cacheall": {
+   "note": "CARTHAGE_NE1=1, CARTHAGE_NE1_ADAPT=0, every block resident: the routed experts on the GPU",
+   "kernels": {
+    "wait_flag_kernel": 150,
+    "ne1_routed_gemv_kernel": 450,
+    "qgemv2_pf_kernel": 450,
+    "moe_route_kernel": 150,
+    "quantize_warp_kernel": 300,
+    "ne1_silu_mul_kernel": 150,
+    "gate_sigmoid_kernel": 150,
+    "ne1_quantize_kernel": 300,
+    "moe_logits_kernel": 150,
+    "add_gated_kernel": 150,
+    "silu_mul_kernel": 150,
+    "f32_to_f16_kernel": 150
+   },
+   "launches": 2700,
+   "api": {
+    "cudaLaunchKernel": 2700,
+    "cudaMemcpy": 568,
+    "cudaMemcpyAsync": 900,
+    "cudaStreamSynchronize": 300,
+    "cudaEventSynchronize": 300,
+    "cudaDeviceSynchronize": 4
+   },
+   "launches_per_call": 18.0,
+   "event_syncs_per_call": 2.0
+  }
+ }
+}
