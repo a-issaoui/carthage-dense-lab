@@ -30,10 +30,11 @@ Reading:
   re-reads the state through k at every step, so an error in S is corrected like a value error, not accumulated.
 - (d) equals (a) everywhere: writing fp32 from the DeltaNet GEMVs buys nothing. The error is the INT8 input.
 - (c) equals (b) within noise: fp32 inside the block buys nothing over fp16 activations.
-- If the full five-task row (queued below) or G4 fails for (a), the fallback is (b), one new GEMV family.
+- The full five-task row (below) passed for (a), and (a) minus (b) is not different from zero: the fallback (b) is not
+  built. If G4 fails for (a), (b) is still the fallback, one new GEMV family.
 
-**Not a gate verdict.** Two tasks give a t-interval with one degree of freedom, and G4 (long context) is not measured
-on the real model beyond 3,249 tokens. The full row is written out under "Queued".
+**The two-task rows above are not the gate verdict; the five-task row below is.** G4 (long context) is not measured
+on the real model beyond 3,249 tokens.
 
 ## Method
 
@@ -268,18 +269,26 @@ What this study gives for it [measured, convention (a), tiny model]:
 - A bound on the local reading can: per layer input, layer output error at most 0.106 over the stream (median
   8.4e-3), DeltaNet branch error at most 3.6e-2, state error at most 9.7e-3.
 
-## Queued: the full five-task row
+## The full five-task row (the gate row for convention a)
 
-Not run (the task allowed 25 minutes; the two-task row and the slice used 22.6). Scratch needs 31 GB free.
+`q35_precision_real_full.json`, 2026-11-17: movefn, roman, undo, unique, weekdays; 12,003 tokens per row, 7,766 output
+tokens; fp32 weights, each activation convention against the fp32 oracle on the same tokens.
 
-    cd <repo-root>/research/n5/results/n35/precision
-    CUDA_VISIBLE_DEVICES="" nice -n 19 python3 -B q35_precision.py real \
-        --tasks movefn,roman,undo,unique,weekdays \
-        --model <models>/KAT-Coder-V2.5-Dev --scratch <scratch>/precision-full
+| Output tokens, delta-NLL, nats [measured] | a | b | c | d |
+|---|---|---|---|---|
+| mean of the five tasks | +0.0037 | +0.0032 | +0.0051 | +0.0033 |
+| t-interval half width (4 degrees of freedom) | 0.0024 | 0.0048 | 0.0051 | 0.0033 |
+| pooled over tokens | +0.0037 | +0.0025 | +0.0035 | +0.0035 |
 
-Writes `q35_precision_real_full.json`. Predicted [calc from this row's 6.4 ms per token and layer for the five
-streams]: 12,003 tokens per row, 3,070 s of layers + 230 s cold + 330 s scoring = 61 minutes, peak RSS 8 to 9 GiB
-[estimate]. It gives the t-interval over five tasks (4 degrees of freedom) that G1 needs.
+- **Convention (a) passes level B's end-to-end part:** its upper bound, +0.0061 nats, is under the 0.05 limit by a
+  factor of eight. Predicted before the run: under 0.005 [estimate]; the mean agrees, the upper bound is 0.001 over.
+- a minus b, paired: +0.0006 nats, interval -0.0023 to +0.0034: not different from zero. The fallback (b) buys nothing
+  that five tasks can show, so no new GEMV family is built.
+- Top-1 agreement over all positions 94.5% (a); the prefix KL stays 0.35, the model's own amplification (see above).
+- Time: 5,869 s against 3,660 s predicted [calc], +60%. The run shared the host with two full rebuilds and test runs
+  (load average up to 14.2 on 12 threads; layer 36 alone took 922 s against about 95 s for its neighbours). The model
+  of the idle host is not refuted by a loaded row; it is not confirmed either. Peak RSS 7.80 GiB against 8 to 9
+  [estimate].
 
 ## Runs
 

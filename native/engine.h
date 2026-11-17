@@ -40,7 +40,11 @@ struct Linear {
     const __half* bias = nullptr;
 };
 
+// N35 P6: what mixes the sequence in a layer (the header's `layer_types`; every family but qwen3_5_moe: attention)
+enum class Mixer { Attention, DeltaNet };
+
 struct LayerW {
+    Mixer mixer = Mixer::Attention;  // Attention: K / V in kc_ / vc_; DeltaNet: the recurrent state in dn_s_ / dn_win_
     // in_norm: before attention; post_norm: before the MLP; *_out_norm: on the branch outputs (Gemma, OLMo 2);
     // q_norm / k_norm: over the whole projection (OLMo 2) or each head (Qwen3, Gemma 3). Absent = nullptr.
     const __half *in_norm = nullptr, *post_norm = nullptr, *attn_out_norm = nullptr, *mlp_out_norm = nullptr;
@@ -85,6 +89,10 @@ struct Config {
     bool norm_topk = false;
     float routed_scale = 1.f;  // DeepSeek routed_scaling_factor
     long long slot_bytes = 0, slot_offs[9] = {};
+    // qwen3_5_moe (N35): the Gated DeltaNet layers' key / value heads and head widths, the causal conv's taps, and
+    // the attention layers' output gate (runtime/engine.py ModelConfig, same names)
+    int dn_key_heads = 0, dn_value_heads = 0, dn_key_dim = 0, dn_value_dim = 0, dn_conv = 0;
+    bool attn_gate = false;
 };
 
 class Engine {
@@ -108,8 +116,21 @@ class Engine {
         if (slot < 0 || slot >= n_slots_) throw std::runtime_error("slot out of range");
     }
     int seq_len(int slot) const { check_slot(slot); return lens_[slot]; }
-    void reset(int slot) { check_slot(slot); lens_[slot] = 0; }
-    void rollback(int slot, int n);  // keep the first n positions
+    void reset(int slot) { check_slot(slot); lens_[slot] = 0; if (dn_layers_) dn_zero(slot); }
+    // keep the first n positions. A slot with recurrent state (Gated DeltaNet layers) holds its whole prefix folded
+    // into that state: n is its length (nothing to do) or 0 (the state and the conv's window zeroed), else it throws
+    void rollback(int slot, int n);
+    // N35 P6: the engine's own accounting, per layer (bytes over every slot; 0: the layer has no such buffer), for
+    // the VRAM model (tools/carthage_cost/moe.py allocations) and tests/test_q35_layout.py
+    struct LayerBytes { size_t k = 0, v = 0, state = 0, window = 0; };
+    std::vector<LayerBytes> layer_bytes() const;
+    size_t arena_bytes() const { return blob_bytes_; }
+    size_t kv_position_bytes() const { return kv_pos_bytes(); }
+    // one slot's S [value heads, key dim, value dim] (window = false) or conv window [qkv, dn_conv - 1] of a
+    // DeltaNet layer, fp32, read / written whole (fixture comparisons; the layout test's one changed float)
+    std::vector<float> dn_get(int layer, int slot, bool window);
+    void dn_set(int layer, int slot, bool window, const std::vector<float>& v);
+    void debug_set_len(int slot, int n);  // tests only: a length without a pass (the layout test: forward refuses)
 
     // Appends tokens to a slot in chunks of `chunk` rows; returns the fp32 logits of the last token.
     // chunk <= 16 uses only the row-wise kernels (bit-exact with the Python oracle's chunk=16 prefill).
@@ -335,8 +356,22 @@ class Engine {
     __half *rope_ext_cos_ = nullptr, *rope_ext_sin_ = nullptr;  // N1: a CARTHAGE_ROPE_TABLE sidecar's max_len rows
     std::vector<LayerW> layers_;
     // KV cache: per layer [NS, KVH, L, D]
-    std::vector<__half*> kc_, vc_;
+    std::vector<__half*> kc_, vc_;        // indexed by layer; nullptr on a layer without a cache (DeltaNet)
     size_t kc_bytes_ = 0, vc_bytes_ = 0;  // one layer's allocation
+    int kv_layers_ = 0;                   // layers that hold a cache (every layer but the DeltaNet ones)
+    bool has_kv(size_t layer) const { return layers_[layer].mixer == Mixer::Attention; }
+    // N35 P6: the Gated DeltaNet layers' recurrent state, fp32, indexed by layer (nullptr on attention layers):
+    // S [NS, value heads, key dim, value dim] and the conv's last dn_conv - 1 input columns [NS, qkv, dn_conv - 1].
+    // Zero = an empty sequence. reset / rollback(slot, 0) zero a slot's; kv_digest folds every byte in.
+    std::vector<float*> dn_s_, dn_win_;
+    size_t dn_s_bytes_ = 0, dn_win_bytes_ = 0;  // one layer's allocation (all slots)
+    int dn_layers_ = 0;
+    bool q35_ = false;  // model_type qwen3_5_moe, loaded under CARTHAGE_Q35_LAYOUT (engine_load.cu)
+    void dn_zero(int slot);
+    uint64_t dn_digest(uint64_t h);  // kv_digest's tail
+    std::pair<float*, size_t> dn_span(int layer, int slot, bool window) const;  // a slot's floats in a layer's buffer
+    void dn_mixer(int li);         // P8: the Gated DeltaNet mixer (refuses by name until then)
+    void gated_attention(int li);  // P7: attention with the output gate and the partial rotary (refuses by name)
     // N5 G380 b, the elastic boundary (MoE with the fitted adaptive NE1 cache, fp16 KV, one slot): expert_fit moves
     // the KV into one slab shared with the cache. The KV sits at the bottom with a stride of kv_cap_ positions (a
     // multiple of kv_step_, never above max_len_), kc_ / vc_ are views into it; the cache's blocks are counted from
@@ -354,7 +389,7 @@ class Engine {
     bool kv_dead_ = false;  // a resize failed half way: the rows are lost
     long long kv_grows_ = 0, kv_shrinks_ = 0, kv_evicted_ = 0;
     double kv_ms_ = 0;
-    size_t kv_pos_bytes() const { return kc_.size() * 2 * cfg_.kv_heads * cfg_.head_dim * 2; }  // one position, every buffer
+    size_t kv_pos_bytes() const { return (size_t)kv_layers_ * 2 * cfg_.kv_heads * cfg_.head_dim * 2; }  // one position, every buffer
     int ne1_floor_for(int cap) const;
     bool kv_slab_fit(long long nblk);       // false: the fixed layout stays (the caller fits the cache as before)
     void kv_place();                        // kc_ / vc_ at kv_cap_

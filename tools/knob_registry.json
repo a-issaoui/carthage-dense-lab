@@ -671,6 +671,11 @@
       "default": "",
       "doc": "N5 G208 / FIXES G236, G243: r[:i] puts a NaN at vocabulary index i (default 0) of the r-th logits row the 7B engine produces (prefill and verification rows from 0), on the device before any argmax; the quality modes must fail",
       "bpts_memory": false
+    },
+    "CARTHAGE_Q35_LAYOUT": {
+      "class": "test",
+      "default": "0",
+      "doc": "tests/test_q35_layout.py only: load a qwen3_5_moe file far enough to allocate (K / V on the attention layers, the DeltaNet state) and exercise rollback and kv_digest; no expert is read and forward refuses by name. Refused on any other family; without it the family is refused at its header"
     }
   }
 }

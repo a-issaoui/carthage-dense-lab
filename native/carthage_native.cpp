@@ -17,6 +17,7 @@ using carthage::gate_digest_on;
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <sstream>
 #include <thread>
@@ -1673,6 +1674,96 @@ static int verify(const std::string& path) {
 
 // Profiling subcommands historically default to context 300, unlike decodebench's explicit context: keep the default
 // (scripts depend on it) but never silently - a profile at an unintended context is not the measured configuration.
+// layout model slots max_len (N35 P6, tests/test_q35_layout.py): the engine's own accounting of its per-layer buffers
+// (K, V, DeltaNet state and conv window: bytes, 0 where a layer has none), then a fixed script on rollback, reset and
+// kv_digest, one JSON object on stdout. A refusal is reported as its message, "ok" otherwise.
+static int layout(const char* model, int slots, int max_len) {
+    Engine eng(model, slots, max_len, 16, 0, 0.0);
+    const std::vector<Engine::LayerBytes> lb = eng.layer_bytes();
+    const auto list = [&](const char* key, size_t Engine::LayerBytes::* f) {
+        printf("\"%s\": [", key);
+        for (size_t i = 0; i < lb.size(); ++i) printf("%s%zu", i ? ", " : "", lb[i].*f);
+        printf("], ");
+    };
+    printf("{");
+    list("k_bytes", &Engine::LayerBytes::k);
+    list("v_bytes", &Engine::LayerBytes::v);
+    list("state_bytes", &Engine::LayerBytes::state);
+    list("window_bytes", &Engine::LayerBytes::window);
+    printf("\"kv_pos_bytes\": %zu, \"arena_bytes\": %zu, ", eng.kv_position_bytes(), eng.arena_bytes());
+    std::vector<int> dn;  // the layers with recurrent state
+    for (size_t i = 0; i < lb.size(); ++i)
+        if (lb[i].state) dn.push_back((int)i);
+    const uint64_t seed = 0xcbf29ce484222325ull;
+    const auto digest = [&](const char* key) { printf("\"%s\": \"%016llx\", ", key, (unsigned long long)eng.kv_digest(seed)); };
+    const auto attempt = [&](const char* key, const std::function<void()>& f) {
+        std::string msg = "ok";
+        try { f(); } catch (const std::exception& e) { msg = e.what(); }
+        for (char& ch : msg)
+            if (ch == '"' || ch == '\\' || (unsigned char)ch < 0x20) ch = ' ';
+        printf("\"%s\": \"%s\", ", key, msg.c_str());
+    };
+    const auto count = [&](const char* key, float want, bool equal) {  // per slot, over its state and windows
+        printf("\"%s\": [", key);
+        for (int sl = 0; sl < slots; ++sl) {
+            long long n = 0;
+            for (int li : dn)
+                for (const bool window : {false, true})
+                    for (float v : eng.dn_get(li, sl, window)) n += (v == want) == equal;
+            printf("%s%lld", sl ? ", " : "", n);
+        }
+        printf("], ");
+    };
+    const auto nonzero = [&](const char* key) { count(key, 0.f, false); };
+    // every family: the digest of the zeroed buffers at length 0 and at length 5 (an MoE engine with one slot
+    // digests its committed rows, the others every byte), then after a pass where one runs
+    digest("digest0");
+    eng.debug_set_len(0, 5);
+    digest("digest_len5");
+    eng.debug_set_len(0, 0);
+    if (!dn.empty()) {  // one float of the last slot's state, then of its window, in the last DeltaNet layer
+        for (const bool window : {false, true}) {
+            std::vector<float> v = eng.dn_get(dn.back(), slots - 1, window);
+            v.back() = 1.f;
+            eng.dn_set(dn.back(), slots - 1, window, v);
+            digest(window ? "digest_window" : "digest_state");
+            v.back() = 0.f;
+            eng.dn_set(dn.back(), slots - 1, window, v);
+        }
+        digest("digest_restored");
+    }
+    attempt("forward", [&] { (void)eng.prefill(0, {1, 2, 3}, 16); });
+    printf("\"len_after_forward\": %d, ", eng.seq_len(0));
+    digest("digest_after_forward");
+    for (int sl = 0; sl < slots; ++sl) {  // every slot: 5 positions and a state of ones
+        eng.rollback(sl, 0);
+        eng.debug_set_len(sl, 5);
+        for (int li : dn)
+            for (const bool window : {false, true})
+                eng.dn_set(li, sl, window, std::vector<float>(eng.dn_get(li, sl, window).size(), 1.f));
+    }
+    attempt("rollback_mid", [&] { eng.rollback(0, 3); });
+    printf("\"len_after_mid\": %d, ", eng.seq_len(0));
+    nonzero("nonzero_after_mid");
+    attempt("rollback_len", [&] { eng.rollback(0, eng.seq_len(0)); });
+    nonzero("nonzero_after_len");
+    attempt("rollback_zero", [&] { eng.rollback(0, 0); });
+    printf("\"len_after_zero\": %d, ", eng.seq_len(0));
+    nonzero("nonzero_after_zero");
+    count("ones_after_zero", 1.f, true);  // the other slots: every float still the 1 written above
+    for (int sl = 0; sl < slots; ++sl) eng.reset(sl);
+    nonzero("nonzero_after_reset");
+    for (int li : dn)  // a dirty state at length 0: rollback(slot, 0) zeroes it all the same
+        for (const bool window : {false, true})
+            eng.dn_set(li, 0, window, std::vector<float>(eng.dn_get(li, 0, window).size(), 1.f));
+    nonzero("nonzero_dirty_at_zero");
+    attempt("rollback_dirty", [&] { eng.rollback(0, 0); });
+    nonzero("nonzero_after_dirty_rollback");
+    if (!dn.empty()) digest("digest_end");
+    printf("\"slots\": %d}\n", slots);
+    return 0;
+}
+
 static int context_arg(int argc, char** argv, int i, const char* cmd) {
     if (argc > i) return atoi(argv[i]);
     fprintf(stderr, "%s: no context given, using the default 300 (pass it explicitly to profile another context)\n", cmd);
@@ -1685,6 +1776,7 @@ int main(int argc, char** argv) {
         if (argc >= 3 && !strcmp(argv[1], "verify")) return verify(argv[2]);
         if (argc >= 4 && !strcmp(argv[1], "test")) return test(argv[2], argv[3]);
         if (argc >= 4 && !strcmp(argv[1], "chunkcheck")) return chunkcheck(argv[2], argv[3]);
+        if (argc >= 5 && !strcmp(argv[1], "layout")) return layout(argv[2], atoi(argv[3]), atoi(argv[4]));
         if (argc >= 3 && !strcmp(argv[1], "rowcost")) return rowcost(argv[2], context_arg(argc, argv, 3, "rowcost"));
         if (argc >= 5 && !strcmp(argv[1], "routedump")) {  // routedump model ids.txt out.bin: 16-row decode-path passes
             Engine eng(argv[2], 1, test_max_len(), 512, 0, expert_gpu_mb());

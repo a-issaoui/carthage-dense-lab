@@ -715,9 +715,11 @@ int Engine::ne1_floor_for(int cap) const {
 
 void Engine::kv_place() {
     const size_t buf = (size_t)cfg_.kv_heads * kv_cap_ * cfg_.head_dim * 2;  // today's order: K then V of each layer
-    for (size_t i = 0; i < kc_.size(); ++i) {
-        kc_[i] = (__half*)(kv_slab_ + 2 * i * buf);
-        vc_[i] = (__half*)(kv_slab_ + (2 * i + 1) * buf);
+    for (size_t i = 0, j = 0; i < kc_.size(); ++i) {  // j: the caches in layer order (none on a DeltaNet layer)
+        if (!has_kv(i)) continue;
+        kc_[i] = (__half*)(kv_slab_ + 2 * j * buf);
+        vc_[i] = (__half*)(kv_slab_ + (2 * j + 1) * buf);
+        ++j;
     }
     kc_bytes_ = vc_bytes_ = buf;
 }
@@ -741,7 +743,12 @@ bool Engine::kv_slab_fit(long long nblk) {
         kv_cap_ = max_len_;
         kv_dead_ = true;
         for (auto* v : {&kc_, &vc_})
-            for (__half*& q : *v) { q = nullptr; CK(cudaMalloc(&q, fixed)); CK(cudaMemset(q, 0, fixed)); }
+            for (size_t i = 0; i < v->size(); ++i) {
+                __half*& q = (*v)[i];
+                q = nullptr;
+                if (!has_kv(i)) continue;
+                CK(cudaMalloc(&q, fixed)); CK(cudaMemset(q, 0, fixed));
+            }
         CK(cudaDeviceSynchronize());  // G399: zeroed before a launch on st_
         kv_dead_ = false;
     };
@@ -781,7 +788,7 @@ void Engine::kv_resize(int cap, int live) {
     if (hg1_L_ || !ne1_promo_.empty()) throw std::runtime_error("kv_resize: an expert job is pending");
     const auto t0 = std::chrono::steady_clock::now();
     const int E = cfg_.num_experts, old = kv_cap_, P = (int)ne1_owner_.size();
-    const size_t hb = (size_t)cfg_.head_dim * 2, items = kc_.size() * 2 * cfg_.kv_heads, n = (size_t)live * hb;
+    const size_t hb = (size_t)cfg_.head_dim * 2, items = (size_t)kv_layers_ * 2 * cfg_.kv_heads, n = (size_t)live * hb;
     try {
         CK(cudaDeviceSynchronize());  // nothing reads the cache or the rows while they move
         // item it = one (buffer, kv head): live rows at it * stride. A chunk no longer than the item's shift never

@@ -328,6 +328,7 @@ def test_family_fields_the_engine_reads_later(mutated):
     refused(edit("layers", "x", sub=True), "moe.layers")
     refused(edit("layers", [True] * 7 + [False], sub=True), "every layer is MoE")
     refused(edit("kv_lora_rank", 5), "kv_lora_rank")
+    refused(edit("dn_conv", 1), "dn_conv must be at least 2")  # the oracle keeps dn_conv - 1 columns: none at one tap
 
 
 def test_offsets_flag_agrees_with_the_tensor_table(mutated):

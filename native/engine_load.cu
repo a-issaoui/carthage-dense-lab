@@ -33,7 +33,13 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     struct Cleanup { Engine* e; bool armed; ~Cleanup() { if (armed) e->release(); } } cleanup{this, false};
     const char* base = (const char*)map;
     // the header is read and refused on the CPU, before a device is selected (native/cbin_header.h, N35 P4)
-    const cbin::Header cb = cbin::read_header(base, fsize, fsize, &cbin::engine_features());
+    // N35 P6: qwen3_5_moe stays refused (by its `requires`) until every package of the native decode has landed.
+    // CARTHAGE_Q35_LAYOUT=1 (tests/test_q35_layout.py only) reads the header against the family's full feature list
+    // and loads what P6 covers: the per-layer K / V and recurrent state, rollback and kv_digest. No expert is read
+    // and forward() refuses by name at the first layer.
+    const bool q35_layout = env_flag("CARTHAGE_Q35_LAYOUT", false);
+    const cbin::Header cb = cbin::read_header(base, fsize, fsize,
+                                              q35_layout ? &cbin::q35_features() : &cbin::engine_features());
     const cj::Value& h = cb.h;
     const size_t blob_off = cb.blob_off;
     blob_bytes_ = cb.blob_bytes;
@@ -50,11 +56,25 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         (long long)cfg_.kv_heads * cfg_.head_dim > INT_MAX)
         throw std::runtime_error("invalid attention dimensions");
     for (auto& e : c["eos_token_ids"].arr) cfg_.eos.push_back(e.i32());
+    q35_ = cfg_.model_type == "qwen3_5_moe";
+    if (q35_layout != q35_)
+        throw std::runtime_error(q35_ ? "qwen3_5_moe: the native decode is not implemented"
+                                      : "CARTHAGE_Q35_LAYOUT=1 loads a qwen3_5_moe file only, not " + cfg_.model_type);
+    // the family's tensor set, shapes and expert slots, checked whole on the CPU (cbin_header.h check_q35)
+    const cbin::Description q35_desc = q35_ ? cbin::describe(cb) : cbin::Description{};
+    if (q35_) {
+        cfg_.dn_key_heads = c["dn_key_heads"].i32(); cfg_.dn_value_heads = c["dn_value_heads"].i32();
+        cfg_.dn_key_dim = c["dn_key_dim"].i32(); cfg_.dn_value_dim = c["dn_value_dim"].i32();
+        cfg_.dn_conv = c["dn_conv"].i32(); cfg_.attn_gate = c["attn_gate"].tf();
+        if (expert_auto || expert_gpu_mb > 0.0 || env_flag("CARTHAGE_NE1", false))
+            throw std::runtime_error("qwen3_5_moe: experts on the GPU (expert_gpu_mb, auto, CARTHAGE_NE1) are not "
+                                     "implemented (P9)");
+    }
     static const char* kArchs[] = {"qwen2", "llama", "mistral", "qwen3", "gemma2", "gemma3_text", "phi3", "granite",
                                    "olmo2", "minicpm3", "deepseek_v2", "qwen2_moe", "qwen3_moe", "olmoe", "mixtral",
                                    "gpt_neox", "stablelm"};
-    if (std::find_if(std::begin(kArchs), std::end(kArchs), [&](const char* a) { return cfg_.model_type == a; }) ==
-        std::end(kArchs))
+    if (!q35_ && std::find_if(std::begin(kArchs), std::end(kArchs), [&](const char* a) { return cfg_.model_type == a; }) ==
+                     std::end(kArchs))
         throw std::runtime_error("native runtime: unsupported architecture " + cfg_.model_type);
     // architecture options (absent in files written before they existed: Llama defaults)
     auto num = [&](const char* k, float dflt) {
@@ -99,7 +119,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
                 throw std::runtime_error("gpt_neox: multi-head attention only (kv_heads == heads)");
             if (cfg_.rotary_dim < 0 || cfg_.rotary_dim % 2 || cfg_.rotary_dim > cfg_.head_dim)
                 throw std::runtime_error("gpt_neox: rotary_dim must be even and at most head_dim");
-        } else if (nk != "rms" || !gated || cfg_.rotary_dim != 0 || lay == "parallel") {
+        } else if (nk != "rms" || !gated || (cfg_.rotary_dim != 0 && !q35_) || lay == "parallel") {
             throw std::runtime_error(cfg_.model_type + ": LayerNorm / plain MLP / partial rotary / parallel layout are "
                                      "implemented for gpt_neox only");
         }
@@ -308,6 +328,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         L.router = (const __half*)ptr(p + ".router");
         L.sh_gate = lin(p + ".sh_gate"); L.sh_up = lin(p + ".sh_up"); L.sh_down = lin(p + ".sh_down");
         L.sh_router = (const __half*)ptr(p + ".sh_router");
+        if (q35_ && q35_desc.layer_types[i] == "deltanet") L.mixer = Mixer::DeltaNet;
         layers_.push_back(L);
     }
     // The byte-size checks in lin() make each individual packed tensor safe.  These semantic checks additionally
@@ -327,7 +348,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     expect_tensor("final_norm", (size_t)cfg_.hidden * fw, fdt);
     // Standard GQA rotates the full attention head.  MLA rotates only qk_rope; MiniCPM3 in particular has
     // head_dim=96 but qk_rope=32, so validating every architecture against head_dim rejects a valid artifact.
-    const int rope_dim = mla ? cfg_.qk_rope : (cfg_.neox && cfg_.rotary_dim) ? cfg_.rotary_dim : cfg_.head_dim;
+    const int rope_dim = mla ? cfg_.qk_rope : ((cfg_.neox || q35_) && cfg_.rotary_dim) ? cfg_.rotary_dim : cfg_.head_dim;
     if (rope_dim < 2 || rope_dim % 2)
         throw std::runtime_error("invalid rotary dimension " + std::to_string(rope_dim));
     expect_tensor("rope_cos", (size_t)rope_len_ * rope_dim * fw, fdt);
@@ -435,7 +456,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             expect_tensor(p + ".w_uv", (size_t)NH * DV * R * 2, "f16");
         }
     }
-    if (!mla) {
+    if (!mla && !q35_) {  // (qwen3_5_moe: no q / k / v / o on a DeltaNet layer; describe() checked its linears)
         const int qn = cfg_.heads * cfg_.head_dim, kvn_out = cfg_.kv_heads * cfg_.head_dim;
         for (int i = 0; i < cfg_.layers; ++i) {
             const std::string p = "layers." + std::to_string(i);
@@ -470,7 +491,11 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     }
     // ---- MoE experts: the last layers that fit expert_gpu_mb keep all experts in VRAM (slot format, grouped kernels);
     // the others are converted to the CPU kernel's layout (runtime/moe.py _place_cpu does the same)
-    if (cfg_.num_experts) {
+    if (q35_) {  // P6 reads no expert: the stored slots are the CPU kernel's already (P9 maps them)
+        moe_sym_ = q35_desc.moe_symmetric;
+        expert_raw_bytes_ = q35_desc.raw_bytes;
+        std::copy(std::begin(q35_desc.raw_off), std::end(q35_desc.raw_off), raw_off_);
+    } else if (cfg_.num_experts) {
         require_cpu_isa("MoE engine (CPU experts)");  // FOUND_ISSUES E1
         const int E = cfg_.num_experts, Hd = cfg_.hidden, Ie = cfg_.moe_inter, g = cfg_.moe_group;
         std::vector<int> moe;
@@ -599,7 +624,15 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     kv_cap_ = max_len_;
     {  // N5 G400: a window whose cache cannot fit is refused with what fits, not by cudaMalloc (the loop below's bytes)
         const size_t scales = kv8_ ? kvn / KV8_GROUP * 2 * (kv8v_ ? 1 : 2) : 0;
-        const double need = (double)cfg_.layers * (double)(kc_bytes_ + vc_bytes_ + scales);
+        for (int i = 0; i < cfg_.layers; ++i) kv_layers_ += has_kv(i);  // kv.attn_layers: no cache on a DeltaNet layer
+        dn_layers_ = cfg_.layers - kv_layers_;
+        if (dn_layers_) {  // S and the conv's window of one layer, every slot (fp32)
+            const size_t qkv = 2 * (size_t)cfg_.dn_key_heads * cfg_.dn_key_dim + (size_t)cfg_.dn_value_heads * cfg_.dn_value_dim;
+            dn_s_bytes_ = (size_t)n_slots_ * cfg_.dn_value_heads * cfg_.dn_key_dim * cfg_.dn_value_dim * 4;
+            dn_win_bytes_ = (size_t)n_slots_ * qkv * (cfg_.dn_conv - 1) * 4;
+        }
+        const double need = (double)kv_layers_ * (double)(kc_bytes_ + vc_bytes_ + scales) +
+                            (double)dn_layers_ * (double)(dn_s_bytes_ + dn_win_bytes_);
         size_t f, t;
         CK(cudaMemGetInfo(&f, &t));
         if (need > (double)f)  // the cache is linear in max_len; the activations come after it: an upper bound
@@ -610,6 +643,10 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     }
     for (int i = 0; i < cfg_.layers; ++i) {
         __half *k, *v = nullptr;
+        if (!has_kv(i)) {  // (never with an INT8 cache: refused above, so ks_ / vs_ stay per layer too)
+            kc_.push_back(nullptr); vc_.push_back(nullptr);
+            continue;
+        }
         CK(cudaMalloc(&k, kvn * k_elem)); CK(cudaMemset(k, 0, kvn * k_elem));
         if (!mla) { CK(cudaMalloc(&v, kvn * v_elem)); CK(cudaMemset(v, 0, kvn * v_elem)); }
         kc_.push_back(k); vc_.push_back(v);
@@ -620,6 +657,13 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             CK(cudaMalloc(&b, ns * 2)); CK(cudaMemset(b, 0, ns * 2));
             ks_.push_back(a); vs_.push_back(b);
         }
+    }
+    dn_s_.assign(dn_layers_ ? cfg_.layers : 0, nullptr);
+    dn_win_.assign(dn_layers_ ? cfg_.layers : 0, nullptr);
+    for (int i = 0; dn_layers_ && i < cfg_.layers; ++i) {  // after the K / V (the VRAM model's `state` group), zero
+        if (has_kv(i)) continue;
+        CK(cudaMalloc(&dn_s_[i], dn_s_bytes_)); CK(cudaMemset(dn_s_[i], 0, dn_s_bytes_));
+        CK(cudaMalloc(&dn_win_[i], dn_win_bytes_)); CK(cudaMemset(dn_win_[i], 0, dn_win_bytes_));
     }
     size_t iw = std::max((size_t)cfg_.intermediate, (size_t)cfg_.moe_inter);  // round-2 C1: the widest MLP any layer runs
     for (const auto& L : layers_) iw = std::max(iw, (size_t)L.sh_gate.n);  // (shared expert can exceed intermediate)
@@ -934,6 +978,8 @@ void Engine::release() {
     }
     for (auto* p : kc_) cudaFree(p);
     for (auto* p : vc_) cudaFree(p);
+    for (auto* p : dn_s_) cudaFree(p);
+    for (auto* p : dn_win_) cudaFree(p);
     for (auto* p : ks_) cudaFree(p);
     for (auto* p : vs_) cudaFree(p);
     for (void* p : {(void*)x_, (void*)h_, (void*)y_, (void*)qp_, (void*)kp_, (void*)vp_, (void*)q_, (void*)att_,

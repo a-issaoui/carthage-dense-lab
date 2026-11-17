@@ -149,10 +149,75 @@ void Engine::debug_quant(const char* stage, uint32_t dump_stage, int layer, cons
 
 void Engine::rollback(int slot, int n) {
     if (slot < 0 || slot >= n_slots_ || n < 0 || n > lens_[slot]) throw std::runtime_error("bad rollback");
+    if (dn_layers_) {  // N35 P6: the recurrent state is the whole prefix folded: no way back but 0
+        if (n && n != lens_[slot])
+            throw std::runtime_error("rollback to " + std::to_string(n) + " of " + std::to_string(lens_[slot]) +
+                                     ": a slot with recurrent state (Gated DeltaNet) goes back to 0 only");
+        if (!n) dn_zero(slot);  // also at length 0: a fresh sequence starts from zero (runtime/engine.py layer())
+    }
     lens_[slot] = n;
     // N5 G423: the rows above n are dead (rewritten before they are read), so a later elastic growth need not move
     // them (kv_resize moves [0, min(kv_top_, kv_cap_))); one slot only: kv_top_ is the elastic slab's (G380 b)
     if (n_slots_ == 1) kv_top_ = std::min(kv_top_, n);
+}
+
+std::pair<float*, size_t> Engine::dn_span(int layer, int slot, bool window) const {
+    check_slot(slot);
+    if (layer < 0 || layer >= (int)dn_s_.size() || !dn_s_[layer])
+        throw std::runtime_error("layer " + std::to_string(layer) + " has no recurrent state");
+    const size_t n = (window ? dn_win_bytes_ : dn_s_bytes_) / 4 / n_slots_;
+    return {(window ? dn_win_[layer] : dn_s_[layer]) + (size_t)slot * n, n};
+}
+
+// A slot's S and conv window on every DeltaNet layer, zeroed on the compute stream (after the passes queued on it)
+void Engine::dn_zero(int slot) {
+    for (size_t i = 0; i < dn_s_.size(); ++i)
+        for (const bool window : {false, true}) {
+            if (!dn_s_[i]) continue;
+            const auto [p, n] = dn_span((int)i, slot, window);
+            CK(cudaMemsetAsync(p, 0, n * 4, st_));
+        }
+}
+
+std::vector<float> Engine::dn_get(int layer, int slot, bool window) {
+    const auto [p, n] = dn_span(layer, slot, window);
+    std::vector<float> v(n);
+    CK(cudaMemcpyAsync(v.data(), p, n * 4, cudaMemcpyDeviceToHost, st_));
+    CK(cudaStreamSynchronize(st_));
+    return v;
+}
+
+void Engine::dn_set(int layer, int slot, bool window, const std::vector<float>& v) {
+    const auto [p, n] = dn_span(layer, slot, window);
+    if (v.size() != n) throw std::runtime_error("dn_set: " + std::to_string(n) + " floats expected");
+    CK(cudaMemcpyAsync(p, v.data(), n * 4, cudaMemcpyHostToDevice, st_));
+    CK(cudaStreamSynchronize(st_));  // v is pageable and the caller's
+}
+
+void Engine::debug_set_len(int slot, int n) {
+    check_slot(slot);
+    if (n < 0 || n > max_len_) throw std::runtime_error("debug_set_len: length out of range");
+    lens_[slot] = n;
+}
+
+std::vector<Engine::LayerBytes> Engine::layer_bytes() const {
+    std::vector<LayerBytes> out(cfg_.layers);
+    for (int i = 0; i < cfg_.layers; ++i) {
+        if (kc_[i]) out[i].k = kc_bytes_;
+        if (vc_[i]) out[i].v = vc_bytes_;
+        if (!dn_s_.empty() && dn_s_[i]) { out[i].state = dn_s_bytes_; out[i].window = dn_win_bytes_; }
+    }
+    return out;
+}
+
+// N35 P6: the two mixers of qwen3_5_moe, selected per layer in forward(). Each refuses by name until its package.
+void Engine::dn_mixer(int li) {
+    throw std::runtime_error("qwen3_5_moe: layer " + std::to_string(li) + ": the Gated DeltaNet mixer is not implemented (P8)");
+}
+
+void Engine::gated_attention(int li) {
+    throw std::runtime_error("qwen3_5_moe: layer " + std::to_string(li) +
+                             ": gated attention with a partial rotary is not implemented (P7)");
 }
 
 // rot: block-Hadamard rotation of the input (Hadamard-quantized models: every layer linear; never the head)
@@ -182,6 +247,9 @@ void Engine::linear(const Linear& L, const __half* x, __half* y, int S, bool rot
 // ids_/slot_/pos_. The Llama layout takes exactly the original sequence of kernels (bit-exact with the oracle).
 void Engine::forward(int S, bool last_only, bool produce_logits) {
     LAUNCH_CHECK();
+    // N35 P6: until P7 / P8 the first layer's mixer refuses; here, before the embedding launches (the layer loop's
+    // selection below is the one they fill)
+    if (q35_) layers_[0].mixer == Mixer::DeltaNet ? dn_mixer(0) : gated_attention(0);
     head_argmax_ran_ = false;  // head() sets it when the fused head wrote argmax_
     // An enabled one-row fusion that its launcher refuses would silently measure the unfused path: say so
     // once per engine and fusion (single-row passes only; prefill legitimately uses the multi-row kernels).
@@ -196,7 +264,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
     // each layer's expert stream. A piece's launches are those of its own pass, on its own buffers (engine.h Piece);
     // piece p + 1 reads the KV rows piece p wrote in the same layer, queued before it on the one compute stream.
     const int P = grp_n_ ? grp_n_ : 1;
-    if (cfg_.num_experts && S >= moe_batch_min_) {
+    if (cfg_.num_experts && S >= moe_batch_min_ && !q35_) {  // (qwen3_5_moe: no expert is loaded before P9)
         ring_start();  // prompt pass: start streaming CPU-layer experts now
         moe_passes_ += P;
         ++moe_streams_;
@@ -259,6 +327,10 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
         const LayerW& L = layers_[li];
         for (int pi = 0; pi < P; ++pi) {  // (the body keeps the layer's indentation: one piece outside a group)
         piece(pi);
+        // N35 P6: the layer's mixer, by its type. A DeltaNet layer runs on its recurrent state (dn_s_ / dn_win_), a
+        // qwen3_5_moe attention layer on its K / V with the output gate; every other family takes the code below.
+        if (L.mixer == Mixer::DeltaNet) dn_mixer(li);
+        else if (cfg_.attn_gate) gated_attention(li);
         if (cfg_.neox) {  // GPT-NeoX: its own layer (no fused paths; x_ in, x_ out)
             dump_x();
             debug_half("layer_input", li, x_, (size_t)S * H);
@@ -1122,11 +1194,11 @@ uint64_t Engine::kv_digest(uint64_t h) {
         std::vector<unsigned char> b(n);
         for (size_t i = 0; n && i < kc_.size(); ++i)
             for (const __half* p : {kc_[i], vc_[i]})
-                for (int hd = 0; hd < cfg_.kv_heads; ++hd) {
+                for (int hd = 0; p && hd < cfg_.kv_heads; ++hd) {  // (no cache on a DeltaNet layer)
                     CK(cudaMemcpy(b.data(), (const uint8_t*)p + hd * stride, n, cudaMemcpyDeviceToHost));
                     h = fnv1a64(b.data(), n, h);
                 }
-        return h;
+        return dn_digest(h);
     }
     std::vector<unsigned char> b(std::max(kc_bytes_, vc_bytes_));
     const size_t ns = kv8_ ? kc_bytes_ / (kv8v_ ? 2 : 1) / KV8_GROUP * 2 : 0;  // KV8: one fp16 scale per group
@@ -1134,6 +1206,20 @@ uint64_t Engine::kv_digest(uint64_t h) {
         for (const auto& [p, n] : {std::pair<const void*, size_t>{kc_[i], kc_bytes_}, {vc_[i], vc_bytes_},
                                    {kv8_ ? ks_[i] : nullptr, ns}, {kv8_ ? vs_[i] : nullptr, ns}}) {
             if (!p) continue;  // MLA: no value cache; KV8V: no key scales
+            CK(cudaMemcpyAsync(b.data(), p, n, cudaMemcpyDeviceToHost, st_));
+            CK(cudaStreamSynchronize(st_));
+            h = fnv1a64(b.data(), n, h);
+        }
+    return dn_digest(h);
+}
+
+// N35 P6: every slot's recurrent state after the K / V, layer by layer (S, then the conv's window). No DeltaNet
+// layer: h unchanged, so the other families' digests are what they were.
+uint64_t Engine::dn_digest(uint64_t h) {
+    std::vector<unsigned char> b(std::max(dn_s_bytes_, dn_win_bytes_));
+    for (size_t i = 0; i < dn_s_.size(); ++i)
+        for (const auto& [p, n] : {std::pair<const void*, size_t>{dn_s_[i], dn_s_bytes_}, {dn_win_[i], dn_win_bytes_}}) {
+            if (!p) continue;
             CK(cudaMemcpyAsync(b.data(), p, n, cudaMemcpyDeviceToHost, st_));
             CK(cudaStreamSynchronize(st_));
             h = fnv1a64(b.data(), n, h);

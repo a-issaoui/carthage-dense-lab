@@ -41,9 +41,13 @@ inline const std::vector<std::string>& engine_features() {
 }
 
 // What a complete reader of the qwen3_5_moe family implements (tools/convert_q35.py writes these; `partial_layers`
-// marks a file cut by --layers, which no reader runs).
+// marks a file cut by --layers, which no reader runs): the engine's own features plus the family's four.
 inline const std::vector<std::string>& q35_features() {
-    static const std::vector<std::string> f = {"layer_types", "attn_gate", "partial_rotary", "moe_cpu_slots", "f32_norms"};
+    static const std::vector<std::string> f = [] {
+        std::vector<std::string> v = {"layer_types", "attn_gate", "partial_rotary", "moe_cpu_slots"};
+        v.insert(v.end(), engine_features().begin(), engine_features().end());
+        return v;
+    }();
     return f;
 }
 
@@ -323,6 +327,8 @@ inline void check_q35(const cj::Value& h, size_t blob_bytes, Description& d) {
     const long long VD = c["dn_value_dim"].i32(), CK = c["dn_conv"].i32();
     if (KH < 1 || VH < 1 || KD < 1 || VD < 1 || CK < 1 || VH % KH || 2 * KH * KD + VH * VD > INT_MAX)
         throw std::runtime_error("qwen3_5_moe: invalid DeltaNet dimensions");
+    // the conv's window holds its last dn_conv - 1 input columns (runtime/engine.py): one tap leaves none
+    if (CK < 2) throw std::runtime_error("qwen3_5_moe: dn_conv must be at least 2");
     // MoE: the CPU kernel layout, exactly as cpu_expert_layout places it
     if (!d.moe || d.moe_layout != "cpu") throw std::runtime_error("qwen3_5_moe: experts must be stored in the CPU layout");
     const cj::Value& mo = c["moe"];
