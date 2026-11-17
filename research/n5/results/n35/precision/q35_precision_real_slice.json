@@ -1,0 +1,59 @@
+{
+ "what": "KAT-Coder-V2.5-Dev, fp32 weights, the first 512 tokens of the shared prefix: which part of the convention carries the distribution change (diagnostic rows against the fp32 FloatOracle)",
+ "label": "measured",
+ "tasks": [
+  "roman",
+  "unique"
+ ],
+ "prefix_tokens": 448,
+ "tokens_run_per_row": 512,
+ "prediction": {
+  "label": "estimate, written before the run (after the two-task row showed KL 0.35 nats on the prefix in every convention)",
+  "int8_only": "carries at least 80% of a's KL",
+  "fp16_only": "KL under 0.01 nats",
+  "head_only": "the convention's head on the oracle's final hidden state: KL under 0.01 nats",
+  "seconds": "280 [calc from the two-task row's per-token and per-layer costs]"
+ },
+ "threads": 8,
+ "pass_seconds_this_invocation": 202.4,
+ "layer_seconds_logged": 201.9,
+ "layers_logged": 40,
+ "load1_max": 9.048828125,
+ "decay_per_token": {
+  "label": "measured, the decay factors of the emulated rows' DeltaNet calls in this invocation",
+  "min": 0.0,
+  "median_of_medians": 0.996425449848175,
+  "max": 1.0,
+  "calls_with_median_over_0.99": 0.6666666666666666
+ },
+ "scored": 511,
+ "rows": {
+  "fp16_only": {
+   "delta_nll": 0.007609955345291304,
+   "kl": 0.21886180869818492,
+   "top1_agreement": 0.8610567514677103,
+   "final_hidden_rel_fro": 0.15420325735452006
+  },
+  "int8_only": {
+   "delta_nll": 0.06451596643228186,
+   "kl": 0.41029073972497515,
+   "top1_agreement": 0.802348336594912,
+   "final_hidden_rel_fro": 0.19555161580580163
+  },
+  "a": {
+   "delta_nll": -0.02425165885729933,
+   "kl": 0.449794078411106,
+   "top1_agreement": 0.8043052837573386,
+   "final_hidden_rel_fro": 0.19863022254138993
+  },
+  "head_only": {
+   "delta_nll": 0.0003291137595971672,
+   "kl": 3.447050551402684e-05,
+   "top1_agreement": 1.0,
+   "final_hidden_rel_fro": 0.0
+  }
+ },
+ "ref_nll": 2.077043482599168,
+ "seconds": 217.0,
+ "peak_rss_gib": 6.437
+}

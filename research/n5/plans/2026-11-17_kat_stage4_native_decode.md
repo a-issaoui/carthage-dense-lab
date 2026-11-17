@@ -30,6 +30,12 @@ the plan review step of the workflow is still owed: `codex-review --plan` on thi
    - Level B, precision: that reference (hence native) against `FloatOracle` over the file
      (`tests/test_q35_convert.py:485-554` already has the file-backed source). Thresholds are fixed before the run
      (open question Q2). Level B is what gates the fp16 residual stream and the INT8 activations.
+     Corrected 2026-11-17 after P3 (G529, `research/n5/results/n35/precision/README.md` section 2b) [measured]: Level B is
+     not a through-network bound. The fp32 oracle with 1e-6 relative noise on the embedding reaches a prefix KL of
+     0.103 nats, because a changed routed set multiplies the error from layer 5 on. Level B is (1) per layer, both
+     sides fed the same input: the layer's output within the bound of `tests/fixtures/q35_model/tolerance.json`
+     scaled by the fp16 local step (3.6e-4 to 5.6e-4 relative per layer), with equal routed sets wherever the top-k
+     margin exceeds that step; and (2) end to end: the loss change on output tokens under the 0.05-nat gate.
 3. **CPU fixtures cannot be byte-exact for transcendental parts.** exp, softplus, sigmoid, SiLU and rsqrt differ
    between glibc and CUDA, and FMA contraction differs. CPU tests are exact only where the arithmetic is add /
    multiply in a fixed order; elsewhere they are tolerance tests against fp64.
@@ -445,7 +451,7 @@ device reports 3,904,372,736 B = 3,723.5 MiB [measured, `tools/hardware_profiles
 | # | Question | Measurement |
 |---|---|---|
 | Q1 | Do the fp16 residual, INT8 GEMV inputs and the fp16 edges inside the DeltaNet mixer keep quality? | P3: delta-NLL and KL per hook and combined on the G516 held-out set, CPU |
-| Q2 | What is the Level B threshold? | The kernel-vs-float gap recorded for the 30B at its gate, read from the register and results; the KAT bound is that figure per layer count, fixed in the P3 README before the run |
+| Q2 | What is the Level B threshold? | The kernel-vs-float gap recorded for the 30B at its gate, read from the register and results; the KAT bound is that figure per layer count, fixed in the P3 README before the run. Answered by P3 (G529): per-layer on shared inputs, local step 3.6e-4 to 5.6e-4; end to end 0.05 nats on output tokens |
 | Q3 | Which of L, C, H (section 4.1) describes a model that is 75% DeltaNet layers? | P12 per-token split by layer type; nsys launch and sync counts against 734 and 81; the fit of `fixed_ms`, `launch_us` and the resident rate |
 | Q4 | What does the 2 MiB-per-layer fp32 state cost per token (read, rank-1 update, write)? | ncu on `dn_step` in P12; before that, a one-kernel microbench under the lock in P8b's run |
 | Q5 | Do block uploads overlap the CPU experts or delay the next token? | P12 trace of the second stream against the wait flag |

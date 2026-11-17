@@ -1,0 +1,497 @@
+{
+ "what": "KAT-Coder-V2.5-Dev, fp32 weights: each activation convention against the fp32 FloatOracle on the same tokens (teacher-forced), delta-NLL of the next token",
+ "label": "measured",
+ "tasks": [
+  "roman",
+  "unique"
+ ],
+ "prefix_tokens": 1238,
+ "tokens_run_per_row": 3249,
+ "prediction": {
+  "label": "estimate, written before the run",
+  "delta_nll_output_each_convention": "under 0.005 nats against the fp32 oracle",
+  "a_minus_b": "under 0.003 nats in magnitude: not resolved by two tasks",
+  "basis": "the W4 weights' error (branch errors of 5 to 10%, S1) costs 0.022 nats on the held-out tasks (S3 set A); the activation conventions' branch errors on the tiny model are 0.5 to 2%, and delta-NLL goes with the square of a small error",
+  "seconds": "1,300 [calc]: 40 layers x 3,249 tokens x (1.05 ms reference + 4 x 1.4 ms rows) + 140 cold + 200 loading + 90 scoring (per-token costs from q35_s3_results.json, the emulation at 1.33 x [estimate])",
+  "peak_rss_gib": "about 10 [estimate, S2's pass was 9.98 with one set of dequantised weights; none here]"
+ },
+ "threads": 8,
+ "pass_seconds_this_invocation": 789.9,
+ "layer_seconds_logged": 1044.9,
+ "layers_logged": 40,
+ "load1_max": 11.99853515625,
+ "decay_per_token": {
+  "label": "measured, the decay factors of the emulated rows' DeltaNet calls in this invocation",
+  "min": 0.0,
+  "median_of_medians": 0.9900887310504913,
+  "max": 1.0,
+  "calls_with_median_over_0.99": 0.5
+ },
+ "conventions": {
+  "a": {
+   "output": {
+    "n": 1254,
+    "pooled": 0.00549670686165376,
+    "mean_of_tasks": 0.005305637551188598,
+    "sd_tasks": 0.0004968429091015218,
+    "half_width": 0.004463954765808049,
+    "ci95_t": [
+     0.0008416827853805486,
+     0.009769592316996646
+    ],
+    "ci95_boot_pooled": [
+     0.004994995833529108,
+     0.005644939665417862
+    ],
+    "task_means": {
+     "roman": 0.005656958541398735,
+     "unique": 0.00495431656097846
+    },
+    "task_n": {
+     "roman": 968,
+     "unique": 286
+    },
+    "kl_pooled": 0.001883694525592627,
+    "kl_task_means": {
+     "roman": 0.0020331994518018636,
+     "unique": 0.0013776778522690569
+    }
+   },
+   "prompt": {
+    "n": 757,
+    "pooled": 0.050416233529950394,
+    "mean_of_tasks": 0.036409260567122494,
+    "sd_tasks": 0.04397448770319978,
+    "half_width": 0.39509494924995575,
+    "ci95_t": [
+     -0.35868568868283324,
+     0.43150420981707827
+    ],
+    "ci95_boot_pooled": [
+     0.008697224469257848,
+     0.06622234260941132
+    ],
+    "task_means": {
+     "roman": 0.0675039190212595,
+     "unique": 0.005314602112985478
+    },
+    "task_n": {
+     "roman": 549,
+     "unique": 208
+    },
+    "kl_pooled": 0.21152465759695901,
+    "kl_task_means": {
+     "roman": 0.24710396519860925,
+     "unique": 0.11761581205221862
+    }
+   },
+   "prefix_delta_nll": 0.053009009308121816,
+   "prefix_kl": 0.3490856828750179,
+   "all_positions_delta_nll": 0.034060992518729356,
+   "top1_agreement": 0.895628078817734,
+   "final_hidden_rel_fro": 0.1451075144514798,
+   "by_half": {
+    "roman": {
+     "first_half": {
+      "delta_nll": 0.027053833855891187,
+      "kl": 0.09553286874695642
+     },
+     "second_half": {
+      "delta_nll": 0.029023427335941928,
+      "kl": 0.08592134315307998
+     }
+    },
+    "unique": {
+     "first_half": {
+      "delta_nll": -0.006352817148909351,
+      "kl": 0.03890775300907019
+     },
+     "second_half": {
+      "delta_nll": 0.01656484863045113,
+      "kl": 0.061732347284899125
+     }
+    }
+   }
+  },
+  "b": {
+   "output": {
+    "n": 1254,
+    "pooled": 0.006551363108626995,
+    "mean_of_tasks": 0.006847086483975466,
+    "sd_tasks": 0.0007689778213976706,
+    "half_width": 0.006908989034051826,
+    "ci95_t": [
+     -6.19025500763603e-05,
+     0.013756075518027292
+    ],
+    "ci95_boot_pooled": [
+     0.006321939006138906,
+     0.007327875455509754
+    ],
+    "task_means": {
+     "roman": 0.006303337051883115,
+     "unique": 0.007390835916067816
+    },
+    "task_n": {
+     "roman": 968,
+     "unique": 286
+    },
+    "kl_pooled": 0.003081620820531194,
+    "kl_task_means": {
+     "roman": 0.0022514498620409503,
+     "unique": 0.005891430218498172
+    }
+   },
+   "prompt": {
+    "n": 757,
+    "pooled": 0.0658595898407627,
+    "mean_of_tasks": 0.05800794584113257,
+    "sd_tasks": 0.024650009922053136,
+    "half_width": 0.2214714696598007,
+    "ci95_t": [
+     -0.16346352381866813,
+     0.27947941550093325
+    ],
+    "ci95_boot_pooled": [
+     0.04247389415682033,
+     0.07471974412538931
+    ],
+    "task_means": {
+     "roman": 0.07543813501333202,
+     "unique": 0.04057775666893312
+    },
+    "task_n": {
+     "roman": 549,
+     "unique": 208
+    },
+    "kl_pooled": 0.16921800434830145,
+    "kl_task_means": {
+     "roman": 0.19600152342248162,
+     "unique": 0.09852496602270093
+    }
+   },
+   "prefix_delta_nll": 0.04631983779609809,
+   "prefix_kl": 0.3179257459338705,
+   "all_positions_delta_nll": 0.03551993786990424,
+   "top1_agreement": 0.9027093596059114,
+   "final_hidden_rel_fro": 0.13535169202947325,
+   "by_half": {
+    "roman": {
+     "first_half": {
+      "delta_nll": 0.02767434660299265,
+      "kl": 0.05598372000848283
+     },
+     "second_half": {
+      "delta_nll": 0.03496707729047919,
+      "kl": 0.08873330706056397
+     }
+    },
+    "unique": {
+     "first_half": {
+      "delta_nll": 0.017167817679417746,
+      "kl": 0.04597873041305056
+     },
+     "second_half": {
+      "delta_nll": 0.025560734786709716,
+      "kl": 0.04381131806959021
+     }
+    }
+   }
+  },
+  "c": {
+   "output": {
+    "n": 1254,
+    "pooled": 0.007401484468428054,
+    "mean_of_tasks": 0.008988648430258452,
+    "sd_tasks": 0.004127147149362282,
+    "half_width": 0.037080932119778615,
+    "ci95_t": [
+     -0.028092283689520162,
+     0.04606958055003707
+    ],
+    "ci95_boot_pooled": [
+     0.006170152427072534,
+     0.011569069839169811
+    ],
+    "task_means": {
+     "roman": 0.006070314693989654,
+     "unique": 0.011906982166527252
+    },
+    "task_n": {
+     "roman": 968,
+     "unique": 286
+    },
+    "kl_pooled": 0.003995946480026007,
+    "kl_task_means": {
+     "roman": 0.0023928467835063246,
+     "unique": 0.009421822375938778
+    }
+   },
+   "prompt": {
+    "n": 757,
+    "pooled": 0.001058680667152105,
+    "mean_of_tasks": -0.0038856101681343774,
+    "sd_tasks": 0.015522458500801792,
+    "half_width": 0.13946370438700015,
+    "ci95_t": [
+     -0.14334931455513453,
+     0.13557809421886577
+    ],
+    "ci95_boot_pooled": [
+     -0.013667621347096329,
+     0.006638044636120546
+    ],
+    "task_means": {
+     "roman": 0.00709042549846934,
+     "unique": -0.014861645834738094
+    },
+    "task_n": {
+     "roman": 549,
+     "unique": 208
+    },
+    "kl_pooled": 0.1750572985071285,
+    "kl_task_means": {
+     "roman": 0.21221016379968957,
+     "unique": 0.07699516848012831
+    }
+   },
+   "prefix_delta_nll": 0.0653173329701413,
+   "prefix_kl": 0.33697985899430777,
+   "all_positions_delta_nll": 0.027980426007545484,
+   "top1_agreement": 0.896551724137931,
+   "final_hidden_rel_fro": 0.13346396023181115,
+   "by_half": {
+    "roman": {
+     "first_half": {
+      "delta_nll": -0.001699385210156559,
+      "kl": 0.08442557802172611
+     },
+     "second_half": {
+      "delta_nll": 0.014567644547747463,
+      "kl": 0.07223329047693719
+     }
+    },
+    "unique": {
+     "first_half": {
+      "delta_nll": -0.0064527942574394825,
+      "kl": 0.04018665480918873
+     },
+     "second_half": {
+      "delta_nll": 0.007724756063112642,
+      "kl": 0.03556086034621685
+     }
+    }
+   }
+  },
+  "d": {
+   "output": {
+    "n": 1254,
+    "pooled": 0.005450993705155082,
+    "mean_of_tasks": 0.0051391025017808855,
+    "sd_tasks": 0.0008110194799486872,
+    "half_width": 0.007286718208833986,
+    "ci95_t": [
+     -0.0021476157070531004,
+     0.012425820710614871
+    ],
+    "ci95_boot_pooled": [
+     0.004632027771133805,
+     0.005692960912934097
+    ],
+    "task_means": {
+     "roman": 0.00571257987572699,
+     "unique": 0.004565625127834782
+    },
+    "task_n": {
+     "roman": 968,
+     "unique": 286
+    },
+    "kl_pooled": 0.002400909687980433,
+    "kl_task_means": {
+     "roman": 0.002451564282770549,
+     "unique": 0.0022294633671523503
+    }
+   },
+   "prompt": {
+    "n": 757,
+    "pooled": 0.022278657794525123,
+    "mean_of_tasks": 0.024106219639700086,
+    "sd_tasks": 0.005737577712240984,
+    "half_width": 0.05155007126713109,
+    "ci95_t": [
+     -0.027443851627431005,
+     0.07565629090683118
+    ],
+    "ci95_boot_pooled": [
+     0.020216353401494847,
+     0.02772195160112908
+    ],
+    "task_means": {
+     "roman": 0.02004913953178969,
+     "unique": 0.028163299747610483
+    },
+    "task_n": {
+     "roman": 549,
+     "unique": 208
+    },
+    "kl_pooled": 0.23457605409363141,
+    "kl_task_means": {
+     "roman": 0.2742773340909187,
+     "unique": 0.12978757948540662
+    }
+   },
+   "prefix_delta_nll": 0.11428294389061865,
+   "prefix_kl": 0.36319517051778905,
+   "all_positions_delta_nll": 0.05082157994132243,
+   "top1_agreement": 0.8968596059113301,
+   "final_hidden_rel_fro": 0.14690763371323207,
+   "by_half": {
+    "roman": {
+     "first_half": {
+      "delta_nll": 0.0031805090966391266,
+      "kl": 0.11316154554718123
+     },
+     "second_half": {
+      "delta_nll": 0.018611237190255345,
+      "kl": 0.08850450476531346
+     }
+    },
+    "unique": {
+     "first_half": {
+      "delta_nll": 0.01368617990330342,
+      "kl": 0.04168710709128607
+     },
+     "second_half": {
+      "delta_nll": 0.015316796347966734,
+      "kl": 0.07018918058470647
+     }
+    }
+   }
+  }
+ },
+ "paired": {
+  "a_minus_b": {
+   "n": 1254,
+   "pooled": -0.0010546562469732346,
+   "mean_of_tasks": -0.0015414489327868683,
+   "sd_tasks": 0.001265820730499192,
+   "half_width": 0.01137294379985987,
+   "ci95_t": [
+    -0.012914392732646737,
+    0.009831494867073002
+   ],
+   "ci95_boot_pooled": [
+    -0.002332879621980647,
+    -0.0006769993407210445
+   ],
+   "task_means": {
+    "roman": -0.0006463785104843804,
+    "unique": -0.002436519355089356
+   },
+   "task_n": {
+    "roman": 968,
+    "unique": 286
+   },
+   "kl_pooled": -0.0011979262949385673,
+   "kl_task_means": {
+    "roman": -0.00021825041023908738,
+    "unique": -0.004513752366229114
+   }
+  },
+  "a_minus_c": {
+   "n": 1254,
+   "pooled": -0.001904777606774294,
+   "mean_of_tasks": -0.003683010879069856,
+   "sd_tasks": 0.004623990058463804,
+   "half_width": 0.041544886885586656,
+   "ci95_t": [
+    -0.045227897764656515,
+    0.0378618760065168
+   ],
+   "ci95_boot_pooled": [
+    -0.006574074005640704,
+    -0.0005252127616546732
+   ],
+   "task_means": {
+    "roman": -0.00041335615259091986,
+    "unique": -0.006952665605548792
+   },
+   "task_n": {
+    "roman": 968,
+    "unique": 286
+   },
+   "kl_pooled": -0.0021122519544333807,
+   "kl_task_means": {
+    "roman": -0.0003596473317044618,
+    "unique": -0.008044144523669718
+   }
+  },
+  "a_minus_d": {
+   "n": 1254,
+   "pooled": 4.571315649867716e-05,
+   "mean_of_tasks": 0.0001665350494077115,
+   "sd_tasks": 0.0003141765708471654,
+   "half_width": 0.0028227634430259365,
+   "ci95_t": [
+    -0.002656228393618225,
+    0.002989298492433648
+   ],
+   "ci95_boot_pooled": [
+    -4.802124751623499e-05,
+    0.0003629680623953028
+   ],
+   "task_means": {
+    "roman": -5.5621334328254895e-05,
+    "unique": 0.0003886914331436779
+   },
+   "task_n": {
+    "roman": 968,
+    "unique": 286
+   },
+   "kl_pooled": -0.0005172151623878067,
+   "kl_task_means": {
+    "roman": -0.0004183648309686858,
+    "unique": -0.0008517855148832932
+   }
+  },
+  "b_minus_c": {
+   "n": 1254,
+   "pooled": -0.0008501213598010595,
+   "mean_of_tasks": -0.0021415619462829875,
+   "sd_tasks": 0.003358169327964612,
+   "half_width": 0.030171943085726786,
+   "ci95_t": [
+    -0.032313505032009776,
+    0.0280303811394438
+   ],
+   "ci95_boot_pooled": [
+    -0.004241194383660057,
+    0.0001517865790663714
+   ],
+   "task_means": {
+    "roman": 0.0002330223578934606,
+    "unique": -0.004516146250459436
+   },
+   "task_n": {
+    "roman": 968,
+    "unique": 286
+   },
+   "kl_pooled": -0.0009143256594948132,
+   "kl_task_means": {
+    "roman": -0.00014139692146537445,
+    "unique": -0.003530392157440605
+   }
+  }
+ },
+ "ref_nll_output": 0.08602862314303869,
+ "scored": {
+  "positions": 3248,
+  "output": 1254,
+  "prompt": 757,
+  "prefix": 1237
+ },
+ "gate": "docs/GATES.md G1: the upper 95% bound of delta mean NLL at most +0.05 nats. Two tasks give a t-interval with one degree of freedom (12.7 x the standard error): indicative, not a gate verdict",
+ "scoring_seconds": 89.8,
+ "seconds": 879.7,
+ "peak_rss_gib": 6.959
+}

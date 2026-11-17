@@ -1,0 +1,66 @@
+{
+ "label": "calc (launch_us is an estimate)",
+ "model": {
+  "hidden": 2048,
+  "dn_layers": 30,
+  "qkv_rows": 8192,
+  "z_rows": 4096,
+  "out_cols": 4096,
+  "bits": 4,
+  "group": 128,
+  "source": "the plan's inventory (section 1: 8192 and 4096 from the config), 30 DeltaNet layers of 40, W4 g128 with offsets"
+ },
+ "multiply_accumulates_per_token": 1006632960,
+ "state": "S and the conv window are fp32 in every convention: 2 x 65,863,680 B read + written per token [calc, the plan's 4.1]",
+ "note": "the weight bytes dominate (over 99.5%) and are equal, so no convention moves the bandwidth term; b and c replace DP4A by per-weight float work, whose rate on this GPU is not measured [open]",
+ "conventions": {
+  "a": {
+   "activation_bytes": 35584,
+   "quantiser_launches": 2,
+   "new_kernels": 0,
+   "kernels": "none: quantise + qgemv2 as they are (kernels/carthage_qlinear.cu:1460-1522)",
+   "arithmetic": "integer DP4A per 64-chunk, one fmaf per chunk",
+   "weight_bytes": 17825792,
+   "bytes_per_token": 535841280,
+   "launches_per_token": 150,
+   "launch_ms": 0.9,
+   "bytes_vs_a": 0.0
+  },
+  "b": {
+   "activation_bytes": 40960,
+   "quantiser_launches": 0,
+   "new_kernels": 1,
+   "kernels": "one new GEMV family: fp16 activations x W4 weights (3 shapes; tuning entries, dispatch rows, its byte-identity tests); no DP4A",
+   "arithmetic": "one int-to-float and one fmaf per weight",
+   "weight_bytes": 17825792,
+   "bytes_per_token": 536002560,
+   "launches_per_token": 90,
+   "launch_ms": 0.54,
+   "bytes_vs_a": 0.00030098464978278727
+  },
+  "c": {
+   "activation_bytes": 81920,
+   "quantiser_launches": 0,
+   "new_kernels": 3,
+   "kernels": "a new GEMV family (fp32 activations x W4, fp32 out), an fp32-output hidden norm, an fp32 + fp16 residual add; no DP4A",
+   "arithmetic": "one int-to-float and one fmaf per weight",
+   "weight_bytes": 17825792,
+   "bytes_per_token": 537231360,
+   "launches_per_token": 90,
+   "launch_ms": 0.54,
+   "bytes_vs_a": 0.0025942010290809225
+  },
+  "d": {
+   "activation_bytes": 64256,
+   "quantiser_launches": 2,
+   "new_kernels": 0,
+   "kernels": "two template arguments on existing kernels: the GEMV's final store (fp32 instead of __float2half, :446) and the quantiser's input (quantize_chunk_vals already takes floats, :152)",
+   "arithmetic": "as a",
+   "weight_bytes": 17825792,
+   "bytes_per_token": 536701440,
+   "launches_per_token": 150,
+   "launch_ms": 0.9,
+   "bytes_vs_a": 0.0016052514655084948
+  }
+ }
+}

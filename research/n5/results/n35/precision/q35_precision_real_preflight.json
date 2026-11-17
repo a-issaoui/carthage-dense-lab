@@ -1,0 +1,32 @@
+{
+ "what": "KAT-Coder-V2.5-Dev, fp32 weights: each activation convention against the fp32 FloatOracle on the same tokens (teacher-forced), delta-NLL of the next token",
+ "label": "measured",
+ "tasks": [
+  "roman",
+  "unique"
+ ],
+ "prefix_tokens": 1238,
+ "tokens_run_per_row": 3249,
+ "prediction": {
+  "label": "estimate, written before the run",
+  "delta_nll_output_each_convention": "under 0.005 nats against the fp32 oracle",
+  "a_minus_b": "under 0.003 nats in magnitude: not resolved by two tasks",
+  "basis": "the W4 weights' error (branch errors of 5 to 10%, S1) costs 0.022 nats on the held-out tasks (S3 set A); the activation conventions' branch errors on the tiny model are 0.5 to 2%, and delta-NLL goes with the square of a small error",
+  "seconds": "1,300 [calc]: 40 layers x 3,249 tokens x (1.05 ms reference + 4 x 1.4 ms rows) + 140 cold + 200 loading + 90 scoring (per-token costs from q35_s3_results.json, the emulation at 1.33 x [estimate])",
+  "peak_rss_gib": "about 10 [estimate, S2's pass was 9.98 with one set of dequantised weights; none here]"
+ },
+ "threads": 8,
+ "pass_seconds_this_invocation": 256.5,
+ "layer_seconds_logged": 255.5,
+ "layers_logged": 2,
+ "load1_max": 11.99853515625,
+ "decay_per_token": {
+  "label": "measured, the decay factors of the emulated rows' DeltaNet calls in this invocation",
+  "min": 1.6907086361618215e-40,
+  "median_of_medians": 0.9124942719936371,
+  "max": 0.9999997019767761,
+  "calls_with_median_over_0.99": 0.5
+ },
+ "preflight_last_layer": 1,
+ "peak_rss_gib": 6.251
+}
