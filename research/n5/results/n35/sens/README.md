@@ -261,3 +261,76 @@ results file carries that figure for its first four layers. Load average at most
 7. `q35_s2.py:612`: a resumed pass reports the peak RSS of the process that ran its first layers (pass A shows the
    preflight's 14.23 GiB).
 8. The layer-0 cold-cache cost (3x) is in neither the S1 nor the S2 slice model; a timed slice should skip layer 0.
+
+# S3: four nested width sets on the held-out tasks (KAT-Coder-V2.5-Dev, CPU, 2026-11-17)
+
+Script `q35_s3.py` (`unit`, `predict`, `dry`, `run`; resumable per split and per layer); `q35_s3_prediction.json`
+(written before the run), `q35_s3_results.json`. The study, scoring and statistics are `q35_s2.py`'s, imported.
+
+## Method
+- Sets: A = every class W4 g128, embed W8 (the default). B = A + v W8. C = B + experts W4 g64. D = C + dn_qkv and
+  q_gate W8 (S2's chosen set).
+- Held out: movefn, roman, undo, unique, weekdays, first read here: 12,003 tokens per stream (the prefix once),
+  7,766 output tokens. One layer-outer pass of the reference and the four sets, so the inputs are identical.
+- Fit: sets B and C run; the reference, A and D are S2's final hidden states, rescored with them (A and D reproduce
+  S2's figures to the last digit).
+- Per set: delta-NLL on output tokens with the 95% t-interval over five task means (df 4), the exact
+  full-vocabulary KL, top-1 agreement with the oracle on output tokens, and the per-token difference to A with the
+  same interval. Preflight: unit checks, then a dry run on a slice of the real held-out inputs (148 s) [measured].
+
+## Results [measured], output tokens, nats
+| Split | Set | delta-NLL | 95% CI | KL | Top-1 agreement | Set minus A | its 95% CI |
+|---|---|---|---|---|---|---|---|
+| held out | A | 0.02162 | 0.01399 .. 0.02925 | 0.03007 | 97.27% | - | - |
+| held out | B | 0.01201 | 0.00189 .. 0.02214 | 0.02750 | 97.39% | -0.00961 | -0.01912 .. -0.00011 |
+| held out | C | 0.01453 | 0.00871 .. 0.02036 | 0.02603 | 97.46% | -0.00709 | -0.01331 .. -0.00087 |
+| held out | D | 0.01145 | 0.00195 .. 0.02094 | 0.02204 | 97.70% | -0.01018 | -0.02014 .. -0.00021 |
+| fit | A | 0.02602 | 0.00722 .. 0.04482 | 0.02623 | 97.54% | - | - |
+| fit | B | 0.01767 | 0.00210 .. 0.03324 | 0.02173 | 97.88% | -0.00835 | -0.01434 .. -0.00236 |
+| fit | C | 0.02120 | 0.00097 .. 0.04143 | 0.02267 | 97.69% | -0.00482 | -0.01102 .. 0.00139 |
+| fit | D | 0.01913 | -0.00017 .. 0.03843 | 0.01985 | 97.69% | -0.00689 | -0.01151 .. -0.00227 |
+
+- Every set has its upper CI under 0.05 nats on both splits; none has it under 0.01.
+- B is better than A, paired, on both splits (all ten tasks have a negative difference); on held out the interval
+  only just excludes zero. v at W8 is the one change confirmed out of sample, for +4.8 MiB.
+- C is not better than B: its delta-NLL is higher than B's on both splits, while its KL and top-1 agreement are
+  slightly better on held out and worse on fit. Experts at g64 are not supported by the delta-NLL.
+- D against B: within 0.0015 nats on either split, with a lower KL (0.0220 against 0.0275 held out) and +271 MiB.
+- `undo` by position (512-token bins, 335-478 output tokens each): no growth to 5,601 tokens for B, C, D (D: 0.004,
+  0.012, 0.004, 0.013, 0.003, -0.001, 0.000, 0.010, 0.037); A's last bin is its highest (0.055) and D's last bin is its highest
+  too, on 335 tokens of one task: not evidence of growth, not evidence against it past 5.6k.
+- The synthetic 24k sequence of the plan does not exist and five streams of it cost hours on this path: still open.
+
+## Memory [calc]
+| Set | Resident MiB | Expert slot B | Expert host bytes | Cache blocks at the budget |
+|---|---|---|---|---|
+| A | 1,085.3 | 1,671,168 | 17,112,760,320 | 1,031 |
+| B | 1,090.1 | 1,671,168 | 17,112,760,320 | 1,028 |
+| C | 1,090.1 | 1,769,472 | 18,119,393,280 | 971 |
+| D | 1,361.4 | 1,769,472 | 18,119,393,280 | 810 |
+
+Budget: 3,268.3 MiB at a 24,576 context, back-derived from the q36 plan's figures (1,263.8 MiB resident + 480 KV +
+63 state + 917 blocks; `research/n5/plans/2026-11-16_q36_kat_engine_family.md:66-67`); the stage 2 plan states none.
+Resident from `convert_q35.Model.table` without the experts' slots and the embedding.
+
+## Prediction against measurement
+| Quantity | Predicted [calc] | Measured |
+|---|---|---|
+| Held-out pass (reference + 4 sets) | 3,807 s | 3,590 s (-6%) |
+| Fit pass (2 sets, 4 rescored) | 1,950 s | 1,961 s (+1%) |
+| Total | 5,757 s (1.60 h) | 5,551 s (1.54 h), -4% |
+| Peak RSS | at most 14 GiB | 13.73 GiB |
+
+Load average reached 12.2 on 8 threads during the fit pass [measured]: other work ran on the host.
+
+## Findings (for the register; not registered by this study)
+1. G517 fixed: `q35_s2.py:350` records the process id with each layer, `q35_s2.py:462` (`own_peak`) reports only
+   this process's records; the S3 dry run asserts it. The per-token top-1 change is now saved (`q35_s2.py:437`).
+2. `tools/convert_q35.py:47` (`DEFAULT_WIDTHS`): v at W8 is supported on both splits (+4.8 MiB, 3 blocks).
+3. S2's chosen set is not confirmed as a whole: experts g64 (+1,007 MB of host RAM, 57 blocks) and dn_qkv /
+   q_gate W8 (+271 MiB, 161 blocks) do not lower the delta-NLL beyond set B on either split.
+4. The 0.01-nat rule of G512 is met by no set on either split; 0.05 is met by all.
+5. `research/n5/plans/2026-11-17_kat_stage2_format_converter.md:159,208-209`: the 24k synthetic sequence is still
+   open, and the plan states no VRAM budget for the cache-block figures of its line 70.
+6. The S3 timed rows shared the host with other work (load 12.2): the measuring rule for a quiet host covers GPU
+   rows only.

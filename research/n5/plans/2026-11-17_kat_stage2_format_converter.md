@@ -58,7 +58,8 @@ Default width: W4 asymmetric, group 128, unless stated.
 | RoPE | `rope_cos`, `rope_sin` [max_len, 64] f32 | theta 1e7 | fixed | GPU | 16,777,216 at 32,768 |
 
 - The attention gate is not called `gate`: convert.py:117 uses that name for the dense MLP.
-- Default set: resident 1,138.0 MB (1,085.3 MiB); file 18,767.3 MB (17.48 GiB), excluding the header and padding.
+- Default set (measured, S3: every class W4 group 128, the embedding and attention v W8): resident 1,090.1 MiB; file
+  18,772.3 MB (17.48 GiB), excluding the header and padding. All classes at W4 was 1,085.3 MiB and 18,767.3 MB.
   The review reproduced the f16 version of every figure (resident 1,079,626,240 B, file 18,708,892,160 B); the four
   f16 classes are now f32 (+58.4 MB, about 35 cache blocks) because f16 is not exact for them (see the review).
 - `config.moe.offs` order: index 3 x part + field, part in (gate, up, down), field in (weights, scales, offsets), as
@@ -91,7 +92,11 @@ error relative to the residual stream at that layer, root-sum-squared over layer
 | S3 | the chosen set and its one-notch neighbours | held-out tasks; delta-NLL by position on `undo` (5,601 tokens) | about 1 h |
 
 Rule:
-- A resident class takes W8 only if W4's upper 95% CI of delta-NLL exceeds 0.01 nats and W8 removes more than half.
+- Superseded by S2's result (FIXES G516: class losses are not additive, ratio 0.46): whole sets are compared on the
+  held-out tasks, paired against all classes at W4, and the default is the cheapest set under the gate, with a class
+  raised to W8 only if the set with it is paired-better. S3 picked attention v at W8 (results/n35/sens). The first
+  rule read: a resident class takes W8 only if W4's upper 95% CI of delta-NLL exceeds 0.01 nats and W8 removes more
+  than half.
   The CI is clustered by task (tokens within a task are autocorrelated) and model-output tokens are scored apart from
   prompt tokens; if five clusters cannot resolve 0.01 nats, the rule's threshold is the resolvable effect, stated.
 - Additivity check: the chosen set's delta-NLL is compared with the sum of its classes' (13 classes under 0.01 each
@@ -144,9 +149,9 @@ disk read rate, from which the conversion time is predicted before the full run.
 ## 6. Predictions recorded before implementation
 | Quantity | Prediction | Measured by |
 |---|---|---|
-| File size | 18,767.3 MB for the default set (blob bytes 18,767,259,648) | `stat` |
+| File size | 18,772.3 MB for the default set (blob bytes 18,772,338,688; measured equal, 2026-11-17) | `stat` |
 | Expert slot | 1,671,168 B | header |
-| Resident bytes | 1,085.3 MiB | sum over the directory |
+| Resident bytes | 1,090.1 MiB | sum over the directory |
 | Converter peak RSS | at most 3 GB | `ru_maxrss` |
 | Conversion time | head + 40 x layer-0 time + hashing 69.3 GB | filled in from the first-layer check |
 | S2 run | 46 ms per token | wall clock |

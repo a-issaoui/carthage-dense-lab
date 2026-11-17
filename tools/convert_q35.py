@@ -43,8 +43,9 @@ DTYPES = {torch.int32: "i32", torch.float16: "f16", torch.float32: "f32", torch.
 ITEMSIZE = {"i32": 4, "f16": 2, "f32": 4, "u8": 1, "i8": 1}
 ROWS = 4096  # output rows quantised at a time: a bound on working memory, not a numerics choice (the bytes are equal)
 PARTS = ("gate", "up", "down")
-# the design's default set: W4 group 128 with offsets everywhere, the embedding W8 (symmetric)
-DEFAULT_WIDTHS = {c: {"bits": 8 if c == "embed" else 4, "group": 128} for c in (
+# the measured default set (S3 on held-out tasks, FIXES G516): W4 group 128 with offsets everywhere, the embedding
+# and attention v W8 (symmetric)
+DEFAULT_WIDTHS = {c: {"bits": 8 if c in ("embed", "v") else 4, "group": 128} for c in (
     "head", "embed", "experts", "shared", "q", "q_gate", "k", "v", "o", "dn_qkv", "dn_z", "dn_out")}
 SOURCE_FILES = ("generation_config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja")
 ZERO_SHA = "0" * 64

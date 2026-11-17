@@ -211,7 +211,7 @@ def expected_fixed(src: dict) -> dict:
 
 
 def bits_of(name: str) -> int:
-    return 8 if name == "embed" else 4
+    return 8 if name == "embed" or name.endswith(".v") else 4  # the measured default set (G516)
 
 
 # ---- the file against independently transformed sources ----------------------------------------------------------
@@ -413,6 +413,18 @@ def test_layers_option_writes_a_refused_partial_file(tiny, cbin, tmp_path):
     assert cbin_checksum.verify(str(out)) is True
 
 
+def test_default_widths_are_the_measured_set(tiny, tmp_path):
+    """S3 (held-out, G516): every class W4 group 128 with offsets, the embedding and attention v at W8."""
+    w = cq.resolve_widths(None)
+    assert {c for c, d in w.items() if d["bits"] == 8} == {"embed", "v"}
+    assert all(d["group"] == 128 for d in w.values())
+    out = tmp_path / "d.cbin"
+    cq.convert(str(tiny[0]), str(out), max_len=MAX_LEN, threads=2)
+    c = Cbin(out)
+    assert c.linears["layers.1.v"]["bits"] == 8 and not c.linears["layers.1.v"]["has_offsets"]
+    assert c.linears["layers.1.k"]["bits"] == 4 and c.linears["layers.1.k"]["has_offsets"]
+
+
 def test_widths_spec(tiny, tmp_path):
     out = tmp_path / "w8.cbin"
     cq.convert(str(tiny[0]), str(out), max_len=MAX_LEN, threads=2, widths={"head": {"bits": 8}, "k": {"group": 64}})
@@ -531,7 +543,7 @@ class QuantisedSource(E.FloatCheckpoint):
             q, g = (self._dq(w[q_rows(gate)], 4).view(HEADS, D, H) for gate in (False, True))
             w = torch.cat([q, g], 1).reshape(2 * HEADS * D, H)
         elif w.dim() == 2 and w.shape[0] > VH and not name.endswith("mlp.gate.weight"):
-            w = self._dq(w, 4)
+            w = self._dq(w, 8 if name.endswith("self_attn.v_proj.weight") else 4)
         return w if rows is None else w[rows]
 
     @staticmethod

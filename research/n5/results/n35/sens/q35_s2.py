@@ -346,7 +346,8 @@ class Study:
                 ref = ref_out
                 torch.save({"layer": li, "sig": json.dumps(sig), "x": xs, "ref": ref}, str(state) + ".tmp")
                 os.replace(str(state) + ".tmp", state)
-                rec.update(seconds=round(time.time() - t0, 2), peak_rss_gib=round(S.peak_gib(), 3), load1=os.getloadavg()[0])
+                rec.update(seconds=round(time.time() - t0, 2), peak_rss_gib=round(S.peak_gib(), 3), load1=os.getloadavg()[0],
+                           pid=os.getpid())
                 with open(log, "a") as f:
                     f.write(json.dumps(rec) + "\n")
                 print(f"pass {tag} layer {li} {rec['type']}: {rec['seconds']} s (ref {rec.get('ref')}, rows {rec['rows']}, "
@@ -412,7 +413,7 @@ class Study:
             t_head = time.time() - t0
             n_tok = len(idx)
             nll_ref = np.zeros(n_tok)
-            acc = {n: {"nll": np.zeros(n_tok), "kl": np.zeros(n_tok), "top1": 0} for n in rows}
+            acc = {n: {"nll": np.zeros(n_tok), "kl": np.zeros(n_tok), "top1": 0, "chg": np.zeros(n_tok, dtype=bool)} for n in rows}
             for c0 in range(0, n_tok, SCORE_CHUNK):
                 sl = slice(c0, min(c0 + SCORE_CHUNK, n_tok))
                 ref_l = h_ref[sl] @ heads[None].T
@@ -422,6 +423,7 @@ class Study:
                     nll_ref[sl] = nr.numpy()
                     acc[n]["nll"][sl], acc[n]["kl"][sl] = nq.numpy(), kl.numpy()
                     acc[n]["top1"] += int(ch.sum())
+                    acc[n]["chg"][sl] = ch.numpy()
                     del q_l
                 del ref_l
                 self.guard()
@@ -431,7 +433,8 @@ class Study:
         for n, a in acc.items():
             d = a["nll"] - nll_ref
             np.savez_compressed(self.scratch / f"tok_{n}.npz", dnll=d.astype(np.float32), kl=a["kl"].astype(np.float32),
-                                nll_ref=nll_ref.astype(np.float32), cat=cat.astype(np.int8), task=task.astype(np.int8))
+                                nll_ref=nll_ref.astype(np.float32), cat=cat.astype(np.int8), task=task.astype(np.int8),
+                                top1_changed=a["chg"])
             pre = cat == 0
             st = {"scored": int(n_tok), "top1_changed": a["top1"], "max_abs_delta_nll": float(np.abs(d).max()),
                   "prefix": {"n": int(pre.sum()), "delta_nll": float(d[pre].mean()) if pre.any() else None,
@@ -456,6 +459,14 @@ class Study:
 
 
 # ---------------------------------------------------------------------------------------------- preflight
+def own_peak(log: List[dict]) -> float:
+    """A pass's peak RSS [GiB]: ru_maxrss is per process, so only the records this process wrote count (G517: a
+    resumed pass reported the peak of the process that ran its first layers). No record of its own (every layer was
+    finished by another process): this process's peak now."""
+    own = [r["peak_rss_gib"] for r in log if r.get("pid") == os.getpid()]
+    return max(own) if own else round(S.peak_gib(), 3)
+
+
 def pass_cost(log: List[dict]) -> dict:
     """Per layer type, from a pass's log: the mean seconds of the reference, of a row's pass and of the quantisation."""
     out = {}
@@ -609,7 +620,8 @@ def cmd_run(seqs_path: str, model_dir: str, scratch: Path) -> int:
             "rows": list(rows), "pass_seconds": round(sum(r["seconds"] for r in log), 1), "scoring": timing,
             "wall_seconds_this_invocation": round(time.time() - t0, 1), "cost_per_layer_type": pass_cost(log),
             "quant_seconds": round(sum(sum(r["quant"].values()) for r in log), 1),
-            "load1_max": max(r["load1"] for r in log), "peak_rss_gib": max(r["peak_rss_gib"] for r in log)}
+            "load1_max": max(r["load1"] for r in log), "peak_rss_gib": own_peak(log),
+            "peak_rss_gib_any_process": max(r["peak_rss_gib"] for r in log)}
         save()
 
     def out(n: str) -> dict:

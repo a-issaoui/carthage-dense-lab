@@ -1,0 +1,64 @@
+{
+ "label": "calc from S2's measured per-row cost (415 s for 8,906 tokens, layers and scoring; 435 s per expert width per pass; layer 0 cold +140 s); written before the run",
+ "per_row_seconds_held_out": 559,
+ "held_out": {
+  "streams": 5,
+  "tokens_per_stream": 12003,
+  "layers_and_scoring": 2797,
+  "expert_quantisation_two_widths": 870,
+  "cold_layer_0": 140,
+  "seconds": 3807
+ },
+ "fit": {
+  "rows": 2,
+  "layers_and_scoring": 830,
+  "rescoring_A_and_D": 110,
+  "expert_quantisation_two_widths": 870,
+  "cold_layer_0": 140,
+  "seconds": 1950
+ },
+ "seconds_total": 5757,
+ "hours_total": 1.6,
+ "not_modelled": "attention grows with the context (undo reaches 5,601 tokens against 3,224 in S2): 10 of 40 layers, an estimate of at most +10% on the held-out pass",
+ "peak_rss_gib_predicted": "at most 14 (S2's 9.98 with one dequantised expert set per layer, plus a second set of 3.2: g128 for A and B, g64 for C and D)",
+ "numerics": "no engine change: an offline study on the fp32 oracle",
+ "memory_calc": {
+  "A": {
+   "resident_bytes": 1137986048,
+   "resident_mib": 1085.26806640625,
+   "expert_slot_bytes": 1671168,
+   "expert_host_bytes": 17112760320,
+   "resident_mib_at_24576": 1081.26806640625,
+   "cache_blocks_at_budget": 1031,
+   "blocks_total": 10240
+  },
+  "B": {
+   "resident_bytes": 1143065088,
+   "resident_mib": 1090.11181640625,
+   "expert_slot_bytes": 1671168,
+   "expert_host_bytes": 17112760320,
+   "resident_mib_at_24576": 1086.11181640625,
+   "cache_blocks_at_budget": 1028,
+   "blocks_total": 10240
+  },
+  "C": {
+   "resident_bytes": 1143065088,
+   "resident_mib": 1090.11181640625,
+   "expert_slot_bytes": 1769472,
+   "expert_host_bytes": 18119393280,
+   "resident_mib_at_24576": 1086.11181640625,
+   "cache_blocks_at_budget": 971,
+   "blocks_total": 10240
+  },
+  "D": {
+   "resident_bytes": 1427491328,
+   "resident_mib": 1361.36181640625,
+   "expert_slot_bytes": 1769472,
+   "expert_host_bytes": 18119393280,
+   "resident_mib_at_24576": 1357.36181640625,
+   "cache_blocks_at_budget": 810,
+   "blocks_total": 10240
+  }
+ },
+ "budget_mib_at_24576": 3268.26875
+}
