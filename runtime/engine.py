@@ -1978,6 +1978,8 @@ class FloatOracle:
         self.kept_bytes = 0
         # analysis hook: list collecting each layer's input residual stream, then the last output
         self._capture_hidden: Optional[List[torch.Tensor]] = None
+        # analysis hook: per layer pass, (layer, the stream after the mixer, routed expert ids, their weights)
+        self._capture_layer: Optional[List[Tuple[int, torch.Tensor, torch.Tensor, torch.Tensor]]] = None
         self._torn = False           # a pass failed part-way: see _forward
 
     def _names(self, routed: bool = True) -> Set[str]:
@@ -2065,6 +2067,8 @@ class FloatOracle:
             x = x + att @ self._t(li, "self_attn.o_proj.weight").T
         h = rms_norm_ref(x, self._t(li, "post_attention_layernorm.weight", gain=True), cfg.eps)
         idx, w = moe_route_ref(h, self._t(li, "mlp.gate.weight"), cfg.experts_per_tok, cfg.norm_topk_prob, cfg.routed_scale)
+        if self._capture_layer is not None:
+            self._capture_layer.append((li, x, idx, w))
         y = torch.zeros_like(h)
         for e in idx.unique().tolist():  # ascending expert order, as ExpertStore.forward accumulates
             rows, col = (idx == e).nonzero(as_tuple=True)

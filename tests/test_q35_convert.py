@@ -5,11 +5,11 @@ the real checkpoint's tensor names and bf16 storage, 3 layers (DeltaNet, attenti
 
 CPU only. Every expected value is computed here from the source tensors with `quantize_weight` and transforms written
 in this file (the q split by row index, 1 + w, the slot order), not with the converter's helpers. The file is read
-back by `Cbin` below, which parses the header itself.
+back by `Cbin` (tests/q35_tiny.py, with the checkpoint builder; shared with tools/make_q35_fixtures.py), which
+parses the header itself.
 
 Not here: the native reader's refusals (`build/carthage-native` opens CUDA before it parses a header) and the split
 independence fixture (stage 4)."""
-import dataclasses
 import hashlib
 import json
 import struct
@@ -22,6 +22,7 @@ import pytest
 import torch
 
 import q35_blocks_ref as qb
+from q35_tiny import PARTS, PRE, Cbin, Tiny, file_oracle
 import runtime.engine as E
 from runtime.qlinear import dequantize_weight, quantize_weight, to_cpu_layout
 
@@ -32,116 +33,16 @@ import convert_q35 as cq  # noqa: E402
 from carthage_cost import moe  # noqa: E402
 
 EXE = ROOT / "build/carthage-native"
-PRE = "model.language_model."
 # hidden 256 at group 128: two groups per row, so a wrong order of the scales cannot pass (review, G511)
 H, HEADS, KVH, D, VOCAB, LAYERS, NEXP, TOPK, INTER = 256, 2, 1, 64, 96, 3, 4, 2, 128
 KH, VH, DK, DV, CONV = 2, 4, 32, 64, 4
 TYPES = ["linear_attention", "full_attention", "linear_attention"]
 MAX_LEN = 64
-PARTS = ("gate", "up", "down")
-NP_DTYPES = {"f32": np.float32, "f16": np.float16, "i32": np.int32, "u8": np.uint8, "i8": np.int8}
 
 
-def text_config() -> dict:
-    return {"model_type": "qwen3_5_moe_text", "hidden_size": H, "num_hidden_layers": LAYERS, "vocab_size": VOCAB,
-            "num_attention_heads": HEADS, "num_key_value_heads": KVH, "head_dim": D, "num_experts": NEXP,
-            "num_experts_per_tok": TOPK, "moe_intermediate_size": INTER, "shared_expert_intermediate_size": INTER,
-            "linear_num_key_heads": KH, "linear_num_value_heads": VH, "linear_key_head_dim": DK,
-            "linear_value_head_dim": DV, "linear_conv_kernel_dim": CONV, "layer_types": TYPES, "rms_norm_eps": 1e-6,
-            "attn_output_gate": True, "hidden_act": "silu", "bos_token_id": 5, "eos_token_id": 5,
-            "max_position_embeddings": 1024, "partial_rotary_factor": 0.25, "mtp_num_hidden_layers": 0,
-            "rope_parameters": {"rope_type": "default", "rope_theta": 10000000, "partial_rotary_factor": 0.25}}
-
-
-def source_shapes() -> dict:
-    s = {"lm_head.weight": (VOCAB, H), PRE + "embed_tokens.weight": (VOCAB, H), PRE + "norm.weight": (H,)}
-    for i, kind in enumerate(TYPES):
-        p = f"{PRE}layers.{i}."
-        s.update({p + "input_layernorm.weight": (H,), p + "post_attention_layernorm.weight": (H,),
-                  p + "mlp.gate.weight": (NEXP, H), p + "mlp.shared_expert_gate.weight": (1, H)})
-        for who in ["shared_expert"] + [f"experts.{e}" for e in range(NEXP)]:
-            s.update({f"{p}mlp.{who}.gate_proj.weight": (INTER, H), f"{p}mlp.{who}.up_proj.weight": (INTER, H),
-                      f"{p}mlp.{who}.down_proj.weight": (H, INTER)})
-        if kind == "linear_attention":
-            q = p + "linear_attn."
-            s.update({q + "in_proj_qkv.weight": (2 * KH * DK + VH * DV, H), q + "in_proj_z.weight": (VH * DV, H),
-                      q + "in_proj_a.weight": (VH, H), q + "in_proj_b.weight": (VH, H), q + "A_log": (VH,),
-                      q + "dt_bias": (VH,), q + "conv1d.weight": (2 * KH * DK + VH * DV, 1, CONV),
-                      q + "norm.weight": (DV,), q + "out_proj.weight": (H, VH * DV)})
-        else:
-            q = p + "self_attn."
-            s.update({q + "q_proj.weight": (2 * HEADS * D, H), q + "k_proj.weight": (KVH * D, H),
-                      q + "v_proj.weight": (KVH * D, H), q + "o_proj.weight": (H, HEADS * D),
-                      q + "q_norm.weight": (D,), q + "k_norm.weight": (D,)})
-    return s
-
-
-def write_checkpoint(path: Path) -> dict:
-    """The tiny checkpoint in two safetensors shards (bf16) with its config files; returns {name: bf16 tensor}."""
-    g = torch.Generator().manual_seed(35)
-    src = {}
-    for name, shape in source_shapes().items():
-        t = torch.randn(shape, generator=g) * 0.1
-        if name.endswith(("mlp.gate.weight", "shared_expert_gate.weight", "in_proj_a.weight", "in_proj_b.weight")):
-            t[0, :8] *= 1e-6  # below fp16's smallest subnormal: fp16 storage would flush these to zero (G506)
-        src[name] = t.to(torch.bfloat16)
-    path.mkdir()
-    names = list(src)
-    for si, part in enumerate((names[::2], names[1::2])):  # every layer straddles the shards, as in the real one
-        head, blobs, at = {}, [], 0
-        for name in part:
-            raw = src[name].contiguous().view(torch.uint8).numpy().tobytes()
-            head[name] = {"dtype": "BF16", "shape": list(src[name].shape), "data_offsets": [at, at + len(raw)]}
-            blobs.append(raw)
-            at += len(raw)
-        hj = json.dumps(head).encode()
-        hj += b" " * (-len(hj) % 8)
-        (path / f"model-{si:05d}-of-00002.safetensors").write_bytes(struct.pack("<Q", len(hj)) + hj + b"".join(blobs))
-    (path / "config.json").write_text(json.dumps(
-        {"model_type": "qwen3_5_moe", "tie_word_embeddings": False, "text_config": text_config()}))
-    (path / "generation_config.json").write_text(json.dumps({"bos_token_id": 5, "eos_token_id": [7, 5]}))
-    return src
-
-
-class Cbin:
-    """A .cbin read back with nothing from the converter: the header and each tensor as a numpy array."""
-
-    def __init__(self, path: Path):
-        self.path, self.data = path, Path(path).read_bytes()
-        assert self.data[:8] == b"CBIN0001"
-        (n,) = struct.unpack("<Q", self.data[8:16])
-        self.header = json.loads(self.data[16:16 + n])
-        self.base = 16 + n + (-(16 + n) % 256)
-        self.tensors, self.linears, self.config = self.header["tensors"], self.header["linears"], self.header["config"]
-
-    def raw(self, name: str) -> bytes:
-        t = self.tensors[name]
-        return self.data[self.base + t["offset"]:self.base + t["offset"] + t["nbytes"]]
-
-    def get(self, name: str) -> torch.Tensor:
-        t = self.tensors[name]
-        return torch.from_numpy(np.frombuffer(self.raw(name), dtype=NP_DTYPES[t["dtype"]]).reshape(t["shape"]).copy())
-
-    def linear(self, name: str) -> tuple:
-        """(qweight, scales, offsets or None, bits, group) of a quantised matrix."""
-        m = self.linears[name]
-        off = self.get(name + ".offsets") if m["has_offsets"] else None
-        return self.get(name + ".qweight"), self.get(name + ".scales"), off, m["bits"], m["group"]
-
-    def expert(self, li: int, e: int, part: int) -> torch.Tensor:
-        """The dequantised weight [N, K] of one expert matrix, from the CPU layout: byte j of a 32-k block holds
-        q[k0 + j] in its low nibble and q[k0 + 16 + j] in its high one; w = scale * q + offset per (row, group)."""
-        mo = self.config["moe"]
-        assert mo["layout"] == "cpu" and not mo["symmetric"]
-        k, n = (H, INTER) if part < 2 else (INTER, H)
-        g = mo["group"]
-        slot = np.frombuffer(self.raw(f"layers.{li}.experts"), dtype=np.uint8).reshape(NEXP, mo["slot_bytes"])[e]
-        o = mo["offs"]
-        w = torch.from_numpy(slot[o[3 * part]:o[3 * part] + n * k // 2].copy()).view(n, k // 32, 16)
-        q = torch.stack([w & 0xF, w >> 4], 2).reshape(n, k).float()
-        s, f = (torch.from_numpy(slot[o[3 * part + j]:o[3 * part + j] + n * (k // g) * 2].copy().view(np.float16))
-                .view(n, k // g).float().repeat_interleave(g, 1) for j in (1, 2))
-        return q * s + f
+TINY = Tiny(hidden=H, heads=HEADS, kv_heads=KVH, head_dim=D, vocab=VOCAB, types=tuple(TYPES), experts=NEXP, topk=TOPK,
+            inter=INTER, key_heads=KH, value_heads=VH, key_dim=DK, value_dim=DV, conv=CONV)
+text_config, write_checkpoint = TINY.text_config, TINY.write_checkpoint
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -482,55 +383,6 @@ def test_cost_model_reads_cpu_layout(cbin):
 
 
 # ---- the file as a model -----------------------------------------------------------------------------------------
-class FileCheckpoint(E.FloatCheckpoint):
-    """The .cbin under the checkpoint's canonical names, for FloatOracle: quantised matrices dequantised to fp32
-    [N, K], q_proj rebuilt from q / q_gate, the conv unsqueezed. Norm gains come back as stored (1 + w already
-    applied), so the oracle built on it runs with norm_offset off."""
-
-    def __init__(self, c: Cbin):  # no shard is opened: every read below comes from the .cbin
-        self.c, self.where = c, {}
-
-    def _lin(self, name: str) -> torch.Tensor:
-        qw, sc, off, bits, group = self.c.linear(name)
-        return dequantize_weight(qw, sc, off, bits, group).T.contiguous()
-
-    def get(self, name: str, rows=None) -> torch.Tensor:
-        t = self._get(name)
-        return t if rows is None else t[rows]
-
-    def _get(self, name: str) -> torch.Tensor:
-        c = self.c
-        if name == "lm_head.weight":
-            return self._lin("lm_head")
-        if name == "model.embed_tokens.weight":
-            return self._lin("embed")
-        if name == "model.norm.weight":
-            return c.get("final_norm")
-        _, _, li, rest = name.split(".", 3)
-        p, i = f"layers.{li}.", int(li)
-        plain = {"input_layernorm.weight": "in_norm", "post_attention_layernorm.weight": "post_norm",
-                 "mlp.gate.weight": "router", "self_attn.q_norm.weight": "q_norm", "self_attn.k_norm.weight": "k_norm",
-                 "linear_attn.in_proj_a.weight": "dn_a", "linear_attn.in_proj_b.weight": "dn_b",
-                 "linear_attn.A_log": "dn_A_log", "linear_attn.dt_bias": "dn_dt_bias", "linear_attn.norm.weight": "dn_norm"}
-        lin = {"self_attn.k_proj.weight": "k", "self_attn.v_proj.weight": "v", "self_attn.o_proj.weight": "o",
-               "linear_attn.in_proj_qkv.weight": "dn_qkv", "linear_attn.in_proj_z.weight": "dn_z",
-               "linear_attn.out_proj.weight": "dn_out"}
-        lin.update({f"mlp.shared_expert.{m}_proj.weight": f"sh_{m}" for m in PARTS})
-        if rest in plain:
-            return c.get(p + plain[rest])
-        if rest in lin:
-            return self._lin(p + lin[rest])
-        if rest == "mlp.shared_expert_gate.weight":
-            return c.get(p + "sh_router").reshape(1, -1)
-        if rest == "linear_attn.conv1d.weight":
-            return c.get(p + "dn_conv")[:, None, :]
-        if rest == "self_attn.q_proj.weight":
-            q, g = self._lin(p + "q").view(HEADS, D, H), self._lin(p + "q_gate").view(HEADS, D, H)
-            return torch.cat([q, g], 1).reshape(2 * HEADS * D, H)
-        _, _, e, m, _ = rest.split(".")  # mlp.experts.E.M_proj.weight
-        return c.expert(i, int(e), PARTS.index(m[:-5]))
-
-
 class QuantisedSource(E.FloatCheckpoint):
     """The source checkpoint with every class the file quantises replaced by quantize_weight's dequantisation of it
     (the design's section 3 emulation); the q split is quantised per part, as the file stores it."""
@@ -560,10 +412,7 @@ def test_file_backed_logits_equal_oracle(tiny, cbin):
     ref = E.FloatOracle(str(tiny[0]), max_len=MAX_LEN)
     ref.ckpt = QuantisedSource(str(tiny[0]))
     want = ref.forward(ids)
-    eng = E.FloatOracle(str(tiny[0]), max_len=MAX_LEN)
-    eng.ckpt = FileCheckpoint(cbin)
-    eng.cfg = dataclasses.replace(eng.cfg, norm_offset=False)  # the file's gains are 1 + w already
-    eng.rope_cos, eng.rope_sin = cbin.get("rope_cos"), cbin.get("rope_sin")
+    eng = file_oracle(str(tiny[0]), cbin, max_len=MAX_LEN)  # the file's weights, 1 + w gains and RoPE rows
     got = eng.forward(ids)
     assert torch.isfinite(want).all() and float(want.abs().max()) > 1e-3
     assert torch.equal(got, want), float((got - want).abs().max())

@@ -1,0 +1,467 @@
+{
+ "generator": "tools/make_q35_fixtures.py",
+ "geometry": {
+  "hidden": 256,
+  "heads": 4,
+  "kv_heads": 2,
+  "head_dim": 256,
+  "vocab": 128,
+  "types": [
+   "linear_attention",
+   "linear_attention",
+   "linear_attention",
+   "full_attention",
+   "linear_attention",
+   "linear_attention",
+   "linear_attention",
+   "full_attention"
+  ],
+  "experts": 16,
+  "topk": 4,
+  "inter": 128,
+  "key_heads": 2,
+  "value_heads": 4,
+  "key_dim": 32,
+  "value_dim": 64,
+  "conv": 4,
+  "rotary_factor": 0.25,
+  "seed": 3504
+ },
+ "max_len": 64,
+ "prompt_lens": [
+  4,
+  7,
+  12,
+  40
+ ],
+ "new_tokens": 8,
+ "prefill_rows": 16,
+ "environment": {
+  "torch": "2.11.0+cu130",
+  "numpy": "2.4.6",
+  "machine": "x86_64",
+  "cpu_capability": "AVX2"
+ },
+ "files": {
+  "tiny.cbin": {
+   "bytes": 9460224,
+   "sha256": "3c6e03a484b855939083bbb10980b29e994b325228d0f31d6e23f3be4d1e27f2"
+  },
+  "p0.npz": {
+   "bytes": 639306,
+   "content_sha256": "051750e87a359ab87d427446f75de19919e5ba00fe020656132736310e39d20f",
+   "arrays": {
+    "dn_S": [
+     "float32",
+     [
+      6,
+      4,
+      32,
+      64
+     ]
+    ],
+    "dn_S_prompt": [
+     "float32",
+     [
+      6,
+      4,
+      32,
+      64
+     ]
+    ],
+    "dn_conv": [
+     "float32",
+     [
+      6,
+      384,
+      3
+     ]
+    ],
+    "dn_conv_prompt": [
+     "float32",
+     [
+      6,
+      384,
+      3
+     ]
+    ],
+    "fed": [
+     "int32",
+     [
+      11
+     ]
+    ],
+    "greedy": [
+     "int32",
+     [
+      8
+     ]
+    ],
+    "ids": [
+     "int32",
+     [
+      4
+     ]
+    ],
+    "logits": [
+     "float32",
+     [
+      8,
+      128
+     ]
+    ],
+    "mix": [
+     "float32",
+     [
+      8,
+      11,
+      256
+     ]
+    ],
+    "moe": [
+     "float32",
+     [
+      8,
+      11,
+      256
+     ]
+    ],
+    "route_ids": [
+     "int32",
+     [
+      8,
+      11,
+      4
+     ]
+    ],
+    "route_margin": [
+     "float32",
+     [
+      8,
+      11
+     ]
+    ],
+    "route_w": [
+     "float32",
+     [
+      8,
+      11,
+      4
+     ]
+    ]
+   }
+  },
+  "p1.npz": {
+   "bytes": 689346,
+   "content_sha256": "7f966109502eb91ee0bb081c01689d033e86ce258e00af190aa0c6993009699c",
+   "arrays": {
+    "dn_S": [
+     "float32",
+     [
+      6,
+      4,
+      32,
+      64
+     ]
+    ],
+    "dn_S_prompt": [
+     "float32",
+     [
+      6,
+      4,
+      32,
+      64
+     ]
+    ],
+    "dn_conv": [
+     "float32",
+     [
+      6,
+      384,
+      3
+     ]
+    ],
+    "dn_conv_prompt": [
+     "float32",
+     [
+      6,
+      384,
+      3
+     ]
+    ],
+    "fed": [
+     "int32",
+     [
+      14
+     ]
+    ],
+    "greedy": [
+     "int32",
+     [
+      8
+     ]
+    ],
+    "ids": [
+     "int32",
+     [
+      7
+     ]
+    ],
+    "logits": [
+     "float32",
+     [
+      8,
+      128
+     ]
+    ],
+    "mix": [
+     "float32",
+     [
+      8,
+      14,
+      256
+     ]
+    ],
+    "moe": [
+     "float32",
+     [
+      8,
+      14,
+      256
+     ]
+    ],
+    "route_ids": [
+     "int32",
+     [
+      8,
+      14,
+      4
+     ]
+    ],
+    "route_margin": [
+     "float32",
+     [
+      8,
+      14
+     ]
+    ],
+    "route_w": [
+     "float32",
+     [
+      8,
+      14,
+      4
+     ]
+    ]
+   }
+  },
+  "p2.npz": {
+   "bytes": 772746,
+   "content_sha256": "5e08be08028b21e31c8be4ba38397eb53b02af5c6d0e7f354b8bab9eeaa2025a",
+   "arrays": {
+    "dn_S": [
+     "float32",
+     [
+      6,
+      4,
+      32,
+      64
+     ]
+    ],
+    "dn_S_prompt": [
+     "float32",
+     [
+      6,
+      4,
+      32,
+      64
+     ]
+    ],
+    "dn_conv": [
+     "float32",
+     [
+      6,
+      384,
+      3
+     ]
+    ],
+    "dn_conv_prompt": [
+     "float32",
+     [
+      6,
+      384,
+      3
+     ]
+    ],
+    "fed": [
+     "int32",
+     [
+      19
+     ]
+    ],
+    "greedy": [
+     "int32",
+     [
+      8
+     ]
+    ],
+    "ids": [
+     "int32",
+     [
+      12
+     ]
+    ],
+    "logits": [
+     "float32",
+     [
+      8,
+      128
+     ]
+    ],
+    "mix": [
+     "float32",
+     [
+      8,
+      19,
+      256
+     ]
+    ],
+    "moe": [
+     "float32",
+     [
+      8,
+      19,
+      256
+     ]
+    ],
+    "route_ids": [
+     "int32",
+     [
+      8,
+      19,
+      4
+     ]
+    ],
+    "route_margin": [
+     "float32",
+     [
+      8,
+      19
+     ]
+    ],
+    "route_w": [
+     "float32",
+     [
+      8,
+      19,
+      4
+     ]
+    ]
+   }
+  },
+  "p3.npz": {
+   "bytes": 1239786,
+   "content_sha256": "abac71be9a066fe592aeceacfe189c25fb79701500af33120a04dac658902968",
+   "arrays": {
+    "dn_S": [
+     "float32",
+     [
+      6,
+      4,
+      32,
+      64
+     ]
+    ],
+    "dn_S_prompt": [
+     "float32",
+     [
+      6,
+      4,
+      32,
+      64
+     ]
+    ],
+    "dn_conv": [
+     "float32",
+     [
+      6,
+      384,
+      3
+     ]
+    ],
+    "dn_conv_prompt": [
+     "float32",
+     [
+      6,
+      384,
+      3
+     ]
+    ],
+    "fed": [
+     "int32",
+     [
+      47
+     ]
+    ],
+    "greedy": [
+     "int32",
+     [
+      8
+     ]
+    ],
+    "ids": [
+     "int32",
+     [
+      40
+     ]
+    ],
+    "logits": [
+     "float32",
+     [
+      8,
+      128
+     ]
+    ],
+    "mix": [
+     "float32",
+     [
+      8,
+      47,
+      256
+     ]
+    ],
+    "moe": [
+     "float32",
+     [
+      8,
+      47,
+      256
+     ]
+    ],
+    "route_ids": [
+     "int32",
+     [
+      8,
+      47,
+      4
+     ]
+    ],
+    "route_margin": [
+     "float32",
+     [
+      8,
+      47
+     ]
+    ],
+    "route_w": [
+     "float32",
+     [
+      8,
+      47,
+      4
+     ]
+    ]
+   }
+  }
+ }
+}
