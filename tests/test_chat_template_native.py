@@ -208,6 +208,10 @@ def test_macros_loop_filters_and_pair_targets_match_jinja2():
         "{{ s | safe }}{{ d | tojson | safe }}{{ 123 | safe | length }}",
         "{% macro a() %}A{{ b() }}{% endmacro %}{% macro b() %}B{% endmacro %}{{ a() }}",
         "{% macro r(j, h) %}{% for k in j if k not in h %}{{ k }}{% endfor %}{% endmacro %}{{ r(d, ['a']) }}{{ r(d, []) }}",
+        # literal parameter defaults (KAT-Coder-V2.5's render_content, N5 G435)
+        "{% macro m(x, y=false, z='q') %}{{ x }}|{{ y }}|{{ z }}|{{ y is false }};{% endmacro %}{{ m(1) }}{{ m(1, true) }}{{ m(1, 2, 3) }}",
+        "{% macro m(x=none, y=1.5, z=7) %}{{ x is none }}{{ y }}{{ z + 1 }}{{ x is defined }}{% endmacro %}{{ m() }}{{ m(s) }}{{ m(none, 0) }}",
+        "{% macro m(x, y=true) %}{% set y = x %}{{ y }}{% endmacro %}{% set y = 'outer' %}{{ m(3) }}{{ y }}",
     ]
     bad = agree([{"template": t, "context": ctx} for t in temps])
     assert not bad, f"{len(bad)} differ; first {json.dumps(bad[0], ensure_ascii=False)[:1500]}"
@@ -215,7 +219,8 @@ def test_macros_loop_filters_and_pair_targets_match_jinja2():
 
 def test_unsupported_constructs_are_refused():
     for t in ("{{ s.format(1) }}", "{{ s | wordcount }}", "{% filter upper %}x{% endfilter %}",
-              "{% macro m(x=1) %}{% endmacro %}", "{% macro m() %}{{ caller() }}{% endmacro %}",
+              "{% macro m(x=s) %}{% endmacro %}", "{% macro m(x=1, y) %}{% endmacro %}", "{% macro m(x=[1]) %}{% endmacro %}",
+              "{% macro m(x=1) %}{% endmacro %}{{ m(x=2) }}", "{% macro m() %}{{ caller() }}{% endmacro %}",
               "{% for a, b, c in d|items %}{% endfor %}", "{% if 1 %}{% macro m() %}{% endmacro %}{% endif %}",
               "{{ m() }}{% macro m() %}ok{% endmacro %}"):  # called before its definition ran: undefined (jinja2)
         got = native([{"template": t, "context": CTX}])[0]

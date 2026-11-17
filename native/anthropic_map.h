@@ -24,6 +24,7 @@
 
 #include "chat_template.h"
 #include "json.h"
+#include "textstream.h"
 
 namespace carthage::anthropic {
 
@@ -808,6 +809,101 @@ class Parser {
             if (std::strtod(buf, nullptr) == x) break;
         }
         return buf;
+    }
+};
+
+// The thinking split of generated text (N5 G437 a), ahead of the Parser: a template whose generation prompt ends with
+// an open `<think>` (KAT-Coder-V2.5, Qwen3 with enable_thinking) makes the model write its reasoning first, then
+// `</think>`, then the answer. open = the prompt left the block open; false passes everything through as the answer.
+//   thinking  the text up to `</think>`, trimmed as the template trims reasoning_content when it renders the turn back
+//             (leading whitespace dropped; trailing whitespace and a suffix that could start a tag are held back)
+//   answer    what follows the close, after its whitespace and any repeated `</think>`; or, when the model opens a
+//             `<tool_call>` inside the reasoning, everything from that tag on (the call parses as in any answer)
+// A block the limit cut before its close is all thinking. No chunking changes thinking or answer: a chunk that ends
+// inside a UTF-8 sequence is held back to its last whole character (text::complete_prefix), so every delta is valid
+// UTF-8 whenever the whole text is.
+class ThinkSplit {
+  public:
+    struct Out { std::string thinking, answer; };
+    explicit ThinkSplit(bool open) : st_(open ? Thinking : Answer) {}
+    bool closed() const { return closed_; }  // a `</think>` was read
+
+    Out feed(const std::string& chunk) {
+        carry_ += chunk;
+        const size_t whole = text::complete_prefix(carry_);
+        const std::string s = carry_.substr(0, whole);
+        carry_.erase(0, whole);
+        return take(s);
+    }
+
+    Out finish() {
+        Out o = take(carry_);  // bytes of a character the stream never completed: passed on as they are
+        carry_.clear();
+        if (st_ == Thinking) {
+            const size_t end = pend_.find_last_not_of(WS);
+            emit(o, end == std::string::npos ? "" : pend_.substr(0, end + 1));
+        } else if (st_ == AfterClose) o.answer += pend_;  // a partial tag at the very end is text
+        pend_.clear();
+        st_ = Answer;
+        return o;
+    }
+
+  private:
+    Out take(const std::string& s) {
+        Out o;
+        if (st_ == Answer) { o.answer = s; return o; }
+        pend_ += s;
+        if (st_ == Thinking) {
+            const size_t c = pend_.find(CLOSE), t = pend_.find(CALL), at = std::min(c, t);
+            if (at == std::string::npos) {  // hold trailing whitespace and a possible start of either tag
+                size_t keep = pend_.size() - std::max(partial(pend_, CLOSE), partial(pend_, CALL));
+                while (keep > 0 && is_ws(pend_[keep - 1])) --keep;
+                emit(o, pend_.substr(0, keep));
+                pend_.erase(0, keep);
+                return o;
+            }
+            size_t end = at;
+            while (end > 0 && is_ws(pend_[end - 1])) --end;
+            emit(o, pend_.substr(0, end));
+            if (at == t) {  // t < c: a call inside the reasoning ends it
+                o.answer = pend_.substr(at);
+                pend_.clear();
+                st_ = Answer;
+                return o;
+            }
+            pend_.erase(0, at + CLOSE.size());
+            closed_ = true;
+            st_ = AfterClose;
+        }
+        for (;;) {  // AfterClose: whitespace and repeated closes are not the answer's text
+            pend_.erase(0, std::min(pend_.find_first_not_of(WS), pend_.size()));
+            if (pend_.compare(0, CLOSE.size(), CLOSE) != 0) break;
+            pend_.erase(0, CLOSE.size());
+        }
+        if (pend_.empty() || partial(pend_, CLOSE) == pend_.size()) return o;  // undecided: a close may be forming
+        o.answer = std::move(pend_);
+        pend_.clear();
+        st_ = Answer;
+        return o;
+    }
+
+    enum { Thinking, AfterClose, Answer } st_;
+    bool closed_ = false, started_ = false;
+    std::string pend_, carry_;  // undecided text; the bytes of an incomplete trailing character
+    inline static const std::string CLOSE = "</think>", CALL = "<tool_call>";
+    static constexpr const char* WS = " \t\r\n";
+    static bool is_ws(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+    // the length of the longest suffix of s that is a proper prefix of tag
+    static size_t partial(const std::string& s, const std::string& tag) {
+        for (size_t k = std::min(s.size(), tag.size() - 1); k > 0; --k)
+            if (s.compare(s.size() - k, k, tag, 0, k) == 0) return k;
+        return 0;
+    }
+    void emit(Out& o, std::string t) {
+        if (!started_) t.erase(0, std::min(t.find_first_not_of(WS), t.size()));
+        if (t.empty()) return;
+        started_ = true;
+        o.thinking += t;
     }
 };
 

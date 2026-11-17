@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <sstream>
@@ -52,11 +53,20 @@ std::string read_file(const char* path) {
 }
 
 // tokenizer_config.json: the chat template (a string, or a list of {name, template}: "default") and the special
-// tokens transformers exposes to templates (a string or an AddedToken dict with "content")
+// tokens transformers exposes to templates (a string or an AddedToken dict with "content"). A chat_template.jinja
+// beside the config is the template, as in transformers: the config's copy can differ (KAT-Coder-V2.5: N5 G435). Only
+// an absent file falls back to the config's copy: one that is not a readable regular file is an error.
 void read_config(Tok& t, const char* path) {
     const cj::Value c = cj::parse(read_file(path));
     if (c.kind != cj::Value::Obj) throw std::runtime_error("tokenizer_config.json is not an object");
-    if (c.has("chat_template")) {
+    const std::filesystem::path jinja = std::filesystem::path(path).parent_path() / "chat_template.jinja";
+    std::error_code ec;
+    const std::filesystem::file_status st = std::filesystem::status(jinja, ec);
+    if (st.type() != std::filesystem::file_type::not_found) {
+        if (!std::filesystem::is_regular_file(st)) throw std::runtime_error(jinja.string() + " is not a regular file");
+        t.chat_src = read_file(jinja.c_str());
+        t.chat = std::make_unique<carthage::tmpl::Template>(t.chat_src);
+    } else if (c.has("chat_template")) {
         const cj::Value& ct = c["chat_template"];
         std::string src;
         bool found = false;
@@ -89,7 +99,8 @@ extern "C" {
 void* ctok_open(const char* tokenizer_json, const char* tokenizer_config, char* err, int errlen) {
     try {
         if (!tokenizer_json) throw std::invalid_argument("tokenizer.json path is null");
-        auto t = std::make_unique<Tok>(Tok{carthage::tok::Tokenizer::from_file(tokenizer_json), nullptr, {}, {}});
+        auto t = std::make_unique<Tok>(
+            Tok{carthage::tok::Tokenizer::from_file(tokenizer_json, tokenizer_config ? tokenizer_config : ""), nullptr, {}, {}});
         if (tokenizer_config) read_config(*t, tokenizer_config);
         return t.release();
     } catch (const std::exception& e) {

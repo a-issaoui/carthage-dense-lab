@@ -11,7 +11,7 @@ from unicodedata, whose version must be 15.0.0.
   python3 tools/gen_unicode_tables.py UnicodeData-16.0.0.txt            # rewrite native/unicode_tables.h
   python3 tools/gen_unicode_tables.py UnicodeData-16.0.0.txt --check    # exit 1 if the committed header differs
 
-Tables: general-category ranges for \\p{L} and \\p{N}; NFC data: canonical combining classes, full canonical
+Tables: general-category ranges for \\p{L}, \\p{N} and \\p{M} (the qwen3_5 split pattern, N5 G438); NFC data: canonical combining classes, full canonical
 decompositions (recursive, Hangul excluded: it is algorithmic) and primary composites (pairs (a, b) whose canonical
 composition is c, composition exclusions applied: a pair is kept only when NFC(a b) == c).
 """
@@ -84,6 +84,7 @@ def generate(ucd):
     cat = ucd_categories(ucd)
     letters = ranges(lambda cp: cat.get(cp, "Cn")[0] == "L")
     numbers = ranges(lambda cp: cat.get(cp, "Cn")[0] == "N")
+    marks = ranges(lambda cp: cat.get(cp, "Cn")[0] == "M")
     ccc = [(cp, unicodedata.combining(chr(cp))) for cp in range(MAXCP)
            if not 0xD800 <= cp <= 0xDFFF and unicodedata.combining(chr(cp))]
     decomp = []
@@ -106,7 +107,7 @@ def generate(ucd):
         "",
         "namespace carthage::uni {",
         "",
-        f'constexpr const char* kCategoryVersion = "{UCD_VERSION}";  // \\p{{L}} / \\p{{N}}',
+        f'constexpr const char* kCategoryVersion = "{UCD_VERSION}";  // \\p{{L}} / \\p{{N}} / \\p{{M}}',
         f'constexpr const char* kNfcVersion = "{unicodedata.unidata_version}";',
         f"constexpr int kMaxDecomp = {maxlen};",
         "",
@@ -126,6 +127,7 @@ def generate(ucd):
         lines.append("")
     emit("kLetters", "Range", [f"{{0x{a:X}, 0x{b:X}}}," for a, b in letters])
     emit("kNumbers", "Range", [f"{{0x{a:X}, 0x{b:X}}}," for a, b in numbers])
+    emit("kMarks", "Range", [f"{{0x{a:X}, 0x{b:X}}}," for a, b in marks])
     emit("kCcc", "Ccc", [f"{{0x{a:X}, {b}}}," for a, b in ccc])
     emit("kDecomp", "Decomp",
          [f"{{0x{cp:X}, {len(d)}, {{{', '.join(f'0x{x:X}' for x in d)}}}}}," for cp, d in decomp])

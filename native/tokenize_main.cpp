@@ -1,6 +1,7 @@
 // ROADMAP R1: host-only driver of native/tokenizer.h for tests/test_tokenizer_native.py (no CUDA).
 //   build/tokenize TOKENIZER_JSON encode [--no-special]   stdin: JSON array of strings  -> stdout: array of id arrays
 //   build/tokenize TOKENIZER_JSON decode [--skip-special]  stdin: JSON array of id arrays -> stdout: array of strings
+// --config=TOKENIZER_CONFIG_JSON (either mode): merge its added_tokens_decoder, as transformers does (N5 G438).
 // A text the tokenizer refuses (invalid UTF-8) gives null in its slot; any other failure exits 1 with the message.
 #include <cstdio>
 #include <iostream>
@@ -26,17 +27,22 @@ void put_json_string(std::string& o, const std::string& s) {
 int main(int argc, char** argv) {
     const std::string mode = argc >= 3 ? argv[2] : "";
     if (mode != "encode" && mode != "decode") {
-        std::fprintf(stderr, "usage: %s TOKENIZER_JSON encode [--no-special] | decode [--skip-special]\n", argv[0]);
+        std::fprintf(stderr, "usage: %s TOKENIZER_JSON encode [--no-special] | decode [--skip-special]  [--config=PATH]\n", argv[0]);
         return 2;
     }
-    const std::string opt = argc > 3 ? argv[3] : "";
-    const bool flag = opt == (mode == "encode" ? "--no-special" : "--skip-special");
-    if (argc > 4 || (argc == 4 && !flag)) {
-        std::fprintf(stderr, "unknown option %s\n", opt.c_str());
-        return 2;
+    bool flag = false;
+    std::string config;
+    for (int a = 3; a < argc; ++a) {
+        const std::string opt = argv[a];
+        if (opt == (mode == "encode" ? "--no-special" : "--skip-special") && !flag) flag = true;
+        else if (opt.rfind("--config=", 0) == 0 && config.empty() && opt.size() > 9) config = opt.substr(9);
+        else {
+            std::fprintf(stderr, "unknown option %s\n", opt.c_str());
+            return 2;
+        }
     }
     try {
-        const auto tk = carthage::tok::Tokenizer::from_file(argv[1]);
+        const auto tk = carthage::tok::Tokenizer::from_file(argv[1], config);
         const std::string in((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
         const cj::Value v = cj::parse(in);
         std::string out = "[";

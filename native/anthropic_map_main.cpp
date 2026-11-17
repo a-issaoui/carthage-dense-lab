@@ -5,6 +5,11 @@
 //     {"op": "family", "template": T}             -> {"family": "hermes" | "xml" | "none"}
 //     {"op": "parse", "family": F, "tools": [...], "tool_choice": "auto" | "none", "chunks": [str], "finish": "eos" | "length"}
 //                                                 -> {"blocks": [...], "stop_reason", "rejected": [reason], "text_deltas": [str]}
+//     {"op": "think", "open": bool, "chunks": [str], "cuts": [byte offset]}  (the thinking split, N5 G437 a; cuts,
+//                                                 optional: feed the joined chunks cut at these byte offsets instead)
+//                                                 -> {"thinking", "answer", "closed", "thinking_deltas": [str],
+//                                                     "answer_deltas": [str], "invalid_deltas": n} (deltas that are
+//                                                    not valid UTF-8 are counted, and printed with U+FFFD)
 #include <cstdio>
 #include <iostream>
 #include <iterator>
@@ -53,6 +58,42 @@ std::string parse(const cj::Value& c) {
            (p.rejected().empty() ? "" : am::quote(p.rejected())) + "], \"text_deltas\": [" + deltas + "]}";
 }
 
+std::string think(const cj::Value& c) {
+    am::ThinkSplit t(c["open"].tf());
+    std::string thinking, answer, deltas, answers;
+    int invalid = 0;
+    auto delta = [&](std::string& list, const std::string& d) {
+        if (d.empty()) return;
+        const std::string shown = carthage::text::lossy(d);
+        invalid += shown != d;
+        list += (list.empty() ? "" : ", ") + am::quote(shown);
+    };
+    auto take = [&](const am::ThinkSplit::Out& o) {
+        thinking += o.thinking;
+        answer += o.answer;
+        delta(deltas, o.thinking);
+        delta(answers, o.answer);
+    };
+    if (c.has("cuts")) {
+        std::string all;
+        for (const cj::Value& s : c["chunks"].arr) all += s.s();
+        size_t at = 0;
+        for (const cj::Value& k : c["cuts"].arr) {
+            const size_t to = (size_t)k.i32();
+            if (to < at || to > all.size()) throw std::runtime_error("think: cuts must ascend within the text");
+            take(t.feed(all.substr(at, to - at)));
+            at = to;
+        }
+        take(t.feed(all.substr(at)));
+    } else {
+        for (const cj::Value& s : c["chunks"].arr) take(t.feed(s.s()));
+    }
+    take(t.finish());
+    return "{\"thinking\": " + am::quote(thinking) + ", \"answer\": " + am::quote(answer) + ", \"closed\": " +
+           (t.closed() ? "true" : "false") + ", \"thinking_deltas\": [" + deltas + "], \"answer_deltas\": [" + answers +
+           "], \"invalid_deltas\": " + std::to_string(invalid) + "}";
+}
+
 }  // namespace
 
 int main() {
@@ -67,6 +108,7 @@ int main() {
             if (op == "render") out += render(c);
             else if (op == "family") out += "{\"family\": " + am::quote(am::family(c["template"].s())) + "}";
             else if (op == "parse") out += parse(c);
+            else if (op == "think") out += think(c);
             else throw std::runtime_error("unknown op " + op);
         }
         out += "]\n";

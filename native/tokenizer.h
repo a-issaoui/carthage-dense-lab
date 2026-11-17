@@ -1,18 +1,21 @@
 // ROADMAP R1: native byte-level BPE tokenizer, token for token with HF `tokenizers` on the supported configuration
-// (tests/test_tokenizer_native.py): Qwen2 / Qwen2.5 / Qwen3, Llama-3 and OLMo-2 `tokenizer.json` files.
+// (tests/test_tokenizer_native.py): Qwen2 / Qwen2.5 / Qwen3, Qwen3.5 (KAT-Coder-V2.5), Llama-3 and OLMo-2
+// `tokenizer.json` files.
 //
 // Supported, and checked at load (anything else is refused, never approximated):
 //   normalizer      null or NFC
 //   pre_tokenizer   Sequence[Split(<the Qwen2 / Llama-3 pattern>, Isolated | Removed + invert), ByteLevel(no prefix
-//                   space, use_regex false)]; the pattern's digit group is \p{N} or \p{N}{1,3}
+//                   space, use_regex false)]; the pattern's digit group is \p{N} or \p{N}{1,3}; or the Qwen3.5
+//                   pattern, the first with [\p{L}\p{M}]+ words and \p{M} outside the punctuation class
 //   model           BPE, byte-level vocabulary, no dropout / unk / byte fallback / prefixes, ignore_merges either way
 //   post_processor  ByteLevel or TemplateProcessing of a single sequence (special tokens before / after $A)
 //   decoder         ByteLevel
 //   added tokens    matched leftmost-longest in the raw text (normalized: false) or after normalisation (normalized:
-//                   true); lstrip / rstrip honoured; single_word refused
+//                   true); lstrip / rstrip honoured; single_word refused; tokenizer_config.json's
+//                   added_tokens_decoder merged as transformers merges it (new ids only, restated ones must agree)
 // The split pattern is not a general regex: a hand-written matcher reproduces its alternatives in priority order
 // ((?i:'s|'t|'re|'ve|'m|'ll|'d) | [^\r\n\p{L}\p{N}]?\p{L}+ | \p{N}{1,D} | ' '?[^\s\p{L}\p{N}]+[\r\n]* | \s*[\r\n]+ |
-// \s+(?!\S) | \s+), with \s the Unicode White_Space set and \p{L} / \p{N} from native/unicode_tables.h.
+// \s+(?!\S) | \s+), with \s the Unicode White_Space set and \p{L} / \p{N} / \p{M} from native/unicode_tables.h.
 #pragma once
 
 #include <algorithm>
@@ -45,6 +48,7 @@ inline bool in_ranges(const uni::Range* r, int n, uint32_t cp) {
 }
 inline bool is_letter(uint32_t cp) { return in_ranges(uni::kLetters, uni::kLettersN, cp); }
 inline bool is_number(uint32_t cp) { return in_ranges(uni::kNumbers, uni::kNumbersN, cp); }
+inline bool is_mark(uint32_t cp) { return in_ranges(uni::kMarks, uni::kMarksN, cp); }
 inline bool is_space(uint32_t cp) {  // Unicode White_Space
     return (cp >= 0x9 && cp <= 0xD) || cp == 0x20 || cp == 0x85 || cp == 0xA0 || cp == 0x1680 ||
            (cp >= 0x2000 && cp <= 0x200A) || cp == 0x2028 || cp == 0x2029 || cp == 0x202F || cp == 0x205F || cp == 0x3000;
@@ -212,11 +216,13 @@ inline std::u32string nfc(const std::u32string& s) {
 }
 
 // ---- pre-tokenizer (the split pattern; [b, e) pieces of s)
+// marks: the qwen3_5 pattern, whose words are [\p{L}\p{M}]+ and whose punctuation class excludes \p{M} (N5 G438)
 
-inline std::vector<std::pair<size_t, size_t>> pretokenize(const std::u32string& s, int ndig) {
+inline std::vector<std::pair<size_t, size_t>> pretokenize(const std::u32string& s, int ndig, bool marks = false) {
     std::vector<std::pair<size_t, size_t>> out;
     const size_t n = s.size();
-    auto other = [](uint32_t c) { return !(is_space(c) || is_letter(c) || is_number(c)); };
+    auto word = [marks](uint32_t c) { return is_letter(c) || (marks && is_mark(c)); };
+    auto other = [&word](uint32_t c) { return !(is_space(c) || word(c) || is_number(c)); };
     auto nl = [](uint32_t c) { return c == '\r' || c == '\n'; };
     auto fold = [](uint32_t c, char x) {  // (?i) on the contraction letters (Unicode simple case folding)
         if (c < 0x80) return (char)(c | 0x20) == x && ((c | 0x20) >= 'a' && (c | 0x20) <= 'z');
@@ -237,10 +243,10 @@ inline std::vector<std::pair<size_t, size_t>> pretokenize(const std::u32string& 
         }
         if (!m) {
             size_t j = i;
-            if (!(nl(c) || is_letter(c) || is_number(c)) && i + 1 < n && is_letter(s[i + 1])) j = i + 1;
-            if (is_letter(s[j])) {
+            if (!(nl(c) || is_letter(c) || is_number(c)) && i + 1 < n && word(s[i + 1])) j = i + 1;
+            if (word(s[j])) {
                 size_t k = j;
-                while (k < n && is_letter(s[k])) ++k;
+                while (k < n && word(s[k])) ++k;
                 m = k - i;
             }
         }
@@ -293,15 +299,21 @@ inline const std::vector<uint32_t>& byte_to_cp() {
 
 class Tokenizer {
   public:
-    static Tokenizer from_file(const std::string& path) {
-        std::ifstream f(path, std::ios::binary);
-        if (!f) throw std::runtime_error("tokenizer: cannot open " + path);
-        std::stringstream ss;
-        ss << f.rdbuf();
-        return Tokenizer(cj::parse(ss.str()));
+    // config: tokenizer_config.json, whose added_tokens_decoder transformers merges into the tokenizer (N5 G438)
+    static Tokenizer from_file(const std::string& path, const std::string& config = "") {
+        auto slurp = [](const std::string& p) {
+            std::ifstream f(p, std::ios::binary);
+            if (!f) throw std::runtime_error("tokenizer: cannot open " + p);
+            std::stringstream ss;
+            ss << f.rdbuf();
+            return cj::parse(ss.str());
+        };
+        if (config.empty()) return Tokenizer(slurp(path));
+        const cj::Value c = slurp(config);
+        return Tokenizer(slurp(path), &c);
     }
 
-    explicit Tokenizer(const cj::Value& j) {
+    explicit Tokenizer(const cj::Value& j, const cj::Value* config = nullptr) {
         const cj::Value& nz = j["normalizer"];
         if (nz.kind == cj::Value::Obj) {
             if (nz["type"].s() != "NFC") throw std::runtime_error("tokenizer: unsupported normalizer " + nz["type"].s());
@@ -310,6 +322,7 @@ class Tokenizer {
         read_pre(j["pre_tokenizer"]);
         read_model(j["model"]);
         read_added(j["added_tokens"]);
+        if (config && config->has("added_tokens_decoder")) merge_added((*config)["added_tokens_decoder"]);
         read_post(j["post_processor"]);
         const cj::Value& dc = j["decoder"];
         if (dc.kind != cj::Value::Obj || dc["type"].s() != "ByteLevel") throw std::runtime_error("tokenizer: unsupported decoder");
@@ -343,7 +356,7 @@ class Tokenizer {
         std::vector<int32_t> ids;
         const std::u32string s0 = utf8_decode(text);
         const std::u32string s = nfc_ ? nfc(s0) : s0;
-        for (const auto& [b, e] : pretokenize(s, ndig_)) bpe(utf8_encode(s, b, e), ids);
+        for (const auto& [b, e] : pretokenize(s, ndig_, marks_)) bpe(utf8_encode(s, b, e), ids);
         return ids;
     }
 
@@ -367,6 +380,7 @@ class Tokenizer {
     bool nfc_ = false;
     bool ignore_merges_ = false;
     int ndig_ = 1;
+    bool marks_ = false;
     std::unordered_map<std::string, int32_t> vocab_;            // byte-level string (UTF-8) -> id
     std::unordered_map<uint64_t, std::pair<int32_t, int32_t>> merges_;  // (a << 32 | b) -> (rank, merged id)
     std::vector<std::string> id_to_bytes_;
@@ -379,6 +393,10 @@ class Tokenizer {
 
     static constexpr const char* kPatternHead = "(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}";
     static constexpr const char* kPatternTail = "| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+";
+    // qwen3_5: combining marks belong to words
+    static constexpr const char* kPatternMarks =
+        "(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\r\\n\\p{L}\\p{N}]?[\\p{L}\\p{M}]+|\\p{N}"
+        "| ?[^\\s\\p{L}\\p{M}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+";
 
     void read_pre(const cj::Value& p) {
         if (p.kind != cj::Value::Obj || p["type"].s() != "Sequence" || p["pretokenizers"].arr.size() != 2)
@@ -389,6 +407,7 @@ class Tokenizer {
         const std::string re = sp["pattern"]["Regex"].s(), head = kPatternHead, tail = kPatternTail;
         if (re == head + tail) ndig_ = 1;
         else if (re == head + "{1,3}" + tail) ndig_ = 3;
+        else if (re == kPatternMarks) { ndig_ = 1; marks_ = true; }
         else throw std::runtime_error("tokenizer: unsupported split pattern");
         const std::string beh = sp["behavior"].s();
         const bool inv = sp["invert"].tf();
@@ -456,40 +475,62 @@ class Tokenizer {
 
     void read_added(const cj::Value& a) {
         special_.assign(id_to_bytes_.size(), false);
-        for (const cj::Value& t : a.arr) {
-            const int32_t id = t["id"].i32();
-            if (t["single_word"].tf()) throw std::runtime_error("tokenizer: single_word added tokens are not supported");
-            Added x{utf8_decode(t["content"].s()), id, t["lstrip"].tf(), t["rstrip"].tf(), t["normalized"].tf()};
-            if (x.content.empty() || x.content.size() > kMaxAdded) throw std::runtime_error("tokenizer: added token length");
-            if (id < 0 || id >= kMaxId) throw std::runtime_error("tokenizer: added token id out of range");
-            if (x.normalized && nfc_) x.content = nfc(x.content);  // HF matches a normalized token on normalized text
-            if (id >= (int32_t)id_to_bytes_.size()) {
-                id_to_bytes_.resize(id + 1);
-                have_.resize(id + 1, false);
-                special_.resize(id + 1, false);
-            }
-            // one content per id: a second added token on the id, or an added token over a vocabulary entry with other
-            // bytes, would make encode and decode disagree
-            for (const Added& o : added_) {
-                if (o.id == id) throw std::runtime_error("tokenizer: two added tokens share an id");
-                if (o.content == x.content) throw std::runtime_error("tokenizer: two added tokens share a content");
-            }
-            // HF gives an added token whose content is a vocabulary entry that entry's id, whatever the file says
-            auto in_vocab = vocab_.find(to_byte_level(t["content"].s()));
-            if (in_vocab != vocab_.end() && in_vocab->second != id)
-                throw std::runtime_error("tokenizer: added token content is vocabulary entry " +
-                                         std::to_string(in_vocab->second) + ", not id " + std::to_string(id));
-            // HF gives an added token outside the vocabulary the next free id, whatever the file says: only files
-            // whose ids already are that (contiguous after the vocabulary, in file order) are accepted
-            if (!have_[id] && id != next_free_id())
-                throw std::runtime_error("tokenizer: added token id " + std::to_string(id) + " is not the next free id");
-            if (have_[id] && id_to_bytes_[id] != t["content"].s())
-                throw std::runtime_error("tokenizer: added token content differs from its vocabulary entry");
-            id_to_bytes_[id] = t["content"].s();
-            have_[id] = true;
-            special_[id] = t["special"].tf();
-            added_.push_back(std::move(x));
+        for (const cj::Value& t : a.arr) add_token(t, t["id"].i32());
+    }
+
+    // tokenizer_config.json's added_tokens_decoder {"id": token}: transformers adds the entries tokenizer.json lacks, in
+    // id order. An entry that restates an added token must restate it exactly: transformers would change the token.
+    void merge_added(const cj::Value& d) {
+        if (d.kind != cj::Value::Obj) throw std::runtime_error("tokenizer: added_tokens_decoder is not an object");
+        std::vector<std::pair<int32_t, const cj::Value*>> rows;
+        for (const auto& [k, t] : d.obj) {
+            if (k.empty() || k.size() > 8 || k.find_first_not_of("0123456789") != std::string::npos)
+                throw std::runtime_error("tokenizer: added_tokens_decoder key '" + k + "' is not an id");
+            rows.emplace_back(std::stoi(k), &t);
         }
+        std::sort(rows.begin(), rows.end());
+        for (const auto& [id, t] : rows) {
+            const Added* old = nullptr;
+            for (const Added& o : added_) if (o.id == id) old = &o;
+            if (!old) { add_token(*t, id); continue; }
+            if (id_to_bytes_[id] != (*t)["content"].s() || old->lstrip != (*t)["lstrip"].tf() || old->rstrip != (*t)["rstrip"].tf() ||
+                old->normalized != (*t)["normalized"].tf() || special_[id] != (*t)["special"].tf() || (*t)["single_word"].tf())
+                throw std::runtime_error("tokenizer: added_tokens_decoder entry " + std::to_string(id) + " differs from tokenizer.json");
+        }
+    }
+
+    void add_token(const cj::Value& t, int32_t id) {
+        if (t["single_word"].tf()) throw std::runtime_error("tokenizer: single_word added tokens are not supported");
+        Added x{utf8_decode(t["content"].s()), id, t["lstrip"].tf(), t["rstrip"].tf(), t["normalized"].tf()};
+        if (x.content.empty() || x.content.size() > kMaxAdded) throw std::runtime_error("tokenizer: added token length");
+        if (id < 0 || id >= kMaxId) throw std::runtime_error("tokenizer: added token id out of range");
+        if (x.normalized && nfc_) x.content = nfc(x.content);  // HF matches a normalized token on normalized text
+        if (id >= (int32_t)id_to_bytes_.size()) {
+            id_to_bytes_.resize(id + 1);
+            have_.resize(id + 1, false);
+            special_.resize(id + 1, false);
+        }
+        // one content per id: a second added token on the id, or an added token over a vocabulary entry with other
+        // bytes, would make encode and decode disagree
+        for (const Added& o : added_) {
+            if (o.id == id) throw std::runtime_error("tokenizer: two added tokens share an id");
+            if (o.content == x.content) throw std::runtime_error("tokenizer: two added tokens share a content");
+        }
+        // HF gives an added token whose content is a vocabulary entry that entry's id, whatever the file says
+        auto in_vocab = vocab_.find(to_byte_level(t["content"].s()));
+        if (in_vocab != vocab_.end() && in_vocab->second != id)
+            throw std::runtime_error("tokenizer: added token content is vocabulary entry " +
+                                     std::to_string(in_vocab->second) + ", not id " + std::to_string(id));
+        // HF gives an added token outside the vocabulary the next free id, whatever the file says: only files
+        // whose ids already are that (contiguous after the vocabulary, in file order) are accepted
+        if (!have_[id] && id != next_free_id())
+            throw std::runtime_error("tokenizer: added token id " + std::to_string(id) + " is not the next free id");
+        if (have_[id] && id_to_bytes_[id] != t["content"].s())
+            throw std::runtime_error("tokenizer: added token content differs from its vocabulary entry");
+        id_to_bytes_[id] = t["content"].s();
+        have_[id] = true;
+        special_[id] = t["special"].tf();
+        added_.push_back(std::move(x));
     }
 
     void read_post(const cj::Value& p) {
@@ -580,7 +621,7 @@ class Tokenizer {
             split_added(nfc_ ? nfc(s) : s, true, ids);
             return;
         }
-        for (const auto& [b, e] : pretokenize(s, ndig_)) bpe(utf8_encode(s, b, e), ids);
+        for (const auto& [b, e] : pretokenize(s, ndig_, marks_)) bpe(utf8_encode(s, b, e), ids);
     }
 
     void bpe(const std::string& piece, std::vector<int32_t>& ids) const {

@@ -676,6 +676,7 @@ struct Stmt {
     std::vector<std::string> vars;                      // For targets (1 or 2: a pair unpacks) / Macro parameters
     NodeP cond;                                         // For: the loop filter (for x in y if cond), or null
     std::vector<StmtP> body;                            // For / Macro body
+    std::vector<NodeP> defaults;                        // Macro: each parameter's default (a literal) or null
     // For: the names the body assigns, and whether each starts from the enclosing value (the body reads it before
     // assigning it) or undefined (jinja2's frame symbols; see Template::frame_locals)
     std::vector<std::pair<std::string, bool>> locals;
@@ -892,8 +893,9 @@ class Template {
         return s;
     }
 
-    // {% macro name(a, b) %} ... {% endmacro %}: positional parameters without defaults, no caller (jinja2's other
-    // macro features are refused); top level only. A call renders the body in its own frame: the parameters, the
+    // {% macro name(a, b=false) %} ... {% endmacro %}: positional parameters, a default only as a literal (the same
+    // value whenever jinja2 evaluates it; KAT-Coder-V2.5's render_content, N5 G435), no caller (jinja2's other macro
+    // features are refused); top level only. A call renders the body in its own frame: the parameters, the
     // body's own sets, and every other name from the render context and the template's top-level frame.
     StmtP macro_stmt(const std::string& head, size_t& i) {
         auto s = std::make_shared<Stmt>();
@@ -903,7 +905,14 @@ class Template {
         e.expect_op("(");
         while (!e.at_op(")")) {
             s->vars.push_back(e.name());
-            if (e.at_op("=")) throw TemplateError("chat template: macro parameter defaults are not supported");
+            NodeP dflt;
+            if (e.at_op("=")) {
+                e.expect_op("=");
+                dflt = e.expr();
+                if (dflt->k != Node::Lit) throw TemplateError("chat template: a macro parameter default that is not a literal is not supported");
+            } else if (!s->defaults.empty() && s->defaults.back())
+                throw TemplateError("chat template: non-default argument follows default argument");
+            s->defaults.push_back(dflt);
             if (!e.at_op(")")) e.expect_op(",");
         }
         e.expect_op(")");
@@ -1460,7 +1469,8 @@ class Template {
         if (a.size() > m.vars.size()) throw TemplateError("chat template: macro " + m.var + "() takes " + std::to_string(m.vars.size()) + " arguments");
         Scopes ms{sc[0], sc[1]};  // the render context and the template's top-level frame
         auto frame = std::make_shared<Dict>();
-        for (size_t k = 0; k < m.vars.size(); ++k) frame->emplace_back(m.vars[k], k < a.size() ? a[k] : Value());
+        for (size_t k = 0; k < m.vars.size(); ++k)
+            frame->emplace_back(m.vars[k], k < a.size() ? a[k] : m.defaults[k] ? m.defaults[k]->lit : Value());
         for (const auto& [nm, from_outer] : m.locals)
             if (std::find(m.vars.begin(), m.vars.end(), nm) == m.vars.end()) frame->emplace_back(nm, from_outer ? lookup(ms, nm) : Value());
         ms.push_back(frame);

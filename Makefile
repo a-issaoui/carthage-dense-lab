@@ -154,6 +154,11 @@ build/tokenize: native/tokenize_main.cpp native/tokenizer.h native/unicode_table
 	mkdir -p build
 	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/tokenize_main.cpp
 
+# the serving ABI of the tokenizer and the chat template without CUDA, for tests/test_q35_tokenizer.py (ctypes)
+build/libctok_host.so: native/capi_tokenizer.cpp native/chat_template.h native/tokenizer.h native/unicode_tables.h native/json.h
+	mkdir -p build
+	$(CXX) -O2 $(HOST_WARN) -std=c++17 -shared -fPIC -o $@ native/capi_tokenizer.cpp
+
 build/chat_template: native/chat_template_main.cpp native/chat_template.h native/tokenizer.h native/unicode_tables.h native/json.h
 	mkdir -p build
 	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/chat_template_main.cpp
@@ -161,7 +166,7 @@ build/chat_template: native/chat_template_main.cpp native/chat_template.h native
 # the host-only driver of native/anthropic_map.h (POST /v1/messages: mapping, tool-call family, output parser) for
 # tests/test_server_messages.py
 build/anthropic_map: native/anthropic_map_main.cpp native/anthropic_map.h native/chat_template.h native/tokenizer.h \
-	native/unicode_tables.h native/json.h
+	native/unicode_tables.h native/json.h native/textstream.h
 	mkdir -p build
 	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/anthropic_map_main.cpp
 

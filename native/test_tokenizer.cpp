@@ -13,9 +13,9 @@ static bool refused(const std::string& s) {
     return false;
 }
 
-static std::vector<std::u32string> pieces(const std::u32string& s, int nd) {
+static std::vector<std::u32string> pieces(const std::u32string& s, int nd, bool marks = false) {
     std::vector<std::u32string> out;
-    for (auto [b, e] : pretokenize(s, nd)) out.push_back(s.substr(b, e - b));
+    for (auto [b, e] : pretokenize(s, nd, marks)) out.push_back(s.substr(b, e - b));
     return out;
 }
 
@@ -41,6 +41,12 @@ int main() {
     CHECK((pieces(U"a...!\r\n\r\nb", 1) == std::vector<std::u32string>{U"a", U"...!\r\n\r\n", U"b"}), "split: punctuation run takes its newlines");
     CHECK((pieces(U"   ", 1) == std::vector<std::u32string>{U"   "}) &&
           (pieces(U" \u3000x", 1) == std::vector<std::u32string>{U" ", U"\u3000x"}), "split: trailing / ideographic space");
+    CHECK((pieces(U"e\u0301x .\u0301", 1) == std::vector<std::u32string>{U"e", U"\u0301x", U" .\u0301"}) &&
+          (pieces(U"e\u0301x .\u0301", 1, true) == std::vector<std::u32string>{U"e\u0301x", U" .", U"\u0301"}) &&
+          (pieces(U"\u0301\u0302\n1\u20e3", 1, true) == std::vector<std::u32string>{U"\u0301\u0302", U"\n", U"1", U"\u20e3"}),
+          "split: combining marks are punctuation, or part of words under the qwen3_5 pattern");
+    CHECK(is_mark(0x0301) && is_mark(0x093E) && is_mark(0x20E3) && is_mark(0xE0100) && !is_mark('a') && !is_mark(0x200D),
+          "classes: marks Mn, Mc, Me, a variation selector; not a letter, not ZWJ");
     CHECK(is_letter(0x1C89) && is_number(0x0663) && !is_letter(0x0301) && is_space(0x85) && !is_space(0x200B),
           "classes: Unicode 16 letter, Arabic digit, mark, NEL, ZWSP");
     bool bijective = true;

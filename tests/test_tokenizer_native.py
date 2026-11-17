@@ -19,6 +19,7 @@ TOKENIZERS = {
     "qwen2.5": ARCHIVE / "Qwen2.5-1.5B-Instruct/tokenizer.json",
     "llama3": ARCHIVE / "Llama-3.2-1B-Instruct/tokenizer.json",
     "olmo2": ARCHIVE / "OLMo-2-0425-1B-Instruct/tokenizer.json",
+    "qwen3.5": ARCHIVE / "KAT-Coder-V2.5-Dev/tokenizer.json",  # N5 G438: \\p{M} in the split pattern's letter classes
 }
 hf = pytest.importorskip("tokenizers")
 
