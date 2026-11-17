@@ -144,9 +144,9 @@ void launch_gelu_mul(const __half* g, const __half* u, __half* out, size_t n, cu
 void launch_layer_norm(const __half* x, const __half* w, const __half* b, __half* y, int M, int K, float eps,
                        cudaStream_t st);
 void launch_gelu_erf(const __half* x, __half* y, size_t n, cudaStream_t st);
-void launch_rope_kv_partial(const __half* qp, const __half* kp, const __half* vp, const __half* cosT,
-                            const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo, __half* kc,
-                            __half* vc, int S, int H, int KVH, int D, int R, int L, bool kv1, cudaStream_t st);
+void launch_rope_kv_partial(__half* qp, __half* kp, const __half* vp, const __half* cosT, const __half* sinT,
+                            const int64_t* slot, const int64_t* pos, __half* qo, __half* kc, __half* vc, int S, int H,
+                            int KVH, int D, int R, int L, bool kv1, cudaStream_t st);
 void launch_scale(__half* x, float s, size_t n, cudaStream_t st);
 void launch_xdet_hash(const __half* x, size_t n, unsigned long long* out, cudaStream_t st);  // N5 E52: debug only
 void launch_final_logits(const __half* in, float* out, size_t n, float div, float cap, cudaStream_t st);
@@ -194,15 +194,14 @@ void launch_rms_norm(const __half* x, const float* w, __half* y, int M, int K, f
 bool launch_moe_route(const __half* h, const float* router, int M, int E, int H, int k, bool norm, float scale,
                       float* probs, int* idx, float* w, cudaStream_t st);
 void launch_gate_sigmoid(const __half* h, const float* g, int M, int H, float* out, cudaStream_t st);
+void launch_attn_gate(__half* att, const __half* g, size_t n, cudaStream_t st);  // kernels/carthage_attention.cu
 void launch_rope_kv_f32(const __half* qp, const __half* kp, const __half* vp, const float* cosT, const float* sinT,
                         const int64_t* slot, const int64_t* pos, __half* qo, __half* kc, __half* vc, int S, int H,
                         int KVH, int D, int L, bool kv1, cudaStream_t st);
-void launch_rope_kv_partial_f32(const __half* qp, const __half* kp, const __half* vp, const float* cosT,
-                                const float* sinT, const int64_t* slot, const int64_t* pos, __half* qo, __half* kc,
-                                __half* vc, int S, int H, int KVH, int D, int R, int L, bool kv1, cudaStream_t st);
 void launch_rope_kv_norm_f32(__half* qp, __half* kp, const __half* vp, const float* qn, const float* kn, float eps,
                              const float* cosT, const float* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
-                             __half* kc, __half* vc, int S, int H, int KVH, int D, int L, bool kv1, cudaStream_t st);
+                             __half* kc, __half* vc, int S, int H, int KVH, int D, int R, int L, bool kv1,
+                             cudaStream_t st);
 inline void launch_rms_norm_w(bool f32, const __half* x, const __half* w, __half* y, int M, int K, float eps,
                               cudaStream_t st) {
     if (f32) launch_rms_norm(x, reinterpret_cast<const float*>(w), y, M, K, eps, st);

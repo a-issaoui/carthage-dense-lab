@@ -6,6 +6,7 @@
 #include <float.h>
 #include <math.h>
 #include <algorithm>
+#include <stdexcept>
 
 #include "../kernels/carthage_wrow.cuh"  // RoPE tables / per-head gains as fp16 or fp32 (N5 P5)
 
@@ -54,38 +55,6 @@ __device__ __forceinline__ void rope_kv_body(const __half* qp, const __half* kp,
             vc[(((size_t)slot[s] * KVH + h) * L + p) * D + kv_col(PERM, d, D)] = vp[((size_t)s * KVH + h) * D + d];
 }
 
-// GPT-NeoX partial RoPE (ROADMAP Track A): the first R of each head's D values rotate in the half layout over R (tables
-// [L, R]), the rest pass through; per element the arithmetic of rope_kv_body and of runtime/engine.py's _rope
-// (fp16 x * cos, fp16 rot * sin, fp16 sum). A separate kernel, so the full-width writers stay byte-identical.
-template <bool PERM, typename T>
-__global__ void rope_kv_partial_kernel(const __half* qp, const __half* kp, const __half* vp, const T* cosT,
-                                       const T* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
-                                       __half* kc, __half* vc, int H, int KVH, int D, int R, int L) {
-    const int s = blockIdx.x, head = blockIdx.y;  // head in [0, H + KVH)
-    const int half = R / 2;
-    const int64_t p = pos[s];
-    const T* cr = cosT + p * R;
-    const T* sr = sinT + p * R;
-    const bool is_q = head < H;
-    const int h = is_q ? head : head - H;
-    const __half* src = is_q ? qp + ((size_t)s * H + h) * D : kp + ((size_t)s * KVH + h) * D;
-    for (int d = threadIdx.x; d < D; d += blockDim.x) {
-        const __half x = src[d];
-        __half y = x;
-        if (d < R) {
-            const __half rot = d < half ? __hneg(src[d + half]) : src[d - half];
-            const __half a = wrow_rot(x, cr[d]);
-            const __half b = wrow_rot(rot, sr[d]);
-            y = __float2half(__half2float(a) + __half2float(b));
-        }
-        if (is_q) qo[((size_t)s * H + h) * D + d] = y;
-        else kc[(((size_t)slot[s] * KVH + h) * L + p) * D + kv_col(PERM, d, D)] = y;
-    }
-    if (!is_q)
-        for (int d = threadIdx.x; d < D; d += blockDim.x)
-            vc[(((size_t)slot[s] * KVH + h) * L + p) * D + kv_col(PERM, d, D)] = vp[((size_t)s * KVH + h) * D + d];
-}
-
 template <typename T>
 __global__ void rope_kv_kernel(const __half* qp, const __half* kp, const __half* vp, const T* cosT,
                                const T* sinT, const int64_t* slot, const int64_t* pos, __half* qo, __half* kc,
@@ -105,18 +74,22 @@ __global__ void rope_kv_kv1_kernel(const __half* qp, const __half* kp, const __h
 // barrier runs rope_kv_kernel's per-element code. v heads are not normalised (as before). Bit-identity to rms_norm x 2
 // + rope_kv is a TESTED claim (native/test_gemv_ref.cu), not a consequence of the shared source.
 // T: the type of the gains and of the tables (fp16, or both fp32 in a f32_norms file: carthage_wrow.cuh).
+// N35 P7: one body for every writer that is not the plain full-width one. R is the rotated width: the first R of each
+// head's D values rotate in the half layout over R (tables [L, R]) and the rest pass through (GPT-NeoX, qwen3_5_moe);
+// R == D is the full rotation, with the same expressions per element as before. qn == nullptr skips the norm (the
+// GPT-NeoX writer, which this body replaced: any block size); with gains the block is 256 threads.
 template <bool PERM, typename T>
 __device__ __forceinline__ void rope_kv_norm_body(__half* qp, __half* kp, const __half* vp,
                                                            const T* qn, const T* kn, float eps,
                                                            const T* cosT, const T* sinT, const int64_t* slot,
                                                            const int64_t* pos, __half* qo, __half* kc, __half* vc,
-                                                           int H, int KVH, int D, int L) {
+                                                           int H, int KVH, int D, int R, int L) {
     const int s = blockIdx.x, head = blockIdx.y;  // head in [0, H + KVH)
     const bool is_q = head < H;
     const int h = is_q ? head : head - H;
     __half* xr = is_q ? qp + ((size_t)s * H + h) * D : kp + ((size_t)s * KVH + h) * D;
     const T* w = is_q ? qn : kn;
-    {
+    if (w) {
         float sm = 0.f;
         for (int k = threadIdx.x; k < D; k += 256) {
             const float v = __half2float(xr[k]);
@@ -135,17 +108,20 @@ __device__ __forceinline__ void rope_kv_norm_body(__half* qp, __half* kp, const 
             xr[k] = wrow_gain(__float2half(__half2float(xr[k]) * r), w[k]);
         __syncthreads();  // the normalised head row is complete and visible to the block
     }
-    const int half = D / 2;
+    const int half = R / 2;
     const int64_t p = pos[s];
-    const T* cr = cosT + p * D;
-    const T* sr = sinT + p * D;
+    const T* cr = cosT + p * R;
+    const T* sr = sinT + p * R;
     const __half* src = xr;
     for (int d = threadIdx.x; d < D; d += blockDim.x) {
         const __half x = src[d];
-        const __half rot = d < half ? __hneg(src[d + half]) : src[d - half];
-        const __half a = wrow_rot(x, cr[d]);
-        const __half b = wrow_rot(rot, sr[d]);
-        const __half y = __float2half(__half2float(a) + __half2float(b));
+        __half y = x;
+        if (d < R) {
+            const __half rot = d < half ? __hneg(src[d + half]) : src[d - half];
+            const __half a = wrow_rot(x, cr[d]);
+            const __half b = wrow_rot(rot, sr[d]);
+            y = __float2half(__half2float(a) + __half2float(b));
+        }
         if (is_q) qo[((size_t)s * H + h) * D + d] = y;
         else kc[(((size_t)slot[s] * KVH + h) * L + p) * D + kv_col(PERM, d, D)] = y;
     }
@@ -159,16 +135,16 @@ __global__ void __launch_bounds__(256) rope_kv_norm_kernel(__half* qp, __half* k
                                                            const T* qn, const T* kn, float eps,
                                                            const T* cosT, const T* sinT, const int64_t* slot,
                                                            const int64_t* pos, __half* qo, __half* kc, __half* vc,
-                                                           int H, int KVH, int D, int L) {
-    rope_kv_norm_body<false, T>(qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo, kc, vc, H, KVH, D, L);
+                                                           int H, int KVH, int D, int R, int L) {
+    rope_kv_norm_body<false, T>(qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo, kc, vc, H, KVH, D, R, L);
 }
 template <typename T>
 __global__ void __launch_bounds__(256) rope_kv_norm_kv1_kernel(__half* qp, __half* kp, const __half* vp,
                                                                const T* qn, const T* kn, float eps,
-                                                               const T* cosT, const T* sinT,
-                                                               const int64_t* slot, const int64_t* pos, __half* qo,
-                                                               __half* kc, __half* vc, int H, int KVH, int D, int L) {
-    rope_kv_norm_body<true, T>(qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo, kc, vc, H, KVH, D, L);
+                                                               const T* cosT, const T* sinT, const int64_t* slot,
+                                                               const int64_t* pos, __half* qo, __half* kc, __half* vc,
+                                                               int H, int KVH, int D, int R, int L) {
+    rope_kv_norm_body<true, T>(qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo, kc, vc, H, KVH, D, R, L);
 }
 
 // F.silu(g) * u in fp16: silu in fp32 with a full-precision expf, rounded, then the product rounded.
@@ -329,17 +305,25 @@ void launch_embed_w8(const int32_t* qw, const __half* sc, const int32_t* ids, __
                      int group, cudaStream_t st) {
     embed_w8_kernel<<<S, 256, 0, st>>>(qw, sc, ids, out, K, V, group);
 }
+// The writers on rope_kv_norm_body. `norm` is the caller's statement of what it wants, checked against the gains: a
+// null gain never skips a norm silently. Without the norm (GPT-NeoX: the rows are only read) 64 threads, as that
+// writer always ran; with it 256 (the norm's reduction).
 template <typename T>
-static void rope_kv_partial_rows(const __half* qp, const __half* kp, const __half* vp, const T* cosT, const T* sinT,
-                                 const int64_t* slot, const int64_t* pos, __half* qo, __half* kc, __half* vc, int S,
-                                 int H, int KVH, int D, int R, int L, bool kv1, cudaStream_t st) {
-    if (kv1) rope_kv_partial_kernel<true, T><<<dim3(S, H + KVH), 64, 0, st>>>(qp, kp, vp, cosT, sinT, slot, pos, qo, kc, vc, H, KVH, D, R, L);
-    else rope_kv_partial_kernel<false, T><<<dim3(S, H + KVH), 64, 0, st>>>(qp, kp, vp, cosT, sinT, slot, pos, qo, kc, vc, H, KVH, D, R, L);
+static void rope_kv_norm_rows(bool norm, __half* qp, __half* kp, const __half* vp, const T* qn, const T* kn, float eps,
+                              const T* cosT, const T* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
+                              __half* kc, __half* vc, int S, int H, int KVH, int D, int R, int L, bool kv1,
+                              cudaStream_t st) {
+    if (norm != (qn != nullptr) || norm != (kn != nullptr))
+        throw std::runtime_error("rope_kv_norm_rows: the q / k gains do not match the requested head norm");
+    const dim3 grid(S, H + KVH);
+    const int threads = norm ? 256 : 64;
+    if (kv1) rope_kv_norm_kv1_kernel<T><<<grid, threads, 0, st>>>(qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo, kc, vc, H, KVH, D, R, L);
+    else rope_kv_norm_kernel<T><<<grid, threads, 0, st>>>(qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo, kc, vc, H, KVH, D, R, L);
 }
-void launch_rope_kv_partial(const __half* qp, const __half* kp, const __half* vp, const __half* cosT,
-                            const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo, __half* kc,
-                            __half* vc, int S, int H, int KVH, int D, int R, int L, bool kv1, cudaStream_t st) {
-    rope_kv_partial_rows(qp, kp, vp, cosT, sinT, slot, pos, qo, kc, vc, S, H, KVH, D, R, L, kv1, st);
+void launch_rope_kv_partial(__half* qp, __half* kp, const __half* vp, const __half* cosT, const __half* sinT,
+                            const int64_t* slot, const int64_t* pos, __half* qo, __half* kc, __half* vc, int S, int H,
+                            int KVH, int D, int R, int L, bool kv1, cudaStream_t st) {
+    rope_kv_norm_rows<__half>(false, qp, kp, vp, nullptr, nullptr, 0.f, cosT, sinT, slot, pos, qo, kc, vc, S, H, KVH, D, R, L, kv1, st);
 }
 void launch_rope_kv(const __half* qp, const __half* kp, const __half* vp, const __half* cosT, const __half* sinT,
                     const int64_t* slot, const int64_t* pos, __half* qo, __half* kc, __half* vc, int S, int H,
@@ -349,8 +333,7 @@ void launch_rope_kv(const __half* qp, const __half* kp, const __half* vp, const 
 void launch_rope_kv_norm(__half* qp, __half* kp, const __half* vp, const __half* qn, const __half* kn, float eps,
                          const __half* cosT, const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
                          __half* kc, __half* vc, int S, int H, int KVH, int D, int L, cudaStream_t st) {
-    rope_kv_norm_kernel<__half><<<dim3(S, H + KVH), 256, 0, st>>>(qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo, kc,
-                                                                  vc, H, KVH, D, L);
+    rope_kv_norm_rows(true, qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo, kc, vc, S, H, KVH, D, D, L, false, st);
 }
 void launch_rope_kv_kv1(const __half* qp, const __half* kp, const __half* vp, const __half* cosT, const __half* sinT,
                         const int64_t* slot, const int64_t* pos, __half* qo, __half* kc, __half* vc, int S, int H,
@@ -360,8 +343,7 @@ void launch_rope_kv_kv1(const __half* qp, const __half* kp, const __half* vp, co
 void launch_rope_kv_norm_kv1(__half* qp, __half* kp, const __half* vp, const __half* qn, const __half* kn, float eps,
                              const __half* cosT, const __half* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
                              __half* kc, __half* vc, int S, int H, int KVH, int D, int L, cudaStream_t st) {
-    rope_kv_norm_kv1_kernel<__half><<<dim3(S, H + KVH), 256, 0, st>>>(qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo,
-                                                                      kc, vc, H, KVH, D, L);
+    rope_kv_norm_rows(true, qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo, kc, vc, S, H, KVH, D, D, L, true, st);
 }
 // f32 tables (N5 P5, rope.f32_tables): the same kernels on fp32 rows; kv1 selects the permuted store as above
 void launch_rope_kv_f32(const __half* qp, const __half* kp, const __half* vp, const float* cosT, const float* sinT,
@@ -370,16 +352,12 @@ void launch_rope_kv_f32(const __half* qp, const __half* kp, const __half* vp, co
     if (kv1) rope_kv_kv1_kernel<float><<<dim3(S, H + KVH), 64, 0, st>>>(qp, kp, vp, cosT, sinT, slot, pos, qo, kc, vc, H, KVH, D, L);
     else rope_kv_kernel<float><<<dim3(S, H + KVH), 64, 0, st>>>(qp, kp, vp, cosT, sinT, slot, pos, qo, kc, vc, H, KVH, D, L);
 }
-void launch_rope_kv_partial_f32(const __half* qp, const __half* kp, const __half* vp, const float* cosT,
-                                const float* sinT, const int64_t* slot, const int64_t* pos, __half* qo, __half* kc,
-                                __half* vc, int S, int H, int KVH, int D, int R, int L, bool kv1, cudaStream_t st) {
-    rope_kv_partial_rows(qp, kp, vp, cosT, sinT, slot, pos, qo, kc, vc, S, H, KVH, D, R, L, kv1, st);
-}
+// R < D (N35 P7, rope.partial_norm): qwen3_5_moe's per-head norm and partial rotary in the one launch
 void launch_rope_kv_norm_f32(__half* qp, __half* kp, const __half* vp, const float* qn, const float* kn, float eps,
                              const float* cosT, const float* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
-                             __half* kc, __half* vc, int S, int H, int KVH, int D, int L, bool kv1, cudaStream_t st) {
-    if (kv1) rope_kv_norm_kv1_kernel<float><<<dim3(S, H + KVH), 256, 0, st>>>(qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo, kc, vc, H, KVH, D, L);
-    else rope_kv_norm_kernel<float><<<dim3(S, H + KVH), 256, 0, st>>>(qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo, kc, vc, H, KVH, D, L);
+                             __half* kc, __half* vc, int S, int H, int KVH, int D, int R, int L, bool kv1,
+                             cudaStream_t st) {
+    rope_kv_norm_rows(true, qp, kp, vp, qn, kn, eps, cosT, sinT, slot, pos, qo, kc, vc, S, H, KVH, D, R, L, kv1, st);
 }
 void launch_silu_mul(const __half* g, const __half* u, __half* out, size_t n, cudaStream_t st) {
     silu_mul_kernel<<<(unsigned)((n + 255) / 256 < 4096 ? (n + 255) / 256 : 4096), 256, 0, st>>>(g, u, out, n);

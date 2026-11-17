@@ -123,6 +123,8 @@ def test_exact_rows_native_f32_equals_f16_every_kernel(cases):
     names = [key[1:] for key in nat if key[0] == "f16"]
     assert len(names) == 5 + 2 * 3 * 3
     for name in names:
+        if name[0] == "partial" and name[2] != "vc":  # the fp32 partial writer carries the head norm, the fp16 one
+            continue                                   # (GPT-NeoX) none: test_rope_norm_writer_f32_... holds it
         assert same(nat[("f32", *name)], nat[("f16", *name)]), name
 
 
@@ -263,10 +265,10 @@ def cache_ref(rows: torch.Tensor, kv1: int) -> torch.Tensor:
 @pytest.mark.parametrize("kv1", [0, 1])
 def test_rope_f32_tables_equal_the_torch_formula(cases, exact, kv1):
     c, nat = cases[exact]
-    for kind, cos, sin, width in (("full", c["cos32"], c["sin32"], D), ("partial", c["pcos32"], c["psin32"], R)):
-        assert same(nat[("f32", kind, kv1, "qo")], rope_ref(c["q"], cos, sin, POS, width)), kind
-        assert same(nat[("f32", kind, kv1, "kc")], cache_ref(rope_ref(c["k"], cos, sin, POS, width), kv1)), kind
-        assert same(nat[("f32", kind, kv1, "vc")], cache_ref(c["v"], kv1)), kind
+    cos, sin = c["cos32"], c["sin32"]
+    assert same(nat[("f32", "full", kv1, "qo")], rope_ref(c["q"], cos, sin, POS, D))
+    assert same(nat[("f32", "full", kv1, "kc")], cache_ref(rope_ref(c["k"], cos, sin, POS, D), kv1))
+    assert same(nat[("f32", "full", kv1, "vc")], cache_ref(c["v"], kv1))
     if not exact:
         assert not same(nat[("f32", "full", kv1, "qo")], nat[("f16", "full", kv1, "qo")])  # the fp32 tables are read
 
@@ -275,7 +277,8 @@ def test_rope_f32_tables_equal_the_torch_formula(cases, exact, kv1):
 @pytest.mark.parametrize("kv1", [0, 1])
 def test_rope_norm_writer_f32_equals_unfused_norm_then_rope(cases, exact, kv1):
     """The per-head q / k norm folded into the writer (F2c), fp32 gains and tables: the extension's unfused fp32-gain
-    norm over each head row, then the torch formula."""
+    norm over each head row, then the torch formula, at the full width and over the first R values of a head
+    (rope.partial_norm, the qwen3_5_moe writer; an fp32 partial writer without the norm has no family and no launcher)."""
     c, nat = cases[exact]
     cq = pytest.importorskip("carthage_qlinear")
     norm = lambda x, gain: cq.rms_norm(x.cuda().reshape(-1, D).contiguous(), gain.cuda(), EPS).cpu().reshape(x.shape)  # noqa: E731
@@ -283,6 +286,10 @@ def test_rope_norm_writer_f32_equals_unfused_norm_then_rope(cases, exact, kv1):
     assert same(nat[("f32", "norm", kv1, "qo")], rope_ref(qn, c["cos32"], c["sin32"], POS, D))
     assert same(nat[("f32", "norm", kv1, "kc")], cache_ref(rope_ref(kn, c["cos32"], c["sin32"], POS, D), kv1))
     assert same(nat[("f32", "norm", kv1, "vc")], cache_ref(c["v"], kv1))
+    assert same(nat[("f32", "partial", kv1, "qo")], rope_ref(qn, c["pcos32"], c["psin32"], POS, R))
+    assert same(nat[("f32", "partial", kv1, "kc")], cache_ref(rope_ref(kn, c["pcos32"], c["psin32"], POS, R), kv1))
+    assert same(nat[("f32", "partial", kv1, "vc")], cache_ref(c["v"], kv1))
+    assert not same(nat[("f32", "partial", kv1, "qo")], nat[("f32", "norm", kv1, "qo")])  # R < D is read
 
 
 # ---- (d) a shipped family's file with fp32 rows: the fp16 file's oracle, bit for bit

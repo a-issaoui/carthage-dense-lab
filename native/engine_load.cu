@@ -324,6 +324,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             L.q = lin(p + ".q"); L.k = lin(p + ".k"); L.v = lin(p + ".v");
         }
         L.o = lin(p + ".o");
+        L.q_gate = lin(p + ".q_gate");  // qwen3_5_moe attention layers only
         L.gate = lin(p + ".gate"); L.up = lin(p + ".up"); L.down = lin(p + ".down");  // absent in MoE layers
         L.router = (const __half*)ptr(p + ".router");
         L.sh_gate = lin(p + ".sh_gate"); L.sh_up = lin(p + ".sh_up"); L.sh_down = lin(p + ".sh_down");

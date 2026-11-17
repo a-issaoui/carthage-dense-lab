@@ -217,7 +217,91 @@ void Engine::dn_mixer(int li) {
 
 void Engine::gated_attention(int li) {
     throw std::runtime_error("qwen3_5_moe: layer " + std::to_string(li) +
-                             ": gated attention with a partial rotary is not implemented (P7)");
+                             ": the layer after its gated attention is not implemented (P9)");
+}
+
+// q, k and v of a layer on the staged quantisation (qa_ / qxs_ / qasum_) into qp_ / kp_ / vp_, the one selection of
+// the dense layer and the gated attention. True when TRI1 took all three in one M = 1 launch (byte-identical);
+// otherwise q and k go as a pair where they share bits / group (step 5.2c M1), else as two launches, and v on its own.
+bool Engine::qkv(const LayerW& L, int S) {
+    if (!L.q.qh && !L.k.qh && !L.v.qh &&
+        launch_qlinear_tri(L.q.bits, L.k.bits, L.v.bits, qa_, qxs_, qasum_, L.q.qw, L.q.scales, L.q.offsets, L.q.bias,
+                           qp_, L.q.n, L.k.qw, L.k.scales, L.k.offsets, L.k.bias, kp_, L.k.n, L.v.qw, L.v.scales,
+                           L.v.offsets, L.v.bias, vp_, L.v.n, S, L.q.k, L.k.k, L.v.k, L.q.group, L.k.group, L.v.group,
+                           st_))
+        return true;
+    if (!launch_qlinear_pair(L.q.bits, L.k.bits, qa_, qxs_, qasum_, L.q.qw, L.q.scales, L.q.offsets, L.q.bias, qp_,
+                             L.q.n, L.k.qw, L.k.scales, L.k.offsets, L.k.bias, kp_, L.k.n, S, L.q.k, L.k.k, L.q.group,
+                             L.k.group, st_)) {
+        linear_q(L.q, qp_, S);
+        linear_q(L.k, kp_, S);
+    }
+    linear_q(L.v, vp_, S);
+    return false;
+}
+
+// N35 P7: a qwen3_5_moe attention layer's mixer on the S staged rows, x_ in, x_ += o(att * sigmoid(gate)) out.
+//   h = RMSNorm(x); q, k, v, gate = W h on one quantisation; per-head RMSNorm of q and k and the rotary over the first
+//   rotary_dim of each head, K / V written (one launch); attention; att *= sigmoid(gate); y = O att; x += y
+// The path is forced: the fused attention + quantiser launches, ORF1 and PA2 do not know the gate (dispatch.json
+// attn.gate), so the layer takes PA1 above 16 rows and the per-row kernel otherwise, at any head_dim they accept.
+// The gate rows land in qp_, free once the writer has rotated q into q_.
+void Engine::gated_attention(int li, int S) {
+    const LayerW& L = layers_[li];
+    const int H = cfg_.hidden, NH = cfg_.heads, KVH = cfg_.kv_heads, D = cfg_.head_dim;
+    const int R = cfg_.rotary_dim ? cfg_.rotary_dim : D;
+    const float scale = cfg_.attn_scale > 0.f ? cfg_.attn_scale : (float)(1.0 / std::sqrt((double)D));
+    if (!f32w_ || !L.q_gate.qw || !L.q_norm || !L.k_norm)
+        throw std::runtime_error("qwen3_5_moe: layer " + std::to_string(li) +
+                                 ": gated attention needs f32_norms, q_gate and the head norms");
+    // the config's window and soft-cap reach the attention launchers as in the dense layer; a window's own rotary
+    // tables (rope_cos_l_) are not read by this writer
+    const int window = cfg_.windows.empty() ? 0 : cfg_.windows[li];
+    if (window && rope_cos_l_)
+        throw std::runtime_error("qwen3_5_moe: layer " + std::to_string(li) +
+                                 ": gated attention has no local rotary tables for a sliding window");
+    debug_half("layer_input", li, x_, (size_t)S * H);
+    launch_rms_norm_w(f32w_, x_, L.in_norm, h_, S, H, cfg_.eps, st_);
+    quantize(h_, S, H, cfg_.hadamard);
+    qkv(L, S);
+    launch_rope_kv_norm_f32(qp_, kp_, vp_, reinterpret_cast<const float*>(L.q_norm),
+                            reinterpret_cast<const float*>(L.k_norm), cfg_.eps,
+                            reinterpret_cast<const float*>(rope_cos_), reinterpret_cast<const float*>(rope_sin_), slot_,
+                            pos_, q_, kc_[li], vc_[li], S, NH, KVH, D, R, kv_cap_, kv1_, st_);
+    linear_q(L.q_gate, qp_, S);  // still the layer input's quantisation
+    if (!(pa1_ && (kv1_ ? launch_prefill_attention_kv1 : launch_prefill_attention)(q_, kc_[li], vc_[li], slot_, pos_, att_, S,
+                                                                                   NH, KVH, kv_cap_, D, scale, window, cfg_.attn_softcap, st_)) &&
+        !(kv1_ ? launch_decode_attention_kv1 : launch_decode_attention_ext)(q_, kc_[li], vc_[li], slot_, pos_, att_, S,
+                                                                           NH, KVH, kv_cap_, D, scale, window, cfg_.attn_softcap, st_))
+        throw std::runtime_error("qwen3_5_moe: unsupported head_dim");
+    launch_attn_gate(att_, qp_, (size_t)S * NH * D, st_);
+    debug_half("attention", li, att_, (size_t)S * NH * D);
+    linear(L.o, att_, y_, S, cfg_.hadamard);
+    debug_half("attention_projection", li, y_, (size_t)S * H);
+    launch_add(x_, y_, (size_t)S * H, st_);
+    debug_half("attention_residual", li, x_, (size_t)S * H);
+}
+
+Engine::AttentionRows Engine::debug_attention(int layer, int slot, int start, const std::vector<uint16_t>& x) {
+    check_slot(slot);
+    const size_t H = (size_t)cfg_.hidden, QO = (size_t)cfg_.heads * cfg_.head_dim;
+    if (!q35_ || layer < 0 || layer >= cfg_.layers || layers_[layer].mixer != Mixer::Attention)
+        throw std::runtime_error("debug_attention: a qwen3_5_moe attention layer expected");
+    if (x.empty() || x.size() % H) throw std::runtime_error("debug_attention: x must be [rows, hidden]");
+    const size_t S = x.size() / H;
+    std::vector<int64_t> pos(S);
+    for (size_t i = 0; i < S; ++i) pos[i] = start + (int64_t)i;
+    stage_rows(std::vector<int32_t>(S, 0), std::vector<int64_t>(S, slot), pos);  // checks the rows and the positions
+    CK(cudaMemcpyAsync(x_, x.data(), x.size() * 2, cudaMemcpyHostToDevice, st_));
+    CK(cudaStreamSynchronize(st_));  // x is pageable and the caller's
+    gated_attention(layer, (int)S);
+    AttentionRows out{std::vector<uint16_t>(S * QO), std::vector<uint16_t>(S * H), std::vector<uint16_t>(S * H)};
+    CK(cudaMemcpyAsync(out.att.data(), att_, out.att.size() * 2, cudaMemcpyDeviceToHost, st_));
+    CK(cudaMemcpyAsync(out.y.data(), y_, out.y.size() * 2, cudaMemcpyDeviceToHost, st_));
+    CK(cudaMemcpyAsync(out.x.data(), x_, out.x.size() * 2, cudaMemcpyDeviceToHost, st_));
+    CK(cudaStreamSynchronize(st_));
+    LAUNCH_CHECK();
+    return out;
 }
 
 // rot: block-Hadamard rotation of the input (Hadamard-quantized models: every layer linear; never the head)
@@ -330,7 +414,12 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
         // N35 P6: the layer's mixer, by its type. A DeltaNet layer runs on its recurrent state (dn_s_ / dn_win_), a
         // qwen3_5_moe attention layer on its K / V with the output gate; every other family takes the code below.
         if (L.mixer == Mixer::DeltaNet) dn_mixer(li);
-        else if (cfg_.attn_gate) gated_attention(li);
+        else if (cfg_.attn_gate) {  // never the dense attention chain below (dispatch.json: !cfg_.attn_gate on its entries)
+            flush_add();
+            gated_attention(li, S);
+            gated_attention(li);  // the layer's tail is P9's: refused by name
+            continue;
+        }
         if (cfg_.neox) {  // GPT-NeoX: its own layer (no fused paths; x_ in, x_ out)
             dump_x();
             debug_half("layer_input", li, x_, (size_t)S * H);
@@ -398,20 +487,8 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                                                      kv8_ ? vs_[li] : nullptr, NH, KVH, D, kv_cap_,
                                                      !kv8_ ? 0 : kv8v_ ? 2 : 1, trw_cnt_, st_);
             if (trw1_ && !trw) refused("CARTHAGE_TRW1", 64u);
-            const bool tri = !trw && !L.q.qh && !L.k.qh && !L.v.qh &&  // TRI1: q + k + v in one M = 1 launch (byte-identical)
-                             launch_qlinear_tri(L.q.bits, L.k.bits, L.v.bits, qa_, qxs_, qasum_, L.q.qw, L.q.scales, L.q.offsets,
-                                                L.q.bias, qp_, L.q.n, L.k.qw, L.k.scales, L.k.offsets, L.k.bias, kp_, L.k.n,
-                                                L.v.qw, L.v.scales, L.v.offsets, L.v.bias, vp_, L.v.n, S, L.q.k, L.k.k, L.v.k,
-                                                L.q.group, L.k.group, L.v.group, st_);
-            if (!trw && !tri && !launch_qlinear_pair(L.q.bits, L.k.bits, qa_, qxs_, qasum_, L.q.qw, L.q.scales,
-                                                       L.q.offsets, L.q.bias, qp_, L.q.n, L.k.qw, L.k.scales,
-                                                       L.k.offsets, L.k.bias, kp_, L.k.n, S, L.q.k, L.k.k, L.q.group,
-                                                       L.k.group, st_)) {
-                linear_q(L.q, qp_, S);
-                linear_q(L.k, kp_, S);
-            }
+            const bool tri = !trw && qkv(L, S);  // TRI1, else the q / k pair or two launches, then v
             if (!trw && !tri) refused("TRI1 fused q/k/v projection (bits / group / format)", 32u);
-            if (!trw && !tri) linear_q(L.v, vp_, S);
             debug_half("q_projection", li, qp_, (size_t)S * L.q.n);
             debug_half("k_projection", li, kp_, (size_t)S * L.k.n);
             debug_half("v_projection", li, vp_, (size_t)S * L.v.n);

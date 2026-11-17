@@ -341,7 +341,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "!trw && !(kv8_ && ...) && cfg_.qk_head_norm && !cfg_.qk_norm && f2c_ && D <= 256",
-   "launcher": "native/ops.cu:360 launch_rope_kv_norm_kv1 (kv1_) / native/ops.cu:349 launch_rope_kv_norm",
+   "launcher": "native/ops.cu:343 launch_rope_kv_norm_kv1 (kv1_) / native/ops.cu:333 launch_rope_kv_norm",
    "launcher_predicate": "none (void launchers, always launch)",
    "kernel": "rope_kv_norm_kv1_kernel (kv1_) | rope_kv_norm_kernel, grid (S, H + KVH), 256 threads",
    "knob": {
@@ -444,7 +444,7 @@
    "site": "native/engine_forward.cu",
    "priority": 5,
    "engine_predicate": "else-branch && !kv8_ && kv1_",
-   "launcher": "native/ops.cu:355 launch_rope_kv_kv1",
+   "launcher": "native/ops.cu:338 launch_rope_kv_kv1",
    "launcher_predicate": "none (void)",
    "kernel": "rope_kv_kv1_kernel (rope_kv_body<PERM = true>), grid (S, H + KVH), 64 threads",
    "knob": {
@@ -485,7 +485,7 @@
    "site": "native/engine_forward.cu",
    "priority": 6,
    "engine_predicate": "else-branch && !kv8_ && !kv1_ (CARTHAGE_KV1=0)",
-   "launcher": "native/ops.cu:344 launch_rope_kv",
+   "launcher": "native/ops.cu:328 launch_rope_kv",
    "launcher_predicate": "none (void)",
    "kernel": "rope_kv_kernel (rope_kv_body<false>)",
    "knob": {
@@ -527,7 +527,7 @@
    "site": "native/engine_forward.cu",
    "priority": 0,
    "engine_predicate": "f32w_ (the generic else-branch: trw1_ and f2c_ are cleared and the INT8 caches refused at load for a f32_norms file)",
-   "launcher": "native/ops.cu:367 launch_rope_kv_f32",
+   "launcher": "native/ops.cu:349 launch_rope_kv_f32",
    "launcher_predicate": "none (void); kv1 selects the store index",
    "kernel": "rope_kv_kv1_kernel<float> / rope_kv_kernel<float> (rope_kv_body<PERM, float>), grid (S, H + KVH), 64 threads",
    "knob": {
@@ -556,14 +556,10 @@
     },
     {
      "file": "native/ops.cu",
-     "text": "launch_rope_kv_partial_f32("
-    },
-    {
-     "file": "native/ops.cu",
      "text": "launch_rope_kv_norm_f32("
     }
    ],
-   "notes": "Tables [rows >= max_len, D] fp32, only max_len rows uploaded (engine_load.cu dev_bytes). launch_rope_kv_partial_f32 (rope_kv_partial_kernel<PERM, float>, tables [L, R]) and launch_rope_kv_norm_f32 (rope_kv_norm_kernel<float> / rope_kv_norm_kv1_kernel<float>) are tested at kernel level and not yet called by the engine (P7: partial_rotary)."
+   "notes": "Tables [rows >= max_len, D] fp32, only max_len rows uploaded (engine_load.cu dev_bytes). launch_rope_kv_norm_f32 is rope.partial_norm (N35 P7); an fp32 partial writer without the head norm has no family (GPT-NeoX refuses f32_norms, the qwen3_5_moe converter refuses a file without head norms) and no launcher."
   },
   {
    "id": "rope.kv8_sim",
@@ -615,6 +611,56 @@
    ]
   },
   {
+   "id": "rope.partial_norm",
+   "op": "rope_kv",
+   "phases": [
+    "prefill",
+    "decode",
+    "verify",
+    "batch"
+   ],
+   "site": "native/engine_forward.cu",
+   "priority": 0,
+   "engine_predicate": "cfg_.attn_gate (Engine::gated_attention, qwen3_5_moe): fp32 head-norm gains and fp32 tables [L, R], R = cfg_.rotary_dim ? cfg_.rotary_dim : D",
+   "launcher": "native/ops.cu:356 launch_rope_kv_norm_f32 -> rope_kv_norm_rows",
+   "launcher_predicate": "none (void); kv1 selects the store index; rope_kv_norm_rows throws when its norm flag and the gains disagree (a null gain never skips the norm silently)",
+   "kernel": "rope_kv_norm_kv1_kernel<float> / rope_kv_norm_kernel<float> (rope_kv_norm_body<PERM, float>: per-head RMS norm, the rotary over the first R of D values, K / V written), grid (S, H + KVH), 256 threads",
+   "knob": {
+    "env": "CARTHAGE_KV1",
+    "default": "1"
+   },
+   "fallback": null,
+   "numerics": "byte_identical",
+   "numerics_vs": "norm.f32_gain over each head row, then rope.f32_tables' formula half(half(x * cos) + half(rot * sin)) on the first R values, the rest copied",
+   "numerics_evidence": "tests/test_q35_attention.py (the layer equals runtime/q35_attn_ref.py bit for bit: the extension's rms_norm per head row, then the torch formula; head dim 128 / R 32 and head dim 256 / R 64, both cache layouts' default); tests/test_q35_f32_weights.py (the writer at R = D and at R < D with fp32 gains against the unfused norm then the torch formula, kv1 0 and 1)",
+   "shipped": {
+    "qwen3-0.6b": "not_taken (no partial rotary, fp16 rows)",
+    "qwen2.5-1.5b": "not_taken (no partial rotary, fp16 rows)",
+    "qwen2.5-3b": "not_taken (no partial rotary, fp16 rows)",
+    "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
+   },
+   "notes": "N35 P7. One launch for both head norms, the rotary and the cache write. R = D is rope.f2c's arithmetic with fp32 rows. Driven through Engine::debug_attention (carthage-native attnlayer) until the family's forward runs.",
+   "domain": "attention",
+   "anchors": [
+    {
+     "file": "native/engine_forward.cu",
+     "text": "launch_rope_kv_norm_f32(qp_, kp_, vp_"
+    },
+    {
+     "file": "native/ops.cu",
+     "text": "launch_rope_kv_norm_f32("
+    },
+    {
+     "file": "native/ops.cu",
+     "text": "rope_kv_norm_rows"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "R = cfg_.rotary_dim ? cfg_.rotary_dim : D"
+    }
+   ]
+  },
+  {
    "id": "rope.neox_partial",
    "op": "rope_kv",
    "phases": [
@@ -626,9 +672,9 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.neox (neox_layer, unconditional); R = cfg_.rotary_dim ? cfg_.rotary_dim : D",
-   "launcher": "native/ops.cu:339 launch_rope_kv_partial",
+   "launcher": "native/ops.cu:323 launch_rope_kv_partial -> rope_kv_norm_rows",
    "launcher_predicate": "none (void); KV8 / KV8_SIM refused at load for neox (engine_load.cu:563-564)",
-   "kernel": "rope_kv_partial_kernel<PERM = kv1_>",
+   "kernel": "rope_kv_norm_kv1_kernel<__half> / rope_kv_norm_kernel<__half> with null gains (rope_kv_norm_body<PERM = kv1_, __half>: the per-head norm skipped, rotated width R), grid (S, H + KVH), 64 threads",
    "knob": {
     "env": "CARTHAGE_KV1",
     "default": "1"
@@ -636,7 +682,7 @@
    "fallback": null,
    "numerics": "reference",
    "numerics_vs": "runtime/engine.py _rope",
-   "numerics_evidence": "native/ops.cu",
+   "numerics_evidence": "native/ops.cu; tests/test_native_neox.py (the tiny digests are the ones before the N35 P7 merge of the partial writer into rope_kv_norm_body)",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
@@ -659,9 +705,10 @@
     },
     {
      "file": "native/ops.cu",
-     "text": "rope_kv_partial_kernel"
+     "text": "rope_kv_norm_rows<__half>("
     }
-   ]
+   ],
+   "notes": "N35 P7: the family's own writer (rope_kv_partial_kernel) is gone; the rotary over the first R values of a head is one implementation, rope_kv_norm_body with R < D, shared with rope.partial_norm."
   },
   {
    "id": "rope.mla_cache_write",
@@ -718,7 +765,7 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 1,
-   "engine_predicate": "!kv8_ && x5_vatt_ && kv1_ && launch_verify_attention_kv1(q_, kc_[li], vc_[li], slot_, pos_, x5_part_, att_, S, NH, KVH, kv_cap_, D, scale, window, cfg_.attn_softcap, st_)",
+   "engine_predicate": "!cfg_.attn_gate (forward: `else if (cfg_.attn_gate) { ... gated_attention(li, S); ... continue; }` leaves the layer before this chain; Engine::gated_attention calls PA1 and the per-row kernel only; N35 P7, G433) && !kv8_ && x5_vatt_ && kv1_ && launch_verify_attention_kv1(q_, kc_[li], vc_[li], slot_, pos_, x5_part_, att_, S, NH, KVH, kv_cap_, D, scale, window, cfg_.attn_softcap, st_)",
    "launcher": "kernels/carthage_attention.cu:1115 launch_verify_attention_kv1",
    "launcher_predicate": "M < 2 || M > 16 || window > 0 || H % KVH || !part; D not in {32, 64, 96, 128, 160, 192, 256}",
    "kernel": "verify_attention_kv1_part_kernel<EPL = D/32> grid (KVH, 8, chunks) + verify_attention_merge_kernel grid (H, M)",
@@ -762,6 +809,14 @@
     {
      "file": "kernels/carthage_attention.cu",
      "text": "verify_attention_kv1_part_kernel"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "void Engine::gated_attention(int li, int S)"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "else if (cfg_.attn_gate) {  // never the dense attention chain below"
     }
    ]
   },
@@ -773,7 +828,7 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 2,
-   "engine_predicate": "!kv8_ && pa2_ && launch_prefill_attention_pa2(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, kv_cap_, D, scale, window, cfg_.attn_softcap, kv1_, rows_contiguous_, st_); rows_contiguous_ = every row the same slot at pos[0] + i (engine_forward.cu:586-587)",
+   "engine_predicate": "!cfg_.attn_gate (forward: `else if (cfg_.attn_gate) { ... gated_attention(li, S); ... continue; }` leaves the layer before this chain; Engine::gated_attention calls PA1 and the per-row kernel only; N35 P7, G433) && !kv8_ && pa2_ && launch_prefill_attention_pa2(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, kv_cap_, D, scale, window, cfg_.attn_softcap, kv1_, rows_contiguous_, st_); rows_contiguous_ = every row the same slot at pos[0] + i (engine_forward.cu:586-587)",
    "launcher": "kernels/carthage_prefill_flash.cu:287 launch_prefill_attention_pa2 -> :264 launch_pa2<D, PERM>",
    "launcher_predicate": "M <= 16 || window > 0 || !contiguous || KVH < 1 || H % KVH || H / KVH > PA2_VEC (=64); D not in {64, 128}; cudaFuncSetAttribute(MaxDynamicSharedMemorySize) failure (static attr_ok, :269-275)",
    "kernel": "prefill_flash_kernel<D, PERM = kv1_, Q8 = false>, grid (KVH, ceil(M / RB)), RB = 64 / G, 256 threads, 64 KB dynamic smem at D = 128",
@@ -821,6 +876,14 @@
     {
      "file": "kernels/carthage_prefill_flash.cu",
      "text": "if (M <= 16 || window > 0 || !contiguous || KVH < 1 || H % KVH || H / KVH > PA2_VEC) return false;"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "void Engine::gated_attention(int li, int S)"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "else if (cfg_.attn_gate) {  // never the dense attention chain below"
     }
    ]
   },
@@ -851,7 +914,7 @@
     "qwen2.5-3b": "band:S > 16 && !rows_contiguous_ (multi-slot harness only)",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
-   "notes": "Before the N1 PA2 change this was the 1.5B's prefill path (88% of a 16k prefill, research/n1/PLAN.md:24-27). Also the path for D in {32, 96, 160, 192, 256} prompts.",
+   "notes": "Before the N1 PA2 change this was the 1.5B's prefill path (88% of a 16k prefill, research/n1/PLAN.md:24-27). Also the path for D in {32, 96, 160, 192, 256} prompts. N35 P7: qwen3_5_moe attention layers above 16 rows (Engine::gated_attention; head dim 256), followed by attn.gate.",
    "domain": "attention",
    "anchors": [
     {
@@ -881,7 +944,7 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 4,
-   "engine_predicate": "!kv8_ && o19_ && long_rows_ && kv1_ && launch_decode_attention_split_kv1(q_, kc_[li], vc_[li], slot_, pos_, o19_part_, att_, S, NH, KVH, kv_cap_, D, scale, window, cfg_.attn_softcap, st_); long_rows_ = S == 1 && pos[0] >= long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides) (=1024) (engine_forward.cu:585)",
+   "engine_predicate": "!cfg_.attn_gate (forward: `else if (cfg_.attn_gate) { ... gated_attention(li, S); ... continue; }` leaves the layer before this chain; Engine::gated_attention calls PA1 and the per-row kernel only; N35 P7, G433) && !kv8_ && o19_ && long_rows_ && kv1_ && launch_decode_attention_split_kv1(q_, kc_[li], vc_[li], slot_, pos_, o19_part_, att_, S, NH, KVH, kv_cap_, D, scale, window, cfg_.attn_softcap, st_); long_rows_ = S == 1 && pos[0] >= long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides) (=1024) (engine_forward.cu:585)",
    "launcher": "kernels/carthage_attention.cu:1001 launch_decode_attention_split_kv1",
    "launcher_predicate": "M != 1 || window > 0 || softcap > 0.f || D != 128 || H % KVH || H / KVH < 4; switch (H / KVH) has cases 1, 2, 3, 4, 6, 7, 8 (1-3 unreachable after the G < 4 refusal; G = 5 refused)",
    "kernel": "o19_part_kernel<4, G> grid (KVH, ceil(Tmax / 64)) 128 threads + o19_merge_kernel grid H",
@@ -941,6 +1004,14 @@
     {
      "file": "kernels/carthage_attention.cu",
      "text": "o19_part_kernel"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "void Engine::gated_attention(int li, int S)"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "else if (cfg_.attn_gate) {  // never the dense attention chain below"
     }
    ]
   },
@@ -953,7 +1024,7 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 5,
-   "engine_predicate": "!kv8_ && as1_ && long_rows_ && att_qfuse_ && kv1_ && S == 1 && L.o.k == NH * D && (oq_done = launch_decode_attention_as1_quant(q_, kc_[li], vc_[li], slot_, pos_, att_, qa_, qxs_, qasum_, S, NH, KVH, kv_cap_, D, scale, window, cfg_.attn_softcap, cfg_.hadamard, AS1_PARTS, as1_scr_, as1_cnt_, st_)); long_rows_ = S == 1 && pos[0] >= long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides) (=1024)",
+   "engine_predicate": "!cfg_.attn_gate (forward: `else if (cfg_.attn_gate) { ... gated_attention(li, S); ... continue; }` leaves the layer before this chain; Engine::gated_attention calls PA1 and the per-row kernel only; N35 P7, G433) && !kv8_ && as1_ && long_rows_ && att_qfuse_ && kv1_ && S == 1 && L.o.k == NH * D && (oq_done = launch_decode_attention_as1_quant(q_, kc_[li], vc_[li], slot_, pos_, att_, qa_, qxs_, qasum_, S, NH, KVH, kv_cap_, D, scale, window, cfg_.attn_softcap, cfg_.hadamard, AS1_PARTS, as1_scr_, as1_cnt_, st_)); long_rows_ = S == 1 && pos[0] >= long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides) (=1024)",
    "launcher": "kernels/carthage_attention.cu:813 launch_decode_attention_as1_quant",
    "launcher_predicate": "M != 1 || D != 128 || window > 0 || softcap > 0.f || !scr || !cnt; parts not in {2, 4}",
    "kernel": "decode_attention_as1_quant_kernel<P = AS1_PARTS (=2), ROT = cfg_.hadamard>, grid H * 2, 128 threads (one block per (query head, part))",
@@ -1017,6 +1088,14 @@
     {
      "file": "kernels/carthage_attention.cu",
      "text": "decode_attention_as1_quant_kernel"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "void Engine::gated_attention(int li, int S)"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "else if (cfg_.attn_gate) {  // never the dense attention chain below"
     }
    ]
   },
@@ -1029,7 +1108,7 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 6,
-   "engine_predicate": "!kv8_ && att_qfuse_ && kv1_ && S == 1 && L.o.k == NH * D && (oq_done = launch_decode_attention_kv1_quant(...))",
+   "engine_predicate": "!cfg_.attn_gate (forward: `else if (cfg_.attn_gate) { ... gated_attention(li, S); ... continue; }` leaves the layer before this chain; Engine::gated_attention calls PA1 and the per-row kernel only; N35 P7, G433) && !kv8_ && att_qfuse_ && kv1_ && S == 1 && L.o.k == NH * D && (oq_done = launch_decode_attention_kv1_quant(...))",
    "launcher": "kernels/carthage_attention.cu:678 launch_decode_attention_kv1_quant",
    "launcher_predicate": "M != 1 || D != 128",
    "kernel": "decode_attention_kv1_quant_kernel<4, 4, ROT = cfg_.hadamard>, grid (H, 1), 256 threads",
@@ -1073,6 +1152,14 @@
     {
      "file": "kernels/carthage_attention.cu",
      "text": "decode_attention_kv1_quant_kernel"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "void Engine::gated_attention(int li, int S)"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "else if (cfg_.attn_gate) {  // never the dense attention chain below"
     }
    ]
   },
@@ -1106,7 +1193,7 @@
     "qwen2.5-3b": "band:2 <= S <= 16 only with CARTHAGE_DT1F=0 (by default those rows take attn.fp16.dt1r); also S == 1 when ATT_QFUSE is off",
     "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
    },
-   "notes": "One block per (query head, row): each KV byte is loaded G * M times per pass (1.5B R = 16: 96x). Verify cost measured: 1.5B ctx 2048 R = 16 pass = 4.30x a plain step, attention ~13.4 ms vs 6.7 ms plain step (research/x5/README.md:75-83). Also the only path for D != 128 one-row decode (D = 64 Qwen2.5-0.5B draft).",
+   "notes": "One block per (query head, row): each KV byte is loaded G * M times per pass (1.5B R = 16: 96x). Verify cost measured: 1.5B ctx 2048 R = 16 pass = 4.30x a plain step, attention ~13.4 ms vs 6.7 ms plain step (research/x5/README.md:75-83). Also the only path for D != 128 one-row decode (D = 64 Qwen2.5-0.5B draft). N35 P7: also the qwen3_5_moe attention layers' path up to 16 rows (Engine::gated_attention, head dim 256: EPL = 8, U = 2 at one row), followed by attn.gate.",
    "domain": "attention",
    "anchors": [
     {
@@ -1116,6 +1203,14 @@
     {
      "file": "kernels/carthage_attention.cu",
      "text": "decode_attention_kv1_kernel"
+    },
+    {
+     "file": "kernels/carthage_attention.cu",
+     "text": "case 192: A(6) case 256: A(8)"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "throw std::runtime_error(\"qwen3_5_moe: unsupported head_dim\")"
     }
    ]
   },
@@ -1169,7 +1264,7 @@
    ],
    "site": "native/engine_forward.cu, first clause of the FP16 chain (else-if after the kv8_ branch)",
    "priority": 0,
-   "engine_predicate": "dt1f_ && dt1_ && kv1_ && att_qfuse_ && S == 1 && L.o.k == NH * D && (oq_done = dt1f_ran = launch_decode_attention_dt1_quant(q_, kc_[li], vc_[li], nullptr, nullptr, ..., cfg_.hadamard, false, false, long_rows_ ? dt1_parts_long_ : dt1_parts_short_, dt1_scr_, dt1_cnt_, st_)); scratch allocated if dt1_ && (kv8_ || (dt1f_ && kv1_ && !mla)) (engine_load.cu); refused -> one notice (refused CARTHAGE_DT1F, bit 128) and the FP16 chain below; dt1f_ resolved at load (engine_load.cu): unset -> dt1f_row && !neox && head_dim 128 && softcap 0 && no window",
+   "engine_predicate": "!cfg_.attn_gate (forward: `else if (cfg_.attn_gate) { ... gated_attention(li, S); ... continue; }` leaves the layer before this chain; Engine::gated_attention calls PA1 and the per-row kernel only; N35 P7, G433) && dt1f_ && dt1_ && kv1_ && att_qfuse_ && S == 1 && L.o.k == NH * D && (oq_done = dt1f_ran = launch_decode_attention_dt1_quant(q_, kc_[li], vc_[li], nullptr, nullptr, ..., cfg_.hadamard, false, false, long_rows_ ? dt1_parts_long_ : dt1_parts_short_, dt1_scr_, dt1_cnt_, st_)); scratch allocated if dt1_ && (kv8_ || (dt1f_ && kv1_ && !mla)) (engine_load.cu); refused -> one notice (refused CARTHAGE_DT1F, bit 128) and the FP16 chain below; dt1f_ resolved at load (engine_load.cu): unset -> dt1f_row && !neox && head_dim 128 && softcap 0 && no window",
    "launcher": "kernels/carthage_decode_tiled.cu launch_decode_attention_dt1_quant (k8 = v8 = false)",
    "launcher_predicate": "M != 1 || D != DT_D (128) || window > 0 || softcap > 0.f || !scr || !cnt || P < 1 || KVH < 1 || H % KVH; G not in {1, 2, 4, 6, 7, 8}",
    "kernel": "decode_tiled_quant_kernel<G, K8 = false, V8 = false, ROT>, grid (KVH * GQ / GB' * P, 1) with GQ = H / KVH and GB' = GB, or GQ when GB = 0 (A14: GB query heads per block, byte-identical for every GB; the engine launches GB = dt1_gb_short_ below pos 1024, the whole group from it), 256 threads; P = dt1_parts_short_ = max(1, SMs / (2 KVH)) below pos 1024, dt1_parts_long_ = min(32, max(1, bps) * SMs / KVH) from it, bps = dt1_blocks_per_sm(..., false, false) = 1 at 12/2 and 16/2 on the GTX 1650 -> P 3 / 7 (research/n5/results/q12) G197 (byte-identical): the merging block's variant is chosen at compile time by G, the query heads per block - G >= 4 puts the parts' weights / l in shared memory once per (head, part), G <= 2 merges per element (research/n5/results/g197/).",
@@ -1237,6 +1332,14 @@
     {
      "file": "native/engine_load.cu",
      "text": "dt1f_sched = dt1f_schedule(sms, khz, bus, bps, cfg_.heads, cfg_.kv_heads);"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "void Engine::gated_attention(int li, int S)"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "else if (cfg_.attn_gate) {  // never the dense attention chain below"
     }
    ]
   },
@@ -1250,7 +1353,7 @@
    ],
    "site": "native/engine_forward.cu, second clause of the FP16 chain",
    "priority": 1,
-   "engine_predicate": "dt1f_ && dt1_ && kv1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS (=16) && L.o.k == NH * D && launch_decode_attention_dt1_rows(..., cfg_.hadamard, false, false, dt1_parts_short_, dt1_parts_long_, long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides), dt1_scr_, dt1_cnt_, st_); dt1f_ resolved at load (engine_load.cu): unset -> dt1f_row && !neox && head_dim 128 && softcap 0 && no window",
+   "engine_predicate": "!cfg_.attn_gate (forward: `else if (cfg_.attn_gate) { ... gated_attention(li, S); ... continue; }` leaves the layer before this chain; Engine::gated_attention calls PA1 and the per-row kernel only; N35 P7, G433) && dt1f_ && dt1_ && kv1_ && att_qfuse_ && S > 1 && S <= DT1R_MAX_ROWS (=16) && L.o.k == NH * D && launch_decode_attention_dt1_rows(..., cfg_.hadamard, false, false, dt1_parts_short_, dt1_parts_long_, long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides), dt1_scr_, dt1_cnt_, st_); dt1f_ resolved at load (engine_load.cu): unset -> dt1f_row && !neox && head_dim 128 && softcap 0 && no window",
    "launcher": "kernels/carthage_decode_tiled.cu launch_decode_attention_dt1_rows (k8 = v8 = false)",
    "launcher_predicate": "M < 2 || M > DT1R_MAX_ROWS || D != DT_D || window > 0 || softcap > 0.f || !scr || !cnt || PS < 1 || PL < 1 || KVH < 1 || H % KVH; G not in {1, 2, 4, 6, 7, 8} (the one-row launcher's, M aside)",
    "kernel": "decode_tiled_quant_kernel<G, false, false, ROT>, grid (KVH * max(PS, PL), M), a = nullptr (no fused quantiser) G197 (byte-identical): the merging block's variant is chosen at compile time by G, the query heads per block - G >= 4 puts the parts' weights / l in shared memory once per (head, part), G <= 2 merges per element (research/n5/results/g197/).",
@@ -1294,6 +1397,14 @@
     {
      "file": "native/engine_load.cu",
      "text": "dt1f_sched = dt1f_schedule(sms, khz, bus, bps, cfg_.heads, cfg_.kv_heads);"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "void Engine::gated_attention(int li, int S)"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "else if (cfg_.attn_gate) {  // never the dense attention chain below"
     }
    ]
   },
@@ -1842,6 +1953,56 @@
    ]
   },
   {
+   "id": "attn.gate",
+   "op": "attention",
+   "phases": [
+    "prefill",
+    "decode",
+    "verify",
+    "batch"
+   ],
+   "site": "native/engine_forward.cu",
+   "priority": 0,
+   "engine_predicate": "cfg_.attn_gate (Engine::gated_attention, unconditional): the gate rows are q_gate on the layer input's quantisation, [S, NH * D] fp16",
+   "launcher": "kernels/carthage_attention.cu:1142 launch_attn_gate",
+   "launcher_predicate": "none (void)",
+   "kernel": "attn_gate_kernel, grid min(ceil(n / 256), 4096), 256 threads: att = half(float(att) * (1 / (1 + expf(-float(g))))), the product one __fmul_rn",
+   "knob": {
+    "env": null,
+    "default": null
+   },
+   "fallback": null,
+   "numerics": "reference",
+   "numerics_vs": "runtime/q35_attn_ref.py (the same kernel through the extension's attn_gate op); runtime/engine.py FloatOracle.layer (att * sigmoid(gate)) is the float reference",
+   "numerics_evidence": "tests/test_q35_attention.py: native equals the extension build bit for bit (level A); the layer within the level B bound of the float oracle on shared inputs. expf is CUDA's: no CPU formula reproduces it bit for bit",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken",
+    "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
+   },
+   "notes": "N35 P7. The gate sits between the attention kernel and O's quantiser, so every launch that fuses the two (attn.fp16.kv1_quant, attn.fp16.as1, attn.fp16.dt1 / dt1r with the quantiser, linear.o.resfuse's prequantised input) and PA2 are excluded for the family: gated_attention calls attn.fp16.pa1 above 16 rows and attn.fp16.decode_kv1 / decode_ext otherwise, then this kernel, then linear.o.quant. One launch and S * NH * D * 6 B moved per layer [calc]; a gate fused into the attention kernel's merge would remove both (not built).",
+   "domain": "attention",
+   "anchors": [
+    {
+     "file": "native/engine_forward.cu",
+     "text": "launch_attn_gate(att_, qp_"
+    },
+    {
+     "file": "kernels/carthage_attention.cu",
+     "text": "attn_gate_kernel"
+    },
+    {
+     "file": "kernels/carthage_attention.cu",
+     "text": "launch_attn_gate("
+    },
+    {
+     "file": "kernels/carthage_qlinear_ops.cpp",
+     "text": "launch_attn_gate("
+    }
+   ]
+  },
+  {
    "id": "graph.long_rows_key",
    "op": "graph",
    "phases": [
@@ -1962,7 +2123,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (embed_host_)   [resolved native/engine_load.cu: const bool eh = env_flag(\"CARTHAGE_EMBED_HOST\", cfg_.num_experts > 0); embed_host_ = !cfg_.tied && eh;]",
-   "launcher": "native/ops.cu:328 launch_embed_w8",
+   "launcher": "native/ops.cu:303 launch_embed_w8",
    "launcher_predicate": "none (no refusal); host gather in stage_rows native/engine_forward.cu",
    "kernel": "embed_w8_kernel<<<S,256>>> on the gathered [K/4, S] columns (V = S, ids = emb_iota_)",
    "knob": {
@@ -2060,7 +2221,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "!embed_host_ && !embed_.qh",
-   "launcher": "native/ops.cu:328 launch_embed_w8",
+   "launcher": "native/ops.cu:303 launch_embed_w8",
    "launcher_predicate": "none",
    "kernel": "embed_w8_kernel<<<S,256>>>(qw [K/4,V], scales [K/g,V])",
    "knob": {
@@ -2443,7 +2604,7 @@
    "site": "native/engine_forward.cu",
    "priority": 0,
    "engine_predicate": "f32w_ (the header requires f32_norms; engine_load.cu clears fuse_nq_, f2c_ and trw1_ for such a file): every norm site calls launch_rms_norm_w(f32w_, ...) then quantize(...)",
-   "launcher": "native/engine_internal.h:206 launch_rms_norm_w + kernels/carthage_norm.cu:41 launch_rms_norm + kernels/carthage_qlinear.cu:1441 launch_quantize_per_token_rot",
+   "launcher": "native/engine_internal.h:205 launch_rms_norm_w + kernels/carthage_norm.cu:41 launch_rms_norm + kernels/carthage_qlinear.cu:1441 launch_quantize_per_token_rot",
    "launcher_predicate": "none",
    "kernel": "rms_norm_kernel<float> + quantize_warp_kernel<ROT>",
    "knob": {
@@ -2774,7 +2935,7 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 2,
-   "engine_predicate": "const bool tri = !trw && !L.q.qh && !L.k.qh && !L.v.qh && launch_qlinear_tri(...)",
+   "engine_predicate": "Engine::qkv(L, S): !L.q.qh && !L.k.qh && !L.v.qh && launch_qlinear_tri(...) -> true; the one selection of the dense layer (const bool tri = !trw && qkv(L, S)) and of Engine::gated_attention (qkv(L, S), N35 P7)",
    "launcher": "kernels/carthage_qlinear.cu launch_qlinear_tri",
    "launcher_predicate": "if (!on || M != 1 || gemv_variant() != 2 || bits1 != 4 || bits2 != 4 || (bits3 != 4 && bits3 != 8) || K1 != K2 || K1 != K3 || g1 != g2 || g1 != g3) return false; if ((N3 + 63) / 64 >= 2 * sms) return false; ncqk = nc1_on && (N1 + N2 + 63) / 64 < 2 * sms ? 1 : 2 (launch_qlinear_pair's M == 1 rule; N5 G165: the guard (N1 + N2 + 63) / 64 >= 2 * sms is replaced by following it)",
    "kernel": "qgemv2_tri_kernel<B3 8|4> (q, k qgemv2_body<4,1,2>, v qgemv2_body<B3,1,1>) | qgemv2_tri_nc1_kernel<B3> (q, k qgemv2_body<4,1,1>): both qgemv2_tri_body<B3, NCQK>",
@@ -2877,6 +3038,14 @@
     {
      "file": "kernels/carthage_qlinear.cu",
      "text": "if (ncqk == 1 && !nc1_tri) return false;"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "bool Engine::qkv(const LayerW& L, int S)"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "    qkv(L, S);"
     }
    ]
   },
@@ -2891,7 +3060,7 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 3,
-   "engine_predicate": "if (!trw && !tri && !launch_qlinear_pair(L.q..., L.k..., S, ...)) { linear_q(L.q); linear_q(L.k); }",
+   "engine_predicate": "Engine::qkv after TRI1 refused: if (!launch_qlinear_pair(L.q..., L.k..., S, ...)) { linear_q(L.q); linear_q(L.k); } (the dense layer when !trw, and Engine::gated_attention)",
    "launcher": "kernels/carthage_qlinear.cu:1559 launch_qlinear_pair",
    "launcher_predicate": "if (!on || bits1 != bits2 || K1 != K2 || group1 != group2 || (bits1 != 4 && bits1 != 8) || M > GEMV_MAXM || gemv_variant() < 2) return false;  NC on N = N1 + N2: nc = (gv != 2 && M > 4 && M <= 8) ? 4 : 2; if (nc1_on && nc == 2 && M <= 2 && (N + 63) / 64 < 2 * sms) nc = 1;",
    "kernel": "qgemv2_pair_kernel<B, MM 1|2|4|8|16, NC, FULL (M==8 / M==16)>",
@@ -2913,7 +3082,7 @@
    "anchors": [
     {
      "file": "native/engine_forward.cu",
-     "text": "if (!trw"
+     "text": "if (!launch_qlinear_pair(L.q.bits, L.k.bits"
     },
     {
      "file": "native/engine_forward.cu",
@@ -2974,6 +3143,10 @@
     {
      "file": "kernels/carthage_qlinear.cu",
      "text": "qgemv2_pair_kernel"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "bool Engine::qkv(const LayerW& L, int S)"
     }
    ]
   },
@@ -3026,7 +3199,7 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 3,
-   "engine_predicate": "if (!trw && !tri) linear_q(L.v, vp_, S);",
+   "engine_predicate": "Engine::qkv after TRI1 refused: linear_q(L.v, vp_, S); (the dense layer when !trw, and Engine::gated_attention)",
    "launcher": "kernels/carthage_qlinear.cu:1460 launch_qlinear",
    "launcher_predicate": "see linear.gemv2.* / linear.gemm.*",
    "kernel": "qgemv2_kernel<8|4, MM, NC> (S <= 16) / qgemm2_kernel<8|4> (S > 16)",
@@ -3048,11 +3221,11 @@
    "anchors": [
     {
      "file": "native/engine_forward.cu",
-     "text": "if (!trw"
+     "text": "bool Engine::qkv(const LayerW& L, int S)"
     },
     {
      "file": "native/engine_forward.cu",
-     "text": "tri) linear_q(L.v, vp_, S"
+     "text": "    linear_q(L.v, vp_, S);\n    return false;"
     },
     {
      "file": "kernels/carthage_qlinear.cu",
@@ -3076,7 +3249,7 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 1,
-   "engine_predicate": "const bool o_res_done = o_resfuse_ && oq_done && S == 1 && !L.o.qh && L.post_norm && !L.router && !L.attn_out_norm && cfg_.residual_scale == 1.f && fuse_nq_ && f2b_ && launch_qlinear_resnorm_quant(...)",
+   "engine_predicate": "!cfg_.attn_gate (forward: `else if (cfg_.attn_gate) { ... gated_attention(li, S); ... continue; }` leaves the layer before this chain; Engine::gated_attention calls PA1 and the per-row kernel only; N35 P7, G433) && const bool o_res_done = o_resfuse_ && oq_done && S == 1 && !L.o.qh && L.post_norm && !L.router && !L.attn_out_norm && cfg_.residual_scale == 1.f && fuse_nq_ && f2b_ && launch_qlinear_resnorm_quant(...)",
    "launcher": "kernels/carthage_qlinear.cu:1253 launch_qlinear_resnorm_quant",
    "launcher_predicate": "if (M != 1 || group <= 0 || K % group || group % QCHUNK || !nw || !ticket || gemv_variant() < 2) return false; if (bits != 4 || N != 1024 || (N + 63) / 64 >= 2 * sms) { if ((bits != 4 && bits != 8) || N < QCHUNK || N % QCHUNK || N > 4096) return false; ... ORF1-G }",
    "kernel": "qgemv2_resnorm_quant_kernel<ROT> (W4, N 1024, grid 32 = NC1) else qgemv2_resnorm_quant_gen_kernel<ROT, NPT 4|8|16, B, NC>",
@@ -3187,6 +3360,14 @@
     {
      "file": "kernels/carthage_qlinear.cu",
      "text": "qgemv2_resnorm_quant_kernel"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "void Engine::gated_attention(int li, int S)"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "else if (cfg_.attn_gate) {  // never the dense attention chain below"
     }
    ]
   },
@@ -3198,7 +3379,7 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 2,
-   "engine_predicate": "if (oq_done) linear_q(L.o, y_, S);",
+   "engine_predicate": "!cfg_.attn_gate (forward: `else if (cfg_.attn_gate) { ... gated_attention(li, S); ... continue; }` leaves the layer before this chain; Engine::gated_attention calls PA1 and the per-row kernel only; N35 P7, G433) && if (oq_done) linear_q(L.o, y_, S);",
    "launcher": "kernels/carthage_qlinear.cu:1460 launch_qlinear",
    "launcher_predicate": "see linear.gemv2.*",
    "kernel": "qgemv2_kernel<4,1,NC>",
@@ -3233,6 +3414,14 @@
     {
      "file": "kernels/carthage_qlinear.cu",
      "text": "qgemv2_kernel"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "void Engine::gated_attention(int li, int S)"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "else if (cfg_.attn_gate) {  // never the dense attention chain below"
     }
    ]
   },
@@ -4395,7 +4584,7 @@
    "site": "native/engine_forward.cu argmax_to_host / step_greedy / verify_greedy",
    "priority": 1,
    "engine_predicate": "if (!head_argmax_ran_) launch_argmax(logits_, R, cfg_.vocab, ...)",
-   "launcher": "native/ops.cu:404 launch_argmax",
+   "launcher": "native/ops.cu:382 launch_argmax",
    "launcher_predicate": "if (R > 64 || V < ARGMAX_P) { argmax_kernel<<<R, 256>>>; return; }  (ARGMAX_P = 64)",
    "kernel": "argmax_partial_kernel<<<(64, R),256>>> + argmax_final_kernel<<<R,64>>> | argmax_kernel<<<R, 256>>> when R > 64 || V < ARGMAX_P (native/ops.cu)",
    "knob": {
@@ -4610,7 +4799,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "graph_eligible(S, last_only): use_graphs && !dump && !last_only && S <= GRAPH_MAX_ROWS && !cfg_.num_experts (engine_forward.cu:605); GRAPH_MAX_ROWS = 8 (engine_internal.h:223)",
-   "launcher": "native/engine_forward.cu:784 Engine::graph_for",
+   "launcher": "native/engine_forward.cu:861 Engine::graph_for",
    "launcher_predicate": "no return-false path: a throw during capture ends the capture and rethrows (engine_forward.cu:615-623); cudaGraphInstantiate failure throws via CK (engine_forward.cu:626-628) - the request fails, there is no eager retry",
    "kernel": "cudaGraphLaunch of the captured forward(S, false); one graph per key = 2*S + ((o19_ || o20_ || as1_ || (kv8_ && dt1_)) && long_rows_ ? 1 : 0) (engine_forward.cu:610), captured lazily on first use",
    "knob": {
@@ -4659,7 +4848,7 @@
    "site": "native/engine_forward.cu",
    "priority": 2,
    "engine_predicate": "!graph_eligible(S, last_only) (engine_forward.cu:605): S > 8, last_only (every prefill chunk goes through forward() directly), use_graphs false, dump set, or an MoE model",
-   "launcher": "native/engine_forward.cu:248 Engine::forward",
+   "launcher": "native/engine_forward.cu:332 Engine::forward",
    "launcher_predicate": "throws on unsupported shapes only (e.g. engine_forward.cu:329, 353)",
    "kernel": "forward(S, last_only) launched kernel by kernel on st_",
    "knob": {
@@ -4697,7 +4886,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "key bit = (o19_ || o20_ || as1_long || ((kv8_ || dt1f_) && dt1_)) && long_rows_, as1_long = as1_ && head_dim == 128 && attn_softcap == 0 (A11); long_rows_ = S == 1 && pos[0] >= long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides) (1024)",
-   "launcher": "native/engine_forward.cu:784 Engine::graph_for",
+   "launcher": "native/engine_forward.cu:861 Engine::graph_for",
    "launcher_predicate": "n/a (map lookup; capture on miss)",
    "kernel": "separate captured graph for one-row decode at pos >= 1024 (AS1 / DT1 long parts / O19 / O20 kernels inside)",
    "knob": {
@@ -4743,7 +4932,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "cdense_create calls warm_decode_graph(): graph_eligible(1, false), the short one-row class and, when max_len > long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides), the long-context one; cdense_set_lookup (k != 0) and cdense_set_draft (k > 0) call warm_rows_graphs(|k| + 1) for the 2..8-row verify classes, and the draft engine's own one-row and 2-row graphs (N5 G6)",
-   "launcher": "native/engine_forward.cu:952 Engine::warm_decode_graph",
+   "launcher": "native/engine_forward.cu:1029 Engine::warm_decode_graph",
    "launcher_predicate": "returns without capture when !graph_eligible(1,false) (MoE, dump, use_graphs off)",
    "kernel": "captures key 2 only (S = 1, long_rows_ forced false, engine_forward.cu:640-643)",
    "knob": {
@@ -4830,7 +5019,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "chunk = std::min(chunk, max_rows_); max_rows_ = FRESH_CHUNK = 512 for every C-ABI engine (capi_dense.cpp:24, 72); chunk = prefill_chunk(): CARTHAGE_DENSE_PREFILL_CHUNK if 1 <= c <= 512 else 512 (capi_dense.cpp:31-40); chunks are relative to lens_ (engine_forward.cu:700-704); the reuse / warm paths cut pieces at absolute multiples of 512 (capi_dense.cpp:127-133, 151-156)",
-   "launcher": "native/engine_forward.cu:1028 Engine::prefill_rows",
+   "launcher": "native/engine_forward.cu:1105 Engine::prefill_rows",
    "launcher_predicate": "throws on bad slot / empty / chunk < 1 / overflow / bad id (engine_forward.cu:694-698); stage_rows throws if S > max_rows_ (engine_forward.cu:553)",
    "kernel": "forward(n, last_only = true, produce_logits) per chunk of n <= 512 rows",
    "knob": {
@@ -4912,7 +5101,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "produce_logits = (final_chunk && final_head) || dump || stage_debug_ || quant_dump_ || !prefill_skip_intermediate_head_ (engine_forward.cu:710-711); forward returns before the final norm / head when false (engine_forward.cu:463-467)",
-   "launcher": "native/engine_forward.cu:248 Engine::forward",
+   "launcher": "native/engine_forward.cu:332 Engine::forward",
    "launcher_predicate": "n/a",
    "kernel": "no final norm / lm_head launch for non-final chunks and for prefill_kv",
    "knob": {
@@ -5009,7 +5198,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "greedy plain stream, no pending verified token, no draft / lookup pass this step (capi_dense.cpp:436-438, 511-513)",
-   "launcher": "native/engine_forward.cu:1251 Engine::decode_greedy",
+   "launcher": "native/engine_forward.cu:1328 Engine::decode_greedy",
    "launcher_predicate": "throws on context overflow (engine_forward.cu:819)",
    "kernel": "stage 1 row -> run_rows(1) (graph key 2 / 3) -> argmax_to_host: fused head argmax (CARTHAGE_HEAD_ARGMAX) else launch_argmax (engine_forward.cu:683-690)",
    "knob": {
@@ -5047,7 +5236,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "!greedy (temperature > 0) in cdense_stream, and every step of cdense_stream_ex (capi_dense.cpp:597)",
-   "launcher": "native/engine_forward.cu:1126 Engine::decode_logits",
+   "launcher": "native/engine_forward.cu:1203 Engine::decode_logits",
    "launcher_predicate": "throws on overflow (engine_forward.cu:736)",
    "kernel": "run_rows(1) then logits_to_host(1): full-vocabulary fp16 D2H into pinned host_logits_, fp32 on the host (engine_forward.cu:662-681)",
    "knob": {
@@ -5089,7 +5278,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "R = toks.size() in 1..16 (engine_forward.cu:800); callers: draft-model pass (capi_dense.cpp:453, R = K + 1 <= 9), lookup / prediction pass (capi_dense.cpp:499, R <= 16), draft catch-up on the draft engine (capi_dense.cpp:448, <= 16 rows)",
-   "launcher": "native/engine_forward.cu:1230 Engine::verify_greedy",
+   "launcher": "native/engine_forward.cu:1307 Engine::verify_greedy",
    "launcher_predicate": "throws when R outside 1..16 or overflow (engine_forward.cu:800-801)",
    "kernel": "stage R rows of one slot -> run_rows(R): graph if R <= 8 else eager; device argmax per row (fused head only if R == 1)",
    "knob": {
@@ -5127,7 +5316,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "one token per slot, R = slots in the pass, 1..16 (engine_forward.cu:776)",
-   "launcher": "native/engine_forward.cu:1156 Engine::step_greedy",
+   "launcher": "native/engine_forward.cu:1233 Engine::step_greedy",
    "launcher_predicate": "throws on duplicate slot / overflow / R outside 1..16 (engine_forward.cu:770-776)",
    "kernel": "run_rows(R) (graph if R <= 8) + launch_argmax over R rows (head_argmax_ran_ only for R == 1)",
    "knob": {
@@ -5170,7 +5359,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "batch of (slot, tokens), total rows <= 16 (engine_forward.cu:757)",
-   "launcher": "native/engine_forward.cu:1139 Engine::step",
+   "launcher": "native/engine_forward.cu:1216 Engine::step",
    "launcher_predicate": "throws on bad batch / overflow / > 16 rows (engine_forward.cu:752-757)",
    "kernel": "run_rows(rows) + logits_to_host(rows)",
    "knob": {
@@ -5208,7 +5397,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.logits_div != 1.f || cfg_.final_softcap > 0.f -> host fp32 logits + argmax_greedy, else device argmax_to_host",
-   "launcher": "native/engine_forward.cu:1113 Engine::prefill_greedy",
+   "launcher": "native/engine_forward.cu:1190 Engine::prefill_greedy",
    "launcher_predicate": "n/a",
    "kernel": "launch_final_logits + D2H + argmax_greedy | launch_argmax (or fused head)",
    "knob": {
@@ -5729,7 +5918,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.neox -> neox_layer() for every layer (engine_forward.cu:197-203)",
-   "launcher": "native/engine_forward.cu:688 Engine::neox_layer",
+   "launcher": "native/engine_forward.cu:765 Engine::neox_layer",
    "launcher_predicate": "throws on unsupported head_dim (engine_forward.cu:529-531)",
    "kernel": "row-wise kernels only: decode attention for every S (no PA1 / PA2 even for prefill chunks)",
    "knob": {
@@ -5806,7 +5995,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "!cfg_.num_experts in graph_eligible",
-   "launcher": "native/engine_forward.cu:779 graph_eligible",
+   "launcher": "native/engine_forward.cu:856 graph_eligible",
    "launcher_predicate": "n/a",
    "kernel": "eager forward for every MoE pass (routing syncs with the host)",
    "knob": {
@@ -7246,7 +7435,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "always (forward_draft; forward_draft_rows launches it once per row, engine_bpts.cu:925)",
-   "launcher": "native/ops.cu:324 launch_argmax_prob",
+   "launcher": "native/ops.cu:299 launch_argmax_prob",
    "launcher_predicate": "none",
    "kernel": "argmax_prob_kernel<<<1, 1024>>> over V = 152,064 per row (a single block)",
    "knob": {
@@ -7988,7 +8177,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "MLP without the fused silu + quantise (not PAIR_SILUFUSE / the fused path); also NeoX and MoE experts",
-   "launcher": "native/ops.cu:384 launch_silu_mul",
+   "launcher": "native/ops.cu:362 launch_silu_mul",
    "launcher_predicate": "none (always launches)",
    "kernel": "silu_mul_kernel",
    "knob": {
@@ -8029,7 +8218,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.gelu (Gemma-style gated GELU)",
-   "launcher": "native/ops.cu:387 launch_gelu_mul",
+   "launcher": "native/ops.cu:365 launch_gelu_mul",
    "launcher_predicate": "none (always launches)",
    "kernel": "gelu_mul_kernel",
    "knob": {
@@ -8070,7 +8259,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "logits_to_host: fp32 logits (logits_div / final softcap) when the host needs full logits (sampling, logprobs, not the device-argmax greedy path)",
-   "launcher": "native/ops.cu:390 launch_final_logits",
+   "launcher": "native/ops.cu:368 launch_final_logits",
    "launcher_predicate": "none (always launches)",
    "kernel": "final_logits_kernel",
    "knob": {
@@ -8111,7 +8300,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.embed_scale != 1 or cfg_.residual_scale != 1 (Gemma / MiniCPM families)",
-   "launcher": "native/ops.cu:393 launch_scale",
+   "launcher": "native/ops.cu:371 launch_scale",
    "launcher_predicate": "none (always launches)",
    "kernel": "scale_kernel",
    "knob": {
@@ -8281,7 +8470,7 @@
    "site": "native/engine_moe.cu",
    "priority": 0,
    "engine_predicate": "f32w_ && L.router: launch_moe_route_w(f32w_, ...) (both routing sites)",
-   "launcher": "native/engine_internal.h:211 launch_moe_route_w + kernels/carthage_moe.cu:308 launch_moe_route",
+   "launcher": "native/engine_internal.h:210 launch_moe_route_w + kernels/carthage_moe.cu:308 launch_moe_route",
    "launcher_predicate": "E <= ROUTE_MAX_E && k <= E (as the fp16 rows)",
    "kernel": "moe_logits_kernel<float> + moe_route_kernel",
    "knob": {
@@ -8325,7 +8514,7 @@
    "site": "native/engine_moe.cu",
    "priority": 0,
    "engine_predicate": "f32w_ && L.sh_router: launch_gate_sigmoid_w(f32w_, ...) (shared_expert and shared_expert_compute)",
-   "launcher": "native/engine_internal.h:216 launch_gate_sigmoid_w + kernels/carthage_moe.cu:316 launch_gate_sigmoid",
+   "launcher": "native/engine_internal.h:215 launch_gate_sigmoid_w + kernels/carthage_moe.cu:316 launch_gate_sigmoid",
    "launcher_predicate": "none",
    "kernel": "gate_sigmoid_kernel<float>",
    "knob": {
@@ -9684,32 +9873,36 @@
    "priority": 2,
    "engine_predicate": "L.mixer == Mixer::Attention; with cfg_.attn_gate (qwen3_5_moe) the gated attention with a partial rotary, else the dense attention code below it (every other family, unchanged)",
    "launcher": "native/engine_forward.cu Engine::gated_attention",
-   "launcher_predicate": "none: throws by name until N35 P7",
-   "kernel": "none yet (P7: q with its gate rows, rope_kv_partial, the fp16 attention kernels, o on gated rows)",
+   "launcher_predicate": "none; Engine::gated_attention(li, S) throws by name without f32_norms, q_gate or the head norms, for a sliding window with local rotary tables, and for a head_dim the attention launchers refuse; the config's window and attn_softcap are passed to the attention launchers",
+   "kernel": "norm.f32_gain + quant.* -> Engine::qkv: linear.qkv.tri (one row), linear.qk.pair + linear.v.single (2 to 16 rows) or three GEMMs -> rope.partial_norm -> q_gate GEMV on the same quantisation -> attn.fp16.pa1 (S > 16) / attn.fp16.decode_kv1 / attn.fp16.decode_ext -> attn.gate -> linear.o.quant -> launch_add",
    "knob": {
     "env": null,
     "default": null
    },
    "fallback": null,
    "numerics": "reference",
-   "numerics_vs": "runtime/engine.py (the q35 oracle)",
-   "numerics_evidence": "no kernel: tests/test_q35_layout.py checks the refusal; the other families take the same branch as before (attn_gate false)",
+   "numerics_vs": "runtime/q35_attn_ref.py (bytes, level A); runtime/engine.py FloatOracle.layer (precision, level B)",
+   "numerics_evidence": "tests/test_q35_attention.py (native equals the kernel reference bit for bit at head dim 128 and 256, 4 and 16 heads over 2 KV heads; 16- and 20-row passes equal single rows; PA1 off and every head-dim-128 knob on change no byte; level B per layer against FloatOracle); the other families take the same branch as before (attn_gate false)",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
     "qwen2.5-3b": "not_taken",
     "qwen2.5-7b-bpts": "n/a"
    },
-   "notes": "N35 P6: the selection only",
+   "notes": "N35 P6: the selection. N35 P7: the mixer, Engine::gated_attention(li, S), driven per layer through Engine::debug_attention (carthage-native attnlayer) while forward still refuses at the family's first DeltaNet layer; in forward the family's attention layers take the guarded branch (the mixer, then the one-argument stub that throws until the layer tail (P9) lands, then continue) and never the dense chain. Launches per layer: 10 at one row and 12 above 16 rows [calc], 10 and 12 [measured, nsys, before the pair was shared]; 11 at 2 to 16 rows [calc] (the q / k pair, not traced).",
    "domain": "control",
    "anchors": [
     {
      "file": "native/engine_forward.cu",
-     "text": "else if (cfg_.attn_gate) gated_attention(li);"
+     "text": "else if (cfg_.attn_gate) {  // never the dense attention chain below"
     },
     {
      "file": "native/engine_forward.cu",
      "text": "void Engine::gated_attention(int li)"
+    },
+    {
+     "file": "native/engine_forward.cu",
+     "text": "void Engine::gated_attention(int li, int S)"
     }
    ]
   },
@@ -9792,6 +9985,39 @@
     {
      "file": "native/engine_forward.cu",
      "text": "uint64_t Engine::dn_digest(uint64_t h)"
+    }
+   ]
+  },
+  {
+   "id": "xfer.q35.debug_attention",
+   "op": "transfer",
+   "phases": [],
+   "site": "native/engine_forward.cu (debug_attention)",
+   "priority": 1,
+   "engine_predicate": "the function's transfers",
+   "launcher": "native/engine_forward.cu (debug_attention)",
+   "launcher_predicate": "none (always launches)",
+   "kernel": "cudaMemcpyAsync",
+   "knob": {
+    "env": null,
+    "default": null
+   },
+   "fallback": null,
+   "numerics": "reference",
+   "numerics_vs": null,
+   "numerics_evidence": "unconditional step: no alternative path",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken",
+    "qwen2.5-7b-bpts": "n/a"
+   },
+   "notes": "N35 P7, test entry only (carthage-native attnlayer, tests/test_q35_attention.py): the stream rows of one attention layer copied in, the gated attention, O's output and the stream copied back; qwen3_5_moe only",
+   "domain": "coverage",
+   "anchors": [
+    {
+     "file": "native/engine_forward.cu",
+     "text": "Engine::AttentionRows Engine::debug_attention("
     }
    ]
   }

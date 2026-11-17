@@ -117,17 +117,17 @@ int main(int argc, char** argv) {
         else launch_gate_sigmoid(x, gate16, M, K, sg, 0);
         put(sg, M);
         for (int kv1 = 0; kv1 < 2; ++kv1)
-            for (int kind = 0; kind < 3; ++kind) {  // full width, partial (R of D), per-head norm + full width
+            for (int kind = 0; kind < 3; ++kind) {  // full width; partial (R of D: fp16 as GPT-NeoX, fp32 with the head norm); head norm + full width
                 __half* qo = zeros<__half>(qn_);
                 __half* kc = zeros<__half>(cn);
                 __half* vc = zeros<__half>(cn);
-                __half* qw = copy(q, qn_);  // the norm writer normalises its inputs in place
+                __half* qw = copy(q, qn_);  // the norm writer normalises its inputs in place (the partial one only reads them)
                 __half* kw = copy(kk, kn_);
                 if (kind == 0 && f32) launch_rope_kv_f32(q, kk, v, cos32, sin32, slot, pos, qo, kc, vc, S, NH, KVH, D, L, kv1, 0);
                 else if (kind == 0) (kv1 ? launch_rope_kv_kv1 : launch_rope_kv)(q, kk, v, cos16, sin16, slot, pos, qo, kc, vc, S, NH, KVH, D, L, 0);
-                else if (kind == 1 && f32) launch_rope_kv_partial_f32(q, kk, v, pcos32, psin32, slot, pos, qo, kc, vc, S, NH, KVH, D, R, L, kv1, 0);
-                else if (kind == 1) launch_rope_kv_partial(q, kk, v, pcos16, psin16, slot, pos, qo, kc, vc, S, NH, KVH, D, R, L, kv1, 0);
-                else if (f32) launch_rope_kv_norm_f32(qw, kw, v, qn32, kn32, eps, cos32, sin32, slot, pos, qo, kc, vc, S, NH, KVH, D, L, kv1, 0);
+                else if (kind == 1 && f32) launch_rope_kv_norm_f32(qw, kw, v, qn32, kn32, eps, pcos32, psin32, slot, pos, qo, kc, vc, S, NH, KVH, D, R, L, kv1, 0);
+                else if (kind == 1) launch_rope_kv_partial(qw, kw, v, pcos16, psin16, slot, pos, qo, kc, vc, S, NH, KVH, D, R, L, kv1, 0);
+                else if (f32) launch_rope_kv_norm_f32(qw, kw, v, qn32, kn32, eps, cos32, sin32, slot, pos, qo, kc, vc, S, NH, KVH, D, D, L, kv1, 0);
                 else (kv1 ? launch_rope_kv_norm_kv1 : launch_rope_kv_norm)(qw, kw, v, qn16, kn16, eps, cos16, sin16, slot, pos, qo, kc, vc, S, NH, KVH, D, L, 0);
                 CK(cudaGetLastError());
                 put(qo, qn_);

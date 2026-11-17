@@ -51,6 +51,7 @@ struct LayerW {
     const __half *q_norm = nullptr, *k_norm = nullptr;
     const __half *in_norm_b = nullptr, *post_norm_b = nullptr;  // LayerNorm shifts (GPT-NeoX)
     Linear q, k, v, o, gate, up, down;
+    Linear q_gate;  // qwen3_5_moe attention layers: the output gate's rows of q_proj (N35 P7)
     // MLA (kv_lora_rank > 0): q_a -> q_a_norm -> q_b (or q), kv_a -> kv_a_norm; kv_b absorbed as w_uk / w_uv
     Linear q_a, q_b, kv_a;
     const __half *q_a_norm = nullptr, *kv_a_norm = nullptr, *w_uk = nullptr, *w_uv = nullptr;
@@ -131,6 +132,10 @@ class Engine {
     std::vector<float> dn_get(int layer, int slot, bool window);
     void dn_set(int layer, int slot, bool window, const std::vector<float>& v);
     void debug_set_len(int slot, int n);  // tests only: a length without a pass (the layout test: forward refuses)
+    // tests only (N35 P7, tests/test_q35_attention.py): one qwen3_5_moe attention layer on given stream rows x
+    // [S, hidden] fp16, written at positions start .. start + S - 1 of a slot; the code forward() will run for the layer
+    struct AttentionRows { std::vector<uint16_t> att, y, x; };  // gated attention [S, heads * head_dim], o's output, x + y
+    AttentionRows debug_attention(int layer, int slot, int start, const std::vector<uint16_t>& x);
 
     // Appends tokens to a slot in chunks of `chunk` rows; returns the fp32 logits of the last token.
     // chunk <= 16 uses only the row-wise kernels (bit-exact with the Python oracle's chunk=16 prefill).
@@ -371,7 +376,9 @@ class Engine {
     uint64_t dn_digest(uint64_t h);  // kv_digest's tail
     std::pair<float*, size_t> dn_span(int layer, int slot, bool window) const;  // a slot's floats in a layer's buffer
     void dn_mixer(int li);         // P8: the Gated DeltaNet mixer (refuses by name until then)
-    void gated_attention(int li);  // P7: attention with the output gate and the partial rotary (refuses by name)
+    void gated_attention(int li);  // forward()'s call: refuses by name until the layer's tail exists (P9)
+    void gated_attention(int li, int S);  // P7: attention with the output gate and the partial rotary, x_ += o(att)
+    bool qkv(const LayerW& L, int S);     // q, k, v on the staged quantisation: TRI1 (true), else pair / single launches
     // N5 G380 b, the elastic boundary (MoE with the fitted adaptive NE1 cache, fp16 KV, one slot): expert_fit moves
     // the KV into one slab shared with the cache. The KV sits at the bottom with a stride of kv_cap_ positions (a
     // multiple of kv_step_, never above max_len_), kc_ / vc_ are views into it; the cache's blocks are counted from

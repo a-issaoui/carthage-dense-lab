@@ -1770,6 +1770,33 @@ static int context_arg(int argc, char** argv, int i, const char* cmd) {
     return 300;
 }
 
+// attnlayer model slots max_len case out (N35 P7, tests/test_q35_attention.py): qwen3_5_moe attention layers on given
+// stream rows, through Engine::debug_attention. The case file is a list of calls, each four int32 (layer, slot, first
+// position, count of fp16 values) then the rows [count / hidden, hidden]; out receives per call the gated attention,
+// o's output and the stream after the residual add, raw fp16. Calls run in order on one engine (the cache persists).
+static int attnlayer(const char* model, int slots, int max_len, const char* case_path, const char* out_path) {
+    Engine eng(model, slots, max_len, 64, 0, 0.0);
+    std::ifstream in(case_path, std::ios::binary);
+    std::ofstream out(out_path, std::ios::binary);
+    if (!in || !out) throw std::runtime_error("attnlayer: cannot open the case or the output file");
+    int32_t head[4];
+    int calls = 0;
+    while (in.read(reinterpret_cast<char*>(head), sizeof head)) {
+        if (head[3] <= 0) throw std::runtime_error("attnlayer: a call without rows");
+        std::vector<uint16_t> x((size_t)head[3]);
+        if (!in.read(reinterpret_cast<char*>(x.data()), (std::streamsize)(x.size() * 2)))
+            throw std::runtime_error("attnlayer: truncated case file");
+        const Engine::AttentionRows r = eng.debug_attention(head[0], head[1], head[2], x);
+        for (const std::vector<uint16_t>* v : {&r.att, &r.y, &r.x})
+            out.write(reinterpret_cast<const char*>(v->data()), (std::streamsize)(v->size() * 2));
+        ++calls;
+    }
+    out.close();
+    if (!out) throw std::runtime_error("attnlayer: write failed");
+    printf("{\"calls\": %d}\n", calls);
+    return 0;
+}
+
 int main(int argc, char** argv) {
     carthage::hwtune_apply(argv);  // HWT1b: L0 OpenMP settings for a direct run (one-shot re-exec)
     try {
@@ -1777,6 +1804,7 @@ int main(int argc, char** argv) {
         if (argc >= 4 && !strcmp(argv[1], "test")) return test(argv[2], argv[3]);
         if (argc >= 4 && !strcmp(argv[1], "chunkcheck")) return chunkcheck(argv[2], argv[3]);
         if (argc >= 5 && !strcmp(argv[1], "layout")) return layout(argv[2], atoi(argv[3]), atoi(argv[4]));
+        if (argc >= 7 && !strcmp(argv[1], "attnlayer")) return attnlayer(argv[2], atoi(argv[3]), atoi(argv[4]), argv[5], argv[6]);
         if (argc >= 3 && !strcmp(argv[1], "rowcost")) return rowcost(argv[2], context_arg(argc, argv, 3, "rowcost"));
         if (argc >= 5 && !strcmp(argv[1], "routedump")) {  // routedump model ids.txt out.bin: 16-row decode-path passes
             Engine eng(argv[2], 1, test_max_len(), 512, 0, expert_gpu_mb());

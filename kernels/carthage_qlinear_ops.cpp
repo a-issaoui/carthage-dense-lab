@@ -485,7 +485,25 @@ torch::Tensor gate_sigmoid(torch::Tensor h, torch::Tensor g) {
     return out;
 }
 
+void launch_attn_gate(__half* att, const __half* g, size_t n, cudaStream_t st);
+
+// att * sigmoid(g) elementwise (qwen3_5_moe's attention output gate): att, g fp16 of one shape -> fp16
+torch::Tensor attn_gate(torch::Tensor att, torch::Tensor g) {
+    CHECK_CUDA_CONTIG(att, torch::kHalf);
+    CHECK_CUDA_CONTIG(g, torch::kHalf);
+    TORCH_CHECK(att.sizes() == g.sizes() && att.numel() > 0, "attn_gate: att and g must have one non-empty shape, got ",
+                att.sizes(), " and ", g.sizes());
+    TORCH_CHECK(g.device() == att.device(), "all tensors must be on the same device");
+    const at::cuda::CUDAGuard guard(att.device());
+    auto out = att.clone();
+    launch_attn_gate(reinterpret_cast<__half*>(out.data_ptr<at::Half>()), HP(g), (size_t)out.numel(),
+                     at::cuda::getCurrentCUDAStream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    return out;
+}
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+    m.def("attn_gate", &attn_gate, "att * sigmoid(g) elementwise, fp16 (qwen3_5_moe attention output gate)");
     m.def("moe_route", &moe_route, "MoE routing: fp32 logits, softmax, top-k (ties -> lowest index), optional renorm");
     m.def("gate_sigmoid", &gate_sigmoid, "sigmoid(h . g) per row (shared-expert gate)");
     m.def("mla_cache_write", &mla_cache_write, "MLA: write normed latent + rotated rope key at (slot, pos)");

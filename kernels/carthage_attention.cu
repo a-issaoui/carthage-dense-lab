@@ -1126,3 +1126,19 @@ bool launch_verify_attention_kv1(const __half* q, const __half* k, const __half*
         default: return false;
     }
 }
+
+// N35 P7 (qwen3_5_moe, attn.gate): the attention output times sigmoid of its gate row, elementwise and in place:
+// att [n] fp16 (rows x heads x head_dim), g [n] fp16 (the q_gate projection of the same layer input).
+//   out = half(float(att) * (1 / (1 + expf(-float(g)))))
+// The sigmoid and the product are fp32 with a full-precision expf (silu_mul_kernel's), one rounding to fp16 at the
+// end; __fmul_rn keeps the product a single multiply in every build (the extension and the native binary agree).
+__global__ void attn_gate_kernel(__half* att, const __half* g, size_t n) {
+    for (size_t i = blockIdx.x * (size_t)blockDim.x + threadIdx.x; i < n; i += (size_t)gridDim.x * blockDim.x) {
+        const float s = 1.0f / (1.0f + expf(-__half2float(g[i])));
+        att[i] = __float2half(__fmul_rn(__half2float(att[i]), s));
+    }
+}
+
+void launch_attn_gate(__half* att, const __half* g, size_t n, cudaStream_t st) {
+    attn_gate_kernel<<<(unsigned)((n + 255) / 256 < 4096 ? (n + 255) / 256 : 4096), 256, 0, st>>>(att, g, n);
+}
