@@ -197,7 +197,7 @@ struct Tok {
     void* h = nullptr;
     int vocab = 0;
     bool chat = false;
-    std::string family = "none";  // the chat template's tool-call format (anthropic_map.h family())
+    am::Format fmt;  // the chat template's reply format: its tool-call family and thinking tags (anthropic_map.h format_of)
     std::vector<int32_t> encode(const std::string& text, bool special) const {
         char err[512];
         std::vector<int32_t> out(text.size() + 8);
@@ -850,6 +850,7 @@ struct Job {
     std::string chat_msgs, chat_kwargs;  // chat requests: the rendered messages JSON and template kwargs (H03-T warm)
     // /v1/messages: the answer -> its assistant message JSON as the next request maps it (unset: the raw text)
     std::function<std::string(const std::string&)> reply_turn;
+    am::Think think = am::Think::off;  // /v1/messages: where the reply starts relative to the thinking block (N5 G437)
     bool chat = false;
     int max_new = 0, n = 1, top_lp = -1;
     unsigned long long seed = 0;
@@ -1377,7 +1378,8 @@ void check_model(const Server& srv, const std::string& model) {  // --model-id o
 }
 
 // a chat context (the messages array's members + template kwargs) -> the prompt ids, through the model's own template
-std::vector<int32_t> chat_ids(Server& srv, const std::string& msgs, const std::string& kwargs) {
+// (prompt: the rendered text, for a caller that reads how it ends)
+std::vector<int32_t> chat_ids(Server& srv, const std::string& msgs, const std::string& kwargs, std::string* prompt = nullptr) {
     const auto render = [&](const std::string& ms) {
         std::string ctx = "{\"messages\": [" + ms + "], \"add_generation_prompt\": true";
         if (!kwargs.empty()) ctx += ", " + kwargs;
@@ -1389,6 +1391,7 @@ std::vector<int32_t> chat_ids(Server& srv, const std::string& msgs, const std::s
     };
     const Guarded g = guard_contents(srv.tok, msgs);  // N5 G405
     const std::string original = render(msgs);
+    if (prompt) *prompt = original;
     std::vector<int32_t> ids;
     const bool ok = !g.subs.empty() && encode_guarded(srv.tok, render(g.msgs), g, original, &ids);
     if (!g.subs.empty() || g.missed) {
@@ -1416,11 +1419,11 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
     bool handed = false;
     try {
         std::vector<int32_t> ids;
-        std::string msgs = r.messages_json;
+        std::string msgs = r.messages_json, rendered;
         if (r.chat) {
             for (size_t i = 0; i < r.messages.size(); ++i)
                 msgs += (i ? ", " : "") + std::string("{\"role\": ") + jstr(r.messages[i].role) + ", \"content\": " + jstr(r.messages[i].content) + "}";
-            ids = chat_ids(srv, msgs, r.template_kwargs);
+            ids = chat_ids(srv, msgs, r.template_kwargs, &rendered);
         } else {
             ids = srv.tok.encode(r.prompt, true);
         }
@@ -1448,11 +1451,11 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
         auto job = std::make_shared<Job>();
         job->ids = ids;
         if (r.chat) { job->chat = true; job->chat_msgs = msgs; job->chat_kwargs = r.template_kwargs; }
-        if (am) {  // the warm maps the reply as the next request will (the same parser and mapping as the writer)
-            const std::string fam = srv.tok.family;
-            job->reply_turn = [tools = am->callable, calls = am->calls, fam](const std::string& text) {
-                am::Parser p(tools, calls, fam);
-                return am::reply_message_json(am::blocks_of(p, text, am::Finish::eos));
+        if (am) {  // the warm maps the reply as the next request will (the same split, parser and mapping as the writer)
+            job->think = srv.tok.fmt.mode(rendered);  // from the prompt's end: open, closed by enable_thinking, or the model's
+            job->reply_turn = [tools = am->callable, calls = am->calls, fmt = srv.tok.fmt, mode = job->think](const std::string& text) {
+                am::Reply p(tools, calls, fmt, mode);
+                return am::reply_message_json(am::blocks_of(p, text, am::Finish::eos), fmt.thinking());
             };
         }
         job->max_new = (int)std::min<long long>({want > 0 ? want : srv.cfg.max_tokens_cap, room, (long long)srv.cfg.max_tokens_cap});
@@ -1646,7 +1649,7 @@ Request messages_request(const am::Mapped& m) {
     r.chat = true;
     r.model = m.model;
     r.messages_json = m.messages_json();
-    r.template_kwargs = m.tools_json();  // the tools ride as a template kwarg, so H03-T's warm renders them too
+    r.template_kwargs = m.kwargs_json();  // the tools (and enable_thinking) ride as template kwargs, so H03-T's warm renders them too
     r.max_tokens = m.max_tokens;
     r.clamp_max_tokens = true;
     r.temperature = std::isnan(m.temperature) ? 0 : m.temperature;
@@ -1678,6 +1681,11 @@ std::string sse_frames(const am::Event& e) {  // a parser event as the stream's 
         case am::Event::TextStart: return start("{\"type\": \"text\", \"text\": \"\"}");
         case am::Event::TextDelta: return delta("{\"type\": \"text_delta\", \"text\": " + jstr(e.text) + "}");
         case am::Event::Stop: return stop;
+        // N5 G437 a: the reasoning as a thinking block; its signature goes in one delta before the stop
+        case am::Event::ThinkStart: return start("{\"type\": \"thinking\", \"thinking\": \"\", \"signature\": \"\"}");
+        case am::Event::ThinkDelta: return delta("{\"type\": \"thinking_delta\", \"thinking\": " + jstr(e.text) + "}");
+        case am::Event::ThinkStop:
+            return delta("{\"type\": \"signature_delta\", \"signature\": " + jstr(am::SIGNATURE) + "}") + stop;
         case am::Event::ToolUse:  // whole: an empty input, then the full compact JSON in one delta (design 3.4)
             return start("{\"type\": \"tool_use\", \"id\": " + jstr(e.id) + ", \"name\": " + jstr(e.name) + ", \"input\": {}}") +
                    delta("{\"type\": \"input_json_delta\", \"partial_json\": " + jstr(e.input) + "}") + stop;
@@ -1685,12 +1693,12 @@ std::string sse_frames(const am::Event& e) {  // a parser event as the stream's 
     return "";
 }
 
-// The Anthropic writers on the job the shared core queued: the parser runs here, on the detokenized text (streamed:
-// each engine event; else the whole answer). usage, as the Messages API counts it (the total prompt is input_tokens +
+// The Anthropic writers on the job the shared core queued: the reply's thinking split and parser run here, on the
+// detokenized text (streamed: each engine event; else the whole answer). usage, as the Messages API counts it (the total prompt is input_tokens +
 // cache_creation_input_tokens + cache_read_input_tokens): cache_read = the rows reused, input = the rest of the
 // prompt, cache_creation = 0 (no explicit cache writes).
 void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t prompt) {
-    am::Parser parser(m.callable, m.calls, srv.tok.family);
+    am::Reply parser(m.callable, m.calls, srv.tok.fmt, job.think);
     const std::string id = "msg_" + am::random_hex(24);
     const auto usage = [&](long reused, long out) {
         reused = std::clamp(reused, 0L, (long)prompt);
@@ -1784,7 +1792,7 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
     }
     am::Mapped m;
     try {
-        m = am::map_request(j, srv.tok.family, count);
+        m = am::map_request(j, srv.tok.fmt, count);
     } catch (const am::MapError& e) {
         throw Err{e.status, e.what(), e.type, "", "", {}};
     } catch (const std::invalid_argument& e) {  // TemplateError: a value the template context cannot hold
@@ -1811,7 +1819,7 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
         return;
     }
     check_model(srv, m.model);
-    respond(fd, 200, "{\"input_tokens\": " + std::to_string(chat_ids(srv, m.messages_json(), m.tools_json()).size()) + "}");
+    respond(fd, 200, "{\"input_tokens\": " + std::to_string(chat_ids(srv, m.messages_json(), m.kwargs_json()).size()) + "}");
     srv.metrics.request("/v1/messages/count_tokens", 200);
 }
 
@@ -2421,7 +2429,7 @@ int main(int argc, char** argv) {
     {
         std::string src(ctok_chat_source(srv->tok.h, nullptr, 0) + 1, '\0');
         src.resize(ctok_chat_source(srv->tok.h, src.data(), (int)src.size()));
-        srv->tok.family = am::family(src);
+        srv->tok.fmt = am::format_of(src);
         if (src.find("strftime_now") != std::string::npos)  // N5 G419: the prompt then holds the date
             std::fprintf(stderr, "carthage-server: the chat template writes the date (strftime_now): %s\n",
                          std::getenv("CARTHAGE_TEMPLATE_DATE") ? "pinned by CARTHAGE_TEMPLATE_DATE"

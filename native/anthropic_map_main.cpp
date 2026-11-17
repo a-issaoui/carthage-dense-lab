@@ -5,11 +5,17 @@
 //     {"op": "family", "template": T}             -> {"family": "hermes" | "xml" | "none"}
 //     {"op": "parse", "family": F, "tools": [...], "tool_choice": "auto" | "none", "chunks": [str], "finish": "eos" | "length"}
 //                                                 -> {"blocks": [...], "stop_reason", "rejected": [reason], "text_deltas": [str]}
-//     {"op": "think", "open": bool, "chunks": [str], "cuts": [byte offset]}  (the thinking split, N5 G437 a; cuts,
+//     {"op": "think", "template": T, "mode": "open" | "maybe" | "off", "chunks": [str], "cuts": [byte offset]}
+//                                                 (the thinking split, N5 G437 a; its tags are read from T; cuts,
 //                                                 optional: feed the joined chunks cut at these byte offsets instead)
 //                                                 -> {"thinking", "answer", "closed", "thinking_deltas": [str],
 //                                                     "answer_deltas": [str], "invalid_deltas": n} (deltas that are
 //                                                    not valid UTF-8 are counted, and printed with U+FFFD)
+//     {"op": "reply", "template": T, "mode", "tools", "tool_choice", "chunks", "cuts", "finish", "drop_tail": bytes}
+//                                                 (the server's whole reply path: the split, then the parser;
+//                                                 drop_tail: the text loses its last bytes, a stream cut mid-character)
+//                                                 -> {"blocks", "stop_reason", "rejected", "invalid_deltas",
+//                                                     "events": [[kind, index, text]]}
 #include <cstdio>
 #include <iostream>
 #include <iterator>
@@ -29,7 +35,7 @@ std::string error(int status, const std::string& type, const std::string& messag
 std::string render(const cj::Value& c) {
     const std::string& src = c["template"].s();
     try {
-        const am::Mapped m = am::map_request(c["body"], am::family(src), false);
+        const am::Mapped m = am::map_request(c["body"], am::format_of(src), false);
         const std::string ctx = m.context();
         const carthage::tmpl::Value v = carthage::tmpl::from_json(cj::parse(ctx));  // as the server's ctok_chat reads it
         return "{\"context\": " + ctx + ", \"text\": " + am::quote(carthage::tmpl::Template(src).render(*v.m)) + "}";
@@ -58,8 +64,35 @@ std::string parse(const cj::Value& c) {
            (p.rejected().empty() ? "" : am::quote(p.rejected())) + "], \"text_deltas\": [" + deltas + "]}";
 }
 
+am::Think mode_of(const cj::Value& c) {
+    const std::string& m = c["mode"].s();
+    if (m != "open" && m != "maybe" && m != "off") throw std::runtime_error("mode must be open, maybe or off");
+    return m == "open" ? am::Think::open : m == "maybe" ? am::Think::maybe : am::Think::off;
+}
+
+// the case's text to fn, chunk by chunk, or cut at its byte offsets
+template <class F>
+void feed_all(const cj::Value& c, F fn) {
+    if (!c.has("cuts") && !c.has("drop_tail")) {
+        for (const cj::Value& s : c["chunks"].arr) fn(s.s());
+        return;
+    }
+    std::string all;
+    for (const cj::Value& s : c["chunks"].arr) all += s.s();
+    if (c.has("drop_tail")) all.resize(all.size() - std::min(all.size(), (size_t)c["drop_tail"].i32()));
+    size_t at = 0;
+    if (c.has("cuts"))
+        for (const cj::Value& k : c["cuts"].arr) {
+            const size_t to = (size_t)k.i32();
+            if (to < at || to > all.size()) throw std::runtime_error("cuts must ascend within the text");
+            fn(all.substr(at, to - at));
+            at = to;
+        }
+    fn(all.substr(at));
+}
+
 std::string think(const cj::Value& c) {
-    am::ThinkSplit t(c["open"].tf());
+    am::ThinkSplit t(am::format_of(c["template"].s()), mode_of(c));
     std::string thinking, answer, deltas, answers;
     int invalid = 0;
     auto delta = [&](std::string& list, const std::string& d) {
@@ -74,24 +107,37 @@ std::string think(const cj::Value& c) {
         delta(deltas, o.thinking);
         delta(answers, o.answer);
     };
-    if (c.has("cuts")) {
-        std::string all;
-        for (const cj::Value& s : c["chunks"].arr) all += s.s();
-        size_t at = 0;
-        for (const cj::Value& k : c["cuts"].arr) {
-            const size_t to = (size_t)k.i32();
-            if (to < at || to > all.size()) throw std::runtime_error("think: cuts must ascend within the text");
-            take(t.feed(all.substr(at, to - at)));
-            at = to;
-        }
-        take(t.feed(all.substr(at)));
-    } else {
-        for (const cj::Value& s : c["chunks"].arr) take(t.feed(s.s()));
-    }
+    feed_all(c, [&](const std::string& s) { take(t.feed(s)); });
     take(t.finish());
     return "{\"thinking\": " + am::quote(thinking) + ", \"answer\": " + am::quote(answer) + ", \"closed\": " +
            (t.closed() ? "true" : "false") + ", \"thinking_deltas\": [" + deltas + "], \"answer_deltas\": [" + answers +
            "], \"invalid_deltas\": " + std::to_string(invalid) + "}";
+}
+
+std::string reply(const cj::Value& c) {
+    am::Reply r(am::map_tools(c["tools"], nullptr), c["tool_choice"].s() != "none", am::format_of(c["template"].s()), mode_of(c));
+    static const char* const kinds[] = {"start", "delta", "stop", "tool", "think_start", "think_delta", "think_stop"};
+    std::vector<am::Block> blocks;
+    std::string events;
+    int invalid = 0;
+    auto take = [&](const std::vector<am::Event>& ev) {
+        for (const am::Event& e : ev) {
+            am::apply(blocks, e);
+            invalid += carthage::text::lossy(e.text) != e.text;
+            events += (events.empty() ? "[" : ", [") + am::quote(kinds[e.kind]) + ", " + std::to_string(e.index) + ", " +
+                      am::quote(carthage::text::lossy(e.text)) + "]";
+        }
+    };
+    feed_all(c, [&](const std::string& s) { take(r.feed(s)); });
+    take(r.finish(c["finish"].s() == "length" ? am::Finish::length : am::Finish::eos));
+    std::string out = "{\"blocks\": [";
+    for (size_t i = 0; i < blocks.size(); ++i) {
+        invalid += carthage::text::lossy(blocks[i].text) != blocks[i].text;
+        out += (i ? ", " : "") + (invalid ? std::string("{}") : blocks[i].json());
+    }
+    return out + "], \"stop_reason\": " + am::quote(r.stop_reason()) + ", \"rejected\": [" +
+           (r.rejected().empty() ? "" : am::quote(r.rejected())) + "], \"invalid_deltas\": " + std::to_string(invalid) +
+           ", \"events\": [" + events + "]}";
 }
 
 }  // namespace
@@ -109,6 +155,7 @@ int main() {
             else if (op == "family") out += "{\"family\": " + am::quote(am::family(c["template"].s())) + "}";
             else if (op == "parse") out += parse(c);
             else if (op == "think") out += think(c);
+            else if (op == "reply") out += reply(c);
             else throw std::runtime_error("unknown op " + op);
         }
         out += "]\n";

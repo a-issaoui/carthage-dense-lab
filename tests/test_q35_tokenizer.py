@@ -268,8 +268,15 @@ def test_serving_abi_uses_the_jinja_file_the_config_tokens_and_the_stop_ids(tmp_
 
 # ---- the thinking split of generated text (G437 a)
 
-def think(chunks, open_=True):
-    return run("anthropic_map", [], [{"op": "think", "open": open_, "chunks": chunks}])[0]
+# the tags come from the template's text (anthropic_map.h format_of), never a second copy: a stand-in of each family
+XML_THINK = "{{ '<think>' }}{{ '</think>' }}{{ '<tool_call>' }}{{ '<function=' }}{{ '<parameter=' }}enable_thinking"
+HERMES_THINK = "{{ '<think>' }}{{ '</think>' }}{{ '<tool_call>' }}"
+NO_THINK = "{{ '<tool_call>' }}{{ '<parameter=' }}"
+
+
+def think(chunks, open_=True, template=XML_THINK, mode=None):
+    return run("anthropic_map", [], [{"op": "think", "template": template, "mode": mode or ("open" if open_ else "off"),
+                                      "chunks": chunks}])[0]
 
 
 def test_thinking_split_inverts_the_template_on_every_chunking():
@@ -305,8 +312,30 @@ def test_thinking_split_edges():
     assert split("\n\n</think>\n\nanswer") == ("", "answer", True)  # enable_thinking's empty block, written by the model
     assert split("never closed, the limit cut it \n") == ("never closed, the limit cut it", "", False)
     assert split("a < b and </thin then </think >\n</think>x") == ("a < b and </thin then </think >", "x", True)
-    # a call written inside the reasoning ends it: the call parses as today
-    assert split("I will list.\n<tool_call>\n<function=Bash>") == ("I will list.", "<tool_call>\n<function=Bash>", False)
+    # a call written inside the reasoning ends it once its end tag is read (the tag plus the template's call line is
+    # undecided until then); a close tag right after the call is dropped; without the end tag it stays reasoning
+    xc = "<tool_call>\n<function=Bash>\n</function>\n</tool_call>"
+    hc = "<tool_call>\n{\"name\": \"Bash\"}\n</tool_call>"
+    assert split("I will list.\n" + xc) == ("I will list.", xc, False)
+    assert split("I will list.\n" + xc + "\n</think>\n\n") == ("I will list.", xc, True)
+    assert split("list\n" + hc, template=HERMES_THINK) == ("list", hc, False)
+    assert split("I will list.\n<tool_call>\n<function=Bash>") == ("I will list.\n<tool_call>\n<function=Bash>", "", False)
+    assert split("quoted " + xc[:-12] + "</think>x") == ("quoted " + xc[:-13], "x", True)
+    assert split("quote <tool_call> x\n" + xc) == ("quote <tool_call> x", xc, False)
+    # only the separator after the close tag is dropped: the answer's indentation is its own
+    assert split("p</think>  \n  code") == ("p", "  \n  code", True)
+    # the tag quoted in reasoning prose is reasoning (G521): only the close tag or a real call ends the block
+    prose = "the <tool_call> tag, then <tool_call>\n<func is not one, nor <tool_call>\n"
+    assert split(prose + "\n</think>\n\nanswer") == (prose.rstrip(), "answer", True)
+    assert split(prose) == (prose.rstrip(), "", False)
+    assert split("a <tool_call>\n<function=x>", template=HERMES_THINK) == ("a <tool_call>\n<function=x>", "", False)
+    # a template without thinking has no split at all, whatever the mode asked
+    assert split("a</think>b", template=NO_THINK) == ("", "a</think>b", False)
+    # the model opens the block itself (Qwen3: the prompt ends at the assistant header)
+    assert split("<think>\nplan\n</think>\n\nanswer", mode="maybe") == ("plan", "answer", True)
+    assert split("\n <think>plan", mode="maybe") == ("plan", "", False)
+    assert split("\n answer <think> x", mode="maybe") == ("", "\n answer <think> x", False)
+    assert split("<thin", mode="maybe") == ("", "<thin", False)
     # a duplicate close is absorbed; a later one is the answer's text
     assert split("p</think>\n</think>\n\nanswer") == ("p", "answer", True)
     assert split("p</think>answer </think> more") == ("p", "answer </think> more", True)
@@ -323,13 +352,15 @@ def test_thinking_split_never_cuts_a_character():
     and the split is the whole string's."""
     texts = [("\u00e9 \u601d\U0001f600 plan \u00e9</think>\n\n\U0001f600answer \u601d\u00e9", True),
              ("\U0001f600</think>\u00e9", True), ("x\u601d</think>\u00e9</think>\U0001f600", True),
-             ("\u00e9\U0001f600<tool_call>\n\u601d", True), ("never closed \u601d\U0001f600", True),
+             ("\u00e9\U0001f600<tool_call>\n\u601d", True), ("\u00e9<tool_call>\n<function=\u601d>\U0001f600", True),
+             ("never closed \u601d\U0001f600", True),
              ("\u00e9</thi\u601d</think\U0001f600 \u00e9", True), ("\u00e9 no block \U0001f600</think>\u601d", False)]
     cases, want = [], []
     for text, open_ in texts:
         n = len(text.encode())
         for cuts in [[k] for k in range(1, n)] + [[k, k + 1] for k in range(1, n - 1)] + [list(range(1, n))]:
-            cases.append({"op": "think", "open": open_, "chunks": [text], "cuts": cuts})
+            cases.append({"op": "think", "template": XML_THINK, "mode": "open" if open_ else "off", "chunks": [text],
+                          "cuts": cuts})
             want.append((text, open_))
     whole = {t: think([t[0]], open_=t[1]) for t in texts}
     got = run("anthropic_map", [], cases)
@@ -346,7 +377,7 @@ def test_tool_call_family_and_parse_after_the_split():
     template = (MODEL / "chat_template.jinja").read_text(encoding="utf-8")
     tools = [{"name": "Bash", "input_schema": {"type": "object", "properties": {"command": {"type": "string"}}}}]
     gen = "List it.\n</think>\n\n<tool_call>\n<function=Bash>\n<parameter=command>\nls -la\n</parameter>\n</function>\n</tool_call>"
-    fam, r = run("anthropic_map", [], [{"op": "family", "template": template}, {"op": "think", "open": True, "chunks": [gen]}])
+    fam, r = run("anthropic_map", [], [{"op": "family", "template": template}, {"op": "think", "template": template, "mode": "open", "chunks": [gen]}])
     assert fam == {"family": "xml"} and r["thinking"] == "List it."
     out = run("anthropic_map", [], [{"op": "parse", "family": "xml", "tools": tools, "tool_choice": "auto",
                                      "chunks": [r["answer"]], "finish": "eos"}])[0]

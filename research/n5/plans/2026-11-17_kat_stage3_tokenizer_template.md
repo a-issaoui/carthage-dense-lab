@@ -59,39 +59,47 @@ Numerics tier: none (no kernel, no dispatch entry, no device allocation; dispatc
 The tokenizer change is byte_identical for every existing family: their patterns do not set `marks`, their configs
 restate tokenizer.json's added tokens exactly.
 
-## 4. Not in this stage (stays open under G437)
-The server wiring: `thinking_delta` SSE frames and the signature, input `thinking` blocks to `reasoning_content`
-(native/anthropic_map.h:219-222 drops them), the request's `thinking` field to `enable_thinking`, and the
-`preserve_thinking` decision by measurement. KAT's vendor sampling defaults (temperature 1.0, top_p 0.95, top_k 20)
-are read by tools/serve.py but Carthage decodes greedily (standing rule; G438, the conditional sampling decision).
+## 4. After this stage
+The server wiring (thinking frames and the signature, input `thinking` blocks, the request's `thinking` field) was
+built as a follow-up: section 4.1. The `preserve_thinking` decision stays a measurement (G437 c, d). KAT's vendor
+sampling defaults (temperature 1.0, top_p 0.95, top_k 20) are read by tools/serve.py but Carthage decodes greedily
+(standing rule; G438, the conditional sampling decision).
 
-### 4.1 Server wiring of ThinkSplit: not started, what it needs (review follow-up, 2026-11-17)
-Not started because native/server_main.cpp is compiled only into build/carthage-server, an nvcc build (Makefile:142-150)
-that links the engine sources: the `--fake-engine` tests (tests/test_server_messages.py) run that binary, so testing the
-wiring means rebuilding the GPU binary, which this CPU-only stage may not do. Exactly what is needed:
-1. **Tags from the template, one copy.** A `think_tags(src)` beside `family(src)` (native/anthropic_map.h:361) returns
-   {open, close}: `<think>` / `</think>` when the template text holds both, else empty (no split: the 30B and Qwen2.5
-   are unchanged, G437's prediction). `ThinkSplit` takes the close tag and the tool-call open tag as constructor
-   arguments in place of its constants (native/anthropic_map.h:893); the tool-call tag comes from the same constant the
-   `Parser` uses (native/anthropic_map.h:530, made reachable), so `<tool_call>` is written once.
-2. **Whether the prompt ends in an open block** is read from the rendered prompt, not assumed per family: the split is
-   open when the rendered text ends with the open tag plus whitespace (KAT with thinking on; false with
-   `enable_thinking` false). Store the tags in `Server::tok` at startup (native/server_main.cpp:2424, beside `family`).
-3. **Output** (native/server_main.cpp:1692-1730 and the stream loop after it): a `ThinkSplit` in front of the `Parser`
-   in `messages_reply`. Non-stream: feed the whole text, emit a `thinking` block (with a signature) before the blocks
-   of `blocks_of(parser, answer, finish)`. Stream: per engine event, thinking text goes out as `content_block_start`
-   type thinking, `thinking_delta` frames, then `signature_delta` and `content_block_stop` when the split closes; the
-   answer part is fed to the parser as today, with block indices shifted by one. `finish()` on the last event.
-   `am::Block` gains a thinking kind (native/anthropic_map.h, `Block::json`).
-4. **Input:** `assistant_message` (native/anthropic_map.h:199-232) passes a `thinking` block as the turn's
-   `reasoning_content` instead of dropping it (:219-222); `redacted_thinking` is accepted and skipped; the request's
-   `thinking` field maps to the template's `enable_thinking` (G302).
-5. **Tests first** in tests/test_server_messages.py with `--fake-engine` on a model directory holding the KAT tokenizer
-   and template: G437 (a) and (b) as written in the row, plus a 30B / Qwen2.5 row showing no change, and reasoning
-   tokens counted against max_tokens.
-6. **Build:** `make build/carthage-server` (nvcc) under the measuring lock's rules; no kernel, dispatch or VRAM change
-   (tier: none, server only). Size [estimate]: 150 to 200 lines of C++ plus the tests, over the ~150-line bound.
-`preserve_thinking` (G437 c, d) stays a measurement on a recorded session.
+### 4.1 Server wiring of ThinkSplit: built, tests first (2026-11-17, G521, G437 a and b)
+Server only: no kernel, dispatch or VRAM change (tier: none). Tested with `--fake-engine` on the CPU.
+1. **One source for the tags.** `am::format_of(src)` (native/anthropic_map.h) reads a `Format` from the template text:
+   the tool-call family, the tool-call tag and the line the template writes after it (`<function=` for xml, `{` for
+   hermes), the thinking tags when the template holds both, and whether it reads `enable_thinking`. The tag strings
+   are written once, as namespace constants the `Parser` also uses. The server keeps the `Format` in `Server::tok`.
+2. **The mode comes from the rendered prompt** (`Format::mode`): open when the prompt ends with the open tag, off when
+   it ends with a closed block (`enable_thinking` false) or the template has no thinking, maybe otherwise (the model
+   may open a block itself). A template without thinking bypasses the split: the parser runs alone, event for event,
+   so Qwen2.5 and the 30B are unchanged (tests: the seam on every chunking, and a server run that streams the tags
+   as text).
+3. **Output.** `am::Reply` composes `ThinkSplit` and `Parser`; the stream writer, the non-stream writer and the warm
+   turn all use it. A thinking block is index 0: `content_block_start` type thinking, `thinking_delta` frames, one
+   `signature_delta`, `content_block_stop`; the parser's blocks follow, shifted by one. The signature is the constant
+   `carthage` (nothing is signed; it is accepted back and ignored).
+4. **The block ends** on the close tag. After it only the separator the templates write is dropped (at most two
+   newlines), so an answer's indentation is kept. A tool-call tag in reasoning prose stays reasoning. The tag followed
+   (after whitespace) by the template's call line is held back, undecided, until the first of: the call's end tag (a
+   call: the reasoning ends before it, the call parses as in any answer, and a close tag right after it is dropped),
+   the close tag (prose that quoted a call: all reasoning), or the end of the turn (reasoning). The hold is bounded by
+   the call's size, at most the turn's max_tokens. An incomplete UTF-8 character is held back too. An unterminated
+   block at max_tokens is closed and the turn ends with `max_tokens`; a client that leaves mid-thinking has received
+   whole frames only. Known limit of the rule: a close tag inside a call's argument, written before the block was
+   closed, reads as the block's close.
+5. **Input.** `thinking` blocks of an assistant turn become `reasoning_content` where the template declares thinking;
+   `redacted_thinking` is skipped. The request's `thinking` field sets the `enable_thinking` kwarg only where the
+   template reads it: disabled gives false, enabled or adaptive gives true, absent leaves it unsaid (G302).
+6. **Tests.** The server path runs on a stand-in thinking template (tests/fixtures/templates/thinking_stand_in.jinja,
+   Qwen2.5's tokenizer) and on KAT's own files where present. The non-thinking path is compared with the previous
+   commit's parser: tests/fixtures/claude_code/parser_golden_3eb86e60.json, 164 replies in 654 chunkings. The
+   review's fuzz is kept: 27,000 cases, the same result on every chunking.
+7. **Open.** The OpenAI chat route still returns reasoning inside `content` (no `reasoning_content` field there).
+   `budget_tokens` is accepted and not enforced. A stop sequence can match inside the reasoning. A second thinking
+   block in one reply is the answer's text. The signature is a constant. `preserve_thinking` (G437 c, d) stays a
+   measurement on a recorded session.
 
 ## 5. Predictions and measurements
 | Quantity | Predicted [calc] | Measured |

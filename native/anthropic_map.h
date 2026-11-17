@@ -5,6 +5,11 @@
 //                the model's own template renders) and the generation options; anything outside the mapping is refused
 //                (MapError: a 400 naming the field), never dropped
 //   family       the tool-call format of a chat template, from its text (never the model name): hermes / xml / none
+//   Format       everything the output side needs from the template text, read once (format_of): the tool-call tag
+//                and the line that follows it, the thinking tags, whether the template reads enable_thinking; and
+//                the thinking mode of one request, from the end of its rendered prompt
+//   ThinkSplit   reasoning apart from the answer, on any chunking; Reply composes it with the Parser (a template
+//                without thinking runs the Parser alone, event for event)
 //   Parser       the strict, fail-closed Hermes output parser over the detokenized stream: text streams as it comes
 //                (a suffix that could start a call is held back), everything from the first call on is buffered and
 //                becomes tool_use blocks when the turn ends; anything invalid goes out as its raw text with a reason
@@ -58,6 +63,66 @@ inline std::string random_hex(int n) {
     return s;
 }
 
+// ---------------------------------------------------------------- the reply format, read from the template's text
+
+// The tags a chat template can write around a reply's parts: the one copy the parser, the thinking split and the
+// format detection share. A template uses a tag when its text holds it (never the model's name).
+inline const std::string CALL_OPEN = "<tool_call>", CALL_CLOSE = "</tool_call>", FN_OPEN = "<function=", PARAM_OPEN = "<parameter=",
+                         THINK_OPEN = "<think>", THINK_CLOSE = "</think>";
+inline const char* const SIGNATURE = "carthage";  // a thinking block's signature: constant, never checked on the way back
+
+// The tool-call format of a chat template, from its text (design 3.3): "xml" (Qwen3-Coder: <function=NAME> with one
+// <parameter=KEY> element per argument, inside <tool_call> tags), "hermes" (a JSON object in <tool_call> tags: Qwen2.5,
+// Qwen3), "none" (the template renders no tools: tools are refused)
+inline std::string family(const std::string& src) {
+    if (src.find(PARAM_OPEN) != std::string::npos) return "xml";
+    if (src.find(CALL_OPEN) != std::string::npos) return "hermes";
+    return "none";
+}
+
+// Where a reply starts relative to the thinking block (N5 G437): off = no block (the template declares none, or the
+// prompt closed it: enable_thinking false); open = the prompt ends inside it (KAT-Coder-V2.5); maybe = the model
+// opens it itself, or does not (Qwen3: the prompt ends at the assistant header)
+enum class Think { off, open, maybe };
+
+struct Format {
+    std::string family = "none";
+    std::string think_open, think_close;  // "": the template declares no thinking block
+    std::string call_open, call_line;     // a call the model writes: the tag, then (after whitespace) how its body starts
+    std::string call_close;               // and the tag that ends it
+    bool enable_kwarg = false;            // the template reads enable_thinking
+    bool thinking() const { return !think_close.empty(); }
+    Think mode(const std::string& prompt) const {  // from the rendered prompt's end, never assumed per model
+        if (!thinking()) return Think::off;
+        const size_t e = prompt.find_last_not_of(" \t\r\n");
+        const auto ends = [&](const std::string& t) {
+            return e != std::string::npos && e + 1 >= t.size() && prompt.compare(e + 1 - t.size(), t.size(), t) == 0;
+        };
+        return ends(think_open) ? Think::open : ends(think_close) ? Think::off : Think::maybe;
+    }
+};
+inline Format format_of(const std::string& text) {
+    std::string src;  // without its {# comments #}: a tag a comment mentions is not one the template writes
+    for (size_t at = 0; at < text.size();) {
+        const size_t a = text.find("{#", at), b = a == std::string::npos ? a : text.find("#}", a + 2);
+        src.append(text, at, std::min(a, text.size()) - at);
+        at = b == std::string::npos ? text.size() : b + 2;
+    }
+    Format f;
+    f.family = family(src);
+    if (f.family != "none") {
+        f.call_open = CALL_OPEN;
+        f.call_close = CALL_CLOSE;
+        f.call_line = f.family == "xml" ? FN_OPEN : "{";
+    }
+    if (src.find(THINK_OPEN) != std::string::npos && src.find(THINK_CLOSE) != std::string::npos) {
+        f.think_open = THINK_OPEN;
+        f.think_close = THINK_CLOSE;
+        f.enable_kwarg = src.find("enable_thinking") != std::string::npos;
+    }
+    return f;
+}
+
 // ---------------------------------------------------------------- the request mapping (design 3.2)
 
 struct Tool {  // a callable tool: rendered (not defer_loading), so the model was told about it
@@ -76,6 +141,7 @@ struct Mapped {
     std::vector<Tool> callable;
     long long top_k = 0;  // 0: absent or off
     std::vector<std::string> ignored;  // N5 G411: the body's unknown keys, as paths (no effect; counted by the server)
+    int thinking = -1;  // the body's `thinking` on a template that reads enable_thinking: 0 disabled, 1 enabled, -1 unsaid
 
     std::string messages_json() const {  // the messages array's members (the server's chat context form)
         std::string o;
@@ -85,8 +151,13 @@ struct Mapped {
     std::string tools_json() const {  // the template kwarg `"tools": [...]`, "" without tools
         return tools.empty() ? "" : "\"tools\": " + dump(Value::list(tools));
     }
+    std::string kwargs_json() const {  // every template kwarg of this request: the tools and enable_thinking
+        std::string k = tools_json();
+        if (thinking >= 0) k += std::string(k.empty() ? "" : ", ") + "\"enable_thinking\": " + (thinking ? "true" : "false");
+        return k;
+    }
     std::string context() const {
-        const std::string t = tools_json();
+        const std::string t = kwargs_json();
         return "{\"messages\": [" + messages_json() + "], \"add_generation_prompt\": true" + (t.empty() ? "" : ", " + t) + "}";
     }
 };
@@ -197,11 +268,12 @@ inline std::vector<Tool> map_tools(const cj::Value& ts, tmpl::List* rendered, st
     return out;
 }
 
-// An assistant message's content blocks -> the template message: text + tool_use -> content + tool_calls, thinking
-// dropped. The request mapping and the warm of a reply (reply_message_json) share it, so a warmed turn renders as the
-// next request's will.
-inline Value assistant_message(const cj::Value& c, const std::string& cat) {
-    std::string text;
+// An assistant message's content blocks -> the template message: text + tool_use -> content + tool_calls; thinking ->
+// reasoning_content where the template declares a thinking block (reasoning: N5 G437 b), else dropped;
+// redacted_thinking always skipped. The request mapping and the warm of a reply (reply_message_json) share it, so a
+// warmed turn renders as the next request's will.
+inline Value assistant_message(const cj::Value& c, const std::string& cat, bool reasoning) {
+    std::string text, thought;
     tmpl::List calls;
     for (size_t k = 0; k < c.arr.size(); ++k) {
         const cj::Value& blk = c.arr[k];
@@ -219,6 +291,7 @@ inline Value assistant_message(const cj::Value& c, const std::string& cat) {
                                                                    {"arguments", tmpl::from_json(blk["input"])}})}}));
         } else if (t == "thinking") {
             only_keys(blk, {"type", "thinking", "signature", "cache_control"}, bat);
+            if (reasoning) thought += (thought.empty() ? "" : "\n") + str_field(blk, "thinking", bat);
         } else if (t == "redacted_thinking") {
             only_keys(blk, {"type", "data", "cache_control"}, bat);
         } else {
@@ -226,14 +299,17 @@ inline Value assistant_message(const cj::Value& c, const std::string& cat) {
         }
     }
     Value a = msg("assistant", text);
+    if (!thought.empty()) a.m->emplace_back("reasoning_content", Value::str(thought));
     if (!calls.empty()) a.m->emplace_back("tool_calls", Value::list(std::move(calls)));
     return a;
 }
 
-// A Messages body -> the template context and the options (design 3.2). family: this model's tool-call format (only
-// hermes renders tools); count: count_tokens (max_tokens optional). Throws MapError (or tmpl::TemplateError for an
+// A Messages body -> the template context and the options (design 3.2). fmt: this model's reply format (tools are
+// rendered for the hermes and xml families; `thinking` sets enable_thinking where the template reads it, G302); count:
+// count_tokens (max_tokens optional). Throws MapError (or tmpl::TemplateError for an
 // integer outside 64 bits).
-inline Mapped map_request(const cj::Value& b, const std::string& family, bool count) {
+inline Mapped map_request(const cj::Value& b, const Format& fmt, bool count) {
+    const std::string& family = fmt.family;
     if (b.kind != cj::Value::Obj) refuse("the request body must be a JSON object");
     // used, then the Claude Code fields accepted and ignored by name (no effect on a non-thinking model)
     Mapped m;
@@ -241,6 +317,11 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
                   "temperature", "top_p", "top_k", "metadata", "thinking", "context_management", "output_config"}, "",
               &m.ignored, {"mcp_servers", "container"});
     m.model = str_field(b, "model", "");
+    if (fmt.enable_kwarg && b.has("thinking") && b["thinking"].kind == cj::Value::Obj && b["thinking"].has("type") &&
+        b["thinking"]["type"].kind == cj::Value::Str) {  // any other shape: no effect, as before
+        const std::string& t = b["thinking"]["type"].str;
+        m.thinking = t == "disabled" ? 0 : t == "enabled" || t == "adaptive" ? 1 : -1;
+    }
     if (b.has("max_tokens")) {
         const cj::Value& v = b["max_tokens"];
         if (v.kind != cj::Value::Num || !v.is_int || !v.int_exact || v.ival < 1)
@@ -321,7 +402,7 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
         // empty turn, as the warm renders it; an empty user turn says nothing
         if (c.arr.empty() && role == "user") refuse(at + "content: at least one content block is required");
         if (role == "assistant") {
-            m.messages.push_back(assistant_message(c, cat));
+            m.messages.push_back(assistant_message(c, cat, fmt.thinking()));
             continue;
         }
         // user: each run of text blocks -> a user message, each tool_result -> a tool message, in block order
@@ -356,45 +437,40 @@ inline Mapped map_request(const cj::Value& b, const std::string& family, bool co
     return m;
 }
 
-// The tool-call format of a chat template, from its text (design 3.3): "xml" (Qwen3-Coder: <function=NAME> with one
-// <parameter=KEY> element per argument, inside <tool_call> tags), "hermes" (a JSON object in <tool_call> tags: Qwen2.5,
-// Qwen3), "none" (the template renders no tools: tools are refused)
-inline std::string family(const std::string& src) {
-    if (src.find("<parameter=") != std::string::npos) return "xml";
-    if (src.find("<tool_call>") != std::string::npos) return "hermes";
-    return "none";
-}
-
 // ---------------------------------------------------------------- the output parser (design 3.4)
 
 enum class Finish { eos, length, stop_sequence };
 
 struct Event {  // what the Anthropic writers send (the SSE frames, or the blocks of one JSON message)
-    enum Kind { TextStart, TextDelta, Stop, ToolUse } kind;  // Stop closes the open text block; a ToolUse is whole
+    // Stop closes the open text block; a ToolUse is whole; Think*: the thinking block (always index 0, N5 G437 a)
+    enum Kind { TextStart, TextDelta, Stop, ToolUse, ThinkStart, ThinkDelta, ThinkStop } kind;
     int index = 0;
-    std::string text, id, name, input;  // TextDelta: text; ToolUse: id, name, input (compact JSON, the model's key order)
+    std::string text, id, name, input;  // *Delta: text; ToolUse: id, name, input (compact JSON, the model's key order)
 };
 
 struct Block {  // a content block rebuilt from the events
     bool tool = false;
     std::string text, id, name, input;
+    bool thinking = false;
     std::string json() const {
+        if (thinking) return "{\"type\": \"thinking\", \"thinking\": " + quote(text) + ", \"signature\": " + quote(SIGNATURE) + "}";
         return tool ? "{\"type\": \"tool_use\", \"id\": " + quote(id) + ", \"name\": " + quote(name) + ", \"input\": " + input + "}"
                     : "{\"type\": \"text\", \"text\": " + quote(text) + "}";
     }
 };
 inline void apply(std::vector<Block>& blocks, const Event& e) {
     if (e.kind == Event::TextStart) blocks.push_back({});
-    else if (e.kind == Event::TextDelta) blocks.back().text += e.text;
+    else if (e.kind == Event::TextDelta || e.kind == Event::ThinkDelta) blocks.back().text += e.text;
     else if (e.kind == Event::ToolUse) blocks.push_back({true, "", e.id, e.name, e.input});
+    else if (e.kind == Event::ThinkStart) blocks.push_back({false, "", "", "", "", true});
 }
 
 // the reply's message as the client sends it back (its content blocks) mapped as the next request will map it: the
 // assistant turn H03-T's warm renders (a rejected call stays its raw text, as the client returns it)
-inline std::string reply_message_json(const std::vector<Block>& blocks) {
+inline std::string reply_message_json(const std::vector<Block>& blocks, bool reasoning) {
     std::string c = "[";
     for (size_t i = 0; i < blocks.size(); ++i) c += (i ? ", " : "") + blocks[i].json();
-    return dump(assistant_message(cj::parse(c + "]"), "reply."));
+    return dump(assistant_message(cj::parse(c + "]"), "reply.", reasoning));
 }
 
 class Parser {
@@ -527,7 +603,7 @@ class Parser {
         rejected_.clear();
         return true;
     }
-    inline static const std::string OPEN = "<tool_call>", CLOSE = "</tool_call>", FN_OPEN = "<function=";
+    inline static const std::string& OPEN = CALL_OPEN, &CLOSE = CALL_CLOSE;  // the shared tags (FN_OPEN: the namespace's)
     static constexpr const char* WS = " \t\r\n";
     std::vector<Tool> tools_;
     bool calls_, hermes_, xml_;  // hermes_: the family has <tool_call> calls (hermes or xml); xml_: their body is XML
@@ -663,7 +739,7 @@ class Parser {
     // anyOf / oneOf types. A value that does not convert, a duplicate key or any other shape is rejected (the
     // reference would degrade it to a string or guess; this server never repairs a call).
     std::string validate_xml(const std::string& inner, Event* u) const {
-        static const std::string FN = "<function=", FN_END = "</function>", PA = "<parameter=", PA_END = "</parameter>";
+        static const std::string &FN = FN_OPEN, FN_END = "</function>", &PA = PARAM_OPEN, PA_END = "</parameter>";
         size_t i = inner.find_first_not_of(WS);
         size_t j = inner.find_last_not_of(WS);
         if (i == std::string::npos || inner.compare(i, FN.size(), FN) != 0 || j + 1 < FN_END.size() ||
@@ -812,21 +888,34 @@ class Parser {
     }
 };
 
-// The thinking split of generated text (N5 G437 a), ahead of the Parser: a template whose generation prompt ends with
-// an open `<think>` (KAT-Coder-V2.5, Qwen3 with enable_thinking) makes the model write its reasoning first, then
-// `</think>`, then the answer. open = the prompt left the block open; false passes everything through as the answer.
-//   thinking  the text up to `</think>`, trimmed as the template trims reasoning_content when it renders the turn back
-//             (leading whitespace dropped; trailing whitespace and a suffix that could start a tag are held back)
-//   answer    what follows the close, after its whitespace and any repeated `</think>`; or, when the model opens a
-//             `<tool_call>` inside the reasoning, everything from that tag on (the call parses as in any answer)
+// The thinking split of generated text (N5 G437 a), ahead of the Parser, for a template that declares a thinking block
+// (Format: its tags come from the template's text). mode: Think::open = the prompt left the block open, so the model
+// writes its reasoning first, then the close tag, then the answer; maybe = the reply opens the block itself, or is all
+// answer; off passes everything through as the answer.
+//   thinking  the text up to the close tag, trimmed as the template trims reasoning_content when it renders the turn
+//             back (leading whitespace dropped; trailing whitespace and a suffix that could start a tag are held back)
+//   answer    what follows the close tag and the separator a template writes after it (at most two newlines: an
+//             answer's own indentation is kept), a close repeated right there dropped too
+//   a call inside the reasoning (N5 G521): the tool-call tag followed, after whitespace, by the line the template
+//             writes next (`<function=`, or `{` in the hermes family) is undecided until the first of
+//               the call's end tag   -> a call: the reasoning ends before it and the call is the answer (it parses as
+//                                       in any answer); calls that follow it directly are the answer too, and a close
+//                                       tag right after them (whitespace around it) is dropped
+//               the close tag        -> prose that quoted a call: all of it is reasoning
+//               the end of the turn  -> reasoning (a call without its end tag never parses)
+//             The tag without that line is prose at once. The undecided text is held back whole, so the hold is
+//             bounded by the call's size (at most the turn's max_tokens) and leaves as reasoning when the turn ends.
 // A block the limit cut before its close is all thinking. No chunking changes thinking or answer: a chunk that ends
 // inside a UTF-8 sequence is held back to its last whole character (text::complete_prefix), so every delta is valid
-// UTF-8 whenever the whole text is.
+// UTF-8; bytes the stream never completes leave as U+FFFD, as the detokenizer's own flush writes them.
 class ThinkSplit {
   public:
     struct Out { std::string thinking, answer; };
-    explicit ThinkSplit(bool open) : st_(open ? Thinking : Answer) {}
-    bool closed() const { return closed_; }  // a `</think>` was read
+    ThinkSplit(const Format& f, Think mode)
+        : st_(!f.thinking() || mode == Think::off ? Answer : mode == Think::open ? Thinking : Start),
+          open_(f.think_open), close_(f.think_close), call_(f.call_open), line_(f.call_line), call_end_(f.call_close) {}
+    bool closed() const { return closed_; }  // a close tag was read
+    bool thinking() const { return st_ == Thinking; }
 
     Out feed(const std::string& chunk) {
         carry_ += chunk;
@@ -837,12 +926,12 @@ class ThinkSplit {
     }
 
     Out finish() {
-        Out o = take(carry_);  // bytes of a character the stream never completed: passed on as they are
+        Out o = take(text::lossy(carry_));
         carry_.clear();
         if (st_ == Thinking) {
             const size_t end = pend_.find_last_not_of(WS);
             emit(o, end == std::string::npos ? "" : pend_.substr(0, end + 1));
-        } else if (st_ == AfterClose) o.answer += pend_;  // a partial tag at the very end is text
+        } else if (st_ != Answer) o.answer += pend_;  // a partial tag (or an unfinished call) at the very end is text
         pend_.clear();
         st_ = Answer;
         return o;
@@ -853,48 +942,96 @@ class ThinkSplit {
         Out o;
         if (st_ == Answer) { o.answer = s; return o; }
         pend_ += s;
-        if (st_ == Thinking) {
-            const size_t c = pend_.find(CLOSE), t = pend_.find(CALL), at = std::min(c, t);
-            if (at == std::string::npos) {  // hold trailing whitespace and a possible start of either tag
-                size_t keep = pend_.size() - std::max(partial(pend_, CLOSE), partial(pend_, CALL));
-                while (keep > 0 && is_ws(pend_[keep - 1])) --keep;
-                emit(o, pend_.substr(0, keep));
-                pend_.erase(0, keep);
-                return o;
-            }
-            size_t end = at;
-            while (end > 0 && is_ws(pend_[end - 1])) --end;
-            emit(o, pend_.substr(0, end));
-            if (at == t) {  // t < c: a call inside the reasoning ends it
-                o.answer = pend_.substr(at);
+        if (st_ == Start) {  // the reply opens the block itself, after whitespace, or it has none
+            const size_t b = std::min(pend_.find_first_not_of(WS), pend_.size());
+            const size_t n = std::min(open_.size(), pend_.size() - b);
+            if (pend_.compare(b, n, open_, 0, n) != 0) {
+                o.answer = std::move(pend_);
                 pend_.clear();
                 st_ = Answer;
                 return o;
             }
-            pend_.erase(0, at + CLOSE.size());
-            closed_ = true;
-            st_ = AfterClose;
+            if (n < open_.size()) return o;  // undecided
+            pend_.erase(0, b + n);
+            st_ = Thinking;
         }
-        for (;;) {  // AfterClose: whitespace and repeated closes are not the answer's text
-            pend_.erase(0, std::min(pend_.find_first_not_of(WS), pend_.size()));
-            if (pend_.compare(0, CLOSE.size(), CLOSE) != 0) break;
-            pend_.erase(0, CLOSE.size());
+        if (st_ == Thinking) {
+            const size_t c = pend_.find(close_);
+            size_t call = std::string::npos, call_end = 0, hold = pend_.size();  // a call before the close; one undecided
+            for (size_t k = call_.empty() ? std::string::npos : pend_.find(call_); k < c; k = pend_.find(call_, k + 1)) {
+                const size_t b = std::min(pend_.find_first_not_of(WS, k + call_.size()), pend_.size());
+                const size_t n = std::min(line_.size(), pend_.size() - b);
+                if (pend_.compare(b, n, line_, 0, n) != 0) continue;  // the tag in prose
+                const size_t e = n == line_.size() ? pend_.find(call_end_, b + n) : std::string::npos;
+                if (e < c) {
+                    call = k;
+                    call_end = e + call_end_.size();
+                } else if (c == std::string::npos) hold = k;  // neither end yet
+                break;  // (a close before the call's end: prose that quoted a call)
+            }
+            if (call != std::string::npos) {
+                size_t end = call;
+                while (end > 0 && is_ws(pend_[end - 1])) --end;
+                emit(o, pend_.substr(0, end));
+                o.answer = pend_.substr(call, call_end - call);
+                pend_.erase(0, call_end);
+                st_ = AfterCall;
+            } else if (c == std::string::npos) {  // hold trailing whitespace and a possible start of either tag
+                size_t keep = std::min(hold, pend_.size() - std::max(partial(pend_, close_), partial(pend_, call_)));
+                while (keep > 0 && is_ws(pend_[keep - 1])) --keep;
+                emit(o, pend_.substr(0, keep));
+                pend_.erase(0, keep);
+                return o;
+            } else {
+                size_t end = c;
+                while (end > 0 && is_ws(pend_[end - 1])) --end;
+                emit(o, pend_.substr(0, end));
+                close_at(c);
+            }
         }
-        if (pend_.empty() || partial(pend_, CLOSE) == pend_.size()) return o;  // undecided: a close may be forming
-        o.answer = std::move(pend_);
+        while (st_ == AfterCall) {  // more calls, then the block's close tag, are not the answer's text
+            const size_t b = std::min(pend_.find_first_not_of(WS), pend_.size());
+            if (starts(b, close_)) {
+                close_at(b);
+            } else if (starts(b, call_)) {
+                const size_t e = pend_.find(call_end_, b);
+                if (e == std::string::npos) return o;  // undecided: held to the call's end
+                o.answer += pend_.substr(0, e + call_end_.size());
+                pend_.erase(0, e + call_end_.size());
+            } else if (std::max(partial(pend_, close_), partial(pend_, call_)) == pend_.size() - b) {
+                return o;  // undecided: whitespace, or the start of either tag
+            } else {
+                st_ = Answer;
+            }
+        }
+        while (st_ == AfterClose) {
+            for (; sep_ > 0 && !pend_.empty() && pend_[0] == '\n'; --sep_) pend_.erase(0, 1);
+            if (starts(0, close_)) close_at(0);  // a repeated close
+            else if (partial(pend_, close_) == pend_.size()) return o;  // undecided: nothing yet, or a close forming
+            else st_ = Answer;
+        }
+        o.answer += pend_;
         pend_.clear();
-        st_ = Answer;
         return o;
     }
+    bool starts(size_t at, const std::string& tag) const { return !tag.empty() && pend_.compare(at, tag.size(), tag) == 0; }
+    void close_at(size_t at) {  // the close tag at pend_[at]: what follows it is the answer, after the separator
+        pend_.erase(0, at + close_.size());
+        closed_ = true;
+        sep_ = 2;
+        st_ = AfterClose;
+    }
 
-    enum { Thinking, AfterClose, Answer } st_;
+    enum { Start, Thinking, AfterCall, AfterClose, Answer } st_;
     bool closed_ = false, started_ = false;
+    int sep_ = 0;  // newlines of the separator after the close tag still to drop
     std::string pend_, carry_;  // undecided text; the bytes of an incomplete trailing character
-    inline static const std::string CLOSE = "</think>", CALL = "<tool_call>";
+    const std::string open_, close_, call_, line_, call_end_;  // the template's tags (Format)
     static constexpr const char* WS = " \t\r\n";
     static bool is_ws(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
     // the length of the longest suffix of s that is a proper prefix of tag
     static size_t partial(const std::string& s, const std::string& tag) {
+        if (tag.empty()) return 0;
         for (size_t k = std::min(s.size(), tag.size() - 1); k > 0; --k)
             if (s.compare(s.size() - k, k, tag, 0, k) == 0) return k;
         return 0;
@@ -907,11 +1044,56 @@ class ThinkSplit {
     }
 };
 
-// a whole answer through the parser: its blocks (the non-streaming writer and the warm)
-inline std::vector<Block> blocks_of(Parser& p, const std::string& text, Finish f) {
+// A reply's generated text -> the writers' events: the thinking split, then the Parser on the answer. One thinking
+// block at index 0 when the reply has reasoning (the parser's blocks then follow from 1); a template without a
+// thinking block, or a prompt that closed it, runs the Parser alone, event for event as before.
+class Reply {
+  public:
+    Reply(std::vector<Tool> tools, bool calls, const Format& f, Think mode)
+        : split_(f, mode), parser_(std::move(tools), calls, f.family), split_on_(f.thinking() && mode != Think::off) {}
+
+    std::vector<Event> feed(const std::string& s) { return split_on_ ? route(split_.feed(s)) : parser_.feed(s); }
+    std::vector<Event> finish(Finish f) {
+        std::vector<Event> ev;
+        if (split_on_) ev = route(split_.finish());
+        answer(ev, parser_.finish(f));
+        return ev;
+    }
+    const std::string& rejected() const { return parser_.rejected(); }
+    const char* stop_reason() const { return parser_.stop_reason(); }
+
+  private:
+    std::vector<Event> route(const ThinkSplit::Out& o) {
+        std::vector<Event> ev;
+        if (!o.thinking.empty()) {
+            if (!thought_) ev.push_back({Event::ThinkStart, 0, "", "", "", ""});
+            thought_ = true;
+            ev.push_back({Event::ThinkDelta, 0, o.thinking, "", "", ""});
+        }
+        if (thought_ && !stopped_ && !split_.thinking()) {  // closed, by its tag, a call or the end
+            ev.push_back({Event::ThinkStop, 0, "", "", "", ""});
+            stopped_ = true;
+        }
+        if (!o.answer.empty()) answer(ev, parser_.feed(o.answer));
+        return ev;
+    }
+    void answer(std::vector<Event>& ev, std::vector<Event> more) {
+        for (Event& e : more) {
+            e.index += thought_ ? 1 : 0;
+            ev.push_back(std::move(e));
+        }
+    }
+    ThinkSplit split_;
+    Parser parser_;
+    const bool split_on_;
+    bool thought_ = false, stopped_ = false;
+};
+
+// a whole answer through the reply's split and parser: its blocks (the non-streaming writer and the warm)
+inline std::vector<Block> blocks_of(Reply& r, const std::string& text, Finish f) {
     std::vector<Block> blocks;
-    for (const Event& e : p.feed(text)) apply(blocks, e);
-    for (const Event& e : p.finish(f)) apply(blocks, e);
+    for (const Event& e : r.feed(text)) apply(blocks, e);
+    for (const Event& e : r.finish(f)) apply(blocks, e);
     return blocks;
 }
 

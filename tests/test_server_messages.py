@@ -23,6 +23,7 @@ per case:
 import itertools
 import json
 import os
+import random
 import re
 import socket
 import subprocess
@@ -800,14 +801,14 @@ class Servers:
         self.keyfile, self.logs = keyfile, logs
         self.procs: dict[tuple, tuple[subprocess.Popen, str]] = {}
 
-    def __call__(self, reply: str, max_len: int = 2048, *extra: str) -> str:
+    def __call__(self, reply: str, max_len: int = 2048, *extra: str, model: Path = QWEN25) -> str:
         require_server()
         assert SERVER.exists(), f"{SERVER} is not built (make build/carthage-server)"
-        k = (reply, max_len, extra)
+        k = (reply, max_len, extra, model)
         if k not in self.procs:
             port = free_port()
             log = self.logs / f"server{len(self.procs)}.log"
-            p = subprocess.Popen([*PDEATH, str(SERVER), "--model-dir", str(QWEN25), "--fake-engine", reply, "--max-len",
+            p = subprocess.Popen([*PDEATH, str(SERVER), "--model-dir", str(model), "--fake-engine", reply, "--max-len",
                                   str(max_len), "--api-key-file", str(self.keyfile), "--port", str(port), "--model-id",
                                   MODEL_ID, "--model-alias", ALIAS, "--rate-per-minute", "0", *extra],
                                  stdout=subprocess.DEVNULL, stderr=log.open("w"))
@@ -900,6 +901,8 @@ def check_sequence(ev: list[tuple[str, dict]]) -> list[dict[str, Any]]:
             cb = d["content_block"]
             if cb["type"] == "text":
                 assert cb["text"] == ""
+            elif cb["type"] == "thinking":  # N5 G437 a: only ever the first block
+                assert cb == {"type": "thinking", "thinking": "", "signature": ""} and d["index"] == 0
             else:
                 assert cb["type"] == "tool_use" and cb["input"] == {} and TOOLU.fullmatch(cb["id"])
             blocks.append(dict(cb, _json=""))
@@ -910,11 +913,20 @@ def check_sequence(ev: list[tuple[str, dict]]) -> list[dict[str, Any]]:
             if b["type"] == "text":
                 assert delta["type"] == "text_delta"
                 b["text"] += delta["text"]
+            elif b["type"] == "thinking":  # thinking_delta frames, then exactly one signature_delta before the stop
+                assert not b["signature"]
+                if delta["type"] == "signature_delta":
+                    b["signature"] = delta["signature"]
+                else:
+                    assert delta["type"] == "thinking_delta" and delta["thinking"]
+                    b["thinking"] += delta["thinking"]
             else:
                 assert delta["type"] == "input_json_delta"
                 b["_json"] += delta["partial_json"]
         else:
             assert name == "content_block_stop" and d["index"] == open_i, (name, d)
+            closed = blocks[d["index"]]
+            assert closed["type"] != "thinking" or closed["signature"]
             open_i = None
     assert open_i is None
     for b in blocks:
@@ -1192,7 +1204,7 @@ def test_g418_a_request_cancelled_while_queued_ends_quietly(serve, stream):
 
     import httpx
     url = serve(LONG, 16384, "--fake-delay-ms", "5")
-    log = serve.logs / f"server{list(serve.procs).index((LONG, 16384, ('--fake-delay-ms', '5')))}.log"
+    log = serve.logs / f"server{list(serve.procs).index((LONG, 16384, ('--fake-delay-ms', '5'), QWEN25))}.log"
     first = threading.Thread(target=lambda: sse(url, body("bare")))
     first.start()
     time.sleep(0.5)  # the first request holds the engine (3,000 words at 5 ms)
@@ -1568,3 +1580,356 @@ def test_pending_marker_is_honest():
     for gate in (require_server, require_seam, require_later):
         with pytest.raises(MessagesPending):
             gate()
+
+
+# ---------------------------------------------------------------- thinking (N5 G437 a, b; G521)
+# The split's tags are read from the template's text (anthropic_map.h format_of): stand-ins of each family for the seam,
+# a stand-in thinking template (tests/fixtures/templates) and, where present, KAT-Coder-V2.5's own files for the server.
+
+XML_THINK = "{{ '<think>' }}{{ '</think>' }}{{ '<tool_call>' }}{{ '<function=' }}{{ '<parameter=' }}enable_thinking"
+HERMES_THINK = "{{ '<think>' }}{{ '</think>' }}{{ '<tool_call>' }}"
+KAT = Path("/models/carthage-archive/models/KAT-Coder-V2.5-Dev")
+THINK_TEMPLATE = ROOT / "tests/fixtures/templates/thinking_stand_in.jinja"
+KAT_VOCAB = ("--fake-vocab", "248077")
+BASH_TOOL = {"name": "Bash", "description": "run a command",
+        "input_schema": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}}
+XBASH = xcall("Bash", [("command", "ls -la")])
+REASON = "Plan: caf\u00e9 \u601d\U0001f600. The <tool_call> tag is quoted here, <tool_call>\nlike this, then I list."
+KAT_REPLY = REASON + "\n</think>\n\nListing.\n\n" + XBASH
+WANT_KAT = [("thinking", REASON), ("text", "Listing."), ("tool_use", {"command": "ls -la"})]
+
+
+def kat_body(**kw: Any) -> dict[str, Any]:
+    return {"model": MODEL_ID, "max_tokens": 512, "stream": True, "tools": [BASH_TOOL],
+            "messages": [{"role": "user", "content": "list the files"}], **kw}
+
+
+def shape(blocks: list[dict[str, Any]]) -> list[tuple[str, Any]]:
+    return [(b["type"], b["thinking"] if b["type"] == "thinking" else b["text"].strip() if b["type"] == "text"
+             else b["input"]) for b in blocks]
+
+
+class ThinkModel:
+    """A model directory whose template opens a thinking block, the tokenizer its expectations count with, and the
+    fake engine's extra flags."""
+
+    def __init__(self, path: Path, tok: Path, flags: tuple[str, ...]):
+        self.path, self.tok, self.flags = path, tok, flags
+
+    def prompt_tokens(self, b: dict[str, Any]) -> int:
+        tmpl = (self.path / "chat_template.jinja").read_text()
+        return len(ids(self.tok, seam([{"op": "render", "template": tmpl, "body": {k: v for k, v in b.items() if k != "stream"}}])[0]["text"]))
+
+
+@pytest.fixture(scope="module", params=["stand_in", "kat"])
+def kat(request, tmp_path_factory) -> ThinkModel:
+    """stand_in: Qwen2.5's tokenizer under the stand-in thinking template (runs wherever the server tests run);
+    kat: KAT-Coder-V2.5's own small text files (links: no weight file is near the server), where it is present."""
+    d = tmp_path_factory.mktemp(request.param)
+    if request.param == "stand_in":
+        for f in ("tokenizer.json", "tokenizer_config.json", "generation_config.json"):
+            (d / f).symlink_to(QWEN25 / f)
+        (d / "chat_template.jinja").write_text(THINK_TEMPLATE.read_text())
+        return ThinkModel(d, QWEN25, ())
+    if not (KAT / "chat_template.jinja").exists():
+        pytest.skip("the KAT-Coder-V2.5-Dev files are absent")
+    for f in ("tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "generation_config.json"):
+        (d / f).symlink_to(KAT / f)
+    return ThinkModel(d, KAT, KAT_VOCAB)
+
+
+def reply_op(chunks: list[str], template: str = XML_THINK, mode: str = "open", finish: str = "eos", **kw: Any) -> dict[str, Any]:
+    return {"op": "reply", "template": template, "mode": mode, "tools": [BASH_TOOL], "tool_choice": "auto", "chunks": chunks,
+            "finish": finish, **kw}
+
+
+def untagged(o: Any) -> str:
+    return TOOLU.sub("toolu_X", json.dumps(o, ensure_ascii=False, sort_keys=True))
+
+
+def test_g437_reply_is_the_same_on_every_chunking():
+    """Thinking, text and a tool call cut at every byte and at random sets of bytes: the same blocks, every delta valid
+    UTF-8, the deltas of each block joining to its text."""
+    rnd = random.Random(437)
+    n = len(KAT_REPLY.encode())
+    cuts = [[k] for k in range(1, n)] + [sorted(rnd.sample(range(1, n), rnd.randint(2, 12))) for _ in range(200)]
+    cuts.append(list(range(1, n)))
+    got = seam([reply_op([KAT_REPLY])] + [reply_op([KAT_REPLY], cuts=c) for c in cuts])
+    whole = got[0]
+    assert shape(whole["blocks"]) == WANT_KAT and whole["stop_reason"] == "tool_use" and whole["rejected"] == []
+    assert whole["blocks"][0]["signature"]
+    for c, g in zip(cuts, got[1:], strict=True):
+        assert untagged(g["blocks"]) == untagged(whole["blocks"]) and g["invalid_deltas"] == 0, c
+        assert [e[:2] for e in g["events"] if not e[0].endswith("delta")] == \
+            [e[:2] for e in whole["events"] if not e[0].endswith("delta")], c
+        for kind, i in (("think_delta", 0), ("delta", 1)):
+            assert "".join(e[2] for e in g["events"] if e[:2] == [kind, i]) == \
+                "".join(e[2] for e in whole["events"] if e[:2] == [kind, i]), c
+        assert g["stop_reason"] == "tool_use"
+
+
+def test_g437_reply_edges():
+    def blocks(text: str, **kw: Any) -> tuple[list[tuple[str, Any]], str]:
+        g = seam([reply_op([text], **kw), reply_op(list(text), **kw)])
+        assert untagged(g[0]["blocks"]) == untagged(g[1]["blocks"]), text
+        return shape(g[0]["blocks"]), g[0]["stop_reason"]
+    assert blocks("unfinished reasoning \n", finish="length") == ([("thinking", "unfinished reasoning")], "max_tokens")
+    assert blocks("", finish="length") == ([], "max_tokens")
+    assert blocks("\n</think>\n\nanswer") == ([("text", "answer")], "end_turn")  # an empty block is no block
+    assert blocks("plan\n" + XBASH) == ([("thinking", "plan"), ("tool_use", {"command": "ls -la"})], "tool_use")
+    assert blocks("a <tool_call> b</think>c") == ([("thinking", "a <tool_call> b"), ("text", "c")], "end_turn")
+    assert blocks("x </think> y", mode="off") == ([("text", "x </think> y")], "end_turn")
+    assert blocks("<think>p</think>a", mode="maybe") == ([("thinking", "p"), ("text", "a")], "end_turn")
+    # bytes of a character the stream never completed are not sent as they are
+    g = seam([reply_op(["plan \u601d"], drop_tail=1, finish="length")])[0]
+    assert g["invalid_deltas"] == 0 and shape(g["blocks"])[0][1].startswith("plan")
+
+
+def test_g521_a_call_inside_reasoning_is_decided_by_what_ends_it():
+    """Review r1 #1, #2: the tool-call tag plus the template's call line is undecided until the call's end tag (a call:
+    the reasoning ends before it, a close tag right after it is dropped), the close tag (prose: all of it is
+    reasoning) or the end of the turn (reasoning). Each on the whole text and one character at a time."""
+    def blocks(text: str, **kw: Any) -> tuple[list[dict[str, Any]], str, list[str]]:
+        g = seam([reply_op([text], **kw), reply_op(list(text), **kw)])
+        assert untagged(g[0]["blocks"]) == untagged(g[1]["blocks"]) and g[0]["rejected"] == g[1]["rejected"], text
+        return [{k: v for k, v in b.items() if k not in ("id", "signature")} for b in g[0]["blocks"]], g[0]["stop_reason"], \
+            g[0]["rejected"]
+    use = {"type": "tool_use", "name": "Bash", "input": {"command": "ls -la"}}
+    def thought(t: str) -> dict[str, Any]:
+        return {"type": "thinking", "thinking": t}
+    # a call written before the block was closed
+    assert blocks("p " + XBASH + "\n</think>\n") == ([thought("p"), use], "tool_use", [])
+    assert blocks("p " + XBASH + " \n </think>") == ([thought("p"), use], "tool_use", [])
+    assert blocks("p\n" + XBASH + "\n" + XBASH + "\n</think>\n\n") == ([thought("p"), use, use], "tool_use", [])
+    assert blocks(XBASH + "</think>") == ([use], "tool_use", [])
+    got = blocks("p " + XBASH + "\n</think>\nafter")  # text after a call is the parser's refusal, as in any answer
+    assert got[0][0] == thought("p") and got[2] == ["text_after_call"] and "</think>" not in json.dumps(got[0])
+    # a call quoted in the reasoning
+    quoted = "The format is <tool_call>\n<function=Bash> etc."
+    assert blocks(quoted + "\n</think>\n\nDone.") == ([thought(quoted), {"type": "text", "text": "Done."}], "end_turn", [])
+    assert blocks(quoted + "\n</think>\n\n" + XBASH) == ([thought(quoted), use], "tool_use", [])
+    prose = "I write <tool_call> {like this} in prose"
+    assert blocks(prose + "</think>ok", template=HERMES_THINK) == ([thought(prose), {"type": "text", "text": "ok"}], "end_turn", [])
+    # the close tag inside a call's argument reads as the block's close (the stated rule: the first of the two tags)
+    got = blocks("p\n" + xcall("Bash", [("command", 'echo "</think>"')]))
+    assert got[0][0] == thought('p\n<tool_call>\n<function=Bash>\n<parameter=command>\necho "')
+    # undecided at the end of the turn, however long: every byte leaves, as reasoning
+    long = "p <tool_call>\n<function=Bash>\n<parameter=command>\n" + "caf\u00e9 \u601d " * 2000
+    for finish, stop in (("length", "max_tokens"), ("eos", "end_turn")):
+        assert blocks(long, finish=finish) == ([thought(long.strip())], stop, [])
+    rnd = random.Random(521)
+    n = len(long.encode())
+    g = seam([reply_op([long], cuts=sorted(rnd.sample(range(1, n), 40)), finish="length"),
+              reply_op([long], drop_tail=3, finish="length")])
+    assert g[0]["blocks"][0]["thinking"] == long.strip() and g[0]["invalid_deltas"] == 0
+    assert g[1]["blocks"][0]["thinking"].startswith(long[:-8]) and g[1]["invalid_deltas"] == 0  # a client that left
+
+
+def test_g521_only_the_templates_separator_is_dropped_after_the_close_tag():
+    """Review r1 #3: the templates write two newlines after the close tag; an answer's own indentation is kept."""
+    def text(reply: str) -> str:
+        g = seam([reply_op([reply]), reply_op(list(reply))])
+        assert untagged(g[0]["blocks"]) == untagged(g[1]["blocks"]), reply
+        return "".join(b["text"] for b in g[0]["blocks"] if b["type"] == "text")
+    assert text("p</think>  \n  code\n") == "  \n  code\n"
+    assert text("p\n</think>\n\n    indented\n") == "    indented\n"
+    assert text("p</think>\n\n\n\tx") == "\n\tx"
+    assert text("p</think>x") == "x" and text("p</think>\n</think>\n\nx") == "x"
+    assert text("p</think> </think>x") == " </think>x"  # not a repeated close: text
+
+
+def test_g521_tags_in_a_template_comment_declare_nothing():
+    """Review r1 #4: format_of reads what the template writes, not what its comments mention."""
+    commented = "{# no <think> ... </think> here, nor enable_thinking #}{{ '<tool_call>' }}{{ '<parameter=' }}"
+    got = seam([reply_op(["a</think>b"], template=commented), reply_op(["a</think>b"], template="{# open" + XML_THINK),
+                reply_op(["a</think>b"], template="{#x#}" + XML_THINK + "{# y #}"),
+                {"op": "render", "template": commented + "{{ enable_thinking is defined }}",
+                 "body": {"model": "m", "max_tokens": 8, "thinking": {"type": "disabled"}, "messages": [{"role": "user", "content": "x"}]}}])
+    assert [b["type"] for b in got[0]["blocks"]] == ["text"] and got[0]["blocks"][0]["text"] == "a</think>b"
+    assert [b["type"] for b in got[1]["blocks"]] == ["text"]  # an unclosed comment hides the rest, as it does in Jinja
+    assert [b["type"] for b in got[2]["blocks"]] == ["thinking", "text"]
+    assert got[3]["text"].endswith("False") and "enable_thinking" not in got[3]["context"]
+
+
+FUZZ_PARTS = ["<think>", "</think>", "<tool_call>", "</tool_call>", "<function=", "<", "</", "<t", "</thi", "<tool_", " ", "\n", "\n\n",
+              "a", "plan", "\u00e9", "\u601d", "\U0001f600", "{", "<function=Bash>", ">", XBASH, XBASH + "\n</think>", "</tool_call>\n</think>\n\n",
+              '<tool_call>\n{"name": "Bash", "arguments": {"command": "ls"}}\n</tool_call>', "<parameter=command>", "</parameter>",
+              "</function>", "\n</think>\n\n"]
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_g521_fuzzed_replies_are_the_same_on_every_chunking(seed):
+    """The review's fuzz (r1), kept: random replies of tag fragments, each whole, on four random byte cuts and one
+    byte at a time, in both families and the open / maybe modes. 9,000 cases a seed: the same blocks, stop reason,
+    refusals and block events on every chunking; one thinking block at most, first, trimmed and never empty."""
+    rnd = random.Random(seed)
+    cases: list[dict[str, Any]] = []
+    for _ in range(1500):
+        text = "".join(rnd.choice(FUZZ_PARTS) for _ in range(rnd.randint(0, 9)))
+        kw: dict[str, Any] = {"template": rnd.choice([XML_THINK, HERMES_THINK]), "mode": rnd.choice(["open", "maybe", "open"]),
+                              "finish": rnd.choice(["eos", "length"])}
+        n = len(text.encode())
+        cases.append(reply_op([text], **kw))
+        for _ in range(4):
+            cases.append(reply_op([text], cuts=sorted(rnd.sample(range(1, n), min(n - 1, rnd.randint(1, 6)))) if n > 1 else [], **kw))
+        cases.append(reply_op([text], cuts=list(range(1, n)), **kw))
+    got = seam(cases)
+
+    def norm(g: dict[str, Any]) -> tuple[Any, ...]:
+        return (untagged(g["blocks"]), g["stop_reason"], g["rejected"], g["invalid_deltas"],
+                [e[:2] for e in g["events"] if not e[0].endswith("delta")])
+    assert len(got) == 9000
+    for i in range(0, len(got), 6):
+        whole, text = got[i], cases[i]["chunks"][0]
+        kinds = [e[0] for e in whole["events"]]
+        opened = [e[1] for e in whole["events"] if e[0] in ("start", "tool", "think_start")]
+        assert opened == list(range(len(opened))) and kinds.count("think_start") == kinds.count("think_stop") <= 1, text
+        for k, b in enumerate(whole["blocks"]):
+            if b["type"] == "thinking":
+                assert k == 0 and b["thinking"] and b["thinking"] == b["thinking"].strip(), text
+        for c, g in zip(cases[i + 1:i + 6], got[i + 1:i + 6], strict=True):
+            assert norm(g) == norm(whole), (text, c["cuts"], c["mode"], c["finish"])
+
+
+@pytest.mark.parametrize("model", [QWEN25], ids=["qwen2.5"])
+@pytest.mark.parametrize("family", ["hermes", "xml"])
+def test_g437_a_template_without_thinking_parses_exactly_as_before(model, family):
+    """The split is not in the path at all: every parser case gives the parser's own events and blocks, for any mode
+    the caller could compute."""
+    plain = {"hermes": template(model), "xml": "{{ '<tool_call>' }}{{ '<parameter=' }}"}[family]
+    table = PARSE if family == "hermes" else XPARSE
+    texts = [(v[0], v[1]) for v in table.values()] + [("a </think> b <think>\n" + (READ if family == "hermes" else XREAD), "eos")]
+    old = seam([{"op": "parse", "family": family, "tools": PTOOLS, "tool_choice": "auto", "chunks": list(t),
+                 "finish": f} for t, f in texts])
+    for mode in ("open", "maybe", "off"):
+        new = seam([dict(reply_op(list(t), template=plain, mode=mode, finish=f), tools=PTOOLS) for t, f in texts])
+        for (t, _), o, g in zip(texts, old, new, strict=True):
+            assert untagged(g["blocks"]) == untagged(o["blocks"]), t
+            assert (g["stop_reason"], g["rejected"]) == (o["stop_reason"], o["rejected"]), t
+            assert [e[2] for e in g["events"] if e[0] == "delta"] == o["text_deltas"], t
+
+
+def test_g521_a_template_without_thinking_parses_as_the_commit_before_the_split():
+    """Review r1 #5: the test above compares new code with new code. Here the reference is the PREVIOUS parser: the
+    outputs of commit 3eb86e60's build/anthropic_map on 164 replies (the parser tables and fuzzed tag fragments, both
+    families) in 654 chunkings, kept as a fixture. Today's parser, and the reply path under Qwen3-Coder's own
+    template (and a hermes one) in every mode a caller could compute, give the same blocks, stop reason, refusals
+    and text deltas, delta for delta."""
+    gold = json.loads((FIX / "parser_golden_3eb86e60.json").read_text())
+    plain = {"xml": (ROOT / "tests/fixtures/templates/qwen3-coder-30b-a3b-instruct.jinja").read_text(), "hermes": "{{ '<tool_call>' }}"}
+    assert [f["family"] for f in seam([{"op": "family", "template": plain[k]} for k in ("xml", "hermes")])] == ["xml", "hermes"]
+    cases, want = [], []
+    for text in gold["texts"]:
+        for cuts, deltas in text["runs"]:
+            edges = [0, *(range(1, len(text["text"])) if cuts == "all" else cuts), len(text["text"])]
+            chunks = [text["text"][a:b] for a, b in itertools.pairwise(edges)]
+            common = {"tools": gold["tools"], "tool_choice": "auto", "chunks": chunks, "finish": text["finish"]}
+            cases.append({"op": "parse", "family": text["family"], **common})
+            cases += [{"op": "reply", "template": plain[text["family"]], "mode": mode, **common} for mode in ("open", "maybe", "off")]
+            want += [(text, deltas)] * 4
+    assert len(gold["texts"]) == 165 and len(cases) == 4 * 654
+    for c, (text, deltas), g in zip(cases, want, seam(cases), strict=True):
+        where = (c["op"], c.get("mode"), text["text"], c["chunks"])
+        assert json.loads(untagged(g["blocks"])) == text["blocks"], where
+        assert (g["stop_reason"], g["rejected"]) == (text["stop_reason"], text["rejected"]), where
+        assert (g["text_deltas"] if c["op"] == "parse" else [e[2] for e in g["events"] if e[0] == "delta"]) == deltas, where
+        assert c["op"] == "parse" or not any(e[0].startswith("think") for e in g["events"]), where
+
+
+def test_g437_a_server_without_thinking_streams_the_tags_as_text(serve):
+    """Qwen2.5's template declares no thinking: think tags in the output are the answer's text, as before."""
+    reply = "a </think> b <think> c"
+    status, ev, raw = sse(serve(reply), body("bare"))
+    assert status == 200 and check_sequence(ev) == [{"type": "text", "text": reply}] and "thinking" not in raw
+
+
+def test_g437_thinking_blocks_reach_a_template_that_renders_reasoning():
+    """Input (G437 b): a thinking block is the turn's reasoning_content where the template declares thinking;
+    redacted_thinking is skipped; a template without thinking gets the context it always got."""
+    turn = [{"type": "thinking", "thinking": THINK, "signature": "s"}, {"type": "redacted_thinking", "data": "xx"},
+            {"type": "text", "text": "Listing."}, {"type": "tool_use", "id": "toolu_a", "name": "Bash", "input": {"command": "ls"}}]
+    b = {"model": "m", "max_tokens": 8, "tools": [BASH_TOOL],
+         "messages": [{"role": "user", "content": "list"}, {"role": "assistant", "content": turn},
+                      {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_a", "content": "a.txt"}]}]}
+    tmpl = ("{% for m in messages %}[{{ m.role }}|{% if m.reasoning_content is string %}{{ m.reasoning_content }}"
+            "{% else %}-{% endif %}|{{ m.content }}]{% endfor %}")
+    with_t, without = seam([{"op": "render", "template": tmpl + "{% if false %}<think></think><tool_call>{% endif %}", "body": b},
+                            {"op": "render", "template": tmpl + "{% if false %}<tool_call>{% endif %}", "body": b}])
+    assert f"[assistant|{THINK}|Listing.]" in with_t["text"] and "[assistant|-|Listing.]" in without["text"]
+    assert "reasoning_content" not in json.dumps(without["context"])
+    assert "xx" not in json.dumps(with_t["context"])
+
+
+def test_g437_the_thinking_field_sets_enable_thinking_only_where_the_template_reads_it():
+    b = {"model": "m", "max_tokens": 8, "messages": [{"role": "user", "content": "x"}]}
+    reads = "{{ '<think>' }}{{ '</think>' }}{{ 'on' if enable_thinking is not defined or enable_thinking else 'off' }}"
+    cases = [(reads, None, "on", None), (reads, {"type": "disabled"}, "off", False),
+             (reads, {"type": "enabled", "budget_tokens": 1024}, "on", True), (reads, {"type": "adaptive"}, "on", True),
+             ("{{ 'plain' }}", {"type": "disabled"}, "plain", None)]
+    got = seam([{"op": "render", "template": t, "body": dict(b, **({"thinking": th} if th else {}))} for t, th, _, _ in cases])
+    for (_, th, text, kw), g in zip(cases, got, strict=True):
+        assert g["text"].endswith(text) and g["context"].get("enable_thinking") == kw, (th, g)
+
+
+def test_g437_stream_thinking_text_and_tool_use(serve, kat):
+    url = serve(KAT_REPLY, 4096, *kat.flags, model=kat.path)
+    status, ev, raw = sse(url, kat_body())
+    assert status == 200, raw
+    blocks = check_sequence(ev)
+    assert shape(blocks) == WANT_KAT and stop_of(ev) == "tool_use" and "\ufffd" not in raw
+    assert usage_of(ev)["output_tokens"] == len(ids(kat.tok, KAT_REPLY))  # reasoning counts as output
+
+
+def test_g437_non_streaming_thinking(serve, kat):
+    r = post(serve(KAT_REPLY, 4096, *kat.flags, model=kat.path), kat_body(stream=False))
+    assert r.status_code == 200, r.text
+    m = r.json()
+    assert shape(m["content"]) == WANT_KAT and m["stop_reason"] == "tool_use"
+    assert set(m["content"][0]) == {"type", "thinking", "signature"} and m["content"][0]["signature"]
+
+
+def test_g437_thinking_disabled_renders_and_sends_no_thinking_block(serve, kat):
+    """`thinking: disabled` -> enable_thinking false: the prompt closes the block itself, and the reply is the answer."""
+    reply = "Listing.\n\n" + XBASH
+    url = serve(reply, 4096, *kat.flags, model=kat.path)
+    off = kat_body(thinking={"type": "disabled"})
+    status, ev, raw = sse(url, off)
+    assert status == 200 and shape(check_sequence(ev)) == WANT_KAT[1:] and "thinking" not in raw
+    count = {k: post(url, {x: y for x, y in b.items() if x != "stream"}, path="/v1/messages/count_tokens").json()["input_tokens"]
+             for k, b in (("off", off), ("default", kat_body()), ("on", kat_body(thinking={"type": "enabled", "budget_tokens": 1024})))}
+    assert count["on"] == count["default"] == kat.prompt_tokens(kat_body()) and count["off"] == kat.prompt_tokens(off)
+    assert count["off"] > count["default"]  # the closed block is longer than the open tag
+    assert prompt_of(usage_of(ev)) == count["off"]
+
+
+@pytest.mark.parametrize("stream", [True, False])
+def test_g437_thinking_cut_by_max_tokens_ends_cleanly(serve, kat, stream):
+    url = serve("still reasoning " * 200, 4096, *kat.flags, model=kat.path)
+    if stream:
+        status, ev, raw = sse(url, kat_body(max_tokens=24))
+        assert status == 200, raw
+        blocks, stop = check_sequence(ev), stop_of(ev)
+    else:
+        m = post(url, kat_body(max_tokens=24, stream=False)).json()
+        blocks, stop = m["content"], m["stop_reason"]
+    assert [b["type"] for b in blocks] == ["thinking"] and stop == "max_tokens" and blocks[0]["signature"]
+    assert blocks[0]["thinking"] and ("still reasoning " * 200).startswith(blocks[0]["thinking"])
+
+
+def test_g437_a_client_that_leaves_mid_thinking_gets_only_whole_frames(serve, kat):
+    """Cancel while reasoning made of multi-byte characters streams: what was sent is whole SSE frames of valid UTF-8
+    (no held-back bytes flushed), and the server serves the next request in full."""
+    import httpx
+    reply = "\U0001f600\u601d\u00e9 " * 150
+    url = serve(reply, 4096, *kat.flags, "--fake-delay-ms", "5", model=kat.path)
+    got = b""
+    with httpx.stream("POST", url + PATH, json=kat_body(), headers=headers(), timeout=60) as r:
+        for chunk in r.iter_raw():
+            got += chunk
+            if got.count(b"thinking_delta") >= 6:
+                break
+    text = got[:got.rindex(b"\n\n")].decode("utf-8")  # strict: raises on a cut character
+    seen = "".join(json.loads(f.split("\n")[1][6:])["delta"]["thinking"] for f in text.split("\n\n") if "thinking_delta" in f)
+    assert seen and reply.startswith(seen) and "\ufffd" not in text and "message_stop" not in text
+    status, ev, raw = sse(url, kat_body())
+    assert status == 200 and shape(check_sequence(ev)) == [("thinking", reply.strip())] and "\ufffd" not in raw
