@@ -16,6 +16,8 @@
 #include <cuda_fp16.h>
 #include <stdint.h>
 
+#include "carthage_wrow.cuh"  // router / gate rows as fp16 or fp32 (N5 P5)
+
 #define MOE_KS 8
 #define QCHUNK 64
 
@@ -184,14 +186,16 @@ void launch_moe_combine(const float* Y, const float* w, const int* meta, int n_e
 // tree combines them - deterministic and independent of the number of rows in the pass (exact speculation). The
 // previous one-thread-per-expert serial dot product (strided loads, one block per row) cost ~140 us per routed row
 // on DeepSeek-V2-Lite (64 experts x 2048): ~3.6 ms of every decoded token.
-__global__ void moe_logits_kernel(const __half* __restrict__ h, const __half* __restrict__ router, int E, int H,
+// W: the router rows' type (fp16, or fp32 for a f32_norms file: carthage_wrow.cuh).
+template <typename W>
+__global__ void moe_logits_kernel(const __half* __restrict__ h, const W* __restrict__ router, int E, int H,
                                   float* __restrict__ lg_out) {
     const int m = blockIdx.y, e = blockIdx.x * (blockDim.x / 32) + threadIdx.x / 32, lane = threadIdx.x % 32;
     if (e >= E) return;
     const __half* x = h + (size_t)m * H;
-    const __half* r = router + (size_t)e * H;
+    const W* r = router + (size_t)e * H;
     float s = 0.f;
-    for (int i = lane; i < H; i += 32) s += __half2float(x[i]) * __half2float(r[i]);
+    for (int i = lane; i < H; i += 32) s = wrow_acc(s, x[i], r[i]);
 #pragma unroll
     for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffffu, s, o);
     if (lane == 0) lg_out[(size_t)m * E + e] = s;
@@ -270,12 +274,14 @@ __global__ void moe_route_kernel(const float* logits, int E, int k, bool norm, f
 }
 
 // sigmoid(h . g) per row (Qwen2-MoE shared-expert gate): fixed-order partial sums + fixed tree reduction
-__global__ void gate_sigmoid_kernel(const __half* __restrict__ h, const __half* __restrict__ g, int H,
+// W: the gate row's type, as moe_logits_kernel (its own reduction: the two are not merged).
+template <typename W>
+__global__ void gate_sigmoid_kernel(const __half* __restrict__ h, const W* __restrict__ g, int H,
                                     float* __restrict__ out) {
     const int m = blockIdx.x;
     __shared__ float part[256];
     float s = 0.f;
-    for (int i = threadIdx.x; i < H; i += 256) s += __half2float(h[(size_t)m * H + i]) * __half2float(g[i]);
+    for (int i = threadIdx.x; i < H; i += 256) s = wrow_acc(s, h[(size_t)m * H + i], g[i]);
     part[threadIdx.x] = s;
     __syncthreads();
     for (int o = 128; o > 0; o >>= 1) {
@@ -285,16 +291,28 @@ __global__ void gate_sigmoid_kernel(const __half* __restrict__ h, const __half* 
     if (threadIdx.x == 0) out[m] = 1.f / (1.f + __expf(-part[0]));
 }
 
-bool launch_moe_route(const __half* h, const __half* router, int M, int E, int H, int k, bool norm, float scale,
-                      float* probs, int* idx, float* w, cudaStream_t st) {
+template <typename W>
+static bool moe_route_rows(const __half* h, const W* router, int M, int E, int H, int k, bool norm, float scale,
+                           float* probs, int* idx, float* w, cudaStream_t st) {
     if (E > ROUTE_MAX_E || k > E) return false;
     // logits into probs (overwritten in place with the probabilities by moe_route_kernel: each row reads its own
     // logits into shared memory before writing)
-    moe_logits_kernel<<<dim3((E + 7) / 8, M), 256, 0, st>>>(h, router, E, H, probs);
+    moe_logits_kernel<W><<<dim3((E + 7) / 8, M), 256, 0, st>>>(h, router, E, H, probs);
     moe_route_kernel<<<M, 128, 0, st>>>(probs, E, k, norm, scale, probs, idx, w);
     return true;
 }
+bool launch_moe_route(const __half* h, const __half* router, int M, int E, int H, int k, bool norm, float scale,
+                      float* probs, int* idx, float* w, cudaStream_t st) {
+    return moe_route_rows(h, router, M, E, H, k, norm, scale, probs, idx, w, st);
+}
+bool launch_moe_route(const __half* h, const float* router, int M, int E, int H, int k, bool norm, float scale,
+                      float* probs, int* idx, float* w, cudaStream_t st) {  // f32 router rows
+    return moe_route_rows(h, router, M, E, H, k, norm, scale, probs, idx, w, st);
+}
 
 void launch_gate_sigmoid(const __half* h, const __half* g, int M, int H, float* out, cudaStream_t st) {
-    gate_sigmoid_kernel<<<M, 256, 0, st>>>(h, g, H, out);
+    gate_sigmoid_kernel<__half><<<M, 256, 0, st>>>(h, g, H, out);
+}
+void launch_gate_sigmoid(const __half* h, const float* g, int M, int H, float* out, cudaStream_t st) {  // f32 gate row
+    gate_sigmoid_kernel<float><<<M, 256, 0, st>>>(h, g, H, out);
 }

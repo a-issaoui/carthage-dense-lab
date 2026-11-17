@@ -46,7 +46,8 @@ int main(int argc, char** argv) {
     }
     std::vector<std::string> impl;
     if (reader == "family") impl = cbin::q35_features();
-    else if (reader != "engine")
+    else if (reader == "engine") impl = cbin::engine_features();
+    else
         for (size_t p = 0; p <= reader.size();) {
             const size_t q = std::min(reader.find(',', p), reader.size());
             if (q > p) impl.push_back(reader.substr(p, q - p));

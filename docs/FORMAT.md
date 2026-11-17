@@ -39,9 +39,10 @@ All multi-byte values in the header prefix and the blob are little-endian. `L` m
   with `tools/cbin_checksum.py`'s `seal()`, which recomputes it from the bytes on disk, so a header copied from a base
   file never carries the base's checksum. Files written before this field existed have none and are reported
   unverified, not rejected.
-- **`requires`** (optional): a list of named features a reader must implement to read the file correctly. A format-1
-  reader implements none beyond the baseline this page describes, so it refuses any listed entry by name
-  (`unsupported required feature 'x'`); an empty list or no key loads. A writer that adds a feature an old reader would
+- **`requires`** (optional): a list of named features a reader must implement to read the file correctly. A reader
+  refuses by name every listed entry it does not implement (`unsupported required feature 'x'`); an empty list or no
+  key loads. The engine implements `f32_norms` (fp32 RMSNorm gains, router and gate rows and RoPE tables: all of the
+  file's, or none) and nothing else beyond the baseline this page describes. A writer that adds a feature an old reader would
   silently misread lists it here; a feature an old reader can ignore goes in an optional key, which readers ignore.
 - **`tensors`**: `offset` is relative to the start of the blob region.
 - **`linears`**: one entry per quantised matrix (`n` outputs, `k` inputs). Its tensors are

@@ -32,10 +32,12 @@ struct Header {
     size_t blob_bytes = 0;  // file bytes from there
 };
 
-// Features beyond the format-1 baseline that native/engine_load.cu implements: none, so every listed one is refused.
+// Features beyond the format-1 baseline that native/engine_load.cu implements; every other listed one is refused.
+// f32_norms (N5 P5): fp32 RMSNorm gains, router and gate rows and RoPE tables, on the dense and MoE layers the engine
+// already runs (tests/test_q35_f32_weights.py); qwen3_5_moe stays refused by its other four features.
 inline const std::vector<std::string>& engine_features() {
-    static const std::vector<std::string> none;
-    return none;
+    static const std::vector<std::string> f = {"f32_norms"};
+    return f;
 }
 
 // What a complete reader of the qwen3_5_moe family implements (tools/convert_q35.py writes these; `partial_layers`
@@ -72,6 +74,17 @@ inline void check_requires(const cj::Value& h, const std::vector<std::string>* i
     if (!missing.empty()) throw std::runtime_error(".cbin header: unsupported required feature " + missing);
 }
 
+// The float rows `f32_norms` covers: RMSNorm gains, router and gate rows, RoPE tables.
+inline bool is_weight_row(const std::string& n) {
+    if (n == "final_norm" || n == "rope_cos" || n == "rope_sin" || n == "rope_cos_local" || n == "rope_sin_local") return true;
+    for (const char* s : {".in_norm", ".post_norm", ".q_norm", ".k_norm", ".attn_out_norm", ".mlp_out_norm", ".dn_norm",
+                          ".router", ".sh_router"}) {
+        const size_t l = strlen(s);
+        if (n.size() > l && n.compare(n.size() - l, l, s) == 0) return true;
+    }
+    return false;
+}
+
 // A header that uses a feature lists it, and the reverse: a reader that trusted `requires` alone would misread a file
 // whose list was cut (CPU-layout expert slots pass every size check of the GPU packing, G522).
 inline void check_features(const cj::Value& h) {
@@ -95,6 +108,17 @@ inline void check_features(const cj::Value& h) {
             throw std::runtime_error(std::string(".cbin header: ") +
                                      (used ? "the header uses '" : "requires lists '") + name +
                                      (used ? "' but requires does not list it" : "' but the header does not use it"));
+    // f32_norms, every family: the weight rows are fp32, all of them, exactly when the header lists the feature (a
+    // reader of fp16 rows would read half of a fp32 one); a file that mixes the two is refused by the tensor's name
+    if (!h.has("tensors") || h["tensors"].kind != cj::Value::Obj) return;  // the reader's own refusal follows
+    const bool f32 = requires_lists(h, "f32_norms");
+    for (auto& [n, t] : h["tensors"].obj) {
+        if (!is_weight_row(n) || t.kind != cj::Value::Obj || !t.has("dtype") || t["dtype"].kind != cj::Value::Str) continue;
+        if ((t["dtype"].str == "f32") != f32)
+            throw std::runtime_error(".cbin header: " + n + ": dtype " + t["dtype"].str +
+                                     (f32 ? ", but requires lists 'f32_norms' (every weight row is f32)"
+                                          : ", but requires does not list 'f32_norms'"));
+    }
 }
 
 // file: magic | u64 header_len | JSON | pad 256 | blobs. `base` holds the first `have` bytes of a file of `fsize`

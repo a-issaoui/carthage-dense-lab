@@ -38,7 +38,7 @@ void Engine::moe_block(const LayerW& L, const __half* h, int S) {
         const int M = std::min(MOE_ROWS, S - s0);
         const __half* hs = h + (size_t)s0 * H;
         __half* ys = y_ + (size_t)s0 * H;
-        if (!launch_moe_route(hs, L.router, M, E, H, k, cfg_.norm_topk, cfg_.routed_scale, probs_, ridx_, rw_, st_))
+        if (!launch_moe_route_w(f32w_, hs, L.router, M, E, H, k, cfg_.norm_topk, cfg_.routed_scale, probs_, ridx_, rw_, st_))
             throw std::runtime_error("moe_route: unsupported sizes");
         CK(cudaMemcpyAsync(host_ridx_, ridx_, (size_t)M * k * 4, cudaMemcpyDeviceToHost, st_));
         CK(cudaMemcpyAsync(host_rw_, rw_, (size_t)M * k * 4, cudaMemcpyDeviceToHost, st_));
@@ -374,7 +374,7 @@ void Engine::shared_expert(const LayerW& L, const __half* h, __half* y, int M) {
     launch_silu_mul(g_, u_, m_, (size_t)M * L.sh_gate.n, st_);
     linear(L.sh_down, m_, sh, M, cfg_.hadamard);
     if (!L.sh_router) { launch_add(y, sh, (size_t)M * H, st_); return; }
-    launch_gate_sigmoid(h, L.sh_router, M, H, sg_, st_);
+    launch_gate_sigmoid_w(f32w_, h, L.sh_router, M, H, sg_, st_);
     launch_add_gated(y, sh, sg_, M, H, st_);
 }
 
@@ -387,7 +387,7 @@ void Engine::shared_expert_compute(const LayerW& L, const __half* h, int M) {
     linear_q(L.sh_up, u_, M);
     launch_silu_mul(g_, u_, m_, (size_t)M * L.sh_gate.n, st_);
     linear(L.sh_down, m_, sh, M, cfg_.hadamard);
-    if (L.sh_router) launch_gate_sigmoid(h, L.sh_router, M, H, sg_, st_);
+    if (L.sh_router) launch_gate_sigmoid_w(f32w_, h, L.sh_router, M, H, sg_, st_);
 }
 
 void Engine::shared_expert_add(const LayerW& L, __half* y, int M) {
@@ -486,7 +486,7 @@ void Engine::moe_block_batch(const LayerW& L, const __half* const* hs, int n, in
     std::vector<int> fill;
     for (int p = 0; p < n; ++p) {
         sel(p);
-        if (!launch_moe_route(hs[p], L.router, S, E, H, k, cfg_.norm_topk, cfg_.routed_scale, probs_, ridx_, rw_, st_))
+        if (!launch_moe_route_w(f32w_, hs[p], L.router, S, E, H, k, cfg_.norm_topk, cfg_.routed_scale, probs_, ridx_, rw_, st_))
             throw std::runtime_error("moe_route: unsupported sizes");
         CK(cudaMemcpyAsync(host_ridx_, ridx_, (size_t)S * k * 4, cudaMemcpyDeviceToHost, st_));
         CK(cudaMemcpyAsync(host_rw_, rw_, (size_t)S * k * 4, cudaMemcpyDeviceToHost, st_));

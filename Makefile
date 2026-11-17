@@ -27,7 +27,8 @@ ENGINE_HDR_LIST := $(shell mkdir -p build && echo '$(ENGINE_HDRS)' > build/.engi
 ENGINE_DEPS := $(ENGINE_HDRS) $(ENGINE_HDR_LIST) Makefile
 # headers the kernel .cu files include (qlinear / attention / prefill_flash / kv8 / decode_tiled / norm): every target
 # compiling one of them lists these, or an edited header leaves a stale test binary
-KERNEL_CUH := kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh kernels/carthage_carveout.cuh kernels/carthage_gemv_body.cuh
+KERNEL_CUH := kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh kernels/carthage_carveout.cuh kernels/carthage_gemv_body.cuh \
+	kernels/carthage_wrow.cuh
 
 .PHONY: all native debug format-benchmarks head-pruning tests test check-arch clean python-ext sanitize bandwidth-bench \
 	lint lint-py lint-cpp lint-syntax asan
@@ -197,6 +198,13 @@ build/test_nq1_ref: native/test_nq1_ref.cu kernels/carthage_qlinear.cu kernels/c
 	$(NVCC) -O3 -std=c++17 $(NVCC_WARN) -arch=$(CUDA_ARCH) -Inative -o $@ native/test_nq1_ref.cu \
 		kernels/carthage_qlinear.cu kernels/carthage_norm.cu kernels/carthage_moe.cu native/ops.cu
 
+# N5 P5: the f32 weight-row kernels of the native build on a case file (tests/test_q35_f32_weights.py); the engine's
+# own nvcc command line, so "the extension equals the native build" is tested on what the engine links
+build/test_q35_f32: native/test_q35_f32.cu native/ops.cu kernels/carthage_norm.cu kernels/carthage_moe.cu \
+	$(KERNEL_CUH) native/engine_internal.h | check-arch
+	mkdir -p build
+	$(NATIVE_NVCC) -Inative -o $@ native/test_q35_f32.cu native/ops.cu kernels/carthage_norm.cu kernels/carthage_moe.cu
+
 build/test_kv1_ref: native/test_kv1_ref.cu native/ops.cu kernels/carthage_attention.cu \
 	$(KERNEL_CUH) native/engine_internal.h | check-arch
 	mkdir -p build
@@ -346,7 +354,7 @@ head-pruning: build/lh1b_bench build/lh1b_proto
 
 format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 
-tests: build/test_sampling build/test_json build/test_cbin_header build/cbin_header build/test_dt1_rule build/test_kv_layout build/test_dt1_g208 build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
+tests: build/test_sampling build/test_json build/test_cbin_header build/cbin_header build/test_dt1_rule build/test_kv_layout build/test_dt1_g208 build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref build/test_q35_f32 \
 	build/test_prefill_flash build/test_prefill_attn build/test_ger_ref build/test_draftvocab build/test_kv8_ref build/test_as1_ref build/test_o18b_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real \
 	build/test_qgemm_eq build/test_rebuild_w4
 

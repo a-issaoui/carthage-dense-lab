@@ -240,7 +240,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
         add_pending = false;
     };
     auto branch_out = [&](const __half* norm) {  // y_ -> optional output norm, residual scale, x_ += y_
-        if (norm) launch_rms_norm(y_, norm, y_, S, H, cfg_.eps, st_);
+        if (norm) launch_rms_norm(y_, norm, y_, S, H, cfg_.eps, st_);  // fp16 only: refused at load in a f32_norms file
         if (cfg_.residual_scale != 1.f) launch_scale(y_, cfg_.residual_scale, (size_t)S * H, st_);
         if (f2b_ && fuse_nq_ && !dump && !stage_debug_ && !norm && cfg_.residual_scale == 1.f) add_pending = true;
         else launch_add(x_, y_, (size_t)S * H, st_);
@@ -280,7 +280,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
             hin = h_;
             qdone = true;
         } else if (!qdone && (flush_add(), L.in_norm)) {
-            launch_rms_norm(x_, L.in_norm, h_, S, H, cfg_.eps, st_);
+            launch_rms_norm_w(f32w_, x_, L.in_norm, h_, S, H, cfg_.eps, st_);
             hin = h_;
         }
         bool dt1f_ran = false;  // N5 A1: the FP16 DT1 one-row launch ran (else the opt-in was refused)
@@ -354,16 +354,20 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                                     kv_cap_, st_);
             } else {
                 if (cfg_.qk_norm) {            // over the whole projection
-                    launch_rms_norm(qp_, L.q_norm, qp_, S, NH * D, cfg_.eps, st_);
-                    launch_rms_norm(kp_, L.k_norm, kp_, S, KVH * D, cfg_.eps, st_);
+                    launch_rms_norm_w(f32w_, qp_, L.q_norm, qp_, S, NH * D, cfg_.eps, st_);
+                    launch_rms_norm_w(f32w_, kp_, L.k_norm, kp_, S, KVH * D, cfg_.eps, st_);
                 } else if (cfg_.qk_head_norm) {  // over each head
-                    launch_rms_norm(qp_, L.q_norm, qp_, S * NH, D, cfg_.eps, st_);
-                    launch_rms_norm(kp_, L.k_norm, kp_, S * KVH, D, cfg_.eps, st_);
+                    launch_rms_norm_w(f32w_, qp_, L.q_norm, qp_, S * NH, D, cfg_.eps, st_);
+                    launch_rms_norm_w(f32w_, kp_, L.k_norm, kp_, S * KVH, D, cfg_.eps, st_);
                 }
                 if (kv8_)
                     launch_rope_kv8(qp_, kp_, vp_, nullptr, nullptr, cfg_.eps, local ? rope_cos_l_ : rope_cos_,
                                     local ? rope_sin_l_ : rope_sin_, slot_, pos_, q_, kc_[li], vc_[li], ks_[li],
                                     vs_[li], S, NH, KVH, D, kv_cap_, !kv8v_, st_);
+                else if (f32w_)  // f32 tables (the loader refuses the local table and the fused writers with them)
+                    launch_rope_kv_f32(qp_, kp_, vp_, reinterpret_cast<const float*>(rope_cos_),
+                                       reinterpret_cast<const float*>(rope_sin_), slot_, pos_, q_, kc_[li], vc_[li], S, NH,
+                                       KVH, D, kv_cap_, kv1_, st_);
                 else
                 (kv1_ ? launch_rope_kv_kv1 : launch_rope_kv)(qp_, kp_, vp_, local ? rope_cos_l_ : rope_cos_, local ? rope_sin_l_ : rope_sin_, slot_,
                                pos_, q_, kc_[li], vc_[li], S, NH, KVH, D, kv_cap_, st_);
@@ -464,7 +468,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
             hm = h_;
             mq = true;
         } else if (!o_res_done && (flush_add(), L.post_norm)) {
-            launch_rms_norm(x_, L.post_norm, h_, S, H, cfg_.eps, st_);
+            launch_rms_norm_w(f32w_, x_, L.post_norm, h_, S, H, cfg_.eps, st_);
             hm = h_;
         }
         if (L.router && P > 1) {  // the group's MoE layer: every piece's attention half first, then one expert step
@@ -591,7 +595,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
         debug_quant("final_norm_quant", 0, cfg_.layers, qa_, qxs_, qasum_, R, H);
         head();
     } else {
-        launch_rms_norm(xl, final_norm_, h_, R, H, cfg_.eps, st_);
+        launch_rms_norm_w(f32w_, xl, final_norm_, h_, R, H, cfg_.eps, st_);
         debug_half("final_norm", cfg_.layers, h_, (size_t)R * H);
         quantize(h_, R, H, false);
         debug_quant("final_norm_quant", 0, cfg_.layers, qa_, qxs_, qasum_, R, H);
@@ -758,7 +762,7 @@ std::string Engine::launch_plan(int S, bool long_ctx) {
         if (l.offsets) ts[l.offsets] = {groups * 2, li, nm};
         if (l.bias) ts[l.bias] = {(uint64_t)l.n * 2, li, nm};
     };
-    const uint64_t H2 = (uint64_t)cfg_.hidden * 2;
+    const uint64_t H2 = (uint64_t)cfg_.hidden * (f32w_ ? 4 : 2);  // a gain row: fp16, or fp32 in a f32_norms file
     for (int li = 0; li < (int)layers_.size(); ++li) {
         const LayerW& L = layers_[li];
         const std::pair<const Linear*, const char*> ls[] = {{&L.q, "q"}, {&L.k, "k"}, {&L.v, "v"}, {&L.o, "o"},

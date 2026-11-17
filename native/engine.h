@@ -327,6 +327,9 @@ class Engine {
     size_t blob_bytes_ = 0;
     Linear lm_head_, embed_;
     const __half *final_norm_ = nullptr, *rope_cos_ = nullptr, *rope_sin_ = nullptr;
+    // N5 P5 (the .cbin feature f32_norms): every RMSNorm gain, router row, gate row and RoPE table of the file is fp32
+    // behind the pointers above and in LayerW; read only through engine_internal.h's launch_*_w / *_f32 launchers
+    bool f32w_ = false;
     const __half* final_norm_b_ = nullptr;  // GPT-NeoX final LayerNorm shift
     int rope_len_ = 0;
     __half *rope_ext_cos_ = nullptr, *rope_ext_sin_ = nullptr;  // N1: a CARTHAGE_ROPE_TABLE sidecar's max_len rows

@@ -173,11 +173,27 @@ def test_unknown_requires_entry_refused_by_name(mutated):
 
 
 def test_engine_reader_refuses_the_family_by_name(tiny):
-    """native/engine_load.cu implements none of the family's features (cbin::engine_features), so its read_header
-    throws this message before a device is selected."""
+    """native/engine_load.cu implements one of the family's features (cbin::engine_features: f32_norms, N5 P5), so its
+    read_header throws this message, naming the other four, before a device is selected."""
     _, d, _ = run(tiny, "engine")
-    assert d["reader"]["implements"] == [] and d["reader"]["accepted"] is False
-    assert d["reader"]["refusal"] == (".cbin header: unsupported required feature " + ", ".join(f"'{f}'" for f in FEATURES))
+    assert d["reader"]["implements"] == ["f32_norms"] and d["reader"]["accepted"] is False
+    assert d["reader"]["refusal"] == (".cbin header: unsupported required feature " +
+                                      ", ".join(f"'{f}'" for f in FEATURES if f != "f32_norms"))
+
+
+def test_f32_norms_and_the_row_dtypes_agree_in_every_family(mutated):
+    """check_features, the engine's reader and this tool alike (one function): the weight rows are fp32 exactly when
+    requires lists f32_norms, whatever the family; a mismatch names the tensor."""
+    def fp16_row(h: Header) -> None:
+        h["tensors"]["layers.1.post_norm"]["dtype"] = "f16"
+    refused(mutated(fp16_row), "layers.1.post_norm: dtype f16, but requires lists 'f32_norms' (every weight row is f32)")
+
+    def other_family(h: Header) -> None:  # not checked as qwen3_5_moe: the cross-check does not depend on the family
+        h["config"]["model_type"] = "qwen3_moe"
+        h["tensors"]["rope_sin"]["dtype"] = "f16"
+    for reader in (None, "engine", ",".join(FEATURES)):
+        rc, _, err = run(mutated(other_family), reader)
+        assert rc == 1 and "rope_sin: dtype f16, but requires lists 'f32_norms'" in err, err
 
 
 def test_gpu_packing_reader_refuses_cpu_slots(tiny, mutated):
@@ -201,15 +217,17 @@ def test_gpu_packing_reader_refuses_cpu_slots(tiny, mutated):
                                   "layers.0.in_norm", "layers.3.q_norm", "layers.0.dn_norm", "layers.0.dn_conv"])
 def test_f16_where_the_family_stores_f32_is_refused(mutated, name):
     """The shipped families' loader expects fp16 routers, RoPE rows and gains; this family's are fp32, and the same
-    bytes declared fp16 (twice the last dimension, so the table check passes) are refused by name."""
+    bytes declared fp16 (twice the last dimension, so the table check passes) are refused by name: a weight row by
+    check_features (every family), the family's other float tensors by its own check."""
     def f16(h: Header) -> None:
         t = h["tensors"][name]
         t.update(dtype="f16", shape=t["shape"][:-1] + [2 * t["shape"][-1]])
-    refused(mutated(f16), name + ": dtype must be f32 (f32_norms), found f16")
+    refused(mutated(f16), name + (": dtype must be f32 (f32_norms), found f16" if name.endswith(".dn_conv") else
+                                  ": dtype f16, but requires lists 'f32_norms' (every weight row is f32)"))
 
 
 def test_f32_without_its_requires_entry_is_refused(mutated):
-    refused(mutated(lambda h: h["requires"].remove("f32_norms")), "qwen3_5_moe: requires does not list 'f32_norms'")
+    refused(mutated(lambda h: h["requires"].remove("f32_norms")), ": dtype f32, but requires does not list 'f32_norms'")
 
 
 def test_rope_table_shape(parts, mutated):
@@ -340,7 +358,8 @@ def test_real_kat_header():
     assert d["moe"]["raw_off"] == want == [0, 524288, 1048576, 1572864, 1589248, 1605632, 1622016, 1638400, 1654784]
     assert d["moe"]["offs"] == [0, 1572864, 1589248, 524288, 1605632, 1622016, 1048576, 1638400, 1654784]
     assert d["moe"]["raw_bytes"] == slot == 1671168 and d["moe"]["layout"] == "cpu" and d["moe"]["symmetric"] is False
-    assert d["reader"]["accepted"] is False and all(f"'{f}'" in d["reader"]["refusal"] for f in FEATURES)
+    assert d["reader"]["accepted"] is False and all(
+        (f"'{f}'" in d["reader"]["refusal"]) == (f != "f32_norms") for f in FEATURES)
     assert run(KAT)[1]["reader"]["accepted"] is True
 
 
@@ -352,5 +371,5 @@ def test_real_shipped_family_header_is_accepted_by_the_engine_reader():
     assert rc == 0, err
     assert d["family"] == "qwen3_moe" and d["family_checked"] is False and d["requires"] == []
     assert d["moe"]["layout"] == "gpu" and "raw_off" not in d["moe"]
-    assert d["reader"] == {"name": "engine", "implements": [], "accepted": True, "refusal": None}
+    assert d["reader"] == {"name": "engine", "implements": ["f32_norms"], "accepted": True, "refusal": None}
     assert set(d["dtypes"]["router"]) == {"f16"} and set(d["dtypes"]["rope_cos"]) == {"f16"}

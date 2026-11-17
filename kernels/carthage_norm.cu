@@ -4,13 +4,16 @@
 #include <stdint.h>
 
 #include "carthage_quant_chunk.cuh"  // U06d-5 (add_rms_norm_quant_ilv_kernel only)
+#include "carthage_wrow.cuh"         // the gain as fp16 or fp32 (N5 P5)
 
 // ---------------------------------------------------------------------------------------------------------------
 // RMSNorm, one block per row with a fixed reduction order: a row's result never depends on how many rows are in the
 // tensor (PyTorch's mean() picks its reduction strategy by shape), and it is one launch instead of five.
 //   y = half(x * rsqrt(mean(x^2) + eps)) * w        (same roundings as the PyTorch expression it replaces)
+// W: the gain's type. fp32 (N5 P5, f32_norms): y = half(float(half(x * r)) * w), one rounding (carthage_wrow.cuh).
 // ---------------------------------------------------------------------------------------------------------------
-__global__ void __launch_bounds__(256) rms_norm_kernel(const __half* __restrict__ x, const __half* __restrict__ w,
+template <typename W>
+__global__ void __launch_bounds__(256) rms_norm_kernel(const __half* __restrict__ x, const W* __restrict__ w,
                                                        __half* __restrict__ y, int K, float eps) {
     const __half* xr = x + (size_t)blockIdx.x * K;
     __half* yr = y + (size_t)blockIdx.x * K;
@@ -29,11 +32,14 @@ __global__ void __launch_bounds__(256) rms_norm_kernel(const __half* __restrict_
     for (int i = 0; i < 8; ++i) tot += part[i];
     const float r = rsqrtf(tot / (float)K + eps);
     for (int k = threadIdx.x; k < K; k += 256)
-        yr[k] = __hmul(__float2half(__half2float(xr[k]) * r), w[k]);
+        yr[k] = wrow_gain(__float2half(__half2float(xr[k]) * r), w[k]);
 }
 
 void launch_rms_norm(const __half* x, const __half* w, __half* y, int M, int K, float eps, cudaStream_t st) {
-    rms_norm_kernel<<<M, 256, 0, st>>>(x, w, y, K, eps);
+    rms_norm_kernel<__half><<<M, 256, 0, st>>>(x, w, y, K, eps);
+}
+void launch_rms_norm(const __half* x, const float* w, __half* y, int M, int K, float eps, cudaStream_t st) {  // f32 gain
+    rms_norm_kernel<float><<<M, 256, 0, st>>>(x, w, y, K, eps);
 }
 
 // U06d-5 (results/step5/PREREG_U06D.md, opt-in CARTHAGE_NQ_ILV=1 in native/engine_forward.cu): NQ1's

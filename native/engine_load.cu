@@ -158,6 +158,32 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     // ---- weights -> one device arena
     const cj::Value& T = h["tensors"];
     cbin::check_tensors(h, cb.blob_bytes);  // every tensor inside the blob, dtype x shape = nbytes, none overlapping
+    // N5 P5 (f32_norms): the file's weight rows - RMSNorm gains, router and gate rows, RoPE tables - are fp32, all of
+    // them, exactly when the header requires the feature (cbin::check_features refuses a file that mixes the two).
+    // The fp32 rows run the kernels' fp32 instantiations (dispatch.json norm.f32_gain, route.f32_rows, gate.f32_row,
+    // rope.f32_tables); the fused norm + quantiser kernels, the fused RoPE writers and the INT8 caches' writer read
+    // fp16 rows only, so they are off or refused for such a file (a property of the file: the same file gives the same
+    // kernels on every run). Every refusal here reads the header and the knobs only: no device yet.
+    f32w_ = cbin::requires_lists(h, "f32_norms");
+    if (f32w_) {
+        if (mla || cfg_.neox)
+            throw std::runtime_error(cfg_.model_type + ": f32 weight rows (f32_norms) are not implemented for MLA / GPT-NeoX");
+        for (auto& [n, t] : T.obj)
+            for (const char* s : {".attn_out_norm", ".mlp_out_norm"}) {
+                const size_t l = strlen(s);
+                if (n.size() > l && n.compare(n.size() - l, l, s) == 0)
+                    throw std::runtime_error(n + ": f32 output norms (f32_norms) are not implemented");
+            }
+        const long long rows = T.has("rope_cos") ? T["rope_cos"]["shape"][0].i() : 0;
+        if (max_len_ > rows || T.has("rope_cos_local") || T.has("rope_sin_local"))  // no sidecar, no second table
+            throw std::runtime_error("f32 RoPE tables (f32_norms): max_len " + std::to_string(max_len_) + " exceeds the " +
+                                     std::to_string(rows) + " stored rows, or a second (local) table: not implemented");
+        if (kv8_ || kv8_sim_ || kv8v_mode_ == 1)  // launch_rope_kv8 reads fp16 gains and tables (auto keeps FP16, below)
+            throw std::runtime_error("f32 weight rows (f32_norms): the INT8 KV caches are not implemented");
+        fuse_nq_ = f2c_ = trw1_ = false;
+    }
+    const size_t fw = f32w_ ? 4 : 2;            // bytes per value of a weight row
+    const char* fdt = f32w_ ? "f32" : "f16";
     // device arena: every tensor except MoE experts (those go to the expert buffer or to the CPU, below)
     auto is_experts = [](const std::string& n) { return n.size() > 8 && n.compare(n.size() - 8, 8, ".experts") == 0; };
     // E2 (exact): MoE models keep the untied embedding table in host RAM by default - the freed VRAM holds more
@@ -168,11 +194,17 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     }
     (void)carthage_cs2_on();  // N5 B6: CARTHAGE_CACHECFG is refused at load, even when no CS2 kernel is on this chain
     auto on_host = [&](const std::string& n) { return embed_host_ && (n == "embed.qweight" || n == "embed.scales"); };
+    // f32 RoPE tables hold the model's native length: only the first max_len rows go to the device (P5)
+    auto dev_bytes = [&](const std::string& n, const cj::Value& t) {
+        const size_t bytes = (size_t)t["nbytes"].i(), rows = (size_t)t["shape"][0].i();
+        const bool cut = f32w_ && (n == "rope_cos" || n == "rope_sin") && rows > (size_t)max_len_;
+        return cut ? bytes / rows * (size_t)max_len_ : bytes;
+    };
     std::map<std::string, size_t> dev_off;
     size_t arena_bytes = 0;
     for (auto& [n, t] : T.obj)
         if (!is_experts(n) && !on_host(n)) {
-            const size_t bytes = (size_t)t["nbytes"].i();
+            const size_t bytes = dev_bytes(n, t);
             if (bytes > std::numeric_limits<size_t>::max() - 255)
                 throw std::runtime_error("tensor " + n + " is too large to align");
             const size_t aligned = (bytes + 255) / 256 * 256;
@@ -186,7 +218,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     cleanup.armed = true;
     CK(cudaMalloc(&arena_, std::max<size_t>(arena_bytes, 256)));
     for (auto& [n, off] : dev_off)
-        CK(cudaMemcpy((char*)arena_ + off, base + blob_off + T[n]["offset"].i(), T[n]["nbytes"].i(), cudaMemcpyHostToDevice));
+        CK(cudaMemcpy((char*)arena_ + off, base + blob_off + T[n]["offset"].i(), dev_bytes(n, T[n]), cudaMemcpyHostToDevice));
     auto ptr = [&](const std::string& n) -> const void* {
         auto it = dev_off.find(n);
         return it == dev_off.end() ? nullptr : (const char*)arena_ + it->second;
@@ -292,14 +324,14 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     };
     expect_linear(lm_head_, "lm_head", cfg_.vocab, cfg_.hidden);
     expect_linear(embed_, "embed", cfg_.vocab, cfg_.hidden);
-    expect_tensor("final_norm", (size_t)cfg_.hidden * 2, "f16");
+    expect_tensor("final_norm", (size_t)cfg_.hidden * fw, fdt);
     // Standard GQA rotates the full attention head.  MLA rotates only qk_rope; MiniCPM3 in particular has
     // head_dim=96 but qk_rope=32, so validating every architecture against head_dim rejects a valid artifact.
     const int rope_dim = mla ? cfg_.qk_rope : (cfg_.neox && cfg_.rotary_dim) ? cfg_.rotary_dim : cfg_.head_dim;
     if (rope_dim < 2 || rope_dim % 2)
         throw std::runtime_error("invalid rotary dimension " + std::to_string(rope_dim));
-    expect_tensor("rope_cos", (size_t)rope_len_ * rope_dim * 2, "f16");
-    expect_tensor("rope_sin", (size_t)rope_len_ * rope_dim * 2, "f16");
+    expect_tensor("rope_cos", (size_t)rope_len_ * rope_dim * fw, fdt);
+    expect_tensor("rope_sin", (size_t)rope_len_ * rope_dim * fw, fdt);
     if (rope_cos_l_ || rope_sin_l_) {
         expect_tensor("rope_cos_local", (size_t)rope_len_ * cfg_.head_dim * 2, "f16");
         expect_tensor("rope_sin_local", (size_t)rope_len_ * cfg_.head_dim * 2, "f16");
@@ -373,7 +405,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             expect_linear(L.sh_gate, p + ".sh_gate", si, cfg_.hidden);
             expect_linear(L.sh_up, p + ".sh_up", si, cfg_.hidden);
             expect_linear(L.sh_down, p + ".sh_down", cfg_.hidden, si);
-            if (L.sh_router) expect_tensor(p + ".sh_router", (size_t)cfg_.hidden * 2, "f16");
+            if (L.sh_router) expect_tensor(p + ".sh_router", (size_t)cfg_.hidden * fw, fdt);
         }
         if (mla && L.router) expect_tensor(p + ".router", (size_t)cfg_.num_experts * cfg_.hidden * 2, "f16");
         if (mla && !L.router) {
@@ -418,7 +450,9 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
                 expect_linear(L.up, p + ".up", cfg_.intermediate, cfg_.hidden);
                 expect_linear(L.down, p + ".down", cfg_.hidden, cfg_.intermediate);
             }
-            for (const char* suffix : {".in_norm", ".post_norm", ".attn_out_norm", ".mlp_out_norm"})
+            for (const char* suffix : {".in_norm", ".post_norm"})
+                if (T.has(p + suffix)) expect_tensor(p + suffix, (size_t)cfg_.hidden * fw, fdt);
+            for (const char* suffix : {".attn_out_norm", ".mlp_out_norm"})  // fp16 only (branch_out)
                 if (T.has(p + suffix)) expect_tensor(p + suffix, (size_t)cfg_.hidden * 2, "f16");
             if (cfg_.neox)  // forward() reads every one of these: absent would be a null read
                 for (const char* suffix : {".in_norm", ".in_norm_b", ".post_norm", ".post_norm_b"})
@@ -428,10 +462,10 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             if (L.q_norm || L.k_norm) {
                 const size_t qke = cfg_.qk_head_norm ? (size_t)cfg_.head_dim : (size_t)qn;
                 const size_t kke = cfg_.qk_head_norm ? (size_t)cfg_.head_dim : (size_t)kvn_out;
-                expect_tensor(p + ".q_norm", qke * 2, "f16");
-                expect_tensor(p + ".k_norm", kke * 2, "f16");
+                expect_tensor(p + ".q_norm", qke * fw, fdt);
+                expect_tensor(p + ".k_norm", kke * fw, fdt);
             }
-            if (L.router) expect_tensor(p + ".router", (size_t)cfg_.num_experts * cfg_.hidden * 2, "f16");
+            if (L.router) expect_tensor(p + ".router", (size_t)cfg_.num_experts * cfg_.hidden * fw, fdt);
         }
     }
     // ---- MoE experts: the last layers that fit expert_gpu_mb keep all experts in VRAM (slot format, grouped kernels);
@@ -529,7 +563,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         bool windows = false;
         for (int w : cfg_.windows) windows |= w > 0;
         // the KV8 refusal below, plus CARTHAGE_KV8_SIM (which needs the FP16 cache)
-        const bool supported = !mla && !windows && kv1_ && !o19_ && !kv8_sim_ && !cfg_.neox &&
+        const bool supported = !mla && !windows && kv1_ && !o19_ && !kv8_sim_ && !cfg_.neox && !f32w_ &&
                                (cfg_.head_dim == 64 || cfg_.head_dim == 128);
         // N5 G4: auto's measured win is the DT1 path (head_dim 128, a G DT1 instantiates); elsewhere the INT8 cache
         // falls to the per-position kernel (3.6x slower than DT1 at 4K for G 3 / 5), so auto keeps FP16 there

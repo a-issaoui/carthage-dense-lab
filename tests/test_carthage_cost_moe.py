@@ -413,7 +413,7 @@ def test_the_family_allocations_follow_its_layer_types():
     # the arena: f32 routers, the RoPE tables cut to max_len rows, no experts, no host embedding
     other = 256 * (-(-1000 * H // 2 // 256)) + L35 * 4096
     assert a["arena"] == [other + L35 * E35 * H * 4 + 2 * 256 * ROT * 4]
-    whole = moe.allocations(h, 256, rows=16, rope_whole=True)  # today's loader: the whole table (engine_load.cu:208)
+    whole = moe.allocations(h, 256, rows=16, rope_whole=True)  # the whole table: what the loader's cut saves
     assert whole["arena"][0] - a["arena"][0] == 2 * (TROWS - 256) * ROT * 4
     assert all(whole[g] == a[g] for g in a if g != "arena")
     assert moe.allocations(h, TROWS, rows=16)["arena"] == moe.allocations(h, TROWS, rows=16, rope_whole=True)["arena"]

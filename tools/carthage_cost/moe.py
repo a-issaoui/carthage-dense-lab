@@ -290,8 +290,8 @@ def allocations(h: dict, max_len: int, slots: int = 1, kv: str = "fp16", ne1_blo
     hidden state, branch, routing buckets, row metadata and embedding columns (engine.h Piece).
     A header with layer types (qwen3_5_moe, stage 4): K and V on the attention layers only, a `state` group (each
     DeltaNet layer's S and conv window per slot) after them, the DeltaNet's row scratch after the common one, and f32
-    RoPE tables cut to max_len rows before the upload (rope_whole: today's loader, engine_load.cu:208, uploads the
-    file's whole table)."""
+    RoPE tables cut to max_len rows before the upload, as the loader does (engine_load.cu dev_bytes; rope_whole: the
+    file's whole table, what the cut saves)."""
     c, s = h["config"], shape(h, symmetric)
     if c.get("kv_lora_rank", 0) > 0:
         raise SystemExit("MLA models are not modelled")

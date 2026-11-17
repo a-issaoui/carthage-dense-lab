@@ -341,7 +341,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "!trw && !(kv8_ && ...) && cfg_.qk_head_norm && !cfg_.qk_norm && f2c_ && D <= 256",
-   "launcher": "native/ops.cu:346 launch_rope_kv_norm_kv1 (kv1_) / native/ops.cu:335 launch_rope_kv_norm",
+   "launcher": "native/ops.cu:360 launch_rope_kv_norm_kv1 (kv1_) / native/ops.cu:349 launch_rope_kv_norm",
    "launcher_predicate": "none (void launchers, always launch)",
    "kernel": "rope_kv_norm_kv1_kernel (kv1_) | rope_kv_norm_kernel, grid (S, H + KVH), 256 threads",
    "knob": {
@@ -444,7 +444,7 @@
    "site": "native/engine_forward.cu",
    "priority": 5,
    "engine_predicate": "else-branch && !kv8_ && kv1_",
-   "launcher": "native/ops.cu:341 launch_rope_kv_kv1",
+   "launcher": "native/ops.cu:355 launch_rope_kv_kv1",
    "launcher_predicate": "none (void)",
    "kernel": "rope_kv_kv1_kernel (rope_kv_body<PERM = true>), grid (S, H + KVH), 64 threads",
    "knob": {
@@ -485,7 +485,7 @@
    "site": "native/engine_forward.cu",
    "priority": 6,
    "engine_predicate": "else-branch && !kv8_ && !kv1_ (CARTHAGE_KV1=0)",
-   "launcher": "native/ops.cu:330 launch_rope_kv",
+   "launcher": "native/ops.cu:344 launch_rope_kv",
    "launcher_predicate": "none (void)",
    "kernel": "rope_kv_kernel (rope_kv_body<false>)",
    "knob": {
@@ -513,6 +513,57 @@
      "text": "rope_kv_kernel"
     }
    ]
+  },
+  {
+   "id": "rope.f32_tables",
+   "op": "rope_kv",
+   "phases": [
+    "prefill",
+    "decode",
+    "verify",
+    "batch",
+    "draft"
+   ],
+   "site": "native/engine_forward.cu",
+   "priority": 0,
+   "engine_predicate": "f32w_ (the generic else-branch: trw1_ and f2c_ are cleared and the INT8 caches refused at load for a f32_norms file)",
+   "launcher": "native/ops.cu:367 launch_rope_kv_f32",
+   "launcher_predicate": "none (void); kv1 selects the store index",
+   "kernel": "rope_kv_kv1_kernel<float> / rope_kv_kernel<float> (rope_kv_body<PERM, float>), grid (S, H + KVH), 64 threads",
+   "knob": {
+    "env": null,
+    "default": null
+   },
+   "fallback": null,
+   "numerics": "byte_identical",
+   "numerics_vs": "rope.kv1 (kv1_) / rope.plain on tables fp16 holds exactly; on any other table, the fp32 formula half(half(x * cos) + half(rot * sin))",
+   "numerics_evidence": "tests/test_q35_f32_weights.py (tables fp16 holds exactly: the fp16 kernel's bytes; any table: half(half(x * cos) + half(rot * sin)) computed in torch, bit for bit)",
+   "shipped": {
+    "qwen3-0.6b": "not_taken (fp16 rows)",
+    "qwen2.5-1.5b": "not_taken (fp16 rows)",
+    "qwen2.5-3b": "not_taken (fp16 rows)",
+    "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
+   },
+   "domain": "attention",
+   "anchors": [
+    {
+     "file": "native/engine_forward.cu",
+     "text": "launch_rope_kv_f32("
+    },
+    {
+     "file": "native/ops.cu",
+     "text": "launch_rope_kv_f32("
+    },
+    {
+     "file": "native/ops.cu",
+     "text": "launch_rope_kv_partial_f32("
+    },
+    {
+     "file": "native/ops.cu",
+     "text": "launch_rope_kv_norm_f32("
+    }
+   ],
+   "notes": "Tables [rows >= max_len, D] fp32, only max_len rows uploaded (engine_load.cu dev_bytes). launch_rope_kv_partial_f32 (rope_kv_partial_kernel<PERM, float>, tables [L, R]) and launch_rope_kv_norm_f32 (rope_kv_norm_kernel<float> / rope_kv_norm_kv1_kernel<float>) are tested at kernel level and not yet called by the engine (P7: partial_rotary)."
   },
   {
    "id": "rope.kv8_sim",
@@ -575,7 +626,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.neox (neox_layer, unconditional); R = cfg_.rotary_dim ? cfg_.rotary_dim : D",
-   "launcher": "native/ops.cu:324 launch_rope_kv_partial",
+   "launcher": "native/ops.cu:339 launch_rope_kv_partial",
    "launcher_predicate": "none (void); KV8 / KV8_SIM refused at load for neox (engine_load.cu:563-564)",
    "kernel": "rope_kv_partial_kernel<PERM = kv1_>",
    "knob": {
@@ -1907,7 +1958,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "if (embed_host_)   [resolved native/engine_load.cu: const bool eh = env_flag(\"CARTHAGE_EMBED_HOST\", cfg_.num_experts > 0); embed_host_ = !cfg_.tied && eh;]",
-   "launcher": "native/ops.cu:320 launch_embed_w8",
+   "launcher": "native/ops.cu:328 launch_embed_w8",
    "launcher_predicate": "none (no refusal); host gather in stage_rows native/engine_forward.cu",
    "kernel": "embed_w8_kernel<<<S,256>>> on the gathered [K/4, S] columns (V = S, ids = emb_iota_)",
    "knob": {
@@ -2005,7 +2056,7 @@
    "site": "native/engine_forward.cu",
    "priority": 3,
    "engine_predicate": "!embed_host_ && !embed_.qh",
-   "launcher": "native/ops.cu:320 launch_embed_w8",
+   "launcher": "native/ops.cu:328 launch_embed_w8",
    "launcher_predicate": "none",
    "kernel": "embed_w8_kernel<<<S,256>>>(qw [K/4,V], scales [K/g,V])",
    "knob": {
@@ -2114,8 +2165,8 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 1,
-   "engine_predicate": "add_pending && nq1_ && nq_ilv_ && launch_add_rms_norm_quant_ilv(...)  [inside norm_quant, called from :213 `if (!qdone && L.in_norm && fuse_nq_ && !cfg_.kv_lora_rank)`, :379 `if (!o_res_done && L.post_norm && fuse_nq_ && !L.router)`, :494 final]",
-   "launcher": "kernels/carthage_norm.cu:118 launch_add_rms_norm_quant_ilv",
+   "engine_predicate": "add_pending && nq1_ && nq_ilv_ && launch_add_rms_norm_quant_ilv(...)  [inside norm_quant, called from :213 `if (!qdone && L.in_norm && fuse_nq_ && !cfg_.kv_lora_rank)`, :379 `if (!o_res_done && L.post_norm && fuse_nq_ && !L.router)`, :494 final] && the gain is fp16 (!f32w_: the loader clears fuse_nq_ for a file that requires f32_norms -> norm.f32_gain)",
+   "launcher": "kernels/carthage_norm.cu:124 launch_add_rms_norm_quant_ilv",
    "launcher_predicate": "if (K % QCHUNK || K > 4096) return false;  NPT = 4 (K<=1024) / 8 (K<=2048) / 16",
    "kernel": "add_rms_norm_quant_ilv_kernel<ROT=hadamard, NPT> <<<M,256>>>",
    "knob": {
@@ -2187,7 +2238,7 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 2,
-   "engine_predicate": "add_pending && nq1_ && !(nq_ilv_ && ilv accepted)",
+   "engine_predicate": "add_pending && nq1_ && !(nq_ilv_ && ilv accepted) && the gain is fp16 (!f32w_: the loader clears fuse_nq_ for a file that requires f32_norms -> norm.f32_gain)",
    "launcher": "kernels/carthage_qlinear.cu:348 launch_add_rms_norm_quant_nq1",
    "launcher_predicate": "if (K % QCHUNK || K > 4096) return false;",
    "kernel": "add_rms_norm_quant_reg_kernel<ROT, NPT 4|8|16>",
@@ -2248,7 +2299,7 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 3,
-   "engine_predicate": "add_pending && (!nq1_ || both register kernels refused: K > 4096)",
+   "engine_predicate": "add_pending && (!nq1_ || both register kernels refused: K > 4096) && the gain is fp16 (!f32w_: the loader clears fuse_nq_ for a file that requires f32_norms -> norm.f32_gain)",
    "launcher": "kernels/carthage_qlinear.cu:365 launch_add_rms_norm_quant",
    "launcher_predicate": "none",
    "kernel": "add_rms_norm_quant_kernel<ROT> (global re-reads)",
@@ -2297,7 +2348,7 @@
    ],
    "site": "native/engine_forward.cu",
    "priority": 4,
-   "engine_predicate": "norm_quant(...) with !add_pending  (also :495 `else launch_rms_norm_quant(xl, final_norm_, ..., R, ...)`)",
+   "engine_predicate": "norm_quant(...) with !add_pending  (also :495 `else launch_rms_norm_quant(xl, final_norm_, ..., R, ...)`) && the gain is fp16 (!f32w_: the loader clears fuse_nq_ for a file that requires f32_norms -> norm.f32_gain)",
    "launcher": "kernels/carthage_qlinear.cu:359 launch_rms_norm_quant",
    "launcher_predicate": "none",
    "kernel": "rms_norm_quant_kernel<ROT> (no register/NQ1 variant exists without the add)",
@@ -2343,7 +2394,7 @@
    "site": "native/engine_forward.cu",
    "priority": 5,
    "engine_predicate": "} else if (!qdone && (flush_add(), L.in_norm)) {  (post: :383 `} else if (!o_res_done && (flush_add(), L.post_norm)) {`; final: :500)",
-   "launcher": "kernels/carthage_norm.cu:35 launch_rms_norm + kernels/carthage_qlinear.cu:1441 launch_quantize_per_token_rot",
+   "launcher": "kernels/carthage_norm.cu:38 launch_rms_norm + kernels/carthage_qlinear.cu:1441 launch_quantize_per_token_rot",
    "launcher_predicate": "none",
    "kernel": "rms_norm_kernel + quantize_warp_kernel<ROT>",
    "knob": {
@@ -2373,6 +2424,56 @@
     {
      "file": "kernels/carthage_norm.cu",
      "text": "rms_norm_kernel"
+    }
+   ]
+  },
+  {
+   "id": "norm.f32_gain",
+   "op": "norm",
+   "phases": [
+    "prefill",
+    "decode",
+    "verify",
+    "batch"
+   ],
+   "site": "native/engine_forward.cu",
+   "priority": 0,
+   "engine_predicate": "f32w_ (the header requires f32_norms; engine_load.cu clears fuse_nq_, f2c_ and trw1_ for such a file): every norm site calls launch_rms_norm_w(f32w_, ...) then quantize(...)",
+   "launcher": "native/engine_internal.h:206 launch_rms_norm_w + kernels/carthage_norm.cu:41 launch_rms_norm + kernels/carthage_qlinear.cu:1441 launch_quantize_per_token_rot",
+   "launcher_predicate": "none",
+   "kernel": "rms_norm_kernel<float> + quantize_warp_kernel<ROT>",
+   "knob": {
+    "env": null,
+    "default": null
+   },
+   "fallback": null,
+   "numerics": "byte_identical",
+   "numerics_vs": "norm.unfused on a gain fp16 holds exactly; on any other gain, the fp32 formula half(float(half(x * r)) * w), half(x * r) being norm.unfused's output for a unit gain",
+   "numerics_evidence": "tests/test_q35_f32_weights.py: fp16-exact gain = the fp16 kernel's bytes; any fp32 gain = a numpy fp32 reference bit for bit (test_wide_gain_equals_the_fp32_reference_bit_for_bit); the extension build equals the native build. The file's oracle (runtime/engine.py, qwen3_5_moe) keeps the gain in its working dtype and is a float reference, not a bit reference",
+   "shipped": {
+    "qwen3-0.6b": "not_taken (fp16 rows)",
+    "qwen2.5-1.5b": "not_taken (fp16 rows)",
+    "qwen2.5-3b": "not_taken (fp16 rows)",
+  "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
+   },
+   "notes": "The fused norm + quantiser kernels (norm.rms_norm_quant, norm.add_quant.*) read fp16 gains only and are not templated: a fp32 gain selects the unfused norm, one more launch per norm. The gain's product is one fp32 multiply (__fmul_rn) rounded once to fp16 (kernels/carthage_wrow.cuh). Also the per-head q / k norms and the final norm. No shipped family has fp32 rows; qwen3_5_moe (P7) is the first.",
+   "domain": "linear",
+   "anchors": [
+    {
+     "file": "native/engine_forward.cu",
+     "text": "launch_rms_norm_w(f32w_, x_, L.in_norm"
+    },
+    {
+     "file": "native/engine_internal.h",
+     "text": "launch_rms_norm_w("
+    },
+    {
+     "file": "kernels/carthage_norm.cu",
+     "text": "rms_norm_kernel<float>"
+    },
+    {
+     "file": "native/engine_load.cu",
+     "text": "fuse_nq_ = f2c_ = trw1_ = false"
     }
    ]
   },
@@ -4290,7 +4391,7 @@
    "site": "native/engine_forward.cu argmax_to_host / step_greedy / verify_greedy",
    "priority": 1,
    "engine_predicate": "if (!head_argmax_ran_) launch_argmax(logits_, R, cfg_.vocab, ...)",
-   "launcher": "native/ops.cu:372 launch_argmax",
+   "launcher": "native/ops.cu:404 launch_argmax",
    "launcher_predicate": "if (R > 64 || V < ARGMAX_P) { argmax_kernel<<<R, 256>>>; return; }  (ARGMAX_P = 64)",
    "kernel": "argmax_partial_kernel<<<(64, R),256>>> + argmax_final_kernel<<<R,64>>> | argmax_kernel<<<R, 256>>> when R > 64 || V < ARGMAX_P (native/ops.cu)",
    "knob": {
@@ -4505,7 +4606,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "graph_eligible(S, last_only): use_graphs && !dump && !last_only && S <= GRAPH_MAX_ROWS && !cfg_.num_experts (engine_forward.cu:605); GRAPH_MAX_ROWS = 8 (engine_internal.h:223)",
-   "launcher": "native/engine_forward.cu:708 Engine::graph_for",
+   "launcher": "native/engine_forward.cu:712 Engine::graph_for",
    "launcher_predicate": "no return-false path: a throw during capture ends the capture and rethrows (engine_forward.cu:615-623); cudaGraphInstantiate failure throws via CK (engine_forward.cu:626-628) - the request fails, there is no eager retry",
    "kernel": "cudaGraphLaunch of the captured forward(S, false); one graph per key = 2*S + ((o19_ || o20_ || as1_ || (kv8_ && dt1_)) && long_rows_ ? 1 : 0) (engine_forward.cu:610), captured lazily on first use",
    "knob": {
@@ -4592,7 +4693,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "key bit = (o19_ || o20_ || as1_long || ((kv8_ || dt1f_) && dt1_)) && long_rows_, as1_long = as1_ && head_dim == 128 && attn_softcap == 0 (A11); long_rows_ = S == 1 && pos[0] >= long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides) (1024)",
-   "launcher": "native/engine_forward.cu:708 Engine::graph_for",
+   "launcher": "native/engine_forward.cu:712 Engine::graph_for",
    "launcher_predicate": "n/a (map lookup; capture on miss)",
    "kernel": "separate captured graph for one-row decode at pos >= 1024 (AS1 / DT1 long parts / O19 / O20 kernels inside)",
    "knob": {
@@ -4638,7 +4739,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "cdense_create calls warm_decode_graph(): graph_eligible(1, false), the short one-row class and, when max_len > long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides), the long-context one; cdense_set_lookup (k != 0) and cdense_set_draft (k > 0) call warm_rows_graphs(|k| + 1) for the 2..8-row verify classes, and the draft engine's own one-row and 2-row graphs (N5 G6)",
-   "launcher": "native/engine_forward.cu:876 Engine::warm_decode_graph",
+   "launcher": "native/engine_forward.cu:880 Engine::warm_decode_graph",
    "launcher_predicate": "returns without capture when !graph_eligible(1,false) (MoE, dump, use_graphs off)",
    "kernel": "captures key 2 only (S = 1, long_rows_ forced false, engine_forward.cu:640-643)",
    "knob": {
@@ -4725,7 +4826,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "chunk = std::min(chunk, max_rows_); max_rows_ = FRESH_CHUNK = 512 for every C-ABI engine (capi_dense.cpp:24, 72); chunk = prefill_chunk(): CARTHAGE_DENSE_PREFILL_CHUNK if 1 <= c <= 512 else 512 (capi_dense.cpp:31-40); chunks are relative to lens_ (engine_forward.cu:700-704); the reuse / warm paths cut pieces at absolute multiples of 512 (capi_dense.cpp:127-133, 151-156)",
-   "launcher": "native/engine_forward.cu:952 Engine::prefill_rows",
+   "launcher": "native/engine_forward.cu:956 Engine::prefill_rows",
    "launcher_predicate": "throws on bad slot / empty / chunk < 1 / overflow / bad id (engine_forward.cu:694-698); stage_rows throws if S > max_rows_ (engine_forward.cu:553)",
    "kernel": "forward(n, last_only = true, produce_logits) per chunk of n <= 512 rows",
    "knob": {
@@ -4904,7 +5005,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "greedy plain stream, no pending verified token, no draft / lookup pass this step (capi_dense.cpp:436-438, 511-513)",
-   "launcher": "native/engine_forward.cu:1161 Engine::decode_greedy",
+   "launcher": "native/engine_forward.cu:1165 Engine::decode_greedy",
    "launcher_predicate": "throws on context overflow (engine_forward.cu:819)",
    "kernel": "stage 1 row -> run_rows(1) (graph key 2 / 3) -> argmax_to_host: fused head argmax (CARTHAGE_HEAD_ARGMAX) else launch_argmax (engine_forward.cu:683-690)",
    "knob": {
@@ -4942,7 +5043,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "!greedy (temperature > 0) in cdense_stream, and every step of cdense_stream_ex (capi_dense.cpp:597)",
-   "launcher": "native/engine_forward.cu:1050 Engine::decode_logits",
+   "launcher": "native/engine_forward.cu:1054 Engine::decode_logits",
    "launcher_predicate": "throws on overflow (engine_forward.cu:736)",
    "kernel": "run_rows(1) then logits_to_host(1): full-vocabulary fp16 D2H into pinned host_logits_, fp32 on the host (engine_forward.cu:662-681)",
    "knob": {
@@ -4984,7 +5085,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "R = toks.size() in 1..16 (engine_forward.cu:800); callers: draft-model pass (capi_dense.cpp:453, R = K + 1 <= 9), lookup / prediction pass (capi_dense.cpp:499, R <= 16), draft catch-up on the draft engine (capi_dense.cpp:448, <= 16 rows)",
-   "launcher": "native/engine_forward.cu:1140 Engine::verify_greedy",
+   "launcher": "native/engine_forward.cu:1144 Engine::verify_greedy",
    "launcher_predicate": "throws when R outside 1..16 or overflow (engine_forward.cu:800-801)",
    "kernel": "stage R rows of one slot -> run_rows(R): graph if R <= 8 else eager; device argmax per row (fused head only if R == 1)",
    "knob": {
@@ -5022,7 +5123,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "one token per slot, R = slots in the pass, 1..16 (engine_forward.cu:776)",
-   "launcher": "native/engine_forward.cu:1080 Engine::step_greedy",
+   "launcher": "native/engine_forward.cu:1084 Engine::step_greedy",
    "launcher_predicate": "throws on duplicate slot / overflow / R outside 1..16 (engine_forward.cu:770-776)",
    "kernel": "run_rows(R) (graph if R <= 8) + launch_argmax over R rows (head_argmax_ran_ only for R == 1)",
    "knob": {
@@ -5065,7 +5166,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "batch of (slot, tokens), total rows <= 16 (engine_forward.cu:757)",
-   "launcher": "native/engine_forward.cu:1063 Engine::step",
+   "launcher": "native/engine_forward.cu:1067 Engine::step",
    "launcher_predicate": "throws on bad batch / overflow / > 16 rows (engine_forward.cu:752-757)",
    "kernel": "run_rows(rows) + logits_to_host(rows)",
    "knob": {
@@ -5103,7 +5204,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.logits_div != 1.f || cfg_.final_softcap > 0.f -> host fp32 logits + argmax_greedy, else device argmax_to_host",
-   "launcher": "native/engine_forward.cu:1037 Engine::prefill_greedy",
+   "launcher": "native/engine_forward.cu:1041 Engine::prefill_greedy",
    "launcher_predicate": "n/a",
    "kernel": "launch_final_logits + D2H + argmax_greedy | launch_argmax (or fused head)",
    "knob": {
@@ -5620,7 +5721,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.neox -> neox_layer() for every layer (engine_forward.cu:197-203)",
-   "launcher": "native/engine_forward.cu:612 Engine::neox_layer",
+   "launcher": "native/engine_forward.cu:616 Engine::neox_layer",
    "launcher_predicate": "throws on unsupported head_dim (engine_forward.cu:529-531)",
    "kernel": "row-wise kernels only: decode attention for every S (no PA1 / PA2 even for prefill chunks)",
    "knob": {
@@ -5697,7 +5798,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "!cfg_.num_experts in graph_eligible",
-   "launcher": "native/engine_forward.cu:703 graph_eligible",
+   "launcher": "native/engine_forward.cu:707 graph_eligible",
    "launcher_predicate": "n/a",
    "kernel": "eager forward for every MoE pass (routing syncs with the host)",
    "knob": {
@@ -5812,8 +5913,8 @@
    ],
    "site": "native/engine_moe.cu",
    "priority": 2,
-   "engine_predicate": "S < moe_batch_min_: sub-chunks of MOE_ROWS = 16 (engine_internal.h:224); 2..16 rows on a CPU-expert layer: moe.rows_hg1 first (17..47, GPU-expert layers and CARTHAGE_ROWS_HG1=0 stay here)",
-   "launcher": "kernels/carthage_moe.cu:288 launch_moe_route",
+   "engine_predicate": "S < moe_batch_min_: sub-chunks of MOE_ROWS = 16 (engine_internal.h:265); 2..16 rows on a CPU-expert layer: moe.rows_hg1 first (17..47, GPU-expert layers and CARTHAGE_ROWS_HG1=0 stay here)",
+   "launcher": "kernels/carthage_moe.cu:304 launch_moe_route",
    "launcher_predicate": "E > ROUTE_MAX_E || k > E -> false -> throw (carthage_moe.cu:290, engine_moe.cu:26-27)",
    "kernel": "route + GPU grouped experts or CPU experts",
    "knob": {
@@ -5842,7 +5943,7 @@
     },
     {
      "file": "native/engine_moe.cu",
-     "text": "launch_moe_route("
+     "text": "launch_moe_route_w("
     }
    ]
   },
@@ -7133,7 +7234,7 @@
    "site": "native/engine_bpts.cu",
    "priority": 1,
    "engine_predicate": "always (forward_draft; forward_draft_rows launches it once per row, engine_bpts.cu:925)",
-   "launcher": "native/ops.cu:316 launch_argmax_prob",
+   "launcher": "native/ops.cu:324 launch_argmax_prob",
    "launcher_predicate": "none",
    "kernel": "argmax_prob_kernel<<<1, 1024>>> over V = 152,064 per row (a single block)",
    "knob": {
@@ -7875,7 +7976,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "MLP without the fused silu + quantise (not PAIR_SILUFUSE / the fused path); also NeoX and MoE experts",
-   "launcher": "native/ops.cu:352 launch_silu_mul",
+   "launcher": "native/ops.cu:384 launch_silu_mul",
    "launcher_predicate": "none (always launches)",
    "kernel": "silu_mul_kernel",
    "knob": {
@@ -7916,7 +8017,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.gelu (Gemma-style gated GELU)",
-   "launcher": "native/ops.cu:355 launch_gelu_mul",
+   "launcher": "native/ops.cu:387 launch_gelu_mul",
    "launcher_predicate": "none (always launches)",
    "kernel": "gelu_mul_kernel",
    "knob": {
@@ -7957,7 +8058,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "logits_to_host: fp32 logits (logits_div / final softcap) when the host needs full logits (sampling, logprobs, not the device-argmax greedy path)",
-   "launcher": "native/ops.cu:358 launch_final_logits",
+   "launcher": "native/ops.cu:390 launch_final_logits",
    "launcher_predicate": "none (always launches)",
    "kernel": "final_logits_kernel",
    "knob": {
@@ -7998,7 +8099,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.embed_scale != 1 or cfg_.residual_scale != 1 (Gemma / MiniCPM families)",
-   "launcher": "native/ops.cu:361 launch_scale",
+   "launcher": "native/ops.cu:393 launch_scale",
    "launcher_predicate": "none (always launches)",
    "kernel": "scale_kernel",
    "knob": {
@@ -8039,7 +8140,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.neox (GPT-NeoX LayerNorm)",
-   "launcher": "kernels/carthage_norm.cu:165 launch_layer_norm",
+   "launcher": "kernels/carthage_norm.cu:171 launch_layer_norm",
    "launcher_predicate": "none (always launches)",
    "kernel": "layer_norm_kernel",
    "knob": {
@@ -8080,7 +8181,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.neox (ungated GELU MLP)",
-   "launcher": "kernels/carthage_norm.cu:179 launch_gelu_erf",
+   "launcher": "kernels/carthage_norm.cu:185 launch_gelu_erf",
    "launcher_predicate": "none (always launches)",
    "kernel": "gelu_erf_kernel",
    "knob": {
@@ -8155,6 +8256,94 @@
     {
      "file": "native/engine_moe.cu",
      "text": "launch_wait_flag("
+    }
+   ]
+  },
+  {
+   "id": "route.f32_rows",
+   "op": "moe",
+   "phases": [
+    "prefill",
+    "decode"
+   ],
+   "site": "native/engine_moe.cu",
+   "priority": 0,
+   "engine_predicate": "f32w_ && L.router: launch_moe_route_w(f32w_, ...) (both routing sites)",
+   "launcher": "native/engine_internal.h:211 launch_moe_route_w + kernels/carthage_moe.cu:308 launch_moe_route",
+   "launcher_predicate": "E <= ROUTE_MAX_E && k <= E (as the fp16 rows)",
+   "kernel": "moe_logits_kernel<float> + moe_route_kernel",
+   "knob": {
+    "env": null,
+    "default": null
+   },
+   "fallback": null,
+   "numerics": "reassociation",
+   "numerics_vs": "moe.helpers (moe_logits_kernel<__half>)",
+   "numerics_evidence": "tests/test_q35_f32_weights.py: fp16-exact rows = the fp16 kernel's bytes (byte_identical there); any fp32 rows: the routed experts equal, and the probabilities / gate within 2.4e-7 of, a numpy fp32 reference that accumulates in the kernel's order (test_wide_router_and_gate_equal_the_ordered_fp32_reference); the extension build equals the native build bit for bit. The class is against that ordered fp32 reference: the accumulation is pinned (__fadd_rn, __fmul_rn), but the kernel returns the logit only through __expf and a division, which numpy does not reproduce bit for bit, so bit equality on rows fp16 cannot hold is not shown",
+   "shipped": {
+    "qwen3-0.6b": "not_taken (fp16 rows)",
+    "qwen2.5-1.5b": "not_taken (fp16 rows)",
+    "qwen2.5-3b": "not_taken (fp16 rows)",
+    "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
+   },
+   "notes": "Router rows [E, H] fp32: the logit accumulates __fadd_rn(s, __fmul_rn(x, r)) in the fp16 kernel's order (same lanes, same shuffle tree). [calc] reads E x H x 4 B per routed row.",
+   "domain": "moe",
+   "anchors": [
+    {
+     "file": "native/engine_moe.cu",
+     "text": "launch_moe_route_w(f32w_"
+    },
+    {
+     "file": "native/engine_internal.h",
+     "text": "launch_moe_route_w("
+    },
+    {
+     "file": "kernels/carthage_moe.cu",
+     "text": "moe_logits_kernel<W>"
+    }
+   ]
+  },
+  {
+   "id": "gate.f32_row",
+   "op": "moe",
+   "phases": [
+    "prefill",
+    "decode"
+   ],
+   "site": "native/engine_moe.cu",
+   "priority": 0,
+   "engine_predicate": "f32w_ && L.sh_router: launch_gate_sigmoid_w(f32w_, ...) (shared_expert and shared_expert_compute)",
+   "launcher": "native/engine_internal.h:216 launch_gate_sigmoid_w + kernels/carthage_moe.cu:316 launch_gate_sigmoid",
+   "launcher_predicate": "none",
+   "kernel": "gate_sigmoid_kernel<float>",
+   "knob": {
+    "env": null,
+    "default": null
+   },
+   "fallback": null,
+   "numerics": "reassociation",
+   "numerics_vs": "moe.helpers (gate_sigmoid_kernel<__half>)",
+   "numerics_evidence": "tests/test_q35_f32_weights.py: fp16-exact rows = the fp16 kernel's bytes (byte_identical there); any fp32 rows: the routed experts equal, and the probabilities / gate within 2.4e-7 of, a numpy fp32 reference that accumulates in the kernel's order (test_wide_router_and_gate_equal_the_ordered_fp32_reference); the extension build equals the native build bit for bit. The class is against that ordered fp32 reference: the accumulation is pinned (__fadd_rn, __fmul_rn), but the kernel returns the logit only through __expf and a division, which numpy does not reproduce bit for bit, so bit equality on rows fp16 cannot hold is not shown",
+   "shipped": {
+    "qwen3-0.6b": "not_taken (fp16 rows)",
+    "qwen2.5-1.5b": "not_taken (fp16 rows)",
+    "qwen2.5-3b": "not_taken (fp16 rows)",
+    "qwen2.5-7b-bpts": "n/a (separate engine native/engine_bpts.cu)"
+   },
+   "notes": "The shared-expert gate row [H] fp32; its own reduction, not merged with the router's.",
+   "domain": "moe",
+   "anchors": [
+    {
+     "file": "native/engine_moe.cu",
+     "text": "launch_gate_sigmoid_w(f32w_"
+    },
+    {
+     "file": "native/engine_internal.h",
+     "text": "launch_gate_sigmoid_w("
+    },
+    {
+     "file": "kernels/carthage_moe.cu",
+     "text": "gate_sigmoid_kernel<float>"
     }
    ]
   },

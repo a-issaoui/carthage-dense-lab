@@ -187,6 +187,37 @@ bool launch_moe_route(const __half* h, const __half* router, int M, int E, int H
                       float* probs,
                       int* idx, float* w, cudaStream_t st);
 void launch_gate_sigmoid(const __half* h, const __half* g, int M, int H, float* out, cudaStream_t st);
+// f32 weight rows (N5 P5, the .cbin feature f32_norms; kernels/carthage_wrow.cuh): the same kernels instantiated on an
+// fp32 gain / router row / gate row / RoPE table. The *_w forms below are the engine's selection (research/n5/
+// dispatch.json norm.f32_gain, route.f32_rows, gate.f32_row, rope.f32_tables): `f32` is a property of the file.
+void launch_rms_norm(const __half* x, const float* w, __half* y, int M, int K, float eps, cudaStream_t st);
+bool launch_moe_route(const __half* h, const float* router, int M, int E, int H, int k, bool norm, float scale,
+                      float* probs, int* idx, float* w, cudaStream_t st);
+void launch_gate_sigmoid(const __half* h, const float* g, int M, int H, float* out, cudaStream_t st);
+void launch_rope_kv_f32(const __half* qp, const __half* kp, const __half* vp, const float* cosT, const float* sinT,
+                        const int64_t* slot, const int64_t* pos, __half* qo, __half* kc, __half* vc, int S, int H,
+                        int KVH, int D, int L, bool kv1, cudaStream_t st);
+void launch_rope_kv_partial_f32(const __half* qp, const __half* kp, const __half* vp, const float* cosT,
+                                const float* sinT, const int64_t* slot, const int64_t* pos, __half* qo, __half* kc,
+                                __half* vc, int S, int H, int KVH, int D, int R, int L, bool kv1, cudaStream_t st);
+void launch_rope_kv_norm_f32(__half* qp, __half* kp, const __half* vp, const float* qn, const float* kn, float eps,
+                             const float* cosT, const float* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
+                             __half* kc, __half* vc, int S, int H, int KVH, int D, int L, bool kv1, cudaStream_t st);
+inline void launch_rms_norm_w(bool f32, const __half* x, const __half* w, __half* y, int M, int K, float eps,
+                              cudaStream_t st) {
+    if (f32) launch_rms_norm(x, reinterpret_cast<const float*>(w), y, M, K, eps, st);
+    else launch_rms_norm(x, w, y, M, K, eps, st);
+}
+inline bool launch_moe_route_w(bool f32, const __half* h, const __half* router, int M, int E, int H, int k, bool norm,
+                               float scale, float* probs, int* idx, float* w, cudaStream_t st) {
+    return f32 ? launch_moe_route(h, reinterpret_cast<const float*>(router), M, E, H, k, norm, scale, probs, idx, w, st)
+               : launch_moe_route(h, router, M, E, H, k, norm, scale, probs, idx, w, st);
+}
+inline void launch_gate_sigmoid_w(bool f32, const __half* h, const __half* g, int M, int H, float* out,
+                                  cudaStream_t st) {
+    if (f32) launch_gate_sigmoid(h, reinterpret_cast<const float*>(g), M, H, out, st);
+    else launch_gate_sigmoid(h, g, M, H, out, st);
+}
 void launch_moe_gate_up(const int32_t* a, const float* xs, const int32_t* asum, const uint8_t* buf, long long stride,
                         const long long* offs, const int* meta, int n_exp, int max_rows, __half* H, int N, int K,
                         int group, cudaStream_t st);

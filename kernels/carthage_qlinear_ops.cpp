@@ -276,11 +276,20 @@ void moe_combine(torch::Tensor Y, torch::Tensor w, torch::Tensor meta, int64_t n
 }
 
 void launch_rms_norm(const __half* x, const __half* w, __half* y, int M, int K, float eps, cudaStream_t st);
+void launch_rms_norm(const __half* x, const float* w, __half* y, int M, int K, float eps, cudaStream_t st);
 
-// x [..., K] fp16, w [K] fp16 -> fp16, one block per row (row results independent of the row count)
+// A weight row is fp16, or fp32 (N5 P5, the .cbin feature f32_norms): the launcher's overload selects the kernel's
+// instantiation, the same one the native runtime launches (kernels/carthage_wrow.cuh).
+static bool weight_is_f32(const torch::Tensor& w) {
+    TORCH_CHECK(w.scalar_type() == torch::kHalf || w.scalar_type() == torch::kFloat32, "a weight row must be fp16 or fp32");
+    return w.scalar_type() == torch::kFloat32;
+}
+
+// x [..., K] fp16, w [K] fp16 or fp32 -> fp16, one block per row (row results independent of the row count)
 torch::Tensor rms_norm(torch::Tensor x, torch::Tensor w, double eps) {
     CHECK_CUDA_CONTIG(x, torch::kHalf);
-    CHECK_CUDA_CONTIG(w, torch::kHalf);
+    const bool w32 = weight_is_f32(w);
+    CHECK_CUDA_CONTIG(w, w32 ? torch::kFloat32 : torch::kHalf);
     TORCH_CHECK(w.device() == x.device(), "all tensors must be on the same device");  // V7
     TORCH_CHECK(x.dim() >= 1 && x.size(-1) > 0, "rms_norm: empty last dimension");
     check_int(x.size(-1), "K");
@@ -289,10 +298,11 @@ torch::Tensor rms_norm(torch::Tensor x, torch::Tensor w, double eps) {
     const at::cuda::CUDAGuard guard(x.device());
     auto y = torch::empty_like(x);
     if (M > 0) {
-        launch_rms_norm(reinterpret_cast<const __half*>(x.data_ptr<at::Half>()),
-                        reinterpret_cast<const __half*>(w.data_ptr<at::Half>()),
-                        reinterpret_cast<__half*>(y.data_ptr<at::Half>()), (int)M, (int)K, (float)eps,
-                        at::cuda::getCurrentCUDAStream());
+        const __half* xp = reinterpret_cast<const __half*>(x.data_ptr<at::Half>());
+        __half* yp = reinterpret_cast<__half*>(y.data_ptr<at::Half>());
+        if (w32) launch_rms_norm(xp, w.data_ptr<float>(), yp, (int)M, (int)K, (float)eps, at::cuda::getCurrentCUDAStream());
+        else launch_rms_norm(xp, reinterpret_cast<const __half*>(w.data_ptr<at::Half>()), yp, (int)M, (int)K, (float)eps,
+                             at::cuda::getCurrentCUDAStream());
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
     return y;
@@ -419,11 +429,15 @@ torch::Tensor mla_attention(torch::Tensor q, torch::Tensor cos, torch::Tensor si
 bool launch_moe_route(const __half* h, const __half* router, int M, int E, int H, int k, bool norm, float scale,
                       float* probs, int* idx, float* w, cudaStream_t st);
 void launch_gate_sigmoid(const __half* h, const __half* g, int M, int H, float* out, cudaStream_t st);
+bool launch_moe_route(const __half* h, const float* router, int M, int E, int H, int k, bool norm, float scale,
+                      float* probs, int* idx, float* w, cudaStream_t st);
+void launch_gate_sigmoid(const __half* h, const float* g, int M, int H, float* out, cudaStream_t st);
 
-// h [M, H] fp16, router [E, H] fp16 -> (probs [M, E] f32, idx [M, k] int32, w [M, k] f32)
+// h [M, H] fp16, router [E, H] fp16 or fp32 -> (probs [M, E] f32, idx [M, k] int32, w [M, k] f32)
 std::vector<torch::Tensor> moe_route(torch::Tensor h, torch::Tensor router, int64_t k, bool norm, double scale) {
     CHECK_CUDA_CONTIG(h, torch::kHalf);
-    CHECK_CUDA_CONTIG(router, torch::kHalf);
+    const bool r32 = weight_is_f32(router);
+    CHECK_CUDA_CONTIG(router, r32 ? torch::kFloat32 : torch::kHalf);
     TORCH_CHECK(h.dim() == 2 && router.dim() == 2, "h must be [M, H] and router [E, H]");
     const int64_t M = h.size(0), H = h.size(1), E = router.size(0);
     TORCH_CHECK(router.size(1) == H, "router shape");
@@ -438,18 +452,22 @@ std::vector<torch::Tensor> moe_route(torch::Tensor h, torch::Tensor router, int6
     auto f = h.options().dtype(torch::kFloat32);
     auto probs = torch::empty({M, E}, f), w = torch::empty({M, k}, f);
     auto idx = torch::empty({M, k}, h.options().dtype(torch::kInt32));
-    TORCH_CHECK(launch_moe_route(HP(h), HP(router), (int)M, (int)E, (int)H, (int)k, norm, (float)scale,
-                                 probs.data_ptr<float>(),
-                                 idx.data_ptr<int>(), w.data_ptr<float>(), at::cuda::getCurrentCUDAStream()),
-                "moe_route: E <= 512 and k <= E");
+    const bool ok = r32 ? launch_moe_route(HP(h), router.data_ptr<float>(), (int)M, (int)E, (int)H, (int)k, norm,
+                                           (float)scale, probs.data_ptr<float>(), idx.data_ptr<int>(),
+                                           w.data_ptr<float>(), at::cuda::getCurrentCUDAStream())
+                        : launch_moe_route(HP(h), HP(router), (int)M, (int)E, (int)H, (int)k, norm, (float)scale,
+                                           probs.data_ptr<float>(), idx.data_ptr<int>(), w.data_ptr<float>(),
+                                           at::cuda::getCurrentCUDAStream());
+    TORCH_CHECK(ok, "moe_route: E <= 512 and k <= E");
     C10_CUDA_KERNEL_LAUNCH_CHECK();
     return {probs, idx, w};
 }
 
-// sigmoid(h . g) per row: h [M, H] fp16, g [H] (or [1, H]) fp16 -> [M] f32
+// sigmoid(h . g) per row: h [M, H] fp16, g [H] (or [1, H]) fp16 or fp32 -> [M] f32
 torch::Tensor gate_sigmoid(torch::Tensor h, torch::Tensor g) {
     CHECK_CUDA_CONTIG(h, torch::kHalf);
-    CHECK_CUDA_CONTIG(g, torch::kHalf);
+    const bool g32 = weight_is_f32(g);
+    CHECK_CUDA_CONTIG(g, g32 ? torch::kFloat32 : torch::kHalf);
     // V7: h must be 2-D with a positive width (h = [1, 0] reached the kernel; M == 0 a zero-block grid)
     TORCH_CHECK(h.dim() == 2 && h.size(0) > 0 && h.size(1) > 0, "gate_sigmoid: h must be [M, H] with M, H > 0, got ",
                 h.sizes());
@@ -459,8 +477,10 @@ torch::Tensor gate_sigmoid(torch::Tensor h, torch::Tensor g) {
     TORCH_CHECK(g.device() == h.device(), "all tensors must be on the same device");  // V7
     const at::cuda::CUDAGuard guard(h.device());
     auto out = torch::empty({h.size(0)}, h.options().dtype(torch::kFloat32));
-    launch_gate_sigmoid(HP(h), HP(g), (int)h.size(0), (int)h.size(1), out.data_ptr<float>(),
-                        at::cuda::getCurrentCUDAStream());
+    if (g32) launch_gate_sigmoid(HP(h), g.data_ptr<float>(), (int)h.size(0), (int)h.size(1), out.data_ptr<float>(),
+                                 at::cuda::getCurrentCUDAStream());
+    else launch_gate_sigmoid(HP(h), HP(g), (int)h.size(0), (int)h.size(1), out.data_ptr<float>(),
+                             at::cuda::getCurrentCUDAStream());
     C10_CUDA_KERNEL_LAUNCH_CHECK();
     return out;
 }
