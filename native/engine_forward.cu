@@ -210,9 +210,62 @@ std::vector<Engine::LayerBytes> Engine::layer_bytes() const {
     return out;
 }
 
-// N35 P6: the two mixers of qwen3_5_moe, selected per layer in forward(). Each refuses by name until its package.
-void Engine::dn_mixer(int li) {
-    throw std::runtime_error("qwen3_5_moe: layer " + std::to_string(li) + ": the Gated DeltaNet mixer is not implemented (P8)");
+std::vector<size_t> Engine::dn_scratch_bytes() const {
+    if (!dn_layers_) return {};
+    const size_t R = max_rows_, vh = cfg_.dn_value_heads, z = vh * cfg_.dn_value_dim;
+    const size_t qkv = 2 * (size_t)cfg_.dn_key_heads * cfg_.dn_key_dim + z;
+    return {R * qkv * 2, R * qkv * 4, R * z * 2, R * vh * 4, R * vh * 4, R * z * 4, R * z * 2};
+}
+
+// N35 P8: the Gated DeltaNet mixer (runtime/engine.py deltanet_mix; dispatch.json mixer.deltanet, dn.*). Convention a:
+// INT8 activations into the three projections, fp16 out of them; the gates, the conv, the state and the gated norm
+// in fp32. One rule for any number of rows: the kernels take a slot's rows of the pass in order, token by token.
+void Engine::dn_mixer(const LayerW& L, int li, int S) {
+    const int H = cfg_.hidden, KH = cfg_.dn_key_heads, DK = cfg_.dn_key_dim, VH = cfg_.dn_value_heads;
+    const int DV = cfg_.dn_value_dim;
+    quantize(h_, S, H, cfg_.hadamard);  // one quantisation for the q | k | v and the z projections
+    if (L.dn_qkv.qh || L.dn_z.qh ||
+        !launch_qlinear_pair(L.dn_qkv.bits, L.dn_z.bits, qa_, qxs_, qasum_, L.dn_qkv.qw, L.dn_qkv.scales,
+                             L.dn_qkv.offsets, L.dn_qkv.bias, dn_pre_, L.dn_qkv.n, L.dn_z.qw, L.dn_z.scales,
+                             L.dn_z.offsets, L.dn_z.bias, dn_z_, L.dn_z.n, S, L.dn_qkv.k, L.dn_z.k, L.dn_qkv.group,
+                             L.dn_z.group, st_)) {
+        linear_q(L.dn_qkv, dn_pre_, S);
+        linear_q(L.dn_z, dn_z_, S);
+    }
+    launch_dn_gates(h_, L.dn_a, L.dn_b, L.dn_A_log, L.dn_dt_bias, S, VH, H, dn_beta_, dn_decay_, st_);
+    // neither refuses here: the load checked both (dn_refusal), so the window never advances without the state
+    if (!launch_dn_conv(dn_pre_, L.dn_conv, dn_win_[li], slot_, dn_c_, S, KH, DK, VH, DV, cfg_.dn_conv, st_) ||
+        !launch_dn_step(dn_c_, dn_beta_, dn_decay_, dn_s_[li], slot_, dn_out_, S, KH, DK, VH, DV, st_))
+        throw std::runtime_error("qwen3_5_moe: layer " + std::to_string(li) + ": a Gated DeltaNet launch refused "
+                                 "after the load's check");
+    launch_dn_gated_norm(dn_out_, dn_z_, L.dn_norm, dn_o_, S, VH, DV, cfg_.eps, st_);
+    linear(L.dn_out, dn_o_, y_, S, cfg_.hadamard);
+}
+
+Engine::DnDebug Engine::dn_debug(int layer, const std::vector<int>& slots, const std::vector<__half>& h) {
+    const size_t S = slots.size(), H = cfg_.hidden;
+    if (layer < 0 || layer >= cfg_.layers || layers_[layer].mixer != Mixer::DeltaNet)
+        throw std::runtime_error("dn_debug: layer " + std::to_string(layer) + " is not a Gated DeltaNet layer");
+    if (S == 0 || S > (size_t)max_rows_ || h.size() != S * H)
+        throw std::runtime_error("dn_debug: 1 to " + std::to_string(max_rows_) + " rows of " + std::to_string(H) + " values");
+    std::vector<int64_t> sl(S);
+    for (size_t i = 0; i < S; ++i) { check_slot(slots[i]); sl[i] = slots[i]; }
+    CK(cudaMemcpyAsync(slot_, sl.data(), S * 8, cudaMemcpyHostToDevice, st_));
+    CK(cudaMemcpyAsync(h_, h.data(), S * H * 2, cudaMemcpyHostToDevice, st_));
+    CK(cudaStreamSynchronize(st_));  // sl and h are pageable
+    dn_mixer(layers_[layer], layer, (int)S);
+    const size_t vh = cfg_.dn_value_heads, z = vh * cfg_.dn_value_dim;
+    const size_t qkv = 2 * (size_t)cfg_.dn_key_heads * cfg_.dn_key_dim + z;
+    DnDebug d;
+    auto get = [&](auto& v, const void* p, size_t n) {
+        v.resize(S * n);
+        CK(cudaMemcpyAsync(v.data(), p, v.size() * sizeof(v[0]), cudaMemcpyDeviceToHost, st_));
+    };
+    get(d.pre, dn_pre_, qkv); get(d.z, dn_z_, z); get(d.o, dn_o_, z); get(d.y, y_, H);
+    get(d.beta, dn_beta_, vh); get(d.decay, dn_decay_, vh); get(d.c, dn_c_, qkv); get(d.out, dn_out_, z);
+    CK(cudaStreamSynchronize(st_));
+    LAUNCH_CHECK();
+    return d;
 }
 
 void Engine::gated_attention(int li) {
@@ -332,9 +385,12 @@ void Engine::linear(const Linear& L, const __half* x, __half* y, int S, bool rot
 // ids_/slot_/pos_. The Llama layout takes exactly the original sequence of kernels (bit-exact with the oracle).
 void Engine::forward(int S, bool last_only, bool produce_logits) {
     LAUNCH_CHECK();
-    // N35 P6: until P8 and the layer's tail in forward the first layer's mixer refuses; here, before the embedding
-    // launches (the layer loop's selection below is the one they fill)
-    if (q35_) layers_[0].mixer == Mixer::DeltaNet ? dn_mixer(0) : gated_attention(0);
+    // N35: both mixers and the expert block run per layer through their test entries; the pass refuses here,
+    // before the embedding launches, until the layer's tail is wired in the loop below (the integration)
+    if (q35_)
+        throw std::runtime_error("qwen3_5_moe: the forward pass is not implemented: the mixers and the expert "
+                                 "block run per layer (dn_debug, debug_attention, debug_moe_layer), the layer's "
+                                 "tail is not wired in forward");
     head_argmax_ran_ = false;  // head() sets it when the fused head wrote argmax_
     // An enabled one-row fusion that its launcher refuses would silently measure the unfused path: say so
     // once per engine and fusion (single-row passes only; prefill legitimately uses the multi-row kernels).
@@ -414,8 +470,30 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
         piece(pi);
         // N35 P6: the layer's mixer, by its type. A DeltaNet layer runs on its recurrent state (dn_s_ / dn_win_), a
         // qwen3_5_moe attention layer on its K / V with the output gate; every other family takes the code below.
-        if (L.mixer == Mixer::DeltaNet) dn_mixer(li);
-        else if (cfg_.attn_gate) {  // never the dense attention chain below (dispatch.json: !cfg_.attn_gate on its entries)
+        if (L.mixer == Mixer::DeltaNet) {  // P8: norm, the mixer on the slots' state, residual; then the layer's MoE half
+            dump_x();
+            debug_half("layer_input", li, x_, (size_t)S * H);
+            flush_add();
+            launch_rms_norm_w(f32w_, x_, L.in_norm, h_, S, H, cfg_.eps, st_);
+            dn_mixer(L, li, S);
+            debug_half("attention_projection", li, y_, (size_t)S * H);
+            launch_add(x_, y_, (size_t)S * H, st_);
+            debug_half("attention_residual", li, x_, (size_t)S * H);
+            launch_rms_norm_w(f32w_, x_, L.post_norm, h_, S, H, cfg_.eps, st_);
+            if (P > 1) {  // the group's MoE layer, as below: every piece's mixer half first, then one expert step
+                grp_h_[pi] = h_;
+                if (pi + 1 < P) continue;
+                moe_block_batch(L, grp_h_.data(), P, S);
+                for (int p = 0; p < P; ++p) {
+                    piece(p);
+                    launch_add(x_, y_, (size_t)S * H, st_);
+                }
+                continue;
+            }
+            moe_block(L, h_, S);
+            launch_add(x_, y_, (size_t)S * H, st_);
+            continue;
+        } else if (cfg_.attn_gate) {  // never the dense attention chain below (dispatch.json: !cfg_.attn_gate on its entries)
             flush_add();
             gated_attention(li, S);
             gated_attention(li);  // the layer's tail (the MoE block, P9) is not wired here yet: refused by name

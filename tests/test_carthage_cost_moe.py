@@ -446,6 +446,10 @@ def test_a_family_token_reads_its_weights_its_state_and_its_kv():
     assert d["resident"] - d0["resident"] == 100 * 2 * 2 * 2 * HD35 * 2
     # launches: the MoE's five per layer, then per mixer, two unfused norms per layer, embedding, final norm, head, argmax
     mixers = 6 * moe.MIXER_LAUNCHES["deltanet"] + 2 * moe.MIXER_LAUNCHES["attention"]
+    # a DeltaNet mixer by row count: the qkv | z pair up to 16 rows, the two projections apart above (and the
+    # projections' second launch for a ragged last tile past 128 rows)
+    assert moe.GEMV_MAXM == 16 and moe.deltanet_launches() == moe.MIXER_LAUNCHES["deltanet"]
+    assert [moe.deltanet_launches(n) for n in (1, 16, 17, 20, 128, 160, 256)] == [8, 8, 9, 9, 9, 12, 9]
     assert d["mixer_launches"] == mixers + 2 * L35 + 4 and d["launches"] == L35 * 5 + d["mixer_launches"]
     assert (d["dram"], d["syncs"], d["h2d"]) == (L35 * k * s["raw"], L35, L35 * H * 4)
     warm = moe.decode_token(s, hit=0.5, pos=100)

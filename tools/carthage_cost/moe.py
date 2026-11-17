@@ -42,11 +42,14 @@ SHARE = _const("native/engine.h", r"share_ = (\d+);")  # prefill pieces per expe
 RING_N = _const("native/engine.h", r"ring_n_ = (\d+);")
 KV8_GROUP = _const("kernels/carthage_kv8.cuh", r"KV8_GROUP = (\d+);")
 DT1R_MAX_ROWS = _const("kernels/carthage_kv8.cuh", r"DT1R_MAX_ROWS = (\d+);")
+GEMV_MAXM = _const("kernels/carthage_qlinear.cu", r"#define GEMV_MAXM (\d+)")  # rows launch_qlinear_pair takes
 STAGE_SLOTS = 2  # engine_load.cu: for (int i = 0; i < 2; ++i) al(&stage_slot_[i], slot_bytes)
 MAX_ROWS = 512  # capi_dense.cpp's default prefill chunk (CARTHAGE_DENSE_PREFILL_CHUNK)
 # one-row launches of a mixer whose engine code does not exist yet [estimate: the stage 4 plan's packages P7, P8a + P8b,
 # research/n5/plans/2026-11-17_kat_stage4_native_decode.md]; P12's trace replaces them with the counted ones
-MIXER_LAUNCHES = {"attention": 8, "deltanet": 7}
+# deltanet [counted, P8: Engine::dn_mixer]: quantise, the qkv / z pair, gates, conv, step, gated norm, quantise, out
+# (a pass of more rows: deltanet_launches)
+MIXER_LAUNCHES = {"attention": 8, "deltanet": 8}
 
 # (value, label). dram / pcie / launch / sync / fixed are replaced by the calibration run's values (G354).
 RATES = {
@@ -220,6 +223,15 @@ def qlinear_launches(n: float) -> int:
     return 2 if n > 128 and 0 < n % 128 <= 64 else 1
 
 
+def deltanet_launches(rows: int = 1) -> int:
+    """Engine::dn_mixer's launches for a pass of `rows` rows: two quantisers, gates, conv, step and gated norm, then
+    the three projections. Up to GEMV_MAXM rows qkv and z share one launch (launch_qlinear_pair) and out is one;
+    above, each of the three is launch_qlinear's own count."""
+    if rows < 1:
+        raise ValueError("rows >= 1")
+    return 6 + (2 if rows <= GEMV_MAXM else 3 * qlinear_launches(rows))
+
+
 def prefill_pass(s: dict, rows: int, touched: float | None = None, counts: list[int] | None = None,
                  pos: int = 0, resident: int = 0) -> dict:
     """One prefill pass of `rows` rows over all layers. At or above BATCH_MIN: moe_block_batch, whose ring copies
@@ -346,7 +358,9 @@ def allocations(h: dict, max_len: int, slots: int = 1, kv: str = "fp16", ne1_blo
     per_layer = [kvn * 2, kvn * 2] if kv == "fp16" else [kvn * 2, kvn, kvn // KV8_GROUP * 2]
     shared = [v["n"] for n, v in h.get("linears", {}).items() if n.endswith(".sh_gate")]
     iw, qo, ko = max([c.get("intermediate", 0), I] + shared), heads * max(hd, c.get("v_head_dim", 0)), kvh * hd
-    qn = max(R * max(H, iw, qo), MOE_ROWS * k * I)
+    # the widest quantised input: the DeltaNet output projection reads the gated norm's output (value heads x value dim)
+    dz = s["dn_z"] if s["dn_layers"] else 0
+    qn = max(R * max(H, iw, qo, dz), MOE_ROWS * k * I)
     logits = GRAPH_MAX_ROWS * 2 * c["vocab"]
     scratch = [R * H * 2] * 3 + [R * qo * 2, R * ko * 2, R * ko * 2, R * qo * 2, R * qo * 2] + [R * iw * 2] * 3
     scratch += [logits * 2] + ([logits * 4] if c.get("logits_div", 1.0) != 1.0 or c.get("final_softcap", 0.0) > 0 else [])
@@ -371,7 +385,7 @@ def allocations(h: dict, max_len: int, slots: int = 1, kv: str = "fp16", ne1_blo
     if kv == "fp16" and hd != 128:
         out["tail"] = tail[:2]  # the loader's DT1 scratch needs the INT8 cache or the FP16 class, which is head_dim 128
     qkv, z, vh = s["dn_qkv"], s["dn_z"], s["dn_value_heads"]
-    # the stage 4 design's buffers [estimate until P8 lands]: both projections fp16, the conv's output, the two gates
+    # the mixer's buffers (native/engine_forward.cu dn_scratch_bytes): both projections fp16, the conv's output, the two gates
     # and the step's output fp32, the gated norm's output fp16
     dn = [R * qkv * 2, R * qkv * 4, R * z * 2, R * vh * 4, R * vh * 4, R * z * 4, R * z * 2] if s["dn_layers"] else []
     order = {"arena": 0, "experts": 1, "kv": 2, "state": 3, "scratch": 4, "dn_scratch": 5, "moe": 6, "tail": 7}

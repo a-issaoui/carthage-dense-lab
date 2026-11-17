@@ -54,6 +54,11 @@ struct LayerW {
     Linear q_gate;  // qwen3_5_moe attention layers: the output gate's rows of q_proj (N35 P7)
     // MLA (kv_lora_rank > 0): q_a -> q_a_norm -> q_b (or q), kv_a -> kv_a_norm; kv_b absorbed as w_uk / w_uv
     Linear q_a, q_b, kv_a;
+    // Gated DeltaNet (mixer == DeltaNet): the q | k | v and z projections, the output projection and the fp32 rows:
+    // gate rows a / b [value heads, hidden], A_log / dt_bias [value heads], conv taps [qkv, dn_conv], norm gain [value dim]
+    Linear dn_qkv, dn_z, dn_out;
+    const float *dn_a = nullptr, *dn_b = nullptr, *dn_A_log = nullptr, *dn_dt_bias = nullptr, *dn_conv = nullptr;
+    const float* dn_norm = nullptr;
     const __half *q_a_norm = nullptr, *kv_a_norm = nullptr, *w_uk = nullptr, *w_uv = nullptr;
     // MoE (router set): experts on the GPU (gpu_slot0 = first slot in the expert buffer) or on the CPU (cpu_experts:
     // per expert gate / up / down in the CPU kernel layout); optional sigmoid-gated shared expert
@@ -131,13 +136,22 @@ class Engine {
     // DeltaNet layer, fp32, read / written whole (fixture comparisons; the layout test's one changed float)
     std::vector<float> dn_get(int layer, int slot, bool window);
     void dn_set(int layer, int slot, bool window, const std::vector<float>& v);
+    // N35 P8: one Gated DeltaNet mixer on its own (forward refuses the family; tests/test_q35_deltanet*.py):
+    // h [rows, hidden] the mixer's normed input, one row per entry of slots (a slot's rows in order are its next
+    // tokens). Advances those slots' state and window; returns each stage. Lengths are not touched.
+    struct DnDebug {
+        std::vector<__half> pre, z, o, y;         // qkv and z projections, the gated norm's output, the mixer's output
+        std::vector<float> beta, decay, c, out;   // gates [rows, value heads], q | k | v after the conv, S^T q
+    };
+    DnDebug dn_debug(int layer, const std::vector<int>& slots, const std::vector<__half>& h);
+    std::vector<size_t> dn_scratch_bytes() const;  // the mixer's scratch buffers, in allocation order (empty: none)
     void debug_set_len(int slot, int n);  // tests only: a length without a pass (the layout test: forward refuses)
     // tests only (N35 P7, tests/test_q35_attention.py): one qwen3_5_moe attention layer on given stream rows x
     // [S, hidden] fp16, written at positions start .. start + S - 1 of a slot; the code forward() will run for the layer
     struct AttentionRows { std::vector<uint16_t> att, y, x; };  // gated attention [S, heads * head_dim], o's output, x + y
     AttentionRows debug_attention(int layer, int slot, int start, const std::vector<uint16_t>& x);
     // N35 P9, tests only, qwen3_5_moe only (tests/test_q35_moe.py: the family's forward refuses by name until the
-    // DeltaNet mixer and the layer's tail are wired; any other family is refused here, its MoE block is tested
+    // layer's tail is wired; any other family is refused here, its MoE block is tested
     // through forward): one
     // layer's MoE block on rows [S, H] fp16, as forward runs it (moe_block, the batched pass from moe_batch_min_
     // rows), flushed and joined. ids / w [S, k]: the routing, for S <= MOE_ROWS (one sub-chunk); y [S, H] fp16.
@@ -389,7 +403,12 @@ class Engine {
     void dn_zero(int slot);
     uint64_t dn_digest(uint64_t h);  // kv_digest's tail
     std::pair<float*, size_t> dn_span(int layer, int slot, bool window) const;  // a slot's floats in a layer's buffer
-    void dn_mixer(int li);         // P8: the Gated DeltaNet mixer (refuses by name until then)
+    // P8: the Gated DeltaNet mixer of layer li on the pass's S rows: h_ (normed) -> y_, the rows' slots (slot_) advanced
+    void dn_mixer(const LayerW& L, int li, int S);
+    // its scratch, [max_rows, ...]: qkv projection, q | k | v after the conv, z projection, the gates, S^T q, the gated
+    // norm's output (tools/carthage_cost/moe.py allocations, group dn_scratch: the same order)
+    __half *dn_pre_ = nullptr, *dn_z_ = nullptr, *dn_o_ = nullptr;
+    float *dn_c_ = nullptr, *dn_beta_ = nullptr, *dn_decay_ = nullptr, *dn_out_ = nullptr;
     void gated_attention(int li);  // forward()'s call: refuses by name until it runs the layer's tail (P9's block)
     void gated_attention(int li, int S);  // P7: attention with the output gate and the partial rotary, x_ += o(att)
     bool qkv(const LayerW& L, int S);     // q, k, v on the staged quantisation: TRI1 (true), else pair / single launches

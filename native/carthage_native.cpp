@@ -1719,6 +1719,45 @@ static int moeblock(const char* model, const char* in_path, const char* out_path
     return 0;
 }
 
+// dnmix model slots max_len rows script out (N35 P8, tests/test_q35_deltanet_in.py, tests/test_q35_deltanet.py): Gated
+// DeltaNet mixers driven one call at a time: forward refuses the family (no layer tail). rows = the engine's largest
+// pass (up to 16: one launch for the qkv | z pair; above, the two projections apart). The script is int32 records:
+//   1 layer n slot[n], then n * hidden fp16: the mixer of `layer` on n normed rows (a slot's rows are its next tokens)
+//   2 slot: reset the slot
+// Each mixer call appends to `out`, raw: the mixer's output [n, hidden], the qkv and z projections and the gated
+// norm's output (fp16); beta, decay, q | k | v after the conv, S^T q (fp32); then the layer's S and conv window of
+// every slot (fp32).
+static int dnmix(const char* model, int slots, int max_len, int rows, const char* script, const char* out) {
+    Engine eng(model, slots, max_len, rows, 0, 0.0);
+    std::ifstream in(script, std::ios::binary);
+    std::ofstream of(out, std::ios::binary);
+    if (!in || !of) throw std::runtime_error("dnmix: cannot open the script or the output");
+    const auto put = [&](const auto& v) { of.write((const char*)v.data(), (std::streamsize)(v.size() * sizeof(v[0]))); };
+    const auto take = [&](auto& v) {
+        in.read((char*)v.data(), (std::streamsize)(v.size() * sizeof(v[0])));
+        if (!in) throw std::runtime_error("dnmix: truncated script");
+    };
+    const size_t H = eng.config().hidden;
+    int32_t op = 0;
+    while (in.read((char*)&op, 4)) {
+        std::vector<int32_t> a(op == 1 ? 2 : 1);
+        take(a);
+        if (op == 2) { eng.reset(a[0]); continue; }
+        if (op != 1 || a[1] < 1 || a[1] > rows) throw std::runtime_error("dnmix: bad record");
+        std::vector<int32_t> sl(a[1]);
+        take(sl);
+        std::vector<__half> h(sl.size() * H);
+        take(h);
+        const Engine::DnDebug d = eng.dn_debug(a[0], std::vector<int>(sl.begin(), sl.end()), h);
+        put(d.y); put(d.pre); put(d.z); put(d.o); put(d.beta); put(d.decay); put(d.c); put(d.out);
+        for (const bool window : {false, true})
+            for (int s = 0; s < slots; ++s) put(eng.dn_get(a[0], s, window));
+    }
+    of.flush();
+    if (!of) throw std::runtime_error("dnmix: failed to write the output");
+    return 0;
+}
+
 // Profiling subcommands historically default to context 300, unlike decodebench's explicit context: keep the default
 // (scripts depend on it) but never silently - a profile at an unintended context is not the measured configuration.
 // layout model slots max_len (N35 P6, tests/test_q35_layout.py): the engine's own accounting of its per-layer buffers
@@ -1738,6 +1777,9 @@ static int layout(const char* model, int slots, int max_len) {
     list("state_bytes", &Engine::LayerBytes::state);
     list("window_bytes", &Engine::LayerBytes::window);
     printf("\"kv_pos_bytes\": %zu, \"arena_bytes\": %zu, ", eng.kv_position_bytes(), eng.arena_bytes());
+    printf("\"dn_scratch_bytes\": [");  // P8: the DeltaNet mixer's scratch, in allocation order
+    for (size_t i = 0; i < eng.dn_scratch_bytes().size(); ++i) printf("%s%zu", i ? ", " : "", eng.dn_scratch_bytes()[i]);
+    printf("], ");
     std::vector<int> dn;  // the layers with recurrent state
     for (size_t i = 0; i < lb.size(); ++i)
         if (lb[i].state) dn.push_back((int)i);
@@ -1854,6 +1896,8 @@ int main(int argc, char** argv) {
         if (argc >= 7 && !strcmp(argv[1], "attnlayer")) return attnlayer(argv[2], atoi(argv[3]), atoi(argv[4]), argv[5], argv[6]);
         if (argc >= 8 && !strcmp(argv[1], "moeblock"))
             return moeblock(argv[2], argv[3], argv[4], atoi(argv[5]), atoi(argv[6]), std::max(0.0, atof(argv[7])));
+        if (argc >= 8 && !strcmp(argv[1], "dnmix"))
+            return dnmix(argv[2], atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), argv[6], argv[7]);
         if (argc >= 3 && !strcmp(argv[1], "rowcost")) return rowcost(argv[2], context_arg(argc, argv, 3, "rowcost"));
         if (argc >= 5 && !strcmp(argv[1], "routedump")) {  // routedump model ids.txt out.bin: 16-row decode-path passes
             Engine eng(argv[2], 1, test_max_len(), 512, 0, expert_gpu_mb());

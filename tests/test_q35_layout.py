@@ -132,6 +132,8 @@ def test_cost_model_allocations_agree_byte_for_byte(q35, one, two, slots):
     assert want["kv"] == kv
     assert want["state"] == state
     assert want["arena"] == [got["arena_bytes"]]
+    dn = moe.allocations(Cbin(q35).header, MAX_LEN, slots=slots, rows=16)["dn_scratch"]  # layout() loads for 16-row passes
+    assert dn == got["dn_scratch_bytes"] and 0 < sum(dn) < 2 << 20  # P8: the mixer's row scratch, slot-independent
 
 
 def test_digest_sees_one_float_of_the_state_and_of_the_window(one, two):

@@ -43,6 +43,7 @@ setup(
                 'kernels/carthage_norm.cu',
                 'kernels/carthage_moe.cu',
                 'kernels/carthage_mla.cu',
+                'kernels/carthage_deltanet.cu',
             ],
             extra_compile_args={
                 'cxx': ['-O3'],

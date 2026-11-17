@@ -202,6 +202,18 @@ void launch_rope_kv_norm_f32(__half* qp, __half* kp, const __half* vp, const flo
                              const float* cosT, const float* sinT, const int64_t* slot, const int64_t* pos, __half* qo,
                              __half* kc, __half* vc, int S, int H, int KVH, int D, int R, int L, bool kv1,
                              cudaStream_t st);
+// Gated DeltaNet mixer (kernels/carthage_deltanet.cu; dispatch.json dn.gates, dn.conv, dn.step, dn.gated_norm). The
+// bool launchers return false without launching: a tap count or a tile the kernel does not take.
+void launch_dn_gates(const __half* h, const float* a, const float* b, const float* A_log, const float* dt_bias, int M,
+                     int VH, int H, float* beta, float* decay, cudaStream_t st);
+bool launch_dn_conv(const __half* pre, const float* w, float* win, const int64_t* slot, float* out, int M, int KH,
+                    int DK, int VH, int DV, int CK, cudaStream_t st);
+bool launch_dn_step(const float* c, const float* beta, const float* decay, float* S, const int64_t* slot, float* out,
+                    int M, int KH, int DK, int VH, int DV, cudaStream_t st);
+int dn_step_tile(int KH, int DK, int VH, int DV);  // state columns per block on this device, 0 = no launch
+const char* dn_refusal(int KH, int DK, int VH, int DV, int CK);  // why the conv or the step would not launch, or nullptr
+void launch_dn_gated_norm(const float* x, const __half* z, const float* gain, __half* o, int M, int VH, int DV,
+                          float eps, cudaStream_t st);
 inline void launch_rms_norm_w(bool f32, const __half* x, const __half* w, __half* y, int M, int K, float eps,
                               cudaStream_t st) {
     if (f32) launch_rms_norm(x, reinterpret_cast<const float*>(w), y, M, K, eps, st);

@@ -192,12 +192,7 @@ __global__ void moe_logits_kernel(const __half* __restrict__ h, const W* __restr
                                   float* __restrict__ lg_out) {
     const int m = blockIdx.y, e = blockIdx.x * (blockDim.x / 32) + threadIdx.x / 32, lane = threadIdx.x % 32;
     if (e >= E) return;
-    const __half* x = h + (size_t)m * H;
-    const W* r = router + (size_t)e * H;
-    float s = 0.f;
-    for (int i = lane; i < H; i += 32) s = wrow_acc(s, x[i], r[i]);
-#pragma unroll
-    for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffffu, s, o);
+    const float s = wrow_dot_warp(h + (size_t)m * H, router + (size_t)e * H, H, lane);
     if (lane == 0) lg_out[(size_t)m * E + e] = s;
 }
 

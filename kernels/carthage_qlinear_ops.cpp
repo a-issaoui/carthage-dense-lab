@@ -502,8 +502,163 @@ torch::Tensor attn_gate(torch::Tensor att, torch::Tensor g) {
     return out;
 }
 
+// ---- Gated DeltaNet mixer (kernels/carthage_deltanet.cu, qwen3_5_moe): the kernels the native runtime launches, for
+// the kernel-backed reference (tests/test_q35_deltanet_in.py, tests/test_q35_deltanet.py)
+void launch_dn_gates(const __half* h, const float* a, const float* b, const float* A_log, const float* dt_bias, int M,
+                     int VH, int H, float* beta, float* decay, cudaStream_t st);
+bool launch_dn_conv(const __half* pre, const float* w, float* win, const int64_t* slot, float* out, int M, int KH,
+                    int DK, int VH, int DV, int CK, cudaStream_t st);
+bool launch_dn_step(const float* c, const float* beta, const float* decay, float* S, const int64_t* slot, float* out,
+                    int M, int KH, int DK, int VH, int DV, cudaStream_t st);
+int dn_step_tile(int KH, int DK, int VH, int DV);
+void launch_dn_gated_norm(const float* x, const __half* z, const float* gain, __half* o, int M, int VH, int DV,
+                          float eps, cudaStream_t st);
+
+// h [M, H] fp16; a, b [VH, H], A_log, dt_bias [VH] fp32 -> (beta [M, VH], decay [M, VH]) fp32
+std::vector<torch::Tensor> dn_gates(torch::Tensor h, torch::Tensor a, torch::Tensor b, torch::Tensor A_log,
+                                    torch::Tensor dt_bias) {
+    CHECK_CUDA_CONTIG(h, torch::kHalf);
+    CHECK_CUDA_CONTIG(a, torch::kFloat32);
+    CHECK_CUDA_CONTIG(b, torch::kFloat32);
+    CHECK_CUDA_CONTIG(A_log, torch::kFloat32);
+    CHECK_CUDA_CONTIG(dt_bias, torch::kFloat32);
+    TORCH_CHECK(h.dim() == 2 && h.size(0) > 0 && h.size(1) > 0 && a.dim() == 2 && a.size(0) > 0,
+                "dn_gates: h must be [M, H] and a [VH, H], all positive");
+    const int64_t M = h.size(0), H = h.size(1), VH = a.size(0);
+    TORCH_CHECK(a.size(1) == H && b.dim() == 2 && b.size(0) == VH && b.size(1) == H && A_log.numel() == VH &&
+                    dt_bias.numel() == VH,
+                "dn_gates: a, b must be [VH, H] and A_log, dt_bias [VH]");
+    for (const torch::Tensor* t : {&a, &b, &A_log, &dt_bias})
+        TORCH_CHECK(t->device() == h.device(), "all tensors must be on the same device");
+    check_int(M, "M");
+    check_int(H, "H");
+    check_int(2 * VH, "2 VH");
+    const at::cuda::CUDAGuard guard(h.device());
+    auto f = h.options().dtype(torch::kFloat32);
+    auto beta = torch::empty({M, VH}, f), decay = torch::empty({M, VH}, f);
+    launch_dn_gates(HP(h), a.data_ptr<float>(), b.data_ptr<float>(), A_log.data_ptr<float>(), dt_bias.data_ptr<float>(),
+                    (int)M, (int)VH, (int)H, beta.data_ptr<float>(), decay.data_ptr<float>(),
+                    at::cuda::getCurrentCUDAStream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    return {beta, decay};
+}
+
+// The rows' slots [M] int64 against a per-slot buffer [NS, ...]. The buffer is written in place at the slot, so the
+// range is always checked here (a reference op: the copy and the sync cost nothing that matters).
+static void dn_check_slot(const torch::Tensor& slot, int64_t M, const torch::Tensor& per_slot) {
+    CHECK_CUDA_CONTIG(slot, torch::kInt64);
+    TORCH_CHECK(slot.dim() == 1 && slot.size(0) == M, "slot must be [M]");
+    TORCH_CHECK(slot.device() == per_slot.device(), "all tensors must be on the same device");
+    const int64_t mn = slot.min().item<int64_t>(), mx = slot.max().item<int64_t>();
+    TORCH_CHECK(mn >= 0 && mx < per_slot.size(0), "slot values [", mn, ", ", mx, "] outside [0, ", per_slot.size(0), ")");
+}
+
+// pre [M, C] fp16 (the qkv projection, C = 2 KH DK + VH DV); w [C, CK] fp32; win [NS, C, CK - 1] fp32, updated in
+// place; slot [M] int64 -> [M, C] fp32: SiLU(conv), q and k L2-normalised per key head, q also / sqrt(DK)
+torch::Tensor dn_conv(torch::Tensor pre, torch::Tensor w, torch::Tensor win, torch::Tensor slot, int64_t key_heads,
+                      int64_t key_dim, int64_t value_heads, int64_t value_dim) {
+    CHECK_CUDA_CONTIG(pre, torch::kHalf);
+    CHECK_CUDA_CONTIG(w, torch::kFloat32);
+    CHECK_CUDA_CONTIG(win, torch::kFloat32);
+    TORCH_CHECK(pre.dim() == 2 && pre.size(0) > 0 && w.dim() == 2 && win.dim() == 3 && win.size(0) > 0,
+                "dn_conv: pre [M, C], w [C, CK], win [NS, C, CK - 1]");
+    TORCH_CHECK(key_heads > 0 && key_dim > 0 && value_heads > 0 && value_dim > 0, "dn_conv: heads and widths > 0");
+    const int64_t M = pre.size(0), C = pre.size(1), CK = w.size(1);
+    check_int(M, "M");
+    check_int(C, "C");
+    check_int(key_heads, "KH");
+    check_int(key_dim, "DK");
+    check_int(value_heads, "VH");
+    check_int(value_dim, "DV");
+    TORCH_CHECK(C == 2 * key_heads * key_dim + value_heads * value_dim, "dn_conv: C must be 2 KH DK + VH DV");
+    TORCH_CHECK(w.size(0) == C && win.size(1) == C && win.size(2) == CK - 1, "dn_conv: w / win shape");
+    TORCH_CHECK(w.device() == pre.device() && win.device() == pre.device(), "all tensors must be on the same device");
+    dn_check_slot(slot, M, win);
+    const at::cuda::CUDAGuard guard(pre.device());
+    auto out = torch::empty({M, C}, pre.options().dtype(torch::kFloat32));
+    const bool ok = launch_dn_conv(HP(pre), w.data_ptr<float>(), win.data_ptr<float>(), slot.data_ptr<int64_t>(),
+                                   out.data_ptr<float>(), (int)M, (int)key_heads, (int)key_dim, (int)value_heads,
+                                   (int)value_dim, (int)CK, at::cuda::getCurrentCUDAStream());
+    TORCH_CHECK(ok, "dn_conv: the conv kernel must have 2 to 8 taps, got ", CK);
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    return out;
+}
+
+// c [M, C] fp32 (dn_conv's output); beta, decay [M, VH] fp32; S [NS, VH, DK, DV] fp32, updated in place; slot [M]
+// int64 -> [M, VH DV] fp32: the state read with q after each token's decay and rank-1 write
+torch::Tensor dn_step(torch::Tensor c, torch::Tensor beta, torch::Tensor decay, torch::Tensor S, torch::Tensor slot,
+                      int64_t key_heads) {
+    CHECK_CUDA_CONTIG(c, torch::kFloat32);
+    CHECK_CUDA_CONTIG(beta, torch::kFloat32);
+    CHECK_CUDA_CONTIG(decay, torch::kFloat32);
+    CHECK_CUDA_CONTIG(S, torch::kFloat32);
+    TORCH_CHECK(c.dim() == 2 && c.size(0) > 0 && S.dim() == 4 && S.numel() > 0 && key_heads > 0,
+                "dn_step: c [M, C], S [NS, VH, DK, DV], key_heads > 0");
+    const int64_t M = c.size(0), VH = S.size(1), DK = S.size(2), DV = S.size(3);
+    check_int(M, "M");
+    check_int(c.size(1), "C");
+    check_int(VH, "VH");
+    check_int(DK, "DK");
+    check_int(DV, "DV");
+    check_int(key_heads, "KH");
+    TORCH_CHECK(c.size(1) == 2 * key_heads * DK + VH * DV, "dn_step: C must be 2 KH DK + VH DV");
+    TORCH_CHECK(beta.dim() == 2 && beta.size(0) == M && beta.size(1) == VH && decay.sizes() == beta.sizes(),
+                "dn_step: beta and decay must be [M, VH]");
+    for (const torch::Tensor* t : {&beta, &decay, &S})
+        TORCH_CHECK(t->device() == c.device(), "all tensors must be on the same device");
+    dn_check_slot(slot, M, S);
+    const at::cuda::CUDAGuard guard(c.device());
+    auto out = torch::empty({M, VH * DV}, c.options());
+    const bool ok = launch_dn_step(c.data_ptr<float>(), beta.data_ptr<float>(), decay.data_ptr<float>(),
+                                   S.data_ptr<float>(), slot.data_ptr<int64_t>(), out.data_ptr<float>(), (int)M,
+                                   (int)key_heads, (int)DK, (int)VH, (int)DV, at::cuda::getCurrentCUDAStream());
+    TORCH_CHECK(ok, "dn_step: VH must be a multiple of KH and one warp of columns must fit the block's shared memory");
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    return out;
+}
+
+// The state columns one dn_step block holds on the current device (0: dn_step refuses the geometry); DV / this,
+// rounded up, is the tile count per value head (tests/test_q35_deltanet.py: more than one tile).
+int64_t dn_step_tile_op(int64_t key_heads, int64_t key_dim, int64_t value_heads, int64_t value_dim) {
+    for (const int64_t v : {key_heads, key_dim, value_heads, value_dim}) check_int(v, "dn_step_tile");
+    return dn_step_tile((int)key_heads, (int)key_dim, (int)value_heads, (int)value_dim);
+}
+
+// x [M, VH DV] fp32 (dn_step's output), z [M, VH DV] fp16, gain [DV] fp32 -> fp16 [M, VH DV]: RMSNorm per value head
+// times the gain, times SiLU(z)
+torch::Tensor dn_gated_norm(torch::Tensor x, torch::Tensor z, torch::Tensor gain, double eps) {
+    CHECK_CUDA_CONTIG(x, torch::kFloat32);
+    CHECK_CUDA_CONTIG(z, torch::kHalf);
+    CHECK_CUDA_CONTIG(gain, torch::kFloat32);
+    TORCH_CHECK(x.dim() == 2 && x.size(0) > 0 && gain.dim() == 1 && gain.size(0) > 0,
+                "dn_gated_norm: x [M, VH DV], gain [DV]");
+    const int64_t M = x.size(0), DV = gain.size(0), VH = x.size(1) / DV;
+    TORCH_CHECK(VH > 0 && VH * DV == x.size(1) && z.sizes() == x.sizes(), "dn_gated_norm: x and z must be [M, VH DV]");
+    TORCH_CHECK(z.device() == x.device() && gain.device() == x.device(), "all tensors must be on the same device");
+    check_int(M, "M");
+    check_int(x.size(1), "VH DV");
+    const at::cuda::CUDAGuard guard(x.device());
+    auto o = torch::empty_like(z);
+    launch_dn_gated_norm(x.data_ptr<float>(), HP(z), gain.data_ptr<float>(),
+                         reinterpret_cast<__half*>(o.data_ptr<at::Half>()), (int)M, (int)VH, (int)DV, (float)eps,
+                         at::cuda::getCurrentCUDAStream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    return o;
+}
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("attn_gate", &attn_gate, "att * sigmoid(g) elementwise, fp16 (qwen3_5_moe attention output gate)");
+    m.def("dn_gates", &dn_gates, "Gated DeltaNet: beta = sigmoid(h . b), decay = exp(-exp(A_log) softplus(h . a + dt_bias))",
+          py::arg("h"), py::arg("a"), py::arg("b"), py::arg("A_log"), py::arg("dt_bias"));
+    m.def("dn_conv", &dn_conv, "Gated DeltaNet: causal conv on the slot's window + SiLU, q / k L2 norm (window in place)",
+          py::arg("pre"), py::arg("w"), py::arg("win"), py::arg("slot"), py::arg("key_heads"), py::arg("key_dim"),
+          py::arg("value_heads"), py::arg("value_dim"));
+    m.def("dn_step", &dn_step, "Gated DeltaNet: decay, rank-1 write and read of the slot's state, row by row (in place)",
+          py::arg("c"), py::arg("beta"), py::arg("decay"), py::arg("S"), py::arg("slot"), py::arg("key_heads"));
+    m.def("dn_step_tile", &dn_step_tile_op, "Gated DeltaNet: state columns per dn_step block on the current device (0: refused)",
+          py::arg("key_heads"), py::arg("key_dim"), py::arg("value_heads"), py::arg("value_dim"));
+    m.def("dn_gated_norm", &dn_gated_norm, "Gated DeltaNet: RMSNorm per value head (fp32 gain) times SiLU(z), fp16",
+          py::arg("x"), py::arg("z"), py::arg("gain"), py::arg("eps"));
     m.def("moe_route", &moe_route, "MoE routing: fp32 logits, softmax, top-k (ties -> lowest index), optional renorm");
     m.def("gate_sigmoid", &gate_sigmoid, "sigmoid(h . g) per row (shared-expert gate)");
     m.def("mla_cache_write", &mla_cache_write, "MLA: write normed latent + rotated rope key at (slot, pos)");

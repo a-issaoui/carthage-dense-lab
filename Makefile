@@ -17,7 +17,8 @@ MODEL_KERNELS := kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu \
 	kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu \
 	kernels/carthage_decode_tiled.cu \
 	kernels/carthage_moe.cu \
-	kernels/carthage_mla.cu
+	kernels/carthage_mla.cu \
+	kernels/carthage_deltanet.cu
 NE1_KERNELS := kernels/carthage_ne1.cu
 ENGINE_SRCS := native/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu
 ENGINE_HDRS := $(sort $(shell find native kernels -name '*.h' -o -name '*.cuh'))
@@ -28,7 +29,7 @@ ENGINE_DEPS := $(ENGINE_HDRS) $(ENGINE_HDR_LIST) Makefile
 # headers the kernel .cu files include (qlinear / attention / prefill_flash / kv8 / decode_tiled / norm): every target
 # compiling one of them lists these, or an edited header leaves a stale test binary
 KERNEL_CUH := kernels/carthage_kv8.cuh kernels/carthage_quant_chunk.cuh kernels/carthage_carveout.cuh kernels/carthage_gemv_body.cuh \
-	kernels/carthage_wrow.cuh
+	kernels/carthage_wrow.cuh kernels/carthage_block_sum.cuh
 
 .PHONY: all native debug format-benchmarks head-pruning tests test check-arch clean python-ext sanitize bandwidth-bench \
 	lint lint-py lint-cpp lint-syntax asan

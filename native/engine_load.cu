@@ -54,8 +54,8 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     // N35 P6: qwen3_5_moe stays refused (by its `requires`) until every package of the native decode has landed.
     // CARTHAGE_Q35_LAYOUT=1 (tests/test_q35_layout.py, test_q35_moe.py) reads the header against the family's full
     // feature list and loads what has landed: the per-layer K / V and recurrent state, rollback and kv_digest (P6),
-    // the experts and their cache (P9, driven by debug_moe_layer). forward() refuses by name at the first layer's
-    // mixer.
+    // the gated attention (P7, debug_attention), the Gated DeltaNet mixer (P8, dn_debug), the experts and their
+    // cache (P9, debug_moe_layer). forward() refuses the family by name: the layer's tail is not wired there yet.
     const bool q35_layout = env_flag("CARTHAGE_Q35_LAYOUT", false);
     const cbin::Header cb = cbin::read_header(base, fsize, fsize,
                                               q35_layout ? &cbin::q35_features() : &cbin::engine_features());
@@ -345,7 +345,30 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         L.router = (const __half*)ptr(p + ".router");
         L.sh_gate = lin(p + ".sh_gate"); L.sh_up = lin(p + ".sh_up"); L.sh_down = lin(p + ".sh_down");
         L.sh_router = (const __half*)ptr(p + ".sh_router");
-        if (q35_ && q35_desc.layer_types[i] == "deltanet") L.mixer = Mixer::DeltaNet;
+        if (q35_ && q35_desc.layer_types[i] == "deltanet") {  // N35 P8: the mixer's tensors (set checked by describe)
+            L.mixer = Mixer::DeltaNet;
+            L.dn_qkv = lin(p + ".dn_qkv"); L.dn_z = lin(p + ".dn_z"); L.dn_out = lin(p + ".dn_out");
+            L.dn_a = (const float*)ptr(p + ".dn_a"); L.dn_b = (const float*)ptr(p + ".dn_b");
+            L.dn_A_log = (const float*)ptr(p + ".dn_A_log"); L.dn_dt_bias = (const float*)ptr(p + ".dn_dt_bias");
+            L.dn_conv = (const float*)ptr(p + ".dn_conv"); L.dn_norm = (const float*)ptr(p + ".dn_norm");
+            const int zw = cfg_.dn_value_heads * cfg_.dn_value_dim, qkv = 2 * cfg_.dn_key_heads * cfg_.dn_key_dim + zw;
+            // the projections against the scratch planned from the config widths (dn_pre_, dn_z_, dn_o_, y_); the
+            // quantiser takes whole 64-wide chunks of the gated norm's output
+            if (L.dn_qkv.n != qkv || L.dn_qkv.k != cfg_.hidden || L.dn_z.n != zw || L.dn_z.k != cfg_.hidden ||
+                L.dn_out.n != cfg_.hidden || L.dn_out.k != zw || zw % 64 != 0 || !L.dn_a || !L.dn_b || !L.dn_A_log ||
+                !L.dn_dt_bias || !L.dn_conv || !L.dn_norm)
+                throw std::runtime_error("qwen3_5_moe: " + p + ": the Gated DeltaNet tensors do not match the config "
+                                         "(qkv, z, out widths; value heads x value dim a multiple of 64)");
+            // the kernels' own limits on this device, before any launch: a refusal after the conv has advanced a
+            // slot's window would leave it ahead of the state and the length
+            if (const char* why = dn_refusal(cfg_.dn_key_heads, cfg_.dn_key_dim, cfg_.dn_value_heads, cfg_.dn_value_dim,
+                                             cfg_.dn_conv))
+                throw std::runtime_error("qwen3_5_moe: Gated DeltaNet (key " + std::to_string(cfg_.dn_key_heads) + " x " +
+                                         std::to_string(cfg_.dn_key_dim) + ", value " +
+                                         std::to_string(cfg_.dn_value_heads) + " x " +
+                                         std::to_string(cfg_.dn_value_dim) + ", conv " + std::to_string(cfg_.dn_conv) +
+                                         "): " + why);
+        }
         layers_.push_back(L);
     }
     // The byte-size checks in lin() make each individual packed tensor safe.  These semantic checks additionally
@@ -682,7 +705,9 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     const size_t R = max_rows_, H = cfg_.hidden, Iw = iw;
     const size_t QO = std::max((size_t)cfg_.heads * cfg_.head_dim, (size_t)cfg_.heads * cfg_.v_head_dim);
     const size_t KO = (size_t)cfg_.kv_heads * cfg_.head_dim;
-    const size_t Kmax = std::max(std::max(H, Iw), QO);
+    // N35 P8: the DeltaNet output projection quantises the gated norm's output (value heads x value dim wide)
+    const size_t DZ = dn_layers_ ? (size_t)cfg_.dn_value_heads * cfg_.dn_value_dim : 0;
+    const size_t Kmax = std::max(std::max(std::max(H, Iw), QO), DZ);
     auto al = [](void** p, size_t n) { CK(cudaMalloc(p, n)); };
     al((void**)&x_, R * H * 2); al((void**)&h_, R * H * 2); al((void**)&y_, R * H * 2);
     al((void**)&qp_, R * QO * 2); al((void**)&kp_, R * KO * 2); al((void**)&vp_, R * KO * 2);
@@ -709,6 +734,11 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         CK(cudaMemcpy(emb_iota_, io.data(), R * 4, cudaMemcpyHostToDevice));
         CK(cudaMallocHost(&emb_qw_stage_, R * kw * 4));
         CK(cudaMallocHost(&emb_sc_stage_, R * kg * 2));
+    }
+    if (dn_layers_) {  // N35 P8: the mixer's scratch, from the config widths (the VRAM model's `dn_scratch` group)
+        const std::vector<size_t> b = dn_scratch_bytes();
+        al((void**)&dn_pre_, b[0]); al((void**)&dn_c_, b[1]); al((void**)&dn_z_, b[2]); al((void**)&dn_beta_, b[3]);
+        al((void**)&dn_decay_, b[4]); al((void**)&dn_out_, b[5]); al((void**)&dn_o_, b[6]);
     }
     if (mla) {
         al((void**)&mqa_, R * std::max(cfg_.q_lora_rank, 1) * 2);
@@ -992,6 +1022,9 @@ void Engine::release() {
     for (auto* p : vc_) cudaFree(p);
     for (auto* p : dn_s_) cudaFree(p);
     for (auto* p : dn_win_) cudaFree(p);
+    for (void* p : {(void*)dn_pre_, (void*)dn_c_, (void*)dn_z_, (void*)dn_beta_, (void*)dn_decay_, (void*)dn_out_,
+                    (void*)dn_o_})
+        cudaFree(p);
     for (auto* p : ks_) cudaFree(p);
     for (auto* p : vs_) cudaFree(p);
     for (void* p : {(void*)x_, (void*)h_, (void*)y_, (void*)qp_, (void*)kp_, (void*)vp_, (void*)q_, (void*)att_,

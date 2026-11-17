@@ -3,7 +3,7 @@ qwen3_5_moe engine. The file stores each expert in the CPU kernel's layout, so t
 into its pinned host block as stored (no re-lay) and the 30B path's blocks run on it unchanged: route, the CPU
 experts, the per-expert GPU cache with its direct block upload, the sigmoid-gated shared expert.
 
-The family's forward still refuses by name (the DeltaNet mixer, the layer's tail), so the block is driven alone:
+The family's forward still refuses by name (the layer's tail is not wired), so the block is driven alone:
 `build/carthage-native moeblock MODEL IN OUT MAX_LEN MAX_ROWS EXPERT_GPU_MB` (carthage_native.cpp moeblock(), under
 `CARTHAGE_Q35_LAYOUT=1` like tests/test_q35_layout.py) runs Engine::debug_moe_layer on each record of IN
 (layer, rows, the rows' fp16 input) and writes the routed ids, weights and the block's fp16 output.

@@ -1,7 +1,7 @@
 """N35 stage 4, package P7 (research/n5/plans/2026-11-17_kat_stage4_native_decode.md): the gated attention mixer of a
 qwen3_5_moe attention layer in the native engine (Engine::gated_attention, native/engine_forward.cu).
 
-The family's forward still refuses at its first DeltaNet layer, so the mixer is driven one layer at a time:
+The family's forward still refuses by name (the layer's tail is not wired), so the mixer is driven one layer at a time:
 `build/carthage-native attnlayer MODEL SLOTS MAX_LEN CASE OUT` (carthage_native.cpp attnlayer(), through
 Engine::debug_attention) runs the calls of a case file on one engine and writes, per call, the gated attention, O's
 output and the stream after the residual add.

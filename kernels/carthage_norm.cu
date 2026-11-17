@@ -3,6 +3,7 @@
 #include <cuda_fp16.h>
 #include <stdint.h>
 
+#include "carthage_block_sum.cuh"    // layer_norm_kernel's reduction
 #include "carthage_quant_chunk.cuh"  // U06d-5 (add_rms_norm_quant_ilv_kernel only)
 #include "carthage_wrow.cuh"         // the gain as fp16 or fp32 (N5 P5)
 
@@ -137,18 +138,6 @@ bool launch_add_rms_norm_quant_ilv(__half* x, const __half* r, const __half* w, 
 // so a row's result never depends on the row count. Mean and variance in fp32 over the fp16 inputs, then
 //   y = half((x - mean) * rsqrt(var + eps) * w + b)     (one rounding, at the end)
 // ---------------------------------------------------------------------------------------------------------------
-__device__ __forceinline__ float block_sum_256(float s, float* part) {
-#pragma unroll
-    for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffff, s, o);
-    if ((threadIdx.x & 31) == 0) part[threadIdx.x >> 5] = s;
-    __syncthreads();
-    float tot = 0.f;
-#pragma unroll
-    for (int i = 0; i < 8; ++i) tot += part[i];
-    __syncthreads();  // part is reused by the next reduction
-    return tot;
-}
-
 __global__ void __launch_bounds__(256) layer_norm_kernel(const __half* __restrict__ x, const __half* __restrict__ w,
                                                          const __half* __restrict__ b, __half* __restrict__ y, int K,
                                                          float eps) {

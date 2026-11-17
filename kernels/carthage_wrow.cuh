@@ -20,3 +20,15 @@ __device__ __forceinline__ __half wrow_rot(__half x, float t) { return __float2h
 // router logits / gate: s + x * r in fp32, in the caller's fixed order
 __device__ __forceinline__ float wrow_acc(float s, __half x, __half r) { return s + __half2float(x) * __half2float(r); }
 __device__ __forceinline__ float wrow_acc(float s, __half x, float r) { return __fadd_rn(s, __fmul_rn(__half2float(x), r)); }
+
+// One warp's dot product of an activation row with a weight row: each lane takes a fixed strided slice of H (coalesced)
+// and a fixed shuffle tree combines them, so the result never depends on the number of rows in the pass. Every lane
+// returns the warp's sum (the router logits, the DeltaNet gates).
+template <typename W>
+__device__ __forceinline__ float wrow_dot_warp(const __half* x, const W* r, int H, int lane) {
+    float s = 0.f;
+    for (int i = lane; i < H; i += 32) s = wrow_acc(s, x[i], r[i]);
+#pragma unroll
+    for (int o = 16; o > 0; o >>= 1) s += __shfl_xor_sync(0xffffffffu, s, o);
+    return s;
+}
