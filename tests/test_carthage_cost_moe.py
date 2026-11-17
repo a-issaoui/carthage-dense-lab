@@ -350,3 +350,156 @@ def test_each_further_piece_of_a_group_has_its_own_buffers():
     assert sum(moe.allocations(h, 8192, share=64)["moe"]) - sum(one["moe"]) == 63 * piece
     neox = dict(h, config=dict(h["config"], model_type="gpt_neox"))  # the loader keeps a NeoX model at one piece
     assert moe.allocations(neox, 8192) == moe.allocations(neox, 8192, share=1)
+
+
+# ---- the qwen3_5_moe family (N5 G523, stage 4 P1): Gated DeltaNet layers beside gated attention, experts on every layer
+KAT = Path("/models/carthage-archive/cbin-kat-dev/kat-dev.cbin")
+CODER_30B = Path("/models/carthage-archive/models/cbin/qwen3-coder-30b-a3b-w4g128.cbin")
+L35, E35, I35, HD35, ROT, TROWS = 8, 16, 128, 256, 64, 1024  # layers (6 DeltaNet + 2 attention), experts, table rows
+KH, VH, DK, DV, CONV = 4, 8, 32, 32, 4
+QKV, Z = 2 * KH * DK + VH * DV, VH * DV
+
+
+def hdr35() -> dict:
+    """A small header of the family's shape, as tools/convert_q35.py writes it: f32 routers, norms and RoPE tables,
+    experts stored in the CPU layout with their offsets."""
+    raw = moe.expert_raw_bytes(H, I35, G, symmetric=False)
+    types = (["deltanet"] * 3 + ["attention"]) * (L35 // 4)
+    t = {"embed.qweight": {"nbytes": 1000 * H, "dtype": "i32", "shape": [H // 4, 1000]},
+         "embed.scales": {"nbytes": 1000 * (H // G) * 2, "dtype": "f16", "shape": [H // G, 1000]},
+         "lm_head.qweight": {"nbytes": 1000 * H // 2, "dtype": "i32", "shape": [H // 8, 1000]},
+         "rope_cos": {"nbytes": TROWS * ROT * 4, "dtype": "f32", "shape": [TROWS, ROT]},
+         "rope_sin": {"nbytes": TROWS * ROT * 4, "dtype": "f32", "shape": [TROWS, ROT]}}
+    for i, kind in enumerate(types):
+        t[f"layers.{i}.router"] = {"nbytes": E35 * H * 4, "dtype": "f32", "shape": [E35, H]}
+        t[f"layers.{i}.experts"] = {"nbytes": E35 * raw, "dtype": "u8", "shape": [E35, raw]}
+        name = "dn_qkv" if kind == "deltanet" else "q"
+        t[f"layers.{i}.{name}.qweight"] = {"nbytes": 4096, "dtype": "i32", "shape": [1, 1024]}
+    return {
+        "config": {"model_type": "qwen3_5_moe", "num_experts": E35, "experts_per_tok": 4, "hidden": H, "heads": 16,
+                   "kv_heads": 2, "head_dim": HD35, "v_head_dim": 0, "vocab": 1000, "intermediate": I35,
+                   "logits_div": 1.0, "tied_embeddings": False, "rotary_dim": ROT, "layer_types": types,
+                   "dn_key_heads": KH, "dn_value_heads": VH, "dn_key_dim": DK, "dn_value_dim": DV, "dn_conv": CONV,
+                   "moe": {"slot_bytes": raw, "inter": I35, "group": G, "layers": [True] * L35, "layout": "cpu",
+                           "symmetric": False}},
+        "tensors": t, "linears": {"embed": {"bits": 8, "group": G, "n": 1000, "k": H}},
+    }
+
+
+def test_the_family_shape_comes_from_the_header():
+    s = moe.shape(hdr35())
+    assert (s["attn_layers"], s["dn_layers"], s["dn_qkv"], s["dn_z"]) == (2, 6, QKV, Z)
+    assert s["dn_state"] == [VH * DK * DV * 4, QKV * (CONV - 1) * 4]  # S [VH, DK, DV] and the conv window, fp32
+    assert s["raw"] == s["slot_bytes"] == moe.expert_raw_bytes(H, I35, G, symmetric=False)  # the header states its layout
+    assert s["router"] == E35 * H * 4  # the file stores f32 routers
+    old = moe.shape(hdr())  # a header without layer types: every layer is attention, fp16 routers
+    assert (old["attn_layers"], old["dn_layers"], old["router"], old["raw"]) == (L, 0, E * H * 2, RAW)
+    bad = hdr35()
+    bad["config"]["layer_types"][0] = "mamba"
+    with pytest.raises(SystemExit, match="layer type"):
+        moe.shape(bad)
+
+
+def test_the_family_allocations_follow_its_layer_types():
+    h = hdr35()
+    a = moe.allocations(h, 256, rows=16)
+    assert list(a) == ["arena", "experts", "kv", "state", "scratch", "dn_scratch", "moe", "tail"]
+    assert len(a["kv"]) == 2 * 2 and set(a["kv"]) == {256 * 2 * HD35 * 2}  # K and V on the attention layers only
+    assert a["state"] == [VH * DK * DV * 4, QKV * (CONV - 1) * 4] * 6  # per DeltaNet layer
+    assert moe.allocations(h, 256, rows=16, slots=3)["state"] == [3 * VH * DK * DV * 4, 3 * QKV * (CONV - 1) * 4] * 6
+    # projections fp16, the conv output, both gates and the step's output fp32, the gated norm's output fp16
+    assert a["dn_scratch"] == [16 * QKV * 2, 16 * QKV * 4, 16 * Z * 2, 16 * VH * 4, 16 * VH * 4, 16 * Z * 4, 16 * Z * 2]
+    assert sum(moe.allocations(h, 256, rows=64)["dn_scratch"]) == 4 * sum(a["dn_scratch"])
+    # the arena: f32 routers, the RoPE tables cut to max_len rows, no experts, no host embedding
+    other = 256 * (-(-1000 * H // 2 // 256)) + L35 * 4096
+    assert a["arena"] == [other + L35 * E35 * H * 4 + 2 * 256 * ROT * 4]
+    whole = moe.allocations(h, 256, rows=16, rope_whole=True)  # today's loader: the whole table (engine_load.cu:208)
+    assert whole["arena"][0] - a["arena"][0] == 2 * (TROWS - 256) * ROT * 4
+    assert all(whole[g] == a[g] for g in a if g != "arena")
+    assert moe.allocations(h, TROWS, rows=16)["arena"] == moe.allocations(h, TROWS, rows=16, rope_whole=True)["arena"]
+    with pytest.raises(ValueError, match="RoPE"):
+        moe.allocations(h, TROWS + 1)  # the table has no row for that position
+    assert a["tail"] == [16 * 8 * 130 * 4, 16 * 4]  # AS1's scratch only: no DT1 class at head_dim 256 (engine_load.cu)
+    with pytest.raises(ValueError, match="kv8v"):
+        moe.allocations(h, 256, kv="kv8v")  # the loader refuses the INT8 cache outside head_dim 64 / 128
+    assert moe.allocations(h, 256, ne1_blocks=5)["experts"][0] == 5 * h["config"]["moe"]["slot_bytes"]
+
+
+def test_the_elastic_kv_of_the_family_counts_its_attention_layers():
+    h = hdr35()
+    raw, pos = moe.shape(h)["raw"], 2 * 2 * 2 * HD35 * 2  # two attention layers, K and V
+    for cap in (512, 768):
+        assert abs(moe.elastic_blocks(h, 1024, 40, cap, step=256) - (40 + pos * (1024 - cap) / raw)) <= 1
+
+
+def test_a_family_token_reads_its_weights_its_state_and_its_kv():
+    h = hdr35()
+    s = moe.shape(h)
+    k = s["k"]
+    d0, d = moe.decode_token(s), moe.decode_token(s, pos=100)
+    assert d["vram"] == L35 * E35 * H * 4  # f32 routers
+    # every token: the non-expert weights but the routers (already above), the embedding and the RoPE tables (one
+    # row each); the DeltaNet state read and written; K and V of every cached position
+    weights = 256 * (-(-1000 * H // 2 // 256)) + L35 * 4096
+    state = 6 * (VH * DK * DV * 4 + QKV * (CONV - 1) * 4)
+    assert d0["resident"] == weights + 2 * state
+    assert d["resident"] - d0["resident"] == 100 * 2 * 2 * 2 * HD35 * 2
+    # launches: the MoE's five per layer, then per mixer, two unfused norms per layer, embedding, final norm, head, argmax
+    mixers = 6 * moe.MIXER_LAUNCHES["deltanet"] + 2 * moe.MIXER_LAUNCHES["attention"]
+    assert d["mixer_launches"] == mixers + 2 * L35 + 4 and d["launches"] == L35 * 5 + d["mixer_launches"]
+    assert (d["dram"], d["syncs"], d["h2d"]) == (L35 * k * s["raw"], L35, L35 * H * 4)
+    warm = moe.decode_token(s, hit=0.5, pos=100)
+    assert warm["launches"] - d["launches"] == L35 * 6 and warm["resident"] == d["resident"]
+    quiet = dict(d, launches=0, syncs=0, d2h=0, h2d=0, dram=0)
+    assert moe.seconds(quiet) == pytest.approx((d["vram"] + d["resident"]) / (moe.rate("vram_gbs") * 1e9))
+    assert "resident" not in moe.decode_token(moe.shape(hdr()))  # the 30B's are inside fixed_ms: its record is unchanged
+    with pytest.raises(ValueError):
+        moe.decode_token(s, pos=-1)
+
+
+@pytest.mark.skipif(not KAT.exists(), reason="the KAT .cbin is not on this host")
+def test_kat_vram_groups_and_fitted_cache_from_the_real_header(monkeypatch):
+    """Stage 4 plan, section 4.2 (context 24,576, one slot, 16 rows, cap 3,600 MiB): from the header alone."""
+    monkeypatch.setattr(moe, "context", lambda: (53.9, "fallback-constant"))
+    h = moe.header(str(KAT))
+    lin, c = h["linears"], h["config"]
+    assert (len(c["layer_types"]), c["layer_types"].count("attention")) == (40, 10)
+    assert [i for i, t in enumerate(c["layer_types"]) if t == "attention"] == list(range(3, 40, 4))
+    w8 = {n for n, v in lin.items() if v["bits"] == 8}
+    assert w8 == {"embed"} | {f"layers.{i}.v" for i in range(3, 40, 4)}  # embedding and attention v at W8, no offsets
+    assert all((v["bits"], v["group"], v["has_offsets"]) == ((8, 128, False) if n in w8 else (4, 128, True))
+               for n, v in lin.items())
+    assert not moe.symmetric_experts(str(KAT), h) and moe.shape(h)["raw"] == 1_671_168
+    a = moe.allocations(h, 24576, rows=16)
+    assert a["arena"][0] / MIB == pytest.approx(1086.1, abs=0.05)
+    assert moe.allocations(h, 24576, rows=16, rope_whole=True)["arena"][0] - a["arena"][0] == 2 * 8192 * 64 * 4
+    assert sum(a["kv"]) == 480 * MIB and len(a["kv"]) == 20
+    assert sum(a["state"]) == 65_863_680 and sum(a["dn_scratch"]) < 2 * MIB
+    assert sum(t["nbytes"] for n, t in h["tensors"].items() if n.endswith(".router")) == 40 * 256 * 2048 * 4
+    n = moe.ne1_fit(h, 24576, cap_mib=3600.0, rows=16)
+    assert n == 1116  # the plan restates 1,114: the difference is the DT1 scratch the loader does not allocate here
+    v = moe.vram_mib(moe.allocations(h, 24576, rows=16, ne1_blocks=n))
+    assert v["total"] + 64.0 <= 3600.0 < moe.vram_mib(moe.allocations(h, 24576, rows=16, ne1_blocks=n + 2))["total"] + 64.0
+    d = moe.decode_token(moe.shape(h), hit=0.4326, pos=4096)
+    assert d["dram"] == round((1 - 0.4326) * 534_773_760) and d["vram"] - d["overlap"] == 83_886_080
+    # 1,138,870,784 B of weights less the routers and the two cut RoPE tables, the state twice, 20,480 B per position
+    assert d["resident"] == 1_138_870_784 - 83_886_080 - 2 * 24576 * 64 * 4 + 2 * 65_863_680 + 4096 * 20_480
+
+
+@pytest.mark.skipif(not CODER_30B.exists(), reason="the 30B .cbin is not on this host")
+def test_the_30b_header_gives_its_previous_numbers(monkeypatch):
+    """Golden, recorded before the family was added: a shipped model's figures do not move."""
+    monkeypatch.setattr(moe, "context", lambda: (53.9, "fallback-constant"))
+    h = moe.header(str(CODER_30B))
+    a = moe.allocations(h, 8192)
+    assert {g: (len(v), sum(v)) for g, v in a.items()} == {
+        "arena": (1, 827_105_280), "experts": (0, 0), "kv": (96, 805_306_368), "scratch": (22, 48_310_528),
+        "moe": (34, 116_093_440), "tail": (4, 2_263_424)}
+    assert moe.vram_mib(a)["total"] == pytest.approx(1781.9)
+    assert (moe.ne1_fit(h, 8192, 3600.0), moe.ne1_fit(h, 24576, 3600.0, rows=16)) == (755, 124)
+    assert moe.elastic_blocks(h, 8192, 700, 4096) == 865
+    d = moe.decode_token(moe.shape(h), 0.3)
+    assert d == {"dram": 653_996_851, "vram": 305_450_189, "overlap": 280_284_365, "d2h": 3_345_408, "h2d": 393_216,
+                 "launches": 528, "syncs": 96}
+    assert moe.seconds(d, fixed=True) == pytest.approx(0.047087895296928736)
+    assert moe.seconds(moe.prefill_pass(moe.shape(h), 512)) == pytest.approx(2.3667266430379748)

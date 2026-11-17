@@ -1,0 +1,383 @@
+{
+ "what": "KAT-Coder-V2.5-Dev (qwen3_5_moe) decode and VRAM prediction, stage 4 package P1; no engine code exists yet",
+ "inputs": {
+  "kat_header": [
+   "<models>/cbin-kat-dev/kat-dev.cbin",
+   "measured (header only; blob_sha256 4c4535b47e43ed10)"
+  ],
+  "b30_header": [
+   "<models>/models/cbin/qwen3-coder-30b-a3b-w4g128.cbin",
+   "measured (header only)"
+  ],
+  "max_len": [
+   24576,
+   "the plan's context"
+  ],
+  "rows": [
+   16,
+   "calc: the family's prefill cap, MOE_ROWS (a correctness bound, plan section 1)"
+  ],
+  "cap_mib": [
+   3600.0,
+   "the cap every n30 to n35 result records"
+  ],
+  "margin_mib": [
+   64.0,
+   "ne1_fit's default"
+  ],
+  "hit": [
+   0.4326,
+   "measured replay (routes10.npz, 10 tasks, 12,525 output tokens) at 1114 blocks; this fit's 1116 blocks would add about 0.0004 (estimate, the slope between 1,028 and 1,114)"
+  ],
+  "rates": {
+   "dram_gbs": [
+    17.37,
+    "measured: CPU expert bytes per second, Qwen3-Coder-30B decode (results/n32/qa)"
+   ],
+   "vram_gbs": [
+    159.885,
+    "calc: 85% of the measured 188.1 GB/s read ceiling (the decode floor, FIXES D12)"
+   ],
+   "gpu_macs": [
+    1750000000000.0,
+    "measured: fit to the 30B's work-bound prefill passes (results/n32/qd), one model"
+   ],
+   "pcie_gbs": [
+    6.32,
+    "measured: the expert stream of a 512-row pass, 15.4 GB over 2,436 ms (results/n32/qa)"
+   ],
+   "launch_us": [
+    6.0,
+    "estimate: one eager host launch"
+   ],
+   "sync_us": [
+    20.0,
+    "estimate: one blocking event / stream sync"
+   ],
+   "fixed_ms": [
+    3.6,
+    "calc: the measured 6.4 ms outside the CPU experts (results/n32/qa) less the launch and sync terms"
+   ]
+  },
+  "mixer_launches": [
+   {
+    "attention": 8,
+    "deltanet": 7
+   },
+   "estimate (plan P7, P8a + P8b); 2 unfused norms per layer, + embedding, final norm, head, argmax"
+  ],
+  "served_over_bare": [
+   [
+    0.89,
+    0.94
+   ],
+   "measured on the 30B"
+  ],
+  "llama_kat_tok_s": [
+   18.92,
+   "measured (FIXES G443)"
+  ]
+ },
+ "vram_24576": {
+  "label": "calc: moe.allocations() from the header, the 2 MiB chunk rule (vram_model_bpts.cost), the context 53.9 MiB measured (fallback constant); the dn_scratch buffer list is an estimate until P8",
+  "rope_cut_to_max_len": {
+   "ne1_blocks": 1116,
+   "raw_mib": {
+    "arena": 1086.12,
+    "experts": 1780.45,
+    "kv": 480.0,
+    "state": 62.81,
+    "scratch": 8.35,
+    "dn_scratch": 1.25,
+    "moe": 56.34,
+    "tail": 0.06
+   },
+   "chunk_rule_mib": {
+    "arena": 1088.0,
+    "experts": 1782.0,
+    "kv": 480.0,
+    "state": 64.0,
+    "scratch": 8.0,
+    "dn_scratch": 2.0,
+    "moe": 58.0,
+    "tail": 0.0,
+    "context": 53.9,
+    "total": 3535.9
+   }
+  },
+  "rope_whole_as_the_loader_today": {
+   "ne1_blocks": 1114,
+   "raw_mib": {
+    "arena": 1090.12,
+    "experts": 1777.26,
+    "kv": 480.0,
+    "state": 62.81,
+    "scratch": 8.35,
+    "dn_scratch": 1.25,
+    "moe": 56.34,
+    "tail": 0.06
+   },
+   "chunk_rule_mib": {
+    "arena": 1092.0,
+    "experts": 1778.0,
+    "kv": 480.0,
+    "state": 64.0,
+    "scratch": 8.0,
+    "dn_scratch": 2.0,
+    "moe": 58.0,
+    "tail": 0.0,
+    "context": 53.9,
+    "total": 3535.9
+   }
+  },
+  "plan_block_count": [
+   1114,
+   "calc (plan 4.2): the 30B's allocation list, which holds 2.02 MiB of DT1 scratch the loader allocates only at head_dim 128 or with the INT8 cache; without it the fit is 1116 (rope cut) / 1114 (whole table)"
+  ]
+ },
+ "model": {
+  "form": "t_out = fixed_ms + launches x launch_us + syncs x sync_us + resident / res_gbs + routers / vram_gbs + (d2h + h2d) / pcie_gbs; t = t_out + max(missed / dram_gbs, hit / vram_gbs)",
+  "fit_token_30b": {
+   "token_ms": [
+    61.7,
+    "measured (results/n32/qg, all-CPU)"
+   ],
+   "cpu_expert_ms": [
+    55.417,
+    "calc: 962.6 MB at the measured 17.37 GB/s"
+   ],
+   "outside_ms": [
+    6.283,
+    "calc from measured"
+   ],
+   "weights_read_bytes": [
+    797745152,
+    "calc (header): the arena less routers, RoPE tables"
+   ],
+   "arena_bytes": [
+    827105280,
+    "calc (header) = the bench's weights_mb 788.8, which is MiB"
+   ],
+   "launches_syncs": [
+    [
+     240,
+     48
+    ],
+    "calc: MoE launches only (moe.py's basis)"
+   ]
+  },
+  "parameter_sets": {
+   "p1": {
+    "fixed_ms": 0.0,
+    "launch_us": 2.605,
+    "sync_us": 8.684,
+    "res_gbs": 159.885,
+    "router_gbs": 159.885,
+    "pcie_gbs": 6.32,
+    "label": "calc from measured: bytes at the D12 floor rate; the launch and sync estimates scaled by 0.434 to reproduce the 30B token (1.042 ms left for them against 2.40 ms estimated); nothing is left for a fixed term"
+   },
+   "counts_L": {
+    "fixed_ms": 3.6,
+    "launch_us": 6.0,
+    "sync_us": 20.0,
+    "res_gbs": 0,
+    "router_gbs": 0,
+    "pcie_gbs": 0,
+    "label": "moe.py:59 before P1 (estimates; fixed_ms calc). It reads the 30B's 797.7 MB inside 3.6 ms = 222 GB/s, above the measured 188.1 GB/s ceiling: a lower bound on time, not a candidate"
+   },
+   "bytes_C": {
+    "res_gbs": 125.5,
+    "c_ne1_ms": 0.0664,
+    "label": "q35_decode_model.py:114 as published; with the arena in bytes the rate is 131.6 GB/s (finding 1)"
+   }
+  },
+  "the_two_models_disagree": {
+   "counts_L_ms": 7.84,
+   "bytes_C_ms": 13.444,
+   "difference_ms": 5.6,
+   "label": "calc, context 4,096",
+   "decided_by": "P12's nsys trace of decoded tokens at contexts 4,096 and 24,576: (1) kernel durations summed by layer type over the bytes each reads give res_gbs; (2) token wall time less kernel time and the CPU experts, over the counted launches and event waits, gives launch_us, sync_us and fixed_ms; (3) the cheap check: the two contexts differ by 419.4 MB of KV reads and no launch, so the token grows by 3.34 ms under bytes_C, 2.62 ms under p1 and counts_L. The losing form is removed."
+  }
+ },
+ "decode": {
+  "4096": {
+   "record": {
+    "resident": 1258015232,
+    "mixer_launches": 374,
+    "dram": 303430631,
+    "vram": 315229209,
+    "overlap": 231343129,
+    "d2h": 2787840,
+    "h2d": 327680,
+    "launches": 814,
+    "syncs": 80
+   },
+   "cpu_expert_ms": 17.47,
+   "constructions": {
+    "p1": {
+     "fixed": 0.0,
+     "launches": 1.146,
+     "syncs": 0.695,
+     "resident": 7.868,
+     "routers": 0.525,
+     "copies": 0.493,
+     "outside_cpu_experts": 10.727,
+     "token_ms": 28.2,
+     "bare_tok_s": 35.5
+    },
+    "p1_every_launch": {
+     "fixed": 0.0,
+     "launches": 2.121,
+     "syncs": 0.695,
+     "resident": 7.868,
+     "routers": 0.525,
+     "copies": 0.493,
+     "outside_cpu_experts": 11.701,
+     "token_ms": 29.17,
+     "bare_tok_s": 34.3
+    },
+    "counts_L": {
+     "fixed": 3.6,
+     "launches": 2.64,
+     "syncs": 1.6,
+     "resident": 0.0,
+     "routers": 0.0,
+     "copies": 0.0,
+     "outside_cpu_experts": 7.84,
+     "token_ms": 25.31,
+     "bare_tok_s": 39.5
+    },
+    "bytes_C": {
+     "resident": 10.789,
+     "ne1": 2.655,
+     "outside_cpu_experts": 13.444,
+     "token_ms": 30.91,
+     "bare_tok_s": 32.4
+    },
+    "bytes_plus_launches_H": {
+     "outside_cpu_experts": 16.12,
+     "token_ms": 33.59,
+     "bare_tok_s": 29.8
+    }
+   },
+   "prediction": {
+    "bare_tok_s": 35.5,
+    "token_ms": 28.2,
+    "range_bare_tok_s": [
+     29.8,
+     39.5
+    ],
+    "range_token_ms": [
+     25.32,
+     33.56
+    ],
+    "served_tok_s": [
+     31.6,
+     33.4
+    ],
+    "over_llama": [
+     1.67,
+     1.76
+    ],
+    "range_over_central_pct": [
+     -16.1,
+     11.3
+    ]
+   }
+  },
+  "24576": {
+   "record": {
+    "resident": 1677445632,
+    "mixer_launches": 374,
+    "dram": 303430631,
+    "vram": 315229209,
+    "overlap": 231343129,
+    "d2h": 2787840,
+    "h2d": 327680,
+    "launches": 814,
+    "syncs": 80
+   },
+   "cpu_expert_ms": 17.47,
+   "constructions": {
+    "p1": {
+     "fixed": 0.0,
+     "launches": 1.146,
+     "syncs": 0.695,
+     "resident": 10.492,
+     "routers": 0.525,
+     "copies": 0.493,
+     "outside_cpu_experts": 13.35,
+     "token_ms": 30.82,
+     "bare_tok_s": 32.4
+    },
+    "p1_every_launch": {
+     "fixed": 0.0,
+     "launches": 2.121,
+     "syncs": 0.695,
+     "resident": 10.492,
+     "routers": 0.525,
+     "copies": 0.493,
+     "outside_cpu_experts": 14.324,
+     "token_ms": 31.79,
+     "bare_tok_s": 31.5
+    },
+    "counts_L": {
+     "fixed": 3.6,
+     "launches": 2.64,
+     "syncs": 1.6,
+     "resident": 0.0,
+     "routers": 0.0,
+     "copies": 0.0,
+     "outside_cpu_experts": 7.84,
+     "token_ms": 25.31,
+     "bare_tok_s": 39.5
+    },
+    "bytes_C": {
+     "resident": 14.13,
+     "ne1": 2.655,
+     "outside_cpu_experts": 16.785,
+     "token_ms": 34.25,
+     "bare_tok_s": 29.2
+    },
+    "bytes_plus_launches_H": {
+     "outside_cpu_experts": 19.461,
+     "token_ms": 36.93,
+     "bare_tok_s": 27.1
+    }
+   },
+   "prediction": {
+    "bare_tok_s": 32.4,
+    "token_ms": 30.82,
+    "range_bare_tok_s": [
+     27.1,
+     39.5
+    ],
+    "range_token_ms": [
+     25.32,
+     36.9
+    ],
+    "served_tok_s": [
+     28.8,
+     30.5
+    ],
+    "over_llama": [
+     1.52,
+     1.61
+    ],
+    "range_over_central_pct": [
+     -16.4,
+     21.9
+    ]
+   }
+  }
+ },
+ "close_the_loop": "the range exceeds 15% of the central figure at both contexts: the model is not calibrated for this family until P12; the 15% rule applies from the calibrated row on",
+ "findings": [
+  "q35_decode_model.py:49 reads s1_bench.json's weights_mb (bytes / 1048576, native/carthage_native.cpp:447) as MB: the fitted R_res is 131.6 GB/s, not 125.5 [calc]",
+  "moe.py's fixed_ms 3.6 with 6 us launches and 20 us syncs implies the 30B's resident weights are read above the measured 188.1 GB/s ceiling [calc]: the launch and sync estimates are too high by about 2x on that token",
+  "the plan's 1,114 blocks include DT1 scratch the loader does not allocate at head_dim 256 (native/engine_load.cu:860); moe.allocations() also models it for any fp16 model with head_dim != 128",
+  "moe.allocations() places the NE1 cache before the KV cache; the loader now allocates it after every other allocation (native/engine_load.cu:929, G360)",
+  "the 32-block ring (51.0 MiB) is allocated although a family capped at 16 rows never takes the batched path (BATCH_MIN 48): about 32 more cache blocks",
+  "launch count: 814 from moe.MIXER_LAUNCHES against the plan's 734; the plan's per-layer figures may already hold the norm launches (80 of the difference)"
+ ]
+}
