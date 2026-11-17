@@ -1,0 +1,29 @@
+{
+ "label": "calc from the measured slice; quantisation of later passes and pass C's row count are estimates",
+ "seconds_per_row": {
+  "layer_pass": 438,
+  "scoring": 51,
+  "row_total": 489,
+  "expert_quantisation_once_per_pass": 432,
+  "reference_pass": 682
+ },
+ "seconds_per_pass": {
+  "A": 2213,
+  "B": 5894,
+  "C_worst": 6029,
+  "D": 991
+ },
+ "passes_counted": [
+  "A",
+  "B",
+  "C_worst",
+  "D"
+ ],
+ "seconds_done": 0,
+ "seconds_total": 15127,
+ "hours_total": 4.2,
+ "budget_hours": 6.0,
+ "within_budget": true,
+ "written": "before the long run, from q35_s2_preflight.json's timed slice",
+ "peak_rss_gib_predicted": "at most 12 (a layer: bf16 experts 1.6 + their fp32 cast 3.2 + one dequantised set 3.2 + streams; scoring: head fp32 2.0 + one or two quantised heads 2.0 each + chunk temporaries 1.5) [calc]"
+}

@@ -153,3 +153,111 @@ by these figures, not by a new model. Load average at most 8.96 on 8 threads [me
    section 7 question is answered at S0 level only.
 8. Layer 0 `dn_out` and layer 39 shared are outliers (0.168 and 0.090 of the stream): the writer's widths are per
    class, a per-layer width would need a format decision.
+
+# S2: end-to-end delta-NLL per class (KAT-Coder-V2.5-Dev, CPU, 2026-11-17)
+
+Script `q35_s2.py` (`unit`, `preflight`, `run`; resumable, one row per finished run in `q35_s2_results.json`);
+`q35_s2_preflight.json` (scoring checks, timed slice), `q35_s2_prediction.json` (written before the long run).
+
+## Method
+- Tasks, named in the script before any run: `validate` and `median` are fit (S1 read them), `undo` is held out (the
+  plan's S3), the other seven in sorted order alternate fit / held out. Fit: grep, median, rename, slugify, validate.
+  Held out: movefn, roman, undo, unique, weekdays (never read here).
+- Sample: the shared prefix (1,238 tokens) run once per row, then each fit task from position 1,238 with the DeltaNet
+  state restored (split against whole: 7.2e-7 max abs on a hidden state of 3.95 [measured]). 8,906 tokens run per row,
+  8,905 scored: 1,237 prefix, 2,909 prompt, 4,759 output. No token cut (FRAC 1.0).
+- Metric: paired per-token delta-NLL against the fp32 `FloatOracle`, teacher-forced, the head computed here. Nothing
+  vocabulary-sized is stored: each row keeps its final hidden state and the reference logits are recomputed, so KL is
+  the exact full-vocabulary KL(reference || row), not a top-k estimate.
+- Interval: two-sided 95% t-interval over the five task means (df 4, t 2.7764), clustered by task; the centre is the
+  mean of task means. The results file also holds the token-weighted mean and an exact cluster bootstrap (all 5^5).
+- Weights: `runtime.qlinear` through `q35_sens.make_qdq`, bit-equal to `tools/convert_q35.quantize_rows`
+  [measured, preflight]. Expert dequantisation is lazy, one layer at a time, dropped before the next layer.
+- Preflight [measured]: identity row max |delta-NLL| 0.0, KL 0.0, no top-1 change; all-default on a 4-layer slice
+  KL 0.077 > 0.
+
+## Rows [measured], output tokens, nats
+| Row | delta-NLL | 95% CI | KL |
+|---|---|---|---|
+| all default | 0.02602 | 0.00722 .. 0.04482 | 0.02623 |
+| experts W4 g128 | 0.00809 | 0.00229 .. 0.01389 | 0.00789 |
+| experts W4 g64 | 0.00176 | -0.00564 .. 0.00917 | 0.00618 |
+| head W4 | 0.00073 | 0.00019 .. 0.00127 | 0.00118 |
+| dn_out W4 / W8 | 0.00903 / 0.00477 | -0.00196 .. 0.02003 / -0.00067 .. 0.01020 | 0.00875 / 0.00285 |
+| shared W4 / W8 | 0.00468 / 0.00258 | -0.00318 .. 0.01253 / 0.00062 .. 0.00455 | 0.00533 / 0.00183 |
+| v W4 / W8 | 0.01253 / 0.00384 | 0.00344 .. 0.02161 / -0.00351 .. 0.01119 | 0.00883 / 0.00202 |
+| o W4 | 0.00290 | -0.00360 .. 0.00939 | 0.00536 |
+| dn_qkv W4 / W8 | 0.01071 / 0.00139 | 0.00188 .. 0.01953 / -0.00143 .. 0.00421 | 0.00851 / 0.00160 |
+| dn_z W4 / W8 | 0.00722 / 0.00379 | -0.00195 .. 0.01640 / -0.00010 .. 0.00768 | 0.00691 / 0.00221 |
+| q W4 | 0.00346 | -0.00004 .. 0.00696 | 0.00345 |
+| q_gate W4 / W8 | 0.00518 / 0.00223 | -0.00158 .. 0.01193 / 0.00010 .. 0.00436 | 0.00401 / 0.00192 |
+| k W4 / W8 | 0.00296 / 0.00315 | -0.00412 .. 0.01003 / -0.00067 .. 0.00697 | 0.00318 / 0.00186 |
+| embed W8 | 0.00173 | -0.00284 .. 0.00631 | 0.00174 |
+| dn_out W4, layer 0 W8 | 0.00575 | -0.00072 .. 0.01222 | 0.00581 |
+| shared W4, layer 39 W8 | 0.00444 | -0.00226 .. 0.01113 | 0.00492 |
+| chosen set | 0.01913 | -0.00017 .. 0.03843 | 0.01985 |
+
+24 rows. Reference NLL: 0.115 on output tokens, 3.41 on prompt tokens, 2.22 on the prefix. Prompt tokens are scored
+separately in the results file: all default -0.150 +/- 0.063 nats with KL 0.777, so they are not a quality signal.
+
+## Decisions (the rules were fixed in the script before the run)
+- Stop rule: not met (all-default upper CI 0.0448 > 0.01), so the full order ran.
+- Resolution: the median half-width of the single-class rows is 0.0069 nats, so five clusters resolve 0.01 nats on
+  the median row, and the threshold stays 0.01. The margin is thin: the half-widths run from 0.0005 (head) to 0.0110
+  (dn_out), and dn_out, shared, dn_z, q_gate and k trip on interval width with an interval that includes zero.
+- Tripped (W4 upper CI > 0.01): experts g128, dn_out, shared, v, dn_qkv, dn_z, q_gate, k. Not tripped: head, o, q,
+  embed.
+- W8 removes more than half: v (69%), dn_qkv (87%), q_gate (57%); experts g64 removes 78% of g128. Not more than
+  half: dn_out (47%), shared (45%), dn_z (48%), k (none). Three of those four sit within 5 points of the line, which
+  five clusters cannot separate.
+- Outlier layers (G515): dn_out with layer 0 at W8 removes 36% of the class's W4 loss; shared with layer 39 at W8
+  removes 5%. Neither brings the upper CI under 0.01.
+- Chosen set: experts W4 g64, v / dn_qkv / q_gate W8, the rest at the defaults. Resident 1,427,491,328 B =
+  1,361.4 MiB against 1,137,986,048 B = 1,085.3 MiB for the defaults: +276.1 MiB [calc, `convert_q35.Model.table`,
+  experts and embed excluded]. The g64 expert offsets are file bytes, not counted here.
+- The chosen set against all default, paired per token: -0.00689 +/- 0.00462 nats on output tokens [calc from the
+  per-token files], better on every task. Its own upper CI (0.0384) is still above 0.01: the set does not meet the
+  threshold, and the interval is dominated by the spread between tasks (validate -0.003, slugify +0.034).
+- Additivity: fails. The single-class rows of the chosen set sum to 0.0419 nats, the set measures 0.0191 (ratio
+  0.46); for all default 0.0692 against 0.0260 (ratio 0.38). Single-class means are mostly noise of the same sign,
+  so the sum overstates the set; per-class figures cannot be added to predict a set.
+
+## Prediction against measurement
+| Quantity | Predicted [calc] | Re-predicted after pass A [calc] | Measured |
+|---|---|---|---|
+| Per row (layers + scoring) | 489 s | 410 s | about 415 s (pass B) |
+| Pass A (reference + 3 rows) | 2,213 s | - | 1,803 s (-19%) |
+| Pass B (11 rows) | 5,894 s | 5,032 s | 5,007 s (-15% / -0.5%) |
+| Pass C (9 rows; worst case 13) | 6,029 s | 5,084 s | 3,840 s |
+| Pass D (chosen) | 991 s | 915 s | 952 s (+4%) |
+| Total | 15,127 s (4.20 h) | 12,834 s (3.57 h) | 11,602 s (3.22 h): -23% / -10% |
+| Peak RSS | at most 12 GiB | - | 9.98 GiB (run); 14.23 GiB (preflight) |
+
+The first prediction misses by more than 15%: the timed slice was the first four layers, and layer 0 costs 3x a
+later layer on a cold page cache (233 s against 94 s for the same six rows in pass B). The re-prediction used the
+whole of pass A and is within 1% on pass B; pass C was costed at its worst case of 13 rows and ran 9. The preflight
+process peaked at 14.23 GiB because its identity row holds a second fp32 copy of a layer; the pass A record in the
+results file carries that figure for its first four layers. Load average at most 9.79 on 8 threads [measured].
+
+## Limits
+- Five task clusters, one prompt prefix, 4,759 output tokens; the held-out tasks are untouched (S3).
+- Weight error only, teacher-forced; no greedy-divergence count beyond the top-1 changes in the results file.
+- The "more than half" rule decides on means whose intervals overlap; dn_out, shared and dn_z at W8 are undecided
+  rather than rejected (W8 costs +116.3 MiB for dn_out and +58.1 MiB for shared [calc]; dn_z not costed here).
+
+## Findings (for the register; not registered by this study)
+1. `research/n5/plans/2026-11-17_kat_stage2_format_converter.md:90`: S2 is costed at 4.5-5.5 h for 26 runs; 24 rows
+   took 3.22 h [measured] with rows batched per layer and the prefix shared.
+2. Finding 5 above (`runtime/qlinear.py:22,33`): expert quantisation is 11 s per layer, 435 s per pass [measured],
+   not 13-20 min per expert variant.
+3. `runtime/engine.py:2012` (`FloatOracle._t`): S2 overrides it with a per-layer fp32 cache; the oracle itself still
+   recasts on every call.
+4. The G512 rule's 0.01 nats is at the edge of what five clusters resolve (median half-width 0.0069, dn_out 0.0110):
+   S3's held-out tasks should be pooled with these for dn_out / shared / dn_z, or the rule restated on the paired
+   difference between sets, which resolves 0.005 nats here.
+5. Additivity does not hold (ratio 0.38-0.46): the plan's per-class budget cannot be summed.
+6. `tools/convert_q35.py:47` (`DEFAULT_WIDTHS`): the measured set differs from the defaults in experts (g64), v,
+   dn_qkv and q_gate (W8).
+7. `q35_s2.py:612`: a resumed pass reports the peak RSS of the process that ran its first layers (pass A shows the
+   preflight's 14.23 GiB).
+8. The layer-0 cold-cache cost (3x) is in neither the S1 nor the S2 slice model; a timed slice should skip layer 0.

@@ -1,0 +1,123 @@
+{
+ "what": "S2 preflight: the scoring path on a 200-token slice of the real model (4 layers), then a timed slice of pass A (layers 0-3, the full fit sample)",
+ "label": "measured",
+ "slice": {
+  "tokens": 200,
+  "layers": 4,
+  "scored": 199,
+  "seconds": 81.8,
+  "identity": {
+   "max_abs_delta_nll": 0.0,
+   "kl_output": 0.0,
+   "kl_prompt": 0.0,
+   "kl_prefix": 0.0,
+   "top1_changed": 0
+  },
+  "all_default": {
+   "delta_nll_output_pooled": -0.07160179431621845,
+   "delta_nll_prefix": 0.059272595814296176,
+   "kl_output": 0.07717595059422934,
+   "kl_prefix": 0.07686252720776507,
+   "top1_changed": 79
+  },
+  "split_stream_vs_whole_max_abs_diff": 7.152557373046875e-07,
+  "hidden_max_abs": 3.9455666542053223,
+  "quantiser_equals_writer": true,
+  "pass": true
+ },
+ "timed_slice": {
+  "tokens_run_per_row": 8906,
+  "scored_per_row": 8905,
+  "layers": [
+   {
+    "layer": 0,
+    "type": "deltanet",
+    "rows": {
+     "all_default": 16.19,
+     "experts_W4g128": 16.23
+    },
+    "quant": {
+     "all_default": 11.06,
+     "experts_W4g128": 0.0
+    },
+    "ref": 34.95,
+    "seconds": 78.55,
+    "peak_rss_gib": 14.232,
+    "load1": 7.66845703125
+   },
+   {
+    "layer": 1,
+    "type": "deltanet",
+    "rows": {
+     "all_default": 10.33,
+     "experts_W4g128": 12.3
+    },
+    "quant": {
+     "all_default": 11.59,
+     "experts_W4g128": 0.0
+    },
+    "ref": 12.67,
+    "seconds": 47.05,
+    "peak_rss_gib": 14.232,
+    "load1": 8.5439453125
+   },
+   {
+    "layer": 2,
+    "type": "deltanet",
+    "rows": {
+     "all_default": 9.28,
+     "experts_W4g128": 10.09
+    },
+    "quant": {
+     "all_default": 10.41,
+     "experts_W4g128": 0.0
+    },
+    "ref": 12.36,
+    "seconds": 42.29,
+    "peak_rss_gib": 14.232,
+    "load1": 8.541015625
+   },
+   {
+    "layer": 3,
+    "type": "attention",
+    "rows": {
+     "all_default": 6.55,
+     "experts_W4g128": 6.53
+    },
+    "quant": {
+     "all_default": 10.16,
+     "experts_W4g128": 0.0
+    },
+    "ref": 8.22,
+    "seconds": 31.69,
+    "peak_rss_gib": 14.232,
+    "load1": 8.4755859375
+   }
+  ],
+  "cost_per_layer_type": {
+   "deltanet": {
+    "layers": 3,
+    "ref": 19.993333333333336,
+    "row": 12.403333333333334,
+    "quant_all_default": 11.020000000000001,
+    "overhead": 0.1433333333333291
+   },
+   "attention": {
+    "layers": 1,
+    "ref": 8.22,
+    "row": 6.54,
+    "quant_all_default": 10.16,
+    "overhead": 0.22999999999999865
+   }
+  },
+  "scoring_512": {
+   "seconds": 18.9,
+   "head_setup_seconds": 11.5,
+   "rows": 2,
+   "positions": 512,
+   "peak_rss_gib": 14.232
+  },
+  "seconds_per_scored_position_per_row": 0.005781249999999999,
+  "peak_rss_gib": 14.232
+ }
+}
