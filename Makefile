@@ -137,6 +137,16 @@ build/test_json: native/test_json.cpp native/json.h
 	mkdir -p build
 	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/test_json.cpp
 
+# N35 P4: the .cbin header read without a device (the engine's loader uses the same native/cbin_header.h);
+# tests/test_cbin_header_native.py drives build/cbin_header
+build/cbin_header: native/cbin_header_main.cpp native/cbin_header.h native/json.h
+	mkdir -p build
+	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/cbin_header_main.cpp
+
+build/test_cbin_header: native/test_cbin_header.cpp native/cbin_header.h native/json.h
+	mkdir -p build
+	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/test_cbin_header.cpp
+
 # ROADMAP R1: the native tokenizer's host-only driver (tests/test_tokenizer_native.py compares it with HF tokenizers)
 # ROADMAP R2a: the single-slot OpenAI-compatible server without Python (the C++ twin of serving/app.py)
 build/carthage-server: native/server_main.cpp native/anthropic_map.h native/textstream.h native/json.h native/capi_dense.cpp native/capi_tokenizer.cpp \
@@ -336,13 +346,14 @@ head-pruning: build/lh1b_bench build/lh1b_proto
 
 format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 
-tests: build/test_sampling build/test_json build/test_dt1_rule build/test_kv_layout build/test_dt1_g208 build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
+tests: build/test_sampling build/test_json build/test_cbin_header build/cbin_header build/test_dt1_rule build/test_kv_layout build/test_dt1_g208 build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref \
 	build/test_prefill_flash build/test_prefill_attn build/test_ger_ref build/test_draftvocab build/test_kv8_ref build/test_as1_ref build/test_o18b_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real \
 	build/test_qgemm_eq build/test_rebuild_w4
 
 test: lint tests
 	./build/test_sampling
 	./build/test_json
+	./build/test_cbin_header
 	./build/test_tokenizer
 	python3 tools/measuring_lock.py run -- ./build/test_gemv_ref
 	python3 tools/measuring_lock.py run -- ./build/test_nq1_ref
@@ -395,7 +406,7 @@ CPPCHECK := cppcheck --project=compile_commands.json --enable=warning,portabilit
 	$(foreach d,$(LINT_EXT_ROOTS),'--suppress=*:$(d)/*') \
 	--suppress=normalCheckLevelMaxBranches --suppress=dangerousTypeCast --suppress=invalidPointerCast
 ASAN_FLAGS := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all $(HOST_WARN) -std=c++17
-ASAN_TESTS := build/asan/test_sampling build/asan/test_json build/asan/test_tokenizer
+ASAN_TESTS := build/asan/test_sampling build/asan/test_json build/asan/test_tokenizer build/asan/test_cbin_header
 
 lint: lint-py lint-cpp asan
 
@@ -423,7 +434,7 @@ lint-cpp:
 	printf '%s\n' $(LINT_CXX) | xargs -P 4 -n 1 clang-tidy -p . --quiet --extra-arg=-Wno-unknown-warning-option
 	$(CPPCHECK)
 
-build/asan/%: native/%.cpp native/sampling.h native/json.h native/tokenizer.h native/unicode_tables.h Makefile
+build/asan/%: native/%.cpp native/sampling.h native/json.h native/tokenizer.h native/unicode_tables.h native/cbin_header.h Makefile
 	mkdir -p build/asan
 	$(CXX) $(ASAN_FLAGS) -fopenmp -o $@ $<  # -fopenmp: sampling.h parallelises its exp terms
 

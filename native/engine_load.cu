@@ -2,6 +2,7 @@
 #include "cpu_check.h"
 #include "dt1_parts.h"
 #include "dt1_rule.h"
+#include "cbin_header.h"
 #include "engine_internal.h"
 #include "../kernels/carthage_carveout.cuh"
 
@@ -18,7 +19,6 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     if (!(expert_gpu_mb <= 1e12)) throw std::runtime_error("expert_gpu_mb must be <= 1e12 (< 0: auto)");  // NaN too
     const bool expert_auto = expert_gpu_mb < 0.0;  // N5 G360
     if (expert_auto) expert_gpu_mb = 0.0;
-    CK(cudaSetDevice(device));
     // ---- file: magic | u64 header_len | JSON | pad 256 | blobs
     int fd = open(path.c_str(), O_RDONLY);
     if (fd < 0) throw std::runtime_error("cannot open " + path);
@@ -30,35 +30,13 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     if (map == MAP_FAILED) throw std::runtime_error("mmap failed");
     // a failure anywhere below releases what was already mapped / allocated (the destructor never runs then)
     struct MapGuard { void* p; size_t n; ~MapGuard() { if (p) munmap(p, n); } } map_guard{map, fsize};
-    struct Cleanup { Engine* e; bool armed; ~Cleanup() { if (armed) e->release(); } } cleanup{this, true};
+    struct Cleanup { Engine* e; bool armed; ~Cleanup() { if (armed) e->release(); } } cleanup{this, false};
     const char* base = (const char*)map;
-    if (fsize < 16 || memcmp(base, "CBIN0001", 8) != 0) throw std::runtime_error("not a .cbin v1 file");
-    uint64_t hlen;
-    memcpy(&hlen, base + 8, 8);
-    if (hlen > fsize - 16) throw std::runtime_error("truncated .cbin header");
-    const cj::Value h = cj::parse(std::string(base + 16, hlen));
-    size_t blob_off = 16 + hlen;
-    blob_off += (256 - blob_off % 256) % 256;
-    if (blob_off > fsize) throw std::runtime_error("truncated .cbin file");
-    blob_bytes_ = fsize - blob_off;
-    // docs/FORMAT.md: format 1 is the only layout this reader knows; a later one is refused, not misread
-    if (!h.has("format") || h["format"].kind != cj::Value::Num || h["format"].i() != 1)
-        throw std::runtime_error(".cbin header: format must be 1 (docs/FORMAT.md)");
-    // mandatory features beyond the format-1 baseline: this reader implements none, so every listed one is refused by
-    // name instead of being ignored and misread
-    if (h.has("requires")) {
-        if (h["requires"].kind != cj::Value::Arr) throw std::runtime_error(".cbin header: requires must be a list");
-        for (auto& r : h["requires"].arr)
-            throw std::runtime_error(".cbin header: unsupported required feature " +
-                                     (r.kind == cj::Value::Str ? "'" + r.str + "'" : std::string("(not a string)")));
-    }
-    // the payload checksum is checked by `carthage-native verify`, not on this start path; its form is checked here
-    if (h.has("blob_sha256")) {
-        const cj::Value& s = h["blob_sha256"];
-        if (s.kind != cj::Value::Str || s.str.size() != 64 ||
-            s.str.find_first_not_of("0123456789abcdef") != std::string::npos)
-            throw std::runtime_error(".cbin header: blob_sha256 must be 64 lowercase hex digits");
-    }
+    // the header is read and refused on the CPU, before a device is selected (native/cbin_header.h, N35 P4)
+    const cbin::Header cb = cbin::read_header(base, fsize, fsize, &cbin::engine_features());
+    const cj::Value& h = cb.h;
+    const size_t blob_off = cb.blob_off;
+    blob_bytes_ = cb.blob_bytes;
     const cj::Value& c = h["config"];
     cfg_.model_type = c["model_type"].s();
     cfg_.hidden = c["hidden"].i32(); cfg_.heads = c["heads"].i32(); cfg_.kv_heads = c["kv_heads"].i32();
@@ -150,8 +128,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             cfg_.moe_inter % cfg_.moe_group)
             throw std::runtime_error("MoE expert group " + std::to_string(cfg_.moe_group) + " unsupported (need % 64, <= 256, dividing hidden / inter)");
         // the layout checks below use W4 part sizes: refuse other expert formats first, with the real reason
-        for (auto& b : mo["bits"].arr)
-            if (b.i() != 4) throw std::runtime_error("native MoE: W4 experts only");
+        cbin::check_expert_bits(mo);
         if (mo["offs"].arr.size() != 9) throw std::runtime_error("MoE expert slot layout: 9 part offsets required");
         for (int i = 0; i < 9; ++i) cfg_.slot_offs[i] = mo["offs"].arr[i].i();
         // F2: every W4 part of an expert slot (gate / up [H -> I], down [I -> H]: qweight, scales, offsets) lies in it
@@ -180,30 +157,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     }
     // ---- weights -> one device arena
     const cj::Value& T = h["tensors"];
-    std::vector<std::pair<long long, long long>> spans;
-    for (auto& [n, t] : T.obj) {  // every tensor must lie inside the file's blob
-        const long long o = t["offset"].i(), b = t["nbytes"].i(), blob = (long long)(fsize - blob_off);
-        if (o < 0 || b < 0 || o > blob || b > blob - o) throw std::runtime_error("tensor " + n + " lies outside the file");
-        if (o % 256)  // the writer aligns every blob; host-side typed reads (embed / experts) rely on it
-            throw std::runtime_error("tensor " + n + " offset is not 256-byte aligned");
-        // V3 fuzzer: the declared dtype and shape describe exactly nbytes (a header edited in one field is refused)
-        const std::string dt = t["dtype"].s();
-        const long long es = dt == "f16" ? 2 : dt == "f32" || dt == "i32" ? 4 : dt == "u8" || dt == "i8" ? 1 : 0;
-        if (!es) throw std::runtime_error("tensor " + n + ": unsupported dtype " + dt);
-        if (t["shape"].kind != cj::Value::Arr || t["shape"].arr.empty())
-            throw std::runtime_error("tensor " + n + ": shape must be a non-empty list");
-        long long elems = 1;
-        for (auto& d : t["shape"].arr) {
-            const long long v = d.i();
-            if (v < 1 || elems > b / v) throw std::runtime_error("tensor " + n + ": shape does not match its size");
-            elems *= v;
-        }
-        if (b % es || elems != b / es) throw std::runtime_error("tensor " + n + ": shape x dtype is not nbytes");
-        spans.push_back({o, b});
-    }
-    std::sort(spans.begin(), spans.end());
-    for (size_t i = 1; i < spans.size(); ++i)  // V3 fuzzer: a shifted offset reading part of a neighbour
-        if (spans[i - 1].first + spans[i - 1].second > spans[i].first) throw std::runtime_error("tensors overlap");
+    cbin::check_tensors(h, cb.blob_bytes);  // every tensor inside the blob, dtype x shape = nbytes, none overlapping
     // device arena: every tensor except MoE experts (those go to the expert buffer or to the CPU, below)
     auto is_experts = [](const std::string& n) { return n.size() > 8 && n.compare(n.size() - 8, 8, ".experts") == 0; };
     // E2 (exact): MoE models keep the untied embedding table in host RAM by default - the freed VRAM holds more
@@ -228,6 +182,8 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
             arena_bytes += aligned;
         }
     blob_bytes_ = arena_bytes;
+    CK(cudaSetDevice(device));  // the first device call: every refusal above needs no GPU
+    cleanup.armed = true;
     CK(cudaMalloc(&arena_, std::max<size_t>(arena_bytes, 256)));
     for (auto& [n, off] : dev_off)
         CK(cudaMemcpy((char*)arena_ + off, base + blob_off + T[n]["offset"].i(), T[n]["nbytes"].i(), cudaMemcpyHostToDevice));
@@ -240,46 +196,18 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     };
     auto lin = [&](const std::string& n) {
         if (!h["linears"].has(n)) return Linear{};
-        const cj::Value& m = h["linears"][n];
+        // EC5 / 5.2d: the bit width selects the kernel, so an unsupported one is refused. Widths, presence and every
+        // tensor's size / dtype: cbin::linear_meta (the same checks without a device)
+        const cbin::LinearMeta m = cbin::linear_meta(h, n);
         Linear L;
-        L.bits = m["bits"].i32(); L.group = m["group"].i32(); L.n = m["n"].i32(); L.k = m["k"].i32();
+        L.bits = m.bits; L.group = m.group; L.n = m.n; L.k = m.k;
         L.qw = (const uint32_t*)ptr(n + ".qweight");
         L.qh = (const uint32_t*)ptr(n + ".qhigh");
         L.scales = (const __half*)ptr(n + ".scales");
         L.offsets = (const __half*)ptr(n + ".offsets");
         L.bias = (const __half*)ptr(n + ".bias");
-        // EC5 / 5.2d: the bit width selects the kernel, so an unsupported one must not silently run another format
-        const bool hb = L.bits == 5 || L.bits == 6;
-        if (L.bits != 4 && L.bits != 8 && !hb)
-            throw std::runtime_error(n + ": unsupported bits " + std::to_string(L.bits) + " (4, 5, 6, 8)");
-        // presence from the file's tensor table: a host-resident embedding (E2) is not in the device arena
-        if (!T.has(n + ".qweight") || !T.has(n + ".scales") || hb != T.has(n + ".qhigh"))
-            throw std::runtime_error(n + ": missing qweight / scales, or qhigh present iff bits 5 / 6 violated");
-        // every tensor's size is checked (no out-of-bounds reads; F2: W4 / W8 too, and K % group - the kernels drop tails)
-        if (L.n < 1 || L.k < 1 || L.group < 64 || L.group % 64 || L.k % L.group)
-            throw std::runtime_error(n + ": needs group % 64 == 0 and K % group == 0");
-        const size_t N = L.n, K = L.k;
-        auto need = [&](const std::string& t, size_t bytes) {
-            if ((size_t)T[n + t]["nbytes"].i() != bytes)
-                throw std::runtime_error(n + t + ": " + std::to_string(T[n + t]["nbytes"].i()) + " bytes, expected " + std::to_string(bytes));
-            // V3 fuzzer: packed codes are i32 words, scales / offsets / bias f16 (same-width f32 / i32 would load)
-            const char* dt = t == ".qweight" || t == ".qhigh" ? "i32" : "f16";
-            if (T[n + t]["dtype"].s() != dt) throw std::runtime_error(n + t + ": dtype must be " + dt);
-        };
-        need(".qweight", K / 8 * N * (hb ? 4 : L.bits));  // K % 64 == 0: exact, and K * N * 8 could wrap size_t
-        need(".scales", K / L.group * N * 2);
-        if (T.has(n + ".offsets")) need(".offsets", K / L.group * N * 2);
-        if (T.has(n + ".bias")) need(".bias", N * 2);
-        if (hb) {  // offsets are part of the W5 / W6 format
-            if (!L.offsets || L.n % 4) throw std::runtime_error(n + ": W5 / W6 needs offsets and N % 4 == 0");
-            need(".qhigh", K / 64 * (L.bits == 6 ? 4 : 2) * N * 4);
-        } else if (L.bits == 4 && L.n % 4) {
-            // Offset-less W4 is the signed symmetric format: unsigned code q stores q_signed + 8 and the kernels
-            // reconstruct offset = -8 * scale. Asymmetric W4 continues to carry an explicit offsets tensor.
-            throw std::runtime_error(n + ": W4 needs N % 4 == 0");
-        } else if (L.n % 4) {  // N5 B1: correct, but multi-row passes take the generic qgemm_kernel (~1.9x slower)
+        if (L.bits == 8 && L.n % 4)  // N5 B1: correct, but multi-row passes take the generic qgemm_kernel (~1.9x slower)
             fprintf(stderr, "carthage: %s: N %% 4 != 0, multi-row passes use the generic GEMM (~1.9x slower)\n", n.c_str());
-        }
         return L;
     };
     lm_head_ = lin("lm_head");
@@ -546,12 +474,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         }
         {  // CPU layout of one expert (fp16 scales / offsets, offsets absent when symmetric):
            // [gate w | up w | down w | gate s | gate o | up s | up o | down s | down o]
-            const size_t wb = (size_t)Ie * Hd / 2, s_gu = (size_t)Ie * (Hd / g) * 2, s_d = (size_t)Hd * (Ie / g) * 2;
-            const size_t o_gu = moe_sym_ ? 0 : s_gu, o_d = moe_sym_ ? 0 : s_d;
-            raw_off_[0] = 0; raw_off_[1] = wb; raw_off_[2] = 2 * wb;
-            raw_off_[3] = 3 * wb; raw_off_[4] = raw_off_[3] + s_gu; raw_off_[5] = raw_off_[4] + o_gu;
-            raw_off_[6] = raw_off_[5] + s_gu; raw_off_[7] = raw_off_[6] + o_gu; raw_off_[8] = raw_off_[7] + s_d;
-            expert_raw_bytes_ = (raw_off_[8] + o_d + 255) / 256 * 256;
+            expert_raw_bytes_ = cbin::cpu_expert_layout((size_t)Hd, (size_t)Ie, (size_t)g, moe_sym_, raw_off_);
         }
         for (size_t j = 0; j < moe.size(); ++j) {
             LayerW& L = layers_[moe[j]];
