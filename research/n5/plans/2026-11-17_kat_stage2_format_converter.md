@@ -79,7 +79,9 @@ Symmetric g64 costs exactly the planning figure, 1,671,168 B.
 ## 3. The sensitivity protocol
 Emulation: `FloatOracle` with a per-name weight transform that returns the dequantised fp32 weight, run with
 `ram_budget_mb`. Sample: research/n5/results/n35/route/seqs10.json (10 tasks, 30,813 tokens): fitted on 5 tasks,
-confirmed on the other 5; the shared 1,238-token prefix is scored once.
+confirmed on the other 5; the shared 1,238-token prefix is scored once. S1 (2026-11-17) used the tasks `validate` and
+`median`; S2's fit tasks are named in its script before it runs. S1's metric is the local one: the class's branch-output
+error relative to the residual stream at that layer, root-sum-squared over layers (results: research/n5/results/n35/sens).
 
 | Stage | Metric | Scope | Cost [calc] |
 |---|---|---|---|
@@ -142,9 +144,9 @@ disk read rate, from which the conversion time is predicted before the full run.
 ## 6. Predictions recorded before implementation
 | Quantity | Prediction | Measured by |
 |---|---|---|
-| File size | 18,708.9 MB for the default set | `stat` |
+| File size | 18,767.3 MB for the default set (blob bytes 18,767,259,648) | `stat` |
 | Expert slot | 1,671,168 B | header |
-| Resident bytes | 1,029.6 MiB | sum over the directory |
+| Resident bytes | 1,085.3 MiB | sum over the directory |
 | Converter peak RSS | at most 3 GB | `ru_maxrss` |
 | Conversion time | head + 40 x layer-0 time + hashing 69.3 GB | filled in from the first-layer check |
 | S2 run | 46 ms per token | wall clock |

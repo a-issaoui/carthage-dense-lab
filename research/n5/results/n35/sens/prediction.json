@@ -1,0 +1,20 @@
+{
+ "label": "calc / estimate, written before the run (2026-11-17)",
+ "basis": "dry run on 24-96 tokens [measured]: quantise-dequantise 38 s per layer for the default-width experts sweep and the resident matrices at four widths; a full layer pass 1.155 ms per token-layer from ../route/run.json (444.1 s, 9,611 tokens, 40 layers); mixer-only pass 45% and MLP-only pass 55% of a layer [estimate]",
+ "seconds_per_layer": {
+  "deltanet": 83,
+  "deltanet_detail": 143,
+  "attention": 121,
+  "attention_detail": 190
+ },
+ "layers": {
+  "deltanet": 24,
+  "deltanet_detail": 6,
+  "attention": 8,
+  "attention_detail": 2
+ },
+ "seconds_layers": 4198,
+ "seconds_ends": 180,
+ "seconds_total": 4378,
+ "peak_rss_gib": "at most 9 (experts at fp32 3.2 GB + stored 1.6 GB + temporaries; head 1 GB stored + 2 GB fp32 + 2.5 GB logits)"
+}
