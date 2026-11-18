@@ -1,0 +1,37 @@
+2026-11-18 14:26:44 load 1.01 == N35 P12 queue budget 47 min [estimate]
+2026-11-18 14:26:44 load 1.01 -- preflight {'lock_held': True, 'binary': (True, 'matches the current source'), 'nsys': '/usr/local/cuda/bin/nsys', 'model_bytes': 18772584960, 'ram_gib': 21.47, 'disk_gb': 62.0, 'gpu_pids': [], 'prompt_ids': 30813}
+2026-11-18 14:26:44 load 1.01    stamp {'git': '0bec27ec', 'tracked_changes': 0, 'binary_sha256': 'de08bc4e95fae4b2f7de3f0bf94bfb46f088934082b1985c9e2e62efb85c689d'}
+2026-11-18 14:26:44 load 1.01 -- nsys (budget 15 min [estimate])
+2026-11-18 14:26:44 load 1.01    run gemv_cache: nice -n 19 <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-18 14:27:31 load 1.27    run nsys_load_only: nice -n 19 nsys profile --trace=cuda --sample=none --cpuctxsw=none --force-overwrite=true --output <scratch>/nsys_load_only <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-18 14:28:24 load 1.34    run stats_load_only_cuda_api_sum: nsys stats --force-export=true --report cuda_api_sum --format csv <scratch>/nsys_load_only.nsys-rep
+2026-11-18 14:28:24 load 1.34    run stats_load_only_cuda_gpu_kern_sum: nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv <scratch>/nsys_load_only.nsys-rep
+2026-11-18 14:28:24 load 1.34    run nsys_prefill_20: nice -n 19 nsys profile --trace=cuda --sample=none --cpuctxsw=none --force-overwrite=true --output <scratch>/nsys_prefill_20 <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-18 14:29:14 load 1.90    run stats_prefill_20_cuda_api_sum: nsys stats --force-export=true --report cuda_api_sum --format csv <scratch>/nsys_prefill_20.nsys-rep
+2026-11-18 14:29:14 load 1.90    run stats_prefill_20_cuda_gpu_kern_sum: nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv <scratch>/nsys_prefill_20.nsys-rep
+2026-11-18 14:29:14 load 1.90    run nsys_one_row_9: nice -n 19 nsys profile --trace=cuda --sample=none --cpuctxsw=none --force-overwrite=true --output <scratch>/nsys_one_row_9 <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-18 14:30:06 load 1.58    run stats_one_row_9_cuda_api_sum: nsys stats --force-export=true --report cuda_api_sum --format csv <scratch>/nsys_one_row_9.nsys-rep
+2026-11-18 14:30:07 load 1.54    run stats_one_row_9_cuda_gpu_kern_sum: nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv <scratch>/nsys_one_row_9.nsys-rep
+2026-11-18 14:30:07 load 1.54    run nsys_one_row_33: nice -n 19 nsys profile --trace=cuda --sample=none --cpuctxsw=none --force-overwrite=true --output <scratch>/nsys_one_row_33 <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-18 14:30:58 load 1.43    run stats_one_row_33_cuda_api_sum: nsys stats --force-export=true --report cuda_api_sum --format csv <scratch>/nsys_one_row_33.nsys-rep
+2026-11-18 14:30:59 load 1.43    run stats_one_row_33_cuda_gpu_kern_sum: nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv <scratch>/nsys_one_row_33.nsys-rep
+2026-11-18 14:30:59 load 1.43    run nsys_fit_one_row_9: nice -n 19 nsys profile --trace=cuda --sample=none --cpuctxsw=none --force-overwrite=true --output <scratch>/nsys_fit_one_row_9 <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-18 14:31:53 load 1.36    run stats_fit_one_row_9_cuda_api_sum: nsys stats --force-export=true --report cuda_api_sum --format csv <scratch>/nsys_fit_one_row_9.nsys-rep
+2026-11-18 14:31:53 load 1.36    run stats_fit_one_row_9_cuda_gpu_kern_sum: nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv <scratch>/nsys_fit_one_row_9.nsys-rep
+2026-11-18 14:31:53 load 1.36    run nsys_fit_one_row_33: nice -n 19 nsys profile --trace=cuda --sample=none --cpuctxsw=none --force-overwrite=true --output <scratch>/nsys_fit_one_row_33 <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-18 14:32:45 load 1.98    run stats_fit_one_row_33_cuda_api_sum: nsys stats --force-export=true --report cuda_api_sum --format csv <scratch>/nsys_fit_one_row_33.nsys-rep
+2026-11-18 14:32:46 load 1.98    run stats_fit_one_row_33_cuda_gpu_kern_sum: nsys stats --force-export=true --report cuda_gpu_kern_sum --format csv <scratch>/nsys_fit_one_row_33.nsys-rep
+2026-11-18 14:32:46 load 1.98    done nsys in 362 s
+2026-11-18 14:32:46 load 1.98 -- split_cache0 (budget 3 min [estimate])
+2026-11-18 14:32:46 load 1.98    run bench_split: <repo-root>/build/carthage-native bench <model> 16 64
+2026-11-18 14:33:44 load 3.35    done split_cache0 in 58 s
+2026-11-18 14:33:44 load 3.35 -- timed (budget 22 min [estimate])
+2026-11-18 14:34:29 load 1.63    run timed: <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-18 14:40:27 load 10.06    done timed in 403 s
+2026-11-18 14:40:27 load 10.06 -- route (budget 5 min [estimate])
+2026-11-18 14:40:27 load 10.06    run route: nice -n 19 <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-18 14:41:45 load 4.46    run replay: nice -n 19 python3 <repo-root>/tools/moe_route_stats.py <scratch>/route.bin 40 --experts 256 --adaptive 1298 --margin 3 --half-life 128
+2026-11-18 14:41:46 load 4.46    done route in 79 s
+2026-11-18 14:41:46 load 4.46 -- g539 (budget 0 min [estimate])
+2026-11-18 14:41:46 load 4.46    done g539 in 0 s
+2026-11-18 14:41:46 load 4.46 == verdict miss misses ['timed.24576.tok_s']

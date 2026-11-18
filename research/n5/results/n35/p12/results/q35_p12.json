@@ -1,0 +1,1372 @@
+{
+ "what": "N35 P12: the timed trace of kat-dev.cbin in the native engine, predicted vs measured",
+ "dry_run": false,
+ "date": "2026-11-18",
+ "max_len": 24576,
+ "budget_min": {
+  "preflight": 1,
+  "nsys": 15,
+  "split_cache0": 3,
+  "timed": 22,
+  "route": 5,
+  "g539": 0,
+  "verdict": 1
+ },
+ "labels": {
+  "calc": "from the cost model's records, written before the run",
+  "measured": "this run",
+  "estimate": "the budget and the launch / wait unit costs"
+ },
+ "predictions": {
+  "token": {
+   "launches": 966,
+   "event_syncs": 41,
+   "stream_syncs": 1
+  },
+  "token_every_layer": {
+   "launches": 1206,
+   "event_syncs": 81,
+   "stream_syncs": 1
+  },
+  "prefill_20": {
+   "launches": 1414,
+   "event_syncs": 1,
+   "stream_syncs": 81
+  },
+  "per_resident_layer": {
+   "launches": 6,
+   "syncs": 1
+  },
+  "tok_s": {
+   "4096": {
+    "plan": {
+     "central": 32.3,
+     "range": [
+      29.8,
+      39.5
+     ]
+    },
+    "restated_range": [
+     27.5,
+     36.7
+    ],
+    "constructions": {
+     "p1": 34.4,
+     "p1_every_launch": 33.1,
+     "counts_L": 36.7,
+     "bytes_C": 32.4,
+     "bytes_plus_launches_H": 27.5
+    }
+   },
+   "24576": {
+    "plan": {
+     "central": 29.2,
+     "range": [
+      27.1,
+      35.8
+     ]
+    },
+    "restated_range": [
+     25.2,
+     36.7
+    ],
+    "constructions": {
+     "p1": 31.6,
+     "p1_every_launch": 30.5,
+     "counts_L": 36.7,
+     "bytes_C": 29.2,
+     "bytes_plus_launches_H": 25.2
+    }
+   }
+  },
+  "vram_fit_mib": 3545.9,
+  "fit_room_mib": 1690,
+  "blocks_elastic": 1347,
+  "cpu_experts_cache0_ms": 30.79,
+  "hit_share_replay_1114": 0.4326
+ },
+ "steps": [
+  {
+   "step": "preflight",
+   "loadavg": 1.01,
+   "probe": {
+    "lock_held": true,
+    "binary": [
+     true,
+     "matches the current source"
+    ],
+    "nsys": "/usr/local/cuda/bin/nsys",
+    "model_bytes": 18772584960,
+    "ram_gib": 21.47,
+    "disk_gb": 62.0,
+    "gpu_pids": [],
+    "prompt_ids": 30813
+   }
+  },
+  {
+   "step": "nsys",
+   "seconds": 361.7,
+   "loadavg": [
+    1.01,
+    1.98
+   ],
+   "budget_min": 15
+  },
+  {
+   "step": "split_cache0",
+   "seconds": 57.6,
+   "loadavg": [
+    1.98,
+    3.35
+   ],
+   "budget_min": 3
+  },
+  {
+   "step": "timed",
+   "seconds": 403.1,
+   "loadavg": [
+    3.35,
+    10.06
+   ],
+   "budget_min": 22
+  },
+  {
+   "step": "route",
+   "seconds": 78.9,
+   "loadavg": [
+    10.06,
+    4.46
+   ],
+   "budget_min": 5
+  },
+  {
+   "step": "g539",
+   "seconds": 0.0,
+   "loadavg": [
+    4.46,
+    4.46
+   ],
+   "budget_min": 0
+  },
+  {
+   "step": "verdict",
+   "loadavg": 4.46
+  }
+ ],
+ "commands": [
+  {
+   "tag": "gemv_cache",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "nsys_load_only",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "profile",
+    "--trace=cuda",
+    "--sample=none",
+    "--cpuctxsw=none",
+    "--force-overwrite=true",
+    "--output",
+    "<scratch>/nsys_load_only",
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "stats_load_only_cuda_api_sum",
+   "cmd": [
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_api_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_load_only.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 600
+  },
+  {
+   "tag": "stats_load_only_cuda_gpu_kern_sum",
+   "cmd": [
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_gpu_kern_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_load_only.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 600
+  },
+  {
+   "tag": "nsys_prefill_20",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "profile",
+    "--trace=cuda",
+    "--sample=none",
+    "--cpuctxsw=none",
+    "--force-overwrite=true",
+    "--output",
+    "<scratch>/nsys_prefill_20",
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "stats_prefill_20_cuda_api_sum",
+   "cmd": [
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_api_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_prefill_20.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 600
+  },
+  {
+   "tag": "stats_prefill_20_cuda_gpu_kern_sum",
+   "cmd": [
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_gpu_kern_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_prefill_20.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 600
+  },
+  {
+   "tag": "nsys_one_row_9",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "profile",
+    "--trace=cuda",
+    "--sample=none",
+    "--cpuctxsw=none",
+    "--force-overwrite=true",
+    "--output",
+    "<scratch>/nsys_one_row_9",
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "stats_one_row_9_cuda_api_sum",
+   "cmd": [
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_api_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_one_row_9.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 600
+  },
+  {
+   "tag": "stats_one_row_9_cuda_gpu_kern_sum",
+   "cmd": [
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_gpu_kern_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_one_row_9.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 600
+  },
+  {
+   "tag": "nsys_one_row_33",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "profile",
+    "--trace=cuda",
+    "--sample=none",
+    "--cpuctxsw=none",
+    "--force-overwrite=true",
+    "--output",
+    "<scratch>/nsys_one_row_33",
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "stats_one_row_33_cuda_api_sum",
+   "cmd": [
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_api_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_one_row_33.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 600
+  },
+  {
+   "tag": "stats_one_row_33_cuda_gpu_kern_sum",
+   "cmd": [
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_gpu_kern_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_one_row_33.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 600
+  },
+  {
+   "tag": "nsys_fit_one_row_9",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "profile",
+    "--trace=cuda",
+    "--sample=none",
+    "--cpuctxsw=none",
+    "--force-overwrite=true",
+    "--output",
+    "<scratch>/nsys_fit_one_row_9",
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1",
+    "CARTHAGE_EXPERT_GPU_MB": "auto",
+    "CARTHAGE_TEST_EXPERT_FIT_MIB": "1690"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "stats_fit_one_row_9_cuda_api_sum",
+   "cmd": [
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_api_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_fit_one_row_9.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 600
+  },
+  {
+   "tag": "stats_fit_one_row_9_cuda_gpu_kern_sum",
+   "cmd": [
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_gpu_kern_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_fit_one_row_9.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 600
+  },
+  {
+   "tag": "nsys_fit_one_row_33",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "profile",
+    "--trace=cuda",
+    "--sample=none",
+    "--cpuctxsw=none",
+    "--force-overwrite=true",
+    "--output",
+    "<scratch>/nsys_fit_one_row_33",
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1",
+    "CARTHAGE_EXPERT_GPU_MB": "auto",
+    "CARTHAGE_TEST_EXPERT_FIT_MIB": "1690"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "stats_fit_one_row_33_cuda_api_sum",
+   "cmd": [
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_api_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_fit_one_row_33.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 600
+  },
+  {
+   "tag": "stats_fit_one_row_33_cuda_gpu_kern_sum",
+   "cmd": [
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_gpu_kern_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_fit_one_row_33.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 600
+  },
+  {
+   "tag": "bench_split",
+   "cmd": [
+    "<repo-root>/build/carthage-native",
+    "bench",
+    "<model>",
+    "16",
+    "64"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1",
+    "CARTHAGE_MOE_PROF": "1",
+    "CARTHAGE_MAX_LEN": "24576"
+   },
+   "killed_after_s": 540
+  },
+  {
+   "tag": "timed",
+   "cmd": [
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1",
+    "CARTHAGE_EXPERT_GPU_MB": "auto",
+    "CARTHAGE_TEST_EXPERT_FIT_MIB": "1690"
+   },
+   "killed_after_s": 3960
+  },
+  {
+   "tag": "route",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1",
+    "CARTHAGE_EXPERT_GPU_MB": "auto",
+    "CARTHAGE_TEST_EXPERT_FIT_MIB": "1690",
+    "CARTHAGE_ROUTE_DUMP": "<scratch>/route.bin"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "replay",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "python3",
+    "<repo-root>/tools/moe_route_stats.py",
+    "<scratch>/route.bin",
+    "40",
+    "--experts",
+    "256",
+    "--adaptive",
+    "1298",
+    "--margin",
+    "3",
+    "--half-life",
+    "128"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 600
+  }
+ ],
+ "stamp": {
+  "git": "0bec27ec",
+  "tracked_changes": 0,
+  "binary_sha256": "de08bc4e95fae4b2f7de3f0bf94bfb46f088934082b1985c9e2e62efb85c689d"
+ },
+ "nsys": {
+  "method": "nsys profile --trace=cuda of `session`; counts by difference of runs (the load and the prompt pass cancel): token = (G 33 - G 9) / 24 on a one-row prompt; the 20-row pass = (G 1 of 20 rows) - (load only)",
+  "how_resident_blocks_enter": "each layer holding at least one resident block adds 6 launches and one event wait per token [calc]: 966 with none, 1,206 with all 40. The fitted cache places its blocks adaptively, so the layer count is read from the trace's event waits and the launches are held to 966 + 6 x that count (rule.consistent)",
+  "token_cache0": {
+   "launches": {
+    "predicted": 966,
+    "measured": 966.0,
+    "miss_pct": 0.0,
+    "miss": false,
+    "equal": true,
+    "label": "calc vs measured"
+   },
+   "event_syncs": {
+    "predicted": 41,
+    "measured": 41.0,
+    "miss_pct": 0.0,
+    "miss": false,
+    "equal": true,
+    "label": "calc vs measured"
+   },
+   "stream_syncs": {
+    "predicted": 1,
+    "measured": 1.0,
+    "miss_pct": 0.0,
+    "miss": false,
+    "equal": true,
+    "label": "calc vs measured"
+   }
+  },
+  "prefill_20": {
+   "launches": {
+    "predicted": 1414,
+    "measured": 1414,
+    "miss_pct": 0.0,
+    "miss": false,
+    "equal": true,
+    "label": "calc vs measured"
+   },
+   "event_syncs": {
+    "predicted": 1,
+    "measured": 1,
+    "miss_pct": 0.0,
+    "miss": false,
+    "equal": true,
+    "label": "calc vs measured"
+   },
+   "stream_syncs": {
+    "predicted": 81,
+    "measured": 81,
+    "miss_pct": 0.0,
+    "miss": false,
+    "equal": true,
+    "label": "calc vs measured"
+   }
+  },
+  "token_fitted": {
+   "launches": {
+    "predicted": 1206.0,
+    "measured": 1238.7916666666667,
+    "miss_pct": 2.7,
+    "miss": false,
+    "equal": false,
+    "label": "calc vs measured"
+   },
+   "event_syncs": {
+    "predicted": 81,
+    "measured": 81.0,
+    "miss_pct": 0.0,
+    "miss": false,
+    "equal": true,
+    "label": "calc vs measured"
+   },
+   "stream_syncs": {
+    "predicted": 1,
+    "measured": 1.0,
+    "miss_pct": 0.0,
+    "miss": false,
+    "equal": true,
+    "label": "calc vs measured"
+   },
+   "rule": {
+    "layers_holding_blocks": 40,
+    "by_launches": 45.465,
+    "consistent": false,
+    "predicted_launches": 1206.0
+   },
+   "at_load": {
+    "blocks": 1348,
+    "mib": 2148.4,
+    "layers": 6
+   },
+   "every_layer_bound": {
+    "launches": 1206,
+    "event_syncs": 81,
+    "stream_syncs": 1
+   }
+  },
+  "kernel_instances_equal_launch_calls": true,
+  "load_only": {
+   "launches": {
+    "predicted": 0,
+    "measured": 0,
+    "label": "calc (no launch outside the GEMV tuning, cached) vs measured"
+   },
+   "gemv_tune": {
+    "untraced_load": {
+     "timed_shapes": 5,
+     "timed_band8_shapes": 5,
+     "cached_lines": 0,
+     "failed_shapes": 0,
+     "launches": 730,
+     "event_syncs": 665,
+     "stream_syncs": 10,
+     "memset_async": 3,
+     "instances": {
+      "4:2048:4096:128": 1,
+      "4:4096:2048:128": 1,
+      "4:248320:2048:128": 1,
+      "4:512:2048:128": 1,
+      "8:512:2048:128": 1
+     },
+     "instances_assumed": [
+      "4:2048:4096:128",
+      "4:4096:2048:128",
+      "4:248320:2048:128",
+      "4:512:2048:128",
+      "8:512:2048:128"
+     ]
+    },
+    "load_only": {
+     "timed_shapes": 0,
+     "timed_band8_shapes": 0,
+     "cached_lines": 10,
+     "failed_shapes": 0,
+     "launches": 0,
+     "event_syncs": 0,
+     "stream_syncs": 0,
+     "memset_async": 0,
+     "instances": {},
+     "instances_assumed": []
+    },
+    "prefill_20": {
+     "timed_shapes": 0,
+     "timed_band8_shapes": 0,
+     "cached_lines": 10,
+     "failed_shapes": 0,
+     "launches": 0,
+     "event_syncs": 0,
+     "stream_syncs": 0,
+     "memset_async": 0,
+     "instances": {},
+     "instances_assumed": []
+    },
+    "one_row_9": {
+     "timed_shapes": 0,
+     "timed_band8_shapes": 0,
+     "cached_lines": 10,
+     "failed_shapes": 0,
+     "launches": 0,
+     "event_syncs": 0,
+     "stream_syncs": 0,
+     "memset_async": 0,
+     "instances": {},
+     "instances_assumed": []
+    },
+    "one_row_33": {
+     "timed_shapes": 0,
+     "timed_band8_shapes": 0,
+     "cached_lines": 10,
+     "failed_shapes": 0,
+     "launches": 0,
+     "event_syncs": 0,
+     "stream_syncs": 0,
+     "memset_async": 0,
+     "instances": {},
+     "instances_assumed": []
+    },
+    "fit_one_row_9": {
+     "timed_shapes": 0,
+     "timed_band8_shapes": 0,
+     "cached_lines": 10,
+     "failed_shapes": 0,
+     "launches": 0,
+     "event_syncs": 0,
+     "stream_syncs": 0,
+     "memset_async": 0,
+     "instances": {},
+     "instances_assumed": []
+    },
+    "fit_one_row_33": {
+     "timed_shapes": 0,
+     "timed_band8_shapes": 0,
+     "cached_lines": 10,
+     "failed_shapes": 0,
+     "launches": 0,
+     "event_syncs": 0,
+     "stream_syncs": 0,
+     "memset_async": 0,
+     "instances": {},
+     "instances_assumed": []
+    }
+   }
+  },
+  "runs": {
+   "load_only": {
+    "launches": 0,
+    "kernel_instances": 0,
+    "event_syncs": 0,
+    "stream_syncs": 0,
+    "memcpy_async": 0
+   },
+   "prefill_20": {
+    "launches": 1414,
+    "kernel_instances": 1414,
+    "event_syncs": 1,
+    "stream_syncs": 81,
+    "memcpy_async": 323
+   },
+   "one_row_9": {
+    "launches": 8692,
+    "kernel_instances": 8692,
+    "event_syncs": 369,
+    "stream_syncs": 9,
+    "memcpy_async": 1467
+   },
+   "one_row_33": {
+    "launches": 31876,
+    "kernel_instances": 31876,
+    "event_syncs": 1353,
+    "stream_syncs": 33,
+    "memcpy_async": 5379
+   },
+   "fit_one_row_9": {
+    "launches": 10332,
+    "kernel_instances": 10332,
+    "event_syncs": 593,
+    "stream_syncs": 9,
+    "memcpy_async": 1987
+   },
+   "fit_one_row_33": {
+    "launches": 40063,
+    "kernel_instances": 40063,
+    "event_syncs": 2537,
+    "stream_syncs": 33,
+    "memcpy_async": 7646
+   }
+  }
+ },
+ "split_cache0": {
+  "what": "`bench 16 64` under CARTHAGE_MOE_PROF: no cache, random ids, decode from context 1 [measured]",
+  "split": {
+   "token_ms": 41.4,
+   "gpu_before_sync_ms": 5.5,
+   "cpu_experts_ms": 31.5,
+   "rest_ms": 4.4,
+   "sub_blocks": 41.0
+  },
+  "cpu_experts_ms": {
+   "predicted": 30.79,
+   "measured": 31.5,
+   "miss_pct": 2.3,
+   "miss": false,
+   "label": "calc (534.8 MB at 17.37 GB/s) vs measured"
+  },
+  "bench": {
+   "pp16_tok_s": 57.2,
+   "tg64_tok_s": 24.1,
+   "pp16_tok_s_median": 56.4,
+   "tg64_tok_s_median": 24.1,
+   "statistic": "best of 3 (median fields: median of 3); decode starts at context 1",
+   "weights_mb": 1086.1,
+   "vram_used_mb": 1891.8
+  }
+ },
+ "timed": {
+  "settled_before": true,
+  "ready_s": 46.7,
+  "at_load": {
+   "blocks": 1348,
+   "mib": 2148.4,
+   "layers": 6
+  },
+  "cache_counters": {
+   "hits": 165081,
+   "picks": 368640,
+   "uploads": 5195,
+   "hit_share": 0.44781087239583334
+  },
+  "kv_state": [
+   1,
+   24576,
+   1060,
+   3,
+   0,
+   288
+  ],
+  "noise_floor": {
+   "n": 5,
+   "median": 36.7594795661807,
+   "spread_pct": 20.35,
+   "cv_pct": 9.18,
+   "values": [
+    29.514795213438088,
+    36.10732564040432,
+    36.7594795661807,
+    36.98897064029353,
+    36.99418757729401
+   ],
+   "label": "measured, tok/s of repeat rows"
+  },
+  "peak_vram_mib": {
+   "predicted": 3545.9,
+   "measured": 3578,
+   "miss_pct": 0.9,
+   "miss": false,
+   "label": "calc vs measured (device memory above idle, read between rows)"
+  },
+  "4096": {
+   "tok_s": {
+    "predicted": 32.3,
+    "measured": 32.04,
+    "miss_pct": -0.8,
+    "miss": false,
+    "label": "calc (plan 4.1, construction C) vs measured (median of the rows)",
+    "plan_range": [
+     29.8,
+     39.5
+    ],
+    "restated_range": [
+     27.5,
+     36.7
+    ],
+    "in_restated_range": true,
+    "constructions": {
+     "p1": 34.4,
+     "p1_every_launch": 33.1,
+     "counts_L": 36.7,
+     "bytes_C": 32.4,
+     "bytes_plus_launches_H": 27.5
+    },
+    "nearest_construction": "bytes_C"
+   },
+   "ttft_s": {
+    "measured": 21.279325,
+    "predicted": null,
+    "label": "measured; the plan states no prefill prediction for this family",
+    "prompt_rows": 4031
+   },
+   "token_ms": {
+    "median": 30.85800000000205,
+    "p10": 27.74300000000096,
+    "p90": 35.059000000000395,
+    "max": 41.68999999999912
+   },
+   "per_token_split": {
+    "measured": {
+     "token_ms": 31.213,
+     "gpu_before_sync_ms": 8.027,
+     "cpu_experts_ms": 17.903,
+     "rest_ms": 5.339,
+     "sub_blocks": 40.0
+    },
+    "label": "measured: the median over the rows of the line `session` prints per row (host timestamps around the engine's existing waits; no sync added)"
+   },
+   "repeat_spread_pct": 13.81,
+   "rows": [
+    {
+     "prompt_rows": 4031,
+     "context": [
+      4032,
+      4159
+     ],
+     "ttft_s": 21.351282,
+     "decoded_tokens": 128,
+     "tok_s": 28.30286095489874,
+     "halves_tok_s": [
+      27.440676687087137,
+      29.22098230897809
+     ],
+     "token_ms": {
+      "median": 34.72450000000116,
+      "p10": 32.30100000000036,
+      "p90": 39.42699999999988,
+      "max": 41.68999999999912
+     },
+     "loadavg": [
+      4.1,
+      6.11
+     ],
+     "split": {
+      "token_ms": 35.332,
+      "gpu_before_sync_ms": 8.223,
+      "cpu_experts_ms": 21.77,
+      "rest_ms": 5.339,
+      "sub_blocks": 40.0
+     }
+    },
+    {
+     "prompt_rows": 4031,
+     "context": [
+      4032,
+      4159
+     ],
+     "ttft_s": 21.278322,
+     "decoded_tokens": 128,
+     "tok_s": 32.03841405845608,
+     "halves_tok_s": [
+      31.950859577969084,
+      32.12644970604297
+     ],
+     "token_ms": {
+      "median": 30.85800000000205,
+      "p10": 27.74300000000096,
+      "p90": 35.059000000000395,
+      "max": 38.77900000000167
+     },
+     "loadavg": [
+      6.11,
+      7.65
+     ],
+     "split": {
+      "token_ms": 31.213,
+      "gpu_before_sync_ms": 8.027,
+      "cpu_experts_ms": 17.903,
+      "rest_ms": 5.283,
+      "sub_blocks": 40.0
+     }
+    },
+    {
+     "prompt_rows": 4031,
+     "context": [
+      4032,
+      4159
+     ],
+     "ttft_s": 21.279325,
+     "decoded_tokens": 128,
+     "tok_s": 32.728093718941864,
+     "halves_tok_s": [
+      32.6074939153907,
+      32.84958891819115
+     ],
+     "token_ms": {
+      "median": 30.085999999998947,
+      "p10": 26.987999999999346,
+      "p90": 34.10699999999878,
+      "max": 44.968000000000785
+     },
+     "loadavg": [
+      7.65,
+      8.77
+     ],
+     "split": {
+      "token_ms": 30.555,
+      "gpu_before_sync_ms": 7.66,
+      "cpu_experts_ms": 17.459,
+      "rest_ms": 5.436,
+      "sub_blocks": 40.0
+     }
+    }
+   ]
+  },
+  "24576": {
+   "tok_s": {
+    "predicted": 29.2,
+    "measured": 21.76,
+    "miss_pct": -25.5,
+    "miss": true,
+    "label": "calc (plan 4.1, construction C) vs measured (median of the rows)",
+    "plan_range": [
+     27.1,
+     35.8
+    ],
+    "restated_range": [
+     25.2,
+     36.7
+    ],
+    "in_restated_range": false,
+    "constructions": {
+     "p1": 31.6,
+     "p1_every_launch": 30.5,
+     "counts_L": 36.7,
+     "bytes_C": 29.2,
+     "bytes_plus_launches_H": 25.2
+    },
+    "nearest_construction": "bytes_plus_launches_H",
+    "drill_down": "by layer type first (plan P12): the per-token split at this context"
+   },
+   "ttft_s": {
+    "measured": 208.425245,
+    "predicted": null,
+    "label": "measured; the plan states no prefill prediction for this family",
+    "prompt_rows": 24447
+   },
+   "token_ms": {
+    "median": 45.788500000000454,
+    "p10": 42.77600000000348,
+    "p90": 49.13099999998849,
+    "max": 53.46500000001697
+   },
+   "per_token_split": {
+    "measured": {
+     "token_ms": 45.953,
+     "gpu_before_sync_ms": 17.544,
+     "cpu_experts_ms": 22.723,
+     "rest_ms": 5.686,
+     "sub_blocks": 40.0
+    },
+    "label": "measured: the median over the rows of the line `session` prints per row (host timestamps around the engine's existing waits; no sync added)"
+   },
+   "repeat_spread_pct": null,
+   "rows": [
+    {
+     "prompt_rows": 24447,
+     "context": [
+      24448,
+      24575
+     ],
+     "ttft_s": 208.425245,
+     "decoded_tokens": 128,
+     "tok_s": 21.761301978697375,
+     "halves_tok_s": [
+      21.22855625583979,
+      22.32147528210521
+     ],
+     "token_ms": {
+      "median": 45.788500000000454,
+      "p10": 42.77600000000348,
+      "p90": 49.13099999998849,
+      "max": 53.46500000001697
+     },
+     "loadavg": [
+      8.77,
+      10.07
+     ],
+     "split": {
+      "token_ms": 45.953,
+      "gpu_before_sync_ms": 17.544,
+      "cpu_experts_ms": 22.723,
+      "rest_ms": 5.686,
+      "sub_blocks": 40.0
+     }
+    }
+   ]
+  },
+  "noise_rows": [
+   {
+    "prompt_rows": 12,
+    "context": [
+     13,
+     140
+    ],
+    "ttft_s": 0.222411,
+    "decoded_tokens": 128,
+    "tok_s": 29.514795213438088,
+    "halves_tok_s": [
+     27.670422782442593,
+     31.62260007935297
+    ],
+    "token_ms": {
+     "median": 32.35199999999993,
+     "p10": 27.733000000000008,
+     "p90": 42.23500000000002,
+     "max": 56.540000000000035
+    },
+    "loadavg": [
+     1.57,
+     2.24
+    ],
+    "split": {
+     "token_ms": 33.881,
+     "gpu_before_sync_ms": 8.812,
+     "cpu_experts_ms": 19.099,
+     "rest_ms": 5.97,
+     "sub_blocks": 40.0
+    }
+   },
+   {
+    "prompt_rows": 12,
+    "context": [
+     13,
+     140
+    ],
+    "ttft_s": 0.17494,
+    "decoded_tokens": 128,
+    "tok_s": 36.10732564040432,
+    "halves_tok_s": [
+     37.104654257092356,
+     35.16220765920788
+    ],
+    "token_ms": {
+     "median": 27.481000000000087,
+     "p10": 24.205000000000034,
+     "p90": 31.967999999999996,
+     "max": 36.05999999999998
+    },
+    "loadavg": [
+     2.24,
+     3.02
+    ],
+    "split": {
+     "token_ms": 27.695,
+     "gpu_before_sync_ms": 5.967,
+     "cpu_experts_ms": 15.958,
+     "rest_ms": 5.771,
+     "sub_blocks": 40.0
+    }
+   },
+   {
+    "prompt_rows": 12,
+    "context": [
+     13,
+     140
+    ],
+    "ttft_s": 0.17493,
+    "decoded_tokens": 128,
+    "tok_s": 36.7594795661807,
+    "halves_tok_s": [
+     37.82163905982497,
+     35.75534849732561
+    ],
+    "token_ms": {
+     "median": 26.747499999999814,
+     "p10": 23.737999999999815,
+     "p90": 31.232999999999844,
+     "max": 33.808999999999756
+    },
+    "loadavg": [
+     3.02,
+     3.58
+    ],
+    "split": {
+     "token_ms": 27.204,
+     "gpu_before_sync_ms": 5.69,
+     "cpu_experts_ms": 15.759,
+     "rest_ms": 5.755,
+     "sub_blocks": 40.0
+    }
+   },
+   {
+    "prompt_rows": 12,
+    "context": [
+     13,
+     140
+    ],
+    "ttft_s": 0.176297,
+    "decoded_tokens": 128,
+    "tok_s": 36.98897064029353,
+    "halves_tok_s": [
+     38.11152623561736,
+     35.93065159675254
+    ],
+    "token_ms": {
+     "median": 26.488500000000037,
+     "p10": 23.95499999999995,
+     "p90": 31.114000000000086,
+     "max": 33.74699999999997
+    },
+    "loadavg": [
+     3.58,
+     3.58
+    ],
+    "split": {
+     "token_ms": 27.035,
+     "gpu_before_sync_ms": 5.63,
+     "cpu_experts_ms": 15.657,
+     "rest_ms": 5.748,
+     "sub_blocks": 40.0
+    }
+   },
+   {
+    "prompt_rows": 12,
+    "context": [
+     13,
+     140
+    ],
+    "ttft_s": 0.174422,
+    "decoded_tokens": 128,
+    "tok_s": 36.99418757729401,
+    "halves_tok_s": [
+     37.77611982585209,
+     36.24396948484294
+    ],
+    "token_ms": {
+     "median": 26.79100000000012,
+     "p10": 23.443000000000104,
+     "p90": 30.855999999999995,
+     "max": 36.005999999999986
+    },
+    "loadavg": [
+     3.58,
+     4.1
+    ],
+    "split": {
+     "token_ms": 27.031,
+     "gpu_before_sync_ms": 5.58,
+     "cpu_experts_ms": 15.704,
+     "rest_ms": 5.748,
+     "sub_blocks": 40.0
+    }
+   }
+  ]
+ },
+ "route": {
+  "what": "one row at 4,096 with the route dump; the engine's counters against tools/moe_route_stats.py --adaptive at the engine's final block count (margin 3, half-life 128: native/engine.h)",
+  "engine": {
+   "hits": 16120,
+   "picks": 40960,
+   "uploads": 1651,
+   "hit_share": 0.3935546875
+  },
+  "replay": {
+   "blocks": 1298,
+   "tokens": 128,
+   "picks": 40960,
+   "hits": 16089,
+   "uploads": 1636,
+   "hit_share": 0.3927978515625
+  },
+  "counters_equal": false,
+  "hit_share": {
+   "predicted": 0.3928,
+   "measured": 0.3936,
+   "miss_pct": 0.2,
+   "miss": false,
+   "label": "replay of the same dump vs the engine [measured]"
+  },
+  "plan_hit_share_at_1114_blocks": [
+   0.4326,
+   "measured replay, ten tasks; another trace and block count"
+  ],
+  "kv_state": [
+   1,
+   5120,
+   1298,
+   2,
+   0,
+   50
+  ]
+ },
+ "g539": {
+  "1": "an explicit CUDA_MODULE_LOADING=LAZY still hangs this family: a load-time refusal, engine code, not a timed row",
+  "2": "a CUDA context created before the library loads: a detection in the engine, not a timed row",
+  "3": "the 7B engine and the torch extension: another engine and model (tools/vram_model_bpts.py), not this load",
+  "4": "the 30B's resident-block count before and after eager loading: needs the 30B through the served admission (free device memory); `session` fits relative to the memory in use, so the count cannot move here"
+ },
+ "misses": [
+  "timed.24576.tok_s"
+ ],
+ "verdict": "miss"
+}
