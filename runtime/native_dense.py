@@ -347,7 +347,11 @@ class NativeDense:
     def set_reuse(self, align: int, unsafe_tail: bool = False) -> None:
         """EC1 v1 prompt reuse, RAW: 0 off (default, = v0), 64 or 512 - no build / GPU lock (tests, validation).
         unsafe_tail is the TEST-ONLY mutant. Serving uses set_reuse_locked()."""
-        if self._call("cdense_set_reuse", int(align), 1 if unsafe_tail else 0) != 0:
+        rc = self._call("cdense_set_reuse", int(align), 1 if unsafe_tail else 0)
+        if rc == -2:  # N35 P10 (native/capi_dense.cpp refuse_recurrent)
+            raise ValueError(f"reuse alignment {align}: prefix reuse is off for a family with recurrent state "
+                             "(Gated DeltaNet): no partial rollback without a snapshot, every request prefills from 0")
+        if rc != 0:
             raise ValueError(f"unsupported reuse alignment {align}")
 
     def set_stop_after(self, groups: int) -> None:

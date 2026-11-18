@@ -56,6 +56,15 @@ void set_err(char* err, int errlen, const char* m) {
     if (err && errlen > 0) { strncpy(err, m, errlen - 1); err[errlen - 1] = 0; }
 }
 
+// N35 P10: a slot with recurrent state (Gated DeltaNet) goes back to 0 only (Engine::rollback), and stage 4 keeps no
+// snapshot of it: prefix reuse, warm and speculation are refused for such a family by name, so every request prefills
+// from a reset slot (prepare: k = 0) and no path reaches a partial rollback
+void refuse_recurrent(const carthage::Engine& eng, const char* what) {
+    if (eng.recurrent())
+        throw std::invalid_argument(std::string(what) + " is off for a family with recurrent state (Gated DeltaNet): "
+                                    "no partial rollback without a snapshot, every request prefills from 0");
+}
+
 struct Dense {
     carthage::Engine eng;
     int align = 0;                 // EC1 v1 reuse alignment: 0 off, else 64 / 512
@@ -267,9 +276,11 @@ int cdense_set_draft(void* e, const char* draft_path, int k, char* err, int errl
     try {
         if (!e || k < 0 || k > 8) throw std::invalid_argument("bad arguments (k in 0..8)");
         Dense& d = *(Dense*)e;
+        if (draft_path || k > 0) refuse_recurrent(d.eng, "draft-model speculation");
         if (draft_path) {
             auto dr = std::make_unique<carthage::Engine>(draft_path, 1, d.eng.max_len(), FRESH_CHUNK, 0, 0.0);
             if (dr->config().vocab != d.eng.config().vocab) throw std::invalid_argument("draft vocab != target vocab");
+            refuse_recurrent(*dr, "draft-model speculation with this draft");  // the draft rolls back too (DC1, DPR)
             d.draft = std::move(dr);
             d.dprev.clear();
         }
@@ -319,6 +330,7 @@ int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen) {
     try {
         if (!e || k < -16 || k > 16 || ngram < 0 || ngram > 8) throw std::invalid_argument("bad arguments (k in -16..16, ngram in 0..8)");
         Dense& d = *(Dense*)e;
+        if (k != 0) refuse_recurrent(d.eng, "prompt-lookup speculation");
         if (k != 0) d.eng.warm_rows_graphs((k < 0 ? -k : k) + 1);  // N5 G6: verify graphs before a request
         d.lookup_k = k;  // only once the warm-up succeeded (Codex c3 #5)
         d.lookup_ngram = ngram;
@@ -341,6 +353,7 @@ int cdense_set_prediction(void* e, const int32_t* ids, int n, char* err, int err
         Dense& d = *(Dense*)e;
         d.pred.clear();  // a rejected replacement must not leave an earlier prediction in place (Codex r1 #1)
         if (n == 0) return 0;
+        refuse_recurrent(d.eng, "predicted-output speculation");
         if (n > d.eng.max_len()) throw std::invalid_argument("prediction longer than max_len");
         const int V = d.eng.config().vocab;
         for (int i = 0; i < n; ++i)
@@ -404,7 +417,8 @@ int cdense_device_cc() {
 }
 
 // EC1 v1: prompt reuse alignment 0 (off, default) / 64 / 512; unsafe_tail != 0 is the TEST-ONLY mutant. Any change
-// invalidates the cached prompt. Returns 0, or -1 for an unsupported value.
+// invalidates the cached prompt. Returns 0, or -1 for an unsupported value, or -2 (N35 P10) for align != 0 on a family
+// with recurrent state: no reuse without a snapshot (refuse_recurrent; the setting is then left as it was).
 // N5 G410: the run's cancel flag (a std::atomic<bool> the caller owns and keeps alive while it is set; null: none),
 // read by the prefill between groups; groups >= 0 also stops after that many groups (a test knob; -1: off)
 int cdense_set_stop(void* e, const void* flag, int groups) {
@@ -421,6 +435,7 @@ int cdense_set_stop(void* e, const void* flag, int groups) {
 int cdense_set_reuse(void* e, int align, int unsafe_tail) {
     if (!e || (align != 0 && align != 64 && align != 512)) return -1;
     Dense& d = *(Dense*)e;
+    if (align != 0 && d.eng.recurrent()) return -2;
     d.align = align;
     d.unsafe_tail = unsafe_tail != 0;
     d.valid = false;
@@ -436,6 +451,7 @@ int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen) {
         if (!dp) throw std::invalid_argument("bad arguments");
         Dense& d = *dp;
         check_args(d, ids, n, 0);
+        refuse_recurrent(d.eng, "warm");
         if (!d.align) throw std::invalid_argument("warm needs prompt reuse on (cdense_set_reuse)");
         if (prefill_chunk() != FRESH_CHUNK) throw std::invalid_argument("warm needs the fresh prefill chunk");
         const int k = warm(d, ids, n);

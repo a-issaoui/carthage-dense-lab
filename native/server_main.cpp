@@ -2526,7 +2526,11 @@ int main(int argc, char** argv) {
             if (!n->e) su.refuse(std::string("engine: ") + err);
             n->vocab = cdense_vocab(n->e);
             if (reuse == 64 && !reuse64_validated(argv[0])) reuse = 512;
-            if (cdense_set_reuse(n->e, reuse, 0) != 0) fail("engine: set_reuse failed");
+            const int reuse_rc = cdense_set_reuse(n->e, reuse, 0);
+            if (reuse_rc == -2)  // N35 P10 (native/capi_dense.cpp refuse_recurrent)
+                fail("engine: --reuse " + std::to_string(reuse) + ": prefix reuse and --warm are off for a family with "
+                     "recurrent state (Gated DeltaNet), every request prefills from 0: pass --reuse 0");
+            if (reuse_rc != 0) fail("engine: set_reuse failed");
             n->reuse_align = reuse;
             if (reuse) srv->metrics.reused = 0;
             if (lookup_k && cdense_set_lookup(n->e, lookup_k, lookup_ngram, err, 1024) != 0)

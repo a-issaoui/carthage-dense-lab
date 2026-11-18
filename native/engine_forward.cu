@@ -171,9 +171,13 @@ std::pair<float*, size_t> Engine::dn_span(int layer, int slot, bool window) cons
 
 // A slot's S and conv window on every DeltaNet layer, zeroed on the compute stream (after the passes queued on it)
 void Engine::dn_zero(int slot) {
+    // TEST ONLY (N35 P10, the mutants of tests/test_q35_serving_state.py): CARTHAGE_TEST_FAULT=dn_keep_state or
+    // dn_keep_window leaves S or the conv window as the last sequence left it, the stale state a reset must not keep
+    static const char* const fault = std::getenv("CARTHAGE_TEST_FAULT");
+    const int kept = !fault ? -1 : !std::strcmp(fault, "dn_keep_state") ? 0 : !std::strcmp(fault, "dn_keep_window") ? 1 : -1;
     for (size_t i = 0; i < dn_s_.size(); ++i)
         for (const bool window : {false, true}) {
-            if (!dn_s_[i]) continue;
+            if (!dn_s_[i] || (int)window == kept) continue;
             const auto [p, n] = dn_span((int)i, slot, window);
             CK(cudaMemsetAsync(p, 0, n * 4, st_));
         }

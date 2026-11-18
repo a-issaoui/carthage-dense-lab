@@ -134,6 +134,8 @@ class Engine {
     // keep the first n positions. A slot with recurrent state (Gated DeltaNet layers) holds its whole prefix folded
     // into that state: n is its length (nothing to do) or 0 (the state and the conv's window zeroed), else it throws
     void rollback(int slot, int n);
+    // N35 P10: the serving layer's question (native/capi_dense.cpp refuses prefix reuse, warm and speculation by name)
+    bool recurrent() const { return dn_layers_ != 0; }
     // N35 P6: the engine's own accounting, per layer (bytes over every slot; 0: the layer has no such buffer), for
     // the VRAM model (tools/carthage_cost/moe.py allocations) and tests/test_q35_layout.py
     struct LayerBytes { size_t k = 0, v = 0, state = 0, window = 0; };
