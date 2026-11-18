@@ -2,14 +2,18 @@
 host (skipped when it is not: 18.8 GB, never in the repository), and the committed record of the run in the native
 engine (research/n5/results/n35/p11/q35_real.json, written by q35_real.py beside it; the run itself takes the GPU,
 16 GiB of pinned memory and several minutes, so it is not a test)."""
+import argparse
+import importlib
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(ROOT / "research/n5/results/n35/p11"))
 MODEL = Path("/models/carthage-archive/cbin-kat-dev/kat-dev.cbin")
 RECORD = ROOT / "research/n5/results/n35/p11/q35_real.json"
 
@@ -38,3 +42,25 @@ def test_the_record_holds_level_a_on_every_row_and_the_fitted_cache():
     assert max(d["local"]["stream_max"], *d["local_dump75"]["row_max"]) <= d["bounds"]["local_stream"]
     assert d["dump"]["level_b_first_token"]["top1_equal"] == 1
     assert d["level_b_tokens"]["margin_rule_broken_rows"] == []
+
+
+@pytest.mark.parametrize("dump", [True, False], ids=["dump", "session"])
+def test_a_failed_engine_run_raises_and_leaves_no_dump(tmp_path, monkeypatch, dump):
+    """N5 G593 (a): the harness checks the child's exit code at both launches, and a dump left by an earlier run is
+    removed before the launch, so a failed run is never read as this one's. The engine is a stub that exits 1."""
+    R: Any = importlib.import_module("q35_real")
+    stub = tmp_path / "engine"
+    stub.write_text("#!/bin/sh\nexit 1\n")
+    stub.chmod(0o755)
+    monkeypatch.setattr(R, "EXE", stub)
+    monkeypatch.setattr(R, "available_gib", lambda: 99.0)
+    monkeypatch.setattr(R, "smi", lambda: {})
+    monkeypatch.setenv("CARTHAGE_GPU_LOCK_HELD", "1")
+    stale = tmp_path / "native_dump.bin"
+    stale.write_bytes(b"an earlier run's rows")
+    a = argparse.Namespace(scratch=tmp_path, tag="dump", env=[], max_len=8, dump=dump, ids=None, wide=False,
+                           tokens=2, wide_tokens=2, timeout=30)
+    with pytest.raises(AssertionError, match="the engine exited with wait status 256"):
+        R.cmd_native(a)
+    assert json.loads((tmp_path / "native_dump.json").read_text())["returncode"] == 256  # the record of the failure
+    assert stale.exists() != dump

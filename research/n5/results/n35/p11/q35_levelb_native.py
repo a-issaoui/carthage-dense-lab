@@ -26,6 +26,7 @@ One command per process, never the engine and the oracle together (the engine pi
 Not a benchmark: no timed row.
 """
 import argparse
+import hashlib
 import json
 import os
 import resource
@@ -122,7 +123,22 @@ def score_rows(ref: torch.Tensor, got: torch.Tensor, gold: torch.Tensor) -> Dict
     top = ref.topk(2, dim=-1).values.double()
     return {"nll_ref": nr.numpy(), "nll": nq.numpy(), "kl": kl.numpy(), "changed": chg.numpy(),
             "margin": (top[:, 0] - top[:, 1]).numpy(), "entropy": -(lp.exp() * lp).sum(-1).numpy(),
-            "gold_is_top1_ref": (ref.argmax(-1) == gold).numpy(), "gold_is_top1": (got.argmax(-1) == gold).numpy()}
+            "gold_is_top1_ref": (ref.argmax(-1) == gold).numpy(), "gold_is_top1": (got.argmax(-1) == gold).numpy(),
+            "top1": got.argmax(-1).numpy()}
+
+
+def mode_effect(s: Dict[str, np.ndarray], w: Dict[str, np.ndarray]) -> Dict[str, Any]:
+    """One task's output tokens in the serve (s) and rows (w) schedules, paired by position: the delta-NLL between
+    them, and how often the engine's top-1 token is the same id in both (top1_equal_between_modes; N5 G593 (c)) or
+    the gold token is top-1 in both or in neither (gold_is_top1_equal_between_modes: a weaker figure, both may agree
+    on the gold token's place with different top-1 ids)."""
+    assert np.array_equal(s["pos"], w["pos"])
+    d = (s["nll"] - s["nll_ref"]) - (w["nll"] - w["nll_ref"])
+    return {"n": int(d.size), "serve_delta_nll": float((s["nll"] - s["nll_ref"]).mean()),
+            "rows_delta_nll": float((w["nll"] - w["nll_ref"]).mean()), "serve_minus_rows": float(d.mean()),
+            "serve_minus_rows_abs_max": float(np.abs(d).max()), "serve_kl": float(s["kl"].mean()),
+            "rows_kl": float(w["kl"].mean()), "top1_equal_between_modes": float((s["top1"] == w["top1"]).mean()),
+            "gold_is_top1_equal_between_modes": float((s["gold_is_top1"] == w["gold_is_top1"]).mean())}
 
 
 def summarise(tok: Dict[str, np.ndarray], task: np.ndarray, names: List[str]) -> Dict[str, Any]:
@@ -157,7 +173,7 @@ def classes(tok: Dict[str, np.ndarray]) -> Dict[str, Any]:
         for lo, hi in zip(edges[:-1], edges[1:], strict=True):
             m = (v >= lo) & (v < hi)
             if m.any():
-                out.append({"from": lo, "to": hi, "n": int(m.sum()), "delta_nll": float(d[m].mean()),
+                out.append({"from": lo, "to": hi if hi < float("inf") else None, "n": int(m.sum()), "delta_nll": float(d[m].mean()),
                             "kl": float(tok["kl"][m].mean()), "top1_agreement": float(1.0 - tok["changed"][m].mean()),
                             "share_of_delta_nll": float(d[m].sum() / total) if total else 0.0})
         return out
@@ -170,17 +186,27 @@ def classes(tok: Dict[str, np.ndarray]) -> Dict[str, Any]:
             "max_abs_delta_nll": float(np.abs(d).max())}
 
 
+def dumps(obj: Any) -> str:
+    """The record as strict JSON (N5 G593 (m)): a non-finite number is refused, never written as Infinity / NaN."""
+    return json.dumps(obj, indent=1, allow_nan=False)
+
+
 # ---- the oracle ------------------------------------------------------------------------------------------------------
-def oracle_hidden(eng: Any, seqs: Dict[str, List[int]], state: Path = None, log: Any = None) -> Dict[str, torch.Tensor]:  # type: ignore[assignment]
+def oracle_hidden(eng: Any, seqs: Dict[str, List[int]], state: Path = None, log: Any = None,  # type: ignore[assignment]
+                  model_bytes: int = 0) -> Dict[str, torch.Tensor]:
     """The final hidden state [rows, hidden] of every sequence, layer by layer over the sequences: each layer starts
     every sequence at position 0 (its DeltaNet state zeroed, its KV rows rewritten), so a layer's weights are read
     once. Equal to FloatOracle.forward's rows before the final norm (tests/test_q35_levelb.py). `state`: the resumable
-    stream after the last finished layer."""
+    stream after the last finished layer, keyed by the sha256 of each sequence's ids and the model file's size
+    (`model_bytes`): a stream of other ids or another file is refused, never resumed (N5 G593 (b))."""
     xs = {n: eng.ckpt.get("model.embed_tokens.weight", rows=list(ids)).to(eng.device, eng.dtype) for n, ids in seqs.items()}
+    key = json.dumps({"ids": {n: hashlib.sha256(np.asarray(ids, np.int64).tobytes()).hexdigest() for n, ids in seqs.items()},
+                      "model_bytes": model_bytes}, sort_keys=True)
     first = 0
     if state is not None and state.exists():
         z = np.load(state)
-        assert sorted(z.files) == sorted([*xs, "__layer__"]) and all(z[n].shape == tuple(xs[n].shape) for n in xs)
+        assert sorted(z.files) == sorted([*xs, "__layer__", "__key__"]) and all(z[n].shape == tuple(xs[n].shape) for n in xs)
+        assert str(z["__key__"]) == key, f"{state}: the stream of other ids or another model file"
         xs, first = {n: torch.from_numpy(z[n]) for n in xs}, int(z["__layer__"]) + 1
     with torch.no_grad():
         for li in range(first, eng.n_layers):
@@ -190,7 +216,7 @@ def oracle_hidden(eng: Any, seqs: Dict[str, List[int]], state: Path = None, log:
                 assert bool(torch.isfinite(xs[n]).all()), f"layer {li}, {n}: a non-finite hidden state"
             if state is not None:
                 tmp = state.with_suffix(".tmp.npz")
-                np.savez(tmp, __layer__=np.array(li), **{n: x.numpy() for n, x in xs.items()})
+                np.savez(tmp, __layer__=np.array(li), __key__=np.array(key), **{n: x.numpy() for n, x in xs.items()})
                 os.replace(tmp, state)
             if log is not None:
                 log(li, time.perf_counter() - t0)
@@ -222,7 +248,8 @@ def cmd_oracle(a: argparse.Namespace) -> None:
         logf.write(ln + "\n")
         logf.flush()
         print(ln, flush=True)
-    xs = oracle_hidden(eng, {n: t["ids"] for n, t in tasks.items()}, a.scratch / "levelb_oracle_state.npz", log)
+    xs = oracle_hidden(eng, {n: t["ids"] for n, t in tasks.items()}, a.scratch / "levelb_oracle_state.npz", log,
+                       R.MODEL.stat().st_size)
     if a.last is None:
         np.savez(a.scratch / "levelb_oracle_hidden.npz", **{n: x.numpy() for n, x in xs.items()})
     R.write(a.scratch, "levelb_oracle.json", {
@@ -361,15 +388,7 @@ def cmd_score(a: argparse.Namespace) -> None:
     out["mode_effect"] = {}
     for name, m in both.items():
         if len(m) == 2:
-            s, w = m["serve"], m["rows"]
-            assert np.array_equal(s["pos"], w["pos"])
-            d = (s["nll"] - s["nll_ref"]) - (w["nll"] - w["nll_ref"])
-            out["mode_effect"][name] = {
-                "n": int(d.size), "serve_delta_nll": float((s["nll"] - s["nll_ref"]).mean()),
-                "rows_delta_nll": float((w["nll"] - w["nll_ref"]).mean()), "serve_minus_rows": float(d.mean()),
-                "serve_minus_rows_abs_max": float(np.abs(d).max()), "serve_kl": float(s["kl"].mean()),
-                "rows_kl": float(w["kl"].mean()),
-                "top1_equal_between_modes": float((s["gold_is_top1"] == w["gold_is_top1"]).mean())}
+            out["mode_effect"][name] = mode_effect(m["serve"], m["rows"])
     if "serve" in out and "gate_passes" in out["serve"]["output"]:
         o = out["serve"]["output"]
         miss = 0.15 * GATE_NATS
@@ -380,7 +399,7 @@ def cmd_score(a: argparse.Namespace) -> None:
             "miss_threshold_nats": miss}
     out.update(scoring_seconds=round(time.perf_counter() - t0, 1), scoring_peak_rss_gib=peak_gib())
     name = "q35_levelb_native.json" if a.tag == "full" else f"levelb_score_{a.tag}.json"
-    ((HERE if a.tag == "full" else a.scratch) / name).write_text(json.dumps(out, indent=1) + "\n")
+    ((HERE if a.tag == "full" else a.scratch) / name).write_text(dumps(out) + "\n")
     print(json.dumps({k: out[k] for k in ("verdict", "mode_effect") if k in out}, indent=1))
     for mode in ("serve", "rows"):
         if mode in out:

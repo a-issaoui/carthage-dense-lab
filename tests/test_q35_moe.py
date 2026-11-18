@@ -73,11 +73,11 @@ def q35(tmp_path_factory) -> Path:
 
 
 def moeblock(model: Path, work: Path, mb: float = 0.0, switch: bool = True,
-             env: Optional[Dict[str, str]] = None) -> subprocess.CompletedProcess:
+             env: Optional[Dict[str, str]] = None, calls: Optional[List[Call]] = None) -> subprocess.CompletedProcess:
     assert EXE.is_file(), "native build missing (make native)"
     work.mkdir(exist_ok=True)
     with open(work / "in.bin", "wb") as f:
-        for li, h in CALLS:
+        for li, h in (CALLS if calls is None else calls):
             f.write(struct.pack("<ii", li, h.shape[0]) + h.tobytes())
     e = {k: v for k, v in os.environ.items() if not k.startswith("CARTHAGE_") or k == "CARTHAGE_GPU_LOCK_HELD"}
     if switch:
@@ -130,6 +130,20 @@ def reference(c: Cbin) -> List[Tuple[np.ndarray, np.ndarray, np.ndarray]]:
 def test_family_still_refused_without_the_switch(q35, tmp_path):
     p = moeblock(q35, tmp_path / "w", switch=False)
     assert p.returncode != 0 and "unsupported required feature" in p.stderr, p.stderr[-1000:]
+
+
+@pytest.mark.parametrize("order", [(1,), (0, 2), (0, 1, 1), (0, None, 1)],
+                         ids=["later_layer_first", "a_layer_skipped", "a_layer_twice", "one_row_between"])
+def test_a_batched_call_out_of_pass_order_is_refused_by_name(q35, tmp_path, order):
+    """A batched pass streams every layer's experts from the first MoE layer on, so the debug entry takes batched
+    calls as whole passes (engine.h): any other order is refused by the entry, by name (N5 G593 (i); before it, the
+    block's own "MoE stream out of order" or nothing said so). None: a one-row call on layer 0 between two."""
+    g = torch.Generator().manual_seed(593)
+    calls = [(li or 0, torch.randn(1 if li is None else MAX_ROWS, H, generator=g).half().numpy()) for li in order]
+    p = moeblock(q35, tmp_path / "w", calls=calls)
+    assert p.returncode != 0 and "debug_moe_layer: a batched call out of pass order" in p.stderr, p.stderr[-1000:]
+    whole = [(li, torch.randn(MAX_ROWS, H, generator=g).half().numpy()) for li in (0, 1, 2, 0, 1, 2)]
+    assert moeblock(q35, tmp_path / "w", calls=whole).returncode == 0
 
 
 def test_the_entry_refuses_any_other_family(tmp_path):

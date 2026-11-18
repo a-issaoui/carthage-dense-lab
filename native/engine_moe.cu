@@ -448,7 +448,18 @@ Engine::MoeDebug Engine::debug_moe_layer(int layer, const std::vector<uint16_t>&
     while (!layers_[first].router) ++first;
     CK(cudaMemcpyAsync(h_, rows.data(), rows.size() * 2, cudaMemcpyHostToDevice, st_));
     CK(cudaStreamSynchronize(st_));  // rows is the caller's pageable memory
-    if (S >= moe_batch_min_ && layer == first) ring_start();
+    if (S >= moe_batch_min_) {  // N5 G593 (i): any other order is refused here, by name
+        if (layer != first && layer != dbg_next_)
+            throw std::runtime_error("debug_moe_layer: a batched call out of pass order (layer " +
+                                     std::to_string(layer) + "): a pass starts at the first MoE layer, " +
+                                     std::to_string(first) + ", and takes the others in order, nothing between");
+        if (layer == first) ring_start();
+        int next = layer + 1;
+        while (next < cfg_.layers && !layers_[next].router) ++next;
+        dbg_next_ = next < cfg_.layers ? next : -1;
+    } else {
+        dbg_next_ = -1;  // a row-wise call ends the batched pass
+    }
     moe_block(L, h_, S);
     hg1_flush();
     CK(cudaStreamSynchronize(st_));

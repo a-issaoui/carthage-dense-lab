@@ -275,6 +275,7 @@ def cmd_native(a: argparse.Namespace) -> None:
     t0 = time.perf_counter()
     if a.dump:
         out = a.scratch / f"native_{a.tag}.bin"  # --wide: the 20 rows in one pass (a chunk above 16)
+        out.unlink(missing_ok=True)  # N5 G593 (a): an earlier run's rows are never read as this one's
         p = subprocess.Popen(["nice", "-n", "19", str(EXE), "dump", str(MODEL), str(out),
                               ",".join(map(str, json.loads(a.ids) if a.ids else WIDE if a.wide else PROMPT)),
                               "512" if a.wide else "16"],
@@ -285,6 +286,7 @@ def cmd_native(a: argparse.Namespace) -> None:
         killer.cancel()
         rec.update({"returncode": rc, "seconds": round(time.perf_counter() - t0, 1), "peak_rss_gib": round(ru.ru_maxrss / 2**20, 3)})
         write(a.scratch, f"native_{a.tag}.json", rec)
+        assert rc == 0, f"the engine exited with wait status {rc}"
         return
     lines = [f"G {a.tokens} " + " ".join(map(str, PROMPT))]
     if a.wide:  # the 20-row pass, then the same rows one per pass (C appends to the context without a reset)
@@ -318,6 +320,7 @@ def cmd_native(a: argparse.Namespace) -> None:
     rec.update({"returncode": rc, "seconds": round(time.perf_counter() - t0, 1), "peak_rss_gib": round(ru.ru_maxrss / 2**20, 3),
                 "lines": lines, "out": got, "host_after": host()})
     write(a.scratch, f"native_{a.tag}.json", rec)
+    assert rc == 0, f"the engine exited with wait status {rc}"
 
 
 def cmd_block(a: argparse.Namespace) -> None:

@@ -37,7 +37,6 @@ def model(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def ref(model):
-    pytest.importorskip("carthage_qlinear")
     assert torch.cuda.is_available(), "needs the GPU (ROADMAP rule 8: fail, never skip)"
     return D.KernelRef(model)
 

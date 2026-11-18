@@ -14,6 +14,7 @@
 #include <cuda_fp16.h>
 #include <math.h>
 #include <stdint.h>
+#include <atomic>
 
 #include "carthage_block_sum.cuh"  // the gated norm's reduction (LayerNorm's)
 #include "carthage_wrow.cuh"       // the float-row dot product the router logits use
@@ -170,13 +171,16 @@ __global__ void dn_step_kernel(const float* __restrict__ c, const float* __restr
 // warps, at most DV and at most 256 threads. 0 = no launch: not one warp of columns fits (a key dimension past ~190 at
 // 48 KB with more than a warp of columns), or VH is not a multiple of KH.
 int dn_step_tile(int KH, int DK, int VH, int DV) {
-    static const int shmax = [] {
-        int dev = 0, v = 0;
-        if (cudaGetDevice(&dev) != cudaSuccess ||
-            cudaDeviceGetAttribute(&v, cudaDevAttrMaxSharedMemoryPerBlock, dev) != cudaSuccess)
-            return 0;
-        return v;
-    }();
+    // per device, and only a query that succeeded is kept: a failed one gives 0 (no launch) this call, not forever
+    // (N5 G593 (j)); a benign race writes the same value
+    static std::atomic<int> cache[64] = {};
+    int dev = 0, shmax = 0;
+    if (cudaGetDevice(&dev) != cudaSuccess) return 0;
+    if (dev >= 0 && dev < 64) shmax = cache[dev].load(std::memory_order_relaxed);
+    if (!shmax) {
+        if (cudaDeviceGetAttribute(&shmax, cudaDevAttrMaxSharedMemoryPerBlock, dev) != cudaSuccess) return 0;
+        if (dev >= 0 && dev < 64) cache[dev].store(shmax, std::memory_order_relaxed);
+    }
     if (KH < 1 || VH % KH != 0 || DK < 1 || DV < 1) return 0;
     const long long fit = ((long long)shmax / 4 - 2LL * DK) / DK;
     int TC = (int)(fit < 256 ? fit : 256);

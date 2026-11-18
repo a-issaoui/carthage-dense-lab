@@ -172,14 +172,20 @@ std::pair<float*, size_t> Engine::dn_span(int layer, int slot, bool window) cons
 // A slot's S and conv window on every DeltaNet layer, zeroed on the compute stream (after the passes queued on it)
 void Engine::dn_zero(int slot) {
     // TEST ONLY (N35 P10, the mutants of tests/test_q35_serving_state.py): CARTHAGE_TEST_FAULT=dn_keep_state or
-    // dn_keep_window leaves S or the conv window as the last sequence left it, the stale state a reset must not keep
+    // dn_keep_window leaves S or the conv window as the last sequence left it, the stale state a reset must not keep;
+    // dn_zero_throw:N throws in the Nth call after its first memset (N5 G593 (h), tests/test_native_q35_tiny.py)
     static const char* const fault = std::getenv("CARTHAGE_TEST_FAULT");
+    static const long throw_at = fault && !std::strncmp(fault, "dn_zero_throw:", 14) ? std::atol(fault + 14) : 0;
+    static long calls = 0;
+    const bool fail = throw_at && ++calls == throw_at;
     const int kept = !fault ? -1 : !std::strcmp(fault, "dn_keep_state") ? 0 : !std::strcmp(fault, "dn_keep_window") ? 1 : -1;
+    if (!torn_.empty()) torn_[slot] = 1;  // torn until every memset is issued: a zeroing that throws leaves it so
     for (size_t i = 0; i < dn_s_.size(); ++i)
         for (const bool window : {false, true}) {
             if (!dn_s_[i] || (int)window == kept) continue;
             const auto [p, n] = dn_span((int)i, slot, window);
             CK(cudaMemsetAsync(p, 0, n * 4, st_));
+            if (fail) throw std::runtime_error("test fault: dn_zero_throw");
         }
     if (!torn_.empty()) torn_[slot] = 0;  // every memset issued: the state is whole again (forward's Torn)
 }

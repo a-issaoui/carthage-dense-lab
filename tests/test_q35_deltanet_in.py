@@ -23,7 +23,6 @@ def model(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def ref(model):
-    pytest.importorskip("carthage_qlinear")
     assert torch.cuda.is_available(), "needs the GPU (ROADMAP rule 8: fail, never skip)"
     return D.KernelRef(model)
 
@@ -102,6 +101,28 @@ def test_extension_refuses_a_slot_out_of_range_and_an_unsupported_kernel(ref):
     with pytest.raises(RuntimeError, match="2 to 8 taps"):
         ext.dn_conv(pre, torch.zeros(g.qkv, 9, device="cuda"), torch.zeros(2, g.qkv, 8, device="cuda"),
                     torch.tensor([0], device="cuda"), *sizes)
+
+
+def test_extension_refuses_more_rows_than_a_launch_grid_holds(ref):
+    """The four kernels launch one block row per token row (grid y <= 65535): one row more is refused by name before
+    the launch (N5 G593 (k)), and 65535 rows run."""
+    ext, n = ref.ext, 65536
+
+    def z(*shape: int, dtype: torch.dtype = torch.float32) -> torch.Tensor:
+        return torch.zeros(*shape, dtype=dtype, device="cuda")
+    slot, one, half = z(n, dtype=torch.int64), z(1, 1), torch.float16
+    calls = {
+        "dn_gates": lambda m: ext.dn_gates(z(m, 1, dtype=half), one, one, one[0], one[0]),
+        "dn_conv": lambda m: ext.dn_conv(z(m, 3, dtype=half), z(3, 2), z(1, 3, 1), slot[:m], 1, 1, 1, 1),
+        "dn_step": lambda m: ext.dn_step(z(m, 3), z(m, 1), z(m, 1), z(1, 1, 1, 1), slot[:m], 1),
+        "dn_gated_norm": lambda m: ext.dn_gated_norm(z(m, 1), z(m, 1, dtype=half), one[0], 1e-6),
+    }
+    for call in calls.values():
+        with pytest.raises(RuntimeError, match="M out of range"):
+            call(n)
+    beta, decay = calls["dn_gates"](n - 1)
+    assert beta.shape == (n - 1, 1) and bool((beta == 0.5).all()) and decay.shape == (n - 1, 1)
+    assert calls["dn_gated_norm"](n - 1).shape == (n - 1, 1)
 
 
 # ---- level B: per stage on shared inputs, against fp64 on the file's weights -----------------------------------------

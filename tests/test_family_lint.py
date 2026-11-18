@@ -127,3 +127,11 @@ def test_the_lint_catches_what_it_forbids():
            '        return c.model_type == "gemma2"\n')
     assert python_violations("runtime/x.py", src) == ["runtime/x.py:9: model_type in CarthageEngine.forward",
                                                       "runtime/x.py:9: 'gemma2' in CarthageEngine.forward"]
+
+
+def test_the_q35_kernel_reference_tests_never_skip_on_a_missing_extension():
+    """N5 G593 (d): a kernel-reference test that skips when carthage_qlinear is not built reports nothing (ROADMAP
+    rule 8: fail, never skip). The three files import the extension outright."""
+    for name in ("test_q35_attention.py", "test_q35_deltanet.py", "test_q35_deltanet_in.py"):
+        src = (ROOT / "tests" / name).read_text()
+        assert not re.search(r"importorskip\(\s*[\"']carthage_qlinear", src), name

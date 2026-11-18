@@ -531,6 +531,7 @@ std::vector<torch::Tensor> dn_gates(torch::Tensor h, torch::Tensor a, torch::Ten
     for (const torch::Tensor* t : {&a, &b, &A_log, &dt_bias})
         TORCH_CHECK(t->device() == h.device(), "all tensors must be on the same device");
     check_int(M, "M");
+    TORCH_CHECK(M <= 65535, "M out of range: one launch grid row per token row, at most 65535, got ", M);
     check_int(H, "H");
     check_int(2 * VH, "2 VH");
     const at::cuda::CUDAGuard guard(h.device());
@@ -565,6 +566,7 @@ torch::Tensor dn_conv(torch::Tensor pre, torch::Tensor w, torch::Tensor win, tor
     TORCH_CHECK(key_heads > 0 && key_dim > 0 && value_heads > 0 && value_dim > 0, "dn_conv: heads and widths > 0");
     const int64_t M = pre.size(0), C = pre.size(1), CK = w.size(1);
     check_int(M, "M");
+    TORCH_CHECK(M <= 65535, "M out of range: one launch grid row per token row, at most 65535, got ", M);
     check_int(C, "C");
     check_int(key_heads, "KH");
     check_int(key_dim, "DK");
@@ -596,6 +598,7 @@ torch::Tensor dn_step(torch::Tensor c, torch::Tensor beta, torch::Tensor decay, 
                 "dn_step: c [M, C], S [NS, VH, DK, DV], key_heads > 0");
     const int64_t M = c.size(0), VH = S.size(1), DK = S.size(2), DV = S.size(3);
     check_int(M, "M");
+    TORCH_CHECK(M <= 65535, "M out of range: one launch grid row per token row, at most 65535, got ", M);
     check_int(c.size(1), "C");
     check_int(VH, "VH");
     check_int(DK, "DK");
@@ -636,6 +639,7 @@ torch::Tensor dn_gated_norm(torch::Tensor x, torch::Tensor z, torch::Tensor gain
     TORCH_CHECK(VH > 0 && VH * DV == x.size(1) && z.sizes() == x.sizes(), "dn_gated_norm: x and z must be [M, VH DV]");
     TORCH_CHECK(z.device() == x.device() && gain.device() == x.device(), "all tensors must be on the same device");
     check_int(M, "M");
+    TORCH_CHECK(M <= 65535, "M out of range: one launch grid row per token row, at most 65535, got ", M);
     check_int(x.size(1), "VH DV");
     const at::cuda::CUDAGuard guard(x.device());
     auto o = torch::empty_like(z);

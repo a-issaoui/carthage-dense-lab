@@ -30,7 +30,9 @@ Fails, not skips, without the native build or the extensions. GPU: run under the
 import json
 import os
 import re
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -43,6 +45,9 @@ from q35_model_ref import FNV_SEED, ModelRef, fnv1a64
 from q35_tiny import Cbin
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from carthage_cost import moe  # noqa: E402
+
 EXE = ROOT / "build/carthage-native"
 MAX_LEN = q35_dn.MAX_LEN
 TOKENS = 33  # the prompt pass's token and 32 one-row decodes
@@ -331,6 +336,23 @@ def test_a_pass_that_fails_midway_tears_its_slot_until_a_reset(model):
     assert torn["digest_after_reset"] == clean["digest_after_forward"]
 
 
+def test_a_reset_that_fails_midway_leaves_its_slot_torn(model):
+    """CARTHAGE_TEST_FAULT=dn_zero_throw:4 throws in the 4th zeroing of the layout driver (its rollback of a dirty
+    state at length 0), after the first buffer's memset: the rest of the state is still the ones written. The slot
+    is torn from the zeroing's first step until one completes (N5 G593 (h)): rows are refused by name, and after the
+    driver's reset() the pass leaves the bytes of an engine that never failed."""
+    clean = layout(model, MAX_LEN)
+    torn = layout(model, MAX_LEN, CARTHAGE_TEST_FAULT="dn_zero_throw:4")
+    assert clean["rollback_dirty"] == "ok" and clean["nonzero_after_dirty_rollback"] == [0]
+    assert "test fault: dn_zero_throw" in torn["rollback_dirty"], torn["rollback_dirty"]
+    assert 0 < torn["nonzero_after_dirty_rollback"][0] < clean["nonzero_dirty_at_zero"][0]
+    for key in ("forward", "forward_again", "forward_over"):
+        assert "a pass failed midway" in torn[key] and "reset the slot" in torn[key], (key, torn[key])
+    assert [torn[k] for k in ("len_after_forward", "len_after_again", "len_after_over")] == [0, 0, 0]
+    assert torn["forward_reset"] == "ok" and torn["len_after_reset"] == 3
+    assert torn["digest_after_reset"] == clean["digest_after_forward"]
+
+
 def test_a_pass_fills_max_len_exactly_and_the_next_row_is_refused(model):
     """max_len 5: 3 rows, then 2 reach it (bytes as the reference at that length); one more row is refused before
     anything is staged, length and bytes unchanged, and the slot is not torn."""
@@ -384,6 +406,19 @@ def test_the_batched_expert_pass_grouped_or_not(model):
     assert stale["tok"] != grouped[0]["tok"] and stale["state"] != clean["state"]
 
 
+def test_the_grouped_pass_equals_the_batched_reference_in_logits_and_state(model, monkeypatch):
+    """The grouped pass of the test above beyond its tokens (N5 G593 (g)): the reference fed the same two pieces
+    through its own batched expert path (tests/q35_moe_ref.py from BATCH_MIN rows, here 20 as the engine's knob:
+    each expert once over its rows through the GPU kernels, as moe_block_batch) gives the grouped run's tokens, its
+    logits digest and its state digest, byte for byte."""
+    err: List[str] = []
+    grouped = session(model, [line(BATCHED, 9)], chunk=20, stderr=err, CARTHAGE_MOE_BATCH_MIN="20",
+                      CARTHAGE_MOE_SHARE="3")
+    assert moe_streams(err[0]) == (2, 1)
+    monkeypatch.setattr(moe, "BATCH_MIN", 20)
+    assert grouped[0] == reference(ModelRef(model, MAX_LEN), [BATCHED[:20], BATCHED[20:]], tokens=9)[0]
+
+
 def test_two_slots_decode_as_each_alone(model):
     """B: two slots prefilled, then decoded together (two rows per pass, one per slot). Each slot gets the tokens of
     its prompt run alone, whichever slot it is in and whatever the other slot holds."""
@@ -393,3 +428,38 @@ def test_two_slots_decode_as_each_alone(model):
     for first, second in ((a, a), (a, b), (b, a)):
         got = session(model, [f"B {n} 2", " ".join(map(str, first)), " ".join(map(str, second))], slots=2)[0]["tok"]
         assert got[0::2] == alone[id(first)] and got[1::2] == alone[id(second)], (first, second)
+
+
+def traced(model: Path, tmp_path: Path, tokens: int) -> Tuple[Dict[str, int], Dict[str, int]]:
+    """nsys (cuda trace) over one session of one G line, a 1-token prompt and tokens - 1 one-row passes:
+    ({runtime API call: count}, {kernel: launches})."""
+    from test_dispatch_kernels import kernel_name, report
+    nsys = shutil.which("nsys")
+    assert nsys, "nsys not found"  # fail, not skip (ROADMAP V7)
+    rep = tmp_path / f"rep{tokens}"
+    p = subprocess.run([nsys, "profile", "-o", str(rep), "--force-overwrite", "true", "-t", "cuda", str(EXE), "session",
+                        str(model), "1", str(MAX_LEN)], input=line(PROMPTS[0], tokens) + "\n", capture_output=True,
+                       text=True, timeout=600, env=environment())
+    assert p.returncode == 0 and '"tok"' in p.stdout, p.stdout[-1000:] + p.stderr[-2000:]
+    api = {re.sub(r"_v\d+$", "", r["Name"]): int(r["Num Calls"]) for r in report(nsys, rep, "cuda_api_sum")}
+    kernels: Dict[str, int] = {}
+    for r in report(nsys, rep, "cuda_gpu_kern_sum"):
+        name = kernel_name(r["Name"])
+        kernels[name] = kernels.get(name, 0) + int(r["Instances"])
+    return api, kernels
+
+
+def test_a_decoded_token_launches_what_the_cost_model_counts(model, tmp_path):
+    """The launches and waits of one decoded token [measured, nsys]: (a 33-token run - a 9-token run) / 24, the load
+    and the prompt pass cancelling, against tools/carthage_cost/moe.py decode_token [calc] on the file's header (N5
+    G593 (f); research/n5/results/n35/p11/q35_token_nsys_counts.json is the same measurement, recorded once). The
+    event waits are the block's and the one stage_rows waits on; the stream wait is the token's read-back. Every
+    kernel the family launches is named in research/n5/dispatch.json."""
+    from test_dispatch_kernels import NAMED
+    want = moe.decode_token(moe.shape(moe.header(str(model))))
+    (api9, k9), (api33, k33) = traced(model, tmp_path, 9), traced(model, tmp_path, 33)
+    token = {name: (api33.get(name, 0) - api9.get(name, 0)) / 24 for name in api33}
+    print("one decoded token [measured]:", json.dumps({k: v for k, v in token.items() if v}))
+    assert (sum(k33.values()) - sum(k9.values())) / 24 == token["cudaLaunchKernel"] == want["launches"] == 78
+    assert token["cudaEventSynchronize"] == want["syncs"] + 1 == 4 and token["cudaStreamSynchronize"] == 1
+    assert set(k9) == set(k33) and not [k for k in k33 if k not in NAMED], sorted(k33)

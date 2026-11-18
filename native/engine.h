@@ -164,6 +164,7 @@ class Engine {
     // here, its MoE block is tested through forward): one
     // layer's MoE block on rows [S, H] fp16, as forward runs it (moe_block, the batched pass from moe_batch_min_
     // rows), flushed and joined. ids / w [S, k]: the routing, for S <= MOE_ROWS (one sub-chunk); y [S, H] fp16.
+    // Batched calls come as whole passes (the first MoE layer, then the others in order); any other order is refused.
     struct MoeDebug { std::vector<int32_t> ids; std::vector<float> w; std::vector<uint16_t> y; };
     MoeDebug debug_moe_layer(int layer, const std::vector<uint16_t>& rows, int S);
     // the per-expert cache: routed experts served from it, one-row picks, uploads (the release log's three)
@@ -386,7 +387,8 @@ class Engine {
     int n_slots_, max_len_, max_rows_;
     std::vector<int> lens_;
     // N35 P11, engines with recurrent state only (else empty): the slots of the pass stage_rows last staged, and the
-    // slots a pass that threw midway left with their state ahead of lens_ (forward's Torn; cleared by dn_zero)
+    // slots a pass that threw midway left with their state ahead of lens_ (forward's Torn), or a zeroing that threw
+    // midway (dn_zero sets it on entry, clears it once every memset is issued)
     std::vector<char> pass_slots_, torn_;
     // weights
     void* arena_ = nullptr;
@@ -484,6 +486,7 @@ class Engine {
     std::vector<cudaEvent_t> ring_ready_, ring_free_;
     std::vector<std::pair<int, int>> jobs_;  // (layer, expert) in execution order for the current pass
     size_t next_issue_ = 0, next_consume_ = 0;
+    int dbg_next_ = -1;                     // debug_moe_layer: the layer an open batched pass takes next (-1: none)
     uint8_t* stage_slot_[2] = {};           // slot-format conversion targets (alternating)
     void ring_start();                      // plan and start this pass's expert stream (S >= moe_batch_min_)
     void ring_issue();                      // issue copies while ring slots are free

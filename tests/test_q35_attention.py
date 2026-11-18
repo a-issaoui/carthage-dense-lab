@@ -124,7 +124,6 @@ def native_rows(model: Path, g: Tiny, li: int, rows: Dict[Tuple[int, int], torch
 def reference_rows(c: Cbin, g: Tiny, li: int, rows: Dict[Tuple[int, int], torch.Tensor],
                    calls: Sequence[Tuple[int, int, int]], tables: Optional[Tables] = None) -> List[Rows]:
     """runtime/q35_attn_ref.py on the file's tensors: the shared kernels through the extension."""
-    pytest.importorskip("carthage_qlinear")
     ref: Any = importlib.import_module("runtime.q35_attn_ref")
     assert torch.cuda.is_available(), "needs the GPU (ROADMAP rule 8: fail, never skip)"
     p = f"layers.{li}."
@@ -313,3 +312,29 @@ def test_level_b_against_the_float_oracle(models, tmp_path):
             report[li][name] = bad
             assert bad > LEVEL_B_REL, (li, name, bad)
     print("level B, mixer error over the branch per attention layer [measured]:", json.dumps(report))
+
+
+def fp16_steps(a: torch.Tensor, b: torch.Tensor) -> int:
+    """The largest distance in representable fp16 values between two finite tensors (0: the same bytes or +-0)."""
+    def rank(t: torch.Tensor) -> torch.Tensor:
+        bits = t.cpu().contiguous().view(torch.int16).to(torch.int32)
+        return torch.where(bits < 0, -(bits & 0x7FFF), bits)
+    return int((rank(a) - rank(b)).abs().max())
+
+
+def test_the_output_gate_alone_against_float_math_and_its_mutants():
+    """kernels/carthage_attention.cu attn_gate_kernel through the extension, on its own (N5 G593 (e)): att * sigmoid(g)
+    in fp64 rounded once to fp16, within one fp16 step (the kernel's sigmoid and product are fp32). The same check
+    refuses the output without the gate, the gate without the sigmoid, and sigmoid(-g)."""
+    assert torch.cuda.is_available(), "needs the GPU (ROADMAP rule 8: fail, never skip)"
+    import carthage_qlinear
+    gen = torch.Generator().manual_seed(593)
+    att = torch.randn(5, 4 * 64, generator=gen).half()
+    g = (4 * torch.randn(5, 4 * 64, generator=gen)).half()
+    g[0, :4] = torch.tensor([0.0, -0.0, 30.0, -30.0]).half()
+    got = carthage_qlinear.attn_gate(att.cuda(), g.cuda()).cpu()
+    assert got.dtype == torch.float16 and got.shape == att.shape
+    a, s = att.double(), torch.sigmoid(g.double())
+    assert fp16_steps(got, (a * s).half()) <= 1
+    for name, bad in (("no_gate", a), ("no_sigmoid", a * g.double()), ("negated", a * (1 - s))):
+        assert fp16_steps(got, bad.half()) > 1, name

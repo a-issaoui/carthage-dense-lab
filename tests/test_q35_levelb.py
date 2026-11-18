@@ -164,6 +164,14 @@ def test_the_layer_by_layer_oracle_is_the_forward_pass(model, tmp_path):
     assert seen == list(range(1, layers)) and all(torch.equal(again[n], hid[n]) for n in seqs)
     with pytest.raises(AssertionError):
         L.oracle_hidden(eng, {"a": IDS[:5]}, part)  # another sequence's stream is not resumed
+    # N5 G593 (b): nor one of the same names and lengths with other ids, nor another model file's
+    with pytest.raises(AssertionError, match="other ids or another model file"):
+        L.oracle_hidden(eng, {**seqs, "a": IDS[::-1]}, part)
+    size = model.stat().st_size
+    L.oracle_hidden(eng, seqs, tmp_path / "sized.npz", model_bytes=size)
+    with pytest.raises(AssertionError, match="other ids or another model file"):
+        L.oracle_hidden(eng, seqs, tmp_path / "sized.npz", model_bytes=size + 1)
+    assert all(torch.equal(v, hid[n]) for n, v in L.oracle_hidden(eng, seqs, tmp_path / "sized.npz", model_bytes=size).items())
 
 
 # ---- the scorer ------------------------------------------------------------------------------------------------------
@@ -187,6 +195,24 @@ def test_the_scorer():
     assert (s["kl"] > 0).all() and (s["nll"] > s["nll_ref"]).all()
     assert np.array_equal(s["gold_is_top1_ref"], (ref.argmax(-1) == gold).numpy())
     assert np.array_equal(s["changed"], (ref.argmax(-1) != low.argmax(-1)).numpy())
+    assert np.array_equal(s["top1"], low.argmax(-1).numpy())
+
+
+def test_top1_equality_between_modes_compares_the_token_ids():
+    """N5 G593 (c): two schedules whose top-1 is never the gold token and differs on one row of four. The gold token
+    keeps its place the same way on every row; the top-1 is equal on three."""
+    ref = torch.zeros(4, 8)
+    ref[:, 0] = 1.0
+    serve, rows = ref.clone(), ref.clone()
+    serve[:, 1] = 2.0
+    rows[:3, 1] = 2.0
+    rows[3, 2] = 2.0
+    gold = torch.full((4,), 5)
+    pos = np.arange(4)
+    m = L.mode_effect({**L.score_rows(ref, serve, gold), "pos": pos}, {**L.score_rows(ref, rows, gold), "pos": pos})
+    assert m["n"] == 4 and m["top1_equal_between_modes"] == 0.75 and m["gold_is_top1_equal_between_modes"] == 1.0
+    same = L.mode_effect({**L.score_rows(ref, serve, gold), "pos": pos}, {**L.score_rows(ref, serve, gold), "pos": pos})
+    assert same["top1_equal_between_modes"] == 1.0 and same["serve_minus_rows"] == 0.0
 
 
 def tokens(delta: np.ndarray) -> dict:
@@ -214,14 +240,24 @@ def test_the_gate_is_the_upper_bound_over_the_task_means():
     c = L.classes(tokens(means[task]))
     assert sum(b["n"] for b in c["by_oracle_margin"]) == 200 == sum(b["n"] for b in c["by_oracle_entropy"])
     assert math.isclose(sum(b["share_of_delta_nll"] for b in c["by_oracle_margin"]), 1.0)
+    # N5 G593 (m): the open last bin has no upper edge, and the record is strict JSON
+    assert c["by_oracle_margin"][-1]["from"] == 8.0 and c["by_oracle_margin"][-1]["to"] is None
+    assert c["by_oracle_entropy"][-1]["to"] is None and c["by_oracle_margin"][0]["to"] == 0.5
+    assert json.loads(L.dumps(c)) == c
+    with pytest.raises(ValueError):
+        L.dumps({"to": float("inf")})
 
 
 # ---- the record ------------------------------------------------------------------------------------------------------
 def test_the_record_agrees_with_itself():
     if not RECORD.exists():
         pytest.skip("the run on the real file has not written the record")
-    d = json.loads(RECORD.read_text())
+    def strict(name: str) -> float:
+        raise ValueError(f"{name} is not JSON")
+    d = json.loads(RECORD.read_text(), parse_constant=strict)  # N5 G593 (m): no Infinity, no NaN
     assert "/home/" not in RECORD.read_text() and "/var/tmp" not in RECORD.read_text()
+    for bins in (d["serve"]["output_classes"], d["rows"]["output_classes"]):
+        assert bins["by_oracle_margin"][-1]["to"] is None and bins["by_oracle_margin"][-1]["from"] == 8.0
     o = d["serve"]["output"]
     assert {n: t["n"] for n, t in o["tasks"].items()} == OUTPUT_TOKENS and o["n"] == 7766
     assert math.isclose(o["pooled"], sum(t["n"] * t["delta_nll"] for t in o["tasks"].values()) / o["n"], abs_tol=1e-9)
@@ -238,3 +274,6 @@ def test_the_record_agrees_with_itself():
     m = d["mode_effect"]["unique"]
     assert m["n"] == 286 and math.isclose(m["serve_delta_nll"], o["tasks"]["unique"]["delta_nll"], abs_tol=1e-12)
     assert math.isclose(m["serve_minus_rows"], m["serve_delta_nll"] - m["rows_delta_nll"], abs_tol=1e-9)
+    # N5 G593 (c): this run's figure is the gold token's place, kept under that name; its logits were scratch, so
+    # the token-id equality `score` now writes is not in this record
+    assert m["gold_is_top1_equal_between_modes"] == 284 / 286 and "top1_equal_between_modes" not in m
