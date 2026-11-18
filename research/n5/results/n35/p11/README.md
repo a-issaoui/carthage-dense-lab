@@ -223,3 +223,100 @@ tokens identical, a faster first command.
 Memory matches the prediction exactly; the two dense loads are within 7 ms of it. Not measured here: the 7B GPU + CPU
 engine inside `carthage-server` (its fixed term in `tools/vram_model_bpts.py` has no eager part) and the 30B's
 resident-block count at the serving context; both stay open in G539 for the next timed queue.
+
+## Real model
+
+The second half: `kat-dev.cbin` (18,772,584,960 B; 40 layers, 30 Gated DeltaNet and 10 gated attention; 256 experts
+a layer, top 8; slots of 1,671,168 B in the CPU layout) through `build/carthage-native`, against the kernel reference
+(level A, bytes) and the float oracle over the file's own dequantised weights (level B). `q35_real.py`; scratch files
+under `<scratch>`, the record in `q35_real.json`. One slot, max_len 24,576, exact greedy, 12 prompt rows (the first
+rows of the `unique` task of `../route/seqs10.json`), 64 tokens. No timed row: P12 times.
+
+### Prediction, written before the runs
+
+| step | quantity | predicted | source |
+|---|---|---|---|
+| 0 | the float oracle on the mapped file, 12 rows: peak RSS | 6 to 9 GiB, of it at most 5.98 GiB file pages (96 routed slots a layer at most) | [calc]: the head as fp32 1.895 GiB kept, the embedding as fp32 1.895 GiB for one call, kept layers 3.9 GiB, one layer's routed experts 1.13 GiB at most |
+| 0 | the kernel reference on the mapped file: holds | yes: host under 6 GiB anonymous, device about 1.5 GiB (1,088 MiB of weights, the context, no expert) | [estimate] |
+| 1 | device memory, no resident block, the `session` driver (512 scratch rows) | 1,845.9 MiB + 10 MiB of eagerly loaded modules (G539) = 1,856 MiB above the idle 4 MiB | [calc] `tools/carthage_cost/moe.py`: weights 1,088.0, K/V 480.0, state 64.0, scratch 32.0, DeltaNet scratch 40.0, expert staging 88.0, context 53.9 |
+| 1 | the same at 16 scratch rows (the plan's P1 table) | 1,753.9 MiB | [calc]; the drivers build 512 rows, so this row is not what loads |
+| 1 | host RSS at READY | 16.9 to 17.5 GiB (pinned experts 15.94 GiB) | [calc] 40 x 256 x 1,671,168 B, plus the engine's tables and the CUDA runtime [estimate] |
+| 1 | time to READY | about 50 s | [estimate] from the 30B's 48.8 to 52.8 s; not a timed row |
+| 2 | first token, its logits digest, the state digest against the kernel reference | equal | [calc] tier byte_identical (12 rows: the row-wise kernels) |
+| 2 | every layer's stream of the prompt pass (`dump`) against the reference | 40 of 40 bytes equal | [calc] |
+| 2 | level B, local: each layer of the oracle on the engine's own input rows | relative error over the stream at most 0.106 on every layer | the bound of `../precision` (G529) |
+| 2 | level B, first token | equal to the oracle's where the oracle's margin is above twice the largest logit difference of that row | the margin rule |
+| 3 | 64 tokens and both digests against the kernel reference | equal | [calc] byte_identical |
+| 3 | level B over the 64 rows (the oracle fed the engine's tokens) | delta-NLL on the oracle's tokens at most 0.05 nats (mean); top-1 equal on about 60 of 64 rows (94.5% on the five-task row of `../precision`), every differing row inside the margin rule | G1's bound; [estimate] |
+| 3 | a 20-row pass against the same rows one at a time (G540 on the real file) | each byte equal to the reference fed the same pass; between the two, reassociation: tokens may differ where the margin is small | [calc] tier; the size is what is measured |
+| 4 | the fitted cache, 1,690 MiB of room above the engine (cap 3,536 MiB): blocks | 1,060 by the fixed layout; the elastic K/V slab (1,024 positions held of 24,576) turns 460 MiB of K/V into 288 more: 1,348 resident blocks | [calc] floor(1,690 MiB / 1,671,168 B) = 1,060; floor((480 MiB + 1,060 slots - 20 MiB) / slot) = 1,348 |
+| 4 | device memory with the cache | 1,845.9 + 1,689.4 + 10 = 3,545 MiB above idle | [calc] |
+| 4 | tokens and digests against step 3 | equal | [calc] byte_identical (a resident block is the same expert kernel's bytes) |
+| - | launches per token | 966 with no resident block, 1,206 with all eight routed blocks resident in every layer | [calc] 24 x 40 + 6; not traced here (nsys on the real file is P12's) |
+
+### Measured
+
+All [measured] on the GTX 1650 (4,096 MiB, 4 MiB idle), host load average 2 to 5.8 during the runs (another job on
+the host): no figure here is a timed row.
+
+| step | quantity | predicted | measured | verdict |
+|---|---|---|---|---|
+| 0 | float oracle, 12 rows: peak RSS | 6 to 9 GiB | 21.18 GiB first, 13.91 GiB after the fix below (8.95 anonymous + 4.72 file pages); 40.5 s; 1,802 experts routed, 70 a layer at most | miss, explained below |
+| 0 | float oracle, 75 rows in one pass | not predicted | peak RSS 20.24 GiB (10.02 anonymous + 10.23 file pages), 96.5 s, 5,522 experts routed, 198 a layer at most | - |
+| 0 | kernel reference on the mapped file: holds | yes, under 6 GiB anonymous, device about 1.5 GiB | yes: load 0.7 s, anonymous 1.21 GiB, file pages 11.65 GiB (reclaimable), peak RSS 12.99 GiB, torch device peak 1,086 MiB | level A is available |
+| 1 | device memory, no resident block | 1,856 MiB above idle | 1,888 MiB (1,892 used) | +1.7% |
+| 1 | host RSS at READY | 16.9 to 17.5 GiB | 16.04 GiB (anonymous 15.95) | -5% of the range's low end |
+| 1 | host RSS, peak during the load | not predicted | 20.5 to 21.7 GiB (five loads): about 4.5 to 5.7 GiB above the steady figure, on a 30 GiB host | register candidate |
+| 1 | time to READY | about 50 s | 53.9 s, 50.8 s (not timed rows) | - |
+| 2 | first token and both digests against the kernel reference | equal | token 7141, logits digest 6653bc61b3d05874 over the 64 rows, state digest 16fbae9609683a28: equal | level A holds |
+| 2 | each layer's stream of the prompt pass | 40 of 40 | 40 of 40 bytes equal, the logits' bytes equal | holds |
+| 2 | level B, local, 12 rows | at most 0.106 | largest 0.0214 (layer 32), median 0.0033; the head on the engine's last row 0.0044 of the largest logit | holds |
+| 2 | level B, first token | equal under the margin rule | equal: oracle 15.856 against the runner-up 11.474 (margin 4.38), largest logit difference 0.170 of the largest logit, KL 0.0079 nats, delta-NLL 0.0005 | holds |
+| 3 | 64 tokens against the kernel reference | equal | 64 of 64, both digests equal; no divergence | level A holds |
+| 3 | level B over 64 rows | delta-NLL at most 0.05, about 60 of 64 top-1 | delta-NLL on the oracle's tokens 1.024 nats, KL 0.912 mean and 3.94 at most, top-1 38 of 64, largest logit difference 0.29 (median) to 0.57 of the largest logit; no differing row breaks the margin rule | miss, explained below |
+| 3 | the 20-row pass (G540 on the real file) | bytes equal to the reference fed the same pass | equal after two corrections of the reference (below): 8 tokens, logits digest 8185b2ad47384340, state digest 3a70808eaae684ec, 40 of 40 layers of the pass | holds; the reference was wrong, not the engine |
+| 3 | the same rows one a pass | equal to the reference | equal: logits digest 9e88c5e15d7c01f9, state 91e911ca6371a0dd; the 8 tokens equal the 20-row pass's | holds |
+| 4 | resident blocks, 1,690 MiB of room | 1,348 | 1,348 (2,148.4 MiB over 6 layers); 1,060 would fit at 24,576 positions | exact |
+| 4 | device memory with the cache | 3,545 MiB above idle | 3,578 MiB (3,582 used) at READY and after the tokens | +0.9% |
+| 4 | tokens and digests against step 3 | equal | every one of 22 commands equal (tokens, logits and state digests); 13,061 routed experts served from the cache, 1,635 uploads | holds |
+| - | launches per token | 966 / 1,206 [calc] | not traced | P12 |
+
+**The step 0 miss (peak RSS 21.18 against 6 to 9 GiB).** `tests/q35_tiny.py` `FileCheckpoint` dequantises the
+248,320 x 2,048 head and the embedding in one piece each: about six temporaries of 1.9 GiB live at once. `q35_real.py`
+dequantises the embedding only for the ids of the pass and the head in pieces of 8,192 columns (`Pieces`): 13.91 GiB,
+the logits bit-identical to the first run. The remaining distance to the prediction is [estimate] the head kept as fp32 twice
+over one call and the file pages of the routed slots; the helper itself is unchanged (register candidate).
+
+**The 20-row pass.** The first comparison had the tokens equal and the digests unequal. Two differences, both in the
+reference and both invisible on the tiny file (hidden 256):
+1. A pass of 17 to 47 rows runs the expert block in the engine in sub-chunks of 16 rows, so the shared expert takes
+   the row-wise kernels; the reference ran the 20 rows as one call (the GEMM). Layer 0 on the engine's own input rows
+   (`moeblock`): 3 values of 20 x 2,048 differ against the reference in one call, 0 against the reference in
+   sub-chunks. `tests/q35_moe_ref.py` now runs the sub-chunks; `tests/test_q35_moe.py` holds the structure.
+2. The engine's prefill runs the head on the last row alone (one row: the GEMV); the reference ran it on all the
+   rows of the pass. `tests/q35_model_ref.py` `forward(ids, last_only=True)`; `tests/test_native_q35_tiny.py` holds
+   that the head sees one row a pass.
+After both, the 40 layers, the logits digest and the state digest of the 20-row pass are equal.
+
+**G540 on the real file** (the reference, the 20 rows in one pass against one a pass; tier reassociation): the
+logits of the prompt's last row differ by 0.187 of the largest logit, of the 8 decoded rows by 0.088 to 0.266; 8 of 8
+tokens equal (the one-row margins are 0.013 to 0.60 of the largest logit, so the smallest margin is below the
+difference: equality here is not guaranteed by the bound); the first differing stage is layer 0's mixer (5.6e-5), the
+largest is layer 36's (0.0915); the rows that route the same eight experts in both forms: 6 of 20 at the worst layer,
+13 at the median. The tiny file's figure is 2.78e-2: the bound of G540 has to be the real file's.
+
+**The step 3 level B miss (delta-NLL 1.02 against 0.05 nats).** Not a fault of one layer, and not the composition:
+- the engine's bytes are the kernel reference's on all 64 rows, so the difference is the convention's (fp16 stream,
+  INT8 into every quantised linear), not this engine's;
+- the 75 rows through the engine as a prefill (`native --dump --ids`, chunks of 16), each layer of the oracle on the
+  engine's own input rows: the stream's relative error is at most 0.0172 a layer and 0.0061 at the median layer; the
+  largest single row of any layer is 0.097, inside the 0.106 bound;
+- the oracle run on from the engine's embedding rows: the median row's distance grows smoothly from 0.0115 after
+  layer 0 to 0.050 after layer 9, 0.119 after layer 19, 0.209 after layer 29 and 0.424 after layer 39 (largest row
+  0.614), with no step at any layer: about 10% a layer on top of what each layer adds.
+That is the amplification `../precision` section 2b measured (G529: any perturbation grows about tenfold per four
+layers once routed sets change; prefix KL 0.32 to 0.36 with top-1 0.90 there). The prediction was wrong in applying
+the output-token bound to a 12-row prefix whose continuation the model does not predict (24 of 64 oracle margins are
+under 1.0): the 0.05 bound is defined on the five-task output tokens, which this run does not contain. The first
+token, where the context is the prompt alone, is inside every bound. The five-task row in the native engine is what
+gives the verdict, and is not run here (register candidate).

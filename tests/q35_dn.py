@@ -14,7 +14,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, List, Sequence, Tuple, Union, cast
+from typing import Dict, List, Optional, Sequence, Tuple, Union, cast
 
 import numpy as np
 import torch
@@ -211,19 +211,23 @@ def native(model: Path, script: Sequence[Record], tmp: Path, slots: int = SLOTS,
 
 # ---- the kernel-backed reference -------------------------------------------------------------------------------------
 class KernelRef:
-    """The mixer composed from the extension's ops (the kernels the native runtime launches), with its own state."""
+    """The mixer composed from the extension's ops (the kernels the native runtime launches), with its own state.
+    layers: the file's DeltaNet layers (default: the tiny model's); cbin: the file already read (the real model's
+    mapped one, tests/q35_model_ref.py)."""
 
-    def __init__(self, model: Path, slots: int = SLOTS):
+    def __init__(self, model: Path, slots: int = SLOTS, layers: Optional[Sequence[int]] = None,
+                 cbin: Optional[Cbin] = None):
         import carthage_qlinear as ext
-        self.ext, self.c, self.slots = ext, Cbin(model), slots
+        self.ext, self.c, self.slots = ext, cbin or Cbin(model), slots
+        self.layers = list(DN_LAYERS if layers is None else layers)
         self.g = Geo.of(self.c)
         dev = lambda t: None if t is None else t.cuda()  # noqa: E731
         self.lin = {(li, n): tuple(dev(t) if isinstance(t, torch.Tensor) else t for t in self.c.linear(f"layers.{li}.dn_{n}"))
-                    for li in DN_LAYERS for n in ("qkv", "z", "out")}
+                    for li in self.layers for n in ("qkv", "z", "out")}
         self.row = {(li, n): self.c.get(f"layers.{li}.dn_{n}").cuda().contiguous()
-                    for li in DN_LAYERS for n in ("a", "b", "A_log", "dt_bias", "conv", "norm")}
+                    for li in self.layers for n in ("a", "b", "A_log", "dt_bias", "conv", "norm")}
         self.S, self.win = {}, {}
-        for li in DN_LAYERS:
+        for li in self.layers:
             self.S[li], self.win[li] = (t.cuda() for t in self.g.empty_state(torch.float32, slots))
 
     def _gemv(self, q: Tuple[torch.Tensor, ...], li: int, name: str) -> torch.Tensor:
@@ -231,7 +235,7 @@ class KernelRef:
         return self.ext.qlinear_q(*q, qw, sc, off, None, bits, group)
 
     def reset(self, slot: int) -> None:
-        for li in DN_LAYERS:
+        for li in self.layers:
             self.S[li][slot].zero_()
             self.win[li][slot].zero_()
 

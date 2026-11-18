@@ -6,9 +6,10 @@ tests/test_q35_convert.py (the converter's tests) and tools/make_q35_fixtures.py
 checkpoint's canonical names. CPU only."""
 import dataclasses
 import json
+import mmap
 import struct
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
 import torch
@@ -109,17 +110,25 @@ class Tiny:
 
 
 class Cbin:
-    """A .cbin read back with nothing from the converter: the header and each tensor as a numpy array."""
+    """A .cbin read back with nothing from the converter: the header and each tensor as a numpy array.
+    mapped: the file is mapped read-only instead of read (the real model, N35 P11 Q6): only the pages a tensor's
+    read touches are resident, and they stay reclaimable; `raw` then returns a view, not a copy."""
 
-    def __init__(self, path: Path):
-        self.path, self.data = path, Path(path).read_bytes()
-        assert self.data[:8] == b"CBIN0001"
+    def __init__(self, path: Path, mapped: bool = False):
+        self.path, self.mapped = path, mapped
+        self.data: Union[bytes, memoryview]
+        if mapped:
+            with open(path, "rb") as f:
+                self.data = memoryview(mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ))
+        else:
+            self.data = Path(path).read_bytes()
+        assert bytes(self.data[:8]) == b"CBIN0001"
         (n,) = struct.unpack("<Q", self.data[8:16])
-        self.header = json.loads(self.data[16:16 + n])
+        self.header = json.loads(bytes(self.data[16:16 + n]))
         self.base = 16 + n + (-(16 + n) % 256)
         self.tensors, self.linears, self.config = self.header["tensors"], self.header["linears"], self.header["config"]
 
-    def raw(self, name: str) -> bytes:
+    def raw(self, name: str) -> Union[bytes, memoryview]:
         t = self.tensors[name]
         return self.data[self.base + t["offset"]:self.base + t["offset"] + t["nbytes"]]
 

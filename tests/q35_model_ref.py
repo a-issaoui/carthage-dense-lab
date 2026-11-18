@@ -40,17 +40,19 @@ def fnv1a64(data: bytes, h: int = FNV_SEED) -> int:
 
 
 class ModelRef:
-    def __init__(self, model: Path, max_len: int, mutant: str = ""):
+    def __init__(self, model: Path, max_len: int, mutant: str = "", mapped: bool = False):
+        """mapped: the file is mapped read-only (the real model: the experts are never held, only the routed slots)."""
         import carthage_qlinear as ext
         assert torch.cuda.is_available(), "needs the GPU (ROADMAP rule 8: fail, never skip)"
-        self.ext, self.c, self.max_len, self.mutant = ext, Cbin(model), max_len, mutant
+        self.ext, self.c, self.max_len, self.mutant = ext, Cbin(model, mapped=mapped), max_len, mutant
         c, g = self.c, self.c.config
         self.types: List[str] = list(g["layer_types"])
-        assert [i for i, t in enumerate(self.types) if t == "deltanet"] == q35_dn.DN_LAYERS  # KernelRef's layers
+        assert set(self.types) <= {"deltanet", "attention"}, self.types
         self.eps, self.heads, self.kv_heads, self.dim = float(g["eps"]), g["heads"], g["kv_heads"], g["head_dim"]
         assert g["embed_scale"] == 1.0 and g["attn_scale"] is None and not g.get("hadamard", False)
         self.attn: Any = importlib.import_module("runtime.q35_attn_ref")
-        self.dn = q35_dn.KernelRef(model, slots=1)
+        self.dn = q35_dn.KernelRef(model, slots=1, cbin=c,
+                                   layers=[i for i, t in enumerate(self.types) if t == "deltanet"])
         self.moe = MoeRef(c)
 
         def lin(name: str) -> tuple:
@@ -94,8 +96,10 @@ class ModelRef:
             name = "layers.0.in_norm"
         return self.ext.rms_norm(x.contiguous(), self.gain[name], self.eps)
 
-    def forward(self, ids: List[int]) -> torch.Tensor:
-        """One pass of len(ids) rows at the slot's next positions -> every row's logits [n, vocab] fp16, on the CPU."""
+    def forward(self, ids: List[int], last_only: bool = False) -> torch.Tensor:
+        """One pass of len(ids) rows at the slot's next positions -> every row's logits [n, vocab] fp16, on the CPU.
+        last_only: the head on the last row alone, [1, vocab], as the engine's prefill runs it (one row: the GEMV; the
+        head over a pass above 16 rows is the GEMM, whose bytes differ on the real file)."""
         n = len(ids)
         assert n >= 1 and self.len + n <= self.max_len
         x = self.embedding(ids)
@@ -127,7 +131,7 @@ class ModelRef:
             self.note(f"{li}.experts", idx.sort(1).values)
             self.note(f"{li}.moe", x)
         self.len += n
-        a = self.ext.quantize_per_token(self.norm(x, "final_norm"), False)
+        a = self.ext.quantize_per_token(self.norm(x[-1:] if last_only else x, "final_norm"), False)
         qw, sc, off, bits, group = self.head
         return self.ext.qlinear_q(*a, qw, sc, off, None, bits, group).cpu()
 
@@ -146,7 +150,7 @@ class ModelRef:
                 for hd in range(self.kv_heads):
                     if self.len:
                         h = fnv1a64(stored[hd].contiguous().numpy().tobytes(), h)
-        for li in q35_dn.DN_LAYERS:
+        for li in self.dn.layers:
             for t in (self.dn.S[li], self.dn.win[li]):
                 h = fnv1a64(t.cpu().contiguous().numpy().tobytes(), h)
         return h

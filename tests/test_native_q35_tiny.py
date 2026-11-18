@@ -121,7 +121,7 @@ def reference(ref: ModelRef, passes: Sequence[List[int]], forced: Sequence[int] 
     driver does. `forced`: the tokens to feed instead of the reference's own (the logits of another run's sequence)."""
     if reset:
         ref.reset()
-    last = torch.cat([ref.forward(ids) for ids in passes])[-1]
+    last = torch.cat([ref.forward(ids, last_only=True) for ids in passes])[-1]
     rows, dig = [last], fnv1a64(last.float().numpy().tobytes())
     tok = [argmax(last)]
     for i in range(1, tokens):
@@ -164,6 +164,22 @@ def test_tokens_logits_and_state_equal_the_kernel_reference(native, oracle, case
     assert got["tok"] == want["tok"]
     assert got["logits"] == want["logits"]
     assert got["state"] == want["state"]
+
+
+def test_the_reference_takes_the_head_of_a_prompt_pass_on_its_last_row_alone(model, monkeypatch):
+    """The engine's prefill runs the head on the last row (one row: the GEMV); the head over all 20 rows is the GEMM,
+    whose last row differs on the real file (largest difference 1.75 of a largest logit 15.3 before the expert block's
+    sub-chunks were matched, the digest still unequal after [measured, research/n5/results/n35/p11/q35_real.json]).
+    This file's shapes hide it, so the structure is held: the head runs on one row per pass."""
+    ref = ModelRef(model, MAX_LEN)
+    want = ref.forward(PROMPTS[2])
+    seen, real = [], ref.ext.qlinear_q
+    monkeypatch.setattr(ref.ext, "qlinear_q", lambda *a: (seen.append(a[0].shape[0]) if a[3] is ref.head[0] else None,
+                                                          real(*a))[1])
+    reference(ref, [PROMPTS[1]], tokens=2)
+    assert seen == [1, 1], seen  # the 20-row pass's head, then the decoded row's
+    ref.reset()
+    assert bool((ref.forward(PROMPTS[2], last_only=True) == want[-1:]).all())  # the same bytes on this file
 
 
 def test_a_reset_slot_repeats_its_run(native):

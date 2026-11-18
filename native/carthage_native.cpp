@@ -1957,13 +1957,13 @@ int main(int argc, char** argv) {
         if (argc >= 4 && !strcmp(argv[1], "lookup"))
             return lookup(argv[2], argv[3], argc > 4 ? atoi(argv[4]) : 8, argc > 5 ? atoi(argv[5]) : 3,
                           argc > 6 ? atoi(argv[6]) : 256);
-        if (argc >= 5 && !strcmp(argv[1], "dump")) {  // dump model.cbin out.bin id,id,... (one chunk, no graphs)
+        if (argc >= 5 && !strcmp(argv[1], "dump")) {  // dump model.cbin out.bin id,id,... [chunk] (16 rows a pass unless given; no graphs)
             Engine eng(argv[2], 1, test_max_len(), 512, 0, expert_gpu_mb());
             eng.use_graphs = false;
             std::vector<int32_t> ids;
             for (char* t = strtok(argv[4], ","); t; t = strtok(nullptr, ",")) ids.push_back(atoi(t));
             eng.dump = checked_fopen(argv[3], "wb");
-            std::vector<float> lg = eng.prefill(0, ids, 16);
+            std::vector<float> lg = eng.prefill(0, ids, argc > 5 ? atoi(argv[5]) : 16);
             checked_fwrite(lg.data(), 4, lg.size(), eng.dump, "dump logits");  // after the fp16 hidden-state records
             checked_fclose(eng.dump, "dump output");
             eng.dump = nullptr;

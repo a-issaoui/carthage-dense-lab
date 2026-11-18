@@ -25,7 +25,7 @@ import struct
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 import pytest
@@ -154,6 +154,26 @@ def test_ids_weights_and_output_equal_the_kernel_reference(q35, cpu_only):
         assert y.tobytes() == ry.tobytes(), where
 
 
+def test_the_reference_runs_a_pass_of_17_to_47_rows_in_the_engine_sub_chunks(q35, monkeypatch):
+    """The engine runs the block of a pass above MOE_ROWS and below BATCH_MIN in sub-chunks of MOE_ROWS rows, so its
+    shared expert takes the row-wise kernels where one 20-row call takes the GEMM. This file's shapes hide it (the
+    bytes are equal either way); on the real file one 20-row call differs in 3 values of layer 0 [measured,
+    research/n5/results/n35/p11/q35_real.json] and the sub-chunks give the engine's bytes. So the reference is held to
+    the engine's structure: the shared expert's quantiser sees 16 rows, then 4."""
+    import carthage_qlinear
+    seen, real = [], carthage_qlinear.quantize_per_token
+    monkeypatch.setattr(carthage_qlinear, "quantize_per_token", lambda h, *a: (seen.append(h.shape[0]), real(h, *a))[1])
+    ref = MoeRef(Cbin(q35))
+    h = torch.randn(20, H, generator=torch.Generator().manual_seed(3)).half().cuda()
+    y = ref.block(0, h)[2]
+    assert seen == [moe.MOE_ROWS, 20 - moe.MOE_ROWS]
+    assert y.shape == (20, H)
+    seen.clear()
+    for rows in (moe.MOE_ROWS, moe.BATCH_MIN):  # one sub-chunk; the batched pass (each expert's rows, then all)
+        ref.block(0, h[:1].repeat(rows, 1))
+    assert seen[0] == moe.MOE_ROWS and seen[-1] == moe.BATCH_MIN and max(seen) == moe.BATCH_MIN
+
+
 WEIGHT_TOL = 1e-4  # absolute, on weights in (0, 1]: the kernel's fp32 softmax against torch's, same inputs
 
 
@@ -185,7 +205,7 @@ def test_the_pinned_blocks_are_the_file_bytes(q35, cpu_only):
     """No re-lay: each layer's host block holds its .experts tensor as stored (FNV-1a 64 of both)."""
     c = Cbin(q35)
 
-    def fnv(b: bytes) -> str:
+    def fnv(b: Union[bytes, memoryview]) -> str:
         x = 0xcbf29ce484222325
         for v in b:
             x = ((x ^ v) * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF

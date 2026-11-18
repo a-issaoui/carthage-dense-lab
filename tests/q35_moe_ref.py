@@ -4,8 +4,10 @@ tests/test_q35_moe.py (P9: the block alone) and tests/q35_model_ref.py (P11: the
 The same kernels through the torch extensions (carthage_qlinear, carthage_cpu) on the tensors of the file, in the
 oracle's order (runtime/engine.py's shared expert; runtime/moe.py: _cpu_forward below BATCH_MIN rows, and from
 BATCH_MIN rows the batched pass, each expert once over its rows through the GPU kernels as _run does, on the stored
-slot repacked to their format). A row's bytes do not depend on the sub-chunk it arrives in below BATCH_MIN: its
-experts are summed in ascending order either way."""
+slot repacked to their format). Between MOE_ROWS and BATCH_MIN rows the block runs in the engine's sub-chunks of
+MOE_ROWS rows: a row's routed experts are summed in ascending order either way, but the shared expert's linears take
+the row-wise kernels on a sub-chunk and the GEMM on a longer call, and those differ in the last bit on the real file
+(3 values of layer 0's 20 rows [measured, research/n5/results/n35/p11/q35_real.json])."""
 import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -51,7 +53,8 @@ def gpu_parts(parts: List[torch.Tensor]) -> List[List[torch.Tensor]]:
 
 
 class MoeRef:
-    """The block of every layer of one file; the experts and the shared expert's matrices are read once."""
+    """The block of every layer of one file; the experts and the shared expert's matrices are read once (a mapped
+    file's experts every time they are routed: 1.6 MB a slot on the real model, 10,240 slots)."""
 
     def __init__(self, c: Cbin):
         assert torch.cuda.is_available(), "needs the GPU (ROADMAP rule 8: fail, never skip)"
@@ -66,6 +69,9 @@ class MoeRef:
         import carthage_qlinear
         c, cfg, group, p = self.c, self.c.config, self.c.config["moe"]["group"], f"layers.{li}."
         rows = h.shape[0]
+        if moe.MOE_ROWS < rows < moe.BATCH_MIN:  # the engine's sub-chunks: the shared expert row-wise, never the GEMM
+            parts = [self.block(li, h[i:i + moe.MOE_ROWS].contiguous(), gated) for i in range(0, rows, moe.MOE_ROWS)]
+            return torch.cat([q[0] for q in parts]), torch.cat([q[1] for q in parts]), torch.cat([q[2] for q in parts])
         # the family renormalises its top-k weights (runtime/engine.py), whatever a header says: check_q35 requires it
         _, idx, w = carthage_qlinear.moe_route(h, c.get(p + "router").cuda(), self.k, True,
                                                float(cfg.get("routed_scale", 1.0)))
@@ -75,9 +81,9 @@ class MoeRef:
         for e in sorted({e for row in idx_l for e in row}):  # ascending experts, rows ascending, fp32
             sel = [r for r in range(len(idx_l)) if e in idx_l[r]]
             wts = torch.tensor([w_l[r][idx_l[r].index(e)] for r in sel], dtype=torch.float32)
-            if (li, e) not in self.parts:
-                self.parts[(li, e)] = expert_parts(c, li, e)
-            ex = self.parts[(li, e)]
+            ex = self.parts.get((li, e)) or expert_parts(c, li, e)
+            if not c.mapped:  # a mapped file (the real model) is read again: its page cache holds the slot, not this
+                self.parts[(li, e)] = ex
             if not batched:
                 carthage_cpu.moe_expert(hc, torch.tensor(sel), wts, *ex, group, acc)
                 continue
