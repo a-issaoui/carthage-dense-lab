@@ -37,7 +37,12 @@ HIT, HIT_BLOCKS = 0.4326, 1114
 B30_TOKEN_MS = 61.7      # [measured] the 30B's all-CPU decoded token, results/n32/qg/queue.log
 SERVED = (0.89, 0.94)    # [measured, 30B] served / bare decode (results/n32/qw, FIXES G360)
 LLAMA_KAT = 18.92        # tok/s [measured, queue n34a, FIXES G443]
-PLAN_LAUNCHES = 734      # [estimate] the plan's count of every launch of a KAT token (section 4.1, construction H)
+PLAN_LAUNCHES = 734      # [estimate, superseded: G541] the plan's first count of every launch of a KAT token (4.1, H)
+B30_MOE_LAUNCHES = 288   # [calc] the 30B's MoE launches on its fit token (48 x 5 + 8 x 6): what R_res already holds
+ROWS_LOADED = moe.MAX_ROWS  # the scratch rows the drivers build (native/carthage_native.cpp: Engine(.., 512, ..)), G548
+# [measured, research/n5/results/n35/p11/README.md, GTX 1650, max_len 24,576, one slot] device memory above idle
+P11_MEASURED = {"cache0_mib": 1888, "cache_fit_mib": 3578, "resident_blocks": 1348, "fixed_layout_blocks": 1060,
+                "eager_modules_mib": 10}
 B30_RESIDENT_AS_READ = 788.8e6  # q35_decode_model.py:49 reads the bench's weights_mb as MB; it is MiB (finding 1)
 
 
@@ -60,14 +65,50 @@ def main() -> int:
     l_us, s_us, fixed = moe.rate("launch_us"), moe.rate("sync_us"), moe.rate("fixed_ms")
 
     # ---- VRAM -------------------------------------------------------------------------------------------------
-    def table(**kw) -> dict:  # noqa: ANN003
-        n = moe.ne1_fit(h, MAX_LEN, CAP_MIB, MARGIN_MIB, rows=ROWS, **kw)
-        a = moe.allocations(h, MAX_LEN, rows=ROWS, ne1_blocks=n, **kw)
+    def table(rows: int = ROWS, **kw) -> dict:  # noqa: ANN003
+        n = moe.ne1_fit(h, MAX_LEN, CAP_MIB, MARGIN_MIB, rows=rows, **kw)
+        a = moe.allocations(h, MAX_LEN, rows=rows, ne1_blocks=n, **kw)
         return {"ne1_blocks": n, "raw_mib": {g: round(sum(v) / moe.MIB, 2) for g, v in a.items()},
                 "chunk_rule_mib": {g: round(v, 1) for g, v in moe.vram_mib(a).items()}}
     vram = table()
     whole = table(rope_whole=True)
     blocks = vram["ne1_blocks"]
+    # G548: what the drivers load (512 scratch rows), beside P11's measurement of it
+    loaded = table(ROWS_LOADED)
+    loaded0 = round(moe.vram_mib(moe.allocations(h, MAX_LEN, rows=ROWS_LOADED, ne1_blocks=0))["total"], 1)
+    m = P11_MEASURED
+    pred0, pred_fit = loaded0 + m["eager_modules_mib"], loaded["chunk_rule_mib"]["total"] + m["eager_modules_mib"]
+    elastic = moe.elastic_blocks(h, MAX_LEN, loaded["ne1_blocks"], 1024)
+    as_loaded = {
+        "label": f"calc: the same list at {ROWS_LOADED} scratch rows (moe.MAX_ROWS, what the drivers build), + "
+                 f"{m['eager_modules_mib']} MiB of eagerly loaded modules (measured, G539); measured: P11, device memory above idle",
+        "cache0_mib": {"calc_allocations": loaded0, "calc_with_eager_modules": round(pred0, 1), "measured": m["cache0_mib"],
+                       "miss_pct": round((m["cache0_mib"] / pred0 - 1) * 100, 1)},
+        "cache_fit_mib": {"calc_allocations": loaded["chunk_rule_mib"]["total"], "calc_with_eager_modules": round(pred_fit, 1),
+                          "measured": m["cache_fit_mib"], "miss_pct": round((m["cache_fit_mib"] / pred_fit - 1) * 100, 1)},
+        "blocks": {"calc_fixed_layout": loaded["ne1_blocks"], "measured_fixed_layout": m["fixed_layout_blocks"],
+                   "calc_with_the_elastic_kv_slab_at_1024_rows": elastic, "measured_resident": m["resident_blocks"],
+                   "note": "the measured fit ran under CARTHAGE_TEST_EXPERT_FIT_MIB=1690 (room given to the engine's own "
+                           "expert_fit), not this table's cap"},
+        "table": loaded,
+    }
+    # G541: the launch and sync counts of one decoded token and of a 20-row prefill pass, both forms
+    none, every, pre20 = moe.decode_token(s, 0.0, 0), moe.decode_token(s, HIT, s["layers"]), moe.prefill_pass(s, 20)
+    counts_now = {
+        "label": "calc: moe.decode_token / moe.prefill_pass (24 per layer + 6 without a resident block; measured on the "
+                 "tiny model, research/n5/results/n35/p11: 78 / 96 / 110)",
+        "decode_token_no_resident_block": {"launches": none["launches"], "syncs": none["syncs"],
+                                           "cpu_expert_ms": round(none["dram"] / (r_cpu * 1e9) * 1e3, 2)},
+        "decode_token_every_layer_resident": {"launches": every["launches"], "syncs": every["syncs"]},
+        "per_layer_holding_a_resident_block": {"launches": (every["launches"] - none["launches"]) // s["layers"],
+                                               "syncs": (every["syncs"] - none["syncs"]) // s["layers"]},
+        "prefill_pass_20_rows": {"launches": pre20["launches"], "syncs": pre20["syncs"]},
+        "per_mixer": {"attention": moe.attention_launches(), "deltanet": moe.deltanet_launches(),
+                      "shared_expert_all_layers": moe.shared_launches(s), "mixer_and_tail_total": none["mixer_launches"]},
+        "superseded": {"plan_every_launch": PLAN_LAUNCHES, "plan_unfused_norm_launches": 81, "record_before_g541": 814,
+                       "label": "estimate (the plan's first per-layer figures; the record's 23 per layer + 4 form with 7 for "
+                                "DeltaNet), kept for the plan's history"},
+    }
 
     # ---- the 30B token the parameter sets are fitted on ---------------------------------------------------------
     d30 = moe.decode_token(s30)
@@ -100,15 +141,17 @@ def main() -> int:
             "counts_L": out_ms(d, counts, moe_l),
             "bytes_C": {"resident": round(whole_b / (res_fit * 1e9) * 1e3, 3), "ne1": round(n1 * c_ne1, 3),
                         "outside_cpu_experts": round(c_ms, 3)},
-            "bytes_plus_launches_H": {"outside_cpu_experts": round(c_ms + (PLAN_LAUNCHES - 288) * l_us * 1e-3, 3)},
+            "bytes_plus_launches_H": {"outside_cpu_experts": round(c_ms + (d["launches"] - B30_MOE_LAUNCHES) * l_us * 1e-3, 3)},
         }
-        for v in con.values():
+        old_h = {"outside_cpu_experts": round(c_ms + (PLAN_LAUNCHES - B30_MOE_LAUNCHES) * l_us * 1e-3, 3)}
+        for v in (*con.values(), old_h):
             v["token_ms"] = round(v["outside_cpu_experts"] + cpu, 2)
             v["bare_tok_s"] = round(1e3 / v["token_ms"], 1)
         lo, hi = (min(v["bare_tok_s"] for v in con.values()), max(v["bare_tok_s"] for v in con.values()))
         c = con["p1"]["bare_tok_s"]
         rows[str(ctx)] = {
             "record": d, "cpu_expert_ms": round(cpu, 2), "constructions": con,
+            "superseded": {"bytes_plus_launches_H_at_the_plan_734": old_h, "label": "outside the range (G541)"},
             "prediction": {"bare_tok_s": c, "token_ms": con["p1"]["token_ms"], "range_bare_tok_s": [lo, hi],
                            "range_token_ms": [round(1e3 / hi, 2), round(1e3 / lo, 2)],
                            "served_tok_s": [round(c * SERVED[0], 1), round(c * SERVED[1], 1)],
@@ -136,6 +179,7 @@ def main() -> int:
             "label": "calc: moe.allocations() from the header, the 2 MiB chunk rule (vram_model_bpts.cost), the context "
                      "53.9 MiB measured (fallback constant); the dn_scratch buffer list is an estimate until P8",
             "rope_cut_to_max_len": vram, "rope_whole_as_the_loader_today": whole,
+            "as_the_drivers_load": as_loaded,
             "plan_block_count": [1114, "calc (plan 4.2): the 30B's allocation list, which holds 2.02 MiB of DT1 scratch the "
                                        "loader allocates only at head_dim 128 or with the INT8 cache; without it the fit is "
                                        f"{blocks} (rope cut) / {whole['ne1_blocks']} (whole table)"],
@@ -175,6 +219,7 @@ def main() -> int:
                               f"{kv_extra / (r_vram * 1e9) * 1e3:.2f} ms under p1 and counts_L. The losing form is removed.",
             },
         },
+        "launches_and_syncs": counts_now,
         "decode": rows,
         "close_the_loop": "the range exceeds 15% of the central figure at both contexts: the model is not calibrated for this "
                           "family until P12; the 15% rule applies from the calibrated row on",
@@ -189,12 +234,16 @@ def main() -> int:
             "allocation (native/engine_load.cu:929, G360)",
             f"the 32-block ring ({moe.RING_N * s['raw'] / moe.MIB:.1f} MiB) is allocated although a family capped at "
             f"{ROWS} rows never takes the batched path (BATCH_MIN {moe.BATCH_MIN}): about {moe.RING_N} more cache blocks",
-            f"launch count: {rows[str(CONTEXTS[0])]['record']['launches']} from moe.MIXER_LAUNCHES against the plan's "
-            f"{PLAN_LAUNCHES}; the plan's per-layer figures may already hold the norm launches (80 of the difference)",
+            f"launch count: {none['launches']} without a resident block, {every['launches']} with one in every layer "
+            f"(moe.decode_token, the form measured on the tiny model) against the plan's first {PLAN_LAUNCHES}: the plan's "
+            "per-mixer estimates were low; construction H now takes the model's count (G541)",
+            f"the plan's memory table is at {ROWS} scratch rows; the drivers build {ROWS_LOADED}: {loaded0} MiB without "
+            f"the cache [calc], {m['cache0_mib']} [measured], and {loaded['ne1_blocks']} blocks by the fixed layout (G548)",
         ],
     }
     (HERE / "q35_decode_prediction_p1.json").write_text(json.dumps(out, indent=1) + "\n")
-    print(json.dumps({"blocks": blocks, "vram": vram["chunk_rule_mib"], "p1": {k: round(v, 3) for k, v in p1.items()},
+    print(json.dumps({"blocks": blocks, "vram": vram["chunk_rule_mib"], "launches": counts_now,
+                      "as_loaded": {k: as_loaded[k] for k in ("cache0_mib", "cache_fit_mib", "blocks")}, "p1": {k: round(v, 3) for k, v in p1.items()},
                       "decode": {c: r["prediction"] for c, r in rows.items()},
                       "outside_ms": {c: {k: v["outside_cpu_experts"] for k, v in r["constructions"].items()} for c, r in rows.items()}}, indent=1))
     return 0

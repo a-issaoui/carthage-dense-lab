@@ -62,7 +62,7 @@
   "mixer_launches": [
    {
     "attention": 8,
-    "deltanet": 7
+    "deltanet": 8
    },
    "estimate (plan P7, P8a + P8b); 2 unfused norms per layer, + embedding, final norm, head, argmax"
   ],
@@ -130,6 +130,53 @@
     "total": 3535.9
    }
   },
+  "as_the_drivers_load": {
+   "label": "calc: the same list at 512 scratch rows (moe.MAX_ROWS, what the drivers build), + 10 MiB of eagerly loaded modules (measured, G539); measured: P11, device memory above idle",
+   "cache0_mib": {
+    "calc_allocations": 1845.9,
+    "calc_with_eager_modules": 1855.9,
+    "measured": 1888,
+    "miss_pct": 1.7
+   },
+   "cache_fit_mib": {
+    "calc_allocations": 3535.9,
+    "calc_with_eager_modules": 3545.9,
+    "measured": 3578,
+    "miss_pct": 0.9
+   },
+   "blocks": {
+    "calc_fixed_layout": 1059,
+    "measured_fixed_layout": 1060,
+    "calc_with_the_elastic_kv_slab_at_1024_rows": 1347,
+    "measured_resident": 1348,
+    "note": "the measured fit ran under CARTHAGE_TEST_EXPERT_FIT_MIB=1690 (room given to the engine's own expert_fit), not this table's cap"
+   },
+   "table": {
+    "ne1_blocks": 1059,
+    "raw_mib": {
+     "arena": 1086.12,
+     "experts": 1689.6,
+     "kv": 480.0,
+     "state": 62.81,
+     "scratch": 31.39,
+     "dn_scratch": 40.12,
+     "moe": 86.06,
+     "tail": 0.06
+    },
+    "chunk_rule_mib": {
+     "arena": 1088.0,
+     "experts": 1690.0,
+     "kv": 480.0,
+     "state": 64.0,
+     "scratch": 32.0,
+     "dn_scratch": 40.0,
+     "moe": 88.0,
+     "tail": 0.0,
+     "context": 53.9,
+     "total": 3535.9
+    }
+   }
+  },
   "plan_block_count": [
    1114,
    "calc (plan 4.2): the 30B's allocation list, which holds 2.02 MiB of DT1 scratch the loader allocates only at head_dim 128 or with the INT8 cache; without it the fit is 1116 (rope cut) / 1114 (whole table)"
@@ -192,60 +239,92 @@
    }
   },
   "the_two_models_disagree": {
-   "counts_L_ms": 7.84,
+   "counts_L_ms": 9.76,
    "bytes_C_ms": 13.444,
-   "difference_ms": 5.6,
+   "difference_ms": 3.68,
    "label": "calc, context 4,096",
    "decided_by": "P12's nsys trace of decoded tokens at contexts 4,096 and 24,576: (1) kernel durations summed by layer type over the bytes each reads give res_gbs; (2) token wall time less kernel time and the CPU experts, over the counted launches and event waits, gives launch_us, sync_us and fixed_ms; (3) the cheap check: the two contexts differ by 419.4 MB of KV reads and no launch, so the token grows by 3.34 ms under bytes_C, 2.62 ms under p1 and counts_L. The losing form is removed."
+  }
+ },
+ "launches_and_syncs": {
+  "label": "calc: moe.decode_token / moe.prefill_pass (24 per layer + 6 without a resident block; measured on the tiny model, research/n5/results/n35/p11: 78 / 96 / 110)",
+  "decode_token_no_resident_block": {
+   "launches": 966,
+   "syncs": 40,
+   "cpu_expert_ms": 30.79
+  },
+  "decode_token_every_layer_resident": {
+   "launches": 1206,
+   "syncs": 80
+  },
+  "per_layer_holding_a_resident_block": {
+   "launches": 6,
+   "syncs": 1
+  },
+  "prefill_pass_20_rows": {
+   "launches": 1414,
+   "syncs": 80
+  },
+  "per_mixer": {
+   "attention": 8,
+   "deltanet": 8,
+   "shared_expert_all_layers": 320,
+   "mixer_and_tail_total": 446
+  },
+  "superseded": {
+   "plan_every_launch": 734,
+   "plan_unfused_norm_launches": 81,
+   "record_before_g541": 814,
+   "label": "estimate (the plan's first per-layer figures; the record's 23 per layer + 4 form with 7 for DeltaNet), kept for the plan's history"
   }
  },
  "decode": {
   "4096": {
    "record": {
     "resident": 1258015232,
-    "mixer_launches": 374,
+    "mixer_launches": 446,
     "dram": 303430631,
     "vram": 315229209,
     "overlap": 231343129,
     "d2h": 2787840,
     "h2d": 327680,
-    "launches": 814,
+    "launches": 1206,
     "syncs": 80
    },
    "cpu_expert_ms": 17.47,
    "constructions": {
     "p1": {
      "fixed": 0.0,
-     "launches": 1.146,
+     "launches": 1.98,
      "syncs": 0.695,
      "resident": 7.868,
      "routers": 0.525,
      "copies": 0.493,
-     "outside_cpu_experts": 10.727,
-     "token_ms": 28.2,
-     "bare_tok_s": 35.5
+     "outside_cpu_experts": 11.56,
+     "token_ms": 29.03,
+     "bare_tok_s": 34.4
     },
     "p1_every_launch": {
      "fixed": 0.0,
-     "launches": 2.121,
+     "launches": 3.142,
      "syncs": 0.695,
      "resident": 7.868,
      "routers": 0.525,
      "copies": 0.493,
-     "outside_cpu_experts": 11.701,
-     "token_ms": 29.17,
-     "bare_tok_s": 34.3
+     "outside_cpu_experts": 12.722,
+     "token_ms": 30.19,
+     "bare_tok_s": 33.1
     },
     "counts_L": {
      "fixed": 3.6,
-     "launches": 2.64,
+     "launches": 4.56,
      "syncs": 1.6,
      "resident": 0.0,
      "routers": 0.0,
      "copies": 0.0,
-     "outside_cpu_experts": 7.84,
-     "token_ms": 25.31,
-     "bare_tok_s": 39.5
+     "outside_cpu_experts": 9.76,
+     "token_ms": 27.23,
+     "bare_tok_s": 36.7
     },
     "bytes_C": {
      "resident": 10.789,
@@ -255,82 +334,90 @@
      "bare_tok_s": 32.4
     },
     "bytes_plus_launches_H": {
+     "outside_cpu_experts": 18.952,
+     "token_ms": 36.42,
+     "bare_tok_s": 27.5
+    }
+   },
+   "superseded": {
+    "bytes_plus_launches_H_at_the_plan_734": {
      "outside_cpu_experts": 16.12,
      "token_ms": 33.59,
      "bare_tok_s": 29.8
-    }
+    },
+    "label": "outside the range (G541)"
    },
    "prediction": {
-    "bare_tok_s": 35.5,
-    "token_ms": 28.2,
+    "bare_tok_s": 34.4,
+    "token_ms": 29.03,
     "range_bare_tok_s": [
-     29.8,
-     39.5
+     27.5,
+     36.7
     ],
     "range_token_ms": [
-     25.32,
-     33.56
+     27.25,
+     36.36
     ],
     "served_tok_s": [
-     31.6,
-     33.4
+     30.6,
+     32.3
     ],
     "over_llama": [
-     1.67,
-     1.76
+     1.62,
+     1.71
     ],
     "range_over_central_pct": [
-     -16.1,
-     11.3
+     -20.1,
+     6.7
     ]
    }
   },
   "24576": {
    "record": {
     "resident": 1677445632,
-    "mixer_launches": 374,
+    "mixer_launches": 446,
     "dram": 303430631,
     "vram": 315229209,
     "overlap": 231343129,
     "d2h": 2787840,
     "h2d": 327680,
-    "launches": 814,
+    "launches": 1206,
     "syncs": 80
    },
    "cpu_expert_ms": 17.47,
    "constructions": {
     "p1": {
      "fixed": 0.0,
-     "launches": 1.146,
+     "launches": 1.98,
      "syncs": 0.695,
      "resident": 10.492,
      "routers": 0.525,
      "copies": 0.493,
-     "outside_cpu_experts": 13.35,
-     "token_ms": 30.82,
-     "bare_tok_s": 32.4
+     "outside_cpu_experts": 14.184,
+     "token_ms": 31.65,
+     "bare_tok_s": 31.6
     },
     "p1_every_launch": {
      "fixed": 0.0,
-     "launches": 2.121,
+     "launches": 3.142,
      "syncs": 0.695,
      "resident": 10.492,
      "routers": 0.525,
      "copies": 0.493,
-     "outside_cpu_experts": 14.324,
-     "token_ms": 31.79,
-     "bare_tok_s": 31.5
+     "outside_cpu_experts": 15.346,
+     "token_ms": 32.81,
+     "bare_tok_s": 30.5
     },
     "counts_L": {
      "fixed": 3.6,
-     "launches": 2.64,
+     "launches": 4.56,
      "syncs": 1.6,
      "resident": 0.0,
      "routers": 0.0,
      "copies": 0.0,
-     "outside_cpu_experts": 7.84,
-     "token_ms": 25.31,
-     "bare_tok_s": 39.5
+     "outside_cpu_experts": 9.76,
+     "token_ms": 27.23,
+     "bare_tok_s": 36.7
     },
     "bytes_C": {
      "resident": 14.13,
@@ -340,33 +427,41 @@
      "bare_tok_s": 29.2
     },
     "bytes_plus_launches_H": {
+     "outside_cpu_experts": 22.293,
+     "token_ms": 39.76,
+     "bare_tok_s": 25.2
+    }
+   },
+   "superseded": {
+    "bytes_plus_launches_H_at_the_plan_734": {
      "outside_cpu_experts": 19.461,
      "token_ms": 36.93,
      "bare_tok_s": 27.1
-    }
+    },
+    "label": "outside the range (G541)"
    },
    "prediction": {
-    "bare_tok_s": 32.4,
-    "token_ms": 30.82,
+    "bare_tok_s": 31.6,
+    "token_ms": 31.65,
     "range_bare_tok_s": [
-     27.1,
-     39.5
+     25.2,
+     36.7
     ],
     "range_token_ms": [
-     25.32,
-     36.9
+     27.25,
+     39.68
     ],
     "served_tok_s": [
-     28.8,
-     30.5
+     28.1,
+     29.7
     ],
     "over_llama": [
-     1.52,
-     1.61
+     1.49,
+     1.57
     ],
     "range_over_central_pct": [
-     -16.4,
-     21.9
+     -20.3,
+     16.1
     ]
    }
   }
@@ -378,6 +473,7 @@
   "the plan's 1,114 blocks include DT1 scratch the loader does not allocate at head_dim 256 (native/engine_load.cu:860); moe.allocations() also models it for any fp16 model with head_dim != 128",
   "moe.allocations() places the NE1 cache before the KV cache; the loader now allocates it after every other allocation (native/engine_load.cu:929, G360)",
   "the 32-block ring (51.0 MiB) is allocated although a family capped at 16 rows never takes the batched path (BATCH_MIN 48): about 32 more cache blocks",
-  "launch count: 814 from moe.MIXER_LAUNCHES against the plan's 734; the plan's per-layer figures may already hold the norm launches (80 of the difference)"
+  "launch count: 966 without a resident block, 1206 with one in every layer (moe.decode_token, the form measured on the tiny model) against the plan's first 734: the plan's per-mixer estimates were low; construction H now takes the model's count (G541)",
+  "the plan's memory table is at 16 scratch rows; the drivers build 512: 1845.9 MiB without the cache [calc], 1888 [measured], and 1059 blocks by the fixed layout (G548)"
  ]
 }

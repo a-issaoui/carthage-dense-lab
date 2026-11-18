@@ -200,7 +200,8 @@ Per-token cost of each block on the real model, used in the package predictions 
   above; the 30B header gives its previous numbers unchanged (golden).
 - Start here: the failing tests for `allocations()` (KV on attention layers, the `state` group, the DeltaNet
   scratch, RoPE rows cut to max_len), then `ne1_fit` at cap 3,600 MiB and 16 rows must return 1,114 blocks
-  (section 4.2). Only then `decode_token`.
+  (section 4.2; superseded, G548: the code's model returns 1,116 [calc], see the restatement there). Only then
+  `decode_token`.
 - Changes: `shape()` learns layer types; `allocations()` sizes KV by attention layers (`:293`), adds a `state`
   group and the DeltaNet scratch (widths from the config); `elastic_blocks` (`:339`) the same; `decode_token` (`:138-157`) stops assuming an
   fp16 router and adds mixer terms and launches.
@@ -265,6 +266,7 @@ Per-token cost of each block on the real model, used in the package predictions 
 - VRAM: router 80.0 MiB f32, gains 0.63 MiB, tables 12.0 MiB at 24,576 [calc]; inside the 1,086.1.
 - Prediction [calc]: router read 2,097,152 B per layer, 83.9 MB per token; unfused norms add 81 launches per token
   (two norms per layer and the final one), 0.49 ms at 6 us [estimate]. That cost is in the range of section 4.1.
+  (G541: the norm launches are inside the 24 launches per layer of section 4.1's restatement, not an addition to 734.)
 
 **P6. Layer types, KV on attention layers, state buffers, rollback refusal. Lock (short).**
 - Files: `native/engine.h` (`LayerW` type, state members), `native/engine_load.cu`, `native/engine_forward.cu`
@@ -351,8 +353,10 @@ Per-token cost of each block on the real model, used in the package predictions 
 - Preflight: the reference must hold the real model. It maps the experts read-only instead of pinning them (Q6).
 
 **P12. Timed trace and routing dump. Lock, host quiet.**
-- One queue: noise floor, tok/s and per-token split at contexts 4,096 and 24,576, nsys launch and sync counts,
-  peak VRAM, the route dump and its hit rate against the replay.
+- One queue: noise floor, tok/s and per-token split at contexts 4,096 and 24,576, nsys launch and sync counts
+  (against 966 per token with no resident block and 1,206 with one in every layer [calc], section 4.1's
+  restatement), peak VRAM, the route dump and its hit rate against the replay. The queue and its prediction:
+  `research/n5/results/n35/p12/`.
 - Calibration: the per-token split by layer type plus the launch and sync counts fit `fixed_ms`, `launch_us` and the
   resident rate for this model; section 4.1's range collapses to one row and `tools/carthage_cost/moe.py` takes the
   fitted values.
@@ -361,6 +365,10 @@ Per-token cost of each block on the real model, used in the package predictions 
 ## 4. Predictions
 
 ### 4.1 Decode [calc]
+
+The text and tables below are the prediction as written before the engine existed. Its launch counts (734, 81, 440),
+construction H and the block count 1,114 are superseded (G541, G548): the restatement at the end of this section
+holds the figures of the code's model today.
 
 The cache holds 1,114 blocks (section 4.2), not 1,028. The time outside the CPU experts cannot be pinned from one
 30B fit point, so it is given as three constructions:
@@ -419,6 +427,42 @@ Result at 1,114 blocks, 10-task hit rate 0.4326 (CPU experts 17.47 ms):
   [measured rate] on the second stream; not in the sum because it overlaps the CPU experts. Q5 checks that.
 - About 55% of the central token is CPU expert time. Nothing in stage 4 moves it; the cache size does.
 
+**Restated 2026-11-18 (G541), before P12's timed queue.** Regenerated, not edited by hand:
+`python3 -B research/n5/results/n35/decode_model/q35_decode_prediction_p1.py` reads the two headers and
+`tools/carthage_cost/moe.py` as it stands and writes `q35_decode_prediction_p1.json` beside it (keys
+`launches_and_syncs`, `decode`, `vram_24576.as_the_drivers_load`).
+
+| Per pass | Launches | Event waits | Label |
+|---|---|---|---|
+| Decoded token, no resident block | 966 (24 per layer + 6) | 40 | calc (`moe.decode_token`) |
+| Each layer holding at least one resident block adds | 6 | 1 | calc |
+| Decoded token, a resident block in every layer | 1,206 | 80 | calc |
+| 20-row prefill pass | 1,414 | 80 | calc (`moe.prefill_pass`) |
+| The tiny model: token / token with every block resident / 20-row pass | 78 / 96 / 110 | 4 / 7 / 1 (+ 7 stream) | measured (nsys, P11) |
+| The plan's first count of every launch; the record before G541 | 734; 814 | - | estimate, superseded |
+
+Per layer [calc, measured on the tiny model]: the mixer 8 (attention and DeltaNet alike; the first estimates were
+lower), the MoE block 12, two norms and two adds; 6 per token outside the layers. The engine adds one event wait
+(staging) and one stream wait per token to `decode_token`'s count (P11: 41 or 81 event waits, 1 stream wait).
+
+| Context | Construction | Outside the CPU experts | Total | Bare tok/s | Was |
+|---|---|---|---|---|---|
+| 4,096 | L (760 MoE launches, 80 waits: 3.6 + 760 x 0.006 + 80 x 0.020) | 9.76 ms | 27.23 ms | 36.7 | 7.84 ms, 39.5 |
+| 4,096 | C (central; no launch term) | 13.44 ms | 30.91 ms | 32.4 (32.3 above: rounding) | unchanged |
+| 4,096 | H (13.44 + (1,206 - 288) x 0.006) | 18.95 ms | 36.42 ms | 27.5 | 16.13 ms, 29.8 |
+| 4,096 | p1 (the record's fourth construction) | 11.56 ms | 29.03 ms | 34.4 | 10.73 ms, 35.5 |
+| 24,576 | L (the record's: no byte term) | 9.76 ms | 27.23 ms | 36.7 | 10.46 ms with the KV read, 35.8 |
+| 24,576 | C (central) | 16.79 ms | 34.25 ms | 29.2 | unchanged |
+| 24,576 | H | 22.29 ms | 39.76 ms | 25.2 | 19.47 ms, 27.1 |
+| 24,576 | p1 | 14.18 ms | 31.65 ms | 31.6 | 13.35 ms, 32.4 |
+
+- All rows [calc] at 1,206 launches (every layer resident), hit rate 0.4326 [measured replay at 1,114 blocks], CPU
+  experts 17.47 ms. L at 24,576 with this section's 2.62 ms of KV reads added is 12.38 ms, 33.5 tok/s [calc].
+- Stated prediction for P12: central 32.3 tok/s bare at 4,096 and 29.2 at 24,576 (unchanged: C holds no launch
+  count); range 27.5 to 36.7 at 4,096 and 25.2 to 36.7 at 24,576 (superseded: 29.8 to 39.5 and 27.1 to 35.8).
+- Not restated: the hit rate at the engine's own block count. The engine holds 1,348 blocks with the elastic K / V
+  slab [measured, P11] against the 1,114 of the replay; P12 replays its route dump at the measured count.
+
 ### 4.2 VRAM at context 24,576, one slot [calc]
 
 Method: `tools/carthage_cost/moe.py allocations()` for this header at 16 rows, with the three changes P1 makes (KV
@@ -443,6 +487,36 @@ device reports 3,904,372,736 B = 3,723.5 MiB [measured, `tools/hardware_profiles
 - The 1,028 of `research/n5/results/n35/sens/q35_s3.py:44-47` came from a back-derived 3,268.3 MiB budget that held
   the four groups only (resident, KV, state, cache). It is replaced by this fit; the engine itself measures at load
   (`Engine::expert_fit`), and P11 step 1 compares that measurement with this table.
+
+**Restated 2026-11-18 (G548).** The table above is the 16-row list; the drivers build 512 scratch rows
+(`native/carthage_native.cpp`, `Engine(.., 512, ..)`), and the code's model today gives 1,116 blocks at 16 rows, not
+1,114 (the 1,114 held 2 MiB of DT1 scratch the loader does not allocate at head_dim 256). From the same generator
+(`vram_24576.as_the_drivers_load` and `rope_cut_to_max_len`):
+
+| Group, with the chunk rule | 16 rows [calc] | 512 rows, as loaded [calc] |
+|---|---|---|
+| Resident weights | 1,088.0 MiB | 1,088.0 MiB |
+| KV | 480.0 MiB | 480.0 MiB |
+| DeltaNet state | 64.0 MiB | 64.0 MiB |
+| Scratch | 8.0 MiB | 32.0 MiB |
+| DeltaNet scratch | 2.0 MiB | 40.0 MiB |
+| MoE ring and staging | 58.0 MiB | 88.0 MiB |
+| CUDA context [measured, fallback constant] | 53.9 MiB | 53.9 MiB |
+| Total without the cache | 1,753.9 MiB | 1,845.9 MiB |
+| Cache blocks by the fixed layout (`ne1_fit`) | 1,116 (1,782.0 MiB) | 1,059 (1,690.0 MiB) |
+| Total with the cache | 3,535.9 MiB | 3,535.9 MiB |
+
+| As loaded, max_len 24,576, one slot | Predicted [calc] | Measured (P11, device memory above idle) | Miss |
+|---|---|---|---|
+| Without the cache (+ 10 MiB of eagerly loaded modules [measured, G539]) | 1,855.9 MiB | 1,888 MiB | +1.7% |
+| With the cache | 3,545.9 MiB | 3,578 MiB | +0.9% |
+| Blocks by the fixed layout | 1,059 | 1,060 | +1 block |
+| Resident blocks with the elastic K / V slab at 1,024 rows (`elastic_blocks`) | 1,347 | 1,348 | +1 block |
+
+- Superseded: 1,114 blocks at 16 rows (1,116), 1,057 at 512 rows (1,059), the 0.7 / 2.0 MiB DeltaNet scratch row and
+  the 72.0 MiB scratch row as what loads (160.0 MiB at 512 rows).
+- The measured fit ran with 1,690 MiB of room given to `Engine::expert_fit` (`CARTHAGE_TEST_EXPERT_FIT_MIB`), not
+  under this table's cap.
 - The scratch line is the weakest: it is the 30B's list, which includes a 32-block ring (51.0 MiB) and AS1 / DT1
   scratch that KAT does not use.
 
@@ -452,11 +526,11 @@ device reports 3,904,372,736 B = 3,723.5 MiB [measured, `tools/hardware_profiles
 |---|---|---|
 | Q1 | Do the fp16 residual, INT8 GEMV inputs and the fp16 edges inside the DeltaNet mixer keep quality? | P3: delta-NLL and KL per hook and combined on the G516 held-out set, CPU |
 | Q2 | What is the Level B threshold? | The kernel-vs-float gap recorded for the 30B at its gate, read from the register and results; the KAT bound is that figure per layer count, fixed in the P3 README before the run. Answered by P3 (G529): per-layer on shared inputs, local step 3.6e-4 to 5.6e-4; end to end 0.05 nats on output tokens |
-| Q3 | Which of L, C, H (section 4.1) describes a model that is 75% DeltaNet layers? | P12 per-token split by layer type; nsys launch and sync counts against 734 and 81; the fit of `fixed_ms`, `launch_us` and the resident rate |
+| Q3 | Which of L, C, H (section 4.1) describes a model that is 75% DeltaNet layers? | P12 per-token split by layer type; nsys launch and sync counts against 966 and 1,206 [calc] (734 and 81: superseded, G541); the fit of `fixed_ms`, `launch_us` and the resident rate |
 | Q4 | What does the 2 MiB-per-layer fp32 state cost per token (read, rank-1 update, write)? | ncu on `dn_step` in P12; before that, a one-kernel microbench under the lock in P8b's run |
 | Q5 | Do block uploads overlap the CPU experts or delay the next token? | P12 trace of the second stream against the wait flag |
 | Q6 | Can the Python reference hold the real model beside the page cache? | Dry run of the reference load with mapped experts, CPU only, RSS recorded, before P11 |
-| Q7 | Is the hit rate 0.43 to 0.45 at 1,114 blocks real in the engine? | P12 route dump replayed through `tools/moe_route_stats.py`; counters must be equal |
+| Q7 | Is the hit rate 0.43 to 0.45 at 1,114 blocks real in the engine? (The engine holds 1,348 [measured, P11]: replayed at that count.) | P12 route dump replayed through `tools/moe_route_stats.py`; counters must be equal |
 | Q8 | Fuse the gated norm into `dn_step`, and the gates into one launch? | Paired A/B after P12, byte_identical tier, only if Q3 shows launches matter. The same for templating the fused norm + quantiser on the gain type (81 launches per token) |
 | Q9 | Would an fp16 router (40 MiB, 25 more blocks) pay? | Not before stage 4 passes; it is a numerics change against G491: routed-id agreement and delta-NLL on CPU first |
 
@@ -490,7 +564,7 @@ report before P7. P10 is not on the path to the first token but precedes any ser
 5. `research/n5/results/n35/sens/q35_s3.py:104-110`: the 1,028-block figure assumes RoPE rows cut to max_len; the
    loader uploads the whole arena (`native/engine_load.cu:208-233`).
 6. The 3,268.3 MiB budget holds no scratch (72 to 124 MiB [calc]) and no context (extends G518); `ne1_fit` at cap
-   3,600 MiB gives 1,114 blocks, not 1,028.
+   3,600 MiB gives 1,114 blocks, not 1,028 (1,116 from the code today, G548).
 7. Hit rate at 1,028 blocks is 0.4146 on 10 tasks against 0.4275 on 3 (0.4326 and 0.4459 at 1,114); the decode
    model's central row uses 3 tasks.
 8. Two partial-rotation implementations after stage 4 unless merged: `native/ops.cu:57-82` and `:99-149`.
@@ -517,7 +591,7 @@ Blockers:
    Changed: section 0 item 5, a "Rollback, reuse, digest" inventory row, a third trap, P6 (rollback throws, digest
    hashes S and the conv window), new package P10 (reset between requests, cancel, reuse / warm / speculation off).
    Snapshots are stated as host-side (parent plan stage 6): 62.8 MiB of host RAM each, none in the VRAM table; a
-   device-side snapshot would cost 39 blocks (1,075 instead of 1,114).
+   device-side snapshot would cost 39 blocks (1,075 instead of 1,114; both at the superseded 16-row count, G548).
 2. **`raw_off_` is not the header `offs`: confirmed.** `native/engine.h:384-386` and `native/engine_load.cu:547-555`
    against `tools/carthage_cost/moe.py:78-81`. The map and KAT's nine values are in section 1; `moe_sym_` comes from
    `moe.symmetric` (the scan at `native/engine_load.cu:536-546` reads GPU-packed offsets); P4 has a test that fails
@@ -547,9 +621,10 @@ Should-fix:
   prediction is now a range with a per-launch form and `fixed_ms`. Two details of the point are wrong: `fixed_ms`
   was not absent from the earlier figure (it is inside the fitted remainder, same lines), and "734 against about
   288" compares every KAT launch with the 30B's MoE launches only (`tools/carthage_cost/moe.py:59-63`: 288 = 48 x 5 +
-  8 x 6), so the 3 ms is an upper bound (construction H), not an unmodelled term. P12 calibrates.
+  8 x 6), so the 3 ms is an upper bound (construction H), not an unmodelled term. P12 calibrates. (734 is
+  superseded by 966 / 1,206, G541: H is 18.95 ms, section 4.1's restatement.)
 - **VRAM and block count: confirmed.** Recomputed with the `ne1_fit` rule: 1,114 blocks at cap 3,600 MiB with the
-  64 MiB margin; the decode prediction is restated at that count with replayed hit rates.
+  64 MiB margin (1,116 from the code today and 1,059 at the 512 rows the drivers build, G548); the decode prediction is restated at that count with replayed hit rates.
 - **Packages: confirmed.** P8 split into P8a / P8b; dispatch-kernel and sanitizer checks in every kernel package;
   P4 moves the parse before `cudaSetDevice` (`native/engine_load.cu:21`) and stays CPU-only.
 - **Widths from the config: confirmed.** Changed in the inventory, P1, P8b.
