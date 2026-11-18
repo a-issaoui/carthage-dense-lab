@@ -1973,6 +1973,158 @@ static int layout(const char* model, int slots, int max_len) {
     return 0;
 }
 
+// snapshots model max_len [chunk [slots]] (N35 stage 6 P1, tests/test_q35_snapshots.py): a recurrent model's slots
+// driven one command a line, on the current slot (0 until T); every command, refused or not, prints one JSON line
+// {"cmd", "msg" ("ok" or the refusal), "len" (the current slot's)}:
+//   T s       the current slot = s
+//   P ids     the rows appended (cut at their absolute multiples of chunk); "tok": the last row's argmax
+//   D n       n greedy tokens, the first fed the slot's last argmax; "tok": the n tokens
+//   S k [f]   Engine::state_save into snapshot k, page-locked (with the length and the last argmax); f: written raw
+//   L k       Engine::rollback(slot, k's length, k's block): the restore; "idle": the compute stream had nothing
+//             queued right after the call returned or threw (cudaStreamQuery)
+//   N save|load  state_save / state_load on a pageable buffer (refused by name)
+//   H ms      a host function sleeping ms queued on the compute stream (work ahead of the next command's copies);
+//             each owns its duration;  J: the compute stream synchronised, "waited_ms" its wall time
+//   U save|load  state_save / state_load on a block registered (cudaHostRegister) on its first page only (refused)
+//   W f       the dn_get buffers of every DeltaNet layer (S, then the window), raw, in the block's order
+//   R n       Engine::rollback(slot, n) without a state;  Z: Engine::reset(slot);  B: "bytes", Engine::state_bytes()
+//   K         "kv": Engine::kv_digest
+static void CUDART_CB snapshots_sleep(void* ms) {  // owns ms: one immutable duration per queued callback
+    const std::unique_ptr<const int> own(static_cast<const int*>(ms));
+    std::this_thread::sleep_for(std::chrono::milliseconds(*own));
+}
+
+static int snapshots(const char* model, int max_len, int chunk, int slots) {
+    if (chunk < 1 || slots < 1) throw std::runtime_error("snapshots: chunk >= 1, slots >= 1");
+    Engine eng(model, slots, max_len, 512, 0, expert_gpu_mb());
+    struct PinnedFree { void operator()(char* p) const { (void)cudaFreeHost(p); } };
+    struct Snap { int len = 0; int32_t last = 0; std::unique_ptr<char, PinnedFree> block; };
+    std::map<int, Snap> snaps;
+    std::vector<int32_t> last(slots, 0);
+    int slot = 0;
+    const auto word = [](std::istringstream& a, const char* what) {
+        std::string w;
+        if (!(a >> w)) throw std::runtime_error(std::string(what) + ": missing");
+        return w;
+    };
+    const auto write = [](const std::string& path, const void* p, size_t n) {
+        FILE* f = checked_fopen(path.c_str(), "wb");
+        checked_fwrite(p, 1, n, f, "snapshots block");
+        checked_fclose(f, "snapshots block");
+    };
+    for (std::string line; std::getline(std::cin, line);) {
+        std::istringstream a(line);
+        std::string cmd, extra, msg = "ok";
+        a >> cmd;
+        try {
+            if (cmd == "T") {
+                const int s = parse_int(word(a, "snapshots T s").c_str(), "snapshots T s");
+                eng.check_slot(s);
+                slot = s;
+            } else if (cmd == "P") {
+                const std::vector<int32_t> ids = parse_ids(a, "snapshots");
+                last[slot] = argmax_host(eng.prefill(slot, ids, chunk, eng.seq_len(slot) > 0));
+                extra = ", \"tok\": " + std::to_string(last[slot]);
+            } else if (cmd == "D") {
+                const int n = parse_int(word(a, "snapshots D n").c_str(), "snapshots D n");
+                extra = ", \"tok\": [";
+                for (int i = 0; i < n; ++i) {
+                    last[slot] = eng.decode_greedy(slot, last[slot]);
+                    extra += (i ? ", " : "") + std::to_string(last[slot]);
+                }
+                extra += "]";
+            } else if (cmd == "S") {
+                const int k = parse_int(word(a, "snapshots k").c_str(), "snapshots k");
+                Snap& s = snaps[k];
+                if (!s.block) {
+                    void* p = nullptr;
+                    if (cudaMallocHost(&p, eng.state_bytes()) != cudaSuccess)
+                        throw std::runtime_error("snapshots: cudaMallocHost failed");
+                    s.block.reset(static_cast<char*>(p));
+                }
+                eng.state_save(slot, s.block.get());
+                s.len = eng.seq_len(slot);
+                s.last = last[slot];
+                std::string path;
+                if (a >> path) write(path, s.block.get(), eng.state_bytes());
+            } else if (cmd == "L") {
+                const int k = parse_int(word(a, "snapshots k").c_str(), "snapshots k");
+                const Snap& s = snaps.at(k);
+                try {
+                    eng.rollback(slot, s.len, s.block.get());
+                } catch (const std::exception&) {
+                    extra = cudaStreamQuery(eng.debug_stream()) == cudaSuccess ? "true" : "false";
+                    throw;
+                }
+                last[slot] = s.last;
+                extra = cudaStreamQuery(eng.debug_stream()) == cudaSuccess ? "true" : "false";
+            } else if (cmd == "N") {
+                std::vector<char> pageable(eng.state_bytes());
+                if (word(a, "snapshots N save|load") == "save") eng.state_save(slot, pageable.data());
+                else eng.state_load(slot, pageable.data());
+            } else if (cmd == "H") {
+                auto ms = std::make_unique<int>(parse_int(word(a, "snapshots H ms").c_str(), "snapshots H ms"));
+                CLI_CK(cudaLaunchHostFunc(eng.debug_stream(), snapshots_sleep, ms.get()));
+                [[maybe_unused]] const int* const queued = ms.release();  // the callback frees it
+            } else if (cmd == "J") {
+                const auto t0 = std::chrono::steady_clock::now();
+                CLI_CK(cudaStreamSynchronize(eng.debug_stream()));
+                const double w = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                extra = ", \"waited_ms\": " + std::to_string((long long)w);
+            } else if (cmd == "U") {
+                const size_t page = (size_t)sysconf(_SC_PAGESIZE), n = (eng.state_bytes() + page - 1) / page * page;
+                if (n < 2 * page) throw std::runtime_error("snapshots U: the block fits one page");
+                void* raw = nullptr;
+                if (posix_memalign(&raw, page, n) != 0) throw std::runtime_error("snapshots U: posix_memalign failed");
+                const std::unique_ptr<void, void (*)(void*)> buf(raw, std::free);
+                CLI_CK(cudaHostRegister(raw, page, cudaHostRegisterDefault));
+                std::string err;
+                try {
+                    if (word(a, "snapshots U save|load") == "save") eng.state_save(slot, raw);
+                    else eng.state_load(slot, raw);
+                } catch (const std::exception& e) {
+                    err = e.what();
+                }
+                CLI_CK(cudaHostUnregister(raw));
+                if (!err.empty()) throw std::runtime_error(err);
+            } else if (cmd == "W") {
+                std::vector<char> all;
+                for (size_t li = 0; li < eng.layer_bytes().size(); ++li)
+                    if (eng.layer_bytes()[li].state)
+                        for (const bool window : {false, true}) {
+                            const std::vector<float> v = eng.dn_get((int)li, slot, window);
+                            all.insert(all.end(), (const char*)v.data(), (const char*)(v.data() + v.size()));
+                        }
+                write(word(a, "snapshots W file"), all.data(), all.size());
+            } else if (cmd == "R") {
+                eng.rollback(slot, parse_int(word(a, "snapshots R n").c_str(), "snapshots R n"));
+            } else if (cmd == "Z") {
+                eng.reset(slot);
+            } else if (cmd == "B") {
+                extra = ", \"bytes\": " + std::to_string(eng.state_bytes());
+            } else if (cmd == "K") {
+                char h[24];
+                snprintf(h, sizeof h, "%016llx", (unsigned long long)eng.kv_digest(0xcbf29ce484222325ull));
+                extra = std::string(", \"kv\": \"") + h + "\"";
+            } else {
+                throw std::runtime_error("snapshots: unknown command " + cmd);
+            }
+        } catch (const std::exception& e) {
+            msg = e.what();
+            if (cmd != "L") extra.clear();
+        }
+        if (cmd == "L") extra = extra.empty() ? std::string() : ", \"idle\": " + extra;
+        for (std::string* t : {&cmd, &msg})
+            for (char& ch : *t)
+                if (ch == '"' || ch == '\\' || (unsigned char)ch < 0x20) ch = ' ';
+        printf("{\"cmd\": \"%s\", \"msg\": \"%s\", \"len\": %d%s}\n", cmd.c_str(), msg.c_str(), eng.seq_len(slot),
+               extra.c_str());
+        fflush(stdout);
+    }
+    CLI_CK(cudaStreamSynchronize(eng.debug_stream()));  // an H left queued ends before the engine
+    return 0;
+}
+
 static int context_arg(int argc, char** argv, int i, const char* cmd) {
     if (argc > i) return atoi(argv[i]);
     fprintf(stderr, "%s: no context given, using the default 300 (pass it explicitly to profile another context)\n", cmd);
@@ -2093,6 +2245,10 @@ int main(int argc, char** argv) {
         if (argc >= 5 && !strcmp(argv[1], "tfdump"))
             return tfdump(argv[2], argv[3], parse_int(argv[4], "tfdump max_len"),
                           argc >= 6 ? parse_int(argv[5], "tfdump chunk") : 512);
+        if (argc >= 4 && !strcmp(argv[1], "snapshots"))
+            return snapshots(argv[2], parse_int(argv[3], "snapshots max_len"),
+                             argc >= 5 ? parse_int(argv[4], "snapshots chunk") : 512,
+                             argc >= 6 ? parse_int(argv[5], "snapshots slots") : 1);
         if (argc >= 5 && !strcmp(argv[1], "session"))
             return session(argv[2], parse_int(argv[3], "session n_slots"), parse_int(argv[4], "session max_len"),
                            argc >= 6 ? parse_int(argv[5], "session chunk") : 512);

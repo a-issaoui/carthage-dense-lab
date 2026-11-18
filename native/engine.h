@@ -132,8 +132,22 @@ class Engine {
     int seq_len(int slot) const { check_slot(slot); return lens_[slot]; }
     void reset(int slot) { check_slot(slot); lens_[slot] = 0; if (dn_layers_) dn_zero(slot); }
     // keep the first n positions. A slot with recurrent state (Gated DeltaNet layers) holds its whole prefix folded
-    // into that state: n is its length (nothing to do) or 0 (the state and the conv's window zeroed), else it throws
-    void rollback(int slot, int n);
+    // into that state: n is its length (nothing to do) or 0 (the state and the conv's window zeroed), else it throws.
+    // N35 stage 6 P1: src, a state_save block taken at length n (n <= the length: the K / V rows below n are untouched
+    // by anything written at or above it), restores the slot to n through state_load; the length is set after it
+    void rollback(int slot, int n, const void* src = nullptr);
+    // N35 stage 6 P1 (N5 G580): a slot's recurrent state block, state_bytes() host bytes: every DeltaNet layer's S,
+    // then its conv window, in layer order, fp32 (0 bytes without DeltaNet layers). One async copy per buffer on the
+    // compute stream (after the passes queued on it), then one sync. state_load marks the slot torn before its first
+    // copy and clears it after the sync (dn_zero's pattern): a load that throws leaves the slot refused until a reset
+    // or a load that completes. On any failure the copies queued are waited for before the throw (dst / src are the
+    // caller's, and must be page-locked: pageable bytes are refused by name, a copy to them being host-synchronous)
+    size_t state_bytes() const { return dn_layers_ ? (size_t)dn_layers_ * (dn_s_bytes_ + dn_win_bytes_) / n_slots_ : 0; }
+    void state_save(int slot, void* dst);
+    void state_load(int slot, const void* src);
+    // tests only (tests/test_q35_snapshots.py, carthage-native snapshots): the compute stream, to queue work ahead of a
+    // load and to query that a failed load returned with nothing outstanding
+    cudaStream_t debug_stream() const { return st_; }
     // N35 P10: the serving layer's question (native/capi_dense.cpp refuses prefix reuse, warm and speculation by name)
     bool recurrent() const { return dn_layers_ != 0; }
     // N35 P6: the engine's own accounting, per layer (bytes over every slot; 0: the layer has no such buffer), for
@@ -417,6 +431,9 @@ class Engine {
     void dn_zero(int slot);
     uint64_t dn_digest(uint64_t h);  // kv_digest's tail
     std::pair<float*, size_t> dn_span(int layer, int slot, bool window) const;  // a slot's floats in a layer's buffer
+    // the one copy of state_save / state_load / dn_get / dn_set: layer < 0 every buffer of the slot in block order,
+    // else that layer's S (window = false) or conv window alone; to dst or from src (exactly one given); one sync
+    void dn_copy(int slot, int layer, bool window, void* dst, const void* src);
     // P8: the Gated DeltaNet mixer of layer li on the pass's S rows: h_ (normed) -> y_, the rows' slots (slot_) advanced
     void dn_mixer(const LayerW& L, int li, int S);
     // its scratch, [max_rows, ...]: qkv projection, q | k | v after the conv, z projection, the gates, S^T q, the gated

@@ -147,9 +147,12 @@ void Engine::debug_quant(const char* stage, uint32_t dump_stage, int layer, cons
     if (fflush(quant_dump_) != 0) throw std::runtime_error("failed to flush quantized-stage record");
 }
 
-void Engine::rollback(int slot, int n) {
+void Engine::rollback(int slot, int n, const void* src) {
     if (slot < 0 || slot >= n_slots_ || n < 0 || n > lens_[slot]) throw std::runtime_error("bad rollback");
-    if (dn_layers_) {  // N35 P6: the recurrent state is the whole prefix folded: no way back but 0
+    if (src) {  // N35 stage 6 P1: the state the slot had at n; a load that throws leaves the length and a torn slot
+        if (!dn_layers_) throw std::runtime_error("rollback with a state: the model has no recurrent state");
+        state_load(slot, src);
+    } else if (dn_layers_) {  // N35 P6: the recurrent state is the whole prefix folded: no way back but 0
         if (n && n != lens_[slot])
             throw std::runtime_error("rollback to " + std::to_string(n) + " of " + std::to_string(lens_[slot]) +
                                      ": a slot with recurrent state (Gated DeltaNet) goes back to 0 only");
@@ -190,19 +193,108 @@ void Engine::dn_zero(int slot) {
     if (!torn_.empty()) torn_[slot] = 0;  // every memset issued: the state is whole again (forward's Torn)
 }
 
+// TEST ONLY (N35 stage 6 P1, tests/test_q35_snapshots.py): a CARTHAGE_TEST_FAULT value of the state block, which may
+// be joined to a SITE:N one with a comma. Returns the text after "name:" ("" for the bare name), nullptr if absent.
+static const char* state_fault(const char* name) {
+    const size_t len = std::strlen(name);
+    for (const char* p = std::getenv("CARTHAGE_TEST_FAULT"); p;) {
+        const size_t n = std::strcspn(p, ",");
+        if (n >= len && !std::strncmp(p, name, len) && (n == len || p[len] == ':')) return n == len ? "" : p + len + 1;
+        p = p[n] ? p + n + 1 : nullptr;
+    }
+    return nullptr;
+}
+
+// A slot's DeltaNet buffers to dst or from src (one of the two), on the compute stream, one sync. TEST ONLY mutants and
+// fault (CARTHAGE_TEST_FAULT), whole copies only: state_skip_window, a load leaves the windows as they are;
+// state_skip_layer, a save skips the first DeltaNet layer; state_keep_torn, a load leaves the slot torn; state_slot0,
+// every copy on slot 0's buffers; state_extra_sync, a sync after each copy; state_no_cleanup, a throw returns without
+// waiting for the copies queued; state_load_throw:N, the Nth step of the process's loads (each copy, then the sync)
+// throws in its place
+void Engine::dn_copy(int slot, int layer, bool window, void* dst, const void* src) {
+    static const bool skip_window = state_fault("state_skip_window"), skip_layer = state_fault("state_skip_layer"),
+                      keep_torn = state_fault("state_keep_torn"), slot0 = state_fault("state_slot0"),
+                      extra_sync = state_fault("state_extra_sync"), no_cleanup = state_fault("state_no_cleanup");
+    static const char* const throw_arg = state_fault("state_load_throw");
+    static const long throw_at = throw_arg ? std::atol(throw_arg) : 0;
+    static long steps = 0;
+    check_slot(slot);
+    if (!dst == !src) throw std::runtime_error("dn_copy: one of dst and src");
+    const bool whole = layer < 0, load = whole && src;
+    const auto step = [&] {
+        if (load && throw_at && ++steps == throw_at) throw std::runtime_error("test fault: state_load_throw");
+    };
+    try {
+        if (load && !torn_.empty()) torn_[slot] = 1;  // torn from the first copy until the sync completes
+        size_t off = 0;
+        bool first = true;
+        for (size_t i = 0; i < dn_s_.size(); ++i) {
+            if (!dn_s_[i] || (!whole && (int)i != layer)) continue;
+            for (const bool w : {false, true}) {
+                if (!whole && w != window) continue;
+                const auto [p, n] = dn_span((int)i, whole && slot0 ? 0 : slot, w);
+                if (!(whole && (src ? w && skip_window : first && skip_layer))) {
+                    step();
+                    if (dst) CK(cudaMemcpyAsync(static_cast<char*>(dst) + off, p, n * 4, cudaMemcpyDeviceToHost, st_));
+                    else CK(cudaMemcpyAsync(p, static_cast<const char*>(src) + off, n * 4, cudaMemcpyHostToDevice, st_));
+                    if (whole && extra_sync) CK(cudaStreamSynchronize(st_));
+                }
+                off += n * 4;
+            }
+            first = false;
+        }
+        step();
+        CK(cudaStreamSynchronize(st_));  // the host bytes are the caller's
+        if (load && !torn_.empty() && !keep_torn) torn_[slot] = 0;  // every byte is on the device: whole again
+    } catch (...) {
+        // no queued copy outlives the call; the error thrown is the first one
+        if (!(whole && no_cleanup)) (void)cudaStreamSynchronize(st_);
+        throw;
+    }
+}
+
+// The block's host bytes must be page-locked (cudaMallocHost / cudaHostRegister): a copy to or from pageable memory is
+// synchronous to the host, so the one-sync contract holds only on pinned bytes. P3's host snapshot store allocates
+// each whole buffer with cudaMallocHost for this reason. Checked before the slot is marked: the first and the last
+// byte (a buffer registered on its first page only is refused). Not covered: a range pinned at both ends with
+// unpinned pages in its middle (two registrations around a gap); its copy fails with the slot left torn.
+static void require_pinned(const void* p, size_t bytes, const char* what) {
+    for (const char* b : {static_cast<const char*>(p), static_cast<const char*>(p) + bytes - 1}) {
+        cudaPointerAttributes a{};
+        const cudaError_t e = cudaPointerGetAttributes(&a, b);
+        if (e != cudaSuccess) (void)cudaGetLastError();  // a query: no error left behind for the next call
+        if (e != cudaSuccess || a.type != cudaMemoryTypeHost)
+            throw std::runtime_error(std::string(what) + ": the host buffer is not page-locked (cudaMallocHost or "
+                                     "cudaHostRegister) over its whole range");
+    }
+}
+
+void Engine::state_save(int slot, void* dst) {
+    if (!dn_layers_) throw std::runtime_error("state_save: the model has no recurrent state");
+    check_slot(slot);
+    if (!torn_.empty() && torn_[slot])  // a failed pass left the state ahead of the length: a snapshot of it would be a mixed state
+        throw std::runtime_error("state_save: slot " + std::to_string(slot) + " is torn (a pass or a load failed "
+                                 "midway); reset the slot first");
+    require_pinned(dst, state_bytes(), "state_save");
+    dn_copy(slot, -1, false, dst, nullptr);
+}
+
+void Engine::state_load(int slot, const void* src) {
+    if (!dn_layers_) throw std::runtime_error("state_load: the model has no recurrent state");
+    require_pinned(src, state_bytes(), "state_load");
+    dn_copy(slot, -1, false, nullptr, src);
+}
+
 std::vector<float> Engine::dn_get(int layer, int slot, bool window) {
-    const auto [p, n] = dn_span(layer, slot, window);
-    std::vector<float> v(n);
-    CK(cudaMemcpyAsync(v.data(), p, n * 4, cudaMemcpyDeviceToHost, st_));
-    CK(cudaStreamSynchronize(st_));
+    std::vector<float> v(dn_span(layer, slot, window).second);
+    dn_copy(slot, layer, window, v.data(), nullptr);
     return v;
 }
 
 void Engine::dn_set(int layer, int slot, bool window, const std::vector<float>& v) {
-    const auto [p, n] = dn_span(layer, slot, window);
+    const size_t n = dn_span(layer, slot, window).second;
     if (v.size() != n) throw std::runtime_error("dn_set: " + std::to_string(n) + " floats expected");
-    CK(cudaMemcpyAsync(p, v.data(), n * 4, cudaMemcpyHostToDevice, st_));
-    CK(cudaStreamSynchronize(st_));  // v is pageable and the caller's
+    dn_copy(slot, layer, window, nullptr, v.data());
 }
 
 void Engine::debug_set_len(int slot, int n) {
