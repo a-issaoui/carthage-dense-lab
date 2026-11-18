@@ -80,6 +80,26 @@ class Busy(RuntimeError):
     pass
 
 
+def _tree(path):
+    """The git tree a directory belongs to: its nearest ancestor holding a .git entry (a directory in the main
+    checkout, a file in a worktree), or None."""
+    for d in (path, *path.parents):
+        if (d / ".git").exists():
+            return d
+    return None
+
+
+def _same_tree(pid):
+    """N35 G611 (b): True when holder pid runs from the tree this check runs in, or when that cannot be told (an
+    unregistered holder, an unreadable cwd): a build is refused only for a measurement that uses this tree's build/."""
+    try:
+        theirs = _tree(Path(f"/proc/{int(pid)}/cwd").resolve(strict=True))
+    except (ValueError, OSError):
+        return True
+    mine = _tree(Path.cwd().resolve())
+    return theirs is None or mine is None or theirs == mine
+
+
 def power_state():
     """BW1 2026-10-16: the CPU energy preference changes DRAM bandwidth by 20-25% (HWP down-clocks memory-stalled cores
     under balance_performance) and is NOT part of the hwprofile key - so every GPU job logs it and warns off-standard.
@@ -332,6 +352,7 @@ if __name__ == "__main__":
                 h = h or [("?", "lock held (holder not yet registered)")]
             finally:
                 os.close(fd)
+        h = [(p, w) for p, w in h if _same_tree(p)]  # N35 G611 (b): another tree's measurement does not block
         if h:
             sys.exit("REFUSING TO REBUILD: a measurement is using build/ binaries: " +
                      "; ".join(f"pid {p} ({w})" for p, w in h) + ". Wait, or build to a separate path.")
