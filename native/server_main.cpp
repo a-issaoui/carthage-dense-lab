@@ -15,7 +15,8 @@
 //                         after (and the model header again); every GPU start writes ONE "carthage-server: startup {json}"
 //                         stderr line: decision, stage (plan / tokenizer / cap / pre-load / load / post-load), reason, cap
 //                         and its source, the configuration, device MiB before / after load, engine measured / predicted
-//   --reuse A: EC1 v1 prompt-prefix reuse at alignment A (default 64 since N5 G271, 0 = off; 512 is exact by construction; 64 only when
+//   --reuse A: EC1 v1 prompt-prefix reuse at alignment A (default 64 since N5 G271, 0 = off;
+//   0 when not given on a family with recurrent state, N5 G585; 512 is exact by construction; 64 only when
 //   results/step5/ec1v1/validated_identity.json, written by tools/ec1v1_validate.py after the exactness suites pass,
 //   holds this executable's sha256, else 512). --warm (X5 H03, needs --reuse; on by default since N5 G271): after a single-choice request,
 //   when no request arrives within --warm-delay-ms (default 200), re-prefill its prompt + answer so the next turn
@@ -2525,6 +2526,15 @@ int main(int argc, char** argv) {
             n->e = cdense_create(load.c_str(), cfg.max_len, err, 1024);
             if (!n->e) su.refuse(std::string("engine: ") + err);
             n->vocab = cdense_vocab(n->e);
+            // N5 G585: the default follows the model: a family the engine refuses reuse for (-2, recurrent state) serves
+            // with reuse and warm off; an explicit --reuse or --warm is still refused by name below
+            if (!given.count("--reuse") && !given.count("--warm") && cdense_set_reuse(n->e, reuse, 0) == -2) {
+                std::fprintf(stderr, "carthage-server: --reuse defaults to 0 for this model: prefix reuse and --warm are "
+                             "off for a family with recurrent state (Gated DeltaNet) until snapshots exist\n");
+                reuse = 0;
+                cfg.warm = srv->cfg.warm = false;
+                srv->metrics.warm_run = -1;
+            }
             if (reuse == 64 && !reuse64_validated(argv[0])) reuse = 512;
             const int reuse_rc = cdense_set_reuse(n->e, reuse, 0);
             if (reuse_rc == -2)  // N35 P10 (native/capi_dense.cpp refuse_recurrent)

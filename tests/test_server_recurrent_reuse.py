@@ -1,0 +1,81 @@
+"""N5 G585: carthage-server's --reuse default follows the model. A family with recurrent state (the tiny qwen3_5_moe
+model, tests/q35_dn.py: Gated DeltaNet, attention, Gated DeltaNet) refuses any nonzero reuse alignment (N35 P10,
+native/capi_dense.cpp cdense_set_reuse -2), so without --reuse it serves with reuse 0 and says why on one stderr line;
+an explicit --reuse 64 is still refused by name; an attention-only model of the same family keeps the default 64.
+Loopback only, a throwaway port. GPU: run under tools/measuring_lock.py run --."""
+import dataclasses
+import json
+import subprocess
+import threading
+from pathlib import Path
+from typing import Dict, List, Tuple
+
+import pytest
+
+import q35_dn
+from test_native_q35_tiny import environment
+from test_server_native import BIN, MODEL, PDEATH, free_port
+
+DEFAULT_LINE = "carthage-server: --reuse defaults to 0"
+NAME = "recurrent state (Gated DeltaNet)"
+pytestmark = pytest.mark.skipif(not BIN.exists() or not (MODEL / "tokenizer.json").exists(),
+                                reason="needs build/carthage-server and the Qwen3-0.6B tokenizer")
+
+
+def start(cbin: Path, *args: str, **env: str) -> Tuple[Dict, List[str], int]:
+    """The server on the tiny model up to its startup line: (that line's json, the stderr lines before it, the exit
+    code if it exited, else 0 after a terminate)."""
+    p = subprocess.Popen([*PDEATH, str(BIN), "--model-dir", str(MODEL), "--cbin", str(cbin), "--max-len",
+                          str(q35_dn.MAX_LEN), "--vram-cap-mib", "0", "--insecure-local", "--host", "127.0.0.1", "--port",
+                          str(free_port()), *args], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                         env=environment(**env))
+    timer = threading.Timer(120, p.terminate)  # a server that never prints the line ends the read
+    timer.start()
+    lines: List[str] = []
+    try:
+        assert p.stderr is not None
+        for line in p.stderr:
+            if line.startswith("carthage-server: startup {"):
+                break
+            lines.append(line)
+        else:
+            raise AssertionError("no startup line: " + "".join(lines)[-2000:])
+        su = json.loads(line.split(" ", 2)[2])
+        if su["decision"] == "refused":
+            return su, lines, p.wait(30)
+        return su, lines, 0
+    finally:
+        timer.cancel()
+        if p.poll() is None:
+            p.terminate()
+        p.wait(30)
+
+
+@pytest.fixture(scope="module")
+def recurrent(tmp_path_factory) -> Path:
+    return q35_dn.build(tmp_path_factory.mktemp("q35reuse"))
+
+
+def test_a_recurrent_family_defaults_to_no_reuse(recurrent):
+    su, lines, _ = start(recurrent)
+    assert su["decision"] == "serving", su
+    assert (su["reuse"], su["warm"]) == ("off", False), su
+    said = [x for x in lines if x.startswith(DEFAULT_LINE)]
+    assert len(said) == 1 and NAME in said[0] and "snapshot" in said[0], lines
+    assert not any("UNVALIDATED" in x or "--reuse 64" in x for x in lines), lines  # no 64 was tried and validated
+
+
+def test_an_explicit_reuse_on_a_recurrent_family_is_refused_by_name(recurrent):
+    for args in (("--reuse", "64"), ("--reuse", "512"), ("--warm",)):
+        su, lines, rc = start(recurrent, *args, CARTHAGE_TEST_REUSE64_UNVALIDATED="1")
+        assert su["decision"] == "refused" and rc == 2, (args, su)
+        assert NAME in su["reason"] and "pass --reuse 0" in su["reason"], (args, su)
+        assert not any(x.startswith(DEFAULT_LINE) for x in lines), (args, lines)
+
+
+def test_a_model_without_recurrent_state_keeps_the_default(tmp_path):
+    flat = q35_dn.build(tmp_path, dataclasses.replace(q35_dn.TINY, types=("full_attention",) * 3))
+    su, lines, _ = start(flat, CARTHAGE_TEST_REUSE64_UNVALIDATED="1")  # 64 as asked, not its unvalidated 512
+    assert su["decision"] == "serving", su
+    assert (su["reuse"], su["warm"]) == ("align64", True), su
+    assert not any(x.startswith(DEFAULT_LINE) for x in lines), lines
