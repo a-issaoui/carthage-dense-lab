@@ -1,0 +1,29 @@
+2026-11-18 18:17:33 load 0.77 == N35 drill queue budget 20 min [estimate]
+2026-11-18 18:17:33 load 0.77 -- preflight {'lock_held': True, 'binary': (True, 'matches the current source'), 'nsys': '/usr/local/cuda/bin/nsys', 'model_bytes': 18772584960, 'ram_gib': 23.51, 'disk_gb': 69.0, 'gpu_pids': [], 'prompt_ids': 30813}
+2026-11-18 18:17:33 load 0.77    stamp {'git': '10d79380', 'tracked_changes': 0, 'binary_sha256': 'd327a4b35ec2ed32029fe6b1f8353d57694d671f65caff43e55f817aec3703ea'}
+2026-11-18 18:17:33 load 0.77 -- warm (budget 1 min [estimate])
+2026-11-18 18:17:33 load 0.77    run gemv_cache: nice -n 19 <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-18 18:18:25 load 1.04    done warm in 52 s; others' CPU 14.49 s (0.28 cores), load [0.77, 1.04]
+2026-11-18 18:18:25 load 1.04 -- trace_4096 (budget 3 min [estimate])
+2026-11-18 18:18:25 load 1.04    run nsys_4096_G9: nice -n 19 nsys profile --trace=cuda --sample=none --cpuctxsw=none --force-overwrite=true --output <scratch>/nsys_4096_G9 <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-18 18:19:52 load 1.19    run stats_4096_G9_cuda_api_sum: nice -n 19 nsys stats --force-export=true --report cuda_api_sum --format csv <scratch>/nsys_4096_G9.nsys-rep
+2026-11-18 18:20:04 load 1.16    run stats_4096_G9_cuda_gpu_kern_sum: nice -n 19 nsys stats --report cuda_gpu_kern_sum --format csv <scratch>/nsys_4096_G9.sqlite
+2026-11-18 18:20:06 load 1.15    run stats_4096_G9_cuda_gpu_mem_time_sum: nice -n 19 nsys stats --report cuda_gpu_mem_time_sum --format csv <scratch>/nsys_4096_G9.sqlite
+2026-11-18 18:20:08 load 1.15    run nsys_4096_G33: nice -n 19 nsys profile --trace=cuda --sample=none --cpuctxsw=none --force-overwrite=true --output <scratch>/nsys_4096_G33 <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-18 18:21:43 load 1.85    run stats_4096_G33_cuda_api_sum: nice -n 19 nsys stats --force-export=true --report cuda_api_sum --format csv <scratch>/nsys_4096_G33.nsys-rep
+2026-11-18 18:21:56 load 1.66    run stats_4096_G33_cuda_gpu_kern_sum: nice -n 19 nsys stats --report cuda_gpu_kern_sum --format csv <scratch>/nsys_4096_G33.sqlite
+2026-11-18 18:21:57 load 1.66    run stats_4096_G33_cuda_gpu_mem_time_sum: nice -n 19 nsys stats --report cuda_gpu_mem_time_sum --format csv <scratch>/nsys_4096_G33.sqlite
+2026-11-18 18:22:00 load 1.61    done trace_4096 in 215 s; others' CPU 266.16 s (1.24 cores), load [1.04, 1.61]
+2026-11-18 18:22:00 load 1.61 -- trace_24576 (budget 11 min [estimate])
+2026-11-18 18:22:00 load 1.61    run nsys_24576_G9: nice -n 19 nsys profile --trace=cuda --sample=none --cpuctxsw=none --force-overwrite=true --output <scratch>/nsys_24576_G9 <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-18 18:27:54 load 1.13    run stats_24576_G9_cuda_api_sum: nice -n 19 nsys stats --force-export=true --report cuda_api_sum --format csv <scratch>/nsys_24576_G9.nsys-rep
+2026-11-18 18:28:53 load 1.08    run stats_24576_G9_cuda_gpu_kern_sum: nice -n 19 nsys stats --report cuda_gpu_kern_sum --format csv <scratch>/nsys_24576_G9.sqlite
+2026-11-18 18:29:00 load 1.07    run stats_24576_G9_cuda_gpu_mem_time_sum: nice -n 19 nsys stats --report cuda_gpu_mem_time_sum --format csv <scratch>/nsys_24576_G9.sqlite
+2026-11-18 18:29:13 load 1.06    run nsys_24576_G33: nice -n 19 nsys profile --trace=cuda --sample=none --cpuctxsw=none --force-overwrite=true --output <scratch>/nsys_24576_G33 <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-18 18:35:08 load 2.12    run stats_24576_G33_cuda_api_sum: nice -n 19 nsys stats --force-export=true --report cuda_api_sum --format csv <scratch>/nsys_24576_G33.nsys-rep
+2026-11-18 18:36:09 load 1.79    run stats_24576_G33_cuda_gpu_kern_sum: nice -n 19 nsys stats --report cuda_gpu_kern_sum --format csv <scratch>/nsys_24576_G33.sqlite
+2026-11-18 18:36:16 load 1.67    run stats_24576_G33_cuda_gpu_mem_time_sum: nice -n 19 nsys stats --report cuda_gpu_mem_time_sum --format csv <scratch>/nsys_24576_G33.sqlite
+2026-11-18 18:36:29 load 1.59    done trace_24576 in 869 s; others' CPU 940.01 s (1.08 cores), load [1.61, 1.59]
+2026-11-18 18:36:30 load 1.59 -- analysis (budget 3 min [estimate])
+2026-11-18 18:36:30 load 1.59    done analysis in 0 s; others' CPU 0.01 s (0.23 cores), load [1.59, 1.59]
+2026-11-18 18:36:30 load 1.59 == verdict done; model misses ['analysis.decode.attention_vs_kv_model.added_ms', 'analysis.prefill.4096.ttft_s', 'analysis.prefill.4096.vs_model.attention_core', 'analysis.prefill.4096.vs_model.dn_step', 'analysis.prefill.24576.ttft_s', 'analysis.prefill.24576.vs_model.attention_core', 'analysis.prefill.24576.vs_model.dn_step']

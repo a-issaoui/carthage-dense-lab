@@ -1,0 +1,1310 @@
+{
+ "what": "N35 drill-down of P12's misses G604 (decode at 24,576) and G605 (prefill) by kernel time, predicted vs measured",
+ "dry_run": false,
+ "date": "2026-11-18",
+ "prompts": {
+  "4096": 4031,
+  "24576": 24447
+ },
+ "difference": "(G 33 - G 9) / 24",
+ "budget_min": {
+  "preflight": 1,
+  "warm": 1,
+  "trace_4096": 3,
+  "trace_24576": 11,
+  "analysis": 3,
+  "verdict": 1
+ },
+ "labels": {
+  "calc": "the cost model (tools/carthage_cost/moe.py) at this load, written before the run",
+  "measured": "this run, under nsys --trace=cuda (no sampling)",
+  "estimate": "the budget"
+ },
+ "steps": [
+  {
+   "step": "preflight",
+   "loadavg": 0.77,
+   "probe": {
+    "lock_held": true,
+    "binary": [
+     true,
+     "matches the current source"
+    ],
+    "nsys": "/usr/local/cuda/bin/nsys",
+    "model_bytes": 18772584960,
+    "ram_gib": 23.51,
+    "disk_gb": 69.0,
+    "gpu_pids": [],
+    "prompt_ids": 30813
+   }
+  },
+  {
+   "step": "warm",
+   "seconds": 52.1,
+   "budget_min": 1,
+   "others_cpu_s": 14.49,
+   "others_cores": 0.28,
+   "wall_s": 52.1,
+   "loadavg": [
+    0.77,
+    1.04
+   ]
+  },
+  {
+   "step": "trace_4096",
+   "seconds": 214.6,
+   "budget_min": 3,
+   "others_cpu_s": 266.16,
+   "others_cores": 1.24,
+   "wall_s": 214.6,
+   "loadavg": [
+    1.04,
+    1.61
+   ]
+  },
+  {
+   "step": "trace_24576",
+   "seconds": 869.4,
+   "budget_min": 11,
+   "others_cpu_s": 940.01,
+   "others_cores": 1.08,
+   "wall_s": 869.4,
+   "loadavg": [
+    1.61,
+    1.59
+   ]
+  },
+  {
+   "step": "analysis",
+   "seconds": 0.1,
+   "budget_min": 3,
+   "others_cpu_s": 0.01,
+   "others_cores": 0.23,
+   "wall_s": 0.0,
+   "loadavg": [
+    1.59,
+    1.59
+   ]
+  },
+  {
+   "step": "verdict",
+   "loadavg": 1.59
+  }
+ ],
+ "commands": [
+  {
+   "tag": "gemv_cache",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 180
+  },
+  {
+   "tag": "nsys_4096_G9",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "profile",
+    "--trace=cuda",
+    "--sample=none",
+    "--cpuctxsw=none",
+    "--force-overwrite=true",
+    "--output",
+    "<scratch>/nsys_4096_G9",
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1",
+    "CARTHAGE_EXPERT_GPU_MB": "auto",
+    "CARTHAGE_TEST_EXPERT_FIT_MIB": "1690"
+   },
+   "killed_after_s": 660
+  },
+  {
+   "tag": "stats_4096_G9_cuda_api_sum",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_api_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_4096_G9.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "stats_4096_G9_cuda_gpu_kern_sum",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "stats",
+    "--report",
+    "cuda_gpu_kern_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_4096_G9.sqlite"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "stats_4096_G9_cuda_gpu_mem_time_sum",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "stats",
+    "--report",
+    "cuda_gpu_mem_time_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_4096_G9.sqlite"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "nsys_4096_G33",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "profile",
+    "--trace=cuda",
+    "--sample=none",
+    "--cpuctxsw=none",
+    "--force-overwrite=true",
+    "--output",
+    "<scratch>/nsys_4096_G33",
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1",
+    "CARTHAGE_EXPERT_GPU_MB": "auto",
+    "CARTHAGE_TEST_EXPERT_FIT_MIB": "1690"
+   },
+   "killed_after_s": 660
+  },
+  {
+   "tag": "stats_4096_G33_cuda_api_sum",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_api_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_4096_G33.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "stats_4096_G33_cuda_gpu_kern_sum",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "stats",
+    "--report",
+    "cuda_gpu_kern_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_4096_G33.sqlite"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "stats_4096_G33_cuda_gpu_mem_time_sum",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "stats",
+    "--report",
+    "cuda_gpu_mem_time_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_4096_G33.sqlite"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "nsys_24576_G9",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "profile",
+    "--trace=cuda",
+    "--sample=none",
+    "--cpuctxsw=none",
+    "--force-overwrite=true",
+    "--output",
+    "<scratch>/nsys_24576_G9",
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1",
+    "CARTHAGE_EXPERT_GPU_MB": "auto",
+    "CARTHAGE_TEST_EXPERT_FIT_MIB": "1690"
+   },
+   "killed_after_s": 660
+  },
+  {
+   "tag": "stats_24576_G9_cuda_api_sum",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_api_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_24576_G9.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "stats_24576_G9_cuda_gpu_kern_sum",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "stats",
+    "--report",
+    "cuda_gpu_kern_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_24576_G9.sqlite"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "stats_24576_G9_cuda_gpu_mem_time_sum",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "stats",
+    "--report",
+    "cuda_gpu_mem_time_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_24576_G9.sqlite"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "nsys_24576_G33",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "profile",
+    "--trace=cuda",
+    "--sample=none",
+    "--cpuctxsw=none",
+    "--force-overwrite=true",
+    "--output",
+    "<scratch>/nsys_24576_G33",
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1",
+    "CARTHAGE_EXPERT_GPU_MB": "auto",
+    "CARTHAGE_TEST_EXPERT_FIT_MIB": "1690"
+   },
+   "killed_after_s": 660
+  },
+  {
+   "tag": "stats_24576_G33_cuda_api_sum",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "stats",
+    "--force-export=true",
+    "--report",
+    "cuda_api_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_24576_G33.nsys-rep"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "stats_24576_G33_cuda_gpu_kern_sum",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "stats",
+    "--report",
+    "cuda_gpu_kern_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_24576_G33.sqlite"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  },
+  {
+   "tag": "stats_24576_G33_cuda_gpu_mem_time_sum",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "nsys",
+    "stats",
+    "--report",
+    "cuda_gpu_mem_time_sum",
+    "--format",
+    "csv",
+    "<scratch>/nsys_24576_G33.sqlite"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 900
+  }
+ ],
+ "stamp": {
+  "git": "10d79380",
+  "tracked_changes": 0,
+  "binary_sha256": "d327a4b35ec2ed32029fe6b1f8353d57694d671f65caff43e55f817aec3703ea"
+ },
+ "warm": {
+  "gemv_tune": {
+   "timed_shapes": 5,
+   "timed_band8_shapes": 5,
+   "cached_lines": 0,
+   "failed_shapes": 0,
+   "launches": 730,
+   "event_syncs": 665,
+   "stream_syncs": 10,
+   "memset_async": 3,
+   "instances": {
+    "4:248320:2048:128": 1,
+    "4:4096:2048:128": 1,
+    "4:512:2048:128": 1,
+    "8:512:2048:128": 1,
+    "4:2048:4096:128": 1
+   },
+   "instances_assumed": [
+    "4:248320:2048:128",
+    "4:4096:2048:128",
+    "4:512:2048:128",
+    "8:512:2048:128",
+    "4:2048:4096:128"
+   ]
+  },
+  "seconds": 52.1
+ },
+ "trace_4096": {
+  "settled_before": true,
+  "9": {
+   "counts": {
+    "launches": 795698,
+    "kernel_instances": 795698,
+    "event_syncs": 517,
+    "stream_syncs": 330,
+    "memcpy_async": 29779
+   },
+   "mem": {
+    "h2d_ns": 8376619265,
+    "h2d_n": 30492,
+    "d2h_ns": 4584636,
+    "d2h_n": 1790,
+    "memset_ns": 11131763,
+    "other_ns": 0
+   },
+   "t": [
+    21.499601,
+    21.549083,
+    21.591375,
+    21.637998,
+    21.689903,
+    21.740053,
+    21.78948,
+    21.843185,
+    21.89582
+   ],
+   "split": {
+    "token_ms": 49.527,
+    "gpu_before_sync_ms": 8.341,
+    "cpu_experts_ms": 29.268,
+    "rest_ms": 11.919,
+    "sub_blocks": 40.0
+   },
+   "at_load": {
+    "blocks": 1348,
+    "mib": 2148.4,
+    "layers": 6
+   },
+   "seconds": 86.8,
+   "cpu": {
+    "others_cpu_s": 119.58,
+    "others_cores": 1.38,
+    "wall_s": 86.8,
+    "loadavg": [
+     1.04,
+     1.19
+    ]
+   }
+  },
+  "33": {
+   "counts": {
+    "launches": 825448,
+    "kernel_instances": 825448,
+    "event_syncs": 2461,
+    "stream_syncs": 354,
+    "memcpy_async": 35457
+   },
+   "mem": {
+    "h2d_ns": 8515709752,
+    "h2d_n": 32330,
+    "d2h_ns": 17599786,
+    "d2h_n": 5654,
+    "memset_ns": 11185423,
+    "other_ns": 0
+   },
+   "t": [
+    21.586297,
+    21.632549,
+    21.674934,
+    21.721829,
+    21.774452,
+    21.822326,
+    21.86829,
+    21.919499,
+    21.972152,
+    22.02014,
+    22.068934,
+    22.117396,
+    22.169965,
+    22.225507,
+    22.270913,
+    22.316985,
+    22.364576,
+    22.412213,
+    22.467879,
+    22.515098,
+    22.559932,
+    22.607064,
+    22.652407,
+    22.698221,
+    22.746905,
+    22.793197,
+    22.849657,
+    22.887622,
+    22.927898,
+    22.965985,
+    23.003606,
+    23.04268,
+    23.081718
+   ],
+   "split": {
+    "token_ms": 46.732,
+    "gpu_before_sync_ms": 9.04,
+    "cpu_experts_ms": 24.555,
+    "rest_ms": 13.137,
+    "sub_blocks": 40.0
+   },
+   "at_load": {
+    "blocks": 1348,
+    "mib": 2148.4,
+    "layers": 6
+   },
+   "seconds": 95.0,
+   "cpu": {
+    "others_cpu_s": 142.2,
+    "others_cores": 1.5,
+    "wall_s": 95.0,
+    "loadavg": [
+     1.15,
+     1.85
+    ]
+   }
+  }
+ },
+ "trace_24576": {
+  "settled_before": true,
+  "9": {
+   "counts": {
+    "launches": 4563993,
+    "kernel_instances": 4563993,
+    "event_syncs": 533,
+    "stream_syncs": 1930,
+    "memcpy_async": 156237
+   },
+   "mem": {
+    "h2d_ns": 40381226864,
+    "h2d_n": 153814,
+    "d2h_ns": 12758106,
+    "d2h_n": 4966,
+    "memset_ns": 48323661,
+    "other_ns": 0
+   },
+   "t": [
+    209.28479,
+    209.339305,
+    209.39122,
+    209.445832,
+    209.50077,
+    209.563379,
+    209.624521,
+    209.681864,
+    209.740724
+   ],
+   "split": {
+    "token_ms": 56.992,
+    "gpu_before_sync_ms": 17.012,
+    "cpu_experts_ms": 29.992,
+    "rest_ms": 9.988,
+    "sub_blocks": 40.0
+   },
+   "at_load": {
+    "blocks": 1348,
+    "mib": 2148.4,
+    "layers": 6
+   },
+   "seconds": 353.7,
+   "cpu": {
+    "others_cpu_s": 478.33,
+    "others_cores": 1.35,
+    "wall_s": 353.7,
+    "loadavg": [
+     1.61,
+     1.13
+    ]
+   }
+  },
+  "33": {
+   "counts": {
+    "launches": 4593690,
+    "kernel_instances": 4593690,
+    "event_syncs": 2472,
+    "stream_syncs": 1954,
+    "memcpy_async": 161887
+   },
+   "mem": {
+    "h2d_ns": 40548174673,
+    "h2d_n": 155629,
+    "d2h_ns": 25786501,
+    "d2h_n": 8825,
+    "memset_ns": 48222925,
+    "other_ns": 0
+   },
+   "t": [
+    209.64264,
+    209.697243,
+    209.749517,
+    209.80666,
+    209.861127,
+    209.917401,
+    209.973775,
+    210.030837,
+    210.089714,
+    210.149125,
+    210.216687,
+    210.276504,
+    210.333946,
+    210.390729,
+    210.456995,
+    210.520204,
+    210.58015,
+    210.641936,
+    210.703758,
+    210.763313,
+    210.823889,
+    210.888276,
+    210.946046,
+    211.009602,
+    211.054089,
+    211.098247,
+    211.141924,
+    211.190971,
+    211.238342,
+    211.286672,
+    211.330078,
+    211.374091,
+    211.42144
+   ],
+   "split": {
+    "token_ms": 55.588,
+    "gpu_before_sync_ms": 19.889,
+    "cpu_experts_ms": 25.115,
+    "rest_ms": 10.583,
+    "sub_blocks": 40.0
+   },
+   "at_load": {
+    "blocks": 1348,
+    "mib": 2148.4,
+    "layers": 6
+   },
+   "seconds": 355.4,
+   "cpu": {
+    "others_cpu_s": 444.71,
+    "others_cores": 1.25,
+    "wall_s": 355.4,
+    "loadavg": [
+     1.06,
+     2.12
+    ]
+   }
+  }
+ },
+ "predictions": {
+  "rates": {
+   "dram_gbs": [
+    17.37,
+    "measured: CPU expert bytes per second, Qwen3-Coder-30B decode (results/n32/qa)"
+   ],
+   "vram_gbs": [
+    159.885,
+    "calc: 85% of the measured 188.1 GB/s read ceiling (the decode floor, FIXES D12)"
+   ],
+   "gpu_macs": [
+    1750000000000.0,
+    "measured: fit to the 30B's work-bound prefill passes (results/n32/qd), one model"
+   ],
+   "pcie_gbs": [
+    6.32,
+    "measured: the expert stream of a 512-row pass, 15.4 GB over 2,436 ms (results/n32/qa)"
+   ],
+   "launch_us": [
+    6.0,
+    "estimate: one eager host launch"
+   ],
+   "sync_us": [
+    20.0,
+    "estimate: one blocking event / stream sync"
+   ],
+   "fixed_ms": [
+    3.6,
+    "calc: the measured 6.4 ms outside the CPU experts (results/n32/qa) less the launch and sync terms"
+   ]
+  },
+  "resident_blocks": 1348,
+  "decode": {
+   "4096": {
+    "mean_pos": 4051,
+    "kv_bytes": 82964480,
+    "kv_read_ms": 0.519
+   },
+   "24576": {
+    "mean_pos": 24467,
+    "kv_bytes": 501084160,
+    "kv_read_ms": 3.134
+   },
+   "added_kv_read_ms": 2.615
+  },
+  "prefill": {
+   "4096": {
+    "rows": 4031,
+    "ttft_s": 15.02,
+    "attention_core_macs": 665722552320.0,
+    "attention_core_s": 0.38,
+    "dn_step_macs": 126804295680.0,
+    "dn_step_s": 0.072,
+    "stream_s": 7.05,
+    "launches": 900264,
+    "launch_s": 5.4,
+    "syncs": 320,
+    "groups": 3,
+    "dn_layers": 30
+   },
+   "24576": {
+    "rows": 24447,
+    "ttft_s": 101.71,
+    "attention_core_macs": 24480983285760.0,
+    "attention_core_s": 13.989,
+    "dn_step_macs": 769036124160.0,
+    "dn_step_s": 0.439,
+    "stream_s": 37.62,
+    "launches": 5353605,
+    "launch_s": 32.12,
+    "syncs": 1920,
+    "groups": 16,
+    "dn_layers": 30
+   }
+  },
+  "g605_record_ttft_s": {
+   "4096": 15.53,
+   "24576": 105.02
+  }
+ },
+ "analysis": {
+  "decode": {
+   "4096": {
+    "per_token_ms": {
+     "wall_host": 46.232,
+     "gpu_span": 49.587,
+     "kernel_sum": 33.975,
+     "kernel_sum_without_host_wait": 14.958,
+     "host_wait_wait_flag": 19.016,
+     "gpu_idle": 15.613,
+     "split_by_difference": {
+      "token_ms": 45.8,
+      "gpu_before_sync_ms": 9.273,
+      "cpu_experts_ms": 22.984
+     },
+     "label": "measured under nsys --trace=cuda (24 tokens by difference of runs)"
+    },
+    "groups_ms": {
+     "host_wait": 19.016,
+     "linears": 5.835,
+     "moe": 4.015,
+     "attention": 1.997,
+     "dn_step": 1.994,
+     "other": 0.613,
+     "deltanet_other": 0.504
+    },
+    "kernels_ms": {
+     "wait_flag_kernel": 19.0165,
+     "ne1_routed_gemv_kernel": 2.6884,
+     "qgemv2_pair_kernel<4, 1, 2, 0>": 2.2762,
+     "dn_step_kernel": 1.9944,
+     "decode_attention_kv1_kernel<8, 2>": 1.8639,
+     "qgemv2_pf_kernel<4, 1>": 1.8177,
+     "qgemv2_kernel<4, 1, 2, 0>": 1.4608,
+     "moe_logits_kernel<float>": 0.5348,
+     "qgemv2_tri_kernel<8>": 0.3565,
+     "moe_route_kernel": 0.3503,
+     "qgemv2_pf_ks_kernel<4, 1, 4>": 0.2673,
+     "quantize_warp_kernel<0>": 0.2576,
+     "dn_conv_kernel": 0.2553,
+     "rms_norm_kernel<float>": 0.2009,
+     "dn_gates_kernel": 0.1653,
+     "ne1_silu_mul_kernel": 0.1163,
+     "add_kernel": 0.1071,
+     "prefill_attention_kv1_kernel<8>": 0.0837,
+     "dn_gated_norm_kernel": 0.0833,
+     "gate_sigmoid_kernel<float>": 0.0803,
+     "silu_mul_kernel": 0.0747,
+     "ne1_quantize_kernel<float>": 0.0686,
+     "ne1_quantize_kernel<__half>": 0.0675,
+     "add_gated_kernel": 0.0537,
+     "ne1_tab_set_kernel": 0.0426
+    },
+    "launches_per_token": 1239.5833333333333
+   },
+   "24576": {
+    "per_token_ms": {
+     "wall_host": 55.489,
+     "gpu_span": 70.064,
+     "kernel_sum": 43.675,
+     "kernel_sum_without_host_wait": 24.667,
+     "host_wait_wait_flag": 19.009,
+     "gpu_idle": 26.389,
+     "split_by_difference": {
+      "token_ms": 55.12,
+      "gpu_before_sync_ms": 20.848,
+      "cpu_experts_ms": 23.489
+     },
+     "label": "measured under nsys --trace=cuda (24 tokens by difference of runs)"
+    },
+    "groups_ms": {
+     "host_wait": 19.009,
+     "attention": 11.476,
+     "linears": 6.427,
+     "moe": 3.932,
+     "dn_step": 1.697,
+     "other": 0.724,
+     "deltanet_other": 0.41
+    },
+    "kernels_ms": {
+     "wait_flag_kernel": 19.0087,
+     "decode_attention_kv1_kernel<8, 2>": 11.7441,
+     "ne1_routed_gemv_kernel": 2.4217,
+     "qgemv2_pair_kernel<4, 1, 2, 0>": 2.2917,
+     "qgemv2_pf_kernel<4, 1>": 1.7995,
+     "dn_step_kernel": 1.6971,
+     "qgemv2_kernel<4, 1, 2, 0>": 1.4608,
+     "qgemm2_kernel<4, 64>": 0.5592,
+     "moe_logits_kernel<float>": 0.5351,
+     "qgemv2_tri_kernel<8>": 0.3561,
+     "moe_route_kernel": 0.35,
+     "quantize_warp_kernel<0>": 0.334,
+     "scatter_add_weighted_kernel": 0.312,
+     "qgemv2_pf_ks_kernel<4, 1, 4>": 0.2673,
+     "rms_norm_kernel<float>": 0.2009,
+     "dn_conv_kernel": 0.1971,
+     "qgemv2_kernel<4, 8, 2, 0>": 0.1955,
+     "dn_gates_kernel": 0.152,
+     "add_kernel": 0.1071,
+     "ne1_silu_mul_kernel": 0.1059,
+     "gate_sigmoid_kernel<float>": 0.0791,
+     "qgemm2_kernel<4, 128>": 0.075,
+     "ne1_quantize_kernel<__half>": 0.0674,
+     "ne1_quantize_kernel<float>": 0.0656,
+     "dn_gated_norm_kernel": 0.0612
+    },
+    "launches_per_token": 1237.375
+   },
+   "added_ms": [
+    {
+     "kernel": "decode_attention_kv1_kernel<8, 2>",
+     "group": "attention",
+     "a": 1.8639,
+     "b": 11.7441,
+     "added": 9.8802,
+     "n_a": 10.0,
+     "n_b": 10.0
+    },
+    {
+     "kernel": "qgemm2_kernel<4, 64>",
+     "group": "linears",
+     "a": -0.0823,
+     "b": 0.5592,
+     "added": 0.6415,
+     "n_a": 0.0,
+     "n_b": 0.0
+    },
+    {
+     "kernel": "prefill_attention_kv1_kernel<8>",
+     "group": "attention",
+     "a": 0.0837,
+     "b": -0.3144,
+     "added": -0.3981,
+     "n_a": 0.0,
+     "n_b": 0.0
+    },
+    {
+     "kernel": "scatter_add_weighted_kernel",
+     "group": "moe",
+     "a": -0.033,
+     "b": 0.312,
+     "added": 0.345,
+     "n_a": 0.0,
+     "n_b": 0.0
+    },
+    {
+     "kernel": "dn_step_kernel",
+     "group": "dn_step",
+     "a": 1.9944,
+     "b": 1.6971,
+     "added": -0.2973,
+     "n_a": 30.0,
+     "n_b": 30.0
+    },
+    {
+     "kernel": "ne1_routed_gemv_kernel",
+     "group": "moe",
+     "a": 2.6884,
+     "b": 2.4217,
+     "added": -0.2668,
+     "n_a": 120.0,
+     "n_b": 119.375
+    },
+    {
+     "kernel": "qgemv2_kernel<4, 8, 2, 0>",
+     "group": "linears",
+     "a": -0.0119,
+     "b": 0.1955,
+     "added": 0.2074,
+     "n_a": 0.0,
+     "n_b": 0.0
+    },
+    {
+     "kernel": "qgemv2_kernel<4, 16, 2, 0>",
+     "group": "linears",
+     "a": -0.1786,
+     "b": -0.3588,
+     "added": -0.1802,
+     "n_a": 0.0,
+     "n_b": 0.0
+    },
+    {
+     "kernel": "silu_mul_kernel",
+     "group": "moe",
+     "a": 0.0747,
+     "b": -0.0313,
+     "added": -0.106,
+     "n_a": 40.0,
+     "n_b": 40.0
+    },
+    {
+     "kernel": "qgemv2_kernel<4, 8, 2, 1>",
+     "group": "linears",
+     "a": -0.0066,
+     "b": -0.1079,
+     "added": -0.1013,
+     "n_a": 0.0,
+     "n_b": 0.0
+    },
+    {
+     "kernel": "gather_rows_kernel",
+     "group": "moe",
+     "a": -0.0142,
+     "b": -0.1049,
+     "added": -0.0906,
+     "n_a": 0.0,
+     "n_b": 0.0
+    },
+    {
+     "kernel": "quantize_warp_kernel<0>",
+     "group": "other",
+     "a": 0.2576,
+     "b": 0.334,
+     "added": 0.0764,
+     "n_a": 161.0,
+     "n_b": 161.0
+    },
+    {
+     "kernel": "qgemm2_kernel<4, 128>",
+     "group": "linears",
+     "a": -0.0009,
+     "b": 0.075,
+     "added": 0.0759,
+     "n_a": 0.0,
+     "n_b": 0.0
+    },
+    {
+     "kernel": "qgemv2_kernel<4, 4, 2, 0>",
+     "group": "linears",
+     "a": 0.0031,
+     "b": -0.0635,
+     "added": -0.0666,
+     "n_a": 0.0,
+     "n_b": 0.0
+    }
+   ],
+   "added_groups_ms": {
+    "host_wait": -0.008,
+    "dn_step": -0.297,
+    "other": 0.111,
+    "deltanet_other": -0.094,
+    "attention": 9.479,
+    "moe": -0.084,
+    "linears": 0.593
+   },
+   "kv_read_model": {
+    "4096": {
+     "mean_pos": 4051,
+     "kv_bytes": 82964480,
+     "kv_read_ms": 0.519
+    },
+    "24576": {
+     "mean_pos": 24467,
+     "kv_bytes": 501084160,
+     "kv_read_ms": 3.134
+    },
+    "added_kv_read_ms": 2.615
+   },
+   "attention_vs_kv_model": {
+    "added_ms": {
+     "predicted": 2.615,
+     "measured": 9.479,
+     "miss_pct": 262.5,
+     "miss": true
+    },
+    "effective_gbs": {
+     "4096": 41.6,
+     "24576": 43.7
+    },
+    "label": "calc (the KV bytes at 85% of the read ceiling, G570 a) vs measured (all attention-group kernels)"
+   }
+  },
+  "prefill": {
+   "4096": {
+    "rows": 4031,
+    "ttft_s": {
+     "traced": 21.54,
+     "p12_untraced": 21.28,
+     "predicted": 15.02,
+     "miss_pct": 43.4,
+     "miss": true,
+     "label": "calc (moe.ttft) vs measured (this trace)"
+    },
+    "kernel_s": 20.51,
+    "busy_s": 20.46,
+    "gpu_span_s": 21.47,
+    "idle_s": 1.08,
+    "idle_under_h2d_copy_s": 0.83,
+    "idle_host_s": 0.25,
+    "h2d_copy_s": 7.14,
+    "label": "measured: kernel totals by difference (cuda_gpu_kern_sum); busy, idle and copies from the trace's intervals, window 0 less one decoded token; TTFT on the host clock (session's t[0])",
+    "cpu_experts_s": {
+     "measured": 0.0,
+     "label": "calc: every piece has >= 48 rows (moe_batch_min_), so moe_block_batch runs the experts on the GPU from the PCIe ring; no CPU expert call, and `session` prints no prefill split (its CARTHAGE_MOE_PROF line covers decode only)"
+    },
+    "groups_s": {
+     "linears": 7.438,
+     "moe": 4.761,
+     "dn_step": 4.331,
+     "attention": 2.8,
+     "other": 0.604,
+     "deltanet_other": 0.51,
+     "host_wait": 0.061
+    },
+    "kernels_s": {
+     "dn_step_kernel": 4.331,
+     "qgemm2_kernel<4, 64>": 3.543,
+     "prefill_attention_kv1_kernel<8>": 2.766,
+     "cpu_to_gpu_w4_kernel": 2.183,
+     "qgemm2_kernel<4, 128>": 2.004,
+     "moe_logits_kernel<float>": 1.789,
+     "qgemv2_kernel<4, 16, 2, 0>": 0.889,
+     "qgemv2_kernel<4, 8, 2, 0>": 0.366,
+     "scatter_add_weighted_kernel": 0.325,
+     "quantize_warp_kernel<0>": 0.321,
+     "gather_rows_kernel": 0.311,
+     "dn_conv_kernel": 0.245,
+     "qgemv2_kernel<4, 4, 2, 0>": 0.221,
+     "scales_to_gpu_kernel": 0.208,
+     "dn_gates_kernel": 0.174,
+     "silu_mul_kernel": 0.126,
+     "qgemv2_kernel<4, 8, 2, 1>": 0.109,
+     "qgemv2_kernel<4, 16, 2, 1>": 0.103,
+     "dn_gated_norm_kernel": 0.091,
+     "qgemv2_pf_kernel<4, 1>": 0.087,
+     "qgemv2_kernel<4, 2, 1, 0>": 0.07,
+     "wait_flag_kernel": 0.061,
+     "add_kernel": 0.032,
+     "qgemv2_kernel<4, 2, 2, 0>": 0.03,
+     "add_gated_kernel": 0.025
+    },
+    "window_check_max_dev_s": 0.047,
+    "launches": 785781,
+    "model": {
+     "rows": 4031,
+     "ttft_s": 15.02,
+     "attention_core_macs": 665722552320.0,
+     "attention_core_s": 0.38,
+     "dn_step_macs": 126804295680.0,
+     "dn_step_s": 0.072,
+     "stream_s": 7.05,
+     "launches": 900264,
+     "launch_s": 5.4,
+     "syncs": 320,
+     "groups": 3,
+     "dn_layers": 30
+    },
+    "vs_model": {
+     "attention_core": {
+      "predicted": 0.38,
+      "measured": 2.8,
+      "miss_pct": 636.8,
+      "miss": true
+     },
+     "dn_step": {
+      "predicted": 0.072,
+      "measured": 4.331,
+      "miss_pct": 5915.3,
+      "miss": true
+     },
+     "attention_effective_macs_per_s": 237731942574.36032,
+     "dn_step_us_per_row_layer": 35.81607790181648,
+     "host_idle_us_per_launch": 1.3746156906353064
+    }
+   },
+   "24576": {
+    "rows": 24447,
+    "ttft_s": {
+     "traced": 209.46,
+     "p12_untraced": 208.43,
+     "predicted": 101.71,
+     "miss_pct": 105.9,
+     "miss": true,
+     "label": "calc (moe.ttft) vs measured (this trace)"
+    },
+    "kernel_s": 203.74,
+    "busy_s": 203.69,
+    "gpu_span_s": 209.37,
+    "idle_s": 5.77,
+    "idle_under_h2d_copy_s": 4.7,
+    "idle_host_s": 1.08,
+    "h2d_copy_s": 39.22,
+    "label": "measured: kernel totals by difference (cuda_gpu_kern_sum); busy, idle and copies from the trace's intervals, window 0 less one decoded token; TTFT on the host clock (session's t[0])",
+    "cpu_experts_s": {
+     "measured": 0.0,
+     "label": "calc: every piece has >= 48 rows (moe_batch_min_), so moe_block_batch runs the experts on the GPU from the PCIe ring; no CPU expert call, and `session` prints no prefill split (its CARTHAGE_MOE_PROF line covers decode only)"
+    },
+    "groups_s": {
+     "attention": 99.597,
+     "linears": 43.826,
+     "moe": 27.38,
+     "dn_step": 26.292,
+     "other": 3.473,
+     "deltanet_other": 3.102,
+     "host_wait": 0.071
+    },
+    "kernels_s": {
+     "prefill_attention_kv1_kernel<8>": 99.391,
+     "dn_step_kernel": 26.292,
+     "qgemm2_kernel<4, 64>": 19.683,
+     "qgemm2_kernel<4, 128>": 13.02,
+     "cpu_to_gpu_w4_kernel": 11.765,
+     "moe_logits_kernel<float>": 10.851,
+     "qgemv2_kernel<4, 16, 2, 0>": 4.999,
+     "qgemv2_kernel<4, 8, 2, 0>": 2.234,
+     "scatter_add_weighted_kernel": 1.949,
+     "quantize_warp_kernel<0>": 1.92,
+     "gather_rows_kernel": 1.845,
+     "dn_conv_kernel": 1.494,
+     "qgemv2_kernel<4, 4, 2, 0>": 1.375,
+     "scales_to_gpu_kernel": 1.104,
+     "dn_gates_kernel": 1.057,
+     "silu_mul_kernel": 0.754,
+     "qgemv2_kernel<4, 8, 2, 1>": 0.663,
+     "qgemv2_kernel<4, 16, 2, 1>": 0.56,
+     "qgemv2_pf_kernel<4, 1>": 0.558,
+     "dn_gated_norm_kernel": 0.551,
+     "qgemv2_kernel<4, 2, 1, 0>": 0.449,
+     "add_kernel": 0.195,
+     "qgemv2_kernel<4, 2, 2, 0>": 0.189,
+     "add_gated_kernel": 0.15,
+     "rope_kv_norm_kv1_kernel<float>": 0.142
+    },
+    "window_check_max_dev_s": 0.06,
+    "launches": 4554094,
+    "model": {
+     "rows": 24447,
+     "ttft_s": 101.71,
+     "attention_core_macs": 24480983285760.0,
+     "attention_core_s": 13.989,
+     "dn_step_macs": 769036124160.0,
+     "dn_step_s": 0.439,
+     "stream_s": 37.62,
+     "launches": 5353605,
+     "launch_s": 32.12,
+     "syncs": 1920,
+     "groups": 16,
+     "dn_layers": 30
+    },
+    "vs_model": {
+     "attention_core": {
+      "predicted": 13.989,
+      "measured": 99.597,
+      "miss_pct": 612.0,
+      "miss": true
+     },
+     "dn_step": {
+      "predicted": 0.439,
+      "measured": 26.292,
+      "miss_pct": 5889.1,
+      "miss": true
+     },
+     "attention_effective_macs_per_s": 245800483432.49844,
+     "dn_step_us_per_row_layer": 35.84923361603105,
+     "host_idle_us_per_launch": 1.2676020443546685
+    }
+   },
+   "growth_per_row": {
+    "linears": 0.97,
+    "moe": 0.95,
+    "dn_step": 1.0,
+    "attention": 5.87,
+    "other": 0.95,
+    "deltanet_other": 1.0,
+    "host_wait": 0.19
+   },
+   "idle_growth_per_row": 0.88,
+   "fit_at_4031_predicts_24447": {
+    "predicted": 216.6,
+    "measured": 209.46,
+    "miss_pct": -3.3,
+    "miss": false,
+    "label": "calc: attention at its MACs x the 4,031-row seconds per MAC, everything else linear in rows from 4,031, against measured"
+   }
+  }
+ },
+ "misses": [
+  "analysis.decode.attention_vs_kv_model.added_ms",
+  "analysis.prefill.4096.ttft_s",
+  "analysis.prefill.4096.vs_model.attention_core",
+  "analysis.prefill.4096.vs_model.dn_step",
+  "analysis.prefill.24576.ttft_s",
+  "analysis.prefill.24576.vs_model.attention_core",
+  "analysis.prefill.24576.vs_model.dn_step"
+ ],
+ "verdict": "done"
+}
