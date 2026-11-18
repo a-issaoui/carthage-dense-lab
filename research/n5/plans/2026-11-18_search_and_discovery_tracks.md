@@ -268,7 +268,7 @@ with its own prediction and gates, numerics tier "precision" (the tokens change)
 Either edit writes a new model file beside the original (never in place), is judged by E2E-2 under the controls of
 3.3, and is dropped if the gain is inside the noise.
 
-## 10. Amendments after the plan review (Codex round 1, 2026-11-18 10:20; 15 findings, all accepted, three with a stated limit)
+## 10. Amendments after the plan review (Codex round 1, 2026-11-18 10:05; 15 findings, all accepted, three with a stated limit)
 The review saw this text only, not the code. Where an amendment contradicts sections 3 or 8, this section holds.
 
 **Order (findings 1, 8).** T1.3, the freeze, moves before any run on the 32 tasks. Frozen and committed first: the task
@@ -344,3 +344,36 @@ has one slot. Candidates run back to back and share the prompt's prefix snapshot
 would cost 140 to 341 cache blocks for at most 1.14x on the expert term [calc from measured]
 (research/n5/plans/2026-11-18_kat_stage6_snapshots_reuse_cancel.md). The budget contract above already assumes one
 session at a time.
+
+## 11. Amendments after the plan review, round 2 (Codex, 2026-11-18 11:55; 11 findings, 10 accepted, 1 accepted with a stated limit)
+
+1. **The run phase never holds hidden tests.** Hidden-test files are written to disk only by `score`, after every row
+   is sealed; the run phase never reads the hidden-test fields of the task set (a test stubs them to raise). This
+   replaces sandboxing the orchestrator: what does not exist during the run cannot leak.
+2. **Designer knowledge (accepted with a limit).** The approaches and prompts were written knowing which six tasks KAT
+   fails, so a gain on the 32 tasks is reported as measured on a seen task set. If T1.7 shows a gain, a confirmation on
+   tasks whose outcomes were not seen before freezing is owed before the result is called general; until then the
+   claim says "on E2E-2".
+3. **Repeat differences are not token nondeterminism.** Identical requests must give identical tokens; stage 5 and 6
+   gates replay fixed prompts through every legal split and reuse path and compare token ids exactly. Within an E2E row
+   the wall-clock budget is a legitimate source of run-to-run difference, which is what the two pairs measure. A request
+   hash seen twice in one queue with different tokens invalidates the queue.
+4. **Clean state between tasks.** On stage 4 serving every request resets fully (P10 tests). The server is restarted
+   per row; within a row, a task starts only after the previous one's sessions have ended and the server reports no
+   live request. After stage 6, a request with a cleared cache must equal a cold one before T1.5.
+5. **The same cap for both arms.** One hard cap and one overrun rule for both arms; CPU affinity and concurrency are
+   frozen identical (one session at a time, one evaluation at a time, same CPU set); no arm overlaps evaluations.
+6. **Memory is recorded per task.** The device-memory high-water is recorded per task; a row whose server ran out of
+   memory is invalid.
+7. **The decision formula.** Per task, d = (S1 - B1) + (S2 - B2) with solved = 1; wins are d > 0, losses d < 0, d = 0
+   is dropped; the exact two-sided sign test on wins against losses must give p <= 0.10, and each pair must have
+   b - c >= 3 and c <= 1. A golden table test fixes the implementation.
+8. **An infrastructure failure voids its attempt.** Only the single replacement enters the verdict; the void attempt is
+   kept for the record. A failed replacement invalidates the row, so the verdict is "no gain shown".
+9. **Track 2 freezes its comparison before its harness.** For each domain: the comparison unit, the success or delta
+   predicate, ties, aggregation and the exact threshold, frozen in T2.3 before T2.4 is built; held-out and equal-budget
+   controls unchanged.
+10. **Run order.** B1, S1, S2, B2, with the same task order in every row; every row starts from the same declared warm
+    state (a restarted server, the same warm-up request) and the verdict refuses another order.
+11. **Ablation is its own paired A/B.** An ablated model is compared with the original in a separate pair of rows where
+    only the model hash differs, never against stale results and never mixed into Track 1's four primary rows.

@@ -324,7 +324,7 @@ at the same time; the GPU is needed only for the tiny-model tests under the lock
 
 Owed: `codex-review --plan` on this file; the panel when its server answers. No package starts before it.
 
-## Review round 1 (Codex, 2026-11-18 10:50, plan text only): 12 findings, all accepted; this section overrides the text above
+## Review round 1 (Codex, 2026-11-18 10:10, plan text only): 12 findings, all accepted; this section overrides the text above
 1. **The canonical form is a function of the token prefix alone (P0).** A prompt of n rows is always computed as full
    passes of R rows from row 0 and one tail pass of n mod R rows, however it arrived. When a request extends a prompt
    whose tail was already committed, the engine restores the last multiple of R and replays the tail together with the
@@ -362,4 +362,38 @@ Owed: `codex-review --plan` on this file; the panel when its server answers. No 
     as the range of the repeats; a prediction passes if the median is within 15%.
 12. **D6.3 is a diagnostic,** not a gate. Intervals resample turns, not tokens.
 
-A second round on this section is owed before P3.
+Round 2 is below.
+
+## Review round 2 (Codex, 2026-11-18 11:55, plan text only): 8 findings, all accepted; this section overrides round 1 and the text above
+
+1. **Arm A is defined by kernels, not by one switch.** Arm A runs every row-dependent kernel (the MoE path and every
+   GEMM or mixer kernel whose selection depends on the row count) at the shape that gives one-row results, with R kept
+   only as the logical snapshot grid. The proof is the dispatch counters: a test asserts no above-16-row variant ran in
+   arm A (tests/test_dispatch_kernels.py style, on the tiny model).
+2. **R, g and the batch threshold are chosen by a closed rule.** The candidates are enumerated: R in 256, 512, 1,024,
+   2,048 (the D3 table), the threshold in 16, 32, 48, 64; g is not a candidate but D3's formula on each R. A candidate
+   whose memory fit fails the cap is dropped. Each remaining one is scored by the P1 cost model: predicted cold-prefill
+   seconds at the config-derived lengths 4,096 and max_len (24,576), equal weight, plus the decode seconds its
+   displaced cache blocks cost over a frozen 2,048-token output (a stated workload bound, recorded in the tier1 spec).
+   The lowest score wins; a tie goes to the smaller R, then the smaller threshold. The hwtune A/B may only confirm or
+   refuse the winner, never pick another from timing noise; until that A/B runs R stays 512 and the threshold 48.
+3. **Stage 5 tests its own faults.** Using the existing CARTHAGE_TEST_FAULT knob, a cancel or a fault is injected before
+   routing, mid-group and after the copy-back; after each, a clean request must give the tokens and the full state digest
+   of a cold engine, with no outstanding work on any stream.
+4. **The memory gate names its reserve and exercises the maximum shape.** The reserve is stated in bytes in the tier1
+   spec (the current runtime reserve plus the largest library workspace, measured). Each shippable configuration, P5
+   included, is loaded cold and run once at the maximum prompt length, a cancel and an error path; the measured device
+   high-water plus the reserve must be strictly below the 4 GB cap.
+5. **The split matrix is explicit.** Splits at R-1, R, R+1, threshold-1, threshold, threshold+1 and an odd tail, each also
+   as prefill, decode some tokens, then extend; the test checks the final tokens and digest against one-shot prefill and
+   the recorded restore and replay counters (so a helper that re-prefills cannot pass).
+6. **A/B isolation.** Each arm runs in its own process, cold, with the same prescribed warm-up and request order; arms
+   alternate as A B B A (four processes). Quality is scored on fixed teacher-forced target tokens, identical across arms.
+7. **The hwtune artefact lookup is exact.** The key is (GPU name, compute capability, driver major, model content digest,
+   engine binary hash); exactly one match is required, its schema and digest are checked, and a missing, ambiguous or
+   invalid artefact fails a certified start by name. No fallback.
+8. **The statistics are frozen.** The upper bound is a one-sided 95% percentile bootstrap over turns, 10,000 resamples,
+   seed 0; a turn with no scored token is excluded and counted. A golden recorded dataset reproduces the pooled and the
+   first-of-turn decisions exactly in a test.
+
+Items 1, 2, 7 and 8 go into P3 and its tier1 spec; 3 and 5 into P2; 4 and 6 into the queue (P4).

@@ -353,7 +353,7 @@ first thing cut, then P5's breaker, never gates a to f. Minimal serving path: P1
 
 Owed: `codex-review --plan` on this file; the panel when its server answers. No package starts before it.
 
-## Review round 1 (Codex, 2026-11-18 10:50, plan text only): 10 findings, all accepted; this section overrides the text above
+## Review round 1 (Codex, 2026-11-18 10:10, plan text only): 10 findings, all accepted; this section overrides the text above
 1. **Snapshot identity (P0).** Every snapshot carries the slot generation, the K/V epoch and the valid-prefix
    identity (token count and a hash of the token ids); restore validates all three against the slot before touching
    state, and length metadata is published last, after the bytes. A mismatch is a miss, never a partial restore.
@@ -387,4 +387,30 @@ Owed: `codex-review --plan` on this file; the panel when its server answers. No 
     (one prompt, N continuations, served contiguously on the single slot) is the contract the search loop uses;
     a test injects an intervening request and requires correct tokens with the miss counted.
 
-A second round on this section is owed before P3.
+Round 2 is below.
+
+## Review round 2 (Codex, 2026-11-18 11:55, plan text only): 9 findings, all accepted; this section overrides round 1 and the text above
+
+1. **No fork-batch guarantee.** The round-1 contract (N continuations served contiguously) is withdrawn for the
+   deadline; candidates may interleave with any other request, and a test runs forks under arbitrary interleaving and
+   requires correct tokens, with snapshot misses counted. No new API.
+2. **P6 (disk prefix) needs a verified model digest.** P6 stays off unless the current start has computed the full
+   model file digest, or reads a digest the converter wrote into the artefact. Size and mtime are never trusted.
+3. **A real-GPU memory gate.** Maximum length, a restore, an in-group cancel, a disk load and ten sequential forks, each
+   measured; any device allocation after the fit or a peak over the declared budget fails.
+4. **A failed restore leaves a refused slot.** The slot is marked invalid before the first restore copy and cleared only
+   after the final successful sync; after a failure the next request resets and prefills fresh. Copy, sync and pass
+   faults are injected at every layer boundary (same torn-slot pattern as G593(h)).
+5. **The transaction is the logical request.** Snapshot publication does not depend on how the engine splits a request
+   into calls or groups; a test compares full state, the K/V digest, tokens and the published snapshot keys for one-shot
+   versus every grid and group split, plus cancel and retry.
+6. **Warm versus cold reports both costs.** Both user-visible TTFT and total GPU work from the previous commit to the
+   first token, with identical prompts, output limits, queue occupancy and synchronisation points.
+7. **The snapshot key is enumerated.** Before P3 the key fields are listed and versioned (model content digest, engine
+   binary hash, R, g, batch threshold, layout, KV format, every numerics-affecting knob read from
+   tools/knob_registry.json by a numerics flag); host and disk snapshots share one serialised key; a test mutates each
+   field and requires a miss.
+8. **Prefix identity is exact.** The snapshot keeps its prefix token ids and they are compared byte for byte before a
+   restore (24,576 ids are 96 KiB); a digest is only an index.
+9. **P5's repeat-turn breaker is detection and metrics only** until G532 records its exact action; the action then goes
+   into this plan before it is built.
