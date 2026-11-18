@@ -435,3 +435,22 @@ prefill is the gate. Two corrections are accepted:
    e. two conversations alternating on the one slot: no state from one reaches the other;
    f. eviction under the byte ledger's cap never changes an output (a miss replays, it never restores a wrong state).
 
+## Review round 4 (the outside review's second pass, 2026-11-18 14:48): 3 points, 2 accepted, 1 accepted in part
+
+1. **The invariant, as four named tests.** RestoredState(P) = ColdPrefillState(P) for every prompt P, whatever the
+   slot held before; the restore point is a function of P's tokens alone, found by exact token-id comparison (round 2
+   item 8), never by length. P3 names one test per case: the prefix grows (restore, run the suffix); it shrinks
+   (restore an earlier snapshot); it changes (restore at the longest common prefix); it falls below the first
+   snapshot (a cold prefill from row 0).
+2. **Interrupted switching** joins gate e of round 3: A cancelled mid-prefill, B served, A again, each equal to a cold
+   session. The cache key stays the exact prefix tokens, the model content digest and the numerics configuration
+   (round 2 item 7). Session identity is NOT part of it: the exact comparison already makes a wrong restore
+   impossible, and the search loop's candidates are separate sessions sharing one prompt's snapshots by design.
+3. **Snapshot economics are measured, and the interval is a choice.** P3's queue records snapshot creation and
+   restore latency, peak RSS, evictions, replay rows per turn and cold against warm TTFT. The snapshot interval
+   becomes k x R pieces, with k chosen by the stage 5 cost model at the config-derived lengths and confirmed by that
+   queue, not fixed at every piece.
+
+The deliverables stay separate: P1 is save and restore only, P3 is reuse. P1's tests passing is not evidence that
+multi-turn reuse is correct; only P3's gates are.
+
