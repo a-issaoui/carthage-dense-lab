@@ -7,7 +7,9 @@ BATCH_MIN rows the batched pass, each expert once over its rows through the GPU 
 slot repacked to their format). Between MOE_ROWS and BATCH_MIN rows the block runs in the engine's sub-chunks of
 MOE_ROWS rows: a row's routed experts are summed in ascending order either way, but the shared expert's linears take
 the row-wise kernels on a sub-chunk and the GEMM on a longer call, and those differ in the last bit on the real file
-(3 values of layer 0's 20 rows [measured, research/n5/results/n35/p11/q35_real.json])."""
+(3 values of layer 0's 20 rows [measured, research/n5/results/n35/p11/q35_real.json]). The batched pass's
+weighted combine is the engine's one FMA per routed expert (fma_f32), where runtime/moe.py's index_add_ rounds the
+product and the sum apart: the bytes the quality gates measured (N5 G544)."""
 import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -52,12 +54,30 @@ def gpu_parts(parts: List[torch.Tensor]) -> List[List[torch.Tensor]]:
     return out
 
 
+def fma_f32(a: torch.Tensor, b: torch.Tensor, c: torch.Tensor) -> torch.Tensor:
+    """a * b + c on fp32 tensors with one rounding, exactly as CUDA's __fmaf_rn (finite values). a * b of two fp32 is
+    exact in fp64 (48 significant bits <= 53); the sum is rounded to odd in fp64 (TwoSum's exact error decides the
+    last bit), and a value rounded to odd with at least 2 more bits than the target rounds to fp32 as the exact sum
+    would (Boldo and Melquiond, IEEE Trans. Computers 57(4), 2008): no double rounding."""
+    p, c64 = a.double() * b.double(), c.double()
+    s = p + c64
+    bb = s - p
+    err = (p - (s - bb)) + (c64 - bb)  # TwoSum: s + err == p + c64 exactly
+    even = (s.view(torch.int64) & 1) == 0
+    inf = torch.full_like(s, float("inf"))
+    s = torch.where((err != 0) & even, torch.nextafter(s, torch.where(err > 0, inf, -inf)), s)
+    return s.float()
+
+
 class MoeRef:
     """The block of every layer of one file; the experts and the shared expert's matrices are read once (a mapped
     file's experts every time they are routed: 1.6 MB a slot on the real model, 10,240 slots)."""
 
-    def __init__(self, c: Cbin):
+    def __init__(self, c: Cbin, split_combine: bool = False):
+        """split_combine: a mutant for the tests, the batched pass's weighted add with the product and the sum rounded
+        apart (runtime/moe.py's index_add_) instead of the engine's one FMA."""
         assert torch.cuda.is_available(), "needs the GPU (ROADMAP rule 8: fail, never skip)"
+        self.split_combine = split_combine
         self.c, self.hidden, self.k = c, int(c.config["hidden"]), int(c.config["experts_per_tok"])
         self.parts: Dict[Tuple[int, int], List[torch.Tensor]] = {}
         self.shared: Dict[int, Dict[str, list]] = {}
@@ -92,7 +112,12 @@ class MoeRef:
             g, u, d = gpu_parts(ex)
             m = F.silu(carthage_qlinear.qlinear_q(*qa, *g, None, 4, group)) * \
                 carthage_qlinear.qlinear_q(*qa, *u, None, 4, group)
-            acc.index_add_(0, ri, carthage_qlinear.qlinear(m, *d, None, 4, group, False).float() * wts.cuda()[:, None])
+            part = carthage_qlinear.qlinear(m, *d, None, 4, group, False).float()
+            if self.split_combine:
+                acc.index_add_(0, ri, part * wts.cuda()[:, None])
+                continue
+            # native/ops.cu scatter_add_weighted_kernel: acc = fmaf(w, y, acc), one rounding (rows are unique per expert)
+            acc.index_copy_(0, ri, fma_f32(wts.cuda()[:, None].expand_as(part), part, acc.index_select(0, ri)))
         y = acc.cuda().half()
         a = carthage_qlinear.quantize_per_token(h, False)
         if li not in self.shared:

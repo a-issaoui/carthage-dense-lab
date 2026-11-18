@@ -25,8 +25,9 @@ launches in it [nsys]. Faults (round 2 item 3): CARTHAGE_TEST_FAULT's sites in t
 and a cancel between groups, each followed by a clean request equal to a cold engine; the batched path itself has no
 fault site (strict xfail, a register candidate). T5: the launches and syncs of 2- to 512-row passes on the tiny
 model [nsys] against tools/carthage_cost/moe.py prefill_pass [calc], exact from 20 rows with a batched pass's routes;
-the 2..16-row branch misses moe.rows_hg1 (strict xfail, a register candidate). The kernel reference parts from the
-engine in the state on some batched passes (strict xfail, a register candidate).
+the 2..16-row branch misses moe.rows_hg1 (strict xfail, a register candidate). Wide batched passes equal the kernel
+reference in tokens, logits and the state; the split_combine reference (the batched combine rounded apart, not one
+FMA) does not in the state.
 
 Fails, not skips, without the native build, the extensions or nsys. GPU: run under tools/measuring_lock.py run --."""
 import dataclasses
@@ -291,22 +292,43 @@ def test_t2_a_group_that_does_not_switch_pieces_is_seen(tiny):
     assert stale["state"] != got["state"] and stale["tok"] != got["tok"]
 
 
-@pytest.mark.xfail(strict=True, reason="register candidate: on the tiny fixture the engine and the kernel reference part "
-                                       "in the state digest on some batched passes, by content (a 256-row pass of these "
-                                       "ids, two grouped 512-row pieces; 224 to 320 rows half of the sampled prompts; "
-                                       "tokens and logits equal; the DeltaNet mixer alone equal at 64 to 512 rows "
-                                       "through dnmix); the side is not localised")
-@pytest.mark.parametrize("pieces_of", [(256, 1), (R, 2)], ids=["one_256", "group_2x512"])
-def test_wide_batched_passes_equal_the_reference_in_the_state(tiny, pieces_of):
-    rows, n = pieces_of
+BATCHED = {"one_256": (256, 1), "group_2x512": (R, 2)}
+
+
+def batched_against_reference(tiny: Path, rows: int, n: int, mutant: str = "") -> Tuple[Run, Run]:
+    """One batched pass of `rows` rows (n = 1) or a group of two such pieces (n = 2), and the reference fed the same
+    passes."""
     if n == 2:
-        got, want = grouped_against_reference(tiny, rows)
-    else:
-        ids = ids_of(tiny, rows)
-        got = as_reference(session(tiny, [line(ids, TOKENS)], chunk=rows)[0])
-        want = reference(ModelRef(tiny, LONG), [ids], tokens=TOKENS)[0]
+        return grouped_against_reference(tiny, rows, mutant)
+    ids = ids_of(tiny, rows)
+    got = as_reference(session(tiny, [line(ids, TOKENS)], chunk=rows)[0])
+    return got, reference(ModelRef(tiny, LONG, mutant), [ids], tokens=TOKENS)[0]
+
+
+@pytest.fixture(scope="module", params=list(BATCHED.values()), ids=list(BATCHED))
+def batched(tiny, request) -> Tuple[Run, Run]:
+    return batched_against_reference(tiny, *request.param)
+
+
+def test_wide_batched_passes_equal_the_reference_in_tokens_and_logits(batched):
+    got, want = batched
     assert got["tok"] == want["tok"] and got["logits"] == want["logits"]
+
+
+def test_wide_batched_passes_equal_the_reference_in_the_state(batched):
+    """The state digest too: a 256-row pass and a group of two 512-row pieces route ~125 rows to each expert, and the
+    batched combine (native/ops.cu scatter_add_weighted_kernel, one explicit FMA) moves the last bit of some sums
+    against a combine rounded apart: one fp16 value in ~250 rows by an ulp, tokens and logits equal, the next DeltaNet
+    layer's S not (its gates read the fp16 rows)."""
+    got, want = batched
     assert got["state"] == want["state"]
+
+
+def test_a_split_combine_is_seen_in_the_state(tiny):
+    """The split_combine reference (the product and the sum rounded apart, runtime/moe.py's index_add_) parts from
+    the engine in the state of the 256-row pass, not in its tokens."""
+    got, split = batched_against_reference(tiny, *BATCHED["one_256"], "split_combine")
+    assert split["state"] != got["state"] and split["tok"] == got["tok"]
 
 
 # ------------------------------------- T3 / T4 and round 2 item 5: the split matrix against the one-shot prefill

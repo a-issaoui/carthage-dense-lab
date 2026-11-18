@@ -492,7 +492,10 @@ __global__ void scatter_add_weighted_kernel(float* __restrict__ out, const __hal
     const int i = blockIdx.x;
     float* dst = out + (size_t)rows[i] * H;
     const float wi = w[i];
-    for (int c = threadIdx.x; c < H; c += blockDim.x) dst[c] += wi * __half2float(y[(size_t)i * H + c]);
+    // one FMA, written out: the bytes must not depend on the compiler's contraction choice (`dst += wi * y` was
+    // contracted only because nvcc chose to); tests/q35_moe_ref.py models this single rounding
+    for (int c = threadIdx.x; c < H; c += blockDim.x)
+        dst[c] = __fmaf_rn(wi, __half2float(y[(size_t)i * H + c]), dst[c]);
 }
 void launch_scatter_add_weighted(float* out, const __half* y, const int* rows, const float* w, int n, int H,
                                  cudaStream_t st) {

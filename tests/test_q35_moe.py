@@ -24,6 +24,7 @@ import os
 import struct
 import subprocess
 import sys
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
@@ -31,7 +32,7 @@ import numpy as np
 import pytest
 import torch
 
-from q35_moe_ref import MoeRef
+from q35_moe_ref import MoeRef, fma_f32
 from q35_tiny import Cbin, Tiny
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -271,3 +272,33 @@ def test_cost_model_allocations_agree_byte_for_byte(q35, tmp_path, blocks):
     assert got["expert_alloc"] == moe.allocations(c.header, MAX_LEN, ne1_blocks=blocks, rows=MAX_ROWS)["experts"]
     assert got["host_expert_bytes"] == moe.host_expert_bytes(moe.shape(c.header))
     assert got["host_expert_bytes"] >= LAYERS * E * c.config["moe"]["slot_bytes"]
+
+
+def nearest_f32(r: Fraction) -> np.float32:
+    """The fp32 nearest the exact value r, ties to the even significand (IEEE round to nearest), by exact compare."""
+    f0 = np.float32(float(r))
+    cands = [np.nextafter(f0, np.float32(-np.inf)), f0, np.nextafter(f0, np.float32(np.inf))]
+    return min(cands, key=lambda f: (abs(Fraction(float(f)) - r), int(np.array(f).view(np.int32)) & 1))
+
+
+def test_the_reference_fma_rounds_once():
+    """fma_f32 (the batched combine's model) against the exact a * b + c rounded once to fp32 (Fraction arithmetic:
+    what __fmaf_rn returns; the extensions expose no __fmaf_rn kernel), on 4,000 triples of the combine's kind
+    (w fp32, y fp16-valued, acc fp32), random fp32 triples and a case the plain fp64 sum rounds twice; on the CPU and
+    the GPU."""
+    g = torch.Generator().manual_seed(5)
+    n = 2000
+    a = torch.cat([torch.rand(n, generator=g), torch.randn(n, generator=g) * 4])
+    b = torch.cat([(torch.randn(n, generator=g) * 3).half().float(), torch.randn(n, generator=g)])
+    c = torch.cat([torch.randn(n, generator=g) * 2, torch.randn(n, generator=g) * 2 ** 10])
+    hard = torch.tensor([2.0 ** -24 * (1 + 2.0 ** -23), -(1 - 2.0 ** -23), 1 + 2.0 ** -23])  # exact: 1 + 2^-24 + 2^-70
+    a, b, c = torch.cat([a, hard[:1]]), torch.cat([b, hard[1:2]]), torch.cat([c, hard[2:]])
+    want = np.array([nearest_f32(Fraction(float(x)) * Fraction(float(y)) + Fraction(float(z)))
+                     for x, y, z in zip(a.tolist(), b.tolist(), c.tolist(), strict=True)], np.float32)
+    for dev in ("cpu", "cuda"):
+        got = fma_f32(a.to(dev), b.to(dev), c.to(dev)).cpu().numpy()
+        assert got.tobytes() == want.tobytes(), dev
+    twice = (a.double() * b.double() + c.double()).float().numpy()
+    assert twice[-1] != want[-1] and want[-1] == np.float32(1 + 2.0 ** -23)  # the case has teeth
+    split = (a * b + c).numpy()
+    assert (split != want).any()  # the product and the sum rounded apart part from it

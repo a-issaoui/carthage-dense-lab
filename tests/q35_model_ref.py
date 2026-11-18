@@ -21,7 +21,9 @@ fp32 add rounded to fp16. `mutant` breaks the composition on purpose (the tests 
     stale_group          the expert block of a pass of several rows reads the post-norm rows of the pass before it when
                          that pass had as many (a group of batched pieces whose block does not switch pieces)
     drop_window          every pass after the slot's first starts its DeltaNet layers on a zeroed conv window (the
-                         window not carried across a cut; the state S is)"""
+                         window not carried across a cut; the state S is)
+    split_combine        the batched expert path adds each routed expert's weighted output to the fp32 accumulator
+                         with the product and the sum rounded apart, instead of the engine's one FMA"""
 import importlib
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -55,7 +57,7 @@ class ModelRef:
         self.attn: Any = importlib.import_module("runtime.q35_attn_ref")
         self.dn = q35_dn.KernelRef(model, slots=1, cbin=c,
                                    layers=[i for i, t in enumerate(self.types) if t == "deltanet"])
-        self.moe = MoeRef(c)
+        self.moe = MoeRef(c, split_combine=mutant == "split_combine")
 
         def lin(name: str) -> tuple:
             qw, sc, off, bits, group = c.linear(name)
