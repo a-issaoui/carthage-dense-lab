@@ -267,3 +267,80 @@ with its own prediction and gates, numerics tier "precision" (the tokens change)
   counts; a win is VRAM for more resident blocks, hence tok/s. Gates: perplexity and the five-task row, then E2E-2.
 Either edit writes a new model file beside the original (never in place), is judged by E2E-2 under the controls of
 3.3, and is dropped if the gain is inside the noise.
+
+## 10. Amendments after the plan review (Codex round 1, 2026-11-18 10:20; 15 findings, all accepted, three with a stated limit)
+The review saw this text only, not the code. Where an amendment contradicts sections 3 or 8, this section holds.
+
+**Order (findings 1, 8).** T1.3, the freeze, moves before any run on the 32 tasks. Frozen and committed first: the task
+set, the two arms' policies, the budget contract, the prompts, the task classes, the failure rules, the analysis and
+the decision rule below. T1.2's rows are then the baseline arm's primary rows, not a calibration: 2 baseline rows and
+2 search rows, matched as pair 1 and pair 2. Dry runs and config figures (G565) use tasks outside the 32: the E2E-1
+tasks and synthetic fixtures. The figures needed to derive counts (seconds per session, tokens per plan) come from
+the committed G532 record, which predates this plan.
+
+**Decision rule, fixed here (findings 4, 5, 6).** The estimand is the paired difference in tasks solved, search minus
+baseline, on the same 32 tasks. Per pair: b = tasks only search solves, c = tasks only the baseline solves.
+- Accept a gain only if, in both pairs, b - c >= 3 and c <= 1, and the exact two-sided sign test on the pooled
+  discordant tasks (a task counted once, by majority over the two pairs, ties dropped) gives p <= 0.10.
+- 3 is above the largest spread seen between exact repeats of one configuration on this task set, 1 task [measured,
+  the 20-21 control of G532]; it is set from that historical record, not from these runs.
+- Anything else is reported as "no gain shown". With 32 tasks the test has low power: a true gain of 2 tasks will not
+  pass, and the report says so.
+- The two strata (13 tasks with a shipped test, 19 without) are reported as counts only, with no claim.
+- Exact repeats and prompt variants are different things. The primary pairs use one frozen wording. Prompt
+  sensitivity, if measured, is a separate row set run on both arms and never mixed into the rule.
+- No binomial interval on a single arm is used for the verdict.
+
+**Budget contract (finding 3).** One GPU, one session at a time, both arms. The budget is wall clock per task from the
+first request to the last evaluation, the same number for both arms, with the server warm and the prompt prefix state
+reset before each task in both arms. Recorded per task: wall seconds, GPU-busy seconds from the server's own timing,
+prompt and output tokens, evaluation CPU seconds. The baseline policy is the one in evolve.py (plain prompt, then
+retries fed the tool output until the budget ends or a state repeats); it is frozen with the rest. A pair is invalid
+if, on any task, the search arm used more wall time than the budget + 2% (G566's hard cap enforces it) or the two
+arms' budgets differ. An arm that stops early keeps its unspent time; this is reported, not equalised.
+
+**Isolation (findings 2, 12).** Threat model: the agent box and the orchestrator process. Allowed inside the box: the
+task repository without .git history of the task set, the tools, loopback to the server. Not allowed: the task-set
+file, the work root, earlier result records, the scorer. Proofs, each a test or a recorded check: (a) the box's mount
+list is compared with an allow-list (G563); (b) a canary string is placed in every hidden test file, and after each
+row every byte the loop saw or wrote (prompts, transcripts, candidate trees, logs) is searched for it: one hit
+invalidates the row; (c) the scorer runs once per row on sealed outputs, after the loops, and returns nothing to the
+loop (already so in evolve.py). Limit, stated: the designer has read the hidden tests and the earlier failures, so
+semantic leakage through prompt wording cannot be excluded by a different principal here. Mitigation: prompts and
+approach lists contain no task-specific text, a test asserts that no task name, function name or file name of the 32
+tasks appears in them, and they are frozen before the first run.
+
+**Embargo (finding 7).** All four primary rows run in one queue. Outputs are sealed (tree hashes written) per row, and
+hidden scoring of all four happens only after the last row ends. Scorer invocations per row are counted in the record
+and must equal 1.
+
+**Frozen configuration (finding 10).** One matched experiment = one backend binary, model file, source tree, config,
+prompt set and host, each recorded by hash in the run manifest. The llama.cpp fallback and any ablated model file are
+separate experiments: rows are never mixed across them. If the native server is not ready by the end of 11-20, the
+whole experiment (all four rows) runs on llama.cpp.
+
+**Failures (finding 11).** A task's outcome is one of: pass, fail (hidden tests), timeout, agent error. All count as
+not solved. Infrastructure failure = the server process died or the host lost the GPU, proven by the server log: the
+whole row is rerun once, from its first task, and both attempts are kept and reported. No single-task rerun exists.
+A missing outcome counts as not solved.
+
+**Evaluator strength (finding 13).** The task class is fixed by the frozen list (13 / 19). In addition every candidate
+records which evidence selected it (shipped tests, model-written tests, compile and lint only), so a row can show how
+often selection in a shipped-test task actually used the shipped tests.
+
+**Record (finding 14).** A versioned run manifest per row: hashes of the binary, model, tree, config and prompts; tool
+versions; the box's mount list; scorer invocation count; every session's raw request and response log with a
+checksum; crashes. A completeness check refuses a row whose manifest lacks a field. Greedy decoding has no seed.
+
+**Track 2 (findings 9, 15).** T2.3 does not reuse section 3.3 unchanged. For each domain it states its own
+counterparts: held-out instances the search never scores against (bin packing: a held-out instance set; engine
+policies: held-out traces), the evaluator's validity check (the simulator reproduces a known baseline's published or
+measured figure before any search), equal budget, and the same freeze and paired rule. The T2.4 evaluator and harness
+are built on 11-21 and 11-22 without waiting for T1.7; only the T2.4 search run waits for it, in a window on 11-23.
+The cut order of section 8 is unchanged, and a cut T2.4 is reported to the user as not done, not as finished.
+
+**Slots (stage 6 design, 2026-11-18).** Section 3.1's "several slots generate in parallel" is withdrawn: the server
+has one slot. Candidates run back to back and share the prompt's prefix snapshots, at no extra VRAM; a second slot
+would cost 140 to 341 cache blocks for at most 1.14x on the expert term [calc from measured]
+(research/n5/plans/2026-11-18_kat_stage6_snapshots_reuse_cancel.md). The budget contract above already assumes one
+session at a time.
