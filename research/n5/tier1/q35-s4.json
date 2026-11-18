@@ -1,0 +1,26 @@
+{
+ "name": "q35-s4",
+ "build": ["all", "build/cbin_header", "build/test_cbin_header", "build/test_q35_f32"],
+ "lint": true,
+ "tests": [
+  "tests/test_blocking_copies.py",
+  "tests/test_family_lint.py",
+  "tests/test_q35_serving_state.py",
+  "tests/test_native_q35_tiny.py",
+  "tests/test_native_driver_p12.py",
+  "tests/test_q35_p12_queue.py",
+  "tests/test_q35_layout.py",
+  "tests/test_q35_attention.py",
+  "tests/test_q35_deltanet.py",
+  "tests/test_q35_moe.py",
+  "tests/test_native_validation.py",
+  "tests/test_knobs.py",
+  "tests/test_tier1.py"
+ ],
+ "sanitize": {
+  "model": "qwen2.5-1.5b-m0",
+  "context": 128,
+  "tokens": 2,
+  "tools": ["memcheck"]
+ }
+}

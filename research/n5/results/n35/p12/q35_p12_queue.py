@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """N35 KAT stage 4, package P12: the timed trace of the real KAT file in the native engine (2026-11-18).
 
-Budget about 46 minutes [estimate, BUDGET_MIN below; a step is killed at three times its budget, a stated bound].
+Budget about 47 minutes [estimate, BUDGET_MIN below; a step is killed at three times its budget, a stated bound].
 One queue, cheap fail-fast steps first, everything on kat-dev.cbin behind CARTHAGE_Q35_LAYOUT=1 at max_len 24,576:
 
   preflight     the lock, the binary's source stamp, nsys, the file, RAM >= 19 GiB, scratch disk >= 20 GB, GPU idle
-  nsys          launches and waits by difference of runs (P11's method, `nsys profile --trace=cuda` of `session`):
-                a decoded token = (G 33 - G 9) / 24 on a one-row prompt, without the cache and with the fitted
-                cache; a 20-row prefill pass = (G 1 of 20 rows) - (load only)
+  nsys          launches and waits by difference of runs (P11's method, `nsys profile --trace=cuda` of `session`,
+                counted by nsys_counts.py beside this file): a decoded token = (G 33 - G 9) / 24 on a one-row prompt,
+                without the cache and with the fitted cache; a 20-row prefill pass = (G 1 of 20 rows) - (load only).
+                One untraced load first writes the GEMV choice cache (G191 2b), so no traced load tunes; a traced
+                load that still tunes is refused by name (G589: the tuning's launches do not cancel between runs)
   split_cache0  `bench` under CARTHAGE_MOE_PROF: the per-token split the driver prints (context 1, no cache)
   timed         one session with the fitted cache: repeat rows (the noise floor), then tok/s, TTFT, the per-token
-                times and device memory at contexts 4,096 (three rows) and 24,576 (one row)
+                times, the per-token split `session` prints per row (G572) and device memory at contexts 4,096
+                (three rows) and 24,576 (one row)
   route         one row at 4,096 with CARTHAGE_ROUTE_DUMP; the engine's cache counters against the replay
   g539          no GPU work: which of G539's open items fit this model load (none; stated in the record)
   verdict       q35_p12.json: predicted vs measured, labelled, the 15% miss rule, scrubbed
@@ -27,9 +30,9 @@ to --scratch (never the repository). The dry run writes to <scratch>/dry_results
 every command is built and every parser is fed an output of the recorded shape.
 """
 import argparse
-import csv
 import hashlib
 import importlib
+import importlib.util
 import json
 import os
 import re
@@ -62,7 +65,7 @@ STEPS = [("preflight", "refusals by name, nothing started"), ("nsys", "launch an
          ("split_cache0", "the bench's per-token split, one load"), ("timed", "noise floor, 4,096 and 24,576, one load"),
          ("route", "the route dump and its replay, one load"), ("g539", "open items against this load, no GPU"),
          ("verdict", "the record")]
-BUDGET_MIN = {"preflight": 1, "nsys": 14, "split_cache0": 3, "timed": 22, "route": 5, "g539": 0, "verdict": 1}  # [estimate]
+BUDGET_MIN = {"preflight": 1, "nsys": 15, "split_cache0": 3, "timed": 22, "route": 5, "g539": 0, "verdict": 1}  # [estimate]
 G539 = {
     "1": "an explicit CUDA_MODULE_LOADING=LAZY still hangs this family: a load-time refusal, engine code, not a timed row",
     "2": "a CUDA context created before the library loads: a detection in the engine, not a timed row",
@@ -99,44 +102,19 @@ def predictions() -> Dict[str, Any]:
 
 
 # ---- parsers (pure) ------------------------------------------------------------------------------------------------
-def _csv_rows(text: str) -> List[Dict[str, str]]:
-    lines = text.splitlines()
-    i = next((j for j, ln in enumerate(lines) if ln.startswith("Time (%)")), None)  # nsys prints progress lines first
-    if i is None:
-        raise ValueError("no CSV header ('Time (%)...') in the nsys stats output")
-    return list(csv.DictReader(lines[i:]))
+def _load_counts() -> Any:
+    """nsys_counts.py beside this file (this file runs with -P, so not by import): one counting for the queue and a
+    hand run (G589)."""
+    spec = importlib.util.spec_from_file_location("p12_nsys_counts", HERE / "nsys_counts.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
-def api_counts(text: str) -> Dict[str, int]:
-    """{runtime API name without its _vNNNN suffix: calls} of `nsys stats --report cuda_api_sum --format csv`."""
-    return {re.sub(r"_v\d+$", "", r["Name"]): int(r.get("Num Calls") or r["Instances"]) for r in _csv_rows(text)}
-
-
-def kernel_instances(text: str) -> Dict[str, int]:
-    """{kernel base name: launches} of `nsys stats --report cuda_gpu_kern_sum --format csv` (tools/token_split.py base)."""
-    out: Dict[str, int] = {}
-    for r in _csv_rows(text):
-        n = r["Name"].replace("(anonymous namespace)::", "").replace("<unnamed>::", "").strip()
-        n = (n[5:] if n.startswith("void ") else n)
-        n = re.split(r"[<(]", n, maxsplit=1)[0].strip().split("::")[-1]
-        out[n] = out.get(n, 0) + int(r["Instances"])
-    return out
-
-
-def counts(api_csv: str, kern_csv: str) -> Dict[str, int]:
-    api = api_counts(api_csv)
-    if "cudaLaunchKernel" not in api:
-        raise ValueError("no cudaLaunchKernel row in cuda_api_sum: the trace holds no launch")
-    return {"launches": api["cudaLaunchKernel"], "kernel_instances": sum(kernel_instances(kern_csv).values()),
-            "event_syncs": api.get("cudaEventSynchronize", 0), "stream_syncs": api.get("cudaStreamSynchronize", 0),
-            "memcpy_async": api.get("cudaMemcpyAsync", 0)}
-
-
-def per_token(short: Dict[str, int], long: Dict[str, int], tokens: int) -> Dict[str, float]:
-    """(the longer run - the shorter) / the tokens between them: the load and the prompt pass cancel."""
-    if tokens < 1 or long["launches"] <= short["launches"]:
-        raise ValueError("per_token: the second run must hold more tokens than the first")
-    return {k: (long[k] - short[k]) / tokens for k in short}
+nsys_counts = _load_counts()
+api_counts, kernel_instances, counts = nsys_counts.api_counts, nsys_counts.kernel_instances, nsys_counts.counts
+per_token, gemv_tune_calc = nsys_counts.per_token, nsys_counts.gemv_tune_calc
 
 
 def resident_rule(token: Dict[str, float], p: Dict[str, Any]) -> Dict[str, Any]:
@@ -194,13 +172,20 @@ def ne1_counters(err: str) -> Optional[Dict[str, Any]]:
     return {"hits": h, "picks": p, "uploads": u, "hit_share": h / p if p else 0.0}
 
 
+_SPLIT = re.compile(r"MoE decode: ([\d.]+) ms/token = GPU work before each MoE layer's sync ([\d.]+) \+ CPU experts "
+                    r"([\d.]+) \+ the rest (-?[\d.]+) \(([\d.]+) MoE sub-blocks/token\)")
+SPLIT_KEYS = ("token_ms", "gpu_before_sync_ms", "cpu_experts_ms", "rest_ms", "sub_blocks")
+
+
+def moe_profs(err: str) -> List[Dict[str, float]]:
+    """Every per-token split line, in order: `bench` prints one, `session` one per G / C command that decodes past
+    its prompt pass (G572). The rest is the token time less the two measured parts (it can round below 0)."""
+    return [dict(zip(SPLIT_KEYS, (float(x) for x in m.groups()), strict=True)) for m in _SPLIT.finditer(" ".join(err.split()))]
+
+
 def moe_prof(err: str) -> Optional[Dict[str, float]]:
-    m = re.search(r"MoE decode: ([\d.]+) ms/token = GPU work before each MoE layer's sync ([\d.]+) \+ CPU experts "
-                  r"([\d.]+) \+ the rest ([\d.]+) \(([\d.]+) MoE sub-blocks/token\)", " ".join(err.split()))
-    if not m:
-        return None
-    v = [float(x) for x in m.groups()]
-    return {"token_ms": v[0], "gpu_before_sync_ms": v[1], "cpu_experts_ms": v[2], "rest_ms": v[3], "sub_blocks": v[4]}
+    got = moe_profs(err)
+    return got[0] if got else None
 
 
 def _tool(name: str) -> Any:
@@ -391,7 +376,7 @@ class FakeRunner(Runner):
 
     def _trace(self, extra: Dict[str, str], stdin: str) -> Dict[str, int]:
         p, n1 = self.p, self.n1 if extra.get("CARTHAGE_EXPERT_GPU_MB") else 0
-        c = {"launches": 300, "event_syncs": 5, "stream_syncs": 12, "memcpy_async": 2000}  # the load's own calls
+        c = {"launches": 0, "event_syncs": 0, "stream_syncs": 2, "memcpy_async": 2000}  # a cached load: no launch (P11)
         for line in stdin.splitlines():
             f = line.split()
             n, rows = int(f[1]), len(f) - 2
@@ -441,8 +426,13 @@ class FakeRunner(Runner):
                 t.append(t[-1] + (1.0 + 0.01 * (i % 2 * 2 - 1)) / tok_s)
             out.append({"rep": -1, "prompt": -1, "t": [round(x, 6) for x in t], "tok": [7] * n})
         out.append({"kv_state": [1, 1024, self.p["blocks_elastic"], 0, 0, 0]})
-        err = (f"NE1: {self.p['blocks_elastic']} expert blocks (2146.8 MiB) resident over {self.n1} layers\n"
-               "NE1: 17040 routed experts served from the cache, 40960 picks, 420 uploads\n")
+        err = f"NE1: {self.p['blocks_elastic']} expert blocks (2146.8 MiB) resident over {self.n1} layers\n"
+        for o in out[:-1]:  # the driver's per-command split (G572), from the row's own times
+            ms = (o["t"][-1] - o["t"][0]) * 1e3 / (len(o["t"]) - 1)
+            cpu = self.p["cpu_experts_cache0_ms"] * 0.6
+            err += (f"MoE decode: {ms:.3f} ms/token = GPU work before each MoE layer's sync 9.000 + CPU experts "
+                    f"{cpu:.3f} + the rest {ms - 9.0 - cpu:.3f} (40 MoE sub-blocks/token)\n")
+        err += "NE1: 17040 routed experts served from the cache, 40960 picks, 420 uploads\n"
         fit = int(self.p["vram_fit_mib"]) + 4
         return {"rc": 0, "ready_s": 54.0, "out": out, "mem_mib": [fit] * (len(lines) + 1),
                 "rows": [{"loadavg": [0.3, 0.3]} for _ in lines], "stderr": err, "seconds": 0.0}
@@ -456,18 +446,27 @@ def session_cmd() -> List[str]:
 def step_nsys(r: Runner, p: Dict[str, Any], ids: Sequence[int]) -> Dict[str, Any]:
     got: Dict[str, Dict[str, int]] = {}
     loads: Dict[str, Any] = {}
+    tune: Dict[str, Any] = {}
+    # G589: a load whose GEMV choice cache misses tunes (on the tiny model 730 launches and 532 event waits [measured]
+    # = gemv_tune_calc [calc]); the first load after a build writes the cache, so it runs untraced here
+    warm = r.run("gemv_cache", ["nice", "-n", "19", *session_cmd()], {}, stdin="", timeout=BUDGET_MIN["nsys"] * 60)
+    if warm["rc"] != 0:
+        raise RuntimeError(f"the cache-writing load: exit {warm['rc']}")
+    tune["untraced_load"] = gemv_tune_calc(warm["stderr"])
     for tag, extra, lines in nsys_runs(ids):
         rep = str(r.scratch / f"nsys_{tag}")
-        res = r.run(f"nsys_{tag}", ["nice", "-n", "19", "nsys", "profile", "--trace=cuda", "--sample=none", "--cpuctxsw=none",
-                                    "--force-overwrite=true", "--output", rep, *session_cmd()],
+        res = r.run(f"nsys_{tag}", nsys_counts.profile_argv(rep, session_cmd()),
                     extra, stdin="".join(ln + "\n" for ln in lines), timeout=BUDGET_MIN["nsys"] * 60)
         if res["rc"] != 0:
             raise RuntimeError(f"nsys profile {tag}: exit {res['rc']}")
         loads[tag] = ne1_load(res["stderr"])
-        csvs = [r.run(f"stats_{tag}_{name}", ["nsys", "stats", "--force-export=true", "--report", name, "--format", "csv",
-                                              rep + ".nsys-rep"], {}, timeout=600)["stdout"]
-                for name in ("cuda_api_sum", "cuda_gpu_kern_sum")]
-        got[tag] = counts(csvs[0], csvs[1])
+        tune[tag] = gemv_tune_calc(res["stderr"])
+        if tune[tag]["timed_shapes"] or tune[tag]["timed_band8_shapes"]:  # a failed timing launched too
+            raise RuntimeError(f"nsys profile {tag}: the load tuned {tune[tag]['timed_shapes']} GEMV shapes after the "
+                               "cache-writing load (the cache did not hold): its launches would not cancel")
+        csvs = [r.run(f"stats_{tag}_{name}", nsys_counts.stats_argv(rep + ".nsys-rep", name), {}, timeout=600)["stdout"]
+                for name in nsys_counts.REPORTS]
+        got[tag] = counts(csvs[0], csvs[1], allow_none=tag == "load_only")  # a cached load may launch nothing
     tok0 = per_token(got["one_row_9"], got["one_row_33"], 24)
     tokf = per_token(got["fit_one_row_9"], got["fit_one_row_33"], 24)
     pre = {k: got["prefill_20"][k] - got["load_only"][k] for k in got["load_only"]}
@@ -488,6 +487,9 @@ def step_nsys(r: Runner, p: Dict[str, Any], ids: Sequence[int]) -> Dict[str, Any
             "token_fitted": {**held(fit_pred, tokf), "rule": rule, "at_load": loads["fit_one_row_33"],
                              "every_layer_bound": p["token_every_layer"]},
             "kernel_instances_equal_launch_calls": all(c["launches"] == c["kernel_instances"] for c in got.values()),
+            "load_only": {"launches": {"predicted": 0, "measured": got["load_only"]["launches"],
+                                       "label": "calc (no launch outside the GEMV tuning, cached) vs measured"},
+                          "gemv_tune": tune},
             "runs": got}
 
 
@@ -510,7 +512,11 @@ def step_timed(r: Runner, p: Dict[str, Any], ids: Sequence[int], idle_mib: int) 
     lines = [o for o in res["out"] if "t" in o]
     if res["rc"] != 0 or len(lines) != len(rows):
         raise RuntimeError(f"timed session: exit {res['rc']}, {len(lines)} of {len(rows)} rows")
-    stats = [{**row_stats(o, x["prompt_rows"]), **s} for o, x, s in zip(lines, rows, res["rows"], strict=True)]
+    split = moe_profs(res["stderr"])  # one per row (G572)
+    if len(split) != len(rows):
+        raise RuntimeError(f"timed session: {len(split)} split lines for {len(rows)} rows")
+    stats = [{**row_stats(o, x["prompt_rows"]), **s, "split": sp}
+             for o, x, s, sp in zip(lines, rows, res["rows"], split, strict=True)]
     by = {c: [s for s, x in zip(stats, rows, strict=True) if x["context"] == c] for c in ("noise", "4096", "24576")}
     out: Dict[str, Any] = {"settled_before": settled, "ready_s": res["ready_s"], "at_load": ne1_load(res["stderr"]),
                            "cache_counters": ne1_counters(res["stderr"]),
@@ -531,8 +537,9 @@ def step_timed(r: Runner, p: Dict[str, Any], ids: Sequence[int], idle_mib: int) 
             "ttft_s": {"measured": statistics.median(s["ttft_s"] for s in by[ctx]), "predicted": None,
                        "label": "measured; the plan states no prefill prediction for this family", "prompt_rows": by[ctx][0]["prompt_rows"]},
             "token_ms": {k: statistics.median(s["token_ms"][k] for s in by[ctx]) for k in ("median", "p10", "p90", "max")},
-            "per_token_split": {"measured": None, "why": "`session` prints no split (CPU experts / GPU before the waits / the "
-                                                         "rest); see split_cache0 for context 1 and the README's driver notes"},
+            "per_token_split": {"measured": {k: statistics.median(s["split"][k] for s in by[ctx]) for k in SPLIT_KEYS},
+                                "label": "measured: the median over the rows of the line `session` prints per row (host "
+                                         "timestamps around the engine's existing waits; no sync added)"},
             "repeat_spread_pct": noise_floor([s["tok_s"] for s in by[ctx]])["spread_pct"] if len(by[ctx]) > 1 else None,
             "rows": by[ctx]}
     out["noise_rows"] = by["noise"]

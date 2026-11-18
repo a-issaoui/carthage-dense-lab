@@ -11,6 +11,7 @@ using carthage::gate_digest_on;
 #include "hwtune.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <climits>
 #include <cmath>
@@ -33,15 +34,78 @@ using carthage::Engine;
 #define CLI_CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) \
     throw std::runtime_error(std::string(#x) + ": " + cudaGetErrorString(e_)); } while (0)
 
+// N5 G593 l: the whole text is a plain decimal number, or the run fails naming `what` (the argument or the variable);
+// atoi and atof took a prefix ("16junk" was 16) and read a word as 0. Plain: an optional '-', then a digit first (no
+// space, '+', nan or inf), and no hex (strtod reads "0x10").
+static bool plain_decimal(const char* s) {
+    const char* d = *s == '-' ? s + 1 : s;
+    return *d >= '0' && *d <= '9' && !strpbrk(s, "xX");
+}
+
+static double parse_num(const char* s, const char* what) {
+    char* end = nullptr;
+    errno = 0;
+    const double v = plain_decimal(s) ? strtod(s, &end) : 0.0;
+    if (!end || end == s || *end || errno == ERANGE || !std::isfinite(v))
+        throw std::runtime_error(std::string(what) + ": not a number: \"" + s + "\"");
+    return v;
+}
+
+static int parse_int(const char* s, const char* what) {
+    char* end = nullptr;
+    errno = 0;
+    const long v = plain_decimal(s) ? strtol(s, &end, 10) : 0;
+    if (!end || end == s || *end || errno == ERANGE || v < INT_MIN || v > INT_MAX)
+        throw std::runtime_error(std::string(what) + ": not an integer: \"" + s + "\"");
+    return (int)v;
+}
+
+// "id,id,...": at least one id, no empty field (strtok collapsed "1,,2" and "1,2," and read "," as no id)
+static std::vector<int32_t> parse_id_list(const char* s, const char* what) {
+    std::vector<int32_t> ids;
+    for (const char* f = s;; ++f) {
+        const char* comma = strchr(f, ',');
+        const std::string field = comma ? std::string(f, comma) : std::string(f);
+        if (field.empty()) throw std::runtime_error(std::string(what) + ": not an id list (an empty id): \"" + s + "\"");
+        ids.push_back(parse_int(field.c_str(), what));
+        if (!comma) return ids;
+        f = comma;
+    }
+}
+
 static double expert_gpu_mb() {  // MoE: VRAM for experts (CARTHAGE_EXPERT_GPU_MB, default 0 = all on the CPU)
     const char* e = getenv("CARTHAGE_EXPERT_GPU_MB");
-    if (e && !strcmp(e, "auto")) return -1.0;  // G360: the cache waits for expert_fit (session's test knob below)
-    return e ? std::max(0.0, atof(e)) : 0.0;  // round-2 C11 (the C API clamps too)
+    if (e && !strcmp(e, "auto")) return -1.0;  // G360: the cache waits for expert_fit (test_expert_fit below)
+    return e ? std::max(0.0, parse_num(e, "CARTHAGE_EXPERT_GPU_MB")) : 0.0;  // round-2 C11 (the C API clamps too)
 }
 
 static int test_max_len() {  // CARTHAGE_MAX_LEN: models converted with a short RoPE table (Phi-3.5: 512)
     const char* e = getenv("CARTHAGE_MAX_LEN");
-    return e ? atoi(e) : 1024;
+    return e ? parse_int(e, "CARTHAGE_MAX_LEN") : 1024;
+}
+
+static const char* test_fit_mib() {  // CARTHAGE_TEST_EXPERT_FIT_MIB, checked before the load (test_expert_fit)
+    const char* fit = getenv("CARTHAGE_TEST_EXPERT_FIT_MIB");
+    if (fit) (void)parse_num(fit, "CARTHAGE_TEST_EXPERT_FIT_MIB");
+    return fit;
+}
+
+// CARTHAGE_TEST_EXPERT_FIT_MIB=x with CARTHAGE_EXPERT_GPU_MB=auto: the served fit (cdense_expert_fit) with x MiB of
+// room above the device memory in use, before the first pass; the engine reports the blocks it placed and the layers
+// holding them on stderr ("NE1: B expert blocks (M MiB) resident over N layers"). True when the variable is set.
+static bool test_expert_fit(Engine& eng) {
+    const char* fit = test_fit_mib();
+    if (fit) eng.expert_fit((double)eng.vram_bytes() / 1048576.0 + parse_num(fit, "CARTHAGE_TEST_EXPERT_FIT_MIB"));
+    return fit != nullptr;
+}
+
+// N5 G572: the time split of `tokens` one-row decode passes that took tot_ms, from the host timestamps the engine
+// already takes around its existing waits (Engine::moe_prof_: [0] the routing waits, [1] the CPU experts, [3] the MoE
+// sub-blocks; kept with or without CARTHAGE_MOE_PROF). Nothing is launched or waited for here.
+static void print_moe_split(double tot_ms, double wait_ms, double cpu_ms, double calls, int tokens, int digits) {
+    fprintf(stderr, "MoE decode: %.*f ms/token = GPU work before each MoE layer's sync %.*f + CPU experts %.*f + "
+            "the rest %.*f (%.0f MoE sub-blocks/token)\n", digits, tot_ms / tokens, digits, wait_ms / tokens, digits,
+            cpu_ms / tokens, digits, (tot_ms - wait_ms - cpu_ms) / tokens, calls / tokens);
 }
 
 static std::string slurp(const std::string& p) {
@@ -303,17 +367,18 @@ static int tfdump(const std::string& model, const std::string& out, int max_len,
 // V n ids: G's n tokens decoded plainly, then again after a reset through verify passes of 2, 3, 8, 16, ... rows
 // drafted with those tokens (N5 G356 c); it prints the second run, which must equal G's line: tokens and digests.
 // R k: roll slot 0 back to its first k rows (the served prefix reuse), no output.
-// CARTHAGE_TEST_EXPERT_FIT_MIB=x with CARTHAGE_EXPERT_GPU_MB=auto: the served fit (cdense_expert_fit) with x MiB of
-// room above the device memory in use; the session then ends with a kv_state line (N5 G380 b).
+// CARTHAGE_TEST_EXPERT_FIT_MIB (test_expert_fit): the session then ends with a kv_state line (N5 G380 b).
+// G and C on a MoE model also print their decoded tokens' time split on stderr, one line per command that decodes a
+// token after the prompt pass (print_moe_split, N5 G572).
 static int session(const std::string& model, int n_slots, int max_len, int chunk) {
     if (chunk < 1) throw std::runtime_error("session: chunk >= 1");
+    test_fit_mib();
     Engine eng(model, n_slots, max_len, 512, 0, expert_gpu_mb());
     auto now = [] { return std::chrono::steady_clock::now(); };
     auto sec = [](auto a, auto b) { return std::chrono::duration<double>(b - a).count(); };
     auto ids_of = [](std::istringstream& a) { return parse_ids(a, "session"); };
     if (const char* rd = getenv("CARTHAGE_ROUTE_DUMP")) eng.route_dump = checked_fopen(rd, "wb");  // G359: the replay's input
-    const char* fit = getenv("CARTHAGE_TEST_EXPERT_FIT_MIB");
-    if (fit) eng.expert_fit((double)eng.vram_bytes() / 1048576.0 + atof(fit));
+    const bool fit = test_expert_fit(eng);
     printf("READY\n");
     fflush(stdout);
     for (std::string line; std::getline(std::cin, line);) {
@@ -338,11 +403,15 @@ static int session(const std::string& model, int n_slots, int max_len, int chunk
                 tok.push_back(argmax_host(lg));
             }
             t.push_back(sec(t0, now()));
+            const double w0 = eng.moe_prof_[0], c0 = eng.moe_prof_[1], n0 = eng.moe_prof_[3];  // after the prompt pass
             for (int i = 1; i < n; ++i) {
                 tok.push_back(eng.decode_greedy(0, tok.back()));
                 if (gate_digest_on()) dig = eng.logits_digest(1, dig);  // G1 / NE1 test: every decoded row's logits
                 t.push_back(sec(t0, now()));
             }
+            if (n > 1 && eng.moe_prof_[3] > n0)  // G572: after the last timed token, from t's own stamps
+                print_moe_split((t.back() - t.front()) * 1e3, eng.moe_prof_[0] - w0, eng.moe_prof_[1] - c0,
+                                eng.moe_prof_[3] - n0, n - 1, 3);
         } else if (cmd == "V") {
             const auto ids = ids_of(a);
             if (ids.empty() || (int)ids.size() + n > max_len) throw std::runtime_error("session: bad prompt length");
@@ -425,7 +494,9 @@ static int bench(const std::string& model, int pp, int tg) {
                                                           " < the " + std::to_string(ml) + " positions this run needs");
         ml = test_max_len();
     }
+    test_fit_mib();
     Engine eng(model, 1, ml, 512, 0, expert_gpu_mb());
+    test_expert_fit(eng);  // G572: the fitted cache as in session; the engine prints the layers holding blocks
     const int V = eng.config().vocab;
     std::vector<int32_t> prompt(pp);
     unsigned s = 1;
@@ -473,10 +544,7 @@ static int bench(const std::string& model, int pp, int tg) {
         eng.prefill(0, {prompt[0]});
         auto t0 = now();
         for (int i = 0; i < tg; ++i) eng.decode_greedy(0, prompt[1 + i % (pp - 1)]);
-        const double tot = sec(t0, now()) * 1e3 / tg;
-        fprintf(stderr, "MoE decode: %.1f ms/token = GPU work before each MoE layer's sync %.1f + CPU experts %.1f + "
-                "the rest %.1f (%.0f MoE sub-blocks/token)\n", tot, eng.moe_prof_[0] / tg, eng.moe_prof_[1] / tg,
-                tot - (eng.moe_prof_[0] + eng.moe_prof_[1]) / tg, eng.moe_prof_[3] / tg);
+        print_moe_split(sec(t0, now()) * 1e3, eng.moe_prof_[0], eng.moe_prof_[1], eng.moe_prof_[3], tg, 1);
     }
     printf("{\"pp%d_tok_s\": %.1f, \"tg%d_tok_s\": %.1f, \"pp%d_tok_s_median\": %.1f, \"tg%d_tok_s_median\": %.1f, "
            "\"statistic\": \"best of 3 (median fields: median of 3); decode starts at context 1\", "
@@ -1789,6 +1857,7 @@ static int dnmix(const char* model, int slots, int max_len, int rows, const char
         for (const bool window : {false, true})
             for (int s = 0; s < slots; ++s) put(eng.dn_get(a[0], s, window));
     }
+    if (in.gcount() != 0) throw std::runtime_error(std::string("dnmix: truncated record header at the end of ") + script);
     of.flush();
     if (!of) throw std::runtime_error("dnmix: failed to write the output");
     return 0;
@@ -1931,6 +2000,8 @@ static int attnlayer(const char* model, int slots, int max_len, const char* case
             out.write(reinterpret_cast<const char*>(v->data()), (std::streamsize)(v->size() * 2));
         ++calls;
     }
+    if (in.gcount() != 0)  // G593 l: a tail shorter than a call header read as the end of the file
+        throw std::runtime_error(std::string("attnlayer: truncated call header at the end of ") + case_path);
     out.close();
     if (!out) throw std::runtime_error("attnlayer: write failed");
     printf("{\"calls\": %d}\n", calls);
@@ -1944,12 +2015,17 @@ int main(int argc, char** argv) {
         if (argc >= 3 && !strcmp(argv[1], "verify")) return verify(argv[2]);
         if (argc >= 4 && !strcmp(argv[1], "test")) return test(argv[2], argv[3]);
         if (argc >= 4 && !strcmp(argv[1], "chunkcheck")) return chunkcheck(argv[2], argv[3]);
-        if (argc >= 5 && !strcmp(argv[1], "layout")) return layout(argv[2], atoi(argv[3]), atoi(argv[4]));
-        if (argc >= 7 && !strcmp(argv[1], "attnlayer")) return attnlayer(argv[2], atoi(argv[3]), atoi(argv[4]), argv[5], argv[6]);
+        if (argc >= 5 && !strcmp(argv[1], "layout")) return layout(argv[2], parse_int(argv[3], "layout slots"), parse_int(argv[4], "layout max_len"));
+        if (argc >= 7 && !strcmp(argv[1], "attnlayer"))
+            return attnlayer(argv[2], parse_int(argv[3], "attnlayer slots"), parse_int(argv[4], "attnlayer max_len"),
+                             argv[5], argv[6]);
         if (argc >= 8 && !strcmp(argv[1], "moeblock"))
-            return moeblock(argv[2], argv[3], argv[4], atoi(argv[5]), atoi(argv[6]), std::max(0.0, atof(argv[7])));
+            return moeblock(argv[2], argv[3], argv[4], parse_int(argv[5], "moeblock max_len"),
+                            parse_int(argv[6], "moeblock max_rows"),
+                            std::max(0.0, parse_num(argv[7], "moeblock expert_gpu_mb")));
         if (argc >= 8 && !strcmp(argv[1], "dnmix"))
-            return dnmix(argv[2], atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), argv[6], argv[7]);
+            return dnmix(argv[2], parse_int(argv[3], "dnmix slots"), parse_int(argv[4], "dnmix max_len"),
+                         parse_int(argv[5], "dnmix rows"), argv[6], argv[7]);
         if (argc >= 3 && !strcmp(argv[1], "rowcost")) return rowcost(argv[2], context_arg(argc, argv, 3, "rowcost"));
         if (argc >= 5 && !strcmp(argv[1], "routedump")) {  // routedump model ids.txt out.bin: 16-row decode-path passes
             Engine eng(argv[2], 1, test_max_len(), 512, 0, expert_gpu_mb());
@@ -1994,12 +2070,12 @@ int main(int argc, char** argv) {
             return lookup(argv[2], argv[3], argc > 4 ? atoi(argv[4]) : 8, argc > 5 ? atoi(argv[5]) : 3,
                           argc > 6 ? atoi(argv[6]) : 256);
         if (argc >= 5 && !strcmp(argv[1], "dump")) {  // dump model.cbin out.bin id,id,... [chunk] (16 rows a pass unless given; no graphs)
+            const std::vector<int32_t> ids = parse_id_list(argv[4], "dump ids");  // before the load (G593 l)
+            const int chunk = argc > 5 ? parse_int(argv[5], "dump chunk") : 16;
             Engine eng(argv[2], 1, test_max_len(), 512, 0, expert_gpu_mb());
             eng.use_graphs = false;
-            std::vector<int32_t> ids;
-            for (char* t = strtok(argv[4], ","); t; t = strtok(nullptr, ",")) ids.push_back(atoi(t));
             eng.dump = checked_fopen(argv[3], "wb");
-            std::vector<float> lg = eng.prefill(0, ids, argc > 5 ? atoi(argv[5]) : 16);
+            std::vector<float> lg = eng.prefill(0, ids, chunk);
             checked_fwrite(lg.data(), 4, lg.size(), eng.dump, "dump logits");  // after the fp16 hidden-state records
             checked_fclose(eng.dump, "dump output");
             eng.dump = nullptr;
@@ -2007,22 +2083,24 @@ int main(int argc, char** argv) {
         }
         if (argc >= 5 && !strcmp(argv[1], "qdump")) {  // qdump model.cbin out.a8dq id,id,...
             if (setenv("CARTHAGE_QUANT_DUMP", argv[3], 1)) throw std::runtime_error("qdump: setenv failed");
+            const std::vector<int32_t> ids = parse_id_list(argv[4], "qdump ids");
             Engine eng(argv[2], 1, test_max_len(), 512, 0, expert_gpu_mb());
             eng.use_graphs = false;
-            std::vector<int32_t> ids;
-            for (char* t = strtok(argv[4], ","); t; t = strtok(nullptr, ",")) ids.push_back(atoi(t));
             (void)eng.prefill(0, ids, 16);
             return 0;
         }
         if (argc >= 4 && !strcmp(argv[1], "tfscore")) return tfscore(argv[2], atoi(argv[3]), argc > 4 ? atoi(argv[4]) : 2048);
         if (argc >= 5 && !strcmp(argv[1], "tfdump"))
-            return tfdump(argv[2], argv[3], atoi(argv[4]), argc >= 6 ? atoi(argv[5]) : 512);
+            return tfdump(argv[2], argv[3], parse_int(argv[4], "tfdump max_len"),
+                          argc >= 6 ? parse_int(argv[5], "tfdump chunk") : 512);
         if (argc >= 5 && !strcmp(argv[1], "session"))
-            return session(argv[2], atoi(argv[3]), atoi(argv[4]), argc >= 6 ? atoi(argv[5]) : 512);
+            return session(argv[2], parse_int(argv[3], "session n_slots"), parse_int(argv[4], "session max_len"),
+                           argc >= 6 ? parse_int(argv[5], "session chunk") : 512);
         if (argc >= 6 && (!strcmp(argv[1], "w1") || !strcmp(argv[1], "w2")))
             return harness(argv[1], argv[2], argv[3], atoi(argv[4]), atoi(argv[5]));
         if (argc >= 3 && !strcmp(argv[1], "bench"))
-            return bench(argv[2], argc > 3 ? atoi(argv[3]) : 512, argc > 4 ? atoi(argv[4]) : 128);
+            return bench(argv[2], argc > 3 ? parse_int(argv[3], "bench pp") : 512,
+                         argc > 4 ? parse_int(argv[4], "bench tg") : 128);
         if (argc >= 5 && !strcmp(argv[1], "decodebench"))
             return decodebench(argv[2], atoi(argv[3]), atoi(argv[4]), argc > 5 ? atoi(argv[5]) : 5);
         if (argc >= 5 && !strcmp(argv[1], "decodeprof"))

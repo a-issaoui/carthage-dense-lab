@@ -5,6 +5,7 @@ and every parser fed, with no process started. The queue itself takes the lock, 
 it is not a test."""
 import importlib.util
 import json
+import statistics
 import subprocess
 from pathlib import Path
 
@@ -68,6 +69,31 @@ def test_nsys_csv_parsers_skip_the_progress_lines_and_the_version_suffix():
         q.api_counts("Processing...\nnothing\n")
     with pytest.raises(ValueError, match="cudaLaunchKernel"):
         q.counts("Time (%),Total Time (ns),Num Calls,Name\n1,1,3,cudaMalloc\n", KERN_CSV)
+    none = q.counts("Time (%),Total Time (ns),Num Calls,Name\n1,1,3,cudaMalloc\n", "", allow_none=True)
+    assert none["launches"] == 0 and none["kernel_instances"] == 0  # a cached load launches nothing (P11)
+
+
+# the tiny model's load on a cold GEMV cache (tests/test_native_driver_p12.py traces it: 730 launches, 532 waits)
+TUNE_COLD = "".join(f"carthage: GEMV W{b} {n} x 256 (group 128){band}: rule 4.35 us (timed)\n"
+                    for band in ("", ", 5-7 rows") for b, n in ((4, 96), (4, 128), (4, 256), (8, 128)))
+
+
+def test_the_gemv_tuning_a_load_issues():
+    """nsys_counts.gemv_tune_calc [calc]: per timed shape of I instances 10 x I x 8 + 3 x I x 22 launches, 70 + 63
+    event waits, 2 stream syncs; a cached line adds nothing."""
+    inst = {"4:256:256:128": 2}
+    c = q.gemv_tune_calc(TUNE_COLD, inst)
+    assert (c["launches"], c["event_syncs"], c["stream_syncs"], c["memset_async"]) == (730, 532, 8, 3)
+    assert c["timed_shapes"] == 4 and c["timed_band8_shapes"] == 4 and len(c["instances_assumed"]) == 3
+    cached = q.gemv_tune_calc(TUNE_COLD.replace("(timed)", "(cached)"))
+    assert cached["launches"] == cached["event_syncs"] == cached["stream_syncs"] == 0 and cached["cached_lines"] == 8
+    # a timing that failed midway (kernels/carthage_qlinear.cu: "timing failed: the rules decide") launched candidates:
+    # it counts as tuned (its launches an upper bound), never as cached
+    failed = q.gemv_tune_calc("carthage: GEMV W4 96 x 256 (group 128): rule 0.00 us (timing failed: the rules decide)\n"
+                              "carthage: GEMV W4 96 x 256 (group 128), 5-7 rows: rule 0.00 us (timing failed: the rules "
+                              "decide)\n")
+    assert failed["timed_shapes"] == 1 and failed["timed_band8_shapes"] == 1 and failed["failed_shapes"] == 2
+    assert failed["cached_lines"] == 0 and failed["launches"] == 146
 
 
 def test_counts_by_difference_and_how_resident_blocks_enter():
@@ -129,6 +155,11 @@ def test_the_engine_lines_on_stderr():
     assert q.moe_prof(err) == {"token_ms": 48.2, "gpu_before_sync_ms": 9.5, "cpu_experts_ms": 30.9, "rest_ms": 7.8,
                                "sub_blocks": 40.0}
     assert q.ne1_load("") is None and q.ne1_counters("x") is None and q.moe_prof("") is None
+    two = ("MoE decode: 1.250 ms/token = GPU work before each MoE layer's sync 0.500 + CPU experts 0.760 + the rest "
+           "-0.010 (3 MoE sub-blocks/token)\nx\nMoE decode: 2.000 ms/token = GPU work before each MoE layer's\n sync "
+           "1.000 + CPU experts 0.500 + the rest 0.500 (3 MoE sub-blocks/token)\n")
+    got = q.moe_profs(two)
+    assert [g["token_ms"] for g in got] == [1.25, 2.0] and got[0]["rest_ms"] == -0.01 and q.moe_prof(two) == got[0]
 
 
 def _probe(**kw):
@@ -203,6 +234,8 @@ def test_the_dry_run_builds_every_command_and_feeds_every_parser(tmp_path, monke
     assert [s["step"] for s in d["steps"]] == [s for s, _ in q.STEPS]
     cmds = [" ".join(c["cmd"]) for c in d["commands"]]
     assert sum("nsys profile" in c for c in cmds) == 6 and sum("nsys stats" in c for c in cmds) == 12
+    warm = [c for c in d["commands"] if c["tag"] == "gemv_cache"]  # one untraced load first writes the GEMV cache
+    assert len(warm) == 1 and d["commands"].index(warm[0]) == 0 and "nsys" not in " ".join(warm[0]["cmd"])
     assert all("<repo-root>/build/carthage-native session <model> 1 24576 512" in c for c in cmds if "nsys profile" in c)
     assert sum(c.endswith("bench <model> 16 64") for c in cmds) == 1 and sum("moe_route_stats.py" in c for c in cmds) == 1
     assert all(c["env"].get("CARTHAGE_Q35_LAYOUT") == "1" for c in d["commands"] if "carthage-native" in " ".join(c["cmd"]))
@@ -211,16 +244,47 @@ def test_the_dry_run_builds_every_command_and_feeds_every_parser(tmp_path, monke
     assert n["prefill_20"]["launches"]["measured"] == 1414 and n["token_fitted"]["rule"]["consistent"]
     assert n["token_fitted"]["launches"]["predicted"] == 966 + 6 * n["token_fitted"]["rule"]["layers_holding_blocks"]
     assert "resident" in n["how_resident_blocks_enter"]
+    assert n["load_only"]["launches"] == {"predicted": 0, "measured": 0, "label": n["load_only"]["launches"]["label"]}
+    assert all(v["launches"] == 0 for v in n["load_only"]["gemv_tune"].values())
     for ctx in ("4096", "24576"):
         r = d["timed"][ctx]
         assert r["tok_s"]["predicted"] == q.predictions()["tok_s"][ctx]["plan"]["central"] and r["tok_s"]["miss"] is False
-        assert r["ttft_s"]["measured"] > 0 and r["token_ms"]["median"] > 0 and r["per_token_split"]["measured"] is None
+        assert r["ttft_s"]["measured"] > 0 and r["token_ms"]["median"] > 0
+        split = r["per_token_split"]["measured"]
+        assert set(split) == set(q.SPLIT_KEYS) and split["sub_blocks"] == 40
+        assert abs(split["token_ms"] - 1e3 / statistics.median(x["tok_s"] for x in r["rows"])) < 0.01
+        assert all(x["split"]["token_ms"] > 0 for x in r["rows"])
         assert all("loadavg" in row for row in r["rows"])
     assert d["timed"]["noise_floor"]["n"] == q.NOISE_ROWS and d["timed"]["peak_vram_mib"]["miss"] is False
     assert d["split_cache0"]["cpu_experts_ms"]["predicted"] == 30.79
     assert d["route"]["counters_equal"] is True and set(d["g539"]) == {"1", "2", "3", "4"}
     assert all(k in d["labels"] for k in ("calc", "measured", "estimate"))
     assert "load " in log and "preflight" in log and "DRY RUN" in log
+
+
+def test_a_traced_load_that_tunes_fails_the_nsys_step_by_name(tmp_path, monkeypatch):
+    """G589: after the cache-writing load no traced load may tune (its launches would not cancel by difference)."""
+    real = q.FakeRunner.run
+
+    def tuning(self, tag, cmd, extra, stdin="", timeout=600):
+        res = real(self, tag, cmd, extra, stdin, timeout)
+        return {**res, "stderr": TUNE_COLD} if tag == "nsys_load_only" else res
+    monkeypatch.setattr(q.FakeRunner, "run", tuning)
+    rc, d, _ = _dry(tmp_path, monkeypatch)
+    assert rc == 3 and d["verdict"] == "error" and d["error"]["step"] == "nsys"
+    assert "load_only" in d["error"]["error"] and "tuned 4 GEMV shapes" in d["error"]["error"]
+
+
+def test_a_traced_load_whose_tuning_failed_also_fails_the_nsys_step(tmp_path, monkeypatch):
+    real = q.FakeRunner.run
+    line = "carthage: GEMV W8 128 x 256 (group 128): rule 0.00 us (timing failed: the rules decide)\n"
+
+    def failing(self, tag, cmd, extra, stdin="", timeout=600):
+        res = real(self, tag, cmd, extra, stdin, timeout)
+        return {**res, "stderr": line} if tag == "nsys_one_row_9" else res
+    monkeypatch.setattr(q.FakeRunner, "run", failing)
+    rc, d, _ = _dry(tmp_path, monkeypatch)
+    assert rc == 3 and d["error"]["step"] == "nsys" and "one_row_9" in d["error"]["error"]
 
 
 def test_the_dry_run_reports_a_miss_and_a_refusal(tmp_path, monkeypatch):
