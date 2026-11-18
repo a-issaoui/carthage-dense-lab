@@ -68,29 +68,49 @@
    "sync_us": [
     20.0,
     "estimate: one blocking event / stream sync"
+   ],
+   "attn_decode_gbs": [
+    42.32,
+    "measured: K / V bytes per position over decode_attention_kv1_kernel<8, 2>'s added time from context 4,051 to 24,467 (research/n5/results/n35/drill/results/q35_drill.json)"
+   ],
+   "attn_prefill_macs": [
+    237700000000.0,
+    "measured: attention scores and values per second of the attention kernels at 4,031 rows (research/n5/results/n35/drill/results/q35_drill.json)"
+   ],
+   "dn_step_us": [
+    35.82,
+    "measured: dn_step_kernel per row and DeltaNet layer at 4,031 rows, a serial walk (research/n5/results/n35/drill/results/q35_drill.json)"
+   ],
+   "q35_launch_us": [
+    1.375,
+    "measured: the GPU's idle time per launch of the 4,031-row prompt pass, kernel-bound (research/n5/results/n35/drill/results/q35_drill.json)"
+   ],
+   "q35_macs": [
+    1048000000000.0,
+    "calc: fitted to the 4,031-row TTFT (P12's 21.28 s) with every other term at its rate; batched passes only (research/n5/results/n35/prefill_model/q35_prefill_prediction_p1.json calibration)"
    ]
   }
  },
  "estimates": {
   "launch_us": [
    6.0,
-   "estimate: one eager host launch",
-   "P12 timed trace (launch gaps per kernel) and the stage 5 queue's nsys rows at R = 512 / 1,024"
+   "estimate: one eager host launch, now on the row path (< 48 rows) and decode only",
+   "the stage 5 queue's nsys rows of a 20-row pass (launch gaps)"
   ],
   "sync_us": [
    20.0,
    "estimate: one blocking event / stream sync",
    "P12 timed trace (the route's stream sync per layer and piece)"
   ],
-  "gpu_macs": [
+  "gpu_macs_row_path": [
    1750000000000.0,
-   "measured on the 30B (results/n32/qd), applied to KAT: estimate here",
-   "stage 5 queue step 5: the 4,096-row prompt at R = 512 and 1,024 (work-bound pieces)"
+   "measured on the 30B (results/n32/qd), applied to KAT's row path (< 48 rows, GEMVs): estimate there",
+   "the stage 5 queue: a 20-row pass's kernel times"
   ],
   "pcie_gbs": [
    6.32,
-   "measured on the 30B's 512-row stream (results/n32/qa): estimate for KAT",
-   "stage 5 queue: the ring's copy time per group (nsys memcpy rows)"
+   "measured on the 30B's 512-row stream (results/n32/qa): estimate for KAT; the drill-down's H2D copy time agrees (see calibration.pcie_check) but the stream is hidden there",
+   "a stream-bound KAT pass (R >= 1,024 or a resident cache of 0)"
   ],
   "vram_gbs": [
    159.885,
@@ -111,12 +131,110 @@
    "hwprofile.facts",
    "measured per host by hwprofile.facts; the 53.9 MiB fallback where it is not measured is an estimate (Codex s5p1 #2)",
    "the engine's CUDA context measured at load on the host"
-  ],
-  "dn_step_serial": [
-   "not modelled",
-   "estimate: dn_step walks a pass's rows in order on VH x tiles blocks; counted as MACs at gpu_macs, its latency per row is not a term",
-   "P12 timed trace: dn_step's time against rows (ncu)"
   ]
+ },
+ "measured_rates": {
+  "q35_launch_us": [
+   1.375,
+   "research/n5/results/n35/drill/results/q35_drill.json analysis.prefill.4096.vs_model.host_idle_us_per_launch (a batched pass; was launch_us 6, serial)"
+  ],
+  "attn_prefill_macs": [
+   237700000000.0,
+   "research/n5/results/n35/drill/results/q35_drill.json analysis.prefill.4096.vs_model.attention_effective_macs_per_s (was gpu_macs)"
+  ],
+  "dn_step_us": [
+   35.82,
+   "research/n5/results/n35/drill/results/q35_drill.json analysis.prefill.4096.vs_model.dn_step_us_per_row_layer (was dn_step_serial, not modelled)"
+  ]
+ },
+ "fitted_rates": {
+  "q35_macs": [
+   1048000000000.0,
+   "calc: fitted to the 4,031-row TTFT, research/n5/results/n35/p12/results/q35_p12.json timed.4096.ttft_s (was gpu_macs, the 30B's, on the batched path)"
+  ]
+ },
+ "calibration": {
+  "label": "calc (moe.ttft at the rates below) vs measured (P12's untraced TTFT); before: the drill-down's prediction at the rates before this recalibration",
+  "how": "attn_prefill_macs, dn_step_us, q35_launch_us: the drill-down's 4,031-row figures (its record); q35_macs: bisection so the 4,031-row TTFT equals P12's; 24,447 rows held out",
+  "R": 512,
+  "share": 3,
+  "resident_blocks": 1348,
+  "q35_macs_fit": 1047930000000.0,
+  "rates": {
+   "q35_launch_us": [
+    1.375,
+    "measured: the GPU's idle time per launch of the 4,031-row prompt pass, kernel-bound (research/n5/results/n35/drill/results/q35_drill.json)"
+   ],
+   "attn_prefill_macs": [
+    237700000000.0,
+    "measured: attention scores and values per second of the attention kernels at 4,031 rows (research/n5/results/n35/drill/results/q35_drill.json)"
+   ],
+   "dn_step_us": [
+    35.82,
+    "measured: dn_step_kernel per row and DeltaNet layer at 4,031 rows, a serial walk (research/n5/results/n35/drill/results/q35_drill.json)"
+   ]
+  },
+  "fitted": {
+   "q35_macs": [
+    1047930000000.0,
+    "calc: fitted to the 4,031-row TTFT, research/n5/results/n35/p12/results/q35_p12.json timed.4096.ttft_s (was gpu_macs, the 30B's, on the batched path)"
+   ]
+  },
+  "stored_q35_macs": [
+   1048000000000.0,
+   "moe.RATES, rounded from the fit; the rest of this record uses it"
+  ],
+  "ttft_s": {
+   "4031": {
+    "before": 15.02,
+    "model": 21.28,
+    "measured": 21.28,
+    "miss_pct": 0.0,
+    "held_out": false,
+    "launches": 900264,
+    "measured_launches": 785781,
+    "terms_s": {
+     "launches": 1.238,
+     "macs": 9.358,
+     "attention": 2.801,
+     "dn_step": 4.332,
+     "vram_router_and_stage": 3.5,
+     "resident_weights": 0.041,
+     "syncs": 0.006,
+     "transfers": 0.003,
+     "dram": 0.0,
+     "stream": 7.054
+    }
+   },
+   "24447": {
+    "before": 101.71,
+    "model": 214.44,
+    "measured": 208.43,
+    "miss_pct": 2.9,
+    "held_out": true,
+    "launches": 5353605,
+    "measured_launches": 4554094,
+    "terms_s": {
+     "launches": 7.361,
+     "macs": 56.754,
+     "attention": 102.991,
+     "dn_step": 26.271,
+     "vram_router_and_stage": 20.766,
+     "resident_weights": 0.235,
+     "syncs": 0.038,
+     "transfers": 0.02,
+     "dram": 0.0,
+     "stream": 37.62
+    }
+   }
+  },
+  "pcie_check": {
+   "stream_bytes_4031": 44580077568,
+   "h2d_copy_s_measured": 7.14,
+   "gbs": 6.24,
+   "pcie_gbs": 6.32,
+   "label": "calc bytes over the measured H2D copy time (the ring's stream, hidden behind the kernels here)"
+  }
  },
  "anchors": {
   "prefill_pass_20_rows": {
@@ -131,8 +249,8 @@
    "g": 1,
    "resident_blocks": 1118,
    "pass": {
-    "path": "cpu",
-    "launches": 934,
+    "path": "rows_hg1",
+    "launches": 974,
     "syncs": 40,
     "dram": 4197974016,
     "vram": 1342177280,
@@ -156,19 +274,19 @@
       "resident": 270180352
      },
      "moe": {
-      "launches": 480,
+      "launches": 520,
       "macs": 2350120960,
       "resident": 67174400
      }
     },
-    "seconds": 0.279
+    "seconds": 0.295
    },
    "prompts": {
     "4096": {
-     "ttft_s": 71.3,
-     "rows_s": 57.5,
+     "ttft_s": 77.91,
+     "rows_s": 52.6,
      "groups": 256,
-     "launches": 238339,
+     "launches": 248579,
      "syncs": 10240,
      "bytes": {
       "dram": 1074681348096,
@@ -179,10 +297,12 @@
      },
      "macs": 6658211184640,
      "terms_s": {
-      "launches": 1.43,
-      "macs": 3.805,
+      "launches": 1.491,
+      "macs": 3.338,
+      "attention": 2.892,
+      "dn_step": 4.402,
       "vram_router_and_stage": 2.149,
-      "resident_weights_state_kv": 1.516,
+      "resident_weights": 1.248,
       "syncs": 0.205,
       "transfers": 0.32,
       "dram": 61.87,
@@ -190,10 +310,10 @@
      }
     },
     "24576": {
-     "ttft_s": 441.56,
-     "rows_s": 55.7,
+     "ttft_s": 554.21,
+     "rows_s": 44.3,
      "groups": 1536,
-     "launches": 1430019,
+     "launches": 1491459,
      "syncs": 61440,
      "bytes": {
       "dram": 6448088088576,
@@ -204,10 +324,12 @@
      },
      "macs": 60562567331840,
      "terms_s": {
-      "launches": 8.58,
-      "macs": 34.607,
+      "launches": 8.949,
+      "macs": 20.028,
+      "attention": 104.081,
+      "dn_step": 26.409,
       "vram_router_and_stage": 12.894,
-      "resident_weights_state_kv": 11.105,
+      "resident_weights": 7.477,
       "syncs": 1.229,
       "transfers": 1.921,
       "dram": 371.22,
@@ -255,8 +377,8 @@
    },
    "prompts": {
     "4096": {
-     "ttft_s": 29.58,
-     "rows_s": 138.5,
+     "ttft_s": 27.86,
+     "rows_s": 147.0,
      "groups": 11,
      "launches": 2714235,
      "syncs": 1280,
@@ -269,10 +391,12 @@
      },
      "macs": 10781379788800,
      "terms_s": {
-      "launches": 16.285,
-      "macs": 6.161,
+      "launches": 3.732,
+      "macs": 9.509,
+      "attention": 2.892,
+      "dn_step": 4.402,
       "vram_router_and_stage": 6.424,
-      "resident_weights_state_kv": 0.191,
+      "resident_weights": 0.157,
       "syncs": 0.026,
       "transfers": 0.003,
       "dram": 0.0,
@@ -280,8 +404,8 @@
      }
     },
     "24576": {
-     "ttft_s": 186.02,
-     "rows_s": 132.1,
+     "ttft_s": 249.46,
+     "rows_s": 98.5,
      "groups": 64,
      "launches": 16243267,
      "syncs": 7680,
@@ -294,10 +418,12 @@
      },
      "macs": 85301578956800,
      "terms_s": {
-      "launches": 97.46,
-      "macs": 48.744,
+      "launches": 22.334,
+      "macs": 57.05,
+      "attention": 104.081,
+      "dn_step": 26.409,
       "vram_router_and_stage": 38.252,
-      "resident_weights_state_kv": 1.391,
+      "resident_weights": 0.936,
       "syncs": 0.154,
       "transfers": 0.02,
       "dram": 0.0,
@@ -345,8 +471,8 @@
    },
    "prompts": {
     "4096": {
-     "ttft_s": 21.35,
-     "rows_s": 191.8,
+     "ttft_s": 24.24,
+     "rows_s": 169.0,
      "groups": 8,
      "launches": 1672659,
      "syncs": 640,
@@ -359,10 +485,12 @@
      },
      "macs": 10781379788800,
      "terms_s": {
-      "launches": 10.036,
-      "macs": 6.161,
+      "launches": 2.3,
+      "macs": 9.509,
+      "attention": 2.892,
+      "dn_step": 4.402,
       "vram_router_and_stage": 5.045,
-      "resident_weights_state_kv": 0.097,
+      "resident_weights": 0.08,
       "syncs": 0.013,
       "transfers": 0.003,
       "dram": 0.0,
@@ -370,8 +498,8 @@
      }
     },
     "24576": {
-     "ttft_s": 140.02,
-     "rows_s": 175.5,
+     "ttft_s": 232.17,
+     "rows_s": 105.9,
      "groups": 48,
      "launches": 10035939,
      "syncs": 3840,
@@ -384,10 +512,12 @@
      },
      "macs": 85301578956800,
      "terms_s": {
-      "launches": 60.216,
-      "macs": 48.744,
+      "launches": 13.799,
+      "macs": 57.05,
+      "attention": 104.081,
+      "dn_step": 26.409,
       "vram_router_and_stage": 30.269,
-      "resident_weights_state_kv": 0.697,
+      "resident_weights": 0.469,
       "syncs": 0.077,
       "transfers": 0.02,
       "dram": 0.0,
@@ -397,8 +527,8 @@
    }
   },
   "512": {
-   "g": 2,
-   "resident_blocks": 1066,
+   "g": 1,
+   "resident_blocks": 1072,
    "pass": {
     "path": "batch",
     "launches": 129046,
@@ -406,8 +536,8 @@
     "dram": 0,
     "vram": 88813207552,
     "resident": 1184594432,
-    "pcie": 15332605952,
-    "stream": 15331295232,
+    "pcie": 15322578944,
+    "stream": 15321268224,
     "macs": 1272955535360,
     "by_type": {
      "attention": {
@@ -431,57 +561,61 @@
       "resident": 67174400
      }
     },
-    "seconds": 2.427
+    "seconds": 2.525
    },
    "prompts": {
     "4096": {
-     "ttft_s": 15.53,
-     "rows_s": 263.7,
-     "groups": 4,
-     "launches": 930011,
+     "ttft_s": 22.72,
+     "rows_s": 180.3,
+     "groups": 8,
+     "launches": 1032347,
      "syncs": 320,
      "bytes": {
       "dram": 0,
-      "pcie": 61335666688,
-      "stream": 61325180928,
-      "vram": 596491894784,
+      "pcie": 122580631552,
+      "stream": 122570145792,
+      "vram": 710505660416,
       "resident": 7879094272
      },
      "macs": 10781379788800,
      "terms_s": {
-      "launches": 5.58,
-      "macs": 6.161,
-      "vram_router_and_stage": 3.731,
-      "resident_weights_state_kv": 0.049,
+      "launches": 1.419,
+      "macs": 9.509,
+      "attention": 2.892,
+      "dn_step": 4.402,
+      "vram_router_and_stage": 4.444,
+      "resident_weights": 0.041,
       "syncs": 0.006,
       "transfers": 0.003,
       "dram": 0.0,
-      "stream": 9.703
+      "stream": 19.394
      }
     },
     "24576": {
-     "ttft_s": 105.02,
-     "rows_s": 234.0,
-     "groups": 24,
-     "launches": 5580051,
+     "ttft_s": 223.01,
+     "rows_s": 110.2,
+     "groups": 48,
+     "launches": 6194067,
      "syncs": 1920,
      "bytes": {
       "dram": 0,
-      "pcie": 368014000128,
-      "stream": 367951085568,
-      "vram": 3578951368704,
+      "pcie": 735483789312,
+      "stream": 735420874752,
+      "vram": 4263033962496,
       "resident": 55989993472
      },
      "macs": 85301578956800,
      "terms_s": {
-      "launches": 33.48,
-      "macs": 48.744,
-      "vram_router_and_stage": 22.385,
-      "resident_weights_state_kv": 0.35,
+      "launches": 8.517,
+      "macs": 57.05,
+      "attention": 104.081,
+      "dn_step": 26.409,
+      "vram_router_and_stage": 26.663,
+      "resident_weights": 0.235,
       "syncs": 0.038,
       "transfers": 0.02,
       "dram": 0.0,
-      "stream": 58.22
+      "stream": 116.364
      }
     }
    }
@@ -521,12 +655,12 @@
       "resident": 67174400
      }
     },
-    "seconds": 3.146
+    "seconds": 4.7
    },
    "prompts": {
     "4096": {
-     "ttft_s": 12.87,
-     "rows_s": 318.2,
+     "ttft_s": 20.96,
+     "rows_s": 195.4,
      "groups": 4,
      "launches": 550895,
      "syncs": 160,
@@ -539,10 +673,12 @@
      },
      "macs": 10781379788800,
      "terms_s": {
-      "launches": 3.305,
-      "macs": 6.161,
+      "launches": 0.757,
+      "macs": 9.509,
+      "attention": 2.892,
+      "dn_step": 4.402,
       "vram_router_and_stage": 3.374,
-      "resident_weights_state_kv": 0.026,
+      "resident_weights": 0.021,
       "syncs": 0.003,
       "transfers": 0.003,
       "dram": 0.0,
@@ -550,8 +686,8 @@
      }
     },
     "24576": {
-     "ttft_s": 89.04,
-     "rows_s": 276.0,
+     "ttft_s": 212.49,
+     "rows_s": 115.7,
      "groups": 24,
      "launches": 3305355,
      "syncs": 960,
@@ -564,10 +700,12 @@
      },
      "macs": 85301578956800,
      "terms_s": {
-      "launches": 19.832,
-      "macs": 48.744,
+      "launches": 4.545,
+      "macs": 57.05,
+      "attention": 104.081,
+      "dn_step": 26.409,
       "vram_router_and_stage": 20.245,
-      "resident_weights_state_kv": 0.177,
+      "resident_weights": 0.118,
       "syncs": 0.019,
       "transfers": 0.02,
       "dram": 0.0,
@@ -611,12 +749,12 @@
       "resident": 67174400
      }
     },
-    "seconds": 5.246
+    "seconds": 9.278
    },
    "prompts": {
     "4096": {
-     "ttft_s": 10.69,
-     "rows_s": 383.3,
+     "ttft_s": 20.0,
+     "rows_s": 204.8,
      "groups": 2,
      "launches": 286649,
      "syncs": 80,
@@ -629,10 +767,12 @@
      },
      "macs": 10781379788800,
      "terms_s": {
-      "launches": 1.72,
-      "macs": 6.161,
+      "launches": 0.394,
+      "macs": 9.509,
+      "attention": 2.892,
+      "dn_step": 4.402,
       "vram_router_and_stage": 2.787,
-      "resident_weights_state_kv": 0.014,
+      "resident_weights": 0.011,
       "syncs": 0.002,
       "transfers": 0.003,
       "dram": 0.0,
@@ -640,8 +780,8 @@
      }
     },
     "24576": {
-     "ttft_s": 75.9,
-     "rows_s": 323.8,
+     "ttft_s": 206.71,
+     "rows_s": 118.9,
      "groups": 12,
      "launches": 1719879,
      "syncs": 480,
@@ -654,10 +794,12 @@
      },
      "macs": 85301578956800,
      "terms_s": {
-      "launches": 10.319,
-      "macs": 48.744,
+      "launches": 2.365,
+      "macs": 57.05,
+      "attention": 104.081,
+      "dn_step": 26.409,
       "vram_router_and_stage": 16.72,
-      "resident_weights_state_kv": 0.09,
+      "resident_weights": 0.06,
       "syncs": 0.01,
       "transfers": 0.02,
       "dram": 0.0,
@@ -750,7 +892,7 @@
   "512": {
    "launches_per_piece": 128752,
    "work_s": 1.49,
-   "stream_s": 2.426,
+   "stream_s": 2.424,
    "g": 2,
    "ttft_s": {
     "4096": 12.27,
@@ -783,8 +925,8 @@
  },
  "model_vs_plan_512": {
   "miss_pct": {
-   "4096": 26.6,
-   "24576": 23.0
+   "4096": 85.2,
+   "24576": 161.2
   },
   "label": "estimate: the model's TTFT against the plan's form at R = 512, g = 2, 1,018 blocks; above 15% is a finding (see terms_s)"
  }

@@ -24,8 +24,8 @@ state in place does not (round 1 rule 1). Arm A (round 2 item 1) is the row clas
 launches in it [nsys]. Faults (round 2 item 3): CARTHAGE_TEST_FAULT's sites in the row path, after a batched group,
 and a cancel between groups, each followed by a clean request equal to a cold engine; the batched path itself has no
 fault site (strict xfail, a register candidate). T5: the launches and syncs of 2- to 512-row passes on the tiny
-model [nsys] against tools/carthage_cost/moe.py prefill_pass [calc], exact from 20 rows with a batched pass's routes;
-the 2..16-row branch misses moe.rows_hg1 (strict xfail, a register candidate). Wide batched passes equal the kernel
+model [nsys] against tools/carthage_cost/moe.py prefill_pass [calc], exact for every pass with a batched pass's
+routes, the 2..16-row branch counted as moe.rows_hg1 (FIXES G608 b). Wide batched passes equal the kernel
 reference in tokens, logits and the state; the split_combine reference (the batched combine rounded apart, not one
 FMA) does not in the state.
 
@@ -554,19 +554,12 @@ def predicted_pass(tiny: Path, n: int, routed: bool) -> Dict[str, float]:
     else:
         p = moe.prefill_pass(s, n)
         launches, syncs = p["launches"], p["syncs"]
+        if p["path"] == "rows_hg1":  # its syncs are the HG1 event waits, one per layer (FIXES G608 b)
+            return {"launches": launches, "event_syncs": syncs + 1, "stream_syncs": 1}
     return {"launches": launches, "event_syncs": 1, "stream_syncs": syncs + 1}
 
 
-# register candidate: tools/carthage_cost/moe.py prefill_pass charges a 2..16-row pass the sub-chunk path's stream
-# sync per layer; the engine takes moe.rows_hg1 there (engine_moe.cu: hg1 && S <= hg1_rows && !on_gpu): one
-# wait_flag launch and one HG1 event wait per layer instead [measured: 77 launches, 4 event and 1 stream syncs at
-# 2, 3, 5 and 9 rows on the tiny model, predicted 74, 1 and 4]
-HG1_MISS = pytest.mark.xfail(strict=True, reason="register candidate: prefill_pass's 2..16-row branch counts the "
-                                                 "sub-chunk path, not moe.rows_hg1 (a wait_flag launch and an event "
-                                                 "wait per layer instead of a stream sync)")
-
-
-@pytest.mark.parametrize("n", [pytest.param(n, marks=HG1_MISS) if n <= moe.MOE_ROWS else n for n in T5_ROWS])
+@pytest.mark.parametrize("n", T5_ROWS)
 def test_t5_a_pass_launches_and_waits_what_the_cost_model_counts(tiny, t5, n):
     """Exact for every pass, with a batched pass's routes. Without them prefill_pass spreads the rows evenly over the
     touched experts and misses the second launch launch_qlinear takes for a bucket whose rows past a 128-row tile
@@ -586,6 +579,6 @@ HG1_PASS = {"launches": 74 + 3, "event_syncs": 3 + 1, "stream_syncs": 1}
 
 @pytest.mark.parametrize("n", [n for n in T5_ROWS if n <= moe.MOE_ROWS])
 def test_t5_a_row_path_pass_launches_and_waits_the_measured_hg1_counts(t5, n):
-    """Unmarked: the 2..16-row pass's counts are held exactly while the cost model's branch for it is wrong (the
-    xfail above), so another change of the engine's counts fails here."""
+    """The 2..16-row pass's measured counts held as numbers, apart from the cost model (which T5 above compares), so
+    a change of the engine's counts fails here even if the model moves with it."""
     assert measured_pass(t5, n) == HG1_PASS

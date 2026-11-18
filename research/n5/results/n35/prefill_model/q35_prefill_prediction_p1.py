@@ -12,6 +12,10 @@ a cold 4,096- and 24,576-row prompt in the canonical cut (moe.prefill: full R-ro
 Beside the model: the plan's own simplified form (launches 40 x (4 + 14 t) + 520, the projections' MACs, the
 stream; no byte, sync or transfer term) from the same inputs, so every difference is a named term. Every figure is
 labelled measured / calc / estimate; the inputs that are estimates are in ESTIMATES with what measures them.
+
+After P12 and its drill-down (FIXES G605): the rates measured on KAT (MEASURED: the attention's MAC rate, the serial
+DeltaNet step, the exposed launch) and the one fitted rate (FITTED: a batched pass's GEMM / conversion rate) time every
+figure here, and `calibration` holds the fit at 4,031 rows and the held-out 24,447 against P12's measured TTFT.
 """
 import json
 import math
@@ -34,15 +38,32 @@ TOUCHED = {2: 14.0, 3: 19.2, 5: 28.2, 9: 43.1, 16: 62.8, 48: 115.5, 64: 131.7, 1
            1024: 244.2, 1536: 250.8, 2048: 254.2}
 ROUTES = REPO / "research/n5/results/n35/route/routes10.npz"
 # what each input that is not measured on KAT is, and the measurement that replaces it
+DRILL = REPO / "research/n5/results/n35/drill/results/q35_drill.json"
+P12 = REPO / "research/n5/results/n35/p12/results/q35_p12.json"
+# the rates the drill-down measured on KAT (FIXES G604, G605): they left ESTIMATES, each with the record that measures it
+MEASURED = {
+    "q35_launch_us": "research/n5/results/n35/drill/results/q35_drill.json analysis.prefill.4096.vs_model."
+                     "host_idle_us_per_launch (a batched pass; was launch_us 6, serial)",
+    "attn_prefill_macs": "research/n5/results/n35/drill/results/q35_drill.json analysis.prefill.4096.vs_model."
+                         "attention_effective_macs_per_s (was gpu_macs)",
+    "dn_step_us": "research/n5/results/n35/drill/results/q35_drill.json analysis.prefill.4096.vs_model."
+                  "dn_step_us_per_row_layer (was dn_step_serial, not modelled)",
+}
+# calc, not measured: solved from a measured TTFT with the rates above (calibration), batched passes only
+FITTED = {
+    "q35_macs": "calc: fitted to the 4,031-row TTFT, research/n5/results/n35/p12/results/q35_p12.json "
+                "timed.4096.ttft_s (was gpu_macs, the 30B's, on the batched path)",
+}
 ESTIMATES = {
-    "launch_us": [moe.rate("launch_us"), "estimate: one eager host launch",
-                  "P12 timed trace (launch gaps per kernel) and the stage 5 queue's nsys rows at R = 512 / 1,024"],
+    "launch_us": [moe.rate("launch_us"), "estimate: one eager host launch, now on the row path (< 48 rows) and "
+                  "decode only", "the stage 5 queue's nsys rows of a 20-row pass (launch gaps)"],
     "sync_us": [moe.rate("sync_us"), "estimate: one blocking event / stream sync",
                 "P12 timed trace (the route's stream sync per layer and piece)"],
-    "gpu_macs": [moe.rate("gpu_macs"), "measured on the 30B (results/n32/qd), applied to KAT: estimate here",
-                 "stage 5 queue step 5: the 4,096-row prompt at R = 512 and 1,024 (work-bound pieces)"],
-    "pcie_gbs": [moe.rate("pcie_gbs"), "measured on the 30B's 512-row stream (results/n32/qa): estimate for KAT",
-                 "stage 5 queue: the ring's copy time per group (nsys memcpy rows)"],
+    "gpu_macs_row_path": [moe.rate("gpu_macs"), "measured on the 30B (results/n32/qd), applied to KAT's row path "
+                          "(< 48 rows, GEMVs): estimate there", "the stage 5 queue: a 20-row pass's kernel times"],
+    "pcie_gbs": [moe.rate("pcie_gbs"), "measured on the 30B's 512-row stream (results/n32/qa): estimate for KAT; the "
+                 "drill-down's H2D copy time agrees (see calibration.pcie_check) but the stream is hidden there",
+                 "a stream-bound KAT pass (R >= 1,024 or a resident cache of 0)"],
     "vram_gbs": [moe.rate("vram_gbs"), "calc: 85% of the measured read ceiling; the per-row router reads and the "
                  "stage slots are charged at it", "P12 timed trace: route and conversion kernel times (ncu)"],
     "touched": ["TOUCHED", "measured on the oracle's routes (reference model), not on the engine's",
@@ -51,9 +72,6 @@ ESTIMATES = {
                               "never counted on hardware", "stage 5 queue: nsys launch count of one 512-row pass"],
     "context_mib": ["hwprofile.facts", "measured per host by hwprofile.facts; the 53.9 MiB fallback where it is not "
                     "measured is an estimate (Codex s5p1 #2)", "the engine's CUDA context measured at load on the host"],
-    "dn_step_serial": ["not modelled", "estimate: dn_step walks a pass's rows in order on VH x tiles blocks; counted "
-                       "as MACs at gpu_macs, its latency per row is not a term", "P12 timed trace: dn_step's time "
-                       "against rows (ncu)"],
 }
 
 
@@ -76,12 +94,20 @@ def touched_table(path: Path = ROUTES) -> dict[int, float]:
 
 
 def terms(recs: list[dict]) -> dict:
-    """The seconds of each term of moe.seconds over group records (the stream and the work it hides behind apart)."""
+    """The seconds of each term of moe.seconds over group records of the typed family (the stream and the work it
+    hides behind apart)."""
     v, p = moe.rate("vram_gbs") * 1e9, moe.rate("pcie_gbs") * 1e9
-    t = {"launches": sum(r["launches"] for r in recs) * moe.rate("launch_us") * 1e-6,
-         "macs": sum(r.get("macs", 0) for r in recs) / moe.rate("gpu_macs"),
+
+    def batched(r: dict) -> bool:
+        return r.get("path") in ("batch", "group")
+    t = {"launches": sum(r["launches"] * moe.rate("q35_launch_us" if batched(r) else "launch_us") for r in recs) * 1e-6,
+         "macs": sum((r.get("macs", 0) - r.get("attn_macs", 0) - r.get("dn_step_macs", 0))
+                     / moe.rate("q35_macs" if batched(r) else "gpu_macs") for r in recs),
+         "attention": sum(r.get("attn_macs", 0) for r in recs) / moe.rate("attn_prefill_macs"),
+         "dn_step": sum(r.get("dn_rows", 0) for r in recs) * moe.rate("dn_step_us") * 1e-6,
          "vram_router_and_stage": sum(r["vram"] - r.get("overlap", 0) for r in recs) / v,
-         "resident_weights_state_kv": sum(r.get("resident", 0) for r in recs) / v,
+         # the K / V and the DeltaNet state are inside the attention and dn_step terms (kernel_bytes)
+         "resident_weights": sum(r.get("resident", 0) - r.get("kernel_bytes", 0) for r in recs) / v,
          "syncs": sum(r["syncs"] for r in recs) * moe.rate("sync_us") * 1e-6,
          "transfers": sum(r["pcie"] - r.get("stream", 0) + r["d2h"] + r.get("h2d", 0) for r in recs) / p,
          "dram": sum(r.get("dram", 0) for r in recs) / (moe.rate("dram_gbs") * 1e9),
@@ -135,6 +161,59 @@ def arm(h: dict, s: dict, R: int, t) -> dict:  # noqa: ANN001
     return {"g": g, "resident_blocks": blocks, "pass": one, "prompts": prompts}
 
 
+def calibration(s: dict) -> dict:
+    """G605's recalibration against the drill-down and P12 at the rows they ran (R = 512, share SHARE, the resident
+    blocks P12 measured at load). Fit: attn_prefill_macs, dn_step_us and q35_launch_us are the drill-down's
+    4,031-row figures; q35_macs is solved (bisection, the TTFT falls as it grows) so the 4,031-row TTFT equals P12's
+    with every other term at its rate. 24,447 rows is the held-out point."""
+    drill, p12 = json.loads(DRILL.read_text()), json.loads(P12.read_text())["timed"]
+    # R: session's prefill chunk in both queues (research/n5/results/n35/drill/q35_drill_queue.py CHUNK)
+    blocks, R, t = drill["predictions"]["resident_blocks"], moe.MAX_ROWS, moe.touched_rows(s, TOUCHED)
+    rows = {ctx: p12[ctx]["ttft_s"]["prompt_rows"] for ctx in ("4096", "24576")}
+    meas = {ctx: p12[ctx]["ttft_s"]["measured"] for ctx in rows}
+
+    def ttft(n: int) -> float:
+        return moe.ttft(s, n, R, share=moe.SHARE, resident=blocks, touched=t)
+    keep = moe.RATES["q35_macs"]
+    lo, hi = 1e10, 1e14
+    out = {}
+    try:
+        for _ in range(200):
+            mid = (lo * hi) ** 0.5
+            moe.RATES["q35_macs"] = (mid, keep[1])
+            lo, hi = (lo, mid) if ttft(rows["4096"]) < meas["4096"] else (mid, hi)
+        # the figures below are built on the solved rate, whatever the stored table holds (Codex r2 #1)
+        fit = float(f"{(lo * hi) ** 0.5:.6g}")
+        moe.RATES["q35_macs"] = (fit, keep[1])
+        for ctx, n in rows.items():
+            p = moe.prefill(s, n, R, share=moe.SHARE, resident=blocks, touched=t)
+            model, m = ttft(n), meas[ctx]
+            out[str(n)] = {"before": drill["predictions"]["prefill"][ctx]["ttft_s"], "model": round(model, 2),
+                           "measured": round(m, 2), "miss_pct": round((model / m - 1) * 100, 1),
+                           "held_out": ctx != "4096", "launches": p["launches"],
+                           "measured_launches": drill["analysis"]["prefill"][ctx]["launches"],
+                           "terms_s": terms(p["groups"])}
+    finally:
+        moe.RATES["q35_macs"] = keep
+    a = drill["analysis"]["prefill"]["4096"]
+    stream = moe.prefill(s, rows["4096"], R, share=moe.SHARE, resident=blocks, touched=t)["stream"]
+    return {
+        "label": "calc (moe.ttft at the rates below) vs measured (P12's untraced TTFT); before: the drill-down's "
+                 "prediction at the rates before this recalibration",
+        "how": "attn_prefill_macs, dn_step_us, q35_launch_us: the drill-down's 4,031-row figures (its record); "
+               "q35_macs: bisection so the 4,031-row TTFT equals P12's; 24,447 rows held out",
+        "R": R, "share": moe.SHARE, "resident_blocks": blocks, "q35_macs_fit": fit,
+        "rates": {k: list(moe.RATES[k]) for k in MEASURED},
+        "fitted": {"q35_macs": [fit, FITTED["q35_macs"]]},
+        "stored_q35_macs": [moe.rate("q35_macs"), "moe.RATES, rounded from the fit; the rest of this record uses it"],
+        "ttft_s": out,
+        "pcie_check": {"stream_bytes_4031": stream, "h2d_copy_s_measured": a["h2d_copy_s"],
+                       "gbs": round(stream / a["h2d_copy_s"] / 1e9, 2), "pcie_gbs": moe.rate("pcie_gbs"),
+                       "label": "calc bytes over the measured H2D copy time (the ring's stream, hidden behind the "
+                                "kernels here)"},
+    }
+
+
 def build(kat_path: Path = KAT_CBIN) -> dict:
     h = moe.header(str(kat_path))
     s = moe.shape(h)
@@ -161,6 +240,9 @@ def build(kat_path: Path = KAT_CBIN) -> dict:
                                "measured: research/n5/results/n35/route/routes10.npz, per-sequence windows"],
                    "rates": {k: list(v) for k, v in moe.RATES.items() if k != "fixed_ms"}},
         "estimates": ESTIMATES,
+        "measured_rates": {k: [moe.rate(k), MEASURED[k]] for k in MEASURED},
+        "fitted_rates": {k: [moe.rate(k), FITTED[k]] for k in FITTED},
+        "calibration": calibration(s),
         "anchors": {"prefill_pass_20_rows": {"launches": p20["launches"], "syncs": p20["syncs"],
                                              "label": "calc; measured equal on the engine (decode_model record, P12)"},
                     "decode_token_launches": moe.decode_token(s)["launches"]},

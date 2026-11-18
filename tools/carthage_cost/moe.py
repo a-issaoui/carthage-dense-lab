@@ -69,6 +69,21 @@ RATES = {
     # (288 x 6 us + 56 x 20 us = 2.8 ms, both estimates)
     # (it holds that model's resident reads too: a record with its own `resident` bytes is timed without it)
     "fixed_ms": (3.6, "calc: the measured 6.4 ms outside the CPU experts (results/n32/qa) less the launch and sync terms"),
+    # the layer-typed family (qwen3_5_moe, KAT) [measured, research/n5/results/n35/drill/results/q35_drill.json, FIXES
+    # G604, G605]: the decode attention's K / V read (a decode record's `kv` bytes), and a typed pass's attention
+    # scores and values (attn_macs), serial DeltaNet step (dn_rows) and exposed launches (a batched pass); [calc,
+    # fitted] the rest of a batched pass's MACs (projections, experts, router, the expert conversion)
+    "attn_decode_gbs": (42.32, "measured: K / V bytes per position over decode_attention_kv1_kernel<8, 2>'s added time "
+                               "from context 4,051 to 24,467 (research/n5/results/n35/drill/results/q35_drill.json)"),
+    "attn_prefill_macs": (2.377e11, "measured: attention scores and values per second of the attention kernels at "
+                                    "4,031 rows (research/n5/results/n35/drill/results/q35_drill.json)"),
+    "dn_step_us": (35.82, "measured: dn_step_kernel per row and DeltaNet layer at 4,031 rows, a serial walk "
+                          "(research/n5/results/n35/drill/results/q35_drill.json)"),
+    "q35_launch_us": (1.375, "measured: the GPU's idle time per launch of the 4,031-row prompt pass, kernel-bound "
+                             "(research/n5/results/n35/drill/results/q35_drill.json)"),
+    "q35_macs": (1.048e12, "calc: fitted to the 4,031-row TTFT (P12's 21.28 s) with every other term at its rate; "
+                           "batched passes only (research/n5/results/n35/prefill_model/q35_prefill_prediction_p1.json "
+                           "calibration)"),
 }
 
 
@@ -199,16 +214,29 @@ def mixers(s: dict, rows: int = 1, pos: int = 0, head: bool = True) -> dict:
     na, nd, w, lm = s["attn_layers"], s["dn_layers"], s["type_weights"], s["lin_macs"]
     qo, kv_pos = s["heads"] * s["head_dim"], 2 * s["kv_heads"] * s["head_dim"] * 2  # fp16 K and V of one position
     step = 2 * s["dn_state"][0] // 4 if nd else 0  # dn_step per row: S^T k, then S^T q, over VH x DK x DV
+    kv = na * kv_pos * (pos + rows - 1)
+    attn = na * 2 * qo * (rows * pos + rows * (rows + 1) // 2)
     return {
+        # kv, attn_macs, dn_step_macs: the parts of resident and macs timed at their own rates; dn_rows: the step's
+        # serial walk, rows x DeltaNet layers; kernel_bytes: the resident bytes inside the attention's and the step's
+        # measured times (K / V; the recurrent state, dn_step_kernel's), which a pass does not charge again at vram_gbs
+        # (seconds()); the conv window is dn_conv's and stays in the resident term (Codex r2 #2)
         "attention": {"launches": na * (attention_launches(rows) + 3), "syncs": 0,
-                      "resident": w["attention"] + na * kv_pos * (pos + rows - 1),
-                      "macs": rows * lm["attention"] + na * 2 * qo * (rows * pos + rows * (rows + 1) // 2)},
+                      "resident": w["attention"] + kv, "kv": kv, "kernel_bytes": kv,
+                      "macs": rows * lm["attention"] + attn, "attn_macs": attn},
         "deltanet": {"launches": nd * (deltanet_launches(rows) + 3), "syncs": 0,
                      "resident": w["deltanet"] + 2 * nd * sum(s["dn_state"]),
-                     "macs": rows * (lm["deltanet"] + nd * step)},
+                     "kernel_bytes": 2 * nd * s["dn_state"][0] if nd else 0,
+                     "macs": rows * (lm["deltanet"] + nd * step), "dn_step_macs": rows * nd * step, "dn_rows": rows * nd},
         "tail": {"launches": 4 if head else 1, "syncs": 0, "resident": w["tail"] if head else 0,
                  "macs": lm["tail"] if head else 0},
     }
+
+
+def _work(mix: dict) -> dict:
+    """The parts of a typed pass's MACs that seconds() times at their own measured rates, summed over its mixers."""
+    return {key: sum(v.get(key, 0) for v in mix.values())
+            for key in ("attn_macs", "dn_step_macs", "dn_rows", "kernel_bytes")}
 
 
 def _typed(rec: dict, mix: dict) -> dict:
@@ -236,6 +264,8 @@ def decode_token(s: dict, hit: float = 0.0, ne1_layers: int | None = None, pos: 
         mix = {
             # the weights (the shared experts' with them), the DeltaNet state read and written, the KV cache read
             "resident": sum(v["resident"] for v in m.values()) + s["type_weights"]["shared"],
+            # of which the K / V the decode attention reads, at its measured rate (seconds(), G604)
+            "kv": m["attention"]["kv"],
             # per mixer; a layer's two norms (unfused for f32 gains) and its mixer's residual add; embedding, final norm,
             # the head's quantiser and GEMV, argmax (its parts, then the final reduction: two launches
             # [measured, research/n5/results/n35/p11/q35_token_nsys_counts.json])
@@ -362,8 +392,13 @@ def prefill_pass(s: dict, rows: int, touched: float | Callable[[int], float] | N
         rec.update(mixer_launches=ml, launches=rec["launches"] + shared_launches(s, rows) + ml,
                    resident=sum(v["resident"] for v in m.values()) + s["type_weights"]["shared"],
                    macs=L * rows * (k * 3 * s["I"] * H + E * H) + rows * s["lin_macs"]["shared"]
-                   + sum(v["macs"] for v in m.values()))
+                   + sum(v["macs"] for v in m.values()), **_work(m))
         return _typed(rec, m)
+    # 2..MOE_ROWS rows: one sub-chunk on moe.rows_hg1 (engine_moe.cu: hg1 && S <= hg1_rows && !on_gpu; every layer's
+    # experts on the host here): a wait_flag launch and one HG1 event wait per layer in place of the stream sync
+    # [measured on the tiny model: tests/test_q35_prefill.py T5, FIXES G608 b]. Its resident blocks (NE1) are not
+    # modelled on this path (G599 b).
+    hg1 = rows <= MOE_ROWS
     chunks = [min(MOE_ROWS, rows - r) for r in range(0, rows, MOE_ROWS)]
     # touched: per sub-chunk, a number or touched(sub-chunk rows) (Codex s5p1 r2 #3: a tail's 2-row sub-chunk is not
     # charged a 16-row count)
@@ -379,14 +414,15 @@ def prefill_pass(s: dict, rows: int, touched: float | Callable[[int], float] | N
                # the shared expert runs once per sub-chunk (Codex s5p1 r2 #2)
                "resident": sum(v["resident"] for v in m.values()) + len(chunks) * s["type_weights"]["shared"],
                # the router runs on the device on this path too (Codex s5p1 #1)
-               "macs": L * rows * E * H + rows * s["lin_macs"]["shared"] + sum(v["macs"] for v in m.values())}
+               "macs": L * rows * E * H + rows * s["lin_macs"]["shared"] + sum(v["macs"] for v in m.values()),
+               **_work(m)}
     rec = {
         **mix,
-        "path": "cpu", "pcie": 0, "dram": round(L * t * raw), "vram": L * rows * rt,
+        "path": "rows_hg1" if hg1 else "cpu", "pcie": 0, "dram": round(L * t * raw), "vram": L * rows * rt,
         "d2h": L * rows * (2 * k * 4 + H * 2), "h2d": L * rows * H * 4,
-        # 2 route + f32_to_f16 (+ the shared expert's) per sub-chunk, one add
-        "launches": len(chunks) * (L * 3 + shared_launches(s)) + L + mix.get("mixer_launches", 0),
-        "syncs": L * len(chunks),
+        # 2 route + f32_to_f16 (+ the shared expert's) per sub-chunk, one add (+ rows_hg1's wait_flag)
+        "launches": len(chunks) * (L * 3 + shared_launches(s)) + L + (L if hg1 else 0) + mix.get("mixer_launches", 0),
+        "syncs": L * len(chunks),  # stream syncs per sub-chunk; rows_hg1: one event wait per layer
     }
     return _typed(rec, m) if m else rec
 
@@ -518,12 +554,26 @@ def group_size(s: dict, R: int, resident: int = 0, touched: Callable[[int], floa
 
 
 def seconds(b: dict, fixed: bool = False) -> float:
-    """Time of a byte / count record under RATES (the CPU and the GPU parts are serial on these paths)."""
+    """Time of a byte / count record under RATES (the CPU and the GPU parts are serial on these paths). A layer-typed
+    record (qwen3_5_moe) is timed at its family's measured rates: a decode token's K / V (kv) at the decode
+    attention's read rate; a pass's attention scores and values (attn_macs) and DeltaNet step (dn_rows, its MACs
+    dn_step_macs and its K / V and state bytes, kernel_bytes, inside those kernels' times) at theirs; a batched pass's
+    other MACs at the fitted q35_macs and its launches at the exposed q35_launch_us (they overlap the kernels), a row
+    pass's (GEMVs) at gpu_macs and launch_us. Any other record keeps gpu_macs and launch_us."""
     ov = b.get("overlap", 0)  # VRAM bytes read while the CPU reads its DRAM bytes: the longer of the two counts
     t = max(b.get("dram", 0) / (rate("dram_gbs") * 1e9), ov / (rate("vram_gbs") * 1e9))
     st = b.get("stream", 0)  # PCIe bytes copied while the host launches and the GPU computes: the longer of the two
-    work = (b.get("vram", 0) - ov + b.get("resident", 0)) / (rate("vram_gbs") * 1e9) + b["launches"] * rate("launch_us") * 1e-6
-    work += b.get("macs", 0) / rate("gpu_macs")
+    kv, own = b.get("kv", 0), b.get("kernel_bytes", 0)
+    typed, batched = "attn_macs" in b, b.get("path") in ("batch", "group")
+    launch = rate("q35_launch_us") if typed and batched else rate("launch_us")
+    work = (b.get("vram", 0) - ov + b.get("resident", 0) - kv - own) / (rate("vram_gbs") * 1e9) + b["launches"] * launch * 1e-6
+    work += kv / (rate("attn_decode_gbs") * 1e9)
+    if typed:
+        lin = b.get("macs", 0) - b["attn_macs"] - b["dn_step_macs"]
+        work += lin / rate("q35_macs" if batched else "gpu_macs")
+        work += b["attn_macs"] / rate("attn_prefill_macs") + b["dn_rows"] * rate("dn_step_us") * 1e-6
+    else:
+        work += b.get("macs", 0) / rate("gpu_macs")
     t += max(work, st / (rate("pcie_gbs") * 1e9)) if st else work  # (the 30B: its stream up to 512 rows, its work from 1,024)
     t += (b.get("pcie", 0) - st + b.get("d2h", 0) + b.get("h2d", 0)) / (rate("pcie_gbs") * 1e9)
     t += b["syncs"] * rate("sync_us") * 1e-6

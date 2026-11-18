@@ -57,6 +57,26 @@
    "fixed_ms": [
     3.6,
     "calc: the measured 6.4 ms outside the CPU experts (results/n32/qa) less the launch and sync terms"
+   ],
+   "attn_decode_gbs": [
+    42.32,
+    "measured: K / V bytes per position over decode_attention_kv1_kernel<8, 2>'s added time from context 4,051 to 24,467 (research/n5/results/n35/drill/results/q35_drill.json)"
+   ],
+   "attn_prefill_macs": [
+    237700000000.0,
+    "measured: attention scores and values per second of the attention kernels at 4,031 rows (research/n5/results/n35/drill/results/q35_drill.json)"
+   ],
+   "dn_step_us": [
+    35.82,
+    "measured: dn_step_kernel per row and DeltaNet layer at 4,031 rows, a serial walk (research/n5/results/n35/drill/results/q35_drill.json)"
+   ],
+   "q35_launch_us": [
+    1.375,
+    "measured: the GPU's idle time per launch of the 4,031-row prompt pass, kernel-bound (research/n5/results/n35/drill/results/q35_drill.json)"
+   ],
+   "q35_macs": [
+    1048000000000.0,
+    "calc: fitted to the 4,031-row TTFT (P12's 21.28 s) with every other term at its rate; batched passes only (research/n5/results/n35/prefill_model/q35_prefill_prediction_p1.json calibration)"
    ]
   },
   "mixer_launches": [
@@ -282,6 +302,7 @@
   "4096": {
    "record": {
     "resident": 1258015232,
+    "kv": 83886080,
     "mixer_launches": 446,
     "dram": 303430631,
     "vram": 315229209,
@@ -339,6 +360,72 @@
      "bare_tok_s": 27.5
     }
    },
+   "recalibrated": {
+    "label": "calc: the constructions with the K / V bytes (83.9 MB) at attn_decode_gbs 42.32 (measured, research/n5/results/n35/drill/results/q35_drill.json) in place of the resident byte rate (counts_L: added, it had no byte term); measured: P12 (research/n5/results/n35/p12/results/q35_p12.json), the median of the rows",
+    "constructions": {
+     "p1": {
+      "fixed": 0.0,
+      "launches": 1.98,
+      "syncs": 0.695,
+      "resident": 7.344,
+      "routers": 0.525,
+      "copies": 0.493,
+      "attention_kv": 1.982,
+      "outside_cpu_experts": 13.018,
+      "token_ms": 30.49,
+      "bare_tok_s": 32.8
+     },
+     "p1_every_launch": {
+      "fixed": 0.0,
+      "launches": 3.142,
+      "syncs": 0.695,
+      "resident": 7.344,
+      "routers": 0.525,
+      "copies": 0.493,
+      "attention_kv": 1.982,
+      "outside_cpu_experts": 14.18,
+      "token_ms": 31.65,
+      "bare_tok_s": 31.6
+     },
+     "counts_L": {
+      "fixed": 3.6,
+      "launches": 4.56,
+      "syncs": 1.6,
+      "resident": 0.0,
+      "routers": 0.0,
+      "copies": 0.0,
+      "attention_kv": 1.982,
+      "outside_cpu_experts": 11.742,
+      "token_ms": 29.21,
+      "bare_tok_s": 34.2
+     },
+     "bytes_C": {
+      "outside_cpu_experts": 14.758,
+      "token_ms": 32.23,
+      "bare_tok_s": 31.0
+     },
+     "bytes_plus_launches_H": {
+      "outside_cpu_experts": 20.266,
+      "token_ms": 37.73,
+      "bare_tok_s": 26.5
+     }
+    },
+    "kv_ms": 1.982,
+    "bare_tok_s": 32.8,
+    "token_ms": 30.49,
+    "range_bare_tok_s": [
+     26.5,
+     34.2
+    ],
+    "measured_tok_s": 32.04,
+    "miss_pct": 2.4,
+    "miss": false,
+    "before": {
+     "bare_tok_s": 34.4,
+     "miss_pct": 7.4,
+     "bytes_C_tok_s": 32.4
+    }
+   },
    "superseded": {
     "bytes_plus_launches_H_at_the_plan_734": {
      "outside_cpu_experts": 16.12,
@@ -375,6 +462,7 @@
   "24576": {
    "record": {
     "resident": 1677445632,
+    "kv": 503316480,
     "mixer_launches": 446,
     "dram": 303430631,
     "vram": 315229209,
@@ -432,6 +520,72 @@
      "bare_tok_s": 25.2
     }
    },
+   "recalibrated": {
+    "label": "calc: the constructions with the K / V bytes (503.3 MB) at attn_decode_gbs 42.32 (measured, research/n5/results/n35/drill/results/q35_drill.json) in place of the resident byte rate (counts_L: added, it had no byte term); measured: P12 (research/n5/results/n35/p12/results/q35_p12.json), the median of the rows",
+    "constructions": {
+     "p1": {
+      "fixed": 0.0,
+      "launches": 1.98,
+      "syncs": 0.695,
+      "resident": 7.344,
+      "routers": 0.525,
+      "copies": 0.493,
+      "attention_kv": 11.893,
+      "outside_cpu_experts": 22.929,
+      "token_ms": 40.4,
+      "bare_tok_s": 24.8
+     },
+     "p1_every_launch": {
+      "fixed": 0.0,
+      "launches": 3.142,
+      "syncs": 0.695,
+      "resident": 7.344,
+      "routers": 0.525,
+      "copies": 0.493,
+      "attention_kv": 11.893,
+      "outside_cpu_experts": 24.091,
+      "token_ms": 41.56,
+      "bare_tok_s": 24.1
+     },
+     "counts_L": {
+      "fixed": 3.6,
+      "launches": 4.56,
+      "syncs": 1.6,
+      "resident": 0.0,
+      "routers": 0.0,
+      "copies": 0.0,
+      "attention_kv": 11.893,
+      "outside_cpu_experts": 21.653,
+      "token_ms": 39.12,
+      "bare_tok_s": 25.6
+     },
+     "bytes_C": {
+      "outside_cpu_experts": 24.669,
+      "token_ms": 42.14,
+      "bare_tok_s": 23.7
+     },
+     "bytes_plus_launches_H": {
+      "outside_cpu_experts": 30.177,
+      "token_ms": 47.65,
+      "bare_tok_s": 21.0
+     }
+    },
+    "kv_ms": 11.893,
+    "bare_tok_s": 24.8,
+    "token_ms": 40.4,
+    "range_bare_tok_s": [
+     21.0,
+     25.6
+    ],
+    "measured_tok_s": 21.76,
+    "miss_pct": 14.0,
+    "miss": false,
+    "before": {
+     "bare_tok_s": 31.6,
+     "miss_pct": 45.2,
+     "bytes_C_tok_s": 29.2
+    }
+   },
    "superseded": {
     "bytes_plus_launches_H_at_the_plan_734": {
      "outside_cpu_experts": 19.461,
@@ -466,7 +620,7 @@
    }
   }
  },
- "close_the_loop": "the range exceeds 15% of the central figure at both contexts: the model is not calibrated for this family until P12; the 15% rule applies from the calibrated row on",
+ "close_the_loop": "the range exceeds 15% of the central figure at both contexts: the model is not calibrated for this family until P12; the 15% rule applies from the calibrated row on. After P12 and its drill-down (G604): decode.<context>.recalibrated, the K / V read at the measured attn_decode_gbs, against P12's measured tok/s",
  "findings": [
   "q35_decode_model.py:49 reads s1_bench.json's weights_mb (bytes / 1048576, native/carthage_native.cpp:447) as MB: the fitted R_res is 131.6 GB/s, not 125.5 [calc]",
   "moe.py's fixed_ms 3.6 with 6 us launches and 20 us syncs implies the 30B's resident weights are read above the measured 188.1 GB/s ceiling [calc]: the launch and sync estimates are too high by about 2x on that token",

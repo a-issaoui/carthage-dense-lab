@@ -82,13 +82,17 @@ def test_a_pass_without_logits_skips_the_head(s35):
 
 @pytest.mark.parametrize("touched", [None, {16: 12.0, 512: 16.0}])
 def test_the_prefill_grows_with_its_rows(s35, touched):
+    """The work grows everywhere, the time within a path. Across BATCH_MIN it may fall on this small shape: the row
+    path runs its CPU experts after the GPU's work (the serial DeltaNet step included) where the batched path hides
+    its expert stream behind that work (47 rows 22.6 ms, 48 rows 15.8 ms [calc])."""
     t = None if touched is None else moe.touched_rows(s35, touched)
     last = None
     for n in (1, 2, 16, 17, 47, 48, 100, 512, 513, 1024, 1500, 4096):
         r = moe.prefill(s35, n, 512, touched=t)
         cur = (r["seconds"], r.get("macs", 0))
         if last is not None:
-            assert r["seconds"] > last[0] and r["macs"] >= last[1], n
+            assert r["macs"] >= last[1], n
+            assert r["seconds"] > last[0] or n == moe.BATCH_MIN, n
         last = cur
 
 
@@ -188,8 +192,9 @@ def test_the_record_reproduces_the_plans_estimates():
     plan = r["plan_form"]["512"]
     assert plan["ttft_s"]["4096"] == pytest.approx(12.3, abs=0.05) and plan["ttft_s"]["24576"] == pytest.approx(85.4, abs=0.05)
     assert plan["launches_per_piece"] == 128752 and plan["g"] == 2
+    # after G605's recalibration one 512-row piece's work (2.58 s) covers its stream (2.35 s): g = 1, 8 groups
     model = r["arms"]["512"]
-    assert model["g"] == 2 and model["prompts"]["4096"]["groups"] == 4
+    assert model["g"] == 1 and model["prompts"]["4096"]["groups"] == 8
 
 
 def test_a_zero_piece_size_is_refused_by_name_before_the_restore():
@@ -257,9 +262,13 @@ def test_a_one_row_tail_is_the_decode_token_at_its_position(s35):
 
 
 def test_the_group_size_charges_no_head_on_its_pieces(kat):
-    """Codex s5p1 r4 #2: at R = 48 and 496 resident blocks two pieces' work (2.5748 s) does not cover the stream
-    (2.5766 s) once the head is not charged per piece, so the group is 3."""
-    assert moe.group_size(kat, 48, resident=496) == 3
+    """Codex s5p1 r4 #2: at R = 48 and 2,120 resident blocks three pieces' work (3 x 0.7138 s) does not cover the
+    stream (2.1471 s) once the head is not charged per piece, so the group is 4 (3 with the head) [calc, the rates
+    after G605's recalibration]."""
+    assert moe.group_size(kat, 48, resident=2120) == 4
+    p = moe.prefill_pass(kat, 48, resident=2120)  # with the head
+    work = moe.seconds(dict(p, stream=0, pcie=p["pcie"] - p["stream"]))
+    assert 3 * work > p["stream"] / (moe.rate("pcie_gbs") * 1e9)
 
 
 def test_the_shared_experts_gate_is_counted_per_row(kat):
@@ -268,3 +277,176 @@ def test_the_shared_experts_gate_is_counted_per_row(kat):
               if n != "embed" and ".sh_" in n)
     assert kat["shared_gated"] > 0
     assert kat["lin_macs"]["shared"] - lin == kat["shared_gated"] * kat["H"]
+
+
+# ---- the recalibration against the drill-down (FIXES G604, G605, G613; G608 b) --------------------------------------
+DRILL = ROOT / "research/n5/results/n35/drill/results/q35_drill.json"
+P12 = ROOT / "research/n5/results/n35/p12/results/q35_p12.json"
+DECODE_RECORD = ROOT / "research/n5/results/n35/decode_model/q35_decode_prediction_p1.json"
+
+
+def test_a_2_to_16_row_pass_takes_the_rows_hg1_path(s35):
+    """G608 (b), G599 (a): S <= MOE_ROWS on CPU-expert layers runs moe.rows_hg1 (engine_moe.cu: hg1 && S <= hg1_rows
+    && !on_gpu): one sub-chunk, one wait_flag launch and one HG1 event wait per layer in place of the stream sync.
+    Measured on the tiny model: 77 launches, 3 + 1 event and 1 stream syncs (tests/test_q35_prefill.py T5)."""
+    L = s35["layers"]
+    for rows in (2, 9, moe.MOE_ROWS):
+        p = moe.prefill_pass(s35, rows)
+        assert p["path"] == "rows_hg1" and p["syncs"] == L, rows
+        # 2 route + f32_to_f16 (+ the shared expert's), the add, and the wait_flag per layer
+        assert p["launches"] == L * 3 + moe.shared_launches(s35) + L + L + p["mixer_launches"]
+    over = moe.prefill_pass(s35, moe.MOE_ROWS + 1)  # two sub-chunks: the stream sync per layer and sub-chunk
+    assert over["path"] == "cpu" and over["syncs"] == 2 * L
+
+
+def test_kat_keeps_its_measured_counts(kat):
+    """(launches, event waits, stream waits) against P12's nsys counts, exact: a decoded token 966 / 41 / 1 (its
+    block waits are events, + stage_rows' event; the read-back's stream sync), the 20-row pass 1,414 / 1 / 81 (its
+    sub-chunk stream syncs + the read-back; stage_rows' event)."""
+    d, p = moe.decode_token(kat), moe.prefill_pass(kat, 20)
+    assert p["path"] == "cpu"
+    token, pass20 = (d["launches"], d["syncs"] + 1, 1), (p["launches"], 1, p["syncs"] + 1)
+    assert token == (966, 41, 1) and pass20 == (1414, 1, 81)
+    m = json.loads(P12.read_text())["nsys"]
+    assert token == tuple(m["token_cache0"][k]["measured"] for k in ("launches", "event_syncs", "stream_syncs"))
+    assert pass20 == tuple(m["prefill_20"][k]["measured"] for k in ("launches", "event_syncs", "stream_syncs"))
+
+
+def test_the_decode_kv_read_is_charged_at_the_measured_attention_rate(s35):
+    """G604 / G613: decode_attention_kv1_kernel reads K and V at the drill-down's per-position rate, not at the read
+    ceiling. The token's K/V bytes are a part of its resident bytes (key kv) and only they move."""
+    a, b = moe.decode_token(s35, pos=0), moe.decode_token(s35, pos=4096)
+    kv_pos = 2 * s35["kv_heads"] * s35["head_dim"] * 2
+    assert a["kv"] == 0 and b["kv"] == s35["attn_layers"] * kv_pos * 4096
+    assert b["resident"] - a["resident"] == b["kv"]
+    added = moe.seconds(b) - moe.seconds(a)
+    assert added == pytest.approx(b["kv"] / (moe.rate("attn_decode_gbs") * 1e9))
+    assert "kv" not in moe.prefill_pass(s35, 512, pos=4096)  # a prefill pass reads them in the prefill kernel
+
+
+def test_a_typed_pass_carries_its_attention_and_deltanet_step_work(s35):
+    """The attention's scores and values (attn_macs) and the DeltaNet step (dn_step_macs, dn_rows: rows x DeltaNet
+    layers) are parts of the pass's MACs, each timed at its own measured rate."""
+    for rows, pos in ((20, 0), (512, 1024)):
+        p = moe.prefill_pass(s35, rows, pos=pos)
+        qo, na, nd = s35["heads"] * s35["head_dim"], s35["attn_layers"], s35["dn_layers"]
+        assert p["attn_macs"] == na * 2 * qo * (rows * pos + rows * (rows + 1) // 2)
+        assert p["dn_rows"] == rows * nd and p["dn_step_macs"] == rows * nd * 2 * s35["dn_state"][0] // 4
+        assert p["attn_macs"] + p["dn_step_macs"] < p["macs"]
+    q = moe.prefill_pass(s35, 512, pos=1024)
+    lin = q["macs"] - q["attn_macs"] - q["dn_step_macs"]
+    quiet = dict(q, launches=0, syncs=0, vram=0, resident=0, kernel_bytes=0, stream=0, pcie=0, d2h=0, h2d=0)
+    assert moe.seconds(quiet) == pytest.approx(lin / moe.rate("q35_macs") + q["attn_macs"] / moe.rate("attn_prefill_macs")
+                                               + q["dn_rows"] * moe.rate("dn_step_us") * 1e-6)
+    # a batched pass's launches are exposed at the measured gap; a row pass keeps the eager launch
+    one = dict(quiet, launches=1000)
+    assert moe.seconds(one) - moe.seconds(quiet) == pytest.approx(1000 * moe.rate("q35_launch_us") * 1e-6)
+    row = moe.prefill_pass(s35, 20)
+    rq = dict(row, syncs=0, vram=0, resident=0, d2h=0, h2d=0, dram=0)
+    assert moe.seconds(rq) - moe.seconds(dict(rq, launches=0)) == pytest.approx(row["launches"] * moe.rate("launch_us") * 1e-6)
+
+
+def test_the_measured_rates_are_the_drill_downs():
+    """Each new rate is derived from the drill-down's record at 4,031 rows (prefill) and from its two decode contexts
+    (the per-position slope of the decode attention kernel), never typed by hand."""
+    d = json.loads(DRILL.read_text())
+    dec, pf = d["analysis"]["decode"], d["analysis"]["prefill"]["4096"]["vs_model"]
+    kern = next(r for r in dec["added_ms"] if r["kernel"].startswith("decode_attention_kv1_kernel"))
+    km = dec["kv_read_model"]
+    gbs = (km["24576"]["kv_bytes"] - km["4096"]["kv_bytes"]) / (kern["added"] * 1e-3) / 1e9
+    assert moe.rate("attn_decode_gbs") == round(gbs, 2)
+    assert moe.rate("attn_prefill_macs") == float(f"{pf['attention_effective_macs_per_s']:.4g}")
+    assert moe.rate("dn_step_us") == round(pf["dn_step_us_per_row_layer"], 2)
+    assert moe.rate("q35_launch_us") == round(pf["host_idle_us_per_launch"], 3)
+    for name in ("attn_decode_gbs", "attn_prefill_macs", "dn_step_us", "q35_launch_us"):
+        assert moe.RATES[name][1].startswith("measured") and "research/n5/results/n35/" in moe.RATES[name][1], name
+    # the one fitted rate says so, and the records do not list it as measured
+    assert moe.RATES["q35_macs"][1].startswith("calc: fitted to the 4,031-row TTFT")
+    gen = importlib.import_module("q35_prefill_prediction_p1")
+    assert "q35_macs" not in gen.MEASURED and "q35_macs" in gen.FITTED
+    rec = json.loads(RECORD.read_text())
+    assert "q35_macs" not in rec["measured_rates"] and "q35_macs" not in rec["calibration"]["rates"]
+    assert rec["calibration"]["fitted"]["q35_macs"][0] == pytest.approx(moe.rate("q35_macs"), rel=5e-3)
+
+
+def test_a_typed_prefill_pass_charges_each_byte_once(s35):
+    """Codex r1 #1: the K / V the attention reads and the DeltaNet state the step reads and writes are inside those
+    kernels' measured times, so the generic resident term leaves them out (kernel_bytes); the weights stay in it."""
+    p = moe.prefill_pass(s35, 512, pos=1024)
+    m = moe.mixers(s35, 512, 1024)
+    kv = s35["attn_layers"] * 2 * s35["kv_heads"] * s35["head_dim"] * 2 * (1024 + 512 - 1)
+    # dn_step_kernel's time covers the recurrent state only; the conv window is dn_conv's, read and written at vram_gbs
+    state, window = 2 * s35["dn_layers"] * s35["dn_state"][0], 2 * s35["dn_layers"] * s35["dn_state"][1]
+    assert window > 0
+    assert p["kernel_bytes"] == kv + state == m["attention"]["kernel_bytes"] + m["deltanet"]["kernel_bytes"]
+    only = {"path": "batch", "launches": 0, "syncs": 0, "resident": p["resident"], "kernel_bytes": p["kernel_bytes"],
+            "macs": 0, "attn_macs": 0, "dn_step_macs": 0, "dn_rows": 0}
+    assert moe.seconds(only) == pytest.approx((p["resident"] - kv - state) / (moe.rate("vram_gbs") * 1e9))
+    # the window bytes exactly once: adding them again to the kernel bytes takes exactly their time off
+    less = dict(only, kernel_bytes=p["kernel_bytes"] + window)
+    assert moe.seconds(only) - moe.seconds(less) == pytest.approx(window / (moe.rate("vram_gbs") * 1e9))
+    assert p["types"]["deltanet"]["resident"] - p["types"]["deltanet"]["kernel_bytes"] >= window
+    # the whole pass: the kernel terms plus the rest, the K / V and state bytes nowhere else
+    base = dict(p, resident=p["resident"] - p["kernel_bytes"], kernel_bytes=0)
+    assert moe.seconds(p) == pytest.approx(moe.seconds(base))
+    for rows in (20, 512):  # rows_hg1 / sub-chunk / batched passes alike
+        q = moe.prefill_pass(s35, rows, pos=100)
+        assert q["kernel_bytes"] == sum(v.get("kernel_bytes", 0) for v in q["types"].values())
+
+
+def test_the_row_path_keeps_its_own_mac_rate(s35, monkeypatch):
+    """Codex r1 #2: q35_macs is fitted on the batched GEMMs; a 2..47-row pass runs GEMVs and keeps gpu_macs."""
+    for rows in (16, 20):
+        p = moe.prefill_pass(s35, rows)
+        before = moe.seconds(p)
+        monkeypatch.setitem(moe.RATES, "q35_macs", (moe.rate("q35_macs") * 3, "test"))
+        assert moe.seconds(p) == before, rows
+        monkeypatch.setitem(moe.RATES, "gpu_macs", (moe.rate("gpu_macs") * 3, "test"))
+        assert moe.seconds(p) < before, rows
+        monkeypatch.undo()
+    b = moe.prefill_pass(s35, 512)
+    before = moe.seconds(b)
+    monkeypatch.setitem(moe.RATES, "q35_macs", (moe.rate("q35_macs") * 3, "test"))
+    assert moe.seconds(b) < before  # the batched pass takes it
+
+
+def test_the_calibration_builds_on_the_solved_rate_not_the_stored_one(kat, monkeypatch):
+    """Codex r2 #1: a stored q35_macs that has drifted from the fit does not reach the calibration's figures."""
+    gen = importlib.import_module("q35_prefill_prediction_p1")
+    ref = gen.calibration(kat)
+    monkeypatch.setitem(moe.RATES, "q35_macs", (2.5e12, "a stale value"))
+    cal = gen.calibration(kat)
+    assert cal["q35_macs_fit"] == ref["q35_macs_fit"]
+    assert cal["ttft_s"]["4031"]["model"] == 21.28 and cal["ttft_s"] == ref["ttft_s"]
+    assert cal["fitted"]["q35_macs"][0] == cal["q35_macs_fit"]
+    assert moe.rate("q35_macs") == 2.5e12  # the stored table is left as it was
+
+
+def test_the_ttft_is_fitted_at_4031_rows_and_holds_at_24447(kat):
+    """G605: the rates are taken at 4,031 rows (the drill-down's), q35_macs fitted so the 4,031-row TTFT is P12's;
+    24,447 rows is the held-out point, within 15% of P12's 208.4 s."""
+    gen = importlib.import_module("q35_prefill_prediction_p1")
+    cal = gen.calibration(kat)
+    assert cal["q35_macs_fit"] == pytest.approx(moe.rate("q35_macs"), rel=5e-3)
+    p12 = json.loads(P12.read_text())["timed"]
+    for ctx, n in (("4096", 4031), ("24576", 24447)):
+        row = cal["ttft_s"][str(n)]
+        assert row["measured"] == round(p12[ctx]["ttft_s"]["measured"], 2)
+        assert abs(row["model"] / row["measured"] - 1) <= 0.15, (n, row)
+    assert abs(cal["ttft_s"]["4031"]["miss_pct"]) < 1.0  # the fitted point
+
+
+def test_the_decode_record_regenerates_and_is_within_15_percent(kat):
+    """The decode record's generator, in memory, equals the committed JSON; its recalibrated prediction is within 15%
+    of P12's measured tok/s at both contexts."""
+    sys.path.insert(0, str(ROOT / "research/n5/results/n35/decode_model"))
+    gen = importlib.import_module("q35_decode_prediction_p1")
+    if not gen.B30_CBIN.exists():
+        pytest.skip("the 30B .cbin is not on this host")
+    rec = json.loads(DECODE_RECORD.read_text())
+    assert gen.build() == rec
+    p12 = json.loads(P12.read_text())["timed"]
+    for ctx in ("4096", "24576"):
+        r = rec["decode"][ctx]["recalibrated"]
+        assert r["measured_tok_s"] == round(p12[ctx]["tok_s"]["measured"], 2)
+        assert abs(r["bare_tok_s"] / r["measured_tok_s"] - 1) <= 0.15, (ctx, r)

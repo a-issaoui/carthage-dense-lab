@@ -16,6 +16,11 @@ and three parameter sets, each fitted on the same measured token of the 30B (all
   p1       the byte term at the decode floor (FIXES D12), the launch and sync estimates scaled by one factor so the
            30B token is reproduced, fixed = what is left (the stated prediction)
 Every figure in the output is labelled measured / calc / estimate.
+
+After P12 (FIXES G604, G613): decode.<context>.recalibrated holds the same constructions with the K / V bytes the
+decode attention reads charged at moe.RATES attn_decode_gbs (measured by the drill-down,
+research/n5/results/n35/drill/results/q35_drill.json) and P12's measured tok/s beside them; the figures above it are
+kept as P12 was held to them.
 """
 import json
 import sys
@@ -29,6 +34,7 @@ from tools.carthage_cost import moe  # noqa: E402
 MODELS = Path("/models/carthage-archive")
 KAT_CBIN = MODELS / "cbin-kat-dev" / "kat-dev.cbin"
 B30_CBIN = MODELS / "models" / "cbin" / "qwen3-coder-30b-a3b-w4g128.cbin"
+P12 = REPO / "research/n5/results/n35/p12/results/q35_p12.json"  # the measured decode rows (median tok/s)
 MAX_LEN, ROWS, CAP_MIB, MARGIN_MIB = 24576, moe.MOE_ROWS, 3600.0, 64.0  # the plan's section 4.2; rows: the family's cap
 CONTEXTS = (4096, 24576)
 # [measured replay, routes10.npz: 10 tasks, 12,525 output tokens, margin 3, half-life 128, at 1,114 blocks]; the
@@ -46,19 +52,22 @@ P11_MEASURED = {"cache0_mib": 1888, "cache_fit_mib": 3578, "resident_blocks": 13
 B30_RESIDENT_AS_READ = 788.8e6  # q35_decode_model.py:49 reads the bench's weights_mb as MB; it is MiB (finding 1)
 
 
-def out_ms(d: dict, p: dict, launches: int | None = None) -> dict:
-    """The model's terms for a decode record d under a parameter set p, milliseconds."""
+def out_ms(d: dict, p: dict, launches: int | None = None, kv_gbs: float = 0.0) -> dict:
+    """The model's terms for a decode record d under a parameter set p, milliseconds. kv_gbs: the K / V the decode
+    attention reads (d's kv bytes) at that rate, out of the resident term (0: inside it, as written before P12)."""
     n = d["launches"] if launches is None else launches
+    kv = d.get("kv", 0) if kv_gbs else 0
     t = {"fixed": p["fixed_ms"], "launches": n * p["launch_us"] * 1e-3, "syncs": d["syncs"] * p["sync_us"] * 1e-3,
-         "resident": d.get("resident", 0) / (p["res_gbs"] * 1e9) * 1e3 if p["res_gbs"] else 0.0,
+         "resident": (d.get("resident", 0) - kv) / (p["res_gbs"] * 1e9) * 1e3 if p["res_gbs"] else 0.0,
          "routers": (d["vram"] - d["overlap"]) / (p["router_gbs"] * 1e9) * 1e3 if p["router_gbs"] else 0.0,
          "copies": (d["d2h"] + d["h2d"]) / (p["pcie_gbs"] * 1e9) * 1e3 if p["pcie_gbs"] else 0.0}
+    if kv_gbs:
+        t["attention_kv"] = kv / (kv_gbs * 1e9) * 1e3
     t["outside_cpu_experts"] = sum(t.values())
     return {k: round(v, 3) for k, v in t.items()}
 
 
-def main() -> int:
-    kat_path, b30_path = (Path(a) for a in (sys.argv[1:3] + [str(KAT_CBIN), str(B30_CBIN)][len(sys.argv[1:3]):]))
+def build(kat_path: Path = KAT_CBIN, b30_path: Path = B30_CBIN) -> dict:
     h, h30 = moe.header(str(kat_path)), moe.header(str(b30_path))
     s, s30 = moe.shape(h), moe.shape(h30, symmetric=False)  # the 30B's fit token ran with its offsets stored
     r_cpu, r_vram, r_pcie = moe.rate("dram_gbs"), moe.rate("vram_gbs"), moe.rate("pcie_gbs")
@@ -129,6 +138,7 @@ def main() -> int:
     n1 = s["layers"]
     c_ne1 = (6 * l_us + s_us) * 1e-3 + s["k"] * s["H"] * 4 / (r_pcie * 1e9) * 1e3  # q35_decode_model.py C_NE1_MS
     rows = {}
+    kv_gbs, p12 = moe.rate("attn_decode_gbs"), json.loads(P12.read_text())["timed"]
     for ctx in CONTEXTS:
         d = moe.decode_token(s, HIT, n1, pos=ctx)
         cpu = max(d["dram"] / (r_cpu * 1e9), d["overlap"] / (r_vram * 1e9)) * 1e3
@@ -149,8 +159,33 @@ def main() -> int:
             v["bare_tok_s"] = round(1e3 / v["token_ms"], 1)
         lo, hi = (min(v["bare_tok_s"] for v in con.values()), max(v["bare_tok_s"] for v in con.values()))
         c = con["p1"]["bare_tok_s"]
+        # G604 / G613: the same constructions with the decode attention's K / V at its measured rate
+        kv_c = d["kv"] / (kv_gbs * 1e9) * 1e3 - d["kv"] / (res_fit * 1e9) * 1e3  # bytes_C: its byte rate to the kernel's
+        rec = {"p1": out_ms(d, p1, moe_l, kv_gbs), "p1_every_launch": out_ms(d, p1, None, kv_gbs),
+               "counts_L": out_ms(d, counts, moe_l, kv_gbs),
+               "bytes_C": {"outside_cpu_experts": round(c_ms + kv_c, 3)},
+               "bytes_plus_launches_H": {"outside_cpu_experts": round(
+                   con["bytes_plus_launches_H"]["outside_cpu_experts"] + kv_c, 3)}}
+        for v in rec.values():
+            v["token_ms"] = round(v["outside_cpu_experts"] + cpu, 2)
+            v["bare_tok_s"] = round(1e3 / v["token_ms"], 1)
+        meas = round(p12[str(ctx)]["tok_s"]["measured"], 2)
+        central = rec["p1"]["bare_tok_s"]
+        recal = {
+            "label": f"calc: the constructions with the K / V bytes ({d['kv'] / 1e6:.1f} MB) at attn_decode_gbs "
+                     f"{kv_gbs} (measured, research/n5/results/n35/drill/results/q35_drill.json) in place of the "
+                     "resident byte rate (counts_L: added, it had no byte term); measured: P12 "
+                     "(research/n5/results/n35/p12/results/q35_p12.json), the median of the rows",
+            "constructions": rec, "kv_ms": round(d["kv"] / (kv_gbs * 1e9) * 1e3, 3),
+            "bare_tok_s": central, "token_ms": rec["p1"]["token_ms"],
+            "range_bare_tok_s": [min(v["bare_tok_s"] for v in rec.values()), max(v["bare_tok_s"] for v in rec.values())],
+            "measured_tok_s": meas, "miss_pct": round((central / meas - 1) * 100, 1), "miss": abs(central / meas - 1) > 0.15,
+            "before": {"bare_tok_s": con["p1"]["bare_tok_s"],
+                       "miss_pct": round((con["p1"]["bare_tok_s"] / meas - 1) * 100, 1),
+                       "bytes_C_tok_s": con["bytes_C"]["bare_tok_s"]},
+        }
         rows[str(ctx)] = {
-            "record": d, "cpu_expert_ms": round(cpu, 2), "constructions": con,
+            "record": d, "cpu_expert_ms": round(cpu, 2), "constructions": con, "recalibrated": recal,
             "superseded": {"bytes_plus_launches_H_at_the_plan_734": old_h, "label": "outside the range (G541)"},
             "prediction": {"bare_tok_s": c, "token_ms": con["p1"]["token_ms"], "range_bare_tok_s": [lo, hi],
                            "range_token_ms": [round(1e3 / hi, 2), round(1e3 / lo, 2)],
@@ -222,7 +257,9 @@ def main() -> int:
         "launches_and_syncs": counts_now,
         "decode": rows,
         "close_the_loop": "the range exceeds 15% of the central figure at both contexts: the model is not calibrated for this "
-                          "family until P12; the 15% rule applies from the calibrated row on",
+                          "family until P12; the 15% rule applies from the calibrated row on. After P12 and its drill-down "
+                          "(G604): decode.<context>.recalibrated, the K / V read at the measured attn_decode_gbs, against "
+                          "P12's measured tok/s",
         "findings": [
             "q35_decode_model.py:49 reads s1_bench.json's weights_mb (bytes / 1048576, native/carthage_native.cpp:447) as MB: "
             f"the fitted R_res is {arena30 / (t30 * 1e-3) / 1e9:.1f} GB/s, not {res_fit:.1f} [calc]",
@@ -241,11 +278,21 @@ def main() -> int:
             f"the cache [calc], {m['cache0_mib']} [measured], and {loaded['ne1_blocks']} blocks by the fixed layout (G548)",
         ],
     }
+    return out
+
+
+def main() -> int:
+    out = build(*(Path(a) for a in sys.argv[1:3]))
     (HERE / "q35_decode_prediction_p1.json").write_text(json.dumps(out, indent=1) + "\n")
-    print(json.dumps({"blocks": blocks, "vram": vram["chunk_rule_mib"], "launches": counts_now,
-                      "as_loaded": {k: as_loaded[k] for k in ("cache0_mib", "cache_fit_mib", "blocks")}, "p1": {k: round(v, 3) for k, v in p1.items()},
-                      "decode": {c: r["prediction"] for c, r in rows.items()},
-                      "outside_ms": {c: {k: v["outside_cpu_experts"] for k, v in r["constructions"].items()} for c, r in rows.items()}}, indent=1))
+    v, dec = out["vram_24576"], out["decode"]
+    print(json.dumps({"blocks": v["rope_cut_to_max_len"]["ne1_blocks"], "vram": v["rope_cut_to_max_len"]["chunk_rule_mib"],
+                      "launches": out["launches_and_syncs"],
+                      "as_loaded": {k: v["as_the_drivers_load"][k] for k in ("cache0_mib", "cache_fit_mib", "blocks")},
+                      "p1": out["model"]["parameter_sets"]["p1"], "decode": {c: r["prediction"] for c, r in dec.items()},
+                      "recalibrated": {c: {k: r["recalibrated"][k] for k in ("bare_tok_s", "measured_tok_s", "miss_pct",
+                                                                            "range_bare_tok_s")} for c, r in dec.items()},
+                      "outside_ms": {c: {k: x["outside_cpu_experts"] for k, x in r["constructions"].items()}
+                                     for c, r in dec.items()}}, indent=1))
     return 0
 
 

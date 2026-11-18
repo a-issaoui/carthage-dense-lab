@@ -189,7 +189,12 @@ def test_the_dry_run_builds_every_command_and_feeds_every_parser(tmp_path):
         assert p["cpu_experts_s"]["measured"] == 0.0 and p["ttft_s"]["predicted"] == d["predictions"]["prefill"][ctx]["ttft_s"]
         assert set(p["groups_s"]) >= {"attention", "dn_step", "linears"}
     assert an["prefill"]["growth_per_row"]["attention"] > 2  # the fake's attention grows with rows x positions
-    assert d["predictions"]["g605_record_ttft_s"] == {"4096": 15.53, "24576": 105.02}
+    # the dry run reads the prefill record as it stands (recalibrated since, G605); the baseline this queue ran
+    # against is the committed result's, held as the literal it was
+    g605 = json.loads(q.PREFILL_RECORD.read_text())["arms"]["512"]["prompts"]
+    assert d["predictions"]["g605_record_ttft_s"] == {k: g605[k]["ttft_s"] for k in ("4096", "24576")}
+    ran = json.loads((q.HERE / "results" / "q35_drill.json").read_text())["predictions"]["g605_record_ttft_s"]
+    assert ran == {"4096": 15.53, "24576": 105.02}
     assert "DRY RUN" in log and "others' CPU" in log
 
 

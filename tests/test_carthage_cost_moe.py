@@ -475,7 +475,10 @@ def test_a_family_token_reads_its_weights_its_state_and_its_kv():
     warm = moe.decode_token(s, hit=0.5, pos=100)
     assert warm["launches"] - d["launches"] == L35 * 6 and warm["resident"] == d["resident"]
     quiet = dict(d, launches=0, syncs=0, d2h=0, h2d=0, dram=0)
-    assert moe.seconds(quiet) == pytest.approx((d["vram"] + d["resident"]) / (moe.rate("vram_gbs") * 1e9))
+    # the K / V of the 100 positions (part of resident) at the decode attention's measured rate (G604)
+    assert d["kv"] == 100 * 2 * 2 * 2 * HD35 * 2 and d0["kv"] == 0
+    assert moe.seconds(quiet) == pytest.approx((d["vram"] + d["resident"] - d["kv"]) / (moe.rate("vram_gbs") * 1e9)
+                                               + d["kv"] / (moe.rate("attn_decode_gbs") * 1e9))
     assert "resident" not in moe.decode_token(moe.shape(hdr()))  # the 30B's are inside fixed_ms: its record is unchanged
     with pytest.raises(ValueError):
         moe.decode_token(s, pos=-1)
