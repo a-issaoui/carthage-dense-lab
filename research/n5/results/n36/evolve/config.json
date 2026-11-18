@@ -1,0 +1,35 @@
+{
+ "format": "carthage-evolve-config/1",
+ "frozen": false,
+ "budget": {
+  "s_per_task": {"value": 600, "why": "[estimate] not frozen: after the plan turn (25 s) it pays for 4 candidates at the measured candidate cost below (floor(575 / 132.7) = 4), the bottom of the candidate range, and a refinement only when sessions end early; 32 tasks x 600 s = 5.33 h per arm at most [calc]. Both arms read this one figure."}
+ },
+ "measured": {
+  "tokens_per_candidate": {"value": 2047, "why": "[measured] output tokens per task, the mean of the 32 rows of research/n5/results/n34/qd/e2e2_kat_k6.json (65,494 / 32; 1,838 in e2e2_kat_nohdr.json): one plain session of KAT-Coder-V2.5-Dev Q4_K_M under llama.cpp 5a4afd8, variant nohdr,run,short,terse. To be re-measured on the row the first real run is compared with."},
+  "tokens_per_s": {"value": 15.91, "why": "[measured] output tokens per second of agent wall time in the same row (65,494 tokens / 4,117.4 s): prompt evaluation, tool runs and the client are inside it, so tokens_per_candidate / tokens_per_s is a session's wall time (128.7 s)."},
+  "tokens_per_plan": {"value": 400, "why": "[estimate] output tokens of the plan turn (a few observations and up to ten one-line plans, no edit); no row has run one yet. To be replaced by the first dry row's figure before the config is frozen."},
+  "eval_s_per_candidate": {"value": 2.0, "why": "[estimate] one boxed byte-compile + unittest run and one boxed ruff run on a task of at most four small files; counted twice per candidate (its own evaluation and the cross-run of the model-written tests). To be replaced by the eval wall_s the first record holds."}
+ },
+ "constants": {
+  "max_refine_rounds": {"value": 1, "why": "[estimate] from the literature, as read out by the coordinator (Olausson et al., 'Is Self-Repair a Silver Bullet for Code Generation?': at equal budget 10 programs x 1 repair = 1.05x, 2 programs x 10 repairs = 0.97x; not re-read here): breadth beats repair depth, so the budget goes to distinct candidates and at most one refinement round, and only on a concrete compiler, lint or test failure. An A/B once the first row exists."},
+  "candidates_min": {"value": 4, "why": "[estimate] the bottom of the candidate range (the same read-out, 4 to 10): below four the loop is the baseline with a plan turn. The count itself is derived: the slots the budget pays for at the measured cost, less the refinement rounds, held inside the range."},
+  "candidates_max": {"value": 10, "why": "[estimate] the top of the candidate range (the same read-out): past ten, greedy candidates that differ only by their plan text are expected to collapse; to be checked against distinct_behaviours in the first record."},
+  "flaky_runs": {"value": 2, "why": "[calc] the smallest number of runs of the shipped tests on the untouched tree that can show a test whose result is not stable; such a test is excluded from every verdict and recorded."},
+  "min_session_s": {"value": 20.0, "why": "[estimate] no session starts with less than this left: the shortest successful task of e2e2_kat_k6.json took longer than 20 s of wall time, so a shorter session cannot finish an edit and would only be recorded as a timeout."},
+  "eval_timeout_s": {"value": 120.0, "why": "[calc] the hidden-test step's own limit (e2e1.py HIDDEN_TIMEOUT_S): a candidate whose visible tests need longer would fail the scoring step's limit as well."},
+  "feedback_chars": {"value": 3000, "why": "[estimate] the tail of the evaluator's output a refinement prompt carries, about 1,000 tokens: a small part of the 24,576-token window the KAT rows ran at, and unittest prints the failing assertions last."},
+  "lint_select": {"value": "E9,F63,F7,F82", "why": "[calc] ruff's rules for syntax errors, invalid comparisons, misplaced statements and undefined names: findings that are defects in any code. Style rules are left out, the tasks' own files were not written to pass them; a candidate is rejected only for more findings than the task's original tree has."},
+  "leak_line_min_chars": {"value": 12, "why": "[estimate] the shortest line of a hidden test that the strict leak scan treats as evidence (lines also found in a task's public files, prompt or solution are never used); shorter lines ('pass', 'r = f(x)') match unrelated code."}
+ },
+ "approaches": [
+  {"name": "minimal", "text": "Make the smallest change that satisfies the task: edit only the lines that must change and keep every existing name and structure."},
+  {"name": "rewrite", "text": "Rewrite each function the task concerns from scratch, working from its docstring and the task text rather than from the existing body."},
+  {"name": "tests-first", "text": "First write a unittest file that asserts every requirement and example stated in the task and the docstrings, run it and see it fail, then implement until it passes."},
+  {"name": "other-algorithm", "text": "Solve it with a different algorithm or data structure than the existing code uses or the obvious one, then check the edge cases the task and the docstrings name."}
+ ],
+ "prompts": {
+  "plan": "Do not edit any file in this turn. Read the task and the files it names. First write two or three short observations: what the task requires and where a solution can go wrong. Then give {n} different ways to solve it, different in the idea and not in the wording, each on one line of the form 'PLAN k: ...'.",
+  "refine_failing": "A previous attempt at this task is already in the working tree (git diff shows it). The checks below were run on it and did not all pass. Fix what fails.",
+  "refine_passing": "A previous attempt at this task is already in the working tree (git diff shows it) and it passes the checks below. Compare it with every requirement of the task; change it only where a requirement is not met."
+ }
+}
