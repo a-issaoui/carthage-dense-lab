@@ -19,7 +19,9 @@ fp32 add rounded to fp16. `mutant` breaks the composition on purpose (the tests 
     no_residual:<layer>  that DeltaNet layer's mixer output replaces the stream instead of being added to it
     wrong_gain           layer 0's post norm takes the gain of its input norm
     stale_group          the expert block of a pass of several rows reads the post-norm rows of the pass before it when
-                         that pass had as many (a group of batched pieces whose block does not switch pieces)"""
+                         that pass had as many (a group of batched pieces whose block does not switch pieces)
+    drop_window          every pass after the slot's first starts its DeltaNet layers on a zeroed conv window (the
+                         window not carried across a cut; the state S is)"""
 import importlib
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -103,6 +105,9 @@ class ModelRef:
         n = len(ids)
         assert n >= 1 and self.len + n <= self.max_len
         x = self.embedding(ids)
+        if self.mutant == "drop_window" and self.len:
+            for li in self.dn.layers:
+                self.dn.win[li].zero_()
         order = list(range(len(self.types)))
         if self.mutant == "swap_types":
             order[0], order[1] = order[1], order[0]
