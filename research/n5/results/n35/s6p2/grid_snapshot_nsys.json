@@ -1,0 +1,65 @@
+{
+ "what": "N35 stage 6 P2: one prefill of 1,573 rows (a group of three 512-row pieces, then a 37-row tail) with grid snapshots on (Q 1) minus the same with them off (Q 0), tiny model of tests/q35_dn.py, carthage-native snapshots under nsys --trace=cuda (research/n5/results/n35/p12/nsys_counts.py), GEMV cache warm; tests/test_q35_grid_snapshots.py::test_b_a_snapshot_adds_four_copies_and_nothing_else",
+ "snapshots": 3,
+ "per_snapshot_measured": {
+  "launches": 0.0,
+  "kernel_instances": 0.0,
+  "stream_syncs": 0.0,
+  "event_syncs": 0.0,
+  "memcpy_async": 4.0,
+  "host_waits": 0
+ },
+ "per_snapshot_calc": {
+  "launches": 0,
+  "kernel_instances": 0,
+  "stream_syncs": 0,
+  "event_syncs": 0,
+  "memcpy_async": 4,
+  "memcpy_async_kat": 60,
+  "bytes": 74752,
+  "bytes_kat": 65863680
+ },
+ "mutant_snap_extra_sync_per_snapshot": {
+  "stream_syncs": 1.0,
+  "memcpy_async": 4.0
+ },
+ "copy_time_measured_ns": {
+  "S_32768_B": {
+   "copies": 6,
+   "avg": 6485.3,
+   "min": 5248,
+   "max": 12224
+  },
+  "window_4608_B": {
+   "copies": 6,
+   "avg": 1120.0,
+   "min": 1088,
+   "max": 1152
+  },
+  "per_snapshot_avg_us": 15.21,
+  "per_snapshot_avg_us_second_run": 13.07,
+  "per_snapshot_min_us": 12.67,
+  "effective_gb_per_s_avg": 4.91
+ },
+ "copy_time_predicted": {
+  "tiny_us_at_6_32_gb_per_s": 11.8,
+  "kat_ms_at_6_32_gb_per_s": 10.4,
+  "label": "estimate (the plan's D2 rate)"
+ },
+ "hold": {
+  "what": "CARTHAGE_TEST_FAULT=snap_hold:200: each group's staging events recorded after it behind a 200 ms host sleep, so no host sync follows them before the next group; on - off, same prompt; tests/test_q35_grid_snapshots.py::test_g_a_copy_unfinished_at_the_harvest_adds_no_wait",
+  "measured": {
+   "launches": 0,
+   "kernel_instances": 0,
+   "stream_syncs": 0,
+   "event_syncs": 0,
+   "memcpy_async": 12,
+   "host_waits": 0
+  },
+  "mutant_snap_block": {
+   "event_syncs": 3,
+   "host_waits": 3,
+   "memcpy_async": 12
+  }
+ }
+}

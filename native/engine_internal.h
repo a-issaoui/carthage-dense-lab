@@ -275,4 +275,6 @@ namespace carthage {
 static const int GRAPH_MAX_ROWS = 8;
 static const int MOE_ROWS = 16;  // MoE blocks run in <= 16-row sub-chunks (the Python engine's grouped-kernel path)
 static const float MLA_NORM_EPS = 1e-6f;  // q_a / kv_a norms: the modeling code's class default (runtime/engine.py)
+// TEST ONLY: a CARTHAGE_TEST_FAULT value by name (engine_forward.cu): the text after "name:", "" bare, nullptr absent
+const char* state_fault(const char* name);
 }  // namespace carthage

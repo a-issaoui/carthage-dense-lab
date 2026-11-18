@@ -1989,6 +1989,14 @@ static int layout(const char* model, int slots, int max_len) {
 //   W f       the dn_get buffers of every DeltaNet layer (S, then the window), raw, in the block's order
 //   R n       Engine::rollback(slot, n) without a state;  Z: Engine::reset(slot);  B: "bytes", Engine::state_bytes()
 //   K         "kv": Engine::kv_digest
+// N35 stage 6 P2 (tests/test_q35_grid_snapshots.py): Q 1|0  Engine::set_grid_snapshots;  A n|off  set_stop_after;
+//   F ids  the same rows through Engine::prefill_kv (no logits read-back);  E  take only;  Y  wait_grid_snapshots,
+//   then take. P, F, E and Y report "idle" (the compute stream had nothing queued right after the call, before the
+//   records are taken), "pending" (grid_snapshots_pending after the take); P also "stopped"; and "snaps", the
+//   snapshots the take returned (take_grid_snapshots: this call's or an earlier one's, kept by this driver in order,
+//   refused calls included): [{"i": index, "pos", "fnv": fnv1a64 of the block}];  B also "staging"
+//   (snapshot_staging_bytes), "waits" (grid_snapshot_waits) and "free" (free staging blocks);  X i f  record i's
+//   block written raw to f ("-": not written), with its identity: "i", "pos", "slot", "grid", "gen", "epoch", "hash", "ids_fnv", "n_ids"
 static void CUDART_CB snapshots_sleep(void* ms) {  // owns ms: one immutable duration per queued callback
     const std::unique_ptr<const int> own(static_cast<const int*>(ms));
     std::this_thread::sleep_for(std::chrono::milliseconds(*own));
@@ -1996,10 +2004,22 @@ static void CUDART_CB snapshots_sleep(void* ms) {  // owns ms: one immutable dur
 
 static int snapshots(const char* model, int max_len, int chunk, int slots) {
     if (chunk < 1 || slots < 1) throw std::runtime_error("snapshots: chunk >= 1, slots >= 1");
-    Engine eng(model, slots, max_len, 512, 0, expert_gpu_mb());
+    std::unique_ptr<Engine> own;
+    try {  // a failed load reports the staging blocks it left allocated (tests/test_q35_grid_snapshots.py, round 4)
+        own = std::make_unique<Engine>(model, slots, max_len, 512, 0, expert_gpu_mb());
+    } catch (const std::exception& e) {
+        std::string m = e.what();
+        for (char& ch : m)
+            if (ch == '"' || ch == '\\' || (unsigned char)ch < 0x20) ch = ' ';
+        printf("{\"load_error\": \"%s\", \"live_staging\": %ld}\n", m.c_str(), Engine::live_snapshot_blocks());
+        fflush(stdout);
+        return 1;
+    }
+    Engine& eng = *own;
     struct PinnedFree { void operator()(char* p) const { (void)cudaFreeHost(p); } };
     struct Snap { int len = 0; int32_t last = 0; std::unique_ptr<char, PinnedFree> block; };
     std::map<int, Snap> snaps;
+    std::vector<Engine::GridSnap> grid;  // every P's grid snapshots, in order (X i)
     std::vector<int32_t> last(slots, 0);
     int slot = 0;
     const auto word = [](std::istringstream& a, const char* what) {
@@ -2023,8 +2043,34 @@ static int snapshots(const char* model, int max_len, int chunk, int slots) {
                 slot = s;
             } else if (cmd == "P") {
                 const std::vector<int32_t> ids = parse_ids(a, "snapshots");
-                last[slot] = argmax_host(eng.prefill(slot, ids, chunk, eng.seq_len(slot) > 0));
-                extra = ", \"tok\": " + std::to_string(last[slot]);
+                const std::vector<float> lg = eng.prefill(slot, ids, chunk, eng.seq_len(slot) > 0);
+                if (eng.prefill_stopped()) {
+                    extra = ", \"stopped\": true";
+                } else {
+                    last[slot] = argmax_host(lg);
+                    extra = ", \"stopped\": false, \"tok\": " + std::to_string(last[slot]);
+                }
+            } else if (cmd == "F") {
+                eng.prefill_kv(slot, parse_ids(a, "snapshots"), chunk, eng.seq_len(slot) > 0);
+            } else if (cmd == "E" || cmd == "Y") {
+                // the take (and Y's wait) below, after the report's idle check
+            } else if (cmd == "Q") {
+                eng.set_grid_snapshots(parse_int(word(a, "snapshots Q 0|1").c_str(), "snapshots Q 0|1") != 0);
+            } else if (cmd == "A") {
+                const std::string w = word(a, "snapshots A n|off");
+                eng.set_stop_after(w == "off" ? -1 : parse_int(w.c_str(), "snapshots A n"));
+            } else if (cmd == "X") {
+                const size_t i = (size_t)parse_int(word(a, "snapshots X i").c_str(), "snapshots X i");
+                const Engine::GridSnap& r = grid.at(i);
+                const std::string path = word(a, "snapshots X file");
+                if (path != "-") write(path, r.state.data(), r.state.size());
+                char h[2][24];
+                snprintf(h[0], sizeof h[0], "%016llx", (unsigned long long)r.hash);
+                snprintf(h[1], sizeof h[1], "%016llx", (unsigned long long)fnv1a64(r.ids.data(), r.ids.size() * 4));
+                extra = ", \"i\": " + std::to_string(i) + ", \"pos\": " + std::to_string(r.pos) + ", \"slot\": " +
+                        std::to_string(r.slot) + ", \"grid\": " + std::to_string(r.grid) + ", \"gen\": " +
+                        std::to_string(r.gen) + ", \"epoch\": " + std::to_string(r.kv_epoch) + ", \"hash\": \"" +
+                        h[0] + "\", \"ids_fnv\": \"" + h[1] + "\", \"n_ids\": " + std::to_string(r.ids.size());
             } else if (cmd == "D") {
                 const int n = parse_int(word(a, "snapshots D n").c_str(), "snapshots D n");
                 extra = ", \"tok\": [";
@@ -2101,7 +2147,10 @@ static int snapshots(const char* model, int max_len, int chunk, int slots) {
             } else if (cmd == "Z") {
                 eng.reset(slot);
             } else if (cmd == "B") {
-                extra = ", \"bytes\": " + std::to_string(eng.state_bytes());
+                extra = ", \"bytes\": " + std::to_string(eng.state_bytes()) + ", \"staging\": " +
+                        std::to_string(eng.snapshot_staging_bytes()) + ", \"waits\": " +
+                        std::to_string(eng.grid_snapshot_waits()) + ", \"free\": " +
+                        std::to_string(eng.grid_snapshot_free_blocks());
             } else if (cmd == "K") {
                 char h[24];
                 snprintf(h, sizeof h, "%016llx", (unsigned long long)eng.kv_digest(0xcbf29ce484222325ull));
@@ -2114,6 +2163,27 @@ static int snapshots(const char* model, int max_len, int chunk, int slots) {
             if (cmd != "L") extra.clear();
         }
         if (cmd == "L") extra = extra.empty() ? std::string() : ", \"idle\": " + extra;
+        if (cmd == "P" || cmd == "F" || cmd == "E" || cmd == "Y") {  // what the call left, refused or not
+            const bool idle = cudaStreamQuery(eng.debug_stream()) == cudaSuccess;
+            extra += std::string(", \"idle\": ") + (idle ? "true" : "false");
+            std::string list;
+            std::vector<Engine::GridSnap> taken;
+            try {  // a take that throws (a failed copy out of staging) is reported like a refused command
+                if (cmd == "Y") eng.wait_grid_snapshots();
+                taken = eng.take_grid_snapshots();
+            } catch (const std::exception& e) {
+                msg = e.what();
+            }
+            extra += ", \"pending\": " + std::to_string(eng.grid_snapshots_pending());
+            for (Engine::GridSnap& r : taken) {
+                char h[24];
+                snprintf(h, sizeof h, "%016llx", (unsigned long long)fnv1a64(r.state.data(), r.state.size()));
+                list += std::string(list.empty() ? "" : ", ") + "{\"i\": " + std::to_string(grid.size()) +
+                        ", \"pos\": " + std::to_string(r.pos) + ", \"fnv\": \"" + h + "\"}";
+                grid.push_back(std::move(r));
+            }
+            extra += ", \"snaps\": [" + list + "]";
+        }
         for (std::string* t : {&cmd, &msg})
             for (char& ch : *t)
                 if (ch == '"' || ch == '\\' || (unsigned char)ch < 0x20) ch = ' ';

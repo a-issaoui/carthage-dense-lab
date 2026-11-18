@@ -33,8 +33,12 @@ uint8_t* Engine::expert_block(size_t want) {
     return (uint8_t*)mem;
 }
 
+static std::atomic<long> snap_live_blocks{0};  // N35 stage 6 P2: grid snapshot staging blocks allocated, not freed
+long Engine::live_snapshot_blocks() { return snap_live_blocks.load(); }
+
 Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, int device, double expert_gpu_mb)
-    : n_slots_(n_slots), max_len_(max_len), max_rows_(max_rows), lens_(n_slots, 0) {
+    : n_slots_(n_slots), max_len_(max_len), max_rows_(max_rows), lens_(n_slots, 0), gen_(n_slots, 0),
+      kv_epoch_(n_slots, 0), cold_(n_slots, 0), tok_(n_slots) {
     // NaN / inf / a huge budget would reach a double -> long long cast (undefined) in the expert placement below
     if (!(expert_gpu_mb <= 1e12)) throw std::runtime_error("expert_gpu_mb must be <= 1e12 (< 0: auto)");  // NaN too
     const bool expert_auto = expert_gpu_mb < 0.0;  // N5 G360
@@ -847,6 +851,39 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     memset(host_rows_, 0, 3 * R * 8);  // the staging copy moves whole 8-byte ids slots: never uninitialized bytes
     CK(cudaMallocHost(&host_argmax_, 64 * 4));
     CK(cudaMallocHost(&host_logits_, (size_t)GRAPH_MAX_ROWS * 2 * cfg_.vocab * 2));
+    if (dn_layers_) {  // N35 stage 6 P2: the grid snapshots' staging, before any expert fit: host only, 0 device bytes
+        // 2g whole blocks (engine.h snap_stage_: a group takes at most one per piece, g, and at most the previous
+        // group's g are still owned when it is planned); each its own cudaMallocHost, so state_save's pinned check and
+        // the one-sync contract hold on every buffer (round 2)
+        const size_t pieces = std::max<size_t>(1, pc_.size()), g = 2 * pieces;
+        snap_stage_.assign(g, nullptr);
+        snap_ev_.assign(g, nullptr);
+        snap_busy_.assign(g, 0);
+        snap_rec_.assign(g, 0);
+        snap_of_.assign(pieces, -1);
+        // a throw from here on runs the constructor's cleanup (release), which frees every block and event made so far
+        // (Codex round 4 item 3). TEST ONLY (CARTHAGE_TEST_FAULT): snap_alloc_throw:N, the Nth block's allocation of
+        // the process throws in its place
+        static const char* const alloc_arg = state_fault("snap_alloc_throw");
+        static const long alloc_at = alloc_arg ? std::atol(alloc_arg) : 0;
+        static long allocs = 0;
+        snap_pend_.reserve(g);  // planning pushes a pending record before it marks a block owned: never reallocates
+        for (size_t i = 0; i < g; ++i) {
+            if (alloc_at && ++allocs == alloc_at) throw std::runtime_error("test fault: snap_alloc_throw");
+            CK(cudaMallocHost(&snap_stage_[i], state_bytes()));
+            ++snap_live_blocks;
+            CK(cudaEventCreateWithFlags(&snap_ev_[i], cudaEventDisableTiming));
+        }
+        snap_off_.assign(cfg_.layers, 0);
+        for (int i = 0, k = 0; i < cfg_.layers; ++i)
+            if (dn_s_[i]) {
+                snap_off_[i] = (size_t)k++ * (dn_s_bytes_ + dn_win_bytes_) / n_slots_;
+                snap_last_dn_ = i;
+            }
+        for (auto& t : tok_) t.assign(max_len_, 0);
+        fprintf(stderr, "carthage: grid snapshots: %zu x %zu B = %zu B (%.1f MiB) pinned host staging, 0 device bytes\n",
+                g, state_bytes(), g * state_bytes(), g * state_bytes() / 1048576.0);
+    }
     CK(cudaStreamCreateWithFlags(&st_, cudaStreamNonBlocking));
     CK(cudaEventCreateWithFlags(&staged_, cudaEventDisableTiming));
     CK(cudaEventRecord(staged_, st_));
@@ -1086,6 +1123,19 @@ void Engine::release() {
     if (host_rows_) cudaFreeHost(host_rows_);
     if (host_argmax_) cudaFreeHost(host_argmax_);
     if (host_logits_) cudaFreeHost(host_logits_);
+    // N35 stage 6 P2: the grid snapshots' staging. TEST ONLY (CARTHAGE_TEST_FAULT): snap_alloc_leak, left allocated
+    static const bool leak = state_fault("snap_alloc_leak");
+    for (char*& p : snap_stage_)
+        if (p && !leak) {
+            cudaFreeHost(p);
+            p = nullptr;
+            --snap_live_blocks;
+        }
+    for (auto& e : snap_ev_)
+        if (e && !leak) {
+            cudaEventDestroy(e);
+            e = nullptr;
+        }
     if (staged_) cudaEventDestroy(staged_);
     if (hg1_ev_) cudaEventDestroy(hg1_ev_);
     for (void* p : {(void*)ne1_cache_, (void*)ne1_tab_, (void*)ne1_a_, (void*)ne1_xs_, (void*)ne1_as_, (void*)ne1_g_,

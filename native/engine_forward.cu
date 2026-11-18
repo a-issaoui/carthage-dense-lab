@@ -4,6 +4,8 @@
 #include "sampling.h"
 #include "trace.h"
 #include <cxxabi.h>
+#include <new>
+#include <thread>
 
 namespace carthage {
 
@@ -158,6 +160,11 @@ void Engine::rollback(int slot, int n, const void* src) {
                                      ": a slot with recurrent state (Gated DeltaNet) goes back to 0 only");
         if (!n) dn_zero(slot);  // also at length 0: a fresh sequence starts from zero (runtime/engine.py layer())
     }
+    // N35 stage 6 P2 (GridSnap's identity): 0 starts a new sequence; below the length, the rows from n on are written
+    // again after this (a new K / V epoch); the cold rows stop at n
+    if (!n) new_sequence(slot);
+    else if (n < lens_[slot]) ++kv_epoch_[slot];
+    cold_[slot] = std::min(cold_[slot], n);
     lens_[slot] = n;
     // N5 G423: the rows above n are dead (rewritten before they are read), so a later elastic growth need not move
     // them (kv_resize moves [0, min(kv_top_, kv_cap_))); one slot only: kv_top_ is the elastic slab's (G380 b)
@@ -195,7 +202,7 @@ void Engine::dn_zero(int slot) {
 
 // TEST ONLY (N35 stage 6 P1, tests/test_q35_snapshots.py): a CARTHAGE_TEST_FAULT value of the state block, which may
 // be joined to a SITE:N one with a comma. Returns the text after "name:" ("" for the bare name), nullptr if absent.
-static const char* state_fault(const char* name) {
+const char* state_fault(const char* name) {
     const size_t len = std::strlen(name);
     for (const char* p = std::getenv("CARTHAGE_TEST_FAULT"); p;) {
         const size_t n = std::strcspn(p, ",");
@@ -205,13 +212,14 @@ static const char* state_fault(const char* name) {
     return nullptr;
 }
 
-// A slot's DeltaNet buffers to dst or from src (one of the two), on the compute stream, one sync. TEST ONLY mutants and
-// fault (CARTHAGE_TEST_FAULT), whole copies only: state_skip_window, a load leaves the windows as they are;
+// A slot's DeltaNet buffers to dst or from src (one of the two), on the compute stream, one sync (none with sync false:
+// the caller orders the copies, stage 6 P2's snap_copy). TEST ONLY mutants and fault (CARTHAGE_TEST_FAULT), whole
+// copies only: state_skip_window, a load leaves the windows as they are;
 // state_skip_layer, a save skips the first DeltaNet layer; state_keep_torn, a load leaves the slot torn; state_slot0,
 // every copy on slot 0's buffers; state_extra_sync, a sync after each copy; state_no_cleanup, a throw returns without
 // waiting for the copies queued; state_load_throw:N, the Nth step of the process's loads (each copy, then the sync)
 // throws in its place
-void Engine::dn_copy(int slot, int layer, bool window, void* dst, const void* src) {
+void Engine::dn_copy(int slot, int layer, bool window, void* dst, const void* src, bool sync) {
     static const bool skip_window = state_fault("state_skip_window"), skip_layer = state_fault("state_skip_layer"),
                       keep_torn = state_fault("state_keep_torn"), slot0 = state_fault("state_slot0"),
                       extra_sync = state_fault("state_extra_sync"), no_cleanup = state_fault("state_no_cleanup");
@@ -244,7 +252,7 @@ void Engine::dn_copy(int slot, int layer, bool window, void* dst, const void* sr
             first = false;
         }
         step();
-        CK(cudaStreamSynchronize(st_));  // the host bytes are the caller's
+        if (sync) CK(cudaStreamSynchronize(st_));  // the host bytes are the caller's
         if (load && !torn_.empty() && !keep_torn) torn_[slot] = 0;  // every byte is on the device: whole again
     } catch (...) {
         // no queued copy outlives the call; the error thrown is the first one
@@ -283,6 +291,127 @@ void Engine::state_load(int slot, const void* src) {
     if (!dn_layers_) throw std::runtime_error("state_load: the model has no recurrent state");
     require_pinned(src, state_bytes(), "state_load");
     dn_copy(slot, -1, false, nullptr, src);
+}
+
+// N35 stage 6 P2: one layer's part of a grid snapshot, queued on the compute stream after the piece's mixer on that
+// layer: its S and window into the piece's staging block at the layer's offset (state_save's layout), no sync. After
+// the last DeltaNet layer's copies the staging buffer's event is recorded: the host takes the bytes once it has
+// completed (snap_settle). TEST ONLY (CARTHAGE_TEST_FAULT): snap_extra_sync, a sync per snapshot; snap_copy_throw:N,
+// the Nth copy of a layer before the last DeltaNet one is queued behind a 300 ms host sleep and the pass then throws
+// (Codex P2 item 1: copies in flight, no event recorded); snap_hold, the event left to prefill_rows (after the group).
+static void CUDART_CB snap_sleep(void* ms) { std::this_thread::sleep_for(std::chrono::milliseconds((intptr_t)ms)); }
+
+void Engine::snap_copy(int piece, int layer) {
+    static const bool extra_sync = state_fault("snap_extra_sync"), hold = state_fault("snap_hold");
+    static const char* const throw_arg = state_fault("snap_copy_throw");
+    static const long throw_at = throw_arg ? std::atol(throw_arg) : 0;
+    static long early = 0;
+    const bool fault = layer != snap_last_dn_ && throw_at && ++early == throw_at;
+    if (fault) CK(cudaLaunchHostFunc(st_, snap_sleep, (void*)(intptr_t)300));
+    const int b = snap_of_[piece];
+    char* const dst = snap_stage_[b] + snap_off_[layer];
+    dn_copy(snap_slot_, layer, false, dst, nullptr, false);
+    dn_copy(snap_slot_, layer, true, dst + dn_s_bytes_ / n_slots_, nullptr, false);
+    if (fault) throw std::runtime_error("test fault: snap_copy_throw");
+    if (layer != snap_last_dn_ || hold) return;
+    CK(cudaEventRecord(snap_ev_[b], st_));
+    snap_rec_[b] = 1;
+    if (extra_sync) CK(cudaStreamSynchronize(st_));
+}
+
+// Takes the pending snapshots, in position order, whose copies have ended: the event of each queried, never waited
+// for unless `wait` (take_grid_snapshots, or the next call over records nobody took), then counted in snap_waits_.
+// A block whose event is not recorded yet (its pass still queuing) stops the sweep. Transactional per snapshot (Codex
+// round 3 item 2): the record is built whole (its 65.9 MB state copy may throw), then published, and only then is its
+// block freed together with its pending record erased; a throw leaves that snapshot pending and its block owned.
+// TEST ONLY (CARTHAGE_TEST_FAULT): snap_assign_throw:N, std::bad_alloc in place of the Nth state copy of the process;
+// snap_harvest_eager, the round 2 order (the block freed before the copy, the pending records erased at the end).
+void Engine::snap_settle(bool wait) {
+    static const bool eager = state_fault("snap_harvest_eager");
+    static const char* const throw_arg = state_fault("snap_assign_throw");
+    static const long throw_at = throw_arg ? std::atol(throw_arg) : 0;
+    static long copies = 0;
+    size_t done = 0;  // the mutant's processed entries
+    while (done < snap_pend_.size()) {
+        SnapPend& p = snap_pend_[done];
+        if (!snap_rec_[p.block]) break;
+        const cudaError_t q = cudaEventQuery(snap_ev_[p.block]);
+        if (q == cudaErrorNotReady) {
+            if (!wait) break;
+            ++snap_waits_;
+            CK(cudaEventSynchronize(snap_ev_[p.block]));
+        } else {
+            CK(q);
+        }
+        if (eager) snap_busy_[p.block] = snap_rec_[p.block] = 0;
+        GridSnap r;
+        r.call = p.call; r.slot = p.slot; r.pos = p.pos; r.grid = p.grid; r.gen = p.gen; r.kv_epoch = p.kv_epoch;
+        if (throw_at && ++copies == throw_at) throw std::bad_alloc();
+        r.state.assign(snap_stage_[p.block], snap_stage_[p.block] + state_bytes());
+        r.ids = p.ids;
+        r.hash = fnv1a64(r.ids.data(), r.ids.size() * 4);
+        grid_snaps_.push_back(std::move(r));
+        if (eager) {
+            ++done;
+            continue;
+        }
+        snap_busy_[p.block] = snap_rec_[p.block] = 0;
+        snap_pend_.erase(snap_pend_.begin());
+    }
+    snap_pend_.erase(snap_pend_.begin(), snap_pend_.begin() + (long)done);
+}
+
+// A call that throws or is stopped: every copy of this call into an owned block has ended before the block is freed,
+// by its event when each of them has one, else (a pass that threw between its first and its last DeltaNet layer) by
+// a sync of the compute stream; this call's records are dropped. Earlier calls' staged snapshots stay owned and
+// deliverable. TEST ONLY (CARTHAGE_TEST_FAULT): snap_keep, the records kept; snap_discard_event, the events only (the
+// first version: an unrecorded event does not wait).
+void Engine::snap_discard() {
+    static const bool keep = state_fault("snap_keep"), event_only = state_fault("snap_discard_event");
+    bool unrecorded = false;
+    for (const SnapPend& p : snap_pend_)
+        if (p.call == snap_call_) unrecorded |= !snap_rec_[p.block];
+    if (unrecorded && !event_only) {
+        (void)cudaStreamSynchronize(st_);
+    } else {
+        for (const SnapPend& p : snap_pend_)
+            if (p.call == snap_call_) (void)cudaEventSynchronize(snap_ev_[p.block]);
+    }
+    for (const SnapPend& p : snap_pend_)
+        if (p.call == snap_call_) snap_busy_[p.block] = snap_rec_[p.block] = 0;
+    std::fill(snap_of_.begin(), snap_of_.end(), -1);
+    if (keep) return;
+    const uint64_t call = snap_call_;
+    snap_pend_.erase(std::remove_if(snap_pend_.begin(), snap_pend_.end(),
+                                    [call](const SnapPend& p) { return p.call == call; }),
+                     snap_pend_.end());
+    grid_snaps_.erase(std::remove_if(grid_snaps_.begin(), grid_snaps_.end(),
+                                     [call](const GridSnap& r) { return r.call == call; }),
+                      grid_snaps_.end());
+}
+
+// Codex round 4 item 1: the 2g staging bound needs each layer's MoE routing sync between groups; a model with a layer
+// without MoE could fill every block within one request, so it is refused by name (every DeltaNet family shipped, KAT,
+// has MoE on every layer). TEST ONLY (CARTHAGE_TEST_FAULT): snap_no_moe, the check sees no MoE layer;
+// snap_no_moe_check, the check skipped.
+void Engine::set_grid_snapshots(bool on) {
+    static const bool pretend = state_fault("snap_no_moe"), skip = state_fault("snap_no_moe_check");
+    const bool all_moe = !pretend && std::all_of(layers_.begin(), layers_.end(),
+                                                 [](const LayerW& L) { return L.router != nullptr; });
+    if (on && !all_moe && !skip)
+        throw std::runtime_error("grid snapshots: refused unless every layer has MoE (the staging bound relies on "
+                                 "each MoE layer's routing sync between groups)");
+    grid_snaps_on_ = on;
+}
+
+// Never waits (Codex round 2 item 1): the records whose copies have ended; the rest stay staged and owned
+// (grid_snapshots_pending, wait_grid_snapshots). TEST ONLY (CARTHAGE_TEST_FAULT): snap_take_wait, it waits for them.
+std::vector<Engine::GridSnap> Engine::take_grid_snapshots() {
+    static const bool take_wait = state_fault("snap_take_wait");
+    snap_settle(take_wait);
+    std::vector<GridSnap> r;
+    r.swap(grid_snaps_);
+    return r;
 }
 
 std::vector<float> Engine::dn_get(int layer, int slot, bool window) {
@@ -578,6 +707,17 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
         moe_block(L, hm, S);
         launch_add(x_, y_, (size_t)S * H, st_);
     };
+    // N35 stage 6 P2: a piece taking a grid snapshot (snap_of_, prefill_rows) has this layer's state copied right after
+    // its mixer, before the next piece's mixer advances the layer. TEST ONLY (CARTHAGE_TEST_FAULT): snap_after_next,
+    // each copy queued after the next piece's mixer instead (the group's last piece, which has none, after its own)
+    static const bool after_next = state_fault("snap_after_next");
+    const bool snaps = std::any_of(snap_of_.begin(), snap_of_.end(), [](int b) { return b >= 0; });
+    auto grid_snap = [&](int li, int pi) {
+        if (!snaps) return;
+        const int q = after_next ? pi - 1 : pi;
+        if (q >= 0 && snap_of_[q] >= 0) snap_copy(q, li);
+        if (after_next && pi == P - 1 && snap_of_[pi] >= 0) snap_copy(pi, li);
+    };
     bool layer_q_ready = false, final_q_ready = false;
     for (int li = 0; li < cfg_.layers; ++li) {
         const LayerW& L = layers_[li];
@@ -594,6 +734,7 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
                 debug_half("layer_input", li, x_, (size_t)S * H);
                 launch_rms_norm_w(f32w_, x_, L.in_norm, h_, S, H, cfg_.eps, st_);
                 dn_mixer(L, li, S);
+                grid_snap(li, pi);
                 debug_half("attention_projection", li, y_, (size_t)S * H);
                 launch_add(x_, y_, (size_t)S * H, st_);
                 debug_half("attention_residual", li, x_, (size_t)S * H);
@@ -1286,6 +1427,11 @@ int32_t Engine::argmax_to_host() {
 
 bool Engine::prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, bool final_head, bool align,
                           bool stoppable) {
+    // N35 stage 6 P2: a new call; earlier calls' staged snapshots stay owned, taken once their copies have ended (no
+    // wait, Codex round 2 item 2). TEST ONLY (CARTHAGE_TEST_FAULT): snap_start_wait, it waits for them (round 1).
+    static const bool start_wait = state_fault("snap_start_wait");
+    ++snap_call_;
+    if (!snap_pend_.empty()) snap_settle(start_wait);
     if (slot < 0 || slot >= n_slots_ || ids.empty() || chunk < 1) throw std::runtime_error("bad prefill");
     if (lens_[slot] + (long long)ids.size() > max_len_) throw std::runtime_error("context overflow");
     // every id before the first chunk: a bad id in a later chunk must not leave earlier chunks committed (lens_)
@@ -1317,11 +1463,46 @@ bool Engine::prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, 
             e.use_piece(0);
         }
     } grp{*this};
+    // N35 stage 6 P2: this call's grid snapshots (GridSnap). A call that throws or is stopped keeps none of them
+    // (review round 1 item 6), its in-flight copies ended first (round 1 item 2, Codex P2 item 1: snap_discard).
+    // TEST ONLY (CARTHAGE_TEST_FAULT): snap_off_grid, a snapshot at every piece end; snap_group_only, none of a
+    // group's last piece; snap_hold:MS, each group's events recorded after it behind a host sleep of MS ms (copies
+    // that no host sync follows before the next group); snap_block, the harvest waits for them (the first version).
+    static const bool off_grid = state_fault("snap_off_grid"), group_only = state_fault("snap_group_only"),
+                      block = state_fault("snap_block");
+    static const char* const hold_arg = state_fault("snap_hold");
+    static const long hold_ms = hold_arg ? std::atol(hold_arg) : 0;
+    struct Snaps {
+        Engine& e;
+        const int live = std::uncaught_exceptions();
+        ~Snaps() {
+            if (std::uncaught_exceptions() > live) e.snap_discard();
+        }
+    } snaps{*this};
+    const bool take = grid_snaps_on_ && !snap_stage_.empty();
+    const int grid = max_rows_;  // R: the largest pass, the C ABI's FRESH_CHUNK (stage 5: the shipped piece)
+    if (take) {  // the blocks one group of this request can hold at once against the free ones: refused before any work
+        size_t cells = 0;
+        for (size_t i = 0, at = lens_[slot], cold = cold_[slot]; i < parts; at += cut[i + 1] - cut[i], ++i)
+            if (off_grid || (cut[i + 1] - cut[i] == (size_t)grid && at % (size_t)grid == 0 && cold == at)) {
+                ++cells;
+                if (!off_grid) cold = at + grid;
+            }
+        const size_t need = std::min(cells, std::max<size_t>(1, pc_.size()));
+        const size_t free = (size_t)std::count(snap_busy_.begin(), snap_busy_.end(), 0);
+        if (need > free)
+            throw std::runtime_error("grid snapshots: " + std::to_string(free) + " of " +
+                                     std::to_string(snap_busy_.size()) + " staging blocks free, " +
+                                     std::to_string(need) + " needed by this request; refused (staged snapshots of "
+                                     "earlier requests are still owned)");
+    }
     int groups = 0;
     for (size_t i = 0; i < parts;) {
         // N5 G410: between groups only (a group is one forward); the rows of the groups done stay, lens_ says how many
-        if (stoppable && ((stop_ && stop_->load(std::memory_order_relaxed)) || (stop_after_ >= 0 && groups >= stop_after_)))
+        if (stoppable && ((stop_ && stop_->load(std::memory_order_relaxed)) || (stop_after_ >= 0 && groups >= stop_after_))) {
+            snap_discard();
             return true;
+        }
         ++groups;
         size_t g = 1;
         if (share && batched(i)) {
@@ -1346,6 +1527,27 @@ bool Engine::prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, 
             }
             rows += n;
         }
+        // which pieces complete a whole grid cell on cold rows (G581: the state a cold prefill of that prefix has);
+        // each takes a free staging block (2g of them: engine.h snap_stage_ states the bound)
+        int cold = cold_[slot];
+        if (take) snap_settle(false);  // the earlier groups' snapshots whose copies have ended: no wait
+        for (size_t j = 0, at = lens_[slot]; j < g; at += cut[i + j + 1] - cut[i + j], ++j) {
+            const size_t n = cut[i + j + 1] - cut[i + j];
+            const bool cell = n == (size_t)grid && at % (size_t)grid == 0 && (size_t)cold == at;
+            if (cell) cold = (int)(at + n);
+            if (!take || !(cell || off_grid) || (group_only && j + 1 == g)) continue;
+            const auto free = std::find(snap_busy_.begin(), snap_busy_.end(), 0);
+            if (free == snap_busy_.end())  // the bound above broken: refused by name, never a wait
+                throw std::runtime_error("grid snapshots: all " + std::to_string(snap_busy_.size()) +
+                                         " staging blocks still owned");
+            const int b = (int)(free - snap_busy_.begin());
+            // the pending record first (capacity reserved at load): a throw leaves the block free (Codex round 4 item 2)
+            snap_pend_.push_back({b, slot, (int)(at + n), grid, gen_[slot], kv_epoch_[slot], snap_call_, {}});
+            snap_busy_[b] = 1;
+            snap_rec_[b] = 0;
+            snap_of_[j] = b;
+        }
+        snap_slot_ = slot;
         const bool produce_logits = (i + g == parts && final_head) || every_head;
         struct Xdet {  // N5 E52: the trace records eager prefill passes only, and stops recording on any exit
             bool& on;
@@ -1357,21 +1559,75 @@ bool Engine::prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, 
             grp_n_ = 0;
             use_piece(0);
         }
-        lens_[slot] += rows;
+        for (size_t j = 0, at = lens_[slot]; j < g; ++j) {  // the prompt ids at their positions (GridSnap::ids)
+            const size_t n = cut[i + j + 1] - cut[i + j];
+            if (!tok_[slot].empty())
+                std::copy(ids.begin() + cut[i + j], ids.begin() + cut[i + j] + n, tok_[slot].begin() + at);
+            at += n;
+        }
+        lens_[slot] += rows;  // the group is committed before its snapshots are taken (a failure below drops them)
+        cold_[slot] = cold;
+        for (size_t j = 0; j < g && take; ++j) {  // (snap_of_ is empty without DeltaNet layers)
+            const int b = snap_of_[j];
+            if (b < 0) continue;
+            for (SnapPend& p : snap_pend_)  // the prefix ids now, while they are the slot's (GridSnap::ids)
+                if (p.block == b && p.call == snap_call_)
+                    p.ids.assign(tok_[slot].begin(), tok_[slot].begin() + p.pos);
+            if (hold_ms && !snap_rec_[b]) {
+                CK(cudaLaunchHostFunc(st_, snap_sleep, (void*)(intptr_t)hold_ms));
+                CK(cudaEventRecord(snap_ev_[b], st_));
+                snap_rec_[b] = 1;
+            }
+            snap_of_[j] = -1;
+        }
+        // the host takes a snapshot once its event has completed, never waiting here: the group's own syncs (each
+        // MoE layer's routing sync) follow every copy, so the query finds it done; a copy no sync has covered yet
+        // stays owned in staging until a later group's check or take_grid_snapshots
+        if (take) snap_settle(block);
         i += g;
     }
     return false;
 }
 
+// N35 stage 6 P2 (Codex round 3 item 1): a request's grid snapshots are published only when the whole call succeeds;
+// a throw after prefill_rows (the read-back) discards them, its blocks freed. TEST ONLY (CARTHAGE_TEST_FAULT):
+// prefill_readback_throw:N, the Nth read-back of prefill / prefill_greedy in the process throws in its place;
+// snap_publish_failed, the snapshots kept (round 2).
+struct Engine::SnapRequest {
+    Engine& e;
+    const int live = std::uncaught_exceptions();
+    explicit SnapRequest(Engine& en) : e(en) {
+        static const char* const arg = state_fault("prefill_readback_throw");
+        static const long at = arg ? std::atol(arg) : 0;
+        static long n = 0;
+        if (at && ++n == at) {
+            e.snap_discard_unless_kept();
+            throw std::runtime_error("test fault: prefill_readback_throw");
+        }
+    }
+    SnapRequest(const SnapRequest&) = delete;
+    SnapRequest& operator=(const SnapRequest&) = delete;
+    ~SnapRequest() {
+        if (std::uncaught_exceptions() > live) e.snap_discard_unless_kept();
+    }
+};
+
+void Engine::snap_discard_unless_kept() {
+    static const bool kept = state_fault("snap_publish_failed");
+    if (!kept) snap_discard();
+}
+
 std::vector<float> Engine::prefill(int slot, const std::vector<int32_t>& ids, int chunk, bool align) {
     prefill_stopped_ = false;
     if ((prefill_stopped_ = prefill_rows(slot, ids, chunk, true, align, true))) return {};
+    const SnapRequest request(*this);
     return logits_to_host(1);
 }
 
 int32_t Engine::prefill_greedy(int slot, const std::vector<int32_t>& ids, int chunk, bool align) {
     prefill_stopped_ = false;
     if ((prefill_stopped_ = prefill_rows(slot, ids, chunk, true, align, true))) return -1;
+    const SnapRequest request(*this);
     if (cfg_.logits_div != 1.f || cfg_.final_softcap > 0.f) {
         // Exactly the historical argmax of the transformed fp32 logits: a saturating soft-cap can make distinct fp16
         // logits equal after the transform, and that tie must resolve as before (lowest index of the capped values).

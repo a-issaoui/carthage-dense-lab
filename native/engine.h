@@ -11,6 +11,7 @@
 #include "dt1_parts.h"
 #include <cstdint>
 #include <cstdio>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <map>
@@ -130,7 +131,7 @@ class Engine {
         if (slot < 0 || slot >= n_slots_) throw std::runtime_error("slot out of range");
     }
     int seq_len(int slot) const { check_slot(slot); return lens_[slot]; }
-    void reset(int slot) { check_slot(slot); lens_[slot] = 0; if (dn_layers_) dn_zero(slot); }
+    void reset(int slot) { check_slot(slot); new_sequence(slot); lens_[slot] = 0; if (dn_layers_) dn_zero(slot); }
     // keep the first n positions. A slot with recurrent state (Gated DeltaNet layers) holds its whole prefix folded
     // into that state: n is its length (nothing to do) or 0 (the state and the conv's window zeroed), else it throws.
     // N35 stage 6 P1: src, a state_save block taken at length n (n <= the length: the K / V rows below n are untouched
@@ -145,6 +146,38 @@ class Engine {
     size_t state_bytes() const { return dn_layers_ ? (size_t)dn_layers_ * (dn_s_bytes_ + dn_win_bytes_) / n_slots_ : 0; }
     void state_save(int slot, void* dst);
     void state_load(int slot, const void* src);
+    // N35 stage 6 P2: grid snapshots. With them on, a prefill piece that completes a whole cell [kR, (k + 1)R) of the
+    // grid (R = max_rows_, the C ABI's FRESH_CHUNK) on a slot whose rows below were all written that way (the cold
+    // prefill's partition: G581) has its state block copied to pinned host staging inside the pass, each layer's S and
+    // window right after that piece's mixer and before the next piece's (forward's group), owned by an event until
+    // the host takes the bytes; the host never waits for it (Codex P2 item 2): a snapshot is taken from staging once
+    // its event has completed at a sync the engine makes anyway (each MoE layer's routing sync), checked after each
+    // group. Each record keeps its identity (round 1 item 1, round 2 item 8). take_grid_snapshots() never waits (Codex
+    // round 2): it moves out the records, of this call or of an earlier committed one, whose copies have ended; the
+    // rest stay staged and owned (grid_snapshots_pending), for a later take or for wait_grid_snapshots(), which waits
+    // for them, each wait counted in grid_snapshot_waits. A later prefill keeps them owned and plans from the free
+    // blocks; a request whose grid snapshots the free blocks cannot cover is refused by name before it runs. A
+    // call that throws or is stopped keeps none (round 1 item 6: publication, P3's, is per committed request), its
+    // copies ended before their staging is reused (Codex P2 item 1). Off by default.
+    struct GridSnap {
+        uint64_t call = 0;                // the prefill call (Engine-wide count) that produced it
+        int slot = 0, pos = 0, grid = 0;  // the state after rows [0, pos) of the slot, on a grid of `grid` rows
+        uint64_t gen = 0, kv_epoch = 0, hash = 0;  // the slot's generation and K / V epoch then; fnv1a64 of ids
+        std::vector<int32_t> ids;  // rows [0, pos): compared byte for byte before a restore (the hash is an index)
+        std::vector<char> state;   // state_bytes(), state_save's layout
+    };
+    // on: refused by name unless every layer has MoE (the 2g staging bound relies on each MoE layer's routing sync)
+    void set_grid_snapshots(bool on);
+    static long live_snapshot_blocks();  // staging blocks allocated and not freed, process-wide (tests)
+    std::vector<GridSnap> take_grid_snapshots();
+    void wait_grid_snapshots() { snap_settle(true); }  // every staged snapshot taken from staging (waits counted)
+    size_t grid_snapshots_pending() const { return snap_pend_.size(); }  // copied, not yet taken from staging
+    size_t grid_snapshot_free_blocks() const { return (size_t)std::count(snap_busy_.begin(), snap_busy_.end(), 0); }
+    size_t snapshot_staging_bytes() const { return snap_stage_.size() * state_bytes(); }  // pinned host, 0 device
+    long long grid_snapshot_waits() const { return snap_waits_; }  // host waits for a copy no existing sync covered
+    // a slot's generation (moves on reset / rollback to 0) and K / V epoch (also on any rollback below the length)
+    uint64_t slot_generation(int slot) const { check_slot(slot); return gen_[slot]; }
+    uint64_t kv_epoch(int slot) const { check_slot(slot); return kv_epoch_[slot]; }
     // tests only (tests/test_q35_snapshots.py, carthage-native snapshots): the compute stream, to queue work ahead of a
     // load and to query that a failed load returned with nothing outstanding
     cudaStream_t debug_stream() const { return st_; }
@@ -404,6 +437,40 @@ class Engine {
     // slots a pass that threw midway left with their state ahead of lens_ (forward's Torn), or a zeroing that threw
     // midway (dn_zero sets it on entry, clears it once every memset is issued)
     std::vector<char> pass_slots_, torn_;
+    // N35 stage 6 P2 (GridSnap): per slot, the generation and K / V epoch, the leading rows written as whole grid cells
+    // by prefill pieces (cold_), and the prompt ids at their positions (tok_, written by prefill_rows)
+    std::vector<uint64_t> gen_, kv_epoch_;
+    std::vector<int> cold_;
+    std::vector<std::vector<int32_t>> tok_;
+    void new_sequence(int slot) { ++gen_[slot]; ++kv_epoch_[slot]; cold_[slot] = 0; }
+    // the staging: 2g whole cudaMallocHost blocks (g = pieces per group): a group takes at most g, and the blocks still
+    // owned when it is planned are at most the previous group's g, since every MoE layer's routing sync of a group
+    // completes the copies queued before it. A block is owned (snap_busy_) from its first copy until the host has
+    // taken it; snap_rec_: its event is recorded after its copies (until then only a stream sync orders them);
+    // snap_of_[piece]: its block in the pass forward runs, or -1; snap_pend_: the snapshots copied, not yet taken from
+    // staging, in position order
+    bool grid_snaps_on_ = false;
+    std::vector<char*> snap_stage_;
+    std::vector<cudaEvent_t> snap_ev_;
+    std::vector<char> snap_busy_, snap_rec_;
+    std::vector<int> snap_of_;
+    struct SnapPend {
+        int block, slot, pos, grid;
+        uint64_t gen, kv_epoch, call;
+        std::vector<int32_t> ids;  // rows [0, pos), kept at the group's commit (the slot may be reset before it is taken)
+    };
+    uint64_t snap_call_ = 0;  // prefill calls so far (SnapPend / GridSnap::call)
+    std::vector<SnapPend> snap_pend_;
+    void snap_settle(bool wait);  // take the pending snapshots whose copies ended (wait: all of them, counted)
+    void snap_discard();  // a failed / stopped call: its own copies ended (a stream sync if an event is missing), its
+                          // records and blocks dropped; earlier calls' staged snapshots stay owned
+    struct SnapRequest;              // prefill / prefill_greedy: a throw after prefill_rows discards the request's
+    void snap_discard_unless_kept();  // snapshots (Codex round 3 item 1)
+    std::vector<size_t> snap_off_;  // per layer: its S's offset in the block (state_save's order)
+    int snap_slot_ = 0, snap_last_dn_ = -1;  // the pass's slot; the last DeltaNet layer (the event follows its copies)
+    long long snap_waits_ = 0;
+    std::vector<GridSnap> grid_snaps_;
+    void snap_copy(int piece, int layer);  // that piece's S and window of the layer into its staging, queued
     // weights
     void* arena_ = nullptr;
     size_t blob_bytes_ = 0;
@@ -432,8 +499,9 @@ class Engine {
     uint64_t dn_digest(uint64_t h);  // kv_digest's tail
     std::pair<float*, size_t> dn_span(int layer, int slot, bool window) const;  // a slot's floats in a layer's buffer
     // the one copy of state_save / state_load / dn_get / dn_set: layer < 0 every buffer of the slot in block order,
-    // else that layer's S (window = false) or conv window alone; to dst or from src (exactly one given); one sync
-    void dn_copy(int slot, int layer, bool window, void* dst, const void* src);
+    // else that layer's S (window = false) or conv window alone; to dst or from src (exactly one given); one sync, or
+    // none with sync = false (stage 6 P2's grid snapshots: queued in the pass, ordered by an event)
+    void dn_copy(int slot, int layer, bool window, void* dst, const void* src, bool sync = true);
     // P8: the Gated DeltaNet mixer of layer li on the pass's S rows: h_ (normed) -> y_, the rows' slots (slot_) advanced
     void dn_mixer(const LayerW& L, int li, int S);
     // its scratch, [max_rows, ...]: qkv projection, q | k | v after the conv, z projection, the gates, S^T q, the gated
