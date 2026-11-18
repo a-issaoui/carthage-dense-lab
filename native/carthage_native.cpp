@@ -262,6 +262,42 @@ static int tfscore(const std::string& model, int pre, int max_len) {
     return 0;
 }
 
+// tfdump model out.f32 max_len [chunk] (diagnostic, N5 G544): teacher-forced logits of the paths a served request takes.
+// stdin, one command a line:  "R" resets slot 0;  "P id id ..." appends the ids as a prefill (session's G on a reset
+// slot, C after: pieces cut at the absolute multiples of chunk) and writes the last row's logits;  "S id id ..." appends
+// each id as a one-row decode pass and writes every row's logits. Rows are fp32 [vocab], in command order; one JSON
+// line per P / S: the rows written and the context length after it.
+static int tfdump(const std::string& model, const std::string& out, int max_len, int chunk) {
+    if (chunk < 1) throw std::runtime_error("tfdump: chunk >= 1");
+    Engine eng(model, 1, max_len, 512, 0, expert_gpu_mb());
+    FILE* f = checked_fopen(out.c_str(), "wb");
+    printf("READY\n");
+    fflush(stdout);
+    std::vector<float> lg;
+    for (std::string line; std::getline(std::cin, line);) {
+        std::istringstream a(line);
+        std::string cmd;
+        a >> cmd;
+        if (cmd == "R") { eng.reset(0); continue; }
+        if (cmd != "P" && cmd != "S") throw std::runtime_error("tfdump: R, P ids or S ids");
+        const std::vector<int32_t> ids = parse_ids(a, "tfdump");
+        if (ids.empty() || eng.seq_len(0) + (int)ids.size() > max_len) throw std::runtime_error("tfdump: bad row count");
+        if (cmd == "P") {
+            lg = eng.prefill(0, ids, chunk, eng.seq_len(0) > 0);
+            checked_fwrite(lg.data(), 4, lg.size(), f, "tfdump logits");
+        } else {
+            for (const int32_t t : ids) {
+                eng.decode_logits(0, t, lg);
+                checked_fwrite(lg.data(), 4, lg.size(), f, "tfdump logits");
+            }
+        }
+        printf("{\"cmd\": \"%s\", \"rows\": %zu, \"len\": %d}\n", cmd.c_str(), cmd == "P" ? (size_t)1 : ids.size(), eng.seq_len(0));
+        fflush(stdout);
+    }
+    checked_fclose(f, "tfdump output");
+    return 0;
+}
+
 // G n ids: reset slot 0, prefill, n greedy tokens. C n ids: the same without the reset, the prompt appended to the
 // context in pieces cut at its absolute multiples of chunk (the served reuse path). B n k: k slots stepped together.
 // V n ids: G's n tokens decoded plainly, then again after a reset through verify passes of 2, 3, 8, 16, ... rows
@@ -1979,6 +2015,8 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (argc >= 4 && !strcmp(argv[1], "tfscore")) return tfscore(argv[2], atoi(argv[3]), argc > 4 ? atoi(argv[4]) : 2048);
+        if (argc >= 5 && !strcmp(argv[1], "tfdump"))
+            return tfdump(argv[2], argv[3], atoi(argv[4]), argc >= 6 ? atoi(argv[5]) : 512);
         if (argc >= 5 && !strcmp(argv[1], "session"))
             return session(argv[2], atoi(argv[3]), atoi(argv[4]), argc >= 6 ? atoi(argv[5]) : 512);
         if (argc >= 6 && (!strcmp(argv[1], "w1") || !strcmp(argv[1], "w2")))

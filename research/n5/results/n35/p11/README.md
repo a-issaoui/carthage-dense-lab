@@ -320,3 +320,103 @@ the output-token bound to a 12-row prefix whose continuation the model does not 
 under 1.0): the 0.05 bound is defined on the five-task output tokens, which this run does not contain. The first
 token, where the context is the prompt alone, is inside every bound. The five-task row in the native engine is what
 gives the verdict, and is not run here (register candidate).
+
+## Level B, five tasks, native (N5 G544)
+
+The row the step 3 miss above left open: the five-task output tokens of `../precision` (G529: movefn, roman, undo,
+unique, weekdays of `../route/seqs10.json`, 7,766 output tokens, the same mask), teacher-forced, with the native
+engine's own logits. `q35_levelb_native.py` (`oracle`, `native`, `score`), record `q35_levelb_native.json`, test
+`tests/test_q35_levelb.py`.
+
+- **Reference:** the fp32 float oracle over this file's own dequantised weights (`q35_real.py make_oracle`), so the
+  difference is the engine's convention and kernels, not the weight format. G529's row kept no per-token oracle
+  figures and was made on the original fp32 weights, so the oracle side is recomputed (CPU, 16,955 rows, layer by
+  layer over the tasks).
+- **Engine:** a new diagnostic driver command, `carthage-native tfdump` (`R`, `P ids`: a prefill, the last row's
+  logits; `S ids`: one-row passes, every row's logits). On the tiny model its rows are the kernel reference's bytes in
+  both schedules and with a chunk of 4 (`tests/test_q35_levelb.py`).
+- **serve** (the gated mode, what a served conversation runs): every prompt piece a prefill at the default chunk of
+  512, every output token after a piece's first a one-row pass; the last output token of a turn is fed with the next
+  prompt piece. 9,214 rows in 50 prefills (the largest 1,301 rows, none under 17) and 7,726 one-row passes [calc].
+- **rows** (the mode of `tfscore`, one task: unique, 1,731 one-row passes): every position has logits, so the prefix
+  and the prompt are scored too, and the pair with serve says whether the prefill's reassociation (G540: 0.19 of the
+  largest logit on a 20-row pass) matters for the gate. In serve the prefix and the prompt cannot be scored: the head
+  runs on a prefill's last row only.
+- **Gate** (docs/GATES.md G1, fixed in G529): the upper 95% bound (t-interval over the five task means) of the mean
+  delta-NLL on output tokens at most +0.05 nats. Prefix and prompt KL are reported, not gated.
+
+### Prediction [calc], written before the run
+
+| figure | predicted | from |
+|---|---|---|
+| output delta-NLL, pooled, serve | about +0.005 nats | G529's row: +0.0037 (two-task row: +0.0053) |
+| its upper 95% bound | at most +0.05 (expected under +0.015) | G529: +0.0061 |
+| output KL, pooled | about 0.003 | G529: 0.0029 |
+| output top-1 agreement with the oracle | at least 98% | G529: 94.5% over all positions, the prefix's 90% included |
+| prefix KL (rows, unique) | about 0.3, top-1 about 90%, not gated | G529: 0.32 to 0.36 |
+| serve against rows, unique, output delta-NLL | differ by under 0.01 nats: the mode does not change the verdict | G529 section 2b: a 1e-6 perturbation gives output KL 0.0005 |
+| engine: launches, device memory, bytes | unchanged (no engine code changes; the command drives `prefill` and `decode_logits`) | - |
+| engine process | load about 52 s, peak RSS about 21 GiB, 9,457 one-row passes at about 44 ms = 7 min, prefills 2 to 4 min [estimate] | the step 3 runs above |
+| oracle | 16,955 rows x 40 layers at about 1 ms a row-layer plus the dequantisation: 15 to 27 min, peak RSS under 20 GiB | the step 3 oracle runs |
+
+Numerics tier: none changes (a diagnostic command; byte_identical for every shipped path). A figure off by more than
+15% of the gate (0.0075 nats) from its prediction, or a failed gate, is drilled down (per task, by the oracle's margin
+and entropy, by layer) before any claim. Nothing is tuned to pass.
+
+### Measured (2026-11-18, `q35_levelb_native.json`)
+
+**The gate passes: the upper 95% bound of the output-token delta-NLL is +0.0107 nats against +0.05** (serve mode,
+7,766 output tokens, engine against the fp32 oracle over the same file's weights). G544's open question is settled:
+the 1.02-nat miss of step 3 was the prefix-like row it was measured on, not the engine.
+
+| task | output tokens | delta-NLL (nats) | KL | top-1 agreement | oracle NLL |
+|---|---|---|---|---|---|
+| movefn | 1,185 | +0.0067 | 0.0041 | 99.07% | 0.095 |
+| roman | 968 | +0.0083 | 0.0052 | 99.48% | 0.119 |
+| undo | 3,539 | +0.0016 | 0.0036 | 99.07% | 0.147 |
+| unique | 286 | +0.0092 | 0.0093 | 98.95% | 0.035 |
+| weekdays | 1,788 | -0.0022 | 0.0046 | 99.16% | 0.149 |
+| pooled | 7,766 | +0.0026 | 0.0043 | 99.14% | 0.132 |
+
+Mean of the task means +0.0047, sd 0.0048, t-interval [-0.0013, +0.0107]; cluster bootstrap of the pooled mean
+[-0.0002, +0.0079]. The engine's top-1 is the gold token on 94.8% to 98.6% of a task's output tokens, the oracle's on
+95.0% to 98.3%: within 0.4 points on every task.
+
+| figure | predicted [calc] | measured | verdict |
+|---|---|---|---|
+| output delta-NLL, pooled, serve | about +0.005 | +0.0026 | held (off by 0.0024, the rule allows 0.0075) |
+| upper 95% bound | at most +0.05, expected under +0.015 | +0.0107 | held |
+| output KL, pooled | about 0.003 | 0.0043 | held (1.4 times, with the prefill's reassociation G529's emulation lacks) |
+| output top-1 agreement | at least 98% | 99.14% | held |
+| prefix KL (rows, unique; 1,237 tokens) | about 0.3, top-1 about 90% | 0.374, top-1 80.9% | KL held; **top-1 missed**, see below |
+| serve against rows, unique, output delta-NLL | differ by under 0.01 | +0.0092 against +0.0009: 0.0082 | held, by one token, see below |
+| engine process | load about 52 s, peak RSS about 21 GiB, 10 to 12 min | 53.6 s, 21.28 GiB, 9.7 min (584 s, 18,671 rows) | held |
+| oracle | 15 to 27 min, peak RSS under 20 GiB | 12.7 min (762 s), 16.9 GiB | **time missed low**: the range added a dequantisation cost on top of the 1.05 ms a row-layer that already contained it (678,200 row-layers: 11.9 min [calc]) |
+
+**Does the prefill mode matter for the gate? No.** On `unique`, run both ways, the 286 output tokens differ by
++0.0082 nats in the mean, and one token carries all of it: position 1436, +2.47 nats in serve against +0.02 in rows
+(the oracle's margin there is 3.9). Without it the two modes differ by -0.0004; the median token differs by 0.00016.
+The gold token keeps or loses the top place the same way in both modes on 99.3% of the tokens. So the prefill's
+reassociation (G540) moves single low-margin tokens by nats and the mean by under 0.01: the same verdict, and the
+serve figures above are the ones to quote. KL on `unique`: 0.0093 serve, 0.0015 rows.
+
+**Where the difference sits** (serve, by the oracle's own margin and entropy):
+- margin of 8 logits or more: 4,859 tokens, delta-NLL +0.0003, top-1 agreement 100%; margin under 0.5: 220 tokens,
+  delta-NLL +0.0001, KL 0.038, agreement 75%. The 2,501 tokens with margins of 1 to 8 carry the whole summed
+  delta-NLL (106%; the 186 tokens with margins of 0.5 to 1 net to -13%).
+- entropy under 0.1 nats: 6,250 tokens, delta-NLL under +0.0011; over 2 nats: 51 tokens, +0.074, agreement 71%.
+- the worst 1% of tokens (77) hold 43% of the summed absolute difference; the largest single token is 3.56 nats; the
+  quartiles are -0.00015 and +0.00017: a symmetric, heavy-tailed difference with a small positive mean.
+- the first output token of a turn (the row a prefill writes; 40 tokens) is not worse as a class in three tasks and
+  is in two (weekdays +0.050 against -0.002 for the rest, undo +0.020 against +0.002): too few tokens to conclude.
+
+**The prefix's top-1 miss** (80.9% against about 90%, not gated): G529's 90% was over a 12,003-token row of five
+tasks whose prefix is one 1,237-token system text, scored once per task; here the prefix is scored alone, where the
+oracle's entropy is 1.23 nats a token, and the weights are the file's W4 on both sides. The prefix delta-NLL is
++0.029 nats with KL 0.374: the distributions differ token by token without the gold token becoming less likely on
+average, the amplification of `../precision` section 2b. The prompt tokens of `unique` (208): KL 0.096, top-1 88.5%,
+delta-NLL -0.011. A row of all five prefixes was not run (the prefix is the same 1,237 tokens in every task).
+
+Not measured here: the prefix and prompt positions in serve mode (the head runs on a prefill's last row only); the
+other four tasks in rows mode; a layer-by-layer split of the 77 worst tokens (the gate holds with margin, so the
+drill-down stops at the position classes). No timed row: the engine ran at nice 19 with a load average of 3 to 11.

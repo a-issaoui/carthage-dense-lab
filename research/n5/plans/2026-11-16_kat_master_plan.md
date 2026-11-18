@@ -49,3 +49,24 @@ Not to be proposed: a second RAM stick.
 
 ## Predictions [calc]: 24.6 -> 28.0 (no refusals) -> 29.3 (no descriptions) -> 34.9 (saved prefix) -> 44.8 (copy batch)
 ## -> 67.8 tasks/h (Carthage at 37 tok/s). Each step is re-measured; a miss over 15% is a model bug.
+
+## C. Status and order, 2026-11-18
+
+Stage 4 (native decode): packages P1-P9, the integration and the real model's first token are committed
+(621cf3f4, 94ee3754). The real file equals the kernel reference byte for byte; device memory is within 2% of the
+prediction [measured]. Order from here, unchanged up to the 2026-11-24 milestone:
+1. G544: the five-task Level B row through the native engine (the 12-row synthetic prefix missed its bound; the
+   real-prompt row decides). A fail reopens the precision choices before any served run.
+2. P10 serving safety; P12 the timed trace, after the stale figures of the stage 4 plan are regenerated (G541, G548).
+3. Stage 5 prefill, stage 6 snapshots / reuse / cancel with the repeat-turn breaker (G532) and the no-training
+   learning route (G533), stage 7 E2E-2 against llama.cpp's 26 of 32.
+4. Full suite on the exact tree, PR, merge.
+
+## D. After the milestone: search on top of Carthage (user, 2026-11-18)
+
+Plan: `research/n5/plans/2026-11-18_search_and_discovery_tracks.md`. Two separate tracks: the code evolution loop
+(generate by different approaches, verify with compiler / linter / tests, select, refine; judged by E2E-2 under
+pre-registered controls) and, only if it shows a gain, a separate discovery system with domain evaluators. The
+evaluator is never an LLM unless there is no alternative. Built outside the engine; no engine-scope growth; nothing
+starts before the milestone. Lever B8.2 (the second-self fork + differential test) is the in-engine relative of
+track 1 and is measured under the same controls if both are run.
