@@ -119,3 +119,35 @@ except OSError:
     finally:
         marker.unlink(missing_ok=True)
         ls.close()
+
+
+def test_g563_no_box_shows_the_task_set(tmp_path, monkeypatch):
+    # N5 G563: the mount allow-list is checked where every box is built, so the plain rows have it too
+    suite = Path(e2e1.e2e2_tasks().__file__).resolve()
+    assert suite in e2e1.PROTECTED
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    n = len(e2e1.MOUNT_LOG)
+    cmd = e2e1.box([repo], [Path(e2e1.sys.prefix)])
+    assert e2e1.MOUNT_LOG[n:] == [[["ro", e2e1.sys.prefix, e2e1.sys.prefix], ["rw", str(repo), str(repo)]]]
+    assert cmd[cmd.index("--bind") + 1:cmd.index("--bind") + 3] == [str(repo), str(repo)]
+    for rw, ro, at in [([repo], [suite], []),  # the file itself
+                       ([repo], [suite.parent], []),  # its directory
+                       ([ROOT], [], []),  # the checkout, writable
+                       ([repo], [], [("ro", suite, "/tmp/x.py")])]:  # under another name in the box
+        with pytest.raises(SystemExit, match="e2e2_tasks.py"):
+            e2e1.box(rw, ro, at)
+    assert len(e2e1.MOUNT_LOG) == n + 1  # a refused box is not recorded as built
+    # the mutant: the task set placed inside what the box binds (a copy in the task's repository)
+    planted = repo / "e2e2_tasks.py"
+    planted.write_text(suite.read_text())
+    monkeypatch.setattr(e2e1, "PROTECTED", [*e2e1.PROTECTED, planted])
+    with pytest.raises(SystemExit, match="shows"):
+        e2e1.box([repo])
+    with pytest.raises(SystemExit, match="shows"):
+        e2e1.check_hidden(TASKS[0], repo)
+    # and a protected path outside the hidden roots: the read-only host bind would show it to every box
+    monkeypatch.setattr(e2e1, "PROTECTED", [Path("/opt/suite/e2e2_tasks.py")])
+    with pytest.raises(SystemExit, match="outside"):
+        e2e1.box([repo])
+    assert e2e1.exposed([["rw", "/tmp/a", "/tmp/a"]], [Path("/tmp/ab/s.py")]) == []  # a name prefix is not a parent

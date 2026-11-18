@@ -561,3 +561,224 @@ def test_g443_the_llama_build_and_its_arguments_are_settable(tmp_path, monkeypat
         e2e1.start_server("llama30b", tmp_path, 1, "")
     cmd = x.value.args[0]
     assert str(tmp_path / "llama-server") in cmd and cmd[-4:] == ["--n-cpu-moe", "30", "--reasoning-budget", "0"]
+
+
+def test_g567_prompt_tokens_without_the_carthage_counters():
+    # a llama.cpp row: no carthage_* metric, the prompt is stated in message_start's usage only
+    r = e2e1.turn_record(0.1, 200, frames(), {}, BODY)
+    assert r["prompt_tokens"] == 1124 and r["prompt_tokens_source"] == "message_start usage"
+    # a row with the counter keeps it, and keeps its record's keys (the mutant: usage always wins)
+    r = e2e1.turn_record(0.1, 200, frames(), delta(prompt=1200), BODY)
+    assert r["prompt_tokens"] == 1200 and "prompt_tokens_source" not in r
+    assert "prompt_tokens_source" not in e2e1.turn_record(0.1, 200, frames(), delta(), BODY)
+    assert e2e1.turn_record(0.0, 400, [], {}, BODY)["prompt_tokens"] == 0
+
+
+def test_g568_server_and_tokenizer_overrides():
+    code = ("import importlib.util, sys; s = importlib.util.spec_from_file_location('e2e1', sys.argv[1]); "
+            "m = importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.SERVER); print(m.TOKDIR)")
+    path = str(ROOT / "research/n5/results/claude_backend/e2e1/e2e1.py")
+    env = {k: v for k, v in os.environ.items() if k not in ("E2E1_SERVER", "E2E1_TOKDIR")}
+    plain = subprocess.run([e2e1.sys.executable, "-c", code, path], capture_output=True, text=True, env=env, check=True)
+    assert plain.stdout.split() == [str(ROOT / "build/carthage-server"), str(ROOT / "models/hf/Qwen2.5-1.5B-Instruct")]
+    over = subprocess.run([e2e1.sys.executable, "-c", code, path], capture_output=True, text=True, check=True,
+                          env={**env, "E2E1_SERVER": "/opt/b/carthage-server", "E2E1_TOKDIR": "/opt/tok"})
+    assert over.stdout.split() == ["/opt/b/carthage-server", "/opt/tok"]
+
+
+class FakeClient:
+    returncode = 0
+    pid = 0
+
+    def __init__(self, *a, **k):
+        pass
+
+    def communicate(self, timeout=None):
+        return json.dumps({"result": "done", "num_turns": 1}), ""
+
+
+def test_g564_an_unscored_session_runs_no_check(tmp_path, monkeypatch):
+    import threading
+    import types
+    called = []
+    monkeypatch.setattr(e2e1.subprocess, "Popen", FakeClient)
+    monkeypatch.setattr(e2e1, "sandbox_cmd", lambda *a, **k: [])
+    monkeypatch.setattr(e2e1, "check_hidden", lambda *a: called.append("hidden") or (True, "h"))
+    monkeypatch.setattr(e2e1, "check_task", lambda *a: called.append("task") or (True, "t"))
+    proxy = types.SimpleNamespace(task="", port=1, lock=threading.Lock(), turns=[])
+    args = ("t", "p", tmp_path, tmp_path, {"HOME": str(tmp_path)}, "claude", proxy, tmp_path, 5.0)
+    row = e2e1.run_task(*args, scored=False)
+    assert called == [] and row["success"] is None and row["why"] == "not scored" and row["claude"]["result"] == "done"
+    assert e2e1.run_task(*args, hidden={"hidden": {}, "files": {}}, scored=False)["success"] is None and called == []
+    assert e2e1.run_task(*args)["why"] == "t" and e2e1.run_task(*args, hidden={})["why"] == "h"
+    assert called == ["task", "hidden"]  # the scored modes are as before
+
+
+def test_g564_the_bring_up_is_torn_down_on_every_exit(tmp_path, monkeypatch):
+    made = []
+
+    def fake_server(engine, work, port, fake_text):
+        p = subprocess.Popen([e2e1.sys.executable, "-c", "import time; time.sleep(60)"])
+        made.append(p)
+        (work / "server.log").write_text("")
+        return p, ["server", str(port)], work / "server.log"
+
+    monkeypatch.setattr(e2e1, "start_server", fake_server)
+    with pytest.raises(RuntimeError, match="mid-row"):
+        with e2e1.stack("fake", tmp_path, "", "claude") as st:
+            sock, port = st.sock, st.proxy.port
+            assert sock.is_dir() and (tmp_path / "net_relay.py").exists() and st.cmd[0] == "server"
+            assert st.env(tmp_path / "h")["ANTHROPIC_BASE_URL"].endswith(f":{port}")
+            raise RuntimeError("mid-row")
+    assert made[0].poll() is not None and not sock.exists() and st.server_rc is None and st.peak_vram_mib is None
+    with e2e1.stack("fake", tmp_path, "", "claude") as st:  # a server that died by itself is told apart
+        made[1].kill()
+        made[1].wait()
+    assert st.server_rc is not None
+
+
+def _server_maker(made):
+    def fake_server(engine, work, port, fake_text):
+        p = subprocess.Popen([e2e1.sys.executable, "-c", "import time; time.sleep(60)"])
+        made.append(p)
+        (work / "server.log").write_text("")
+        return p, ["server", str(port)], work / "server.log"
+    return fake_server
+
+
+def test_a_server_that_exits_during_the_teardown_is_told_apart(tmp_path, monkeypatch):
+    made = []
+
+    class Sampler:  # the device-memory sampler, whose close is where the server exits: after the teardown's first look
+        def window(self):
+            return None
+
+        def close(self):
+            made[-1].kill()
+            made[-1].wait()
+            return 7
+
+    monkeypatch.setattr(e2e1, "start_server", _server_maker(made))
+    monkeypatch.setattr(e2e1, "VramSampler", Sampler)
+    with e2e1.stack("7b", tmp_path, "", "claude") as st:
+        assert made[0].poll() is None and st.vram is not None
+    assert st.server_rc is not None and st.peak_vram_mib == 7
+
+
+@pytest.mark.parametrize("where", ["Proxy", "relay copy", "mkdtemp", "serve_unix"])
+def test_a_bring_up_that_fails_after_the_server_started_stops_the_server(tmp_path, monkeypatch, where):
+    from types import SimpleNamespace
+    made = []
+
+    def boom(*a, **k):
+        raise OSError(f"{where} failed")
+
+    monkeypatch.setattr(e2e1, "start_server", _server_maker(made))
+    if where == "Proxy":
+        monkeypatch.setattr(e2e1, "Proxy", boom)
+    elif where == "relay copy":
+        monkeypatch.setattr(e2e1.shutil, "copy", boom)
+    elif where == "mkdtemp":
+        monkeypatch.setattr(e2e1.tempfile, "mkdtemp", boom)
+    else:
+        monkeypatch.setattr(e2e1, "beside", lambda name: SimpleNamespace(serve_unix=boom))
+    with pytest.raises(OSError, match=where):
+        with e2e1.stack("fake", tmp_path, "", "claude"):
+            pass
+    made[0].wait(10)
+    assert made[0].poll() is not None
+
+
+def test_a_server_that_exits_while_it_loads_is_a_start_up_failure(tmp_path, monkeypatch):
+    class Dead:
+        returncode = 1
+
+        def __init__(self, *a, **k):
+            pass
+
+        def poll(self):
+            return 1
+
+    monkeypatch.setattr(e2e1.subprocess, "Popen", Dead)
+    with pytest.raises(e2e1.ServerStartFailure, match="exited rc 1") as e:
+        e2e1.start_server("fake", tmp_path, e2e1.free_port(), "x")
+    assert isinstance(e.value, SystemExit) and vars(e.value)["cmd"][0] == str(e2e1.SERVER)
+
+
+def test_the_vram_sampler_gives_each_window_its_own_peak(monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(e2e1.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=""))  # no reading, no GPU query
+    s = e2e1.VramSampler()
+    s.record([1500])
+    assert s.window() == 1500 and s.window() is None
+    s.record([900, 1200])
+    s.record([1000])
+    assert s.window() == 1200 and s.close() == 1500
+
+
+def test_a_server_that_never_answers_and_ignores_sigterm_is_killed_and_reaped_before_the_failure(tmp_path, monkeypatch):
+    import sys
+    real = subprocess.Popen
+    made = []
+    deaf = ("import signal, sys, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nprint('up', flush=True)\n"
+            "time.sleep(120)\n")
+
+    def popen(cmd, **k):  # the server's command replaced by one that never answers /healthz and ignores SIGTERM
+        p = real([sys.executable, "-c", deaf], stdout=subprocess.PIPE, stderr=k.get("stderr"), env=k.get("env"))
+        assert p.stdout and p.stdout.readline() == b"up\n"  # its handler is set before the first poll
+        made.append(p)
+        return p
+
+    monkeypatch.setattr(e2e1.subprocess, "Popen", popen)
+    monkeypatch.setattr(e2e1.time, "sleep", lambda s: None)
+    monkeypatch.setattr(e2e1, "SERVER_STOP_S", 1.0, raising=False)
+    try:
+        with pytest.raises(e2e1.ServerStartFailure, match="no /healthz"):
+            e2e1.start_server("fake", tmp_path, e2e1.free_port(), "x")
+        assert made[0].returncode == -9  # killed and reaped when the failure is raised: it holds no device memory
+    finally:
+        for p in made:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+
+
+DEAF = ("import signal, sys, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nprint('up', flush=True)\n"
+        "time.sleep(120)\n")
+
+
+def _deaf_server_maker(made):
+    """A server that ignores SIGTERM (its handler set before stack() gets it)."""
+    def fake_server(engine, work, port, fake_text):
+        p = subprocess.Popen([e2e1.sys.executable, "-c", DEAF], stdout=subprocess.PIPE)
+        assert p.stdout and p.stdout.readline() == b"up\n"
+        made.append(p)
+        (work / "server.log").write_text("")
+        return p, ["server", str(port)], work / "server.log"
+    return fake_server
+
+
+@pytest.mark.parametrize("failing", ["nothing", "proxy.close"])
+def test_the_teardown_kills_and_reaps_a_server_that_ignores_sigterm(tmp_path, monkeypatch, failing):
+    from types import SimpleNamespace
+    made = []
+    monkeypatch.setattr(e2e1, "start_server", _deaf_server_maker(made))
+    monkeypatch.setattr(e2e1, "SERVER_STOP_S", 1.0)
+    if failing == "proxy.close":
+        def broken(*a, **k):
+            raise OSError("proxy.close failed")
+        monkeypatch.setattr(e2e1, "Proxy", lambda port, log: SimpleNamespace(port=port, close=broken))
+    try:
+        if failing == "nothing":
+            with e2e1.stack("fake", tmp_path, "", "claude"):
+                pass
+        else:
+            with pytest.raises(OSError, match="proxy.close failed"):
+                with e2e1.stack("fake", tmp_path, "", "claude"):
+                    pass
+        assert made[0].returncode == -9  # killed and reaped before stack() returned: it holds no device memory
+    finally:
+        for p in made:
+            if p.poll() is None:
+                p.kill()
+                p.wait()

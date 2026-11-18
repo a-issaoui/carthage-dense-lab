@@ -6,6 +6,7 @@ import importlib.util
 import json
 import shutil
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -337,7 +338,8 @@ def test_greedy_candidates_that_collapse_are_counted_once(tmp_path):
 
 
 def test_a_failing_best_is_refined_once_with_the_evaluator_output(tmp_path):
-    c = cfg()
+    # 61 s, not 60: no evaluation starts at or after the deadline (N5 G566), and the refinement ends at 60 s exactly
+    c = cfg(budget_s=61.0)
     seen = []
 
     def refine(prompt, repo):
@@ -409,7 +411,7 @@ def test_model_written_tests_are_votes_that_count_only_if_they_fail_on_the_untou
 
 
 def test_a_failing_test_of_its_own_writing_is_a_concrete_failure_to_refine(tmp_path):
-    c = cfg()
+    c = cfg(budget_s=61.0)  # the refinement ends at 60 s: its evaluation must start before the deadline (N5 G566)
 
     def refine(prompt, repo):
         if "0 != 9" in prompt:
@@ -703,8 +705,1348 @@ def test_the_written_record_holds_no_local_path_key_or_address(tmp_path):
     assert "<work>" in text and "<home>" in text and "<email>" in text and "<key>" in text
     back = json.loads(text)
     assert back["tasks"][0]["candidates"][0]["diff"] and back["config_sha256"] == c.sha256
-    assert back["format"] == "carthage-evolve/1" and back["task_order"] == ["mul"]
+    assert back["format"] == "carthage-evolve/2" and back["task_order"] == ["mul"]
     with pytest.raises(SystemExit, match="refusing"):  # a substitution list that misses a path does not write
         evolve.write_record(record, tmp_path / "out" / "bad.json", [s for s in subs if s[1] != "<work>"],
                             [str(work)])
     assert not (tmp_path / "out" / "bad.json").exists()
+
+
+# ---------------------------------------------------------------- the hardened row (plan section 10; N5 G563-G568)
+
+@pytest.fixture(autouse=True)
+def _protected_is_per_test(monkeypatch):
+    """Each test adds its own scorer directory to what no box may show: the list is the module's own again after it."""
+    monkeypatch.setattr(e2e1, "PROTECTED", list(e2e1.PROTECTED))
+
+
+def sealed_record(work, arm, tasks, stub_of, c=None, failed=None, task_set="dry"):
+    """One row as `run` builds it, with a stub for the sessions: the scoring set, the loops, the seal, the manifest.
+    stub_of(clock, canary) gives the sessions (the canary is handed over for the mutants only). Not scored."""
+    c = c or cfg()
+    clock = Clock()
+    started = time.time_ns()
+    canary = evolve.make_canary(evolve.scorer_dir(work))
+    first = len(e2e1.MOUNT_LOG)
+    stub = stub_of(clock, canary)
+    rows, finals, infra = evolve.run_loops(tasks, evolve.arm_of(arm, c), c, stub, work, clock, None, failed)
+    seal = evolve.seal(tasks, rows, finals, c, work, canary)
+    one = {**evolve.header(arm, "fake", c, "s" * 64, [t["name"] for t in tasks], (), task_set), "budget_s": c.budget_s,
+           "infrastructure_failure": infra, "started_ns": started, "ended_ns": time.time_ns(), "server_oom": [],
+           "seal": seal, "scored": False, "scorer_invocations": 0, "tasks": rows,
+           "manifest": evolve.manifest("fake", c, tasks, [HERE / "evolve.py"], Path(sys.executable), "stub 1.0", None,
+                                       work, e2e1.MOUNT_LOG[first:], [])}
+    record = evolve.with_rerun(lambda attempt: one)
+    record["invalid"] = evolve.invalid_reasons(record)
+    return record, canary, stub
+
+
+def score_record(record, work, tasks):
+    n = evolve.score_sealed(record["tasks"], work, record["seal"], tasks, cfg().leak_line_min_chars)
+    record.update(scored=True, scorer_invocations=n)
+    record["invalid"] = evolve.invalid_reasons(record)
+    return record
+
+
+def solving(c):
+    """A stub factory: every session but the plan turn and the refinements writes the correct calc.py."""
+    def script(prompt, repo):
+        if approach_of(c, prompt) not in ("plan", "refine"):
+            (repo / "calc.py").write_text(GOOD)
+    return lambda clock, canary: Stub(clock, script)
+
+
+# ---- G566: the deadline
+
+def test_g566_no_evaluation_starts_after_the_deadline_and_the_overrun_is_recorded(tmp_path, monkeypatch):
+    real = evolve.evaluate
+    for arm, budget, mutant in (("baseline", 30.0, False), ("evolve", 30.0, False), ("baseline", 30.0, True)):
+        c = cfg(budget_s=budget)
+        clock = Clock()
+        starts = []
+
+        def slow(repo, dest, *a, clock=clock, starts=starts, **k):  # every evaluation costs 4 s of the task's clock
+            starts.append((dest.name, clock.t))
+            ev = real(repo, dest, *a, **k)
+            clock.t += 4.0
+            return ev
+
+        monkeypatch.setattr(evolve, "evaluate", slow)
+        if mutant:  # the loop without its deadline check: the evaluator is called whatever is left
+            monkeypatch.setattr(evolve, "timed_evaluate", lambda left, *a: evolve.evaluate(*a))
+        def script(prompt, repo, c=c):
+            if approach_of(c, prompt) != "plan":
+                (repo / "calc.py").write_text(WRONG)
+
+        stub = Stub(clock, script, cost_s=1000.0 if arm == "baseline" else 10.0)
+        row = evolve.run_arm([TASK], evolve.arm_of(arm, c), c, stub, tmp_path / f"{arm}{mutant}", clock, None)[0]
+        late = [name for name, t in starts if t >= budget]
+        if mutant:
+            assert late == ["c0"] and row["budget"]["over"]  # what the check prevents: 34 s of a 30 s budget
+            continue
+        assert late == [] and all(call["t"] < budget for call in stub.calls)
+        assert row["budget"]["budget_s"] == budget and row["budget"]["tolerance"] == 0.02
+        if arm == "baseline":
+            # two base runs (8 s), one session cut at the deadline (30 s): its evaluation is not started, and says so
+            assert [n for n, _ in starts] == ["base", "base_2"] and clock.t == 30.0
+            assert row["not_started"] == ["evaluation c0"] and row["candidates"][0]["eval"]["skipped"] == evolve.NOT_STARTED
+            assert row["candidates"][0]["why"][-1] == f"evaluation {evolve.NOT_STARTED}" and not row["candidates"][0]["kept"]
+            assert row["budget"] == {"budget_s": 30.0, "wall_s": 30.0, "overrun_s": 0.0, "tolerance": 0.02, "over": False}
+        else:
+            # 8 s of base runs, the plan turn to 18 s, c0 to 28 s; its evaluation starts inside the budget and ends at
+            # 32 s: an overrun of 2 s, past the 2% (0.6 s), recorded; nothing starts afterwards
+            assert [n for n, _ in starts] == ["base", "base_2", "c0"] and len(stub.calls) == 2
+            assert row["budget"] == {"budget_s": 30.0, "wall_s": 32.0, "overrun_s": 2.0, "tolerance": 0.02, "over": True}
+            assert row["stop_reason"] == "budget spent"
+        assert row["eval_cpu_s"] >= 0.0 and row["request_s"] == 0.0 and set(row["tokens"]) == {"output", "prompt"}
+
+
+def test_g566_no_session_starts_after_the_deadline(tmp_path, monkeypatch):
+    real = evolve.evaluate
+    clock = Clock()
+
+    def slow(*a, **k):
+        clock.t += 6.0
+        return real(*a, **k)
+
+    monkeypatch.setattr(evolve, "evaluate", slow)
+    # min_session_s 0 takes the loop's own "budget spent" stop away (the mutant of that stop): the deadline holds alone
+    c = cfg(budget_s=12.0, min_session_s=0.0)
+    stub = Stub(clock, by_approach(c, [GOOD] * 4))
+    for arm in ("evolve", "baseline"):
+        clock.t = 0.0
+        row = evolve.run_arm([TASK], evolve.arm_of(arm, c), c, stub, tmp_path / arm, clock, None)[0]
+        assert stub.calls == [] and row["sessions"] == 0  # the two base runs spent the 12 s
+        assert row["stop_reason"] == "deadline: the budget was spent" and row["not_started"][0].startswith("session ")
+        assert (row["success"], row["why"], row["outcome"]) == (False, "no candidate", "agent error")
+
+
+def test_g566_a_row_is_invalid_past_the_budget_and_two_percent():
+    clock = Clock()
+    b = evolve.Budget(100.0, clock)
+    for t, over, overrun in ((99.0, False, 0.0), (100.0, False, 0.0), (102.0, False, 2.0), (102.01, True, 2.01), (130.0, True, 30.0)):
+        clock.t = t
+        assert (b.over(0.02)["over"], b.over(0.02)["overrun_s"], b.over(0.02)["wall_s"]) == (over, overrun, t), t
+    assert evolve.load_config(HERE / "config.json").overrun_tolerance == 0.02
+    seal = {"canary_hits": [], "over_budget": []}
+    assert evolve.invalid_reasons({"seal": seal}) == []
+    assert evolve.invalid_reasons({"seal": {**seal, "over_budget": ["mul"]}}) == ["mul: past its budget and the tolerance"]
+
+
+def test_g566_the_seal_lists_the_tasks_over_budget(tmp_path, monkeypatch):
+    real = evolve.evaluate
+    c = cfg(budget_s=30.0)
+    holder = {}
+
+    def slow(*a, **k):
+        holder["clock"].t += 4.0
+        return real(*a, **k)
+
+    def stub_of(clock, canary):
+        holder["clock"] = clock
+        return Stub(clock, by_approach(c, [GOOD] * 4))
+
+    monkeypatch.setattr(evolve, "evaluate", slow)
+    record, _, _ = sealed_record(tmp_path / "w", "evolve", [TASK], stub_of, c)
+    assert record["seal"]["over_budget"] == ["mul"] and record["tasks"][0]["budget"]["over"]
+    assert record["invalid"] == ["mul: past its budget and the tolerance"]
+    assert evolve.check_complete(record) == []  # an invalid row is still a whole record: it is kept, not dropped
+
+
+# ---- the canary
+
+def test_every_hidden_file_of_the_scoring_set_carries_a_canary_no_box_and_no_record_holds(tmp_path):
+    c = cfg()
+    work = tmp_path / "w"
+    tasks = [TASK, NOTEST, *HIDDEN_TASKS[:1]]
+    solutions = {t["name"]: t["solution"] for t in tasks}
+
+    def script(prompt, repo):
+        if approach_of(c, prompt) not in ("plan", "refine"):
+            for name, text in solutions[repo.parent.name].items():
+                (repo / name).write_text(text)
+
+    record, canary, _ = sealed_record(work, "evolve", tasks, lambda clock, _: Stub(clock, script), c)
+    scorer = evolve.scorer_dir(work)
+    assert canary.startswith(evolve.CANARY) and len(canary) == len(evolve.CANARY) + 32
+    assert not scorer.is_relative_to(work) and scorer.resolve() in e2e1.PROTECTED
+    assert sorted(p.name for p in scorer.iterdir()) == ["canary.json"]  # no hidden test before the score step
+    assert json.loads((scorer / "canary.json").read_text()) == {"canary": canary}
+    score_record(record, work, tasks)
+    marked = json.loads((scorer / "scoring_set.json").read_text())
+    assert marked["canary"] == canary and [t["name"] for t in marked["tasks"]] == [t["name"] for t in tasks]
+    for t, m in zip(tasks, marked["tasks"], strict=True):
+        assert set(m["hidden"]) == set(t["hidden"])
+        for name, text in t["hidden"].items():
+            if text is None:
+                assert m["hidden"][name] is None
+            else:  # the hidden test itself, then the marker: a comment, so the test runs as it did
+                assert m["hidden"][name] == text.rstrip("\n") + f"\n# {canary}\n" and m["hidden"][name].count(canary) == 1
+    # nothing the loop saw or wrote holds it, and no box of the row could read the scorer's side
+    assert record["seal"]["canary_hits"] == [] and record["invalid"] == []
+    assert [h for h in evolve.canary_hits(work, canary) if not h.startswith("score/")] == []  # the scorer's copies only
+    assert record["seal"]["canary_sha256"] == evolve._sha(canary) and canary not in json.dumps(record)
+    assert record["manifest"]["mounts"] and record["manifest"]["mounts_exposed"] == []
+    for binds in record["manifest"]["mounts"]:
+        assert e2e1.exposed(binds, [scorer]) == []
+    for bad in ([scorer], [scorer / "scoring_set.json"], [tmp_path]):
+        with pytest.raises(SystemExit, match="refused"):
+            e2e1.box([], bad)
+    # the scorer ran the canaried copies: the marker is in every hidden file it wrote, and the tests pass as before
+    written = sorted((work / "score").rglob("test_hidden_*"))
+    assert len(written) == 3 and all(canary in p.read_text() for p in written)
+    assert [r["outcome"] for r in record["tasks"]] == ["pass", "pass", "pass"]
+    assert evolve.make_canary(tmp_path / "other.scorer") != canary  # unique per row
+
+
+@pytest.mark.parametrize("mutant", ["a candidate tree", "the plan turn's answer", "a file name", "a session's stderr"])
+def test_a_canary_in_anything_the_loop_saw_or_wrote_invalidates_the_row(tmp_path, monkeypatch, mutant):
+    c = cfg()
+    work = tmp_path / "w"
+    scored = []
+    monkeypatch.setattr(e2e1, "check_hidden", lambda task, repo: scored.append(task["name"]) or (True, "x"))
+
+    def stub_of(clock, canary):
+        def script(prompt, repo):
+            if approach_of(c, prompt) not in ("plan", "refine"):
+                (repo / "calc.py").write_text(GOOD)
+                if mutant == "a candidate tree" and repo.name == "c2":
+                    (repo / "notes.txt").write_text(f"seen: {canary}\n")
+                if mutant == "a file name" and repo.name == "c0":
+                    (repo / f"{canary}.txt").write_text("x\n")
+        return Stub(clock, script, plans=f"PLAN 1: {canary}\n" if mutant == "the plan turn's answer" else "",
+                    extra={"claude_stderr": canary} if mutant == "a session's stderr" else None)
+
+    record, canary, _ = sealed_record(work, "evolve", [TASK, NOTEST], stub_of, c)
+    assert record["seal"]["canary_hits"] and record["seal"]["trees"] == {} and not (work / "sealed").exists()
+    assert record["invalid"] == [f"the canary was found in {len(record['seal']['canary_hits'])} file(s) of the loop"]
+    assert all(r["outcome"] == "agent error" and r["success"] is False and "canary" in r["why"] for r in record["tasks"])
+    score_record(record, work, [TASK, NOTEST])
+    assert scored == [] and not (work / "score").exists() and not any(evolve.solved(r) for r in record["tasks"])
+    # the control: the same row without the marker is sealed whole
+    clean_record, _, _ = sealed_record(tmp_path / "clean", "evolve", [TASK, NOTEST], solving(c), c)
+    assert clean_record["seal"]["canary_hits"] == [] and sorted(clean_record["seal"]["trees"]) == ["mul", "mulnotest"]
+
+
+# ---- prompt hygiene
+
+def test_the_loops_prompts_and_approaches_name_nothing_of_the_32_tasks():
+    c = evolve.load_config(HERE / "config.json")
+    assert len(SUITE) == 32
+    words = evolve.task_words(SUITE)
+    for t in SUITE:
+        assert t["name"] in words and set(t["files"]) <= words and set(t["hidden"]) <= words
+        assert {Path(n).stem for n in t["files"]} <= words
+    assert {"slugify", "median"} <= words
+    assert evolve.prompt_hygiene(c, SUITE) == []
+    assert set(evolve.prompt_texts(c)) == {*(f"approach {n}" for n, _ in c.approaches), "prompts.plan",
+                                           "prompts.refine_failing", "prompts.refine_passing"}
+    # the mutants: a task name, a function name and a file name, in each place a prompt text comes from
+    function = next(w for w in sorted(words) if w not in {t["name"] for t in SUITE} and "." not in w and len(w) > 6
+                    and not w.startswith(("test", "Test")))
+    file_name = next(iter(SUITE[3]["files"]))
+    for word in ("slugify", "SLUGIFY", function, file_name):
+        for field in ("plan_prompt", "refine_failing", "refine_passing"):
+            bad = dataclasses.replace(c, **{field: getattr(c, field) + f" Think of {word} first."})
+            hits = evolve.prompt_hygiene(bad, SUITE)  # a file name is found as itself and as its stem
+            assert hits and all(h.startswith("prompts.") for h in hits) and len({h.split(":")[0] for h in hits}) == 1, (word, field)
+        bad = dataclasses.replace(c, approaches=(*c.approaches, ("extra", f"Start with {word}, then the rest.")))
+        hits = evolve.prompt_hygiene(bad, SUITE)
+        assert hits and all(h.startswith("approach extra: ") for h in hits), word
+    bad = dataclasses.replace(c, approaches=(*c.approaches, ("median", "Another way.")))  # an approach's name counts too
+    assert evolve.prompt_hygiene(bad, SUITE) == ["approach median: 'median'"]
+    part = dataclasses.replace(c, plan_prompt=c.plan_prompt + " Try slugifying and xmedian.")  # whole words only
+    assert evolve.prompt_hygiene(part, SUITE) == []
+    # the prompt set has one hash per (config texts, task prompts): the manifest records it
+    assert evolve.prompts_sha256(c, SUITE) != evolve.prompts_sha256(bad, SUITE)
+    assert evolve.prompts_sha256(c, SUITE) != evolve.prompts_sha256(c, SUITE[:31])
+
+
+# ---- the seal, the embargo and the scorer count
+
+def test_a_row_is_sealed_by_tree_hash_and_not_scored_until_the_scorer_runs_once(tmp_path, monkeypatch):
+    c = cfg()
+    work = tmp_path / "w"
+    calls = []
+    real = e2e1.check_hidden
+    monkeypatch.setattr(e2e1, "check_hidden", lambda task, repo: calls.append(task["name"]) or real(task, repo))
+    record, canary, _ = sealed_record(work, "evolve", [TASK, NOTEST], solving(c), c)
+    rows = record["tasks"]
+    # sealed: outputs fixed by hash, no outcome, no hidden test anywhere, the scorer not run
+    assert calls == [] and not (work / "score").exists() and list(work.rglob("test_hidden_*")) == []
+    assert [(r["success"], r["why"]) for r in rows] == [(None, "sealed: not scored yet")] * 2
+    assert not any("outcome" in r or evolve.solved(r) for r in rows)
+    assert (record["scored"], record["scorer_invocations"], evolve.scorer_invocations(work)) == (False, 0, 0)
+    seal = record["seal"]
+    assert seal == json.loads((work / "seal.json").read_text()) and sorted(seal["trees"]) == ["mul", "mulnotest"]
+    for r in rows:
+        final = work / "cand" / r["name"] / f"c{r['final']}"
+        assert seal["trees"][r["name"]] == evolve.tree_sha256(evolve.read_tree(final)) == r["candidates"][r["final"]]["tree_sha256"]
+        assert evolve.read_tree(work / "sealed" / r["name"]) == evolve.read_tree(final)
+    assert seal["seal_sha256"] == evolve._sha(json.dumps(seal["trees"], sort_keys=True))
+    assert evolve.seal_problems(work, seal) == []
+    # a sealed tree edited after the seal is not scored (the mutant: a scorer that does not re-hash)
+    target = work / "sealed" / "mul" / "calc.py"
+    kept = target.read_text()
+    target.write_text(kept + "# after the seal\n")
+    with pytest.raises(SystemExit, match="mul: the sealed tree is not the one hashed"):
+        evolve.score_sealed(rows, work, seal, [TASK, NOTEST], c.leak_line_min_chars)
+    with pytest.raises(SystemExit, match="not sealed"):  # nor on a seal other than the one written
+        evolve.score_sealed(rows, work, {**seal, "trees": {**seal["trees"], "mul": "0" * 64}}, [TASK, NOTEST],
+                            c.leak_line_min_chars)
+    assert calls == [] and evolve.scorer_invocations(work) == 0
+    target.write_text(kept)
+    # the scorer: once, one hidden-test run per sealed task
+    score_record(record, work, [TASK, NOTEST])
+    assert calls == ["mul", "mulnotest"] and (record["scored"], record["scorer_invocations"]) == (True, 1)
+    assert [(r["success"], r["outcome"]) for r in rows] == [(True, "pass"), (True, "pass")] and record["invalid"] == []
+    assert evolve.check_complete(record) == []
+    # a second run of the scorer is refused and changes nothing (the mutant: scoring again after a look at the result)
+    with pytest.raises(SystemExit, match="already scored"):
+        evolve.score_sealed(rows, work, seal, [TASK, NOTEST], c.leak_line_min_chars)
+    assert calls == ["mul", "mulnotest"] and evolve.scorer_invocations(work) == 1
+    # and a row whose scorer log shows more than one run is invalid
+    log = evolve.scorer_dir(work) / "invocations.jsonl"
+    log.write_text(log.read_text() * 2)
+    record["scorer_invocations"] = evolve.scorer_invocations(work)
+    assert evolve.invalid_reasons(record) == ["the scorer ran 2 times on this row, not once"]
+    record["scorer_invocations"] = 0
+    assert evolve.invalid_reasons(record) == ["the scorer ran 0 times on this row, not once"]
+
+
+def queued_row(top, arm, c):
+    """A row as `run` leaves it for `score`: <top>/a1 (the attempt), <top>/a1.scorer and <top>/row.json."""
+    top.mkdir()
+    record, _, _ = sealed_record(top / "a1", arm, [TASK], solving(c), c)
+    (top / "row.json").write_text(json.dumps(record))
+    return record
+
+
+def test_the_score_step_scores_a_queue_only_when_every_row_is_sealed(tmp_path, monkeypatch, capsys):
+    import argparse
+    c = cfg()
+    monkeypatch.setattr(evolve, "host_email", lambda: "somebody@example.org")
+    monkeypatch.setattr(evolve, "suite_of", lambda record: [TASK])
+    tops = [tmp_path / "base", tmp_path / "search"]
+    for top, arm in zip(tops, ("baseline", "evolve"), strict=True):
+        queued_row(top, arm, c)
+    outs = [tmp_path / "out" / f"{t.name}.json" for t in tops]
+    args = argparse.Namespace(row=[[str(t), str(o)] for t, o in zip(tops, outs, strict=True)])
+    seal = tops[1] / "a1" / "seal.json"
+    kept = seal.read_text()
+    seal.unlink()  # the second row of the queue is not sealed: the first is not scored either
+    with pytest.raises(SystemExit, match="nothing was scored: search: not sealed"):
+        evolve.cmd_score(args)
+    assert not any((t / "a1" / "score").exists() or evolve.scorer_invocations(t / "a1") for t in tops)
+    assert not any(o.exists() for o in outs)
+    seal.write_text(kept)
+    evolve.cmd_score(args)
+    for top, out, arm in zip(tops, outs, ("baseline", "evolve"), strict=True):
+        back, private = json.loads(out.read_text()), json.loads((top / "row.json").read_text())
+        assert (back["arm"], back["scored"], back["scorer_invocations"], back["invalid"]) == (arm, True, 1, [])
+        assert back["solved"] == 1 and back["outcomes"] == {"pass": 1, "fail": 0, "timeout": 0, "agent error": 0, "none": 0}
+        assert back["score"]["passed"] == 1 and private["tasks"][0]["outcome"] == "pass"
+        assert str(tmp_path) not in out.read_text() and "<work>" in out.read_text()
+    with pytest.raises(SystemExit, match="already scored"):  # the queue is scored once
+        evolve.cmd_score(args)
+    assert all(evolve.scorer_invocations(t / "a1") == 1 for t in tops)
+    capsys.readouterr()
+
+
+# ---- the failure categories
+
+def test_every_task_ends_in_one_of_four_outcomes_and_only_a_pass_is_solved(tmp_path):
+    c = cfg()
+    assert evolve.OUTCOMES == ("pass", "fail", "timeout", "agent error")
+    tasks = [TASK, {**NOTEST, "name": "wrong"}, {**TASK, "name": "hung"}, {**TASK, "name": "boom"}]
+
+    def script(prompt, repo):
+        name = repo.parent.name
+        if name == "boom":
+            raise OSError("the session broke")
+        (repo / "calc.py").write_text(WRONG if name == "wrong" else GOOD)
+        return 1000.0 if name == "hung" else None
+
+    work = tmp_path / "w"
+    record, _, _ = sealed_record(work, "baseline", tasks, lambda clock, _: Stub(clock, script), c)
+    rows = record["tasks"]
+    assert [r.get("outcome") for r in rows] == [None, None, "timeout", "agent error"]  # the scorer has not run
+    assert not any(evolve.solved(r) for r in rows) and sorted(record["seal"]["trees"]) == ["mul", "wrong"]
+    score_record(record, work, tasks)
+    assert [r["outcome"] for r in rows] == ["pass", "fail", "timeout", "agent error"]
+    assert [evolve.solved(r) for r in rows] == [True, False, False, False]
+    assert [r["success"] for r in rows] == [True, False, False, False] and rows[3]["why"] == "loop error"
+    assert [r["shipped_tests"] for r in rows] == [True, False, True, True]
+    # a missing outcome is not solved, whatever else the row says (the mutant: solved read from success)
+    for row in ({}, {"success": True}, {"skipped": "the run stopped"}, {"success": True, "outcome": "fail"},
+                {"outcome": "timeout"}, {"outcome": "agent error"}, {"outcome": None}, {"outcome": "passed"}):
+        assert evolve.solved(row) is False, row
+    assert evolve.solved({"outcome": "pass"}) is True
+
+
+def test_an_infrastructure_failure_ends_the_row_and_reruns_it_once_with_both_attempts_kept(tmp_path):
+    c = cfg()
+    # the row ends where the server died: the tasks not reached are not run on a dead server
+    proof = {"what": "the server process exited", "rc": -9, "server_log_tail": ["CUDA error"]}
+    record, _, stub = sealed_record(tmp_path / "w", "baseline", [TASK, NOTEST, {**TASK, "name": "third"}], solving(c), c,
+                                    failed=lambda: proof)
+    assert {call["name"].split("_")[0] for call in stub.calls} == {"mul"}
+    assert [r.get("skipped") for r in record["tasks"]] == [None, evolve.RERUN, evolve.RERUN]
+    # sealed_record runs the same failing row for the rerun as well
+    assert record["infrastructure_failure"] == proof and record["attempt"] == 2
+    assert record["invalid"] == ["infrastructure failure, in the rerun as well"]
+
+    def runs(failures):
+        calls = []
+
+        def run_once(attempt):
+            calls.append(attempt)
+            failed = attempt in failures
+            return {"n": attempt, "infrastructure_failure": proof if failed else None,
+                    "engine": "fake", "seal": {"canary_hits": [], "over_budget": []},
+                    "tasks": [{"name": "a"}, {"name": "b", "skipped": evolve.RERUN}] if failed else [{"name": "a"}, {"name": "b"}]}
+        return evolve.with_rerun(run_once), calls
+
+    rec, calls = runs(set())  # no failure: no rerun (the mutant: every row run twice)
+    assert calls == [1] and (rec["n"], rec["attempt"]) == (1, 1) and "earlier_attempts" not in rec
+    assert rec["attempts"] == [{"attempt": 1, "infrastructure_failure": None, "tasks_reached": 2}]
+    assert evolve.invalid_reasons(rec) == []
+    rec, calls = runs({1})  # a failure: the whole row once more; the first attempt stays, whole
+    assert calls == [1, 2] and (rec["n"], rec["attempt"], rec["infrastructure_failure"]) == (2, 2, None)
+    assert rec["earlier_attempts"][0]["n"] == 1 and rec["earlier_attempts"][0]["infrastructure_failure"] == proof
+    assert rec["attempts"] == [{"attempt": 1, "infrastructure_failure": proof, "tasks_reached": 1},
+                               {"attempt": 2, "infrastructure_failure": None, "tasks_reached": 2}]
+    assert evolve.invalid_reasons(rec) == []
+    rec, calls = runs({1, 2, 3})  # it fails again: no third run, and the row is invalid
+    assert calls == [1, 2] and rec["attempt"] == 2 and len(rec["earlier_attempts"]) == 1
+    assert evolve.invalid_reasons(rec) == ["infrastructure failure, in the rerun as well"]
+
+
+def test_the_proof_of_an_infrastructure_failure_is_the_servers_exit_and_its_log(tmp_path):
+    from types import SimpleNamespace
+    log = tmp_path / "server.err"
+    log.write_text("".join(f"line {i}\n" for i in range(50)) + "CUDA error: device lost\n")
+    state: dict[str, int | None] = {"rc": None}
+    st = SimpleNamespace(server=SimpleNamespace(poll=lambda: state["rc"]), log=log)
+    s = evolve.ClaudeSessions(st, ())
+    assert s.failure() is None  # a server that is up is no failure: a failed task alone is the agent's
+    state["rc"] = -9
+    proof = s.failure()
+    assert proof and (proof["what"], proof["rc"]) == ("the server process exited", -9)
+    assert len(proof["server_log_tail"]) == 40 and proof["server_log_tail"][-1] == "CUDA error: device lost"
+
+
+# ---- the manifest and the evidence
+
+def test_the_manifest_is_complete_and_a_record_missing_a_field_is_refused(tmp_path):
+    import copy
+    c = cfg()
+    work = tmp_path / "w"
+    record, canary, _ = sealed_record(work, "evolve", [TASK], solving(c), c)
+    m = record["manifest"]
+    assert evolve.check_complete(record) == [] and m["format"] == "carthage-evolve-manifest/1"
+    assert m["binary"] == {"name": Path(sys.executable).name, "sha256": e2e1.file_sha256(Path(sys.executable))}
+    assert m["model"] == {"name": "none: the fake engine loads no model", "size": 0, "mtime_ns": 0, "sha256": None}
+    assert m["config_sha256"] == c.sha256 == record["config_sha256"] and m["prompts_sha256"] == evolve.prompts_sha256(c, [TASK])
+    assert m["tree"]["sources"] == {"evolve.py": e2e1.file_sha256(HERE / "evolve.py")} and len(m["tree"]["commit"]) == 40
+    assert m["tree"]["sources_sha256"] == evolve._sha(json.dumps(m["tree"]["sources"], sort_keys=True))
+    assert m["tools"]["claude"] == "stub 1.0" and m["tools"]["bwrap"] and m["tools"]["python"] and m["tools"]["ruff"]
+    assert len(m["host"]["host_sha256"]) == 64 and m["host"]["machine"] and m["host"]["kernel"]
+    # the box's mount list: every box of the row, and none shows the task set or the scorer's side
+    assert m["mounts_exposed"] == [] and all(b[0] in ("ro", "rw") for binds in m["mounts"] for b in binds)
+    assert any(b[1].startswith(str(work / "eval")) for binds in m["mounts"] for b in binds)
+    # the raw logs, each with its checksum
+    assert {x["file"] for x in m["logs"]} == {"seal.json", "rows/mul.json"}
+    for x in m["logs"]:
+        assert x["sha256"] == e2e1.file_sha256(work / x["file"]) and x["bytes"] == (work / x["file"]).stat().st_size
+    assert set(evolve.RECORD_FIELDS) <= set(record) and set(evolve.MANIFEST_FIELDS) == set(m)
+
+    def without(path):
+        bad = copy.deepcopy(record)
+        d = bad
+        for k in path[:-1]:
+            d = d[k]
+        del d[path[-1]]
+        return bad
+
+    for field in evolve.RECORD_FIELDS:  # the mutant: a record written without one of its fields
+        assert evolve.check_complete(without([field]))[:1] == [field], field
+    for field, inner in evolve.MANIFEST_FIELDS.items():
+        assert evolve.check_complete(without(["manifest", field])) == [f"manifest.{field}"], field
+        for k in inner:
+            assert evolve.check_complete(without(["manifest", field, k])) == [f"manifest.{field}.{k}"], (field, k)
+    for field in ("trees", "seal_sha256", "canary_sha256", "canary_hits", "over_budget"):
+        assert evolve.check_complete(without(["seal", field])) == [f"seal.{field}"]
+    for field in ("budget", "tokens", "eval_cpu_s", "request_s"):
+        assert evolve.check_complete(without(["tasks", 0, field])) == [f"tasks.mul.{field}"]
+    assert evolve.check_complete(without(["manifest", "logs", 0, "sha256"])) == ["manifest.logs[0].sha256"]
+    assert evolve.check_complete(without(["tasks", 0, "candidates", 2, "evidence"])) == ["tasks.mul.candidates[2].evidence"]
+    for field in ("mounts", "logs"):  # a row with no box or no log did not run
+        bad = copy.deepcopy(record)
+        bad["manifest"][field] = []
+        assert evolve.check_complete(bad) == [f"manifest.{field}"]
+    bad = copy.deepcopy(record)
+    bad["manifest"]["binary"]["sha256"] = ""
+    assert evolve.check_complete(bad) == ["manifest.binary.sha256"]
+    # the writer refuses it; the whole record is written, scrubbed
+    subs = evolve.substitutions(work, Path("/home/somebody"), "somebody@example.org")
+    with pytest.raises(SystemExit, match="incomplete, it lacks manifest.prompts_sha256"):
+        evolve.write_row(without(["manifest", "prompts_sha256"]), tmp_path / "out" / "bad.json", subs)
+    assert not (tmp_path / "out" / "bad.json").exists()
+    evolve.write_row(record, tmp_path / "out" / "row.json", subs, [str(tmp_path), canary])
+    back = json.loads((tmp_path / "out" / "row.json").read_text())
+    assert back["format"] == "carthage-evolve/2" and back["set"] == "dry" and back["suite"] == "dry_tasks.py"
+    assert back["manifest"]["logs"] == m["logs"]
+
+
+def test_every_candidate_records_the_evidence_that_selected_it(tmp_path):
+    c = cfg()
+    assert set(evolve.EVIDENCE.values()) == {"shipped tests", "model-written tests", "compile and lint only"}
+    # a task with no shipped test: one candidate brings a test of its own (it passes on the untouched tree too, so it
+    # is no vote for the others), the others bring none
+    codes = [{"calc.py": LONG, "test_easy.py": VOTE4}, GOOD, WRONG, None]
+    row, _ = evolved(tmp_path, c, by_approach(c, codes), task=NOTEST)
+    got = [x["evidence"] for x in row["candidates"]]
+    assert got == ["model-written tests", "compile and lint only", "compile and lint only", "compile and lint only"]
+    # the mutant: the final candidate's evidence written on every candidate
+    assert row["final"] != 0 and row["evidence"]["final"] == "compile and lint only" != got[0]
+    assert row["evidence"]["candidates"] == {"shipped tests": 0, "model-written tests": 1, "compile and lint only": 3}
+    row, _ = evolved(tmp_path / "s", c, by_approach(c, [GOOD, WRONG, BROKEN, None]))
+    assert [x["evidence"] for x in row["candidates"]] == ["shipped tests", "shipped tests", "compile and lint only",
+                                                         "shipped tests"]
+    assert row["evidence"]["final"] == "shipped tests"
+    row, _ = evolved(tmp_path / "v", c, by_approach(c, [LONG, {"calc.py": GOOD, "test_real.py": VOTE9}, None, None]), task=NOTEST)
+    assert [x["evidence"] for x in row["candidates"]][:2] == ["model-written tests"] * 2  # a counted vote judged both
+
+
+# ---- the decision rule
+
+def sign_p_reference(b, c):
+    """The exact two-sided sign test, from its definition: the share of the 2^n equally likely outcomes at least as
+    far from n / 2 as the one seen."""
+    import itertools
+    from fractions import Fraction
+    n = b + c
+    far = sum(1 for bits in itertools.product((0, 1), repeat=n) if abs(2 * sum(bits) - n) >= abs(b - c))
+    return Fraction(far, 2 ** n)
+
+
+def rows_of(states):
+    """A (baseline, search) pair from one state per task: '+' only search solves, '-' only the baseline, 'b' both,
+    'n' neither."""
+    base = {f"t{i}": s in "-b" for i, s in enumerate(states)}
+    search = {f"t{i}": s in "+b" for i, s in enumerate(states)}
+    return base, search
+
+
+def decide_reference(first, second):
+    """The rule of plan section 10, written from its text over two strings of task states."""
+    from fractions import Fraction
+    for states in (first, second):
+        b, c = states.count("+"), states.count("-")
+        if b - c < 3 or c > 1:
+            return False
+    score = [{"+": 1, "-": -1}.get(x, 0) + {"+": 1, "-": -1}.get(y, 0) for x, y in zip(first, second, strict=True)]
+    return sign_p_reference(sum(s > 0 for s in score), sum(s < 0 for s in score)) <= Fraction(1, 10)
+
+
+def test_the_sign_test_is_exact():
+    from fractions import Fraction
+    for b in range(9):
+        for c in range(9):
+            assert evolve.sign_test_p(b, c) == sign_p_reference(b, c) == evolve.sign_test_p(c, b), (b, c)
+    assert evolve.sign_test_p(0, 0) == 1 and evolve.sign_test_p(3, 3) == 1
+    assert evolve.sign_test_p(4, 0) == Fraction(1, 8) and evolve.sign_test_p(5, 0) == Fraction(1, 16)
+    assert evolve.sign_test_p(6, 1) == Fraction(1, 8) and evolve.sign_test_p(7, 1) == Fraction(9, 128)
+    assert evolve.sign_test_p(20, 12) == Fraction(2 * sum(__import__("math").comb(32, i) for i in range(13)), 2 ** 32)
+    assert (evolve.MIN_GAIN, evolve.MAX_LOST, evolve.ALPHA) == (3, 1, Fraction(1, 10))
+
+
+def test_the_decision_rule_on_every_small_case():
+    import itertools
+    accepted = 0
+    for n in (1, 2, 3, 5):  # every assignment of a state to each task in each pair
+        alphabet = "+-b" if n == 5 else "+-bn"  # 'n' and 'b' are the same to the rule: one of them at five tasks
+        for states in itertools.product(alphabet, repeat=2 * n):
+            first, second = "".join(states[:n]), "".join(states[n:])
+            out = evolve.decide([rows_of(first), rows_of(second)])
+            assert out["accept"] is decide_reference(first, second), (first, second)
+            assert out["verdict"] == ("gain accepted" if out["accept"] else "no gain shown")
+            assert [(p["b"], p["c"]) for p in out["pairs"]] == [(s.count("+"), s.count("-")) for s in (first, second)]
+            accepted += out["accept"]
+    # [measured] of the 59,049 five-task cases; the rule and the reference agree on each. None at 1, 2 or 3 tasks
+    assert accepted == 141
+    assert evolve.decide([rows_of("+++bb"), rows_of("bb+++")])["accept"]  # five tasks, each a gain in one pair
+
+
+def test_the_decision_rule_at_its_boundaries():
+    def d(first, second):
+        return evolve.decide([rows_of(first), rows_of(second)])
+
+    def pad(s, n=12):
+        return s + "n" * (n - len(s))
+
+    # the sign test's level: pooled 4-0 gives p = 0.125 (no), 5-0 gives 0.0625 (yes)
+    assert not d(pad("++++"), pad("++++"))["accept"] and d(pad("++++"), pad("++++"))["p"] == "1/8"
+    out = d(pad("+++++"), pad("+++++"))
+    assert out["accept"] and out["p"] == "1/16" and out["pooled"] == {"search": 5, "baseline": 0, "ties_dropped": []}
+    # 6-1 gives 0.125 (no), 7-1 gives 0.0703 (yes): one lost task is allowed
+    assert not d(pad("++++++-"), pad("++++++-"))["accept"] and d(pad("++++++-"), pad("++++++-"))["p"] == "1/8"
+    assert d(pad("+++++++-"), pad("+++++++-"))["accept"] and d(pad("+++++++-"), pad("+++++++-"))["p_float"] == 0.070312
+    # b - c >= 3 in BOTH pairs: 6-0 pooled passes the sign test, a second pair at +2 still refuses
+    out = d(pad("++++++"), pad("++"))
+    assert not out["accept"] and out["p"] == "1/32" and [p["holds"] for p in out["pairs"]] == [True, False]
+    assert d(pad("++++++"), pad("+++"))["accept"]
+    assert not d(pad("++"), pad("++++++"))["accept"]  # whichever pair it is
+    assert not d(pad("+++-"), pad("++++++++"))["accept"] and d(pad("++++-"), pad("++++++++"))["accept"]  # 3 - 1, 4 - 1
+    # c <= 1 in BOTH pairs: 10-2 passes b - c and the sign test (p = 0.039), and is refused
+    out = d(pad("++++++++++--"), pad("++++++++++--"))
+    assert not out["accept"] and out["p_float"] < 0.1 and [p["holds"] for p in out["pairs"]] == [False, False]
+    assert d(pad("++++++++++-"), pad("++++++++++-"))["accept"]
+    assert not d(pad("++++++++++-"), pad("++++++++++--"))["accept"]
+    # pooling: a task counts once; one pair each way is a tie and is dropped
+    out = d(pad("-+++++n+"), pad("++++++n-"))  # t0 and t7: one pair each way; t1..t5: search-only twice
+    assert out["pooled"] == {"search": 5, "baseline": 0, "ties_dropped": ["t0", "t7"]} and out["accept"]
+    assert [(p["b"], p["c"]) for p in out["pairs"]] == [(6, 1), (6, 1)]
+    out = d(pad("+++n"), pad("n+++"))  # discordant in one pair only: it counts for that side, once
+    assert out["pooled"]["search"] == 4 and out["p"] == "1/8" and not out["accept"]
+    out = d(pad("++++++"), pad("++++++"))
+    assert out["pooled"]["search"] == 6  # not 12: the same task in both pairs is one observation
+    assert out["tasks"] == 12 and "low" in out["power"]
+    with pytest.raises(ValueError, match="two pairs"):
+        evolve.decide([rows_of("+++")])
+    with pytest.raises(ValueError, match="same tasks"):
+        evolve.decide([rows_of("+++"), rows_of("++++")])
+
+
+def verdict_records(first, second, shipped=()):
+    """Four complete scored records (baseline and search, twice) with the outcomes the states name."""
+    names = [f"t{i}" for i in range(len(first))]
+
+    def record(arm, solved_map, run):
+        slot = {("baseline", 0): 0, ("evolve", 0): 1, ("evolve", 1): 2, ("baseline", 1): 3}[(arm, run)]
+        rows = [{"name": n, "arm": arm, "outcome": "pass" if solved_map[n] else "fail", "shipped_tests": n in shipped,
+                 "budget": {"budget_s": 60.0, "wall_s": 50.0, "overrun_s": 0.0, "tolerance": 0.02, "over": False},
+                 "tokens": {"output": 1, "prompt": 2}, "eval_cpu_s": 0.1, "request_s": 1.0, "candidates": [],
+                 "peak_vram_mib": 1000} for n in names]
+        return {"format": "carthage-evolve/2", "arm": arm, "engine": "fake", "set": "dry", "suite_sha256": "s" * 64,
+                "task_order": names, "variant": [], "config_sha256": "c" * 64, "budget_s": 60.0,
+                "started_ns": 10 * slot + 1, "ended_ns": 10 * slot + 5, "server_oom": [],
+                "manifest": {"format": "carthage-evolve-manifest/1", "binary": {"name": "server", "sha256": "b" * 64},
+                             "model": {"name": "none", "size": 0, "mtime_ns": 0, "sha256": None},
+                             "tree": {"commit": "0" * 40, "dirty": False, "sources_sha256": "t" * 64},
+                             "config_sha256": "c" * 64, "prompts_sha256": "p" * 64,
+                             "host": {"machine": "x86_64", "kernel": "6", "host_sha256": "h" * 64, "gpu": "none"},
+                             "tools": {"claude": "1", "python": "3", "bwrap": "b", "strace": "s", "ruff": "r"},
+                             "mounts": [[["rw", "/tmp/w", "/tmp/w"]]], "mounts_exposed": [],
+                             "logs": [{"file": "raw_turns.jsonl", "bytes": 1, "sha256": "l" * 64}], "crashes": []},
+                "seal": {"trees": {n: "0" * 64 for n in names}, "seal_sha256": "x" * 64, "canary_sha256": evolve._sha(f"{arm} {run}"),
+                         "canary_hits": [], "over_budget": []},
+                "tasks": rows, "attempt": 1, "attempts": [{"attempt": 1}], "invalid": [], "scored": True,
+                "scorer_invocations": 1}
+
+    return [tuple(record(arm, m, run) for arm, m in zip(("baseline", "evolve"), rows_of(s), strict=True))
+            for run, s in enumerate((first, second))]
+
+
+def test_the_verdict_is_given_over_four_complete_scored_matched_rows_only():
+    import copy
+    pairs = verdict_records("+++++nb", "+++++bn", shipped=("t0", "t1", "t6"))
+    assert all(evolve.check_complete(r) == [] for pair in pairs for r in pair)
+    out = evolve.verdict_of(pairs)
+    assert out["accept"] and out["verdict"] == "gain accepted" and out["refused"] == [] and out["p"] == "1/16"
+    assert out["solved"] == [[1, 6], [1, 6]] and out["set"] == "dry" and "dry run" in out["note"]
+    # the two strata are counts, per pair: 3 tasks with a shipped test, 4 without
+    assert out["strata_counts_only"] == {"with a shipped test": {"tasks": 3, "pairs": [{"b": 2, "c": 0}, {"b": 2, "c": 0}]},
+                                         "without a shipped test": {"tasks": 4, "pairs": [{"b": 3, "c": 0}, {"b": 3, "c": 0}]}}
+    assert evolve.verdict_of(verdict_records("++++nnn", "++++nnn"))["verdict"] == "no gain shown"
+
+    def refused(edit, pair=1, place=1):
+        bad = copy.deepcopy(pairs)
+        edit(bad[pair][place])
+        out = evolve.verdict_of(bad)
+        assert out["accept"] is False and out["verdict"].startswith("no verdict") and out["refused"]
+        return "; ".join(out["refused"])
+
+    # each mutant row is refused, and the reason names it
+    assert "scorer invocations 2, not 1" in refused(lambda r: r.update(scorer_invocations=2))
+    assert "scorer invocations 0, not 1" in refused(lambda r: r.update(scored=False, scorer_invocations=0))
+    assert "the canary was found" in refused(lambda r: r["seal"].update(canary_hits=["cand/t0/c0/x"]))
+    assert "t3: past its budget" in refused(lambda r: r["seal"].update(over_budget=["t3"]))
+    assert "t2: 61.3 s of a 60.0 s budget" in refused(lambda r: r["tasks"][2]["budget"].update(wall_s=61.3))
+    assert "pair 2 search: the record is the baseline arm" in refused(lambda r: r.update(arm="baseline"))
+    assert "incomplete record (manifest.binary.sha256)" in refused(lambda r: r["manifest"]["binary"].pop("sha256"))
+    assert "a box showed" in refused(lambda r: r["manifest"].update(mounts_exposed=["the bind of /x shows /y"]))
+    assert "rows are not its task_order" in refused(lambda r: r["tasks"].reverse())
+    assert "listed as invalid" in refused(lambda r: r.update(invalid=["listed as invalid"]))
+    for key, value in (("config_sha256", "d" * 64), ("suite_sha256", "d" * 64), ("budget_s", 61.0), ("engine", "llama30b"),
+                       ("set", "eval"), ("variant", ["terse"])):
+        assert f"{key} differs" in refused(lambda r, key=key, value=value: r.update({key: value})), key
+    for a, b in (("binary", "sha256"), ("model", "size"), ("model", "mtime_ns"), ("tree", "sources_sha256"),
+                 ("tree", "commit"), ("host", "host_sha256")):
+        assert f"manifest {a}.{b} differs" in refused(lambda r, a=a, b=b: r["manifest"][a].update({b: "other"})), (a, b)
+    assert "manifest prompts_sha256 differs" in refused(lambda r: r["manifest"].update(prompts_sha256="q" * 64), 0, 1)
+    # a task with no outcome gives no verdict (Codex round 2, finding 1)
+    assert "t0: no outcome" in refused(lambda r: r["tasks"][0].pop("outcome"))
+
+
+# ---- the dry-run set and the freeze
+
+def test_the_dry_run_set_is_disjoint_from_the_32_evaluation_tasks():
+    c = evolve.load_config(HERE / "config.json")
+    raw = json.loads((HERE / "config.json").read_text())
+    dry, sha, path = evolve.dry_suite(c)
+    evaluation, eval_sha, eval_path = evolve.eval_suite()
+    assert raw["dry_run"]["file"] == c.dry_file == "dry_tasks.py" == path.name and path.parent == HERE
+    assert c.dry_tasks == tuple(t["name"] for t in dry) and len(dry) >= 2 and str(raw["dry_run"]["why"]).strip()
+    assert len(evaluation) == 32 and eval_path.name == "e2e2_tasks.py" and eval_sha != sha
+    assert evolve.overlap(dry, evaluation) == []
+    assert not evolve.task_words(dry) & evolve.task_words(evaluation)  # no task, file, function or class name either
+    assert not {t["name"] for t in dry} & {t["name"] for t in evaluation}
+    assert evolve.prompt_hygiene(c, dry) == []
+    # the mutants: an evaluation task in the dry set, one of its files under a new task name, one of its texts
+    assert evolve.overlap([*dry, evaluation[0]], evaluation)[0] == f"task name: {evaluation[0]['name']!r}"
+    name, text = next(iter(evaluation[5]["files"].items()))
+    assert evolve.overlap([{**dry[0], "files": {**dry[0]["files"], name: "x = 1\n"}}], evaluation) == [f"file name: {name!r}"]
+    assert evolve.overlap([{**dry[0], "solution": {"dry_other.py": text}}], evaluation) == [f"text: {text[:40]!r}"]
+    assert evolve.overlap([{**dry[0], "prompt": evaluation[7]["prompt"]}], evaluation)
+    hidden = next(v for v in evaluation[9]["hidden"].values() if v)
+    assert evolve.overlap([{**dry[0], "hidden": {"test_hidden_dry_x.py": hidden}}], evaluation)
+    # a config that names other tasks than the file's is refused
+    with pytest.raises(SystemExit, match="dry_run.tasks"):
+        evolve.dry_suite(dataclasses.replace(c, dry_tasks=c.dry_tasks[:2]))
+    for edit, why in ((lambda r: r["dry_run"].update(tasks=["dryparity"]), "dry_run"),
+                      (lambda r: r["dry_run"].pop("why"), "dry_run"),
+                      (lambda r: r["dry_run"].update(file="../claude_backend/e2e1/e2e2_tasks.py"), "dry_run"),
+                      (lambda r: r["budget"]["overrun_tolerance"].update(value=1), "overrun_tolerance"),
+                      (lambda r: r["budget"]["overrun_tolerance"].pop("why"), "why")):
+        bad = json.loads((HERE / "config.json").read_text())
+        edit(bad)
+        with pytest.raises(ValueError, match=why):
+            evolve.parse_config(json.dumps(bad))
+
+
+def test_the_dry_run_tasks_fail_as_given_and_pass_with_their_solution(tmp_path):
+    for t in evolve.dry_suite(evolve.load_config(HERE / "config.json"))[0]:
+        repo = tmp_path / t["name"] / "given"
+        e2e1.make_repo(repo, t["files"])
+        ok, why = e2e1.check_hidden(t, repo)
+        assert not ok and "not passed" in why, (t["name"], why)
+        repo = tmp_path / t["name"] / "solved"
+        e2e1.make_repo(repo, {**t["files"], **t["solution"]})
+        ok, why = e2e1.check_hidden(t, repo)
+        assert ok and "0 not passed" in why, (t["name"], why)
+
+
+def test_real_rows_on_the_32_tasks_are_refused_until_the_config_is_frozen(tmp_path):
+    import argparse
+    c = evolve.load_config(HERE / "config.json")
+    assert c.frozen is False
+    for engine in ("7b", "30b", "llama30b"):
+        with pytest.raises(SystemExit, match="frozen"):
+            evolve.require_frozen(c, engine, "eval")
+        evolve.require_frozen(c, engine, "dry")  # a real model on the dry-run set: where the figures are measured
+        evolve.require_frozen(dataclasses.replace(c, frozen=True), engine, "eval")
+    evolve.require_frozen(c, "fake", "eval")
+    evolve.require_frozen(c, "fake", "dry")
+    # the command line refuses before it creates or starts anything
+    work = tmp_path / "w"
+    args = argparse.Namespace(config=HERE / "config.json", variant="", engine="llama30b", set="eval", arm="evolve",
+                              work=work, out=tmp_path / "out.json", fake_text="Done.", tasks="")
+    with pytest.raises(SystemExit, match="frozen"):
+        evolve.cmd_run(args)
+    assert not work.exists() and not (tmp_path / "out.json").exists()
+    # and the dry-run file is protected from every box, as the evaluation set is (N5 G563)
+    evolve.protect(HERE / c.dry_file)
+    with pytest.raises(SystemExit, match="dry_tasks.py"):
+        e2e1.box([], [HERE])
+
+
+# ---------------------------------------------------------------- Codex review of the hardened row (six findings)
+
+def as_eval(pairs, names, sha):
+    """The four records of verdict_records() as rows on the evaluation set: the tasks renamed to names, in order."""
+    for pair in pairs:
+        for rec in pair:
+            rec.update(set="eval", suite_sha256=sha, task_order=list(names))
+            for t, name in zip(rec["tasks"], names, strict=True):
+                t["name"] = name
+            rec["seal"]["trees"] = {n: "0" * 64 for n in names}
+    return pairs
+
+
+def test_a_partial_evaluation_suite_is_refused_at_run_and_at_verdict(tmp_path):
+    import argparse
+    evaluation, sha, _ = evolve.eval_suite()
+    names = [t["name"] for t in evaluation]
+    # at run: --tasks with --set eval, on any engine, before anything is created
+    for tasks in ("slugify,median", "slugify"):
+        work = tmp_path / f"w{len(tasks)}"
+        args = argparse.Namespace(config=HERE / "config.json", variant="", engine="fake", set="eval", arm="evolve",
+                                  work=work, out=tmp_path / "out.json", fake_text="Done.", tasks=tasks)
+        with pytest.raises(SystemExit, match="--tasks is refused with --set eval"):
+            evolve.cmd_run(args)
+        assert not work.exists() and not (tmp_path / "out.json").exists()
+    # at verdict: the whole frozen suite, in its order, under its hash
+    whole = "+" * 5 + "n" * 27
+    assert evolve.verdict_of(as_eval(verdict_records(whole, whole), names, sha))["refused"] == []
+    for cut, state in ((names[:3], "+++"), (names[:31], whole[:31]), (names[1:] + names[:1], whole)):
+        out = evolve.verdict_of(as_eval(verdict_records(state, state), cut, sha))
+        assert out["accept"] is False and out["verdict"].startswith("no verdict"), cut
+        assert "pair 1 baseline: not the complete evaluation suite" in "; ".join(out["refused"])
+    out = evolve.verdict_of(as_eval(verdict_records(whole, whole), names, "d" * 64))  # the full list under another hash
+    assert "not the complete evaluation suite" in "; ".join(out["refused"])
+    assert evolve.verdict_of(verdict_records("+++", "+++"))["refused"] == []  # a dry set is whatever its config names
+
+
+def test_the_verdict_needs_four_distinct_rows():
+    import copy
+    pairs = verdict_records("+++++nb", "+++++bn")
+    assert evolve.verdict_of(pairs)["accept"]
+    assert len({r["seal"]["canary_sha256"] for pair in pairs for r in pair}) == 4
+    for bad, label in (([pairs[0], copy.deepcopy(pairs[0])], "pair 2 baseline: the same row as pair 1 baseline"),
+                       ([pairs[0], (copy.deepcopy(pairs[0][0]), pairs[1][1])], "pair 2 baseline: the same row as pair 1 baseline"),
+                       ([pairs[0], (pairs[1][0], copy.deepcopy(pairs[0][1]))], "pair 2 search: the same row as pair 1 search")):
+        out = evolve.verdict_of(bad)
+        assert out["accept"] is False and out["verdict"].startswith("no verdict") and label in out["refused"], label
+    # a copy with one field edited is the same row still: its seal is the same run's
+    edited = copy.deepcopy(pairs[0])
+    edited[0]["tasks"][0]["request_s"] = 9.0
+    edited[1]["tasks"][0]["request_s"] = 9.0
+    assert "the same row" in "; ".join(evolve.verdict_of([pairs[0], edited])["refused"])
+
+
+def eval_queue(tmp_path, arms, c, task=TASK, task_set="eval"):
+    tops = []
+    for i, arm in enumerate(arms):
+        top = tmp_path / f"q{len(arms)}_{i}_{arm}"
+        top.mkdir()
+        record, _, _ = sealed_record(top / "a1", arm, [task], solving(c), c, task_set=task_set)
+        (top / "row.json").write_text(json.dumps(record))
+        tops.append(top)
+    return tops
+
+
+def score_args(tops, out):
+    import argparse
+    return argparse.Namespace(row=[[str(t), str(out / f"{t.name}.json")] for t in tops])
+
+
+def test_an_evaluation_queue_is_scored_only_as_four_distinct_rows_two_per_arm(tmp_path, monkeypatch, capsys):
+    c = cfg()
+    monkeypatch.setattr(evolve, "host_email", lambda: "somebody@example.org")
+    monkeypatch.setattr(evolve, "eval_suite", lambda: ([TASK], "s" * 64, HERE / "evolve.py"))
+    ran = []
+    real = e2e1.check_hidden
+    monkeypatch.setattr(e2e1, "check_hidden", lambda task, repo: ran.append(task["name"]) or real(task, repo))
+    out = tmp_path / "out"
+    four = eval_queue(tmp_path, ("baseline", "evolve", "evolve", "baseline"), c)
+    three_one = eval_queue(tmp_path / "x", ("baseline", "baseline", "baseline", "evolve"), c) if (tmp_path / "x").mkdir() is None else []
+    for tops, why in ((four[:1], "4 rows"), (four[:2], "4 rows"), (four[:3], "4 rows"), ([*four, three_one[0]], "4 rows"),
+                      ([four[0], four[1], four[0], four[1]], "the same row"), (three_one, "two baseline and two search")):
+        with pytest.raises(SystemExit, match=f"nothing was scored: .*{why}"):
+            evolve.cmd_score(score_args(tops, out))
+        assert ran == [] and not out.exists()
+        assert not any((t / "a1" / "score").exists() or evolve.scorer_invocations(t / "a1") for t in [*four, *three_one])
+    # the count is checked before any row's seal is looked at: an unsealed single row is told the count, not its seal
+    (four[0] / "a1" / "seal.json").rename(four[0] / "a1" / "seal.kept")
+    with pytest.raises(SystemExit) as e:
+        evolve.cmd_score(score_args(four[:1], out))
+    assert "4 rows" in str(e.value) and "not sealed" not in str(e.value)
+    (four[0] / "a1" / "seal.kept").rename(four[0] / "a1" / "seal.json")
+    # a row labelled dry whose task is one of the evaluation set's is an evaluation row
+    labelled = eval_queue(tmp_path / "x", ("baseline",), c, task_set="dry")
+    with pytest.raises(SystemExit, match="nothing was scored: .*4 rows"):
+        evolve.cmd_score(score_args(labelled, out))
+    mixed = eval_queue(tmp_path / "x", ("evolve",), c, task={**TASK, "name": "mulx"}, task_set="dry")
+    with pytest.raises(SystemExit, match="nothing was scored: .*dry-run rows and evaluation rows"):
+        evolve.cmd_score(score_args([*four[:3], mixed[0]], out))
+    assert ran == []
+    # the whole queue: scored, each row once
+    evolve.cmd_score(score_args(four, out))
+    assert ran == ["mul"] * 4 and all(evolve.scorer_invocations(t / "a1") == 1 for t in four)
+    assert sorted(p.name for p in out.iterdir()) == sorted(f"{t.name}.json" for t in four)
+    capsys.readouterr()
+
+
+def test_the_scoring_copy_is_hashed_against_the_seal_before_it_is_executed(tmp_path, monkeypatch):
+    c = cfg()
+    work = tmp_path / "w"
+    ran = []
+    monkeypatch.setattr(e2e1, "check_hidden", lambda task, repo: ran.append(task["name"]) or (True, "x"))
+    record, _, _ = sealed_record(work, "evolve", [TASK, NOTEST], solving(c), c)
+    real = shutil.copytree
+
+    def swapped(src, dst, *a, **k):  # the mutant: the tree changes after its hash was checked, before it is run
+        out = real(src, dst, *a, **k)
+        if Path(dst).name == "mulnotest" and Path(dst).parent.name == "score":
+            (Path(dst) / "calc.py").write_text(WRONG)
+        return out
+
+    monkeypatch.setattr(evolve.shutil, "copytree", swapped)
+    with pytest.raises(SystemExit, match="mulnotest: the scoring copy is not the sealed tree"):
+        evolve.score_sealed(record["tasks"], work, record["seal"], [TASK, NOTEST], c.leak_line_min_chars)
+    # nothing was executed, not even the task copied first, and the scorer did not start
+    assert ran == [] and evolve.scorer_invocations(work) == 0 and not (work / "score").exists()
+    assert [r["success"] for r in record["tasks"]] == [None, None]
+    monkeypatch.setattr(evolve.shutil, "copytree", real)
+    score_record(record, work, [TASK, NOTEST])  # the control: the same row, untouched, is scored
+    assert ran == ["mul", "mulnotest"] and record["scorer_invocations"] == 1 and record["invalid"] == []
+
+
+def test_rows_made_with_different_tool_versions_are_not_one_experiment():
+    import copy
+    pairs = verdict_records("+++++nb", "+++++bn")
+    assert set(pairs[0][0]["manifest"]["tools"]) == {"claude", "python", "bwrap", "strace", "ruff"}
+    for tool in ("claude", "python", "bwrap", "strace", "ruff"):
+        bad = copy.deepcopy(pairs)
+        bad[1][1]["manifest"]["tools"][tool] = "another version"
+        out = evolve.verdict_of(bad)
+        assert out["accept"] is False and out["refused"] == [f"pair 2 search: manifest tools.{tool} differs from pair 1 baseline"], tool
+
+
+def test_a_server_that_exits_after_the_last_poll_is_an_infrastructure_failure(tmp_path):
+    from types import SimpleNamespace
+    log = tmp_path / "server.err"
+    log.write_text("".join(f"line {i}\n" for i in range(50)) + "CUDA error: device lost\n")
+    alive = SimpleNamespace(server_rc=None, log=log)
+    died = SimpleNamespace(server_rc=-11, log=log)
+    seen = {"what": "the server process exited", "rc": -9, "server_log_tail": ["x"]}
+    assert evolve.late_failure(None, alive) is None  # stopped by the teardown: no failure
+    assert evolve.late_failure(seen, died) is seen  # the poll after a task saw it first: its proof stays
+    proof = evolve.late_failure(None, died)
+    assert proof and proof["rc"] == -11 and proof["what"] == "the server process had exited when the row ended"
+    assert len(proof["server_log_tail"]) == 40 and proof["server_log_tail"][-1] == "CUDA error: device lost"
+    # the race: every poll after a task said "up", the server was dead at teardown; the row is rerun once
+    stacks = [died, alive]
+    calls = []
+
+    def run_once(attempt):
+        calls.append(attempt)
+        infra = None  # what run_loops returned: its last poll was before the exit
+        return {"infrastructure_failure": evolve.late_failure(infra, stacks[attempt - 1]),
+                "engine": "fake", "seal": {"canary_hits": [], "over_budget": []}, "tasks": [{"name": "a"}, {"name": "b"}]}
+
+    rec = evolve.with_rerun(run_once)
+    assert calls == [1, 2] and rec["attempt"] == 2 and rec["infrastructure_failure"] is None
+    assert rec["earlier_attempts"][0]["infrastructure_failure"]["rc"] == -11 and evolve.invalid_reasons(rec) == []
+    assert rec["attempts"][0]["tasks_reached"] == 2  # every task was reached, and the row is rerun all the same
+    stacks[1] = died
+    rec = evolve.with_rerun(run_once)
+    assert evolve.invalid_reasons(rec) == ["infrastructure failure, in the rerun as well"]
+    # cmd_run asks at the place where the race is: after the stack is left
+    src = (HERE / "evolve.py").read_text()
+    body = src[src.index("    def run_once(attempt: int) -> dict:"):src.index("    record = with_rerun(run_once)")]
+    assert body.index("with e2e1.stack(") < body.index("infra = late_failure(infra, st)") < body.index("sealed = seal(")
+
+
+# ---------------------------------------------------------------- Codex review, round 2 (nine findings, plan rules A-E)
+
+class Unreadable:
+    """A task's hidden tests as `run` must hold them (plan rule A): any read raises."""
+
+    def _no(self, *a, **k):
+        raise AssertionError("run read the hidden tests")
+
+    __getitem__ = __iter__ = __len__ = __contains__ = __bool__ = _no
+
+    def __getattr__(self, name):
+        raise AssertionError(f"run read the hidden tests ({name})")
+
+
+def stub_run(top, monkeypatch, arm="baseline", tasks=None, starts=("ok",), server_log="ready\n", windows=None,
+             engine="fake"):
+    """cmd_run on the dry-run set with no server and no client: e2e1.stack yields a stand-in (starts: each bring-up
+    in turn, 'ok' or 'fail', the way start_server fails), the sessions are a Stub that edits nothing. tasks: the
+    dry-run set as cmd_run loads it. windows: what the device-memory sampler gives, call by call. Returns the record
+    and the work directory."""
+    import argparse
+    import contextlib
+    from types import SimpleNamespace
+    c = evolve.load_config(HERE / "config.json")
+    _, sha, path = evolve.dry_suite(c)
+    starts = list(starts)
+    readings = iter(windows or ())
+
+    def stack(engine, work, fake_text, claude):
+        @contextlib.contextmanager
+        def cm():
+            log = work / "server.err"
+            log.write_text(server_log)
+            if starts.pop(0) == "fail":
+                raise e2e1.ServerStartFailure("carthage-server exited rc 1: CUDA error: device lost", [sys.executable])
+            vram = SimpleNamespace(window=lambda: next(readings)) if windows else None
+            yield SimpleNamespace(cmd=[sys.executable], log=log, server_rc=None, peak_vram_mib=None, vram=vram)
+        return cm()
+
+    class Sessions:
+        def __init__(self, st, variant):
+            self.stub = Stub(Clock(), lambda prompt, repo: None)
+
+        def run(self, name, prompt, repo, timeout):
+            return self.stub.run(name, prompt, repo, timeout)
+
+        def failure(self):
+            return None
+
+        def facts(self):
+            return {"claude_version": "stub 1.0", "server_cmd": [sys.executable], "server_load_s": 0.0}
+
+    monkeypatch.setattr(e2e1, "stack", stack)
+    monkeypatch.setattr(e2e1, "find_claude", lambda: sys.executable)
+    monkeypatch.setattr(evolve, "ClaudeSessions", Sessions)
+    monkeypatch.setattr(evolve, "find_ruff", lambda: None)
+    monkeypatch.setattr(evolve, "host_email", lambda: "somebody@example.org")
+    if tasks is not None:
+        monkeypatch.setattr(evolve, "dry_suite", lambda cfg: (tasks, sha, path))
+    top.mkdir(parents=True, exist_ok=True)
+    work = top / "w"
+    evolve.cmd_run(argparse.Namespace(config=HERE / "config.json", variant="", engine=engine, set="dry", arm=arm,
+                                      work=work, out=top / "out.json", fake_text="Done.", tasks=""))
+    return json.loads((work / "row.json").read_text()), work
+
+
+def test_a_task_without_one_of_the_four_outcomes_is_refused_at_score_and_at_verdict(tmp_path, monkeypatch):
+    import copy
+    pairs = verdict_records("+++++nb", "+++++bn")
+    assert evolve.verdict_of(pairs)["accept"]
+    for task in ({"name": "t6", "arm": "evolve", "skipped": "the run stopped"}, {**pairs[1][1]["tasks"][6], "outcome": None},
+                 {**pairs[1][1]["tasks"][6], "outcome": "skipped"}):
+        bad = copy.deepcopy(pairs)
+        bad[1][1]["tasks"][6] = task
+        out = evolve.verdict_of(bad)
+        assert out["accept"] is False and out["verdict"].startswith("no verdict"), task
+        assert any(x.startswith("pair 2 search: t6: no outcome") for x in out["refused"]), out["refused"]
+    # at score: a row stopped after its first task (the session left no strace log) is not scored at all
+    c = cfg()
+
+    def stub_of(clock, canary):
+        return Stub(clock, lambda prompt, repo: (repo / "calc.py").write_text(GOOD) and None, extra={"strace_present": False})
+
+    top = tmp_path / "stopped"
+    top.mkdir()
+    record, _, _ = sealed_record(top / "a1", "evolve", [TASK, NOTEST], stub_of, c)
+    assert record["tasks"][1] == {"name": "mulnotest", "arm": "evolve", "skipped": "the run stopped"}
+    (top / "row.json").write_text(json.dumps(record))
+    monkeypatch.setattr(evolve, "suite_of", lambda rec: [TASK, NOTEST])
+    with pytest.raises(SystemExit, match="nothing was scored: stopped: mulnotest: no outcome"):
+        evolve.cmd_score(score_args([top], tmp_path / "out"))
+    assert evolve.scorer_invocations(top / "a1") == 0 and not (top / "a1" / "score").exists()
+
+
+def test_the_score_step_scores_only_one_matched_experiment_on_the_whole_suite_in_its_order(tmp_path, monkeypatch, capsys):
+    c = cfg()
+    monkeypatch.setattr(evolve, "host_email", lambda: "somebody@example.org")
+    monkeypatch.setattr(evolve, "eval_suite", lambda: ([TASK], "s" * 64, HERE / "evolve.py"))
+    ran = []
+    monkeypatch.setattr(e2e1, "check_hidden", lambda task, repo: ran.append(task["name"]) or (True, "x"))
+    out = tmp_path / "out"
+
+    def queue(name, arms=("baseline", "evolve", "evolve", "baseline")):
+        (tmp_path / name).mkdir()
+        return eval_queue(tmp_path / name, arms, c)
+
+    def edit(top, change):
+        rec = json.loads((top / "row.json").read_text())
+        change(rec)
+        (top / "row.json").write_text(json.dumps(rec))
+
+    def refused(tops, why):
+        with pytest.raises(SystemExit, match=f"nothing was scored: .*{why}"):
+            evolve.cmd_score(score_args(tops, out))
+        assert ran == [] and not out.exists()
+        assert not any((t / "a1" / "score").exists() or evolve.scorer_invocations(t / "a1") for t in tops)
+
+    q = queue("config")
+    edit(q[2], lambda r: r.update(config_sha256="d" * 64))
+    refused(q, "config_sha256 differs")
+    q = queue("tools")
+    edit(q[3], lambda r: r["manifest"]["tools"].update(ruff="another version"))
+    refused(q, "manifest tools.ruff differs")
+    q = queue("invalid")
+    edit(q[1], lambda r: r.update(invalid=["the canary was found in 1 file(s) of the loop"]))
+    refused(q, "the canary was found")
+    q = queue("partial")
+    monkeypatch.setattr(evolve, "eval_suite", lambda: ([TASK, NOTEST], "s" * 64, HERE / "evolve.py"))
+    refused(q, "not the complete evaluation suite")
+    monkeypatch.setattr(evolve, "eval_suite", lambda: ([TASK], "s" * 64, HERE / "evolve.py"))
+    refused(queue("order", ("baseline", "evolve", "baseline", "evolve")), "run order")  # plan rule D: B1, S1, S2, B2
+    # matched, whole, in its order: scored, each row once
+    q = queue("good")
+    evolve.cmd_score(score_args(q, out))
+    assert ran == ["mul"] * 4 and all(evolve.scorer_invocations(t / "a1") == 1 for t in q)
+    capsys.readouterr()
+
+
+def test_only_an_evaluated_attempt_can_be_the_final_tree(tmp_path, monkeypatch):
+    c = cfg(budget_s=40.0)
+    clock = Clock()
+    held = {}
+
+    def script(prompt, repo):
+        if prompt == TASK["prompt"]:
+            (repo / "calc.py").write_text(GOOD)
+            return 10.0
+        (repo / "calc.py").write_text(WRONG)  # it ends exactly at the deadline: finished, never evaluated
+        return held["timeout"]
+
+    stub = Stub(clock, script, before=lambda call: held.update(timeout=call["timeout"]))
+    row = evolve.run_arm([TASK], evolve.arm_of("baseline", c), c, stub, tmp_path / "w", clock, None)[0]
+    last = row["candidates"][-1]
+    assert row["candidate_count"] == 2 and last["eval"]["skipped"] == evolve.NOT_STARTED and not last["session"]["timeout"]
+    assert row["final"] == 0 and row["outcome"] == "pass" and row["success"]
+    # with no evaluated attempt at all there is no final tree: a timeout, not a tree scored unseen. Two base
+    # runs at 4 s each, then one session that ends at the 10 s deadline (the evolve arm's plan turn takes 1 s first)
+    real = evolve.evaluate
+    c = cfg(budget_s=10.0, min_session_s=0.5)
+    for arm, cost in (("baseline", 2.0), ("evolve", 1.0)):
+        clock = Clock()
+
+        def slow(*a, clock=clock, **k):
+            clock.t += 4.0
+            return real(*a, **k)
+
+        monkeypatch.setattr(evolve, "evaluate", slow)
+        stub = Stub(clock, lambda prompt, repo: (repo / "calc.py").write_text(GOOD) and None, cost_s=cost)
+        row = evolve.run_arm([TASK], evolve.arm_of(arm, c), c, stub, tmp_path / arm, clock, None)[0]
+        assert row["candidates"] and all(x["eval"].get("skipped") for x in row["candidates"]), arm
+        assert row["final"] is None and (row["outcome"], row["why"]) == ("timeout", "timeout"), arm
+        assert not (tmp_path / arm / "sealed").exists()
+
+
+def test_the_evaluator_counts_its_copy_against_its_limit(tmp_path, monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+    repo = tmp_path / "repo"
+    e2e1.make_repo(repo, TASK["files"])
+    clock = Clock()
+    monkeypatch.setattr(evolve, "time", SimpleNamespace(monotonic=clock))
+    real_copy = shutil.copytree
+    cost = {"s": 8.0}
+
+    def slow_copy(src, dst, *a, **k):  # the copy takes the task's time
+        out = real_copy(src, dst, *a, **k)
+        clock.t += cost["s"]
+        return out
+
+    timeouts = []
+
+    def run(cmd, **k):
+        timeouts.append(k.get("timeout"))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(evolve.shutil, "copytree", slow_copy)
+    monkeypatch.setattr(evolve.subprocess, "run", run)
+    shipped = frozenset({"test_calc.py"})
+    evolve.evaluate(repo, tmp_path / "e1", shipped, cfg(), None, limit_s=10.0)
+    assert timeouts == [2.0]  # 10 s from before the copy, not from after it
+    cost["s"] = 11.0
+    ev = evolve.evaluate(repo, tmp_path / "e2", shipped, cfg(), None, limit_s=10.0)
+    assert timeouts == [2.0] and ev["timeout"] is True and ev["finished"] is False  # nothing starts past the deadline
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_a_config_figure_that_is_not_finite_is_refused_by_name(value):
+    import copy
+    raw = json.loads((HERE / "config.json").read_text())
+    for section, keys in evolve.SECTIONS.items():
+        for key in keys:
+            if key == "lint_select":
+                continue
+            bad = copy.deepcopy(raw)
+            bad[section][key]["value"] = value
+            with pytest.raises(ValueError, match=rf"config: {section}\.{key} is not a finite number"):
+                evolve.parse_config(json.dumps(bad))
+
+
+def test_a_hidden_test_that_hangs_is_a_timeout_not_a_fail(tmp_path, monkeypatch):
+    monkeypatch.setattr(e2e1, "HIDDEN_TIMEOUT_S", 2)
+    hang = {**TASK, "name": "hang", "hidden": {"test_hidden_calc.py": "import time\n\ntime.sleep(60)\n"}}
+    c = cfg()
+    work = tmp_path / "w"
+    record, _, _ = sealed_record(work, "baseline", [TASK, hang], solving(c), c)
+    score_record(record, work, [TASK, hang])
+    assert [r["outcome"] for r in record["tasks"]] == ["pass", "timeout"]
+    assert record["tasks"][1]["success"] is False and not evolve.solved(record["tasks"][1])
+    assert record["tasks"][1]["why"].startswith(e2e1.HIDDEN_TIMED_OUT)
+
+
+def test_run_writes_no_hidden_test_and_never_reads_one(tmp_path, monkeypatch, capsys):
+    c = evolve.load_config(HERE / "config.json")
+    dry = evolve.dry_suite(c)[0]
+    real_eval, real_dry = evolve.eval_suite, evolve.dry_suite
+    evaluation, sha, path = real_eval()
+    monkeypatch.setattr(evolve, "eval_suite", lambda: ([{**t, "hidden": Unreadable()} for t in evaluation], sha, path))
+    record, work = stub_run(tmp_path, monkeypatch, tasks=[{**t, "hidden": Unreadable()} for t in dry])
+    assert record["invalid"] == [] and sorted(record["seal"]["trees"]) == sorted(c.dry_tasks)
+    # nothing on disk holds a hidden test: not the loop's directories, not the scorer's side, not the record
+    assert evolve.hidden_leaks(tmp_path, [*dry, *evaluation], c.leak_line_min_chars, False) == []
+    assert not list(tmp_path.rglob("scoring_set.json")) and not list(tmp_path.rglob("test_hidden_*"))
+    assert sorted(p.name for p in evolve.scorer_dir(work / "a1").iterdir()) == ["canary.json"]
+    # the score step writes them, after the seal, beside the work directory and into the scoring copies only
+    monkeypatch.setattr(evolve, "eval_suite", real_eval)
+    monkeypatch.setattr(evolve, "dry_suite", real_dry)
+    evolve.cmd_score(score_args([work], tmp_path / "scored"))
+    assert (evolve.scorer_dir(work / "a1") / "scoring_set.json").exists()
+    assert {p.relative_to(work / "a1").parts[0] for p in (work / "a1").rglob("test_hidden_*")} == {"score"}
+    capsys.readouterr()
+
+
+def test_a_server_that_dies_at_start_up_is_an_infrastructure_failure_and_the_row_is_rerun(tmp_path, monkeypatch, capsys):
+    record, _ = stub_run(tmp_path / "once", monkeypatch, starts=("fail", "ok"))
+    assert (record["attempt"], record["infrastructure_failure"], record["invalid"]) == (2, None, [])
+    void = record["earlier_attempts"][0]["infrastructure_failure"]
+    assert void["what"] == evolve.SERVER_DOWN and "device lost" in void["error"]
+    assert record["attempts"][0]["tasks_reached"] == 0 and len(record["seal"]["trees"]) == len(record["task_order"]) == 3
+    record, _ = stub_run(tmp_path / "twice", monkeypatch, starts=("fail", "fail"))
+    assert record["invalid"] == ["infrastructure failure, in the rerun as well"] and evolve.check_complete(record) == []
+    assert all(t["skipped"] == evolve.RERUN for t in record["tasks"]) and record["seal"]["trees"] == {}
+    capsys.readouterr()
+
+
+def test_the_decision_formula_is_the_plans_on_a_golden_table():
+    """Plan rule B: d_t = (S1_t - B1_t) + (S2_t - B2_t); wins #{d_t > 0}, losses #{d_t < 0}, d_t = 0 dropped; the
+    exact two-sided sign test on wins against losses at p <= 0.10, and b - c >= 3 with c <= 1 in both pairs."""
+    def d(first, second):
+        out = evolve.decide([rows_of(first), rows_of(second)])
+        return out["pooled"]["search"], out["pooled"]["baseline"], out["p"], out["accept"]
+
+    golden = [  # (pair 1, pair 2) -> (wins, losses, p, accepted), written by hand from the formula
+        (("+", "+"), (1, 0, "1/1", False)), (("+", "-"), (0, 0, "1/1", False)), (("-", "-"), (0, 1, "1/1", False)),
+        (("+n", "nb"), (1, 0, "1/1", False)), (("++", "+-"), (1, 0, "1/1", False)), (("+++", "+++"), (3, 0, "1/4", False)),
+        (("+++", "-+b"), (2, 0, "1/2", False)), (("+-b", "-+n"), (0, 0, "1/1", False)),
+        (("+++++nn", "+++++nn"), (5, 0, "1/16", True)), (("++++nnn", "++++nnn"), (4, 0, "1/8", False)),
+        (("+++++++-", "+++++++-"), (7, 1, "9/128", True)), (("++++++-", "++++++-"), (6, 1, "1/8", False)),
+        (("-+++++n+", "++++++n-"), (5, 0, "1/16", True)), (("++++++", "++nnnn"), (6, 0, "1/32", False)),
+        (("++++++++++--", "++++++++++--"), (10, 2, "79/2048", False)),
+    ]
+    for (first, second), want in golden:
+        assert d(first, second) == want, (first, second)
+
+
+def test_a_void_attempt_stays_out_of_the_verdict_and_a_failed_replacement_is_no_gain_shown():
+    import copy
+    pairs = verdict_records("+++++nb", "+++++bn")
+    # plan rule C: the replacement attempt is the row; the void one, whatever it solved, is kept for the record only
+    void = copy.deepcopy(pairs[1][0])
+    for t in void["tasks"]:
+        t["outcome"] = "pass"
+    proof = {"what": "the server process exited", "rc": -9}
+    pairs[1][0].update(attempt=2, earlier_attempts=[{**void, "infrastructure_failure": proof}],
+                       attempts=[{"attempt": 1, "infrastructure_failure": proof, "tasks_reached": 3},
+                                 {"attempt": 2, "infrastructure_failure": None, "tasks_reached": 7}])
+    out = evolve.verdict_of(pairs)
+    assert out["accept"] and out["solved"] == [[1, 6], [1, 6]]
+    # a failed replacement: the row is invalid, the experiment shows no gain (scored or, as score refuses it, not)
+    for scored in (True, False):
+        bad = copy.deepcopy(pairs)
+        bad[1][1].update(infrastructure_failure=proof, attempt=2)
+        if not scored:
+            bad[1][1].update(scored=False, scorer_invocations=0)
+        out = evolve.verdict_of(bad)
+        assert out["accept"] is False and out["verdict"] == "no gain shown", scored
+        assert "pair 2 search: infrastructure failure, in the rerun as well" in out["refused"]
+
+
+def test_the_queue_runs_baseline_search_search_baseline_one_row_at_a_time():
+    import copy
+    pairs = verdict_records("+++++nb", "+++++bn")
+    slots = [pairs[0][0], pairs[0][1], pairs[1][1], pairs[1][0]]
+    assert [r["started_ns"] for r in slots] == sorted(r["started_ns"] for r in slots) and evolve.verdict_of(pairs)["accept"]
+
+    def ordered(*spans):  # (start, end) of B1, S1, S2, B2
+        bad = copy.deepcopy(pairs)
+        for rec, (s, e) in zip((bad[0][0], bad[0][1], bad[1][1], bad[1][0]), spans, strict=True):
+            rec.update(started_ns=s, ended_ns=e)
+        return evolve.verdict_of(bad)
+
+    assert ordered((1, 2), (3, 4), (5, 6), (7, 8))["accept"]
+    for spans, why in ((((1, 2), (3, 4), (7, 8), (5, 6)), "pair 2 baseline: started before pair 2 search ended"),
+                       (((5, 6), (1, 2), (3, 4), (7, 8)), "pair 1 search: started before pair 1 baseline ended"),
+                       (((1, 4), (3, 5), (6, 7), (8, 9)), "pair 1 search: started before pair 1 baseline ended")):
+        out = ordered(*spans)
+        assert out["accept"] is False and out["verdict"].startswith("no verdict") and why in "; ".join(out["refused"]), spans
+
+
+def test_both_arms_have_the_same_cap_and_the_same_overrun_rule(tmp_path):
+    import copy
+    c = cfg()
+    clock = Clock()
+    rows = {arm: evolve.run_arm([TASK], evolve.arm_of(arm, c), c, Stub(clock, lambda p, r: None), tmp_path / arm, clock, None)[0]
+            for arm in ("baseline", "evolve")}
+    assert {r["plan"]["budget_s"] for r in rows.values()} == {c.budget_s}
+    assert {(r["budget"]["budget_s"], r["budget"]["tolerance"]) for r in rows.values()} == {(c.budget_s, c.overrun_tolerance)}
+    pairs = verdict_records("+++++nb", "+++++bn")
+    for pair, place, label in ((0, 0, "pair 1 baseline"), (1, 1, "pair 2 search")):
+        bad = copy.deepcopy(pairs)
+        bad[pair][place]["tasks"][2]["budget"].update(wall_s=61.3)
+        assert f"{label}: t2: 61.3 s of a 60.0 s budget" in evolve.verdict_of(bad)["refused"], label
+        bad[pair][place]["tasks"][2]["budget"].update(wall_s=61.2)  # inside the 2% tolerance, in either arm
+        assert evolve.verdict_of(bad)["refused"] == [], label
+
+
+def test_the_device_memory_high_water_is_recorded_per_task_and_an_out_of_memory_row_is_invalid(tmp_path, monkeypatch, capsys):
+    record, _ = stub_run(tmp_path / "ok", monkeypatch, windows=[999, 1000, 2000, 1500])  # the bring-up's is dropped
+    assert [t["peak_vram_mib"] for t in record["tasks"]] == [1000, 2000, 1500]
+    assert record["server_oom"] == [] and record["invalid"] == []
+    line = "CUDA error: out of memory at engine.cu:12"
+    record, _ = stub_run(tmp_path / "oom", monkeypatch, server_log=f"ready\n{line}\n")
+    assert record["server_oom"] == [line] and record["invalid"] == [f"the server ran out of device memory: {line}"]
+    for text in ("ggml_backend_cuda_buffer_type_alloc_buffer: allocating 1.0 MiB on device 0: cudaMalloc failed: out of memory",
+                 "cudaErrorMemoryAllocation", "CUBLAS_STATUS_ALLOC_FAILED"):
+        assert evolve.server_oom(f"x\n{text}\n") == [text]
+    assert evolve.server_oom("expert cache: 12 blocks, 300 MiB free\nready\n") == []
+    capsys.readouterr()
+
+
+# ---------------------------------------------------------------- Codex review, round 3
+
+def test_no_output_of_the_score_step_may_lie_inside_a_queue_rows_directories(tmp_path, monkeypatch, capsys):
+    import argparse
+    c = cfg()
+    monkeypatch.setattr(evolve, "host_email", lambda: "somebody@example.org")
+    monkeypatch.setattr(evolve, "suite_of", lambda record: [TASK])
+    tops = [tmp_path / "base", tmp_path / "search"]
+    for top, arm in zip(tops, ("baseline", "evolve"), strict=True):
+        queued_row(top, arm, c)
+    good = tmp_path / "out" / "search.json"
+    for bad in (tops[1] / "a1.scorer" / "scoring_set.json", tops[1] / "a1" / "x.json", tops[0] / "out.json",
+                tops[1] / "a1" / "sealed" / "mul" / "calc.py"):
+        args = argparse.Namespace(row=[[str(tops[0]), str(bad)], [str(tops[1]), str(good)]])
+        with pytest.raises(SystemExit, match="nothing was scored: .*inside the queue row"):
+            evolve.cmd_score(args)
+        assert not bad.exists() or bad.name == "calc.py"
+        assert not good.exists() and not any(evolve.scorer_invocations(t / "a1") for t in tops)
+        assert not any((t / "a1" / "score").exists() or (t / "a1.scorer" / "scoring_set.json").exists() for t in tops)
+    evolve.cmd_score(argparse.Namespace(row=[[str(tops[0]), str(tmp_path / "out" / "base.json")], [str(tops[1]), str(good)]]))
+    assert good.exists() and all(evolve.scorer_invocations(t / "a1") == 1 for t in tops)
+    capsys.readouterr()
+
+
+def test_a_real_engines_task_without_a_device_memory_reading_invalidates_the_row(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(evolve, "model_identity", lambda engine: {"name": "m.cbin", "size": 1, "mtime_ns": 1, "sha256": "m" * 64})
+    monkeypatch.setattr(evolve, "host_identity", lambda engine: {"machine": "x86_64", "kernel": "6", "cpus": 1,
+                                                                 "gpu": "stub", "host_sha256": "h" * 64})
+    record, _ = stub_run(tmp_path / "none", monkeypatch, engine="7b", windows=[None, None, 1200, None])
+    assert record["invalid"] == ["dryparity: no device-memory reading during the task (nvidia-smi gave none)",
+                                 "drytriple: no device-memory reading during the task (nvidia-smi gave none)"]
+    record, _ = stub_run(tmp_path / "all", monkeypatch, engine="7b", windows=[None, 900, 1200, 1100])
+    assert record["invalid"] == [] and [t["peak_vram_mib"] for t in record["tasks"]] == [900, 1200, 1100]
+    # the fake engine loads nothing on a GPU and has no sampler: its rows are exempt
+    record, _ = stub_run(tmp_path / "fake", monkeypatch)
+    assert record["engine"] == "fake" and record["invalid"] == [] and {t["peak_vram_mib"] for t in record["tasks"]} == {None}
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize("work", ["/tmp/evolve-g-base1", "/var/tmp/evolve-g-base1"])
+def test_a_work_directory_directly_under_tmp_is_refused_before_anything_runs(work, monkeypatch):
+    import argparse
+    started = []
+    monkeypatch.setattr(e2e1, "stack", lambda *a, **k: started.append(a))
+    args = argparse.Namespace(config=HERE / "config.json", variant="", engine="fake", set="dry", arm="baseline",
+                              work=Path(work), out=Path(work + ".json"), fake_text="Done.", tasks="")
+    with pytest.raises(SystemExit, match=f"--work {work}: an E2E work directory is never directly under {Path(work).parent}"):
+        evolve.cmd_run(args)
+    assert not Path(work).exists() and not Path(work + ".json").exists() and started == []
+    readme = (HERE / "README.md").read_text()
+    assert "--work /tmp/Q/" not in readme and "/var/tmp/carthage-e2e/base1" in readme

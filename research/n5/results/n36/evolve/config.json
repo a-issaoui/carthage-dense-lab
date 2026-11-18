@@ -2,7 +2,8 @@
  "format": "carthage-evolve-config/1",
  "frozen": false,
  "budget": {
-  "s_per_task": {"value": 600, "why": "[estimate] not frozen: after the plan turn (25 s) it pays for 4 candidates at the measured candidate cost below (floor(575 / 132.7) = 4), the bottom of the candidate range, and a refinement only when sessions end early; 32 tasks x 600 s = 5.33 h per arm at most [calc]. Both arms read this one figure."}
+  "s_per_task": {"value": 600, "why": "[estimate] not frozen: after the plan turn (25 s) it pays for 4 candidates at the measured candidate cost below (floor(575 / 132.7) = 4), the bottom of the candidate range, and a refinement only when sessions end early; 32 tasks x 600 s = 5.33 h per arm at most [calc]. Both arms read this one figure."},
+  "overrun_tolerance": {"value": 0.02, "why": "[calc] plan section 10, the budget contract: a row is invalid if any task runs past its budget + 2%. No session and no evaluation starts after the deadline; the 2% (12 s of 600 s) is what a killed session's grace time and one evaluation already running may add."}
  },
  "measured": {
   "tokens_per_candidate": {"value": 2047, "why": "[measured] output tokens per task, the mean of the 32 rows of research/n5/results/n34/qd/e2e2_kat_k6.json (65,494 / 32; 1,838 in e2e2_kat_nohdr.json): one plain session of KAT-Coder-V2.5-Dev Q4_K_M under llama.cpp 5a4afd8, variant nohdr,run,short,terse. To be re-measured on the row the first real run is compared with."},
@@ -21,15 +22,16 @@
   "lint_select": {"value": "E9,F63,F7,F82", "why": "[calc] ruff's rules for syntax errors, invalid comparisons, misplaced statements and undefined names: findings that are defects in any code. Style rules are left out, the tasks' own files were not written to pass them; a candidate is rejected only for more findings than the task's original tree has."},
   "leak_line_min_chars": {"value": 12, "why": "[estimate] the shortest line of a hidden test that the strict leak scan treats as evidence (lines also found in a task's public files, prompt or solution are never used); shorter lines ('pass', 'r = f(x)') match unrelated code."}
  },
+ "dry_run": {"file": "dry_tasks.py", "tasks": ["dryparity", "drynegate", "drytriple"], "why": "plan section 10: no figure is tuned and no dry run is made on the 32 evaluation tasks. The fixtures of dry_tasks.py share no task, file or function name and no text with them (tests/test_evolve_loop.py asserts it); run --set dry (the default) uses them, with any engine."},
  "approaches": [
-  {"name": "minimal", "text": "Make the smallest change that satisfies the task: edit only the lines that must change and keep every existing name and structure."},
+  {"name": "minimal", "text": "Make the smallest edit that satisfies the task: touch only what must differ and keep every existing name and structure."},
   {"name": "rewrite", "text": "Rewrite each function the task concerns from scratch, working from its docstring and the task text rather than from the existing body."},
-  {"name": "tests-first", "text": "First write a unittest file that asserts every requirement and example stated in the task and the docstrings, run it and see it fail, then implement until it passes."},
-  {"name": "other-algorithm", "text": "Solve it with a different algorithm or data structure than the existing code uses or the obvious one, then check the edge cases the task and the docstrings name."}
+  {"name": "tests-first", "text": "First write a unittest file that asserts every requirement and example stated in the task and the docstrings, execute it and see it fail, then implement until it passes."},
+  {"name": "other-algorithm", "text": "Solve it with a different algorithm or data structure than the existing code uses or the obvious one, then check the edge cases the task and the docstrings mention."}
  ],
  "prompts": {
-  "plan": "Do not edit any file in this turn. Read the task and the files it names. First write two or three short observations: what the task requires and where a solution can go wrong. Then give {n} different ways to solve it, different in the idea and not in the wording, each on one line of the form 'PLAN k: ...'.",
-  "refine_failing": "A previous attempt at this task is already in the working tree (git diff shows it). The checks below were run on it and did not all pass. Fix what fails.",
-  "refine_passing": "A previous attempt at this task is already in the working tree (git diff shows it) and it passes the checks below. Compare it with every requirement of the task; change it only where a requirement is not met."
+  "plan": "Do not edit any file in this turn. Read the task and the files it mentions. First write two or three short observations: what the task requires and where a solution can go wrong. Then give {n} different ways to solve it, different in the idea and not in the wording, each on a row of its own, of the form 'PLAN k: ...'.",
+  "refine_failing": "A previous attempt at this task is already in the working tree (git diff shows it). The checks below were applied to it and did not all pass. Fix what fails.",
+  "refine_passing": "A previous attempt at this task is already in the working tree (git diff shows it) and it passes the checks below. Check it against every requirement of the task; edit it only where a requirement is not met."
  }
 }

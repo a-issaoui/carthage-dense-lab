@@ -26,6 +26,7 @@ logs (request bodies, server stderr, strace) stay in the work directory.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -42,12 +43,16 @@ import threading
 import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[5]
-SERVER = ROOT / "build/carthage-server"
-TOKDIR = ROOT / "models/hf/Qwen2.5-1.5B-Instruct"  # the Qwen2.5 tokenizer and chat template (shared by the 7B)
+# E2E1_SERVER / E2E1_TOKDIR: another build or tokenizer directory (N5 G568: a git worktree has neither build/ nor
+# models/, so its fake-engine dry run names the main checkout's)
+SERVER = Path(os.environ.get("E2E1_SERVER") or ROOT / "build/carthage-server")
+# the Qwen2.5 tokenizer and chat template (shared by the 7B)
+TOKDIR = Path(os.environ.get("E2E1_TOKDIR") or ROOT / "models/hf/Qwen2.5-1.5B-Instruct")
 CBIN = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.cbin"
 ROPE10240 = ROOT / "models/cbin/qwen2.5-7b-bpts-gptq-had-ao-mse-gh.rope10240.bin"
 KEY = "e2e1-dummy-loopback-key"  # not a secret: the loopback server's own dummy key
@@ -76,6 +81,8 @@ MAX_TOKENS_CAP = 4096
 TASK_TIMEOUT_S = 600
 E2E2_TASK_TIMEOUT_S = 300  # E2E-2: one small task; E2E-1's five took 25 s each on the 30B
 HIDDEN_TIMEOUT_S = 120
+SERVER_STOP_S = 30.0  # [estimate] a server's grace after SIGTERM before SIGKILL: its device memory is freed at exit
+HIDDEN_TIMED_OUT = "hidden tests: no result within"  # how check_hidden says its run timed out
 RUN_BUDGET_S = 3600
 SNIP = 300
 SUBS: list[tuple[str, str]] = []  # local path -> placeholder, applied by snippet() before it truncates (set by main)
@@ -294,6 +301,11 @@ def turn_record(t_req: float, status: int, frames: list, delta: dict[str, float]
     reused_d = delta.get("carthage_prompt_reused_tokens_total")
     prompt_d = delta.get("carthage_prompt_tokens_total", 0.0)
     rec["prompt_tokens"] = int(prompt_d)
+    usage = (start[1].get("message", {}).get("usage") or {}) if start else {}
+    if "carthage_prompt_tokens_total" not in delta and usage:
+        # N5 G567: a server without the carthage_* counters (llama.cpp) states the prompt in message_start's usage only
+        rec["prompt_tokens"] = int(usage.get("input_tokens") or 0) + int(usage.get("cache_read_input_tokens") or 0)
+        rec["prompt_tokens_source"] = "message_start usage"
     rec["reused_metric_delta"] = int(reused_d or 0)
     rec["rejected"] = rejected_of(delta)
     if lookup_of(delta):
@@ -408,19 +420,48 @@ print(sys.stdin.readline().strip(), r.testsRun, len(r.failures) + len(r.errors) 
 
 
 HIDDEN = (Path("/home"), Path("/run"), Path("/tmp"), Path("/var"))  # replaced by empty mounts in every box
+# N5 G563: what no box may show, checked on every box's mount list: the task set (hidden tests and solutions in clear);
+# a caller adds its own (the records, the scoring set). MOUNT_LOG: the mount list of every box built, for the record.
+PROTECTED: list[Path] = [Path(__file__).resolve().with_name("e2e2_tasks.py")]
+MOUNT_LOG: list[list[list[str]]] = []
+Binds = tuple[tuple[str, Path, str], ...] | list[tuple[str, Path, str]]
 
 
-def box(rw: list[Path], ro: tuple[Path, ...] | list[Path] = ()) -> list[str]:
+def mounts(rw: list[Path], ro: tuple[Path, ...] | list[Path] = (), at: Binds = ()) -> list[list[str]]:
+    """A box's mount list over the hidden roots, in bind order: [mode ('ro' / 'rw'), host path, path in the box]."""
+    return [*(["ro", str(p), str(p)] for p in ro), *(["rw", str(p), str(p)] for p in rw),
+            *([mode, str(src), dest] for mode, src, dest in at)]
+
+
+def exposed(binds: list[list[str]], protected: list[Path]) -> list[str]:
+    """Why a box with these binds would show a protected path ([] = it shows none): the path is outside the hidden
+    roots (the read-only host bind shows it), or a bind is it, holds it or is inside it."""
+    why = []
+    for p in (Path(x).resolve() for x in protected):
+        if not any(p != h and p.is_relative_to(h) for h in HIDDEN):
+            why.append(f"{p} is outside {sorted(map(str, HIDDEN))}: every box can read it")
+        for _, src, _ in binds:
+            s = Path(src).resolve()
+            if p.is_relative_to(s) or s.is_relative_to(p):
+                why.append(f"the bind of {src} shows {p}")
+    return why
+
+
+def box(rw: list[Path], ro: tuple[Path, ...] | list[Path] = (), at: Binds = ()) -> list[str]:
     """A bubblewrap prefix for code the model wrote or chose: the host is read-only, /home, /run, /tmp and /var are
     empty in-memory mounts private to the command (so the host's pathname sockets there are out of reach too), the PID and network namespaces are its own (no host service, loopback
-    included). rw / ro: the only host paths bound back writable / readable over the hidden ones."""
+    included). rw / ro: the only host paths bound back writable / readable over the hidden ones; at: binds at another
+    path in the box (mode, host path, path in the box). A mount list that shows a PROTECTED path is refused."""
+    binds = mounts(rw, ro, at)
+    bad = exposed(binds, PROTECTED)
+    if bad:
+        raise SystemExit("box: refused, it would show what the agent must not see: " + "; ".join(bad))
+    MOUNT_LOG.append(binds)
     cmd = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
     for p in HIDDEN:
         cmd += ["--tmpfs", str(p)]
-    for p in ro:
-        cmd += ["--ro-bind", str(p), str(p)]
-    for p in rw:
-        cmd += ["--bind", str(p), str(p)]
+    for mode, src, dest in binds:
+        cmd += ["--ro-bind" if mode == "ro" else "--bind", src, dest]
     return [*cmd, "--unshare-pid", "--unshare-net", "--die-with-parent"]
 
 
@@ -447,7 +488,7 @@ def check_hidden(task: dict, repo: Path) -> tuple[bool, str]:
         r = subprocess.run([*box([repo], [Path(sys.base_prefix), Path(sys.prefix)]), sys.executable, "-I", "-B", "-c", HIDDEN_RUNNER],
                            cwd=repo, capture_output=True, text=True, input=nonce + "\n", timeout=HIDDEN_TIMEOUT_S)
     except subprocess.TimeoutExpired:
-        return False, f"hidden tests: no result within {HIDDEN_TIMEOUT_S} s"
+        return False, f"{HIDDEN_TIMED_OUT} {HIDDEN_TIMEOUT_S} s"
     last = (r.stdout.strip().splitlines() or [""])[-1].split()
     if len(last) != 3 or last[0] != nonce:
         return False, f"hidden tests: the run did not finish (rc {r.returncode})"
@@ -517,6 +558,8 @@ class VramSampler:
 
     def __init__(self) -> None:
         self.peak: int | None = None
+        self.since: int | None = None  # the peak since the last window()
+        self.lock = threading.Lock()
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.loop, daemon=True)
         self.thread.start()
@@ -526,10 +569,24 @@ class VramSampler:
             try:
                 out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
                                      capture_output=True, text=True, timeout=10).stdout.split()
-                self.peak = max([self.peak or 0, *(int(x) for x in out)])  # the fullest device of a multi-GPU host
+                self.record([int(x) for x in out])
             except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
                 pass
             self.stop.wait(2)
+
+    def record(self, values: list[int]) -> None:
+        """One reading, of each device: the fullest device of a multi-GPU host counts."""
+        if not values:
+            return
+        with self.lock:
+            self.peak = max(self.peak or 0, *values)
+            self.since = max(self.since or 0, *values)
+
+    def window(self) -> int | None:
+        """The peak since the last call, and a new window from now (None: no reading in between): one task's."""
+        with self.lock:
+            peak, self.since = self.since, None
+        return peak
 
     def close(self) -> int | None:
         self.stop.set()
@@ -662,6 +719,29 @@ def serve_30b(keyfile: Path, port: int, window: int) -> tuple[list[str], dict[st
     return cmd, env
 
 
+def stop_server(p: subprocess.Popen) -> None:
+    """Stop a server and reap it: SIGTERM, SERVER_STOP_S of grace, then SIGKILL. The kill and the reap run whatever
+    happens in between (an interrupted wait included), so no next attempt starts beside it on the GPU."""
+    try:
+        p.terminate()
+        p.wait(SERVER_STOP_S)
+    except subprocess.TimeoutExpired:
+        pass
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait()
+
+
+class ServerStartFailure(SystemExit):
+    """The server exited, or never answered, during its bring-up: an infrastructure failure, not the agent's. A
+    SystemExit, as before, for the callers that stop there; cmd is the command that was started."""
+
+    def __init__(self, message: str, cmd: list[str]) -> None:
+        super().__init__(message)
+        self.cmd = cmd
+
+
 def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[subprocess.Popen, list[str], Path]:
     keyfile = work / "key"
     keyfile.write_text(KEY + "\n")
@@ -699,10 +779,10 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
                     return p, cmd, log
         except OSError:
             if p.poll() is not None:
-                raise SystemExit(f"carthage-server exited rc {p.returncode}: {log.read_text()[-2000:]}") from None
+                raise ServerStartFailure(f"carthage-server exited rc {p.returncode}: {log.read_text()[-2000:]}", cmd) from None
             time.sleep(0.5)
-    p.terminate()
-    raise SystemExit("carthage-server: no /healthz within 600 s")
+    stop_server(p)  # reaped, by force if it ignores the signal: the rerun must not start beside it on the GPU
+    raise ServerStartFailure("carthage-server: no /healthz within 600 s", cmd)
 
 
 # N5 G384: Claude Code's Bash tool defines grep as a function over its embedded ugrep, which searches files in parallel
@@ -846,15 +926,17 @@ def sandbox_cmd(repo: Path, home: Path, strace_log: Path, claude: str, port: int
                          f"HOME, and the work directory outside {SHORT}")
     relay = strace_log.with_name("net_relay.py")
     strace_log.touch()
-    at = ["--bind", str(repo), SHORT, "--chdir", SHORT] if short else []
-    return [*box([home, strace_log] if short else [home, repo, strace_log], [Path(claude), relay]), *at,
-            "--ro-bind", str(sock), "/tmp/e2e1", "python3", "-I", str(relay), str(port), "/tmp/e2e1/proxy.sock"]
+    at: list[tuple[str, Path, str]] = [("rw", repo, SHORT)] if short else []
+    return [*box([home, strace_log] if short else [home, repo, strace_log], [Path(claude), relay],
+                 [*at, ("ro", sock, "/tmp/e2e1")]), *(["--chdir", SHORT] if short else []),
+            "python3", "-I", str(relay), str(port), "/tmp/e2e1/proxy.sock"]
 
 
 def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: str, proxy: Proxy, sock: Path,
-             timeout: float, hidden: dict | None = None, variant: tuple[str, ...] = ()) -> dict:
+             timeout: float, hidden: dict | None = None, variant: tuple[str, ...] = (), scored: bool = True) -> dict:
     """One `claude -p` in repo. hidden: an E2E-2 task, checked by its hidden tests; otherwise E2E-1's check_task.
-    A timeout is a failure in both."""
+    A timeout is a failure in both. scored=False (N5 G564): the session only, no check of either kind: success is
+    None, for a caller that judges the tree itself."""
     proxy.task = name
     strace_log = work / f"strace_{name}.log"
     t0 = time.monotonic()
@@ -884,8 +966,11 @@ def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: 
         res = {"unparsed": snippet(out)}
     turns = [t for t in proxy.turns if t["task"] == name]
     tool_uses = [u for t in turns for u in t["tool_uses"]]
+    ok: bool | None
     if timed_out:
         ok, why = False, "timeout"
+    elif not scored:
+        ok, why = None, "not scored"
     elif hidden is not None:
         ok, why = check_hidden(hidden, repo)
     else:
@@ -896,6 +981,79 @@ def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: 
     return {"name": name, "prompt": prompt, "success": ok, "why": why, "timeout": timed_out, "wall_s": round(wall, 1),
             "rc": p.returncode, "claude": {k: res[k] for k in keep if k in res}, "claude_stderr": snippet(err or ""),
             "outside_connects": bad, "strace_present": strace_log.exists(), "turns": turns}
+
+
+def find_claude() -> str:
+    """The client's real path; the tools a row needs are on PATH or the row does not start."""
+    claude = shutil.which("claude")
+    if not claude or not shutil.which("strace") or not shutil.which("bwrap"):
+        raise SystemExit("needs claude, strace and bwrap on PATH")
+    return os.path.realpath(claude)
+
+
+class Stack:
+    """What one row's sessions run against, from bring-up to teardown: the local server, the recording proxy and the
+    relay socket. peak_vram_mib and server_rc are set at teardown (server_rc not None: the server had exited by itself
+    before it was stopped). A plain class: the tests load this file by path, outside sys.modules."""
+
+    def __init__(self, engine: str, work: Path, claude: str, server: subprocess.Popen, cmd: list[str], log: Path,
+                 load_s: float, proxy: Proxy, sock: Path) -> None:
+        self.engine, self.work, self.claude, self.server, self.cmd, self.log = engine, work, claude, server, cmd, log
+        self.load_s, self.proxy, self.sock = load_s, proxy, sock
+        self.peak_vram_mib: int | None = None
+        self.server_rc: int | None = None
+        self.vram: Any = None  # the device-memory sampler (VramSampler; None for the fake engine)
+
+    def env(self, home: Path, variant: tuple[str, ...] = ()) -> dict[str, str]:
+        return {**claude_env(home, self.proxy.port, max_len(self.engine)), **variant_env(variant)}
+
+    def session(self, name: str, prompt: str, repo: Path, env: dict, timeout: float, hidden: dict | None = None,
+                variant: tuple[str, ...] = (), scored: bool = True) -> dict:
+        return run_task(name, prompt, repo, self.work, env, self.claude, self.proxy, self.sock, timeout, hidden, variant,
+                        scored)
+
+
+@contextlib.contextmanager
+def stack(engine: str, work: Path, fake_text: str, claude: str) -> Iterator[Stack]:
+    """The bring-up and the teardown of a row (N5 G564: one definition, shared with the search loop). Every step after
+    the server's start is under its teardown: one that fails stops the server as well. server_rc is the server's own
+    exit, looked for when the teardown starts and again just before the server is stopped."""
+    port = free_port()
+    t_load = time.monotonic()
+    server, cmd, slog = start_server(engine, work, port, fake_text)
+    load_s = time.monotonic() - t_load
+    proxy: Proxy | None = None
+    unix: Any = None
+    vram: Any = None
+    sock: Path | None = None
+    st: Stack | None = None
+    try:
+        proxy = Proxy(port, work / "raw_turns.jsonl")
+        shutil.copy(Path(__file__).with_name("net_relay.py"), work / "net_relay.py")  # the repo is under /home: hidden in the sandbox
+        sock = Path(tempfile.mkdtemp(prefix="e2e1-"))
+        unix = beside("net_relay").serve_unix(str(sock / "proxy.sock"), proxy.port)
+        vram = VramSampler() if engine != "fake" else None
+        st = Stack(engine, work, claude, server, cmd, slog, load_s, proxy, sock)
+        st.vram = vram
+        yield st
+    finally:
+        try:
+            rc, peak = server.poll(), None
+            try:
+                peak = vram.close() if vram else None
+                if unix is not None:
+                    unix.close()
+                if sock is not None:
+                    shutil.rmtree(sock, ignore_errors=True)
+                if proxy is not None:
+                    proxy.close()
+            finally:
+                if rc is None:  # an exit while the steps above ran: the last look before the server is stopped
+                    rc = server.poll()
+                if st is not None:
+                    st.server_rc, st.peak_vram_mib = rc, peak
+        finally:
+            stop_server(server)
 
 
 def main() -> None:
@@ -913,10 +1071,7 @@ def main() -> None:
     r.add_argument("--variant", default="", help=f"comma-separated, of {sorted(VARIANTS)} (G372; default: none)")
     a = ap.parse_args()
     variant = parse_variant(a.variant)
-    claude = shutil.which("claude")
-    if not claude or not shutil.which("strace") or not shutil.which("bwrap"):
-        raise SystemExit("needs claude, strace and bwrap on PATH")
-    claude = os.path.realpath(claude)
+    claude = find_claude()
     if a.work.exists():
         raise SystemExit(f"{a.work} exists: give a fresh throwaway directory")
     a.work.mkdir(parents=True)
@@ -942,19 +1097,11 @@ def main() -> None:
         make_repo(repo)
     SUBS[:] = sorted([(str(work), "<work>"), (str(ROOT), "<repo-root>"), (str(Path.home()), "<home>"),
                       (Path.home().name, "<user>")], key=lambda x: -len(x[0]))
-    port = free_port()
-    t_load = time.monotonic()
-    server, cmd, slog = start_server(a.engine, work, port, a.fake_text)
-    load_s = time.monotonic() - t_load
-    proxy = Proxy(port, work / "raw_turns.jsonl")
-    shutil.copy(Path(__file__).with_name("net_relay.py"), work / "net_relay.py")  # the repo is under /home: hidden in the sandbox
-    sock = Path(tempfile.mkdtemp(prefix="e2e1-"))
-    unix = beside("net_relay").serve_unix(str(sock / "proxy.sock"), proxy.port)
-    env = {**claude_env(home, proxy.port, max_len(a.engine)), **variant_env(variant)}
-    version = subprocess.run([claude, "--version"], capture_output=True, text=True, env=env).stdout.strip()
-    tasks, t_run = [], time.monotonic()
-    vram = VramSampler() if a.engine != "fake" else None
-    try:
+    tasks: list[dict] = []
+    with stack(a.engine, work, a.fake_text, claude) as st:
+        env = st.env(home, variant)
+        version = subprocess.run([claude, "--version"], capture_output=True, text=True, env=env).stdout.strip()
+        t_run = time.monotonic()
         stopped = False
         for name, prompt, task_repo, hidden in plan:
             if stopped:  # every planned task is in the record: the completion rate is over the whole plan
@@ -964,7 +1111,7 @@ def main() -> None:
             if left <= 60:
                 tasks.append({"name": name, "skipped": "run budget spent"})
                 continue
-            t = run_task(name, prompt, task_repo, work, env, claude, proxy, sock, min(timeout, left), hidden, variant)
+            t = st.session(name, prompt, task_repo, env, min(timeout, left), hidden, variant)
             tasks.append(t)
             print(f"e2e1: {name}: success {t['success']} ({t['why']}), {len(t['turns'])} turns, {t['wall_s']} s",
                   flush=True)
@@ -972,17 +1119,8 @@ def main() -> None:
                 print("e2e1: STOP: claude connected outside loopback (or no strace log)", t["outside_connects"],
                       flush=True)
                 stopped = True
-    finally:
-        peak = vram.close() if vram else None
-        unix.close()
-        shutil.rmtree(sock, ignore_errors=True)
-        proxy.close()
-        server.terminate()
-        try:
-            server.wait(60)
-        except subprocess.TimeoutExpired:
-            server.kill()
-    stderr = slog.read_text()
+    cmd, proxy, peak, load_s = st.cmd, st.proxy, st.peak_vram_mib, st.load_s
+    stderr = st.log.read_text()
     startup = next((ln.split("startup ", 1)[1] for ln in stderr.splitlines() if "carthage-server: startup " in ln), None)
     shutdown = next((ln.split("shutdown ", 1)[1] for ln in stderr.splitlines() if "carthage-server: shutdown " in ln), None)
     model = {"30b": CBIN_30B, "7b": CBIN, "llama30b": GGUF_30B}.get(a.engine)
