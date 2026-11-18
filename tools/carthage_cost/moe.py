@@ -16,6 +16,7 @@ import re
 import struct
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -167,7 +168,55 @@ def shape(h: dict, symmetric: bool = True) -> dict:
         # terms), the embedding and the RoPE tables (one row of each)
         out["weights"] = sum(t["nbytes"] for n, t in T.items() if not n.endswith((".experts", ".router"))
                              and not n.startswith(("embed.", "rope_")))
+
+        def kind(name: str) -> str:  # whose a tensor or a linear is: its layer's mixer, the shared expert, the tail
+            p = name.split(".")
+            return "tail" if p[0] != "layers" else "shared" if p[2].startswith("sh_") else types[int(p[1])]
+        kinds = ("attention", "deltanet", "shared", "tail")
+        # the same bytes by owner, and one row's multiply-accumulates through each owner's projections (n x k each)
+        out["type_weights"] = {g: sum(t["nbytes"] for n, t in T.items() if not n.endswith((".experts", ".router"))
+                                      and not n.startswith(("embed.", "rope_")) and kind(n) == g) for g in kinds}
+        # (the tail's: the head's, run on the last row only; the embedding is a gather)
+        out["lin_macs"] = {g: sum(v["n"] * v["k"] for n, v in h.get("linears", {}).items()
+                                  if n != "embed" and kind(n) == g) for g in kinds}
+        if "shared" in out["lin_macs"]:  # the gate's dot product, an f32 H-vector outside the linears (Codex s5p1 r4 #3)
+            out["lin_macs"]["shared"] += out["shared_gated"] * H
     return out
+
+
+def mixers(s: dict, rows: int = 1, pos: int = 0, head: bool = True) -> dict:
+    """A pass of `rows` rows at `pos` cached positions through the mixers of a header with layer types, by layer
+    type: launches (the mixer's, its layer's two norms and its residual add; `tail`: the embedding, then the final
+    norm, the head's quantiser and GEMV when the pass makes logits: engine_forward.cu PH1 skips them on a prefill
+    group that is not the last), the device bytes read and written (the weights once, K and V of every position the
+    rows attend to; each DeltaNet layer's state and conv window once: dn_step holds a slot's state on chip across
+    the pass's rows, kernels/carthage_deltanet.cu) and the multiply-accumulates (each projection per row, the head
+    on the last row; the attention's scores and values over the rows before each row, a mean of pos + (rows + 1) / 2,
+    on the attention layers only; the DeltaNet step's two passes over its state per row). One row is decode_token's
+    mixer part. The work is counted, not its shape: dn_step walks the rows in order on VH x tiles blocks."""
+    if rows < 1 or pos < 0:
+        raise ValueError("rows >= 1 and pos >= 0")
+    na, nd, w, lm = s["attn_layers"], s["dn_layers"], s["type_weights"], s["lin_macs"]
+    qo, kv_pos = s["heads"] * s["head_dim"], 2 * s["kv_heads"] * s["head_dim"] * 2  # fp16 K and V of one position
+    step = 2 * s["dn_state"][0] // 4 if nd else 0  # dn_step per row: S^T k, then S^T q, over VH x DK x DV
+    return {
+        "attention": {"launches": na * (attention_launches(rows) + 3), "syncs": 0,
+                      "resident": w["attention"] + na * kv_pos * (pos + rows - 1),
+                      "macs": rows * lm["attention"] + na * 2 * qo * (rows * pos + rows * (rows + 1) // 2)},
+        "deltanet": {"launches": nd * (deltanet_launches(rows) + 3), "syncs": 0,
+                     "resident": w["deltanet"] + 2 * nd * sum(s["dn_state"]),
+                     "macs": rows * (lm["deltanet"] + nd * step)},
+        "tail": {"launches": 4 if head else 1, "syncs": 0, "resident": w["tail"] if head else 0,
+                 "macs": lm["tail"] if head else 0},
+    }
+
+
+def _typed(rec: dict, mix: dict) -> dict:
+    """rec with its `types`: the mixers' parts and, under `moe`, everything else of the record (the MoE block with
+    its shared expert). Every count and byte of the record is the sum of its types'."""
+    keys = [key for key, v in rec.items() if not isinstance(v, (str, dict))]
+    block = {key: rec[key] - sum(m.get(key, 0) for m in mix.values()) for key in keys if key != "mixer_launches"}
+    return dict(rec, types={**mix, "moe": block})
 
 
 def decode_token(s: dict, hit: float = 0.0, ne1_layers: int | None = None, pos: int = 0) -> dict:
@@ -183,15 +232,14 @@ def decode_token(s: dict, hit: float = 0.0, ne1_layers: int | None = None, pos: 
     routed = L * k * s["raw"]
     mix = {}
     if "weights" in s:
-        na, nd = s["attn_layers"], s["dn_layers"]
-        kv_pos = na * 2 * s["kv_heads"] * s["head_dim"] * 2  # fp16 K and V of one position, attention layers only
+        m = mixers(s, 1, pos)
         mix = {
-            # the weights, the DeltaNet state read and written, the KV cache read
-            "resident": s["weights"] + 2 * nd * sum(s["dn_state"]) + kv_pos * pos,
+            # the weights (the shared experts' with them), the DeltaNet state read and written, the KV cache read
+            "resident": sum(v["resident"] for v in m.values()) + s["type_weights"]["shared"],
             # per mixer; a layer's two norms (unfused for f32 gains) and its mixer's residual add; embedding, final norm,
             # the head's quantiser and GEMV, argmax (its parts, then the final reduction: two launches
             # [measured, research/n5/results/n35/p11/q35_token_nsys_counts.json])
-            "mixer_launches": na * attention_launches() + nd * deltanet_launches() + 3 * s["all_layers"] + 6,
+            "mixer_launches": sum(v["launches"] for v in m.values()) + 2,
         }
     return {
         **mix,
@@ -207,12 +255,13 @@ def decode_token(s: dict, hit: float = 0.0, ne1_layers: int | None = None, pos: 
     }
 
 
-def shared_launches(s: dict) -> int:
-    """The shared expert's launches of a one-row pass, all layers (engine_moe.cu shared_expert_compute and
-    shared_expert_add): the quantiser, gate, up, SiLU * up, the quantiser and down, its add; a gated one also the
+def shared_launches(s: dict, rows: int = 1) -> int:
+    """The shared expert's launches of a pass of up to MOE_ROWS rows, all layers (engine_moe.cu shared_expert_compute
+    and shared_expert_add): the quantiser, gate, up, SiLU * up, the quantiser and down, its add; a gated one also the
     gate's sigmoid. 8 per gated layer [measured, nsys on the tiny qwen3_5_moe:
-    research/n5/results/n35/p9/moeblock_nsys_counts.json]; the ungated 7 is [calc]."""
-    return 7 * s.get("shared", 0) + s.get("shared_gated", 0)
+    research/n5/results/n35/p9/moeblock_nsys_counts.json]; the ungated 7 is [calc]. A batched pass (`rows`, engine_moe.cu
+    shared_expert): gate, up and down are launch_qlinear's own count each [calc]."""
+    return (7 + 3 * (qlinear_launches(rows) - 1)) * s.get("shared", 0) + s.get("shared_gated", 0)
 
 
 def host_expert_bytes(s: dict, gpu_layers: int = 0) -> int:
@@ -262,31 +311,37 @@ def deltanet_launches(rows: int = 1) -> int:
     return 6 + (2 if rows <= GEMV_MAXM else 3 * qlinear_launches(rows))
 
 
-def prefill_pass(s: dict, rows: int, touched: float | None = None, counts: list[int] | None = None,
-                 pos: int = 0, resident: int = 0) -> dict:
+def prefill_pass(s: dict, rows: int, touched: float | Callable[[int], float] | None = None, counts: list[int] | None = None,
+                 pos: int = 0, resident: int = 0, head: bool = True) -> dict:
     """One prefill pass of `rows` rows over all layers. At or above BATCH_MIN: moe_block_batch, whose ring copies
     every expert of every layer over PCIe whatever the routing (FIXES G356 a), but the `resident` blocks of the NE1
     cache, read there (G359). Below: MOE_ROWS sub-chunks on the CPU
     (G356 c). touched = experts a layer's pass routes to (default: the bound min(E, rows * k)); the rows are taken as
     spread evenly over them (rows x k / touched each) unless counts gives a layer's rows per touched expert (a routing
-    trace's histogram, batched path). pos = rows already in the context (the attention's work grows with it)."""
+    trace's histogram, batched path). pos = rows already in the context (the attention's work grows with it).
+    A header with layer types (qwen3_5_moe) also gets its mixers' launches, bytes and work (mixers(), `head`: the pass
+    makes logits) and its shared expert's, with a `types` breakdown that sums to the record; a model without them
+    keeps its record."""
     L, k, H, E, raw = s["layers"], s["k"], s["H"], s["E"], s["raw"]
     rt = s.get("router", E * H * 2)
     if pos < 0 or not 0 <= resident <= L * E:
         raise ValueError("pos >= 0 and 0 <= resident <= layers x experts")
-    if rows < 1 or (touched is not None and not 0 <= touched <= min(E, min(rows, MOE_ROWS if rows < BATCH_MIN else rows) * k)):
+    if callable(touched) and rows >= BATCH_MIN:  # one pass, one count; sub-chunks only below BATCH_MIN
+        touched = touched(rows)
+    if rows < 1 or (touched is not None and not callable(touched) and not 0 <= touched <= min(E, min(rows, MOE_ROWS if rows < BATCH_MIN else rows) * k)):
         raise ValueError("rows >= 1 and 0 <= touched <= min(experts, rows x k) (per sub-chunk below BATCH_MIN)")
     if rows == 1:  # the one-row pass is the decode path (HG1: wait_flag, an event instead of the stream sync)
-        return dict(decode_token(s), path="decode", pcie=0)
+        return dict(decode_token(s, pos=pos), path="decode", pcie=0)  # at its position (Codex s5p1 r4 #1)
     if rows >= BATCH_MIN:
         if counts is not None:
             if touched is not None or sum(counts) != rows * k or len(counts) > E or not all(0 < n <= rows for n in counts):
                 raise ValueError("counts: the rows of each touched expert, summing to rows x k (and no touched with it)")
             touched = len(counts)
+        assert not callable(touched)  # resolved above for a batched pass
         t = min(E, rows * k) if touched is None else touched
         qo, ko = s["heads"] * s["head_dim"], s["kv_heads"] * s["head_dim"]
         ql = sum(qlinear_launches(n) for n in counts) if counts is not None else qlinear_launches(-(-rows * k // t) if t else 0) * t
-        return {
+        rec = {
             "path": "batch", "pcie": (L * E - resident) * raw + L * 2 * rows * k * 4, "dram": 0,
             "stream": (L * E - resident) * raw,  # the ring's copies run on their own stream while the experts compute
             # the router's weights per row; per touched expert the ring read, the stage slot written then read
@@ -299,13 +354,33 @@ def prefill_pass(s: dict, rows: int, touched: float | None = None, counts: list[
             "macs": L * rows * (2 * H * qo + 2 * H * ko + k * 3 * s["I"] * H + E * H)
                     + L * 2 * qo * (rows * pos + rows * (rows + 1) // 2),
         }
+        if "weights" not in s:
+            return rec
+        # layer types: the mixers from mixers() instead of every layer's attention; the shared expert per row
+        m = mixers(s, rows, pos, head)
+        ml = sum(v["launches"] for v in m.values())
+        rec.update(mixer_launches=ml, launches=rec["launches"] + shared_launches(s, rows) + ml,
+                   resident=sum(v["resident"] for v in m.values()) + s["type_weights"]["shared"],
+                   macs=L * rows * (k * 3 * s["I"] * H + E * H) + rows * s["lin_macs"]["shared"]
+                   + sum(v["macs"] for v in m.values()))
+        return _typed(rec, m)
     chunks = [min(MOE_ROWS, rows - r) for r in range(0, rows, MOE_ROWS)]
-    t = sum(min(E, m * k) if touched is None else min(touched, m * k) for m in chunks)  # touched: per sub-chunk
-    mix = {}
+    # touched: per sub-chunk, a number or touched(sub-chunk rows) (Codex s5p1 r2 #3: a tail's 2-row sub-chunk is not
+    # charged a 16-row count)
+    per = [min(E, m * k) if touched is None else touched(m) if callable(touched) else touched for m in chunks]
+    # a function's values are bounded per sub-chunk (Codex s5p1 r3 #4); a number is the pass's, clamped per sub-chunk
+    if callable(touched) and any(not 0 <= v <= min(E, m * k) for v, m in zip(per, chunks, strict=True)):
+        raise ValueError("touched(sub-chunk rows): 0 <= touched <= min(experts, rows x k)")
+    t = sum(min(v, m * k) for v, m in zip(per, chunks, strict=True))
+    mix, m = {}, {}
     if "weights" in s:  # as decode_token's, at this pass's rows; a greedy caller's argmax is its own launch
-        mix = {"mixer_launches": s["attn_layers"] * attention_launches(rows) + s["dn_layers"] * deltanet_launches(rows)
-                                 + 3 * s["all_layers"] + 4}
-    return {
+        m = mixers(s, rows, pos, head)
+        mix = {"mixer_launches": sum(v["launches"] for v in m.values()),
+               # the shared expert runs once per sub-chunk (Codex s5p1 r2 #2)
+               "resident": sum(v["resident"] for v in m.values()) + len(chunks) * s["type_weights"]["shared"],
+               # the router runs on the device on this path too (Codex s5p1 #1)
+               "macs": L * rows * E * H + rows * s["lin_macs"]["shared"] + sum(v["macs"] for v in m.values())}
+    rec = {
         **mix,
         "path": "cpu", "pcie": 0, "dram": round(L * t * raw), "vram": L * rows * rt,
         "d2h": L * rows * (2 * k * 4 + H * 2), "h2d": L * rows * H * 4,
@@ -313,23 +388,133 @@ def prefill_pass(s: dict, rows: int, touched: float | None = None, counts: list[
         "launches": len(chunks) * (L * 3 + shared_launches(s)) + L + mix.get("mixer_launches", 0),
         "syncs": L * len(chunks),
     }
+    return _typed(rec, m) if m else rec
 
 
-def prefill_group(s: dict, pieces: list[tuple[int, int]], resident: int = 0) -> dict:
+def touched_rows(s: dict, table: dict[int, float] | None = None) -> Callable[[int], float]:
+    """Experts a layer's pass of `rows` rows routes to, as a function of rows: the bound min(E, rows x k) without a
+    table; with one ({rows: mean distinct experts}, a routing record's), linear in log rows between its points from
+    (1, k), its last value past its last point, never above the bound."""
+    E, k = s["E"], s["k"]
+    pts = sorted({1: float(k), **(table or {})}.items())
+
+    def at(rows: int) -> float:
+        if table is None or rows <= 1:
+            return float(min(E, rows * k))
+        j = next((i for i, (r, _) in enumerate(pts) if r >= rows), None)
+        if j is None:
+            v = pts[-1][1]
+        else:
+            (r0, v0), (r1, v1) = pts[j - 1], pts[j]
+            v = v1 if r1 == rows else v0 + (v1 - v0) * (np.log(rows) - np.log(r0)) / (np.log(r1) - np.log(r0))
+        return float(min(E, rows * k, v))
+    return at
+
+
+def prefill_group(s: dict, pieces: list[tuple[int, int]], resident: int = 0,
+                  touched: Callable[[int], float] | None = None, head: bool = True) -> dict:
     """Batched passes sharing one expert stream (G366 d, Engine::forward on a group of pieces): `pieces` = (rows, pos) of each pass,
     all at or above BATCH_MIN. The layers run piece after piece; each layer's streamed experts are copied and
     converted once and run for every piece. The record is the passes' sum, with one stream and, per layer, one
-    conversion (the ring read, the stage slot written: 3 launches) per expert instead of one per piece touching it."""
+    conversion (the ring read, the stage slot written: 3 launches) per expert of the pieces' union instead of one per
+    piece touching it. touched: touched_rows' function (default: the bound); the union is its value at the group's
+    rows. head: the group makes logits (its last piece only)."""
     if not pieces or any(rows < BATCH_MIN for rows, _ in pieces):
         raise ValueError(f"a group is one or more passes of at least {BATCH_MIN} rows")
-    recs = [prefill_pass(s, rows, pos=pos, resident=resident) for rows, pos in pieces]
-    out: dict = {key: sum(r[key] for r in recs) for key in recs[0] if key != "path"}
-    touched = [min(s["E"], rows * s["k"]) for rows, _ in pieces]
-    again = sum(touched) - max(touched)  # conversions the later pieces do not repeat, per layer
+    t_of = touched or touched_rows(s)
+    recs = [prefill_pass(s, rows, touched=None if touched is None else t_of(rows), pos=pos, resident=resident,
+                         head=head and j == len(pieces) - 1) for j, (rows, pos) in enumerate(pieces)]
+    out: dict = {key: sum(r[key] for r in recs) for key in recs[0] if key not in ("path", "types")}
+    each = [t_of(rows) for rows, _ in pieces]
+    again = sum(each) - max(max(each), min(sum(each), t_of(sum(r for r, _ in pieces))))  # not converted again
     out.update(path="group", stream=recs[0]["stream"], pcie=out["pcie"] - out["stream"] + recs[0]["stream"],
-               vram=out["vram"] - s["layers"] * again * (s["raw"] + s["slot_bytes"]),
-               launches=out["launches"] - s["layers"] * 3 * again)
+               vram=out["vram"] - round(s["layers"] * again * (s["raw"] + s["slot_bytes"])),
+               launches=out["launches"] - round(s["layers"] * 3 * again))
+    if "types" not in recs[0]:
+        return out
+    mix = {g: {key: sum(r["types"][g][key] for r in recs) for key in recs[0]["types"][g]} for g in recs[0]["types"]
+           if g != "moe"}
+    return _typed(out, mix)
+
+
+def pieces(n: int, R: int, start: int = 0) -> list[tuple[int, int]]:
+    """The canonical cut of a prompt of n rows (stage 5, review round 1 rule 1): passes of R rows from row 0, then
+    one tail of n mod R, as (rows, pos), whatever requests the rows arrived in (Engine::prefill_rows with `align`).
+    start: the first row to run, a multiple of R (a restored prefix's end; 0: the whole prompt)."""
+    if n < 1:
+        raise ValueError(f"prompt_rows: at least 1, got {n}")
+    if R < 1:
+        raise ValueError(f"piece_rows: at least 1, got {R}")
+    if start < 0 or start % R or start >= n:
+        raise ValueError(f"start: a multiple of piece_rows {R} below prompt_rows {n}, got {start}")
+    return [(min(R, n - p), p) for p in range(start, n, R)]
+
+
+def groups(cut: list[tuple[int, int]], share: int = SHARE) -> list[list[tuple[int, int]]]:
+    """Engine::prefill_rows' groups: consecutive batched pieces (>= BATCH_MIN rows) share one stream, up to `share`
+    at a time; a run one longer than a group splits evenly (share - 1, not share + 1 alone); any other piece runs
+    alone."""
+    if share < 1:
+        raise ValueError(f"share: at least 1, got {share}")
+    out, i = [], 0
+    while i < len(cut):
+        g = 1
+        if share > 1 and cut[i][0] >= BATCH_MIN:
+            run = 1
+            while i + run < len(cut) and cut[i + run][0] >= BATCH_MIN:
+                run += 1
+            g = run if run <= share else share - 1 if share >= 3 and run - share == 1 else share
+        out.append(cut[i:i + g])
+        i += g
     return out
+
+
+def prefill(s: dict, n: int, R: int, share: int = SHARE, resident: int = 0,
+            touched: Callable[[int], float] | None = None, committed: int = 0, restore: bool = False) -> dict:
+    """A prompt of n rows in its canonical cut (pieces), run in Engine::prefill_rows' groups (groups): each group's
+    record (prefill_group, or prefill_pass for a piece alone), its seconds, and the sums. committed: rows already in
+    the context from an earlier request with the same prefix; restore: the last multiple of R of them is restored
+    and the rest replayed with the new rows (stage 6), else the prompt is prefilled from row 0 (until stage 6 P1).
+    The value depends on the prompt's rows alone (and on committed when restoring), never on how it was split."""
+    if not 0 <= committed <= n:
+        raise ValueError(f"committed: 0 <= committed <= prompt_rows {n}, got {committed}")
+    if R < 1:  # before the restore's division (Codex s5p1 #3); pieces() refuses it the same way
+        raise ValueError(f"piece_rows: at least 1, got {R}")
+    if touched is not None and not callable(touched):  # Codex s5p1 r3 #2
+        raise ValueError("touched: touched_rows' function of a pass's rows, not a number")
+    start = min(committed, n - 1) // R * R if restore else 0  # a repeated prompt replays its last piece for its logits
+    gs = groups(pieces(n, R, start), share)
+    out = []
+    for j, g in enumerate(gs):
+        last = j == len(gs) - 1
+        if len(g) > 1 or g[0][0] >= BATCH_MIN:
+            rec = prefill_group(s, g, resident, touched, head=last)
+        else:
+            rows, pos = g[0]
+            rec = prefill_pass(s, rows, touched=touched, pos=pos, resident=resident, head=last)
+        out.append(dict(rec, pieces=g, seconds=seconds(rec)))
+    keys = {key for r in out for key, v in r.items() if isinstance(v, (int, float))}
+    return {"groups": out, "start": start, **{key: sum(r.get(key, 0) for r in out) for key in sorted(keys)}}
+
+
+def ttft(s: dict, n: int, R: int, **kw) -> float:
+    """Seconds from a prompt of n rows to its first token: prefill's, then the greedy argmax (its parts and the
+    final reduction: 2 launches) and the token's read-back (one stream sync)."""
+    p = prefill(s, n, R, **kw)
+    if p["groups"][-1].get("path") == "decode":  # the decode token's record holds its argmax (Codex s5p1 r3 #5)
+        return p["seconds"]
+    return p["seconds"] + 2 * rate("launch_us") * 1e-6 + rate("sync_us") * 1e-6
+
+
+def group_size(s: dict, R: int, resident: int = 0, touched: Callable[[int], float] | None = None) -> int:
+    """The pieces per stream that hide the stream behind the work (plan D3): ceil(stream / work) of one R-row piece
+    at row 0, at least 1. The work is the pass's seconds without its stream."""
+    # no head: a group's earlier pieces make no logits (Codex s5p1 r4 #2)
+    p = prefill_pass(s, R, touched=None if touched is None else touched(R), resident=resident, head=False)
+    if p["path"] != "batch":
+        return 1
+    work = seconds(dict(p, stream=0, pcie=p["pcie"] - p["stream"]))
+    return max(1, int(np.ceil(p["stream"] / (rate("pcie_gbs") * 1e9) / work)))
 
 
 def seconds(b: dict, fixed: bool = False) -> float:

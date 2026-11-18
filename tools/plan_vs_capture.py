@@ -31,6 +31,14 @@ def kernel(name: str, full: bool) -> str:
     return instantiation(name) if full else base(name)
 
 
+def full_slot(name: str) -> bool:
+    """A name carries a whole instantiation: not truncated ('k<', older launch tables) and not a plain name (a kernel
+    captured before it became a template: the shared norm writer, 578385b3, N35 G596). A slot compares instantiations
+    when both its names carry one, per slot (Codex s5p1 r2 #1 and r3 #1), else base names."""
+    n = instantiation(name)
+    return "<" in n and not n.endswith("<")
+
+
 REG_UNIT = 8  # registers per thread per allocation unit: 256 per warp on cc 5.x-9.x (the CUDA occupancy calculator's
 #               register allocation unit size)
 
@@ -49,9 +57,13 @@ def dims(v, vector: bool):
 
 def diff(plan: dict, launches: dict) -> list[str]:
     vec = all(isinstance(x["grid"], list) for x in launches["slots"])
-    full = not any(instantiation(x["kernel"]).endswith("<") for x in launches["slots"])
-    a = [(kernel(x["kernel"], full), dims(x["grid"], vec), dims(x["block"], vec), regs(x["regs"])) for x in plan["launches"]]
-    b = [(kernel(x["kernel"], full), dims(x["grid"], vec), dims(x["block"], vec), regs(x["regs"])) for x in launches["slots"]]
+    full = [full_slot(x["kernel"]) and full_slot(y["kernel"])  # both carry one (Codex s5p1 r3 #1)
+            for x, y in zip(plan["launches"], launches["slots"], strict=False)]
+    full += [True] * (max(len(plan["launches"]), len(launches["slots"])) - len(full))
+    a = [(kernel(x["kernel"], f), dims(x["grid"], vec), dims(x["block"], vec), regs(x["regs"]))
+         for x, f in zip(plan["launches"], full, strict=False)]
+    b = [(kernel(x["kernel"], f), dims(x["grid"], vec), dims(x["block"], vec), regs(x["regs"]))
+         for x, f in zip(launches["slots"], full, strict=False)]
     out = [f"slot {i}: plan {x} != capture {y}" for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y]  # lengths compared below
     if len(a) != len(b):
         out.append(f"plan {len(a)} launches, capture {len(b)}")

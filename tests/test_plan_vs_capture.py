@@ -92,3 +92,35 @@ def test_other_template_value_spellings_normalise():
     assert pvc.instantiation("void k<(Mode)1>(int)") != pvc.instantiation("void k<(Mode)2>(int)")
     assert pvc.instantiation("void k<4u, 8ul>(int const*)") == pvc.instantiation("void k<(unsigned int)4, (unsigned long)8>(const int *)")
     assert pvc.instantiation("void k<-1>(int)") == "k<-1>" and pvc.instantiation("void k<(int)-1>(int)") == "k<-1>"
+
+
+def test_a_kernel_made_a_template_after_its_capture_compares_by_base_name():
+    """N35 G596: the shared norm writer became a template on its element type (578385b3), so the plan names
+    rope_kv_norm_kv1_kernel<__half> where a capture taken before records the plain kernel; a capture name with no
+    template list matches the plan's base name, while two instantiations still compare in full."""
+    p = {"launches": [{"kernel": "void rope_kv_norm_kv1_kernel<__half>(int const*)", "grid": [24, 1, 1],
+                       "block": [256, 1, 1], "regs": 40}]}
+    old = {"slots": [{"kernel": "rope_kv_norm_kv1_kernel", "grid": 24, "block": 256, "regs": 40}]}
+    assert pvc.diff(p, old) == []
+    old["slots"][0]["kernel"] = "rope_kv_kv1_kernel"
+    assert pvc.diff(p, old) != []  # another kernel still differs
+    f32 = {"slots": [{"kernel": "rope_kv_norm_kv1_kernel<float>", "grid": 24, "block": 256, "regs": 40}]}
+    assert pvc.diff(p, f32) != []  # another instantiation still differs
+
+
+def test_a_truncated_capture_slot_does_not_hide_another_slots_instantiation():
+    """Codex s5p1 r2 #1: the base-name fallback is per slot; one truncated name ('legacy<') does not turn the
+    full comparison off for a slot whose capture carries its instantiation."""
+    p = {"launches": [{"kernel": f"void {k}(int)", "grid": [1, 1, 1], "block": [32, 1, 1], "regs": 16}
+                      for k in ("legacy<int>", "typed<__half>")]}
+    c = {"slots": [{"kernel": k, "grid": 1, "block": 32, "regs": 16} for k in ("legacy<", "typed<float>")]}
+    assert pvc.diff(p, c) != []
+    c["slots"][1]["kernel"] = "typed<__half>"
+    assert pvc.diff(p, c) == []
+
+
+def test_the_base_name_fallback_is_symmetric():
+    """Codex s5p1 r3 #1: instantiations compare only when both names carry one; a plain plan name against a
+    captured instantiation compares by base name, as the reverse does."""
+    p = {"launches": [{"kernel": "void k(int)", "grid": [1, 1, 1], "block": [32, 1, 1], "regs": 16}]}
+    assert pvc.diff(p, {"slots": [{"kernel": "k<float>", "grid": 1, "block": 32, "regs": 16}]}) == []

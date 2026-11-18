@@ -1,0 +1,791 @@
+{
+ "what": "KAT-Coder-V2.5-Dev (qwen3_5_moe) native prefill prediction, stage 5 package P1; no stage 5 engine code exists yet",
+ "labels": {
+  "launches, syncs, bytes, macs, g, resident_blocks, groups": "calc (moe.prefill_pass / prefill, the header, the inputs below)",
+  "seconds, ttft_s, rows_s, terms_s, work_s, stream_s": "estimate (RATES; see ESTIMATES)",
+  "touched": "measured on the oracle's routes"
+ },
+ "inputs": {
+  "kat_header": [
+   "<models>/cbin-kat-dev/kat-dev.cbin",
+   "measured (header only)"
+  ],
+  "max_len": [
+   24576,
+   "the plan's context"
+  ],
+  "cap_mib": [
+   3600.0,
+   "the decode record's cap"
+  ],
+  "margin_mib": [
+   64.0,
+   "ne1_fit's default"
+  ],
+  "context_mib": [
+   53.9,
+   "measured"
+  ],
+  "touched": [
+   {
+    "2": 14.0,
+    "3": 19.2,
+    "5": 28.2,
+    "9": 43.1,
+    "16": 62.8,
+    "48": 115.5,
+    "64": 131.7,
+    "128": 170.2,
+    "256": 204.2,
+    "512": 228.7,
+    "1024": 244.2,
+    "1536": 250.8,
+    "2048": 254.2
+   },
+   "measured: research/n5/results/n35/route/routes10.npz, per-sequence windows"
+  ],
+  "rates": {
+   "dram_gbs": [
+    17.37,
+    "measured: CPU expert bytes per second, Qwen3-Coder-30B decode (results/n32/qa)"
+   ],
+   "vram_gbs": [
+    159.885,
+    "calc: 85% of the measured 188.1 GB/s read ceiling (the decode floor, FIXES D12)"
+   ],
+   "gpu_macs": [
+    1750000000000.0,
+    "measured: fit to the 30B's work-bound prefill passes (results/n32/qd), one model"
+   ],
+   "pcie_gbs": [
+    6.32,
+    "measured: the expert stream of a 512-row pass, 15.4 GB over 2,436 ms (results/n32/qa)"
+   ],
+   "launch_us": [
+    6.0,
+    "estimate: one eager host launch"
+   ],
+   "sync_us": [
+    20.0,
+    "estimate: one blocking event / stream sync"
+   ]
+  }
+ },
+ "estimates": {
+  "launch_us": [
+   6.0,
+   "estimate: one eager host launch",
+   "P12 timed trace (launch gaps per kernel) and the stage 5 queue's nsys rows at R = 512 / 1,024"
+  ],
+  "sync_us": [
+   20.0,
+   "estimate: one blocking event / stream sync",
+   "P12 timed trace (the route's stream sync per layer and piece)"
+  ],
+  "gpu_macs": [
+   1750000000000.0,
+   "measured on the 30B (results/n32/qd), applied to KAT: estimate here",
+   "stage 5 queue step 5: the 4,096-row prompt at R = 512 and 1,024 (work-bound pieces)"
+  ],
+  "pcie_gbs": [
+   6.32,
+   "measured on the 30B's 512-row stream (results/n32/qa): estimate for KAT",
+   "stage 5 queue: the ring's copy time per group (nsys memcpy rows)"
+  ],
+  "vram_gbs": [
+   159.885,
+   "calc: 85% of the measured read ceiling; the per-row router reads and the stage slots are charged at it",
+   "P12 timed trace: route and conversion kernel times (ncu)"
+  ],
+  "touched": [
+   "TOUCHED",
+   "measured on the oracle's routes (reference model), not on the engine's",
+   "stage 5 queue: the engine's routing counters per pass (touched experts per layer)"
+  ],
+  "batch_shared_launches": [
+   8,
+   "calc: the shared expert of a batched pass, launch_qlinear's count per projection; never counted on hardware",
+   "stage 5 queue: nsys launch count of one 512-row pass"
+  ],
+  "context_mib": [
+   "hwprofile.facts",
+   "measured per host by hwprofile.facts; the 53.9 MiB fallback where it is not measured is an estimate (Codex s5p1 #2)",
+   "the engine's CUDA context measured at load on the host"
+  ],
+  "dn_step_serial": [
+   "not modelled",
+   "estimate: dn_step walks a pass's rows in order on VH x tiles blocks; counted as MACs at gpu_macs, its latency per row is not a term",
+   "P12 timed trace: dn_step's time against rows (ncu)"
+  ]
+ },
+ "anchors": {
+  "prefill_pass_20_rows": {
+   "launches": 1414,
+   "syncs": 80,
+   "label": "calc; measured equal on the engine (decode_model record, P12)"
+  },
+  "decode_token_launches": 966
+ },
+ "arms": {
+  "16": {
+   "g": 1,
+   "resident_blocks": 1118,
+   "pass": {
+    "path": "cpu",
+    "launches": 934,
+    "syncs": 40,
+    "dram": 4197974016,
+    "vram": 1342177280,
+    "resident": 1174436352,
+    "pcie": 0,
+    "macs": 23841341440,
+    "by_type": {
+     "attention": {
+      "launches": 120,
+      "macs": 4373217280,
+      "resident": 150405120
+     },
+     "deltanet": {
+      "launches": 330,
+      "macs": 16609443840,
+      "resident": 686676480
+     },
+     "tail": {
+      "launches": 4,
+      "macs": 508559360,
+      "resident": 270180352
+     },
+     "moe": {
+      "launches": 480,
+      "macs": 2350120960,
+      "resident": 67174400
+     }
+    },
+    "seconds": 0.279
+   },
+   "prompts": {
+    "4096": {
+     "ttft_s": 71.3,
+     "rows_s": 57.5,
+     "groups": 256,
+     "launches": 238339,
+     "syncs": 10240,
+     "bytes": {
+      "dram": 1074681348096,
+      "pcie": 0,
+      "stream": 0,
+      "vram": 343597383680,
+      "resident": 242455191552
+     },
+     "macs": 6658211184640,
+     "terms_s": {
+      "launches": 1.43,
+      "macs": 3.805,
+      "vram_router_and_stage": 2.149,
+      "resident_weights_state_kv": 1.516,
+      "syncs": 0.205,
+      "transfers": 0.32,
+      "dram": 61.87,
+      "stream": 0.0
+     }
+    },
+    "24576": {
+     "ttft_s": 441.56,
+     "rows_s": 55.7,
+     "groups": 1536,
+     "launches": 1430019,
+     "syncs": 61440,
+     "bytes": {
+      "dram": 6448088088576,
+      "pcie": 0,
+      "stream": 0,
+      "vram": 2061584302080,
+      "resident": 1775502794752
+     },
+     "macs": 60562567331840,
+     "terms_s": {
+      "launches": 8.58,
+      "macs": 34.607,
+      "vram_router_and_stage": 12.894,
+      "resident_weights_state_kv": 11.105,
+      "syncs": 1.229,
+      "transfers": 1.921,
+      "dram": 371.22,
+      "stream": 0.0
+     }
+    }
+   }
+  },
+  "128": {
+   "g": 3,
+   "resident_blocks": 1104,
+   "pass": {
+    "path": "batch",
+    "launches": 96286,
+    "syncs": 40,
+    "dram": 0,
+    "vram": 44869353472,
+    "resident": 1176730112,
+    "pcie": 15268118528,
+    "stream": 15267790848,
+    "macs": 316607037440,
+    "by_type": {
+     "attention": {
+      "launches": 130,
+      "macs": 35572940800,
+      "resident": 152698880
+     },
+     "deltanet": {
+      "launches": 360,
+      "macs": 132875550720,
+      "resident": 686676480
+     },
+     "tail": {
+      "launches": 4,
+      "macs": 508559360,
+      "resident": 270180352
+     },
+     "moe": {
+      "launches": 95792,
+      "macs": 147649986560,
+      "resident": 67174400
+     }
+    },
+    "seconds": 2.417
+   },
+   "prompts": {
+    "4096": {
+     "ttft_s": 29.58,
+     "rows_s": 138.5,
+     "groups": 11,
+     "launches": 2714235,
+     "syncs": 1280,
+     "bytes": {
+      "dram": 0,
+      "pcie": 167956185088,
+      "stream": 167945699328,
+      "vram": 1027133948416,
+      "resident": 30580006912
+     },
+     "macs": 10781379788800,
+     "terms_s": {
+      "launches": 16.285,
+      "macs": 6.161,
+      "vram_router_and_stage": 6.424,
+      "resident_weights_state_kv": 0.191,
+      "syncs": 0.026,
+      "transfers": 0.003,
+      "dram": 0.0,
+      "stream": 26.574
+     }
+    },
+    "24576": {
+     "ttft_s": 186.02,
+     "rows_s": 132.1,
+     "groups": 64,
+     "launches": 16243267,
+     "syncs": 7680,
+     "bytes": {
+      "dram": 0,
+      "pcie": 977201528832,
+      "stream": 977138614272,
+      "vram": 6115867443200,
+      "resident": 222394458112
+     },
+     "macs": 85301578956800,
+     "terms_s": {
+      "launches": 97.46,
+      "macs": 48.744,
+      "vram_router_and_stage": 38.252,
+      "resident_weights_state_kv": 1.391,
+      "syncs": 0.154,
+      "transfers": 0.02,
+      "dram": 0.0,
+      "stream": 154.611
+     }
+    }
+   }
+  },
+  "256": {
+   "g": 2,
+   "resident_blocks": 1093,
+   "pass": {
+    "path": "batch",
+    "launches": 115326,
+    "syncs": 40,
+    "dram": 0,
+    "vram": 62425137152,
+    "resident": 1179351552,
+    "pcie": 15286829056,
+    "stream": 15286173696,
+    "macs": 634047692800,
+    "by_type": {
+     "attention": {
+      "launches": 130,
+      "macs": 72488058880,
+      "resident": 155320320
+     },
+     "deltanet": {
+      "launches": 360,
+      "macs": 265751101440,
+      "resident": 686676480
+     },
+     "tail": {
+      "launches": 4,
+      "macs": 508559360,
+      "resident": 270180352
+     },
+     "moe": {
+      "launches": 114832,
+      "macs": 295299973120,
+      "resident": 67174400
+     }
+    },
+    "seconds": 2.42
+   },
+   "prompts": {
+    "4096": {
+     "ttft_s": 21.35,
+     "rows_s": 191.8,
+     "groups": 8,
+     "launches": 1672659,
+     "syncs": 640,
+     "bytes": {
+      "dram": 0,
+      "pcie": 122299875328,
+      "stream": 122289389568,
+      "vram": 806604505088,
+      "resident": 15446065152
+     },
+     "macs": 10781379788800,
+     "terms_s": {
+      "launches": 10.036,
+      "macs": 6.161,
+      "vram_router_and_stage": 5.045,
+      "resident_weights_state_kv": 0.097,
+      "syncs": 0.013,
+      "transfers": 0.003,
+      "dram": 0.0,
+      "stream": 19.35
+     }
+    },
+    "24576": {
+     "ttft_s": 140.02,
+     "rows_s": 175.5,
+     "groups": 48,
+     "launches": 10035939,
+     "syncs": 3840,
+     "bytes": {
+      "dram": 0,
+      "pcie": 733799251968,
+      "stream": 733736337408,
+      "vram": 4839627030528,
+      "resident": 111458148352
+     },
+     "macs": 85301578956800,
+     "terms_s": {
+      "launches": 60.216,
+      "macs": 48.744,
+      "vram_router_and_stage": 30.269,
+      "resident_weights_state_kv": 0.697,
+      "syncs": 0.077,
+      "transfers": 0.02,
+      "dram": 0.0,
+      "stream": 116.098
+     }
+    }
+   }
+  },
+  "512": {
+   "g": 2,
+   "resident_blocks": 1066,
+   "pass": {
+    "path": "batch",
+    "launches": 129046,
+    "syncs": 40,
+    "dram": 0,
+    "vram": 88813207552,
+    "resident": 1184594432,
+    "pcie": 15332605952,
+    "stream": 15331295232,
+    "macs": 1272955535360,
+    "by_type": {
+     "attention": {
+      "launches": 130,
+      "macs": 150344826880,
+      "resident": 160563200
+     },
+     "deltanet": {
+      "launches": 360,
+      "macs": 531502202880,
+      "resident": 686676480
+     },
+     "tail": {
+      "launches": 4,
+      "macs": 508559360,
+      "resident": 270180352
+     },
+     "moe": {
+      "launches": 128552,
+      "macs": 590599946240,
+      "resident": 67174400
+     }
+    },
+    "seconds": 2.427
+   },
+   "prompts": {
+    "4096": {
+     "ttft_s": 15.53,
+     "rows_s": 263.7,
+     "groups": 4,
+     "launches": 930011,
+     "syncs": 320,
+     "bytes": {
+      "dram": 0,
+      "pcie": 61335666688,
+      "stream": 61325180928,
+      "vram": 596491894784,
+      "resident": 7879094272
+     },
+     "macs": 10781379788800,
+     "terms_s": {
+      "launches": 5.58,
+      "macs": 6.161,
+      "vram_router_and_stage": 3.731,
+      "resident_weights_state_kv": 0.049,
+      "syncs": 0.006,
+      "transfers": 0.003,
+      "dram": 0.0,
+      "stream": 9.703
+     }
+    },
+    "24576": {
+     "ttft_s": 105.02,
+     "rows_s": 234.0,
+     "groups": 24,
+     "launches": 5580051,
+     "syncs": 1920,
+     "bytes": {
+      "dram": 0,
+      "pcie": 368014000128,
+      "stream": 367951085568,
+      "vram": 3578951368704,
+      "resident": 55989993472
+     },
+     "macs": 85301578956800,
+     "terms_s": {
+      "launches": 33.48,
+      "macs": 48.744,
+      "vram_router_and_stage": 22.385,
+      "resident_weights_state_kv": 0.35,
+      "syncs": 0.038,
+      "transfers": 0.02,
+      "dram": 0.0,
+      "stream": 58.22
+     }
+    }
+   }
+  },
+  "1024": {
+   "g": 1,
+   "resident_blocks": 1027,
+   "pass": {
+    "path": "batch",
+    "launches": 137726,
+    "syncs": 40,
+    "dram": 0,
+    "vram": 134871252992,
+    "resident": 1195080192,
+    "pcie": 15399092224,
+    "stream": 15396470784,
+    "macs": 2566877347840,
+    "by_type": {
+     "attention": {
+      "launches": 130,
+      "macs": 322164490240,
+      "resident": 171048960
+     },
+     "deltanet": {
+      "launches": 360,
+      "macs": 1063004405760,
+      "resident": 686676480
+     },
+     "tail": {
+      "launches": 4,
+      "macs": 508559360,
+      "resident": 270180352
+     },
+     "moe": {
+      "launches": 137232,
+      "macs": 1181199892480,
+      "resident": 67174400
+     }
+    },
+    "seconds": 3.146
+   },
+   "prompts": {
+    "4096": {
+     "ttft_s": 12.87,
+     "rows_s": 318.2,
+     "groups": 4,
+     "launches": 550895,
+     "syncs": 160,
+     "bytes": {
+      "dram": 0,
+      "pcie": 61596368896,
+      "stream": 61585883136,
+      "vram": 539485011968,
+      "resident": 4095608832
+     },
+     "macs": 10781379788800,
+     "terms_s": {
+      "launches": 3.305,
+      "macs": 6.161,
+      "vram_router_and_stage": 3.374,
+      "resident_weights_state_kv": 0.026,
+      "syncs": 0.003,
+      "transfers": 0.003,
+      "dram": 0.0,
+      "stream": 9.745
+     }
+    },
+    "24576": {
+     "ttft_s": 89.04,
+     "rows_s": 276.0,
+     "groups": 24,
+     "launches": 3305355,
+     "syncs": 960,
+     "bytes": {
+      "dram": 0,
+      "pcie": 369578213376,
+      "stream": 369515298816,
+      "vram": 3236910071808,
+      "resident": 28255916032
+     },
+     "macs": 85301578956800,
+     "terms_s": {
+      "launches": 19.832,
+      "macs": 48.744,
+      "vram_router_and_stage": 20.245,
+      "resident_weights_state_kv": 0.177,
+      "syncs": 0.019,
+      "transfers": 0.02,
+      "dram": 0.0,
+      "stream": 58.468
+     }
+    }
+   }
+  },
+  "2048": {
+   "g": 1,
+   "resident_blocks": 937,
+   "pass": {
+    "path": "batch",
+    "launches": 143326,
+    "syncs": 40,
+    "dram": 0,
+    "vram": 222776000512,
+    "resident": 1216051712,
+    "pcie": 15552118784,
+    "stream": 15546875904,
+    "macs": 5219145482240,
+    "by_type": {
+     "attention": {
+      "launches": 130,
+      "macs": 730228326400,
+      "resident": 192020480
+     },
+     "deltanet": {
+      "launches": 360,
+      "macs": 2126008811520,
+      "resident": 686676480
+     },
+     "tail": {
+      "launches": 4,
+      "macs": 508559360,
+      "resident": 270180352
+     },
+     "moe": {
+      "launches": 142832,
+      "macs": 2362399784960,
+      "resident": 67174400
+     }
+    },
+    "seconds": 5.246
+   },
+   "prompts": {
+    "4096": {
+     "ttft_s": 10.69,
+     "rows_s": 383.3,
+     "groups": 2,
+     "launches": 286649,
+     "syncs": 80,
+     "bytes": {
+      "dram": 0,
+      "pcie": 31104237568,
+      "stream": 31093751808,
+      "vram": 445552001024,
+      "resident": 2203866112
+     },
+     "macs": 10781379788800,
+     "terms_s": {
+      "launches": 1.72,
+      "macs": 6.161,
+      "vram_router_and_stage": 2.787,
+      "resident_weights_state_kv": 0.014,
+      "syncs": 0.002,
+      "transfers": 0.003,
+      "dram": 0.0,
+      "stream": 4.92
+     }
+    },
+    "24576": {
+     "ttft_s": 75.9,
+     "rows_s": 323.8,
+     "groups": 12,
+     "launches": 1719879,
+     "syncs": 480,
+     "bytes": {
+      "dram": 0,
+      "pcie": 186625425408,
+      "stream": 186562510848,
+      "vram": 2673312006144,
+      "resident": 14388877312
+     },
+     "macs": 85301578956800,
+     "terms_s": {
+      "launches": 10.319,
+      "macs": 48.744,
+      "vram_router_and_stage": 16.72,
+      "resident_weights_state_kv": 0.09,
+      "syncs": 0.01,
+      "transfers": 0.02,
+      "dram": 0.0,
+      "stream": 29.519
+     }
+    }
+   }
+  }
+ },
+ "plan_form": {
+  "128": {
+   "launches_per_piece": 95992,
+   "work_s": 0.754,
+   "stream_s": 2.439,
+   "g": 4,
+   "ttft_s": {
+    "4096": 24.52,
+    "24576": 158.88
+   },
+   "macs_per_row": 2432778240
+  },
+  "256": {
+   "launches_per_piece": 115032,
+   "work_s": 1.048,
+   "stream_s": 2.439,
+   "g": 3,
+   "ttft_s": {
+    "4096": 17.65,
+    "24576": 114.56
+   },
+   "macs_per_row": 2432778240
+  },
+  "512": {
+   "launches_per_piece": 128752,
+   "work_s": 1.49,
+   "stream_s": 2.439,
+   "g": 2,
+   "ttft_s": {
+    "4096": 12.27,
+    "24576": 85.38
+   },
+   "macs_per_row": 2432778240
+  },
+  "1024": {
+   "launches_per_piece": 137432,
+   "work_s": 2.273,
+   "stream_s": 2.439,
+   "g": 2,
+   "ttft_s": {
+    "4096": 9.39,
+    "24576": 68.09
+   },
+   "macs_per_row": 2432778240
+  },
+  "2048": {
+   "launches_per_piece": 143032,
+   "work_s": 3.803,
+   "stream_s": 2.439,
+   "g": 1,
+   "ttft_s": {
+    "4096": 7.8,
+    "24576": 58.6
+   },
+   "macs_per_row": 2432778240
+  }
+ },
+ "plan_form_at_fitted_blocks": {
+  "128": {
+   "launches_per_piece": 95992,
+   "work_s": 0.754,
+   "stream_s": 2.416,
+   "g": 4,
+   "ttft_s": {
+    "4096": 24.52,
+    "24576": 158.88
+   },
+   "macs_per_row": 2432778240
+  },
+  "256": {
+   "launches_per_piece": 115032,
+   "work_s": 1.048,
+   "stream_s": 2.419,
+   "g": 3,
+   "ttft_s": {
+    "4096": 17.61,
+    "24576": 114.56
+   },
+   "macs_per_row": 2432778240
+  },
+  "512": {
+   "launches_per_piece": 128752,
+   "work_s": 1.49,
+   "stream_s": 2.426,
+   "g": 2,
+   "ttft_s": {
+    "4096": 12.27,
+    "24576": 85.38
+   },
+   "macs_per_row": 2432778240
+  },
+  "1024": {
+   "launches_per_piece": 137432,
+   "work_s": 2.273,
+   "stream_s": 2.436,
+   "g": 2,
+   "ttft_s": {
+    "4096": 9.39,
+    "24576": 68.09
+   },
+   "macs_per_row": 2432778240
+  },
+  "2048": {
+   "launches_per_piece": 143032,
+   "work_s": 3.803,
+   "stream_s": 2.46,
+   "g": 1,
+   "ttft_s": {
+    "4096": 7.8,
+    "24576": 58.6
+   },
+   "macs_per_row": 2432778240
+  }
+ },
+ "model_vs_plan_512": {
+  "miss_pct": {
+   "4096": 26.6,
+   "24576": 23.0
+  },
+  "label": "estimate: the model's TTFT against the plan's form at R = 512, g = 2, 1,018 blocks; above 15% is a finding (see terms_s)"
+ }
+}
