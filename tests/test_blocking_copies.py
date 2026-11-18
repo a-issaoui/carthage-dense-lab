@@ -7,8 +7,10 @@ from pathlib import Path
 
 NATIVE = Path(__file__).resolve().parent.parent / "native"
 # file -> blocking copies / memsets, each audited: load paths end in cudaDeviceSynchronize, readbacks follow a
-# stream synchronisation
-AUDITED = {"engine_forward.cu": 1, "engine_load.cu": 15, "engine_moe.cu": 5, "engine_bpts.cu": 20}
+# stream synchronisation (engine_load.cu 16 and 17: the DeltaNet state and conv window zeroed at allocation, G530,
+# before the load's final cudaDeviceSynchronize; engine_moe.cu 6 to 8: the readbacks of debug_moe_layer, G534, after
+# its cudaStreamSynchronize)
+AUDITED = {"engine_forward.cu": 1, "engine_load.cu": 17, "engine_moe.cu": 8, "engine_bpts.cu": 20}
 
 
 def test_every_blocking_device_copy_in_the_engines_is_audited():

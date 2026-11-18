@@ -45,10 +45,11 @@ DT1R_MAX_ROWS = _const("kernels/carthage_kv8.cuh", r"DT1R_MAX_ROWS = (\d+);")
 GEMV_MAXM = _const("kernels/carthage_qlinear.cu", r"#define GEMV_MAXM (\d+)")  # rows launch_qlinear_pair takes
 STAGE_SLOTS = 2  # engine_load.cu: for (int i = 0; i < 2; ++i) al(&stage_slot_[i], slot_bytes)
 MAX_ROWS = 512  # capi_dense.cpp's default prefill chunk (CARTHAGE_DENSE_PREFILL_CHUNK)
-# one-row launches of a mixer whose engine code does not exist yet [estimate: the stage 4 plan's packages P7, P8a + P8b,
-# research/n5/plans/2026-11-17_kat_stage4_native_decode.md]; P12's trace replaces them with the counted ones
-# deltanet [counted, P8: Engine::dn_mixer]: quantise, the qkv / z pair, gates, conv, step, gated norm, quantise, out
-# (a pass of more rows: deltanet_launches)
+# one-row launches of a mixer, between its layer's input norm and its residual add [counted in the engine's code; the
+# whole token traced with nsys on the tiny model: research/n5/results/n35/p11/README.md]
+# attention (Engine::gated_attention): quantise, q | k | v, head norms + rotary + K / V write, the gate's projection,
+# attention, gate, quantise, o; deltanet (Engine::dn_mixer): quantise, the qkv / z pair, gates, conv, step, gated norm,
+# quantise, out (a pass of more rows: attention_launches, deltanet_launches)
 MIXER_LAUNCHES = {"attention": 8, "deltanet": 8}
 
 # (value, label). dram / pcie / launch / sync / fixed are replaced by the calibration run's values (G354).
@@ -187,8 +188,10 @@ def decode_token(s: dict, hit: float = 0.0, ne1_layers: int | None = None, pos: 
         mix = {
             # the weights, the DeltaNet state read and written, the KV cache read
             "resident": s["weights"] + 2 * nd * sum(s["dn_state"]) + kv_pos * pos,
-            # per mixer; the two norms of a layer (unfused for f32 gains); embedding, final norm, head, argmax
-            "mixer_launches": na * MIXER_LAUNCHES["attention"] + nd * MIXER_LAUNCHES["deltanet"] + 2 * s["all_layers"] + 4,
+            # per mixer; a layer's two norms (unfused for f32 gains) and its mixer's residual add; embedding, final norm,
+            # the head's quantiser and GEMV, argmax (its parts, then the final reduction: two launches
+            # [measured, research/n5/results/n35/p11/q35_token_nsys_counts.json])
+            "mixer_launches": na * attention_launches() + nd * deltanet_launches() + 3 * s["all_layers"] + 6,
         }
     return {
         **mix,
@@ -221,6 +224,33 @@ def host_expert_bytes(s: dict, gpu_layers: int = 0) -> int:
 def qlinear_launches(n: float) -> int:
     """launch_qlinear's launches for n rows: PF-T64 runs the whole 128-row tiles, then a last <= 64 rows on their own."""
     return 2 if n > 128 and 0 < n % 128 <= 64 else 1
+
+
+def attention_launches(rows: int = 1, qk_alike: bool = True, v_joins: bool = True) -> int:
+    """Engine::gated_attention's launches for a pass of `rows` rows, its input norm and residual add apart: two
+    quantisers, the norm / rotary / K / V writer, attention and the gate, then the five projections (q_gate and o:
+    launch_qlinear's own count each). q, k and v are Engine::qkv's:
+      one launch    launch_qlinear_tri: one row, q and k alike and 4-bit, v 4- or 8-bit with their K and group
+                    (`qk_alike` and `v_joins`)
+      two           launch_qlinear_pair for q | k, then v: up to GEMV_MAXM rows, q and k alike (`qk_alike`: the same
+                    bits, 4 or 8, the same K and group)
+      three         up to GEMV_MAXM rows with q and k of different bits or groups; above it, launch_qlinear's own
+                    count each
+    (with the default 4-part GEMV and CARTHAGE_GEMV_PAIR on, as shipped; kernels/carthage_qlinear.cu). KAT's q, k and
+    v are alike and 4-bit: the defaults. The attention itself is one launch at every context: the split-part and
+    two-pass decode paths (attn.fp16.o19, as1, dt1, dt1r in research/n5/dispatch.json) are in the dense branch,
+    each behind !cfg_.attn_gate, and gated_attention calls the PA1 / single decode launchers only
+    (tests/test_carthage_cost_moe.py holds that against the table)."""
+    if rows < 1:
+        raise ValueError("rows >= 1")
+    one = qlinear_launches(rows)
+    if rows > GEMV_MAXM:
+        qkv = 3 * one
+    elif not qk_alike:
+        qkv = 3
+    else:
+        qkv = 1 if rows == 1 and v_joins else 2
+    return 5 + 2 * one + qkv
 
 
 def deltanet_launches(rows: int = 1) -> int:
@@ -271,10 +301,17 @@ def prefill_pass(s: dict, rows: int, touched: float | None = None, counts: list[
         }
     chunks = [min(MOE_ROWS, rows - r) for r in range(0, rows, MOE_ROWS)]
     t = sum(min(E, m * k) if touched is None else min(touched, m * k) for m in chunks)  # touched: per sub-chunk
+    mix = {}
+    if "weights" in s:  # as decode_token's, at this pass's rows; a greedy caller's argmax is its own launch
+        mix = {"mixer_launches": s["attn_layers"] * attention_launches(rows) + s["dn_layers"] * deltanet_launches(rows)
+                                 + 3 * s["all_layers"] + 4}
     return {
+        **mix,
         "path": "cpu", "pcie": 0, "dram": round(L * t * raw), "vram": L * rows * rt,
         "d2h": L * rows * (2 * k * 4 + H * 2), "h2d": L * rows * H * 4,
-        "launches": L * len(chunks) * 3 + L, "syncs": L * len(chunks),  # 2 route + f32_to_f16 per sub-chunk, one add
+        # 2 route + f32_to_f16 (+ the shared expert's) per sub-chunk, one add
+        "launches": len(chunks) * (L * 3 + shared_launches(s)) + L + mix.get("mixer_launches", 0),
+        "syncs": L * len(chunks),
     }
 
 

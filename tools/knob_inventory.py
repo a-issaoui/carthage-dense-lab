@@ -25,7 +25,7 @@ OUT = ROOT / "docs" / "KNOBS.md"
 C_ENV = re.compile(r'(?:getenv|env_flag|env_choice)\s*\(\s*"([A-Z][A-Z0-9_]*)"')
 PY_ENV = re.compile(r"""os\.(?:environ\.get|getenv)\(\s*["']([A-Z][A-Z0-9_]*)["']|os\.environ\[\s*["']([A-Z][A-Z0-9_]*)["']\s*\]""")
 C_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
-SCOPE = ("CARTHAGE_", "CPUEXP_", "OMP_NUM_THREADS")
+SCOPE = ("CARTHAGE_", "CPUEXP_", "OMP_NUM_THREADS", "CUDA_MODULE_LOADING")
 
 
 def found_variables() -> dict[str, set[str]]:

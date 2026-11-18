@@ -177,6 +177,7 @@ void Engine::dn_zero(int slot) {
             const auto [p, n] = dn_span((int)i, slot, window);
             CK(cudaMemsetAsync(p, 0, n * 4, st_));
         }
+    if (!torn_.empty()) torn_[slot] = 0;  // every memset issued: the state is whole again (forward's Torn)
 }
 
 std::vector<float> Engine::dn_get(int layer, int slot, bool window) {
@@ -268,12 +269,6 @@ Engine::DnDebug Engine::dn_debug(int layer, const std::vector<int>& slots, const
     return d;
 }
 
-void Engine::gated_attention(int li) {
-    throw std::runtime_error("qwen3_5_moe: layer " + std::to_string(li) +
-                             ": the layer after its gated attention is not implemented in forward (the MoE block "
-                             "alone: debug_moe_layer)");
-}
-
 // q, k and v of a layer on the staged quantisation (qa_ / qxs_ / qasum_) into qp_ / kp_ / vp_, the one selection of
 // the dense layer and the gated attention. True when TRI1 took all three in one M = 1 launch (byte-identical);
 // otherwise q and k go as a pair where they share bits / group (step 5.2c M1), else as two launches, and v on its own.
@@ -305,15 +300,9 @@ void Engine::gated_attention(int li, int S) {
     const int H = cfg_.hidden, NH = cfg_.heads, KVH = cfg_.kv_heads, D = cfg_.head_dim;
     const int R = cfg_.rotary_dim ? cfg_.rotary_dim : D;
     const float scale = cfg_.attn_scale > 0.f ? cfg_.attn_scale : (float)(1.0 / std::sqrt((double)D));
-    if (!f32w_ || !L.q_gate.qw || !L.q_norm || !L.k_norm)
-        throw std::runtime_error("qwen3_5_moe: layer " + std::to_string(li) +
-                                 ": gated attention needs f32_norms, q_gate and the head norms");
-    // the config's window and soft-cap reach the attention launchers as in the dense layer; a window's own rotary
-    // tables (rope_cos_l_) are not read by this writer
+    // the layer's tensors, f32_norms and a window without local rotary tables are checked at load (engine_load.cu),
+    // the head size too: the attention launchers' refusal below is not reached, and a throw would tear the slot (Torn)
     const int window = cfg_.windows.empty() ? 0 : cfg_.windows[li];
-    if (window && rope_cos_l_)
-        throw std::runtime_error("qwen3_5_moe: layer " + std::to_string(li) +
-                                 ": gated attention has no local rotary tables for a sliding window");
     debug_half("layer_input", li, x_, (size_t)S * H);
     launch_rms_norm_w(f32w_, x_, L.in_norm, h_, S, H, cfg_.eps, st_);
     quantize(h_, S, H, cfg_.hadamard);
@@ -385,12 +374,19 @@ void Engine::linear(const Linear& L, const __half* x, __half* y, int S, bool rot
 // ids_/slot_/pos_. The Llama layout takes exactly the original sequence of kernels (bit-exact with the oracle).
 void Engine::forward(int S, bool last_only, bool produce_logits) {
     LAUNCH_CHECK();
-    // N35: both mixers and the expert block run per layer through their test entries; the pass refuses here,
-    // before the embedding launches, until the layer's tail is wired in the loop below (the integration)
-    if (q35_)
-        throw std::runtime_error("qwen3_5_moe: the forward pass is not implemented: the mixers and the expert "
-                                 "block run per layer (dn_debug, debug_attention, debug_moe_layer), the layer's "
-                                 "tail is not wired in forward");
+    // N35 P11: a pass that throws between two layers has advanced the earlier layers' recurrent state and conv
+    // window while the slot's length stays, and a retry would advance them twice. Its slots are torn until
+    // reset() / rollback(slot, 0) zeroes them (dn_zero); stage_rows refuses a torn slot by name. K / V need
+    // nothing: the rows above the length are rewritten before they are read.
+    struct Torn {
+        Engine& e;
+        const int live = std::uncaught_exceptions();
+        ~Torn() {
+            if (std::uncaught_exceptions() <= live) return;
+            for (size_t i = 0; i < e.pass_slots_.size(); ++i)
+                if (e.pass_slots_[i]) e.torn_[i] = 1;
+        }
+    } torn{*this};
     head_argmax_ran_ = false;  // head() sets it when the fused head wrote argmax_
     // An enabled one-row fusion that its launcher refuses would silently measure the unfused path: say so
     // once per engine and fusion (single-row passes only; prefill legitimately uses the multi-row kernels).
@@ -463,40 +459,47 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
         else launch_rms_norm_quant(x_, w, h_, qa_, qxs_, qasum_, S, H, cfg_.eps, rot, st_);
         add_pending = false;
     };
+    // The tail every MoE layer shares, whatever its mixer: x_ += the expert block (+ the gated shared expert) on the
+    // post-norm rows hm. In a group the block runs once over the pieces, after every piece's mixer half, and each
+    // piece then takes its add.
+    auto moe_tail = [&](const LayerW& L, const __half* hm, int pi) {
+        if (P > 1) {
+            grp_h_[pi] = hm;
+            if (pi + 1 < P) return;
+            moe_block_batch(L, grp_h_.data(), P, S);
+            for (int p = 0; p < P; ++p) {
+                piece(p);
+                launch_add(x_, y_, (size_t)S * H, st_);
+            }
+            return;
+        }
+        moe_block(L, hm, S);
+        launch_add(x_, y_, (size_t)S * H, st_);
+    };
     bool layer_q_ready = false, final_q_ready = false;
     for (int li = 0; li < cfg_.layers; ++li) {
         const LayerW& L = layers_[li];
         for (int pi = 0; pi < P; ++pi) {  // (the body keeps the layer's indentation: one piece outside a group)
         piece(pi);
-        // N35 P6: the layer's mixer, by its type. A DeltaNet layer runs on its recurrent state (dn_s_ / dn_win_), a
-        // qwen3_5_moe attention layer on its K / V with the output gate; every other family takes the code below.
-        if (L.mixer == Mixer::DeltaNet) {  // P8: norm, the mixer on the slots' state, residual; then the layer's MoE half
+        // N35 P6 / P11: a qwen3_5_moe layer: the mixer by the layer's type, then the MoE tail. A DeltaNet layer runs
+        // on its recurrent state (dn_s_ / dn_win_), an attention layer on its K / V with the output gate (never the
+        // dense attention chain below: dispatch.json has !cfg_.attn_gate on its entries); every other family takes
+        // the code below.
+        if (L.mixer == Mixer::DeltaNet || cfg_.attn_gate) {  // (the layer's tensors are checked at load)
             dump_x();
-            debug_half("layer_input", li, x_, (size_t)S * H);
             flush_add();
-            launch_rms_norm_w(f32w_, x_, L.in_norm, h_, S, H, cfg_.eps, st_);
-            dn_mixer(L, li, S);
-            debug_half("attention_projection", li, y_, (size_t)S * H);
-            launch_add(x_, y_, (size_t)S * H, st_);
-            debug_half("attention_residual", li, x_, (size_t)S * H);
-            launch_rms_norm_w(f32w_, x_, L.post_norm, h_, S, H, cfg_.eps, st_);
-            if (P > 1) {  // the group's MoE layer, as below: every piece's mixer half first, then one expert step
-                grp_h_[pi] = h_;
-                if (pi + 1 < P) continue;
-                moe_block_batch(L, grp_h_.data(), P, S);
-                for (int p = 0; p < P; ++p) {
-                    piece(p);
-                    launch_add(x_, y_, (size_t)S * H, st_);
-                }
-                continue;
+            if (L.mixer == Mixer::DeltaNet) {  // P8: norm, the mixer on the slots' state, residual
+                debug_half("layer_input", li, x_, (size_t)S * H);
+                launch_rms_norm_w(f32w_, x_, L.in_norm, h_, S, H, cfg_.eps, st_);
+                dn_mixer(L, li, S);
+                debug_half("attention_projection", li, y_, (size_t)S * H);
+                launch_add(x_, y_, (size_t)S * H, st_);
+                debug_half("attention_residual", li, x_, (size_t)S * H);
+            } else {
+                gated_attention(li, S);  // P7: the same four steps, on the K / V
             }
-            moe_block(L, h_, S);
-            launch_add(x_, y_, (size_t)S * H, st_);
-            continue;
-        } else if (cfg_.attn_gate) {  // never the dense attention chain below (dispatch.json: !cfg_.attn_gate on its entries)
-            flush_add();
-            gated_attention(li, S);
-            gated_attention(li);  // the layer's tail (the MoE block, P9) is not wired here yet: refused by name
+            launch_rms_norm_w(f32w_, x_, L.post_norm, h_, S, H, cfg_.eps, st_);
+            moe_tail(L, h_, pi);
             continue;
         }
         if (cfg_.neox) {  // GPT-NeoX: its own layer (no fused paths; x_ in, x_ out)
@@ -699,19 +702,8 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
             launch_rms_norm_w(f32w_, x_, L.post_norm, h_, S, H, cfg_.eps, st_);
             hm = h_;
         }
-        if (L.router && P > 1) {  // the group's MoE layer: every piece's attention half first, then one expert step
-            grp_h_[pi] = hm;
-            if (pi + 1 < P) continue;
-            moe_block_batch(L, grp_h_.data(), P, S);
-            for (int p = 0; p < P; ++p) {
-                piece(p);
-                launch_add(x_, y_, (size_t)S * H, st_);
-            }
-            continue;
-        }
         if (L.router) {  // MoE layer (runtime/engine.py: x = x + experts(h) [+ gated shared expert])
-            moe_block(L, hm, S);
-            launch_add(x_, y_, (size_t)S * H, st_);
+            moe_tail(L, hm, pi);
             continue;
         }
         if (!mq) quantize(hm, S, H, cfg_.hadamard);
@@ -883,6 +875,15 @@ void Engine::stage_rows(const std::vector<int32_t>& ids, const std::vector<int64
         if (id < 0 || id >= cfg_.vocab) throw std::runtime_error("token id out of range");
         if (slots[i] < 0 || slots[i] >= n_slots_) throw std::runtime_error("row slot out of range");
         if (pos[i] < 0 || pos[i] >= max_len_) throw std::runtime_error("row position out of range");
+    }
+    if (!pass_slots_.empty()) {  // recurrent state (Gated DeltaNet): forward's Torn
+        std::fill(pass_slots_.begin(), pass_slots_.end(), 0);
+        for (const int64_t s : slots) {
+            if (torn_[s])
+                throw std::runtime_error("slot " + std::to_string(s) + ": a pass failed midway and left the recurrent "
+                                         "state ahead of the length; reset the slot (or roll it back to 0) first");
+            pass_slots_[s] = 1;
+        }
     }
     if (kv_slab_ || kv_dead_) {  // G380 b: the stride covers every row of this pass before any of them is written
         int64_t top = 0;

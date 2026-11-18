@@ -41,6 +41,27 @@ def test_library_is_not_published_before_its_signatures(monkeypatch):
     assert native_dense._lib is None  # a partially configured library must never be cached
 
 
+@pytest.mark.parametrize("exported", ["", "LAZY"])
+def test_the_loader_asks_for_eager_kernel_modules_unless_one_is_exported(monkeypatch, exported):
+    """N5 G539: set before the library is loaded (so before its first CUDA call); an exported value is kept."""
+    seen = []
+
+    class Lib(_FakeLib):
+        def __init__(self, path):
+            seen.append(os.environ.get("CUDA_MODULE_LOADING"))
+            super().__init__(path)
+
+    monkeypatch.setattr(native_dense, "_lib", None)
+    monkeypatch.setenv("CARTHAGE_DENSE_LIB", "fake")
+    monkeypatch.setenv("CUDA_MODULE_LOADING", exported)  # recorded first, so the teardown restores the caller's
+    if not exported:
+        monkeypatch.delenv("CUDA_MODULE_LOADING")
+    monkeypatch.setattr(native_dense.ctypes, "CDLL", Lib)
+    with pytest.raises(AttributeError):
+        native_dense._load_lib()
+    assert seen == [exported or "EAGER"]
+
+
 @pytest.mark.parametrize("record", [[], {"lib_loaded_hash": None, "device_cc": 75}, "x", {"device_cc": 75}])
 def test_malformed_validation_record_falls_back_to_512(tmp_path, record):
     path = tmp_path / "validated.json"

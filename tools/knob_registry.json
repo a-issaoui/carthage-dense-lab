@@ -364,6 +364,11 @@
       "default": "OpenMP",
       "doc": "CPU expert thread count"
     },
+    "CUDA_MODULE_LOADING": {
+      "class": "external",
+      "default": "EAGER",
+      "doc": "CUDA's kernel module loading. The launchers set EAGER before their first CUDA call when the variable is not exported (carthage-native and carthage-server in main, runtime/native_dense.py before it loads the library; never the library itself): load +38 ms and +10 MiB on the tiny qwen3_5_moe [measured, research/n5/results/n35/p11]. An exported value is kept. A qwen3_5_moe engine refuses to load in a process whose mode is lazy (LAZY exported, or CUDA initialised with the variable unset): a first launch would hang behind HG1's wait kernel (N5 G539)"
+    },
     "CARTHAGE_KV8": {
       "class": "research",
       "default": "0",
@@ -675,7 +680,7 @@
     "CARTHAGE_Q35_LAYOUT": {
       "class": "test",
       "default": "0",
-      "doc": "tests/test_q35_layout.py and tests/test_q35_moe.py only: load a qwen3_5_moe file far enough to allocate (K / V on the attention layers, the DeltaNet state), exercise rollback and kv_digest and run one layer's MoE block (the experts in their stored CPU layout, the cache); forward refuses by name at the mixers. Refused on any other family; without it the family is refused at its header"
+      "doc": "tests/test_q35_*.py and tests/test_native_q35_tiny.py only: load a qwen3_5_moe file (K / V on the attention layers, the DeltaNet state) and run it: the mixers and the MoE block per layer, and the whole pass in forward; a rollback to a partial length is refused by name. Refused on any other family; without it the family is refused at its header"
     }
   }
 }

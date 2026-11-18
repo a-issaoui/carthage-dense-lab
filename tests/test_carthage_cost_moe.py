@@ -1,5 +1,6 @@
 """tools/carthage_cost/moe.py (N5 G354): the MoE cost / VRAM model's formulas against a synthetic header with
 Qwen3-Coder-30B-A3B's shape, and its constants against the engine's source. CPU only."""
+import json
 import sys
 from pathlib import Path
 
@@ -444,13 +445,32 @@ def test_a_family_token_reads_its_weights_its_state_and_its_kv():
     state = 6 * (VH * DK * DV * 4 + QKV * (CONV - 1) * 4)
     assert d0["resident"] == weights + 2 * state
     assert d["resident"] - d0["resident"] == 100 * 2 * 2 * 2 * HD35 * 2
-    # launches: the MoE's five per layer, then per mixer, two unfused norms per layer, embedding, final norm, head, argmax
+    # launches: the MoE's five per layer, then per mixer, per layer two unfused norms and the mixer's residual add,
+    # embedding, final norm, the head's quantiser and GEMV, argmax's two (N35 P11: 24 per layer + 6 with a gated
+    # shared expert, traced on the tiny model)
     mixers = 6 * moe.MIXER_LAUNCHES["deltanet"] + 2 * moe.MIXER_LAUNCHES["attention"]
     # a DeltaNet mixer by row count: the qkv | z pair up to 16 rows, the two projections apart above (and the
     # projections' second launch for a ragged last tile past 128 rows)
     assert moe.GEMV_MAXM == 16 and moe.deltanet_launches() == moe.MIXER_LAUNCHES["deltanet"]
     assert [moe.deltanet_launches(n) for n in (1, 16, 17, 20, 128, 160, 256)] == [8, 8, 9, 9, 9, 12, 9]
-    assert d["mixer_launches"] == mixers + 2 * L35 + 4 and d["launches"] == L35 * 5 + d["mixer_launches"]
+    # an attention mixer: q | k | v in one launch for one row, q | k and v up to 16 rows, the three apart above
+    assert moe.attention_launches() == moe.MIXER_LAUNCHES["attention"]
+    assert [moe.attention_launches(n) for n in (1, 2, 16, 17, 20, 128, 160)] == [8, 9, 9, 10, 10, 10, 15]
+    # q and k of different bits or groups: no shared launch up to 16 rows (three); a v that cannot join q | k at one
+    # row: the pair and v (two); above 16 rows the three are apart whatever they are
+    assert [moe.attention_launches(n, qk_alike=False) for n in (1, 2, 16, 17, 160)] == [10, 10, 10, 10, 15]
+    assert [moe.attention_launches(n, v_joins=False) for n in (1, 2, 16, 17)] == [9, 9, 9, 10]
+    # one attention launch at every context: each split-part / two-pass decode entry is closed to the gated layers
+    table = {e["id"]: e for e in json.loads((ROOT / "research/n5/dispatch.json").read_text())["entries"]}
+    for split in ("attn.fp16.o19", "attn.fp16.as1", "attn.fp16.dt1", "attn.fp16.dt1r"):
+        assert "!cfg_.attn_gate" in table[split]["engine_predicate"], split
+    assert "attn.fp16.o19" not in table["mixer.attention"]["kernel"]
+    assert d["mixer_launches"] == mixers + 3 * L35 + 6 and d["launches"] == L35 * 5 + d["mixer_launches"]
+    # a 20-row pass below the batched path: two sub-chunks of the MoE block, the mixers at 20 rows, no argmax
+    p20 = moe.prefill_pass(s, 20)
+    assert p20["mixer_launches"] == 6 * 9 + 2 * 10 + 3 * L35 + 4
+    assert p20["launches"] == 2 * (L35 * 3 + moe.shared_launches(s)) + L35 + p20["mixer_launches"]
+    assert "mixer_launches" not in moe.prefill_pass(moe.shape(hdr()), 20)  # the 30B's record is unchanged
     assert (d["dram"], d["syncs"], d["h2d"]) == (L35 * k * s["raw"], L35, L35 * H * 4)
     warm = moe.decode_token(s, hit=0.5, pos=100)
     assert warm["launches"] - d["launches"] == L35 * 6 and warm["resident"] == d["resident"]

@@ -21,6 +21,9 @@ MODEL_KERNELS := kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu \
 	kernels/carthage_deltanet.cu
 NE1_KERNELS := kernels/carthage_ne1.cu
 ENGINE_SRCS := native/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu
+# The driver API (cuModuleGetLoadingMode, engine_load.cu, N5 G539): linked against the toolkit's stub, resolved at run
+# time by the driver's libcuda.so.1 (the library libcudart loads).
+DRIVER_API := -L$(CUDA_PATH)/lib64/stubs -lcuda
 ENGINE_HDRS := $(sort $(shell find native kernels -name '*.h' -o -name '*.cuh'))
 ENGINE_HDR_LIST := $(shell mkdir -p build && echo '$(ENGINE_HDRS)' > build/.engine_hdrs.new && \
 	(cmp -s build/.engine_hdrs.new build/.engine_hdrs || mv build/.engine_hdrs.new build/.engine_hdrs); \
@@ -70,7 +73,7 @@ build/carthage-native: native/carthage_native.cpp $(ENGINE_SRCS) $(MODEL_KERNELS
 	mkdir -p build
 	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^
 	$(NATIVE_NVCC) -Xcompiler -fopenmp -o $@ native/carthage_native.cpp $(ENGINE_SRCS) \
-		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp
+		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp $(DRIVER_API)
 	python3 tools/src_stamp.py commit $@
 
 # Forensic build: checks the CUDA launch status at every logical forward-stage
@@ -81,7 +84,7 @@ build/carthage-native-debug: native/carthage_native.cpp $(ENGINE_SRCS) $(MODEL_K
 	@python3 tools/measuring_lock.py check
 	mkdir -p build
 	$(NATIVE_NVCC) -DCARTHAGE_DEBUG_LAUNCH -Xcompiler -fopenmp -o $@ native/carthage_native.cpp $(ENGINE_SRCS) \
-		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp
+		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp $(DRIVER_API)
 
 # N5 D18d probe build: DT1 records a per-block phase timeline (kernels/carthage_decode_tiled.cu CARTHAGE_DT1_PROBE);
 # decodeprof writes it to $$CARTHAGE_DT1_PROBE_OUT. Never shipped, never stamped: timings from it are probe timings.
@@ -90,7 +93,7 @@ build/carthage-native-probe: native/carthage_native.cpp $(ENGINE_SRCS) $(MODEL_K
 	@python3 tools/measuring_lock.py check
 	mkdir -p build
 	$(NATIVE_NVCC) -DCARTHAGE_DT1_PROBE -Xcompiler -fopenmp -o $@ native/carthage_native.cpp $(ENGINE_SRCS) \
-		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp
+		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp $(DRIVER_API)
 
 build/libcarthage_dense.so: native/capi_dense.cpp native/capi_tokenizer.cpp native/sampling.h native/tokenizer.h native/json.h \
 	native/chat_template.h native/unicode_tables.h $(ENGINE_SRCS) $(MODEL_KERNELS) \
@@ -99,7 +102,7 @@ build/libcarthage_dense.so: native/capi_dense.cpp native/capi_tokenizer.cpp nati
 	mkdir -p build
 	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^
 	$(NATIVE_NVCC) -shared -Xcompiler -fPIC,-fopenmp -o $@ native/capi_dense.cpp native/capi_tokenizer.cpp $(ENGINE_SRCS) \
-		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp
+		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp $(DRIVER_API)
 	python3 tools/src_stamp.py commit $@
 
 # X5 L1: the 7B GPU + CPU engine (BPTS: high bit-planes in VRAM, the low plane's residual on the CPU), ported from the
@@ -159,7 +162,7 @@ build/carthage-server: native/server_main.cpp native/anthropic_map.h native/text
 	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^
 	$(NATIVE_NVCC) -Xcompiler -fopenmp -o $@ native/server_main.cpp native/capi_dense.cpp native/capi_tokenizer.cpp \
 		$(ENGINE_SRCS) $(MODEL_KERNELS) $(NE1_KERNELS) native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu \
-		build/cpu_moe_pic.o build/cpu_residual_pic.o -lgomp -lpthread
+		build/cpu_moe_pic.o build/cpu_residual_pic.o -lgomp -lpthread $(DRIVER_API)
 	python3 tools/src_stamp.py commit $@
 
 build/tokenize: native/tokenize_main.cpp native/tokenizer.h native/unicode_tables.h native/json.h

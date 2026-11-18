@@ -16,9 +16,10 @@ from runtime.engine import SUPPORTED_ARCHS, ModelConfig  # noqa: E402
 
 FAMILIES = set(SUPPORTED_ARCHS) | {"gpt_neox", "stablelm"}
 # native: the loader parses the header (engine_load.cu: the family switch and its option checks; engine_bpts.cu: its
-# known-key list); engine.h declares the field
-NATIVE_MODEL_TYPE = {"native/engine_load.cu", "native/engine_bpts.cu", "native/engine.h"}
-NATIVE_FAMILY_LITERALS = {"native/engine_load.cu"}
+# known-key list); engine.h declares the field; cbin_header.h is the loader's header check (describe(): the family
+# name read once into the Description, the qwen3_5_moe per-layer tensor set validated before a device is selected)
+NATIVE_MODEL_TYPE = {"native/engine_load.cu", "native/engine_bpts.cu", "native/engine.h", "native/cbin_header.h"}
+NATIVE_FAMILY_LITERALS = {"native/engine_load.cu", "native/cbin_header.h"}
 # Python: where a family becomes attributes (ModelConfig), its weights' names (_load), its RoPE tables (computed at
 # load) and its remote-code rule; module constants keyed by family. Frozen families (dense-only scope) keep their
 # mixer branch, named with the reason.

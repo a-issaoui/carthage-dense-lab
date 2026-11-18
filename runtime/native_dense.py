@@ -55,6 +55,10 @@ def _load_lib():
         if "CARTHAGE_DENSE_LIB" not in os.environ:  # a mutant-test override is unstamped by design
             from runtime.lib_stamp import require_current
             require_current(LIB)
+        # N5 G539: the kernel modules load with the context, not at a first launch, unless a mode is exported; before
+        # the library is loaded, so before its first CUDA call. A process that has initialised CUDA already keeps its
+        # mode, and a qwen3_5_moe engine refuses a lazy one by name (native/engine_load.cu).
+        os.environ.setdefault("CUDA_MODULE_LOADING", "EAGER")
         lib = ctypes.CDLL(LIB)
         lib.cdense_abi_version.restype = ctypes.c_int
         lib.cdense_abi_version.argtypes = []

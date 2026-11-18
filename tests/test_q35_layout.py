@@ -3,7 +3,7 @@ qwen3_5_moe engine. K and V exist on the attention layers only, each Gated Delta
 (S and the conv's window, fp32, per slot) instead, and rollback, reset and kv_digest know about that state.
 
 The family stays refused at load until every package has landed. `CARTHAGE_Q35_LAYOUT=1` (this file only) reads its
-header against the family's feature list and loads far enough to allocate: forward() still refuses by name.
+header against the family's feature list and loads it (the whole pass: tests/test_native_q35_tiny.py).
 `build/carthage-native layout MODEL SLOTS MAX_LEN` prints the engine's own accounting and runs the rollback / digest
 script below on it (carthage_native.cpp layout()).
 
@@ -101,9 +101,9 @@ def test_switch_is_for_this_family_only(dense):
     assert p.returncode != 0 and "CARTHAGE_Q35_LAYOUT" in p.stderr, p.stderr[-1000:]
 
 
-def test_forward_refuses_by_name(two):
-    assert two["forward"].startswith("qwen3_5_moe:") and "not implemented" in two["forward"], two["forward"]
-    assert two["len_after_forward"] == 0  # the refused pass committed nothing
+def test_forward_runs_and_commits_its_rows(two):
+    assert two["forward"] == "ok" and two["len_after_forward"] == 3
+    assert two["digest_after_forward"] not in (two["digest0"], two["digest_len5"])  # K / V rows and the state
 
 
 def test_kv_on_attention_layers_only(two):

@@ -1,0 +1,58 @@
+{
+ "what": "N35 P11 [calc] of a qwen3_5_moe token through Engine::forward; the prediction written before the code had one launch fewer per token (argmax is two launches), see README.md",
+ "tiny": {
+  "geometry": "tests/q35_dn.py TINY: DeltaNet, attention, DeltaNet; 4 experts, top 2; max_len 64",
+  "per_layer_one_row": 24,
+  "token": {
+   "launches": 78,
+   "event_syncs": 4,
+   "stream_syncs": 1
+  },
+  "token_every_block_resident": {
+   "launches": 96,
+   "event_syncs": 7,
+   "stream_syncs": 1
+  },
+  "prefill_pass_20_rows": {
+   "launches": 110,
+   "event_syncs": 1,
+   "stream_syncs": 7
+  },
+  "bytes_per_token": {
+   "resident": 758080,
+   "dram": 313344,
+   "vram": 12288,
+   "d2h": 1584,
+   "h2d": 3072
+  },
+  "device_bytes": {
+   "arena": 630272,
+   "experts": 0,
+   "kv": 32768,
+   "state": 74752,
+   "scratch": 2559232,
+   "dn_scratch": 2244608,
+   "moe": 5828912,
+   "tail": 16656
+  }
+ },
+ "kat_shaped": {
+  "geometry": "40 layers (10 attention, 30 DeltaNet), a gated shared expert in every layer",
+  "per_layer_one_row": 24,
+  "token": {
+   "launches": 966,
+   "event_syncs": 41,
+   "stream_syncs": 1
+  },
+  "token_every_block_resident": {
+   "launches": 1206,
+   "event_syncs": 81,
+   "stream_syncs": 1
+  },
+  "prefill_pass_20_rows": {
+   "launches": 1414,
+   "event_syncs": 1,
+   "stream_syncs": 81
+  }
+ }
+}

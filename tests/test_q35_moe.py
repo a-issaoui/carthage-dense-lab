@@ -3,15 +3,13 @@ qwen3_5_moe engine. The file stores each expert in the CPU kernel's layout, so t
 into its pinned host block as stored (no re-lay) and the 30B path's blocks run on it unchanged: route, the CPU
 experts, the per-expert GPU cache with its direct block upload, the sigmoid-gated shared expert.
 
-The family's forward still refuses by name (the layer's tail is not wired), so the block is driven alone:
+The block is driven alone (the whole pass: tests/test_native_q35_tiny.py):
 `build/carthage-native moeblock MODEL IN OUT MAX_LEN MAX_ROWS EXPERT_GPU_MB` (carthage_native.cpp moeblock(), under
 `CARTHAGE_Q35_LAYOUT=1` like tests/test_q35_layout.py) runs Engine::debug_moe_layer on each record of IN
 (layer, rows, the rows' fp16 input) and writes the routed ids, weights and the block's fp16 output.
 
 The reference is the same kernels through the torch extensions (carthage_qlinear, carthage_cpu) on the tensors of
-the same file, in the oracle's order (runtime/engine.py's shared expert; runtime/moe.py: _cpu_forward below 48 rows,
-and from 48 rows, the batched pass, each expert once over its rows through the GPU kernels as _run does, on the
-stored slot repacked to their format).
+the same file, in the oracle's order (tests/q35_moe_ref.py, shared with the whole-model reference).
 
 Prediction [calc], one one-row call of a layer with a gated shared expert, before the first run: 12 launches (logits,
 route; the shared expert's quantiser, gate, up, SiLU * up, quantiser, down, gate sigmoid; wait_flag, f32_to_f16, the
@@ -32,8 +30,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pytest
 import torch
-import torch.nn.functional as F
 
+from q35_moe_ref import MoeRef
 from q35_tiny import Cbin, Tiny
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,7 +39,6 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT)]
 import convert_q35 as cq  # noqa: E402
 import moe_route_stats  # noqa: E402
 from carthage_cost import moe  # noqa: E402
-from runtime.qlinear import pack_w4  # noqa: E402
 
 EXE = ROOT / "build/carthage-native"
 MAX_LEN, MAX_ROWS = 64, 64
@@ -120,72 +117,12 @@ def blocks_mb(c: Cbin, n: int) -> float:
     return (n + 0.5) * c.config["moe"]["slot_bytes"] / 2**20
 
 
-def expert_parts(c: Cbin, li: int, e: int) -> List[torch.Tensor]:
-    """The nine tensors of carthage_cpu.moe_expert (gate, up, down: w u8 [N, K/2], scales, offsets fp16 [N, K/group]),
-    read from the stored slot at the header's offsets: the file's bytes, nothing converted."""
-    mo, inter = c.config["moe"], c.config["moe"]["inter"]
-    slot = np.frombuffer(c.raw(f"layers.{li}.experts"), np.uint8).reshape(-1, mo["slot_bytes"])[e]
-    out = []
-    for part in range(3):
-        k, n = (H, inter) if part < 2 else (inter, H)
-        o = mo["offs"][3 * part:3 * part + 3]
-        out.append(torch.from_numpy(slot[o[0]:o[0] + n * k // 2].copy()).view(n, k // 2))
-        out += [torch.from_numpy(slot[x:x + n * (k // mo["group"]) * 2].copy().view(np.float16)).view(n, -1)
-                for x in o[1:]]
-    return out
-
-
-def gpu_parts(parts: List[torch.Tensor]) -> List[List[torch.Tensor]]:
-    """The same expert in the GPU kernels' format (what the batched pass converts a slot to, losslessly): byte j of
-    a 32-k block holds q[k0 + j] in its low nibble and q[k0 + 16 + j] in its high one -> pack_w4's [K / 8, N] words;
-    scales and offsets [K / group, N]."""
-    out = []
-    for w, sc, off in (parts[0:3], parts[3:6], parts[6:9]):
-        b = w.view(w.shape[0], -1, 16)
-        q = torch.stack([b & 0xF, b >> 4], 2).reshape(w.shape[0], -1)
-        out.append([pack_w4(q.T.contiguous()).cuda(), sc.T.contiguous().cuda(), off.T.contiguous().cuda()])
-    return out
-
-
 def reference(c: Cbin) -> List[Tuple[np.ndarray, np.ndarray, np.ndarray]]:
-    """Every call through the extensions' kernels: (ids, weights, y) per call."""
-    import carthage_cpu
-    import carthage_qlinear
-    assert torch.cuda.is_available(), "needs the GPU (ROADMAP rule 8: fail, never skip)"
-    cfg, group = c.config, c.config["moe"]["group"]
-    parts: Dict[Tuple[int, int], List[torch.Tensor]] = {}
+    """Every call through the extensions' kernels (tests/q35_moe_ref.py): (ids, weights, y) per call."""
+    ref = MoeRef(c)
     out = []
     for li, rows in CALLS:
-        p = f"layers.{li}."
-        h = torch.from_numpy(rows.copy()).cuda()
-        # the family renormalises its top-k weights (runtime/engine.py), whatever a header says: check_q35 requires it
-        _, idx, w = carthage_qlinear.moe_route(h, c.get(p + "router").cuda(), K, True,
-                                               float(cfg.get("routed_scale", 1.0)))
-        idx_l, w_l, hc = idx.cpu().tolist(), w.float().cpu().tolist(), h.float().cpu()
-        batched = rows.shape[0] >= moe.BATCH_MIN
-        acc = torch.zeros(rows.shape[0], H, device="cuda" if batched else "cpu")
-        for e in sorted({e for row in idx_l for e in row}):  # ascending experts, rows ascending, fp32
-            sel = [r for r in range(len(idx_l)) if e in idx_l[r]]
-            wts = torch.tensor([w_l[r][idx_l[r].index(e)] for r in sel], dtype=torch.float32)
-            ex = parts.setdefault((li, e), expert_parts(c, li, e))
-            if not batched:
-                carthage_cpu.moe_expert(hc, torch.tensor(sel), wts, *ex, group, acc)
-                continue
-            ri = torch.tensor(sel, device="cuda")
-            qa = carthage_qlinear.quantize_per_token(h.index_select(0, ri).contiguous(), False)
-            g, u, d = gpu_parts(ex)
-            m = F.silu(carthage_qlinear.qlinear_q(*qa, *g, None, 4, group)) * \
-                carthage_qlinear.qlinear_q(*qa, *u, None, 4, group)
-            acc.index_add_(0, ri, carthage_qlinear.qlinear(m, *d, None, 4, group, False).float() * wts.cuda()[:, None])
-        y = acc.cuda().half()
-        a = carthage_qlinear.quantize_per_token(h, False)
-        lin = {n: [t.cuda() if isinstance(t, torch.Tensor) else t for t in c.linear(p + "sh_" + n)]
-               for n in ("gate", "up", "down")}
-        m = F.silu(carthage_qlinear.qlinear_q(*a, *lin["gate"][:3], None, *lin["gate"][3:])) * \
-            carthage_qlinear.qlinear_q(*a, *lin["up"][:3], None, *lin["up"][3:])
-        sh = carthage_qlinear.qlinear(m, *lin["down"][:3], None, *lin["down"][3:], False)
-        gate = carthage_qlinear.gate_sigmoid(h, c.get(p + "sh_router").reshape(-1).cuda())
-        y = y + (sh.float() * gate[:, None]).half()
+        idx, w, y = ref.block(li, torch.from_numpy(rows.copy()).cuda())
         out.append((idx.cpu().numpy(), w.float().cpu().numpy(), y.cpu().numpy()))
     return out
 

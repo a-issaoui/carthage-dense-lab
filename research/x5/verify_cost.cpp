@@ -19,6 +19,7 @@ int main(int argc, char** argv) {
     }
     const int ctx = argc > 2 ? std::atoi(argv[2]) : 512, N = argc > 3 ? std::atoi(argv[3]) : 60;
     const int only = argc > 4 ? std::atoi(argv[4]) : 0;  // profile one row count only
+    carthage::eager_modules();
     carthage::Engine e(argv[1], 1, ctx + 64);
     std::vector<int32_t> prompt(ctx);
     for (int i = 0; i < ctx; ++i) prompt[i] = 1000 + (i * 7919) % 20000;

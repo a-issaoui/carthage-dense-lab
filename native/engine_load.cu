@@ -6,6 +6,8 @@
 #include "engine_internal.h"
 #include "../kernels/carthage_carveout.cuh"
 
+#include <cuda.h>  // the driver API: cuModuleGetLoadingMode
+
 #include <gnu/libc-version.h>
 #include <cfloat>
 #include <filesystem>
@@ -52,10 +54,11 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
     const char* base = (const char*)map;
     // the header is read and refused on the CPU, before a device is selected (native/cbin_header.h, N35 P4)
     // N35 P6: qwen3_5_moe stays refused (by its `requires`) until every package of the native decode has landed.
-    // CARTHAGE_Q35_LAYOUT=1 (tests/test_q35_layout.py, test_q35_moe.py) reads the header against the family's full
-    // feature list and loads what has landed: the per-layer K / V and recurrent state, rollback and kv_digest (P6),
-    // the gated attention (P7, debug_attention), the Gated DeltaNet mixer (P8, dn_debug), the experts and their
-    // cache (P9, debug_moe_layer). forward() refuses the family by name: the layer's tail is not wired there yet.
+    // CARTHAGE_Q35_LAYOUT=1 (tests/test_q35_*.py, test_native_q35_tiny.py) reads the header against the family's
+    // full feature list and loads what has landed: the per-layer K / V and recurrent state, rollback and kv_digest
+    // (P6), the gated attention (P7), the Gated DeltaNet mixer (P8), the experts and their cache (P9), and the
+    // whole pass in forward() (P11). Still refused by name: a rollback to a partial length (Engine::rollback: the
+    // recurrent state goes back to 0 only), so prefix reuse and the warm-up that rolls back (P10).
     const bool q35_layout = env_flag("CARTHAGE_Q35_LAYOUT", false);
     const cbin::Header cb = cbin::read_header(base, fsize, fsize,
                                               q35_layout ? &cbin::q35_features() : &cbin::engine_features());
@@ -251,6 +254,20 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         }
     blob_bytes_ = arena_bytes;
     CK(cudaSetDevice(device));  // the first device call: every refusal above needs no GPU
+    if (q35_) {
+        // N5 G539: under the driver's lazy module loading a kernel's first launch waits for an idle device, and behind
+        // a pending wait_flag (HG1: only this thread releases it) it never returns [measured, research/n5/results/
+        // n35/p11]. The mode is fixed when the process initialises CUDA: the launchers ask for EAGER (eager_modules,
+        // engine.h); a process that exported LAZY, or initialised CUDA before it could be asked, is refused here.
+        CUmoduleLoadingMode mode = CU_MODULE_EAGER_LOADING;
+        if (const CUresult r = cuModuleGetLoadingMode(&mode); r != CUDA_SUCCESS)
+            throw std::runtime_error(cfg_.model_type + ": cuModuleGetLoadingMode failed (" + std::to_string((int)r) + ")");
+        if (mode == CU_MODULE_LAZY_LOADING)
+            throw std::runtime_error(cfg_.model_type + ": this process loads its CUDA kernel modules lazily "
+                                     "(CUDA_MODULE_LOADING=LAZY, or unset when CUDA was initialised), and a kernel's "
+                                     "first launch would then wait forever behind a pending expert job: start the "
+                                     "process with CUDA_MODULE_LOADING=EAGER");
+    }
     cleanup.armed = true;
     CK(cudaMalloc(&arena_, std::max<size_t>(arena_bytes, 256)));
     for (auto& [n, off] : dev_off)
@@ -368,6 +385,20 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
                                          std::to_string(cfg_.dn_value_heads) + " x " +
                                          std::to_string(cfg_.dn_value_dim) + ", conv " + std::to_string(cfg_.dn_conv) +
                                          "): " + why);
+        }
+        if (q35_) {  // what forward's qwen3_5_moe branch reads, refused here: a throw between two layers of a pass
+                     // leaves the earlier layers' state ahead of the slot's length (forward's Torn)
+            if (!L.router || !L.post_norm)
+                throw std::runtime_error("qwen3_5_moe: layer " + std::to_string(i) +
+                                         ": a layer without a post norm and an expert block is not implemented");
+            if (L.mixer != Mixer::DeltaNet && (!cfg_.attn_gate || !f32w_ || !L.q_gate.qw || !L.q_norm || !L.k_norm))
+                throw std::runtime_error("qwen3_5_moe: layer " + std::to_string(i) +
+                                         ": gated attention needs attn_gate, f32_norms, q_gate and the head norms");
+            // the config's window and soft-cap reach the attention launchers as in the dense layer; a window's own
+            // rotary tables (rope_cos_l_) are not read by the gated attention's writer
+            if (L.mixer != Mixer::DeltaNet && !cfg_.windows.empty() && cfg_.windows[i] && rope_cos_l_)
+                throw std::runtime_error("qwen3_5_moe: layer " + std::to_string(i) +
+                                         ": gated attention has no local rotary tables for a sliding window");
         }
         layers_.push_back(L);
     }
@@ -661,6 +692,10 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         const size_t scales = kv8_ ? kvn / KV8_GROUP * 2 * (kv8v_ ? 1 : 2) : 0;
         for (int i = 0; i < cfg_.layers; ++i) kv_layers_ += has_kv(i);  // kv.attn_layers: no cache on a DeltaNet layer
         dn_layers_ = cfg_.layers - kv_layers_;
+        if (dn_layers_) {
+            pass_slots_.assign(n_slots_, 0);
+            torn_.assign(n_slots_, 0);
+        }
         if (dn_layers_) {  // S and the conv's window of one layer, every slot (fp32)
             const size_t qkv = 2 * (size_t)cfg_.dn_key_heads * cfg_.dn_key_dim + (size_t)cfg_.dn_value_heads * cfg_.dn_value_dim;
             dn_s_bytes_ = (size_t)n_slots_ * cfg_.dn_value_heads * cfg_.dn_key_dim * cfg_.dn_value_dim * 4;

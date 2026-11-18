@@ -2174,6 +2174,7 @@ SpecPolicy spec_policy_for(const std::string& file, const std::string& cbin, con
 }  // namespace
 
 int main(int argc, char** argv) {
+    carthage::eager_modules();  // N5 G539: before any thread and the first CUDA call
     Config cfg;
     std::string model_dir, cbin, key_file, fake;
     bool insecure = false;

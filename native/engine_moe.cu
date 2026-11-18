@@ -437,7 +437,7 @@ int Engine::layer_index(const LayerW& L) const { return (int)(&L - layers_.data(
 // the first MoE layer on (ring_start), so batched calls come as whole passes: that layer first, the others in order.
 Engine::MoeDebug Engine::debug_moe_layer(int layer, const std::vector<uint16_t>& rows, int S) {
     const int H = cfg_.hidden, k = cfg_.experts_per_tok;
-    // checked on this family only (its forward refuses by name); the shipped families are tested through forward
+    // checked on this family only (the block on rows the test chooses); the shipped families are tested through forward
     if (!q35_) throw std::runtime_error("debug_moe_layer: the qwen3_5_moe test entry (CARTHAGE_Q35_LAYOUT=1) only");
     if (layer < 0 || layer >= cfg_.layers || !layers_[layer].router)
         throw std::runtime_error("debug_moe_layer: not a MoE layer");

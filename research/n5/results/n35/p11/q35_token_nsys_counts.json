@@ -1,0 +1,370 @@
+{
+ "what": "nsys (cuda trace) counts of `build/carthage-native session` on the tiny qwen3_5_moe model of tests/q35_dn.py under CARTHAGE_Q35_LAYOUT=1 [measured]; one G line per run: a prompt pass, then one row per token. derived.decoded_token = (one_row_33 - one_row_9) / 24; the 20-row pass = prefill_20 - load_only (logits read back, no argmax). The resident runs: CARTHAGE_NE1=1, CARTHAGE_NE1_ADAPT=0 and a budget for every expert block.",
+ "date": "2026-11-17",
+ "gpu": "GTX 1650",
+ "predicted_before_the_code": {
+  "decoded_token": {
+   "launches": 77,
+   "event_syncs": 4,
+   "stream_syncs": 1
+  },
+  "decoded_token_every_block_resident": {
+   "launches": 95,
+   "event_syncs": 7,
+   "stream_syncs": 1
+  },
+  "prefill_pass_20_rows": {
+   "launches": 110,
+   "event_syncs": 1,
+   "stream_syncs": 7
+  }
+ },
+ "derived": {
+  "decoded_token": {
+   "launches": 78.0,
+   "kernels": {
+    "add_gated_kernel": 3.0,
+    "add_kernel": 6.0,
+    "argmax_final_kernel": 1.0,
+    "argmax_partial_kernel": 1.0,
+    "attn_gate_kernel": 1.0,
+    "dn_conv_kernel": 2.0,
+    "dn_gated_norm_kernel": 2.0,
+    "dn_gates_kernel": 2.0,
+    "dn_step_kernel": 2.0,
+    "embed_w8_kernel": 1.0,
+    "f32_to_f16_kernel": 3.0,
+    "moe_route_kernel": 3.0,
+    "silu_mul_kernel": 3.0,
+    "void decode_attention_kv1_kernel": 1.0,
+    "void gate_sigmoid_kernel": 3.0,
+    "void moe_logits_kernel": 3.0,
+    "void qgemv2_pair_kernel": 2.0,
+    "void qgemv2_pf_kernel": 14.0,
+    "void qgemv2_tri_nc1_kernel": 1.0,
+    "void quantize_warp_kernel": 13.0,
+    "void rms_norm_kernel": 7.0,
+    "void rope_kv_norm_kv1_kernel": 1.0,
+    "wait_flag_kernel": 3.0
+   },
+   "api": {
+    "cudaEventSynchronize": 4.0,
+    "cudaLaunchKernel": 78.0,
+    "cudaMemcpy2DAsync": 1.0,
+    "cudaMemcpyAsync": 15.0,
+    "cudaStreamSynchronize": 1.0
+   }
+  },
+  "decoded_token_every_block_resident": {
+   "launches": 96.0,
+   "kernels": {
+    "add_gated_kernel": 3.0,
+    "add_kernel": 6.0,
+    "argmax_final_kernel": 1.0,
+    "argmax_partial_kernel": 1.0,
+    "attn_gate_kernel": 1.0,
+    "dn_conv_kernel": 2.0,
+    "dn_gated_norm_kernel": 2.0,
+    "dn_gates_kernel": 2.0,
+    "dn_step_kernel": 2.0,
+    "embed_w8_kernel": 1.0,
+    "f32_to_f16_kernel": 3.0,
+    "moe_route_kernel": 3.0,
+    "ne1_routed_gemv_kernel": 9.0,
+    "ne1_silu_mul_kernel": 3.0,
+    "silu_mul_kernel": 3.0,
+    "void decode_attention_kv1_kernel": 1.0,
+    "void gate_sigmoid_kernel": 3.0,
+    "void moe_logits_kernel": 3.0,
+    "void ne1_quantize_kernel": 6.0,
+    "void qgemv2_pair_kernel": 2.0,
+    "void qgemv2_pf_kernel": 14.0,
+    "void qgemv2_tri_nc1_kernel": 1.0,
+    "void quantize_warp_kernel": 13.0,
+    "void rms_norm_kernel": 7.0,
+    "void rope_kv_norm_kv1_kernel": 1.0,
+    "wait_flag_kernel": 3.0
+   },
+   "api": {
+    "cudaEventSynchronize": 7.0,
+    "cudaLaunchKernel": 96.0,
+    "cudaMemcpy2DAsync": 1.0,
+    "cudaMemcpyAsync": 18.0,
+    "cudaStreamSynchronize": 1.0
+   }
+  },
+  "prefill_pass_20_rows": {
+   "launches": 110.0,
+   "kernels": {
+    "add_gated_kernel": 6.0,
+    "add_kernel": 6.0,
+    "attn_gate_kernel": 1.0,
+    "dn_conv_kernel": 2.0,
+    "dn_gated_norm_kernel": 2.0,
+    "dn_gates_kernel": 2.0,
+    "dn_step_kernel": 2.0,
+    "embed_w8_kernel": 1.0,
+    "f32_to_f16_kernel": 6.0,
+    "moe_route_kernel": 6.0,
+    "silu_mul_kernel": 6.0,
+    "void gate_sigmoid_kernel": 6.0,
+    "void moe_logits_kernel": 6.0,
+    "void prefill_attention_kv1_kernel": 1.0,
+    "void qgemm2_kernel": 11.0,
+    "void qgemv2_kernel": 18.0,
+    "void qgemv2_pf_kernel": 1.0,
+    "void quantize_warp_kernel": 19.0,
+    "void rms_norm_kernel": 7.0,
+    "void rope_kv_norm_kv1_kernel": 1.0
+   },
+   "api": {
+    "cudaEventSynchronize": 1.0,
+    "cudaLaunchKernel": 110.0,
+    "cudaMemcpy2DAsync": 1.0,
+    "cudaMemcpyAsync": 27.0,
+    "cudaStreamSynchronize": 7.0
+   }
+  },
+  "session_of_9_tokens_minus_load": {
+   "launches": 700.0,
+   "kernels": {
+    "add_gated_kernel": 27.0,
+    "add_kernel": 54.0,
+    "argmax_final_kernel": 8.0,
+    "argmax_partial_kernel": 8.0,
+    "attn_gate_kernel": 9.0,
+    "dn_conv_kernel": 18.0,
+    "dn_gated_norm_kernel": 18.0,
+    "dn_gates_kernel": 18.0,
+    "dn_step_kernel": 18.0,
+    "embed_w8_kernel": 9.0,
+    "f32_to_f16_kernel": 27.0,
+    "moe_route_kernel": 27.0,
+    "silu_mul_kernel": 27.0,
+    "void decode_attention_kv1_kernel": 9.0,
+    "void gate_sigmoid_kernel": 27.0,
+    "void moe_logits_kernel": 27.0,
+    "void qgemv2_pair_kernel": 18.0,
+    "void qgemv2_pf_kernel": 126.0,
+    "void qgemv2_tri_nc1_kernel": 9.0,
+    "void quantize_warp_kernel": 117.0,
+    "void rms_norm_kernel": 63.0,
+    "void rope_kv_norm_kv1_kernel": 9.0,
+    "wait_flag_kernel": 27.0
+   },
+   "api": {
+    "cudaEventSynchronize": 36.0,
+    "cudaLaunchKernel": 700.0,
+    "cudaMemcpy2DAsync": 9.0,
+    "cudaMemcpyAsync": 135.0,
+    "cudaStreamSynchronize": 9.0
+   }
+  }
+ },
+ "runs": {
+  "load_only": {
+   "kernels": {},
+   "launches": 0,
+   "api": {
+    "cudaMemcpy": 92,
+    "cudaDeviceSynchronize": 2
+   }
+  },
+  "one_row_9": {
+   "kernels": {
+    "wait_flag_kernel": 27,
+    "void qgemv2_pf_kernel": 126,
+    "void quantize_warp_kernel": 117,
+    "void rms_norm_kernel": 63,
+    "dn_step_kernel": 18,
+    "moe_route_kernel": 27,
+    "add_kernel": 54,
+    "dn_conv_kernel": 18,
+    "void qgemv2_pair_kernel": 18,
+    "void gate_sigmoid_kernel": 27,
+    "void moe_logits_kernel": 27,
+    "add_gated_kernel": 27,
+    "dn_gates_kernel": 18,
+    "silu_mul_kernel": 27,
+    "argmax_partial_kernel": 8,
+    "dn_gated_norm_kernel": 18,
+    "f32_to_f16_kernel": 27,
+    "void qgemv2_tri_nc1_kernel": 9,
+    "void decode_attention_kv1_kernel": 9,
+    "void rope_kv_norm_kv1_kernel": 9,
+    "argmax_final_kernel": 8,
+    "embed_w8_kernel": 9,
+    "attn_gate_kernel": 9
+   },
+   "launches": 700,
+   "api": {
+    "cudaLaunchKernel": 700,
+    "cudaMemcpyAsync": 135,
+    "cudaMemcpy": 92,
+    "cudaStreamSynchronize": 9,
+    "cudaMemcpy2DAsync": 9,
+    "cudaEventSynchronize": 36,
+    "cudaDeviceSynchronize": 2
+   }
+  },
+  "one_row_33": {
+   "kernels": {
+    "wait_flag_kernel": 99,
+    "void qgemv2_pf_kernel": 462,
+    "void quantize_warp_kernel": 429,
+    "void rms_norm_kernel": 231,
+    "dn_step_kernel": 66,
+    "moe_route_kernel": 99,
+    "add_kernel": 198,
+    "dn_conv_kernel": 66,
+    "void qgemv2_pair_kernel": 66,
+    "void gate_sigmoid_kernel": 99,
+    "void moe_logits_kernel": 99,
+    "add_gated_kernel": 99,
+    "dn_gates_kernel": 66,
+    "silu_mul_kernel": 99,
+    "argmax_partial_kernel": 32,
+    "dn_gated_norm_kernel": 66,
+    "f32_to_f16_kernel": 99,
+    "void qgemv2_tri_nc1_kernel": 33,
+    "void decode_attention_kv1_kernel": 33,
+    "void rope_kv_norm_kv1_kernel": 33,
+    "argmax_final_kernel": 32,
+    "embed_w8_kernel": 33,
+    "attn_gate_kernel": 33
+   },
+   "launches": 2572,
+   "api": {
+    "cudaLaunchKernel": 2572,
+    "cudaMemcpyAsync": 495,
+    "cudaStreamSynchronize": 33,
+    "cudaMemcpy": 92,
+    "cudaEventSynchronize": 132,
+    "cudaMemcpy2DAsync": 33,
+    "cudaDeviceSynchronize": 2
+   }
+  },
+  "prefill_20": {
+   "kernels": {
+    "dn_step_kernel": 2,
+    "void qgemv2_kernel": 18,
+    "void qgemm2_kernel": 11,
+    "dn_conv_kernel": 2,
+    "void quantize_warp_kernel": 19,
+    "moe_route_kernel": 6,
+    "void prefill_attention_kv1_kernel": 1,
+    "void rms_norm_kernel": 7,
+    "void gate_sigmoid_kernel": 6,
+    "void moe_logits_kernel": 6,
+    "add_gated_kernel": 6,
+    "silu_mul_kernel": 6,
+    "add_kernel": 6,
+    "f32_to_f16_kernel": 6,
+    "dn_gated_norm_kernel": 2,
+    "void rope_kv_norm_kv1_kernel": 1,
+    "dn_gates_kernel": 2,
+    "void qgemv2_pf_kernel": 1,
+    "embed_w8_kernel": 1,
+    "attn_gate_kernel": 1
+   },
+   "launches": 110,
+   "api": {
+    "cudaLaunchKernel": 110,
+    "cudaMemcpy": 92,
+    "cudaMemcpyAsync": 27,
+    "cudaStreamSynchronize": 7,
+    "cudaMemcpy2DAsync": 1,
+    "cudaDeviceSynchronize": 2,
+    "cudaEventSynchronize": 1
+   }
+  },
+  "load_only_resident": {
+   "kernels": {},
+   "launches": 0,
+   "api": {
+    "cudaMemcpy": 106,
+    "cudaDeviceSynchronize": 4
+   }
+  },
+  "one_row_9_resident": {
+   "kernels": {
+    "wait_flag_kernel": 27,
+    "void qgemv2_pf_kernel": 126,
+    "ne1_routed_gemv_kernel": 81,
+    "void quantize_warp_kernel": 117,
+    "void rms_norm_kernel": 63,
+    "dn_step_kernel": 18,
+    "moe_route_kernel": 27,
+    "ne1_silu_mul_kernel": 27,
+    "add_kernel": 54,
+    "void qgemv2_pair_kernel": 18,
+    "dn_conv_kernel": 18,
+    "void gate_sigmoid_kernel": 27,
+    "void ne1_quantize_kernel": 54,
+    "void moe_logits_kernel": 27,
+    "dn_gates_kernel": 18,
+    "add_gated_kernel": 27,
+    "silu_mul_kernel": 27,
+    "dn_gated_norm_kernel": 18,
+    "argmax_partial_kernel": 8,
+    "void qgemv2_tri_nc1_kernel": 9,
+    "f32_to_f16_kernel": 27,
+    "void decode_attention_kv1_kernel": 9,
+    "void rope_kv_norm_kv1_kernel": 9,
+    "argmax_final_kernel": 8,
+    "embed_w8_kernel": 9,
+    "attn_gate_kernel": 9
+   },
+   "launches": 862,
+   "api": {
+    "cudaLaunchKernel": 862,
+    "cudaMemcpy": 106,
+    "cudaMemcpyAsync": 162,
+    "cudaStreamSynchronize": 9,
+    "cudaEventSynchronize": 63,
+    "cudaMemcpy2DAsync": 9,
+    "cudaDeviceSynchronize": 4
+   }
+  },
+  "one_row_33_resident": {
+   "kernels": {
+    "wait_flag_kernel": 99,
+    "void qgemv2_pf_kernel": 462,
+    "ne1_routed_gemv_kernel": 297,
+    "void quantize_warp_kernel": 429,
+    "void rms_norm_kernel": 231,
+    "dn_step_kernel": 66,
+    "moe_route_kernel": 99,
+    "add_kernel": 198,
+    "ne1_silu_mul_kernel": 99,
+    "void qgemv2_pair_kernel": 66,
+    "dn_conv_kernel": 66,
+    "void gate_sigmoid_kernel": 99,
+    "void ne1_quantize_kernel": 198,
+    "void moe_logits_kernel": 99,
+    "dn_gates_kernel": 66,
+    "add_gated_kernel": 99,
+    "silu_mul_kernel": 99,
+    "argmax_partial_kernel": 32,
+    "dn_gated_norm_kernel": 66,
+    "void qgemv2_tri_nc1_kernel": 33,
+    "f32_to_f16_kernel": 99,
+    "void decode_attention_kv1_kernel": 33,
+    "void rope_kv_norm_kv1_kernel": 33,
+    "argmax_final_kernel": 32,
+    "embed_w8_kernel": 33,
+    "attn_gate_kernel": 33
+   },
+   "launches": 3166,
+   "api": {
+    "cudaLaunchKernel": 3166,
+    "cudaStreamSynchronize": 33,
+    "cudaMemcpyAsync": 594,
+    "cudaMemcpy": 106,
+    "cudaEventSynchronize": 231,
+    "cudaMemcpy2DAsync": 33,
+    "cudaDeviceSynchronize": 4
+   }
+  }
+ }
+}

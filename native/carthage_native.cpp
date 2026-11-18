@@ -1720,7 +1720,7 @@ static int moeblock(const char* model, const char* in_path, const char* out_path
 }
 
 // dnmix model slots max_len rows script out (N35 P8, tests/test_q35_deltanet_in.py, tests/test_q35_deltanet.py): Gated
-// DeltaNet mixers driven one call at a time: forward refuses the family (no layer tail). rows = the engine's largest
+// DeltaNet mixers driven one call at a time, on inputs the test chooses (forward runs the same mixer). rows = the engine's largest
 // pass (up to 16: one launch for the qkv | z pair; above, the two projections apart). The script is int32 records:
 //   1 layer n slot[n], then n * hidden fp16: the mixer of `layer` on n normed rows (a slot's rows are its next tokens)
 //   2 slot: reset the slot
@@ -1805,7 +1805,7 @@ static int layout(const char* model, int slots, int max_len) {
     };
     const auto nonzero = [&](const char* key) { count(key, 0.f, false); };
     // every family: the digest of the zeroed buffers at length 0 and at length 5 (an MoE engine with one slot
-    // digests its committed rows, the others every byte), then after a pass where one runs
+    // digests its committed rows, the others every byte); after a pass: at the end
     digest("digest0");
     eng.debug_set_len(0, 5);
     digest("digest_len5");
@@ -1821,9 +1821,6 @@ static int layout(const char* model, int slots, int max_len) {
         }
         digest("digest_restored");
     }
-    attempt("forward", [&] { (void)eng.prefill(0, {1, 2, 3}, 16); });
-    printf("\"len_after_forward\": %d, ", eng.seq_len(0));
-    digest("digest_after_forward");
     for (int sl = 0; sl < slots; ++sl) {  // every slot: 5 positions and a state of ones
         eng.rollback(sl, 0);
         eng.debug_set_len(sl, 5);
@@ -1849,6 +1846,24 @@ static int layout(const char* model, int slots, int max_len) {
     attempt("rollback_dirty", [&] { eng.rollback(0, 0); });
     nonzero("nonzero_after_dirty_rollback");
     if (!dn.empty()) digest("digest_end");
+    // last, on the zeroed slot: a pass leaves K / V rows that no rollback clears (the length governs them), so the
+    // digests above are of buffers no pass has written
+    attempt("forward", [&] { (void)eng.prefill(0, {1, 2, 3}, 16); });
+    printf("\"len_after_forward\": %d, ", eng.seq_len(0));
+    digest("digest_after_forward");
+    // P11: the next rows (refused by name on a slot a failed pass tore, or past max_len), one row more, then the
+    // first pass again on the reset slot (tests/test_native_q35_tiny.py: CARTHAGE_TEST_FAULT, MAX_LEN 5)
+    nonzero("nonzero_after_forward");
+    attempt("forward_again", [&] { (void)eng.prefill(0, {4, 5}, 16); });
+    printf("\"len_after_again\": %d, ", eng.seq_len(0));
+    digest("digest_after_again");
+    attempt("forward_over", [&] { (void)eng.prefill(0, {6}, 16); });
+    printf("\"len_after_over\": %d, ", eng.seq_len(0));
+    digest("digest_after_over");
+    eng.reset(0);
+    attempt("forward_reset", [&] { (void)eng.prefill(0, {1, 2, 3}, 16); });
+    printf("\"len_after_reset\": %d, ", eng.seq_len(0));
+    digest("digest_after_reset");
     printf("\"slots\": %d}\n", slots);
     return 0;
 }
@@ -1887,6 +1902,7 @@ static int attnlayer(const char* model, int slots, int max_len, const char* case
 }
 
 int main(int argc, char** argv) {
+    carthage::eager_modules();  // N5 G539: before the first CUDA call (and kept across hwtune's re-exec)
     carthage::hwtune_apply(argv);  // HWT1b: L0 OpenMP settings for a direct run (one-shot re-exec)
     try {
         if (argc >= 3 && !strcmp(argv[1], "verify")) return verify(argv[2]);
