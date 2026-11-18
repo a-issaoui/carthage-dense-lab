@@ -414,3 +414,24 @@ Round 2 is below.
    restore (24,576 ids are 96 KiB); a digest is only an index.
 9. **P5's repeat-turn breaker is detection and metrics only** until G532 records its exact action; the action then goes
    into this plan before it is built.
+
+## Review round 3 (an outside review the user pasted, 2026-11-18 14:45): 5 points, 4 already in the design, gates added; this section adds to round 2
+
+The review agreed with the design: K/V stays on the device as an append-only cache and a restore sets its length
+back, the DeltaNet state and windows go to host snapshots (65,863,680 B each [calc]), and exactness against a cold
+prefill is the gate. Two corrections are accepted:
+
+1. **Prefill speed is not a constant.** P12 measured 190 rows/s at 4,031 rows and 117 rows/s at 24,447 [measured,
+   research/n5/results/n35/p12/results/q35_p12.json]: new rows attend to the whole history, so the warm-turn estimate
+   (about 2.5 s) and the 20-turn total are re-predicted from the stage 5 model once G605 recalibrates it, at several
+   context lengths, before D4's figures are claimed.
+2. **P3's gates are extended**, each against a cold engine by token ids, logits hash and the full state digest:
+   a. a common prefix that moves backwards: an earlier message or tool output changes, so the longest common prefix
+      falls below the last snapshot; the restore takes the latest snapshot at or below it and replays (Claude Code's
+      compaction does this);
+   b. a 20-turn conversation replayed twice gives identical output, turn for turn;
+   c. a restore from each grid position of a conversation continues correctly;
+   d. compaction and truncation invalidate every snapshot past the new prefix;
+   e. two conversations alternating on the one slot: no state from one reaches the other;
+   f. eviction under the byte ledger's cap never changes an output (a miss replays, it never restores a wrong state).
+
