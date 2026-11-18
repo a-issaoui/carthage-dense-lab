@@ -352,3 +352,39 @@ first thing cut, then P5's breaker, never gates a to f. Minimal serving path: P1
 ## Review
 
 Owed: `codex-review --plan` on this file; the panel when its server answers. No package starts before it.
+
+## Review round 1 (Codex, 2026-11-18 10:50, plan text only): 10 findings, all accepted; this section overrides the text above
+1. **Snapshot identity (P0).** Every snapshot carries the slot generation, the K/V epoch and the valid-prefix
+   identity (token count and a hash of the token ids); restore validates all three against the slot before touching
+   state, and length metadata is published last, after the bytes. A mismatch is a miss, never a partial restore.
+2. **Staging ownership (P0).** The group-start state has its own immutable buffer, distinct from the g staging
+   buffers. A staging buffer is recycled only after its copy's CUDA event has completed. On cancel or failure all
+   in-flight copies of the transaction are waited for and discarded.
+3. **One byte ledger (P0).** Every resident and in-flight host allocation of the store (snapshots, the cancel
+   checkpoint, staging, disk I/O buffers, pinned prefixes) is charged to one ledger with a hard cap. O2, the host
+   reserve, is measured before P3 (step 7g moves ahead of it, on today's engine). Negative headroom clamps to zero,
+   pinned entries are capped in bytes, and a refused admission is a named miss, not an allocation attempt.
+4. **Cancel during decode.** A slot cancelled after decoded tokens is marked invalid; the next request restores the
+   deepest prompt snapshot and replays its tail (stage 5 rule 1). Tested after 1 and after several decoded tokens.
+5. **Disk prefix key.** The key uses a content digest of the whole model file, computed once by the converter or on
+   first load and stored with the file's size and mtime only as a cache of that digest; the disk prefix is refused
+   while the digest is unknown. Plus the hwtune artefact digest and a versioned list of numeric knobs. Test: a
+   tensor byte changed with size and mtime preserved, after the digest cache is dropped, refuses the prefix; the
+   limit (a file edited with its attributes restored is trusted through the cache) is stated in the docs.
+6. **One commit rule.** Snapshots become visible only when their pass commits; a cancelled, torn or failed pass
+   publishes nothing and its whole groups are discarded with it. D7's retention of whole groups after a stop is
+   withdrawn. Tested at every stop point.
+7. **Bit equality is checked on the full state digest** of stage 5's rule 5, immediately after restore + replay and
+   before any decode, on the tiny and the real model.
+8. **No silent one-row fallback** is asserted on the actual passes: the engine counts prefill calls and row ranges,
+   tests assert the canonical partition on miss, restore, cancel and failure paths, and a separate counter exposes
+   any one-row pass issued for prompt rows.
+9. **Order.** Stage 5's gates (rule 2's outcome, the selected R and g) and O2 come first. Then P1 with staging
+   ownership and the cancel restore together, then P2, and reuse (P3) is enabled only after the cancel and memory
+   pressure tests pass. In parallel before that: only code that does not depend on R, i.e. the save / load block
+   and the store's ledger with their unit tests.
+10. **Forks.** Sharing a prefix between candidates is promised only on an uncontended queue. A fork-batch request
+    (one prompt, N continuations, served contiguously on the single slot) is the contract the search loop uses;
+    a test injects an intervening request and requires correct tokens with the miss counted.
+
+A second round on this section is owed before P3.

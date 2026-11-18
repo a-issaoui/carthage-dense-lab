@@ -323,3 +323,43 @@ at the same time; the GPU is needed only for the tiny-model tests under the lock
 ## Review
 
 Owed: `codex-review --plan` on this file; the panel when its server answers. No package starts before it.
+
+## Review round 1 (Codex, 2026-11-18 10:50, plan text only): 12 findings, all accepted; this section overrides the text above
+1. **The canonical form is a function of the token prefix alone (P0).** A prompt of n rows is always computed as full
+   passes of R rows from row 0 and one tail pass of n mod R rows, however it arrived. When a request extends a prompt
+   whose tail was already committed, the engine restores the last multiple of R and replays the tail together with the
+   new rows; a tail is never extended in place and decode-written state is never continued by a prefill. Until stage
+   6 P1 provides the restore, an extension re-prefills from row 0. Example: 800 rows are 512 + 288 whether sent as
+   800 or as 600 then 200. Test T4 becomes a blocking equality test over split schedules, not a detector.
+2. **The family plan's gate, exact equality with decode-only, is decided by measurement between two outcomes stated
+   here (P0).** G554 already measured that the batched path and the one-row path differ by reassociation. The queue
+   runs, at R = 512 and on odd splits: (A) prefill with row-invariant kernels only (batch threshold off): tokens and
+   the full state digest must equal 512 one-row steps exactly; its time to first token is recorded. (B) the batched
+   path under rule 1 with the quality gate of D6. If A's time to first token is within 15% of B's, A ships and the
+   tier is byte_identical. Otherwise B ships as tier reassociation, the family plan's gate text is amended with this
+   evidence, and A remains the reference mode behind a knob for tests. Either way a failure of its own gate blocks.
+3. **Derived, not listed.** The legal values of R, g and the threshold are generated from kernel tile constraints,
+   model dimensions, max_len and the exact memory fit; the objective uses configuration-derived bounds, and recorded
+   prompt traces only report, never select. An environment override marks the run non-certified in its record.
+4. **Frozen calibration.** Rates come from one versioned hwtune artefact per GPU with a deterministic tie-break and a
+   stated margin; its content digest is part of the configuration identity and of stage 6's reuse key; nothing is
+   recalibrated at load or after a miss inside a run. A miss above 15% makes a new artefact version, by a commit.
+5. **One state digest.** The equality oracle covers every field that can change a later token: recurrent states,
+   conv windows and their indices, K and V valid ranges, lengths, position, pending tail. A negative control per
+   component perturbs it and must fail the test. Shared with stage 6 (its finding 7).
+6. **Queue phases.** Calibration, then a frozen selection, then validation on a cold-loaded engine sized for the
+   selection. Any refit restarts memory, equality, quality and timing gates from a new load.
+7. **Memory gate.** Peak device high-water at the derived R, g and max_len must be strictly below the cap minus a
+   stated runtime reserve, checked before the first pass; initialisation fails by name otherwise. The 15% rule
+   stays as the model check only.
+8. **Determinism across processes.** The exact gate runs in separate cold processes and after two different cache
+   warm-ups, with identical configuration identity.
+9. **Threshold edges.** Split equality is tested at threshold - 1, threshold and threshold + 1 rows for every
+   candidate before dispatch.json records it.
+10. **P5 is measured after it exists:** interleaved on / off rows at 48, 128 and 1,536 rows with copy counts,
+    5 repeats, tolerance 15% on its predicted 1.61 s pass, and the full equality gate.
+11. **Timing statistics.** Every timed comparison: 1 warm-up, 5 interleaved repeats, the median, and the noise floor
+    as the range of the repeats; a prediction passes if the median is within 15%.
+12. **D6.3 is a diagnostic,** not a gate. Intervals resample turns, not tokens.
+
+A second round on this section is owed before P3.
